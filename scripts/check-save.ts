@@ -19,12 +19,13 @@ import {
   parseSaveBuffer,
   parseSaveFolder,
   SaveFormatError,
+  slotSectionId,
   setOrbCount,
   summarizeSaveSync,
   toggleProgressMark,
 } from '../web/src/save.ts'
 import type { NeutralSection } from '../web/src/types.ts'
-import { syntheticGlobal, syntheticSlot } from './save-fixture.ts'
+import { makeRealLiveGlobalSave, makeRealLiveSlotSave, makeRealLiveSystemSave, syntheticGlobal, syntheticSlot } from './save-fixture.ts'
 
 assert.throws(() => parseSaveBuffer(new Uint8Array([1, 2, 3])), SaveFormatError, 'invalid input')
 assert.throws(
@@ -132,6 +133,96 @@ const targetSync = summarizeSaveSync(stale, retained, decode())
 assert.ok(targetSync.targetsChanged && targetSync.anyChange)
 assert.equal(targetSync.verifiedTargets, 5)
 assert.deepEqual(targetSync.clearedTargetIds, [])
+
+const masks = { 100: 0x481, 102: 0x21000404, 113: 1, 117: 1, 118: 1, 119: 1, 120: 1, 122: 1 }
+const realImport = (g: Record<number, number>) => describeSave(parseSaveBuffer(makeRealLiveGlobalSave(g))).import
+const masked = realImport({ ...masks, 56: 1, 1010: 63 })
+assert.deepEqual(masked.events, [])
+assert.deepEqual(masked.targets, off.slice(0, 2))
+assert.equal(masked.schoolHistory, undefined)
+assert.deepEqual(applySaveImport(ids, masked), ids.slice(2), 'preserve manual Ryou and both April marks')
+assert.deepEqual(applySaveImport(ids, realImport({ 35: 2, 17: 2 })), ids)
+assert.deepEqual(realImport({ 1: 1 }).schoolHistory, negative)
+assert.deepEqual(realImport({ 1: 1, 56: 2 }).schoolHistory, undefined)
+const allFlags = Object.fromEntries([...PLANNER_CLEAR_FLAGS, 16, 17, 22, 23, 35, 52, 55, 56, 57, 58, 59, 60, 63]
+  .map(flag => [flag, 1]))
+const realBytes = makeRealLiveGlobalSave({ ...allFlags, 0: 11, 1999: -42 })
+const realGlobal = parseSaveBuffer(realBytes)
+assert.equal(realGlobal.engine, 'reallive')
+assert.equal(realGlobal.kind, 'global')
+assert.equal(realGlobal.G.length, 2000)
+assert.equal(realGlobal.G[1999], -42)
+const synced = describeSave(realGlobal).import
+assert.equal(synced.orbs, 11)
+assert.deepEqual(synced.clears, PLANNER_CLEAR_FLAGS.map(flag => ({ flag, cleared: true })))
+assert.deepEqual(synced.schoolHistory, positive)
+assert.deepEqual(synced.events, ['Master', '64HIT'])
+assert.deepEqual(synced.targets, ids.slice(0, 3).map(id => ({ id, cleared: true })))
+assert.deepEqual(realImport({ 1010: 64 }).events, ['64HIT'])
+assert.deepEqual(realImport({ 1010: 65 }).events, ['64HIT'])
+assert.deepEqual(applySaveImport([], realImport({ 42: 1 })), ['gunfight_0760'])
+assert.equal(realImport({ 0: 14 }).orbs, undefined)
+
+const english = makeRealLiveSlotSave()
+const japanese = makeRealLiveSlotSave(Buffer.from('82538c8e8250825593fa81699085816a', 'hex'), 11)
+for (const [bytes, title, minute] of [[english, 'April 16 (Wed.)', 10], [japanese, '４月１６日（水）', 11]] as const) {
+  const slot = parseSaveBuffer(bytes)
+  assert.deepEqual(slot, {
+    kind: 'slot', engine: 'reallive', scene: '', title,
+    savedAt: { year: 2026, month: 12, day: 13, hour: 10, minute, second: 56, millisecond: 354 },
+  })
+  assert.equal(describeSave(slot).import.inspectOnly, true)
+  assert.equal(describeSave(slot).slotSectionId, 'public/apr-16')
+}
+assert.equal(describeSave(parseSaveBuffer(makeRealLiveSlotSave(Buffer.alloc(0)))).facts[1].value, 'CLANNAD [English HD Edition]')
+for (let day = 14; day <= 26; day++) {
+  for (const title of ['April ' + day, '4月' + day + '日']) assert.equal(slotSectionId(title), 'public/apr-' + day)
+}
+for (const title of ['After', 'AFTER STORY']) assert.equal(slotSectionId(title), 'after-story')
+for (const title of ['April 13', '4月27日', 'April 160', 'Afterwards']) assert.equal(slotSectionId(title), undefined)
+
+for (const [bytes, header, size] of [[realBytes, 164, 15999], [english, 2024, 0]] as const) {
+  const invalid = bytes.slice()
+  const view = new DataView(invalid.buffer)
+  view.setUint32(header - 8, size, true)
+  view.setUint32(header + 4, size, true)
+  assert.throws(() => parseSaveBuffer(invalid), SaveFormatError)
+}
+const badMagic = realBytes.slice()
+badMagic[39] = 1
+assert.throws(() => parseSaveBuffer(badMagic), SaveFormatError)
+const config = makeRealLiveSystemSave()
+const readBytes = english.slice(0, 160)
+new DataView(readBytes.buffer).setUint32(0, 152, true)
+for (const bytes of [config, readBytes]) {
+  assert.throws(() => parseSaveBuffer(bytes), { name: 'SaveFormatError', message: 'Unsupported save file.' })
+}
+for (const [bytes, header] of [[realBytes, 164], [english, 2024]] as const) {
+  for (const pos of [0, 4, header - 12, header - 8, header - 4, header, header + 4]) {
+    const invalid = bytes.slice()
+    invalid[pos] ^= 1
+    assert.throws(() => parseSaveBuffer(invalid), SaveFormatError)
+  }
+  assert.throws(() => parseSaveBuffer(bytes.subarray(0, header + 7)), SaveFormatError)
+}
+for (const [pos, value] of [[8, 1989], [8, 2201], [10, 13], [14, 0], [16, 24], [18, 60], [20, 60], [22, 1000]]) {
+  const invalid = english.slice()
+  new DataView(invalid.buffer).setUint16(pos, value, true)
+  assert.throws(() => parseSaveBuffer(invalid), SaveFormatError)
+}
+const realFolder = parseSaveFolder([
+  { name: 'save999.sav', bytes: realBytes }, { name: 'save000.sav', bytes: english },
+  { name: 'save001.sav', bytes: japanese }, { name: 'SIGLUSENGINE_STEAM.sav', bytes: config },
+  { name: 'REALLIVEEN.sav', bytes: config }, { name: 'read.sav', bytes: readBytes },
+  { name: 'steam_autocloud.vdf', bytes: english },
+])
+assert.equal(realFolder.globalName, 'save999.sav')
+assert.deepEqual(realFolder.global?.import, synced)
+assert.equal(realFolder.hasReadSav, true)
+assert.equal(realFolder.count, 6)
+assert.deepEqual(realFolder.slots.map(s => [s.fileName, s.slotSectionId]), [
+  ['save001.sav', 'public/apr-16'], ['save000.sav', 'public/apr-16'],
+])
 
 const older = syntheticSlot(0, 0, 'seen0419')
 const newer = syntheticSlot(0, 0, 'seen0420')

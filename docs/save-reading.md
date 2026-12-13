@@ -1,6 +1,6 @@
-# Reading CLANNAD Steam saves
+# Reading CLANNAD PC saves
 
-Select the Steam `savedata` folder or its parent `CLANNAD` in My Progress.
+Select the PC `savedata` folder or its parent `CLANNAD` in My Progress.
 The guide requests read-only directory access where supported and otherwise
 uses a directory file input. You can also choose a single file, drop several
 files, or drop a folder in browsers that expose directory entries. The guide
@@ -8,21 +8,21 @@ never uploads or modifies saves.
 
 The scan covers the selected directory and its immediate `savedata/` child.
 Only `.sav` files count, regardless of case. The reader identifies containers
-by content and prefers a valid file named `global.sav` over renamed copies.
+by content and prefers a valid `global.sav`, then `save999.sav`, then renamed copies.
 It skips unsupported files and reports an error without changing progress if
 there is neither a valid global save nor a valid slot. A single file with any
 other extension is rejected before reading its contents.
 
 ## Supported files
 
-### `global.sav`
+### SiglusEngine 2.0 (`global.sav`)
 
 Current Chinese Steam build, SiglusEngine save version 2.0. The import uses the following
 progress fields from the game's own `_CL_sys01.inc`:
 
 | Field | Source | Guide result |
 | --- | --- | --- |
-| Current light orbs | `G[0]` (line 302) | Sets the current count exactly, from 0 to 13. A lower verified count replaces a higher manual count. |
+| Current Light Orbs | `G[0]` (line 302) | Sets the current count exactly, from 0 to 13. A lower verified count replaces a higher manual count. |
 | Fuko Master | `G[22]` (line 321), or achievement `G[117]` (line 371) | Adds the **Fuko Master** event mark. |
 | Tomoyo's 64-hit combo | Achievement `G[118]` (line 372) | Adds the **64HIT** event mark. |
 | Planner clears and first awards | Mapped flags in `G[1]` through `G[15]`, `G[30]` through `G[33]`, and `G[43]` | Replaces each mapped state with its verified value when it is 0 or 1. |
@@ -30,15 +30,14 @@ progress fields from the game's own `_CL_sys01.inc`:
 `G[0]` is a current count, not a lifetime total. The scripts decrement it when
 an orb is spent (`seen6429.ss:414`, `seen6729.ss:322`), test it against 11 for
 the P64 branch (`seen6800.ss:10667`), and test it against exactly 13 for the P67
-branch (`seen6801.ss:5055`). The guide therefore labels the control “current
-orbs of light” and imports the saved value rather than keeping the larger
+branch (`seen6801.ss:5055`). The guide therefore labels the control “Current Light Orbs” and imports the saved value rather than keeping the larger
 number.
 
 The report shows the orb count and the two event marks. If `G[0]` is absent or outside 0–13,
 the orb count is treated as unknown and the reader's current count is left
 alone. Verified events are still added.
 
-The planner maps the After Story unlock flags from the title promotion at
+The planner maps the AFTER STORY unlock flags from the title promotion at
 `seen0001.ss:859` and the first-award flags from the sections' `clearAwards`.
 It also reads `G[43]` for the repeat True Ending branch at `seen6803.ss:46`.
 These are separate from visited cards and the current orb total. The target
@@ -46,7 +45,7 @@ panel shows which clears and awards are recorded and lets the reader edit them.
 Other achievements, gallery/music/voice unlock tables, and the saved scene do
 not change planner progress.
 
-### Additional ending and event targets
+### Additional Siglus ending and event targets
 
 Each of these five targets shares one mark between planner completion and
 the chart’s visited tick. A verified 1 sets both and a verified 0 clears both,
@@ -60,6 +59,49 @@ mark alone. Other cards keep their visited ticks.
 | `G[113]` | `fujibayashi_0490` (Ryou) | `seen3505.ss:1457` |
 | `G[120]` | `apr20_0360` (Heartbeat ☆ High School) | `seen0555.ss:259` |
 | `G[122]` | `apr23_0560` (Forbidden Route) | `seen0666.ss:561` |
+
+### RealLive v10002 on PC
+
+Steam English and compatible Japanese PC releases, including Memorial Edition,
+use little-endian RealLive containers. The first two unsigned 32-bit words
+give the header length and version (10002). Bytes 8–23 hold Win32 SYSTEMTIME
+as eight unsigned 16-bit fields in year, month, weekday, day, hour, minute,
+second and millisecond order. The last three 32-bit header words repeat the
+header length and give the original and compressed sizes. The payload begins
+with those sizes in reverse order. Its compressed size includes that eight-byte
+prefix and must match the remaining file length.
+
+**Global save (`save999.sav`).** The header is 64–4096 bytes (164 in the
+English sample), with the 16-byte `AVG_GLOBAL_SAVE\0` signature at offset 24.
+The VisualArts LZSS stream has no XOR layer. The unpacked data starts with
+2,000 signed 32-bit integers each for `intG` and `intZ` (16,000 bytes total).
+The reader uses only `intG[0..1999]`. The current Light Orb count, 20 planner
+flags and eight School Life answers follow the same rules as Siglus, including
+the `G[1] === 1` requirement for carryover.
+
+| RealLive source | Effect |
+| --- | --- |
+| `G[22] === 1` | Add Fuko Master (`seen1430`). |
+| `G[23] === 1` or high score `G[1010] >= 64` | Add Tomoyo’s 64-hit combo (`seen2511`, `seen9071`). |
+| `G[35]` | Replace Ushio’s mark (`after_story_1860`). |
+| `G[42]` or `G[17]` | Replace the Amateur Baseball mark (`gunfight_0760`) when both inputs are binary. |
+| `G[16] === 1` | Add Ryou’s Good Ending (`fujibayashi_0490`). Steam English sets this at `seen3505:1457`. Memorial Edition never writes it, so zero preserves the manual mark. |
+
+`G[100..127]` contains CG and Dangopedia bitmasks. Even a value of 1 there
+has no achievement meaning. RealLive supplies no verified persistent flags
+for Heartbeat ☆ High School (`apr20_0360`) or the Forbidden Route ending
+(`apr23_0560`), so both marks stay untouched.
+
+**Slots (`save000.sav`–`save998.sav`).** The header is 512–8192 bytes
+(2024 in the English sample). Only the header and size prefix are parsed.
+The reader validates the timestamp and decodes the null-terminated Shift-JIS
+slot title at bytes 156–411, falling back to the game title at bytes 28–155.
+There is no scene identifier. English, Japanese and Chinese dates for April
+14–26, including fullwidth digits, link to the corresponding Common Route
+chapter. AFTER STORY and the shorter “After” link to AFTER STORY.
+
+Folder scans ignore `AVG_SYSTEM` configuration files such as `REALLIVEEN.sav`
+and `SIGLUSENGINE_STEAM.sav`. Selecting one alone gives an unsupported-file error.
 
 ### AFTER STORY carryover
 
@@ -100,11 +142,11 @@ Manual checkboxes and imported keys use the same marks, so both paths produce
 the same chart state. The indicator is separate from the visited tick. A missing
 mark never removes an edge or makes an unverified branch unreachable.
 
-### Slot saves (`0000.sav`–`0003.sav` and other local slots)
+### Slot reports
 
 Folder reports list up to three slots, newest first by the embedded timestamp.
-Recognized April scenes offer a jump to the matching chapter. The report shows the slot's save date, title and scene name. This is reference
-information only. The local 256 slot flags are not interpreted, and a slot
+Recognized April scenes offer a jump to the matching chapter. The report shows the slot's save date, title and, for Siglus slots such as `0000.sav`, scene name. This is reference
+information only. The 256 local Siglus slot flags are not interpreted, and a slot
 import does not change guide progress. A scene name identifies neither an
 instruction within the scene nor the menu choices that brought the player
 there. A slot's displayed metadata is therefore not a route-planning starting
@@ -123,9 +165,10 @@ same localized unsupported-format message as any other unsupported save.
 
 ## Import behaviour
 
-- The 20 mapped clears and first awards and the five additional ending and
-  event records replace manual values when verified. Only those five cards
-  can lose their visited ticks. Other manual marks are preserved.
+- Both engines replace verified values for 20 clears and first awards.
+  Siglus can replace five additional ending and event marks and their visited
+  ticks. RealLive can replace only Ushio and Amateur Baseball and can add Ryou.
+  Other manual marks are preserved.
 - A valid saved orb count replaces the current count exactly, including a lower
   count after the game spends an orb. An unknown count leaves the count alone.
 - Verified event marks are added only when they are not already checked.
@@ -143,7 +186,7 @@ run history and checked steps in `clannad:plannerTarget`, `clannad:plannerOverla
 `clannad:plannerHistory` and `clannad:plannerChecklist`. These entries stay in
 local storage. The guide never persists or uploads raw save bytes.
 
-## Format evidence
+## Siglus format evidence
 
 The container and compression details were checked with
 [Jirehlov/SiglusSceneScriptUtility](https://github.com/Jirehlov/SiglusSceneScriptUtility)
@@ -172,13 +215,15 @@ Synthetic checks, with no save content in the repository:
 node scripts/check-save.ts
 ```
 
-Checks against copied samples (the path is outside the repository):
+Checks against copied Siglus samples (the path is outside the repository):
 
 ```sh
 CLANNAD_SAVE_SAMPLES=/path/to/copied/saves node scripts/check-save.ts
 ```
 
-The browser check imports a synthetic folder, verifies the two recent slots,
+The browser check imports a RealLive folder and checks the April 16 link,
+three ending marks, Tomoyo’s 64-hit combo and Sanae’s Light Orb. It also
+imports a synthetic Siglus folder, verifies the two recent slots,
 checks the five targets and plans Sanae’s Light Orb using the imported choices.
 It rejects a wrong extension before `File.arrayBuffer`, rejects an
 invalid `.sav`, imports a lower verified count, verifies both orb thresholds and

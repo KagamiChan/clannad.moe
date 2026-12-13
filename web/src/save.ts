@@ -1,6 +1,6 @@
-// Read-only parser for the current CLANNAD Steam (SiglusEngine) save files.
+// Read-only parser for the CLANNAD SiglusEngine and RealLive save files.
 //
-// The container layout, LZSS framing and outer XOR table were verified against
+// The Siglus container layout, LZSS framing and outer XOR table were verified against
 // Jirehlov/SiglusSceneScriptUtility 0.5.9, which is released under the Unlicense
 // or 0BSD. The field meanings below come from the installed Chinese Steam
 // build's own SceneZH.pck sources (_CL_sys01.inc).
@@ -22,7 +22,7 @@ export const AFTER_STORY_CLEAR_FLAGS = [1, 2, 3, 4, 5, 6, 9, 12, 13, 15, 30, 31]
 export const PLANNER_CLEAR_FLAGS = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 30, 31, 32, 33, 43]
 export const plannerClearKey = (flag: number) => 'clear:' + flag
 
-const EXTRA_GLOBAL_TARGET_FLAGS: Record<string, number[]> = {
+const SIGLUS_TARGET_FLAGS: Record<string, number[]> = {
   after_story_1860: [35],
   gunfight_0760: [42, 119],
   fujibayashi_0490: [113],
@@ -201,12 +201,16 @@ class Reader {
   }
 }
 
+type SaveEngine = 'siglus' | 'reallive'
+
 export type GlobalSave = {
+  engine: SaveEngine
   kind: 'global'
   G: number[]
 }
 
 export type LocalSave = {
+  engine: SaveEngine
   kind: 'slot'
   savedAt: {
     year: number
@@ -227,6 +231,7 @@ export type SaveFactKey = 'orbs' | 'master' | 'hit64' | 'savedAt' | 'title' | 's
 
 export type SaveReport = {
   kind: ParsedSave['kind']
+  slotSectionId?: string
   facts: { key: SaveFactKey; value: string }[]
   import: {
     inspectOnly: boolean
@@ -295,7 +300,7 @@ function parseGlobal(blob: Uint8Array): GlobalSave {
     reader.u8()
   }
 
-  return { kind: 'global', G }
+  return { kind: 'global', engine: 'siglus', G }
 }
 
 type LocalEntry = {
@@ -399,6 +404,7 @@ function parseLocal(blob: Uint8Array): LocalSave {
 
   return {
     kind: 'slot',
+    engine: 'siglus',
     savedAt: {
       year: savedAt.year,
       month: savedAt.month,
@@ -413,8 +419,57 @@ function parseLocal(blob: Uint8Array): LocalSave {
   }
 }
 
+function realLiveString(field: Uint8Array): string {
+  const end = field.indexOf(0)
+  const bytes = end < 0 ? field : field.subarray(0, end)
+  try {
+    return new TextDecoder('shift-jis', { fatal: true }).decode(bytes)
+  } catch {
+    return new TextDecoder().decode(bytes)
+  }
+}
+
+function parseRealLive(blob: Uint8Array): ParsedSave {
+  const view = new DataView(blob.buffer, blob.byteOffset, blob.length)
+  const u32 = (offset: number) => view.getUint32(offset, true)
+  const header = u32(0)
+  const magic = String.fromCharCode(...blob.subarray(24, 40))
+  const global = magic === 'AVG_GLOBAL_SAVE\0'
+  if (magic.startsWith('AVG_SYSTEM') || (!global && magic.startsWith('AVG_GLOBAL_SAVE')) ||
+      header < (global ? 64 : 512) || header > (global ? 4096 : 8192) || header + 8 > blob.length) {
+    throw new SaveFormatError('Unsupported save file.')
+  }
+  const size = u32(header + 4)
+  if (u32(header - 12) !== header || u32(header - 8) !== size || size === 0 ||
+      u32(header - 4) !== blob.length - header || u32(header) !== blob.length - header) {
+    throw new SaveFormatError('Invalid RealLive save sizes.')
+  }
+  if (global) {
+    if (size < 16000) throw new SaveFormatError('Truncated RealLive registers.')
+    const reader = new Reader(unpackLzss(blob.subarray(header)))
+    return { kind: 'global', engine: 'reallive', G: Array.from({ length: 2000 }, () => reader.i32()) }
+  }
+
+  // SYSTEMTIME stores the weekday before the day of the month.
+  const [year, month, , day, hour, minute, second, millisecond] =
+    Array.from({ length: 8 }, (_, i) => view.getUint16(8 + 2 * i, true))
+  if (year < 1990 || year > 2200 || month < 1 || month > 12 || day < 1 || day > 31 ||
+      hour > 23 || minute > 59 || second > 59 || millisecond > 999) {
+    throw new SaveFormatError('Invalid RealLive timestamp.')
+  }
+  return {
+    kind: 'slot', engine: 'reallive',
+    savedAt: { year, month, day, hour, minute, second, millisecond },
+    title: realLiveString(blob.subarray(156, 412)) || realLiveString(blob.subarray(28, 156)),
+    scene: '',
+  }
+}
+
 export function parseSaveBuffer(input: Uint8Array): ParsedSave {
   const blob = input instanceof Uint8Array ? input : new Uint8Array(input)
+  if (blob.length >= 8 && new DataView(blob.buffer, blob.byteOffset).getUint32(4, true) === 10002) {
+    return parseRealLive(blob)
+  }
   if (isLocalHeader(blob)) return parseLocal(blob)
   if (isGlobalHeader(blob)) return parseGlobal(blob)
   throw new SaveFormatError('Unsupported save file.')
@@ -429,8 +484,10 @@ function formatSavedAt(save: LocalSave): string {
 
 export function describeSave(save: ParsedSave): SaveReport {
   if (save.kind === 'slot') {
+    const section = slotSectionId(save.scene || save.title)
     return {
       kind: 'slot',
+      ...(section && { slotSectionId: section }),
       facts: [
         { key: 'savedAt', value: formatSavedAt(save) },
         { key: 'title', value: save.title || '—' },
@@ -444,12 +501,17 @@ export function describeSave(save: ParsedSave): SaveReport {
   const orbs = Number.isInteger(orbValue) && orbValue >= 0 && orbValue <= 13 ? orbValue : undefined
   const achievement = (...values: number[]) =>
     values.includes(1) ? true : values.every(value => value === 0) ? false : undefined
-  const targets = Object.entries(EXTRA_GLOBAL_TARGET_FLAGS).flatMap(([id, flags]) => {
+  // RealLive uses G[100..127] for CG and Dangopedia bitmasks.
+  const realLive = save.engine === 'reallive'
+  const targetFlags = realLive ? { after_story_1860: [35], gunfight_0760: [42, 17] } : SIGLUS_TARGET_FLAGS
+  const targets = Object.entries(targetFlags).flatMap(([id, flags]) => {
     if (!flags.every(i => save.G[i] === 0 || save.G[i] === 1)) return []
     return [{ id, cleared: flags.some(i => save.G[i] === 1) }]
   })
-  const master = achievement(save.G[22], save.G[117])
-  const hit64 = achievement(save.G[118])
+  // Memorial Edition never sets G[16], so zero cannot revoke a manual mark.
+  if (realLive && save.G[16] === 1) targets.push({ id: 'fujibayashi_0490', cleared: true })
+  const master = realLive ? achievement(save.G[22]) : achievement(save.G[22], save.G[117])
+  const hit64 = realLive ? achievement(save.G[23], Number(save.G[1010] >= 64)) : achievement(save.G[118])
   const events: string[] = []
   if (master) events.push('Master')
   if (hit64) events.push('64HIT')
@@ -578,7 +640,7 @@ export function applySaveImport(
   imported: SaveReport['import'],
 ): string[] {
   // A verified G[0] is the current count, so it replaces the count exactly,
-  // including a lower value after the game spends an orb. The five extra
+  // including a lower value after the game spends an orb. The extra
   // targets share their completion keys with the chart's visited marks.
   if (imported.inspectOnly) return [...current]
   const knownClears = new Set(imported.clears?.map(entry => plannerClearKey(entry.flag)))
@@ -596,7 +658,11 @@ export function applySaveImport(
 }
 
 export function slotSectionId(scene: string) {
-  const day = /^seen04(\d{2})$/.exec(scene)?.[1]
+  const title = scene.normalize('NFKC').trim()
+  if (/^after(?:\s+story\b.*)?$/i.test(title)) return 'after-story'
+  const day = /^seen04(1[4-9]|2[0-6])$/i.exec(title)?.[1]
+    ?? /^April\s+(1[4-9]|2[0-6])\b/i.exec(title)?.[1]
+    ?? /^4\s*月\s*(1[4-9]|2[0-6])\s*日/.exec(title)?.[1]
   return day ? 'public/apr-' + day : undefined
 }
 
@@ -621,7 +687,8 @@ export function parseSaveFolder(files: { name: string; bytes: Uint8Array }[]) {
       throw error
     }
     if (parsed.kind === 'global') {
-      if (!global || name.toLowerCase() === 'global.sav') {
+      if (!global || name.toLowerCase() === 'global.sav' ||
+          (name.toLowerCase() === 'save999.sav' && globalName?.toLowerCase() !== 'global.sav')) {
         global = describeSave(parsed)
         globalName = name
       }
@@ -629,7 +696,7 @@ export function parseSaveFolder(files: { name: string; bytes: Uint8Array }[]) {
       const t = parsed.savedAt
       slots.push({
         fileName: name, savedAt: formatSavedAt(parsed), title: parsed.title, scene: parsed.scene,
-        slotSectionId: slotSectionId(parsed.scene),
+        slotSectionId: slotSectionId(parsed.scene || parsed.title),
         timestamp: Date.UTC(t.year, t.month - 1, t.day, t.hour, t.minute, t.second, t.millisecond),
       })
     }
