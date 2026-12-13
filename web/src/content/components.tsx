@@ -21,6 +21,7 @@ const CATEGORY_LABELS: Record<Lang, Record<TimelineCategory, string>> = {
   'zh-CN': {
     pc: 'PC 版',
     console: '主机版',
+    mobile: '移动端',
     anime: '动画',
     audio: '广播剧与音乐',
     print: '小说与漫画',
@@ -29,6 +30,7 @@ const CATEGORY_LABELS: Record<Lang, Record<TimelineCategory, string>> = {
   en: {
     pc: 'PC',
     console: 'Console',
+    mobile: 'Mobile',
     anime: 'Anime',
     audio: 'Drama & Music',
     print: 'Novels & Manga',
@@ -37,6 +39,7 @@ const CATEGORY_LABELS: Record<Lang, Record<TimelineCategory, string>> = {
   ja: {
     pc: 'PC',
     console: 'コンシューマー',
+    mobile: 'モバイル',
     anime: 'アニメ',
     audio: 'ドラマ・音楽',
     print: '小説・漫画',
@@ -48,6 +51,7 @@ const CATEGORY_STYLES: Record<TimelineCategory, string> = {
   audio: 'border-[#d7c7eb] bg-[#f5effc] text-[#64478b]',
   print: 'border-[#eac9ae] bg-[#fff3e9] text-[#844622]',
   pc: 'border-[var(--accent-sky-border)] bg-[var(--accent-sky-soft)] text-[var(--accent-sky-deep)]',
+  mobile: 'border-[#aadbdc] bg-[#effafa] text-[#196064]',
   console: 'border-[#b9dec9] bg-[var(--accent-leaf-soft)] text-[#1f6140]',
   anime: 'border-[#efc4d1] bg-[var(--accent-sakura-soft)] text-[#8f2f4d]',
   update: 'border-[var(--accent-gold-border)] bg-[var(--accent-gold-soft)] text-[#7d500a]',
@@ -78,22 +82,22 @@ const EDITION_UI: Record<
   'zh-CN': {
     textLabel: '文本语言',
     saveLabel: '本站 .sav 读档',
-    saveSupported: '仅支持当前简体中文 Steam 版',
-    saveUnsupported: '不支持（主机存档格式）',
+    saveSupported: '支持简体中文与英语版',
+    saveUnsupported: '不支持',
     separator: '、',
   },
   en: {
     textLabel: 'Text languages',
     saveLabel: 'Browser .sav reader',
-    saveSupported: 'Current Simplified Chinese Steam build only',
-    saveUnsupported: 'Not supported (console saves)',
+    saveSupported: 'Simplified Chinese and English',
+    saveUnsupported: 'Not supported',
     separator: ', ',
   },
   ja: {
     textLabel: 'テキスト言語',
     saveLabel: '.sav 読み込み',
-    saveSupported: '現行の簡体字中国語 Steam 版のみ対応',
-    saveUnsupported: '非対応（コンシューマー版形式）',
+    saveSupported: '簡体字中国語・英語版に対応',
+    saveUnsupported: '非対応',
     separator: '・',
   },
 }
@@ -190,7 +194,7 @@ function TimelineList({
   const categoryLabels = CATEGORY_LABELS[lang]
   const [filter, setFilter] = useState<(typeof filters)[number]>('all')
   const visible = timeline.filter(({ category }) => {
-    const group = category === 'pc' || category === 'console' || category === 'update' ? 'games' : category
+    const group = category === 'pc' || category === 'console' || category === 'mobile' || category === 'update' ? 'games' : category
     return filter === 'all' || filter === group
   })
 

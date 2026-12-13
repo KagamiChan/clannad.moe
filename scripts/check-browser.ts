@@ -276,18 +276,25 @@ try {
   }), 'English titles use a loaded IBM Plex Sans italic face')
   async function checkTimeline() {
     assert.deepEqual(await page.locator('.release-timeline ol').evaluateAll(lists =>
-      lists.map(list => list.querySelectorAll('time').length)), [22, 8])
+      lists.map(list => list.querySelectorAll('time').length)), [24, 9])
     const offsets = await page.locator('.release-timeline li > span').evaluateAll(dots =>
       dots.map(dot => {
         const rail = dot.closest('ol')!
         const rect = dot.getBoundingClientRect()
         return rect.left + rect.width / 2 - rail.getBoundingClientRect().left - rail.clientLeft / 2
       }))
-    assert.equal(offsets.length, 30)
+    assert.equal(offsets.length, 33)
     assert.ok(offsets.every(offset => Math.abs(offset) <= 1), 'Timeline dots centered on rail')
   }
   await checkTimeline()
   const filters = page.locator('.release-timeline button')
+  assert.equal(await filters.count(), 5)
+  await page.getByRole('button', { name: 'Games', exact: true }).click()
+  const mobileReleases = page.locator('.release-timeline li:has([data-category="mobile"])')
+  assert.deepEqual(await mobileReleases.locator('time').evaluateAll(times => times.map(time => time.getAttribute('datetime'))),
+    ['2007-11-26', '2008-01-16', '2012-09-18'])
+  assert.equal(await mobileReleases.locator('a').count(), 1)
+  assert.match(await mobileReleases.last().innerText(), /Android/)
   await page.getByRole('button', { name: 'Drama & Music', exact: true }).press('Enter')
   assert.equal(await page.locator('.release-timeline time').count(), 4)
   assert.equal(await page.locator('.release-timeline ol').count(), 1)
@@ -299,11 +306,11 @@ try {
   assert.equal(new URL(page.url()).pathname, '/ja/timeline')
   await page.locator('header').getByRole('link', { name: '購入', exact: true }).click()
   await page.getByRole('heading', { level: 1, name: 'CLANNAD の購入' }).waitFor()
-  assert.equal(await page.locator('.store-edition').count(), 3)
-  assert.equal(await page.locator('.edition-specs').count(), 3)
+  assert.equal(await page.locator('.store-edition').count(), 4)
+  assert.equal(await page.locator('.edition-specs').count(), 4)
   const japaneseOrder = ['Nintendo Switch', 'PlayStation 4', 'Steam']
-  assert.deepEqual(await page.locator('.store-edition h2').allInnerTexts(), japaneseOrder)
-  assert.deepEqual(await page.locator('tbody td:first-child').allInnerTexts(), [...japaneseOrder, '日本語 PC 版'])
+  assert.deepEqual(await page.locator('.store-edition h2').allInnerTexts(), [...japaneseOrder, 'Android'])
+  assert.deepEqual(await page.locator('tbody td:first-child').allInnerTexts(), [...japaneseOrder, '日本語 PC 版', 'Android'])
   assert.equal(await page.locator('.site-shell footer').count(), 1)
   assert.equal(await page.locator('.chart-shell').count(), 0)
   assert.equal((await page.context().cookies()).find((cookie) => cookie.name === 'clannad:lang')?.value, 'ja')
@@ -1194,6 +1201,9 @@ try {
     for (const lang of ['zh', 'en', 'ja']) {
       await page.goto(url + '/' + lang + '/buy')
       await page.evaluate(() => document.fonts.ready)
+      const android = page.locator('.store-edition').filter({ hasText: 'Android' })
+      assert.equal(await android.locator('a').getAttribute('href'), 'https://play.google.com/store/apps/details?id=jp.co.prot.clannad')
+      assert.equal(await page.locator('tbody tr').filter({ hasText: 'Android' }).count(), 1)
       assert.equal(await page.locator('table th').count(), 4)
       assert.ok(await page.locator('table').evaluate(table => {
         const wrapper = table.parentElement!
@@ -1209,6 +1219,25 @@ try {
     ['ja', '攻略ガイド', '特殊イベント（14）'],
   ]) {
     const navPage = await browser.newPage({ reducedMotion: 'reduce' })
+    await navPage.goto(url + '/' + lang + '/staff')
+    await navPage.locator('.site-header select:enabled').waitFor()
+    assert.equal(await navPage.locator('.staff-jumps a').count(), 6)
+    assert.equal(await navPage.locator('table').nth(1).locator('tbody tr').count(), 20)
+    assert.equal(await navPage.locator('article a').last().getAttribute('href'), '/' + lang + '/about')
+    for (const width of [320, 375, 640, 960, 1280]) {
+      await navPage.setViewportSize({ width, height: 900 })
+      assert.ok(await navPage.evaluate(async () => {
+        await document.fonts.ready
+        const links = [...document.querySelectorAll('.site-header nav a')]
+        return document.documentElement.scrollWidth <= innerWidth &&
+          links.length === 5 && links.every(link => link.getBoundingClientRect().top === links[0].getBoundingClientRect().top) &&
+          [...document.querySelectorAll('.site-header, .site-header nav, .editorial-table')]
+            .every(element => element.scrollWidth <= element.clientWidth)
+      }), lang + ' staff page, navigation and tables fit at ' + width)
+    }
+    await navPage.locator('.staff-jumps a[href="#film"]').click()
+    await navPage.locator('#film').waitFor()
+    assert.equal(new URL(navPage.url()).hash, '#film')
     for (const [width, height] of [[1024, 768], [390, 844], [320, 640]]) {
       await navPage.setViewportSize({ width, height })
       const header = navPage.locator('.site-header')
@@ -1220,14 +1249,14 @@ try {
       await navPage.goto(url + '/' + lang + '/')
       await navPage.evaluate(() => document.fonts.ready)
       const home = await geometry()
-      assert.equal(home.length, 6)
+      assert.equal(home.length, 7)
       assert.equal(home[1][0], guide)
       for (const path of ['timeline', 'guide/public/apr-20']) {
         await navPage.goto(url + '/' + lang + '/' + path)
         await header.locator('select:enabled').waitFor()
         await navPage.evaluate(() => document.fonts.ready)
         assert.deepEqual(await geometry(), home, lang + ' ' + width + ' ' + path)
-        assert.equal(await header.locator('nav a').count(), 4)
+        assert.equal(await header.locator('nav a').count(), 5)
         assert.equal(await header.locator('.search, .mast-btn').count(), 0)
         assert.ok(await navPage.evaluate(() => document.documentElement.scrollWidth <= innerWidth))
       }

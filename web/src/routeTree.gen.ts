@@ -19,6 +19,7 @@ import { Route as GuideSplatRouteImport } from './routes/guide/$'
 import { Route as LangSiteIndexRouteImport } from './routes/$lang/_site/index'
 import { Route as LangSiteAboutRouteImport } from './routes/$lang/_site/about'
 import { Route as LangSiteBuyRouteImport } from './routes/$lang/_site/buy'
+import { Route as LangSiteStaffRouteImport } from './routes/$lang/_site/staff'
 import { Route as LangSiteTimelineRouteImport } from './routes/$lang/_site/timeline'
 import { Route as LangGuideMarkdownSplatRouteImport } from './routes/$lang/guide-markdown/$'
 import { Route as LangGuideIntroRouteImport } from './routes/$lang/guide/intro'
@@ -74,6 +75,11 @@ const LangSiteBuyRoute = LangSiteBuyRouteImport.update({
   path: '/buy',
   getParentRoute: () => LangSiteRoute,
 } as any)
+const LangSiteStaffRoute = LangSiteStaffRouteImport.update({
+  id: '/staff',
+  path: '/staff',
+  getParentRoute: () => LangSiteRoute,
+} as any)
 const LangSiteTimelineRoute = LangSiteTimelineRouteImport.update({
   id: '/timeline',
   path: '/timeline',
@@ -109,6 +115,7 @@ export interface FileRoutesByFullPath {
   '/guide/$': typeof GuideSplatRoute
   '/$lang/about': typeof LangSiteAboutRoute
   '/$lang/buy': typeof LangSiteBuyRoute
+  '/$lang/staff': typeof LangSiteStaffRoute
   '/$lang/timeline': typeof LangSiteTimelineRoute
   '/$lang/guide-markdown/$': typeof LangGuideMarkdownSplatRoute
   '/$lang/guide/intro': typeof LangGuideIntroRoute
@@ -125,6 +132,7 @@ export interface FileRoutesByTo {
   '/guide/$': typeof GuideSplatRoute
   '/$lang/about': typeof LangSiteAboutRoute
   '/$lang/buy': typeof LangSiteBuyRoute
+  '/$lang/staff': typeof LangSiteStaffRoute
   '/$lang/timeline': typeof LangSiteTimelineRoute
   '/$lang/guide-markdown/$': typeof LangGuideMarkdownSplatRoute
   '/$lang/guide/intro': typeof LangGuideIntroRoute
@@ -142,6 +150,7 @@ export interface FileRoutesById {
   '/guide/$': typeof GuideSplatRoute
   '/$lang/_site/about': typeof LangSiteAboutRoute
   '/$lang/_site/buy': typeof LangSiteBuyRoute
+  '/$lang/_site/staff': typeof LangSiteStaffRoute
   '/$lang/_site/timeline': typeof LangSiteTimelineRoute
   '/$lang/guide-markdown/$': typeof LangGuideMarkdownSplatRoute
   '/$lang/guide/intro': typeof LangGuideIntroRoute
@@ -160,6 +169,7 @@ export interface FileRouteTypes {
     | '/guide/$'
     | '/$lang/about'
     | '/$lang/buy'
+    | '/$lang/staff'
     | '/$lang/timeline'
     | '/$lang/guide-markdown/$'
     | '/$lang/guide/intro'
@@ -176,6 +186,7 @@ export interface FileRouteTypes {
     | '/guide/$'
     | '/$lang/about'
     | '/$lang/buy'
+    | '/$lang/staff'
     | '/$lang/timeline'
     | '/$lang/guide-markdown/$'
     | '/$lang/guide/intro'
@@ -192,6 +203,7 @@ export interface FileRouteTypes {
     | '/guide/$'
     | '/$lang/_site/about'
     | '/$lang/_site/buy'
+    | '/$lang/_site/staff'
     | '/$lang/_site/timeline'
     | '/$lang/guide-markdown/$'
     | '/$lang/guide/intro'
@@ -281,6 +293,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof LangSiteBuyRouteImport
       parentRoute: typeof LangSiteRoute
     }
+    '/$lang/_site/staff': {
+      id: '/$lang/_site/staff'
+      path: '/staff'
+      fullPath: '/$lang/staff'
+      preLoaderRoute: typeof LangSiteStaffRouteImport
+      parentRoute: typeof LangSiteRoute
+    }
     '/$lang/_site/timeline': {
       id: '/$lang/_site/timeline'
       path: '/timeline'
@@ -322,6 +341,7 @@ declare module '@tanstack/react-router' {
 interface LangSiteRouteChildren {
   LangSiteAboutRoute: typeof LangSiteAboutRoute
   LangSiteBuyRoute: typeof LangSiteBuyRoute
+  LangSiteStaffRoute: typeof LangSiteStaffRoute
   LangSiteTimelineRoute: typeof LangSiteTimelineRoute
   LangSiteIndexRoute: typeof LangSiteIndexRoute
 }
@@ -329,6 +349,7 @@ interface LangSiteRouteChildren {
 const LangSiteRouteChildren: LangSiteRouteChildren = {
   LangSiteAboutRoute: LangSiteAboutRoute,
   LangSiteBuyRoute: LangSiteBuyRoute,
+  LangSiteStaffRoute: LangSiteStaffRoute,
   LangSiteTimelineRoute: LangSiteTimelineRoute,
   LangSiteIndexRoute: LangSiteIndexRoute,
 }

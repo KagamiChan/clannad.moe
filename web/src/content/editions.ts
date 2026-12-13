@@ -52,6 +52,21 @@ export const editions = {
       },
     ],
   },
+  android: {
+    platform: 'Android',
+    publisher: 'PROTOTYPE',
+    releaseDate: '2012-09-18',
+    textLanguages: ['ja'],
+    voice: 'ja-full',
+    saveReader: 'none',
+    stores: [
+      {
+        region: 'global',
+        url: 'https://play.google.com/store/apps/details?id=jp.co.prot.clannad',
+        label: { 'zh-CN': '前往 Google Play', en: 'View on Google Play', ja: 'Google Play で見る' },
+      },
+    ],
+  },
   switch: {
     platform: 'Nintendo Switch',
     publisher: 'PROTOTYPE',
