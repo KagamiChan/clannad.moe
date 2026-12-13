@@ -11,7 +11,7 @@ import { coreValue, m, type Lang } from './i18n'
 import { EventIcon } from './icons'
 import { OfflineGuide } from './offline-guide'
 import { droppedSaves, inputFolder, pickFolder, type SaveSource } from './save-files'
-import { slotSectionId, AFTER_STORY_CLEAR_FLAGS, plannerClearKey, isFreshSave, type SaveFactKey } from './save'
+import { AFTER_STORY_CLEAR_FLAGS, plannerClearKey, isFreshSave, type SaveFactKey } from './save'
 import { lastSaveSyncAtom, type CompanionTab } from './state'
 import type { LoadedSaveReport } from './companion-panel'
 
@@ -255,7 +255,7 @@ export function ProgressPanel({
                 {m.ui_save_location({}, locale)}
               </summary>
               <code className="block py-1 [overflow-wrap:anywhere]">
-                Windows · steamapps/common/CLANNAD/savedata/global.sav
+                Steam · steamapps/common/CLANNAD/savedata/
               </code>
               {m.ui_save_deck({}, locale)}
             </details>
@@ -392,7 +392,7 @@ export function ProgressPanel({
                   {saveReport.import.inspectOnly ? (
                     <p className="m-0 text-xs leading-relaxed text-muted-foreground">
                       {m.ui_save_import_inspect_only({}, locale)}{' '}
-                      {!folder && slotJump?.(slotSectionId(saveReport.facts.find(f => f.key === 'scene')?.value ?? ''))}
+                      {!folder && slotJump?.(saveReport.slotSectionId)}
                     </p>
                   ) : (
                     (() => {
@@ -514,7 +514,7 @@ export function ProgressPanel({
                           <span>{slot.savedAt} · {slot.fileName}</span>
                           {slotJump?.(slot.slotSectionId)}
                         </div>
-                        <div className="mt-1 text-muted-foreground">{slot.title} · {slot.scene}</div>
+                        <div className="mt-1 text-muted-foreground">{[slot.title, slot.scene].filter(Boolean).join(' · ')}</div>
                       </div>
                     ))}
                   </section>

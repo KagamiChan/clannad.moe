@@ -20,7 +20,7 @@ import {
   parseSaveBuffer,
 } from '../web/src/save.ts'
 import type { SaveReport } from '../web/src/save.ts'
-import { syntheticGlobal, syntheticSlot } from './save-fixture.ts'
+import { makeRealLiveGlobalSave, makeRealLiveSlotSave, makeRealLiveSystemSave, syntheticGlobal, syntheticSlot } from './save-fixture.ts'
 import { startLocalWorker } from './local-worker.ts'
 import type { LocalWorker } from './local-worker.ts'
 import { saveOfflineGuide } from './check-pwa-browser.ts'
@@ -157,6 +157,63 @@ async function instrumentArrayBuffer(page: Page): Promise<void> {
       return original.call(this)
     }
   })
+}
+
+async function checkRealLiveFolder(browser: Browser, url: string) {
+  const root = await mkdtemp(path.join(tmpdir(), 'clannad-reallive-'))
+  const saves = path.join(root, 'SAVEDATA')
+  const page = await browser.newPage({ viewport: { width: 1400, height: 1120 }, reducedMotion: 'reduce' })
+  try {
+    fs.mkdirSync(saves)
+    const unlocked = Object.fromEntries(AFTER_STORY_CLEAR_FLAGS.map(flag => [flag, 1]))
+    fs.writeFileSync(path.join(saves, 'save999.sav'), makeRealLiveGlobalSave({
+      ...unlocked, 0: 11, 16: 1, 35: 1, 42: 1, 56: 1, 1010: 64, 102: 0x21000404, 117: 1, 120: 1,
+    }))
+    fs.writeFileSync(path.join(saves, 'save000.sav'), makeRealLiveSlotSave())
+    fs.writeFileSync(path.join(saves, 'SIGLUSENGINE_STEAM.sav'), makeRealLiveSystemSave())
+    fs.writeFileSync(path.join(saves, 'read.sav'), '')
+    await page.goto(url + '/zh/guide/after-story')
+    await page.locator('.node').first().waitFor()
+    await page.locator('.spoiler-btn').click()
+    await openProgress(page)
+    await page.locator('.save-import input[webkitdirectory]').setInputFiles(saves)
+    const result = page.locator('.save-result[data-file="save999.sav"]')
+    await result.locator('[data-save-school]').waitFor()
+    await waitOrbValue(page, 11)
+    const progress = await readProgress(page)
+    assert.ok(isSubset(['64HIT', 'fujibayashi_0490', 'after_story_1860', 'gunfight_0760'], progress))
+    assert.ok(!progress.includes('Master') && !progress.includes('apr20_0360'))
+    assert.equal(await result.locator('[data-save-target]').count(), 3)
+    assert.match(await result.innerText(), /read\.sav/)
+    const slot = result.locator('[data-save-slot="save000.sav"]')
+    assert.match(await slot.innerText(), /April 16 \(Wed\.\)/)
+    const screens = process.env.CLANNAD_SAVE_SCREENSHOTS
+    if (screens) {
+      fs.mkdirSync(screens, { recursive: true })
+      await result.evaluate(element => element.scrollIntoView({ block: 'center' }))
+      await page.screenshot({ path: path.join(screens, 'reallive-folder-import.png') })
+    }
+    await openCompanionTab(page, 'plan')
+    await page.getByRole('button', { name: /^光玉（/ }).click()
+    await page.locator('[data-pick-target=after_story_0630]').click()
+    await page.locator('.planner-panel[data-plan-status=reachable]').waitFor()
+    assert.equal(await page.locator('[data-plan-history=nagisa_1780]').count(), 0)
+    await openProgress(page)
+    await slot.locator('button').click()
+    await page.waitForURL(/guide\/public\/apr-16/)
+    await page.locator('.node.focused[data-node="apr16_0010"]').waitFor()
+    await openProgress(page)
+    const input = page.locator('.save-import input[accept=".sav"]')
+    await input.setInputFiles(path.join(saves, 'SIGLUSENGINE_STEAM.sav'))
+    await page.locator('.save-error').waitFor()
+    assert.deepEqual(await readProgress(page), progress)
+    await input.setInputFiles(path.join(saves, 'save000.sav'))
+    await page.locator('.save-result[data-kind="slot"] button').waitFor()
+    assert.deepEqual(await readProgress(page), progress)
+  } finally {
+    await page.close()
+    await rm(root, { recursive: true, force: true })
+  }
 }
 
 async function checkFolder(browser: Browser, url: string) {
@@ -362,6 +419,7 @@ try {
   assert.ok(!ssr.includes('data-met="true"'), 'SSR starts without browser progress')
 
   browser = await chromium.launch()
+  await checkRealLiveFolder(browser, worker.baseUrl)
   await checkFolder(browser, worker.baseUrl)
   const context = await browser.newContext({
     viewport: { width: 1440, height: 900 },

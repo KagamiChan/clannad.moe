@@ -379,6 +379,9 @@ try {
           assert.ok(html.includes('href="https://store.steampowered.com/app/' + app + '/'))
         }
         assert.match(html, /global\.sav/)
+        assert.match(html, /save999\.sav/)
+        assert.match(html, /save000\.sav/)
+        assert.match(html, /RealLive v10002/)
         assert.doesNotMatch(html, /G\[0\]/)
         assert.match(html, { zh: /当前光玉数/, en: /current Light Orb count/, ja: /光の玉の数/ }[prefix as typeof prefixes[number]])
         assert.match(html, {

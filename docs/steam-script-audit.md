@@ -17,6 +17,17 @@ Reference record of Steam build `6751983` provenance, bilingual menu alignment, 
 - **No game executable disassembly or copyrighted text**: Evidence comes strictly from script coordinates, register operations, message serials, and resource digests.
 - **Historical manuscript audit**: Pre-Steam proofreading records from the 2008 guidebook are archived in [archive/proofreading-report.md](archive/proofreading-report.md).
 
+## RealLive save compatibility
+
+Steam English (depot `324161`, `Seen.txt` digest above) launches through
+`SiglusEngine_Steam.exe` and writes RealLive v10002 saves (`save999.sav`
+and slots starting at `save000.sav`). Japanese Memorial Edition
+(`Seen.txt` SHA-256 `3a37d721e6c7e6705341e1eb966da417dea92f6140a0a407695569cefbdc240b`)
+shares the mapped Light Orb, clear and carryover registers within `G[0..63]`
+and the combo high score at `G[1010]`. English additionally writes `G[16]`
+for Ryou and `G[17]` for Amateur Baseball. Both use `G[42]` for Amateur Baseball.
+See [Reading CLANNAD PC saves](save-reading.md) for the engine-specific rules.
+
 ## Script-Verified Mechanics by Story Area
 
 ### Common Route (April 15–25)

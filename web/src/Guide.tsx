@@ -375,25 +375,27 @@ export function Guide({
       const { report, fileName, folder } = await readSaves(source)
       if (store.get(saveRequestSeqAtom) !== seq) return
       setSaveError(false)
+      if (report.import.inspectOnly) {
+        setSaveReport({ ...report, fileName, folder })
+        return
+      }
       let sync: LoadedSaveReport['sync']
-      if (!report.import.inspectOnly) {
-        setReplayTarget('')
-        const schoolBefore = store.get(plannerHistoryAtom).school
-        const school = report.import.schoolHistory
-        if (school) setHistory(old => ({ ...old, school }))
-        setValue(current => {
-          const next = applySaveImport(current, report.import)
-          sync = summarizeSaveSync(current, next, report.import, schoolBefore)
-          return next
+      setReplayTarget('')
+      const schoolBefore = store.get(plannerHistoryAtom).school
+      const school = report.import.schoolHistory
+      if (school) setHistory(old => ({ ...old, school }))
+      setValue(current => {
+        const next = applySaveImport(current, report.import)
+        sync = summarizeSaveSync(current, next, report.import, schoolBefore)
+        return next
+      })
+      if (sync?.orbsAfter !== undefined && sync.schoolClearsCount !== undefined && sync.clearedTotal !== undefined) {
+        setLastSync({
+          fileName,
+          syncedAt: Date.now(),
+          orbs: sync.orbsAfter,
+          schoolClears: sync.schoolClearsCount,
         })
-        if (sync?.orbsAfter !== undefined && sync.schoolClearsCount !== undefined && sync.clearedTotal !== undefined) {
-          setLastSync({
-            fileName,
-            syncedAt: Date.now(),
-            orbs: sync.orbsAfter,
-            schoolClears: sync.schoolClearsCount,
-          })
-        }
       }
       setSaveReport({ ...report, fileName, folder, sync })
     } catch (error) {

@@ -303,7 +303,7 @@ try {
   assert.equal(await page.locator('.edition-specs').count(), 3)
   const japaneseOrder = ['Nintendo Switch', 'PlayStation 4', 'Steam']
   assert.deepEqual(await page.locator('.store-edition h2').allInnerTexts(), japaneseOrder)
-  assert.deepEqual(await page.locator('tbody td:first-child').allInnerTexts(), japaneseOrder)
+  assert.deepEqual(await page.locator('tbody td:first-child').allInnerTexts(), [...japaneseOrder, '日本語 PC 版'])
   assert.equal(await page.locator('.site-shell footer').count(), 1)
   assert.equal(await page.locator('.chart-shell').count(), 0)
   assert.equal((await page.context().cookies()).find((cookie) => cookie.name === 'clannad:lang')?.value, 'ja')

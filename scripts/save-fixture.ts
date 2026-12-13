@@ -1,4 +1,4 @@
-// Synthetic Siglus save containers shared by the save checks. No game data
+// Synthetic Siglus and RealLive save containers shared by the save checks. No game data
 // is included.
 const TPC = Uint8Array.from(
   Buffer.from(
@@ -113,4 +113,41 @@ export function syntheticSlot(slotWord = 0, streamWord = 0, scene = 'seen2424'):
   view.setInt32(40 + 7 * 512, slotWord, true)
   view.setInt32(4648, packed.length, true)
   return concat([header, packed])
+}
+
+function realLiveContainer(header: number, packed: Uint8Array, minute = 10) {
+  const bytes = concat([new Uint8Array(header), packed])
+  const view = new DataView(bytes.buffer)
+  view.setUint32(0, header, true)
+  view.setUint32(4, 10002, true)
+  const time = [2026, 12, 0, 13, 10, minute, 56, 354]
+  time.forEach((value, i) => view.setUint16(8 + 2 * i, value, true))
+  view.setUint32(header - 12, header, true)
+  view.setUint32(header - 8, view.getUint32(header + 4, true), true)
+  view.setUint32(header - 4, packed.length, true)
+  view.setUint32(header, packed.length, true)
+  return bytes
+}
+
+export function makeRealLiveGlobalSave(fields: Record<number, number> = {}) {
+  const payload = new Uint8Array(16000)
+  const view = new DataView(payload.buffer)
+  for (const [i, value] of Object.entries(fields)) view.setInt32(Number(i) * 4, value, true)
+  const bytes = realLiveContainer(164, literalLzss(payload))
+  bytes.set(Buffer.from('AVG_GLOBAL_SAVE\0'), 24)
+  return bytes
+}
+
+export function makeRealLiveSlotSave(title = Buffer.from('April 16 (Wed.)'), minute = 10) {
+  // Deliberately omit the compressed body. Only the framing is inspected.
+  const bytes = realLiveContainer(2024, concat([u32(8), u32(2500000)]), minute)
+  bytes.set(Buffer.from('CLANNAD [English HD Edition]'), 28)
+  bytes.set(title, 156)
+  return bytes
+}
+
+export function makeRealLiveSystemSave() {
+  const bytes = makeRealLiveSlotSave()
+  bytes.set(Buffer.from('AVG_SYSTEM_SAVE\0'), 24)
+  return bytes
 }
