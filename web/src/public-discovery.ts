@@ -23,9 +23,9 @@ export function renderSitemap() {
 
 export async function renderLlms() {
   const labels = {
-    'zh-CN': { intro: '前言', home: '首页', timeline: '发行时间线', buy: '购买指南', about: '关于与署名' },
-    en: { intro: 'Introduction', home: 'Home', timeline: 'Release timeline', buy: 'Buying guide', about: 'About and credits' },
-    ja: { intro: 'はじめに', home: 'ホーム', timeline: '発売年表', buy: '購入案内', about: 'サイトとクレジット' },
+    'zh-CN': { intro: '前言', home: '首页', timeline: '发行时间线', staff: '制作人员', buy: '购买指南', about: '关于与署名' },
+    en: { intro: 'Introduction', home: 'Home', timeline: 'Release timeline', staff: 'Credits', buy: 'Buying guide', about: 'About and credits' },
+    ja: { intro: 'はじめに', home: 'ホーム', timeline: '発売年表', staff: 'スタッフ', buy: '購入案内', about: 'サイトとクレジット' },
   }
   const locales = await Promise.all(LANGS.map(async lang => {
     const core = await loadCore(lang)

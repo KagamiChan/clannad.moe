@@ -29,6 +29,9 @@ export function SiteHeader({ lang, menu }: { lang: Lang; menu?: ReactNode }) {
         <Link to="/$lang/timeline" params={params} className={navLink}>
           {m.ui_site_timeline({}, locale)}
         </Link>
+        <Link to="/$lang/staff" params={params} className={navLink}>
+          {m.ui_site_staff({}, locale)}
+        </Link>
         <Link to="/$lang/buy" params={params} className={navLink}>
           {m.ui_site_buy({}, locale)}
         </Link>
@@ -71,6 +74,9 @@ export function SiteShell({ lang, children }: { lang: Lang; children: ReactNode 
             <Link {...sectionLink('public/apr-14', lang)}>{guideLabel}</Link>
             <Link to="/$lang/timeline" params={params}>
               {m.ui_site_timeline({}, locale)}
+            </Link>
+            <Link to="/$lang/staff" params={params}>
+              {m.ui_site_staff({}, locale)}
             </Link>
             <Link to="/$lang/buy" params={params}>
               {m.ui_site_buy({}, locale)}

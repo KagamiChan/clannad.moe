@@ -4,7 +4,7 @@ import { manifest } from './manifest'
 
 export const siteOrigin = 'https://clannad.moe'
 
-export const editorialPages = { home: '/', timeline: '/timeline', buy: '/buy', about: '/about' } as const
+export const editorialPages = { home: '/', timeline: '/timeline', staff: '/staff', buy: '/buy', about: '/about' } as const
 export type EditorialPage = keyof typeof editorialPages
 
 export const chapterIds = manifest.routes.flatMap(route => route.sections.map(section => section.sectionId))

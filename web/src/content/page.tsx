@@ -13,6 +13,11 @@ const pages = {
     en: lazyRouteComponent(() => import('./timeline.en.mdx')),
     ja: lazyRouteComponent(() => import('./timeline.ja.mdx')),
   },
+  staff: {
+    'zh-CN': lazyRouteComponent(() => import('./staff.zh-CN.mdx')),
+    en: lazyRouteComponent(() => import('./staff.en.mdx')),
+    ja: lazyRouteComponent(() => import('./staff.ja.mdx')),
+  },
   buy: {
     'zh-CN': lazyRouteComponent(() => import('./buy.zh-CN.mdx')),
     en: lazyRouteComponent(() => import('./buy.en.mdx')),

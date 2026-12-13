@@ -601,3 +601,32 @@
   transform: rotate(45deg);
 }
 .drawer :is(.game-menu, .menu-variants)[open] > summary::before { transform: rotate(135deg); }
+
+.staff-jumps {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+
+  & a {
+    border: 1px solid var(--accent-sky-border);
+    border-radius: 999px;
+    background: var(--accent-sky-soft);
+    padding: 0.35rem 0.8rem;
+    color: var(--accent-sky-deep);
+    font-size: 0.85rem;
+    font-weight: 500;
+    text-decoration: none;
+  }
+
+  & a:hover { border-color: currentColor; }
+
+  & ~ h2 { scroll-margin-top: 6rem; }
+
+  & ~ .editorial-table table {
+    table-layout: fixed;
+    overflow-wrap: anywhere;
+  }
+
+  & ~ .editorial-table th:first-child { width: 40%; }
+  & ~ .editorial-table td:first-child { white-space: normal; }
+}

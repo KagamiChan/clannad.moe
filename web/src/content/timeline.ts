@@ -1,6 +1,6 @@
 import { companions, editions } from './editions'
 
-export type TimelineCategory = 'pc' | 'console' | 'anime' | 'update' | 'audio' | 'print'
+export type TimelineCategory = 'pc' | 'console' | 'mobile' | 'anime' | 'update' | 'audio' | 'print'
 
 export type TimelineMilestone = {
   id: string
@@ -81,6 +81,8 @@ export const timeline = [
     category: 'audio',
     source: 'https://www.tbs.co.jp/clannad/clannad1/01news/news.html',
   },
+  { id: 'foma', date: '2007-11-26', category: 'mobile' },
+  { id: 'softbank', date: '2008-01-16', category: 'mobile' },
   {
     id: 'fujii',
     date: '2008-02-21',
@@ -146,6 +148,12 @@ export const timeline = [
     date: '2011-04-21',
     category: 'console',
     source: 'https://www.prot.co.jp/ps3/clannad/',
+  },
+  {
+    id: 'android',
+    date: editions.android.releaseDate,
+    category: 'mobile',
+    source: 'https://game.watch.impress.co.jp/docs/news/560524.html',
   },
   {
     id: 'psvita',

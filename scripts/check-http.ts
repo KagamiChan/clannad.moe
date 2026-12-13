@@ -17,7 +17,7 @@ const origin = 'https://clannad.moe'
 const chapterIds = manifest.routes.flatMap(route => route.sections.map(section => section.sectionId))
 const languageTags = { zh: 'zh-Hans', en: 'en', ja: 'ja', 'x-default': 'zh-Hans' }
 const prefixes = ['zh', 'en', 'ja'] as const
-const pagePaths = ['/', '/about', '/buy', '/timeline', '/guide/intro', ...chapterIds.map(id => '/guide/' + id)]
+const pagePaths = ['/', '/about', '/buy', '/timeline', '/staff', '/guide/intro', ...chapterIds.map(id => '/guide/' + id)]
 const unresolvedMarkup = /\{(?:\d+|route)\}|(?:<|&lt;)\/?(?:red|blue)(?:>|&gt;)/
 const types = {
   html: /^text\/html(?:;|$)/i,
@@ -313,30 +313,30 @@ try {
     'Accept-Language': 'ja',
   })
 
-  for (const { prefix, lang, cookie, accepted, overview, headline, timeline, buy, credits, choice, condition, variant } of [
+  for (const { prefix, lang, cookie, accepted, overview, headline, timeline, staff, buy, credits, choice, condition, variant } of [
     {
       prefix: 'zh', lang: 'zh-CN', cookie: 'en', accepted: 'ja',
       choice: '心跳☆高中', condition: '完全进入琴美线', variant: '最后就交给智代',
-      overview: '长篇视觉小说', headline: '4月20日', timeline: '发行时间线',
+      overview: '长篇视觉小说', headline: '4月20日', timeline: '发行时间线', staff: '制作人员与配音阵容',
       buy: '购买 CLANNAD', credits: '原版制作人员',
     },
     {
       prefix: 'en', lang: 'en', cookie: 'ja', accepted: 'zh-CN',
       choice: 'Heartbeat ☆ High School', condition: 'Committed to Kotomi’s route', variant: 'Give Tomoyo the last shot',
-      overview: 'long-form visual novel', headline: 'April 20', timeline: 'Release timeline',
+      overview: 'long-form visual novel', headline: 'April 20', timeline: 'Release timeline', staff: 'Staff &amp; cast',
       buy: 'Where to buy CLANNAD', credits: 'Original Staff &amp; Credits',
     },
     {
       prefix: 'ja', lang: 'ja', cookie: 'zh-CN', accepted: 'en',
       choice: 'ときめき☆ハイスクール', condition: 'ことみルート確定', variant: '最後は智代に',
-      overview: '長編ビジュアルノベル', headline: '4月20日', timeline: '発売年表',
+      overview: '長編ビジュアルノベル', headline: '4月20日', timeline: '発売年表', staff: 'スタッフ・キャスト',
       buy: 'CLANNAD の購入', credits: '原版制作スタッフ',
     },
   ]) {
     const path = '/' + prefix
     const headers = { Cookie: 'clannad:lang=' + cookie, 'Accept-Language': accepted }
     const htmlLang = '<html lang="' + lang + '">'
-    for (const [section, copy] of [['/', overview], ['/timeline', timeline], ['/buy', buy], ['/about', credits]]) {
+    for (const [section, copy] of [['/', overview], ['/timeline', timeline], ['/staff', staff], ['/buy', buy], ['/about', credits]]) {
       const html = await get(path + section, headers)
       assert.ok(html.includes(htmlLang), path + section + ' document language')
       assert.ok(html.includes(copy), path + section + ' localized content')
@@ -360,13 +360,23 @@ try {
         assert.ok(html.includes('href="' + path + '/timeline"'), path + '/ timeline entry link')
         assert.ok(html.includes('href="' + path + '/buy"'), path + '/ buy entry link')
       }
+      assert.ok(html.includes('href="' + path + '/staff"'))
+      if (section === '/staff') {
+        for (const id of ['game', 'tv-anime', 'film', 'side-stories', 'tomoyo-after', 'audio-manga']) {
+          assert.ok(html.includes('href="#' + id + '"') && html.includes('id="' + id + '"'))
+        }
+        assert.match(html, /CLANNAD ~After Story~/)
+        assert.match(html, /CLANNAD Side Stories/)
+      }
       if (section === '/timeline') {
-        for (const date of ['2004-04-28', '2004-08-13', '2004-09', '2005-11-25', '2007-04-25', '2007-07-25', '2007-10-04', '2008-05-29', '2008-08-28', '2010-05-28', '2015-11-23', '2018-06-14', '2019-07-04', '2019-10-18', '2020-04-30']) {
+        assert.ok(html.includes('href="https://game.watch.impress.co.jp/docs/news/560524.html"'))
+        for (const date of ['2004-04-28', '2004-08-13', '2004-09', '2005-11-25', '2007-04-25', '2007-07-25', '2007-10-04', '2007-11-26', '2008-01-16', '2008-05-29', '2008-08-28', '2010-05-28', '2012-09-18', '2015-11-23', '2018-06-14', '2019-07-04', '2019-10-18', '2020-04-30']) {
           assert.match(html, new RegExp('<time datetime="' + date + '"[\\s>]', 'i'), path + '/timeline date ' + date)
         }
         assert.match(html, /href="https:\/\/www\.prot\.co\.jp\/switch\/clannad\/"/)
       }
       if (section === '/buy') {
+        assert.ok(html.includes('href="https://play.google.com/store/apps/details?id=jp.co.prot.clannad"'))
         assert.match(html, /href="https:\/\/store\.steampowered\.com\/app\/324160\/CLANNAD\/"/)
         assert.match(html, /href="https:\/\/www\.prot\.co\.jp\/ps4\/clannad\/"/)
         if (prefix === 'en') {
