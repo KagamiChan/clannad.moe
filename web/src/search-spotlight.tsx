@@ -123,7 +123,7 @@ function SearchPanel({ lang, spoilerShield, onJump }: Omit<Props, 'open' | 'onOp
           ref={input} role="combobox" aria-label={label} aria-autocomplete="list" autoComplete="off"
           aria-expanded={hasQuery} aria-controls={hasQuery ? list : undefined}
           aria-activedescendant={hits[active] ? list + '-' + active : undefined}
-          className="flex-1 text-base"
+          className="flex-1 sm:text-base"
           placeholder={m.ui_search_placeholder({}, locale)}
           value={query}
           onChange={event => { setQuery(event.target.value); setActive(-1) }}

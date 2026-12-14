@@ -62,8 +62,8 @@ export function ChapterHeader({
         : m.ui_return_public({}, locale)
   return (
     <div className="chapter-header relative shrink-0">
-      <div className="chapter rapeseed-banner flex flex-wrap items-center justify-between gap-3 border-b border-[var(--border-soft)] px-6 py-2.5 guide-compact:gap-2 guide-compact:px-4">
-        <div className="chapter-title min-w-0 shrink-0 max-w-full">
+      <div className="chapter rapeseed-banner flex min-h-[68px] flex-wrap items-center justify-between gap-3 border-b border-[var(--border-soft)] px-6 py-2 guide-compact:min-h-[56px] guide-compact:gap-2 guide-compact:px-4 guide-compact:py-1.5">
+        <div className="chapter-title flex min-w-0 max-w-full shrink-0 flex-col">
           {eyebrow && eyebrow !== heading && (
             <small className="chapter-eyebrow inline-flex items-center gap-1.5 text-[0.75rem] leading-none font-medium tracking-[0.02em] text-[var(--ink-muted)] guide-mobile:text-[11px]">
               {route && <RouteIcon routeId={route} size={15} className="shrink-0" />}
