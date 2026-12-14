@@ -1,17 +1,13 @@
 import type { ChapterContent, ChapterGroup, ChapterPart } from './chapter-types'
 import { BookText, X } from 'lucide-react'
 import { m } from './i18n'
+import { Link } from '@tanstack/react-router'
+import { sectionLink } from './manifest'
 import { siteOrigin } from './public-pages'
 
-type PartLabel = (part: ChapterPart) => string
+type RenderPart = (part: ChapterPart, index: number) => React.ReactNode
 
-function Parts({ parts, label }: { parts: ChapterPart[]; label: PartLabel }) {
-  return parts.map((part, index) =>
-    part.href ? <a key={index} className="underline" href={part.href.slice(siteOrigin.length)}>{label(part)}</a> : part.emphasis ? <strong key={index}>{label(part)}</strong> : label(part),
-  )
-}
-
-function Group({ group, label }: { group: ChapterGroup; label: PartLabel }) {
+function Group({ group, renderPart }: { group: ChapterGroup; renderPart: RenderPart }) {
   const List = group.ordered ? 'ol' : 'ul'
   return (
     <div className="my-2" data-group={group.kind}>
@@ -20,8 +16,8 @@ function Group({ group, label }: { group: ChapterGroup; label: PartLabel }) {
       <List className={group.ordered ? 'list-decimal pl-6' : 'list-disc pl-6'}>
         {group.items.map(({ parts, groups }, index) => (
           <li key={index}>
-            <Parts parts={parts} label={label} />
-            {groups?.map((child, childIndex) => <Group key={childIndex} group={child} label={label} />)}
+            {parts.map(renderPart)}
+            {groups?.map((child, childIndex) => <Group key={childIndex} group={child} renderPart={renderPart} />)}
           </li>
         ))}
       </List>
@@ -38,15 +34,27 @@ export function ChapterReading({ chapter, spoilerShield, detailsRef, maskTitle, 
   onToggle: (open: boolean) => void
   onJump: (section: string, nodeId: string) => void
 }) {
-  const label: PartLabel = ({ nodeId, badgeKey, text }) => {
-    if (nodeId) return maskTitle(nodeId, text)
-    return badgeKey ? badgeLabel(badgeKey, text) : text
-  }
   const { lang, title, route, nodes, markdown } = chapter
+  const renderPart: RenderPart = ({ nodeId, badgeKey, text, href, emphasis }, index) => {
+    const label = nodeId ? maskTitle(nodeId, text) : badgeKey ? badgeLabel(badgeKey, text) : text
+    if (!href) return emphasis ? <strong key={index}>{label}</strong> : label
+
+    // Local fragments move focus inside the open reading panel without changing the URL.
+    if (href.startsWith(chapter.source + '#')) {
+      return <a key={index} className="underline" href={href.slice(siteOrigin.length)}>{label}</a>
+    }
+    const section = href.split('/guide/')[1].split('#')[0]
+    return (
+      <Link key={index} className="underline" {...sectionLink(section, lang)}
+        hash={nodeId} resetScroll={false} hashScrollIntoView={false}>
+        {label}
+      </Link>
+    )
+  }
   return (
     <details className="chapter-reading group" ref={detailsRef} onToggle={event => onToggle(event.currentTarget.open)}
       onClick={event => {
-        if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
+        if (event.defaultPrevented || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
         const link = (event.target as Element).closest('a')
         if (!link?.hash || link.origin !== location.origin) return
         const sectionId = link.pathname.split('/guide/')[1]
@@ -90,8 +98,8 @@ export function ChapterReading({ chapter, spoilerShield, detailsRef, maskTitle, 
                 {maskTitle(node.id, node.title)}
               </h2>{' '}
               <a data-chart href={'#' + node.id} className="text-xs font-normal underline">{m.ui_view_card({}, { locale: lang })}</a>
-              {node.notes.map((parts, index) => <p key={index} className="my-2"><Parts parts={parts} label={label} /></p>)}
-              {node.groups.map((group, index) => <Group key={index} group={group} label={label} />)}
+              {node.notes.map((parts, index) => <p key={index} className="my-2">{parts.map(renderPart)}</p>)}
+              {node.groups.map((group, index) => <Group key={index} group={group} renderPart={renderPart} />)}
             </li>
           ))}
         </ol>

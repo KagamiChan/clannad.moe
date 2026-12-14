@@ -550,17 +550,31 @@ try {
   assert.equal(await trapCue.evaluate(el => getComputedStyle(el).outlineColor), 'rgb(175, 81, 99)')
   await page.keyboard.press('Home')
   assert.equal(await tabs.first().getAttribute('aria-selected'), 'true')
+  const guideShell = await page.locator('.app').elementHandle()
   await dialog.getByRole('link').click()
   await page.locator('.guide-dialog').waitFor({ state: 'hidden' })
   await page.waitForURL(url + '/zh/guide/intro')
+  const intro = page.locator('.chapter-header + article.guide-intro')
+  await intro.waitFor()
+  assert.ok(await guideShell.evaluate(el => el.isConnected))
+  assert.ok(await intro.evaluate(article => {
+    const header = article.previousElementSibling!
+    const top = header.getBoundingClientRect().top
+    article.scrollTop = article.scrollHeight
+    return article.scrollTop > 0 && header.getBoundingClientRect().top === top &&
+      header.getBoundingClientRect().bottom <= article.getBoundingClientRect().top
+  }), 'The introduction scrolls below the pinned chapter header')
   assert.equal(await page.locator('.nav a[aria-current=page]').innerText(), '前言')
   assert.equal(await page.locator('.event-legend svg').count(), 8)
   await setLang('en')
   await page.waitForURL(url + '/en/guide/intro')
   await page.locator('.companion-btn').click()
   await page.locator('.drawer .companion-panel').waitFor()
+  const introHeader = await page.locator('.chapter-header').elementHandle()
   await page.locator('.guide-intro a').click()
   await page.waitForURL(url + '/en/guide/public/apr-14')
+  await page.locator('.chapter-header .chapter-reading').waitFor()
+  assert.ok(await introHeader.evaluate(el => el.isConnected))
 
   await page.locator('.drawer').waitFor({ state: 'detached' })
 
@@ -782,6 +796,16 @@ try {
       await noScript.close()
     }
   }
+
+  // A pending cross-chapter fragment must not pick up the previous chapter's query.
+  await page.goto(url + '/en/guide/public/apr-20?node=apr20_0360')
+  await page.locator('.lang select:enabled').waitFor()
+  const chapterShell = await page.locator('.app').elementHandle()
+  await page.locator('.chapter-reading summary').click()
+  await page.locator('.chapter-reading a[href="/en/guide/kotomi#kotomi_0010"]').click()
+  await page.waitForURL('**/en/guide/kotomi?node=kotomi_0010')
+  await page.locator('.drawer').waitFor()
+  assert.ok(await chapterShell.evaluate(el => el.isConnected))
 
   // Ordinary menus without special outcomes still show the cue and choice jumps.
   await page.goto(url + '/zh/guide/public/apr-14?node=apr14_0020')

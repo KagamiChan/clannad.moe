@@ -15,6 +15,7 @@ import { Route as AboutRouteImport } from './routes/about'
 import { Route as LlmsDottxtRouteImport } from './routes/llms[.]txt'
 import { Route as SitemapDotxmlRouteImport } from './routes/sitemap[.]xml'
 import { Route as LangSiteRouteImport } from './routes/$lang/_site'
+import { Route as LangGuideRouteImport } from './routes/$lang/guide'
 import { Route as GuideSplatRouteImport } from './routes/guide/$'
 import { Route as LangSiteIndexRouteImport } from './routes/$lang/_site/index'
 import { Route as LangSiteAboutRouteImport } from './routes/$lang/_site/about'
@@ -56,6 +57,11 @@ const LangSiteRoute = LangSiteRouteImport.update({
   id: '/_site',
   getParentRoute: () => LangRoute,
 } as any)
+const LangGuideRoute = LangGuideRouteImport.update({
+  id: '/guide',
+  path: '/guide',
+  getParentRoute: () => LangRoute,
+} as any)
 const GuideSplatRoute = GuideSplatRouteImport.update({
   id: '/guide/$',
   path: '/guide/$',
@@ -92,9 +98,9 @@ const LangGuideMarkdownSplatRoute = LangGuideMarkdownSplatRouteImport.update({
   getParentRoute: () => LangRoute,
 } as any)
 const LangGuideIntroRoute = LangGuideIntroRouteImport.update({
-  id: '/guide/intro',
-  path: '/guide/intro',
-  getParentRoute: () => LangRoute,
+  id: '/intro',
+  path: '/intro',
+  getParentRoute: () => LangGuideRoute,
 } as any)
 const LangOgSplatRoute = LangOgSplatRouteImport.update({
   id: '/og/$',
@@ -102,14 +108,14 @@ const LangOgSplatRoute = LangOgSplatRouteImport.update({
   getParentRoute: () => LangRoute,
 } as any)
 const LangGuideRouteIndexRoute = LangGuideRouteIndexRouteImport.update({
-  id: '/guide/$route/',
-  path: '/guide/$route/',
-  getParentRoute: () => LangRoute,
+  id: '/$route/',
+  path: '/$route/',
+  getParentRoute: () => LangGuideRoute,
 } as any)
 const LangGuideRoutePageRoute = LangGuideRoutePageRouteImport.update({
-  id: '/guide/$route/$page',
-  path: '/guide/$route/$page',
-  getParentRoute: () => LangRoute,
+  id: '/$route/$page',
+  path: '/$route/$page',
+  getParentRoute: () => LangGuideRoute,
 } as any)
 
 export interface FileRoutesByFullPath {
@@ -118,6 +124,7 @@ export interface FileRoutesByFullPath {
   '/about': typeof AboutRoute
   '/llms.txt': typeof LlmsDottxtRoute
   '/sitemap.xml': typeof SitemapDotxmlRoute
+  '/$lang/guide': typeof LangGuideRouteWithChildren
   '/guide/$': typeof GuideSplatRoute
   '/$lang/about': typeof LangSiteAboutRoute
   '/$lang/buy': typeof LangSiteBuyRoute
@@ -136,6 +143,7 @@ export interface FileRoutesByTo {
   '/about': typeof AboutRoute
   '/llms.txt': typeof LlmsDottxtRoute
   '/sitemap.xml': typeof SitemapDotxmlRoute
+  '/$lang/guide': typeof LangGuideRouteWithChildren
   '/guide/$': typeof GuideSplatRoute
   '/$lang/about': typeof LangSiteAboutRoute
   '/$lang/buy': typeof LangSiteBuyRoute
@@ -155,6 +163,7 @@ export interface FileRoutesById {
   '/llms.txt': typeof LlmsDottxtRoute
   '/sitemap.xml': typeof SitemapDotxmlRoute
   '/$lang/_site': typeof LangSiteRouteWithChildren
+  '/$lang/guide': typeof LangGuideRouteWithChildren
   '/guide/$': typeof GuideSplatRoute
   '/$lang/_site/about': typeof LangSiteAboutRoute
   '/$lang/_site/buy': typeof LangSiteBuyRoute
@@ -175,6 +184,7 @@ export interface FileRouteTypes {
     | '/about'
     | '/llms.txt'
     | '/sitemap.xml'
+    | '/$lang/guide'
     | '/guide/$'
     | '/$lang/about'
     | '/$lang/buy'
@@ -193,6 +203,7 @@ export interface FileRouteTypes {
     | '/about'
     | '/llms.txt'
     | '/sitemap.xml'
+    | '/$lang/guide'
     | '/guide/$'
     | '/$lang/about'
     | '/$lang/buy'
@@ -211,6 +222,7 @@ export interface FileRouteTypes {
     | '/llms.txt'
     | '/sitemap.xml'
     | '/$lang/_site'
+    | '/$lang/guide'
     | '/guide/$'
     | '/$lang/_site/about'
     | '/$lang/_site/buy'
@@ -277,6 +289,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof LangSiteRouteImport
       parentRoute: typeof LangRoute
     }
+    '/$lang/guide': {
+      id: '/$lang/guide'
+      path: '/guide'
+      fullPath: '/$lang/guide'
+      preLoaderRoute: typeof LangGuideRouteImport
+      parentRoute: typeof LangRoute
+    }
     '/guide/$': {
       id: '/guide/$'
       path: '/guide/$'
@@ -328,10 +347,10 @@ declare module '@tanstack/react-router' {
     }
     '/$lang/guide/intro': {
       id: '/$lang/guide/intro'
-      path: '/guide/intro'
+      path: '/intro'
       fullPath: '/$lang/guide/intro'
       preLoaderRoute: typeof LangGuideIntroRouteImport
-      parentRoute: typeof LangRoute
+      parentRoute: typeof LangGuideRoute
     }
     '/$lang/og/$': {
       id: '/$lang/og/$'
@@ -342,17 +361,17 @@ declare module '@tanstack/react-router' {
     }
     '/$lang/guide/$route/': {
       id: '/$lang/guide/$route/'
-      path: '/guide/$route'
+      path: '/$route'
       fullPath: '/$lang/guide/$route/'
       preLoaderRoute: typeof LangGuideRouteIndexRouteImport
-      parentRoute: typeof LangRoute
+      parentRoute: typeof LangGuideRoute
     }
     '/$lang/guide/$route/$page': {
       id: '/$lang/guide/$route/$page'
-      path: '/guide/$route/$page'
+      path: '/$route/$page'
       fullPath: '/$lang/guide/$route/$page'
       preLoaderRoute: typeof LangGuideRoutePageRouteImport
-      parentRoute: typeof LangRoute
+      parentRoute: typeof LangGuideRoute
     }
   }
 }
@@ -377,22 +396,34 @@ const LangSiteRouteWithChildren = LangSiteRoute._addFileChildren(
   LangSiteRouteChildren,
 )
 
-interface LangRouteChildren {
-  LangSiteRoute: typeof LangSiteRouteWithChildren
-  LangGuideMarkdownSplatRoute: typeof LangGuideMarkdownSplatRoute
+interface LangGuideRouteChildren {
   LangGuideIntroRoute: typeof LangGuideIntroRoute
-  LangOgSplatRoute: typeof LangOgSplatRoute
   LangGuideRoutePageRoute: typeof LangGuideRoutePageRoute
   LangGuideRouteIndexRoute: typeof LangGuideRouteIndexRoute
 }
 
-const LangRouteChildren: LangRouteChildren = {
-  LangSiteRoute: LangSiteRouteWithChildren,
-  LangGuideMarkdownSplatRoute: LangGuideMarkdownSplatRoute,
+const LangGuideRouteChildren: LangGuideRouteChildren = {
   LangGuideIntroRoute: LangGuideIntroRoute,
-  LangOgSplatRoute: LangOgSplatRoute,
   LangGuideRoutePageRoute: LangGuideRoutePageRoute,
   LangGuideRouteIndexRoute: LangGuideRouteIndexRoute,
+}
+
+const LangGuideRouteWithChildren = LangGuideRoute._addFileChildren(
+  LangGuideRouteChildren,
+)
+
+interface LangRouteChildren {
+  LangSiteRoute: typeof LangSiteRouteWithChildren
+  LangGuideRoute: typeof LangGuideRouteWithChildren
+  LangGuideMarkdownSplatRoute: typeof LangGuideMarkdownSplatRoute
+  LangOgSplatRoute: typeof LangOgSplatRoute
+}
+
+const LangRouteChildren: LangRouteChildren = {
+  LangSiteRoute: LangSiteRouteWithChildren,
+  LangGuideRoute: LangGuideRouteWithChildren,
+  LangGuideMarkdownSplatRoute: LangGuideMarkdownSplatRoute,
+  LangOgSplatRoute: LangOgSplatRoute,
 }
 
 const LangRouteWithChildren = LangRoute._addFileChildren(LangRouteChildren)

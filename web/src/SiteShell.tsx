@@ -1,4 +1,4 @@
-import { Link } from '@tanstack/react-router'
+import { Link, useMatch } from '@tanstack/react-router'
 import type { ReactNode } from 'react'
 import { BrandWordmark, LightOrbMark } from './brand'
 import { LANG_KEY, m, type Lang } from './i18n'
@@ -7,7 +7,19 @@ import { LocaleSwitcher } from './locale-switcher'
 const navLink =
   'inline-flex items-center self-stretch shrink-0 border-b-2 border-transparent px-1 py-1 text-[0.78rem] font-medium text-[var(--ink-secondary)] no-underline hover:text-[var(--accent-sky-deep)] aria-[current=page]:border-[var(--accent-sky)] aria-[current=page]:text-[var(--accent-sky-deep)] sm:px-2 sm:py-1.5 sm:text-[0.84rem]'
 
+export function SkipLink({ lang }: { lang: Lang }) {
+  return (
+    <a
+      className="skip-link fixed top-2 left-2 z-50 -translate-y-[200%] rounded-lg border border-[var(--border-strong)] bg-white px-3 py-1.5 text-sm font-medium text-[var(--ink-primary)] no-underline shadow-md focus:translate-y-0"
+      href="#main"
+    >
+      {m.ui_skip({}, { locale: lang })}
+    </a>
+  )
+}
+
 export function SiteHeader({ lang, menu }: { lang: Lang; menu?: ReactNode }) {
+  const guide = useMatch({ from: '/$lang/guide', shouldThrow: false })
   const params = { lang: LANG_KEY[lang] }
   const locale = { locale: lang }
   return (
@@ -22,7 +34,7 @@ export function SiteHeader({ lang, menu }: { lang: Lang; menu?: ReactNode }) {
       </Link>
       <nav aria-label={m.ui_site_nav({}, locale)}
         className="order-last flex h-8 w-full items-center justify-evenly whitespace-nowrap border-t border-[var(--border-soft)] min-[960px]:order-none min-[960px]:h-full min-[960px]:w-auto min-[960px]:gap-1.5 min-[960px]:border-t-0">
-        <Link to="/$lang/guide/intro" params={params} className={navLink} aria-current={menu ? 'page' : undefined}>
+        <Link to="/$lang/guide/intro" params={params} className={navLink} aria-current={guide ? 'page' : undefined}>
           {m.ui_site_guide({}, locale)}
         </Link>
         <Link to="/$lang/timeline" params={params} className={navLink}>
@@ -51,12 +63,7 @@ export function SiteShell({ lang, children }: { lang: Lang; children: ReactNode 
   const guideLabel = m.ui_site_guide({}, locale)
   return (
     <div className="site-shell flex min-h-dvh flex-col bg-[var(--bg-page)]">
-      <a
-        className="skip-link fixed top-2 left-2 z-50 -translate-y-[200%] rounded-lg border border-[var(--border-strong)] bg-white px-3 py-1.5 text-sm font-medium text-[var(--ink-primary)] no-underline shadow-md focus:translate-y-0"
-        href="#main"
-      >
-        {m.ui_skip({}, locale)}
-      </a>
+      <SkipLink lang={lang} />
       <SiteHeader lang={lang} />
       <main id="main" className="flex flex-1 flex-col">
         {children}

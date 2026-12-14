@@ -1,5 +1,8 @@
 import {
   Fragment,
+  createContext,
+  type ComponentProps,
+  type ReactNode,
   useCallback,
   useEffect,
   useLayoutEffect,
@@ -7,7 +10,7 @@ import {
   useRef,
   useState,
 } from 'react'
-import { atom, useAtom, useStore } from 'jotai'
+import { useAtom, useStore } from 'jotai'
 import {
   ArrowLeft,
   CircleHelp,
@@ -27,20 +30,22 @@ import {
   useLocation,
   useHydrated,
   useNavigate,
+  useRouter,
 } from '@tanstack/react-router'
 import { Button } from '@/components/ui/button'
 import { SideSheet } from '@/components/ui/sheet'
 import { cn } from '@/lib/utils'
-import { SiteHeader } from './SiteShell'
+import { SiteHeader, SkipLink } from './SiteShell'
 import type { Section, GraphNode } from './types'
 import { ChapterReading } from './chapter-reading'
 import type { ChapterContent } from './chapter-types'
-import { Chart } from './chart'
+import type { Chart } from './chart'
 import { NodeDetailPanel, jumpTargetTitle } from './node-detail-panel'
-import { GuideDialog, GuideIntro } from './guide-dialog'
+import { GuideDialog } from './guide-dialog'
 import { RouteIcon } from './icons'
 import './style.css'
 import { LANG_KEY, coreValue, m, routeLabel, type Lang } from './i18n'
+import { languageFromPath } from './language'
 import { loadNodeIndex, type SteamMenus } from './data'
 import { SearchSpotlight } from './search-spotlight'
 import { manifest, sectionExists, sectionLink } from './manifest'
@@ -87,17 +92,45 @@ const marks = assets.eventMarks ?? []
 
 const LAST_PUBLIC_KEY = 'clannad:lastPublicSection'
 
-// The two guide routes mount different components. Keep a single sequence across both.
-const focusRequestAtom = atom<{ id: string; seq: number; mode: 'select' | 'jump' }>({
-  id: '',
-  seq: 0,
-  mode: 'jump',
-})
+declare module '@tanstack/react-router' {
+  interface HistoryState {
+    guideStep?: string
+    guideSelect?: boolean
+  }
+}
 
-const suppressNodeDrawerAtom = atom<{ id: string; index: number } | null>(null)
-const mobileCompanionBarAtom = atom(false)
+export const GuideChartContext = createContext<ComponentProps<typeof Chart> | null>(null)
+
+function ChapterHeader({ heading, eyebrow, route, children, banner }: {
+  heading: string
+  eyebrow?: string
+  route?: string
+  children?: ReactNode
+  banner?: ReactNode
+}) {
+  return (
+    <div className="chapter-header relative shrink-0">
+      <div className="chapter rapeseed-banner flex flex-wrap items-center justify-between gap-3 border-b border-[var(--border-soft)] px-6 py-2.5 guide-mobile:gap-1 guide-mobile:px-2.5 guide-mobile:py-1.5">
+        <div className="chapter-title min-w-0 shrink-0 max-w-full">
+          {eyebrow && eyebrow !== heading && (
+            <small className="chapter-eyebrow inline-flex items-center gap-1.5 text-[0.75rem] leading-none font-medium tracking-[0.02em] text-[var(--ink-muted)] guide-mobile:text-[11px]">
+              {route && <RouteIcon routeId={route} size={15} className="shrink-0" />}
+              <span>{eyebrow}</span>
+            </small>
+          )}
+          <h1 className="my-0.5 text-[clamp(1.2rem,2vw,1.55rem)] leading-[1.22] font-semibold tracking-[-0.015em] text-[var(--ink-primary)]">
+            {heading}
+          </h1>
+        </div>
+        {children}
+      </div>
+      {banner}
+    </div>
+  )
+}
 
 export function Guide({
+  children,
   chapter,
   lang,
   section: data,
@@ -105,6 +138,7 @@ export function Guide({
   steamMenus,
   nodeIndex: nodeIndexData,
 }: {
+  children: ReactNode
   lang: Lang
   node?: string
   steamMenus?: SteamMenus | null
@@ -112,7 +146,8 @@ export function Guide({
 } & ({ chapter: ChapterContent; section: Section } | { chapter?: never; section?: never })) {
   const navigate = useNavigate()
   const hydrated = useHydrated()
-  const locationIndex = useLocation({ select: location => location.state.__TSR_index })
+  const router = useRouter()
+  const { __TSR_index: locationIndex, guideSelect } = useLocation({ select: location => location.state })
 
   const [zoom, setZoomAtom] = useAtom(zoomAtom)
   const [value, setValue] = useAtom(progressAtom)
@@ -131,8 +166,8 @@ export function Guide({
   const [railPublicOpen, setRailPublicOpen] = useState(false)
   const [isMediumDesktop, setIsMediumDesktop] = useState(false)
   const [lastPublicSection, setLastPublicSection] = useState('')
-  const [suppressedStep, setSuppressedStep] = useAtom(suppressNodeDrawerAtom)
-  const [mobileBarOpen, setMobileBarOpen] = useAtom(mobileCompanionBarAtom)
+  const [suppressedStep, setSuppressedStep] = useState<{ id: string; index: number } | null>(null)
+  const [mobileBarOpen, setMobileBarOpen] = useState(false)
   const [companionError, setCompanionError] = useState(false)
 
   const menu = panel === 'menu'
@@ -147,10 +182,8 @@ export function Guide({
   } | null>(null)
   const navRef = useRef<HTMLElement>(null)
 
-  const [request, setRequest] = useAtom(focusRequestAtom)
-  // Keep the previous card stable until the router commits the requested node.
-  const [arrival, setArrival] = useState(request)
-  if (request.id === focus && arrival !== request) setArrival(request)
+  // Repeating a jump to the current card does not change the URL.
+  const [focusSeq, setFocusSeq] = useState(0)
 
   const sectionId = data?.sectionId ?? 'intro'
   useEffect(() => {
@@ -272,15 +305,21 @@ export function Guide({
     [setMobileBarOpen, setPanel],
   )
 
-  useEffect(() => {
-    const reset = () => switchPanel(null)
-    window.addEventListener('popstate', reset)
-    window.addEventListener('hashchange', reset)
-    return () => {
-      window.removeEventListener('popstate', reset)
-      window.removeEventListener('hashchange', reset)
+  useEffect(() => router.history.subscribe(({ action, location }) => {
+    if (action.type === 'REPLACE') return
+    // Switching languages keeps the current panel open in the new locale.
+    if (action.type === 'PUSH' && languageFromPath(location.pathname) !== lang) return
+    const { guideStep, __TSR_index: index } = location.state
+    if (action.type === 'PUSH' && guideStep) {
+      setSuppressedStep({ id: guideStep, index })
+      if (window.matchMedia('(max-width: 760px)').matches) {
+        setPanel(null)
+        setMobileBarOpen(true)
+      }
+    } else {
+      switchPanel(null)
     }
-  }, [switchPanel])
+  }), [lang, router, setPanel, switchPanel])
 
   useEffect(() => () => {
     setPanel(old => old === 'reading' ? null : old)
@@ -410,22 +449,25 @@ export function Guide({
       setPanel('help')
       return
     }
-    setRequest((old) => ({ id, seq: old.seq + 1, mode }))
-    if (section === sectionId && id === focus) return
-    void navigate({ ...sectionLink(section, lang), search: { node: id }, resetScroll: false })
+    if (section === sectionId && id === focus) {
+      setFocusSeq(seq => seq + 1)
+      return
+    }
+    void navigate({
+      ...sectionLink(section, lang),
+      search: { node: id },
+      state: { guideSelect: mode === 'select' },
+      resetScroll: false,
+    })
   }
 
   function jumpToStep(section: string, id: string) {
-    const isMobile =
-      typeof window !== 'undefined' && window.matchMedia('(max-width: 760px)').matches
-    setSuppressedStep({ id, index: locationIndex + (section === sectionId && id === focus ? 0 : 1) })
-    if (isMobile) {
-      setPanel(null)
-      setMobileBarOpen(true)
-    }
-    setRequest((old) => ({ id, seq: old.seq + 1, mode: 'jump' }))
-    if (section === sectionId && id === focus) return
-    void navigate({ ...sectionLink(section, lang), search: { node: id }, resetScroll: false })
+    void navigate({
+      ...sectionLink(section, lang),
+      search: { node: id },
+      state: { guideStep: id },
+      resetScroll: false,
+    })
   }
 
   function navigateNode(nodeId: string) {
@@ -565,13 +607,7 @@ export function Guide({
       )}
       data-sidebar-collapsed={effectiveSidebarCollapsed ? 'true' : 'false'}
     >
-      <a
-        className="skip-link fixed top-2 left-2 z-50 -translate-y-[200%] rounded-lg border border-[var(--border-strong)] bg-white px-3 py-1.5 text-sm font-medium text-[var(--ink-primary)] no-underline shadow-md focus:translate-y-0"
-        href="#main"
-      >
-        {m.ui_skip({}, locale)}
-      </a>
-
+      <SkipLink lang={lang} />
       <SiteHeader lang={lang} menu={
         <Button
           variant="mast"
@@ -916,124 +952,114 @@ export function Guide({
       )}
 
       <main className="book flex min-h-0 min-w-0 flex-col" id="main">
-        {data && chapter ? <>
-          <div className="chapter-header relative shrink-0">
-            <div className="chapter rapeseed-banner flex flex-wrap items-center justify-between gap-3 border-b border-[var(--border-soft)] px-6 py-2.5 guide-mobile:gap-1 guide-mobile:px-2.5 guide-mobile:py-1.5">
-              <div className="chapter-title min-w-0 shrink-0 max-w-full">
-                {chapterEyebrow !== chapterHeading && (
-                  <small className="chapter-eyebrow inline-flex items-center gap-1.5 text-[0.75rem] leading-none font-medium tracking-[0.02em] text-[var(--ink-muted)] guide-mobile:text-[11px]">
-                    {branch && <RouteIcon routeId={branch.id} size={15} className="shrink-0" />}
-                    <span>{chapterEyebrow}</span>
-                  </small>
-                )}
-                <h1 className="my-0.5 text-[clamp(1.2rem,2vw,1.55rem)] leading-[1.22] font-semibold tracking-[-0.015em] text-[var(--ink-primary)]">
-                  {chapterHeading}
-                </h1>
-              </div>
-
-              <div className="tools flex flex-wrap items-center gap-2">
-                {/* Permanent Return to Common Route / School Life link on personal routes */}
-                {data.route !== 'public' && (
-                  <Link
-                    {...sectionLink(returnPublicSection, lang)}
-                    resetScroll={false}
-                    onClick={() => switchPanel(null)}
-                    className="return-public-link inline-flex h-8 items-center gap-1 rounded-lg border border-[var(--border-soft)] bg-white/92 px-2.5 text-xs font-medium text-[var(--ink-secondary)] no-underline shadow-2xs transition-colors hover:border-[var(--accent-sky-border)] hover:bg-[var(--accent-sky-soft)] hover:text-[var(--accent-sky-deep)]"
-                  >
-                    <ArrowLeft size={13} strokeWidth={2} aria-hidden="true" />
-                    <span className="max-[359px]:sr-only">{returnPublicLabel}</span>
-                    <span className="hidden max-[359px]:inline" aria-hidden="true">
-                      {coreValue(lang, 'section.' + returnPublicSection + '.title', returnPublicLabel)}
-                    </span>
-                  </Link>
-                )}
-
-                <ChapterReading
-                  key={sectionId}
-                  chapter={chapter}
-                  spoilerShield={spoilerShield}
-                  detailsRef={reading}
-                  badgeLabel={badgeLabel}
-                  maskTitle={(id, title) =>
-                    maskNodeTitle(id, title, lang, spoilerShield)
-                  }
-                  onJump={jumpToNode}
-                  onToggle={(open) => {
-                    if (open) switchPanel('reading')
-                    else setPanel((old) => (old === 'reading' ? null : old))
-                  }}
-                />
-
-                {/* Independent emerald Target Path status pill */}
-                {overlay && plan?.overlay && target && (
-                  <div className="planner-target-pill inline-flex h-8 items-center overflow-hidden rounded-lg border border-[#8fc9ab] bg-[#ebf8f1] text-xs font-semibold text-[#1b5a3c] shadow-2xs">
-                    <button
-                      type="button"
-                      className="inline-flex h-full items-center gap-1.5 border-0 bg-transparent px-2.5 text-inherit hover:bg-[#ddf2e6]"
-                      onClick={() => openCompanion('plan')}
-                    >
-                      <Target size={13} strokeWidth={2.2} aria-hidden="true" />
-                      <span className="max-w-[14rem] truncate">
-                        {m.ui_target_path_pill({ target: activeTargetTitle }, locale)}
-                      </span>
-                    </button>
-                    <button
-                      type="button"
-                      className="planner-clear-overlay inline-flex h-full items-center justify-center border-0 border-l border-[#a8d8be] bg-transparent px-1.5 text-inherit hover:bg-[#d2ecde]"
-                      aria-label={m.ui_plan_clear_overlay({}, locale)}
-                      title={m.ui_plan_clear_overlay({}, locale)}
-                      onClick={() => setOverlay(false)}
-                    >
-                      <X size={13} aria-hidden="true" />
-                    </button>
-                  </div>
-                )}
-              </div>
+        <ChapterHeader
+          heading={chapterHeading ?? m.ui_intro({}, locale)}
+          eyebrow={chapterEyebrow}
+          route={branch?.id}
+          banner={sectionId === 'after-story' && spoilerShield && (
+            <div
+              className="spoiler-banner flex items-start gap-2 border-b border-[#d4e3f0] bg-[#f3f8fd] px-6 py-1.5 text-xs text-[var(--ink-secondary)] guide-mobile:px-3.5"
+              role="region"
+              aria-label={m.ui_spoiler_shield({}, locale)}
+            >
+              <span className="flex flex-1 flex-wrap items-center justify-between gap-1.5">
+                <span className="inline-flex items-center gap-1.5">
+                  <Shield size={13} className="shrink-0 text-[var(--accent-sky)]" aria-hidden="true" />
+                  <span>{m.ui_spoiler_banner_after({}, locale)}</span>
+                </span>
+                <button
+                  type="button"
+                  className="rounded-md border border-[var(--accent-sky-border)] bg-white px-2 py-0.5 text-xs font-medium text-[var(--accent-sky-deep)] hover:bg-[var(--accent-sky-soft)]"
+                  onClick={() => setSpoilerShield(false)}
+                >
+                  {m.ui_spoiler_turn_off({}, locale)}
+                </button>
+              </span>
             </div>
-
-            {sectionId === 'after-story' && spoilerShield && (
-              <div
-                className="spoiler-banner flex items-start gap-2 border-b border-[#d4e3f0] bg-[#f3f8fd] px-6 py-1.5 text-xs text-[var(--ink-secondary)] guide-mobile:px-3.5"
-                role="region"
-                aria-label={m.ui_spoiler_shield({}, locale)}
-              >
-                <span className="flex flex-1 flex-wrap items-center justify-between gap-1.5">
-                  <span className="inline-flex items-center gap-1.5">
-                    <Shield size={13} className="shrink-0 text-[var(--accent-sky)]" aria-hidden="true" />
-                    <span>{m.ui_spoiler_banner_after({}, locale)}</span>
+          )}
+        >
+          {data && chapter && (
+            <div className="tools flex flex-wrap items-center gap-2">
+              {/* Permanent Return to Common Route / School Life link on personal routes */}
+              {data.route !== 'public' && (
+                <Link
+                  {...sectionLink(returnPublicSection, lang)}
+                  resetScroll={false}
+                  onClick={() => switchPanel(null)}
+                  className="return-public-link inline-flex h-8 items-center gap-1 rounded-lg border border-[var(--border-soft)] bg-white/92 px-2.5 text-xs font-medium text-[var(--ink-secondary)] no-underline shadow-2xs transition-colors hover:border-[var(--accent-sky-border)] hover:bg-[var(--accent-sky-soft)] hover:text-[var(--accent-sky-deep)]"
+                >
+                  <ArrowLeft size={13} strokeWidth={2} aria-hidden="true" />
+                  <span className="max-[359px]:sr-only">{returnPublicLabel}</span>
+                  <span className="hidden max-[359px]:inline" aria-hidden="true">
+                    {coreValue(lang, 'section.' + returnPublicSection + '.title', returnPublicLabel)}
                   </span>
+                </Link>
+              )}
+
+              <ChapterReading
+                key={sectionId}
+                chapter={chapter}
+                spoilerShield={spoilerShield}
+                detailsRef={reading}
+                badgeLabel={badgeLabel}
+                maskTitle={(id, title) =>
+                  maskNodeTitle(id, title, lang, spoilerShield)
+                }
+                onJump={jumpToNode}
+                onToggle={(open) => {
+                  if (open) switchPanel('reading')
+                  else setPanel((old) => (old === 'reading' ? null : old))
+                }}
+              />
+
+              {/* Independent emerald Target Path status pill */}
+              {overlay && plan?.overlay && target && (
+                <div className="planner-target-pill inline-flex h-8 items-center overflow-hidden rounded-lg border border-[#8fc9ab] bg-[#ebf8f1] text-xs font-semibold text-[#1b5a3c] shadow-2xs">
                   <button
                     type="button"
-                    className="rounded-md border border-[var(--accent-sky-border)] bg-white px-2 py-0.5 text-xs font-medium text-[var(--accent-sky-deep)] hover:bg-[var(--accent-sky-soft)]"
-                    onClick={() => setSpoilerShield(false)}
+                    className="inline-flex h-full items-center gap-1.5 border-0 bg-transparent px-2.5 text-inherit hover:bg-[#ddf2e6]"
+                    onClick={() => openCompanion('plan')}
                   >
-                    {m.ui_spoiler_turn_off({}, locale)}
+                    <Target size={13} strokeWidth={2.2} aria-hidden="true" />
+                    <span className="max-w-[14rem] truncate">
+                      {m.ui_target_path_pill({ target: activeTargetTitle }, locale)}
+                    </span>
                   </button>
-                </span>
-              </div>
-            )}
-          </div>
-          <Chart
-            key={sectionId}
-            data={data}
-            focus={focus}
-            focusSeq={arrival.seq}
-            mode={arrival.id === focus ? arrival.mode : 'jump'}
-            zoom={zoom}
-            onZoomChange={setZoom}
-            onSelect={(node: GraphNode) => jumpToNode(sectionId, node.id, 'select')}
-            visited={value}
-            met={met}
-            onJump={(j) => jumpToNode(j.target.sectionId, j.target.nodeId)}
-            jumpLabel={jumpLabel}
-            onConditionRef={(ref) => jumpToNode(ref.sectionId, ref.nodeId)}
-            conditionRefLabel={conditionRefLabel}
-            badgeLabel={badgeLabel}
-            textOf={localizedText}
-            lang={lang}
-            overlay={overlay ? plan?.overlay : undefined}
-          />
-        </> : <GuideIntro lang={lang} onNavigate={() => switchPanel(null)} />}
+                  <button
+                    type="button"
+                    className="planner-clear-overlay inline-flex h-full items-center justify-center border-0 border-l border-[#a8d8be] bg-transparent px-1.5 text-inherit hover:bg-[#d2ecde]"
+                    aria-label={m.ui_plan_clear_overlay({}, locale)}
+                    title={m.ui_plan_clear_overlay({}, locale)}
+                    onClick={() => setOverlay(false)}
+                  >
+                    <X size={13} aria-hidden="true" />
+                  </button>
+                </div>
+              )}
+            </div>
+          )}
+        </ChapterHeader>
+        <GuideChartContext.Provider value={data ? {
+          data,
+          focus,
+          focusSeq,
+          mode: guideSelect ? 'select' : 'jump',
+          zoom,
+          onZoomChange: setZoom,
+          onSelect: node => jumpToNode(sectionId, node.id, 'select'),
+          visited: value,
+          met,
+          onJump: j => jumpToNode(j.target.sectionId, j.target.nodeId),
+          jumpLabel,
+          onConditionRef: ref => jumpToNode(ref.sectionId, ref.nodeId),
+          conditionRefLabel,
+          badgeLabel,
+          textOf: localizedText,
+          lang,
+          overlay: overlay ? plan?.overlay : undefined,
+        } : null}>
+          {children}
+        </GuideChartContext.Provider>
       </main>
 
       {/* Mobile Slim Bottom Bar when Companion collapsed after clicking a step */}

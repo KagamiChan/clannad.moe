@@ -1,3 +1,4 @@
+import { Link } from '@tanstack/react-router'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useAtom } from 'jotai'
 import {
@@ -405,21 +406,17 @@ export function CompanionPanel({
   const jump = (id: string) => {
     const section = pathPlanner.sectionOf(id)
     if (!section) return null
-    const url = sectionLink(section, lang)
-    const href = '/' + url.params.lang + '/guide/' + section + '?node=' + encodeURIComponent(id)
     return (
-      <a
-        href={href}
+      <Link
+        {...sectionLink(section, lang)}
+        search={{ node: id }}
+        state={{ guideStep: id }}
+        resetScroll={false}
         className={linkClass}
         data-plan-node={id}
-        onClick={(event) => {
-          if (event.metaKey || event.ctrlKey || event.altKey || event.shiftKey) return
-          event.preventDefault()
-          onJumpStep(section, id)
-        }}
       >
         {displayTitle(id)} <ArrowUpRight size={12} className="inline" aria-hidden="true" />
-      </a>
+      </Link>
     )
   }
 

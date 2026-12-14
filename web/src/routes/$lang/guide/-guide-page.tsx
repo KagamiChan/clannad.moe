@@ -1,10 +1,11 @@
-import { getRouteApi, notFound, redirect, useNavigate } from '@tanstack/react-router'
+import { getRouteApi, notFound, redirect, useNavigate, useRouterState } from '@tanstack/react-router'
 import { loadNodeIndex, loadSteamMenus } from '../../../data'
 import { loadChapter } from '../../../chapter-content'
-import { useEffect } from 'react'
+import { useContext, useEffect } from 'react'
 import { m, type Lang } from '../../../i18n'
 import { resolveGuideUrl, sectionLink } from '../../../manifest'
-import { Guide } from '../../../Guide'
+import { GuideChartContext } from '../../../Guide'
+import { Chart } from '../../../chart'
 
 export type GuideSearch = { node?: string }
 export type NodeIndex = Record<string, { sectionId: string; text: string }>
@@ -78,39 +79,24 @@ export function GuideLoadErrorPage() {
   )
 }
 
-export function renderGuidePage(
-  loaderData: Awaited<ReturnType<typeof loadGuideRoute>>,
-  searchNode: string | undefined,
-) {
-  return <GuidePage data={loaderData} node={searchNode} />
-}
-
-function GuidePage({ data, node }: { data: Awaited<ReturnType<typeof loadGuideRoute>>; node?: string }) {
+export function GuideChapter() {
+  const props = useContext(GuideChartContext)!
+  const { data, lang, focus } = props
   const navigate = useNavigate()
-  const { lang, section, content, steamMenus, nodeIndex } = data
+  // Wait for the destination chapter before upgrading its fragment to a node query.
+  const hash = useRouterState({ select: state => state.status === 'idle' ? state.location.hash : '' })
   useEffect(() => {
-    const upgrade = () => {
-      const id = location.hash.slice(1)
-      // An explicit query wins over a conflicting fragment. Leave skip links alone.
-      if (id && id !== 'main') {
-        // Following a fragment can natively expand <details> before hydration.
-        const reading = document.getElementById(id)?.closest('details')
-        if (reading) reading.open = false
-        void navigate({
-          ...sectionLink(section.sectionId, lang),
-          search: { node: node || id },
-          hash: '',
-          replace: true,
-          resetScroll: false,
-        })
-      }
-    }
-    upgrade()
-    window.addEventListener('hashchange', upgrade)
-    return () => window.removeEventListener('hashchange', upgrade)
-  }, [section, lang, navigate, node])
-  return (
-    <Guide lang={lang} section={section} chapter={content} node={node ?? ''}
-      steamMenus={steamMenus} nodeIndex={nodeIndex} />
-  )
+    if (!hash || hash === 'main') return
+    // A native fragment can expand the reading panel before hydration.
+    const reading = document.getElementById(hash)?.closest('details')
+    if (reading) reading.open = false
+    void navigate({
+      ...sectionLink(data.sectionId, lang),
+      search: { node: focus || hash },
+      hash: '',
+      replace: true,
+      resetScroll: false,
+    })
+  }, [data.sectionId, lang, navigate, focus, hash])
+  return <Chart key={data.sectionId} {...props} />
 }
