@@ -2,12 +2,10 @@ import {
   Fragment,
   useCallback,
   useEffect,
-  useId,
   useLayoutEffect,
   useMemo,
   useRef,
   useState,
-  type KeyboardEvent,
 } from 'react'
 import { atom, useAtom, useStore } from 'jotai'
 import {
@@ -18,7 +16,6 @@ import {
   Menu,
   PanelLeftClose,
   PanelLeftOpen,
-  Search,
   Shield,
   ShieldOff,
   Sparkles,
@@ -43,13 +40,13 @@ import { NodeDetailPanel, jumpTargetTitle } from './node-detail-panel'
 import { GuideDialog, GuideIntro } from './guide-dialog'
 import { RouteIcon } from './icons'
 import './style.css'
-import { LANG_KEY, coreValue, kindLabel, m, routeLabel, type Lang } from './i18n'
+import { LANG_KEY, coreValue, m, routeLabel, type Lang } from './i18n'
 import { loadNodeIndex, type SteamMenus } from './data'
-import { loadSearch, resultLimit } from './search'
+import { SearchSpotlight } from './search-spotlight'
 import { manifest, sectionExists, sectionLink } from './manifest'
 import { readSaves, type SaveSource } from './save-files'
 import type { LoadedSaveReport } from './companion-panel'
-import { isSpoilerMaskedTitle, maskNodeTitle } from './ending-meta'
+import { maskNodeTitle } from './ending-meta'
 import { activeOfflineWorker } from './offline-client'
 import { ProgressPanel } from './progress-panel'
 import {
@@ -100,24 +97,6 @@ const focusRequestAtom = atom<{ id: string; seq: number; mode: 'select' | 'jump'
 const suppressNodeDrawerAtom = atom<{ id: string; index: number } | null>(null)
 const mobileCompanionBarAtom = atom(false)
 
-function highlight(text: string, query: string) {
-  const terms = query
-    .trim()
-    .split(/\s+/)
-    .map((term) => term.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'))
-  return text
-    .split(new RegExp('(' + terms.join('|') + ')', 'gi'))
-    .map((part, i) =>
-      i % 2 ? (
-        <mark className="rounded-[2px] bg-amber-200/85 px-0.5 font-semibold text-[#1b2b3a]" key={i}>
-          {part}
-        </mark>
-      ) : (
-        part
-      ),
-    )
-}
-
 export function Guide({
   chapter,
   lang,
@@ -147,7 +126,7 @@ export function Guide({
   const [overlay, setOverlay] = useAtom(plannerOverlayAtom)
   const [, setChecklist] = useAtom(plannerChecklistAtom)
 
-  const [search, setSearch] = useState('')
+  const [searchOpen, setSearchOpen] = useState(false)
   const [panel, setPanel] = useAtom(guidePanelAtom)
   const [railPublicOpen, setRailPublicOpen] = useState(false)
   const [isMediumDesktop, setIsMediumDesktop] = useState(false)
@@ -254,17 +233,6 @@ export function Guide({
     }
   }, [target, lang, nodeIndexData, loadedNodeIndex])
 
-  const [searchCache, setSearchCache] = useState<
-    Partial<Record<Lang, Awaited<ReturnType<typeof loadSearch>>>>
-  >({})
-  const [failedSearchLang, setFailedSearchLang] = useState<Lang>()
-  const [activeResult, setActiveResult] = useState(-1)
-  useEffect(() => setActiveResult(-1), [lang, search])
-  const searchInput = useRef<HTMLInputElement>(null)
-  const searchList = useId()
-  const hasQuery = !!search.trim()
-  const searcher = searchCache[lang]
-
   const store = useStore()
   const [saveReport, setSaveReport] = useAtom(saveReportAtom)
   const [saveError, setSaveError] = useAtom(saveErrorAtom)
@@ -290,14 +258,9 @@ export function Guide({
     if (target || companionOpen) ensureCompanionLoaded()
   }, [target, companionOpen, ensureCompanionLoaded])
 
-  const clearSearch = useCallback(() => {
-    setSearch('')
-    setFailedSearchLang(undefined)
-  }, [])
-
   const switchPanel = useCallback(
     (next: Panel) => {
-      clearSearch()
+      setSearchOpen(false)
       setRailPublicOpen(false)
       if (next !== 'reading' && reading.current) reading.current.open = false
       if (next === 'companion') setMobileBarOpen(false)
@@ -306,7 +269,7 @@ export function Guide({
       }
       setPanel(next)
     },
-    [clearSearch, setMobileBarOpen, setPanel],
+    [setMobileBarOpen, setPanel],
   )
 
   useEffect(() => {
@@ -472,7 +435,7 @@ export function Guide({
 
   const n = data?.nodes.find((node) => node.id === focus)
   const atStep = suppressedStep?.id === focus && suppressedStep.index === locationIndex
-  const nodeDrawerOpen = !panel && !hasQuery && Boolean(n) && !atStep
+  const nodeDrawerOpen = !panel && !searchOpen && Boolean(n) && !atStep
 
   const close = useCallback(() => {
     if (panel) {
@@ -485,48 +448,33 @@ export function Guide({
 
   useEffect(() => {
     const key = (e: globalThis.KeyboardEvent) => {
-      if (e.isComposing || e.defaultPrevented) return
-      if ((e.metaKey || e.ctrlKey) && !e.altKey && e.key.toLowerCase() === 'k' && !guideOpen) {
+      if (e.isComposing || e.keyCode === 229 || e.defaultPrevented || searchOpen || guideOpen) return
+      const editing = e.target instanceof HTMLElement &&
+        (e.target.isContentEditable || e.target.matches('input, textarea, select'))
+      const slash = e.key === '/' && !editing && !e.metaKey && !e.ctrlKey && !e.altKey
+      if (slash || ((e.metaKey || e.ctrlKey) && !e.altKey && e.key.toLowerCase() === 'k')) {
         e.preventDefault()
         setRailPublicOpen(false)
-        searchInput.current?.focus()
-        searchInput.current?.select()
+        setSearchOpen(true)
       }
-      if (e.key === 'Escape' && !guideOpen) {
+      if (e.key === 'Escape') {
         if (e.target instanceof HTMLSelectElement && CSS.supports('selector(:open)') && e.target.matches(':open')) return
         if (railPublicOpen) {
           setRailPublicOpen(false)
           railButtonRef.current?.focus()
-        } else if (hasQuery) clearSearch()
-        else if (panel || nodeDrawerOpen) close()
+        } else if (panel || nodeDrawerOpen) close()
       }
     }
     window.addEventListener('keydown', key)
     return () => window.removeEventListener('keydown', key)
   }, [
-    clearSearch,
+    searchOpen,
     close,
     guideOpen,
     panel,
     nodeDrawerOpen,
-    hasQuery,
     railPublicOpen,
   ])
-
-  useEffect(() => {
-    if (!hasQuery || searcher) return
-    let live = true
-    loadSearch(lang)
-      .then((next) => {
-        if (live) setSearchCache((old) => ({ ...old, [lang]: next }))
-      })
-      .catch(() => {
-        if (live) setFailedSearchLang(lang)
-      })
-    return () => {
-      live = false
-    }
-  }, [hasQuery, lang, searcher])
 
   const conditionRefLabel = useCallback(
     (ref: { sectionId: string; nodeId: string }) => {
@@ -555,39 +503,6 @@ export function Guide({
     }
     return localizedRouteName
   }, [data?.route, data?.title, isSingleSectionRoute, lang, localizedRouteName])
-
-  const matched = useMemo(() => searcher?.(search) ?? [], [search, searcher])
-  const results = matched.slice(0, resultLimit)
-  const selectedResult = results[activeResult]
-  const searchError = !searcher && failedSearchLang === lang
-
-  function searchKeyDown(e: KeyboardEvent<HTMLInputElement>) {
-    if (e.nativeEvent.isComposing) {
-      if (e.key === 'Escape') e.stopPropagation()
-      return
-    }
-    if (e.key === 'Escape' && search) {
-      e.preventDefault()
-      e.stopPropagation()
-      clearSearch()
-      return
-    }
-    if (e.key === 'Enter') {
-      const result = selectedResult ?? results[0]
-      if (result) jumpToNode(result.sectionId, result.nodeId)
-      return
-    }
-    if (!results.length || (e.key !== 'ArrowDown' && e.key !== 'ArrowUp')) return
-    e.preventDefault()
-    const next =
-      e.key === 'ArrowDown'
-        ? (activeResult + 1) % results.length
-        : activeResult <= 0
-          ? results.length - 1
-          : Math.min(activeResult - 1, results.length - 1)
-    setActiveResult(next)
-    document.getElementById(searchList + '-' + next)?.scrollIntoView({ block: 'nearest' })
-  }
 
   const locale = { locale: lang }
 
@@ -680,137 +595,18 @@ export function Guide({
           <Menu size={16} strokeWidth={2} aria-hidden="true" />
         </Button>
       } />
-      <div className="mast relative z-[4] col-span-full flex h-11 items-center gap-2.5 border-b border-[var(--border-soft)] bg-[#fbfdff] px-4 text-[var(--ink-primary)] has-[.results]:z-[15] max-[960px]:gap-1.5 max-[960px]:px-2">
-        <div
-          className="search relative mr-auto min-w-0 max-w-[440px] flex-1"
-          role="search"
-          onBlur={(event) => {
-            if (!event.currentTarget.contains(event.relatedTarget)) clearSearch()
+      <div className="mast relative z-[4] col-span-full flex h-11 items-center gap-2.5 border-b border-[var(--border-soft)] bg-[#fbfdff] px-4 text-[var(--ink-primary)] max-[960px]:gap-1.5 max-[960px]:px-2">
+        <SearchSpotlight
+          key={lang}
+          lang={lang}
+          spoilerShield={spoilerShield}
+          open={searchOpen}
+          onOpenChange={open => {
+            setRailPublicOpen(false)
+            setSearchOpen(open)
           }}
-          onMouseDown={(event) => {
-            if ((event.target as Element).closest('button')) event.preventDefault()
-          }}
-        >
-          <Search
-            className="search-ico max-[360px]:hidden pointer-events-none absolute top-1/2 left-2.5 -translate-y-1/2 text-[var(--ink-muted)]"
-            size={14}
-            strokeWidth={2}
-            aria-hidden="true"
-          />
-          <input
-            className="h-8 w-full rounded-lg border border-[var(--border-soft)] bg-[#f4f8fc] py-1 pr-7 pl-8 max-[360px]:pl-1.5 max-[360px]:placeholder-shown:pr-1 text-[0.83rem] text-[var(--ink-primary)] transition-colors placeholder:text-[var(--ink-muted)] hover:border-[var(--border-strong)] focus:border-[var(--accent-sky)] focus:bg-white max-[960px]:h-9 max-[960px]:text-[0.84rem]"
-            ref={searchInput}
-            role="combobox"
-            aria-autocomplete="list"
-            aria-expanded={hasQuery}
-            aria-controls={hasQuery ? searchList : undefined}
-            aria-activedescendant={selectedResult ? searchList + '-' + activeResult : undefined}
-            aria-keyshortcuts="Control+K Meta+K"
-            aria-label={m.ui_search_label({}, locale)}
-            placeholder={m.ui_search_placeholder({}, locale)}
-            value={search}
-            onFocus={() => {
-              setRailPublicOpen(false)
-            }}
-            onChange={(e) => {
-              setRailPublicOpen(false)
-              if (panel) switchPanel(null)
-              setSearch(e.target.value)
-              if (!e.target.value.trim()) setFailedSearchLang(undefined)
-            }}
-            onKeyDown={searchKeyDown}
-          />
-          {search.length > 0 && (
-            <button
-              type="button"
-              aria-label={m.ui_clear_search({}, locale)}
-              className="absolute top-1/2 right-1.5 inline-flex h-6 w-6 -translate-y-1/2 items-center justify-center rounded-md border-0 bg-transparent p-0 text-[var(--ink-muted)] transition-colors hover:bg-[var(--accent-sky-soft)] hover:text-[var(--ink-primary)]"
-              onClick={() => {
-                clearSearch()
-                searchInput.current?.focus()
-              }}
-            >
-              <X size={14} strokeWidth={2.2} aria-hidden="true" />
-            </button>
-          )}
-          {hasQuery && (
-            <div className="results absolute top-full left-0 z-30 mt-1.5 max-h-[65dvh] w-[max(100%,300px)] overflow-auto rounded-xl border border-[var(--border-strong)] bg-white p-1.5 text-[var(--ink-primary)] shadow-[0_16px_40px_rgba(27,43,58,0.16)] max-[960px]:w-[calc(100vw-16px)]">
-              {!searcher && !searchError ? (
-                <p
-                  className="search-status mx-2 my-2.5 text-[0.84rem] text-[var(--ink-muted)]"
-                  role="status"
-                  aria-live="polite"
-                >
-                  {m.ui_search_index_loading({}, locale)}
-                </p>
-              ) : searchError ? (
-                <p className="empty mx-2 my-2.5 text-[0.84rem] text-[#a53352]" role="alert">
-                  {m.ui_search_index_error({}, locale)}
-                </p>
-              ) : (
-                <small
-                  className="mb-1 block border-b border-[var(--border-soft)] px-2.5 py-1.5 text-[0.74rem] text-muted-foreground"
-                  role="status"
-                  aria-live="polite"
-                >
-                  {m.ui_results_count({ count: matched.length }, locale)}
-                  {matched.length > results.length
-                    ? m.ui_results_cap({ count: results.length }, locale)
-                    : ''}
-                </small>
-              )}
-              {searcher && matched.length === 0 && (
-                <p className="empty mx-2 my-2.5 text-[0.84rem] text-[var(--ink-muted)]">
-                  {m.ui_no_results({}, locale)}
-                </p>
-              )}
-              <div id={searchList} role="listbox" aria-label={m.ui_search_label({}, locale)}>
-                {results.map((r, index) => {
-                  const masked = isSpoilerMaskedTitle(r.nodeId, spoilerShield)
-                  const safeTitle = (id: string | undefined, text?: string) =>
-                    id && text ? maskNodeTitle(id, text, lang, spoilerShield) : text
-                  const titleText = safeTitle(r.nodeId, r.text)!
-                  const snippet = r.sourceBadgeKey === 'ushio' && spoilerShield
-                    ? m.ui_spoiler_hidden_character({}, locale)
-                    : safeTitle(r.sourceNodeId, r.snippet)
-                  return (
-                    <button
-                      key={r.sectionId + '/' + r.nodeId}
-                      id={searchList + '-' + index}
-                      type="button"
-                      role="option"
-                      tabIndex={-1}
-                      aria-selected={activeResult === index}
-                      className="block w-full rounded-lg border-0 bg-transparent px-2.5 py-2 text-left text-[0.86rem] break-words text-[var(--ink-primary)] transition-colors hover:bg-[var(--accent-sky-soft)] aria-selected:bg-[var(--accent-sky-soft)]"
-                      onClick={() => jumpToNode(r.sectionId, r.nodeId)}
-                    >
-                      <span className="result-text line-clamp-2 font-medium">
-                        {masked ? titleText : highlight(titleText, search)}
-                      </span>
-                      <small className="result-context mt-0.5 block text-[0.72rem] text-muted-foreground">
-                        <span className="mr-1 rounded bg-sky-100 px-1 text-sky-900">
-                          {kindLabel(lang, r.kind)}
-                        </span>
-                        {[
-                          r.routeLabel,
-                          safeTitle(r.dateNodeId, r.date ?? r.sectionTitle),
-                          safeTitle(r.parentNodeId, r.parent),
-                        ]
-                          .filter((part, idx, ctx) => part && ctx.indexOf(part) === idx)
-                          .join(' · ')}
-                      </small>
-                      {snippet && !masked && (
-                        <span className="result-snippet mt-0.5 line-clamp-2 text-[0.76rem] text-[var(--ink-secondary)]">
-                          {highlight(snippet, search)}
-                        </span>
-                      )}
-                    </button>
-                  )
-                })}
-              </div>
-            </div>
-          )}
-        </div>
+          onJump={jumpToNode}
+        />
 
         <Button
           variant="mast"

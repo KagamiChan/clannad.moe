@@ -1,0 +1,225 @@
+import { Fragment, useEffect, useId, useMemo, useRef, useState, type KeyboardEvent } from 'react'
+import { Layers, Search, X } from 'lucide-react'
+import { Dialog, DialogContent, DialogTitle, DialogTrigger } from '@/components/ui/dialog'
+import { isSpoilerMaskedTitle, maskNodeTitle } from './ending-meta'
+import { CardKindPill } from './flowchart-node-card'
+import { EventIcon, RouteIcon } from './icons'
+import { coreValue, kindLabel, m, type Lang } from './i18n'
+import { loadSearch, visibleResults, type SearchResult } from './search'
+
+function highlight(text: string, query: string) {
+  const terms = query
+    .trim()
+    .split(/\s+/)
+    .map((term) => term.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'))
+  return text
+    .split(new RegExp('(' + terms.join('|') + ')', 'gi'))
+    .map((part, i) =>
+      i % 2 ? (
+        <mark className="rounded-[2px] bg-amber-200/85 px-0.5 font-semibold text-[#1b2b3a]" key={i}>
+          {part}
+        </mark>
+      ) : (
+        part
+      ),
+    )
+}
+
+type Props = {
+  lang: Lang
+  spoilerShield: boolean
+  open: boolean
+  onOpenChange: (open: boolean) => void
+  onJump: (section: string, node: string) => void
+}
+
+export function SearchSpotlight({ open, onOpenChange, ...props }: Props) {
+  const locale = { locale: props.lang }
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogTrigger
+        className="search mr-auto flex h-8 min-w-0 max-w-[440px] flex-1 items-center gap-2 rounded-lg border border-[var(--border-soft)] bg-[#f4f8fc] px-2.5 text-[0.83rem] text-muted-foreground hover:border-[var(--border-strong)] hover:bg-white max-[960px]:h-9"
+        aria-label={m.ui_search_label({}, locale)}
+        aria-keyshortcuts="/ Control+K Meta+K"
+      >
+        <Search size={15} className="shrink-0" aria-hidden />
+        <span className="truncate">{m.ui_search_placeholder({}, locale)}</span>
+        <kbd className="ml-auto rounded border bg-white px-1.5 max-sm:hidden">/</kbd>
+      </DialogTrigger>
+      {open && <SearchPanel {...props} />}
+    </Dialog>
+  )
+}
+
+function SearchPanel({ lang, spoilerShield, onJump }: Omit<Props, 'open' | 'onOpenChange'>) {
+  const locale = { locale: lang }
+  const label = m.ui_search_label({}, locale)
+  const input = useRef<HTMLInputElement>(null)
+  const list = useId()
+  const [query, setQuery] = useState('')
+  const [kind, setKind] = useState('')
+  const [story, setStory] = useState(false)
+  const [grouped, setGrouped] = useState(false)
+  const [active, setActive] = useState(-1)
+  const [searcher, setSearcher] = useState<Awaited<ReturnType<typeof loadSearch>>>()
+  const [failed, setFailed] = useState(false)
+  useEffect(() => {
+    let live = true
+    loadSearch(lang).then(
+      find => { if (live) setSearcher(() => find) },
+      () => { if (live) setFailed(true) },
+    )
+    return () => { live = false }
+  }, [lang])
+
+  const matches = useMemo(() => searcher?.(query) ?? [], [searcher, query])
+  const { hits, total } = useMemo(() => visibleResults(matches, kind, story, grouped), [matches, kind, story, grouped])
+  const hasQuery = !!query.trim()
+  const resetSelection = () => {
+    setActive(-1)
+    input.current?.focus()
+  }
+  function clear() {
+    setQuery('')
+    resetSelection()
+  }
+  function navigate(event: KeyboardEvent<HTMLInputElement>) {
+    if (event.nativeEvent.isComposing || event.keyCode === 229 || !hits.length) return
+    if (event.key === 'Enter') {
+      const result = hits[active] ?? hits[0]
+      onJump(result.sectionId, result.nodeId)
+      return
+    }
+    if (event.key !== 'ArrowDown' && event.key !== 'ArrowUp') return
+    event.preventDefault()
+    const next = event.key === 'ArrowDown' ? (active + 1) % hits.length : active <= 0 ? hits.length - 1 : active - 1
+    setActive(next)
+    document.getElementById(list + '-' + next)?.scrollIntoView({ block: 'nearest' })
+  }
+
+  return (
+    <DialogContent
+      className="w-[min(680px,calc(100vw-1rem))] max-h-[min(76dvh,680px)] text-[var(--ink-primary)]"
+      closeLabel={m.ui_search_close({}, locale)}
+      aria-describedby={undefined}
+      onOpenAutoFocus={event => {
+        event.preventDefault()
+        input.current?.focus()
+      }}
+      onEscapeKeyDown={event => {
+        if (event.isComposing || event.keyCode === 229) {
+          event.preventDefault()
+        } else if (query) {
+          event.preventDefault()
+          clear()
+        }
+      }}
+    >
+      <DialogTitle className="sr-only">{label}</DialogTitle>
+      <div className="flex h-13 shrink-0 items-center gap-3 px-4 pr-13">
+        <Search size={19} className="shrink-0 text-muted-foreground" aria-hidden />
+        <input
+          ref={input} role="combobox" aria-label={label} aria-autocomplete="list" autoComplete="off"
+          aria-expanded={hasQuery} aria-controls={hasQuery ? list : undefined}
+          aria-activedescendant={hits[active] ? list + '-' + active : undefined}
+          className="min-w-0 flex-1 bg-transparent text-base outline-none"
+          placeholder={m.ui_search_placeholder({}, locale)}
+          value={query}
+          onChange={event => { setQuery(event.target.value); setActive(-1) }}
+          onKeyDown={navigate}
+        />
+        {query && <button type="button" aria-label={m.ui_clear_search({}, locale)} onClick={clear}
+          className="rounded-full bg-muted p-1 text-muted-foreground"><X size={14} aria-hidden /></button>}
+      </div>
+      <div className="flex shrink-0 flex-wrap items-center gap-2 border-y bg-muted/40 px-3 py-2 text-xs">
+        <select className="min-w-0 rounded-md border bg-card p-1.5" aria-label={m.ui_search_sort({}, locale)}
+          value={story ? 'story' : 'relevance'} onChange={e => { setStory(e.target.value === 'story'); resetSelection() }}>
+          <option value="relevance">{m.ui_search_relevance({}, locale)}</option>
+          <option value="story">{m.ui_search_story({}, locale)}</option>
+        </select>
+        <select className="min-w-0 rounded-md border bg-card p-1.5" aria-label={m.ui_search_kind({}, locale)}
+          value={kind} onChange={e => { setKind(e.target.value); resetSelection() }}>
+          <option value="">{m.ui_search_all({}, locale)}</option>
+          {['selection', 'option', 'condition', 'condition_branch', 'event', 'orb', 'quit', 'date'].map(value =>
+            <option key={value} value={value}>{kindLabel(lang, value)}</option>)}
+        </select>
+        <button type="button" aria-pressed={grouped} aria-label={m.ui_search_group({}, locale)}
+          className="ml-auto flex items-center gap-1 rounded-md border bg-card p-2 aria-pressed:border-[var(--accent-sky)] aria-pressed:bg-[var(--accent-sky-soft)]"
+          onClick={() => { setGrouped(!grouped); resetSelection() }}>
+          <Layers size={14} aria-hidden /><span className="max-sm:hidden">{m.ui_search_group({}, locale)}</span>
+        </button>
+      </div>
+      {!hasQuery ? (
+        <p className="p-8 text-center text-sm text-muted-foreground">{m.ui_search_prompt({}, locale)}</p>
+      ) : (
+        <div className="results min-h-0 overflow-y-auto overscroll-contain p-2" key={[query, kind, story, grouped].join('/')}>
+          {failed ? <p role="alert">{m.ui_search_index_error({}, locale)}</p> :
+            !searcher ? <p role="status">{m.ui_search_index_loading({}, locale)}</p> :
+            <small className="block px-2 py-1 text-muted-foreground" role="status">
+              {m.ui_results_count({ count: total }, locale)}
+              {total > hits.length && m.ui_results_cap({ count: hits.length }, locale)}
+            </small>}
+          {searcher && !total && <p className="empty p-4 text-center text-sm">{m.ui_no_results({}, locale)}</p>}
+          <div id={list} role="listbox" aria-label={label}>
+            {hits.map((hit, index) => (
+              <Fragment key={hit.nodeId}>
+                {grouped && hit.routeId !== hits[index - 1]?.routeId && (
+                  <div className="result-group flex items-center gap-2 border-b px-2 py-2 text-sm font-semibold">
+                    <RouteIcon routeId={hit.routeId} size={17} />{hit.routeLabel}
+                  </div>
+                )}
+                <button type="button" role="option" tabIndex={-1} aria-selected={active === index}
+                  id={list + '-' + index} onClick={() => onJump(hit.sectionId, hit.nodeId)}
+                  className="block w-full rounded-lg px-2.5 py-2.5 text-left break-words hover:bg-muted aria-selected:bg-[var(--accent-sky-soft)]">
+                  <ResultContent hit={hit} lang={lang} query={query} spoilerShield={spoilerShield} />
+                </button>
+              </Fragment>
+            ))}
+          </div>
+        </div>
+      )}
+      <div className="flex shrink-0 gap-4 border-t px-4 py-2 text-xs text-muted-foreground max-sm:hidden">
+        <span>↑ ↓ {m.ui_search_navigate({}, locale)}</span>
+        <span>↵ {m.ui_search_open({}, locale)}</span>
+        <span className="ml-auto">Esc {query ? m.ui_clear_search({}, locale) : m.ui_search_close({}, locale)}</span>
+      </div>
+    </DialogContent>
+  )
+}
+
+function ResultContent({ hit, lang, query, spoilerShield }: Pick<Props, 'lang' | 'spoilerShield'> & {
+  hit: SearchResult
+  query: string
+}) {
+  const safe = (id: string | undefined, text?: string) =>
+    id && text ? maskNodeTitle(id, text, lang, spoilerShield) : text
+  const masked = isSpoilerMaskedTitle(hit.nodeId, spoilerShield)
+  const snippet = hit.sourceBadgeKey === 'ushio' && spoilerShield
+    ? m.ui_spoiler_hidden_character({}, { locale: lang })
+    : safe(hit.sourceNodeId, hit.snippet)
+  const context = [hit.routeLabel, safe(hit.dateNodeId, hit.date ?? hit.sectionTitle), safe(hit.parentNodeId, hit.parent)]
+  return (
+    <>
+      <span className="flex flex-wrap items-center gap-1.5">
+        <CardKindPill lang={lang} kind={hit.kind} />
+        {hit.eventMarks?.map(mark => (
+          <span key={mark} role="img" aria-label={coreValue(lang, 'event.' + mark + '.label', mark)}>
+            <EventIcon mark={mark} size={17} />
+          </span>
+        ))}
+        <span className="result-text min-w-32 flex-1 text-sm font-semibold">
+          {masked ? safe(hit.nodeId, hit.text) : highlight(hit.text, query)}
+        </span>
+      </span>
+      <span className="result-context mt-1 flex items-center gap-1 text-xs text-muted-foreground">
+        <RouteIcon routeId={hit.routeId} size={15} className="shrink-0" />
+        {context.filter((part, i) => part && context.indexOf(part) === i).join(' · ')}
+      </span>
+      {snippet && !masked && (
+        <span className="result-snippet mt-1 line-clamp-2 text-xs text-[var(--ink-secondary)]">
+          {highlight(snippet, query)}
+        </span>
+      )}
+    </>
+  )
+}

@@ -1,7 +1,8 @@
+import { displayKinds, presentChapter } from '../web/src/presentation.ts'
 import type { SourcedDoc } from '../web/src/search-match.ts'
 import { readFileSync } from 'node:fs'
 import { selectSegmentText } from '../web/src/comment-template.ts'
-import { localizeMenus, localizeSection, routeTextResolver, type SteamMenu } from '../web/src/localize-guide.ts'
+import { liveChoiceNodes, localizeMenus, localizeSection, routeTextResolver, type SteamMenu } from '../web/src/localize-guide.ts'
 import { type MenuTable } from '../web/src/menu-table.ts'
 import { searchLocales, type SearchDoc, type SearchField, type SearchIndex, type SearchLocale, type SearchSection } from '../web/src/search-types.ts'
 import type { Manifest, NeutralSection, NodeRef } from '../web/src/types.ts'
@@ -260,6 +261,7 @@ export function generateSearchIndexes(): Record<SearchLocale, SearchIndex> {
     check(menuTable.menus[scriptMenuId] && targets.has(parentId) && Array.isArray(choiceNodes) &&
       choiceNodes.every(id => id === null || targets.has(id)), `invalid menu binding ${scriptMenuId}@${parentId}`)
   }
+  const choices = liveChoiceNodes(menuTable)
   const sources = { zh: loadSource('zh', neutralSections), en: loadSource('en', neutralSections), ja: loadSource('ja', neutralSections) }
   const routeTerms = new Map(manifest.routes.map(({ id, labelId }) => [id, unique([
     id.replaceAll('-', ' '),
@@ -279,7 +281,7 @@ export function generateSearchIndexes(): Record<SearchLocale, SearchIndex> {
     const sections = neutralSections.map(section => {
       try {
         return localizeSection(section, source.sections.get(section.sectionId)!, {
-          core: source.core, nodeIndex: source.nodeIndex, routeText: routeTextResolver(source.core),
+          choices, core: source.core, nodeIndex: source.nodeIndex, routeText: routeTextResolver(source.core),
         })
       } catch (error) {
         throw new Error(`Search index: unable to localize ${lang}/${section.sectionId}`, { cause: error })
@@ -292,11 +294,17 @@ export function generateSearchIndexes(): Record<SearchLocale, SearchIndex> {
       const routeLabel = source.core[`route.${route}.label`]
       check(isLabel(routeLabel) && isLabel(source.core[`section.${sectionId}.title`]),
         `${lang} missing route or section label in ${sectionId}`)
-      sectionInfo[sectionId] = { title, route: routeLabel, routeTerms: routeTerms.get(route)! }
+      sectionInfo[sectionId] = { title, routeId: route, route: routeLabel, routeTerms: routeTerms.get(route)! }
       const dates = sectionDates(section)
-      for (const node of section.nodes) {
+      const kinds = displayKinds(section)
+      const { reading, attribution } = presentChapter(section)
+      for (const node of reading) {
         if (node.visibility === 'hidden') continue
-        docs.set(node.id, { sectionId, nodeId: node.id, text: node.text, kind: node.kind, ...dates.get(node.id) })
+        const marks = attribution.eventMarksByNode.get(node.id)
+        docs.set(node.id, {
+          sectionId, nodeId: node.id, text: node.text, kind: kinds.get(node.id)!,
+          eventMarks: marks?.length ? marks : undefined, ...dates.get(node.id),
+        })
       }
     }
 
@@ -342,12 +350,14 @@ export function generateSearchIndexes(): Record<SearchLocale, SearchIndex> {
           addField(doc, 'reference', source.nodeIndex.get(target.nodeId)?.text, refKey(target))
         }
       }
+      // Successor indexing follows graph semantics even when a choice displays as an event or orb.
+      const rawKinds = new Map(section.nodes.map(node => [node.id, node.kind]))
       for (const { from, to } of section.edges) {
         const parent = docs.get(from)
         const child = docs.get(to)
         if (!parent || !child) continue
-        if (child.kind === 'option') {
-          if (!child.parent && (parent.kind === 'selection' || parent.kind === 'condition')) {
+        if (rawKinds.get(to) === 'option') {
+          if (!child.parent && (rawKinds.get(from) === 'selection' || rawKinds.get(from) === 'condition')) {
             child.parent = parent.text
             child.parentNodeId = parent.nodeId
           }
@@ -356,7 +366,7 @@ export function generateSearchIndexes(): Record<SearchLocale, SearchIndex> {
           // Keep Chinese successor labels from the public guide in every locale.
           if (lang !== 'zh') addField(parent, 'successor', sources.zh.nodeIndex.get(to)?.text, key)
         }
-        if (parent.kind === 'condition') {
+        if (rawKinds.get(from) === 'condition') {
           addField(child, 'condition', parent.text, parent.sectionId + '/' + parent.nodeId)
         }
       }

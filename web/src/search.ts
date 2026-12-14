@@ -2,7 +2,7 @@ import { cachedLoad } from './data'
 import { LANG_KEY, type Lang, type LangKey } from './i18n'
 import { createSearcher } from './search-match'
 
-export { resultLimit } from './search-match'
+export { visibleResults } from './search-match'
 export type { SearchResult } from './search-match'
 
 const indexLoaders = {

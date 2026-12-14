@@ -23,7 +23,7 @@ import { Badge } from '@/components/ui/badge'
 import { cn } from '@/lib/utils'
 import { LightOrbMark } from './brand'
 import { EventIcon } from './icons'
-import { coreValue, m, type Lang } from './i18n'
+import { coreValue, kindLabel, m, type Lang } from './i18n'
 
 export type FlowchartNodeBadge = {
   effect: RouteEffect
@@ -80,23 +80,25 @@ export function KeyChoiceBadge({ lang, className }: { lang: Lang; className?: st
   )
 }
 
+const kindStyles = {
+  event: 'border-slate-300 bg-slate-50 text-slate-700',
+  orb: 'border-[#e6c373] [--strip:#e3a426] bg-[#fff8e5] text-[#754911]',
+  option: 'border-[#d4e0ea] [--strip:#4a9a70] bg-white',
+  selection: 'border-[#b5d4ea] [--strip:#256aa8] bg-[#f4f9fe]',
+  condition: 'border-[1.5px] border-dashed border-[#ddb054] bg-[#fffcf2]',
+  condition_branch:
+    'rounded-[11px] border-[#e4d5b0] bg-[#fcfaf2] text-[#4d4026] shadow-[0_1px_3px_rgba(77,64,38,0.06)]',
+  date: 'rounded-[14px] border-[#1c3d5c] bg-[linear-gradient(135deg,#28547d_0%,#1d3e5e_100%)] px-3.5 py-[9px] text-[#fcfdff] shadow-[0_3px_10px_rgba(29,62,94,0.22)]',
+  quit: 'rounded-[11px] border-[#561f2e] [--strip:#eab062] bg-[linear-gradient(135deg,#7c3548_0%,#602535_100%)] text-[#fffafb] shadow-[0_3px_10px_rgba(96,37,53,0.22)]',
+  block: 'border-[#cabde2] [--strip:#7b5ea8] bg-[#f8f5fd]',
+  jump: 'border-[#cabde2] [--strip:#7b5ea8] bg-[#f8f5fd]',
+}
+
 const nodeCardVariants = cva(
   'node absolute flex w-[224px] cursor-pointer flex-col justify-center gap-[5px] overflow-visible rounded-[10px] border px-3 py-[9px] text-left leading-[1.38] shadow-[var(--shadow-card)] z-[1] transition-[transform,box-shadow,border-color,opacity] duration-150 ease-out hover:-translate-y-px hover:shadow-[var(--shadow-card-hover)] hover:z-[2]',
   {
     variants: {
-      kind: {
-        event: 'border-slate-300 bg-slate-50 text-slate-700',
-        orb: 'border-[#e6c373] [--strip:#e3a426] bg-[#fff8e5] text-[#754911]',
-        option: 'border-[#d4e0ea] [--strip:#4a9a70] bg-white',
-        selection: 'border-[#b5d4ea] [--strip:#256aa8] bg-[#f4f9fe]',
-        condition: 'border-[1.5px] border-dashed border-[#ddb054] bg-[#fffcf2]',
-        condition_branch:
-          'rounded-[11px] border-[#e4d5b0] bg-[#fcfaf2] text-[#4d4026] shadow-[0_1px_3px_rgba(77,64,38,0.06)]',
-        date: 'rounded-[14px] border-[#1c3d5c] bg-[linear-gradient(135deg,#28547d_0%,#1d3e5e_100%)] px-3.5 py-[9px] text-[#fcfdff] shadow-[0_3px_10px_rgba(29,62,94,0.22)]',
-        quit: 'rounded-[11px] border-[#561f2e] [--strip:#eab062] bg-[linear-gradient(135deg,#7c3548_0%,#602535_100%)] text-[#fffafb] shadow-[0_3px_10px_rgba(96,37,53,0.22)]',
-        block: 'border-[#cabde2] [--strip:#7b5ea8] bg-[#f8f5fd]',
-        jump: 'border-[#cabde2] [--strip:#7b5ea8] bg-[#f8f5fd]',
-      },
+      kind: kindStyles,
       dateExit: {
         true: 'hover:bg-[linear-gradient(135deg,#2e6190_0%,#224a70_100%)]',
         false: '',
@@ -120,30 +122,22 @@ const nodeCardVariants = cva(
   },
 )
 
-type NodeCardKind =
-  | 'event'
-  | 'orb'
-  | 'option'
-  | 'selection'
-  | 'condition'
-  | 'condition_branch'
-  | 'date'
-  | 'quit'
-  | 'block'
-  | 'jump'
+type NodeCardKind = keyof typeof kindStyles
 
-const KNOWN_KINDS = new Set<string>([
-  'event',
-  'orb',
-  'option',
-  'selection',
-  'condition',
-  'condition_branch',
-  'date',
-  'quit',
-  'block',
-  'jump',
-])
+function cardKindOf(kind: string): NodeCardKind {
+  return Object.hasOwn(kindStyles, kind) ? kind as NodeCardKind : 'option'
+}
+
+export function CardKindPill({ lang, kind }: { lang: Lang; kind: string }) {
+  return (
+    <span data-card-kind={kind} className={cn(kindStyles[cardKindOf(kind)],
+      'inline-flex shrink-0 items-center gap-1 rounded-full border px-2 py-0.5 text-xs font-medium shadow-none [&>svg]:mt-0')}>
+      {kind === 'option' ? <Check size={13} aria-hidden /> :
+        kind === 'jump' || kind === 'block' ? <ArrowRight size={13} aria-hidden /> : <NodeKindIcon kind={kind} />}
+      {kindLabel(lang, kind)}
+    </span>
+  )
+}
 
 const KIND_ICON_COLOR: Record<string, string> = {
   selection: 'text-[#256aa8]',
@@ -347,10 +341,7 @@ export function FlowchartNodeCard({
     kind === 'quit' && (positiveEnding ?? (
       !/\bbad\b|バッド/i.test(title) &&
       /\b(good|true|ending)\b|グッドエンド|トゥルーエンド|エンド$|隠しエンド|隐藏结局/i.test(title)))
-  const cardKind: NodeCardKind = KNOWN_KINDS.has(kind)
-    ? (kind as NodeCardKind)
-    : 'option'
-
+  const cardKind = cardKindOf(kind)
   return (
     <div
       data-card-kind={cardKind}

@@ -10,6 +10,8 @@ export type SourcedDoc = SearchDoc & {
 export type SearchResult = SourcedDoc & {
   sourceNodeId?: string
   sourceBadgeKey?: string
+  order: number
+  routeId: string
   routeLabel: string
   sectionTitle: string
   snippet?: string
@@ -62,6 +64,7 @@ function phraseAt(text: string, query: string): number {
 
 type Field = { normalized: string; original: string; source?: string }
 type PreparedDoc = {
+  order: number
   doc: SourcedDoc
   primary: Field[]
   forms: Field[]
@@ -215,7 +218,7 @@ export function createSearcher(index: SearchIndex): (query: string) => SearchRes
     },
   ]))
   const field = (original: string, form = original): Field => ({ original, normalized: normalizeSearch(form) })
-  const prepared = index.docs.map((doc): PreparedDoc => {
+  const prepared = index.docs.map((doc, order): PreparedDoc => {
     const primary = [field(doc.text)]
     const body: Field[] = []
     for (const item of doc.fields ?? []) {
@@ -224,7 +227,7 @@ export function createSearcher(index: SearchIndex): (query: string) => SearchRes
     }
     const section = sections.get(doc.sectionId)!
     return {
-      doc, primary, body, forms: (doc.forms ?? []).map(form => field(form.original ?? doc.text, form.text)),
+      order, doc, primary, body, forms: (doc.forms ?? []).map(form => field(form.original ?? doc.text, form.text)),
       dateKeys: dates(doc.date ?? section.title),
     }
   })
@@ -262,10 +265,10 @@ export function createSearcher(index: SearchIndex): (query: string) => SearchRes
     return ranked
       .sort((a, b) => a.match.rank - b.match.rank || b.context - a.context || a.match.score - b.match.score ||
         compareId(a.item.doc.sectionId, b.item.doc.sectionId) || compareId(a.item.doc.nodeId, b.item.doc.nodeId))
-      .map(({ item: { doc }, match }) => {
+      .map(({ item: { doc, order }, match }) => {
         const { title, route } = sections.get(doc.sectionId)!
         return {
-          ...doc, sectionTitle: title, routeLabel: route,
+          ...doc, order, routeId: index.sections[doc.sectionId].routeId, sectionTitle: title, routeLabel: route,
           sourceNodeId: match.source?.includes('/') && !match.source.includes('@')
             ? match.source.split('/').at(-1) : doc.nodeId,
           sourceBadgeKey: match.source?.startsWith('badge.') ? match.source.slice(6) : undefined,
@@ -273,4 +276,19 @@ export function createSearcher(index: SearchIndex): (query: string) => SearchRes
         }
       })
   }
+}
+
+// Index insertion order follows the manifest and chapter reading order.
+export function visibleResults(matches: SearchResult[], kind: string, story: boolean, grouped: boolean) {
+  const filtered = matches.filter(hit => !kind || hit.kind === kind)
+  if (story) filtered.sort((a, b) => a.order - b.order)
+  const hits = filtered.slice(0, resultLimit)
+  if (!grouped) return { total: filtered.length, hits }
+  const routes = new Map<string, SearchResult[]>()
+  for (const hit of hits) {
+    const group = routes.get(hit.routeId)
+    if (group) group.push(hit)
+    else routes.set(hit.routeId, [hit])
+  }
+  return { total: filtered.length, hits: [...routes.values()].flat() }
 }
