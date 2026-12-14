@@ -95,7 +95,7 @@ const kindStyles = {
 }
 
 const nodeCardVariants = cva(
-  'node absolute flex w-[224px] cursor-pointer flex-col justify-center gap-[5px] overflow-visible rounded-[10px] border px-3 py-[9px] text-left leading-[1.38] shadow-[var(--shadow-card)] z-[1] transition-[transform,box-shadow,border-color,opacity] duration-150 ease-out hover:-translate-y-px hover:shadow-[var(--shadow-card-hover)] hover:z-[2]',
+  'node absolute flex select-none w-[224px] cursor-pointer flex-col justify-center gap-[5px] overflow-visible rounded-[10px] border px-3 py-[9px] text-left leading-[1.38] shadow-[var(--shadow-card)] z-[1] transition-[transform,box-shadow,border-color,opacity] duration-150 ease-out hover:-translate-y-px hover:shadow-[var(--shadow-card-hover)] hover:z-[2]',
   {
     variants: {
       kind: kindStyles,

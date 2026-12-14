@@ -333,7 +333,7 @@ export function Chart({
         className={
           embedded
             ? 'viewport chart-canvas-bg w-full overflow-x-auto'
-            : 'viewport chart-canvas-bg size-full cursor-grab overflow-auto overscroll-contain active:cursor-grabbing'
+            : 'viewport chart-canvas-bg size-full select-none cursor-grab overflow-auto overscroll-contain active:cursor-grabbing'
         }
         ref={pane}
         aria-label={m.ui_chart_aria({}, { locale: lang })}

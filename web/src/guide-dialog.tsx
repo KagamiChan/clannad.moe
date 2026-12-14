@@ -1,4 +1,7 @@
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
+import { useAtomValue } from 'jotai'
+import { SiteFooter } from './SiteShell'
+import { guidePanelAtom } from './state'
 import { Link } from '@tanstack/react-router'
 import { useState, type ReactNode } from 'react'
 import {
@@ -11,7 +14,7 @@ import { coreValue, LANG_KEY, m, type Lang } from './i18n'
 import { manifest, sectionLink } from './manifest'
 
 const preview = {
-  style: { position: 'relative', width: '100%', cursor: 'default' },
+  style: { position: 'relative', width: '100%', cursor: 'default', userSelect: 'text' },
   onPrimary: () => {},
 } as const
 
@@ -135,6 +138,7 @@ function BadgeLegend({ lang }: { lang: Lang }) {
 
 export function GuideIntro({ lang }: { lang: Lang }) {
   const locale = { locale: lang }
+  const panel = useAtomValue(guidePanelAtom)
   return (
     <article className="guide-intro min-h-0 flex-1 overflow-auto bg-white text-sm leading-relaxed text-[var(--ink-secondary)]">
       <div className="mx-auto grid max-w-4xl gap-7 px-5 py-7 sm:px-10 [&_h2]:mb-3 [&_h2]:text-lg [&_h2]:font-semibold [&_h2]:text-sky-900">
@@ -164,6 +168,7 @@ export function GuideIntro({ lang }: { lang: Lang }) {
         <Link className="w-fit rounded-lg bg-sky-800 px-4 py-2.5 font-semibold text-white no-underline hover:bg-sky-900"
           {...sectionLink('public/apr-14', lang)}>{m.ui_intro_start({}, locale)} →</Link>
       </div>
+      {panel !== 'menu' && <SiteFooter lang={lang} variant="default" className="mt-8 guide-wide:hidden" />}
     </article>
   )
 }

@@ -1,3 +1,4 @@
+import { execSync } from 'node:child_process'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { paraglideVitePlugin } from '@inlang/paraglide-js'
@@ -16,7 +17,23 @@ import { guideOffline } from './vite-offline-plugin.ts'
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
 
+function readBuildSha() {
+  try {
+    return process.env.WORKERS_CI_COMMIT_SHA || process.env.CF_PAGES_COMMIT_SHA || process.env.GITHUB_SHA ||
+      execSync('git rev-parse HEAD', { cwd: __dirname }).toString().trim()
+  } catch {
+    return ''
+  }
+}
+
+const buildSha = readBuildSha()
+const buildTime = process.env.BUILD_TIME || new Date().toISOString()
+
 export default defineConfig({
+  define: {
+    __BUILD_SHA__: JSON.stringify(buildSha),
+    __BUILD_TIME__: JSON.stringify(buildTime),
+  },
   resolve: {
     alias: {
       '@': path.resolve(__dirname, 'src'),

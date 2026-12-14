@@ -54,9 +54,6 @@ export function HomeHero({ lang, children }: { lang: Lang; children: ReactNode }
   return (
     <div className="home-hero-backdrop flex flex-1 items-center justify-center px-3 py-10 sm:px-8 sm:py-8 lg:py-12">
       <article className="site-prose site-prose-home w-full max-w-[660px] rounded-2xl border border-white/85 bg-white/88 px-5 py-5 max-sm:flex max-sm:flex-col shadow-[0_18px_48px_rgba(27,43,58,0.08)] backdrop-blur-md sm:px-10 sm:py-8">
-        <p className="mb-2 mt-0 text-[0.74rem] font-medium tracking-[0.14em] uppercase text-[var(--ink-muted)]">
-          Visual Art&apos;s / Key · 2004
-        </p>
         {children}
         <div className="home-actions mt-4 flex flex-col gap-2 border-t border-[#e8eff6]/90 pt-4 sm:flex-row sm:gap-3">
           <Link

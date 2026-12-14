@@ -1,3 +1,5 @@
+import { cn } from '@/lib/utils'
+import { commitUrl, displayTime, isoTime, shortSha } from './build-info'
 import { Link, useMatch } from '@tanstack/react-router'
 import type { ReactNode } from 'react'
 import { BrandWordmark, LightOrbMark } from './brand'
@@ -58,9 +60,6 @@ export function SiteHeader({ lang, menu }: { lang: Lang; menu?: ReactNode }) {
 }
 
 export function SiteShell({ lang, children }: { lang: Lang; children: ReactNode }) {
-  const params = { lang: LANG_KEY[lang] }
-  const locale = { locale: lang }
-  const guideLabel = m.ui_site_guide({}, locale)
   return (
     <div className="site-shell flex min-h-dvh flex-col bg-[var(--bg-page)]">
       <SkipLink lang={lang} />
@@ -68,32 +67,40 @@ export function SiteShell({ lang, children }: { lang: Lang; children: ReactNode 
       <main id="main" className="flex flex-1 flex-col">
         {children}
       </main>
-      <footer className="border-t border-[var(--border-soft)] bg-white/75 px-4 py-6 text-center text-sm text-muted-foreground">
-        <div className="flex flex-col items-center justify-between gap-3 sm:flex-row">
-          <div className="flex items-center gap-2 text-[0.82rem] text-[var(--ink-muted)]">
-            <LightOrbMark size={15} />
-            <span className="font-light tracking-[0.2em] text-[var(--ink-primary)]">CLANNAD.MOE</span>
-            <span aria-hidden="true">·</span>
-            <span>{m.ui_site_footer({}, locale)}</span>
-          </div>
-          <div className="flex flex-wrap justify-center gap-x-2 gap-y-1 text-xs text-[var(--ink-secondary)] sm:gap-x-4 [&_a:hover]:underline">
-            <Link to="/$lang/guide/intro" params={params}>{guideLabel}</Link>
-            <Link to="/$lang/timeline" params={params}>
-              {m.ui_site_timeline({}, locale)}
-            </Link>
-            <Link to="/$lang/staff" params={params}>
-              {m.ui_site_staff({}, locale)}
-            </Link>
-            <Link to="/$lang/buy" params={params}>
-              {m.ui_site_buy({}, locale)}
-            </Link>
-            <Link to="/$lang/about" params={params}>
-              {m.ui_site_about_nav({}, locale)}
-            </Link>
-            <a href="https://github.com/KagamiChan/clannad.moe">GitHub</a>
-          </div>
-        </div>
-      </footer>
+      <SiteFooter lang={lang} />
     </div>
+  )
+}
+
+export function SiteFooter({ lang, variant = 'default', className }: {
+  lang: Lang
+  variant?: 'default' | 'compact' | 'drawer'
+  className?: string
+}) {
+  const locale = { locale: lang }
+  const hash = <code className="font-mono tabular-nums">{shortSha}</code>
+  return (
+    <footer className={cn(
+      'flex gap-2 border-t border-[var(--border-soft)]',
+      variant === 'default' && 'flex-col items-center justify-between bg-white/75 px-4 py-5 text-center text-sm text-muted-foreground sm:flex-row',
+      variant === 'compact' && 'col-span-full row-start-4 min-h-7 items-center justify-between bg-white/85 px-4 py-1 text-[11px] leading-tight text-[var(--ink-muted)]',
+      variant === 'drawer' && 'mt-auto shrink-0 flex-col px-2 pt-3 text-[11px] text-[var(--ink-muted)]',
+      className,
+    )}>
+      <div className="flex flex-wrap items-center justify-center gap-x-2 gap-y-1">
+        <LightOrbMark size={variant === 'default' ? 15 : 13} />
+        <span className="font-light tracking-[0.2em] text-[var(--ink-primary)]">CLANNAD.MOE</span>
+        <span aria-hidden="true">·</span>
+        <span>{m.ui_site_footer({}, locale)}</span>
+      </div>
+      <div className={cn('flex flex-wrap items-center justify-center gap-x-1.5 gap-y-1 [&_a:hover]:underline',
+        variant === 'default' && 'text-xs text-[var(--ink-secondary)]')}>
+        <a href="https://github.com/KagamiChan/clannad.moe">GitHub</a>
+        <span aria-hidden="true">·</span>
+        {commitUrl ? <a href={commitUrl}>{hash}</a> : hash}
+        <span aria-hidden="true">·</span>
+        <time className="font-mono tabular-nums" dateTime={isoTime}>{displayTime}</time>
+      </div>
+    </footer>
   )
 }
