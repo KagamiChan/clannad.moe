@@ -2,12 +2,12 @@ import { crossing } from './geometry.ts'
 import { hasRemainingCommentBody } from '../web/src/option-events.ts'
 import { displayKinds, presentChapter } from '../web/src/presentation.ts'
 import { renderChapterMarkdown } from '../web/src/chapter-markdown.ts'
-import { getEndingMeta, isSpoilerMaskedTitle, maskNodeTitle } from '../web/src/ending-meta.ts'
+import { getEndingMeta, isSpoilerMaskedBadge, isSpoilerMaskedTitle, maskNodeTitle } from '../web/src/ending-meta.ts'
 import { languageFromPrefix } from '../web/src/language.ts'
 import type { ChapterContent } from '../web/src/chapter-types.ts'
 import { computeLayout, defaultCardContent, measureCardHeight, isDrawnEdge } from '../web/src/layout.ts'
 import { liveChoiceNodes, localizeMenus, localizeSection, menuHasVisibleDetails } from '../web/src/localize-guide.ts'
-import { visitedCount } from '../web/src/progress.ts'
+import { countSchoolClears, visitedCount } from '../web/src/progress.ts'
 import { boundMenus, type MenuTable } from '../web/src/menu-table.ts'
 import type { NeutralSection, Section } from '../web/src/types.ts'
 import assert from 'node:assert/strict'
@@ -59,6 +59,10 @@ test('shared physical menu outcomes do not replace occurrence-specific navigatio
   assert.equal(unchanged.choices[0].nodeId, 'a')
   assert.equal(changed.choices[0].nodeId, null)
   assert.deepEqual(changed.choices[0].outcome, unchanged.choices[0].outcome)
+})
+
+test('school clears count each qualifying flag once and exclude unrelated progress', () => {
+  assert.equal(countSchoolClears(['clear:1', 'clear:1', 'clear:31', 'clear:32', 'Master']), 2)
 })
 
 test('visited count deduplicates guide cards and ignores stale and non-card progress', () => {
@@ -942,6 +946,9 @@ test('released indexes rank route spellings and the Master achievement in every 
     assert.equal(find('光玉').find(hit => hit.nodeId === 'after_story_1812')?.sourceNodeId, 'after_story_1830')
     const badge = find(lang === 'en' ? 'Ushio' : '汐').find(hit => hit.nodeId === 'after_story_0800')
     assert.equal(badge?.sourceBadgeKey, 'ushio')
+    assert.equal(isSpoilerMaskedBadge(badge?.sourceBadgeKey, true), true)
+    assert.equal(isSpoilerMaskedBadge(badge?.sourceBadgeKey, false), false)
+    assert.equal(isSpoilerMaskedBadge('nagisa', true), false)
     assert.ok(find('AFTERSTORY').some(hit => hit.parent && hit.parentNodeId))
     assert.ok(find('4/20').some(hit => hit.date && hit.dateNodeId))
   }

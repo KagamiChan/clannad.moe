@@ -9,7 +9,7 @@ import {
   useRef,
   useState,
 } from 'react'
-import { atom, useAtom, useAtomValue } from 'jotai'
+import { useAtom, useAtomValue } from 'jotai'
 import { ArrowLeft } from 'lucide-react'
 import {
   useLocation,
@@ -23,7 +23,7 @@ import { SiteHeader, SkipLink } from './SiteShell'
 import type { Section, GraphNode } from './types'
 import type { ChapterContent } from './chapter-types'
 import type { Chart } from './chart'
-import { NodeDetailPanel, jumpTargetTitle } from './node-detail-panel'
+import { NodeDetailPanel } from './node-detail-panel'
 import { ChapterHeader } from './chapter-header'
 import { GuideMasthead } from './guide-masthead'
 import { MobileCompanionBar } from './mobile-companion-bar'
@@ -32,9 +32,11 @@ import { useMediaQuery } from './use-media-query'
 import './style.css'
 import { LANG_KEY, m, routeLabel, type Lang } from './i18n'
 import { languageFromPath } from './language'
-import { loadNodeIndex, type SteamMenus } from './data'
-import { manifest, sectionLink } from './manifest'
-import { maskNodeTitle } from './ending-meta'
+import { useAsyncResource } from './use-async-resource'
+import { buildOptionAttribution } from './option-events'
+import { cachedLoad, loadNodeIndex, type SteamMenus } from './data'
+import { jumpTargetTitle, routeOfSection, sectionLink } from './manifest'
+import { isSpoilerMaskedBadge, maskNodeTitle } from './ending-meta'
 import { activeOfflineWorker } from './offline-client'
 import { GuideCompanion } from './companion-tabs'
 import { countOrbs } from './save'
@@ -58,7 +60,8 @@ import {
 
 type NodeIndex = Record<string, { sectionId: string; text: string }>
 
-const companionModuleAtom = atom<typeof import('./companion-panel')>()
+const companionModules = new Map<string, Promise<typeof import('./companion-panel')>>()
+const loadCompanion = (key: string) => cachedLoad(companionModules, key, () => import('./companion-panel'))
 
 declare module '@tanstack/react-router' {
   interface HistoryState {
@@ -94,7 +97,6 @@ export function Guide({
   const spoilerShield = useAtomValue(spoilerShieldAtom)
   const [sidebarCollapsed, setSidebarCollapsed] = useAtom(sidebarCollapsedAtom)
   const [companionTab, setCompanionTab] = useAtom(companionTabAtom)
-  const [companion, setCompanion] = useAtom(companionModuleAtom)
   const replayTarget = useAtomValue(plannerReplayAtom)
   const target = useAtomValue(plannerTargetAtom)
   const [history, setHistory] = useAtom(plannerHistoryAtom)
@@ -108,15 +110,23 @@ export function Guide({
   const [bottomSheet, setBottomSheet] = useState<HTMLElement | null>(null)
   const [suppressedStep, setSuppressedStep] = useState<{ id: string; index: number } | null>(null)
   const [mobileBarOpen, setMobileBarOpen] = useState(false)
-  const [companionError, setCompanionError] = useState(false)
 
   const menu = panel === 'menu'
   const companionOpen = panel === 'companion'
   const guideOpen = panel === 'help'
-  const [loadedNodeIndex, setLoadedNodeIndex] = useState<{
-    lang: Lang
-    map: Map<string, { sectionId: string; text: string }>
-  } | null>(null)
+  const needsPlanner = Boolean(target) || companionOpen
+  const plannerResource = useAsyncResource(loadCompanion, needsPlanner ? 'companion' : undefined)
+  const companion = plannerResource.value
+  const indexResource = useAsyncResource(loadNodeIndex, needsPlanner && !nodeIndexData ? lang : undefined)
+  const nodeIndex = useMemo(
+    () => nodeIndexData ? new Map(Object.entries(nodeIndexData)) : indexResource.value,
+    [nodeIndexData, indexResource.value],
+  )
+  function retryPlanner() {
+    if (plannerResource.failed) plannerResource.retry()
+    if (indexResource.failed) indexResource.retry()
+  }
+  const attribution = useMemo(() => data && buildOptionAttribution(data), [data])
   const companionBody = useRef<HTMLDivElement>(null)
   useLayoutEffect(() => {
     companionBody.current?.scrollTo(0, 0)
@@ -146,37 +156,10 @@ export function Guide({
     }
   }, [lang, sectionId])
 
-  // Lazy-load node index whenever an active planner target needs a title and the
-  // route loader did not include nodeIndex (no ?node= query parameter).
-  useEffect(() => {
-    if (!target) return
-    if (nodeIndexData?.[target] || loadedNodeIndex?.lang === lang) return
-    let active = true
-    void loadNodeIndex(lang).then(
-      (map) => {
-        if (active) setLoadedNodeIndex({ lang, map })
-      },
-      () => {},
-    )
-    return () => {
-      active = false
-    }
-  }, [target, lang, nodeIndexData, loadedNodeIndex])
-
   const plan = useMemo(
     () => (target ? companion?.domain.buildActivePlan(target, value, history, replayTarget === target) : undefined),
     [companion, target, value, history, replayTarget],
   )
-
-  const ensureCompanionLoaded = useCallback(() => {
-    if (companion) return
-    setCompanionError(false)
-    void import('./companion-panel').then(setCompanion, () => setCompanionError(true))
-  }, [companion, setCompanion])
-
-  useEffect(() => {
-    if (target || companionOpen) ensureCompanionLoaded()
-  }, [target, companionOpen, ensureCompanionLoaded])
 
   const switchPanel = useCallback(
     (next: Panel) => {
@@ -235,15 +218,9 @@ export function Guide({
     [setZoomAtom],
   )
 
-  const nodeIndex = useMemo(() => {
-    if (nodeIndexData) return new Map(Object.entries(nodeIndexData))
-    if (loadedNodeIndex?.lang === lang) return loadedNodeIndex.map
-    return new Map<string, { sectionId: string; text: string }>()
-  }, [nodeIndexData, loadedNodeIndex, lang])
-
   const badgeLabel = useCallback(
     (key: string, text: string) =>
-      key === 'ushio' && spoilerShield
+      isSpoilerMaskedBadge(key, spoilerShield)
         ? m.ui_spoiler_hidden_character({}, { locale: lang })
         : text,
     [spoilerShield, lang],
@@ -293,7 +270,7 @@ export function Guide({
   }
 
   function navigateNode(nodeId: string) {
-    const dest = nodeIndex.get(nodeId)
+    const dest = nodeIndex?.get(nodeId)
     if (dest) jumpToNode(dest.sectionId, nodeId)
   }
 
@@ -348,7 +325,7 @@ export function Guide({
   )
   const met = useMemo(() => metNodeIds(data?.nodes ?? [], value), [data, value])
   const orbCount = countOrbs(value)
-  const branch = manifest.routes.find((r) => r.id === data?.route)
+  const branch = routeOfSection(sectionId)
 
   const isSingleSectionRoute = Boolean(branch && branch.sections.length === 1)
   const localizedRouteName = data ? routeLabel(lang, data.route) : ''
@@ -379,7 +356,7 @@ export function Guide({
   const activeTargetTitle = useMemo(() => {
     if (!target) return ''
     const raw =
-      nodeIndex.get(target)?.text ||
+      nodeIndex?.get(target)?.text ||
       data?.nodes.find((node) => node.id === target)?.text
     if (!raw) return ''
     return maskNodeTitle(target, raw, lang, spoilerShield)
@@ -436,8 +413,8 @@ export function Guide({
           overlayTitle={hasOverlay ? activeTargetTitle : undefined}
           onShowPlan={() => openCompanion('plan')}
         />
-        <GuideChartContext.Provider value={data ? {
-          data,
+        <GuideChartContext.Provider value={data && attribution ? {
+          data, attribution,
           focus,
           focusSeq,
           bottomSheet,
@@ -482,17 +459,17 @@ export function Guide({
           <GuideCompanion
             lang={lang}
             companion={companion}
-            retry={companionError ? ensureCompanionLoaded : undefined}
+            retry={plannerResource.failed || indexResource.failed ? retryPlanner : undefined}
             focus={focus}
             plan={plan}
             onJumpStep={jumpToStep}
-            initialNodeIndex={nodeIndex.size > 0 ? nodeIndex : undefined}
+            nodeIndex={nodeIndex}
           />
         </SideSheet>
       )}
 
       {/* Node Details Drawer (with back-strip to My Guide whenever a target is active) */}
-      {nodeDrawerOpen && data && n && (
+      {nodeDrawerOpen && data && attribution && n && (
         <SideSheet
           key={focus}
           label={m.ui_drawer_label({}, locale)}
@@ -513,6 +490,7 @@ export function Guide({
             </button>
           )}
           <NodeDetailPanel
+            attribution={attribution}
             data={data}
             chapter={chapter}
             chapterHeading={chapterHeading ?? data.title}

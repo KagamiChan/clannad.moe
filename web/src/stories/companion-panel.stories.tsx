@@ -2,6 +2,8 @@ import { useMemo, useState } from 'react'
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { SideSheet } from '@/components/ui/sheet'
 import * as companion from '@/companion-panel'
+import { loadNodeIndex } from '@/data'
+import { useAsyncResource } from '@/use-async-resource'
 import { CompanionTabs } from '@/companion-tabs'
 import { buildActivePlan } from '@/planner-domain'
 import type { LoadedSaveReport } from '@/save-actions'
@@ -101,6 +103,7 @@ function CompanionSheetDemo({
   saveReport?: LoadedSaveReport | null
   minHeight?: number
 }) {
+  const { value: nodeIndex } = useAsyncResource(loadNodeIndex, lang)
   const [tab, setTab] = useState<CompanionTab>(initialTab)
   const [target, setTarget] = useState(initialTarget)
   const [progress, setProgress] = useState<string[]>(() =>
@@ -126,7 +129,7 @@ function CompanionSheetDemo({
           companion={companion}
           tracking={{ progress, update: setProgress }}
           planner={{
-            focus: '', target, onTarget: setTarget, plan,
+            nodeIndex, focus: '', target, onTarget: setTarget, plan,
             history, onHistory: setHistory, onJumpStep: () => {},
             overlay, onOverlay: setOverlay, spoilerShield: true,
             replayTarget, setReplayTarget, checked, setChecked,

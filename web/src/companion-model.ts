@@ -25,7 +25,7 @@ export type PlannerControls = {
   overlay: boolean
   onOverlay: (show: boolean) => void
   spoilerShield: boolean
-  initialNodeIndex?: Map<string, { sectionId: string; text: string }>
+  nodeIndex: ReadonlyMap<string, { sectionId: string; text: string }> | undefined
   replayTarget: string
   setReplayTarget: (id: string) => void
   checked: string[]

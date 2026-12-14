@@ -5,7 +5,7 @@ import { ArrowLeft, Shield, Target, X } from 'lucide-react'
 import { ChapterReading } from './chapter-reading'
 import type { ChapterContent } from './chapter-types'
 import { maskNodeTitle } from './ending-meta'
-import { coreValue, m, type Lang } from './i18n'
+import { sectionTitle, m, type Lang } from './i18n'
 import { RouteIcon } from './icons'
 import { sectionExists, sectionLink } from './manifest'
 import { guidePanelAtom, plannerOverlayAtom, spoilerShieldAtom, type Panel } from './state'
@@ -54,7 +54,7 @@ export function ChapterHeader({
       ? m.ui_return_school({}, locale)
       : lastPublicSection
         ? m.ui_return_public_day(
-            { day: coreValue(lang, 'section.' + lastPublicSection + '.title', lastPublicSection) },
+            { day: sectionTitle(lang, lastPublicSection) },
             locale,
           )
         : m.ui_return_public({}, locale)
@@ -85,7 +85,7 @@ export function ChapterHeader({
                 <ArrowLeft size={13} strokeWidth={2} aria-hidden="true" />
                 <span className="max-[359px]:sr-only">{returnPublicLabel}</span>
                 <span className="hidden max-[359px]:inline" aria-hidden="true">
-                  {coreValue(lang, 'section.' + returnPublicSection + '.title', returnPublicLabel)}
+                  {sectionTitle(lang, returnPublicSection, returnPublicLabel)}
                 </span>
               </Link>
             )}

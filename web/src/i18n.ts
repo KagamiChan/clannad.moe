@@ -34,6 +34,10 @@ const uiLoaders: Record<Lang, () => Promise<UiCatalog>> = {
 const uiResources = new Map<Lang, Promise<UiCatalog>>()
 const uiCatalogs = new Map<Lang, UiCatalog>()
 
+export function hasUiCatalog(lang: Lang): boolean {
+  return uiCatalogs.has(lang)
+}
+
 export function loadUi(lang: Lang): Promise<UiCatalog> {
   const cached = uiResources.get(lang)
   if (cached) return cached
@@ -109,6 +113,10 @@ export function loadCore(lang: Lang): Promise<Readonly<Record<string, string>>> 
 /** Domain value lookup (`route.*`, `event.*`, `section.*`). */
 export function coreValue(lang: Lang, id: string, fallback = ''): string {
   return coreValues.get(lang)?.[id] ?? fallback
+}
+
+export function sectionTitle(lang: Lang, sectionId: string, fallback = sectionId): string {
+  return coreValue(lang, 'section.' + sectionId + '.title', fallback)
 }
 
 export function routeLabel(lang: Lang, routeId: string): string {

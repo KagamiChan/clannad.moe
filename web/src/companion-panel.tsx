@@ -18,7 +18,7 @@ import { getEndingMeta } from './ending-meta'
 import { coreValue, m, routeLabel, type Lang } from './i18n'
 import { LightOrbMark } from './brand'
 import { EventIcon, RouteIcon } from './icons'
-import { manifest, sectionLink } from './manifest'
+import { manifest, routeOfSection, sectionLink } from './manifest'
 import { isKeyChoice, type Plan } from './path-planner'
 import type { PersistentGate, HistoryGate, PlannerTarget } from './planner-types'
 import { plannerClearKey } from './save'
@@ -32,13 +32,9 @@ import plannerData from 'virtual:guide-planner-data.js'
 
 export * as domain from './planner-domain'
 
-const sectionsByRoute = new Map(
-  manifest.routes.map((route) => [route.id, new Set(route.sections.map((s) => s.sectionId))]),
-)
 const selectClass = 'w-full min-w-0'
 
-const routeOf = (id: string) => manifest.routes.find(r =>
-  sectionsByRoute.get(r.id)?.has(pathPlanner.sectionOf(id)))?.id ?? 'public'
+const routeOf = (id: string) => routeOfSection(pathPlanner.sectionOf(id))?.id ?? 'public'
 
 const eventMarks: Record<string, string> = {
   tomoyo_0520: '64HIT',
@@ -214,7 +210,7 @@ function TargetPicker({ model, picker, school }: PickerProps) {
       <div className="space-y-3" data-target-picker={group}>
         {manifest.routes.map((route) => {
           const items = visibleTargets.filter((item) =>
-            sectionsByRoute.get(route.id)?.has(pathPlanner.sectionOf(item.id)),
+            routeOfSection(pathPlanner.sectionOf(item.id)) === route,
           )
           if (!items.length) return null
           return (

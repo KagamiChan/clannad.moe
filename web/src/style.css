@@ -405,11 +405,6 @@
 .timeline-dot[data-category="anime"] { color: #ca6383; }
 .release-timeline:lang(ja) h3 { line-break: strict; }
 
-.home-actions:has(.home-continue-link) > a:last-child,
-.home-actions:has(.home-continue-link) + p {
-  display: none;
-}
-
 @media (max-width: 639px) {
   .site-prose-home > p:not([class]) {
     font-size: 0.94rem;

@@ -737,6 +737,10 @@ export function isSpoilerMaskedTitle(nodeId: string, spoilerShield: boolean): bo
   return spoilerShield && Boolean(SPOILER_MASKED_NODES[nodeId])
 }
 
+export function isSpoilerMaskedBadge(key: string | undefined, shield: boolean) {
+  return shield && key === 'ushio'
+}
+
 export function maskNodeTitle(
   nodeId: string,
   originalTitle: string,

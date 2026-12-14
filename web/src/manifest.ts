@@ -1,13 +1,25 @@
 import manifestData from '../../data/manifest.json'
-import { LANG_KEY, type Lang, type LangKey } from './i18n'
+import { LANG_KEY, routeLabel, sectionTitle, type Lang, type LangKey } from './i18n'
 import type { Manifest } from './types'
 
 export const manifest = manifestData as Manifest
 
+const routesBySection = new Map(
+  manifest.routes.flatMap(route => route.sections.map(({ sectionId }) => [sectionId, route] as const)),
+)
+
+export function routeOfSection(sectionId: string) {
+  return routesBySection.get(sectionId)
+}
+
 export function sectionExists(sectionId: string): boolean {
-  return manifest.routes.some((route) =>
-    route.sections.some((section) => section.sectionId === sectionId),
-  )
+  return routesBySection.has(sectionId)
+}
+
+export function jumpTargetTitle(sectionId: string, lang: Lang) {
+  const route = routeOfSection(sectionId)
+  if (!route) return sectionId
+  return route.sections.length === 1 ? routeLabel(lang, route.id) : sectionTitle(lang, sectionId)
 }
 
 export type SectionLinkTarget =

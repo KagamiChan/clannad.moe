@@ -1,19 +1,21 @@
 import { displayKinds } from './presentation'
-import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import { MapIcon, Maximize2, Minus, Plus } from 'lucide-react'
+import { useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { ChartEdges } from './chart-edges'
+import { ChartMinimap } from './chart-minimap'
+import { ChartZoomControls } from './chart-zoom-controls'
+import { useFontTextMeasure } from './use-font-text-measure'
 import type { PathOverlay } from './planner-types'
 import type { GraphNode, Pt, Section } from './types'
 import { showAdditionalSkipBadge } from './types'
 import { coreValue, m, type Lang } from './i18n'
 import { FlowchartNodeCard } from './flowchart-node-card'
-import { buildOptionAttribution, hasRemainingCommentBody } from './option-events'
+import { type OptionAttribution, hasRemainingCommentBody } from './option-events'
 import {
   computeLayout,
   roundedPath,
   hasTitleIcon,
   type CardContent,
   type PlacedNode,
-  type TextMeasure,
 } from './layout'
 
 type LayoutPath = {
@@ -25,7 +27,7 @@ type LayoutPath = {
   points?: Pt[]
 }
 
-type Layout = {
+export type ChartLayout = {
   width: number
   height: number
   nodes: Record<
@@ -44,29 +46,12 @@ type Layout = {
 
 const CANVAS_LEFT = 28
 const CANVAS_TOP = 18
-const ZOOM_STOPS = [0.25, 0.5, 0.75, 1, 1.25, 1.5, 2]
-
-const KIND_FILL: Record<string, string> = {
-  date: '#254d73',
-  quit: '#7c3548',
-  condition: '#f7e2b0',
-  condition_branch: '#faf0d4',
-  block: '#e5ddf5',
-  selection: '#d8ebf9',
-  option: '#e7f4ec',
-  event: '#e2e8f0',
-  orb: '#fce3a0',
-}
-
-function minimapFill(kind: string): string {
-  return KIND_FILL[kind] ?? '#e8f1f8'
-}
 
 function toChartLayout(
   layout: ReturnType<typeof computeLayout>,
   kindById: ReadonlyMap<string, string>,
-): Layout {
-  const nodes: Layout['nodes'] = {}
+): ChartLayout {
+  const nodes: ChartLayout['nodes'] = {}
   for (const node of Object.values(layout.nodes) as PlacedNode[]) {
     nodes[node.id] = {
       x: node.x,
@@ -100,6 +85,7 @@ function canvasLeft(element: HTMLElement, width: number, zoom: number) {
 
 export function Chart({
   data,
+  attribution,
   focus,
   focusSeq = 0,
   bottomSheet,
@@ -120,6 +106,7 @@ export function Chart({
   overlay,
 }: {
   data: Section
+  attribution: OptionAttribution
   focus: string
   focusSeq?: number
   bottomSheet?: HTMLElement | null
@@ -139,69 +126,13 @@ export function Chart({
   embedded?: boolean
   overlay?: PathOverlay
 }) {
-  const markerPrefix = useId().replace(/:/g, '')
   const effectiveZoom = embedded ? 1 : zoom
   const [hovered, setHovered] = useState('')
-  const [measureEpoch, setMeasureEpoch] = useState(0)
   const [view, setView] = useState({ x: 0, y: 0, width: 0, height: 0 })
   const pane = useRef<HTMLDivElement>(null)
-  const minimap = useRef<SVGSVGElement>(null)
   const drag = useRef<{ x: number; y: number; left: number; top: number } | null>(null)
 
-  // The first render (server and hydration) uses deterministic fallback
-  // metrics so the markup is identical in both environments. After mounting,
-  // canvas metrics and self-hosted IBM Plex webfonts refine the layout in place
-  // as unicode-range subsets finish loading.
-  const measureText = useMemo<TextMeasure | undefined>(() => {
-    if (!measureEpoch || typeof document === 'undefined') return undefined
-    const canvas = document.createElement('canvas')
-    const context = canvas.getContext('2d')
-    if (!context) return undefined
-    const fontFamily =
-      lang === 'ja'
-        ? "'IBM Plex Sans', 'IBM Plex Sans JP', 'IBM Plex Sans SC', system-ui, sans-serif"
-        : "'IBM Plex Sans', 'IBM Plex Sans SC', 'IBM Plex Sans JP', system-ui, sans-serif"
-    const cache = new Map<string, number>()
-    return (text, fontPx, weight) => {
-      const key = weight + '|' + fontPx + '|' + text
-      const cached = cache.get(key)
-      if (cached !== undefined) return cached
-      context.font = `${weight} ${fontPx}px ${fontFamily}`
-      const width = context.measureText(text).width
-      cache.set(key, width)
-      return width
-    }
-  }, [measureEpoch, lang])
-
-  useEffect(() => {
-    let active = true
-    let frame = 0
-    const bump = () => {
-      if (!active) return
-      cancelAnimationFrame(frame)
-      frame = requestAnimationFrame(() => {
-        if (active) setMeasureEpoch((value) => value + 1)
-      })
-    }
-
-    setMeasureEpoch((value) => value + 1)
-    if (typeof document === 'undefined' || !document.fonts) {
-      return () => {
-        active = false
-        cancelAnimationFrame(frame)
-      }
-    }
-
-    void document.fonts.ready.then(bump)
-    document.fonts.addEventListener?.('loadingdone', bump)
-    return () => {
-      active = false
-      cancelAnimationFrame(frame)
-      document.fonts.removeEventListener?.('loadingdone', bump)
-    }
-  }, [lang])
-
-  const attribution = useMemo(() => buildOptionAttribution(data), [data])
+  const measureText = useFontTextMeasure(lang)
   const nodeEvents = attribution.eventMarksByNode
   const kindById = useMemo(() => displayKinds(data), [data])
 
@@ -375,14 +306,16 @@ export function Chart({
     }
   }, [layout, zoom, embedded, focus, bottomSheet, visibleHeight])
 
-  const focusMinimap = (clientX: number, clientY: number) => {
-    const svg = minimap.current
+  function fitChart() {
     const element = pane.current
-    if (!svg || !element || !layout) return
+    if (!element || !layout) return
+    changeZoom(Math.min((element.clientWidth - 64) / layout.width, (element.clientHeight - 64) / layout.height, 1))
+  }
+
+  function centerChart(graphX: number, graphY: number) {
+    const element = pane.current
+    if (!element || !layout) return
     cancelFocus()
-    const matrix = svg.getScreenCTM()
-    if (!matrix) return
-    const { x: graphX, y: graphY } = new DOMPoint(clientX, clientY).matrixTransform(matrix.inverse())
     element.scrollTo({
       left: graphX * zoom + canvasLeft(element, layout.width, zoom) - element.clientWidth / 2,
       top: graphY * zoom + CANVAS_TOP - visibleHeight(element) / 2,
@@ -390,15 +323,7 @@ export function Chart({
     })
   }
 
-  const zoomBtnClass =
-    'inline-flex items-center justify-center gap-1 rounded-lg border-0 bg-transparent px-2 py-[0.34rem] text-[var(--ink-secondary)] transition-colors hover:bg-[var(--accent-sky-soft)] hover:text-[var(--accent-sky-deep)] max-[420px]:px-1.5 max-[420px]:py-1'
-
   if (!layout) return <p role="alert">{m.ui_load_failed({}, { locale: lang })}</p>
-  const marker = layout.nodes[focus]
-  const arrowId = markerPrefix + '-arrow'
-  const arrowActiveId = markerPrefix + '-arrow-active'
-  const arrowPlanId = markerPrefix + '-arrow-plan'
-  const arrowTrapId = markerPrefix + '-arrow-trap'
   return (
     <div
       className={embedded ? 'chart-shell relative w-full' : 'chart-shell relative min-h-0 flex-1'}
@@ -465,67 +390,7 @@ export function Chart({
               transform: 'scale(' + effectiveZoom + ')',
             }}
           >
-            <svg
-              className="pointer-events-none absolute inset-0 overflow-visible"
-              width={layout.width}
-              height={layout.height}
-              aria-hidden="true"
-            >
-              <defs>
-                <marker id={arrowId} markerWidth="7" markerHeight="7" refX="6" refY="3.5" orient="auto">
-                  <path d="M0.5 0.7 L6 3.5 L0.5 6.3 Z" fill="#89a0b6" />
-                </marker>
-                {overlay && <>
-                  <marker id={arrowPlanId} markerWidth="7" markerHeight="7" refX="6" refY="3.5" orient="auto">
-                    <path d="M0.5 0.7 L6 3.5 L0.5 6.3 Z" fill="#31745b" />
-                  </marker>
-                  <marker id={arrowTrapId} markerWidth="7" markerHeight="7" refX="6" refY="3.5" orient="auto">
-                    <path d="M0.5 0.7 L6 3.5 L0.5 6.3 Z" fill="#af5163" />
-                  </marker>
-                </>}
-                <marker id={arrowActiveId} markerWidth="7" markerHeight="7" refX="6" refY="3.5" orient="auto">
-                  <path d="M0.5 0.7 L6 3.5 L0.5 6.3 Z" fill="#c47f17" />
-                </marker>
-              </defs>
-              {layout.paths.map((edge, index) => {
-                const activeNode = hovered || focus
-                const highlighted =
-                  !!activeNode && (edge.from === activeNode || edge.to === activeNode)
-                const onPath = overlay?.edges.has(edge.id)
-                const trap = !onPath && overlay?.trapEdges.has(edge.id)
-                return (
-                  <path
-                    key={edge.id + '-' + index}
-                    data-edge={edge.id}
-                    data-planner-edge={onPath ? 'path' : trap ? 'trap' : undefined}
-                    data-kind="flow"
-                    data-from={edge.from}
-                    data-to={edge.to}
-                    data-points={
-                      edge.points
-                        ? edge.points
-                            .map(
-                              (point) =>
-                                Math.round(point.x * 10) / 10 + ',' + (Math.round(point.y * 10) / 10),
-                            )
-                            .join(';')
-                        : undefined
-                    }
-                    d={edge.d}
-                    className={
-                      (highlighted ? 'edge-path is-highlighted' : 'edge-path') +
-                      ' transition-[stroke,stroke-width] duration-150'
-                    }
-                    shapeRendering="geometricPrecision"
-                    stroke={onPath ? '#31745b' : trap ? '#af5163' : highlighted ? '#c47f17' : '#89a0b6'}
-                    strokeWidth={onPath || trap ? '2.8' : highlighted ? '2.2' : '1.6'}
-                    strokeDasharray={trap ? '5 4' : undefined}
-                    fill="none"
-                    markerEnd={`url(#${onPath ? arrowPlanId : trap ? arrowTrapId : highlighted ? arrowActiveId : arrowId})`}
-                  />
-                )
-              })}
-            </svg>
+            <ChartEdges layout={layout} activeNode={hovered || focus} overlay={overlay} />
             {data.nodes.map((node) => {
               const point = layout.nodes[node.id]
               if (!point) return null
@@ -600,155 +465,12 @@ export function Chart({
         </div>
       </div>
       {!embedded && (
-        <div className="zoom absolute bottom-4 left-4 z-[2] flex items-center gap-0.5 rounded-xl border border-[var(--border-soft)] bg-white/92 px-1.5 py-1 text-[0.8rem] shadow-[var(--shadow-float)] backdrop-blur-md guide-mobile:bottom-2.5 guide-mobile:left-2.5 max-[420px]:px-1 max-[420px]:py-0.5 max-[420px]:text-[0.74rem]">
-          <button
-            type="button"
-            className={zoomBtnClass}
-            aria-label={m.ui_zoom_out({}, { locale: lang })}
-            onClick={() => {
-              const prev = [...ZOOM_STOPS].reverse().find((s) => s < zoom - 0.01)
-              changeZoom(prev ?? ZOOM_STOPS[0])
-            }}
-          >
-            <Minus size={14} strokeWidth={2.2} aria-hidden="true" />
-          </button>
-          <button
-            type="button"
-            className={'zoom-reset tabular-nums ' + zoomBtnClass}
-            title="100%"
-            onClick={() => changeZoom(1)}
-          >
-            {Math.round(zoom * 100)}%
-          </button>
-          <button
-            type="button"
-            className={zoomBtnClass}
-            aria-label={m.ui_zoom_in({}, { locale: lang })}
-            onClick={() => {
-              const next = ZOOM_STOPS.find((s) => s > zoom + 0.01)
-              changeZoom(next ?? ZOOM_STOPS[ZOOM_STOPS.length - 1])
-            }}
-          >
-            <Plus size={14} strokeWidth={2.2} aria-hidden="true" />
-          </button>
-          <button
-            type="button"
-            className={zoomBtnClass + ' min-[641px]:hidden'}
-            aria-pressed={showMap}
-            aria-label={m.ui_minimap_label({}, { locale: lang })}
-            onClick={() => setShowMap(!showMap)}
-          >
-            <MapIcon size={14} aria-hidden="true" />
-          </button>
-          <span className="mx-0.5 h-4 w-px bg-[var(--border-soft)]" aria-hidden="true" />
-          <button
-            type="button"
-            className={'zoom-fit ' + zoomBtnClass}
-            onClick={() => {
-              const element = pane.current
-              if (element)
-                changeZoom(
-                  Math.min(
-                    (element.clientWidth - 64) / layout.width,
-                    (element.clientHeight - 64) / layout.height,
-                    1,
-                  ),
-                )
-            }}
-          >
-            <Maximize2 size={13} strokeWidth={2} aria-hidden="true" />
-            <span>{m.ui_fit({}, { locale: lang })}</span>
-          </button>
-        </div>
-      )}
-      {!embedded && (
-        <div
-          className="minimap absolute right-4 bottom-4 z-[2] h-[138px] w-[182px] cursor-crosshair touch-none rounded-xl border border-[var(--border-soft)] bg-white/92 p-1 shadow-[var(--shadow-float)] backdrop-blur-md focus-visible:outline-[2.5px] focus-visible:outline-offset-2 focus-visible:outline-[var(--accent-gold)] guide-mobile:right-2.5 guide-mobile:bottom-2.5 guide-mobile:h-[96px] guide-mobile:w-[126px] max-[420px]:h-[78px] max-[420px]:w-[100px]"
-          data-mobile-open={showMap}
-          role="group"
-          aria-label={m.ui_minimap_label({}, { locale: lang })}
-          tabIndex={0}
-          onPointerDown={(event) => {
-            if (event.pointerType === 'mouse' && event.button !== 0) return
-            event.currentTarget.setPointerCapture(event.pointerId)
-            focusMinimap(event.clientX, event.clientY)
-          }}
-          onPointerMove={(event) => {
-            if (event.currentTarget.hasPointerCapture(event.pointerId))
-              focusMinimap(event.clientX, event.clientY)
-          }}
-          onPointerUp={(event) => {
-            if (event.currentTarget.hasPointerCapture(event.pointerId))
-              event.currentTarget.releasePointerCapture(event.pointerId)
-          }}
-          onKeyDown={(event) => {
-            const element = pane.current
-            if (!element) return
-            const step = event.shiftKey ? 240 : 80
-            const moves: Record<string, [number, number]> = {
-              ArrowUp: [0, -step],
-              ArrowDown: [0, step],
-              ArrowLeft: [-step, 0],
-              ArrowRight: [step, 0],
-              PageUp: [0, -step * 3],
-              PageDown: [0, step * 3],
-              Home: [-element.scrollLeft, -element.scrollTop],
-            }
-            const move = moves[event.key]
-            if (!move) return
-            event.preventDefault()
-            cancelFocus()
-            element.scrollBy({ left: move[0], top: move[1], behavior: 'auto' })
-          }}
-        >
-          <svg
-            ref={minimap}
-            className="block size-full rounded-lg"
-            viewBox={'0 0 ' + layout.width + ' ' + layout.height}
-            preserveAspectRatio="xMidYMid meet"
-            aria-hidden="true"
-          >
-            {layout.paths.map((edge, index) => (
-              <path
-                key={'mini-' + edge.id + '-' + index}
-                d={edge.d}
-                fill="none"
-                stroke="#9fb4c8"
-                strokeWidth="1"
-                vectorEffect="non-scaling-stroke"
-                opacity="0.58"
-              />
-            ))}
-            {Object.values(layout.nodes).map((node) => (
-              <rect
-                key={'mini-' + node.x + '-' + node.y}
-                x={node.x}
-                y={node.y}
-                width={node.width}
-                height={node.height}
-                rx="4"
-                fill={minimapFill(node.kind ?? '')}
-                stroke="#7f97ad"
-                strokeWidth="0.6"
-                vectorEffect="non-scaling-stroke"
-              />
-            ))}
-            <rect
-              className="minimap-view"
-              x={view.x}
-              y={view.y}
-              width={view.width}
-              height={view.height}
-              fill="#c47f1722"
-              stroke="#c47f17"
-              strokeWidth="1.6"
-              vectorEffect="non-scaling-stroke"
-            />
-            {marker && <circle cx={marker.x + marker.width / 2} cy={marker.y + marker.height / 2}
-              r={Math.max(layout.width / 160, layout.height / 118) * 5}
-              fill="#ffad00" stroke="#1b5386" strokeWidth="2" vectorEffect="non-scaling-stroke" />}
-          </svg>
-        </div>
+        <>
+          <ChartZoomControls lang={lang} zoom={zoom} changeZoom={changeZoom} onFit={fitChart}
+            showMap={showMap} setShowMap={setShowMap} />
+          <ChartMinimap lang={lang} layout={layout} focus={focus} view={view} showMap={showMap}
+            pane={pane} cancelFocus={cancelFocus} onCenter={centerChart} />
+        </>
       )}
     </div>
   )
