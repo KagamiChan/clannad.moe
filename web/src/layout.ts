@@ -621,54 +621,34 @@ function routeComponent(
     idsInLayer.forEach((id, index) => slots.set(id, index))
   }
 
-
-  const desiredFrom = (useChildren: boolean, preserveMultiParents: boolean) => (id: string) => {
-    const neighbours = (useChildren ? children.get(id) : parents.get(id)) ?? []
-    if (!neighbours.length) return slots.get(id) ?? 0
-    // Keep a fork on its parent's column when it is the only continuation.
-    // Otherwise centering over its children can block a sibling's bypass.
-    if (!useChildren && preserveMultiParents && (children.get(id)?.length ?? 0) >= 2 &&
-        !(neighbours.length === 1 && children.get(neighbours[0])?.length === 1)) {
-      return slots.get(id) ?? 0
+  // Rows include bypass rails, so a lone card here separates independent blocks.
+  const onSpine = (li: number) => rows[li].length === 1
+  const desiredFrom = (useChildren: boolean) => (id: string) => {
+    const li = layer.get(id)!
+    if (onSpine(li)) return 0
+    const neighbours = (useChildren ? children : parents).get(id)!
+    if (!neighbours.length) return slots.get(id)!
+    if (useChildren) {
+      const direct = neighbours.filter(n => layer.get(n) === li + 1)
+      const positions = (direct.length ? direct : neighbours).map(n => slots.get(n)!)
+      return (Math.min(...positions) + Math.max(...positions)) / 2
     }
-    const li = layer.get(id) ?? 0
-    const direct = neighbours.filter((n) => Math.abs((layer.get(n) ?? 0) - li) === 1)
-    const active = direct.length ? direct : neighbours
-    if (!useChildren && active.length === 1) {
-      // Top-down single-parent expansion: fan siblings symmetrically around
-      // their parent so consecutive diamonds stay on a vertical spine with zero
-      // diagonal rightward drift.
-      const p = active[0]
-      const pSlot = slots.get(p) ?? 0
-      const pKids = (children.get(p) ?? []).filter((c) => (layer.get(c) ?? 0) === li)
-      const idx = pKids.indexOf(id)
-      if (idx >= 0) return pSlot + idx - (pKids.length - 1) / 2
+    if (neighbours.length === 1) {
+      // Fan siblings symmetrically around their parent.
+      const p = neighbours[0]
+      const siblings = children.get(p)!.filter(c => layer.get(c) === li)
+      return slots.get(p)! + siblings.indexOf(id) - (siblings.length - 1) / 2
     }
-    if (!useChildren && direct.length > 0 && neighbours.length > direct.length) {
-      // At merge nodes, blend direct parents (weight 1.0) with rejoining
-      // long-edge parents (weight 0.35) so the spine re-centers instead of
-      // ratcheting rightward over long routes.
-      let wSum = 0
-      let totalW = 0
-      for (const n of neighbours) {
-        const w = Math.abs((layer.get(n) ?? 0) - li) === 1 ? 1 : 0.35
-        wSum += (slots.get(n) ?? 0) * w
-        totalW += w
-      }
-      return wSum / totalW
-    }
-    const positions = active.map((neighbour) => slots.get(neighbour) ?? 0)
-    return useChildren ? (Math.min(...positions) + Math.max(...positions)) / 2 : mean(positions)
+    // Recompute even forks from all incoming branches, including long edges.
+    return mean(neighbours.map(n => slots.get(n)!))
   }
 
-  // Top-down first so roots stay anchored near the left edge, then bottom-up
-  // to center parents over their subtrees, then a final top-down pass that
-  // settles single-child/leaf nodes without undoing multi-child parent centering.
+  // Seed from parents, center roots over their subtrees, then propagate down.
   // Use consistent half-slot precision (divisions = 2) on all rows so 1-to-1
   // continuations never suffer +0.5 upward rounding drift on bypass rows.
   const passes: ('up' | 'down')[] = ['down', 'up', 'down']
-  passes.forEach((direction, passIdx) => {
-    const desiredOf = desiredFrom(direction === 'up', passIdx === 2)
+  passes.forEach((direction) => {
+    const desiredOf = desiredFrom(direction === 'up')
     const layersToVisit =
       direction === 'up'
         ? Array.from({ length: maxLayer + 1 }, (_, index) => maxLayer - index)
@@ -680,10 +660,9 @@ function routeComponent(
     }
   })
 
-  // Pull pure 1-to-1 single-parent/single-child chains straight vertically
-  // when their target sits in a clean column (fixes sideways 1-to-1 steps
-  // caused by preserving multi-child parents in the final down pass).
+  // Straighten one-to-one chains without moving the shared spine.
   for (let li = maxLayer - 1; li >= 0; li -= 1) {
+    if (onSpine(li)) continue
     const idsInLayer = layerIds[li]
     for (let idx = 0; idx < idsInLayer.length; idx += 1) {
       const id = idsInLayer[idx]
