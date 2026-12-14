@@ -1,5 +1,4 @@
 import {
-  Fragment,
   createContext,
   type ComponentProps,
   type ReactNode,
@@ -10,23 +9,9 @@ import {
   useRef,
   useState,
 } from 'react'
-import { useAtom, useStore } from 'jotai'
+import { useAtom, useAtomValue, useStore } from 'jotai'
+import { ArrowLeft } from 'lucide-react'
 import {
-  ArrowLeft,
-  CircleHelp,
-  BookOpen,
-  ChevronUp,
-  Menu,
-  PanelLeftClose,
-  PanelLeftOpen,
-  Shield,
-  ShieldOff,
-  Sparkles,
-  Target,
-  X,
-} from 'lucide-react'
-import {
-  Link,
   useLocation,
   useHydrated,
   useNavigate,
@@ -35,22 +20,21 @@ import {
 import { Button } from '@/components/ui/button'
 import { SideSheet } from '@/components/ui/sheet'
 import { cn } from '@/lib/utils'
-import { Dialog, DialogContent, DialogTitle, DialogTrigger } from '@/components/ui/dialog'
-import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { SiteHeader, SkipLink } from './SiteShell'
 import type { Section, GraphNode } from './types'
-import { ChapterReading } from './chapter-reading'
 import type { ChapterContent } from './chapter-types'
 import type { Chart } from './chart'
 import { NodeDetailPanel, jumpTargetTitle } from './node-detail-panel'
-import { GuideDialog } from './guide-dialog'
-import { RouteIcon } from './icons'
+import { ChapterHeader } from './chapter-header'
+import { GuideMasthead } from './guide-masthead'
+import { MobileCompanionBar } from './mobile-companion-bar'
+import { MobileRouteMenu, RouteSidebar } from './route-sidebar'
+import { useMediaQuery } from './use-media-query'
 import './style.css'
-import { LANG_KEY, coreValue, m, routeLabel, type Lang } from './i18n'
+import { LANG_KEY, m, routeLabel, type Lang } from './i18n'
 import { languageFromPath } from './language'
 import { loadNodeIndex, type SteamMenus } from './data'
-import { SearchSpotlight } from './search-spotlight'
-import { manifest, sectionExists, sectionLink } from './manifest'
+import { manifest, sectionLink } from './manifest'
 import { readSaves, type SaveSource } from './save-files'
 import type { LoadedSaveReport } from './companion-panel'
 import { maskNodeTitle } from './ending-meta'
@@ -92,8 +76,6 @@ type NodeIndex = Record<string, { sectionId: string; text: string }>
 const assets = manifest.assets!
 const marks = assets.eventMarks ?? []
 
-const LAST_PUBLIC_KEY = 'clannad:lastPublicSection'
-
 declare module '@tanstack/react-router' {
   interface HistoryState {
     guideStep?: string
@@ -102,34 +84,6 @@ declare module '@tanstack/react-router' {
 }
 
 export const GuideChartContext = createContext<ComponentProps<typeof Chart> | null>(null)
-
-function ChapterHeader({ heading, eyebrow, route, children, banner }: {
-  heading: string
-  eyebrow?: string
-  route?: string
-  children?: ReactNode
-  banner?: ReactNode
-}) {
-  return (
-    <div className="chapter-header relative shrink-0">
-      <div className="chapter rapeseed-banner flex flex-wrap items-center justify-between gap-3 border-b border-[var(--border-soft)] px-6 py-2.5 guide-mobile:gap-1 guide-mobile:px-2.5 guide-mobile:py-1.5">
-        <div className="chapter-title min-w-0 shrink-0 max-w-full">
-          {eyebrow && eyebrow !== heading && (
-            <small className="chapter-eyebrow inline-flex items-center gap-1.5 text-[0.75rem] leading-none font-medium tracking-[0.02em] text-[var(--ink-muted)] guide-mobile:text-[11px]">
-              {route && <RouteIcon routeId={route} size={15} className="shrink-0" />}
-              <span>{eyebrow}</span>
-            </small>
-          )}
-          <h1 className="my-0.5 text-[clamp(1.2rem,2vw,1.55rem)] leading-[1.22] font-semibold tracking-[-0.015em] text-[var(--ink-primary)]">
-            {heading}
-          </h1>
-        </div>
-        {children}
-      </div>
-      {banner}
-    </div>
-  )
-}
 
 export function Guide({
   children,
@@ -153,7 +107,7 @@ export function Guide({
 
   const [zoom, setZoomAtom] = useAtom(zoomAtom)
   const [value, setValue] = useAtom(progressAtom)
-  const [spoilerShield, setSpoilerShield] = useAtom(spoilerShieldAtom)
+  const spoilerShield = useAtomValue(spoilerShieldAtom)
   const [sidebarCollapsed, setSidebarCollapsed] = useAtom(sidebarCollapsedAtom)
   const [companionTab, setCompanionTab] = useAtom(companionTabAtom)
   const [companion, setCompanion] = useAtom(companionModuleAtom)
@@ -166,8 +120,9 @@ export function Guide({
   const [searchOpen, setSearchOpen] = useState(false)
   const [panel, setPanel] = useAtom(guidePanelAtom)
   const [railPublicOpen, setRailPublicOpen] = useState(false)
-  const [isMediumDesktop, setIsMediumDesktop] = useState(false)
-  const [lastPublicSection, setLastPublicSection] = useState('')
+  const isMediumDesktop = useMediaQuery('(min-width: 960px) and (max-width: 1120px)')
+  const mobile = useMediaQuery('(max-width: 760px)')
+  const [bottomSheet, setBottomSheet] = useState<HTMLElement | null>(null)
   const [suppressedStep, setSuppressedStep] = useState<{ id: string; index: number } | null>(null)
   const [mobileBarOpen, setMobileBarOpen] = useState(false)
   const [companionError, setCompanionError] = useState(false)
@@ -179,7 +134,10 @@ export function Guide({
     lang: Lang
     map: Map<string, { sectionId: string; text: string }>
   } | null>(null)
-  const navRef = useRef<HTMLElement>(null)
+  const companionBody = useRef<HTMLDivElement>(null)
+  useLayoutEffect(() => {
+    companionBody.current?.scrollTo(0, 0)
+  }, [companionTab, target, companion])
 
   // Repeating a jump to the current card does not change the URL.
   const [focusSeq, setFocusSeq] = useState(0)
@@ -204,32 +162,6 @@ export function Guide({
       current = false
     }
   }, [lang, sectionId])
-
-  // Track last visited Common Route day in sessionStorage for "← 返回公共路线".
-  useEffect(() => {
-    if (typeof window === 'undefined') return
-    try {
-      if (data?.route === 'public') {
-        window.sessionStorage.setItem(LAST_PUBLIC_KEY, sectionId)
-        setLastPublicSection(sectionId)
-      } else {
-        const stored = window.sessionStorage.getItem(LAST_PUBLIC_KEY)
-        setLastPublicSection(stored?.startsWith('public/') && sectionExists(stored) ? stored : '')
-      }
-    } catch {
-      // Ignore storage access errors.
-    }
-  }, [data?.route, sectionId])
-
-  // Auto-collapse sidebar temporarily on 960–1120px when a right drawer opens.
-  useEffect(() => {
-    if (typeof window === 'undefined') return
-    const mq = window.matchMedia('(min-width: 960px) and (max-width: 1120px)')
-    const sync = () => setIsMediumDesktop(mq.matches)
-    sync()
-    mq.addEventListener('change', sync)
-    return () => mq.removeEventListener('change', sync)
-  }, [])
 
   // Lazy-load node index whenever an active planner target needs a title and the
   // route loader did not include nodeIndex (no ?node= query parameter).
@@ -293,14 +225,14 @@ export function Guide({
     const { guideStep, __TSR_index: index } = location.state
     if (action.type === 'PUSH' && guideStep) {
       setSuppressedStep({ id: guideStep, index })
-      if (window.matchMedia('(max-width: 760px)').matches) {
+      if (mobile) {
         setPanel(null)
         setMobileBarOpen(true)
       }
     } else {
       switchPanel(null)
     }
-  }), [lang, router, setPanel, switchPanel])
+  }), [lang, mobile, router, setPanel, switchPanel])
 
   useEffect(() => () => {
     setPanel(old => old === 'reading' ? null : old)
@@ -310,7 +242,7 @@ export function Guide({
     (tab?: CompanionTab) => {
       if (tab) setCompanionTab(tab)
       if (companionOpen && tab && tab === companionTab) {
-        document.querySelector('.companion-panel')?.parentElement?.scrollTo(0, 0)
+        companionBody.current?.scrollTo(0, 0)
         return
       }
       if (companionOpen && !tab) {
@@ -395,10 +327,6 @@ export function Guide({
     if (loadedNodeIndex?.lang === lang) return loadedNodeIndex.map
     return new Map<string, { sectionId: string; text: string }>()
   }, [nodeIndexData, loadedNodeIndex, lang])
-  const lookup = useCallback(
-    (id: string | undefined, fallback = '') => coreValue(lang, id || '', fallback),
-    [lang],
-  )
 
   const badgeLabel = useCallback(
     (key: string, text: string) =>
@@ -519,22 +447,21 @@ export function Guide({
   const hasRightDrawer = companionOpen || nodeDrawerOpen
   const effectiveSidebarCollapsed =
     hydrated && (sidebarCollapsed || (isMediumDesktop && hasRightDrawer))
-  const showMiniRail = effectiveSidebarCollapsed && !menu
 
-  useLayoutEffect(() => {
-    const active = navRef.current?.querySelector<HTMLElement>('[aria-current="page"]')
-    active?.scrollIntoView({ block: 'nearest', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth' })
-  }, [sectionId, menu, showMiniRail])
-
+  const wide = useMediaQuery('(min-width: 960px)')
   useEffect(() => {
-    const desktop = matchMedia('(min-width: 960px)')
-    const dismiss = () => {
-      setRailPublicOpen(false)
-      setPanel(old => old === 'menu' ? null : old)
+    if (wide) setPanel(old => old === 'menu' ? null : old)
+    else setRailPublicOpen(false)
+  }, [wide, setPanel])
+
+  function toggleSidebar() {
+    setRailPublicOpen(false)
+    setSidebarCollapsed(!effectiveSidebarCollapsed)
+    if (effectiveSidebarCollapsed && isMediumDesktop && hasRightDrawer) {
+      switchPanel(null)
+      if (focus) void navigate({ ...sectionLink(sectionId, lang), search: {}, resetScroll: false })
     }
-    desktop.addEventListener('change', dismiss)
-    return () => desktop.removeEventListener('change', dismiss)
-  }, [setPanel])
+  }
 
   const activeTargetTitle = useMemo(() => {
     if (!target) return ''
@@ -545,367 +472,41 @@ export function Guide({
     return maskNodeTitle(target, raw, lang, spoilerShield)
   }, [target, nodeIndex, data?.nodes, lang, spoilerShield])
 
-  const returnPublicSection = lastPublicSection || 'public/apr-14'
-  const returnPublicLabel =
-    data?.route === 'after-story'
-      ? m.ui_return_school({}, locale)
-      : lastPublicSection
-        ? m.ui_return_public_day(
-            { day: coreValue(lang, 'section.' + lastPublicSection + '.title', lastPublicSection) },
-            locale,
-          )
-        : m.ui_return_public({}, locale)
-
-  const routeLinks = (
-    <>
-      <Link
-        to="/$lang/guide/intro"
-        params={{ lang: LANG_KEY[lang] }}
-        title={m.ui_intro({}, locale)}
-        aria-current={!data ? 'page' : undefined}
-        onClick={() => switchPanel(null)}
-        className={cn(
-          'flex shrink-0 items-center gap-2.5 rounded-lg text-sm font-medium no-underline hover:bg-[#e8f0f8]',
-          showMiniRail ? 'size-9 justify-center' : 'px-2.5 py-2',
-          !data && 'bg-[var(--accent-sky-soft)] font-semibold text-[var(--accent-sky-deep)]',
-        )}
-      >
-        <BookOpen size={18} aria-hidden="true" />
-        <span className={showMiniRail ? 'sr-only' : undefined}>{m.ui_intro({}, locale)}</span>
-      </Link>
-      <hr className="my-1.5 w-full border-[var(--border-soft)]" />
-      {showMiniRail ? (
-        /* 52px desktop icon mini-rail */
-        <div className="flex w-full flex-col items-center gap-1">
-          {manifest.routes.map((r) => {
-            const isCurrentRoute = r.id === data?.route
-            if (r.sections.length === 1) {
-              return (
-                <Link
-                  key={r.id}
-                  {...sectionLink(r.sections[0].sectionId, lang)}
-                  title={lookup(r.labelId, r.label)}
-                  aria-label={lookup(r.labelId, r.label)}
-                  aria-current={isCurrentRoute ? 'page' : undefined}
-                  className={cn(
-                    'inline-flex h-9 w-9 items-center justify-center rounded-lg no-underline transition-colors',
-                    isCurrentRoute
-                      ? 'bg-[var(--accent-sky-soft)] text-[var(--accent-sky-deep)] shadow-[inset_0_0_0_1px_var(--accent-sky-border)]'
-                      : 'text-[var(--ink-primary)] hover:bg-[#e8f0f8]',
-                  )}
-                  resetScroll={false}
-                  onClick={() => switchPanel(null)}
-                >
-                  <RouteIcon routeId={r.id} size={19} />
-                </Link>
-              )
-            }
-            return (
-              <Popover key={r.id} open={railPublicOpen} onOpenChange={setRailPublicOpen}>
-                <PopoverTrigger asChild>
-                  <button
-                    type="button"
-                    title={lookup(r.labelId, r.label)}
-                    aria-label={lookup(r.labelId, r.label)}
-                    className={cn(
-                      'rail-public-btn inline-flex h-9 w-9 cursor-pointer items-center justify-center rounded-lg border-0 transition-colors',
-                      isCurrentRoute || railPublicOpen
-                        ? 'bg-[var(--accent-sky-soft)] text-[var(--accent-sky-deep)] shadow-[inset_0_0_0_1px_var(--accent-sky-border)]'
-                        : 'bg-transparent text-[var(--ink-primary)] hover:bg-[#e8f0f8]',
-                    )}
-                  >
-                    <RouteIcon routeId={r.id} size={19} />
-                  </button>
-                </PopoverTrigger>
-                <PopoverContent
-                  side="right"
-                  align="start"
-                  sideOffset={10}
-                  collisionPadding={8}
-                  className="rail-public-popover w-[200px]"
-                  role="dialog"
-                  aria-label={lookup(r.labelId, r.label)}
-                >
-                  <div className="mb-1.5 flex items-center justify-between px-2">
-                    <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-[var(--ink-primary)]">
-                      <RouteIcon routeId="public" size={14} />
-                      <span>{lookup(r.labelId, r.label)}</span>
-                    </span>
-                    <button
-                      type="button"
-                      aria-label={m.ui_close({}, locale)}
-                      className="rounded p-0.5 text-muted-foreground hover:bg-muted"
-                      onClick={() => setRailPublicOpen(false)}
-                    >
-                      <X size={13} aria-hidden="true" />
-                    </button>
-                  </div>
-                  <div className="flex flex-col gap-0.5">
-                    {r.sections.map((s) => {
-                      const isCurrent = s.sectionId === sectionId
-                      return (
-                        <Link
-                          key={s.sectionId}
-                          {...sectionLink(s.sectionId, lang)}
-                          className={cn(
-                            'block rounded-md px-2.5 py-1.5 text-xs no-underline transition-colors',
-                            isCurrent
-                              ? 'bg-[var(--accent-sky-soft)] font-semibold text-[var(--accent-sky-deep)]'
-                              : 'text-[var(--ink-secondary)] hover:bg-[#e8f0f8]',
-                          )}
-                          resetScroll={false}
-                          onClick={() => switchPanel(null)}
-                        >
-                          {lookup('section.' + s.sectionId + '.title', s.sectionId)}
-                        </Link>
-                      )
-                    })}
-                  </div>
-                </PopoverContent>
-              </Popover>
-            )
-          })}
-        </div>
-      ) : (
-        /* Full route sidebar */
-        <>
-          {manifest.routes.map((r, index) => {
-            if (r.sections.length === 1) {
-              const isCurrent = r.sections[0].sectionId === sectionId
-              return (
-                <Fragment key={r.id}>
-                  {(index === 1 || r.id === 'after-story') && (
-                    <hr className="my-1.5 border-[var(--border-soft)]" />
-                  )}
-                  <Link
-                    {...sectionLink(r.sections[0].sectionId, lang)}
-                    title={lookup(r.labelId, r.label)}
-                    aria-current={isCurrent ? 'page' : undefined}
-                    className={cn(
-                      'flex items-center gap-2.5 rounded-lg px-2.5 py-[7px] text-[0.86rem] no-underline transition-colors',
-                      isCurrent
-                        ? 'bg-[var(--accent-sky-soft)] font-semibold text-[var(--accent-sky-deep)] shadow-[inset_0_0_0_1px_var(--accent-sky-border)]'
-                        : 'font-medium text-[var(--ink-primary)] hover:bg-[#e8f0f8]',
-                    )}
-                    resetScroll={false}
-                    onClick={() => switchPanel(null)}
-                  >
-                    <RouteIcon routeId={r.id} size={18} className="shrink-0" />
-                    <span className="min-w-0">{lookup(r.labelId, r.label)}</span>
-                  </Link>
-                </Fragment>
-              )
-            }
-            return (
-              <div key={r.id} className="flex flex-col">
-                <h3 className="flex items-center gap-2.5 px-2.5 py-1.5 text-sm font-semibold">
-                  <RouteIcon routeId={r.id} size={18} />
-                  {lookup(r.labelId, r.label)}
-                </h3>
-                <div className="ml-[18px] flex flex-col gap-0.5 border-l border-[#d1dfec] pl-2.5">
-                  {r.sections.map((s) => {
-                    const isCurrent = s.sectionId === sectionId
-                    return (
-                      <Link
-                        key={s.sectionId}
-                        {...sectionLink(s.sectionId, lang)}
-                        title={lookup('section.' + s.sectionId + '.title', s.sectionId)}
-                        aria-current={isCurrent ? 'page' : undefined}
-                        className={cn(
-                          'block w-full truncate rounded-md px-2.5 py-1.5 text-left text-[0.83rem] no-underline transition-colors',
-                          isCurrent
-                            ? 'bg-[var(--accent-sky-soft)] font-semibold text-[var(--accent-sky-deep)] shadow-[inset_0_0_0_1px_var(--accent-sky-border)]'
-                            : 'text-[var(--ink-secondary)] hover:bg-[#e8f0f8]',
-                        )}
-                        resetScroll={false}
-                        onClick={() => switchPanel(null)}
-                      >
-                        {lookup('section.' + s.sectionId + '.title', s.sectionId)}
-                      </Link>
-                    )
-                  })}
-                </div>
-              </div>
-            )
-          })}
-        </>
-      )}
-    </>
-  )
+  const navigation = { lang, sectionId, route: data?.route, switchPanel }
+  const hasOverlay = Boolean(target && overlay && plan?.overlay)
 
   return (
     <div
       className={cn(
-        'app grid h-dvh grid-rows-[auto_44px_minmax(0,1fr)] has-[.drawer]:min-[761px]:[&>.book]:mr-[min(372px,34vw)] max-[960px]:grid-cols-[minmax(0,1fr)]',
+        'app grid h-dvh grid-rows-[auto_44px_minmax(0,1fr)] guide-compact:grid-cols-[minmax(0,1fr)_auto]',
         effectiveSidebarCollapsed
-          ? 'grid-cols-[52px_minmax(0,1fr)]'
-          : 'grid-cols-[272px_minmax(0,1fr)]',
+          ? 'grid-cols-[52px_minmax(0,1fr)_auto]'
+          : 'grid-cols-[272px_minmax(0,1fr)_auto]',
       )}
       data-sidebar-collapsed={effectiveSidebarCollapsed ? 'true' : 'false'}
     >
       <SkipLink lang={lang} />
-      <SiteHeader lang={lang} menu={
-        <Dialog open={menu} onOpenChange={open => switchPanel(open ? 'menu' : null)}>
-          <DialogTrigger asChild>
-            <Button variant="mast" size="sm" className="menu size-8 p-0" aria-label={m.ui_menu({}, locale)}>
-              <Menu size={16} strokeWidth={2} aria-hidden="true" />
-            </Button>
-          </DialogTrigger>
-          <DialogContent
-            className="nav open inset-y-0 left-0 max-h-none w-[min(82vw,286px)] translate-x-0 translate-y-0 gap-0.5 overflow-y-auto rounded-none bg-[var(--bg-sidebar)] px-2.5 py-3.5 shadow-[8px_0_32px_rgba(23,38,53,0.22)]"
-            aria-modal="true"
-            aria-describedby={undefined}
-            closeLabel={m.ui_close({}, locale)}
-            onOpenAutoFocus={event => {
-              const active = (event.currentTarget as HTMLElement).querySelector<HTMLElement>('[aria-current="page"]')
-              if (active) {
-                event.preventDefault()
-                active.focus()
-              }
-            }}
-          >
-            <DialogTitle className="mb-1.5 px-2 py-1 pr-10 text-[0.7rem] tracking-[0.16em] uppercase text-[var(--ink-muted)]">
-              {m.ui_routes({}, locale)}
-            </DialogTitle>
-            {routeLinks}
-          </DialogContent>
-        </Dialog>
-      } />
-      <div className="mast relative z-[4] col-span-full flex h-11 items-center gap-2.5 border-b border-[var(--border-soft)] bg-[#fbfdff] px-4 text-[var(--ink-primary)] max-[960px]:gap-1.5 max-[960px]:px-2">
-        <SearchSpotlight
-          key={lang}
-          lang={lang}
-          spoilerShield={spoilerShield}
-          open={searchOpen}
-          onOpenChange={open => {
-            setRailPublicOpen(false)
-            setSearchOpen(open)
-          }}
-          onJump={jumpToNode}
-        />
-
-        <Button
-          variant="mast"
-          size="sm"
-          className={cn(
-            'spoiler-btn mast-btn mast-icon-btn whitespace-nowrap max-[960px]:h-8 max-[960px]:w-8 max-[960px]:p-0',
-            spoilerShield && 'border-[#9ed0b3] bg-[#effaf3] text-[#1b4f34]',
-          )}
-          title={
-            spoilerShield
-              ? m.ui_spoiler_shield_on({}, locale)
-              : m.ui_spoiler_shield_off({}, locale)
-          }
-          aria-pressed={spoilerShield}
-          aria-label={m.ui_spoiler_shield({}, locale)}
-          onClick={() => setSpoilerShield(old => !old)}
-        >
-          {spoilerShield ? (
-            <Shield size={15} strokeWidth={2} aria-hidden="true" />
-          ) : (
-            <ShieldOff size={15} strokeWidth={2} aria-hidden="true" />
-          )}
-          <span className="max-[960px]:sr-only">{m.ui_spoiler_shield({}, locale)}</span>
-        </Button>
-
-        <GuideDialog open={guideOpen} onOpenChange={open => switchPanel(open ? 'help' : null)} lang={lang}>
-          <Button
-            variant="mast"
-            size="sm"
-            className="guide-help-btn mast-btn mast-icon-btn whitespace-nowrap max-[960px]:h-8 max-[960px]:w-8 max-[960px]:p-0"
-            title={m.ui_guide_overlay_btn({}, locale)}
-            aria-expanded={guideOpen}
-            aria-haspopup="dialog"
-          >
-            <CircleHelp size={15} strokeWidth={2} aria-hidden="true" />
-            <span className="max-[960px]:sr-only">{m.ui_guide_overlay_btn({}, locale)}</span>
-          </Button>
-        </GuideDialog>
-
-        <Button
-          variant="mast"
-          size="sm"
-          className="companion-btn mast-btn relative whitespace-nowrap max-[960px]:h-8 max-[960px]:px-2"
-          title={m.ui_companion_title({}, locale)}
-          aria-expanded={companionOpen}
-          aria-haspopup="dialog"
-          aria-label={m.ui_companion_btn_aria({ count: orbCount }, locale)}
-          onClick={() => openCompanion()}
-        >
-          <span className="inline-flex items-center gap-0.5 font-semibold tabular-nums text-[#9c6510]">
-            <Sparkles size={13} strokeWidth={2.2} aria-hidden="true" />
-            <span>{orbCount}</span>
-            <span className="companion-orb-cap">/13</span>
-          </span>
-          <span className="companion-short hidden">{m.ui_plan_short({}, locale)}</span>
-          <span className="companion-label max-[960px]:sr-only">
-            {m.ui_companion_title({}, locale)}
-          </span>
-          {Boolean(target && overlay && plan?.overlay) && (
-            <span
-              className="companion-active-dot pointer-events-none absolute -top-0.5 -right-0.5 size-2 rounded-full bg-emerald-500 ring-2 ring-white"
-              aria-hidden="true"
-            />
-          )}
-        </Button>
-      </div>
-
+      <SiteHeader lang={lang} menu={<MobileRouteMenu {...navigation} menu={menu} />} />
+      <GuideMasthead
+        lang={lang}
+        panel={panel}
+        switchPanel={switchPanel}
+        searchOpen={searchOpen}
+        onSearchChange={open => {
+          setRailPublicOpen(false)
+          setSearchOpen(open)
+        }}
+        jumpToNode={jumpToNode}
+        orbCount={orbCount}
+        hasOverlay={hasOverlay}
+        openCompanion={() => openCompanion()}
+      />
       {!menu && (
-        <aside ref={navRef}
-          className={cn(
-            'nav relative flex flex-col gap-0.5 overflow-x-hidden overflow-y-auto border-r border-[var(--border-soft)] bg-[var(--bg-sidebar)] py-3.5 max-[960px]:hidden',
-            showMiniRail ? 'items-center px-1.5' : 'px-2.5',
-          )}
-          aria-label={m.ui_routes({}, locale)}
-        >
-          <div
-            className={cn(
-              'mb-1.5 flex items-center',
-              showMiniRail ? 'justify-center' : 'justify-between px-2',
-            )}
-          >
-            {!showMiniRail && (
-              <h2 className="m-0 text-[0.7rem] font-semibold tracking-[0.16em] uppercase text-[var(--ink-muted)]">
-                {m.ui_routes({}, locale)}
-              </h2>
-            )}
-            <Button
-              variant="ghost"
-              size="icon"
-              className="sidebar-collapse-btn hidden h-7 w-7 p-0 text-muted-foreground hover:bg-[#e4edf6] hover:text-[var(--ink-primary)] min-[960px]:inline-flex"
-              aria-expanded={!effectiveSidebarCollapsed}
-              aria-label={
-                effectiveSidebarCollapsed
-                  ? m.ui_sidebar_expand({}, locale)
-                  : m.ui_sidebar_collapse({}, locale)
-              }
-              title={
-                effectiveSidebarCollapsed
-                  ? m.ui_sidebar_expand({}, locale)
-                  : m.ui_sidebar_collapse({}, locale)
-              }
-              onClick={() => {
-                setRailPublicOpen(false)
-                if (effectiveSidebarCollapsed) {
-                  setSidebarCollapsed(false)
-                  if (isMediumDesktop && hasRightDrawer) {
-                    switchPanel(null)
-                    if (focus) void navigate({ ...sectionLink(sectionId, lang), search: {}, resetScroll: false })
-                  }
-                } else {
-                  setSidebarCollapsed(true)
-                }
-              }}
-            >
-              {effectiveSidebarCollapsed ? (
-                <PanelLeftOpen size={15} strokeWidth={2} aria-hidden="true" />
-              ) : (
-                <PanelLeftClose size={15} strokeWidth={2} aria-hidden="true" />
-              )}
-            </Button>
-          </div>
-          {routeLinks}
-        </aside>
+        <RouteSidebar
+          {...navigation}
+          rail={effectiveSidebarCollapsed ? { open: railPublicOpen, onOpenChange: setRailPublicOpen } : undefined}
+          onToggle={toggleSidebar}
+        />
       )}
 
       <main className="book flex min-h-0 min-w-0 flex-col" id="main">
@@ -913,93 +514,20 @@ export function Guide({
           heading={chapterHeading ?? m.ui_intro({}, locale)}
           eyebrow={chapterEyebrow}
           route={branch?.id}
-          banner={sectionId === 'after-story' && spoilerShield && (
-            <div
-              className="spoiler-banner flex items-start gap-2 border-b border-[#d4e3f0] bg-[#f3f8fd] px-6 py-1.5 text-xs text-[var(--ink-secondary)] guide-mobile:px-3.5"
-              role="region"
-              aria-label={m.ui_spoiler_shield({}, locale)}
-            >
-              <span className="flex flex-1 flex-wrap items-center justify-between gap-1.5">
-                <span className="inline-flex items-center gap-1.5">
-                  <Shield size={13} className="shrink-0 text-[var(--accent-sky)]" aria-hidden="true" />
-                  <span>{m.ui_spoiler_banner_after({}, locale)}</span>
-                </span>
-                <button
-                  type="button"
-                  className="rounded-md border border-[var(--accent-sky-border)] bg-white px-2 py-0.5 text-xs font-medium text-[var(--accent-sky-deep)] hover:bg-[var(--accent-sky-soft)]"
-                  onClick={() => setSpoilerShield(false)}
-                >
-                  {m.ui_spoiler_turn_off({}, locale)}
-                </button>
-              </span>
-            </div>
-          )}
-        >
-          {data && chapter && (
-            <div className="tools flex flex-wrap items-center gap-2">
-              {/* Permanent Return to Common Route / School Life link on personal routes */}
-              {data.route !== 'public' && (
-                <Link
-                  {...sectionLink(returnPublicSection, lang)}
-                  resetScroll={false}
-                  onClick={() => switchPanel(null)}
-                  className="return-public-link inline-flex h-8 items-center gap-1 rounded-lg border border-[var(--border-soft)] bg-white/92 px-2.5 text-xs font-medium text-[var(--ink-secondary)] no-underline shadow-2xs transition-colors hover:border-[var(--accent-sky-border)] hover:bg-[var(--accent-sky-soft)] hover:text-[var(--accent-sky-deep)]"
-                >
-                  <ArrowLeft size={13} strokeWidth={2} aria-hidden="true" />
-                  <span className="max-[359px]:sr-only">{returnPublicLabel}</span>
-                  <span className="hidden max-[359px]:inline" aria-hidden="true">
-                    {coreValue(lang, 'section.' + returnPublicSection + '.title', returnPublicLabel)}
-                  </span>
-                </Link>
-              )}
-
-              <ChapterReading
-                key={sectionId}
-                chapter={chapter}
-                spoilerShield={spoilerShield}
-                open={panel === 'reading'}
-                badgeLabel={badgeLabel}
-                maskTitle={(id, title) =>
-                  maskNodeTitle(id, title, lang, spoilerShield)
-                }
-                onJump={jumpToNode}
-                onToggle={(open) => {
-                  if (open) switchPanel('reading')
-                  else setPanel((old) => (old === 'reading' ? null : old))
-                }}
-              />
-
-              {/* Independent emerald Target Path status pill */}
-              {overlay && plan?.overlay && target && (
-                <div className="planner-target-pill inline-flex h-8 items-center overflow-hidden rounded-lg border border-[#8fc9ab] bg-[#ebf8f1] text-xs font-semibold text-[#1b5a3c] shadow-2xs">
-                  <button
-                    type="button"
-                    className="inline-flex h-full items-center gap-1.5 border-0 bg-transparent px-2.5 text-inherit hover:bg-[#ddf2e6]"
-                    onClick={() => openCompanion('plan')}
-                  >
-                    <Target size={13} strokeWidth={2.2} aria-hidden="true" />
-                    <span className="max-w-[14rem] truncate">
-                      {m.ui_target_path_pill({ target: activeTargetTitle }, locale)}
-                    </span>
-                  </button>
-                  <button
-                    type="button"
-                    className="planner-clear-overlay inline-flex h-full items-center justify-center border-0 border-l border-[#a8d8be] bg-transparent px-1.5 text-inherit hover:bg-[#d2ecde]"
-                    aria-label={m.ui_plan_clear_overlay({}, locale)}
-                    title={m.ui_plan_clear_overlay({}, locale)}
-                    onClick={() => setOverlay(false)}
-                  >
-                    <X size={13} aria-hidden="true" />
-                  </button>
-                </div>
-              )}
-            </div>
-          )}
-        </ChapterHeader>
+          lang={lang}
+          sectionId={sectionId}
+          chapter={chapter}
+          switchPanel={switchPanel}
+          jumpToNode={jumpToNode}
+          badgeLabel={badgeLabel}
+          overlayTitle={hasOverlay ? activeTargetTitle : undefined}
+          onShowPlan={() => openCompanion('plan')}
+        />
         <GuideChartContext.Provider value={data ? {
           data,
           focus,
           focusSeq,
+          bottomSheet,
           mode: guideSelect ? 'select' : 'jump',
           zoom,
           onZoomChange: setZoom,
@@ -1019,41 +547,23 @@ export function Guide({
         </GuideChartContext.Provider>
       </main>
 
-      {/* Mobile Slim Bottom Bar when Companion collapsed after clicking a step */}
       {mobileBarOpen && atStep && !panel && !nodeDrawerOpen && target && (
-        <div className="mobile-companion-bar fixed inset-x-0 bottom-0 z-[12] hidden items-center justify-between gap-2 border-t border-[var(--border-strong)] bg-white/96 px-3.5 py-2.5 shadow-[0_-6px_22px_rgba(27,43,58,0.12)] backdrop-blur-md guide-mobile:flex">
-          <button
-            type="button"
-            className="flex min-w-0 flex-1 items-center gap-2 border-0 bg-transparent p-0 text-left text-xs font-semibold text-[var(--ink-primary)]"
-            onClick={() => {
-              setMobileBarOpen(false)
-              openCompanion('plan')
-            }}
-          >
-            <Target size={14} className="shrink-0 text-emerald-700" aria-hidden="true" />
-            <span className="min-w-0 truncate">{activeTargetTitle}</span>
-            <span className="ml-auto inline-flex shrink-0 items-center gap-1 rounded-full bg-[var(--accent-sky-soft)] px-2.5 py-0.5 text-[11px] font-semibold text-[var(--accent-sky-deep)]">
-              <span>{m.ui_companion_expand_checklist({}, locale)}</span>
-              <ChevronUp size={13} aria-hidden="true" />
-            </span>
-          </button>
-          <button
-            type="button"
-            aria-label={m.ui_close({}, locale)}
-            className="shrink-0 rounded-md p-1 text-muted-foreground hover:bg-muted"
-            onClick={() => setMobileBarOpen(false)}
-          >
-            <X size={14} aria-hidden="true" />
-          </button>
-        </div>
+        <MobileCompanionBar
+          lang={lang}
+          title={activeTargetTitle}
+          onExpand={() => openCompanion('plan')}
+          onClose={() => setMobileBarOpen(false)}
+        />
       )}
 
-      {/* Unified Right-Side Player Companion Drawer */}
       {companionOpen && (
         <SideSheet
           key="companion"
+          bodyRef={companionBody}
+          flush
           label={m.ui_companion_title({}, locale)}
           closeLabel={m.ui_close({}, locale)}
+          ref={mobile ? setBottomSheet : undefined}
           onClose={close}
         >
           {companion ? (
@@ -1126,6 +636,7 @@ export function Guide({
           key={focus}
           label={m.ui_drawer_label({}, locale)}
           closeLabel={m.ui_close({}, locale)}
+          ref={mobile ? setBottomSheet : undefined}
           onClose={close}
         >
           {target && (

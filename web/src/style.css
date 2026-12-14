@@ -3,6 +3,16 @@
 /* Tailwind's max-* variants use a strict upper bound. Include 760px, like the chart. */
 @custom-variant guide-mobile (@media (max-width: 760px));
 
+@custom-variant guide-desktop (@media (width > 760px));
+@custom-variant guide-compact (@media (width < 960px));
+@custom-variant guide-wide (@media (min-width: 960px));
+
+/* Chart controls sit below headers, sheets and the z-50 dialog portals. */
+:root {
+  --z-header: 4;
+  --z-sheet: 10;
+}
+
 @theme inline {
   --font-sans:
     'IBM Plex Sans', 'IBM Plex Sans SC', 'IBM Plex Sans JP', system-ui, -apple-system, 'PingFang SC',
@@ -201,13 +211,6 @@
 .cvg-route-nagisa { --ico-stroke: #b54d68; --ico-fill: #f4a4b8; }
 .cvg-route-gunfight { --ico-stroke: #465b70; --ico-fill: #d16f75; }
 .cvg-route-after-story { --ico-stroke: #9c6c12; --ico-fill: #f6cd50; }
-
-@media (min-width: 761px) {
-  .app .drawer { top: 92px; }
-}
-@media (min-width: 761px) and (width < 960px) {
-  .app .drawer { top: 125px; }
-}
 
 /* Editorial prose typography */
 .site-prose {
@@ -523,9 +526,7 @@
 }
 .app .viewport { overflow-anchor: none; }
 .app .tools { min-width: 0; max-width: 100%; }
-.app .tools select { max-width: min(13rem, 48vw); }
 @container (max-width: 900px) {
-  .app .tools select { field-sizing: content; max-width: min(9rem, 48vw); }
   .app .tools { gap: 4px; }
 }
 .site-shell .load-error { margin: 3rem auto; }

@@ -1165,11 +1165,19 @@ try {
   await page.locator('.chapter-reading summary').click()
   await page.locator('.chapter-reading #fuuko_0800 a[data-chart]').click()
   await assertCentered('fuuko_0800')
-  for (const width of [760, 761]) {
+  for (const width of [760, 761, 960, 1440]) {
     await page.setViewportSize({ width, height: 900 })
     await assertCentered('fuuko_0800')
     assert.equal(await page.locator('.drawer').evaluate(el => el.clientWidth === innerWidth), width === 760,
       'Bottom sheet ends at 760px')
+    if (width > 760) {
+      assert.ok(await page.locator('.drawer').evaluate(el => {
+        const sheet = el.getBoundingClientRect()
+        const book = document.querySelector('.book')!.getBoundingClientRect()
+        return getComputedStyle(el).position !== 'fixed' &&
+          sheet.left === book.right && sheet.top === book.top && sheet.bottom === book.bottom
+      }), 'Drawer shares the book row at ' + width + 'px')
+    }
   }
   await page.evaluate(() => localStorage.removeItem('clannad:zoom'))
 
