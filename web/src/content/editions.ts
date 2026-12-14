@@ -1,7 +1,6 @@
 import type { Lang } from '../i18n'
 
 export type TextLanguage = 'zh-Hans' | 'en' | 'ja'
-export type SaveCompatibility = 'steam-zh' | 'none'
 
 type StoreLink = {
   region: string
@@ -30,7 +29,6 @@ export type Edition = {
   releaseDate: string
   textLanguages: readonly TextLanguage[]
   voice: 'ja-full'
-  saveReader: SaveCompatibility
   stores: readonly StoreLink[]
   compatNote?: Record<Lang, string>
   officialUrl?: string
@@ -43,7 +41,6 @@ export const editions = {
     releaseDate: '2015-11-23',
     textLanguages: ['zh-Hans', 'en'],
     voice: 'ja-full',
-    saveReader: 'steam-zh',
     stores: [
       {
         region: 'global',
@@ -58,7 +55,6 @@ export const editions = {
     releaseDate: '2012-09-18',
     textLanguages: ['ja'],
     voice: 'ja-full',
-    saveReader: 'none',
     stores: [
       {
         region: 'global',
@@ -73,7 +69,6 @@ export const editions = {
     releaseDate: '2019-07-04',
     textLanguages: ['ja', 'en'],
     voice: 'ja-full',
-    saveReader: 'none',
     stores: [
       { region: 'JP', url: 'https://store-jp.nintendo.com/item/software/D70010000016445' },
       { region: 'US', url: 'https://www.nintendo.com/us/store/products/clannad-switch/' },
@@ -101,7 +96,6 @@ export const editions = {
     releaseDate: '2018-06-14',
     textLanguages: ['ja', 'en'],
     voice: 'ja-full',
-    saveReader: 'none',
     compatNote: { 'zh-CN': '兼容 PS5', en: 'PS5 compatible', ja: 'PS5 互換対応' },
     stores: [
       ...playStationStores('JP0548-CUSA11232_00-0000000000000000', ['ja-jp']),

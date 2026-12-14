@@ -97,7 +97,6 @@ export const BrandIdentity: Story = {
         }}
       >
         <BrandWordmark />
-        <BrandWordmark subtitle="Guidebook" />
         <BrandWordmark compact />
       </div>
     </div>

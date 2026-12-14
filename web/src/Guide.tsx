@@ -540,21 +540,10 @@ export function Guide({
   const orbCount = countOrbs(value)
   const branch = manifest.routes.find((r) => r.id === data?.route)
 
-  // Chapter header typography: real route name as H1 on single-section personal routes
-  // with calibrated localized era/date eyebrow; zero English subtitle on non-EN locales.
   const isSingleSectionRoute = Boolean(branch && branch.sections.length === 1)
   const localizedRouteName = data ? routeLabel(lang, data.route) : ''
   const chapterHeading = isSingleSectionRoute ? localizedRouteName : data?.title
-  const chapterEyebrow = useMemo(() => {
-    const loc = { locale: lang }
-    if (data?.route === 'after-story') return localizedRouteName
-    if (isSingleSectionRoute) {
-      const era = m.ui_route_era_school({}, loc)
-      if (data?.title && data.title !== localizedRouteName) return `${era} · ${data.title}`
-      return era
-    }
-    return localizedRouteName
-  }, [data?.route, data?.title, isSingleSectionRoute, lang, localizedRouteName])
+  const chapterEyebrow = isSingleSectionRoute ? data?.title : localizedRouteName
 
   const matched = useMemo(() => searcher?.(search) ?? [], [search, searcher])
   const results = matched.slice(0, resultLimit)

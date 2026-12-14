@@ -263,17 +263,12 @@ try {
   await page.getByRole('heading', { name: 'CLANNAD', exact: true }).waitFor()
   assert.equal(await page.locator('.home-continue-link').count(), 0, 'No continue link before visiting a node')
   assert.equal(await page.locator('.spoiler-callout, main section').count(), 0)
-  const cta = page.locator('article a[href="/en/guide/public/apr-14"]')
+  const cta = page.locator('.home-actions a[href="/en/guide/intro"]')
   assert.ok(await cta.isVisible())
   assert.ok(await cta.evaluate(el => el.getBoundingClientRect().bottom <= innerHeight))
   assert.ok(await page.evaluate(() => document.documentElement.scrollHeight <= innerHeight))
   await page.locator('header').getByRole('link', { name: 'Timeline', exact: true }).click()
   await page.getByRole('heading', { level: 1, name: 'Release timeline' }).waitFor()
-  assert.ok(await page.locator('article em').first().evaluate(async title => {
-    await document.fonts.ready
-    return getComputedStyle(title).fontStyle === 'italic' && [...document.fonts].some(face =>
-      face.family.replace(/["']/g, '') === 'IBM Plex Sans' && face.style === 'italic' && face.status === 'loaded')
-  }), 'English titles use a loaded IBM Plex Sans italic face')
   async function checkTimeline() {
     assert.deepEqual(await page.locator('.release-timeline ol').evaluateAll(lists =>
       lists.map(list => list.querySelectorAll('time').length)), [24, 9])
@@ -324,7 +319,7 @@ try {
   await page.goto(url + '/en' + deepLink)
   assert.equal(await page.locator('html').getAttribute('lang'), 'en')
   await page.getByRole('heading', { name: 'April 20', exact: true }).waitFor()
-  await page.getByRole('link', { name: 'CLANNAD home' }).click()
+  await page.getByRole('link', { name: 'CLANNAD.MOE home' }).click()
   await page.waitForURL(url + '/en/')
   await page.locator('.site-prose').waitFor()
   assert.equal(await page.locator('.app').count(), 0)
@@ -818,6 +813,7 @@ try {
 
   await page.goto(url + '/en/guide/misae?node=missing')
   await page.waitForURL(url + '/en/guide/misae')
+  assert.equal(await page.locator('.chapter-eyebrow').innerText(), 'April 21')
   await page.setViewportSize({ width: 900, height: 768 })
   await page.locator('.companion-btn').press('Enter')
   await page.locator('.drawer:focus-within .companion-panel').waitFor()
@@ -1204,7 +1200,7 @@ try {
       const android = page.locator('.store-edition').filter({ hasText: 'Android' })
       assert.equal(await android.locator('a').getAttribute('href'), 'https://play.google.com/store/apps/details?id=jp.co.prot.clannad')
       assert.equal(await page.locator('tbody tr').filter({ hasText: 'Android' }).count(), 1)
-      assert.equal(await page.locator('table th').count(), 4)
+      assert.equal(await page.locator('table th').count(), 3)
       assert.ok(await page.locator('table').evaluate(table => {
         const wrapper = table.parentElement!
         return wrapper.scrollWidth <= wrapper.clientWidth
@@ -1221,6 +1217,13 @@ try {
     const navPage = await browser.newPage({ reducedMotion: 'reduce' })
     await navPage.goto(url + '/' + lang + '/staff')
     await navPage.locator('.site-header select:enabled').waitFor()
+    if (lang === 'en') {
+      assert.ok(await navPage.locator('article em').first().evaluate(async title => {
+        await document.fonts.ready
+        return getComputedStyle(title).fontStyle === 'italic' && [...document.fonts].some(face =>
+          face.family.replace(/["']/g, '') === 'IBM Plex Sans' && face.style === 'italic' && face.status === 'loaded')
+      }), 'English titles use a loaded IBM Plex Sans italic face')
+    }
     assert.equal(await navPage.locator('.staff-jumps a').count(), 6)
     assert.equal(await navPage.locator('table').nth(1).locator('tbody tr').count(), 20)
     assert.equal(await navPage.locator('article a').last().getAttribute('href'), '/' + lang + '/about')
@@ -1251,16 +1254,17 @@ try {
       const home = await geometry()
       assert.equal(home.length, 7)
       assert.equal(home[1][0], guide)
-      for (const path of ['timeline', 'guide/public/apr-20']) {
+      assert.equal(home[1][1], '/' + lang + '/guide/intro')
+      for (const path of ['timeline', 'guide/intro', 'guide/public/apr-20']) {
         await navPage.goto(url + '/' + lang + '/' + path)
         await header.locator('select:enabled').waitFor()
         await navPage.evaluate(() => document.fonts.ready)
         assert.deepEqual(await geometry(), home, lang + ' ' + width + ' ' + path)
         assert.equal(await header.locator('nav a').count(), 5)
+        if (path.startsWith('guide/')) assert.equal(await header.locator('nav a[aria-current=page]').innerText(), guide)
         assert.equal(await header.locator('.search, .mast-btn').count(), 0)
         assert.ok(await navPage.evaluate(() => document.documentElement.scrollWidth <= innerWidth))
       }
-      assert.equal(await header.locator('nav a[aria-current=page]').innerText(), guide)
       assert.ok(await navPage.locator('.mast').evaluate(bar => {
         const rect = bar.getBoundingClientRect()
         let right = 0
@@ -1336,7 +1340,7 @@ try {
       }
       if (narrowPath.endsWith('/buy')) {
         assert.ok(await page.locator('.comparison-hint').isVisible())
-        assert.match(await page.locator('th').nth(2).innerText(), /\.sav/)
+        assert.match(await page.locator('th').nth(2).innerText(), /^(Best for|适合|おすすめの遊び方)$/)
       }
       if (narrowPath === '/ja/about') assert.doesNotMatch(await page.locator('article').innerText(), /\*\*/)
       assert.ok(await page.locator('.site-header').evaluate(header => {

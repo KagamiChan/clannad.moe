@@ -827,13 +827,14 @@ test('walkthrough labels distinguish help and progress without obsolete arc labe
     const raw = fs.readFileSync(new URL(`../web/messages/${locale}.json`, import.meta.url), 'utf8')
     assert.doesNotMatch(raw, /角標|春园|卡片卡片|G\[0\]|Epilogue|后日谈|後日談|page payload|マイ攻略|マイ進捗/)
     const messages = JSON.parse(raw)
+    assert.equal(messages.ui_brand_subtitle, undefined)
+    assert.match(messages.ui_site_home, /^CLANNAD\.MOE /)
     assert.equal(messages.ui_route_era_after, undefined)
     assert.equal(messages.ui_part_two, undefined)
     assert.equal(messages.ui_companion_save_synced_badge, importBadge)
     assert.ok(messages.ui_plan_event_need.includes(messages.ui_companion_tab_progress))
     if (locale === 'en') {
       assert.equal(messages.ui_site_guide, 'Guide')
-      assert.equal(messages.ui_brand_subtitle, 'Guide')
       assert.equal(messages.ui_guide_overlay_btn, 'Help')
     }
     if (locale === 'ja') assert.equal(messages.ui_site_guide, '攻略ガイド')
