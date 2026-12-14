@@ -1,3 +1,5 @@
+import { Badge } from '@/components/ui/badge'
+import { Button } from '@/components/ui/button'
 import { useEffect, useState } from 'react'
 import { Link } from '@tanstack/react-router'
 import { useAtom, useSetAtom } from 'jotai'
@@ -60,7 +62,7 @@ export function ChapterHeader({
         : m.ui_return_public({}, locale)
   return (
     <div className="chapter-header relative shrink-0">
-      <div className="chapter rapeseed-banner flex flex-wrap items-center justify-between gap-3 border-b border-[var(--border-soft)] px-6 py-2.5 guide-mobile:gap-1 guide-mobile:px-2.5 guide-mobile:py-1.5">
+      <div className="chapter rapeseed-banner flex flex-wrap items-center justify-between gap-3 border-b border-[var(--border-soft)] px-6 py-2.5 guide-compact:gap-2 guide-compact:px-4">
         <div className="chapter-title min-w-0 shrink-0 max-w-full">
           {eyebrow && eyebrow !== heading && (
             <small className="chapter-eyebrow inline-flex items-center gap-1.5 text-[0.75rem] leading-none font-medium tracking-[0.02em] text-[var(--ink-muted)] guide-mobile:text-[11px]">
@@ -76,18 +78,19 @@ export function ChapterHeader({
           <div className="tools flex flex-wrap items-center gap-2">
             {/* Permanent Return to Common Route / School Life link on personal routes */}
             {route !== 'public' && (
-              <Link
-                {...sectionLink(returnPublicSection, lang)}
-                resetScroll={false}
-                onClick={() => switchPanel(null)}
-                className="return-public-link inline-flex h-8 items-center gap-1 rounded-lg border border-[var(--border-soft)] bg-white/92 px-2.5 text-xs font-medium text-[var(--ink-secondary)] no-underline shadow-2xs transition-colors hover:border-[var(--accent-sky-border)] hover:bg-[var(--accent-sky-soft)] hover:text-[var(--accent-sky-deep)]"
-              >
-                <ArrowLeft size={13} strokeWidth={2} aria-hidden="true" />
-                <span className="max-[359px]:sr-only">{returnPublicLabel}</span>
-                <span className="hidden max-[359px]:inline" aria-hidden="true">
-                  {sectionTitle(lang, returnPublicSection, returnPublicLabel)}
-                </span>
-              </Link>
+              <Button asChild variant="mast" size="sm" className="return-public-link no-underline">
+                <Link
+                  {...sectionLink(returnPublicSection, lang)}
+                  resetScroll={false}
+                  onClick={() => switchPanel(null)}
+                >
+                  <ArrowLeft size={13} strokeWidth={2} aria-hidden="true" />
+                  <span className="max-[359px]:sr-only">{returnPublicLabel}</span>
+                  <span className="hidden max-[359px]:inline" aria-hidden="true">
+                    {sectionTitle(lang, returnPublicSection, returnPublicLabel)}
+                  </span>
+                </Link>
+              </Button>
             )}
 
             <ChapterReading
@@ -106,12 +109,11 @@ export function ChapterHeader({
               }}
             />
 
-            {/* Independent emerald Target Path status pill */}
             {overlayTitle !== undefined && (
-              <div className="planner-target-pill inline-flex h-8 items-center overflow-hidden rounded-lg border border-[#8fc9ab] bg-[#ebf8f1] text-xs font-semibold text-[#1b5a3c] shadow-2xs">
+              <Badge variant="leaf" className="planner-target-pill h-8 max-w-full gap-0 rounded-lg p-0 text-xs shadow-xs">
                 <button
                   type="button"
-                  className="inline-flex h-full items-center gap-1.5 border-0 bg-transparent px-2.5 text-inherit hover:bg-[#ddf2e6]"
+                  className="inline-flex h-full min-w-0 items-center gap-1.5 rounded-l-lg px-2.5 hover:bg-[var(--accent-leaf)]/10"
                   onClick={onShowPlan}
                 >
                   <Target size={13} strokeWidth={2.2} aria-hidden="true" />
@@ -121,21 +123,21 @@ export function ChapterHeader({
                 </button>
                 <button
                   type="button"
-                  className="planner-clear-overlay inline-flex h-full items-center justify-center border-0 border-l border-[#a8d8be] bg-transparent px-1.5 text-inherit hover:bg-[#d2ecde]"
+                  className="planner-clear-overlay inline-flex h-full shrink-0 items-center rounded-r-lg border-l border-[var(--accent-leaf)]/25 px-2 hover:bg-[var(--accent-leaf)]/10"
                   aria-label={m.ui_plan_clear_overlay({}, locale)}
                   title={m.ui_plan_clear_overlay({}, locale)}
                   onClick={() => setOverlay(false)}
                 >
                   <X size={13} aria-hidden="true" />
                 </button>
-              </div>
+              </Badge>
             )}
           </div>
         )}
       </div>
       {sectionId === 'after-story' && spoilerShield && (
         <div
-          className="spoiler-banner flex items-start gap-2 border-b border-[#d4e3f0] bg-[#f3f8fd] px-6 py-1.5 text-xs text-[var(--ink-secondary)] guide-mobile:px-3.5"
+          className="spoiler-banner flex items-start gap-2 border-b border-[var(--accent-sky-border)] bg-[var(--accent-sky-soft)] px-6 py-1.5 text-xs text-[var(--ink-secondary)] guide-mobile:px-3.5"
           role="region"
           aria-label={m.ui_spoiler_shield({}, locale)}
         >
@@ -144,13 +146,11 @@ export function ChapterHeader({
               <Shield size={13} className="shrink-0 text-[var(--accent-sky)]" aria-hidden="true" />
               <span>{m.ui_spoiler_banner_after({}, locale)}</span>
             </span>
-            <button
-              type="button"
-              className="rounded-md border border-[var(--accent-sky-border)] bg-white px-2 py-0.5 text-xs font-medium text-[var(--accent-sky-deep)] hover:bg-[var(--accent-sky-soft)]"
+            <Button size="xs" className="text-[var(--accent-sky-deep)]"
               onClick={() => setSpoilerShield(false)}
             >
               {m.ui_spoiler_turn_off({}, locale)}
-            </button>
+            </Button>
           </span>
         </div>
       )}

@@ -1,3 +1,9 @@
+import { Alert } from '@/components/ui/alert'
+import { badgeVariants } from '@/components/ui/badge'
+import { Button } from '@/components/ui/button'
+import { Input } from '@/components/ui/input'
+import { Kbd } from '@/components/ui/kbd'
+import { Toggle } from '@/components/ui/toggle'
 import { NativeSelect } from '@/components/ui/native-select'
 import { Fragment, useId, useMemo, useRef, useState, type KeyboardEvent } from 'react'
 import { Layers, Search, X } from 'lucide-react'
@@ -19,7 +25,7 @@ function highlight(text: string, query: string) {
     .split(new RegExp('(' + terms.join('|') + ')', 'gi'))
     .map((part, i) =>
       i % 2 ? (
-        <mark className="rounded-[2px] bg-amber-200/85 px-0.5 font-semibold text-[#1b2b3a]" key={i}>
+        <mark className="rounded-[2px] bg-[var(--accent-gold-soft)] px-0.5 font-semibold text-[var(--ink-primary)]" key={i}>
           {part}
         </mark>
       ) : (
@@ -41,13 +47,13 @@ export function SearchSpotlight({ open, onOpenChange, ...props }: Props) {
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogTrigger
-        className="search mr-auto flex h-8 min-w-0 max-w-[440px] flex-1 items-center gap-2 rounded-lg border border-[var(--border-soft)] bg-[#f4f8fc] px-2.5 text-[0.83rem] text-muted-foreground hover:border-[var(--border-strong)] hover:bg-white max-[960px]:h-9"
+        className="search mr-auto flex h-8 min-w-0 max-w-[440px] flex-1 items-center gap-2 rounded-lg border border-[var(--border-soft)] bg-card px-2.5 text-[0.83rem] text-muted-foreground shadow-xs transition-colors hover:border-[var(--accent-sky-border)] hover:bg-[var(--accent-sky-soft)]"
         aria-label={m.ui_search_label({}, locale)}
         aria-keyshortcuts="/ Control+K Meta+K"
       >
         <Search size={15} className="shrink-0" aria-hidden />
         <span className="truncate">{m.ui_search_placeholder({}, locale)}</span>
-        <kbd className="ml-auto rounded border bg-white px-1.5 max-sm:hidden">/</kbd>
+        <Kbd className="ml-auto max-sm:hidden">/</Kbd>
       </DialogTrigger>
       {open && <SearchPanel {...props} />}
     </Dialog>
@@ -113,53 +119,53 @@ function SearchPanel({ lang, spoilerShield, onJump }: Omit<Props, 'open' | 'onOp
       <DialogTitle className="sr-only">{label}</DialogTitle>
       <div className="flex h-13 shrink-0 items-center gap-3 px-4 pr-13">
         <Search size={19} className="shrink-0 text-muted-foreground" aria-hidden />
-        <input
+        <Input
           ref={input} role="combobox" aria-label={label} aria-autocomplete="list" autoComplete="off"
           aria-expanded={hasQuery} aria-controls={hasQuery ? list : undefined}
           aria-activedescendant={hits[active] ? list + '-' + active : undefined}
-          className="min-w-0 flex-1 bg-transparent text-base outline-none"
+          className="flex-1 text-base"
           placeholder={m.ui_search_placeholder({}, locale)}
           value={query}
           onChange={event => { setQuery(event.target.value); setActive(-1) }}
           onKeyDown={navigate}
         />
-        {query && <button type="button" aria-label={m.ui_clear_search({}, locale)} onClick={clear}
-          className="rounded-full bg-muted p-1 text-muted-foreground"><X size={14} aria-hidden /></button>}
+        {query && <Button size="icon" variant="ghost" aria-label={m.ui_clear_search({}, locale)} onClick={clear}
+          className="shrink-0 text-muted-foreground"><X size={14} aria-hidden /></Button>}
       </div>
-      <div className="flex shrink-0 flex-wrap items-center gap-2 border-y bg-muted/40 px-3 py-2 text-xs">
-        <NativeSelect wrapperClassName="min-w-0" className="min-w-0 rounded-md" aria-label={m.ui_search_sort({}, locale)}
+      <div className="flex shrink-0 flex-wrap items-center gap-2 border-y border-[var(--border-soft)] bg-[var(--bg-sidebar)] px-3 py-2 text-xs">
+        <NativeSelect wrapperClassName="min-w-0" className="min-w-0" aria-label={m.ui_search_sort({}, locale)}
           value={story ? 'story' : 'relevance'} onChange={e => { setStory(e.target.value === 'story'); resetSelection() }}>
           <option value="relevance">{m.ui_search_relevance({}, locale)}</option>
           <option value="story">{m.ui_search_story({}, locale)}</option>
         </NativeSelect>
-        <NativeSelect wrapperClassName="min-w-0" className="min-w-0 rounded-md" aria-label={m.ui_search_kind({}, locale)}
+        <NativeSelect wrapperClassName="min-w-0" className="min-w-0" aria-label={m.ui_search_kind({}, locale)}
           value={kind} onChange={e => { setKind(e.target.value); resetSelection() }}>
           <option value="">{m.ui_search_all({}, locale)}</option>
           {['selection', 'option', 'condition', 'condition_branch', 'event', 'orb', 'quit', 'date'].map(value =>
             <option key={value} value={value}>{kindLabel(lang, value)}</option>)}
         </NativeSelect>
-        <button type="button" aria-pressed={grouped} aria-label={m.ui_search_group({}, locale)}
-          className="ml-auto flex items-center gap-1 rounded-md border bg-card p-2 aria-pressed:border-[var(--accent-sky)] aria-pressed:bg-[var(--accent-sky-soft)]"
-          onClick={() => { setGrouped(!grouped); resetSelection() }}>
+        <Toggle variant="chip" pressed={grouped} aria-label={m.ui_search_group({}, locale)}
+          className="ml-auto px-2.5"
+          onPressedChange={next => { setGrouped(next); resetSelection() }}>
           <Layers size={14} aria-hidden /><span className="max-sm:hidden">{m.ui_search_group({}, locale)}</span>
-        </button>
+        </Toggle>
       </div>
       {!hasQuery ? (
         <p className="p-8 text-center text-sm text-muted-foreground">{m.ui_search_prompt({}, locale)}</p>
       ) : (
         <div className="results min-h-0 overflow-y-auto overscroll-contain p-2" key={[query, kind, story, grouped].join('/')}>
-          {failed ? <p role="alert">{m.ui_search_index_error({}, locale)}</p> :
-            !searcher ? <p role="status">{m.ui_search_index_loading({}, locale)}</p> :
-            <small className="block px-2 py-1 text-muted-foreground" role="status">
+          {failed ? <Alert variant="destructive">{m.ui_search_index_error({}, locale)}</Alert> :
+            !searcher ? <Alert variant="info">{m.ui_search_index_loading({}, locale)}</Alert> :
+            <small className={badgeVariants({ variant: 'sky', className: 'mx-2 my-1' })} role="status">
               {m.ui_results_count({ count: total }, locale)}
               {total > hits.length && m.ui_results_cap({ count: hits.length }, locale)}
             </small>}
-          {searcher && !total && <p className="empty p-4 text-center text-sm">{m.ui_no_results({}, locale)}</p>}
+          {searcher && !total && <p className="empty p-8 text-center text-sm text-muted-foreground">{m.ui_no_results({}, locale)}</p>}
           <div id={list} role="listbox" aria-label={label}>
             {hits.map((hit, index) => (
               <Fragment key={hit.nodeId}>
                 {grouped && hit.routeId !== hits[index - 1]?.routeId && (
-                  <div className="result-group flex items-center gap-2 border-b px-2 py-2 text-sm font-semibold">
+                  <div className="result-group flex items-center gap-2 px-2 pt-3 pb-1 text-sm font-semibold text-[var(--accent-sky-deep)]">
                     <RouteIcon routeId={hit.routeId} size={17} />{hit.routeLabel}
                   </div>
                 )}
@@ -169,7 +175,7 @@ function SearchPanel({ lang, spoilerShield, onJump }: Omit<Props, 'open' | 'onOp
                     else items.current.delete(index)
                   }}
                   id={list + '-' + index} onClick={() => onJump(hit.sectionId, hit.nodeId)}
-                  className="block w-full rounded-lg px-2.5 py-2.5 text-left break-words hover:bg-muted aria-selected:bg-[var(--accent-sky-soft)]">
+                  className="block w-full rounded-lg border border-transparent p-2.5 text-left break-words hover:border-[var(--border-soft)] hover:bg-[var(--bg-sidebar)] aria-selected:border-[var(--accent-sky-border)] aria-selected:bg-[var(--accent-sky-soft)]">
                   <ResultContent hit={hit} lang={lang} query={query} spoilerShield={spoilerShield} />
                 </button>
               </Fragment>
@@ -177,10 +183,10 @@ function SearchPanel({ lang, spoilerShield, onJump }: Omit<Props, 'open' | 'onOp
           </div>
         </div>
       )}
-      <div className="flex shrink-0 gap-4 border-t px-4 py-2 text-xs text-muted-foreground max-sm:hidden">
-        <span>↑ ↓ {m.ui_search_navigate({}, locale)}</span>
-        <span>↵ {m.ui_search_open({}, locale)}</span>
-        <span className="ml-auto">Esc {query ? m.ui_clear_search({}, locale) : m.ui_search_close({}, locale)}</span>
+      <div className="flex shrink-0 gap-4 border-t border-[var(--border-soft)] px-4 py-2 text-xs text-muted-foreground max-sm:hidden">
+        <span><Kbd>↑</Kbd> <Kbd>↓</Kbd> {m.ui_search_navigate({}, locale)}</span>
+        <span><Kbd>Enter</Kbd> {m.ui_search_open({}, locale)}</span>
+        <span className="ml-auto"><Kbd>Esc</Kbd> {query ? m.ui_clear_search({}, locale) : m.ui_search_close({}, locale)}</span>
       </div>
     </DialogContent>
   )

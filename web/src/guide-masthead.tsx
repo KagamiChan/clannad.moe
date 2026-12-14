@@ -1,3 +1,4 @@
+import { Badge } from '@/components/ui/badge'
 import { useAtom } from 'jotai'
 import { CircleHelp, Shield, ShieldOff, Sparkles } from 'lucide-react'
 import { Button } from '@/components/ui/button'
@@ -25,7 +26,7 @@ export function GuideMasthead({
   const guideOpen = panel === 'help'
   const companionOpen = panel === 'companion'
   return (
-    <div className="mast relative z-(--z-header) col-span-full flex h-11 items-center gap-2.5 border-b border-[var(--border-soft)] bg-[#fbfdff] px-4 text-[var(--ink-primary)] guide-compact:gap-1.5 guide-compact:px-2">
+    <div className="mast relative z-(--z-header) col-span-full flex h-11 items-center gap-2.5 border-b border-[var(--border-soft)] bg-[var(--bg-surface)] px-4 text-[var(--ink-primary)] guide-compact:gap-1.5 guide-compact:px-2">
       <SearchSpotlight
         key={lang}
         lang={lang}
@@ -39,8 +40,8 @@ export function GuideMasthead({
         variant="mast"
         size="sm"
         className={cn(
-          'spoiler-btn mast-btn mast-icon-btn whitespace-nowrap guide-compact:h-8 guide-compact:w-8 guide-compact:p-0',
-          spoilerShield && 'border-[#9ed0b3] bg-[#effaf3] text-[#1b4f34]',
+          'spoiler-btn mast-btn mast-icon-btn guide-compact:w-8 guide-compact:p-0',
+          spoilerShield && 'border-[#a7d7bc] bg-[var(--accent-leaf-soft)] text-[var(--accent-leaf)] hover:border-[#a7d7bc] hover:bg-[var(--accent-leaf-soft)] hover:text-[var(--accent-leaf)]',
         )}
         title={
           spoilerShield
@@ -63,7 +64,7 @@ export function GuideMasthead({
         <Button
           variant="mast"
           size="sm"
-          className="guide-help-btn mast-btn mast-icon-btn whitespace-nowrap guide-compact:h-8 guide-compact:w-8 guide-compact:p-0"
+          className="guide-help-btn mast-btn mast-icon-btn guide-compact:w-8 guide-compact:p-0"
           title={m.ui_guide_overlay_btn({}, locale)}
           aria-expanded={guideOpen}
           aria-haspopup="dialog"
@@ -76,25 +77,25 @@ export function GuideMasthead({
       <Button
         variant="mast"
         size="sm"
-        className="companion-btn mast-btn relative whitespace-nowrap guide-compact:h-8 guide-compact:px-2"
+        className="companion-btn mast-btn relative guide-compact:px-2"
         title={m.ui_companion_title({}, locale)}
         aria-expanded={companionOpen}
         aria-haspopup="dialog"
         aria-label={m.ui_companion_btn_aria({ count: orbCount }, locale)}
         onClick={openCompanion}
       >
-        <span className="inline-flex items-center gap-0.5 font-semibold tabular-nums text-[#9c6510]">
+        <Badge variant="gold" className="gap-0.5 px-1.5 font-semibold tabular-nums max-[359px]:border-0 max-[359px]:bg-transparent max-[359px]:px-0">
           <Sparkles size={13} strokeWidth={2.2} aria-hidden="true" />
           <span>{orbCount}</span>
           <span className="companion-orb-cap">/13</span>
-        </span>
+        </Badge>
         <span className="companion-short hidden">{m.ui_plan_short({}, locale)}</span>
         <span className="companion-label guide-compact:sr-only">
           {m.ui_companion_title({}, locale)}
         </span>
         {hasOverlay && (
           <span
-            className="companion-active-dot pointer-events-none absolute -top-0.5 -right-0.5 size-2 rounded-full bg-emerald-500 ring-2 ring-white"
+            className="companion-active-dot pointer-events-none absolute -top-0.5 -right-0.5 size-2 rounded-full bg-[var(--accent-leaf)] ring-2 ring-[var(--bg-surface)]"
             aria-hidden="true"
           />
         )}
