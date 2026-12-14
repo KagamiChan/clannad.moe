@@ -1,0 +1,1220 @@
+{
+  "sections": {
+    "d18": {
+      "title": [
+        "DREAM · 7月18日",
+        "DREAM · July 18",
+        "DREAM編・7月18日"
+      ],
+      "summary": [
+        "先找回谋生的道具。借住神尾家时，在电话前和晴子举杯前各存一档，方便比较恶作剧和次日开场。",
+        "Start by looking for the puppet. At the Kamios’ house, save by the phone for the pranks and before Haruko’s toast for tomorrow’s opening.",
+        "まずは商売道具の人形探し。神尾家では電話の前と晴子との乾杯前にセーブして、いたずらと翌朝の違いを比べよう。"
+      ],
+      "entries": [
+        "seen170+28458"
+      ]
+    },
+    "d19": {
+      "title": [
+        "DREAM · 7月19日",
+        "DREAM · July 19",
+        "DREAM編・7月19日"
+      ],
+      "summary": [
+        "昨晚的酒局影响早餐前的选择。比较鸟篇小路前先确认没拒绝帮观铃做作业。今晚表演前分档，拒演后听晴子说话的一支能为小路做准备。",
+        "Last night’s drinks affect the choice before breakfast. For the AIR alley, make sure you did not refuse homework help. Save before the show, then decline and hear Haruko’s story on one branch.",
+        "昨日の酒席で朝食前の選択が変わる。AIR編の小道を比べるなら宿題を断っていないか確認。夜の芸の前にセーブし、片方では芸を断って晴子の話を聞こう。"
+      ],
+      "entries": [
+        "seen190+44446",
+        "seen190+5614"
+      ]
+    },
+    "d20": {
+      "title": [
+        "DREAM · 7月20日",
+        "DREAM · July 20",
+        "DREAM編・7月20日"
+      ],
+      "summary": [
+        "按地图找工作。想走佳乃线或美凪线，在问丝带前存档，开口问，再给小狗表演人偶剧，22日才有机会给佳乃表演。",
+        "Save before asking about the bandana. For Kano or Minagi, ask now and perform for the dog. This sets up Kano’s request on the 22nd.",
+        "バンダナの話の前にセーブ。佳乃か美凪のルートなら、ここでバンダナについて尋ね、犬にも人形芸を見せよう。22日に佳乃に芸を頼まれるきっかけになる。"
+      ],
+      "entries": [
+        "seen200+21408"
+      ]
+    },
+    "d21": {
+      "title": [
+        "DREAM · 7月21日",
+        "DREAM · July 21",
+        "DREAM編・7月21日"
+      ],
+      "summary": [
+        "答应把玩偶送给观铃前先存档。让她补画地图，再相信她的标记。沿用旧图仍有机会在明天约好，但会错过第二次选择。",
+        "Save before promising Misuzu the toy. Let her update the map and trust her notes. Keeping the old map still allows tomorrow’s promise, but skips the follow-up choice.",
+        "観鈴にぬいぐるみをあげる約束の前にセーブ。地図に書き足してもらい、観鈴を信じよう。古い地図でも明日の約束はできるが、次の選択が出なくなる。"
+      ],
+      "entries": [
+        "seen210+4398"
+      ],
+      "outcome": [
+        "沿用旧图会跳过相信观铃的选项，即使明天约好也无法走到黎明。",
+        "Keeping the old map skips the chance to trust Misuzu. Even with tomorrow’s promise, Dawn will be out of reach.",
+        "古い地図のままだと観鈴を信じる選択を飛ばすため、明日約束しても夜明けには進めない。"
+      ]
+    },
+    "d22": {
+      "title": [
+        "DREAM · 7月22日",
+        "DREAM · July 22",
+        "DREAM編・7月22日"
+      ],
+      "summary": [
+        "观铃的邀请需要18日老实回答钱的用途或20日明确拒请饮料，且19日没拒绝作业、21日没逐户找活。佳乃和美凪线要在20日问丝带并给小狗表演。今天答应观铃也能告诉佳乃有空、给她表演，晚上散步过桥。",
+        "For Misuzu’s invitation, answer honestly about money on the 18th or refuse the drink aloud on the 20th. Avoid refusing homework on the 19th and going door to door on the 21st. For Kano or Minagi, ask about the bandana and perform for the dog on the 20th. Even after agreeing to Misuzu’s request, you can tell Kano you’re free, perform for her and cross the bridge on an evening walk.",
+        "観鈴の誘いには18日にお金の使い道を正直に答えるか20日に飲み物をはっきり断り、19日に宿題を断らず21日に一軒ずつ回らないこと。佳乃か美凪なら20日にバンダナを尋ね犬に芸を見せる。観鈴と約束した後でも、佳乃に暇と答えて芸を見せ、夜の散歩で橋を渡れる。"
+      ],
+      "entries": [
+        "gate/seen210+187066/0"
+      ]
+    },
+    "d23": {
+      "title": [
+        "DREAM · 7月23日",
+        "DREAM · July 23",
+        "DREAM編・7月23日"
+      ],
+      "summary": [
+        "比较鸟篇打扫插曲前，确认21日答应送玩偶、补画并相信地图，22日答应观铃、一起回家且没过桥。再在打扫前分档。每次都要陪她玩，26日饭后留下，27日表示理解。",
+        "To compare cleaning scenes in AIR, check July 21 (promise the toy and trust the updated map) and July 22 (agree at the gate, walk home together and skip the bridge). Save before cleaning. On each run, play with Misuzu, stay after dinner on the 26th and say you understand on the 27th.",
+        "AIR編の掃除を比べるなら、21日はぬいぐるみを約束して追記した地図を信じ、22日は校門で約束し、一緒に帰って橋を渡らないことを確認。掃除の前にセーブ。どちらも観鈴と遊び、26日は食後も残り、27日は分かったと答えよう。"
+      ],
+      "entries": [
+        "seen230+11592"
+      ]
+    },
+    "late": {
+      "title": [
+        "DREAM · 7月24日至26日",
+        "DREAM · July 24–26",
+        "DREAM編・7月24日～26日"
+      ],
+      "summary": [
+        "22日说过对星星没兴趣，就先读那时的档改选“不讨厌”。没说过或没被问到，24日留饭前存档。走美凪线要谢绝留饭，25日帮忙搬米、交出人偶。两条线都别再追问丝巾。",
+        "If you dismissed the stars on the 22nd, change that reply first. Otherwise, even if the question never appeared, save before the meal on the 24th. For Minagi, decline the meal, help with the rice on the 25th and hand over the doll. Drop the bandana question on either route.",
+        "22日に星に「興味ない」と答えたらそこに戻り「嫌いじゃない」に変更。質問が出なかった場合も含め、それ以外なら24日の食事の誘いの前にセーブ。美凪なら食事を断り、25日に米運びを手伝い人形を渡す。どちらのルートでもバンダナにはもう触れない。"
+      ],
+      "entries": [
+        "seen240+20706"
+      ]
+    },
+    "misuzu": {
+      "title": [
+        "DREAM · 观铃线",
+        "DREAM · Misuzu’s route",
+        "DREAM編・観鈴ルート"
+      ],
+      "summary": [
+        "23日陪观铃玩捉迷藏。26日饭后留不留下，和21日、22日的约定一起影响次日的结果。",
+        "Join Misuzu for hide-and-seek on the 23rd. Staying after the meal on the 26th matters the next day, along with plans made on the 21st and 22nd.",
+        "23日は観鈴とかくれんぼ。26日の食後に部屋に残るかどうかが、21日と22日の約束とともに翌日の結果に関わる。"
+      ],
+      "entries": [
+        "seen241+131190"
+      ]
+    },
+    "kano": {
+      "title": [
+        "DREAM · 佳乃线",
+        "DREAM · Kano’s route",
+        "DREAM編・佳乃ルート"
+      ],
+      "summary": [
+        "25日不再追问丝巾。想在26日向土豆问路就别帮忙搬米。28日答应在诊所工作。8月3日搭车前存档。",
+        "Drop the bandana question on the 25th. Leave the rice bags to ask Potato for directions on the 26th. Take the clinic job on the 28th. Save before the ride on August 3.",
+        "25日はバンダナの話をやめる。26日にポテトに道を尋ねるなら米運びは手伝わず、28日は診療所の仕事を引き受けよう。8月3日は乗車前にセーブ。"
+      ],
+      "entries": [
+        "gate/seen260+1196/0f"
+      ],
+      "outcome": [
+        "25日不再追问丝巾。想在26日向土豆问路就别帮忙搬米。28日答应在诊所工作。8月3日搭车前存档，留在镇上才能比较全部结局。",
+        "Drop the bandana question on the 25th. Leave the rice bags to ask Potato for directions on the 26th. Take the clinic job on the 28th. Save before the ride on August 3 and stay in town to compare all endings.",
+        "25日はバンダナの話をやめる。26日にポテトに道を尋ねるなら米運びは手伝わず、28日は診療所の仕事を引き受けよう。8月3日は乗車前にセーブ。町に残れば全ての結末を比べられる。"
+      ]
+    },
+    "minagi": {
+      "title": [
+        "DREAM · 美凪线",
+        "DREAM · Minagi’s route",
+        "DREAM編・美凪ルート"
+      ],
+      "summary": [
+        "22日若聊起星星，别说没兴趣。24日谢绝留饭，25日帮忙搬米并交出人偶。从27日收信封前和29日烟花之夜各留一档。",
+        "If stars come up on the 22nd, show interest. Decline the meal on the 24th, then help with the rice and hand over the doll on the 25th. Save before the envelope on the 27th and the fireworks on the 29th.",
+        "22日に星の話が出たら興味がないとは答えない。24日は食事を断り、25日は米運びを手伝い人形を渡す。27日の封筒と29日の花火の前にセーブ。"
+      ],
+      "entries": [
+        "seen260+278604"
+      ],
+      "outcome": [
+        "22日若聊起星星，别说没兴趣。24日谢绝留饭，25日帮忙搬米并交出人偶。想比较结局，从27日收信封前和29日烟花之夜各留一档。",
+        "If stars come up on the 22nd, show interest. Decline the meal on the 24th, then help with the rice and hand over the doll on the 25th. Save before the envelope on the 27th and the fireworks on the 29th to compare endings.",
+        "22日に星の話が出たら興味がないとは答えない。24日は食事を断り、25日は米運びを手伝い人形を渡す。結末を比べるなら27日の封筒と29日の花火の前にセーブ。"
+      ]
+    },
+    "end": {
+      "title": [
+        "DREAM · 公共路线结局",
+        "DREAM · Common Route ending",
+        "DREAM編・共通ルートの結末"
+      ],
+      "summary": [
+        "23日没能去车站就检查22日晚有没有过桥。若没遇到佳乃，读20日问丝带前的存档，问丝带、给小狗表演。想陪观铃玩则要在22日校门口答应她，晚上不过桥。",
+        "If the station was missing on the 23rd, check the crossing on the 22nd. If you never met Kano that day, reload before the bandana question on the 20th, ask about it and perform for the dog. To play with Misuzu, agree at the gate on the 22nd and avoid crossing that night.",
+        "23日に駅へ行けなかったら22日の夜に橋を渡ったか確認。その日に佳乃に会えなければ20日のバンダナの話の前に戻り、バンダナについて尋ねて犬に芸を見せよう。観鈴と遊ぶには22日に校門で約束し、その夜は橋を渡らない。"
+      ],
+      "entries": [
+        "seen444+22870"
+      ]
+    },
+    "summer": {
+      "title": [
+        "SUMMER 篇",
+        "SUMMER chapter",
+        "SUMMER編"
+      ],
+      "summary": [
+        "柳也奉命护卫神奈，从两人相遇读到三人同行。途中没有选择。若标题画面还没有这一篇，篇内没有能改变入口的分支。",
+        "Ryuya is assigned to guard Kanna. Follow their first meeting and the journey with Uraha. There are no choices here. Chapter access depends on the title screen.",
+        "神奈の護衛を命じられた柳也。二人の出会いから裏葉を交えた旅へ進む。途中に選択肢はない。章に入れるかはタイトル画面で確認しよう。"
+      ],
+      "entries": [
+        "seen703+119682"
+      ]
+    },
+    "air": {
+      "title": [
+        "AIR · 鸟篇",
+        "AIR · The bird’s story",
+        "AIR編・鳥の物語"
+      ],
+      "summary": [
+        "7月16日先追上女孩。20日小路取决于DREAM篇的继承记录，不确定时请保留两种可能。20日晚外出确认、22日再回想一次，才能继续到23日。",
+        "Follow the girl on July 16. The alley on the 20th depends on DREAM history. Keep both possibilities open if unsure. To reach the 23rd, investigate on the night of the 20th and recall more on the 22nd.",
+        "7月16日は女の子を追う。20日の小道はDREAM編からの引き継ぎ次第。履歴が不明なら両方の可能性を残そう。23日に進むには20日の夜に確かめに行き、22日にもう一度思い出す。"
+      ],
+      "entries": [
+        "seen163+9072"
+      ]
+    },
+    "extra": {
+      "title": [
+        "初空之章",
+        "Hatsuzora chapter",
+        "初空の章"
+      ],
+      "summary": [
+        "里叶走到廊下，遇见不愿见人的神奈。留意朗读和追逐的场面。初空之章有独立入口，途中没有选项。",
+        "Uraha steps into the corridor and meets a reluctant Kanna. Look for the reading session and the chase. Hatsuzora has a separate entry and no choices.",
+        "縁側へ向かった裏葉と、誰にも会いたがらない神奈が出会う。朗読と追いかけっこに注目。初空の章は独立した入口から始まり、選択肢はない。"
+      ],
+      "entries": [
+        "seen800+115280"
+      ]
+    }
+  },
+  "terminals": {
+    "seen163+10550": {
+      "title": [
+        "鸟篇 · 原地停留",
+        "AIR · Standing still",
+        "AIR編・立ち止まる"
+      ],
+      "retry": [
+        "回到7月16日的第一个选项，跟上女孩子。",
+        "Return to the first choice on July 16 and follow the girl.",
+        "7月16日の最初の選択に戻り、女の子を追おう。"
+      ]
+    },
+    "seen203+255008": {
+      "title": [
+        "鸟篇 · 旅途提前结束",
+        "AIR · An early stop",
+        "AIR編・旅の中断"
+      ],
+      "retry": [
+        "7月20日晚去弄清夜空的疑问，22日再选继续回忆。若没出现回忆选项，先回到20日。",
+        "Investigate the sky on July 20 and recall more on the 22nd. If the memory choice was missing, go back to the 20th.",
+        "7月20日の夜に空の謎を確かめ、22日にもう一度思い出そう。回想の選択がなければ20日へ。"
+      ]
+    },
+    "seen241+289008": {
+      "title": [
+        "观铃 · 未达成",
+        "Misuzu · An unanswered question",
+        "観鈴・届かない答え"
+      ],
+      "retry": [
+        "回到7月27日，回答已经明白。下一步还要看之前几天的选择。",
+        "Go back to July 27 and say you understand. Earlier choices determine what follows.",
+        "7月27日に戻り、分かったと答えよう。その先は前日までの選択次第。"
+      ]
+    },
+    "seen241+354840": {
+      "title": [
+        "观铃 · 回到原点",
+        "Misuzu · Back to the beginning",
+        "観鈴・振り出しへ"
+      ],
+      "retry": [
+        "检查7月21日有没有答应把玩偶送给观铃、让她补画地图并相信她。22日一起回家，26日饭后留下，27日表示理解。",
+        "On July 21 promise Misuzu the toy, let her update the map and trust her notes. Walk home together on the 22nd, stay after dinner on the 26th and say you understand on the 27th.",
+        "7月21日にぬいぐるみを観鈴にあげると約束し、地図に書き足してもらって観鈴を信じる。22日は一緒に帰り、26日は食後も部屋に残り、27日は分かったと答える。"
+      ]
+    },
+    "seen241+415282": {
+      "title": [
+        "观铃 · 黎明",
+        "Misuzu · Dawn",
+        "観鈴・夜明け"
+      ],
+      "retry": [
+        "想比较鸟篇的小路，回到7月19日表演前，换一种经历再走到黎明。此处继承记录，标题画面开放条件另计。",
+        "To compare the alley in AIR, replay from before the July 19 show and reach Dawn with a different history. Title screen availability is separate from this transfer.",
+        "AIR編の小道を比べるなら7月19日の芸の前に戻り、別の履歴で再び夜明けへ。履歴の引き継ぎとタイトル画面の開放条件は別。"
+      ]
+    },
+    "seen285+77772": {
+      "title": [
+        "佳乃 · 提前结束",
+        "Kano · Leaving early",
+        "佳乃・途中での別れ"
+      ],
+      "retry": [
+        "回到7月28日接受诊所的工作。即使已经拒绝，也能在第二次回答时说是开玩笑。",
+        "Accept the clinic job on July 28. If you already refused, take it back as a joke at the next choice.",
+        "7月28日に診療所の仕事を引き受けよう。一度断っても次の返事で冗談だったと言えば間に合う。"
+      ]
+    },
+    "seen420+355798": {
+      "title": [
+        "鸟篇 · 启程",
+        "AIR · Departure",
+        "AIR編・旅立ち"
+      ],
+      "retry": [
+        "想看屋内的另一条路，在7月23日打扫时存档。若想比较小路，需检查继承的7月19日记录。",
+        "Save during cleaning on July 23 to try another path through the house. For the alley, check the inherited July 19 history.",
+        "家の中の別の道を見るなら7月23日の掃除中にセーブ。小道を比べるなら引き継いだ7月19日の履歴を確認。"
+      ]
+    },
+    "seen444+22870": {
+      "title": [
+        "公共结局 · 重新出发",
+        "Common ending · A fresh start",
+        "共通エンド・再出発"
+      ],
+      "retry": [
+        "观铃线要在22日校门口答应她，当晚不过桥，23日陪她玩。若校门口没有邀请，检查18日至21日的约定条件。佳乃线或美凪线先检查22日：告诉佳乃闲得要死，给她看人偶表演，夜里出去散步并继续往前走。若当天没遇到佳乃询问是否有空，回到20日问丝带并给小狗表演。过桥后，23日留在镇上，25日不再追问丝巾。",
+        "For Misuzu, agree at the school gate on the 22nd, avoid crossing that night and play with her on the 23rd. If the invitation was missing, check the July 18–21 promise requirements. For Kano or Minagi, check the 22nd first. Tell Kano you’re free, perform for her, take an evening walk and go a bit further. Only go back to the 20th if Kano never asked whether you were free. Ask about the bandana and perform for the dog there. After crossing, stay in town on the 23rd and drop the bandana question on the 25th.",
+        "観鈴なら22日は校門で約束し、橋を渡らず23日に一緒に遊ぶ。誘われなかったら18日から21日までの約束の条件を確認。佳乃や美凪ならまず22日を確認しよう。佳乃に暇だと答えて人形芸を見せ、夜は散歩に出て先に進む。佳乃に暇かどうか聞かれなかった場合だけ、20日に戻ってバンダナについて尋ね、犬に芸を見せよう。橋を渡ったら23日は町に残り、25日はバンダナの話をやめる。"
+      ],
+      "checkGates": [
+        "gate/seen210+187066/0",
+        "gate/seen210+187066/0f",
+        "gate/seen220+236156/0"
+      ]
+    },
+    "seen501+289474": {
+      "title": [
+        "佳乃 · 决别",
+        "Kano · Parting",
+        "佳乃・決別"
+      ],
+      "retry": [
+        "8月3日听完圣的话，改选留在佳乃身边，再去找她。",
+        "After hearing Hijiri out on August 3, choose to stay by Kano’s side and set out to find her.",
+        "8月3日、聖の話を聞いた後で佳乃のそばにいると答え、捜しに行こう。"
+      ]
+    },
+    "seen501+354776": {
+      "title": [
+        "佳乃 · 决意",
+        "Kano · Resolve",
+        "佳乃・決意"
+      ],
+      "retry": [
+        "8月3日若上了车，回到司机问话时改选“不上”，再决定陪佳乃。若没上车，只需回到寻找地点时，把神社列入两站之一。",
+        "If you boarded on August 3, return to the driver, decline the ride and stay with Kano. If you already declined, reload just before the search and include the shrine in your two stops.",
+        "8月3日に乗車したなら運転手の問いに戻って断り、佳乃のそばにいる。乗らなかったなら捜索の直前に戻り、二か所のうち一つを神社にしよう。"
+      ]
+    },
+    "seen501+483426": {
+      "title": [
+        "佳乃 · 魔法",
+        "Kano · Magic",
+        "佳乃・魔法"
+      ],
+      "retry": [
+        "在8月3日出发寻找前存档。只去公交站和学校，就能看到另一个结果。",
+        "Save before starting the search on August 3. Visit only the bus stop and school to see a different result.",
+        "8月3日に捜し始める前にセーブ。バス停と学校だけを回ると別の結末へ。"
+      ]
+    },
+    "seen607+261632": {
+      "title": [
+        "美凪 · 梦与现实",
+        "Minagi · Dream and reality",
+        "美凪・夢と現実"
+      ],
+      "retry": [
+        "回到8月7日早晨，选择等到明天即可比较两个结局。",
+        "Return to the morning of August 7 and choose to wait until tomorrow to compare endings.",
+        "8月7日の朝に戻り、明日まで我慢する方を選んで結末を比べよう。"
+      ]
+    },
+    "seen610+295948": {
+      "title": [
+        "美凪 · 约定",
+        "Minagi · A promise",
+        "美凪・約束"
+      ],
+      "retry": [
+        "7月27日若拒绝了白信封，回去收下。若已收下，只需检查29日烟花之夜有没有表现出嫉妒。两项都有就只重选8月7日，讨一个早安吻。",
+        "If you refused the envelope on July 27, go back and accept it. If you accepted, check for jealousy at the fireworks on the 29th. With both, replay only August 7 and ask for the morning kiss.",
+        "7月27日に白い封筒を断ったら戻って受け取る。受け取ったなら29日の花火で嫉妬したかを確認。両方済んでいれば8月7日だけやり直しておはようのキスを頼もう。"
+      ]
+    },
+    "seen703+119682": {
+      "title": [
+        "SUMMER 篇结束",
+        "End of SUMMER",
+        "SUMMER編終了"
+      ],
+      "retry": [
+        "重读三人的旅程时从 SUMMER 开头开始即可，篇内没有分岔存档点。",
+        "Replay SUMMER from the beginning for the trio’s journey. There are no choices to save before.",
+        "三人の旅を読み返すならSUMMER編の冒頭へ。分岐に備えたセーブは不要。"
+      ]
+    },
+    "seen800+115280": {
+      "title": [
+        "初空之章结束",
+        "End of Hatsuzora",
+        "初空の章終了"
+      ],
+      "retry": [
+        "想重读就从初空之章开头开始，不用重选 DREAM 的选项。",
+        "Revisit Hatsuzora from its beginning. There are no DREAM choices to retrace within this chapter.",
+        "読み返すなら初空の章の冒頭へ。章内でDREAM編の選択をやり直す必要はない。"
+      ]
+    }
+  },
+  "events": {
+    "ramen-redial": {
+      "title": [
+        "再拨拉面店",
+        "The ramen shop callback",
+        "ラーメン屋に再び電話"
+      ],
+      "hint": [
+        "7月18日先试着拨一次，再给拉面店打电话。若第一次没打，第二次就只能试着打给朋友。",
+        "Try the phone on July 18, then call the ramen shop again. Wait the first time and the later prank involves a friend instead.",
+        "7月18日は一度かけてから、もう一度ラーメン屋へ。最初に待つと次の電話の相手は友達になる。"
+      ],
+      "menu": "seen170+151270",
+      "pick": 0,
+      "guard": "seen170+151472:True"
+    },
+    "haruko-story": {
+      "title": [
+        "晴子的故事",
+        "Haruko’s story",
+        "晴子の話"
+      ],
+      "hint": [
+        "DREAM篇7月19日晚拒绝表演后听晴子讲故事。想在鸟篇走小路，还要沿观铃线完成继承。仅在这里存档不够。",
+        "On July 19 in DREAM, decline the show and listen to Haruko. For the alley, continue through Misuzu’s route and carry the result into AIR. Saving here alone is insufficient.",
+        "DREAM編の7月19日夜に芸を断り、晴子の話を聞く。小道を目指すなら、ここでセーブした後も観鈴ルートを進め、結果をAIR編へ引き継ごう。"
+      ],
+      "menu": "seen190+183028",
+      "pick": 0,
+      "outcome": [
+        "听故事后还要走到观铃线的黎明，才能把这段记录带到AIR篇。只听完故事就停下并不会留下这次继承记录。",
+        "Reach Dawn on Misuzu’s route after hearing the story to pass this history to AIR. Hearing the story alone does not record the transfer.",
+        "晴子の話を聞いた後、観鈴ルートの夜明けまで進むとAIR編に履歴を引き継げる。話を聞くだけでは引き継ぎは成立しない。"
+      ],
+      "relatedEvent": "alley",
+      "guard": "seen190+183140:True"
+    },
+    "alley": {
+      "title": [
+        "灌木旁的遭遇",
+        "The alley encounter",
+        "茂みの脇の遭遇"
+      ],
+      "hint": [
+        "鸟篇7月20日走进小路。若散步和等待都没有小路，检查继承记录里有没有听晴子的故事。",
+        "Enter the alley on July 20 in AIR. If neither walking nor waiting reveals it, check whether the inherited history includes Haruko’s story.",
+        "AIR編の7月20日に小道に入る。散歩でも待機でも出なければ、引き継いだ履歴で晴子の話を聞いたか確認。"
+      ],
+      "menu": "seen203+72298",
+      "pick": 1,
+      "visit": "seen203+75234",
+      "guard": "seen203+72536:True"
+    },
+    "alley-rematch": {
+      "title": [
+        "小路上的第二招",
+        "A second move in the alley",
+        "小道での次の一手"
+      ],
+      "hint": [
+        "在小路上选战斗，就能再选一招。三种招式之后都会回到夜空的话题。",
+        "Fight in the alley for another choice of moves. All three return to the question about the sky.",
+        "小道で戦うと次の一手を選べる。どの手でも夜空の話に戻る。"
+      ],
+      "menu": "seen203+75234",
+      "pick": 0,
+      "visit": "seen203+76456",
+      "guard": "seen203+75344:True"
+    },
+    "straw-prank": {
+      "title": [
+        "小满的吸管恶作剧",
+        "The straw prank with Michiru",
+        "みちるとストローのいたずら"
+      ],
+      "hint": [
+        "7月23日捡起吸管。接下来三个选项文字相同，选哪一个都会接到次日早晨。",
+        "Pick up the straw on July 23. The three identical choices all lead into the next morning.",
+        "7月23日にストローを拾う。次の三つの選択肢は同じ文面で、どれでも翌朝に進む。"
+      ],
+      "menu": "seen230+144176",
+      "pick": 0,
+      "visit": "seen230+145892",
+      "guard": "seen230+144368:True"
+    },
+    "lab-coat": {
+      "title": [
+        "白大褂里的钥匙",
+        "The key in the lab coat",
+        "白衣の鍵"
+      ],
+      "hint": [
+        "7月30日在诊室选白大褂。三种台词之后都能找到钥匙，再决定用不用。",
+        "Choose the lab coat at the clinic on July 30. All three lines lead to the key and a choice about using it.",
+        "7月30日の診察室で白衣を選ぶ。どの台詞でも鍵が見つかり、使うかどうかを選べる。"
+      ],
+      "menu": "seen285+224846",
+      "pick": 1,
+      "guard": "seen285+225046:True"
+    },
+    "kitchen": {
+      "menu": "seen233+84552",
+      "pick": 0,
+      "prior": [
+        [
+          "seen230+93886",
+          0
+        ]
+      ],
+      "guard": "seen233+84742:False",
+      "title": [
+        "厨房里的往人",
+        "Yukito in the kitchen",
+        "台所の往人"
+      ],
+      "hint": [
+        "在DREAM篇研究炒面。继承这段记录后，7月23日直走，留意水边之前的场景。",
+        "Study the yakisoba recipe in DREAM. On July 23 in AIR, go straight and watch the scene before the water.",
+        "DREAM編で焼きそばを研究し、その履歴でAIR編の7月23日に直進。水を見る前の場面に注目。"
+      ]
+    },
+    "cards": {
+      "menu": "seen233+93710",
+      "pick": 0,
+      "prior": [
+        [
+          "seen230+96480",
+          0
+        ]
+      ],
+      "guard": "seen233+94200:False",
+      "title": [
+        "房间里的纸牌",
+        "Cards in the bedroom",
+        "部屋のトランプ"
+      ],
+      "hint": [
+        "在DREAM篇等一等，再去观铃房里摆牌。继承这段记录后，7月23日连续右转两次。",
+        "Wait in DREAM, then lay out the cards in Misuzu’s room. Carry that history into AIR and turn right twice on July 23.",
+        "DREAM編で少し待ち、観鈴の部屋でトランプを並べる。その履歴でAIR編の7月23日に二度右へ曲がる。"
+      ]
+    },
+    "wet-shirt": {
+      "menu": "seen230+11592",
+      "pick": 0,
+      "guard": "seen233+8018:True",
+      "title": [
+        "没干的衣服又上身",
+        "Back into damp clothes",
+        "生乾きの服で我慢"
+      ],
+      "hint": [
+        "DREAM篇7月23日直接要回湿衣服。把这段记录带入AIR篇，早上就不会试穿剑龙T恤。",
+        "In DREAM on July 23, ask for the damp shirt straight away. Carry that choice into AIR to skip the stegosaurus fitting that morning.",
+        "DREAM編の7月23日は最初から濡れた服を選ぶ。AIR編に引き継ぐと、朝のステゴTシャツの試着がなくなる。"
+      ],
+      "visit": "seen233+78340"
+    },
+    "haruko-shirt": {
+      "menu": "seen230+11592",
+      "pick": 1,
+      "guard": "seen233+8048:True",
+      "title": [
+        "晴子的衣柜",
+        "Haruko’s wardrobe",
+        "晴子のたんす"
+      ],
+      "hint": [
+        "DREAM篇7月23日找另一件T恤。继承后，在AIR篇早上留意观铃对借出妈妈衣服的反应。",
+        "Look for another shirt on July 23 in DREAM. In AIR, watch how Misuzu feels about lending her mother’s shirt that morning.",
+        "DREAM編の7月23日に代わりのTシャツを探す。引き継いだAIR編の朝は、母の服を貸した観鈴の反応に注目。"
+      ],
+      "visit": "seen233+78340"
+    },
+    "return-stego": {
+      "menu": "seen230+20734",
+      "pick": 0,
+      "guard": "seen233+14330:False",
+      "title": [
+        "试穿后换回湿衣服",
+        "A change of mind",
+        "試着してから着替える"
+      ],
+      "hint": [
+        "DREAM篇7月23日借剑龙T恤，试穿后换回湿衣服。AIR篇早上能从小鸟的视角看到往人反悔的经过。",
+        "Borrow the stegosaurus shirt on July 23 in DREAM, then change back. In AIR the bird sees Yukito try it on before asking for his wet shirt back.",
+        "DREAM編の7月23日にステゴTシャツを借りてから濡れた服に戻す。AIR編では試着して思い直す往人を鳥の目で見られる。"
+      ],
+      "visit": "seen233+78340"
+    },
+    "keep-stego": {
+      "menu": "seen230+20734",
+      "pick": 1,
+      "guard": "seen233+14330:True",
+      "title": [
+        "穿着剑龙T恤出门",
+        "Out in the stegosaurus shirt",
+        "ステゴTシャツで外出"
+      ],
+      "hint": [
+        "DREAM篇7月23日借剑龙T恤，试穿后继续穿着。若AIR篇早上往人又要回了湿衣服，就读试穿后的存档重选。",
+        "Borrow the stegosaurus shirt on July 23 in DREAM and keep it on. If Yukito asks for the wet shirt back in AIR, reload the DREAM choice after the fitting.",
+        "DREAM編の7月23日にステゴTシャツを借り、そのまま着続ける。AIR編で往人が濡れた服を返してと言うなら、試着後の選択からやり直そう。"
+      ],
+      "visit": "seen233+78340"
+    },
+    "tadpole": {
+      "menu": "seen230+11592",
+      "pick": 0,
+      "guard": "seen233+9718:False",
+      "title": [
+        "蝌蚪先生的湿衣服",
+        "Mr. Tadpole’s wet shirt",
+        "オタマジャクシさんの濡れた服"
+      ],
+      "hint": [
+        "DREAM篇7月20日明说不请饮料，23日直接要回湿衣服。AIR篇也能听到观铃又用上那个绰号。若只有道别，回到20日重选。",
+        "Refuse the drink out loud on July 20 in DREAM, then ask for the wet shirt straight away on the 23rd. Misuzu revives the nickname in AIR too. If you only hear a goodbye, revisit July 20.",
+        "DREAM編の7月20日は飲み物をおごらないとはっきり断り、23日は最初から濡れた服を選ぶ。AIR編でも観鈴があだ名を思い出す。挨拶だけなら20日からやり直そう。"
+      ],
+      "visit": "seen233+78340",
+      "prior": [
+        [
+          "seen200+98192",
+          0
+        ]
+      ]
+    },
+    "tadpole-after-fitting": {
+      "menu": "seen230+20734",
+      "pick": 0,
+      "guard": "seen233+15640:False",
+      "title": [
+        "换装后又成了蝌蚪",
+        "Mr. Tadpole after the fitting",
+        "試着の後もオタマジャクシ"
+      ],
+      "hint": [
+        "DREAM篇7月20日拒绝请饮料，23日借剑龙T恤再换回湿衣服。继承后，在AIR篇试穿结束时听观铃打趣。一直穿着剑龙T恤就会错过。",
+        "Refuse the drink on July 20 in DREAM, borrow the stegosaurus shirt on the 23rd and change back. Listen for Misuzu’s joke after the fitting in AIR. Keeping the shirt skips it.",
+        "DREAM編の7月20日に飲み物を断り、23日はステゴTシャツを借りてから濡れた服に戻す。AIR編で試着後の観鈴の冗談に注目。着続けると聞けない。"
+      ],
+      "visit": "seen233+78340",
+      "prior": [
+        [
+          "seen200+98192",
+          0
+        ]
+      ]
+    },
+    "ramen-lunch": {
+      "menu": "seen230+26258",
+      "pick": 0,
+      "guard": "seen233+39432:True",
+      "title": [
+        "观铃来喊吃午饭",
+        "Misuzu’s lunch call",
+        "昼食の呼び出し"
+      ],
+      "hint": [
+        "DREAM篇7月22日和观铃约好，23日点拉面套餐。继承后，AIR篇的观铃来喊往人吃午饭，留意他不肯回去的理由。",
+        "Make the promise to Misuzu on July 22 in DREAM and ask for the ramen combo on the 23rd. In AIR, listen for Yukito’s excuse when Misuzu calls him home for lunch.",
+        "DREAM編の7月22日に観鈴と約束し、23日にラーメンセットを頼む。引き継いだAIR編では、昼食に呼ばれた往人が帰らない理由に注目。"
+      ],
+      "visit": "seen233+78340"
+    },
+    "dinner-instead": {
+      "menu": "seen230+26258",
+      "pick": 1,
+      "guard": "seen233+39432:False",
+      "title": [
+        "推迟的请客",
+        "A meal postponed",
+        "おごるのは夕飯に"
+      ],
+      "hint": [
+        "DREAM篇7月22日和观铃约好，23日主动请客。AIR篇再见面时，听听往人为什么要改到晚上。想比较两种说法，在选午饭前存档。",
+        "Make the promise to Misuzu on July 22 in DREAM and offer to pay on the 23rd. In AIR, listen for the change of plan to dinner. Save before choosing lunch to compare the two conversations.",
+        "DREAM編の7月22日に観鈴と約束し、23日はおごると申し出る。AIR編では夕飯に変更するわけを聞こう。比べるなら昼食を選ぶ前にセーブ。"
+      ],
+      "visit": "seen233+78340"
+    },
+    "bedroom-cake": {
+      "menu": "seen230+252540",
+      "pick": 0,
+      "guard": "seen233+62150:False",
+      "title": [
+        "房间里的蛋糕话题",
+        "Cake at the bedroom door",
+        "部屋でケーキの話"
+      ],
+      "hint": [
+        "DREAM篇7月23日看完地图回来，进观铃房间。AIR篇打扫前，留意往人拿蛋糕逗观铃时她提起的梦。",
+        "On July 23 in DREAM, go into Misuzu’s room after the map outing. Before cleaning in AIR, listen for the dream she mentions when Yukito teases her about cake.",
+        "DREAM編の7月23日、地図を頼りに回った後に観鈴の部屋へ。AIR編の掃除前、往人がケーキの話を振った時に観鈴が語る夢に注目。"
+      ],
+      "visit": "seen233+78340"
+    },
+    "living-room-cake": {
+      "menu": "seen230+252540",
+      "pick": 1,
+      "guard": "seen233+62150:True",
+      "title": [
+        "客厅里的蛋糕盒",
+        "The cake box in the living room",
+        "居間のケーキの箱"
+      ],
+      "hint": [
+        "DREAM篇7月23日到房门口先存档，等观铃出来。AIR篇里跟着她去客厅看看盒子。进房间则听到另一段对话。",
+        "Save at Misuzu’s door on July 23 in DREAM and wait for her. In AIR, follow her to the box in the living room. Going in gives a different conversation.",
+        "DREAM編の7月23日に部屋の前でセーブして観鈴を待つ。AIR編では観鈴について居間の箱を見よう。部屋に入ると別の会話になる。"
+      ],
+      "visit": "seen233+78340"
+    },
+    "solar-doll": {
+      "menu": "seen230+196096",
+      "pick": 0,
+      "guard": "seen230+243498:True",
+      "title": [
+        "人偶的动力来源",
+        "What powers the doll?",
+        "人形の動力源"
+      ],
+      "hint": [
+        "7月23日写上太阳能。地图上从哪里开始都行。回来遇到穿西装的男人时，听往人怎么解释人偶会动。",
+        "Write the solar caption on July 23. Start anywhere on the map. When the man in a suit asks how the doll moves, listen for Yukito’s explanation.",
+        "7月23日に太陽の光を選ぶ。地図はどこから回ってもよい。戻ってきたら、スーツの男に人形の仕組みを説明する往人に注目。"
+      ],
+      "visit": "seen230+252540"
+    },
+    "alien-doll": {
+      "menu": "seen230+196096",
+      "pick": 1,
+      "guard": "seen230+243528:True",
+      "title": [
+        "人偶来自哪里",
+        "A visitor from space",
+        "人形はどこから来たのか"
+      ],
+      "hint": [
+        "7月23日选来自宇宙。走完地图后，留意往人先否认、再用来解释人偶的说法。要比较三种反应，读写纸条前的存档。",
+        "Choose the alien caption on July 23. After the map outing, listen for the claim Yukito denies about himself and then makes about the doll. Reload before writing to compare all three.",
+        "7月23日は宇宙を選ぶ。地図を頼りに回った後、往人が自分のことではないと否定して人形に使う説明に注目。三つを比べるなら貼り紙を書く前に戻ろう。"
+      ],
+      "visit": "seen230+252540"
+    },
+    "teatime-doll": {
+      "menu": "seen230+196096",
+      "pick": 2,
+      "guard": "seen230+243558:True",
+      "title": [
+        "茶点广告的听众",
+        "A pitch for teatime",
+        "お茶のお供の売り文句"
+      ],
+      "hint": [
+        "7月23日把人偶写成喝茶的好伴侣。看完地图回来，穿西装的男人会困惑不解。只重选地图无法改变纸条。",
+        "Advertise the doll as a teatime companion on July 23. After the map outing, watch the man in the suit puzzle over the pitch. Retrying the map alone won’t change the caption.",
+        "7月23日は人形をお茶のお供にする。地図を頼りに回った後、売り文句に戸惑うスーツの男に注目。地図からやり直しても文面は変わらない。"
+      ],
+      "visit": "seen230+252540"
+    },
+    "dishwater": {
+      "menu": "seen233+84552",
+      "pick": 0,
+      "title": [
+        "没人在厨房研究炒面",
+        "No cook in the kitchen",
+        "台所に往人がいない時"
+      ],
+      "hint": [
+        "DREAM篇7月23日先等一会儿，接着去观铃房间或出门都行。继承后，在AIR篇打扫时直走。若在厨房遇到往人，回到DREAM篇改选等待。",
+        "On July 23 in DREAM, wait, then either visit Misuzu’s room or go outside. Carry that history into AIR and go straight during cleaning. If Yukito is in the kitchen, return to DREAM and choose to wait.",
+        "DREAM編の7月23日に大人しく待ち、観鈴の部屋か外へ。どちらでもよい。引き継いだAIR編では掃除中に直進する。台所に往人がいたらDREAM編で待つところからやり直そう。"
+      ],
+      "exclude": [
+        "seen230+93886",
+        0
+      ],
+      "guard": "seen233+84742:True"
+    },
+    "bedding": {
+      "menu": "seen233+93710",
+      "pick": 0,
+      "title": [
+        "没有纸牌的床铺",
+        "A bed without the cards",
+        "トランプのない部屋"
+      ],
+      "hint": [
+        "DREAM篇7月23日研究炒面，或先等一会儿再出门。继承后，在AIR篇打扫时连续右转两次。若遇到往人摆牌，回到DREAM篇改选出门。",
+        "In DREAM on July 23, study the yakisoba recipe or wait and then go outside. Turn right twice during cleaning in AIR. If you see Yukito with the cards, return to DREAM and choose to go outside.",
+        "DREAM編の7月23日に焼きそばを研究するか、大人しく待って外へ出る。引き継いだAIR編の掃除中に右へ二度曲がる。往人がトランプを並べていたらDREAM編で外を選び直そう。"
+      ],
+      "exclude": [
+        "seen230+96480",
+        0
+      ],
+      "guard": "seen233+94200:True"
+    },
+    "ice-cream-silence": {
+      "menu": "seen163+242864",
+      "pick": 0,
+      "title": [
+        "冰淇淋前的沉默",
+        "Keeping quiet over ice cream",
+        "アイスを前にやせ我慢"
+      ],
+      "hint": [
+        "DREAM篇7月19日在孩子面前装作不在意。AIR篇同日跟着男人，看看他能忍多久。跟着观铃会错过这段。",
+        "Play it cool in front of the children on July 19 in DREAM. Follow the man that day in AIR to see how long he holds out. Following Misuzu skips this scene.",
+        "DREAM編の7月19日は子供の前で平気な振り。AIR編の同じ日に男について行き、どこまで我慢できるか見届けよう。観鈴を追うと見逃す。"
+      ],
+      "guard": "seen163+269396:False",
+      "prior": [
+        [
+          "seen190+52190",
+          0
+        ]
+      ]
+    },
+    "ice-cream-show": {
+      "menu": "seen163+242864",
+      "pick": 0,
+      "title": [
+        "拿表演换冰淇淋",
+        "A show for ice cream",
+        "アイスと引き換えの芸"
+      ],
+      "hint": [
+        "DREAM篇7月19日向孩子讨冰淇淋。AIR篇同日跟着男人，留意他和孩子谈的交换条件。想换一种反应就回到DREAM篇重选。",
+        "Ask the children for ice cream on July 19 in DREAM. Follow the man in AIR and listen for his bargain. To compare the other reaction, replay from the children in DREAM.",
+        "DREAM編の7月19日は子供にアイスをせがむ。AIR編で男について行き、子供との取引に注目。別の反応を見るならDREAM編の子供の場面まで戻ろう。"
+      ],
+      "guard": "seen163+269396:True",
+      "prior": [
+        [
+          "seen190+52190",
+          1
+        ]
+      ]
+    },
+    "cupboard": {
+      "menu": "seen190+102110",
+      "pick": 0,
+      "title": [
+        "橱柜里的点心",
+        "Sweets in the cupboard",
+        "戸棚のお菓子"
+      ],
+      "hint": [
+        "DREAM篇7月19日翻橱柜。AIR篇跟着男人，或跟观铃到学校再进去，留意两人喝茶时的点心。",
+        "Search the cabinets on July 19 in DREAM. In AIR, follow the man or follow Misuzu inside the school. Look for the sweets served with tea.",
+        "DREAM編の7月19日は戸棚を探す。AIR編で男を追うか、観鈴を追って学校の中に入り、お茶と一緒に出るお菓子に注目。"
+      ],
+      "guard": "seen163+280266:True",
+      "visit": "seen163+315372",
+      "exclude": [
+        "seen163+245570",
+        1
+      ]
+    },
+    "rice-cooker": {
+      "menu": "seen190+102110",
+      "pick": 1,
+      "title": [
+        "餐桌旁的饭锅",
+        "The rice cooker by the counter",
+        "食卓の炊飯器"
+      ],
+      "hint": [
+        "DREAM篇7月19日找餐桌。AIR篇跟着男人，或跟观铃进学校，看看男人先把手伸向哪里。若错过这段，不要在校门口等。",
+        "Check the counter on July 19 in DREAM. In AIR, follow the man or go into school after Misuzu. Watch what he reaches for first. Waiting outside skips this scene.",
+        "DREAM編の7月19日は食卓を選ぶ。AIR編では男を追うか観鈴を追って校内へ。男がまず何に手を伸ばすか見てみよう。校門で待つと見逃す。"
+      ],
+      "guard": "seen163+280296:True",
+      "visit": "seen163+315372",
+      "exclude": [
+        "seen163+245570",
+        1
+      ]
+    },
+    "fridge": {
+      "menu": "seen190+102110",
+      "pick": 2,
+      "title": [
+        "冰箱里的小盒子",
+        "A small box from the fridge",
+        "冷蔵庫の小箱"
+      ],
+      "hint": [
+        "DREAM篇7月19日开冰箱。AIR篇跟着男人或跟观铃进学校，就能看见他拿着小盒子离开。想比较茶点场景，回到DREAM篇找橱柜。",
+        "Choose the refrigerator on July 19 in DREAM. Follow the man or enter school after Misuzu in AIR to see him leave with a small box. For the tea scene, try the cabinets in DREAM.",
+        "DREAM編の7月19日は冷蔵庫を選ぶ。AIR編で男を追うか観鈴を追って校内に入ると、男が小箱を抱えて出ていく。お茶の場面ならDREAM編で戸棚を選ぼう。"
+      ],
+      "guard": "seen163+280326:True",
+      "visit": "seen163+315372",
+      "exclude": [
+        "seen163+245570",
+        1
+      ]
+    },
+    "fight-again": {
+      "menu": "seen163+322080",
+      "pick": 0,
+      "title": [
+        "又一次迎战",
+        "Fighting again",
+        "再び戦う"
+      ],
+      "hint": [
+        "鸟篇7月17日选择战斗，19日晚外出，再选一次战斗。留意小鸟这次下决心时的想法。",
+        "Fight on July 17 in AIR. Go out on the evening of the 19th and fight again. Notice how the bird makes up its mind this time.",
+        "AIR編の7月17日に戦い、19日の夜に外へ出てまた戦う。今度はどんな気持ちで覚悟を決めるかに注目。"
+      ],
+      "guard": "seen163+322286:True",
+      "prior": [
+        [
+          "seen163+68600",
+          0
+        ]
+      ]
+    },
+    "defend-again": {
+      "menu": "seen163+322080",
+      "pick": 1,
+      "title": [
+        "再用双翼护脸",
+        "Behind the wings again",
+        "もう一度羽で顔を守る"
+      ],
+      "hint": [
+        "鸟篇7月17日先防御，19日晚外出再防御。看看小鸟对老办法还有多少信心。",
+        "Defend on July 17 in AIR, go outside on the evening of the 19th and defend again. See how much faith the bird still has in its wings.",
+        "AIR編の7月17日に防御し、19日の夜に外へ出てまた防御。鳥が前と同じ守り方をどれだけ信じているか見てみよう。"
+      ],
+      "guard": "seen163+325304:True",
+      "prior": [
+        [
+          "seen163+68600",
+          1
+        ]
+      ]
+    },
+    "flee-again": {
+      "menu": "seen163+322080",
+      "pick": 2,
+      "title": [
+        "又撞上墙",
+        "Another collision",
+        "また壁に激突"
+      ],
+      "hint": [
+        "鸟篇7月17日逃跑，19日晚外出再逃跑。留意女人对小鸟记性的评价。若没听到，回到17日重选。",
+        "Flee on July 17 in AIR, go outside on the evening of the 19th and flee again. Listen to the woman’s verdict on the bird’s memory. If you missed it, retry from the 17th.",
+        "AIR編の7月17日に逃げ、19日の夜に外へ出て再び逃げる。鳥の物覚えについて女の人がどう言うかに注目。聞けなければ17日からやり直そう。"
+      ],
+      "guard": "seen163+327816:True",
+      "prior": [
+        [
+          "seen163+68600",
+          2
+        ]
+      ]
+    },
+    "classmate-call": {
+      "menu": "seen170+159814",
+      "pick": 0,
+      "title": [
+        "认得的声音",
+        "A familiar voice",
+        "聞き覚えのある声"
+      ],
+      "hint": [
+        "7月18日午饭前不打电话，饭后再给同学打。走观铃线到29日，留意电话接通时的反应。晚些时候才存档的话，换不了这段回忆。",
+        "Leave the phone alone before lunch on July 18, then call a classmate afterwards. Reach July 29 on Misuzu’s route and listen for recognition when the call connects. Reloading from later in the route won’t change that memory.",
+        "7月18日は昼食前に電話をかけず、食後に友達にかける。観鈴ルートの29日に電話がつながった時の反応に注目。ルートに入ってからやり直してもこの記憶は変わらない。"
+      ],
+      "guard": "seen241+259112:False",
+      "visit": "seen241+205452"
+    },
+    "dictionary": {
+      "menu": "seen287+59318",
+      "pick": 0,
+      "title": [
+        "词典与观星",
+        "From the dictionary to the stars",
+        "辞書と星見"
+      ],
+      "hint": [
+        "美凪线7月29日煮饭时选H卷，查完海马后继续读。31日两人打算去看星星时，留意小满的抗议。先看饭锅就会少掉这一小段。",
+        "On July 29 on Minagi’s route, start with S and keep reading after the seahorse entry. Listen for Michiru’s protest as the pair prepare to go stargazing on the 31st. Checking the rice instead skips the exchange.",
+        "美凪ルートの7月29日、炊飯中にタ行を開き、タツノオトシゴの後も辞書を読む。31日に二人が星を見に行こうとする時のみちるの抗議に注目。ご飯にすると短いやり取りがなくなる。"
+      ],
+      "guard": "seen287+302020:False"
+    },
+    "lunch-delivery": {
+      "menu": "seen501+292662",
+      "pick": 1,
+      "title": [
+        "还记得送便当的人",
+        "The lunch courier remembered",
+        "お弁当の人を覚えている生徒"
+      ],
+      "hint": [
+        "7月25日不帮忙搬米，次日就有给佳乃送便当的经历。8月3日找佳乃时先去学校，听听同学们怎么认出往人。第二站才去学校就会错过。",
+        "Leave the rice bags alone on July 25 to deliver lunch to Kano the next day. Search school first on August 3 and see who recognizes Yukito. Visiting school second misses this exchange.",
+        "7月25日に米運びを手伝わず、翌日佳乃に弁当を届ける。8月3日は最初に学校へ行き、往人を覚えている生徒に注目。二か所目ではこの会話を見逃す。"
+      ],
+      "guard": "seen501+309844:False",
+      "prior": [
+        [
+          "seen240+169316",
+          0
+        ]
+      ]
+    },
+    "bread": {
+      "menu": "seen200+21408",
+      "pick": 0,
+      "title": [
+        "跑腿买面包",
+        "A bread run",
+        "パンの買い出し"
+      ],
+      "hint": [
+        "DREAM篇7月20日选面包。鸟篇同日散步或等待都能看见观铃跑腿。想换买的东西，从DREAM篇早点存的档重来。",
+        "Pick bread on July 20 in DREAM. Walk or wait in AIR that day to see Misuzu run the errand. To change the order, return to your earlier DREAM save.",
+        "DREAM編の7月20日はパンを選ぶ。AIR編の同じ日は散歩でも待機でも観鈴の買い出しが見られる。品物を変えるならDREAM編に戻ろう。"
+      ],
+      "guard": "seen203+22298:True",
+      "visit": "seen203+130550"
+    },
+    "sweets": {
+      "menu": "seen200+21408",
+      "pick": 1,
+      "title": [
+        "零食和零花钱",
+        "Sweets and pocket money",
+        "駄菓子とお小遣い"
+      ],
+      "hint": [
+        "DREAM篇7月20日要零食。AIR篇同日留意观铃买东西时的反应。回到DREAM篇，第二天她还会提起零花钱的事。",
+        "Ask for sweets on July 20 in DREAM. Watch Misuzu shop that day in AIR. In DREAM, listen for her mention of pocket money the following day.",
+        "DREAM編の7月20日に駄菓子を頼む。AIR編の同じ日の買い物に注目。DREAM編では翌日の観鈴の悩みにお小遣いも加わる。"
+      ],
+      "guard": "seen203+22328:True",
+      "visit": "seen203+130550"
+    },
+    "jump-rope": {
+      "menu": "seen200+21408",
+      "pick": 2,
+      "title": [
+        "跑腿买跳绳",
+        "A jump rope for breakfast",
+        "朝から縄跳び"
+      ],
+      "hint": [
+        "DREAM篇7月20日开玩笑要跳绳。继承后，在AIR篇看看观铃买来什么。只换小鸟的行动无法改变这份订单。",
+        "Joke about a jump rope on July 20 in DREAM. In AIR, see what Misuzu brings back. Changing only the bird’s actions won’t change the order.",
+        "DREAM編の7月20日は冗談で縄跳びを頼む。AIR編で観鈴が何を買ってくるか確かめよう。鳥の行動だけでは品物は変わらない。"
+      ],
+      "guard": "seen203+22358:True",
+      "visit": "seen203+130550"
+    },
+    "bike": {
+      "menu": "seen203+150904",
+      "pick": 0,
+      "title": [
+        "小鸟眼里的摩托车",
+        "A bird’s view of the bike",
+        "鳥から見たバイク"
+      ],
+      "hint": [
+        "DREAM篇20日接受晴子的工作介绍，21日选摩托车。AIR篇21日跟着男人，看看他坐上车后谁来开。",
+        "Accept Haruko’s job lead on the 20th in DREAM and choose the bike on the 21st. In AIR, follow the man on the 21st to see who takes the handlebars.",
+        "DREAM編の20日に晴子の仕事の紹介を受け、21日にバイクを選ぶ。AIR編の21日は男について行き、誰がハンドルを握るか見てみよう。"
+      ],
+      "guard": "seen203+159042:False",
+      "prior": [
+        [
+          "seen210+42956",
+          0
+        ]
+      ]
+    },
+    "cart": {
+      "menu": "seen203+150904",
+      "pick": 0,
+      "title": [
+        "谁来拉车",
+        "Who pulls the cart?",
+        "リヤカーを引くのは誰か"
+      ],
+      "hint": [
+        "DREAM篇20日接受晴子的工作介绍，21日选拖车。AIR篇21日跟着男人，留意晴子对拉车的反应。若没见到她，先检查20日有没有接下工作。",
+        "Take Haruko’s job lead on the 20th in DREAM and choose the cart on the 21st. Follow the man in AIR on the 21st for Haruko’s reaction. If she’s missing, check the job offer on the 20th.",
+        "DREAM編の20日に晴子の紹介を受け、21日はリヤカーを選ぶ。AIR編の21日は男を追い、晴子の反応に注目。会えなければ20日に仕事を引き受けたか確認。"
+      ],
+      "guard": "seen203+159042:True",
+      "prior": [
+        [
+          "seen210+42956",
+          1
+        ]
+      ]
+    },
+    "pretend-pain": {
+      "menu": "seen170+112668",
+      "pick": 0,
+      "title": [
+        "装疼给孩子看",
+        "Playing hurt for a child",
+        "痛がってみせる"
+      ],
+      "hint": [
+        "DREAM篇7月18日吃完饭团和被问到钱的用途时都跑起来，再装作很疼。AIR篇同日留意孩子的反应。想兼顾观铃的约定，20日要明确拒请饮料。",
+        "Run after the rice ball and again at the money question on July 18 in DREAM. Pretend to be hurt. Watch the child’s reaction in AIR. To keep Misuzu’s promise possible, refuse the drink out loud on the 20th.",
+        "DREAM編の7月18日におにぎりの後とお金の質問で二度走り、痛がってみせる。AIR編の同じ日に子供の反応に注目。観鈴との約束を狙うなら20日に飲み物をはっきり断ろう。"
+      ],
+      "guard": "seen163+179244:False",
+      "visit": "seen163+242864"
+    },
+    "pass-pain": {
+      "menu": "seen170+112668",
+      "pick": 1,
+      "title": [
+        "把疼痛传给少女",
+        "Passing the ache along",
+        "痛みを少女に移す"
+      ],
+      "hint": [
+        "DREAM篇7月18日两次都跑，再把疼痛传给少女。AIR篇从小鸟的角度看她的反应。若没有传递疼痛的选项，回到吃饭团后再跑一次。",
+        "Run both times on July 18 in DREAM and pass the ache to the girl. See her reaction through the bird’s eyes in AIR. If the choice is missing, go back and run after eating the rice ball.",
+        "DREAM編の7月18日に二度走り、痛みを少女に移す。AIR編で鳥の目から反応を見よう。選択が出なければおにぎりの後まで戻って走る。"
+      ],
+      "guard": "seen163+179244:True",
+      "visit": "seen163+242864"
+    },
+    "focus": {
+      "menu": "seen200+116674",
+      "pick": 0,
+      "title": [
+        "路上的人偶",
+        "The doll on the road",
+        "道に置かれた人形"
+      ],
+      "hint": [
+        "DREAM篇7月20日放下人偶试着集中精神。AIR篇同日听到引擎声时留意人偶。23日往人还会再想到这次尝试。",
+        "Set the doll down to concentrate on July 20 in DREAM. In AIR that day, watch the doll when the engine sounds. Yukito also recalls the attempt on the 23rd in DREAM.",
+        "DREAM編の7月20日は人形を置いて集中する。AIR編の同じ日にエンジン音がしたら人形に注目。DREAM編の23日にも再挑戦の話が出る。"
+      ],
+      "guard": "seen203+54340:False",
+      "visit": "seen203+150904"
+    },
+    "strength": {
+      "menu": "seen210+15394",
+      "pick": 1,
+      "title": [
+        "小鸟眼里的力气表演",
+        "A bird’s view of the workout",
+        "鳥から見た力自慢"
+      ],
+      "hint": [
+        "DREAM篇7月21日向主妇展示臂力。AIR篇同日留意小鸟看到男人姿势变化时的反应。口头保证会略过这段。",
+        "Demonstrate your strength to the housewife on July 21 in DREAM. Watch the bird react to the man’s sudden change of posture in AIR that day. Giving only your word skips the demonstration.",
+        "DREAM編の7月21日に主婦の前で力自慢をする。AIR編の同じ日、急に姿勢を変える男を見た鳥の反応に注目。口で請け合うだけだと実演はない。"
+      ],
+      "guard": "seen203+147344:True",
+      "visit": "seen203+150904"
+    }
+  },
+  "routes": [
+    "misuzu",
+    "kano",
+    "minagi"
+  ],
+  "transitions": {
+    "gate/seen260+1196/0": [
+      {
+        "enter": "minagi",
+        "miss": [
+          "kano"
+        ]
+      },
+      {
+        "enter": "kano",
+        "miss": [
+          "minagi"
+        ]
+      }
+    ],
+    "seen230+317108": [
+      {
+        "miss": [
+          "misuzu"
+        ]
+      },
+      {
+        "enter": "misuzu"
+      }
+    ]
+  }
+}

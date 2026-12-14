@@ -1,0 +1,578 @@
+{
+  "seen050+121510": [
+    {
+      "lose": [],
+      "risk": [
+        "ayu"
+      ]
+    },
+    {
+      "lose": [],
+      "risk": []
+    }
+  ],
+  "seen050+132606": [
+    {
+      "lose": [],
+      "risk": []
+    },
+    {
+      "lose": [],
+      "risk": [
+        "ayu"
+      ]
+    }
+  ],
+  "seen050+141334": [
+    {
+      "lose": [],
+      "risk": []
+    },
+    {
+      "lose": [],
+      "risk": [
+        "ayu"
+      ]
+    }
+  ],
+  "seen080+156498": [
+    {
+      "lose": [],
+      "risk": []
+    },
+    {
+      "lose": [],
+      "risk": [
+        "ayu"
+      ]
+    }
+  ],
+  "seen080+205946": [
+    {
+      "lose": [],
+      "risk": []
+    },
+    {
+      "lose": [],
+      "risk": [
+        "ayu"
+      ]
+    }
+  ],
+  "seen090+224514": [
+    {
+      "lose": [],
+      "risk": []
+    },
+    {
+      "lose": [],
+      "risk": [
+        "ayu"
+      ]
+    }
+  ],
+  "seen090+238408": [
+    {
+      "lose": [],
+      "risk": []
+    },
+    {
+      "lose": [],
+      "risk": [
+        "ayu"
+      ]
+    }
+  ],
+  "seen110+107814": [
+    {
+      "lose": [],
+      "risk": []
+    },
+    {
+      "lose": [],
+      "risk": [
+        "ayu"
+      ]
+    }
+  ],
+  "seen110+119078": [
+    {
+      "lose": [],
+      "risk": []
+    },
+    {
+      "lose": [
+        "ayu"
+      ],
+      "risk": []
+    }
+  ],
+  "seen110+173686": [
+    {
+      "lose": [
+        "shiori"
+      ],
+      "risk": []
+    },
+    {
+      "lose": [
+        "mai",
+        "sayuri"
+      ],
+      "risk": []
+    }
+  ],
+  "seen110+17372": [
+    {
+      "lose": [],
+      "risk": []
+    },
+    {
+      "lose": [
+        "shiori"
+      ],
+      "risk": []
+    }
+  ],
+  "seen110+49486": [
+    {
+      "lose": [
+        "shiori"
+      ],
+      "risk": []
+    },
+    {
+      "lose": [],
+      "risk": []
+    }
+  ],
+  "seen120+116064": [
+    {
+      "lose": [],
+      "risk": []
+    },
+    {
+      "lose": [
+        "ayu"
+      ],
+      "risk": []
+    }
+  ],
+  "seen120+137448": [
+    {
+      "lose": [],
+      "risk": []
+    },
+    {
+      "lose": [
+        "ayu"
+      ],
+      "risk": []
+    }
+  ],
+  "seen120+223352": [
+    {
+      "lose": [],
+      "risk": []
+    },
+    {
+      "lose": [
+        "mai",
+        "sayuri"
+      ],
+      "risk": []
+    }
+  ],
+  "seen120+29808": [
+    {
+      "lose": [
+        "shiori"
+      ],
+      "risk": []
+    },
+    {
+      "lose": [],
+      "risk": []
+    }
+  ],
+  "seen120+91126": [
+    {
+      "lose": [],
+      "risk": []
+    },
+    {
+      "lose": [
+        "mai",
+        "sayuri"
+      ],
+      "risk": []
+    }
+  ],
+  "seen130+107744": [
+    {
+      "lose": [],
+      "risk": []
+    },
+    {
+      "lose": [
+        "shiori"
+      ],
+      "risk": []
+    }
+  ],
+  "seen130+147994": [
+    {
+      "lose": [
+        "ayu"
+      ],
+      "risk": []
+    },
+    {
+      "lose": [],
+      "risk": []
+    }
+  ],
+  "seen130+158864": [
+    {
+      "lose": [
+        "ayu"
+      ],
+      "risk": []
+    },
+    {
+      "lose": [],
+      "risk": [
+        "makoto"
+      ]
+    }
+  ],
+  "seen130+47746": [
+    {
+      "lose": [],
+      "risk": []
+    },
+    {
+      "lose": [
+        "shiori"
+      ],
+      "risk": []
+    }
+  ],
+  "seen130+51480": [
+    {
+      "lose": [],
+      "risk": []
+    },
+    {
+      "lose": [
+        "shiori"
+      ],
+      "risk": []
+    }
+  ],
+  "seen140+171428": [
+    {
+      "lose": [
+        "ayu",
+        "makoto",
+        "nayuki"
+      ],
+      "risk": []
+    },
+    {
+      "lose": [
+        "mai",
+        "sayuri"
+      ],
+      "risk": []
+    }
+  ],
+  "seen140+206818": [
+    {
+      "lose": [],
+      "risk": [
+        "makoto"
+      ]
+    },
+    {
+      "lose": [],
+      "risk": [
+        "ayu"
+      ]
+    }
+  ],
+  "seen140+220496": [
+    {
+      "lose": [],
+      "risk": [
+        "makoto"
+      ]
+    },
+    {
+      "lose": [
+        "shiori"
+      ],
+      "risk": [
+        "ayu"
+      ]
+    }
+  ],
+  "seen140+221824": [
+    {
+      "lose": [
+        "shiori"
+      ],
+      "risk": [
+        "makoto"
+      ]
+    },
+    {
+      "lose": [],
+      "risk": [
+        "ayu",
+        "makoto"
+      ]
+    }
+  ],
+  "seen140+47686": [
+    {
+      "lose": [],
+      "risk": [
+        "makoto"
+      ]
+    },
+    {
+      "lose": [],
+      "risk": [
+        "ayu"
+      ]
+    }
+  ],
+  "seen140+81280": [
+    {
+      "lose": [],
+      "risk": []
+    },
+    {
+      "lose": [
+        "shiori"
+      ],
+      "risk": []
+    }
+  ],
+  "seen160+116530": [
+    {
+      "lose": [
+        "ayu",
+        "nayuki"
+      ],
+      "risk": []
+    },
+    {
+      "lose": [
+        "shiori"
+      ],
+      "risk": []
+    }
+  ],
+  "seen160+213314": [
+    {
+      "lose": [],
+      "risk": []
+    },
+    {
+      "lose": [
+        "ayu"
+      ],
+      "risk": []
+    }
+  ],
+  "seen166+37308": [
+    {
+      "lose": [
+        "makoto"
+      ],
+      "risk": []
+    },
+    {
+      "lose": [
+        "nayuki"
+      ],
+      "risk": []
+    }
+  ],
+  "seen180+141946": [
+    {
+      "lose": [],
+      "risk": []
+    },
+    {
+      "lose": [
+        "ayu",
+        "nayuki"
+      ],
+      "risk": []
+    }
+  ],
+  "seen180+183238": [
+    {
+      "lose": [],
+      "risk": [
+        "nayuki"
+      ]
+    },
+    {
+      "lose": [
+        "ayu"
+      ],
+      "risk": []
+    }
+  ],
+  "seen198+151766": [
+    {
+      "lose": [],
+      "risk": []
+    },
+    {
+      "lose": [
+        "mai",
+        "sayuri"
+      ],
+      "risk": []
+    }
+  ],
+  "seen248+107036": [
+    {
+      "lose": [
+        "mai"
+      ],
+      "risk": []
+    },
+    {
+      "lose": [
+        "sayuri"
+      ],
+      "risk": []
+    }
+  ],
+  "seen288+128970": [
+    {
+      "lose": [],
+      "risk": []
+    },
+    {
+      "lose": [
+        "mai"
+      ],
+      "risk": []
+    }
+  ],
+  "seen288+64960": [
+    {
+      "lose": [],
+      "risk": [
+        "mai"
+      ]
+    },
+    {
+      "lose": [],
+      "risk": []
+    }
+  ],
+  "seen401+140088": [
+    {
+      "lose": [],
+      "risk": []
+    },
+    {
+      "lose": [
+        "nayuki"
+      ],
+      "risk": []
+    }
+  ],
+  "seen401+39282": [
+    {
+      "lose": [],
+      "risk": []
+    },
+    {
+      "lose": [
+        "nayuki"
+      ],
+      "risk": []
+    }
+  ],
+  "seen401+40910": [
+    {
+      "lose": [
+        "nayuki"
+      ],
+      "risk": []
+    },
+    {
+      "lose": [],
+      "risk": []
+    }
+  ],
+  "seen401+94478": [
+    {
+      "lose": [],
+      "risk": []
+    },
+    {
+      "lose": [
+        "nayuki"
+      ],
+      "risk": []
+    }
+  ],
+  "seen420+107992": [
+    {
+      "lose": [],
+      "risk": []
+    },
+    {
+      "lose": [
+        "shiori"
+      ],
+      "risk": []
+    }
+  ],
+  "seen420+166492": [
+    {
+      "lose": [
+        "shiori"
+      ],
+      "risk": []
+    },
+    {
+      "lose": [],
+      "risk": []
+    }
+  ],
+  "seen420+187914": [
+    {
+      "lose": [
+        "shiori"
+      ],
+      "risk": []
+    },
+    {
+      "lose": [],
+      "risk": []
+    }
+  ],
+  "seen420+285014": [
+    {
+      "lose": [],
+      "risk": []
+    },
+    {
+      "lose": [
+        "shiori"
+      ],
+      "risk": []
+    }
+  ]
+}
