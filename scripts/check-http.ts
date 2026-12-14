@@ -71,15 +71,13 @@ function checkHead(html: string, prefix: string, path: string) {
     'image:type': 'image/png',
     'image:width': '1200',
     'image:height': '630',
-    'image:alt': og['image:alt'],
+    'image:alt': titles[0][1],
   }, url + ' OpenGraph metadata')
-  const emblem = { zh: '与团子徽记', en: 'with a Dango emblem', ja: 'とだんごのエンブレム' }[prefix]
-  assert.equal(og['image:alt'], titles[0][1] + ' ' + emblem, url + ' social image alt')
   const twitter = Object.fromEntries([...head.matchAll(/<meta name="twitter:([^"]+)" content="([^"]+)"/g)]
     .map(match => [match[1], match[2]]))
   assert.deepEqual(twitter, {
     card: 'summary_large_image', title: og.title, description: og.description,
-    image: og.image, 'image:alt': og['image:alt'],
+    image: og.image, 'image:alt': titles[0][1],
   }, url + ' Twitter card')
   assert.match(head, /<link rel="manifest" href="\/manifest\.webmanifest"/, url)
   assert.match(head, /<link rel="icon" href="\/favicon\.ico" sizes="32x32"/, url)
@@ -353,19 +351,19 @@ try {
     {
       prefix: 'zh', lang: 'zh-CN', cookie: 'en', accepted: 'ja',
       choice: '心跳☆高中', condition: '完全进入琴美线', variant: '最后就交给智代',
-      overview: '长篇视觉小说', headline: '4月20日', timeline: '发行时间线', staff: '制作人员与配音阵容',
+      overview: '故事从四月的坡道开始。', headline: '4月20日', timeline: '发行时间线', staff: '制作人员与配音阵容',
       buy: '购买 CLANNAD', credits: '原版制作人员',
     },
     {
       prefix: 'en', lang: 'en', cookie: 'ja', accepted: 'zh-CN',
       choice: 'Heartbeat ☆ High School', condition: 'Committed to Kotomi’s route', variant: 'Give Tomoyo the last shot',
-      overview: 'long-form visual novel', headline: 'April 20', timeline: 'Release timeline', staff: 'Staff &amp; cast',
+      overview: 'unfolds slowly, through ordinary spring days', headline: 'April 20', timeline: 'Release timeline', staff: 'Staff &amp; cast',
       buy: 'Where to buy CLANNAD', credits: 'Original Staff &amp; Credits',
     },
     {
       prefix: 'ja', lang: 'ja', cookie: 'zh-CN', accepted: 'en',
       choice: 'ときめき☆ハイスクール', condition: 'ことみルート確定', variant: '最後は智代に',
-      overview: '長編ビジュアルノベル', headline: '4月20日', timeline: '発売年表', staff: 'スタッフ・キャスト',
+      overview: '坂道のある町で始まる、穏やかな春の日常。', headline: '4月20日', timeline: '発売年表', staff: 'スタッフ・キャスト',
       buy: 'CLANNAD の購入', credits: '原版制作スタッフ',
     },
   ]) {

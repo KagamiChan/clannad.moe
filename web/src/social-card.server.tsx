@@ -62,24 +62,27 @@ export async function socialCard(request: Request) {
         <DangoSvg id="brand" size={50} />
         <span style={{ marginLeft: 18 }}>{site}</span>
       </div>
-      <div style={{ display: 'flex', alignItems: 'center', margin: '12px 100px 20px', color: '#326b91', fontSize: 36 }}>
-        {route && <RouteIcon routeId={route} size={48} stroke="#326b91" style={{ marginRight: 20 }} />}
-        {category}
-      </div>
-      <div style={{ marginLeft: 100, fontSize: size, lineHeight: 1.15 }}>{title}</div>
+      {category && (
+        <div style={{ display: 'flex', alignItems: 'center', margin: '12px 100px 20px', color: '#326b91', fontSize: 36 }}>
+          {route && <RouteIcon routeId={route} size={48} stroke="#326b91" style={{ marginRight: 20 }} />}
+          {category}
+        </div>
+      )}
+      <div style={{ marginLeft: 100, marginTop: category ? 0 : 58, fontSize: size, lineHeight: 1.15 }}>{title}</div>
       {subtitle && (
-        <div style={{ marginLeft: 100, marginTop: 24, maxWidth: 700, fontWeight: 400, fontSize: 28, lineHeight: 1.5, color: '#4e657a' }}>
+        <div style={{ marginLeft: 100, marginTop: 24, maxWidth: 680, fontWeight: 400, fontSize: 28, lineHeight: 1.5, color: '#4e657a' }}>
           {subtitle}
         </div>
       )}
-      <div style={{ display: 'flex', position: 'absolute', right: 64, bottom: 52, alignItems: 'flex-end' }}>
-        {/* Each silhouette rests six viewBox units above its bottom edge. */}
-        <div style={{ display: 'flex', marginBottom: 6 }}>
-          <DangoSvg id="sky" tone="sky" size={96} />
+      <div style={{ display: 'flex', position: 'absolute', right: 54, bottom: 38, width: 262, height: 196 }}>
+        <div style={{ display: 'flex', position: 'absolute', left: 0, bottom: 0 }}>
+          <DangoSvg id="sky" tone="sky" size={140} facing="right" />
         </div>
-        <DangoSvg id="sakura" size={128} />
-        <div style={{ display: 'flex', marginBottom: 12 }}>
-          <DangoSvg id="cream" tone="cream" size={64} />
+        <div style={{ display: 'flex', position: 'absolute', right: 0, bottom: 0 }}>
+          <DangoSvg id="sakura" tone="sakura" size={140} facing="left" />
+        </div>
+        <div style={{ display: 'flex', position: 'absolute', left: 80, bottom: 76 }}>
+          <DangoSvg id="cream" tone="cream" size={102} facing="left" />
         </div>
       </div>
     </div>,

@@ -42,10 +42,15 @@ export function socialCards(): Plugin {
         const caption = subtitle ? await slice(regular, subtitle) : undefined
         cards.set('/' + prefix + '/og/' + path + '.png', { category, title, subtitle, route, body, caption })
       }
-      for (const [page, [title, subtitle]] of Object.entries(editorial[locale])) {
-        await add(page, ui.ui_site_footer, page === 'home' ? 'CLANNAD' : title, subtitle)
+      for (const [page, entry] of Object.entries(editorial[locale])) {
+        await add(page, '', entry.cardTitle ?? entry.title, entry.cardSubtitle)
       }
-      await add('guide/intro', ui.ui_site_guide, ui.ui_intro, ui.ui_intro_description)
+      const [introTitle, introSubtitle] = {
+        'zh-CN': ['攻略手册', '默认防剧透的全路线流程与存档核对'],
+        en: ['CLANNAD Guide', 'Spoiler-free routes, planner & save check'],
+        ja: ['CLANNAD 攻略ガイド', 'ネタバレ防止の全ルート分岐図とセーブ確認'],
+      }[locale]
+      await add('guide/intro', '', introTitle, introSubtitle)
       for (const route of manifest.routes) {
         const title = values['route.' + route.id + '.label']
         for (const { sectionId } of route.sections) {
