@@ -59,7 +59,7 @@ export async function socialCard(request: Request) {
     }}>
       <div style={{ height: 9, backgroundImage: 'linear-gradient(90deg, #7eb8e8 0%, #9ecff4 28%, #f1ca69 56%, #f0b5c7 100%)' }} />
       <div style={{ display: 'flex', alignItems: 'center', margin: '64px 76px', fontWeight: 300, fontSize: 38, letterSpacing: 9 }}>
-        <DangoSvg id="brand" size={76} />
+        <DangoSvg id="brand" size={50} />
         <span style={{ marginLeft: 18 }}>{site}</span>
       </div>
       <div style={{ display: 'flex', alignItems: 'center', margin: '12px 100px 20px', color: '#326b91', fontSize: 36 }}>
@@ -72,15 +72,14 @@ export async function socialCard(request: Request) {
           {subtitle}
         </div>
       )}
-      <div style={{ display: 'flex', position: 'absolute', right: 68, bottom: 48, alignItems: 'flex-end', opacity: 0.8 }}>
-        <div style={{ display: 'flex', marginBottom: 18 }}>
-          <DangoSvg id="sky" tone="sky" size={112} />
+      <div style={{ display: 'flex', position: 'absolute', right: 64, bottom: 52, alignItems: 'flex-end' }}>
+        {/* Each silhouette rests six viewBox units above its bottom edge. */}
+        <div style={{ display: 'flex', marginBottom: 6 }}>
+          <DangoSvg id="sky" tone="sky" size={96} />
         </div>
-        <div style={{ display: 'flex', marginLeft: -38 }}>
-          <DangoSvg id="sakura" size={156} />
-        </div>
-        <div style={{ display: 'flex', marginLeft: -38 }}>
-          <DangoSvg id="cream" tone="cream" size={84} />
+        <DangoSvg id="sakura" size={128} />
+        <div style={{ display: 'flex', marginBottom: 12 }}>
+          <DangoSvg id="cream" tone="cream" size={64} />
         </div>
       </div>
     </div>,

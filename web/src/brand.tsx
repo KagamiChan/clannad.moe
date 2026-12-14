@@ -61,61 +61,39 @@ export function DangoMark({ size = 22, className }: { size?: number; className?:
   return <DangoSvg id={id} size={size} className={className} />
 }
 
-const washes = {
-  sakura: { pearl: '#fffdfe', middle: '#fde2ec', base: '#f8c6d8', rim: '#eaabc1', eyes: '#634a58' },
-  cream: { pearl: '#fffef7', middle: '#fff2c8', base: '#fbe4a7', rim: '#f3d284', eyes: '#806043' },
-  sky: { pearl: '#f7fcff', middle: '#d8eefc', base: '#bee2fa', rim: '#a7d4f2', eyes: '#49627a' },
+const dangoColors = {
+  sakura: '#f3bccd',
+  sky: '#b7dbf5',
+  cream: '#f5df98',
 }
 
 export function DangoSvg({
-  id, size, className, tone = 'sakura',
+  id, size, className, tone = 'sakura', facing = 'right',
 }: {
   id: string
   size: number
   className?: string
-  tone?: keyof typeof washes
+  tone?: keyof typeof dangoColors
+  facing?: 'right' | 'left'
 }) {
-  const wash = washes[tone]
-  const pearlId = `dango-pearl-${id}`
-  const sunId = `dango-sun-${id}`
-  const blushId = `dango-blush-${id}`
   return (
     <svg
+      id={`dango-${id}`}
       width={size}
       height={size}
-      viewBox="0 0 28 28"
+      viewBox="0 0 32 32"
       aria-hidden="true"
       className={cn('shrink-0', className)}
     >
-      <defs>
-        <radialGradient id={pearlId} cx="50%" cy="48%" r="56%" fx="33%" fy="24%">
-          <stop offset="0%" stopColor={wash.pearl} />
-          <stop offset="50%" stopColor={wash.middle} />
-          <stop offset="82%" stopColor={wash.base} />
-          <stop offset="100%" stopColor={wash.rim} />
-        </radialGradient>
-        <radialGradient id={sunId}>
-          <stop offset="0%" stopColor="#fff8e2" stopOpacity="0.55" />
-          <stop offset="100%" stopColor="#fff8e2" stopOpacity="0" />
-        </radialGradient>
-        <radialGradient id={blushId}>
-          <stop offset="0%" stopColor="#f29ab6" stopOpacity="0.5" />
-          <stop offset="100%" stopColor="#f29ab6" stopOpacity="0" />
-        </radialGradient>
-      </defs>
-      <ellipse cx="14" cy="22.6" rx="10.5" ry="1.7" fill="#c78fa4" opacity="0.14" />
-      <path
-        d="M3 17.4C3 11.5 7.7 6.5 14 6.5S25 11.5 25 17.4C25 21.9 20.7 23 14 23S3 21.9 3 17.4Z"
-        fill={`url(#${pearlId})`}
-      />
-      <ellipse cx="10.6" cy="10.7" rx="4.6" ry="2.7" transform="rotate(-25 10.6 10.7)" fill={`url(#${sunId})`} />
-      <g fill={`url(#${blushId})`}>
-        <ellipse cx="7.9" cy="17.2" rx="2.9" ry="1.9" />
-        <ellipse cx="20.1" cy="17.2" rx="2.9" ry="1.9" />
-      </g>
-      <g fill={wash.eyes} opacity="0.85">
-        <rect x="10.325" y="12" width="1.35" height="5" rx="0.675" />
-        <rect x="16.325" y="12" width="1.35" height="5" rx="0.675" />
+      <g transform={facing === 'left' ? 'translate(32 0) scale(-1 1)' : undefined}>
+        <path
+          d="M3 21.2C3 14.6 8.8 6 17.2 6C24.6 6 29 13.4 29 20.8C29 25.4 25.1 26 17 26C8.2 26 3 25.8 3 21.2Z"
+          fill={dangoColors[tone]}
+        />
+        <g stroke="#4e3d42" strokeLinecap="round">
+          <path d="M18.2 13.9v3.4" strokeWidth="1.45" />
+          <path d="M23.2 14.1v3" strokeWidth="1.3" />
+        </g>
       </g>
     </svg>
   )

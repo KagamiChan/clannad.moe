@@ -8,7 +8,7 @@ const locales = { zh: 'zh-CN', en: 'en', ja: 'ja' } satisfies Record<LangKey, st
 const keys = Object.keys(locales) as LangKey[]
 const chapterIds = manifest.routes.flatMap(route => route.sections.map(section => section.sectionId))
 const publicAssets = [
-  '/offline.html', '/manifest.webmanifest', '/favicon.svg', '/apple-touch-icon.png',
+  '/offline.html', '/manifest.webmanifest', '/favicon.svg', '/favicon.ico', '/apple-touch-icon.png',
   '/icon-192.png', '/icon-512.png', '/icon-maskable-192.png', '/icon-maskable-512.png',
 ]
 const workerSource = new URL('./service-worker.js', import.meta.url)
