@@ -4,6 +4,9 @@ import { cn } from '@/lib/utils'
 import { Button } from './button'
 
 export interface SideSheetProps extends React.HTMLAttributes<HTMLElement> {
+  ref?: React.Ref<HTMLElement>
+  bodyRef?: React.Ref<HTMLDivElement>
+  flush?: boolean
   label: string
   closeLabel: string
   onClose: () => void
@@ -14,6 +17,9 @@ export interface SideSheetProps extends React.HTMLAttributes<HTMLElement> {
  * inspect node details or progress while still panning and clicking the chart.
  */
 export function SideSheet({
+  ref,
+  bodyRef,
+  flush,
   label,
   closeLabel,
   onClose,
@@ -22,6 +28,7 @@ export function SideSheet({
   ...props
 }: SideSheetProps) {
   const sheet = React.useRef<HTMLElement>(null)
+  React.useImperativeHandle(ref, () => sheet.current!, [])
   React.useLayoutEffect(() => {
     const opener = document.activeElement
     const element = sheet.current!
@@ -38,7 +45,7 @@ export function SideSheet({
       aria-modal="false"
       aria-label={label}
       className={cn(
-        'drawer fixed right-0 top-[56px] bottom-0 z-[10] flex w-[min(384px,94vw)] flex-col border-l border-[var(--border-soft)] bg-white/98 leading-[1.65] shadow-[-10px_0_32px_rgba(27,43,58,0.09)] backdrop-blur-md min-[761px]:w-[min(372px,34vw)] guide-mobile:top-auto guide-mobile:max-h-[58dvh] guide-mobile:w-full guide-mobile:rounded-t-2xl guide-mobile:border-t guide-mobile:border-l-0 guide-mobile:border-t-[var(--border-strong)] guide-mobile:shadow-[0_-10px_30px_rgba(27,43,58,0.14)]',
+        'drawer row-start-3 col-start-[-2] z-(--z-sheet) flex min-h-0 flex-col border-l border-[var(--border-soft)] bg-white/98 leading-[1.65] shadow-[-10px_0_32px_rgba(27,43,58,0.09)] backdrop-blur-md guide-desktop:w-[min(372px,34vw)] guide-mobile:fixed guide-mobile:inset-x-0 guide-mobile:bottom-0 guide-mobile:max-h-[58dvh] guide-mobile:w-full guide-mobile:rounded-t-2xl guide-mobile:border-t guide-mobile:border-l-0 guide-mobile:border-t-[var(--border-strong)] guide-mobile:shadow-[0_-10px_30px_rgba(27,43,58,0.14)]',
         className,
       )}
       {...props}
@@ -47,7 +54,12 @@ export function SideSheet({
         <span className="h-1 w-10 rounded-full bg-[#c5d3e0]" />
       </div>
       <SheetHeader label={label} closeLabel={closeLabel} onClose={onClose} />
-      <div className="min-h-0 flex-1 overflow-auto overscroll-contain px-5 [&:not(:has(>.companion-panel))]:pt-3 pb-8 guide-mobile:px-3">{children}</div>
+      <div ref={bodyRef} className={cn(
+        'min-h-0 flex-1 overflow-auto overscroll-contain px-5 pb-8 guide-mobile:px-3',
+        !flush && 'pt-3',
+      )}>
+        {children}
+      </div>
     </aside>
   )
 }

@@ -66,10 +66,6 @@ export function ProgressPanel({
   const locale = { locale: lang }
   const colon = lang === 'en' ? ': ' : '：'
   const lastSync = useAtomValue(lastSaveSyncAtom)
-  const panel = useRef<HTMLDivElement>(null)
-  useEffect(() => {
-    panel.current?.parentElement?.scrollTo(0, 0)
-  }, [target, tab])
   const [draft, setDraft] = useState<string>()
   const orbInputId = useId()
   const [dragging, setDragging] = useState(false)
@@ -90,7 +86,6 @@ export function ProgressPanel({
     <Tabs
       value={tab}
       onValueChange={value => onTabChange(value as CompanionTab)}
-      ref={panel}
       className={cn(
         'companion-panel flex min-h-full min-w-0 flex-col gap-2 pt-2 text-[0.84rem] guide-mobile:gap-1 guide-mobile:pt-0 transition-colors',
         dragging && 'rounded-xl ring-2 ring-[var(--accent-gold)] ring-offset-2',

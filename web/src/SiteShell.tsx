@@ -23,17 +23,17 @@ export function SiteHeader({ lang, menu }: { lang: Lang; menu?: ReactNode }) {
   const params = { lang: LANG_KEY[lang] }
   const locale = { locale: lang }
   return (
-    <header className="site-header sticky top-0 z-[4] col-span-full flex flex-wrap items-center gap-x-2 border-b border-[var(--border-soft)] bg-[var(--bg-mast)] px-2 shadow-[0_1px_8px_rgba(27,43,58,0.05)] backdrop-blur-md min-[960px]:h-12 min-[960px]:flex-nowrap min-[960px]:gap-x-6 min-[960px]:px-4">
+    <header className="site-header sticky top-0 z-(--z-header) col-span-full flex flex-wrap items-center gap-x-2 border-b border-[var(--border-soft)] bg-[var(--bg-mast)] px-2 shadow-[0_1px_8px_rgba(27,43,58,0.05)] backdrop-blur-md guide-wide:h-12 guide-wide:flex-nowrap guide-wide:gap-x-6 guide-wide:px-4">
       <div className="spring-hairline absolute inset-x-0 top-0 h-[2px]" aria-hidden="true" />
-      <div className="w-8 min-[960px]:hidden">{menu}</div>
+      <div className="w-8 guide-wide:hidden">{menu}</div>
       <Link to="/$lang/" params={params} activeOptions={{ exact: true }}
         aria-label={m.ui_site_home({}, locale)}
-        className="site-brand brand flex h-12 shrink-0 items-center text-[var(--ink-primary)] no-underline min-[960px]:h-full">
-        <BrandWordmark className="hidden min-[960px]:inline-flex" />
-        <BrandWordmark compact className="min-[960px]:hidden" />
+        className="site-brand brand flex h-12 shrink-0 items-center text-[var(--ink-primary)] no-underline guide-wide:h-full">
+        <BrandWordmark className="hidden guide-wide:inline-flex" />
+        <BrandWordmark compact className="guide-wide:hidden" />
       </Link>
       <nav aria-label={m.ui_site_nav({}, locale)}
-        className="order-last flex h-8 w-full items-center justify-evenly whitespace-nowrap border-t border-[var(--border-soft)] min-[960px]:order-none min-[960px]:h-full min-[960px]:w-auto min-[960px]:gap-1.5 min-[960px]:border-t-0">
+        className="order-last flex h-8 w-full items-center justify-evenly whitespace-nowrap border-t border-[var(--border-soft)] guide-wide:order-none guide-wide:h-full guide-wide:w-auto guide-wide:gap-1.5 guide-wide:border-t-0">
         <Link to="/$lang/guide/intro" params={params} className={navLink} aria-current={guide ? 'page' : undefined}>
           {m.ui_site_guide({}, locale)}
         </Link>
@@ -51,7 +51,7 @@ export function SiteHeader({ lang, menu }: { lang: Lang; menu?: ReactNode }) {
         </Link>
       </nav>
       <div className="ml-auto">
-        <LocaleSwitcher lang={lang} compact={false} />
+        <LocaleSwitcher lang={lang} />
       </div>
     </header>
   )

@@ -1376,6 +1376,10 @@ if (messageCatalogs.size === LANGS.length) {
     'web/src/i18n.ts',
     'web/src/chart.tsx',
     'web/src/Guide.tsx',
+    'web/src/guide-masthead.tsx',
+    'web/src/route-sidebar.tsx',
+    'web/src/chapter-header.tsx',
+    'web/src/mobile-companion-bar.tsx',
     ...fs
       .readdirSync(path.join(ROOT, 'web/src/routes'), { recursive: true })
       .map((entry) => 'web/src/routes/' + String(entry).replace(/\\/g, '/'))

@@ -102,6 +102,7 @@ export function Chart({
   data,
   focus,
   focusSeq = 0,
+  bottomSheet,
   mode = 'jump',
   zoom,
   onZoomChange,
@@ -121,6 +122,7 @@ export function Chart({
   data: Section
   focus: string
   focusSeq?: number
+  bottomSheet?: HTMLElement | null
   mode?: 'jump' | 'select'
   zoom: number
   onZoomChange: (next: number) => void
@@ -288,11 +290,10 @@ export function Chart({
     } : null
   }, [focus, focusSeq, mode, lang, firstNode])
 
-  function visibleHeight(element: HTMLElement) {
-    const drawer = element.closest('.app')?.querySelector('.drawer')
-    if (!drawer || !matchMedia('(max-width: 760px)').matches) return element.clientHeight
-    return Math.max(0, drawer.getBoundingClientRect().top - element.getBoundingClientRect().top)
-  }
+  const visibleHeight = useCallback((element: HTMLElement) => {
+    if (!bottomSheet) return element.clientHeight
+    return Math.max(0, bottomSheet.getBoundingClientRect().top - element.getBoundingClientRect().top)
+  }, [bottomSheet])
 
   function changeZoom(next: number) {
     const el = pane.current
@@ -330,25 +331,12 @@ export function Chart({
     const frame = requestAnimationFrame(center)
     const observer = new ResizeObserver(center)
     observer.observe(el)
-    const app = el.closest('.app')
-    let drawer: Element | null = null
-    const observeSheet = () => {
-      const current = app?.querySelector('.drawer') ?? null
-      if (current === drawer) return
-      if (drawer) observer.unobserve(drawer)
-      drawer = current
-      if (drawer) observer.observe(drawer)
-      center()
-    }
-    observeSheet()
-    const sheets = new MutationObserver(observeSheet)
-    if (app) sheets.observe(app, { childList: true })
+    if (bottomSheet) observer.observe(bottomSheet)
     return () => {
       cancelAnimationFrame(frame)
-      sheets.disconnect()
       observer.disconnect()
     }
-  }, [layout, zoom, embedded, focus, focusSeq, mode, lang])
+  }, [layout, zoom, embedded, focus, focusSeq, mode, lang, bottomSheet, visibleHeight])
 
   useLayoutEffect(() => {
     if (embedded) return
@@ -379,14 +367,13 @@ export function Chart({
     element.addEventListener('scroll', onScroll, { passive: true })
     const observer = new ResizeObserver(onScroll)
     observer.observe(element)
-    const drawer = element.closest('.app')?.querySelector('.drawer')
-    if (drawer) observer.observe(drawer)
+    if (bottomSheet) observer.observe(bottomSheet)
     return () => {
       cancelAnimationFrame(frame)
       element.removeEventListener('scroll', onScroll)
       observer.disconnect()
     }
-  }, [layout, zoom, embedded, focus])
+  }, [layout, zoom, embedded, focus, bottomSheet, visibleHeight])
 
   const focusMinimap = (clientX: number, clientY: number) => {
     const svg = minimap.current
