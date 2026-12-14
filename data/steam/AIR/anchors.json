@@ -1,0 +1,3510 @@
+{
+  "seen163+9072": {
+    "build": 25389580,
+    "date": "07-16",
+    "options": [
+      [
+        "跟上女孩子",
+        "Follow the girl",
+        "女の子を追う"
+      ],
+      [
+        "站着不动",
+        "Stay still",
+        "じっとしている"
+      ]
+    ],
+    "promptOffsets": [
+      8976
+    ],
+    "prompt": [
+      null,
+      null,
+      null
+    ],
+    "promptGap": "omitted",
+    "promptDigests": [
+      "0299ab9f21bed42ba99e71240a2419f42bf99b16af086a9d7d4ab1ffdae90b12"
+    ]
+  },
+  "seen163+68600": {
+    "build": 25389580,
+    "date": "07-17",
+    "options": [
+      [
+        "战斗",
+        "Fight",
+        "戦う"
+      ],
+      [
+        "防御",
+        "Defend",
+        "防御"
+      ],
+      [
+        "逃跑",
+        "Run",
+        "逃げ出す"
+      ]
+    ],
+    "promptOffsets": [
+      68536
+    ],
+    "prompt": [
+      null,
+      null,
+      null
+    ],
+    "promptGap": "omitted",
+    "promptDigests": [
+      "c5983d41324909a8e410114eaff7d9c722149063989d86e288269bca53675056"
+    ]
+  },
+  "seen163+242864": {
+    "build": 25389580,
+    "date": "07-19",
+    "options": [
+      [
+        "跟着男人走",
+        "Go with the man",
+        "男についてゆく"
+      ],
+      [
+        "跟着观铃走",
+        "Go with Misuzu",
+        "みすずについてゆく"
+      ]
+    ],
+    "promptOffsets": [
+      242714
+    ],
+    "prompt": [
+      null,
+      null,
+      null
+    ],
+    "promptGap": "omitted",
+    "promptDigests": [
+      "612dbecd46e58200e38290a2e4d43983933bd09df2fc42a6bf252156877c5b5c"
+    ]
+  },
+  "seen163+245570": {
+    "build": 25389580,
+    "date": "07-19",
+    "options": [
+      [
+        "进去看看",
+        "Try going in",
+        "中に入ってみる"
+      ],
+      [
+        "继续等待",
+        "Keep waiting",
+        "待ち続ける"
+      ]
+    ],
+    "promptOffsets": [
+      245484
+    ],
+    "prompt": [
+      null,
+      null,
+      null
+    ],
+    "promptGap": "omitted",
+    "promptDigests": [
+      "219a72ba8cf15e38562ec3e04dc43a67e406d49b55f8cc5870b4921036b81258"
+    ]
+  },
+  "seen163+315372": {
+    "build": 25389580,
+    "date": "07-19",
+    "options": [
+      [
+        "出去",
+        "Go outside",
+        "外にでる"
+      ],
+      [
+        "休息",
+        "Rest",
+        "休む"
+      ]
+    ],
+    "promptOffsets": [
+      315232
+    ],
+    "prompt": [
+      null,
+      null,
+      null
+    ],
+    "promptGap": "omitted",
+    "promptDigests": [
+      "ec60715af97a021c4ca759d1f82556f8a2e217903514cf3304bcca326efa60a0"
+    ]
+  },
+  "seen163+322080": {
+    "build": 25389580,
+    "date": "07-19",
+    "options": [
+      [
+        "战斗",
+        "Fight",
+        "戦う"
+      ],
+      [
+        "防御",
+        "Defend",
+        "防御"
+      ],
+      [
+        "逃跑",
+        "Run",
+        "逃げ出す"
+      ]
+    ],
+    "promptOffsets": [
+      322016
+    ],
+    "prompt": [
+      null,
+      null,
+      null
+    ],
+    "promptGap": "omitted",
+    "promptDigests": [
+      "3fb5d655abcb371526a7cbc18dcd9cda504f5587e46bf71c78c3409071f11967"
+    ]
+  },
+  "seen170+28458": {
+    "build": 25389580,
+    "date": "07-18",
+    "options": [
+      [
+        "想想别的办法",
+        "Try something else",
+        "別の手を考える"
+      ],
+      [
+        "继续寻找人偶",
+        "Look for the doll",
+        "人形を探し歩く"
+      ]
+    ],
+    "promptOffsets": [
+      28256
+    ],
+    "prompt": [
+      null,
+      null,
+      null
+    ],
+    "promptGap": "omitted",
+    "promptDigests": [
+      "081975db2258c24c431f22dd61351258d4e857f556793d21d9e1f29e887abdf7"
+    ]
+  },
+  "seen170+49474": {
+    "build": 25389580,
+    "date": "07-18",
+    "options": [
+      [
+        "走开",
+        "Start walking",
+        "歩き出す"
+      ],
+      [
+        "跑开",
+        "Start running",
+        "走り出す"
+      ]
+    ],
+    "promptOffsets": [
+      49180
+    ],
+    "prompt": [
+      null,
+      null,
+      null
+    ],
+    "promptGap": "omitted",
+    "promptDigests": [
+      "5a19898d93eaebe95b13a7ae69047cbe015379e5ffd48063068619a5222dce4f"
+    ]
+  },
+  "seen170+81448": {
+    "build": 25389580,
+    "date": "07-18",
+    "options": [
+      [
+        "说出来",
+        "Try to explain",
+        "話してみる"
+      ],
+      [
+        "保持沉默",
+        "Keep silent",
+        "黙っておく"
+      ]
+    ],
+    "promptOffsets": [
+      81286
+    ],
+    "prompt": [
+      null,
+      null,
+      null
+    ],
+    "promptGap": "omitted",
+    "promptDigests": [
+      "dd30a04f27cbdd9700b2187b114440359c2608da301005e2e6adc80f0c109e84"
+    ]
+  },
+  "seen170+96962": {
+    "build": 25389580,
+    "date": "07-18",
+    "options": [
+      [
+        "老实回答",
+        "Tell the truth",
+        "正直に答える"
+      ],
+      [
+        "编个谎话",
+        "Lie",
+        "嘘を答える"
+      ],
+      [
+        "跑开",
+        "Start running",
+        "走り出す"
+      ]
+    ],
+    "promptOffsets": [
+      96774
+    ],
+    "prompt": [
+      null,
+      null,
+      null
+    ],
+    "promptGap": "omitted",
+    "promptDigests": [
+      "db85777ad00e81bb15afba23194a8066ce87a79986953db0e168b85fb87ae950"
+    ]
+  },
+  "seen170+112668": {
+    "build": 25389580,
+    "date": "07-18",
+    "options": [
+      [
+        "假装很痛",
+        "Act hurt",
+        "痛い振りをする"
+      ],
+      [
+        "再把疼痛转移给女孩",
+        "Transfer it onto the girl",
+        "さらに少女に移す"
+      ]
+    ],
+    "promptOffsets": [
+      112516
+    ],
+    "prompt": [
+      null,
+      null,
+      null
+    ],
+    "promptGap": "omitted",
+    "promptDigests": [
+      "f37cd2e1444ca3a6957d2afa4ca6280857a126b1c1625db3237eaeb4730b6e17"
+    ]
+  },
+  "seen170+136824": {
+    "build": 25389580,
+    "date": "07-18",
+    "options": [
+      [
+        "打一次试试",
+        "Try making a call",
+        "試しにかけてみる"
+      ],
+      [
+        "老实等着",
+        "Don't mess with it",
+        "大人しくしておく"
+      ]
+    ],
+    "promptOffsets": [
+      136696
+    ],
+    "prompt": [
+      "“这种电话还打得通吗？”",
+      "❝Does this phone work?❞",
+      "「かかるのか、こんな電話」"
+    ]
+  },
+  "seen170+151270": {
+    "build": 25389580,
+    "date": "07-18",
+    "options": [
+      [
+        "再给拉面店打个电话",
+        "Call the ramen place again",
+        "もう一度ラーメン屋に電話する"
+      ],
+      [
+        "老实等着",
+        "Be mature and wait",
+        "大人しく待っておく"
+      ]
+    ],
+    "promptOffsets": [
+      151138
+    ],
+    "prompt": [
+      null,
+      null,
+      null
+    ],
+    "promptGap": "omitted",
+    "promptDigests": [
+      "eeae581deecc5355862d69b4d93157c73920f9f98365018ab57bb397b348acbb"
+    ]
+  },
+  "seen170+159814": {
+    "build": 25389580,
+    "date": "07-18",
+    "options": [
+      [
+        "给朋友打个电话试试",
+        "Try calling a friend",
+        "友達に電話をかけてみる"
+      ],
+      [
+        "老实等着",
+        "Be mature and wait",
+        "大人しく待っておく"
+      ]
+    ],
+    "promptOffsets": [
+      151138
+    ],
+    "prompt": [
+      null,
+      null,
+      null
+    ],
+    "promptGap": "omitted",
+    "promptDigests": [
+      "eeae581deecc5355862d69b4d93157c73920f9f98365018ab57bb397b348acbb"
+    ]
+  },
+  "seen170+206732": {
+    "build": 25389580,
+    "date": "07-18",
+    "options": [
+      [
+        "老实点头",
+        "Nod obligingly",
+        "素直に頷く"
+      ],
+      [
+        "反抗一下",
+        "Try pushing back",
+        "反抗してみせる"
+      ]
+    ],
+    "promptOffsets": [
+      206492
+    ],
+    "prompt": [
+      "“对了，仓库的门还坏了，你顺便帮忙修一下吧，田渊。”",
+      "❝And the door's broke, so if you don't mind fixin' that, Tabuchi?❞",
+      "「ついでに戸が壊れてるから、直したってや、田淵さん」"
+    ]
+  },
+  "seen170+230136": {
+    "build": 25389580,
+    "date": "07-18",
+    "options": [
+      [
+        "搪塞过去",
+        "Play it off",
+        "ごまかす"
+      ],
+      [
+        "老实回答",
+        "Tell the truth",
+        "正直に答える"
+      ]
+    ],
+    "promptOffsets": [
+      230046
+    ],
+    "prompt": [
+      null,
+      null,
+      null
+    ],
+    "promptGap": "omitted",
+    "promptDigests": [
+      "43866a96e732636e5b67186158c20f92c0230c77a1adbf07687332c12d9f4f34"
+    ]
+  },
+  "seen170+256524": {
+    "build": 25389580,
+    "date": "07-18",
+    "options": [
+      [
+        "能喝",
+        "Drink",
+        "飲める"
+      ],
+      [
+        "不能喝",
+        "Don't drink",
+        "飲めない"
+      ]
+    ],
+    "promptOffsets": [
+      256330
+    ],
+    "prompt": [
+      "“但你是成年男子就没事了。能喝的吧？”",
+      "❝But yer a grown man. You can stomach a drink or two, right?❞",
+      "「でもあんたは大人の男や。飲めるわな？」"
+    ]
+  },
+  "seen170+259766": {
+    "build": 25389580,
+    "date": "07-18",
+    "options": [
+      [
+        "请务必",
+        "Yes, please",
+        "お願いします"
+      ],
+      [
+        "别开玩笑了",
+        "Stop joking around",
+        "冗談じゃない"
+      ]
+    ],
+    "promptOffsets": [
+      259562
+    ],
+    "prompt": [
+      null,
+      null,
+      null
+    ],
+    "promptGap": "omitted",
+    "promptDigests": [
+      "4f76617cbb1a20dae4a56f9c2af0572698394e5c34c50b06267a03e501823237"
+    ]
+  },
+  "seen170+266408": {
+    "build": 25389580,
+    "date": "07-18",
+    "options": [
+      [
+        "倒在地上",
+        "Collapse",
+        "ぶっ倒れる"
+      ],
+      [
+        "纠缠晴子",
+        "Pick a fight with Haruko",
+        "晴子に絡む"
+      ]
+    ],
+    "promptOffsets": [
+      266262
+    ],
+    "prompt": [
+      null,
+      null,
+      null
+    ],
+    "promptGap": "omitted",
+    "promptDigests": [
+      "fd5e949db05d6c154b1b97d5ea292cc180dc9cdf25bfaa3c2f355d23cc1f02d2"
+    ]
+  },
+  "seen190+5614": {
+    "build": 25389580,
+    "date": "07-19",
+    "options": [
+      [
+        "再试一次",
+        "Try again",
+        "リトライ"
+      ],
+      [
+        "放弃",
+        "Give up",
+        "ギブアップ"
+      ]
+    ],
+    "promptOffsets": [
+      5534
+    ],
+    "prompt": [
+      null,
+      null,
+      null
+    ],
+    "promptGap": "omitted",
+    "promptDigests": [
+      "8bd61de5fdacf2114b8006d799c2dd00f20c990c320f519beb377d7c4e3b24a5"
+    ]
+  },
+  "seen190+44446": {
+    "build": 25389580,
+    "date": "07-19",
+    "options": [
+      [
+        "顺着原路往回走",
+        "Go back to the road",
+        "道を戻る"
+      ],
+      [
+        "进到学校里去",
+        "Go into the school",
+        "学校の中に入る"
+      ]
+    ],
+    "promptOffsets": [
+      44272
+    ],
+    "prompt": [
+      null,
+      null,
+      null
+    ],
+    "promptGap": "omitted",
+    "promptDigests": [
+      "afabcde6fce1d1c41692a507ddbf4f07226182c44af9f3bacc8744aa754c10ca"
+    ]
+  },
+  "seen190+52190": {
+    "build": 25389580,
+    "date": "07-19",
+    "options": [
+      [
+        "装作若无其事",
+        "Act like it's nothing",
+        "なんでもない振りをする"
+      ],
+      [
+        "央求他们",
+        "Pester them",
+        "せがむ"
+      ]
+    ],
+    "promptOffsets": [
+      52096
+    ],
+    "prompt": [
+      null,
+      null,
+      null
+    ],
+    "promptGap": "omitted",
+    "promptDigests": [
+      "71958dee2bc71537251ab22c4a0713282d8ff14ddbd490015fa2a05b4b21ff91"
+    ]
+  },
+  "seen190+102110": {
+    "build": 25389580,
+    "date": "07-19",
+    "options": [
+      [
+        "橱柜",
+        "The cabinets",
+        "戸棚"
+      ],
+      [
+        "餐桌",
+        "The counter",
+        "食卓"
+      ],
+      [
+        "冰箱",
+        "The refrigerator",
+        "冷蔵庫"
+      ]
+    ],
+    "promptOffsets": [
+      102036
+    ],
+    "prompt": [
+      null,
+      null,
+      null
+    ],
+    "promptGap": "omitted",
+    "promptDigests": [
+      "956b78a9b57cce29022b6f5bae8c479ae104b32e0a03a1f4b1faeb23750e570f"
+    ]
+  },
+  "seen190+131730": {
+    "build": 25389580,
+    "date": "07-19",
+    "options": [
+      [
+        "不理她",
+        "Ignore her",
+        "無視する"
+      ],
+      [
+        "认真回答",
+        "Give a serious answer",
+        "まともに答える"
+      ]
+    ],
+    "promptOffsets": [
+      131538
+    ],
+    "prompt": [
+      null,
+      null,
+      null
+    ],
+    "promptGap": "omitted",
+    "promptDigests": [
+      "c34141bffc860ea45710d8c749f1da02b965bae250a12795dffc235358e6a310"
+    ]
+  },
+  "seen190+147776": {
+    "build": 25389580,
+    "date": "07-19",
+    "options": [
+      [
+        "帮忙",
+        "Help out",
+        "手伝う"
+      ],
+      [
+        "拒绝",
+        "Refuse",
+        "断る"
+      ]
+    ],
+    "promptOffsets": [
+      147696
+    ],
+    "prompt": [
+      null,
+      null,
+      null
+    ],
+    "promptGap": "omitted",
+    "promptDigests": [
+      "5ce88a8f2b918054212109b013873a6cf9544ccb14cf458f9e637389aa276b9b"
+    ]
+  },
+  "seen190+152814": {
+    "build": 25389580,
+    "date": "07-19",
+    "options": [
+      [
+        "“真可爱。”",
+        "❝Yeah, he's cute.❞",
+        "「かわいいな」"
+      ],
+      [
+        "“超可爱。”",
+        "❝He's real cute.❞",
+        "「激プリチーだな」"
+      ],
+      [
+        "“不可爱。”",
+        "❝No, he's not that cute.❞",
+        "「かわいくない」"
+      ]
+    ],
+    "promptOffsets": [
+      152656
+    ],
+    "prompt": [
+      "“往人肯定也觉得可爱吧。”",
+      "❝You think he's cute too, right, Yukito?❞",
+      "「往人さんも、かわいいって思うよね」"
+    ]
+  },
+  "seen190+180382": {
+    "build": 25389580,
+    "date": "07-19",
+    "options": [
+      [
+        "表演",
+        "Show them",
+        "見せる"
+      ],
+      [
+        "不表演",
+        "Don't show them",
+        "見せない"
+      ]
+    ],
+    "promptOffsets": [
+      180302
+    ],
+    "prompt": [
+      null,
+      null,
+      null
+    ],
+    "promptGap": "omitted",
+    "promptDigests": [
+      "545f483d2b2324df5cb796f6a7adbf8177677896712ddb4d05890f1b3bf2a980"
+    ]
+  },
+  "seen190+183028": {
+    "build": 25389580,
+    "date": "07-19",
+    "options": [
+      [
+        "听",
+        "Ask for the story",
+        "聞く"
+      ],
+      [
+        "不听",
+        "Don't ask",
+        "聞かない"
+      ]
+    ],
+    "promptOffsets": [
+      182914
+    ],
+    "prompt": [
+      null,
+      null,
+      null
+    ],
+    "promptGap": "omitted",
+    "promptDigests": [
+      "8c9c2fe896ad510767e8a7d5d0176d1048021ef22f376107f0204b950c6f28d4"
+    ]
+  },
+  "seen190+208084": {
+    "build": 25389580,
+    "date": "07-19",
+    "options": [
+      [
+        "是吗……",
+        "Alright then...",
+        "そっか…"
+      ],
+      [
+        "什么样的惩罚",
+        "What do you mean by punishments?",
+        "お仕置きってなんだ"
+      ]
+    ],
+    "promptOffsets": [
+      207868
+    ],
+    "prompt": [
+      null,
+      null,
+      null
+    ],
+    "promptGap": "omitted",
+    "promptDigests": [
+      "09574400db3f272d2bf0abf7ccb54f3fc175861272058f14dea11b67b5fab3c8"
+    ]
+  },
+  "seen200+21408": {
+    "build": 25389580,
+    "date": "07-20",
+    "options": [
+      [
+        "面包",
+        "Bread",
+        "パン"
+      ],
+      [
+        "粗点心",
+        "Candy",
+        "駄菓子"
+      ],
+      [
+        "跳绳",
+        "Jump Rope",
+        "なわとび"
+      ]
+    ],
+    "promptOffsets": [
+      21300
+    ],
+    "prompt": [
+      null,
+      null,
+      null
+    ],
+    "promptGap": "omitted",
+    "promptDigests": [
+      "eb3b90a9a6333cc9d5ab329837f646f49d3182c35a88598b0cb832fceb809467"
+    ]
+  },
+  "seen200+55450": {
+    "build": 25389580,
+    "date": "07-20",
+    "options": [
+      [
+        "往地图上方走",
+        "Go to the top parts of the map",
+        "地図の上へ"
+      ],
+      [
+        "往地图右边走",
+        "Go to the right side of the map",
+        "地図の右へ"
+      ]
+    ],
+    "promptOffsets": [
+      55226
+    ],
+    "prompt": [
+      null,
+      null,
+      null
+    ],
+    "promptGap": "omitted",
+    "promptDigests": [
+      "ed2aecbe29cbb8e86fd449eb43373b5cc7636ae247e77fd28d0a6190baf27351"
+    ]
+  },
+  "seen200+60318": {
+    "build": 25389580,
+    "date": "07-20",
+    "options": [
+      [
+        "先试着跟它说句话",
+        "Try saying something to it",
+        "とりあえず、声をかけてみる"
+      ],
+      [
+        "觉得瘆得慌，还是别理它了",
+        "Ignore the creepy thing",
+        "気味が悪いので無視する"
+      ]
+    ],
+    "promptOffsets": [
+      60172
+    ],
+    "prompt": [
+      null,
+      null,
+      null
+    ],
+    "promptGap": "omitted",
+    "promptDigests": [
+      "e51c7e3e3b4ef3bf7a27de09cdbdc9e3c84bd210e4f9884c56f34816952d494a"
+    ]
+  },
+  "seen200+65778": {
+    "build": 25389580,
+    "date": "07-20",
+    "options": [
+      [
+        "随便做点什么卖个人情",
+        "Put it in your debt one way or another",
+        "何でもいいから恩を売っておく"
+      ],
+      [
+        "太麻烦了，不管它",
+        "Leave it be, it seems like trouble",
+        "面倒くさいので放っておく"
+      ]
+    ],
+    "promptOffsets": [
+      65698
+    ],
+    "prompt": [
+      null,
+      null,
+      null
+    ],
+    "promptGap": "omitted",
+    "promptDigests": [
+      "cf41cbe7c38e895a843ec19c720185cef7102e74f4d31277ce1ce4cc9658f0b1"
+    ]
+  },
+  "seen200+83088": {
+    "build": 25389580,
+    "date": "07-20",
+    "options": [
+      [
+        "问一下丝带的事",
+        "Ask about the bandana",
+        "バンダナのことを訊いてみる"
+      ],
+      [
+        "还是不要提了吧",
+        "Deliberately avoid the topic",
+        "あえて触れずにおく"
+      ]
+    ],
+    "promptOffsets": [
+      82912
+    ],
+    "prompt": [
+      null,
+      null,
+      null
+    ],
+    "promptGap": "omitted",
+    "promptDigests": [
+      "e925da05b937250c256cf288fd1915d7eeef8d1c679f093be4a7b12028c5f76e"
+    ]
+  },
+  "seen200+85280": {
+    "build": 25389580,
+    "date": "07-20",
+    "options": [
+      [
+        "想知道",
+        "Yeah, tell me",
+        "教えてほしいぞ"
+      ],
+      [
+        "无所谓",
+        "I don't actually care",
+        "どうでもいいぞ"
+      ]
+    ],
+    "promptOffsets": [
+      85162
+    ],
+    "prompt": [
+      null,
+      null,
+      null
+    ],
+    "promptGap": "omitted",
+    "promptDigests": [
+      "32c81d4761bc799ea9f12bbc5ab3d8ff9342b178a8f2f210b45f94e3947c0af1"
+    ]
+  },
+  "seen200+98192": {
+    "build": 25389580,
+    "date": "07-20",
+    "options": [
+      [
+        "不请",
+        "Refuse outright",
+        "おごらない"
+      ],
+      [
+        "不理她",
+        "Ignore her",
+        "無視"
+      ]
+    ],
+    "promptOffsets": [
+      98102
+    ],
+    "prompt": [
+      null,
+      null,
+      null
+    ],
+    "promptGap": "omitted",
+    "promptDigests": [
+      "b33c32aadddfc86dd8f1ff3f4a6378e117239125918ab178a7f20be7b8b65ae9"
+    ]
+  },
+  "seen200+116674": {
+    "build": 25389580,
+    "date": "07-20",
+    "options": [
+      [
+        "试试看",
+        "Give it a shot",
+        "実践してみる"
+      ],
+      [
+        "还是算了",
+        "Better not",
+        "やめておく"
+      ]
+    ],
+    "promptOffsets": [
+      116492
+    ],
+    "prompt": [
+      null,
+      null,
+      null
+    ],
+    "promptGap": "omitted",
+    "promptDigests": [
+      "278111c9fb590beaa98d381bbdd0f5c8594c3aae0bc94ddcd1c1d2bd9166a1af"
+    ]
+  },
+  "seen200+136832": {
+    "build": 25389580,
+    "date": "07-20",
+    "options": [
+      [
+        "武田商店",
+        "Takeda Mart",
+        "武田商店"
+      ],
+      [
+        "桥",
+        "Bridge",
+        "橋"
+      ]
+    ],
+    "promptOffsets": [
+      136634
+    ],
+    "prompt": [
+      "那么，要去哪里呢？从这里出发的话，武田商店和桥都很近。",
+      "So, where to next? I'm close to Takeda Mart and the bridge.",
+      "さて、どこまで出向くか。ここからだと、武田商店と橋が近い。"
+    ]
+  },
+  "seen200+156408": {
+    "build": 25389580,
+    "date": "07-20",
+    "options": [
+      [
+        "给它看人偶表演",
+        "Do the puppet show",
+        "人形芸を見せてやる"
+      ],
+      [
+        "找个理由溜走",
+        "Try to play it off and leave",
+        "ごまかしてこの場を退散する"
+      ]
+    ],
+    "promptOffsets": [
+      156300
+    ],
+    "prompt": [
+      null,
+      null,
+      null
+    ],
+    "promptGap": "omitted",
+    "promptDigests": [
+      "1cefef232ba99af69248935a4e0dba99f4559d801d08102ed238e19f5a6056eb"
+    ]
+  },
+  "seen200+177668": {
+    "build": 25389580,
+    "date": "07-20",
+    "options": [
+      [
+        "大概会的吧",
+        "I'll probably have to",
+        "たぶんそうなるだろう"
+      ],
+      [
+        "这种小镇一刻都不想多待",
+        "I want out of this town immediately",
+        "こんな町は今すぐ出ていく"
+      ]
+    ],
+    "promptOffsets": [
+      177592
+    ],
+    "prompt": [
+      null,
+      null,
+      null
+    ],
+    "promptGap": "omitted",
+    "promptDigests": [
+      "5db038207dd069d77b684a5af8ee374c99ed39078990a88a53dc220e2eebfad5"
+    ]
+  },
+  "seen200+181794": {
+    "build": 25389580,
+    "date": "07-20",
+    "options": [
+      [
+        "拒绝",
+        "Reject it",
+        "お断りだ"
+      ],
+      [
+        "考虑一下",
+        "I'll think about it",
+        "考えておく"
+      ]
+    ],
+    "promptOffsets": [
+      181714
+    ],
+    "prompt": [
+      null,
+      null,
+      null
+    ],
+    "promptGap": "omitted",
+    "promptDigests": [
+      "8e9b4c41811b0512d80d5ff572fcf59862651b90c10113024e9b7796308be8e0"
+    ]
+  },
+  "seen200+229806": {
+    "build": 25389580,
+    "date": "07-20",
+    "options": [
+      [
+        "接受介绍",
+        "Have her set something up",
+        "紹介してもらう"
+      ],
+      [
+        "拒绝",
+        "Decline",
+        "断る"
+      ]
+    ],
+    "promptOffsets": [
+      229726
+    ],
+    "prompt": [
+      null,
+      null,
+      null
+    ],
+    "promptGap": "omitted",
+    "promptDigests": [
+      "a069931b37b5dbf71e768e8a0770326e4f2c5ba7fa110aac11b71ae60cb07dbc"
+    ]
+  },
+  "seen203+1384": {
+    "build": 25389580,
+    "date": "07-20",
+    "options": [
+      [
+        "出去散步",
+        "Go out for a walk",
+        "散歩に出る"
+      ],
+      [
+        "静静等待",
+        "Sit there and wait",
+        "じっと待つ"
+      ]
+    ],
+    "promptOffsets": [
+      1266
+    ],
+    "prompt": [
+      null,
+      null,
+      null
+    ],
+    "promptGap": "omitted",
+    "promptDigests": [
+      "54b9397b90239500403cc17d4fae5f6bab0460680504474e271b7c61a6a6e778"
+    ]
+  },
+  "seen203+72298": {
+    "build": 25389580,
+    "date": "07-20",
+    "options": [
+      [
+        "回到巢里",
+        "Go back into the nest",
+        "ねぐらの中に帰る"
+      ],
+      [
+        "试着进入狭窄的小路",
+        "Try going down the narrow road",
+        "せまい道に入ってみる"
+      ]
+    ],
+    "promptOffsets": [
+      72216
+    ],
+    "prompt": [
+      null,
+      null,
+      null
+    ],
+    "promptGap": "omitted",
+    "promptDigests": [
+      "e3446539ce20d243ea93f4ff8a2f9420b7286411345438f549f56be46af9a99e"
+    ]
+  },
+  "seen203+75234": {
+    "build": 25389580,
+    "date": "07-20",
+    "options": [
+      [
+        "战斗",
+        "Fight",
+        "戦う"
+      ],
+      [
+        "防御",
+        "Defend",
+        "防御"
+      ],
+      [
+        "逃跑",
+        "Run",
+        "逃げ出す"
+      ]
+    ],
+    "promptOffsets": [
+      75130
+    ],
+    "prompt": [
+      "要战斗，还是逃跑？",
+      "It's time to fight or run away.",
+      "戦うか、逃げるか。"
+    ]
+  },
+  "seen203+76456": {
+    "build": 25389580,
+    "date": "07-20",
+    "options": [
+      [
+        "一击必杀",
+        "Go for a one﹣hit KO",
+        "一撃必殺"
+      ],
+      [
+        "绕到后面",
+        "Circle around",
+        "迂回する"
+      ],
+      [
+        "逃跑",
+        "Run",
+        "逃げ出す"
+      ]
+    ],
+    "promptOffsets": [
+      76380
+    ],
+    "prompt": [
+      null,
+      null,
+      null
+    ],
+    "promptGap": "omitted",
+    "promptDigests": [
+      "4f8271e604d88b765e1ac5ea003d370c4a8241d5d6300a9e74872b5d38a9964a"
+    ]
+  },
+  "seen203+130550": {
+    "build": 25389580,
+    "date": "07-20",
+    "options": [
+      [
+        "去弄清楚",
+        "Go and find out",
+        "確かめにいく"
+      ],
+      [
+        "留在她的身边",
+        "Stay with her",
+        "彼女のそばにいる"
+      ]
+    ],
+    "promptOffsets": [
+      130456
+    ],
+    "prompt": [
+      null,
+      null,
+      null
+    ],
+    "promptGap": "omitted",
+    "promptDigests": [
+      "2d2f2791244abc0df862d0273a62e60b3e6f992e9406270821a365398c05fef3"
+    ]
+  },
+  "seen203+150904": {
+    "build": 25389580,
+    "date": "07-21",
+    "options": [
+      [
+        "跟着男人走",
+        "Go with the man",
+        "男についてゆく"
+      ],
+      [
+        "在这里等候",
+        "Wait here",
+        "じっと待っている"
+      ]
+    ],
+    "promptOffsets": [
+      150722
+    ],
+    "prompt": [
+      null,
+      null,
+      null
+    ],
+    "promptGap": "omitted",
+    "promptDigests": [
+      "97b499bfde3d20141e205d62b2484367a223c353f186594d2c301152aeee0be6"
+    ]
+  },
+  "seen203+197560": {
+    "build": 25389580,
+    "date": "07-21",
+    "options": [
+      [
+        "夺走纸片",
+        "Seize the paper",
+        "紙切れを奪う"
+      ],
+      [
+        "保持安静",
+        "Be good",
+        "大人しくしている"
+      ]
+    ],
+    "promptOffsets": [
+      197452
+    ],
+    "prompt": [
+      null,
+      null,
+      null
+    ],
+    "promptGap": "omitted",
+    "promptDigests": [
+      "e276ab93e9efa4dd27ed863185bf194252326b9c5a012b621701d4b2a7e07fcd"
+    ]
+  },
+  "seen203+236596": {
+    "build": 25389580,
+    "date": "07-22",
+    "options": [
+      [
+        "该休息了",
+        "Go to sleep",
+        "もう休む"
+      ],
+      [
+        "再次回忆遥远的过去",
+        "Think about long﹣ago days some more",
+        "もう一度遠い日のことを考える"
+      ]
+    ],
+    "promptOffsets": [
+      236546
+    ],
+    "prompt": [
+      null,
+      null,
+      null
+    ],
+    "promptGap": "omitted",
+    "promptDigests": [
+      "c7a947012562e25bdaa1b60c4c83ef1d88a00d20d85bfa8c0f1f88bcdeb01a6c"
+    ]
+  },
+  "seen210+4398": {
+    "build": 25389580,
+    "date": "07-21",
+    "options": [
+      [
+        "买下来后送给观铃",
+        "I'll give it to you when I pay for it",
+        "買い取ったら観鈴にやる"
+      ],
+      [
+        "让我考虑一下",
+        "I'll think about giving it to you",
+        "考えておく"
+      ]
+    ],
+    "promptOffsets": [
+      4304
+    ],
+    "prompt": [
+      null,
+      null,
+      null
+    ],
+    "promptGap": "omitted",
+    "promptDigests": [
+      "fc641b5653c9c16ff7ebe1f5723ed4891f145103ca180b64c8a168fc92b6e769"
+    ]
+  },
+  "seen210+15394": {
+    "build": 25389580,
+    "date": "07-21",
+    "options": [
+      [
+        "回答说没问题",
+        "Say it's no problem at all",
+        "ばっちりだ、と答える"
+      ],
+      [
+        "展示一下自己的力气",
+        "Show off your incredible strength",
+        "力自慢なところを見せつける"
+      ]
+    ],
+    "promptOffsets": [
+      15292
+    ],
+    "prompt": [
+      null,
+      null,
+      null
+    ],
+    "promptGap": "omitted",
+    "promptDigests": [
+      "116fa66430220bb6d507af5f9ba2e36626a0850ae16caa319ec88be7adbf41d4"
+    ]
+  },
+  "seen210+30504": {
+    "build": 25389580,
+    "date": "07-21",
+    "options": [
+      [
+        "让她补充",
+        "Let her add details",
+        "書き足してもらう"
+      ],
+      [
+        "还是别了吧",
+        "Decline",
+        "遠慮する"
+      ]
+    ],
+    "promptOffsets": [
+      30264
+    ],
+    "prompt": [
+      null,
+      null,
+      null
+    ],
+    "promptGap": "omitted",
+    "promptDigests": [
+      "81ed747d2ae4c70f651837b2e1ee2495f8413df4a210357c83d64c858bf86d2f"
+    ]
+  },
+  "seen210+38530": {
+    "build": 25389580,
+    "date": "07-21",
+    "options": [
+      [
+        "自己挨家挨户走访",
+        "Visit houses on your own initiative",
+        "自力で家を回ることにする"
+      ],
+      [
+        "相信观铃",
+        "Trust Misuzu's notes",
+        "観鈴を信じる"
+      ]
+    ],
+    "promptOffsets": [
+      38414
+    ],
+    "prompt": [
+      null,
+      null,
+      null
+    ],
+    "promptGap": "omitted",
+    "promptDigests": [
+      "94a395ae7b7869a231178f5eaba91fc125a4553cdc1191f8269e13ff0020729e"
+    ]
+  },
+  "seen210+42956": {
+    "build": 25389580,
+    "date": "07-21",
+    "options": [
+      [
+        "坐上摩托车",
+        "Get on the bike",
+        "バイクに乗る"
+      ],
+      [
+        "坐上拖车",
+        "Get in the cart",
+        "リヤカーに乗る"
+      ]
+    ],
+    "promptOffsets": [
+      42770
+    ],
+    "prompt": [
+      null,
+      null,
+      null
+    ],
+    "promptGap": "omitted",
+    "promptDigests": [
+      "6f3bf771e65af2cdb25798a4289d9057514b6caccbce8d588a0a705c60ca22fe"
+    ]
+  },
+  "seen210+187066": {
+    "build": 25389580,
+    "date": "07-21",
+    "options": [
+      [
+        "没错",
+        "Yeah",
+        "その通りだ"
+      ],
+      [
+        "绝对不是",
+        "Absolutely not",
+        "断じて違う"
+      ]
+    ],
+    "promptOffsets": [
+      186940
+    ],
+    "prompt": [
+      null,
+      null,
+      null
+    ],
+    "promptGap": "omitted",
+    "promptDigests": [
+      "1228a4ed4aba890e563025ec0c15edbc7cbd3acb374da04527e0e7765a8d29d9"
+    ]
+  },
+  "seen220+15510": {
+    "build": 25389580,
+    "date": "07-22",
+    "options": [
+      [
+        "知道了",
+        "Fine, then",
+        "わかったよ"
+      ],
+      [
+        "和朋友玩吧",
+        "Hang out with your other friends",
+        "友達と遊べ"
+      ]
+    ],
+    "promptOffsets": [
+      15202
+    ],
+    "prompt": [
+      null,
+      null,
+      null
+    ],
+    "promptGap": "omitted",
+    "promptDigests": [
+      "3f68f143d2440c334cf433853396fe436127087664bca3244152a7abfd477570"
+    ]
+  },
+  "seen220+30610": {
+    "build": 25389580,
+    "date": "07-22",
+    "options": [
+      [
+        "借她胸部玩玩",
+        "See what she can do",
+        "胸を貸してやる"
+      ],
+      [
+        "反击",
+        "Push back",
+        "反撃する"
+      ]
+    ],
+    "promptOffsets": [
+      30530
+    ],
+    "prompt": [
+      null,
+      null,
+      null
+    ],
+    "promptGap": "omitted",
+    "promptDigests": [
+      "6d81aaadb084f5263f48f59c15520c962fda432eefbcaad73d11d41cb4c8d14d"
+    ]
+  },
+  "seen220+37846": {
+    "build": 25389580,
+    "date": "07-22",
+    "options": [
+      [
+        "豪爽地将她投掷出去",
+        "Throw her to the ground",
+        "豪快に投げ飛ばす"
+      ],
+      [
+        "给她最后一击",
+        "Finish her with a final blow",
+        "とどめのひと突き"
+      ]
+    ],
+    "promptOffsets": [
+      37724
+    ],
+    "prompt": [
+      null,
+      null,
+      null
+    ],
+    "promptGap": "omitted",
+    "promptDigests": [
+      "59fbad0c6869e1bbe844eacb69f34330e67d6ce37a7d7e2176e5280d1fe95e42"
+    ]
+  },
+  "seen220+47592": {
+    "build": 25389580,
+    "date": "07-22",
+    "options": [
+      [
+        "闲得要死",
+        "I don't have anything to do",
+        "ヒマを持て余している"
+      ],
+      [
+        "在等观铃",
+        "I'm waiting for Misuzu",
+        "観鈴を待っている"
+      ]
+    ],
+    "promptOffsets": [
+      47510
+    ],
+    "prompt": [
+      null,
+      null,
+      null
+    ],
+    "promptGap": "omitted",
+    "promptDigests": [
+      "8c13cdd897aedf1f084aa592a22c8924d743b86d0e7c6c27654c60c56f37b160"
+    ]
+  },
+  "seen220+64196": {
+    "build": 25389580,
+    "date": "07-22",
+    "options": [
+      [
+        "给她看人偶表演",
+        "Do the puppet show",
+        "人形芸を見せてやる"
+      ],
+      [
+        "太麻烦了，随便糊弄过去",
+        "Brush it off, it sounds like too much work",
+        "面倒なので適当にごまかす"
+      ]
+    ],
+    "promptOffsets": [
+      63970
+    ],
+    "prompt": [
+      null,
+      null,
+      null
+    ],
+    "promptGap": "omitted",
+    "promptDigests": [
+      "edfccba79e452dc660d642234668bfae78cd579d0c9931c2c7abf3170ffb7c77"
+    ]
+  },
+  "seen220+83774": {
+    "build": 25389580,
+    "date": "07-22",
+    "options": [
+      [
+        "去学校",
+        "Go to the school",
+        "学校へ"
+      ],
+      [
+        "去神尾家",
+        "Go to the Kamios' house",
+        "神尾家へ"
+      ]
+    ],
+    "promptOffsets": [
+      83632
+    ],
+    "prompt": [
+      null,
+      null,
+      null
+    ],
+    "promptGap": "omitted",
+    "promptDigests": [
+      "67052cea00886ae7893830889536e4ef9d8e636e604aa1e0e5dc2545d072c8ee"
+    ]
+  },
+  "seen220+161060": {
+    "build": 25389580,
+    "date": "07-22",
+    "options": [
+      [
+        "嗯，当然",
+        "Yeah, I would",
+        "ああ、そうする"
+      ],
+      [
+        "不，我还有事要做",
+        "Actually, I still have something to do",
+        "いや、まだ用が残っている"
+      ]
+    ],
+    "promptOffsets": [
+      160976
+    ],
+    "prompt": [
+      null,
+      null,
+      null
+    ],
+    "promptGap": "omitted",
+    "promptDigests": [
+      "a28343ffabb38b2f14fbfa8e57163adf11e2f756bea3590d488e74cd77b554cd"
+    ]
+  },
+  "seen220+181998": {
+    "build": 25389580,
+    "date": "07-22",
+    "options": [
+      [
+        "出去散步",
+        "Go out for a walk",
+        "散歩に出かける"
+      ],
+      [
+        "睡觉",
+        "Go to bed",
+        "寝てしまう"
+      ]
+    ],
+    "promptOffsets": [
+      181884
+    ],
+    "prompt": [
+      null,
+      null,
+      null
+    ],
+    "promptGap": "omitted",
+    "promptDigests": [
+      "68c7d5384749280e34eb00235ecaa0945f2af07c093bb7c48ffdb641b104bc70"
+    ]
+  },
+  "seen220+208156": {
+    "build": 25389580,
+    "date": "07-22",
+    "options": [
+      [
+        "没兴趣",
+        "I'm not into them",
+        "興味ない"
+      ],
+      [
+        "不讨厌",
+        "They're not bad",
+        "嫌いじゃない"
+      ]
+    ],
+    "promptOffsets": [
+      208066
+    ],
+    "prompt": [
+      null,
+      null,
+      null
+    ],
+    "promptGap": "omitted",
+    "promptDigests": [
+      "df158ae2b862f264fe8dc024fbcbb08602b9184af29e064126573a09184e1e17"
+    ]
+  },
+  "seen220+236156": {
+    "build": 25389580,
+    "date": "07-22",
+    "options": [
+      [
+        "出去散步",
+        "Go out for a walk",
+        "散歩に出かける"
+      ],
+      [
+        "睡觉",
+        "Go to bed",
+        "寝てしまう"
+      ]
+    ],
+    "promptOffsets": [
+      236042
+    ],
+    "prompt": [
+      null,
+      null,
+      null
+    ],
+    "promptGap": "omitted",
+    "promptDigests": [
+      "a1870e1574f3ee41ce3a9c6c66547e5d046e313243332fd04667173cb67cea02"
+    ]
+  },
+  "seen220+239686": {
+    "build": 25389580,
+    "date": "07-22",
+    "options": [
+      [
+        "差不多该回去了",
+        "Time to go home",
+        "そろそろ戻る"
+      ],
+      [
+        "再往前走走看",
+        "Go a bit further",
+        "先に進んでみる"
+      ]
+    ],
+    "promptOffsets": [
+      239040
+    ],
+    "prompt": [
+      null,
+      null,
+      null
+    ],
+    "promptGap": "omitted",
+    "promptDigests": [
+      "39d16b39b8ff76d4907068187f71a58f418d1400530bd010d0bc7c93d9ee8e43"
+    ]
+  },
+  "seen220+243102": {
+    "build": 25389580,
+    "date": "07-22",
+    "options": [
+      [
+        "逃跑",
+        "Run",
+        "逃げ出す"
+      ],
+      [
+        "观察情况",
+        "Wait to see what happens",
+        "様子を見る"
+      ]
+    ],
+    "promptOffsets": [
+      243022
+    ],
+    "prompt": [
+      null,
+      null,
+      null
+    ],
+    "promptGap": "omitted",
+    "promptDigests": [
+      "058d78e2539c68dd801ae25942c79d924264046f13d185ff439dbc41731f9d74"
+    ]
+  },
+  "seen220+281950": {
+    "build": 25389580,
+    "date": "07-22",
+    "options": [
+      [
+        "蒙混过关",
+        "Try to play it all off and run",
+        "ごまかして逃げる"
+      ],
+      [
+        "想办法解释",
+        "Try to explain somehow",
+        "どうにか説明する"
+      ]
+    ],
+    "promptOffsets": [
+      281870
+    ],
+    "prompt": [
+      null,
+      null,
+      null
+    ],
+    "promptGap": "omitted",
+    "promptDigests": [
+      "7644954de91649359cceb56bac0bd28af61805338b6f3567237608ff7f6b70d2"
+    ]
+  },
+  "seen230+11592": {
+    "build": 25389580,
+    "date": "07-23",
+    "options": [
+      [
+        "穿湿的就行",
+        "Take the wet one",
+        "濡れているのでいい"
+      ],
+      [
+        "找件别的T恤",
+        "Look for another shirt",
+        "代わりのTシャツを探す"
+      ],
+      [
+        "偏偏就要这件剑龙T恤",
+        "Borrow the stegosaurus shirt",
+        "敢えてステゴザウルスTシャツを借りる"
+      ]
+    ],
+    "promptOffsets": [
+      11488
+    ],
+    "prompt": [
+      null,
+      null,
+      null
+    ],
+    "promptGap": "omitted",
+    "promptDigests": [
+      "78033f18c73340e81b645addddce87e4912449f7336d6fea6b456bd20deb8480"
+    ]
+  },
+  "seen230+20734": {
+    "build": 25389580,
+    "date": "07-23",
+    "options": [
+      [
+        "换上湿T恤",
+        "Change into the wet shirt",
+        "濡れたTシャツに着替える"
+      ],
+      [
+        "偏偏就要继续穿着",
+        "Keep it on",
+        "敢えて着続けてみる"
+      ]
+    ],
+    "promptOffsets": [
+      20634
+    ],
+    "prompt": [
+      null,
+      null,
+      null
+    ],
+    "promptGap": "omitted",
+    "promptDigests": [
+      "0a9c7b725d4b89ae61584b0858bb3c820db3d5b7f2d63d1c25c169231ee12815"
+    ]
+  },
+  "seen230+26258": {
+    "build": 25389580,
+    "date": "07-23",
+    "options": [
+      [
+        "想吃拉面套餐",
+        "I want a ramen combo",
+        "ラーメンセットがいい"
+      ],
+      [
+        "我来请客",
+        "I'll treat you",
+        "俺のおごりだ"
+      ]
+    ],
+    "promptOffsets": [
+      26178
+    ],
+    "prompt": [
+      null,
+      null,
+      null
+    ],
+    "promptGap": "omitted",
+    "promptDigests": [
+      "7278cbc523850db66ea04990a02b71f3a02cf212542bc860f4e93a217d50773b"
+    ]
+  },
+  "seen230+31900": {
+    "build": 25389580,
+    "date": "07-23",
+    "options": [
+      [
+        "商店街",
+        "The shopping district",
+        "商店街"
+      ],
+      [
+        "车站",
+        "The station",
+        "駅"
+      ],
+      [
+        "神社",
+        "The shrine",
+        "神社"
+      ]
+    ],
+    "promptOffsets": [
+      31788
+    ],
+    "prompt": [
+      null,
+      null,
+      null
+    ],
+    "promptGap": "omitted",
+    "promptDigests": [
+      "f9ab9193a249c4e23eec3b7b404df8b2e9021c24f52251beb501dcf1b3af5f6d"
+    ]
+  },
+  "seen230+75052": {
+    "build": 25389580,
+    "date": "07-23",
+    "options": [
+      [
+        "诊所里面",
+        "Inside the clinic",
+        "診療所の中"
+      ],
+      [
+        "武田商店",
+        "Takeda Mart",
+        "武田商店"
+      ]
+    ],
+    "promptOffsets": [
+      74944
+    ],
+    "prompt": [
+      null,
+      null,
+      null
+    ],
+    "promptGap": "omitted",
+    "promptDigests": [
+      "fc7b71ca1f24814a623bf2932685a2365e2b68ac36e0fbcd662959df79491c45"
+    ]
+  },
+  "seen230+93886": {
+    "build": 25389580,
+    "date": "07-23",
+    "options": [
+      [
+        "无谓地找点事做",
+        "Find something to do",
+        "意味もなく間を埋める"
+      ],
+      [
+        "老实等一会",
+        "Be mature and wait",
+        "大人しく待つ"
+      ]
+    ],
+    "promptOffsets": [
+      93748
+    ],
+    "prompt": [
+      null,
+      null,
+      null
+    ],
+    "promptGap": "omitted",
+    "promptDigests": [
+      "ea35e6c8365bf6a7f7125318751e3842dccac674c336c6135c1a7485f7923ea2"
+    ]
+  },
+  "seen230+96480": {
+    "build": 25389580,
+    "date": "07-23",
+    "options": [
+      [
+        "去观铃的房间",
+        "Go to Misuzu's room",
+        "観鈴の部屋にいく"
+      ],
+      [
+        "出门去外面",
+        "Go outside",
+        "外に出る"
+      ]
+    ],
+    "promptOffsets": [
+      96376
+    ],
+    "prompt": [
+      null,
+      null,
+      null
+    ],
+    "promptGap": "omitted",
+    "promptDigests": [
+      "299ed044f7d5ed2260f34dd393e90fc2751aab83b6b347cba815c0044075db8c"
+    ]
+  },
+  "seen230+102030": {
+    "build": 25389580,
+    "date": "07-23",
+    "options": [
+      [
+        "朝堤坝方向走去",
+        "Walk toward the embankment",
+        "堤防のほうへ歩いてゆく"
+      ],
+      [
+        "朝车站方向走去",
+        "Walk toward the train station",
+        "駅のほうへ歩いていく"
+      ]
+    ],
+    "promptOffsets": [
+      101924
+    ],
+    "prompt": [
+      null,
+      null,
+      null
+    ],
+    "promptGap": "omitted",
+    "promptDigests": [
+      "c0f45d88e6238f5dea09321c6bea4450990600082ffb17d4bf962eadc9768267"
+    ]
+  },
+  "seen230+103286": {
+    "build": 25389580,
+    "date": "07-23",
+    "options": [
+      [
+        "去公交车站",
+        "Go to the bus stop",
+        "バス停へ"
+      ],
+      [
+        "返回",
+        "Go back",
+        "戻る"
+      ]
+    ],
+    "promptOffsets": [
+      103126
+    ],
+    "prompt": [
+      null,
+      null,
+      null
+    ],
+    "promptGap": "omitted",
+    "promptDigests": [
+      "e96a90c450d59779323d1a02a5b2d118ad07ecbff31135dd57cd452877095eb3"
+    ]
+  },
+  "seen230+104486": {
+    "build": 25389580,
+    "date": "07-23",
+    "options": [
+      [
+        "决定离开小镇",
+        "Leave town",
+        "町を出ることにする"
+      ],
+      [
+        "返回",
+        "Go back",
+        "戻る"
+      ]
+    ],
+    "promptOffsets": [
+      104392
+    ],
+    "prompt": [
+      null,
+      null,
+      null
+    ],
+    "promptGap": "omitted",
+    "promptDigests": [
+      "80a27c13056988d1d6f98e016acd0207f1c05e4194dd55129a56620b66004fb6"
+    ]
+  },
+  "seen230+144176": {
+    "build": 25389580,
+    "date": "07-23",
+    "options": [
+      [
+        "捡起来还给她",
+        "Pick up the straw and give it back to her",
+        "拾って、返してやる"
+      ],
+      [
+        "踩一脚",
+        "Stomp on it",
+        "踏みつける"
+      ]
+    ],
+    "promptOffsets": [
+      144086
+    ],
+    "prompt": [
+      null,
+      null,
+      null
+    ],
+    "promptGap": "omitted",
+    "promptDigests": [
+      "c74f673d316413dc532e3cf3584570b97d452d1d6decc18a9d9b66b364449ea6"
+    ]
+  },
+  "seen230+145892": {
+    "build": 25389580,
+    "date": "07-23",
+    "options": [
+      [
+        "干吧",
+        "Do it",
+        "やっちゃう"
+      ],
+      [
+        "干吧",
+        "Do it",
+        "やっちゃう"
+      ],
+      [
+        "干吧",
+        "Do it",
+        "やっちゃう"
+      ]
+    ],
+    "promptOffsets": [
+      145746
+    ],
+    "prompt": [
+      null,
+      null,
+      null
+    ],
+    "promptGap": "omitted",
+    "promptDigests": [
+      "4df349033805ee5e5046e07daf15f250ff0fb80847643720dfe597720e4774ca"
+    ]
+  },
+  "seen230+196096": {
+    "build": 25389580,
+    "date": "07-23",
+    "options": [
+      [
+        "‘由太阳能驱动。’",
+        "❝It's solar powered!❞",
+        "『ソーラーパワーで動いてます』"
+      ],
+      [
+        "‘来自宇宙的生物。’",
+        "❝This is an alien life﹣form.❞",
+        "『宇宙からやってきた生き物です』"
+      ],
+      [
+        "‘喝茶时的最佳伴侣。’",
+        "❝The perfect companion for teatime.❞",
+        "『お茶のお供に最適です』"
+      ]
+    ],
+    "promptOffsets": [
+      195900
+    ],
+    "prompt": [
+      "那么，该怎么写说明才能让人偶看起来更自然呢……",
+      "So what sort of explanation would make the doll seem natural...?",
+      "さて、なんて説明書きすれば、人形は自然に見られるだろうか…。"
+    ]
+  },
+  "seen230+220762": {
+    "build": 25389580,
+    "date": "07-23",
+    "options": [
+      [
+        "商店街",
+        "The shopping district",
+        "商店街"
+      ],
+      [
+        "车站",
+        "The station",
+        "駅"
+      ],
+      [
+        "神社",
+        "The shrine",
+        "神社"
+      ]
+    ],
+    "promptOffsets": [
+      220610
+    ],
+    "prompt": [
+      null,
+      null,
+      null
+    ],
+    "promptGap": "omitted",
+    "promptDigests": [
+      "9318ee44e5e0c904f6e817410cc71916a1b01a35a666b2a5364665d5a865f4e9"
+    ]
+  },
+  "seen230+252540": {
+    "build": 25389580,
+    "date": "07-23",
+    "options": [
+      [
+        "进入房间",
+        "Go in",
+        "中に入る"
+      ],
+      [
+        "等观铃出来",
+        "Wait for Misuzu to come out",
+        "観鈴が出てくるまで待つ"
+      ]
+    ],
+    "promptOffsets": [
+      252428
+    ],
+    "prompt": [
+      null,
+      null,
+      null
+    ],
+    "promptGap": "omitted",
+    "promptDigests": [
+      "d0450fd12e42b9362f0907447232092defba73de6ffbf9bed07e006b4c247d8d"
+    ]
+  },
+  "seen230+284388": {
+    "build": 25389580,
+    "date": "07-23",
+    "options": [
+      [
+        "试一试",
+        "Give it a shot",
+        "試してみる"
+      ],
+      [
+        "还是算了",
+        "Decide against it",
+        "やめておく"
+      ]
+    ],
+    "promptOffsets": [
+      284218
+    ],
+    "prompt": [
+      null,
+      null,
+      null
+    ],
+    "promptGap": "omitted",
+    "promptDigests": [
+      "41d31b762f732eede631424abbd150da1127f47655bbb0853daae95f4587f57b"
+    ]
+  },
+  "seen230+292644": {
+    "build": 25389580,
+    "date": "07-23",
+    "options": [
+      [
+        "试一试",
+        "Give it a shot",
+        "試してみる"
+      ],
+      [
+        "还是算了",
+        "Decide against it",
+        "やめておく"
+      ]
+    ],
+    "promptOffsets": [
+      292538
+    ],
+    "prompt": [
+      null,
+      null,
+      null
+    ],
+    "promptGap": "omitted",
+    "promptDigests": [
+      "225a834e3fab16681c47d2dd5552e931e4ef024dabf7a30bb37f07a0c553e3f2"
+    ]
+  },
+  "seen230+317108": {
+    "build": 25389580,
+    "date": "07-23",
+    "options": [
+      [
+        "回家去",
+        "Go home",
+        "帰る"
+      ],
+      [
+        "跟她玩",
+        "Hang out",
+        "遊ぶ"
+      ]
+    ],
+    "promptOffsets": [
+      316888
+    ],
+    "prompt": [
+      null,
+      null,
+      null
+    ],
+    "promptGap": "omitted",
+    "promptDigests": [
+      "0c99b1af7fbad968c00c100b17c9cc22e8341ed96d0c786d28682bfb2c039f2d"
+    ]
+  },
+  "seen233+78340": {
+    "build": 25389580,
+    "date": "07-23",
+    "options": [
+      [
+        "留在她身边",
+        "Stay with her",
+        "彼女のそばにいる"
+      ],
+      [
+        "在巢里溜达",
+        "Wander around the nest",
+        "ねぐらの中をさまよう"
+      ]
+    ],
+    "promptOffsets": [
+      78216
+    ],
+    "prompt": [
+      null,
+      null,
+      null
+    ],
+    "promptGap": "omitted",
+    "promptDigests": [
+      "f45d58954175e32bed696c8d95dfa091e81002cd638fc6e3b514bbe2e3c14460"
+    ]
+  },
+  "seen233+84552": {
+    "build": 25389580,
+    "date": "07-23",
+    "options": [
+      [
+        "直走",
+        "Go straight ahead",
+        "真っ直ぐいく"
+      ],
+      [
+        "向右走",
+        "Turn right",
+        "右にいく"
+      ]
+    ],
+    "promptOffsets": [
+      84262,
+      84396
+    ],
+    "prompt": [
+      null,
+      null,
+      null
+    ],
+    "promptGap": "conditional",
+    "promptDigests": [
+      "956db1312a0c45f99ec8eea8c9debb77613573930985276c562f42560427049c",
+      "86a8ada3ea28b10045ab98619e7c0bee26d41cceaf7ac11b010f46237fe96c0d"
+    ],
+    "promptByPick": {
+      "menu": "seen233+78340",
+      "offsets": [
+        84262,
+        84396
+      ]
+    }
+  },
+  "seen233+93710": {
+    "build": 25389580,
+    "date": "07-23",
+    "options": [
+      [
+        "往右走",
+        "Turn right",
+        "右にいく"
+      ],
+      [
+        "往左走",
+        "Turn left",
+        "左にいく"
+      ]
+    ],
+    "promptOffsets": [
+      93616
+    ],
+    "prompt": [
+      null,
+      null,
+      null
+    ],
+    "promptGap": "omitted",
+    "promptDigests": [
+      "f229a8bb4ac26cebe8254496466b513c3d106a55b7b4a06556babe65887bc9a0"
+    ]
+  },
+  "seen240+20706": {
+    "build": 25389580,
+    "date": "07-24",
+    "options": [
+      [
+        "尝尝骨头的味道",
+        "Try putting the bone in your mouth",
+        "骨を味わってみる"
+      ],
+      [
+        "绝对不能这么做",
+        "Don't do it",
+        "それだけはダメだ"
+      ]
+    ],
+    "promptOffsets": [
+      20530
+    ],
+    "prompt": [
+      null,
+      null,
+      null
+    ],
+    "promptGap": "omitted",
+    "promptDigests": [
+      "9d60ba1ff52da727404e10004863d76b9b630d6ebc2265157a34f7bb3635eca1"
+    ]
+  },
+  "seen240+47128": {
+    "build": 25389580,
+    "date": "07-24",
+    "options": [
+      [
+        "吃",
+        "Eat before leaving",
+        "食べていく"
+      ],
+      [
+        "还是算了",
+        "Better not",
+        "やめておく"
+      ]
+    ],
+    "promptOffsets": [
+      46976
+    ],
+    "prompt": [
+      "“我们打算吃挂面，你要吃吗？”",
+      "❝We're having somen noodles. Want some?❞",
+      "「ソーメンだが、食べていくか？」"
+    ]
+  },
+  "seen240+169316": {
+    "build": 25389580,
+    "date": "07-25",
+    "options": [
+      [
+        "置之不理",
+        "Leave her to it",
+        "放っておく"
+      ],
+      [
+        "伸出援手",
+        "Offer help",
+        "手を貸す"
+      ]
+    ],
+    "promptOffsets": [
+      169236
+    ],
+    "prompt": [
+      null,
+      null,
+      null
+    ],
+    "promptGap": "omitted",
+    "promptDigests": [
+      "2edad550cf9d9339a275487fb901df79e831eec319764f2d7a2f8124468bab66"
+    ]
+  },
+  "seen240+252110": {
+    "build": 25389580,
+    "date": "07-25",
+    "options": [
+      [
+        "把人偶交给她",
+        "Hand over the doll",
+        "人形を渡す"
+      ],
+      [
+        "不把人偶交给她",
+        "Don't hand over the doll",
+        "人形を渡さない"
+      ]
+    ],
+    "promptOffsets": [
+      252018
+    ],
+    "prompt": [
+      null,
+      null,
+      null
+    ],
+    "promptGap": "omitted",
+    "promptDigests": [
+      "9f58d2be559212b7412c0e65ec5a37d8b88ee55ce76ae2b30a32d6caca03f1d7"
+    ]
+  },
+  "seen240+328104": {
+    "build": 25389580,
+    "date": "07-25",
+    "options": [
+      [
+        "既然如此就奉陪到底",
+        "Stick with her to the end",
+        "こうなったらとことんつき合う"
+      ],
+      [
+        "太热了，求她回家",
+        "It's too hot. Plead for a break",
+        "暑いからやめようと懇願する"
+      ]
+    ],
+    "promptOffsets": [
+      328024
+    ],
+    "prompt": [
+      null,
+      null,
+      null
+    ],
+    "promptGap": "omitted",
+    "promptDigests": [
+      "2109b308fddacbb67a5ecc4705aa510c2ec26047be622359d73cb37890051b9e"
+    ]
+  },
+  "seen240+343848": {
+    "build": 25389580,
+    "date": "07-25",
+    "options": [
+      [
+        "再多捉弄她几下",
+        "Tease her a little more",
+        "もう少しからかう"
+      ],
+      [
+        "让她回到岸上",
+        "Call her to come on up",
+        "上がってこいと言う"
+      ]
+    ],
+    "promptOffsets": [
+      343742
+    ],
+    "prompt": [
+      null,
+      null,
+      null
+    ],
+    "promptGap": "omitted",
+    "promptDigests": [
+      "e4d8df85646c88e87c9a35be17fbad9f81987818a69688a0d029a8e23f899bb4"
+    ]
+  },
+  "seen240+356356": {
+    "build": 25389580,
+    "date": "07-25",
+    "options": [
+      [
+        "不再提及丝巾的事",
+        "Don't ask about the bandana",
+        "バンダナにはもう触れない"
+      ],
+      [
+        "让她摘下丝巾看看",
+        "Tell her to take the bandana off",
+        "バンダナを外してみろと言う"
+      ]
+    ],
+    "promptOffsets": [
+      356222
+    ],
+    "prompt": [
+      null,
+      null,
+      null
+    ],
+    "promptGap": "omitted",
+    "promptDigests": [
+      "04aabe74733fd8bd75c88d639992bd886a5866e7a48451093a5e74ebd6b3a1f2"
+    ]
+  },
+  "seen241+131190": {
+    "build": 25389580,
+    "date": "07-26",
+    "options": [
+      [
+        "留在这里",
+        "Stay there",
+        "ここにいる"
+      ],
+      [
+        "离开房间",
+        "Leave the room",
+        "部屋から出る"
+      ]
+    ],
+    "promptOffsets": [
+      131056
+    ],
+    "prompt": [
+      null,
+      null,
+      null
+    ],
+    "promptGap": "omitted",
+    "promptDigests": [
+      "5e219d7c45419995cf3fd94905ab54acfb1efd9177c28f5da479a3ee02b6ce30"
+    ]
+  },
+  "seen241+205452": {
+    "build": 25389580,
+    "date": "07-27",
+    "options": [
+      [
+        "……我明白了",
+        "Okay",
+        "…わかった"
+      ],
+      [
+        "……我不明白",
+        "I don't know",
+        "…わからない"
+      ]
+    ],
+    "promptOffsets": [
+      205354
+    ],
+    "prompt": [
+      null,
+      null,
+      null
+    ],
+    "promptGap": "omitted",
+    "promptDigests": [
+      "c41d8c8cb92c5424c2f13188af347ab54babe29d96549e5e12b704b89af4e8da"
+    ]
+  },
+  "seen260+1196": {
+    "build": 25389580,
+    "date": "07-26",
+    "options": [
+      [
+        "去接观铃",
+        "Go to meet up with Misuzu",
+        "観鈴を迎えに行く"
+      ],
+      [
+        "去商店街赚钱",
+        "Go to the shopping district to make money",
+        "金を稼ぎに商店街へ"
+      ]
+    ],
+    "promptOffsets": [
+      1104
+    ],
+    "prompt": [
+      null,
+      null,
+      null
+    ],
+    "promptGap": "omitted",
+    "promptDigests": [
+      "305d897d3df45e7ed920c7129eb76c8c0d6902de0c1fd1950226baec8c2d44f7"
+    ]
+  },
+  "seen260+29606": {
+    "build": 25389580,
+    "date": "07-26",
+    "options": [
+      [
+        "问一问",
+        "Ask someone",
+        "訊いてみる"
+      ],
+      [
+        "自己找",
+        "Search on your own",
+        "自力で探す"
+      ]
+    ],
+    "promptOffsets": [
+      29476
+    ],
+    "prompt": [
+      null,
+      null,
+      null
+    ],
+    "promptGap": "omitted",
+    "promptDigests": [
+      "1fae55047087ac5e149479b5b00db6c05cac93c4ab397e2e201d25d49be8d651"
+    ]
+  },
+  "seen260+92388": {
+    "build": 25389580,
+    "date": "07-26",
+    "options": [
+      [
+        "睡觉",
+        "Go to sleep",
+        "寝る"
+      ],
+      [
+        "练习人偶剧",
+        "Practice puppet shows",
+        "人形劇の練習"
+      ]
+    ],
+    "promptOffsets": [
+      92338
+    ],
+    "prompt": [
+      null,
+      null,
+      null
+    ],
+    "promptGap": "omitted",
+    "promptDigests": [
+      "f166e9f02426ec21f9d34cf9783ed73a24cd3979ec5607ad238fae0a6cd76661"
+    ]
+  },
+  "seen260+278604": {
+    "build": 25389580,
+    "date": "07-27",
+    "options": [
+      [
+        "老实接受",
+        "Accept it obligingly",
+        "素直に受け取る"
+      ],
+      [
+        "礼貌拒绝",
+        "Decline politely",
+        "丁重にお断りする"
+      ]
+    ],
+    "promptOffsets": [
+      278470
+    ],
+    "prompt": [
+      null,
+      null,
+      null
+    ],
+    "promptGap": "omitted",
+    "promptDigests": [
+      "822f65e9a5c94578a4297129d3bf7b7b934636c8868a0a95c4cd0a55de602baf"
+    ]
+  },
+  "seen285+37748": {
+    "build": 25389580,
+    "date": "07-28",
+    "options": [
+      [
+        "接受",
+        "Agree",
+        "承諾する"
+      ],
+      [
+        "拒绝",
+        "Refuse",
+        "断る"
+      ]
+    ],
+    "promptOffsets": [
+      37668
+    ],
+    "prompt": [
+      null,
+      null,
+      null
+    ],
+    "promptGap": "omitted",
+    "promptDigests": [
+      "321dc0e0f7d27c74c06174003e60f1150758d37338e5f794de0b98d70bc6fe3f"
+    ]
+  },
+  "seen285+39938": {
+    "build": 25389580,
+    "date": "07-28",
+    "options": [
+      [
+        "……开玩笑的啦",
+        "...Just kidding!",
+        "…なーんちゃって"
+      ],
+      [
+        "你们的心意我心领了",
+        "I appreciate the sentiment, though",
+        "気持ちだけは受け取っておく"
+      ]
+    ],
+    "promptOffsets": [
+      39854
+    ],
+    "prompt": [
+      null,
+      null,
+      null
+    ],
+    "promptGap": "omitted",
+    "promptDigests": [
+      "6326cabdbee161af8a7d14ca39d9c34614212c047f6ac89e3d355487e083e132"
+    ]
+  },
+  "seen285+116090": {
+    "build": 25389580,
+    "date": "07-29",
+    "options": [
+      [
+        "跟她说一起去找",
+        "Say you'll help her look",
+        "一緒に探してやると言う"
+      ],
+      [
+        "太麻烦了，保持沉默",
+        "Stay silent, this all sounds like a drag",
+        "面倒くさいので黙っている"
+      ]
+    ],
+    "promptOffsets": [
+      115868
+    ],
+    "prompt": [
+      null,
+      null,
+      null
+    ],
+    "promptGap": "omitted",
+    "promptDigests": [
+      "ad83d070b682ce6a4701fc443b2f41873fd0abbf16264441c24a799d73997806"
+    ]
+  },
+  "seen285+224846": {
+    "build": 25389580,
+    "date": "07-30",
+    "options": [
+      [
+        "血压计",
+        "Blood pressure cuff",
+        "血圧計"
+      ],
+      [
+        "白大褂",
+        "Lab coat",
+        "白衣"
+      ],
+      [
+        "病历",
+        "Medical charts",
+        "カルテ"
+      ]
+    ],
+    "promptOffsets": [
+      224766
+    ],
+    "prompt": [
+      null,
+      null,
+      null
+    ],
+    "promptGap": "omitted",
+    "promptDigests": [
+      "c41364c13409c1941cd47b38f9bfb91f91715ac3f8a5494ceae1b83b0c59ebdb"
+    ]
+  },
+  "seen285+239440": {
+    "build": 25389580,
+    "date": "07-30",
+    "options": [
+      [
+        "‘博士，时光机器被偷了！’",
+        "❝Doctor, they've stolen the time machine!❞",
+        "『博士、タイムマシンが盗まれました！』"
+      ],
+      [
+        "‘改造人从基地逃跑了！’",
+        "❝The cyborg has escaped!❞",
+        "『改造人間が基地から逃げ出しました！』"
+      ],
+      [
+        "‘再这样下去就要撞上地球了！’",
+        "❝It's on a collision course with Earth!❞",
+        "『このままでは地球に衝突します！』"
+      ]
+    ],
+    "promptOffsets": [
+      239278
+    ],
+    "prompt": [
+      null,
+      null,
+      null
+    ],
+    "promptGap": "omitted",
+    "promptDigests": [
+      "e849403e6225116d534404cbbdc0d94c8f9df33d310e34fde08cf22cba116705"
+    ]
+  },
+  "seen285+241838": {
+    "build": 25389580,
+    "date": "07-30",
+    "options": [
+      [
+        "打开看看",
+        "Try opening it",
+        "開けてみる"
+      ],
+      [
+        "还是算了",
+        "Better not",
+        "やめておく"
+      ]
+    ],
+    "promptOffsets": [
+      241672
+    ],
+    "prompt": [
+      null,
+      null,
+      null
+    ],
+    "promptGap": "omitted",
+    "promptDigests": [
+      "d722ca9e7b02bf131fc1ec7af131d63363a92cef9a41332032ca4bd86304e738"
+    ]
+  },
+  "seen285+273502": {
+    "build": 25389580,
+    "date": "07-30",
+    "options": [
+      [
+        "只喜欢比我小的",
+        "I'm only interested in younger women",
+        "年下でないと嫌だ"
+      ],
+      [
+        "其实还挺喜欢的",
+        "I actually do like them, yes",
+        "実は、割と好みだ"
+      ],
+      [
+        "年长也要有个限度吧",
+        "I have my limits",
+        "限度があるだろ"
+      ]
+    ],
+    "promptOffsets": [
+      273340
+    ],
+    "prompt": [
+      "“国崎，你不喜欢年长的女性啊……”",
+      "❝You're not into older women, Kunisaki?❞",
+      "「国崎君は、年上は好みではないのか…」"
+    ]
+  },
+  "seen285+328244": {
+    "build": 25389580,
+    "date": "07-30",
+    "options": [
+      [
+        "回去睡觉",
+        "Go back to bed",
+        "もう寝る"
+      ],
+      [
+        "再偷听一会儿",
+        "Eavesdrop a while longer",
+        "まだ盗み聞きをする"
+      ]
+    ],
+    "promptOffsets": [
+      328110
+    ],
+    "prompt": [
+      null,
+      null,
+      null
+    ],
+    "promptGap": "omitted",
+    "promptDigests": [
+      "e588054437041d0e22bd5f0767537cffa7ecfb189fae2ec237125ec8ab894932"
+    ]
+  },
+  "seen285+333224": {
+    "build": 25389580,
+    "date": "07-30",
+    "options": [
+      [
+        "继续竖起耳朵偷听",
+        "Keep listening",
+        "まだ聞き耳を立てる"
+      ],
+      [
+        "学猫叫几声",
+        "Impersonate a cat meowing",
+        "猫の鳴き真似をしてみる"
+      ]
+    ],
+    "promptOffsets": [
+      333108
+    ],
+    "prompt": [
+      null,
+      null,
+      null
+    ],
+    "promptGap": "omitted",
+    "promptDigests": [
+      "7f80e905f034f271513b9bee1dc01ff73074fd2591b02e840ea55771bcad6124"
+    ]
+  },
+  "seen287+57576": {
+    "build": 25389580,
+    "date": "07-29",
+    "options": [
+      [
+        "A卷",
+        "Start with the ❝A❞ words",
+        "ア行"
+      ],
+      [
+        "H卷",
+        "Start with the ❝S❞ words",
+        "タ行"
+      ],
+      [
+        "B卷",
+        "Start with the ❝H❞ words",
+        "マ行"
+      ]
+    ],
+    "promptOffsets": [
+      57422
+    ],
+    "prompt": [
+      null,
+      null,
+      null
+    ],
+    "promptGap": "omitted",
+    "promptDigests": [
+      "2b50cff74f0fcb4b801c9c25a8936a4efeef9790dd22451ea0bf7bd191c1565f"
+    ]
+  },
+  "seen287+59318": {
+    "build": 25389580,
+    "date": "07-29",
+    "options": [
+      [
+        "但还是继续翻字典",
+        "It's a dictionary, though",
+        "それでも辞書"
+      ],
+      [
+        "差不多该吃饭了",
+        "Time to stop and eat",
+        "そろそろご飯"
+      ]
+    ],
+    "promptOffsets": [
+      59256
+    ],
+    "prompt": [
+      null,
+      null,
+      null
+    ],
+    "promptGap": "omitted",
+    "promptDigests": [
+      "6b55cb36053f60a35a3da7c7c13e31efbcb488e875ae307f7759ed7d629998ea"
+    ]
+  },
+  "seen287+125524": {
+    "build": 25389580,
+    "date": "07-29",
+    "options": [
+      [
+        "好，加油啊",
+        "Well, good luck",
+        "まあ、がんばれよ"
+      ],
+      [
+        "表现出嫉妒",
+        "I'm jealous",
+        "嫉妬してみる"
+      ]
+    ],
+    "promptOffsets": [
+      125436
+    ],
+    "prompt": [
+      null,
+      null,
+      null
+    ],
+    "promptGap": "omitted",
+    "promptDigests": [
+      "83e440957dd8fa80a8d914d55fcb7c0bfccef03c7778207a6b46b005f324cc13"
+    ]
+  },
+  "seen501+142928": {
+    "build": 25389580,
+    "date": "08-02",
+    "options": [
+      [
+        "用法术打开锁",
+        "Use Houjutsu to open the lock",
+        "法術を使って錠前を外す"
+      ],
+      [
+        "考虑其他方法",
+        "Think of another way",
+        "別の方法を考える"
+      ]
+    ],
+    "promptOffsets": [
+      142748
+    ],
+    "prompt": [
+      null,
+      null,
+      null
+    ],
+    "promptGap": "omitted",
+    "promptDigests": [
+      "f22936ad1edda8d069b911c9bb174790d06da85f5eacfd9d0184763e9bbebba0"
+    ]
+  },
+  "seen501+256488": {
+    "build": 25389580,
+    "date": "08-03",
+    "options": [
+      [
+        "上车",
+        "Get on",
+        "乗る"
+      ],
+      [
+        "不上",
+        "Don't get on",
+        "乗らない"
+      ]
+    ],
+    "promptOffsets": [
+      256346
+    ],
+    "prompt": [
+      "“要上车吗，还是不上？”",
+      "❝Are you getting on or not?❞",
+      "「乗るのかい、乗らないのかい？」"
+    ]
+  },
+  "seen501+280262": {
+    "build": 25389580,
+    "date": "08-03",
+    "options": [
+      [
+        "今后也要留在佳乃身边",
+        "I'll stay with Kano from now on",
+        "これからも佳乃の側にいる"
+      ],
+      [
+        "和佳乃断绝联系",
+        "I shouldn't be around Kano anymore",
+        "もう佳乃には関わらない"
+      ]
+    ],
+    "promptOffsets": [
+      280106
+    ],
+    "prompt": [
+      "“或者是从此和佳乃断绝联系。”",
+      "❝Or should you be around her at all?❞",
+      "「それとももう、佳乃には関わらないか」"
+    ]
+  },
+  "seen501+292662": {
+    "build": 25389580,
+    "date": "08-03",
+    "options": [
+      [
+        "公交站",
+        "The bus stop",
+        "バス停"
+      ],
+      [
+        "学校",
+        "The school",
+        "学校"
+      ],
+      [
+        "神社",
+        "The shrine",
+        "神社"
+      ]
+    ],
+    "promptOffsets": [
+      292562
+    ],
+    "prompt": [
+      null,
+      null,
+      null
+    ],
+    "promptGap": "omitted",
+    "promptDigests": [
+      "65efe3fc5e38bd1b0cec957899fb5ebf129b0f6aa4a6a3082a8bca94e231400d"
+    ]
+  },
+  "seen501+305410": {
+    "build": 25389580,
+    "date": "08-03",
+    "options": [
+      [
+        "公交站",
+        "The bus stop",
+        "バス停"
+      ],
+      [
+        "学校",
+        "The school",
+        "学校"
+      ]
+    ],
+    "promptOffsets": [
+      298350
+    ],
+    "prompt": [
+      null,
+      null,
+      null
+    ],
+    "promptGap": "omitted",
+    "promptDigests": [
+      "1f75798bfc6562759040fba7a649b90451744ee780388972346566548ba24530"
+    ],
+    "excludedPromptOffsets": [
+      305222
+    ]
+  },
+  "seen501+318248": {
+    "build": 25389580,
+    "date": "08-03",
+    "options": [
+      [
+        "公交站",
+        "The bus stop",
+        "バス停"
+      ],
+      [
+        "神社",
+        "The shrine",
+        "神社"
+      ]
+    ],
+    "promptOffsets": [
+      311774
+    ],
+    "prompt": [
+      null,
+      null,
+      null
+    ],
+    "promptGap": "omitted",
+    "promptDigests": [
+      "e72fc3e2d18ebc0e56d3f5c32dcfcdf5985f005a346fbcffa524b7ecf2e9b713"
+    ],
+    "excludedPromptOffsets": [
+      318048
+    ]
+  },
+  "seen501+330448": {
+    "build": 25389580,
+    "date": "08-03",
+    "options": [
+      [
+        "学校",
+        "The school",
+        "学校"
+      ],
+      [
+        "神社",
+        "The shrine",
+        "神社"
+      ]
+    ],
+    "promptOffsets": [
+      324002
+    ],
+    "prompt": [
+      null,
+      null,
+      null
+    ],
+    "promptGap": "omitted",
+    "promptDigests": [
+      "bef119f826db71d3b77be3ed5743ab5352f10edd71a42a28f3099ee26e075dae"
+    ],
+    "excludedPromptOffsets": [
+      330276
+    ]
+  },
+  "seen607+1908": {
+    "build": 25389580,
+    "date": "08-07",
+    "options": [
+      [
+        "给我个早安的吻吧",
+        "Give me a good morning kiss",
+        "おはようのキスをしてくれ"
+      ],
+      [
+        "忍到明天吧",
+        "Better luck tomorrow",
+        "明日まで我慢してくれ"
+      ]
+    ],
+    "promptOffsets": [
+      1796
+    ],
+    "prompt": [
+      null,
+      null,
+      null
+    ],
+    "promptGap": "omitted",
+    "promptDigests": [
+      "d8b94477019965b4a11a3a886f439d116c688f1f13f589883f830ed1f02b564d"
+    ]
+  }
+}
