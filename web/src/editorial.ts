@@ -45,7 +45,7 @@ export const editorial: Record<Lang, Record<EditorialPage, EditorialEntry>> = {
     home: {
       title: site,
       cardTitle: 'CLANNAD',
-      cardSubtitle: 'Spoiler-free walkthrough & archive',
+      cardSubtitle: 'Spoiler Shield walkthrough & archive',
       description: 'Play CLANNAD at your own pace with a Spoiler Shield walkthrough, local PC save checker, buying guide, release timeline, and credits.',
     },
     timeline: {

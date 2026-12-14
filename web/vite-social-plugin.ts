@@ -47,7 +47,7 @@ export function socialCards(): Plugin {
       }
       const [introTitle, introSubtitle] = {
         'zh-CN': ['攻略手册', '默认防剧透的全路线流程与存档核对'],
-        en: ['CLANNAD Guide', 'Spoiler-free routes, planner & save check'],
+        en: ['CLANNAD Guide', 'Spoiler Shield chart, planner & save check'],
         ja: ['CLANNAD 攻略ガイド', 'ネタバレ防止の全ルート分岐図とセーブ確認'],
       }[locale]
       await add('guide/intro', '', introTitle, introSubtitle)
