@@ -35,20 +35,20 @@ export function socialCards(): Plugin {
       const ui = JSON.parse(readFileSync(new URL('./messages/' + locale + '.json', import.meta.url), 'utf8'))
       const { values } = JSON.parse(readFileSync(new URL('../data/locales/' + prefix + '/core.json', import.meta.url), 'utf8'))
       const source = font({ zh: 'SC', ja: 'JP', en: '' }[prefix], 'SemiBold')
-      async function add(path: string, category: string, title: string, route?: string) {
-        const body = await slice(source, category + title)
-        cards.set('/' + prefix + '/og/' + path + '.png', { category, title, route, body })
+      async function add(path: string, category: string, title: string, subtitle = '', route?: string) {
+        const body = await slice(source, category + title + subtitle)
+        cards.set('/' + prefix + '/og/' + path + '.png', { category, title, subtitle, route, body })
       }
-      for (const [page, [title]] of Object.entries(editorial[locale])) {
-        await add(page, ui.ui_site_footer, page === 'home' ? 'CLANNAD' : title)
+      for (const [page, [title, subtitle]] of Object.entries(editorial[locale])) {
+        await add(page, ui.ui_site_footer, page === 'home' ? 'CLANNAD' : title, subtitle)
       }
-      await add('guide/intro', ui.ui_site_guide, ui.ui_intro)
+      await add('guide/intro', ui.ui_site_guide, ui.ui_intro, ui.ui_intro_description)
       for (const route of manifest.routes) {
         const title = values['route.' + route.id + '.label']
         for (const { sectionId } of route.sections) {
           const chapter = values['section.' + sectionId + '.title']
           const category = ui.ui_site_guide + (chapter === title ? '' : '  /  ' + chapter)
-          await add('guide/' + sectionId, category, title, route.id)
+          await add('guide/' + sectionId, category, title, '', route.id)
         }
       }
     }

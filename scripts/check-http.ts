@@ -6,6 +6,7 @@
 //
 // Without a base URL this starts the built app in workerd through Vite preview.
 import assert from 'node:assert/strict'
+import { crc32, inflateSync } from 'node:zlib'
 import manifest from '../data/manifest.json' with { type: 'json' }
 import { startLocalWorker } from './local-worker.ts'
 import type { LocalWorker } from './local-worker.ts'
@@ -49,7 +50,10 @@ function checkHead(html: string, prefix: string, path: string) {
   assert.equal(titles.length, 1, url + ' title')
   if (path === '/') assert.equal(titles[0][1], 'CLANNAD.MOE')
   else assert.match(titles[0][1], / · CLANNAD\.MOE$/)
-  if (!path.startsWith('/guide/')) {
+  if (path === '/buy') {
+    const buy = { zh: '购买 CLANNAD', en: 'Buy CLANNAD', ja: 'CLANNAD を購入' }[prefix]
+    assert.equal(titles[0][1], buy + ' · CLANNAD.MOE', url)
+  } else if (!path.startsWith('/guide/')) {
     assert.equal(titles[0][1].match(/CLANNAD/g)?.length, 1, url + ' single brand in title')
   }
   const descriptions = [...head.matchAll(/<meta name="description" content="([^"]+)"/g)]
@@ -69,7 +73,8 @@ function checkHead(html: string, prefix: string, path: string) {
     'image:height': '630',
     'image:alt': og['image:alt'],
   }, url + ' OpenGraph metadata')
-  assert.ok(og['image:alt']?.includes('CLANNAD.MOE'), url + ' social image alt')
+  const emblem = { zh: '与团子徽记', en: 'with a Dango emblem', ja: 'とだんごのエンブレム' }[prefix]
+  assert.equal(og['image:alt'], titles[0][1] + ' ' + emblem, url + ' social image alt')
   const twitter = Object.fromEntries([...head.matchAll(/<meta name="twitter:([^"]+)" content="([^"]+)"/g)]
     .map(match => [match[1], match[2]]))
   assert.deepEqual(twitter, {
@@ -88,8 +93,9 @@ function checkHead(html: string, prefix: string, path: string) {
 }
 
 async function checkSocialCards() {
-  for (const path of ['/zh/og/home.png', '/ja/og/about.png', '/en/og/guide/intro.png',
-    '/zh/og/guide/public/apr-14.png', '/en/og/guide/fujibayashi.png', '/ja/og/guide/kotomi.png']) {
+  const paths = prefixes.flatMap(prefix => pagePaths.map(path =>
+    '/' + prefix + '/og' + (path === '/' ? '/home' : path) + '.png'))
+  for (const path of paths) {
     const response = await fetch(baseUrl + path, { redirect: 'manual' })
     assert.equal(response.status, 200, path)
     assert.equal(response.headers.get('content-type'), 'image/png', path)
@@ -99,7 +105,12 @@ async function checkSocialCards() {
     assert.equal(png.toString('ascii', 12, 16), 'IHDR', path)
     assert.equal(png.readUInt32BE(16), 1200, path)
     assert.equal(png.readUInt32BE(20), 630, path)
-    assert.ok(png.length < 100 * 1024, path + ' stays under 100 KiB')
+    const idat = png.indexOf('IDAT')
+    assert.ok(idat > 0, path)
+    const end = idat + 4 + png.readUInt32BE(idat - 4)
+    assert.equal(crc32(png.subarray(idat, end)), png.readUInt32BE(end), path + ' image checksum')
+    assert.equal(inflateSync(png.subarray(idat + 4, end)).length, (1200 * 4 + 1) * 630, path + ' RGBA scanlines')
+    assert.ok(png.length < 60 * 1024, path + ' stays under 60 KiB')
   }
   for (const path of ['/en/og/unknown.png?title=Hello', '/ja/og/guide/public.png', '/fr/og/home.png']) {
     const response = await fetch(baseUrl + path, { redirect: 'manual' })

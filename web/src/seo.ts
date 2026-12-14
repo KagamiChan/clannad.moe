@@ -4,9 +4,9 @@ import type { Section } from './types'
 import { editorial, site } from './editorial'
 
 const social = {
-  'zh-CN': { locale: 'zh_CN', alt: 'CLANNAD.MOE与金色光玉徽记' },
-  en: { locale: 'en_US', alt: 'CLANNAD.MOE and its golden Light Orb emblem' },
-  ja: { locale: 'ja_JP', alt: 'CLANNAD.MOEと金色の光の玉のエンブレム' },
+  'zh-CN': { locale: 'zh_CN', alt: 'CLANNAD.MOE 与团子徽记' },
+  en: { locale: 'en_US', alt: 'CLANNAD.MOE with a Dango emblem' },
+  ja: { locale: 'ja_JP', alt: 'CLANNAD.MOE とだんごのエンブレム' },
 } satisfies Record<Lang, { locale: string; alt: string }>
 
 function metadata(lang: Lang, path: string, label: string, description: string, type: 'website' | 'article') {
@@ -57,9 +57,9 @@ export function chapterHead({ loaderData }: { loaderData?: { lang: Lang; section
   const route = routeLabel(lang, section.route)
   const context = route === section.title ? route : route + ' · ' + section.title
   const descriptions = {
-    'zh-CN': 'CLANNAD ' + context + '攻略。查看游戏选项、分支条件、结局及相连章节。',
-    en: 'CLANNAD walkthrough for ' + context + ', with exact game choices, branch conditions, outcomes and links to related chapters.',
-    ja: 'CLANNAD『' + context + '』の攻略。ゲーム内の選択肢、分岐条件、エンディング、関連章を確認できます。',
+    'zh-CN': '《CLANNAD》' + context + '流程图攻略，含游戏内选项、分支条件与结局跳转。',
+    en: 'CLANNAD flowchart walkthrough for ' + context + ': in-game choices, branch conditions, and endings.',
+    ja: '『CLANNAD』' + context + 'のフローチャート攻略。ゲーム内選択肢・分岐条件・エンディングを掲載。',
   }
   const head = metadata(lang, chapterPath(section.sectionId), context, descriptions[lang], 'article')
   return {

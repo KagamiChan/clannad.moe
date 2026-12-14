@@ -1,6 +1,6 @@
 declare module 'virtual:social-cards' {
   export const brand: string
-  const cards: Map<string, { category: string; title: string; route?: string; body: string }>
+  const cards: Map<string, { category: string; title: string; subtitle: string; route?: string; body: string }>
   export default cards
 }
 
