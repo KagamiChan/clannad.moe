@@ -528,7 +528,7 @@ try {
   assert.equal(await dialog.locator('.node.option').count(), 2)
   const dialogHeight = await dialog.evaluate(el => el.clientHeight)
   await tabs.first().press('ArrowRight')
-  assert.equal(await tabs.nth(1).getAttribute('aria-selected'), 'true')
+  await tabs.nth(1).and(dialog.locator('[aria-selected=true]:focus')).waitFor()
   assert.deepEqual(await dialog.locator('.node').evaluateAll(nodes => nodes.map(n => n.getAttribute('data-card-kind'))),
     ['date', 'selection', 'option', 'event', 'orb', 'condition', 'condition_branch', 'jump', 'quit', 'quit'])
   assert.equal(await dialog.locator('.quit .lucide-award, .quit .lucide-flag').count(), 2)
@@ -549,7 +549,7 @@ try {
   assert.equal(await trapCue.evaluate(el => getComputedStyle(el).outlineStyle), 'dashed')
   assert.equal(await trapCue.evaluate(el => getComputedStyle(el).outlineColor), 'rgb(175, 81, 99)')
   await page.keyboard.press('Home')
-  assert.equal(await tabs.first().getAttribute('aria-selected'), 'true')
+  await tabs.first().and(dialog.locator('[aria-selected=true]:focus')).waitFor()
   const guideShell = await page.locator('.app').elementHandle()
   await dialog.getByRole('link').click()
   await page.locator('.guide-dialog').waitFor({ state: 'hidden' })
@@ -703,6 +703,8 @@ try {
   await page.locator('.drawer .close').click()
   const enSearch = page.getByRole('combobox', { name: 'Search the guide' })
   const enSearchRequests = searchIndexRequests.length
+  await page.locator('body').dispatchEvent('keydown', { key: 'k', ctrlKey: true, keyCode: 229 })
+  assert.equal(await enSearch.count(), 0)
   await page.keyboard.press('Control+k')
   assert.equal(await enSearch.evaluate(input => input === document.activeElement), true)
   await enSearch.fill('伊吹風子 massage her nose')
@@ -711,6 +713,9 @@ try {
   assert.deepEqual(searchIndexRequests.slice(enSearchRequests), ['en'], 'Mixed query loads no alternate index')
   await enSearch.dispatchEvent('keydown', { key: 'Enter', isComposing: true })
   await enSearch.dispatchEvent('keydown', { key: 'Escape', isComposing: true })
+  // WebKit can report the IME confirmation after compositionend.
+  await enSearch.dispatchEvent('keydown', { key: 'Enter', isComposing: false, keyCode: 229 })
+  await enSearch.dispatchEvent('keydown', { key: 'Escape', isComposing: false, keyCode: 229 })
   assert.equal(await enSearch.inputValue(), '伊吹風子 massage her nose')
   await enSearch.press('ArrowDown')
   assert.equal(await mixedResult.getAttribute('aria-selected'), 'true')
@@ -835,10 +840,12 @@ try {
   await page.locator('.drawer .close').click()
   await page.locator('.sidebar-collapse-btn').click()
   await page.locator('.rail-public-btn').click()
+  await page.locator('.rail-public-popover a').first().and(page.locator(':focus')).waitFor()
   const popover = await page.locator('.rail-public-popover').boundingBox()
   const heading = await page.locator('.chapter h1').boundingBox()
   assert.ok(popover && heading && popover.y >= heading.y + heading.height)
   await page.keyboard.press('Escape')
+  await page.locator('.rail-public-btn:focus[aria-expanded=false]').waitFor()
   await page.locator('.sidebar-collapse-btn').click()
   await page.setViewportSize({ width: 320, height: 640 })
   await page.locator('.guide-help-btn').click()
@@ -864,7 +871,11 @@ try {
   await page.locator('.companion-btn').press('Enter')
   await page.locator('.drawer:focus-within .companion-panel').waitFor()
   await page.locator('.site-header .menu').click()
-  await page.locator('.nav.open a:focus').waitFor()
+  const mobileNav = page.locator('.nav.open[role=dialog][aria-modal=true]')
+  await mobileNav.locator('a[aria-current=page]:focus').waitFor()
+  await mobileNav.locator('a').first().focus()
+  await page.keyboard.press('Shift+Tab')
+  await mobileNav.locator('button:focus').waitFor()
   assert.equal(await page.locator('.drawer').count(), 0)
   await page.keyboard.press('Escape')
   await page.locator('.site-header .menu:focus').waitFor()
@@ -887,6 +898,20 @@ try {
   await page.locator('.chapter-reading[open] #apr18_0310:focus').waitFor()
   await page.locator('.chapter-reading header button').click()
   await page.locator('.chapter-reading:not([open])').waitFor()
+  // Simulate native find-in-page expansion without a summary click.
+  const chapterReading = page.locator('details.chapter-reading')
+  await chapterReading.evaluate((panel: HTMLDetailsElement) => new Promise<void>(resolve => {
+    panel.addEventListener('toggle', () => resolve(), { once: true })
+    panel.open = true
+  }))
+  await page.keyboard.press('Escape')
+  await page.locator('.chapter-reading:not([open])').waitFor()
+  await chapterReading.evaluate((panel: HTMLDetailsElement) => {
+    panel.open = true
+    // Close before the queued native toggle reaches React.
+    panel.querySelector<HTMLButtonElement>('header button')!.click()
+  })
+  await page.locator('.chapter-reading:not([open]) summary:focus').waitFor()
   await page.setViewportSize({ width: 1440, height: 900 })
 
   // P49 live menu, retry and exit outcomes.
@@ -1157,6 +1182,7 @@ try {
   await page.goto(url + '/en/guide/fuuko#fuuko_0800')
   await page.waitForURL('**/en/guide/fuuko?node=fuuko_0800')
   await assertCentered('fuuko_0800')
+  await page.locator('.chapter-reading:not([open])').waitFor()
   await page.locator('.chapter-reading summary').click()
   await page.locator('.chapter-reading #fuuko_0800 a[data-chart]').click()
   await assertCentered('fuuko_0800')
@@ -1600,7 +1626,7 @@ try {
   const planTab = offlinePage.locator('[data-companion-tab=plan]')
   const progressTab = offlinePage.locator('[data-companion-tab=progress]')
   await planTab.press('ArrowRight')
-  assert.equal(await progressTab.evaluate(el => document.activeElement === el), true)
+  await progressTab.and(offlinePage.locator('[aria-selected=true]:focus')).waitFor()
   await offlinePage.locator('.orb-count button').last().click()
   assert.equal(await offlinePage.locator('.orb-count input').inputValue(), '1')
   const events = offlinePage.locator('.progress-panel .check input')

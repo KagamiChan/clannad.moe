@@ -1,3 +1,4 @@
+import { DisclosureCard } from '@/components/ui/disclosure'
 import { Link } from '@tanstack/react-router'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useAtom } from 'jotai'
@@ -6,7 +7,6 @@ import {
   ArrowUpRight,
   Check,
   CheckCircle2,
-  ChevronRight,
   Eye,
   EyeOff,
   ListChecks,
@@ -652,7 +652,6 @@ export function CompanionPanel({
       ? m.ui_companion_start_after({}, locale)
       : m.ui_companion_start_school({}, locale)
 
-  const detailsClass = 'group rounded-xl border border-[var(--border-soft)] bg-[#f8fbfe] p-3'
 
   function clearCheckbox(flag: number) {
     const id = plannerData.clears[flag]
@@ -750,15 +749,7 @@ export function CompanionPanel({
             {m.ui_plan_spent({}, locale)}
           </label>
           {index && (
-            <details className={cn(detailsClass, 'mt-2.5')} open={false}>
-              <summary className="flex cursor-pointer list-none items-center gap-1 text-xs font-semibold text-[var(--ink-primary)]">
-                <ChevronRight
-                  size={14}
-                  className="shrink-0 transition-transform group-open:rotate-90"
-                  aria-hidden="true"
-                />
-                <span>{m.ui_companion_orb_list_toggle({}, locale)}</span>
-              </summary>
+            <DisclosureCard className="mt-2.5" summary={m.ui_companion_orb_list_toggle({}, locale)}>
               {[false, true].map((after) => {
                 const sources = orbTargets.filter(
                   (item) => (pathPlanner.sectionOf(item.id) === 'after-story') === after,
@@ -820,23 +811,13 @@ export function CompanionPanel({
                   </div>
                 )
               })}
-            </details>
+            </DisclosureCard>
           )}
         </>
       }
       milestones={index && (
         <section className="space-y-3 border-t border-[var(--border-soft)] pt-4">
-          <details className={detailsClass} open={false}>
-            <summary className="flex cursor-pointer list-none items-center gap-1 text-xs font-semibold text-[var(--ink-primary)]">
-              <ChevronRight
-                size={14}
-                className="shrink-0 transition-transform group-open:rotate-90"
-                aria-hidden="true"
-              />
-              <span>
-                {m.ui_companion_school_clears_title({ count: schoolClearsCount }, locale)}
-              </span>
-            </summary>
+          <DisclosureCard summary={m.ui_companion_school_clears_title({ count: schoolClearsCount }, locale)}>
             <div className="mt-2 grid gap-1 text-xs">
               <button type="button" className={cn(linkClass, 'justify-self-start py-1')}
                 onClick={() => markSchool(schoolClearsCount < schoolOrder.length)}>
@@ -844,21 +825,13 @@ export function CompanionPanel({
               </button>
               {schoolOrder.map(clearCheckbox)}
             </div>
-          </details>
+          </DisclosureCard>
 
-          <details className={detailsClass} open={false}>
-            <summary className="flex cursor-pointer list-none items-center gap-1 text-xs font-semibold text-[var(--ink-primary)]">
-              <ChevronRight
-                size={14}
-                className="shrink-0 transition-transform group-open:rotate-90"
-                aria-hidden="true"
-              />
-              <span>{m.ui_companion_after_clears_title({}, locale)}</span>
-            </summary>
+          <DisclosureCard summary={m.ui_companion_after_clears_title({}, locale)}>
             <div className="mt-2 grid gap-1 text-xs">
               {milestones.map(clearCheckbox)}
             </div>
-          </details>
+          </DisclosureCard>
         </section>
       )}
     >
@@ -1320,15 +1293,7 @@ export function CompanionPanel({
 
               {/* Collapsible route notes for real unmodeled conditions */}
               {!effectiveAchieved && notes.length > 0 && (
-                <details key={target} className={detailsClass} open={false} data-plan-notes>
-                  <summary className="flex cursor-pointer list-none items-center gap-1 text-xs font-semibold text-[var(--ink-primary)]">
-                    <ChevronRight
-                      size={14}
-                      className="shrink-0 transition-transform group-open:rotate-90"
-                      aria-hidden="true"
-                    />
-                    {m.ui_plan_notes({ count: notes.length }, locale)}
-                  </summary>
+                <DisclosureCard key={target} data-plan-notes summary={m.ui_plan_notes({ count: notes.length }, locale)}>
                   <ul className="mt-2 grid gap-1.5 text-xs">
                     {notes.map(({ node, branch }) => (
                       <li key={node}>
@@ -1337,7 +1302,7 @@ export function CompanionPanel({
                       </li>
                     ))}
                   </ul>
-                </details>
+                </DisclosureCard>
               )}
             </>
           )}
