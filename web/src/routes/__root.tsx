@@ -24,6 +24,7 @@ export const Route = createRootRoute({
     links: [
       { rel: 'stylesheet', href: plexSansUrl },
       { rel: 'manifest', href: '/manifest.webmanifest' },
+      { rel: 'icon', href: '/favicon.ico', sizes: '32x32' },
       { rel: 'icon', type: 'image/svg+xml', href: '/favicon.svg' },
       { rel: 'apple-touch-icon', sizes: '180x180', href: '/apple-touch-icon.png' },
     ],

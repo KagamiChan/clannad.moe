@@ -6,6 +6,7 @@
 //
 // Without a base URL this starts the built app in workerd through Vite preview.
 import assert from 'node:assert/strict'
+import { crc32, inflateSync } from 'node:zlib'
 import manifest from '../data/manifest.json' with { type: 'json' }
 import { startLocalWorker } from './local-worker.ts'
 import type { LocalWorker } from './local-worker.ts'
@@ -49,7 +50,10 @@ function checkHead(html: string, prefix: string, path: string) {
   assert.equal(titles.length, 1, url + ' title')
   if (path === '/') assert.equal(titles[0][1], 'CLANNAD.MOE')
   else assert.match(titles[0][1], / · CLANNAD\.MOE$/)
-  if (!path.startsWith('/guide/')) {
+  if (path === '/buy') {
+    const buy = { zh: '购买 CLANNAD', en: 'Buy CLANNAD', ja: 'CLANNAD を購入' }[prefix]
+    assert.equal(titles[0][1], buy + ' · CLANNAD.MOE', url)
+  } else if (!path.startsWith('/guide/')) {
     assert.equal(titles[0][1].match(/CLANNAD/g)?.length, 1, url + ' single brand in title')
   }
   const descriptions = [...head.matchAll(/<meta name="description" content="([^"]+)"/g)]
@@ -67,16 +71,16 @@ function checkHead(html: string, prefix: string, path: string) {
     'image:type': 'image/png',
     'image:width': '1200',
     'image:height': '630',
-    'image:alt': og['image:alt'],
+    'image:alt': titles[0][1],
   }, url + ' OpenGraph metadata')
-  assert.ok(og['image:alt']?.includes('CLANNAD.MOE'), url + ' social image alt')
   const twitter = Object.fromEntries([...head.matchAll(/<meta name="twitter:([^"]+)" content="([^"]+)"/g)]
     .map(match => [match[1], match[2]]))
   assert.deepEqual(twitter, {
     card: 'summary_large_image', title: og.title, description: og.description,
-    image: og.image, 'image:alt': og['image:alt'],
+    image: og.image, 'image:alt': titles[0][1],
   }, url + ' Twitter card')
   assert.match(head, /<link rel="manifest" href="\/manifest\.webmanifest"/, url)
+  assert.match(head, /<link rel="icon" href="\/favicon\.ico" sizes="32x32"/, url)
   assert.match(head, /<link rel="icon" type="image\/svg\+xml" href="\/favicon\.svg"/, url)
   assert.match(head, /<link rel="apple-touch-icon" sizes="180x180" href="\/apple-touch-icon\.png"/, url)
   assert.match(head, /<meta name="theme-color" content="#fbfcfa"/, url)
@@ -87,8 +91,9 @@ function checkHead(html: string, prefix: string, path: string) {
 }
 
 async function checkSocialCards() {
-  for (const path of ['/zh/og/home.png', '/ja/og/about.png', '/en/og/guide/intro.png',
-    '/zh/og/guide/public/apr-14.png', '/en/og/guide/fujibayashi.png', '/ja/og/guide/kotomi.png']) {
+  const paths = prefixes.flatMap(prefix => pagePaths.map(path =>
+    '/' + prefix + '/og' + (path === '/' ? '/home' : path) + '.png'))
+  for (const path of paths) {
     const response = await fetch(baseUrl + path, { redirect: 'manual' })
     assert.equal(response.status, 200, path)
     assert.equal(response.headers.get('content-type'), 'image/png', path)
@@ -98,7 +103,12 @@ async function checkSocialCards() {
     assert.equal(png.toString('ascii', 12, 16), 'IHDR', path)
     assert.equal(png.readUInt32BE(16), 1200, path)
     assert.equal(png.readUInt32BE(20), 630, path)
-    assert.ok(png.length < 100 * 1024, path + ' stays under 100 KiB')
+    const idat = png.indexOf('IDAT')
+    assert.ok(idat > 0, path)
+    const end = idat + 4 + png.readUInt32BE(idat - 4)
+    assert.equal(crc32(png.subarray(idat, end)), png.readUInt32BE(end), path + ' image checksum')
+    assert.equal(inflateSync(png.subarray(idat + 4, end)).length, (1200 * 4 + 1) * 630, path + ' RGBA scanlines')
+    assert.ok(png.length < 60 * 1024, path + ' stays under 60 KiB')
   }
   for (const path of ['/en/og/unknown.png?title=Hello', '/ja/og/guide/public.png', '/fr/og/home.png']) {
     const response = await fetch(baseUrl + path, { redirect: 'manual' })
@@ -137,6 +147,13 @@ async function checkPwa() {
     assert.equal(png.toString('ascii', 12, 16), 'IHDR', src)
     assert.equal(png.readUInt32BE(16) + 'x' + png.readUInt32BE(20), sizes, src)
   }
+  const ico = await fetch(baseUrl + '/favicon.ico')
+  assert.equal(ico.status, 200)
+  assert.match(ico.headers.get('content-type') ?? '', /^image\/(?:x-icon|vnd\.microsoft\.icon)(?:;|$)/i)
+  const bytes = Buffer.from(await ico.arrayBuffer())
+  assert.ok(bytes.length > 6)
+  assert.deepEqual(bytes.subarray(0, 6), Buffer.from([0, 0, 1, 0, 2, 0]))
+
   const favicon = await fetch(baseUrl + '/favicon.svg')
   assert.equal(favicon.status, 200)
   assert.match(favicon.headers.get('content-type') ?? '', /^image\/svg\+xml\b/)
@@ -334,19 +351,19 @@ try {
     {
       prefix: 'zh', lang: 'zh-CN', cookie: 'en', accepted: 'ja',
       choice: '心跳☆高中', condition: '完全进入琴美线', variant: '最后就交给智代',
-      overview: '长篇视觉小说', headline: '4月20日', timeline: '发行时间线', staff: '制作人员与配音阵容',
+      overview: '故事从四月的坡道开始。', headline: '4月20日', timeline: '发行时间线', staff: '制作人员与配音阵容',
       buy: '购买 CLANNAD', credits: '原版制作人员',
     },
     {
       prefix: 'en', lang: 'en', cookie: 'ja', accepted: 'zh-CN',
       choice: 'Heartbeat ☆ High School', condition: 'Committed to Kotomi’s route', variant: 'Give Tomoyo the last shot',
-      overview: 'long-form visual novel', headline: 'April 20', timeline: 'Release timeline', staff: 'Staff &amp; cast',
+      overview: 'unfolds slowly, through ordinary spring days', headline: 'April 20', timeline: 'Release timeline', staff: 'Staff &amp; cast',
       buy: 'Where to buy CLANNAD', credits: 'Original Staff &amp; Credits',
     },
     {
       prefix: 'ja', lang: 'ja', cookie: 'zh-CN', accepted: 'en',
       choice: 'ときめき☆ハイスクール', condition: 'ことみルート確定', variant: '最後は智代に',
-      overview: '長編ビジュアルノベル', headline: '4月20日', timeline: '発売年表', staff: 'スタッフ・キャスト',
+      overview: '坂道のある町で始まる、穏やかな春の日常。', headline: '4月20日', timeline: '発売年表', staff: 'スタッフ・キャスト',
       buy: 'CLANNAD の購入', credits: '原版制作スタッフ',
     },
   ]) {

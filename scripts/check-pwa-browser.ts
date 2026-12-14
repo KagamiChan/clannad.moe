@@ -90,8 +90,9 @@ async function inspectPack(page: Page, lang: string, ids: string[]) {
       groups[group].count++
       groups[group].bytes += (await (await cache.match(request))!.blob()).size
     }
-    return { groups, names, pages, markdown, indexes }
+    return { groups, names, pages, markdown, indexes, hasIco: !!(await cache.match('/favicon.ico')) }
   }, lang)
+  assert.ok(payload.hasIco, lang + ' offline pack includes the ICO favicon')
   assert.equal(payload.names.length, 1, lang + ' has exactly one complete pack')
   assert.deepEqual(payload.pages.sort(), [...ids, 'intro'].map(id => '/' + lang + '/guide/' + id).sort())
   assert.deepEqual(payload.markdown.sort(), ids.map(id => '/' + lang + '/guide-markdown/' + id).sort())

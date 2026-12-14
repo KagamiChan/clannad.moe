@@ -34,21 +34,29 @@ export function socialCards(): Plugin {
       const locale = locales[prefix]
       const ui = JSON.parse(readFileSync(new URL('./messages/' + locale + '.json', import.meta.url), 'utf8'))
       const { values } = JSON.parse(readFileSync(new URL('../data/locales/' + prefix + '/core.json', import.meta.url), 'utf8'))
-      const source = font({ zh: 'SC', ja: 'JP', en: '' }[prefix], 'SemiBold')
-      async function add(path: string, category: string, title: string, route?: string) {
+      const family = { zh: 'SC', ja: 'JP', en: '' }[prefix]
+      const source = font(family, 'SemiBold')
+      const regular = font(family, 'Regular')
+      async function add(path: string, category: string, title: string, subtitle = '', route?: string) {
         const body = await slice(source, category + title)
-        cards.set('/' + prefix + '/og/' + path + '.png', { category, title, route, body })
+        const caption = subtitle ? await slice(regular, subtitle) : undefined
+        cards.set('/' + prefix + '/og/' + path + '.png', { category, title, subtitle, route, body, caption })
       }
-      for (const [page, [title]] of Object.entries(editorial[locale])) {
-        await add(page, ui.ui_site_footer, page === 'home' ? 'CLANNAD' : title)
+      for (const [page, entry] of Object.entries(editorial[locale])) {
+        await add(page, '', entry.cardTitle ?? entry.title, entry.cardSubtitle)
       }
-      await add('guide/intro', ui.ui_site_guide, ui.ui_intro)
+      const [introTitle, introSubtitle] = {
+        'zh-CN': ['攻略手册', '默认防剧透的全路线流程与存档核对'],
+        en: ['CLANNAD Guide', 'Spoiler Shield chart, planner & save check'],
+        ja: ['CLANNAD 攻略ガイド', 'ネタバレ防止の全ルート分岐図とセーブ確認'],
+      }[locale]
+      await add('guide/intro', '', introTitle, introSubtitle)
       for (const route of manifest.routes) {
         const title = values['route.' + route.id + '.label']
         for (const { sectionId } of route.sections) {
           const chapter = values['section.' + sectionId + '.title']
           const category = ui.ui_site_guide + (chapter === title ? '' : '  /  ' + chapter)
-          await add('guide/' + sectionId, category, title, route.id)
+          await add('guide/' + sectionId, category, title, '', route.id)
         }
       }
     }

@@ -56,9 +56,52 @@ export function LightOrbSvg({ id, size, className }: { id: string; size: number;
   )
 }
 
-/**
- * Geometric light uppercase CLANNAD wordmark paired with a subtle Light Orb.
- */
+export function DangoMark({ size = 22, className }: { size?: number; className?: string }) {
+  const id = useId().replace(/:/g, '')
+  return <DangoSvg id={id} size={size} className={className} />
+}
+
+const dangoColors = {
+  sakura: { fill: '#f5c6d6', blush: '#eb90ad', blushOpacity: 0.6 },
+  sky: { fill: '#bce0f7', blush: '#eb98b4', blushOpacity: 0.45 },
+  cream: { fill: '#f7e2a0', blush: '#eb98b4', blushOpacity: 0.5 },
+}
+
+export function DangoSvg({
+  id, size, className, tone = 'sakura', facing = 'right',
+}: {
+  id: string
+  size: number
+  className?: string
+  tone?: keyof typeof dangoColors
+  facing?: 'right' | 'left'
+}) {
+  const { fill, blush, blushOpacity } = dangoColors[tone]
+  return (
+    <svg
+      id={`dango-${id}`}
+      width={size}
+      height={size}
+      viewBox="0 0 32 32"
+      aria-hidden="true"
+      className={cn('shrink-0', className)}
+    >
+      <g transform={facing === 'left' ? 'translate(32 0) scale(-1 1)' : undefined}>
+        <path
+          d="M15.8 6.6 C8.0 6.6 2 11.4 2 19.2 C2 24.3 6.2 25.8 16 25.8 C25.8 25.8 30 24.3 30 19.2 C30 11.4 23.8 6.6 15.8 6.6 Z"
+          fill={fill}
+        />
+        <ellipse cx="14.2" cy="18.1" rx="1.9" ry="1.55" fill={blush} opacity={blushOpacity} />
+        <ellipse cx="26.1" cy="17.9" rx="1.65" ry="1.4" fill={blush} opacity={blushOpacity} />
+        <g stroke="#4e3d42" strokeLinecap="round" strokeWidth="1.15">
+          <path d="M18.4 11.4 L19.0 16.0" />
+          <path d="M22.5 11.5 L23.0 15.9" />
+        </g>
+      </g>
+    </svg>
+  )
+}
+
 export function BrandWordmark({
   compact = false,
   className,
@@ -68,7 +111,7 @@ export function BrandWordmark({
 }) {
   return (
     <span className={cn('inline-flex items-center gap-2 max-[380px]:gap-1.5', className)}>
-      <LightOrbMark size={compact ? 18 : 22} />
+      <DangoMark size={compact ? 21 : 25} />
       <span
         className={cn(
           'font-sans font-light uppercase text-[var(--ink-primary)] select-none',

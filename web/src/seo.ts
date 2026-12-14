@@ -3,18 +3,12 @@ import { canonicalUrl, chapterPath, editorialPages, languageAlternates, markdown
 import type { Section } from './types'
 import { editorial, site } from './editorial'
 
-const social = {
-  'zh-CN': { locale: 'zh_CN', alt: 'CLANNAD.MOE与金色光玉徽记' },
-  en: { locale: 'en_US', alt: 'CLANNAD.MOE and its golden Light Orb emblem' },
-  ja: { locale: 'ja_JP', alt: 'CLANNAD.MOEと金色の光の玉のエンブレム' },
-} satisfies Record<Lang, { locale: string; alt: string }>
+const socialLocales = { 'zh-CN': 'zh_CN', en: 'en_US', ja: 'ja_JP' } satisfies Record<Lang, string>
 
 function metadata(lang: Lang, path: string, label: string, description: string, type: 'website' | 'article') {
   const url = canonicalUrl(lang, path)
-  const { locale, alt: emblem } = social[lang]
   const socialImage = canonicalUrl(lang, '/og' + (path === '/' ? '/home' : path) + '.png')
   const title = label === site ? site : label + ' · ' + site
-  const alt = label === site ? emblem : label + ' · ' + emblem
   return {
     meta: [
       { title },
@@ -24,17 +18,17 @@ function metadata(lang: Lang, path: string, label: string, description: string, 
       { property: 'og:title', content: title },
       { property: 'og:description', content: description },
       { property: 'og:url', content: url },
-      { property: 'og:locale', content: locale },
+      { property: 'og:locale', content: socialLocales[lang] },
       { property: 'og:image', content: socialImage },
       { property: 'og:image:type', content: 'image/png' },
       { property: 'og:image:width', content: '1200' },
       { property: 'og:image:height', content: '630' },
-      { property: 'og:image:alt', content: alt },
+      { property: 'og:image:alt', content: title },
       { name: 'twitter:card', content: 'summary_large_image' },
       { name: 'twitter:title', content: title },
       { name: 'twitter:description', content: description },
       { name: 'twitter:image', content: socialImage },
-      { name: 'twitter:image:alt', content: alt },
+      { name: 'twitter:image:alt', content: title },
     ],
     links: [
       { rel: 'canonical', href: url },
@@ -46,7 +40,7 @@ function metadata(lang: Lang, path: string, label: string, description: string, 
 export function editorialHead(page: EditorialPage) {
   return ({ match }: { match: { context: { lang: Lang } } }) => {
     const { lang } = match.context
-    const [title, description] = editorial[lang][page]
+    const { title, description } = editorial[lang][page]
     return metadata(lang, editorialPages[page], title, description, 'website')
   }
 }
@@ -57,9 +51,9 @@ export function chapterHead({ loaderData }: { loaderData?: { lang: Lang; section
   const route = routeLabel(lang, section.route)
   const context = route === section.title ? route : route + ' · ' + section.title
   const descriptions = {
-    'zh-CN': 'CLANNAD ' + context + '攻略。查看游戏选项、分支条件、结局及相连章节。',
-    en: 'CLANNAD walkthrough for ' + context + ', with exact game choices, branch conditions, outcomes and links to related chapters.',
-    ja: 'CLANNAD『' + context + '』の攻略。ゲーム内の選択肢、分岐条件、エンディング、関連章を確認できます。',
+    'zh-CN': '《CLANNAD》' + context + ' 攻略流程：查看关键选项、分支条件与结局路线，默认开启防剧透。',
+    en: 'CLANNAD walkthrough for ' + context + ': choices, branch conditions, and endings, with Spoiler Shield on by default.',
+    ja: '『CLANNAD』' + context + 'の攻略チャート。選択肢・分岐条件・エンディングを、ネタバレ防止が有効な状態で確認できます。',
   }
   const head = metadata(lang, chapterPath(section.sectionId), context, descriptions[lang], 'article')
   return {

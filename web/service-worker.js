@@ -3,6 +3,7 @@ const prefix = 'clannad-offline:'
 const current = prefix + config.version + ':'
 const metadata = prefix + 'metadata'
 const staticCache = current + 'assets'
+const offlineShell = ['/offline.html', '/favicon.svg', '/favicon.ico']
 const discovery = new Set(['/sitemap.xml', '/llms.txt', '/robots.txt'])
 const immutable = new Set(config.immutable)
 const languages = Object.keys(config.guides)
@@ -50,7 +51,7 @@ async function cleanUpVersion() {
 
 self.addEventListener('install', event => {
   event.waitUntil(caches.open(staticCache).then(cache => cache.addAll(
-    ['/offline.html', '/favicon.svg'].map(path => new Request(absolute(path), { cache: 'reload' })),
+    offlineShell.map(path => new Request(absolute(path), { cache: 'reload' })),
   )))
 })
 
@@ -191,7 +192,7 @@ self.addEventListener('fetch', event => {
     event.respondWith(assetResponse(request, background))
     return
   }
-  if (url.pathname === '/offline.html' || url.pathname === '/favicon.svg') {
+  if (offlineShell.includes(url.pathname)) {
     event.respondWith(match(staticCache, request.url).then(saved => saved ?? fetch(request)))
     return
   }
