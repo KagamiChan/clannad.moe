@@ -1,0 +1,29 @@
+import Steam.Reduction
+
+open Steam
+private def model := compile #[
+  ⟨⟨"s", 10⟩, .menu 1 2, 20⟩,
+  ⟨⟨"s", 20⟩, .branch 1 .eq 0 ⟨"s", 40⟩, 30⟩,
+  ⟨⟨"s", 30⟩, .exit, 40⟩,
+  ⟨⟨"s", 40⟩, .exit, 50⟩]
+
+private def accepts (children : Array Nat) (root := 0) :=
+  model.any fun p => Reduction.check p
+    #[⟨"s+10", children⟩, ⟨"s+30", #[]⟩, ⟨"s+40", #[]⟩] 0 root []
+
+#guard accepts #[1,2]
+#guard !accepts #[1]
+#guard !accepts #[2,1]
+#guard !accepts #[1,1]
+#guard !accepts #[1,2] 1
+
+-- Both arms and the only menu must be allowed, even on an unchosen path.
+private def covered (missing : String) :=
+  model.any fun p => Reduction.check p
+    #[⟨"s+10", #[1,2]⟩, ⟨"s+30", #[]⟩, ⟨"s+40", #[]⟩] 0 0 []
+    (fun _ id => .lit (id != missing))
+
+#guard covered "s+99"
+#guard !covered "s+20:False"
+#guard !covered "s+20:True"
+#guard !covered "s+10"

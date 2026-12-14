@@ -1,0 +1,262 @@
+import Steam.Compile
+import Steam.Predicate
+import Steam.Required
+
+/-! Certify the choice quotient directly against the compiled CLANNAD VM.
+A failed branch contributes false. A menu requires every legal continuation.
+Only the construction uses fuel. Exhausting it cannot justify a path. -/
+namespace Steam.Reduction
+open Clannad
+abbrev Rows := Array Required.Row
+abbrev Key := Cursor × List Cursor × Nat
+
+def site (p : Compiled) (c : Cursor) (line : Nat) : String :=
+  s!"{p.scenes[c.scene]?.getD ""}+{line}"
+
+def state (c : Cursor) (stack : List Cursor) (s : Store) : Clannad.State :=
+  {cursor := some c, stack, regs := s}
+
+abbrev Post := Nat → String → Formula
+def unrestricted : Post := fun _ _ => .lit true
+
+def flag (k n : Nat) : Formula :=
+  .fork (hash (k,n)) (some (.bin .eq (.read (slot k)) (.lit n))) (.lit true) (.lit false)
+
+/-- Strengthen the existing coverage obligation only at terminal observations. -/
+def atExit (rows : Rows) (allowed : Post) (expect : String → Formula) : Post :=
+  fun i id =>
+    let base := allowed i id
+    if rows[i]?.any (fun r => r.children.isEmpty && r.site == id) then
+      .fork (hash id) none base (expect id)
+    else base
+
+theorem atExit_spec {rows : Rows} {i : Nat} (b : i < rows.size)
+    (leaf : rows[i].children.size = 0) (allowed : Post) (expect : String → Formula) (s : Store) :
+    (atExit rows allowed expect i rows[i].site).eval s = true ↔
+      (allowed i rows[i].site).eval s = true ∧ (expect rows[i].site).eval s = true := by
+  have empty : rows[i].children = #[] := by simpa using leaf
+  simp [atExit, b, empty, Formula.eval, Formula.combine]
+
+def arm (name : String) (pass : Bool) := name ++ if pass then ":True" else ":False"
+
+def observed (p : Compiled) (post : String → Formula) (c : Cursor) (s : Store) :=
+  match p.program.fetch c with
+  | some ⟨line, .test e _⟩ => (post (arm (site p c line) (e.eval s != 0))).eval s
+  | _ => true
+
+inductive Matches (p : Compiled) (rows : Rows) (post : Post) : Key → Store → Prop where
+  | exit {c stack i s line}
+      (fetch : p.program.fetch c = some ⟨line, .returnmenu⟩)
+      (empty : stack = []) (bound : i < rows.size)
+      (name : rows[i].site = site p c line) (leaf : rows[i].children.size = 0)
+      (satisfies : (post i rows[i].site).eval s = true) :
+      Matches p rows post (c, stack, i) s
+  | menu {c stack i s line k opts}
+      (fetch : p.program.fetch c = some ⟨line, .menu k opts⟩)
+      (bound : i < rows.size) (name : rows[i].site = site p c line)
+      (arity : rows[i].children.size = opts.size)
+      (nonempty : 0 < opts.size) (covered : (post i rows[i].site).eval s = true)
+      (all : ∀ j (h : j < rows[i].children.size),
+        Matches p rows post (⟨c.scene,c.pc+1⟩,stack,rows[i].children[j]) (s.write k j)) :
+      Matches p rows post (c, stack, i) s
+  | advance {c stack i s d rest t}
+      (step : transition p.program (state c stack s) .advance = some (state d rest t))
+      (seen : observed p (post i) c s = true)
+      (next : Matches p rows post (d,rest,i) t) : Matches p rows post (c,stack,i) s
+
+abbrev Result (p : Compiled) (rows : Rows) (post : Post) (q : Key) :=
+  { f : Formula // ∀ s, f.eval s = true → Matches p rows post q s }
+
+structure Memo (p : Compiled) (rows : Rows) (post : Post) where
+  formulas : Formula.Cache := {}
+  states : Std.DHashMap Key (Result p rows post) := {}
+
+variable {p : Compiled} {rows : Rows} {post : Post}
+
+private def liftF (action : StateM Formula.Cache α) : StateM (Memo p rows post) α :=
+  fun m => let (a,c) := action m.formulas; (a,{m with formulas := c})
+
+private def reject (q : Key) : Result p rows post q :=
+  ⟨.lit false, by simp [Formula.eval]⟩
+
+private def choices (k : Slot) (n : Nat) (P : Fin n → Store → Prop)
+    (child : ∀ j : Fin n, StateM (Memo p rows post) {f : Formula // ∀ s, f.eval s = true → P j s})
+    (js : List (Fin n)) : StateM (Memo p rows post)
+      {f : Formula // ∀ s, f.eval s = true → ∀ j ∈ js, P j (s.write k j.val)} := do
+  match js with
+  | [] => return ⟨.lit true, by simp⟩
+  | i :: rest =>
+    let a ← child i
+    let b ← liftF (Formula.rewrite k (.lit i.val) a.val)
+    let tail ← choices k n P child rest
+    let out ← liftF (Formula.join none b.val tail.val)
+    return ⟨out.val, by
+      intro s h j hj
+      simp only [out.property, Formula.combine, Bool.and_eq_true] at h
+      rcases List.mem_cons.mp hj with rfl | mem
+      · apply a.property
+        simpa [b.property, Expr.eval] using h.1
+      · exact tail.property s h.2 j mem⟩
+
+private def calculate (p : Compiled) (rows : Rows) (post : Post)
+    (recall : ∀ q, StateM (Memo p rows post) (Result p rows post q))
+    (q : Key) : StateM (Memo p rows post) (Result p rows post q) := do
+  let (c,stack,i) := q
+  let next := Cursor.mk c.scene (c.pc + 1)
+  let follow := fun (d : Cursor) (rest : List Cursor)
+      (step : ∀ s, transition p.program (state c stack s) .advance = some (state d rest s))
+      (seen : ∀ s, observed p (post i) c s = true) => do
+    let r ← recall (d,rest,i)
+    pure (⟨r.val, fun s h => .advance (step s) (seen s) (r.property s h)⟩ : Result p rows post (c,stack,i))
+  match h : p.program.fetch c with
+  | none => return reject _
+  | some ⟨line, op⟩ =>
+    match op with
+    | .returnmenu =>
+      if e : stack = [] then
+        if b : i < rows.size then
+          if ok : rows[i].site = site p c line ∧ rows[i].children.size = 0 then
+            return ⟨post i rows[i].site, fun _ pass => .exit h e b ok.1 ok.2 pass⟩
+      return reject _
+    | .menu k opts =>
+      if b : i < rows.size then
+        if ok : rows[i].site = site p c line ∧ rows[i].children.size = opts.size ∧ 0 < opts.size then
+          let kids := rows[i].children
+          let r ← choices k kids.size (fun j => Matches p rows post (next,stack,kids[j]))
+            (fun j => recall (next,stack,kids[j])) (List.finRange kids.size)
+          let out ← liftF (Formula.join none (post i rows[i].site) r.val)
+          return ⟨out.val, by
+            intro s pass
+            simp only [out.property, Formula.combine, Bool.and_eq_true] at pass
+            apply Matches.menu h b ok.1 ok.2.1 ok.2.2 pass.1
+            intro j hj
+            have mem : (⟨j,hj⟩ : Fin kids.size) ∈ List.finRange kids.size :=
+              List.mem_iff_getElem.mpr ⟨j, by simpa using hj, by simp [Fin.ext_iff]⟩
+            simpa [kids,hj] using r.property s pass.2 _ mem⟩
+      return reject _
+    | .set k e =>
+      let r ← recall (next,stack,i)
+      let a ← liftF (Formula.rewrite k e r.val)
+      return ⟨a.val, by
+        intro s pass
+        rw [a.property] at pass
+        exact .advance (by simp [transition,state,h,execute,next]) (by simp [observed,h]) (r.property _ pass)⟩
+    | .test e pc =>
+      let a ← recall (next,stack,i)
+      let b ← recall (⟨c.scene,pc⟩,stack,i)
+      let yes ← liftF (Formula.join none (post i (arm (site p c line) true)) a.val)
+      let no ← liftF (Formula.join none (post i (arm (site p c line) false)) b.val)
+      let out ← liftF (Formula.join (some e) yes.val no.val)
+      return ⟨out.val, by
+        intro s pass
+        simp only [out.property, yes.property, no.property, Formula.combine, Bool.and_eq_true] at pass
+        split at pass <;> rename_i branch <;> simp at branch <;> rw [Bool.and_eq_true] at pass
+        · exact .advance (by simp [transition,state,h,execute,next,branch]) (by simpa [observed,h,show (e.eval s != 0) = true from bne_iff_ne.mpr branch] using pass.1) (a.property s pass.2)
+        · exact .advance (by simp [transition,state,h,execute,branch]) (by simpa [observed,h,branch] using pass.1) (b.property s pass.2)⟩
+    | .go pc => follow ⟨c.scene,pc⟩ stack (by simp [transition,state,h,execute]) (by simp [observed,h])
+    | .jump sc pc => follow ⟨sc,pc⟩ stack (by simp [transition,state,h,execute]) (by simp [observed,h])
+    | .call sc pc => follow ⟨sc,pc⟩ (next :: stack) (by simp [transition,state,h,execute,next]) (by simp [observed,h])
+    | .ret =>
+      match stack with
+      | [] => return reject _
+      | d :: rest =>
+        let r ← recall (d,rest,i)
+        return ⟨r.val, fun s pass => .advance (by simp [transition,state,h,execute]) (by simp [observed,h]) (r.property s pass)⟩
+    | _ => return reject _
+
+private def solve (p : Compiled) (rows : Rows) (post : Post) (fuel : Nat) (q : Key) :
+    StateM (Memo p rows post) (Result p rows post q) := do
+  match fuel with
+  | 0 => return reject _
+  | n + 1 =>
+    if let some r := (← get).states.get? q then return r
+    let r ← calculate p rows post (solve p rows post n) q
+    modify fun m => {m with states := m.states.insert q r}
+    return r
+
+def precondition (p : Compiled) (rows : Rows) (post : Post) (entry root : Nat) :=
+  (solve p rows post 10000 (⟨entry,0⟩,[],root)).run' {}
+
+def check (p : Compiled) (rows : Rows) (entry root : Nat) (s : Store) (post : Post := unrestricted) :=
+  ((Formula.evaluate s (precondition p rows post entry root).val).run' {}).val
+
+theorem check_sound {entry root s} (ok : check p rows entry root s post = true) :
+    Matches p rows post (⟨entry,0⟩,[],root) s :=
+  (precondition p rows post entry root).property s (((Formula.evaluate s _).run' {}).property.trans ok)
+
+
+/-- Successful chapter paths using only advance and indexed choice actions. -/
+inductive Avoids (p : Compiled) (goal : String) (pick : Required.Pick) :
+    Cursor → List Cursor → Store → Prop where
+  | done {c s line} (fetch : p.program.fetch c = some ⟨line, .returnmenu⟩)
+      (hit : site p c line = goal) : Avoids p goal pick c [] s
+  | advance {c stack s d rest t}
+      (step : transition p.program (state c stack s) .advance = some (state d rest t))
+      (tail : Avoids p goal pick d rest t) : Avoids p goal pick c stack s
+  | choose {c stack s line k opts j}
+      (fetch : p.program.fetch c = some ⟨line, .menu k opts⟩)
+      (valid : j < opts.size) (other : (site p c line, j) ≠ pick)
+      (tail : Avoids p goal pick ⟨c.scene,c.pc+1⟩ stack (s.write k j)) :
+      Avoids p goal pick c stack s
+
+theorem Matches.avoids {c stack s i goal pick}
+    (m : Matches p rows post (c,stack,i) s) (path : Avoids p goal pick c stack s) :
+    Required.Avoids rows goal pick i := by
+  induction path generalizing i with
+  | done fetch hit =>
+    cases m with
+    | exit f _ b name leaf =>
+      simp [fetch] at f
+      exact .done b (name.trans (by rw [← f]; exact hit)) leaf
+    | menu f => simp [fetch] at f
+    | advance step => simp [transition,state,fetch,execute,title] at step
+  | advance step _ ih =>
+    cases m with
+    | exit f => simp [transition,state,f,execute,title] at step
+    | menu f => simp [transition,state,f,execute] at step
+    | advance move _ next =>
+      rw [step] at move
+      simp [state] at move
+      obtain ⟨rfl,rfl,rfl⟩ := move
+      exact ih next
+  | choose fetch valid other _ ih =>
+    cases m with
+    | exit f => simp [fetch] at f
+    | advance step => simp [transition,state,fetch,execute] at step
+    | menu f b name arity _ _ all =>
+      simp [fetch] at f
+      obtain ⟨rfl,rfl,rfl⟩ := f
+      have j := valid
+      rw [← arity] at j
+      exact .step b j (by rw [name]; exact other) (ih (all _ j))
+
+theorem required_sound {entry root s goal pick}
+    (ok : check p rows entry root s post = true)
+    (must : Required.check rows root goal pick = true) :
+    ¬ Avoids p goal pick ⟨entry,0⟩ [] s :=
+  fun run => Required.check_sound must ((check_sound ok).avoids run)
+
+theorem Matches.realize {q s goal pick}
+    (m : Matches p rows post q s) (path : Required.Avoids rows goal pick q.2.2) :
+    Avoids p goal pick q.1 q.2.1 s := by
+  induction m with
+  | exit fetch empty bound name leaf =>
+    dsimp only at path
+    cases path with
+    | done _ hit _ => simp only [empty]; exact .done fetch (name.symm.trans hit)
+    | step _ option => simp [leaf] at option
+  | advance move _ _ ih => exact .advance move (ih path)
+  | menu fetch bound name arity positive _ _ ih =>
+    dsimp only at path
+    cases path with
+    | done _ _ leaf => omega
+    | step _ option other rest =>
+      exact .choose fetch (arity ▸ option) (by rwa [← name]) (ih _ option rest)
+
+theorem optional_sound {entry root s goal pick}
+    (ok : check p rows entry root s post = true)
+    (alt : Required.optional rows root goal pick = true) :
+    Avoids p goal pick ⟨entry,0⟩ [] s :=
+  (check_sound ok).realize (Required.optional_sound alt)
+
+end Steam.Reduction
