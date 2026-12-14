@@ -13,6 +13,10 @@ export function LightOrbMark({
   className?: string
 }) {
   const id = useId().replace(/:/g, '')
+  return <LightOrbSvg id={id} size={size} className={className} />
+}
+
+export function LightOrbSvg({ id, size, className }: { id: string; size: number; className?: string }) {
   const haloId = `orb-halo-${id}`
   const coreId = `orb-core-${id}`
 
