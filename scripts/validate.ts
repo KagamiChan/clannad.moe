@@ -1383,6 +1383,7 @@ if (messageCatalogs.size === LANGS.length) {
     'web/src/search-spotlight.tsx',
     'web/src/content/credit-logos.tsx',
     'web/src/content/edition-card.tsx',
+    'web/src/content/editorial-header.tsx',
     'web/src/content/home-hero.tsx',
     'web/src/content/timeline-list.tsx',
     'web/src/Guide.tsx',

@@ -1,16 +1,20 @@
 import { useState } from 'react'
 import { ExternalLink } from 'lucide-react'
+import { Badge, type BadgeProps } from '../components/ui/badge'
+import { Card } from '../components/ui/card'
+import { ToggleGroup, ToggleGroupItem } from '../components/ui/toggle-group'
+import { EditorialHeader } from './editorial-header'
 import { m, type Lang } from '../i18n'
 import { timeline, type TimelineCategory, type TimelineId } from './timeline'
 
-const CATEGORY_STYLES: Record<TimelineCategory, string> = {
-  audio: 'border-[#d7c7eb] bg-[#f5effc] text-[#64478b]',
-  print: 'border-[#eac9ae] bg-[#fff3e9] text-[#844622]',
-  pc: 'border-[var(--accent-sky-border)] bg-[var(--accent-sky-soft)] text-[var(--accent-sky-deep)]',
-  mobile: 'border-[#aadbdc] bg-[#effafa] text-[#196064]',
-  console: 'border-[#b9dec9] bg-[var(--accent-leaf-soft)] text-[#1f6140]',
-  anime: 'border-[#efc4d1] bg-[var(--accent-sakura-soft)] text-[#8f2f4d]',
-  update: 'border-[var(--accent-gold-border)] bg-[var(--accent-gold-soft)] text-[#7d500a]',
+const categoryBadges: Record<TimelineCategory, BadgeProps['variant']> = {
+  audio: 'secondary',
+  print: 'gold',
+  pc: 'sky',
+  mobile: 'leaf',
+  console: 'leaf',
+  anime: 'sakura',
+  update: 'gold',
 }
 
 type TimelineItemCopy = {
@@ -22,9 +26,11 @@ type TimelineItemCopy = {
 const filters = ['all', 'games', 'anime', 'audio', 'print'] as const
 
 export function TimelineList({
+  title,
   lang,
   items,
 }: {
+  title: string
   lang: Lang
   items: Record<TimelineId, TimelineItemCopy>
 }) {
@@ -53,26 +59,31 @@ export function TimelineList({
   })
 
   return (
-    <div className="release-timeline my-8 space-y-10">
-      <div role="group" aria-label={m.ui_timeline_group({}, locale)} className="flex flex-wrap gap-2 [@media(scripting:none)]:hidden">
+    <div className="release-timeline space-y-6">
+      <EditorialHeader title={title} />
+      <ToggleGroup
+        type="single"
+        variant="chip"
+        aria-label={m.ui_timeline_group({}, locale)}
+        className="gap-2 [@media(scripting:none)]:hidden"
+        value={filter}
+        onValueChange={value => {
+          const selected = filters.find(key => key === value)
+          if (selected) setFilter(selected)
+        }}
+      >
         {filters.map(key => (
-          <button
-            key={key}
-            type="button"
-            aria-pressed={filter === key}
-            onClick={() => setFilter(key)}
-            className="min-h-9 cursor-pointer rounded-full border border-[var(--border-soft)] bg-white px-3 text-sm font-medium text-[var(--ink-secondary)] hover:border-[var(--accent-sky)] aria-pressed:border-[var(--accent-sky-deep)] aria-pressed:bg-[var(--accent-sky-deep)] aria-pressed:text-white"
-          >
+          <ToggleGroupItem key={key} value={key} className="min-h-8 px-3 text-xs shadow-2xs">
             {labels[key]}
-          </button>
+          </ToggleGroupItem>
         ))}
-      </div>
+      </ToggleGroup>
       {eras.map(era => {
         const releases = visible.filter(({ date }) => date >= era.start && date.slice(0, 4) <= era.end)
         if (!releases.length) return null
         return (
           <section key={era.start}>
-            <h2 className="mb-4 text-lg font-semibold text-[var(--ink-primary)]">{era.title}</h2>
+            <h2 className="mb-4 flex items-center gap-3 text-lg font-semibold tracking-tight text-[var(--accent-sky-deep)] after:h-px after:flex-1 after:bg-[var(--border-soft)]">{era.title}</h2>
             <ol className="relative my-0 ml-2 list-none pl-[var(--rail-gap)] [--rail-gap:1.375rem] sm:ml-2.5 sm:[--rail-gap:2rem]">
               {releases.map((milestone) => {
                 const { id, date, category } = milestone
@@ -81,7 +92,7 @@ export function TimelineList({
                 return (
                   <li key={id} className="relative pb-4 last:pb-0">
                     <span aria-hidden="true" className="timeline-dot" data-category={category} />
-                    <div className="rounded-xl border border-[var(--border-soft)] bg-white px-4 py-4 shadow-[var(--shadow-card)] transition-all duration-150 hover:border-[var(--accent-sky-border)] hover:shadow-[var(--shadow-card-hover)] sm:px-5">
+                    <Card variant="interactive" className="p-4 sm:px-5">
                       <div className="flex flex-wrap items-center gap-2">
                         <time
                           dateTime={date}
@@ -89,11 +100,7 @@ export function TimelineList({
                         >
                           {(date.length === 7 ? issueMonth : format).format(new Date(date))}
                         </time>
-                        <span
-                          className={`inline-flex items-center rounded-full border px-2.5 py-0.5 text-[0.72rem] font-medium ${CATEGORY_STYLES[category]}`}
-                        >
-                          {labels[category]}
-                        </span>
+                        <Badge variant={categoryBadges[category]}>{labels[category]}</Badge>
                       </div>
                       <h3 className="mt-2.5 mb-0 border-0 p-0 text-[1.02rem] font-semibold leading-snug text-[var(--ink-primary)]">
                         {copy.title}
@@ -114,7 +121,7 @@ export function TimelineList({
                           </a>
                         </div>
                       )}
-                    </div>
+                    </Card>
                   </li>
                 )
               })}

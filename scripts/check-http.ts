@@ -357,6 +357,7 @@ try {
       const html = await get(path + section, headers)
       assert.ok(html.includes(htmlLang), path + section + ' document language')
       assert.ok(html.includes(copy), path + section + ' localized content')
+      assert.equal(html.match(/<h1\b/g)?.length, 1, path + section + ' single page heading')
       assert.match(html, /class="site-shell /, path + section + ' site shell')
       assert.doesNotMatch(html, /class="chart-shell /, path + section + ' guide workspace')
       const footers = html.match(/<footer\b[^>]*>[\s\S]*?<\/footer>/g) ?? []

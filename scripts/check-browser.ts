@@ -298,16 +298,16 @@ try {
   await checkTimeline()
   const filters = page.locator('.release-timeline button')
   assert.equal(await filters.count(), 5)
-  await page.getByRole('button', { name: 'Games', exact: true }).click()
+  await page.getByRole('radio', { name: 'Games', exact: true }).click()
   const mobileReleases = page.locator('.release-timeline li:has([data-category="mobile"])')
   assert.deepEqual(await mobileReleases.locator('time').evaluateAll(times => times.map(time => time.getAttribute('datetime'))),
     ['2007-11-26', '2008-01-16', '2012-09-18'])
   assert.equal(await mobileReleases.locator('a').count(), 1)
   assert.match(await mobileReleases.last().innerText(), /Android/)
-  await page.getByRole('button', { name: 'Drama & Music', exact: true }).press('Enter')
+  await page.getByRole('radio', { name: 'Drama & Music', exact: true }).press('Enter')
   assert.equal(await page.locator('.release-timeline time').count(), 4)
   assert.equal(await page.locator('.release-timeline ol').count(), 1)
-  assert.equal(await page.locator('.release-timeline [aria-pressed="true"]').innerText(), 'Drama & Music')
+  assert.equal(await page.locator('.release-timeline [aria-checked="true"]').innerText(), 'Drama & Music')
   await filters.first().click()
   await checkTimeline()
   await setLang('ja')
@@ -1328,7 +1328,19 @@ try {
     ['ja', '攻略ガイド', '特殊イベント（14）'],
   ]) {
     const navPage = await browser.newPage({ reducedMotion: 'reduce' })
-    await navPage.goto(url + '/' + lang + '/staff')
+    let bannerLayout: { height: number; titleTop: number } | undefined
+    for (const path of ['timeline', 'buy', 'about', 'staff']) {
+      await navPage.goto(url + '/' + lang + '/' + path)
+      const layout = await navPage.locator('.editorial-banner').evaluate(async banner => {
+        await document.fonts.ready
+        return {
+          height: banner.getBoundingClientRect().height,
+          titleTop: banner.querySelector('h1')!.getBoundingClientRect().top,
+        }
+      })
+      bannerLayout ??= layout
+      assert.deepEqual(layout, bannerLayout, lang + '/' + path + ' matches the desktop timeline banner')
+    }
     await navPage.locator('.site-header select:enabled').waitFor()
     if (lang === 'en') {
       assert.ok(await navPage.locator('article em').first().evaluate(async title => {
@@ -1468,7 +1480,10 @@ try {
       }
       if (narrowPath.endsWith('/buy')) {
         assert.ok(await page.locator('.comparison-hint').isVisible())
-        assert.match(await page.locator('th').nth(2).innerText(), /^(Best for|适合|おすすめの遊び方)$/)
+        const heading = page.locator('th').nth(2)
+        const label = await heading.textContent() ?? ''
+        assert.match(label, /^(Best for|适合|おすすめの遊び方)$/)
+        assert.equal(await heading.innerText(), label.toUpperCase())
       }
       if (narrowPath === '/ja/about') assert.doesNotMatch(await page.locator('article').innerText(), /\*\*/)
       assert.ok(await page.locator('.site-header').evaluate(header => {

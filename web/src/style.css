@@ -213,6 +213,17 @@
 .cvg-route-after-story { --ico-stroke: #9c6c12; --ico-fill: #f6cd50; }
 
 /* Editorial prose typography */
+.editorial-banner::before {
+  content: '';
+  position: absolute;
+  z-index: -1;
+  inset: 0 calc(50% - 50vw);
+  border-bottom: 1px solid var(--border-soft);
+  background:
+    linear-gradient(100deg, var(--bg-page) 5%, rgb(251 252 250 / 93%) 40%, rgb(255 250 232 / 65%)),
+    url('./rapeseed.webp') center 54% / cover no-repeat;
+}
+
 .site-prose {
   color: var(--ink-secondary);
   line-height: 1.8;
@@ -253,7 +264,7 @@
   }
 
   & a {
-    color: var(--accent-sky);
+    color: var(--accent-sky-deep);
     text-decoration: underline;
     text-decoration-color: rgba(37, 106, 168, 0.35);
     text-underline-offset: 3px;
@@ -319,7 +330,8 @@
   & th {
     border-bottom: 1px solid var(--border-soft);
     padding: 0.7rem 1rem;
-    font-weight: 600;
+    font-weight: 500;
+    text-transform: uppercase;
     font-size: 0.78rem;
     letter-spacing: 0.04em;
     color: var(--ink-muted);
@@ -361,11 +373,11 @@
   }
 
   & tbody tr:hover td {
-    background: rgba(234, 244, 252, 0.42);
+    background: color-mix(in srgb, var(--bg-canvas) 70%, transparent);
   }
 
   & thead {
-    background: #f4f8fc;
+    background: var(--bg-sidebar);
   }
 }
 
@@ -387,7 +399,7 @@
   content: '';
   width: 2px;
   height: 100%;
-  background: #d3e4f3;
+  background: linear-gradient(var(--accent-sky-border), var(--border-soft));
 }
 
 .timeline-dot {
@@ -402,7 +414,7 @@
 }
 
 .timeline-dot[data-category="pc"] { color: var(--accent-sky); }
-.timeline-dot[data-category="anime"] { color: #ca6383; }
+.timeline-dot[data-category="anime"] { color: var(--accent-sakura); }
 .release-timeline:lang(ja) h3 { line-break: strict; }
 
 @media (max-width: 639px) {
@@ -604,18 +616,16 @@
   gap: 0.5rem;
 
   & a {
-    border: 1px solid var(--accent-sky-border);
-    border-radius: 999px;
-    background: var(--accent-sky-soft);
-    padding: 0.35rem 0.8rem;
-    color: var(--accent-sky-deep);
-    font-size: 0.85rem;
-    font-weight: 500;
-    text-decoration: none;
+    @apply inline-flex min-h-8 items-center rounded-full border border-[var(--border-soft)] bg-white px-3 py-1 text-xs font-medium text-[var(--ink-secondary)] no-underline shadow-2xs transition-colors;
   }
 
-  & a:hover { border-color: currentColor; }
+  & a:hover {
+    border-color: var(--accent-sky-border);
+    background: var(--accent-sky-soft);
+    color: var(--accent-sky-deep);
+  }
 
+  & + h2 { margin-top: 1.5rem; }
   & ~ h2 { scroll-margin-top: 6rem; }
 
   & ~ .editorial-table table {

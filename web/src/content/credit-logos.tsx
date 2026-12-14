@@ -16,7 +16,7 @@ export function CreditLogos({ lang }: { lang: Lang }) {
   }
 
   return (
-    <figure className="mt-10 rounded-xl border border-[var(--border-soft)] bg-white px-5 py-4">
+    <figure className="mt-10 rounded-xl border border-[var(--border-soft)] bg-white px-5 py-4 shadow-[var(--shadow-card)]">
       <div className="credit-logos flex flex-wrap items-center justify-center sm:justify-start gap-4">
         {manifest.assets?.creditLogos?.map(({ key, file }) => (
           <img
