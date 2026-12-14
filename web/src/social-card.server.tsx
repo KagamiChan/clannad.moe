@@ -44,9 +44,11 @@ export async function socialCard(request: Request) {
   const card = cards.get(url.pathname)
   if (!card) return new Response('Not found', { status: 404 })
 
-  const { category, title, subtitle, route, body } = card
+  const { category, title, subtitle, route, body, caption } = card
   ready ??= Promise.all([init(layout), initWasm(raster)])
-  const [light, semibold] = await Promise.all([font(brand, url), font(body, url), ready])
+  const [light, semibold, regular] = await Promise.all([
+    font(brand, url), font(body, url), caption && font(caption, url), ready,
+  ])
   const ems = Array.from(title).reduce((width, char) => width + (/[ -~]/.test(char) ? 0.54 : 1), 0)
   const size = Math.min(104, Math.floor(740 / ems))
   const svg = await satori(
@@ -66,18 +68,27 @@ export async function socialCard(request: Request) {
       </div>
       <div style={{ marginLeft: 100, fontSize: size, lineHeight: 1.15 }}>{title}</div>
       {subtitle && (
-        <div style={{ marginLeft: 100, marginTop: 24, maxWidth: 740, fontSize: 28, lineHeight: 1.45, color: '#486074' }}>
+        <div style={{ marginLeft: 100, marginTop: 24, maxWidth: 700, fontWeight: 400, fontSize: 28, lineHeight: 1.5, color: '#4e657a' }}>
           {subtitle}
         </div>
       )}
-      <div style={{ display: 'flex', position: 'absolute', right: 76, bottom: 56 }}>
-        <DangoSvg id="hero" size={240} />
+      <div style={{ display: 'flex', position: 'absolute', right: 68, bottom: 48, alignItems: 'flex-end', opacity: 0.8 }}>
+        <div style={{ display: 'flex', marginBottom: 18 }}>
+          <DangoSvg id="sky" tone="sky" size={112} />
+        </div>
+        <div style={{ display: 'flex', marginLeft: -38 }}>
+          <DangoSvg id="sakura" size={156} />
+        </div>
+        <div style={{ display: 'flex', marginLeft: -38 }}>
+          <DangoSvg id="cream" tone="cream" size={84} />
+        </div>
       </div>
     </div>,
     {
       width: 1200, height: 630,
       fonts: [
         { name: 'Plex', weight: 300, data: light },
+        ...(regular ? [{ name: 'Plex', weight: 400 as const, data: regular }] : []),
         { name: 'Plex', weight: 600, data: semibold },
       ],
     },

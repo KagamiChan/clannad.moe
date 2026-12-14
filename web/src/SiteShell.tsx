@@ -89,7 +89,7 @@ export function SiteFooter({ lang, variant = 'default', className }: {
       className,
     )}>
       <div className={cn('flex flex-wrap items-center gap-x-2 gap-y-1', alignment)}>
-        <DangoMark size={variant === 'default' ? 17 : 14} />
+        <DangoMark size={variant === 'default' ? 17 : 15} />
         <span className="font-light tracking-[0.2em] text-[var(--ink-primary)]">CLANNAD.MOE</span>
         <span aria-hidden="true">·</span>
         <span>{m.ui_site_footer({}, locale)}</span>

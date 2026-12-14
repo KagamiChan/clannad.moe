@@ -34,10 +34,13 @@ export function socialCards(): Plugin {
       const locale = locales[prefix]
       const ui = JSON.parse(readFileSync(new URL('./messages/' + locale + '.json', import.meta.url), 'utf8'))
       const { values } = JSON.parse(readFileSync(new URL('../data/locales/' + prefix + '/core.json', import.meta.url), 'utf8'))
-      const source = font({ zh: 'SC', ja: 'JP', en: '' }[prefix], 'SemiBold')
+      const family = { zh: 'SC', ja: 'JP', en: '' }[prefix]
+      const source = font(family, 'SemiBold')
+      const regular = font(family, 'Regular')
       async function add(path: string, category: string, title: string, subtitle = '', route?: string) {
-        const body = await slice(source, category + title + subtitle)
-        cards.set('/' + prefix + '/og/' + path + '.png', { category, title, subtitle, route, body })
+        const body = await slice(source, category + title)
+        const caption = subtitle ? await slice(regular, subtitle) : undefined
+        cards.set('/' + prefix + '/og/' + path + '.png', { category, title, subtitle, route, body, caption })
       }
       for (const [page, [title, subtitle]] of Object.entries(editorial[locale])) {
         await add(page, ui.ui_site_footer, page === 'home' ? 'CLANNAD' : title, subtitle)
