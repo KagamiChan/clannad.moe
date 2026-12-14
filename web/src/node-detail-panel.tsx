@@ -1,3 +1,7 @@
+import { Alert } from '@/components/ui/alert'
+import { Button } from '@/components/ui/button'
+import { Card } from '@/components/ui/card'
+import { Separator } from '@/components/ui/separator'
 import { useMemo } from 'react'
 import { ArrowUpRight } from 'lucide-react'
 import { Badge } from '@/components/ui/badge'
@@ -28,7 +32,7 @@ type Props = {
   planFromHere?: () => void
 }
 
-const action = 'rounded-lg border border-[var(--border-soft)] bg-white px-3 py-2 text-left text-sm font-medium text-[var(--accent-sky-deep)] hover:border-[var(--accent-sky-border)] hover:bg-[var(--accent-sky-soft)]'
+const action = 'h-auto justify-start py-2 text-left whitespace-normal text-[var(--accent-sky-deep)]'
 
 export function NodeDetailPanel({
   attribution, data, chapter, chapterHeading, node: n, lang, steamMenus, nodeIndex,
@@ -88,8 +92,8 @@ export function NodeDetailPanel({
 
   function sourceLink(label: string, ref: NodeRef, text = nodeIndex?.get(ref.nodeId)?.text || ref.nodeId) {
     return (
-      <button type="button" onClick={() => jumpToNode(ref.sectionId, ref.nodeId)}
-        className="flex w-full items-center justify-between gap-2 rounded-xl border border-[var(--border-soft)] bg-[#f8fbfe] px-3 py-2 text-left hover:border-[var(--accent-sky-border)]">
+      <Button onClick={() => jumpToNode(ref.sectionId, ref.nodeId)}
+        className="h-auto w-full justify-between bg-[var(--bg-sidebar)] px-3 py-2 text-left whitespace-normal">
         <span className="min-w-0">
           <span className="block text-xs text-[var(--ink-secondary)]">
             {label} · {jumpTargetTitle(ref.sectionId, lang)}
@@ -97,7 +101,7 @@ export function NodeDetailPanel({
           <span className="block text-sm font-medium">{maskNodeTitle(ref.nodeId, text, lang, spoilerShield)}</span>
         </span>
         <ArrowUpRight size={15} className="shrink-0 text-[var(--accent-sky-deep)]" aria-hidden />
-      </button>
+      </Button>
     )
   }
 
@@ -119,7 +123,7 @@ export function NodeDetailPanel({
             <RouteEffectBadge key={index} lang={lang} effect={badge.effect}
               label={isSpoilerMaskedBadge(badge.key, spoilerShield) ? m.ui_spoiler_hidden_character({}, locale) : badge.label} />
           ))}
-          {ending?.safeTag && <Badge className="whitespace-normal">{ending.safeTag}</Badge>}
+          {ending?.safeTag && <Badge variant="gold" className="whitespace-normal">{ending.safeTag}</Badge>}
         </div>
       </header>
 
@@ -142,10 +146,10 @@ export function NodeDetailPanel({
           />
         )}
         {!referencedMenus.length && !!selectedSteam?.menuRefs?.length && (
-          <p className="referenced-missing my-3 rounded-lg border border-dashed border-[#dcc99c] bg-[#fffcf2] px-2.5 py-2 text-[0.78rem] text-[#6d5426]">
+          <Alert variant="warm" className="referenced-missing">
             {m.ui_referenced_menu_missing({}, locale)}{' '}
             <code>{selectedSteam.menuRefs.join(', ')}</code>
-          </p>
+          </Alert>
         )}
         {parentCondition && sourceLink(m.ui_condition_branch_of({}, locale),
           { sectionId, nodeId: parentCondition.id }, parentCondition.text)}
@@ -153,50 +157,51 @@ export function NodeDetailPanel({
         {activeConditionRef && activeConditionRef.nodeId !== choiceRef?.nodeId &&
           sourceLink(sourceLabel ?? m.ui_condition_source({}, locale), activeConditionRef)}
         {!spoilerShield && ending?.spoilerNote && (
-          <p className="ending-meta-box rounded-xl border border-[var(--border-soft)] bg-[#f8fbfe] px-3 py-2 text-sm leading-relaxed text-[var(--ink-secondary)]">
+          <Alert variant="info" className="ending-meta-box text-sm">
             {ending.spoilerNote}
-          </p>
+          </Alert>
         )}
       </div>
 
-      <div className="grid gap-3 text-sm leading-relaxed text-[var(--ink-secondary)] [&>*]:my-0">
+      <Card className="grid gap-3 p-3 text-sm leading-relaxed text-[var(--ink-secondary)] [&>*]:my-0">
         {c?.number && <CommentBody comment={c} lang={lang} optionGroups={pathOptionGroups} />}
         {attributedOptionGroups.length > 0 && <OptionEventSection groups={attributedOptionGroups} lang={lang} />}
         {scriptNoteText && <p className="script-note whitespace-pre-line">{scriptNoteText}</p>}
         {n.asideNotes?.map(note => <p key={note} className="whitespace-pre-line">{note}</p>)}
-      </div>
+      </Card>
 
-      <div className="grid gap-2 border-t border-[var(--border-soft)] pt-3">
+      <div className="grid gap-2">
+        <Separator className="mb-1 only:hidden" />
         {n.jumps.filter(j => j.target.nodeId !== parentRetry?.menu.parentId).map(({ kind, target }) => {
           const section = jumpTargetTitle(target.sectionId, lang)
           const text = maskNodeTitle(target.nodeId, nodeIndex?.get(target.nodeId)?.text || '', lang, spoilerShield)
           const label = kind === 'menuReturn' ? text : text && text !== section ? text + ' · ' + section : section
           return (
-            <button key={kind + target.nodeId} type="button"
+            <Button key={kind + target.nodeId}
               className={(kind === 'menuReturn' ? 'replay ' : 'jump ') + action}
               onClick={() => jumpToNode(target.sectionId, target.nodeId)}>
               {kind === 'transition' ? m.ui_continue_to({}, locale) : m.ui_replay_from({}, locale)} · {label}
-            </button>
+            </Button>
           )
         })}
         {parentRetry && (
-          <button type="button" className={'retry-parent ' + action}
+          <Button className={'retry-parent ' + action}
             onClick={() => jumpToNode(sectionId, parentRetry.menu.parentId)}>
             {parentRetry.kind === 'conditional-retry'
               ? m.ui_conditional_retry({}, locale)
               : m.ui_retry_menu({}, locale)} · {parentRetry.trigger}
-          </button>
+          </Button>
         )}
         {n.jumps.some(jump => jump.kind !== 'transition') &&
           data.edges.filter(edge => edge.from === n.id && edge.source !== 'retry').map(({ to }) => (
-            <button type="button" key={to} className={'continue ' + action} onClick={() => navigateNode(to)}>
+            <Button key={to} className={'continue ' + action} onClick={() => navigateNode(to)}>
               {destination(to, true)}
-            </button>
+            </Button>
           ))}
         {planFromHere && (
-          <button type="button" data-start-plan className={action} onClick={planFromHere}>
+          <Button data-start-plan className={action} onClick={planFromHere}>
             {m.ui_plan_start_here({}, locale)}
-          </button>
+          </Button>
         )}
       </div>
     </div>

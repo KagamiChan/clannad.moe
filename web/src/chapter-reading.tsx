@@ -1,3 +1,6 @@
+import { Button, buttonVariants } from '@/components/ui/button'
+import { Badge, badgeVariants } from '@/components/ui/badge'
+import { Separator } from '@/components/ui/separator'
 import { useLayoutEffect, useRef } from 'react'
 import type { ChapterContent, ChapterGroup, ChapterPart } from './chapter-types'
 import { BookText, X } from 'lucide-react'
@@ -80,31 +83,33 @@ export function ChapterReading({ chapter, spoilerShield, open, maskTitle, badgeL
       }}
     >
       <summary title={m.ui_chapter_reading({}, { locale: lang })}
-        className="flex h-8 cursor-pointer list-none items-center gap-1 rounded-lg border border-[var(--border-soft)] bg-white px-2 text-xs font-medium group-open:bg-sky-100">
+        className={buttonVariants({ variant: 'mast', size: 'sm', className: 'list-none align-middle' })}>
         <BookText size={16} aria-hidden="true" />
         <span className="reading-label">{m.ui_chapter_reading({}, { locale: lang })}</span>
       </summary>
-      <section aria-label={title} className="absolute inset-x-0 top-full z-[5] overflow-auto bg-white px-5 pb-4 whitespace-pre-line leading-relaxed text-[var(--ink-secondary)] [overflow-wrap:anywhere]">
-        <header className="sticky top-0 flex items-center justify-between gap-2 border-b bg-white py-2">
+      <section aria-label={title} className="absolute inset-x-0 top-full z-[5] overflow-auto select-text bg-card px-5 pb-4 whitespace-pre-line leading-relaxed text-[var(--ink-secondary)] [overflow-wrap:anywhere]">
+        <header className="sticky top-0 flex items-center justify-between gap-2 border-b border-[var(--border-soft)] bg-card py-2">
           <strong className="truncate">{route === title ? title : route + ' · ' + title}</strong>
-          <button className="grid size-9 shrink-0 place-items-center rounded-lg border" aria-label={m.ui_close({}, { locale: lang })}
+          <Button size="icon" className="shrink-0" aria-label={m.ui_close({}, { locale: lang })}
             onClick={() => {
               const panel = details.current!
               panel.open = false
               panel.querySelector('summary')?.focus()
             }}>
             <X size={18} />
-          </button>
+          </Button>
         </header>
-        <p className="text-sm">
-          <a href={markdown} className="underline">{m.ui_chapter_markdown({}, { locale: lang })}
-            {spoilerShield && <small> {m.ui_markdown_spoilers({}, { locale: lang })}</small>}
+        <p className="mt-3 text-sm">
+          <a href={markdown} className="underline">
+            {m.ui_chapter_markdown({}, { locale: lang })}
+            {spoilerShield && <small className={badgeVariants({ variant: 'gold', className: 'ml-1 whitespace-normal' })}> {m.ui_markdown_spoilers({}, { locale: lang })}</small>}
           </a>
         </p>
         <ol className="mt-4 list-none">
           {nodes.map(node => (
-            <li key={node.id} id={node.id} tabIndex={-1} className="scroll-mt-14 border-t border-[var(--border-soft)] py-3">
-              <p className="text-xs text-muted-foreground">{node.kind}</p>
+            <li key={node.id} id={node.id} tabIndex={-1} className="scroll-mt-14 pb-3">
+              <Separator className="mb-3" />
+              <p className="mb-1"><Badge variant="sky">{node.kind}</Badge></p>
               <h2 className="inline font-semibold text-[var(--accent-sky-deep)]">
                 {maskTitle(node.id, node.title)}
               </h2>{' '}

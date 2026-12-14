@@ -1,3 +1,6 @@
+import { Button } from '@/components/ui/button'
+import { Card } from '@/components/ui/card'
+import { Separator } from '@/components/ui/separator'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { useAtomValue } from 'jotai'
 import { SiteFooter } from './SiteShell'
@@ -30,8 +33,8 @@ function CardExample({ lang }: { lang: Lang }) {
         </div>
         <svg className="h-11 w-full" viewBox="0 0 300 44" preserveAspectRatio="none" aria-hidden>
           <path d="M150 0V20 M72 40V26Q72 20 78 20H222Q228 20 228 26V40"
-            fill="none" stroke="#89a0b6" strokeWidth="1.5" />
-          <path d="M68 37h8l-4 7z M224 37h8l-4 7z" fill="#89a0b6" />
+            fill="none" stroke="var(--ink-muted)" strokeWidth="1.5" />
+          <path d="M68 37h8l-4 7z M224 37h8l-4 7z" fill="var(--ink-muted)" />
         </svg>
         <div className="grid grid-cols-2 gap-3">
           {[m.ui_anatomy_sample_opt1, m.ui_anatomy_sample_opt2].map(option => (
@@ -42,7 +45,7 @@ function CardExample({ lang }: { lang: Lang }) {
       <ol className="grid gap-5 text-sm leading-relaxed text-[var(--ink-secondary)]">
         {[m.ui_anatomy_header, m.ui_anatomy_call_badge, m.ui_anatomy_drawer].map((line, index) => (
           <li key={index} className="flex gap-3">
-            <span className="text-xl leading-6 text-sky-800">{'①②③'[index]}</span>
+            <span className="text-xl leading-6 text-[var(--accent-sky-deep)]">{'①②③'[index]}</span>
             {line({}, locale)}
           </li>
         ))}
@@ -86,7 +89,7 @@ function CardTypes({ lang }: { lang: Lang }) {
 function BadgeGroup({ title, rows }: { title: string; rows: [ReactNode, string][] }) {
   return (
     <section>
-      <h3 className="mb-3 text-sm font-semibold text-sky-900">{title}</h3>
+      <h3 className="mb-3 text-sm font-semibold text-[var(--accent-sky-deep)]">{title}</h3>
       <dl className="grid grid-cols-[minmax(5.5rem,max-content)_1fr] items-center gap-x-3 gap-y-1.5 text-[13px] leading-snug">
         {rows.map(([sample, description]) => (
           <div key={description} className="contents">
@@ -121,11 +124,12 @@ function BadgeLegend({ lang }: { lang: Lang }) {
           [<ReplayMark />, m.ui_chapter_return({}, locale)],
         ]} />
       </div>
-      <section className="border-t border-[var(--border-soft)] pt-3">
-        <h3 className="mb-3 text-sm font-semibold text-sky-900">{m.ui_guide_events_title({}, locale)}</h3>
+      <Separator />
+      <section>
+        <h3 className="mb-3 text-sm font-semibold text-[var(--accent-sky-deep)]">{m.ui_guide_events_title({}, locale)}</h3>
         <ul className="event-legend grid gap-2 text-[13px] leading-snug sm:grid-cols-2">
           {manifest.assets?.eventMarks?.map(mark => (
-            <li key={mark} className="flex items-center gap-2.5 rounded-lg border border-[var(--border-soft)] bg-slate-50 px-3 py-1.5">
+            <li key={mark} className="flex items-center gap-2.5 rounded-lg border border-[var(--border-soft)] bg-[var(--bg-sidebar)] px-3 py-1.5">
               <EventIcon mark={mark} active size={18} className="shrink-0" />
               {coreValue(lang, 'event.' + mark + '.legendLabel', mark)}
             </li>
@@ -136,37 +140,42 @@ function BadgeLegend({ lang }: { lang: Lang }) {
   )
 }
 
+function IntroCard({ title, children }: { title: string; children: ReactNode }) {
+  return (
+    <Card className="p-4 text-[var(--ink-secondary)] sm:p-6">
+      <h2 className="mb-3 text-lg font-semibold text-[var(--ink-primary)]">{title}</h2>
+      {children}
+    </Card>
+  )
+}
+
 export function GuideIntro({ lang }: { lang: Lang }) {
   const locale = { locale: lang }
   const panel = useAtomValue(guidePanelAtom)
   return (
-    <article className="guide-intro min-h-0 flex-1 overflow-auto bg-white text-sm leading-relaxed text-[var(--ink-secondary)]">
-      <div className="mx-auto grid max-w-4xl gap-7 px-5 py-7 sm:px-10 [&_h2]:mb-3 [&_h2]:text-lg [&_h2]:font-semibold [&_h2]:text-sky-900">
-        <section>
-          <h2>{m.ui_intro_flow({}, locale)}</h2>
+    <article className="guide-intro min-h-0 flex-1 overflow-auto bg-[var(--bg-page)] text-sm leading-relaxed text-[var(--ink-secondary)]">
+      <div className="mx-auto grid max-w-4xl gap-4 px-3 py-4 sm:gap-5 sm:px-8 sm:py-6">
+        <IntroCard title={m.ui_intro_flow({}, locale)}>
           <p>{m.ui_intro_routes({}, locale)}</p>
           <p className="mt-2">{m.ui_intro_orbs({}, locale)}</p>
-        </section>
-        <section className="border-t border-[var(--border-soft)] pt-5">
-          <h2>{m.ui_guide_example({}, locale)}</h2>
+        </IntroCard>
+        <IntroCard title={m.ui_guide_example({}, locale)}>
           <p className="mb-4">{m.ui_quick_menu({}, locale)} {m.ui_quick_shield({}, locale)}</p>
           <CardExample lang={lang} />
-        </section>
-        <section>
-          <h2>{m.ui_guide_nodes_title({}, locale)}</h2>
+        </IntroCard>
+        <IntroCard title={m.ui_guide_nodes_title({}, locale)}>
           <CardTypes lang={lang} />
-        </section>
-        <section>
-          <h2>{m.ui_guide_badges_title({}, locale)}</h2>
+        </IntroCard>
+        <IntroCard title={m.ui_guide_badges_title({}, locale)}>
           <BadgeLegend lang={lang} />
-        </section>
-        <section className="border-t border-[var(--border-soft)] pt-5">
-          <h2>{m.ui_companion_title({}, locale)}</h2>
+        </IntroCard>
+        <IntroCard title={m.ui_companion_title({}, locale)}>
           <p>{m.ui_quick_plan({}, locale)}</p>
           <p className="mt-2">{m.ui_quick_save({}, locale)}</p>
-        </section>
-        <Link className="w-fit rounded-lg bg-sky-800 px-4 py-2.5 font-semibold text-white no-underline hover:bg-sky-900"
-          {...sectionLink('public/apr-14', lang)}>{m.ui_intro_start({}, locale)} →</Link>
+        </IntroCard>
+        <Button asChild variant="default" className="min-h-10 h-auto max-w-full justify-self-start px-4 text-center font-semibold whitespace-normal">
+          <Link {...sectionLink('public/apr-14', lang)}>{m.ui_intro_start({}, locale)} →</Link>
+        </Button>
       </div>
       {panel !== 'menu' && <SiteFooter lang={lang} variant="default" className="mt-8 guide-wide:hidden" />}
     </article>
@@ -191,8 +200,8 @@ export function GuideDialog({ children, open, onOpenChange, lang }: {
       <DialogTrigger asChild>{children}</DialogTrigger>
       <DialogContent className="guide-dialog w-[min(780px,calc(100vw-2rem))]" aria-describedby={undefined} closeLabel={m.ui_guide_overlay_close({}, locale)}>
         <DialogHeader><DialogTitle>{m.ui_manual_title({}, locale)}</DialogTitle></DialogHeader>
-        <Tabs value={active} onValueChange={setActive} className="flex min-h-0 flex-col">
-          <TabsList aria-label={m.ui_manual_title({}, locale)} variant="pills" className="border-b border-border p-2">
+        <Tabs value={active} onValueChange={setActive} className="min-h-0">
+          <TabsList aria-label={m.ui_manual_title({}, locale)} className="mx-4 mt-3">
             {tabs.map(([label], index) => (
               <TabsTrigger key={index} value={String(index)}
                 className="px-1 py-2 text-xs sm:text-sm">
@@ -207,8 +216,9 @@ export function GuideDialog({ children, open, onOpenChange, lang }: {
             </TabsContent>
           ))}
         </Tabs>
+        <Separator />
         <Link to="/$lang/guide/intro" params={{ lang: LANG_KEY[lang] }} onClick={() => onOpenChange(false)}
-          className="border-t border-border px-5 py-3 text-center text-sm font-semibold text-sky-800 hover:underline">
+          className="px-5 py-3 text-center text-sm font-semibold text-[var(--accent-sky-deep)] hover:underline">
           {m.ui_intro_link({}, locale)}
         </Link>
       </DialogContent>

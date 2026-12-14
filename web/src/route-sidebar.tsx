@@ -1,3 +1,4 @@
+import { Separator } from '@/components/ui/separator'
 import { Fragment, useLayoutEffect, useRef } from 'react'
 import { Link } from '@tanstack/react-router'
 import { BookOpen, Menu, PanelLeftClose, PanelLeftOpen, X } from 'lucide-react'
@@ -92,7 +93,7 @@ export function RouteSidebar({ rail, onToggle, ...navigation }: RouteNavigation 
         <Button
           variant="ghost"
           size="icon"
-          className="sidebar-collapse-btn hidden h-7 w-7 p-0 text-muted-foreground hover:bg-[#e4edf6] hover:text-[var(--ink-primary)] guide-wide:inline-flex"
+          className="sidebar-collapse-btn hidden h-7 w-7 p-0 text-muted-foreground hover:bg-[var(--accent-sky-soft)] hover:text-[var(--ink-primary)] guide-wide:inline-flex"
           aria-expanded={!collapsed}
           aria-label={
             collapsed
@@ -118,6 +119,10 @@ export function RouteSidebar({ rail, onToggle, ...navigation }: RouteNavigation 
   )
 }
 
+const navItem = 'rounded-lg no-underline transition-colors focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-ring'
+const activeItem = 'bg-[var(--accent-sky-soft)] font-semibold text-[var(--accent-sky-deep)] inset-ring inset-ring-[var(--accent-sky-border)]'
+const idleItem = 'hover:bg-[var(--accent-sky-soft)]/75 hover:text-[var(--accent-sky-deep)]'
+
 function RouteLinks({ lang, sectionId, route, switchPanel, rail }: RouteNavigation & { rail?: Rail }) {
   const locale = { locale: lang }
   const lookup = (id: string | undefined, fallback = '') => coreValue(lang, id || '', fallback)
@@ -131,15 +136,15 @@ function RouteLinks({ lang, sectionId, route, switchPanel, rail }: RouteNavigati
         aria-current={sectionId === 'intro' ? 'page' : undefined}
         onClick={() => switchPanel(null)}
         className={cn(
-          'flex shrink-0 items-center gap-2.5 rounded-lg text-sm font-medium no-underline hover:bg-[#e8f0f8]',
+          navItem, 'flex shrink-0 items-center gap-2.5 text-sm font-medium',
           rail ? 'size-9 justify-center' : 'px-2.5 py-2',
-          sectionId === 'intro' && 'bg-[var(--accent-sky-soft)] font-semibold text-[var(--accent-sky-deep)]',
+          sectionId === 'intro' ? activeItem : idleItem,
         )}
       >
         <BookOpen size={18} aria-hidden="true" />
         <span className={rail ? 'sr-only' : undefined}>{m.ui_intro({}, locale)}</span>
       </Link>
-      <hr className="my-1.5 w-full border-[var(--border-soft)]" />
+      <Separator className="my-1.5" />
       {rail ? (
         /* 52px desktop icon mini-rail */
         <div className="flex w-full flex-col items-center gap-1">
@@ -154,10 +159,8 @@ function RouteLinks({ lang, sectionId, route, switchPanel, rail }: RouteNavigati
                   aria-label={lookup(r.labelId, r.label)}
                   aria-current={isCurrentRoute ? 'page' : undefined}
                   className={cn(
-                    'inline-flex h-9 w-9 items-center justify-center rounded-lg no-underline transition-colors',
-                    isCurrentRoute
-                      ? 'bg-[var(--accent-sky-soft)] text-[var(--accent-sky-deep)] shadow-[inset_0_0_0_1px_var(--accent-sky-border)]'
-                      : 'text-[var(--ink-primary)] hover:bg-[#e8f0f8]',
+                    navItem, 'inline-flex h-9 w-9 items-center justify-center text-[var(--ink-primary)]',
+                    isCurrentRoute ? activeItem : idleItem,
                   )}
                   resetScroll={false}
                   onClick={() => switchPanel(null)}
@@ -174,10 +177,8 @@ function RouteLinks({ lang, sectionId, route, switchPanel, rail }: RouteNavigati
                     title={lookup(r.labelId, r.label)}
                     aria-label={lookup(r.labelId, r.label)}
                     className={cn(
-                      'rail-public-btn inline-flex h-9 w-9 cursor-pointer items-center justify-center rounded-lg border-0 transition-colors',
-                      isCurrentRoute || rail.open
-                        ? 'bg-[var(--accent-sky-soft)] text-[var(--accent-sky-deep)] shadow-[inset_0_0_0_1px_var(--accent-sky-border)]'
-                        : 'bg-transparent text-[var(--ink-primary)] hover:bg-[#e8f0f8]',
+                      navItem, 'rail-public-btn inline-flex size-9 cursor-pointer items-center justify-center bg-transparent text-[var(--ink-primary)]',
+                      isCurrentRoute || rail.open ? activeItem : idleItem,
                     )}
                   >
                     <RouteIcon routeId={r.id} size={19} />
@@ -221,10 +222,8 @@ function RouteLinks({ lang, sectionId, route, switchPanel, rail }: RouteNavigati
                           key={s.sectionId}
                           {...sectionLink(s.sectionId, lang)}
                           className={cn(
-                            'block rounded-md px-2.5 py-1.5 text-xs no-underline transition-colors',
-                            isCurrent
-                              ? 'bg-[var(--accent-sky-soft)] font-semibold text-[var(--accent-sky-deep)]'
-                              : 'text-[var(--ink-secondary)] hover:bg-[#e8f0f8]',
+                            navItem, 'block px-2.5 py-1.5 text-xs text-[var(--ink-secondary)]',
+                            isCurrent ? activeItem : idleItem,
                           )}
                           resetScroll={false}
                           onClick={() => switchPanel(null)}
@@ -248,17 +247,15 @@ function RouteLinks({ lang, sectionId, route, switchPanel, rail }: RouteNavigati
               return (
                 <Fragment key={r.id}>
                   {(index === 1 || r.id === 'after-story') && (
-                    <hr className="my-1.5 border-[var(--border-soft)]" />
+                    <Separator className="my-1.5" />
                   )}
                   <Link
                     {...sectionLink(r.sections[0].sectionId, lang)}
                     title={lookup(r.labelId, r.label)}
                     aria-current={isCurrent ? 'page' : undefined}
                     className={cn(
-                      'flex items-center gap-2.5 rounded-lg px-2.5 py-[7px] text-[0.86rem] no-underline transition-colors',
-                      isCurrent
-                        ? 'bg-[var(--accent-sky-soft)] font-semibold text-[var(--accent-sky-deep)] shadow-[inset_0_0_0_1px_var(--accent-sky-border)]'
-                        : 'font-medium text-[var(--ink-primary)] hover:bg-[#e8f0f8]',
+                      navItem, 'flex items-center gap-2.5 px-2.5 py-2 text-sm font-medium text-[var(--ink-primary)]',
+                      isCurrent ? activeItem : idleItem,
                     )}
                     resetScroll={false}
                     onClick={() => switchPanel(null)}
@@ -275,7 +272,7 @@ function RouteLinks({ lang, sectionId, route, switchPanel, rail }: RouteNavigati
                   <RouteIcon routeId={r.id} size={18} />
                   {lookup(r.labelId, r.label)}
                 </h3>
-                <div className="ml-[18px] flex flex-col gap-0.5 border-l border-[#d1dfec] pl-2.5">
+                <div className="ml-[18px] flex flex-col gap-0.5 border-l border-[var(--border-soft)] pl-2.5">
                   {r.sections.map((s) => {
                     const isCurrent = s.sectionId === sectionId
                     return (
@@ -285,10 +282,8 @@ function RouteLinks({ lang, sectionId, route, switchPanel, rail }: RouteNavigati
                         title={sectionTitle(lang, s.sectionId)}
                         aria-current={isCurrent ? 'page' : undefined}
                         className={cn(
-                          'block w-full truncate rounded-md px-2.5 py-1.5 text-left text-[0.83rem] no-underline transition-colors',
-                          isCurrent
-                            ? 'bg-[var(--accent-sky-soft)] font-semibold text-[var(--accent-sky-deep)] shadow-[inset_0_0_0_1px_var(--accent-sky-border)]'
-                            : 'text-[var(--ink-secondary)] hover:bg-[#e8f0f8]',
+                          navItem, 'block w-full truncate px-2.5 py-1.5 text-left text-[0.83rem] text-[var(--ink-secondary)]',
+                          isCurrent ? activeItem : idleItem,
                         )}
                         resetScroll={false}
                         onClick={() => switchPanel(null)}
