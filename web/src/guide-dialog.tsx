@@ -132,13 +132,10 @@ function BadgeLegend({ lang }: { lang: Lang }) {
   )
 }
 
-export function GuideIntro({ lang, onNavigate }: { lang: Lang; onNavigate?: () => void }) {
+export function GuideIntro({ lang }: { lang: Lang }) {
   const locale = { locale: lang }
   return (
-    <article className="guide-intro overflow-auto bg-white text-sm leading-relaxed text-[var(--ink-secondary)]">
-      <header className="chapter rapeseed-banner border-b border-[var(--border-soft)] px-6 py-4">
-        <h1 className="text-2xl font-semibold text-[var(--ink-primary)]">{m.ui_intro({}, locale)}</h1>
-      </header>
+    <article className="guide-intro min-h-0 flex-1 overflow-auto bg-white text-sm leading-relaxed text-[var(--ink-secondary)]">
       <div className="mx-auto grid max-w-4xl gap-7 px-5 py-7 sm:px-10 [&_h2]:mb-3 [&_h2]:text-lg [&_h2]:font-semibold [&_h2]:text-sky-900">
         <section>
           <h2>{m.ui_intro_flow({}, locale)}</h2>
@@ -163,7 +160,7 @@ export function GuideIntro({ lang, onNavigate }: { lang: Lang; onNavigate?: () =
           <p>{m.ui_quick_plan({}, locale)}</p>
           <p className="mt-2">{m.ui_quick_save({}, locale)}</p>
         </section>
-        <Link onClick={onNavigate} className="w-fit rounded-lg bg-sky-800 px-4 py-2.5 font-semibold text-white no-underline hover:bg-sky-900"
+        <Link className="w-fit rounded-lg bg-sky-800 px-4 py-2.5 font-semibold text-white no-underline hover:bg-sky-900"
           {...sectionLink('public/apr-14', lang)}>{m.ui_intro_start({}, locale)} →</Link>
       </div>
     </article>
@@ -217,10 +214,10 @@ export function GuideDialog({ children, open, onOpenChange, lang }: {
             {index === active && <div className="grid min-h-full content-center"><Panel lang={lang} /></div>}
           </div>
         ))}
-        <a href={'/' + LANG_KEY[lang] + '/guide/intro'} onClick={() => onOpenChange(false)}
+        <Link to="/$lang/guide/intro" params={{ lang: LANG_KEY[lang] }} onClick={() => onOpenChange(false)}
           className="border-t border-border px-5 py-3 text-center text-sm font-semibold text-sky-800 hover:underline">
           {m.ui_intro_link({}, locale)}
-        </a>
+        </Link>
       </DialogContent>
     </Dialog>
   )

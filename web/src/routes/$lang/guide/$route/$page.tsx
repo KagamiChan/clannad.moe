@@ -3,7 +3,7 @@ import { chapterHead } from '../../../../seo'
 import {
   GuideLoadErrorPage,
   loadGuideRoute,
-  renderGuidePage,
+  GuideChapter,
   validateGuideSearch,
 } from '../-guide-page'
 
@@ -13,11 +13,5 @@ export const Route = createFileRoute('/$lang/guide/$route/$page')({
   loader: ({ params, context, deps }) => loadGuideRoute(context.lang, params.route, params.page, deps.node),
   head: chapterHead,
   errorComponent: GuideLoadErrorPage,
-  component: GuidePage,
+  component: GuideChapter,
 })
-
-function GuidePage() {
-  const loaderData = Route.useLoaderData()
-  const { node } = Route.useSearch()
-  return renderGuidePage(loaderData, node)
-}

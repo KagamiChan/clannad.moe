@@ -1,5 +1,5 @@
 import { createFileRoute } from '@tanstack/react-router'
-import { Guide } from '../../../Guide'
+import { GuideIntro } from '../../../guide-dialog'
 import { loadCore } from '../../../i18n'
 import { introHead } from '../../../seo'
 import { GuideLoadErrorPage } from './-guide-page'
@@ -13,5 +13,5 @@ export const Route = createFileRoute('/$lang/guide/intro')({
 
 function Introduction() {
   const { lang } = Route.useRouteContext()
-  return <Guide lang={lang} />
+  return <GuideIntro lang={lang} />
 }
