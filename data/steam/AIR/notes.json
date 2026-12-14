@@ -1,0 +1,3082 @@
+{
+  "seen163+9072": {
+    "title": [
+      "少女的脚步",
+      "Footsteps",
+      "少女の足音"
+    ],
+    "summary": [
+      "少女正要走远。想继续鸟篇就现在跟上。",
+      "The girl is leaving. Follow her now to continue AIR.",
+      "少女が遠ざかる。AIR編を進めるなら今追おう。"
+    ],
+    "options": [
+      [
+        "跟上她，迎来次日的危机。",
+        "Follow her into tomorrow’s scrape.",
+        "後を追い、翌日の騒動へ。"
+      ],
+      [
+        "留在原地等候，旅程提前结束。",
+        "Waiting here cuts the journey short.",
+        "ここで待つと早々に幕が下りる。"
+      ]
+    ]
+  },
+  "seen163+68600": {
+    "title": [
+      "伸来的手",
+      "A hand reaches out",
+      "伸びてくる手"
+    ],
+    "summary": [
+      "女人盯上了小鸟。先存档，19日晚外出时再用相同招式，会有不同的反应。",
+      "A woman has her eye on the bird. Save here. Going out on the evening of the 19th and repeating your tactic gives a different reaction.",
+      "女の人に狙われた。ここでセーブ。19日の夜に外へ出て同じ手を使うと反応が変わる。"
+    ],
+    "options": [
+      [
+        "展翅躲开她的手。",
+        "Spread your wings and dodge.",
+        "羽を広げて手をかわす。"
+      ],
+      [
+        "用翅膀护住脸。",
+        "Shield your face with both wings.",
+        "両翼で顔を守る。"
+      ],
+      [
+        "慌忙逃窜，一头撞上墙。",
+        "Dash straight into a wall.",
+        "逃げ出して壁に激突する。"
+      ]
+    ]
+  },
+  "seen163+242864": {
+    "title": [
+      "分头行动",
+      "Parting ways",
+      "別れ道"
+    ],
+    "summary": [
+      "两人分开了。这里存档。跟男人去能看冰淇淋插曲，跟观铃去则能在校门口做选择。",
+      "Save when the pair split up. Follow the man for the ice cream scene or Misuzu for a choice at the school gate.",
+      "二人が別れたらセーブ。男を追うとアイスの場面へ、観鈴を追うと校門での選択へ。"
+    ],
+    "options": [
+      [
+        "跟男人去。DREAM篇7月19日他向孩子开过口吗？回想这点就能分辨两种场景。",
+        "Follow the man. Whether he asked the children for ice cream on July 19 in DREAM determines the exchange.",
+        "男について行く。DREAM編の7月19日に子供にアイスをせがんだかで会話が変わる。"
+      ],
+      [
+        "送观铃上学，再决定要不要进去。",
+        "See Misuzu to school and decide whether to enter.",
+        "観鈴を見送り、中に入るか決める。"
+      ]
+    ]
+  },
+  "seen163+245570": {
+    "title": [
+      "校门外",
+      "Outside school",
+      "校門の外で"
+    ],
+    "summary": [
+      "观铃挥手告别。这里也会改变21日她在校门口的叮嘱。",
+      "Misuzu waves goodbye. What you do now also changes her reminder at the gate on the 21st.",
+      "観鈴が手を振って去る。ここでの行動で21日に校門でかけられる言葉も変わる。"
+    ],
+    "options": [
+      [
+        "跟进去。回家后留意往人按DREAM篇的选择找吃的。",
+        "Try to go inside. Back home, watch Yukito look for food in the place you chose in DREAM.",
+        "中に入ってみる。帰宅後はDREAM編で選んだ場所で食べ物を探す往人に注目。"
+      ],
+      [
+        "等她回来，跳过找吃的插曲，直接看晚上的表演请求。",
+        "Wait for her return. Skip the food search and go straight to the evening request for a show.",
+        "戻るまで待つ。食べ物探しを飛ばして夜の芸の頼みへ。"
+      ]
+    ]
+  },
+  "seen163+315372": {
+    "title": [
+      "夜里的鸟窝",
+      "A nest after dark",
+      "夜の巣"
+    ],
+    "summary": [
+      "观铃已经睡了。想再试一次躲避身手就出门。",
+      "Misuzu is asleep. Head out for another test of agility.",
+      "観鈴はもう寝ている。もう一度腕試しをするなら外へ。"
+    ],
+    "options": [
+      [
+        "在门口又遇到可怕的对手。",
+        "Face a familiar threat at the door.",
+        "玄関で再び恐ろしい相手に出くわす。"
+      ],
+      [
+        "守着睡脸，略过这场较量。",
+        "Watch her sleep and skip the encounter.",
+        "寝顔を見守って対決を避ける。"
+      ]
+    ]
+  },
+  "seen163+322080": {
+    "title": [
+      "门口再战",
+      "Rematch at the door",
+      "玄関で再戦"
+    ],
+    "summary": [
+      "夜游又被发现了。和17日选同一招会提起上次的事。三招都能继续。",
+      "Caught on a night outing. Repeat the move you used on the 17th for a nod to the first encounter. All three let you continue.",
+      "夜の外出がばれた。17日と同じ手を使うと前回を振り返る。どの手でも先に進める。"
+    ],
+    "options": [
+      [
+        "扇动翅膀闪过抓捕。",
+        "Flap clear of the grasping hand.",
+        "羽ばたいて手をかわす。"
+      ],
+      [
+        "缩起来护住脸。",
+        "Huddle behind your wings.",
+        "羽で顔を覆って身を縮める。"
+      ],
+      [
+        "往墙上一撞。两次都逃跑，女人会拿小鸟的记性打趣。",
+        "Run into the wall. Flee both times and the woman teases the bird about its memory.",
+        "逃げて壁に激突する。二度とも逃げると物覚えの悪さをからかわれる。"
+      ]
+    ]
+  },
+  "seen170+28458": {
+    "title": [
+      "谋生的道具",
+      "Tools of the trade",
+      "商売道具"
+    ],
+    "summary": [
+      "人偶不见了，下一顿还没着落。这里可以看一段临时表演。",
+      "The doll is missing and lunch is at stake. There’s an improvised act to see here.",
+      "人形が見つからず昼食も危うい。即興の芸を見られる場面。"
+    ],
+    "options": [
+      [
+        "试试能不能让牙刷动起来。",
+        "Try animating a toothbrush.",
+        "歯ブラシを動かしてみる。"
+      ],
+      [
+        "坚持找回人偶师的老搭档。",
+        "Stick to tracking down the puppeteer’s partner.",
+        "人形遣いの相棒を探し続ける。"
+      ]
+    ]
+  },
+  "seen170+49474": {
+    "title": [
+      "甩掉跟班",
+      "Shaking off a shadow",
+      "ついてくる足音"
+    ],
+    "summary": [
+      "饭团吃完了，少女还在跟着。记住离开的速度。",
+      "The rice ball is gone, but the girl is still here. Remember your pace.",
+      "おにぎりを食べ終えても少女がついてくる。歩く速さを覚えておこう。"
+    ],
+    "options": [
+      [
+        "慢慢走，听她跟在后面。",
+        "Walk and listen to her footsteps.",
+        "歩き出すと後ろから足音が続く。"
+      ],
+      [
+        "稍后再跑一次，会多出转移疼痛的选择。",
+        "Run again later for an extra choice about passing on pain.",
+        "後でもう一度走ると、痛みを移す選択が増える。"
+      ]
+    ]
+  },
+  "seen170+81448": {
+    "title": [
+      "遗失物",
+      "Something missing",
+      "落とし物"
+    ],
+    "summary": [
+      "少女问起遗失的东西。两种回答都会谈到钱。",
+      "The girl asks what went missing. Both replies lead to talk of money.",
+      "少女に落とし物を聞かれた。どちらでもお金の話へ。"
+    ],
+    "options": [
+      [
+        "承认弄丢了吃饭的家伙。",
+        "Admit to losing the doll you depend on.",
+        "商売道具の人形をなくしたと明かす。"
+      ],
+      [
+        "不肯开口，让她继续猜。",
+        "Keep quiet and leave her guessing.",
+        "黙って相手の推測に任せる。"
+      ]
+    ]
+  },
+  "seen170+96962": {
+    "title": [
+      "钱的用途",
+      "What the money is for",
+      "お金の使い道"
+    ],
+    "summary": [
+      "少女追问赚钱的理由。想看额外玩笑，先确认吃完饭团后是否跑过。",
+      "She wants to know why you need money. For the extra joke, check whether you ran after eating.",
+      "お金が必要な理由を聞かれる。おまけのやり取りには食後に走っておく。"
+    ],
+    "options": [
+      [
+        "如实回答，也有助于22日与观铃的约定。",
+        "Tell the truth to help set up the promise with Misuzu on the 22nd.",
+        "正直に答えると22日の観鈴との約束につながる。"
+      ],
+      [
+        "编个买进口敞篷车的故事。",
+        "Invent plans for an imported convertible.",
+        "外車のオープンカーを買うとほらを吹く。"
+      ],
+      [
+        "两次都跑才有疼痛游戏。想兼顾22日的约定，20日要明确拒请饮料。",
+        "Run both times for the pain game. To keep the promise on the 22nd possible, refuse the drink out loud on the 20th.",
+        "二度とも走ると痛みを移す遊びへ。22日の約束も狙うなら20日に飲み物をはっきり断る。"
+      ]
+    ]
+  },
+  "seen170+112668": {
+    "title": [
+      "痛往哪儿飞",
+      "Passing the pain",
+      "痛いの飛んでけ"
+    ],
+    "summary": [
+      "孩子把痛传了过来。想在鸟篇比较反应，要分别沿观铃线完成继承。20日记得明确拒绝请客。",
+      "The child passes on the pain. To compare the reactions in AIR, carry each choice through Misuzu’s route. Refuse the drink out loud on the 20th.",
+      "子供から痛みが飛んできた。AIR編で反応を比べるには、両方を観鈴ルート経由で引き継ごう。20日は飲み物をおごらないとはっきり言おう。"
+    ],
+    "options": [
+      [
+        "夸张喊疼，等孩子的反应。",
+        "Play up the pain for the child.",
+        "大げさに痛がって子供の反応を見る。"
+      ],
+      [
+        "把痛送回少女那边。",
+        "Send the ache back to the girl.",
+        "少女に痛みを送り返す。"
+      ]
+    ]
+  },
+  "seen170+136824": {
+    "title": [
+      "客厅电话",
+      "The living room phone",
+      "居間の電話"
+    ],
+    "summary": [
+      "观铃进了厨房。想看两种电话恶作剧，请在这里存档。",
+      "Misuzu heads to the kitchen. Save here to try both phone pranks.",
+      "観鈴は台所へ。電話のいたずらを両方見るならここでセーブ。"
+    ],
+    "options": [
+      [
+        "翻电话簿，之后还能再拨拉面店。",
+        "Browse the directory to get a second shot at the ramen shop.",
+        "電話帳をめくるとラーメン屋にかけ直せる。"
+      ],
+      [
+        "先吹风扇，饭后有机会拨给同学。",
+        "Enjoy the fan and get a chance to call a classmate after eating.",
+        "扇風機に当たると食後に同級生へ電話できる。"
+      ]
+    ]
+  },
+  "seen170+151270": {
+    "title": [
+      "再拨拉面店",
+      "Calling the ramen shop back",
+      "ラーメン屋に再び"
+    ],
+    "summary": [
+      "等饭时打过电话才会再想到这家店。",
+      "The earlier call puts the ramen shop back in mind.",
+      "食事を待つ間に電話をかけたときの続き。"
+    ],
+    "options": [
+      [
+        "再次拨号，聊起点单。",
+        "Ring again and talk orders.",
+        "もう一度電話して注文の話へ。"
+      ],
+      [
+        "放下电话，研究风扇叶片。",
+        "Leave the phone and investigate the fan blades.",
+        "電話を置いて扇風機の羽に手を出す。"
+      ]
+    ]
+  },
+  "seen170+159814": {
+    "title": [
+      "同学的号码",
+      "A classmate’s number",
+      "同級生の番号"
+    ],
+    "summary": [
+      "饭前没打电话，饭后就有了另一个主意。",
+      "Leaving the phone alone before lunch suggests a different prank afterward.",
+      "食前に電話を使わずにいると食後に別の案が浮かぶ。"
+    ],
+    "options": [
+      [
+        "从学校通讯录里挑个号码。观铃线29日还会用到它。",
+        "Pick a number from the school directory. It comes up again on July 29 on Misuzu’s route.",
+        "学校の連絡網から番号を選ぶ。観鈴ルートの7月29日にその番号が再び登場する。"
+      ],
+      [
+        "改跟风扇较劲。",
+        "Turn to the spinning fan instead.",
+        "扇風機の羽と格闘する。"
+      ]
+    ]
+  },
+  "seen170+206732": {
+    "title": [
+      "借宿许可",
+      "Permission to stay",
+      "宿泊の許可"
+    ],
+    "summary": [
+      "观铃替往人争取到借宿的机会。顶嘴也能留下。",
+      "Misuzu has arranged a place to stay. Even talking back won’t cost Yukito his lodgings.",
+      "観鈴が泊まる許可を取ってくれた。口答えしても泊まれる。"
+    ],
+    "options": [
+      [
+        "顺势答应，琢磨对方的酒量。",
+        "Agree and wonder how much she’s had to drink.",
+        "うなずいて相手の酔い具合を考える。"
+      ],
+      [
+        "争取一下客人的待遇。",
+        "Make a case for being treated as a guest.",
+        "客としての扱いに注文をつける。"
+      ]
+    ]
+  },
+  "seen170+230136": {
+    "title": [
+      "晴子的盘问",
+      "Haruko’s questions",
+      "晴子の質問"
+    ],
+    "summary": [
+      "初次见面，晴子想知道往人的来历。",
+      "Haruko is sizing up her new guest.",
+      "晴子が初対面の往人の素性を探る。"
+    ],
+    "options": [
+      [
+        "用名字和号码打马虎眼。",
+        "Dodge with a name and a number.",
+        "名前と背番号でごまかす。"
+      ],
+      [
+        "道明旅行人偶师的身份。",
+        "Introduce yourself as a traveling puppeteer.",
+        "旅の人形遣いだと名乗る。"
+      ]
+    ]
+  },
+  "seen170+256524": {
+    "title": [
+      "晴子的酒局",
+      "Drinks with Haruko",
+      "晴子の晩酌"
+    ],
+    "summary": [
+      "酒瓶上桌了。两种回答各有后续，想比较就在举杯前存档。",
+      "The bottle comes out. Save before the toast for two different exchanges.",
+      "酒瓶が出てきた。別々のやり取りを見るなら乾杯前にセーブ。"
+    ],
+    "options": [
+      [
+        "让晴子倒酒，再回应她的提议。",
+        "Let Haruko pour, then answer her offer.",
+        "晴子に注いでもらい、誘いに答える。"
+      ],
+      [
+        "说自己不胜酒力，准备装醉。",
+        "Claim a low tolerance and prepare to feign drunkenness.",
+        "酒に弱いと言い、酔ったふりをする用意をする。"
+      ]
+    ]
+  },
+  "seen170+259766": {
+    "title": [
+      "酒桌上的提议",
+      "An offer over drinks",
+      "酒の席の誘い"
+    ],
+    "summary": [
+      "自称能喝后，晴子又出了道难题。",
+      "Having claimed you can drink, you face another challenge from Haruko.",
+      "飲めると言ったところで晴子から次の難題が出る。"
+    ],
+    "options": [
+      [
+        "顺口答应，次晨还能再试。",
+        "Go along with it for a chance to try again in the morning.",
+        "乗り気で答えると翌朝もう一度試せる。"
+      ],
+      [
+        "当场拒绝，跳过早餐时的重试。",
+        "Refuse and skip the breakfast retry.",
+        "断ると朝食時の再挑戦を飛ばす。"
+      ]
+    ]
+  },
+  "seen170+266408": {
+    "title": [
+      "装醉的诀窍",
+      "Playing drunk",
+      "酔ったふり"
+    ],
+    "summary": [
+      "只喝一点就得演出醉态。两种演法都保留次晨的选择。",
+      "Sell the act after a sip. Both performances keep the morning choice.",
+      "一口で酔ってみせる。どちらの演技でも翌朝の選択が残る。"
+    ],
+    "options": [
+      [
+        "一头栽倒，考验演技。",
+        "Stage a dramatic collapse.",
+        "ばったり倒れて演技力を試す。"
+      ],
+      [
+        "借酒劲去捉弄晴子的鼻子。",
+        "Make a drunken grab for Haruko’s nose.",
+        "酔いに任せて晴子の鼻にちょっかいを出す。"
+      ]
+    ]
+  },
+  "seen190+5614": {
+    "title": [
+      "早餐前的重试",
+      "Another go before breakfast",
+      "朝食前の再挑戦"
+    ],
+    "summary": [
+      "厨房还在煎蛋。若错过这幕，回到昨晚晴子倒酒时。",
+      "Eggs are frying. If you missed this scene, revisit Haruko’s drinks last night.",
+      "台所では卵を焼いている。見逃したら昨夜の晩酌まで戻ろう。"
+    ],
+    "options": [
+      [
+        "折回门口，再撞一回墙。",
+        "Double back for another run-in with the wall.",
+        "戸口に引き返してまた壁にぶつかる。"
+      ],
+      [
+        "带着宿醉坐下来。",
+        "Sit down and nurse the hangover.",
+        "二日酔いのまま座り込む。"
+      ]
+    ]
+  },
+  "seen190+44446": {
+    "title": [
+      "送到学校",
+      "The school grounds",
+      "学校まで見送り"
+    ],
+    "summary": [
+      "观铃跑进校园，往人得找地方挣钱。",
+      "Misuzu runs into school. Yukito needs somewhere to earn a living.",
+      "観鈴は校内へ。往人は稼ぎ場所を探す。"
+    ],
+    "options": [
+      [
+        "沿堤坝回去，略过校内见闻。",
+        "Retrace the embankment and skip the school visit.",
+        "土手を戻って校内の一幕を飛ばす。"
+      ],
+      [
+        "进去看看结业式的讲台。",
+        "Inspect the stage for the end-of-term ceremony.",
+        "終業式の壇上に目をつける。"
+      ]
+    ]
+  },
+  "seen190+52190": {
+    "title": [
+      "冰淇淋的诱惑",
+      "Ice cream envy",
+      "アイスの誘惑"
+    ],
+    "summary": [
+      "孩子们在吃冰淇淋。鸟篇继承这段记录后，当天跟着男人就能从小鸟的视角看这次交涉。",
+      "The children are eating ice cream. If you carry this choice into AIR, follow the man that day to watch the exchange through the bird’s eyes.",
+      "子供たちがアイスを食べている。この記録を引き継いだAIR編で同じ日に男を追うと、鳥の目でこのやり取りを見られる。"
+    ],
+    "options": [
+      [
+        "闭紧嘴，努力藏住馋相。",
+        "Clamp your mouth shut to hide the craving.",
+        "口を閉じて欲しそうな顔を隠す。"
+      ],
+      [
+        "拿人偶表演换一口吃的。",
+        "Offer a puppet show in exchange for a bite.",
+        "人形芸と引き換えに一口ねだる。"
+      ]
+    ]
+  },
+  "seen190+102110": {
+    "title": [
+      "厨房搜寻",
+      "A kitchen raid",
+      "台所を物色"
+    ],
+    "summary": [
+      "先存档比较三个地方。鸟篇继承这次搜寻后，同日跟男人走，或跟观铃进学校，都能再看这段插曲。",
+      "Save to search three places. If you carry this choice into AIR, follow the man or go into the school with Misuzu that day to see the search again.",
+      "三か所を比べるならセーブ。AIR編に引き継いだら、同じ日に男を追うか観鈴と校内に入ると捜し物の場面をもう一度見られる。"
+    ],
+    "options": [
+      [
+        "翻柜子找糖果。",
+        "Scour the cabinets for sweets.",
+        "戸棚で菓子を探す。"
+      ],
+      [
+        "检查饭锅里有没有饭。",
+        "Check the rice cooker.",
+        "炊飯器の中を確かめる。"
+      ],
+      [
+        "清点冰箱里的盒子。",
+        "Count the boxes in the fridge.",
+        "冷蔵庫の箱を数える。"
+      ]
+    ]
+  },
+  "seen190+131730": {
+    "title": [
+      "数学有什么用",
+      "Why study math?",
+      "数学は何のため"
+    ],
+    "summary": [
+      "观铃被方程式难住了。愿意聊下去才有帮忙的机会。",
+      "Misuzu is stuck on equations. Engage with her to get a chance to help.",
+      "観鈴は方程式に苦戦中。相談に乗ると手伝う機会が生まれる。"
+    ],
+    "options": [
+      [
+        "继续吃东西，略过作业和电视话题。",
+        "Keep eating and skip homework and TV talk.",
+        "食べ続けて宿題とテレビの話を飛ばす。"
+      ],
+      [
+        "谈谈学习的意义，等她求助。",
+        "Discuss the point of studying and hear her request.",
+        "勉強の意味を話すと頼み事をされる。"
+      ]
+    ]
+  },
+  "seen190+147776": {
+    "title": [
+      "暑假作业",
+      "Summer homework",
+      "夏休みの宿題"
+    ],
+    "summary": [
+      "观铃想有人陪她解题。答应帮忙或根本没谈到作业，都能保留22日约定的机会。",
+      "Misuzu wants a study partner. Helping or skipping the homework question altogether keeps the promise on the 22nd possible.",
+      "観鈴は一緒に問題を解いてほしい様子。手伝うか、宿題の相談自体を飛ばすと22日の約束の可能性が残る。"
+    ],
+    "options": [
+      [
+        "摊开习题，之后一起看节目。",
+        "Work through the sheet and watch TV together.",
+        "問題用紙を広げ、後で一緒にテレビを見る。"
+      ],
+      [
+        "让她独立完成，会错过电视插曲和22日的约定。",
+        "Leaving her to it skips the TV scene and the promise on the 22nd.",
+        "自力で解かせるとテレビの一幕と22日の約束を逃す。"
+      ]
+    ]
+  },
+  "seen190+152814": {
+    "title": [
+      "电视里的小动物",
+      "Animals on TV",
+      "テレビの動物"
+    ],
+    "summary": [
+      "功课告一段落，观铃想听往人评价节目。",
+      "With homework out of the way, Misuzu wants Yukito’s verdict on TV.",
+      "宿題が一段落し、観鈴が番組の感想を求める。"
+    ],
+    "options": [
+      [
+        "附和她对小狗的喜爱。",
+        "Share her fondness for the dog.",
+        "犬のかわいさに同意する。"
+      ],
+      [
+        "故意夸大对猴子的赞美。",
+        "Lay the praise on thick for the monkey.",
+        "猿を大げさに褒める。"
+      ],
+      [
+        "唱反调，聊起节目喜好。",
+        "Disagree and compare tastes in TV.",
+        "異を唱えて番組の好みを話す。"
+      ]
+    ]
+  },
+  "seen190+180382": {
+    "title": [
+      "神尾家的观众",
+      "An audience at home",
+      "神尾家の観客"
+    ],
+    "summary": [
+      "观铃找来了观众。想比较鸟篇小路，若刚才拒绝帮忙做作业，先回去改口。帮过忙或没被问到，才在表演前分档。",
+      "Misuzu has found an audience. To compare the alley in AIR, first undo any refusal to help with homework. If you helped or the question never came up, save before the show.",
+      "観鈴が観客を集めた。AIR編の小道を比べたいなら、宿題を断った時は先にやり直そう。手伝ったか質問が出なかった場合は芸の前でセーブ。"
+    ],
+    "options": [
+      [
+        "同意表演，略过晴子的故事邀请。",
+        "Agree to perform and skip Haruko’s offer of a story.",
+        "芸を引き受けると晴子の話を聞く機会を飛ばす。"
+      ],
+      [
+        "拒演后还要选择听故事，才能留下小路所需的记录。",
+        "Decline, then listen to the story to set up the alley.",
+        "断った後に話を聞くと小道に必要な履歴が残る。"
+      ]
+    ]
+  },
+  "seen190+183028": {
+    "title": [
+      "晴子的故事",
+      "Haruko’s story",
+      "晴子の昔話"
+    ],
+    "summary": [
+      "想比较鸟篇的小路，也可以在这里分档。两次都要沿观铃线完成继承。",
+      "To compare the alley, you can also save here. Carry each choice through Misuzu’s route into AIR separately.",
+      "小道を比べるならここでセーブしてもよい。どちらも観鈴ルートを通してAIR編へ引き継ごう。"
+    ],
+    "options": [
+      [
+        "听晴子讲故事。鸟篇继承后，7月20日散步或等待都能遇到小路。",
+        "Listen to Haruko. With that history in AIR, walking or waiting on July 20 reveals the alley.",
+        "晴子の話を聞く。この履歴を引き継ぐとAIR編の7月20日は散歩でも待機でも小道が出る。"
+      ],
+      [
+        "略过故事，鸟篇当天也跳过小路。",
+        "Skip the story and the alley that day in AIR.",
+        "話を聞かないとAIR編でもその日の小道を飛ばす。"
+      ]
+    ]
+  },
+  "seen190+208084": {
+    "title": [
+      "睡前的惩罚话题",
+      "Bedtime talk of punishment",
+      "寝る前の罰の話"
+    ],
+    "summary": [
+      "夜深了，观铃提到家里的规矩。",
+      "It’s late and Misuzu mentions the house rules.",
+      "夜も更け、観鈴が家の決まりに触れる。"
+    ],
+    "options": [
+      [
+        "不追问，互道晚安。",
+        "Let it rest and say goodnight.",
+        "聞き流しておやすみを言う。"
+      ],
+      [
+        "多听一段与学校罚站有关的玩笑。",
+        "Stay up for a joke about school discipline.",
+        "学校で廊下に立たされる話まで聞く。"
+      ]
+    ]
+  },
+  "seen200+21408": {
+    "title": [
+      "饿着肚子买东西",
+      "Shopping hungry",
+      "空腹の買い物"
+    ],
+    "summary": [
+      "饿得快走不动了。想在鸟篇比较跑腿的场景，若昨天拒绝帮观铃做作业，须先改口，再分别沿观铃线完成继承。",
+      "Yukito is starving. To compare errands in AIR, first undo any refusal to help with homework yesterday. Then carry each choice through Misuzu’s route.",
+      "空腹で足が重い。AIR編で買い物を比べるなら、昨日宿題を断った場合はまずやり直し、観鈴ルートからそれぞれ引き継ごう。"
+    ],
+    "options": [
+      [
+        "直奔填饱肚子的面包。",
+        "Opt for filling bread.",
+        "腹持ちのいいパンを選ぶ。"
+      ],
+      [
+        "要些零食。明天观铃烦恼的事还会多出一项零花钱。",
+        "Ask for sweets. Pocket money joins Misuzu’s list of worries tomorrow.",
+        "駄菓子を頼むと明日の観鈴の悩みにお小遣いが加わる。"
+      ],
+      [
+        "拿跳绳开玩笑，对方却当了真。",
+        "Joke about a jump rope and get taken seriously.",
+        "冗談で頼んだ縄跳びを本気にされる。"
+      ]
+    ]
+  },
+  "seen200+55450": {
+    "title": [
+      "手绘地图",
+      "A hand-drawn map",
+      "手描きの地図"
+    ],
+    "summary": [
+      "观铃的画很难辨认。先选个地标对照看看。",
+      "Misuzu’s drawings are hard to decipher. Pick a landmark to check.",
+      "観鈴の絵は難解だ。目印を一つ確かめてみよう。"
+    ],
+    "options": [
+      [
+        "从堤坝辨认学校。",
+        "Pick out the school from the embankment.",
+        "土手から学校を見分ける。"
+      ],
+      [
+        "去武田商店核对自动售货机。",
+        "Check the vending machine by Takeda Mart.",
+        "武田商店の自販機を確かめる。"
+      ]
+    ]
+  },
+  "seen200+60318": {
+    "title": [
+      "奇怪的叫声",
+      "A curious cry",
+      "奇妙な鳴き声"
+    ],
+    "summary": [
+      "眼前的小家伙发出不可思议的叫声。",
+      "A small creature makes a peculiar sound.",
+      "小さな生き物が不思議な声を上げる。"
+    ],
+    "options": [
+      [
+        "主动打招呼，试探它的反应。",
+        "Greet it to see how it responds.",
+        "声をかけて反応を見る。"
+      ],
+      [
+        "想避开，却被一双黑眼睛盯住。",
+        "Try to ignore the little black eyes watching you.",
+        "無視しようにも黒い目に見つめられる。"
+      ]
+    ]
+  },
+  "seen200+65778": {
+    "title": [
+      "神秘生物的人情",
+      "A creature in your debt",
+      "謎の生き物に恩を売る"
+    ],
+    "summary": [
+      "往人琢磨这小家伙会不会大有来头。",
+      "Yukito wonders if there’s more to this creature than meets the eye.",
+      "往人は目の前の生き物の正体を想像する。"
+    ],
+    "options": [
+      [
+        "拿出人偶招它过来。",
+        "Beckon it over with the doll.",
+        "人形を出して手招きする。"
+      ],
+      [
+        "嫌麻烦，留意它的脚程。",
+        "Keep your distance and note its speed.",
+        "深入りせず足の速さに注目する。"
+      ]
+    ]
+  },
+  "seen200+83088": {
+    "title": [
+      "佳乃手上的丝带",
+      "The bandana on Kano’s wrist",
+      "佳乃の手首のバンダナ"
+    ],
+    "summary": [
+      "想看22日的相遇，记得今天还要答应给小狗表演。",
+      "For the encounter on the 22nd, also agree to perform for the dog today.",
+      "22日の出会いを見るなら、今日は犬にも芸を見せておこう。"
+    ],
+    "options": [
+      [
+        "开口问，为相遇留机会，也能追问来历。",
+        "Ask to keep the encounter open and hear more about the bandana.",
+        "尋ねると出会いの条件を一つ満たし、由来も聞ける。"
+      ],
+      [
+        "避开话题，22日跳过那场相遇。",
+        "Drop it and skip that encounter on the 22nd.",
+        "話題を避けると22日のその出会いを飛ばす。"
+      ]
+    ]
+  },
+  "seen200+85280": {
+    "title": [
+      "丝带的秘密",
+      "The bandana’s secret",
+      "バンダナの秘密"
+    ],
+    "summary": [
+      "已经问过丝带。要不要听下去由你决定。",
+      "You’ve already asked about the bandana. Choose how much to hear.",
+      "バンダナのことはもう尋ねた。どこまで聞くか決めよう。"
+    ],
+    "options": [
+      [
+        "表明好奇，听她谈秘密。",
+        "Show interest and hear about her secret.",
+        "興味を示し、秘密の話を聞く。"
+      ],
+      [
+        "突然失去兴趣，惹她抗议。",
+        "Lose interest and hear her protest.",
+        "急に興味をなくして抗議される。"
+      ]
+    ]
+  },
+  "seen200+98192": {
+    "title": [
+      "饮料谁付钱",
+      "Who pays for the drink?",
+      "飲み物の代金"
+    ],
+    "summary": [
+      "观铃想喝饮料。若之前没老实回答钱的用途，这里还有机会争取22日的约定。",
+      "Misuzu wants a drink. If you didn’t tell the truth about the money, there’s another chance at the promise on the 22nd.",
+      "観鈴が飲み物を欲しがる。お金の使い道を正直に答えなくても22日の約束を狙う機会がある。"
+    ],
+    "options": [
+      [
+        "明说不请，满足约定的一项条件。记住观铃起的绰号，23日穿湿衣服时还能听到。",
+        "Refuse out loud to meet one condition for the promise. Remember Misuzu’s nickname for Yukito. Wear the damp shirt on the 23rd to hear it again.",
+        "はっきり断って約束の条件を一つ満たす。観鈴がつけたあだ名は23日に濡れた服を着るとまた聞ける。"
+      ],
+      [
+        "默默走开。想保留机会，先要老实回答钱的用途。",
+        "Walk off in silence. This requires an honest answer about the money to keep the promise possible.",
+        "黙って立ち去る。約束を狙うには先にお金の使い道を正直に答えておく。"
+      ]
+    ]
+  },
+  "seen200+116674": {
+    "title": [
+      "集中精神",
+      "A test of concentration",
+      "精神統一"
+    ],
+    "summary": [
+      "鸟篇继承后，同日听见引擎声时的场景会改变。想在DREAM篇23日重试，22日要答应观铃且不过桥。",
+      "If you carry this choice into AIR, it changes the scene when the engine sounds that day. To try again on the 23rd in DREAM, agree to Misuzu’s request on the 22nd and don’t cross the bridge.",
+      "AIR編に引き継ぐと同じ日にエンジン音が響く場面が変わる。DREAM編の23日に再挑戦するには22日に観鈴と約束し、橋を渡らずにいよう。"
+    ],
+    "options": [
+      [
+        "放好人偶，集中力量。",
+        "Set the doll down and focus.",
+        "人形を置いて力を集中する。"
+      ],
+      [
+        "收起人偶，先离开。",
+        "Put the doll away and move on.",
+        "人形をしまって立ち去る。"
+      ]
+    ]
+  },
+  "seen200+136832": {
+    "title": [
+      "地图上的歇脚处",
+      "A stop on the map",
+      "地図にある休憩場所"
+    ],
+    "summary": [
+      "沿着地图继续走，两个地点都能接上小狗的表演请求。",
+      "Follow the map. Either stop leads to a request for a show for the dog.",
+      "地図を頼りに進む。どちらでも犬に芸を見せる話になる。"
+    ],
+    "options": [
+      [
+        "去店前看看附近的人影。",
+        "Look for people near the shop.",
+        "店先で人影を探す。"
+      ],
+      [
+        "沿河走，到桥边避暑歇脚。",
+        "Walk along the stream and rest by the bridge.",
+        "川沿いを歩き、橋で暑さをしのぐ。"
+      ]
+    ]
+  },
+  "seen200+156408": {
+    "title": [
+      "小狗当观众",
+      "A canine audience",
+      "犬のお客さん"
+    ],
+    "summary": [
+      "想看22日的相遇，先确认今天问过佳乃的丝带。",
+      "For the encounter on the 22nd, check that you asked about Kano’s bandana today.",
+      "22日の出会いを狙うなら今日佳乃のバンダナを尋ねたか確認しよう。"
+    ],
+    "options": [
+      [
+        "表演后能谈场地，也补上相遇的另一项条件。",
+        "Perform to discuss a venue and meet the other condition for the encounter.",
+        "芸を見せると会場の相談ができ、出会いのもう一つの条件も満たす。"
+      ],
+      [
+        "借故溜走，跳过场地协商和22日那场相遇。",
+        "Slip away to skip the venue talks and that encounter on the 22nd.",
+        "口実をつけて立ち去り、会場の相談と22日の出会いを飛ばす。"
+      ]
+    ]
+  },
+  "seen200+177668": {
+    "title": [
+      "还留多久",
+      "How long in town?",
+      "町にいつまで"
+    ],
+    "summary": [
+      "表演结束，对方问起往人的去留。真正决定离镇的机会还在后面。",
+      "After the show, Yukito is asked about his plans. A decision to leave comes later.",
+      "芸の後、町に残るか聞かれる。実際に町を去る判断はまだ先。"
+    ],
+    "options": [
+      [
+        "承认大概还得留一阵。",
+        "Concede you’ll probably stay awhile.",
+        "当分は残りそうだと認める。"
+      ],
+      [
+        "抱怨赚不到钱，引起对方兴趣。",
+        "Draw interest by complaining about poor takings.",
+        "稼げないとこぼして興味を引く。"
+      ]
+    ]
+  },
+  "seen200+181794": {
+    "title": [
+      "诊所的场地费",
+      "A venue at the clinic",
+      "診療所の会場費"
+    ],
+    "summary": [
+      "对方提出免场地费。两种回答后都能再听晴子介绍工作。",
+      "The venue fee is waived. Haruko’s job offer follows either reply.",
+      "会場費は免除との提案。どちらでも後で晴子の仕事の紹介がある。"
+    ],
+    "options": [
+      [
+        "推辞，谈起在诊所表演的用处。",
+        "Decline and discuss what a clinic show could do.",
+        "断って診療所で芸を見せる意味を話す。"
+      ],
+      [
+        "留下商量余地，和圣互通姓名。",
+        "Consider it and exchange names with Hijiri.",
+        "検討することにして聖と名乗り合う。"
+      ]
+    ]
+  },
+  "seen200+229806": {
+    "title": [
+      "晴子介绍的工作",
+      "Haruko’s job lead",
+      "晴子の仕事紹介"
+    ],
+    "summary": [
+      "接受晴子的介绍，明天才能选座。鸟篇继承后，21日跟着男人能再看搭车插曲。",
+      "Accept Haruko’s offer to choose your seat tomorrow. If you carry that choice into AIR, follow the man on the 21st to see the ride again.",
+      "晴子の紹介を受けると明日乗り方を選べる。その記録を引き継いだAIR編で21日に男を追うと、もう一度乗車の場面が見られる。"
+    ],
+    "options": [
+      [
+        "接受安排，明天能选摩托车或拖车。",
+        "Accept to choose between the bike and cart tomorrow.",
+        "任せると明日バイクか荷台を選べる。"
+      ],
+      [
+        "自己找活，略过搭车选择。",
+        "Find work yourself and skip the ride choice.",
+        "自分で仕事を探し、乗り方の選択を飛ばす。"
+      ]
+    ]
+  },
+  "seen203+1384": {
+    "title": [
+      "叫不醒的观铃",
+      "A sleepy Misuzu",
+      "起きない観鈴"
+    ],
+    "summary": [
+      "小路出现与否取决于DREAM篇19日拒演后有没有听故事。",
+      "The alley depends on declining the show and hearing the story on the 19th in DREAM.",
+      "小道が出るかはDREAM編の19日に芸を断って話を聞いたかで決まる。"
+    ],
+    "options": [
+      [
+        "趁她熟睡，到外面看看男人。",
+        "Go out to see the man while she sleeps.",
+        "寝ている間に外の男の様子を見る。"
+      ],
+      [
+        "留在身旁，等她自己醒来。",
+        "Wait by her side until she wakes.",
+        "そばで目覚めるまで待つ。"
+      ]
+    ]
+  },
+  "seen203+72298": {
+    "title": [
+      "灌木边的小路",
+      "The alley by the bushes",
+      "茂みの脇の小道"
+    ],
+    "summary": [
+      "这次继承了听故事的记录。想看完整遭遇就先存档。",
+      "This history includes Haruko’s story. Save here to explore the encounter.",
+      "晴子の話を聞いた履歴がある。遭遇の全容を見るならここでセーブ。"
+    ],
+    "options": [
+      [
+        "直接回巢，跳过暗处的动静。",
+        "Return to the nest and skip the rustling in the dark.",
+        "巣に戻り、暗がりの物音を飛ばす。"
+      ],
+      [
+        "循着沙沙声探索，准备应战。",
+        "Investigate the rustling and prepare for a fight.",
+        "物音を追って対決へ進む。"
+      ]
+    ]
+  },
+  "seen203+75234": {
+    "title": [
+      "暗处的对手",
+      "A foe in the dark",
+      "暗がりの相手"
+    ],
+    "summary": [
+      "看不清对手。只有主动出击才有追加招式。",
+      "Your foe is out of sight. Attack for a choice of follow-up moves.",
+      "相手の姿が見えない。攻めると次の技も選べる。"
+    ],
+    "options": [
+      [
+        "试着用喙突袭，再选战术。",
+        "Jab with your beak and choose another tactic.",
+        "くちばしで突いて次の手を選ぶ。"
+      ],
+      [
+        "用翅膀遮眼，等对方行动。",
+        "Cover your eyes and wait for a move.",
+        "羽で目を覆って出方を待つ。"
+      ],
+      [
+        "朝亮处跑，逃离小路。",
+        "Sprint toward the light and out of the alley.",
+        "明るい方へ走って小道を抜ける。"
+      ]
+    ]
+  },
+  "seen203+76456": {
+    "title": [
+      "小路上的决胜招",
+      "A finishing move",
+      "小道の決め技"
+    ],
+    "summary": [
+      "对手比想象中敏捷。三种收场都能回到主路。",
+      "The foe is faster than expected. All three tactics rejoin the main path.",
+      "相手は予想以上に素早い。どの作戦でも本筋に戻る。"
+    ],
+    "options": [
+      [
+        "瞄准黑暗全速冲刺。",
+        "Charge straight into the darkness.",
+        "暗闇へ全速力で突っ込む。"
+      ],
+      [
+        "借灌木掩护绕后。",
+        "Circle behind the bushes for a flank attack.",
+        "茂みを回って背後を取る。"
+      ],
+      [
+        "放弃进攻，趁机逃走。",
+        "Break off the attack and flee.",
+        "攻撃をやめて逃げ出す。"
+      ]
+    ]
+  },
+  "seen203+130550": {
+    "title": [
+      "夜空的疑问",
+      "A question for the night sky",
+      "夜空への疑問"
+    ],
+    "summary": [
+      "先存档。今晚的决定会在明天的纸片事件之后生效。",
+      "Save here. Tonight’s decision takes effect after tomorrow’s paper incident.",
+      "ここでセーブ。今夜の判断は明日の紙切れの一件の後に効いてくる。"
+    ],
+    "options": [
+      [
+        "外出探个究竟，保留22日回忆的机会。",
+        "Investigate outside to keep the memory choice on the 22nd.",
+        "外へ確かめに行くと22日に記憶をたどる機会が残る。"
+      ],
+      [
+        "守着观铃，纸片事件后会提前结束。",
+        "Keep watch over Misuzu for an early stop after the paper incident.",
+        "観鈴に寄り添うと紙切れの一件の後で早く幕が下りる。"
+      ]
+    ]
+  },
+  "seen203+150904": {
+    "title": [
+      "男人的去向",
+      "Following the man",
+      "男の行き先"
+    ],
+    "summary": [
+      "观铃有事要办。先存档。搭车插曲要看DREAM篇20日有没有接受工作介绍，以及21日选了哪辆车。",
+      "Save while Misuzu is busy. The ride scene depends on taking the job lead on the 20th in DREAM and your choice of transport on the 21st.",
+      "観鈴が用事を済ませる間にセーブ。乗り物の場面はDREAM編の20日に仕事の紹介を受けたかと、21日の乗り物の選択で変わる。"
+    ],
+    "options": [
+      [
+        "跟着男人。若晴子没来，回到DREAM篇20日晚接下工作。",
+        "Follow the man. If Haruko doesn’t appear, accept the job on the evening of the 20th in DREAM.",
+        "男を追う。晴子が来なければDREAM編の20日の夜に戻り、仕事を引き受けよう。"
+      ],
+      [
+        "等观铃带着测验成绩跑回来。",
+        "Wait for Misuzu to return with her quiz score.",
+        "観鈴が小テストの点を知らせに来るのを待つ。"
+      ]
+    ]
+  },
+  "seen203+197560": {
+    "title": [
+      "男人手里的纸片",
+      "Scraps in his hand",
+      "男の手の紙切れ"
+    ],
+    "summary": [
+      "男人露出可疑的笑容。若故事在此中断，回到昨夜选择外出查明。",
+      "The man grins suspiciously. If the story stops here, go back and investigate last night.",
+      "男が怪しく笑う。ここで途切れたら昨夜に戻って外へ確かめに行こう。"
+    ],
+    "options": [
+      [
+        "用喙抢纸片，听他惊呼。",
+        "Snatch at the paper with your beak and hear him yell.",
+        "くちばしで紙を奪って悲鳴を上げさせる。"
+      ],
+      [
+        "在肩上安静地观察他。",
+        "Watch quietly from his shoulder.",
+        "肩の上から静かに見守る。"
+      ]
+    ]
+  },
+  "seen203+236596": {
+    "title": [
+      "遥远的记忆",
+      "Distant memories",
+      "遠い記憶"
+    ],
+    "summary": [
+      "曾经追逐天空的日子浮上心头。想继续鸟篇就再想一想。",
+      "Days spent chasing the sky come to mind. Recall more to continue AIR.",
+      "空を追った日々がよみがえる。AIR編を進めるならさらに思い出そう。"
+    ],
+    "options": [
+      [
+        "闭眼休息，在这里提前结束。",
+        "Close your eyes to rest and stop early here.",
+        "目を閉じて休むとここで早く幕が下りる。"
+      ],
+      [
+        "重温往事，继续到23日。",
+        "Revisit the past and continue to the 23rd.",
+        "記憶をたどり直して23日へ進む。"
+      ]
+    ]
+  },
+  "seen210+4398": {
+    "title": [
+      "给观铃的玩偶",
+      "A toy for Misuzu",
+      "観鈴へのぬいぐるみ"
+    ],
+    "summary": [
+      "要攒钱买玩偶了。观铃线后段还会检查这次承诺，请先存档。",
+      "Time to save up for a toy. Save here as Misuzu’s route checks this promise much later.",
+      "ぬいぐるみのために稼ぐことに。観鈴ルート後半でこの約束が問われるのでセーブしておこう。"
+    ],
+    "options": [
+      [
+        "答应买下送她，为观铃线后续做准备。",
+        "Promise her the toy to set up Misuzu’s later scenes.",
+        "贈る約束をして観鈴ルート後半に備える。"
+      ],
+      [
+        "暂缓答复。想补上承诺要回到这里。",
+        "Put off committing. Return here to make the promise.",
+        "返事を保留する。約束を取り直すならここへ戻る。"
+      ]
+    ]
+  },
+  "seen210+15394": {
+    "title": [
+      "雇主面前露一手",
+      "A show of strength",
+      "力自慢"
+    ],
+    "summary": [
+      "主妇正在打量往人。可以直接应承，也可以当场证明。",
+      "A housewife sizes Yukito up. Give your word or a demonstration.",
+      "主婦が往人を品定めしている。口で答えるか実演するか。"
+    ],
+    "options": [
+      [
+        "口头保证能胜任。",
+        "Give a verbal assurance.",
+        "言葉で請け合う。"
+      ],
+      [
+        "倒立做俯卧撑。AIR篇同日还能看到小鸟的反应。",
+        "Show off with handstand push-ups. In AIR, watch the bird react on the same day.",
+        "逆立ちして腕立て伏せをする。AIR編の同じ日に鳥の反応も見られる。"
+      ]
+    ]
+  },
+  "seen210+30504": {
+    "title": [
+      "地图追加笔记",
+      "Adding to the map",
+      "地図への書き足し"
+    ],
+    "summary": [
+      "想让AIR篇继承观铃线的记录，就让她补画地图，接着选择相信她。",
+      "For a history AIR can inherit, let Misuzu update the map and then trust her.",
+      "AIR編に履歴を引き継ぐなら、観鈴に地図を書き足してもらい、次に観鈴を信じよう。"
+    ],
+    "options": [
+      [
+        "让她画完，再决定是否相信。",
+        "Let her draw and decide whether to trust her.",
+        "描いてもらってから信じるか決める。"
+      ],
+      [
+        "沿用旧图仍有机会在22日约好，但会错过相信观铃的选项，无法走到黎明。",
+        "Keeping the old map can still lead to the promise on the 22nd. It skips the chance to trust Misuzu, closing off Dawn.",
+        "古い地図でも22日の約束はできるが、観鈴を信じる選択を飛ばすため夜明けには進めない。"
+      ]
+    ]
+  },
+  "seen210+38530": {
+    "title": [
+      "地图上的笑脸",
+      "A smile on the map",
+      "地図の笑顔"
+    ],
+    "summary": [
+      "这里先存档。两条路稍后汇合，但这次决定会影响22日的约定和27日答复的结果。",
+      "Save here. The paths rejoin, but this decision affects the promise on July 22 and the result of your reply on July 27.",
+      "ここでセーブ。いったん合流しても、7月22日の約束と27日の返事の結果に関わる。"
+    ],
+    "options": [
+      [
+        "自己逐户找活，跳过明天的约定。",
+        "Go door to door and skip tomorrow’s promise.",
+        "一軒ずつ回ると明日の約束を飛ばす。"
+      ],
+      [
+        "依照观铃的提示走，为后段保留条件。",
+        "Trust Misuzu’s clues to preserve a later requirement.",
+        "観鈴の印を頼りに進み、後半の条件を満たしておく。"
+      ]
+    ]
+  },
+  "seen210+42956": {
+    "title": [
+      "晴子的座驾",
+      "Haruko’s ride",
+      "晴子の愛車"
+    ],
+    "summary": [
+      "接受昨天的工作介绍后，连坐哪儿都成了难题。",
+      "After taking yesterday’s job lead, even finding a seat is a challenge.",
+      "昨日仕事の紹介を受けると乗る場所まで悩むことに。"
+    ],
+    "options": [
+      [
+        "跨上摩托车，试着抓住车把。",
+        "Straddle the bike and reach for the handlebars.",
+        "バイクにまたがりハンドルを握る。"
+      ],
+      [
+        "坐到后面，体验拖车起步。",
+        "Ride behind and feel the cart jerk into motion.",
+        "後ろに乗って荷台の揺れを味わう。"
+      ]
+    ]
+  },
+  "seen210+187066": {
+    "title": [
+      "美凪的误会",
+      "Minagi’s misunderstanding",
+      "美凪の勘違い"
+    ],
+    "summary": [
+      "美凪好奇两人的关系。玩笑不会在这里锁定路线。",
+      "Minagi is curious about the pair. A joke here won’t lock in a route.",
+      "美凪が二人の関係を気にしている。ここで冗談を言ってもルートは決まらない。"
+    ],
+    "options": [
+      [
+        "顺势承认，再说明借宿的事。",
+        "Play along before explaining the lodging arrangement.",
+        "話を合わせてから居候の事情を説明する。"
+      ],
+      [
+        "立刻撇清，谈起旅行生活。",
+        "Deny it outright and explain life on the road.",
+        "即座に否定して旅暮らしの話をする。"
+      ]
+    ]
+  },
+  "seen220+15510": {
+    "title": [
+      "校门口的约定",
+      "A promise at the gate",
+      "校門での約束"
+    ],
+    "summary": [
+      "若校门口没有邀请，先查19日是否拒绝帮忙、21日是否逐户找活。两项都没有，还需18日老实回答钱的用途或20日明确拒请饮料。",
+      "If the invitation was missing, check for refusing homework on the 19th or going door to door on the 21st. Even if you avoided both, answer honestly about money on the 18th or refuse the drink aloud on the 20th.",
+      "誘いがなければ19日に宿題を断ったか、21日に一軒ずつ回ったか確認。どちらも避けた上で、18日にお金の使い道を正直に答えるか20日に飲み物をはっきり断る必要がある。"
+    ],
+    "options": [
+      [
+        "答应观铃，稍后有机会一起回家，明天能谈午饭。",
+        "Agree to open a walk home together and lunch talk tomorrow.",
+        "引き受けると下校の誘いと明日の昼食の話につながる。"
+      ],
+      [
+        "劝她找朋友，稍后会和美凪聊星星。",
+        "Suggest friends and talk stars with Minagi later.",
+        "友達を勧めると後で美凪と星の話になる。"
+      ]
+    ]
+  },
+  "seen220+30610": {
+    "title": [
+      "堤坝相扑",
+      "Sumo on the embankment",
+      "土手の相撲"
+    ],
+    "summary": [
+      "问过佳乃的丝带又给小狗表演过，才有这场较量。",
+      "Ask about Kano’s bandana and perform for the dog to get this match.",
+      "佳乃のバンダナを尋ね、犬に芸を見せておくとこの勝負になる。"
+    ],
+    "options": [
+      [
+        "站稳迎接对方冲撞。",
+        "Brace yourself for the charge.",
+        "腰を据えてぶつかってくる相手を受ける。"
+      ],
+      [
+        "主动还击，打乱对方重心。",
+        "Strike back to throw your opponent off balance.",
+        "反撃で相手の体勢を崩す。"
+      ]
+    ]
+  },
+  "seen220+37846": {
+    "title": [
+      "相扑的收招",
+      "Finishing the bout",
+      "相撲の決着"
+    ],
+    "summary": [
+      "两人一狗的较量进入尾声，哪招都会闹出误会。",
+      "Two people and a dog finish their bout. Either move invites a misunderstanding.",
+      "二人と一匹の勝負も大詰め。どちらの技でも誤解を招く。"
+    ],
+    "options": [
+      [
+        "试图把对方一把摔出去。",
+        "Go for a sweeping throw.",
+        "豪快に投げようとする。"
+      ],
+      [
+        "瞄准最后一击，落点却不理想。",
+        "Aim for a final blow that lands badly.",
+        "とどめを狙うが手を出す場所が悪い。"
+      ]
+    ]
+  },
+  "seen220+47592": {
+    "title": [
+      "赛后闲谈",
+      "After the match",
+      "勝負の後で"
+    ],
+    "summary": [
+      "想在今晚过桥，别急着说在等观铃。",
+      "To cross the bridge tonight, hold off on saying you’re waiting for Misuzu.",
+      "今夜橋を渡りたいなら観鈴を待っているとは言わずにおこう。"
+    ],
+    "options": [
+      [
+        "说有空，接着能选人偶表演。",
+        "Say you’re free to get a chance to perform.",
+        "暇だと答えて人形芸の選択へ。"
+      ],
+      [
+        "提起观铃，略过表演和夜里的桥头选择。",
+        "Mention Misuzu and skip the show and tonight’s bridge choice.",
+        "観鈴の名を出すと芸と夜の橋の選択を飛ばす。"
+      ]
+    ]
+  },
+  "seen220+64196": {
+    "title": [
+      "佳乃想看的表演",
+      "A show for Kano",
+      "佳乃が見たい芸"
+    ],
+    "summary": [
+      "想过桥就给佳乃表演。若没见到这道题，先确认今天说过自己有空。若没遇到佳乃，回到20日问丝带，再给小狗表演。",
+      "Perform for Kano to reach the bridge choice. If she didn’t ask, check that you said you were free. If you missed her entirely, return to the 20th, ask about the bandana and perform for the dog.",
+      "橋を渡るなら佳乃に芸を見せる。頼まれなければ暇だと答えたか確認。佳乃に会えなかったら20日に戻り、バンダナについて尋ね、犬に芸を見せよう。"
+    ],
+    "options": [
+      [
+        "展示人偶，晚上再选散步就能到桥边。",
+        "Show the doll, then take a walk tonight to reach the bridge choice.",
+        "芸を見せて夜に散歩を選ぶと橋で選べる。"
+      ],
+      [
+        "敷衍过去，即使散步也不会出现过桥选择。",
+        "Dodge the request and even a walk skips the bridge choice.",
+        "ごまかすと散歩しても橋を渡る選択は出ない。"
+      ]
+    ]
+  },
+  "seen220+83774": {
+    "title": [
+      "地图外的去处",
+      "Beyond the map",
+      "地図の外へ"
+    ],
+    "summary": [
+      "接下来遇到谁取决于今早是否答应观铃。",
+      "Who you meet next depends on whether you agreed to Misuzu’s request this morning.",
+      "次に会う相手は今朝観鈴の頼みを引き受けたかで決まる。"
+    ],
+    "options": [
+      [
+        "沿着堤坝前往校园。",
+        "Take the embankment toward school.",
+        "土手沿いに学校へ向かう。"
+      ],
+      [
+        "回神尾家享受风扇的凉意。",
+        "Head back to the Kamios’ fan.",
+        "神尾家に戻って扇風機に当たる。"
+      ]
+    ]
+  },
+  "seen220+161060": {
+    "title": [
+      "一起回家",
+      "Walking home together",
+      "一緒に下校"
+    ],
+    "summary": [
+      "观铃又问了一遍。这里的答复会在27日作答后立即生效。",
+      "Misuzu asks again. This answer matters after the decision on the 27th.",
+      "観鈴にもう一度聞かれる。27日の選択を経た先でこの返事が効いてくる。"
+    ],
+    "options": [
+      [
+        "和她同行，保留观铃线后续条件。",
+        "Walk with her to meet a later Misuzu requirement.",
+        "一緒に帰って観鈴ルート後半の条件を満たす。"
+      ],
+      [
+        "推说有事。想改口需要回到这次邀请。",
+        "Claim you’re busy. Return to this invitation to change your answer.",
+        "用事を口実に断る。言い直すならこの誘いまで戻る。"
+      ]
+    ]
+  },
+  "seen220+181998": {
+    "title": [
+      "约定后的夜晚",
+      "Evening after the promise",
+      "約束した日の夜"
+    ],
+    "summary": [
+      "想继续观铃线就睡觉，或在桥边折返。今天给佳乃表演过，散步时才能选是否过桥。",
+      "For Misuzu, sleep or turn back at the bridge. The bridge choice only appears if you performed for Kano today.",
+      "観鈴ルートを進めるなら寝るか、橋で引き返そう。橋の選択は今日佳乃に芸を見せたときだけ出る。"
+    ],
+    "options": [
+      [
+        "出门散心，满足表演条件时可决定是否过桥。",
+        "Head out and, if you performed, choose whether to cross.",
+        "外へ出る。芸を見せていれば橋を渡るか選べる。"
+      ],
+      [
+        "就此睡下，明天继续观铃的午饭话题。",
+        "Sleep now and talk lunch with Misuzu tomorrow.",
+        "今夜は寝て明日の観鈴との昼食の話へ。"
+      ]
+    ]
+  },
+  "seen220+208156": {
+    "title": [
+      "美凪眼中的星星",
+      "Stars through Minagi’s eyes",
+      "美凪が見つめる星"
+    ],
+    "summary": [
+      "想走美凪线，先确认今天给佳乃表演过，再在谈星星前存档。校门口答应过观铃会跳过这道题，跳过也可以。",
+      "For Minagi, check that you performed for Kano today, then save before talking about the stars. Agreeing to Misuzu’s request skips this question safely.",
+      "美凪を目指すなら、今日佳乃に芸を見せたことを確認し、星の話の前にセーブ。校門で観鈴と約束してこの質問が出なくても大丈夫。"
+    ],
+    "options": [
+      [
+        "冷淡回应，之后即使交出人偶也走不了美凪线。",
+        "A brusque reply closes Minagi’s route even if you later hand over the doll.",
+        "そっけなく答えると後で人形を渡しても美凪ルートに進めない。"
+      ],
+      [
+        "让她松一口气，保留美凪线的机会。",
+        "Put her at ease and keep Minagi’s route open.",
+        "美凪を安心させ、ルートの可能性を残す。"
+      ]
+    ]
+  },
+  "seen220+236156": {
+    "title": [
+      "聊完星星的夜晚",
+      "A walk after stargazing",
+      "星の話の後で"
+    ],
+    "summary": [
+      "想继续往佳乃或美凪线走，先确认今天给佳乃表演过。",
+      "To pursue Kano or Minagi, check that you performed for Kano today.",
+      "佳乃か美凪のルートを狙うなら今日佳乃に芸を見せたか確認しよう。"
+    ],
+    "options": [
+      [
+        "出门后若能走到桥边，记得继续往前。",
+        "Go out and keep going if you reach the bridge choice.",
+        "外へ出て橋の選択が出たらさらに進む。"
+      ],
+      [
+        "睡到天亮。没和观铃约好又没过桥，明天下午就会提前结束。",
+        "Sleep through the night. Without the promise or the crossing, the journey ends tomorrow afternoon.",
+        "朝まで眠る。観鈴との約束もなく橋も渡らないと、明日の午後に旅が終わる。"
+      ]
+    ]
+  },
+  "seen220+239686": {
+    "title": [
+      "夜里的桥",
+      "The bridge at night",
+      "夜の橋"
+    ],
+    "summary": [
+      "今早答应过观铃，就能在桥边分档比较她和佳乃的路线。没答应就得过桥才能继续。",
+      "If you agreed to Misuzu’s request this morning, save here to compare her route with Kano’s. Otherwise you must cross to continue past tomorrow afternoon.",
+      "朝に観鈴と約束したなら、橋の手前でセーブして観鈴と佳乃のルートを比べられる。約束していなければ明日の午後を越えるには橋を渡ろう。"
+    ],
+    "options": [
+      [
+        "折返。今早答应过观铃就能继续她的路线，否则明天下午会提前结束。",
+        "Turn back for Misuzu’s route if you agreed this morning. Otherwise the journey ends tomorrow afternoon.",
+        "引き返す。今朝観鈴と約束していれば観鈴ルートへ、していなければ明日の午後に旅が終わる。"
+      ],
+      [
+        "过桥就离开观铃线。想走美凪线，若22日谈星星时选过“没兴趣”，先回去改选“不讨厌”。跳过星星话题则不用重来。",
+        "Crossing rules out Misuzu. For Minagi, if you dismissed the stars on the 22nd, reload that question and choose “They're not bad”. Skipping the question is fine.",
+        "橋を渡ると観鈴ルートから外れる。美凪を目指すなら、22日の星の話で「興味ない」と答えた場合だけ「嫌いじゃない」に変更。質問が出なければそのままでよい。"
+      ]
+    ]
+  },
+  "seen220+243102": {
+    "title": [
+      "黑暗中的声响",
+      "A noise in the dark",
+      "闇の中の物音"
+    ],
+    "summary": [
+      "过桥后听见微弱声响。退避也不会撤销过桥记录。",
+      "A faint sound breaks the silence. Fleeing now still counts as crossing.",
+      "橋を越えると小さな音がする。ここで逃げても渡ったことは変わらない。"
+    ],
+    "options": [
+      [
+        "一听声音靠近就跑。",
+        "Run as the sound approaches.",
+        "音が近づくとともに駆け出す。"
+      ],
+      [
+        "站在暗处，试图看清来者。",
+        "Stay in the dark to make out what’s coming.",
+        "暗がりで相手を見極めようとする。"
+      ]
+    ]
+  },
+  "seen220+281950": {
+    "title": [
+      "向圣交代",
+      "An explanation for Hijiri",
+      "聖への説明"
+    ],
+    "summary": [
+      "夜里的遭遇让往人有口难言。说完就进入次日。",
+      "Yukito struggles to explain the encounter. Morning follows either reply.",
+      "夜の出来事に往人は言葉を探す。どちらでも翌朝へ。"
+    ],
+    "options": [
+      [
+        "含糊应付，尽快脱身。",
+        "Give a vague answer and make an escape.",
+        "曖昧に答えてその場を離れる。"
+      ],
+      [
+        "努力把记得的情况告诉圣。",
+        "Try to tell Hijiri what you remember.",
+        "覚えていることを聖に伝えようとする。"
+      ]
+    ]
+  },
+  "seen230+11592": {
+    "title": [
+      "没干的衣服",
+      "Laundry still wet",
+      "乾かない洗濯物"
+    ],
+    "summary": [
+      "剑龙T恤借来后还能再选。想在鸟篇比较换装，先查21日的玩偶和地图、22日的两次邀约。昨晚过了桥，要回到桥前。",
+      "Trying on the stegosaurus shirt gives another choice. To compare outfits in AIR, check the toy and map on the 21st and both invitations on the 22nd. If you crossed the bridge, return to before the crossing.",
+      "ステゴサウルスの服を試すともう一度選べる。AIR編で着替えを比べるなら21日のぬいぐるみと地図、22日の二度の誘いを確認。橋を渡ったなら渡る前に戻ろう。"
+    ],
+    "options": [
+      [
+        "忍着湿气穿自己的衣服。20日明说不请饮料的话，观铃会提起那个绰号。",
+        "Wear your own damp shirt. If you refused the drink out loud on the 20th, Misuzu brings back the nickname.",
+        "湿った自分の服で我慢。20日に飲み物をはっきり断っていれば、観鈴があだ名を思い出す。"
+      ],
+      [
+        "翻衣柜找晴子的大号衣服。",
+        "Search for one of Haruko’s oversized shirts.",
+        "晴子の大きな服をたんすで探す。"
+      ],
+      [
+        "对镜试穿，再决定换不换。",
+        "Check the fit in the mirror before deciding whether to change.",
+        "鏡で姿を確かめてから着替えるか決める。"
+      ]
+    ]
+  },
+  "seen230+20734": {
+    "title": [
+      "剑龙的去留",
+      "Keeping the stegosaurus",
+      "ステゴサウルスの行方"
+    ],
+    "summary": [
+      "试穿已经引来一番评论。接下来的午饭安排由昨天的约定决定。",
+      "The outfit has drawn comments. Yesterday’s promise determines the lunch scene.",
+      "着てみた感想も出そろった。昼食の場面は昨日の約束で決まる。"
+    ],
+    "options": [
+      [
+        "向院子里喊话，换回湿衣服。AIR篇仍能看到试穿。",
+        "Call out to the yard and change back. The fitting still appears in AIR.",
+        "庭に声をかけて湿った服に戻す。AIR編でも試着は見られる。"
+      ],
+      [
+        "继续穿着，听观铃评价造型。AIR篇再看往人穿着剑龙T恤出门。",
+        "Keep it on for Misuzu’s verdict. In AIR, watch Yukito head out in the stegosaurus shirt.",
+        "着たまま観鈴の感想を聞く。AIR編ではステゴTシャツ姿で出かける往人が見られる。"
+      ]
+    ]
+  },
+  "seen230+26258": {
+    "title": [
+      "观铃的午饭",
+      "Lunch with Misuzu",
+      "観鈴と昼食"
+    ],
+    "summary": [
+      "昨天约好才会谈午饭。两种回答都能写纸条。若昨晚过了桥，想把午饭记录带到鸟篇就得先回去折返。",
+      "Yesterday’s promise opens the lunch question. Both replies lead to the note. If you crossed the bridge, reload and turn back before trying to carry lunch into AIR.",
+      "昨日の約束で昼食の話が出る。どちらも紙に書く場面へ。昨夜橋を渡ったなら、昼食の履歴をAIR編に引き継ぐには橋の手前に戻ろう。"
+    ],
+    "options": [
+      [
+        "点名要套餐，聊起饭钱。AIR篇观铃会来喊往人吃午饭。",
+        "Ask for the combo and discuss the cost. In AIR, Misuzu calls Yukito home for lunch.",
+        "定食を指定して代金の話をする。AIR編では観鈴が昼食に呼びに来る。"
+      ],
+      [
+        "主动请客，让观铃吃一惊。AIR篇再听请客时间的变化。",
+        "Surprise Misuzu by offering to pay. In AIR, listen for a change in the meal time.",
+        "おごると申し出て観鈴を驚かせる。AIR編では食事の時間の変更に注目。"
+      ]
+    ]
+  },
+  "seen230+31900": {
+    "title": [
+      "独自按图寻路",
+      "Alone with the map",
+      "一人で地図を頼りに"
+    ],
+    "summary": [
+      "没有午饭约定。无论先去哪儿，稍后都要选在诊所附近怎么等。",
+      "No lunch plans today. All three stops lead to a choice of where to wait near the clinic.",
+      "昼食の約束はない。どこへ向かっても診療所近くで待つ場所を選ぶ。"
+    ],
+    "options": [
+      [
+        "在店铺之间寻找机会。",
+        "Look for opportunities among the shops.",
+        "店の並びで機会を探す。"
+      ],
+      [
+        "穿过商店街直奔车站。",
+        "Cut through the shops toward the station.",
+        "商店街を抜けて駅へ急ぐ。"
+      ],
+      [
+        "登上山坡，考虑给神明献艺。",
+        "Climb the hill and consider performing for the gods.",
+        "坂を上り神様に芸を奉納することを考える。"
+      ]
+    ]
+  },
+  "seen230+75052": {
+    "title": [
+      "等佳乃的地方",
+      "Waiting for Kano",
+      "佳乃を待つ場所"
+    ],
+    "summary": [
+      "诊所内外有两段不同的消遣。",
+      "Two ways to pass the time around the clinic.",
+      "診療所の中と外で暇つぶしが変わる。"
+    ],
+    "options": [
+      [
+        "坐上沙发吹冷气。",
+        "Enjoy the sofa and air conditioning.",
+        "ソファで冷房を楽しむ。"
+      ],
+      [
+        "去店里看烟花的热闹。",
+        "Visit the shop for a commotion over fireworks.",
+        "店先で花火を巡る騒ぎを見る。"
+      ]
+    ]
+  },
+  "seen230+93886": {
+    "title": [
+      "打扫的空当",
+      "A pause in the cleaning",
+      "掃除の合間"
+    ],
+    "summary": [
+      "想在鸟篇比较打扫插曲，先确认21日答应送玩偶、相信补过的地图，22日答应观铃、一起回家且没过桥。都满足再分档，分别沿观铃线完成继承。",
+      "For cleaning variants in AIR, check that you promised the toy and trusted the updated map on the 21st, then agreed at the gate, walked home together and skipped the bridge on the 22nd. Save here only after those checks. Carry each result through Misuzu’s route.",
+      "AIR編の掃除の違いを見るなら、21日にぬいぐるみを約束して追記した地図を信じ、22日に校門で約束して一緒に帰り、橋を渡らなかったか確認。すべて満たしたらここでセーブし、両方とも観鈴ルートを通して引き継ごう。"
+    ],
+    "options": [
+      [
+        "琢磨国崎家秘传的炒面。继承后，在AIR篇直走能遇到往人，连续右转两次则看不到他。",
+        "Study the family yakisoba recipe. In AIR, go straight to find Yukito in the kitchen. Turn right twice to explore the room without him.",
+        "国崎家秘伝の焼きそばを研究する。AIR編では直進すると台所に往人がいて、右に二度曲がると部屋に往人はいない。"
+      ],
+      [
+        "等一会儿，再选去房间或屋外。继承其中任一记录，在AIR篇直走都不会在厨房遇到往人。",
+        "Wait, then pick the bedroom or outdoors. With either choice, going straight in AIR skips the encounter with Yukito in the kitchen.",
+        "大人しく待ち、部屋か外を選ぶ。どちらを引き継いでもAIR編で直進した時に台所で往人には会わない。"
+      ]
+    ]
+  },
+  "seen230+96480": {
+    "title": [
+      "等待的去处",
+      "Somewhere to wait",
+      "待ち時間の行き先"
+    ],
+    "summary": [
+      "打扫还没结束。这里选的是一段插曲。",
+      "Cleaning is still underway. Pick a diversion.",
+      "まだ掃除が終わらない。寄り道を一つ選ぼう。"
+    ],
+    "options": [
+      [
+        "去观铃房里摆牌。AIR篇继承这段记录后，连续右转两次能看到往人摆牌。",
+        "Lay out cards in Misuzu’s room. With this history in AIR, turn right twice to see Yukito with the cards.",
+        "観鈴の部屋でトランプを並べる。この履歴を引き継いだAIR編では右に二度曲がるとカードを並べる往人が見られる。"
+      ],
+      [
+        "出门。把这段记录带入AIR篇，直走和连续两次右转都找不到往人。",
+        "Head outside. Carry that history into AIR and neither going straight nor turning right twice reveals Yukito.",
+        "外へ。この履歴を引き継いだAIR編では直進しても右に二度曲がっても往人は見つからない。"
+      ]
+    ]
+  },
+  "seen230+102030": {
+    "title": [
+      "今晚的落脚点",
+      "A roof for the night",
+      "今夜の寝場所"
+    ],
+    "summary": [
+      "昨晚过了桥才会来到这里。想看离镇插曲又想继续，先存档。",
+      "Last night’s crossing opens this fork. Save to explore leaving town and still return.",
+      "昨夜橋を渡るとここに来る。町を去る展開も見たいならセーブ。"
+    ],
+    "options": [
+      [
+        "登上堤坝，考虑去公交站。",
+        "Climb the embankment and consider the bus stop.",
+        "土手に上がってバス停を検討する。"
+      ],
+      [
+        "直奔车站，遇到吹泡泡的小满。",
+        "Go straight to the station and find Michiru blowing bubbles.",
+        "駅に直行し、シャボン玉を吹くみちるに会う。"
+      ]
+    ]
+  },
+  "seen230+103286": {
+    "title": [
+      "堤坝上的犹豫",
+      "Hesitation on the bank",
+      "土手で迷う"
+    ],
+    "summary": [
+      "往人还在考虑要不要离开。到公交站后仍有回头机会。",
+      "Yukito is thinking of leaving. You can still turn back at the bus stop.",
+      "往人は町を去るか考えている。バス停でもまだ引き返せる。"
+    ],
+    "options": [
+      [
+        "再走一段，到站后决定去留。",
+        "Walk on and decide at the stop.",
+        "もう少し歩いてバス停で決める。"
+      ],
+      [
+        "折回车站，接上小满的插曲。",
+        "Head back to the station for Michiru’s scene.",
+        "駅に引き返してみちるの場面へ。"
+      ]
+    ]
+  },
+  "seen230+104486": {
+    "title": [
+      "离镇的决定",
+      "A decision to leave",
+      "町を去る決断"
+    ],
+    "summary": [
+      "这是最后一次折返机会。想继续佳乃或美凪线就回去。",
+      "Last chance to turn around. Go back to pursue Kano or Minagi.",
+      "引き返す最後の機会。佳乃か美凪のルートを目指すなら戻る。"
+    ],
+    "options": [
+      [
+        "结束这段小镇生活。",
+        "Bring this stay in town to a close.",
+        "この町での生活に幕を下ろす。"
+      ],
+      [
+        "回到车站，继续寻找落脚处。",
+        "Return to the station and keep looking for shelter.",
+        "駅に戻って寝場所を探し続ける。"
+      ]
+    ]
+  },
+  "seen230+144176": {
+    "title": [
+      "小满的吸管",
+      "Michiru’s straw",
+      "みちるのストロー"
+    ],
+    "summary": [
+      "吹泡泡的吸管掉了。捡起来才会出现三个相同的选项。",
+      "The bubble straw falls. Pick it up to see three identical choices.",
+      "シャボン玉のストローが落ちた。拾うと同じ選択肢が三つ並ぶ。"
+    ],
+    "options": [
+      [
+        "掸去灰尘，等小满走近。",
+        "Brush off the dirt and wait for Michiru to approach.",
+        "汚れを払ってみちるが来るのを待つ。"
+      ],
+      [
+        "一脚踩下，直接看小满抗议。",
+        "Step on it for an immediate protest.",
+        "踏みつけてみちるに抗議される。"
+      ]
+    ]
+  },
+  "seen230+145892": {
+    "title": [
+      "忍不住的恶作剧",
+      "An irresistible prank",
+      "こらえきれないいたずら"
+    ],
+    "summary": [
+      "三个选项文字相同，都会接到同一场吸管恶作剧。",
+      "All three labels are identical and lead to the same straw prank.",
+      "三つとも同じ文言で、同じストローのいたずらに続く。"
+    ],
+    "options": [
+      [
+        "往人拿吸管捉弄小满。",
+        "Yukito teases Michiru with the straw.",
+        "往人がストローでみちるをからかう。"
+      ],
+      [
+        "往人拿吸管捉弄小满。",
+        "Yukito teases Michiru with the straw.",
+        "往人がストローでみちるをからかう。"
+      ],
+      [
+        "往人拿吸管捉弄小满。",
+        "Yukito teases Michiru with the straw.",
+        "往人がストローでみちるをからかう。"
+      ]
+    ]
+  },
+  "seen230+196096": {
+    "title": [
+      "纸条上的说明",
+      "A caption on paper",
+      "紙に書く説明"
+    ],
+    "summary": [
+      "写纸条前先存档，三种说法都可以留到看完地图后再比较。",
+      "Save before writing. Compare the three captions again after the map outing.",
+      "貼り紙を書く前にセーブ。地図を頼りに回った後で、三つの説明の違いを見比べよう。"
+    ],
+    "options": [
+      [
+        "把阳光写成动力来源。",
+        "Credit sunlight as the power source.",
+        "動力源を太陽の光にする。"
+      ],
+      [
+        "编造外星来历。",
+        "Invent an extraterrestrial origin.",
+        "宇宙から来たことにする。"
+      ],
+      [
+        "写成茶点广告。",
+        "Write a teatime sales pitch.",
+        "お茶請けの宣伝風に書く。"
+      ]
+    ],
+    "outcome": [
+      "写纸条前先存档。走完地图后，穿西装的男人会问人偶为什么会动，往人会拿写过的玩笑话来回答。",
+      "Save before writing. After the map outing a man in a suit asks how the doll moves, and Yukito reuses the joke on the note as his answer.",
+      "貼り紙を書く前にセーブ。地図を頼りに回った後、スーツの男に人形が動く仕組みを聞かれた往人は、紙に書いた冗談で答える。"
+    ]
+  },
+  "seen230+220762": {
+    "title": [
+      "午饭约定后的地图",
+      "The map after lunch plans",
+      "昼食の約束と地図"
+    ],
+    "summary": [
+      "这次看地图前写过纸条。回来后会在观铃的房门口做选择。",
+      "This map follows the caption. You’ll choose what to do at Misuzu’s door on returning.",
+      "貼り紙の後の地図。戻ると観鈴の部屋の前で選ぶ。"
+    ],
+    "options": [
+      [
+        "从商店街开始转。",
+        "Start the circuit among the shops.",
+        "商店街から回る。"
+      ],
+      [
+        "穿过商店街去车站。",
+        "Pass through the shops on the way to the station.",
+        "商店街を通って駅へ向かう。"
+      ],
+      [
+        "爬到神社，吹吹凉风。",
+        "Climb to the shrine for a cool breeze.",
+        "神社まで登って涼む。"
+      ]
+    ]
+  },
+  "seen230+252540": {
+    "title": [
+      "观铃的房门",
+      "At Misuzu’s door",
+      "観鈴の部屋の前"
+    ],
+    "summary": [
+      "走廊里传来回应。两种选择都能赶上打扫。若把这段经历带到鸟篇，蛋糕插曲会有不同。",
+      "A reply comes from the hall. Both choices lead to cleaning. If you carry this history into AIR, the cake scene changes.",
+      "廊下で返事が聞こえた。どちらも掃除に間に合う。AIR編に引き継げた場合はケーキの場面が変わる。"
+    ],
+    "options": [
+      [
+        "开门，看看房里的恐龙。",
+        "Open the door and inspect the dinosaurs.",
+        "扉を開けて部屋の恐竜を見る。"
+      ],
+      [
+        "在客厅等，注意桌上的点心。",
+        "Wait in the living room with an eye on the snacks.",
+        "居間で待ちながらお菓子に目をつける。"
+      ]
+    ]
+  },
+  "seen230+284388": {
+    "title": [
+      "再试人偶术",
+      "Another try with the doll",
+      "人形芸に再挑戦"
+    ],
+    "summary": [
+      "20日已经集中精神试过一次。这次重试与否都能听到摩托车声。",
+      "You tried focusing on the 20th. The bike arrives whether or not you try again.",
+      "20日に一度集中を試した。再挑戦してもしなくてもバイクの音が聞こえる。"
+    ],
+    "options": [
+      [
+        "放下人偶，把力量集中到指尖。",
+        "Set down the doll and focus on your fingertips.",
+        "人形を置いて指先に力を込める。"
+      ],
+      [
+        "暂且收手，留意路过的车。",
+        "Hold back and watch the passing bike.",
+        "ひとまずやめて通り過ぎるバイクに注目する。"
+      ]
+    ]
+  },
+  "seen230+292644": {
+    "title": [
+      "搁置的人偶术",
+      "A postponed trick",
+      "見送っていた人形芸"
+    ],
+    "summary": [
+      "20日放弃的尝试又摆在面前。之后仍可决定是否陪观铃玩。",
+      "The trick you put off on the 20th comes up again. Either way you can still play with Misuzu.",
+      "20日に見送った芸を再び考える。どちらでも後で観鈴と遊ぶか選べる。"
+    ],
+    "options": [
+      [
+        "这回在人偶上集中精神。",
+        "Focus on the doll this time.",
+        "今度は人形に集中する。"
+      ],
+      [
+        "再次作罢，听见身后的动静。",
+        "Pass again and hear a noise behind you.",
+        "また見送って背後の音に気づく。"
+      ]
+    ]
+  },
+  "seen230+317108": {
+    "title": [
+      "观铃的捉迷藏",
+      "Hide-and-seek with Misuzu",
+      "観鈴とかくれんぼ"
+    ],
+    "summary": [
+      "先存档。若没看到捉迷藏邀请，回到22日答应观铃，晚上睡觉或在桥边折返。若22日校门口也没有邀请，先核对18日至21日的约定条件。",
+      "Save here. If the invitation to play hide-and-seek was missing, agree to Misuzu’s request on the 22nd and sleep or turn back at the bridge that night. If she never asked at the gate, check the July 18–21 prerequisites for the promise first.",
+      "ここでセーブ。かくれんぼの誘いがなければ22日の観鈴の頼みを聞き、夜は寝るか橋で引き返そう。22日の校門でも誘われなかった場合は、18日から21日までの約束の条件を先に確認しよう。"
+    ],
+    "options": [
+      [
+        "沿坡回去，这次旅程到此为止。",
+        "Head downhill and end this journey.",
+        "坂を下りて今回の旅を終える。"
+      ],
+      [
+        "留下来商量玩法，继续观铃线。",
+        "Stay to discuss the game and continue Misuzu’s route.",
+        "残って遊び方を相談し、観鈴ルートを進める。"
+      ]
+    ],
+    "checkGates": [
+      "gate/seen210+187066/0"
+    ]
+  },
+  "seen233+78340": {
+    "title": [
+      "打扫时的小鸟",
+      "A bird at cleaning time",
+      "掃除中の小鳥"
+    ],
+    "summary": [
+      "观铃开始打扫。从鸟的视角再看家里的忙碌。",
+      "Misuzu starts cleaning. See the busy household from a bird’s perspective.",
+      "観鈴が掃除を始める。家の様子を鳥の目で見直そう。"
+    ],
+    "options": [
+      [
+        "留在她身边，体验掸灰的威力。",
+        "Stay close and brave the flying dust.",
+        "そばに残ってはたきのほこりを浴びる。"
+      ],
+      [
+        "避开掸子，直接选探索方向。",
+        "Avoid the duster and pick a direction right away.",
+        "はたきを避け、すぐに進む方向を選ぶ。"
+      ]
+    ]
+  },
+  "seen233+84552": {
+    "title": [
+      "屋内探险",
+      "Exploring indoors",
+      "家の中を探検"
+    ],
+    "summary": [
+      "这里存档能换方向，不能换往人的去处。想换厨房和卧室的相遇，要读DREAM篇23日打扫前的档，重走观铃线再继承。",
+      "Save here to change direction. To move Yukito between kitchen and bedroom, reload before cleaning on July 23 in DREAM and carry a new Misuzu run into AIR.",
+      "ここでセーブすると進む方向を変えられる。往人の居場所を台所と寝室で変えるなら、DREAM編の23日、掃除の前から観鈴ルートをやり直して引き継ごう。"
+    ],
+    "options": [
+      [
+        "直走，跳上台子看看水里的动静。继承了研究炒面的记录，才会先看到厨房里的往人。",
+        "Go straight and hop up to see what’s moving in the water. Only the yakisoba history adds a glimpse of Yukito in the kitchen.",
+        "直進して台に跳び乗り、水の中の動きを見る。焼きそばを研究した履歴なら、その前に台所の往人が見られる。"
+      ],
+      [
+        "进入走廊。若继承了摆牌的记录，再右转一次就能看到往人。",
+        "Enter the hall. If Yukito laid out cards, turn right again to find him.",
+        "廊下へ。トランプを並べた履歴ならもう一度右へ曲がると往人に会える。"
+      ]
+    ]
+  },
+  "seen233+93710": {
+    "title": [
+      "走廊的两端",
+      "Two ends of the hall",
+      "廊下の両端"
+    ],
+    "summary": [
+      "走廊分档只能换方向。要看往人摆牌，DREAM篇打扫时须先等一会儿，再进观铃房间。",
+      "Saving in the hall only lets you change direction. For Yukito with the cards, wait during cleaning in DREAM and then enter Misuzu’s room.",
+      "廊下のセーブで変えられるのは進む方向だけ。往人がトランプを並べる場面には、DREAM編の掃除で少し待ち、観鈴の部屋に入る必要がある。"
+    ],
+    "options": [
+      [
+        "钻进门缝探看被褥。继承了摆牌的记录才能看到往人。",
+        "Slip inside and explore the bedding. Yukito is here only if you carried over the card scene.",
+        "隙間から部屋に入って布団を探る。トランプの場面を引き継いだ時だけ往人がいる。"
+      ],
+      [
+        "走下台阶，直接到屋外。",
+        "Go down the step and head straight outside.",
+        "段差を下りてそのまま外へ出る。"
+      ]
+    ],
+    "outcome": [
+      "这是AIR篇最后一次选方向。DREAM篇打扫时的选择会改变房内一幕，两边的结局相同。",
+      "This is AIR’s last turn. The cleaning choice in DREAM changes the room scene. Both paths lead to the same ending.",
+      "AIR編で最後に選ぶ方向。DREAM編の掃除中の選択で部屋の様子が変わる。どちらでも結末は同じ。"
+    ]
+  },
+  "seen240+20706": {
+    "title": [
+      "小狗送的骨头",
+      "A bone from the dog",
+      "犬がくれた骨"
+    ],
+    "summary": [
+      "肚子饿得发慌，小狗却叼来一根骨头。",
+      "Yukito is starving and the dog offers a bone.",
+      "空腹の往人に犬が骨を差し出す。"
+    ],
+    "options": [
+      [
+        "亲口试试骨头有多硬。",
+        "Test the hardness with your teeth.",
+        "自分の歯で骨の硬さを試す。"
+      ],
+      [
+        "守住底线，放过这根骨头。",
+        "Draw the line at eating a bone.",
+        "さすがに骨には手を出さない。"
+      ]
+    ]
+  },
+  "seen240+47128": {
+    "title": [
+      "诊所留饭",
+      "A meal at the clinic",
+      "診療所での食事"
+    ],
+    "summary": [
+      "22日谈星星时若选了“没兴趣”，要走美凪线得先回去改口。选了“不讨厌”或没被问到，就在留饭前分档。",
+      "If you dismissed the stars on the 22nd, go back and change that reply for Minagi. If you chose “They're not bad” or skipped the question, save before the meal to try both routes.",
+      "22日に星に「興味ない」と答えたなら、美凪を目指すにはそこまで戻ろう。「嫌いじゃない」を選んだか質問が出なかった場合は、食事の誘いの前にセーブ。"
+    ],
+    "options": [
+      [
+        "留下吃饭，之后走佳乃线。",
+        "Stay to eat and head toward Kano’s route.",
+        "食べていくと佳乃ルートに向かう。"
+      ],
+      [
+        "谢绝，明天帮忙再交出人偶，才有机会走美凪线。",
+        "Decline, then help tomorrow and hand over the doll to keep Minagi possible.",
+        "断り、明日手を貸して人形を渡せば美凪ルートの可能性が残る。"
+      ]
+    ]
+  },
+  "seen240+169316": {
+    "title": [
+      "掉落的米袋",
+      "Dropped rice bags",
+      "落ちた米袋"
+    ],
+    "summary": [
+      "有人正为沉重的米袋发愁。伸手帮忙才能遇到修补人偶的提议。",
+      "Someone is struggling with heavy rice bags. Help to get the doll repair offer.",
+      "重い米袋に苦戦している人がいる。手伝うと人形の修繕を申し出てもらえる。"
+    ],
+    "options": [
+      [
+        "不帮忙。佳乃线上会多出找人和练习的选择。8月3日先去学校还能听到送便当的后续。",
+        "Slip past for extra search and practice choices on Kano’s route. Visit school first on August 3 for a reminder of the lunch delivery.",
+        "通り過ぎる。佳乃ルートで人探しと練習の選択が増え、8月3日に最初に学校に行くと弁当の話も聞ける。"
+      ],
+      [
+        "搬起米袋，之后能决定是否托付人偶。",
+        "Lift the rice and decide later whether to entrust the doll.",
+        "米袋を運び、後で人形を預けるか決める。"
+      ]
+    ]
+  },
+  "seen240+252110": {
+    "title": [
+      "美凪的针线盒",
+      "Minagi’s sewing kit",
+      "美凪の裁縫道具"
+    ],
+    "summary": [
+      "若昨天谢绝留饭，也没向美凪表示对星星没兴趣，可在这里存档分走两线。",
+      "If you declined yesterday’s meal and never dismissed the stars, save here to split the two routes.",
+      "昨日食事を断り、星に興味がないとも答えていなければ、ここでセーブして両ルートへ。"
+    ],
+    "options": [
+      [
+        "22日没说对星星没兴趣、24日谢绝留饭，才会转向美凪。否则仍走佳乃线。两条线都别再追问丝巾。",
+        "If you declined the meal and either skipped the stars question or didn’t dismiss them, hand over the doll for Minagi. Otherwise you stay with Kano. Drop the bandana question either way.",
+        "22日に星に興味がないとは言わず、24日の食事も断っていれば美凪へ。それ以外は佳乃へ。どちらもバンダナにはもう触れないこと。"
+      ],
+      [
+        "收好人偶，之后走向佳乃线。",
+        "Keep the doll and head toward Kano’s route.",
+        "人形をしまって佳乃ルートへ向かう。"
+      ]
+    ]
+  },
+  "seen240+328104": {
+    "title": [
+      "佳乃的散步",
+      "A walk with Kano",
+      "佳乃の散歩"
+    ],
+    "summary": [
+      "佳乃和小狗还想走。两种回答都能看到水边一幕。",
+      "Kano and the dog want to keep walking. Both replies lead to the water.",
+      "佳乃と犬はまだ歩きたい様子。どちらでも水辺に着く。"
+    ],
+    "options": [
+      [
+        "陪她走，听她聊喜欢的地方。",
+        "Walk along and hear about her favorite spot.",
+        "付き合ってお気に入りの場所の話を聞く。"
+      ],
+      [
+        "抱怨天气热，催她回去。",
+        "Complain about the heat and urge her home.",
+        "暑さを訴えて帰ろうと促す。"
+      ]
+    ]
+  },
+  "seen240+343848": {
+    "title": [
+      "水里的佳乃",
+      "Kano in the water",
+      "水の中の佳乃"
+    ],
+    "summary": [
+      "佳乃穿着衣服游得正欢。稍后才有关键的丝巾选择。",
+      "Kano is swimming fully clothed. The important bandana choice comes next.",
+      "佳乃は服のまま泳いでいる。大切なバンダナの選択はこの後。"
+    ],
+    "options": [
+      [
+        "趁机再逗她几句。",
+        "Keep teasing her while she swims.",
+        "泳いでいる間にもう少しからかう。"
+      ],
+      [
+        "招呼她回到岸边。",
+        "Call her back to shore.",
+        "岸に戻るよう声をかける。"
+      ]
+    ]
+  },
+  "seen240+356356": {
+    "title": [
+      "黄色丝巾的秘密",
+      "The yellow bandana",
+      "黄色いバンダナの秘密"
+    ],
+    "summary": [
+      "先存档。即使先前已准备走美凪线，也要在这里尊重佳乃的秘密。",
+      "Save first. Even if you prepared for Minagi, respect Kano’s secret here.",
+      "先にセーブ。美凪ルートの準備をしていてもここでは佳乃の秘密を守ろう。"
+    ],
+    "options": [
+      [
+        "换个话题，保留之前选好的方向。",
+        "Change the subject and preserve your earlier path.",
+        "話題を変えてこれまでの進路を保つ。"
+      ],
+      [
+        "坚持要她摘下丝巾，这段旅程会在此收尾。",
+        "Press her to remove the bandana and bring this journey to a close.",
+        "バンダナを外すように求めると今回の旅が終わる。"
+      ]
+    ]
+  },
+  "seen241+131190": {
+    "title": [
+      "晚饭后的谈话",
+      "After-dinner conversation",
+      "夕食後の会話"
+    ],
+    "summary": [
+      "想把记录传给鸟篇，先确认21日答应送玩偶、相信补过的地图，22日和观铃一起回家。都满足再在饭后分档。",
+      "To pass your choices to AIR, check that you promised the toy and trusted the updated map on the 21st and walked home with Misuzu on the 22nd. If so, save after dinner.",
+      "AIR編への引き継ぎには21日にぬいぐるみを約束して追記した地図を信じ、22日に観鈴と一緒に帰る必要がある。すべて満たしたら食後にセーブ。"
+    ],
+    "options": [
+      [
+        "留下来谈观铃，保留走到黎明、把记录传给AIR篇的机会。",
+        "Stay to talk about Misuzu and keep Dawn and the history transfer to AIR possible.",
+        "残って観鈴の話をする。夜明けに進みAIR編に履歴を引き継ぐ可能性が残る。"
+      ],
+      [
+        "走到走廊。明天仍能回答观铃，但无法留下这次的继承记录。",
+        "Step into the hall. You can still answer Misuzu tomorrow, but this run won’t pass a history to AIR.",
+        "廊下へ出る。明日も観鈴の問いには答えられるが、今回はAIR編への引き継ぎができない。"
+      ]
+    ]
+  },
+  "seen241+205452": {
+    "title": [
+      "关于这个夏天的回答",
+      "An answer about this summer",
+      "この夏への返事"
+    ],
+    "summary": [
+      "21日答应送玩偶、相信补过的地图，22日和观铃一起回家，26日饭后留下。四项都满足，才可以在这里分档比较能否继承。",
+      "Did you promise the toy and trust the updated map on the 21st, walk home with Misuzu on the 22nd and stay after dinner on the 26th? Only then can a save here let you compare both results.",
+      "21日にぬいぐるみを約束して追記した地図を信じ、22日に観鈴と帰り、26日に食後も残ったか確認。四つとも満たしたときだけ、ここでセーブして引き継ぎの有無を比べられる。"
+    ],
+    "options": [
+      [
+        "表示理解。若没能留下记录，回查这四件事。",
+        "Acknowledge her words. If the history isn’t recorded, revisit those four decisions.",
+        "理解を示す。履歴が残らなければ四つの判断を見直そう。"
+      ],
+      [
+        "坦言无法理解，转向另一结局。",
+        "Admit you don’t understand for a different ending.",
+        "わからないと打ち明けて別のエンディングへ。"
+      ]
+    ],
+    "outcome": [
+      "想走到黎明，21日要答应送玩偶并相信补过的地图，22日一起回家，26日饭后留下，27日表示理解。",
+      "For Dawn, promise the toy and trust the updated map on the 21st, walk home together on the 22nd, stay after dinner on the 26th and say you understand on the 27th.",
+      "夜明けを目指すなら21日にぬいぐるみを約束して書き足した地図を信じ、22日に一緒に帰り、26日に食後も残り、27日に分かったと答えよう。"
+    ]
+  },
+  "seen260+1196": {
+    "title": [
+      "车站醒来的早晨",
+      "Waking at the station",
+      "駅で迎える朝"
+    ],
+    "summary": [
+      "今天的去向无法改变佳乃与美凪的分流。想换线，回查星星、留饭和人偶。",
+      "Today’s destination won’t change the Kano–Minagi split. Revisit the stars, meal and doll to switch.",
+      "今日の行き先で佳乃と美凪の分岐は変わらない。変えるなら星、食事、人形を見直そう。"
+    ],
+    "options": [
+      [
+        "惦记观铃，出发去迎接她。",
+        "Think of Misuzu and head out to meet her.",
+        "観鈴を気にかけて迎えに行く。"
+      ],
+      [
+        "先顾生计，去商店街谋生。",
+        "Put earnings first and seek work among the shops.",
+        "稼ぎを優先して商店街へ向かう。"
+      ]
+    ]
+  },
+  "seen260+29606": {
+    "title": [
+      "向土豆问路",
+      "Asking Potato",
+      "ポテトに尋ねる"
+    ],
+    "summary": [
+      "昨天没帮忙搬米袋才会有这段寻找佳乃的插曲。",
+      "Passing up yesterday’s rice bags leads to this search for Kano.",
+      "昨日米袋を運ぶのを手伝わないと佳乃を探す一幕がある。"
+    ],
+    "options": [
+      [
+        "向慌张的小狗打听。",
+        "Question the agitated dog.",
+        "慌てている犬に聞いてみる。"
+      ],
+      [
+        "自己推测她在学校附近。",
+        "Follow your own hunch about school.",
+        "学校にいると見当をつけて自分で探す。"
+      ]
+    ]
+  },
+  "seen260+92388": {
+    "title": [
+      "空腹的练习",
+      "Practice on an empty stomach",
+      "空腹での練習"
+    ],
+    "summary": [
+      "肚子叫了，往人考虑怎么熬过这段时间。",
+      "A growling stomach forces Yukito to rethink how to pass the time.",
+      "腹が鳴り、往人は時間の過ごし方を考える。"
+    ],
+    "options": [
+      [
+        "躺在长椅上节省体力。",
+        "Conserve energy on a bench.",
+        "ベンチに横になって体力を温存する。"
+      ],
+      [
+        "拿人偶排练吸引孩子的新节目。",
+        "Rehearse a new puppet act to draw children in.",
+        "子供を引きつける新しい人形芸を練習する。"
+      ]
+    ]
+  },
+  "seen260+278604": {
+    "title": [
+      "美凪的白信封",
+      "Minagi’s white envelope",
+      "美凪の白い封筒"
+    ],
+    "summary": [
+      "请在收信封前存档。美凪线8月7日还会检查这次答复和烟花之夜的反应。",
+      "Save before taking the envelope. August 7 on Minagi’s route checks this reply and your reaction on fireworks night.",
+      "封筒を受け取る前にセーブ。美凪ルートの8月7日にこの返事と花火の夜の反応が問われる。"
+    ],
+    "options": [
+      [
+        "收下心意，为早安吻的另一种结果留机会。",
+        "Accept to keep an alternate outcome for the morning kiss possible.",
+        "受け取ると朝のキスでもう一つの展開が残る。"
+      ],
+      [
+        "婉拒。即使后来吃醋也补不回这一项。",
+        "Decline politely. Acting jealous later cannot make up for it.",
+        "丁重に断る。後で嫉妬してもこの条件は補えない。"
+      ]
+    ]
+  },
+  "seen285+37748": {
+    "title": [
+      "诊所的工作",
+      "Work at the clinic",
+      "診療所での仕事"
+    ],
+    "summary": [
+      "圣和佳乃提出包吃住的安排。想看拒绝后的挽留可先推辞。",
+      "Hijiri and Kano offer room and board. Decline to hear their response.",
+      "聖と佳乃から食事と寝場所つきの提案。引き止める様子を見るなら一度断る。"
+    ],
+    "options": [
+      [
+        "当场接受，直接进入次日。",
+        "Accept on the spot and move on to tomorrow.",
+        "その場で引き受けて翌日へ。"
+      ],
+      [
+        "先推辞，稍后还能改口。",
+        "Decline for now with a chance to reconsider.",
+        "ひとまず断る。まだ撤回できる。"
+      ]
+    ]
+  },
+  "seen285+39938": {
+    "title": [
+      "再答雾岛姐妹",
+      "An answer for the Kirishimas",
+      "霧島姉妹への返事"
+    ],
+    "summary": [
+      "拒绝后还有最后一次改口的机会。想保留佳乃线就收回前言。",
+      "One last chance to reconsider. Take back the refusal to stay on Kano’s route.",
+      "断りを撤回する最後の機会。佳乃ルートを続けるなら前言を取り消そう。"
+    ],
+    "options": [
+      [
+        "说是玩笑，留下来帮忙。",
+        "Call it a joke and stay to help.",
+        "冗談だったことにして手伝いに残る。"
+      ],
+      [
+        "只领心意，提前结束这段旅程。",
+        "Thank them but stand firm for an early stop.",
+        "気持ちだけ受け取ると旅が早めに終わる。"
+      ]
+    ]
+  },
+  "seen285+116090": {
+    "title": [
+      "佳乃要找的伙伴",
+      "Kano’s search",
+      "佳乃の捜し物"
+    ],
+    "summary": [
+      "佳乃若有所思。两种答复改变谁先开口谈找狗。",
+      "Kano seems preoccupied. Decide who brings up helping find the dog.",
+      "佳乃は考え事をしている。犬捜しの手伝いを誰が切り出すかが変わる。"
+    ],
+    "options": [
+      [
+        "主动叫住她，提出一起找。",
+        "Call after her and offer help.",
+        "呼び止めて一緒に捜すと申し出る。"
+      ],
+      [
+        "不作声，等圣提起找狗的事。",
+        "Keep quiet until Hijiri brings up the search.",
+        "黙って聖が捜索の話を出すのを待つ。"
+      ]
+    ]
+  },
+  "seen285+224846": {
+    "title": [
+      "诊室里的消遣",
+      "Passing time in the clinic",
+      "診察室の暇つぶし"
+    ],
+    "summary": [
+      "想看博士扮演和钥匙插曲，请在翻看诊室物品前存档。",
+      "Save before exploring for the scientist act and the key scene.",
+      "博士ごっこと鍵の一幕を見るなら診察室を物色する前にセーブ。"
+    ],
+    "options": [
+      [
+        "试用袖带给手臂加压。",
+        "Try the pressure cuff on your arm.",
+        "腕にカフを巻いて加圧する。"
+      ],
+      [
+        "穿上白大褂，临时挑一句科幻台词。",
+        "Put on the coat and improvise a sci-fi line.",
+        "白衣を着て空想科学風のせりふを選ぶ。"
+      ],
+      [
+        "翻看病历的装订方式。",
+        "Inspect how the records are filed.",
+        "カルテのとじ方を調べる。"
+      ]
+    ]
+  },
+  "seen285+239440": {
+    "title": [
+      "白大褂的台词",
+      "Lines for a lab coat",
+      "白衣のせりふ"
+    ],
+    "summary": [
+      "穿上白大褂就进入角色。三种警报说完都会发现钥匙。",
+      "Get in character. All three alarms lead to finding a key.",
+      "白衣姿でなりきろう。どの警報でも鍵が見つかる。"
+    ],
+    "options": [
+      [
+        "演一场时光机器失窃案。",
+        "Report a time machine theft.",
+        "タイムマシンの盗難を演じる。"
+      ],
+      [
+        "演一场改造人逃脱事件。",
+        "Sound the alarm over a runaway cyborg.",
+        "改造人間の脱走を報告する。"
+      ],
+      [
+        "演一场地球危机。",
+        "Warn of an impending planetary collision.",
+        "地球への衝突の危機を告げる。"
+      ]
+    ]
+  },
+  "seen285+241838": {
+    "title": [
+      "口袋里的钥匙",
+      "A key in the pocket",
+      "ポケットの鍵"
+    ],
+    "summary": [
+      "白大褂里摸到一把钥匙。两种处理都能接上圣的提问。",
+      "There’s a key in the coat. Hijiri’s question follows either way.",
+      "白衣に鍵が入っていた。どちらでも聖の質問に進む。"
+    ],
+    "options": [
+      [
+        "试开眼前的锁，看看里面藏着什么。",
+        "Try the lock and inspect what’s inside.",
+        "鍵を試して中身を確かめる。"
+      ],
+      [
+        "克制好奇，不碰诊室的秘密。",
+        "Resist prying into the clinic’s secrets.",
+        "好奇心を抑えて診察室の秘密に触れない。"
+      ]
+    ]
+  },
+  "seen285+273502": {
+    "title": [
+      "圣的年龄问题",
+      "Hijiri’s age question",
+      "聖の年齢談義"
+    ],
+    "summary": [
+      "圣问起往人对年长女性的看法。选一句看她的反应。",
+      "Hijiri asks about older women. Pick a reply for her reaction.",
+      "聖が年上の女性について尋ねる。返事による反応の違いを楽しもう。"
+    ],
+    "options": [
+      [
+        "强调偏爱年下，话题转向佳乃。",
+        "Favor younger women and bring Kano into the conversation.",
+        "年下好きを強調すると佳乃の話になる。"
+      ],
+      [
+        "坦言喜欢年长者，得到意外反应。",
+        "Admit a preference for older women for a surprising response.",
+        "年上好きを打ち明けて意外な反応を受ける。"
+      ],
+      [
+        "试着给年龄差划界线。",
+        "Attempt to set a limit on the age gap.",
+        "年齢差に上限を設けようとする。"
+      ]
+    ]
+  },
+  "seen285+328244": {
+    "title": [
+      "门后的姐妹",
+      "Sisters behind the door",
+      "扉の向こうの姉妹"
+    ],
+    "summary": [
+      "夜里传来姐妹的谈话声。想听下去或学猫叫就先别睡。",
+      "The sisters are talking at night. Stay up to hear more or do a cat impression.",
+      "夜に姉妹の話し声がする。続きを聞いたり猫のまねをしたりするならまだ寝ない。"
+    ],
+    "options": [
+      [
+        "早点休息，略过偷听插曲。",
+        "Turn in early and skip eavesdropping.",
+        "早寝して立ち聞きの一幕を飛ばす。"
+      ],
+      [
+        "再听一阵，之后能选要不要出声。",
+        "Listen longer for a chance to make a noise.",
+        "もう少し聞いてから声を出すか選ぶ。"
+      ]
+    ]
+  },
+  "seen285+333224": {
+    "title": [
+      "偷听时的怪声",
+      "A suspicious noise",
+      "立ち聞き中の物音"
+    ],
+    "summary": [
+      "姐妹注意到了声音。这里决定用什么方式掩饰。",
+      "The sisters notice a noise. Choose how to cover it up.",
+      "姉妹が物音に気づいた。どう取り繕うか選ぼう。"
+    ],
+    "options": [
+      [
+        "保持安静，继续听姐妹聊天。",
+        "Keep still to hear the sisters continue.",
+        "息を潜めて姉妹の話を聞き続ける。"
+      ],
+      [
+        "学猫叫，把注意力引向候诊室。",
+        "Meow to draw attention to the waiting room.",
+        "猫の鳴きまねで待合室に注意を向ける。"
+      ]
+    ]
+  },
+  "seen287+57576": {
+    "title": [
+      "煮饭时翻词典",
+      "A dictionary while rice cooks",
+      "炊飯中の辞書"
+    ],
+    "summary": [
+      "饭还没好。想看额外的查词插曲就翻H卷。",
+      "While rice cooks, look under S for an extra dictionary scene.",
+      "ご飯が炊けるまでに辞書の小話を見たいならタ行を開く。"
+    ],
+    "options": [
+      [
+        "从头翻起，很快合上。",
+        "Start at A and soon close the book.",
+        "ア行から読み始めてすぐ閉じる。"
+      ],
+      [
+        "读到海马词条，还能决定是否继续。",
+        "Find the seahorse entry and choose whether to read on.",
+        "タツノオトシゴの項目を見つけて続きを読むか選ぶ。"
+      ],
+      [
+        "翻几页B卷，跳过追加选择。",
+        "Browse H and skip the extra choice.",
+        "マ行を数ページめくり、追加の選択を飛ばす。"
+      ]
+    ]
+  },
+  "seen287+59318": {
+    "title": [
+      "词典与米饭",
+      "Words or rice?",
+      "辞書とご飯"
+    ],
+    "summary": [
+      "查完海马，饭快熟了。继续翻字典，7月31日会多一段对话。",
+      "The rice is nearly ready. Keep reading past the seahorse entry for an extra exchange on July 31.",
+      "タツノオトシゴを引くとご飯もそろそろ。さらに読み進めると7月31日に短いやり取りが増える。"
+    ],
+    "options": [
+      [
+        "继续翻词典。31日两人约好去看星星时，留意小满的抗议。",
+        "Keep reading. Listen for Michiru’s protest as the pair set out to see the stars on the 31st.",
+        "辞書を読み続ける。31日に二人が星を見に行こうとする時のみちるの抗議に注目。"
+      ],
+      [
+        "把词典扔到一旁，专心看锅。",
+        "Toss the book aside and mind the pot.",
+        "辞書を放り出して鍋に集中する。"
+      ]
+    ]
+  },
+  "seen287+125524": {
+    "title": [
+      "烟花之夜的约会",
+      "A date on fireworks night",
+      "花火の夜のデート"
+    ],
+    "summary": [
+      "在烟花之夜答复前存档。要保留8月7日的不同走法，先确认7月27日收下了美凪的信封。",
+      "Save before answering on fireworks night. To keep both paths open on August 7, check that you accepted Minagi’s envelope on July 27.",
+      "花火の夜の返事の前にセーブ。8月7日に両方の展開を見られるよう、7月27日に美凪の封筒を受け取ったか確認しよう。"
+    ],
+    "options": [
+      [
+        "大方鼓励，招来小满一脚。",
+        "Offer encouragement and earn a kick from Michiru.",
+        "声援を送ってみちるに蹴られる。"
+      ],
+      [
+        "流露醋意，配合信封为8月7日做准备。",
+        "Show jealousy to complement the envelope for August 7.",
+        "嫉妬を見せて封筒と合わせて8月7日に備える。"
+      ]
+    ],
+    "outcome": [
+      "收下信封并在烟花之夜表现出醋意后，8月7日索要早安吻才会与等到明天产生不同结果。",
+      "Only if you accepted the envelope and showed jealousy on fireworks night will asking for a morning kiss on August 7 lead to a different ending from waiting.",
+      "封筒を受け取って花火の夜に嫉妬した場合に限り、8月7日に朝のキスをねだると明日まで待つ場合とは別の結末になる。"
+    ]
+  },
+  "seen501+142928": {
+    "title": [
+      "打不开的锁",
+      "A stubborn lock",
+      "開かない錠"
+    ],
+    "summary": [
+      "往人考虑是否动用法术。两种尝试之后都能到公交站。",
+      "Yukito considers using Houjutsu. Either attempt leads to the bus stop.",
+      "往人は法術を使うか迷う。どちらを試してもバス停へ進む。"
+    ],
+    "options": [
+      [
+        "施展法术，额头却遭了殃。",
+        "Try Houjutsu at the expense of your forehead.",
+        "法術を試して額を痛める。"
+      ],
+      [
+        "另找工具，连发夹也纳入考虑。",
+        "Seek another tool, even a hairpin.",
+        "ヘアピンまで候補に入れて道具を探す。"
+      ]
+    ]
+  },
+  "seen501+256488": {
+    "title": [
+      "公交车的邀请",
+      "A ride out of town",
+      "バスへの誘い"
+    ],
+    "summary": [
+      "请在上车前存档。稍后就算去同样的神社，这里的决定也会改变结果。",
+      "Save before boarding. Even the same shrine visit later gives a different result depending on this choice.",
+      "乗車前にセーブ。後で同じ神社に行ってもここでの判断で結果が変わる。"
+    ],
+    "options": [
+      [
+        "坐上车，之后到神社也无法补回留镇条件。",
+        "Board now and visiting the shrine later won’t restore the stay-in-town condition.",
+        "乗車すると後で神社に行っても町に残る条件は取り戻せない。"
+      ],
+      [
+        "留在镇上，稍后寻找佳乃时记得去神社。",
+        "Stay in town and remember the shrine when searching for Kano.",
+        "町に残り、後で佳乃を捜す時は神社へ。"
+      ]
+    ]
+  },
+  "seen501+280262": {
+    "title": [
+      "佳乃身边的位置",
+      "A place beside Kano",
+      "佳乃のそばに"
+    ],
+    "summary": [
+      "听完圣的话先存档，再决定要不要陪在佳乃身边。",
+      "Save after hearing Hijiri out, then decide whether to stay with Kano.",
+      "聖の話を聞いたらセーブして、佳乃のそばにいるか決めよう。"
+    ],
+    "options": [
+      [
+        "坚持陪伴，接着能在镇上找她。",
+        "Stand by her and search the town.",
+        "そばにいると決めて町を捜す。"
+      ],
+      [
+        "选择疏远，不再进入寻找地点的选择。",
+        "Keep your distance and end without the search choices.",
+        "距離を置くと捜索場所を選ばずに終わる。"
+      ]
+    ],
+    "outcome": [
+      "听完圣的话，决定是否继续陪伴佳乃。想比较结局就在这里存档。",
+      "After hearing Hijiri out, decide whether to stand by Kano. Save to compare endings.",
+      "聖の話を聞いて佳乃に寄り添うか決める。エンディングを比べるならセーブ。"
+    ]
+  },
+  "seen501+292662": {
+    "title": [
+      "寻找佳乃",
+      "Searching for Kano",
+      "佳乃を捜して"
+    ],
+    "summary": [
+      "只能找两处。若上了车，先读司机问话前的档，改选“不上”。再在这里存档，比较去神社和只去公交站、学校的走法。",
+      "You can search two places. If you boarded, return to the driver’s question and decline. Then save here to compare visiting the shrine with searching only the bus stop and school.",
+      "探せるのは二か所。乗った場合は運転手の問いに戻り「乗らない」を選ぼう。ここでセーブすれば神社を含める場合とバス停・学校だけの場合を比べられる。"
+    ],
+    "options": [
+      [
+        "先查公交站，还能去学校或神社。",
+        "Start at the stop, then try school or the shrine.",
+        "バス停から始め、学校か神社へ。"
+      ],
+      [
+        "先到学校，还能选公交站或神社。",
+        "Visit school, then the stop or shrine.",
+        "学校から始め、バス停か神社へ。"
+      ],
+      [
+        "先去神社，之后两个地点都能保留这次探访。",
+        "Check the shrine now. Either later stop preserves the visit.",
+        "神社を先に調べると次はどちらでも参拝済みになる。"
+      ]
+    ]
+  },
+  "seen501+305410": {
+    "title": [
+      "神社之后",
+      "After the shrine",
+      "神社の後で"
+    ],
+    "summary": [
+      "神社已经找过，第二处选哪儿都一样。若上了车，回到司机问话前改选“不上”。若没上车，想换个结果就读寻找前的档，只去公交站和学校。",
+      "The shrine is covered. Either second stop gives the same result. If you boarded, reload the driver’s question and decline. If you didn’t, reload before the search and visit only the bus stop and school to compare.",
+      "神社は捜索済み。次はどちらでも結果は同じ。乗車したなら運転手の問いに戻って断る。乗らなかった場合は捜索前に戻り、バス停と学校だけを回ると違いが見られる。"
+    ],
+    "options": [
+      [
+        "再去公交站查看班车。",
+        "Check the bus service at the stop.",
+        "バス停で便を確かめる。"
+      ],
+      [
+        "再去学校找照料动物的地方。",
+        "Check where the animals are kept at school.",
+        "学校で動物の飼育場所を捜す。"
+      ]
+    ],
+    "outcome": [
+      "已经查过神社。接下来两个地点都能保留这次探访，想换结局就回到司机问话时改选。",
+      "You’ve searched the shrine. Either stop keeps that visit. For the other result, change your reply to the driver.",
+      "神社は捜索済み。次はどちらでも神社を調べたことは変わらない。別の結末を見るなら運転手への返事を変えよう。"
+    ]
+  },
+  "seen501+318248": {
+    "title": [
+      "学校之后",
+      "After school grounds",
+      "学校を捜した後で"
+    ],
+    "summary": [
+      "学校已经查过。还剩一次机会把神社列入搜索。",
+      "School is covered. One chance remains to include the shrine.",
+      "学校は捜索済み。神社に行く最後の機会。"
+    ],
+    "options": [
+      [
+        "改去公交站，错过神社。",
+        "Head to the bus stop and miss the shrine.",
+        "バス停へ向かうと神社を逃す。"
+      ],
+      [
+        "赶往神社，结果取决于刚才是否上车。",
+        "Hurry to the shrine. The earlier bus choice decides the result.",
+        "神社へ急ぐ。先ほどの乗車の判断で結果が決まる。"
+      ]
+    ]
+  },
+  "seen501+330448": {
+    "title": [
+      "公交站之后",
+      "After the bus stop",
+      "バス停の後で"
+    ],
+    "summary": [
+      "看着车驶离，还能再查一个地点。去神社需要在这里选定。",
+      "As the bus pulls away, one search remains. Choose the shrine now to include it.",
+      "バスを見送ってあと一か所。神社を調べるなら今選ぼう。"
+    ],
+    "options": [
+      [
+        "去学校，搜索中不再经过神社。",
+        "Check school and finish without the shrine.",
+        "学校を調べて神社には寄らずに終える。"
+      ],
+      [
+        "去神社，保留先前没上车时的另一种结果。",
+        "Visit the shrine to keep the alternate result if you declined the ride.",
+        "神社へ向かうと乗車を断っていた場合の別の展開が残る。"
+      ]
+    ]
+  },
+  "seen607+1908": {
+    "title": [
+      "早晨的请求",
+      "A morning request",
+      "朝のお願い"
+    ],
+    "summary": [
+      "若7月27日没收信封，从那天重来。收下了却没吃醋，就回到29日烟花之夜。都满足才在这里分档比较两种结果。",
+      "If you declined the envelope on July 27, reload then. If you accepted it but showed no jealousy, return to the fireworks on the 29th. Save here for different results only when both conditions hold.",
+      "7月27日に封筒を断ったならその日から。受け取ったが嫉妬しなかったなら29日の花火から。両方を満たしていればここでセーブして結果を比べられる。"
+    ],
+    "options": [
+      [
+        "索要早安吻。若两次结果相同，回查7月27日的信封和29日烟花之夜的答复。",
+        "Ask for a kiss. If both replies end alike, check the envelope on July 27 and your response on fireworks night on the 29th.",
+        "キスをねだる。どちらも同じ結末なら7月27日の封筒と29日の花火の夜の返事を確認。"
+      ],
+      [
+        "等到明天，不论之前的答复都走同一个结局。",
+        "Wait until tomorrow for the same ending regardless of earlier replies.",
+        "明日まで待つと以前の返事によらず同じエンディングへ。"
+      ]
+    ],
+    "outcome": [
+      "想比较美凪线的结局，需先收下她的信封，并在烟花之夜表现出嫉妒，再在这里存档。",
+      "To compare Minagi’s endings, accept her envelope, show jealousy on fireworks night and save here.",
+      "美凪ルートのエンディングを比べるなら封筒を受け取り、花火の夜に嫉妬してからここでセーブ。"
+    ]
+  }
+}

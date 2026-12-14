@@ -157,7 +157,7 @@ def read(data):
     return game, code, skipped
 
 
-def search(game, code, *, fresh_only=False, system_inputs=False):
+def search(game, code, *, fresh_only=False, system_inputs=False, observer=None):
     """Monotone worklist with exact call continuations and no depth cutoff."""
     offsets = {}
     for scene, pc in sorted(code):
@@ -166,11 +166,11 @@ def search(game, code, *, fresh_only=False, system_inputs=False):
     terminals, guards = {}, set()
     menus = {loc: arg[1] for loc, (op, arg, _) in code.items() if op == MENU}
 
-    def push(scene, pc, stack, root):
+    def push(scene, pc, stack, root, status=(0, False)):
         if not root:
             return
         points = offsets[scene]
-        key = scene, points[bisect_left(points, pc)], stack
+        key = scene, points[bisect_left(points, pc)], stack, status
         old = states.get(key, 0)
         new = union(old, root)
         if new != old:
@@ -181,14 +181,20 @@ def search(game, code, *, fresh_only=False, system_inputs=False):
 
     entries = ["seen050"] if game == "Kanon" else ["seen170", "seen700", "seen800"]
     initial = 1
+    if observer and game == "Kanon":
+        # Verify all four admitted histories directly. A new run clears the observer.
+        for reg in (12001, 12002):
+            initial = union(initial, update(initial, reg, "set", 1))
     for entry in entries:
         push(entry, 0, (), initial)
     while queue:
         key = heapq.heappop(queue)
         pending.remove(key)
-        scene, pc, stack = key
+        scene, pc, stack, status = key
         root = states[key]
         op, arg, after = code[scene, pc]
+        if observer and op == MENU:
+            root = observer.project(scene, pc, root)
         if op in JUMPS:
             after = arg
         elif op == TEST:
@@ -202,14 +208,24 @@ def search(game, code, *, fresh_only=False, system_inputs=False):
                 guards.add((scene, pc, True))
             if no:
                 guards.add((scene, pc, False))
-            push(scene, jump, stack, no)
+            if observer:
+                name = f"{scene}+{pc}"
+                push(scene, jump, stack, no, observer.branch(status, name, False))
+                status = observer.branch(status, name, True)
+            else:
+                push(scene, jump, stack, no)
             root = yes
         elif op == MENU:
             reg, count = arg
             base, root = root, 0
             for i in range(count):
                 selected = update(base, reg, "set", i)
-                root = union(root, selected)
+                if observer:
+                    push(scene, after, stack, selected, observer.pick(status, f"{scene}+{pc}", i))
+                else:
+                    root = union(root, selected)
+            if observer:
+                continue
         elif op in (1, SET, ADD, SUB):
             root = update(root, arg[0], "set" if op in (1, SET) else "add", arg[1])
         elif op == COPY:
@@ -228,17 +244,21 @@ def search(game, code, *, fresh_only=False, system_inputs=False):
         elif op in (RETURN, 0x119):
             (scene, after), stack = stack[-1], stack[:-1]
         elif op == EXIT:
+            if observer:
+                observer.finish(status, f"{scene}+{pc}")
+                if game == "Kanon":
+                    continue
             terminals[scene, pc] = union(terminals.get((scene, pc), 0), root)
             if not fresh_only and game == "Kanon":
                 push("seen050", 0, (), project(root, 12001, 12002))
             if not fresh_only and (scene, pc) == ("seen241", 415282):
-                push("seen163", 0, (), project(root, 12001, 12069))
+                push("seen163", 0, (), project(root, 12001, 12069), status)
             continue
         else:
             raise ValueError(f"Unresolved stop {op:#x} at {scene}+{pc}")
-        push(scene, after, stack, root)
+        push(scene, after, stack, root, status)
 
-    reached = {(s, i) for s, i, _ in states}
+    reached = {(s, i) for s, i, _, _ in states}
     def missing(op):
         return [f"{s}+{p}" for (s, p), row in code.items()
                 if row[0] == op and (s, p) not in reached]
