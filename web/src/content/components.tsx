@@ -1,6 +1,6 @@
 import { Link } from '@tanstack/react-router'
 import { useAtomValue, useSetAtom } from 'jotai'
-import { ArrowRight, BookOpen, CheckCircle2, CornerDownRight, ExternalLink } from 'lucide-react'
+import { ArrowRight, BookOpen, CornerDownRight, ExternalLink } from 'lucide-react'
 import type { MDXComponents, MDXContent } from 'mdx/types'
 import { useEffect, useState, type ComponentPropsWithoutRef, type ReactNode } from 'react'
 import { loadNodeIndex } from '../data'
@@ -73,31 +73,19 @@ const EDITION_UI: Record<
   Lang,
   {
     textLabel: string
-    saveLabel: string
-    saveSupported: string
-    saveUnsupported: string
     separator: string
   }
 > = {
   'zh-CN': {
     textLabel: '文本语言',
-    saveLabel: '本站 .sav 读档',
-    saveSupported: '支持简体中文与英语版',
-    saveUnsupported: '不支持',
     separator: '、',
   },
   en: {
     textLabel: 'Text languages',
-    saveLabel: 'Browser .sav reader',
-    saveSupported: 'Simplified Chinese and English',
-    saveUnsupported: 'Not supported',
     separator: ', ',
   },
   ja: {
     textLabel: 'テキスト言語',
-    saveLabel: '.sav 読み込み',
-    saveSupported: '簡体字中国語・英語版に対応',
-    saveUnsupported: '非対応',
     separator: '・',
   },
 }
@@ -320,23 +308,10 @@ function EditionCard({ id, lang, children }: { id: EditionId; lang: Lang; childr
       <div className="mt-2 text-[0.93rem] leading-relaxed text-[var(--ink-secondary)] [&>p]:my-0">
         {children}
       </div>
-      <dl className="edition-specs mt-4 grid grid-cols-1 gap-2.5 border-t border-[#ebf1f7] pt-3.5 text-[0.84rem] sm:grid-cols-2">
+      <dl className="edition-specs mt-4 border-t border-[#ebf1f7] pt-3.5 text-[0.84rem]">
         <div className="min-w-0">
           <dt className="text-[0.74rem] font-medium text-[var(--ink-muted)]">{ui.textLabel}</dt>
           <dd className="mt-0.5 ml-0 font-medium text-[var(--ink-primary)]">{languagesText}</dd>
-        </div>
-        <div className="min-w-0">
-          <dt className="text-[0.74rem] font-medium text-[var(--ink-muted)]">{ui.saveLabel}</dt>
-          <dd className="mt-0.5 ml-0">
-            {edition.saveReader === 'steam-zh' ? (
-              <span className="inline-flex items-center gap-1 font-medium text-[var(--accent-leaf)]">
-                <CheckCircle2 size={14} strokeWidth={2} className="shrink-0" aria-hidden="true" />
-                <span>{ui.saveSupported}</span>
-              </span>
-            ) : (
-              <span className="text-[var(--ink-muted)]">{ui.saveUnsupported}</span>
-            )}
-          </dd>
         </div>
       </dl>
       <div className="mt-4 flex flex-wrap items-center justify-between gap-3 border-t border-[#f0f4f8] pt-3.5">
@@ -378,7 +353,7 @@ function EditionCard({ id, lang, children }: { id: EditionId; lang: Lang; childr
 function ScrollableTable(props: ComponentPropsWithoutRef<'table'>) {
   return (
     <div className="editorial-table my-6 overflow-x-auto rounded-xl border border-[var(--border-soft)] bg-white shadow-[var(--shadow-card)]">
-      <table {...props} className="max-sm:has-[th:nth-child(4)]:min-w-[520px] sm:min-w-0" />
+      <table {...props} className="max-sm:has-[th:nth-child(3)]:min-w-[520px] sm:min-w-0" />
     </div>
   )
 }
@@ -480,7 +455,7 @@ export function ContentProse({
           <Content lang={lang} components={mdxComponents} />
           <div className="home-actions mt-4 flex flex-col gap-2 border-t border-[#e8eff6]/90 pt-4 sm:flex-row sm:gap-3">
             <Link
-              {...sectionLink('public/apr-14', lang)}
+              to="/$lang/guide/intro" params={{ lang: LANG_KEY[lang] }}
               className={homeAction + ' border-[var(--accent-sky)] bg-[var(--accent-sky)] !text-white shadow-xs hover:bg-[var(--accent-sky-deep)]'}
             >
               <BookOpen size={16} strokeWidth={2} aria-hidden="true" />

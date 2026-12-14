@@ -428,7 +428,7 @@
     padding-right: 1.5rem;
   }
 
-  .editorial-table:lang(ja) table:not(:has(th:nth-child(4))) td:first-child {
+  .editorial-table:lang(ja) table:not(:has(th:nth-child(3))) td:first-child {
     width: 9em;
     text-wrap: balance;
   }

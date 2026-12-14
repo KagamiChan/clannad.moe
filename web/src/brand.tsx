@@ -56,11 +56,9 @@ export function LightOrbMark({
  * Geometric light uppercase CLANNAD wordmark paired with a subtle Light Orb.
  */
 export function BrandWordmark({
-  subtitle,
   compact = false,
   className,
 }: {
-  subtitle?: string
   compact?: boolean
   className?: string
 }) {
@@ -75,14 +73,8 @@ export function BrandWordmark({
             : 'text-[1.18rem] tracking-[0.28em]',
         )}
       >
-        CLANNAD
+        CLANNAD.MOE
       </span>
-      {subtitle && (
-        <span className="hidden items-center gap-2 text-[0.75rem] font-normal tracking-[0.06em] text-[var(--ink-muted)] sm:inline-flex">
-          <span className="h-3.5 w-px bg-[var(--border-strong)]/70" aria-hidden="true" />
-          <span>{subtitle}</span>
-        </span>
-      )}
     </span>
   )
 }

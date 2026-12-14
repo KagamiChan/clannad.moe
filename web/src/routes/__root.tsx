@@ -18,7 +18,7 @@ export const Route = createRootRoute({
     meta: [
       { charSet: 'utf-8' },
       { name: 'viewport', content: 'width=device-width, initial-scale=1' },
-      { title: 'CLANNAD' },
+      { title: 'CLANNAD.MOE' },
       { name: 'theme-color', content: '#fbfcfa' },
     ],
     links: [
@@ -55,7 +55,7 @@ function RootMessage({ missing = false }: { missing?: boolean }) {
           <a className="rounded-lg bg-[var(--accent-sky)] px-4 py-2 text-white hover:bg-[var(--accent-sky-deep)]" href={home}>
             {copy.home}
           </a>
-          <a className="rounded-lg border border-[var(--accent-sky-border)] px-4 py-2 text-[var(--accent-sky-deep)] hover:bg-[var(--accent-sky-soft)]" href={home + 'guide/public/apr-14'}>
+          <a className="rounded-lg border border-[var(--accent-sky-border)] px-4 py-2 text-[var(--accent-sky-deep)] hover:bg-[var(--accent-sky-soft)]" href={home + 'guide/intro'}>
             {copy.guide}
           </a>
         </div>

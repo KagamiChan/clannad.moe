@@ -1,7 +1,7 @@
 {
   "id": "/",
-  "name": "CLANNAD Visual Guidebook",
-  "short_name": "CLANNAD",
+  "name": "CLANNAD.MOE",
+  "short_name": "CLANNAD.MOE",
   "display": "standalone",
   "start_url": "/",
   "scope": "/",

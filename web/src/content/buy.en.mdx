@@ -1,6 +1,6 @@
 # Where to buy CLANNAD
 
-<div className="rounded-xl border border-[var(--accent-sky-border)] bg-[var(--accent-sky-soft)]/50 px-4 py-3 text-sm leading-relaxed">All editions offer Japanese voices for everyone except the protagonist. Only the English text includes the Dangopedia glossary.</div>
+<div className="rounded-xl border border-[var(--accent-sky-border)] bg-[var(--accent-sky-soft)]/50 px-4 py-3 text-sm leading-relaxed">The Steam, Switch, PS4 and Android editions offer Japanese voices for everyone except the protagonist. Only the English text includes the Dangopedia glossary.</div>
 
 <EditionCard id="steam" lang={props.lang}>
   Play on PC or Steam Deck. Switch between Simplified Chinese and English in Steam’s language settings. Japanese text is unavailable.
@@ -15,7 +15,7 @@
 </EditionCard>
 
 <EditionCard id="android" lang={props.lang}>
-  Play by touch at 800×480. Text is Japanese only, with no Chinese or English option and no .sav import. This 2012 port may be incompatible with newer Android versions or devices. Check compatibility on Google Play before buying.
+  Play by touch at 800×480. Text is Japanese only, with no Chinese or English option. This 2012 port may be incompatible with newer Android versions or devices. Check compatibility on Google Play before buying.
 </EditionCard>
 
 <RelatedReleases lang={props.lang} />
@@ -24,13 +24,13 @@
 
 <p className="comparison-hint text-xs text-[var(--ink-muted)] sm:hidden">Swipe horizontally to compare →</p>
 
-| Platform | Text | .sav reader | Best for |
-| --- | --- | --- | --- |
-| Steam | Simplified Chinese, English | Both languages | Reading in Chinese or importing progress |
-| Japanese PC | Japanese | RealLive v10002, including Memorial Edition | Playing in Japanese on Windows |
-| Nintendo Switch | Japanese, English | No | Handheld and one-handed play, 5.1 via HDMI |
-| PlayStation 4 | Japanese, English | No | TV and surround sound |
-| Android | Japanese only | No | Touch controls on compatible devices |
+| Platform | Text | Best for |
+| --- | --- | --- |
+| Steam | Simplified Chinese, English | Reading in Chinese |
+| Japanese PC | Japanese | Playing in Japanese on Windows |
+| Nintendo Switch | Japanese, English | Handheld and one-handed play, 5.1 via HDMI |
+| PlayStation 4 | Japanese, English | TV and surround sound |
+| Android | Japanese only | Touch controls on compatible devices |
 
 ## Practical questions for new players
 
@@ -42,25 +42,14 @@
 
 ### 2. Steam vs. Nintendo Switch or PlayStation 4—which should I pick?
 
-Choose **Steam** for PC or Steam Deck. Both language versions support save import.
+Choose **Steam** for PC or Steam Deck.
 
 Choose **Nintendo Switch** for touch controls and one-handed play, or **PlayStation 4** for the living room (also playable on PS5). Both offer Japanese and English text and 5.1 surround for music and selected voices on compatible equipment.
 
-### 3. How does this site's browser `.sav` save reader work?
-
-**Your browser reads saves locally without uploading or changing the original files.**
-
-- **Supported editions.** Steam in Simplified Chinese uses SiglusEngine 2.0. Steam in English and compatible Japanese PC releases including Memorial Edition use RealLive v10002. Switch and PS4 saves cannot be imported.
-- **Read-only folder import.** Select `savedata` or its parent `CLANNAD` folder in My Progress. You can also choose a single `.sav` file.
-- Both formats update your current Light Orb count and verified School Life choices. Verified values replace 20 route clears and first awards, including manual checks. `global.sav` can set or clear 5 ending and event marks and their visited ticks. `save999.sav` does this only for Ushio and Amateur Baseball and can only add Ryou’s Good Ending. Other manual marks stay intact. Slots are view-only. The guide adds Fuko Master and Tomoyo’s 64-hit combo when earned.
-- **AFTER STORY.** Once you’ve cleared Nagisa’s Good Ending, the guide syncs the 8 inherited School Life choices if it can verify all of them. Otherwise, your answers stay unchanged.
-- **Recent slots.** The folder overview shows the date, time, title and any available scene name of up to 3 recent saves, with links to matching chapters where available. Slot saves such as `0000.sav` or `save000.sav` and the read-text record `read.sav` leave progress unchanged.
-- **Without save import**: Regardless of platform or language, the interactive flowcharts, route highlighting, search, and manual progress tracking all work identically without importing a save.
-
-### 4. Can I download the original game with Japanese text on PC?
+### 3. Can I download the original game with Japanese text on PC?
 
 Key lists Japanese Windows releases including **Full Voice** and **Memorial Edition**. The Steam download offers English and Simplified Chinese text only. We couldn’t verify a Japanese download of the main game on DLsite or DMM GAMES. For Japanese text, check the edition and system requirements before buying a used PC copy, or choose Switch or PS4.
 
 <p className="mt-8 border-t border-[var(--border-soft)] pt-4 text-xs text-[var(--ink-muted)]">Please check each official storefront for current regional availability and pricing.</p>
 
-[Ready to play? Open Guide →](/en/guide/public/apr-14)
+[Ready to play? Open Guide →](/en/guide/intro)

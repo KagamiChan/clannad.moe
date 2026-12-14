@@ -47,6 +47,8 @@ function checkHead(html: string, prefix: string, path: string) {
   assert.deepEqual([...head.matchAll(/<link rel="canonical" href="([^"]+)"/g)].map(match => match[1]), [url])
   const titles = [...head.matchAll(/<title>([^<]+)<\/title>/g)]
   assert.equal(titles.length, 1, url + ' title')
+  if (path === '/') assert.equal(titles[0][1], 'CLANNAD.MOE')
+  else assert.match(titles[0][1], / · CLANNAD\.MOE$/)
   if (!path.startsWith('/guide/')) {
     assert.equal(titles[0][1].match(/CLANNAD/g)?.length, 1, url + ' single brand in title')
   }
@@ -56,7 +58,7 @@ function checkHead(html: string, prefix: string, path: string) {
     .map(match => [match[1], match[2]]))
   assert.deepEqual(og, {
     type: path.startsWith('/guide/') ? 'article' : 'website',
-    site_name: { zh: 'CLANNAD 视觉攻略本', en: 'CLANNAD Visual Guidebook', ja: 'CLANNAD ビジュアル攻略ガイド' }[prefix],
+    site_name: 'CLANNAD.MOE',
     title: titles[0][1],
     description: descriptions[0][1],
     url,
@@ -67,7 +69,7 @@ function checkHead(html: string, prefix: string, path: string) {
     'image:height': '630',
     'image:alt': og['image:alt'],
   }, url + ' OpenGraph metadata')
-  assert.ok(og['image:alt']?.includes('CLANNAD'), url + ' social image alt')
+  assert.ok(og['image:alt']?.includes('CLANNAD.MOE'), url + ' social image alt')
   const twitter = Object.fromEntries([...head.matchAll(/<meta name="twitter:([^"]+)" content="([^"]+)"/g)]
     .map(match => [match[1], match[2]]))
   assert.deepEqual(twitter, {
@@ -93,8 +95,8 @@ async function checkPwa() {
   assert.equal(manifest.status, 200)
   assert.match(manifest.headers.get('content-type') ?? '', /^application\/manifest\+json\b/)
   const pwa = await manifest.json()
-  assert.equal(pwa.name, 'CLANNAD Visual Guidebook')
-  assert.equal(pwa.short_name, 'CLANNAD')
+  assert.equal(pwa.name, 'CLANNAD.MOE')
+  assert.equal(pwa.short_name, 'CLANNAD.MOE')
   assert.equal(pwa.display, 'standalone')
   assert.equal(pwa.start_url, '/')
   assert.equal(pwa.scope, '/')
@@ -288,7 +290,7 @@ try {
     const alert = html.slice(html.indexOf('role="alert"'), html.indexOf('</main>'))
     assert.ok(alert.includes('>' + message + '</h1>'), lang + ' localized 404')
     assert.ok(alert.includes('href="/' + lang + '/"'))
-    assert.ok(alert.includes('href="/' + lang + '/guide/public/apr-14"'))
+    assert.ok(alert.includes('href="/' + lang + '/guide/intro"'))
   }
 
   await checkPwa()
@@ -342,7 +344,8 @@ try {
       assert.ok(html.includes(copy), path + section + ' localized content')
       assert.match(html, /class="site-shell /, path + section + ' site shell')
       assert.doesNotMatch(html, /class="chart-shell /, path + section + ' guide workspace')
-      assert.ok(html.includes('href="' + path + '/guide/public/apr-14"'), path + section + ' guide link')
+      const guideLinks = html.split('href="' + path + '/guide/intro"').length - 1
+      assert.equal(guideLinks, section === '/' || section === '/buy' ? 3 : 2, path + section + ' guide links')
       assert.doesNotMatch(html, /fonts\.googleapis\.com|fonts\.gstatic\.com/i, path + section + ' zero Google Fonts links')
       assert.match(html, /href="[^"]*plex-sans[^"]*\.css"/, path + section + ' self-hosted IBM Plex Sans CSS')
       if (prefix === 'zh') {
@@ -388,12 +391,7 @@ try {
         for (const app of ['420100', '462990', '416930']) {
           assert.ok(html.includes('href="https://store.steampowered.com/app/' + app + '/'))
         }
-        assert.match(html, /global\.sav/)
-        assert.match(html, /save999\.sav/)
-        assert.match(html, /save000\.sav/)
-        assert.match(html, /RealLive v10002/)
-        assert.doesNotMatch(html, /G\[0\]/)
-        assert.match(html, { zh: /当前光玉数/, en: /current Light Orb count/, ja: /光の玉の数/ }[prefix as typeof prefixes[number]])
+        assert.doesNotMatch(html, /\.sav\b|RealLive v10002|G\[0\]|save import|存档|读档|セーブ/i)
         assert.match(html, {
           zh: /底座模式最高 1080p，掌机模式最高 720p/,
           en: /up to 1080p when docked and 720p in handheld mode/,
