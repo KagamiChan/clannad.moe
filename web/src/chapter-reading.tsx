@@ -1,3 +1,4 @@
+import { useLayoutEffect, useRef } from 'react'
 import type { ChapterContent, ChapterGroup, ChapterPart } from './chapter-types'
 import { BookText, X } from 'lucide-react'
 import { m } from './i18n'
@@ -25,15 +26,21 @@ function Group({ group, renderPart }: { group: ChapterGroup; renderPart: RenderP
   )
 }
 
-export function ChapterReading({ chapter, spoilerShield, detailsRef, maskTitle, badgeLabel, onToggle, onJump }: {
+export function ChapterReading({ chapter, spoilerShield, open, maskTitle, badgeLabel, onToggle, onJump }: {
   chapter: ChapterContent
   spoilerShield: boolean
-  detailsRef: React.Ref<HTMLDetailsElement>
+  open: boolean
   badgeLabel: (key: string, text: string) => string
   maskTitle: (nodeId: string, title: string) => string
   onToggle: (open: boolean) => void
   onJump: (section: string, nodeId: string) => void
 }) {
+  const details = useRef<HTMLDetailsElement>(null)
+  // A native fragment can expand the server-rendered details before hydration.
+  useLayoutEffect(() => {
+    if (details.current) details.current.open = open
+  }, [open])
+
   const { lang, title, route, nodes, markdown } = chapter
   const renderPart: RenderPart = ({ nodeId, badgeKey, text, href, emphasis }, index) => {
     const label = nodeId ? maskTitle(nodeId, text) : badgeKey ? badgeLabel(badgeKey, text) : text
@@ -52,7 +59,7 @@ export function ChapterReading({ chapter, spoilerShield, detailsRef, maskTitle, 
     )
   }
   return (
-    <details className="chapter-reading group" ref={detailsRef} onToggle={event => onToggle(event.currentTarget.open)}
+    <details className="chapter-reading group" ref={details} open={open}
       onClick={event => {
         if (event.defaultPrevented || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
         const link = (event.target as Element).closest('a')
@@ -68,7 +75,10 @@ export function ChapterReading({ chapter, spoilerShield, detailsRef, maskTitle, 
         } else onJump(sectionId, id)
       }}
     >
-      <summary title={m.ui_chapter_reading({}, { locale: lang })}
+      <summary onClick={event => {
+        event.preventDefault()
+        onToggle(!open)
+      }} title={m.ui_chapter_reading({}, { locale: lang })}
         className="flex h-8 cursor-pointer list-none items-center gap-1 rounded-lg border border-[var(--border-soft)] bg-white px-2 text-xs font-medium group-open:bg-sky-100">
         <BookText size={16} aria-hidden="true" />
         <span className="reading-label">{m.ui_chapter_reading({}, { locale: lang })}</span>
@@ -77,10 +87,9 @@ export function ChapterReading({ chapter, spoilerShield, detailsRef, maskTitle, 
         <header className="sticky top-0 flex items-center justify-between gap-2 border-b bg-white py-2">
           <strong className="truncate">{route === title ? title : route + ' · ' + title}</strong>
           <button className="grid size-9 shrink-0 place-items-center rounded-lg border" aria-label={m.ui_close({}, { locale: lang })}
-            onClick={event => {
-              const details = event.currentTarget.closest('details')!
-              details.open = false
-              details.querySelector('summary')?.focus()
+            onClick={() => {
+              onToggle(false)
+              details.current?.querySelector('summary')?.focus()
             }}>
             <X size={18} />
           </button>

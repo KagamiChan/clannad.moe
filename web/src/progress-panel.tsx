@@ -1,3 +1,4 @@
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
 import { useAtomValue } from 'jotai'
 import {
@@ -71,9 +72,6 @@ export function ProgressPanel({
   }, [target, tab])
   const [draft, setDraft] = useState<string>()
   const orbInputId = useId()
-  const tabListId = useId()
-  const planTabRef = useRef<HTMLButtonElement>(null)
-  const progressTabRef = useRef<HTMLButtonElement>(null)
   const [dragging, setDragging] = useState(false)
   const [confirmReset, setConfirmReset] = useState(false)
   useEffect(() => {
@@ -89,7 +87,9 @@ export function ProgressPanel({
   const folder = saveReport?.folder
 
   return (
-    <div
+    <Tabs
+      value={tab}
+      onValueChange={value => onTabChange(value as CompanionTab)}
       ref={panel}
       className={cn(
         'companion-panel flex min-h-full min-w-0 flex-col gap-2 pt-2 text-[0.84rem] guide-mobile:gap-1 guide-mobile:pt-0 transition-colors',
@@ -151,87 +151,36 @@ export function ProgressPanel({
 
       {/* Two primary tabs */}
       <div className="sticky top-0 z-[2] -mx-5 bg-white px-5 py-1 guide-mobile:-mx-3 guide-mobile:px-3">
-        <div
-          role="tablist"
+        <TabsList
           aria-label={m.ui_companion_title({}, locale)}
           className="grid grid-cols-2 gap-1 rounded-xl border border-[var(--border-soft)] bg-[#f1f6fb] p-1"
-          onKeyDown={(event) => {
-            if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return
-            event.preventDefault()
-            const next: CompanionTab =
-              event.key === 'Home'
-                ? 'plan'
-                : event.key === 'End'
-                  ? 'progress'
-                  : tab === 'plan'
-                    ? 'progress'
-                    : 'plan'
-            onTabChange(next)
-            ;(next === 'plan' ? planTabRef : progressTabRef).current?.focus()
-          }}
         >
-          <button
-            ref={planTabRef}
-            id={`${tabListId}-tab-plan`}
-            type="button"
-            role="tab"
-            aria-selected={tab === 'plan'}
-            aria-controls={`${tabListId}-panel-plan`}
-            tabIndex={tab === 'plan' ? 0 : -1}
-            data-companion-tab="plan"
-            className={cn(
-              'inline-flex items-center justify-center gap-1.5 rounded-lg px-2.5 py-1.5 text-[0.8rem] font-semibold transition-colors duration-100 motion-reduce:transition-none',
-              tab === 'plan'
-                ? 'bg-white text-[var(--accent-sky-deep)] shadow-xs'
-                : 'text-[var(--ink-secondary)] hover:text-[var(--ink-primary)]',
-            )}
-            onClick={() => onTabChange('plan')}
-          >
-            <Compass size={14} strokeWidth={2} aria-hidden="true" />
-            <span>{m.ui_companion_tab_plan({}, locale)}</span>
-          </button>
-          <button
-            ref={progressTabRef}
-            id={`${tabListId}-tab-progress`}
-            type="button"
-            role="tab"
-            aria-selected={tab === 'progress'}
-            aria-controls={`${tabListId}-panel-progress`}
-            tabIndex={tab === 'progress' ? 0 : -1}
-            data-companion-tab="progress"
-            className={cn(
-              'inline-flex items-center justify-center gap-1.5 rounded-lg px-2.5 py-1.5 text-[0.8rem] font-semibold transition-colors duration-100 motion-reduce:transition-none',
-              tab === 'progress'
-                ? 'bg-white text-[var(--accent-sky-deep)] shadow-xs'
-                : 'text-[var(--ink-secondary)] hover:text-[var(--ink-primary)]',
-            )}
-            onClick={() => onTabChange('progress')}
-          >
-            <ListChecks size={14} strokeWidth={2} aria-hidden="true" />
-            <span>{m.ui_companion_tab_progress({}, locale)}</span>
-          </button>
-        </div>
+          {([
+            ['plan', Compass, m.ui_companion_tab_plan],
+            ['progress', ListChecks, m.ui_companion_tab_progress],
+          ] as const).map(([value, Icon, label]) => (
+            <TabsTrigger
+              key={value}
+              value={value}
+              data-companion-tab={value}
+              className="inline-flex items-center justify-center gap-1.5 rounded-lg px-2.5 py-1.5 text-[0.8rem] font-semibold transition-colors duration-100 motion-reduce:transition-none aria-selected:bg-white aria-selected:text-[var(--accent-sky-deep)] aria-selected:shadow-xs data-[state=inactive]:text-[var(--ink-secondary)] data-[state=inactive]:hover:text-[var(--ink-primary)]"
+            >
+              <Icon size={14} strokeWidth={2} aria-hidden="true" />
+              <span>{label({}, locale)}</span>
+            </TabsTrigger>
+          ))}
+        </TabsList>
       </div>
 
-      {tab === 'plan' ? (
-        <div
-          role="tabpanel"
-          id={`${tabListId}-panel-plan`}
-          aria-labelledby={`${tabListId}-tab-plan`}
-          className="planner-panel min-w-0 space-y-2 guide-mobile:space-y-1"
-          data-active-target={target}
-          data-plan-status={planStatus ?? 'idle'}
-        >
-          {children}
-        </div>
-      ) : (
-        /* TAB 2: MY PROGRESS */
-        <div
-          role="tabpanel"
-          id={`${tabListId}-panel-progress`}
-          aria-labelledby={`${tabListId}-tab-progress`}
-          className="progress-panel flex min-w-0 flex-col gap-4"
-        >
+      <TabsContent
+        value="plan"
+        className="planner-panel min-w-0 space-y-2 guide-mobile:space-y-1"
+        data-active-target={target}
+        data-plan-status={planStatus ?? 'idle'}
+      >
+        {children}
+      </TabsContent>
+      <TabsContent value="progress" className="progress-panel flex min-w-0 flex-col gap-4">
           {/* Save Import */}
           <section
             className={cn(
@@ -713,8 +662,7 @@ export function ProgressPanel({
 
           {/* Offline PWA Guide cleanly integrated at bottom of Tab 2 */}
           <OfflineGuide lang={lang} />
-        </div>
-      )}
-    </div>
+      </TabsContent>
+    </Tabs>
   )
 }

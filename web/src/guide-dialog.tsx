@@ -1,5 +1,6 @@
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { Link } from '@tanstack/react-router'
-import { useId, useState, type ReactNode } from 'react'
+import { useState, type ReactNode } from 'react'
 import {
   EventBadge, FlowchartNodeCard, JumpPill, KeyChoiceBadge, NotePill,
   ProgressMark, ReplayMark, RouteEffectBadge, SourcePill, TrapBadge,
@@ -174,8 +175,7 @@ export function GuideDialog({ children, open, onOpenChange, lang }: {
   lang: Lang
 }) {
   const locale = { locale: lang }
-  const [active, setActive] = useState(0)
-  const id = useId()
+  const [active, setActive] = useState('0')
   const tabs = [
     [m.ui_guide_example, CardExample],
     [m.ui_guide_nodes_title, CardTypes],
@@ -186,34 +186,22 @@ export function GuideDialog({ children, open, onOpenChange, lang }: {
       <DialogTrigger asChild>{children}</DialogTrigger>
       <DialogContent className="guide-dialog w-[min(780px,calc(100vw-2rem))]" aria-describedby={undefined} closeLabel={m.ui_guide_overlay_close({}, locale)}>
         <DialogHeader><DialogTitle>{m.ui_manual_title({}, locale)}</DialogTitle></DialogHeader>
-        <div role="tablist" aria-label={m.ui_manual_title({}, locale)} className="flex border-b border-border px-2">
-          {tabs.map(([label], index) => (
-            <button key={index} type="button" role="tab" id={id + 'tab' + index}
-              aria-controls={id + 'panel' + index} aria-selected={active === index}
-              tabIndex={active === index ? 0 : -1}
-              className="flex-1 border-b-2 border-transparent py-3 text-xs font-medium text-muted-foreground aria-selected:border-sky-700 aria-selected:text-sky-800 sm:text-sm"
-              onClick={() => setActive(index)}
-              onKeyDown={event => {
-                const next = {
-                  Home: 0,
-                  End: tabs.length - 1,
-                  ArrowRight: (index + 1) % tabs.length,
-                  ArrowLeft: (index + tabs.length - 1) % tabs.length,
-                }[event.key]
-                if (next === undefined) return
-                event.preventDefault()
-                setActive(next)
-                document.getElementById(id + 'tab' + next)?.focus()
-              }}
-            >{label({}, locale)}</button>
+        <Tabs value={active} onValueChange={setActive} className="flex min-h-0 flex-col">
+          <TabsList aria-label={m.ui_manual_title({}, locale)} className="flex border-b border-border px-2">
+            {tabs.map(([label], index) => (
+              <TabsTrigger key={index} value={String(index)}
+                className="flex-1 border-b-2 border-transparent py-3 text-xs font-medium text-muted-foreground aria-selected:border-sky-700 aria-selected:text-sky-800 sm:text-sm">
+                {label({}, locale)}
+              </TabsTrigger>
+            ))}
+          </TabsList>
+          {tabs.map(([, Panel], index) => (
+            <TabsContent key={index} value={String(index)}
+              className="h-[min(476px,65dvh)] min-h-0 overflow-auto overscroll-contain p-4 sm:px-6">
+              <div className="grid min-h-full content-center"><Panel lang={lang} /></div>
+            </TabsContent>
           ))}
-        </div>
-        {tabs.map(([, Panel], index) => (
-          <div key={index} role="tabpanel" id={id + 'panel' + index} aria-labelledby={id + 'tab' + index}
-            hidden={index !== active} tabIndex={0} className="h-[min(476px,65dvh)] min-h-0 overflow-auto overscroll-contain p-4 sm:px-6">
-            {index === active && <div className="grid min-h-full content-center"><Panel lang={lang} /></div>}
-          </div>
-        ))}
+        </Tabs>
         <Link to="/$lang/guide/intro" params={{ lang: LANG_KEY[lang] }} onClick={() => onOpenChange(false)}
           className="border-t border-border px-5 py-3 text-center text-sm font-semibold text-sky-800 hover:underline">
           {m.ui_intro_link({}, locale)}

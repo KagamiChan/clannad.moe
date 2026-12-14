@@ -87,9 +87,6 @@ export function GuideChapter() {
   const hash = useRouterState({ select: state => state.status === 'idle' ? state.location.hash : '' })
   useEffect(() => {
     if (!hash || hash === 'main') return
-    // A native fragment can expand the reading panel before hydration.
-    const reading = document.getElementById(hash)?.closest('details')
-    if (reading) reading.open = false
     void navigate({
       ...sectionLink(data.sectionId, lang),
       search: { node: focus || hash },

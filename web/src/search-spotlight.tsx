@@ -1,3 +1,4 @@
+import { NativeSelect } from '@/components/ui/native-select'
 import { Fragment, useEffect, useId, useMemo, useRef, useState, type KeyboardEvent } from 'react'
 import { Layers, Search, X } from 'lucide-react'
 import { Dialog, DialogContent, DialogTitle, DialogTrigger } from '@/components/ui/dialog'
@@ -84,7 +85,7 @@ function SearchPanel({ lang, spoilerShield, onJump }: Omit<Props, 'open' | 'onOp
     resetSelection()
   }
   function navigate(event: KeyboardEvent<HTMLInputElement>) {
-    if (event.nativeEvent.isComposing || event.keyCode === 229 || !hits.length) return
+    if (event.nativeEvent.isComposing || !hits.length) return
     if (event.key === 'Enter') {
       const result = hits[active] ?? hits[0]
       onJump(result.sectionId, result.nodeId)
@@ -107,7 +108,7 @@ function SearchPanel({ lang, spoilerShield, onJump }: Omit<Props, 'open' | 'onOp
         input.current?.focus()
       }}
       onEscapeKeyDown={event => {
-        if (event.isComposing || event.keyCode === 229) {
+        if (event.isComposing) {
           event.preventDefault()
         } else if (query) {
           event.preventDefault()
@@ -132,17 +133,17 @@ function SearchPanel({ lang, spoilerShield, onJump }: Omit<Props, 'open' | 'onOp
           className="rounded-full bg-muted p-1 text-muted-foreground"><X size={14} aria-hidden /></button>}
       </div>
       <div className="flex shrink-0 flex-wrap items-center gap-2 border-y bg-muted/40 px-3 py-2 text-xs">
-        <select className="min-w-0 rounded-md border bg-card p-1.5" aria-label={m.ui_search_sort({}, locale)}
+        <NativeSelect wrapperClassName="min-w-0" className="min-w-0 rounded-md" aria-label={m.ui_search_sort({}, locale)}
           value={story ? 'story' : 'relevance'} onChange={e => { setStory(e.target.value === 'story'); resetSelection() }}>
           <option value="relevance">{m.ui_search_relevance({}, locale)}</option>
           <option value="story">{m.ui_search_story({}, locale)}</option>
-        </select>
-        <select className="min-w-0 rounded-md border bg-card p-1.5" aria-label={m.ui_search_kind({}, locale)}
+        </NativeSelect>
+        <NativeSelect wrapperClassName="min-w-0" className="min-w-0 rounded-md" aria-label={m.ui_search_kind({}, locale)}
           value={kind} onChange={e => { setKind(e.target.value); resetSelection() }}>
           <option value="">{m.ui_search_all({}, locale)}</option>
           {['selection', 'option', 'condition', 'condition_branch', 'event', 'orb', 'quit', 'date'].map(value =>
             <option key={value} value={value}>{kindLabel(lang, value)}</option>)}
-        </select>
+        </NativeSelect>
         <button type="button" aria-pressed={grouped} aria-label={m.ui_search_group({}, locale)}
           className="ml-auto flex items-center gap-1 rounded-md border bg-card p-2 aria-pressed:border-[var(--accent-sky)] aria-pressed:bg-[var(--accent-sky-soft)]"
           onClick={() => { setGrouped(!grouped); resetSelection() }}>
