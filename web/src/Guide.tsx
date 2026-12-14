@@ -9,7 +9,7 @@ import {
   useRef,
   useState,
 } from 'react'
-import { useAtom, useAtomValue, useStore } from 'jotai'
+import { atom, useAtom, useAtomValue } from 'jotai'
 import { ArrowLeft } from 'lucide-react'
 import {
   useLocation,
@@ -17,7 +17,6 @@ import {
   useNavigate,
   useRouter,
 } from '@tanstack/react-router'
-import { Button } from '@/components/ui/button'
 import { SideSheet } from '@/components/ui/sheet'
 import { cn, isImeKey } from '@/lib/utils'
 import { SiteHeader, SkipLink } from './SiteShell'
@@ -35,29 +34,15 @@ import { LANG_KEY, m, routeLabel, type Lang } from './i18n'
 import { languageFromPath } from './language'
 import { loadNodeIndex, type SteamMenus } from './data'
 import { manifest, sectionLink } from './manifest'
-import { readSaves, type SaveSource } from './save-files'
-import type { LoadedSaveReport } from './companion-panel'
 import { maskNodeTitle } from './ending-meta'
 import { activeOfflineWorker } from './offline-client'
-import { ProgressPanel } from './progress-panel'
-import {
-  applySaveImport,
-  countOrbs,
-  setOrbCount,
-  summarizeSaveSync,
-} from './save'
+import { GuideCompanion } from './companion-tabs'
+import { countOrbs } from './save'
 import { metNodeIds } from './progress'
 import {
-  companionModuleAtom,
   companionTabAtom,
   guidePanelAtom,
   type Panel,
-  lastSaveSyncAtom,
-  saveRequestSeqAtom,
-  saveReportAtom,
-  saveBusyAtom,
-  saveErrorAtom,
-  plannerChecklistAtom,
   plannerHistoryAtom,
   plannerOverlayAtom,
   plannerReplayAtom,
@@ -73,8 +58,7 @@ import {
 
 type NodeIndex = Record<string, { sectionId: string; text: string }>
 
-const assets = manifest.assets!
-const marks = assets.eventMarks ?? []
+const companionModuleAtom = atom<typeof import('./companion-panel')>()
 
 declare module '@tanstack/react-router' {
   interface HistoryState {
@@ -106,16 +90,15 @@ export function Guide({
   const { __TSR_index: locationIndex, guideSelect } = useLocation({ select: location => location.state })
 
   const [zoom, setZoomAtom] = useAtom(zoomAtom)
-  const [value, setValue] = useAtom(progressAtom)
+  const value = useAtomValue(progressAtom)
   const spoilerShield = useAtomValue(spoilerShieldAtom)
   const [sidebarCollapsed, setSidebarCollapsed] = useAtom(sidebarCollapsedAtom)
   const [companionTab, setCompanionTab] = useAtom(companionTabAtom)
   const [companion, setCompanion] = useAtom(companionModuleAtom)
-  const [replayTarget, setReplayTarget] = useAtom(plannerReplayAtom)
-  const [target, setTarget] = useAtom(plannerTargetAtom)
+  const replayTarget = useAtomValue(plannerReplayAtom)
+  const target = useAtomValue(plannerTargetAtom)
   const [history, setHistory] = useAtom(plannerHistoryAtom)
-  const [overlay, setOverlay] = useAtom(plannerOverlayAtom)
-  const [, setChecklist] = useAtom(plannerChecklistAtom)
+  const overlay = useAtomValue(plannerOverlayAtom)
 
   const [searchOpen, setSearchOpen] = useState(false)
   const [panel, setPanel] = useAtom(guidePanelAtom)
@@ -180,20 +163,10 @@ export function Guide({
     }
   }, [target, lang, nodeIndexData, loadedNodeIndex])
 
-  const store = useStore()
-  const [saveReport, setSaveReport] = useAtom(saveReportAtom)
-  const [saveError, setSaveError] = useAtom(saveErrorAtom)
-  const [saveBusy, setSaveBusy] = useAtom(saveBusyAtom)
-  const [, setLastSync] = useAtom(lastSaveSyncAtom)
-
   const plan = useMemo(
-    () => (target ? companion?.buildActivePlan(target, value, history, replayTarget === target) : undefined),
+    () => (target ? companion?.domain.buildActivePlan(target, value, history, replayTarget === target) : undefined),
     [companion, target, value, history, replayTarget],
   )
-
-  useEffect(() => {
-    if (replayTarget && (target !== replayTarget || plan?.canReplay === false)) setReplayTarget('')
-  }, [plan?.canReplay, replayTarget, target, setReplayTarget])
 
   const ensureCompanionLoaded = useCallback(() => {
     if (companion) return
@@ -254,26 +227,6 @@ export function Guide({
     [companionOpen, companionTab, setCompanionTab, switchPanel],
   )
 
-  function toggle(key: string) {
-    setValue((old) => (old.includes(key) ? old.filter((k) => k !== key) : [...old, key]))
-  }
-
-  function replace(update: (old: string[]) => string[]) {
-    setValue(update)
-  }
-
-  function resetAllProgress() {
-    store.set(saveRequestSeqAtom, seq => seq + 1)
-    setSaveBusy(false)
-    setLastSync(null)
-    setReplayTarget('')
-    setValue([])
-    setHistory({})
-    setChecklist([])
-    setSaveReport(null)
-    setSaveError(false)
-  }
-
   const setZoom = useCallback(
     (next: number) => {
       const clamped = Math.min(ZOOM_MAX, Math.max(ZOOM_MIN, Math.round(next * 100) / 100))
@@ -281,46 +234,6 @@ export function Guide({
     },
     [setZoomAtom],
   )
-
-  async function importSave(source: SaveSource) {
-    const seq = store.get(saveRequestSeqAtom) + 1
-    store.set(saveRequestSeqAtom, seq)
-    setSaveBusy(true)
-    try {
-      const { report, fileName, folder } = await readSaves(source)
-      if (store.get(saveRequestSeqAtom) !== seq) return
-      setSaveError(false)
-      if (report.import.inspectOnly) {
-        setSaveReport({ ...report, fileName, folder })
-        return
-      }
-      let sync: LoadedSaveReport['sync']
-      setReplayTarget('')
-      const schoolBefore = store.get(plannerHistoryAtom).school
-      const school = report.import.schoolHistory
-      if (school) setHistory(old => ({ ...old, school }))
-      setValue(current => {
-        const next = applySaveImport(current, report.import)
-        sync = summarizeSaveSync(current, next, report.import, schoolBefore)
-        return next
-      })
-      if (sync?.orbsAfter !== undefined && sync.schoolClearsCount !== undefined && sync.clearedTotal !== undefined) {
-        setLastSync({
-          fileName,
-          syncedAt: Date.now(),
-          orbs: sync.orbsAfter,
-          schoolClears: sync.schoolClearsCount,
-        })
-      }
-      setSaveReport({ ...report, fileName, folder, sync })
-    } catch (error) {
-      if (store.get(saveRequestSeqAtom) !== seq || (error instanceof DOMException && error.name === 'AbortError')) return
-      setSaveReport(null)
-      setSaveError(true)
-    } finally {
-      if (store.get(saveRequestSeqAtom) === seq) setSaveBusy(false)
-    }
-  }
 
   const nodeIndex = useMemo(() => {
     if (nodeIndexData) return new Map(Object.entries(nodeIndexData))
@@ -566,67 +479,15 @@ export function Guide({
           ref={mobile ? setBottomSheet : undefined}
           onClose={close}
         >
-          {companion ? (
-            <companion.CompanionPanel
-              lang={lang}
-              tab={companionTab}
-              onTabChange={setCompanionTab}
-              focus={focus}
-              target={target}
-              onTarget={(id) => {
-                if (id !== target) setReplayTarget('')
-                setTarget(id)
-              }}
-              plan={plan}
-              progress={value}
-              onSchoolClears={replace}
-              orbCount={orbCount}
-              onOrbCountChange={(next) => replace((old) => setOrbCount(old, next))}
-              marks={marks}
-              onToggle={(key) => setValue(old => companion.toggleProgress(old, key))}
-              onResetProgress={resetAllProgress}
-              history={history}
-              onHistory={setHistory}
-              onJumpStep={jumpToStep}
-              overlay={overlay}
-              onOverlay={setOverlay}
-              spoilerShield={spoilerShield}
-              saveBusy={saveBusy}
-              saveError={saveError}
-              saveReport={saveReport}
-              onImportSave={importSave}
-              initialNodeIndex={nodeIndex.size > 0 ? nodeIndex : undefined}
-            />
-          ) : (
-            <ProgressPanel
-              lang={lang}
-              tab={companionTab}
-              onTabChange={setCompanionTab}
-              progress={value}
-              orbCount={orbCount}
-              onOrbCountChange={(next) => replace((old) => setOrbCount(old, next))}
-              marks={marks}
-              onToggle={toggle}
-              onResetProgress={resetAllProgress}
-              saveBusy={saveBusy}
-              saveError={saveError}
-              saveReport={saveReport}
-              onImportSave={importSave}
-            >
-              {companionError ? (
-                <>
-                  <p role="alert" className="m-0 text-xs text-rose-800">
-                    {m.ui_planner_offline({}, locale)}
-                  </p>
-                  <Button type="button" variant="outline" size="sm" onClick={ensureCompanionLoaded}>
-                    {m.ui_planner_retry({}, locale)}
-                  </Button>
-                </>
-              ) : (
-                <p role="status">{m.ui_plan_loading({}, locale)}</p>
-              )}
-            </ProgressPanel>
-          )}
+          <GuideCompanion
+            lang={lang}
+            companion={companion}
+            retry={companionError ? ensureCompanionLoaded : undefined}
+            focus={focus}
+            plan={plan}
+            onJumpStep={jumpToStep}
+            initialNodeIndex={nodeIndex.size > 0 ? nodeIndex : undefined}
+          />
         </SideSheet>
       )}
 
@@ -662,7 +523,7 @@ export function Guide({
             spoilerShield={spoilerShield}
             jumpToNode={jumpToNode}
             navigateNode={navigateNode}
-            planFromHere={target && companion?.canContinue(n.id, target, history, plan)
+            planFromHere={target && companion?.domain.canContinue(n.id, target, history, plan)
               ? () => {
                   setHistory({ start: n.id, school: history.school })
                   openCompanion('plan')

@@ -1,16 +1,15 @@
-import { useAtomValue } from 'jotai'
 import { useMemo, useState } from 'react'
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { SideSheet } from '@/components/ui/sheet'
-import { CompanionPanel, buildActivePlan, toggleProgress, type LoadedSaveReport } from '@/companion-panel'
+import * as companion from '@/companion-panel'
+import { CompanionTabs } from '@/companion-tabs'
+import { buildActivePlan } from '@/planner-domain'
+import type { LoadedSaveReport } from '@/save-actions'
 import type { Lang } from '@/i18n'
-import { manifest } from '@/manifest'
 import type { RunHistory } from '@/path-planner'
-import { countOrbs, PLANNER_CLEAR_FLAGS, setOrbCount } from '@/save'
-import { plannerReplayAtom, type CompanionTab } from '@/state'
+import { PLANNER_CLEAR_FLAGS, setOrbCount } from '@/save'
+import type { CompanionTab } from '@/state'
 import { storyLocale } from './story-locale'
-
-const marks = manifest.assets?.eventMarks ?? []
 
 const GLOBAL_REPORT: LoadedSaveReport = {
   fileName: 'global.sav',
@@ -109,41 +108,39 @@ function CompanionSheetDemo({
   )
   const [history, setHistory] = useState<RunHistory>({})
   const [overlay, setOverlay] = useState(true)
-  const replay = useAtomValue(plannerReplayAtom) === target
+  const [replayTarget, setReplayTarget] = useState('')
+  const [checked, setChecked] = useState<string[]>([])
+  const replay = replayTarget === target
   const plan = useMemo(
     () => (target ? buildActivePlan(target, progress, history, replay) : undefined),
     [target, progress, history, replay],
   )
-  const orbCount = countOrbs(progress)
 
   return (
     <div style={{ position: 'relative', minHeight, background: 'var(--bg-canvas)' }}>
       <SideSheet label="My Guide" closeLabel="Close" onClose={() => {}}>
-        <CompanionPanel
+        <CompanionTabs
           lang={lang}
           tab={tab}
           onTabChange={setTab}
-          focus=""
-          target={target}
-          onTarget={setTarget}
-          plan={plan}
-          progress={progress}
-          onSchoolClears={setProgress}
-          orbCount={orbCount}
-          onOrbCountChange={(next) => setProgress((old) => setOrbCount(old, next))}
-          marks={marks}
-          onToggle={(key) => setProgress(old => toggleProgress(old, key))}
-          onResetProgress={() => setProgress([])}
-          history={history}
-          onHistory={setHistory}
-          onJumpStep={() => {}}
-          overlay={overlay}
-          onOverlay={setOverlay}
-          spoilerShield={true}
-          saveBusy={false}
-          saveError={saveError}
-          saveReport={saveReport}
-          onImportSave={() => {}}
+          companion={companion}
+          tracking={{ progress, update: setProgress }}
+          planner={{
+            focus: '', target, onTarget: setTarget, plan,
+            history, onHistory: setHistory, onJumpStep: () => {},
+            overlay, onOverlay: setOverlay, spoilerShield: true,
+            replayTarget, setReplayTarget, checked, setChecked,
+          }}
+          save={{
+            lastSync: null, saveBusy: false, saveError, saveReport,
+            onImportSave: () => {},
+            onResetProgress: () => {
+              setProgress([])
+              setHistory({})
+              setReplayTarget('')
+              setChecked([])
+            },
+          }}
         />
       </SideSheet>
     </div>

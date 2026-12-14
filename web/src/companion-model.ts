@@ -1,0 +1,76 @@
+import type { Lang } from './i18n'
+import type { Plan, RunHistory } from './path-planner'
+import type { TargetGroup } from './planner-domain'
+import type { LoadedSaveReport } from './save-actions'
+import type { SaveSource } from './save-files'
+import type { CompanionTab, SaveSync } from './state'
+
+export type SaveControls = {
+  lastSync: SaveSync | null
+  onResetProgress: () => void
+  saveBusy: boolean
+  saveError: boolean
+  saveReport: LoadedSaveReport | null
+  onImportSave: (source: SaveSource) => void | Promise<void>
+}
+
+export type PlannerControls = {
+  focus: string
+  target: string
+  onTarget: (id: string) => void
+  plan?: Plan & { canReplay: boolean }
+  history: RunHistory
+  onHistory: (next: RunHistory) => void
+  onJumpStep: (section: string, id: string) => void
+  overlay: boolean
+  onOverlay: (show: boolean) => void
+  spoilerShield: boolean
+  initialNodeIndex?: Map<string, { sectionId: string; text: string }>
+  replayTarget: string
+  setReplayTarget: (id: string) => void
+  checked: string[]
+  setChecked: (ids: string[]) => void
+}
+
+export type ProgressControls = {
+  progress: string[]
+  update: (change: (old: string[]) => string[]) => void
+}
+
+export type CompanionModel = {
+  lang: Lang
+  domain?: typeof import('./planner-domain')
+  progress: string[]
+  orbCount: number
+  schoolClearsCount: number
+  indexReady: boolean
+  displayTitle: (id: string) => string
+  chapterTitle: (section: string) => string
+  schoolLabel: (id: string) => string
+  choose: (id: string, group?: TargetGroup) => void
+  onToggle: (key: string) => void
+  markSchool: (marked: boolean) => void
+  onOrbCountChange: (next: number) => void
+  onJumpStep: PlannerControls['onJumpStep']
+}
+
+export type PickerState = {
+  group: TargetGroup
+  query: string
+  setQuery: (value: string) => void
+  filter: 'all' | 'good' | 'bad' | 'incomplete'
+  setFilter: (value: PickerState['filter']) => void
+}
+
+export type PlannerTabProps = {
+  model: CompanionModel
+  planner: PlannerControls
+  picker: PickerState
+  onTabChange: (next: CompanionTab) => void
+}
+
+export const linkClass =
+  'rounded text-left font-medium text-[var(--accent-sky-deep)] underline decoration-[var(--accent-sky-border)] underline-offset-2 [overflow-wrap:anywhere] hover:decoration-current'
+
+export const pivotClass =
+  'inline-flex shrink-0 items-center rounded-full bg-sky-100 px-2.5 py-0.5 text-xs font-medium text-sky-900 transition-colors hover:bg-sky-200'

@@ -1,0 +1,154 @@
+import { createPathPlanner, type Plan, type RunHistory } from './path-planner'
+import type { PersistentGate, PlannerTarget } from './planner-types'
+import {
+  AFTER_STORY_CLEAR_FLAGS,
+  PLANNER_CLEAR_FLAGS,
+  toggleProgressMark,
+  plannerClearKey,
+} from './save'
+import plannerData from 'virtual:guide-planner-data.js'
+
+export const pathPlanner = createPathPlanner(plannerData)
+export const plannerTargets = plannerData.targets
+export const plannerClears = plannerData.clears
+
+export const targetGroups = ['ending', 'orb', 'event'] as const
+export type TargetGroup = (typeof targetGroups)[number]
+
+export const AFTER_STORY_CLEAR_SET = new Set(AFTER_STORY_CLEAR_FLAGS)
+/** Maps Good Ending / event targets whose Steam clear flag lives on their orb or sibling node. */
+const TARGET_CLEAR_FLAG: Record<string, number> = {
+  tomoyo_0950: 3,
+  fujibayashi_0680: 4,
+  kotomi_0950: 5,
+  after_story_0590: 7,
+  sunohara_0560: 9,
+  kappei_0270: 12,
+  nagisa_1710: 15,
+}
+
+export function completionKeys(target: PlannerTarget) {
+  // The shared spend flag cannot establish which of the two branches was played.
+  if (target.kind === 'event' && !target.eventKey) return [target.id]
+  const keys = target.eventKey ? [target.eventKey] : []
+  for (const flag of [target.flag, TARGET_CLEAR_FLAG[target.id]]) {
+    if (flag !== undefined) keys.push(plannerClearKey(flag))
+  }
+  for (const [flag, id] of Object.entries(plannerClears)) {
+    if (id === target.id) keys.push(plannerClearKey(Number(flag)))
+  }
+  return keys.length ? keys : [target.id]
+}
+
+export function isCompleted(target: PlannerTarget, progress: string[]) {
+  return completionKeys(target).some(key => progress.includes(key))
+}
+
+export const schoolOrder = [13, 31, 3, 5, 4, 6, 30, 12, 9, 2, 15, 1]
+export const orbKeys = new Set(
+  plannerTargets.flatMap((item) =>
+    item.kind === 'orb' && item.flag !== undefined ? [plannerClearKey(item.flag)] : [],
+  ),
+)
+
+export const milestones = PLANNER_CLEAR_FLAGS.filter(flag =>
+  flag !== 32 && !AFTER_STORY_CLEAR_SET.has(flag) && !orbKeys.has(plannerClearKey(flag)),
+)
+
+export function toggleProgress(old: string[], key: string) {
+  return toggleProgressMark(old, key, orbKeys)
+}
+
+export function canContinue(focus: string, target: string, history: RunHistory, plan?: Plan) {
+  const root = pathPlanner.sectionOf(target) === 'after-story' ? plannerData.roots.after : plannerData.roots.school
+  return plan?.status !== 'collected' && focus !== root && focus !== history.start && sameEra(focus, target)
+}
+
+function sameEra(id: string, target: string) {
+  const from = pathPlanner.sectionOf(id)
+  const to = pathPlanner.sectionOf(target)
+  return Boolean(from && to && (from === 'after-story') === (to === 'after-story'))
+}
+
+export function buildActivePlan(
+  id: string,
+  progress: string[],
+  history: RunHistory,
+  replay: boolean,
+) {
+  const target = plannerTargets.find((item) => item.id === id)
+  const achieved = target && isCompleted(target, progress)
+  const normal: Plan = achieved
+    ? { status: 'collected', missing: [], path: [], choices: [], conditions: [] }
+    : pathPlanner.plan(id, progress, history)
+  const canReplay = Boolean(achieved || normal.missing.some(g => g.kind === 'clear' && !g.matches))
+  const plan = replay && canReplay ? pathPlanner.plan(id, progress, history, true) : normal
+  return { ...plan, canReplay }
+}
+
+export function groupOf(target: PlannerTarget): TargetGroup {
+  return target.kind === 'orb' || target.kind === 'event' ? target.kind : 'ending'
+}
+
+export const endingTargets = plannerTargets.filter(item => groupOf(item) === 'ending')
+export const orbTargets = plannerTargets.filter(item => item.kind === 'orb')
+export const eventTargets = plannerTargets.filter(item => item.kind === 'event')
+
+export function slotEntry(section: string) {
+  return plannerData.nodes.find(node => node.date && pathPlanner.sectionOf(node.id) === section)
+}
+
+export function requirementKey(gate: PersistentGate) {
+  if (gate.kind === 'clear') return 'clear:' + gate.flag + ':' + gate.matches
+  const req = gate.requirement
+  const key = req.kind === 'event' ? 'event:' + req.key
+    : 'minimum' in req ? 'min:' + req.minimum
+    : 'maximum' in req ? 'max:' + req.maximum
+    : 'exact:' + req.exact
+  return key + ':' + gate.matches
+}
+
+export function feasibleOrb(item: PlannerTarget, progress: string[], school: RunHistory['school']) {
+  const plan = pathPlanner.plan(item.id, progress, { school })
+  return plan.status !== 'unavailable' && plan.missing.every(gate => gate.kind === 'history')
+}
+
+export function recommendations(progress: string[], school: RunHistory['school'], orbCount: number) {
+  const missingFlags = schoolOrder.filter(flag => !progress.includes(plannerClearKey(flag)))
+  if (missingFlags.length) {
+    const items = missingFlags
+      .map((flag) => plannerTargets.find((t) => t.id === plannerData.clears[flag]))
+      .filter((item): item is PlannerTarget => Boolean(item))
+    return {
+      mode: 'school' as const,
+      left: missingFlags.length,
+      items: items.slice(0, 3),
+    }
+  }
+  if (orbCount < 13) {
+    const remainingOrbs = orbTargets.filter(
+      (item) => item.flag !== undefined && !progress.includes(plannerClearKey(item.flag)),
+    )
+    const items = remainingOrbs.filter(item => feasibleOrb(item, progress, school)).slice(0, 3)
+    const wish = pathPlanner.wishForFuko(progress)
+    if (!items.length && wish) items.push(wish)
+    return {
+      mode: 'orbs' as const,
+      left: 13 - orbCount,
+      items,
+    }
+  }
+  if (!progress.includes(plannerClearKey(43))) {
+    const trueEnd = plannerTargets.find((item) => item.id === 'after_story_1740')
+    return {
+      mode: 'true' as const,
+      left: 0,
+      items: trueEnd ? [trueEnd] : [],
+    }
+  }
+  const explore = ['after_story_1860', 'fuuko_0850', 'tomoyo_0520', 'sunohara_0570']
+    .map((id) => plannerTargets.find((item) => item.id === id))
+    .filter((item): item is PlannerTarget => Boolean(item && !isCompleted(item, progress)))
+    .slice(0, 3)
+  return { mode: 'explore' as const, left: 0, items: explore }
+}

@@ -1380,6 +1380,10 @@ if (messageCatalogs.size === LANGS.length) {
     'web/src/route-sidebar.tsx',
     'web/src/chapter-header.tsx',
     'web/src/mobile-companion-bar.tsx',
+    'web/src/companion-tabs.tsx',
+    'web/src/companion-panel.tsx',
+    'web/src/progress-panel.tsx',
+    'web/src/offline-guide.tsx',
     ...fs
       .readdirSync(path.join(ROOT, 'web/src/routes'), { recursive: true })
       .map((entry) => 'web/src/routes/' + String(entry).replace(/\\/g, '/'))
