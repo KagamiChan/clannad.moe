@@ -384,8 +384,11 @@ try {
   // appear opens a drawer without waiting for a client-side data fetch.
   const input = page.getByRole('combobox', { name: '搜索攻略' })
   assert.deepEqual(searchIndexRequests, [], 'Guide startup keeps all search indexes lazy')
+  await page.locator('button.search').click()
   await input.fill('寻找范围的确定（一）')
   const firstResult = page.getByRole('option', { name: /寻找范围的确定（一）/ })
+  await firstResult.first().locator('.cvg-event-icon').first().waitFor()
+  await firstResult.first().locator('.cvg-route-icon').waitFor()
   await firstResult.first().click()
   await page.getByRole('heading', { name: '寻找范围的确定（一）', exact: true }).waitFor()
   await page.locator('.drawer header').getByText('寻找范围的确定', { exact: true }).waitFor()
@@ -429,6 +432,7 @@ try {
   await page.screenshot({ path: path.join(os.tmpdir(), 'cvg-ssr-chart.png') })
 
   // Search: case-insensitive, multi-term, cap and empty state.
+  await page.keyboard.press('/')
   await input.fill('true ending')
   await page.locator('.results > small').waitFor()
   assert.ok((await page.locator('.results [role=option]').count()) > 0, 'Case-insensitive search')
@@ -696,6 +700,9 @@ try {
   const mixedResult = page.getByRole('option', { name: /Massage her nose.*Fuko Ibuki.*April 30/ })
   await mixedResult.waitFor()
   assert.deepEqual(searchIndexRequests.slice(enSearchRequests), ['en'], 'Mixed query loads no alternate index')
+  await enSearch.dispatchEvent('keydown', { key: 'Enter', isComposing: true })
+  await enSearch.dispatchEvent('keydown', { key: 'Escape', isComposing: true })
+  assert.equal(await enSearch.inputValue(), '伊吹風子 massage her nose')
   await enSearch.press('ArrowDown')
   assert.equal(await mixedResult.getAttribute('aria-selected'), 'true')
   await enSearch.press('Escape')
@@ -720,6 +727,20 @@ try {
     assert.ok((await page.locator('.results [role=option]').count()) > 0, 'English search: ' + query)
     assert.match(await page.locator('.results').innerText(), new RegExp(expected))
   }
+  await enSearch.fill('Fuko')
+  const titles = page.locator('.results .result-text')
+  const rankedFirst = await titles.first().innerText()
+  await page.getByLabel('Sort results').selectOption('story')
+  assert.notEqual(await titles.first().innerText(), rankedFirst)
+  await page.getByLabel('Sort results').selectOption('relevance')
+  await page.getByRole('button', { name: 'Group by route' }).click()
+  assert.ok(await page.locator('.result-group').count() > 1)
+  await page.getByLabel('Card kind').selectOption('event')
+  assert.ok(await page.locator('.results [data-card-kind=event]').count() > 0)
+  assert.equal(await page.locator('.results [data-card-kind]:not([data-card-kind=event])').count(), 0)
+  await enSearch.press('Escape')
+  await enSearch.press('Escape')
+  await enSearch.waitFor({ state: 'hidden' })
   await setLang('ja')
   assert.match(await page.locator('.chapter h1').innerText(), /4月20日/)
   await page.locator('[data-node="apr20_0360"] .node-main').click()
@@ -727,6 +748,7 @@ try {
   await page.locator('[data-node=apr20_0360].visited').waitFor()
   assert.equal(await page.locator('.drawer input[type=checkbox]').count(), 0)
   await page.locator('.drawer .close').click()
+  await page.locator('button.search').click()
   const jaSearch = page.getByRole('combobox', { name: '攻略を検索' })
   for (const query of ['風子', '鼻を揉む']) {
     await jaSearch.fill(query)
@@ -1133,7 +1155,7 @@ try {
   const mobile = await page.evaluate(() => {
     const mast = document.querySelector<HTMLElement>('.site-header')
     const brand = document.querySelector<HTMLElement>('.brand')
-    const search = document.querySelector<HTMLInputElement>('.search input')
+    const search = document.querySelector<HTMLButtonElement>('button.search')
     const skip = document.querySelector<HTMLElement>('.skip-link')
     const zoomFit = [...document.querySelectorAll<HTMLElement>('.zoom button')].at(-1)
     if (!mast || !brand || !search || !skip) throw new Error('mobile controls missing')
@@ -1147,7 +1169,7 @@ try {
   })
   assert.match(mobile.mastBg, /^rgba?\(255, 255, 255/, 'Light translucent header surface')
   assert.equal(mobile.brandColor, 'rgb(27, 43, 58)', 'Deep twilight-slate brand ink')
-  assert.ok(mobile.searchWidth > 200, 'Mobile search field must be usable')
+  assert.ok(mobile.searchWidth > 200, 'Mobile search trigger must be usable')
   assert.ok(mobile.skip.top < 0, 'Skip link stays out of the layout until focused')
   assert.equal(mobile.zoomFit, '全图')
   await page.locator('.skip-link').focus()
@@ -1157,6 +1179,7 @@ try {
   await setLang('en')
   assert.equal(await page.locator('.zoom button').last().innerText(), 'Fit')
   assert.ok((await page.evaluate(() => document.documentElement.scrollWidth)) <= 320)
+  await page.locator('button.search').click()
   await page.getByRole('combobox', { name: 'Search the guide' }).fill('massage her nose')
   const narrowResults = page.locator('.results')
   await narrowResults.getByRole('option').first().waitFor()
@@ -1166,6 +1189,7 @@ try {
   await page.waitForURL('**/en/guide/fuuko?node=fuuko_0800')
   await assertCentered('fuuko_0800')
   await page.locator('.viewport').evaluate(el => { el.scrollTop = 0 })
+  await page.locator('button.search').click()
   await enSearch.fill('massage her nose')
   await narrowResults.getByRole('option').first().click()
   await assertCentered('fuuko_0800')
@@ -1267,7 +1291,7 @@ try {
         return rect.height === 44 && rect.top === document.querySelector('.site-header')!.getBoundingClientRect().bottom &&
           rect.bottom <= document.querySelector('.chapter')!.getBoundingClientRect().top &&
           (innerWidth < 960 || rect.bottom === 92) &&
-          ['.search input', '.spoiler-btn', '.guide-help-btn', '.companion-btn'].every(selector => {
+          ['button.search', '.spoiler-btn', '.guide-help-btn', '.companion-btn'].every(selector => {
             const box = bar.querySelector(selector)!.getBoundingClientRect()
             const fits = box.width > 0 && box.left >= right && box.right <= innerWidth &&
               box.top >= rect.top && box.bottom <= rect.bottom
@@ -1446,7 +1470,7 @@ try {
   assert.equal(await birth.innerText(), 'Birth arc')
 
   const probe = await browser.newPage({ viewport: { width: 1440, height: 1000 }, reducedMotion: 'reduce' })
-  const field = probe.locator('.search input')
+  const field = probe.locator('[role=dialog] input[role=combobox]')
   const options = probe.locator('.results [role=option]')
   const arcReading = probe.locator('.chapter-reading')
   const arcHeading = arcReading.locator('#after_story_1610 h2')
@@ -1467,6 +1491,7 @@ try {
       assert.equal(await probe.locator('.spoiler-banner').count(), revealed ? 0 : 1)
       assert.equal(await probe.locator('[data-node=after_story_1610] .node-main strong').innerText(), expected)
       assert.equal(await arcHeading.textContent(), expected)
+      await probe.locator('button.search').click()
       await field.fill(original)
       await options.locator('.result-text').filter({ hasText: expected }).first().waitFor()
       assert.equal(await options.first().locator('.result-text').textContent(), expected)
@@ -1475,13 +1500,17 @@ try {
         assert.ok(!(await options.allTextContents()).join(' ').includes(original))
       }
       await field.press('Escape')
+      await field.press('Escape')
     }
   }
+  await probe.locator('button.search').click()
   await field.fill('light orb')
   const protectedPreview = options.locator('.result-snippet').filter({ hasText: /Late Orb B/ })
   await protectedPreview.first().waitFor()
   assert.doesNotMatch((await options.allTextContents()).join(' '), /(?:Naoyuki|Fuko|Kouko)’s Light Orb|Ushio/)
   assert.equal(await options.locator('mark').first().evaluate(el => getComputedStyle(el).color), 'rgb(27, 43, 58)')
+  await probe.getByRole('button', { name: 'Group by route' }).click()
+  await probe.getByLabel('Sort results').selectOption('story')
   await field.fill('Ushio')
   await options.locator('.result-snippet').filter({ hasText: 'Name hidden for spoilers' }).first().waitFor()
   assert.doesNotMatch((await options.allTextContents()).join(' '), /Ushio|汐/)
@@ -1491,10 +1520,15 @@ try {
   }
   await field.press('ArrowDown')
   assert.ok(await field.getAttribute('aria-activedescendant'))
+  await field.press('Escape')
+  await field.press('Escape')
   await probe.locator('.lang select').selectOption('ja')
   await probe.waitForURL('**/ja/guide/after-story')
+  await probe.locator('button.search').click()
+  await field.fill('Master')
   await options.filter({ hasText: '風子マスター' }).first().waitFor()
   assert.equal(await field.getAttribute('aria-activedescendant'), null)
+  await field.press('Escape')
   await field.press('Escape')
   await probe.locator('.lang select').selectOption('en')
   await probe.waitForURL('**/en/guide/after-story')

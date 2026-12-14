@@ -20,7 +20,7 @@ import {
   resolveNodeLabel,
 } from '../web/src/choice-ref.ts'
 import { parseSelectTemplate, selectSegmentText } from '../web/src/comment-template.ts'
-import { createSearcher } from '../web/src/search-match.ts'
+import { createSearcher, visibleResults } from '../web/src/search-match.ts'
 import { searchLocales, type SearchDoc, type SearchIndex } from '../web/src/search-types.ts'
 import { generateSearchIndexes, serializeSearchIndex, validateSearchAliases } from './generate-search.ts'
 import {
@@ -481,6 +481,34 @@ test('neutral search finds both Fuko truth choices and favors the affirmative ch
   const explicitNegation = searchers.en("Don't tell her the truth")
   assert.equal(explicitNegation[0]?.nodeId, 'fuuko_0250')
   assert.ok(!explicitNegation.some(doc => doc.nodeId === 'fuuko_0240'))
+})
+
+test('search uses chart kinds, attributed events and chapter reading order', () => {
+  for (const lang of searchLocales) {
+    const { docs } = searchIndexes[lang]
+    const event = docs.findIndex(doc => doc.nodeId === 'tomoyo_0720')
+    const orb = docs.findIndex(doc => doc.nodeId === 'tomoyo_0940')
+    assert.equal(docs[event].kind, 'event')
+    assert.equal(docs[orb].kind, 'orb')
+    assert.ok(event < orb)
+    assert.ok(docs.find(doc => doc.nodeId === 'nagisa_0300')?.eventMarks?.includes('Graduation'))
+  }
+})
+
+test('Spotlight sorts and filters before capping and groups without losing relevance within routes', () => {
+  const matches = searchers.en('Fuko')
+  assert.ok(matches.length > 60)
+  const ranked = matches.slice(0, 60)
+  assert.deepEqual(visibleResults(matches, '', false, false).hits, ranked)
+  const story = visibleResults(matches, '', true, false)
+  assert.deepEqual(story.hits, [...matches].sort((a, b) => a.order - b.order).slice(0, 60))
+  const events = matches.filter(hit => hit.kind === 'event')
+  assert.ok(events.some(hit => !ranked.includes(hit)))
+  assert.deepEqual(visibleResults(matches, 'event', false, false), { total: events.length, hits: events.slice(0, 60) })
+  const routes = [...new Set(ranked.map(hit => hit.routeId))]
+  assert.ok(routes.length > 1)
+  assert.deepEqual(visibleResults(matches, '', false, true).hits,
+    routes.flatMap(route => ranked.filter(hit => hit.routeId === route)))
 })
 
 test('generated search preserves public card labels and is byte-for-byte deterministic', () => {

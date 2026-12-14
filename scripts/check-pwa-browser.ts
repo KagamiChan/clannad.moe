@@ -187,6 +187,7 @@ async function checkOfflineLocale(browser: Browser, url: string, entry: {
     assert.equal(first?.status(), 200)
     assert.equal(first?.fromServiceWorker(), true)
     await page.locator('.node').first().waitFor()
+    await page.getByRole('button', { name: search }).click()
     await page.getByRole('combobox', { name: search }).fill(query)
     await page.locator('.results [role=option]').first().waitFor()
     if (lang === 'en') {

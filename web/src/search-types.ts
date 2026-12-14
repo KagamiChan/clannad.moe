@@ -18,6 +18,7 @@ export type SearchDoc = {
   nodeId: string
   text: string
   kind: string
+  eventMarks?: string[]
   date?: string
   parent?: string
   fields?: SearchField[]
@@ -26,6 +27,7 @@ export type SearchDoc = {
 
 export type SearchSection = {
   title: string
+  routeId: string
   route: string
   routeTerms: string[]
 }
