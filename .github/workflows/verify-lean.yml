@@ -3,9 +3,9 @@ name: Verify Lean
 on:
   push:
     branches: [master]
-    paths: ["formal/**", "data/menus.json", "data/locales/*/menus.json", "data/sections/**", ".github/workflows/verify-lean.yml"]
+    paths: ["formal/**", "tools/*.py", "data/steam/**", "data/menus.json", "data/locales/*/menus.json", "data/sections/**", ".github/workflows/verify-lean.yml"]
   pull_request:
-    paths: ["formal/**", "data/menus.json", "data/locales/*/menus.json", "data/sections/**", ".github/workflows/verify-lean.yml"]
+    paths: ["formal/**", "tools/*.py", "data/steam/**", "data/menus.json", "data/locales/*/menus.json", "data/sections/**", ".github/workflows/verify-lean.yml"]
   workflow_dispatch:
 
 concurrency:
@@ -43,6 +43,10 @@ jobs:
         with:
           path: formal/.lake/build
           key: ${{ steps.lean-cache.outputs.cache-primary-key }}
+      - name: Verify public Steam models without game archives
+        run: |
+          python3 -B -m unittest discover -s ../tools -p 'test_steam*.py'
+          python3 -B ../tools/test_pak_search.py
       - run: lake env lean Axioms.lean
       - run: lake exe test-engine
       - id: strict
