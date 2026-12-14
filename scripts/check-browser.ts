@@ -1328,7 +1328,19 @@ try {
     ['ja', '攻略ガイド', '特殊イベント（14）'],
   ]) {
     const navPage = await browser.newPage({ reducedMotion: 'reduce' })
-    await navPage.goto(url + '/' + lang + '/staff')
+    let bannerLayout: { height: number; titleTop: number } | undefined
+    for (const path of ['timeline', 'buy', 'about', 'staff']) {
+      await navPage.goto(url + '/' + lang + '/' + path)
+      const layout = await navPage.locator('.editorial-banner').evaluate(async banner => {
+        await document.fonts.ready
+        return {
+          height: banner.getBoundingClientRect().height,
+          titleTop: banner.querySelector('h1')!.getBoundingClientRect().top,
+        }
+      })
+      bannerLayout ??= layout
+      assert.deepEqual(layout, bannerLayout, lang + '/' + path + ' matches the desktop timeline banner')
+    }
     await navPage.locator('.site-header select:enabled').waitFor()
     if (lang === 'en') {
       assert.ok(await navPage.locator('article em').first().evaluate(async title => {

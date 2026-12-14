@@ -59,26 +59,25 @@ export function TimelineList({
   })
 
   return (
-    <div className="release-timeline space-y-8">
-      <EditorialHeader title={title}>
-        <ToggleGroup
-          type="single"
-          variant="chip"
-          aria-label={m.ui_timeline_group({}, locale)}
-          className="gap-2 [@media(scripting:none)]:hidden"
-          value={filter}
-          onValueChange={value => {
-            const selected = filters.find(key => key === value)
-            if (selected) setFilter(selected)
-          }}
-        >
-          {filters.map(key => (
-            <ToggleGroupItem key={key} value={key} className="min-h-9 px-3 text-sm shadow-2xs">
-              {labels[key]}
-            </ToggleGroupItem>
-          ))}
-        </ToggleGroup>
-      </EditorialHeader>
+    <div className="release-timeline space-y-6">
+      <EditorialHeader title={title} />
+      <ToggleGroup
+        type="single"
+        variant="chip"
+        aria-label={m.ui_timeline_group({}, locale)}
+        className="gap-2 [@media(scripting:none)]:hidden"
+        value={filter}
+        onValueChange={value => {
+          const selected = filters.find(key => key === value)
+          if (selected) setFilter(selected)
+        }}
+      >
+        {filters.map(key => (
+          <ToggleGroupItem key={key} value={key} className="min-h-8 px-3 text-xs shadow-2xs">
+            {labels[key]}
+          </ToggleGroupItem>
+        ))}
+      </ToggleGroup>
       {eras.map(era => {
         const releases = visible.filter(({ date }) => date >= era.start && date.slice(0, 4) <= era.end)
         if (!releases.length) return null

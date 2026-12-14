@@ -616,7 +616,7 @@
   gap: 0.5rem;
 
   & a {
-    @apply inline-flex items-center rounded-full border border-[var(--border-soft)] bg-white px-3 py-1 text-xs font-medium text-[var(--ink-secondary)] no-underline shadow-2xs transition-colors;
+    @apply inline-flex min-h-8 items-center rounded-full border border-[var(--border-soft)] bg-white px-3 py-1 text-xs font-medium text-[var(--ink-secondary)] no-underline shadow-2xs transition-colors;
   }
 
   & a:hover {
@@ -624,10 +624,8 @@
     background: var(--accent-sky-soft);
     color: var(--accent-sky-deep);
   }
-}
 
-.editorial-banner:has(.staff-jumps) {
-  & + h2 { margin-top: 0; }
+  & + h2 { margin-top: 1.5rem; }
   & ~ h2 { scroll-margin-top: 6rem; }
 
   & ~ .editorial-table table {
