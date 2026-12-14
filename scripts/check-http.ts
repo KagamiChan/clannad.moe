@@ -367,7 +367,10 @@ try {
       const sha = footer.match(/\/commit\/([a-f0-9]{40})"/i)?.[1]
       assert.ok(sha)
       assert.match(footer, new RegExp('<code[^>]*>' + sha.slice(0, 7) + '</code>'))
-      assert.match(footer, /<time[^>]*datetime="(\d{4}-\d\d-\d\d)T(\d\d:\d\d)[^"]*"[^>]*>\1 \2 UTC<\/time>/i)
+      const stamp = footer.match(/<time[^>]*datetime="([^"]+)"[^>]*>([^<]+)<\/time>/i)
+      assert.ok(stamp)
+      const utc = new Date(stamp[1]!).toISOString()
+      assert.equal(stamp[2], utc.slice(0, 10) + ' ' + utc.slice(11, 16) + ' UTC')
       const guideLinks = html.split('href="' + path + '/guide/intro"').length - 1
       assert.equal(guideLinks, section === '/' || section === '/buy' ? 2 : 1, path + section + ' guide links')
       assert.doesNotMatch(html, /fonts\.googleapis\.com|fonts\.gstatic\.com/i, path + section + ' zero Google Fonts links')

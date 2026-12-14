@@ -78,6 +78,7 @@ export function SiteFooter({ lang, variant = 'default', className }: {
   className?: string
 }) {
   const locale = { locale: lang }
+  const alignment = variant === 'drawer' ? 'justify-start' : 'justify-center'
   const hash = <code className="font-mono tabular-nums">{shortSha}</code>
   return (
     <footer className={cn(
@@ -87,19 +88,23 @@ export function SiteFooter({ lang, variant = 'default', className }: {
       variant === 'drawer' && 'mt-auto shrink-0 flex-col px-2 pt-3 text-[11px] text-[var(--ink-muted)]',
       className,
     )}>
-      <div className="flex flex-wrap items-center justify-center gap-x-2 gap-y-1">
+      <div className={cn('flex flex-wrap items-center gap-x-2 gap-y-1', alignment)}>
         <LightOrbMark size={variant === 'default' ? 15 : 13} />
         <span className="font-light tracking-[0.2em] text-[var(--ink-primary)]">CLANNAD.MOE</span>
         <span aria-hidden="true">·</span>
         <span>{m.ui_site_footer({}, locale)}</span>
       </div>
-      <div className={cn('flex flex-wrap items-center justify-center gap-x-1.5 gap-y-1 [&_a:hover]:underline',
+      <div className={cn('flex flex-wrap items-center gap-x-1.5 gap-y-1 [&_a:hover]:underline', alignment,
         variant === 'default' && 'text-xs text-[var(--ink-secondary)]')}>
         <a href="https://github.com/KagamiChan/clannad.moe">GitHub</a>
         <span aria-hidden="true">·</span>
         {commitUrl ? <a href={commitUrl}>{hash}</a> : hash}
-        <span aria-hidden="true">·</span>
-        <time className="font-mono tabular-nums" dateTime={isoTime}>{displayTime}</time>
+        {displayTime && (
+          <>
+            <span aria-hidden="true">·</span>
+            <time className="font-mono tabular-nums" dateTime={isoTime}>{displayTime}</time>
+          </>
+        )}
       </div>
     </footer>
   )
