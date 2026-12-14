@@ -647,6 +647,29 @@ test('single-choice events move to children without leaving paths or empty footn
   }
 })
 
+function chapterLayout(name: string) {
+  const file = 'sections/' + name + '.json'
+  const neutral: NeutralSection = JSON.parse(fs.readFileSync(new URL('../data/' + file, import.meta.url), 'utf8'))
+  const { values } = readLocale<{ values: Record<string, string> }>('zh', file)
+  return computeLayout(presentChapter(localizeSection(neutral, values)).section)
+}
+
+test('After Story merges stay between their parents when they fork again', () => {
+  const { nodes, edges } = chapterLayout('after-story')
+  for (const id of ['after_story_1330', 'after_story_1770', 'after_story_1831']) {
+    const parents = edges.filter(e => e.to === id).map(e => nodes[e.from].x)
+    assert.ok(nodes[id].x >= Math.min(...parents) && nodes[id].x <= Math.max(...parents), id)
+  }
+})
+
+test('Fuko singleton rows without bypasses share a vertical spine', () => {
+  const { nodes, edges, layers } = chapterLayout('fuuko')
+  const cuts = layers.filter(({ layer, ids }) => ids.length === 1 &&
+    !edges.some(e => nodes[e.from].layer < layer && nodes[e.to].layer > layer))
+  assert.ok(cuts.length > 1)
+  assert.equal(new Set(cuts.map(({ ids }) => nodes[ids[0]].x)).size, 1)
+})
+
 test('layout contracts a hidden chain and preserves visible branches', () => {
   const ids = ['start', 'hidden1', 'hidden2', 'left', 'right']
   const section: Section = {
