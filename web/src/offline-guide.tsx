@@ -11,6 +11,7 @@ type State = {
 }
 
 export function OfflineGuide({ lang }: { lang: Lang }) {
+  if (!import.meta.env.PROD) return null
   return <OfflineStatus key={lang} lang={lang} />
 }
 
@@ -72,8 +73,6 @@ function OfflineStatus({ lang }: { lang: Lang }) {
       setState(old => ({ ...old, status: 'error' }))
     }
   }
-
-  if (!import.meta.env.PROD) return null
 
   const busy = state.status === 'busy' || state.status === 'loading'
   const copy = state.progress

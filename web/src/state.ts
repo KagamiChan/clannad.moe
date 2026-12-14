@@ -81,7 +81,7 @@ const historyStorage = storage<RunHistory>((v, fallback) => {
   return history
 })
 
-type SaveSync = { fileName: string; syncedAt: number; orbs: number; schoolClears: number }
+export type SaveSync = { fileName: string; syncedAt: number; orbs: number; schoolClears: number }
 const syncStorage = storage<SaveSync | null>((v) => {
   if (!record(v)) return null
   const { fileName, syncedAt, orbs, schoolClears } = v
@@ -94,12 +94,16 @@ const syncStorage = storage<SaveSync | null>((v) => {
 // Read after mount so SSR and hydration start from the same defaults.
 export const zoomAtom = atomWithStorage('clannad:zoom', 1, zoomStorage)
 const storedProgress = atomWithStorage<string[]>('clannad:progress', [], stringListStorage)
+// Another tab's storage event may still be queued when a write starts.
+export function latestProgress(current: string[]) {
+  return stringListStorage.getItem('clannad:progress', current)
+}
+
 export const progressAtom = atom(
   get => get(storedProgress),
   (get, set, update: string[] | ((current: string[]) => string[])) => {
-    // A storage event from another tab may still be queued when the player clicks.
     set(storedProgress, typeof update === 'function'
-      ? update(stringListStorage.getItem('clannad:progress', get(storedProgress))) : update)
+      ? update(latestProgress(get(storedProgress))) : update)
   },
 )
 export const spoilerShieldAtom = atomWithStorage<boolean>('clannad:spoilerShield', true, booleanStorage)
@@ -107,7 +111,6 @@ export const sidebarCollapsedAtom = atomWithStorage<boolean>('clannad:sidebarCol
 
 export type CompanionTab = 'plan' | 'progress'
 export const companionTabAtom = atom<CompanionTab>('plan')
-export const companionModuleAtom = atom<typeof import('./companion-panel')>()
 export const plannerReplayAtom = atom('')
 export type Panel = 'menu' | 'companion' | 'help' | 'reading' | null
 export const guidePanelAtom = atom<Panel>(null)
@@ -117,7 +120,3 @@ export const plannerOverlayAtom = atomWithStorage<boolean>('clannad:plannerOverl
 export const plannerHistoryAtom = atomWithStorage<RunHistory>('clannad:plannerHistory', {}, historyStorage)
 export const plannerChecklistAtom = atomWithStorage<string[]>('clannad:plannerChecklist', [], stringListStorage)
 export const lastSaveSyncAtom = atomWithStorage<SaveSync | null>('clannad:lastSaveSync', null, syncStorage)
-export const saveRequestSeqAtom = atom(0)
-export const saveReportAtom = atom<import('./companion-panel').LoadedSaveReport | null>(null)
-export const saveErrorAtom = atom(false)
-export const saveBusyAtom = atom(false)
