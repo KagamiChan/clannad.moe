@@ -1,6 +1,8 @@
 import type { MDXComponents, MDXContent } from 'mdx/types'
 import type { ComponentPropsWithoutRef } from 'react'
 import type { Lang } from '../i18n'
+import { Alert } from '../components/ui/alert'
+import { EditorialHeader } from './editorial-header'
 import { CreditLogos } from './credit-logos'
 import { EditionCard, RelatedReleases } from './edition-card'
 import { HomeHero } from './home-hero'
@@ -16,6 +18,8 @@ function ScrollableTable(props: ComponentPropsWithoutRef<'table'>) {
 
 export const mdxComponents = {
   table: ScrollableTable,
+  Alert,
+  EditorialHeader,
   CreditLogos,
   EditionCard,
   RelatedReleases,
@@ -35,8 +39,8 @@ export function ContentProse({
   if (variant === 'home') return <HomeHero lang={lang}>{content}</HomeHero>
 
   return (
-    <div className="bg-[linear-gradient(180deg,rgba(234,244,252,0.45)_0%,var(--bg-page)_200px)]">
-      <article className="site-prose mx-auto max-w-3xl px-4 py-9 sm:px-8 sm:py-14">
+    <div className="overflow-x-clip bg-[var(--bg-page)]">
+      <article className="site-prose mx-auto max-w-3xl px-4 pb-9 sm:px-8 sm:pb-14">
         {content}
       </article>
     </div>
