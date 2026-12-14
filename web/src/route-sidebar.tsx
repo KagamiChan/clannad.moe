@@ -6,6 +6,7 @@ import { Dialog, DialogContent, DialogTitle, DialogTrigger } from '@/components/
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { cn } from '@/lib/utils'
 import { LANG_KEY, coreValue, sectionTitle, m, type Lang } from './i18n'
+import { SiteFooter } from './SiteShell'
 import { RouteIcon } from './icons'
 import { manifest, sectionLink } from './manifest'
 import type { Panel } from './state'
@@ -49,6 +50,7 @@ export function MobileRouteMenu({ menu, ...navigation }: RouteNavigation & { men
           {m.ui_routes({}, locale)}
         </DialogTitle>
         <RouteLinks {...navigation} />
+        <SiteFooter lang={navigation.lang} variant="drawer" />
       </DialogContent>
     </Dialog>
   )
@@ -71,7 +73,7 @@ export function RouteSidebar({ rail, onToggle, ...navigation }: RouteNavigation 
   return (
     <aside ref={navRef}
       className={cn(
-        'nav relative flex flex-col gap-0.5 overflow-x-hidden overflow-y-auto border-r border-[var(--border-soft)] bg-[var(--bg-sidebar)] py-3.5 guide-compact:hidden',
+        'nav relative row-start-3 flex flex-col gap-0.5 overflow-x-hidden overflow-y-auto border-r border-[var(--border-soft)] bg-[var(--bg-sidebar)] py-3.5 guide-compact:hidden',
         collapsed ? 'items-center px-1.5' : 'px-2.5',
       )}
       aria-label={m.ui_routes({}, locale)}

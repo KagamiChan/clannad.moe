@@ -359,8 +359,20 @@ try {
       assert.ok(html.includes(copy), path + section + ' localized content')
       assert.match(html, /class="site-shell /, path + section + ' site shell')
       assert.doesNotMatch(html, /class="chart-shell /, path + section + ' guide workspace')
+      const footers = html.match(/<footer\b[^>]*>[\s\S]*?<\/footer>/g) ?? []
+      assert.equal(footers.length, 1)
+      const footer = footers[0]!
+      assert.doesNotMatch(footer, /href="\/[^/]+\/(guide\/intro|timeline|staff|buy|about)"/)
+      assert.ok(footer.includes('href="https://github.com/KagamiChan/clannad.moe">GitHub</a>'))
+      const sha = footer.match(/\/commit\/([a-f0-9]{40})"/i)?.[1]
+      assert.ok(sha)
+      assert.match(footer, new RegExp('<code[^>]*>' + sha.slice(0, 7) + '</code>'))
+      const stamp = footer.match(/<time[^>]*datetime="([^"]+)"[^>]*>([^<]+)<\/time>/i)
+      assert.ok(stamp)
+      const utc = new Date(stamp[1]!).toISOString()
+      assert.equal(stamp[2], utc.slice(0, 10) + ' ' + utc.slice(11, 16) + ' UTC')
       const guideLinks = html.split('href="' + path + '/guide/intro"').length - 1
-      assert.equal(guideLinks, section === '/' || section === '/buy' ? 3 : 2, path + section + ' guide links')
+      assert.equal(guideLinks, section === '/' || section === '/buy' ? 2 : 1, path + section + ' guide links')
       assert.doesNotMatch(html, /fonts\.googleapis\.com|fonts\.gstatic\.com/i, path + section + ' zero Google Fonts links')
       assert.match(html, /href="[^"]*plex-sans[^"]*\.css"/, path + section + ' self-hosted IBM Plex Sans CSS')
       if (prefix === 'zh') {
@@ -374,6 +386,7 @@ try {
       }
       if (section === '/') {
         assert.doesNotMatch(html, /spoiler-callout|6751983|Lean 4/)
+        assert.doesNotMatch(html, /Visual Art(?:'|&apos;|&#x27;|&#39;)s \/ Key · 2004/)
         assert.match(html, /class="home-hero-backdrop /)
         assert.ok(html.includes('href="' + path + '/timeline"'), path + '/ timeline entry link')
         assert.ok(html.includes('href="' + path + '/buy"'), path + '/ buy entry link')
@@ -415,7 +428,7 @@ try {
       }
       if (section === '/about') {
         assert.doesNotMatch(html, /\*\*/, path + ' rendered About emphasis')
-        assert.doesNotMatch(html, /<aside|<code|href="(?:mailto:|http:\/\/)/)
+        assert.doesNotMatch(html.replace(footer, ''), /<aside|<code|href="(?:mailto:|http:\/\/)/)
         assert.match(html, /<figcaption/)
         assert.match(html, /class="credit-logos /)
         assert.match(html, /<table/)

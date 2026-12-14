@@ -1374,6 +1374,8 @@ if (messageCatalogs.size === LANGS.length) {
   // catalogs. Scan the current Guide and route modules, not the retired entry.
   const uiSources = [
     'web/src/i18n.ts',
+    'web/src/build-info.ts',
+    'web/src/SiteShell.tsx',
     'web/src/chart.tsx',
     'web/src/chart-minimap.tsx',
     'web/src/chart-zoom-controls.tsx',

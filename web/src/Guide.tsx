@@ -19,7 +19,7 @@ import {
 } from '@tanstack/react-router'
 import { SideSheet } from '@/components/ui/sheet'
 import { cn, isImeKey } from '@/lib/utils'
-import { SiteHeader, SkipLink } from './SiteShell'
+import { SiteFooter, SiteHeader, SkipLink } from './SiteShell'
 import type { Section, GraphNode } from './types'
 import type { ChapterContent } from './chapter-types'
 import type { Chart } from './chart'
@@ -368,7 +368,7 @@ export function Guide({
   return (
     <div
       className={cn(
-        'app grid h-dvh grid-rows-[auto_44px_minmax(0,1fr)] guide-compact:grid-cols-[minmax(0,1fr)_auto]',
+        'app grid h-dvh grid-rows-[auto_44px_minmax(0,1fr)] guide-wide:grid-rows-[auto_44px_minmax(0,1fr)_auto] guide-compact:grid-cols-[minmax(0,1fr)_auto]',
         effectiveSidebarCollapsed
           ? 'grid-cols-[52px_minmax(0,1fr)_auto]'
           : 'grid-cols-[272px_minmax(0,1fr)_auto]',
@@ -399,7 +399,7 @@ export function Guide({
         />
       )}
 
-      <main className="book flex min-h-0 min-w-0 flex-col" id="main">
+      <main className="book row-start-3 flex min-h-0 min-w-0 flex-col" id="main">
         <ChapterHeader
           heading={chapterHeading ?? m.ui_intro({}, locale)}
           eyebrow={chapterEyebrow}
@@ -511,6 +511,7 @@ export function Guide({
         </SideSheet>
       )}
 
+      <SiteFooter lang={lang} variant="compact" className="hidden guide-wide:flex" />
     </div>
   )
 }
