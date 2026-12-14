@@ -703,6 +703,8 @@ try {
   await page.locator('.drawer .close').click()
   const enSearch = page.getByRole('combobox', { name: 'Search the guide' })
   const enSearchRequests = searchIndexRequests.length
+  await page.locator('body').dispatchEvent('keydown', { key: 'k', ctrlKey: true, keyCode: 229 })
+  assert.equal(await enSearch.count(), 0)
   await page.keyboard.press('Control+k')
   assert.equal(await enSearch.evaluate(input => input === document.activeElement), true)
   await enSearch.fill('伊吹風子 massage her nose')
@@ -711,6 +713,9 @@ try {
   assert.deepEqual(searchIndexRequests.slice(enSearchRequests), ['en'], 'Mixed query loads no alternate index')
   await enSearch.dispatchEvent('keydown', { key: 'Enter', isComposing: true })
   await enSearch.dispatchEvent('keydown', { key: 'Escape', isComposing: true })
+  // WebKit can report the IME confirmation after compositionend.
+  await enSearch.dispatchEvent('keydown', { key: 'Enter', isComposing: false, keyCode: 229 })
+  await enSearch.dispatchEvent('keydown', { key: 'Escape', isComposing: false, keyCode: 229 })
   assert.equal(await enSearch.inputValue(), '伊吹風子 massage her nose')
   await enSearch.press('ArrowDown')
   assert.equal(await mixedResult.getAttribute('aria-selected'), 'true')
@@ -835,6 +840,7 @@ try {
   await page.locator('.drawer .close').click()
   await page.locator('.sidebar-collapse-btn').click()
   await page.locator('.rail-public-btn').click()
+  await page.locator('.rail-public-popover a').first().and(page.locator(':focus')).waitFor()
   const popover = await page.locator('.rail-public-popover').boundingBox()
   const heading = await page.locator('.chapter h1').boundingBox()
   assert.ok(popover && heading && popover.y >= heading.y + heading.height)
@@ -892,6 +898,20 @@ try {
   await page.locator('.chapter-reading[open] #apr18_0310:focus').waitFor()
   await page.locator('.chapter-reading header button').click()
   await page.locator('.chapter-reading:not([open])').waitFor()
+  // Simulate native find-in-page expansion without a summary click.
+  const chapterReading = page.locator('details.chapter-reading')
+  await chapterReading.evaluate((panel: HTMLDetailsElement) => new Promise<void>(resolve => {
+    panel.addEventListener('toggle', () => resolve(), { once: true })
+    panel.open = true
+  }))
+  await page.keyboard.press('Escape')
+  await page.locator('.chapter-reading:not([open])').waitFor()
+  await chapterReading.evaluate((panel: HTMLDetailsElement) => {
+    panel.open = true
+    // Close before the queued native toggle reaches React.
+    panel.querySelector<HTMLButtonElement>('header button')!.click()
+  })
+  await page.locator('.chapter-reading:not([open]) summary:focus').waitFor()
   await page.setViewportSize({ width: 1440, height: 900 })
 
   // P49 live menu, retry and exit outcomes.
@@ -1162,6 +1182,7 @@ try {
   await page.goto(url + '/en/guide/fuuko#fuuko_0800')
   await page.waitForURL('**/en/guide/fuuko?node=fuuko_0800')
   await assertCentered('fuuko_0800')
+  await page.locator('.chapter-reading:not([open])').waitFor()
   await page.locator('.chapter-reading summary').click()
   await page.locator('.chapter-reading #fuuko_0800 a[data-chart]').click()
   await assertCentered('fuuko_0800')

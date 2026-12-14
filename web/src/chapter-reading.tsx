@@ -60,6 +60,10 @@ export function ChapterReading({ chapter, spoilerShield, open, maskTitle, badgeL
   }
   return (
     <details className="chapter-reading group" ref={details} open={open}
+      onToggle={event => {
+        // Find in page can expand the panel without activating its summary.
+        if (event.currentTarget.open !== open) onToggle(event.currentTarget.open)
+      }}
       onClick={event => {
         if (event.defaultPrevented || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
         const link = (event.target as Element).closest('a')
@@ -75,10 +79,7 @@ export function ChapterReading({ chapter, spoilerShield, open, maskTitle, badgeL
         } else onJump(sectionId, id)
       }}
     >
-      <summary onClick={event => {
-        event.preventDefault()
-        onToggle(!open)
-      }} title={m.ui_chapter_reading({}, { locale: lang })}
+      <summary title={m.ui_chapter_reading({}, { locale: lang })}
         className="flex h-8 cursor-pointer list-none items-center gap-1 rounded-lg border border-[var(--border-soft)] bg-white px-2 text-xs font-medium group-open:bg-sky-100">
         <BookText size={16} aria-hidden="true" />
         <span className="reading-label">{m.ui_chapter_reading({}, { locale: lang })}</span>
@@ -88,8 +89,9 @@ export function ChapterReading({ chapter, spoilerShield, open, maskTitle, badgeL
           <strong className="truncate">{route === title ? title : route + ' · ' + title}</strong>
           <button className="grid size-9 shrink-0 place-items-center rounded-lg border" aria-label={m.ui_close({}, { locale: lang })}
             onClick={() => {
-              onToggle(false)
-              details.current?.querySelector('summary')?.focus()
+              const panel = details.current!
+              panel.open = false
+              panel.querySelector('summary')?.focus()
             }}>
             <X size={18} />
           </button>

@@ -2,6 +2,7 @@ import { NativeSelect } from '@/components/ui/native-select'
 import { Fragment, useEffect, useId, useMemo, useRef, useState, type KeyboardEvent } from 'react'
 import { Layers, Search, X } from 'lucide-react'
 import { Dialog, DialogContent, DialogTitle, DialogTrigger } from '@/components/ui/dialog'
+import { isImeKey } from '@/lib/utils'
 import { isSpoilerMaskedTitle, maskNodeTitle } from './ending-meta'
 import { CardKindPill } from './flowchart-node-card'
 import { EventIcon, RouteIcon } from './icons'
@@ -85,7 +86,7 @@ function SearchPanel({ lang, spoilerShield, onJump }: Omit<Props, 'open' | 'onOp
     resetSelection()
   }
   function navigate(event: KeyboardEvent<HTMLInputElement>) {
-    if (event.nativeEvent.isComposing || !hits.length) return
+    if (isImeKey(event.nativeEvent) || !hits.length) return
     if (event.key === 'Enter') {
       const result = hits[active] ?? hits[0]
       onJump(result.sectionId, result.nodeId)
@@ -108,7 +109,7 @@ function SearchPanel({ lang, spoilerShield, onJump }: Omit<Props, 'open' | 'onOp
         input.current?.focus()
       }}
       onEscapeKeyDown={event => {
-        if (event.isComposing) {
+        if (isImeKey(event)) {
           event.preventDefault()
         } else if (query) {
           event.preventDefault()

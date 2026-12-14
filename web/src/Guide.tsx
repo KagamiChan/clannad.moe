@@ -34,7 +34,7 @@ import {
 } from '@tanstack/react-router'
 import { Button } from '@/components/ui/button'
 import { SideSheet } from '@/components/ui/sheet'
-import { cn } from '@/lib/utils'
+import { cn, isImeKey } from '@/lib/utils'
 import { Dialog, DialogContent, DialogTitle, DialogTrigger } from '@/components/ui/dialog'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { SiteHeader, SkipLink } from './SiteShell'
@@ -471,7 +471,7 @@ export function Guide({
 
   useEffect(() => {
     const key = (e: globalThis.KeyboardEvent) => {
-      if (e.isComposing || e.defaultPrevented || searchOpen || guideOpen) return
+      if (isImeKey(e) || e.defaultPrevented || searchOpen || guideOpen) return
       const editing = e.target instanceof HTMLElement &&
         (e.target.isContentEditable || e.target.matches('input, textarea, select'))
       const slash = e.key === '/' && !editing && !e.metaKey && !e.ctrlKey && !e.altKey
@@ -622,6 +622,13 @@ export function Guide({
                   align="start"
                   sideOffset={10}
                   collisionPadding={8}
+                  onOpenAutoFocus={event => {
+                    const firstDay = (event.currentTarget as HTMLElement).querySelector('a')
+                    if (firstDay) {
+                      event.preventDefault()
+                      firstDay.focus({ preventScroll: true })
+                    }
+                  }}
                   className="rail-public-popover w-[200px]"
                   role="dialog"
                   aria-label={lookup(r.labelId, r.label)}
