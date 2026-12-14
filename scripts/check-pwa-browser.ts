@@ -33,7 +33,7 @@ export async function saveOfflineGuide(page: Page, label: string) {
   await page.waitForFunction(() => !!navigator.serviceWorker.controller)
   await openCompanionTab(page, 'progress')
   await section.getByRole('button', { name: label, exact: true }).click()
-  await page.locator('.offline-guide progress').waitFor({ state: 'attached' })
+  await page.locator('.offline-guide').getByRole('progressbar').waitFor({ state: 'attached' })
   await page.locator('.offline-guide[data-saved=true][data-offline-state=available]').waitFor({ timeout: 120_000 })
   await page.locator('.drawer .close').click()
 }

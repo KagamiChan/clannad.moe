@@ -1,3 +1,9 @@
+import { Alert, AlertTitle } from '@/components/ui/alert'
+import { Badge } from '@/components/ui/badge'
+import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
+import { Input } from '@/components/ui/input'
+import { Toggle } from '@/components/ui/toggle'
+import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import { DisclosureCard } from '@/components/ui/disclosure'
 import { Link } from '@tanstack/react-router'
 import {
@@ -9,6 +15,7 @@ import {
   EyeOff,
   ListChecks,
   LockKeyhole,
+  Search,
   Sparkles,
 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
@@ -31,6 +38,8 @@ import {
 import plannerData from 'virtual:guide-planner-data.js'
 
 export * as domain from './planner-domain'
+
+const targetRow = 'flex w-full items-center justify-between gap-2 rounded-xl border border-[var(--border-soft)] bg-white px-2.5 py-2 text-left transition-colors hover:border-[var(--accent-sky-border)] hover:bg-[var(--accent-sky-soft)]/30 hover:shadow-xs'
 
 const selectClass = 'w-full min-w-0'
 
@@ -55,29 +64,26 @@ const eventMarks: Record<string, string> = {
 function TargetBadge({ target: { kind, id }, lang }: { target: PlannerTarget; lang: Lang }) {
   const locale = { locale: lang }
   if (kind === 'orb') {
-    return <LightOrbMark size={18} className="shrink-0" />
+    return <Badge variant="gold" className="shrink-0 p-0.5"><LightOrbMark size={16} /></Badge>
   }
   if (kind === 'event') {
     const mark = eventMarks[id]
     return (
-      <span role="img" aria-label={m.ui_plan_event({}, locale)} className="inline-flex shrink-0 items-center justify-center rounded-md border border-[#bdd9f0] bg-[#eaf4fc] p-0.5 text-[#1b5386]">
+      <Badge variant="sky" role="img" aria-label={m.ui_plan_event({}, locale)} className="shrink-0 p-0.5">
         {mark ? <EventIcon mark={mark} size={16} /> : <Sparkles size={13} aria-hidden="true" />}
-      </span>
+      </Badge>
     )
   }
-  const [label, colors] = ({
-    true: [m.ui_companion_badge_true, 'border-[#e7cb85] bg-[#fdf3d7] text-[#8a580e]'],
-    good: [m.ui_companion_badge_good, 'border-[#aad7be] bg-[#e9f8ef] text-[#1c643e]'],
-    bad: [m.ui_companion_badge_bad, 'border-[#efc4cf] bg-[#fff1f4] text-[#9c2a46]'],
-    ending: [m.ui_companion_badge_ending, 'border-[var(--border-soft)] bg-[#f3f6fa] text-[var(--ink-secondary)]'],
-  } as const)[kind]
+  const label = {
+    true: m.ui_companion_badge_true,
+    good: m.ui_companion_badge_good,
+    bad: m.ui_companion_badge_bad,
+    ending: m.ui_companion_badge_ending,
+  }[kind]
   return (
-    <span className={cn(
-      'inline-flex shrink-0 items-center rounded-md border px-1.5 py-px text-[10px] font-bold tracking-wide',
-      colors,
-    )}>
+    <Badge variant={kind === 'bad' ? 'sakura' : 'sky'} className="shrink-0 px-1.5 text-[10px] font-semibold">
       {label({}, locale)}
-    </span>
+    </Badge>
   )
 }
 
@@ -99,6 +105,8 @@ export function PlannerTab({ model, planner, picker, onTabChange }: PlannerTabPr
 type PickerProps = Pick<PlannerTabProps, 'model' | 'picker'> & {
   school: PlannerControls['history']['school']
 }
+
+const filters = ['all', 'good', 'bad', 'incomplete'] as const
 
 function TargetPicker({ model, picker, school }: PickerProps) {
   const { lang, choose, displayTitle, chapterTitle, progress } = model
@@ -146,46 +154,46 @@ function TargetPicker({ model, picker, school }: PickerProps) {
   return (
     <>
       <div className="space-y-2">
-        <div className="flex flex-wrap gap-1">
-          {targetGroups.map((key) => (
-            <Button
-              key={key}
-              variant={group === key ? 'default' : 'outline'}
-              size="sm"
-              type="button"
-              className="h-7 px-2 text-xs"
-              aria-pressed={group === key}
-              onClick={() => {
-                if (group !== key) {
-                  choose('', key)
-                }
-              }}
-            >
-              {categoryTitles[key]}
-            </Button>
+        {/* Multiple mode keeps button semantics. The controlled value always contains one selection. */}
+        <ToggleGroup
+          type="multiple"
+          variant="segmented"
+          aria-label={m.ui_plan_pick({}, locale)}
+          value={[group]}
+          onValueChange={values => {
+            const next = targetGroups.find(key => key !== group && values.includes(key))
+            if (next) choose('', next)
+          }}
+        >
+          {targetGroups.map(key => (
+            <ToggleGroupItem key={key} value={key}>{categoryTitles[key]}</ToggleGroupItem>
           ))}
+        </ToggleGroup>
+        <div className="relative">
+          <Search size={15} aria-hidden="true" className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-muted-foreground" />
+          <Input
+            type="search"
+            data-plan-target
+            value={query}
+            aria-label={m.ui_plan_search({}, locale)}
+            placeholder={m.ui_plan_search({}, locale)}
+            className="pl-9"
+            onChange={event => setQuery(event.target.value)}
+          />
         </div>
-        <input
-          type="search"
-          data-plan-target
-          value={query}
+        <ToggleGroup
+          type="multiple"
           aria-label={m.ui_plan_search({}, locale)}
-          placeholder={m.ui_plan_search({}, locale)}
-          className="w-full rounded-lg border border-[var(--border-strong)] bg-white px-3 py-1.5 text-base"
-          onChange={(event) => setQuery(event.target.value)}
-        />
-        <div className="flex flex-wrap gap-1">
-          {(['all', 'good', 'bad', 'incomplete'] as const).map(
-            (key) =>
+          value={[filter]}
+          onValueChange={values => {
+            const next = filters.find(key => key !== filter && values.includes(key))
+            if (next) setFilter(next)
+          }}
+        >
+          {filters.map(
+            key =>
               (group === 'ending' || key === 'all' || key === 'incomplete') && (
-                <button
-                  type="button"
-                  key={key}
-                  data-plan-filter={key}
-                  aria-pressed={filter === key}
-                  onClick={() => setFilter(key)}
-                  className="rounded-full border px-2 py-1 text-xs aria-pressed:border-sky-300 aria-pressed:bg-sky-50 aria-pressed:text-sky-900"
-                >
+                <ToggleGroupItem key={key} value={key} data-plan-filter={key}>
                   {key === 'all'
                     ? m.ui_plan_all({}, locale)
                     : key === 'incomplete'
@@ -193,18 +201,18 @@ function TargetPicker({ model, picker, school }: PickerProps) {
                       : key === 'good'
                         ? m.ui_plan_filter_positive({}, locale)
                         : m.ui_plan_filter_bad({}, locale)}
-                </button>
+                </ToggleGroupItem>
               ),
           )}
-        </div>
+        </ToggleGroup>
       </div>
       {!visibleTargets.length && (
         <p role="status">{m.ui_plan_no_results({}, locale)}</p>
       )}
       {idle && model.orbCount < 13 && orbTargets.every(isTargetCompleted) && (
-        <p role="status" className="rounded-lg bg-amber-50 p-2 text-amber-900">
+        <Alert variant="warm">
           {m.ui_plan_mismatch({}, locale)}
-        </p>
+        </Alert>
       )}
       {idle && <SmartRecommendations model={model} school={school} />}
       <div className="space-y-3" data-target-picker={group}>
@@ -233,7 +241,7 @@ function TargetPicker({ model, picker, school }: PickerProps) {
                       }
                       data-pick-target={item.id}
                       onClick={() => choose(item.id)}
-                      className="flex w-full items-center justify-between gap-2 rounded-lg border border-[var(--border-soft)] bg-white px-2.5 py-1.5 text-left transition-colors hover:border-[var(--accent-sky-border)] hover:bg-[#f6fafe]"
+                      className={targetRow}
                     >
                       <span className="min-w-0 flex-1">
                         <span className="flex items-center gap-1.5">
@@ -249,13 +257,9 @@ function TargetPicker({ model, picker, school }: PickerProps) {
                         )}
                       </span>
                       {done && (
-                        <Check
-                          size={14}
-                          strokeWidth={2.5}
-                          role="img"
-                          className="mt-0.5 shrink-0 text-[#2b7a52]"
-                          aria-label={m.ui_plan_collected({}, locale)}
-                        />
+                        <Badge variant="leaf" className="p-1">
+                          <Check size={13} role="img" aria-label={m.ui_plan_collected({}, locale)} />
+                        </Badge>
                       )}
                     </button>
                   )
@@ -279,39 +283,25 @@ function SmartRecommendations({ model, school }: Omit<PickerProps, 'picker'>) {
       : null
   }
   return (
-    <section
-      className={cn(
-        'space-y-2 rounded-xl border p-3',
-        smartRecommendations.mode === 'true'
-          ? 'border-[#e7cb85] bg-[linear-gradient(135deg,#fffcf0_0%,#fdf3d7_100%)]'
-          : 'border-[var(--accent-sky-border)]/75 bg-[#f5fafe]',
-      )}
-      data-smart-next={smartRecommendations.mode}
-    >
-      <h3 className="m-0 flex items-start gap-1.5 text-xs font-semibold text-[var(--ink-primary)] [&>svg]:mt-0.5 [&>svg]:shrink-0">
-        <Sparkles
-          size={13}
-          className={
-            smartRecommendations.mode === 'true'
-              ? 'text-[#b57312]'
-              : 'text-[var(--accent-sky)]'
-          }
-          aria-hidden="true"
-        />
-        <span>
-          {smartRecommendations.mode === 'school'
-            ? m.ui_companion_next_school(
-                { left: smartRecommendations.left },
-                locale,
-              )
-            : smartRecommendations.mode === 'orbs'
-              ? m.ui_companion_next_orbs({}, locale)
-              : smartRecommendations.mode === 'true'
-                ? m.ui_companion_next_true({}, locale)
-                : m.ui_companion_next_explore({}, locale)}
-        </span>
-      </h3>
-      <div className="grid gap-1.5">
+    <Card variant="muted" data-smart-next={smartRecommendations.mode}>
+      <CardHeader className="pb-2">
+        <CardTitle className="flex items-start gap-1.5 text-balance text-xs text-[var(--accent-sky-deep)]">
+          <Sparkles size={14} className="mt-0.5 shrink-0" aria-hidden="true" />
+          <span>
+            {smartRecommendations.mode === 'school'
+              ? m.ui_companion_next_school(
+                  { left: smartRecommendations.left },
+                  locale,
+                )
+              : smartRecommendations.mode === 'orbs'
+                ? m.ui_companion_next_orbs({}, locale)
+                : smartRecommendations.mode === 'true'
+                  ? m.ui_companion_next_true({}, locale)
+                  : m.ui_companion_next_explore({}, locale)}
+          </span>
+        </CardTitle>
+      </CardHeader>
+      <CardContent className="grid gap-1.5">
         {smartRecommendations.items[0]?.id === plannerClears[32] && (
           <p className="m-0 text-xs">{m.ui_plan_wish({}, locale)}</p>
         )}
@@ -324,12 +314,7 @@ function SmartRecommendations({ model, school }: Omit<PickerProps, 'picker'>) {
               type="button"
               data-recommend-target={item.id}
               onClick={() => choose(item.id)}
-              className={cn(
-                'flex w-full items-center justify-between gap-2 rounded-lg border px-2.5 py-2 text-left transition-colors',
-                isTrue
-                  ? 'border-[#dfb355] bg-white/90 font-semibold text-[#7a4b09] hover:bg-white'
-                  : 'border-[var(--border-soft)] bg-white text-[var(--ink-primary)] hover:border-[var(--accent-sky)] hover:bg-[var(--accent-sky-soft)]/50',
-              )}
+              className={targetRow}
             >
               <span className="flex min-w-0 items-center gap-2">
                 <RouteIcon routeId={routeId} size={16} className="shrink-0" />
@@ -349,8 +334,8 @@ function SmartRecommendations({ model, school }: Omit<PickerProps, 'picker'>) {
             </button>
           )
         })}
-      </div>
-    </section>
+      </CardContent>
+    </Card>
   )
 }
 
@@ -508,7 +493,7 @@ function ActivePlanView({ model, planner, chosen, activePlan, onTabChange }: Act
   return (
     <>
       {/* Target summary strip */}
-      <div className="rounded-xl border border-[var(--border-soft)] bg-[#f8fbfe] p-2.5 guide-mobile:py-1">
+      <Card variant="muted" className="p-2.5 guide-mobile:py-1">
         <div className="flex items-start justify-between gap-2">
           <div className="min-w-0 flex-1">
             <div className="flex flex-wrap items-center gap-1.5">
@@ -541,42 +526,26 @@ function ActivePlanView({ model, planner, chosen, activePlan, onTabChange }: Act
           </button>
         )}
         {!effectiveAchieved && activePlan.overlay && (
-          <button
-            type="button"
+          <Toggle
             data-planner-overlay-toggle
-            aria-pressed={overlay}
-            className={cn(
-              'mt-2 flex w-full cursor-pointer items-center justify-center gap-2 rounded-lg border px-2.5 py-2 text-xs font-semibold transition-colors',
-              overlay
-                ? 'border-[#8fc9ab] bg-[#ebf8f1] text-[#1b5a3c] hover:bg-[#ddf2e6]'
-                : 'border-[var(--border-strong)] bg-white text-[var(--ink-secondary)] hover:border-[#8fc9ab]',
-            )}
-            onClick={() => onOverlay(!overlay)}
+            pressed={overlay}
+            className="mt-2 w-full rounded-lg font-semibold"
+            onPressedChange={onOverlay}
           >
             {overlay ? <Eye size={15} aria-hidden="true" /> : <EyeOff size={15} aria-hidden="true" />}
             {(overlay ? m.ui_plan_overlay_shown : m.ui_plan_overlay)({}, locale)}
-          </button>
+          </Toggle>
         )}
         {targetMeta?.spoilerNote && !spoilerShield && (
           <p className="mt-1.5 mb-0 rounded-lg border border-[var(--border-soft)] bg-white px-2.5 py-1.5 text-[0.76rem] leading-relaxed text-[var(--ink-secondary)]">
             {targetMeta.spoilerNote}
           </p>
         )}
-      </div>
+      </Card>
 
-      {/* Status banner */}
-      <div
-        role="status"
-        className={cn(
-          'flex items-center gap-2 rounded-xl px-3 py-2 text-[0.82rem] font-semibold guide-mobile:px-2 guide-mobile:py-1 guide-mobile:text-xs',
-          effectiveAchieved
-            ? 'bg-emerald-50 text-emerald-900'
-            : ready
-              ? 'bg-sky-50 text-sky-900'
-              : conditional
-                ? 'bg-sky-50 text-sky-900'
-                : 'bg-amber-50 text-amber-900',
-        )}
+      <Alert
+        variant={effectiveAchieved ? 'success' : ready || conditional ? 'info' : 'warm'}
+        className="flex items-center gap-2 text-[0.82rem] font-semibold guide-mobile:py-1 guide-mobile:text-xs"
       >
         <StatusIcon size={16} className="shrink-0" aria-hidden="true" />
         <span className="min-w-0 flex-1">{statusText}</span>
@@ -592,7 +561,7 @@ function ActivePlanView({ model, planner, chosen, activePlan, onTabChange }: Act
             )}
           </button>
         )}
-      </div>
+      </Alert>
 
       {!effectiveAchieved &&
         (activePlan.status !== 'blocked' ||
@@ -642,14 +611,14 @@ function ActivePlanView({ model, planner, chosen, activePlan, onTabChange }: Act
 
       {/* Missing prerequisites */}
       {unlock && (
-        <section data-plan-unlock className="space-y-2 rounded-xl border border-[#e7cb85] bg-[#fffcf2] p-3 text-xs">
-          <h3 className="m-0 font-semibold">{m.ui_plan_unlock_title({ done: schoolClearsCount }, locale)}</h3>
+        <Alert variant="warm" role="group" data-plan-unlock className="space-y-2">
+          <AlertTitle>{m.ui_plan_unlock_title({ done: schoolClearsCount }, locale)}</AlertTitle>
           <Button type="button" size="sm" className="h-auto w-full whitespace-normal py-2 text-xs" onClick={() => markSchool(true)}>
             {m.ui_plan_unlock_after_story({}, locale)}
           </Button>
           <details>
             <summary className="cursor-pointer py-1 font-medium">{m.ui_plan_remaining({}, locale)}</summary>
-            <ul className="divide-y divide-amber-200/70">
+            <ul className="divide-y divide-[var(--accent-gold-border)]/70">
               {schoolOrder.filter(flag => !progress.includes(plannerClearKey(flag))).map(flag => {
                 const id = plannerClears[flag]
                 return <li key={flag} className="flex items-center justify-between gap-2 py-2">
@@ -659,11 +628,11 @@ function ActivePlanView({ model, planner, chosen, activePlan, onTabChange }: Act
               })}
             </ul>
           </details>
-        </section>
+        </Alert>
       )}
       {!effectiveAchieved && otherRequirements.length > 0 && (
         <ul
-          className="divide-y divide-amber-200/70 rounded-xl border border-[#e7cb85] bg-[#fffcf2] px-3 py-1 text-xs"
+          className="divide-y divide-[var(--accent-gold-border)]/70 rounded-xl border border-[var(--accent-gold-border)] bg-[var(--accent-gold-soft)]/40 px-3 py-1 text-xs"
           aria-label={m.ui_plan_blocked({}, locale)}
         >
           {otherRequirements.map((gate) => (
@@ -684,7 +653,7 @@ function ActivePlanView({ model, planner, chosen, activePlan, onTabChange }: Act
               key={scope + key}
               type="button"
               data-answer={key}
-              className="rounded-lg bg-sky-50 px-2 py-1 text-left text-xs text-sky-900"
+              className="rounded-lg bg-[var(--accent-sky-soft)] px-2 py-1 text-left text-xs text-[var(--accent-sky-deep)]"
               onClick={() => {
                 const remaining = { ...history[scope] }
                 delete remaining[key]
@@ -770,7 +739,7 @@ function HistoryQuestions({ model, planner, questions, showReplay }: PlanDetails
     return (
       <label className="block space-y-1" key={scope + ':' + key}>
         <span className="block font-semibold [overflow-wrap:anywhere]">{displayTitle(key)}</span>
-        {required && <small className="block text-emerald-800">
+        {required && <small className="block text-[var(--accent-leaf)]">
           {m.ui_plan_critical({}, locale)} · {needed.join(' / ')}
         </small>}
         <NativeSelect
@@ -809,7 +778,7 @@ function HistoryQuestions({ model, planner, questions, showReplay }: PlanDetails
     return (
       missing.length > 0 && (
         <section
-          className="grid gap-2 rounded-xl border border-[var(--border-soft)] bg-[#f8fbfe] p-3"
+          className="grid gap-2 rounded-xl border border-[var(--border-soft)] bg-[var(--bg-sidebar)] p-3"
           key={String(school)}
         >
           <h3 className="m-0 text-xs font-semibold text-[var(--ink-primary)]">

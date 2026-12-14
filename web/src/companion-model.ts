@@ -73,4 +73,4 @@ export const linkClass =
   'rounded text-left font-medium text-[var(--accent-sky-deep)] underline decoration-[var(--accent-sky-border)] underline-offset-2 [overflow-wrap:anywhere] hover:decoration-current'
 
 export const pivotClass =
-  'inline-flex shrink-0 items-center rounded-full bg-sky-100 px-2.5 py-0.5 text-xs font-medium text-sky-900 transition-colors hover:bg-sky-200'
+  'inline-flex shrink-0 items-center rounded-full bg-[var(--accent-sky-soft)] px-2.5 py-0.5 text-xs font-medium text-[var(--accent-sky-deep)] transition-colors hover:bg-[var(--accent-sky-border)]'
