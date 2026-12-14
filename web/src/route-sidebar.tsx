@@ -5,7 +5,7 @@ import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogTitle, DialogTrigger } from '@/components/ui/dialog'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { cn } from '@/lib/utils'
-import { LANG_KEY, coreValue, m, type Lang } from './i18n'
+import { LANG_KEY, coreValue, sectionTitle, m, type Lang } from './i18n'
 import { RouteIcon } from './icons'
 import { manifest, sectionLink } from './manifest'
 import type { Panel } from './state'
@@ -227,7 +227,7 @@ function RouteLinks({ lang, sectionId, route, switchPanel, rail }: RouteNavigati
                           resetScroll={false}
                           onClick={() => switchPanel(null)}
                         >
-                          {lookup('section.' + s.sectionId + '.title', s.sectionId)}
+                          {sectionTitle(lang, s.sectionId)}
                         </Link>
                       )
                     })}
@@ -280,7 +280,7 @@ function RouteLinks({ lang, sectionId, route, switchPanel, rail }: RouteNavigati
                       <Link
                         key={s.sectionId}
                         {...sectionLink(s.sectionId, lang)}
-                        title={lookup('section.' + s.sectionId + '.title', s.sectionId)}
+                        title={sectionTitle(lang, s.sectionId)}
                         aria-current={isCurrent ? 'page' : undefined}
                         className={cn(
                           'block w-full truncate rounded-md px-2.5 py-1.5 text-left text-[0.83rem] no-underline transition-colors',
@@ -291,7 +291,7 @@ function RouteLinks({ lang, sectionId, route, switchPanel, rail }: RouteNavigati
                         resetScroll={false}
                         onClick={() => switchPanel(null)}
                       >
-                        {lookup('section.' + s.sectionId + '.title', s.sectionId)}
+                        {sectionTitle(lang, s.sectionId)}
                       </Link>
                     )
                   })}

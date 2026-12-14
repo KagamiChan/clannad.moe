@@ -1,12 +1,13 @@
 import { NativeSelect } from '@/components/ui/native-select'
-import { Fragment, useEffect, useId, useMemo, useRef, useState, type KeyboardEvent } from 'react'
+import { Fragment, useId, useMemo, useRef, useState, type KeyboardEvent } from 'react'
 import { Layers, Search, X } from 'lucide-react'
 import { Dialog, DialogContent, DialogTitle, DialogTrigger } from '@/components/ui/dialog'
 import { isImeKey } from '@/lib/utils'
-import { isSpoilerMaskedTitle, maskNodeTitle } from './ending-meta'
+import { isSpoilerMaskedBadge, isSpoilerMaskedTitle, maskNodeTitle } from './ending-meta'
 import { CardKindPill } from './flowchart-node-card'
 import { EventIcon, RouteIcon } from './icons'
 import { coreValue, kindLabel, m, type Lang } from './i18n'
+import { useAsyncResource } from './use-async-resource'
 import { loadSearch, visibleResults, type SearchResult } from './search'
 
 function highlight(text: string, query: string) {
@@ -63,16 +64,8 @@ function SearchPanel({ lang, spoilerShield, onJump }: Omit<Props, 'open' | 'onOp
   const [story, setStory] = useState(false)
   const [grouped, setGrouped] = useState(false)
   const [active, setActive] = useState(-1)
-  const [searcher, setSearcher] = useState<Awaited<ReturnType<typeof loadSearch>>>()
-  const [failed, setFailed] = useState(false)
-  useEffect(() => {
-    let live = true
-    loadSearch(lang).then(
-      find => { if (live) setSearcher(() => find) },
-      () => { if (live) setFailed(true) },
-    )
-    return () => { live = false }
-  }, [lang])
+  const items = useRef(new Map<number, HTMLButtonElement>())
+  const { value: searcher, failed } = useAsyncResource(loadSearch, lang)
 
   const matches = useMemo(() => searcher?.(query) ?? [], [searcher, query])
   const { hits, total } = useMemo(() => visibleResults(matches, kind, story, grouped), [matches, kind, story, grouped])
@@ -96,7 +89,7 @@ function SearchPanel({ lang, spoilerShield, onJump }: Omit<Props, 'open' | 'onOp
     event.preventDefault()
     const next = event.key === 'ArrowDown' ? (active + 1) % hits.length : active <= 0 ? hits.length - 1 : active - 1
     setActive(next)
-    document.getElementById(list + '-' + next)?.scrollIntoView({ block: 'nearest' })
+    items.current.get(next)?.scrollIntoView({ block: 'nearest' })
   }
 
   return (
@@ -171,6 +164,10 @@ function SearchPanel({ lang, spoilerShield, onJump }: Omit<Props, 'open' | 'onOp
                   </div>
                 )}
                 <button type="button" role="option" tabIndex={-1} aria-selected={active === index}
+                  ref={item => {
+                    if (item) items.current.set(index, item)
+                    else items.current.delete(index)
+                  }}
                   id={list + '-' + index} onClick={() => onJump(hit.sectionId, hit.nodeId)}
                   className="block w-full rounded-lg px-2.5 py-2.5 text-left break-words hover:bg-muted aria-selected:bg-[var(--accent-sky-soft)]">
                   <ResultContent hit={hit} lang={lang} query={query} spoilerShield={spoilerShield} />
@@ -196,7 +193,7 @@ function ResultContent({ hit, lang, query, spoilerShield }: Pick<Props, 'lang' |
   const safe = (id: string | undefined, text?: string) =>
     id && text ? maskNodeTitle(id, text, lang, spoilerShield) : text
   const masked = isSpoilerMaskedTitle(hit.nodeId, spoilerShield)
-  const snippet = hit.sourceBadgeKey === 'ushio' && spoilerShield
+  const snippet = isSpoilerMaskedBadge(hit.sourceBadgeKey, spoilerShield)
     ? m.ui_spoiler_hidden_character({}, { locale: lang })
     : safe(hit.sourceNodeId, hit.snippet)
   const context = [hit.routeLabel, safe(hit.dateNodeId, hit.date ?? hit.sectionTitle), safe(hit.parentNodeId, hit.parent)]

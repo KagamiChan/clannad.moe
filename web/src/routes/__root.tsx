@@ -1,7 +1,7 @@
 import { HeadContent, Outlet, Scripts, createRootRoute, useLocation } from '@tanstack/react-router'
 import { Provider } from 'jotai'
 import { use, useEffect, type ReactNode } from 'react'
-import { LANG_KEY, loadUi, m } from '../i18n'
+import { LANG_KEY, hasUiCatalog, loadUi } from '../i18n'
 import { DEFAULT_LANG, languageFromPath } from '../language'
 import { plexSansUrl } from '../fonts'
 import { activeOfflineWorker } from '../offline-client'
@@ -62,10 +62,7 @@ function RootMessage({ missing = false }: { missing?: boolean }) {
       </div>
     </div>
   )
-  try {
-    // The root boundary can run before the shell's UI catalog is available.
-    m.ui_site_home({}, { locale })
-  } catch {
+  if (!hasUiCatalog(locale)) {
     return (
       <div className="site-shell flex min-h-dvh flex-col">
         <header className="border-b border-[var(--border-soft)] p-4"><a href={home}><BrandWordmark /></a></header>

@@ -3,7 +3,7 @@ import { displayKinds, presentChapter } from './presentation'
 import { showAdditionalSkipBadge } from './types'
 import type { ChapterContent, ChapterGroup, ChapterItem, ChapterPart } from './chapter-types'
 import { loadMenuTable, loadNodeIndex, loadSection } from './data'
-import { coreValue, kindLabel, loadUi, m, routeLabel, type Lang } from './i18n'
+import { coreValue, kindLabel, loadUi, m, routeLabel, sectionTitle, type Lang } from './i18n'
 import { menuHasVisibleDetails, type SteamMenu } from './localize-guide'
 import { manifest, routeEntry, sectionExists } from './manifest'
 import type { OptionAttribution } from './option-events'
@@ -87,7 +87,7 @@ function buildChapter(
         : plain(choice.text)
       if (choice.extra) parts.push({ text: ' · ' + m.ui_choice_extra({}, locale) })
       if (target && target.sectionId !== sectionId) {
-        parts.push({ text: ' · ' + coreValue(lang, 'section.' + target.sectionId + '.title', target.sectionId) })
+        parts.push({ text: ' · ' + sectionTitle(lang, target.sectionId) })
       }
       const outcome = choice.outcome
       if (outcome) {

@@ -1,17 +1,17 @@
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import { useAtom, useAtomValue, useSetAtom } from 'jotai'
 import { Check, Compass, FileUp, ListChecks, Sparkles } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
-import { coreValue, m, routeLabel, type Lang } from './i18n'
-import { loadNodeIndex } from './data'
+import { sectionTitle, m, routeLabel, type Lang } from './i18n'
+import { countSchoolClears } from './progress'
 import { maskNodeTitle } from './ending-meta'
 import { ProgressTab } from './progress-panel'
 import type { CompanionModel, PlannerControls, ProgressControls, SaveControls } from './companion-model'
 import type { TargetGroup } from './planner-domain'
 import { droppedSaves } from './save-files'
-import { AFTER_STORY_CLEAR_FLAGS, countOrbs, plannerClearKey, setOrbCount, setSchoolClears } from './save'
+import { AFTER_STORY_CLEAR_FLAGS, countOrbs, setOrbCount, setSchoolClears } from './save'
 import { importSaveAtom, resetProgressAtom, saveBusyAtom, saveErrorAtom, saveReportAtom } from './save-actions'
 import {
   companionTabAtom, lastSaveSyncAtom, plannerChecklistAtom, plannerHistoryAtom,
@@ -19,7 +19,7 @@ import {
   type CompanionTab,
 } from './state'
 
-type GuideCompanionProps = Pick<PlannerControls, 'focus' | 'plan' | 'onJumpStep' | 'initialNodeIndex'> & {
+type GuideCompanionProps = Pick<PlannerControls, 'focus' | 'plan' | 'onJumpStep' | 'nodeIndex'> & {
   lang: Lang
   companion?: typeof import('./companion-panel')
   retry?: () => void
@@ -72,46 +72,22 @@ export function CompanionTabs({
   retry?: () => void
 }) {
   const { progress, update } = tracking
-  const { initialNodeIndex, target, onTarget, history, onHistory, onOverlay, spoilerShield } = planner
+  const { nodeIndex: index, target, onTarget, history, onHistory, onOverlay, spoilerShield } = planner
   const domain = companion?.domain
   const chosen = domain?.plannerTargets.find(item => item.id === target)
   const orbCount = countOrbs(progress)
   const locale = { locale: lang }
   const [dragging, setDragging] = useState(false)
-  const schoolClearsCount = AFTER_STORY_CLEAR_FLAGS.filter((flag) =>
-    progress.includes(plannerClearKey(flag)),
-  ).length
+  const schoolClearsCount = countSchoolClears(progress)
   const afterStoryUnlocked = schoolClearsCount >= AFTER_STORY_CLEAR_FLAGS.length
   const [query, setQuery] = useState('')
   const [filter, setFilter] = useState<'all' | 'good' | 'bad' | 'incomplete'>('all')
-  const [labels, setLabels] = useState<
-    { lang: Lang; index: Awaited<ReturnType<typeof loadNodeIndex>> } | undefined
-  >(() => (initialNodeIndex ? { lang, index: initialNodeIndex } : undefined))
-  const [error, setError] = useState(false)
   const [categoryTab, setCategoryTab] = useState<TargetGroup>('ending')
-  const index = labels?.lang === lang ? labels.index : initialNodeIndex
-  useEffect(() => {
-    if (!domain || initialNodeIndex) return
-    let current = true
-    setError(false)
-    loadNodeIndex(lang).then(
-      (next) => {
-        if (current) setLabels({ lang, index: next })
-      },
-      () => {
-        if (current) setError(true)
-      },
-    )
-    return () => {
-      current = false
-    }
-  }, [domain, lang, initialNodeIndex])
-
-  const rawText = (id: string) => (index && index.get(id)?.text) || id
+  const rawText = (id: string) => index?.get(id)?.text || id
   const displayTitle = (id: string) => maskNodeTitle(id, rawText(id), lang, spoilerShield)
   const chapterTitle = (section: string) =>
     section.includes('/')
-      ? coreValue(lang, 'section.' + section + '.title', section)
+      ? sectionTitle(lang, section)
       : routeLabel(lang, section)
   const schoolLabel = (id: string) => {
     if ([1, 31, 15, 30].some((flag) => domain?.plannerClears[flag] === id)) return displayTitle(id)
@@ -243,8 +219,8 @@ export function CompanionTabs({
             </Button>
           </>
         ) : !companion || !index ? (
-          <p role={error ? 'alert' : 'status'}>
-            {(error ? m.ui_load_failed : m.ui_plan_loading)({}, locale)}
+          <p role="status">
+            {m.ui_plan_loading({}, locale)}
           </p>
         ) : (
           <companion.PlannerTab

@@ -3,7 +3,9 @@ import { createMemoryHistory, createRootRoute, createRouter, RouterContextProvid
 import { loadChapter } from '../chapter-content'
 import { loadNodeIndex, loadSteamMenus } from '../data'
 import type { Lang } from '../i18n'
-import { jumpTargetTitle, NodeDetailPanel } from '../node-detail-panel'
+import { jumpTargetTitle } from '../manifest'
+import { buildOptionAttribution } from '../option-events'
+import { NodeDetailPanel } from '../node-detail-panel'
 import { storyLocale } from './story-locale'
 
 const examples = {
@@ -30,7 +32,7 @@ async function loadExample(name: Example, lang: Lang) {
   return {
     name,
     props: {
-      data: chapter.section, chapter: chapter.content, chapterHeading: jumpTargetTitle(sectionId, lang),
+      attribution: buildOptionAttribution(chapter.section), data: chapter.section, chapter: chapter.content, chapterHeading: jumpTargetTitle(sectionId, lang),
       node: chapter.section.nodes.find(node => node.id === id)!, lang, steamMenus, nodeIndex,
     },
   }

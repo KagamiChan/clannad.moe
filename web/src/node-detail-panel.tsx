@@ -4,42 +4,24 @@ import { Badge } from '@/components/ui/badge'
 import { RouteEffectBadge } from './flowchart-node-card'
 import { CommentBody, OptionEventSection } from './comment-body'
 import { GameMenu, outcomeKind } from './game-menu'
-import { getEndingMeta, maskNodeTitle } from './ending-meta'
-import { coreValue, m, routeLabel, type Lang } from './i18n'
-import { manifest } from './manifest'
-import { buildOptionAttribution } from './option-events'
+import { getEndingMeta, isSpoilerMaskedBadge, maskNodeTitle } from './ending-meta'
+import { m, type Lang } from './i18n'
+import { jumpTargetTitle } from './manifest'
+import type { OptionAttribution } from './option-events'
 import { showAdditionalSkipBadge, type GraphNode, type Section } from './types'
 import type { ChapterContent } from './chapter-types'
 import type { SteamMenus } from './data'
 import type { NodeRef } from './choice-ref'
 
-const sectionLookup = new Map(
-  manifest.routes.flatMap((r) =>
-    r.sections.map(
-      (s) =>
-        [
-          s.sectionId,
-          { routeId: r.id, routeCount: r.sections.length },
-        ] as const,
-    ),
-  ),
-)
-
-export function jumpTargetTitle(sectionId: string, lang: Lang) {
-  const info = sectionLookup.get(sectionId)
-  if (!info) return sectionId
-  if (info.routeCount === 1) return routeLabel(lang, info.routeId)
-  return coreValue(lang, 'section.' + sectionId + '.title', sectionId)
-}
-
 type Props = {
+  attribution: OptionAttribution
   data: Section
   chapter?: ChapterContent
   chapterHeading: string
   node: GraphNode
   lang: Lang
   steamMenus?: SteamMenus | null
-  nodeIndex: ReadonlyMap<string, { sectionId: string; text: string }>
+  nodeIndex?: ReadonlyMap<string, { sectionId: string; text: string }>
   spoilerShield: boolean
   jumpToNode: (section: string, id: string) => void
   navigateNode: (id: string) => void
@@ -49,14 +31,13 @@ type Props = {
 const action = 'rounded-lg border border-[var(--border-soft)] bg-white px-3 py-2 text-left text-sm font-medium text-[var(--accent-sky-deep)] hover:border-[var(--accent-sky-border)] hover:bg-[var(--accent-sky-soft)]'
 
 export function NodeDetailPanel({
-  data, chapter, chapterHeading, node: n, lang, steamMenus, nodeIndex,
+  attribution, data, chapter, chapterHeading, node: n, lang, steamMenus, nodeIndex,
   spoilerShield, jumpToNode, navigateNode, planFromHere,
 }: Props) {
   const locale = { locale: lang }
   const { sectionId } = data
   const title = maskNodeTitle(n.id, n.text, lang, spoilerShield)
   const ending = getEndingMeta(n.id, lang)
-  const attribution = useMemo(() => buildOptionAttribution(data), [data])
   const attributedOptionGroups = attribution.attributedGroupsByNode.get(n.id) ?? []
   const c = n.comment
   const parentCondition = useMemo(() => {
@@ -89,7 +70,7 @@ export function NodeDetailPanel({
     pathOptionGroups.sort((a, b) => order.indexOf(a.choices[0].ref?.nodeId) - order.indexOf(b.choices[0].ref?.nodeId))
   }
   const destination = (id: string, exit: boolean) => {
-    const dest = nodeIndex.get(id)
+    const dest = nodeIndex?.get(id)
     if (!dest) return m.ui_choice_target({}, locale)
     const title = maskNodeTitle(id, dest.text, lang, spoilerShield)
     if (exit) return m.ui_continue_to({}, locale) + ' · ' + title
@@ -105,7 +86,7 @@ export function NodeDetailPanel({
     }
   }, [n.id, steamMenus])
 
-  function sourceLink(label: string, ref: NodeRef, text = nodeIndex.get(ref.nodeId)?.text || ref.nodeId) {
+  function sourceLink(label: string, ref: NodeRef, text = nodeIndex?.get(ref.nodeId)?.text || ref.nodeId) {
     return (
       <button type="button" onClick={() => jumpToNode(ref.sectionId, ref.nodeId)}
         className="flex w-full items-center justify-between gap-2 rounded-xl border border-[var(--border-soft)] bg-[#f8fbfe] px-3 py-2 text-left hover:border-[var(--accent-sky-border)]">
@@ -136,7 +117,7 @@ export function NodeDetailPanel({
           {showAdditionalSkipBadge(n) && <RouteEffectBadge lang={lang} effect="skipped" />}
           {n.routeBadges.map((badge, index) => (
             <RouteEffectBadge key={index} lang={lang} effect={badge.effect}
-              label={badge.key === 'ushio' && spoilerShield ? m.ui_spoiler_hidden_character({}, locale) : badge.label} />
+              label={isSpoilerMaskedBadge(badge.key, spoilerShield) ? m.ui_spoiler_hidden_character({}, locale) : badge.label} />
           ))}
           {ending?.safeTag && <Badge className="whitespace-normal">{ending.safeTag}</Badge>}
         </div>
@@ -188,7 +169,7 @@ export function NodeDetailPanel({
       <div className="grid gap-2 border-t border-[var(--border-soft)] pt-3">
         {n.jumps.filter(j => j.target.nodeId !== parentRetry?.menu.parentId).map(({ kind, target }) => {
           const section = jumpTargetTitle(target.sectionId, lang)
-          const text = maskNodeTitle(target.nodeId, nodeIndex.get(target.nodeId)?.text || '', lang, spoilerShield)
+          const text = maskNodeTitle(target.nodeId, nodeIndex?.get(target.nodeId)?.text || '', lang, spoilerShield)
           const label = kind === 'menuReturn' ? text : text && text !== section ? text + ' · ' + section : section
           return (
             <button key={kind + target.nodeId} type="button"
