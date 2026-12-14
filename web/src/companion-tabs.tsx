@@ -1,7 +1,11 @@
+import { Alert } from '@/components/ui/alert'
+import { Badge } from '@/components/ui/badge'
+import { Card } from '@/components/ui/card'
+import { Progress } from '@/components/ui/progress'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { useState } from 'react'
 import { useAtom, useAtomValue, useSetAtom } from 'jotai'
-import { Check, Compass, FileUp, ListChecks, Sparkles } from 'lucide-react'
+import { Check, Compass, FileUp, GraduationCap, ListChecks, Sparkles } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
 import { sectionTitle, m, routeLabel, type Lang } from './i18n'
@@ -123,7 +127,7 @@ export function CompanionTabs({
       value={tab}
       onValueChange={value => onTabChange(value as CompanionTab)}
       className={cn(
-        'companion-panel flex min-h-full min-w-0 flex-col gap-2 pt-2 text-[0.84rem] guide-mobile:gap-1 guide-mobile:pt-0 transition-colors',
+        'companion-panel min-h-full gap-2 pt-2 text-[0.84rem] guide-mobile:gap-1 guide-mobile:pt-0 transition-colors',
         dragging && 'rounded-xl ring-2 ring-[var(--accent-gold)] ring-offset-2',
       )}
       onDragOver={(event) => {
@@ -143,49 +147,53 @@ export function CompanionTabs({
       }}
     >
       {dragging && tab === 'plan' && (
-        <p className="sticky top-0 z-10 bg-amber-50 p-2 text-xs text-amber-950">
+        <Alert variant="warm" className="sticky top-0 z-10">
           {m.ui_save_import_hint({}, locale)} {m.ui_save_import_merge_note({}, locale)}
-        </p>
+        </Alert>
       )}
       {!(chosen && tab === 'plan') && (
-        <div className="companion-summary flex min-h-10 items-center justify-between gap-2 rounded-xl border border-[var(--border-soft)] bg-[linear-gradient(135deg,#fffef9_0%,#f4f9fe_100%)] px-3 py-2">
-          <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
-            <span
-              className="inline-flex items-center gap-1 text-[0.8rem] font-semibold tabular-nums text-[#9c6510]"
-              data-summary-orbs={orbCount}
-            >
-              <Sparkles size={13} strokeWidth={2.2} aria-hidden="true" />
-              <span>{orbCount}/13</span>
-            </span>
-            <span className="text-[var(--border-strong)]" aria-hidden="true">
-              ·
-            </span>
-            {afterStoryUnlocked ? (
-              <span className="inline-flex items-center gap-1 rounded-full border border-[#e7cb85] bg-[#fdf3d7] px-2 py-0.5 text-[0.72rem] font-semibold text-[#8a580e]">
-                <Check size={11} strokeWidth={2.6} aria-hidden="true" />
-                <span>{m.ui_companion_after_unlocked({}, locale)}</span>
+        <Card variant="warm" className="companion-summary flex flex-wrap items-center gap-2.5 p-3">
+          <div className="grid min-w-0 flex-1 basis-36 gap-2 text-xs font-medium tabular-nums">
+            <div className="grid gap-1">
+              <span className="flex items-center gap-1 text-[#754911]" data-summary-orbs={orbCount}>
+                <Sparkles size={13} aria-hidden="true" />
+                {m.ui_light_orbs({}, locale)}
+                <strong className="ml-auto">{orbCount}/13</strong>
               </span>
-            ) : (
-              <span className="text-[0.78rem] font-medium tabular-nums text-[var(--ink-secondary)]">
-                {m.ui_companion_school_progress({ count: schoolClearsCount }, locale)}
+              <Progress tone="gold" aria-label={m.ui_light_orbs({}, locale)} value={orbCount} max={13} />
+            </div>
+            <div className="grid gap-1 text-[var(--accent-sky-deep)]">
+              <span className="flex items-center gap-1">
+                <GraduationCap size={13} aria-hidden="true" />
+                {m.ui_route_era_school({}, locale)}
+                <strong className="ml-auto">{schoolClearsCount}/{AFTER_STORY_CLEAR_FLAGS.length}</strong>
               </span>
-            )}
+              <Progress
+                aria-label={m.ui_route_era_school({}, locale)}
+                aria-valuetext={m.ui_companion_school_progress({ count: schoolClearsCount }, locale)}
+                value={schoolClearsCount}
+                max={AFTER_STORY_CLEAR_FLAGS.length}
+              />
+            </div>
           </div>
           {tab === 'plan' && (
-            <Button size="sm" variant="outline" onClick={() => onTabChange('progress')}>
+            <Button size="sm" variant="mast" onClick={() => onTabChange('progress')}>
               <FileUp size={13} aria-hidden="true" />
               {m.ui_companion_import_save({}, locale)}
             </Button>
           )}
-        </div>
+          {afterStoryUnlocked && (
+            <Badge variant="leaf" className="whitespace-normal">
+              <Check size={11} aria-hidden="true" />
+              {m.ui_companion_after_unlocked({}, locale)}
+            </Badge>
+          )}
+        </Card>
       )}
 
       {/* Two primary tabs */}
       <div className="sticky top-0 z-[2] -mx-5 bg-white px-5 py-1 guide-mobile:-mx-3 guide-mobile:px-3">
-        <TabsList
-          aria-label={m.ui_companion_title({}, locale)}
-          className="grid grid-cols-2 gap-1 rounded-xl border border-[var(--border-soft)] bg-[#f1f6fb] p-1"
-        >
+        <TabsList aria-label={m.ui_companion_title({}, locale)}>
           {([
             ['plan', Compass, m.ui_companion_tab_plan],
             ['progress', ListChecks, m.ui_companion_tab_progress],
@@ -194,7 +202,6 @@ export function CompanionTabs({
               key={value}
               value={value}
               data-companion-tab={value}
-              className="inline-flex items-center justify-center gap-1.5 rounded-lg px-2.5 py-1.5 text-[0.8rem] font-semibold transition-colors duration-100 motion-reduce:transition-none aria-selected:bg-white aria-selected:text-[var(--accent-sky-deep)] aria-selected:shadow-xs data-[state=inactive]:text-[var(--ink-secondary)] data-[state=inactive]:hover:text-[var(--ink-primary)]"
             >
               <Icon size={14} strokeWidth={2} aria-hidden="true" />
               <span>{label({}, locale)}</span>
@@ -211,9 +218,9 @@ export function CompanionTabs({
       >
         {retry ? (
           <>
-            <p role="alert" className="m-0 text-xs text-rose-800">
+            <Alert variant="destructive">
               {m.ui_planner_offline({}, locale)}
-            </p>
+            </Alert>
             <Button type="button" variant="outline" size="sm" onClick={retry}>
               {m.ui_planner_retry({}, locale)}
             </Button>

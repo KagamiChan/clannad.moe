@@ -1,0 +1,14 @@
+import type { ComponentProps } from 'react'
+import { cn } from '@/lib/utils'
+
+export function Input({ className, ...props }: ComponentProps<'input'>) {
+  return (
+    <input
+      className={cn(
+        'h-9 w-full min-w-0 rounded-lg border border-[var(--border-soft)] bg-white px-3 text-sm text-[var(--ink-primary)] placeholder:text-[var(--ink-muted)]/75 shadow-[inset_0_1px_2px_rgba(27,43,58,0.03)] transition-colors focus-visible:border-[var(--accent-sky)] focus-visible:outline-2 focus-visible:outline-offset-0 focus-visible:outline-[var(--accent-gold)]',
+        className,
+      )}
+      {...props}
+    />
+  )
+}

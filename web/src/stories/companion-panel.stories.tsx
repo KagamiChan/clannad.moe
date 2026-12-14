@@ -7,9 +7,9 @@ import { useAsyncResource } from '@/use-async-resource'
 import { CompanionTabs } from '@/companion-tabs'
 import { buildActivePlan } from '@/planner-domain'
 import type { LoadedSaveReport } from '@/save-actions'
-import type { Lang } from '@/i18n'
+import { m, type Lang } from '@/i18n'
 import type { RunHistory } from '@/path-planner'
-import { PLANNER_CLEAR_FLAGS, setOrbCount } from '@/save'
+import { AFTER_STORY_CLEAR_FLAGS, PLANNER_CLEAR_FLAGS, plannerClearKey, setOrbCount } from '@/save'
 import type { CompanionTab } from '@/state'
 import { storyLocale } from './story-locale'
 
@@ -120,8 +120,14 @@ function CompanionSheetDemo({
   )
 
   return (
-    <div style={{ position: 'relative', minHeight, background: 'var(--bg-canvas)' }}>
-      <SideSheet label="My Guide" closeLabel="Close" onClose={() => {}}>
+    <div style={{ position: 'relative', minHeight, background: 'var(--bg-page)' }}>
+      <SideSheet
+        className="guide-desktop:max-w-[340px]"
+        flush
+        label={m.ui_companion_title({}, { locale: lang })}
+        closeLabel={m.ui_close({}, { locale: lang })}
+        onClose={() => {}}
+      >
         <CompanionTabs
           lang={lang}
           tab={tab}
@@ -166,6 +172,12 @@ export const RoutePlanIdle: Story = {
   ),
 }
 
+export const NewGuide: Story = {
+  render: (_args, { globals }) => (
+    <CompanionSheetDemo lang={storyLocale(globals)} initialOrbs={0} initialProgress={[]} />
+  ),
+}
+
 export const RoutePlanActive: Story = {
   render: (_args, { globals }) => (
     <CompanionSheetDemo
@@ -182,7 +194,7 @@ export const GlobalSaveImported: Story = {
       lang={storyLocale(globals)}
       initialTab="progress"
       initialOrbs={13}
-      initialProgress={['Master', '64HIT']}
+      initialProgress={['Master', '64HIT', ...AFTER_STORY_CLEAR_FLAGS.map(plannerClearKey)]}
       saveReport={GLOBAL_REPORT}
       minHeight={900}
     />

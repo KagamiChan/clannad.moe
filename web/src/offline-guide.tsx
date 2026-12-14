@@ -1,3 +1,6 @@
+import { Alert, AlertDescription } from '@/components/ui/alert'
+import { Card, CardFooter, CardHeader, CardTitle } from '@/components/ui/card'
+import { Progress } from '@/components/ui/progress'
 import { useEffect, useRef, useState } from 'react'
 import { Download } from 'lucide-react'
 import { Button } from '@/components/ui/button'
@@ -88,18 +91,21 @@ function OfflineStatus({ lang }: { lang: Lang }) {
             : m.ui_offline_hint({}, locale)
 
   return (
-    <section className="offline-guide rounded-xl border border-[var(--border-soft)] bg-white p-3.5" data-offline-state={state.status} data-saved={Boolean(state.savedAt)}>
-      <h3 className="m-0 flex items-center gap-1.5 text-[0.84rem] font-semibold text-foreground">
-        <Download size={15} aria-hidden="true" className="shrink-0 text-[var(--accent-sky)]" />
-        {m.ui_offline_title({}, locale)}
-      </h3>
-      <p className="my-2 text-xs leading-relaxed text-muted-foreground" role="status">{copy}</p>
-      {state.progress && (
-        <progress aria-label={m.ui_offline_title({}, locale)} className="mb-2 block h-2 w-full accent-[var(--accent-sky)]"
-          value={state.progress.completed} max={state.progress.total} />
-      )}
+    <Card className="offline-guide" data-offline-state={state.status} data-saved={Boolean(state.savedAt)}>
+      <CardHeader className="gap-2">
+        <CardTitle className="flex items-center gap-1.5">
+          <Download size={15} aria-hidden="true" className="shrink-0 text-[var(--accent-sky)]" />
+          {m.ui_offline_title({}, locale)}
+        </CardTitle>
+        <Alert role="status" variant={state.status === 'error' ? 'destructive' : busy ? 'info' : state.savedAt ? 'success' : 'default'}>
+          <AlertDescription>{copy}</AlertDescription>
+        </Alert>
+        {state.progress && (
+          <Progress aria-label={m.ui_offline_title({}, locale)} value={state.progress.completed} max={state.progress.total} />
+        )}
+      </CardHeader>
       {state.status !== 'unavailable' && (
-        <div className="flex flex-wrap gap-2">
+        <CardFooter>
           <Button type="button" size="sm" variant="outline" disabled={busy} onClick={() => doAction('save')}
             className="h-auto min-h-8 max-w-full whitespace-normal text-left">
             {state.savedAt ? m.ui_offline_refresh({}, locale) : m.ui_offline_save({}, locale)}
@@ -110,8 +116,8 @@ function OfflineStatus({ lang }: { lang: Lang }) {
               {m.ui_offline_clear({}, locale)}
             </Button>
           )}
-        </div>
+        </CardFooter>
       )}
-    </section>
+    </Card>
   )
 }

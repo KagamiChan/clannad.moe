@@ -192,10 +192,10 @@ export function GuideDialog({ children, open, onOpenChange, lang }: {
       <DialogContent className="guide-dialog w-[min(780px,calc(100vw-2rem))]" aria-describedby={undefined} closeLabel={m.ui_guide_overlay_close({}, locale)}>
         <DialogHeader><DialogTitle>{m.ui_manual_title({}, locale)}</DialogTitle></DialogHeader>
         <Tabs value={active} onValueChange={setActive} className="flex min-h-0 flex-col">
-          <TabsList aria-label={m.ui_manual_title({}, locale)} className="flex border-b border-border px-2">
+          <TabsList aria-label={m.ui_manual_title({}, locale)} variant="pills" className="border-b border-border p-2">
             {tabs.map(([label], index) => (
               <TabsTrigger key={index} value={String(index)}
-                className="flex-1 border-b-2 border-transparent py-3 text-xs font-medium text-muted-foreground aria-selected:border-sky-700 aria-selected:text-sky-800 sm:text-sm">
+                className="px-1 py-2 text-xs sm:text-sm">
                 {label({}, locale)}
               </TabsTrigger>
             ))}

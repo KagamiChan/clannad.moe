@@ -1,3 +1,8 @@
+import { Alert } from '@/components/ui/alert'
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
+import { Input } from '@/components/ui/input'
+import { Progress } from '@/components/ui/progress'
+import { Separator } from '@/components/ui/separator'
 import { useId, useRef, useState } from 'react'
 import {
   AlertCircle, ArrowRight, CheckCircle2, FileUp, FolderOpen, LockKeyhole,
@@ -47,9 +52,12 @@ export function ProgressTab({ model, save, dragging }: ProgressProps) {
   return (
     <>
       <SaveImportCard model={model} save={save} dragging={dragging} />
+      <Separator />
       <LightOrbTracker model={model} />
       {model.domain && model.indexReady && <Milestones model={model} domain={model.domain} />}
+      <Separator />
       <SpecialEventsList model={model} />
+      <Separator />
       <ResetProgressControl
         key={save.saveBusy ? 'reading' : 'idle'}
         lang={model.lang}
@@ -67,120 +75,110 @@ function SaveImportCard({ model, save, dragging }: ProgressProps) {
   const folderInput = useRef<HTMLInputElement>(null)
 
   return (
-    <section
-      className={cn(
-        'save-import rounded-xl border-[1.5px] border-dashed p-3.5 transition-colors',
-        dragging
-          ? 'border-[var(--accent-gold)] bg-[#fffbf0]'
-          : 'border-[#c3d3e2] bg-[#f8fbfe]',
-      )}
-    >
-      <h3 className="m-0 mb-1 text-[0.84rem] font-semibold text-foreground">
-        {m.ui_save_import_title({}, locale)}
-      </h3>
-      <p className="m-0 mb-2.5 text-xs leading-relaxed text-muted-foreground">
-        {m.ui_save_import_hint({}, locale)}
-      </p>
-      <p className="mb-2 text-xs leading-relaxed text-amber-950" data-save-warning>
-        {m.ui_save_import_merge_note({}, locale)}
-      </p>
-      <details className="mb-2 text-xs">
-        <summary className="cursor-pointer font-semibold text-sky-900">
-          {m.ui_save_location({}, locale)}
-        </summary>
-        <code className="block py-1 [overflow-wrap:anywhere]">
-          Steam · steamapps/common/CLANNAD/savedata/
-        </code>
-        {m.ui_save_deck({}, locale)}
-      </details>
-      {lastSync && !saveReport && (
-        <p className="mb-2 text-xs text-emerald-900 [overflow-wrap:anywhere]" data-last-sync>
-          {m.ui_save_last(
-            {
-              file: lastSync.fileName,
-              date: new Date(lastSync.syncedAt).toLocaleString(lang),
-            },
-            locale,
-          )}
-          <br />
-          {m.ui_companion_save_summary(
-            { orbs: lastSync.orbs, school: lastSync.schoolClears },
-            locale,
-          )}
-        </p>
-      )}
-      <Button
-        type="button"
-        variant="default"
-        className="mb-2 w-full gap-1.5"
-        disabled={saveBusy}
-        onClick={() => {
-          if (typeof window.showDirectoryPicker === 'function') void onImportSave(pickFolder())
-          else folderInput.current?.click()
-        }}
-      >
-        <FolderOpen size={16} aria-hidden="true" />
-        {m.ui_save_folder({}, locale)}
-      </Button>
-      <input
-        ref={folderInput}
-        hidden
-        type="file"
-        multiple
-        {...{ webkitdirectory: '' }}
-        onChange={event => {
-          const files = Array.from(event.target.files ?? [])
-          event.target.value = ''
-          if (files.length) void onImportSave(inputFolder(files))
-        }}
-      />
-      <label
-        className={cn(
-          'relative inline-flex h-9 w-full cursor-pointer items-center justify-center gap-1.5 rounded-lg border border-[var(--border-strong)] bg-white px-3 text-[0.84rem] font-medium text-foreground shadow-xs transition-colors hover:border-[var(--accent-sky)] hover:bg-[var(--accent-sky-soft)]/70 hover:text-[var(--accent-sky-deep)] focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-ring',
-          saveBusy && 'pointer-events-none opacity-55',
+    <Card variant={dragging ? 'warm' : 'muted'} className="save-import transition-colors">
+      <CardHeader className="pb-2">
+        <CardTitle>{m.ui_save_import_title({}, locale)}</CardTitle>
+        <CardDescription>{m.ui_save_import_hint({}, locale)}</CardDescription>
+      </CardHeader>
+      <CardContent>
+        <Alert variant="warm" className="mb-2" data-save-warning>
+          {m.ui_save_import_merge_note({}, locale)}
+        </Alert>
+        <details className="mb-2 text-xs">
+          <summary className="cursor-pointer font-semibold text-[var(--accent-sky-deep)]">
+            {m.ui_save_location({}, locale)}
+          </summary>
+          <code className="block py-1 [overflow-wrap:anywhere]">
+            Steam · steamapps/common/CLANNAD/savedata/
+          </code>
+          {m.ui_save_deck({}, locale)}
+        </details>
+        {lastSync && !saveReport && (
+          <Alert variant="success" className="mb-2" data-last-sync>
+            {m.ui_save_last(
+              {
+                file: lastSync.fileName,
+                date: new Date(lastSync.syncedAt).toLocaleString(lang),
+              },
+              locale,
+            )}
+            <br />
+            {m.ui_companion_save_summary(
+              { orbs: lastSync.orbs, school: lastSync.schoolClears },
+              locale,
+            )}
+          </Alert>
         )}
-      >
-        <FileUp size={15} strokeWidth={2} aria-hidden="true" />
-        <span>{m.ui_save_import_button({}, locale)}</span>
-        <input
-          type="file"
-          accept=".sav"
-          className="sr-only"
-          aria-label={m.ui_save_import_button({}, locale)}
+        <Button
+          type="button"
+          variant="default"
+          className="mb-2 w-full gap-1.5"
           disabled={saveBusy}
-          onChange={(event) => {
-            const file = event.target.files?.[0]
+          onClick={() => {
+            if (typeof window.showDirectoryPicker === 'function') void onImportSave(pickFolder())
+            else folderInput.current?.click()
+          }}
+        >
+          <FolderOpen size={16} aria-hidden="true" />
+          {m.ui_save_folder({}, locale)}
+        </Button>
+        <input
+          ref={folderInput}
+          hidden
+          type="file"
+          multiple
+          {...{ webkitdirectory: '' }}
+          onChange={event => {
+            const files = Array.from(event.target.files ?? [])
             event.target.value = ''
-            if (file) void onImportSave(file)
+            if (files.length) void onImportSave(inputFolder(files))
           }}
         />
-      </label>
-      <p className="mt-1.5 mb-0 flex items-center gap-1 text-[0.72rem] text-muted-foreground">
-        <LockKeyhole size={11} className="shrink-0" aria-hidden="true" />
-        <span>{m.ui_companion_save_privacy({}, locale)}</span>
-      </p>
+        <Button asChild variant="outline" className={cn(
+          'relative w-full focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-ring',
+          saveBusy && 'pointer-events-none opacity-55',
+        )}>
+          <label>
+            <FileUp size={15} strokeWidth={2} aria-hidden="true" />
+            <span>{m.ui_save_import_button({}, locale)}</span>
+            <input
+              type="file"
+              accept=".sav"
+              className="sr-only"
+              aria-label={m.ui_save_import_button({}, locale)}
+              disabled={saveBusy}
+              onChange={(event) => {
+                const file = event.target.files?.[0]
+                event.target.value = ''
+                if (file) void onImportSave(file)
+              }}
+            />
+          </label>
+        </Button>
+        <p className="mt-1.5 mb-0 flex items-center gap-1 text-[0.72rem] text-muted-foreground">
+          <LockKeyhole size={11} className="shrink-0" aria-hidden="true" />
+          <span>{m.ui_companion_save_privacy({}, locale)}</span>
+        </p>
 
-      {saveBusy && (
-        <p className="mt-2 mb-0 text-xs text-muted-foreground" role="status">
-          {m.ui_save_import_reading({}, locale)}
-        </p>
-      )}
-      {saveError && (
-        <p
-          className="save-error mt-2.5 mb-0 flex items-start gap-1.5 rounded-lg border border-[#efc4cf] bg-[#fff3f6] px-2.5 py-2 text-xs leading-snug text-[#9c2a46]"
-          role="alert"
-        >
-          <AlertCircle
-            size={14}
-            strokeWidth={2}
-            className="mt-0.5 shrink-0"
-            aria-hidden="true"
-          />
-          <span>{m.ui_save_import_error({}, locale)}</span>
-        </p>
-      )}
-      {saveReport && <SaveReportView model={model} saveReport={saveReport} />}
-    </section>
+        {saveBusy && (
+          <Alert variant="info" className="mt-2">
+            {m.ui_save_import_reading({}, locale)}
+          </Alert>
+        )}
+        {saveError && (
+          <Alert variant="destructive" className="save-error mt-2.5 flex items-start gap-1.5">
+            <AlertCircle
+              size={14}
+              strokeWidth={2}
+              className="mt-0.5 shrink-0"
+              aria-hidden="true"
+            />
+            <span>{m.ui_save_import_error({}, locale)}</span>
+          </Alert>
+        )}
+        {saveReport && <SaveReportView model={model} saveReport={saveReport} />}
+      </CardContent>
+    </Card>
   )
 }
 
@@ -211,7 +209,7 @@ function SaveReportView({ model, saveReport }: ReportProps) {
         <h4 className="m-0 text-[0.84rem] font-semibold text-foreground">
           {m.ui_save_import_result({}, locale)}
         </h4>
-        <Badge variant={saveReport.kind === 'global' ? 'enter' : 'secondary'}>
+        <Badge variant={saveReport.kind === 'global' ? 'leaf' : 'sky'}>
           {saveReport.kind === 'global'
             ? m.ui_save_import_kind_global({}, locale)
             : m.ui_save_import_kind_slot({}, locale)}
@@ -224,7 +222,7 @@ function SaveReportView({ model, saveReport }: ReportProps) {
           {folder ? folder.name || m.ui_save_selection({}, locale) : saveReport.fileName}
         </code>
       </p>
-      <dl className="save-facts empty:hidden my-2.5 grid grid-cols-2 gap-x-2.5 gap-y-1.5 rounded-lg border border-[#e5edf5] bg-[#f8fbfe] px-2.5 py-2 text-xs">
+      <dl className="save-facts empty:hidden my-2.5 grid grid-cols-2 gap-x-2.5 gap-y-1.5 rounded-lg border border-[var(--border-soft)] bg-[var(--bg-sidebar)] px-2.5 py-2 text-xs">
         {saveReport.facts.map((fact) => (
           <div
             key={fact.key}
@@ -246,10 +244,10 @@ function SaveReportView({ model, saveReport }: ReportProps) {
           {m.ui_save_import_applied({}, locale)}
         </h5>
         {saveReport.import.inspectOnly ? (
-          <p className="m-0 text-xs leading-relaxed text-muted-foreground">
+          <Alert variant="info">
             {m.ui_save_import_inspect_only({}, locale)}{' '}
             {!folder && <SlotJump model={model} section={saveReport.slotSectionId} />}
-          </p>
+          </Alert>
         ) : (
           <SaveSyncResult model={model} saveReport={saveReport} />
         )}
@@ -280,22 +278,19 @@ function SaveSyncResult({ model, saveReport }: ReportProps) {
   return (
     <>
       {isFreshSave(saveReport) ? (
-        <p
-          className="m-0 rounded-lg border border-[var(--border-soft)] bg-[#f8fbfe] px-2.5 py-2 text-xs text-[var(--ink-secondary)]"
-          data-save-blank="true"
-        >
+        <Alert variant="info" data-save-blank="true">
           {m.ui_companion_save_blank({}, locale)}
-        </p>
+        </Alert>
       ) : (
         <>
           {sync?.orbsAfter === undefined ||
           sync.schoolClearsCount === undefined ||
           sync.clearedTotal === undefined ? (
-            <p className="text-xs text-amber-900">
+            <Alert variant="warm" className="mb-2">
               {m.ui_save_partial({}, locale)}
-            </p>
+            </Alert>
           ) : (
-            <p className="mt-0 mb-2 flex items-start gap-1.5 rounded-lg border border-[#b4dfc5] bg-[#effaf3] px-2.5 py-1.5 text-xs font-medium text-[#1b4f34]">
+            <Alert variant="success" className="mb-2 flex items-start gap-1.5 font-medium">
               <CheckCircle2
                 size={14}
                 className="mt-0.5 shrink-0"
@@ -310,12 +305,12 @@ function SaveSyncResult({ model, saveReport }: ReportProps) {
                   locale,
                 )}
               </span>
-            </p>
+            </Alert>
           )}
           <div className="flex flex-wrap gap-1.5">
             {sync?.schoolClearsCount === undefined && saveReport.import.orbs !== undefined && (
               <Badge
-                variant="enter"
+                variant="leaf"
                 className="rounded-md py-1 text-left whitespace-normal"
               >
                 <CheckCircle2 size={12} strokeWidth={2.2} aria-hidden="true" />
@@ -329,7 +324,7 @@ function SaveSyncResult({ model, saveReport }: ReportProps) {
             )}
             {saveReport.import.events.map((event) => (
               <Badge
-                variant="enter"
+                variant="leaf"
                 key={event}
                 className="rounded-md py-1 text-left whitespace-normal"
               >
@@ -355,15 +350,15 @@ function SaveSyncResult({ model, saveReport }: ReportProps) {
           {m.ui_save_targets({ count: sync.clearedTargetIds.length }, locale)}
           <div className="mt-1 flex flex-wrap gap-1">
             {sync.clearedTargetIds.map(id => (
-              <Badge key={id} variant="secondary" className="whitespace-normal" data-save-target={id}>{displayTitle(id)}</Badge>
+              <Badge key={id} variant="leaf" className="whitespace-normal" data-save-target={id}>{displayTitle(id)}</Badge>
             ))}
           </div>
         </div>
       )}
       {saveReport.import.schoolHistory && (
-        <p data-save-school className="mt-2 mb-0 rounded-md bg-emerald-50 px-2 py-1.5 text-xs font-medium text-emerald-900">
+        <Alert variant="success" data-save-school className="mt-2">
           {m.ui_save_school({}, locale)}
-        </p>
+        </Alert>
       )}
       {domain && (
         <Button
@@ -388,7 +383,7 @@ function LightOrbTracker({ model }: { model: CompanionModel }) {
   const [draft, setDraft] = useState<string>()
   const orbInputId = useId()
   return (
-    <section className="border-t border-[var(--border-soft)] pt-4">
+    <section>
       <div className="mb-2 flex items-center justify-between gap-2">
         <h3 className="m-0 inline-flex items-center gap-1.5 text-[0.84rem] font-semibold text-[var(--ink-primary)]">
           <Sparkles
@@ -406,7 +401,7 @@ function LightOrbTracker({ model }: { model: CompanionModel }) {
           {orbCount} / 13
         </span>
       </div>
-      <div className="orb-count flex items-center justify-between gap-2.5 rounded-xl border border-border bg-[#fffdf7] px-3 py-2 text-[0.82rem] text-foreground">
+      <div className="orb-count flex items-center justify-between gap-2.5 rounded-xl border border-border bg-[var(--accent-gold-soft)]/40 px-3 py-2 text-[0.82rem] text-foreground">
         <label htmlFor={orbInputId}>{m.ui_light_orbs_count_label({}, locale)}</label>
         <span className="inline-flex items-center gap-1.5">
           <Button
@@ -420,7 +415,7 @@ function LightOrbTracker({ model }: { model: CompanionModel }) {
           >
             <Minus size={13} strokeWidth={2.2} aria-hidden="true" />
           </Button>
-          <input
+          <Input
             id={orbInputId}
             type="number"
             inputMode="numeric"
@@ -429,7 +424,7 @@ function LightOrbTracker({ model }: { model: CompanionModel }) {
             step={1}
             value={draft ?? String(orbCount)}
             onBlur={() => setDraft(undefined)}
-            className="h-7 w-14 rounded-md border border-border bg-white px-1.5 text-center font-semibold tabular-nums text-foreground [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
+            className="h-7 w-14 rounded-md px-1.5 text-center font-semibold tabular-nums text-foreground [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
             aria-label={m.ui_light_orbs_count_label({}, locale)}
             aria-describedby="orb-count-hint"
             onChange={(event) => {
@@ -454,19 +449,7 @@ function LightOrbTracker({ model }: { model: CompanionModel }) {
           </Button>
         </span>
       </div>
-      <div className="my-2.5 grid grid-cols-13 gap-1" aria-hidden="true">
-        {Array.from({ length: 13 }, (_, i) => (
-          <span
-            key={i}
-            className={cn(
-              'h-2 rounded-full transition-all duration-150',
-              i < orbCount
-                ? 'bg-[linear-gradient(90deg,#e09c2b,#f4ca62)] shadow-[0_0_8px_rgba(224,156,43,0.48)]'
-                : 'bg-[#e5edf5]',
-            )}
-          />
-        ))}
-      </div>
+      <Progress aria-label={m.ui_light_orbs({}, locale)} tone="gold" className="my-2.5" value={orbCount} max={13} />
       <p
         className="m-0 text-[0.74rem] leading-relaxed text-muted-foreground"
         id="orb-count-hint"
@@ -528,7 +511,7 @@ function OrbSources({ model, domain }: PlannerProgressProps) {
             )
             return (
               <div key={String(after)} className="mt-3 text-xs">
-                <h4 className="font-semibold text-sky-900">
+                <h4 className="font-semibold text-[var(--accent-sky-deep)]">
                   {after ? 'AFTER STORY' : m.ui_route_era_school({}, locale)} (
                   {sources.length})
                 </h4>
@@ -554,7 +537,7 @@ function OrbSources({ model, domain }: PlannerProgressProps) {
                           <span
                             className={cn(
                               'min-w-0 [overflow-wrap:anywhere]',
-                              obtained && 'text-emerald-800',
+                              obtained && 'text-[var(--accent-leaf)]',
                             )}
                           >
                             {displayTitle(item.id)}
@@ -604,7 +587,7 @@ function Milestones({ model, domain }: PlannerProgressProps) {
         className={cn(
           'flex cursor-pointer items-center gap-2 rounded-lg border px-2 py-1.5 transition-colors',
           active
-            ? 'border-[#9ed0b3] bg-[#effaf3] text-[#1b4f34]'
+            ? 'border-[var(--accent-leaf)]/40 bg-[var(--accent-leaf-soft)]/70 text-[#1b4f34]'
             : 'border-transparent bg-white hover:border-[var(--border-soft)]',
         )}
       >
@@ -621,7 +604,7 @@ function Milestones({ model, domain }: PlannerProgressProps) {
   }
 
   return (
-    <section className="space-y-3 border-t border-[var(--border-soft)] pt-4">
+    <section className="space-y-3">
       <DisclosureCard summary={m.ui_companion_school_clears_title({ count: schoolClearsCount }, locale)}>
         <div className="mt-2 grid gap-1 text-xs">
           <button type="button" className={cn(linkClass, 'justify-self-start py-1')}
@@ -645,7 +628,7 @@ function SpecialEventsList({ model }: { model: CompanionModel }) {
   const { lang, progress, onToggle } = model
   const locale = { locale: lang }
   return (
-    <section className="border-t border-[var(--border-soft)] pt-4">
+    <section>
       <div className="mb-2 flex items-center justify-between gap-2">
         <h3 className="m-0 text-[0.84rem] font-semibold text-[var(--ink-primary)]">
           {m.ui_special_events({}, locale)}
@@ -667,8 +650,8 @@ function SpecialEventsList({ model }: { model: CompanionModel }) {
               className={cn(
                 'check m-0 flex cursor-pointer items-center gap-2 rounded-lg border px-2.5 py-2 text-[0.82rem] transition-colors',
                 active
-                  ? 'border-[#9ed0b3] bg-[#effaf3] font-medium text-[#1b4f34]'
-                  : 'border-[var(--border-soft)] bg-white hover:border-[var(--accent-sky-border)] hover:bg-[#f8fbfe]',
+                  ? 'border-[var(--accent-leaf)]/40 bg-[var(--accent-leaf-soft)]/70 font-medium text-[#1b4f34]'
+                  : 'border-[var(--border-soft)] bg-white hover:border-[var(--accent-sky-border)] hover:bg-[var(--bg-sidebar)]',
               )}
             >
               <input
@@ -682,9 +665,9 @@ function SpecialEventsList({ model }: { model: CompanionModel }) {
                 {coreValue(lang, 'event.' + mark + '.label', mark)}
               </span>
               {synced && (
-                <span className="shrink-0 rounded-full border border-[var(--accent-sky-border)]/70 bg-[var(--accent-sky-soft)] px-1.5 py-px text-[10px] font-medium text-[var(--accent-sky-deep)]">
+                <Badge variant="sky" className="shrink-0 text-[10px]">
                   {m.ui_companion_save_synced_badge({}, locale)}
-                </span>
+                </Badge>
               )}
             </label>
           )
@@ -698,7 +681,7 @@ function ResetProgressControl({ lang, onResetProgress }: { lang: Lang; onResetPr
   const locale = { locale: lang }
   const [confirmReset, setConfirmReset] = useState(false)
   return (
-    <section className="space-y-2 border-t border-[var(--border-soft)] pt-4">
+    <section className="space-y-2">
       <div className="flex flex-wrap items-center justify-between gap-2">
         {!confirmReset && (
           <Button
@@ -714,7 +697,7 @@ function ResetProgressControl({ lang, onResetProgress }: { lang: Lang; onResetPr
         )}
       </div>
       {confirmReset && (
-        <div className="rounded-xl border border-[#efc4cf] bg-[#fff5f7] p-2.5 text-xs text-[#7c2238]">
+        <Alert variant="destructive">
           <p className="mt-0 mb-2 font-medium">
             {m.ui_companion_reset_confirm_msg({}, locale)}
           </p>
@@ -723,7 +706,7 @@ function ResetProgressControl({ lang, onResetProgress }: { lang: Lang; onResetPr
               type="button"
               size="sm"
               variant="outline"
-              className="h-7 border-[#e29aad] bg-white text-xs text-[#9c2a46] hover:bg-[#ffe8ee]"
+              className="h-7 border-[var(--accent-sakura)]/50 bg-white text-xs text-[#9c2a46] hover:bg-[var(--accent-sakura-soft)]"
               onClick={() => {
                 onResetProgress()
                 setConfirmReset(false)
@@ -742,7 +725,7 @@ function ResetProgressControl({ lang, onResetProgress }: { lang: Lang; onResetPr
               {m.ui_companion_reset_cancel({}, locale)}
             </Button>
           </div>
-        </div>
+        </Alert>
       )}
     </section>
   )
