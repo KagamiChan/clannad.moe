@@ -1,6 +1,6 @@
 name = "clannad"
 version = "0.1.0"
-defaultTargets = ["Clannad", "compile-source", "test-engine", "clannad-verify"]
+defaultTargets = ["Clannad", "compile-source", "test-engine", "clannad-verify", "steam-verify"]
 
 [[lean_lib]]
 name = "Clannad"
@@ -33,3 +33,16 @@ root = "VerifyMain"
 [[lean_exe]]
 name = "ending-certificate"
 root = "EndingCertificate"
+
+[[lean_lib]]
+name = "Kanon"
+
+[[lean_lib]]
+name = "Air"
+
+[[lean_lib]]
+name = "Steam"
+
+[[lean_exe]]
+name = "steam-verify"
+root = "SteamVerify"

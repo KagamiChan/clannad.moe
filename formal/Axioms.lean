@@ -1,7 +1,13 @@
+import Steam.Opportunities
+import Steam.Diagram
 import Clannad
 import Clannad.Report
 import Clannad.Certificate
 import Clannad.AfterStory
+import Kanon.Catalog
+import Air.Catalog
+import Steam.Goals
+import Steam.Coverage
 import Lean.Util.CollectAxioms
 import Lean.Elab.Command
 
@@ -9,6 +15,38 @@ open Lean Elab Command in
 run_cmd do
   let env ← getEnv
   let roots := [
+    ``Clannad.replayVisits_sound,
+    ``Steam.Diagram.check_sound,
+    ``Steam.Opportunities.certified_iff,
+    ``Steam.checkPlan_shortest,
+    ``Steam.Required.check_sound,
+    ``Steam.Required.optional_sound,
+    ``Steam.Reduction.check_sound,
+    ``Steam.Reduction.required_sound,
+    ``Steam.Reduction.optional_sound,
+    ``Steam.Catalog.checkReduction_sound,
+    ``Steam.Catalog.required_sound,
+    ``Steam.Catalog.optional_sound,
+    ``Air.guideHandoff_sound,
+    ``Air.handoff_spec,
+    ``Air.bird_sound,
+    ``Air.bird_completion,
+    ``Air.chain_sound,
+    ``Steam.Reduction.atExit_spec,
+    ``Steam.checkTerminal_sound,
+    ``Steam.checkTerminals_sound,
+    ``Kanon.scoreEdges_sound,
+    ``Kanon.scorePost_spec,
+    ``Kanon.score15,
+    ``Kanon.score19,
+    ``Kanon.january18,
+    ``Kanon.clearHistories,
+    ``Kanon.delayedChoice,
+    ``Kanon.clearPersistence,
+    ``Air.Carry.projected,
+    ``Air.Carry.restored,
+    ``Air.Carry.detour_iff,
+    ``Air.Carry.admitted_iff,
     ``Clannad.checkWitness_sound,
     ``Clannad.replay_sound,
     ``Clannad.replayTrace_sound,
@@ -39,9 +77,10 @@ run_cmd do
   let mut audited := 0
   for (name, info) in env.constants.toList do
     let some modIdx := env.getModuleIdxFor? name | continue
-    unless `Clannad |>.isPrefixOf env.header.moduleNames[modIdx.toNat]! do continue
+    let modName := env.header.moduleNames[modIdx.toNat]!
+    unless [`Clannad, `Kanon, `Air, `Steam].any (·.isPrefixOf modName) do continue
     if info.isTheorem then
       let deps ← collectAxioms name
       unless deps.all allowed.contains do throwError "{name}: forbidden axiom in {deps}"
       audited := audited + 1
-  logInfo m!"Audited {audited} CLANNAD theorems."
+  logInfo m!"Audited {audited} game and verification theorems."

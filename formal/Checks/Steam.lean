@@ -1,0 +1,92 @@
+import Steam.Coverage
+import Steam.Replay
+
+open Steam
+
+private def sample := compile #[
+  ⟨⟨"seen050", 10⟩, .menu 6004 2, 20⟩,
+  ⟨⟨"seen050", 20⟩, .branch 6004 .eq 0 ⟨"seen050", 39⟩, 30⟩,
+  ⟨⟨"seen050", 30⟩, .exit, 40⟩,
+  ⟨⟨"seen050", 40⟩, .exit, 50⟩]
+
+private def accept (picks : List Nat) (ending : Nat) :=
+  let answers := picks.map fun i => Answer.mk ⟨"seen050", 10⟩ i
+  (sample.bind fun p => run p "seen050" [] answers ⟨"seen050", ending⟩).isSome
+
+#guard accept [0] 30
+#guard accept [1] 40
+#guard !accept [1] 30
+#guard !accept [] 30
+#guard !accept [0, 0] 30
+#guard !accept [2] 40
+#guard !accept [1] 39
+
+private def coverage := sample.bind fun p =>
+  run p "seen050" [] [⟨⟨"seen050", 10⟩, 1⟩] ⟨"seen050", 40⟩
+#guard coverage.map (·.arms) == some #["seen050+20:False"]
+
+private def conditional : Event := ⟨("bird+20", 0), [("dream+10", 1)], none, "bird+30:False", none⟩
+#guard conditional.matches [("dream+10", 1), ("bird+20", 0)] #["bird+30:False"]
+#guard !conditional.matches [("bird+20", 0)] #["bird+30:False"]
+#guard !conditional.matches [("dream+10", 1), ("bird+20", 0)] #["bird+30:True"]
+
+-- Source execution skips to the first retained record at or after the raw next offset.
+-- An overlapping pair would instead advance to a different row after compilation.
+#guard (compile #[⟨⟨"seen050", 10⟩, .set 1 1, 30⟩,
+                  ⟨⟨"seen050", 20⟩, .exit, 40⟩]).isNone
+
+private def delayed : Event := ⟨("early", 0), [], none, "guard:True", some "later"⟩
+#guard !delayed.occurs [("early", 0), ("detour", 0)]
+#guard !delayed.occurs [("later", 0), ("early", 0)]
+#guard delayed.occurs [("early", 0), ("later", 1)]
+
+private def series : Event := ⟨("last", 1), [("first", 0), ("next", 1)],
+    some ("skip", 0), "later:False", none⟩
+#guard series.matches [("first", 0), ("skip", 1), ("next", 1), ("last", 1)] #["later:False"]
+#guard series.occurs [("first", 0), ("next", 1), ("last", 1)]
+#guard !series.matches [("first", 0), ("skip", 0), ("next", 1), ("last", 1)] #["later:False"]
+#guard !series.occurs [("next", 1), ("first", 0), ("last", 1)]
+#guard !series.occurs [("first", 0), ("last", 1), ("next", 1)]
+#guard !series.occurs [("first", 0), ("next", 1), ("last", 1), ("skip", 0)]
+
+-- The two paths merge before the event. Only one has the prerequisite.
+private def merged : Reduction.Rows := #[
+  ⟨"dream+10", #[1,1]⟩, ⟨"dream+20", #[]⟩, ⟨"bird+20", #[3,3]⟩, ⟨"end", #[]⟩]
+private def handoff (i : Nat) := if i == 1 then some 2 else none
+#guard conditional.reachable merged 0 handoff
+#guard !conditional.reachable merged 0 (fun _ => none)
+#guard !conditional.reachable merged 2 handoff
+#guard !({conditional with excluded := some ("dream+10",1)}).reachable merged 0 handoff
+#guard !({conditional with visit := some "dream+10"}).reachable merged 0 handoff
+#guard ({conditional with trigger := ("dream+10",1), prior := [], visit := some "bird+20"}).reachable merged 0 handoff
+
+open Lean
+
+private def endingBinding (chapter : String) (h pick : Nat) :=
+  (do
+    let goals ← Json.parse r#"{"s/0":{"s+20":{"witness":[["s+10",0]]}}}"#
+    let indexes ← PlanIndexes.record {} ordinaryPicks goals [] chapter none 1 "s" h [("s+10",pick)] "s+20"
+    planIndexJson goals indexes.goals : Except String Json).isOk
+
+#guard endingBinding "s/0" 0 0
+#guard !endingBinding "s/0" 1 0
+#guard !endingBinding "s/0" 0 1
+#guard !endingBinding "s/1" 1 0
+
+-- Two identical full runs are indexed separately when a chapter can also
+-- be reached by continuing the earlier plan.
+private def eventBinding (starts : List String) :=
+  (do
+    let plans ← Json.parse r#"{"dream/0":{"e":{}},"bird/1":{"e":{}}}"#
+    let route : EventRoute := ⟨"e","dream",0,[("dream+1",0),("bird+2",1)],"bird+3"⟩
+    let routes := [("dream/0",route), ("bird/1",route)]
+    let mut indexes : PlanIndexes := {}
+    for chapter in starts, i in [:starts.length] do
+      indexes ← indexes.record ordinaryPicks .null routes chapter (some "e") i "dream" 0
+        route.picks route.target
+    planIndexJson plans indexes.events : Except String Json).isOk
+
+#guard eventBinding ["dream/0","bird/1"]
+#guard !eventBinding ["dream/0"]
+#guard !eventBinding ["dream/0","dream/0","bird/1"]
+#guard !eventBinding ["dream/0","bird/0"]
