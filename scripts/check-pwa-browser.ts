@@ -52,7 +52,7 @@ async function checkInstallability(page: Page, url: string) {
   const installation = await page.evaluate(async () => {
     const registration = await navigator.serviceWorker.ready
     const names = ['/icon-192.png', '/icon-512.png', '/icon-maskable-192.png',
-      '/icon-maskable-512.png', '/apple-touch-icon.png', '/og-card.jpg']
+      '/icon-maskable-512.png', '/apple-touch-icon.png', '/zh/og/home.png']
     const sizes = await Promise.all(names.map(async src => {
       const image = new Image()
       image.src = src

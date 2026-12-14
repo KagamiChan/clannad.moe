@@ -63,8 +63,8 @@ function checkHead(html: string, prefix: string, path: string) {
     description: descriptions[0][1],
     url,
     locale: { zh: 'zh_CN', en: 'en_US', ja: 'ja_JP' }[prefix],
-    image: origin + '/og-card.jpg',
-    'image:type': 'image/jpeg',
+    image: origin + '/' + prefix + '/og' + (path === '/' ? '/home' : path) + '.png',
+    'image:type': 'image/png',
     'image:width': '1200',
     'image:height': '630',
     'image:alt': og['image:alt'],
@@ -84,6 +84,26 @@ function checkHead(html: string, prefix: string, path: string) {
   const alternates = [...head.matchAll(/<link rel="alternate" hrefLang="([^"]+)" href="([^"]+)"/gi)]
   assert.deepEqual(alternates.map(match => match.slice(1)), expectedAlternates(path), url + ' alternates')
   return descriptions[0][1]
+}
+
+async function checkSocialCards() {
+  for (const path of ['/zh/og/home.png', '/ja/og/about.png', '/en/og/guide/intro.png',
+    '/zh/og/guide/public/apr-14.png', '/en/og/guide/fujibayashi.png', '/ja/og/guide/kotomi.png']) {
+    const response = await fetch(baseUrl + path, { redirect: 'manual' })
+    assert.equal(response.status, 200, path)
+    assert.equal(response.headers.get('content-type'), 'image/png', path)
+    assert.equal(response.headers.get('cache-control'), 'public, max-age=86400, s-maxage=604800', path)
+    const png = Buffer.from(await response.arrayBuffer())
+    assert.equal(png.toString('hex', 0, 8), '89504e470d0a1a0a', path)
+    assert.equal(png.toString('ascii', 12, 16), 'IHDR', path)
+    assert.equal(png.readUInt32BE(16), 1200, path)
+    assert.equal(png.readUInt32BE(20), 630, path)
+    assert.ok(png.length < 100 * 1024, path + ' stays under 100 KiB')
+  }
+  for (const path of ['/en/og/unknown.png?title=Hello', '/ja/og/guide/public.png', '/fr/og/home.png']) {
+    const response = await fetch(baseUrl + path, { redirect: 'manual' })
+    assert.equal(response.status, 404, path)
+  }
 }
 
 async function checkPwa() {
@@ -121,12 +141,6 @@ async function checkPwa() {
   assert.equal(favicon.status, 200)
   assert.match(favicon.headers.get('content-type') ?? '', /^image\/svg\+xml\b/)
   assert.match(await favicon.text(), /<svg\b/)
-  const social = await fetch(baseUrl + '/og-card.jpg')
-  assert.equal(social.status, 200)
-  assert.match(social.headers.get('content-type') ?? '', /^image\/jpeg\b/)
-  const card = await social.arrayBuffer()
-  assert.ok(card.byteLength > 0 && card.byteLength < 100 * 1024, 'Social card stays under 100 KiB')
-
   const worker = await fetch(baseUrl + '/sw.js', { redirect: 'manual' })
   assert.equal(worker.status, 200)
   assert.match(worker.headers.get('content-type') ?? '', /javascript/)
@@ -293,6 +307,7 @@ try {
     assert.ok(alert.includes('href="/' + lang + '/guide/intro"'))
   }
 
+  await checkSocialCards()
   await checkPwa()
   await expectRedirect('/', '/zh/')
   await expectRedirect('/', '/en/', {
