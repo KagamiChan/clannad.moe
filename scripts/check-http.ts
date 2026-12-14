@@ -77,6 +77,7 @@ function checkHead(html: string, prefix: string, path: string) {
     image: og.image, 'image:alt': og['image:alt'],
   }, url + ' Twitter card')
   assert.match(head, /<link rel="manifest" href="\/manifest\.webmanifest"/, url)
+  assert.match(head, /<link rel="icon" href="\/favicon\.ico" sizes="32x32"/, url)
   assert.match(head, /<link rel="icon" type="image\/svg\+xml" href="\/favicon\.svg"/, url)
   assert.match(head, /<link rel="apple-touch-icon" sizes="180x180" href="\/apple-touch-icon\.png"/, url)
   assert.match(head, /<meta name="theme-color" content="#fbfcfa"/, url)
@@ -137,6 +138,13 @@ async function checkPwa() {
     assert.equal(png.toString('ascii', 12, 16), 'IHDR', src)
     assert.equal(png.readUInt32BE(16) + 'x' + png.readUInt32BE(20), sizes, src)
   }
+  const ico = await fetch(baseUrl + '/favicon.ico')
+  assert.equal(ico.status, 200)
+  assert.match(ico.headers.get('content-type') ?? '', /^image\/(?:x-icon|vnd\.microsoft\.icon)(?:;|$)/i)
+  const bytes = Buffer.from(await ico.arrayBuffer())
+  assert.ok(bytes.length > 6)
+  assert.deepEqual(bytes.subarray(0, 6), Buffer.from([0, 0, 1, 0, 2, 0]))
+
   const favicon = await fetch(baseUrl + '/favicon.svg')
   assert.equal(favicon.status, 200)
   assert.match(favicon.headers.get('content-type') ?? '', /^image\/svg\+xml\b/)

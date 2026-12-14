@@ -1,5 +1,5 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
-import { BrandWordmark, LightOrbMark } from '../brand'
+import { BrandWordmark, DangoMark, LightOrbMark } from '../brand'
 import { EventIcon, RouteIcon } from '../icons'
 import { coreValue, routeLabel } from '../i18n'
 import { manifest } from '../manifest'
@@ -79,6 +79,12 @@ export const EventIcons: Story = {
 export const BrandIdentity: Story = {
   render: () => (
     <div style={{ display: 'grid', gap: 16 }}>
+      <div style={{ display: 'flex', alignItems: 'center', gap: 16 }}>
+        <DangoMark size={18} />
+        <DangoMark size={24} />
+        <DangoMark size={32} />
+        <DangoMark size={48} />
+      </div>
       <div style={{ display: 'flex', alignItems: 'center', gap: 16 }}>
         <LightOrbMark size={18} />
         <LightOrbMark size={24} />

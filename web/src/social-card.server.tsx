@@ -4,7 +4,7 @@ import raster from '@resvg/resvg-wasm/index_bg.wasm'
 import satori, { init } from 'satori/standalone'
 import layout from 'satori/layout.wasm'
 import cards, { brand } from 'virtual:social-cards'
-import { LightOrbSvg } from './brand'
+import { DangoSvg } from './brand'
 import { site } from './editorial'
 import { RouteIcon } from './icons'
 
@@ -39,7 +39,7 @@ export async function socialCard(request: Request) {
     }}>
       <div style={{ height: 9, backgroundImage: 'linear-gradient(90deg, #7eb8e8 0%, #9ecff4 28%, #f1ca69 56%, #f0b5c7 100%)' }} />
       <div style={{ display: 'flex', alignItems: 'center', margin: '64px 76px', fontWeight: 300, fontSize: 38, letterSpacing: 9 }}>
-        <LightOrbSvg id="brand" size={94} />
+        <DangoSvg id="brand" size={76} />
         <span style={{ marginLeft: 18 }}>{site}</span>
       </div>
       <div style={{ display: 'flex', alignItems: 'center', margin: '40px 100px 24px', color: '#326b91', fontSize: 36 }}>

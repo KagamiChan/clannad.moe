@@ -2,7 +2,7 @@ import { cn } from '@/lib/utils'
 import { commitUrl, displayTime, isoTime, shortSha } from './build-info'
 import { Link, useMatch } from '@tanstack/react-router'
 import type { ReactNode } from 'react'
-import { BrandWordmark, LightOrbMark } from './brand'
+import { BrandWordmark, DangoMark } from './brand'
 import { LANG_KEY, m, type Lang } from './i18n'
 import { LocaleSwitcher } from './locale-switcher'
 
@@ -89,7 +89,7 @@ export function SiteFooter({ lang, variant = 'default', className }: {
       className,
     )}>
       <div className={cn('flex flex-wrap items-center gap-x-2 gap-y-1', alignment)}>
-        <LightOrbMark size={variant === 'default' ? 15 : 13} />
+        <DangoMark size={variant === 'default' ? 17 : 14} />
         <span className="font-light tracking-[0.2em] text-[var(--ink-primary)]">CLANNAD.MOE</span>
         <span aria-hidden="true">·</span>
         <span>{m.ui_site_footer({}, locale)}</span>

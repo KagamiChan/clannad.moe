@@ -56,9 +56,49 @@ export function LightOrbSvg({ id, size, className }: { id: string; size: number;
   )
 }
 
-/**
- * Geometric light uppercase CLANNAD wordmark paired with a subtle Light Orb.
- */
+export function DangoMark({ size = 22, className }: { size?: number; className?: string }) {
+  const id = useId().replace(/:/g, '')
+  return <DangoSvg id={id} size={size} className={className} />
+}
+
+export function DangoSvg({ id, size, className }: { id: string; size: number; className?: string }) {
+  const pearlId = `dango-pearl-${id}`
+  return (
+    <svg
+      width={size}
+      height={size}
+      viewBox="0 0 28 28"
+      aria-hidden="true"
+      className={cn('shrink-0', className)}
+    >
+      <defs>
+        <radialGradient id={pearlId} cx="36%" cy="24%" r="78%">
+          <stop offset="0%" stopColor="#fffcfd" />
+          <stop offset="52%" stopColor="#ffe8ef" />
+          <stop offset="88%" stopColor="#f5bfd1" />
+          <stop offset="100%" stopColor="#efb0c5" />
+        </radialGradient>
+      </defs>
+      <ellipse cx="14" cy="22.6" rx="10.5" ry="1.7" fill="#8f4a60" opacity="0.1" />
+      <path
+        d="M3 17.4C3 11.5 7.7 6.5 14 6.5S25 11.5 25 17.4C25 21.9 20.7 23 14 23S3 21.9 3 17.4Z"
+        fill={`url(#${pearlId})`}
+        stroke="#9a5068"
+        strokeWidth="1.25"
+      />
+      <ellipse cx="9.6" cy="9.9" rx="2.3" ry="0.95" transform="rotate(-29 9.6 9.9)" fill="#ffffff" opacity="0.78" />
+      <g fill="#ee8fab" opacity="0.55">
+        <ellipse cx="7.9" cy="17.1" rx="2" ry="1.1" />
+        <ellipse cx="20.1" cy="17.1" rx="2" ry="1.1" />
+      </g>
+      <g fill="#3d2834">
+        <rect x="10" y="11.7" width="2" height="5.4" rx="1" />
+        <rect x="16" y="11.7" width="2" height="5.4" rx="1" />
+      </g>
+    </svg>
+  )
+}
+
 export function BrandWordmark({
   compact = false,
   className,
@@ -68,7 +108,7 @@ export function BrandWordmark({
 }) {
   return (
     <span className={cn('inline-flex items-center gap-2 max-[380px]:gap-1.5', className)}>
-      <LightOrbMark size={compact ? 18 : 22} />
+      <DangoMark size={compact ? 20 : 24} />
       <span
         className={cn(
           'font-sans font-light uppercase text-[var(--ink-primary)] select-none',
