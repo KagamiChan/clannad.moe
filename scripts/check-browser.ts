@@ -668,6 +668,8 @@ try {
   assert.equal(await page.locator('.event-legend svg').count(), 8)
   await setLang('en')
   await page.waitForURL(url + '/en/guide/intro')
+  assert.equal(await page.locator('.guide-intro .node-met-mark').first().getAttribute('role'), 'img')
+  assert.equal(await page.locator('.guide-intro span[aria-label]:not([role])').count(), 0)
   await page.locator('.companion-btn').click()
   await page.locator('.drawer .companion-panel').waitFor()
   const introHeader = await page.locator('.chapter-header').elementHandle()
@@ -677,6 +679,43 @@ try {
   assert.ok(await introHeader.evaluate(el => el.isConnected))
 
   await page.locator('.drawer').waitFor({ state: 'detached' })
+
+  await page.goto(url + '/en/guide/nagisa')
+  const viewport = page.locator('.viewport')
+  assert.equal(await viewport.getAttribute('role'), 'region')
+  assert.ok(await viewport.getAttribute('aria-label'))
+  const checkDrawer = async () => {
+    await page.locator('div.drawer[role=dialog]').waitFor()
+    assert.equal(await page.locator('aside[role=dialog]').count(), 0)
+    assert.equal(await page.locator('header:not(article *, aside *, main *, nav *, section *)').count(), 1)
+    await page.locator('.drawer .close').click()
+    await page.locator('.drawer').waitFor({ state: 'detached' })
+  }
+  await page.locator('.companion-btn').click()
+  await page.locator('.companion-panel').waitFor()
+  await checkDrawer()
+
+  const tabStops = await viewport.locator('.node button').evaluateAll(buttons => {
+    const active = buttons.filter(button => button.tabIndex === 0)
+    return {
+      cards: new Set(active.map(button => button.closest('.node'))).size,
+      count: active.length,
+      skipped: buttons.filter(button => button.tabIndex === -1).length,
+    }
+  })
+  assert.equal(tabStops.cards, 1)
+  assert.ok(tabStops.count <= 4 && tabStops.skipped > 100)
+  const activeCard = viewport.locator('.node-main[tabindex="0"]')
+  const firstCard = await activeCard.elementHandle()
+  await activeCard.focus()
+  await page.keyboard.press('ArrowDown')
+  await viewport.locator('.node-main[tabindex="0"]:focus').waitFor()
+  assert.equal(await firstCard.evaluate(button => button.tabIndex), -1)
+  await page.keyboard.press('Home')
+  assert.ok(await firstCard.evaluate(button => button === document.activeElement))
+  await page.keyboard.press('Enter')
+  await page.locator('.drawer-title').waitFor()
+  await checkDrawer()
 
   // About page: credits and authentic historical logos.
   await page.goto(url + '/zh/about')
@@ -982,7 +1021,7 @@ try {
   await page.locator('.companion-btn').press('Enter')
   await page.locator('.drawer:focus-within .companion-panel').waitFor()
   await page.locator('.site-header .menu').click()
-  const mobileNav = page.locator('.nav.open[role=dialog][aria-modal=true]')
+  const mobileNav = page.locator('div.nav.open[role=dialog][aria-modal=true]')
   await mobileNav.locator('a[aria-current=page]:focus').waitFor()
   assert.ok(await statusBar.isHidden())
   assert.ok(await mobileNav.locator('footer time').isVisible())

@@ -114,7 +114,7 @@ export function NodeDetailPanel({
   }
 
   return (
-    <div className="grid min-w-0 gap-3 [overflow-wrap:anywhere] [&>div:empty]:hidden">
+    <section className="grid min-w-0 gap-3 [overflow-wrap:anywhere] [&>div:empty]:hidden">
       <header>
         <small className="drawer-eyebrow text-xs font-medium text-[var(--ink-muted)]">
           {chapterHeading}{c?.number && <> · {m.ui_note_label({ number: c.number }, locale)}</>}
@@ -223,6 +223,6 @@ export function NodeDetailPanel({
           </Button>
         )}
       </div>
-    </div>
+    </section>
   )
 }

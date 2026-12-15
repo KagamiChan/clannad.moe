@@ -3,8 +3,8 @@ import { X } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { Button } from './button'
 
-export interface SideSheetProps extends React.HTMLAttributes<HTMLElement> {
-  ref?: React.Ref<HTMLElement>
+export interface SideSheetProps extends React.HTMLAttributes<HTMLDivElement> {
+  ref?: React.Ref<HTMLDivElement>
   bodyRef?: React.Ref<HTMLDivElement>
   flush?: boolean
   label: string
@@ -27,7 +27,7 @@ export function SideSheet({
   children,
   ...props
 }: SideSheetProps) {
-  const sheet = React.useRef<HTMLElement>(null)
+  const sheet = React.useRef<HTMLDivElement>(null)
   React.useImperativeHandle(ref, () => sheet.current!, [])
   React.useLayoutEffect(() => {
     const opener = document.activeElement
@@ -40,7 +40,7 @@ export function SideSheet({
     }
   }, [])
   return (
-    <aside ref={sheet} tabIndex={-1}
+    <div ref={sheet} tabIndex={-1}
       role="dialog"
       aria-modal="false"
       aria-label={label}
@@ -60,13 +60,13 @@ export function SideSheet({
       )}>
         {children}
       </div>
-    </aside>
+    </div>
   )
 }
 
 function SheetHeader({ label, closeLabel, onClose }: SideSheetProps) {
   return (
-    <header className="sticky top-0 flex shrink-0 items-center justify-between gap-2 border-b border-border bg-white px-4 py-2">
+    <div className="sticky top-0 flex shrink-0 items-center justify-between gap-2 border-b border-border bg-white px-4 py-2">
       <h2 className="text-base font-semibold text-[var(--accent-sky-deep)]">{label}</h2>
       <Button
         variant="outline"
@@ -77,6 +77,6 @@ function SheetHeader({ label, closeLabel, onClose }: SideSheetProps) {
       >
         <X size={15} strokeWidth={2} aria-hidden="true" />
       </Button>
-    </header>
+    </div>
   )
 }
