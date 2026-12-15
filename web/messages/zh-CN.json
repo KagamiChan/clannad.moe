@@ -9,6 +9,7 @@
   "ui_badge_untrigger_desc": "未进入该路线",
   "ui_caution": "注意事项",
   "ui_chart_aria": "章节流程图",
+  "ui_chart_keyboard_hint": "卡片获得焦点后，用方向键切换卡片，按 Home 或 End 跳到第一张或最后一张卡片，按 Enter 打开详情。",
   "ui_chapter_reading": "阅读本章文本",
   "ui_chapter_markdown": "本章 Markdown",
   "ui_chapter_branches": "可能的分支",

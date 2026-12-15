@@ -675,6 +675,8 @@ try {
   assert.equal(await page.locator('.event-legend svg').count(), 8)
   await setLang('en')
   await page.waitForURL(url + '/en/guide/intro')
+  assert.equal(await page.locator('.guide-intro .node-met-mark').first().getAttribute('role'), 'img')
+  assert.equal(await page.locator('.guide-intro span[aria-label]:not([role])').count(), 0)
   await page.locator('.companion-btn').click()
   await page.locator('.drawer .companion-panel').waitFor()
   const introHeader = await page.locator('.chapter-header').elementHandle()
@@ -684,6 +686,77 @@ try {
   assert.ok(await introHeader.evaluate(el => el.isConnected))
 
   await page.locator('.drawer').waitFor({ state: 'detached' })
+
+  await page.goto(url + '/en/guide/nagisa')
+  const viewport = page.locator('.viewport')
+  assert.equal(await viewport.getAttribute('role'), 'region')
+  assert.ok(await viewport.getAttribute('aria-label'))
+  assert.ok(await viewport.evaluate(element => {
+    const id = element.getAttribute('aria-describedby')
+    return id && document.getElementById(id)?.textContent?.trim()
+  }), 'The flowchart region describes keyboard navigation')
+  assert.equal(await page.evaluate(() => document.documentElement.scrollHeight), await page.evaluate(() => innerHeight))
+  const checkDrawer = async () => {
+    await page.locator('div.drawer[role=dialog]').waitFor()
+    assert.equal(await page.locator('aside[role=dialog]').count(), 0)
+    assert.equal(await page.locator('header:not(article *, aside *, main *, nav *, section *)').count(), 1)
+    await page.locator('.drawer .close').click()
+    await page.locator('.drawer').waitFor({ state: 'detached' })
+  }
+  await page.locator('.companion-btn').click()
+  await page.locator('.companion-panel').waitFor()
+  await checkDrawer()
+
+  const tabStops = await viewport.locator('.node button').evaluateAll(buttons => {
+    const active = buttons.filter(button => button.tabIndex === 0)
+    return {
+      cards: new Set(active.map(button => button.closest('.node'))).size,
+      count: active.length,
+      skipped: buttons.filter(button => button.tabIndex === -1).length,
+    }
+  })
+  assert.equal(tabStops.cards, 1)
+  assert.ok(tabStops.count <= 4 && tabStops.skipped > 100)
+  const activeCard = viewport.locator('.node-main[tabindex="0"]')
+  const firstCard = await activeCard.elementHandle()
+  await viewport.focus()
+  await page.keyboard.press('Tab')
+  assert.ok(await firstCard.evaluate(button => button === document.activeElement))
+  assert.ok(await viewport.evaluate(element => {
+    const hint = document.getElementById(element.getAttribute('aria-describedby')!)!
+    const rect = hint.getBoundingClientRect()
+    const zoom = document.querySelector('.zoom')!.getBoundingClientRect()
+    return rect.width > 1 && rect.height > 1 && getComputedStyle(hint).clip === 'auto' &&
+      rect.bottom <= zoom.top && document.documentElement.scrollHeight === innerHeight
+  }), 'Tab reveals the keyboard hint without overlapping zoom controls or extending the page')
+  await page.keyboard.press('ArrowDown')
+  await viewport.locator('.node-main[tabindex="0"]:focus').waitFor()
+  assert.equal(await firstCard.evaluate(button => button.tabIndex), -1)
+  await page.keyboard.press('Home')
+  assert.ok(await firstCard.evaluate(button => button === document.activeElement))
+  await page.keyboard.press('Enter')
+  await page.locator('.drawer-title').waitFor()
+  await checkDrawer()
+
+  await page.setViewportSize({ width: 600, height: 900 })
+  await page.locator('.companion-btn').click()
+  await page.locator('.drawer .companion-panel').waitFor()
+  assert.ok(await page.locator('.zoom').isHidden())
+  await activeCard.focus()
+  for (const key of ['ArrowDown', 'Home', 'End']) {
+    const previous = await activeCard.elementHandle()
+    await page.keyboard.press(key)
+    assert.equal(await previous.evaluate(button => button.tabIndex), -1, key)
+    assert.ok(await viewport.evaluate(element => {
+      const card = element.querySelector('.node:has(.node-main:focus)')!.getBoundingClientRect()
+      const bounds = element.getBoundingClientRect()
+      const sheet = document.querySelector('.drawer')!.getBoundingClientRect()
+      return card.top >= bounds.top && card.bottom <= Math.min(bounds.bottom, sheet.top) &&
+        document.documentElement.scrollHeight === innerHeight
+    }), key + ' keeps the focused card visible above the mobile drawer')
+  }
+  await page.locator('.drawer .close').click()
+  await page.setViewportSize({ width: 1440, height: 900 })
 
   // About page: credits and authentic historical logos.
   await page.goto(url + '/zh/about')
@@ -1003,7 +1076,7 @@ try {
   await page.locator('.companion-btn').press('Enter')
   await page.locator('.drawer:focus-within .companion-panel').waitFor()
   await page.locator('.site-header .menu').click()
-  const mobileNav = page.locator('.nav.open[role=dialog][aria-modal=true]')
+  const mobileNav = page.locator('div.nav.open[role=dialog][aria-modal=true]')
   await mobileNav.locator('a[aria-current=page]:focus').waitFor()
   assert.ok(await statusBar.isHidden())
   assert.ok(await mobileNav.locator('footer time').isVisible())

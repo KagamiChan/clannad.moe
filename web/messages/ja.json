@@ -9,6 +9,7 @@
   "ui_badge_untrigger_desc": "ルート未突入",
   "ui_caution": "注意",
   "ui_chart_aria": "章のフローチャート",
+  "ui_chart_keyboard_hint": "カードにフォーカスがあるときは、矢印キーでカード間を移動し、Home と End で先頭や末尾へ移動できます。Enter で詳細を開きます。",
   "ui_chapter_reading": "章をテキストで読む",
   "ui_chapter_markdown": "章の Markdown",
   "ui_chapter_branches": "分岐の候補",

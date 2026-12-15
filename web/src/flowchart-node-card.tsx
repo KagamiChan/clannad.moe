@@ -54,6 +54,7 @@ export type FlowchartNodeCardProps = {
   visited?: boolean
   met?: boolean
   focused?: boolean
+  tabIndex?: number
   focusSeq?: number
   planner?: 'path' | 'critical' | 'trap'
   badges?: FlowchartNodeBadge[]
@@ -202,8 +203,9 @@ export function RouteEffectBadge({ lang, effect, label, compact }: {
   )
 }
 
-function CardPill({ className, onClick, accessibleLabel, children }: {
+function CardPill({ tabIndex, className, onClick, accessibleLabel, children }: {
   className: string
+  tabIndex?: number
   onClick?: () => void
   accessibleLabel: string
   children: ReactNode
@@ -213,11 +215,12 @@ function CardPill({ className, onClick, accessibleLabel, children }: {
     className,
   )
   return onClick ? (
-    <button type="button" className={classes} aria-label={accessibleLabel} onClick={onClick}>{children}</button>
+    <button type="button" tabIndex={tabIndex} className={classes} aria-label={accessibleLabel} onClick={onClick}>{children}</button>
   ) : <span className={classes}>{children}</span>
 }
 
-export function NotePill({ lang, commentNumber, dark, onComment }: {
+export function NotePill({ tabIndex, lang, commentNumber, dark, onComment }: {
+  tabIndex?: number
   lang: Lang
   commentNumber?: string
   dark?: boolean
@@ -225,7 +228,7 @@ export function NotePill({ lang, commentNumber, dark, onComment }: {
 }) {
   const suffix = commentNumber ? ' ' + commentNumber : ''
   return (
-    <CardPill className={cn('comment', dark
+    <CardPill tabIndex={tabIndex} className={cn('comment', dark
       ? 'border-[#fff8e0]/32 bg-white/15 text-[#fffaf0] enabled:hover:bg-white/25'
       : 'border-[#c2ddf4] bg-[#eaf4fc] text-[#1f5c96] enabled:hover:bg-[#dcecfb]')}
       accessibleLabel={m.ui_open_comment({}, { locale: lang }) + suffix} onClick={onComment}>
@@ -235,11 +238,11 @@ export function NotePill({ lang, commentNumber, dark, onComment }: {
   )
 }
 
-type LinkPillProps = { lang: Lang; label: string; onJump?: () => void }
+type LinkPillProps = { tabIndex?: number; lang: Lang; label: string; onJump?: () => void }
 
-function LinkPill({ lang, label, onJump, className }: LinkPillProps & { className: string }) {
+function LinkPill({ tabIndex, lang, label, onJump, className }: LinkPillProps & { className: string }) {
   return (
-    <CardPill className={className} onClick={onJump}
+    <CardPill tabIndex={tabIndex} className={className} onClick={onJump}
       accessibleLabel={m.ui_jump_to_page({ target: label }, { locale: lang })}>
       <span>{label}</span>
       <ArrowUpRight size={11} strokeWidth={2.2} aria-hidden />
@@ -278,6 +281,7 @@ export function ProgressMark({ lang, dark }: { lang: Lang; dark?: boolean }) {
           ? 'border-[#f2cc7b]/55 bg-[#f2cc7b]/22 text-[#fff7e2]'
           : 'border-[#dfb155] bg-[#fdf0cc] text-[#8a580e]',
       )}
+      role="img"
       title={m.ui_progress_met({}, { locale: lang })}
       aria-label={m.ui_progress_met({}, { locale: lang })}
     >
@@ -319,6 +323,7 @@ export function FlowchartNodeCard({
   visited = false,
   met = false,
   focused = false,
+  tabIndex,
   focusSeq,
   planner,
   badges = [],
@@ -380,6 +385,7 @@ export function FlowchartNodeCard({
       <button
         type="button"
         className="node-main flex w-full cursor-pointer flex-col justify-center gap-[5px] border-0 bg-transparent p-0 text-left text-inherit hover:bg-transparent"
+        tabIndex={tabIndex}
         onClick={onPrimary}
       >
         <span
@@ -412,6 +418,7 @@ export function FlowchartNodeCard({
                     'inline-flex shrink-0 items-center',
                     isDarkSurface ? 'text-[#b7e8cb]' : 'text-[#2b7a52]',
                   )}
+                  role="img"
                   title={m.ui_visited({}, { locale: lang })}
                   aria-label={m.ui_visited({}, { locale: lang })}
                 >
@@ -448,11 +455,11 @@ export function FlowchartNodeCard({
       {hasActions && (
         <span className="node-actions mt-px flex flex-wrap gap-[5px]">
           {commentNumber && (
-            <NotePill lang={lang} commentNumber={commentNumber} dark={isDarkSurface} onComment={onComment} />
+            <NotePill tabIndex={tabIndex} lang={lang} commentNumber={commentNumber} dark={isDarkSurface} onComment={onComment} />
           )}
-          {sourceLink && <SourcePill lang={lang} {...sourceLink} />}
+          {sourceLink && <SourcePill tabIndex={tabIndex} lang={lang} {...sourceLink} />}
           {!dateExit && jumps.map((jump, index) => (
-            <JumpPill key={index} lang={lang} dark={isDarkSurface} {...jump} />
+            <JumpPill tabIndex={tabIndex} key={index} lang={lang} dark={isDarkSurface} {...jump} />
           ))}
         </span>
       )}

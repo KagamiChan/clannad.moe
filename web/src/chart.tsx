@@ -1,5 +1,5 @@
 import { displayKinds } from './presentation'
-import { useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useId, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { ChartEdges } from './chart-edges'
 import { ChartMinimap } from './chart-minimap'
 import { ChartZoomControls } from './chart-zoom-controls'
@@ -42,6 +42,33 @@ export type ChartLayout = {
     }
   >
   paths: LayoutPath[]
+}
+
+function keyboardTarget(nodes: ChartLayout['nodes'], ids: string[], id: string, key: string) {
+  if (key === 'Home') return ids[0]
+  if (key === 'End') return ids.at(-1)
+
+  const origin = nodes[id]
+  const vertical = key === 'ArrowDown' || key === 'ArrowUp'
+  const step = key === 'ArrowDown' || key === 'ArrowRight' ? 1 : -1
+  let best: string | undefined
+  let distance = Infinity
+  for (const candidate of ids) {
+    const node = nodes[candidate]
+    const dx = node.x - origin.x + (node.width - origin.width) / 2
+    const dy = node.y - origin.y + (node.height - origin.height) / 2
+    const forward = step * (vertical ? dy : dx)
+    const offset = Math.abs(vertical ? dx : dy)
+    // Ignore overlapping rows/columns and favor aligned neighbors.
+    const extent = vertical ? node.height + origin.height : node.width + origin.width
+    if (forward < extent / 2) continue
+    const score = forward + 2 * offset
+    if (score < distance) {
+      distance = score
+      best = candidate
+    }
+  }
+  return best ?? (vertical ? ids[ids.indexOf(id) + step] : undefined)
 }
 
 const CANVAS_LEFT = 28
@@ -126,6 +153,7 @@ export function Chart({
   embedded?: boolean
   overlay?: PathOverlay
 }) {
+  const keyboardHintId = useId()
   const effectiveZoom = embedded ? 1 : zoom
   const [hovered, setHovered] = useState('')
   const [view, setView] = useState({ x: 0, y: 0, width: 0, height: 0 })
@@ -198,7 +226,20 @@ export function Chart({
 
   const [showMap, setShowMap] = useState(false)
   const pendingFocus = useRef<{ id: string; smooth: boolean; select: boolean } | null>(null)
-  const firstNode = data.nodes[0]?.id
+  const readingOrder = useMemo(() => {
+    if (!layout) return []
+    return Object.keys(layout.nodes).sort((left, right) => {
+      const a = layout.nodes[left]
+      const b = layout.nodes[right]
+      return (a.layer ?? 0) - (b.layer ?? 0) || (a.order ?? 0) - (b.order ?? 0) || a.y - b.y || a.x - b.x
+    })
+  }, [layout])
+  const firstNode = readingOrder[0]
+  const initialNode = layout?.nodes[focus] ? focus : firstNode
+  const [activeNodeId, setActiveNodeId] = useState(initialNode)
+  useLayoutEffect(() => {
+    setActiveNodeId(initialNode)
+  }, [initialNode, focusSeq])
   const mounted = useRef(false)
   const zoomAnchor = useRef<Pt | null>(null)
   const cancelFocus = () => {
@@ -326,9 +367,12 @@ export function Chart({
   if (!layout) return <p role="alert">{m.ui_load_failed({}, { locale: lang })}</p>
   return (
     <div
-      className={embedded ? 'chart-shell motion-content relative w-full' : 'chart-shell motion-content relative min-h-0 flex-1'}
+      className={embedded ? 'chart-shell motion-content relative w-full' : 'chart-shell motion-content relative flex min-h-0 flex-1 flex-col'}
       data-engine="custom"
     >
+      <span id={keyboardHintId} className={embedded ? 'sr-only top-0 left-0' : 'chart-keyboard-hint sr-only top-0 left-0'}>
+        {m.ui_chart_keyboard_hint({}, { locale: lang })}
+      </span>
       <div
         className={
           embedded
@@ -336,13 +380,44 @@ export function Chart({
             : 'viewport chart-canvas-bg size-full select-none cursor-grab overflow-auto overscroll-contain active:cursor-grabbing'
         }
         ref={pane}
+        role="region"
         aria-label={m.ui_chart_aria({}, { locale: lang })}
+        aria-describedby={keyboardHintId}
         tabIndex={embedded ? undefined : 0}
-        onFocus={cancelFocus}
+        onFocus={event => {
+          cancelFocus()
+          const id = event.target.closest<HTMLElement>('[data-node]')?.dataset.node
+          if (id) setActiveNodeId(id)
+        }}
         onWheel={cancelFocus}
         onTouchMove={cancelFocus}
         onKeyDown={event => {
           if (/^(Arrow|Page|Home|End| )/.test(event.key)) cancelFocus()
+          if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey ||
+              !/^(Arrow(Down|Up|Left|Right)|Home|End)$/.test(event.key)) return
+          const id = (event.target as Element).closest<HTMLElement>('[data-node]')?.dataset.node
+          if (!id) return
+          event.preventDefault()
+          event.stopPropagation()
+          const next = keyboardTarget(layout.nodes, readingOrder, id, event.key)
+          if (!next) return
+          const viewport = event.currentTarget
+          const button = viewport.querySelector<HTMLButtonElement>(`[data-node="${CSS.escape(next)}"] .node-main`)!
+          button.focus({ preventScroll: true })
+          if (embedded) {
+            button.scrollIntoView({ block: 'nearest', inline: 'center' })
+            return
+          }
+          const bounds = viewport.getBoundingClientRect()
+          const zoomRect = viewport.parentElement?.querySelector('.zoom')?.getBoundingClientRect()
+          let height = visibleHeight(viewport)
+          if (zoomRect && zoomRect.height > 0) height = Math.min(height, zoomRect.top - bounds.top)
+          const rect = button.getBoundingClientRect()
+          viewport.scrollBy({
+            left: rect.left + rect.width / 2 - bounds.left - viewport.clientWidth / 2,
+            top: rect.top + rect.height / 2 - bounds.top - height / 2,
+            behavior: 'instant',
+          })
         }}
         onPointerDown={(e) => {
           cancelFocus()
@@ -410,6 +485,7 @@ export function Chart({
               return (
                 <FlowchartNodeCard
                   key={node.id}
+                  tabIndex={node.id === activeNodeId ? 0 : -1}
                   title={content.title}
                   kind={point.kind}
                   lang={lang}
