@@ -29,9 +29,6 @@
   "ui_conditional_retry": "Conditional retry: return to this menu",
   "ui_continue_chapter": "Close the menu and continue",
   "ui_credits": "Credits & Copyright",
-  "ui_credits_logos_clannad": "CLANNAD Chinese localization logo",
-  "ui_credits_logos_kami": "KamiKey logo",
-  "ui_credits_logos_keyfc": "Key Fans Club logo",
   "ui_drawer_label": "Card details",
   "ui_enter": "Enter",
   "ui_event_flags_label": "Special event flags",
@@ -455,6 +452,5 @@
   "ui_home_guide": "Open Guide",
   "ui_home_buy": "Where to Buy",
   "ui_home_resume": "Resume · {chapter}",
-  "ui_home_hint": "First playthrough? Try a route on your own. Spoiler Shield is on by default.",
-  "ui_credits_caption": "Original 2008 emblems"
+  "ui_home_hint": "First playthrough? Try a route on your own. Spoiler Shield is on by default."
 }

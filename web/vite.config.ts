@@ -17,6 +17,31 @@ import { guideOffline } from './vite-offline-plugin.ts'
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
 
+type MarkdownExtension = { transforms?: { name: string }[] }
+type RemarkData = {
+  micromarkExtensions?: { text?: Record<string, { name?: string }[]> }[]
+  fromMarkdownExtensions?: (MarkdownExtension | MarkdownExtension[])[]
+}
+
+// GFM recognizes bare contacts both during tokenization and in a later tree transform.
+function disableGfmAutolinks(this: { data(): unknown }) {
+  const { micromarkExtensions, fromMarkdownExtensions } = this.data() as RemarkData
+  const names = new Set(['wwwAutolink', 'protocolAutolink', 'emailAutolink'])
+  for (const { text } of micromarkExtensions ?? []) {
+    if (!text) continue
+    for (const [code, constructs] of Object.entries(text)) {
+      if (Array.isArray(constructs)) {
+        text[code] = constructs.filter(({ name }) => !name || !names.has(name))
+      }
+    }
+  }
+  for (const extension of fromMarkdownExtensions?.flat() ?? []) {
+    if (extension.transforms) {
+      extension.transforms = extension.transforms.filter(fn => fn.name !== 'transformGfmAutolinkLiterals')
+    }
+  }
+}
+
 function readBuildSha() {
   try {
     return process.env.WORKERS_CI_COMMIT_SHA || process.env.CF_PAGES_COMMIT_SHA || process.env.GITHUB_SHA ||
@@ -45,7 +70,7 @@ export default defineConfig({
     guidePlannerData(),
     guideOffline(),
     socialCards(),
-    { ...mdx({ remarkPlugins: [remarkGfm] }), enforce: 'pre' },
+    { ...mdx({ remarkPlugins: [remarkGfm, disableGfmAutolinks] }), enforce: 'pre' },
     // UI chrome is compiled from web/messages/*.json into one catalog module
     // per locale. Route loaders import the catalog for the active URL prefix.
     paraglideVitePlugin({

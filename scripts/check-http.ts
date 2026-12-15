@@ -447,9 +447,10 @@ try {
       if (section === '/about') {
         assert.doesNotMatch(html, /\*\*/, path + ' rendered About emphasis')
         assert.doesNotMatch(html.replace(footer, ''), /<aside|<code|href="(?:mailto:|http:\/\/)/)
-        assert.match(html, /<figcaption/)
-        assert.match(html, /class="credit-logos /)
-        assert.match(html, /<table/)
+        assert.doesNotMatch(html, /<figcaption|archive-contact|<table/)
+        for (const logo of ['Misc_Logo_01', 'Misc_Logo_02', 'Misc_Logo_03']) {
+          assert.match(html, new RegExp('<img[^>]*src="[^"]*' + logo))
+        }
         assert.match(html, /href="https:\/\/github\.com\/KagamiChan\/clannad\.moe"/)
         assert.match(html, /Lean 4/)
         assert.match(html, /6751983/)

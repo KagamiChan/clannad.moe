@@ -381,12 +381,6 @@
   }
 }
 
-.archive-contact {
-  font: 0.82rem ui-monospace, monospace;
-  color: var(--ink-muted);
-  overflow-wrap: anywhere;
-}
-
 .release-timeline li:not(:last-child)::before,
 .timeline-dot {
   position: absolute;

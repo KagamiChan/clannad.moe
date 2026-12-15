@@ -29,9 +29,6 @@
   "ui_conditional_retry": "条件性重试：返回本菜单",
   "ui_continue_chapter": "关闭菜单，继续本章",
   "ui_credits": "制作人员与版权",
-  "ui_credits_logos_clannad": "CLANNAD 中文化标志",
-  "ui_credits_logos_kami": "神创工程组标志",
-  "ui_credits_logos_keyfc": "Key Fans Club 标志",
   "ui_drawer_label": "卡片详情",
   "ui_enter": "进入",
   "ui_event_flags_label": "特殊事件标志",
@@ -383,6 +380,5 @@
   "ui_home_guide": "打开攻略手册",
   "ui_home_buy": "购买指南",
   "ui_home_resume": "继续上次标记的章节 · {chapter}",
-  "ui_home_hint": "初次游玩？可以先凭直觉走完一条路线。攻略手册默认开启防剧透保护。",
-  "ui_credits_caption": "2008 原版徽标归档"
+  "ui_home_hint": "初次游玩？可以先凭直觉走完一条路线。攻略手册默认开启防剧透保护。"
 }

@@ -621,13 +621,11 @@ try {
     'Inactive 2008 domains must stay unlinked archived text',
   )
   assert.ok((await page.locator('.site-prose a[href="https://github.com/KagamiChan/clannad.moe"]').count()) > 0)
-  assert.equal(await page.locator('.credit-logos img').count(), 3, 'Exactly three credit logos')
-  assert.deepEqual(
-    await page.locator('.credit-logos img').evaluateAll((images) =>
-      images.map((image) => image.getAttribute('alt')),
-    ),
-    ['神创工程组标志', 'Key Fans Club 标志', 'CLANNAD 中文化标志'],
-  )
+  const logos = page.locator('.site-prose img')
+  assert.equal(await logos.count(), 3, 'Exactly three credit logos')
+  assert.ok(await logos.evaluateAll(images =>
+    images.every(image => image instanceof HTMLImageElement && image.complete && image.naturalWidth > 0),
+  ), 'All credit logos loaded')
 
   // Shared comments and the P23 judge override.
   await page.goto(url + '/zh/guide/nagisa?node=nagisa_1320')
