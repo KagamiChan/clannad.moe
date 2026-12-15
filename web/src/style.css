@@ -472,6 +472,10 @@
     margin: 0;
   }
 
+  .site-prose-home > p:not([class]) + p:not([class]) {
+    margin-top: 0.75rem;
+  }
+
   .comparison-hint + .editorial-table {
     margin-top: 0.5rem;
     mask-image: linear-gradient(to right, black calc(100% - 1.25rem), transparent);

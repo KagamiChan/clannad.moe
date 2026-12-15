@@ -1480,10 +1480,15 @@ try {
       await navPage.goto(url + '/' + lang + '/')
       await navPage.evaluate(() => document.fonts.ready)
       if (width === 390) {
-        const paragraphs = navPage.locator('.site-prose-home > p:not([class])')
-        assert.equal(await paragraphs.count(), 2)
+        const paragraphs = await navPage.locator('.site-prose-home > p:not([class])').evaluateAll(items =>
+          items.map(el => {
+            const { top, bottom } = el.getBoundingClientRect()
+            return { top, bottom }
+          }))
+        assert.equal(paragraphs.length, 2)
+        assert.ok(paragraphs[1].top - paragraphs[0].bottom >= 8, lang + ' mobile intro paragraphs have a visible gap')
         const top = await navPage.locator('.home-actions').evaluate(el => el.getBoundingClientRect().top)
-        assert.ok(await paragraphs.evaluateAll((items, top) => items.every(el => el.getBoundingClientRect().bottom <= top), top))
+        assert.ok(paragraphs.every(rect => rect.bottom <= top))
       }
       const home = await geometry()
       assert.equal(home.length, 7)
