@@ -879,12 +879,12 @@
       "routeBadges": [
         {
           "side": "left",
-          "effect": "exit",
+          "effect": "enter",
           "key": "tomoyo"
         },
         {
           "side": "left",
-          "effect": "enter",
+          "effect": "exit",
           "key": "kappei"
         }
       ],

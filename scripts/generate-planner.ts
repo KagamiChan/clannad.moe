@@ -234,10 +234,12 @@ export function generatePlanner(root = dataRoot): PlannerData {
     apr24_0490: metYukine,
     apr24_0850: kappeiVisit, // 0423:24 calls 7600 to advance F320 from 2 to 3
   }
-  // 0418:369/387/404 offers only the destinations whose flags are set.
   const destinations: Partial<Record<string, Predicate>> = {
+    // 0418:369/387/404 offers only the destinations whose flags are set.
     apr18_0300: followedKotomi,
     apr18_0310: spokeToFuko,
+    // Only the F11 branch at seen0424.ss:32 reaches seen6426.ss:31.
+    apr26_0020: nagisa,
   }
 
   function applyCondition(parent: SourceNode, child: SourceNode, edge: PlannerEdge) {

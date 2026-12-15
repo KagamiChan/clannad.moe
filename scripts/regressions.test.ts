@@ -26,6 +26,7 @@ import { generateSearchIndexes, serializeSearchIndex, validateSearchAliases } fr
 import {
   checkManualRequiredFields,
   checkRouteRequiredFields,
+  checkSectionRouteBadges,
   type Check,
   type ManualFields,
   type RouteFields,
@@ -1035,5 +1036,27 @@ test('Fuko branch tags identify the April 24 choice without revealing the ending
   ] as const) {
     assert.equal(getEndingMeta('fuuko_1860', locale)?.safeTag, first)
     assert.equal(getEndingMeta('fuuko_1870', locale)?.safeTag, second)
+  }
+})
+
+test('route badges distinguish direct options and assign each key only once per node', () => {
+  const enter = { side: 'left', effect: 'enter', key: 'misae' } as const
+  const exit = { side: 'right', effect: 'exit', key: 'misae' } as const
+  type Badge = typeof enter | typeof exit
+  function failures(left: Badge[], right: Badge[]) {
+    return collect(check => checkSectionRouteBadges({
+      nodes: [
+        { id: 'menu', kind: 'selection', routeBadges: [] },
+        { id: 'a', kind: 'option', routeBadges: left },
+        { id: 'b', kind: 'option', routeBadges: right },
+      ],
+      edges: [{ from: 'menu', to: 'a' }, { from: 'menu', to: 'b' }],
+    }, check))
+  }
+  assert.deepEqual(failures([enter], [exit]), [])
+  assert.deepEqual(failures([enter], []), [])
+  for (const badge of [enter, exit]) {
+    assert.deepEqual(failures([badge], [badge]), [`all options of menu carry ${badge.effect}:misae`])
+    assert.deepEqual(failures([enter, badge], []), ['duplicate route badge misae on a'])
   }
 })

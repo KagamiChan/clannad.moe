@@ -9,7 +9,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { createHash } from 'node:crypto'
 import type { Manifest, NeutralComment, NeutralNode, NeutralSection } from '../web/src/types.ts'
-import { checkManualRequiredFields, checkRouteRequiredFields } from './validate-fields.ts'
+import { checkManualRequiredFields, checkRouteRequiredFields, checkSectionRouteBadges } from './validate-fields.ts'
 
 interface ValidateJump {
   target?: { sectionId: string; nodeId: string }
@@ -200,6 +200,7 @@ for (const [sectionId, section] of sections) {
   check(Array.isArray(section.nodes), 'nodes missing ' + sectionId)
   check(Array.isArray(section.edges), 'edges missing ' + sectionId)
   check(Array.isArray(section.subgraphs), 'subgraphs missing ' + sectionId)
+  checkSectionRouteBadges(section, check)
 
   const local = new Map<string, NeutralNode>()
   for (const node of section.nodes || []) {

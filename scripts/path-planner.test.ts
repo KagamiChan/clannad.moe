@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { readFileSync } from 'node:fs'
+import { globSync, readFileSync } from 'node:fs'
 import { test } from 'node:test'
 import { generatePlanner } from './generate-planner.ts'
 import { syntheticGlobal, syntheticSlot } from './save-fixture.ts'
@@ -382,21 +382,25 @@ test('first and repeat awards follow different paths, with prerequisite pivots b
     ['sunohara_0510', 'sunohara_0541', 'sunohara_0543', 'sunohara_0570'])
 })
 
-test('every ending, light and special event has a plan with its prerequisites', () => {
+function planWithPrerequisites(id: string) {
   const school = {
     nagisa_1780: 'nagisa_1790', apr20_0210: 'apr20_0220', apr22_0180: 'apr22_0190',
     nagisa_0520: 'nagisa_0520', apr22_0310: 'apr22_0320', apr23_1100: 'apr23_1110',
     nagisa_0110: 'nagisa_0120',
   }
+  const after = planner.sectionOf(id) === 'after-story'
+  const progress = after ? [...unlocked] : []
+  if (id === 'tomoyo_0930') progress.push(plannerClearKey(13))
+  if (id === 'sunohara_0570') progress.push(plannerClearKey(9))
+  if (['after_story_1830', 'after_story_1840'].includes(id)) progress.push(plannerClearKey(32))
+  const orbs = ['after_story_0560', 'after_story_0590', 'after_story_1740'].includes(id) ? 11 : after ? 8 : 1
+  return planner.plan(id, setOrbCount(progress, orbs), { school })
+}
+
+test('every ending, light and special event has a plan with its prerequisites', () => {
   assert.equal(data.targets.length, 48 + 14 + 14)
   for (const { id } of data.targets) {
-    const after = planner.sectionOf(id) === 'after-story'
-    const progress = after ? [...unlocked] : []
-    if (id === 'tomoyo_0930') progress.push(plannerClearKey(13))
-    if (id === 'sunohara_0570') progress.push(plannerClearKey(9))
-    if (['after_story_1830', 'after_story_1840'].includes(id)) progress.push(plannerClearKey(32))
-    const orbs = ['after_story_0560', 'after_story_0590', 'after_story_1740'].includes(id) ? 11 : after ? 8 : 1
-    const plan = planner.plan(id, setOrbCount(progress, orbs), { school })
+    const plan = planWithPrerequisites(id)
     assert.equal(plan.path.at(-1), id, id + ': ' + plan.status)
   }
 })
@@ -504,5 +508,77 @@ test('Ushio opens Yoshino’s route even without April 20 help', () => {
     assert.equal(plan.status, 'reachable')
     assert.ok(plan.path.includes('after_story_0650'))
     assert.equal(history.school.apr20_0210, apr20_0210)
+  }
+})
+
+const badgeTargets = {
+  misae: ['misae_0140'],
+  tomoyo: ['tomoyo_0950'],
+  yukine: ['yukine_0620'],
+  kyou: ['fujibayashi_0680'],
+  ryou: ['fujibayashi_0490'],
+  kappei: ['kappei_0270'],
+  mei: ['sunohara_0560', 'sunohara_0570'],
+  kotomi: ['kotomi_0950'],
+  fuko: ['fuuko_1700', 'fuuko_1860', 'after_story_1830'],
+  nagisa: ['nagisa_2010'],
+  koumura: ['nagisa_1710'],
+  akio: ['after_story_0560', 'after_story_0590'],
+  yoshino: ['after_story_0970'],
+  naoyuki: ['after_story_1760'],
+  ushio: ['after_story_1860'],
+  kouko: ['after_story_1840'],
+}
+
+function routeBadges() {
+  const badges = new Map<string, Map<string, string>>()
+  const root = new URL('../data/sections/', import.meta.url)
+  for (const file of globSync('**/*.json', { cwd: root })) {
+    const section: NeutralSection = JSON.parse(readFileSync(new URL(file, root), 'utf8'))
+    for (const node of section.nodes) {
+      const effects = node.routeBadges.filter(b => b.effect === 'enter' || b.effect === 'exit')
+      badges.set(node.id, new Map(effects.map(b => [b.key, b.effect])))
+    }
+  }
+  return badges
+}
+
+function assertPlanBadges(key: string, id: string, badges: Map<string, Map<string, string>>) {
+  const plan = planWithPrerequisites(id)
+  assert.ok(['reachable', 'conditional'].includes(plan.status), id + ': ' + plan.status)
+  assert.equal(plan.path.at(-1), id)
+  for (const node of plan.path)
+    assert.ok(badges.get(node)?.get(key) !== 'exit', `${id} path includes exit:${key} at ${node}`)
+  for (const step of plan.choices)
+    for (const trap of step.traps)
+      assert.ok(badges.get(trap)?.get(key) !== 'enter', `${id} trap includes enter:${key} at ${trap}`)
+}
+
+test('every route badge agrees with planned paths and traps', () => {
+  const badges = routeBadges()
+  const keys = new Set([...badges.values()].flatMap(effects => [...effects.keys()]))
+  assert.deepEqual(new Set(Object.keys(badgeTargets)), keys)
+  for (const [key, ids] of Object.entries(badgeTargets))
+    for (const id of ids) assertPlanBadges(key, id, badges)
+})
+
+test('inverted route badges fail on both the planned option and its trap', () => {
+  const badges = routeBadges()
+  const check = () => assertPlanBadges('misae', 'misae_0140', badges)
+  badges.set('apr20_0220', new Map([['misae', 'enter']]))
+  assert.throws(check, /trap includes enter:misae at apr20_0220/)
+  badges.set('apr20_0230', new Map([['misae', 'exit']]))
+  assert.throws(check, /path includes exit:misae at apr20_0230/)
+})
+
+test('both Fuko endings require drama club help and the April 21 Nagisa branch', () => {
+  for (const id of ['fuuko_1700', 'fuuko_1860']) {
+    const plan = planner.plan(id, [])
+    assert.equal(plan.path.at(-1), id)
+    assert.ok(plan.path.includes('apr21_0070'), id)
+    const help = plan.choices.find(step => step.menu === 'apr16_0410')
+    assert.equal(help?.choice, 'apr16_0420', id)
+    assert.deepEqual(help.traps, ['apr16_0430'], id)
+    assert.equal(planner.plan(id, [], { start: 'apr16_0430' }).status, 'unavailable', id)
   }
 })
