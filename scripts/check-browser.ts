@@ -1606,6 +1606,8 @@ try {
   await page.setViewportSize({ width: 320, height: 740 })
   await page.goto(url + '/zh/guide/public/apr-20')
   await page.locator('.node').first().waitFor()
+  // SSR renders the desktop label before client viewport hydration switches to narrow mode.
+  await page.locator('.zoom button').last().filter({ hasText: '适宽' }).waitFor()
   const mobile = await page.evaluate(() => {
     const mast = document.querySelector<HTMLElement>('.site-header')
     const brand = document.querySelector<HTMLElement>('.brand')
