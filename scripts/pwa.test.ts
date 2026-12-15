@@ -1,9 +1,20 @@
 import assert from 'node:assert/strict'
-import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
 import vm from 'node:vm'
 
-const source = readFileSync(new URL('../web/service-worker.js', import.meta.url), 'utf8')
+import { createGuidePacks, type GuideConfig } from '../web/src/sw-guide-packs.ts'
+import { bundleWorker } from '../web/vite-offline-plugin.ts'
+
+const origin = 'https://guide.test'
+const guide = { pages: [], markdown: [], assets: [] }
+function createWorker(guides: GuideConfig['guides'], caches: object, fetcher: typeof fetch = async () => {
+  throw new Error('Offline')
+}) {
+  return createGuidePacks({ ...config, guides }, {
+    origin, caches: caches as CacheStorage, fetch: fetcher,
+  }, async () => undefined)
+}
+
 const entry = '/assets/index-current.js'
 const stylesheet = '/assets/guide-current.css'
 const config = {
@@ -36,61 +47,40 @@ test('complete packs survive activation until a refresh or clear replaces their 
     ['another-app', new Map()],
   ])
   const retained = [metadata, oldEnglish, oldJapanese, 'clannad-offline:new:assets', 'another-app']
-  let claimCalled = false
-  let activation: Promise<void> | undefined
-  const guide = { pages: [], markdown: [], assets: [] }
-  const context = vm.createContext({
-    config: { ...config, guides: { en: guide, ja: guide } },
-    URL,
-    Response,
-    self: {
-      location: { origin: 'https://guide.test' },
-      clients: { claim: () => {
-        claimCalled = true
-        assert.deepEqual([...storage.keys()], retained)
-      } },
-      addEventListener(type: string, callback: (event: { waitUntil: (task: Promise<void>) => void }) => void) {
-        if (type === 'activate') callback({ waitUntil: task => { activation = task } })
-      },
+  const worker = createWorker({ en: guide, ja: guide }, {
+    keys: () => [...storage.keys()],
+    delete: async (name: string) => storage.delete(name),
+    match: (url: string, { cacheName }: { cacheName: string }) => {
+      const value = storage.get(cacheName)?.get(url)
+      return value ? Response.json(value) : undefined
     },
-    caches: {
-      keys: () => [...storage.keys()],
-      delete: async (name: string) => storage.delete(name),
-      match: (url: string, { cacheName }: { cacheName: string }) => {
-        const value = storage.get(cacheName)?.get(url)
-        return value ? Response.json(value) : undefined
-      },
-      open: (name: string) => {
-        const entries = storage.get(name) ?? new Map<string, unknown>()
-        storage.set(name, entries)
-        return {
-          put: async (url: string, response: Response) => entries.set(url, await response.json()),
-          delete: (url: string) => entries.delete(url),
-        }
-      },
+    open: (name: string) => {
+      const entries = storage.get(name) ?? new Map<string, unknown>()
+      storage.set(name, entries)
+      return {
+        put: async (url: string, response: Response) => entries.set(url, await response.json()),
+        delete: (url: string) => entries.delete(url),
+      }
     },
   })
-  vm.runInContext(source, context)
-  await activation
-  assert.equal(claimCalled, true)
+  await worker.cleanUpVersion()
+  assert.deepEqual([...storage.keys()], retained)
   assert.deepEqual(storage.get(metadata)?.get(en), english)
   assert.deepEqual(storage.get(metadata)?.get(ja), japanese)
-  const replacement = await vm.runInContext("saveGuide('en', () => {})", context)
+  const replacement = await worker.saveGuide('en', () => {})
   const refreshed = 'clannad-offline:new:guide:en:0'
   assert.equal(storage.has(oldEnglish), false)
   assert.ok(storage.has(refreshed))
   assert.deepEqual(storage.get(metadata)?.get(en), { version: 'new', slot: 0, savedAt: replacement.savedAt })
   assert.ok(storage.has(oldJapanese))
-  await vm.runInContext("clearGuide('ja')", context)
+  await worker.clearGuide('ja')
   assert.equal(storage.has(oldJapanese), false)
   assert.equal(storage.get(metadata)?.has(ja), false)
   assert.ok(storage.has(refreshed))
 })
 
 test('only HTML with the current client entry and known assets can be cached', async () => {
-  const context = vm.createContext({ config, self: { addEventListener() {} } })
-  vm.runInContext(source, context)
-  const isCurrentHtml = vm.runInContext('isCurrentHtml', context) as (response: Response) => Promise<boolean>
+  const { isCurrentHtml } = createWorker({}, {})
   const html = (script: string, style = stylesheet, type = 'text/html') => new Response(
     `<head><link rel="stylesheet" href="${style}"></head><script type="module" src="${script}"></script>`,
     { headers: { 'Content-Type': type } },
@@ -102,38 +92,30 @@ test('only HTML with the current client entry and known assets can be cached', a
 })
 
 test('offline chapter lookup normalizes bookmarks and ignores evicted packs', async () => {
-  const origin = 'https://guide.test'
   const chapter = '/en/guide/misae'
   const packName = 'clannad-offline:new:guide:en:0'
   let saved = true
-  const context = vm.createContext({
-    config: { ...config, guides: { en: { pages: [chapter] } } },
-    URL, Response,
-    self: { location: { origin }, addEventListener() {} },
-    fetch: async () => { throw new Error('Offline') },
-    caches: {
-      has: (name: string) => saved && name === packName,
-      match(url: string, { cacheName }: { cacheName: string }) {
-        if (url === origin + '/_offline/en') return Response.json({ version: 'new', slot: 0, savedAt: 42 })
-        if (saved && cacheName === packName && url === origin + chapter) return new Response('<head></head>chapter')
-      },
+  const worker = createWorker({ en: { ...guide, pages: [chapter] } }, {
+    has: (name: string) => saved && name === packName,
+    match(url: string, { cacheName }: { cacheName: string }) {
+      if (url === origin + '/_offline/en') return Response.json({ version: 'new', slot: 0, savedAt: 42 })
+      if (saved && cacheName === packName && url === origin + chapter) return new Response('<head></head>chapter')
     },
   })
-  vm.runInContext(source, context)
-  const navigate = vm.runInContext("url => networkFirst({ url, mode: 'navigate' }, 'en', 'document')", context)
+  const navigate = (url: string) => worker.networkFirst({ url, mode: 'navigate' } as Request, 'en', 'document')
   for (const suffix of ['/', '?utm_source=bookmark', '/?utm_source=link&node=misae_0140']) {
     const response = await navigate(origin + chapter + suffix)
     assert.equal(response.status, 200)
     assert.match(await response.text(), /clannadCachedChapter.*chapter/)
   }
   assert.equal((await navigate(origin + chapter + '-other/')).status, 503)
-  assert.equal((await vm.runInContext('startOffline()', context)).headers.get('location'), origin + chapter)
+  assert.equal((await worker.startOffline()).headers.get('location'), origin + chapter)
   saved = false
-  assert.equal(await vm.runInContext("availablePack('en')", context), null)
-  assert.equal((await vm.runInContext('startOffline()', context)).status, 503)
+  assert.equal(await worker.availablePack('en'), null)
+  assert.equal((await worker.startOffline()).status, 503)
 })
 
-function messageWorker(fetch?: (url: string) => Response) {
+function messageWorker(fetch: (url: string) => Response) {
   const saved = 'clannad-offline:new:guide:en:0'
   const metadata = 'clannad-offline:metadata'
   const record = Response.json({ version: 'new', slot: 0, savedAt: 42 })
@@ -141,31 +123,18 @@ function messageWorker(fetch?: (url: string) => Response) {
     [metadata, new Map([['https://guide.test/_offline/en', record]])],
     [saved, new Map([['https://guide.test/en', new Response('saved chapter')]])],
   ])
-  let skips = 0
-  let message!: (event: unknown) => void
-  vm.runInNewContext(source, {
-    config: { ...config, guides: { en: { pages: ['/en'], markdown: [], assets: [] } } },
-    URL, fetch,
-    self: {
-      location: { origin: 'https://guide.test' },
-      skipWaiting: async () => { skips++ },
-      addEventListener(type: string, listener: typeof message) {
-        if (type === 'message') message = listener
-      },
+  const worker = createWorker({ en: { ...guide, pages: ['/en'] } }, {
+    match: (url: string, { cacheName }: { cacheName: string }) => storage.get(cacheName)?.get(url)?.clone(),
+    has: (name: string) => storage.has(name),
+    delete: (name: string) => storage.delete(name),
+    open(name: string) {
+      const entries = storage.get(name) ?? new Map<string, Response>()
+      storage.set(name, entries)
+      return { put: (url: string, response: Response) => entries.set(url, response) }
     },
-    caches: {
-      match: (url: string, { cacheName }: { cacheName: string }) => storage.get(cacheName)?.get(url)?.clone(),
-      has: (name: string) => storage.has(name),
-      delete: (name: string) => storage.delete(name),
-      open(name: string) {
-        const entries = storage.get(name) ?? new Map<string, Response>()
-        storage.set(name, entries)
-        return { put: (url: string, response: Response) => entries.set(url, response) }
-      },
-    },
-  })
+  }, async input => fetch(String(input)))
   return {
-    skips: () => skips,
+    storage,
     async assertPackPreserved() {
       assert.deepEqual([...storage.keys()], [metadata, saved])
       assert.equal(storage.get(metadata)?.get('https://guide.test/_offline/en'), record)
@@ -174,11 +143,11 @@ function messageWorker(fetch?: (url: string) => Response) {
     async send(data: { type: string; lang?: string }) {
       let task: Promise<void> | undefined
       let reply: unknown
-      message({
+      worker.message({
         data,
         ports: [{ postMessage(value: unknown) { reply = structuredClone(value) }, close() {} }],
         waitUntil(value: Promise<void>) { task = value },
-      })
+      }, async () => {})
       assert.ok(task)
       await task
       return reply
@@ -202,9 +171,35 @@ for (const [status, contentType] of [[200, 'text/html'], [503, 'text/html'], [20
   })
 }
 
+test('a successful refresh switches slots before retiring the previous pack', async () => {
+  const worker = messageWorker(url => {
+    assert.ok(worker.storage.has('clannad-offline:new:guide:en:0'))
+    const response = new Response(`<script src="${entry}"></script>`, { headers: { 'Content-Type': 'text/html' } })
+    return Object.defineProperty(response, 'url', { value: url })
+  })
+  await worker.send({ type: 'save', lang: 'en' })
+  assert.equal(worker.storage.has('clannad-offline:new:guide:en:0'), false)
+  assert.ok(worker.storage.get('clannad-offline:new:guide:en:1')?.has(origin + '/en'))
+  const record = worker.storage.get('clannad-offline:metadata')?.get(origin + '/_offline/en')
+  assert.ok(record)
+  assert.equal((await record.json()).slot, 1)
+})
+
 test('only explicit activation skips the waiting phase', async () => {
-  const worker = messageWorker()
-  assert.equal(worker.skips(), 0)
-  await worker.send({ type: 'activate' })
-  assert.equal(worker.skips(), 1)
+  // Exercise the actual Serwist listener without requiring a prior application build.
+  let skips = 0
+  const listeners: Array<(event: { data: { type: string } }) => void> = []
+  const self = {
+    location: new URL(origin),
+    __SW_MANIFEST: [],
+    fetch,
+    skipWaiting: () => { skips++ },
+    addEventListener(type: string, listener: typeof listeners[number]) {
+      if (type === 'message') listeners.push(listener)
+    },
+  }
+  vm.runInNewContext(await bundleWorker(), { config, self, caches: {}, URL, Request, Response })
+  assert.equal(skips, 0)
+  for (const listener of listeners) listener({ data: { type: 'SKIP_WAITING' } })
+  assert.equal(skips, 1)
 })

@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto'
 import { readFileSync } from 'node:fs'
-import type { Plugin } from 'vite'
+import { fileURLToPath } from 'node:url'
+import { build, type Plugin } from 'vite'
 import manifest from '../data/manifest.json' with { type: 'json' }
 import type { LangKey } from './src/language.ts'
 
@@ -11,7 +12,24 @@ const publicAssets = [
   '/offline.html', '/manifest.webmanifest', '/favicon.svg', '/favicon.ico', '/apple-touch-icon.png',
   '/icon-192.png', '/icon-512.png', '/icon-maskable-192.png', '/icon-maskable-512.png',
 ]
-const workerSource = new URL('./service-worker.js', import.meta.url)
+export async function bundleWorker() {
+  const result = await build({
+    configFile: false,
+    publicDir: false,
+    logLevel: 'warn',
+    define: { 'process.env.NODE_ENV': '"production"' },
+    build: {
+      write: false,
+      lib: { entry: fileURLToPath(new URL('./src/sw.ts', import.meta.url)), formats: ['iife'], name: 'GuideWorker' },
+    },
+  })
+  const bundle = Array.isArray(result) ? result[0] : result
+  if (!('output' in bundle)) throw new Error('Unexpected worker watch build')
+  const { output } = bundle
+  if (output.length !== 1 || output[0].type !== 'chunk') throw new Error('Expected a self-contained worker')
+  return output[0].code
+}
+
 const publicRoot = new URL('./public/', import.meta.url)
 
 function localeForModule(id: string) {
@@ -35,7 +53,7 @@ export function guideOffline(): Plugin {
     applyToEnvironment: environment => environment.name === 'client',
     generateBundle: {
       order: 'post',
-      handler(_options, bundle) {
+      async handler(_options, bundle) {
         const files = Object.keys(bundle).filter(file => file.startsWith('assets/') && !file.endsWith('.map')).sort()
         const entries = files.filter(file => {
           const output = bundle[file]
@@ -72,14 +90,19 @@ export function guideOffline(): Plugin {
           }]
         }))
         const payload = { entries, immutable: files.map(file => '/' + file), guides }
-        const source = readFileSync(workerSource, 'utf8')
+        const source = await bundleWorker()
         const digest = createHash('sha256').update(JSON.stringify(payload)).update(source)
+        const precacheManifest = ['/offline.html', '/favicon.svg', '/favicon.ico'].map(url => ({
+          url, revision: createHash('sha256').update(readFileSync(new URL('.' + url, publicRoot))).digest('hex'),
+        }))
         for (const file of publicAssets) digest.update(readFileSync(new URL('.' + file, publicRoot)))
         const config = { version: digest.digest('hex').slice(0, 20), ...payload }
         this.emitFile({
           type: 'asset',
           fileName: 'sw.js',
-          source: 'const config = ' + JSON.stringify(config) + ';\n' + source,
+          // Keep the JSON config on its own first line for HTTP checks and upgrade fixtures.
+          source: 'const config = ' + JSON.stringify(config) + ';\n' +
+            'self.__SW_MANIFEST = ' + JSON.stringify(precacheManifest) + ';\n' + source,
         })
       },
     },
