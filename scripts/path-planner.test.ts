@@ -8,7 +8,7 @@ import type { Gate, PersistentGate } from '../web/src/planner-types.ts'
 import type { NeutralSection } from '../web/src/types.ts'
 import {
   AFTER_STORY_CLEAR_FLAGS, MAX_ORBS, PLANNER_CLEAR_FLAGS, applySaveImport, describeSave,
-  parseSaveBuffer, plannerClearKey, setOrbCount, setSchoolClears, countOrbs,
+  parseSaveBuffer, plannerClearKey, setOrbCount, setSchoolClears, countOrbs, toggleProgressMark,
 } from '../web/src/save.ts'
 
 const data = generatePlanner()
@@ -376,6 +376,37 @@ test('both wishes require a Fuko clear even with a manual orb', () => {
     flags[0] = flags[2] = 1
     const progress = applySaveImport([], describeSave(parseSaveBuffer(syntheticGlobal(flags))).import)
     assert.equal(planner.plan(id, progress).path.at(-1), id)
+  }
+})
+
+test('manual Fuko endings share a route clear until the last mark is removed', () => {
+  const sources = new Set(data.targets.flatMap(t => t.kind === 'orb' ? [plannerClearKey(t.flag!)] : []))
+  const toggle = (progress: string[], key: string) => toggleProgressMark(progress, key, sources)
+  const initial = setOrbCount([], 1)
+  for (const ending of ['fuuko_1700', 'fuuko_1860', 'fuuko_1870']) {
+    const marked = toggle(initial, ending)
+    assert.ok(marked.includes(ending) && marked.includes('clear:2'))
+    assert.equal(countOrbs(marked), 1)
+    const removed = toggle(marked, ending)
+    assert.deepEqual(removed, initial)
+    for (const id of ['nagisa_1330', 'nagisa_1360']) {
+      assert.equal(planner.plan(id, marked).path.at(-1), id)
+      assert.equal(planner.plan(id, removed).status, 'blocked')
+    }
+  }
+  const first = toggle(initial, 'fuuko_1860')
+  const both = toggle(first, 'fuuko_1870')
+  const second = toggle(both, 'fuuko_1860')
+  assert.ok(second.includes('clear:2') && second.includes('fuuko_1870'))
+  assert.deepEqual(toggle(second, 'fuuko_1870'), initial)
+
+  // Explicit school progress and imported clears are independent of ending marks.
+  const checked = toggle(initial, 'clear:2')
+  assert.deepEqual(toggle(toggle(checked, 'fuuko_1860'), 'fuuko_1860'), checked)
+  assert.ok(toggle(setSchoolClears(first, true, sources), 'fuuko_1860').includes('clear:2'))
+  for (const cleared of [true, false]) {
+    const synced = applySaveImport(first, { inspectOnly: false, events: [], clears: [{ flag: 2, cleared }] })
+    assert.equal(toggle(synced, 'fuuko_1860').includes('clear:2'), cleared)
   }
 })
 

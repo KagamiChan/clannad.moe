@@ -134,13 +134,32 @@ async function checkCompanionProgress(browser: Browser, url: string) {
   assert.ok(await (await chooser).element().evaluate(input => input instanceof HTMLInputElement && input.webkitdirectory))
   await orbs.fill('1')
   await plan.click()
-  await button(/^特殊事件/).click()
-  for (const id of ['nagisa_1330', 'nagisa_1360']) {
-    await pick(id)
-    await panel.locator('[data-plan-status=blocked]').waitFor()
-    await active.locator('[data-plan-pivot=fuuko_1700]').waitFor()
-    assert.equal(await tick.count(), 0)
-    await change.click()
+  async function checkWishes(unlocked: boolean) {
+    await button(/^特殊事件/).click()
+    for (const id of ['nagisa_1330', 'nagisa_1360']) {
+      await pick(id)
+      if (unlocked) await tick.waitFor()
+      else {
+        await panel.locator('[data-plan-status=blocked]').waitFor()
+        await active.locator('[data-plan-pivot=fuuko_1700]').waitFor()
+        assert.equal(await tick.count(), 0)
+      }
+      await change.click()
+    }
+  }
+  await checkWishes(false)
+  for (const ending of ['fuuko_1860', 'fuuko_1870']) {
+    for (const marked of [true, false]) {
+      await button(/^结局/).click()
+      await pick(ending)
+      const completion = active.locator('[data-plan-completion]')
+      assert.equal(await completion.getAttribute('aria-pressed'), String(!marked))
+      await completion.click()
+      assert.equal(await completion.getAttribute('aria-pressed'), String(marked))
+      assert.equal(await page.evaluate(() => JSON.parse(localStorage.getItem('clannad:progress')!).includes('clear:2')), marked)
+      await change.click()
+      await checkWishes(marked)
+    }
   }
   await pick('tomoyo_0520')
   await panel.locator('[data-plan-status=blocked]').waitFor()
@@ -159,11 +178,7 @@ async function checkCompanionProgress(browser: Browser, url: string) {
   }
   assert.ok(combo.includes('apr18_0560') || combo.includes('apr19_0260'))
   await change.click()
-  for (const id of ['nagisa_1330', 'nagisa_1360']) {
-    await pick(id)
-    await tick.waitFor()
-    await change.click()
-  }
+  await checkWishes(true)
   await progress.click()
   if (!await clear(2).isVisible()) await schoolSummary.click()
   await clear(2).uncheck()

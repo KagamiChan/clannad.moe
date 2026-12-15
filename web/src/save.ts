@@ -22,6 +22,12 @@ export const AFTER_STORY_CLEAR_FLAGS = [1, 2, 3, 4, 5, 6, 9, 12, 13, 15, 30, 31]
 export const PLANNER_CLEAR_FLAGS = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 30, 31, 32, 33, 43]
 export const plannerClearKey = (flag: number) => 'clear:' + flag
 
+// All three endings write G[2] at seen1518.ss:1081. The flag alone cannot
+// identify an ending. Track when the route clear came only from manual marks.
+export const FUKO_ENDINGS = new Set(['fuuko_1700', 'fuuko_1860', 'fuuko_1870'])
+const fukoClear = plannerClearKey(2)
+const derivedFukoClear = 'derived:clear:2'
+
 const SIGLUS_TARGET_FLAGS: Record<string, number[]> = {
   after_story_1860: [35],
   gunfight_0760: [42, 119],
@@ -559,13 +565,21 @@ export function derivedOrbCount(progress: readonly string[], sources: ReadonlySe
 
 export function setSchoolClears(old: string[], marked: boolean, sources: ReadonlySet<string>): string[] {
   const school = AFTER_STORY_CLEAR_FLAGS.map(plannerClearKey)
-  const next = old.filter(key => !school.includes(key))
+  const next = old.filter(key => !school.includes(key) && key !== derivedFukoClear)
   if (marked) next.push(...school)
   return countOrbs(old) === derivedOrbCount(old, sources) ? setOrbCount(next, derivedOrbCount(next, sources)) : next
 }
 
 export function toggleProgressMark(old: string[], key: string, sources: ReadonlySet<string>): string[] {
   const next = old.includes(key) ? old.filter(item => item !== key) : [...old, key]
+  if (key === fukoClear) return next.filter(item => item !== derivedFukoClear)
+  if (FUKO_ENDINGS.has(key)) {
+    if (next.includes(key) && !next.includes(fukoClear)) return [...next, fukoClear, derivedFukoClear]
+    if (next.includes(derivedFukoClear) && !next.some(item => FUKO_ENDINGS.has(item))) {
+      return next.filter(item => item !== fukoClear && item !== derivedFukoClear)
+    }
+    return next
+  }
   if (!sources.has(key) && key !== plannerClearKey(32)) return next
   // A different held count may come from a save or a manual adjustment.
   if (countOrbs(old) !== derivedOrbCount(old, sources)) return next
@@ -644,6 +658,7 @@ export function applySaveImport(
   // targets share their completion keys with the chart's visited marks.
   if (imported.inspectOnly) return [...current]
   const knownClears = new Set(imported.clears?.map(entry => plannerClearKey(entry.flag)))
+  if (knownClears.has(fukoClear)) knownClears.add(derivedFukoClear)
   for (const { id } of imported.targets ?? []) knownClears.add(id)
   const retained = current.filter(key => !knownClears.has(key))
   const next = imported.orbs === undefined ? retained : setOrbCount(retained, imported.orbs)

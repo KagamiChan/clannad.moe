@@ -2,6 +2,7 @@ import { createPathPlanner, type Plan, type RunHistory } from './path-planner'
 import type { PersistentGate, PlannerTarget } from './planner-types'
 import {
   AFTER_STORY_CLEAR_FLAGS,
+  FUKO_ENDINGS,
   PLANNER_CLEAR_FLAGS,
   toggleProgressMark,
   plannerClearKey,
@@ -28,8 +29,8 @@ const TARGET_CLEAR_FLAG: Record<string, number> = {
 }
 
 export function completionKeys(target: PlannerTarget) {
-  // The shared spend flag cannot establish which of the two branches was played.
-  if (target.kind === 'event' && !target.eventKey) return [target.id]
+  // A shared route or spend flag cannot establish which outcome was played.
+  if (FUKO_ENDINGS.has(target.id) || (target.kind === 'event' && !target.eventKey)) return [target.id]
   const keys = target.eventKey ? [target.eventKey] : []
   for (const flag of [target.flag, TARGET_CLEAR_FLAG[target.id]]) {
     if (flag !== undefined) keys.push(plannerClearKey(flag))

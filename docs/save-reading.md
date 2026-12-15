@@ -45,6 +45,13 @@ panel shows which clears and awards are recorded and lets the reader edit them.
 Other achievements, gallery/music/voice unlock tables, and the saved scene do
 not change planner progress.
 
+Fuko’s True Ending and both Good Endings share the route clear at
+`seen1518.ss:1081`. Marking any of them complete sets `G[2]` in planner
+progress. Undoing the last ending mark removes the clear only if those
+marks were its sole source. Editing School Life clears or importing a
+verified `G[2]` value overrides the route clear and preserves individual
+ending marks. The save flag alone cannot identify which ending was reached.
+
 ### Additional Siglus ending and event targets
 
 Each of these five targets shares one mark between planner completion and

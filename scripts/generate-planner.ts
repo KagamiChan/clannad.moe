@@ -1,5 +1,5 @@
 import { readFileSync } from 'node:fs'
-import { AFTER_STORY_CLEAR_FLAGS } from '../web/src/save.ts'
+import { AFTER_STORY_CLEAR_FLAGS, FUKO_ENDINGS } from '../web/src/save.ts'
 import { boundMenus, type MenuTable } from '../web/src/menu-table.ts'
 import type { ChoiceRef, ConditionFormula, NeutralNode, NeutralSection } from '../web/src/types.ts'
 import type { Gate, HistoryGate, PersistentGate, PlannerData, PlannerEdge, PlannerNode, TargetKind } from '../web/src/planner-types.ts'
@@ -404,7 +404,7 @@ export function generatePlanner(root = dataRoot): PlannerData {
       const earned = Object.entries(clears).find(([, id]) => id === node.id)
       if (!award && earned) out.award = { flag: Number(earned[0]), orbs: 0 }
       // All three endings converge on the same G2 write at 1518:1081.
-      if (node.id === 'fuuko_1860' || node.id === 'fuuko_1870') out.award = { flag: 2, orbs: 0 }
+      if (FUKO_ENDINGS.has(node.id)) out.award = { flag: 2, orbs: 0 }
       if (gates.length) out.gates = gates
       nodes.push(out)
     }
