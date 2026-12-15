@@ -684,6 +684,11 @@ try {
   const viewport = page.locator('.viewport')
   assert.equal(await viewport.getAttribute('role'), 'region')
   assert.ok(await viewport.getAttribute('aria-label'))
+  assert.ok(await viewport.evaluate(element => {
+    const id = element.getAttribute('aria-describedby')
+    return id && document.getElementById(id)?.textContent?.trim()
+  }), 'The flowchart region describes keyboard navigation')
+  assert.equal(await page.evaluate(() => document.documentElement.scrollHeight), await page.evaluate(() => innerHeight))
   const checkDrawer = async () => {
     await page.locator('div.drawer[role=dialog]').waitFor()
     assert.equal(await page.locator('aside[role=dialog]').count(), 0)

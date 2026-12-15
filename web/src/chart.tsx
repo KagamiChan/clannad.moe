@@ -1,5 +1,5 @@
 import { displayKinds } from './presentation'
-import { useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useId, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { ChartEdges } from './chart-edges'
 import { ChartMinimap } from './chart-minimap'
 import { ChartZoomControls } from './chart-zoom-controls'
@@ -153,6 +153,7 @@ export function Chart({
   embedded?: boolean
   overlay?: PathOverlay
 }) {
+  const keyboardHintId = useId()
   const effectiveZoom = embedded ? 1 : zoom
   const [hovered, setHovered] = useState('')
   const [view, setView] = useState({ x: 0, y: 0, width: 0, height: 0 })
@@ -369,6 +370,9 @@ export function Chart({
       className={embedded ? 'chart-shell motion-content relative w-full' : 'chart-shell motion-content relative min-h-0 flex-1'}
       data-engine="custom"
     >
+      <span id={keyboardHintId} className="sr-only top-0 left-0">
+        {m.ui_chart_keyboard_hint({}, { locale: lang })}
+      </span>
       <div
         className={
           embedded
@@ -378,6 +382,7 @@ export function Chart({
         ref={pane}
         role="region"
         aria-label={m.ui_chart_aria({}, { locale: lang })}
+        aria-describedby={keyboardHintId}
         tabIndex={embedded ? undefined : 0}
         onFocus={event => {
           cancelFocus()

@@ -9,6 +9,7 @@
   "ui_badge_untrigger_desc": "Route inactive",
   "ui_caution": "Caution",
   "ui_chart_aria": "Chapter flowchart",
+  "ui_chart_keyboard_hint": "With a card focused, use the arrow keys to move between cards, Home and End to jump to the first or last card, and Enter to open details.",
   "ui_chapter_reading": "Read the chapter as text",
   "ui_chapter_markdown": "Chapter Markdown",
   "ui_chapter_branches": "Possible branches",
