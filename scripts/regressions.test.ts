@@ -499,6 +499,26 @@ test('search uses chart kinds, attributed events and chapter reading order', () 
   }
 })
 
+test('Spotlight ranks the playable choice before downstream checks', () => {
+  const hits = searchers.zh('抱住她')
+  assert.equal(hits[0].kind, 'option')
+  assert.equal(hits[0].nodeId, 'apr24_0800')
+  assert.equal(hits[1].nodeId, 'apr24_0780')
+  assert.ok(hits.some(hit => hit.kind === 'condition_branch'))
+})
+
+test('Spotlight pins route queries above cards and demotes condition branches', () => {
+  for (const [lang, query] of [['zh', '智代线'], ['en', 'Tomoyo route'], ['ja', '智代ルート']] as const) {
+    const matches = searchers[lang](query)
+    const { hits } = visibleResults(matches, '', false, false)
+    assert.equal(hits[0].kind, 'route')
+    assert.equal(hits[0].sectionId, 'tomoyo')
+    assert.equal(hits[0].routeLabel, searchIndexes[lang].sections.tomoyo.route)
+    assert.doesNotMatch(hits[1].kind, /^condition/)
+    assert.equal(visibleResults(matches, 'condition_branch', false, false).hits[0].kind, 'condition_branch')
+  }
+})
+
 test('Spotlight sorts and filters before capping and groups without losing relevance within routes', () => {
   const matches = searchers.en('Fuko')
   assert.ok(matches.length > 60)

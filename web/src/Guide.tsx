@@ -273,7 +273,7 @@ export function Guide({
     }
     void navigate({
       ...sectionLink(section, lang),
-      search: { node: id },
+      search: { node: id || undefined },
       state: { guideSelect: mode === 'select' },
       resetScroll: false,
     })

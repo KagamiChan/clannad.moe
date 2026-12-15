@@ -178,8 +178,8 @@ function SearchPanel({ lang, spoilerShield, onJump }: Omit<Props, 'open' | 'onOp
           {searcher && !total && <p className="empty p-8 text-center text-sm text-muted-foreground">{m.ui_no_results({}, locale)}</p>}
           <div id={list} role="listbox" aria-label={label}>
             {hits.map((hit, index) => (
-              <Fragment key={hit.nodeId}>
-                {grouped && hit.routeId !== hits[index - 1]?.routeId && (
+              <Fragment key={hit.nodeId || hit.routeId}>
+                {grouped && hit.kind !== 'route' && hit.routeId !== hits[index - 1]?.routeId && (
                   <div className="result-group flex items-center gap-2 px-2 pt-3 pb-1 text-sm font-semibold text-[var(--accent-sky-deep)]">
                     <RouteIcon routeId={hit.routeId} size={17} />{hit.routeLabel}
                   </div>
@@ -211,6 +211,15 @@ function ResultContent({ hit, lang, query, spoilerShield }: Pick<Props, 'lang' |
   hit: SearchResult
   query: string
 }) {
+  if (hit.kind === 'route') return (
+    <span className="flex items-center gap-2 text-[var(--accent-sky-deep)]">
+      <RouteIcon routeId={hit.routeId} size={22} />
+      <span className="result-text text-sm font-semibold">{hit.routeLabel}</span>
+      {hit.sectionTitle !== hit.routeLabel && (
+        <span className="text-xs text-muted-foreground">{hit.sectionTitle}</span>
+      )}
+    </span>
+  )
   const safe = (id: string | undefined, text?: string) =>
     id && text ? maskNodeTitle(id, text, lang, spoilerShield) : text
   const masked = isSpoilerMaskedTitle(hit.nodeId, spoilerShield)

@@ -191,6 +191,11 @@ function searchCard(item: PreparedDoc, query: Query): Match | undefined {
   if (query.negative && item.doc.kind === 'option' && !item.primary.some(field => negated(field.normalized))) return
   if (query.numberedEnding && item.doc.kind === 'quit') return
   const body = matchFields(item.body, query, 5)
+  // A menu containing the exact playable choice belongs beside that option.
+  if (body?.rank === 5 && item.doc.kind === 'selection' &&
+      item.doc.fields?.some(field => field.kind === 'successor' && field.text === body.original)) {
+    return { ...body, rank: 0, score: 1 }
+  }
   if (body) return body
   // Space-separated fragments can describe a card across multiple fields.
   // Keep numbered labels and negated phrases together in a single field.
@@ -229,7 +234,7 @@ export function createSearcher(index: SearchIndex): (query: string) => SearchRes
     id, {
       title: section.title,
       route: section.route,
-      terms: [...new Set(section.routeTerms.map(normalizeSearch))].sort((a, b) => b.length - a.length || compareId(a, b)),
+      terms: [...new Set([section.route, ...section.routeTerms].map(normalizeSearch))].sort((a, b) => b.length - a.length || compareId(a, b)),
     },
   ]))
   const field = (original: string, form = original): Field => ({ original, normalized: normalizeSearch(form) })
@@ -250,12 +255,22 @@ export function createSearcher(index: SearchIndex): (query: string) => SearchRes
   return (rawQuery) => {
     const full = asQuery(rawQuery)
     if (!full.text) return []
+    const routeName = full.text.replace(/(?:路?线|るーと|s? route)$/, '').trim()
+    const jumps = new Map<string, SearchResult>()
+    for (const [sectionId, section] of sections) {
+      if (!section.terms.includes(full.text) && !section.terms.includes(routeName)) continue
+      const { routeId, route, title } = index.sections[sectionId]
+      if (!jumps.has(routeId)) jumps.set(routeId, {
+        kind: 'route', sectionId, nodeId: '', routeId, routeLabel: route,
+        text: route, sectionTitle: title, order: -1,
+      })
+    }
     const requestedDates = dates(rawQuery)
     const withoutDate = requestedDates.length
       ? asQuery(rawQuery.normalize('NFKC').replace(datePattern, ' '), true)
       : full
     const queries = new Map([...sections].map(([id, section]) => [id, {
-      regular: qualifiedQuery(full, section),
+      regular: jumps.has(index.sections[id].routeId) ? asQuery('', true) : qualifiedQuery(full, section),
       dated: qualifiedQuery(withoutDate, section),
     }]))
     const ranked: { item: PreparedDoc; match: Match; context: number }[] = []
@@ -277,9 +292,12 @@ export function createSearcher(index: SearchIndex): (query: string) => SearchRes
         if (match) ranked.push({ item, context, match: { rank: 10, score: match.normalized.length, original: match.original, source: match.source } })
       }
     }
-    return ranked
-      .sort((a, b) => a.match.rank - b.match.rank || b.context - a.context || a.match.score - b.match.score ||
-        compareId(a.item.doc.sectionId, b.item.doc.sectionId) || compareId(a.item.doc.nodeId, b.item.doc.nodeId))
+    const conditionPenalty = ({ doc }: PreparedDoc) =>
+      doc.kind === 'condition' || doc.kind === 'condition_branch' ? 1 : 0
+    const cards = ranked
+      .sort((a, b) => (jumps.size && conditionPenalty(a.item) - conditionPenalty(b.item)) ||
+        a.match.rank - b.match.rank || b.context - a.context ||
+        conditionPenalty(a.item) - conditionPenalty(b.item) || a.match.score - b.match.score || a.item.order - b.item.order)
       .map(({ item: { doc, order }, match }) => {
         const { title, route } = sections.get(doc.sectionId)!
         return {
@@ -290,6 +308,7 @@ export function createSearcher(index: SearchIndex): (query: string) => SearchRes
           snippet: match.original && match.original !== doc.text ? preview(match.original, match.term ?? '') : undefined,
         }
       })
+    return [...jumps.values(), ...cards]
   }
 }
 
@@ -299,11 +318,13 @@ export function visibleResults(matches: SearchResult[], kind: string, story: boo
   if (story) filtered.sort((a, b) => a.order - b.order)
   const hits = filtered.slice(0, resultLimit)
   if (!grouped) return { total: filtered.length, hits }
+  const pinned = hits.filter(hit => hit.kind === 'route')
   const routes = new Map<string, SearchResult[]>()
   for (const hit of hits) {
+    if (hit.kind === 'route') continue
     const group = routes.get(hit.routeId)
     if (group) group.push(hit)
     else routes.set(hit.routeId, [hit])
   }
-  return { total: filtered.length, hits: [...routes.values()].flat() }
+  return { total: filtered.length, hits: [...pinned, ...[...routes.values()].flat()] }
 }

@@ -45,12 +45,13 @@ export function NodeDetailPanel({
   const ending = getEndingMeta(n.id, lang)
   const attributedOptionGroups = attribution.attributedGroupsByNode.get(n.id) ?? []
   const c = n.comment
-  const parentCondition = useMemo(() => {
+  const parent = useMemo(() => {
     const parents = data.edges.filter((edge) => edge.to === n.id).map((edge) => edge.from)
     if (parents.length !== 1) return undefined
-    const parent = data.nodes.find((node) => node.id === parents[0])
-    return parent?.kind === 'condition' ? parent : undefined
+    return data.nodes.find((node) => node.id === parents[0])
   }, [n, data])
+  const parentCondition = parent?.kind === 'condition' ? parent : undefined
+  const selection = n.kind === 'option' && parent?.kind === 'selection' ? parent : undefined
   const choiceRef = n.choiceRef
   const activeConditionRef = n.conditionRef ?? parentCondition?.conditionRef
   const sourceOwner = n.conditionRef ? n : parentCondition
@@ -146,6 +147,29 @@ export function NodeDetailPanel({
             <Skeleton className="h-3 w-1/3" />
             <Skeleton className="h-8" />
           </div>
+        )}
+        {selection && (
+          <Card className="grid gap-2 p-3 text-sm leading-relaxed text-[var(--ink-secondary)]">
+            {sourceLink(m.ui_kinds_selection({}, locale), { sectionId, nodeId: selection.id }, selection.text)}
+            {steamMenus?.menus.filter(menu => menu.role === 'live-choice' && menu.parentId === selection.id &&
+              menu.choices.some(choice => choice.nodeId === n.id)).map(menu => (
+              <ol key={menu.scriptMenuId} className="grid gap-1">
+                {menu.choices.map(choice => (
+                  <li key={choice.index} aria-current={choice.nodeId === n.id || undefined}
+                    className="rounded-md px-2 py-1 aria-current:bg-[var(--accent-sky-soft)] aria-current:font-semibold">
+                    {choice.index + 1}. {choice.text}
+                  </li>
+                ))}
+              </ol>
+            ))}
+            {selection.comment && (
+              <>
+                <strong>{m.ui_note_label({ number: selection.comment.number }, locale)}</strong>
+                <CommentBody comment={selection.comment} lang={lang}
+                  optionGroups={attribution.pathGroupsByParent.get(selection.id) ?? []} />
+              </>
+            )}
+          </Card>
         )}
         {selectedMenus.length > 0 && (
           <GameMenu

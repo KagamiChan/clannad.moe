@@ -14,6 +14,7 @@ import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
 import { coreValue, m, type Lang } from './i18n'
+import { maskNodeTitle } from './ending-meta'
 import { EventIcon } from './icons'
 import { OfflineGuide } from './offline-guide'
 import { linkClass, pivotClass, type CompanionModel, type SaveControls } from './companion-model'
@@ -47,12 +48,13 @@ type ProgressProps = {
   model: CompanionModel
   save: SaveControls
   dragging: boolean
+  spoilerShield: boolean
 }
 
-export function ProgressTab({ model, save, dragging }: ProgressProps) {
+export function ProgressTab({ model, save, dragging, spoilerShield }: ProgressProps) {
   return (
     <>
-      <SaveImportCard model={model} save={save} dragging={dragging} />
+      <SaveImportCard model={model} save={save} dragging={dragging} spoilerShield={spoilerShield} />
       <Separator />
       <LightOrbTracker model={model} />
       {model.domain && model.indexReady && <Milestones model={model} domain={model.domain} />}
@@ -69,7 +71,12 @@ export function ProgressTab({ model, save, dragging }: ProgressProps) {
   )
 }
 
-function SaveImportCard({ model, save, dragging }: ProgressProps) {
+export function saveImportNote(lang: Lang, spoilerShield: boolean) {
+  const ushio = maskNodeTitle('after_story_1860', coreValue(lang, 'badge.ushio.label'), lang, spoilerShield)
+  return m.ui_save_import_merge_note({ ushio }, { locale: lang })
+}
+
+function SaveImportCard({ model, save, dragging, spoilerShield }: ProgressProps) {
   const { lang } = model
   const locale = { locale: lang }
   const { lastSync, saveReport, saveBusy, saveError, onImportSave } = save
@@ -85,7 +92,7 @@ function SaveImportCard({ model, save, dragging }: ProgressProps) {
       </CardHeader>
       <CardContent>
         <Alert variant="warm" className="mb-2" data-save-warning>
-          {m.ui_save_import_merge_note({}, locale)}
+          {saveImportNote(lang, spoilerShield)}
         </Alert>
         <details className="mb-2 text-xs">
           <summary className="cursor-pointer font-semibold text-[var(--accent-sky-deep)]">
