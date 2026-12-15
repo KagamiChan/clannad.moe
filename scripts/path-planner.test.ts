@@ -22,7 +22,7 @@ function withTarget(id: string) {
 test('planner catalog is deterministic and distinguishes ending, award, and spend cards', () => {
   assert.deepEqual(generatePlanner(), data)
   assert.equal(data.sections.length, 24)
-  assert.equal(data.nodes.length, 1914)
+  assert.equal(data.nodes.length, 1917)
   assert.deepEqual(Object.keys(data.clears).map(Number), PLANNER_CLEAR_FLAGS)
   assert.equal(data.targets.filter(target => target.kind === 'orb').length, 14)
   assert.equal(data.targets.filter(target => ['good', 'true', 'bad', 'ending'].includes(target.kind)).length, 48)
@@ -408,6 +408,7 @@ test('every ending, light and special event has a plan with its prerequisites', 
 test('first and repeat clears follow opposite arms at each light gate', () => {
   for (const [gate, award, next] of [
     ['tomoyo_0931', 'tomoyo_0940', 'tomoyo_0950'],
+    ['fujibayashi_0641', 'fujibayashi_0660', 'fujibayashi_0680'],
     ['yukine_0581', 'yukine_0590', 'yukine_0620'],
     ['nagisa_1671', 'nagisa_1690', 'nagisa_1710'],
     ['after_story_0541', 'after_story_0560', 'after_story_0590'],
@@ -520,7 +521,7 @@ const badgeTargets = {
   kappei: ['kappei_0270'],
   mei: ['sunohara_0560', 'sunohara_0570'],
   kotomi: ['kotomi_0950'],
-  fuko: ['fuuko_1700', 'fuuko_1860', 'after_story_1830'],
+  fuko: ['fuuko_1700', 'fuuko_1860', 'fuuko_1870', 'after_story_1830'],
   nagisa: ['nagisa_2010'],
   koumura: ['nagisa_1710'],
   akio: ['after_story_0560', 'after_story_0590'],
