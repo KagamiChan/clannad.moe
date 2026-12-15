@@ -1,7 +1,7 @@
 import { Button, buttonVariants } from '@/components/ui/button'
 import { Badge, badgeVariants } from '@/components/ui/badge'
 import { Separator } from '@/components/ui/separator'
-import { useCallback, useEffect, useLayoutEffect, useRef } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { Skeleton } from '@/components/ui/skeleton'
 import { getCachedChapter, loadChapter } from './chapter-content'
 import { useAsyncResource } from './use-async-resource'
@@ -49,7 +49,10 @@ export function ChapterReading({ chapter: initial, lang, sectionId, spoilerShiel
     if (details.current) details.current.open = open
   }, [open])
 
-  const cached = initial ?? getCachedChapter(sectionId, lang)
+  const [warmed, setWarmed] = useState<ChapterContent | null>(null)
+  const cached = initial ?? getCachedChapter(sectionId, lang) ?? (
+    warmed && warmed.sectionId === sectionId && warmed.lang === lang ? warmed : null
+  )
   const load = useCallback((id: string) => loadChapter(id, lang), [lang])
   const resource = useAsyncResource(load, open && !cached ? sectionId : undefined)
   const chapter = cached ?? resource.value?.content
@@ -57,14 +60,27 @@ export function ChapterReading({ chapter: initial, lang, sectionId, spoilerShiel
   useEffect(() => {
     const { connection } = navigator as Navigator & { connection?: { saveData?: boolean } }
     if (initial || connection?.saveData || getCachedChapter(sectionId, lang)) return
+    let active = true
     // A failed speculative load is evicted and retried on demand.
-    const warm = () => { void load(sectionId).catch(() => {}) }
+    const warm = () => {
+      void load(sectionId)
+        .then(result => {
+          if (active && result) setWarmed(result.content)
+        })
+        .catch(() => {})
+    }
     if (window.requestIdleCallback) {
       const id = window.requestIdleCallback(warm)
-      return () => window.cancelIdleCallback(id)
+      return () => {
+        active = false
+        window.cancelIdleCallback(id)
+      }
     }
     const timer = window.setTimeout(warm, 800)
-    return () => window.clearTimeout(timer)
+    return () => {
+      active = false
+      window.clearTimeout(timer)
+    }
   }, [initial, lang, load, sectionId])
 
   const renderPart: RenderPart = ({ nodeId, badgeKey, text, href, emphasis }, index) => {
