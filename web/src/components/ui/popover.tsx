@@ -13,7 +13,7 @@ function PopoverContent({
     <PopoverPrimitive.Portal>
       <PopoverPrimitive.Content
         className={cn(
-          'z-50 max-h-[var(--radix-popover-content-available-height)] overflow-auto rounded-xl border border-[var(--border-strong)] bg-white p-2 shadow-[0_12px_32px_rgba(27,43,58,0.16)]',
+          'motion-popover z-50 max-h-[var(--radix-popover-content-available-height)] overflow-auto rounded-xl border border-[var(--border-strong)] bg-white p-2 shadow-[0_12px_32px_rgba(27,43,58,0.16)]',
           className,
         )}
         {...props}

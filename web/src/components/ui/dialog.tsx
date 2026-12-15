@@ -15,7 +15,7 @@ function DialogOverlay({
   return (
     <DialogPrimitive.Overlay
       className={cn(
-        'fixed inset-0 z-50 bg-[#172635]/38 backdrop-blur-[4px]',
+        'motion-dialog-overlay fixed inset-0 z-50 bg-[#172635]/38 backdrop-blur-[4px]',
         className,
       )}
       {...props}
@@ -41,7 +41,7 @@ function DialogContent({
         }}
         tabIndex={-1}
         className={cn(
-          'fixed left-1/2 top-1/2 z-50 flex w-[min(680px,calc(100vw-2rem))] max-h-[calc(100dvh-2.5rem)] -translate-x-1/2 -translate-y-1/2 flex-col overflow-hidden rounded-2xl border border-[var(--border-strong)] bg-[var(--bg-surface)] shadow-[0_24px_56px_rgba(23,38,53,0.2)] focus:outline-none',
+          'motion-dialog-content fixed left-1/2 top-1/2 z-50 flex w-[min(680px,calc(100vw-2rem))] max-h-[calc(100dvh-2.5rem)] -translate-x-1/2 -translate-y-1/2 flex-col overflow-hidden rounded-2xl border border-[var(--border-strong)] bg-[var(--bg-surface)] shadow-[0_24px_56px_rgba(23,38,53,0.2)] focus:outline-none',
           className,
         )}
         {...props}

@@ -11,6 +11,60 @@
 :root {
   --z-header: 4;
   --z-sheet: 10;
+  --motion-ease: cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+@keyframes clannad-fade-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+/* Tailwind centers the dialog with the independent translate property. */
+@keyframes clannad-dialog-in {
+  from { opacity: 0; transform: translateY(6px) scale(0.985); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+
+@keyframes clannad-sheet-right {
+  from { opacity: 0; transform: translateX(16px); }
+  to { opacity: 1; transform: translateX(0); }
+}
+
+@keyframes clannad-sheet-up {
+  from { opacity: 0; transform: translateY(18px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+@keyframes clannad-popover-in {
+  from { opacity: 0; transform: translateX(-4px) scale(0.985); }
+  to { opacity: 1; transform: translateX(0) scale(1); }
+}
+
+@keyframes clannad-content-in {
+  from { opacity: 0; transform: translateY(4px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+.motion-dialog-overlay[data-state="open"] { animation: clannad-fade-in 130ms var(--motion-ease); }
+.motion-dialog-content[data-state="open"] { animation: clannad-dialog-in 160ms var(--motion-ease); }
+.motion-popover[data-state="open"] { animation: clannad-popover-in 130ms var(--motion-ease); }
+.motion-sheet { animation: clannad-sheet-right 180ms var(--motion-ease); }
+.motion-content { animation: clannad-content-in 150ms var(--motion-ease); }
+.chart-shell.motion-content { animation: clannad-fade-in 140ms var(--motion-ease); }
+
+@media (max-width: 760px) {
+  .motion-sheet { animation-name: clannad-sheet-up; }
+}
+
+@media (min-width: 960px) {
+  .app { transition: grid-template-columns 180ms var(--motion-ease); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .app, .motion-dialog-overlay, .motion-dialog-content, .motion-popover, .motion-sheet, .motion-content {
+    animation: none !important;
+    transition-duration: 0.01ms !important;
+  }
 }
 
 @theme inline {
