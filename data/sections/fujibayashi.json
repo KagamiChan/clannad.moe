@@ -1320,6 +1320,63 @@
       ]
     },
     {
+      "id": "fujibayashi_0641",
+      "kind": "condition",
+      "textId": "node.fujibayashi_0641.text",
+      "jumps": [],
+      "clicks": {
+        "box": 0,
+        "line": 0
+      },
+      "routeBadges": [],
+      "asideNoteIds": [],
+      "scriptPoints": [
+        {
+          "scene": "seen3514.ss",
+          "line": 4252
+        }
+      ],
+      "conditionBasis": "sourceGuard"
+    },
+    {
+      "id": "fujibayashi_0642",
+      "kind": "selection",
+      "textId": "node.fujibayashi_0642.text",
+      "jumps": [],
+      "clicks": {
+        "box": 0,
+        "line": 0
+      },
+      "routeBadges": [],
+      "asideNoteIds": [],
+      "scriptPoints": [
+        {
+          "scene": "seen3514.ss",
+          "line": 4252,
+          "branch": true
+        }
+      ]
+    },
+    {
+      "id": "fujibayashi_0643",
+      "kind": "selection",
+      "textId": "node.fujibayashi_0643.text",
+      "jumps": [],
+      "clicks": {
+        "box": 0,
+        "line": 0
+      },
+      "routeBadges": [],
+      "asideNoteIds": [],
+      "scriptPoints": [
+        {
+          "scene": "seen3514.ss",
+          "line": 4252,
+          "branch": false
+        }
+      ]
+    },
+    {
       "id": "fujibayashi_0660",
       "kind": "option",
       "textId": "node.fujibayashi_0660.text",
@@ -1791,9 +1848,33 @@
       "source": "direct"
     },
     {
-      "id": "fujibayashi_0640--fujibayashi_0660",
+      "id": "fujibayashi_0640--fujibayashi_0641",
       "from": "fujibayashi_0640",
+      "to": "fujibayashi_0641",
+      "source": "direct"
+    },
+    {
+      "id": "fujibayashi_0641--fujibayashi_0642",
+      "from": "fujibayashi_0641",
+      "to": "fujibayashi_0642",
+      "source": "direct"
+    },
+    {
+      "id": "fujibayashi_0642--fujibayashi_0660",
+      "from": "fujibayashi_0642",
       "to": "fujibayashi_0660",
+      "source": "direct"
+    },
+    {
+      "id": "fujibayashi_0641--fujibayashi_0643",
+      "from": "fujibayashi_0641",
+      "to": "fujibayashi_0643",
+      "source": "direct"
+    },
+    {
+      "id": "fujibayashi_0643--fujibayashi_0680",
+      "from": "fujibayashi_0643",
+      "to": "fujibayashi_0680",
       "source": "direct"
     },
     {

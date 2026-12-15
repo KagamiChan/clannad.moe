@@ -1,3 +1,4 @@
+import Clannad.Verify.Badges
 import Clannad.Verify.EntrySearch
 import Clannad.Verify.Explore
 import Clannad.Verify.Graph
@@ -18,6 +19,7 @@ def workItems (p : Program) (book : Array Guide.Section) (c : Catalog)
   work := work ++ persistentTasks p c book outcomes scope
   for ch in book do
     if !scope.sectionMatches ch.sectionId then continue
+    if scope.includes .badges then work := work ++ badgeTasks p c ch
     let histories := chapterHistorySites c ch
     let localHistory := !ch.nodes.any (usesSchoolSave c)
     work := work ++ graphTasks p c ch histories localHistory scope
@@ -69,7 +71,7 @@ private def replayShard (p : Program) (tasks : Array Task) (db : Corpus)
   let mut diags : Std.HashMap (String × String) SearchDiag := {}
   let mut memos := #[]
   for (task,i) in tasks.zipWithIndex do
-    unless ["edge","jump","choiceRef","includesSkipped","persistentOutcome"].contains task.key.1 &&
+    unless ["edge","jump","badge","choiceRef","includesSkipped","persistentOutcome"].contains task.key.1 &&
         !proved.contains task.key do
       if prior.isSome then memos := memos.push none
       continue

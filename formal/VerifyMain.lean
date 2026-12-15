@@ -1,3 +1,4 @@
+import Checks.Badges
 import Checks.Guide
 import Checks.Persistent
 import Checks.WorklistHistory
@@ -23,6 +24,7 @@ private def runTests (corpus : Option System.FilePath) : IO Unit :=
     historyTest sections table
     tomoyoCatTest Generated.program (← IO.ofExcept (catalog Generated.program sections table))
     let db ← guideRegressionCorpus sections table corpus
+    badgeTests sections table db
     worklistHistoryTest sections table db
     basketballTest sections table db
     referenceTests sections table db

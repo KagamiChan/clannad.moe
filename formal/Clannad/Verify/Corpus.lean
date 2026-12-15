@@ -1,3 +1,4 @@
+import Clannad.Verify.BadgeClaims
 import Clannad.GuideHistory
 import Lean.Data.Json.Printer
 
@@ -84,8 +85,14 @@ def tags (p : Program) (book : Array Guide.Section) (c : Catalog) : Tags := Id.r
         let .ok options := liveOptions p c opt | continue
         for (site,_) in options do historySites := historySites.insert site
   for ch in book do
+    let mut routes : Std.HashMap String (Array String) := {}
+    for claim in badgeClaims ch do
+      for src in claim.sources do
+        for dst in routeTargets claim.badge.key do
+          let ids := routes[src]?.getD #[]
+          unless ids.contains dst do routes := routes.insert src (ids.push dst)
     for n in ch.nodes do
-      let dests := (n.jumps.filter (·.kind == .transition)).map (·.target.nodeId)
+      let dests := routes[n.id]?.getD #[] ++ (n.jumps.filter (·.kind == .transition)).map (·.target.nodeId)
       for o in c.goals[n.id]?.getD #[] do
         index := index.insert o.cursor ((index[o.cursor]?.getD #[]).push
           ⟨ch.sectionId,mappedSite c n o,dests⟩)
@@ -522,7 +529,7 @@ def writeTapes (tapes : Array Trace) (file : System.FilePath) : IO Unit := do
 abbrev Proved := Std.HashMap (String × String) Hit
 
 inductive Domain where
-  | graph | history | persistent | menus | jumps
+  | graph | history | persistent | menus | jumps | badges
   deriving DecidableEq, Inhabited
 
 structure VerifyOptions where
@@ -561,6 +568,7 @@ def parseOptions (args : List String) : Except String VerifyOptions := do
         | "history" => pure Domain.history
         | "persistent" => pure Domain.persistent
         | "menus" => pure Domain.menus
+        | "badges" => pure Domain.badges
         | "jumps" => pure Domain.jumps
         | _ => throw s!"unknown verification domain {value}"
       parse {opts with only := some domain} rest

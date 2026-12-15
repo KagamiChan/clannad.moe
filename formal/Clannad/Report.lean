@@ -70,6 +70,8 @@ private def checkDomains (p : Program) (graph : Graph) (c : Catalog) (book chapt
     (idx : Tags) (locale : Array LocaleOutcome) (languages : Array String)
     (d : Discovery) (opts : VerifyOptions) : IO Report := do
   let mut jobs := #[]
+  if opts.includes .badges then
+    jobs := jobs.push (← IO.asTask (IO.lazyPure fun _ => chapters.flatMap (badgeFindings · d.proved)))
   if opts.includes .graph then
     jobs := jobs.push (← IO.asTask do
       let workers ← chapters.mapM fun ch => IO.asTask (IO.lazyPure fun _ => graphFindings p c ch d.db d.proved)
@@ -191,7 +193,7 @@ def verifyBook (book : Array Guide.Section) (table : Guide.Menus) (opts : Verify
   | none =>
     let initial ← initialCorpus idx
     let global := opts.only.isNone && opts.sectionId.isNone
-    let exploreInputs := global || (opts.sectionId.isNone && opts.only == some .menus)
+    let exploreInputs := global || (opts.sectionId.isNone && (opts.only == some .menus || opts.only == some .badges))
     let explored ← if exploreInputs then inputCorpus p idx graph initial else pure initial
     let (db,cache) ← expand explored {}
     let replay ← newProofReplay p tasks

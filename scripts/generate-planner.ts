@@ -29,6 +29,7 @@ function read<T>(path: string, root: URL): T {
 // source coordinates tie the bindings to the same-build script checks.
 const clearTests: Record<string, [flag: number, scene: string, line: number, uncollected?: boolean]> = {
   tomoyo_0931: [3, 'seen2514.ss', 2666, true],
+  fujibayashi_0641: [4, 'seen3514.ss', 4252, true],
   sunohara_0541: [9, 'seen7400.ss', 15128, true],
   yukine_0581: [30, 'seen5430.ss', 6230, true],
   nagisa_1671: [15, 'seen7300.ss', 648, true],
