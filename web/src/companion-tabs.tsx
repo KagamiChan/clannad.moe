@@ -99,12 +99,12 @@ export function CompanionTabs({
     return domain ? routeLabel(lang, domain.pathPlanner.sectionOf(id)) : displayTitle(id)
   }
 
-  const choose = (id: string, group?: TargetGroup) => {
+  const choose = (id: string, group?: TargetGroup, start?: string) => {
     const item = domain?.plannerTargets.find(entry => entry.id === id) ?? chosen
     setCategoryTab(group ?? (domain && item ? domain.groupOf(item) : categoryTab))
     setQuery('')
     setFilter('all')
-    onHistory(history.school ? { school: history.school } : {})
+    onHistory({ school: history.school, start })
     if (id !== target) planner.setReplayTarget('')
     onTarget(id)
     if (id) onOverlay(true)

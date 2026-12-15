@@ -290,6 +290,15 @@
       }
     }
   ],
+  "ui_plan_prior": "Prior progress and assumptions",
+  "ui_plan_automatic": "Automatic checks this run",
+  "ui_plan_confirm": "Confirm earlier choices in this run",
+  "ui_plan_route_ending": "Route Ending",
+  "ui_plan_reward": "Light Orb",
+  "ui_plan_includes": "Followed by {ending}",
+  "ui_plan_entry": "Start on April 14",
+  "ui_plan_here": "Continue here · {card}",
+  "ui_plan_current": "Chapter goals · {route}",
   "ui_plan_notes": "Route notes ({count})",
   "ui_plan_blocked": "Prerequisites",
   "ui_plan_collected": "Achieved",

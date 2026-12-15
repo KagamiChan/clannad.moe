@@ -33,6 +33,7 @@ export type Plan = {
     node: string
     branch: string
     basis: NonNullable<PlannerEdge['basis']> | 'eventOutcome'
+    prior?: boolean
     modeled?: true
     date?: string
   }[]
@@ -84,6 +85,23 @@ export function createPathPlanner(data: PlannerData) {
   function branchHistory(edge: PlannerEdge) {
     return [...(edge.gates ?? []), ...(nodes.get(edge.to)?.gates ?? [])]
       .filter((gate): gate is HistoryGate => gate.kind === 'history')
+  }
+  // A required answer cannot be supplied on a path that bypasses its menu.
+  // Cache where each history key can already have been written.
+  const written = new Map<string, Set<string>>()
+  function canHaveHistory(key: string, id: string) {
+    let reached = written.get(key)
+    if (!reached) {
+      reached = new Set<string>()
+      for (const node of data.nodes) {
+        if (node.pick?.[0] === key || (node.seen && node.id === key)) reached.add(node.id)
+      }
+      for (const from of reached) {
+        for (const edge of nodes.get(from)!.edges) reached.add(edge.to)
+      }
+      written.set(key, reached)
+    }
+    return reached.has(id)
   }
   const targets = new Map(data.targets.map(target => [target.id, target]))
   const sectionOf = (id: string) => data.sections[nodes.get(id)?.section ?? -1]
@@ -182,6 +200,8 @@ export function createPathPlanner(data: PlannerData) {
         }
         for (const gate of [...(edge.gates ?? []), ...(child.gates ?? [])]) addFact(before, gate)
         if ([...before.values()].some(set => !set.size)) continue
+        if ([...before].some(([key, values]) =>
+          key.startsWith('r:') && !values.has(null) && !canHaveHistory(key.slice(2), id))) continue
         if (!merged) merged = before
         else for (const [key, values] of merged) {
           const other = before.get(key)
@@ -196,7 +216,7 @@ export function createPathPlanner(data: PlannerData) {
     const knownStart = start === data.roots.school || start === data.roots.after
     function valueOf(gate: HistoryGate, state: State) {
       const recorded = (gate.school ? state.school : state.current)[gate.key]
-      return recorded === undefined && !gate.school && knownStart ? null : recorded
+      return recorded === undefined && !gate.school && (knownStart || !canHaveHistory(gate.key, start)) ? null : recorded
     }
 
     function compatible(id: string, state: State, mode: 'strict' | 'history' | 'all') {
@@ -437,7 +457,20 @@ export function createPathPlanner(data: PlannerData) {
         }
         lastVisible = node.id
       }
-      if (edge?.basis) conditions.push({ node: node.id, branch: edge.to, basis: edge.basis, modeled: edge.modeled, date })
+      if (edge) {
+        // Equivalent paths may use a hypothetical School Life answer.
+        // Only report transferred answers actually supplied by the player.
+        const transferred = after && branchHistory(edge).some(gate => gate.school && history.school?.[gate.key] !== undefined &&
+          history.school[gate.key] === school[gate.key])
+        if (edge.basis || transferred) {
+          const prior = transferred || node.id === 'apr14_0050' || node.id === 'after_story_1540' ||
+            edge.gates?.some(gate => gate.kind === 'clear')
+          conditions.push({
+            node: node.id, branch: edge.to, basis: edge.basis ?? 'sourceGuard',
+            modeled: transferred ? true : edge.modeled, prior, date,
+          })
+        }
+      }
       const eventKey = targets.get(node.id)?.eventKey
       if (eventKey && (!keys.has(eventKey) || replay && node.id === targetId)) {
         conditions.push({ node: node.id, branch: node.id, basis: 'eventOutcome', date })
@@ -445,7 +478,9 @@ export function createPathPlanner(data: PlannerData) {
       if (!next?.node.pick || !edge) continue
       const [menu] = next.node.pick
       if (!node.menu) continue
-      const options = node.edges.filter(e => nodes.get(e.to)?.pick?.[0] === menu && e.to !== next.node.id)
+      // Conditional menus omit unavailable destinations entirely.
+      const options = node.edges.filter(e => nodes.get(e.to)?.pick?.[0] === menu && e.to !== next.node.id &&
+        permits(e.gates, item.state, [], 'strict'))
       if (!options.length) continue
       const free: string[] = []
       const traps: string[] = []
@@ -463,8 +498,7 @@ export function createPathPlanner(data: PlannerData) {
           unresolvedAlternatives = true
           continue
         }
-        const afterGate = permits(option.gates, item.state, [], 'strict')
-        const attempt = afterGate && solve(option.to, afterGate, 3200)
+        const attempt = solve(option.to, item.state, 12000)
         if (attempt?.limited) {
           unresolvedAlternatives = true
           continue
