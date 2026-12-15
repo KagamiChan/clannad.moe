@@ -1,14 +1,7 @@
 import type { CommentSelectRef, CommentSelectSegment } from './types'
 
-const TOKEN = /<(blue|red)>([\s\S]*?)<\/\1>|\{(\d+)\}/g
-
 export type CommentSelectRefText = (ref: CommentSelectRef) => string
 
-/**
- * Parse the closed comment template grammar into typed segments once in the
- * loader: plain text, `<blue>`/`<red>` emphasis, and `{n}` references resolved
- * to their canonical node / route label. The renderer never parses strings.
- */
 export function parseSelectTemplate(
   template: string,
   refs: readonly CommentSelectRef[],
@@ -16,29 +9,18 @@ export function parseSelectTemplate(
 ): CommentSelectSegment[] {
   const segments: CommentSelectSegment[] = []
   let last = 0
-  for (const match of template.matchAll(TOKEN)) {
+  for (const match of template.matchAll(/\{(\d+)\}/g)) {
     const at = match.index ?? 0
     if (at > last) segments.push({ kind: 'text', text: template.slice(last, at) })
-    if (match[3] !== undefined) {
-      const ref = refs[Number(match[3])]
-      if (ref) {
-        segments.push({
-          kind: 'ref',
-          color: ref.color,
-          text: refText(ref),
-          ref:
-            ref.kind === 'node'
-              ? { kind: 'node', sectionId: ref.sectionId, nodeId: ref.nodeId }
-              : { kind: 'route', routeId: ref.routeId },
-        })
-      }
-    } else {
-      segments.push({
-        kind: 'emphasis',
-        color: match[1] as 'red' | 'blue',
-        text: match[2],
-      })
-    }
+    const ref = refs[Number(match[1])]
+    if (ref) segments.push({
+      kind: 'ref',
+      color: ref.color,
+      text: refText(ref),
+      ref: ref.kind === 'node'
+        ? { kind: 'node', sectionId: ref.sectionId, nodeId: ref.nodeId }
+        : { kind: 'route', routeId: ref.routeId },
+    })
     last = at + match[0].length
   }
   if (last < template.length) segments.push({ kind: 'text', text: template.slice(last) })

@@ -119,14 +119,17 @@ test('Fuko True Ending marks key options and keeps their prompts on the path', (
 
 test('April 16 drama club advice agrees with later route checks and the chart', () => {
   for (const id of ['tomoyo_0940', 'tomoyo_0950', 'misae_0140', 'kappei_0270']) {
-    const plan = planner.plan(id, [])
+    const full = planner.plan(id, [])
+    const current = Object.fromEntries(full.choices.filter(c => full.path.includes(c.menu) && c.menu < 'apr16_0410')
+      .map(c => [c.menu, c.choice]))
+    // A valid route may skip the menu. Check the advice when the menu actually appears.
+    const plan = full.path.includes('apr16_0410') ? full : planner.plan(id, [], { start: 'apr16_0410', current })
     const step = plan.choices.find(step => step.menu === 'apr16_0410')
     assert.equal(step?.kind, 'critical', id)
     assert.equal(step.choice, 'apr16_0430')
     assert.deepEqual(step.traps, ['apr16_0420'])
     assert.ok(plan.overlay?.critical.has(step.choice))
     assert.ok(plan.overlay?.trapEdges.has('apr16_0410--apr16_0420'))
-    const current = Object.fromEntries(plan.choices.filter(c => c.menu < step.menu).map(c => [c.menu, c.choice]))
     assert.equal(planner.plan(id, [], { start: 'apr16_0420', current }).status, 'unavailable', id)
     for (const branch of ['apr19_0100', 'apr20_0040', 'apr21_0040']) assert.ok(plan.path.includes(branch), id)
   }
@@ -218,7 +221,7 @@ test('Misae distinguishes optional encounters from unavoidable choices without t
   const current = Object.fromEntries(plan.choices.filter(step => plan.path.includes(step.menu) &&
     step.menu < 'apr20_0210').map(step => [step.menu, step.choice]))
   const midrun = planner.plan('misae_0140', [], {
-    start: 'apr20_0210', current: { ...current, apr18_0330: null, apr19_0300: null },
+    start: 'apr20_0210', current: { apr16_0410: null, apr18_0150: null, ...current, apr18_0330: null, apr19_0300: null },
   })
   assert.equal(midrun.choices[0]?.conditional, false)
   assert.equal(midrun.choices[0]?.menu, 'apr20_0210')
@@ -455,6 +458,10 @@ test('every ending, light and special event has a plan with its prerequisites', 
   for (const { id } of data.targets) {
     const plan = planWithPrerequisites(id)
     assert.equal(plan.path.at(-1), id, id + ': ' + plan.status)
+    if (plan.path.includes('apr18_0200')) {
+      const picked = (id: string) => plan.path.includes(id)
+      assert.equal(picked('apr18_0160') || picked('apr18_0180'), !picked('apr18_0170') && !picked('apr18_0190'), id)
+    }
     assert.equal(new Set(plan.choices.map(step => step.menu)).size, plan.choices.length, id)
     for (const step of plan.choices) {
       if (plan.path.includes(step.menu)) continue
@@ -639,5 +646,41 @@ test('both Fuko endings require drama club help and the April 21 Nagisa branch',
     assert.equal(help?.choice, 'apr16_0420', id)
     assert.deepEqual(help.traps, ['apr16_0430'], id)
     assert.equal(planner.plan(id, [], { start: 'apr16_0430' }).status, 'unavailable', id)
+  }
+})
+
+test('formula branches and conditional destinations respect selected and skipped menus', () => {
+  function reachable(start: string, target: string, current: RunHistory['current']) {
+    const plan = withTarget(target).plan(target, [], { start, current })
+    return plan.path.at(-1) === target && !plan.missing.length
+  }
+  // Exactly one fortune-telling menu runs. Exercise both outcomes of each variant.
+  for (const choice of ['apr18_0160', 'apr18_0170', 'apr18_0180', 'apr18_0190']) {
+    const history = {
+      apr16_0410: null,
+      apr18_0140: choice < 'apr18_0180' ? choice : null,
+      apr18_0150: choice >= 'apr18_0180' ? choice : null,
+    }
+    const eligible = choice !== 'apr18_0170' && choice !== 'apr18_0190'
+    assert.equal(reachable('apr20_0280', 'apr20_0310', history), eligible)
+    assert.equal(reachable('apr20_0280', 'apr20_0320', history), !eligible)
+  }
+  for (const help of ['apr16_0420', null]) {
+    const history = { apr23_0820: null, apr16_0410: help }
+    assert.equal(reachable('yukine_0160', 'yukine_0170', history), !!help)
+    assert.equal(reachable('yukine_0160', 'yukine_0180', history), !help)
+  }
+  assert.ok(reachable('yukine_0160', 'yukine_0170', { apr23_0820: 'apr23_0820', apr16_0410: null }))
+  for (const [start, yes] of [['apr23_0570', 'apr23_0580'], ['apr24_0490', 'apr24_0500']]) {
+    for (const choice of ['apr20_0230', null, 'apr20_0220']) {
+      assert.equal(reachable(start, yes, {
+        apr18_0580: 'apr18_0600', apr21_0050: null, apr20_0210: choice, apr22_0120: 'apr22_0140',
+      }), choice !== 'apr20_0220')
+    }
+  }
+  for (const choice of ['apr15_0160', 'apr15_0150', null]) {
+    const history = { apr15_0140: choice, apr17_0230: 'apr17_0240', apr17_0420: null, apr17_0510: null }
+    assert.equal(reachable('apr18_0260', 'apr18_0270', history), choice === 'apr15_0160')
+    assert.equal(reachable('apr18_0290', 'apr18_0300', history), choice === 'apr15_0160')
   }
 })

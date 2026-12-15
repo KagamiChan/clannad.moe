@@ -80,7 +80,7 @@
     "node.apr22_0810.text": "Take it home",
     "node.apr22_0820.text": "On Kappei’s, Nagisa’s, or Fuko’s route",
     "node.apr22_0820.comment.summary": "",
-    "node.apr22_0820.comment.caution": "",
+    "node.apr22_0820.comment.caution": "Entering via Nagisa’s or Fuko’s route rules out Kappei’s Good Ending.",
     "node.apr22_0820.comment.eventNote": "",
     "node.apr22_0830.text": "Yes",
     "node.apr22_0840.text": "No",
@@ -112,12 +112,6 @@
     "node.apr22_0780.text": "Put her around somewhere",
     "node.apr22_0780.aside.0": "Level up “Put her around somewhere”",
     "subgraph.group_apr22_0400.label": "Sunohara’s joke (1)",
-    "subgraph.group_apr22_0730.label": "Fuko Master (2)",
-    "node.apr22_0440.comment.rule.0": "{0} → {1} → {2} → {3}",
-    "node.apr22_0440.comment.rule.1": "April 18 · {4} → {5} or no menu\nApril 19 · {9} → {10} → {6} → {7}",
-    "node.apr22_0440.comment.rule.2": "Either meeting counts. Only one can occur. For {8}, see {11}.",
-    "node.apr22_0820.comment.rule.0": "{0} requires 4/21 {1} → {2}. If {3} appears on 4/22, choose {4}.",
-    "node.apr22_0820.comment.rule.1": "Yes if only the second menu was skipped. No for a wrong answer or a missed first menu.",
-    "node.apr22_0820.comment.rule.2": "Nagisa or Fuko requires {5} → {6}. Otherwise take No. Either route blocks Kappei’s Good Ending."
+    "subgraph.group_apr22_0730.label": "Fuko Master (2)"
   }
 }

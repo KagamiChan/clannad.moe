@@ -83,9 +83,9 @@ export function ChapterReading({ chapter: initial, lang, sectionId, spoilerShiel
     }
   }, [initial, lang, load, sectionId])
 
-  const renderPart: RenderPart = ({ nodeId, badgeKey, text, href, emphasis }, index) => {
+  const renderPart: RenderPart = ({ nodeId, badgeKey, text, href }, index) => {
     const label = nodeId ? maskTitle(nodeId, text) : badgeKey ? badgeLabel(badgeKey, text) : text
-    if (!href) return emphasis ? <strong key={index}>{label}</strong> : label
+    if (!href) return label
 
     // Local fragments move focus inside the open reading panel without changing the URL.
     if (chapter && href.startsWith(chapter.source + '#')) {

@@ -102,7 +102,7 @@ function buildChapter(
   }
   function commentParts(segments: CommentSelectSegment[]): ChapterPart[] {
     return segments.map(segment => {
-      if (segment.kind !== 'ref') return { text: segment.text, emphasis: segment.kind === 'emphasis' }
+      if (segment.kind !== 'ref') return { text: segment.text }
       if (segment.ref.kind === 'node') return nodeLink(segment.ref, segment.text)
       const target = routeEntry(segment.ref.routeId)
       return {
@@ -161,9 +161,11 @@ function buildChapter(
     }
     return groups
   }
-  function events(flags: boolean[], note: string): string[] {
-    const marks = (manifest.assets?.eventMarks ?? []).filter((_, i) => flags[i])
-    return [...marks.map(mark => coreValue(lang, 'event.' + mark + '.label', mark)), note].filter(Boolean)
+  function events(group: Pick<NonNullable<GraphNode['comment']>, 'events' | 'eventNote' | 'eventNoteSegments'>): ChapterItem[] {
+    const marks = (manifest.assets?.eventMarks ?? []).filter((_, i) => group.events[i])
+    const items = marks.map(mark => item(coreValue(lang, 'event.' + mark + '.label', mark)))
+    if (group.eventNote) items.push({ parts: group.eventNoteSegments ? commentParts(group.eventNoteSegments) : plain(group.eventNote) })
+    return items
   }
 
   function groupsFor(node: GraphNode): ChapterGroup[] {
@@ -237,15 +239,15 @@ function buildChapter(
         ordered: true,
         items: choices,
       })
-      const affected = events(optionGroup.events, optionGroup.eventNote)
-      if (affected.length) groups.push({ label: m.ui_affected_events({}, locale), items: affected.map(item) })
+      const affected = events(optionGroup)
+      if (affected.length) groups.push({ label: m.ui_affected_events({}, locale), items: affected })
     }
     const affected = (attribution.attributedGroupsByNode.get(node.id) ?? [])
-      .flatMap(group => events(group.events, group.eventNote))
+      .flatMap(events)
     if (node.comment && !node.comment.optionGroups.length) {
-      affected.push(...events(node.comment.events, node.comment.eventNote))
+      affected.push(...events(node.comment))
     }
-    if (affected.length) groups.push({ label: m.ui_affected_events({}, locale), items: affected.map(item) })
+    if (affected.length) groups.push({ label: m.ui_affected_events({}, locale), items: affected })
     const refs = table.nodes[node.id]?.menuRefs
     if (refs?.length) {
       const referenced = table.menus.filter(menu => menu.role === 'live-choice' && refs.includes(menu.scriptMenuId))

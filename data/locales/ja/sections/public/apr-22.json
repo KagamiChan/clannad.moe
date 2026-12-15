@@ -80,7 +80,7 @@
     "node.apr22_0810.text": "持って帰る",
     "node.apr22_0820.text": "勝平・渚・風子ルートに入っているか",
     "node.apr22_0820.comment.summary": "",
-    "node.apr22_0820.comment.caution": "",
+    "node.apr22_0820.comment.caution": "渚または風子ルートから進むと、勝平グッドエンドには到達できない。",
     "node.apr22_0820.comment.eventNote": "",
     "node.apr22_0830.text": "はい",
     "node.apr22_0840.text": "いいえ",
@@ -112,12 +112,6 @@
     "node.apr22_0780.text": "どこかに置いてくる",
     "node.apr22_0780.aside.0": "「どこかに置いてくる」がレベルアップ",
     "subgraph.group_apr22_0400.label": "春原の冗談（1）",
-    "subgraph.group_apr22_0730.label": "風子マスター（2）",
-    "node.apr22_0440.comment.rule.0": "{0} → {1} → {2} → {3}",
-    "node.apr22_0440.comment.rule.1": "4月18日 {4} → {5} または未発生\n4月19日 {9} → {10} → {6} → {7}",
-    "node.apr22_0440.comment.rule.2": "どちらか一方だけが発生し、どちらでも知り合える。{8}の条件は{11}を参照。",
-    "node.apr22_0820.comment.rule.0": "{0}には4/21の {1} → {2} が必須。4/22午前に{3}が出たら{4}を選ぶ。",
-    "node.apr22_0820.comment.rule.1": "後の分岐だけが出なくても「はい」。選択を誤るか最初の分岐が出なければ「いいえ」。",
-    "node.apr22_0820.comment.rule.2": "渚・風子ルートには {5} → {6} が必須。それ以外は「いいえ」。どちらに入っても勝平のグッドエンドは不可。"
+    "subgraph.group_apr22_0730.label": "風子マスター（2）"
   }
 }

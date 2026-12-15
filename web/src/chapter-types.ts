@@ -1,7 +1,7 @@
 import type { CommentRule } from './types'
 import type { Lang } from './language'
 
-export type ChapterPart = { text: string; emphasis?: boolean; href?: string; nodeId?: string; badgeKey?: string }
+export type ChapterPart = { text: string; href?: string; nodeId?: string; badgeKey?: string }
 export type ChapterItem = { parts: ChapterPart[]; groups?: ChapterGroup[] }
 export type ChapterGroup = {
   label: string

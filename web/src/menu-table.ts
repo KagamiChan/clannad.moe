@@ -50,3 +50,12 @@ export function boundMenus(table: MenuTable) {
 }
 
 export type BoundMenu = ReturnType<typeof boundMenus>[number]
+
+export function choiceParents(table: MenuTable) {
+  const parents = new Map<string, string>()
+  for (const menu of boundMenus(table)) {
+    if (menu.role !== 'live-choice') continue
+    for (const choice of menu.choices) if (choice.nodeId) parents.set(choice.nodeId, menu.parentId)
+  }
+  return parents
+}

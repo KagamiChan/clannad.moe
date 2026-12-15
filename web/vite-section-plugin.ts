@@ -1,8 +1,9 @@
 import { readFileSync } from 'node:fs'
 import type { Plugin } from 'vite'
 import type { NeutralSection } from './src/types.ts'
-import { liveChoiceNodes, localizeComment, routeTextResolver } from './src/localize-guide.ts'
-import { boundMenus, type MenuTable } from './src/menu-table.ts'
+import { liveChoiceNodes } from './src/localize-guide.ts'
+import { formulaRefs } from './src/condition-formula.ts'
+import { boundMenus, choiceParents, type MenuTable } from './src/menu-table.ts'
 
 // Ship only the canonical references needed to render this chapter's chart.
 export function guideSections(): Plugin {
@@ -25,11 +26,11 @@ export function guideSections(): Plugin {
       const choices = liveChoiceNodes(table)
       const sources = new Set(live.flatMap(menu => [menu.parentId, ...menu.choiceNodes]))
       const externalLabels: Record<string, { sectionId: string; text: string }> = {}
-      const sharedRules = new Map()
+      const parents = choiceParents(table)
       const refs = new Set<string>()
       const choiceIds: string[] = []
       const choiceSources: string[] = []
-      for (const { id, choiceRef, conditionRef, jumps, comment } of section.nodes) {
+      for (const { id, choiceRef, conditionRef, conditionFormula, jumps, comment } of section.nodes) {
         for (const ref of [conditionRef, choiceRef, ...jumps.map(jump => jump.target)]) {
           if (ref && ref.sectionId !== section.sectionId && index[ref.nodeId]) {
             externalLabels[ref.nodeId] = index[ref.nodeId]
@@ -38,25 +39,20 @@ export function guideSections(): Plugin {
         if (choices.has(id)) choiceIds.push(id)
         if (conditionRef && sources.has(conditionRef.nodeId)) choiceSources.push(conditionRef.nodeId)
         if (choiceRef) refs.add(choiceRef.nodeId)
-        if (comment?.sharedFrom && !sharedRules.has(comment.sharedFrom)) {
-          const source = comment.sharedFrom
-          const path = 'sections/' + index[source].sectionId + '.json'
-          const owner: NeutralSection = read(path)
-          const original = owner.nodes.find(node => node.id === source)?.comment
-          const rules = localizeComment(original, read(locale + path).values, {
-            nodeIndex: new Map(Object.entries(index)),
-            routeText: routeTextResolver(read(locale + 'core.json').values),
-          })?.rules
-          if (!rules) throw new Error('Missing shared rules for ' + source)
-          sharedRules.set(source, rules)
+        if (conditionFormula && comment) {
+          for (const { nodeId } of formulaRefs(conditionFormula)) {
+            refs.add(nodeId)
+            const parent = parents.get(nodeId)
+            if (parent) refs.add(parent)
+          }
         }
         for (const ref of comment?.selectRefs ?? []) if (ref.kind === 'node') refs.add(ref.nodeId)
         for (const group of comment?.optionGroups ?? []) {
           for (const choice of group.choices) if (choice.choiceRef) refs.add(choice.choiceRef.nodeId)
         }
       }
-      const references = Object.fromEntries([...refs].map(key => [key, index[key]]))
-      const data = { ...JSON.parse(code), references, externalLabels, choiceIds, choiceSources, sharedRules: [...sharedRules] }
+      const references = Object.fromEntries([...refs].map(key => [key, { ...index[key], parentId: parents.get(key) }]))
+      const data = { ...JSON.parse(code), references, externalLabels, choiceIds, choiceSources }
       return { code: JSON.stringify(data), map: null }
     },
   }

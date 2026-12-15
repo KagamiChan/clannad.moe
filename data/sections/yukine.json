@@ -576,30 +576,10 @@
       "routeBadges": [],
       "asideNoteIds": [],
       "comment": {
-        "number": "1",
+        "number": "2",
         "summaryId": "node.yukine_0160.comment.summary",
         "cautionId": "node.yukine_0160.comment.caution",
         "eventNoteId": "node.yukine_0160.comment.eventNote",
-        "selectRefs": [
-          {
-            "kind": "node",
-            "sectionId": "public/apr-23",
-            "nodeId": "apr23_0820",
-            "color": "blue"
-          },
-          {
-            "kind": "node",
-            "sectionId": "public/apr-16",
-            "nodeId": "apr16_0410",
-            "color": "blue"
-          },
-          {
-            "kind": "node",
-            "sectionId": "public/apr-16",
-            "nodeId": "apr16_0420",
-            "color": "red"
-          }
-        ],
         "events": [
           false,
           false,
@@ -610,19 +590,7 @@
           false,
           false
         ],
-        "optionGroups": [],
-        "rules": [
-          {
-            "kind": "case",
-            "textId": "node.yukine_0160.comment.rule.0",
-            "date": "4/23"
-          },
-          {
-            "kind": "case",
-            "textId": "node.yukine_0160.comment.rule.1",
-            "date": "4/16"
-          }
-        ]
+        "optionGroups": []
       },
       "conditionRef": {
         "sectionId": "public/apr-23",
@@ -633,7 +601,26 @@
           "scene": "seen5424.ss",
           "line": 587
         }
-      ]
+      ],
+      "conditionFormula": {
+        "kind": "any",
+        "items": [
+          {
+            "kind": "observed",
+            "ref": {
+              "sectionId": "public/apr-23",
+              "nodeId": "apr23_0820"
+            }
+          },
+          {
+            "kind": "picked",
+            "ref": {
+              "sectionId": "public/apr-16",
+              "nodeId": "apr16_0420"
+            }
+          }
+        ]
+      }
     },
     {
       "id": "yukine_0170",

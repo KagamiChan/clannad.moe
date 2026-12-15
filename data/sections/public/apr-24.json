@@ -312,6 +312,12 @@
             "sectionId": "public/apr-24",
             "nodeId": "apr24_0140",
             "color": "red"
+          },
+          {
+            "kind": "route",
+            "routeId": "tomoyo",
+            "effect": "enter",
+            "color": "blue"
           }
         ],
         "events": [
@@ -416,6 +422,12 @@
             "sectionId": "public/apr-24",
             "nodeId": "apr24_0830",
             "color": "red"
+          },
+          {
+            "kind": "route",
+            "routeId": "gunfight",
+            "effect": "enter",
+            "color": "blue"
           }
         ],
         "events": [
@@ -484,44 +496,6 @@
         "summaryId": "node.apr24_0850.comment.summary",
         "cautionId": "node.apr24_0850.comment.caution",
         "eventNoteId": "node.apr24_0850.comment.eventNote",
-        "selectRefs": [
-          {
-            "kind": "node",
-            "sectionId": "public/apr-21",
-            "nodeId": "apr21_0180",
-            "color": "blue"
-          },
-          {
-            "kind": "node",
-            "sectionId": "public/apr-21",
-            "nodeId": "apr21_0200",
-            "color": "red"
-          },
-          {
-            "kind": "node",
-            "sectionId": "public/apr-22",
-            "nodeId": "apr22_0600",
-            "color": "blue"
-          },
-          {
-            "kind": "node",
-            "sectionId": "public/apr-22",
-            "nodeId": "apr22_0610",
-            "color": "red"
-          },
-          {
-            "kind": "node",
-            "sectionId": "public/apr-22",
-            "nodeId": "apr22_0850",
-            "color": "blue"
-          },
-          {
-            "kind": "node",
-            "sectionId": "public/apr-22",
-            "nodeId": "apr22_0870",
-            "color": "blue"
-          }
-        ],
         "events": [
           false,
           false,
@@ -532,35 +506,43 @@
           false,
           false
         ],
-        "optionGroups": [],
-        "rules": [
-          {
-            "kind": "require",
-            "textId": "node.apr24_0850.comment.rule.0",
-            "date": "4/21"
-          },
-          {
-            "kind": "case",
-            "textId": "node.apr24_0850.comment.rule.1",
-            "date": "4/22"
-          },
-          {
-            "kind": "require",
-            "textId": "node.apr24_0850.comment.rule.2",
-            "date": "4/22"
-          },
-          {
-            "kind": "outcome",
-            "textId": "node.apr24_0850.comment.rule.3"
-          }
-        ]
+        "optionGroups": []
       },
       "scriptPoints": [
         {
           "scene": "seen0424.ss",
           "line": 1509
         }
-      ]
+      ],
+      "conditionFormula": {
+        "kind": "all",
+        "items": [
+          {
+            "kind": "picked",
+            "ref": {
+              "sectionId": "public/apr-21",
+              "nodeId": "apr21_0200"
+            }
+          },
+          {
+            "kind": "not",
+            "expr": {
+              "kind": "picked",
+              "ref": {
+                "sectionId": "public/apr-22",
+                "nodeId": "apr22_0620"
+              }
+            }
+          },
+          {
+            "kind": "picked",
+            "ref": {
+              "sectionId": "public/apr-22",
+              "nodeId": "apr22_0870"
+            }
+          }
+        ]
+      }
     },
     {
       "id": "apr24_0860",
@@ -1125,6 +1107,12 @@
             "sectionId": "public/apr-24",
             "nodeId": "apr24_0390",
             "color": "red"
+          },
+          {
+            "kind": "route",
+            "routeId": "fujibayashi",
+            "effect": "enter",
+            "color": "blue"
           }
         ],
         "events": [
@@ -1341,6 +1329,12 @@
             "sectionId": "public/apr-24",
             "nodeId": "apr24_0470",
             "color": "red"
+          },
+          {
+            "kind": "route",
+            "routeId": "sunohara",
+            "effect": "enter",
+            "color": "blue"
           }
         ],
         "events": [
@@ -1474,22 +1468,21 @@
           false
         ],
         "optionGroups": [],
-        "sharedFrom": "apr23_0570",
+        "selectId": "node.apr24_0490.comment.select",
         "selectRefs": [
-          {
-            "kind": "node",
-            "sectionId": "public/apr-23",
-            "nodeId": "apr23_0570",
-            "color": "blue"
-          },
           {
             "kind": "route",
             "routeId": "yukine",
             "effect": "enter",
             "color": "blue"
+          },
+          {
+            "kind": "node",
+            "sectionId": "public/apr-24",
+            "nodeId": "apr24_0520",
+            "color": "blue"
           }
-        ],
-        "selectId": "node.apr24_0490.comment.select"
+        ]
       },
       "scriptPoints": [
         {
@@ -1497,7 +1490,66 @@
           "line": 1101,
           "conjunct": 0
         }
-      ]
+      ],
+      "conditionFormula": {
+        "kind": "all",
+        "items": [
+          {
+            "kind": "any",
+            "items": [
+              {
+                "kind": "picked",
+                "ref": {
+                  "sectionId": "public/apr-18",
+                  "nodeId": "apr18_0600"
+                }
+              },
+              {
+                "kind": "picked",
+                "ref": {
+                  "sectionId": "public/apr-19",
+                  "nodeId": "apr19_0320"
+                }
+              }
+            ]
+          },
+          {
+            "kind": "not",
+            "expr": {
+              "kind": "picked",
+              "ref": {
+                "sectionId": "public/apr-21",
+                "nodeId": "apr21_0070"
+              }
+            }
+          },
+          {
+            "kind": "any",
+            "items": [
+              {
+                "kind": "not",
+                "expr": {
+                  "kind": "picked",
+                  "ref": {
+                    "sectionId": "public/apr-20",
+                    "nodeId": "apr20_0220"
+                  }
+                }
+              },
+              {
+                "kind": "not",
+                "expr": {
+                  "kind": "picked",
+                  "ref": {
+                    "sectionId": "public/apr-22",
+                    "nodeId": "apr22_0140"
+                  }
+                }
+              }
+            ]
+          }
+        ]
+      }
     },
     {
       "id": "apr24_0500",

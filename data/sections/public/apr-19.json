@@ -178,68 +178,6 @@
         "summaryId": "node.apr19_0080.comment.summary",
         "cautionId": "node.apr19_0080.comment.caution",
         "eventNoteId": "node.apr19_0080.comment.eventNote",
-        "selectRefs": [
-          {
-            "kind": "route",
-            "routeId": "nagisa",
-            "effect": "enter",
-            "color": "blue"
-          },
-          {
-            "kind": "node",
-            "sectionId": "public/apr-16",
-            "nodeId": "apr16_0410",
-            "color": "blue"
-          },
-          {
-            "kind": "node",
-            "sectionId": "public/apr-16",
-            "nodeId": "apr16_0420",
-            "color": "red"
-          },
-          {
-            "kind": "node",
-            "sectionId": "public/apr-18",
-            "nodeId": "apr18_0520",
-            "color": "blue"
-          },
-          {
-            "kind": "node",
-            "sectionId": "public/apr-18",
-            "nodeId": "apr18_0540",
-            "color": "red"
-          },
-          {
-            "kind": "route",
-            "routeId": "fuuko",
-            "effect": "enter",
-            "color": "blue"
-          },
-          {
-            "kind": "node",
-            "sectionId": "public/apr-16",
-            "nodeId": "apr16_0410",
-            "color": "blue"
-          },
-          {
-            "kind": "node",
-            "sectionId": "public/apr-16",
-            "nodeId": "apr16_0420",
-            "color": "red"
-          },
-          {
-            "kind": "node",
-            "sectionId": "public/apr-18",
-            "nodeId": "apr18_0330",
-            "color": "blue"
-          },
-          {
-            "kind": "node",
-            "sectionId": "public/apr-18",
-            "nodeId": "apr18_0350",
-            "color": "red"
-          }
-        ],
         "events": [
           false,
           false,
@@ -250,28 +188,36 @@
           false,
           false
         ],
-        "optionGroups": [],
-        "rules": [
-          {
-            "kind": "case",
-            "textId": "node.apr19_0080.comment.rule.0"
-          },
-          {
-            "kind": "require",
-            "textId": "node.apr19_0080.comment.rule.1"
-          },
-          {
-            "kind": "case",
-            "textId": "node.apr19_0080.comment.rule.2"
-          }
-        ]
+        "optionGroups": []
       },
       "scriptPoints": [
         {
           "scene": "seen0419.ss",
           "line": 321
         }
-      ]
+      ],
+      "conditionFormula": {
+        "kind": "all",
+        "items": [
+          {
+            "kind": "picked",
+            "ref": {
+              "sectionId": "public/apr-16",
+              "nodeId": "apr16_0420"
+            }
+          },
+          {
+            "kind": "not",
+            "expr": {
+              "kind": "picked",
+              "ref": {
+                "sectionId": "public/apr-18",
+                "nodeId": "apr18_0530"
+              }
+            }
+          }
+        ]
+      }
     },
     {
       "id": "apr19_0090",
@@ -439,56 +385,6 @@
         "summaryId": "node.apr19_0370.comment.summary",
         "cautionId": "node.apr19_0370.comment.caution",
         "eventNoteId": "node.apr19_0370.comment.eventNote",
-        "selectRefs": [
-          {
-            "kind": "node",
-            "sectionId": "public/apr-18",
-            "nodeId": "apr18_0520",
-            "color": "blue"
-          },
-          {
-            "kind": "node",
-            "sectionId": "public/apr-18",
-            "nodeId": "apr18_0530",
-            "color": "red"
-          },
-          {
-            "kind": "node",
-            "sectionId": "public/apr-16",
-            "nodeId": "apr16_0410",
-            "color": "blue"
-          },
-          {
-            "kind": "node",
-            "sectionId": "public/apr-16",
-            "nodeId": "apr16_0430",
-            "color": "red"
-          },
-          {
-            "kind": "node",
-            "sectionId": "public/apr-18",
-            "nodeId": "apr18_0290",
-            "color": "blue"
-          },
-          {
-            "kind": "node",
-            "sectionId": "public/apr-18",
-            "nodeId": "apr18_0460",
-            "color": "blue"
-          },
-          {
-            "kind": "node",
-            "sectionId": "public/apr-18",
-            "nodeId": "apr18_0300",
-            "color": "red"
-          },
-          {
-            "kind": "node",
-            "sectionId": "public/apr-18",
-            "nodeId": "apr18_0470",
-            "color": "red"
-          }
-        ],
         "events": [
           false,
           false,
@@ -499,22 +395,7 @@
           false,
           false
         ],
-        "optionGroups": [],
-        "rules": [
-          {
-            "kind": "case",
-            "textId": "node.apr19_0370.comment.rule.0",
-            "date": "4/18"
-          },
-          {
-            "kind": "case",
-            "textId": "node.apr19_0370.comment.rule.1"
-          },
-          {
-            "kind": "outcome",
-            "textId": "node.apr19_0370.comment.rule.2"
-          }
-        ]
+        "optionGroups": []
       },
       "conditionRef": {
         "sectionId": "public/apr-18",
@@ -534,7 +415,41 @@
             "taken": true
           }
         }
-      ]
+      ],
+      "conditionFormula": {
+        "kind": "any",
+        "items": [
+          {
+            "kind": "picked",
+            "ref": {
+              "sectionId": "public/apr-18",
+              "nodeId": "apr18_0530"
+            }
+          },
+          {
+            "kind": "all",
+            "items": [
+              {
+                "kind": "picked",
+                "ref": {
+                  "sectionId": "public/apr-18",
+                  "nodeId": "apr18_0470"
+                }
+              },
+              {
+                "kind": "not",
+                "expr": {
+                  "kind": "picked",
+                  "ref": {
+                    "sectionId": "public/apr-16",
+                    "nodeId": "apr16_0420"
+                  }
+                }
+              }
+            ]
+          }
+        ]
+      }
     },
     {
       "id": "apr19_0380",

@@ -9,12 +9,17 @@ export type GuideJump = {
 }
 export type NodeRef = { kind: 'node'; sectionId: string; nodeId: string }
 export type ChoiceRef = { sectionId: string; nodeId: string }
+export type ConditionFormula =
+  | { kind: 'picked'; ref: ChoiceRef }
+  | { kind: 'observed'; ref: ChoiceRef }
+  | { kind: 'not'; expr: ConditionFormula }
+  | { kind: 'all'; routes?: string[]; items: ConditionFormula[] }
+  | { kind: 'any'; routes?: string[]; items: ConditionFormula[] }
 export type CommentSelectRef =
   | { kind: 'node'; sectionId: string; nodeId: string; color: 'red' | 'blue' }
   | { kind: 'route'; routeId: string; effect: 'enter'; color: 'red' | 'blue' }
 export type CommentSelectSegment =
   | { kind: 'text'; text: string }
-  | { kind: 'emphasis'; color: 'red' | 'blue'; text: string }
   | {
       kind: 'ref'
       color: 'red' | 'blue'
@@ -41,6 +46,7 @@ export type GraphNode = {
   asideNotes?: string[]
   routeBadges: { side: string; key: string; label: string; effect: RouteEffect }[]
   jumps: (GuideJump & { target: { sectionId: string; nodeId: string } })[]
+  conditionFormula?: ConditionFormula
   conditionRef?: { sectionId: string; nodeId: string }
   choiceRef?: ChoiceRef
   includesSkipped?: boolean
@@ -55,11 +61,12 @@ export type GraphNode = {
     rules?: (Omit<CommentRule, 'textId'> & { segments: CommentSelectSegment[] })[]
     events: boolean[]
     eventNote: string
-    sharedFrom?: string
+    eventNoteSegments?: CommentSelectSegment[]
     optionGroups: {
       choices: { text: string; style: string; ref?: ChoiceRef }[]
       events: boolean[]
       eventNote: string
+      eventNoteSegments?: CommentSelectSegment[]
     }[]
   }
 }
@@ -101,7 +108,6 @@ export type NeutralComment = {
     events: boolean[]
     eventNoteId: string
   }[]
-  sharedFrom?: string
 }
 export type NeutralNode = Omit<GraphNode, 'text' | 'asideNotes' | 'routeBadges' | 'comment'> & {
   textId: string

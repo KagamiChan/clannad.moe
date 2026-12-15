@@ -4,12 +4,12 @@
 //   node scripts/validate.ts
 //
 // Exits non-zero with a complete list of failures. Does not touch data.
-import { boundMenus, type MenuTable } from '../web/src/menu-table.ts'
+import { boundMenus, choiceParents, type MenuTable } from '../web/src/menu-table.ts'
 import fs from 'node:fs'
 import path from 'node:path'
 import { createHash } from 'node:crypto'
 import type { Manifest, NeutralComment, NeutralNode, NeutralSection } from '../web/src/types.ts'
-import { checkManualRequiredFields, checkMenuBranch, checkRouteRequiredFields, checkSectionRouteBadges } from './validate-fields.ts'
+import { checkCommentNumbers, checkCommentTemplates, checkConditionFormula, checkManualRequiredFields, checkMenuBranch, checkRouteRequiredFields, checkSectionRouteBadges } from './validate-fields.ts'
 
 interface ValidateJump {
   target?: { sectionId: string; nodeId: string }
@@ -201,6 +201,7 @@ for (const [sectionId, section] of sections) {
   check(Array.isArray(section.edges), 'edges missing ' + sectionId)
   check(Array.isArray(section.subgraphs), 'subgraphs missing ' + sectionId)
   checkSectionRouteBadges(section, check)
+  checkCommentNumbers(section.nodes, check)
 
   const local = new Map<string, NeutralNode>()
   for (const node of section.nodes || []) {
@@ -732,6 +733,13 @@ const serials = new Set()
 const choiceNodeIds = new Set()
 const menuTable = readJson<MenuTable>('data/menus.json')
 const menus = boundMenus(menuTable)
+const parents = choiceParents(menuTable)
+for (const { node } of nodeIndex.values()) {
+  if (node.conditionFormula === undefined) continue
+  check(node.kind === 'condition' && !node.comment?.rules, `invalid formula owner ${node.id}`)
+  checkConditionFormula(node.conditionFormula, nodeIndex, parents, routeIds,
+    (ok, message) => check(ok, `${node.id}: ${message}`))
+}
 for (const menu of menus) {
   menuCount++
   check(Array.isArray(menu.choices) && menu.choices.length > 0, `menu ${menu.scriptMenuId} has no choices`)
@@ -834,11 +842,6 @@ if (localePresent) {
       for (const id of node.asideNoteIds) referenced.add(id)
       for (const badge of node.routeBadges) referenced.add(`badge.${badge.key}.label`)
       if (node.comment) {
-        if (node.comment.sharedFrom !== undefined) {
-          const source = nodeIndex.get(node.comment.sharedFrom)
-          check(source && source.sectionId !== section.sectionId && source.node.comment?.rules?.length &&
-            !source.node.comment.sharedFrom && !node.comment.rules, `invalid shared rules for ${node.id}`)
-        }
         for (const rule of node.comment.rules ?? []) referenced.add(rule.textId)
         if (node.comment.titleId) referenced.add(node.comment.titleId)
         referenced.add(node.comment.summaryId)
@@ -1034,58 +1037,8 @@ if (localePresent) {
       }
     }
     for (const lang of LANGS) {
-      const used = new Set<number>()
-      const caution = values[lang][comment.cautionId]
-      const templateIds = [comment.selectId, ...comment.rules?.map(rule => rule.textId) ?? []]
-      if (/\{\d+\}/.test(caution ?? '')) templateIds.push(comment.cautionId)
-      for (const templateId of templateIds) {
-        if (!templateId) continue
-        const template = values[lang][templateId]
-        check(typeof template === 'string', `locale ${lang} missing comment template ${templateId}`)
-        if (typeof template !== 'string') continue
-        if (comment.rules?.some(rule => rule.textId === templateId))
-          check(!!template.trim(), `empty rule ${lang} ${templateId}`)
-        for (const match of template.matchAll(/\{(\d+)\}/g)) {
-          const index = Number(match[1])
-          used.add(index)
-          check(
-            index >= 0 && index < refs.length,
-            `locale ${lang} comment ${templateId} placeholder {${index}} out of range`,
-          )
-        }
-        const withoutPlaceholders = template.replace(/\{\d+\}/g, '')
-        let depth = 0
-        let open = ''
-        for (const match of withoutPlaceholders.matchAll(/<(\/?)([^<>]*)>/g)) {
-          if (match[1] === '') {
-            check(depth === 0, `locale ${lang} comment ${templateId} nests a tag`)
-            check(
-              match[2] === 'blue' || match[2] === 'red',
-              `locale ${lang} comment ${templateId} uses unknown <${match[2]}> tag`,
-            )
-            open = match[2]
-            depth = 1
-          } else {
-            check(
-              depth === 1 && match[2] === open,
-              `locale ${lang} comment ${templateId} closes </${match[2]}> out of order`,
-            )
-            open = ''
-            depth = 0
-          }
-        }
-        check(depth === 0, `locale ${lang} comment ${templateId} leaves a tag open`)
-        const leftover = withoutPlaceholders.replace(/<(blue|red)>[^<>]*<\/\1>/g, '')
-        check(
-          !/[<>{}]/.test(leftover),
-          `locale ${lang} comment ${templateId} contains stray markup`,
-        )
-      }
-      for (let index = 0; index < refs.length; index++)
-        check(
-          used.has(index),
-          `locale ${lang} comment ${node.id} drops selectRefs[${index}]`,
-        )
+      checkCommentTemplates(comment, values[lang],
+        (ok, message) => check(ok, `locale ${lang} comment ${node.id} ${message}`))
     }
   }
   // PR 5a hard gate: no legacy positional token / option keys survive.
@@ -1164,10 +1117,8 @@ if (localePresent) {
     manualKeys.add(comment.summaryId)
     manualKeys.add(comment.cautionId)
     manualKeys.add(comment.eventNoteId)
-    if (comment.selectId) {
-      manualKeys.add(comment.selectId)
-      check(comment.selectRefs === undefined, `manual sample must not carry selectRefs ${entry.id}`)
-    }
+    if (comment.selectId) manualKeys.add(comment.selectId)
+    check(comment.selectRefs === undefined, `manual sample must not carry selectRefs ${entry.id}`)
     for (const group of comment.optionGroups) {
       manualKeys.add(group.eventNoteId)
       for (const choice of group.choices) if (choice.textId) manualKeys.add(choice.textId)
@@ -1179,14 +1130,8 @@ if (localePresent) {
     for (const key of manualKeys) check(manualValues[key] !== undefined, `manual locale ${lang} missing ${key}`)
     for (const entry of manualLegendComments) {
       const comment = entry.comment
-      if (!comment?.selectId) continue
-      const template = manualValues[comment.selectId] ?? ''
-      check(!/\{\d+\}/.test(template), `manual sample must not use placeholders ${comment.selectId}`)
-      const leftover = template.replace(/<(blue|red)>[^<>]*<\/\1>/g, '')
-      check(
-        !/[<>{}]/.test(leftover),
-        `manual sample template has stray markup ${comment.selectId} (${lang})`,
-      )
+      if (comment) checkCommentTemplates(comment, manualValues,
+        (ok, message) => check(ok, `manual ${lang} comment ${entry.id} ${message}`))
     }
   }
 
