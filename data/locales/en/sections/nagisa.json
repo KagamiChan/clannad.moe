@@ -58,7 +58,7 @@
     "node.nagisa_1020.text": "Make her practice",
     "node.nagisa_1030.text": "Have her play with Mei-chan",
     "node.nagisa_1040.text": "April 27: helping out at the bakery",
-    "node.nagisa_1070.text": "Mei's puzzling idea",
+    "node.nagisa_1070.text": "Mei’s puzzling idea",
     "node.nagisa_1080.text": "Let her do it",
     "node.nagisa_1090.text": "Stop her",
     "node.nagisa_1100.text": "Morning: No teammate found",
@@ -173,8 +173,8 @@
     "node.nagisa_0310.text": "Search the new school building",
     "node.nagisa_0320.text": "Search the old school building",
     "node.nagisa_0320.aside.retry": "If you have searched both the empty classrooms and the reference room, return to “Deciding where to look (1)”.",
-    "node.nagisa_0330.text": "Narrowing the search area (2)",
-    "node.nagisa_0340.text": "Where to search (3)",
+    "node.nagisa_0330.text": "Deciding where to look (2)",
+    "node.nagisa_0340.text": "Deciding where to look (3)",
     "node.nagisa_0350.text": "Look around the second floor",
     "node.nagisa_0360.text": "Look around the third floor",
     "node.nagisa_0370.text": "Search the empty classrooms",
@@ -268,6 +268,6 @@
     "node.nagisa_1671.text": "Koumura’s Light Orb not yet collected",
     "node.nagisa_1672.text": "Yes",
     "node.nagisa_1673.text": "No",
-    "node.nagisa_1361.text": "Apr 28 — Mei’s strange idea"
+    "node.nagisa_1361.text": "April 28: Mei’s puzzling idea"
   }
 }

@@ -29,7 +29,7 @@
   },
   "after_story_0080": {
     "sectionId": "after-story",
-    "text": "仕事の記念日を祝う"
+    "text": "社会人記念日のお祝い"
   },
   "after_story_0090": {
     "sectionId": "after-story",
@@ -69,7 +69,7 @@
   },
   "after_story_0180": {
     "sectionId": "after-story",
-    "text": "渚のいつもの頼み"
+    "text": "消灯後の渚の言葉"
   },
   "after_story_0190": {
     "sectionId": "after-story",
@@ -101,7 +101,7 @@
   },
   "after_story_0260": {
     "sectionId": "after-story",
-    "text": "よそ見をしている時の会話（1）"
+    "text": "上の空で聞き逃した話（1）"
   },
   "after_story_0270": {
     "sectionId": "after-story",
@@ -117,7 +117,7 @@
   },
   "after_story_0300": {
     "sectionId": "after-story",
-    "text": "ぼんやりしている間の話題（2）"
+    "text": "上の空で聞き逃した話（2）"
   },
   "after_story_0310": {
     "sectionId": "after-story",
@@ -133,7 +133,7 @@
   },
   "after_story_0340": {
     "sectionId": "after-story",
-    "text": "上の空で聞き逃した話（三）"
+    "text": "上の空で聞き逃した話（3）"
   },
   "after_story_0350": {
     "sectionId": "after-story",
@@ -349,7 +349,7 @@
   },
   "after_story_0820": {
     "sectionId": "after-story",
-    "text": "父の反応に戸惑う"
+    "text": "父の態度に怒りを覚える"
   },
   "after_story_0830": {
     "sectionId": "after-story",
@@ -361,7 +361,7 @@
   },
   "after_story_0850": {
     "sectionId": "after-story",
-    "text": "宿題をしている渚（一）"
+    "text": "宿題をしている渚（1）"
   },
   "after_story_0860": {
     "sectionId": "after-story",
@@ -489,7 +489,7 @@
   },
   "after_story_1140": {
     "sectionId": "after-story",
-    "text": "同棲編：父を訪ねる"
+    "text": "同棲編：父の態度に怒りを覚える"
   },
   "after_story_1150": {
     "sectionId": "after-story",
@@ -637,7 +637,7 @@
   },
   "after_story_1800": {
     "sectionId": "after-story",
-    "text": "早苗の訪問"
+    "text": "友人と公園へ出かけた早苗"
   },
   "after_story_1810": {
     "sectionId": "after-story",
@@ -717,7 +717,7 @@
   },
   "after_story_1330": {
     "sectionId": "after-story",
-    "text": "学園編4月22日、顧問のことで誰に相談するか"
+    "text": "学園編4月22日、演劇部のことで誰に相談するか"
   },
   "after_story_1340": {
     "sectionId": "after-story",
@@ -989,7 +989,7 @@
   },
   "apr22_0400": {
     "sectionId": "public/apr-22",
-    "text": "演じる場面（1）"
+    "text": "春原の昼休みのあいさつ（1）"
   },
   "apr22_0410": {
     "sectionId": "public/apr-22",
@@ -1017,7 +1017,7 @@
   },
   "apr23_0310": {
     "sectionId": "public/apr-23",
-    "text": "演じる場面（2）"
+    "text": "春原の昼休みのあいさつ（2）"
   },
   "apr23_0320": {
     "sectionId": "public/apr-23",
@@ -1033,7 +1033,7 @@
   },
   "apr23_0350": {
     "sectionId": "public/apr-23",
-    "text": "22日、演技のお題（一）"
+    "text": "22日、春原の昼休みのあいさつ（1）"
   },
   "apr23_0360": {
     "sectionId": "public/apr-23",
@@ -1061,7 +1061,7 @@
   },
   "apr24_0270": {
     "sectionId": "public/apr-24",
-    "text": "23日、演じる場面（2）"
+    "text": "23日、春原の昼休みのあいさつ（2）"
   },
   "apr24_0280": {
     "sectionId": "public/apr-24",
@@ -1093,7 +1093,7 @@
   },
   "apr23_0430": {
     "sectionId": "public/apr-23",
-    "text": "自己紹介の仕方"
+    "text": "昼食への誘い方"
   },
   "apr23_0440": {
     "sectionId": "public/apr-23",
@@ -1109,7 +1109,7 @@
   },
   "tomoyo_0530": {
     "sectionId": "tomoyo",
-    "text": "5月6日：もめ事への対処"
+    "text": "5月6日、もめごとの収め方"
   },
   "tomoyo_0540": {
     "sectionId": "tomoyo",
@@ -1157,7 +1157,7 @@
   },
   "tomoyo_0650": {
     "sectionId": "tomoyo",
-    "text": "4月18日、授業をサボって寝場所を選ぶ"
+    "text": "4月18日、授業をサボって資料室で寝るか迷う"
   },
   "tomoyo_0660": {
     "sectionId": "tomoyo",
@@ -1169,7 +1169,7 @@
   },
   "tomoyo_0680": {
     "sectionId": "tomoyo",
-    "text": "4月19日：旧校舎に来てからの行き先（1）"
+    "text": "4月19日、旧校舎での行き先（1）"
   },
   "tomoyo_0690": {
     "sectionId": "tomoyo",
@@ -1341,7 +1341,7 @@
   },
   "yukine_0130": {
     "sectionId": "yukine",
-    "text": "同行者を選ぶ（1）"
+    "text": "一緒に閉じ込められる相手（1）"
   },
   "yukine_0140": {
     "sectionId": "yukine",
@@ -1385,7 +1385,7 @@
   },
   "yukine_0240": {
     "sectionId": "yukine",
-    "text": "同行者を選ぶ（2）"
+    "text": "一緒に閉じ込められる相手（2）"
   },
   "yukine_0250": {
     "sectionId": "yukine",
@@ -1409,7 +1409,7 @@
   },
   "yukine_0300": {
     "sectionId": "yukine",
-    "text": "同行者を選ぶ（3）"
+    "text": "一緒に閉じ込められる相手（3）"
   },
   "yukine_0310": {
     "sectionId": "yukine",
@@ -1437,7 +1437,7 @@
   },
   "yukine_0370": {
     "sectionId": "yukine",
-    "text": "同行者を選ぶ（4）"
+    "text": "一緒に閉じ込められる相手（4）"
   },
   "yukine_0380": {
     "sectionId": "yukine",
@@ -1449,7 +1449,7 @@
   },
   "yukine_0400": {
     "sectionId": "yukine",
-    "text": "23日、呪い遊びで杏・椋に会ったか"
+    "text": "23日、おまじないで杏と椋に会ったか"
   },
   "yukine_0410": {
     "sectionId": "yukine",
@@ -1501,7 +1501,7 @@
   },
   "sunohara_0070": {
     "sectionId": "sunohara",
-    "text": "15日、昼に中庭で会った少女を思い出す"
+    "text": "15日、昼休みに中庭で見た少女を思い出す"
   },
   "sunohara_0080": {
     "sectionId": "sunohara",
@@ -1585,11 +1585,11 @@
   },
   "sunohara_0280": {
     "sectionId": "sunohara",
-    "text": "17日：春原、智代に挑む（4回目）"
+    "text": "17日：春原が智代に挑む（4回目）"
   },
   "sunohara_0290": {
     "sectionId": "sunohara",
-    "text": "17日：春原、智代に挑む（4回目）"
+    "text": "17日：春原が智代に挑む（4回目）"
   },
   "sunohara_0300": {
     "sectionId": "sunohara",
@@ -1681,7 +1681,7 @@
   },
   "fuuko_0950": {
     "sectionId": "fuuko",
-    "text": "じゃんけん（1回目）"
+    "text": "じゃんけん勝負（1回目）"
   },
   "fuuko_0960": {
     "sectionId": "fuuko",
@@ -1697,7 +1697,7 @@
   },
   "fuuko_0990": {
     "sectionId": "fuuko",
-    "text": "朋也対渚（1回目）"
+    "text": "朋也 VS 渚（1回目）"
   },
   "fuuko_1000": {
     "sectionId": "fuuko",
@@ -1745,7 +1745,7 @@
   },
   "fuuko_1110": {
     "sectionId": "fuuko",
-    "text": "朋也対渚（4回目）"
+    "text": "朋也 VS 渚（4回目）"
   },
   "fuuko_1120": {
     "sectionId": "fuuko",
@@ -1777,7 +1777,7 @@
   },
   "fuuko_1190": {
     "sectionId": "fuuko",
-    "text": "じゃんけんの勝敗（2回目）"
+    "text": "じゃんけん勝負（2回目）"
   },
   "fuuko_1200": {
     "sectionId": "fuuko",
@@ -1809,7 +1809,7 @@
   },
   "fuuko_1270": {
     "sectionId": "fuuko",
-    "text": "じゃんけん（4回目）"
+    "text": "じゃんけん勝負（4回目）"
   },
   "fuuko_1280": {
     "sectionId": "fuuko",
@@ -1825,7 +1825,7 @@
   },
   "fuuko_1310": {
     "sectionId": "fuuko",
-    "text": "じゃんけんの勝敗（5回目）"
+    "text": "じゃんけん勝負（5回目）"
   },
   "fuuko_1320": {
     "sectionId": "fuuko",
@@ -1845,7 +1845,7 @@
   },
   "apr21_0310": {
     "sectionId": "public/apr-21",
-    "text": "夢の世界に入る風子（1）"
+    "text": "風子が夢の世界へ（1）"
   },
   "apr21_0320": {
     "sectionId": "public/apr-21",
@@ -1937,7 +1937,7 @@
   },
   "apr24_0630": {
     "sectionId": "public/apr-24",
-    "text": "23日、風子が自分の世界に入り込む（3）"
+    "text": "23日、風子が夢の世界へ（3）"
   },
   "apr24_0640": {
     "sectionId": "public/apr-24",
@@ -1949,7 +1949,7 @@
   },
   "apr24_0660": {
     "sectionId": "public/apr-24",
-    "text": "風子が自分の世界に入り込む（4）"
+    "text": "風子が夢の世界へ（4）"
   },
   "apr24_0670": {
     "sectionId": "public/apr-24",
@@ -1985,7 +1985,7 @@
   },
   "apr25_0180": {
     "sectionId": "public/apr-25",
-    "text": "24日：夢の世界に入る風子（4）"
+    "text": "24日：風子が夢の世界へ（4）"
   },
   "apr25_0190": {
     "sectionId": "public/apr-25",
@@ -2017,7 +2017,7 @@
   },
   "fuuko_0160": {
     "sectionId": "fuuko",
-    "text": "4月24日：夢の世界に入る風子（4）"
+    "text": "4月24日：風子が夢の世界へ（4）"
   },
   "fuuko_0170": {
     "sectionId": "fuuko",
@@ -2049,7 +2049,7 @@
   },
   "fuuko_0430": {
     "sectionId": "fuuko",
-    "text": "4月24日：夢の世界に入る風子（4）"
+    "text": "4月24日：風子が夢の世界へ（4）"
   },
   "fuuko_0440": {
     "sectionId": "fuuko",
@@ -2061,7 +2061,7 @@
   },
   "fuuko_0460": {
     "sectionId": "fuuko",
-    "text": "夢の世界に入る風子（5）"
+    "text": "風子が夢の世界へ（5）"
   },
   "fuuko_0470": {
     "sectionId": "fuuko",
@@ -2109,7 +2109,7 @@
   },
   "fuuko_0630": {
     "sectionId": "fuuko",
-    "text": "4月28日のいたずらメニューに入ったか"
+    "text": "4月28日、風子が夢の世界へ（5）"
   },
   "fuuko_0640": {
     "sectionId": "fuuko",
@@ -2165,7 +2165,7 @@
   },
   "nagisa_0300": {
     "sectionId": "nagisa",
-    "text": "捜す場所を決める（一）"
+    "text": "捜す場所を決める（1）"
   },
   "nagisa_0310": {
     "sectionId": "nagisa",
@@ -2177,11 +2177,11 @@
   },
   "nagisa_0330": {
     "sectionId": "nagisa",
-    "text": "捜索範囲を絞る（2）"
+    "text": "捜す場所を決める（2）"
   },
   "nagisa_0340": {
     "sectionId": "nagisa",
-    "text": "捜す場所（3）"
+    "text": "捜す場所を決める（3）"
   },
   "nagisa_0350": {
     "sectionId": "nagisa",
@@ -2213,7 +2213,7 @@
   },
   "nagisa_0420": {
     "sectionId": "nagisa",
-    "text": "4月17日：春原、智代に挑む（4回目）"
+    "text": "4月17日：春原が智代に挑む（4回目）"
   },
   "nagisa_0430": {
     "sectionId": "nagisa",
@@ -2501,7 +2501,7 @@
   },
   "fujibayashi_0020": {
     "sectionId": "fujibayashi",
-    "text": "校門前の約束"
+    "text": "校門前で待つ椋"
   },
   "fujibayashi_0030": {
     "sectionId": "fujibayashi",
@@ -2797,7 +2797,7 @@
   },
   "fuuko_0050": {
     "sectionId": "fuuko",
-    "text": "4月24日、泣いている渚を前に"
+    "text": "4月24日、泣いている渚を前にした朋也"
   },
   "fuuko_0060": {
     "sectionId": "fuuko",
@@ -2821,7 +2821,7 @@
   },
   "fuuko_0110": {
     "sectionId": "fuuko",
-    "text": "風子を手伝う決意（1）"
+    "text": "風子を手伝うか決める（1）"
   },
   "fuuko_0120": {
     "sectionId": "fuuko",
@@ -2845,7 +2845,7 @@
   },
   "fuuko_0230": {
     "sectionId": "fuuko",
-    "text": "ヒトデをどうするか"
+    "text": "ヒトデを返せと言う風子"
   },
   "fuuko_0240": {
     "sectionId": "fuuko",
@@ -2869,7 +2869,7 @@
   },
   "fuuko_0290": {
     "sectionId": "fuuko",
-    "text": "会ってみるという考え"
+    "text": "風子と姉を会わせる考え"
   },
   "fuuko_0300": {
     "sectionId": "fuuko",
@@ -2901,7 +2901,7 @@
   },
   "fuuko_0370": {
     "sectionId": "fuuko",
-    "text": "話し合いへの参加"
+    "text": "風子を話し合いに参加させるか"
   },
   "fuuko_0380": {
     "sectionId": "fuuko",
@@ -3033,7 +3033,7 @@
   },
   "fuuko_1420": {
     "sectionId": "fuuko",
-    "text": "4月24日、泣いている渚を前に"
+    "text": "4月24日、泣いている渚を前にした朋也"
   },
   "fuuko_1430": {
     "sectionId": "fuuko",
@@ -3045,11 +3045,11 @@
   },
   "fuuko_1450": {
     "sectionId": "fuuko",
-    "text": "夜の寮（1）"
+    "text": "夜の校舎（1）"
   },
   "fuuko_1460": {
     "sectionId": "fuuko",
-    "text": "夜の寮（2）"
+    "text": "夜の校舎（2）"
   },
   "fuuko_1470": {
     "sectionId": "fuuko",
@@ -3093,7 +3093,7 @@
   },
   "fuuko_1570": {
     "sectionId": "fuuko",
-    "text": "風子と夜の寮（1）"
+    "text": "夜の校舎（1）"
   },
   "fuuko_1580": {
     "sectionId": "fuuko",
@@ -3117,7 +3117,7 @@
   },
   "fuuko_1630": {
     "sectionId": "fuuko",
-    "text": "4月24日午後：廊下で再び風子に会う"
+    "text": "4月24日、朝、廊下でまた風子に会う"
   },
   "fuuko_1640": {
     "sectionId": "fuuko",
@@ -3169,11 +3169,11 @@
   },
   "fuuko_1760": {
     "sectionId": "fuuko",
-    "text": "4月24日午後：廊下で再び風子に会う"
+    "text": "4月24日、朝、廊下でまた風子に会う"
   },
   "fuuko_1770": {
     "sectionId": "fuuko",
-    "text": "4月24日午後：廊下で再び風子に会う"
+    "text": "4月24日、朝、廊下でまた風子に会う"
   },
   "fuuko_1780": {
     "sectionId": "fuuko",
@@ -3217,7 +3217,7 @@
   },
   "gunfight_0020": {
     "sectionId": "gunfight",
-    "text": "4月17日：春原、智代に挑む（4回目）"
+    "text": "4月17日：春原が智代に挑む（4回目）"
   },
   "gunfight_0030": {
     "sectionId": "gunfight",
@@ -3253,7 +3253,7 @@
   },
   "gunfight_0110": {
     "sectionId": "gunfight",
-    "text": "椋への接し方"
+    "text": "人質にされた椋への対応"
   },
   "gunfight_0120": {
     "sectionId": "gunfight",
@@ -3329,7 +3329,7 @@
   },
   "gunfight_0300": {
     "sectionId": "gunfight",
-    "text": "幽霊の噂"
+    "text": "廊下の角からのぞく男子たち"
   },
   "gunfight_0310": {
     "sectionId": "gunfight",
@@ -3461,7 +3461,7 @@
   },
   "gunfight_0630": {
     "sectionId": "gunfight",
-    "text": "芳野を誘うか"
+    "text": "去ろうとする芳野を引き止めるか"
   },
   "gunfight_0640": {
     "sectionId": "gunfight",
@@ -3489,11 +3489,11 @@
   },
   "gunfight_0700": {
     "sectionId": "gunfight",
-    "text": "4月28日、芳野を誘うか"
+    "text": "4月28日、去ろうとする芳野を引き止めるか"
   },
   "gunfight_0710": {
     "sectionId": "gunfight",
-    "text": "4月28日、芳野を誘うか"
+    "text": "4月28日、去ろうとする芳野を引き止めるか"
   },
   "gunfight_0720": {
     "sectionId": "gunfight",
@@ -3533,7 +3533,7 @@
   },
   "gunfight_0790": {
     "sectionId": "gunfight",
-    "text": "4月15日、昼の中庭の少女"
+    "text": "4月15日、昼休み、中庭の少女"
   },
   "gunfight_0800": {
     "sectionId": "gunfight",
@@ -3849,7 +3849,7 @@
   },
   "kotomi_0550": {
     "sectionId": "kotomi",
-    "text": "杏のツッコミで乱れるデート"
+    "text": "突然現れた杏たちに乱されるデート"
   },
   "kotomi_0560": {
     "sectionId": "kotomi",
@@ -3861,7 +3861,7 @@
   },
   "kotomi_0580": {
     "sectionId": "kotomi",
-    "text": "突然現れた杏たちにどうするか"
+    "text": "杏のツッコミとことみの返事"
   },
   "kotomi_0590": {
     "sectionId": "kotomi",
@@ -3957,7 +3957,7 @@
   },
   "kotomi_0820": {
     "sectionId": "kotomi",
-    "text": "忙しそうな友人"
+    "text": "途方に暮れる杏"
   },
   "kotomi_0830": {
     "sectionId": "kotomi",
@@ -4017,7 +4017,7 @@
   },
   "misae_0020": {
     "sectionId": "misae",
-    "text": "美佐枝を好きな理由（一）"
+    "text": "美佐枝を好きな理由（1）"
   },
   "misae_0030": {
     "sectionId": "misae",
@@ -4357,7 +4357,7 @@
   },
   "nagisa_1361": {
     "sectionId": "nagisa",
-    "text": "4月28日、芽衣の妙な提案"
+    "text": "4月28日、芽衣の唐突な思いつき"
   },
   "nagisa_1362": {
     "sectionId": "nagisa",
@@ -4497,7 +4497,7 @@
   },
   "nagisa_1840": {
     "sectionId": "nagisa",
-    "text": "幻想世界（九）"
+    "text": "幻想世界（9）"
   },
   "nagisa_1850": {
     "sectionId": "nagisa",
@@ -4685,7 +4685,7 @@
   },
   "apr19_0381": {
     "sectionId": "public/apr-19",
-    "text": "17日、ことみがハサミを手に取ったとき"
+    "text": "17日、机に置かれたことみの専門書"
   },
   "apr19_0390": {
     "sectionId": "public/apr-19",
@@ -4713,7 +4713,7 @@
   },
   "apr19_0450": {
     "sectionId": "public/apr-19",
-    "text": "ことみと本屋を出る"
+    "text": "雨の中、本を抱えたことみ"
   },
   "apr19_0460": {
     "sectionId": "public/apr-19",
@@ -4733,7 +4733,7 @@
   },
   "apr19_0170": {
     "sectionId": "public/apr-19",
-    "text": "18日、授業をサボって寝場所を選ぶ"
+    "text": "18日、授業をサボって資料室で寝るか迷う"
   },
   "apr19_0180": {
     "sectionId": "public/apr-19",
@@ -4745,7 +4745,7 @@
   },
   "apr19_0200": {
     "sectionId": "public/apr-19",
-    "text": "18日、授業後に資料室に入ってきた少女"
+    "text": "18日、授業後、資料室に入ってきた少女"
   },
   "apr19_0210": {
     "sectionId": "public/apr-19",
@@ -4773,7 +4773,7 @@
   },
   "apr19_0270": {
     "sectionId": "public/apr-19",
-    "text": "18日、授業をサボって寝場所を選ぶ"
+    "text": "18日、授業をサボって資料室で寝るか迷う"
   },
   "apr19_0280": {
     "sectionId": "public/apr-19",
@@ -4785,7 +4785,7 @@
   },
   "apr19_0300": {
     "sectionId": "public/apr-19",
-    "text": "授業後に資料室に入ってきた少女"
+    "text": "放課後、資料室に入ってきた少女"
   },
   "apr19_0310": {
     "sectionId": "public/apr-19",
@@ -4797,7 +4797,7 @@
   },
   "apr19_0330": {
     "sectionId": "public/apr-19",
-    "text": "校舎に来てからの行き先（2）"
+    "text": "旧校舎での行き先（2）"
   },
   "apr19_0340": {
     "sectionId": "public/apr-19",
@@ -5041,7 +5041,7 @@
   },
   "apr21_0410": {
     "sectionId": "public/apr-21",
-    "text": "古河の代わりに交渉する"
+    "text": "古河が再び交渉に失敗する"
   },
   "apr21_0420": {
     "sectionId": "public/apr-21",
@@ -5361,7 +5361,7 @@
   },
   "apr22_0210": {
     "sectionId": "public/apr-22",
-    "text": "春原が演劇部に入ったらどうなるか想像する"
+    "text": "春原が仲間になりたがるRPG風の妄想"
   },
   "apr22_0220": {
     "sectionId": "public/apr-22",
@@ -5389,7 +5389,7 @@
   },
   "apr22_0280": {
     "sectionId": "public/apr-22",
-    "text": "演劇部の顧問探しで風子に相談"
+    "text": "演劇部のことで風子に相談するか迷う"
   },
   "apr22_0290": {
     "sectionId": "public/apr-22",
@@ -5401,7 +5401,7 @@
   },
   "apr22_0310": {
     "sectionId": "public/apr-22",
-    "text": "顧問のことで誰に相談するか"
+    "text": "演劇部のことで誰に相談するか"
   },
   "apr22_0320": {
     "sectionId": "public/apr-22",
@@ -5461,7 +5461,7 @@
   },
   "apr22_0500": {
     "sectionId": "public/apr-22",
-    "text": "有紀寧に会いに行く春原に付き合う"
+    "text": "有紀寧に会いに行く春原に誘われる"
   },
   "apr22_0510": {
     "sectionId": "public/apr-22",
@@ -5529,7 +5529,7 @@
   },
   "apr22_0850": {
     "sectionId": "public/apr-22",
-    "text": "部屋に置く物をそろえてほしいと春原が朋也に頼む"
+    "text": "テレビとビデオを借りる手伝いを春原に頼まれる"
   },
   "apr22_0860": {
     "sectionId": "public/apr-22",
@@ -5621,7 +5621,7 @@
   },
   "apr23_0180": {
     "sectionId": "public/apr-23",
-    "text": "戸惑う渚を前に"
+    "text": "渚に対する戸惑い"
   },
   "apr23_0190": {
     "sectionId": "public/apr-23",
@@ -5657,7 +5657,7 @@
   },
   "apr23_0270": {
     "sectionId": "public/apr-23",
-    "text": "春原の冗談（二）"
+    "text": "春原の冗談（2）"
   },
   "apr23_0470": {
     "sectionId": "public/apr-23",
@@ -5713,7 +5713,7 @@
   },
   "apr23_0600": {
     "sectionId": "public/apr-23",
-    "text": "22日、有紀寧に会いに行く春原に付き合う"
+    "text": "22日、有紀寧に会いに行く春原に誘われる"
   },
   "apr23_0610": {
     "sectionId": "public/apr-23",
@@ -5725,7 +5725,7 @@
   },
   "apr23_0630": {
     "sectionId": "public/apr-23",
-    "text": "片思いの相手を探る"
+    "text": "自分に思いを寄せる相手を探る"
   },
   "apr23_0640": {
     "sectionId": "public/apr-23",
@@ -5817,7 +5817,7 @@
   },
   "apr23_1160": {
     "sectionId": "public/apr-23",
-    "text": "けんかの口実"
+    "text": "中庭の少女のことを思い出す"
   },
   "apr23_1170": {
     "sectionId": "public/apr-23",
@@ -6001,7 +6001,7 @@
   },
   "apr24_0080": {
     "sectionId": "public/apr-24",
-    "text": "23日、けんかの言い訳"
+    "text": "23日、中庭の少女のことを思い出す"
   },
   "apr24_0090": {
     "sectionId": "public/apr-24",
@@ -6037,7 +6037,7 @@
   },
   "apr24_0820": {
     "sectionId": "public/apr-24",
-    "text": "赤い光弾ジリオン"
+    "text": "赤い稲妻ゾリオン"
   },
   "apr24_0830": {
     "sectionId": "public/apr-24",
@@ -6057,7 +6057,7 @@
   },
   "apr24_0750": {
     "sectionId": "public/apr-24",
-    "text": "23日、渚を前にして戸惑ったか"
+    "text": "23日、渚に対する戸惑い"
   },
   "apr24_0870": {
     "sectionId": "public/apr-24",
@@ -6109,7 +6109,7 @@
   },
   "apr24_0200": {
     "sectionId": "public/apr-24",
-    "text": "午後、廊下でまた風子に会う"
+    "text": "朝、廊下でまた風子に会う"
   },
   "apr24_0210": {
     "sectionId": "public/apr-24",
@@ -6193,7 +6193,7 @@
   },
   "apr24_0520": {
     "sectionId": "public/apr-24",
-    "text": "22日、有紀寧に会いに行く春原に付き合う"
+    "text": "22日、有紀寧に会いに行く春原に誘われる"
   },
   "apr24_0530": {
     "sectionId": "public/apr-24",
@@ -6253,7 +6253,7 @@
   },
   "apr25_0020": {
     "sectionId": "public/apr-25",
-    "text": "24日、泣いている渚を前に"
+    "text": "24日、泣いている渚を前にした朋也"
   },
   "apr25_0030": {
     "sectionId": "public/apr-25",
@@ -6305,7 +6305,7 @@
   },
   "apr26_0020": {
     "sectionId": "public/apr-26",
-    "text": "24日、泣いている渚を前に"
+    "text": "24日、泣いている渚を前にした朋也"
   },
   "apr26_0030": {
     "sectionId": "public/apr-26",
@@ -6341,7 +6341,7 @@
   },
   "apr26_0110": {
     "sectionId": "public/apr-26",
-    "text": "男子たちの幽霊話（1）"
+    "text": "廊下の角からのぞく男子たち（1）"
   },
   "apr26_0120": {
     "sectionId": "public/apr-26",
@@ -6349,7 +6349,7 @@
   },
   "apr26_0130": {
     "sectionId": "public/apr-26",
-    "text": "男子生徒たちの幽霊話（二）"
+    "text": "廊下の角からのぞく男子たち（2）"
   },
   "apr26_0140": {
     "sectionId": "public/apr-26",
@@ -6477,7 +6477,7 @@
   },
   "apr16_0230": {
     "sectionId": "public/apr-16",
-    "text": "15日午前、英文法の授業"
+    "text": "15日、午前の英語の文法の授業"
   },
   "apr16_0240": {
     "sectionId": "public/apr-16",
@@ -6513,7 +6513,7 @@
   },
   "apr16_0320": {
     "sectionId": "public/apr-16",
-    "text": "15日、中庭の少女を思い出す"
+    "text": "15日、昼休みに中庭で見た少女を思い出す"
   },
   "apr16_0330": {
     "sectionId": "public/apr-16",
@@ -6549,7 +6549,7 @@
   },
   "apr16_0410": {
     "sectionId": "public/apr-16",
-    "text": "古河が演劇部を再建する"
+    "text": "演劇部を再建したい古河"
   },
   "apr16_0420": {
     "sectionId": "public/apr-16",
@@ -6593,7 +6593,7 @@
   },
   "apr17_0050": {
     "sectionId": "public/apr-17",
-    "text": "春原、智代に挑む（2回目）"
+    "text": "春原が智代に挑む（2回目）"
   },
   "apr17_0060": {
     "sectionId": "public/apr-17",
@@ -6677,7 +6677,7 @@
   },
   "apr17_0260": {
     "sectionId": "public/apr-17",
-    "text": "ことみがはさみを手にする"
+    "text": "机に置かれたことみの専門書"
   },
   "apr17_0270": {
     "sectionId": "public/apr-17",
@@ -6689,7 +6689,7 @@
   },
   "apr17_0290": {
     "sectionId": "public/apr-17",
-    "text": "16日：古河が演劇部を再建する"
+    "text": "16日、演劇部を再建したい古河"
   },
   "apr17_0300": {
     "sectionId": "public/apr-17",
@@ -6729,7 +6729,7 @@
   },
   "apr17_0570": {
     "sectionId": "public/apr-17",
-    "text": "幻想世界（二）"
+    "text": "幻想世界（2）"
   },
   "apr17_0580": {
     "sectionId": "public/apr-17",
@@ -6737,7 +6737,7 @@
   },
   "apr17_0360": {
     "sectionId": "public/apr-17",
-    "text": "日直の古河を待つ"
+    "text": "部室で古河を待つ"
   },
   "apr17_0370": {
     "sectionId": "public/apr-17",
@@ -6813,7 +6813,7 @@
   },
   "apr18_0020": {
     "sectionId": "public/apr-18",
-    "text": "17日：春原、智代に挑む（4回目）"
+    "text": "17日：春原が智代に挑む（4回目）"
   },
   "apr18_0030": {
     "sectionId": "public/apr-18",
@@ -6825,7 +6825,7 @@
   },
   "apr18_0050": {
     "sectionId": "public/apr-18",
-    "text": "春原、智代に挑む（5回目）"
+    "text": "春原が智代に挑む（5回目）"
   },
   "apr18_0060": {
     "sectionId": "public/apr-18",
@@ -6897,7 +6897,7 @@
   },
   "apr18_0230": {
     "sectionId": "public/apr-18",
-    "text": "廊下で風子とすれ違う"
+    "text": "廊下で風子に後ろから探られる"
   },
   "apr18_0240": {
     "sectionId": "public/apr-18",
@@ -6973,7 +6973,7 @@
   },
   "apr18_0700": {
     "sectionId": "public/apr-18",
-    "text": "16日：古河が演劇部を再建する"
+    "text": "16日、演劇部を再建したい古河"
   },
   "apr18_0710": {
     "sectionId": "public/apr-18",
@@ -6985,7 +6985,7 @@
   },
   "apr18_0730": {
     "sectionId": "public/apr-18",
-    "text": "生徒役になって質問する"
+    "text": "新入生役になって質問する"
   },
   "apr18_0740": {
     "sectionId": "public/apr-18",
@@ -7001,7 +7001,7 @@
   },
   "apr18_0770": {
     "sectionId": "public/apr-18",
-    "text": "昼休み、ことみの誘いと古河との約束"
+    "text": "これから誰と昼食を食べるか"
   },
   "apr18_0780": {
     "sectionId": "public/apr-18",
@@ -7013,7 +7013,7 @@
   },
   "apr18_0800": {
     "sectionId": "public/apr-18",
-    "text": "突然、道に現れた春原"
+    "text": "帰り道の前方に春原の姿"
   },
   "apr18_0810": {
     "sectionId": "public/apr-18",
@@ -7053,7 +7053,7 @@
   },
   "apr18_0360": {
     "sectionId": "public/apr-18",
-    "text": "授業をサボって春原に出会う"
+    "text": "図書室へ向かう廊下で足音が近づく"
   },
   "apr18_0370": {
     "sectionId": "public/apr-18",
@@ -7105,7 +7105,7 @@
   },
   "apr18_0490": {
     "sectionId": "public/apr-18",
-    "text": "古河が演劇部を再建する"
+    "text": "演劇部を再建したい古河"
   },
   "apr18_0500": {
     "sectionId": "public/apr-18",
@@ -7117,7 +7117,7 @@
   },
   "apr18_0520": {
     "sectionId": "public/apr-18",
-    "text": "ことみの誘いと古河との約束"
+    "text": "これから誰と昼食を食べるか"
   },
   "apr18_0530": {
     "sectionId": "public/apr-18",
@@ -7129,7 +7129,7 @@
   },
   "apr18_0550": {
     "sectionId": "public/apr-18",
-    "text": "授業をサボって寝る場所"
+    "text": "授業をサボって資料室で寝るか迷う"
   },
   "apr18_0560": {
     "sectionId": "public/apr-18",
@@ -7141,7 +7141,7 @@
   },
   "apr18_0580": {
     "sectionId": "public/apr-18",
-    "text": "放課後、資料室に入ってきた少女"
+    "text": "授業後、資料室に入ってきた少女"
   },
   "apr18_0590": {
     "sectionId": "public/apr-18",
@@ -7273,7 +7273,7 @@
   },
   "tomoyo_0130": {
     "sectionId": "tomoyo",
-    "text": "妙な頼みごと"
+    "text": "妙な提案"
   },
   "tomoyo_0140": {
     "sectionId": "tomoyo",
@@ -7397,7 +7397,7 @@
   },
   "tomoyo_0440": {
     "sectionId": "tomoyo",
-    "text": "春原に代わっての頼み"
+    "text": "春原の代わりに捕手を頼まれる"
   },
   "tomoyo_0450": {
     "sectionId": "tomoyo",
@@ -7529,7 +7529,7 @@
   },
   "yukine_0530": {
     "sectionId": "yukine",
-    "text": "頼りにできる場所"
+    "text": "頼りにできる存在"
   },
   "yukine_0540": {
     "sectionId": "yukine",
@@ -7625,7 +7625,7 @@
   },
   "kappei_0090": {
     "sectionId": "kappei",
-    "text": "24日：夢の世界に入る風子（4）"
+    "text": "24日：風子が夢の世界へ（4）"
   },
   "kappei_0100": {
     "sectionId": "kappei",

@@ -29,7 +29,7 @@
   },
   "after_story_0080": {
     "sectionId": "after-story",
-    "text": "工作纪念日的庆祝"
+    "text": "庆祝踏上社会的纪念日"
   },
   "after_story_0090": {
     "sectionId": "after-story",
@@ -69,7 +69,7 @@
   },
   "after_story_0180": {
     "sectionId": "after-story",
-    "text": "渚的普通请求"
+    "text": "熄灯后渚的心意"
   },
   "after_story_0190": {
     "sectionId": "after-story",
@@ -249,7 +249,7 @@
   },
   "after_story_0600": {
     "sectionId": "after-story",
-    "text": "早苗询问的回答"
+    "text": "回答早苗的询问"
   },
   "after_story_0610": {
     "sectionId": "after-story",
@@ -349,7 +349,7 @@
   },
   "after_story_0820": {
     "sectionId": "after-story",
-    "text": "对父亲反应的不解"
+    "text": "因父亲的态度而愤怒"
   },
   "after_story_0830": {
     "sectionId": "after-story",
@@ -489,7 +489,7 @@
   },
   "after_story_1140": {
     "sectionId": "after-story",
-    "text": "同栖篇：探望父亲"
+    "text": "同栖篇：因父亲的态度而愤怒"
   },
   "after_story_1150": {
     "sectionId": "after-story",
@@ -637,7 +637,7 @@
   },
   "after_story_1800": {
     "sectionId": "after-story",
-    "text": "早苗的拜访"
+    "text": "去公园见朋友的早苗"
   },
   "after_story_1810": {
     "sectionId": "after-story",
@@ -717,7 +717,7 @@
   },
   "after_story_1330": {
     "sectionId": "after-story",
-    "text": "学园篇 4 月 22 日，咨询指导老师的问题"
+    "text": "学园篇 4 月 22 日，为演剧部的事找人商量"
   },
   "after_story_1340": {
     "sectionId": "after-story",
@@ -925,7 +925,7 @@
   },
   "apr20_0640": {
     "sectionId": "public/apr-20",
-    "text": "三岔路口"
+    "text": "三岔路"
   },
   "apr20_0650": {
     "sectionId": "public/apr-20",
@@ -941,7 +941,7 @@
   },
   "apr20_0680": {
     "sectionId": "public/apr-20",
-    "text": "史蒂夫拥抱"
+    "text": "史蒂夫的拥抱"
   },
   "apr20_0690": {
     "sectionId": "public/apr-20",
@@ -965,7 +965,7 @@
   },
   "apr20_0740": {
     "sectionId": "public/apr-20",
-    "text": "露丝登场"
+    "text": "罗丝登场"
   },
   "apr20_0750": {
     "sectionId": "public/apr-20",
@@ -989,7 +989,7 @@
   },
   "apr22_0400": {
     "sectionId": "public/apr-22",
-    "text": "表演的情景（一）"
+    "text": "春原的午休问候方式（一）"
   },
   "apr22_0410": {
     "sectionId": "public/apr-22",
@@ -1017,7 +1017,7 @@
   },
   "apr23_0310": {
     "sectionId": "public/apr-23",
-    "text": "表演的情景（二）"
+    "text": "春原的午休问候方式（二）"
   },
   "apr23_0320": {
     "sectionId": "public/apr-23",
@@ -1033,7 +1033,7 @@
   },
   "apr23_0350": {
     "sectionId": "public/apr-23",
-    "text": "22日，表演的情景（一）"
+    "text": "22日，春原的午休问候方式（一）"
   },
   "apr23_0360": {
     "sectionId": "public/apr-23",
@@ -1061,7 +1061,7 @@
   },
   "apr24_0270": {
     "sectionId": "public/apr-24",
-    "text": "23日，表演的情景（二）"
+    "text": "23日，春原的午休问候方式（二）"
   },
   "apr24_0280": {
     "sectionId": "public/apr-24",
@@ -1093,7 +1093,7 @@
   },
   "apr23_0430": {
     "sectionId": "public/apr-23",
-    "text": "自我介绍时的状态"
+    "text": "约饭时的演技设定"
   },
   "apr23_0440": {
     "sectionId": "public/apr-23",
@@ -1109,7 +1109,7 @@
   },
   "tomoyo_0530": {
     "sectionId": "tomoyo",
-    "text": "5月6日，纷争之间的处理"
+    "text": "5月6日，处理两人的纷争"
   },
   "tomoyo_0540": {
     "sectionId": "tomoyo",
@@ -1157,7 +1157,7 @@
   },
   "tomoyo_0650": {
     "sectionId": "tomoyo",
-    "text": "4月18日，逃课选择睡觉的地方"
+    "text": "4月18日，逃课想到资料室睡觉"
   },
   "tomoyo_0660": {
     "sectionId": "tomoyo",
@@ -1169,7 +1169,7 @@
   },
   "tomoyo_0680": {
     "sectionId": "tomoyo",
-    "text": "4月19日，来到旧校舍后的去向（一）"
+    "text": "4月19日，来到旧教学楼后的去向（一）"
   },
   "tomoyo_0690": {
     "sectionId": "tomoyo",
@@ -1189,7 +1189,7 @@
   },
   "tomoyo_0730": {
     "sectionId": "tomoyo",
-    "text": "4月15日，回想起中午庭院中的女生"
+    "text": "4月15日，回想起午休时在中庭看到的女生"
   },
   "tomoyo_0740": {
     "sectionId": "tomoyo",
@@ -1277,7 +1277,7 @@
   },
   "apr23_0780": {
     "sectionId": "public/apr-23",
-    "text": "15日，回想起中午庭院中的女生"
+    "text": "15日，回想起午休时在中庭看到的女生"
   },
   "apr23_0790": {
     "sectionId": "public/apr-23",
@@ -1325,7 +1325,7 @@
   },
   "yukine_0090": {
     "sectionId": "yukine",
-    "text": "15日，回想起中午庭院中的女生"
+    "text": "15日，回想起午休时在中庭看到的女生"
   },
   "yukine_0100": {
     "sectionId": "yukine",
@@ -1341,7 +1341,7 @@
   },
   "yukine_0130": {
     "sectionId": "yukine",
-    "text": "陪伴的人选（一）"
+    "text": "关在一起的人选（一）"
   },
   "yukine_0140": {
     "sectionId": "yukine",
@@ -1385,7 +1385,7 @@
   },
   "yukine_0240": {
     "sectionId": "yukine",
-    "text": "陪伴的人选（二）"
+    "text": "关在一起的人选（二）"
   },
   "yukine_0250": {
     "sectionId": "yukine",
@@ -1409,7 +1409,7 @@
   },
   "yukine_0300": {
     "sectionId": "yukine",
-    "text": "陪伴的人选（三）"
+    "text": "关在一起的人选（三）"
   },
   "yukine_0310": {
     "sectionId": "yukine",
@@ -1421,7 +1421,7 @@
   },
   "yukine_0330": {
     "sectionId": "yukine",
-    "text": "23日，诅咒游戏中遇到智代"
+    "text": "23日，咒语游戏中遇到智代"
   },
   "yukine_0340": {
     "sectionId": "yukine",
@@ -1437,7 +1437,7 @@
   },
   "yukine_0370": {
     "sectionId": "yukine",
-    "text": "陪伴的人选（四）"
+    "text": "关在一起的人选（四）"
   },
   "yukine_0380": {
     "sectionId": "yukine",
@@ -1449,7 +1449,7 @@
   },
   "yukine_0400": {
     "sectionId": "yukine",
-    "text": "23日，诅咒游戏中遇到杏、椋"
+    "text": "23日，咒语游戏中遇到杏、椋"
   },
   "yukine_0410": {
     "sectionId": "yukine",
@@ -1501,7 +1501,7 @@
   },
   "sunohara_0070": {
     "sectionId": "sunohara",
-    "text": "15日，回想起中午庭院中的女生"
+    "text": "15日，回想起午休时在中庭看到的女生"
   },
   "sunohara_0080": {
     "sectionId": "sunohara",
@@ -1585,11 +1585,11 @@
   },
   "sunohara_0280": {
     "sectionId": "sunohara",
-    "text": "17日，春原挑战智代（四回目）"
+    "text": "17日，春原挑战智代（第四次）"
   },
   "sunohara_0290": {
     "sectionId": "sunohara",
-    "text": "17日，春原挑战智代（四回目）"
+    "text": "17日，春原挑战智代（第四次）"
   },
   "sunohara_0300": {
     "sectionId": "sunohara",
@@ -1681,7 +1681,7 @@
   },
   "fuuko_0950": {
     "sectionId": "fuuko",
-    "text": "猜拳胜负（一回目）"
+    "text": "猜拳胜负（第一轮）"
   },
   "fuuko_0960": {
     "sectionId": "fuuko",
@@ -1697,7 +1697,7 @@
   },
   "fuuko_0990": {
     "sectionId": "fuuko",
-    "text": "朋也 VS 渚（一回目）"
+    "text": "朋也 VS 渚（第一轮）"
   },
   "fuuko_1000": {
     "sectionId": "fuuko",
@@ -1713,7 +1713,7 @@
   },
   "fuuko_1030": {
     "sectionId": "fuuko",
-    "text": "朋也 VS 渚（二回目）"
+    "text": "朋也 VS 渚（第二轮）"
   },
   "fuuko_1040": {
     "sectionId": "fuuko",
@@ -1729,7 +1729,7 @@
   },
   "fuuko_1070": {
     "sectionId": "fuuko",
-    "text": "朋也 VS 渚（三回目）"
+    "text": "朋也 VS 渚（第三轮）"
   },
   "fuuko_1080": {
     "sectionId": "fuuko",
@@ -1745,7 +1745,7 @@
   },
   "fuuko_1110": {
     "sectionId": "fuuko",
-    "text": "朋也 VS 渚（四回目）"
+    "text": "朋也 VS 渚（第四轮）"
   },
   "fuuko_1120": {
     "sectionId": "fuuko",
@@ -1761,7 +1761,7 @@
   },
   "fuuko_1150": {
     "sectionId": "fuuko",
-    "text": "朋也 VS 渚（五回目）"
+    "text": "朋也 VS 渚（第五轮）"
   },
   "fuuko_1160": {
     "sectionId": "fuuko",
@@ -1777,7 +1777,7 @@
   },
   "fuuko_1190": {
     "sectionId": "fuuko",
-    "text": "猜拳胜负（二回目）"
+    "text": "猜拳胜负（第二轮）"
   },
   "fuuko_1200": {
     "sectionId": "fuuko",
@@ -1793,7 +1793,7 @@
   },
   "fuuko_1230": {
     "sectionId": "fuuko",
-    "text": "猜拳胜负（三回目）"
+    "text": "猜拳胜负（第三轮）"
   },
   "fuuko_1240": {
     "sectionId": "fuuko",
@@ -1809,7 +1809,7 @@
   },
   "fuuko_1270": {
     "sectionId": "fuuko",
-    "text": "猜拳胜负（四回目）"
+    "text": "猜拳胜负（第四轮）"
   },
   "fuuko_1280": {
     "sectionId": "fuuko",
@@ -1825,7 +1825,7 @@
   },
   "fuuko_1310": {
     "sectionId": "fuuko",
-    "text": "猜拳胜负（五回目）"
+    "text": "猜拳胜负（第五轮）"
   },
   "fuuko_1320": {
     "sectionId": "fuuko",
@@ -1873,7 +1873,7 @@
   },
   "apr22_0760": {
     "sectionId": "public/apr-22",
-    "text": "风子恶作剧（一）"
+    "text": "捉弄风子（一）"
   },
   "apr22_0770": {
     "sectionId": "public/apr-22",
@@ -1909,7 +1909,7 @@
   },
   "apr23_1030": {
     "sectionId": "public/apr-23",
-    "text": "风子恶作剧（二）"
+    "text": "捉弄风子（二）"
   },
   "apr23_1040": {
     "sectionId": "public/apr-23",
@@ -1961,7 +1961,7 @@
   },
   "apr24_0690": {
     "sectionId": "public/apr-24",
-    "text": "风子恶作剧（三）"
+    "text": "捉弄风子（三）"
   },
   "apr24_0700": {
     "sectionId": "public/apr-24",
@@ -1997,7 +1997,7 @@
   },
   "apr25_0210": {
     "sectionId": "public/apr-25",
-    "text": "风子恶作剧（四）"
+    "text": "捉弄风子（四）"
   },
   "apr25_0220": {
     "sectionId": "public/apr-25",
@@ -2029,7 +2029,7 @@
   },
   "fuuko_0190": {
     "sectionId": "fuuko",
-    "text": "风子恶作剧（五）"
+    "text": "捉弄风子（五）"
   },
   "fuuko_0200": {
     "sectionId": "fuuko",
@@ -2073,7 +2073,7 @@
   },
   "fuuko_0490": {
     "sectionId": "fuuko",
-    "text": "风子恶作剧（六）"
+    "text": "捉弄风子（六）"
   },
   "fuuko_0500": {
     "sectionId": "fuuko",
@@ -2109,7 +2109,7 @@
   },
   "fuuko_0630": {
     "sectionId": "fuuko",
-    "text": "4月28日进入恶作剧选项菜单"
+    "text": "4月28日，风子陷入幻想（五）"
   },
   "fuuko_0640": {
     "sectionId": "fuuko",
@@ -2121,7 +2121,7 @@
   },
   "fuuko_0660": {
     "sectionId": "fuuko",
-    "text": "风子恶作剧（七）"
+    "text": "捉弄风子（七）"
   },
   "fuuko_0670": {
     "sectionId": "fuuko",
@@ -2201,7 +2201,7 @@
   },
   "nagisa_0390": {
     "sectionId": "nagisa",
-    "text": "已经来过新校舍二楼"
+    "text": "已经来过新教学楼二楼"
   },
   "nagisa_0400": {
     "sectionId": "nagisa",
@@ -2213,7 +2213,7 @@
   },
   "nagisa_0420": {
     "sectionId": "nagisa",
-    "text": "4月17日，春原挑战智代（四回目）"
+    "text": "4月17日，春原挑战智代（第四次）"
   },
   "nagisa_0430": {
     "sectionId": "nagisa",
@@ -2261,7 +2261,7 @@
   },
   "nagisa_0540": {
     "sectionId": "nagisa",
-    "text": "已经来过新校舍三楼"
+    "text": "已经来过新教学楼三楼"
   },
   "nagisa_0550": {
     "sectionId": "nagisa",
@@ -2321,7 +2321,7 @@
   },
   "nagisa_0690": {
     "sectionId": "nagisa",
-    "text": "已经来过旧校舍空教室"
+    "text": "已经来过旧教学楼空教室"
   },
   "nagisa_0700": {
     "sectionId": "nagisa",
@@ -2365,7 +2365,7 @@
   },
   "nagisa_0800": {
     "sectionId": "nagisa",
-    "text": "已经来过旧校舍资料室"
+    "text": "已经来过旧教学楼资料室"
   },
   "nagisa_0810": {
     "sectionId": "nagisa",
@@ -2501,7 +2501,7 @@
   },
   "fujibayashi_0020": {
     "sectionId": "fujibayashi",
-    "text": "校门口的约定"
+    "text": "校门口等着的椋"
   },
   "fujibayashi_0030": {
     "sectionId": "fujibayashi",
@@ -2845,7 +2845,7 @@
   },
   "fuuko_0230": {
     "sectionId": "fuuko",
-    "text": "怎么处理海星"
+    "text": "风子要求归还海星"
   },
   "fuuko_0240": {
     "sectionId": "fuuko",
@@ -2869,7 +2869,7 @@
   },
   "fuuko_0290": {
     "sectionId": "fuuko",
-    "text": "要不要见面"
+    "text": "让姐妹俩见面的想法"
   },
   "fuuko_0300": {
     "sectionId": "fuuko",
@@ -3045,11 +3045,11 @@
   },
   "fuuko_1450": {
     "sectionId": "fuuko",
-    "text": "夜晚的宿舍（一）"
+    "text": "夜晚的教学楼（一）"
   },
   "fuuko_1460": {
     "sectionId": "fuuko",
-    "text": "夜晚的宿舍（二）"
+    "text": "夜晚的教学楼（二）"
   },
   "fuuko_1470": {
     "sectionId": "fuuko",
@@ -3093,7 +3093,7 @@
   },
   "fuuko_1570": {
     "sectionId": "fuuko",
-    "text": "风子，夜晚的宿舍（一）"
+    "text": "夜晚的教学楼（一）"
   },
   "fuuko_1580": {
     "sectionId": "fuuko",
@@ -3117,7 +3117,7 @@
   },
   "fuuko_1630": {
     "sectionId": "fuuko",
-    "text": "4月24日，午后，走廊上又碰见风子"
+    "text": "4月24日早晨，走廊上又碰见风子"
   },
   "fuuko_1640": {
     "sectionId": "fuuko",
@@ -3169,11 +3169,11 @@
   },
   "fuuko_1760": {
     "sectionId": "fuuko",
-    "text": "4月24日，午后，走廊上又碰见风子"
+    "text": "4月24日早晨，走廊上又碰见风子"
   },
   "fuuko_1770": {
     "sectionId": "fuuko",
-    "text": "4月24日，午后，走廊上又碰见风子"
+    "text": "4月24日早晨，走廊上又碰见风子"
   },
   "fuuko_1780": {
     "sectionId": "fuuko",
@@ -3217,7 +3217,7 @@
   },
   "gunfight_0020": {
     "sectionId": "gunfight",
-    "text": "4月17日，春原挑战智代（四回目）"
+    "text": "4月17日，春原挑战智代（第四次）"
   },
   "gunfight_0030": {
     "sectionId": "gunfight",
@@ -3253,7 +3253,7 @@
   },
   "gunfight_0110": {
     "sectionId": "gunfight",
-    "text": "对待椋的手段"
+    "text": "面对被当人质的椋"
   },
   "gunfight_0120": {
     "sectionId": "gunfight",
@@ -3329,7 +3329,7 @@
   },
   "gunfight_0300": {
     "sectionId": "gunfight",
-    "text": "关于幽灵的话题"
+    "text": "走廊拐角窥视的男生们"
   },
   "gunfight_0310": {
     "sectionId": "gunfight",
@@ -3461,7 +3461,7 @@
   },
   "gunfight_0630": {
     "sectionId": "gunfight",
-    "text": "考虑邀请芳野"
+    "text": "挽留拒绝邀请的芳野"
   },
   "gunfight_0640": {
     "sectionId": "gunfight",
@@ -3489,11 +3489,11 @@
   },
   "gunfight_0700": {
     "sectionId": "gunfight",
-    "text": "4月28日，考虑邀请芳野"
+    "text": "4月28日，挽留拒绝邀请的芳野"
   },
   "gunfight_0710": {
     "sectionId": "gunfight",
-    "text": "4月28日，考虑邀请芳野"
+    "text": "4月28日，挽留拒绝邀请的芳野"
   },
   "gunfight_0720": {
     "sectionId": "gunfight",
@@ -3533,7 +3533,7 @@
   },
   "gunfight_0790": {
     "sectionId": "gunfight",
-    "text": "4月15日，午休时中庭里的女孩"
+    "text": "4月15日中午，中庭里的少女"
   },
   "gunfight_0800": {
     "sectionId": "gunfight",
@@ -3849,7 +3849,7 @@
   },
   "kotomi_0550": {
     "sectionId": "kotomi",
-    "text": "杏的吐槽搅乱了约会"
+    "text": "杏一行人搅乱了约会"
   },
   "kotomi_0560": {
     "sectionId": "kotomi",
@@ -3861,7 +3861,7 @@
   },
   "kotomi_0580": {
     "sectionId": "kotomi",
-    "text": "对付杏一行人的突然出现"
+    "text": "杏的追问与琴美的回答"
   },
   "kotomi_0590": {
     "sectionId": "kotomi",
@@ -3945,7 +3945,7 @@
   },
   "kotomi_0790": {
     "sectionId": "kotomi",
-    "text": "放弃的意念"
+    "text": "放弃的念头"
   },
   "kotomi_0800": {
     "sectionId": "kotomi",
@@ -3957,7 +3957,7 @@
   },
   "kotomi_0820": {
     "sectionId": "kotomi",
-    "text": "好友的忙碌"
+    "text": "束手无策的杏"
   },
   "kotomi_0830": {
     "sectionId": "kotomi",
@@ -4509,7 +4509,7 @@
   },
   "nagisa_1870": {
     "sectionId": "nagisa",
-    "text": "陷入剧本中的渚"
+    "text": "沉迷台本的渚"
   },
   "nagisa_1880": {
     "sectionId": "nagisa",
@@ -4685,7 +4685,7 @@
   },
   "apr19_0381": {
     "sectionId": "public/apr-19",
-    "text": "17日，发现琴美拿起剪刀"
+    "text": "17日，看到琴美摆在桌上的专业书"
   },
   "apr19_0390": {
     "sectionId": "public/apr-19",
@@ -4713,7 +4713,7 @@
   },
   "apr19_0450": {
     "sectionId": "public/apr-19",
-    "text": "和琴美离开书店"
+    "text": "雨中面对买完书的琴美"
   },
   "apr19_0460": {
     "sectionId": "public/apr-19",
@@ -4733,7 +4733,7 @@
   },
   "apr19_0170": {
     "sectionId": "public/apr-19",
-    "text": "18日，逃课选择睡觉的地方"
+    "text": "18日，逃课想到资料室睡觉"
   },
   "apr19_0180": {
     "sectionId": "public/apr-19",
@@ -4745,7 +4745,7 @@
   },
   "apr19_0200": {
     "sectionId": "public/apr-19",
-    "text": "18日，下课后走进资料室的女孩"
+    "text": "18日，下课后，走进资料室的女孩"
   },
   "apr19_0210": {
     "sectionId": "public/apr-19",
@@ -4757,7 +4757,7 @@
   },
   "apr19_0230": {
     "sectionId": "public/apr-19",
-    "text": "来到旧校舍后的去向（一）"
+    "text": "来到旧教学楼后的去向（一）"
   },
   "apr19_0240": {
     "sectionId": "public/apr-19",
@@ -4773,7 +4773,7 @@
   },
   "apr19_0270": {
     "sectionId": "public/apr-19",
-    "text": "18日，逃课选择睡觉的地方"
+    "text": "18日，逃课想到资料室睡觉"
   },
   "apr19_0280": {
     "sectionId": "public/apr-19",
@@ -4785,7 +4785,7 @@
   },
   "apr19_0300": {
     "sectionId": "public/apr-19",
-    "text": "下课后，走进资料室的女孩"
+    "text": "放学后，走进资料室的女孩"
   },
   "apr19_0310": {
     "sectionId": "public/apr-19",
@@ -4797,7 +4797,7 @@
   },
   "apr19_0330": {
     "sectionId": "public/apr-19",
-    "text": "来到旧校舍后的去向（二）"
+    "text": "来到旧教学楼后的去向（二）"
   },
   "apr19_0340": {
     "sectionId": "public/apr-19",
@@ -4853,11 +4853,11 @@
   },
   "apr20_0110": {
     "sectionId": "public/apr-20",
-    "text": "周末、图书馆中的琴美"
+    "text": "周末，图书室中的琴美"
   },
   "apr20_0120": {
     "sectionId": "public/apr-20",
-    "text": "去宿舍的路上、被陌生男子叫住"
+    "text": "去宿舍的路上，被陌生男子叫住"
   },
   "apr20_0130": {
     "sectionId": "public/apr-20",
@@ -4945,7 +4945,7 @@
   },
   "apr20_0330": {
     "sectionId": "public/apr-20",
-    "text": "春原的娱乐书"
+    "text": "春原的游戏书"
   },
   "apr20_0340": {
     "sectionId": "public/apr-20",
@@ -5041,7 +5041,7 @@
   },
   "apr21_0410": {
     "sectionId": "public/apr-21",
-    "text": "代替古河谈判"
+    "text": "古河再次谈判受挫"
   },
   "apr21_0420": {
     "sectionId": "public/apr-21",
@@ -5337,7 +5337,7 @@
   },
   "apr22_0150": {
     "sectionId": "public/apr-22",
-    "text": "4月17日，春原第 4 次挑战智代"
+    "text": "4月17日，春原挑战智代（第四次）"
   },
   "apr22_0160": {
     "sectionId": "public/apr-22",
@@ -5361,7 +5361,7 @@
   },
   "apr22_0210": {
     "sectionId": "public/apr-22",
-    "text": "春原加入演剧部，想象他的下场"
+    "text": "幻想用RPG选项对付春原"
   },
   "apr22_0220": {
     "sectionId": "public/apr-22",
@@ -5389,7 +5389,7 @@
   },
   "apr22_0280": {
     "sectionId": "public/apr-22",
-    "text": "演剧部聘请指导老师，咨询风子"
+    "text": "为演剧部找人商量时想到风子"
   },
   "apr22_0290": {
     "sectionId": "public/apr-22",
@@ -5401,7 +5401,7 @@
   },
   "apr22_0310": {
     "sectionId": "public/apr-22",
-    "text": "咨询指导老师的问题"
+    "text": "为演剧部的事找人商量"
   },
   "apr22_0320": {
     "sectionId": "public/apr-22",
@@ -5461,7 +5461,7 @@
   },
   "apr22_0500": {
     "sectionId": "public/apr-22",
-    "text": "春原去见有纪宁，朋也陪同"
+    "text": "春原邀朋也去资料室见有纪宁"
   },
   "apr22_0510": {
     "sectionId": "public/apr-22",
@@ -5529,7 +5529,7 @@
   },
   "apr22_0850": {
     "sectionId": "public/apr-22",
-    "text": "春原求朋也帮忙布置寝室"
+    "text": "春原请朋也帮忙借电视和录像机"
   },
   "apr22_0860": {
     "sectionId": "public/apr-22",
@@ -5621,7 +5621,7 @@
   },
   "apr23_0180": {
     "sectionId": "public/apr-23",
-    "text": "面对渚的困惑"
+    "text": "对渚抱有的困惑"
   },
   "apr23_0190": {
     "sectionId": "public/apr-23",
@@ -5713,7 +5713,7 @@
   },
   "apr23_0600": {
     "sectionId": "public/apr-23",
-    "text": "22日，春原去见有纪宁，朋也陪同"
+    "text": "22日，春原邀朋也去资料室见有纪宁"
   },
   "apr23_0610": {
     "sectionId": "public/apr-23",
@@ -5725,7 +5725,7 @@
   },
   "apr23_0630": {
     "sectionId": "public/apr-23",
-    "text": "测试暗恋对象"
+    "text": "测试暗恋自己的人"
   },
   "apr23_0640": {
     "sectionId": "public/apr-23",
@@ -5805,7 +5805,7 @@
   },
   "apr23_1130": {
     "sectionId": "public/apr-23",
-    "text": "15日，庭院中少女的谈话"
+    "text": "15日，在中庭与少女的谈话"
   },
   "apr23_1140": {
     "sectionId": "public/apr-23",
@@ -5817,7 +5817,7 @@
   },
   "apr23_1160": {
     "sectionId": "public/apr-23",
-    "text": "打架的借口"
+    "text": "想起中庭里的少女"
   },
   "apr23_1170": {
     "sectionId": "public/apr-23",
@@ -5857,7 +5857,7 @@
   },
   "apr15_0050": {
     "sectionId": "public/apr-15",
-    "text": "上午、英语语法课"
+    "text": "上午的英语语法课"
   },
   "apr15_0060": {
     "sectionId": "public/apr-15",
@@ -5881,7 +5881,7 @@
   },
   "apr15_0110": {
     "sectionId": "public/apr-15",
-    "text": "中午，庭院中的少女"
+    "text": "中午，中庭里的少女"
   },
   "apr15_0120": {
     "sectionId": "public/apr-15",
@@ -5893,7 +5893,7 @@
   },
   "apr15_0140": {
     "sectionId": "public/apr-15",
-    "text": "庭院中与少女的谈话"
+    "text": "在中庭与少女的谈话"
   },
   "apr15_0150": {
     "sectionId": "public/apr-15",
@@ -5929,7 +5929,7 @@
   },
   "apr15_0230": {
     "sectionId": "public/apr-15",
-    "text": "中午，庭院中与少女的谈话"
+    "text": "中午，在中庭与少女的谈话"
   },
   "apr15_0240": {
     "sectionId": "public/apr-15",
@@ -5941,7 +5941,7 @@
   },
   "apr15_0260": {
     "sectionId": "public/apr-15",
-    "text": "回想起中午庭院中的女生"
+    "text": "回想起午休时在中庭看到的女生"
   },
   "apr15_0270": {
     "sectionId": "public/apr-15",
@@ -6001,7 +6001,7 @@
   },
   "apr24_0080": {
     "sectionId": "public/apr-24",
-    "text": "23日，打架的借口"
+    "text": "23日，想起中庭里的少女"
   },
   "apr24_0090": {
     "sectionId": "public/apr-24",
@@ -6037,7 +6037,7 @@
   },
   "apr24_0820": {
     "sectionId": "public/apr-24",
-    "text": "红色闪电佐利恩"
+    "text": "赤红闪电魔蝎"
   },
   "apr24_0830": {
     "sectionId": "public/apr-24",
@@ -6057,7 +6057,7 @@
   },
   "apr24_0750": {
     "sectionId": "public/apr-24",
-    "text": "23日，面对渚时的困惑"
+    "text": "23日，对渚抱有的困惑"
   },
   "apr24_0870": {
     "sectionId": "public/apr-24",
@@ -6109,7 +6109,7 @@
   },
   "apr24_0200": {
     "sectionId": "public/apr-24",
-    "text": "午后，走廊上又碰见风子"
+    "text": "早晨，走廊上又碰见风子"
   },
   "apr24_0210": {
     "sectionId": "public/apr-24",
@@ -6193,7 +6193,7 @@
   },
   "apr24_0520": {
     "sectionId": "public/apr-24",
-    "text": "22日，春原去见有纪宁，朋也陪同"
+    "text": "22日，春原邀朋也去资料室见有纪宁"
   },
   "apr24_0530": {
     "sectionId": "public/apr-24",
@@ -6341,7 +6341,7 @@
   },
   "apr26_0110": {
     "sectionId": "public/apr-26",
-    "text": "男生们关于幽灵的话题（一）"
+    "text": "走廊拐角窥视的男生们（一）"
   },
   "apr26_0120": {
     "sectionId": "public/apr-26",
@@ -6349,7 +6349,7 @@
   },
   "apr26_0130": {
     "sectionId": "public/apr-26",
-    "text": "男生们关于幽灵的话题（二）"
+    "text": "走廊拐角窥视的男生们（二）"
   },
   "apr26_0140": {
     "sectionId": "public/apr-26",
@@ -6405,7 +6405,7 @@
   },
   "apr16_0050": {
     "sectionId": "public/apr-16",
-    "text": "上学路上看到一位老婆婆"
+    "text": "上学路上看到一位老奶奶"
   },
   "apr16_0060": {
     "sectionId": "public/apr-16",
@@ -6429,7 +6429,7 @@
   },
   "apr16_0110": {
     "sectionId": "public/apr-16",
-    "text": "15日，回想起中午庭院中的女生"
+    "text": "15日，回想起午休时在中庭看到的女生"
   },
   "apr16_0120": {
     "sectionId": "public/apr-16",
@@ -6465,7 +6465,7 @@
   },
   "apr16_0200": {
     "sectionId": "public/apr-16",
-    "text": "春原挑战智代（一回目）"
+    "text": "春原挑战智代（第一次）"
   },
   "apr16_0210": {
     "sectionId": "public/apr-16",
@@ -6477,7 +6477,7 @@
   },
   "apr16_0230": {
     "sectionId": "public/apr-16",
-    "text": "15日，上午、英语语法课"
+    "text": "15日，上午的英语语法课"
   },
   "apr16_0240": {
     "sectionId": "public/apr-16",
@@ -6489,7 +6489,7 @@
   },
   "apr16_0260": {
     "sectionId": "public/apr-16",
-    "text": "上午、课上"
+    "text": "上午的课上"
   },
   "apr16_0270": {
     "sectionId": "public/apr-16",
@@ -6513,7 +6513,7 @@
   },
   "apr16_0320": {
     "sectionId": "public/apr-16",
-    "text": "15日，回想起庭院中的少女"
+    "text": "15日，回想起午休时在中庭看到的女生"
   },
   "apr16_0330": {
     "sectionId": "public/apr-16",
@@ -6537,7 +6537,7 @@
   },
   "apr16_0380": {
     "sectionId": "public/apr-16",
-    "text": "早晨对古河的约定"
+    "text": "早晨和古河的约定"
   },
   "apr16_0390": {
     "sectionId": "public/apr-16",
@@ -6549,7 +6549,7 @@
   },
   "apr16_0410": {
     "sectionId": "public/apr-16",
-    "text": "古河重新创立话剧社"
+    "text": "古河想重建演剧部"
   },
   "apr16_0420": {
     "sectionId": "public/apr-16",
@@ -6581,7 +6581,7 @@
   },
   "apr17_0020": {
     "sectionId": "public/apr-17",
-    "text": "16日，春原挑战智代（一回目）"
+    "text": "16日，春原挑战智代（第一次）"
   },
   "apr17_0030": {
     "sectionId": "public/apr-17",
@@ -6593,7 +6593,7 @@
   },
   "apr17_0050": {
     "sectionId": "public/apr-17",
-    "text": "春原挑战智代（二回目）"
+    "text": "春原挑战智代（第二次）"
   },
   "apr17_0060": {
     "sectionId": "public/apr-17",
@@ -6605,7 +6605,7 @@
   },
   "apr17_0080": {
     "sectionId": "public/apr-17",
-    "text": "春原挑战智代（三回目）"
+    "text": "春原挑战智代（第三次）"
   },
   "apr17_0090": {
     "sectionId": "public/apr-17",
@@ -6617,7 +6617,7 @@
   },
   "apr17_0110": {
     "sectionId": "public/apr-17",
-    "text": "春原挑战智代（四回目）"
+    "text": "春原挑战智代（第四次）"
   },
   "apr17_0120": {
     "sectionId": "public/apr-17",
@@ -6677,7 +6677,7 @@
   },
   "apr17_0260": {
     "sectionId": "public/apr-17",
-    "text": "发现琴美拿起剪刀"
+    "text": "看到琴美摆在桌上的专业书"
   },
   "apr17_0270": {
     "sectionId": "public/apr-17",
@@ -6689,7 +6689,7 @@
   },
   "apr17_0290": {
     "sectionId": "public/apr-17",
-    "text": "16日，古河重新创立话剧社"
+    "text": "16日，古河想重建演剧部"
   },
   "apr17_0300": {
     "sectionId": "public/apr-17",
@@ -6737,7 +6737,7 @@
   },
   "apr17_0360": {
     "sectionId": "public/apr-17",
-    "text": "等候做值日生的古河"
+    "text": "在活动室等候古河"
   },
   "apr17_0370": {
     "sectionId": "public/apr-17",
@@ -6785,7 +6785,7 @@
   },
   "apr17_0480": {
     "sectionId": "public/apr-17",
-    "text": "经过旧校舍的空教室"
+    "text": "经过旧教学楼的空教室"
   },
   "apr17_0490": {
     "sectionId": "public/apr-17",
@@ -6813,7 +6813,7 @@
   },
   "apr18_0020": {
     "sectionId": "public/apr-18",
-    "text": "17日，春原挑战智代（四回目）"
+    "text": "17日，春原挑战智代（第四次）"
   },
   "apr18_0030": {
     "sectionId": "public/apr-18",
@@ -6825,7 +6825,7 @@
   },
   "apr18_0050": {
     "sectionId": "public/apr-18",
-    "text": "春原挑战智代（五回目）"
+    "text": "春原挑战智代（第五次）"
   },
   "apr18_0060": {
     "sectionId": "public/apr-18",
@@ -6897,7 +6897,7 @@
   },
   "apr18_0230": {
     "sectionId": "public/apr-18",
-    "text": "走廊中与风子擦身而过"
+    "text": "走廊上被风子从背后摸索"
   },
   "apr18_0240": {
     "sectionId": "public/apr-18",
@@ -6949,7 +6949,7 @@
   },
   "apr18_0640": {
     "sectionId": "public/apr-18",
-    "text": "上午，春原挑战智代（五回目）"
+    "text": "上午，春原挑战智代（第五次）"
   },
   "apr18_0650": {
     "sectionId": "public/apr-18",
@@ -6973,7 +6973,7 @@
   },
   "apr18_0700": {
     "sectionId": "public/apr-18",
-    "text": "16日，古河重新创立话剧社"
+    "text": "16日，古河想重建演剧部"
   },
   "apr18_0710": {
     "sectionId": "public/apr-18",
@@ -6985,7 +6985,7 @@
   },
   "apr18_0730": {
     "sectionId": "public/apr-18",
-    "text": "假装学生进行提问"
+    "text": "假装新生进行提问"
   },
   "apr18_0740": {
     "sectionId": "public/apr-18",
@@ -7001,7 +7001,7 @@
   },
   "apr18_0770": {
     "sectionId": "public/apr-18",
-    "text": "中午，琴美的邀请和古河的约定"
+    "text": "今后和谁一起吃午饭"
   },
   "apr18_0780": {
     "sectionId": "public/apr-18",
@@ -7013,7 +7013,7 @@
   },
   "apr18_0800": {
     "sectionId": "public/apr-18",
-    "text": "路上意外杀出个春原"
+    "text": "回家路上看到前方的春原"
   },
   "apr18_0810": {
     "sectionId": "public/apr-18",
@@ -7053,7 +7053,7 @@
   },
   "apr18_0360": {
     "sectionId": "public/apr-18",
-    "text": "逃课时遇到春原"
+    "text": "去图书室途中听到脚步声"
   },
   "apr18_0370": {
     "sectionId": "public/apr-18",
@@ -7065,7 +7065,7 @@
   },
   "apr18_0390": {
     "sectionId": "public/apr-18",
-    "text": "犹豫是否进入图书馆"
+    "text": "犹豫要不要进入图书室"
   },
   "apr18_0400": {
     "sectionId": "public/apr-18",
@@ -7105,7 +7105,7 @@
   },
   "apr18_0490": {
     "sectionId": "public/apr-18",
-    "text": "古河重新创立话剧社"
+    "text": "古河想重建演剧部"
   },
   "apr18_0500": {
     "sectionId": "public/apr-18",
@@ -7117,7 +7117,7 @@
   },
   "apr18_0520": {
     "sectionId": "public/apr-18",
-    "text": "琴美的邀请和古河的约定"
+    "text": "今后和谁一起吃午饭"
   },
   "apr18_0530": {
     "sectionId": "public/apr-18",
@@ -7129,7 +7129,7 @@
   },
   "apr18_0550": {
     "sectionId": "public/apr-18",
-    "text": "逃课选择睡觉的地方"
+    "text": "逃课想到资料室睡觉"
   },
   "apr18_0560": {
     "sectionId": "public/apr-18",
@@ -7273,7 +7273,7 @@
   },
   "tomoyo_0130": {
     "sectionId": "tomoyo",
-    "text": "奇怪的要求"
+    "text": "奇怪的提议"
   },
   "tomoyo_0140": {
     "sectionId": "tomoyo",
@@ -7373,7 +7373,7 @@
   },
   "tomoyo_0380": {
     "sectionId": "tomoyo",
-    "text": "纷争之间的处理"
+    "text": "处理两人的纷争"
   },
   "tomoyo_0390": {
     "sectionId": "tomoyo",
@@ -7397,7 +7397,7 @@
   },
   "tomoyo_0440": {
     "sectionId": "tomoyo",
-    "text": "代替春原的要求"
+    "text": "智代请朋也代替春原接球"
   },
   "tomoyo_0450": {
     "sectionId": "tomoyo",
@@ -7497,7 +7497,7 @@
   },
   "yukine_0020": {
     "sectionId": "yukine",
-    "text": "有纪宁的仓库咒语"
+    "text": "有纪宁的体育仓库咒语"
   },
   "yukine_0030": {
     "sectionId": "yukine",
@@ -7529,7 +7529,7 @@
   },
   "yukine_0530": {
     "sectionId": "yukine",
-    "text": "能够依靠的场所"
+    "text": "成为她的依靠"
   },
   "yukine_0540": {
     "sectionId": "yukine",
@@ -7637,7 +7637,7 @@
   },
   "kappei_0120": {
     "sectionId": "kappei",
-    "text": "风子恶作剧（四）"
+    "text": "捉弄风子（四）"
   },
   "kappei_0130": {
     "sectionId": "kappei",

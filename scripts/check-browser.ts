@@ -662,7 +662,7 @@ try {
 
   // The other multi-step groups named in review keep the same complete path.
   const multiStepCases: Array<[string, string, string[], string]> = [
-    ['/zh/guide/public/apr-15?node=apr15_0110', '庭院中孤单的少女', ['前往中庭', '继续听下去'], '64 连击'],
+    ['/zh/guide/public/apr-15?node=apr15_0110', '中庭里孤单的少女', ['前往中庭', '继续听下去'], '64 连击'],
     ['/zh/guide/public/apr-15?node=apr15_0170', '校门前的骚动，平息骚动的神秘女生', ['看热闹', '兴趣十足'], '业余棒球'],
     ['/zh/guide/nagisa?node=nagisa_0450', '考虑邀请智代', ['能行的', '最后疯狂一次'], '智代参与毕业典礼'],
   ]
@@ -945,8 +945,8 @@ try {
   // A cross-section direct choice token still lands on its canonical card.
   await page.goto(url + '/zh/guide/public/apr-17?node=apr17_0360')
   await page.locator('.drawer header').getByText('与风子相遇（风子线已进入版）').waitFor()
-  await page.locator('.drawer .token-ref').filter({ hasText: '古河重新创立话剧社' }).first().click()
-  await page.getByRole('heading', { name: '古河重新创立话剧社' }).waitFor()
+  await page.locator('.drawer .token-ref').filter({ hasText: '古河想重建演剧部' }).first().click()
+  await page.getByRole('heading', { name: '古河想重建演剧部' }).waitFor()
   assert.match(page.url(), /\/zh\/guide\/public\/apr-16(\?|$)/)
   assert.equal(new URL(page.url()).searchParams.get('node'), 'apr16_0410')
   await page.locator('.drawer .close').click()
@@ -1140,6 +1140,9 @@ try {
   await page.locator('.menu-block.current').first().waitFor()
   assert.equal(await page.locator('.menu-block.current').count(), 1)
   assert.equal(await page.locator('.menu-alternative').count(), 0)
+  await page.goto(url + '/zh/guide/public/apr-15?node=apr15_0060')
+  await page.locator('.drawer ol').first().waitFor()
+  assert.equal(await page.locator('.drawer ol').count(), 1)
 
   await page.goto(url + '/zh/guide/public/apr-25?node=apr25_0050')
   await page.locator('.game-menu.historical summary').click()

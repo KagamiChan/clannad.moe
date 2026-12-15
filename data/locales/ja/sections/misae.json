@@ -4,8 +4,8 @@
   "sectionId": "misae",
   "values": {
     "node.misae_0010.text": "4月21日",
-    "node.misae_0020.text": "美佐枝を好きな理由（一）",
-    "node.misae_0020.comment.title": "美佐枝を好きな理由（一）～（三）",
+    "node.misae_0020.text": "美佐枝を好きな理由（1）",
+    "node.misae_0020.comment.title": "美佐枝を好きな理由（1）～（3）",
     "node.misae_0020.comment.summary": "再び美佐枝の部屋を訪れた朋也は、自分の気持ちと向き合おうと決める。",
     "node.misae_0020.comment.caution": "2回目に{0}が残っていれば、1回目の答えが間違っている。3回目に{0}か{3}が残っていれば、それまでのどこかで間違えている。3回目に答える前に、ゲームの機能で間違えた選択肢まで戻るか、以前のセーブデータをロードして選び直そう。",
     "node.misae_0020.comment.eventNote": "",
