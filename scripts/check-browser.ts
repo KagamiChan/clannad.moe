@@ -1099,6 +1099,16 @@ try {
       await transition.click()
       await reader.waitForURL('**/en/guide/kotomi#kotomi_0010')
       await reader.locator('.chapter-reading #kotomi_0010 h2').waitFor({ state: 'visible' })
+      for (const lang of ['zh', 'en', 'ja']) {
+        for (const [day, nodes] of [['15', ['0050']], ['21', ['0590']], ['23', ['0900', '0930']]] as const) {
+          await reader.goto(url + '/' + lang + '/guide/public/apr-' + day)
+          for (const node of nodes) {
+            const id = 'apr' + day + '_' + node
+            const distinctPrompts = day === '21' ? lang !== 'zh' : day === '23' && lang === 'en'
+            assert.equal(await reading.locator('#' + id + ' > div > ol').count(), distinctPrompts ? 2 : 1, lang + ' ' + id)
+          }
+        }
+      }
     } finally {
       await noScript.close()
     }
@@ -1125,6 +1135,11 @@ try {
   assert.equal(await currentChoices.count(), 2)
   await currentChoices.first().click()
   await page.waitForURL(/node=apr14_0030/)
+
+  await page.goto(url + '/zh/guide/public/apr-15?node=apr15_0050')
+  await page.locator('.menu-block.current').first().waitFor()
+  assert.equal(await page.locator('.menu-block.current').count(), 1)
+  assert.equal(await page.locator('.menu-alternative').count(), 0)
 
   await page.goto(url + '/zh/guide/public/apr-25?node=apr25_0050')
   await page.locator('.game-menu.historical summary').click()

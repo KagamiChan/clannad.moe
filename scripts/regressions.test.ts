@@ -6,7 +6,7 @@ import { getEndingMeta, isSpoilerMaskedBadge, isSpoilerMaskedTitle, maskNodeTitl
 import { languageFromPrefix } from '../web/src/language.ts'
 import type { ChapterContent } from '../web/src/chapter-types.ts'
 import { computeLayout, defaultCardContent, measureCardHeight, isDrawnEdge } from '../web/src/layout.ts'
-import { liveChoiceNodes, localizeMenus, localizeSection, menuHasVisibleDetails } from '../web/src/localize-guide.ts'
+import { deduplicateVisibleMenus, liveChoiceNodes, localizeMenus, localizeSection, menuHasVisibleDetails, type SteamMenu } from '../web/src/localize-guide.ts'
 import { countSchoolClears, visitedCount } from '../web/src/progress.ts'
 import { boundMenus, type MenuTable } from '../web/src/menu-table.ts'
 import type { NeutralSection, Section } from '../web/src/types.ts'
@@ -285,6 +285,61 @@ test('Steam exits and final-shot lineups keep distinct destinations and indexed 
     assert.ok(first >= 0 && text.indexOf(index.nagisa_1650.text) > first)
     assert.doesNotMatch(text, /\?\./)
   }
+})
+
+test('menu alternatives reflect the actual prompts in each locale', () => {
+  const table: MenuTable = JSON.parse(fs.readFileSync(new URL('../data/menus.json', import.meta.url), 'utf8'))
+  for (const lang of searchLocales) {
+    const index = readLocale<Record<string, NodeIndexEntry>>(lang, 'node-index.json')
+    const values = readLocale<{ values: Record<string, string> }>(lang, 'menus.json').values
+    const { menus } = localizeMenus(table, values, new Map(Object.entries(index)))
+    for (const [id, count] of Object.entries({
+      apr15_0050: 1,
+      apr21_0590: lang === 'zh' ? 1 : 2,
+      apr23_0900: lang === 'en' ? 2 : 1,
+      apr23_0930: lang === 'en' ? 2 : 1,
+      apr18_0290: 3,
+    })) {
+      const live = menus.filter(menu => menu.parentId === id && menu.role === 'live-choice')
+      assert.ok(live.length > 1)
+      assert.equal(deduplicateVisibleMenus(live).length, count, lang + ' ' + id)
+    }
+  }
+})
+
+test('menu deduplication ignores source metadata and preserves every visible difference', () => {
+  const choice = { index: 0, text: 'Go', nodeId: 'a' }
+  const other = { index: 1, text: 'Stay', nodeId: 'b' }
+  const variant = { id: 'v', active: false, partner: 'A', choices: [choice, other] }
+  const menu: SteamMenu = {
+    scriptMenuId: 'first', parentId: 'parent', role: 'live-choice',
+    choices: [choice, other], variants: [variant],
+  }
+  const duplicate = {
+    ...menu, scriptMenuId: 'second', note: '', choices: [other, choice],
+    variants: [{ ...variant, id: 'other', choices: [other, choice] }],
+  }
+  const kept = deduplicateVisibleMenus([menu, duplicate])
+  assert.equal(kept.length, 1)
+  assert.equal(kept[0], menu)
+  const distinct: SteamMenu[] = [
+    menu,
+    { ...menu, role: 'historical' },
+    { ...menu, prompt: 'Where?' },
+    { ...menu, note: 'Note' },
+    { ...menu, variantNote: 'Variant' },
+    { ...menu, choices: [{ ...choice, index: 2 }, other] },
+    { ...menu, choices: [{ ...choice, text: 'Leave' }, other] },
+    { ...menu, choices: [{ ...choice, nodeId: 'c' }, other] },
+    { ...menu, choices: [{ ...choice, extra: true }, other] },
+    { ...menu, choices: [{ ...choice, outcome: { kind: 'retry', text: 'Again' } }, other] },
+    { ...menu, choices: [{ ...choice, outcome: { kind: 'conditional-retry', text: 'Again' } }, other] },
+    { ...menu, choices: [{ ...choice, outcome: { kind: 'retry', text: 'Repeat' } }, other] },
+    { ...menu, variants: [{ ...variant, active: true }] },
+    { ...menu, variants: [{ ...variant, partner: 'B' }] },
+    { ...menu, variants: [{ ...variant, choices: [{ ...choice, nodeId: 'c' }, other] }] },
+  ]
+  assert.deepEqual(deduplicateVisibleMenus(distinct), distinct)
 })
 
 test('all bound menus show choices and shared conditions are searchable in each locale', () => {

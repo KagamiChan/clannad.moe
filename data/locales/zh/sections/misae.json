@@ -7,7 +7,7 @@
     "node.misae_0020.text": "喜欢美佐枝的理由（一）",
     "node.misae_0020.comment.title": "喜欢美佐枝的理由（一）～（三）",
     "node.misae_0020.comment.summary": "朋也再次造访美佐枝的房间，他决定正视自己的感情。",
-    "node.misae_0020.comment.caution": "",
+    "node.misae_0020.comment.caution": "第二题若还有{0}，说明第一题选错了。第三题若还有{0}或{3}，说明前两题中有选错的。请在回答第三题前，用游戏的回退功能返回选错的那一题，或读取之前的存档重选。",
     "node.misae_0020.comment.eventNote": "",
     "node.misae_0030.text": "喜欢你会训斥别人",
     "node.misae_0040.text": "喜欢你的温柔",
@@ -23,7 +23,7 @@
     "node.misae_0140.text": "美佐枝 Good Ending",
     "node.misae_0150.text": "公共 Bad Ending",
     "node.misae_0020.comment.rule.0": "连续三次选择，共五个答案：{0}、{1}、{2}、{3}、{4}。",
-    "node.misae_0020.comment.rule.1": "前两次（第二次为{5}）选{1}或{2}不会立即结束。已选项依次被{6}和{7}替换。",
-    "node.misae_0020.comment.rule.2": "Good Ending：{8} → {9} → {10}。其他顺序在第三次选择后进入 Bad Ending。"
+    "node.misae_0020.comment.rule.1": "每次选过的答案都会消失。第二题（{5}）一定会新增{6}，第三题一定会新增{7}。",
+    "node.misae_0020.comment.rule.2": "美佐枝 Good Ending：{8} → {9} → {10}。第一题或第二题选错后仍会继续答完三题，第三题答完才会进入公共 Bad Ending。"
   }
 }

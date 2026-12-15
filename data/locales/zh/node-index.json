@@ -3721,7 +3721,7 @@
   },
   "kotomi_0260": {
     "sectionId": "kotomi",
-    "text": "告诉她「不是」"
+    "text": "告诉她『不是』"
   },
   "kotomi_0270": {
     "sectionId": "kotomi",
@@ -4585,15 +4585,15 @@
   },
   "apr14_0050": {
     "sectionId": "public/apr-14",
-    "text": "还没在之前的游玩中看完 4月15日早晨春原的剧情"
+    "text": "已在之前的游玩中看完 4月15日早晨春原的剧情"
   },
   "apr14_0060": {
     "sectionId": "public/apr-14",
-    "text": "否"
+    "text": "是"
   },
   "apr14_0070": {
     "sectionId": "public/apr-14",
-    "text": "是"
+    "text": "否"
   },
   "apr14_0080": {
     "sectionId": "public/apr-14",
