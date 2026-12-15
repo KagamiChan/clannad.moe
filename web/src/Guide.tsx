@@ -16,11 +16,13 @@ import {
   useHydrated,
   useNavigate,
   useRouter,
+  useRouterState,
 } from '@tanstack/react-router'
 import { SideSheet } from '@/components/ui/sheet'
 import { cn, isImeKey } from '@/lib/utils'
 import { SiteFooter, SiteHeader, SkipLink } from './SiteShell'
 import type { Section, GraphNode } from './types'
+import { cacheChapter } from './chapter-content'
 import type { ChapterContent } from './chapter-types'
 import type { Chart } from './chart'
 import { NodeDetailPanel } from './node-detail-panel'
@@ -34,7 +36,7 @@ import { LANG_KEY, m, routeLabel, type Lang } from './i18n'
 import { languageFromPath } from './language'
 import { useAsyncResource } from './use-async-resource'
 import { buildOptionAttribution } from './option-events'
-import { cachedLoad, loadNodeIndex, type SteamMenus } from './data'
+import { cachedLoad, loadNodeIndex, loadSteamMenus, type SteamMenus } from './data'
 import { jumpTargetTitle, routeOfSection, sectionLink } from './manifest'
 import { isSpoilerMaskedBadge, maskNodeTitle } from './ending-meta'
 import { activeOfflineWorker } from './offline-client'
@@ -86,7 +88,7 @@ export function Guide({
   node?: string
   steamMenus?: SteamMenus | null
   nodeIndex?: NodeIndex | null
-} & ({ chapter: ChapterContent; section: Section } | { chapter?: never; section?: never })) {
+} & ({ chapter?: ChapterContent | null; section: Section } | { chapter?: never; section?: never })) {
   const navigate = useNavigate()
   const hydrated = useHydrated()
   const router = useRouter()
@@ -114,10 +116,16 @@ export function Guide({
   const menu = panel === 'menu'
   const companionOpen = panel === 'companion'
   const guideOpen = panel === 'help'
+  const n = data?.nodes.find((node) => node.id === focus)
+  const atStep = suppressedStep?.id === focus && suppressedStep.index === locationIndex
+  const nodeDrawerOpen = !panel && !searchOpen && Boolean(n) && !atStep
+
+  const loadMenus = useCallback((id: string) => loadSteamMenus(id, lang), [lang])
+  const menuResource = useAsyncResource(loadMenus, nodeDrawerOpen && !steamMenus ? focus : undefined)
   const needsPlanner = Boolean(target) || companionOpen
   const plannerResource = useAsyncResource(loadCompanion, needsPlanner ? 'companion' : undefined)
   const companion = plannerResource.value
-  const indexResource = useAsyncResource(loadNodeIndex, needsPlanner && !nodeIndexData ? lang : undefined)
+  const indexResource = useAsyncResource(loadNodeIndex, (needsPlanner || nodeDrawerOpen) && !nodeIndexData ? lang : undefined)
   const nodeIndex = useMemo(
     () => nodeIndexData ? new Map(Object.entries(nodeIndexData)) : indexResource.value,
     [nodeIndexData, indexResource.value],
@@ -136,6 +144,14 @@ export function Guide({
   const [focusSeq, setFocusSeq] = useState(0)
 
   const sectionId = data?.sectionId ?? 'intro'
+  useEffect(() => {
+    if (data && chapter) cacheChapter(data, chapter)
+  }, [data, chapter])
+  const changingChapter = useRouterState({
+    select: state => state.status === 'pending' &&
+      state.location.pathname !== state.resolvedLocation?.pathname &&
+      /^\/[^/]+\/guide\//.test(state.location.pathname),
+  })
   useEffect(() => {
     let current = true
     const key = LANG_KEY[lang]
@@ -271,12 +287,8 @@ export function Guide({
 
   function navigateNode(nodeId: string) {
     const dest = nodeIndex?.get(nodeId)
-    if (dest) jumpToNode(dest.sectionId, nodeId)
+    jumpToNode(dest?.sectionId ?? sectionId, nodeId)
   }
-
-  const n = data?.nodes.find((node) => node.id === focus)
-  const atStep = suppressedStep?.id === focus && suppressedStep.index === locationIndex
-  const nodeDrawerOpen = !panel && !searchOpen && Boolean(n) && !atStep
 
   const close = useCallback(() => {
     if (panel) {
@@ -399,14 +411,18 @@ export function Guide({
         />
       )}
 
-      <main className="book row-start-3 flex min-h-0 min-w-0 flex-col" id="main">
+      <main className={cn(
+        'book row-start-3 flex min-h-0 min-w-0 flex-col [&_.chart-shell]:transition-opacity [&_.chart-shell]:duration-150 motion-reduce:[&_.chart-shell]:transition-none',
+        changingChapter && '[&_.chart-shell]:opacity-60',
+      )} id="main">
         <ChapterHeader
           heading={chapterHeading ?? m.ui_intro({}, locale)}
           eyebrow={chapterEyebrow}
           route={branch?.id}
           lang={lang}
           sectionId={sectionId}
-          chapter={chapter}
+          chapter={data ? chapter ?? null : undefined}
+          pending={changingChapter}
           switchPanel={switchPanel}
           jumpToNode={jumpToNode}
           badgeLabel={badgeLabel}
@@ -493,12 +509,13 @@ export function Guide({
           <NodeDetailPanel
             attribution={attribution}
             data={data}
-            chapter={chapter}
             chapterHeading={chapterHeading ?? data.title}
             node={n}
             lang={lang}
             nodeIndex={nodeIndex}
-            steamMenus={steamMenus}
+            steamMenus={steamMenus ?? menuResource.value}
+            steamMenusLoading={!steamMenus && !menuResource.value && !menuResource.failed}
+            steamMenusFailed={menuResource.failed || indexResource.failed}
             spoilerShield={spoilerShield}
             jumpToNode={jumpToNode}
             navigateNode={navigateNode}

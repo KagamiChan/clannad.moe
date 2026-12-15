@@ -1,3 +1,4 @@
+import { Skeleton } from '@/components/ui/skeleton'
 import { Alert } from '@/components/ui/alert'
 import { badgeVariants } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -150,12 +151,19 @@ function SearchPanel({ lang, spoilerShield, onJump }: Omit<Props, 'open' | 'onOp
           <Layers size={14} aria-hidden /><span className="max-sm:hidden">{m.ui_search_group({}, locale)}</span>
         </Toggle>
       </div>
-      {!hasQuery ? (
+      {!hasQuery && searcher ? (
         <p className="p-8 text-center text-sm text-muted-foreground">{m.ui_search_prompt({}, locale)}</p>
       ) : (
         <div className="results min-h-0 overflow-y-auto overscroll-contain p-2" key={[query, kind, story, grouped].join('/')}>
           {failed ? <Alert variant="destructive">{m.ui_search_index_error({}, locale)}</Alert> :
-            !searcher ? <Alert variant="info">{m.ui_search_index_loading({}, locale)}</Alert> :
+            !searcher ? (
+              <div role="status" className="grid gap-3 p-2">
+                <span className="sr-only">{m.ui_search_index_loading({}, locale)}</span>
+                <Skeleton className="h-8 w-11/12" />
+                <Skeleton className="h-8 w-3/4" />
+                <Skeleton className="h-8 w-5/6" />
+              </div>
+            ) :
             <small className={badgeVariants({ variant: 'sky', className: 'mx-2 my-1' })} role="status">
               {m.ui_results_count({ count: total }, locale)}
               {total > hits.length && m.ui_results_cap({ count: hits.length }, locale)}

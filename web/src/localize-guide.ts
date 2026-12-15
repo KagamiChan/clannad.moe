@@ -67,6 +67,7 @@ export type CommentContext = {
   nodeIndex?: ReadonlyMap<string, { text: string }>
   routeText?: (routeId: string) => string
   core?: Readonly<Record<string, string>>
+  choiceSources?: ReadonlySet<string>
   sharedRules?: ReadonlyMap<string, NonNullable<GraphNode['comment']>['rules']>
 }
 
@@ -122,6 +123,7 @@ export function localizeSection(
   const core = context.core ?? {}
   return {
     sectionId: section.sectionId,
+    externalLabels: section.externalLabels,
     route: section.route,
     title: text(core, 'section.' + section.sectionId + '.title', section.sectionId),
     subtitle: section.subtitle,
@@ -133,6 +135,7 @@ export function localizeSection(
         : text(values, node.textId)
       return {
         ...node,
+        conditionSourceIsChoice: node.conditionRef && context.choiceSources?.has(node.conditionRef.nodeId),
         optionStyle: node.kind === 'option' && context.choices
           ? optionStyle(section, node.id, context.choices) : undefined,
         text: nodeText,

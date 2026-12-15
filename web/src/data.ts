@@ -1,8 +1,8 @@
 import type { MenuTable } from './menu-table'
-import type { NeutralComment, NeutralSection, Section } from './types'
+import type { GraphNode, NeutralSection, Section } from './types'
 import type { Lang, LangKey } from './i18n'
 import { LANG_KEY, loadCore } from './i18n'
-import { liveChoiceNodes, localizeMenus, localizeSection, routeTextResolver, type SteamMenus } from './localize-guide'
+import { localizeMenus, localizeSection, routeTextResolver, type SteamMenus } from './localize-guide'
 
 export type { SteamMenu, SteamMenus, SteamOutcome } from './localize-guide'
 
@@ -10,7 +10,14 @@ type LocaleChunk = { values: Record<string, string> }
 const sectionLoaders = import.meta.glob<NeutralSection>('../../data/sections/**/*.json', {
   import: 'default',
 })
-const sectionLocaleLoaders = import.meta.glob<LocaleChunk>(
+type SectionLocale = LocaleChunk & {
+  references: Record<string, { sectionId: string; text: string }>
+  externalLabels: Section['externalLabels']
+  sharedRules: [string, NonNullable<GraphNode['comment']>['rules']][]
+  choiceIds: string[]
+  choiceSources: string[]
+}
+const sectionLocaleLoaders = import.meta.glob<SectionLocale>(
   '../../data/locales/*/sections/**/*.json',
   { import: 'default' },
 )
@@ -63,38 +70,14 @@ export function loadSection(sectionId: string, lang: Lang): Promise<Section | un
   const localeLoader = sectionLocaleLoaders[localeKey(lang, sectionId)]
   if (!key || !localeLoader) return Promise.resolve(undefined)
   return cachedLoad(sectionCache, cacheKey, async () => {
-    const [section, locale, table] = await Promise.all([
-      sectionLoaders[key](), localeLoader(), menuLoaders['../../data/menus.json'](),
+    const [section, locale, core] = await Promise.all([
+      sectionLoaders[key](), localeLoader(), loadCore(lang),
     ])
-    const comments = section.nodes
-      .map((node) => node.comment)
-      .filter((comment): comment is NeutralComment => !!comment)
-    const needsIndex =
-      section.nodes.some((node) => node.choiceRef) ||
-      comments.some(
-        (comment) =>
-          comment.sharedFrom ||
-          (comment.selectRefs ?? []).some((ref) => ref.kind === 'node') ||
-          comment.optionGroups.some((group) =>
-            group.choices.some((choice) => choice.choiceRef),
-          ),
-      )
-    const [nodeIndex, core] = await Promise.all([
-      needsIndex ? loadNodeIndex(lang) : undefined,
-      loadCore(lang),
-    ])
-    const sharedIds = comments.flatMap(comment => comment.sharedFrom ? [comment.sharedFrom] : [])
-    const sharedRules = new Map(await Promise.all(sharedIds.map(async id => {
-      const source = nodeIndex?.get(id)
-      const chapter = source && await loadSection(source.sectionId, lang)
-      const rules = chapter?.nodes.find(node => node.id === id)?.comment?.rules
-      if (!rules) throw new Error('Missing shared rules for ' + id)
-      return [id, rules] as const
-    })))
-    return localizeSection(section, locale.values, {
-      choices: liveChoiceNodes(table),
-      sharedRules,
-      nodeIndex,
+    return localizeSection({ ...section, externalLabels: locale.externalLabels }, locale.values, {
+      choices: new Set(locale.choiceIds),
+      choiceSources: new Set(locale.choiceSources),
+      sharedRules: new Map(locale.sharedRules),
+      nodeIndex: new Map(Object.entries(locale.references)),
       core,
       routeText: routeTextResolver(core),
     })
