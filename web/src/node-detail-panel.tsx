@@ -321,26 +321,28 @@ function ConditionBranchDetail({ parent, source, ...props }: Props & { parent: G
   const causes = skipData as SkipCauses
   const id = skipSource(parent, props.node, causes)
   const index = props.nodeIndex
-  const origin = source ?? (id && index && { sectionId: index.get(id)!.sectionId, nodeId: id })
+  const sectionId = id && index?.get(id)?.sectionId
+  const origin = source ?? (id && sectionId && { sectionId, nodeId: id })
+  const items = id ? causes.causes[id].expr.items : undefined
   const lead = props.node.skippedOnly ? m.ui_skip_only : m.ui_skip_also
   return (
     <>
       {sourceLink(props, m.ui_detail_parent({}, locale), { sectionId: props.data.sectionId, nodeId: parent.id })}
       {origin && (source && !props.node.choiceRef ? conditionSource(props, parent, origin)
         : sourceLink(props, m.ui_condition_source({}, locale), origin))}
-      {id && index && (
+      {items && index && (
         <Card data-detail-card data-skip-cause className={card}>
           <h3 className="font-semibold text-[var(--accent-sky-deep)]">{m.ui_skip_heading({}, locale)}</h3>
           <p>{lead({}, locale)}</p>
-          <p>{m.ui_skip_paths({}, locale)}</p>
+          <p>{(items.length === 1 ? m.ui_skip_path : m.ui_skip_paths)({}, locale)}</p>
           <ConditionRules lang={props.lang} spoilerShield={props.spoilerShield}
-            rules={causes.causes[id].expr.items.map(({ parentId, ref }) => ({
+            rules={items.map(({ parentId, ref }) => ({
               kind: 'exclude',
               segments: [
-                { kind: 'ref', color: 'blue', text: index.get(parentId)!.text,
+                { kind: 'ref', color: 'blue', text: index.get(parentId)?.text ?? parentId,
                   ref: { kind: 'node', sectionId: ref.sectionId, nodeId: parentId } },
                 { kind: 'text', text: ' → ' },
-                { kind: 'ref', color: 'red', text: index.get(ref.nodeId)!.text,
+                { kind: 'ref', color: 'red', text: index.get(ref.nodeId)?.text ?? ref.nodeId,
                   ref: { kind: 'node', ...ref } },
               ],
             }))} />

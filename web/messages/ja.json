@@ -45,6 +45,7 @@
   "ui_skip_heading": "未発生となる条件",
   "ui_skip_also": "参照先の場面が発生しなくても、同じ結果になります。",
   "ui_skip_only": "参照先の場面が発生しなかった場合のみ、この分岐に進みます。",
+  "ui_skip_path": "次の経路を通っていない場合",
   "ui_skip_paths": "次のいずれの経路も通っていない場合",
   "ui_detail_basis": "判定基準",
   "ui_detail_back": "戻る",
