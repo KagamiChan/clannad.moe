@@ -109,13 +109,14 @@
     "node.kotomi_0620.comment.optionNote.0": "Kotomi’s affection rises by 1",
     "node.kotomi_0490.text": "April 30: Kotomi’s crisis",
     "node.kotomi_0520.text": "May 3: The gentleman’s question",
-    "node.kotomi_0650.comment.rule.0": "{0} → {1} (once across both days)",
-    "node.kotomi_0650.comment.rule.1": "{2} → {3} · {4} → {5}",
-    "node.kotomi_0650.comment.rule.2": "{6} → {7}",
-    "node.kotomi_0650.comment.rule.3": "{8} → {9}",
-    "node.kotomi_0650.comment.rule.4": "{10} → {11}",
-    "node.kotomi_0650.comment.rule.5": "{12} → {13}",
-    "node.kotomi_0650.comment.rule.6": "Seven chances in all, including the confession. Add its point before checking affection.",
-    "node.kotomi_0441.text": "Apr 30 — Kotomi in trouble"
+    "node.kotomi_0650.comment.rule.0": "{0} → {1} or {14} → {16} (once only)",
+    "node.kotomi_0650.comment.rule.1": "{2} → {3} (requires {15} on April 17)",
+    "node.kotomi_0650.comment.rule.2": "{4} → {5}",
+    "node.kotomi_0650.comment.rule.3": "{6} → {7}",
+    "node.kotomi_0650.comment.rule.4": "{8} → {9}",
+    "node.kotomi_0650.comment.rule.5": "{10} → {11}",
+    "node.kotomi_0650.comment.rule.6": "{12} → {13}",
+    "node.kotomi_0441.text": "April 30: Kotomi’s crisis",
+    "node.kotomi_0650.comment.rule.7": "Each of the seven items adds +1. You need ≥ 5 before confessing and ≥ 6 including the confession point."
   }
 }

@@ -25,7 +25,7 @@
     "node.apr26_0200.text": "Committed to Nagisa’s route",
     "node.apr26_0210.text": "Committed to Fuko’s route",
     "node.apr26_0220.text": "Nagisa’s Bad Ending",
-    "node.apr26_0110.comment.select": "• {0} → Nagisa’s route, which later splits between Nagisa and Koumura.\n• {1} → Fuko’s route. Her True Ending is unavailable.",
-    "node.apr26_0130.comment.select": "• April 18 · {2} → {3}, then April 24 · {0} → {1} changes this conversation and menu.\n• April 26 · {4} opens Fuko’s route with both True and Good Endings possible. Otherwise you reach Nagisa’s Bad Ending."
+    "node.apr26_0110.comment.select": "• {0} commits you to {2}, which later splits between Nagisa and Koumura.\n• {1} commits you to {3} and rules out {4}.",
+    "node.apr26_0130.comment.select": "• After {2} → {3} on April 18, the dialogue and choices here change if you chose {1} at {0} on April 24 or if that choice was skipped.\n• Choose {4} to enter {5}. You can still reach {8}, {9} or {10}. Otherwise you reach {7} on {6}."
   }
 }

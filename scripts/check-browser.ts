@@ -664,7 +664,7 @@ try {
   const multiStepCases: Array<[string, string, string[], string]> = [
     ['/zh/guide/public/apr-15?node=apr15_0110', '中庭里孤单的少女', ['前往中庭', '继续听下去'], '64 连击'],
     ['/zh/guide/public/apr-15?node=apr15_0170', '校门前的骚动，平息骚动的神秘女生', ['看热闹', '兴趣十足'], '业余棒球'],
-    ['/zh/guide/nagisa?node=nagisa_0450', '考虑邀请智代', ['能行的', '最后疯狂一次'], '智代参与毕业典礼'],
+    ['/zh/guide/nagisa?node=nagisa_0450', '考虑邀请智代', ['能行的', '最后疯狂一次'], '智代可能出席毕业典礼，还须在4月22日选过找智代搭话'],
   ]
   for (const [path, heading, labels, note] of multiStepCases) {
     await page.goto(url + path)
@@ -689,7 +689,7 @@ try {
   // A single-step event belongs exclusively to the child, even if the parent has other notes.
   for (const [chapter, parent, child, title, choice, note] of [
     ['apr-24', 'apr24_0780', 'apr24_0790', '朋也面对哭泣的渚', '保持这样', '若触发此选项，达成风子大师须选此项（未触发同样可行）'],
-    ['apr-19', 'apr19_0120', 'apr19_0150', '快下雨的放学后', '去旧教学楼', '有纪宁参与 64 连击'],
+    ['apr-19', 'apr19_0120', 'apr19_0150', '快下雨的放学后', '去旧教学楼', '有纪宁有条件参与智代 64 连击'],
   ]) {
     await page.goto(url + '/zh/guide/public/' + chapter)
     const owner = page.locator(`[data-node="${parent}"]`)
@@ -699,7 +699,7 @@ try {
     assert.equal(await drawer.locator('.choices, .eventflags, [title*="原版箭头"]').count(), 0)
     assert.doesNotMatch(await drawer.innerText(), /选项路径/)
     if (parent === 'apr24_0780') {
-      assert.match(await drawer.innerText(), /未触发此选项同样满足条件/)
+      assert.match(await drawer.innerText(), /须选保持这样或未触发此分支/)
     } else {
       assert.equal(await owner.locator('.node-actions .comment').count(), 0)
       assert.doesNotMatch(await drawer.locator('.drawer-eyebrow').innerText(), /注释/)
@@ -726,6 +726,8 @@ try {
   assert.equal(await dialog.locator('ol li').count(), 3)
   assert.equal(await dialog.locator('.node.selection .node-event').count(), 1)
   assert.equal(await dialog.locator('.node.option').count(), 2)
+  assert.equal(await dialog.locator('.node.selection .lucide-plus').count(), 0)
+  assert.equal(await dialog.locator('.node.option').last().locator('.lucide-plus').count(), 1)
   const dialogHeight = await dialog.evaluate(el => el.clientHeight)
   await tabs.first().press('ArrowRight')
   await tabs.nth(1).and(dialog.locator('[aria-selected=true]:focus')).waitFor()
@@ -944,7 +946,7 @@ try {
 
   // A cross-section direct choice token still lands on its canonical card.
   await page.goto(url + '/zh/guide/public/apr-17?node=apr17_0360')
-  await page.locator('.drawer header').getByText('与风子相遇（风子线已进入版）').waitFor()
+  await page.locator('.drawer header').getByText('与风子相遇（风子线保留版）').waitFor()
   await page.locator('.drawer .token-ref').filter({ hasText: '古河想重建演剧部' }).first().click()
   await page.getByRole('heading', { name: '古河想重建演剧部' }).waitFor()
   assert.match(page.url(), /\/zh\/guide\/public\/apr-16(\?|$)/)
@@ -1377,9 +1379,9 @@ try {
 
   // The May cat condition opens the actual April 20 event in every language.
   for (const [lang, locale, question, yes, no, event] of [
-    ['zh-CN', 'zh', '4月20日，找到了美佐枝的猫', '是', '否', '找到了美佐枝的猫'],
-    ['en', 'en', 'April 20: found Misae’s cat', 'Yes', 'No', 'Found Misae’s cat'],
-    ['ja', 'ja', '4月20日に美佐枝の猫を見つけたか', 'はい', 'いいえ', '美佐枝の猫を見つけた'],
+    ['zh-CN', 'zh', '4月20日，找到了美佐枝的猫', '是', '否', '已找回美佐枝的猫（记录）'],
+    ['en', 'en', 'April 20: found Misae’s cat', 'Yes', 'No', 'Misae’s cat found (recorded)'],
+    ['ja', 'ja', '4月20日に美佐枝の猫を見つけたか', 'はい', 'いいえ', '美佐枝の猫を発見済み（記録）'],
   ] as const) {
     await page.goto(url + '/' + locale + '/guide/tomoyo?node=tomoyo_0840')
     await page.getByRole('heading', { name: question, exact: true }).waitFor()
@@ -1404,10 +1406,12 @@ try {
     const index = JSON.parse(
       readFileSync(new URL('../data/locales/' + locale + '/node-index.json', import.meta.url), 'utf8'),
     ) as Record<string, { sectionId: string; text: string }>
+    // English names the choice before the menu. Chinese and Japanese name the menu first.
+    const pair = (menu: string, choice: string) => locale === 'en' ? [choice, menu] : [menu, choice]
     const expectedIds = [
-      'apr18_0860', 'apr18_0870', 'apr20_0120', 'apr20_0160', 'apr20_0180',
-      'apr20_0190', 'apr20_0200', 'apr20_0210', 'apr20_0230',
-      'tomoyo_0880',
+      'apr18_0860', 'apr18_0870', 'apr20_0130', ...pair('apr20_0120', 'apr20_0170'),
+      'apr20_0160', ...pair('apr20_0180', 'apr20_0190'), 'apr20_0200', ...pair('apr20_0210', 'apr20_0230'),
+      'misae_0140', 'tomoyo_0880', 'tomoyo_0930',
     ]
     assert.deepEqual(
       links,

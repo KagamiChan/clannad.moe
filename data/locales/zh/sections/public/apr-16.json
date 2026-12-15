@@ -19,7 +19,7 @@
     "node.apr16_0200.text": "春原挑战智代（第一次）",
     "node.apr16_0200.comment.summary": "",
     "node.apr16_0200.comment.caution": "",
-    "node.apr16_0200.comment.eventNote": "智代有条件参与有纪宁的咒语、体育仓库事件、3对3篮球赛、伪女友事件和毕业典礼；业余棒球进入必选",
+    "node.apr16_0200.comment.eventNote": "智代有条件参与{0}、体育仓库事件、3对3篮球赛、伪女友事件和毕业典礼；业余棒球进入必选",
     "node.apr16_0210.text": "跟着去",
     "node.apr16_0220.text": "不去",
     "node.apr16_0230.text": "15日，上午的英语语法课",
@@ -47,9 +47,9 @@
     "node.apr16_0450.text": "我想试试",
     "node.apr16_0460.text": "不能这么做",
     "node.apr16_0470.text": "4月17日",
-    "node.apr16_0200.comment.optionNote.0": "智代有条件参与有纪宁的咒语、体育仓库事件、3对3篮球赛、伪女友事件和毕业典礼；业余棒球进入必选",
+    "node.apr16_0200.comment.optionNote.0": "智代有条件参与{0}、体育仓库事件、3对3篮球赛、伪女友事件和毕业典礼；业余棒球进入必选",
     "node.apr16_0290.comment.optionNote.0": "琴美好感度上升1点",
-    "node.apr16_0410.comment.select": "• {0} → 仍可进入渚线和风子线。\n• {1} → 仍可进入美佐枝、胜平和智代线，影响到学园篇后期才显现。",
+    "node.apr16_0410.comment.select": "• {0}可保留{2}和{3}。\n• {1}可保留{4}、{5}和{6}。4月17日起就会影响{4}，4月18日至21日决定{2}、{3}与{5}、{6}的分流。",
     "node.apr16_0410.comment.optionNote.0": "渚参与体育仓库事件"
   }
 }

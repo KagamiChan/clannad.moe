@@ -881,7 +881,15 @@
           false,
           false
         ],
-        "optionGroups": []
+        "optionGroups": [],
+        "selectRefs": [
+          {
+            "kind": "node",
+            "sectionId": "nagisa",
+            "nodeId": "nagisa_2010",
+            "color": "blue"
+          }
+        ]
       },
       "conditionRef": {
         "sectionId": "nagisa",
@@ -1118,7 +1126,44 @@
             "disjunct": 0
           }
         }
-      ]
+      ],
+      "comment": {
+        "number": "2",
+        "summaryId": "node.after_story_0640.comment.summary",
+        "cautionId": "node.after_story_0640.comment.caution",
+        "eventNoteId": "node.after_story_0640.comment.eventNote",
+        "events": [
+          false,
+          false,
+          false,
+          false,
+          false,
+          false,
+          false,
+          false
+        ],
+        "optionGroups": [],
+        "selectRefs": [
+          {
+            "kind": "node",
+            "sectionId": "after-story",
+            "nodeId": "after_story_1860",
+            "color": "blue"
+          },
+          {
+            "kind": "node",
+            "sectionId": "after-story",
+            "nodeId": "after_story_0650",
+            "color": "blue"
+          },
+          {
+            "kind": "node",
+            "sectionId": "public/apr-20",
+            "nodeId": "apr20_0230",
+            "color": "red"
+          }
+        ]
+      }
     },
     {
       "id": "after_story_0650",
@@ -1203,7 +1248,7 @@
       "routeBadges": [],
       "asideNoteIds": [],
       "comment": {
-        "number": "2",
+        "number": "3",
         "summaryId": "node.after_story_0670.comment.summary",
         "cautionId": "node.after_story_0670.comment.caution",
         "eventNoteId": "node.after_story_0670.comment.eventNote",
@@ -1401,7 +1446,7 @@
       "routeBadges": [],
       "asideNoteIds": [],
       "comment": {
-        "number": "3",
+        "number": "4",
         "summaryId": "node.after_story_0760.comment.summary",
         "cautionId": "node.after_story_0760.comment.caution",
         "eventNoteId": "node.after_story_0760.comment.eventNote",

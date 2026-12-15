@@ -20,7 +20,7 @@ import { hasTitleIcon, computeLayout, contractHiddenNodes, isDrawnEdge, measureC
 import type { CardContent, LayoutResult, PlacedNode } from '../web/src/layout.ts'
 import type { GraphNode, NeutralSection, Pt, Section } from '../web/src/types.ts'
 import { showAdditionalSkipBadge } from '../web/src/types.ts'
-import { liveChoiceNodes, optionStyle, localizeComment } from '../web/src/localize-guide.ts'
+import { liveChoiceNodes, optionStyle, localizeComment, routeTextResolver } from '../web/src/localize-guide.ts'
 
 const ROOT = process.cwd()
 const LANGS = ['zh', 'en', 'ja']
@@ -329,11 +329,7 @@ function localize(
   core: Record<string, string> = {},
 ): Section {
   const get = (id: string, fallback = ''): string => values[id] ?? fallback
-  const routeText = (routeId: string): string =>
-    (core.ui_route_enter ?? '{route}').replace(
-      '{route}',
-      core['route.' + routeId + '.title'] ?? core['route.' + routeId + '.label'] ?? routeId,
-    )
+  const routeText = routeTextResolver(core)
   const nodeIndex = new Map(Object.entries(index))
   const subgraphLabel = new Map(
     section.subgraphs.map((subgraph) => [subgraph.boardId, get(subgraph.labelId)]),

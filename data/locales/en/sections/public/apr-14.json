@@ -11,18 +11,18 @@
     "node.apr14_0020.comment.eventNote": "",
     "node.apr14_0030.text": "Record your own voice over it",
     "node.apr14_0040.text": "Just leave it there",
-    "node.apr14_0050.text": "Previously finished Sunohara’s April 15 morning scene",
+    "node.apr14_0050.text": "Previously recorded over the tape and finished Sunohara’s April 15 morning scene",
     "node.apr14_0060.text": "Yes",
     "node.apr14_0070.text": "No",
     "node.apr14_0080.text": "A rap for Sunohara",
     "node.apr14_0080.comment.title": "A Rap for My Best Friend Sunohara (2)",
     "node.apr14_0080.comment.summary": "Tomoya presses record to freestyle a rap for Sunohara.",
-    "node.apr14_0080.comment.caution": "Play until Sunohara finishes complaining around noon on April 15.\nStart a new game for the next rap. All seven versions play in a loop.",
+    "node.apr14_0080.comment.caution": "To unlock the menu, choose {0} and finish Sunohara’s scene before class on the morning of April 15. After that, each new game cycles to the next of seven raps.",
     "node.apr14_0080.comment.eventNote": "",
     "node.apr14_0090.text": "Forget it. This is stupid...",
     "node.apr14_0100.text": "Just say whatever comes to mind",
     "node.apr14_0110.text": "April 15",
-    "node.apr14_0020.comment.select": "Choose {0}. If you have not yet played through Sunohara’s April 15 morning scene, the next choice does not appear.",
-    "node.apr14_0080.comment.select": "Once unlocked, choose {0}; the next choice follows immediately. Choose {1} to hear “A Rap for My Best Friend Sunohara.” He’ll complain about it before class the next day."
+    "node.apr14_0020.comment.select": "Bonus gag only (no route impact). Choosing {0} skips the rap menu and moves straight to April 15 unless a previous playthrough recorded over the tape and finished Sunohara’s April 15 morning scene.",
+    "node.apr14_0080.comment.select": "Once unlocked, start a new game and choose {0} to see this menu. Choose {1} to hear the rap. Sunohara complains before class on the morning of April 15."
   }
 }

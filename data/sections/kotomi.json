@@ -1406,6 +1406,24 @@
             "sectionId": "kotomi",
             "nodeId": "kotomi_0630",
             "color": "red"
+          },
+          {
+            "kind": "node",
+            "sectionId": "public/apr-16",
+            "nodeId": "apr16_0290",
+            "color": "blue"
+          },
+          {
+            "kind": "node",
+            "sectionId": "public/apr-17",
+            "nodeId": "apr17_0270",
+            "color": "red"
+          },
+          {
+            "kind": "node",
+            "sectionId": "public/apr-16",
+            "nodeId": "apr16_0300",
+            "color": "red"
           }
         ],
         "events": [
@@ -1433,26 +1451,31 @@
           {
             "kind": "checklist",
             "textId": "node.kotomi_0650.comment.rule.2",
-            "date": "4/20"
+            "date": "4/19"
           },
           {
             "kind": "checklist",
             "textId": "node.kotomi_0650.comment.rule.3",
-            "date": "4/21"
+            "date": "4/20"
           },
           {
             "kind": "checklist",
             "textId": "node.kotomi_0650.comment.rule.4",
-            "date": "4/29"
+            "date": "4/21"
           },
           {
             "kind": "checklist",
             "textId": "node.kotomi_0650.comment.rule.5",
+            "date": "4/29"
+          },
+          {
+            "kind": "checklist",
+            "textId": "node.kotomi_0650.comment.rule.6",
             "date": "5/5"
           },
           {
             "kind": "outcome",
-            "textId": "node.kotomi_0650.comment.rule.6"
+            "textId": "node.kotomi_0650.comment.rule.7"
           }
         ]
       },

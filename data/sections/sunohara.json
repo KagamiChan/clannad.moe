@@ -57,7 +57,21 @@
           false,
           false
         ],
-        "optionGroups": []
+        "optionGroups": [],
+        "selectRefs": [
+          {
+            "kind": "node",
+            "sectionId": "public/apr-23",
+            "nodeId": "apr23_0660",
+            "color": "blue"
+          },
+          {
+            "kind": "route",
+            "routeId": "public",
+            "effect": "enter",
+            "color": "blue"
+          }
+        ]
       },
       "scriptPoints": [
         {
@@ -676,6 +690,42 @@
             "sectionId": "sunohara",
             "nodeId": "sunohara_0240",
             "color": "blue"
+          },
+          {
+            "kind": "node",
+            "sectionId": "sunohara",
+            "nodeId": "sunohara_0200",
+            "color": "blue"
+          },
+          {
+            "kind": "node",
+            "sectionId": "public/apr-23",
+            "nodeId": "apr23_0660",
+            "color": "blue"
+          },
+          {
+            "kind": "node",
+            "sectionId": "public/apr-23",
+            "nodeId": "apr23_0820",
+            "color": "red"
+          },
+          {
+            "kind": "route",
+            "routeId": "nagisa",
+            "effect": "enter",
+            "color": "blue"
+          },
+          {
+            "kind": "route",
+            "routeId": "fuuko",
+            "effect": "enter",
+            "color": "blue"
+          },
+          {
+            "kind": "route",
+            "routeId": "sunohara",
+            "effect": "enter",
+            "color": "blue"
           }
         ],
         "events": [
@@ -785,12 +835,36 @@
             "kind": "node",
             "sectionId": "public/apr-23",
             "nodeId": "apr23_0820",
-            "color": "blue"
+            "color": "red"
           },
           {
             "kind": "node",
             "sectionId": "public/apr-23",
             "nodeId": "apr23_0660",
+            "color": "blue"
+          },
+          {
+            "kind": "route",
+            "routeId": "yukine",
+            "effect": "enter",
+            "color": "blue"
+          },
+          {
+            "kind": "node",
+            "sectionId": "public/apr-16",
+            "nodeId": "apr16_0420",
+            "color": "red"
+          },
+          {
+            "kind": "node",
+            "sectionId": "sunohara",
+            "nodeId": "sunohara_0230",
+            "color": "blue"
+          },
+          {
+            "kind": "node",
+            "sectionId": "sunohara",
+            "nodeId": "sunohara_0220",
             "color": "blue"
           }
         ],

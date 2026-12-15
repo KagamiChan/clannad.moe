@@ -1261,7 +1261,7 @@
   },
   "apr23_0740": {
     "sectionId": "public/apr-23",
-    "text": "22nd: Answered Tomoyo’s question"
+    "text": "22nd: Answering Tomoyo’s question"
   },
   "apr23_0750": {
     "sectionId": "public/apr-23",
@@ -1925,7 +1925,7 @@
   },
   "apr23_1061": {
     "sectionId": "public/apr-23",
-    "text": "On Nagisa’s route"
+    "text": "On Nagisa’s or Fuko’s route"
   },
   "apr23_1062": {
     "sectionId": "public/apr-23",
@@ -1985,7 +1985,7 @@
   },
   "apr25_0180": {
     "sectionId": "public/apr-25",
-    "text": "April 24 recap · Fuko slips into a daydream (4)"
+    "text": "April 24: Fuko slips into a daydream (4)"
   },
   "apr25_0190": {
     "sectionId": "public/apr-25",
@@ -3797,7 +3797,7 @@
   },
   "kotomi_0441": {
     "sectionId": "kotomi",
-    "text": "Apr 30 — Kotomi in trouble"
+    "text": "April 30: Kotomi’s crisis"
   },
   "kotomi_0442": {
     "sectionId": "kotomi",
@@ -4585,7 +4585,7 @@
   },
   "apr14_0050": {
     "sectionId": "public/apr-14",
-    "text": "Previously finished Sunohara’s April 15 morning scene"
+    "text": "Previously recorded over the tape and finished Sunohara’s April 15 morning scene"
   },
   "apr14_0060": {
     "sectionId": "public/apr-14",
@@ -5017,7 +5017,7 @@
   },
   "apr21_0371": {
     "sectionId": "public/apr-21",
-    "text": "On Nagisa’s or Fuko’s route"
+    "text": "Triggered “Lunchtime after arriving late” at noon (was on Nagisa’s or Fuko’s route this morning)"
   },
   "apr21_0372": {
     "sectionId": "public/apr-21",
@@ -7665,6 +7665,6 @@
   },
   "apr20_0810": {
     "sectionId": "public/apr-20",
-    "text": "Found Misae’s cat"
+    "text": "Misae’s cat found (recorded)"
   }
 }

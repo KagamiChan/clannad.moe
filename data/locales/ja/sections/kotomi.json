@@ -109,13 +109,14 @@
     "node.kotomi_0620.comment.optionNote.0": "ことみの好感度が1上がる",
     "node.kotomi_0490.text": "4月30日、ことみの危機",
     "node.kotomi_0520.text": "5月3日、紳士の問い",
-    "node.kotomi_0650.comment.rule.0": "{0} → {1}（どちらか一度だけ）",
-    "node.kotomi_0650.comment.rule.1": "{2} → {3} · {4} → {5}",
-    "node.kotomi_0650.comment.rule.2": "{6} → {7}",
-    "node.kotomi_0650.comment.rule.3": "{8} → {9}",
-    "node.kotomi_0650.comment.rule.4": "{10} → {11}",
-    "node.kotomi_0650.comment.rule.5": "{12} → {13}",
-    "node.kotomi_0650.comment.rule.6": "好感度を上げる機会は告白を含めて7回。告白の1点を加えた後に判定する。",
-    "node.kotomi_0441.text": "4月30日、ことみのピンチ"
+    "node.kotomi_0650.comment.rule.0": "{0} → {1} または {14} → {16}（1回のみ）",
+    "node.kotomi_0650.comment.rule.1": "{2} → {3}（4月17日に{15}が必要）",
+    "node.kotomi_0650.comment.rule.2": "{4} → {5}",
+    "node.kotomi_0650.comment.rule.3": "{6} → {7}",
+    "node.kotomi_0650.comment.rule.4": "{8} → {9}",
+    "node.kotomi_0650.comment.rule.5": "{10} → {11}",
+    "node.kotomi_0650.comment.rule.6": "{12} → {13}",
+    "node.kotomi_0441.text": "4月30日、ことみの危機",
+    "node.kotomi_0650.comment.rule.7": "全7項目、各 +1。告白前に ≥ 5、告白の1点を含めて合計 ≥ 6 が必要。"
   }
 }

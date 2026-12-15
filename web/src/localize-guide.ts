@@ -191,12 +191,12 @@ export function localizeSection(
 }
 
 export function routeTextResolver(core: Readonly<Record<string, string>>): (routeId: string) => string {
-  const pattern = core.ui_route_enter ?? '{route}'
-  return (routeId) =>
-    pattern.replace(
-      '{route}',
-      core['route.' + routeId + '.title'] ?? core['route.' + routeId + '.label'] ?? routeId,
-    )
+  const pattern = core.ui_route_name ?? '{route}'
+  return (routeId) => {
+    const key = 'route.' + routeId
+    const title = core[key + '.title']
+    return title ? pattern.replace('{route}', title) : core[key + '.name'] ?? core[key + '.label'] ?? routeId
+  }
 }
 
 function localizeMenu(
