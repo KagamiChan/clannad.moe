@@ -278,7 +278,11 @@ async function checkUpgrade(browser: Browser, url: string) {
   const retiredAsset = entryAsset.replace(/\.js$/, '-previous.js')
   previous.immutable.push(retiredAsset)
   previous.guides.en.assets.push(retiredAsset)
-  const previousWorker = 'const config = ' + JSON.stringify(previous) + ';' + source.slice(firstLine)
+  const previousWorker = 'const config = ' + JSON.stringify(previous) + ';' +
+    source.slice(firstLine).replace('"revision":"', '"revision":"previous-')
+  let releaseInstall!: () => void
+  const installing = new Promise<void>(resolve => { releaseInstall = resolve })
+  let rollback = false
   const newVersion = (oldVersion[0] === '0' ? '1' : '0') + oldVersion.slice(1)
   let upgrading = false
   // A serving endpoint is required because Chromium fetches updates outside
@@ -289,6 +293,7 @@ async function checkUpgrade(browser: Browser, url: string) {
         response.writeHead(200, { 'Content-Type': 'text/javascript', 'Cache-Control': 'no-cache' })
         response.end(upgrading ? source.replace(oldVersion, newVersion) : previousWorker)
       } else {
+        if (rollback && request.url === '/offline.html') await installing
         if (request.url === retiredAsset && upgrading) {
           response.writeHead(404).end()
           return
@@ -317,7 +322,6 @@ async function checkUpgrade(browser: Browser, url: string) {
     await old.goto(entry)
     await old.waitForFunction(() => !!navigator.serviceWorker.controller)
     const oldCache = packagePrefix + oldVersion + ':visited:en'
-    const newCache = packagePrefix + newVersion + ':assets'
     await waitForWorkerState(() => old.evaluate(async ({ entry, oldCache }) =>
       !!await caches.match(entry, { cacheName: oldCache }), { entry, oldCache }), 'the first visit was cached')
     await context.setOffline(true)
@@ -347,10 +351,11 @@ async function checkUpgrade(browser: Browser, url: string) {
     const fresh = await context.newPage()
     const errors: string[] = []
     fresh.on('pageerror', error => errors.push(error.message))
-    await fresh.goto(origin + '/offline.html')
-    await waitForWorkerState(() => fresh.evaluate(async ({ oldCache, newCache }) => !!navigator.serviceWorker.controller &&
-      (await caches.has(newCache)) && !(await caches.has(oldCache)),
-    { oldCache, newCache }), 'the active upgrade purged previous visit history')
+    const shell = await fresh.goto(origin + '/offline.html')
+    assert.equal(shell?.headers()['x-test-build'], 'current', 'the updated shell replaces the old revision')
+    // Serwist creates the new runtime asset cache lazily, after the first chunk request.
+    await waitForWorkerState(() => fresh.evaluate(async oldCache => !!navigator.serviceWorker.controller &&
+      !(await caches.has(oldCache)), oldCache), 'the active upgrade purged previous visit history')
     const names = await fresh.evaluate(() => caches.keys())
     assert.ok(names.includes('unrelated-app-cache'))
     assert.ok(names.includes(english) && names.includes(japanese), 'both completed packs survived activation')
@@ -421,10 +426,15 @@ async function checkUpgrade(browser: Browser, url: string) {
 
     // Roll back the deployment to exercise explicit activation without closing the tab.
     upgrading = false
+    rollback = true
     await fresh.evaluate(async () => (await navigator.serviceWorker.ready).update())
+    await openCompanionTab(fresh, 'progress')
+    await available.waitFor()
+    assert.ok(await fresh.evaluate(async () => !!(await navigator.serviceWorker.ready).installing))
+    assert.equal(await fresh.getByRole('button', { name: 'Reload to update' }).count(), 0)
+    releaseInstall()
     await waitForWorkerState(() => fresh.evaluate(async () => !!(await navigator.serviceWorker.ready).waiting),
       'the rollback is waiting for user confirmation')
-    await openCompanionTab(fresh, 'progress')
     const stale = fresh.locator('.offline-guide[data-saved=true][data-offline-state=stale]')
     await stale.getByRole('button', { name: 'Clear offline cache' }).waitFor()
     await context.setOffline(true)
@@ -439,7 +449,7 @@ async function checkUpgrade(browser: Browser, url: string) {
     await fresh.evaluate(() => {
       const post = ServiceWorker.prototype.postMessage
       ServiceWorker.prototype.postMessage = function (message, transfer) {
-        if (message.type === 'activate') {
+        if (message.type === 'SKIP_WAITING') {
           ServiceWorker.prototype.postMessage = post
           return
         }
@@ -455,9 +465,10 @@ async function checkUpgrade(browser: Browser, url: string) {
     ])
     await openCompanionTab(fresh, 'progress')
     await fresh.locator('.offline-guide[data-saved=true][data-offline-state=available]').waitFor()
-    assert.equal(await fresh.evaluate(name => caches.has(name), newCache), false)
+    assert.equal(await fresh.evaluate(name => caches.has(name), currentVisits), false)
     assert.deepEqual(errors, [])
   } finally {
+    releaseInstall()
     await context.close()
     server.close()
   }

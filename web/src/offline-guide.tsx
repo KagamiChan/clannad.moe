@@ -5,7 +5,7 @@ import { useEffect, useRef, useState } from 'react'
 import { Download } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { LANG_KEY, m, type Lang } from './i18n'
-import { activateOfflineUpdate, activeOfflineWorker, checkOfflineUpdate, contactOfflineWorker } from './offline-client'
+import { activateOfflineUpdate, activeOfflineWorker, checkOfflineUpdate, contactOfflineWorker, watchOfflineUpdates } from './offline-client'
 
 type State = {
   savedAt: number | null
@@ -35,17 +35,8 @@ function OfflineStatus({ lang }: { lang: Lang }) {
       }
       const { savedAt } = response
       const failed = response.type === 'error'
-      if (response.reason === 'stale') {
-        setState({ status: navigator.onLine ? 'stale' : 'available', savedAt })
-        return
-      }
-      if (type === 'save' && failed) {
-        const update = navigator.onLine && await checkOfflineUpdate()
-        if (!cancelled) setState({ status: update && navigator.onLine ? 'stale' : 'error', savedAt })
-        return
-      }
       setState({ status: failed ? 'error' : 'available', savedAt })
-      if (type !== 'save' && navigator.onLine && !cancelled) {
+      if (navigator.onLine && !cancelled) {
         const update = await checkOfflineUpdate()
         if (update && navigator.onLine && !cancelled) setState({ status: 'stale', savedAt })
       }
@@ -82,13 +73,17 @@ function OfflineStatus({ lang }: { lang: Lang }) {
     void connect()
     window.addEventListener('offline', offline)
     window.addEventListener('online', connect)
-    navigator.serviceWorker?.addEventListener('controllerchange', connect)
+    const unwatch = watchOfflineUpdates(() => {
+      if (navigator.onLine) setState(old => old.status === 'available' || old.status === 'error'
+        ? { ...old, status: 'stale' }
+        : old)
+    }, connect)
     return () => {
       generation++
       window.removeEventListener('offline', offline)
       window.removeEventListener('online', connect)
       disconnect.current()
-      navigator.serviceWorker?.removeEventListener('controllerchange', connect)
+      unwatch?.()
     }
   }, [lang])
 

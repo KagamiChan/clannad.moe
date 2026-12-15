@@ -1,16 +1,28 @@
+import { Serwist } from '@serwist/window'
 import type { LangKey } from './language'
 
-let registration: Promise<ServiceWorkerRegistration> | undefined
-
-export async function activeOfflineWorker(): Promise<ServiceWorker | undefined> {
-  if (!import.meta.env.PROD || !('serviceWorker' in navigator)) return
-  const workers = navigator.serviceWorker
-  if (workers.controller) return workers.controller
-  registration ??= workers.register('/sw.js', { updateViaCache: 'none' }).catch(error => {
-    registration = undefined
+function registerWorker() {
+  const client = new Serwist('/sw.js', { updateViaCache: 'none' })
+  const registration = client.register({ immediate: true }).catch(error => {
+    offline = undefined
     throw error
   })
-  const registered = await registration
+  return { client, registration }
+}
+
+let offline: ReturnType<typeof registerWorker> | undefined
+
+function offlineClient() {
+  if (!import.meta.env.PROD || !('serviceWorker' in navigator)) return
+  return offline ??= registerWorker()
+}
+
+export async function activeOfflineWorker(): Promise<ServiceWorker | undefined> {
+  const service = offlineClient()
+  if (!service) return
+  const registered = await service.registration
+  if (!registered) return
+  if (navigator.serviceWorker.controller) return navigator.serviceWorker.controller
   if (registered.active) return registered.active
   const installing = registered.installing ?? registered.waiting
   if (!installing) throw new Error('The offline worker did not install')
@@ -20,7 +32,7 @@ export async function activeOfflineWorker(): Promise<ServiceWorker | undefined> 
         installing.removeEventListener('statechange', check)
         if (installing.state === 'activated') resolve(installing)
         else {
-          registration = undefined
+          offline = undefined
           reject(new Error('The offline worker did not activate'))
         }
       }
@@ -30,52 +42,60 @@ export async function activeOfflineWorker(): Promise<ServiceWorker | undefined> 
   })
 }
 
-async function offlineRegistration() {
-  return registration ?? navigator.serviceWorker.getRegistration()
+export function watchOfflineUpdates(waiting: () => void, controlling: () => void) {
+  const service = offlineClient()
+  if (!service) return
+  const { client } = service
+  client.addEventListener('waiting', waiting)
+  client.addEventListener('controlling', controlling)
+  return () => {
+    client.removeEventListener('waiting', waiting)
+    client.removeEventListener('controlling', controlling)
+  }
 }
 
 const updateTimeout = 5_000
 
 export async function checkOfflineUpdate() {
-  if (!navigator.onLine) return
-  const registered = await offlineRegistration().catch(() => undefined)
+  const service = offline
+  if (!service || !navigator.onLine) return
+  const registered = await service.registration.catch(() => undefined)
   if (!registered || !navigator.onLine) return
   if (!registered.waiting && !registered.installing) {
     let timer: ReturnType<typeof setTimeout>
     await Promise.race([
-      registered.update().catch(() => {}),
+      service.client.update().catch(() => {}),
       new Promise<void>(resolve => { timer = setTimeout(resolve, updateTimeout) }),
     ]).finally(() => clearTimeout(timer))
   }
-  if (navigator.onLine) return registered.waiting ?? registered.installing
+  if (navigator.onLine) return registered.waiting
 }
 
 export async function activateOfflineUpdate(): Promise<boolean> {
-  if (!navigator.onLine) return false
-  const registered = await offlineRegistration().catch(() => undefined)
-  if (!navigator.onLine) return false
-  const waiting = registered?.waiting
-  if (waiting) {
-    const activated = await new Promise<boolean>(resolve => {
-      const finish = (success: boolean) => {
-        clearTimeout(timer)
-        navigator.serviceWorker.removeEventListener('controllerchange', changed)
-        window.removeEventListener('offline', cancel)
-        resolve(success)
-      }
-      const changed = () => finish(true)
-      const cancel = () => finish(false)
-      const timer = setTimeout(cancel, updateTimeout)
-      navigator.serviceWorker.addEventListener('controllerchange', changed)
-      window.addEventListener('offline', cancel)
-      try {
-        waiting.postMessage({ type: 'activate' })
-      } catch {
-        cancel()
-      }
-    })
-    if (!activated || !navigator.onLine) return false
-  }
+  const service = offline
+  if (!service || !navigator.onLine) return false
+  const registered = await service.registration.catch(() => undefined)
+  if (!registered?.waiting || !navigator.onLine) return false
+  const { client } = service
+  const activated = await new Promise<boolean>(resolve => {
+    const finish = (success: boolean) => {
+      clearTimeout(timer)
+      client.removeEventListener('controlling', changed)
+      window.removeEventListener('offline', cancel)
+      resolve(success)
+    }
+    const changed = () => finish(true)
+    const cancel = () => finish(false)
+    const timer = setTimeout(cancel, updateTimeout)
+    client.addEventListener('controlling', changed)
+    window.addEventListener('offline', cancel)
+    try {
+      client.messageSkipWaiting()
+    } catch {
+      cancel()
+    }
+  })
+  if (!activated || !navigator.onLine) return false
   location.reload()
   return true
 }
