@@ -1248,20 +1248,24 @@ try {
     }
   }
 
-  for (const [chapter, id, entrance] of [
-    ['public/apr-21', 'apr21_0550', 'apr20_0250'],
-    ['after-story', 'after_story_1170', 'after_story_0810'],
-    ['public/apr-24', 'apr24_0190', 'apr23_0880'],
-    ['public/apr-18', 'apr18_0780', 'apr18_0470'],
-  ]) {
-    await page.goto(url + '/zh/guide/' + chapter + '?node=' + id)
+  const skipHeadings = { zh: '未触发原因', en: 'Why this can be skipped', ja: '未発生となる条件' }
+  const directLead = '未触发来源场景也会得到相同结果。'
+  for (const [lang, chapter, id, entrance, lead] of [
+    ['zh', 'public/apr-21', 'apr21_0550', 'apr20_0250', directLead],
+    ['zh', 'after-story', 'after_story_1170', 'after_story_0810', '仅在来源场景未触发时进入此分支。'],
+    ['zh', 'public/apr-24', 'apr24_0190', 'apr23_0880', directLead],
+    ['zh', 'public/apr-18', 'apr18_0780', 'apr18_0470', '未触发来源场景时也可能进入此分支。'],
+    ['en', 'public/apr-18', 'apr18_0780', 'apr18_0470', 'Skipping the source scene can also lead to this branch.'],
+    ['ja', 'public/apr-18', 'apr18_0780', 'apr18_0470', '参照先の場面が発生しなかった場合にも、この分岐に進むことがあります。'],
+  ] as const) {
+    await page.goto(url + '/' + lang + '/guide/' + chapter + '?node=' + id)
     const cause = page.locator('.drawer [data-skip-cause]')
-    assert.equal(await cause.locator('h3').innerText(), '未触发原因')
-    assert.match(await cause.locator('p').first().innerText(), id === 'after_story_1170' ? /^仅在/ : /也会/)
+    assert.equal(await cause.locator('h3').innerText(), skipHeadings[lang])
+    assert.equal(await cause.locator('p').first().innerText(), lead)
     assert.equal(await page.locator('.spoiler-btn').getAttribute('aria-pressed'), 'true')
     assert.doesNotMatch(await cause.innerText(), /汐|直幸|Ushio|Naoyuki/)
     assert.equal(await cause.locator('li a.token-ref').count(), 2)
-    if (id === 'apr18_0780') assert.match(await page.locator('.drawer').innerText(), /今后和谁一起吃午饭/)
+    if (lang === 'zh' && id === 'apr18_0780') assert.match(await page.locator('.drawer').innerText(), /今后和谁一起吃午饭/)
     await cause.locator('a[href$="node=' + entrance + '"]').click()
     await page.waitForURL('**?node=' + entrance)
     await page.locator('[data-node="' + entrance + '"].focused').waitFor()

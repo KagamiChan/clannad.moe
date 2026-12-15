@@ -324,7 +324,7 @@ function ConditionBranchDetail({ parent, source, ...props }: Props & { parent: G
   const sectionId = id && index?.get(id)?.sectionId
   const origin = source ?? (id && sectionId && { sectionId, nodeId: id })
   const items = id ? causes.causes[id].expr.items : undefined
-  const lead = props.node.skippedOnly ? m.ui_skip_only : m.ui_skip_also
+  const lead = props.node.skippedOnly ? m.ui_skip_only : !source ? m.ui_skip_formula : m.ui_skip_also
   return (
     <>
       {sourceLink(props, m.ui_detail_parent({}, locale), { sectionId: props.data.sectionId, nodeId: parent.id })}

@@ -71,7 +71,9 @@ The eyebrow contains only the type pill and chapter. Follow it with the masked t
 Only `ConditionBranchDetail` renders the skip card. An `untrigger` badge,
 `includesSkipped` or `skippedOnly` requires a cause. The first two allow a
 skipped scene alongside an ordinary result. The last requires a skipped
-scene. Show this distinction once above the paths. Resolve both links in
+scene. For a formula source, describe the result as possible because a
+different path can skip the same menu and lead to the opposite branch.
+Show this distinction once above the paths. Resolve both links in
 each row from the active node index and pass them through `ConditionRules`
 so Spoiler Shield applies to each title. Keep the explanation out of the
 parent condition, chart, chapter text and search index.
