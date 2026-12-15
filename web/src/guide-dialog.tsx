@@ -153,7 +153,7 @@ export function GuideIntro({ lang }: { lang: Lang }) {
   const locale = { locale: lang }
   const panel = useAtomValue(guidePanelAtom)
   return (
-    <article className="guide-intro min-h-0 flex-1 overflow-auto bg-[var(--bg-page)] text-sm leading-relaxed text-[var(--ink-secondary)]">
+    <article className="guide-intro relative min-h-0 flex-1 overflow-auto bg-[var(--bg-page)] text-sm leading-relaxed text-[var(--ink-secondary)]">
       <div className="mx-auto grid max-w-4xl gap-4 px-3 py-4 sm:gap-5 sm:px-8 sm:py-6">
         <IntroCard title={m.ui_intro_flow({}, locale)}>
           <p>{m.ui_intro_routes({}, locale)}</p>
