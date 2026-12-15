@@ -285,7 +285,7 @@ try {
   await page.getByRole('heading', { level: 1, name: 'Release timeline' }).waitFor()
   async function checkTimeline() {
     assert.deepEqual(await page.locator('.release-timeline ol').evaluateAll(lists =>
-      lists.map(list => list.querySelectorAll('time').length)), [24, 9])
+      lists.map(list => list.querySelectorAll('time').length)), [33])
     const offsets = await page.locator('.release-timeline li > span').evaluateAll(dots =>
       dots.map(dot => {
         const rail = dot.closest('ol')!

@@ -415,7 +415,7 @@
 
 .timeline-dot[data-category="pc"] { color: var(--accent-sky); }
 .timeline-dot[data-category="anime"] { color: var(--accent-sakura); }
-.release-timeline:lang(ja) h3 { line-break: strict; }
+.release-timeline:lang(ja) h2 { line-break: strict; }
 
 @media (max-width: 639px) {
   .site-prose-home > p:not([class]) {
