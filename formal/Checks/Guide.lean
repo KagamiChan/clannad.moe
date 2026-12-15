@@ -660,7 +660,8 @@ def successorTest (sections : Array Guide.Section) (table : Guide.Menus)
   discard <| IO.ofExcept (precedingChoice p c c.nodes["kotomi_0210"]! true (lookup))
   let publicChapter := (chapters.find? (·.sectionId == "public/apr-21")).get!
   let parent := c.nodes["apr21_0420"]!
-  discard <| IO.ofExcept (conditionEvidence p c publicChapter parent parent.conditionRef.get! {} (lookup))
+  let choices := childChoiceEvidence p c publicChapter parent lookup {}
+  discard <| IO.ofExcept (conditionEvidence p c publicChapter parent parent.conditionRef.get! choices lookup)
   let differences := missingObserved p c chapters db
   for f in differences do IO.println s!"{f.kind}: {f.id}"
   unless differences.isEmpty do throw (IO.userError "unexpected direct successors in route replay")

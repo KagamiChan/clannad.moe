@@ -4621,7 +4621,7 @@
   },
   "apr19_0030": {
     "sectionId": "public/apr-19",
-    "text": "Help"
+    "text": "Help her"
   },
   "apr19_0040": {
     "sectionId": "public/apr-19",
@@ -4741,7 +4741,7 @@
   },
   "apr19_0190": {
     "sectionId": "public/apr-19",
-    "text": "Go there to sleep"
+    "text": "Go sleep"
   },
   "apr19_0200": {
     "sectionId": "public/apr-19",
@@ -4753,7 +4753,7 @@
   },
   "apr19_0220": {
     "sectionId": "public/apr-19",
-    "text": "Leave"
+    "text": "Leave here"
   },
   "apr19_0230": {
     "sectionId": "public/apr-19",
@@ -4781,7 +4781,7 @@
   },
   "apr19_0290": {
     "sectionId": "public/apr-19",
-    "text": "Go there to sleep"
+    "text": "Go sleep"
   },
   "apr19_0300": {
     "sectionId": "public/apr-19",
@@ -5165,11 +5165,11 @@
   },
   "apr21_0220": {
     "sectionId": "public/apr-21",
-    "text": "Try to talk him out of it"
+    "text": "Have him stop it already"
   },
   "apr21_0230": {
     "sectionId": "public/apr-21",
-    "text": "Leave him alone"
+    "text": "Let him go"
   },
   "apr21_0240": {
     "sectionId": "public/apr-21",
@@ -5193,7 +5193,7 @@
   },
   "apr21_0550": {
     "sectionId": "public/apr-21",
-    "text": "I won’t come here again"
+    "text": "Don't come again"
   },
   "apr21_0560": {
     "sectionId": "public/apr-21",
@@ -5253,7 +5253,7 @@
   },
   "apr22_0070": {
     "sectionId": "public/apr-22",
-    "text": "Is that so?"
+    "text": "Is that so"
   },
   "apr22_0080": {
     "sectionId": "public/apr-22",
@@ -5289,7 +5289,7 @@
   },
   "apr22_0580": {
     "sectionId": "public/apr-22",
-    "text": "Try asking a little more"
+    "text": "Try pressing for details"
   },
   "apr22_0590": {
     "sectionId": "public/apr-22",
@@ -5345,7 +5345,7 @@
   },
   "apr22_0170": {
     "sectionId": "public/apr-22",
-    "text": "Leave him alone"
+    "text": "Do nothing"
   },
   "apr22_0180": {
     "sectionId": "public/apr-22",
@@ -5417,7 +5417,7 @@
   },
   "apr22_0350": {
     "sectionId": "public/apr-22",
-    "text": "Try asking a little more"
+    "text": "Try pressing for details"
   },
   "apr22_0360": {
     "sectionId": "public/apr-22",
@@ -6461,7 +6461,7 @@
   },
   "apr16_0190": {
     "sectionId": "public/apr-16",
-    "text": "I have no interest in that"
+    "text": "I'm not interested in this"
   },
   "apr16_0200": {
     "sectionId": "public/apr-16",
@@ -6589,7 +6589,7 @@
   },
   "apr17_0040": {
     "sectionId": "public/apr-17",
-    "text": "Don’t go"
+    "text": "Stay"
   },
   "apr17_0050": {
     "sectionId": "public/apr-17",
@@ -6821,7 +6821,7 @@
   },
   "apr18_0040": {
     "sectionId": "public/apr-18",
-    "text": "Leave him alone"
+    "text": "Do nothing"
   },
   "apr18_0050": {
     "sectionId": "public/apr-18",

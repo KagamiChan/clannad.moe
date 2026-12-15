@@ -25,6 +25,7 @@ import { searchLocales, type SearchDoc, type SearchIndex } from '../web/src/sear
 import { generateSearchIndexes, serializeSearchIndex, validateSearchAliases } from './generate-search.ts'
 import {
   checkManualRequiredFields,
+  checkMenuBranch,
   checkRouteRequiredFields,
   checkSectionRouteBadges,
   type Check,
@@ -957,10 +958,13 @@ test('walkthrough labels distinguish help and progress without obsolete arc labe
 })
 
 test('the Living Together bad ending quotes the exact live and historical menu choice', () => {
+  const section: NeutralSection = JSON.parse(fs.readFileSync('data/sections/after-story.json', 'utf8'))
+  const branch = section.nodes.find(node => node.id === 'after_story_1150')!
+  assert.deepEqual(branch.choiceRef, { sectionId: 'after-story', nodeId: 'after_story_0830' })
   for (const lang of searchLocales) {
     const { values } = readLocale<{ values: Record<string, string> }>(lang, 'sections/after-story.json')
-    const choice = values['node.after_story_1150.text']
-    assert.equal(choice, values['node.after_story_0830.text'])
+    assert.equal(values[branch.textId], undefined)
+    const choice = values['node.after_story_0830.text']
     const locale = languageFromPrefix(lang)
     assert.ok(locale)
     const note = getEndingMeta('after_story_1180', locale)?.spoilerNote
@@ -1059,4 +1063,15 @@ test('route badges distinguish direct options and assign each key only once per 
     assert.deepEqual(failures([badge], [badge]), [`all options of menu carry ${badge.effect}:misae`])
     assert.deepEqual(failures([enter, badge], []), ['duplicate route badge misae on a'])
   }
+})
+
+test('a menu condition answer still requires choiceRef when skipping is also allowed', () => {
+  const section: NeutralSection = JSON.parse(fs.readFileSync('data/sections/public/apr-16.json', 'utf8'))
+  const child = section.nodes.find(node => node.id === 'apr16_0130')!
+  assert.equal(child.includesSkipped, true)
+  assert.deepEqual(collect(check => checkMenuBranch(child, undefined, check)), [])
+  delete child.choiceRef
+  assert.deepEqual(collect(check => checkMenuBranch(child, 'Not interested', check)), [
+    'missing choiceRef on menu condition branch apr16_0130',
+  ])
 })

@@ -62,7 +62,11 @@
           "line": 199,
           "branch": true
         }
-      ]
+      ],
+      "choiceRef": {
+        "sectionId": "public/apr-17",
+        "nodeId": "apr17_0120"
+      }
     },
     {
       "id": "apr18_0040",
@@ -87,7 +91,12 @@
           "line": 199,
           "branch": false
         }
-      ]
+      ],
+      "choiceRef": {
+        "sectionId": "public/apr-17",
+        "nodeId": "apr17_0130"
+      },
+      "includesSkipped": true
     },
     {
       "id": "apr18_0050",
@@ -278,7 +287,11 @@
           "line": 349,
           "branch": true
         }
-      ]
+      ],
+      "choiceRef": {
+        "sectionId": "public/apr-15",
+        "nodeId": "apr15_0030"
+      }
     },
     {
       "id": "apr18_0130",
@@ -297,7 +310,11 @@
           "line": 349,
           "branch": false
         }
-      ]
+      ],
+      "choiceRef": {
+        "sectionId": "public/apr-15",
+        "nodeId": "apr15_0040"
+      }
     },
     {
       "id": "apr18_0140",
@@ -1021,7 +1038,11 @@
           "line": 581,
           "branch": true
         }
-      ]
+      ],
+      "choiceRef": {
+        "sectionId": "public/apr-18",
+        "nodeId": "apr18_0060"
+      }
     },
     {
       "id": "apr18_0660",
@@ -1051,7 +1072,12 @@
           "line": 581,
           "branch": false
         }
-      ]
+      ],
+      "choiceRef": {
+        "sectionId": "public/apr-18",
+        "nodeId": "apr18_0070"
+      },
+      "includesSkipped": true
     },
     {
       "id": "apr18_0670",
@@ -1262,7 +1288,11 @@
           },
           "branch": true
         }
-      ]
+      ],
+      "choiceRef": {
+        "sectionId": "public/apr-16",
+        "nodeId": "apr16_0420"
+      }
     },
     {
       "id": "apr18_0720",
@@ -1329,7 +1359,12 @@
           },
           "branch": false
         }
-      ]
+      ],
+      "choiceRef": {
+        "sectionId": "public/apr-16",
+        "nodeId": "apr16_0430"
+      },
+      "includesSkipped": true
     },
     {
       "id": "apr18_0730",
@@ -2000,7 +2035,11 @@
           "line": 1019,
           "branch": false
         }
-      ]
+      ],
+      "choiceRef": {
+        "sectionId": "public/apr-16",
+        "nodeId": "apr16_0420"
+      }
     },
     {
       "id": "apr18_0510",
@@ -2026,7 +2065,12 @@
           "line": 1019,
           "branch": true
         }
-      ]
+      ],
+      "choiceRef": {
+        "sectionId": "public/apr-16",
+        "nodeId": "apr16_0430"
+      },
+      "includesSkipped": true
     },
     {
       "id": "apr18_0520",

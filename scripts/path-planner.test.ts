@@ -231,12 +231,32 @@ test('repeated script menus retain separate in-game dates and rounds', () => {
   assert.deepEqual(pick('fuuko_1120'), ['fuuko_1110', 'fuuko_1120'])
 })
 
-test('conditionRef rejects a paraphrased branch that contradicts its earlier option', () => {
+test('choiceRef rejects a branch that contradicts its earlier option', () => {
   const positive = withTarget('apr17_0030')
   assert.equal(positive.plan('apr17_0030', [], { start: 'apr17_0020', current: { apr16_0200: 'apr16_0210' } }).status, 'reachable')
   const wrong = positive.plan('apr17_0030', [], { start: 'apr17_0020', current: { apr16_0200: 'apr16_0220' } })
   assert.equal(wrong.status, 'unavailable')
   assert.deepEqual(wrong.path, [])
+})
+
+test('history distinguishes the courtyard bypass and the two stages of the father visit', () => {
+  const courtyard = withTarget('apr15_0250')
+  const leave = (choice: string | null) => courtyard.plan('apr15_0250', [], {
+    start: 'apr15_0230', current: { apr15_0140: choice },
+  }).status
+  assert.equal(leave(null), 'reachable')
+  assert.equal(leave('apr15_0150'), 'reachable')
+  assert.equal(leave('apr15_0160'), 'unavailable')
+
+  const visit = (target: string, first: string | null, second: string | null) =>
+    withTarget(target).plan(target, unlocked, {
+      start: 'after_story_1140', current: { after_story_0790: first, after_story_0820: second },
+    }).status
+  assert.equal(visit('after_story_1150', 'after_story_0810', 'after_story_0830'), 'reachable')
+  assert.equal(visit('after_story_1160', 'after_story_0810', 'after_story_0840'), 'reachable')
+  assert.equal(visit('after_story_1150', 'after_story_0810', 'after_story_0840'), 'unavailable')
+  assert.equal(visit('after_story_1150', 'after_story_0800', null), 'unavailable')
+  assert.equal(visit('after_story_1170', 'after_story_0800', null), 'reachable')
 })
 
 test('unlessChoice and excludedChoices reject a shortcut even when the required option is present', () => {

@@ -792,7 +792,8 @@
           "branch": false,
           "conjunct": 2
         }
-      ]
+      ],
+      "skippedOnly": true
     },
     {
       "id": "gunfight_0390",

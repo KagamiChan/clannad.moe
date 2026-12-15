@@ -669,7 +669,11 @@
           "line": 142,
           "branch": true
         }
-      ]
+      ],
+      "choiceRef": {
+        "sectionId": "public/apr-18",
+        "nodeId": "apr18_0870"
+      }
     },
     {
       "id": "apr20_0260",
@@ -695,7 +699,12 @@
           "line": 142,
           "branch": false
         }
-      ]
+      ],
+      "choiceRef": {
+        "sectionId": "public/apr-18",
+        "nodeId": "apr18_0880"
+      },
+      "includesSkipped": true
     },
     {
       "id": "apr20_0270",

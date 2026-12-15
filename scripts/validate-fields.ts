@@ -105,3 +105,17 @@ export function checkSectionRouteBadges(
         `all options of ${menu.id} carry ${effect}:${key}`)
   }
 }
+
+// A not-triggered badge can also qualify an actual answer. Only a branch
+// devoted entirely to the skipped menu can omit the option reference.
+export function checkMenuBranch(
+  child: Pick<NeutralNode, 'id' | 'choiceRef' | 'skippedOnly'>,
+  label: string | undefined,
+  check: Check,
+) {
+  if (child.skippedOnly === true) {
+    check(!child.choiceRef, `skippedOnly conflicts with choiceRef on ${child.id}`)
+  } else if (label !== 'Yes' && label !== 'No') {
+    check(!!child.choiceRef, `missing choiceRef on menu condition branch ${child.id}`)
+  }
+}

@@ -925,7 +925,7 @@
   },
   "apr20_0640": {
     "sectionId": "public/apr-20",
-    "text": "三叉口"
+    "text": "三岔路口"
   },
   "apr20_0650": {
     "sectionId": "public/apr-20",
@@ -4621,11 +4621,11 @@
   },
   "apr19_0030": {
     "sectionId": "public/apr-19",
-    "text": "帮忙"
+    "text": "帮她一把"
   },
   "apr19_0040": {
     "sectionId": "public/apr-19",
-    "text": "甩开她的手"
+    "text": "挣脱离开"
   },
   "apr19_0050": {
     "sectionId": "public/apr-19",
@@ -4741,7 +4741,7 @@
   },
   "apr19_0190": {
     "sectionId": "public/apr-19",
-    "text": "去那里睡"
+    "text": "去睡一会儿"
   },
   "apr19_0200": {
     "sectionId": "public/apr-19",
@@ -4749,11 +4749,11 @@
   },
   "apr19_0210": {
     "sectionId": "public/apr-19",
-    "text": "再说几句话"
+    "text": "再聊一会儿"
   },
   "apr19_0220": {
     "sectionId": "public/apr-19",
-    "text": "离开"
+    "text": "转身离开"
   },
   "apr19_0230": {
     "sectionId": "public/apr-19",
@@ -4781,11 +4781,11 @@
   },
   "apr19_0290": {
     "sectionId": "public/apr-19",
-    "text": "去那里睡"
+    "text": "去睡一会儿"
   },
   "apr19_0300": {
     "sectionId": "public/apr-19",
-    "text": "下课后走进资料室的女孩"
+    "text": "下课后，走进资料室的女孩"
   },
   "apr19_0310": {
     "sectionId": "public/apr-19",
@@ -4913,11 +4913,11 @@
   },
   "apr20_0250": {
     "sectionId": "public/apr-20",
-    "text": "向她搭话"
+    "text": "上前搭话"
   },
   "apr20_0260": {
     "sectionId": "public/apr-20",
-    "text": "目送她离去"
+    "text": "目送离开"
   },
   "apr20_0270": {
     "sectionId": "public/apr-20",
@@ -4993,11 +4993,11 @@
   },
   "apr21_0280": {
     "sectionId": "public/apr-21",
-    "text": "再看一会儿"
+    "text": "再看一下"
   },
   "apr21_0290": {
     "sectionId": "public/apr-21",
-    "text": "离开"
+    "text": "转身离开"
   },
   "apr21_0300": {
     "sectionId": "public/apr-21",
@@ -5045,7 +5045,7 @@
   },
   "apr21_0420": {
     "sectionId": "public/apr-21",
-    "text": "上午，坂道上遇到呆望樱花中的智代"
+    "text": "上午，在坡道上遇见望着樱花发呆的智代"
   },
   "apr21_0430": {
     "sectionId": "public/apr-21",
@@ -5057,11 +5057,11 @@
   },
   "apr21_0450": {
     "sectionId": "public/apr-21",
-    "text": "打招呼"
+    "text": "上前搭话"
   },
   "apr21_0460": {
     "sectionId": "public/apr-21",
-    "text": "不理她"
+    "text": "无视"
   },
   "apr21_0470": {
     "sectionId": "public/apr-21",
@@ -5165,15 +5165,15 @@
   },
   "apr21_0220": {
     "sectionId": "public/apr-21",
-    "text": "劝他放弃"
+    "text": "劝他收手"
   },
   "apr21_0230": {
     "sectionId": "public/apr-21",
-    "text": "不去管他"
+    "text": "随他去吧"
   },
   "apr21_0240": {
     "sectionId": "public/apr-21",
-    "text": "坂道上遇到呆望樱花中的智代"
+    "text": "在坡道上遇见望着樱花发呆的智代"
   },
   "apr21_0250": {
     "sectionId": "public/apr-21",
@@ -5189,11 +5189,11 @@
   },
   "apr21_0540": {
     "sectionId": "public/apr-21",
-    "text": "问她还可以再来吗"
+    "text": "询问是否能再来这里"
   },
   "apr21_0550": {
     "sectionId": "public/apr-21",
-    "text": "不会再来了"
+    "text": "再也不来了"
   },
   "apr21_0560": {
     "sectionId": "public/apr-21",
@@ -5237,11 +5237,11 @@
   },
   "apr22_0030": {
     "sectionId": "public/apr-22",
-    "text": "赶去学生食堂"
+    "text": "抓紧去食堂"
   },
   "apr22_0040": {
     "sectionId": "public/apr-22",
-    "text": "看看窗外"
+    "text": "看一下窗外"
   },
   "apr22_0050": {
     "sectionId": "public/apr-22",
@@ -5249,11 +5249,11 @@
   },
   "apr22_0060": {
     "sectionId": "public/apr-22",
-    "text": "的确不错"
+    "text": "确实是"
   },
   "apr22_0070": {
     "sectionId": "public/apr-22",
-    "text": "是这样吗？"
+    "text": "是吗？"
   },
   "apr22_0080": {
     "sectionId": "public/apr-22",
@@ -5289,11 +5289,11 @@
   },
   "apr22_0580": {
     "sectionId": "public/apr-22",
-    "text": "试着追问下去"
+    "text": "刨根问底"
   },
   "apr22_0590": {
     "sectionId": "public/apr-22",
-    "text": "没什么好介意的"
+    "text": "不去多问"
   },
   "apr22_0600": {
     "sectionId": "public/apr-22",
@@ -5313,11 +5313,11 @@
   },
   "apr22_0640": {
     "sectionId": "public/apr-22",
-    "text": "不，不是这个意思"
+    "text": "不，我不是这个意思…"
   },
   "apr22_0650": {
     "sectionId": "public/apr-22",
-    "text": "添麻烦了"
+    "text": "很烦人"
   },
   "apr22_0660": {
     "sectionId": "public/apr-22",
@@ -5341,11 +5341,11 @@
   },
   "apr22_0160": {
     "sectionId": "public/apr-22",
-    "text": "跟着他去"
+    "text": "跟过去"
   },
   "apr22_0170": {
     "sectionId": "public/apr-22",
-    "text": "不去管他"
+    "text": "还是算了"
   },
   "apr22_0180": {
     "sectionId": "public/apr-22",
@@ -5381,11 +5381,11 @@
   },
   "apr22_0260": {
     "sectionId": "public/apr-22",
-    "text": "再看一会儿"
+    "text": "再看一下"
   },
   "apr22_0270": {
     "sectionId": "public/apr-22",
-    "text": "离开"
+    "text": "转身离开"
   },
   "apr22_0280": {
     "sectionId": "public/apr-22",
@@ -5417,11 +5417,11 @@
   },
   "apr22_0350": {
     "sectionId": "public/apr-22",
-    "text": "试着追问下去"
+    "text": "刨根问底"
   },
   "apr22_0360": {
     "sectionId": "public/apr-22",
-    "text": "没什么好介意的"
+    "text": "不去多问"
   },
   "apr22_0370": {
     "sectionId": "public/apr-22",
@@ -5493,11 +5493,11 @@
   },
   "apr22_0700": {
     "sectionId": "public/apr-22",
-    "text": "再看一会儿"
+    "text": "再看一下"
   },
   "apr22_0710": {
     "sectionId": "public/apr-22",
-    "text": "离开"
+    "text": "转身离开"
   },
   "apr22_0720": {
     "sectionId": "public/apr-22",
@@ -5845,7 +5845,7 @@
   },
   "apr15_0020": {
     "sectionId": "public/apr-15",
-    "text": "面对泪水打转的椋"
+    "text": "面对眼里噙着泪的椋"
   },
   "apr15_0030": {
     "sectionId": "public/apr-15",
@@ -5933,11 +5933,11 @@
   },
   "apr15_0240": {
     "sectionId": "public/apr-15",
-    "text": "再继续谈话"
+    "text": "继续听下去"
   },
   "apr15_0250": {
     "sectionId": "public/apr-15",
-    "text": "是时候离开了"
+    "text": "该走了"
   },
   "apr15_0260": {
     "sectionId": "public/apr-15",
@@ -6269,11 +6269,11 @@
   },
   "apr25_0090": {
     "sectionId": "public/apr-25",
-    "text": "再看一会儿"
+    "text": "再看一下"
   },
   "apr25_0100": {
     "sectionId": "public/apr-25",
-    "text": "离开"
+    "text": "转身离开"
   },
   "apr25_0110": {
     "sectionId": "public/apr-25",
@@ -6325,19 +6325,19 @@
   },
   "apr26_0070": {
     "sectionId": "public/apr-26",
-    "text": "再看一会儿"
+    "text": "再看一下"
   },
   "apr26_0080": {
     "sectionId": "public/apr-26",
-    "text": "离开"
+    "text": "转身离开"
   },
   "apr26_0090": {
     "sectionId": "public/apr-26",
-    "text": "再看一会儿"
+    "text": "再看一下"
   },
   "apr26_0100": {
     "sectionId": "public/apr-26",
-    "text": "离开"
+    "text": "转身离开"
   },
   "apr26_0110": {
     "sectionId": "public/apr-26",
@@ -6397,11 +6397,11 @@
   },
   "apr16_0030": {
     "sectionId": "public/apr-16",
-    "text": "道歉"
+    "text": "道个歉吧"
   },
   "apr16_0040": {
     "sectionId": "public/apr-16",
-    "text": "无视"
+    "text": "不当回事"
   },
   "apr16_0050": {
     "sectionId": "public/apr-16",
@@ -6433,7 +6433,7 @@
   },
   "apr16_0120": {
     "sectionId": "public/apr-16",
-    "text": "在意"
+    "text": "很在意"
   },
   "apr16_0130": {
     "sectionId": "public/apr-16",
@@ -6457,11 +6457,11 @@
   },
   "apr16_0180": {
     "sectionId": "public/apr-16",
-    "text": "我对此也颇感兴趣"
+    "text": "兴趣十足"
   },
   "apr16_0190": {
     "sectionId": "public/apr-16",
-    "text": "我对此毫无兴趣"
+    "text": "毫无兴趣"
   },
   "apr16_0200": {
     "sectionId": "public/apr-16",
@@ -6481,11 +6481,11 @@
   },
   "apr16_0240": {
     "sectionId": "public/apr-16",
-    "text": "认认真真上课"
+    "text": "上课"
   },
   "apr16_0250": {
     "sectionId": "public/apr-16",
-    "text": "逃课"
+    "text": "翘课"
   },
   "apr16_0260": {
     "sectionId": "public/apr-16",
@@ -6517,7 +6517,7 @@
   },
   "apr16_0330": {
     "sectionId": "public/apr-16",
-    "text": "在意"
+    "text": "很在意"
   },
   "apr16_0340": {
     "sectionId": "public/apr-16",
@@ -6529,11 +6529,11 @@
   },
   "apr16_0360": {
     "sectionId": "public/apr-16",
-    "text": "道歉"
+    "text": "道个歉吧"
   },
   "apr16_0370": {
     "sectionId": "public/apr-16",
-    "text": "无视"
+    "text": "不当回事"
   },
   "apr16_0380": {
     "sectionId": "public/apr-16",
@@ -6585,7 +6585,7 @@
   },
   "apr17_0030": {
     "sectionId": "public/apr-17",
-    "text": "去"
+    "text": "跟着去"
   },
   "apr17_0040": {
     "sectionId": "public/apr-17",
@@ -6657,11 +6657,11 @@
   },
   "apr17_0210": {
     "sectionId": "public/apr-17",
-    "text": "无视"
+    "text": "不当回事"
   },
   "apr17_0220": {
     "sectionId": "public/apr-17",
-    "text": "道歉"
+    "text": "道个歉吧"
   },
   "apr17_0230": {
     "sectionId": "public/apr-17",
@@ -6697,7 +6697,7 @@
   },
   "apr17_0310": {
     "sectionId": "public/apr-17",
-    "text": "让她一个人做"
+    "text": "让她自己解决"
   },
   "apr17_0320": {
     "sectionId": "public/apr-17",
@@ -6817,11 +6817,11 @@
   },
   "apr18_0030": {
     "sectionId": "public/apr-18",
-    "text": "跟着他去"
+    "text": "跟过去"
   },
   "apr18_0040": {
     "sectionId": "public/apr-18",
-    "text": "不去管他"
+    "text": "还是算了"
   },
   "apr18_0050": {
     "sectionId": "public/apr-18",
@@ -6853,11 +6853,11 @@
   },
   "apr18_0120": {
     "sectionId": "public/apr-18",
-    "text": "道歉"
+    "text": "道个歉吧"
   },
   "apr18_0130": {
     "sectionId": "public/apr-18",
-    "text": "无视"
+    "text": "不当回事"
   },
   "apr18_0140": {
     "sectionId": "public/apr-18",
@@ -6981,7 +6981,7 @@
   },
   "apr18_0720": {
     "sectionId": "public/apr-18",
-    "text": "让她一个人做"
+    "text": "让她自己解决"
   },
   "apr18_0730": {
     "sectionId": "public/apr-18",
@@ -7113,7 +7113,7 @@
   },
   "apr18_0510": {
     "sectionId": "public/apr-18",
-    "text": "让她一个人做"
+    "text": "让她自己解决"
   },
   "apr18_0520": {
     "sectionId": "public/apr-18",

@@ -4,7 +4,7 @@
   "sectionId": "public/apr-15",
   "values": {
     "node.apr15_0010.text": "4月15日",
-    "node.apr15_0020.text": "面对泪水打转的椋",
+    "node.apr15_0020.text": "面对眼里噙着泪的椋",
     "node.apr15_0020.comment.summary": "早晨，心情不爽的朋也对前来发通知并作善意提醒的班长藤林椋说了过分的话……",
     "node.apr15_0020.comment.caution": "在CLANNAD中，选择分支每个选项都会对日后剧情的内容产生不同的影响，但不一定都改变剧情的走向。",
     "node.apr15_0020.comment.eventNote": "椋成为3对3篮球赛候选",
@@ -48,8 +48,6 @@
     "node.apr15_0230.comment.summary": "",
     "node.apr15_0230.comment.caution": "首次条件分支。按已进入的路线或指定日期的选择判断。\n对照各选项旁的标记，沿符合条件的箭头前进。",
     "node.apr15_0230.comment.eventNote": "",
-    "node.apr15_0240.text": "再继续谈话",
-    "node.apr15_0250.text": "是时候离开了",
     "node.apr15_0260.text": "回想起中午庭院中的女生",
     "node.apr15_0260.comment.summary": "",
     "node.apr15_0260.comment.caution": "",

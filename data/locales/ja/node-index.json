@@ -4621,11 +4621,11 @@
   },
   "apr19_0030": {
     "sectionId": "public/apr-19",
-    "text": "手伝う"
+    "text": "助ける"
   },
   "apr19_0040": {
     "sectionId": "public/apr-19",
-    "text": "手を振りほどく"
+    "text": "腕を振りほどく"
   },
   "apr19_0050": {
     "sectionId": "public/apr-19",
@@ -4741,7 +4741,7 @@
   },
   "apr19_0190": {
     "sectionId": "public/apr-19",
-    "text": "そこに寝に行く"
+    "text": "寝にいく"
   },
   "apr19_0200": {
     "sectionId": "public/apr-19",
@@ -4781,7 +4781,7 @@
   },
   "apr19_0290": {
     "sectionId": "public/apr-19",
-    "text": "そこに寝に行く"
+    "text": "寝にいく"
   },
   "apr19_0300": {
     "sectionId": "public/apr-19",
@@ -5165,7 +5165,7 @@
   },
   "apr21_0220": {
     "sectionId": "public/apr-21",
-    "text": "あきらめるよう説得する"
+    "text": "もう、やめさせる"
   },
   "apr21_0230": {
     "sectionId": "public/apr-21",
@@ -5193,7 +5193,7 @@
   },
   "apr21_0550": {
     "sectionId": "public/apr-21",
-    "text": "もうここには来ない"
+    "text": "もう来ない"
   },
   "apr21_0560": {
     "sectionId": "public/apr-21",
@@ -5237,7 +5237,7 @@
   },
   "apr22_0030": {
     "sectionId": "public/apr-22",
-    "text": "学生食堂へ急ぐ"
+    "text": "急いで学食へ"
   },
   "apr22_0040": {
     "sectionId": "public/apr-22",
@@ -5253,7 +5253,7 @@
   },
   "apr22_0070": {
     "sectionId": "public/apr-22",
-    "text": "そうかな？"
+    "text": "そうか？"
   },
   "apr22_0080": {
     "sectionId": "public/apr-22",
@@ -5289,7 +5289,7 @@
   },
   "apr22_0580": {
     "sectionId": "public/apr-22",
-    "text": "もう少し聞いてみる"
+    "text": "追求してみる"
   },
   "apr22_0590": {
     "sectionId": "public/apr-22",
@@ -5417,7 +5417,7 @@
   },
   "apr22_0350": {
     "sectionId": "public/apr-22",
-    "text": "もう少し聞いてみる"
+    "text": "追求してみる"
   },
   "apr22_0360": {
     "sectionId": "public/apr-22",
@@ -6401,7 +6401,7 @@
   },
   "apr16_0040": {
     "sectionId": "public/apr-16",
-    "text": "無視する"
+    "text": "ムシする"
   },
   "apr16_0050": {
     "sectionId": "public/apr-16",
@@ -6461,7 +6461,7 @@
   },
   "apr16_0190": {
     "sectionId": "public/apr-16",
-    "text": "まったく興味がない"
+    "text": "興味なし"
   },
   "apr16_0200": {
     "sectionId": "public/apr-16",
@@ -6533,7 +6533,7 @@
   },
   "apr16_0370": {
     "sectionId": "public/apr-16",
-    "text": "無視する"
+    "text": "ムシする"
   },
   "apr16_0380": {
     "sectionId": "public/apr-16",
@@ -6657,7 +6657,7 @@
   },
   "apr17_0210": {
     "sectionId": "public/apr-17",
-    "text": "無視する"
+    "text": "ムシする"
   },
   "apr17_0220": {
     "sectionId": "public/apr-17",
@@ -6857,7 +6857,7 @@
   },
   "apr18_0130": {
     "sectionId": "public/apr-18",
-    "text": "無視する"
+    "text": "ムシする"
   },
   "apr18_0140": {
     "sectionId": "public/apr-18",

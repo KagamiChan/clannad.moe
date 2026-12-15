@@ -9,7 +9,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { createHash } from 'node:crypto'
 import type { Manifest, NeutralComment, NeutralNode, NeutralSection } from '../web/src/types.ts'
-import { checkManualRequiredFields, checkRouteRequiredFields, checkSectionRouteBadges } from './validate-fields.ts'
+import { checkManualRequiredFields, checkMenuBranch, checkRouteRequiredFields, checkSectionRouteBadges } from './validate-fields.ts'
 
 interface ValidateJump {
   target?: { sectionId: string; nodeId: string }
@@ -915,6 +915,15 @@ if (localePresent) {
     nodeIndices[lang] = fs.existsSync(path.join(ROOT, file))
       ? readJson<Record<string, { sectionId: string; text: string }>>(file)
       : {}
+  }
+  for (const section of sections.values()) {
+    for (const edge of section.edges) {
+      const parent = nodeIndex.get(edge.from)?.node
+      if (parent?.kind !== 'condition' || !parent.conditionRef) continue
+      if (nodeIndex.get(parent.conditionRef.nodeId)?.node.kind !== 'selection') continue
+      const child = nodeIndex.get(edge.to)?.node
+      if (child) checkMenuBranch(child, values.en[child.textId], check)
+    }
   }
   // Optional comment titles: omit the key only when every locale repeats the
   // owning card label; a retained titleId must genuinely differ somewhere.
