@@ -12,7 +12,7 @@ import { cn } from '@/lib/utils'
 import { sectionTitle, m, routeLabel, type Lang } from './i18n'
 import { countSchoolClears } from './progress'
 import { maskNodeTitle } from './ending-meta'
-import { ProgressTab } from './progress-panel'
+import { ProgressTab, saveImportNote } from './progress-panel'
 import type { CompanionModel, PlannerControls, ProgressControls, SaveControls } from './companion-model'
 import type { TargetGroup } from './planner-domain'
 import { droppedSaves } from './save-files'
@@ -149,7 +149,7 @@ export function CompanionTabs({
     >
       {dragging && tab === 'plan' && (
         <Alert variant="warm" className="sticky top-0 z-10">
-          {m.ui_save_import_hint({}, locale)} {m.ui_save_import_merge_note({}, locale)}
+          {m.ui_save_import_hint({}, locale)} {saveImportNote(lang, spoilerShield)}
         </Alert>
       )}
       {!(chosen && tab === 'plan') && (
@@ -243,7 +243,7 @@ export function CompanionTabs({
         )}
       </TabsContent>
       <TabsContent value="progress" className="progress-panel flex min-w-0 flex-col gap-4">
-        <ProgressTab model={model} save={save} dragging={dragging} />
+        <ProgressTab model={model} save={save} dragging={dragging} spoilerShield={spoilerShield} />
       </TabsContent>
     </Tabs>
   )

@@ -154,6 +154,7 @@ export function Chart({
   overlay?: PathOverlay
 }) {
   const keyboardHintId = useId()
+  const [fitMode, setFitMode] = useState<'full' | 'width'>('full')
   const [fitZoom, setFitZoom] = useState<number | null>(null)
   const effectiveZoom = embedded ? 1 : (fitZoom ?? zoom)
   useLayoutEffect(() => setFitZoom(null), [data.sectionId])
@@ -240,6 +241,11 @@ export function Chart({
       return (a.layer ?? 0) - (b.layer ?? 0) || (a.order ?? 0) - (b.order ?? 0) || a.y - b.y || a.x - b.x
     })
   }, [layout])
+  const dates = useMemo(() => {
+    const cards = new Map(data.nodes.filter(node => node.kind === 'date' && node.dateRole !== 'exit')
+      .map(node => [node.id, textOf(node)]))
+    return readingOrder.filter(id => cards.has(id)).map(id => ({ id, label: cards.get(id)! }))
+  }, [data, readingOrder, textOf])
   const firstNode = readingOrder[0]
   const initialNode = layout?.nodes[focus] ? focus : firstNode
   const [activeNodeId, setActiveNodeId] = useState(initialNode)
@@ -330,6 +336,7 @@ export function Chart({
       const top = (element.scrollTop - CANVAS_TOP) / effectiveZoom
       const width = element.clientWidth / effectiveZoom
       const height = visibleHeight(element) / effectiveZoom
+      setFitMode((element.clientHeight - 48) / layout.height >= 0.45 ? 'full' : 'width')
       const x0 = Math.max(0, left)
       const y0 = Math.max(0, top)
       const x1 = Math.min(layout.width, left + width)
@@ -363,19 +370,19 @@ export function Chart({
     if (!element || !layout) return
     const widthFit = Math.min((element.clientWidth - 56) / layout.width, 1)
     const heightFit = Math.min((element.clientHeight - 48) / layout.height, 1)
-    const next = heightFit >= 0.45 ? Math.min(widthFit, heightFit) : Math.max(widthFit, 0.35)
+    const next = fitMode === 'full' ? Math.min(widthFit, heightFit) : Math.max(widthFit, 0.35)
     anchorZoom(next)
     setFitZoom(next)
   }
 
-  function centerChart(graphX: number, graphY: number) {
+  function centerChart(graphX: number, graphY: number, behavior: ScrollBehavior = 'auto') {
     const element = pane.current
     if (!element || !layout) return
     cancelFocus()
     element.scrollTo({
       left: graphX * effectiveZoom + canvasLeft(element, layout.width, effectiveZoom) - element.clientWidth / 2,
       top: graphY * effectiveZoom + CANVAS_TOP - visibleHeight(element) / 2,
-      behavior: 'auto',
+      behavior,
     })
   }
 
@@ -558,6 +565,12 @@ export function Chart({
       {!embedded && (
         <>
           <ChartZoomControls lang={lang} zoom={effectiveZoom} changeZoom={changeZoom} onFit={fitChart}
+            fitMode={fitMode} dates={dates} onDate={id => {
+              const node = layout.nodes[id]
+              setActiveNodeId(id)
+              centerChart(node.x + node.width / 2, node.y + node.height / 2,
+                matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth')
+            }}
             showMap={showMap} setShowMap={setShowMap} />
           <ChartMinimap lang={lang} layout={layout} focus={focus} view={view} showMap={showMap}
             pane={pane} cancelFocus={cancelFocus} onCenter={centerChart} />

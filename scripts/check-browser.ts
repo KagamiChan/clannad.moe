@@ -33,6 +33,60 @@ function assertWordingInOrder(markdown: string, phrases: string[]) {
   }
 }
 
+async function checkPlayerNavigation(browser: Browser, url: string) {
+  const viewport = { width: 390, height: 844 }
+  for (const lang of ['zh', 'en', 'ja']) {
+    const page = await browser.newPage({ viewport, reducedMotion: 'reduce' })
+    await page.goto(url + '/' + lang + '/guide/intro')
+    const shield = page.locator('.spoiler-btn')
+    const panel = page.locator('.companion-panel')
+    const warning = panel.locator('[data-save-warning]')
+    for (const enabled of [true, false]) {
+      if (!enabled) await shield.click()
+      assert.equal(await shield.getAttribute('aria-pressed'), String(enabled))
+      await page.locator('.companion-btn').click()
+      await panel.locator('[data-companion-tab=progress]').click()
+      await warning.waitFor()
+      if (enabled) {
+        assert.doesNotMatch(await panel.innerText(), /汐|Ushio|直幸|Naoyuki/)
+        assert.match(await warning.innerText(), /隐藏结局|Hidden Ending|隠しエンド/)
+      } else {
+        assert.match(await warning.innerText(), lang === 'en' ? /Ushio/ : /汐/)
+      }
+      await page.keyboard.press('Escape')
+      await panel.waitFor({ state: 'hidden' })
+    }
+    await page.close()
+  }
+  const page = await browser.newPage({ viewport, reducedMotion: 'reduce' })
+  await page.goto(url + '/zh/guide/intro')
+  await page.locator('button.search').click()
+  await page.locator('input[role=combobox]').fill('智代线')
+  const first = page.locator('.results [role=option]').first()
+  assert.match(await first.innerText(), /坂上智代/)
+  await first.click()
+  await page.waitForURL(url + '/zh/guide/tomoyo')
+  for (const size of [viewport, { width: 1360, height: 920 }]) {
+    await page.setViewportSize(size)
+    await page.locator('.zoom-fit').filter({ hasText: '适宽' }).waitFor()
+    const dates = page.getByLabel('跳转到日期', { exact: true })
+    await dates.selectOption({ label: '5月11日' })
+    await page.waitForFunction(() => {
+      const pane = document.querySelector('.viewport')!.getBoundingClientRect()
+      const card = document.querySelector('[data-node=tomoyo_0480]')!.getBoundingClientRect()
+      return card.top >= pane.top && card.bottom <= pane.bottom && card.left >= pane.left && card.right <= pane.right
+    })
+    await page.reload()
+  }
+  await page.goto(url + '/zh/guide/public/apr-24?node=apr24_0800')
+  const drawer = page.locator('.drawer')
+  assert.match(await drawer.locator('li[aria-current=true]').innerText(), /抱住她/)
+  assert.match(await drawer.innerText(), /风子 True Ending/)
+  await drawer.getByRole('button', { name: /朋也面对哭泣的渚/ }).click()
+  await page.waitForURL('**/apr-24?node=apr24_0780')
+  await page.close()
+}
+
 async function checkCompanionProgress(browser: Browser, url: string) {
   const page = await browser.newPage({ viewport: { width: 1360, height: 920 }, reducedMotion: 'reduce' })
   const panel = page.locator('.companion-panel')
@@ -232,14 +286,16 @@ try {
   const reset = mobileZoom.getByRole('button', { name: /^\d+% — Reset zoom to 100%$/ })
   await reset.waitFor()
   assert.equal(await reset.innerText(), '100%')
-  assert.ok(await mobileZoom.locator('.zoom').evaluate(bar => {
+  const checkZoomBar = async () => assert.ok(await mobileZoom.locator('.zoom').evaluate(bar => {
     const bounds = bar.getBoundingClientRect()
     return bounds.left >= 0 && bounds.right <= innerWidth && bar.scrollWidth <= bar.clientWidth &&
-      [...bar.querySelectorAll('button')].every(button => {
+      [...bar.querySelectorAll('button, select')].every(button => {
         const rect = button.getBoundingClientRect()
         return rect.height >= 36 && rect.width >= 36 && rect.top >= bounds.top && rect.bottom <= bounds.bottom
       })
   }), 'Mobile zoom controls fit the viewport with comfortable touch targets')
+  await checkZoomBar()
+  assert.equal(await mobileZoom.locator('.zoom select').count(), 0)
   const storedZoom = () => mobileZoom.evaluate(() => localStorage.getItem('clannad:zoom'))
   const manualZoom = await storedZoom()
   await mobileZoom.locator('.zoom-fit').click()
@@ -253,8 +309,15 @@ try {
   await mobileZoom.locator('.zoom-fit').click()
   assert.equal(await mobileZoom.locator('.viewport').evaluate(el => el.scrollWidth - el.clientWidth), 0,
     'Width-limited Fit includes both chart margins')
+  await mobileZoom.setViewportSize({ width: 320, height: 568 })
+  for (const lang of ['zh', 'en', 'ja']) {
+    await mobileZoom.goto(url + '/' + lang + '/guide/tomoyo')
+    await mobileZoom.locator('.zoom select').waitFor()
+    await checkZoomBar()
+  }
   await mobileZoom.close()
 
+  await checkPlayerNavigation(browser, url)
   await checkCompanionProgress(browser, url)
   const page = await browser.newPage({
     viewport: { width: 1440, height: 900 },
@@ -558,7 +621,7 @@ try {
   await page.goto(url + '/zh/guide/public/apr-20')
   await page.locator('.node').first().waitFor()
   assert.equal(await page.locator('.tools > :not(.chapter-reading)').count(), 0)
-  await page.getByRole('button', { name: '全图', exact: true }).click()
+  await page.getByRole('button', { name: '适宽', exact: true }).click()
   await page.screenshot({ path: path.join(os.tmpdir(), 'cvg-ssr-chart.png') })
 
   // Search: case-insensitive, multi-term, cap and empty state.
@@ -980,9 +1043,11 @@ try {
   }
   await enSearch.fill('Fuko')
   const titles = page.locator('.results .result-text')
-  const rankedFirst = await titles.first().innerText()
+  assert.equal(await titles.first().innerText(), 'Fuko Ibuki')
+  const rankedFirst = await titles.nth(1).innerText()
   await page.getByLabel('Sort results').selectOption('story')
-  assert.notEqual(await titles.first().innerText(), rankedFirst)
+  assert.equal(await titles.first().innerText(), 'Fuko Ibuki')
+  assert.notEqual(await titles.nth(1).innerText(), rankedFirst)
   await page.getByLabel('Sort results').selectOption('relevance')
   await page.getByRole('button', { name: 'Group by route' }).click()
   assert.ok(await page.locator('.result-group').count() > 1)
@@ -1465,13 +1530,13 @@ try {
   assert.equal(mobile.brandColor, 'rgb(27, 43, 58)', 'Deep twilight-slate brand ink')
   assert.ok(mobile.searchWidth > 200, 'Mobile search trigger must be usable')
   assert.ok(mobile.skip.top < 0, 'Skip link stays out of the layout until focused')
-  assert.equal(mobile.zoomFit, '全图')
+  assert.equal(mobile.zoomFit, '适宽')
   await page.locator('.skip-link').focus()
   await page.waitForTimeout(100)
   const skipBox = await page.locator('.skip-link').boundingBox()
   assert.ok(skipBox && skipBox.y >= 0, 'Skip link shows on focus')
   await setLang('en')
-  assert.equal(await page.locator('.zoom button').last().innerText(), 'Fit')
+  assert.equal(await page.locator('.zoom button').last().innerText(), 'Fit width')
   assert.ok((await page.evaluate(() => document.documentElement.scrollWidth)) <= 320)
   await page.locator('button.search').click()
   await page.getByRole('combobox', { name: 'Search the guide' }).fill('massage her nose')
