@@ -34,6 +34,12 @@ function OfflineStatus({ lang }: { lang: Lang }) {
         return
       }
       const { savedAt } = response
+      if (response.reason === 'stale') {
+        // HTML can change before the new worker finishes installing.
+        setState({ status: navigator.onLine ? 'stale' : 'available', savedAt })
+        void checkOfflineUpdate()
+        return
+      }
       const failed = response.type === 'error'
       setState({ status: failed ? 'error' : 'available', savedAt })
       if (navigator.onLine && !cancelled) {

@@ -75,7 +75,11 @@ export async function activateOfflineUpdate(): Promise<boolean> {
   const service = offline
   if (!service || !navigator.onLine) return false
   const registered = await service.registration.catch(() => undefined)
-  if (!registered?.waiting || !navigator.onLine) return false
+  if (!navigator.onLine) return false
+  if (!registered?.waiting) {
+    location.reload()
+    return true
+  }
   const { client } = service
   const activated = await new Promise<boolean>(resolve => {
     const finish = (success: boolean) => {

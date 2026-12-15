@@ -283,6 +283,7 @@ async function checkUpgrade(browser: Browser, url: string) {
   let releaseInstall!: () => void
   const installing = new Promise<void>(resolve => { releaseInstall = resolve })
   let rollback = false
+  let staleHtml = false
   const newVersion = (oldVersion[0] === '0' ? '1' : '0') + oldVersion.slice(1)
   let upgrading = false
   // A serving endpoint is required because Chromium fetches updates outside
@@ -293,6 +294,11 @@ async function checkUpgrade(browser: Browser, url: string) {
         response.writeHead(200, { 'Content-Type': 'text/javascript', 'Cache-Control': 'no-cache' })
         response.end(upgrading ? source.replace(oldVersion, newVersion) : previousWorker)
       } else {
+        if (staleHtml && request.url === '/en/guide/' + start) {
+          response.writeHead(200, { 'Content-Type': 'text/html' })
+          response.end('<script src="/assets/next-build.js"></script>')
+          return
+        }
         if (rollback && request.url === '/offline.html') await installing
         if (request.url === retiredAsset && upgrading) {
           response.writeHead(404).end()
@@ -422,7 +428,19 @@ async function checkUpgrade(browser: Browser, url: string) {
     await fresh.locator('body[data-update-started=true]').waitFor()
     const available = fresh.locator('.offline-guide[data-saved=true][data-offline-state=available]')
     await available.getByRole('button', { name: 'Clear offline cache' }).waitFor({ timeout: 2_000 })
-    await fresh.locator('.drawer .close').click()
+
+    // HTML may change before a new worker is available. A reload must still work.
+    staleHtml = true
+    await available.getByRole('button', { name: 'Refresh download' }).click()
+    const stale = fresh.locator('.offline-guide[data-saved=true][data-offline-state=stale]')
+    await stale.waitFor()
+    assert.equal(await fresh.evaluate(async () => !!(await navigator.serviceWorker.ready).waiting), false)
+    staleHtml = false
+    await Promise.all([
+      fresh.waitForEvent('load'),
+      stale.getByRole('button', { name: 'Reload to update' }).click(),
+    ])
+    await fresh.locator('.node.focused[data-node=fuuko_0090]').waitFor()
 
     // Roll back the deployment to exercise explicit activation without closing the tab.
     upgrading = false
@@ -435,7 +453,6 @@ async function checkUpgrade(browser: Browser, url: string) {
     releaseInstall()
     await waitForWorkerState(() => fresh.evaluate(async () => !!(await navigator.serviceWorker.ready).waiting),
       'the rollback is waiting for user confirmation')
-    const stale = fresh.locator('.offline-guide[data-saved=true][data-offline-state=stale]')
     await stale.getByRole('button', { name: 'Clear offline cache' }).waitFor()
     await context.setOffline(true)
     await available.getByRole('button', { name: 'Refresh download' }).waitFor()
