@@ -275,7 +275,11 @@
           "line": 169,
           "branch": true
         }
-      ]
+      ],
+      "choiceRef": {
+        "sectionId": "public/apr-18",
+        "nodeId": "apr18_0350"
+      }
     },
     {
       "id": "apr21_0290",
@@ -294,7 +298,12 @@
           "line": 169,
           "branch": false
         }
-      ]
+      ],
+      "choiceRef": {
+        "sectionId": "public/apr-18",
+        "nodeId": "apr18_0340"
+      },
+      "includesSkipped": true
     },
     {
       "id": "apr21_0300",
@@ -607,7 +616,11 @@
           "line": 276,
           "branch": true
         }
-      ]
+      ],
+      "choiceRef": {
+        "sectionId": "public/apr-21",
+        "nodeId": "apr21_0250"
+      }
     },
     {
       "id": "apr21_0460",
@@ -632,7 +645,12 @@
           "line": 276,
           "branch": false
         }
-      ]
+      ],
+      "choiceRef": {
+        "sectionId": "public/apr-21",
+        "nodeId": "apr21_0260"
+      },
+      "includesSkipped": true
     },
     {
       "id": "apr21_0470",
@@ -1154,7 +1172,11 @@
           },
           "branch": false
         }
-      ]
+      ],
+      "choiceRef": {
+        "sectionId": "public/apr-19",
+        "nodeId": "apr19_0060"
+      }
     },
     {
       "id": "apr21_0230",
@@ -1200,7 +1222,12 @@
           },
           "branch": true
         }
-      ]
+      ],
+      "choiceRef": {
+        "sectionId": "public/apr-19",
+        "nodeId": "apr19_0070"
+      },
+      "includesSkipped": true
     },
     {
       "id": "apr21_0240",
@@ -1294,7 +1321,11 @@
           "line": 495,
           "branch": false
         }
-      ]
+      ],
+      "choiceRef": {
+        "sectionId": "public/apr-20",
+        "nodeId": "apr20_0290"
+      }
     },
     {
       "id": "apr21_0550",
@@ -1320,7 +1351,12 @@
           "line": 495,
           "branch": true
         }
-      ]
+      ],
+      "choiceRef": {
+        "sectionId": "public/apr-20",
+        "nodeId": "apr20_0300"
+      },
+      "includesSkipped": true
     },
     {
       "id": "apr21_0560",

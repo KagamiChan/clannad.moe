@@ -760,7 +760,8 @@
           "sectionId": "public/apr-21",
           "nodeId": "apr21_0070"
         }
-      ]
+      ],
+      "skippedOnly": true
     },
     {
       "id": "sunohara_0210",

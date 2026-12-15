@@ -49,27 +49,6 @@ const clearTests: Record<string, [flag: number, scene: string, line: number, unc
 // and at the start of April 25. A skipped lunch menu leaves it unset.
 const nagisaBranch = new Set(['apr23_1061', 'apr24_0731', 'apr25_0011'])
 
-// A few old conditionRef cards paraphrase the answer instead of carrying a
-// choiceRef. Use an explicit binding when the canonical answer is ambiguous.
-const paraphrases: Record<string, string> = {
-  apr16_0190: 'apr15_0220',
-  apr17_0040: 'apr16_0220',
-  apr18_0040: 'apr17_0130',
-  apr19_0030: 'apr18_0680',
-  apr19_0190: 'apr18_0560',
-  apr19_0290: 'apr18_0560',
-  apr19_0220: 'apr18_0590',
-  apr21_0220: 'apr19_0060',
-  apr21_0230: 'apr19_0070',
-  apr21_0550: 'apr20_0300',
-  apr22_0070: 'apr21_0490',
-  apr22_0350: 'apr16_0090',
-  apr22_0580: 'apr16_0090',
-  apr22_0170: 'apr17_0130',
-  after_story_1150: 'after_story_0830',
-  after_story_1160: 'after_story_0840',
-}
-
 function endingKind(node: SourceNode, title: string): TargetKind | undefined {
   if (node.kind !== 'quit') return
   if (node.presentation || /bad end|game over/i.test(title)) return 'bad'
@@ -221,9 +200,7 @@ export function generatePlanner(root = dataRoot): PlannerData {
     // 0418:875/983 writes F810 only after the dorm scene with F302 clear.
     apr20_0280: all(not(nagisaFuko), not(picked('apr18_0170')), not(picked('apr18_0190'))),
     apr21_0020: nagisaFuko,
-    apr21_0270: picked('apr18_0350'), // 0421:169 F128
     apr21_0560: any(yukine, tomoyo),
-    apr22_0150: picked('apr17_0120'),
     apr22_0440: yukine,
     apr22_0820: any(nagisa, kappei), // 0422:420/628 F814, 905 F320
     apr23_0011: kappeiVisit,
@@ -276,32 +253,19 @@ export function generatePlanner(root = dataRoot): PlannerData {
       if (parent.conditionBasis) edge.basis = parent.conditionBasis
       return
     }
+    // Visiting the father gates the follow-up menu. Its own answer is
+    // checked separately by the child's choiceRef.
+    if (parent.id === 'after_story_1140') {
+      add(history(child, child.skippedOnly ? 'after_story_0800' : 'after_story_0810', !!child.skippedOnly))
+      return
+    }
     if (child.choiceRef) return
     const ref = refId(parent.conditionRef)
-    // The original false arm also covers skipping the courtyard conversation
-    // (seen0415.ss:1787 tests the flag set only when Tomoya keeps talking).
-    const badge = child.id === 'apr15_0250' || child.routeBadges.some(b => b.effect === 'untrigger' && b.key === 'not-triggered')
-    if (parent.id === 'after_story_1140') {
-      if (child.id === 'after_story_1170') add(history(child, 'after_story_0800', true))
-      else {
-        add(history(child, 'after_story_0810', false))
-        add(history(child, paraphrases[child.id], badge))
-      }
-      return
-    }
-    if (label(child.id) === 'Yes' || label(child.id) === 'No') {
-      add(observation(child, ref, label(child.id) === 'Yes'))
-      return
-    }
-    const question = menuByParent.get(ref) ?? ref
-    const aliases = questions[question] ?? []
-    const equal = aliases.filter(id => label(id) === label(child.id))
-    const chosen = paraphrases[child.id] ?? (equal.length === 1 ? equal[0] : undefined)
-    if (chosen) add(history(child, chosen, badge))
-    else if (label(child.id) === label(ref)) {
-      add(choices.has(ref) ? history(child, ref, false) : observation(child, ref, true))
-    } else if (badge && aliases.length) {
+    const question = menuByParent.get(ref)
+    if (child.skippedOnly && question) {
       add({ kind: 'history', key: question, accepts: [null], school: school(child, ref) || undefined })
+    } else if (label(child.id) === 'Yes' || label(child.id) === 'No') {
+      add(observation(child, ref, label(child.id) === 'Yes'))
     } else edge.unresolved = true
   }
 

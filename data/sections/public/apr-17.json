@@ -62,7 +62,11 @@
           "line": 256,
           "branch": true
         }
-      ]
+      ],
+      "choiceRef": {
+        "sectionId": "public/apr-16",
+        "nodeId": "apr16_0210"
+      }
     },
     {
       "id": "apr17_0040",
@@ -87,7 +91,12 @@
           "line": 256,
           "branch": false
         }
-      ]
+      ],
+      "choiceRef": {
+        "sectionId": "public/apr-16",
+        "nodeId": "apr16_0220"
+      },
+      "includesSkipped": true
     },
     {
       "id": "apr17_0050",
@@ -447,7 +456,11 @@
           "line": 1215,
           "branch": false
         }
-      ]
+      ],
+      "choiceRef": {
+        "sectionId": "public/apr-15",
+        "nodeId": "apr15_0040"
+      }
     },
     {
       "id": "apr17_0220",
@@ -466,7 +479,11 @@
           "line": 1215,
           "branch": true
         }
-      ]
+      ],
+      "choiceRef": {
+        "sectionId": "public/apr-15",
+        "nodeId": "apr15_0030"
+      }
     },
     {
       "id": "apr17_0230",
@@ -619,7 +636,11 @@
           "line": 1375,
           "branch": true
         }
-      ]
+      ],
+      "choiceRef": {
+        "sectionId": "public/apr-16",
+        "nodeId": "apr16_0420"
+      }
     },
     {
       "id": "apr17_0310",
@@ -659,7 +680,12 @@
           "line": 1375,
           "branch": false
         }
-      ]
+      ],
+      "choiceRef": {
+        "sectionId": "public/apr-16",
+        "nodeId": "apr16_0430"
+      },
+      "includesSkipped": true
     },
     {
       "id": "apr17_0320",

@@ -658,6 +658,12 @@ private def conditionRefDeletionTest (sections : Array Guide.Section) (table : G
         pure true
       let json ← IO.ofExcept (Json.parse (← IO.FS.readFile report))
       let rows ← IO.ofExcept (fromJson? (α := Report) json)
+      -- Retiring the parent never retires either answer or the courtyard bypass.
+      -- These independent gaps must still make the short replay fail strict mode.
+      for (kind,id) in [("choiceRef","apr15_0240"), ("choiceRef","apr15_0250"),
+          ("includesSkipped","apr15_0250")] do
+        unless rows.results.any (fun r => r.kind == kind && r.id == id && r.status == "EVIDENCE_GAP") do
+          throw (IO.userError s!"missing independent {kind} obligation for {id}")
       let target := rows.results.filter (fun r => r.kind == "conditionRef" && r.id == nodeId)
       return (rejected, target.map (·.status))
     let baseline ← run original
@@ -668,7 +674,7 @@ private def conditionRefDeletionTest (sections : Array Guide.Section) (table : G
       throw (IO.userError "deleting the historical binding hid an obligation")
     unless (← run original) == baseline do
       throw (IO.userError "restoring the historical binding did not restore the original report")
-    unless (← run {removed with conditionBasis := some .retired}) == (false, #[]) do
+    unless (← run {removed with conditionBasis := some .retired}) == (true, #[]) do
       throw (IO.userError "an explicit retirement did not remove the historical obligation")
     unless (← run {original with conditionBasis := some .retired}) == (true, #["ERROR"]) do
       throw (IO.userError "condition basis masked an existing historical obligation")
