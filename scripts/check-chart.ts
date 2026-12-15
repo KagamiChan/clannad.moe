@@ -135,12 +135,21 @@ try {
         const check = (await page.evaluate(({ menuOrders }) => {
           const canvas = document.querySelector('.canvas')
           if (!canvas) return { error: 'no canvas' }
+          function excessHeight(card: HTMLElement) {
+            const style = getComputedStyle(card)
+            const main = card.querySelector<HTMLElement>('.node-main')!
+            const actions = card.querySelector<HTMLElement>('.node-actions')
+            const padding = parseFloat(style.paddingTop) + parseFloat(style.paddingBottom)
+            const extra = actions ? actions.offsetHeight + parseFloat(style.rowGap) + parseFloat(getComputedStyle(actions).marginTop) : 0
+            return card.clientHeight - padding - main.offsetHeight - extra
+          }
           const cards = [...document.querySelectorAll<HTMLElement>('.node')].map((element) => ({
             id: element.getAttribute('data-node') || '',
             x: element.offsetLeft,
             y: element.offsetTop,
             w: element.offsetWidth,
             h: element.offsetHeight,
+            excess: excessHeight(element),
             events: element.querySelectorAll('.node-event').length,
             summary: !!element.querySelector('.event-count'),
             layer: Number(element.getAttribute('data-layer')),
@@ -187,6 +196,8 @@ try {
           }
 
           for (const card of cards) {
+            // offsetHeight rounds each of the two child boxes to CSS pixels.
+            if (card.excess > 2) issues.push({ kind: 'card-bloat', detail: card.id + ' excess ' + card.excess + 'px' })
             if (card.scrollHeight > card.clientHeight + 1)
               issues.push({
                 kind: 'text-overflow-y',

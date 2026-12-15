@@ -36,6 +36,8 @@ export type RouteEffect = 'enter' | 'exit' | 'untrigger'
 export type GraphNode = {
   /** The next Steam menu omits this choice but shares the original guide card. */
   returnsToReducedMenu?: boolean
+  formulaRules?: NonNullable<GraphNode['comment']>['rules']
+  conditionBasis?: 'counter' | 'aggregate' | 'routeState' | 'sourceGuard' | 'retired'
   conditionSourceIsChoice?: boolean
   optionStyle?: 'event' | 'orb'
   visibility?: 'visible' | 'hidden'
@@ -84,6 +86,7 @@ export type Edge = {
   source: string
 }
 export type Section = {
+  liveMenuIds?: string[]
   externalLabels?: Record<string, { sectionId: string; text: string }>
   sectionId: string
   route: string
@@ -114,7 +117,6 @@ export type NeutralComment = {
 export type NeutralNode = Omit<GraphNode, 'text' | 'asideNotes' | 'routeBadges' | 'comment'> & {
   textId: string
   skippedOnly?: true
-  conditionBasis?: 'counter' | 'aggregate' | 'routeState' | 'sourceGuard' | 'retired'
   scriptPoints?: {
     scene: string
     line: number

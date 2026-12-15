@@ -5,7 +5,7 @@ import { readFileSync } from 'node:fs'
 import { languageFromPrefix } from '../web/src/language.ts'
 import { selectSegmentText } from '../web/src/comment-template.ts'
 import { liveChoiceNodes, localizeMenus, localizeSection, routeTextResolver, type SteamMenu } from '../web/src/localize-guide.ts'
-import { choiceParents, type MenuTable } from '../web/src/menu-table.ts'
+import { boundMenus, choiceParents, type MenuTable } from '../web/src/menu-table.ts'
 import { searchLocales, type SearchDoc, type SearchField, type SearchIndex, type SearchLocale, type SearchSection } from '../web/src/search-types.ts'
 import type { Manifest, NeutralSection, NodeRef } from '../web/src/types.ts'
 
@@ -330,6 +330,7 @@ export function generateSearchIndexes(): Record<SearchLocale, SearchIndex> {
     check(menuTable.menus[scriptMenuId] && targets.has(parentId) && Array.isArray(choiceNodes) &&
       choiceNodes.every(id => id === null || targets.has(id)), `invalid menu binding ${scriptMenuId}@${parentId}`)
   }
+  const liveMenuIds = boundMenus(menuTable).filter(binding => binding.role === 'live-choice').map(binding => binding.parentId)
   const choices = liveChoiceNodes(menuTable)
   const parents = choiceParents(menuTable)
   const sources = { zh: loadSource('zh', neutralSections), en: loadSource('en', neutralSections), ja: loadSource('ja', neutralSections) }
@@ -354,7 +355,7 @@ export function generateSearchIndexes(): Record<SearchLocale, SearchIndex> {
     const sections = neutralSections.map(section => {
       try {
         return localizeSection(section, source.sections.get(section.sectionId)!, {
-          lang, choices, core: source.core, nodeIndex, routeText: routeTextResolver(source.core),
+          lang, liveMenuIds, choices, core: source.core, nodeIndex, routeText: routeTextResolver(source.core),
         })
       } catch (error) {
         throw new Error(`Search index: unable to localize ${lang}/${section.sectionId}`, { cause: error })

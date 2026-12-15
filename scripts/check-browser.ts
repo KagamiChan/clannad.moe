@@ -1179,15 +1179,98 @@ try {
   await page.locator('.drawer').waitFor()
   assert.ok(await chapterShell.evaluate(el => el.isConnected))
 
-  // Ordinary menus without special outcomes still show the cue and choice jumps.
+  // Exercise the same surface contract on all six node types.
+  for (const [chapter, id, kind] of [
+    ['misae', 'misae_0060', 'choice-menu'],
+    ['misae', 'misae_0040', 'choice-option'],
+    ['public/apr-23', 'apr23_0250', 'choice-option'],
+    ['public/apr-21', 'apr21_0560', 'condition'],
+    ['public/apr-21', 'apr21_0540', 'condition-branch'],
+    ['after-story', 'after_story_1860', 'ending'],
+    ['public/apr-20', 'apr20_0810', 'event'],
+  ]) {
+    await page.goto(url + '/zh/guide/' + chapter + '?node=' + id)
+    await page.locator('.node').first().waitFor()
+    const panel = page.locator('.drawer')
+    const pill = panel.locator('header [data-semantic-kind]')
+    await pill.waitFor()
+    assert.equal(await pill.getAttribute('data-semantic-kind'), kind)
+    const card = page.locator('[data-node=' + id + ']')
+    assert.equal(await pill.getAttribute('data-card-kind'), await card.getAttribute('data-card-kind'))
+    assert.equal(await page.locator('.node :is(em, p, aside, .detail-aside, .script-note, .eventflags)').count(), 0)
+    assert.deepEqual(await panel.evaluate(el => {
+      const empty = [...el.querySelectorAll('[data-detail-card], section')].filter(box => !box.textContent?.trim())
+      const orphan = [...el.querySelectorAll('strong, h3, h4')].filter(heading => {
+        let next = heading.nextSibling
+        while (next && !next.textContent?.trim()) next = next.nextSibling
+        return !next
+      })
+      return [...empty, ...orphan].map(node => node.outerHTML)
+    }), [], id)
+    if (kind === 'condition-branch') assert.ok(await panel.getByRole('button', { name: /来源/ }).count() <= 1)
+    if (kind === 'choice-menu') assert.equal(await panel.locator('.game-menu.current .menu-choice button').count(), 0)
+    if (chapter === 'misae') {
+      const note = await panel.locator('.detail-aside').innerText()
+      assert.ok(note.length > 0 && !(await card.innerText()).includes(note))
+      assert.ok((await exportNode(url, '/zh/guide-markdown/misae', id)).includes(note))
+    }
+    if (id === 'apr23_0250') {
+      // This parent retains a real caution even after its event groups move to the options.
+      assert.match(await panel.innerText(), /注意事项/)
+      for (const target of ['apr23_0250', 'apr23_0260']) {
+        const option = page.locator('[data-node=' + target + ']')
+        assert.ok(await option.evaluate(el => el.clientHeight - el.querySelector<HTMLElement>('.node-main')!.offsetHeight <= 20))
+      }
+    }
+  }
+
+  // Live menus keep their cue and outcomes. Local options are already on the chart.
+  await page.goto(url + '/zh/guide/public/apr-18?node=apr18_0520')
+  const detail = page.locator('.drawer')
+  await detail.locator('.game-menu.current .menu-choice').first().waitFor()
+  assert.equal(await detail.locator('header [data-card-kind]').innerText(), '游戏内选择')
+  assert.equal(await detail.locator('.menu-choice button').count(), 0)
+  for (const id of ['apr21_0530', 'apr21_0560']) {
+    await page.goto(url + '/zh/guide/public/apr-21?node=' + id)
+    const basis = detail.locator('[data-condition-basis]')
+    assert.equal(await basis.locator('h3').first().innerText(), '判定依据')
+    assert.ok(await basis.locator('button, li').count() > 0)
+  }
+  await page.goto(url + '/zh/guide/public/apr-21?node=apr21_0540')
+  await page.locator('.node').first().waitFor()
+  const back = detail.getByRole('button', { name: '后退', exact: true })
+  const forward = detail.getByRole('button', { name: '前进', exact: true })
+  assert.ok(await back.isDisabled() && await forward.isDisabled())
+  const source = detail.getByRole('button', { name: /来源选项/ })
+  assert.equal(await source.count(), 1)
+  assert.match(await source.innerText(), /询问是否能再来这里/)
+  await source.click()
+  await page.waitForURL('**/public/apr-20?node=apr20_0290')
+  await detail.locator('[data-semantic-kind="choice-option"]').waitFor()
+  assert.ok(await forward.isDisabled())
+  await back.click()
+  await page.waitForURL('**/public/apr-21?node=apr21_0540')
+  await source.waitFor()
+  assert.ok(await back.isDisabled())
+  await forward.click()
+  await page.waitForURL('**/public/apr-20?node=apr20_0290')
+  await detail.locator('[data-semantic-kind="choice-option"]').waitFor()
+  await back.click()
+  await detail.getByRole('button', { name: /所属条件/ }).click()
+  await page.waitForURL(/node=apr21_0530/)
+  await detail.locator('[data-condition-basis]').waitFor()
+  assert.ok(await forward.isDisabled())
+  await back.click()
+  await source.waitFor()
+
   await page.goto(url + '/zh/guide/public/apr-14?node=apr14_0020')
   await page.locator('.game-menu.current .menu-prompt').waitFor()
   for (const id of ['apr14_0060', 'apr14_0070']) {
     assert.equal(await page.locator('[data-node=' + id + ']').getAttribute('data-card-kind'), 'condition_branch')
   }
   const currentChoices = page.locator('.game-menu.current .menu-actions button')
-  assert.equal(await currentChoices.count(), 2)
-  await currentChoices.first().click()
+  assert.equal(await currentChoices.count(), 0)
+  await page.locator('[data-node=apr14_0030] .node-main').click()
   await page.waitForURL(/node=apr14_0030/)
 
   await page.goto(url + '/zh/guide/public/apr-15?node=apr15_0050')
@@ -1320,7 +1403,8 @@ try {
       assert.ok(line?.includes('条件性重试') && line.includes('/zh/guide/fuuko#fuuko_0190'), 'Conditional retry stays scoped')
     }
   }
-  await p49Choices.last().locator('button').click()
+  assert.equal(await p49Choices.locator('button').count(), 0)
+  await page.locator('[data-node=fuuko_0220] .node-main').click()
   await page.waitForURL(/node=fuuko_0220/)
   await page.goto(url + '/zh/guide/fuuko?node=fuuko_0410')
   await page.locator('.node').first().waitFor()
@@ -1393,7 +1477,7 @@ try {
     assert.equal(await list.locator('ol button').count(), 8)
     const drawn = page.locator('.game-menu.current')
     assert.ok((await drawn.innerText()).includes(activeLabel))
-    assert.equal(await drawn.locator('.menu-choice .menu-actions button').count(), 2)
+    assert.equal(await drawn.locator('.menu-choice .menu-actions button').count(), 0)
     const variantLines = await list.evaluateAll(entries => entries.map(entry => [
       entry.querySelector('strong')?.textContent ?? '',
       ...[...entry.querySelectorAll('ol > li')].map(choice => choice.textContent ?? ''),
@@ -1432,7 +1516,8 @@ try {
   for (const id of ['tomoyo_0720', 'tomoyo_0760']) {
     const card = page.locator('[data-node=' + id + ']')
     assert.equal(await card.getAttribute('data-card-kind'), 'event')
-    assert.equal(await card.evaluate(el => (el as HTMLElement).offsetHeight), 43)
+    assert.equal(await card.evaluate(el => (el as HTMLElement).offsetHeight), 39)
+    assert.equal(await card.locator('strong').evaluate(el => (el as HTMLElement).offsetHeight), 19)
   }
   assert.equal(await page.locator('[data-node=tomoyo_0940]').getAttribute('data-card-kind'), 'orb')
   assert.equal(await page.locator('[data-node=tomoyo_0880]').getAttribute('data-card-kind'), 'option')

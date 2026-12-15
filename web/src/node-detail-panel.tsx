@@ -2,17 +2,18 @@ import { Alert } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
 import { Separator } from '@/components/ui/separator'
-import { useMemo } from 'react'
+import type { ReactNode } from 'react'
+import { classifyDetailNode, visualKind, type SemanticNodeKind } from './node-schema'
+import { hasRemainingCommentBody, type OptionAttribution } from './option-events'
 import { ArrowUpRight } from 'lucide-react'
 import { Badge } from '@/components/ui/badge'
-import { RouteEffectBadge } from './flowchart-node-card'
-import { CommentBody, OptionEventSection } from './comment-body'
+import { CardKindPill, EventBadge, RouteEffectBadge } from './flowchart-node-card'
+import { CommentBody, ConditionRules, OptionEventSection } from './comment-body'
 import { GameMenu, outcomeKind } from './game-menu'
 import { deduplicateVisibleMenus } from './localize-guide'
 import { getEndingMeta, isSpoilerMaskedBadge, maskNodeTitle } from './ending-meta'
 import { m, type Lang } from './i18n'
 import { jumpTargetTitle } from './manifest'
-import type { OptionAttribution } from './option-events'
 import { showAdditionalSkipBadge, type GraphNode, type Section } from './types'
 import { Skeleton } from '@/components/ui/skeleton'
 import type { SteamMenus } from './data'
@@ -36,229 +37,309 @@ type Props = {
 
 const action = 'h-auto justify-start py-2 text-left whitespace-normal text-[var(--accent-sky-deep)]'
 
-export function NodeDetailPanel({
-  attribution, data, steamMenusLoading, steamMenusFailed, chapterHeading, node: n, lang, steamMenus, nodeIndex,
-  spoilerShield, jumpToNode, navigateNode, planFromHere,
-}: Props) {
+const card = 'grid gap-3 p-3 text-sm leading-relaxed text-[var(--ink-secondary)] [&>*]:my-0'
+
+function NodeDetailHeader({ attribution, chapterHeading, node: n, lang, spoilerShield, kind }: Props & { kind: SemanticNodeKind }) {
   const locale = { locale: lang }
-  const { sectionId } = data
   const title = maskNodeTitle(n.id, n.text, lang, spoilerShield)
   const ending = getEndingMeta(n.id, lang)
-  const attributedOptionGroups = attribution.attributedGroupsByNode.get(n.id) ?? []
   const c = n.comment
-  const parent = useMemo(() => {
-    const parents = data.edges.filter((edge) => edge.to === n.id).map((edge) => edge.from)
-    if (parents.length !== 1) return undefined
-    return data.nodes.find((node) => node.id === parents[0])
-  }, [n, data])
-  const parentCondition = parent?.kind === 'condition' ? parent : undefined
-  const selection = n.kind === 'option' && parent?.kind === 'selection' ? parent : undefined
-  const choiceRef = n.choiceRef
-  const activeConditionRef = n.conditionRef ?? parentCondition?.conditionRef
-  const sourceOwner = n.conditionRef ? n : parentCondition
-  const sourceLabel = activeConditionRef && getEndingMeta(activeConditionRef.nodeId, lang)
-    ? m.ui_source_ending : sourceOwner?.conditionSourceIsChoice ? m.ui_condition_source : m.ui_source_event
-  const selectedSteam = steamMenus?.nodes[n.id]
-  const scriptNoteText = selectedSteam?.scriptNote || ''
-  const referencedMenus = useMemo(() => {
-    const refs = selectedSteam?.menuRefs
-    if (!steamMenus || !refs?.length) return []
-    const wanted = new Set(refs)
-    return steamMenus.menus.filter(
-      (menu) => menu.role === 'live-choice' && wanted.has(menu.scriptMenuId),
-    )
-  }, [steamMenus, selectedSteam])
-  const selectedMenus = useMemo(
-    () => (steamMenus?.menus ?? []).filter((menu) => menu.parentId === n.id),
-    [n, steamMenus],
+  const events = attribution.pathGroupsByParent.has(n.id) ? [] : attribution.eventMarksByNode.get(n.id) ?? []
+  return (
+    <header>
+      <div className="flex flex-wrap items-center gap-2">
+        <CardKindPill semanticKind={kind} kind={visualKind({ semanticKind: kind }, n)} lang={lang} title={title} />
+        <small className="drawer-eyebrow text-xs font-medium text-[var(--ink-muted)]">
+          {chapterHeading}{c?.number && <> · {m.ui_note_label({ number: c.number }, locale)}</>}
+        </small>
+      </div>
+      <h2 className="drawer-title mt-1 text-xl leading-snug font-semibold text-[var(--ink-primary)]">
+        {title}
+      </h2>
+      {c?.title && c.title !== n.text && c.title !== title && (
+        <p className="mt-1 text-sm text-[var(--ink-secondary)]">{c.title}</p>
+      )}
+      {(showAdditionalSkipBadge(n) || n.routeBadges.length > 0 || events.length > 0 || ending?.safeTag) && (
+        <div className="mt-2 flex flex-wrap gap-1.5">
+          {showAdditionalSkipBadge(n) && <RouteEffectBadge lang={lang} effect="skipped" />}
+          {n.routeBadges.map((badge, index) => (
+            <RouteEffectBadge key={index} lang={lang} effect={badge.effect}
+              label={isSpoilerMaskedBadge(badge.key, spoilerShield) ? m.ui_spoiler_hidden_character({}, locale) : badge.label} />
+          ))}
+          {events.map(mark => <EventBadge key={mark} lang={lang} mark={mark} />)}
+          {ending?.safeTag && <Badge variant="gold" className="whitespace-normal">{ending.safeTag}</Badge>}
+        </div>
+      )}
+    </header>
   )
-  const order = selectedMenus.flatMap(menu => menu.choices.map(choice => choice.nodeId))
-  const pathOptionGroups = [...(attribution.pathGroupsByParent.get(n.id) ?? [])]
-  if (pathOptionGroups.every(group => group.choices.length === 1)) {
-    pathOptionGroups.sort((a, b) => order.indexOf(a.choices[0].ref?.nodeId) - order.indexOf(b.choices[0].ref?.nodeId))
-  }
-  function lookup(id: string) {
-    const indexed = nodeIndex?.get(id)
-    if (indexed) return indexed
-    const local = data.nodes.find(node => node.id === id)
-    return local ? { sectionId, text: local.text } : data.externalLabels?.[id]
-  }
-  const destination = (id: string, exit: boolean) => {
-    const dest = lookup(id)
-    if (!dest) return m.ui_choice_target({}, locale)
-    const title = maskNodeTitle(id, dest.text, lang, spoilerShield)
-    if (exit) return m.ui_continue_to({}, locale) + ' · ' + title
-    return dest.sectionId === sectionId ? m.ui_choice_target({}, locale)
-      : m.ui_go_to({ target: jumpTargetTitle(dest.sectionId, lang) + ' · ' + title }, locale)
-  }
-  const parentRetry = useMemo(() => {
+}
+
+function NodeDetailShell({ kind, children, ...props }: Props & { kind: SemanticNodeKind; children: ReactNode }) {
+  const { node: n, lang, data, steamMenus, steamMenusFailed, steamMenusLoading, planFromHere,
+    jumpToNode, navigateNode, spoilerShield } = props
+  const locale = { locale: lang }
+  const { sectionId } = data
+  function findRetry() {
     for (const menu of steamMenus?.menus ?? []) {
       const choice = menu.choices.find(item => item.nodeId === n.id)
       if (!choice) continue
       const kind = outcomeKind(choice)
       if (kind === 'retry' || kind === 'conditional-retry') return { menu, kind, trigger: choice.outcome?.text }
     }
-  }, [n.id, steamMenus])
-
-  function sourceLink(label: string, ref: NodeRef, text = lookup(ref.nodeId)?.text || ref.nodeId) {
-    return (
-      <Button onClick={() => jumpToNode(ref.sectionId, ref.nodeId)}
-        className="h-auto w-full justify-between bg-[var(--bg-sidebar)] px-3 py-2 text-left whitespace-normal">
-        <span className="min-w-0">
-          <span className="block text-xs text-[var(--ink-secondary)]">
-            {label} · {jumpTargetTitle(ref.sectionId, lang)}
-          </span>
-          <span className="block text-sm font-medium">{maskNodeTitle(ref.nodeId, text, lang, spoilerShield)}</span>
-        </span>
-        <ArrowUpRight size={15} className="shrink-0 text-[var(--accent-sky-deep)]" aria-hidden />
-      </Button>
-    )
   }
+  const parentRetry = findRetry()
 
   return (
-    <section className="grid min-w-0 gap-3 [overflow-wrap:anywhere] [&>div:empty]:hidden">
-      <header>
-        <small className="drawer-eyebrow text-xs font-medium text-[var(--ink-muted)]">
-          {chapterHeading}{c?.number && <> · {m.ui_note_label({ number: c.number }, locale)}</>}
-        </small>
-        <h2 className="drawer-title mt-1 text-xl leading-snug font-semibold text-[var(--ink-primary)]">
-          {title}
-        </h2>
-        {c?.title && c.title !== n.text && c.title !== title && (
-          <p className="mt-1 text-sm text-[var(--ink-secondary)]">{c.title}</p>
-        )}
-        <div className="mt-2 flex flex-wrap gap-1.5 empty:hidden">
-          {showAdditionalSkipBadge(n) && <RouteEffectBadge lang={lang} effect="skipped" />}
-          {n.routeBadges.map((badge, index) => (
-            <RouteEffectBadge key={index} lang={lang} effect={badge.effect}
-              label={isSpoilerMaskedBadge(badge.key, spoilerShield) ? m.ui_spoiler_hidden_character({}, locale) : badge.label} />
-          ))}
-          {ending?.safeTag && <Badge variant="gold" className="whitespace-normal">{ending.safeTag}</Badge>}
+    <section className="grid min-w-0 gap-3 [overflow-wrap:anywhere]">
+      <NodeDetailHeader {...props} kind={kind} />
+      {n.asideNotes?.map(note => (
+        <p key={note} className="detail-aside rounded-lg bg-[var(--accent-sky-soft)] px-3 py-2 text-sm leading-relaxed whitespace-pre-line text-[var(--accent-sky-deep)]">
+          {note}
+        </p>
+      ))}
+      {steamMenusFailed ? (
+        <div className="load-error" role="alert">
+          {m.ui_load_failed({}, locale)}
+          <button type="button" onClick={() => location.reload()}>{m.ui_reload_page({}, locale)}</button>
         </div>
-      </header>
-
-      <div className="grid gap-2 [&>*]:my-0">
-        {steamMenusFailed ? (
-          <div className="load-error" role="alert">
-            {m.ui_load_failed({}, locale)}
-            <button type="button" onClick={() => location.reload()}>{m.ui_reload_page({}, locale)}</button>
-          </div>
-        ) : steamMenusLoading && (
-          <div className="grid gap-2 py-1" aria-busy="true" aria-label={m.ui_game_menu_title({}, locale)}>
-            <Skeleton className="h-3 w-1/3" />
-            <Skeleton className="h-8" />
-          </div>
-        )}
-        {selection && (
-          <Card className="grid gap-2 p-3 text-sm leading-relaxed text-[var(--ink-secondary)]">
-            {sourceLink(m.ui_kinds_selection({}, locale), { sectionId, nodeId: selection.id }, selection.text)}
-            {deduplicateVisibleMenus(
-              (steamMenus?.menus ?? [])
-                .filter(menu => menu.role === 'live-choice' && menu.parentId === selection.id &&
-                  menu.choices.some(choice => choice.nodeId === n.id))
-                .map(menu => ({
-                  ...menu,
-                  prompt: undefined,
-                  note: undefined,
-                  variantNote: undefined,
-                  variants: undefined,
-                  choices: menu.choices.map(({ index, text, nodeId }) => ({ index, text, nodeId })),
-                })),
-            ).map(menu => (
-              <ol key={menu.scriptMenuId} className="grid gap-1">
-                {menu.choices.map(choice => (
-                  <li key={choice.index} aria-current={choice.nodeId === n.id || undefined}
-                    className="rounded-md px-2 py-1 aria-current:bg-[var(--accent-sky-soft)] aria-current:font-semibold">
-                    {choice.index + 1}. {choice.text}
-                  </li>
-                ))}
-              </ol>
+      ) : steamMenusLoading && (
+        <div className="grid gap-2 py-1" aria-busy="true" aria-label={m.ui_game_menu_title({}, locale)}>
+          <Skeleton className="h-3 w-1/3" />
+          <Skeleton className="h-8" />
+        </div>
+      )}
+      {children}
+      {(n.jumps.length > 0 || parentRetry || planFromHere) && (
+        <div className="grid gap-2">
+          <Separator className="mb-1" />
+          {n.jumps.filter(j => j.target.nodeId !== parentRetry?.menu.parentId).map(({ kind, target }) => {
+            const section = jumpTargetTitle(target.sectionId, lang)
+            const text = maskNodeTitle(target.nodeId, lookup(props, target.nodeId)?.text || '', lang, spoilerShield)
+            const label = kind === 'menuReturn' ? text || section : text && text !== section ? text + ' · ' + section : section
+            return (
+              <Button key={kind + target.nodeId}
+                className={(kind === 'menuReturn' ? 'replay ' : 'jump ') + action}
+                onClick={() => jumpToNode(target.sectionId, target.nodeId)}>
+                {kind === 'transition' ? m.ui_continue_to({}, locale) : m.ui_replay_from({}, locale)} · {label}
+              </Button>
+            )
+          })}
+          {parentRetry && (
+            <Button className={'retry-parent ' + action}
+              onClick={() => jumpToNode(sectionId, parentRetry.menu.parentId)}>
+              {parentRetry.kind === 'conditional-retry'
+                ? m.ui_conditional_retry({}, locale)
+                : m.ui_retry_menu({}, locale)} · {parentRetry.trigger}
+            </Button>
+          )}
+          {n.jumps.some(jump => jump.kind !== 'transition') &&
+            data.edges.filter(edge => edge.from === n.id && edge.source !== 'retry').map(({ to }) => (
+              <Button key={to} className={'continue ' + action} onClick={() => navigateNode(to)}>
+                {destination(props, to, true)}
+              </Button>
             ))}
-            {selection.comment && (
-              <>
-                <strong>{m.ui_note_label({ number: selection.comment.number }, locale)}</strong>
-                <CommentBody spoilerShield={spoilerShield} comment={selection.comment} lang={lang}
-                  optionGroups={attribution.pathGroupsByParent.get(selection.id) ?? []} />
-              </>
-            )}
-          </Card>
-        )}
-        {selectedMenus.length > 0 && (
-          <GameMenu
-            menus={selectedMenus}
-            lang={lang}
-            onNavigate={navigateNode}
-            destination={destination}
-          />
-        )}
-        {referencedMenus.length > 0 && (
-          <GameMenu
-            mode="referenced"
-            menus={referencedMenus}
-            lang={lang}
-            onNavigate={navigateNode}
-            destination={destination}
-          />
-        )}
-        {!referencedMenus.length && !!selectedSteam?.menuRefs?.length && (
-          <Alert variant="warm" className="referenced-missing">
-            {m.ui_referenced_menu_missing({}, locale)}{' '}
-            <code>{selectedSteam.menuRefs.join(', ')}</code>
-          </Alert>
-        )}
-        {parentCondition && sourceLink(m.ui_condition_branch_of({}, locale),
-          { sectionId, nodeId: parentCondition.id }, parentCondition.text)}
-        {choiceRef && sourceLink(m.ui_condition_source({}, locale), choiceRef)}
-        {activeConditionRef && activeConditionRef.nodeId !== choiceRef?.nodeId &&
-          sourceLink(sourceLabel({}, locale), activeConditionRef)}
-        {!spoilerShield && ending?.spoilerNote && (
-          <Alert variant="info" className="ending-meta-box text-sm">
-            {ending.spoilerNote}
-          </Alert>
-        )}
-      </div>
-
-      <Card className="grid gap-3 p-3 text-sm leading-relaxed text-[var(--ink-secondary)] [&>*]:my-0">
-        {c?.number && <CommentBody spoilerShield={spoilerShield} comment={c} lang={lang} optionGroups={pathOptionGroups} />}
-        {attributedOptionGroups.length > 0 && <OptionEventSection spoilerShield={spoilerShield} groups={attributedOptionGroups} lang={lang} />}
-        {scriptNoteText && <p className="script-note whitespace-pre-line">{scriptNoteText}</p>}
-        {n.asideNotes?.map(note => <p key={note} className="whitespace-pre-line">{note}</p>)}
-      </Card>
-
-      <div className="grid gap-2">
-        <Separator className="mb-1 only:hidden" />
-        {n.jumps.filter(j => j.target.nodeId !== parentRetry?.menu.parentId).map(({ kind, target }) => {
-          const section = jumpTargetTitle(target.sectionId, lang)
-          const text = maskNodeTitle(target.nodeId, lookup(target.nodeId)?.text || '', lang, spoilerShield)
-          const label = kind === 'menuReturn' ? text || section : text && text !== section ? text + ' · ' + section : section
-          return (
-            <Button key={kind + target.nodeId}
-              className={(kind === 'menuReturn' ? 'replay ' : 'jump ') + action}
-              onClick={() => jumpToNode(target.sectionId, target.nodeId)}>
-              {kind === 'transition' ? m.ui_continue_to({}, locale) : m.ui_replay_from({}, locale)} · {label}
+          {planFromHere && (
+            <Button data-start-plan className={action} onClick={planFromHere}>
+              {m.ui_plan_start_here({}, locale)}
             </Button>
-          )
-        })}
-        {parentRetry && (
-          <Button className={'retry-parent ' + action}
-            onClick={() => jumpToNode(sectionId, parentRetry.menu.parentId)}>
-            {parentRetry.kind === 'conditional-retry'
-              ? m.ui_conditional_retry({}, locale)
-              : m.ui_retry_menu({}, locale)} · {parentRetry.trigger}
-          </Button>
-        )}
-        {n.jumps.some(jump => jump.kind !== 'transition') &&
-          data.edges.filter(edge => edge.from === n.id && edge.source !== 'retry').map(({ to }) => (
-            <Button key={to} className={'continue ' + action} onClick={() => navigateNode(to)}>
-              {destination(to, true)}
-            </Button>
-          ))}
-        {planFromHere && (
-          <Button data-start-plan className={action} onClick={planFromHere}>
-            {m.ui_plan_start_here({}, locale)}
-          </Button>
-        )}
-      </div>
+          )}
+        </div>
+      )}
     </section>
   )
+}
+
+function lookup({ nodeIndex, data }: Props, id: string) {
+  const { sectionId } = data
+  const indexed = nodeIndex?.get(id)
+  if (indexed) return indexed
+  const local = data.nodes.find(node => node.id === id)
+  return local ? { sectionId, text: local.text } : data.externalLabels?.[id]
+}
+
+function destination(props: Props, id: string, exit: boolean) {
+  const { lang, spoilerShield, data: { sectionId } } = props
+  const locale = { locale: lang }
+  const dest = lookup(props, id)
+  if (!dest) return m.ui_choice_target({}, locale)
+  const title = maskNodeTitle(id, dest.text, lang, spoilerShield)
+  if (exit) return m.ui_continue_to({}, locale) + ' · ' + title
+  return dest.sectionId === sectionId ? m.ui_choice_target({}, locale)
+    : m.ui_go_to({ target: jumpTargetTitle(dest.sectionId, lang) + ' · ' + title }, locale)
+}
+
+function sourceLink(props: Props, label: string, ref: NodeRef, text = lookup(props, ref.nodeId)?.text || ref.nodeId) {
+  const { lang, spoilerShield, jumpToNode } = props
+  return (
+    <Button variant="outline" onClick={() => jumpToNode(ref.sectionId, ref.nodeId)}
+      className="h-auto w-full justify-between bg-[var(--bg-sidebar)] px-3 py-2 text-left whitespace-normal">
+      <span className="min-w-0">
+        <span className="block text-xs text-[var(--ink-secondary)]">
+          {label} · {jumpTargetTitle(ref.sectionId, lang)}
+        </span>
+        <span className="block text-sm font-medium">{maskNodeTitle(ref.nodeId, text, lang, spoilerShield)}</span>
+      </span>
+      <ArrowUpRight size={15} className="shrink-0 text-[var(--accent-sky-deep)]" aria-hidden />
+    </Button>
+  )
+}
+
+function conditionSource(props: Props, owner: GraphNode, ref: NodeRef) {
+  const label = getEndingMeta(ref.nodeId, props.lang) ? m.ui_source_ending
+    : owner.conditionSourceIsChoice ? m.ui_condition_source : m.ui_source_event
+  return sourceLink(props, label({}, { locale: props.lang }), ref)
+}
+
+function Notes(props: Props) {
+  const { node, lang, attribution, steamMenus, spoilerShield } = props
+  const groups = (attribution.attributedGroupsByNode.get(node.id) ?? []).filter(group => group.eventNote)
+  const paths = [...(attribution.pathGroupsByParent.get(node.id) ?? [])]
+  if (paths.length > 1 && paths.every(group => group.choices.length === 1)) {
+    const order = steamMenus?.menus.filter(menu => menu.parentId === node.id)
+      .flatMap(menu => menu.choices.map(choice => choice.nodeId)) ?? []
+    paths.sort((a, b) => order.indexOf(a.choices[0].ref?.nodeId) - order.indexOf(b.choices[0].ref?.nodeId))
+  }
+  const script = steamMenus?.nodes[node.id]?.scriptNote
+  const comment = hasRemainingCommentBody(node, paths, false) ? node.comment : undefined
+  if (!comment && !groups.length && !script) return null
+  return (
+    <Card data-detail-card className={card}>
+      {comment && <CommentBody headerEvents spoilerShield={spoilerShield} comment={comment} lang={lang} optionGroups={paths} />}
+      <OptionEventSection spoilerShield={spoilerShield} groups={groups} lang={lang} />
+      {script && <p className="script-note whitespace-pre-line">{script}</p>}
+    </Card>
+  )
+}
+
+function MenuList({ referenced, ...props }: Props & { referenced?: boolean }) {
+  const { node, steamMenus, lang, navigateNode, data } = props
+  const refs = steamMenus?.nodes[node.id]?.menuRefs
+  const menus = steamMenus?.menus.filter(menu => referenced
+    ? menu.role === 'live-choice' && refs?.includes(menu.scriptMenuId)
+    : menu.parentId === node.id) ?? []
+  if (!menus.length) {
+    return referenced && refs?.length ? (
+      <Alert variant="warm" className="referenced-missing">
+        {m.ui_referenced_menu_missing({}, { locale: lang })} <code>{refs.join(', ')}</code>
+      </Alert>
+    ) : null
+  }
+  return <GameMenu menus={menus} lang={lang} mode={referenced ? 'referenced' : 'current'}
+    sectionId={data.sectionId} targetSection={id => lookup(props, id)?.sectionId}
+    onNavigate={navigateNode} destination={(id, exit) => destination(props, id, exit)} />
+}
+
+function ChoiceMenuDetail(props: Props) {
+  return <><MenuList {...props} /><Notes {...props} /></>
+}
+
+function ChoiceOptionDetail({ parent: selection, ...props }: Props & { parent: GraphNode }) {
+  const { node: n, data: { sectionId }, lang, steamMenus, attribution, spoilerShield } = props
+  const locale = { locale: lang }
+  const paths = attribution.pathGroupsByParent.get(selection.id) ?? []
+  return (
+    <>
+      <Card data-detail-card className={card}>
+        {sourceLink(props, m.ui_detail_menu({}, locale), { sectionId, nodeId: selection.id }, selection.text)}
+        {deduplicateVisibleMenus(
+          (steamMenus?.menus ?? [])
+            .filter(menu => menu.role === 'live-choice' && menu.parentId === selection.id &&
+              menu.choices.some(choice => choice.nodeId === n.id))
+            .map(({ scriptMenuId, parentId, role, choices }) => ({
+              scriptMenuId, parentId, role,
+              choices: choices.map(({ index, text, nodeId }) => ({ index, text, nodeId })),
+            })),
+        ).map(menu => (
+          <ol key={menu.scriptMenuId} className="grid gap-1">
+            {menu.choices.map(choice => (
+              <li key={choice.index} aria-current={choice.nodeId === n.id || undefined}
+                className="rounded-md px-2 py-1 aria-current:bg-[var(--accent-sky-soft)] aria-current:font-semibold">
+                {choice.index + 1}. {choice.text}
+              </li>
+            ))}
+          </ol>
+        ))}
+        {selection.comment?.number && hasRemainingCommentBody(selection, paths) && (
+          <>
+            <strong>{m.ui_note_label({ number: selection.comment.number }, locale)}</strong>
+            <CommentBody spoilerShield={spoilerShield} comment={selection.comment} lang={lang}
+              optionGroups={paths} />
+          </>
+        )}
+      </Card>
+      <MenuList {...props} referenced />
+      <Notes {...props} />
+    </>
+  )
+}
+
+function ConditionDetail(props: Props) {
+  const { node, lang, spoilerShield } = props
+  const locale = { locale: lang }
+  const req = node.progressRequirement
+  const basis = { counter: m.ui_detail_counter, routeState: m.ui_detail_route,
+    aggregate: m.ui_detail_aggregate, sourceGuard: m.ui_detail_guard, retired: undefined }
+  const category = node.conditionBasis && basis[node.conditionBasis]
+  const hasRules = node.comment?.rules?.length || node.comment?.selectSegments.length || node.comment?.summary
+  const script = props.steamMenus?.nodes[node.id]?.scriptNote
+  return (
+    <Card data-detail-card className={card} data-condition-basis>
+      <h3 className="font-semibold text-[var(--accent-sky-deep)]">{m.ui_detail_basis({}, locale)}</h3>
+      {node.conditionRef && conditionSource(props, node, node.conditionRef)}
+      {req?.kind === 'orbs' && <p>{m.ui_light_orbs({}, locale)} {'minimum' in req ? '≥ ' + req.minimum
+        : 'maximum' in req ? '≤ ' + req.maximum : '= ' + req.exact}</p>}
+      {node.formulaRules && <ConditionRules rules={node.formulaRules} lang={lang} spoilerShield={spoilerShield} />}
+      {!hasRules && !node.formulaRules && !req && category && <p>{category({}, locale)}</p>}
+      {node.comment && <CommentBody headerEvents comment={node.comment} lang={lang} spoilerShield={spoilerShield} />}
+      <MenuList {...props} />
+      {script && <p className="script-note whitespace-pre-line">{script}</p>}
+    </Card>
+  )
+}
+
+function ConditionBranchDetail({ parent, source, ...props }: Props & { parent: GraphNode; source?: NodeRef }) {
+  const locale = { locale: props.lang }
+  return (
+    <>
+      {sourceLink(props, m.ui_detail_parent({}, locale), { sectionId: props.data.sectionId, nodeId: parent.id })}
+      {source && (props.node.choiceRef ? sourceLink(props, m.ui_condition_source({}, locale), source)
+        : conditionSource(props, parent, source))}
+      <Notes {...props} />
+    </>
+  )
+}
+
+function EndingDetail(props: Props) {
+  const note = !props.spoilerShield && getEndingMeta(props.node.id, props.lang)?.spoilerNote
+  return (
+    <>
+      {note && <Alert variant="info" className="ending-meta-box text-sm">{note}</Alert>}
+      <Notes {...props} />
+    </>
+  )
+}
+
+function EventDetail({ context, ...props }: Props & { context?: GraphNode }) {
+  return (
+    <>
+      {context && sourceLink(props, m.ui_condition_branch_of({}, { locale: props.lang }),
+        { sectionId: props.data.sectionId, nodeId: context.id })}
+      <Notes {...props} />
+    </>
+  )
+}
+
+export function NodeDetailPanel(props: Props) {
+  const model = classifyDetailNode(props.node, props.data, new Set(props.data.liveMenuIds))
+  function detail() {
+    switch (model.semanticKind) {
+      case 'choice-menu': return <ChoiceMenuDetail {...props} />
+      case 'choice-option': return <ChoiceOptionDetail {...props} parent={model.parent} />
+      case 'condition': return <ConditionDetail {...props} />
+      case 'condition-branch': return <ConditionBranchDetail {...props} parent={model.parent} source={model.source} />
+      case 'ending': return <EndingDetail {...props} />
+      case 'event': return <EventDetail {...props} context={model.context} />
+    }
+  }
+  return <NodeDetailShell {...props} kind={model.semanticKind}>{detail()}</NodeDetailShell>
 }

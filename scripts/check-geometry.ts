@@ -12,11 +12,12 @@
 //   - cards keep a symmetric 16px canvas inset on both sides
 //
 // Exits non-zero with a bounded list of failures.
+import { buildOptionAttribution, hasRemainingCommentBody } from '../web/src/option-events.ts'
 import { crossing, segmentsOf } from './geometry.ts'
 import { boundMenus, type MenuTable } from '../web/src/menu-table.ts'
 import fs from 'node:fs'
 import path from 'node:path'
-import { hasTitleIcon, computeLayout, contractHiddenNodes, isDrawnEdge, measureCardHeight } from '../web/src/layout.ts'
+import { computeLayout, contractHiddenNodes, isDrawnEdge, measureCardHeight } from '../web/src/layout.ts'
 import type { CardContent, LayoutResult, PlacedNode } from '../web/src/layout.ts'
 import type { GraphNode, NeutralSection, Pt, Section } from '../web/src/types.ts'
 import { showAdditionalSkipBadge } from '../web/src/types.ts'
@@ -290,32 +291,22 @@ function verify(
 
 const choices = liveChoiceNodes(menuTable)
 
-function cardContent(values: Record<string, string>): (node: GraphNode) => CardContent {
-  return (node: GraphNode) => {
-    const boardLabel = (node as GraphNode & { boardLabel?: string }).boardLabel
-    const board = node.boardId ? boardLabel ?? '' : ''
-    const meta =
-      values['ui.kinds.' + node.kind] ?? node.kind
+function cardContent(section: Section, values: Record<string, string>): (node: GraphNode) => CardContent {
+  const attribution = buildOptionAttribution(section)
+  return node => {
+    const badges: CardContent['badges'] = []
+    if (showAdditionalSkipBadge(node)) badges.push({ kind: 'untrigger', label: values.ui_includes_skipped })
+    for (const { effect, label } of node.routeBadges) badges.push({ kind: effect, label: label || values['ui_' + effect] })
+    const events = attribution.eventMarksByNode.get(node.id) ?? []
+    for (const mark of events.slice(0, 2)) badges.push({ kind: 'event', label: values['event.' + mark + '.label'].split(' / ')[0] })
+    if (events.length > 2) badges.push({ kind: 'count', label: values.ui_event_count.replace('{count}', String(events.length - 2)) })
+    const note = hasRemainingCommentBody(node, attribution.pathGroupsByParent.get(node.id) ?? [])
     return {
-      meta: meta + (node.boardId ? ' · ' + (board || node.boardId) : ''),
-      hasIcon: hasTitleIcon(node),
-      title: node.text,
-      badges: [
-        ...(node.routeBadges ?? []).map((badge) => {
-          const effect =
-            badge.effect === 'enter' ? values['ui.enter'] ?? 'enter'
-              : badge.effect === 'exit' ? values['ui.exit'] ?? 'exit'
-                : values['ui.untrigger'] ?? 'untrigger'
-          return effect + (badge.label && badge.label !== effect ? ' · ' + badge.label : '')
-        }),
-        ...(showAdditionalSkipBadge(node)
-          ? ['○ ' + (values['ui_includes_skipped'] ?? 'incl. skipped')]
-          : []),
-      ],
-      asides: node.asideNotes ?? [],
+      hasIcon: true, title: node.text, badges,
       actions: [
-        ...(node.comment ? [values['ui.noteShort'] ?? 'note ' + node.comment.number] : []),
-        ...(node.jumps ?? []).map((jump) => '→ ' + jump.target.sectionId),
+        ...(note ? [values.ui_note_short + ' ' + node.comment!.number] : []),
+        ...(node.conditionRef ? [values.ui_condition_source_short] : []),
+        ...(node.dateRole === 'exit' ? [] : node.jumps.map(jump => jump.target.sectionId)),
       ],
     }
   }
@@ -331,9 +322,6 @@ function localize(
   const get = (id: string, fallback = ''): string => values[id] ?? fallback
   const routeText = routeTextResolver(core)
   const nodeIndex = new Map(Object.entries(index))
-  const subgraphLabel = new Map(
-    section.subgraphs.map((subgraph) => [subgraph.boardId, get(subgraph.labelId)]),
-  )
   return {
     ...section,
     title: get('section.' + section.sectionId + '.title', section.sectionId),
@@ -343,12 +331,10 @@ function localize(
         ...node,
         optionStyle: node.kind === 'option' ? optionStyle(section, node.id, choices) : undefined,
         text: nodeText,
-        asideNotes: node.asideNoteIds.map((id) => get(id)).filter(Boolean),
         routeBadges: node.routeBadges.map((badge) => ({
           ...badge,
           label: get('badge.' + badge.key + '.label'),
         })),
-        boardLabel: node.boardId ? subgraphLabel.get(node.boardId) : undefined,
         comment: localizeComment(node.comment, values, { nodeIndex, routeText }, nodeText),
       }
     }),
@@ -407,7 +393,7 @@ for (const sectionId of ids) {
       nodeIndices.get(lang) ?? {},
       core,
     )
-    const contentOf = cardContent({
+    const contentOf = cardContent(section, {
       ...core,
       ...values,
       ...messages.get(lang),

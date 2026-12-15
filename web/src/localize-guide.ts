@@ -150,10 +150,11 @@ export function localizeComment(
 export function localizeSection(
   section: NeutralSection,
   values: Record<string, string>,
-  context: CommentContext & { choices?: ReadonlySet<string | null> } = {},
+  context: CommentContext & { liveMenuIds?: string[]; choices?: ReadonlySet<string | null> } = {},
 ): Section {
   const core = context.core ?? {}
   return {
+    liveMenuIds: context.liveMenuIds,
     sectionId: section.sectionId,
     externalLabels: section.externalLabels,
     route: section.route,
@@ -167,6 +168,8 @@ export function localizeSection(
         : text(values, node.textId)
       return {
         ...node,
+        formulaRules: !node.comment && node.conditionFormula && context.lang && context.nodeIndex
+          ? formatConditionFormula(node.conditionFormula, context.lang, context.nodeIndex, core) : undefined,
         conditionSourceIsChoice: node.conditionRef && context.choiceSources?.has(node.conditionRef.nodeId),
         optionStyle: node.kind === 'option' && context.choices
           ? optionStyle(section, node.id, context.choices) : undefined,

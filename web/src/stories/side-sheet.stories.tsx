@@ -11,6 +11,7 @@ export default meta
 type Story = StoryObj<typeof meta>
 
 function SheetDemo({ initialOpen = true }: { initialOpen?: boolean }) {
+  const [cursor, setCursor] = useState(1)
   const [open, setOpen] = useState(initialOpen)
   return (
     <div
@@ -28,6 +29,11 @@ function SheetDemo({ initialOpen = true }: { initialOpen?: boolean }) {
       </div>
       {open && (
         <SideSheet
+          historyNav={{
+            backLabel: 'Back', forwardLabel: 'Forward',
+            onBack: cursor > 0 ? () => setCursor(cursor - 1) : undefined,
+            onForward: cursor < 2 ? () => setCursor(cursor + 1) : undefined,
+          }}
           label="Node details"
           closeLabel="Close details"
           onClose={() => setOpen(false)}
@@ -35,7 +41,7 @@ function SheetDemo({ initialOpen = true }: { initialOpen?: boolean }) {
         >
           <small className="block text-[0.78rem] text-[var(--ink-muted)]">April 21</small>
           <h2 className="mt-1.5 mb-2 text-[1.22rem] leading-[1.3] font-semibold tracking-[-0.015em] text-[var(--ink-primary)]">
-            Ask Kyou to come along
+            {['Approach the school', 'Ask Kyou to come along', 'Return to class'][cursor]}
           </h2>
           <p className="mt-0 mb-2.5 text-[0.9rem]">
             Non-modal reader panel used for node details and progress.

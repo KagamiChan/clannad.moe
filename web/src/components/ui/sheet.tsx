@@ -1,11 +1,17 @@
 import * as React from 'react'
-import { X } from 'lucide-react'
+import { ChevronLeft, ChevronRight, X } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { Button } from './button'
 
 export interface SideSheetProps extends React.HTMLAttributes<HTMLDivElement> {
   ref?: React.Ref<HTMLDivElement>
   bodyRef?: React.Ref<HTMLDivElement>
+  historyNav?: {
+    backLabel: string
+    forwardLabel: string
+    onBack?: () => void
+    onForward?: () => void
+  }
   flush?: boolean
   label: string
   closeLabel: string
@@ -19,6 +25,7 @@ export interface SideSheetProps extends React.HTMLAttributes<HTMLDivElement> {
 export function SideSheet({
   ref,
   bodyRef,
+  historyNav,
   flush,
   label,
   closeLabel,
@@ -53,7 +60,7 @@ export function SideSheet({
       <div className="hidden justify-center pt-2 pb-0.5 guide-mobile:flex" aria-hidden="true">
         <span className="h-1 w-10 rounded-full bg-[#c5d3e0]" />
       </div>
-      <SheetHeader label={label} closeLabel={closeLabel} onClose={onClose} />
+      <SheetHeader historyNav={historyNav} label={label} closeLabel={closeLabel} onClose={onClose} />
       <div ref={bodyRef} className={cn(
         'min-h-0 flex-1 overflow-auto overscroll-contain px-5 pb-8 guide-mobile:px-3',
         !flush && 'pt-3',
@@ -64,14 +71,27 @@ export function SideSheet({
   )
 }
 
-function SheetHeader({ label, closeLabel, onClose }: SideSheetProps) {
+function SheetHeader({ historyNav, label, closeLabel, onClose }: SideSheetProps) {
   return (
     <div className="sticky top-0 flex shrink-0 items-center justify-between gap-2 border-b border-border bg-white px-4 py-2">
-      <h2 className="text-base font-semibold text-[var(--accent-sky-deep)]">{label}</h2>
+      <h2 className="mr-auto text-base font-semibold text-[var(--accent-sky-deep)]">{label}</h2>
+      {historyNav && (
+        <div role="group" className="flex divide-x divide-border overflow-hidden rounded-lg border border-border bg-white/95 shadow-xs">
+          {([
+            [ChevronLeft, historyNav.backLabel, historyNav.onBack],
+            [ChevronRight, historyNav.forwardLabel, historyNav.onForward],
+          ] as const).map(([Icon, title, move]) => (
+            <Button key={title} variant="ghost" size="icon" aria-label={title} title={title}
+              disabled={!move} onClick={move} className="-my-px h-7 w-7 rounded-none p-0 first:border-r text-[var(--accent-sky-deep)] focus-visible:-outline-offset-2 disabled:opacity-30 guide-mobile:h-9 guide-mobile:w-9">
+              <Icon size={15} aria-hidden />
+            </Button>
+          ))}
+        </div>
+      )}
       <Button
         variant="outline"
         size="icon"
-        className="close shrink-0 h-7 w-7 rounded-lg bg-white/95 p-0 text-muted-foreground shadow-xs hover:text-foreground"
+        className="close shrink-0 h-7 w-7 rounded-lg bg-white/95 p-0 text-muted-foreground shadow-xs hover:text-foreground guide-mobile:h-9 guide-mobile:w-9"
         aria-label={closeLabel}
         onClick={onClose}
       >

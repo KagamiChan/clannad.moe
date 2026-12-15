@@ -13,6 +13,7 @@ const sectionLoaders = import.meta.glob<NeutralSection>('../../data/sections/**/
 type SectionLocale = LocaleChunk & {
   references: Record<string, { sectionId: string; text: string; parentId?: string }>
   externalLabels: Section['externalLabels']
+  liveMenuIds: string[]
   choiceIds: string[]
   choiceSources: string[]
 }
@@ -73,7 +74,7 @@ export function loadSection(sectionId: string, lang: Lang): Promise<Section | un
       sectionLoaders[key](), localeLoader(), loadCore(lang),
     ])
     return localizeSection({ ...section, externalLabels: locale.externalLabels }, locale.values, {
-      choices: new Set(locale.choiceIds),
+      liveMenuIds: locale.liveMenuIds, choices: new Set(locale.choiceIds),
       choiceSources: new Set(locale.choiceSources),
       lang: LANG_KEY[lang],
       nodeIndex: new Map(Object.entries(locale.references)),

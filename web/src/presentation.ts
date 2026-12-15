@@ -1,20 +1,14 @@
+import { classifyDetailNode, visualKind, type CardKind } from './node-schema.ts'
 import { buildOptionAttribution, hasRemainingCommentBody } from './option-events.ts'
 import { computeLayout } from './layout.ts'
 import type { Section } from './types'
 
 export function displayKinds(data: Section) {
-  const kindById = new Map(data.nodes.map((node) => [node.id, node.kind]))
-  const incoming = new Map<string, string[]>()
-  for (const edge of data.edges) {
-    const list = incoming.get(edge.to)
-    if (list) list.push(edge.from)
-    else incoming.set(edge.to, [edge.from])
-  }
-  const result = new Map(data.nodes.map(node => [node.id, node.optionStyle ?? node.kind]))
-  for (const [nodeId, parents] of incoming) {
-    if (result.get(nodeId) !== 'orb' && parents.every((p) => kindById.get(p) === 'condition')) {
-      result.set(nodeId, 'condition_branch')
-    }
+  const live = new Set(data.liveMenuIds)
+  const result = new Map<string, CardKind>()
+  for (const node of data.nodes) {
+    const model = classifyDetailNode(node, data, live)
+    result.set(node.id, visualKind(model, node))
   }
   return result
 }

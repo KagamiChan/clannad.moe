@@ -9,7 +9,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { createHash } from 'node:crypto'
 import type { Manifest, NeutralComment, NeutralNode, NeutralSection } from '../web/src/types.ts'
-import { checkCommentNumbers, checkCommentTemplates, validCommentTarget, checkConditionFormula, checkManualRequiredFields, checkMenuBranch, checkRouteRequiredFields, checkSectionRouteBadges } from './validate-fields.ts'
+import { schemas, checkNodeSchema, checkCommentNumbers, checkCommentTemplates, validCommentTarget, checkConditionFormula, checkManualRequiredFields, checkMenuBranch, checkRouteRequiredFields, checkSectionRouteBadges } from './validate-fields.ts'
 
 interface ValidateJump {
   target?: { sectionId: string; nodeId: string }
@@ -129,7 +129,7 @@ for (const relative of fs.readdirSync(sectionDir, { recursive: true })) {
   const name = String(relative)
   if (!name.endsWith('.json')) continue
   const rel = name.replace(/\\/g, '/')
-  const section = readJson<NeutralSection>('data/sections/' + rel)
+  const section = schemas.section.parse(readJson('data/sections/' + rel))
   const expectedId = rel.replace(/\.json$/, '')
   check(section.sectionId === expectedId, `section id/path mismatch: ${section.sectionId} vs ${rel}`)
   check(!sections.has(section.sectionId), 'duplicate section ' + section.sectionId)
@@ -192,14 +192,6 @@ const routeIds = new Set(manifest.routes.map((route) => route.id))
 const nodeIndex = new Map<string, { sectionId: string; node: NeutralNode }>() // nodeId -> { sectionId, node }
 for (const [sectionId, section] of sections) {
   check(section.route === sectionId.split('/')[0], 'route/section mismatch ' + sectionId)
-  check(
-    (section as NeutralSection & { titleId?: unknown }).titleId === undefined,
-    `section ${sectionId} still carries titleId; keep section.<id>.title only in core.json`,
-  )
-  check(typeof section.subtitle === 'string', 'subtitle missing ' + sectionId)
-  check(Array.isArray(section.nodes), 'nodes missing ' + sectionId)
-  check(Array.isArray(section.edges), 'edges missing ' + sectionId)
-  check(Array.isArray(section.subgraphs), 'subgraphs missing ' + sectionId)
   checkSectionRouteBadges(section, check)
   checkCommentNumbers(section.nodes, check)
 
@@ -218,79 +210,6 @@ for (const [sectionId, section] of sections) {
     check(node.kind !== 'block', `block node still present: ${node.id}`)
     if (node.kind === 'quit')
       check(!section.edges.some(edge => edge.from === node.id), `ending has outgoing edges: ${node.id}`)
-    const rawNode = node as NeutralNode & { text?: unknown; asideNotes?: unknown; label?: unknown }
-    check(rawNode.text === undefined, `raw text leaked in node ${node.id}`)
-    check(rawNode.asideNotes === undefined, `raw asideNotes leaked in node ${node.id}`)
-    check(Array.isArray(node.jumps), `jumps missing on ${node.id}`)
-    check(Array.isArray(node.asideNoteIds), `asideNoteIds missing on ${node.id}`)
-    check(Array.isArray(node.routeBadges), `routeBadges missing on ${node.id}`)
-    for (const [i, badge] of node.routeBadges.entries()) {
-      check(
-        (badge as { labelId?: unknown }).labelId === undefined,
-        `badge.labelId still present on ${node.id}[${i}]; labels live in core.json`,
-      )
-      check(typeof badge.key === 'string' && badge.key.length > 0, `badge.key ${node.id}[${i}]`)
-      check((badge as { label?: unknown }).label === undefined, `raw badge label leaked ${node.id}[${i}]`)
-    }
-    for (const [i, jump] of node.jumps.entries()) {
-      check((jump as { title?: unknown }).title === undefined, `jump title leaked ${node.id}[${i}]`)
-      check(!!jump.target, `jump target missing ${node.id}[${i}]`)
-    }
-    if (node.comment) {
-      check((node.comment as NeutralComment & { title?: unknown }).title === undefined, `raw comment title leaked ${node.id}`)
-      if (node.comment.titleId !== undefined)
-        check(typeof node.comment.titleId === 'string', `comment titleId ${node.id}`)
-      check(typeof node.comment.summaryId === 'string', `comment summaryId ${node.id}`)
-      check(typeof node.comment.cautionId === 'string', `comment cautionId ${node.id}`)
-      check(typeof node.comment.eventNoteId === 'string', `comment eventNoteId ${node.id}`)
-      check(
-        Array.isArray(node.comment.events) && node.comment.events.length === eventMarks.length,
-        `comment event flags ${node.id} must have ${eventMarks.length} entries`,
-      )
-      if (node.comment.selectId !== undefined)
-        check(typeof node.comment.selectId === 'string', `comment selectId ${node.id}`)
-      if (node.comment.rules !== undefined) {
-        check(Array.isArray(node.comment.rules) && node.comment.rules.length > 0, `empty rules ${node.id}`)
-        for (const rule of node.comment.rules) {
-          check(['require', 'exclude', 'case', 'checklist', 'outcome'].includes(rule.kind), `invalid rule kind ${node.id}`)
-          check(typeof rule.textId === 'string' && !!rule.textId, `missing rule textId ${node.id}`)
-          if (rule.date !== undefined) check(/^\d{1,2}\/\d{1,2}(?:–\d{1,2})?$/.test(rule.date), `invalid rule date ${node.id}`)
-        }
-      }
-      check(Array.isArray(node.comment.selectRefs ?? []), `comment selectRefs ${node.id}`)
-      for (const ref of node.comment.selectRefs ?? []) {
-        check(ref.kind === 'node' || ref.kind === 'route', `comment selectRef kind ${node.id}`)
-        check(ref.color === 'red' || ref.color === 'blue', `comment selectRef color ${node.id}`)
-        if (ref.kind === 'node') {
-          check(typeof ref.sectionId === 'string' && ref.sectionId.length > 0, `comment selectRef sectionId ${node.id}`)
-          check(typeof ref.nodeId === 'string' && ref.nodeId.length > 0, `comment selectRef nodeId ${node.id}`)
-        } else {
-          check(typeof ref.routeId === 'string' && ref.routeId.length > 0, `comment selectRef routeId ${node.id}`)
-          check(ref.effect === 'enter', `comment selectRef route effect ${node.id}`)
-        }
-      }
-      for (const group of node.comment.optionGroups) {
-        check(typeof group.eventNoteId === 'string', `comment option note ${node.id}`)
-        check(
-          Array.isArray(group.events) && group.events.length === eventMarks.length,
-          `comment option event flags ${node.id} must have ${eventMarks.length} entries`,
-        )
-        for (const choice of group.choices) {
-          check(choice.choiceRef !== undefined, `comment option choiceRef missing ${node.id}`)
-          check(choice.textId === undefined, `comment option textId leaked ${node.id}`)
-          if (choice.choiceRef) {
-            check(
-              typeof choice.choiceRef.sectionId === 'string' && choice.choiceRef.sectionId.length > 0,
-              `comment option choiceRef sectionId ${node.id}`,
-            )
-            check(
-              typeof choice.choiceRef.nodeId === 'string' && choice.choiceRef.nodeId.length > 0,
-              `comment option choiceRef nodeId ${node.id}`,
-            )
-          }
-        }
-      }
-    }
   }
 
   // Edges and jumps.
@@ -303,19 +222,6 @@ for (const [sectionId, section] of sections) {
     check(typeof edge.source === 'string', `edge source missing ${edge.id}`)
   }
   totalEdges += edges
-  // A selected outer arm can contain a second historical test without a separate heading.
-  const isNestedChoiceParent = (parent: NeutralNode): boolean => {
-    if (parent.kind !== 'selection') return false
-    const outer = section.edges.filter((edge) => edge.to === parent.id)
-    if (outer.length !== 1 || local.get(outer[0].from)?.kind !== 'condition') return false
-    const arms = section.edges.filter((edge) => edge.from === parent.id).map((edge) => local.get(edge.to))
-    if (arms.length !== 2 || !arms.every((arm) => arm?.kind === 'selection' && arm.choiceRef)) return false
-    const [left, right] = arms.map((arm) => arm?.scriptPoints?.length === 1 ? arm.scriptPoints[0] : undefined)
-    if (!left || !right || typeof left.branch !== 'boolean' || right.branch !== !left.branch ||
-        left.scene !== right.scene || left.line !== right.line) return false
-    return [left, right].every(({ scope }) => scope && parent.scriptPoints?.some((point) =>
-      point.scene === scope.scene && point.line === scope.line && point.branch === scope.taken))
-  }
   for (const node of section.nodes || []) {
     for (const jump of node.jumps || []) {
       const targetSection = sections.get(jump.target.sectionId)
@@ -337,19 +243,7 @@ for (const [sectionId, section] of sections) {
       )
     }
     const conditionRef = node.conditionRef
-    const conditionBasis = node.conditionBasis
-    if (conditionBasis !== undefined) {
-      check(
-        ['counter', 'aggregate', 'routeState', 'sourceGuard', 'retired'].includes(conditionBasis),
-        `unknown conditionBasis on ${node.id}`,
-      )
-      check(node.kind === 'condition' && !conditionRef, `conditionBasis requires a condition without conditionRef on ${node.id}`)
-    }
-    if (node.kind === 'condition') {
-      check(!!conditionRef || !!conditionBasis, `missing conditionRef or conditionBasis on ${node.id}`)
-    }
     if (conditionRef) {
-      check(node.kind === 'condition', `conditionRef on non-condition node ${node.id}`)
       const targetSection = sections.get(conditionRef.sectionId)
       check(!!targetSection, `conditionRef to unknown section ${conditionRef.sectionId} from ${node.id}`)
       if (targetSection) {
@@ -357,22 +251,7 @@ for (const [sectionId, section] of sections) {
         check(!!target, `conditionRef to unknown node ${conditionRef.nodeId} in ${conditionRef.sectionId}`)
       }
     }
-    if (node.includesSkipped !== undefined) {
-      check(node.includesSkipped === true, `includesSkipped must be true on ${node.id}`)
-      check(!!node.choiceRef, `includesSkipped requires a choiceRef on ${node.id}`)
-    }
     if (node.choiceRef) {
-      const parents = (section.edges || [])
-        .filter((edge) => edge.to === node.id)
-        .map((edge) => edge.from)
-      check(
-        parents.length > 0 &&
-          parents.every((id) => {
-            const parent = local.get(id)
-            return parent && (parent.kind === 'condition' || isNestedChoiceParent(parent))
-          }),
-        `choiceRef on non-condition-branch node ${node.id}`,
-      )
       const targetSection = sections.get(node.choiceRef.sectionId)
       check(
         !!targetSection,
@@ -725,10 +604,11 @@ const serials = new Set()
 const choiceNodeIds = new Set()
 const menuTable = readJson<MenuTable>('data/menus.json')
 const menus = boundMenus(menuTable)
+const liveMenus = new Set(menus.filter(menu => menu.role === 'live-choice').map(menu => menu.parentId))
+for (const section of sections.values()) checkNodeSchema(section, liveMenus, check)
 const parents = choiceParents(menuTable)
 for (const { node } of nodeIndex.values()) {
   if (node.conditionFormula === undefined) continue
-  check(node.kind === 'condition' && !node.comment?.rules, `invalid formula owner ${node.id}`)
   checkConditionFormula(node.conditionFormula, nodeIndex, parents, routeIds,
     (ok, message) => check(ok, `${node.id}: ${message}`))
 }

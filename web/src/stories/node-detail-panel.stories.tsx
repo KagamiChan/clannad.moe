@@ -9,14 +9,31 @@ import { NodeDetailPanel } from '../node-detail-panel'
 import { storyLocale } from './story-locale'
 
 const examples = {
+  AttributedWithCaution: 'apr23_0250',
+  MenuWithAside: 'misae_0060',
+  OptionWithAside: 'misae_0040',
+  PlainMenu: 'apr18_0520',
   LiveChoiceWithNote: 'apr24_0780',
-  OptionWithEventBadges: 'apr19_0150',
-  ConditionWithStructuredRules: 'kotomi_0650',
-  ConditionBranchWithSource: 'kotomi_0200',
-  RetryMenuOption: 'fuuko_0410',
+  Variants: 'apr22_0850',
+  RetryAndExit: 'fuuko_0190',
   MultiStepChoicePath: 'nagisa_0300',
+  RouteBadges: 'apr18_0530',
+  OptionWithEventBadges: 'apr19_0150',
+  RetryMenuOption: 'fuuko_0410',
+  SingleSource: 'apr21_0530',
+  Formula: 'apr21_0560',
+  StructuredRules: 'kotomi_0650',
+  FormulaWithoutManualNote: 'apr23_0011',
+  FormulaWithoutComment: 'apr18_0200',
+  OrbRequirement: 'after_story_0460',
+  SingleChoiceSource: 'apr21_0540',
+  IncludesSkipped: 'apr21_0550',
+  YesOrNo: 'apr21_0570',
+  ParentSource: 'kotomi_0200',
   EndingCard: 'after_story_1860',
-  TransitionJumpCard: 'apr14_0110',
+  StateRecord: 'apr20_0810',
+  Narrative: 'apr22_0090',
+  Transition: 'apr14_0110',
 }
 type Example = keyof typeof examples
 
@@ -76,11 +93,9 @@ function gallery(...names: Example[]): StoryObj {
 }
 
 export const Catalog = gallery(...Object.keys(examples) as Example[])
-export const LiveChoiceWithNote = gallery('LiveChoiceWithNote')
-export const OptionWithEventBadges = gallery('OptionWithEventBadges')
-export const ConditionWithStructuredRules = gallery('ConditionWithStructuredRules')
-export const ConditionBranchWithSource = gallery('ConditionBranchWithSource')
-export const RetryMenuOption = gallery('RetryMenuOption')
-export const MultiStepChoicePath = gallery('MultiStepChoicePath')
-export const EndingCard = gallery('EndingCard')
-export const TransitionJumpCard = gallery('TransitionJumpCard')
+export const ChoiceMenu = gallery('PlainMenu', 'MenuWithAside', 'LiveChoiceWithNote', 'Variants', 'RetryAndExit', 'MultiStepChoicePath')
+export const ChoiceOption = gallery('RouteBadges', 'AttributedWithCaution', 'OptionWithAside', 'OptionWithEventBadges', 'RetryMenuOption')
+export const Condition = gallery('SingleSource', 'Formula', 'StructuredRules', 'FormulaWithoutManualNote', 'FormulaWithoutComment', 'OrbRequirement')
+export const ConditionBranch = gallery('SingleChoiceSource', 'IncludesSkipped', 'YesOrNo', 'ParentSource')
+export const Ending = gallery('EndingCard')
+export const Event = gallery('StateRecord', 'Narrative', 'Transition')

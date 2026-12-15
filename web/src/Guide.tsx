@@ -67,6 +67,7 @@ const loadCompanion = (key: string) => cachedLoad(companionModules, key, () => i
 
 declare module '@tanstack/react-router' {
   interface HistoryState {
+    guideCursor?: number
     guideStep?: string
     guideSelect?: boolean
   }
@@ -94,7 +95,7 @@ export function Guide({
   const navigate = useNavigate()
   const hydrated = useHydrated()
   const router = useRouter()
-  const { __TSR_index: locationIndex, guideSelect } = useLocation({ select: location => location.state })
+  const { __TSR_index: locationIndex, guideSelect, guideCursor } = useLocation({ select: location => location.state })
 
   const [zoom, setZoomAtom] = useAtom(zoomAtom)
   const value = useAtomValue(progressAtom)
@@ -146,6 +147,33 @@ export function Guide({
   const [focusSeq, setFocusSeq] = useState(0)
 
   const sectionId = data?.sectionId ?? pendingSectionId ?? 'intro'
+  // Observe resolved visits so router links, search and planner steps share the same stack.
+  const [visits, setVisits] = useState<{ entries: { sectionId: string; nodeId: string }[]; cursor: number }>(() =>
+    n ? { entries: [{ sectionId, nodeId: focus }], cursor: 0 } : { entries: [], cursor: -1 },
+  )
+  const { entries, cursor } = visits
+  const current = entries[cursor]
+  if (n && (current?.sectionId !== sectionId || current.nodeId !== focus)) {
+    const replay = guideCursor === undefined ? undefined : entries[guideCursor]
+    if (guideCursor !== undefined && replay?.sectionId === sectionId && replay.nodeId === focus) {
+      setVisits({ entries, cursor: guideCursor })
+    } else {
+      setVisits({ entries: [...entries.slice(0, cursor + 1), { sectionId, nodeId: focus }], cursor: cursor + 1 })
+    }
+  }
+
+  function historyAction(index: number) {
+    const entry = entries[index]
+    if (!entry) return undefined
+    return () => {
+      setSuppressedStep(null)
+      void navigate({
+        ...sectionLink(entry.sectionId, lang), search: { node: entry.nodeId },
+        state: { guideCursor: index }, resetScroll: false,
+      })
+    }
+  }
+
   useEffect(() => {
     if (data && chapter) cacheChapter(data, chapter)
   }, [data, chapter])
@@ -502,6 +530,10 @@ export function Guide({
       {nodeDrawerOpen && data && attribution && n && (
         <SideSheet
           key={focus}
+          historyNav={{
+            backLabel: m.ui_detail_back({}, locale), forwardLabel: m.ui_detail_forward({}, locale),
+            onBack: historyAction(cursor - 1), onForward: historyAction(cursor + 1),
+          }}
           label={m.ui_drawer_label({}, locale)}
           closeLabel={m.ui_close({}, locale)}
           ref={mobile ? setBottomSheet : undefined}

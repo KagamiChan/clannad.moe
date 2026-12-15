@@ -1,3 +1,5 @@
+import { loadChapter } from '../chapter-content'
+import { displayKinds } from '../presentation'
 import type { ReactNode } from 'react'
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import {
@@ -19,9 +21,11 @@ const kinds = [
   'selection',
   'option',
   'condition',
-  'block',
+  'condition_branch',
+  'event',
+  'orb',
   'quit',
-]
+] as const
 
 function CardFrame({ children, width = 264, height = 132 }: { children: ReactNode; width?: number; height?: number }) {
   return (
@@ -40,10 +44,7 @@ function CardFrame({ children, width = 264, height = 132 }: { children: ReactNod
   )
 }
 
-type SampleCardProps = Partial<Omit<FlowchartNodeCardProps, 'lang' | 'onPrimary'>> & {
-  title?: string
-  kind?: string
-}
+type SampleCardProps = Partial<Omit<FlowchartNodeCardProps, 'lang' | 'onPrimary'>>
 
 function SampleCard({ title, kind = 'selection', ...props }: SampleCardProps & { lang: Lang }) {
   return (
@@ -94,6 +95,9 @@ export const States: Story = {
           { label: 'visited', props: { visited: true } },
           { label: 'met', props: { met: true } },
           { label: 'met + visited', props: { met: true, visited: true } },
+          { label: 'path', props: { planner: 'path' as const } },
+          { label: 'critical', props: { planner: 'critical' as const, kind: 'option' as const } },
+          { label: 'trap', props: { planner: 'trap' as const } },
           { label: 'focused', props: { focused: true } },
         ].map((state) => (
           <div key={state.label} style={{ display: 'grid', gap: 6 }}>
@@ -128,7 +132,6 @@ export const BadgesAndActions: Story = {
             { effect: 'untrigger', label: 'Hidden route' },
           ]}
           events={['Basketball', '64HIT']}
-          asideNotes={['Only appears after the baseball scene.']}
           commentNumber="8"
           jumps={[
             { label: 'April 22', onJump: () => {} },
@@ -173,4 +176,38 @@ export const LongTitle: Story = {
       </CardFrame>
     )
   },
+}
+
+export const MisaeCards: Story = {
+  loaders: [async ({ globals }) => ({ chapter: await loadChapter('misae', storyLocale(globals)) })],
+  render: (_, { globals, loaded }) => {
+    const { section } = loaded.chapter as NonNullable<Awaited<ReturnType<typeof loadChapter>>>
+    const kinds = displayKinds(section)
+    return (
+      <div className="flex flex-wrap gap-3">
+        {['misae_0060', 'misae_0040'].map(id => {
+          const node = section.nodes.find(n => n.id === id)!
+          return (
+            <CardFrame key={id}>
+              <SampleCard lang={storyLocale(globals)} kind={kinds.get(id)!} title={node.text} badges={node.routeBadges} />
+            </CardFrame>
+          )
+        })}
+      </div>
+    )
+  },
+}
+
+export const BranchSourceAndSkipped: Story = {
+  render: (_, { globals }) => (
+    <div className="flex flex-wrap gap-3">
+      <CardFrame>
+        <SampleCard lang={storyLocale(globals)} kind="condition" title="On the Common Route"
+          sourceLink={{ label: 'April 20', onJump: () => {} }} />
+      </CardFrame>
+      <CardFrame>
+        <SampleCard lang={storyLocale(globals)} kind="condition_branch" title="No" includesSkipped />
+      </CardFrame>
+    </div>
+  ),
 }

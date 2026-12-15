@@ -1,3 +1,4 @@
+import { cardKinds, classifyDetailNode, showChoiceDestination, visualKind } from '../web/src/node-schema.ts'
 import { formatConditionFormula } from '../web/src/condition-formula.ts'
 import { crossing } from './geometry.ts'
 import { hasRemainingCommentBody } from '../web/src/option-events.ts'
@@ -26,7 +27,7 @@ import { searchLocales, type SearchDoc, type SearchIndex } from '../web/src/sear
 import { generateSearchIndexes, serializeSearchIndex, validateSearchAliases } from './generate-search.ts'
 import {
   checkCommentNumbers, checkCommentTemplates, validCommentTarget, checkConditionFormula,
-  checkManualRequiredFields,
+  schemas, checkNodeSchema, checkManualRequiredFields,
   checkMenuBranch,
   checkRouteRequiredFields,
   checkSectionRouteBadges,
@@ -794,7 +795,7 @@ test('Tomoyo combo events fit one line at 14px with space for the actual title i
   const section: NeutralSection = JSON.parse(fs.readFileSync(new URL('../data/sections/tomoyo.json', import.meta.url), 'utf8'))
   const choices = liveChoiceNodes(menuTable)
   const { values } = readLocale<{ values: Record<string, string> }>('zh', 'sections/tomoyo.json')
-  const localized = localizeSection(section, values, { choices })
+  const localized = localizeSection(section, values, { choices, liveMenuIds: [...liveChoices] })
   const { nodes } = localized
   const kinds = displayKinds(localized)
   for (const id of ['tomoyo_0760', 'tomoyo_0720']) {
@@ -802,11 +803,11 @@ test('Tomoyo combo events fit one line at 14px with space for the actual title i
     assert.equal(kinds.get(id), 'event')
     const content = defaultCardContent(node)
     assert.equal(content.hasIcon, true)
-    assert.equal(measureCardHeight(content), 43)
+    assert.equal(measureCardHeight(content), 39)
   }
-  const card = { meta: '', title: '字'.repeat(13), badges: [], actions: [], asides: [] }
-  assert.equal(measureCardHeight(card), 43)
-  assert.ok(measureCardHeight({ ...card, hasIcon: true }) > 43)
+  const card = { title: '字'.repeat(13), badges: [], actions: [] }
+  assert.equal(measureCardHeight(card), 39)
+  assert.ok(measureCardHeight({ ...card, hasIcon: true }) > 39)
   assert.equal(kinds.get('tomoyo_0940'), 'orb')
   assert.equal(kinds.get('tomoyo_0880'), 'option')
 })
@@ -1308,4 +1309,120 @@ test('formula rows preserve alternatives, route links, observations and De Morga
     assert.ok(first.endsWith({ zh: ' 或 ', en: ' or ', ja: ' または ' }[lang] + '4/21 · M → B'))
     assert.match(outcome, { zh: /全部/, en: /all/, ja: /すべて/ }[lang])
   }
+})
+
+test('the complete drawer catalog follows the six semantic contracts', () => {
+  const root = new URL('../data/sections/', import.meta.url)
+  const sections = fs.readdirSync(root, { recursive: true, encoding: 'utf8' })
+    .filter(file => file.endsWith('.json'))
+    .map(file => schemas.section.parse(JSON.parse(fs.readFileSync(new URL(file, root), 'utf8'))))
+  assert.equal(sections.length, 24)
+  const owners = new Map(sections.flatMap(section => section.nodes.map(node => [node.id, section.sectionId] as const)))
+  assert.equal(owners.size, 1917)
+  const counts = { 'choice-menu': 0, 'choice-option': 0, condition: 0, 'condition-branch': 0, ending: 0, event: 0 }
+  const menus = boundMenus(menuTable)
+  const kinds = new Map<string, string>()
+  const search = new Map(searchIndexes.zh.docs.map(doc => [doc.nodeId, doc]))
+  for (const section of sections) {
+    checkNodeSchema(section, liveChoices, (ok, message) => assert.ok(ok, message))
+    const { values } = readLocale<{ values: Record<string, string> }>('zh', 'sections/' + section.sectionId + '.json')
+    const localized = localizeSection(section, values, { choices: liveChoiceNodes(menuTable), liveMenuIds: [...liveChoices] })
+    const chart = displayKinds(localized)
+    for (const node of localized.nodes) {
+      const model = classifyDetailNode(node, localized, liveChoices)
+      assert.equal(chart.get(node.id), visualKind(model, node))
+      assert.equal(search.get(node.id)?.kind, chart.get(node.id), node.id)
+      for (const note of node.asideNotes ?? []) {
+        assert.ok(search.get(node.id)?.fields?.some(field => field.text === note), node.id)
+        assert.ok(!JSON.stringify(defaultCardContent(node)).includes(note))
+      }
+      counts[model.semanticKind]++
+      kinds.set(node.id, model.semanticKind)
+      if (model.semanticKind === 'condition-branch') {
+        assert.deepEqual(model.source, node.choiceRef ?? model.parent.conditionRef)
+        if (model.source) assert.equal(owners.get(model.source.nodeId), model.source.sectionId)
+        if (node.id === 'apr21_0540') assert.equal(model.source?.nodeId, 'apr20_0290')
+      }
+      if (model.semanticKind === 'choice-menu') {
+        const live = menus.filter(menu => menu.role === 'live-choice' && menu.parentId === node.id)
+        assert.ok(live.length)
+        for (const { choices } of live) for (const { nodeId } of choices) {
+          if (!nodeId) continue
+          const dest = owners.get(nodeId)
+          assert.ok(dest)
+          assert.equal(showChoiceDestination('current', section.sectionId, dest), dest !== section.sectionId)
+        }
+      }
+    }
+  }
+  assert.deepEqual(counts, { 'choice-menu': 296, 'choice-option': 650, condition: 242, 'condition-branch': 465, ending: 48, event: 216 })
+  const catalog = fs.readFileSync(new URL('../web/src/stories/node-detail-panel.stories.tsx', import.meta.url), 'utf8')
+  for (const [kind, ids] of Object.entries({
+    'choice-menu': ['apr18_0520', 'apr24_0780', 'apr22_0850', 'fuuko_0190'],
+    'choice-option': ['apr18_0530', 'apr19_0150', 'fuuko_0410'],
+    condition: ['apr21_0530', 'apr21_0560', 'kotomi_0650', 'apr23_0011'],
+    'condition-branch': ['apr21_0540', 'apr21_0550', 'apr21_0570'],
+    ending: ['after_story_1860'],
+    event: ['apr20_0810', 'apr22_0090', 'apr14_0110'],
+  })) for (const id of ids) {
+    assert.equal(kinds.get(id), kind, id)
+    assert.ok(catalog.includes(id), id)
+  }
+  const cards = fs.readFileSync('web/src/stories/flowchart-node-card.stories.tsx', 'utf8')
+  for (const [kind, visual] of Object.entries(cardKinds)) {
+    assert.ok(cards.includes("'" + visual + "'"), kind)
+    const story = kind.split('-').map(part => part[0].toUpperCase() + part.slice(1)).join('')
+    assert.ok(catalog.includes('export const ' + story + ' = gallery('), kind)
+  }
+  for (const file of ['node-detail-panel.tsx', 'node-schema.ts', 'game-menu.tsx', 'flowchart-node-card.tsx']) {
+    const source = fs.readFileSync(new URL('../web/src/' + file, import.meta.url), 'utf8')
+    assert.doesNotMatch(source, /\b[a-z][a-z0-9_]*_\d{4}\b/i)
+  }
+  assert.ok(showChoiceDestination('current', 'a', 'b'))
+  assert.ok(showChoiceDestination('referenced', 'a', 'a'))
+  assert.ok(showChoiceDestination('historical', 'a', 'a'))
+})
+
+test('strict Zod contracts reject unknown, missing, malformed and misplaced fields', () => {
+  const section = schemas.section.parse(JSON.parse(fs.readFileSync('data/sections/public/apr-21.json', 'utf8')))
+  const condition = section.nodes.find(n => n.id === 'apr21_0530')!
+  const branch = section.nodes.find(n => n.id === 'apr21_0540')!
+  assert.ok(!schemas.section.safeParse({ ...section, unknown: true }).success)
+  for (const patch of [
+    { text: 'raw' }, { clicks: undefined }, { conditionRef: { ...condition.conditionRef, unknown: true } },
+    { conditionFormula: { kind: 'not', expr: { kind: 'picked', ref: {} } } },
+    { routeBadges: [{ side: 'middle', key: 'key', effect: 'enter' }] },
+    { jumps: [{ kind: 'retry', internal: true, target: {} }] }, { comment: { number: '1' } },
+  ]) assert.ok(!schemas.node.safeParse({ ...condition, ...patch }).success)
+  for (const patch of [
+    { choiceRef: branch.choiceRef }, { includesSkipped: false }, { dateRole: 'entry' },
+    { conditionRef: undefined }, { conditionBasis: 'counter' }, { live: true },
+  ]) assert.ok(!schemas.semantic.safeParse({ ...condition, semanticKind: 'condition', live: false, ...patch }).success)
+  for (const patch of [
+    { conditionRef: condition.conditionRef }, { conditionFormula: { kind: 'picked', ref: branch.choiceRef } },
+    { returnsToReducedMenu: true }, { terminal: true }, { live: true },
+    { choiceRef: undefined, includesSkipped: true }, { skippedOnly: true },
+  ]) assert.ok(!schemas.semantic.safeParse({ ...branch, semanticKind: 'condition-branch', live: false, ...patch }).success)
+  const failures: string[] = []
+  checkNodeSchema(section, new Set([...liveChoices, branch.id]), (ok, msg) => { if (!ok) failures.push(msg) })
+  assert.equal(failures.length, 1)
+  assert.match(failures[0], /apr21_0540/)
+})
+
+test('flowchart cards never accept or measure prose notes', () => {
+  for (const path of ['web/src/flowchart-node-card.tsx', 'web/src/chart.tsx', 'web/src/layout.ts',
+    'scripts/check-geometry.ts', 'web/src/stories/flowchart-node-card.stories.tsx']) {
+    assert.doesNotMatch(fs.readFileSync(path, 'utf8'), /asideNotes|asideNoteIds|\basides\b|comment\??\.(summary|caution|eventNote)/)
+  }
+})
+
+test('compact badges reserve their icon exactly once and wrap into two rows', () => {
+  const height = measureCardHeight({
+    title: 'Choice', hasIcon: true, actions: [],
+    badges: [
+      { kind: 'exit', label: 'A' }, { kind: 'exit', label: 'B' },
+      { kind: 'event', label: 'Event' }, { kind: 'event', label: 'Other' },
+    ],
+  }, { measureText: label => label.length === 1 ? 11 : 66 })
+  assert.equal(height, 86)
 })

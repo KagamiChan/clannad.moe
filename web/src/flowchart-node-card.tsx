@@ -1,3 +1,4 @@
+import type { CardKind, SemanticNodeKind } from './node-schema'
 import type { CSSProperties, ReactNode } from 'react'
 import { cva } from 'class-variance-authority'
 import {
@@ -45,7 +46,7 @@ export type FlowchartNodeCardData = {
 
 export type FlowchartNodeCardProps = {
   title: string
-  kind: string
+  kind: CardKind
   lang: Lang
   positiveEnding?: boolean
   replay?: boolean
@@ -59,7 +60,6 @@ export type FlowchartNodeCardProps = {
   planner?: 'path' | 'critical' | 'trap'
   badges?: FlowchartNodeBadge[]
   events?: string[]
-  asideNotes?: string[]
   commentNumber?: string
   sourceLink?: FlowchartNodeJump
   jumps?: FlowchartNodeJump[]
@@ -91,7 +91,6 @@ const kindStyles = {
     'rounded-[11px] border-[#e4d5b0] bg-[#fcfaf2] text-[#4d4026] shadow-[0_1px_3px_rgba(77,64,38,0.06)]',
   date: 'rounded-[14px] border-[#1c3d5c] bg-[linear-gradient(135deg,#28547d_0%,#1d3e5e_100%)] px-3.5 py-[9px] text-[#fcfdff] shadow-[0_3px_10px_rgba(29,62,94,0.22)]',
   quit: 'rounded-[11px] border-[#561f2e] [--strip:#eab062] bg-[linear-gradient(135deg,#7c3548_0%,#602535_100%)] text-[#fffafb] shadow-[0_3px_10px_rgba(96,37,53,0.22)]',
-  block: 'border-[#cabde2] [--strip:#7b5ea8] bg-[#f8f5fd]',
   jump: 'border-[#cabde2] [--strip:#7b5ea8] bg-[#f8f5fd]',
 }
 
@@ -123,24 +122,34 @@ const nodeCardVariants = cva(
   },
 )
 
-type NodeCardKind = keyof typeof kindStyles
+const positiveSurface = 'border-[#1b5245] [--strip:#f2c85b] bg-[linear-gradient(135deg,#256b5b_0%,#1b5245_100%)] text-[#fffef8] shadow-[0_3px_12px_rgba(27,82,69,0.24)]'
 
-function cardKindOf(kind: string): NodeCardKind {
-  return Object.hasOwn(kindStyles, kind) ? kind as NodeCardKind : 'option'
+function positiveEndingOf(kind: CardKind, title: string, positiveEnding?: boolean) {
+  return kind === 'quit' && (positiveEnding ?? (
+      !/\bbad\b|バッド/i.test(title) &&
+      /\b(good|true|ending)\b|グッドエンド|トゥルーエンド|エンド$|隠しエンド|隐藏结局/i.test(title)))
 }
 
-export function CardKindPill({ lang, kind }: { lang: Lang; kind: string }) {
+export function CardKindPill({ lang, kind, title, semanticKind, iconOnly, positiveEnding }: {
+  lang: Lang
+  kind: CardKind
+  title: string
+  semanticKind?: SemanticNodeKind
+  iconOnly?: boolean
+  positiveEnding?: boolean
+}) {
+  const positive = positiveEndingOf(kind, title, positiveEnding)
+  if (iconOnly) return <NodeKindIcon kind={kind} positiveEnding={positive} />
   return (
-    <span data-card-kind={kind} className={cn(kindStyles[cardKindOf(kind)],
+    <span data-semantic-kind={semanticKind} data-card-kind={kind} className={cn(kindStyles[kind], positive && positiveSurface,
       'inline-flex shrink-0 items-center gap-1 rounded-full border px-2 py-0.5 text-xs font-medium shadow-none [&>svg]:mt-0')}>
-      {kind === 'option' ? <Check size={13} aria-hidden /> :
-        kind === 'jump' || kind === 'block' ? <ArrowRight size={13} aria-hidden /> : <NodeKindIcon kind={kind} />}
+      <NodeKindIcon kind={kind} positiveEnding={positive} />
       {kindLabel(lang, kind)}
     </span>
   )
 }
 
-const KIND_ICON_COLOR: Record<string, string> = {
+const KIND_ICON_COLOR: Partial<Record<CardKind, string>> = {
   selection: 'text-[#256aa8]',
   condition: 'text-[#c07f18]',
   condition_branch: 'text-[#b88930]',
@@ -148,7 +157,7 @@ const KIND_ICON_COLOR: Record<string, string> = {
   quit: 'text-[#f2be72]',
 }
 
-function NodeKindIcon({ kind, positiveEnding }: { kind: string; positiveEnding?: boolean }) {
+function NodeKindIcon({ kind, positiveEnding }: { kind: CardKind; positiveEnding?: boolean }) {
   const props = {
     className: cn('mt-[3px] shrink-0 opacity-90', KIND_ICON_COLOR[kind]),
     size: 13,
@@ -156,6 +165,10 @@ function NodeKindIcon({ kind, positiveEnding }: { kind: string; positiveEnding?:
     'aria-hidden': true as const,
   }
   switch (kind) {
+    case 'option':
+      return <Check {...props} className="mt-[3px] shrink-0 text-[#307552]" />
+    case 'jump':
+      return <ArrowRight {...props} />
     case 'event':
       return <Sparkles {...props} className="mt-[3px] shrink-0 text-slate-500" />
     case 'orb':
@@ -179,8 +192,6 @@ function NodeKindIcon({ kind, positiveEnding }: { kind: string; positiveEnding?:
       ) : (
         <Flag {...props} />
       )
-    default:
-      return null
   }
 }
 
@@ -300,7 +311,7 @@ export function EventBadge({ lang, mark, dark }: { lang: Lang; mark: string; dar
           ? 'border-[#f2cc7b]/40 bg-[#f2cc7b]/18 text-[#fff6e0]'
           : 'border-[#e7d4a2] bg-[#fff9e8] text-[#634712]',
       )}
-      title={label}
+      title={label} aria-label={label} role="img"
     >
       <EventIcon mark={mark} active size={13} className="shrink-0" />
       <span>{label.split(' / ')[0]}</span>
@@ -329,7 +340,6 @@ export function FlowchartNodeCard({
   badges = [],
   replay,
   events = [],
-  asideNotes = [],
   commentNumber,
   sourceLink,
   jumps = [],
@@ -342,14 +352,10 @@ export function FlowchartNodeCard({
 }: FlowchartNodeCardProps) {
   const hasActions = Boolean(commentNumber) || Boolean(sourceLink) || (!dateExit && jumps.length > 0)
   const isDarkSurface = kind === 'date' || kind === 'quit'
-  const isPositiveEnding =
-    kind === 'quit' && (positiveEnding ?? (
-      !/\bbad\b|バッド/i.test(title) &&
-      /\b(good|true|ending)\b|グッドエンド|トゥルーエンド|エンド$|隠しエンド|隐藏结局/i.test(title)))
-  const cardKind = cardKindOf(kind)
+  const isPositiveEnding = positiveEndingOf(kind, title, positiveEnding)
   return (
     <div
-      data-card-kind={cardKind}
+      data-card-kind={kind}
       data-node={data?.node}
       data-planner-node={planner}
       data-layer={data?.layer}
@@ -364,12 +370,12 @@ export function FlowchartNodeCard({
       }}
       className={cn(
         nodeCardVariants({
-          kind: cardKind,
+          kind,
           dateExit: kind === 'date' && dateExit,
           visited,
         }),
         isPositiveEnding &&
-          'border-[#1b5245] [--strip:#f2c85b] bg-[linear-gradient(135deg,#256b5b_0%,#1b5245_100%)] text-[#fffef8] shadow-[0_3px_12px_rgba(27,82,69,0.24)]',
+          positiveSurface,
         kind,
         dateExit && 'date-exit',
         focused && 'focused !opacity-100',
@@ -381,7 +387,7 @@ export function FlowchartNodeCard({
       )}
       style={style}
     >
-      {focused && <span key={focusSeq} className="arrival" aria-hidden="true" />}
+      {focused && <span key={focusSeq} className="arrival motion-reduce:hidden" aria-hidden="true" />}
       <button
         type="button"
         className="node-main flex w-full cursor-pointer flex-col justify-center gap-[5px] border-0 bg-transparent p-0 text-left text-inherit hover:bg-transparent"
@@ -392,7 +398,7 @@ export function FlowchartNodeCard({
           className={cn('flex w-full gap-1.5', kind === 'date' ? 'items-center' : 'items-start')}
         >
           {replay ? <ReplayMark className="mt-1" />
-            : <NodeKindIcon kind={kind} positiveEnding={isPositiveEnding} />}
+            : <CardKindPill iconOnly lang={lang} kind={kind} title={title} positiveEnding={isPositiveEnding} />}
           <strong
             className={cn(
               'flex-1 text-[14px] leading-[1.38] tracking-[-0.005em] [overflow-wrap:anywhere]',
@@ -446,11 +452,6 @@ export function FlowchartNodeCard({
             )}
           </span>
         )}
-        {asideNotes.map((note) => (
-          <em key={note} className="not-italic text-[11px] text-muted-foreground">
-            {note}
-          </em>
-        ))}
       </button>
       {hasActions && (
         <span className="node-actions mt-px flex flex-wrap gap-[5px]">
