@@ -111,9 +111,61 @@ test('Fuko True Ending marks key options and keeps their prompts on the path', (
   assert.equal(status, 'conditional')
   assert.ok(overlay)
   const decisions = choices.filter(step => step.kind === 'critical' || step.traps.length || step.unresolvedAlternatives)
-  assert.ok(overlay.critical.has('apr23_0550'))
+  assert.ok(overlay.critical.has('apr18_0350'))
+  assert.ok(!overlay.nodes.has('apr23_0530'), 'the Forbidden Route menu requires F3 and F405')
   assert.deepEqual(overlay.critical, new Set(decisions.map(step => step.choice)))
   assert.ok(decisions.every(step => overlay.nodes.has(step.menu)))
+})
+
+test('April 16 drama club advice agrees with later route checks and the chart', () => {
+  for (const id of ['tomoyo_0940', 'tomoyo_0950', 'misae_0140', 'kappei_0270']) {
+    const plan = planner.plan(id, [])
+    const step = plan.choices.find(step => step.menu === 'apr16_0410')
+    assert.equal(step?.kind, 'critical', id)
+    assert.equal(step.choice, 'apr16_0430')
+    assert.deepEqual(step.traps, ['apr16_0420'])
+    assert.ok(plan.overlay?.critical.has(step.choice))
+    assert.ok(plan.overlay?.trapEdges.has('apr16_0410--apr16_0420'))
+    const current = Object.fromEntries(plan.choices.filter(c => c.menu < step.menu).map(c => [c.menu, c.choice]))
+    assert.equal(planner.plan(id, [], { start: 'apr16_0420', current }).status, 'unavailable', id)
+    for (const branch of ['apr19_0100', 'apr20_0040', 'apr21_0040']) assert.ok(plan.path.includes(branch), id)
+  }
+})
+
+test('prior clears and the first-run assumption stay separate from dated automatic checks', () => {
+  const plan = planner.plan('tomoyo_0930', [plannerClearKey(13)])
+  assert.ok(plan.conditions.some(c => c.node === 'apr14_0050' && c.prior && !c.modeled))
+  assert.ok(plan.conditions.some(c => c.node === 'tomoyo_0900' && c.prior && c.modeled))
+  for (const day of [19, 20, 21]) {
+    assert.ok(plan.conditions.some(c => c.date === 'apr' + day + '_0010' && c.basis === 'routeState' && !c.prior))
+  }
+})
+
+test('Kotomi lunch can bypass the F9 write after Help only with the right earlier history', () => {
+  const current = {
+    apr15_0020: 'apr15_0040', apr15_0050: 'apr15_0060', apr15_0140: 'apr15_0160',
+    apr15_0260: 'apr15_0270', apr15_0290: 'apr15_0310', apr16_0080: 'apr16_0090', apr16_0200: 'apr16_0210',
+  }
+  const plan = planner.plan('tomoyo_0940', [], { start: 'apr16_0420', current })
+  for (const id of ['apr18_0530', 'apr20_0130', 'apr21_0040', 'tomoyo_0940']) assert.ok(plan.path.includes(id), id)
+  assert.equal(planner.plan('misae_0140', [], { start: 'apr16_0420' }).status, 'unavailable')
+})
+
+test('early route choices are required while skipping the empty classroom leaves F128 clear', () => {
+  const misae = planner.plan('misae_0140', [])
+  const nagisa = planner.plan('nagisa_2010', [])
+  for (const id of ['apr15_0300', 'apr17_0550']) assert.ok(misae.overlay?.critical.has(id), id)
+  for (const id of ['apr15_0120', 'apr15_0160', 'apr15_0270', 'apr16_0420']) assert.ok(nagisa.overlay?.critical.has(id), id)
+  for (const id of ['apr19_0090', 'apr20_0030', 'apr21_0030']) assert.ok(nagisa.path.includes(id), id)
+  for (const plan of [misae, nagisa, planner.plan('fujibayashi_0680', []), planner.plan('tomoyo_0940', [])]) {
+    assert.ok(plan.overlay)
+    assert.ok(!plan.overlay.critical.has('apr18_0310'))
+    assert.ok(!plan.overlay.traps.has('apr18_0300'))
+    assert.ok(!plan.overlay.traps.has('apr18_0320'))
+  }
+  const run = { start: 'apr21_0270', current: { apr18_0330: null } }
+  assert.equal(withTarget('apr21_0290').plan('apr21_0290', [], run).status, 'reachable')
+  assert.equal(withTarget('apr21_0280').plan('apr21_0280', [], run).status, 'unavailable')
 })
 
 test('a mixed menu marks the chosen option even with a free alternative', () => {

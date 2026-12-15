@@ -490,7 +490,7 @@ export function Guide({
             lang={lang}
             companion={companion}
             retry={plannerResource.failed || indexResource.failed ? retryPlanner : undefined}
-            focus={focus}
+            focus={focus || data?.nodes.find(node => node.dateRole === 'entry')?.id || ''}
             plan={plan}
             onJumpStep={jumpToStep}
             nodeIndex={nodeIndex}

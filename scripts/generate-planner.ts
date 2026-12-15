@@ -175,15 +175,78 @@ export function generatePlanner(root = dataRoot): PlannerData {
     seenKeys.add(ref)
     return { kind: 'history', key: ref, accepts: [matches ? ref : null], school: school(test, ref) || undefined }
   }
+  // Compile script predicates to parallel edges (OR) of history gates (AND).
+  // A flag written by one option stays clear if its menu was skipped.
+  type Predicate = (matches: boolean) => HistoryGate[][]
+  function picked(id: string): Predicate {
+    const gate = history(sourceNodes.get(id)!, id, false)
+    return matches => [[matches ? gate : {
+      ...gate, accepts: [...questions[gate.key].filter(option => !gate.accepts.includes(option)), null],
+    }]]
+  }
+  const not = (test: Predicate): Predicate => matches => test(!matches)
+  const all = (...tests: Predicate[]): Predicate => matches => matches
+    ? tests.reduce<HistoryGate[][]>((paths, test) =>
+        paths.flatMap(path => test(true).map(gates => [...path, ...gates])), [[]])
+    : tests.flatMap(test => test(false))
+  const any = (...tests: Predicate[]) => not(all(...tests.map(not)))
+
+  // 0416:1170/1231 sets F3. At 4418:1019 F3=0 skips the lunch
+  // question and goes straight to the F405 write at 1180.
+  const help = picked('apr16_0420')
+  const kotomiLunch = any(picked('apr18_0530'), all(picked('apr18_0470'), not(help)))
+  // 0418:550 calls 6418 only with F3. F405 skips F9 at 6418:583/1252.
+  const nagisaFuko = all(help, not(picked('apr18_0530')))
+  const spokeToFuko = any(picked('apr17_0440'), picked('apr17_0530')) // 1417:335 F130
+  const followedKotomi = picked('apr17_0240') // 4417:907 F404
+  const yukine = any(picked('apr18_0600'), picked('apr19_0320')) // 5418:318/453 F500 & F501
+  const tomoyo = picked('apr21_0480') // 2421:1120 F213
+  const nagisa = picked('apr21_0070') // 6421:379 F11
+  const kappei = all(picked('apr21_0200'), not(picked('apr22_0620'))) // 7600:272, 3422:1150 F320
+  const kappeiVisit = all(kappei, picked('apr22_0870')) // 0422:914, 7600:785/1130
+  // 0421:482 and 0422:292/301 call 5421 (F504) unless Nagisa
+  // or the second Tomoyo scene (F214) takes the afternoon instead.
+  const metYukine = all(yukine, not(nagisa), not(picked('apr22_0140')))
+  const checks: Partial<Record<string, Predicate>> = {
+    apr17_0140: any(picked('apr15_0060'), picked('apr16_0270')), // 4415:382 F400
+    apr18_0200: spokeToFuko,
+    apr18_0260: any(followedKotomi, spokeToFuko),
+    apr18_0770: kotomiLunch,
+    apr18_0810: all(picked('apr15_0300'), picked('apr17_0550')), // 0418:604 F630 & F631
+    apr19_0080: nagisaFuko,
+    apr19_0370: kotomiLunch,
+    apr20_0020: nagisaFuko,
+    apr20_0080: kotomiLunch,
+    // 0418:875/983 writes F810 only after the dorm scene with F302 clear.
+    apr20_0280: all(not(nagisaFuko), not(picked('apr18_0170')), not(picked('apr18_0190'))),
+    apr21_0020: nagisaFuko,
+    apr21_0270: picked('apr18_0350'), // 0421:169 F128
+    apr21_0560: any(yukine, tomoyo),
+    apr22_0150: picked('apr17_0120'),
+    apr22_0440: yukine,
+    apr22_0820: any(nagisa, kappei), // 0422:420/628 F814, 905 F320
+    apr23_0011: kappeiVisit,
+    // 0423:619. Leaving the library implies F405 and not F410.
+    // F215 has already taken the other arm at 0423:579.
+    apr23_0500: all(picked('apr15_0040'), help, picked('apr20_0130'), picked('apr17_0430'),
+      any(picked('apr18_0590'), picked('apr19_0310')), not(picked('apr15_0300')), tomoyo),
+    apr23_0570: metYukine,
+    apr24_0490: metYukine,
+    apr24_0850: kappeiVisit, // 0423:24 calls 7600 to advance F320 from 2 to 3
+  }
+  // 0418:369/387/404 offers only the destinations whose flags are set.
+  const destinations: Partial<Record<string, Predicate>> = {
+    apr18_0300: followedKotomi,
+    apr18_0310: spokeToFuko,
+  }
+
   function applyCondition(parent: SourceNode, child: SourceNode, edge: PlannerEdge) {
     const add = (gate: Gate) => (edge.gates ??= []).push(gate)
     const requirement = parent.progressRequirement
     const priorClear = clearTests[parent.id]
     if (requirement || priorClear) {
-      if (parent.conditionBasis) {
-        edge.basis = parent.conditionBasis
-        edge.modeled = true
-      }
+      edge.basis = parent.conditionBasis ?? 'sourceGuard'
+      edge.modeled = true
       const yes = label(child.id) === 'Yes'
       if (!yes && label(child.id) !== 'No') throw Error('Expected a yes/no branch at ' + child.id)
       if (priorClear && !parent.scriptPoints?.some(p => {
@@ -247,20 +310,12 @@ export function generatePlanner(root = dataRoot): PlannerData {
       const edges = [...new Set(successors)].flatMap((to): PlannerEdge[] => {
         const child = sourceNodes.get(to)
         if (!child) throw Error('Unknown planner successor ' + to)
-        // F320 reaches 2 at 7600:785 only after returning the résumé,
-        // keeping the route open at 3422:733, and declining at 0422:914.
-        // Each failed prerequisite independently permits the same No arm.
-        if (node.id === 'apr23_0011') {
-          if (child.scriptPoints![0].branch) return [{ to, gates: [
-            history(child, 'apr21_0200', false),
-            history(child, 'apr22_0610', true),
-            history(child, 'apr22_0870', false),
-          ] }]
-          return [
-            history(child, 'apr21_0210', true),
-            history(child, 'apr22_0620', false),
-            history(child, 'apr22_0860', true),
-          ].map(gate => ({ to, gates: [gate] }))
+        const check = checks[node.id]
+        const predicate = check ?? destinations[to]
+        if (predicate) {
+          const branch = check ? child.scriptPoints?.[0].branch : true
+          if (branch === undefined) throw Error('Missing script branch at ' + to)
+          return predicate(branch).map(gates => ({ to, gates, basis: node.conditionBasis, modeled: true }))
         }
         const edge: PlannerEdge = { to }
         if (node.kind === 'condition') applyCondition(node, child, edge)

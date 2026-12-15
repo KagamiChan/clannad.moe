@@ -2038,10 +2038,10 @@ try {
   const overlayToggle = active.locator('[data-planner-overlay-toggle]')
   const pill = plannerPage.locator('.planner-target-pill')
   await pick('fuuko_1700')
-  await active.locator('[data-plan-step] [data-plan-node=apr23_0550]').click()
-  const keyCard = plannerPage.locator('.node.focused[data-node=apr23_0550][data-planner-node=critical]')
+  await active.locator('[data-plan-step] [data-plan-node=apr18_0350]').click()
+  const keyCard = plannerPage.locator('.node.focused[data-node=apr18_0350][data-planner-node=critical]')
   await keyCard.getByText('✓ Key choice', { exact: true }).waitFor()
-  await plannerPage.locator('[data-node=apr23_0530][data-planner-node=path]').waitFor()
+  await plannerPage.locator('[data-node=apr18_0330][data-planner-node=path]').waitFor()
   assert.equal(await plannerPage.locator('[data-planner-node=critical]:not([data-card-kind=option])').count(), 0)
   await active.locator('[data-plan-step]').last().scrollIntoViewIfNeeded()
   await pill.locator('button').first().click()
@@ -2070,8 +2070,8 @@ try {
   await plannerPage.locator('.planner-panel[data-plan-status=conditional]').waitFor()
   assert.equal(bundles.length, 1, 'companion graph is requested exactly once on open')
   const decisions = plannerPage.locator('[data-plan-step]')
-  assert.equal(await decisions.count(), 9)
-  const conditionalLabel = 'Follow these 9 choices (additional route conditions apply)'
+  assert.equal(await decisions.count(), 10)
+  const conditionalLabel = 'Follow these 10 choices (additional route conditions apply)'
   assert.equal(await banner.innerText(), conditionalLabel)
   const freeNote = plannerPage.getByText('Unlisted choices do not affect this target', { exact: false })
   assert.equal(await freeNote.count(), 0)
@@ -2081,13 +2081,19 @@ try {
   const notes = plannerPage.locator('[data-plan-notes]')
   const solver = createPathPlanner(generatePlanner())
   async function checkConditions(id: string) {
-    const checks = solver.plan(id, []).conditions.filter(check => !check.modeled)
+    const conditions = solver.plan(id, []).conditions
+    const checks = [...conditions.filter(c => c.prior), ...conditions.filter(c => !c.prior)]
     assert.ok(checks.some(check => check.basis === 'aggregate'))
     assert.ok(checks.some(check => check.basis === 'routeState'))
     assert.ok(checks.some(check => check.basis === 'sourceGuard'))
     assert.equal(await notes.locator('summary').innerText(), 'Route notes (' + checks.length + ')')
     assert.equal(await notes.evaluate(el => el.hasAttribute('open')), false)
     await notes.locator('summary').click()
+    assert.deepEqual(await notes.locator('h4').allTextContents(), ['Prior progress and assumptions', 'Automatic checks this run'])
+    const rows = await notes.locator('li').allTextContents()
+    for (const [index, check] of checks.entries()) {
+      if (check.date) assert.ok(rows[index].startsWith(plannerLabels[check.date].text), check.node)
+    }
     const links = await notes.locator('a').evaluateAll(items => items.map(link => [
       link.getAttribute('href'), link.textContent?.trim(),
     ]))
@@ -2234,7 +2240,7 @@ try {
     await pick('misae_0140')
     await plannerPage.getByRole('heading', { name: title }).waitFor()
     assert.equal(await banner.innerText(), locale === 'en' ? conditionalLabel
-      : locale === 'zh' ? '按以下 9 个关键选项推进（需留意附加条件）' : '以下の9個の選択で進行（追加条件あり）')
+      : locale === 'zh' ? '按以下 10 个关键选项推进（需留意附加条件）' : '以下の10個の選択で進行（追加条件あり）')
     assert.ok(await plannerPage.evaluate(() => {
       const contents = document.querySelector<HTMLElement>('.companion-panel')!.parentElement!
       return document.documentElement.scrollWidth <= 320 && contents.scrollWidth <= contents.clientWidth
@@ -2254,6 +2260,18 @@ try {
   await plannerPage.locator('.mobile-companion-bar button').last().click()
   await plannerPage.goBack()
   await plannerPage.locator('.drawer .replay').waitFor()
+  await plannerPage.goto(url + '/en/guide/tomoyo')
+  await plannerPage.locator('.companion-btn').click()
+  await changeTarget.click()
+  const chapterGoals = plannerPage.locator('[data-chapter-goals]')
+  await chapterGoals.locator('[data-entry-target=tomoyo_0950]').waitFor()
+  await chapterGoals.locator('[data-entry-target=tomoyo_0930]').waitFor()
+  assert.match(await chapterGoals.innerText(), /Followed by Tomoyo’s Good Ending/)
+  await chapterGoals.locator('[data-here-target=tomoyo_0940]').click()
+  await active.locator('[data-plan-history]').first().waitFor()
+  assert.equal(await banner.innerText(), 'Confirm earlier choices in this run')
+  await active.locator('[data-plan-from-title]').click()
+  await active.locator('[data-plan-step=critical] [data-plan-node=apr16_0430]').waitFor()
   await plannerPage.close()
 
   assert.deepEqual(externalFontRequests, [], 'Must make zero Google Fonts network requests')

@@ -152,3 +152,29 @@ export function recommendations(progress: string[], school: RunHistory['school']
     .slice(0, 3)
   return { mode: 'explore' as const, left: 0, items: explore }
 }
+
+// Only pair awards whose sole continuation is an ending. Misae’s Light
+// Orb, for example, has a separate prerequisite and a further award check.
+export function endingAfter(target: PlannerTarget) {
+  if (target.kind !== 'orb') return
+  const edges = plannerData.nodes.find(node => node.id === target.id)?.edges
+  if (edges?.length !== 1) return
+  return endingTargets.find(item => item.id === edges[0].to && (item.kind === 'good' || item.kind === 'true'))
+}
+
+export function chapterGoals(focus: string) {
+  const section = pathPlanner.sectionOf(focus)
+  if (!section || section.startsWith('public/') || section === 'after-story') return []
+  return [...endingTargets, ...orbTargets].filter(item =>
+    pathPlanner.sectionOf(item.id) === section && ['good', 'true', 'orb'].includes(item.kind))
+}
+
+export function routeNotes(plan: Plan) {
+  const prior: Plan['conditions'] = []
+  const automatic: Plan['conditions'] = []
+  for (const check of plan.conditions) {
+    const group = check.prior ? prior : automatic
+    group.push(check)
+  }
+  return { prior, automatic }
+}
