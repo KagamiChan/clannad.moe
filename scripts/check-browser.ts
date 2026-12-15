@@ -227,6 +227,34 @@ try {
   }
   console.log('Browser checks against ' + url)
   browser = await chromium.launch()
+  const mobileZoom = await browser.newPage({ viewport: { width: 320, height: 568 }, reducedMotion: 'reduce' })
+  await mobileZoom.goto(url + '/en/guide/public/apr-24')
+  const reset = mobileZoom.getByRole('button', { name: /^\d+% — Reset zoom to 100%$/ })
+  await reset.waitFor()
+  assert.equal(await reset.innerText(), '100%')
+  assert.ok(await mobileZoom.locator('.zoom').evaluate(bar => {
+    const bounds = bar.getBoundingClientRect()
+    return bounds.left >= 0 && bounds.right <= innerWidth && bar.scrollWidth <= bar.clientWidth &&
+      [...bar.querySelectorAll('button')].every(button => {
+        const rect = button.getBoundingClientRect()
+        return rect.height >= 36 && rect.width >= 36 && rect.top >= bounds.top && rect.bottom <= bounds.bottom
+      })
+  }), 'Mobile zoom controls fit the viewport with comfortable touch targets')
+  const storedZoom = () => mobileZoom.evaluate(() => localStorage.getItem('clannad:zoom'))
+  const manualZoom = await storedZoom()
+  await mobileZoom.locator('.zoom-fit').click()
+  const fitted = parseInt(await reset.innerText(), 10)
+  assert.equal(await reset.getAttribute('aria-label'), fitted + '% — Reset zoom to 100%')
+  assert.ok(fitted >= 35 && fitted < 100, 'Tall chapters fit at a legible scale')
+  assert.equal(await storedZoom(), manualZoom)
+  await mobileZoom.reload()
+  assert.equal(await reset.innerText(), '100%')
+  await mobileZoom.setViewportSize({ width: 1024, height: 768 })
+  await mobileZoom.locator('.zoom-fit').click()
+  assert.equal(await mobileZoom.locator('.viewport').evaluate(el => el.scrollWidth - el.clientWidth), 0,
+    'Width-limited Fit includes both chart margins')
+  await mobileZoom.close()
+
   await checkCompanionProgress(browser, url)
   const page = await browser.newPage({
     viewport: { width: 1440, height: 900 },
@@ -305,7 +333,11 @@ try {
   assert.equal(await serial.locator('a[href*="clannad_doramacd"]').count(), 0)
   const filters = page.locator('.release-timeline button')
   assert.equal(await filters.count(), 5)
-  await page.getByRole('radio', { name: 'Games', exact: true }).click()
+  const games = page.getByRole('radio', { name: 'Games', exact: true })
+  await page.getByRole('radio', { name: 'All', exact: true }).press('ArrowRight')
+  await page.locator('.release-timeline [role=radio]:focus[aria-checked=true]').filter({ hasText: 'Games' }).waitFor()
+  assert.equal(await games.getAttribute('aria-checked'), 'true')
+  assert.equal(await serial.count(), 0)
   const mobileReleases = page.locator('.release-timeline li:has([data-category="mobile"])')
   assert.deepEqual(await mobileReleases.locator('time').evaluateAll(times => times.map(time => time.getAttribute('datetime'))),
     ['2007-11-26', '2008-01-16', '2012-09-18'])
@@ -533,6 +565,7 @@ try {
   await page.keyboard.press('/')
   await input.fill('true ending')
   await page.locator('.results > small').waitFor()
+  assert.equal(await page.locator('.results').evaluate(el => el.tabIndex), 0)
   assert.ok((await page.locator('.results [role=option]').count()) > 0, 'Case-insensitive search')
   await input.fill('风子 升级')
   assert.ok((await page.locator('.results [role=option]').count()) > 0, 'Multi-term search')

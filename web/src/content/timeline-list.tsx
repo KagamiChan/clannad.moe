@@ -59,6 +59,7 @@ export function TimelineList({
       <EditorialHeader title={title} />
       <ToggleGroup
         type="single"
+        role="radiogroup"
         variant="chip"
         aria-label={m.ui_timeline_group({}, locale)}
         className="gap-2 [@media(scripting:none)]:hidden"
@@ -69,7 +70,14 @@ export function TimelineList({
         }}
       >
         {filters.map(key => (
-          <ToggleGroupItem key={key} value={key} className="min-h-8 px-3 text-xs shadow-2xs">
+          <ToggleGroupItem
+            key={key}
+            value={key}
+            className="min-h-8 px-3 text-xs shadow-2xs"
+            onFocus={event => {
+              if (event.currentTarget.parentElement?.contains(event.relatedTarget)) setFilter(key)
+            }}
+          >
             {labels[key]}
           </ToggleGroupItem>
         ))}

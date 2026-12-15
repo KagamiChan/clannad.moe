@@ -44,10 +44,11 @@ export function GuideMasthead({
           spoilerShield && 'border-[#a7d7bc] bg-[var(--accent-leaf-soft)] text-[var(--accent-leaf)] hover:border-[#a7d7bc] hover:bg-[var(--accent-leaf-soft)] hover:text-[var(--accent-leaf)]',
         )}
         title={
-          spoilerShield
+          (spoilerShield
             ? m.ui_spoiler_shield_on({}, locale)
-            : m.ui_spoiler_shield_off({}, locale)
+            : m.ui_spoiler_shield_off({}, locale)) + ' — ' + m.ui_quick_shield({}, locale)
         }
+        aria-description={m.ui_quick_shield({}, locale)}
         aria-pressed={spoilerShield}
         aria-label={m.ui_spoiler_shield({}, locale)}
         onClick={() => setSpoilerShield(old => !old)}
