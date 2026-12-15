@@ -242,17 +242,13 @@ function readLocale<T>(lang: string, file: string): T {
   ) as T
 }
 
-type CommentSelectRef =
-  | { kind: 'node'; sectionId: string; nodeId: string }
-  | { kind: 'route'; routeId: string }
+const menuTable: MenuTable = JSON.parse(fs.readFileSync(new URL('../data/menus.json', import.meta.url), 'utf8'))
+const liveChoices = new Set(boundMenus(menuTable).filter(menu => menu.role === 'live-choice').map(menu => menu.parentId))
 
-type TemplateSection = {
-  sectionId: string
-  nodes: {
-    id: string
-    comment?: { selectId?: string; selectRefs?: CommentSelectRef[] }
-  }[]
-}
+const sectionRoot = new URL('../data/sections/', import.meta.url)
+const sections = fs.readdirSync(sectionRoot, { recursive: true, encoding: 'utf8' })
+  .filter(file => file.endsWith('.json'))
+  .map(file => schemas.section.parse(JSON.parse(fs.readFileSync(new URL(file, sectionRoot), 'utf8'))))
 
 const searchIndexes = generateSearchIndexes()
 const searchers = {
@@ -266,13 +262,12 @@ function searchableCopy(doc: SearchDoc): string {
 }
 
 test('Steam exits and final-shot lineups keep distinct destinations and indexed hints', () => {
-  const table: MenuTable = JSON.parse(fs.readFileSync(new URL('../data/menus.json', import.meta.url), 'utf8'))
-  const section: TemplateSection = JSON.parse(fs.readFileSync(new URL('../data/sections/nagisa.json', import.meta.url), 'utf8'))
+  const section = sections.find(s => s.sectionId === 'nagisa')!
   const hint = section.nodes.find(node => node.id === 'nagisa_1600')!.comment!
   for (const lang of searchLocales) {
     const index = readLocale<Record<string, NodeIndexEntry>>(lang, 'node-index.json')
     const values = readLocale<{ values: Record<string, string> }>(lang, 'menus.json').values
-    const { menus } = localizeMenus(table, values, new Map(Object.entries(index)))
+    const { menus } = localizeMenus(menuTable, values, new Map(Object.entries(index)))
     const exits = menus.flatMap(menu => menu.choices.filter(c => c.outcome?.kind === 'exit').map(c => c.nodeId))
     assert.deepEqual(exits, ['fuuko_0220', 'fuuko_0540'])
     const variants = menus.find(menu => menu.parentId === 'nagisa_1630')!.variants!
@@ -294,11 +289,10 @@ test('Steam exits and final-shot lineups keep distinct destinations and indexed 
 })
 
 test('menu alternatives reflect the actual prompts in each locale', () => {
-  const table: MenuTable = JSON.parse(fs.readFileSync(new URL('../data/menus.json', import.meta.url), 'utf8'))
   for (const lang of searchLocales) {
     const index = readLocale<Record<string, NodeIndexEntry>>(lang, 'node-index.json')
     const values = readLocale<{ values: Record<string, string> }>(lang, 'menus.json').values
-    const { menus } = localizeMenus(table, values, new Map(Object.entries(index)))
+    const { menus } = localizeMenus(menuTable, values, new Map(Object.entries(index)))
     for (const [id, count] of Object.entries({
       apr15_0050: 1,
       apr21_0590: lang === 'zh' ? 1 : 2,
@@ -349,18 +343,17 @@ test('menu deduplication ignores source metadata and preserves every visible dif
 })
 
 test('all bound menus show choices and formula conditions are searchable in each locale', () => {
-  const table: MenuTable = JSON.parse(fs.readFileSync(new URL('../data/menus.json', import.meta.url), 'utf8'))
   for (const lang of searchLocales) {
     const index = readLocale<Record<string, NodeIndexEntry>>(lang, 'node-index.json')
     const values = readLocale<{ values: Record<string, string> }>(lang, 'menus.json').values
-    const { menus } = localizeMenus(table, values, new Map(Object.entries(index)))
+    const { menus } = localizeMenus(menuTable, values, new Map(Object.entries(index)))
     const visible = menus.filter(menuHasVisibleDetails)
     const live = visible.filter(menu => menu.role === 'live-choice')
     assert.equal(new Set(live.map(menu => menu.parentId)).size, 296)
     assert.equal(visible.length - live.length, 95)
     const docs = new Map(searchIndexes[lang].docs.map(doc => [doc.nodeId, doc]))
     for (const menu of live) {
-      const key = table.menus[menu.scriptMenuId].promptId
+      const key = menuTable.menus[menu.scriptMenuId].promptId
       if (!key) continue
       assert.ok(menu.prompt && menu.prompt === values[key])
       assert.doesNotMatch(menu.prompt, /[\r\n�]/)
@@ -375,24 +368,14 @@ test('all bound menus show choices and formula conditions are searchable in each
   }
 })
 
-test('search indexes comment templates expanded through node and route refs', () => {
-  const safeFile = (file: string): string => file.replaceAll('\\', '/')
-  const sectionFiles = fs
-    .readdirSync(new URL('../data/sections', import.meta.url), {
-      recursive: true,
-      encoding: 'utf8',
-    })
-    .filter((file) => file.endsWith('.json'))
+test('search indexes comment templates and their reference targets in every chapter', () => {
   for (const lang of searchLocales) {
     const nodeIndex = readLocale<Record<string, NodeIndexEntry>>(lang, 'node-index.json')
     const core = readLocale<{ values: Record<string, string> }>(lang, 'core.json').values
     const docs = searchIndexes[lang].docs
     const byNode = new Map(docs.map((doc) => [doc.sectionId + '/' + doc.nodeId, doc]))
     const routeText = routeTextResolver(core)
-    for (const file of sectionFiles) {
-      const section = JSON.parse(
-        fs.readFileSync(new URL('../data/sections/' + safeFile(file), import.meta.url), 'utf8'),
-      ) as TemplateSection
+    for (const section of sections) {
       for (const node of section.nodes) {
         const comment = node.comment
         if (!comment || (!comment.selectId && !comment.selectRefs?.length)) continue
@@ -410,8 +393,9 @@ test('search indexes comment templates expanded through node and route refs', ()
             expected,
             `${lang} ${section.sectionId}/${node.id} cannot resolve ${ref.kind} ref`,
           )
+          const source = ref.kind === 'node' ? ref.sectionId + '/' + ref.nodeId : 'route.' + ref.routeId
           assert.ok(
-            searchableCopy(doc).includes(expected),
+            doc.text === expected || doc.fields?.some(f => f.kind === 'reference' && f.source === source && f.text === expected),
             `${lang} search doc ${section.sectionId}/${node.id} misses resolved text ${expected}`,
           )
         }
@@ -434,45 +418,43 @@ test('search keeps the caution copy and resolved reference text', () => {
   }
 })
 
-test('April 25 Fuko Master search results retain the caller section', () => {
+test('search preserves chapter ownership and localized and Chinese option labels with provenance', () => {
+  const zh = readLocale<Record<string, NodeIndexEntry>>('zh', 'node-index.json')
   for (const lang of searchLocales) {
-    const { docs } = searchIndexes[lang]
-    for (const [id, section] of [['apr25_0180', 'public/apr-25'], ['kappei_0090', 'kappei']]) {
-      assert.deepEqual(docs.filter((doc) => doc.nodeId === id).map((doc) => doc.sectionId), [section])
+    const index = searchIndexes[lang]
+    assert.equal(index.schemaVersion, 3)
+    assert.equal(index.lang, lang)
+    const docs = new Map(index.docs.map(doc => [doc.nodeId, doc]))
+    assert.equal(docs.size, index.docs.length)
+    for (const section of sections) {
+      const options = new Set<string>()
+      for (const node of section.nodes) {
+        if (node.visibility !== 'hidden') assert.equal(docs.get(node.id)?.sectionId, section.sectionId, node.id)
+        if (node.kind === 'option') options.add(node.id)
+      }
+      for (const { from, to } of section.edges) {
+        const parent = docs.get(from)
+        const child = docs.get(to)
+        if (!parent || !child || !options.has(to)) continue
+        const source = section.sectionId + '/' + to
+        for (const text of new Set([child.text, zh[to].text])) {
+          if (text === parent.text) continue
+          assert.ok(parent.fields?.some(f => f.kind === 'successor' && f.source === source && f.text === text),
+            `${lang} ${from} missing successor ${source} (${text})`)
+        }
+      }
     }
   }
 })
 
-test('search restores successor labels and keeps the index envelope', () => {
-  const index = searchIndexes.en
-  assert.equal(index.schemaVersion, 3)
-  assert.equal(index.lang, 'en')
-  const branch = index.docs.find((doc) => doc.nodeId === 'after_story_0040')
-  assert.ok(branch, 'after-story/after_story_0040 search doc exists')
-  for (const text of ['calm down', '让自己平静下来', '不被发现就没问题']) {
-    assert.ok(searchableCopy(branch).toLowerCase().includes(text), `after_story_0040 keeps ${text}`)
+test('corrected option wording stays out of search results', () => {
+  for (const [lang, id, stale] of [
+    ['en', 'after_story_0040', '自己冷静下来'], ['en', 'after_story_0040', '不暴露就没关系'],
+    ['zh', 'after_story_0670', '老实回答'],
+  ] as const) {
+    assert.ok(!searchableCopy(searchIndexes[lang].docs.find(d => d.nodeId === id)!).includes(stale))
+    assert.ok(!searchers[lang](stale).some(doc => doc.nodeId === id))
   }
-  for (const legacy of ['自己冷静下来', '不暴露就没关系']) {
-    assert.ok(!searchableCopy(branch).includes(legacy), 'successor labels follow the current public choices')
-  }
-  const p7 = index.docs.find((doc) => doc.nodeId === 'apr18_0080')
-  assert.ok(p7)
-  for (const text of ['Dodge', '躲开']) {
-    assert.ok(p7.fields?.some(field => field.kind === 'successor' && field.text === text &&
-      field.source === 'public/apr-18/apr18_0100'), `April 18 keeps the successor ${text} and its provenance`)
-  }
-})
-
-test('search resolves current option labels without resurrecting corrected copies', () => {
-  const docs = searchIndexes.zh.docs
-  const parent = docs.find((doc) => doc.nodeId === 'after_story_0670')
-  assert.ok(parent, 'after-story/after_story_0670 search doc exists')
-  assert.ok(searchableCopy(parent).includes('据实回答'), 'current option label is searchable')
-  assert.ok(!searchableCopy(parent).includes('老实回答'), 'corrected old option wording stays out')
-  assert.ok(
-    !searchers.zh('老实回答').some((doc) => doc.nodeId === 'after_story_0670'),
-    'corrected old option wording is not reintroduced as a search term',
-  )
 })
 
 test('menu labels resolve canonical nodes except for a retained occurrence override', () => {
@@ -670,6 +652,8 @@ test('route notes link the correct endings, spell marks and historical condition
     assert.ok(links('apr26_0110', 'fuuko_1870'))
     assert.ok(!searchableCopy(card('apr26_0130')).includes(card('fuuko_1870').text))
     assert.deepEqual(card('apr23_0640').eventMarks, ['Spell', 'FakeGF'])
+    for (const target of ['apr21_0060', 'apr23_0640', 'apr23_0660', 'apr23_0820', 'apr23_0770'])
+      assert.ok(links('apr23_0630', target))
     for (const target of ['apr21_0200', 'apr22_0620', 'apr22_0870']) assert.ok(links('apr23_0011', target))
     for (const target of ['apr24_0710', 'apr24_0720']) assert.ok(links('fuuko_0820', target))
     assert.ok(links('apr18_0140', 'apr20_0280'))
@@ -748,9 +732,6 @@ test('labeled multilingual search benchmark', (t) => {
   }
 })
 
-const menuTable: MenuTable = JSON.parse(fs.readFileSync(new URL('../data/menus.json', import.meta.url), 'utf8'))
-const liveChoices = new Set(boundMenus(menuTable).filter(menu => menu.role === 'live-choice').map(menu => menu.parentId))
-
 function assertExplicitDecisions(section: NeutralSection) {
   const decisions = new Set(section.nodes.filter(node => node.kind === 'condition').map(node => node.id))
   const seen = new Set<string>()
@@ -762,11 +743,7 @@ function assertExplicitDecisions(section: NeutralSection) {
 }
 
 test('only conditions and live choices can split the drawn flow', () => {
-  const root = new URL('../data/sections/', import.meta.url)
-  for (const file of fs.readdirSync(root, { recursive: true, encoding: 'utf8' }).filter(f => f.endsWith('.json'))) {
-    const section: NeutralSection = JSON.parse(fs.readFileSync(new URL(file, root), 'utf8'))
-    assertExplicitDecisions(section)
-  }
+  for (const section of sections) assertExplicitDecisions(section)
 })
 
 test('a restored second wire from a date card is rejected', () => {
@@ -827,9 +804,8 @@ test('orb spending is an automatic event and never an award or a player choice',
 })
 
 test('chapter notes follow the visual order without repeats or gaps', () => {
-  const root = new URL('../data/sections/', import.meta.url)
-  for (const file of fs.readdirSync(root, { recursive: true, encoding: 'utf8' }).filter(f => f.endsWith('.json'))) {
-    const neutral = JSON.parse(fs.readFileSync(new URL(file, root), 'utf8'))
+  for (const neutral of sections) {
+    const file = neutral.sectionId + '.json'
     const { values } = readLocale<{ values: Record<string, string> }>('zh', 'sections/' + file)
     const { section, reading, attribution } = presentChapter(localizeSection(neutral, values))
     const { nodes } = computeLayout(section)
@@ -937,20 +913,7 @@ test('chapter Markdown keeps variants nested and retries attached to their choic
 })
 
 test('all 48 endings use uniform casing and script across zh, en, and ja', () => {
-  const manifest = JSON.parse(
-    fs.readFileSync(new URL('../data/manifest.json', import.meta.url), 'utf8'),
-  ) as { routes: { sections: { sectionId: string }[] }[] }
-  const quitIds: string[] = []
-  for (const route of manifest.routes) {
-    for (const { sectionId } of route.sections) {
-      const section = JSON.parse(
-        fs.readFileSync(new URL(`../data/sections/${sectionId}.json`, import.meta.url), 'utf8'),
-      ) as { nodes: { id: string; kind: string }[] }
-      for (const node of section.nodes) {
-        if (node.kind === 'quit') quitIds.push(node.id)
-      }
-    }
-  }
+  const quitIds = sections.flatMap(section => section.nodes.filter(node => node.kind === 'quit').map(node => node.id))
   assert.equal(quitIds.length, 48)
   const indexes = {
     zh: readLocale<Record<string, NodeIndexEntry>>('zh', 'node-index.json'),
@@ -1046,11 +1009,7 @@ test('legacy ending and Light Orb queries remain searchable after terminology no
 })
 
 test('walkthrough labels distinguish help and progress without obsolete arc labels', () => {
-  for (const [locale, importBadge] of [
-    ['zh-CN', '支持从存档读取'],
-    ['en', 'Can import from save'],
-    ['ja', 'セーブ読込対応'],
-  ]) {
+  for (const locale of ['zh-CN', 'en', 'ja']) {
     const raw = fs.readFileSync(new URL(`../web/messages/${locale}.json`, import.meta.url), 'utf8')
     assert.doesNotMatch(raw, /角標|春园|卡片卡片|G\[0\]|Epilogue|后日谈|後日談|page payload|マイ攻略|マイ進捗/)
     const messages = JSON.parse(raw)
@@ -1058,13 +1017,8 @@ test('walkthrough labels distinguish help and progress without obsolete arc labe
     assert.match(messages.ui_site_home, /^CLANNAD\.MOE /)
     assert.equal(messages.ui_route_era_after, undefined)
     assert.equal(messages.ui_part_two, undefined)
-    assert.equal(messages.ui_companion_save_synced_badge, importBadge)
     assert.ok(messages.ui_plan_event_need.includes(messages.ui_companion_tab_progress))
-    if (locale === 'en') {
-      assert.equal(messages.ui_site_guide, 'Guide')
-      assert.equal(messages.ui_guide_overlay_btn, 'Help')
-    }
-    if (locale === 'ja') assert.equal(messages.ui_site_guide, '攻略ガイド')
+    assert.notEqual(messages.ui_site_guide, messages.ui_guide_overlay_btn)
   }
 })
 
@@ -1082,38 +1036,6 @@ test('the Living Together bad ending quotes the exact live and historical menu c
     const quoted = lang === 'en' ? `“${choice}”` : `「${choice}」`
     assert.ok(note?.includes(quoted), `${lang} ending note must quote ${quoted}`)
   }
-})
-
-test('localized route notes retain the correct choices, actors and historical dates', () => {
-  const section: NeutralSection = JSON.parse(fs.readFileSync('data/sections/public/apr-23.json', 'utf8'))
-  const spellMenu = section.nodes.find(node => node.id === 'apr23_0630')!.comment!
-  for (const [lang, cafeteria, spell, nagisa, tomoyo, date, confess, decline] of [
-    ['zh', '抓紧去食堂', '做', '渚', '智代', '4月29日', '向她告白', '还是算了'],
-    ['en', 'Hurry to the cafeteria', 'Try the spell', 'Nagisa', 'Tomoyo', 'April 29', 'Confess', "Don't do it"],
-    ['ja', '急いで学食へ', 'やる', '渚', '智代', '4月29日', '告白する', 'やめておく'],
-  ]) {
-    const values = (file: string) => readLocale<{ values: Record<string, string> }>(lang, file + '.json').values
-    const april = values('sections/public/apr-23')
-    const nodeIndex = new Map(Object.entries(readLocale<Record<string, NodeIndexEntry>>(lang, 'node-index.json')))
-    const comment = localizeComment(spellMenu, april, { nodeIndex, routeText: routeTextResolver(values('core')) })!
-    for (const segments of [comment.eventNoteSegments!, comment.optionGroups[0].eventNoteSegments!]) {
-      const note = selectSegmentText(segments)
-      for (const word of [cafeteria, spell, nagisa, tomoyo]) assert.ok(note.includes(word), note)
-      const targets = segments.flatMap(s => s.kind === 'ref' && s.ref.kind === 'node' ? [s.ref.nodeId] : [])
-      for (const id of ['apr21_0060', 'apr23_0640', 'apr23_0660', 'apr23_0820', 'apr23_0770'])
-        assert.ok(targets.includes(id), id)
-    }
-    const menus = values('menus')
-    for (const id of ['kotomi_0630', 'kotomi_0650']) {
-      const note = menus['node.' + id + '.scriptNote']
-      for (const word of [confess, decline, '1', '6', '5']) assert.ok(note.includes(word), note)
-    }
-    assert.ok(values('sections/nagisa')['node.nagisa_1660.comment.rule.2'].includes(date))
-    const hits = values('sections/tomoyo')['node.tomoyo_0760.text']
-    assert.ok(hits.indexOf(nagisa) >= 0 && hits.indexOf(tomoyo) > hits.indexOf(nagisa) && hits.includes('8'))
-  }
-  const menus = readLocale<{ values: Record<string, string> }>('zh', 'menus.json').values
-  assert.match(menus['node.apr23_0240.scriptNote'], /若逃跑，或遇到杏/)
 })
 
 test('released indexes rank route spellings and the Master achievement in every locale', () => {
@@ -1248,17 +1170,12 @@ test('ending references are blue and cannot turn dates into comment targets', ()
   assert.equal(validCommentTarget('red', 'condition'), false)
 })
 
-test('route references name the route without implying a commitment', () => {
-  for (const [lang, common, nagisa, sisters] of [
-    ['zh', '公共路线', '渚线', '藤林姐妹线'],
-    ['en', 'Common Route', 'Nagisa’s route', 'the Fujibayashi sisters’ route'],
-    ['ja', '共通ルート', '渚ルート', '藤林姉妹ルート'],
-  ]) {
-    const resolve = routeTextResolver(readLocale<{ values: Record<string, string> }>(lang, 'core.json').values)
-    assert.equal(resolve('public'), common)
-    assert.equal(resolve('nagisa'), nagisa)
-    assert.equal(resolve('fujibayashi'), sisters)
-  }
+test('route references use an explicit name, a formatted title or the route label', () => {
+  const resolve = routeTextResolver({
+    ui_route_name: '{route} route', 'route.a.label': 'Common', 'route.b.title': 'B',
+    'route.c.label': 'C', 'route.c.name': 'Sisters',
+  })
+  assert.deepEqual(['a', 'b', 'c'].map(resolve), ['Common', 'B route', 'Sisters'])
 })
 
 test('comment templates reject raw tags and unlinked guide references', () => {
@@ -1317,16 +1234,14 @@ test('formula rows preserve alternatives, route links, observations and De Morga
 })
 
 test('every formula follows its two script branches in each locale', () => {
-  const root = new URL('../data/sections/', import.meta.url)
   const parents = choiceParents(menuTable)
   for (const lang of searchLocales) {
     const index = readLocale<Record<string, NodeIndexEntry>>(lang, 'node-index.json')
     const nodeIndex = new Map(Object.entries(index).map(([id, entry]) => [id, { ...entry, parentId: parents.get(id) }]))
     const core = readLocale<{ values: Record<string, string> }>(lang, 'core.json').values
     let count = 0
-    for (const file of fs.readdirSync(root, { recursive: true, encoding: 'utf8' }).filter(f => f.endsWith('.json'))) {
-      const section: NeutralSection = JSON.parse(fs.readFileSync(new URL(file, root), 'utf8'))
-      const { values } = readLocale<{ values: Record<string, string> }>(lang, 'sections/' + file)
+    for (const section of sections) {
+      const { values } = readLocale<{ values: Record<string, string> }>(lang, 'sections/' + section.sectionId + '.json')
       const data = localizeSection(section, values, { lang, nodeIndex, core })
       for (const node of data.nodes.filter(n => n.conditionFormula)) {
         count++
@@ -1340,8 +1255,6 @@ test('every formula follows its two script branches in each locale', () => {
         }[lang]) && result.endsWith({
           zh: '进入「' + right + '」。', en: 'otherwise follow “' + right + '”.', ja: '「' + right + '」へ進みます。',
         }[lang]), result)
-        if (lang === 'zh') assert.deepEqual([left, right], node.id === 'apr18_0770'
-          ? ['今后就和琴美一起吃午饭', '还是照旧和渚一起吃午饭'] : ['是', '否'])
         assert.throws(() => formulaBranches({ ...section, edges: section.edges.filter(e => e.to !== yes.id) }, node.id))
         assert.throws(() => formulaBranches({ ...section, nodes: section.nodes.map(n => n === no
           ? { ...n, scriptPoints: yes.scriptPoints } : n) }, node.id))
@@ -1352,10 +1265,6 @@ test('every formula follows its two script branches in each locale', () => {
 })
 
 test('the complete drawer catalog follows the six semantic contracts', () => {
-  const root = new URL('../data/sections/', import.meta.url)
-  const sections = fs.readdirSync(root, { recursive: true, encoding: 'utf8' })
-    .filter(file => file.endsWith('.json'))
-    .map(file => schemas.section.parse(JSON.parse(fs.readFileSync(new URL(file, root), 'utf8'))))
   assert.equal(sections.length, 24)
   const owners = new Map(sections.flatMap(section => section.nodes.map(node => [node.id, section.sectionId] as const)))
   assert.equal(owners.size, 1917)
@@ -1384,6 +1293,9 @@ test('the complete drawer catalog follows the six semantic contracts', () => {
       const marks = attribution.eventMarksByNode.get(id) ?? []
       const paths = attribution.pathGroupsByParent.get(id) ?? []
       const comment = node.comment
+      for (const group of comment?.optionGroups ?? []) {
+        if (group.choices.length > 1) assert.ok(paths.includes(group), id + ' missing multi-step path')
+      }
       const bindings = menus.filter(menu => menu.parentId === id)
       const metadata = menuTable.nodes[id]
       const features = new Set<string>()
@@ -1568,9 +1480,8 @@ test('compact badges reserve their icon exactly once and wrap into two rows', ()
 
 test('every skipped condition branch has verified incoming paths', () => {
   const planner = generatePlanner()
-  const sections: NeutralSection[] = planner.sections.map(id =>
-    JSON.parse(fs.readFileSync('data/sections/' + id + '.json', 'utf8')))
-  assert.equal(sections.length, 24)
+  assert.deepEqual(new Set(planner.sections), new Set(sections.map(section => section.sectionId)))
+  assert.equal(planner.sections.length, 24)
   const data = schemas.skipCauses.parse(JSON.parse(fs.readFileSync('data/skip-causes.json', 'utf8')))
   const verify = () => checkSkipCauses(data, sections, planner, (ok, message) => assert.ok(ok, message))
   assert.deepEqual(verify(), { branches: 122, sources: 48, formulas: 1 })

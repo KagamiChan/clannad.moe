@@ -26,6 +26,7 @@ This document defines the active conventions and architectural priorities for th
 
 ## Proof & Code Discipline
 
+- Follow [Verification Boundaries](docs/architecture.md#verification-boundaries). Keep external evidence, Zod contracts, universal invariants, negative controls, and interactive flows in CI. Avoid per-node prose echoes and duplicate checks.
 - **Prefer simplification, unification, and deletion** over adding per-page special cases or new wrapper layers. When fixing a family of bugs, generalize the checker rather than hardcoding a single page or node.
 - **No dead wrapper modules.** Do not land new files in `formal/Clannad/` with zero production callers; new proof abstractions must either replace existing code or directly discharge an active verification obligation.
 - **Keep the axiom boundary intact.** `formal/Axioms.lean` enforces the three-axiom allowlist (`propext`, `Classical.choice`, `Quot.sound`). Never add `axiom`, `sorry`, or bypass checks.
