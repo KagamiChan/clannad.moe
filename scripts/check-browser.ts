@@ -357,6 +357,42 @@ try {
   assert.ok((await page.locator('.node').count()) > 0)
   assert.ok((await page.locator('.chapter h1').innerText()).length > 0)
 
+  // A cold chapter keeps the guide mounted while its section chunks are in flight.
+  {
+    const cold = await browser.newPage({ viewport: { width: 1280, height: 820 }, serviceWorkers: 'block' })
+    let release = () => {}
+    const held = new Promise<void>(resolve => { release = resolve })
+    await cold.route(/\/assets\/apr-14-.*\.js$/, async route => {
+      await held
+      await route.continue()
+    })
+    try {
+      await cold.goto(url + '/en/guide/intro')
+      await cold.locator('.lang select:enabled').waitFor()
+      const shell = await cold.locator('.app').elementHandle()
+      const target = cold.locator('.nav a[href="/en/guide/public/apr-14"]')
+      await target.click()
+      const status = cold.locator('.book [role=status][aria-busy=true]')
+      await status.waitFor()
+      assert.match(await status.innerText(), /^(Gathering Light Orbs|Making a wish|Dango lining up|Walking up the hill)…$/)
+      assert.ok(await shell.evaluate(el => el.isConnected))
+      assert.ok(await cold.locator('.site-header').isVisible())
+      assert.ok(await target.isVisible())
+      assert.equal(await target.getAttribute('aria-current'), 'page')
+      const heading = cold.locator('.chapter-header h1')
+      assert.ok(await heading.isVisible())
+      assert.equal(await heading.innerText(), 'Prologue – April 14')
+      assert.equal(await cold.locator('.book [data-slot=skeleton]').count(), 0)
+      release()
+      await cold.locator('[data-node=apr14_0020] .node-main').waitFor()
+      await status.waitFor({ state: 'detached' })
+      assert.ok(await shell.evaluate(el => el.isConnected))
+    } finally {
+      release()
+      await cold.close()
+    }
+  }
+
   // With Save-Data enabled, only explicit actions should fetch menus and the global index.
   {
     const slow = await browser.newPage({ viewport: { width: 1440, height: 900 }, serviceWorkers: 'block' })

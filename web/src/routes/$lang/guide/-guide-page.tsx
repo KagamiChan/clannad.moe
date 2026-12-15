@@ -1,9 +1,8 @@
 import { LoaderCircle } from 'lucide-react'
-import { Skeleton } from '@/components/ui/skeleton'
 import { getRouteApi, notFound, redirect, useNavigate, useRouterState } from '@tanstack/react-router'
 import { loadNodeIndex, loadSteamMenus } from '../../../data'
 import { getCachedChapter, loadChapter, loadPresentedSection } from '../../../chapter-content'
-import { useContext, useEffect } from 'react'
+import { useContext, useEffect, useState } from 'react'
 import { m, type Lang } from '../../../i18n'
 import { resolveGuideUrl, sectionLink } from '../../../manifest'
 import { GuideChartContext } from '../../../Guide'
@@ -67,14 +66,19 @@ export async function loadGuideRoute(
 }
 
 export function GuideChapterPending() {
+  const { lang } = getRouteApi('/$lang').useRouteContext()
+  const [index] = useState(() => Math.floor(Math.random() * 4))
+  const message = [
+    m.ui_chapter_loading_orbs,
+    m.ui_chapter_loading_wish,
+    m.ui_chapter_loading_dango,
+    m.ui_chapter_loading_hill,
+  ][index]
   return (
-    <div className="grid min-h-64 flex-1 place-content-center justify-items-center gap-5" aria-busy="true">
-      <LoaderCircle aria-hidden className="size-5 animate-spin text-[var(--accent-sky)] motion-reduce:animate-none" />
-      <Skeleton className="h-14 w-44" />
-      <div className="flex gap-5">
-        <Skeleton className="h-16 w-32" />
-        <Skeleton className="h-16 w-32" />
-      </div>
+    <div role="status" aria-busy="true"
+      className="flex min-h-64 flex-1 items-center justify-center gap-2.5 px-6 py-12 text-sm text-[var(--ink-muted)]">
+      <LoaderCircle aria-hidden className="size-4 animate-spin text-[var(--accent-sky)] motion-reduce:animate-none" />
+      {message({}, { locale: lang })}
     </div>
   )
 }

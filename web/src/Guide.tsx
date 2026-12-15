@@ -32,7 +32,7 @@ import { MobileCompanionBar } from './mobile-companion-bar'
 import { MobileRouteMenu, RouteSidebar } from './route-sidebar'
 import { useMediaQuery } from './use-media-query'
 import './style.css'
-import { LANG_KEY, m, routeLabel, type Lang } from './i18n'
+import { LANG_KEY, m, routeLabel, sectionTitle, type Lang } from './i18n'
 import { languageFromPath } from './language'
 import { useAsyncResource } from './use-async-resource'
 import { buildOptionAttribution } from './option-events'
@@ -79,6 +79,7 @@ export function Guide({
   chapter,
   lang,
   section: data,
+  pendingSectionId,
   node: focus = '',
   steamMenus,
   nodeIndex: nodeIndexData,
@@ -88,7 +89,8 @@ export function Guide({
   node?: string
   steamMenus?: SteamMenus | null
   nodeIndex?: NodeIndex | null
-} & ({ chapter?: ChapterContent | null; section: Section } | { chapter?: never; section?: never })) {
+} & ({ chapter?: ChapterContent | null; section: Section; pendingSectionId?: never } |
+  { chapter?: never; section?: never; pendingSectionId?: string })) {
   const navigate = useNavigate()
   const hydrated = useHydrated()
   const router = useRouter()
@@ -143,7 +145,7 @@ export function Guide({
   // Repeating a jump to the current card does not change the URL.
   const [focusSeq, setFocusSeq] = useState(0)
 
-  const sectionId = data?.sectionId ?? 'intro'
+  const sectionId = data?.sectionId ?? pendingSectionId ?? 'intro'
   useEffect(() => {
     if (data && chapter) cacheChapter(data, chapter)
   }, [data, chapter])
@@ -153,6 +155,7 @@ export function Guide({
       /^\/[^/]+\/guide\//.test(state.location.pathname),
   })
   useEffect(() => {
+    if (pendingSectionId) return
     let current = true
     const key = LANG_KEY[lang]
     void activeOfflineWorker()
@@ -170,7 +173,7 @@ export function Guide({
     return () => {
       current = false
     }
-  }, [lang, sectionId])
+  }, [lang, sectionId, pendingSectionId])
 
   const plan = useMemo(
     () => (target ? companion?.domain.buildActivePlan(target, value, history, replayTarget === target) : undefined),
@@ -340,9 +343,10 @@ export function Guide({
   const branch = routeOfSection(sectionId)
 
   const isSingleSectionRoute = Boolean(branch && branch.sections.length === 1)
-  const localizedRouteName = data ? routeLabel(lang, data.route) : ''
-  const chapterHeading = isSingleSectionRoute ? localizedRouteName : data?.title
-  const chapterEyebrow = isSingleSectionRoute ? data?.title : localizedRouteName
+  const localizedRouteName = branch ? routeLabel(lang, branch.id) : ''
+  const title = data?.title ?? (pendingSectionId ? sectionTitle(lang, pendingSectionId) : undefined)
+  const chapterHeading = isSingleSectionRoute ? localizedRouteName : title
+  const chapterEyebrow = isSingleSectionRoute ? title : localizedRouteName
 
   const locale = { locale: lang }
 
@@ -374,7 +378,7 @@ export function Guide({
     return maskNodeTitle(target, raw, lang, spoilerShield)
   }, [target, nodeIndex, data?.nodes, lang, spoilerShield])
 
-  const navigation = { lang, sectionId, route: data?.route, switchPanel }
+  const navigation = { lang, sectionId, route: branch?.id, switchPanel }
   const hasOverlay = Boolean(target && overlay && plan?.overlay)
 
   return (
@@ -422,7 +426,6 @@ export function Guide({
           lang={lang}
           sectionId={sectionId}
           chapter={data ? chapter ?? null : undefined}
-          pending={changingChapter}
           switchPanel={switchPanel}
           jumpToNode={jumpToNode}
           badgeLabel={badgeLabel}
