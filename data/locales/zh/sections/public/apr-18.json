@@ -140,6 +140,14 @@
     "node.apr18_0290.comment.rule.1": "仅在17日和风子说过话：{2}、{3}。",
     "node.apr18_0290.comment.rule.2": "两者都满足：{4}、{5}、{6}。都不满足则无选项。",
     "node.apr18_0290.comment.rule.3": "只有{7}能留在{11}，但会退出{12}，也无法认识风子。",
-    "node.apr18_0290.comment.rule.4": "{8} → {9} 可认识风子。{10} 退出两条线。"
+    "node.apr18_0290.comment.rule.4": "{8} → {9} 可认识风子。{10} 退出两条线。只有4月16日选{15}帮渚、17日在隔壁教室对风子选{16}，{8}才能保留{12}。否则认识风子只影响特殊事件。",
+    "node.apr18_0770.comment.summary": "",
+    "node.apr18_0770.comment.caution": "",
+    "node.apr18_0770.comment.eventNote": "",
+    "node.apr18_0770.comment.select": "这里回顾此前的{0}。即使没有出现该选项，也按上述条件判断。",
+    "node.apr18_0140.comment.summary": "",
+    "node.apr18_0140.comment.caution": "",
+    "node.apr18_0140.comment.eventNote": "",
+    "node.apr18_0140.comment.select": "想触发心跳☆高中，请选{0}。其余限制见{2}和4月20日的{1}。"
   }
 }

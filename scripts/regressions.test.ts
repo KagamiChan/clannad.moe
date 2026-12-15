@@ -616,6 +616,63 @@ test('Spotlight distinguishes repeated cards within every section in all locales
   }
 })
 
+test('shielded search matches only visible titles, badges, context and comment references', () => {
+  for (const lang of searchLocales) {
+    const index = searchIndexes[lang]
+    const locale = languageFromPrefix(lang)!
+    const masked = createSearcher(index, true)
+    const raw = searchers[lang]
+    const label = (id: string) => index.docs.find(doc => doc.nodeId === id)!.text
+    for (const id of ['after_story_1610', 'after_story_1750', 'after_story_1760', 'after_story_1830', 'after_story_1840', 'after_story_1860']) {
+      const title = label(id)
+      const safe = maskNodeTitle(id, title, locale, true)
+      assert.equal(masked(safe)[0]?.nodeId, id, safe)
+      assert.ok(!masked(title).some(hit => hit.nodeId === id), title)
+      assert.equal(raw(title)[0]?.nodeId, id, title)
+    }
+    for (const term of [label('after_story_1750'), lang === 'en' ? 'Naoyuki' : '直幸']) {
+      assert.deepEqual(masked(term), [], term)
+      assert.ok(raw(term).length)
+    }
+    const ending = maskNodeTitle('after_story_1860', '', locale, true)
+    for (const id of ['after_story_0640', 'apr20_0120']) {
+      const hit = masked(ending).find(hit => hit.nodeId === id)!
+      assert.ok(hit.snippet?.includes(ending))
+      assert.ok(!searchableCopy(hit).includes(label('after_story_1860')))
+    }
+    for (const id of ['nagisa_1330', 'nagisa_1360']) {
+      const caution = (doc: SearchDoc) => doc.fields!.find(field => field.kind === 'caution')!.text
+      for (const orb of ['after_story_1830', 'after_story_1840']) {
+        const safe = maskNodeTitle(orb, '', locale, true)
+        const hit = masked(safe).find(hit => hit.nodeId === id)!
+        assert.ok(caution(hit).includes(safe))
+        assert.doesNotMatch(searchableCopy(hit), /wedding|婚礼|結婚式/)
+        assert.ok(!searchableCopy(hit).includes(label(orb)))
+        assert.ok(!masked(label(orb)).some(hit => hit.nodeId === id))
+        assert.ok(caution(raw(label(orb)).find(hit => hit.nodeId === id)!).includes(label(orb)))
+      }
+    }
+  }
+  assert.equal(createSearcher(searchIndexes.ja, true)('終盤の光玉A')[0]?.nodeId, 'after_story_1760')
+})
+
+test('route notes link the correct endings, spell marks and historical conditions', () => {
+  for (const lang of searchLocales) {
+    const docs = searchIndexes[lang].docs
+    const card = (id: string) => docs.find(d => d.nodeId === id)!
+    const links = (id: string, target: string) => card(id).fields?.some(f => f.source?.endsWith('/' + target))
+    assert.ok(links('apr26_0110', 'fuuko_1870'))
+    assert.ok(!searchableCopy(card('apr26_0130')).includes(card('fuuko_1870').text))
+    assert.deepEqual(card('apr23_0640').eventMarks, ['Spell', 'FakeGF'])
+    for (const target of ['apr21_0200', 'apr22_0620', 'apr22_0870']) assert.ok(links('apr23_0011', target))
+    for (const target of ['apr24_0710', 'apr24_0720']) assert.ok(links('fuuko_0820', target))
+    assert.ok(links('apr18_0140', 'apr20_0280'))
+    assert.ok(links('after_story_1540', 'nagisa_1660'))
+  }
+  for (const id of ['apr20_0810', 'tomoyo_0870']) assert.ok(searchers.zh('找猫').some(d => d.nodeId === id))
+  for (const query of ['喷气齐藤', 'Jet Saito', 'ジェット斉藤']) assert.equal(searchers.en(query)[0]?.nodeId, 'apr22_0870')
+})
+
 test('Spotlight masks protected parent titles in repeated branch contexts', () => {
   for (const lang of searchLocales) {
     const locale = languageFromPrefix(lang)!

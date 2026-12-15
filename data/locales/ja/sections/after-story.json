@@ -197,6 +197,10 @@
     "node.after_story_1833.text": "いいえ",
     "node.after_story_0640.comment.summary": "",
     "node.after_story_0640.comment.eventNote": "",
-    "node.after_story_0640.comment.caution": "4月20日に芳野に対して{2}を選んでも、{0}をクリアすると{1}から芳野の物語に進める。"
+    "node.after_story_0640.comment.caution": "4月20日に芳野に対して{2}を選んでも、{0}をクリアすると{1}から芳野の物語に進める。",
+    "node.after_story_1540.comment.summary": "",
+    "node.after_story_1540.comment.caution": "",
+    "node.after_story_1540.comment.eventNote": "",
+    "node.after_story_1540.comment.select": "パン屋で公子に会う条件は渚ルートの{0}を参照。"
   }
 }

@@ -960,6 +960,12 @@
             "routeId": "tomoyo",
             "effect": "enter",
             "color": "blue"
+          },
+          {
+            "kind": "node",
+            "sectionId": "public/apr-18",
+            "nodeId": "apr18_0530",
+            "color": "red"
           }
         ],
         "events": [

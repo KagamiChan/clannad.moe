@@ -10,13 +10,19 @@ const indexLoaders = {
   en: () => import('virtual:guide-search-en.js'),
   ja: () => import('virtual:guide-search-ja.js'),
 }
-const cache = new Map<LangKey, Promise<ReturnType<typeof createSearcher>>>()
+type Searcher = ReturnType<typeof createSearcher>
+const cache = new Map<LangKey, Promise<(query: string, shield: boolean) => ReturnType<Searcher>>>()
 
 export function loadSearch(lang: Lang) {
   const key = LANG_KEY[lang]
   return cachedLoad(cache, key, async () => {
     const { default: index } = await indexLoaders[key]()
     if (index.schemaVersion !== 3 || index.lang !== key) throw new Error('Invalid search index: ' + key)
-    return createSearcher(index)
+    let masked: Searcher | undefined
+    let original: Searcher | undefined
+    return (query: string, shield: boolean) => {
+      const search = shield ? masked ??= createSearcher(index, true) : original ??= createSearcher(index)
+      return search(query)
+    }
   })
 }

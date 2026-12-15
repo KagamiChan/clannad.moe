@@ -1080,6 +1080,24 @@
             "sectionId": "nagisa",
             "nodeId": "nagisa_1660",
             "color": "blue"
+          },
+          {
+            "kind": "node",
+            "sectionId": "public/apr-20",
+            "nodeId": "apr20_0220",
+            "color": "red"
+          },
+          {
+            "kind": "node",
+            "sectionId": "nagisa",
+            "nodeId": "nagisa_0060",
+            "color": "red"
+          },
+          {
+            "kind": "node",
+            "sectionId": "nagisa",
+            "nodeId": "nagisa_1450",
+            "color": "blue"
           }
         ]
       }
@@ -1990,6 +2008,18 @@
             "sectionId": "after-story",
             "nodeId": "after_story_1740",
             "color": "blue"
+          },
+          {
+            "kind": "node",
+            "sectionId": "after-story",
+            "nodeId": "after_story_1830",
+            "color": "red"
+          },
+          {
+            "kind": "node",
+            "sectionId": "after-story",
+            "nodeId": "after_story_1840",
+            "color": "red"
           }
         ]
       },
@@ -2082,6 +2112,18 @@
             "sectionId": "after-story",
             "nodeId": "after_story_1740",
             "color": "blue"
+          },
+          {
+            "kind": "node",
+            "sectionId": "after-story",
+            "nodeId": "after_story_1830",
+            "color": "red"
+          },
+          {
+            "kind": "node",
+            "sectionId": "after-story",
+            "nodeId": "after_story_1840",
+            "color": "red"
           }
         ]
       },
@@ -4354,7 +4396,45 @@
           "scene": "seen6428.ss",
           "line": 2882
         }
-      ]
+      ],
+      "comment": {
+        "number": "20",
+        "summaryId": "node.nagisa_0680.comment.summary",
+        "cautionId": "node.nagisa_0680.comment.caution",
+        "eventNoteId": "node.nagisa_0680.comment.eventNote",
+        "events": [
+          false,
+          false,
+          false,
+          false,
+          false,
+          false,
+          false,
+          false
+        ],
+        "optionGroups": [],
+        "selectRefs": [
+          {
+            "kind": "node",
+            "sectionId": "nagisa",
+            "nodeId": "nagisa_0300",
+            "color": "blue"
+          },
+          {
+            "kind": "node",
+            "sectionId": "nagisa",
+            "nodeId": "nagisa_0950",
+            "color": "blue"
+          },
+          {
+            "kind": "node",
+            "sectionId": "nagisa",
+            "nodeId": "nagisa_0980",
+            "color": "blue"
+          }
+        ],
+        "selectId": "node.nagisa_0680.comment.select"
+      }
     },
     {
       "id": "nagisa_0690",
@@ -4586,7 +4666,45 @@
           "scene": "seen6428.ss",
           "line": 3527
         }
-      ]
+      ],
+      "comment": {
+        "number": "21",
+        "summaryId": "node.nagisa_0790.comment.summary",
+        "cautionId": "node.nagisa_0790.comment.caution",
+        "eventNoteId": "node.nagisa_0790.comment.eventNote",
+        "events": [
+          false,
+          false,
+          false,
+          false,
+          false,
+          false,
+          false,
+          false
+        ],
+        "optionGroups": [],
+        "selectRefs": [
+          {
+            "kind": "node",
+            "sectionId": "nagisa",
+            "nodeId": "nagisa_0300",
+            "color": "blue"
+          },
+          {
+            "kind": "node",
+            "sectionId": "nagisa",
+            "nodeId": "nagisa_0950",
+            "color": "blue"
+          },
+          {
+            "kind": "node",
+            "sectionId": "nagisa",
+            "nodeId": "nagisa_0980",
+            "color": "blue"
+          }
+        ],
+        "selectId": "node.nagisa_0790.comment.select"
+      }
     },
     {
       "id": "nagisa_0800",
@@ -4661,7 +4779,7 @@
       "routeBadges": [],
       "asideNoteIds": [],
       "comment": {
-        "number": "20",
+        "number": "22",
         "summaryId": "node.nagisa_0830.comment.summary",
         "cautionId": "node.nagisa_0830.comment.caution",
         "eventNoteId": "node.nagisa_0830.comment.eventNote",
@@ -4926,7 +5044,45 @@
           "scene": "seen6428.ss",
           "line": 4354
         }
-      ]
+      ],
+      "comment": {
+        "number": "23",
+        "summaryId": "node.nagisa_0940.comment.summary",
+        "cautionId": "node.nagisa_0940.comment.caution",
+        "eventNoteId": "node.nagisa_0940.comment.eventNote",
+        "events": [
+          false,
+          false,
+          false,
+          false,
+          false,
+          false,
+          false,
+          false
+        ],
+        "optionGroups": [],
+        "selectRefs": [
+          {
+            "kind": "node",
+            "sectionId": "nagisa",
+            "nodeId": "nagisa_0300",
+            "color": "blue"
+          },
+          {
+            "kind": "node",
+            "sectionId": "nagisa",
+            "nodeId": "nagisa_0950",
+            "color": "blue"
+          },
+          {
+            "kind": "node",
+            "sectionId": "nagisa",
+            "nodeId": "nagisa_0980",
+            "color": "blue"
+          }
+        ],
+        "selectId": "node.nagisa_0940.comment.select"
+      }
     },
     {
       "id": "nagisa_1420",

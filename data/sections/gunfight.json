@@ -397,6 +397,7 @@
     },
     {
       "id": "gunfight_0200",
+      "returnsToReducedMenu": true,
       "kind": "option",
       "textId": "node.gunfight_0200.text",
       "jumps": [],
@@ -409,6 +410,7 @@
     },
     {
       "id": "gunfight_0210",
+      "returnsToReducedMenu": true,
       "kind": "option",
       "textId": "node.gunfight_0210.text",
       "jumps": [],

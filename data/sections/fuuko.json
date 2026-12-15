@@ -1772,14 +1772,14 @@
           },
           {
             "kind": "node",
-            "sectionId": "fuuko",
-            "nodeId": "fuuko_0510",
+            "sectionId": "public/apr-24",
+            "nodeId": "apr24_0710",
             "color": "red"
           },
           {
             "kind": "node",
-            "sectionId": "fuuko",
-            "nodeId": "fuuko_0520",
+            "sectionId": "public/apr-24",
+            "nodeId": "apr24_0720",
             "color": "red"
           },
           {

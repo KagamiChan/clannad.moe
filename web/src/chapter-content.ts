@@ -82,9 +82,13 @@ function buildChapter(
     targets.push({ to, variant: source === 'variant' })
     outgoing.set(from, targets)
   }
+  const menuParents = new Map<string, string>()
   const ownedMenus = new Map<string, SteamMenu[]>()
   for (const menu of table.menus) {
     if (index.get(menu.parentId)?.sectionId !== sectionId || !menuHasVisibleDetails(menu)) continue
+    if (menu.role === 'live-choice') {
+      for (const choice of menu.choices) if (choice.nodeId) menuParents.set(choice.nodeId, menu.parentId)
+    }
     const list = ownedMenus.get(menu.parentId) ?? []
     list.push(menu)
     ownedMenus.set(menu.parentId, list)
@@ -193,18 +197,26 @@ function buildChapter(
         : node.conditionSourceIsChoice ? m.ui_condition_source : m.ui_source_event
       groups.push({ label: sourceLabel({}, locale), kind: 'source', items: [{ parts: [nodeLink(node.conditionRef)] }] })
     }
-    const targets = outgoing.get(node.id)?.filter(({ to }) => !covered.has(to))
-    if (targets?.length) {
-      groups.push({
-        label: m.ui_chapter_branches({}, locale),
-        items: targets.map(({ to, variant }) => ({
-          parts: variant
-            ? [{ text: m.ui_chapter_variant_branch({}, locale) + ' · ' }, localLink(to)]
-            : [localLink(to)],
-        })),
-      })
+    const branches: ChapterItem[] = (outgoing.get(node.id) ?? []).filter(({ to }) => !covered.has(to))
+      .map(({ to, variant }) => ({
+        parts: variant
+          ? [{ text: m.ui_chapter_variant_branch({}, locale) + ' · ' }, localLink(to)]
+          : [localLink(to)],
+      }))
+    // A reduced follow-up menu is a different VM instruction. Link its guide
+    // card without asserting a jump back to the original Steam instruction.
+    const returns = node.jumps.filter(jump => jump.kind === 'menuReturn').map(jump => jump.target)
+    if (node.returnsToReducedMenu) {
+      const parent = menuParents.get(node.id)
+      if (!parent) throw new Error('Missing parent menu for ' + node.id)
+      returns.push({ sectionId, nodeId: parent })
     }
-    if (node.jumps.length) {
+    for (const target of returns) {
+      branches.push({ parts: [{ text: m.ui_chapter_return({}, locale) + ' · ' }, nodeLink(target)] })
+    }
+    if (branches.length) groups.push({ label: m.ui_chapter_branches({}, locale), items: branches })
+    const jumps = node.jumps.filter(jump => jump.kind !== 'menuReturn' && sectionExists(jump.target.sectionId))
+    if (jumps.length) {
       const labels = {
         retry: m.ui_chapter_retry,
         menuReturn: m.ui_chapter_return,
@@ -212,7 +224,7 @@ function buildChapter(
       }
       groups.push({
         label: m.ui_chapter_jumps({}, locale),
-        items: node.jumps.filter(jump => sectionExists(jump.target.sectionId)).map(jump => ({
+        items: jumps.map(jump => ({
           parts: [{ text: labels[jump.kind]({}, locale) + ' · ' }, nodeLink(jump.target)],
         })),
       })

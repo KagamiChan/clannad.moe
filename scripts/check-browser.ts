@@ -1250,6 +1250,14 @@ try {
   assert.doesNotMatch(await p49Choices.nth(2).innerText(), /前进\/达成/)
   assert.match(await p49Choices.nth(2).innerText(), /重试：返回本菜单/)
   assert.match(await p49Choices.nth(4).innerText(), /离开菜单/)
+  for (const [section, option, parent] of [
+    ['public/apr-18', 'apr18_0430', 'apr18_0420'], ['public/apr-18', 'apr18_0450', 'apr18_0420'],
+    ['gunfight', 'gunfight_0200', 'gunfight_0180'], ['gunfight', 'gunfight_0210', 'gunfight_0180'],
+    ['nagisa', 'nagisa_0680', 'nagisa_0300'],
+  ]) {
+    const markdown = await exportNode(url, '/en/guide-markdown/' + section, option)
+    assertWordingInOrder(markdown, ['Possible branches', 'Return to menu', '#' + parent + ')'])
+  }
   const fuukoExport = await exportNode(url, '/zh/guide-markdown/fuuko', 'fuuko_0190')
   const choiceLabels = await p49Choices.locator('.menu-choice-text > span:first-of-type').allTextContents()
   assertWordingInOrder(fuukoExport, choiceLabels)
@@ -1931,10 +1939,10 @@ try {
   const options = probe.locator('.results [role=option]')
   const arcReading = probe.locator('.chapter-reading')
   const arcHeading = arcReading.locator('#after_story_1610 h2')
-  for (const [lang, original, masked] of [
-    ['zh', '诞生篇', '终盘篇章'],
-    ['ja', '誕生編', '終盤エピソード'],
-    ['en', 'Birth arc', 'Late Arc'],
+  for (const [lang, original, masked, ending, hidden, orb] of [
+    ['zh', '诞生篇', '终盘篇章', '汐 Ending', 'AFTER STORY 隐藏结局', '后段光玉 A'],
+    ['ja', '誕生編', '終盤エピソード', '汐エンド', 'AFTER STORY 隠しエンド', '後半の光の玉 A'],
+    ['en', 'Birth arc', 'Late Arc', 'Ushio Ending', 'Hidden Ending', 'Late Orb A'],
   ]) {
     await probe.goto(url + '/' + lang + '/guide/after-story')
     assert.equal(await probe.locator('.chapter h1').innerText(), 'AFTER STORY')
@@ -1948,8 +1956,22 @@ try {
       assert.equal(await probe.locator('.spoiler-banner').count(), revealed ? 0 : 1)
       assert.equal(await probe.locator('[data-node=after_story_1610] .node-main strong').innerText(), expected)
       assert.equal(await arcHeading.textContent(), expected)
+      await probe.locator('[data-node=after_story_0640] .node-main').click()
+      const drawer = probe.locator('.drawer')
+      const link = drawer.locator('a[href*="after_story_1860"]')
+      assert.equal(await link.innerText(), revealed ? ending : hidden)
+      if (!revealed) assert.ok(!(await drawer.innerText()).includes(ending))
+      await drawer.locator('.close').click()
       await probe.locator('button.search').click()
-      await field.fill(original)
+      await field.fill(revealed ? ending : hidden)
+      await options.locator('.result-text').filter({ hasText: revealed ? ending : hidden }).first().waitFor()
+      if (!revealed) {
+        await field.fill(ending)
+        await options.first().waitFor({ state: 'detached' })
+        await field.fill(orb)
+        await options.locator('.result-text').filter({ hasText: orb }).first().waitFor()
+      }
+      await field.fill(expected)
       await options.locator('.result-text').filter({ hasText: expected }).first().waitFor()
       assert.equal(await options.first().locator('.result-text').textContent(), expected)
       if (!revealed) {
@@ -1961,7 +1983,7 @@ try {
     }
   }
   await probe.locator('button.search').click()
-  await field.fill('light orb')
+  await field.fill('Late Orb B')
   const protectedPreview = options.locator('.result-snippet').filter({ hasText: /Late Orb B/ })
   await protectedPreview.first().waitFor()
   assert.doesNotMatch((await options.allTextContents()).join(' '), /(?:Naoyuki|Fuko|Kouko)’s Light Orb|Ushio/)
@@ -1969,6 +1991,8 @@ try {
   await probe.getByRole('button', { name: 'Group by route' }).click()
   await probe.getByLabel('Sort results').selectOption('story')
   await field.fill('Ushio')
+  await options.first().waitFor({ state: 'detached' })
+  await field.fill('Name hidden for spoilers')
   await options.locator('.result-snippet').filter({ hasText: 'Name hidden for spoilers' }).first().waitFor()
   assert.doesNotMatch((await options.allTextContents()).join(' '), /Ushio|汐/)
   for (const query of ['AFTERSTORY', 'Fūko', 'Ryo', 'Master']) {

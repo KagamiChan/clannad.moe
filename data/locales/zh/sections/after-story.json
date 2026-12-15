@@ -197,6 +197,10 @@
     "node.after_story_1833.text": "否",
     "node.after_story_0640.comment.summary": "",
     "node.after_story_0640.comment.eventNote": "",
-    "node.after_story_0640.comment.caution": "即使4月20日对芳野选了{2}，达成{0}后也能沿{1}进入芳野的剧情。"
+    "node.after_story_0640.comment.caution": "即使4月20日对芳野选了{2}，达成{0}后也能沿{1}进入芳野的剧情。",
+    "node.after_story_1540.comment.summary": "",
+    "node.after_story_1540.comment.caution": "",
+    "node.after_story_1540.comment.eventNote": "",
+    "node.after_story_1540.comment.select": "在面包店遇见公子的完整条件见渚线的{0}。"
   }
 }

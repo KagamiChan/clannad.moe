@@ -1,5 +1,6 @@
 import { Link } from '@tanstack/react-router'
 import { cn } from '@/lib/utils'
+import { maskNodeTitle } from './ending-meta'
 import { EventIcon } from './icons'
 import { coreValue, m, type Lang } from './i18n'
 import { manifest, routeEntry, sectionLink } from './manifest'
@@ -8,7 +9,7 @@ import type { GraphNode } from './types'
 type Comment = NonNullable<GraphNode['comment']>
 const marks = manifest.assets?.eventMarks ?? []
 
-function EventFlags({ group, lang }: { group: Pick<Comment, 'events' | 'eventNote' | 'eventNoteSegments'>; lang: Lang }) {
+function EventFlags({ group, lang, spoilerShield }: { group: Pick<Comment, 'events' | 'eventNote' | 'eventNoteSegments'>; lang: Lang; spoilerShield: boolean }) {
   const { events: flags, eventNote: note, eventNoteSegments } = group
   const activeMarks = marks.filter((_, i) => Boolean(flags[i]))
   if (!activeMarks.length && !note) return null
@@ -37,7 +38,7 @@ function EventFlags({ group, lang }: { group: Pick<Comment, 'events' | 'eventNot
         </div>
       )}
       {note && <p className="m-0 text-[0.84rem] leading-[1.6] text-muted-foreground">
-        {eventNoteSegments ? <CommentSegments segments={eventNoteSegments} lang={lang} /> : note}
+        {eventNoteSegments ? <CommentSegments segments={eventNoteSegments} lang={lang} spoilerShield={spoilerShield} /> : note}
       </p>}
     </div>
   )
@@ -60,9 +61,11 @@ const bodyParaClass = 'm-0 mb-2.5 whitespace-pre-line text-[0.9rem] text-[var(--
 export function OptionEventSection({
   groups,
   lang,
+  spoilerShield = true,
 }: {
   groups: Comment['optionGroups']
   lang: Lang
+  spoilerShield?: boolean
 }) {
   if (!groups.length) return null
   return (
@@ -70,18 +73,21 @@ export function OptionEventSection({
       {groups.map((g, i) => (
         <section className={sectionClass} key={i}>
           <h3 className={headingClass}>{m.ui_affected_events({}, { locale: lang })}</h3>
-          <EventFlags group={g} lang={lang} />
+          <EventFlags group={g} lang={lang} spoilerShield={spoilerShield} />
         </section>
       ))}
     </>
   )
 }
 
-function CommentSegments({ segments, lang }: { segments: Comment['selectSegments']; lang: Lang }) {
+function CommentSegments({ segments, lang, spoilerShield }: { segments: Comment['selectSegments']; lang: Lang; spoilerShield: boolean }) {
   return segments.map((segment, i) => {
     if (segment.kind === 'text') return <span key={i}>{segment.text}</span>
     const toneClass = segment.color === 'blue' ? 'blue text-[#1f5c96]' : 'red text-[#a53352]'
     const target = segmentTarget(segment.ref)
+    const text = segment.ref.kind === 'node'
+      ? maskNodeTitle(segment.ref.nodeId, segment.text, lang, spoilerShield)
+      : segment.text
     return target ? (
       <Link
         key={i}
@@ -93,11 +99,11 @@ function CommentSegments({ segments, lang }: { segments: Comment['selectSegments
           'token-ref rounded bg-white/80 px-1 font-medium after:ml-0.5 after:text-xs after:content-["↗"] underline decoration-current/45 underline-offset-2 transition-colors hover:decoration-current',
         )}
       >
-        {segment.text}
+        {text}
       </Link>
     ) : (
       <span key={i} className={segment.color === 'blue' ? 'font-semibold text-[var(--ink-primary)]' : toneClass}>
-        {segment.text}
+        {text}
       </span>
     )
   })
@@ -106,10 +112,12 @@ function CommentSegments({ segments, lang }: { segments: Comment['selectSegments
 export function CommentBody({
   comment,
   lang,
+  spoilerShield = true,
   optionGroups = comment.optionGroups,
 }: {
   comment: Comment
   lang: Lang
+  spoilerShield?: boolean
   optionGroups?: Comment['optionGroups']
 }) {
   return (
@@ -137,7 +145,7 @@ export function CommentBody({
                   {rule.date}
                 </b>
               )}
-              <CommentSegments segments={rule.segments} lang={lang} />
+              <CommentSegments segments={rule.segments} lang={lang} spoilerShield={spoilerShield} />
             </li>
           ))}
         </ol>
@@ -148,7 +156,7 @@ export function CommentBody({
             {m.ui_choice_hint({}, { locale: lang })}
           </h3>
           <p className="m-0 whitespace-pre-line text-[0.88rem] leading-[1.6] text-[var(--ink-primary)]">
-            <CommentSegments segments={comment.selectSegments} lang={lang} />
+            <CommentSegments segments={comment.selectSegments} lang={lang} spoilerShield={spoilerShield} />
           </p>
         </section>
       )}
@@ -159,7 +167,7 @@ export function CommentBody({
           </h3>
           <p className="m-0 whitespace-pre-line text-[0.88rem] leading-[1.6] text-[#4e3f22]">
             {comment.cautionSegments ? (
-              <CommentSegments segments={comment.cautionSegments} lang={lang} />
+              <CommentSegments segments={comment.cautionSegments} lang={lang} spoilerShield={spoilerShield} />
             ) : (
               <span>{comment.caution}</span>
             )}
@@ -196,7 +204,7 @@ export function CommentBody({
                       search={{ node: target.node }}
                       className={className}
                     >
-                      {choice.text}
+                      {maskNodeTitle(target.node, choice.text, lang, spoilerShield)}
                     </Link>
                   ) : (
                     <span className={className}>{choice.text}</span>
@@ -205,11 +213,11 @@ export function CommentBody({
               )
             })}
           </p>
-          <EventFlags group={g} lang={lang} />
+          <EventFlags group={g} lang={lang} spoilerShield={spoilerShield} />
         </section>
       ))}
       {!comment.optionGroups.length && (comment.events.some(Boolean) || comment.eventNote) && (
-        <EventFlags group={comment} lang={lang} />
+        <EventFlags group={comment} lang={lang} spoilerShield={spoilerShield} />
       )}
     </>
   )

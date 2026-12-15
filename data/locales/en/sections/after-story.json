@@ -197,6 +197,10 @@
     "node.after_story_1833.text": "No",
     "node.after_story_0640.comment.summary": "",
     "node.after_story_0640.comment.eventNote": "",
-    "node.after_story_0640.comment.caution": "Even if you chose {2} on April 20, clearing {0} also opens Yoshino’s story via {1}."
+    "node.after_story_0640.comment.caution": "Even if you chose {2} on April 20, clearing {0} also opens Yoshino’s story via {1}.",
+    "node.after_story_1540.comment.summary": "",
+    "node.after_story_1540.comment.caution": "",
+    "node.after_story_1540.comment.eventNote": "",
+    "node.after_story_1540.comment.select": "See {0} on Nagisa’s route for the full conditions for meeting Kouko at the bakery."
   }
 }

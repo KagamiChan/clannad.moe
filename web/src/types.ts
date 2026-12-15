@@ -34,6 +34,8 @@ export type CommentRule = {
 export type RouteEffect = 'enter' | 'exit' | 'untrigger'
 
 export type GraphNode = {
+  /** The next Steam menu omits this choice but shares the original guide card. */
+  returnsToReducedMenu?: boolean
   conditionSourceIsChoice?: boolean
   optionStyle?: 'event' | 'orb'
   visibility?: 'visible' | 'hidden'

@@ -295,6 +295,12 @@
             "routeId": "kotomi",
             "effect": "enter",
             "color": "blue"
+          },
+          {
+            "kind": "node",
+            "sectionId": "public/apr-20",
+            "nodeId": "apr20_0130",
+            "color": "red"
           }
         ],
         "events": [
@@ -374,6 +380,30 @@
             "kind": "route",
             "routeId": "nagisa",
             "effect": "enter",
+            "color": "blue"
+          },
+          {
+            "kind": "node",
+            "sectionId": "public/apr-20",
+            "nodeId": "apr20_0230",
+            "color": "red"
+          },
+          {
+            "kind": "node",
+            "sectionId": "kappei",
+            "nodeId": "kappei_0250",
+            "color": "blue"
+          },
+          {
+            "kind": "node",
+            "sectionId": "after-story",
+            "nodeId": "after_story_1860",
+            "color": "blue"
+          },
+          {
+            "kind": "node",
+            "sectionId": "after-story",
+            "nodeId": "after_story_0640",
             "color": "blue"
           }
         ],

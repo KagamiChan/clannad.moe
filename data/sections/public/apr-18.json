@@ -334,7 +334,45 @@
         "line": 0
       },
       "routeBadges": [],
-      "asideNoteIds": []
+      "asideNoteIds": [],
+      "comment": {
+        "number": "3",
+        "summaryId": "node.apr18_0140.comment.summary",
+        "cautionId": "node.apr18_0140.comment.caution",
+        "eventNoteId": "node.apr18_0140.comment.eventNote",
+        "events": [
+          false,
+          false,
+          false,
+          false,
+          false,
+          false,
+          false,
+          false
+        ],
+        "optionGroups": [],
+        "selectRefs": [
+          {
+            "kind": "node",
+            "sectionId": "public/apr-18",
+            "nodeId": "apr18_0160",
+            "color": "red"
+          },
+          {
+            "kind": "node",
+            "sectionId": "public/apr-20",
+            "nodeId": "apr20_0280",
+            "color": "blue"
+          },
+          {
+            "kind": "node",
+            "sectionId": "public/apr-18",
+            "nodeId": "apr18_0150",
+            "color": "blue"
+          }
+        ],
+        "selectId": "node.apr18_0140.comment.select"
+      }
     },
     {
       "id": "apr18_0150",
@@ -348,7 +386,7 @@
       "routeBadges": [],
       "asideNoteIds": [],
       "comment": {
-        "number": "3",
+        "number": "4",
         "titleId": "node.apr18_0150.comment.title",
         "summaryId": "node.apr18_0150.comment.summary",
         "cautionId": "node.apr18_0150.comment.caution",
@@ -614,7 +652,7 @@
       "routeBadges": [],
       "asideNoteIds": [],
       "comment": {
-        "number": "4",
+        "number": "5",
         "titleId": "node.apr18_0260.comment.title",
         "summaryId": "node.apr18_0260.comment.summary",
         "cautionId": "node.apr18_0260.comment.caution",
@@ -737,7 +775,7 @@
       "routeBadges": [],
       "asideNoteIds": [],
       "comment": {
-        "number": "5",
+        "number": "6",
         "summaryId": "node.apr18_0290.comment.summary",
         "cautionId": "node.apr18_0290.comment.caution",
         "eventNoteId": "node.apr18_0290.comment.eventNote",
@@ -831,6 +869,18 @@
             "sectionId": "tomoyo",
             "nodeId": "tomoyo_0520",
             "color": "blue"
+          },
+          {
+            "kind": "node",
+            "sectionId": "public/apr-16",
+            "nodeId": "apr16_0420",
+            "color": "red"
+          },
+          {
+            "kind": "node",
+            "sectionId": "public/apr-17",
+            "nodeId": "apr17_0440",
+            "color": "red"
           }
         ],
         "events": [
@@ -972,7 +1022,7 @@
       "routeBadges": [],
       "asideNoteIds": [],
       "comment": {
-        "number": "6",
+        "number": "7",
         "summaryId": "node.apr18_0330.comment.summary",
         "cautionId": "node.apr18_0330.comment.caution",
         "eventNoteId": "node.apr18_0330.comment.eventNote",
@@ -1188,7 +1238,7 @@
       "routeBadges": [],
       "asideNoteIds": [],
       "comment": {
-        "number": "7",
+        "number": "8",
         "titleId": "node.apr18_0670.comment.title",
         "summaryId": "node.apr18_0670.comment.summary",
         "cautionId": "node.apr18_0670.comment.caution",
@@ -1570,6 +1620,32 @@
             ]
           }
         ]
+      },
+      "comment": {
+        "number": "9",
+        "summaryId": "node.apr18_0770.comment.summary",
+        "cautionId": "node.apr18_0770.comment.caution",
+        "eventNoteId": "node.apr18_0770.comment.eventNote",
+        "events": [
+          false,
+          false,
+          false,
+          false,
+          false,
+          false,
+          false,
+          false
+        ],
+        "optionGroups": [],
+        "selectRefs": [
+          {
+            "kind": "node",
+            "sectionId": "public/apr-18",
+            "nodeId": "apr18_0520",
+            "color": "blue"
+          }
+        ],
+        "selectId": "node.apr18_0770.comment.select"
       }
     },
     {
@@ -1641,7 +1717,7 @@
       "routeBadges": [],
       "asideNoteIds": [],
       "comment": {
-        "number": "8",
+        "number": "10",
         "summaryId": "node.apr18_0810.comment.summary",
         "cautionId": "node.apr18_0810.comment.caution",
         "eventNoteId": "node.apr18_0810.comment.eventNote",
@@ -1757,7 +1833,7 @@
       "routeBadges": [],
       "asideNoteIds": [],
       "comment": {
-        "number": "9",
+        "number": "11",
         "summaryId": "node.apr18_0860.comment.summary",
         "cautionId": "node.apr18_0860.comment.caution",
         "eventNoteId": "node.apr18_0860.comment.eventNote",
@@ -2011,7 +2087,7 @@
       "routeBadges": [],
       "asideNoteIds": [],
       "comment": {
-        "number": "10",
+        "number": "12",
         "summaryId": "node.apr18_0420.comment.summary",
         "cautionId": "node.apr18_0420.comment.caution",
         "eventNoteId": "node.apr18_0420.comment.eventNote",
@@ -2057,6 +2133,7 @@
     },
     {
       "id": "apr18_0430",
+      "returnsToReducedMenu": true,
       "kind": "option",
       "textId": "node.apr18_0430.text",
       "boardId": "group_apr18_0360",
@@ -2083,6 +2160,7 @@
     },
     {
       "id": "apr18_0450",
+      "returnsToReducedMenu": true,
       "kind": "option",
       "textId": "node.apr18_0450.text",
       "boardId": "group_apr18_0360",
@@ -2317,7 +2395,7 @@
       "routeBadges": [],
       "asideNoteIds": [],
       "comment": {
-        "number": "11",
+        "number": "13",
         "summaryId": "node.apr18_0550.comment.summary",
         "cautionId": "node.apr18_0550.comment.caution",
         "eventNoteId": "node.apr18_0550.comment.eventNote",
@@ -2508,7 +2586,7 @@
       "routeBadges": [],
       "asideNoteIds": [],
       "comment": {
-        "number": "12",
+        "number": "14",
         "summaryId": "node.apr18_0610.comment.summary",
         "cautionId": "node.apr18_0610.comment.caution",
         "eventNoteId": "node.apr18_0610.comment.eventNote",
