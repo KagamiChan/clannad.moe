@@ -7,7 +7,7 @@
     "node.misae_0020.text": "Why you like Misae (1)",
     "node.misae_0020.comment.title": "Why you like Misae (1–3)",
     "node.misae_0020.comment.summary": "Tomoya visits Misae’s room again, determined to face his feelings.",
-    "node.misae_0020.comment.caution": "",
+    "node.misae_0020.comment.caution": "If {0} is still on the second menu, you missed question 1. If {0} or {3} is still on the third menu, you missed an earlier question. Before answering question 3, use the game’s previous choice command to go back to the mistake or load an earlier save and try again.",
     "node.misae_0020.comment.eventNote": "",
     "node.misae_0030.text": "How you scold",
     "node.misae_0040.text": "How you're kind",
@@ -23,7 +23,7 @@
     "node.misae_0140.text": "Misae’s Good Ending",
     "node.misae_0150.text": "Common Bad Ending",
     "node.misae_0020.comment.rule.0": "Three menus draw from five answers — {0}, {1}, {2}, {3} and {4}.",
-    "node.misae_0020.comment.rule.1": "On the first two menus (second is {5}), {1} or {2} won’t end the game immediately. Chosen answers are replaced by {6}, then {7}.",
-    "node.misae_0020.comment.rule.2": "Good Ending requires {8} → {9} → {10}. Any other sequence gives Bad Ending after the third choice."
+    "node.misae_0020.comment.rule.1": "Each answer disappears once you pick it. Question 2 ({5}) always adds {6}, and question 3 always adds {7}.",
+    "node.misae_0020.comment.rule.2": "For Misae’s Good Ending, choose {8} → {9} → {10}. Even if you miss question 1 or 2, you still get all three questions. The Common Bad Ending comes only after you answer question 3."
   }
 }

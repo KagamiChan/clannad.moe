@@ -4,7 +4,7 @@ import { showAdditionalSkipBadge } from './types'
 import type { ChapterContent, ChapterGroup, ChapterItem, ChapterPart } from './chapter-types'
 import { cachedLoad, loadMenuTable, loadNodeIndex, loadSection } from './data'
 import { coreValue, kindLabel, loadUi, m, routeLabel, sectionTitle, type Lang } from './i18n'
-import { menuHasVisibleDetails, type SteamMenu } from './localize-guide'
+import { deduplicateVisibleMenus, menuHasVisibleDetails, type SteamMenu } from './localize-guide'
 import { manifest, routeEntry, sectionExists } from './manifest'
 import type { OptionAttribution } from './option-events'
 import { canonicalUrl, chapterPath, localizedPath, markdownPath } from './public-pages'
@@ -169,7 +169,7 @@ function buildChapter(
   function groupsFor(node: GraphNode): ChapterGroup[] {
     const groups: ChapterGroup[] = []
     const covered = new Set<string>()
-    const menus = ownedMenus.get(node.id) ?? []
+    const menus = deduplicateVisibleMenus(ownedMenus.get(node.id) ?? [])
     for (const historical of [false, true]) {
       const label = historical ? m.ui_historical_menu_title : m.ui_game_menu_title
       const alternatives = menus.filter(menu => (menu.role !== 'live-choice') === historical)
@@ -249,7 +249,7 @@ function buildChapter(
     const refs = table.nodes[node.id]?.menuRefs
     if (refs?.length) {
       const referenced = table.menus.filter(menu => menu.role === 'live-choice' && refs.includes(menu.scriptMenuId))
-      for (const menu of referenced) groups.push(...makeMenu(menu, m.ui_referenced_menu_title({}, locale)))
+      for (const menu of deduplicateVisibleMenus(referenced)) groups.push(...makeMenu(menu, m.ui_referenced_menu_title({}, locale)))
     }
     return groups.filter(group => group.items.length > 0)
   }

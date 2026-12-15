@@ -48,6 +48,28 @@ export function menuHasVisibleDetails(menu: SteamMenu): boolean {
   return menu.choices.length > 0 || !!menu.note || !!menu.variants?.length
 }
 
+export function deduplicateVisibleMenus(menus: SteamMenu[]): SteamMenu[] {
+  if (menus.length < 2) return menus
+  const seen = new Set<string>()
+  const byIndex = (a: SteamChoice, b: SteamChoice) => a.index - b.index
+  return menus.filter(menu => {
+    const signature = JSON.stringify([
+      menu.role, menu.prompt ?? '', menu.note ?? '', menu.variantNote ?? '',
+      [...menu.choices].sort(byIndex).map(choice => [
+        choice.index, choice.text, choice.nodeId ?? '', Boolean(choice.extra),
+        choice.outcome?.kind ?? '', choice.outcome?.text ?? '',
+      ]),
+      (menu.variants ?? []).map(variant => [
+        Boolean(variant.active), variant.partner,
+        [...variant.choices].sort(byIndex).map(choice => [choice.index, choice.text, choice.nodeId ?? '']),
+      ]),
+    ])
+    if (seen.has(signature)) return false
+    seen.add(signature)
+    return true
+  })
+}
+
 function text(values: Record<string, string>, id: string, fallback = ''): string {
   return values[id] ?? fallback
 }
