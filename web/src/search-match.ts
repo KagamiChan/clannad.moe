@@ -1,9 +1,12 @@
+import { maskNodeTitle } from './ending-meta.ts'
+import type { Lang } from './language.ts'
 import type { SearchDoc, SearchIndex } from './search-types.ts'
 
 export const resultLimit = 60
 
 export type SourcedDoc = SearchDoc & {
   parentNodeId?: string
+  ancestors?: { id: string; text: string }[]
   dateNodeId?: string
 }
 
@@ -15,6 +18,18 @@ export type SearchResult = SourcedDoc & {
   routeLabel: string
   sectionTitle: string
   snippet?: string
+}
+
+export function resultContext(hit: SearchResult, lang: Lang, shield: boolean) {
+  const safe = (id: string | undefined, text?: string) =>
+    id && text ? maskNodeTitle(id, text, lang, shield) : text
+  const parts = [
+    hit.routeLabel,
+    safe(hit.dateNodeId, hit.date ?? hit.sectionTitle),
+    safe(hit.parentNodeId, hit.parent),
+    ...hit.ancestors?.map(({ id, text }) => safe(id, text)) ?? [],
+  ]
+  return [...new Set(parts.filter(Boolean))].join(' · ')
 }
 
 const cjk = '[\\p{Script=Han}\\p{Script=Hiragana}ー]'

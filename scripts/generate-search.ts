@@ -1,3 +1,4 @@
+import { getEndingMeta } from '../web/src/ending-meta.ts'
 import { displayKinds, presentChapter } from '../web/src/presentation.ts'
 import type { SourcedDoc } from '../web/src/search-match.ts'
 import { readFileSync } from 'node:fs'
@@ -121,28 +122,88 @@ function loadSource(lang: SearchLocale, sections: NeutralSection[]): LocaleSourc
 const unique = (values: string[]) => [...new Set(values)]
 const refKey = (ref: Omit<NodeRef, 'kind'>) => ref.sectionId + '/' + ref.nodeId
 
-function sectionDates(section: ReturnType<typeof localizeSection>) {
-  const anchors = new Map(section.nodes.filter(node => node.kind === 'date')
-    .map(node => [node.id, /\p{N}/u.test(node.text) ? node.text : '']))
+function sectionAncestors(section: ReturnType<typeof localizeSection>) {
   const parents = new Map<string, string[]>()
   for (const { from, to } of section.edges) {
     const incoming = parents.get(to) ?? []
     incoming.push(from)
     parents.set(to, incoming)
   }
-  const result = new Map<string, { date: string; dateNodeId: string }>()
-  for (const { id } of section.nodes) {
+  return function* layers(id: string) {
     const seen = new Set<string>()
     let layer = [id]
     while (layer.length) {
+      yield layer
+      for (const node of layer) seen.add(node)
+      layer = [...new Set(layer.flatMap(node => parents.get(node) ?? []))].filter(node => !seen.has(node))
+    }
+  }
+}
+
+type Ancestors = ReturnType<typeof sectionAncestors>
+
+function groupBy<T>(items: T[], key: (item: T) => string) {
+  const groups = new Map<string, T[]>()
+  for (const item of items) {
+    const label = key(item)
+    const group = groups.get(label) ?? []
+    group.push(item)
+    groups.set(label, group)
+  }
+  return groups
+}
+
+function distinguishResults(docs: SourcedDoc[], ancestors: Ancestors, lang: SearchLocale) {
+  const byId = new Map(docs.map(doc => [doc.nodeId, doc]))
+  const groups = groupBy(docs, doc => JSON.stringify([doc.kind, doc.text, doc.date]))
+
+  function* contexts(doc: SourcedDoc) {
+    const tag = getEndingMeta(doc.nodeId, lang === 'zh' ? 'zh-CN' : lang)?.safeTag
+    if (tag) yield { id: doc.nodeId, text: tag }
+    for (const layer of ancestors(doc.nodeId)) {
+      const node = layer.map(id => byId.get(id)).find(node => node && node.kind !== 'date' &&
+        node.text !== doc.text && !/^(Yes|No|Met|Unmet|是|否|はい|いいえ)$/.test(node.text))
+      if (node) yield { id: node.nodeId, text: node.text }
+    }
+  }
+
+  // Keep only the levels that split a group. Repeated menus can require
+  // both the menu title and an earlier choice to identify the occurrence.
+  for (const group of groups.values()) {
+    if (group.length < 2) continue
+    const pending = [group.map(doc => ({ doc, path: contexts(doc) }))]
+    while (pending.length) {
+      const rows = pending.pop()!
+      const next = rows.map(row => ({ ...row, label: row.path.next().value }))
+      if (!next.some(row => row.label)) continue
+      const parts = groupBy(next, row => row.label?.text ?? '')
+      if (parts.size > 1) {
+        for (const { doc, label } of next) {
+          if (!label) continue
+          if (doc.parent) (doc.ancestors ??= []).push(label)
+          else {
+            doc.parent = label.text
+            doc.parentNodeId = label.id
+          }
+        }
+      }
+      for (const part of parts.values()) if (part.length > 1) pending.push(part)
+    }
+  }
+}
+
+function sectionDates(section: ReturnType<typeof localizeSection>, ancestors: Ancestors) {
+  const anchors = new Map(section.nodes.filter(node => node.kind === 'date')
+    .map(node => [node.id, /\p{N}/u.test(node.text) ? node.text : '']))
+  const result = new Map<string, { date: string; dateNodeId: string }>()
+  for (const { id } of section.nodes) {
+    for (const layer of ancestors(id)) {
       const dates = new Set(layer.filter(node => anchors.has(node)).map(node => anchors.get(node)!))
       if (dates.size) {
         const date = dates.values().next().value
         if (dates.size === 1 && date) result.set(id, { date, dateNodeId: layer.find(node => anchors.get(node) === date)! })
         break
       }
-      for (const node of layer) seen.add(node)
-      layer = [...new Set(layer.flatMap(node => parents.get(node) ?? []))].filter(node => !seen.has(node))
     }
   }
   return result
@@ -295,7 +356,8 @@ export function generateSearchIndexes(): Record<SearchLocale, SearchIndex> {
       check(isLabel(routeLabel) && isLabel(source.core[`section.${sectionId}.title`]),
         `${lang} missing route or section label in ${sectionId}`)
       sectionInfo[sectionId] = { title, routeId: route, route: routeLabel, routeTerms: routeTerms.get(route)! }
-      const dates = sectionDates(section)
+      const ancestors = sectionAncestors(section)
+      const dates = sectionDates(section, ancestors)
       const kinds = displayKinds(section)
       const { reading, attribution } = presentChapter(section)
       for (const node of reading) {
@@ -306,6 +368,7 @@ export function generateSearchIndexes(): Record<SearchLocale, SearchIndex> {
           eventMarks: marks?.length ? marks : undefined, ...dates.get(node.id),
         })
       }
+      distinguishResults(reading.flatMap(node => docs.get(node.id) ?? []), ancestors, lang)
     }
 
     for (const section of sections) {
