@@ -60,6 +60,14 @@ function restrict(facts: Facts, key: string, allowed: (string | null)[]) {
   facts.set(key, new Set(existing ? allowed.filter(value => existing.has(value)) : allowed))
 }
 
+function mergeFacts(merged: Facts, branch: Facts) {
+  for (const [key, values] of merged) {
+    const other = branch.get(key)
+    if (!other) merged.delete(key)
+    else merged.set(key, new Set([...values, ...other]))
+  }
+}
+
 function addFact(facts: Facts, gate: Gate) {
   if (gate.kind === 'history') restrict(facts, (gate.school ? 's:' : 'r:') + gate.key, gate.accepts)
   else if (gate.kind === 'clear') restrict(facts, 'c:' + gate.flag, [String(gate.matches)])
@@ -153,9 +161,22 @@ export function createPathPlanner(data: PlannerData) {
       if (unlock.length) return blank('blocked', unlock)
     }
 
+    // Composite goals constrain only the requested outcome. Other paths
+    // through its chart card retain the ordinary script continuations.
+    const routes = target?.routes
+    const goalKeys = new Set<string>()
+    let goalFacts: Facts | undefined
+    for (const route of routes ?? []) {
+      const facts: Facts = new Map()
+      for (const gate of route) addFact(facts, gate)
+      for (const key of facts.keys()) if (key.startsWith('r:') || key.startsWith('s:')) goalKeys.add(key)
+      if (!goalFacts) goalFacts = facts
+      else mergeFacts(goalFacts, facts)
+    }
+
     // Project history onto the guards still ahead on a path to the target.
     // This merges histories after reconvergence once the old choices stop mattering.
-    const relevant = new Map<string, Set<string>>([[targetId, new Set()]])
+    const relevant = new Map<string, Set<string>>([[targetId, goalKeys]])
     // Process children before parents so joins usually propagate only once.
     const pending: string[] = []
     function collect(id: string) {
@@ -246,7 +267,7 @@ export function createPathPlanner(data: PlannerData) {
     const computing = new Set<string>()
     const backEdges = new Set<string>()
     function futureFacts(id: string): Facts | undefined {
-      if (id === targetId) return new Map()
+      if (id === targetId) return goalFacts ?? new Map()
       if (factCache.has(id)) return factCache.get(id)
       if (computing.has(id)) {
         backEdges.add(id)
@@ -282,11 +303,7 @@ export function createPathPlanner(data: PlannerData) {
         if ([...before].some(([key, values]) =>
           key.startsWith('r:') && !values.has(null) && !canHaveHistory(key.slice(2), id))) continue
         if (!merged) merged = before
-        else for (const [key, values] of merged) {
-          const other = before.get(key)
-          if (!other) merged.delete(key)
-          else merged.set(key, new Set([...values, ...other]))
-        }
+        else mergeFacts(merged, before)
       }
       computing.delete(id)
       backEdges.delete(id)
@@ -364,6 +381,18 @@ export function createPathPlanner(data: PlannerData) {
     function enter(node: PlannerNode, previous: State, missing: Gate[], mode: 'strict' | 'history' | 'all'): State | undefined {
       let state = permits(node.gates, previous, missing, mode)
       if (!state) return
+      if (node.id === targetId && routes) {
+        let best: { state: State; missing: Gate[] } | undefined
+        for (const route of routes) {
+          const needs: Gate[] = []
+          const result = permits(route, state, needs, mode)
+          if (result && (!best || needs.length < best.missing.length)) best = { state: result, missing: needs }
+          if (best?.missing.length === 0) break
+        }
+        if (!best) return
+        state = best.state
+        missing.push(...best.missing)
+      }
       if (node.pick && relevant.get(node.id)!.has('r:' + node.pick[0])) {
         const [key, option] = node.pick
         state = { ...state, current: { ...state.current, [key]: option } }
