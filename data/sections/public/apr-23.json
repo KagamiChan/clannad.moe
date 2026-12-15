@@ -899,6 +899,20 @@
         "summaryId": "node.apr23_0500.comment.summary",
         "cautionId": "node.apr23_0500.comment.caution",
         "eventNoteId": "node.apr23_0500.comment.eventNote",
+        "selectRefs": [
+          {
+            "kind": "node",
+            "sectionId": "public/apr-23",
+            "nodeId": "apr23_0530",
+            "color": "blue"
+          },
+          {
+            "kind": "node",
+            "sectionId": "public/apr-23",
+            "nodeId": "apr23_0540",
+            "color": "red"
+          }
+        ],
         "events": [
           false,
           false,

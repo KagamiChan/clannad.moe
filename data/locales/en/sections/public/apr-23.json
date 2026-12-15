@@ -28,7 +28,7 @@
     "node.apr23_0470.text": "22nd: Sunohara puts Tomoyo in a tight spot",
     "node.apr23_0500.text": "Forbidden Route requirements met",
     "node.apr23_0500.comment.summary": "",
-    "node.apr23_0500.comment.caution": "Yes leads to the Forbidden Route. Visiting Kotomi in the library on April 18 rules out the reference room that day. Visit on April 19 to meet Yukine.",
+    "node.apr23_0500.comment.caution": "Choose Yes, then pick {1} at {0} to enter the Forbidden Route. Visiting Kotomi in the library on April 18 rules out the reference room that day. Visit on April 19 to meet Yukine.",
     "node.apr23_0500.comment.eventNote": "",
     "node.apr23_0510.text": "Yes",
     "node.apr23_0520.text": "No",
