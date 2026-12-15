@@ -15,7 +15,7 @@ import { guidePanelAtom, plannerOverlayAtom, spoilerShieldAtom, type Panel } fro
 const LAST_PUBLIC_KEY = 'clannad:lastPublicSection'
 
 export function ChapterHeader({
-  lang, heading, eyebrow, route, sectionId, chapter, pending, switchPanel, jumpToNode, badgeLabel, overlayTitle, onShowPlan,
+  lang, heading, eyebrow, route, sectionId, chapter, switchPanel, jumpToNode, badgeLabel, overlayTitle, onShowPlan,
 }: {
   lang: Lang
   heading: string
@@ -23,7 +23,6 @@ export function ChapterHeader({
   route?: string
   sectionId: string
   chapter?: ChapterContent | null
-  pending: boolean
   switchPanel: (next: Panel) => void
   jumpToNode: (section: string, id: string) => void
   badgeLabel: (key: string, text: string) => string
@@ -138,7 +137,6 @@ export function ChapterHeader({
           </div>
         )}
       </div>
-      {pending && <div aria-hidden className="absolute inset-x-0 bottom-0 h-0.5 animate-pulse bg-[var(--accent-sky)] motion-reduce:animate-none" />}
       {sectionId === 'after-story' && spoilerShield && (
         <div
           className="spoiler-banner flex items-start gap-2 border-b border-[var(--accent-sky-border)] bg-[var(--accent-sky-soft)] px-6 py-1.5 text-xs text-[var(--ink-secondary)] guide-mobile:px-3.5"
