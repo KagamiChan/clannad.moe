@@ -357,6 +357,42 @@ try {
   assert.ok((await page.locator('.node').count()) > 0)
   assert.ok((await page.locator('.chapter h1').innerText()).length > 0)
 
+  // With Save-Data enabled, only explicit actions should fetch menus and the global index.
+  {
+    const slow = await browser.newPage({ viewport: { width: 1440, height: 900 }, serviceWorkers: 'block' })
+    await slow.addInitScript(() => Object.defineProperty(navigator, 'connection', { value: { saveData: true } }))
+    let release = () => {}
+    const held = new Promise<void>(resolve => { release = resolve })
+    const requests: string[] = []
+    await slow.route(/\/assets\/(menus|node-index)-.*\.js$/, async route => {
+      requests.push(route.request().url())
+      await held
+      await route.continue()
+    })
+    try {
+      await slow.goto(url + '/en/guide/intro')
+      await slow.locator('.lang select:enabled').waitFor()
+      await slow.locator('.nav a[href="/en/guide/public/apr-14"]').click()
+      const card = slow.locator('[data-node=apr14_0020] .node-main')
+      await card.waitFor()
+      assert.deepEqual(requests, [])
+      await card.click()
+      await slow.locator('.drawer-title').waitFor()
+      await slow.locator('.drawer [data-slot=skeleton]').first().waitFor()
+      await slow.locator('.drawer .close').click()
+      await slow.locator('.chapter-reading summary').click()
+      await slow.locator('.chapter-reading[open] [data-slot=skeleton]').first().waitFor()
+      release()
+      await slow.locator('.chapter-reading #apr14_0020 h2').waitFor()
+      await slow.locator('.chapter-reading header button').click()
+      await card.click()
+      await slow.locator('.game-menu.current .menu-prompt').waitFor()
+    } finally {
+      release()
+      await slow.close()
+    }
+  }
+
   // The server HTML paints before the client entry finishes loading its
   // catalogs. Selects stay disabled in that gap so a change made before React
   // binds can never be silently reset, then become usable once hydrated.

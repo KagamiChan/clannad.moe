@@ -2,7 +2,7 @@ import { getEndingMeta } from './ending-meta'
 import { displayKinds, presentChapter } from './presentation'
 import { showAdditionalSkipBadge } from './types'
 import type { ChapterContent, ChapterGroup, ChapterItem, ChapterPart } from './chapter-types'
-import { loadMenuTable, loadNodeIndex, loadSection } from './data'
+import { cachedLoad, loadMenuTable, loadNodeIndex, loadSection } from './data'
 import { coreValue, kindLabel, loadUi, m, routeLabel, sectionTitle, type Lang } from './i18n'
 import { menuHasVisibleDetails, type SteamMenu } from './localize-guide'
 import { manifest, routeEntry, sectionExists } from './manifest'
@@ -13,17 +13,51 @@ import type { CommentSelectSegment, GraphNode, Section } from './types'
 const plain = (text: string) => [{ text }]
 const item = (text: string): ChapterItem => ({ parts: plain(text) })
 
-export async function loadChapter(sectionId: string, lang: Lang) {
-  if (!sectionExists(sectionId)) return
-  const [section, menus, index] = await Promise.all([
-    loadSection(sectionId, lang),
-    loadMenuTable(lang),
-    loadNodeIndex(lang),
-    loadUi(lang),
-  ])
-  if (!section) throw new Error('Missing published chapter: ' + sectionId)
-  const presented = presentChapter(section)
-  return { section: presented.section, content: buildChapter(presented.section, presented.reading, presented.attribution, lang, menus, index) }
+type Presented = ReturnType<typeof presentChapter>
+type Chapter = { section: Section; content: ChapterContent }
+const presentations = new Map<string, Promise<Presented>>()
+const chapters = new Map<string, Promise<Chapter>>()
+const ready = new Map<string, Chapter>()
+
+function loadPresentation(sectionId: string, lang: Lang) {
+  return cachedLoad(presentations, lang + ':' + sectionId, async () => {
+    const section = await loadSection(sectionId, lang)
+    if (!section) throw new Error('Missing published chapter: ' + sectionId)
+    return presentChapter(section)
+  })
+}
+
+// Retain the hydrated chapter across client changes to the node query.
+export function cacheChapter(section: Section, content: ChapterContent) {
+  const chapter = { section, content }
+  ready.set(content.lang + ':' + section.sectionId, chapter)
+  return chapter
+}
+
+export async function loadPresentedSection(sectionId: string, lang: Lang) {
+  const cached = ready.get(lang + ':' + sectionId)
+  return cached?.section ?? (await loadPresentation(sectionId, lang)).section
+}
+
+export function getCachedChapter(sectionId: string, lang: Lang) {
+  return ready.get(lang + ':' + sectionId)?.content
+}
+
+export function loadChapter(sectionId: string, lang: Lang) {
+  if (!sectionExists(sectionId)) return Promise.resolve(undefined)
+  const key = lang + ':' + sectionId
+  const cached = ready.get(key)
+  if (cached) return Promise.resolve(cached)
+  return cachedLoad(chapters, key, async () => {
+    const [{ section, reading, attribution }, menus, index] = await Promise.all([
+      loadPresentation(sectionId, lang),
+      loadMenuTable(lang),
+      loadNodeIndex(lang),
+      loadUi(lang),
+    ])
+    const content = buildChapter(section, reading, attribution, lang, menus, index)
+    return cacheChapter(section, content)
+  })
 }
 
 function buildChapter(
@@ -48,8 +82,6 @@ function buildChapter(
     targets.push({ to, variant: source === 'variant' })
     outgoing.set(from, targets)
   }
-  const liveChoices = new Set(table.menus.filter(menu => menu.role === 'live-choice')
-    .flatMap(menu => [menu.parentId, ...menu.choices.map(choice => choice.nodeId)]))
   const ownedMenus = new Map<string, SteamMenu[]>()
   for (const menu of table.menus) {
     if (index.get(menu.parentId)?.sectionId !== sectionId || !menuHasVisibleDetails(menu)) continue
@@ -156,7 +188,7 @@ function buildChapter(
     if (node.conditionRef && node.conditionRef.nodeId !== node.choiceRef?.nodeId) {
       const id = node.conditionRef.nodeId
       const sourceLabel = getEndingMeta(id, lang) ? m.ui_source_ending
-        : liveChoices.has(id) ? m.ui_condition_source : m.ui_source_event
+        : node.conditionSourceIsChoice ? m.ui_condition_source : m.ui_source_event
       groups.push({ label: sourceLabel({}, locale), kind: 'source', items: [{ parts: [nodeLink(node.conditionRef)] }] })
     }
     const targets = outgoing.get(node.id)?.filter(({ to }) => !covered.has(to))

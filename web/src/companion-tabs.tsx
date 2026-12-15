@@ -1,3 +1,4 @@
+import { Skeleton } from '@/components/ui/skeleton'
 import { Alert } from '@/components/ui/alert'
 import { Badge } from '@/components/ui/badge'
 import { Card } from '@/components/ui/card'
@@ -226,9 +227,12 @@ export function CompanionTabs({
             </Button>
           </>
         ) : !companion || !index ? (
-          <p role="status">
-            {m.ui_plan_loading({}, locale)}
-          </p>
+          <div role="status" className="grid gap-3 py-2">
+            <span className="sr-only">{m.ui_plan_loading({}, locale)}</span>
+            <Skeleton className="h-4 w-2/3" />
+            <Skeleton className="h-9" />
+            <Skeleton className="h-16" />
+          </div>
         ) : (
           <companion.PlannerTab
             model={model}

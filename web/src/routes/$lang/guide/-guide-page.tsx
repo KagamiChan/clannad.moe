@@ -1,20 +1,15 @@
+import { LoaderCircle } from 'lucide-react'
+import { Skeleton } from '@/components/ui/skeleton'
 import { getRouteApi, notFound, redirect, useNavigate, useRouterState } from '@tanstack/react-router'
 import { loadNodeIndex, loadSteamMenus } from '../../../data'
-import { loadChapter } from '../../../chapter-content'
+import { getCachedChapter, loadChapter, loadPresentedSection } from '../../../chapter-content'
 import { useContext, useEffect } from 'react'
 import { m, type Lang } from '../../../i18n'
 import { resolveGuideUrl, sectionLink } from '../../../manifest'
 import { GuideChartContext } from '../../../Guide'
 import { Chart } from '../../../chart'
 
-export type GuideSearch = { node?: string }
-export type NodeIndex = Record<string, { sectionId: string; text: string }>
-
-export function validateGuideSearch(search: Record<string, unknown>): GuideSearch {
-  return {
-    node: typeof search.node === 'string' && search.node ? search.node : undefined,
-  }
-}
+type NodeIndex = Record<string, { sectionId: string; text: string }>
 
 export async function loadGuideRoute(
   lang: Lang,
@@ -34,7 +29,13 @@ export async function loadGuideRoute(
     })
   }
 
-  const chapter = await loadChapter(resolved.sectionId, lang)
+  const { sectionId } = resolved
+  const chapter = import.meta.env.SSR
+    ? await loadChapter(sectionId, lang)
+    : {
+        section: await loadPresentedSection(sectionId, lang),
+        content: getCachedChapter(sectionId, lang) ?? null,
+      }
   if (!chapter) throw notFound()
   const { section, content } = chapter
 
@@ -42,14 +43,14 @@ export async function loadGuideRoute(
   let nodeIndex: NodeIndex | null = null
   if (nodeId) {
     const node = section.nodes.find((candidate) => candidate.id === nodeId)
-    if (node) {
+    if (node && import.meta.env.SSR) {
       const [steam, index] = await Promise.all([
         loadSteamMenus(node.id, lang),
         loadNodeIndex(lang),
       ])
       steamMenus = steam
       nodeIndex = Object.fromEntries(index)
-    } else {
+    } else if (!node) {
       const owner = (await loadNodeIndex(lang)).get(nodeId)
       if (!owner || owner.sectionId !== section.sectionId) {
         throw redirect({
@@ -63,6 +64,19 @@ export async function loadGuideRoute(
   }
 
   return { lang, section, content, steamMenus, nodeIndex }
+}
+
+export function GuideChapterPending() {
+  return (
+    <div className="grid min-h-64 flex-1 place-content-center justify-items-center gap-5" aria-busy="true">
+      <LoaderCircle aria-hidden className="size-5 animate-spin text-[var(--accent-sky)] motion-reduce:animate-none" />
+      <Skeleton className="h-14 w-44" />
+      <div className="flex gap-5">
+        <Skeleton className="h-16 w-32" />
+        <Skeleton className="h-16 w-32" />
+      </div>
+    </div>
+  )
 }
 
 export function GuideLoadErrorPage() {

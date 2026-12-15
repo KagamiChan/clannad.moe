@@ -9,6 +9,7 @@ import tailwindcss from '@tailwindcss/vite'
 import { tanstackStart } from '@tanstack/react-start/plugin/vite'
 import react from '@vitejs/plugin-react'
 import { defineConfig } from 'vite'
+import { guideSections } from './vite-section-plugin.ts'
 import { guidePlannerData } from './vite-planner-plugin.ts'
 import { guideSearchIndexes } from './vite-search-plugin.ts'
 import { ibmPlexFontDisplaySwap } from './vite-font-plugin.ts'
@@ -67,6 +68,7 @@ export default defineConfig({
   plugins: [
     ibmPlexFontDisplaySwap(),
     guideSearchIndexes(),
+    guideSections(),
     guidePlannerData(),
     guideOffline(),
     socialCards(),
@@ -82,7 +84,14 @@ export default defineConfig({
     }),
     tailwindcss(),
     cloudflare({ viteEnvironment: { name: 'ssr' } }),
-    tanstackStart(),
+    // Start always runs the router splitter. Keep loaders independent of the UI.
+    tanstackStart({
+      router: {
+        codeSplittingOptions: {
+          defaultBehavior: [['loader'], ['component', 'errorComponent'], ['pendingComponent', 'notFoundComponent']],
+        },
+      },
+    }),
     react(),
   ],
 })

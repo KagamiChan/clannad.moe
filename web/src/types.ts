@@ -29,6 +29,7 @@ export type CommentRule = {
 export type RouteEffect = 'enter' | 'exit' | 'untrigger'
 
 export type GraphNode = {
+  conditionSourceIsChoice?: boolean
   optionStyle?: 'event' | 'orb'
   visibility?: 'visible' | 'hidden'
   id: string
@@ -74,6 +75,7 @@ export type Edge = {
   source: string
 }
 export type Section = {
+  externalLabels?: Record<string, { sectionId: string; text: string }>
   sectionId: string
   route: string
   title: string

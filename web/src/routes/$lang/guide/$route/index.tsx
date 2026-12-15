@@ -4,8 +4,9 @@ import {
   GuideLoadErrorPage,
   loadGuideRoute,
   GuideChapter,
-  validateGuideSearch,
+  GuideChapterPending,
 } from '../-guide-page'
+import { validateGuideSearch } from '../-guide-search'
 
 export const Route = createFileRoute('/$lang/guide/$route/')({
   validateSearch: validateGuideSearch,
@@ -13,5 +14,6 @@ export const Route = createFileRoute('/$lang/guide/$route/')({
   loader: ({ params, context, deps }) => loadGuideRoute(context.lang, params.route, undefined, deps.node),
   head: chapterHead,
   errorComponent: GuideLoadErrorPage,
+  pendingComponent: GuideChapterPending,
   component: GuideChapter,
 })
