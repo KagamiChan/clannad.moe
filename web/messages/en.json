@@ -292,8 +292,10 @@
       }
     }
   ],
-  "ui_plan_prior": "Prior progress and assumptions",
-  "ui_plan_automatic": "Automatic checks this run",
+  "ui_plan_prior": "Prior-run assumptions",
+  "ui_plan_automatic": "Assumed by this path",
+  "ui_plan_confirmed": "Choices you confirmed",
+  "ui_plan_if_shown": "Only if this menu appears. Otherwise, continue without reloading.",
   "ui_plan_confirm": "Confirm earlier choices in this run",
   "ui_plan_route_ending": "Route Ending",
   "ui_plan_reward": "Light Orb",
@@ -351,7 +353,7 @@
   "ui_plan_history_no": "This did not happen",
   "ui_plan_clear_overlay": "Clear planned path",
   "ui_plan_choices": "Critical choices",
-  "ui_plan_unlisted": "Unlisted choices do not affect this target—choose freely.",
+  "ui_plan_unlisted": "Other choices may change which menus appear later.",
   "ui_plan_action": "Plan",
   "ui_positive_ending": "Good / True Ending",
   "ui_plan_complete": "Mark choice done",

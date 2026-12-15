@@ -684,6 +684,7 @@ function ActivePlanView({ model, planner, chosen, activePlan, onTabChange }: Act
 
       {!effectiveAchieved && answers.length > 0 && (
         <div className="flex flex-wrap gap-1">
+          <h4 className="w-full text-xs font-semibold">{m.ui_plan_confirmed({}, locale)}</h4>
           {answers.map(({ scope, key, answer }) => (
             <button
               key={scope + key}
@@ -757,7 +758,7 @@ function ActivePlanView({ model, planner, chosen, activePlan, onTabChange }: Act
 type PlanDetails = Pick<PlannerTabProps, 'model' | 'planner'> & { showReplay: boolean }
 
 function HistoryQuestions({ model, planner, questions, showReplay }: PlanDetails & { questions: HistoryGate[] }) {
-  const { lang, displayTitle, progress } = model
+  const { lang, chapterTitle, displayTitle, progress } = model
   const { target, history, onHistory } = planner
   const locale = { locale: lang }
   function historyInput(gate: HistoryGate) {
@@ -782,7 +783,9 @@ function HistoryQuestions({ model, planner, questions, showReplay }: PlanDetails
     )
     return (
       <label className="block space-y-1" key={scope + ':' + key}>
-        <span className="block font-semibold [overflow-wrap:anywhere]">{displayTitle(key)}</span>
+        <span className="block font-semibold [overflow-wrap:anywhere]">
+          {chapterTitle(pathPlanner.sectionOf(key))} · {displayTitle(key)}
+        </span>
         {required && <small className="block text-[var(--accent-leaf)]">
           {m.ui_plan_critical({}, locale)} · {needed.join(' / ')}
         </small>}
@@ -887,6 +890,11 @@ function PlanChecklist({ model, planner, decisions, showReplay, jump }: PlanDeta
                   {displayTitle(step.menu)}
                 </p>
                 {jump(step.choice)}
+                {step.conditional && (
+                  <p data-plan-conditional className="m-0 text-xs text-[var(--accent-sky-deep)]">
+                    {m.ui_plan_if_shown({}, locale)}
+                  </p>
+                )}
               </div>
             </li>
           ))}
