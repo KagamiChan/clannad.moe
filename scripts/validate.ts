@@ -10,7 +10,8 @@ import { boundMenus, choiceParents, type MenuTable } from '../web/src/menu-table
 import fs from 'node:fs'
 import path from 'node:path'
 import { createHash } from 'node:crypto'
-import type { Manifest, NeutralComment, NeutralNode, NeutralSection } from '../web/src/types.ts'
+import type { StoredSection } from '../web/src/node-schema.ts'
+import type { Manifest, NeutralComment, NeutralNode } from '../web/src/types.ts'
 import { schemas, checkNodeSchema, checkCommentTemplates, validCommentTarget, checkConditionFormula, checkManualRequiredFields, matchesMenuTitle, checkMenuBranch, checkRouteRequiredFields, checkSectionRouteBadges } from './validate-fields.ts'
 
 interface ValidateJump {
@@ -121,7 +122,7 @@ try {
 const assets = manifest.assets
 const eventMarks: string[] = assets?.eventMarks ?? []
 
-const sections = new Map<string, NeutralSection>()
+const sections = new Map<string, StoredSection>()
 const sectionDir = path.join(ROOT, 'data/sections')
 if (!fs.existsSync(sectionDir)) {
   console.error('data/sections is missing')
@@ -197,34 +198,28 @@ for (const [sectionId, section] of sections) {
   checkSectionRouteBadges(section, check)
 
   const local = new Map<string, NeutralNode>()
-  for (const node of section.nodes || []) {
+  for (const node of section.nodes) {
     totalNodes++
-    check(node.visibility === undefined || node.visibility === 'visible' || node.visibility === 'hidden',
-      `invalid visibility on ${node.id}`)
     const prefix = sectionId.replace('public/apr-', 'apr').replaceAll('-', '_')
     check(new RegExp(`^${prefix}_[0-9]{4}$`).test(node.id), `invalid node id ${node.id}`)
     check(!local.has(node.id), `duplicate node ${node.id} in ${sectionId}`)
     check(!nodeIndex.has(node.id), `node ${node.id} appears in more than one section`)
     local.set(node.id, node)
     nodeIndex.set(node.id, { sectionId, node })
-    check(typeof node.textId === 'string' && node.textId === `node.${node.id}.text`, `textId ${node.id}`)
-    check(node.kind !== 'block', `block node still present: ${node.id}`)
+    check(node.textId === `node.${node.id}.text`, `textId ${node.id}`)
     if (node.kind === 'quit')
       check(!section.edges.some(edge => edge.from === node.id), `ending has outgoing edges: ${node.id}`)
   }
 
   // Edges and jumps.
-  let edges = 0
-  for (const edge of section.edges || []) {
-    edges++
+  totalEdges += section.edges.length
+  for (const edge of section.edges) {
     check(edge.id === edge.from + '--' + edge.to, `invalid edge id ${edge.id}`)
     check(local.has(edge.from), `dangling edge from ${edge.from} in ${sectionId}`)
     check(local.has(edge.to), `dangling edge to ${edge.to} in ${sectionId}`)
-    check(typeof edge.source === 'string', `edge source missing ${edge.id}`)
   }
-  totalEdges += edges
-  for (const node of section.nodes || []) {
-    for (const jump of node.jumps || []) {
+  for (const node of section.nodes) {
+    for (const jump of node.jumps) {
       const targetSection = sections.get(jump.target.sectionId)
       if (jump.target.sectionId === 'manual') {
         check(
@@ -273,24 +268,9 @@ for (const [sectionId, section] of sections) {
         }
       }
     }
-    for (const ref of node.comment?.selectRefs ?? []) {
-      if (ref.kind !== 'node') continue
-      const targetSection = sections.get(ref.sectionId)
-      check(
-        !!targetSection,
-        `comment selectRef to unknown section ${ref.sectionId} from ${node.id}`,
-      )
-      if (!targetSection) continue
-      const target = targetSection.nodes.find((item) => item.id === ref.nodeId)
-      check(
-        !!target,
-        `comment selectRef to unknown node ${ref.nodeId} in ${ref.sectionId} from ${node.id}`,
-      )
-    }
     for (const group of node.comment?.optionGroups ?? []) {
       for (const choice of group.choices) {
         const ref = choice.choiceRef
-        if (!ref) continue
         const targetSection = sections.get(ref.sectionId)
         check(
           !!targetSection,
@@ -312,26 +292,15 @@ for (const [sectionId, section] of sections) {
       }
     }
   }
-  const externalJumps = (
-    section as NeutralSection & {
-      externalJumps?: Array<{ from: string; internal?: boolean; title?: unknown; target?: { sectionId?: string } }>
-    }
-  ).externalJumps
-  for (const jump of externalJumps || []) {
+  for (const jump of section.externalJumps) {
     check(local.has(jump.from), `externalJump from missing node ${jump.from} in ${sectionId}`)
-    check(jump.internal === undefined, `externalJumps must not carry internal in ${sectionId}`)
-    check(jump.title === undefined, `externalJump title leaked in ${sectionId}`)
-    const targetSection = jump.target?.sectionId
-    check(
-      targetSection != null && sections.has(targetSection),
-      `externalJump target section missing in ${sectionId}`,
-    )
+    check(sections.has(jump.target.sectionId), `externalJump target section missing in ${sectionId}`)
   }
 
   // No structural cycles.
   const children = new Map<string, string[]>()
-  for (const node of section.nodes || []) children.set(node.id, [])
-  for (const edge of section.edges || []) {
+  for (const node of section.nodes) children.set(node.id, [])
+  for (const edge of section.edges) {
     if (edge.source === 'retry') {
       check(local.get(edge.from)?.jumps.some(j => j.kind === 'retry' && j.target.sectionId === sectionId &&
         j.target.nodeId === edge.to), `retry has no visible return link: ${edge.id}`)
@@ -356,26 +325,17 @@ for (const [sectionId, section] of sections) {
 
   // Inlined block groups: reachability.
   const boards = new Map(section.subgraphs.map((board) => [board.boardId, board]))
-  for (const board of section.subgraphs || []) {
-    const inlinedBoard = board as typeof board & { entries?: string[]; inlined?: boolean }
-    check(typeof board.labelId === 'string', `subgraph labelId ${sectionId} ${board.boardId}`)
-    check(Array.isArray(board.members) && board.members.length > 0, `subgraph members ${board.boardId}`)
-    check(
-      Array.isArray(inlinedBoard.entries) && inlinedBoard.entries.length > 0,
-      `subgraph entries ${board.boardId}`,
-    )
-    check(inlinedBoard.inlined === true, `subgraph not marked inlined: ${board.boardId}`)
-    for (const member of board.members) {
-      const node = local.get(member)
-      check(!!node, `subgraph member missing ${member}`)
-
-    }
-    for (const entry of inlinedBoard.entries || []) {
+  for (const board of section.subgraphs) {
+    check(board.members.length > 0, `subgraph members ${board.boardId}`)
+    check(board.entries.length > 0, `subgraph entries ${board.boardId}`)
+    check(board.inlined, `subgraph not marked inlined: ${board.boardId}`)
+    for (const member of board.members) check(local.has(member), `subgraph member missing ${member}`)
+    for (const entry of board.entries) {
       check(board.members.includes(entry), `subgraph entry not a member ${board.boardId}/${entry}`)
     }
     const members = new Set(board.members)
     const reachable = new Set<string>()
-    const stack = [...(inlinedBoard.entries || [])]
+    const stack = [...board.entries]
     while (stack.length) {
       const id = stack.pop()
       if (id == null) continue
@@ -385,14 +345,14 @@ for (const [sectionId, section] of sections) {
         continue
       }
       reachable.add(id)
-      for (const edge of section.edges || []) if (edge.from === id && members.has(edge.to)) stack.push(edge.to)
+      for (const edge of section.edges) if (edge.from === id && members.has(edge.to)) stack.push(edge.to)
     }
     check(
       reachable.size === members.size,
       `subgraph ${board.boardId} has unreachable members: ${[...members].filter((id) => !reachable.has(id)).join(',')}`,
     )
   }
-  for (const node of section.nodes || []) {
+  for (const node of section.nodes) {
     if (node.boardId) check(boards.get(node.boardId)?.members.includes(node.id), `node ${node.id} has unknown boardId ${node.boardId}`)
   }
 }
@@ -402,23 +362,11 @@ for (const [sectionId, section] of sections) {
 // Branch labels are occasionally modelled as `option` nodes in the canonical
 // graph; commentary blue text may point at those labels as well as selections.
 for (const [sectionId, section] of sections) {
-  for (const node of section.nodes || []) {
+  for (const node of section.nodes) {
     for (const [index, ref] of (node.comment?.selectRefs ?? []).entries()) {
       totalCommentRefs++
-      check(
-        ref.color === 'blue' || ref.color === 'red',
-        `comment ref color ${sectionId}/${node.id}[${index}]`,
-      )
       if (ref.kind === 'node') {
         totalNodeRefs++
-        check(
-          typeof ref.sectionId === 'string' && ref.sectionId.length > 0,
-          `comment ref sectionId ${sectionId}/${node.id}[${index}]`,
-        )
-        check(
-          typeof ref.nodeId === 'string' && ref.nodeId.length > 0,
-          `comment ref nodeId ${sectionId}/${node.id}[${index}]`,
-        )
         const target = nodeIndex.get(ref.nodeId)
         check(!!target, `comment ref missing node ${ref.nodeId} from ${sectionId}/${node.id}[${index}]`)
         if (!target) continue
@@ -430,16 +378,13 @@ for (const [sectionId, section] of sections) {
           validCommentTarget(ref.color, target.node.kind),
           `${ref.color} comment ref cannot target ${target.node.kind} ${ref.nodeId}`,
         )
-      } else if (ref.kind === 'route') {
+      } else {
         totalRouteRefs++
-        check(ref.effect === 'enter', `route comment ref effect ${sectionId}/${node.id}[${index}]`)
         check(ref.color === 'blue', `route comment ref must be blue ${sectionId}/${node.id}[${index}]`)
         check(
-          typeof ref.routeId === 'string' && routeIds.has(ref.routeId),
+          routeIds.has(ref.routeId),
           `comment ref unknown route ${ref.routeId} from ${sectionId}/${node.id}[${index}]`,
         )
-      } else {
-        check(false, `comment ref kind ${sectionId}/${node.id}[${index}]`)
       }
     }
   }
@@ -703,7 +648,7 @@ if (localePresent) {
   const selectComments: Array<{ node: NeutralNode; comment: NeutralComment }> = []
   const optionChips: Array<{
     node: NeutralNode
-    choice: NonNullable<NeutralNode['comment']>['optionGroups'][number]['choices'][number]
+    ref: NonNullable<NeutralNode['choiceRef']>
   }> = []
   for (const section of sections.values()) {
     referenced.add(`section.${section.sectionId}.title`)
@@ -726,7 +671,7 @@ if (localePresent) {
         selectComments.push({ node, comment: node.comment })
         for (const group of node.comment.optionGroups) {
           referenced.add(group.eventNoteId)
-          for (const choice of group.choices) if (choice.choiceRef) optionChips.push({ node, choice })
+          for (const choice of group.choices) optionChips.push({ node, ref: choice.choiceRef })
         }
       }
     }
@@ -878,8 +823,7 @@ if (localePresent) {
         )
     }
   }
-  for (const { node, choice } of optionChips) {
-    const ref = choice.choiceRef!
+  for (const { node, ref } of optionChips) {
     const target = sections.get(ref.sectionId)?.nodes.find((item) => item.id === ref.nodeId)
     for (const lang of LANGS) {
       const indexed = nodeIndices[lang][ref.nodeId]
@@ -898,17 +842,10 @@ if (localePresent) {
         )
     }
   }
-  const manifestRouteIds = new Set(manifest.routes.map((route) => route.id))
   for (const { node, comment } of selectComments) {
     const refs = comment.selectRefs ?? []
     for (const ref of refs) {
-      if (ref.kind === 'route') {
-        check(
-          manifestRouteIds.has(ref.routeId),
-          `comment selectRef route ${ref.routeId} missing from manifest on ${node.id}`,
-        )
-        continue
-      }
+      if (ref.kind === 'route') continue
       const target = sections.get(ref.sectionId)?.nodes.find((item) => item.id === ref.nodeId)
       for (const lang of LANGS) {
         check(

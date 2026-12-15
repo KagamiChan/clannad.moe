@@ -41,6 +41,20 @@ script guard that the guide leaves for the player to confirm. Choice
 classification applies to the selected target and recorded history over this
 guide graph. The offline reachability model stays with the formal tooling.
 
+## Verification Boundaries
+
+CI checks the guide against independent evidence such as Steam menus and save
+files. Strict Zod schemas enforce stored data contracts. Graph and locale
+validators check relationships across files. Apply shared invariants to the
+whole corpus, Storybook catalog, and rendered UI wherever possible. Keep
+negative controls that mutate valid inputs and prove rejection, and exercise
+real interactions such as drawer history and offline recovery in the browser.
+
+Avoid copying a node's static prose into a test or repeating a rule already
+enforced universally. For example, compare a localized link with its canonical
+target and follow it to verify navigation. A literal transcription of the
+label alone cannot verify either relationship.
+
 ## Formal Verification Layers (`formal/`)
 
 The Lean 4 codebase is organized into four layers:

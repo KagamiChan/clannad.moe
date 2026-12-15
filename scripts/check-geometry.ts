@@ -21,7 +21,8 @@ import { computeLayout, contractHiddenNodes, isDrawnEdge, measureCardHeight } fr
 import type { CardContent, LayoutResult, PlacedNode } from '../web/src/layout.ts'
 import type { GraphNode, NeutralSection, Pt, Section } from '../web/src/types.ts'
 import { showAdditionalSkipBadge } from '../web/src/types.ts'
-import { liveChoiceNodes, optionStyle, localizeComment, routeTextResolver } from '../web/src/localize-guide.ts'
+import manifest from '../data/manifest.json' with { type: 'json' }
+import { liveChoiceNodes, localizeSection, routeTextResolver } from '../web/src/localize-guide.ts'
 
 const ROOT = process.cwd()
 const LANGS = ['zh', 'en', 'ja']
@@ -149,13 +150,12 @@ function verify(
   }
 
   const drawn = section.edges.filter(isDrawnEdge)
-  const flowEdges = drawn
   const routedFlow = layout.edges.filter((edge) => edge.kind === 'flow')
-  if (routedFlow.length !== flowEdges.length)
-    fail(label, lang, 'edges', `expected ${flowEdges.length} flow edges, routed ${routedFlow.length}`)
+  if (routedFlow.length !== drawn.length)
+    fail(label, lang, 'edges', `expected ${drawn.length} flow edges, routed ${routedFlow.length}`)
   const routedById = new Map(routedFlow.map((edge) => [edge.id, edge]))
 
-  for (const edge of flowEdges) {
+  for (const edge of drawn) {
     const route = routedById.get(edge.id)
     if (!route) {
       fail(label, lang, 'edges', `missing route ${edge.id}`)
@@ -290,9 +290,17 @@ function verify(
 }
 
 const choices = liveChoiceNodes(menuTable)
+// Match jumpTargetTitle: single-chapter routes use the route label.
+const targetKeys = new Map(manifest.routes.flatMap(route =>
+  route.sections.map(({ sectionId }) => [sectionId, route.sections.length === 1
+    ? 'route.' + route.id + '.label' : 'section.' + sectionId + '.title'] as const),
+))
 
 function cardContent(section: Section, values: Record<string, string>): (node: GraphNode) => CardContent {
   const attribution = buildOptionAttribution(section)
+  const targetTitle = (id: string) => values[targetKeys.get(id)!] ?? id
+  const sourceLabel = (id: string) => values.ui_condition_source_short +
+    (id === section.sectionId ? '' : ' · ' + targetTitle(id))
   return node => {
     const badges: CardContent['badges'] = []
     if (showAdditionalSkipBadge(node)) badges.push({ kind: 'untrigger', label: values.ui_includes_skipped })
@@ -305,99 +313,29 @@ function cardContent(section: Section, values: Record<string, string>): (node: G
       hasIcon: true, title: node.text, badges,
       actions: [
         ...(note ? [values.ui_note_short] : []),
-        ...(node.conditionRef ? [values.ui_condition_source_short] : []),
-        ...(node.dateRole === 'exit' ? [] : node.jumps.map(jump => jump.target.sectionId)),
+        ...(node.conditionRef ? [sourceLabel(node.conditionRef.sectionId)] : []),
+        ...(node.dateRole === 'exit' ? [] : node.jumps.map(({ kind, target }) =>
+          kind === 'menuReturn' ? values.ui_chapter_return
+            : kind === 'retry' ? section.nodes.find(n => n.id === target.nodeId)!.text : targetTitle(target.sectionId))),
       ],
     }
   }
 }
 
-function localize(
-  section: NeutralSection,
-  values: Record<string, string>,
-  nodeTexts: Record<string, { text: string }> = {},
-  index: Record<string, { text: string }> = {},
-  core: Record<string, string> = {},
-): Section {
-  const get = (id: string, fallback = ''): string => values[id] ?? fallback
-  const routeText = routeTextResolver(core)
-  const nodeIndex = new Map(Object.entries(index))
-  return {
-    ...section,
-    title: get('section.' + section.sectionId + '.title', section.sectionId),
-    nodes: section.nodes.map((node) => {
-      const nodeText = get(node.textId) || nodeTexts[node.id]?.text || ''
-      return {
-        ...node,
-        optionStyle: node.kind === 'option' ? optionStyle(section, node.id, choices) : undefined,
-        text: nodeText,
-        routeBadges: node.routeBadges.map((badge) => ({
-          ...badge,
-          label: get('badge.' + badge.key + '.label'),
-        })),
-        comment: localizeComment(node.comment, values, { nodeIndex, routeText }, nodeText),
-      }
-    }),
-    subgraphs: section.subgraphs.map((subgraph) => ({ ...subgraph, label: get(subgraph.labelId) })),
-  }
-}
-
 const ids = sectionIds()
-const choiceTargets = new Map<string, string>()
-for (const sectionId of ids) {
-  const neutral = readJson<NeutralSection>('data/sections/' + sectionId + '.json')
-  for (const node of neutral.nodes) if (node.choiceRef) choiceTargets.set(node.id, node.choiceRef.nodeId)
-}
-// Linked branch cards keep no local text key. Their canonical label is the
-// referenced choice's active-locale node-index entry, the same lookup the app
-// renders.
-const nodeIndices = new Map(
-  LANGS.map((lang) => [
-    lang,
-    readJson<Record<string, { sectionId: string; text: string }>>(
-      'data/locales/' + lang + '/node-index.json',
-    ),
-  ]),
-)
-const nodeTexts = new Map(
-  LANGS.map((lang) => {
-    const index = nodeIndices.get(lang)!
-    return [
-      lang,
-      Object.fromEntries([...choiceTargets].map(([id, target]) => [id, index[target]])),
-    ]
-  }),
-)
-const messages = new Map(
-  LANGS.map((lang) => [
-    lang,
-    readJson<Record<string, string>>(
-      'web/messages/' + (lang === 'zh' ? 'zh-CN' : lang) + '.json',
-    ),
-  ]),
-)
 const timings: number[] = []
-for (const sectionId of ids) {
-  const neutral = readJson<NeutralSection>('data/sections/' + sectionId + '.json')
-  for (const lang of LANGS) {
+for (const lang of LANGS) {
+  const core = readJson<{ values: Record<string, string> }>('data/locales/' + lang + '/core.json').values
+  const index = readJson<Record<string, { sectionId: string; text: string }>>('data/locales/' + lang + '/node-index.json')
+  const context = { choices, core, nodeIndex: new Map(Object.entries(index)), routeText: routeTextResolver(core) }
+  const messages = readJson<Record<string, string>>('web/messages/' + (lang === 'zh' ? 'zh-CN' : lang) + '.json')
+  for (const sectionId of ids) {
+    const neutral = readJson<NeutralSection>('data/sections/' + sectionId + '.json')
     const values = readJson<{ values: Record<string, string> }>(
       'data/locales/' + lang + '/sections/' + sectionId + '.json',
     ).values
-    const core = readJson<{ values: Record<string, string> }>(
-      'data/locales/' + lang + '/core.json',
-    ).values
-    const section = localize(
-      neutral,
-      { ...core, ...values },
-      nodeTexts.get(lang) ?? {},
-      nodeIndices.get(lang) ?? {},
-      core,
-    )
-    const contentOf = cardContent(section, {
-      ...core,
-      ...values,
-      ...messages.get(lang),
-    })
+    const section = localizeSection(neutral, values, context)
+    const contentOf = cardContent(section, { ...core, ...messages })
     const label = sectionId + ' [' + lang + ']'
     const started = performance.now()
     let layout
