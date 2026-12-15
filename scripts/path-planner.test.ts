@@ -192,6 +192,39 @@ test('plans a personal route and retains its common-day entry, traps and flavor 
   assert.ok(planner.plan('gunfight_0830', []).path.includes('apr15_0130'), 'skipping the courtyard conversation takes the supported false arm')
 })
 
+test('Misae distinguishes optional encounters from unavoidable choices without taking detours', () => {
+  const plan = planner.plan('misae_0140', [])
+  for (const [menu, choice, trap] of [
+    ['apr20_0110', 'apr20_0130', 'apr20_0140'],
+    ['apr20_0210', 'apr20_0230', 'apr20_0220'],
+    ['apr21_0590', 'apr21_0640', 'apr21_0610'],
+  ]) {
+    const step = plan.choices.find(step => step.menu === menu)
+    assert.equal(step?.conditional, true, menu)
+    assert.equal(step.choice, choice)
+    assert.deepEqual(step.traps, [trap])
+    assert.ok(plan.overlay?.critical.has(choice))
+    assert.ok(plan.overlay?.edges.has(menu + '--' + choice))
+    assert.ok(plan.overlay?.trapEdges.has(menu + '--' + trap))
+  }
+  assert.deepEqual(plan.choices.filter(step => step.menu.startsWith('apr20_') && step.traps.length)
+    .map(step => step.menu), ['apr20_0110', 'apr20_0210', 'apr20_0270'])
+  for (const choice of ['apr15_0300', 'apr20_0290']) {
+    assert.equal(plan.choices.find(step => step.choice === choice)?.conditional, false, choice)
+  }
+  for (const id of ['apr15_0060', 'apr17_0460', 'apr17_0530', 'apr18_0600', 'apr20_0110', 'apr21_0480', 'apr21_0590']) {
+    assert.ok(!plan.path.includes(id), id)
+  }
+  const current = Object.fromEntries(plan.choices.filter(step => plan.path.includes(step.menu) &&
+    step.menu < 'apr20_0210').map(step => [step.menu, step.choice]))
+  const midrun = planner.plan('misae_0140', [], {
+    start: 'apr20_0210', current: { ...current, apr18_0330: null, apr19_0300: null },
+  })
+  assert.equal(midrun.choices[0]?.conditional, false)
+  assert.equal(midrun.choices[0]?.menu, 'apr20_0210')
+  assert.ok(!midrun.choices.some(step => step.menu === 'apr20_0110'))
+})
+
 test('Tomoyo cannot skip the courtyard conversation even when alternatives are expensive', () => {
   const step = planner.plan('tomoyo_0470', []).choices.find(step => step.menu === 'apr15_0110')
   assert.equal(step?.choice, 'apr15_0120')
@@ -402,6 +435,11 @@ test('every ending, light and special event has a plan with its prerequisites', 
   for (const { id } of data.targets) {
     const plan = planWithPrerequisites(id)
     assert.equal(plan.path.at(-1), id, id + ': ' + plan.status)
+    assert.equal(new Set(plan.choices.map(step => step.menu)).size, plan.choices.length, id)
+    for (const step of plan.choices) {
+      if (plan.path.includes(step.menu)) continue
+      assert.ok(step.conditional && step.traps.length && plan.overlay?.critical.has(step.choice), step.menu)
+    }
   }
 })
 

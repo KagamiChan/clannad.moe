@@ -15,6 +15,7 @@ export type ChoiceStep = {
   choice: string
   date?: string
   kind: 'critical' | 'recommended' | 'free'
+  conditional: boolean
   free: string[]
   unresolvedAlternatives: boolean
   traps: string[]
@@ -143,13 +144,36 @@ export function createPathPlanner(data: PlannerData) {
     // Project history onto the guards still ahead on a path to the target.
     // This merges histories after reconvergence once the old choices stop mattering.
     const relevant = new Map<string, Set<string>>([[targetId, new Set()]])
-    const pending = [targetId]
+    // Process children before parents so joins usually propagate only once.
+    const pending: string[] = []
+    function collect(id: string) {
+      for (const parent of reverse.get(id) ?? []) {
+        if (relevant.has(parent)) continue
+        relevant.set(parent, new Set())
+        collect(parent)
+      }
+      pending.push(id)
+    }
+    collect(targetId)
+    pending.reverse()
+    const order = new Map(pending.map((id, i) => [id, i]))
+    const queued = new Set(pending)
+    const neutral = new Set<string>()
     for (let i = 0; i < pending.length; i++) {
       const id = pending[i]
+      queued.delete(id)
       const node = nodes.get(id)!
+      for (const edge of node.edges) {
+        if (!edge.basis || !relevant.has(edge.to)) continue
+        for (const gate of edge.gates ?? []) {
+          if (gate.kind === 'history' && !gate.school && gate.accepts.includes(null)) {
+            for (const answer of gate.accepts) if (answer) neutral.add(answer)
+          }
+        }
+      }
       for (const parent of reverse.get(id) ?? []) {
         if (parent === targetId) continue
-        const keys = relevant.get(parent) ?? new Set<string>()
+        const keys = relevant.get(parent)!
         const oldSize = keys.size
         const edgeGates = nodes.get(parent)!.edges.filter(edge => edge.to === id).flatMap(edge => edge.gates ?? [])
         for (const gate of [...(node.gates ?? []), ...edgeGates]) {
@@ -158,14 +182,33 @@ export function createPathPlanner(data: PlannerData) {
         for (const key of relevant.get(id)!) {
           if (key !== 'r:' + node.pick?.[0] && !(node.seen && key === 'r:' + id)) keys.add(key)
         }
-        if (!relevant.has(parent) || keys.size !== oldSize) {
-          relevant.set(parent, keys)
+        if (keys.size !== oldSize && !queued.has(parent)) {
+          queued.add(parent)
           pending.push(parent)
         }
       }
     }
 
-    const projected = new Map([...relevant].map(([id, keys]) => [id, [...keys].sort()]))
+    // Prefer answers equivalent to skipping a menu in later automatic checks.
+    const preferred = new Map<string, PlannerEdge[]>()
+    for (const id of relevant.keys()) {
+      const node = nodes.get(id)!
+      if (!node.menu || after) continue
+      if (node.edges.some(e => neutral.has(e.to))) {
+        preferred.set(id, [...node.edges].sort((a, b) => Number(neutral.has(b.to)) - Number(neutral.has(a.to))))
+      } else if (node.edges.every(edge => {
+        const option = nodes.get(edge.to)!
+        return !option.routeEffects && option.edges.length === 1 && nodes.get(option.edges[0].to)?.menu
+      })) {
+        // Among nested menus, prefer a direct jump to the later decision.
+        const rank = (edge: PlannerEdge) => order.get(nodes.get(edge.to)!.edges[0].to) ?? Infinity
+        preferred.set(id, [...node.edges].sort((a, b) => rank(a) - rank(b)))
+      }
+    }
+    const knownStart = start === data.roots.school || start === data.roots.after
+    const projected = new Map([...relevant].map(([id, keys]) => [id, [...keys].map(key =>
+      ({ school: key.startsWith('s:'), key: key.slice(2) }))
+      .filter(({ school, key }) => school || !knownStart || canHaveHistory(key, id))]))
     // Backward necessary conditions let the forward search reject an
     // incompatible choice before replaying days of otherwise identical flow.
     // Each join takes the union, so correlations still need exact replay.
@@ -213,7 +256,6 @@ export function createPathPlanner(data: PlannerData) {
       return merged
     }
 
-    const knownStart = start === data.roots.school || start === data.roots.after
     function valueOf(gate: HistoryGate, state: State) {
       const recorded = (gate.school ? state.school : state.current)[gate.key]
       return recorded === undefined && !gate.school && (knownStart || !canHaveHistory(gate.key, start)) ? null : recorded
@@ -283,11 +325,11 @@ export function createPathPlanner(data: PlannerData) {
     function enter(node: PlannerNode, previous: State, missing: Gate[], mode: 'strict' | 'history' | 'all'): State | undefined {
       let state = permits(node.gates, previous, missing, mode)
       if (!state) return
-      if (node.pick) {
+      if (node.pick && relevant.get(node.id)!.has('r:' + node.pick[0])) {
         const [key, option] = node.pick
         state = { ...state, current: { ...state.current, [key]: option } }
       }
-      if (node.seen) state = { ...state, current: { ...state.current, [node.id]: node.id } }
+      if (node.seen && relevant.get(node.id)!.has('r:' + node.id)) state = { ...state, current: { ...state.current, [node.id]: node.id } }
       if (node.award) {
         const bit = flagBit(node.award.flag)
         const n = node.award.orbs
@@ -301,25 +343,28 @@ export function createPathPlanner(data: PlannerData) {
     }
 
     const signature = (id: string, state: State) => {
-      const values = projected.get(id)!.map(key => {
-        const school = key.startsWith('s:')
-        const value = (school ? state.school : state.current)[key.slice(2)]
-        if (value === null || value === undefined && !school && knownStart) return ''
-        return value ?? '?'
-      })
-      return [id, state.orbs, state.clears, state.checked, state.orbOptions.join(','), ...values].join('|')
+      let result = id + '|' + state.orbs + '|' + state.clears + '|' + state.checked
+      if (state.orbOptions !== allCounts) result += ':' + state.orbOptions.join(',')
+      for (const { school, key } of projected.get(id)!) {
+        const value = (school ? state.school : state.current)[key]
+        result += '|' + (value === undefined && (school || !knownStart) ? '?' : value ?? '')
+      }
+      return result
     }
 
     function cost(visit: Visit) {
       return visit.missing.length + Number(!visit.allowed.includes(orbs))
     }
     function prepend(visit: Visit, state: State, missing: Gate[]) {
+      if (visit.state === state && !missing.length) return visit
       return { ...visit, state, missing: [...missing, ...visit.missing] }
     }
-    function solver(mode: 'strict' | 'history' | 'all') {
+
+    function solver(mode: 'strict' | 'history' | 'all', forbidden?: string) {
       const memo = new Map<string, Visit | null>()
       const inStack = new Set<string>()
       let budget = Infinity
+      const successful = new Map<string, PlannerEdge[]>()
       // Compare only decisions that can actually prevent the target. Optional
       // menus on one arm need not exist on the other arm.
       function criticalChoices(path: Visit) {
@@ -335,15 +380,15 @@ export function createPathPlanner(data: PlannerData) {
         return choices.join('|')
       }
       function solve(id: string, previous: State): Visit | undefined {
-        if (--budget < 0 || !relevant.has(id) || inStack.has(id)) return
+        if (--budget < 0 || id === forbidden || !relevant.has(id) || inStack.has(id)) return
         const missing: Gate[] = []
         const node = nodes.get(id)!
         const state = enter(node, previous, missing, mode)
-        if (!state || !compatible(id, state, mode)) return
+        if (!state || (node.pick || id === start || mode !== 'strict') && !compatible(id, state, mode)) return
         if (id === targetId) return { node, state, missing, allowed: mode === 'all' ? allCounts.filter(n => state.orbOptions[n] !== -1) : allCounts }
 
-        const key = signature(id, state)
-        if (memo.has(key)) {
+        const key = (reverse.get(id)?.length ?? 0) > 1 ? signature(id, state) : undefined
+        if (key && memo.has(key)) {
           const cached = memo.get(key)
           return cached ? prepend(cached, state, missing) : undefined
         }
@@ -351,7 +396,9 @@ export function createPathPlanner(data: PlannerData) {
         let result: Visit | undefined
         const question = after && node.edges.flatMap(branchHistory).find(g => g.school && state.school[g.key] === undefined)
         const branches: Visit[] = []
-        for (const edge of node.edges) {
+        const edges = mode === 'strict' && node.menu && !after
+          ? (budget === Infinity ? preferred : successful).get(id) ?? node.edges : node.edges
+        for (const edge of edges) {
           if (edge.unresolved || !relevant.has(edge.to)) continue
           const edgeMissing: Gate[] = []
           const gate = question && branchHistory(edge).find(g => g.school && g.key === question.key)
@@ -360,7 +407,12 @@ export function createPathPlanner(data: PlannerData) {
           if (!nextState) continue
           const next = solve(edge.to, nextState)
           if (!next) continue
-          const branch = { node, state, next, edge, missing: [...edgeMissing, ...next.missing], allowed: next.allowed }
+          const branch = { node, state, next, edge, missing: edgeMissing.length ? [...edgeMissing, ...next.missing] : next.missing, allowed: next.allowed }
+          // Reuse a successful detour when the first option failed, but always
+          // replay its gates against the new history.
+          if (mode === 'strict' && !after && node.menu && edge !== edges[0]) {
+            successful.set(id, [edge, ...node.edges.filter(other => other !== edge)])
+          }
           if (question) branches.push(branch)
           if (!result || cost(branch) < cost(result) ||
               (cost(branch) === cost(result) && branch.missing.length < result.missing.length)) {
@@ -401,7 +453,7 @@ export function createPathPlanner(data: PlannerData) {
           }
         }
         inStack.delete(id)
-        if (budget >= 0) memo.set(key, result ?? null)
+        if (key && budget >= 0) memo.set(key, result ?? null)
         return result ? prepend(result, state, missing) : undefined
       }
       return (id: string, state: State, limit = Infinity) => {
@@ -444,10 +496,12 @@ export function createPathPlanner(data: PlannerData) {
       nodes: new Set<string>(), edges: new Set<string>(), critical: new Set<string>(),
       traps: new Set<string>(), trapEdges: new Set<string>(),
     }
+    const inspected = new Set<string>()
+    const branches: { branch: Visit; date?: string; from: number }[] = []
     let date: string | undefined
     let lastVisible: string | undefined
     for (let item: Visit | undefined = first; item; item = item.next) {
-      const { node, next, edge } = item
+      const { node, edge } = item
       path.push(node.id)
       if (node.date) date = node.id
       if (!node.hidden) {
@@ -475,13 +529,22 @@ export function createPathPlanner(data: PlannerData) {
       if (eventKey && (!keys.has(eventKey) || replay && node.id === targetId)) {
         conditions.push({ node: node.id, branch: node.id, basis: 'eventOutcome', date })
       }
-      if (!next?.node.pick || !edge) continue
+      if (node.menu) inspect(item, date, false)
+    }
+
+    function inspect(item: Visit, date: string | undefined, offPath: boolean) {
+      const { node, next } = item
+      if (!next?.node.pick || !node.menu || inspected.has(node.id)) return
       const [menu] = next.node.pick
-      if (!node.menu) continue
       // Conditional menus omit unavailable destinations entirely.
-      const options = node.edges.filter(e => nodes.get(e.to)?.pick?.[0] === menu && e.to !== next.node.id &&
-        permits(e.gates, item.state, [], 'strict'))
-      if (!options.length) continue
+      const options = node.edges.flatMap(edge => {
+        if (nodes.get(edge.to)?.pick?.[0] !== menu || edge.to === next.node.id) return []
+        const state = permits(edge.gates, item.state, [], 'strict')
+        return state ? [{ edge, state }] : []
+      })
+      if (!options.length) return
+      inspected.add(node.id)
+      const alternatives: Visit[] = []
       const free: string[] = []
       const traps: string[] = []
       // A flavor option can rejoin the recommended continuation without
@@ -493,23 +556,22 @@ export function createPathPlanner(data: PlannerData) {
         if (follow.edge?.basis && !follow.edge.modeled) break
       }
       let unresolvedAlternatives = false
-      for (const option of options) {
+      for (const { edge: option, state } of options) {
         if (option.unresolved) {
           unresolvedAlternatives = true
           continue
         }
-        const attempt = solve(option.to, item.state, 12000)
-        if (attempt?.limited) {
+        const attempt = solve(option.to, state, 12000)
+        if (attempt.limited) {
           unresolvedAlternatives = true
           continue
         }
-        const alternative = attempt?.result
+        const alternative = attempt.result
         if (!alternative) {
           traps.push(option.to)
-          overlay.traps.add(option.to)
-          overlay.trapEdges.add(node.id + '--' + option.to)
           continue
         }
+        alternatives.push(alternative)
         if (alternative.node.routeEffects !== next.node.routeEffects) continue
         for (let follow: Visit | undefined = alternative; follow; follow = follow.next) {
           if (follow !== alternative && follow.node.routeEffects) break
@@ -522,9 +584,61 @@ export function createPathPlanner(data: PlannerData) {
         }
       }
       const kind: ChoiceStep['kind'] = traps.length === options.length ? 'critical' : free.length === options.length ? 'free' : 'recommended'
-      const step = { menu: node.id, choice: next.node.id, date, kind, free, traps, unresolvedAlternatives }
-      if (isKeyChoice(step)) overlay.critical.add(step.choice)
-      choices.push(step)
+      const step = { menu: node.id, choice: next.node.id, date, kind, free, traps, unresolvedAlternatives, conditional: offPath }
+      if (isKeyChoice(step)) {
+        if (offPath && (!traps.length || path.includes(node.id))) return
+        overlay.critical.add(step.choice)
+        overlay.nodes.add(node.id)
+        overlay.nodes.add(step.choice)
+        overlay.edges.add(node.id + '--' + step.choice)
+        for (const trap of traps) {
+          overlay.traps.add(trap)
+          overlay.trapEdges.add(node.id + '--' + trap)
+        }
+      } else if (kind === 'recommended') {
+        for (const branch of alternatives) branches.push({ branch, date, from: offPath ? -1 : path.length })
+      }
+      if (!offPath || isKeyChoice(step)) choices.push(step)
+    }
+
+    // Follow successful alternative suffixes, including nested recommendations.
+    // Each menu is expanded once, bounding work across reconverging branches.
+    const positions = new Map(path.map((id, i) => [id, i]))
+    const defaultCount = choices.length
+    const required = choices.filter(isKeyChoice)
+    for (const { branch, date: initialDate, from } of branches) {
+      const menus = new Set<string>()
+      let branchDate = initialDate
+      for (let item: Visit | undefined = branch; item; item = item.next) {
+        if (item.node.date) branchDate = item.node.id
+        if (!item.node.menu) continue
+        menus.add(item.node.id)
+        inspect(item, branchDate, true)
+      }
+      if (from >= 0) for (const step of required) {
+        if (positions.get(step.menu)! >= from && !menus.has(step.menu)) step.conditional = true
+      }
+    }
+    for (const step of required) {
+      if (step.conditional) continue
+      // Rule out structural bottlenecks before replaying guards with this menu removed.
+      const reachable = new Set([start])
+      for (const id of reachable) {
+        if (id === step.menu || id === targetId) continue
+        for (const edge of nodes.get(id)!.edges) if (relevant.has(edge.to)) reachable.add(edge.to)
+      }
+      if (reachable.has(targetId)) {
+        const attempt = solver('strict', step.menu)(start, initial, 500)
+        step.conditional = !attempt.limited && Boolean(attempt.result)
+      }
+    }
+    // Keep the example path in traversal order. Insert sibling encounters
+    // by story ID within their chapter, including days skipped by this path.
+    const extra = choices.splice(defaultCount)
+    for (const step of extra) {
+      const index = choices.findIndex(other => sectionOf(other.menu) === sectionOf(step.menu)
+        ? other.menu > step.menu : order.get(other.menu)! < order.get(step.menu)!)
+      choices.splice(index < 0 ? choices.length : index, 0, step)
     }
     return { status: conditions.some(check => !check.modeled) ? 'conditional' : 'reachable', missing: [], path, choices, conditions, overlay }
   }

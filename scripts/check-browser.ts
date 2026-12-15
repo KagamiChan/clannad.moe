@@ -2135,10 +2135,10 @@ try {
   await plannerPage.locator('.planner-panel[data-plan-status=conditional]').waitFor()
   assert.equal(bundles.length, 1, 'companion graph is requested exactly once on open')
   const decisions = plannerPage.locator('[data-plan-step]')
-  assert.equal(await decisions.count(), 10)
-  const conditionalLabel = 'Follow these 10 choices (additional route conditions apply)'
+  assert.equal(await decisions.count(), 11)
+  const conditionalLabel = 'Follow these 11 choices (additional route conditions apply)'
   assert.equal(await banner.innerText(), conditionalLabel)
-  const freeNote = plannerPage.getByText('Unlisted choices do not affect this target', { exact: false })
+  const freeNote = plannerPage.getByText('Other choices may change which menus appear later', { exact: false })
   assert.equal(await freeNote.count(), 0)
   assert.equal(await plannerPage.locator('[data-plan-history]').count(), 0)
   const step = plannerPage.locator('[data-plan-step=critical] [data-plan-node=misae_0030]')
@@ -2154,7 +2154,7 @@ try {
     assert.equal(await notes.locator('summary').innerText(), 'Route notes (' + checks.length + ')')
     assert.equal(await notes.evaluate(el => el.hasAttribute('open')), false)
     await notes.locator('summary').click()
-    assert.deepEqual(await notes.locator('h4').allTextContents(), ['Prior progress and assumptions', 'Automatic checks this run'])
+    assert.deepEqual(await notes.locator('h4').allTextContents(), ['Prior-run assumptions', 'Assumed by this path'])
     const rows = await notes.locator('li').allTextContents()
     for (const [index, check] of checks.entries()) {
       if (check.date) assert.ok(rows[index].startsWith(plannerLabels[check.date].text), check.node)
@@ -2305,12 +2305,32 @@ try {
     await pick('misae_0140')
     await plannerPage.getByRole('heading', { name: title }).waitFor()
     assert.equal(await banner.innerText(), locale === 'en' ? conditionalLabel
-      : locale === 'zh' ? '按以下 10 个关键选项推进（需留意附加条件）' : '以下の10個の選択で進行（追加条件あり）')
+      : locale === 'zh' ? '按以下 11 个关键选项推进（需留意附加条件）' : '以下の11個の選択で進行（追加条件あり）')
     assert.ok(await plannerPage.evaluate(() => {
       const contents = document.querySelector<HTMLElement>('.companion-panel')!.parentElement!
       return document.documentElement.scrollWidth <= 320 && contents.scrollWidth <= contents.clientWidth
     }), 'companion fits at 320px in ' + locale)
   }
+  await plannerPage.setViewportSize({ width: 1440, height: 900 })
+  await plannerPage.goto(url + '/zh/guide/public/apr-20?node=apr20_0210')
+  await plannerPage.locator('.companion-btn').click()
+  await active.locator('[data-plan-node=apr20_0130]').waitFor()
+  for (const id of ['apr20_0130', 'apr20_0230', 'apr21_0640']) {
+    const row = decisions.filter({ has: plannerPage.locator('[data-plan-node=' + id + ']') })
+    assert.match(await row.locator('[data-plan-conditional]').innerText(), /未出现可继续，无需读档/)
+  }
+  assert.equal((await active.locator('[data-plan-node=apr20_0130]').innerText()).trim(), '离开图书室')
+  await notes.locator('summary').click()
+  assert.deepEqual(await notes.locator('h4').allTextContents(), ['前置周目假设', '本方案假设'])
+  await active.locator('[data-plan-from-card]').click()
+  const unanswered = active.locator('label:has([data-plan-history]) > span:first-child')
+  await unanswered.first().waitFor()
+  const labels = await unanswered.allTextContents()
+  assert.ok(labels.includes('4月18日 · 宿舍走廊遇见美佐枝'))
+  assert.ok(labels.every(label => /^4月\d+日 · .+/.test(label)), labels.join(', '))
+  await active.locator('[data-plan-history=apr18_0860]').selectOption('apr18_0870')
+  await active.getByText('你已确认的选择').waitFor()
+  await active.locator('[data-plan-from-title]').click()
   await plannerPage.goto(url + '/en')
   const resume = plannerPage.locator('.home-continue-link')
   assert.match(await resume.innerText(), /Resume plan.*Misae/)
