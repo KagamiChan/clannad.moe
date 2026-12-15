@@ -24,7 +24,14 @@ function ScrollableTable(props: ComponentPropsWithoutRef<'table'>) {
 export const mdxComponents = {
   table: ScrollableTable,
   img({ src, className, ...props }: ComponentPropsWithoutRef<'img'>) {
-    return <img {...props} src={src && (logos[src] ?? src)} className={className ?? 'mb-1 inline-block h-7 w-auto align-bottom'} />
+    const logo = src ? logos[src] : undefined
+    return (
+      <img
+        {...props}
+        src={logo ?? src}
+        className={className ?? (logo ? 'mb-1 inline-block h-7 w-auto align-bottom' : undefined)}
+      />
+    )
   },
   Alert,
   EditorialHeader,
