@@ -18,7 +18,7 @@
     "node.apr19_0120.text": "快下雨的放学后",
     "node.apr19_0120.comment.summary": "",
     "node.apr19_0120.comment.caution": "",
-    "node.apr19_0120.comment.eventNote": "有纪宁参与 64 连击。如果4月18日在「逃课想到资料室睡觉」选了「去睡一会儿」，则此处的选择没有影响",
+    "node.apr19_0120.comment.eventNote": "有纪宁有条件参与{2}。若4月18日在{0}选过{1}，此处的选择没有影响。",
     "node.apr19_0130.text": "去看看情况",
     "node.apr19_0140.text": "不去理会",
     "node.apr19_0150.text": "去旧教学楼",
@@ -49,7 +49,7 @@
     "node.apr19_0230.comment.title": "来到旧教学楼后的去向",
     "node.apr19_0230.comment.summary": "放学后，无聊的朋也正在决定着之后的去处。",
     "node.apr19_0230.comment.caution": "",
-    "node.apr19_0230.comment.eventNote": "有纪宁参与 64 连击。如果4月18日在「逃课想到资料室睡觉」选了「去睡一会儿」，则此处的选择没有影响",
+    "node.apr19_0230.comment.eventNote": "有纪宁有条件参与{2}。若4月18日在{0}选过{1}，此处的选择没有影响。",
     "node.apr19_0240.text": "去图书室",
     "node.apr19_0250.text": "去活动室",
     "node.apr19_0260.text": "去资料室",
@@ -62,11 +62,11 @@
     "node.apr19_0350.text": "去活动室",
     "node.apr19_0360.text": "回家",
     "subgraph.group_apr19_0170.label": "A",
-    "node.apr19_0120.comment.optionNote.0": "有纪宁参与 64 连击。如果4月18日在「逃课想到资料室睡觉」选了「去睡一会儿」，则此处的选择没有影响",
+    "node.apr19_0120.comment.optionNote.0": "有纪宁有条件参与{2}。若4月18日在{0}选过{1}，此处的选择没有影响。",
     "node.apr19_0420.comment.optionNote.0": "琴美好感度上升1点",
     "node.apr19_0450.comment.optionNote.0": "琴美好感度上升1点",
-    "node.apr19_0230.comment.select": "• 4月18日遇见有纪宁后立刻离开资料室，便会离开她的路线。选项为{0}、{1}、{4}。否则{4}换成{2}。\n• 4月18日未进线就选{3}。这是进入有纪宁线的最后机会。",
-    "node.apr19_0230.comment.optionNote.0": "有纪宁参与 64 连击。如果4月18日在「逃课想到资料室睡觉」选了「去睡一会儿」，则此处的选择没有影响",
+    "node.apr19_0230.comment.select": "• 4月18日若在{8}选{9}，会退出{10}。此时有{3}、{4}、{5}三项，否则{5}换成{6}。\n• 若4月18日没去资料室，须选{6} → {7}。这是进入{10}的最后机会。",
+    "node.apr19_0230.comment.optionNote.0": "有纪宁有条件参与{2}。若4月18日在{0}选过{1}，此处的选择没有影响。",
     "node.apr19_0381.text": "17日，看到琴美摆在桌上的专业书"
   }
 }

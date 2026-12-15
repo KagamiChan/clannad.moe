@@ -23,7 +23,13 @@
     "node.misae_0140.text": "Misae’s Good Ending",
     "node.misae_0150.text": "Common Bad Ending",
     "node.misae_0020.comment.rule.0": "Three menus draw from five answers — {0}, {1}, {2}, {3} and {4}.",
-    "node.misae_0020.comment.rule.1": "Each answer disappears once you pick it. Question 2 ({5}) always adds {6}, and question 3 always adds {7}.",
-    "node.misae_0020.comment.rule.2": "For Misae’s Good Ending, choose {8} → {9} → {10}. Even if you miss question 1 or 2, you still get all three questions. The Common Bad Ending comes only after you answer question 3."
+    "node.misae_0020.comment.rule.1": "Each answer disappears once chosen. Question 2 ({5}) adds {3}. Question 3 ({6}) adds {4}.",
+    "node.misae_0020.comment.rule.2": "For {7}, choose {0} → {3} → {4}. The chart sends wrong answers straight to {8}. In the game you still finish all three questions first.",
+    "node.misae_0040.aside.0": "Play continues through Q3. You can jump back now.",
+    "node.misae_0050.aside.0": "Play continues through Q3. You can jump back now.",
+    "node.misae_0080.aside.0": "Play continues through Q3. You can jump back now.",
+    "node.misae_0090.aside.0": "Play continues through Q3. You can jump back now.",
+    "node.misae_0060.aside.0": "Choices shown assume all prior answers were correct",
+    "node.misae_0100.aside.0": "Choices shown assume all prior answers were correct"
   }
 }

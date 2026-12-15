@@ -80,32 +80,20 @@
           {
             "kind": "node",
             "sectionId": "misae",
-            "nodeId": "misae_0070",
-            "color": "red"
+            "nodeId": "misae_0100",
+            "color": "blue"
           },
           {
             "kind": "node",
             "sectionId": "misae",
-            "nodeId": "misae_0110",
-            "color": "red"
+            "nodeId": "misae_0140",
+            "color": "blue"
           },
           {
             "kind": "node",
             "sectionId": "misae",
-            "nodeId": "misae_0030",
-            "color": "red"
-          },
-          {
-            "kind": "node",
-            "sectionId": "misae",
-            "nodeId": "misae_0070",
-            "color": "red"
-          },
-          {
-            "kind": "node",
-            "sectionId": "misae",
-            "nodeId": "misae_0110",
-            "color": "red"
+            "nodeId": "misae_0150",
+            "color": "blue"
           }
         ],
         "events": [
@@ -169,7 +157,9 @@
           "key": "misae"
         }
       ],
-      "asideNoteIds": []
+      "asideNoteIds": [
+        "node.misae_0040.aside.0"
+      ]
     },
     {
       "id": "misae_0050",
@@ -187,7 +177,9 @@
           "key": "misae"
         }
       ],
-      "asideNoteIds": []
+      "asideNoteIds": [
+        "node.misae_0050.aside.0"
+      ]
     },
     {
       "id": "misae_0060",
@@ -199,7 +191,9 @@
         "line": 0
       },
       "routeBadges": [],
-      "asideNoteIds": []
+      "asideNoteIds": [
+        "node.misae_0060.aside.0"
+      ]
     },
     {
       "id": "misae_0070",
@@ -235,7 +229,9 @@
           "key": "misae"
         }
       ],
-      "asideNoteIds": []
+      "asideNoteIds": [
+        "node.misae_0080.aside.0"
+      ]
     },
     {
       "id": "misae_0090",
@@ -253,7 +249,9 @@
           "key": "misae"
         }
       ],
-      "asideNoteIds": []
+      "asideNoteIds": [
+        "node.misae_0090.aside.0"
+      ]
     },
     {
       "id": "misae_0100",
@@ -265,7 +263,9 @@
         "line": 0
       },
       "routeBadges": [],
-      "asideNoteIds": []
+      "asideNoteIds": [
+        "node.misae_0100.aside.0"
+      ]
     },
     {
       "id": "misae_0110",

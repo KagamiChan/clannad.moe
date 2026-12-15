@@ -1261,7 +1261,7 @@
   },
   "apr23_0740": {
     "sectionId": "public/apr-23",
-    "text": "22日：智代の問いに答えた"
+    "text": "22日：智代の問いに答える"
   },
   "apr23_0750": {
     "sectionId": "public/apr-23",
@@ -1925,7 +1925,7 @@
   },
   "apr23_1061": {
     "sectionId": "public/apr-23",
-    "text": "渚ルートに入っているか"
+    "text": "渚または風子ルートに入っているか"
   },
   "apr23_1062": {
     "sectionId": "public/apr-23",
@@ -3797,7 +3797,7 @@
   },
   "kotomi_0441": {
     "sectionId": "kotomi",
-    "text": "4月30日、ことみのピンチ"
+    "text": "4月30日、ことみの危機"
   },
   "kotomi_0442": {
     "sectionId": "kotomi",
@@ -4585,7 +4585,7 @@
   },
   "apr14_0050": {
     "sectionId": "public/apr-14",
-    "text": "以前のプレイで4月15日朝の春原のイベントを見終えているか"
+    "text": "以前のプレイで吹き込んで4月15日朝の春原の場面を見終えているか"
   },
   "apr14_0060": {
     "sectionId": "public/apr-14",
@@ -5017,7 +5017,7 @@
   },
   "apr21_0371": {
     "sectionId": "public/apr-21",
-    "text": "渚または風子ルートに入っているか"
+    "text": "昼に「遅刻した日の昼休み」が発生したか（朝は渚・風子ルート）"
   },
   "apr21_0372": {
     "sectionId": "public/apr-21",
@@ -6053,7 +6053,7 @@
   },
   "apr24_0860": {
     "sectionId": "public/apr-24",
-    "text": "銃撃戦／草野球ルート確定"
+    "text": "銃撃戦ゲーム／草野球ルート確定"
   },
   "apr24_0750": {
     "sectionId": "public/apr-24",
@@ -7665,6 +7665,6 @@
   },
   "apr20_0810": {
     "sectionId": "public/apr-20",
-    "text": "美佐枝の猫を見つけた"
+    "text": "美佐枝の猫を発見済み（記録）"
   }
 }

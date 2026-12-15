@@ -190,6 +190,14 @@
             ],
             "eventNoteId": "node.nagisa_0050.comment.optionNote.1"
           }
+        ],
+        "selectRefs": [
+          {
+            "kind": "node",
+            "sectionId": "public/apr-20",
+            "nodeId": "apr20_0220",
+            "color": "red"
+          }
         ]
       }
     },
@@ -702,6 +710,54 @@
             "sectionId": "nagisa",
             "nodeId": "nagisa_1600",
             "color": "blue"
+          },
+          {
+            "kind": "node",
+            "sectionId": "nagisa",
+            "nodeId": "nagisa_1410",
+            "color": "blue"
+          },
+          {
+            "kind": "node",
+            "sectionId": "nagisa",
+            "nodeId": "nagisa_0600",
+            "color": "red"
+          },
+          {
+            "kind": "node",
+            "sectionId": "nagisa",
+            "nodeId": "nagisa_0520",
+            "color": "red"
+          },
+          {
+            "kind": "node",
+            "sectionId": "nagisa",
+            "nodeId": "nagisa_0930",
+            "color": "red"
+          },
+          {
+            "kind": "node",
+            "sectionId": "nagisa",
+            "nodeId": "nagisa_1580",
+            "color": "red"
+          },
+          {
+            "kind": "node",
+            "sectionId": "nagisa",
+            "nodeId": "nagisa_1510",
+            "color": "red"
+          },
+          {
+            "kind": "node",
+            "sectionId": "nagisa",
+            "nodeId": "nagisa_1630",
+            "color": "blue"
+          },
+          {
+            "kind": "route",
+            "routeId": "nagisa",
+            "effect": "enter",
+            "color": "blue"
           }
         ],
         "rules": [
@@ -845,7 +901,51 @@
           false,
           false
         ],
-        "optionGroups": []
+        "optionGroups": [],
+        "selectRefs": [
+          {
+            "kind": "node",
+            "sectionId": "nagisa",
+            "nodeId": "nagisa_0290",
+            "color": "blue"
+          },
+          {
+            "kind": "node",
+            "sectionId": "nagisa",
+            "nodeId": "nagisa_0600",
+            "color": "red"
+          },
+          {
+            "kind": "node",
+            "sectionId": "nagisa",
+            "nodeId": "nagisa_0670",
+            "color": "red"
+          },
+          {
+            "kind": "node",
+            "sectionId": "nagisa",
+            "nodeId": "nagisa_0520",
+            "color": "red"
+          },
+          {
+            "kind": "node",
+            "sectionId": "nagisa",
+            "nodeId": "nagisa_0780",
+            "color": "red"
+          },
+          {
+            "kind": "node",
+            "sectionId": "nagisa",
+            "nodeId": "nagisa_0930",
+            "color": "red"
+          },
+          {
+            "kind": "node",
+            "sectionId": "nagisa",
+            "nodeId": "nagisa_0860",
+            "color": "red"
+          }
+        ]
       },
       "scriptPoints": [
         {
@@ -966,6 +1066,20 @@
               false
             ],
             "eventNoteId": "node.nagisa_1010.comment.optionNote.0"
+          }
+        ],
+        "selectRefs": [
+          {
+            "kind": "node",
+            "sectionId": "nagisa",
+            "nodeId": "nagisa_1590",
+            "color": "red"
+          },
+          {
+            "kind": "node",
+            "sectionId": "nagisa",
+            "nodeId": "nagisa_1660",
+            "color": "blue"
           }
         ]
       }
@@ -1662,7 +1776,27 @@
           false,
           false
         ],
-        "optionGroups": []
+        "optionGroups": [],
+        "selectRefs": [
+          {
+            "kind": "node",
+            "sectionId": "fuuko",
+            "nodeId": "fuuko_1700",
+            "color": "blue"
+          },
+          {
+            "kind": "node",
+            "sectionId": "fuuko",
+            "nodeId": "fuuko_1860",
+            "color": "blue"
+          },
+          {
+            "kind": "node",
+            "sectionId": "fuuko",
+            "nodeId": "fuuko_1870",
+            "color": "blue"
+          }
+        ]
       },
       "scriptPoints": [
         {
@@ -1788,7 +1922,27 @@
           false,
           false
         ],
-        "optionGroups": []
+        "optionGroups": [],
+        "selectRefs": [
+          {
+            "kind": "node",
+            "sectionId": "fuuko",
+            "nodeId": "fuuko_1700",
+            "color": "blue"
+          },
+          {
+            "kind": "node",
+            "sectionId": "fuuko",
+            "nodeId": "fuuko_1860",
+            "color": "blue"
+          },
+          {
+            "kind": "node",
+            "sectionId": "fuuko",
+            "nodeId": "fuuko_1870",
+            "color": "blue"
+          }
+        ]
       },
       "scriptPoints": [
         {
@@ -1830,6 +1984,12 @@
             "sectionId": "after-story",
             "nodeId": "after_story_1810",
             "color": "red"
+          },
+          {
+            "kind": "node",
+            "sectionId": "after-story",
+            "nodeId": "after_story_1740",
+            "color": "blue"
           }
         ]
       },
@@ -1916,6 +2076,12 @@
             "sectionId": "after-story",
             "nodeId": "after_story_1810",
             "color": "red"
+          },
+          {
+            "kind": "node",
+            "sectionId": "after-story",
+            "nodeId": "after_story_1740",
+            "color": "blue"
           }
         ]
       },
@@ -2102,6 +2268,48 @@
             "kind": "node",
             "sectionId": "nagisa",
             "nodeId": "nagisa_1640",
+            "color": "red"
+          },
+          {
+            "kind": "node",
+            "sectionId": "nagisa",
+            "nodeId": "nagisa_0290",
+            "color": "blue"
+          },
+          {
+            "kind": "node",
+            "sectionId": "nagisa",
+            "nodeId": "nagisa_1410",
+            "color": "blue"
+          },
+          {
+            "kind": "node",
+            "sectionId": "nagisa",
+            "nodeId": "nagisa_0600",
+            "color": "red"
+          },
+          {
+            "kind": "node",
+            "sectionId": "nagisa",
+            "nodeId": "nagisa_0520",
+            "color": "red"
+          },
+          {
+            "kind": "node",
+            "sectionId": "nagisa",
+            "nodeId": "nagisa_0930",
+            "color": "red"
+          },
+          {
+            "kind": "node",
+            "sectionId": "nagisa",
+            "nodeId": "nagisa_1580",
+            "color": "red"
+          },
+          {
+            "kind": "node",
+            "sectionId": "nagisa",
+            "nodeId": "nagisa_1510",
             "color": "red"
           }
         ],
@@ -2473,7 +2681,7 @@
           {
             "kind": "node",
             "sectionId": "nagisa",
-            "nodeId": "nagisa_0110",
+            "nodeId": "nagisa_0980",
             "color": "blue"
           },
           {
@@ -2493,6 +2701,12 @@
             "sectionId": "nagisa",
             "nodeId": "nagisa_1150",
             "color": "red"
+          },
+          {
+            "kind": "node",
+            "sectionId": "nagisa",
+            "nodeId": "nagisa_1670",
+            "color": "blue"
           }
         ],
         "events": [
@@ -3434,8 +3648,8 @@
           {
             "kind": "node",
             "sectionId": "nagisa",
-            "nodeId": "nagisa_0350",
-            "color": "red"
+            "nodeId": "nagisa_0340",
+            "color": "blue"
           },
           {
             "kind": "node",
@@ -3454,6 +3668,12 @@
             "sectionId": "nagisa",
             "nodeId": "nagisa_0380",
             "color": "red"
+          },
+          {
+            "kind": "node",
+            "sectionId": "nagisa",
+            "nodeId": "nagisa_0290",
+            "color": "blue"
           }
         ],
         "events": [
@@ -3665,6 +3885,14 @@
             ],
             "eventNoteId": "node.nagisa_0450.comment.optionNote.0"
           }
+        ],
+        "selectRefs": [
+          {
+            "kind": "node",
+            "sectionId": "public/apr-22",
+            "nodeId": "apr22_0190",
+            "color": "red"
+          }
         ]
       }
     },
@@ -3804,7 +4032,13 @@
           {
             "kind": "node",
             "sectionId": "nagisa",
-            "nodeId": "nagisa_0300",
+            "nodeId": "nagisa_0680",
+            "color": "blue"
+          },
+          {
+            "kind": "node",
+            "sectionId": "nagisa",
+            "nodeId": "nagisa_0950",
             "color": "blue"
           }
         ],
@@ -4470,6 +4704,20 @@
               true
             ],
             "eventNoteId": "node.nagisa_0830.comment.optionNote.0"
+          }
+        ],
+        "selectRefs": [
+          {
+            "kind": "node",
+            "sectionId": "nagisa",
+            "nodeId": "nagisa_0110",
+            "color": "blue"
+          },
+          {
+            "kind": "node",
+            "sectionId": "nagisa",
+            "nodeId": "nagisa_0120",
+            "color": "red"
           }
         ]
       }

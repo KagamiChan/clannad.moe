@@ -52,6 +52,18 @@
             "sectionId": "public/apr-15",
             "nodeId": "apr15_0040",
             "color": "red"
+          },
+          {
+            "kind": "route",
+            "routeId": "fujibayashi",
+            "effect": "enter",
+            "color": "blue"
+          },
+          {
+            "kind": "route",
+            "routeId": "kotomi",
+            "effect": "enter",
+            "color": "blue"
           }
         ],
         "events": [
@@ -187,6 +199,12 @@
             "sectionId": "public/apr-15",
             "nodeId": "apr15_0030",
             "color": "red"
+          },
+          {
+            "kind": "route",
+            "routeId": "kotomi",
+            "effect": "enter",
+            "color": "blue"
           }
         ],
         "events": [
@@ -282,6 +300,14 @@
             ],
             "eventNoteId": "node.apr15_0080.comment.optionNote.0"
           }
+        ],
+        "selectRefs": [
+          {
+            "kind": "route",
+            "routeId": "kotomi",
+            "effect": "enter",
+            "color": "blue"
+          }
         ]
       }
     },
@@ -338,6 +364,72 @@
             "sectionId": "public/apr-15",
             "nodeId": "apr15_0160",
             "color": "red"
+          },
+          {
+            "kind": "route",
+            "routeId": "nagisa",
+            "effect": "enter",
+            "color": "blue"
+          },
+          {
+            "kind": "route",
+            "routeId": "fuuko",
+            "effect": "enter",
+            "color": "blue"
+          },
+          {
+            "kind": "route",
+            "routeId": "fujibayashi",
+            "effect": "enter",
+            "color": "blue"
+          },
+          {
+            "kind": "route",
+            "routeId": "kappei",
+            "effect": "enter",
+            "color": "blue"
+          },
+          {
+            "kind": "route",
+            "routeId": "tomoyo",
+            "effect": "enter",
+            "color": "blue"
+          },
+          {
+            "kind": "route",
+            "routeId": "misae",
+            "effect": "enter",
+            "color": "blue"
+          },
+          {
+            "kind": "route",
+            "routeId": "kotomi",
+            "effect": "enter",
+            "color": "blue"
+          },
+          {
+            "kind": "node",
+            "sectionId": "tomoyo",
+            "nodeId": "tomoyo_0950",
+            "color": "blue"
+          },
+          {
+            "kind": "route",
+            "routeId": "public",
+            "effect": "enter",
+            "color": "blue"
+          },
+          {
+            "kind": "node",
+            "sectionId": "public/apr-23",
+            "nodeId": "apr23_0660",
+            "color": "blue"
+          },
+          {
+            "kind": "node",
+            "sectionId": "tomoyo",
+            "nodeId": "tomoyo_0520",
+            "color": "blue"
           }
         ],
         "events": [
@@ -570,16 +662,46 @@
             "color": "red"
           },
           {
+            "kind": "route",
+            "routeId": "tomoyo",
+            "effect": "enter",
+            "color": "blue"
+          },
+          {
             "kind": "node",
             "sectionId": "public/apr-15",
-            "nodeId": "apr15_0110",
-            "color": "blue"
+            "nodeId": "apr15_0120",
+            "color": "red"
+          },
+          {
+            "kind": "node",
+            "sectionId": "public/apr-15",
+            "nodeId": "apr15_0160",
+            "color": "red"
           },
           {
             "kind": "node",
             "sectionId": "public/apr-15",
             "nodeId": "apr15_0130",
             "color": "red"
+          },
+          {
+            "kind": "node",
+            "sectionId": "public/apr-15",
+            "nodeId": "apr15_0150",
+            "color": "red"
+          },
+          {
+            "kind": "node",
+            "sectionId": "tomoyo",
+            "nodeId": "tomoyo_0950",
+            "color": "blue"
+          },
+          {
+            "kind": "node",
+            "sectionId": "public/apr-23",
+            "nodeId": "apr23_0660",
+            "color": "blue"
           }
         ],
         "events": [
@@ -845,6 +967,26 @@
             ],
             "eventNoteId": "node.apr15_0260.comment.optionNote.0"
           }
+        ],
+        "selectRefs": [
+          {
+            "kind": "route",
+            "routeId": "nagisa",
+            "effect": "enter",
+            "color": "blue"
+          },
+          {
+            "kind": "route",
+            "routeId": "fuuko",
+            "effect": "enter",
+            "color": "blue"
+          },
+          {
+            "kind": "node",
+            "sectionId": "public/apr-23",
+            "nodeId": "apr23_0660",
+            "color": "blue"
+          }
         ]
       }
     },
@@ -917,6 +1059,30 @@
             "sectionId": "public/apr-15",
             "nodeId": "apr15_0300",
             "color": "red"
+          },
+          {
+            "kind": "node",
+            "sectionId": "public/apr-17",
+            "nodeId": "apr17_0540",
+            "color": "blue"
+          },
+          {
+            "kind": "node",
+            "sectionId": "public/apr-18",
+            "nodeId": "apr18_0860",
+            "color": "blue"
+          },
+          {
+            "kind": "route",
+            "routeId": "misae",
+            "effect": "enter",
+            "color": "blue"
+          },
+          {
+            "kind": "node",
+            "sectionId": "public/apr-23",
+            "nodeId": "apr23_0660",
+            "color": "blue"
           }
         ],
         "events": [
@@ -1018,7 +1184,15 @@
           false,
           false
         ],
-        "optionGroups": []
+        "optionGroups": [],
+        "selectRefs": [
+          {
+            "kind": "route",
+            "routeId": "nagisa",
+            "effect": "enter",
+            "color": "blue"
+          }
+        ]
       },
       "scriptPoints": [
         {

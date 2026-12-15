@@ -240,7 +240,7 @@ private def guideTests (sections : Array Guide.Section) (table : Guide.Menus) : 
       if let some asset := w.asset then
         let .event (.background n) := ins.op | throw e.id
         expect ((String.mk (Nat.toDigits 16 n)).toLower == asset) e.id
-  expect (refs == 213) s!"expected 213 stored guide selectRefs, found {refs}"
+  expect (refs == 436) s!"expected 436 stored guide selectRefs, found {refs}"
   let occurrences := table.bindings.size
   let physical := (Verify.gameMenus program).size
   expect (physical == 309) s!"expected 309 physical script menus, found {physical}"

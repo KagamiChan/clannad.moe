@@ -7,7 +7,7 @@ import { getEndingMeta, isSpoilerMaskedBadge, isSpoilerMaskedTitle, maskNodeTitl
 import { languageFromPrefix } from '../web/src/language.ts'
 import type { ChapterContent } from '../web/src/chapter-types.ts'
 import { computeLayout, defaultCardContent, measureCardHeight, isDrawnEdge } from '../web/src/layout.ts'
-import { localizeComment, deduplicateVisibleMenus, liveChoiceNodes, localizeMenus, localizeSection, menuHasVisibleDetails, type SteamMenu } from '../web/src/localize-guide.ts'
+import { routeTextResolver, localizeComment, deduplicateVisibleMenus, liveChoiceNodes, localizeMenus, localizeSection, menuHasVisibleDetails, type SteamMenu } from '../web/src/localize-guide.ts'
 import { countSchoolClears, visitedCount } from '../web/src/progress.ts'
 import { boundMenus, type MenuTable } from '../web/src/menu-table.ts'
 import type { ConditionFormula, NeutralComment, NeutralSection, Section } from '../web/src/types.ts'
@@ -25,7 +25,7 @@ import { createSearcher, resultContext, visibleResults } from '../web/src/search
 import { searchLocales, type SearchDoc, type SearchIndex } from '../web/src/search-types.ts'
 import { generateSearchIndexes, serializeSearchIndex, validateSearchAliases } from './generate-search.ts'
 import {
-  checkCommentNumbers, checkCommentTemplates, checkConditionFormula,
+  checkCommentNumbers, checkCommentTemplates, validCommentTarget, checkConditionFormula,
   checkManualRequiredFields,
   checkMenuBranch,
   checkRouteRequiredFields,
@@ -382,11 +382,7 @@ test('search indexes comment templates expanded through node and route refs', ()
     const core = readLocale<{ values: Record<string, string> }>(lang, 'core.json').values
     const docs = searchIndexes[lang].docs
     const byNode = new Map(docs.map((doc) => [doc.sectionId + '/' + doc.nodeId, doc]))
-    const routeText = (routeId: string): string =>
-      (core.ui_route_enter ?? '{route}').replace(
-        '{route}',
-        core['route.' + routeId + '.title'] ?? core['route.' + routeId + '.label'] ?? routeId,
-      )
+    const routeText = routeTextResolver(core)
     for (const file of sectionFiles) {
       const section = JSON.parse(
         fs.readFileSync(new URL('../data/sections/' + safeFile(file), import.meta.url), 'utf8'),
@@ -1030,16 +1026,23 @@ test('the Living Together bad ending quotes the exact live and historical menu c
 })
 
 test('localized route notes retain the correct choices, actors and historical dates', () => {
+  const section: NeutralSection = JSON.parse(fs.readFileSync('data/sections/public/apr-23.json', 'utf8'))
+  const spellMenu = section.nodes.find(node => node.id === 'apr23_0630')!.comment!
   for (const [lang, cafeteria, spell, nagisa, tomoyo, date, confess, decline] of [
-    ['zh', '抓紧去食堂', '「做」', '渚', '智代', '4月29日', '向她告白', '还是算了'],
+    ['zh', '抓紧去食堂', '做', '渚', '智代', '4月29日', '向她告白', '还是算了'],
     ['en', 'Hurry to the cafeteria', 'Try the spell', 'Nagisa', 'Tomoyo', 'April 29', 'Confess', "Don't do it"],
-    ['ja', '急いで学食へ', '「やる」', '渚', '智代', '4月29日', '告白する', 'やめておく'],
+    ['ja', '急いで学食へ', 'やる', '渚', '智代', '4月29日', '告白する', 'やめておく'],
   ]) {
     const values = (file: string) => readLocale<{ values: Record<string, string> }>(lang, file + '.json').values
     const april = values('sections/public/apr-23')
-    for (const field of ['eventNote', 'optionNote.0']) {
-      const note = april['node.apr23_0630.comment.' + field]
+    const nodeIndex = new Map(Object.entries(readLocale<Record<string, NodeIndexEntry>>(lang, 'node-index.json')))
+    const comment = localizeComment(spellMenu, april, { nodeIndex, routeText: routeTextResolver(values('core')) })!
+    for (const segments of [comment.eventNoteSegments!, comment.optionGroups[0].eventNoteSegments!]) {
+      const note = selectSegmentText(segments)
       for (const word of [cafeteria, spell, nagisa, tomoyo]) assert.ok(note.includes(word), note)
+      const targets = segments.flatMap(s => s.kind === 'ref' && s.ref.kind === 'node' ? [s.ref.nodeId] : [])
+      for (const id of ['apr21_0060', 'apr23_0640', 'apr23_0660', 'apr23_0820', 'apr23_0770'])
+        assert.ok(targets.includes(id), id)
     }
     const menus = values('menus')
     for (const id of ['kotomi_0630', 'kotomi_0650']) {
@@ -1174,6 +1177,26 @@ const noteTexts = { select: '', caution: '', rule: 'A', note: 'See {0}', option:
 function templateErrors(changes: Record<string, string>) {
   return collect(check => checkCommentTemplates(noteFixture, { ...noteTexts, ...changes }, check))
 }
+
+test('ending references are blue and cannot turn dates into comment targets', () => {
+  assert.equal(validCommentTarget('blue', 'quit'), true)
+  assert.equal(validCommentTarget('red', 'quit'), false)
+  assert.equal(validCommentTarget('blue', 'date'), false)
+  assert.equal(validCommentTarget('red', 'condition'), false)
+})
+
+test('route references name the route without implying a commitment', () => {
+  for (const [lang, common, nagisa, sisters] of [
+    ['zh', '公共路线', '渚线', '藤林姐妹线'],
+    ['en', 'Common Route', 'Nagisa’s route', 'the Fujibayashi sisters’ route'],
+    ['ja', '共通ルート', '渚ルート', '藤林姉妹ルート'],
+  ]) {
+    const resolve = routeTextResolver(readLocale<{ values: Record<string, string> }>(lang, 'core.json').values)
+    assert.equal(resolve('public'), common)
+    assert.equal(resolve('nagisa'), nagisa)
+    assert.equal(resolve('fujibayashi'), sisters)
+  }
+})
 
 test('comment templates reject raw tags and unlinked guide references', () => {
   for (const field of Object.keys(noteTexts)) {

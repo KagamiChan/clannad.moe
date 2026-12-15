@@ -903,6 +903,12 @@
           {
             "kind": "node",
             "sectionId": "public/apr-23",
+            "nodeId": "apr23_0510",
+            "color": "blue"
+          },
+          {
+            "kind": "node",
+            "sectionId": "public/apr-23",
             "nodeId": "apr23_0530",
             "color": "blue"
           },
@@ -910,6 +916,24 @@
             "kind": "node",
             "sectionId": "public/apr-23",
             "nodeId": "apr23_0540",
+            "color": "red"
+          },
+          {
+            "kind": "node",
+            "sectionId": "public/apr-23",
+            "nodeId": "apr23_0560",
+            "color": "blue"
+          },
+          {
+            "kind": "node",
+            "sectionId": "public/apr-18",
+            "nodeId": "apr18_0300",
+            "color": "red"
+          },
+          {
+            "kind": "node",
+            "sectionId": "public/apr-19",
+            "nodeId": "apr19_0260",
             "color": "red"
           }
         ],
@@ -1350,6 +1374,44 @@
             ],
             "eventNoteId": "node.apr23_0630.comment.optionNote.0"
           }
+        ],
+        "selectRefs": [
+          {
+            "kind": "node",
+            "sectionId": "public/apr-21",
+            "nodeId": "apr21_0060",
+            "color": "red"
+          },
+          {
+            "kind": "node",
+            "sectionId": "public/apr-23",
+            "nodeId": "apr23_0640",
+            "color": "red"
+          },
+          {
+            "kind": "node",
+            "sectionId": "public/apr-23",
+            "nodeId": "apr23_0660",
+            "color": "blue"
+          },
+          {
+            "kind": "node",
+            "sectionId": "public/apr-23",
+            "nodeId": "apr23_0820",
+            "color": "red"
+          },
+          {
+            "kind": "node",
+            "sectionId": "public/apr-23",
+            "nodeId": "apr23_0770",
+            "color": "red"
+          },
+          {
+            "kind": "route",
+            "routeId": "nagisa",
+            "effect": "enter",
+            "color": "blue"
+          }
         ]
       }
     },
@@ -1403,7 +1465,15 @@
           false,
           false
         ],
-        "optionGroups": []
+        "optionGroups": [],
+        "selectRefs": [
+          {
+            "kind": "route",
+            "routeId": "public",
+            "effect": "enter",
+            "color": "blue"
+          }
+        ]
       },
       "scriptPoints": [
         {

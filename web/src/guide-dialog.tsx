@@ -28,8 +28,7 @@ function CardExample({ lang }: { lang: Lang }) {
       <div inert className="chart-canvas-bg rounded-2xl border border-[var(--border-soft)] px-3 py-7 sm:py-10">
         <div className="mx-auto max-w-[224px]">
           <FlowchartNodeCard {...preview} lang={lang} kind="selection" commentNumber="8"
-            title={m.ui_anatomy_sample_branch({}, locale)} events={['Basketball']}
-            badges={[{ effect: 'enter', label: m.ui_anatomy_sample_badge({}, locale) }]} />
+            title={m.ui_anatomy_sample_branch({}, locale)} events={['Basketball']} />
         </div>
         <svg className="h-11 w-full" viewBox="0 0 300 44" preserveAspectRatio="none" aria-hidden>
           <path d="M150 0V20 M72 40V26Q72 20 78 20H222Q228 20 228 26V40"
@@ -37,8 +36,9 @@ function CardExample({ lang }: { lang: Lang }) {
           <path d="M68 37h8l-4 7z M224 37h8l-4 7z" fill="var(--ink-muted)" />
         </svg>
         <div className="grid grid-cols-2 gap-3">
-          {[m.ui_anatomy_sample_opt1, m.ui_anatomy_sample_opt2].map(option => (
-            <FlowchartNodeCard {...preview} key={option({}, locale)} lang={lang} kind="option" title={option({}, locale)} />
+          {[m.ui_anatomy_sample_opt1, m.ui_anatomy_sample_opt2].map((option, index) => (
+            <FlowchartNodeCard {...preview} key={option({}, locale)} lang={lang} kind="option" title={option({}, locale)}
+              badges={index === 1 ? [{ effect: 'enter', label: m.ui_anatomy_sample_badge({}, locale) }] : []} />
           ))}
         </div>
       </div>

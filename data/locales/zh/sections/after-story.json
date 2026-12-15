@@ -60,7 +60,7 @@
     "node.after_story_0550.text": "学园篇 5 月 2 日，对早苗的感情",
     "node.after_story_0550.comment.title": "条件选择分支 AFTER STORY",
     "node.after_story_0550.comment.summary": "",
-    "node.after_story_0550.comment.caution": "AFTER STORY 会沿用最近一次通关并保存渚线时的选择。",
+    "node.after_story_0550.comment.caution": "AFTER STORY 沿用最近一次达成{0}并保存继承数据时的选择。",
     "node.after_story_0550.comment.eventNote": "",
     "node.after_story_0560.text": "秋生的光玉",
     "node.after_story_0590.text": "秋生 Good Ending",
@@ -194,6 +194,9 @@
     "node.after_story_1813.text": "否",
     "node.after_story_1831.text": "尚未获得公子的光玉",
     "node.after_story_1832.text": "是",
-    "node.after_story_1833.text": "否"
+    "node.after_story_1833.text": "否",
+    "node.after_story_0640.comment.summary": "",
+    "node.after_story_0640.comment.eventNote": "",
+    "node.after_story_0640.comment.caution": "即使4月20日对芳野选了{2}，达成{0}后也能沿{1}进入芳野的剧情。"
   }
 }

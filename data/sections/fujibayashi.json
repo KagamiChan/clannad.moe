@@ -922,6 +922,18 @@
             "sectionId": "fujibayashi",
             "nodeId": "fujibayashi_0530",
             "color": "red"
+          },
+          {
+            "kind": "node",
+            "sectionId": "fujibayashi",
+            "nodeId": "fujibayashi_0680",
+            "color": "blue"
+          },
+          {
+            "kind": "node",
+            "sectionId": "fujibayashi",
+            "nodeId": "fujibayashi_0670",
+            "color": "blue"
           }
         ],
         "events": [

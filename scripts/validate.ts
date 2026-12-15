@@ -9,7 +9,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { createHash } from 'node:crypto'
 import type { Manifest, NeutralComment, NeutralNode, NeutralSection } from '../web/src/types.ts'
-import { checkCommentNumbers, checkCommentTemplates, checkConditionFormula, checkManualRequiredFields, checkMenuBranch, checkRouteRequiredFields, checkSectionRouteBadges } from './validate-fields.ts'
+import { checkCommentNumbers, checkCommentTemplates, validCommentTarget, checkConditionFormula, checkManualRequiredFields, checkMenuBranch, checkRouteRequiredFields, checkSectionRouteBadges } from './validate-fields.ts'
 
 interface ValidateJump {
   target?: { sectionId: string; nodeId: string }
@@ -521,7 +521,6 @@ for (const [sectionId, section] of sections) {
 // been indexed, so a token may point forward to a section loaded later.
 // Branch labels are occasionally modelled as `option` nodes in the canonical
 // graph; commentary blue text may point at those labels as well as selections.
-const blueRefKinds = new Set(['selection', 'condition', 'option'])
 for (const [sectionId, section] of sections) {
   for (const node of section.nodes || []) {
     for (const [index, ref] of (node.comment?.selectRefs ?? []).entries()) {
@@ -547,17 +546,10 @@ for (const [sectionId, section] of sections) {
           target.sectionId === ref.sectionId,
           `comment ref section mismatch ${ref.sectionId}/${ref.nodeId} from ${sectionId}/${node.id}[${index}]`,
         )
-        if (ref.color === 'red') {
-          check(
-            target.node.kind === 'option',
-            `red comment ref must target option, got ${target.node.kind} ${ref.nodeId}`,
-          )
-        } else {
-          check(
-            blueRefKinds.has(target.node.kind),
-            `blue comment ref must target selection/condition/option, got ${target.node.kind} ${ref.nodeId}`,
-          )
-        }
+        check(
+          validCommentTarget(ref.color, target.node.kind),
+          `${ref.color} comment ref cannot target ${target.node.kind} ${ref.nodeId}`,
+        )
       } else if (ref.kind === 'route') {
         totalRouteRefs++
         check(ref.effect === 'enter', `route comment ref effect ${sectionId}/${node.id}[${index}]`)

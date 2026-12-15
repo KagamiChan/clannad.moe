@@ -420,6 +420,14 @@
             ],
             "eventNoteId": "node.apr16_0200.comment.optionNote.0"
           }
+        ],
+        "selectRefs": [
+          {
+            "kind": "node",
+            "sectionId": "public/apr-23",
+            "nodeId": "apr23_0660",
+            "color": "blue"
+          }
         ]
       }
     },
@@ -922,6 +930,36 @@
             "sectionId": "public/apr-16",
             "nodeId": "apr16_0430",
             "color": "red"
+          },
+          {
+            "kind": "route",
+            "routeId": "nagisa",
+            "effect": "enter",
+            "color": "blue"
+          },
+          {
+            "kind": "route",
+            "routeId": "fuuko",
+            "effect": "enter",
+            "color": "blue"
+          },
+          {
+            "kind": "route",
+            "routeId": "misae",
+            "effect": "enter",
+            "color": "blue"
+          },
+          {
+            "kind": "route",
+            "routeId": "kappei",
+            "effect": "enter",
+            "color": "blue"
+          },
+          {
+            "kind": "route",
+            "routeId": "tomoyo",
+            "effect": "enter",
+            "color": "blue"
           }
         ],
         "events": [

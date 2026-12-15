@@ -1261,7 +1261,7 @@
   },
   "apr23_0740": {
     "sectionId": "public/apr-23",
-    "text": "22日，回答了智代的询问"
+    "text": "22日，回答智代的询问"
   },
   "apr23_0750": {
     "sectionId": "public/apr-23",
@@ -1925,7 +1925,7 @@
   },
   "apr23_1061": {
     "sectionId": "public/apr-23",
-    "text": "已进入渚线"
+    "text": "已进入渚线或风子线"
   },
   "apr23_1062": {
     "sectionId": "public/apr-23",
@@ -4585,7 +4585,7 @@
   },
   "apr14_0050": {
     "sectionId": "public/apr-14",
-    "text": "已在之前的游玩中看完 4月15日早晨春原的剧情"
+    "text": "已在之前的游玩中录过音并看完 4月15日早晨春原的剧情"
   },
   "apr14_0060": {
     "sectionId": "public/apr-14",
@@ -5017,7 +5017,7 @@
   },
   "apr21_0371": {
     "sectionId": "public/apr-21",
-    "text": "已进入渚线或风子线"
+    "text": "中午触发了「迟到后的午间」（早间在渚或风子线）"
   },
   "apr21_0372": {
     "sectionId": "public/apr-21",
@@ -7005,11 +7005,11 @@
   },
   "apr18_0780": {
     "sectionId": "public/apr-18",
-    "text": "今天还和以前一样与渚一起吃"
+    "text": "还是照旧和渚一起吃午饭"
   },
   "apr18_0790": {
     "sectionId": "public/apr-18",
-    "text": "在这里和琴美一起吃"
+    "text": "今后就和琴美一起吃午饭"
   },
   "apr18_0800": {
     "sectionId": "public/apr-18",
@@ -7665,6 +7665,6 @@
   },
   "apr20_0810": {
     "sectionId": "public/apr-20",
-    "text": "找到了美佐枝的猫"
+    "text": "已找回美佐枝的猫（记录）"
   }
 }

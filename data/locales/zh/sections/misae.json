@@ -23,7 +23,13 @@
     "node.misae_0140.text": "美佐枝 Good Ending",
     "node.misae_0150.text": "公共 Bad Ending",
     "node.misae_0020.comment.rule.0": "连续三次选择，共五个答案：{0}、{1}、{2}、{3}、{4}。",
-    "node.misae_0020.comment.rule.1": "每次选过的答案都会消失。第二题（{5}）一定会新增{6}，第三题一定会新增{7}。",
-    "node.misae_0020.comment.rule.2": "美佐枝 Good Ending：{8} → {9} → {10}。第一题或第二题选错后仍会继续答完三题，第三题答完才会进入公共 Bad Ending。"
+    "node.misae_0020.comment.rule.1": "已选答案会消失。第二题{5}新增{3}，第三题{6}新增{4}。",
+    "node.misae_0020.comment.rule.2": "{7}：{0} → {3} → {4}。流程图将答错的路径直接连到{8}，游戏中仍会答完三题才进入该结局。",
+    "node.misae_0040.aside.0": "仍会答完三题，可立即回退",
+    "node.misae_0050.aside.0": "仍会答完三题，可立即回退",
+    "node.misae_0080.aside.0": "仍会答完三题，可立即回退",
+    "node.misae_0090.aside.0": "仍会答完三题，可立即回退",
+    "node.misae_0060.aside.0": "以下选项按此前全对显示",
+    "node.misae_0100.aside.0": "以下选项按此前全对显示"
   }
 }

@@ -93,7 +93,21 @@
           false,
           false
         ],
-        "optionGroups": []
+        "optionGroups": [],
+        "selectRefs": [
+          {
+            "kind": "node",
+            "sectionId": "public/apr-23",
+            "nodeId": "apr23_0660",
+            "color": "blue"
+          },
+          {
+            "kind": "route",
+            "routeId": "public",
+            "effect": "enter",
+            "color": "blue"
+          }
+        ]
       },
       "scriptPoints": [
         {

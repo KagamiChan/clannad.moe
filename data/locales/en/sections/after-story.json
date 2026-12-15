@@ -60,7 +60,7 @@
     "node.after_story_0550.text": "School Life, May 2 · Feelings about Sanae",
     "node.after_story_0550.comment.title": "Conditional branch: AFTER STORY",
     "node.after_story_0550.comment.summary": "",
-    "node.after_story_0550.comment.caution": "AFTER STORY uses your choices from the last time you completed and saved Nagisa’s route.",
+    "node.after_story_0550.comment.caution": "AFTER STORY uses the choices from the last clear of {0} for which you saved carryover data.",
     "node.after_story_0550.comment.eventNote": "",
     "node.after_story_0560.text": "Akio’s Light Orb",
     "node.after_story_0590.text": "Akio’s Good Ending",
@@ -194,6 +194,9 @@
     "node.after_story_1813.text": "No",
     "node.after_story_1831.text": "Kouko’s Light Orb not yet collected",
     "node.after_story_1832.text": "Yes",
-    "node.after_story_1833.text": "No"
+    "node.after_story_1833.text": "No",
+    "node.after_story_0640.comment.summary": "",
+    "node.after_story_0640.comment.eventNote": "",
+    "node.after_story_0640.comment.caution": "Even if you chose {2} on April 20, clearing {0} also opens Yoshino’s story via {1}."
   }
 }

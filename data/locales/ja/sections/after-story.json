@@ -60,7 +60,7 @@
     "node.after_story_0550.text": "学園編5月2日、早苗への気持ち",
     "node.after_story_0550.comment.title": "AFTER STORYの条件分岐",
     "node.after_story_0550.comment.summary": "",
-    "node.after_story_0550.comment.caution": "AFTER STORYには、最後に渚ルートをクリアして保存したときの選択が引き継がれる。",
+    "node.after_story_0550.comment.caution": "AFTER STORY には、{0}をクリアして引き継ぎデータを保存した最後のプレイの選択が反映される。",
     "node.after_story_0550.comment.eventNote": "",
     "node.after_story_0560.text": "秋生の光の玉",
     "node.after_story_0590.text": "秋生グッドエンド",
@@ -194,6 +194,9 @@
     "node.after_story_1813.text": "いいえ",
     "node.after_story_1831.text": "公子の光の玉が未取得か",
     "node.after_story_1832.text": "はい",
-    "node.after_story_1833.text": "いいえ"
+    "node.after_story_1833.text": "いいえ",
+    "node.after_story_0640.comment.summary": "",
+    "node.after_story_0640.comment.eventNote": "",
+    "node.after_story_0640.comment.caution": "4月20日に芳野に対して{2}を選んでも、{0}をクリアすると{1}から芳野の物語に進める。"
   }
 }

@@ -163,6 +163,10 @@ export function checkConditionFormula(
   visit(formula)
 }
 
+export function validCommentTarget(color: 'red' | 'blue', kind: string): boolean {
+  return kind === 'option' || (color === 'blue' && ['selection', 'condition', 'quit'].includes(kind))
+}
+
 export function checkCommentTemplates(comment: NeutralComment, values: Record<string, string>, check: Check) {
   const refs = comment.selectRefs ?? []
   const used = new Set<number>()

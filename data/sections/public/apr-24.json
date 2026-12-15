@@ -739,6 +739,24 @@
             "sectionId": "public/apr-24",
             "nodeId": "apr24_0790",
             "color": "red"
+          },
+          {
+            "kind": "route",
+            "routeId": "nagisa",
+            "effect": "enter",
+            "color": "blue"
+          },
+          {
+            "kind": "node",
+            "sectionId": "fuuko",
+            "nodeId": "fuuko_1700",
+            "color": "blue"
+          },
+          {
+            "kind": "node",
+            "sectionId": "public/apr-25",
+            "nodeId": "apr25_0170",
+            "color": "blue"
           }
         ],
         "events": [
@@ -1481,6 +1499,18 @@
             "sectionId": "public/apr-24",
             "nodeId": "apr24_0520",
             "color": "blue"
+          },
+          {
+            "kind": "node",
+            "sectionId": "public/apr-24",
+            "nodeId": "apr24_0500",
+            "color": "blue"
+          },
+          {
+            "kind": "node",
+            "sectionId": "public/apr-22",
+            "nodeId": "apr22_0510",
+            "color": "red"
           }
         ]
       },
