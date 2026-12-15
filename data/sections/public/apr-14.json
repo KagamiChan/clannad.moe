@@ -35,7 +35,6 @@
       "routeBadges": [],
       "asideNoteIds": [],
       "comment": {
-        "number": "1",
         "titleId": "node.apr14_0020.comment.title",
         "summaryId": "node.apr14_0020.comment.summary",
         "cautionId": "node.apr14_0020.comment.caution",
@@ -155,7 +154,6 @@
       "routeBadges": [],
       "asideNoteIds": [],
       "comment": {
-        "number": "2",
         "titleId": "node.apr14_0080.comment.title",
         "summaryId": "node.apr14_0080.comment.summary",
         "cautionId": "node.apr14_0080.comment.caution",

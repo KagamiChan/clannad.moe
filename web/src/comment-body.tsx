@@ -21,7 +21,7 @@ function EventFlags({ group, lang, spoilerShield }: { group: Pick<Comment, 'even
     >
       {activeMarks.length > 0 && (
         <div className="flex flex-wrap gap-1.5">
-          {activeMarks.map(mark => <EventBadge key={mark} lang={lang} mark={mark} />)}
+          {activeMarks.map(mark => <EventBadge full key={mark} lang={lang} mark={mark} />)}
         </div>
       )}
       {note && <p className="m-0 text-[0.84rem] leading-[1.6] text-muted-foreground">
@@ -98,16 +98,16 @@ export function ConditionRules({ rules, lang, spoilerShield }: {
   spoilerShield: boolean
 }) {
   return (
-    <ol className="mt-3 grid list-none gap-2 p-0 text-sm leading-relaxed">
+    <ol className="grid list-none gap-1.5 p-0 text-sm leading-relaxed">
       {rules.map((rule, index) => (
         <li key={index} className={cn(
-          'rounded-lg border-l-4 px-3 py-2',
+          'border-l-2 px-2.5 py-1',
           {
-            require: 'border-sky-400 bg-sky-50',
-            exclude: 'border-rose-400 bg-rose-50',
-            case: 'border-slate-300 bg-slate-50',
-            checklist: 'border-indigo-300 bg-indigo-50',
-            outcome: 'border-emerald-400 bg-emerald-50',
+            require: 'border-sky-400',
+            exclude: 'border-rose-400',
+            case: 'border-slate-300',
+            checklist: 'border-indigo-300',
+            outcome: 'rounded-lg border-emerald-500 bg-emerald-50 px-3 py-2 font-medium text-emerald-950',
           }[rule.kind],
         )}>
           {rule.date && (
@@ -119,6 +119,24 @@ export function ConditionRules({ rules, lang, spoilerShield }: {
         </li>
       ))}
     </ol>
+  )
+}
+
+export function ChoiceHint({ segments, lang, spoilerShield }: {
+  segments: Comment['selectSegments']
+  lang: Lang
+  spoilerShield: boolean
+}) {
+  if (!segments.length) return null
+  return (
+    <section className="rounded-xl border border-[#c7dff4] bg-[#f2f8fe] px-3.5 py-2.5">
+      <h3 className="m-0 mb-1 text-[0.78rem] font-semibold tracking-[0.03em] text-[#1f5c96]">
+        {m.ui_choice_hint({}, { locale: lang })}
+      </h3>
+      <p className="m-0 whitespace-pre-line text-[0.88rem] leading-[1.6] text-[var(--ink-primary)]">
+        <CommentSegments segments={segments} lang={lang} spoilerShield={spoilerShield} />
+      </p>
+    </section>
   )
 }
 
@@ -135,26 +153,16 @@ export function CommentBody({
   headerEvents?: boolean
   optionGroups?: Comment['optionGroups']
 }) {
+  const outcomes = comment.rules?.filter(rule => rule.kind === 'outcome')
+  const supporting = comment.rules?.filter(rule => rule.kind !== 'outcome')
+  const secondary = comment.rules?.length || comment.selectSegments.length || comment.caution
   return (
     <>
-      {comment.summary && (
-        <p className={bodyParaClass}>
-          <span>{comment.summary}</span>
-        </p>
-      )}
-      {comment.rules?.length ? <ConditionRules rules={comment.rules} lang={lang} spoilerShield={spoilerShield} /> : null}
-      {comment.selectSegments.length > 0 && (
-        <section className="mt-3.5 rounded-xl border border-[#c7dff4] bg-[#f2f8fe] px-3.5 py-2.5">
-          <h3 className="m-0 mb-1 text-[0.78rem] font-semibold tracking-[0.03em] text-[#1f5c96]">
-            {m.ui_choice_hint({}, { locale: lang })}
-          </h3>
-          <p className="m-0 whitespace-pre-line text-[0.88rem] leading-[1.6] text-[var(--ink-primary)]">
-            <CommentSegments segments={comment.selectSegments} lang={lang} spoilerShield={spoilerShield} />
-          </p>
-        </section>
-      )}
+      {!!outcomes?.length && <ConditionRules rules={outcomes} lang={lang} spoilerShield={spoilerShield} />}
+      <ChoiceHint segments={comment.selectSegments} lang={lang} spoilerShield={spoilerShield} />
+      {!!supporting?.length && <ConditionRules rules={supporting} lang={lang} spoilerShield={spoilerShield} />}
       {comment.caution && (
-        <section className="mt-3.5 rounded-xl border border-[#ead49a] bg-[#fffbf0] px-3.5 py-2.5">
+        <section className="rounded-xl border border-[#ead49a] bg-[#fffbf0] px-3.5 py-2.5">
           <h3 className="m-0 mb-1 text-[0.78rem] font-semibold tracking-[0.03em] text-[#7c5312]">
             {m.ui_caution({}, { locale: lang })}
           </h3>
@@ -166,6 +174,9 @@ export function CommentBody({
             )}
           </p>
         </section>
+      )}
+      {comment.summary && (
+        <p className={cn(bodyParaClass, secondary && 'text-sm text-muted-foreground')}>{comment.summary}</p>
       )}
       {optionGroups.length > 0 && (
         <section className={sectionClass}>

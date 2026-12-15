@@ -60,7 +60,7 @@ export type FlowchartNodeCardProps = {
   planner?: 'path' | 'critical' | 'trap'
   badges?: FlowchartNodeBadge[]
   events?: string[]
-  commentNumber?: string
+  hasComment?: boolean
   sourceLink?: FlowchartNodeJump
   jumps?: FlowchartNodeJump[]
   onPrimary: () => void
@@ -230,21 +230,19 @@ function CardPill({ tabIndex, className, onClick, accessibleLabel, children }: {
   ) : <span className={classes}>{children}</span>
 }
 
-export function NotePill({ tabIndex, lang, commentNumber, dark, onComment }: {
+export function NotePill({ tabIndex, lang, dark, onComment }: {
   tabIndex?: number
   lang: Lang
-  commentNumber?: string
   dark?: boolean
   onComment?: () => void
 }) {
-  const suffix = commentNumber ? ' ' + commentNumber : ''
   return (
     <CardPill tabIndex={tabIndex} className={cn('comment', dark
       ? 'border-[#fff8e0]/32 bg-white/15 text-[#fffaf0] enabled:hover:bg-white/25'
       : 'border-[#c2ddf4] bg-[#eaf4fc] text-[#1f5c96] enabled:hover:bg-[#dcecfb]')}
-      accessibleLabel={m.ui_open_comment({}, { locale: lang }) + suffix} onClick={onComment}>
+      accessibleLabel={m.ui_open_comment({}, { locale: lang })} onClick={onComment}>
       <MessageSquareText size={11} strokeWidth={2} aria-hidden />
-      <span>{m.ui_note_short({}, { locale: lang })}{suffix}</span>
+      <span>{m.ui_note_short({}, { locale: lang })}</span>
     </CardPill>
   )
 }
@@ -301,7 +299,7 @@ export function ProgressMark({ lang, dark }: { lang: Lang; dark?: boolean }) {
   )
 }
 
-export function EventBadge({ lang, mark, dark }: { lang: Lang; mark: string; dark?: boolean }) {
+export function EventBadge({ lang, mark, dark, full }: { lang: Lang; mark: string; dark?: boolean; full?: boolean }) {
   const label = coreValue(lang, 'event.' + mark + '.label', mark)
   return (
     <span
@@ -314,7 +312,7 @@ export function EventBadge({ lang, mark, dark }: { lang: Lang; mark: string; dar
       title={label} aria-label={label} role="img"
     >
       <EventIcon mark={mark} active size={13} className="shrink-0" />
-      <span>{label.split(' / ')[0]}</span>
+      <span>{full ? label : label.split(' / ')[0]}</span>
     </span>
   )
 }
@@ -340,7 +338,7 @@ export function FlowchartNodeCard({
   badges = [],
   replay,
   events = [],
-  commentNumber,
+  hasComment,
   sourceLink,
   jumps = [],
   onPrimary,
@@ -350,7 +348,7 @@ export function FlowchartNodeCard({
   style,
   data,
 }: FlowchartNodeCardProps) {
-  const hasActions = Boolean(commentNumber) || Boolean(sourceLink) || (!dateExit && jumps.length > 0)
+  const hasActions = hasComment || Boolean(sourceLink) || (!dateExit && jumps.length > 0)
   const isDarkSurface = kind === 'date' || kind === 'quit'
   const isPositiveEnding = positiveEndingOf(kind, title, positiveEnding)
   return (
@@ -455,8 +453,8 @@ export function FlowchartNodeCard({
       </button>
       {hasActions && (
         <span className="node-actions mt-px flex flex-wrap gap-[5px]">
-          {commentNumber && (
-            <NotePill tabIndex={tabIndex} lang={lang} commentNumber={commentNumber} dark={isDarkSurface} onComment={onComment} />
+          {hasComment && (
+            <NotePill tabIndex={tabIndex} lang={lang} dark={isDarkSurface} onComment={onComment} />
           )}
           {sourceLink && <SourcePill tabIndex={tabIndex} lang={lang} {...sourceLink} />}
           {!dateExit && jumps.map((jump, index) => (

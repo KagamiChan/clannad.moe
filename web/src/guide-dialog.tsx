@@ -28,7 +28,7 @@ function CardExample({ lang }: { lang: Lang }) {
     <div className="grid items-center gap-6 sm:grid-cols-2 sm:gap-8">
       <div inert className="chart-canvas-bg rounded-2xl border border-[var(--border-soft)] px-3 py-7 sm:py-10">
         <div className="mx-auto max-w-[224px]">
-          <FlowchartNodeCard {...preview} lang={lang} kind="selection" commentNumber="8"
+          <FlowchartNodeCard {...preview} lang={lang} kind="selection" hasComment
             title={m.ui_anatomy_sample_branch({}, locale)} events={['Basketball']} />
         </div>
         <svg className="h-11 w-full" viewBox="0 0 300 44" preserveAspectRatio="none" aria-hidden>

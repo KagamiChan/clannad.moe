@@ -1,65 +1,51 @@
 import { useState } from 'react'
 import type { Meta, StoryObj } from '@storybook/react-vite'
+import { RouterContextProvider } from '@tanstack/react-router'
 import { Button } from '@/components/ui/button'
 import { SideSheet } from '@/components/ui/sheet'
+import { m } from '../i18n'
+import { NodeDetailPanel } from '../node-detail-panel'
+import { loadExamples, storyRouter, type Example } from './node-example-loader'
+import { storyLocale } from './story-locale'
 
-const meta = {
+export default {
   title: 'Primitives/SideSheet',
+  loaders: [async ({ globals }) => ({
+    visits: await loadExamples(['apr21_0540', 'apr20_0290', 'apr20_0270'], storyLocale(globals)),
+  })],
 } satisfies Meta
 
-export default meta
-type Story = StoryObj<typeof meta>
-
-function SheetDemo({ initialOpen = true }: { initialOpen?: boolean }) {
-  const [cursor, setCursor] = useState(1)
+function SheetDemo({ visits, initialOpen = true }: { visits: Example[]; initialOpen?: boolean }) {
+  const [cursor, setCursor] = useState(0)
   const [open, setOpen] = useState(initialOpen)
+  const current = visits[cursor]
+  const locale = { locale: current.lang }
   return (
-    <div
-      style={{
-        position: 'relative',
-        minHeight: 460,
-        overflow: 'hidden',
-        border: '1px solid var(--border-soft)',
-        borderRadius: 12,
-        background: 'var(--bg-canvas)',
-      }}
-    >
-      <div style={{ padding: 24, display: 'flex', gap: 10 }}>
-        <Button onClick={() => setOpen(true)}>Open side sheet</Button>
+    <RouterContextProvider router={storyRouter}>
+      <div className="relative min-h-[580px] overflow-hidden rounded-xl border border-border bg-[var(--bg-canvas)]">
+        <Button className="m-6" onClick={() => setOpen(true)}>{current.node.text}</Button>
+        {open && (
+          <SideSheet
+            historyNav={{
+              backLabel: m.ui_detail_back({}, locale), forwardLabel: m.ui_detail_forward({}, locale),
+              onBack: cursor > 0 ? () => setCursor(cursor - 1) : undefined,
+              onForward: cursor + 1 < visits.length ? () => setCursor(cursor + 1) : undefined,
+            }}
+            label={m.ui_drawer_label({}, locale)}
+            closeLabel={m.ui_close({}, locale)}
+            onClose={() => setOpen(false)}
+            style={{ position: 'absolute', inset: '0 0 0 auto', height: '100%' }}
+          >
+            <NodeDetailPanel {...current} spoilerShield navigateNode={() => {}} jumpToNode={(_, id) => {
+              const next = visits.findIndex(entry => entry.node.id === id)
+              if (next >= 0) setCursor(next)
+            }} />
+          </SideSheet>
+        )}
       </div>
-      {open && (
-        <SideSheet
-          historyNav={{
-            backLabel: 'Back', forwardLabel: 'Forward',
-            onBack: cursor > 0 ? () => setCursor(cursor - 1) : undefined,
-            onForward: cursor < 2 ? () => setCursor(cursor + 1) : undefined,
-          }}
-          label="Node details"
-          closeLabel="Close details"
-          onClose={() => setOpen(false)}
-          style={{ position: 'absolute', inset: '0 0 0 auto', height: '100%' }}
-        >
-          <small className="block text-[0.78rem] text-[var(--ink-muted)]">April 21</small>
-          <h2 className="mt-1.5 mb-2 text-[1.22rem] leading-[1.3] font-semibold tracking-[-0.015em] text-[var(--ink-primary)]">
-            {['Approach the school', 'Ask Kyou to come along', 'Return to class'][cursor]}
-          </h2>
-          <p className="mt-0 mb-2.5 text-[0.9rem]">
-            Non-modal reader panel used for node details and progress.
-          </p>
-          <label className="check my-1.5 flex cursor-pointer items-center gap-2 text-[0.88rem]">
-            <input type="checkbox" className="h-[15px] w-[15px] shrink-0 accent-[var(--accent-sky)]" defaultChecked />{' '}
-            Mark as walked
-          </label>
-        </SideSheet>
-      )}
-    </div>
+    </RouterContextProvider>
   )
 }
 
-export const Default: Story = {
-  render: () => <SheetDemo />,
-}
-
-export const Closed: Story = {
-  render: () => <SheetDemo initialOpen={false} />,
-}
+export const Default: StoryObj = { render: (_, { loaded }) => <SheetDemo visits={loaded.visits} /> }
+export const Closed: StoryObj = { render: (_, { loaded }) => <SheetDemo visits={loaded.visits} initialOpen={false} /> }

@@ -8,7 +8,7 @@ import { hasRemainingCommentBody, type OptionAttribution } from './option-events
 import { ArrowUpRight } from 'lucide-react'
 import { Badge } from '@/components/ui/badge'
 import { CardKindPill, EventBadge, RouteEffectBadge } from './flowchart-node-card'
-import { CommentBody, ConditionRules, OptionEventSection } from './comment-body'
+import { ChoiceHint, CommentBody, ConditionRules, OptionEventSection } from './comment-body'
 import { GameMenu, outcomeKind } from './game-menu'
 import { deduplicateVisibleMenus } from './localize-guide'
 import { getEndingMeta, isSpoilerMaskedBadge, maskNodeTitle } from './ending-meta'
@@ -43,22 +43,18 @@ function NodeDetailHeader({ attribution, chapterHeading, node: n, lang, spoilerS
   const locale = { locale: lang }
   const title = maskNodeTitle(n.id, n.text, lang, spoilerShield)
   const ending = getEndingMeta(n.id, lang)
-  const c = n.comment
   const events = attribution.pathGroupsByParent.has(n.id) ? [] : attribution.eventMarksByNode.get(n.id) ?? []
   return (
     <header>
       <div className="flex flex-wrap items-center gap-2">
         <CardKindPill semanticKind={kind} kind={visualKind({ semanticKind: kind }, n)} lang={lang} title={title} />
         <small className="drawer-eyebrow text-xs font-medium text-[var(--ink-muted)]">
-          {chapterHeading}{c?.number && <> · {m.ui_note_label({ number: c.number }, locale)}</>}
+          {chapterHeading}
         </small>
       </div>
       <h2 className="drawer-title mt-1 text-xl leading-snug font-semibold text-[var(--ink-primary)]">
         {title}
       </h2>
-      {c?.title && c.title !== n.text && c.title !== title && (
-        <p className="mt-1 text-sm text-[var(--ink-secondary)]">{c.title}</p>
-      )}
       {(showAdditionalSkipBadge(n) || n.routeBadges.length > 0 || events.length > 0 || ending?.safeTag) && (
         <div className="mt-2 flex flex-wrap gap-1.5">
           {showAdditionalSkipBadge(n) && <RouteEffectBadge lang={lang} effect="skipped" />}
@@ -66,7 +62,7 @@ function NodeDetailHeader({ attribution, chapterHeading, node: n, lang, spoilerS
             <RouteEffectBadge key={index} lang={lang} effect={badge.effect}
               label={isSpoilerMaskedBadge(badge.key, spoilerShield) ? m.ui_spoiler_hidden_character({}, locale) : badge.label} />
           ))}
-          {events.map(mark => <EventBadge key={mark} lang={lang} mark={mark} />)}
+          {events.map(mark => <EventBadge full key={mark} lang={lang} mark={mark} />)}
           {ending?.safeTag && <Badge variant="gold" className="whitespace-normal">{ending.safeTag}</Badge>}
         </div>
       )}
@@ -190,6 +186,23 @@ function conditionSource(props: Props, owner: GraphNode, ref: NodeRef) {
   return sourceLink(props, label({}, { locale: props.lang }), ref)
 }
 
+function NoteSection({ node, lang, spoilerShield, paths, parent = false }: Pick<Props, 'node' | 'lang' | 'spoilerShield'> & {
+  paths: NonNullable<GraphNode['comment']>['optionGroups']
+  parent?: boolean
+}) {
+  const comment = node.comment
+  if (!comment || !hasRemainingCommentBody(node, paths, parent)) return null
+  return (
+    <Card data-detail-card data-note className={card}>
+      <h3 className="font-semibold text-[var(--accent-sky-deep)]">
+        {m.ui_note_label({}, { locale: lang })}
+        {comment.title && comment.title !== node.text && ' · ' + comment.title}
+      </h3>
+      <CommentBody headerEvents={!parent} spoilerShield={spoilerShield} comment={comment} lang={lang} optionGroups={paths} />
+    </Card>
+  )
+}
+
 function Notes(props: Props) {
   const { node, lang, attribution, steamMenus, spoilerShield } = props
   const groups = (attribution.attributedGroupsByNode.get(node.id) ?? []).filter(group => group.eventNote)
@@ -200,14 +213,16 @@ function Notes(props: Props) {
     paths.sort((a, b) => order.indexOf(a.choices[0].ref?.nodeId) - order.indexOf(b.choices[0].ref?.nodeId))
   }
   const script = steamMenus?.nodes[node.id]?.scriptNote
-  const comment = hasRemainingCommentBody(node, paths, false) ? node.comment : undefined
-  if (!comment && !groups.length && !script) return null
   return (
-    <Card data-detail-card className={card}>
-      {comment && <CommentBody headerEvents spoilerShield={spoilerShield} comment={comment} lang={lang} optionGroups={paths} />}
-      <OptionEventSection spoilerShield={spoilerShield} groups={groups} lang={lang} />
-      {script && <p className="script-note whitespace-pre-line">{script}</p>}
-    </Card>
+    <>
+      <NoteSection {...props} paths={paths} />
+      {groups.length > 0 && (
+        <Card data-detail-card className={card}>
+          <OptionEventSection spoilerShield={spoilerShield} groups={groups} lang={lang} />
+        </Card>
+      )}
+      {script && <p className="script-note text-sm leading-relaxed whitespace-pre-line text-muted-foreground">{script}</p>}
+    </>
   )
 }
 
@@ -259,14 +274,8 @@ function ChoiceOptionDetail({ parent: selection, ...props }: Props & { parent: G
             ))}
           </ol>
         ))}
-        {selection.comment?.number && hasRemainingCommentBody(selection, paths) && (
-          <>
-            <strong>{m.ui_note_label({ number: selection.comment.number }, locale)}</strong>
-            <CommentBody spoilerShield={spoilerShield} comment={selection.comment} lang={lang}
-              optionGroups={paths} />
-          </>
-        )}
       </Card>
+      <NoteSection node={selection} paths={paths} parent lang={lang} spoilerShield={spoilerShield} />
       <MenuList {...props} referenced />
       <Notes {...props} />
     </>
@@ -280,20 +289,23 @@ function ConditionDetail(props: Props) {
   const basis = { counter: m.ui_detail_counter, routeState: m.ui_detail_route,
     aggregate: m.ui_detail_aggregate, sourceGuard: m.ui_detail_guard, retired: undefined }
   const category = node.conditionBasis && basis[node.conditionBasis]
-  const hasRules = node.comment?.rules?.length || node.comment?.selectSegments.length || node.comment?.summary
-  const script = props.steamMenus?.nodes[node.id]?.scriptNote
+  const rules = node.formulaRules ?? node.comment?.rules
+  const hint = node.comment?.selectSegments
+  const supplement = node.comment && { ...node.comment, rules: undefined, selectSegments: [] }
   return (
-    <Card data-detail-card className={card} data-condition-basis>
-      <h3 className="font-semibold text-[var(--accent-sky-deep)]">{m.ui_detail_basis({}, locale)}</h3>
-      {node.conditionRef && conditionSource(props, node, node.conditionRef)}
-      {req?.kind === 'orbs' && <p>{m.ui_light_orbs({}, locale)} {'minimum' in req ? '≥ ' + req.minimum
-        : 'maximum' in req ? '≤ ' + req.maximum : '= ' + req.exact}</p>}
-      {node.formulaRules && <ConditionRules rules={node.formulaRules} lang={lang} spoilerShield={spoilerShield} />}
-      {!hasRules && !node.formulaRules && !req && category && <p>{category({}, locale)}</p>}
-      {node.comment && <CommentBody headerEvents comment={node.comment} lang={lang} spoilerShield={spoilerShield} />}
-      <MenuList {...props} />
-      {script && <p className="script-note whitespace-pre-line">{script}</p>}
-    </Card>
+    <>
+      <Card data-detail-card className={card} data-condition-basis>
+        <h3 className="font-semibold text-[var(--accent-sky-deep)]">{m.ui_detail_basis({}, locale)}</h3>
+        {node.conditionRef && conditionSource(props, node, node.conditionRef)}
+        {req?.kind === 'orbs' && <p>{m.ui_light_orbs({}, locale)} {'minimum' in req ? '≥ ' + req.minimum
+          : 'maximum' in req ? '≤ ' + req.maximum : '= ' + req.exact}</p>}
+        {!rules && !hint?.length && !req && category && <p>{category({}, locale)}</p>}
+        {rules && <ConditionRules rules={rules} lang={lang} spoilerShield={spoilerShield} />}
+        {hint && <ChoiceHint segments={hint} lang={lang} spoilerShield={spoilerShield} />}
+        <MenuList {...props} />
+      </Card>
+      <Notes {...props} node={{ ...node, comment: supplement }} />
+    </>
   )
 }
 

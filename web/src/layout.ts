@@ -229,7 +229,7 @@ export function defaultCardContent(node: GraphNode): CardContent {
     title: node.text ?? '',
     badges: node.routeBadges.map(({ effect, label }) => ({ kind: effect, label: label || effect })),
     actions: [
-      ...(node.comment ? ['注 ' + node.comment.number] : []),
+      ...(node.comment ? ['注'] : []),
       ...(isDateExit ? [] : (node.jumps ?? []).map((jump) => jump.target.sectionId)),
     ],
   }

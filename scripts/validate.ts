@@ -9,7 +9,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { createHash } from 'node:crypto'
 import type { Manifest, NeutralComment, NeutralNode, NeutralSection } from '../web/src/types.ts'
-import { schemas, checkNodeSchema, checkCommentNumbers, checkCommentTemplates, validCommentTarget, checkConditionFormula, checkManualRequiredFields, checkMenuBranch, checkRouteRequiredFields, checkSectionRouteBadges } from './validate-fields.ts'
+import { schemas, checkNodeSchema, checkCommentTemplates, validCommentTarget, checkConditionFormula, checkManualRequiredFields, checkMenuBranch, checkRouteRequiredFields, checkSectionRouteBadges } from './validate-fields.ts'
 
 interface ValidateJump {
   target?: { sectionId: string; nodeId: string }
@@ -193,7 +193,6 @@ const nodeIndex = new Map<string, { sectionId: string; node: NeutralNode }>() //
 for (const [sectionId, section] of sections) {
   check(section.route === sectionId.split('/')[0], 'route/section mismatch ' + sectionId)
   checkSectionRouteBadges(section, check)
-  checkCommentNumbers(section.nodes, check)
 
   const local = new Map<string, NeutralNode>()
   for (const node of section.nodes || []) {

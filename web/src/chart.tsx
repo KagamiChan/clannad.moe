@@ -201,7 +201,7 @@ export function Chart({
       )
       const actions = [
         ...(showComment && node.comment
-          ? [m.ui_note_short({}, { locale: lang }) + ' ' + node.comment.number]
+          ? [m.ui_note_short({}, { locale: lang })]
           : []),
         ...(node.conditionRef && conditionRefLabel ? [conditionRefLabel(node.conditionRef)] : []),
         ...(isDateExit ? [] : (node.jumps ?? []).map((jump) => jumpLabel(jump))),
@@ -524,7 +524,7 @@ export function Chart({
                     label: badgeLabel(badge.key, badge.label),
                   }))}
                   events={nodeEvents.get(node.id)}
-                  commentNumber={showComment ? node.comment?.number : undefined}
+                  hasComment={showComment}
                   sourceLink={
                     node.conditionRef && onConditionRef && conditionRefLabel
                       ? {

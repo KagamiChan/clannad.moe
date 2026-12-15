@@ -1,25 +1,38 @@
 import type { LangKey } from './language.ts'
-import type { ChoiceRef, CommentSelectSegment, ConditionFormula, GraphNode } from './types.ts'
+import type { ChoiceRef, CommentSelectSegment, ConditionFormula, GraphNode, NeutralSection } from './types.ts'
 
 const copy = {
   zh: {
     and: ' 且 ', or: ' 或 ', skipped: '（选其他项或未触发均满足）',
     exclude: '未选 ', observed: '已发生 ', absent: '未发生 ',
-    any: '满足以上任一条件选「是」，均不满足选「否」。',
-    all: '同时满足以上全部条件选「是」，缺一选「否」。',
+    any: (yes: string, no: string) => `满足以上任一条件 → 进入「${yes}」，均不满足 → 进入「${no}」。`,
+    all: (yes: string, no: string) => `同时满足以上全部条件 → 进入「${yes}」，缺一 → 进入「${no}」。`,
   },
   en: {
     and: ' and ', or: ' or ', skipped: ' (another option or skipped menu)',
     exclude: 'Did not choose ', observed: 'Occurred: ', absent: 'Did not occur: ',
-    any: 'Choose Yes if any condition above is met. Otherwise choose No.',
-    all: 'Choose Yes if all conditions above are met. Otherwise choose No.',
+    any: (yes: string, no: string) => `If any condition above is met, follow “${yes}”; otherwise follow “${no}”.`,
+    all: (yes: string, no: string) => `If all conditions above are met, follow “${yes}”; otherwise follow “${no}”.`,
   },
   ja: {
     and: ' かつ ', or: ' または ', skipped: 'を選んでいない（別の選択または未発生）',
     exclude: '', observed: '発生済み：', absent: '未発生：',
-    any: '上記のいずれかを満たせば「はい」、どれも満たさなければ「いいえ」。',
-    all: '上記をすべて満たせば「はい」、1つでも欠ければ「いいえ」。',
+    any: (yes: string, no: string) => `上記のいずれかを満たせば「${yes}」、満たさなければ「${no}」へ進みます。`,
+    all: (yes: string, no: string) => `上記をすべて満たせば「${yes}」、1つでも欠ければ「${no}」へ進みます。`,
   },
+}
+
+export function formulaBranches(section: NeutralSection, id: string) {
+  const targets = new Set(section.edges.filter(edge => edge.from === id).map(edge => edge.to))
+  const children = section.nodes.filter(node => targets.has(node.id))
+  function branch(value: boolean) {
+    const matches = children.filter(node => node.scriptPoints?.some(point => point.branch === value))
+    if (matches.length !== 1) throw Error(`Expected one ${value} branch for ${id}`)
+    return matches[0]
+  }
+  const yes = branch(true), no = branch(false)
+  if (yes === no) throw Error('Conflicting branches for ' + id)
+  return { yes, no }
 }
 
 export function formulaRefs(formula: ConditionFormula): ChoiceRef[] {
@@ -50,6 +63,7 @@ export function formatConditionFormula(
   lang: LangKey,
   index: ReadonlyMap<string, { text: string; parentId?: string }>,
   core: Readonly<Record<string, string>>,
+  { trueBranch, falseBranch }: { trueBranch: string; falseBranch: string },
 ): Rules {
   const labels = copy[lang]
   function link(ref: ChoiceRef, color: 'blue' | 'red'): Segment {
@@ -96,6 +110,6 @@ export function formatConditionFormula(
     kind: root.kind === 'any' ? 'case' : 'negative' in item && item.negative ? 'exclude' : 'require',
     segments: render(item),
   }))
-  rows.push({ kind: 'outcome', segments: [text(root.kind === 'any' ? labels.any : labels.all)] })
+  rows.push({ kind: 'outcome', segments: [text((root.kind === 'any' ? labels.any : labels.all)(trueBranch, falseBranch))] })
   return rows
 }

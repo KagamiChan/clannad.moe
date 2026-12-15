@@ -280,7 +280,7 @@ function buildChapter(
       const notes = [...(node.asideNotes ?? []), c?.summary].filter((text): text is string => !!text).map(plain)
       const groups = groupsFor(node)
       const rules = { require: m.ui_require, exclude: m.ui_exclude, case: m.ui_case, checklist: m.ui_checklist, outcome: m.ui_outcome }
-      for (const rule of c?.rules ?? []) {
+      for (const rule of node.formulaRules ?? c?.rules ?? []) {
         const parts = commentParts(rule.segments)
         if (rule.date) parts.unshift({ text: rule.date + ' · ' })
         const last = groups.at(-1)
@@ -298,8 +298,7 @@ function buildChapter(
       if (scriptNote) groups.push({ kind: 'scriptNote', label: m.ui_script_note({}, locale), items: [item(scriptNote)] })
       const kind = node.jumps.some(jump => jump.kind === 'menuReturn') ? m.ui_chapter_return({}, locale)
         : kindLabel(lang, kindById.get(node.id)!)
-      const label = c?.number ? kind + ' · ' + m.ui_note_label({ number: c.number }, locale) : kind
-      return { id: node.id, title: qualify(node.id, node.text), kind: label, notes, groups }
+      return { id: node.id, title: qualify(node.id, node.text), kind, notes, groups }
     }),
   }
 }

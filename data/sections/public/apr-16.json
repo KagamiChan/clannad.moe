@@ -383,7 +383,6 @@
       "routeBadges": [],
       "asideNoteIds": [],
       "comment": {
-        "number": "1",
         "summaryId": "node.apr16_0200.comment.summary",
         "cautionId": "node.apr16_0200.comment.caution",
         "eventNoteId": "node.apr16_0200.comment.eventNote",
@@ -595,7 +594,6 @@
       "routeBadges": [],
       "asideNoteIds": [],
       "comment": {
-        "number": "2",
         "summaryId": "node.apr16_0290.comment.summary",
         "cautionId": "node.apr16_0290.comment.caution",
         "eventNoteId": "node.apr16_0290.comment.eventNote",
@@ -913,7 +911,6 @@
       "routeBadges": [],
       "asideNoteIds": [],
       "comment": {
-        "number": "3",
         "summaryId": "node.apr16_0410.comment.summary",
         "cautionId": "node.apr16_0410.comment.caution",
         "eventNoteId": "node.apr16_0410.comment.eventNote",

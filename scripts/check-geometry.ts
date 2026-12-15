@@ -304,7 +304,7 @@ function cardContent(section: Section, values: Record<string, string>): (node: G
     return {
       hasIcon: true, title: node.text, badges,
       actions: [
-        ...(note ? [values.ui_note_short + ' ' + node.comment!.number] : []),
+        ...(note ? [values.ui_note_short] : []),
         ...(node.conditionRef ? [values.ui_condition_source_short] : []),
         ...(node.dateRole === 'exit' ? [] : node.jumps.map(jump => jump.target.sectionId)),
       ],

@@ -20,6 +20,8 @@ This document defines the active conventions and architectural priorities for th
 
 - Follow [the node schema](docs/node-schema.md) for chart cards, detail drawers and search. Use the strict Zod contracts, six semantic types, classifier and visual mapping in `web/src/node-schema.ts`. Keep the exhaustive per-type drawer components and shared visual primitives. Never patch individual node IDs or rebuild classification with scattered JSX conditions.
 - Keep prose off flowchart cards. Aside notes and comment text belong in the drawer, chapter reading and search. Keep card measurements in sync with rendered slots. Maintain both card and drawer Storybook matrices and the SideSheet history states. Run the schema, browser, geometry and full chart regressions for surface changes.
+- Never number comments in data, presentation or accessible labels. Keep the drawer eyebrow to type and chapter. Put distinct note titles on their Note section and lead with the actionable outcome. In Condition basis, show checks before the automatic result and resolve both localized branch names from script evidence.
+- Use real localized nodes in the card, drawer and SideSheet stories. Keep full corpus-derived coverage of all six types, drawer capabilities, visual kinds and card slots in `scripts/regressions.test.ts`. Add real examples whenever a new variant appears.
 
 ## Proof & Code Discipline
 

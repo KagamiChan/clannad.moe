@@ -132,7 +132,7 @@ try {
         await page.evaluate(() => document.fonts?.ready)
         await page.waitForTimeout(100)
 
-        const check = (await page.evaluate(({ menuOrders }) => {
+        const check = (await page.evaluate(({ menuOrders, noteLabel }) => {
           const canvas = document.querySelector('.canvas')
           if (!canvas) return { error: 'no canvas' }
           function excessHeight(card: HTMLElement) {
@@ -153,7 +153,7 @@ try {
             events: element.querySelectorAll('.node-event').length,
             summary: !!element.querySelector('.event-count'),
             layer: Number(element.getAttribute('data-layer')),
-            note: element.querySelector('.comment')?.textContent?.match(/\d+/)?.[0],
+            note: element.querySelector('.comment')?.textContent,
             component: Number(element.getAttribute('data-component')),
             scrollHeight: element.scrollHeight,
             clientHeight: element.clientHeight,
@@ -286,9 +286,8 @@ try {
             }
           }
 
-          const notes = cards.filter(card => card.note).sort((a, b) => a.y - b.y || a.x - b.x)
-          for (const [index, card] of notes.entries()) {
-            if (Number(card.note) !== index + 1) issues.push({ kind: 'note-order', detail: card.id + ' note ' + card.note })
+          for (const card of cards) {
+            if (card.note !== undefined && card.note !== noteLabel) issues.push({ kind: 'note-label', detail: card.id + ' note ' + card.note })
           }
           const layerKeys = new Set(cards.map(card => card.component + ':' + card.layer))
           for (const menu of menuOrders) {
@@ -333,7 +332,7 @@ try {
             layerCount: layerKeys.size,
             issues,
           }
-        }, { menuOrders })) as ChartCheckResult
+        }, { menuOrders, noteLabel: lang === 'en' ? 'Note' : '注' })) as ChartCheckResult
 
         if (check.error) fail(section, lang, viewport.name, 'dom', check.error)
         for (const issue of check.issues || [])

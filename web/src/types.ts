@@ -56,7 +56,6 @@ export type GraphNode = {
   includesSkipped?: boolean
   terminal?: boolean
   comment?: {
-    number: string
     title: string
     summary: string
     caution: string
@@ -99,7 +98,6 @@ export type Section = {
 
 // Stored graph nodes refer to text in the matching section locale.
 export type NeutralComment = {
-  number: string
   titleId?: string
   summaryId: string
   cautionId: string

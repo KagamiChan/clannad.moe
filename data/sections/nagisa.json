@@ -55,7 +55,6 @@
       "routeBadges": [],
       "asideNoteIds": [],
       "comment": {
-        "number": "1",
         "summaryId": "node.nagisa_0020.comment.summary",
         "cautionId": "node.nagisa_0020.comment.caution",
         "eventNoteId": "node.nagisa_0020.comment.eventNote",
@@ -131,7 +130,6 @@
       "routeBadges": [],
       "asideNoteIds": [],
       "comment": {
-        "number": "2",
         "summaryId": "node.nagisa_0050.comment.summary",
         "cautionId": "node.nagisa_0050.comment.caution",
         "eventNoteId": "node.nagisa_0050.comment.eventNote",
@@ -305,7 +303,6 @@
       "routeBadges": [],
       "asideNoteIds": [],
       "comment": {
-        "number": "3",
         "summaryId": "node.nagisa_0110.comment.summary",
         "cautionId": "node.nagisa_0110.comment.caution",
         "eventNoteId": "node.nagisa_0110.comment.eventNote",
@@ -503,7 +500,6 @@
       "routeBadges": [],
       "asideNoteIds": [],
       "comment": {
-        "number": "4",
         "summaryId": "node.nagisa_0180.comment.summary",
         "cautionId": "node.nagisa_0180.comment.caution",
         "eventNoteId": "node.nagisa_0180.comment.eventNote",
@@ -688,7 +684,6 @@
       "routeBadges": [],
       "asideNoteIds": [],
       "comment": {
-        "number": "5",
         "titleId": "node.nagisa_0290.comment.title",
         "summaryId": "node.nagisa_0290.comment.summary",
         "cautionId": "node.nagisa_0290.comment.caution",
@@ -886,7 +881,6 @@
       "routeBadges": [],
       "asideNoteIds": [],
       "comment": {
-        "number": "6",
         "summaryId": "node.nagisa_0980.comment.summary",
         "cautionId": "node.nagisa_0980.comment.caution",
         "eventNoteId": "node.nagisa_0980.comment.eventNote",
@@ -1030,7 +1024,6 @@
       "routeBadges": [],
       "asideNoteIds": [],
       "comment": {
-        "number": "7",
         "summaryId": "node.nagisa_1010.comment.summary",
         "cautionId": "node.nagisa_1010.comment.caution",
         "eventNoteId": "node.nagisa_1010.comment.eventNote",
@@ -1325,7 +1318,6 @@
       "routeBadges": [],
       "asideNoteIds": [],
       "comment": {
-        "number": "8",
         "summaryId": "node.nagisa_1130.comment.summary",
         "cautionId": "node.nagisa_1130.comment.caution",
         "eventNoteId": "node.nagisa_1130.comment.eventNote",
@@ -1779,7 +1771,6 @@
       "routeBadges": [],
       "asideNoteIds": [],
       "comment": {
-        "number": "9",
         "summaryId": "node.nagisa_1270.comment.summary",
         "cautionId": "node.nagisa_1270.comment.caution",
         "eventNoteId": "node.nagisa_1270.comment.eventNote",
@@ -1925,7 +1916,6 @@
       "routeBadges": [],
       "asideNoteIds": [],
       "comment": {
-        "number": "10",
         "summaryId": "node.nagisa_1320.comment.summary",
         "cautionId": "node.nagisa_1320.comment.caution",
         "eventNoteId": "node.nagisa_1320.comment.eventNote",
@@ -1981,7 +1971,6 @@
       "routeBadges": [],
       "asideNoteIds": [],
       "comment": {
-        "number": "11",
         "summaryId": "node.nagisa_1330.comment.summary",
         "cautionId": "node.nagisa_1330.comment.caution",
         "eventNoteId": "node.nagisa_1330.comment.eventNote",
@@ -2085,7 +2074,6 @@
       "routeBadges": [],
       "asideNoteIds": [],
       "comment": {
-        "number": "12",
         "summaryId": "node.nagisa_1360.comment.summary",
         "cautionId": "node.nagisa_1360.comment.caution",
         "eventNoteId": "node.nagisa_1360.comment.eventNote",
@@ -2288,7 +2276,6 @@
       "routeBadges": [],
       "asideNoteIds": [],
       "comment": {
-        "number": "13",
         "summaryId": "node.nagisa_1600.comment.summary",
         "cautionId": "node.nagisa_1600.comment.caution",
         "eventNoteId": "node.nagisa_1600.comment.eventNote",
@@ -2679,7 +2666,6 @@
       "routeBadges": [],
       "asideNoteIds": [],
       "comment": {
-        "number": "14",
         "summaryId": "node.nagisa_1660.comment.summary",
         "cautionId": "node.nagisa_1660.comment.caution",
         "eventNoteId": "node.nagisa_1660.comment.eventNote",
@@ -3053,7 +3039,6 @@
       "routeBadges": [],
       "asideNoteIds": [],
       "comment": {
-        "number": "15",
         "summaryId": "node.nagisa_1780.comment.summary",
         "cautionId": "node.nagisa_1780.comment.caution",
         "eventNoteId": "node.nagisa_1780.comment.eventNote",
@@ -3471,7 +3456,6 @@
       "routeBadges": [],
       "asideNoteIds": [],
       "comment": {
-        "number": "16",
         "titleId": "node.nagisa_0300.comment.title",
         "summaryId": "node.nagisa_0300.comment.summary",
         "cautionId": "node.nagisa_0300.comment.caution",
@@ -3669,7 +3653,6 @@
       "routeBadges": [],
       "asideNoteIds": [],
       "comment": {
-        "number": "17",
         "summaryId": "node.nagisa_0390.comment.summary",
         "cautionId": "node.nagisa_0390.comment.caution",
         "eventNoteId": "node.nagisa_0390.comment.eventNote",
@@ -3883,7 +3866,6 @@
       "routeBadges": [],
       "asideNoteIds": [],
       "comment": {
-        "number": "18",
         "summaryId": "node.nagisa_0450.comment.summary",
         "cautionId": "node.nagisa_0450.comment.caution",
         "eventNoteId": "node.nagisa_0450.comment.eventNote",
@@ -4059,7 +4041,6 @@
       "routeBadges": [],
       "asideNoteIds": [],
       "comment": {
-        "number": "19",
         "summaryId": "node.nagisa_0530.comment.summary",
         "cautionId": "node.nagisa_0530.comment.caution",
         "eventNoteId": "node.nagisa_0530.comment.eventNote",
@@ -4398,7 +4379,6 @@
         }
       ],
       "comment": {
-        "number": "20",
         "summaryId": "node.nagisa_0680.comment.summary",
         "cautionId": "node.nagisa_0680.comment.caution",
         "eventNoteId": "node.nagisa_0680.comment.eventNote",
@@ -4668,7 +4648,6 @@
         }
       ],
       "comment": {
-        "number": "21",
         "summaryId": "node.nagisa_0790.comment.summary",
         "cautionId": "node.nagisa_0790.comment.caution",
         "eventNoteId": "node.nagisa_0790.comment.eventNote",
@@ -4779,7 +4758,6 @@
       "routeBadges": [],
       "asideNoteIds": [],
       "comment": {
-        "number": "22",
         "summaryId": "node.nagisa_0830.comment.summary",
         "cautionId": "node.nagisa_0830.comment.caution",
         "eventNoteId": "node.nagisa_0830.comment.eventNote",
@@ -5046,7 +5024,6 @@
         }
       ],
       "comment": {
-        "number": "23",
         "summaryId": "node.nagisa_0940.comment.summary",
         "cautionId": "node.nagisa_0940.comment.caution",
         "eventNoteId": "node.nagisa_0940.comment.eventNote",

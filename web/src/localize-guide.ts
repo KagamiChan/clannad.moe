@@ -1,5 +1,5 @@
 import type { LangKey } from './language.ts'
-import { formatConditionFormula } from './condition-formula.ts'
+import { formulaBranches, formatConditionFormula } from './condition-formula.ts'
 import { boundMenus, type BoundMenu, type MenuTable } from './menu-table.ts'
 import type { CommentSelectRef, GraphNode, NeutralComment, NeutralSection, Section } from './types.ts'
 import { resolveChoiceLabel, resolveChoiceRefText, resolveCommentTitle, resolveNodeLabel } from './choice-ref.ts'
@@ -105,7 +105,6 @@ export function localizeComment(
   values: Record<string, string>,
   context: CommentContext = {},
   nodeText = '',
-  formula?: GraphNode['conditionFormula'],
 ): GraphNode['comment'] {
   if (!comment) return undefined
   const refs = comment.selectRefs ?? []
@@ -118,17 +117,14 @@ export function localizeComment(
   }
   const caution = text(values, comment.cautionId)
   return {
-    number: comment.number,
     title: resolveCommentTitle(values, comment, nodeText),
     summary: text(values, comment.summaryId),
     caution,
     cautionSegments: optionalSegments(caution),
     selectSegments: comment.selectId ? parseSelectTemplate(text(values, comment.selectId), refs, resolve) : [],
-    rules: formula && context.lang && context.nodeIndex
-      ? formatConditionFormula(formula, context.lang, context.nodeIndex, context.core ?? {})
-      : comment.rules?.map(({ kind, date, textId }) => ({
-          kind, date, segments: parseSelectTemplate(text(values, textId), refs, resolve),
-        })),
+    rules: comment.rules?.map(({ kind, date, textId }) => ({
+      kind, date, segments: parseSelectTemplate(text(values, textId), refs, resolve),
+    })),
     events: comment.events,
     ...eventNote(comment.eventNoteId),
     optionGroups: comment.optionGroups.map((group) => ({
@@ -166,10 +162,16 @@ export function localizeSection(
       const nodeText = node.choiceRef
         ? (context.nodeIndex ? (resolveChoiceRefText(context.nodeIndex, node) ?? '') : '')
         : text(values, node.textId)
+      let formulaRules: GraphNode['formulaRules']
+      if (node.conditionFormula && context.lang && context.nodeIndex) {
+        const { yes, no } = formulaBranches(section, node.id)
+        formulaRules = formatConditionFormula(node.conditionFormula, context.lang, context.nodeIndex, core, {
+          trueBranch: text(values, yes.textId), falseBranch: text(values, no.textId),
+        })
+      }
       return {
         ...node,
-        formulaRules: !node.comment && node.conditionFormula && context.lang && context.nodeIndex
-          ? formatConditionFormula(node.conditionFormula, context.lang, context.nodeIndex, core) : undefined,
+        formulaRules,
         conditionSourceIsChoice: node.conditionRef && context.choiceSources?.has(node.conditionRef.nodeId),
         optionStyle: node.kind === 'option' && context.choices
           ? optionStyle(section, node.id, context.choices) : undefined,
@@ -181,7 +183,7 @@ export function localizeSection(
           key: badge.key,
           label: text(core, 'badge.' + badge.key + '.label'),
         })),
-        comment: localizeComment(node.comment, values, context, nodeText, node.conditionFormula),
+        comment: localizeComment(node.comment, values, context, nodeText),
       }
     }),
     edges: section.edges,

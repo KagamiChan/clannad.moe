@@ -10,7 +10,7 @@ export function nodeSchemas(zod: typeof z) {
   const color = z.enum(['red', 'blue'])
   const flags = z.array(z.boolean()).length(8)
   const comment = z.strictObject({
-    number: id, titleId: id.optional(), summaryId: id, cautionId: id, eventNoteId: id,
+    titleId: id.optional(), summaryId: id, cautionId: id, eventNoteId: id,
     selectId: id.optional(), events: flags,
     selectRefs: z.array(z.discriminatedUnion('kind', [
       ref.extend({ kind: z.literal('node'), color }),
