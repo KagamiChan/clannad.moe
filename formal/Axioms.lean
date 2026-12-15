@@ -15,6 +15,7 @@ open Lean Elab Command in
 run_cmd do
   let env ← getEnv
   let roots := [
+    ``Clannad.Verify.checkFormulaWitness_sound,
     ``Clannad.replayVisits_sound,
     ``Steam.Diagram.check_sound,
     ``Steam.Opportunities.certified_iff,

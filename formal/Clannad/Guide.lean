@@ -8,6 +8,27 @@ structure Ref where
   nodeId : String
   deriving FromJson, Repr, Inhabited
 
+inductive ConditionFormula where
+  | picked (ref : Ref)
+  | observed (ref : Ref)
+  | not (expr : ConditionFormula)
+  | all (items : Array ConditionFormula)
+  | any (items : Array ConditionFormula)
+  deriving Repr, Inhabited
+
+private partial def parseFormula (j : Json) : Except String ConditionFormula := do
+  match ← j.getObjValAs? String "kind" with
+  | "picked" => return .picked (← j.getObjValAs? Ref "ref")
+  | "observed" => return .observed (← j.getObjValAs? Ref "ref")
+  | "not" => return .not (← parseFormula (← j.getObjVal? "expr"))
+  | k =>
+    unless k == "all" || k == "any" do throw s!"unknown conditionFormula kind {k}"
+    let items ← (← j.getObjValAs? (Array Json) "items").mapM parseFormula
+    if items.isEmpty then throw s!"empty conditionFormula {k}"
+    return if k == "all" then .all items else .any items
+
+instance : FromJson ConditionFormula := ⟨parseFormula⟩
+
 inductive JumpKind where
   | transition | retry | menuReturn
   deriving FromJson, Repr, Inhabited, DecidableEq
@@ -107,6 +128,7 @@ structure Node where
   dateRole : Option String := none
   includesSkipped : Option Bool := none
   conditionRef : Option Ref := none
+  conditionFormula : Option ConditionFormula := none
   conditionBasis : Option ConditionBasis := none
   choiceRef : Option Ref := none
   terminal : Option Bool := none

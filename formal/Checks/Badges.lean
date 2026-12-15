@@ -37,7 +37,8 @@ def badgeTests (sections : Array Guide.Section) (table : Guide.Menus) (db : Corp
   let tasks := sections.flatMap (badgeTasks program c)
   let proved ← replayProofs program tasks db
   let rows := sections.flatMap (badgeFindings · proved)
-  unless rows.size == 325 && rows.all (·.status == "PASS") do
+  unless rows.size == 326 && proved.contains ("badge","apr18_0340:exit:fuko") &&
+      rows.all (·.status == "PASS") do
     throw (IO.userError s!"unexpected badge results: {(rows.filter (·.status != "PASS")).map (·.id)}")
   -- Keep the exact fork and tape, but require the opposite branch at seen4420:485.
   let witness ← IO.ofExcept (extract db program proved[("badge","apr20_0150:exit:yukine")]!)

@@ -1066,7 +1066,13 @@
         "box": 0,
         "line": 0
       },
-      "routeBadges": [],
+      "routeBadges": [
+        {
+          "side": "right",
+          "effect": "exit",
+          "key": "fuko"
+        }
+      ],
       "asideNoteIds": []
     },
     {

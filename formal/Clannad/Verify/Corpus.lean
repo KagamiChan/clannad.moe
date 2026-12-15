@@ -42,7 +42,25 @@ structure Tag where
 
 abbrev CardTags := Std.HashMap Cursor (Array Tag)
 
+structure FormulaEvents where
+  picked : Std.HashSet String := {}
+  observed : Std.HashSet String := {}
+  deriving Inhabited
+
+def FormulaEvents.record (events : FormulaEvents) (card : CardSite) : FormulaEvents :=
+  { observed := events.observed.insert card.id
+    picked := if card.site.action matches some (.choose _) then events.picked.insert card.id
+              else events.picked }
+
+def formulaRefs : Guide.ConditionFormula → List (Guide.Ref × Bool)
+  | .picked r => [(r,true)]
+  | .observed r => [(r,false)]
+  | .not e => formulaRefs e
+  | .all xs | .any xs => xs.attach.toList.flatMap fun x => have := Array.sizeOf_lt_of_mem x.property; formulaRefs x.val
+
 structure Tags where
+  formulaArms : Std.HashSet String := {}
+  formulaAtoms : Std.HashSet String := {}
   sites : CardTags := {}
   ordered : CardTags := {}
   pcs : Std.HashMap Nat (Array Nat) := {}
@@ -72,10 +90,16 @@ def Tags.record (idx : Tags) (p : Program) (mem : Choices) (s : State) (a : Acti
   if (a matches .choose _) && !s.cursor.any idx.historySites.contains then mem else recordChoice p mem s a
 
 def tags (p : Program) (book : Array Guide.Section) (c : Catalog) : Tags := Id.run do
+  let mut formulaArms : Std.HashSet String := {}
+  let mut formulaAtoms : Std.HashSet String := {}
   let mut index : CardTags := {}
   let mut historySites : Std.HashSet Cursor := {}
   for (_,ch) in c.chapters do
     for n in ch.nodes do
+      if let some f := n.conditionFormula then
+        for (r,_) in formulaRefs f do formulaAtoms := formulaAtoms.insert r.nodeId
+        for e in ch.edges do
+          if e.fromId == n.id then formulaArms := formulaArms.insert e.to
       for pos in nodeHistorySites c n do
         historySites := historySites.insert pos
       let some ref := n.conditionRef | continue
@@ -96,7 +120,7 @@ def tags (p : Program) (book : Array Guide.Section) (c : Catalog) : Tags := Id.r
       for o in c.goals[n.id]?.getD #[] do
         index := index.insert o.cursor ((index[o.cursor]?.getD #[]).push
           ⟨ch.sectionId,mappedSite c n o,dests⟩)
-  return ({historySites} : Tags).withSites index
+  return ({historySites,formulaArms,formulaAtoms} : Tags).withSites index
 
 structure Hit where
   start : Nat
@@ -262,7 +286,15 @@ private def reachedPostMenu (pend : PendingOutcome) (pos : Cursor)
     | some i => i.op != .ret && i.op != .returnmenu
     | none => false
 
+structure FormulaHit where
+  hit : Hit
+  cursor : Cursor
+  branch : Bool
+  events : FormulaEvents
+  deriving Inhabited
+
 structure Corpus where
+  formulaHits : Std.HashMap String (Array FormulaHit) := {}
   features : Array (Std.HashSet TraceFeature) := #[]
   newPoints : Array (Cursor × Checkpoint) := #[]
   traces : Array Trace := #[]
@@ -308,6 +340,7 @@ def Corpus.indexTrace (db : Corpus) (p : Program) (byPC : Tags) (tape : Trace)
   let mut departures : Std.HashMap String (List (String × Nat × Nat)) := {}
   let mut last : Std.HashMap String (Array String × Nat) := {}
   let mut current : Path := {state := {names := tape.names}}
+  let mut events : FormulaEvents := {}
   let mut mem : Choices := {}
   let mut features : Std.HashSet TraceFeature := {}
   let mut previous : Std.HashMap String String := {}
@@ -319,6 +352,7 @@ def Corpus.indexTrace (db : Corpus) (p : Program) (byPC : Tags) (tape : Trace)
     while remaining > 0 do
       let s := current.state
       if a matches .enter _ then
+        events := {}
         last := {}
         previous := {}
         departures := {}
@@ -356,7 +390,15 @@ def Corpus.indexTrace (db : Corpus) (p : Program) (byPC : Tags) (tape : Trace)
             previous := previous.insert tag.sectionId tag.card.id
         if !cards.isEmpty then
           let hits := cards.filter (fun t => t.card.matches s a mem)
+          -- Take the strict prefix before any simultaneous card. State-based
+          -- checkpoint deduplication must never discard a formula occurrence.
           for t in hits do
+            if byPC.formulaArms.contains t.card.id then
+              if let some (_,branch) := t.card.site.branch then
+                let row : FormulaHit := ⟨⟨i,i+1,trace⟩,pos,branch,events⟩
+                db := {db with formulaHits := db.formulaHits.alter t.card.id fun hs => some ((hs.getD #[]).push row)}
+          for t in hits do
+            if byPC.formulaAtoms.contains t.card.id then events := events.record t.card
             if (t.card.site.action matches some (.choose _)) && !db.optionCards.contains t.card.id then
               db := {db with optionCards := db.optionCards.insert t.card.id ⟨i,i+1,trace⟩}
             for dst in t.destinations do
@@ -484,6 +526,7 @@ def Corpus.mergeTrace (db part : Corpus) : Corpus := Id.run do
       points := points.push (pos,point)
   let titles := part.titles.foldl (fun ts t => if ts.any (·.state == t.state) then ts else ts.push t) db.titles
   return {
+    formulaHits := part.formulaHits.fold (fun m k hs => m.insert k ((m[k]?.getD #[]) ++ hs)) db.formulaHits
     features := db.features ++ part.features
     traces := db.traces ++ part.traces
     newPoints := points
