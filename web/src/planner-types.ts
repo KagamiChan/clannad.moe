@@ -27,6 +27,8 @@ export type PlannerNode = {
   id: string
   section: number
   edges: PlannerEdge[]
+  sideTarget?: true
+  sideExit?: string
   menu?: true
   routeEffects?: string
   pick?: [menu: string, value: string]
