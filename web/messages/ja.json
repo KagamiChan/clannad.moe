@@ -111,6 +111,8 @@
   "ui_offline_working": "オフライン攻略を更新中…",
   "ui_offline_progress": "リソースを保存中：{completed} / {total}",
   "ui_offline_saved": "この言語の攻略をオフラインで使えます。",
+  "ui_offline_stale": "サイトの新しいバージョンがあります。ページを再読み込みして更新してからオフライン保存してください。",
+  "ui_offline_reload": "再読み込みして更新",
   "ui_offline_error": "オフライン攻略を更新できませんでした。再接続してお試しください。",
   "ui_offline_unavailable": "このブラウザではオフライン用にダウンロードできません。",
   "ui_progress": "プレイ記録",

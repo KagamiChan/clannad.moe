@@ -111,6 +111,8 @@
   "ui_offline_working": "正在更新离线攻略…",
   "ui_offline_progress": "正在保存资源：{completed} / {total}",
   "ui_offline_saved": "当前语言的攻略已可离线使用。",
+  "ui_offline_stale": "网站已发布新版本。请先刷新页面更新，再保存离线攻略。",
+  "ui_offline_reload": "刷新以更新",
   "ui_offline_error": "无法更新离线攻略。请重新联网后重试。",
   "ui_offline_unavailable": "此浏览器无法下载离线攻略。",
   "ui_progress": "攻略进度",

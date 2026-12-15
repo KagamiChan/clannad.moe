@@ -132,3 +132,79 @@ test('offline chapter lookup normalizes bookmarks and ignores evicted packs', as
   assert.equal(await vm.runInContext("availablePack('en')", context), null)
   assert.equal((await vm.runInContext('startOffline()', context)).status, 503)
 })
+
+function messageWorker(fetch?: (url: string) => Response) {
+  const saved = 'clannad-offline:new:guide:en:0'
+  const metadata = 'clannad-offline:metadata'
+  const record = Response.json({ version: 'new', slot: 0, savedAt: 42 })
+  const storage = new Map([
+    [metadata, new Map([['https://guide.test/_offline/en', record]])],
+    [saved, new Map([['https://guide.test/en', new Response('saved chapter')]])],
+  ])
+  let skips = 0
+  let message!: (event: unknown) => void
+  vm.runInNewContext(source, {
+    config: { ...config, guides: { en: { pages: ['/en'], markdown: [], assets: [] } } },
+    URL, fetch,
+    self: {
+      location: { origin: 'https://guide.test' },
+      skipWaiting: async () => { skips++ },
+      addEventListener(type: string, listener: typeof message) {
+        if (type === 'message') message = listener
+      },
+    },
+    caches: {
+      match: (url: string, { cacheName }: { cacheName: string }) => storage.get(cacheName)?.get(url)?.clone(),
+      has: (name: string) => storage.has(name),
+      delete: (name: string) => storage.delete(name),
+      open(name: string) {
+        const entries = storage.get(name) ?? new Map<string, Response>()
+        storage.set(name, entries)
+        return { put: (url: string, response: Response) => entries.set(url, response) }
+      },
+    },
+  })
+  return {
+    skips: () => skips,
+    async assertPackPreserved() {
+      assert.deepEqual([...storage.keys()], [metadata, saved])
+      assert.equal(storage.get(metadata)?.get('https://guide.test/_offline/en'), record)
+      assert.equal(await storage.get(saved)?.get('https://guide.test/en')?.text(), 'saved chapter')
+    },
+    async send(data: { type: string; lang?: string }) {
+      let task: Promise<void> | undefined
+      let reply: unknown
+      message({
+        data,
+        ports: [{ postMessage(value: unknown) { reply = structuredClone(value) }, close() {} }],
+        waitUntil(value: Promise<void>) { task = value },
+      })
+      assert.ok(task)
+      await task
+      return reply
+    },
+  }
+}
+
+for (const [status, contentType] of [[200, 'text/html'], [503, 'text/html'], [200, 'text/plain'], [0, 'offline']] as const) {
+  test(`offline save preserves the pack and distinguishes stale HTML from failures (${status} ${contentType})`, async () => {
+    const worker = messageWorker(url => {
+      if (!status) throw new Error('Offline')
+      const response = new Response('<script src="/assets/index-next.js"></script>', {
+        status, headers: { 'Content-Type': contentType },
+      })
+      return Object.defineProperty(response, 'url', { value: url })
+    })
+    const reply = await worker.send({ type: 'save', lang: 'en' })
+    const error = { type: 'error', lang: 'en', savedAt: 42 }
+    assert.deepEqual(reply, status === 200 && contentType === 'text/html' ? { ...error, reason: 'stale' } : error)
+    await worker.assertPackPreserved()
+  })
+}
+
+test('only explicit activation skips the waiting phase', async () => {
+  const worker = messageWorker()
+  assert.equal(worker.skips(), 0)
+  await worker.send({ type: 'activate' })
+  assert.equal(worker.skips(), 1)
+})

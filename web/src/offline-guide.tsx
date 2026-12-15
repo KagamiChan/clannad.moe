@@ -5,11 +5,11 @@ import { useEffect, useRef, useState } from 'react'
 import { Download } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { LANG_KEY, m, type Lang } from './i18n'
-import { activeOfflineWorker, contactOfflineWorker } from './offline-client'
+import { activateOfflineUpdate, activeOfflineWorker, checkOfflineUpdate, contactOfflineWorker } from './offline-client'
 
 type State = {
   savedAt: number | null
-  status: 'loading' | 'available' | 'busy' | 'error' | 'unavailable'
+  status: 'loading' | 'available' | 'busy' | 'stale' | 'error' | 'unavailable'
   progress?: { completed: number; total: number }
 }
 
@@ -20,19 +20,40 @@ export function OfflineGuide({ lang }: { lang: Lang }) {
 
 function OfflineStatus({ lang }: { lang: Lang }) {
   const [state, setState] = useState<State>({ status: 'loading', savedAt: null })
+  const [activating, setActivating] = useState(false)
   const worker = useRef<ServiceWorker>(null)
   const disconnect = useRef<() => void>(() => {})
   const locale = { locale: lang }
 
   function request(target: ServiceWorker, type: 'status' | 'save' | 'clear', language: Lang) {
     disconnect.current()
-    disconnect.current = contactOfflineWorker(target, type, LANG_KEY[language], response => {
+    let cancelled = false
+    const close = contactOfflineWorker(target, type, LANG_KEY[language], async response => {
       if (response.type === 'progress') {
         setState(old => ({ ...old, status: 'busy', progress: response }))
-      } else {
-        setState({ status: response.type === 'error' ? 'error' : 'available', savedAt: response.savedAt })
+        return
+      }
+      const { savedAt } = response
+      const failed = response.type === 'error'
+      if (response.reason === 'stale') {
+        setState({ status: navigator.onLine ? 'stale' : 'available', savedAt })
+        return
+      }
+      if (type === 'save' && failed) {
+        const update = navigator.onLine && await checkOfflineUpdate()
+        if (!cancelled) setState({ status: update && navigator.onLine ? 'stale' : 'error', savedAt })
+        return
+      }
+      setState({ status: failed ? 'error' : 'available', savedAt })
+      if (type !== 'save' && navigator.onLine && !cancelled) {
+        const update = await checkOfflineUpdate()
+        if (update && navigator.onLine && !cancelled) setState({ status: 'stale', savedAt })
       }
     })
+    disconnect.current = () => {
+      cancelled = true
+      close()
+    }
   }
 
   useEffect(() => {
@@ -55,11 +76,16 @@ function OfflineStatus({ lang }: { lang: Lang }) {
         if (current === generation) setState({ status: 'unavailable', savedAt: null })
       }
     }
+    const offline = () => {
+      setState(old => old.status === 'stale' ? { ...old, status: 'available' } : old)
+    }
     void connect()
+    window.addEventListener('offline', offline)
     window.addEventListener('online', connect)
     navigator.serviceWorker?.addEventListener('controllerchange', connect)
     return () => {
       generation++
+      window.removeEventListener('offline', offline)
       window.removeEventListener('online', connect)
       disconnect.current()
       navigator.serviceWorker?.removeEventListener('controllerchange', connect)
@@ -77,7 +103,13 @@ function OfflineStatus({ lang }: { lang: Lang }) {
     }
   }
 
-  const busy = state.status === 'busy' || state.status === 'loading'
+  async function reload() {
+    setActivating(true)
+    if (!await activateOfflineUpdate()) setActivating(false)
+  }
+
+  const busy = activating || state.status === 'busy' || state.status === 'loading'
+  const stale = state.status === 'stale'
   const copy = state.progress
     ? m.ui_offline_progress(state.progress, locale)
     : state.status === 'busy'
@@ -97,8 +129,8 @@ function OfflineStatus({ lang }: { lang: Lang }) {
           <Download size={15} aria-hidden="true" className="shrink-0 text-[var(--accent-sky)]" />
           {m.ui_offline_title({}, locale)}
         </CardTitle>
-        <Alert role="status" variant={state.status === 'error' ? 'destructive' : busy ? 'info' : state.savedAt ? 'success' : 'default'}>
-          <AlertDescription>{copy}</AlertDescription>
+        <Alert role="status" variant={state.status === 'error' ? 'destructive' : busy || stale ? 'info' : state.savedAt ? 'success' : 'default'}>
+          <AlertDescription>{stale ? m.ui_offline_stale({}, locale) : copy}</AlertDescription>
         </Alert>
         {state.progress && (
           <Progress aria-label={m.ui_offline_title({}, locale)} value={state.progress.completed} max={state.progress.total} />
@@ -106,9 +138,9 @@ function OfflineStatus({ lang }: { lang: Lang }) {
       </CardHeader>
       {state.status !== 'unavailable' && (
         <CardFooter>
-          <Button type="button" size="sm" variant="outline" disabled={busy} onClick={() => doAction('save')}
+          <Button type="button" size="sm" variant="outline" disabled={busy} onClick={stale ? reload : () => doAction('save')}
             className="h-auto min-h-8 max-w-full whitespace-normal text-left">
-            {state.savedAt ? m.ui_offline_refresh({}, locale) : m.ui_offline_save({}, locale)}
+            {stale ? m.ui_offline_reload({}, locale) : state.savedAt ? m.ui_offline_refresh({}, locale) : m.ui_offline_save({}, locale)}
           </Button>
           {state.savedAt && (
             <Button type="button" size="sm" variant="ghost" disabled={busy} onClick={() => doAction('clear')}

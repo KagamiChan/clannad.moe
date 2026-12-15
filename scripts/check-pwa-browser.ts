@@ -403,6 +403,59 @@ async function checkUpgrade(browser: Browser, url: string) {
     assert.equal((await fresh.reload())?.status(), 503, 'clearing an inherited pack removes its offline chapter')
     assert.equal((await fresh.goto(bookmark))?.status(), 200)
     await fresh.locator('.node.focused[data-node=fuuko_0090]').waitFor()
+    // A stalled update must not delay access to the saved pack.
+    await context.setOffline(false)
+    await fresh.evaluate(() => {
+      const update = ServiceWorkerRegistration.prototype.update
+      ServiceWorkerRegistration.prototype.update = function () {
+        ServiceWorkerRegistration.prototype.update = update
+        document.body.dataset.updateStarted = 'true'
+        return new Promise(() => {})
+      }
+    })
+    await openCompanionTab(fresh, 'progress')
+    await fresh.locator('body[data-update-started=true]').waitFor()
+    const available = fresh.locator('.offline-guide[data-saved=true][data-offline-state=available]')
+    await available.getByRole('button', { name: 'Clear offline cache' }).waitFor({ timeout: 2_000 })
+    await fresh.locator('.drawer .close').click()
+
+    // Roll back the deployment to exercise explicit activation without closing the tab.
+    upgrading = false
+    await fresh.evaluate(async () => (await navigator.serviceWorker.ready).update())
+    await waitForWorkerState(() => fresh.evaluate(async () => !!(await navigator.serviceWorker.ready).waiting),
+      'the rollback is waiting for user confirmation')
+    await openCompanionTab(fresh, 'progress')
+    const stale = fresh.locator('.offline-guide[data-saved=true][data-offline-state=stale]')
+    await stale.getByRole('button', { name: 'Clear offline cache' }).waitFor()
+    await context.setOffline(true)
+    await available.getByRole('button', { name: 'Refresh download' }).waitFor()
+    assert.ok(await available.getByRole('button', { name: 'Clear offline cache' }).isEnabled())
+    assert.equal(await fresh.getByRole('button', { name: 'Reload to update' }).count(), 0)
+    assert.ok(await fresh.evaluate(async () => !!(await navigator.serviceWorker.ready).waiting))
+    await context.setOffline(false)
+    await stale.waitFor()
+
+    // Ignore the first activation request. The button should recover for a retry.
+    await fresh.evaluate(() => {
+      const post = ServiceWorker.prototype.postMessage
+      ServiceWorker.prototype.postMessage = function (message, transfer) {
+        if (message.type === 'activate') {
+          ServiceWorker.prototype.postMessage = post
+          return
+        }
+        post.call(this, message, transfer as StructuredSerializeOptions)
+      }
+    })
+    const reload = stale.getByRole('button', { name: 'Reload to update' })
+    await reload.click()
+    await stale.locator('button:disabled').first().waitFor()
+    await Promise.all([
+      fresh.waitForEvent('load'),
+      reload.click({ timeout: 10_000 }),
+    ])
+    await openCompanionTab(fresh, 'progress')
+    await fresh.locator('.offline-guide[data-saved=true][data-offline-state=available]').waitFor()
+    assert.equal(await fresh.evaluate(name => caches.has(name), newCache), false)
     assert.deepEqual(errors, [])
   } finally {
     await context.close()

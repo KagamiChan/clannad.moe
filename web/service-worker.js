@@ -213,6 +213,8 @@ self.addEventListener('fetch', event => {
   }
 })
 
+const staleBuild = new Error('Guide HTML belongs to another build')
+
 async function saveGuide(lang, progress) {
   const guide = config.guides[lang]
   const previous = await readPack(lang)
@@ -237,15 +239,17 @@ async function saveGuide(lang, progress) {
           (previousName && await match(previousName, url)))
         const response = existing || await fetch(url, { cache: immutable.has(path) ? 'default' : 'reload' })
         if (!cacheable(response, url) ||
-          (kind === 'document' && !await isCurrentHtml(response.clone())) ||
+          (kind === 'document' && !isHtml(response)) ||
           (kind === 'markdown' && !/^text\/markdown\b/i.test(response.headers.get('content-type') ?? '')) ||
           (kind === 'asset' && path !== '/offline.html' && isHtml(response))) {
           throw new Error('Could not save ' + path)
         }
+        if (kind === 'document' && !await isCurrentHtml(response.clone())) throw staleBuild
         await cache.put(url, response)
         completed++
       }))
       progress(completed, tasks.length)
+      if (batch.some(result => result.status === 'rejected' && result.reason === staleBuild)) throw staleBuild
       if (batch.some(result => result.status === 'rejected')) throw new Error('Offline download incomplete')
     }
     saved = { version: config.version, slot, savedAt: Date.now() }
@@ -270,6 +274,10 @@ async function clearGuide(lang) {
 
 self.addEventListener('message', event => {
   const { type, lang, path, resources } = event.data ?? {}
+  if (type === 'activate') {
+    event.waitUntil(self.skipWaiting())
+    return
+  }
   if (!Object.hasOwn(config.guides, lang)) return
 
   if (type === 'visit') {
@@ -310,9 +318,11 @@ self.addEventListener('message', event => {
     try {
       const status = await (operation?.run ?? availablePack(lang))
       port.postMessage({ type: 'status', lang, savedAt: status?.savedAt ?? null })
-    } catch {
+    } catch (error) {
       const status = await availablePack(lang).catch(() => null)
-      port.postMessage({ type: 'error', lang, savedAt: status?.savedAt ?? null })
+      const reply = { type: 'error', lang, savedAt: status?.savedAt ?? null }
+      if (error === staleBuild) reply.reason = 'stale'
+      port.postMessage(reply)
     } finally {
       port.close()
       if (operations.get(lang) === operation) operations.delete(lang)
