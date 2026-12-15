@@ -161,7 +161,7 @@ function SearchPanel({ lang, spoilerShield, onJump }: Omit<Props, 'open' | 'onOp
       {!hasQuery && searcher ? (
         <p className="p-8 text-center text-sm text-muted-foreground">{m.ui_search_prompt({}, locale)}</p>
       ) : (
-        <div className="results min-h-0 overflow-y-auto overscroll-contain p-2" key={[query, kind, story, grouped].join('/')}>
+        <div tabIndex={0} className="results min-h-0 overflow-y-auto overscroll-contain p-2" key={[query, kind, story, grouped].join('/')}>
           {failed ? <Alert variant="destructive">{m.ui_search_index_error({}, locale)}</Alert> :
             !searcher ? (
               <div role="status" className="grid gap-3 p-2">

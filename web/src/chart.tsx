@@ -154,7 +154,13 @@ export function Chart({
   overlay?: PathOverlay
 }) {
   const keyboardHintId = useId()
-  const effectiveZoom = embedded ? 1 : zoom
+  const [fitZoom, setFitZoom] = useState<number | null>(null)
+  const effectiveZoom = embedded ? 1 : (fitZoom ?? zoom)
+  useLayoutEffect(() => setFitZoom(null), [data.sectionId])
+  useLayoutEffect(() => {
+    if (focus) setFitZoom(null)
+  }, [focus, focusSeq])
+
   const [hovered, setHovered] = useState('')
   const [view, setView] = useState({ x: 0, y: 0, width: 0, height: 0 })
   const pane = useRef<HTMLDivElement>(null)
@@ -267,14 +273,19 @@ export function Chart({
     return Math.max(0, bottomSheet.getBoundingClientRect().top - element.getBoundingClientRect().top)
   }, [bottomSheet])
 
-  function changeZoom(next: number) {
+  function anchorZoom(next: number) {
     const el = pane.current
-    if (!el || !layout || next === zoom) return
+    if (!el || !layout || next === effectiveZoom) return
     cancelFocus()
     zoomAnchor.current = {
-      x: (el.scrollLeft + el.clientWidth / 2 - canvasLeft(el, layout.width, zoom)) / zoom,
-      y: (el.scrollTop + visibleHeight(el) / 2 - CANVAS_TOP) / zoom,
+      x: (el.scrollLeft + el.clientWidth / 2 - canvasLeft(el, layout.width, effectiveZoom)) / effectiveZoom,
+      y: (el.scrollTop + visibleHeight(el) / 2 - CANVAS_TOP) / effectiveZoom,
     }
+  }
+
+  function changeZoom(next: number) {
+    anchorZoom(next)
+    setFitZoom(null)
     onZoomChange(next)
   }
 
@@ -291,12 +302,12 @@ export function Chart({
       if (!width || !height) return
       const x = anchor ? anchor.x : node!.x + node!.width / 2
       const y = anchor ? anchor.y : node!.y + node!.height / 2
-      const left = x * zoom + canvasLeft(el, layout.width, zoom) - width / 2
-      const top = y * zoom + CANVAS_TOP - height / 2
+      const left = x * effectiveZoom + canvasLeft(el, layout.width, effectiveZoom) - width / 2
+      const top = y * effectiveZoom + CANVAS_TOP - height / 2
       zoomAnchor.current = null
       if (request?.select && node &&
-          Math.abs(left - el.scrollLeft) + node.width * zoom / 2 <= width / 2 &&
-          Math.abs(top - el.scrollTop) + node.height * zoom / 2 <= height / 2) return
+          Math.abs(left - el.scrollLeft) + node.width * effectiveZoom / 2 <= width / 2 &&
+          Math.abs(top - el.scrollTop) + node.height * effectiveZoom / 2 <= height / 2) return
       el.scrollTo({ left, top, behavior: request?.smooth ? 'smooth' : 'instant' })
     }
     center()
@@ -308,17 +319,17 @@ export function Chart({
       cancelAnimationFrame(frame)
       observer.disconnect()
     }
-  }, [layout, zoom, embedded, focus, focusSeq, mode, lang, bottomSheet, visibleHeight])
+  }, [layout, effectiveZoom, embedded, focus, focusSeq, mode, lang, bottomSheet, visibleHeight])
 
   useLayoutEffect(() => {
     if (embedded) return
     const element = pane.current
     if (!element || !layout) return
     const update = () => {
-      const left = (element.scrollLeft - canvasLeft(element, layout.width, zoom)) / zoom
-      const top = (element.scrollTop - CANVAS_TOP) / zoom
-      const width = element.clientWidth / zoom
-      const height = visibleHeight(element) / zoom
+      const left = (element.scrollLeft - canvasLeft(element, layout.width, effectiveZoom)) / effectiveZoom
+      const top = (element.scrollTop - CANVAS_TOP) / effectiveZoom
+      const width = element.clientWidth / effectiveZoom
+      const height = visibleHeight(element) / effectiveZoom
       const x0 = Math.max(0, left)
       const y0 = Math.max(0, top)
       const x1 = Math.min(layout.width, left + width)
@@ -345,12 +356,16 @@ export function Chart({
       element.removeEventListener('scroll', onScroll)
       observer.disconnect()
     }
-  }, [layout, zoom, embedded, focus, bottomSheet, visibleHeight])
+  }, [layout, effectiveZoom, embedded, focus, bottomSheet, visibleHeight])
 
   function fitChart() {
     const element = pane.current
     if (!element || !layout) return
-    changeZoom(Math.min((element.clientWidth - 64) / layout.width, (element.clientHeight - 64) / layout.height, 1))
+    const widthFit = Math.min((element.clientWidth - 56) / layout.width, 1)
+    const heightFit = Math.min((element.clientHeight - 48) / layout.height, 1)
+    const next = heightFit >= 0.45 ? Math.min(widthFit, heightFit) : Math.max(widthFit, 0.35)
+    anchorZoom(next)
+    setFitZoom(next)
   }
 
   function centerChart(graphX: number, graphY: number) {
@@ -358,8 +373,8 @@ export function Chart({
     if (!element || !layout) return
     cancelFocus()
     element.scrollTo({
-      left: graphX * zoom + canvasLeft(element, layout.width, zoom) - element.clientWidth / 2,
-      top: graphY * zoom + CANVAS_TOP - visibleHeight(element) / 2,
+      left: graphX * effectiveZoom + canvasLeft(element, layout.width, effectiveZoom) - element.clientWidth / 2,
+      top: graphY * effectiveZoom + CANVAS_TOP - visibleHeight(element) / 2,
       behavior: 'auto',
     })
   }
@@ -542,7 +557,7 @@ export function Chart({
       </div>
       {!embedded && (
         <>
-          <ChartZoomControls lang={lang} zoom={zoom} changeZoom={changeZoom} onFit={fitChart}
+          <ChartZoomControls lang={lang} zoom={effectiveZoom} changeZoom={changeZoom} onFit={fitChart}
             showMap={showMap} setShowMap={setShowMap} />
           <ChartMinimap lang={lang} layout={layout} focus={focus} view={view} showMap={showMap}
             pane={pane} cancelFocus={cancelFocus} onCenter={centerChart} />

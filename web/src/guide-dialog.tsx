@@ -160,7 +160,8 @@ export function GuideIntro({ lang }: { lang: Lang }) {
           <p className="mt-2">{m.ui_intro_orbs({}, locale)}</p>
         </IntroCard>
         <IntroCard title={m.ui_guide_example({}, locale)}>
-          <p className="mb-4">{m.ui_quick_menu({}, locale)} {m.ui_quick_shield({}, locale)}</p>
+          <p className="mb-4">{m.ui_quick_menu({}, locale)}</p>
+          <p className="mb-4">{m.ui_quick_shield({}, locale)}</p>
           <CardExample lang={lang} />
         </IntroCard>
         <IntroCard title={m.ui_guide_nodes_title({}, locale)}>
