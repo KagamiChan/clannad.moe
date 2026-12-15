@@ -367,10 +367,10 @@ export function Chart({
   if (!layout) return <p role="alert">{m.ui_load_failed({}, { locale: lang })}</p>
   return (
     <div
-      className={embedded ? 'chart-shell motion-content relative w-full' : 'chart-shell motion-content relative min-h-0 flex-1'}
+      className={embedded ? 'chart-shell motion-content relative w-full' : 'chart-shell motion-content relative flex min-h-0 flex-1 flex-col'}
       data-engine="custom"
     >
-      <span id={keyboardHintId} className="sr-only top-0 left-0">
+      <span id={keyboardHintId} className={embedded ? 'sr-only top-0 left-0' : 'chart-keyboard-hint sr-only top-0 left-0'}>
         {m.ui_chart_keyboard_hint({}, { locale: lang })}
       </span>
       <div
@@ -409,8 +409,9 @@ export function Chart({
             return
           }
           const bounds = viewport.getBoundingClientRect()
-          const zoomTop = viewport.parentElement!.querySelector('.zoom')!.getBoundingClientRect().top
-          const height = Math.min(visibleHeight(viewport), zoomTop - bounds.top)
+          const zoomRect = viewport.parentElement?.querySelector('.zoom')?.getBoundingClientRect()
+          let height = visibleHeight(viewport)
+          if (zoomRect && zoomRect.height > 0) height = Math.min(height, zoomRect.top - bounds.top)
           const rect = button.getBoundingClientRect()
           viewport.scrollBy({
             left: rect.left + rect.width / 2 - bounds.left - viewport.clientWidth / 2,

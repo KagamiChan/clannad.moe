@@ -712,7 +712,16 @@ try {
   assert.ok(tabStops.count <= 4 && tabStops.skipped > 100)
   const activeCard = viewport.locator('.node-main[tabindex="0"]')
   const firstCard = await activeCard.elementHandle()
-  await activeCard.focus()
+  await viewport.focus()
+  await page.keyboard.press('Tab')
+  assert.ok(await firstCard.evaluate(button => button === document.activeElement))
+  assert.ok(await viewport.evaluate(element => {
+    const hint = document.getElementById(element.getAttribute('aria-describedby')!)!
+    const rect = hint.getBoundingClientRect()
+    const zoom = document.querySelector('.zoom')!.getBoundingClientRect()
+    return rect.width > 1 && rect.height > 1 && getComputedStyle(hint).clip === 'auto' &&
+      rect.bottom <= zoom.top && document.documentElement.scrollHeight === innerHeight
+  }), 'Tab reveals the keyboard hint without overlapping zoom controls or extending the page')
   await page.keyboard.press('ArrowDown')
   await viewport.locator('.node-main[tabindex="0"]:focus').waitFor()
   assert.equal(await firstCard.evaluate(button => button.tabIndex), -1)
@@ -721,6 +730,26 @@ try {
   await page.keyboard.press('Enter')
   await page.locator('.drawer-title').waitFor()
   await checkDrawer()
+
+  await page.setViewportSize({ width: 600, height: 900 })
+  await page.locator('.companion-btn').click()
+  await page.locator('.drawer .companion-panel').waitFor()
+  assert.ok(await page.locator('.zoom').isHidden())
+  await activeCard.focus()
+  for (const key of ['ArrowDown', 'Home', 'End']) {
+    const previous = await activeCard.elementHandle()
+    await page.keyboard.press(key)
+    assert.equal(await previous.evaluate(button => button.tabIndex), -1, key)
+    assert.ok(await viewport.evaluate(element => {
+      const card = element.querySelector('.node:has(.node-main:focus)')!.getBoundingClientRect()
+      const bounds = element.getBoundingClientRect()
+      const sheet = document.querySelector('.drawer')!.getBoundingClientRect()
+      return card.top >= bounds.top && card.bottom <= Math.min(bounds.bottom, sheet.top) &&
+        document.documentElement.scrollHeight === innerHeight
+    }), key + ' keeps the focused card visible above the mobile drawer')
+  }
+  await page.locator('.drawer .close').click()
+  await page.setViewportSize({ width: 1440, height: 900 })
 
   // About page: credits and authentic historical logos.
   await page.goto(url + '/zh/about')
