@@ -30,7 +30,25 @@ export async function activeOfflineWorker(): Promise<ServiceWorker | undefined> 
   })
 }
 
-type Status = { type: 'status' | 'error'; savedAt: number | null }
+async function offlineRegistration() {
+  return registration ?? navigator.serviceWorker.getRegistration()
+}
+
+export async function checkOfflineUpdate() {
+  const registered = await offlineRegistration().catch(() => undefined)
+  if (!registered) return
+  if (navigator.onLine) await registered.update().catch(() => {})
+  return registered.waiting ?? registered.installing
+}
+
+export async function activateOfflineUpdate() {
+  const registered = await offlineRegistration().catch(() => undefined)
+  if (!registered?.waiting) return location.reload()
+  navigator.serviceWorker.addEventListener('controllerchange', () => location.reload(), { once: true })
+  registered.waiting.postMessage({ type: 'activate' })
+}
+
+type Status = { type: 'status' | 'error'; savedAt: number | null; reason?: 'stale' }
 type Progress = { type: 'progress'; completed: number; total: number }
 
 export function contactOfflineWorker(

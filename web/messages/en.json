@@ -110,6 +110,8 @@
   "ui_offline_working": "Updating offline guide…",
   "ui_offline_progress": "Saving resources: {completed} of {total}",
   "ui_offline_saved": "This language guide is ready to use offline.",
+  "ui_offline_stale": "A newer version of the site is available. Reload to update before saving offline.",
+  "ui_offline_reload": "Reload to update",
   "ui_offline_error": "Couldn’t update the offline guide. Reconnect and try again.",
   "ui_offline_unavailable": "Offline downloads are unavailable in this browser.",
   "ui_progress": "Progress",

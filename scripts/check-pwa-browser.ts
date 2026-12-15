@@ -403,6 +403,22 @@ async function checkUpgrade(browser: Browser, url: string) {
     assert.equal((await fresh.reload())?.status(), 503, 'clearing an inherited pack removes its offline chapter')
     assert.equal((await fresh.goto(bookmark))?.status(), 200)
     await fresh.locator('.node.focused[data-node=fuuko_0090]').waitFor()
+    // Roll back the deployment to exercise explicit activation without closing the tab.
+    await context.setOffline(false)
+    upgrading = false
+    await fresh.evaluate(async () => (await navigator.serviceWorker.ready).update())
+    await waitForWorkerState(() => fresh.evaluate(async () => !!(await navigator.serviceWorker.ready).waiting),
+      'the rollback is waiting for user confirmation')
+    await openCompanionTab(fresh, 'progress')
+    const stale = fresh.locator('.offline-guide[data-saved=true][data-offline-state=stale]')
+    await stale.getByRole('button', { name: 'Clear offline cache' }).waitFor()
+    await Promise.all([
+      fresh.waitForEvent('load'),
+      stale.getByRole('button', { name: 'Reload to update' }).click(),
+    ])
+    await openCompanionTab(fresh, 'progress')
+    await fresh.locator('.offline-guide[data-saved=true][data-offline-state=available]').waitFor()
+    assert.equal(await fresh.evaluate(name => caches.has(name), newCache), false)
     assert.deepEqual(errors, [])
   } finally {
     await context.close()
