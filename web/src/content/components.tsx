@@ -54,7 +54,7 @@ export function ContentProse({
 
   return (
     <div className="overflow-x-clip bg-[var(--bg-page)]">
-      <article className="site-prose mx-auto max-w-3xl px-4 pb-9 sm:px-8 sm:pb-14">
+      <article className="site-prose motion-content mx-auto max-w-3xl px-4 pb-9 sm:px-8 sm:pb-14">
         {content}
       </article>
     </div>

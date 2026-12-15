@@ -326,7 +326,7 @@ export function Chart({
   if (!layout) return <p role="alert">{m.ui_load_failed({}, { locale: lang })}</p>
   return (
     <div
-      className={embedded ? 'chart-shell relative w-full' : 'chart-shell relative min-h-0 flex-1'}
+      className={embedded ? 'chart-shell motion-content relative w-full' : 'chart-shell motion-content relative min-h-0 flex-1'}
       data-engine="custom"
     >
       <div
