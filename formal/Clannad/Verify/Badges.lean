@@ -7,26 +7,32 @@ def matchesCard (c : Catalog) (id : String) (s : State) (a : Action) (m : Choice
 
 /-- Both arms use the same external inputs after the intervention. A successful
 positive arm executes a target action. A negative arm must reach title and
-exclude every target on every transition, including the last one. -/
+exclude every target on every transition, including the last one. A pending
+condition is discharged only by a matching transition, never by an empty
+set of sites or by the parent choice itself. -/
 inductive BadgeRun (p : Program) (sites : Array CardSite) (tape : InputTape) (want : Bool) :
-    VisitCounts → State → Choices → Prop where
-  | title : want = false → s.cursor = none → BadgeRun p sites tape want counts s m
+    Option (Array CardSite) → VisitCounts → State → Choices → Prop where
+  | title : want = false → s.cursor = none → BadgeRun p sites tape want none counts s m
   | hit : want = true → s.cursor = some pos → inputAt p tape counts pos = some (a,next) →
       transition p s a = some t → sites.any (·.matches s a m) = true →
-      BadgeRun p sites tape want counts s m
+      BadgeRun p sites tape want none counts s m
   | step : s.cursor = some pos → inputAt p tape counts pos = some (a,next) →
       transition p s a = some t → sites.any (·.matches s a m) = false →
-      BadgeRun p sites tape want next t (recordChoice p m s a) →
-      BadgeRun p sites tape want counts s m
+      BadgeRun p sites tape want (pending.filter fun cards => !cards.any (·.matches s a m))
+        next t (recordChoice p m s a) →
+      BadgeRun p sites tape want pending counts s m
 
 /-- Accumulate the proof in an erased continuation to keep long VM runs tail recursive. -/
 private def runArm {goal : Prop} (p : Program) (sites : Array CardSite) (tape : InputTape) (want : Bool) :
-    Nat → (counts : VisitCounts) → (s : State) → (m : Choices) →
-      (BadgeRun p sites tape want counts s m → goal) → Option (PLift goal)
-  | 0,_,_,_,_ => none
-  | fuel+1,counts,s,m,finish =>
+    Nat → (pending : Option (Array CardSite)) → (counts : VisitCounts) → (s : State) → (m : Choices) →
+      (BadgeRun p sites tape want pending counts s m → goal) → Option (PLift goal)
+  | 0,_,_,_,_,_ => none
+  | fuel+1,pending,counts,s,m,finish =>
     match cur : s.cursor with
-    | none => if h : want = false then some ⟨finish (.title h cur)⟩ else none
+    | none =>
+      match pending with
+      | none => if h : want = false then some ⟨finish (.title h cur)⟩ else none
+      | some _ => none
     | some pos =>
       match inp : inputAt p tape counts pos with
       | none => none
@@ -35,8 +41,12 @@ private def runArm {goal : Prop} (p : Program) (sites : Array CardSite) (tape : 
         | none => none
         | some t =>
           match hit : sites.any (·.matches s a m) with
-          | true => if h : want = true then some ⟨finish (.hit h cur inp tr hit)⟩ else none
-          | false => runArm p sites tape want fuel next t (recordChoice p m s a)
+          | true =>
+            match pending with
+            | none => if h : want = true then some ⟨finish (.hit h cur inp tr hit)⟩ else none
+            | some _ => none
+          | false => runArm p sites tape want fuel
+              (pending.filter fun cards => !cards.any (·.matches s a m)) next t (recordChoice p m s a)
               (fun rest => finish (.step cur inp tr hit rest))
 
 def suffixTape (p : Program) (start : State) (actions : List Action) :
@@ -72,7 +82,10 @@ def completeTape (p : Program) (start : State) (recorded : InputTape) : InputTap
 
 def targetSites (c : Catalog) (targets : Array String) := targets.flatMap (sitesFor c)
 
-def BadgeExit (p : Program) (c : Catalog) (opt : String) (targets : Array String)
+private def requiredVisit (c : Catalog) (badge opt : String) : Option (Array CardSite) :=
+  if badge == opt then none else some (sitesFor c badge)
+
+def BadgeExit (p : Program) (c : Catalog) (badge opt : String) (targets : Array String)
     (cert : Certificate) : Prop :=
   validProfile p cert.names = true ∧ Epoch.sameRun.permits cert.actions = true ∧
   ∃ s m good bad rest left right tape,
@@ -82,11 +95,11 @@ def BadgeExit (p : Program) (c : Catalog) (opt : String) (targets : Array String
     (targetSites c targets).any (·.matches s (.choose bad) m) = false ∧
     transition p s (.choose good) = some left ∧ transition p s (.choose bad) = some right ∧
     (suffixTape p left rest).map (completeTape p right) = some tape ∧
-    BadgeRun p (targetSites c targets) tape true {} left (recordChoice p m s (.choose good)) ∧
-    BadgeRun p (targetSites c targets) tape false {} right (recordChoice p m s (.choose bad))
+    BadgeRun p (targetSites c targets) tape true none {} left (recordChoice p m s (.choose good)) ∧
+    BadgeRun p (targetSites c targets) tape false (requiredVisit c badge opt) {} right (recordChoice p m s (.choose bad))
 
-private def exitProof (p : Program) (c : Catalog) (opt : String) (targets : Array String)
-    (cert : Certificate) : Option (PLift (BadgeExit p c opt targets cert)) := do
+private def exitProof (p : Program) (c : Catalog) (badge opt : String) (targets : Array String)
+    (cert : Certificate) : Option (PLift (BadgeExit p c badge opt targets cert)) := do
   if hp : validProfile p cert.names then
     if he : Epoch.sameRun.permits cert.actions then
       match hist : withHistory p {names := cert.names} {} cert.history, acts : cert.actions with
@@ -101,9 +114,9 @@ private def exitProof (p : Program) (c : Catalog) (opt : String) (targets : Arra
                 | some tape =>
                   let sites := targetSites c targets
                   if clear : sites.any (·.matches s (.choose bad) m) = false then
-                    let some yes := runArm p sites tape true 100000 {} left
+                    let some yes := runArm p sites tape true 100000 none {} left
                       (recordChoice p m s (.choose good)) id | continue
-                    let some no := runArm p sites tape false 100000 {} right
+                    let some no := runArm p sites tape false 100000 (requiredVisit c badge opt) {} right
                       (recordChoice p m s (.choose bad)) id | continue
                     return ⟨hp,he,s,m,good,bad,rest,left,right,tape,hist,
                       replay_sound (withHistory_replay hist),acts,diff,hit,clear,l,r,ht,yes.down,no.down⟩
@@ -114,15 +127,15 @@ private def exitProof (p : Program) (c : Catalog) (opt : String) (targets : Arra
     else none
   else none
 
-def checkBadgeExit (p : Program) (c : Catalog) (opt : String) (sources targets : Array String)
+def checkBadgeExit (p : Program) (c : Catalog) (badge opt : String) (sources targets : Array String)
     (cert : Certificate) :=
-  (exitProof p c opt targets cert).isSome &&
+  (exitProof p c badge opt targets cert).isSome &&
     sources.any fun src => targets.any fun dst => checkEndpoints p c src dst cert
 
-theorem checkBadgeExit_sound (h : checkBadgeExit p c opt sources targets cert = true) :
-    BadgeExit p c opt targets cert ∧
+theorem checkBadgeExit_sound (h : checkBadgeExit p c badge opt sources targets cert = true) :
+    BadgeExit p c badge opt targets cert ∧
     (sources.any fun src => targets.any fun dst => checkEndpoints p c src dst cert) = true :=
-  ⟨((exitProof p c opt targets cert).get (Bool.and_eq_true_iff.mp h).1).down,
+  ⟨((exitProof p c badge opt targets cert).get (Bool.and_eq_true_iff.mp h).1).down,
     (Bool.and_eq_true_iff.mp h).2⟩
 
 def SameRun (p : Program) (s t : State) : Prop :=
@@ -181,7 +194,7 @@ def badgeTasks (p : Program) (c : Catalog) (ch : Guide.Section) : Array Task := 
     if plans.isEmpty then continue
     let hits := fun (db : Corpus) => pairs.flatMap fun pair => db.jumps[pair]?.getD #[]
     let accepts := if q.badge.effect == "enter" then checkBadgeEnter p c q.id targets
-      else checkBadgeExit p c q.optionId q.sources targets
+      else checkBadgeExit p c q.id q.optionId q.sources targets
     work := work.push {
       key := ("badge",q.key)
       plans, accepts

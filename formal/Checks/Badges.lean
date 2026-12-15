@@ -26,7 +26,7 @@ private def stillReaches (p : Program) (c : Catalog) (cert : Certificate) : Bool
       return checkEndpoints p c src "kotomi_0950" localCert &&
         (runInputs p tape goal 100000 {} left).isSome &&
         (runInputs p tape goal 100000 {} right).isSome &&
-        !checkBadgeExit p c dst #[src] (routeTargets "kotomi") localCert
+        !checkBadgeExit p c dst dst #[src] (routeTargets "kotomi") localCert
     let some t := transition p s a | return false
     s := t
     cut := cut+1
@@ -39,6 +39,15 @@ def badgeTests (sections : Array Guide.Section) (table : Guide.Menus) (db : Corp
   let rows := sections.flatMap (badgeFindings · proved)
   unless rows.size == 325 && rows.all (·.status == "PASS") do
     throw (IO.userError s!"unexpected badge results: {(rows.filter (·.status != "PASS")).map (·.id)}")
+  -- Keep the exact fork and tape, but require the opposite branch at seen4420:485.
+  let witness ← IO.ofExcept (extract db program proved[("badge","apr20_0150:exit:yukine")]!)
+  let check := fun catalog => checkBadgeExit program catalog "apr20_0150" "apr20_0140"
+    #["apr20_0130"] (routeTargets "yukine") witness
+  let #[site] := c.goals["apr20_0150"]! | throw (IO.userError "expected one Kotomi condition")
+  let some (test,true) := site.scope | throw (IO.userError "expected a taken Kotomi condition")
+  let missed := {c with goals := c.goals.insert "apr20_0150" #[{site with scope := some (test,false)}]}
+  unless check c && !check missed do
+    throw (IO.userError "Yukine exit must observe the badged condition after the parent choice")
   let ch := c.chapters[c.sectionsByNode["apr18_0400"]!]!
   let change := fun (id : String) (badges : Array Guide.Badge) =>
     {ch with nodes := ch.nodes.map fun n => if n.id == id then {n with routeBadges := badges} else n}
