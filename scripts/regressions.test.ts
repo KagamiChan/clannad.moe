@@ -31,6 +31,7 @@ import {
   checkCommentTemplates, validCommentTarget, checkConditionFormula,
   schemas, checkNodeSchema, checkManualRequiredFields,
   checkMenuBranch,
+  matchesMenuTitle,
   checkRouteRequiredFields,
   checkSectionRouteBadges,
   type Check,
@@ -983,10 +984,7 @@ function checkGlossary(lang: keyof typeof forbiddenCopy, text: string, source: s
   if (!source.endsWith(' ui_companion_badge_true') && !source.endsWith(' ui_companion_badge_good')) assert.doesNotMatch(text, /\b(?:TRUE|GOOD)\b/, source)
   if (!condition) return
   if (lang === 'zh') assert.doesNotMatch(text, /是否|线(?:完全)?进入$/, source)
-  if (lang === 'en') {
-    assert.doesNotMatch(text, /'/, source)
-    if (/^(?:April 28: )?What sort of girl do you like\?$/.test(text)) return
-  }
+  if (lang === 'en') assert.doesNotMatch(text, /'/, source)
   assert.doesNotMatch(text, /[?？]\s*$/, source)
 }
 
@@ -1025,16 +1023,15 @@ test('guide copy follows the trilingual glossary, including condition and masked
   }
 })
 
-test('glossary rejects editorial variants and preserves the quoted menu prompt', () => {
+test('glossary rejects editorial variants and questions on conditions', () => {
   const invalid = {
     zh: ['正在走渚分支', '普通分支', '公共分支', '胜平分支', '线路', '光玉获得', '光之玉', '光的玉', 'BAD ENDING', 'GOOD ENDING', 'TRUE ENDING', '是否进入', '已进入？', '渚线完全进入'],
-    en: ['After Story', 'Kyo', 'Fuuko', 'Yukimura', 'On Nagisa’s branch?', 'Kappei branch', "Fuko's branch", 'Common branch', 'Good End', 'Bad End', 'True End', "On Fuko's route", 'On Fuko’s route?'],
+    en: ['After Story', 'Kyo', 'Fuuko', 'Yukimura', 'On Nagisa’s branch?', 'Kappei branch', "Fuko's branch", 'Common branch', 'Good End', 'Bad End', 'True End', "On Fuko's route", 'On Fuko’s route?', 'April 28: What sort of girl do you like?'],
     ja: ['琴美', '「光」', '光玉', '渚の分岐', '共通の分岐', '通常の分岐', 'Ending', '秋生の光の玉は未取得？', '条件?'],
   }
   for (const lang of searchLocales) {
     for (const text of invalid[lang]) assert.throws(() => checkGlossary(lang, text, 'fixture', true), assert.AssertionError, text)
   }
-  checkGlossary('en', 'April 28: What sort of girl do you like?', 'menu', true)
 })
 
 test('legacy ending and Light Orb queries remain searchable after terminology normalization', () => {
@@ -1181,6 +1178,19 @@ test('route badges distinguish direct options and assign each key only once per 
   for (const badge of [enter, exit]) {
     assert.deepEqual(failures([badge], [badge]), [`all options of menu carry ${badge.effect}:misae`])
     assert.deepEqual(failures([enter, badge], []), ['duplicate route badge misae on a'])
+  }
+})
+
+test('menu conditions reject stale titles in every locale', () => {
+  for (const [lang, prefix, source, stale] of [
+    ['zh', '23日，', '下午上课犯困', '无聊的午后时光'],
+    ['en', 'April 23: ', 'Drowsy in afternoon class', 'A dull afternoon'],
+    ['ja', '23日、', '午後の授業で眠くなる', '退屈な午後'],
+  ]) {
+    assert.ok(matchesMenuTitle(lang, source, source))
+    assert.ok(matchesMenuTitle(lang, prefix + source.toLowerCase(), source))
+    assert.equal(matchesMenuTitle(lang, prefix + stale, source), false)
+    assert.equal(matchesMenuTitle(lang, prefix + source + '…', source), false)
   }
 })
 

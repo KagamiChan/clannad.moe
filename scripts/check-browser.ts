@@ -630,12 +630,12 @@ try {
   const input = page.getByRole('combobox', { name: '搜索攻略' })
   assert.deepEqual(searchIndexRequests, [], 'Guide startup keeps all search indexes lazy')
   await page.locator('button.search').click()
-  await input.fill('寻找范围的确定（一）')
-  const firstResult = page.getByRole('option', { name: /寻找范围的确定（一）/ })
+  await input.fill('找篮球队友：新楼还是旧楼')
+  const firstResult = page.getByRole('option', { name: /找篮球队友：新楼还是旧楼/ })
   await firstResult.first().locator('.cvg-event-icon').first().waitFor()
   await firstResult.first().locator('.cvg-route-icon').waitFor()
   await firstResult.first().click()
-  await page.getByRole('heading', { name: '寻找范围的确定（一）', exact: true }).waitFor()
+  await page.getByRole('heading', { name: '找篮球队友：新楼还是旧楼', exact: true }).waitFor()
   await page.locator('.drawer [data-note]').getByText('注释 · 寻找范围的确定', { exact: true }).waitFor()
   assert.equal(new URL(page.url()).searchParams.get('node'), 'nagisa_0300')
   assert.deepEqual(searchIndexRequests, ['zh'], 'First search loads only the active locale')
@@ -691,7 +691,7 @@ try {
   await page.locator('.results .empty').waitFor()
 
   // An ordered multi-step path keeps every step on its openable parent.
-  await input.fill('寻找范围的确定（一）')
+  await input.fill('找篮球队友：新楼还是旧楼')
   await page.locator('.results [role=option]').first().click()
   await page.locator('.choice').first().waitFor()
   assert.equal(await page.locator('.drawer .choice').count(), 4)
@@ -716,7 +716,7 @@ try {
   const multiStepCases: Array<[string, string, string[], string]> = [
     ['/zh/guide/public/apr-15?node=apr15_0110', '中庭里孤单的少女', ['前往中庭', '继续听下去'], '64 连击'],
     ['/zh/guide/public/apr-15?node=apr15_0170', '校门前的骚动，平息骚动的神秘女生', ['看热闹', '兴趣十足'], '业余棒球'],
-    ['/zh/guide/nagisa?node=nagisa_0450', '考虑邀请智代', ['能行的', '最后疯狂一次'], '智代可能出席毕业典礼，还须在4月22日选过找智代搭话'],
+    ['/zh/guide/nagisa?node=nagisa_0450', '邀智代打篮球', ['能行的', '最后疯狂一次'], '智代可能出席毕业典礼，还须在4月22日选过找智代搭话'],
   ]
   for (const [path, heading, labels, note] of multiStepCases) {
     await page.goto(url + path)
@@ -943,7 +943,7 @@ try {
 
   // Shared comments and the P23 judge override.
   await page.goto(url + '/zh/guide/nagisa?node=nagisa_1320')
-  await page.getByRole('heading', { name: '为风子许愿的条件' }).waitFor()
+  await page.getByRole('heading', { name: '满足为风子许愿的条件' }).waitFor()
   await page.locator('.drawer .close').click()
   await page.goto(url + '/zh/guide/nagisa?node=nagisa_1360')
   await page.getByRole('heading', { name: '为风子许愿消耗光玉' }).waitFor()
@@ -1318,7 +1318,7 @@ try {
   await page.goto(url + '/en/guide/public/apr-20')
   await page.locator('[data-node=apr20_0410] .node-main').click()
   await page.waitForURL(/node=apr20_0410/)
-  assert.match(await page.locator('.drawer .replay').innerText(), /Replay from.*school gate/i)
+  assert.match(await page.locator('.drawer .replay').innerText(), /Replay from.*Waiting for Yukino at the gate/i)
   assert.match(await page.locator('.drawer .continue').innerText(), /Continue to.*April 21/)
   await page.locator('.drawer .continue').click()
   await page.waitForURL(/node=apr20_0800/)
