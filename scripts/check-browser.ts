@@ -1248,6 +1248,11 @@ try {
     }
   }
 
+  // Qualify automatic outcomes while keeping the link on the branch itself.
+  await page.goto(url + '/zh/guide/after-story?node=after_story_0560')
+  await page.locator('.drawer').getByRole('button', { name: /尚未获得秋生的光玉 → 是/ }).click()
+  await page.locator('[data-node="after_story_0542"].focused').waitFor()
+
   // Live menus keep their cue and outcomes. Local options are already on the chart.
   await page.goto(url + '/zh/guide/public/apr-18?node=apr18_0520')
   const detail = page.locator('.drawer')

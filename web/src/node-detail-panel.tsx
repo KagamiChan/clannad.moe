@@ -164,7 +164,8 @@ function destination(props: Props, id: string, exit: boolean) {
     : m.ui_go_to({ target: jumpTargetTitle(dest.sectionId, lang) + ' · ' + title }, locale)
 }
 
-function sourceLink(props: Props, label: string, ref: NodeRef, text = lookup(props, ref.nodeId)?.text || ref.nodeId) {
+function sourceLink(props: Props, label: string, ref: NodeRef, condition?: GraphNode) {
+  const text = lookup(props, ref.nodeId)?.text || ref.nodeId
   const { lang, spoilerShield, jumpToNode } = props
   return (
     <Button variant="outline" onClick={() => jumpToNode(ref.sectionId, ref.nodeId)}
@@ -173,7 +174,10 @@ function sourceLink(props: Props, label: string, ref: NodeRef, text = lookup(pro
         <span className="block text-xs text-[var(--ink-secondary)]">
           {label} · {jumpTargetTitle(ref.sectionId, lang)}
         </span>
-        <span className="block text-sm font-medium">{maskNodeTitle(ref.nodeId, text, lang, spoilerShield)}</span>
+        <span className="block text-sm font-medium">
+          {condition && maskNodeTitle(condition.id, condition.text, lang, spoilerShield) + ' → '}
+          {maskNodeTitle(ref.nodeId, text, lang, spoilerShield)}
+        </span>
       </span>
       <ArrowUpRight size={15} className="shrink-0 text-[var(--accent-sky-deep)]" aria-hidden />
     </Button>
@@ -255,7 +259,7 @@ function ChoiceOptionDetail({ parent: selection, ...props }: Props & { parent: G
   return (
     <>
       <Card data-detail-card className={card}>
-        {sourceLink(props, m.ui_detail_menu({}, locale), { sectionId, nodeId: selection.id }, selection.text)}
+        {sourceLink(props, m.ui_detail_menu({}, locale), { sectionId, nodeId: selection.id })}
         {deduplicateVisibleMenus(
           (steamMenus?.menus ?? [])
             .filter(menu => menu.role === 'live-choice' && menu.parentId === selection.id &&
@@ -332,10 +336,11 @@ function EndingDetail(props: Props) {
 }
 
 function EventDetail({ context, ...props }: Props & { context?: GraphNode }) {
+  const branch = context && classifyDetailNode(context, props.data, new Set(props.data.liveMenuIds))
   return (
     <>
       {context && sourceLink(props, m.ui_condition_branch_of({}, { locale: props.lang }),
-        { sectionId: props.data.sectionId, nodeId: context.id })}
+        { sectionId: props.data.sectionId, nodeId: context.id }, branch?.semanticKind === 'condition-branch' ? branch.parent : undefined)}
       <Notes {...props} />
     </>
   )

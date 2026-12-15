@@ -73,7 +73,7 @@ export function SideSheet({
 
 function SheetHeader({ historyNav, label, closeLabel, onClose }: SideSheetProps) {
   return (
-    <div className="sticky top-0 flex shrink-0 items-center justify-between gap-2 border-b border-border bg-white px-4 py-2">
+    <div className="flex shrink-0 items-center justify-between gap-2 border-b border-border bg-white px-4 py-2">
       <h2 className="mr-auto text-base font-semibold text-[var(--accent-sky-deep)]">{label}</h2>
       {historyNav && (
         <div role="group" className="flex divide-x divide-border overflow-hidden rounded-lg border border-border bg-white/95 shadow-xs">
