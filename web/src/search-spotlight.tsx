@@ -7,7 +7,7 @@ import { Kbd } from '@/components/ui/kbd'
 import { Toggle } from '@/components/ui/toggle'
 import { NativeSelect } from '@/components/ui/native-select'
 import { Fragment, useId, useMemo, useRef, useState, type KeyboardEvent } from 'react'
-import { Layers, Search, X } from 'lucide-react'
+import { Layers, Search } from 'lucide-react'
 import { Dialog, DialogContent, DialogTitle, DialogTrigger } from '@/components/ui/dialog'
 import { isImeKey } from '@/lib/utils'
 import { isSpoilerMaskedBadge, isSpoilerMaskedTitle, maskNodeTitle } from './ending-meta'
@@ -15,6 +15,7 @@ import { CardKindPill } from './flowchart-node-card'
 import { EventIcon, RouteIcon } from './icons'
 import { coreValue, kindLabel, m, type Lang } from './i18n'
 import { useAsyncResource } from './use-async-resource'
+import { resultContext } from './search-match'
 import { loadSearch, visibleResults, type SearchResult } from './search'
 
 function highlight(text: string, query: string) {
@@ -120,18 +121,24 @@ function SearchPanel({ lang, spoilerShield, onJump }: Omit<Props, 'open' | 'onOp
       <DialogTitle className="sr-only">{label}</DialogTitle>
       <div className="flex h-13 shrink-0 items-center gap-3 px-4 pr-13">
         <Search size={19} className="shrink-0 text-muted-foreground" aria-hidden />
-        <Input
-          ref={input} role="combobox" aria-label={label} aria-autocomplete="list" autoComplete="off"
-          aria-expanded={hasQuery} aria-controls={hasQuery ? list : undefined}
-          aria-activedescendant={hits[active] ? list + '-' + active : undefined}
-          className="flex-1 sm:text-base"
-          placeholder={m.ui_search_placeholder({}, locale)}
-          value={query}
-          onChange={event => { setQuery(event.target.value); setActive(-1) }}
-          onKeyDown={navigate}
-        />
-        {query && <Button size="icon" variant="ghost" aria-label={m.ui_clear_search({}, locale)} onClick={clear}
-          className="shrink-0 text-muted-foreground"><X size={14} aria-hidden /></Button>}
+        <div className="relative min-w-0 flex-1">
+          <Input
+            ref={input} role="combobox" aria-label={label} aria-autocomplete="list" autoComplete="off"
+            aria-expanded={hasQuery} aria-controls={hasQuery ? list : undefined}
+            aria-activedescendant={hits[active] ? list + '-' + active : undefined}
+            className={query ? 'pr-16 sm:text-base' : 'sm:text-base'}
+            placeholder={m.ui_search_placeholder({}, locale)}
+            value={query}
+            onChange={event => { setQuery(event.target.value); setActive(-1) }}
+            onKeyDown={navigate}
+          />
+          {query && (
+            <Button size="xs" variant="ghost" aria-label={m.ui_clear_search({}, locale)} onClick={clear}
+              className="absolute top-1 right-1 w-14 bg-muted text-muted-foreground hover:text-foreground">
+              {m.ui_clear({}, locale)}
+            </Button>
+          )}
+        </div>
       </div>
       <div className="flex shrink-0 flex-wrap items-center gap-2 border-y border-[var(--border-soft)] bg-[var(--bg-sidebar)] px-3 py-2 text-xs">
         <NativeSelect wrapperClassName="min-w-0" className="min-w-0" aria-label={m.ui_search_sort({}, locale)}
@@ -210,7 +217,6 @@ function ResultContent({ hit, lang, query, spoilerShield }: Pick<Props, 'lang' |
   const snippet = isSpoilerMaskedBadge(hit.sourceBadgeKey, spoilerShield)
     ? m.ui_spoiler_hidden_character({}, { locale: lang })
     : safe(hit.sourceNodeId, hit.snippet)
-  const context = [hit.routeLabel, safe(hit.dateNodeId, hit.date ?? hit.sectionTitle), safe(hit.parentNodeId, hit.parent)]
   return (
     <>
       <span className="flex flex-wrap items-center gap-1.5">
@@ -226,7 +232,7 @@ function ResultContent({ hit, lang, query, spoilerShield }: Pick<Props, 'lang' |
       </span>
       <span className="result-context mt-1 flex items-center gap-1 text-xs text-muted-foreground">
         <RouteIcon routeId={hit.routeId} size={15} className="shrink-0" />
-        {context.filter((part, i) => part && context.indexOf(part) === i).join(' · ')}
+        {resultContext(hit, lang, spoilerShield)}
       </span>
       {snippet && !masked && (
         <span className="result-snippet mt-1 line-clamp-2 text-xs text-[var(--ink-secondary)]">

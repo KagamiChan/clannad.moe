@@ -20,7 +20,7 @@ import {
   resolveNodeLabel,
 } from '../web/src/choice-ref.ts'
 import { parseSelectTemplate, selectSegmentText } from '../web/src/comment-template.ts'
-import { createSearcher, visibleResults } from '../web/src/search-match.ts'
+import { createSearcher, resultContext, visibleResults } from '../web/src/search-match.ts'
 import { searchLocales, type SearchDoc, type SearchIndex } from '../web/src/search-types.ts'
 import { generateSearchIndexes, serializeSearchIndex, validateSearchAliases } from './generate-search.ts'
 import {
@@ -513,6 +513,45 @@ test('Spotlight sorts and filters before capping and groups without losing relev
   assert.ok(routes.length > 1)
   assert.deepEqual(visibleResults(matches, '', false, true).hits,
     routes.flatMap(route => ranked.filter(hit => hit.routeId === route)))
+})
+
+test('Spotlight distinguishes repeated cards within every section in all locales', () => {
+  for (const lang of searchLocales) {
+    const locale = languageFromPrefix(lang)!
+    const { docs, sections } = searchIndexes[lang]
+    const seen = new Set<string>()
+    for (const [order, doc] of docs.entries()) {
+      const { routeId, route, title } = sections[doc.sectionId]
+      const hit = { ...doc, order, routeId, routeLabel: route, sectionTitle: title }
+      for (const shield of [false, true]) {
+        const key = JSON.stringify([shield, doc.sectionId, doc.kind, doc.text, resultContext(hit, locale, shield)])
+        assert.ok(!seen.has(key), lang + '/' + doc.nodeId + ' repeats ' + key)
+        seen.add(key)
+      }
+    }
+    for (const ids of [['apr26_0140', 'apr26_0220'], ['apr26_0120', 'apr26_0200']]) {
+      const query = docs.find(doc => doc.nodeId === ids[0])!.text
+      const hits = searchers[lang](query).filter(hit => ids.includes(hit.nodeId))
+      assert.equal(hits.length, 2)
+      for (const hit of hits) {
+        assert.ok(hit.parent && hit.parentNodeId)
+        assert.ok(resultContext(hit, locale, true).includes(hit.parent))
+      }
+      assert.equal(new Set(hits.map(hit => resultContext(hit, locale, true))).size, 2)
+    }
+  }
+})
+
+test('Spotlight masks protected parent titles in repeated branch contexts', () => {
+  for (const lang of searchLocales) {
+    const locale = languageFromPrefix(lang)!
+    const query = searchIndexes[lang].docs.find(doc => doc.nodeId === 'after_story_1812')!.text
+    const hit = searchers[lang](query).find(hit => hit.nodeId === 'after_story_1812')!
+    assert.ok(hit.parent && hit.parentNodeId && isSpoilerMaskedTitle(hit.parentNodeId, true))
+    assert.ok(resultContext(hit, locale, false).includes(hit.parent))
+    assert.ok(!resultContext(hit, locale, true).includes(hit.parent))
+    assert.ok(resultContext(hit, locale, true).includes(maskNodeTitle(hit.parentNodeId, hit.parent, locale, true)))
+  }
 })
 
 test('generated search preserves public card labels and is byte-for-byte deterministic', () => {

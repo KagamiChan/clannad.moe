@@ -24,6 +24,7 @@
   "ui_choice_path": "選択の流れ",
   "ui_choice_retry": "このメニューに戻る",
   "ui_choice_target": "この選択肢へ",
+  "ui_clear": "クリア",
   "ui_clear_search": "検索をクリア",
   "ui_close": "詳細を閉じる",
   "ui_conditional_retry": "条件付き再試行：このメニューに戻る",

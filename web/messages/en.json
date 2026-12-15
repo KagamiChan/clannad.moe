@@ -24,6 +24,7 @@
   "ui_choice_path": "Choice path",
   "ui_choice_retry": "Returns to this menu",
   "ui_choice_target": "Go to this choice",
+  "ui_clear": "Clear",
   "ui_clear_search": "Clear search",
   "ui_close": "Close details",
   "ui_conditional_retry": "Conditional retry: return to this menu",

@@ -24,6 +24,7 @@
   "ui_choice_path": "选项路径",
   "ui_choice_retry": "返回本菜单重试",
   "ui_choice_target": "前往该选项",
+  "ui_clear": "清空",
   "ui_clear_search": "清空搜索",
   "ui_close": "关闭详情",
   "ui_conditional_retry": "条件性重试：返回本菜单",
