@@ -305,6 +305,15 @@ export function Guide({
   useEffect(() => {
     const key = (e: globalThis.KeyboardEvent) => {
       if (isImeKey(e) || e.defaultPrevented || searchOpen || guideOpen) return
+      if (sectionId === 'intro' && !panel && !nodeDrawerOpen && !railPublicOpen &&
+        !e.metaKey && !e.ctrlKey && !e.altKey && ['PageDown', 'PageUp', 'Home', 'End'].includes(e.key)) {
+        const intro = document.querySelector<HTMLElement>('.guide-intro')
+        if (intro && (e.target === document.body || e.target === intro)) {
+          e.preventDefault()
+          if (e.key === 'Home' || e.key === 'End') intro.scrollTo(0, e.key === 'Home' ? 0 : intro.scrollHeight)
+          else intro.scrollBy(0, intro.clientHeight * (e.key === 'PageDown' ? 0.9 : -0.9))
+        }
+      }
       const editing = e.target instanceof HTMLElement &&
         (e.target.isContentEditable || e.target.matches('input, textarea, select'))
       const slash = e.key === '/' && !editing && !e.metaKey && !e.ctrlKey && !e.altKey
@@ -321,6 +330,7 @@ export function Guide({
     window.addEventListener('keydown', key)
     return () => window.removeEventListener('keydown', key)
   }, [
+    sectionId,
     searchOpen,
     close,
     guideOpen,
@@ -384,7 +394,7 @@ export function Guide({
   return (
     <div
       className={cn(
-        'app grid h-dvh grid-rows-[auto_44px_minmax(0,1fr)] guide-wide:grid-rows-[auto_44px_minmax(0,1fr)_auto] guide-compact:grid-cols-[minmax(0,1fr)_auto]',
+        'app grid h-dvh overflow-hidden grid-rows-[auto_44px_minmax(0,1fr)] guide-wide:grid-rows-[auto_44px_minmax(0,1fr)_auto] guide-compact:grid-cols-[minmax(0,1fr)_auto]',
         effectiveSidebarCollapsed
           ? 'grid-cols-[52px_minmax(0,1fr)_auto]'
           : 'grid-cols-[272px_minmax(0,1fr)_auto]',

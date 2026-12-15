@@ -3,6 +3,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { Input } from '@/components/ui/input'
 import { Progress } from '@/components/ui/progress'
 import { Separator } from '@/components/ui/separator'
+import { useHydrated } from '@tanstack/react-router'
 import { useId, useRef, useState } from 'react'
 import {
   AlertCircle, ArrowRight, CheckCircle2, FileUp, FolderOpen, LockKeyhole,
@@ -72,6 +73,8 @@ function SaveImportCard({ model, save, dragging }: ProgressProps) {
   const { lang } = model
   const locale = { locale: lang }
   const { lastSync, saveReport, saveBusy, saveError, onImportSave } = save
+  const canPickFolder = useHydrated() &&
+    (typeof window.showDirectoryPicker === 'function' || 'webkitdirectory' in HTMLInputElement.prototype)
   const folderInput = useRef<HTMLInputElement>(null)
 
   return (
@@ -109,31 +112,37 @@ function SaveImportCard({ model, save, dragging }: ProgressProps) {
             )}
           </Alert>
         )}
-        <Button
-          type="button"
-          variant="default"
-          className="mb-2 w-full gap-1.5"
-          disabled={saveBusy}
-          onClick={() => {
-            if (typeof window.showDirectoryPicker === 'function') void onImportSave(pickFolder())
-            else folderInput.current?.click()
-          }}
-        >
-          <FolderOpen size={16} aria-hidden="true" />
-          {m.ui_save_folder({}, locale)}
-        </Button>
-        <input
-          ref={folderInput}
-          hidden
-          type="file"
-          multiple
-          {...{ webkitdirectory: '' }}
-          onChange={event => {
-            const files = Array.from(event.target.files ?? [])
-            event.target.value = ''
-            if (files.length) void onImportSave(inputFolder(files))
-          }}
-        />
+        {canPickFolder && (
+          <>
+            <Button
+              type="button"
+              variant="default"
+              className="mb-2 w-full gap-1.5"
+              disabled={saveBusy}
+              onClick={() => {
+                if (typeof window.showDirectoryPicker === 'function') void onImportSave(pickFolder())
+                else folderInput.current?.click()
+              }}
+            >
+              <FolderOpen size={16} aria-hidden="true" />
+              {m.ui_save_folder({}, locale)}
+            </Button>
+            <input
+              ref={folderInput}
+              className="sr-only"
+              tabIndex={-1}
+              aria-hidden="true"
+              type="file"
+              multiple
+              {...{ webkitdirectory: '' }}
+              onChange={event => {
+                const files = Array.from(event.target.files ?? [])
+                event.target.value = ''
+                if (files.length) void onImportSave(inputFolder(files))
+              }}
+            />
+          </>
+        )}
         <Button asChild variant="outline" className={cn(
           'relative w-full focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-ring',
           saveBusy && 'pointer-events-none opacity-55',

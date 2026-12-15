@@ -73,7 +73,11 @@ async function checkCompanionProgress(browser: Browser, url: string) {
   await prerequisite.locator('[data-plan-pivot=misae_0140]').click()
   await panel.locator('[data-active-target=misae_0140]').waitFor()
   await change.click()
+  await page.evaluate(() => Object.defineProperty(window, 'showDirectoryPicker', { value: undefined }))
   await progress.click()
+  const chooser = page.waitForEvent('filechooser')
+  await button('选择存档文件夹').click()
+  assert.ok(await (await chooser).element().evaluate(input => input instanceof HTMLInputElement && input.webkitdirectory))
   await orbs.fill('13')
   assert.equal(await meters.first().getAttribute('aria-valuenow'), '13')
   await button(/同步标记已解锁/).waitFor()
@@ -296,6 +300,9 @@ try {
     assert.ok(offsets.every(offset => Math.abs(offset) <= 1), 'Timeline dots centered on rail')
   }
   await checkTimeline()
+  const serial = page.locator('.release-timeline li:has(time[datetime="2004-09"])')
+  assert.equal(await serial.count(), 1)
+  assert.equal(await serial.locator('a[href*="clannad_doramacd"]').count(), 0)
   const filters = page.locator('.release-timeline button')
   assert.equal(await filters.count(), 5)
   await page.getByRole('radio', { name: 'Games', exact: true }).click()
@@ -1410,6 +1417,20 @@ try {
     ['ja', '攻略ガイド', '特殊イベント（14）'],
   ]) {
     const navPage = await browser.newPage({ reducedMotion: 'reduce' })
+    for (const height of [800, 577]) {
+      await navPage.setViewportSize({ width: 1280, height })
+      await navPage.goto(url + '/' + lang + '/guide/intro')
+      await navPage.locator('.site-header select:enabled').waitFor()
+      await navPage.evaluate(() => document.fonts.ready)
+      const intro = navPage.locator('.guide-intro')
+      assert.ok(await navPage.evaluate(() => document.documentElement.scrollHeight <= innerHeight))
+      for (const key of ['End', 'Home', 'PageDown', 'PageUp']) {
+        await navPage.keyboard.press(key)
+        assert.equal(await navPage.evaluate(() => window.scrollY), 0)
+        assert.equal(await intro.evaluate(el => el.scrollTop > 0), key === 'End' || key === 'PageDown',
+          lang + ' intro at ' + height + ' after ' + key)
+      }
+    }
     let bannerLayout: { height: number; titleTop: number } | undefined
     for (const path of ['timeline', 'buy', 'about', 'staff']) {
       await navPage.goto(url + '/' + lang + '/' + path)
@@ -1458,6 +1479,12 @@ try {
         }))
       await navPage.goto(url + '/' + lang + '/')
       await navPage.evaluate(() => document.fonts.ready)
+      if (width === 390) {
+        const paragraphs = navPage.locator('.site-prose-home > p:not([class])')
+        assert.equal(await paragraphs.count(), 2)
+        const top = await navPage.locator('.home-actions').evaluate(el => el.getBoundingClientRect().top)
+        assert.ok(await paragraphs.evaluateAll((items, top) => items.every(el => el.getBoundingClientRect().bottom <= top), top))
+      }
       const home = await geometry()
       assert.equal(home.length, 7)
       assert.equal(home[1][0], guide)

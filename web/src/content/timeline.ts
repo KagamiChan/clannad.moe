@@ -26,7 +26,6 @@ export const timeline = [
     id: 'serial',
     date: '2004-09',
     category: 'print',
-    source: 'https://www.prot.co.jp/similarities/clannad_doramacd/index.html',
   },
   {
     id: 'comic',
