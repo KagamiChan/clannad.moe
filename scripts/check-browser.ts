@@ -152,7 +152,7 @@ async function checkCompanionProgress(browser: Browser, url: string) {
   await tick.waitFor()
   assert.equal(await panel.locator('[data-plan-history], [data-plan-from-card]').count(), 0)
   await page.locator('.companion-active-dot').waitFor()
-  assert.equal(await active.locator('[data-plan-step]').count(), 3)
+  assert.equal(await active.locator('[data-plan-step]').count(), 14)
   await tick.check()
   await change.click()
   await pick('nagisa_1330')
@@ -2138,6 +2138,8 @@ try {
   const overlayToggle = active.locator('[data-planner-overlay-toggle]')
   const pill = plannerPage.locator('.planner-target-pill')
   await pick('fuuko_1700')
+  await active.locator('[data-plan-step] [data-plan-node=apr23_0940]').waitFor()
+  assert.equal(await active.locator('[data-plan-node=fuuko_0200], [data-plan-node=fuuko_0500]').count(), 0)
   await active.locator('[data-plan-step] [data-plan-node=apr18_0350]').click()
   const keyCard = plannerPage.locator('.node.focused[data-node=apr18_0350][data-planner-node=critical]')
   await keyCard.getByText('✓ Key choice', { exact: true }).waitFor()
@@ -2170,8 +2172,8 @@ try {
   await plannerPage.locator('.planner-panel[data-plan-status=conditional]').waitFor()
   assert.equal(bundles.length, 1, 'companion graph is requested exactly once on open')
   const decisions = plannerPage.locator('[data-plan-step]')
-  assert.equal(await decisions.count(), 11)
-  const conditionalLabel = 'Follow these 11 choices (additional route conditions apply)'
+  assert.equal(await decisions.count(), 34)
+  const conditionalLabel = 'Follow these 34 choices (additional route conditions apply)'
   assert.equal(await banner.innerText(), conditionalLabel)
   const freeNote = plannerPage.getByText('Other choices may change which menus appear later', { exact: false })
   assert.equal(await freeNote.count(), 0)
@@ -2189,7 +2191,7 @@ try {
     assert.equal(await notes.locator('summary').innerText(), 'Route notes (' + checks.length + ')')
     assert.equal(await notes.evaluate(el => el.hasAttribute('open')), false)
     await notes.locator('summary').click()
-    assert.deepEqual(await notes.locator('h4').allTextContents(), ['Prior-run assumptions', 'Assumed by this path'])
+    assert.deepEqual(await notes.locator('h4').allTextContents(), ['Assumed by this path'])
     const rows = await notes.locator('li').allTextContents()
     for (const [index, check] of checks.entries()) {
       if (check.date) assert.ok(rows[index].startsWith(plannerLabels[check.date].text), check.node)
@@ -2211,7 +2213,9 @@ try {
   assert.equal(await target.count(), 0)
   assert.equal(await plannerPage.locator('.planner-panel [aria-pressed]:not([data-planner-overlay-toggle])').count(), 0)
   assert.equal(await active.getAttribute('data-active-target'), 'misae_0140')
-  assert.equal(await plannerPage.locator('[data-plan-step=free], [data-plan-step=recommended]').count(), 0)
+  assert.equal(await plannerPage.locator('[data-plan-step=free]').count(), 0)
+  await active.locator('[data-plan-step=recommended] [data-plan-node=apr14_0040]').waitFor()
+  assert.equal(await active.locator('[data-plan-node=apr14_0050]').count(), 0)
   assert.equal(await decisions.locator('[data-plan-node=misae_0040], strong').count(), 0)
   assert.equal(await decisions.locator('a').count(), await decisions.count())
   assert.doesNotMatch((await decisions.allInnerTexts()).join(' '), /✕|Avoid|Required|Recommended/)
@@ -2327,6 +2331,7 @@ try {
   await plannerPage.locator('[data-plan-from-card]').click()
   const recommended = plannerPage.locator('[data-plan-step=recommended]')
   assert.deepEqual(await recommended.locator('a').evaluateAll(links => links.map(a => a.getAttribute('href'))), [
+    '/en/guide/misae?node=misae_0070',
     '/en/guide/misae?node=misae_0130',
   ], 'Only the planned choice is a quick jump')
   await recommended.locator('[data-plan-node=misae_0130]').click()
@@ -2340,7 +2345,7 @@ try {
     await pick('misae_0140')
     await plannerPage.getByRole('heading', { name: title }).waitFor()
     assert.equal(await banner.innerText(), locale === 'en' ? conditionalLabel
-      : locale === 'zh' ? '按以下 11 个关键选项推进（需留意附加条件）' : '以下の11個の選択で進行（追加条件あり）')
+      : locale === 'zh' ? '按以下 34 个关键选项推进（需留意附加条件）' : '以下の34個の選択で進行（追加条件あり）')
     assert.ok(await plannerPage.evaluate(() => {
       const contents = document.querySelector<HTMLElement>('.companion-panel')!.parentElement!
       return document.documentElement.scrollWidth <= 320 && contents.scrollWidth <= contents.clientWidth
@@ -2349,14 +2354,15 @@ try {
   await plannerPage.setViewportSize({ width: 1440, height: 900 })
   await plannerPage.goto(url + '/zh/guide/public/apr-20?node=apr20_0210')
   await plannerPage.locator('.companion-btn').click()
-  await active.locator('[data-plan-node=apr20_0130]').waitFor()
-  for (const id of ['apr20_0130', 'apr20_0230', 'apr21_0640']) {
+  await active.locator('[data-plan-node=apr20_0230]').waitFor()
+  assert.equal(await active.locator('[data-plan-node=apr20_0130], [data-plan-node=apr21_0640]').count(), 0)
+  for (const id of ['apr16_0430', 'apr20_0230']) {
     const row = decisions.filter({ has: plannerPage.locator('[data-plan-node=' + id + ']') })
     assert.match(await row.locator('[data-plan-conditional]').innerText(), /未出现可继续，无需读档/)
   }
-  assert.equal((await active.locator('[data-plan-node=apr20_0130]').innerText()).trim(), '离开图书室')
+  assert.equal((await active.locator('[data-plan-node=apr20_0230]').innerText()).trim(), '拒绝')
   await notes.locator('summary').click()
-  assert.deepEqual(await notes.locator('h4').allTextContents(), ['前置周目假设', '本方案假设'])
+  assert.deepEqual(await notes.locator('h4').allTextContents(), ['本方案假设'])
   await active.locator('[data-plan-from-card]').click()
   const unanswered = active.locator('label:has([data-plan-history]) > span:first-child')
   await unanswered.first().waitFor()
@@ -2393,6 +2399,21 @@ try {
   await active.locator('[data-plan-from-title]').click()
   await active.locator('[data-plan-step=critical] [data-plan-node=apr16_0430]').waitFor()
   await plannerPage.close()
+
+  const resumePage = await browser.newPage({ viewport: { width: 1440, height: 900 }, reducedMotion: 'reduce' })
+  const historyLabels = resumePage.locator('label:has([data-plan-history]) > span:first-child')
+  await resumePage.goto(url + '/zh/guide/public/apr-21?node=apr21_0060')
+  await resumePage.locator('.companion-btn').click()
+  await resumePage.locator('[data-pick-target=sunohara_0560]').click()
+  await resumePage.locator('[data-plan-from-card]').click()
+  await historyLabels.first().waitFor()
+  assert.equal(await resumePage.locator('[data-plan-history=apr21_0030]').count(), 0)
+  await resumePage.goto(url + '/zh/guide/public/apr-21?node=apr21_0371')
+  await resumePage.locator('.companion-btn').click()
+  await resumePage.locator('[data-plan-from-card]').click()
+  await resumePage.locator('[data-plan-history=apr21_0030]').waitFor()
+  assert.ok((await historyLabels.allTextContents()).includes('4月21日 · 已进入渚线或风子线 → 是'))
+  await resumePage.close()
 
   assert.deepEqual(externalFontRequests, [], 'Must make zero Google Fonts network requests')
   assert.deepEqual(errors, [])

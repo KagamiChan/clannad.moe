@@ -73,6 +73,7 @@ export function generatePlanner(root = dataRoot): PlannerData {
   const live = menus.filter(menu => menu.role === 'live-choice')
   const choices = new Map<string, [string, string]>()
   const questions: PlannerData['questions'] = {}
+  const exits = new Map<string, string | null>()
   const firstBySite = new Map<string, (typeof live)[number]>()
   const menuByParent = new Map<string, string>()
   for (const menu of live) {
@@ -84,6 +85,7 @@ export function generatePlanner(root = dataRoot): PlannerData {
     menuByParent.set(menu.parentId, first.parentId)
     const options = questions[first.parentId] ??= []
     for (const choice of menu.choices) {
+      if (choice.outcome?.kind === 'exit') exits.set(menu.parentId, choice.nodeId)
       if (!choice.nodeId || choice.extra) continue
       const option = first.choiceNodes[choice.index] ?? choice.nodeId
       if (!options.includes(option)) options.push(option)
@@ -108,6 +110,7 @@ export function generatePlanner(root = dataRoot): PlannerData {
   const nodes: PlannerNode[] = []
   const seenKeys = new Set<string>()
   const links = new Map<string, string[]>()
+  const dayReturns = new Set<string>()
   const endings = new Set<string>()
   for (const section of source) {
     for (const node of section.nodes) {
@@ -128,11 +131,16 @@ export function generatePlanner(root = dataRoot): PlannerData {
       }
     }
     for (const edge of section.edges) {
+      // Variant wires describe the same menu outcomes, not automatic exits.
+      if (edge.source === 'variant' && menuByParent.has(edge.from)) continue
       if (edge.source === 'retry' || edge.kind === 'retry') continue
       // A menu return's wire to the day exit only reconnects the chart.
       // Keep ordinary continuations when a menu return is optional.
       if (sourceNodes.get(edge.to)?.dateRole === 'exit' &&
-          sourceNodes.get(edge.from)?.jumps.some(jump => jump.kind === 'menuReturn')) continue
+          sourceNodes.get(edge.from)?.jumps.some(jump => jump.kind === 'menuReturn')) {
+        dayReturns.add(edge.from)
+        continue
+      }
       const list = links.get(edge.from) ?? []
       if (!list.includes(edge.to)) list.push(edge.to)
       links.set(edge.from, list)
@@ -181,6 +189,44 @@ export function generatePlanner(root = dataRoot): PlannerData {
     }
   }
 
+  const observed = (id: string): Predicate => matches => [[observation(sourceNodes.get(id)!, id, matches)]]
+  // seen6428.ss writes F829 only when the search ends without a recruit.
+  // The two April 28 branches and April 30 read the same outcome.
+  const morning = any(...[
+    'nagisa_0520', 'nagisa_0600', 'nagisa_0670', 'nagisa_0780', 'nagisa_0860', 'nagisa_0930',
+  ].map(observed))
+  // F416 increases at 4415:298 (either school day), 4419:537/803,
+  // 4420:749, 4421:1442, 4429:298 and 4505:300, before the test at 753.
+  const points = [
+    any(picked('apr15_0090'), picked('apr16_0300')), picked('apr19_0430'), picked('apr19_0470'),
+    picked('kotomi_0030'), picked('kotomi_0270'), picked('kotomi_0390'), picked('kotomi_0630'),
+  ]
+  // More than five of seven means at most one missed point. Compile
+  // success as six hits and failure as two misses, without expanding a truth table.
+  const affection: Predicate = matches => matches
+    ? points.flatMap((_, i) => all(...points.filter((_, j) => j !== i))(true))
+    : points.flatMap((a, i) => points.slice(i + 1).flatMap(b => all(not(a), not(b))(true)))
+  const checks: Partial<Record<string, Predicate>> = {
+    kotomi_0650: affection,
+    // The first visit to each search location sets F822 through F825.
+    nagisa_0390: observed('nagisa_0400'),
+    nagisa_0540: observed('nagisa_0550'),
+    nagisa_0690: observed('nagisa_0700'),
+    nagisa_0800: observed('nagisa_0810'),
+    nagisa_0980: not(morning),
+    nagisa_1100: not(morning),
+    nagisa_1420: not(morning),
+    // seen6430.ss tests F826, F831, F833, F828 and F834 respectively.
+    nagisa_1600: any(...[
+      'nagisa_0520', 'nagisa_1510', 'nagisa_0930', 'nagisa_1580', 'nagisa_0600',
+    ].map(observed)),
+    // Both bakery visits set F29 (6429:543 and 6729:463), even without a wish.
+    nagisa_1660: any(
+      all(picked('apr23_1110'), picked('nagisa_0120'), picked('nagisa_0200'), not(picked('nagisa_1020'))),
+      all(not(picked('nagisa_0120')), morning, picked('nagisa_1150')),
+    ),
+  }
+
   const followedKotomi = all(picked('apr15_0160'), picked('apr17_0240'))
   const spokeToFuko = any(picked('apr17_0440'), picked('apr17_0530'))
   const destinations: Partial<Record<string, Predicate>> = {
@@ -191,6 +237,12 @@ export function generatePlanner(root = dataRoot): PlannerData {
     apr26_0020: picked('apr21_0070'),
   }
 
+  function yesBranch(id: string) {
+    const answer = label(id)
+    if (answer !== 'Yes' && answer !== 'No') throw Error('Expected a yes/no branch at ' + id)
+    return answer === 'Yes'
+  }
+
   function applyCondition(parent: SourceNode, child: SourceNode, edge: PlannerEdge) {
     const add = (gate: Gate) => (edge.gates ??= []).push(gate)
     const requirement = parent.progressRequirement
@@ -198,8 +250,7 @@ export function generatePlanner(root = dataRoot): PlannerData {
     if (requirement || priorClear) {
       edge.basis = parent.conditionBasis ?? 'sourceGuard'
       edge.modeled = true
-      const yes = label(child.id) === 'Yes'
-      if (!yes && label(child.id) !== 'No') throw Error('Expected a yes/no branch at ' + child.id)
+      const yes = yesBranch(child.id)
       if (priorClear && !parent.scriptPoints?.some(p => {
         const guard = p.predicate ?? p
         return guard.scene === priorClear[1] && guard.line === priorClear[2]
@@ -244,14 +295,17 @@ export function generatePlanner(root = dataRoot): PlannerData {
     for (const node of section.nodes) {
       const endsRun = endings.has(node.id) || node.terminal
       const successors = endsRun ? [] : [...(links.get(node.id) ?? []),
-        ...node.jumps.filter(jump => jump.kind === 'transition').map(jump => jump.target.nodeId)]
+        ...node.jumps.filter(jump => jump.kind === 'transition' ||
+          (jump.kind === 'menuReturn' && !links.has(node.id) && !dayReturns.has(node.id))).map(jump => jump.target.nodeId)]
       const check = node.conditionFormula && compileFormula(node, node.conditionFormula)
+      const yesNo = checks[node.id]
       const edges = [...new Set(successors)].flatMap((to): PlannerEdge[] => {
         const child = sourceNodes.get(to)
         if (!child) throw Error('Unknown planner successor ' + to)
-        const predicate = check ?? destinations[to]
+        const predicate = check ?? yesNo ?? destinations[to]
         if (predicate) {
-          const branch = check ? child.scriptPoints?.[0].branch : true
+          const branch = check ? child.scriptPoints?.[0].branch
+            : yesNo ? yesBranch(to) : true
           if (branch === undefined) throw Error('Missing script branch at ' + to)
           return predicate(branch).map(gates => ({ to, gates, basis: node.conditionBasis, modeled: true }))
         }
@@ -259,7 +313,19 @@ export function generatePlanner(root = dataRoot): PlannerData {
         if (node.kind === 'condition') applyCondition(node, child, edge)
         return [edge]
       })
+      // The first prank menu has an uncarded exit wired directly to the next day.
+      if (exits.has(node.id)) {
+        const exit = exits.get(node.id)
+        const edge = edges.find(e => exit ? e.to === exit : !choices.has(e.to))
+        if (!edge) throw Error('Missing menu exit at ' + node.id)
+        edges.splice(edges.indexOf(edge), 1)
+        edges.unshift(edge)
+      }
       const out: PlannerNode = { id: node.id, section: sectionOf.get(node.id)!, edges }
+      // Direct scene requests do not add endings to the public catalog.
+      if (dayReturns.has(node.id) || node.id === 'apr14_0080') out.sideTarget = true
+      // Heartbeat's retries and forced escape have no outside effects.
+      if (node.id === 'apr20_0350') out.sideExit = 'apr20_0800'
       if (node.dateRole && node.dateRole !== 'exit') out.date = true
       if (node.visibility === 'hidden') out.hidden = true
       if (choices.has(node.id)) out.pick = choices.get(node.id)

@@ -697,7 +697,7 @@ function ActivePlanView({ model, planner, chosen, activePlan, onTabChange }: Act
                 onHistory({ ...history, [scope]: remaining })
               }}
             >
-              {chapterTitle(pathPlanner.sectionOf(key))} · {displayTitle(key)}
+              {chapterTitle(pathPlanner.sectionOf(key))} · {historyTitle(key, displayTitle)}
               {colon}
               {answer === null
                 ? (plannerData.questions[key]
@@ -738,12 +738,15 @@ function ActivePlanView({ model, planner, chosen, activePlan, onTabChange }: Act
                 {(group === prior ? m.ui_plan_prior : m.ui_plan_automatic)({}, locale)}
               </h4>
               <ul className="mt-2 grid gap-1.5">
-                {group.map(({ node, branch, date }) => (
+                {group.map(({ node, branch, date, skipped }) => (
                   <li key={node}>
                     <span className="text-[var(--ink-secondary)]">
                       {date ? displayTitle(date) : chapterTitle(pathPlanner.sectionOf(node))} · </span>
                     {jump(node)}
                     {branch !== node && <> → {jump(branch)}</>}
+                    {skipped?.map(key => (
+                      <span key={key} className="block">{displayTitle(key)} · {m.ui_plan_history_skip({}, locale)}</span>
+                    ))}
                   </li>
                 ))}
               </ul>
@@ -756,6 +759,11 @@ function ActivePlanView({ model, planner, chosen, activePlan, onTabChange }: Act
 }
 
 type PlanDetails = Pick<PlannerTabProps, 'model' | 'planner'> & { showReplay: boolean }
+
+function historyTitle(key: string, displayTitle: (id: string) => string) {
+  const parent = pathPlanner.observationParent(key)
+  return parent ? displayTitle(parent) + ' → ' + displayTitle(key) : displayTitle(key)
+}
 
 function HistoryQuestions({ model, planner, questions, showReplay }: PlanDetails & { questions: HistoryGate[] }) {
   const { lang, chapterTitle, displayTitle, progress } = model
@@ -784,7 +792,7 @@ function HistoryQuestions({ model, planner, questions, showReplay }: PlanDetails
     return (
       <label className="block space-y-1" key={scope + ':' + key}>
         <span className="block font-semibold [overflow-wrap:anywhere]">
-          {chapterTitle(pathPlanner.sectionOf(key))} · {displayTitle(key)}
+          {chapterTitle(pathPlanner.sectionOf(key))} · {historyTitle(key, displayTitle)}
         </span>
         {required && <small className="block text-[var(--accent-leaf)]">
           {m.ui_plan_critical({}, locale)} · {needed.join(' / ')}
@@ -887,9 +895,9 @@ function PlanChecklist({ model, planner, decisions, showReplay, jump }: PlanDeta
               />
               <div className="min-w-0 flex-1 space-y-1">
                 <p className="m-0 text-xs font-medium text-muted-foreground">
-                  {displayTitle(step.menu)}
+                  {step.menu === step.choice ? jump(step.menu) : displayTitle(step.menu)}
                 </p>
-                {jump(step.choice)}
+                {step.menu === step.choice ? m.ui_plan_menu_exit({}, locale) : jump(step.choice)}
                 {step.conditional && (
                   <p data-plan-conditional className="m-0 text-xs text-[var(--accent-sky-deep)]">
                     {m.ui_plan_if_shown({}, locale)}
