@@ -1,6 +1,9 @@
-import { formatConditionFormula } from '../web/src/condition-formula.ts'
+import { detailStoryExamples, cardStoryExamples } from '../web/src/stories/node-examples.ts'
+import { showAdditionalSkipBadge } from '../web/src/types.ts'
+import { cardKinds, classifyDetailNode, showChoiceDestination, visualKind } from '../web/src/node-schema.ts'
+import { formulaBranches, formatConditionFormula } from '../web/src/condition-formula.ts'
 import { crossing } from './geometry.ts'
-import { hasRemainingCommentBody } from '../web/src/option-events.ts'
+import { buildOptionAttribution, hasRemainingCommentBody } from '../web/src/option-events.ts'
 import { displayKinds, presentChapter } from '../web/src/presentation.ts'
 import { renderChapterMarkdown } from '../web/src/chapter-markdown.ts'
 import { getEndingMeta, isSpoilerMaskedBadge, isSpoilerMaskedTitle, maskNodeTitle } from '../web/src/ending-meta.ts'
@@ -9,7 +12,7 @@ import type { ChapterContent } from '../web/src/chapter-types.ts'
 import { computeLayout, defaultCardContent, measureCardHeight, isDrawnEdge } from '../web/src/layout.ts'
 import { routeTextResolver, localizeComment, deduplicateVisibleMenus, liveChoiceNodes, localizeMenus, localizeSection, menuHasVisibleDetails, type SteamMenu } from '../web/src/localize-guide.ts'
 import { countSchoolClears, visitedCount } from '../web/src/progress.ts'
-import { boundMenus, type MenuTable } from '../web/src/menu-table.ts'
+import { boundMenus, choiceParents, type MenuTable } from '../web/src/menu-table.ts'
 import type { ConditionFormula, NeutralComment, NeutralSection, Section } from '../web/src/types.ts'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
@@ -25,8 +28,8 @@ import { createSearcher, resultContext, visibleResults } from '../web/src/search
 import { searchLocales, type SearchDoc, type SearchIndex } from '../web/src/search-types.ts'
 import { generateSearchIndexes, serializeSearchIndex, validateSearchAliases } from './generate-search.ts'
 import {
-  checkCommentNumbers, checkCommentTemplates, validCommentTarget, checkConditionFormula,
-  checkManualRequiredFields,
+  checkCommentTemplates, validCommentTarget, checkConditionFormula,
+  schemas, checkNodeSchema, checkManualRequiredFields,
   checkMenuBranch,
   checkRouteRequiredFields,
   checkSectionRouteBadges,
@@ -91,7 +94,7 @@ function validManual(): ManualFields {
     contents: [{ id: 'manual_0010', labelId: 'manual.contents.label', jumps: [] }],
     legendText: [{ id: 'legend', textId: 'manual.legend.text' }],
     legendComments: [
-      { id: 'comment', textId: 'manual.comment.text', comment: { number: '0' } },
+      { id: 'comment', textId: 'manual.comment.text', comment: {} },
     ],
     credits: { textId: 'manual.credits.text' },
   }
@@ -794,7 +797,7 @@ test('Tomoyo combo events fit one line at 14px with space for the actual title i
   const section: NeutralSection = JSON.parse(fs.readFileSync(new URL('../data/sections/tomoyo.json', import.meta.url), 'utf8'))
   const choices = liveChoiceNodes(menuTable)
   const { values } = readLocale<{ values: Record<string, string> }>('zh', 'sections/tomoyo.json')
-  const localized = localizeSection(section, values, { choices })
+  const localized = localizeSection(section, values, { choices, liveMenuIds: [...liveChoices] })
   const { nodes } = localized
   const kinds = displayKinds(localized)
   for (const id of ['tomoyo_0760', 'tomoyo_0720']) {
@@ -802,11 +805,11 @@ test('Tomoyo combo events fit one line at 14px with space for the actual title i
     assert.equal(kinds.get(id), 'event')
     const content = defaultCardContent(node)
     assert.equal(content.hasIcon, true)
-    assert.equal(measureCardHeight(content), 43)
+    assert.equal(measureCardHeight(content), 39)
   }
-  const card = { meta: '', title: '字'.repeat(13), badges: [], actions: [], asides: [] }
-  assert.equal(measureCardHeight(card), 43)
-  assert.ok(measureCardHeight({ ...card, hasIcon: true }) > 43)
+  const card = { title: '字'.repeat(13), badges: [], actions: [] }
+  assert.equal(measureCardHeight(card), 39)
+  assert.ok(measureCardHeight({ ...card, hasIcon: true }) > 39)
   assert.equal(kinds.get('tomoyo_0940'), 'orb')
   assert.equal(kinds.get('tomoyo_0880'), 'option')
 })
@@ -831,12 +834,12 @@ test('chapter notes follow the visual order without repeats or gaps', () => {
       nodes[n.id] && hasRemainingCommentBody(n, attribution.pathGroupsByParent.get(n.id) ?? []),
     ).sort((a, b) =>
       nodes[a.id].y - nodes[b.id].y || nodes[a.id].x - nodes[b.id].x)
-    assert.deepEqual(notes.map(n => n.comment!.number), notes.map((_, i) => String(i + 1)), file)
-    assert.deepEqual(reading.filter(n => n.comment?.number).map(n => n.id), notes.map(n => n.id), file)
+    const ordered = reading.filter(n => hasRemainingCommentBody(n, attribution.pathGroupsByParent.get(n.id) ?? []))
+    assert.deepEqual(ordered.map(n => n.id), notes.map(n => n.id), file)
   }
 })
 
-test('single-choice events move to children without leaving paths or empty footnotes', () => {
+test('single-choice events move to children without leaving paths or empty notes', () => {
   for (const [day, parent, child] of [['19', 'apr19_0120', 'apr19_0150'], ['24', 'apr24_0780', 'apr24_0790']]) {
     const file = 'sections/public/apr-' + day + '.json'
     const neutral = JSON.parse(fs.readFileSync(new URL('../data/' + file, import.meta.url), 'utf8'))
@@ -845,7 +848,7 @@ test('single-choice events move to children without leaving paths or empty footn
     assert.equal(attribution.pathGroupsByParent.has(parent), false)
     assert.ok(attribution.eventMarksByNode.get(child)?.length)
     assert.equal(attribution.attributedGroupsByNode.get(child)?.[0].eventNote, values['node.' + parent + '.comment.optionNote.0'])
-    assert.equal(Boolean(reading.find(n => n.id === parent)?.comment?.number), day === '24')
+    assert.equal(hasRemainingCommentBody(reading.find(n => n.id === parent)!, []), day === '24')
   }
 })
 
@@ -1212,17 +1215,8 @@ test('condition formulas reject invalid operands, routes and dead options', () =
   for (const expr of invalid) assert.ok(validate({ kind: 'not', expr }).length)
 })
 
-test('comment numbers must start at one and advance without repeats or gaps', () => {
-  const errors = (...numbers: string[]) => collect(check => checkCommentNumbers(
-    numbers.map((number, i) => ({ id: String(i), comment: { number } })), check))
-  assert.deepEqual(errors('1', '2'), [])
-  assert.ok(errors('2').length)
-  assert.ok(errors('1', '1').length)
-  assert.ok(errors('1', '3').length)
-})
-
 const noteFixture: NeutralComment = {
-  number: '1', summaryId: 'summary', cautionId: 'caution', selectId: 'select', eventNoteId: 'note',
+  summaryId: 'summary', cautionId: 'caution', selectId: 'select', eventNoteId: 'note',
   rules: [{ kind: 'case', textId: 'rule' }], events: [],
   optionGroups: [{ choices: [], events: [], eventNoteId: 'option' }],
   selectRefs: [
@@ -1288,7 +1282,7 @@ test('formula rows preserve alternatives, route links, observations and De Morga
   const index = new Map([['menu', { text: 'M' }], ['a', { text: 'A', parentId: 'menu' }],
     ['b', { text: 'B', parentId: 'menu' }], ['scene', { text: 'S' }]])
   for (const lang of searchLocales) {
-    const format = (formula: ConditionFormula) => formatConditionFormula(formula, lang, index, { 'route.r.label': 'R' })
+    const format = (formula: ConditionFormula) => formatConditionFormula(formula, lang, index, { 'route.r.label': 'R' }, { trueBranch: 'Y', falseBranch: 'N' })
     const rows = format({ kind: 'any', items: [
       { kind: 'all', routes: ['r'], items: [leaf('a'), leaf('b')] },
       { kind: 'observed', ref: { sectionId: 'public/apr-23', nodeId: 'scene' } },
@@ -1308,4 +1302,253 @@ test('formula rows preserve alternatives, route links, observations and De Morga
     assert.ok(first.endsWith({ zh: ' 或 ', en: ' or ', ja: ' または ' }[lang] + '4/21 · M → B'))
     assert.match(outcome, { zh: /全部/, en: /all/, ja: /すべて/ }[lang])
   }
+})
+
+test('every formula follows its two script branches in each locale', () => {
+  const root = new URL('../data/sections/', import.meta.url)
+  const parents = choiceParents(menuTable)
+  for (const lang of searchLocales) {
+    const index = readLocale<Record<string, NodeIndexEntry>>(lang, 'node-index.json')
+    const nodeIndex = new Map(Object.entries(index).map(([id, entry]) => [id, { ...entry, parentId: parents.get(id) }]))
+    const core = readLocale<{ values: Record<string, string> }>(lang, 'core.json').values
+    let count = 0
+    for (const file of fs.readdirSync(root, { recursive: true, encoding: 'utf8' }).filter(f => f.endsWith('.json'))) {
+      const section: NeutralSection = JSON.parse(fs.readFileSync(new URL(file, root), 'utf8'))
+      const { values } = readLocale<{ values: Record<string, string> }>(lang, 'sections/' + file)
+      const data = localizeSection(section, values, { lang, nodeIndex, core })
+      for (const node of data.nodes.filter(n => n.conditionFormula)) {
+        count++
+        const rows = node.formulaRules!
+        assert.equal(rows.at(-1)?.kind, 'outcome')
+        const result = selectSegmentText(rows.at(-1)!.segments)
+        const { yes, no } = formulaBranches(section, node.id)
+        const [left, right] = [index[yes.id].text, index[no.id].text]
+        assert.ok(result.includes({
+          zh: '进入「' + left + '」', en: 'follow “' + left + '”', ja: '「' + left + '」、',
+        }[lang]) && result.endsWith({
+          zh: '进入「' + right + '」。', en: 'otherwise follow “' + right + '”.', ja: '「' + right + '」へ進みます。',
+        }[lang]), result)
+        if (lang === 'zh') assert.deepEqual([left, right], node.id === 'apr18_0770'
+          ? ['今后就和琴美一起吃午饭', '还是照旧和渚一起吃午饭'] : ['是', '否'])
+        assert.throws(() => formulaBranches({ ...section, edges: section.edges.filter(e => e.to !== yes.id) }, node.id))
+        assert.throws(() => formulaBranches({ ...section, nodes: section.nodes.map(n => n === no
+          ? { ...n, scriptPoints: yes.scriptPoints } : n) }, node.id))
+      }
+    }
+    assert.equal(count, 20)
+  }
+})
+
+test('the complete drawer catalog follows the six semantic contracts', () => {
+  const root = new URL('../data/sections/', import.meta.url)
+  const sections = fs.readdirSync(root, { recursive: true, encoding: 'utf8' })
+    .filter(file => file.endsWith('.json'))
+    .map(file => schemas.section.parse(JSON.parse(fs.readFileSync(new URL(file, root), 'utf8'))))
+  assert.equal(sections.length, 24)
+  const owners = new Map(sections.flatMap(section => section.nodes.map(node => [node.id, section.sectionId] as const)))
+  assert.equal(owners.size, 1917)
+  const counts = { 'choice-menu': 0, 'choice-option': 0, condition: 0, 'condition-branch': 0, ending: 0, event: 0 }
+  const menus = boundMenus(menuTable)
+  const kinds = new Map<string, string>()
+  const drawerFeatures = new Map<string, Set<string>>()
+  const cardFeatures = new Map<string, Set<string>>()
+  const search = new Map(searchIndexes.zh.docs.map(doc => [doc.nodeId, doc]))
+  for (const section of sections) {
+    checkNodeSchema(section, liveChoices, (ok, message) => assert.ok(ok, message))
+    const { values } = readLocale<{ values: Record<string, string> }>('zh', 'sections/' + section.sectionId + '.json')
+    const localized = localizeSection(section, values, { choices: liveChoiceNodes(menuTable), liveMenuIds: [...liveChoices] })
+    const attribution = buildOptionAttribution(localized)
+    const chart = displayKinds(localized)
+    for (const node of localized.nodes) {
+      const model = classifyDetailNode(node, localized, liveChoices)
+      assert.equal(chart.get(node.id), visualKind(model, node))
+      assert.equal(search.get(node.id)?.kind, chart.get(node.id), node.id)
+      for (const note of node.asideNotes ?? []) {
+        assert.ok(search.get(node.id)?.fields?.some(field => field.text === note), node.id)
+        assert.ok(!JSON.stringify(defaultCardContent(node)).includes(note))
+      }
+      const id = node.id
+      const kind = model.semanticKind
+      const marks = attribution.eventMarksByNode.get(id) ?? []
+      const paths = attribution.pathGroupsByParent.get(id) ?? []
+      const comment = node.comment
+      const bindings = menus.filter(menu => menu.parentId === id)
+      const metadata = menuTable.nodes[id]
+      const features = new Set<string>()
+      function feature(name: string, present: unknown) {
+        if (present) features.add(kind + '/' + name)
+      }
+      feature('aside', node.asideNotes?.length)
+      feature('script', metadata?.scriptNoteId)
+      feature('routes', node.routeBadges.length)
+      feature('events', marks.length)
+      feature('title', comment?.title && comment.title !== node.text)
+      feature('summary', comment?.summary)
+      feature('caution', comment?.caution)
+      feature('select', comment?.selectSegments.length)
+      feature('rules', comment?.rules?.length)
+      feature('event-note', comment?.eventNote && !comment.optionGroups.length)
+      feature('option-groups', comment?.optionGroups.length)
+      feature('path', paths.some(group => group.choices.length > 1))
+      for (const jump of node.jumps) feature(jump.kind, true)
+      switch (model.semanticKind) {
+        case 'choice-menu':
+          feature('plain', !comment && !node.asideNotes?.length && bindings.length === 1)
+          feature('alternatives', bindings.length > 1)
+          feature('variants', bindings.some(menu => menu.variants?.length))
+          for (const choice of bindings.flatMap(menu => menu.choices)) {
+            if (choice.outcome) feature(choice.outcome.kind, true)
+            feature('extra', choice.extra)
+          }
+          break
+        case 'choice-option':
+          feature('parent-note', hasRemainingCommentBody(model.parent, attribution.pathGroupsByParent.get(model.parent.id) ?? []))
+          feature('attributed', attribution.attributedGroupsByNode.has(id))
+          feature('parent-caution', model.parent.comment?.caution)
+          feature('referenced-menus', metadata?.menuRefs?.length)
+          feature('reduced', node.returnsToReducedMenu)
+          break
+        case 'condition':
+          feature('reference', node.conditionRef)
+          feature('historical-menu', bindings.length)
+          feature('formula', node.conditionFormula)
+          feature('formula-with-reference', node.conditionFormula && node.conditionRef)
+          feature('formula-without-comment', node.conditionFormula && !comment)
+          feature('named-branches', node.conditionFormula && values[formulaBranches(section, id).yes.textId] !== '是')
+          if (node.progressRequirement?.kind === 'orbs') {
+            const requirement = node.progressRequirement
+            feature('orbs-minimum', 'minimum' in requirement)
+            feature('orbs-exact', 'exact' in requirement)
+            feature('orbs-maximum', 'maximum' in requirement)
+          } else if (node.conditionBasis && !node.conditionFormula && !comment?.rules && !comment?.selectSegments.length)
+            feature(node.conditionBasis, true)
+          break
+        case 'condition-branch':
+          feature('choice', node.choiceRef)
+          feature('deduplicated', node.choiceRef && model.parent.conditionRef)
+          feature('fallback', !node.choiceRef && model.parent.conditionRef)
+          feature('no-source', !model.source)
+          feature('includes-skipped', node.includesSkipped)
+          feature('skipped-only', section.nodes.find(n => n.id === id)?.skippedOnly)
+          break
+        case 'ending':
+          feature('masked', isSpoilerMaskedTitle(id, true))
+          feature(/Bad Ending/.test(node.text) ? 'bad' : 'positive', true)
+          break
+        case 'event':
+          feature(node.dateRole ?? node.optionStyle ?? 'narrative', true)
+          feature('context', model.context)
+          feature('event-requirement', node.progressRequirement?.kind === 'event')
+          break
+      }
+      drawerFeatures.set(id, features)
+      const slots = new Set<string>([visualKind(model, node)])
+      for (const badge of node.routeBadges) slots.add('badge-' + badge.effect)
+      if (showAdditionalSkipBadge(node)) slots.add('skipped')
+      if (marks.length) slots.add('event-badge')
+      if (marks.length > 2) slots.add('event-count')
+      if (hasRemainingCommentBody(node, paths)) slots.add('note')
+      if (node.conditionRef) slots.add('source')
+      if (node.dateRole === 'exit') slots.add('date-exit')
+      else for (const jump of node.jumps) slots.add('jump-' + jump.kind)
+      cardFeatures.set(id, slots)
+      counts[model.semanticKind]++
+      kinds.set(node.id, model.semanticKind)
+      if (model.semanticKind === 'condition-branch') {
+        assert.deepEqual(model.source, node.choiceRef ?? model.parent.conditionRef)
+        if (model.source) assert.equal(owners.get(model.source.nodeId), model.source.sectionId)
+        if (node.id === 'apr21_0540') assert.equal(model.source?.nodeId, 'apr20_0290')
+      }
+      if (model.semanticKind === 'choice-menu') {
+        const live = bindings.filter(menu => menu.role === 'live-choice')
+        assert.ok(live.length)
+        for (const { choices } of live) for (const { nodeId } of choices) {
+          if (!nodeId) continue
+          const dest = owners.get(nodeId)
+          assert.ok(dest)
+          assert.equal(showChoiceDestination('current', section.sectionId, dest), dest !== section.sectionId)
+        }
+      }
+    }
+  }
+  assert.deepEqual(counts, { 'choice-menu': 296, 'choice-option': 650, condition: 242, 'condition-branch': 465, ending: 48, event: 216 })
+  const story = (name: string) => fs.readFileSync('web/src/stories/' + name + '.stories.tsx', 'utf8')
+  const catalog = story('node-detail-panel')
+  const cards = story('flowchart-node-card')
+  for (const source of [catalog, cards, story('side-sheet')]) {
+    assert.doesNotMatch(source, /Card state|Sample node|Tell Kyou you were worried|Mark as walked|Approach the school|label:\s*['"]['"]/)
+    assert.ok(source.includes('loadExamples(') && source.includes('storyLocale(globals)'))
+  }
+  for (const kind of Object.keys(cardKinds) as (keyof typeof cardKinds)[]) {
+    const name = kind.split('-').map(part => part[0].toUpperCase() + part.slice(1)).join('')
+    assert.ok(catalog.includes(`export const ${name} = gallery('${kind}')`))
+    for (const id of detailStoryExamples[kind]) assert.equal(kinds.get(id), kind, id)
+  }
+  for (const name of Object.keys(cardStoryExamples)) assert.ok(cards.includes(`export const ${name} = cards('${name}')`))
+  function checkCoverage(examples: string[], features: Map<string, Set<string>>) {
+    const all = new Set([...features.values()].flatMap(set => [...set]))
+    const shown = new Set(examples.flatMap(id => [...features.get(id)!]))
+    assert.deepEqual(shown, all)
+    return shown.size
+  }
+  const detailIds = Object.values(detailStoryExamples).flat()
+  assert.equal(new Set(detailIds).size, detailIds.length)
+  const drawers = checkCoverage(detailIds, drawerFeatures)
+  const surfaces = checkCoverage(Object.values(cardStoryExamples).flat(), cardFeatures)
+  assert.ok(drawers >= 48)
+  assert.ok(surfaces >= 20)
+  console.log(`Storybook covers ${drawers} drawer capabilities and ${surfaces} card kinds and slots`)
+  for (const file of ['node-detail-panel.tsx', 'node-schema.ts', 'game-menu.tsx', 'flowchart-node-card.tsx']) {
+    const source = fs.readFileSync(new URL('../web/src/' + file, import.meta.url), 'utf8')
+    assert.doesNotMatch(source, /\b[a-z][a-z0-9_]*_\d{4}\b/i)
+  }
+  assert.ok(showChoiceDestination('current', 'a', 'b'))
+  assert.ok(showChoiceDestination('referenced', 'a', 'a'))
+  assert.ok(showChoiceDestination('historical', 'a', 'a'))
+})
+
+test('strict Zod contracts reject unknown, missing, malformed and misplaced fields', () => {
+  const section = schemas.section.parse(JSON.parse(fs.readFileSync('data/sections/public/apr-21.json', 'utf8')))
+  const condition = section.nodes.find(n => n.id === 'apr21_0530')!
+  const branch = section.nodes.find(n => n.id === 'apr21_0540')!
+  assert.ok(!schemas.section.safeParse({ ...section, unknown: true }).success)
+  const annotated = section.nodes.find(node => node.comment)!
+  assert.ok(!schemas.node.safeParse({ ...annotated, comment: { ...annotated.comment, number: '1' } }).success)
+  for (const patch of [
+    { text: 'raw' }, { clicks: undefined }, { conditionRef: { ...condition.conditionRef, unknown: true } },
+    { conditionFormula: { kind: 'not', expr: { kind: 'picked', ref: {} } } },
+    { routeBadges: [{ side: 'middle', key: 'key', effect: 'enter' }] },
+    { jumps: [{ kind: 'retry', internal: true, target: {} }] },
+  ]) assert.ok(!schemas.node.safeParse({ ...condition, ...patch }).success)
+  for (const patch of [
+    { choiceRef: branch.choiceRef }, { includesSkipped: false }, { dateRole: 'entry' },
+    { conditionRef: undefined }, { conditionBasis: 'counter' }, { live: true },
+  ]) assert.ok(!schemas.semantic.safeParse({ ...condition, semanticKind: 'condition', live: false, ...patch }).success)
+  for (const patch of [
+    { conditionRef: condition.conditionRef }, { conditionFormula: { kind: 'picked', ref: branch.choiceRef } },
+    { returnsToReducedMenu: true }, { terminal: true }, { live: true },
+    { choiceRef: undefined, includesSkipped: true }, { skippedOnly: true },
+  ]) assert.ok(!schemas.semantic.safeParse({ ...branch, semanticKind: 'condition-branch', live: false, ...patch }).success)
+  const failures: string[] = []
+  checkNodeSchema(section, new Set([...liveChoices, branch.id]), (ok, msg) => { if (!ok) failures.push(msg) })
+  assert.equal(failures.length, 1)
+  assert.match(failures[0], /apr21_0540/)
+})
+
+test('flowchart cards never accept or measure prose notes', () => {
+  for (const path of ['web/src/flowchart-node-card.tsx', 'web/src/chart.tsx', 'web/src/layout.ts',
+    'scripts/check-geometry.ts', 'web/src/stories/flowchart-node-card.stories.tsx']) {
+    assert.doesNotMatch(fs.readFileSync(path, 'utf8'), /asideNotes|asideNoteIds|\basides\b|comment\??\.(summary|caution|eventNote)/)
+  }
+})
+
+test('compact badges reserve their icon exactly once and wrap into two rows', () => {
+  const height = measureCardHeight({
+    title: 'Choice', hasIcon: true, actions: [],
+    badges: [
+      { kind: 'exit', label: 'A' }, { kind: 'exit', label: 'B' },
+      { kind: 'event', label: 'Event' }, { kind: 'event', label: 'Other' },
+    ],
+  }, { measureText: label => label.length === 1 ? 11 : 66 })
+  assert.equal(height, 86)
 })

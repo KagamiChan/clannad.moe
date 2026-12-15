@@ -35,7 +35,6 @@
       "routeBadges": [],
       "asideNoteIds": [],
       "comment": {
-        "number": "1",
         "summaryId": "node.apr15_0020.comment.summary",
         "cautionId": "node.apr15_0020.comment.caution",
         "eventNoteId": "node.apr15_0020.comment.eventNote",
@@ -170,7 +169,6 @@
       "routeBadges": [],
       "asideNoteIds": [],
       "comment": {
-        "number": "2",
         "summaryId": "node.apr15_0050.comment.summary",
         "cautionId": "node.apr15_0050.comment.caution",
         "eventNoteId": "node.apr15_0050.comment.eventNote",
@@ -262,7 +260,6 @@
       "routeBadges": [],
       "asideNoteIds": [],
       "comment": {
-        "number": "3",
         "titleId": "node.apr15_0080.comment.title",
         "summaryId": "node.apr15_0080.comment.summary",
         "cautionId": "node.apr15_0080.comment.caution",
@@ -347,7 +344,6 @@
       "routeBadges": [],
       "asideNoteIds": [],
       "comment": {
-        "number": "4",
         "titleId": "node.apr15_0110.comment.title",
         "summaryId": "node.apr15_0110.comment.summary",
         "cautionId": "node.apr15_0110.comment.caution",
@@ -642,7 +638,6 @@
       "routeBadges": [],
       "asideNoteIds": [],
       "comment": {
-        "number": "5",
         "titleId": "node.apr15_0170.comment.title",
         "summaryId": "node.apr15_0170.comment.summary",
         "cautionId": "node.apr15_0170.comment.caution",
@@ -843,7 +838,6 @@
       "routeBadges": [],
       "asideNoteIds": [],
       "comment": {
-        "number": "6",
         "titleId": "node.apr15_0230.comment.title",
         "summaryId": "node.apr15_0230.comment.summary",
         "cautionId": "node.apr15_0230.comment.caution",
@@ -930,7 +924,6 @@
       "routeBadges": [],
       "asideNoteIds": [],
       "comment": {
-        "number": "7",
         "summaryId": "node.apr15_0260.comment.summary",
         "cautionId": "node.apr15_0260.comment.caution",
         "eventNoteId": "node.apr15_0260.comment.eventNote",
@@ -1048,7 +1041,6 @@
       "routeBadges": [],
       "asideNoteIds": [],
       "comment": {
-        "number": "8",
         "summaryId": "node.apr15_0290.comment.summary",
         "cautionId": "node.apr15_0290.comment.caution",
         "eventNoteId": "node.apr15_0290.comment.eventNote",
@@ -1169,7 +1161,6 @@
       "routeBadges": [],
       "asideNoteIds": [],
       "comment": {
-        "number": "9",
         "titleId": "node.apr15_0320.comment.title",
         "summaryId": "node.apr15_0320.comment.summary",
         "cautionId": "node.apr15_0320.comment.caution",

@@ -5,7 +5,7 @@ import { readFileSync } from 'node:fs'
 import { languageFromPrefix } from '../web/src/language.ts'
 import { selectSegmentText } from '../web/src/comment-template.ts'
 import { liveChoiceNodes, localizeMenus, localizeSection, routeTextResolver, type SteamMenu } from '../web/src/localize-guide.ts'
-import { choiceParents, type MenuTable } from '../web/src/menu-table.ts'
+import { boundMenus, choiceParents, type MenuTable } from '../web/src/menu-table.ts'
 import { searchLocales, type SearchDoc, type SearchField, type SearchIndex, type SearchLocale, type SearchSection } from '../web/src/search-types.ts'
 import type { Manifest, NeutralSection, NodeRef } from '../web/src/types.ts'
 
@@ -330,6 +330,7 @@ export function generateSearchIndexes(): Record<SearchLocale, SearchIndex> {
     check(menuTable.menus[scriptMenuId] && targets.has(parentId) && Array.isArray(choiceNodes) &&
       choiceNodes.every(id => id === null || targets.has(id)), `invalid menu binding ${scriptMenuId}@${parentId}`)
   }
+  const liveMenuIds = boundMenus(menuTable).filter(binding => binding.role === 'live-choice').map(binding => binding.parentId)
   const choices = liveChoiceNodes(menuTable)
   const parents = choiceParents(menuTable)
   const sources = { zh: loadSource('zh', neutralSections), en: loadSource('en', neutralSections), ja: loadSource('ja', neutralSections) }
@@ -354,7 +355,7 @@ export function generateSearchIndexes(): Record<SearchLocale, SearchIndex> {
     const sections = neutralSections.map(section => {
       try {
         return localizeSection(section, source.sections.get(section.sectionId)!, {
-          lang, choices, core: source.core, nodeIndex, routeText: routeTextResolver(source.core),
+          lang, liveMenuIds, choices, core: source.core, nodeIndex, routeText: routeTextResolver(source.core),
         })
       } catch (error) {
         throw new Error(`Search index: unable to localize ${lang}/${section.sectionId}`, { cause: error })
@@ -386,26 +387,21 @@ export function generateSearchIndexes(): Record<SearchLocale, SearchIndex> {
       for (const node of section.nodes) {
         const doc = docs.get(node.id)
         if (!doc) continue
+        function addSegments(kind: SearchField['kind'], parts: Parameters<typeof selectSegmentText>[0], date?: string) {
+          const prefix = date ? date + ' ' : ''
+          const masked = parts.map(part => part.kind === 'ref' && part.ref.kind === 'node'
+            ? maskNodeTitle(part.ref.nodeId, part.text, locale, true) : part.text).join('')
+          addField(doc!, kind, prefix + selectSegmentText(parts), undefined, prefix + masked)
+        }
         const comment = node.comment
-        if (comment) {
-          addField(doc, 'title', comment.title)
-          addField(doc, 'comment', comment.summary)
-          function addSegments(kind: SearchField['kind'], parts: Parameters<typeof selectSegmentText>[0], date?: string) {
-            const prefix = date ? date + ' ' : ''
-            const masked = parts.map(part => part.kind === 'ref' && part.ref.kind === 'node'
-              ? maskNodeTitle(part.ref.nodeId, part.text, locale, true) : part.text).join('')
-            addField(doc!, kind, prefix + selectSegmentText(parts), undefined, prefix + masked)
-          }
-          if (comment.cautionSegments) addSegments('caution', comment.cautionSegments)
-          else addField(doc, 'caution', comment.caution)
-          addSegments('comment', comment.selectSegments)
-          const rows = comment.rules
-          for (const row of rows ?? []) addSegments('comment', row.segments, row.date)
+        const rows = node.formulaRules ?? comment?.rules
+        for (const row of rows ?? []) addSegments('comment', row.segments, row.date)
+        if (comment || rows) {
           const segments = [
-            ...comment.selectSegments,
-            ...comment.cautionSegments ?? [],
-            ...comment.eventNoteSegments ?? [],
-            ...comment.optionGroups.flatMap(group => group.eventNoteSegments ?? []),
+            ...comment?.selectSegments ?? [],
+            ...comment?.cautionSegments ?? [],
+            ...comment?.eventNoteSegments ?? [],
+            ...comment?.optionGroups.flatMap(group => group.eventNoteSegments ?? []) ?? [],
             ...rows?.flatMap(row => row.segments) ?? [],
           ]
           for (const segment of segments) {
@@ -413,6 +409,13 @@ export function generateSearchIndexes(): Record<SearchLocale, SearchIndex> {
             const ref = segment.ref
             addField(doc, 'reference', segment.text, ref.kind === 'node' ? refKey(ref) : 'route.' + ref.routeId)
           }
+        }
+        if (comment) {
+          addField(doc, 'title', comment.title)
+          addField(doc, 'comment', comment.summary)
+          if (comment.cautionSegments) addSegments('caution', comment.cautionSegments)
+          else addField(doc, 'caution', comment.caution)
+          addSegments('comment', comment.selectSegments)
           if (comment.eventNoteSegments) addSegments('note', comment.eventNoteSegments)
           else addField(doc, 'note', comment.eventNote)
           for (const group of comment.optionGroups) {

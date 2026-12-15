@@ -1,3 +1,4 @@
+import { cardKinds } from './node-schema'
 import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
 import { Separator } from '@/components/ui/separator'
@@ -27,7 +28,7 @@ function CardExample({ lang }: { lang: Lang }) {
     <div className="grid items-center gap-6 sm:grid-cols-2 sm:gap-8">
       <div inert className="chart-canvas-bg rounded-2xl border border-[var(--border-soft)] px-3 py-7 sm:py-10">
         <div className="mx-auto max-w-[224px]">
-          <FlowchartNodeCard {...preview} lang={lang} kind="selection" commentNumber="8"
+          <FlowchartNodeCard {...preview} lang={lang} kind="selection" hasComment
             title={m.ui_anatomy_sample_branch({}, locale)} events={['Basketball']} />
         </div>
         <svg className="h-11 w-full" viewBox="0 0 300 44" preserveAspectRatio="none" aria-hidden>
@@ -58,15 +59,15 @@ function CardTypes({ lang }: { lang: Lang }) {
   const locale = { locale: lang }
   const types = [
     ['date', m.ui_kinds_date, m.ui_guide_node_date],
-    ['selection', m.ui_kinds_selection, m.ui_guide_node_selection],
-    ['option', m.ui_kinds_option, m.ui_guide_node_option],
-    ['event', m.ui_kinds_event, m.ui_guide_node_event],
+    [cardKinds['choice-menu'], m.ui_detail_menu, m.ui_guide_node_selection],
+    [cardKinds['choice-option'], m.ui_kinds_option, m.ui_guide_node_option],
+    [cardKinds.event, m.ui_kinds_event, m.ui_guide_node_event],
     ['orb', m.ui_kinds_orb, m.ui_guide_node_orb],
-    ['condition', m.ui_kinds_condition, m.ui_guide_node_condition],
-    ['condition_branch', m.ui_condition_branch_of, m.ui_prior_desc],
+    [cardKinds.condition, m.ui_detail_condition, m.ui_guide_node_condition],
+    [cardKinds['condition-branch'], m.ui_condition_branch_of, m.ui_prior_desc],
     ['jump', m.ui_kinds_jump, m.ui_jump_desc],
-    ['quit', m.ui_positive_ending, m.ui_positive_desc, true],
-    ['quit', m.ui_guide_negative, m.ui_guide_node_quit, false],
+    [cardKinds.ending, m.ui_positive_ending, m.ui_positive_desc, true],
+    [cardKinds.ending, m.ui_guide_negative, m.ui_guide_node_quit, false],
   ] as const
   return (
     <dl className="grid gap-x-6 gap-y-3 sm:grid-cols-2">

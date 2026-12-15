@@ -6,7 +6,7 @@ This document defines the active conventions and architectural priorities for th
 
 - Write all repository documentation, code comments, commit messages, PR descriptions, and issues in **English** (retain original Japanese/Chinese only for game-script identifiers, macro names, or quoted source tokens).
 - Do **not** commit one-off PR worklogs, temporary plans, investigation diaries, or milestone notes to `docs/`. Record per-PR verification details in the PR description or linked issue.
-- Keep `docs/` strictly for durable reference documents (`architecture.md`, `glossary.md`, `save-reading.md`, `steam-script-audit.md`) and read-only archives under `docs/archive/`.
+- Keep `docs/` strictly for durable reference documents (`architecture.md`, `glossary.md`, `node-schema.md`, `save-reading.md`, `steam-script-audit.md`) and read-only archives under `docs/archive/`.
 - Follow `docs/glossary.md` for all user-facing terminology across Chinese, English, and Japanese (routes vs. choice/condition branches, character spellings, Light Orbs, endings, special events, and condition card phrasing). Automated checks in `scripts/regressions.test.ts` enforce the banned-variant rules.
 - **Never rewrite, modernize, wrap, or reformat the 2008 original guidebook credits** below `<hr />` in `web/src/content/about.{zh-CN,en,ja}.mdx`. Keep the pure-Markdown content and inline original logos extracted from `7ec5c11:guidebook/Data/page0.js` as-is, without adding archival commentary, JSX wrappers, captions, or altering original spellings and group names.
 - Never commit bulk game scripts, multi-line dialogue transcripts, or dumps of `SceneZH.pck`, `Seen.txt`, or decoded `.dbs` files. The only permitted game-text excerpts are functional walkthrough anchors for matching a menu in game — exact choice labels and one short, substantive prompt line immediately before the menu. Use digests, scene/line coordinates, and message serials for other evidence.
@@ -15,6 +15,13 @@ This document defines the active conventions and architectural priorities for th
 
 - **Do not preserve or extend the 2008 printed-book pagination model.** Page-split sections, cross-page `toPage`/return badges, duplicated `referencedMenus` across page files, and layout-split box cards are legacy artifacts—treat original page numbers as passive display/provenance metadata only, not as verification boundaries or reasons to add new special-case checkers.
 - **Keep game semantics decoupled from guidebook bindings.** Core VM semantics, reachability, and ending/read-flow theorems (`formal/Clannad/Syntax.lean`, `Semantics.lean`, `Endings.lean`, `ReadFlow.lean`, `Generated/Program.lean`) should stay independent of guidebook presentation layout.
+
+## Node UI Discipline
+
+- Follow [the node schema](docs/node-schema.md) for chart cards, detail drawers and search. Use the strict Zod contracts, six semantic types, classifier and visual mapping in `web/src/node-schema.ts`. Keep the exhaustive per-type drawer components and shared visual primitives. Never patch individual node IDs or rebuild classification with scattered JSX conditions.
+- Keep prose off flowchart cards. Aside notes and comment text belong in the drawer, chapter reading and search. Keep card measurements in sync with rendered slots. Maintain both card and drawer Storybook matrices and the SideSheet history states. Run the schema, browser, geometry and full chart regressions for surface changes.
+- Never number comments in data, presentation or accessible labels. Keep the drawer eyebrow to type and chapter. Put distinct note titles on their Note section and lead with the actionable outcome. In Condition basis, show checks before the automatic result and resolve both localized branch names from script evidence.
+- Use real localized nodes in the card, drawer and SideSheet stories. Keep full corpus-derived coverage of all six types, drawer capabilities, visual kinds and card slots in `scripts/regressions.test.ts`. Add real examples whenever a new variant appears.
 
 ## Proof & Code Discipline
 

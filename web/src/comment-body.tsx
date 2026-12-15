@@ -1,8 +1,8 @@
 import { Link } from '@tanstack/react-router'
 import { cn } from '@/lib/utils'
 import { maskNodeTitle } from './ending-meta'
-import { EventIcon } from './icons'
-import { coreValue, m, type Lang } from './i18n'
+import { EventBadge } from './flowchart-node-card'
+import { m, type Lang } from './i18n'
 import { manifest, routeEntry, sectionLink } from './manifest'
 import type { GraphNode } from './types'
 
@@ -21,20 +21,7 @@ function EventFlags({ group, lang, spoilerShield }: { group: Pick<Comment, 'even
     >
       {activeMarks.length > 0 && (
         <div className="flex flex-wrap gap-1.5">
-          {activeMarks.map((mark) => {
-            const label = coreValue(lang, 'event.' + mark + '.label', mark)
-            return (
-              <span
-                key={mark}
-                className="active inline-flex items-center gap-1.5 rounded-full border border-[#e7d4a2] bg-[#fff9e8] px-2.5 py-1 text-xs font-medium leading-snug text-[#634712]"
-                role="img"
-                aria-label={label}
-              >
-                <EventIcon mark={mark} active size={16} className="shrink-0" />
-                <span aria-hidden="true">{label}</span>
-              </span>
-            )
-          })}
+          {activeMarks.map(mark => <EventBadge full key={mark} lang={lang} mark={mark} />)}
         </div>
       )}
       {note && <p className="m-0 text-[0.84rem] leading-[1.6] text-muted-foreground">
@@ -53,7 +40,7 @@ function segmentTarget(
   return sectionId ? { sectionId, node: '' } : null
 }
 
-const sectionClass = 'mt-[18px] border-t border-[var(--border-soft)] pt-3.5'
+const sectionClass = 'first:border-0 first:pt-0 mt-[18px] border-t border-[var(--border-soft)] pt-3.5'
 const headingClass =
   'm-0 mb-2 text-[0.82rem] font-semibold tracking-[0.02em] text-[var(--ink-muted)]'
 const bodyParaClass = 'm-0 mb-2.5 whitespace-pre-line text-[0.9rem] text-[var(--ink-secondary)] last:mb-0'
@@ -69,14 +56,10 @@ export function OptionEventSection({
 }) {
   if (!groups.length) return null
   return (
-    <>
-      {groups.map((g, i) => (
-        <section className={sectionClass} key={i}>
-          <h3 className={headingClass}>{m.ui_affected_events({}, { locale: lang })}</h3>
-          <EventFlags group={g} lang={lang} spoilerShield={spoilerShield} />
-        </section>
-      ))}
-    </>
+    <section className={sectionClass}>
+      <h3 className={headingClass}>{m.ui_affected_events({}, { locale: lang })}</h3>
+      {groups.map((group, i) => <EventFlags key={i} group={{ ...group, events: [] }} lang={lang} spoilerShield={spoilerShield} />)}
+    </section>
   )
 }
 
@@ -96,7 +79,7 @@ function CommentSegments({ segments, lang, spoilerShield }: { segments: Comment[
         search={target.node ? { node: target.node } : {}}
         className={cn(
           toneClass,
-          'token-ref rounded bg-white/80 px-1 font-medium after:ml-0.5 after:text-xs after:content-["↗"] underline decoration-current/45 underline-offset-2 transition-colors hover:decoration-current',
+          'token-ref rounded bg-white/80 px-1 font-medium underline decoration-current/45 underline-offset-2 transition-colors hover:decoration-current',
         )}
       >
         {text}
@@ -109,59 +92,77 @@ function CommentSegments({ segments, lang, spoilerShield }: { segments: Comment[
   })
 }
 
+export function ConditionRules({ rules, lang, spoilerShield }: {
+  rules: NonNullable<Comment['rules']>
+  lang: Lang
+  spoilerShield: boolean
+}) {
+  return (
+    <ol className="grid list-none gap-1.5 p-0 text-sm leading-relaxed">
+      {rules.map((rule, index) => (
+        <li key={index} className={cn(
+          'border-l-2 px-2.5 py-1',
+          {
+            require: 'border-sky-400',
+            exclude: 'border-rose-400',
+            case: 'border-slate-300',
+            checklist: 'border-indigo-300',
+            outcome: 'rounded-lg border-emerald-500 bg-emerald-50 px-3 py-2 font-medium text-emerald-950',
+          }[rule.kind],
+        )}>
+          {rule.date && (
+            <b className="mr-2 inline-block rounded-full bg-white px-2 text-xs tabular-nums text-slate-700">
+              {rule.date}
+            </b>
+          )}
+          <CommentSegments segments={rule.segments} lang={lang} spoilerShield={spoilerShield} />
+        </li>
+      ))}
+    </ol>
+  )
+}
+
+export function ChoiceHint({ segments, lang, spoilerShield }: {
+  segments: Comment['selectSegments']
+  lang: Lang
+  spoilerShield: boolean
+}) {
+  if (!segments.length) return null
+  return (
+    <section className="rounded-xl border border-[#c7dff4] bg-[#f2f8fe] px-3.5 py-2.5">
+      <h3 className="m-0 mb-1 text-[0.78rem] font-semibold tracking-[0.03em] text-[#1f5c96]">
+        {m.ui_choice_hint({}, { locale: lang })}
+      </h3>
+      <p className="m-0 whitespace-pre-line text-[0.88rem] leading-[1.6] text-[var(--ink-primary)]">
+        <CommentSegments segments={segments} lang={lang} spoilerShield={spoilerShield} />
+      </p>
+    </section>
+  )
+}
+
 export function CommentBody({
   comment,
   lang,
   spoilerShield = true,
+  headerEvents = false,
   optionGroups = comment.optionGroups,
 }: {
   comment: Comment
   lang: Lang
   spoilerShield?: boolean
+  headerEvents?: boolean
   optionGroups?: Comment['optionGroups']
 }) {
+  const outcomes = comment.rules?.filter(rule => rule.kind === 'outcome')
+  const supporting = comment.rules?.filter(rule => rule.kind !== 'outcome')
+  const secondary = comment.rules?.length || comment.selectSegments.length || comment.caution
   return (
     <>
-      {comment.summary && (
-        <p className={bodyParaClass}>
-          <span>{comment.summary}</span>
-        </p>
-      )}
-      {!!comment.rules?.length && (
-        <ol className="mt-3 grid list-none gap-2 p-0 text-sm leading-relaxed">
-          {comment.rules.map((rule, index) => (
-            <li key={index} className={cn(
-              'rounded-lg border-l-4 px-3 py-2',
-              {
-                require: 'border-sky-400 bg-sky-50',
-                exclude: 'border-rose-400 bg-rose-50',
-                case: 'border-slate-300 bg-slate-50',
-                checklist: 'border-indigo-300 bg-indigo-50',
-                outcome: 'border-emerald-400 bg-emerald-50',
-              }[rule.kind],
-            )}>
-              {rule.date && (
-                <b className="mr-2 inline-block rounded-full bg-white px-2 text-xs tabular-nums text-slate-700">
-                  {rule.date}
-                </b>
-              )}
-              <CommentSegments segments={rule.segments} lang={lang} spoilerShield={spoilerShield} />
-            </li>
-          ))}
-        </ol>
-      )}
-      {comment.selectSegments.length > 0 && (
-        <section className="mt-3.5 rounded-xl border border-[#c7dff4] bg-[#f2f8fe] px-3.5 py-2.5">
-          <h3 className="m-0 mb-1 text-[0.78rem] font-semibold tracking-[0.03em] text-[#1f5c96]">
-            {m.ui_choice_hint({}, { locale: lang })}
-          </h3>
-          <p className="m-0 whitespace-pre-line text-[0.88rem] leading-[1.6] text-[var(--ink-primary)]">
-            <CommentSegments segments={comment.selectSegments} lang={lang} spoilerShield={spoilerShield} />
-          </p>
-        </section>
-      )}
+      {!!outcomes?.length && <ConditionRules rules={outcomes} lang={lang} spoilerShield={spoilerShield} />}
+      <ChoiceHint segments={comment.selectSegments} lang={lang} spoilerShield={spoilerShield} />
+      {!!supporting?.length && <ConditionRules rules={supporting} lang={lang} spoilerShield={spoilerShield} />}
       {comment.caution && (
-        <section className="mt-3.5 rounded-xl border border-[#ead49a] bg-[#fffbf0] px-3.5 py-2.5">
+        <section className="rounded-xl border border-[#ead49a] bg-[#fffbf0] px-3.5 py-2.5">
           <h3 className="m-0 mb-1 text-[0.78rem] font-semibold tracking-[0.03em] text-[#7c5312]">
             {m.ui_caution({}, { locale: lang })}
           </h3>
@@ -174,50 +175,57 @@ export function CommentBody({
           </p>
         </section>
       )}
-      {optionGroups.map((g, i) => (
-        <section className={sectionClass} key={i}>
+      {comment.summary && (
+        <p className={cn(bodyParaClass, secondary && 'text-sm text-muted-foreground')}>{comment.summary}</p>
+      )}
+      {optionGroups.length > 0 && (
+        <section className={sectionClass}>
           <h3 className={headingClass}>{m.ui_choice_path({}, { locale: lang })}</h3>
-          <p className="choices my-1.5 flex flex-wrap items-center gap-1.5">
-            {g.choices.map((choice, j) => {
-              // A linked path chip navigates to the canonical option card.
-              // Unlinked chips are the manual legend's plain sample text.
-              const target = choice.ref
-                ? { sectionId: choice.ref.sectionId, node: choice.ref.nodeId }
-                : null
-              const className = cn(
-                'choice inline-flex items-center gap-1 rounded-md border bg-[#f8fbfe] px-2 py-0.5 text-[0.84rem] text-[var(--ink-primary)]',
-                choice.style === '+'
-                  ? 'a border-[#b6dbc4]'
-                  : choice.style === '-'
-                    ? 'b border-[#dfc9a4]'
-                    : 'border-[var(--border-soft)]',
-                target &&
-                  'token-ref rounded bg-white/80 px-1 font-medium after:ml-0.5 after:text-xs after:content-["↗"] underline decoration-current/45 underline-offset-2 transition-colors hover:bg-[var(--accent-sky-soft)] hover:decoration-current',
-              )
-              return (
-                <span key={j} className="inline-flex min-w-0 items-center gap-1.5">
-                  {j > 0 && <span aria-hidden="true">→</span>}
-                  {target ? (
-                    <Link
-                      resetScroll={false}
-                      {...sectionLink(target.sectionId, lang)}
-                      search={{ node: target.node }}
-                      className={className}
-                    >
-                      {maskNodeTitle(target.node, choice.text, lang, spoilerShield)}
-                    </Link>
-                  ) : (
-                    <span className={className}>{choice.text}</span>
-                  )}
-                </span>
-              )
-            })}
-          </p>
-          <EventFlags group={g} lang={lang} spoilerShield={spoilerShield} />
+          {optionGroups.map((g, i) => (
+            <div key={i}>
+              <p className="choices my-1.5 flex flex-wrap items-center gap-1.5">
+                {g.choices.map((choice, j) => {
+                  // A linked path chip navigates to the canonical option card.
+                  // Unlinked chips are the manual legend's plain sample text.
+                  const target = choice.ref
+                    ? { sectionId: choice.ref.sectionId, node: choice.ref.nodeId }
+                    : null
+                  const className = cn(
+                    'choice inline-flex items-center gap-1 rounded-md border bg-[#f8fbfe] px-2 py-0.5 text-[0.84rem] text-[var(--ink-primary)]',
+                    choice.style === '+'
+                      ? 'a border-[#b6dbc4]'
+                      : choice.style === '-'
+                        ? 'b border-[#dfc9a4]'
+                        : 'border-[var(--border-soft)]',
+                    target &&
+                      'token-ref rounded bg-white/80 px-1 font-medium after:ml-0.5 after:text-xs after:content-["↗"] underline decoration-current/45 underline-offset-2 transition-colors hover:bg-[var(--accent-sky-soft)] hover:decoration-current',
+                  )
+                  return (
+                    <span key={j} className="inline-flex min-w-0 items-center gap-1.5">
+                      {j > 0 && <span aria-hidden="true">→</span>}
+                      {target ? (
+                        <Link
+                          resetScroll={false}
+                          {...sectionLink(target.sectionId, lang)}
+                          search={{ node: target.node }}
+                          className={className}
+                        >
+                          {maskNodeTitle(target.node, choice.text, lang, spoilerShield)}
+                        </Link>
+                      ) : (
+                        <span className={className}>{choice.text}</span>
+                      )}
+                    </span>
+                  )
+                })}
+              </p>
+              <EventFlags group={g} lang={lang} spoilerShield={spoilerShield} />
+            </div>
+          ))}
         </section>
-      ))}
+      )}
       {!comment.optionGroups.length && (comment.events.some(Boolean) || comment.eventNote) && (
-        <EventFlags group={comment} lang={lang} spoilerShield={spoilerShield} />
+        <EventFlags group={headerEvents ? { ...comment, events: [] } : comment} lang={lang} spoilerShield={spoilerShield} />
       )}
     </>
   )

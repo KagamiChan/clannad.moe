@@ -1,0 +1,85 @@
+# Guide node schema and surfaces
+
+## Classification
+
+[The schema module](../web/src/node-schema.ts) defines the stored section and node contracts, the Zod discriminated union on `semanticKind`, and the pure functions `classifyDetailNode` and `visualKind`. The validator instantiates the strict schemas with Zod. The browser imports the classifier, visual mapping and inferred types. Never dispatch on a node ID or translated text to decide a node's semantic type.
+
+Use all incoming edges in the stored section, before any visual contraction. A sole parent means exactly one incoming edge. A live menu owns a visible `live-choice` binding in `data/menus.json`. Historical bindings, menu references and the presence of a comment do not establish a live menu. The chapter loader supplies live parent IDs before the optional menu text loads.
+
+| Semantic kind | Count | Classification |
+| --- | ---: | --- |
+| `choice-menu` | 296 | A `selection` with at least one live menu. Multiple bindings still represent one card. |
+| `choice-option` | 650 | An `option` whose sole parent is a live choice menu. |
+| `condition` | 242 | A stored `condition`. |
+| `condition-branch` | 465 | A direct child of a sole condition parent. This includes 463 selections and two options. 333 carry a choice reference and 132 have their own outcome label. |
+| `ending` | 48 | A stored `quit` with no outgoing edge. |
+| `event` | 216 | Remaining 95 dates, 120 options and one narrative selection. Includes state records, commitments, Light Orbs and transitions. |
+
+These counts cover 1,917 nodes in 24 chapters. The 120 event options include 45 children of condition branches stored as selections. They may link back to that branch but have no playable menu context. Counting all selection parents as menus would misclassify these 45 cards.
+
+## Field contract
+
+Every node requires `id`, `kind`, `textId`, `clicks` (box and line), `jumps`, `routeBadges` and `asideNoteIds`. Empty arrays are valid. Common optional fields are `boardId`, `visibility`, `comment`, `scriptPoints` and `scriptScopes`. The table lists **all additional fields**. Every unlisted field is forbidden, including raw localized strings. The classifier supplies `semanticKind` and the validator supplies the live binding flag. Neither belongs in JSON.
+
+| Kind | Required in addition to common fields | Optional | Forbidden |
+| --- | --- | --- | --- |
+| Choice menu | Live binding | None | All type-specific fields |
+| Choice option | Sole live menu parent | `returnsToReducedMenu` | All other type-specific fields and live ownership |
+| Condition | Exactly one of `conditionRef`, `conditionBasis` | `conditionFormula`, `unlessChoice`, orb `progressRequirement` | Branch, retry, date, persistence and ending fields, event requirement, live ownership |
+| Condition branch | Sole condition parent | `choiceRef`, `includesSkipped` (true with a choice reference), `skippedOnly`, `unlessChoice` | Condition reference, basis, formula, progress, retry, date, persistence and ending fields, live ownership |
+| Ending | No outgoing edges | `terminal`, `presentation`, `persistentPoints` | All other type-specific fields and live ownership |
+| Event | `dateRole` for dates only (entry, milestone or exit) | `persistentPoints`, event `progressRequirement` | Condition, branch, retry and ending fields, orb requirement, live ownership |
+
+Comments are unnumbered node attributes. The strict comment schema requires summary, caution and event note keys, eight event flags and option groups. Title and selection keys, selection references and structured rules are optional. Reject `comment.number`. Never synthesize footnote numbers in presentation, chapter text or search.
+
+The strict section schema covers version 2 metadata, nodes, edges, subgraphs, external jumps, optional script scope, clear awards and Light Orb outcomes. References contain a section ID and node ID. Recursive formulas use picked or observed leaves, negation, and nonempty all or any groups. A formula supplies its own rules. Stored comment rules cannot override it. Event flag vectors follow the eight manifest marks. The validator checks graph targets, script bindings, menu order, locale keys and formula references after parsing. Keep guide presentation independent of VM semantics.
+
+## Flowchart cards and search
+
+Use the shared `CardKind` mapping for the chart, drawer pill and search result. The legend's jump example illustrates an action only. Use the same type icon, route effects and event badges across surfaces. A card shows its icon and title, compact state marks, badges and actions. **Never render or measure prose on the card face.** Aside notes, summaries, cautions, prompts, event explanations and script notes belong in details. Preserve them in chapter reading and search.
+
+| Kind | Surface and leading mark | Additional slots |
+| --- | --- | --- |
+| Choice menu | Pale blue, blue border and strip, fork | Note, route and event badges |
+| Choice option | White, fine border, green strip and check | Route effects, attributed events, planner key choice, retry or continuation |
+| Condition | Cream, dashed amber border, diamond | Source pill for a direct reference, note and progress mark |
+| Condition branch | Warm ivory, fine gold border, bent arrow | Route effects, one skipped badge when applicable |
+| Ending | Burgundy and flag, or green and award for positive endings | Spoiler-safe title and compact actions |
+| Event | Slate and sparkles, gold and Light Orb, or navy and calendar for dates | Progress, route and event effects, jumps or a date exit arrow |
+
+Render only populated slots. A replay mark may replace the leading icon. Visited and met marks sit beside the title. Focus and planner path, critical or trap states are overlays. Show up to two event badges and a count for the rest. Use compact Note, Source and Jump actions. The `hasComment` flag reflects remaining content after child event attribution. The Note pill reads “注”, “Note” or “注” without a numeric suffix, including its accessible action label. A date exit uses its arrow instead of repeating its jump.
+
+`layout.ts` estimates heights for initial rendering. Supply plain badge labels and the badge kind so padding, borders, gap and icon are counted once. The browser lays out cards at their intrinsic height. The chart observes unscaled border boxes and routes edges using the measured heights after fonts, locale or state change. Keep `check-geometry.ts` aligned with these slots. `check:chart` checks overflow, excess height, ordering and routing in all 144 chapter, locale and viewport combinations.
+
+## Detail drawer
+
+The SideSheet bar holds the title, localized Back and Forward buttons and Close. Disable unavailable directions. Guide records resolved section and node pairs, skips adjacent duplicates and truncates future entries on a new visit. Replaying an entry moves the cursor without appending it. Browser navigation remains available.
+
+The eyebrow contains only the type pill and chapter. Follow it with the masked title and applicable skipped, route, event and safe ending badges. Show full event names in drawers and compact labels on cards. Keep path-specific event marks with the path they describe. Place aside notes directly below the header before the relevant menu or context. Never emit an empty card, section, orphan heading or placeholder. Render footer actions only when available.
+
+| Component | Body in reading order | Exclusions |
+| --- | --- | --- |
+| `ChoiceMenuDetail` | Prompt quote, numbered choices with extra, exit, retry or conditional retry tags and outcomes, variants, comment and event notes | No duplicate type heading or same-section live destination buttons. Cross-chapter destinations and distinct variant links remain available. |
+| `ChoiceOptionDetail` | Parent link and numbered menu with current choice highlighted, remaining parent note, referenced menus, option notes and effects, retry or continue | No parent note heading after all content moves to children. No second copy of the prompt. |
+| `ConditionDetail` | One Condition basis card for a source, formula, progress threshold, structured rules, selection guidance or basis category. Include applicable history here. Keep supplementary notes outside the basis. | No repeated source or separate competing basis headings. Formulas work without manual comments. |
+| `ConditionBranchDetail` | Parent condition link, at most one source, then branch notes and effects | Resolve `choiceRef ?? parent.conditionRef` once. Never show both, even when the IDs differ. |
+| `EndingDetail` | Safe tag in header, reveal note with Spoiler Shield off, optional comment and effects | No unmasked spoiler note while protected. |
+| `EventDetail` | Relevant branch context, comment, events and script notes, then continuation or chapter jump | No fabricated live choice list. |
+
+### Notes and automatic checks
+
+Give each populated note its own section after the menu or parent context. Use the same heading on the owner and its choices. Append the distinct comment title to “注释”, “Note” or “注釈” with a middle dot. Never detach it under the drawer title. Omit the section if only child events remain.
+
+Show actionable outcomes first in emerald, then the blue choice hint, compact supporting rows, amber cautions and finally background prose. Use normal contrast for a standalone summary. Separate choice paths, affected events and script notes visually. Keep attributed effects with their option.
+
+Inside Condition basis, show formula terms or checklist items before the outcome summary. A formula requires one distinct outgoing child for each boolean value of `scriptPoints[].branch`. Multiple points on one child count once. Resolve the localized child titles by that flag regardless of edge order. Describe the path followed automatically for all or any matching conditions and the alternative path. Never instruct the reader to choose Yes or assume binary labels. Keep supplementary caution, summary, event and script notes separate from the basis.
+
+Historical and referenced menus retain destination links. Keep navigation, spoiler masking and event attribution consistent with chapter content.
+
+## Storybook and regression matrix
+
+Keep the six exported type galleries in `node-detail-panel.stories.tsx` and all visual kinds in `flowchart-node-card.stories.tsx`. Use real localized examples for menu variants, retry and exit, attributed events, skipped or named outcomes, single-source and formula checks, structured rules, progress, both ending shield states, records and transitions. The paired Misae examples show the same nodes as compact cards and as drawers with guidance. Cover focus, visited, met, planner states, badge combinations, source and jump actions, and both history boundaries in the SideSheet demo.
+
+Use the real chapter loader and locale toolbar for all examples, including SideSheet history. The catalog in `web/src/stories/node-examples.ts` feeds the stories and coverage tests. Compare each semantic type’s capabilities and all card kinds and slots against the full corpus. Require 100% coverage, unique drawer examples and correct semantic grouping. Placeholder labels, empty badges and invented choices are forbidden.
+
+Update the strict schemas, mapping, both catalogs and negative tests together. Run `pnpm check`, web TypeScript and Storybook builds, `pnpm check:http`, `pnpm check:browser` and `pnpm check:chart`. The full-corpus tests compare search and chart identity, reject malformed data and guard against per-node rendering code.

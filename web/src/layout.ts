@@ -32,23 +32,17 @@ export const SHELF_WIDTH = 2200
 
 export type TextMeasure = (text: string, fontPx: number, weight: number) => number
 
-export function hasTitleIcon(node: GraphNode) {
-  return !!node.optionStyle || ['date', 'selection', 'condition', 'quit'].includes(node.kind)
-    || node.jumps.some(jump => jump.kind === 'menuReturn')
-}
-
 export interface CardContent {
   hasIcon?: boolean
-  meta: string
   title: string
-  badges: string[]
-  asides: string[]
+  badges: { label: string; kind: 'enter' | 'exit' | 'untrigger' | 'event' | 'count' }[]
   actions: string[]
 }
 
 export interface LayoutOptions {
   cardWidth?: number
   componentGap?: number
+  cardHeights?: ReadonlyMap<string, number>
   contentOf?: (node: GraphNode) => CardContent
   measureText?: TextMeasure
 
@@ -112,8 +106,7 @@ function charWidth(ch: string, fontPx: number, weight: number): number {
   return fontPx * (weight >= 600 ? 0.57 : 0.54)
 }
 
-/** Deterministic fallback used by tests / SSR. The browser supplies a canvas
- *  measurement so real font metrics are used in production. */
+/** Deterministic estimate for SSR and geometry checks before the browser measures each card. */
 export function fallbackMeasure(text: string, fontPx: number, weight = 400): number {
   let width = 0
   for (const ch of text) width += charWidth(ch, fontPx, weight)
@@ -194,89 +187,49 @@ export function measureCardHeight(
 ): number {
   const width = options.width ?? CARD_W
   const measure = options.measureText ?? fallbackMeasure
-  const inner = width - CARD_PAD_X * 2 - 6 // left accent bar + borders
+  const inner = width - CARD_PAD_X * 2 // 12px padding and a 1px border per side
 
-  const metaLines = content.meta ? measureLines(content.meta, 11, inner, measure).length : 0
-  const titleInner = Math.max(80, inner - (content.hasIcon ? 18 : 0)) // room for micro kind icon / exit arrow
+  const titleInner = Math.max(80, inner - (content.hasIcon ? 19 : 0)) // room for micro kind icon / exit arrow
   const titleLines = Math.max(1, measureLines(content.title ?? '', 14, titleInner, measure, 600).length)
-  const asides = (content.asides ?? []).map(
-    (text) => measureLines(text, 11, inner, measure).length,
-  )
-
-  let badgeRows = 0
-  let badgeExtraLines = 0
-  if (content.badges?.length) {
-    badgeRows = 1
-    let rowWidth = 0
-    for (const badge of content.badges) {
-      const rawWidth = measure(badge, 11, 500) + 22
-      const linesInPill =
-        rawWidth > inner ? measureLines(badge, 11, Math.max(40, inner - 22), measure, 500).length : 1
-      const badgeWidth = Math.min(inner, rawWidth)
-      if (rowWidth === 0) {
-        rowWidth = badgeWidth
-        badgeExtraLines += Math.max(0, linesInPill - 1)
-      } else if (rowWidth + 4 + badgeWidth <= inner && linesInPill === 1) {
-        rowWidth += 4 + badgeWidth
-      } else {
-        badgeRows += 1
-        rowWidth = badgeWidth
-        badgeExtraLines += Math.max(0, linesInPill - 1)
-      }
+  // Two borders, 9px vertical padding and a 14px title with line-height 1.38.
+  let height = 20 + titleLines * 14 * 1.38
+  // Badge chrome includes the icon, gap, horizontal padding and borders.
+  const chrome = { enter: 30, exit: 30, untrigger: 28, event: 33, count: 14 }
+  let rowWidth = 0
+  let rowHeight = 0
+  for (const { label, kind } of content.badges) {
+    const rawWidth = measure(label, 11, 500) + chrome[kind]
+    const lines = rawWidth > inner ? measureLines(label, 11, inner - chrome[kind], measure, 500).length : 1
+    if (rowWidth && rowWidth + 4 + rawWidth > inner) {
+      height += rowHeight + 4
+      rowHeight = rowWidth = 0
     }
+    const lineHeight = kind === 'event' || kind === 'count' ? 1.35 : 1.25
+    rowHeight = Math.max(rowHeight, 4 + lines * 11 * lineHeight)
+    rowWidth += (rowWidth ? 4 : 0) + Math.min(inner, rawWidth)
   }
+  if (rowHeight) height += 5 + rowHeight
 
-  let actionRows = 0
-  if (content.actions?.length) {
-    actionRows = 1
-    let rowWidth = 0
-    for (const action of content.actions) {
-      // Action pills render an 11px icon, a 4px gap, 8px side padding and a
-      // 1px border around the measured label (33px of chrome in total).
-      const actionWidth = Math.min(inner, measure(action, 11, 500) + 33)
-      if (rowWidth === 0) rowWidth = actionWidth
-      else if (rowWidth + 5 + actionWidth <= inner) rowWidth += 5 + actionWidth
-      else {
-        actionRows += 1
-        rowWidth = actionWidth
-      }
-    }
+  // Each action has an 11px icon, 4px gap, 16px padding and two borders.
+  rowWidth = 0
+  for (const action of content.actions) {
+    const actionWidth = Math.min(inner, measure(action, 11, 500) + 33)
+    if (!rowWidth || rowWidth + 5 + actionWidth > inner) {
+      height += (rowWidth ? 5 : 6) + 6 + 11 * 1.35
+      rowWidth = actionWidth
+    } else rowWidth += 5 + actionWidth
   }
-
-  // border-top 1 + border-bottom 1 + padding 9*2
-  let height = 20
-  height += metaLines * 14.5 + titleLines * 20.5
-  let children = metaLines ? 2 : 1
-  if (badgeRows) {
-    height += badgeRows * 19 + (badgeRows - 1) * 4 + badgeExtraLines * 15
-    children += 1
-  }
-  for (const lines of asides) {
-    height += lines * 14.85
-    children += 1
-  }
-  height += Math.max(0, children - 1) * 4
-  if (actionRows) {
-    height += 6 + actionRows * 21 + (actionRows - 1) * 4
-  }
-  return Math.ceil(height + 2)
+  return Math.round(height)
 }
 
 export function defaultCardContent(node: GraphNode): CardContent {
-  const badgePrefix = (effect: string) =>
-    effect === 'enter' ? '+ ' : effect === 'exit' ? '− ' : '○ '
   const isDateExit = node.kind === 'date' && node.dateRole === 'exit'
   return {
-    meta: '',
-    hasIcon: hasTitleIcon(node),
+    hasIcon: true,
     title: node.text ?? '',
-    badges: (node.routeBadges ?? []).map((badge) => {
-      const label = badge.label || badge.effect
-      return badgePrefix(badge.effect) + label
-    }),
-    asides: node.asideNotes ?? [],
+    badges: node.routeBadges.map(({ effect, label }) => ({ kind: effect, label: label || effect })),
     actions: [
-      ...(node.comment ? ['注 ' + node.comment.number] : []),
+      ...(node.comment ? ['注'] : []),
       ...(isDateExit ? [] : (node.jumps ?? []).map((jump) => jump.target.sectionId)),
     ],
   }
@@ -924,7 +877,7 @@ export function computeLayout(input: Section, options: LayoutOptions = {}): Layo
 
   const heights = new Map<string, number>()
   for (const id of ids) {
-    heights.set(id, measureCardHeight(contentOf(nodeById.get(id)!), { width: cardWidth, measureText }))
+    heights.set(id, options.cardHeights?.get(id) ?? measureCardHeight(contentOf(nodeById.get(id)!), { width: cardWidth, measureText }))
   }
 
   // Weakly connected components of the flow graph.

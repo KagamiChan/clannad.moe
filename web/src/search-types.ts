@@ -1,3 +1,5 @@
+import type { CardKind } from './node-schema'
+
 export const searchLocales = ['zh', 'en', 'ja'] as const
 export type SearchLocale = (typeof searchLocales)[number]
 
@@ -18,7 +20,7 @@ export type SearchDoc = {
   sectionId: string
   nodeId: string
   text: string
-  kind: string
+  kind: CardKind | 'route'
   eventMarks?: string[]
   date?: string
   parent?: string

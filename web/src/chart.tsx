@@ -1,9 +1,9 @@
+import type { CardKind } from './node-schema'
 import { displayKinds } from './presentation'
 import { useCallback, useId, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { ChartEdges } from './chart-edges'
 import { ChartMinimap } from './chart-minimap'
 import { ChartZoomControls } from './chart-zoom-controls'
-import { useFontTextMeasure } from './use-font-text-measure'
 import type { PathOverlay } from './planner-types'
 import type { GraphNode, Pt, Section } from './types'
 import { showAdditionalSkipBadge } from './types'
@@ -13,7 +13,6 @@ import { type OptionAttribution, hasRemainingCommentBody } from './option-events
 import {
   computeLayout,
   roundedPath,
-  hasTitleIcon,
   type CardContent,
   type PlacedNode,
 } from './layout'
@@ -38,7 +37,7 @@ export type ChartLayout = {
       layer?: number
       order?: number
       component?: number
-      kind: string
+      kind: CardKind
     }
   >
   paths: LayoutPath[]
@@ -76,7 +75,7 @@ const CANVAS_TOP = 18
 
 function toChartLayout(
   layout: ReturnType<typeof computeLayout>,
-  kindById: ReadonlyMap<string, string>,
+  kindById: ReadonlyMap<string, CardKind>,
 ): ChartLayout {
   const nodes: ChartLayout['nodes'] = {}
   for (const node of Object.values(layout.nodes) as PlacedNode[]) {
@@ -167,31 +166,34 @@ export function Chart({
   const pane = useRef<HTMLDivElement>(null)
   const drag = useRef<{ x: number; y: number; left: number; top: number } | null>(null)
 
-  const measureText = useFontTextMeasure(lang)
+  // The server estimates sizes. Once mounted, use unscaled border boxes so
+  // font loading, localized wrapping and progress marks also move the edges.
+  const [cardHeights, setCardHeights] = useState<ReadonlyMap<string, number>>()
+  useLayoutEffect(() => {
+    const cards = pane.current?.querySelectorAll<HTMLElement>('.node[data-node]')
+    if (!cards?.length) return
+    const observer = new ResizeObserver(() => {
+      setCardHeights(new Map(Array.from(cards, card => [card.dataset.node!, card.offsetHeight])))
+    })
+    for (const card of cards) observer.observe(card, { box: 'border-box' })
+    return () => observer.disconnect()
+  }, [data])
   const nodeEvents = attribution.eventMarksByNode
   const kindById = useMemo(() => displayKinds(data), [data])
 
   const contentOf = useCallback(
     (node: GraphNode): CardContent => {
-      const badges = (node.routeBadges ?? []).map((badge) => {
-        const prefix = badge.effect === 'enter' ? '+ ' : badge.effect === 'exit' ? '− ' : '○ '
-        const fallback =
-          badge.effect === 'enter'
-            ? m.ui_enter({}, { locale: lang })
-            : badge.effect === 'exit'
-              ? m.ui_exit({}, { locale: lang })
-              : m.ui_untrigger({}, { locale: lang })
-        return prefix + badgeLabel(badge.key, badge.label || fallback)
-      })
+      const badges: CardContent['badges'] = []
+      if (showAdditionalSkipBadge(node)) badges.push({ kind: 'untrigger', label: m.ui_includes_skipped({}, { locale: lang }) })
+      for (const badge of node.routeBadges) {
+        const fallback = { enter: m.ui_enter, exit: m.ui_exit, untrigger: m.ui_untrigger }[badge.effect]
+        badges.push({ kind: badge.effect, label: badgeLabel(badge.key, badge.label || fallback({}, { locale: lang })) })
+      }
       const events = nodeEvents.get(node.id) ?? []
-      const eventLabels = events.slice(0, 2).map(
-        (mark) => '★ ' + coreValue(lang, 'event.' + mark + '.label', mark).split(' / ')[0],
-      )
-      if (events.length > 2) eventLabels.push(m.ui_event_count({ count: events.length - 2 }, { locale: lang }))
-      const skippedLabel = showAdditionalSkipBadge(node)
-        ? '○ ' + m.ui_includes_skipped({}, { locale: lang })
-        : ''
-      const asides = node.asideNotes ?? []
+      for (const mark of events.slice(0, 2)) {
+        badges.push({ kind: 'event', label: coreValue(lang, 'event.' + mark + '.label', mark).split(' / ')[0] })
+      }
+      if (events.length > 2) badges.push({ kind: 'count', label: m.ui_event_count({ count: events.length - 2 }, { locale: lang }) })
       const isDateExit = node.kind === 'date' && node.dateRole === 'exit'
       const showComment = hasRemainingCommentBody(
         node,
@@ -199,21 +201,19 @@ export function Chart({
       )
       const actions = [
         ...(showComment && node.comment
-          ? [m.ui_note_short({}, { locale: lang }) + ' ' + node.comment.number]
+          ? [m.ui_note_short({}, { locale: lang })]
           : []),
         ...(node.conditionRef && conditionRefLabel ? [conditionRefLabel(node.conditionRef)] : []),
         ...(isDateExit ? [] : (node.jumps ?? []).map((jump) => jumpLabel(jump))),
       ]
       return {
-        meta: '',
-        hasIcon: hasTitleIcon(node) || kindById.get(node.id) === 'condition_branch',
+        hasIcon: true,
         title: textOf(node),
-        badges: [...(skippedLabel ? [skippedLabel] : []), ...badges, ...eventLabels],
-        asides,
+        badges,
         actions,
       }
     },
-    [lang, textOf, badgeLabel, jumpLabel, conditionRefLabel, nodeEvents, attribution, kindById],
+    [lang, textOf, badgeLabel, jumpLabel, conditionRefLabel, nodeEvents, attribution],
   )
 
   const layout = useMemo(() => {
@@ -221,7 +221,7 @@ export function Chart({
       return toChartLayout(
         computeLayout(data, {
           contentOf,
-          measureText,
+          cardHeights,
         }),
         kindById,
       )
@@ -229,7 +229,7 @@ export function Chart({
       console.error('custom layout failed', cause)
       return null
     }
-  }, [data, contentOf, measureText, kindById])
+  }, [data, contentOf, cardHeights, kindById])
 
   const [showMap, setShowMap] = useState(false)
   const pendingFocus = useRef<{ id: string; smooth: boolean; select: boolean } | null>(null)
@@ -491,7 +491,6 @@ export function Chart({
             {data.nodes.map((node) => {
               const point = layout.nodes[node.id]
               if (!point) return null
-              const content = contentOf(node)
               const primary = () => {
                 const jump = node.jumps?.find((link) => link.kind !== 'retry')
                 if (jump && isDateExit && node.jumps.length === 1) onJump(jump)
@@ -508,7 +507,7 @@ export function Chart({
                 <FlowchartNodeCard
                   key={node.id}
                   tabIndex={node.id === activeNodeId ? 0 : -1}
-                  title={content.title}
+                  title={textOf(node)}
                   kind={point.kind}
                   lang={lang}
                   dateExit={isDateExit}
@@ -518,15 +517,14 @@ export function Chart({
                   met={isMet}
                   focusSeq={focusSeq}
                   focused={focus === node.id}
-                  planner={node.kind === 'option' && !node.optionStyle && overlay?.critical.has(node.id) ? 'critical'
+                  planner={point.kind === 'option' && overlay?.critical.has(node.id) ? 'critical'
                     : overlay?.nodes.has(node.id) ? 'path' : overlay?.traps.has(node.id) ? 'trap' : undefined}
                   badges={node.routeBadges.map((badge) => ({
                     ...badge,
                     label: badgeLabel(badge.key, badge.label),
                   }))}
                   events={nodeEvents.get(node.id)}
-                  asideNotes={node.asideNotes}
-                  commentNumber={showComment ? node.comment?.number : undefined}
+                  hasComment={showComment}
                   sourceLink={
                     node.conditionRef && onConditionRef && conditionRefLabel
                       ? {
@@ -546,7 +544,6 @@ export function Chart({
                   style={{
                     left: point.x,
                     top: point.y,
-                    height: point.height,
                     width: point.width,
                   }}
                   data={{

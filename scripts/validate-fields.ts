@@ -1,4 +1,7 @@
-import type { ConditionFormula, Edge, NeutralComment, NeutralNode } from '../web/src/types.ts'
+import { formulaBranches } from '../web/src/condition-formula.ts'
+import { z } from 'zod'
+import { classifyDetailNode, nodeSchemas } from '../web/src/node-schema.ts'
+import type { ConditionFormula, Edge, NeutralSection, NeutralComment, NeutralNode } from '../web/src/types.ts'
 
 // Required-field guards shared by the canonical validator and its focused
 // malformed-input regression. TypeScript made the old unchecked accesses look
@@ -120,13 +123,6 @@ export function checkMenuBranch(
   }
 }
 
-export function checkCommentNumbers(nodes: readonly { id: string; comment?: { number: string } }[], check: Check) {
-  let number = 0
-  for (const node of nodes) {
-    if (node.comment) check(node.comment.number === String(++number), `expected comment number ${number} at ${node.id}`)
-  }
-}
-
 export function checkConditionFormula(
   formula: ConditionFormula,
   nodes: ReadonlyMap<string, { sectionId: string; node: { kind: string } }>,
@@ -190,4 +186,15 @@ export function checkCommentTemplates(comment: NeutralComment, values: Record<st
     }
   }
   for (let i = 0; i < refs.length; i++) check(used.has(i), `drops selectRefs[${i}]`)
+}
+
+export const schemas = nodeSchemas(z)
+
+export function checkNodeSchema(section: NeutralSection, liveMenus: ReadonlySet<string>, check: Check) {
+  for (const node of section.nodes) {
+    if (node.conditionFormula) formulaBranches(section, node.id)
+    const { semanticKind } = classifyDetailNode(node, section, liveMenus)
+    const result = schemas.semantic.safeParse({ ...node, semanticKind, live: liveMenus.has(node.id) })
+    if (!result.success) check(false, `${node.id} (${semanticKind}): ${result.error.message}`)
+  }
 }

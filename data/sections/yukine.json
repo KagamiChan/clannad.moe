@@ -79,7 +79,6 @@
       "routeBadges": [],
       "asideNoteIds": [],
       "comment": {
-        "number": "1",
         "summaryId": "node.yukine_0050.comment.summary",
         "cautionId": "node.yukine_0050.comment.caution",
         "eventNoteId": "node.yukine_0050.comment.eventNote",
@@ -590,7 +589,6 @@
       "routeBadges": [],
       "asideNoteIds": [],
       "comment": {
-        "number": "2",
         "summaryId": "node.yukine_0160.comment.summary",
         "cautionId": "node.yukine_0160.comment.caution",
         "eventNoteId": "node.yukine_0160.comment.eventNote",

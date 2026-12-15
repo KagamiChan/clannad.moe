@@ -636,7 +636,7 @@ try {
   await firstResult.first().locator('.cvg-route-icon').waitFor()
   await firstResult.first().click()
   await page.getByRole('heading', { name: '寻找范围的确定（一）', exact: true }).waitFor()
-  await page.locator('.drawer header').getByText('寻找范围的确定', { exact: true }).waitFor()
+  await page.locator('.drawer [data-note]').getByText('注释 · 寻找范围的确定', { exact: true }).waitFor()
   assert.equal(new URL(page.url()).searchParams.get('node'), 'nagisa_0300')
   assert.deepEqual(searchIndexRequests, ['zh'], 'First search loads only the active locale')
   assert.equal(await page.locator('.eventflags').count(), 2)
@@ -720,7 +720,7 @@ try {
   ]
   for (const [path, heading, labels, note] of multiStepCases) {
     await page.goto(url + path)
-    await page.locator('.drawer header').filter({ hasText: heading }).waitFor()
+    await page.locator('.drawer :is(.drawer-title, [data-note] > h3)').filter({ hasText: heading }).waitFor()
     assert.deepEqual(await page.locator('.drawer a.choice').allInnerTexts(), labels, heading)
     assert.equal(await page.locator('.drawer [title*="原版箭头"], .drawer .choice[title]').count(), 0)
     const chain = await page.locator('.drawer .choices').innerText()
@@ -966,7 +966,7 @@ try {
 
   // Corrected manuscript copy, option arrows and direct chip navigation.
   await page.goto(url + '/zh/guide/public/apr-17?node=apr17_0450')
-  await page.locator('.drawer header').getByText('与风子相遇（风子线未进入版）').waitFor()
+  await page.locator('.drawer [data-note]').getByText('注释 · 与风子相遇（风子线未进入版）').waitFor()
   const errataChoices = page.locator('.drawer .choice')
   assert.deepEqual(await page.locator('.drawer .choices [aria-hidden]').allInnerTexts(), ['→', '→'])
   assert.deepEqual(
@@ -998,7 +998,7 @@ try {
 
   // A cross-section direct choice token still lands on its canonical card.
   await page.goto(url + '/zh/guide/public/apr-17?node=apr17_0360')
-  await page.locator('.drawer header').getByText('与风子相遇（风子线保留版）').waitFor()
+  await page.locator('.drawer [data-note]').getByText('注释 · 与风子相遇（风子线保留版）').waitFor()
   await page.locator('.drawer .token-ref').filter({ hasText: '古河想重建演剧部' }).first().click()
   await page.getByRole('heading', { name: '古河想重建演剧部' }).waitFor()
   assert.match(page.url(), /\/zh\/guide\/public\/apr-16(\?|$)/)
@@ -1179,15 +1179,127 @@ try {
   await page.locator('.drawer').waitFor()
   assert.ok(await chapterShell.evaluate(el => el.isConnected))
 
-  // Ordinary menus without special outcomes still show the cue and choice jumps.
+  // Exercise the same surface contract on all six node types.
+  for (const [chapter, id, kind] of [
+    ['misae', 'misae_0020', 'choice-menu'],
+    ['misae', 'misae_0060', 'choice-menu'],
+    ['public/apr-18', 'apr18_0770', 'condition'],
+    ['kotomi', 'kotomi_0650', 'condition'],
+    ['misae', 'misae_0040', 'choice-option'],
+    ['public/apr-23', 'apr23_0250', 'choice-option'],
+    ['public/apr-21', 'apr21_0560', 'condition'],
+    ['public/apr-21', 'apr21_0540', 'condition-branch'],
+    ['after-story', 'after_story_1860', 'ending'],
+    ['public/apr-20', 'apr20_0810', 'event'],
+  ]) {
+    await page.goto(url + '/zh/guide/' + chapter + '?node=' + id)
+    await page.locator('.node').first().waitFor()
+    const panel = page.locator('.drawer')
+    const pill = panel.locator('header [data-semantic-kind]')
+    await pill.waitFor()
+    assert.equal(await pill.getAttribute('data-semantic-kind'), kind)
+    const card = page.locator('[data-node=' + id + ']')
+    assert.equal(await pill.getAttribute('data-card-kind'), await card.getAttribute('data-card-kind'))
+    assert.equal(await page.locator('.node :is(em, p, aside, .detail-aside, .script-note, .eventflags)').count(), 0)
+    assert.deepEqual(await panel.evaluate(el => {
+      const empty = [...el.querySelectorAll('[data-detail-card], section')].filter(box => !box.textContent?.trim())
+      const orphan = [...el.querySelectorAll('strong, h3, h4')].filter(heading => {
+        let next = heading.nextSibling
+        while (next && !next.textContent?.trim()) next = next.nextSibling
+        return !next
+      })
+      return [...empty, ...orphan].map(node => node.outerHTML)
+    }), [], id)
+    if (kind === 'condition-branch') assert.ok(await panel.getByRole('button', { name: /来源/ }).count() <= 1)
+    if (kind === 'choice-menu') assert.equal(await panel.locator('.game-menu.current .menu-choice button').count(), 0)
+    assert.doesNotMatch(await panel.locator('header').innerText(), /注释|～（三）/)
+    for (const badge of await panel.locator('.node-event').all()) {
+      assert.equal(await badge.innerText(), await badge.getAttribute('aria-label'))
+    }
+    if (id === 'misae_0020' || id === 'misae_0040') {
+      const note = panel.locator('[data-note]')
+      assert.equal(await note.locator('h3').first().innerText(), '注释 · 喜欢美佐枝的理由（一）～（三）')
+      assert.match(await note.locator('h3 + ol').innerText(), /^美佐枝 Good Ending/)
+      assert.match(await note.locator('p').last().innerText(), /朋也再次造访/)
+      if (id === 'misae_0020') assert.equal(await card.locator('.comment').innerText(), '注')
+    }
+    if (id === 'apr18_0770') {
+      const basis = panel.locator('[data-condition-basis]')
+      assert.match(await basis.locator('li').last().innerText(), /进入「今后就和琴美一起吃午饭」.*进入「还是照旧和渚一起吃午饭」/)
+      assert.equal(await basis.getByText('选择提示').count(), 1)
+    }
+    if (id === 'kotomi_0650') {
+      const rows = panel.locator('[data-condition-basis] li')
+      assert.equal(await rows.count(), 8)
+      assert.match(await rows.last().innerText(), /七项各.*总计须/)
+    }
+    if (id === 'misae_0060' || id === 'misae_0040') {
+      const note = await panel.locator('.detail-aside').innerText()
+      assert.ok(note.length > 0 && !(await card.innerText()).includes(note))
+      assert.ok((await exportNode(url, '/zh/guide-markdown/misae', id)).includes(note))
+    }
+    if (id === 'apr23_0250') {
+      // This parent retains a real caution even after its event groups move to the options.
+      assert.match(await panel.innerText(), /注意事项/)
+      for (const target of ['apr23_0250', 'apr23_0260']) {
+        const option = page.locator('[data-node=' + target + ']')
+        assert.ok(await option.evaluate(el => el.clientHeight - el.querySelector<HTMLElement>('.node-main')!.offsetHeight <= 20))
+      }
+    }
+  }
+
+  // Qualify automatic outcomes while keeping the link on the branch itself.
+  await page.goto(url + '/zh/guide/after-story?node=after_story_0560')
+  await page.locator('.drawer').getByRole('button', { name: /尚未获得秋生的光玉 → 是/ }).click()
+  await page.locator('[data-node="after_story_0542"].focused').waitFor()
+
+  // Live menus keep their cue and outcomes. Local options are already on the chart.
+  await page.goto(url + '/zh/guide/public/apr-18?node=apr18_0520')
+  const detail = page.locator('.drawer')
+  await detail.locator('.game-menu.current .menu-choice').first().waitFor()
+  assert.equal(await detail.locator('header [data-card-kind]').innerText(), '游戏内选择')
+  assert.equal(await detail.locator('.menu-choice button').count(), 0)
+  for (const id of ['apr21_0530', 'apr21_0560']) {
+    await page.goto(url + '/zh/guide/public/apr-21?node=' + id)
+    const basis = detail.locator('[data-condition-basis]')
+    assert.equal(await basis.locator('h3').first().innerText(), '判定依据')
+    assert.ok(await basis.locator('button, li').count() > 0)
+  }
+  await page.goto(url + '/zh/guide/public/apr-21?node=apr21_0540')
+  await page.locator('.node').first().waitFor()
+  const back = detail.getByRole('button', { name: '后退', exact: true })
+  const forward = detail.getByRole('button', { name: '前进', exact: true })
+  assert.ok(await back.isDisabled() && await forward.isDisabled())
+  const source = detail.getByRole('button', { name: /来源选项/ })
+  assert.equal(await source.count(), 1)
+  assert.match(await source.innerText(), /询问是否能再来这里/)
+  await source.click()
+  await page.waitForURL('**/public/apr-20?node=apr20_0290')
+  await detail.locator('[data-semantic-kind="choice-option"]').waitFor()
+  assert.ok(await forward.isDisabled())
+  await back.click()
+  await page.waitForURL('**/public/apr-21?node=apr21_0540')
+  await source.waitFor()
+  assert.ok(await back.isDisabled())
+  await forward.click()
+  await page.waitForURL('**/public/apr-20?node=apr20_0290')
+  await detail.locator('[data-semantic-kind="choice-option"]').waitFor()
+  await back.click()
+  await detail.getByRole('button', { name: /所属条件/ }).click()
+  await page.waitForURL(/node=apr21_0530/)
+  await detail.locator('[data-condition-basis]').waitFor()
+  assert.ok(await forward.isDisabled())
+  await back.click()
+  await source.waitFor()
+
   await page.goto(url + '/zh/guide/public/apr-14?node=apr14_0020')
   await page.locator('.game-menu.current .menu-prompt').waitFor()
   for (const id of ['apr14_0060', 'apr14_0070']) {
     assert.equal(await page.locator('[data-node=' + id + ']').getAttribute('data-card-kind'), 'condition_branch')
   }
   const currentChoices = page.locator('.game-menu.current .menu-actions button')
-  assert.equal(await currentChoices.count(), 2)
-  await currentChoices.first().click()
+  assert.equal(await currentChoices.count(), 0)
+  await page.locator('[data-node=apr14_0030] .node-main').click()
   await page.waitForURL(/node=apr14_0030/)
 
   await page.goto(url + '/zh/guide/public/apr-15?node=apr15_0050')
@@ -1320,7 +1432,8 @@ try {
       assert.ok(line?.includes('条件性重试') && line.includes('/zh/guide/fuuko#fuuko_0190'), 'Conditional retry stays scoped')
     }
   }
-  await p49Choices.last().locator('button').click()
+  assert.equal(await p49Choices.locator('button').count(), 0)
+  await page.locator('[data-node=fuuko_0220] .node-main').click()
   await page.waitForURL(/node=fuuko_0220/)
   await page.goto(url + '/zh/guide/fuuko?node=fuuko_0410')
   await page.locator('.node').first().waitFor()
@@ -1393,7 +1506,7 @@ try {
     assert.equal(await list.locator('ol button').count(), 8)
     const drawn = page.locator('.game-menu.current')
     assert.ok((await drawn.innerText()).includes(activeLabel))
-    assert.equal(await drawn.locator('.menu-choice .menu-actions button').count(), 2)
+    assert.equal(await drawn.locator('.menu-choice .menu-actions button').count(), 0)
     const variantLines = await list.evaluateAll(entries => entries.map(entry => [
       entry.querySelector('strong')?.textContent ?? '',
       ...[...entry.querySelectorAll('ol > li')].map(choice => choice.textContent ?? ''),
@@ -1432,7 +1545,8 @@ try {
   for (const id of ['tomoyo_0720', 'tomoyo_0760']) {
     const card = page.locator('[data-node=' + id + ']')
     assert.equal(await card.getAttribute('data-card-kind'), 'event')
-    assert.equal(await card.evaluate(el => (el as HTMLElement).offsetHeight), 43)
+    assert.equal(await card.evaluate(el => (el as HTMLElement).offsetHeight), 39)
+    assert.equal(await card.locator('strong').evaluate(el => (el as HTMLElement).offsetHeight), 19)
   }
   assert.equal(await page.locator('[data-node=tomoyo_0940]').getAttribute('data-card-kind'), 'orb')
   assert.equal(await page.locator('[data-node=tomoyo_0880]').getAttribute('data-card-kind'), 'option')
@@ -1501,9 +1615,9 @@ try {
         const outcome = page.locator('.drawer ol li').last()
         await outcome.waitFor()
         assert.match(await outcome.innerText(), {
-          zh: /任一条件选「是」，均不满足选「否」/,
-          en: /Yes if any condition above is met. Otherwise choose No/,
-          ja: /いずれかを満たせば「はい」、どれも満たさなければ「いいえ」/,
+          zh: /任一条件 → 进入「是」，均不满足 → 进入「否」/,
+          en: /If any condition above is met, follow “Yes”; otherwise follow “No”/,
+          ja: /いずれかを満たせば「はい」、満たさなければ「いいえ」へ進みます/,
         }[locale])
       }
       const targetPath = '/' + locale + '/guide/' + index[target].sectionId

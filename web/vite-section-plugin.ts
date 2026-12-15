@@ -39,7 +39,7 @@ export function guideSections(): Plugin {
         if (choices.has(id)) choiceIds.push(id)
         if (conditionRef && sources.has(conditionRef.nodeId)) choiceSources.push(conditionRef.nodeId)
         if (choiceRef) refs.add(choiceRef.nodeId)
-        if (conditionFormula && comment) {
+        if (conditionFormula) {
           for (const { nodeId } of formulaRefs(conditionFormula)) {
             refs.add(nodeId)
             const parent = parents.get(nodeId)
@@ -52,7 +52,8 @@ export function guideSections(): Plugin {
         }
       }
       const references = Object.fromEntries([...refs].map(key => [key, { ...index[key], parentId: parents.get(key) }]))
-      const data = { ...JSON.parse(code), references, externalLabels, choiceIds, choiceSources }
+      const liveMenuIds = section.nodes.filter(node => live.some(menu => menu.parentId === node.id)).map(node => node.id)
+      const data = { ...JSON.parse(code), liveMenuIds, references, externalLabels, choiceIds, choiceSources }
       return { code: JSON.stringify(data), map: null }
     },
   }

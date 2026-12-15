@@ -1,0 +1,36 @@
+import type { SemanticNodeKind } from '../node-schema'
+
+export const detailStoryExamples = {
+  'choice-menu': [
+    'apr18_0520', 'misae_0060', 'apr24_0780', 'misae_0020',
+    'apr22_0850', 'fuuko_0190', 'nagisa_0300', 'apr20_0120', 'nagisa_1630', 'fuuko_0660',
+  ],
+  'choice-option': [
+    'apr18_0530', 'apr23_0250', 'misae_0040', 'apr19_0150',
+    'fuuko_0410', 'fuuko_0090', 'gunfight_0200', 'sunohara_0590',
+  ],
+  condition: [
+    'apr21_0530', 'apr21_0560', 'apr18_0200', 'apr18_0770', 'yukine_0160', 'after_story_0550',
+    'apr25_0020', 'sunohara_0180', 'after_story_1620', 'kotomi_0650', 'after_story_0460',
+    'after_story_0541', 'apr20_0150', 'nagisa_1100', 'apr14_0050',
+  ],
+  'condition-branch': ['apr21_0540', 'apr21_0550', 'apr21_0570', 'after_story_1170', 'apr24_0250'],
+  ending: ['after_story_1860', 'after_story_1180'],
+  event: [
+    'apr20_0810', 'apr22_0090', 'after_story_1850', 'after_story_0560', 'nagisa_0290', 'fuuko_0850',
+    'after_story_0010', 'after_story_0030', 'apr14_0110', 'nagisa_0530',
+  ],
+} satisfies Record<SemanticNodeKind, string[]>
+
+export const cardStoryExamples = {
+  AllKinds: [
+    'apr18_0520', 'apr18_0530', 'apr21_0560', 'apr21_0540', 'after_story_1860',
+    'after_story_1180', 'apr20_0810', 'after_story_0560', 'after_story_0010',
+  ],
+  States: ['apr18_0530'],
+  BadgesAndActions: ['apr15_0110', 'apr23_0250', 'apr19_0150', 'apr24_0780', 'nagisa_0300', 'fuuko_0410', 'sunohara_0590', 'apr20_0150'],
+  DateExit: ['apr14_0110'],
+  LongTitle: ['apr14_0050'],
+  MisaeCards: ['misae_0060', 'misae_0040'],
+  BranchSourceAndSkipped: ['apr21_0530', 'apr21_0550', 'apr21_0290'],
+}
