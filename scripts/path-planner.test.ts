@@ -8,7 +8,7 @@ import type { Gate, PersistentGate } from '../web/src/planner-types.ts'
 import type { NeutralSection } from '../web/src/types.ts'
 import {
   AFTER_STORY_CLEAR_FLAGS, MAX_ORBS, PLANNER_CLEAR_FLAGS, applySaveImport, describeSave,
-  parseSaveBuffer, plannerClearKey, setOrbCount, setSchoolClears, countOrbs,
+  parseSaveBuffer, plannerClearKey, setOrbCount, setSchoolClears, countOrbs, toggleProgressMark,
 } from '../web/src/save.ts'
 
 const data = generatePlanner()
@@ -66,7 +66,7 @@ test('special events reach the intended scene and preserve their prerequisites',
   for (const id of scenes) {
     const graduation = id === 'after_story_1250'
     const wish = id === 'nagisa_1330' || id === 'nagisa_1360'
-    const progress = graduation ? setOrbCount(unlocked, 13) : wish ? setOrbCount([], 1) : []
+    const progress = graduation ? setOrbCount(unlocked, 13) : wish ? setOrbCount(['clear:2'], 1) : []
     if (graduation || wish) assert.equal(planner.plan(id, []).status, 'blocked', id)
     if (graduation) assert.equal(planner.plan(id, progress).status, 'reachable')
     const plan = planner.plan(id, progress, graduation
@@ -361,19 +361,118 @@ test('After Story reads transferred School Life choices independently of the cur
   assert.equal(planner.plan(target, progress, { start, school: { nagisa_1780: 'nagisa_1800' } }).status, 'unavailable')
 })
 
+test('both wishes require a Fuko clear even with a manual orb', () => {
+  assert.equal(data.clears[2], 'fuuko_1700')
+  for (const id of ['fuuko_1700', 'fuuko_1860', 'fuuko_1870']) {
+    assert.deepEqual(data.nodes.find(node => node.id === id)?.award, { flag: 2, orbs: 0 })
+  }
+  for (const id of ['nagisa_1330', 'nagisa_1360']) {
+    const blocked = planner.plan(id, setOrbCount([], 1))
+    assert.equal(blocked.status, 'blocked')
+    assert.deepEqual(blocked.missing, [{ kind: 'clear', flag: 2, matches: true }])
+    assert.deepEqual(blocked.choices, [])
+    assert.equal(planner.plan(id, ['clear:2']).status, 'blocked')
+    const flags = new Array<number>(120).fill(0)
+    flags[0] = flags[2] = 1
+    const progress = applySaveImport([], describeSave(parseSaveBuffer(syntheticGlobal(flags))).import)
+    assert.equal(planner.plan(id, progress).path.at(-1), id)
+  }
+})
+
+test('manual Fuko endings share a route clear until the last mark is removed', () => {
+  const sources = new Set(data.targets.flatMap(t => t.kind === 'orb' ? [plannerClearKey(t.flag!)] : []))
+  const toggle = (progress: string[], key: string) => toggleProgressMark(progress, key, sources)
+  const initial = setOrbCount([], 1)
+  for (const ending of ['fuuko_1700', 'fuuko_1860', 'fuuko_1870']) {
+    const marked = toggle(initial, ending)
+    assert.ok(marked.includes(ending) && marked.includes('clear:2'))
+    assert.equal(countOrbs(marked), 1)
+    const removed = toggle(marked, ending)
+    assert.deepEqual(removed, initial)
+    for (const id of ['nagisa_1330', 'nagisa_1360']) {
+      assert.equal(planner.plan(id, marked).path.at(-1), id)
+      assert.equal(planner.plan(id, removed).status, 'blocked')
+    }
+  }
+  const first = toggle(initial, 'fuuko_1860')
+  const both = toggle(first, 'fuuko_1870')
+  const second = toggle(both, 'fuuko_1860')
+  assert.ok(second.includes('clear:2') && second.includes('fuuko_1870'))
+  assert.deepEqual(toggle(second, 'fuuko_1870'), initial)
+
+  // Explicit school progress and imported clears are independent of ending marks.
+  const checked = toggle(initial, 'clear:2')
+  assert.deepEqual(toggle(toggle(checked, 'fuuko_1860'), 'fuuko_1860'), checked)
+  assert.ok(toggle(setSchoolClears(first, true, sources), 'fuuko_1860').includes('clear:2'))
+  for (const cleared of [true, false]) {
+    const synced = applySaveImport(first, { inspectOnly: false, events: [], clears: [{ flag: 2, cleared }] })
+    assert.equal(toggle(synced, 'fuuko_1860').includes('clear:2'), cleared)
+  }
+})
+
+test('64 hits require Koumura and six bonuses, including either reference room visit', () => {
+  const id = 'tomoyo_0520'
+  const blocked = planner.plan(id, [])
+  assert.equal(blocked.status, 'blocked')
+  assert.deepEqual(blocked.missing, [{ kind: 'clear', flag: 15, matches: true }])
+  const keys = checklist(id)
+  for (const choice of ['apr15_0270', 'apr17_0550', 'apr18_0310', 'apr18_0350', 'tomoyo_0080', 'tomoyo_0400', 'tomoyo_0500']) {
+    assert.ok(keys.has(choice), choice)
+  }
+  assert.ok(keys.has('apr18_0560') || keys.has('apr19_0260'))
+  const current = {
+    apr15_0260: 'apr15_0270', apr17_0540: 'apr17_0550', apr18_0330: 'apr18_0350',
+    tomoyo_0060: 'tomoyo_0080', tomoyo_0380: 'tomoyo_0400', apr18_0550: 'apr18_0570', apr19_0230: 'apr19_0260',
+  }
+  const resume = (answers: Record<string, string | null>) =>
+    planner.plan(id, ['clear:15'], { start: 'tomoyo_0490', current: answers })
+  assert.equal(resume(current).path.at(-1), id)
+  for (const menu of Object.keys(current).filter(key => key !== 'apr18_0550')) {
+    assert.equal(resume({ ...current, [menu]: null }).status, 'unavailable', menu)
+  }
+  for (const ending of ['tomoyo_0470', 'tomoyo_0940', 'tomoyo_0950']) {
+    assert.equal(planner.plan(ending, []).path.at(-1), ending)
+  }
+})
+
+test('Fuko Master upgrades each prank twice on successful days before both titles', () => {
+  const id = 'fuuko_0850'
+  const keys = checklist(id)
+  const days = ['apr21_0310', 'apr22_0760', 'apr23_1030', 'apr24_0690', 'apr25_0210', 'fuuko_0190', 'fuuko_0490', 'fuuko_0660']
+  const levels = [0, 0, 0, 0]
+  const answers = Object.fromEntries([...keys.values()].map(step => [step.menu, step.choice]))
+  for (const [day, menu] of days.entries()) {
+    const index = data.questions[menu].indexOf(answers[menu])
+    assert.ok(['0', '01', '012', '0123', '0123', '01', '03', '013'][day].includes(String(index)), menu)
+    assert.ok(++levels[index] <= 2, menu + ' retries at MAX')
+  }
+  assert.deepEqual(levels, [2, 2, 2, 2])
+  for (const choice of ['apr24_0790', 'apr25_0120', 'fuuko_0270', 'fuuko_0470', 'fuuko_0610', 'fuuko_0800']) {
+    assert.ok(keys.has(choice), choice)
+  }
+  for (const [menu, wrong] of Object.entries({
+    apr24_0780: 'apr24_0800', apr25_0210: null, fuuko_0260: 'fuuko_0280',
+    fuuko_0490: 'fuuko_0510', fuuko_0600: 'fuuko_0620', fuuko_0660: 'fuuko_0700',
+  })) {
+    assert.equal(planner.plan(id, [], { start: 'fuuko_0780', current: { ...answers, [menu]: wrong } }).status, 'unavailable', menu)
+  }
+})
+
 test('achievement targets guide an unchecked run and recognize manual or imported completion', () => {
   const achievements = [
     { id: 'fuuko_0850', key: 'Master', slot: 117, choice: 'fuuko_0830' },
     { id: 'tomoyo_0520', key: '64HIT', slot: 118, choice: 'tomoyo_0500' },
   ]
   for (const { id, key, slot, choice } of achievements) {
-    const plan = planner.plan(id, [id])
+    const plan = planner.plan(id, [id, ...prerequisites(id).progress])
     assert.equal(plan.status, 'conditional', id)
     assert.equal(plan.path.at(-1), id)
     assert.ok(plan.path.includes(choice))
     assert.deepEqual(plan.missing, [])
     assert.ok(plan.conditions.some(check => check.node === id && check.basis === 'eventOutcome' && !check.modeled))
-    assert.equal(planner.plan(id, [], { start: id }).status, 'conditional')
+    assert.equal(planner.plan(id, [], { start: id }).status, 'blocked')
+    const current = Object.fromEntries(plan.choices.map(step => [step.menu, step.choice]))
+    assert.equal(planner.plan(id, prerequisites(id).progress, { start: id, current }).status, 'conditional')
 
     const checked = planner.plan(id, [key])
     assert.equal(checked.status, 'collected')
@@ -455,6 +554,8 @@ function prerequisites(id: string) {
   }
   const after = planner.sectionOf(id) === 'after-story'
   const progress = after ? [...unlocked] : []
+  if (id === 'tomoyo_0520') progress.push(plannerClearKey(15))
+  if (id === 'nagisa_1330' || id === 'nagisa_1360') progress.push(plannerClearKey(2))
   if (id === 'tomoyo_0930') progress.push(plannerClearKey(13))
   if (id === 'sunohara_0570') progress.push(plannerClearKey(9))
   if (['after_story_1830', 'after_story_1840'].includes(id)) progress.push(plannerClearKey(32))
@@ -716,9 +817,10 @@ function replayChecklist(id: string, omit?: string) {
   assert.ok(!assumptions.has('apr14_0050'), id)
   if (id !== 'apr20_0360') assert.ok(!plan.path.includes('apr20_0360'), id)
   const start = planner.sectionOf(id) === 'after-story' ? data.roots.after : data.roots.school
-  const written = new Set(data.nodes.flatMap(node => [
+  const routes = data.targets.find(target => target.id === id)?.routes
+  const written = new Set([...routes?.flat() ?? [], ...data.nodes.flatMap(node => [
     ...node.gates ?? [], ...node.edges.flatMap(edge => edge.gates ?? []),
-  ]).flatMap(g => g.kind === 'history' && !g.school ? [g.key] : []))
+  ])].flatMap(g => g.kind === 'history' && !g.school ? [g.key] : []))
   const visited = new Set<string>()
   const stack = new Set<string>()
   function walk(at: string, current: Record<string, string>, flags: Set<string>, count: number) {
@@ -740,6 +842,7 @@ function replayChecklist(id: string, omit?: string) {
     }
     assert.ok(node.gates?.every(allows) ?? true, id + ' invalid entry ' + at)
     if (at === id) {
+      assert.ok(!routes || routes.some(route => route.every(allows)), id + ' missing event prerequisites')
       stack.delete(key)
       return
     }
@@ -768,7 +871,10 @@ function replayChecklist(id: string, omit?: string) {
 }
 
 test('every displayed checklist survives every unlisted choice from its root', () => {
+  assert.equal(data.targets.length, 76)
   for (const { id } of data.targets) replayChecklist(id)
+  assert.throws(() => replayChecklist('fuuko_0850', 'fuuko_0260'), /missing event prerequisites/)
+  assert.throws(() => replayChecklist('tomoyo_0520', 'tomoyo_0060'), /missing event prerequisites/)
   assert.throws(() => replayChecklist('misae_0140', 'misae_0020'), /dead end at misae_0150/)
 })
 

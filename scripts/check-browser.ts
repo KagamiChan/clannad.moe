@@ -132,6 +132,58 @@ async function checkCompanionProgress(browser: Browser, url: string) {
   const chooser = page.waitForEvent('filechooser')
   await button('选择存档文件夹').click()
   assert.ok(await (await chooser).element().evaluate(input => input instanceof HTMLInputElement && input.webkitdirectory))
+  await orbs.fill('1')
+  await plan.click()
+  async function checkWishes(unlocked: boolean) {
+    await button(/^特殊事件/).click()
+    for (const id of ['nagisa_1330', 'nagisa_1360']) {
+      await pick(id)
+      if (unlocked) await tick.waitFor()
+      else {
+        await panel.locator('[data-plan-status=blocked]').waitFor()
+        await active.locator('[data-plan-pivot=fuuko_1700]').waitFor()
+        assert.equal(await tick.count(), 0)
+      }
+      await change.click()
+    }
+  }
+  await checkWishes(false)
+  for (const ending of ['fuuko_1860', 'fuuko_1870']) {
+    for (const marked of [true, false]) {
+      await button(/^结局/).click()
+      await pick(ending)
+      const completion = active.locator('[data-plan-completion]')
+      assert.equal(await completion.getAttribute('aria-pressed'), String(!marked))
+      await completion.click()
+      assert.equal(await completion.getAttribute('aria-pressed'), String(marked))
+      assert.equal(await page.evaluate(() => JSON.parse(localStorage.getItem('clannad:progress')!).includes('clear:2')), marked)
+      await change.click()
+      await checkWishes(marked)
+    }
+  }
+  await pick('tomoyo_0520')
+  await panel.locator('[data-plan-status=blocked]').waitFor()
+  await active.locator('[data-plan-pivot=nagisa_1690]').waitFor()
+  await progress.click()
+  const schoolSummary = panel.locator('summary').filter({ hasText: '学园篇通关' })
+  await schoolSummary.click()
+  const clear = (flag: number) => panel.locator('[data-plan-clear="' + flag + '"]')
+  await clear(2).check()
+  await clear(15).check()
+  await plan.click()
+  const steps = active.locator('[data-plan-step] [data-plan-node]')
+  const combo = await steps.evaluateAll(items => items.map(item => item.getAttribute('data-plan-node')))
+  for (const id of ['apr15_0270', 'apr17_0550', 'apr18_0310', 'apr18_0350', 'tomoyo_0080', 'tomoyo_0400', 'tomoyo_0500']) {
+    assert.ok(combo.includes(id), id)
+  }
+  assert.ok(combo.includes('apr18_0560') || combo.includes('apr19_0260'))
+  await change.click()
+  await checkWishes(true)
+  await progress.click()
+  if (!await clear(2).isVisible()) await schoolSummary.click()
+  await clear(2).uncheck()
+  await clear(15).uncheck()
+  await schoolSummary.click()
   await orbs.fill('13')
   assert.equal(await meters.first().getAttribute('aria-valuenow'), '13')
   await button(/同步标记已解锁/).waitFor()
@@ -1554,6 +1606,8 @@ try {
   await page.setViewportSize({ width: 320, height: 740 })
   await page.goto(url + '/zh/guide/public/apr-20')
   await page.locator('.node').first().waitFor()
+  // SSR renders the desktop label before client viewport hydration switches to narrow mode.
+  await page.locator('.zoom button').last().filter({ hasText: '适宽' }).waitFor()
   const mobile = await page.evaluate(() => {
     const mast = document.querySelector<HTMLElement>('.site-header')
     const brand = document.querySelector<HTMLElement>('.brand')
@@ -2304,6 +2358,12 @@ try {
   assert.equal(new Set(branches).size, 2)
   await pick('fuuko_0850')
   await active.locator('.cvg-event-master').waitFor()
+  const masterSteps = await decisions.locator('[data-plan-node]').evaluateAll(items => items.map(item => item.getAttribute('data-plan-node')))
+  const schedule = [
+    'apr21_0320', 'apr22_0770', 'apr23_1050', 'apr24_0720', 'apr24_0790', 'apr25_0240',
+    'fuuko_0210', 'fuuko_0270', 'fuuko_0470', 'fuuko_0530', 'fuuko_0610', 'fuuko_0710', 'fuuko_0800',
+  ]
+  assert.deepEqual(masterSteps.filter(id => id && schedule.includes(id)), schedule)
   await decisions.first().locator('input').check()
   await checkConditions('fuuko_0850')
   await notes.locator('[data-plan-node=fuuko_0850]').waitFor()

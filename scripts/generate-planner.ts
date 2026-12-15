@@ -1,8 +1,8 @@
 import { readFileSync } from 'node:fs'
-import { AFTER_STORY_CLEAR_FLAGS } from '../web/src/save.ts'
+import { AFTER_STORY_CLEAR_FLAGS, FUKO_ENDINGS } from '../web/src/save.ts'
 import { boundMenus, type MenuTable } from '../web/src/menu-table.ts'
 import type { ChoiceRef, ConditionFormula, NeutralNode, NeutralSection } from '../web/src/types.ts'
-import type { Gate, HistoryGate, PlannerData, PlannerEdge, PlannerNode, TargetKind } from '../web/src/planner-types.ts'
+import type { Gate, HistoryGate, PersistentGate, PlannerData, PlannerEdge, PlannerNode, TargetKind } from '../web/src/planner-types.ts'
 
 type Award = { cardId: string; flag: number; scene: string; line: number }
 type SourceNode = NeutralNode & { unlessChoice?: ChoiceRef | ChoiceRef[]; excludedChoices?: ChoiceRef[]; presentation?: string }
@@ -57,7 +57,7 @@ function endingKind(node: SourceNode, title: string): TargetKind | undefined {
   return 'ending'
 }
 
-function clear(flag: number, matches = true): Gate {
+function clear(flag: number, matches = true): PersistentGate {
   return { kind: 'clear', flag, matches }
 }
 
@@ -227,6 +227,49 @@ export function generatePlanner(root = dataRoot): PlannerData {
     ),
   }
 
+  // seen2511.ss:782/833/890/936/983/1026. The kick brings F1123 to 16.
+  // Each of the six bonuses adds eight before the test at 1080. Either
+  // visit sets F500 at 5418:318, before the conversation menu at 320.
+  const combo = all(
+    picked('tomoyo_0400'), picked('apr18_0350'), picked('apr17_0550'),
+    any(picked('apr18_0560'), picked('apr19_0260')), picked('apr15_0270'), picked('tomoyo_0080'),
+  )
+  targets.find(target => target.id === 'tomoyo_0520')!.routes = combo(true).map(route => [clear(15), ...route])
+
+  // seen1001..1006, 1008 and 1009. Columns are F100, F101, F103 and F104.
+  // All eight slots must advance a counter. Omit options that only retry or exit.
+  const pranks = [
+    ['apr21_0320'],
+    ['apr22_0770', 'apr22_0780'],
+    ['apr23_1040', 'apr23_1050', 'apr23_1060'],
+    ['apr24_0700', 'apr24_0710', 'apr24_0720', 'apr24_0730'],
+    ['apr25_0220', 'apr25_0230', 'apr25_0240', 'apr25_0250'],
+    ['fuuko_0200', 'fuuko_0210'],
+    ['fuuko_0500', null, null, 'fuuko_0530'],
+    ['fuuko_0680', 'fuuko_0690', null, 'fuuko_0710'],
+  ]
+  function schedules(levels: number[], day = 0): HistoryGate[][] {
+    if (day === pranks.length) return [[]]
+    return pranks[day].flatMap((choice, index) => {
+      if (!choice || levels[index] === 2) return []
+      const next = [...levels]
+      next[index]++
+      const gate = history(sourceNodes.get(choice)!, choice, false)
+      return schedules(next, day + 1).map(rest => [gate, ...rest])
+    })
+  }
+  // F136 skips April 25 (6425:668). Teasing on April 29 checks F124 = 4
+  // and sets F125 (1009:571–579). Both pinches set F105 to 2 (1430:1804).
+  const master = ['apr24_0790', 'fuuko_0270', 'fuuko_0610', 'fuuko_0800']
+    .map(id => history(sourceNodes.get(id)!, id, false))
+  targets.find(target => target.id === 'fuuko_0850')!.routes =
+    schedules([0, 0, 0, 0]).map(schedule => [...master, ...schedule])
+
+  // seen6429.ss:335/400 and seen6729.ss:243/308.
+  const wish: PersistentGate[] = [
+    clear(2), clear(32, false), { kind: 'progress', requirement: { kind: 'orbs', minimum: 1 }, matches: true },
+  ]
+
   const followedKotomi = all(picked('apr15_0160'), picked('apr17_0240'))
   const spokeToFuko = any(picked('apr17_0440'), picked('apr17_0530'))
   const destinations: Partial<Record<string, Predicate>> = {
@@ -302,6 +345,10 @@ export function generatePlanner(root = dataRoot): PlannerData {
       const edges = [...new Set(successors)].flatMap((to): PlannerEdge[] => {
         const child = sourceNodes.get(to)
         if (!child) throw Error('Unknown planner successor ' + to)
+        if (node.id === 'nagisa_1270' || node.id === 'nagisa_1320') {
+          const paths = yesBranch(to) ? [wish] : wish.map(gate => [{ ...gate, matches: !gate.matches }])
+          return paths.map(gates => ({ to, gates, basis: node.conditionBasis, modeled: true }))
+        }
         const predicate = check ?? yesNo ?? destinations[to]
         if (predicate) {
           const branch = check ? child.scriptPoints?.[0].branch
@@ -350,12 +397,14 @@ export function generatePlanner(root = dataRoot): PlannerData {
       const award = awards.get(node.id)
       if (award) {
         const cost = lightCosts.has(node.id)
-        gates.push(clear(award.flag, false))
-        if (cost) gates.push({ kind: 'progress', requirement: { kind: 'orbs', minimum: 1 }, matches: true })
+        if (cost) gates.push(...wish)
+        else gates.push(clear(award.flag, false))
         out.award = { flag: award.flag, orbs: cost ? -1 : 1 }
       }
       const earned = Object.entries(clears).find(([, id]) => id === node.id)
       if (!award && earned) out.award = { flag: Number(earned[0]), orbs: 0 }
+      // All three endings converge on the same G2 write at 1518:1081.
+      if (FUKO_ENDINGS.has(node.id)) out.award = { flag: 2, orbs: 0 }
       if (gates.length) out.gates = gates
       nodes.push(out)
     }
