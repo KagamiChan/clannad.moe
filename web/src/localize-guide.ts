@@ -1,3 +1,5 @@
+import type { LangKey } from './language.ts'
+import { formatConditionFormula } from './condition-formula.ts'
 import { boundMenus, type BoundMenu, type MenuTable } from './menu-table.ts'
 import type { CommentSelectRef, GraphNode, NeutralComment, NeutralSection, Section } from './types.ts'
 import { resolveChoiceLabel, resolveChoiceRefText, resolveCommentTitle, resolveNodeLabel } from './choice-ref.ts'
@@ -86,11 +88,11 @@ export function optionStyle(section: NeutralSection, id: string, choices: Readon
 }
 
 export type CommentContext = {
-  nodeIndex?: ReadonlyMap<string, { text: string }>
+  nodeIndex?: ReadonlyMap<string, { text: string; parentId?: string }>
   routeText?: (routeId: string) => string
   core?: Readonly<Record<string, string>>
   choiceSources?: ReadonlySet<string>
-  sharedRules?: ReadonlyMap<string, NonNullable<GraphNode['comment']>['rules']>
+  lang?: LangKey
 }
 
 function selectRefText(ref: CommentSelectRef, context: CommentContext): string {
@@ -103,24 +105,32 @@ export function localizeComment(
   values: Record<string, string>,
   context: CommentContext = {},
   nodeText = '',
+  formula?: GraphNode['conditionFormula'],
 ): GraphNode['comment'] {
   if (!comment) return undefined
   const refs = comment.selectRefs ?? []
   const resolve = (ref: CommentSelectRef) => selectRefText(ref, context)
+  const optionalSegments = (value: string) =>
+    /\{\d+\}/.test(value) ? parseSelectTemplate(value, refs, resolve) : undefined
+  function eventNote(id: string) {
+    const eventNote = text(values, id)
+    return { eventNote, eventNoteSegments: optionalSegments(eventNote) }
+  }
   const caution = text(values, comment.cautionId)
   return {
     number: comment.number,
     title: resolveCommentTitle(values, comment, nodeText),
     summary: text(values, comment.summaryId),
     caution,
-    cautionSegments: /\{\d+\}/.test(caution) ? parseSelectTemplate(caution, refs, resolve) : undefined,
+    cautionSegments: optionalSegments(caution),
     selectSegments: comment.selectId ? parseSelectTemplate(text(values, comment.selectId), refs, resolve) : [],
-    rules: comment.sharedFrom ? context.sharedRules?.get(comment.sharedFrom) : comment.rules?.map(({ kind, date, textId }) => ({
-      kind, date, segments: parseSelectTemplate(text(values, textId), refs, resolve),
-    })),
+    rules: formula && context.lang && context.nodeIndex
+      ? formatConditionFormula(formula, context.lang, context.nodeIndex, context.core ?? {})
+      : comment.rules?.map(({ kind, date, textId }) => ({
+          kind, date, segments: parseSelectTemplate(text(values, textId), refs, resolve),
+        })),
     events: comment.events,
-    eventNote: text(values, comment.eventNoteId),
-    sharedFrom: comment.sharedFrom,
+    ...eventNote(comment.eventNoteId),
     optionGroups: comment.optionGroups.map((group) => ({
       choices: group.choices.map((choice) => ({
         // A linked path chip reads the canonical option label; only the
@@ -132,7 +142,7 @@ export function localizeComment(
         ref: choice.choiceRef,
       })),
       events: group.events,
-      eventNote: text(values, group.eventNoteId),
+      ...eventNote(group.eventNoteId),
     })),
   }
 }
@@ -168,7 +178,7 @@ export function localizeSection(
           key: badge.key,
           label: text(core, 'badge.' + badge.key + '.label'),
         })),
-        comment: localizeComment(node.comment, values, context, nodeText),
+        comment: localizeComment(node.comment, values, context, nodeText, node.conditionFormula),
       }
     }),
     edges: section.edges,

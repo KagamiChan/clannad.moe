@@ -8,7 +8,8 @@ import type { GraphNode } from './types'
 type Comment = NonNullable<GraphNode['comment']>
 const marks = manifest.assets?.eventMarks ?? []
 
-function EventFlags({ flags, note, lang }: { flags: boolean[]; note: string; lang: Lang }) {
+function EventFlags({ group, lang }: { group: Pick<Comment, 'events' | 'eventNote' | 'eventNoteSegments'>; lang: Lang }) {
+  const { events: flags, eventNote: note, eventNoteSegments } = group
   const activeMarks = marks.filter((_, i) => Boolean(flags[i]))
   if (!activeMarks.length && !note) return null
   return (
@@ -35,7 +36,9 @@ function EventFlags({ flags, note, lang }: { flags: boolean[]; note: string; lan
           })}
         </div>
       )}
-      {note && <p className="m-0 text-[0.84rem] leading-[1.6] text-muted-foreground">{note}</p>}
+      {note && <p className="m-0 text-[0.84rem] leading-[1.6] text-muted-foreground">
+        {eventNoteSegments ? <CommentSegments segments={eventNoteSegments} lang={lang} /> : note}
+      </p>}
     </div>
   )
 }
@@ -67,15 +70,7 @@ export function OptionEventSection({
       {groups.map((g, i) => (
         <section className={sectionClass} key={i}>
           <h3 className={headingClass}>{m.ui_affected_events({}, { locale: lang })}</h3>
-          {g.events.some(Boolean) ? (
-            <EventFlags flags={g.events} note={g.eventNote} lang={lang} />
-          ) : (
-            g.eventNote && (
-              <p className="mt-1 mb-0 text-[0.86rem] leading-[1.6] text-muted-foreground">
-                <span>{g.eventNote}</span>
-              </p>
-            )
-          )}
+          <EventFlags group={g} lang={lang} />
         </section>
       ))}
     </>
@@ -84,14 +79,9 @@ export function OptionEventSection({
 
 function CommentSegments({ segments, lang }: { segments: Comment['selectSegments']; lang: Lang }) {
   return segments.map((segment, i) => {
-    const toneClass =
-      segment.kind !== 'text' && segment.color === 'blue'
-        ? 'blue text-[#1f5c96]'
-        : segment.kind !== 'text' && segment.color === 'red'
-          ? 'red text-[#a53352]'
-          : ''
     if (segment.kind === 'text') return <span key={i}>{segment.text}</span>
-    const target = segment.kind === 'ref' ? segmentTarget(segment.ref) : null
+    const toneClass = segment.color === 'blue' ? 'blue text-[#1f5c96]' : 'red text-[#a53352]'
+    const target = segmentTarget(segment.ref)
     return target ? (
       <Link
         key={i}
@@ -215,19 +205,11 @@ export function CommentBody({
               )
             })}
           </p>
-          {g.events.some(Boolean) ? (
-            <EventFlags flags={g.events} note={g.eventNote} lang={lang} />
-          ) : (
-            g.eventNote && (
-              <p className="mt-1.5 mb-0 text-xs text-muted-foreground">
-                <span>{g.eventNote}</span>
-              </p>
-            )
-          )}
+          <EventFlags group={g} lang={lang} />
         </section>
       ))}
       {!comment.optionGroups.length && (comment.events.some(Boolean) || comment.eventNote) && (
-        <EventFlags flags={comment.events} note={comment.eventNote} lang={lang} />
+        <EventFlags group={comment} lang={lang} />
       )}
     </>
   )

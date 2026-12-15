@@ -67,12 +67,6 @@
     "node.apr19_0450.comment.optionNote.0": "Kotomi’s affection rises by 1",
     "node.apr19_0230.comment.select": "• Leaving the reference room right after meeting Yukine on April 18 takes you off her route. You see {0}, {1} and {4}. Otherwise {2} replaces {4}.\n• Missed her route on April 18? Choose {3} for your last chance.",
     "node.apr19_0230.comment.optionNote.0": "Yukine takes part in 64 HIT. If you chose “Go sleep” at “Deciding whether to nap in the reference room” on April 18, this choice has no effect.",
-    "node.apr19_0080.comment.rule.0": "{0} · 4/16 {1} → {2}, then 4/18 {3} → {4}.",
-    "node.apr19_0080.comment.rule.1": "The first choice is required. A skipped second menu counts as Yes, a different answer as No.",
-    "node.apr19_0080.comment.rule.2": "{5} · 4/16 {6} → {7}, then 4/18 {8} → {9}. Both are required.",
-    "node.apr19_0370.comment.rule.0": "{0} → {1}",
-    "node.apr19_0370.comment.rule.1": "No lunch menu?\n• April 16 · {2} → {3} or no menu\n• April 18 · {4} → {6}, then {5} → {7}",
-    "node.apr19_0370.comment.rule.2": "Both paths lead to lunch with Kotomi. Otherwise take No.",
     "node.apr19_0381.text": "April 17: Kotomi’s library books on the table"
   }
 }

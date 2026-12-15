@@ -1423,12 +1423,25 @@ try {
       readFileSync(new URL('../data/locales/' + locale + '/node-index.json', import.meta.url), 'utf8'),
     ) as Record<string, { sectionId: string; text: string }>
     for (const [source, target] of [
-      ['apr23_0500', 'apr22_0680'],
-      ['apr24_0490', 'apr22_0440'],
-      ['apr24_0490', 'apr23_0570'],
+      ['apr21_0560', 'apr18_0600'],
+      ['apr21_0560', 'apr21_0480'],
+      ['apr22_0820', 'apr21_0200'],
+      ['apr22_0820', 'apr21_0070'],
+      ['apr23_0500', 'apr19_0310'],
+      ['apr24_0490', 'apr22_0140'],
+      ['apr24_0490', 'apr24_0520'],
       ['nagisa_1330', 'after_story_1810'],
     ]) {
       await page.goto(url + '/' + locale + '/guide/' + index[source].sectionId + '?node=' + source)
+      if (source === 'apr21_0560' || source === 'apr22_0820') {
+        const outcome = page.locator('.drawer ol li').last()
+        await outcome.waitFor()
+        assert.match(await outcome.innerText(), {
+          zh: /任一条件选「是」，均不满足选「否」/,
+          en: /Yes if any condition above is met. Otherwise choose No/,
+          ja: /いずれかを満たせば「はい」、どれも満たさなければ「いいえ」/,
+        }[locale])
+      }
       const targetPath = '/' + locale + '/guide/' + index[target].sectionId
       const link = page.locator('.drawer .token-ref[href*="node=' + target + '"]')
       await link.waitFor()

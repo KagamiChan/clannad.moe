@@ -1,3 +1,4 @@
+import { formatConditionFormula } from '../web/src/condition-formula.ts'
 import { crossing } from './geometry.ts'
 import { hasRemainingCommentBody } from '../web/src/option-events.ts'
 import { displayKinds, presentChapter } from '../web/src/presentation.ts'
@@ -6,10 +7,10 @@ import { getEndingMeta, isSpoilerMaskedBadge, isSpoilerMaskedTitle, maskNodeTitl
 import { languageFromPrefix } from '../web/src/language.ts'
 import type { ChapterContent } from '../web/src/chapter-types.ts'
 import { computeLayout, defaultCardContent, measureCardHeight, isDrawnEdge } from '../web/src/layout.ts'
-import { deduplicateVisibleMenus, liveChoiceNodes, localizeMenus, localizeSection, menuHasVisibleDetails, type SteamMenu } from '../web/src/localize-guide.ts'
+import { localizeComment, deduplicateVisibleMenus, liveChoiceNodes, localizeMenus, localizeSection, menuHasVisibleDetails, type SteamMenu } from '../web/src/localize-guide.ts'
 import { countSchoolClears, visitedCount } from '../web/src/progress.ts'
 import { boundMenus, type MenuTable } from '../web/src/menu-table.ts'
-import type { NeutralSection, Section } from '../web/src/types.ts'
+import type { ConditionFormula, NeutralComment, NeutralSection, Section } from '../web/src/types.ts'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import test from 'node:test'
@@ -24,6 +25,7 @@ import { createSearcher, resultContext, visibleResults } from '../web/src/search
 import { searchLocales, type SearchDoc, type SearchIndex } from '../web/src/search-types.ts'
 import { generateSearchIndexes, serializeSearchIndex, validateSearchAliases } from './generate-search.ts'
 import {
+  checkCommentNumbers, checkCommentTemplates, checkConditionFormula,
   checkManualRequiredFields,
   checkMenuBranch,
   checkRouteRequiredFields,
@@ -194,13 +196,13 @@ test('linked choice-path chips and select refs resolve the canonical node label'
   assert.equal(resolveNodeLabel(index, undefined), undefined)
 })
 
-test('comment templates resolve placeholders, emphasis tags and route refs', () => {
+test('comment templates resolve node and route references', () => {
   const refs = [
     { kind: 'node' as const, sectionId: 'public/apr-24', nodeId: 'apr24_0800', color: 'red' as const },
     { kind: 'route' as const, routeId: 'nagisa', effect: 'enter' as const, color: 'blue' as const },
   ]
   const segments = parseSelectTemplate(
-    'Choose {0}; <blue>or</blue> {1}.',
+    'Choose {0}; or {1}.',
     refs,
     (ref) => (ref.kind === 'node' ? resolveNodeLabel(index, ref)! : '渚线进入'),
   )
@@ -212,9 +214,7 @@ test('comment templates resolve placeholders, emphasis tags and route refs', () 
       text: '抱住她',
       ref: { kind: 'node', sectionId: 'public/apr-24', nodeId: 'apr24_0800' },
     },
-    { kind: 'text', text: '; ' },
-    { kind: 'emphasis', color: 'blue', text: 'or' },
-    { kind: 'text', text: ' ' },
+    { kind: 'text', text: '; or ' },
     {
       kind: 'ref',
       color: 'blue',
@@ -342,7 +342,7 @@ test('menu deduplication ignores source metadata and preserves every visible dif
   assert.deepEqual(deduplicateVisibleMenus(distinct), distinct)
 })
 
-test('all bound menus show choices and shared conditions are searchable in each locale', () => {
+test('all bound menus show choices and formula conditions are searchable in each locale', () => {
   const table: MenuTable = JSON.parse(fs.readFileSync(new URL('../data/menus.json', import.meta.url), 'utf8'))
   for (const lang of searchLocales) {
     const index = readLocale<Record<string, NodeIndexEntry>>(lang, 'node-index.json')
@@ -361,9 +361,10 @@ test('all bound menus show choices and shared conditions are searchable in each 
     }
     for (const id of ['apr23_0570', 'apr24_0490']) {
       const copy = searchableCopy(docs.get(id)!)
-      assert.ok(copy.includes(index.apr22_0440.text))
+      for (const choice of ['apr18_0600', 'apr19_0320', 'apr20_0220', 'apr21_0070', 'apr22_0140'])
+        assert.ok(copy.includes(index[choice].text))
       assert.doesNotMatch(copy, /\{\d+\}|<\/?(?:blue|red)>/)
-      if (lang === 'ja') assert.match(copy, /どちらのルートにも入っていない/)
+      if (lang === 'ja') assert.match(copy, /上記をすべて満たせば/)
     }
   }
 })
@@ -1129,4 +1130,102 @@ test('a menu condition answer still requires choiceRef when skipping is also all
   assert.deepEqual(collect(check => checkMenuBranch(child, 'Not interested', check)), [
     'missing choiceRef on menu condition branch apr16_0130',
   ])
+})
+
+test('condition formulas reject invalid operands, routes and dead options', () => {
+  const nodes = new Map(['picked', 'other', 'scene'].map(id => [id, {
+    sectionId: 's', node: { kind: id === 'scene' ? 'selection' : 'option' },
+  }]))
+  const validate = (formula: ConditionFormula) => collect(check =>
+    checkConditionFormula(formula, nodes, new Map([['picked', 'scene']]), new Set(['r']), check))
+  const picked = { kind: 'picked', ref: { sectionId: 's', nodeId: 'picked' } } as const
+  assert.deepEqual(validate({ kind: 'all', routes: ['r'], items: [picked] }), [])
+  const invalid: ConditionFormula[] = [
+    { kind: 'any', items: [] }, { kind: 'all', items: [] },
+    { kind: 'any', routes: [], items: [picked] },
+    { kind: 'any', routes: ['missing'], items: [picked] },
+    { kind: 'observed', ref: { sectionId: 's', nodeId: 'missing' } },
+    { kind: 'picked', ref: { sectionId: 'wrong', nodeId: 'picked' } },
+    { kind: 'picked', ref: { sectionId: 's', nodeId: 'scene' } },
+    { kind: 'picked', ref: { sectionId: 's', nodeId: 'other' } },
+  ]
+  for (const expr of invalid) assert.ok(validate({ kind: 'not', expr }).length)
+})
+
+test('comment numbers must start at one and advance without repeats or gaps', () => {
+  const errors = (...numbers: string[]) => collect(check => checkCommentNumbers(
+    numbers.map((number, i) => ({ id: String(i), comment: { number } })), check))
+  assert.deepEqual(errors('1', '2'), [])
+  assert.ok(errors('2').length)
+  assert.ok(errors('1', '1').length)
+  assert.ok(errors('1', '3').length)
+})
+
+const noteFixture: NeutralComment = {
+  number: '1', summaryId: 'summary', cautionId: 'caution', selectId: 'select', eventNoteId: 'note',
+  rules: [{ kind: 'case', textId: 'rule' }], events: [],
+  optionGroups: [{ choices: [], events: [], eventNoteId: 'option' }],
+  selectRefs: [
+    { kind: 'node', sectionId: 's', nodeId: 'choice', color: 'red' },
+    { kind: 'route', routeId: 'r', effect: 'enter', color: 'blue' },
+  ],
+}
+const noteTexts = { select: '', caution: '', rule: 'A', note: 'See {0}', option: 'See {1}' }
+function templateErrors(changes: Record<string, string>) {
+  return collect(check => checkCommentTemplates(noteFixture, { ...noteTexts, ...changes }, check))
+}
+
+test('comment templates reject raw tags and unlinked guide references', () => {
+  for (const field of Object.keys(noteTexts)) {
+    for (const tag of ['red', 'blue', 'b']) {
+      assert.ok(templateErrors({ [field]: '<' + tag + '>{0}{1}</' + tag + '>' }).some(error => error.includes('markup')))
+    }
+  }
+  for (const field of ['select', 'caution', 'rule']) {
+    for (const phrase of ['请参见「X」路线攻略', 'Continue in the X route guide', '「X」ルートを参照']) {
+      assert.ok(templateErrors({ [field]: phrase }).length)
+      assert.ok(templateErrors({ [field]: phrase.replace('X', '{0}') }).length)
+      assert.deepEqual(templateErrors({ [field]: phrase.replace('X', '{1}') }), [])
+    }
+  }
+})
+
+test('event notes and option notes own validated and localized references', () => {
+  assert.deepEqual(templateErrors({}), [])
+  for (const field of ['note', 'option']) {
+    assert.ok(templateErrors({ [field]: '{2}' }).some(error => error.includes('out of range')))
+    assert.ok(templateErrors({ [field]: '' }).some(error => error.includes('drops')))
+  }
+  const comment = localizeComment(noteFixture, noteTexts, {
+    nodeIndex: new Map([['choice', { text: 'Choice' }]]), routeText: () => 'Route',
+  })!
+  assert.equal(selectSegmentText(comment.eventNoteSegments!), 'See Choice')
+  assert.equal(selectSegmentText(comment.optionGroups[0].eventNoteSegments!), 'See Route')
+})
+
+test('formula rows preserve alternatives, route links, observations and De Morgan negation in every locale', () => {
+  const leaf = (nodeId: string): ConditionFormula => ({ kind: 'picked', ref: { sectionId: 'public/apr-21', nodeId } })
+  const index = new Map([['menu', { text: 'M' }], ['a', { text: 'A', parentId: 'menu' }],
+    ['b', { text: 'B', parentId: 'menu' }], ['scene', { text: 'S' }]])
+  for (const lang of searchLocales) {
+    const format = (formula: ConditionFormula) => formatConditionFormula(formula, lang, index, { 'route.r.label': 'R' })
+    const rows = format({ kind: 'any', items: [
+      { kind: 'all', routes: ['r'], items: [leaf('a'), leaf('b')] },
+      { kind: 'observed', ref: { sectionId: 'public/apr-23', nodeId: 'scene' } },
+    ] })
+    assert.deepEqual(rows.map(row => row.kind), ['case', 'case', 'outcome'])
+    assert.deepEqual(rows[0].segments.filter(s => s.kind === 'ref').map(s => s.text), ['R', 'M', 'A', 'M', 'B'])
+    assert.match(selectSegmentText(rows[1].segments), /4\/23.*S/)
+    assert.match(selectSegmentText(rows[2].segments), { zh: /任一/, en: /any/, ja: /いずれか/ }[lang])
+    const all = format({ kind: 'all', items: [
+      { kind: 'not', expr: { kind: 'all', items: [leaf('a'), { kind: 'not', expr: leaf('b') }] } },
+      { kind: 'not', expr: leaf('b') },
+    ] })
+    assert.deepEqual(all.map(row => row.kind), ['require', 'exclude', 'outcome'])
+    const [first, second, outcome] = all.map(row => selectSegmentText(row.segments))
+    const skipped = { zh: '未触发', en: 'skipped menu', ja: '未発生' }[lang]
+    assert.ok(first.includes(skipped) && second.includes(skipped))
+    assert.ok(first.endsWith({ zh: ' 或 ', en: ' or ', ja: ' または ' }[lang] + '4/21 · M → B'))
+    assert.match(outcome, { zh: /全部/, en: /all/, ja: /すべて/ }[lang])
+  }
 })

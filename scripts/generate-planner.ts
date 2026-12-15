@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs'
 import { AFTER_STORY_CLEAR_FLAGS } from '../web/src/save.ts'
 import { boundMenus, type MenuTable } from '../web/src/menu-table.ts'
-import type { ChoiceRef, NeutralNode, NeutralSection } from '../web/src/types.ts'
+import type { ChoiceRef, ConditionFormula, NeutralNode, NeutralSection } from '../web/src/types.ts'
 import type { Gate, HistoryGate, PlannerData, PlannerEdge, PlannerNode, TargetKind } from '../web/src/planner-types.ts'
 
 type Award = { cardId: string; flag: number; scene: string; line: number }
@@ -171,53 +171,24 @@ export function generatePlanner(root = dataRoot): PlannerData {
     : tests.flatMap(test => test(false))
   const any = (...tests: Predicate[]) => not(all(...tests.map(not)))
 
-  // 0416:1170/1231 sets F3. At 4418:1019 F3=0 skips the lunch
-  // question and goes straight to the F405 write at 1180.
-  const help = picked('apr16_0420')
-  const kotomiLunch = any(picked('apr18_0530'), all(picked('apr18_0470'), not(help)))
-  // 0418:550 calls 6418 only with F3. F405 skips F9 at 6418:583/1252.
-  const nagisaFuko = all(help, not(picked('apr18_0530')))
-  const spokeToFuko = any(picked('apr17_0440'), picked('apr17_0530')) // 1417:335 F130
-  const followedKotomi = picked('apr17_0240') // 4417:907 F404
-  const yukine = any(picked('apr18_0600'), picked('apr19_0320')) // 5418:318/453 F500 & F501
-  const tomoyo = picked('apr21_0480') // 2421:1120 F213
-  const nagisa = picked('apr21_0070') // 6421:379 F11
-  const kappei = all(picked('apr21_0200'), not(picked('apr22_0620'))) // 7600:272, 3422:1150 F320
-  const kappeiVisit = all(kappei, picked('apr22_0870')) // 0422:914, 7600:785/1130
-  // 0421:482 and 0422:292/301 call 5421 (F504) unless Nagisa
-  // or the second Tomoyo scene (F214) takes the afternoon instead.
-  const metYukine = all(yukine, not(nagisa), not(picked('apr22_0140')))
-  const checks: Partial<Record<string, Predicate>> = {
-    apr17_0140: any(picked('apr15_0060'), picked('apr16_0270')), // 4415:382 F400
-    apr18_0200: spokeToFuko,
-    apr18_0260: any(followedKotomi, spokeToFuko),
-    apr18_0770: kotomiLunch,
-    apr18_0810: all(picked('apr15_0300'), picked('apr17_0550')), // 0418:604 F630 & F631
-    apr19_0080: nagisaFuko,
-    apr19_0370: kotomiLunch,
-    apr20_0020: nagisaFuko,
-    apr20_0080: kotomiLunch,
-    // 0418:875/983 writes F810 only after the dorm scene with F302 clear.
-    apr20_0280: all(not(nagisaFuko), not(picked('apr18_0170')), not(picked('apr18_0190'))),
-    apr21_0020: nagisaFuko,
-    apr21_0560: any(yukine, tomoyo),
-    apr22_0440: yukine,
-    apr22_0820: any(nagisa, kappei), // 0422:420/628 F814, 905 F320
-    apr23_0011: kappeiVisit,
-    // 0423:619. Leaving the library implies F405 and not F410.
-    // F215 has already taken the other arm at 0423:579.
-    apr23_0500: all(picked('apr15_0040'), help, picked('apr20_0130'), picked('apr17_0430'),
-      any(picked('apr18_0590'), picked('apr19_0310')), not(picked('apr15_0300')), tomoyo),
-    apr23_0570: metYukine,
-    apr24_0490: metYukine,
-    apr24_0850: kappeiVisit, // 0423:24 calls 7600 to advance F320 from 2 to 3
+  function compileFormula(node: SourceNode, formula: ConditionFormula): Predicate {
+    switch (formula.kind) {
+      case 'picked': return picked(refId(formula.ref))
+      case 'observed': return matches => [[observation(node, refId(formula.ref), matches)]]
+      case 'not': return not(compileFormula(node, formula.expr))
+      case 'all': return all(...formula.items.map(item => compileFormula(node, item)))
+      case 'any': return any(...formula.items.map(item => compileFormula(node, item)))
+    }
   }
+
+  const followedKotomi = all(picked('apr15_0160'), picked('apr17_0240'))
+  const spokeToFuko = any(picked('apr17_0440'), picked('apr17_0530'))
   const destinations: Partial<Record<string, Predicate>> = {
     // 0418:369/387/404 offers only the destinations whose flags are set.
     apr18_0300: followedKotomi,
     apr18_0310: spokeToFuko,
     // Only the F11 branch at seen0424.ss:32 reaches seen6426.ss:31.
-    apr26_0020: nagisa,
+    apr26_0020: picked('apr21_0070'),
   }
 
   function applyCondition(parent: SourceNode, child: SourceNode, edge: PlannerEdge) {
@@ -274,10 +245,10 @@ export function generatePlanner(root = dataRoot): PlannerData {
       const endsRun = endings.has(node.id) || node.terminal
       const successors = endsRun ? [] : [...(links.get(node.id) ?? []),
         ...node.jumps.filter(jump => jump.kind === 'transition').map(jump => jump.target.nodeId)]
+      const check = node.conditionFormula && compileFormula(node, node.conditionFormula)
       const edges = [...new Set(successors)].flatMap((to): PlannerEdge[] => {
         const child = sourceNodes.get(to)
         if (!child) throw Error('Unknown planner successor ' + to)
-        const check = checks[node.id]
         const predicate = check ?? destinations[to]
         if (predicate) {
           const branch = check ? child.scriptPoints?.[0].branch : true

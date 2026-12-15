@@ -1,5 +1,5 @@
 import type { MenuTable } from './menu-table'
-import type { GraphNode, NeutralSection, Section } from './types'
+import type { NeutralSection, Section } from './types'
 import type { Lang, LangKey } from './i18n'
 import { LANG_KEY, loadCore } from './i18n'
 import { localizeMenus, localizeSection, routeTextResolver, type SteamMenus } from './localize-guide'
@@ -11,9 +11,8 @@ const sectionLoaders = import.meta.glob<NeutralSection>('../../data/sections/**/
   import: 'default',
 })
 type SectionLocale = LocaleChunk & {
-  references: Record<string, { sectionId: string; text: string }>
+  references: Record<string, { sectionId: string; text: string; parentId?: string }>
   externalLabels: Section['externalLabels']
-  sharedRules: [string, NonNullable<GraphNode['comment']>['rules']][]
   choiceIds: string[]
   choiceSources: string[]
 }
@@ -76,7 +75,7 @@ export function loadSection(sectionId: string, lang: Lang): Promise<Section | un
     return localizeSection({ ...section, externalLabels: locale.externalLabels }, locale.values, {
       choices: new Set(locale.choiceIds),
       choiceSources: new Set(locale.choiceSources),
-      sharedRules: new Map(locale.sharedRules),
+      lang: LANG_KEY[lang],
       nodeIndex: new Map(Object.entries(locale.references)),
       core,
       routeText: routeTextResolver(core),

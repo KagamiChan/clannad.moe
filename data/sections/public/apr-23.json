@@ -45,7 +45,36 @@
           "line": 24
         }
       ],
-      "conditionBasis": "sourceGuard"
+      "conditionBasis": "sourceGuard",
+      "conditionFormula": {
+        "kind": "all",
+        "items": [
+          {
+            "kind": "picked",
+            "ref": {
+              "sectionId": "public/apr-21",
+              "nodeId": "apr21_0200"
+            }
+          },
+          {
+            "kind": "not",
+            "expr": {
+              "kind": "picked",
+              "ref": {
+                "sectionId": "public/apr-22",
+                "nodeId": "apr22_0620"
+              }
+            }
+          },
+          {
+            "kind": "picked",
+            "ref": {
+              "sectionId": "public/apr-22",
+              "nodeId": "apr22_0870"
+            }
+          }
+        ]
+      }
     },
     {
       "id": "apr23_0012",
@@ -870,200 +899,6 @@
         "summaryId": "node.apr23_0500.comment.summary",
         "cautionId": "node.apr23_0500.comment.caution",
         "eventNoteId": "node.apr23_0500.comment.eventNote",
-        "selectRefs": [
-          {
-            "kind": "node",
-            "sectionId": "public/apr-15",
-            "nodeId": "apr15_0020",
-            "color": "blue"
-          },
-          {
-            "kind": "node",
-            "sectionId": "public/apr-15",
-            "nodeId": "apr15_0040",
-            "color": "red"
-          },
-          {
-            "kind": "node",
-            "sectionId": "public/apr-15",
-            "nodeId": "apr15_0290",
-            "color": "blue"
-          },
-          {
-            "kind": "node",
-            "sectionId": "public/apr-15",
-            "nodeId": "apr15_0310",
-            "color": "red"
-          },
-          {
-            "kind": "node",
-            "sectionId": "public/apr-16",
-            "nodeId": "apr16_0410",
-            "color": "blue"
-          },
-          {
-            "kind": "node",
-            "sectionId": "public/apr-16",
-            "nodeId": "apr16_0420",
-            "color": "red"
-          },
-          {
-            "kind": "node",
-            "sectionId": "public/apr-17",
-            "nodeId": "apr17_0390",
-            "color": "blue"
-          },
-          {
-            "kind": "node",
-            "sectionId": "public/apr-17",
-            "nodeId": "apr17_0400",
-            "color": "red"
-          },
-          {
-            "kind": "node",
-            "sectionId": "public/apr-17",
-            "nodeId": "apr17_0420",
-            "color": "blue"
-          },
-          {
-            "kind": "node",
-            "sectionId": "public/apr-17",
-            "nodeId": "apr17_0430",
-            "color": "red"
-          },
-          {
-            "kind": "node",
-            "sectionId": "public/apr-17",
-            "nodeId": "apr17_0480",
-            "color": "blue"
-          },
-          {
-            "kind": "node",
-            "sectionId": "public/apr-17",
-            "nodeId": "apr17_0490",
-            "color": "red"
-          },
-          {
-            "kind": "node",
-            "sectionId": "public/apr-17",
-            "nodeId": "apr17_0510",
-            "color": "blue"
-          },
-          {
-            "kind": "node",
-            "sectionId": "public/apr-17",
-            "nodeId": "apr17_0520",
-            "color": "red"
-          },
-          {
-            "kind": "node",
-            "sectionId": "public/apr-19",
-            "nodeId": "apr19_0300",
-            "color": "blue"
-          },
-          {
-            "kind": "node",
-            "sectionId": "public/apr-19",
-            "nodeId": "apr19_0310",
-            "color": "red"
-          },
-          {
-            "kind": "node",
-            "sectionId": "public/apr-20",
-            "nodeId": "apr20_0110",
-            "color": "blue"
-          },
-          {
-            "kind": "node",
-            "sectionId": "public/apr-20",
-            "nodeId": "apr20_0130",
-            "color": "red"
-          },
-          {
-            "kind": "node",
-            "sectionId": "public/apr-21",
-            "nodeId": "apr21_0470",
-            "color": "blue"
-          },
-          {
-            "kind": "node",
-            "sectionId": "public/apr-21",
-            "nodeId": "apr21_0480",
-            "color": "red"
-          },
-          {
-            "kind": "node",
-            "sectionId": "public/apr-22",
-            "nodeId": "apr22_0120",
-            "color": "blue"
-          },
-          {
-            "kind": "node",
-            "sectionId": "public/apr-22",
-            "nodeId": "apr22_0130",
-            "color": "red"
-          },
-          {
-            "kind": "node",
-            "sectionId": "public/apr-22",
-            "nodeId": "apr22_0120",
-            "color": "blue"
-          },
-          {
-            "kind": "node",
-            "sectionId": "public/apr-22",
-            "nodeId": "apr22_0140",
-            "color": "red"
-          },
-          {
-            "kind": "node",
-            "sectionId": "public/apr-22",
-            "nodeId": "apr22_0660",
-            "color": "blue"
-          },
-          {
-            "kind": "node",
-            "sectionId": "public/apr-23",
-            "nodeId": "apr23_0530",
-            "color": "blue"
-          },
-          {
-            "kind": "node",
-            "sectionId": "public/apr-23",
-            "nodeId": "apr23_0540",
-            "color": "red"
-          },
-          {
-            "kind": "node",
-            "sectionId": "public/apr-22",
-            "nodeId": "apr22_0680",
-            "color": "red"
-          },
-          {
-            "kind": "node",
-            "sectionId": "public/apr-18",
-            "nodeId": "apr18_0520",
-            "color": "blue"
-          },
-          {
-            "kind": "node",
-            "sectionId": "public/apr-18",
-            "nodeId": "apr18_0530",
-            "color": "red"
-          },
-          {
-            "kind": "node",
-            "sectionId": "public/apr-19",
-            "nodeId": "apr19_0230",
-            "color": "blue"
-          },
-          {
-            "kind": "node",
-            "sectionId": "public/apr-19",
-            "nodeId": "apr19_0260",
-            "color": "red"
-          }
-        ],
         "events": [
           false,
           false,
@@ -1074,66 +909,83 @@
           false,
           false
         ],
-        "optionGroups": [],
-        "rules": [
-          {
-            "kind": "checklist",
-            "textId": "node.apr23_0500.comment.rule.0",
-            "date": "4/15"
-          },
-          {
-            "kind": "checklist",
-            "textId": "node.apr23_0500.comment.rule.1",
-            "date": "4/16"
-          },
-          {
-            "kind": "checklist",
-            "textId": "node.apr23_0500.comment.rule.2",
-            "date": "4/17"
-          },
-          {
-            "kind": "exclude",
-            "textId": "node.apr23_0500.comment.rule.3",
-            "date": "4/17"
-          },
-          {
-            "kind": "checklist",
-            "textId": "node.apr23_0500.comment.rule.4",
-            "date": "4/18"
-          },
-          {
-            "kind": "checklist",
-            "textId": "node.apr23_0500.comment.rule.5",
-            "date": "4/19"
-          },
-          {
-            "kind": "checklist",
-            "textId": "node.apr23_0500.comment.rule.6",
-            "date": "4/20"
-          },
-          {
-            "kind": "checklist",
-            "textId": "node.apr23_0500.comment.rule.7",
-            "date": "4/21"
-          },
-          {
-            "kind": "case",
-            "textId": "node.apr23_0500.comment.rule.8",
-            "date": "4/22"
-          },
-          {
-            "kind": "outcome",
-            "textId": "node.apr23_0500.comment.rule.9",
-            "date": "4/23"
-          }
-        ]
+        "optionGroups": []
       },
       "scriptPoints": [
         {
           "scene": "seen0423.ss",
           "line": 619
         }
-      ]
+      ],
+      "conditionFormula": {
+        "kind": "all",
+        "items": [
+          {
+            "kind": "picked",
+            "ref": {
+              "sectionId": "public/apr-15",
+              "nodeId": "apr15_0040"
+            }
+          },
+          {
+            "kind": "not",
+            "expr": {
+              "kind": "picked",
+              "ref": {
+                "sectionId": "public/apr-15",
+                "nodeId": "apr15_0300"
+              }
+            }
+          },
+          {
+            "kind": "picked",
+            "ref": {
+              "sectionId": "public/apr-16",
+              "nodeId": "apr16_0420"
+            }
+          },
+          {
+            "kind": "picked",
+            "ref": {
+              "sectionId": "public/apr-17",
+              "nodeId": "apr17_0430"
+            }
+          },
+          {
+            "kind": "any",
+            "items": [
+              {
+                "kind": "picked",
+                "ref": {
+                  "sectionId": "public/apr-18",
+                  "nodeId": "apr18_0590"
+                }
+              },
+              {
+                "kind": "picked",
+                "ref": {
+                  "sectionId": "public/apr-19",
+                  "nodeId": "apr19_0310"
+                }
+              }
+            ]
+          },
+          {
+            "kind": "picked",
+            "ref": {
+              "sectionId": "public/apr-20",
+              "nodeId": "apr20_0130"
+            }
+          },
+          {
+            "kind": "picked",
+            "ref": {
+              "sectionId": "public/apr-21",
+              "nodeId": "apr21_0480"
+            }
+          }
+        ]
+      }
     },
     {
       "id": "apr23_0510",
@@ -1244,62 +1096,6 @@
         "summaryId": "node.apr23_0570.comment.summary",
         "cautionId": "node.apr23_0570.comment.caution",
         "eventNoteId": "node.apr23_0570.comment.eventNote",
-        "selectRefs": [
-          {
-            "kind": "node",
-            "sectionId": "public/apr-22",
-            "nodeId": "apr22_0440",
-            "color": "blue"
-          },
-          {
-            "kind": "node",
-            "sectionId": "public/apr-20",
-            "nodeId": "apr20_0210",
-            "color": "blue"
-          },
-          {
-            "kind": "node",
-            "sectionId": "public/apr-20",
-            "nodeId": "apr20_0230",
-            "color": "red"
-          },
-          {
-            "kind": "node",
-            "sectionId": "public/apr-20",
-            "nodeId": "apr20_0220",
-            "color": "red"
-          },
-          {
-            "kind": "node",
-            "sectionId": "public/apr-22",
-            "nodeId": "apr22_0120",
-            "color": "blue"
-          },
-          {
-            "kind": "node",
-            "sectionId": "public/apr-22",
-            "nodeId": "apr22_0130",
-            "color": "red"
-          },
-          {
-            "kind": "node",
-            "sectionId": "public/apr-22",
-            "nodeId": "apr22_0120",
-            "color": "blue"
-          },
-          {
-            "kind": "node",
-            "sectionId": "public/apr-22",
-            "nodeId": "apr22_0140",
-            "color": "red"
-          },
-          {
-            "kind": "node",
-            "sectionId": "public/apr-22",
-            "nodeId": "apr22_0820",
-            "color": "blue"
-          }
-        ],
         "events": [
           false,
           false,
@@ -1310,38 +1106,73 @@
           false,
           false
         ],
-        "optionGroups": [],
-        "rules": [
-          {
-            "kind": "require",
-            "textId": "node.apr23_0570.comment.rule.0"
-          },
-          {
-            "kind": "case",
-            "textId": "node.apr23_0570.comment.rule.1",
-            "date": "4/21"
-          },
-          {
-            "kind": "case",
-            "textId": "node.apr23_0570.comment.rule.2",
-            "date": "4/22"
-          },
-          {
-            "kind": "exclude",
-            "textId": "node.apr23_0570.comment.rule.3"
-          },
-          {
-            "kind": "outcome",
-            "textId": "node.apr23_0570.comment.rule.4"
-          }
-        ]
+        "optionGroups": []
       },
       "scriptPoints": [
         {
           "scene": "seen0423.ss",
           "line": 711
         }
-      ]
+      ],
+      "conditionFormula": {
+        "kind": "all",
+        "items": [
+          {
+            "kind": "any",
+            "items": [
+              {
+                "kind": "picked",
+                "ref": {
+                  "sectionId": "public/apr-18",
+                  "nodeId": "apr18_0600"
+                }
+              },
+              {
+                "kind": "picked",
+                "ref": {
+                  "sectionId": "public/apr-19",
+                  "nodeId": "apr19_0320"
+                }
+              }
+            ]
+          },
+          {
+            "kind": "not",
+            "expr": {
+              "kind": "picked",
+              "ref": {
+                "sectionId": "public/apr-21",
+                "nodeId": "apr21_0070"
+              }
+            }
+          },
+          {
+            "kind": "any",
+            "items": [
+              {
+                "kind": "not",
+                "expr": {
+                  "kind": "picked",
+                  "ref": {
+                    "sectionId": "public/apr-20",
+                    "nodeId": "apr20_0220"
+                  }
+                }
+              },
+              {
+                "kind": "not",
+                "expr": {
+                  "kind": "picked",
+                  "ref": {
+                    "sectionId": "public/apr-22",
+                    "nodeId": "apr22_0140"
+                  }
+                }
+              }
+            ]
+          }
+        ]
+      }
     },
     {
       "id": "apr23_0580",
@@ -3092,7 +2923,7 @@
       "routeBadges": [],
       "asideNoteIds": [],
       "comment": {
-        "number": "3",
+        "number": "8",
         "summaryId": "node.apr23_1030.comment.summary",
         "cautionId": "node.apr23_1030.comment.caution",
         "eventNoteId": "node.apr23_1030.comment.eventNote",

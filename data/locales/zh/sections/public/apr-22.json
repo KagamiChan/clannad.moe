@@ -80,7 +80,7 @@
     "node.apr22_0810.text": "带回去",
     "node.apr22_0820.text": "已进入胜平线、渚线或风子线",
     "node.apr22_0820.comment.summary": "",
-    "node.apr22_0820.comment.caution": "",
+    "node.apr22_0820.comment.caution": "从渚线或风子线进入，无法达成胜平 Good Ending。",
     "node.apr22_0820.comment.eventNote": "",
     "node.apr22_0830.text": "是",
     "node.apr22_0840.text": "否",
@@ -112,12 +112,6 @@
     "node.apr22_0780.text": "丢到别的地方",
     "node.apr22_0780.aside.0": "“丢到别的地方”升级",
     "subgraph.group_apr22_0400.label": "春原的玩笑（一）",
-    "subgraph.group_apr22_0730.label": "风子大师（二）",
-    "node.apr22_0440.comment.rule.0": "{0} → {1} → {2} → {3}",
-    "node.apr22_0440.comment.rule.1": "4月18日 {4} → {5} 或未触发\n4月19日 {9} → {10} → {6} → {7}",
-    "node.apr22_0440.comment.rule.2": "两种相遇只会发生一种，均算认识。{8}的条件见{11}。",
-    "node.apr22_0820.comment.rule.0": "{0}：4/21 {1} → {2} 必选。4/22 上午若出现{3}，须选{4}。",
-    "node.apr22_0820.comment.rule.1": "仅第二个分支未出现仍算“是”。选错或错过第一个分支则为“否”。",
-    "node.apr22_0820.comment.rule.2": "渚或风子线须选 {5} → {6}，否则为“否”。进入任一线都无法达成胜平 Good Ending。"
+    "subgraph.group_apr22_0730.label": "风子大师（二）"
   }
 }

@@ -1304,80 +1304,6 @@
         "summaryId": "node.apr22_0440.comment.summary",
         "cautionId": "node.apr22_0440.comment.caution",
         "eventNoteId": "node.apr22_0440.comment.eventNote",
-        "selectRefs": [
-          {
-            "kind": "node",
-            "sectionId": "public/apr-18",
-            "nodeId": "apr18_0550",
-            "color": "blue"
-          },
-          {
-            "kind": "node",
-            "sectionId": "public/apr-18",
-            "nodeId": "apr18_0560",
-            "color": "red"
-          },
-          {
-            "kind": "node",
-            "sectionId": "public/apr-18",
-            "nodeId": "apr18_0580",
-            "color": "blue"
-          },
-          {
-            "kind": "node",
-            "sectionId": "public/apr-18",
-            "nodeId": "apr18_0600",
-            "color": "red"
-          },
-          {
-            "kind": "node",
-            "sectionId": "public/apr-18",
-            "nodeId": "apr18_0550",
-            "color": "blue"
-          },
-          {
-            "kind": "node",
-            "sectionId": "public/apr-18",
-            "nodeId": "apr18_0570",
-            "color": "red"
-          },
-          {
-            "kind": "node",
-            "sectionId": "public/apr-19",
-            "nodeId": "apr19_0300",
-            "color": "blue"
-          },
-          {
-            "kind": "node",
-            "sectionId": "public/apr-19",
-            "nodeId": "apr19_0320",
-            "color": "red"
-          },
-          {
-            "kind": "route",
-            "routeId": "yukine",
-            "effect": "enter",
-            "color": "blue"
-          },
-          {
-            "kind": "node",
-            "sectionId": "public/apr-19",
-            "nodeId": "apr19_0230",
-            "color": "blue"
-          },
-          {
-            "kind": "node",
-            "sectionId": "public/apr-19",
-            "nodeId": "apr19_0260",
-            "color": "red"
-          },
-          {
-            "kind": "node",
-            "sectionId": "public/apr-21",
-            "nodeId": "apr21_0560",
-            "color": "blue"
-          }
-        ],
         "events": [
           false,
           false,
@@ -1388,30 +1314,33 @@
           false,
           false
         ],
-        "optionGroups": [],
-        "rules": [
-          {
-            "kind": "case",
-            "textId": "node.apr22_0440.comment.rule.0",
-            "date": "4/18"
-          },
-          {
-            "kind": "case",
-            "textId": "node.apr22_0440.comment.rule.1",
-            "date": "4/19"
-          },
-          {
-            "kind": "outcome",
-            "textId": "node.apr22_0440.comment.rule.2"
-          }
-        ]
+        "optionGroups": []
       },
       "scriptPoints": [
         {
           "scene": "seen0422.ss",
           "line": 292
         }
-      ]
+      ],
+      "conditionFormula": {
+        "kind": "any",
+        "items": [
+          {
+            "kind": "picked",
+            "ref": {
+              "sectionId": "public/apr-18",
+              "nodeId": "apr18_0600"
+            }
+          },
+          {
+            "kind": "picked",
+            "ref": {
+              "sectionId": "public/apr-19",
+              "nodeId": "apr19_0320"
+            }
+          }
+        ]
+      }
     },
     {
       "id": "apr22_0450",
@@ -1896,50 +1825,6 @@
         "summaryId": "node.apr22_0820.comment.summary",
         "cautionId": "node.apr22_0820.comment.caution",
         "eventNoteId": "node.apr22_0820.comment.eventNote",
-        "selectRefs": [
-          {
-            "kind": "node",
-            "sectionId": "public/apr-24",
-            "nodeId": "apr24_0850",
-            "color": "blue"
-          },
-          {
-            "kind": "node",
-            "sectionId": "public/apr-21",
-            "nodeId": "apr21_0180",
-            "color": "blue"
-          },
-          {
-            "kind": "node",
-            "sectionId": "public/apr-21",
-            "nodeId": "apr21_0200",
-            "color": "red"
-          },
-          {
-            "kind": "node",
-            "sectionId": "public/apr-22",
-            "nodeId": "apr22_0600",
-            "color": "blue"
-          },
-          {
-            "kind": "node",
-            "sectionId": "public/apr-22",
-            "nodeId": "apr22_0610",
-            "color": "red"
-          },
-          {
-            "kind": "node",
-            "sectionId": "public/apr-21",
-            "nodeId": "apr21_0050",
-            "color": "blue"
-          },
-          {
-            "kind": "node",
-            "sectionId": "public/apr-21",
-            "nodeId": "apr21_0070",
-            "color": "red"
-          }
-        ],
         "events": [
           false,
           false,
@@ -1950,22 +1835,7 @@
           false,
           false
         ],
-        "optionGroups": [],
-        "rules": [
-          {
-            "kind": "case",
-            "textId": "node.apr22_0820.comment.rule.0"
-          },
-          {
-            "kind": "outcome",
-            "textId": "node.apr22_0820.comment.rule.1"
-          },
-          {
-            "kind": "case",
-            "textId": "node.apr22_0820.comment.rule.2",
-            "date": "4/21"
-          }
-        ]
+        "optionGroups": []
       },
       "scriptPoints": [
         {
@@ -1986,7 +1856,48 @@
             "taken": false
           }
         }
-      ]
+      ],
+      "conditionFormula": {
+        "kind": "any",
+        "items": [
+          {
+            "kind": "all",
+            "items": [
+              {
+                "kind": "picked",
+                "ref": {
+                  "sectionId": "public/apr-21",
+                  "nodeId": "apr21_0200"
+                }
+              },
+              {
+                "kind": "not",
+                "expr": {
+                  "kind": "picked",
+                  "ref": {
+                    "sectionId": "public/apr-22",
+                    "nodeId": "apr22_0620"
+                  }
+                }
+              }
+            ],
+            "routes": ["kappei"]
+          },
+          {
+            "kind": "all",
+            "routes": ["nagisa", "fuuko"],
+            "items": [
+              {
+                "kind": "picked",
+                "ref": {
+                  "sectionId": "public/apr-21",
+                  "nodeId": "apr21_0070"
+                }
+              }
+            ]
+          }
+        ]
+      }
     },
     {
       "id": "apr22_0830",
@@ -2195,7 +2106,7 @@
       "routeBadges": [],
       "asideNoteIds": [],
       "comment": {
-        "number": "2",
+        "number": "9",
         "summaryId": "node.apr22_0760.comment.summary",
         "cautionId": "node.apr22_0760.comment.caution",
         "eventNoteId": "node.apr22_0760.comment.eventNote",

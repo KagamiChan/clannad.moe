@@ -50,15 +50,36 @@
           false,
           false
         ],
-        "optionGroups": [],
-        "sharedFrom": "apr19_0080"
+        "optionGroups": []
       },
       "scriptPoints": [
         {
           "scene": "seen0420.ss",
           "line": 29
         }
-      ]
+      ],
+      "conditionFormula": {
+        "kind": "all",
+        "items": [
+          {
+            "kind": "picked",
+            "ref": {
+              "sectionId": "public/apr-16",
+              "nodeId": "apr16_0420"
+            }
+          },
+          {
+            "kind": "not",
+            "expr": {
+              "kind": "picked",
+              "ref": {
+                "sectionId": "public/apr-18",
+                "nodeId": "apr18_0530"
+              }
+            }
+          }
+        ]
+      }
     },
     {
       "id": "apr20_0030",
@@ -160,8 +181,7 @@
           false,
           false
         ],
-        "optionGroups": [],
-        "sharedFrom": "apr19_0370"
+        "optionGroups": []
       },
       "conditionRef": {
         "sectionId": "public/apr-18",
@@ -172,7 +192,41 @@
           "scene": "seen0420.ss",
           "line": 60
         }
-      ]
+      ],
+      "conditionFormula": {
+        "kind": "any",
+        "items": [
+          {
+            "kind": "picked",
+            "ref": {
+              "sectionId": "public/apr-18",
+              "nodeId": "apr18_0530"
+            }
+          },
+          {
+            "kind": "all",
+            "items": [
+              {
+                "kind": "picked",
+                "ref": {
+                  "sectionId": "public/apr-18",
+                  "nodeId": "apr18_0470"
+                }
+              },
+              {
+                "kind": "not",
+                "expr": {
+                  "kind": "picked",
+                  "ref": {
+                    "sectionId": "public/apr-16",
+                    "nodeId": "apr16_0420"
+                  }
+                }
+              }
+            ]
+          }
+        ]
+      }
     },
     {
       "id": "apr20_0090",
@@ -235,6 +289,12 @@
             "sectionId": "public/apr-20",
             "nodeId": "apr20_0140",
             "color": "red"
+          },
+          {
+            "kind": "route",
+            "routeId": "kotomi",
+            "effect": "enter",
+            "color": "blue"
           }
         ],
         "events": [
@@ -782,45 +842,6 @@
         "summaryId": "node.apr20_0280.comment.summary",
         "cautionId": "node.apr20_0280.comment.caution",
         "eventNoteId": "node.apr20_0280.comment.eventNote",
-        "selectId": "node.apr20_0280.comment.select",
-        "selectRefs": [
-          {
-            "kind": "node",
-            "sectionId": "public/apr-16",
-            "nodeId": "apr16_0410",
-            "color": "blue"
-          },
-          {
-            "kind": "node",
-            "sectionId": "public/apr-16",
-            "nodeId": "apr16_0430",
-            "color": "red"
-          },
-          {
-            "kind": "node",
-            "sectionId": "public/apr-18",
-            "nodeId": "apr18_0140",
-            "color": "blue"
-          },
-          {
-            "kind": "node",
-            "sectionId": "public/apr-18",
-            "nodeId": "apr18_0160",
-            "color": "red"
-          },
-          {
-            "kind": "node",
-            "sectionId": "public/apr-18",
-            "nodeId": "apr18_0150",
-            "color": "blue"
-          },
-          {
-            "kind": "node",
-            "sectionId": "public/apr-18",
-            "nodeId": "apr18_0180",
-            "color": "red"
-          }
-        ],
         "events": [
           false,
           false,
@@ -838,7 +859,56 @@
           "scene": "seen0420.ss",
           "line": 274
         }
-      ]
+      ],
+      "conditionFormula": {
+        "kind": "all",
+        "items": [
+          {
+            "kind": "not",
+            "expr": {
+              "kind": "all",
+              "items": [
+                {
+                  "kind": "picked",
+                  "ref": {
+                    "sectionId": "public/apr-16",
+                    "nodeId": "apr16_0420"
+                  }
+                },
+                {
+                  "kind": "not",
+                  "expr": {
+                    "kind": "picked",
+                    "ref": {
+                      "sectionId": "public/apr-18",
+                      "nodeId": "apr18_0530"
+                    }
+                  }
+                }
+              ]
+            }
+          },
+          {
+            "kind": "any",
+            "items": [
+              {
+                "kind": "picked",
+                "ref": {
+                  "sectionId": "public/apr-18",
+                  "nodeId": "apr18_0160"
+                }
+              },
+              {
+                "kind": "picked",
+                "ref": {
+                  "sectionId": "public/apr-18",
+                  "nodeId": "apr18_0180"
+                }
+              }
+            ]
+          }
+        ]
+      }
     },
     {
       "id": "apr20_0290",

@@ -1,4 +1,4 @@
-import type { Edge, NeutralNode } from '../web/src/types.ts'
+import type { ConditionFormula, Edge, NeutralComment, NeutralNode } from '../web/src/types.ts'
 
 // Required-field guards shared by the canonical validator and its focused
 // malformed-input regression. TypeScript made the old unchecked accesses look
@@ -118,4 +118,72 @@ export function checkMenuBranch(
   } else if (label !== 'Yes' && label !== 'No') {
     check(!!child.choiceRef, `missing choiceRef on menu condition branch ${child.id}`)
   }
+}
+
+export function checkCommentNumbers(nodes: readonly { id: string; comment?: { number: string } }[], check: Check) {
+  let number = 0
+  for (const node of nodes) {
+    if (node.comment) check(node.comment.number === String(++number), `expected comment number ${number} at ${node.id}`)
+  }
+}
+
+export function checkConditionFormula(
+  formula: ConditionFormula,
+  nodes: ReadonlyMap<string, { sectionId: string; node: { kind: string } }>,
+  parents: ReadonlyMap<string, string>,
+  routes: ReadonlySet<string>,
+  check: Check,
+) {
+  function visit(expr: ConditionFormula) {
+    switch (expr?.kind) {
+      case 'picked':
+      case 'observed': {
+        const target = nodes.get(expr.ref?.nodeId)
+        check(target && target.sectionId === expr.ref.sectionId, `invalid ${expr.kind} reference ${expr.ref?.nodeId}`)
+        if (expr.kind === 'picked') {
+          check(target?.node.kind === 'option' && parents.has(expr.ref.nodeId), 'expected a live menu option')
+        }
+        break
+      }
+      case 'not': visit(expr.expr); break
+      case 'all':
+      case 'any':
+        if (expr.routes !== undefined) {
+          check(Array.isArray(expr.routes) && expr.routes.length, 'empty or invalid routes list')
+          if (Array.isArray(expr.routes)) {
+            for (const route of expr.routes) check(routes.has(route), `invalid route ${route}`)
+          }
+        }
+        check(Array.isArray(expr.items) && expr.items.length, `empty or invalid ${expr.kind} group`)
+        if (Array.isArray(expr.items)) expr.items.forEach(visit)
+        break
+      default: check(false, 'unknown condition formula')
+    }
+  }
+  visit(formula)
+}
+
+export function checkCommentTemplates(comment: NeutralComment, values: Record<string, string>, check: Check) {
+  const refs = comment.selectRefs ?? []
+  const used = new Set<number>()
+  const ids = [comment.selectId, comment.cautionId, comment.eventNoteId,
+    ...comment.optionGroups.map(group => group.eventNoteId), ...comment.rules?.map(rule => rule.textId) ?? []]
+  for (const id of ids) {
+    if (!id) continue
+    const template = values[id]
+    check(typeof template === 'string', `missing comment template ${id}`)
+    if (typeof template !== 'string') continue
+    if (comment.rules?.some(rule => rule.textId === id)) check(!!template.trim(), `empty rule ${id}`)
+    for (const match of template.matchAll(/\{(\d+)\}/g)) {
+      const index = Number(match[1])
+      used.add(index)
+      check(index < refs.length, `${id} placeholder {${index}} out of range`)
+    }
+    check(!/[<>{}]/.test(template.replace(/\{\d+\}/g, '')), `${id} contains stray markup`)
+    for (const match of template.matchAll(/请参见「([^」]+)」路线攻略|Continue in the (.+?) route guide|「([^」]+)」ルートを参照/g)) {
+      const token = (match[1] ?? match[2] ?? match[3]).match(/^\{(\d+)\}$/)
+      check(token && refs[Number(token[1])]?.kind === 'route', `${id} contains an unlinked route guide`)
+    }
+  }
+  for (let i = 0; i < refs.length; i++) check(used.has(i), `drops selectRefs[${i}]`)
 }

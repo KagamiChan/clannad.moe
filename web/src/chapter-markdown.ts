@@ -12,7 +12,7 @@ export function markdownLink(label: string, href: string) {
 }
 
 function renderParts(parts: ChapterPart[]) {
-  return parts.map(({ text, href, emphasis }) => href ? markdownLink(text, href) : emphasis ? '**' + markdownText(text) + '**' : markdownText(text)).join('')
+  return parts.map(({ text, href }) => href ? markdownLink(text, href) : markdownText(text)).join('')
 }
 
 function renderGroup(group: ChapterGroup, indent = ''): string[] {

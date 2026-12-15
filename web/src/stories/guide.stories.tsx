@@ -28,7 +28,7 @@ const comment: NonNullable<GraphNode['comment']> = {
   selectSegments: [
     { kind: 'ref', text: 'Follow Kyou', color: 'blue', ref: { kind: 'route', routeId: 'fujibayashi' } },
     { kind: 'text', text: '  ·  ' },
-    { kind: 'emphasis', text: 'Stay with Nagisa', color: 'red' },
+    { kind: 'text', text: 'Stay with Nagisa' },
   ],
   events: noEvents.map((_, index) => index === 1 || index === 4),
   eventNote: 'Both marks are optional and only affect the route gallery.',
