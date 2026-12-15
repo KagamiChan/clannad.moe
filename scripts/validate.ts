@@ -9,7 +9,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { createHash } from 'node:crypto'
 import type { Manifest, NeutralComment, NeutralNode, NeutralSection } from '../web/src/types.ts'
-import { schemas, checkNodeSchema, checkCommentTemplates, validCommentTarget, checkConditionFormula, checkManualRequiredFields, checkMenuBranch, checkRouteRequiredFields, checkSectionRouteBadges } from './validate-fields.ts'
+import { schemas, checkNodeSchema, checkCommentTemplates, validCommentTarget, checkConditionFormula, checkManualRequiredFields, matchesMenuTitle, checkMenuBranch, checkRouteRequiredFields, checkSectionRouteBadges } from './validate-fields.ts'
 
 interface ValidateJump {
   target?: { sectionId: string; nodeId: string }
@@ -789,6 +789,17 @@ if (localePresent) {
     nodeIndices[lang] = fs.existsSync(path.join(ROOT, file))
       ? readJson<Record<string, { sectionId: string; text: string }>>(file)
       : {}
+  }
+  for (const { node } of nodeIndex.values()) {
+    if (node.kind !== 'condition' || !node.conditionRef || node.conditionFormula) continue
+    const source = nodeIndex.get(node.conditionRef.nodeId)?.node
+    if (!source || !liveMenus.has(source.id)) continue
+    for (const lang of LANGS) {
+      check(
+        matchesMenuTitle(lang, values[lang][node.textId], values[lang][source.textId]),
+        `condition ${node.id} must end with the ${lang} title of menu ${source.id}`,
+      )
+    }
   }
   for (const section of sections.values()) {
     for (const edge of section.edges) {

@@ -111,6 +111,13 @@ export function checkSectionRouteBadges(
 
 // A not-triggered badge can also qualify an actual answer. Only a branch
 // devoted entirely to the skipped menu can omit the option reference.
+export function matchesMenuTitle(lang: string, title: string, source: string): boolean {
+  if (!title || !source) return false
+  return lang === 'en'
+    ? title.toLowerCase().endsWith(source.toLowerCase())
+    : title.endsWith(source)
+}
+
 export function checkMenuBranch(
   child: Pick<NeutralNode, 'id' | 'choiceRef' | 'skippedOnly'>,
   label: string | undefined,
