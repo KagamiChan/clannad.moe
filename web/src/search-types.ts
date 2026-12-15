@@ -5,6 +5,7 @@ export type SearchField = {
   kind: 'title' | 'choice' | 'condition' | 'comment' | 'caution' | 'note' | 'successor' | 'reference'
   text: string
   source?: string
+  shieldedText?: string
 }
 
 export type SearchForm = {

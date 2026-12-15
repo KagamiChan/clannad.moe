@@ -1,7 +1,8 @@
-import { getEndingMeta } from '../web/src/ending-meta.ts'
+import { getEndingMeta, isSpoilerMaskedBadge, maskNodeTitle } from '../web/src/ending-meta.ts'
 import { displayKinds, presentChapter } from '../web/src/presentation.ts'
 import type { SourcedDoc } from '../web/src/search-match.ts'
 import { readFileSync } from 'node:fs'
+import { languageFromPrefix } from '../web/src/language.ts'
 import { selectSegmentText } from '../web/src/comment-template.ts'
 import { liveChoiceNodes, localizeMenus, localizeSection, routeTextResolver, type SteamMenu } from '../web/src/localize-guide.ts'
 import { choiceParents, type MenuTable } from '../web/src/menu-table.ts'
@@ -210,12 +211,12 @@ function sectionDates(section: ReturnType<typeof localizeSection>, ancestors: An
   return result
 }
 
-function addField(doc: SearchDoc, kind: SearchField['kind'], text: string | null | undefined, source?: string) {
+function addField(doc: SearchDoc, kind: SearchField['kind'], text: string | null | undefined, source?: string, shieldedText?: string) {
   if (!text?.trim() || text === doc.text) return
   check(!markup.test(text), `unresolved text markup at ${doc.sectionId}/${doc.nodeId} (${kind})`)
   const fields = doc.fields ??= []
   if (!fields.some(field => field.kind === kind && field.text === text && field.source === source)) {
-    fields.push({ kind, text, source })
+    fields.push({ kind, text, source, shieldedText: shieldedText === text ? undefined : shieldedText })
   }
 }
 
@@ -287,6 +288,12 @@ function addLegacyAliases(doc: SearchDoc, lang: SearchLocale) {
   }
 }
 
+const eventAliases: Record<string, string[]> = {
+  apr20_0810: ['找猫', 'find the cat', '猫探し'],
+  tomoyo_0870: ['找猫', 'find the cat', '猫探し'],
+  apr22_0870: ['喷气齐藤', 'Jet Saito', 'ジェット斉藤'],
+}
+
 export function generateSearchIndexes(): Record<SearchLocale, SearchIndex> {
   const manifest = readJson<Manifest>('manifest.json')
   check(manifest?.schemaVersion === 2 && Array.isArray(manifest.routes), 'invalid manifest schema')
@@ -339,6 +346,8 @@ export function generateSearchIndexes(): Record<SearchLocale, SearchIndex> {
 
   for (const lang of searchLocales) {
     const source = sources[lang]
+    const locale = languageFromPrefix(lang)!
+    const hiddenBadge = readJson<{ ui_spoiler_hidden_character: string }>(`../web/messages/${locale}.json`).ui_spoiler_hidden_character
     const nodeIndex = new Map([...source.nodeIndex].map(([id, entry]) => [id, { ...entry, parentId: parents.get(id) }]))
     const sectionInfo: Record<string, SearchSection> = {}
     const docs = new Map<string, SourcedDoc>()
@@ -381,12 +390,17 @@ export function generateSearchIndexes(): Record<SearchLocale, SearchIndex> {
         if (comment) {
           addField(doc, 'title', comment.title)
           addField(doc, 'comment', comment.summary)
-          addField(doc, 'caution', comment.cautionSegments ? selectSegmentText(comment.cautionSegments) : comment.caution)
-          addField(doc, 'comment', selectSegmentText(comment.selectSegments))
-          const rows = comment.rules
-          for (const row of rows ?? []) {
-            addField(doc, 'comment', [row.date, selectSegmentText(row.segments)].filter(Boolean).join(' '))
+          function addSegments(kind: SearchField['kind'], parts: Parameters<typeof selectSegmentText>[0], date?: string) {
+            const prefix = date ? date + ' ' : ''
+            const masked = parts.map(part => part.kind === 'ref' && part.ref.kind === 'node'
+              ? maskNodeTitle(part.ref.nodeId, part.text, locale, true) : part.text).join('')
+            addField(doc!, kind, prefix + selectSegmentText(parts), undefined, prefix + masked)
           }
+          if (comment.cautionSegments) addSegments('caution', comment.cautionSegments)
+          else addField(doc, 'caution', comment.caution)
+          addSegments('comment', comment.selectSegments)
+          const rows = comment.rules
+          for (const row of rows ?? []) addSegments('comment', row.segments, row.date)
           const segments = [
             ...comment.selectSegments,
             ...comment.cautionSegments ?? [],
@@ -399,12 +413,14 @@ export function generateSearchIndexes(): Record<SearchLocale, SearchIndex> {
             const ref = segment.ref
             addField(doc, 'reference', segment.text, ref.kind === 'node' ? refKey(ref) : 'route.' + ref.routeId)
           }
-          addField(doc, 'note', comment.eventNoteSegments ? selectSegmentText(comment.eventNoteSegments) : comment.eventNote)
+          if (comment.eventNoteSegments) addSegments('note', comment.eventNoteSegments)
+          else addField(doc, 'note', comment.eventNote)
           for (const group of comment.optionGroups) {
             for (const choice of group.choices) {
               addField(doc, 'reference', choice.text, choice.ref && refKey(choice.ref))
             }
-            addField(doc, 'note', group.eventNoteSegments ? selectSegmentText(group.eventNoteSegments) : group.eventNote)
+            if (group.eventNoteSegments) addSegments('note', group.eventNoteSegments)
+            else addField(doc, 'note', group.eventNote)
           }
         }
         for (const note of node.asideNotes ?? []) addField(doc, 'note', note)
@@ -463,9 +479,17 @@ export function generateSearchIndexes(): Record<SearchLocale, SearchIndex> {
       }
     }
     for (const doc of docs.values()) {
+      for (const field of doc.fields ?? []) {
+        const source = field.source
+        if (source?.startsWith('badge.') && isSpoilerMaskedBadge(source.slice(6), true)) field.shieldedText = hiddenBadge
+        if (source?.includes('/') && !source.includes('@')) {
+          const masked = maskNodeTitle(source.split('/').at(-1)!, field.text, locale, true)
+          if (masked !== field.text) field.shieldedText = masked
+        }
+      }
       if (lang === 'ja') addReadings(doc, editorial.readings, usedReadings)
       addLegacyAliases(doc, lang)
-      for (const text of editorial.cards.get(doc.nodeId) ?? []) {
+      for (const text of [...editorial.cards.get(doc.nodeId) ?? [], ...eventAliases[doc.nodeId] ?? []]) {
         if (text !== doc.text) (doc.forms ??= []).push({ kind: 'alias', text })
       }
     }

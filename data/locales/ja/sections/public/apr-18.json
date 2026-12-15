@@ -140,6 +140,14 @@
     "node.apr18_0290.comment.rule.1": "17日に風子と話しただけなら、{2}、{3}。",
     "node.apr18_0290.comment.rule.2": "両方なら{4}、{5}、{6}。どちらも満たさなければ分岐なし。",
     "node.apr18_0290.comment.rule.3": "{7}だけが{11}を継続。{12}を離れ、風子とは知り合えない。",
-    "node.apr18_0290.comment.rule.4": "{8} → {9} で風子と知り合う。{10} は両ルートを離脱。"
+    "node.apr18_0290.comment.rule.4": "{8} → {9} で風子と知り合う。{10} は両ルートを離脱。{8}で{12}に残れるのは4月16日に渚に{15}、17日に隣の教室で風子に{16}を選んだ場合だけ。それ以外は風子と知り合っても特殊イベントにしか影響しない。",
+    "node.apr18_0770.comment.summary": "",
+    "node.apr18_0770.comment.caution": "",
+    "node.apr18_0770.comment.eventNote": "",
+    "node.apr18_0770.comment.select": "先ほどの{0}を振り返る分岐。選択肢が出なかった場合も上の条件で判定する。",
+    "node.apr18_0140.comment.summary": "",
+    "node.apr18_0140.comment.caution": "",
+    "node.apr18_0140.comment.eventNote": "",
+    "node.apr18_0140.comment.select": "ときめき☆ハイスクールを狙うなら{0}を選ぶ。他の条件は{2}と4月20日の{1}を参照。"
   }
 }

@@ -1,5 +1,5 @@
 import { maskNodeTitle } from './ending-meta.ts'
-import type { Lang } from './language.ts'
+import { languageFromPrefix, type Lang } from './language.ts'
 import type { SearchDoc, SearchIndex } from './search-types.ts'
 
 export const resultLimit = 60
@@ -229,7 +229,20 @@ function preview(text: string, term: string): string {
 
 const compareId = (a: string, b: string) => a < b ? -1 : a > b ? 1 : 0
 
-export function createSearcher(index: SearchIndex): (query: string) => SearchResult[] {
+function shieldDoc(doc: SourcedDoc, lang: Lang): SourcedDoc {
+  const text = maskNodeTitle(doc.nodeId, doc.text, lang, true)
+  const safe = (id?: string, title?: string) => id && title ? maskNodeTitle(id, title, lang, true) : title
+  return {
+    ...doc, text,
+    forms: text === doc.text ? doc.forms : undefined,
+    fields: doc.fields?.map(({ shieldedText, ...field }) => ({ ...field, text: shieldedText ?? field.text })),
+    parent: safe(doc.parentNodeId, doc.parent),
+    date: safe(doc.dateNodeId, doc.date),
+    ancestors: doc.ancestors?.map(({ id, text }) => ({ id, text: maskNodeTitle(id, text, lang, true) })),
+  }
+}
+
+export function createSearcher(index: SearchIndex, spoilerShield = false): (query: string) => SearchResult[] {
   const sections = new Map<string, PreparedSection>(Object.entries(index.sections).map(([id, section]) => [
     id, {
       title: section.title,
@@ -238,12 +251,20 @@ export function createSearcher(index: SearchIndex): (query: string) => SearchRes
     },
   ]))
   const field = (original: string, form = original): Field => ({ original, normalized: normalizeSearch(form) })
-  const prepared = index.docs.map((doc, order): PreparedDoc => {
+  const lang = languageFromPrefix(index.lang)!
+  const prepared = index.docs.map((raw, order): PreparedDoc => {
+    const doc: SourcedDoc = spoilerShield ? shieldDoc(raw, lang) : raw
     const primary = [field(doc.text)]
     const body: Field[] = []
     for (const item of doc.fields ?? []) {
       const target = item.kind === 'choice' || item.kind === 'title' ? primary : body
       target.push({ ...field(item.text), source: item.source })
+    }
+    for (const context of [doc.parent, doc.date, ...doc.ancestors?.map(a => a.text) ?? []]) {
+      if (context) body.push(field(context))
+    }
+    if (spoilerShield && lang === 'ja' && doc.text.startsWith('後半の光の玉')) {
+      body.push(field(doc.text, doc.text.replace('後半の光の玉 ', '終盤の光玉')))
     }
     const section = sections.get(doc.sectionId)!
     return {

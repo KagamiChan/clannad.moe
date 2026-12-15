@@ -177,7 +177,7 @@ export function NodeDetailPanel({
             {selection.comment && (
               <>
                 <strong>{m.ui_note_label({ number: selection.comment.number }, locale)}</strong>
-                <CommentBody comment={selection.comment} lang={lang}
+                <CommentBody spoilerShield={spoilerShield} comment={selection.comment} lang={lang}
                   optionGroups={attribution.pathGroupsByParent.get(selection.id) ?? []} />
               </>
             )}
@@ -219,8 +219,8 @@ export function NodeDetailPanel({
       </div>
 
       <Card className="grid gap-3 p-3 text-sm leading-relaxed text-[var(--ink-secondary)] [&>*]:my-0">
-        {c?.number && <CommentBody comment={c} lang={lang} optionGroups={pathOptionGroups} />}
-        {attributedOptionGroups.length > 0 && <OptionEventSection groups={attributedOptionGroups} lang={lang} />}
+        {c?.number && <CommentBody spoilerShield={spoilerShield} comment={c} lang={lang} optionGroups={pathOptionGroups} />}
+        {attributedOptionGroups.length > 0 && <OptionEventSection spoilerShield={spoilerShield} groups={attributedOptionGroups} lang={lang} />}
         {scriptNoteText && <p className="script-note whitespace-pre-line">{scriptNoteText}</p>}
         {n.asideNotes?.map(note => <p key={note} className="whitespace-pre-line">{note}</p>)}
       </Card>

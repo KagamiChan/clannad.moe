@@ -716,7 +716,7 @@ const ENDING_META: Record<string, LocalizedEndingMeta> = {
 const SPOILER_MASKED_NODES: Record<string, Record<LangKey, string>> = {
   after_story_1610: { zh: '终盘篇章', en: 'Late Arc', ja: '終盤エピソード' },
   after_story_1750: { zh: '终盘分支', en: 'Late Branch', ja: '終盤分岐' },
-  after_story_1860: { zh: 'AFTER STORY 隐藏结局', en: 'Hidden Ending', ja: '隠しエンド' },
+  after_story_1860: { zh: 'AFTER STORY 隐藏结局', en: 'Hidden Ending', ja: 'AFTER STORY 隠しエンド' },
   after_story_1751: { zh: '尚未获得后段光玉 A', en: 'Late Orb A not yet collected', ja: '後半の光の玉 A が未取得か' },
   after_story_1811: { zh: '尚未获得后段光玉 B', en: 'Late Orb B not yet collected', ja: '後半の光の玉 B が未取得か' },
   after_story_1831: { zh: '尚未获得后段光玉 C', en: 'Late Orb C not yet collected', ja: '後半の光の玉 C が未取得か' },
@@ -738,7 +738,7 @@ export function isSpoilerMaskedTitle(nodeId: string, spoilerShield: boolean): bo
 }
 
 export function isSpoilerMaskedBadge(key: string | undefined, shield: boolean) {
-  return shield && key === 'ushio'
+  return shield && (key === 'ushio' || key === 'naoyuki')
 }
 
 export function maskNodeTitle(

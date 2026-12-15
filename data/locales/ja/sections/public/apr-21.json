@@ -87,6 +87,10 @@
     "node.apr21_0373.text": "いいえ",
     "node.apr21_0521.text": "20日に芳野を手伝わなかったか",
     "node.apr21_0522.text": "はい",
-    "node.apr21_0523.text": "いいえ"
+    "node.apr21_0523.text": "いいえ",
+    "node.apr21_0521.comment.summary": "",
+    "node.apr21_0521.comment.caution": "",
+    "node.apr21_0521.comment.eventNote": "",
+    "node.apr21_0521.comment.select": "4月20日の{0}で{1}を選ばなかった場合。選択肢が出なかった場合も含む。"
   }
 }

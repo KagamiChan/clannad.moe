@@ -10,7 +10,6 @@ import { Fragment, useId, useMemo, useRef, useState, type KeyboardEvent } from '
 import { Layers, Search } from 'lucide-react'
 import { Dialog, DialogContent, DialogTitle, DialogTrigger } from '@/components/ui/dialog'
 import { isImeKey } from '@/lib/utils'
-import { isSpoilerMaskedBadge, isSpoilerMaskedTitle, maskNodeTitle } from './ending-meta'
 import { CardKindPill } from './flowchart-node-card'
 import { EventIcon, RouteIcon } from './icons'
 import { coreValue, kindLabel, m, type Lang } from './i18n'
@@ -75,7 +74,7 @@ function SearchPanel({ lang, spoilerShield, onJump }: Omit<Props, 'open' | 'onOp
   const items = useRef(new Map<number, HTMLButtonElement>())
   const { value: searcher, failed } = useAsyncResource(loadSearch, lang)
 
-  const matches = useMemo(() => searcher?.(query) ?? [], [searcher, query])
+  const matches = useMemo(() => searcher?.(query, spoilerShield) ?? [], [searcher, query, spoilerShield])
   const { hits, total } = useMemo(() => visibleResults(matches, kind, story, grouped), [matches, kind, story, grouped])
   const hasQuery = !!query.trim()
   const resetSelection = () => {
@@ -220,12 +219,7 @@ function ResultContent({ hit, lang, query, spoilerShield }: Pick<Props, 'lang' |
       )}
     </span>
   )
-  const safe = (id: string | undefined, text?: string) =>
-    id && text ? maskNodeTitle(id, text, lang, spoilerShield) : text
-  const masked = isSpoilerMaskedTitle(hit.nodeId, spoilerShield)
-  const snippet = isSpoilerMaskedBadge(hit.sourceBadgeKey, spoilerShield)
-    ? m.ui_spoiler_hidden_character({}, { locale: lang })
-    : safe(hit.sourceNodeId, hit.snippet)
+  const { snippet } = hit
   return (
     <>
       <span className="flex flex-wrap items-center gap-1.5">
@@ -236,14 +230,14 @@ function ResultContent({ hit, lang, query, spoilerShield }: Pick<Props, 'lang' |
           </span>
         ))}
         <span className="result-text min-w-32 flex-1 text-sm font-semibold">
-          {masked ? safe(hit.nodeId, hit.text) : highlight(hit.text, query)}
+          {highlight(hit.text, query)}
         </span>
       </span>
       <span className="result-context mt-1 flex items-center gap-1 text-xs text-muted-foreground">
         <RouteIcon routeId={hit.routeId} size={15} className="shrink-0" />
         {resultContext(hit, lang, spoilerShield)}
       </span>
-      {snippet && !masked && (
+      {snippet && (
         <span className="result-snippet mt-1 line-clamp-2 text-xs text-[var(--ink-secondary)]">
           {highlight(snippet, query)}
         </span>
