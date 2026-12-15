@@ -621,12 +621,22 @@ try {
     'Inactive 2008 domains must stay unlinked archived text',
   )
   assert.ok((await page.locator('.site-prose a[href="https://github.com/KagamiChan/clannad.moe"]').count()) > 0)
-  assert.equal(await page.locator('.credit-logos img').count(), 3, 'Exactly three credit logos')
+  const logos = page.locator('.site-prose img')
+  assert.equal(await logos.count(), 3, 'Exactly three credit logos')
   assert.deepEqual(
-    await page.locator('.credit-logos img').evaluateAll((images) =>
-      images.map((image) => image.getAttribute('alt')),
+    await logos.evaluateAll(images =>
+      images.map(image => ({
+        loaded: image instanceof HTMLImageElement && image.complete && image.naturalWidth > 0,
+        alt: image.getAttribute('alt'),
+        file: image.getAttribute('src')?.match(/Misc_Logo_0[123]/)?.[0] ?? null,
+      })),
     ),
-    ['神创工程组标志', 'Key Fans Club 标志', 'CLANNAD 中文化标志'],
+    [
+      { loaded: true, alt: '神创工程组 / 神创主题馆', file: 'Misc_Logo_01' },
+      { loaded: true, alt: 'Key Fans Club(KFC)', file: 'Misc_Logo_02' },
+      { loaded: true, alt: 'Clannad中文化 / Key Fans Club(KFC)', file: 'Misc_Logo_03' },
+    ],
+    'All three credit logos loaded in original page0 order with expected alt text',
   )
 
   // Shared comments and the P23 judge override.

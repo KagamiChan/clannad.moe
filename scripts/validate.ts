@@ -1381,7 +1381,6 @@ if (messageCatalogs.size === LANGS.length) {
     'web/src/chart-zoom-controls.tsx',
     'web/src/node-detail-panel.tsx',
     'web/src/search-spotlight.tsx',
-    'web/src/content/credit-logos.tsx',
     'web/src/content/edition-card.tsx',
     'web/src/content/editorial-header.tsx',
     'web/src/content/home-hero.tsx',

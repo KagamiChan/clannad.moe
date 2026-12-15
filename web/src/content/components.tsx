@@ -3,10 +3,15 @@ import type { ComponentPropsWithoutRef } from 'react'
 import type { Lang } from '../i18n'
 import { Alert } from '../components/ui/alert'
 import { EditorialHeader } from './editorial-header'
-import { CreditLogos } from './credit-logos'
 import { EditionCard, RelatedReleases } from './edition-card'
 import { HomeHero } from './home-hero'
 import { TimelineList } from './timeline-list'
+
+const logos = import.meta.glob<string>('../assets/guidebook/Ori/Misc/Misc_Logo_*.png', {
+  query: '?url',
+  import: 'default',
+  eager: true,
+})
 
 function ScrollableTable(props: ComponentPropsWithoutRef<'table'>) {
   return (
@@ -18,9 +23,18 @@ function ScrollableTable(props: ComponentPropsWithoutRef<'table'>) {
 
 export const mdxComponents = {
   table: ScrollableTable,
+  img({ src, className, ...props }: ComponentPropsWithoutRef<'img'>) {
+    const logo = src ? logos[src] : undefined
+    return (
+      <img
+        {...props}
+        src={logo ?? src}
+        className={className ?? (logo ? 'mb-1 inline-block h-7 w-auto align-bottom' : undefined)}
+      />
+    )
+  },
   Alert,
   EditorialHeader,
-  CreditLogos,
   EditionCard,
   RelatedReleases,
   TimelineList,
