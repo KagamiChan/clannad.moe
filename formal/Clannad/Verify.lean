@@ -139,9 +139,18 @@ private def prepareCards (c : Catalog) (ch : Guide.Section) : SectionCards := Id
 def sameView {α β : Type} [DecidableEq β] (view : α → β) (a b : α) : Bool :=
   withPtrEq a b (fun _ => decide (view a = view b)) (by rintro rfl; simp)
 
-deriving instance DecidableEq for Guide.Ref, Guide.Jump, Guide.GroupChoice, Guide.OptionGroup,
-  Guide.SelectRef, Guide.Comment, Guide.Badge, Guide.ScriptGuard, Guide.ScriptPoint,
-  Guide.ChoiceExclusions, Guide.Node
+deriving instance DecidableEq for Guide.Ref, Guide.ChoiceExclusions
+
+/-- The node fields read by prepareCards and mappedSite. -/
+private structure CardInput where
+  id : String
+  choice : Option Guide.Ref
+  skipped : Option Bool
+  excluded : Option Guide.ChoiceExclusions
+  deriving DecidableEq
+
+private def cardInputs (nodes : Array Guide.Node) : Array CardInput :=
+  nodes.map fun n => ⟨n.id,n.choiceRef,n.includesSkipped,n.unlessChoice⟩
 
 /-- A caller can submit modified goals or chapter nodes. The canonical
 catalog shares all four inputs, making each comparison a pointer check. -/
@@ -151,7 +160,7 @@ private def cacheCards (c : Catalog) (book : Array Guide.Section) : Catalog :=
   let sources := c.toCardSources
   {c with cachedCards := fun current ch => do
     let (nodes,data) ← sections[ch.sectionId]?
-    guard (sameView id nodes ch.nodes &&
+    guard (sameView cardInputs nodes ch.nodes &&
       sameView Std.HashMap.toList sources.goals current.goals &&
       sameView Std.HashMap.toList sources.sectionsByNode current.sectionsByNode &&
       sameView Std.HashMap.toList sources.historyChoices current.historyChoices)

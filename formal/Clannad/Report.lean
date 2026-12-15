@@ -79,6 +79,8 @@ private def checkDomains (p : Program) (graph : Graph) (c : Catalog) (book chapt
       return edges ++ presentationFindings c chapters edges opts.sectionId.isSome)
   if opts.includes .history then
     jobs := jobs.push (← IO.asTask (historyFindings p c chapters d.db d.proved))
+    jobs := jobs.push (← IO.asTask (IO.lazyPure fun _ =>
+      chapters.flatMap fun ch => ch.nodes.flatMap fun n => formulaFindings p c n d.db))
   let lights := opts.lights book
   let arms ← IO.asTask do
     unless opts.includes .menus || lights do return #[]
