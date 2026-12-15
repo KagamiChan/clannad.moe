@@ -40,15 +40,15 @@ const ENDING_META: Record<string, LocalizedEndingMeta> = {
   },
   apr26_0220: {
     zh: {
-      safeTag: '4/26 · 幽灵传闻',
+      safeTag: '4/26 · 走廊拐角的男生们',
       spoilerNote: '4月18日看风子雕刻时选「再看一下」，4月24日面对渚选「保持这样」，4月26日选「没兴趣」。错过风子线，进入渚 Bad Ending。',
     },
     en: {
-      safeTag: 'Apr 26 · Ghost rumor',
+      safeTag: 'Apr 26 · Boys at the hallway corner',
       spoilerNote: "Choose “I'll watch her just a bit more” with Fuko on April 18, “Stay like this” with Nagisa on April 24 and “I'm not interested” on April 26. You miss Fuko’s route and reach Nagisa’s Bad Ending.",
     },
     ja: {
-      safeTag: '4/26・幽霊の噂',
+      safeTag: '4/26・廊下の角の男子たち',
       spoilerNote: '4月18日に風子の彫刻を「もう少し見ている」、4月24日に渚に「そのままでいる」、4月26日に「興味ない」。風子ルートに入れず、渚バッドエンドへ。',
     },
   },
@@ -82,15 +82,15 @@ const ENDING_META: Record<string, LocalizedEndingMeta> = {
   },
   fujibayashi_0060: {
     zh: {
-      safeTag: '4/25 · 校门口的约定',
+      safeTag: '4/25 · 校门口等着的椋',
       spoilerNote: '放学后找地方消磨时间，进入公共 Bad Ending 3。',
     },
     en: {
-      safeTag: 'Apr 25 · School gate',
+      safeTag: 'Apr 25 · Ryou at the school gate',
       spoilerNote: 'Choose “Kill time somewhere” after school to reach Common Bad Ending 3.',
     },
     ja: {
-      safeTag: '4/25・校門の約束',
+      safeTag: '4/25・校門前で待つ椋',
       spoilerNote: '放課後にどこかで暇をつぶすと共通バッドエンド3へ。',
     },
   },
@@ -516,58 +516,58 @@ const ENDING_META: Record<string, LocalizedEndingMeta> = {
   },
   fuuko_1700: {
     zh: {
-      safeTag: '夜晚的宿舍（1）· 亲吻',
-      spoilerNote: '4月23日、24日或25日至少在走廊叫住风子一次，4月24日对渚选「保持这样」。5月11日选「接替他背」，再在宿舍亲吻风子。',
+      safeTag: '夜晚的教学楼（一）· 亲吻',
+      spoilerNote: '4月23日、24日或25日至少在走廊叫住风子一次，4月24日对渚选「保持这样」。5月11日选「接替他背」，再在教学楼亲吻风子。',
     },
     en: {
-      safeTag: 'Dorm (1) · Kiss',
-      spoilerNote: 'Call out to Fuko in the hall on April 23, 24 or 25. Choose “Stay like this” with Nagisa on April 24, then “Be THE man” on May 11 and kiss Fuko at the dorm.',
+      safeTag: 'The school at night (1) · Kiss',
+      spoilerNote: 'Call out to Fuko in the hall on April 23, 24 or 25. Choose “Stay like this” with Nagisa on April 24, then “Be THE man” on May 11 and kiss Fuko at school.',
     },
     ja: {
-      safeTag: '夜の寮（1）・キス',
-      spoilerNote: '4月23日・24日・25日のいずれかに廊下で風子に声をかけ、4月24日に渚に「そのままでいる」。5月11日に「代わる」を選び、寮で風子にキスする。',
+      safeTag: '夜の校舎（1）・キス',
+      spoilerNote: '4月23日・24日・25日のいずれかに廊下で風子に声をかけ、4月24日に渚に「そのままでいる」。5月11日に「代わる」を選び、校舎で風子にキスする。',
     },
   },
   fuuko_1850: {
     zh: {
-      safeTag: '5/11 · 背风子与宿舍选项',
-      spoilerNote: '没在走廊叫住过风子、5月11日选「交给大叔」或在宿舍选「快从我身上下来」，都会进入风子 Bad Ending。',
+      safeTag: '5/11 · 背风子与教学楼选项',
+      spoilerNote: '没在走廊叫住过风子、5月11日选「交给大叔」或在教学楼选「快从我身上下来」，都会进入风子 Bad Ending。',
     },
     en: {
-      safeTag: 'May 11 · Carry and dorm choices',
-      spoilerNote: 'Missing every hallway call, choosing “Leave it to the old man” on May 11 or choosing “Just get off me already” at the dorm leads to Fuko’s Bad Ending.',
+      safeTag: 'May 11 · Carrying Fuko and the night at school',
+      spoilerNote: 'Missing every hallway call, choosing “Leave it to the old man” on May 11 or choosing “Just get off me already” at school leads to Fuko’s Bad Ending.',
     },
     ja: {
-      safeTag: '5/11・おんぶと寮の選択',
-      spoilerNote: '廊下で一度も声をかけない、5月11日に「オッサンに任せておく」、寮で「とっととどいてくれ」のいずれかで風子バッドエンドへ。',
+      safeTag: '5/11・おんぶと校舎の選択',
+      spoilerNote: '廊下で一度も声をかけない、5月11日に「オッサンに任せておく」、校舎で「とっととどいてくれ」のいずれかで風子バッドエンドへ。',
     },
   },
   fuuko_1860: {
     zh: {
       safeTag: '4/24 · 保持这样',
-      spoilerNote: '4月23日、24日或25日至少在走廊叫住风子一次。4月24日对渚选「保持这样」，5月11日选「接替他背」，再在宿舍（1）选「可以保持这样吗？」。',
+      spoilerNote: '4月23日、24日或25日至少在走廊叫住风子一次。4月24日对渚选「保持这样」，5月11日选「接替他背」，再在「夜晚的教学楼（一）」选「可以保持这样吗？」。',
     },
     en: {
       safeTag: 'Apr 24 · Stay like this',
-      spoilerNote: 'Call out to Fuko in the hall at least once on April 23, 24 or 25. Choose “Stay like this” with Nagisa on April 24, “Be THE man” on May 11 and “Can we stay like this?” at the dorm (1).',
+      spoilerNote: 'Call out to Fuko in the hall at least once on April 23, 24 or 25. Choose “Stay like this” with Nagisa on April 24, “Be THE man” on May 11 and “Can we stay like this?” at “The school at night (1)”.',
     },
     ja: {
       safeTag: '4/24・そのままでいる',
-      spoilerNote: '4月23日・24日・25日のいずれかに廊下で風子に声をかける。4月24日に渚に「そのままでいる」、5月11日に「代わる」、夜の寮（1）で「このままでいてもいいか？」を選ぶ。',
+      spoilerNote: '4月23日・24日・25日のいずれかに廊下で風子に声をかける。4月24日に渚に「そのままでいる」、5月11日に「代わる」、夜の校舎（1）で「このままでいてもいいか？」を選ぶ。',
     },
   },
   fuuko_1870: {
     zh: {
       safeTag: '4/24 · 抱住她',
-      spoilerNote: '4月23日或24日至少在走廊叫住风子一次。4月24日对渚选「抱住她」，5月11日选「接替他背」，再在宿舍（2）选「可以保持这样吗？」。',
+      spoilerNote: '4月23日或24日至少在走廊叫住风子一次。4月24日对渚选「抱住她」，5月11日选「接替他背」，再在「夜晚的教学楼（二）」选「可以保持这样吗？」。',
     },
     en: {
       safeTag: 'Apr 24 · Embrace her',
-      spoilerNote: 'Call out to Fuko in the hall at least once on April 23 or 24. Choose “Embrace her” with Nagisa on April 24, “Be THE man” on May 11 and “Can we stay like this?” at the dorm (2).',
+      spoilerNote: 'Call out to Fuko in the hall at least once on April 23 or 24. Choose “Embrace her” with Nagisa on April 24, “Be THE man” on May 11 and “Can we stay like this?” at “The school at night (2)”.',
     },
     ja: {
       safeTag: '4/24・抱きしめる',
-      spoilerNote: '4月23日か24日に廊下で風子に声をかける。4月24日に渚に「抱きしめる」、5月11日に「代わる」、夜の寮（2）で「このままでいてもいいか？」を選ぶ。',
+      spoilerNote: '4月23日か24日に廊下で風子に声をかける。4月24日に渚に「抱きしめる」、5月11日に「代わる」、夜の校舎（2）で「このままでいてもいいか？」を選ぶ。',
     },
   },
   misae_0140: {

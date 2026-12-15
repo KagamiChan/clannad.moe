@@ -8,6 +8,7 @@ import { Badge } from '@/components/ui/badge'
 import { RouteEffectBadge } from './flowchart-node-card'
 import { CommentBody, OptionEventSection } from './comment-body'
 import { GameMenu, outcomeKind } from './game-menu'
+import { deduplicateVisibleMenus } from './localize-guide'
 import { getEndingMeta, isSpoilerMaskedBadge, maskNodeTitle } from './ending-meta'
 import { m, type Lang } from './i18n'
 import { jumpTargetTitle } from './manifest'
@@ -151,8 +152,19 @@ export function NodeDetailPanel({
         {selection && (
           <Card className="grid gap-2 p-3 text-sm leading-relaxed text-[var(--ink-secondary)]">
             {sourceLink(m.ui_kinds_selection({}, locale), { sectionId, nodeId: selection.id }, selection.text)}
-            {steamMenus?.menus.filter(menu => menu.role === 'live-choice' && menu.parentId === selection.id &&
-              menu.choices.some(choice => choice.nodeId === n.id)).map(menu => (
+            {deduplicateVisibleMenus(
+              (steamMenus?.menus ?? [])
+                .filter(menu => menu.role === 'live-choice' && menu.parentId === selection.id &&
+                  menu.choices.some(choice => choice.nodeId === n.id))
+                .map(menu => ({
+                  ...menu,
+                  prompt: undefined,
+                  note: undefined,
+                  variantNote: undefined,
+                  variants: undefined,
+                  choices: menu.choices.map(({ index, text, nodeId }) => ({ index, text, nodeId })),
+                })),
+            ).map(menu => (
               <ol key={menu.scriptMenuId} className="grid gap-1">
                 {menu.choices.map(choice => (
                   <li key={choice.index} aria-current={choice.nodeId === n.id || undefined}
