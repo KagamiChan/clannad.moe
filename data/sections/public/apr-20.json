@@ -583,12 +583,12 @@
         {
           "side": "left",
           "effect": "enter",
-          "key": "kappei"
+          "key": "misae"
         },
         {
           "side": "left",
           "effect": "exit",
-          "key": "misae"
+          "key": "kappei"
         }
       ],
       "asideNoteIds": []

@@ -1,3 +1,5 @@
+import type { Edge, NeutralNode } from '../web/src/types.ts'
+
 // Required-field guards shared by the canonical validator and its focused
 // malformed-input regression. TypeScript made the old unchecked accesses look
 // safe, so these checks keep missing manual/route fields a hard failure.
@@ -72,5 +74,34 @@ export function checkRouteRequiredFields(
         section.titleId === undefined,
         `route ${route.id} section ${section.sectionId} still carries titleId`,
       )
+  }
+}
+
+export function checkSectionRouteBadges(
+  section: {
+    nodes: Pick<NeutralNode, 'id' | 'kind' | 'routeBadges'>[]
+    edges: Pick<Edge, 'from' | 'to'>[]
+  },
+  check: Check,
+): void {
+  const options = new Map<string, Map<string, string>>()
+  for (const node of section.nodes) {
+    const effects = new Map<string, string>()
+    for (const { key, effect } of node.routeBadges) {
+      if (effect !== 'enter' && effect !== 'exit') continue
+      check(!effects.has(key), `duplicate route badge ${key} on ${node.id}`)
+      effects.set(key, effect)
+    }
+    if (node.kind === 'option') options.set(node.id, effects)
+  }
+  for (const menu of section.nodes) {
+    if (menu.kind !== 'selection') continue
+    const children = new Set(section.edges.filter(edge => edge.from === menu.id)
+      .map(edge => options.get(edge.to)).filter(child => child !== undefined))
+    if (children.size < 2) continue
+    const [first, ...others] = children
+    for (const [key, effect] of first)
+      check(!others.every(child => child.get(key) === effect),
+        `all options of ${menu.id} carry ${effect}:${key}`)
   }
 }

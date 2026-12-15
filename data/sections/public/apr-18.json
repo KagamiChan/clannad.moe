@@ -1777,7 +1777,7 @@
       "routeBadges": [
         {
           "side": "right",
-          "effect": "exit",
+          "effect": "enter",
           "key": "kotomi"
         }
       ],
@@ -1796,7 +1796,7 @@
       "routeBadges": [
         {
           "side": "left",
-          "effect": "enter",
+          "effect": "exit",
           "key": "kotomi"
         }
       ],

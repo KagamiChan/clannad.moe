@@ -478,7 +478,7 @@
         },
         {
           "side": "left",
-          "effect": "enter",
+          "effect": "exit",
           "key": "kappei"
         }
       ],
