@@ -1,3 +1,6 @@
+import skipData from '../../data/skip-causes.json'
+import { skipSource } from './skip-causes'
+import type { SkipCauses } from './node-schema'
 import { Alert } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
@@ -315,11 +318,34 @@ function ConditionDetail(props: Props) {
 
 function ConditionBranchDetail({ parent, source, ...props }: Props & { parent: GraphNode; source?: NodeRef }) {
   const locale = { locale: props.lang }
+  const causes = skipData as SkipCauses
+  const id = skipSource(parent, props.node, causes)
+  const index = props.nodeIndex
+  const origin = source ?? (id && index && { sectionId: index.get(id)!.sectionId, nodeId: id })
+  const lead = props.node.skippedOnly ? m.ui_skip_only : m.ui_skip_also
   return (
     <>
       {sourceLink(props, m.ui_detail_parent({}, locale), { sectionId: props.data.sectionId, nodeId: parent.id })}
-      {source && (props.node.choiceRef ? sourceLink(props, m.ui_condition_source({}, locale), source)
-        : conditionSource(props, parent, source))}
+      {origin && (source && !props.node.choiceRef ? conditionSource(props, parent, origin)
+        : sourceLink(props, m.ui_condition_source({}, locale), origin))}
+      {id && index && (
+        <Card data-detail-card data-skip-cause className={card}>
+          <h3 className="font-semibold text-[var(--accent-sky-deep)]">{m.ui_skip_heading({}, locale)}</h3>
+          <p>{lead({}, locale)}</p>
+          <p>{m.ui_skip_paths({}, locale)}</p>
+          <ConditionRules lang={props.lang} spoilerShield={props.spoilerShield}
+            rules={causes.causes[id].expr.items.map(({ parentId, ref }) => ({
+              kind: 'exclude',
+              segments: [
+                { kind: 'ref', color: 'blue', text: index.get(parentId)!.text,
+                  ref: { kind: 'node', sectionId: ref.sectionId, nodeId: parentId } },
+                { kind: 'text', text: ' → ' },
+                { kind: 'ref', color: 'red', text: index.get(ref.nodeId)!.text,
+                  ref: { kind: 'node', ...ref } },
+              ],
+            }))} />
+        </Card>
+      )}
       <Notes {...props} />
     </>
   )

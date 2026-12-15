@@ -1,3 +1,5 @@
+import { generatePlanner } from './generate-planner.ts'
+import { checkSkipCauses } from './validate-skip-causes.ts'
 import { detailStoryExamples, cardStoryExamples } from '../web/src/stories/node-examples.ts'
 import { showAdditionalSkipBadge } from '../web/src/types.ts'
 import { cardKinds, classifyDetailNode, showChoiceDestination, visualKind } from '../web/src/node-schema.ts'
@@ -1439,6 +1441,7 @@ test('the complete drawer catalog follows the six semantic contracts', () => {
           feature('fallback', !node.choiceRef && model.parent.conditionRef)
           feature('no-source', !model.source)
           feature('includes-skipped', node.includesSkipped)
+          feature('formula-skip', model.parent.conditionFormula && node.routeBadges.some(b => b.effect === 'untrigger'))
           feature('skipped-only', section.nodes.find(n => n.id === id)?.skippedOnly)
           break
         case 'ending':
@@ -1561,4 +1564,31 @@ test('compact badges reserve their icon exactly once and wrap into two rows', ()
     ],
   }, { measureText: label => label.length === 1 ? 11 : 66 })
   assert.equal(height, 86)
+})
+
+test('every skipped condition branch has verified incoming paths', () => {
+  const planner = generatePlanner()
+  const sections: NeutralSection[] = planner.sections.map(id =>
+    JSON.parse(fs.readFileSync('data/sections/' + id + '.json', 'utf8')))
+  assert.equal(sections.length, 24)
+  const data = schemas.skipCauses.parse(JSON.parse(fs.readFileSync('data/skip-causes.json', 'utf8')))
+  const verify = () => checkSkipCauses(data, sections, planner, (ok, message) => assert.ok(ok, message))
+  assert.deepEqual(verify(), { branches: 122, sources: 48, formulas: 1 })
+  for (const lang of searchLocales) {
+    const index = readLocale<Record<string, NodeIndexEntry>>(lang, 'node-index.json')
+    for (const { expr } of Object.values(data.causes)) for (const { ref, parentId } of expr.items) {
+      for (const id of [parentId, ref.nodeId]) {
+        assert.equal(index[id].sectionId, ref.sectionId)
+        assert.ok(index[id].text.trim(), lang + ' skip link ' + id)
+      }
+    }
+  }
+  const cause = data.causes.after_story_0820
+  delete data.causes.after_story_0820
+  assert.throws(verify, /after_story_1170: missing skip cause/)
+  data.causes.after_story_0820 = cause
+  cause.expr.items[0] = data.causes.after_story_0110.expr.items[0]
+  assert.throws(verify, /after_story_0820: uncovered skip path/)
+  cause.expr.items = []
+  assert.equal(schemas.skipCauses.safeParse(data).success, false)
 })

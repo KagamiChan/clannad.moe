@@ -30,3 +30,36 @@ basis.
 
 Update each locale’s section and node index together. Check dependent titles,
 search results and the rendered cards with `pnpm check` and `pnpm check:chart`.
+
+## Skip causes
+
+Author one entry in `data/skip-causes.json` per source menu. Look up the
+parent's `conditionRef` first. A branch's `choiceRef` names an answer and
+takes precedence only for the visible source link. Keep School Life
+references pointing to the original run even when After Story reads them.
+
+Locate the live menu and its alternate sites in the Steam scripts. Trace
+the calling scenes, choice writes, enclosing tests and route transfers
+against the chart and `generatePlanner`. Work backward to the nearest
+choices or condition outcomes that feed the menu. Include every incoming
+path, folding options that always rejoin. Link an actual option with
+`picked` and an automatic branch with `observed`. An automatic branch can
+itself accept a skipped choice, so substituting the original choice can
+change the meaning. Keep script text out of the cause file.
+
+A badge can also mark paths that converge at the next scene. For example,
+`gunfight_0370` and `gunfight_0380` both lead to `gunfight_0430`. Only the
+latter represents the missing menu. Describe the common result without
+crediting a skipped choice to the player.
+
+For a formula, intersect the skipped histories with the result being
+explained. For example, the lunch decision at `seen4418.ss` lines 1019–1027
+also depends on the drama club promise. Continuing with Kotomi without
+that promise bypasses the menu but sets the flag tested at
+`seen6418.ss` line 583. That bypass belongs to the opposite outcome.
+Only missing the earlier decision to stay with Kotomi explains the skipped
+menu on the Nagisa outcome.
+
+Run `pnpm validate` for reference and incoming path checks. Keep the
+corpus counts and negative cases in `scripts/regressions.test.ts` current
+and inspect both skip semantics in the ConditionBranch gallery.

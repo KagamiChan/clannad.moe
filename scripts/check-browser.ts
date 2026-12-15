@@ -1248,6 +1248,30 @@ try {
     }
   }
 
+  for (const [chapter, id, entrance] of [
+    ['public/apr-21', 'apr21_0550', 'apr20_0250'],
+    ['after-story', 'after_story_1170', 'after_story_0810'],
+    ['public/apr-24', 'apr24_0190', 'apr23_0880'],
+    ['public/apr-18', 'apr18_0780', 'apr18_0470'],
+  ]) {
+    await page.goto(url + '/zh/guide/' + chapter + '?node=' + id)
+    const cause = page.locator('.drawer [data-skip-cause]')
+    assert.equal(await cause.locator('h3').innerText(), '未触发原因')
+    assert.match(await cause.locator('p').first().innerText(), id === 'after_story_1170' ? /^仅在/ : /也会/)
+    assert.equal(await page.locator('.spoiler-btn').getAttribute('aria-pressed'), 'true')
+    assert.doesNotMatch(await cause.innerText(), /汐|直幸|Ushio|Naoyuki/)
+    assert.equal(await cause.locator('li a.token-ref').count(), 2)
+    if (id === 'apr18_0780') assert.match(await page.locator('.drawer').innerText(), /今后和谁一起吃午饭/)
+    await cause.locator('a[href$="node=' + entrance + '"]').click()
+    await page.waitForURL('**?node=' + entrance)
+    await page.locator('[data-node="' + entrance + '"].focused').waitFor()
+    if (id === 'apr21_0550') {
+      await page.goto(url + '/zh/guide/public/apr-21?node=apr21_0530')
+      await page.locator('[data-condition-basis]').waitFor()
+      assert.equal(await cause.count(), 0)
+    }
+  }
+
   // Qualify automatic outcomes while keeping the link on the branch itself.
   await page.goto(url + '/zh/guide/after-story?node=after_story_0560')
   await page.locator('.drawer').getByRole('button', { name: /尚未获得秋生的光玉 → 是/ }).click()

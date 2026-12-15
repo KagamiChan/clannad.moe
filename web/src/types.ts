@@ -54,6 +54,7 @@ export type GraphNode = {
   conditionRef?: { sectionId: string; nodeId: string }
   choiceRef?: ChoiceRef
   includesSkipped?: boolean
+  skippedOnly?: true
   terminal?: boolean
   comment?: {
     title: string
@@ -114,7 +115,6 @@ export type NeutralComment = {
 }
 export type NeutralNode = Omit<GraphNode, 'text' | 'asideNotes' | 'routeBadges' | 'comment'> & {
   textId: string
-  skippedOnly?: true
   scriptPoints?: {
     scene: string
     line: number

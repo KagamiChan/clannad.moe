@@ -106,10 +106,20 @@ export function nodeSchemas(zod: typeof z) {
       dateRole: dateRole.optional(), progressRequirement: eventRequirement.optional(),
     }).refine(n => (n.kind === 'date') === !!n.dateRole, 'dateRole belongs to date markers only'),
   ])
-  return { section, node, semantic }
+  // A skip is the negation of the union of all incoming paths.
+  const entrance = z.strictObject({ kind: z.enum(['picked', 'observed']), ref, parentId: id })
+  const skipCauses = z.strictObject({
+    formulaSources: z.record(id, id),
+    causes: z.record(id, z.strictObject({
+      kind: z.literal('not'),
+      expr: z.strictObject({ kind: z.literal('any'), items: z.array(entrance).min(1) }),
+    })),
+  })
+  return { section, node, semantic, skipCauses }
 }
 
 type Schemas = ReturnType<typeof nodeSchemas>
+export type SkipCauses = z.infer<Schemas['skipCauses']>
 export type StoredSection = z.infer<Schemas['section']>
 export type SemanticNode = z.infer<Schemas['semantic']>
 export type SemanticNodeKind = SemanticNode['semanticKind']

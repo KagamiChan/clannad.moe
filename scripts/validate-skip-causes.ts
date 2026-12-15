@@ -1,0 +1,86 @@
+import { classifyDetailNode, type SkipCauses } from '../web/src/node-schema.ts'
+import { hasSkip, skipSource } from '../web/src/skip-causes.ts'
+import type { NeutralSection } from '../web/src/types.ts'
+import type { PlannerData } from '../web/src/planner-types.ts'
+import type { Check } from './validate-fields.ts'
+
+export function checkSkipCauses(data: SkipCauses, sections: Iterable<NeutralSection>, planner: PlannerData, check: Check) {
+  const nodes = new Map(planner.nodes.map(n => [n.id, n]))
+  const menus = new Set(planner.nodes.filter(n => n.menu).map(n => n.id))
+  const incoming = new Map<string, Set<string>>()
+  for (const node of planner.nodes) for (const { to } of node.edges) {
+    if (!incoming.has(to)) incoming.set(to, new Set())
+    incoming.get(to)!.add(node.id)
+  }
+  const conditions = new Set<string>()
+  const used = new Set<string>()
+  const formulas = new Set<string>()
+  let count = 0
+  for (const section of sections) for (const node of section.nodes) {
+    if (node.kind === 'condition') conditions.add(node.id)
+    if (!hasSkip(node)) continue
+    count++
+    const model = classifyDetailNode(node, section, menus)
+    if (model.semanticKind !== 'condition-branch') {
+      check(false, node.id + ': skip marker outside condition branch')
+      continue
+    }
+    const parent = model.parent
+    const source = skipSource(parent, node, data)
+    if (!source || !menus.has(source) || !data.causes[source]) {
+      check(false, node.id + ': missing skip cause')
+      continue
+    }
+    used.add(source)
+    if (!model.source) {
+      formulas.add(parent.id)
+      // A skipped menu on this formula arm requires missing a second choice.
+      // The other bypass of the menu selects the opposite result.
+      const edges = nodes.get(parent.id)!.edges.filter(e => e.to === node.id)
+      const items = data.causes[source].expr.items
+      const pick = nodes.get(items[0].ref.nodeId)?.pick
+      const matches = pick && edges.some(({ gates }) =>
+        gates?.some(g => g.kind === 'history' && g.key === source && g.accepts.includes(null)) &&
+        gates.some(g => g.kind === 'history' && g.key === pick[0] && g.accepts.includes(null) && !g.accepts.includes(pick[1])))
+      check(parent.conditionFormula && items.length === 1 && matches, node.id + ': skip cause inconsistent with formula')
+    }
+  }
+  for (const id of Object.keys(data.formulaSources)) check(formulas.has(id), 'unused formula source ' + id)
+
+  for (const [source, cause] of Object.entries(data.causes)) {
+    check(used.has(source), 'unused skip cause ' + source)
+    const entrances = new Set<string>()
+    for (const { ref, kind, parentId } of cause.expr.items) {
+      const node = nodes.get(ref.nodeId)
+      const parent = nodes.get(parentId)
+      check(node && parent && planner.sections[node.section] === ref.sectionId && parent.section === node.section &&
+        parent.edges.some(e => e.to === node.id) && parent.edges.some(e => e.to !== node.id) &&
+        (kind === 'picked' ? node.pick?.[0] === parentId : conditions.has(parentId) && !node.pick) &&
+        !entrances.has(node.id), source + ': invalid skip entrance ' + ref.nodeId)
+      entrances.add(ref.nodeId)
+    }
+
+    // Walk every incoming path back to the declared cut. All intermediate
+    // branches must reconverge at the menu, except for formula-scoped skips.
+    const pending = [source]
+    const visited = new Set<string>()
+    const found = new Set<string>()
+    while (pending.length) {
+      const id = pending.pop()!
+      if (visited.has(id)) continue
+      visited.add(id)
+      if (entrances.has(id)) found.add(id)
+      else {
+        const previous = incoming.get(id)
+        check(previous?.size, source + ': uncovered skip path at ' + id)
+        if (previous) pending.push(...previous)
+      }
+    }
+    check(found.size === entrances.size, source + ': unrelated skip entrance')
+    if (!Object.values(data.formulaSources).includes(source)) {
+      for (const id of visited) if (id !== source)
+        check(nodes.get(id)!.edges.every(e => visited.has(e.to)), source + ': bypass from ' + id)
+    }
+  }
+  return { branches: count, sources: used.size, formulas: formulas.size }
+}

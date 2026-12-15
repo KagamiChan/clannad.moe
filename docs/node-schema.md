@@ -62,9 +62,27 @@ The eyebrow contains only the type pill and chapter. Follow it with the masked t
 | `ChoiceMenuDetail` | Prompt quote, numbered choices with extra, exit, retry or conditional retry tags and outcomes, variants, comment and event notes | No duplicate type heading or same-section live destination buttons. Cross-chapter destinations and distinct variant links remain available. |
 | `ChoiceOptionDetail` | Parent link and numbered menu with current choice highlighted, remaining parent note, referenced menus, option notes and effects, retry or continue | No parent note heading after all content moves to children. No second copy of the prompt. |
 | `ConditionDetail` | One Condition basis card for a source, formula, progress threshold, structured rules, selection guidance or basis category. Include applicable history here. Keep supplementary notes outside the basis. | No repeated source or separate competing basis headings. Formulas work without manual comments. |
-| `ConditionBranchDetail` | Parent condition link, at most one source, then branch notes and effects | Resolve `choiceRef ?? parent.conditionRef` once. Never show both, even when the IDs differ. |
+| `ConditionBranchDetail` | Parent condition link, one source if available, skip cause if applicable, then notes and effects | Prefer the specific choice over the parent menu. Use the formula source when neither reference is present. |
 | `EndingDetail` | Safe tag in header, reveal note with Spoiler Shield off, optional comment and effects | No unmasked spoiler note while protected. |
 | `EventDetail` | Relevant branch context, comment, events and script notes, then continuation or chapter jump | No fabricated live choice list. |
+
+### Skipped scenes
+
+Only `ConditionBranchDetail` renders the skip card. An `untrigger` badge,
+`includesSkipped` or `skippedOnly` requires a cause. The first two allow a
+skipped scene alongside an ordinary result. The last requires a skipped
+scene. Show this distinction once above the paths. Resolve both links in
+each row from the active node index and pass them through `ConditionRules`
+so Spoiler Shield applies to each title. Keep the explanation out of the
+parent condition, chart, chapter text and search index.
+
+`nodeSchemas().skipCauses` validates `data/skip-causes.json` as a strict
+object with two maps. `formulaSources` maps a condition ID to its checked
+menu when the branch has no direct source. `causes` maps the source menu
+ID to the `not(any(...))` subset of `ConditionFormula`. Each nonempty list
+contains `picked` or `observed` leaves with a `ref` (section and node IDs)
+and a `parentId` for the corresponding menu or condition link. All listed
+paths must be absent. A missing earlier scene also makes its branch absent.
 
 ### Notes and automatic checks
 
