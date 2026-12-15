@@ -4,6 +4,8 @@
 //   node scripts/validate.ts
 //
 // Exits non-zero with a complete list of failures. Does not touch data.
+import { generatePlanner } from './generate-planner.ts'
+import { checkSkipCauses } from './validate-skip-causes.ts'
 import { boundMenus, choiceParents, type MenuTable } from '../web/src/menu-table.ts'
 import fs from 'node:fs'
 import path from 'node:path'
@@ -606,6 +608,8 @@ const menus = boundMenus(menuTable)
 const liveMenus = new Set(menus.filter(menu => menu.role === 'live-choice').map(menu => menu.parentId))
 for (const section of sections.values()) checkNodeSchema(section, liveMenus, check)
 const parents = choiceParents(menuTable)
+const skips = schemas.skipCauses.parse(readJson('data/skip-causes.json'))
+checkSkipCauses(skips, sections.values(), generatePlanner(), check)
 for (const { node } of nodeIndex.values()) {
   if (node.conditionFormula === undefined) continue
   checkConditionFormula(node.conditionFormula, nodeIndex, parents, routeIds,
