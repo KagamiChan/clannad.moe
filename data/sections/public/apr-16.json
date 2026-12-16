@@ -963,6 +963,18 @@
             "sectionId": "public/apr-18",
             "nodeId": "apr18_0530",
             "color": "red"
+          },
+          {
+            "kind": "node",
+            "sectionId": "public/apr-16",
+            "nodeId": "apr16_0380",
+            "color": "blue"
+          },
+          {
+            "kind": "node",
+            "sectionId": "public/apr-16",
+            "nodeId": "apr16_0400",
+            "color": "red"
           }
         ],
         "events": [
