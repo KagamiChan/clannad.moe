@@ -44,8 +44,12 @@ only the first mandatory menu in traversal order survives.
 Save points default off (`clannad:saveHints`). The Guide filters completed
 targets using the planner's completion keys before grouping by route. At
 least two options must remain. Sidebar bookmarks count active menus per
-chapter. The checklist shows the other options at critical steps, using
-the same spoiler-safe labels as the drawer.
+chapter. The generator records fixed prior clears and probes repeat-only
+menus separately. At runtime the planner checks AFTER STORY destinations
+from each option with current progress, accounting for chapter unlock
+separately so it cannot hide a later orb threshold. Route groups prefer
+a reachable target. Checklist hints omit alternatives with unmet persistent
+requirements and disappear when none remain.
 
 A plan replays the guide's earlier choices, including skipped menus and
 explicit exclusions. The analyzer distinguishes the current run from the

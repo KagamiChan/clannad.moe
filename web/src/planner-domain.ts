@@ -6,6 +6,7 @@ import type { PersistentGate, PlannerTarget } from './planner-types'
 import {
   AFTER_STORY_CLEAR_FLAGS,
   FUKO_ENDINGS,
+  MAX_ORBS,
   PLANNER_CLEAR_FLAGS,
   toggleProgressMark,
   plannerClearKey,
@@ -190,11 +191,24 @@ export function savePointsForGuide(
   shield: boolean,
 ) {
   const targets = new Map(plannerTargets.map(target => [target.id, target]))
-  return activeSavePoints(plannerData.savePoints, progress, id => completionKeys(targets.get(id)!),
-    pathPlanner.sectionOf, (id, route) => {
-      const label = route
-        ? isSpoilerMaskedBadge(route, shield) ? m.ui_spoiler_hidden_character({}, { locale: lang }) : routeLabel(lang, route)
-        : index.get(id)!.text
-      return maskNodeTitle(id, label, lang, shield)
-    })
+  const locale = { locale: lang }
+  function title(id: string, route?: string) {
+    const label = route
+      ? isSpoilerMaskedBadge(route, shield) ? m.ui_spoiler_hidden_character({}, locale) : routeLabel(lang, route)
+      : index.get(id)!.text
+    return maskNodeTitle(id, label, lang, shield)
+  }
+  function requirementLabel(gate: PersistentGate) {
+    if (gate.kind === 'clear') {
+      const target = title(plannerClears[gate.flag])
+      return gate.matches ? target : m.ui_plan_clear_absent({ target }, locale)
+    }
+    const req = gate.requirement
+    if (req.kind === 'event') return m.ui_plan_event_need({ event: req.key }, locale)
+    const comparison = 'minimum' in req ? (req.minimum === MAX_ORBS ? '= ' : '≥ ') + req.minimum
+      : 'maximum' in req ? '≤ ' + req.maximum : '= ' + req.exact
+    return m.ui_light_orbs({}, locale) + ' ' + comparison
+  }
+  return activeSavePoints(plannerData, pathPlanner, progress, id => completionKeys(targets.get(id)!),
+    title, requirementLabel, done => m.ui_plan_unlock_title({ done }, locale))
 }

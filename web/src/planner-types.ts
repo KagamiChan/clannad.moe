@@ -38,7 +38,10 @@ export type PlannerNode = {
   gates?: Gate[]
   award?: { flag: number; orbs: number }
 }
-export type PlannerData = PlannerGraph & { savePoints: SavePoint[] }
+export type PlannerData = PlannerGraph & {
+  savePoints: SavePoint[]
+  saveRequirements: Record<string, PersistentGate[]>
+}
 export type PlannerGraph = {
   sections: string[]
   roots: { school: string; after: string }

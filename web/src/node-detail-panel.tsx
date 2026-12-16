@@ -265,13 +265,21 @@ function ChoiceMenuDetail(props: Props) {
           <p className="text-xs leading-relaxed text-[var(--ink-secondary)]">
             {(savePoint.scope === 'cross-route' ? m.ui_save_cross : m.ui_save_inside)({}, locale)}
           </p>
+          {savePoint.missing.length > 0 && (
+            <p data-save-requires className="text-xs leading-relaxed text-amber-900">
+              <strong>{m.ui_require({}, locale)}</strong> · {savePoint.missing.join(' · ')}
+            </p>
+          )}
           {savePoint.arms.map(arm => (
             <div key={arm.choice} className="text-xs leading-relaxed">
-              <strong>{arm.label}</strong> → {arm.destinations.map(({ id, section, label }, i) => (
+              <strong>{arm.label}</strong> → {arm.destinations.map(({ id, section, label, missing }, i) => (
                 <span key={id}>
                   {i > 0 && ' · '}
                   <button className="cursor-pointer text-left text-[var(--accent-sky-deep)] underline underline-offset-2"
                     onClick={() => jumpToNode(section, id)}>{label}</button>
+                  {missing.length > 0 && (
+                    <span data-save-requires className="ml-1 text-amber-900">({missing.join(' · ')})</span>
+                  )}
                 </span>
               ))}
             </div>

@@ -57,8 +57,10 @@ With Save points enabled, an active choice menu gets an amber bookmark pill
 in the measured action row. Its explanation follows the game menu and
 precedes notes in the drawer. Link unfinished goals by route across routes
 and by individual outcome within a route. Apply Spoiler Shield to every
-label before rendering. The marker is derived from planner progress and
-does not add a node field.
+label, including prerequisite titles. Show shared unlock and menu requirements
+once above the choices and missing destination requirements inline beside
+their links. Remove each requirement as progress satisfies it. The marker
+is derived from planner progress and does not add a node field.
 
 The SideSheet bar holds the title, localized Back and Forward buttons and Close. Disable unavailable directions. Guide records resolved section and node pairs, skips adjacent duplicates and truncates future entries on a new visit. Replaying an entry moves the cursor without appending it. Browser navigation remains available.
 

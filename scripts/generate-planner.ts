@@ -412,10 +412,11 @@ export function generatePlanner(root = dataRoot): PlannerData {
   }
   for (const node of nodes) if (seenKeys.has(node.id)) node.seen = true
   const graph = { sections, roots, nodes, targets, questions, clears }
-  return { ...graph, savePoints: deriveSavePoints(graph) }
+  return { ...graph, ...deriveSavePoints(graph) }
 }
 
-function deriveSavePoints(graph: PlannerGraph): SavePoint[] {
+function deriveSavePoints(graph: PlannerGraph) {
+  const saveRequirements: PlannerData['saveRequirements'] = {}
   const planner = createPathPlanner(graph)
   const unlocked = AFTER_STORY_CLEAR_FLAGS.map(plannerClearKey)
   const splits = new Map<string, Map<string, Set<string>>>()
@@ -430,6 +431,9 @@ function deriveSavePoints(graph: PlannerGraph): SavePoint[] {
     for (let progress of starts) {
       let plan = planner.plan(target.id, progress)
       if (plan.status === 'blocked') {
+        // School goals have fixed prior clears. AFTER STORY depends on
+        // the current orb count and is evaluated from each option at runtime.
+        if (section !== 'after-story') saveRequirements[target.id] = plan.missing.filter(g => g.kind !== 'history')
         // Supply the planner's own prior-run prerequisites for gated awards.
         const school: Record<string, string | null> = {}
         for (const gate of plan.missing) {
@@ -461,10 +465,21 @@ function deriveSavePoints(graph: PlannerGraph): SavePoint[] {
       .map(choice => ({ choice, targets: [...choices.get(choice)!].sort() }))
     const routes = new Set(arms.flatMap(arm => arm.targets.map(planner.sectionOf)))
     const scope = routes.size > 1 ? 'cross-route' : 'in-route'
-    // Maps preserve traversal order. Identical partitions share a target
-    // path, so its first critical menu is the last safe place to save.
+    // Identical partitions share a target path, so retaining the first
+    // critical menu in traversal order preserves the earliest mandatory split.
     const key = JSON.stringify([section, arms.map(arm => arm.targets).sort()])
     if (!points.has(key)) points.set(key, { menu, section, scope, arms })
   }
-  return [...points.values()]
+  const savePoints = [...points.values()]
+  // A repeat-only menu can require a prior clear even when its endings
+  // are reachable by other paths. Probe the menu separately from its arms.
+  const menus = savePoints.filter(point => point.section === 'after-story')
+  const menuPlanner = createPathPlanner({
+    ...graph, targets: menus.map(({ menu }) => ({ id: menu, kind: 'event' })),
+  })
+  for (const { menu } of menus) {
+    const gates = menuPlanner.plan(menu, unlocked).missing.filter(g => g.kind !== 'history')
+    if (gates.length) saveRequirements[menu] = gates
+  }
+  return { savePoints, saveRequirements }
 }
