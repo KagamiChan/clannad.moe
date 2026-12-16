@@ -7,7 +7,7 @@
     "node.misae_0020.text": "Why you like Misae (1)",
     "node.misae_0020.comment.title": "Why you like Misae (1–3)",
     "node.misae_0020.comment.summary": "Tomoya visits Misae’s room again, determined to face his feelings.",
-    "node.misae_0020.comment.caution": "If you still see {0} on Q2, you missed Q1. Go back one step now to retry. If you still see {0} on Q3, load an earlier save to retry Q1. On Steam, you can only go back to Q2 before the button becomes disabled. If Q3 still shows {3} but not {0}, you missed Q2. Go back one step to retry it.",
+    "node.misae_0020.comment.caution": "If you still see {0} on Q2, you missed Q1. Go back one step now to retry. Once on Q3, if {0} is still shown—or if you missed Q1 and picked {0} on Q2—load an earlier save to retry from Q1. On Steam, you can only go back to Q2 before the button becomes disabled. Only when Q1 was already right and Q3 still shows {3} can you go back one step to retry Q2.",
     "node.misae_0020.comment.eventNote": "",
     "node.misae_0030.text": "How you scold",
     "node.misae_0040.text": "How you're kind",

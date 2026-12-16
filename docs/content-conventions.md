@@ -5,7 +5,7 @@
 Use a bare calendar date for Common Route day entries. For a personal route,
 prefix the entry date with the localized route name. Use a space in Chinese
 and Japanese and a spaced middle dot in English, as in “Misae’s route · April 21”.
-Keep the section title for the entry node and its node index text identical.
+Keep the entry node text in the section locale file and its node index entry identical.
 Chapter links and drawer buttons use that title directly, so destinations
 must be distinct even when they share a date with each other or the source.
 

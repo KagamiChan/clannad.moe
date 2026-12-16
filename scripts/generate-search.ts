@@ -196,7 +196,7 @@ function distinguishResults(docs: SourcedDoc[], ancestors: Ancestors, lang: Sear
 
 function sectionDates(section: ReturnType<typeof localizeSection>, ancestors: Ancestors) {
   const anchors = new Map(section.nodes.filter(node => node.kind === 'date')
-    .map(node => [node.id, /\p{N}/u.test(node.text) ? node.text : '']))
+    .map(node => [node.id, node.text.match(/(?:\d{1,2}月\d{1,2}日|[A-Za-z]+ \d{1,2})$/)?.[0] ?? '']))
   const result = new Map<string, { date: string; dateNodeId: string }>()
   for (const { id } of section.nodes) {
     for (const layer of ancestors(id)) {

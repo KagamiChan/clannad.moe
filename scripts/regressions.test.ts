@@ -730,7 +730,19 @@ type SearchBenchmarkCase = {
   reject?: string[]
 }
 
-test('route entry search matches both the date and the route', () => {
+test('search keeps calendar context compact without shortening route entry titles', () => {
+  for (const lang of searchLocales) {
+    const docs = new Map(searchIndexes[lang].docs.map(doc => [doc.nodeId, doc]))
+    for (const { nodes } of sections) {
+      for (const node of nodes) {
+        if (node.kind !== 'date') continue
+        const doc = docs.get(node.id)!
+        const date = /\d/.test(doc.text) ? doc.text.split(lang === 'en' ? ' · ' : ' ').at(-1) : undefined
+        assert.equal(doc.date, date, lang + ' ' + node.id)
+      }
+    }
+    assert.equal(docs.get('misae_0020')!.date, lang === 'en' ? 'April 21' : '4月21日')
+  }
   for (const query of ['4月21日', '美佐枝线']) {
     assert.ok(searchers.zh(query).some(hit => hit.nodeId === 'misae_0010'), query)
   }
