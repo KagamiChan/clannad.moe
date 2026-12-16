@@ -261,6 +261,29 @@ function searchableCopy(doc: SearchDoc): string {
   return [doc.text, ...(doc.fields ?? []).map(field => field.text)].join('\n')
 }
 
+test('route entries qualify dates and chapter transitions distinguish destinations', () => {
+  const bareDate = /^(?:\d{1,2}月\d{1,2}日|[A-Za-z]+ \d{1,2})$/
+  for (const lang of searchLocales) {
+    const index = readLocale<Record<string, NodeIndexEntry>>(lang, 'node-index.json')
+    for (const { sectionId, nodes } of sections) {
+      const destinations = new Map<string, string>()
+      for (const node of nodes) {
+        if (node.dateRole !== 'entry') continue
+        const title = index[node.id].text
+        if (!sectionId.startsWith('public/')) assert.doesNotMatch(title, bareDate, lang + ' ' + node.id)
+        destinations.set(title, sectionId)
+      }
+      for (const { kind, target } of nodes.flatMap(node => node.jumps)) {
+        if (kind !== 'transition') continue
+        const label = index[target.nodeId].text
+        const previous = destinations.get(label)
+        if (previous) assert.equal(previous, target.sectionId, lang + ' ' + sectionId + ' · ' + label)
+        destinations.set(label, target.sectionId)
+      }
+    }
+  }
+})
+
 test('Steam exits and final-shot lineups keep distinct destinations and indexed hints', () => {
   const section = sections.find(s => s.sectionId === 'nagisa')!
   const hint = section.nodes.find(node => node.id === 'nagisa_1600')!.comment!
@@ -706,6 +729,12 @@ type SearchBenchmarkCase = {
   top?: 1 | 3
   reject?: string[]
 }
+
+test('route entry search matches both the date and the route', () => {
+  for (const query of ['4月21日', '美佐枝线']) {
+    assert.ok(searchers.zh(query).some(hit => hit.nodeId === 'misae_0010'), query)
+  }
+})
 
 test('labeled multilingual search benchmark', (t) => {
   const cases = JSON.parse(fs.readFileSync(new URL('./fixtures/search-benchmark.json', import.meta.url), 'utf8')) as SearchBenchmarkCase[]

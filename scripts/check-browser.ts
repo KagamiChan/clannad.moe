@@ -1208,6 +1208,12 @@ try {
   await page.locator('.drawer').waitFor()
   assert.ok(await chapterShell.evaluate(el => el.isConnected))
 
+  await page.goto(url + '/zh/guide/public/apr-21?node=apr21_0600')
+  assert.equal(await page.locator('.drawer .jump').innerText(), '继续前往 · 美佐枝线 4月21日')
+  await page.locator('.chapter-reading summary').click()
+  const misaeLink = page.locator('.chapter-reading #apr21_0600 a[href="/zh/guide/misae#misae_0010"]')
+  assert.equal(await misaeLink.innerText(), '美佐枝线 4月21日')
+
   // Exercise the same surface contract on all six node types.
   for (const [chapter, id, kind] of [
     ['misae', 'misae_0020', 'choice-menu'],

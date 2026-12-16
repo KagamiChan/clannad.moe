@@ -116,7 +116,7 @@ function NodeDetailShell({ kind, children, ...props }: Props & { kind: SemanticN
           {n.jumps.filter(j => j.target.nodeId !== parentRetry?.menu.parentId).map(({ kind, target }) => {
             const section = jumpTargetTitle(target.sectionId, lang)
             const text = maskNodeTitle(target.nodeId, lookup(props, target.nodeId)?.text || '', lang, spoilerShield)
-            const label = kind === 'menuReturn' ? text || section : text && text !== section ? text + ' · ' + section : section
+            const label = kind === 'retry' && text && text !== section ? text + ' · ' + section : text || section
             return (
               <Button key={kind + target.nodeId}
                 className={(kind === 'menuReturn' ? 'replay ' : 'jump ') + action}
