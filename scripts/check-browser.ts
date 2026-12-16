@@ -1890,7 +1890,7 @@ try {
       }), 'English titles use a loaded IBM Plex Sans italic face')
     }
     assert.equal(await navPage.locator('.staff-jumps a').count(), 6)
-    assert.equal(await navPage.locator('table').nth(1).locator('tbody tr').count(), 20)
+    assert.equal(await navPage.locator('table').nth(1).locator('tbody tr').count(), 25)
     assert.equal(await navPage.locator('article a').last().getAttribute('href'), '/' + lang + '/about')
     for (const width of [320, 375, 640, 960, 1280]) {
       await navPage.setViewportSize({ width, height: 900 })
