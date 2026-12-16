@@ -40,7 +40,7 @@ Use the shared `CardKind` mapping for the chart, drawer pill and search result. 
 
 | Kind | Surface and leading mark | Additional slots |
 | --- | --- | --- |
-| Choice menu | Pale blue, blue border and strip, fork | Note, route and event badges |
+| Choice menu | Pale blue, blue border and strip, fork | Optional Save pill, note, route and event badges |
 | Choice option | White, fine border, green strip and check | Route effects, attributed events, planner key choice, retry or continuation |
 | Condition | Cream, dashed amber border, diamond | Source pill for a direct reference, note and progress mark |
 | Condition branch | Warm ivory, fine gold border, bent arrow | Route effects, one skipped badge when applicable |
@@ -52,6 +52,15 @@ Render only populated slots. A replay mark may replace the leading icon. Visited
 `layout.ts` estimates heights for initial rendering. Supply plain badge labels and the badge kind so padding, borders, gap and icon are counted once. The browser lays out cards at their intrinsic height. The chart observes unscaled border boxes and routes edges using the measured heights after fonts, locale or state change. Keep `check-geometry.ts` aligned with these slots. `check:chart` checks overflow, excess height, ordering and routing in all 144 chapter, locale and viewport combinations.
 
 ## Detail drawer
+
+With Save points enabled, an active choice menu gets an amber bookmark pill
+in the measured action row. Its explanation follows the game menu and
+precedes notes in the drawer. Link unfinished goals by route across routes
+and by individual outcome within a route. Apply Spoiler Shield to every
+label, including prerequisite titles. Show shared unlock and menu requirements
+once above the choices and missing destination requirements inline beside
+their links. Remove each requirement as progress satisfies it. The marker
+is derived from planner progress and does not add a node field.
 
 The SideSheet bar holds the title, localized Back and Forward buttons and Close. Disable unavailable directions. Guide records resolved section and node pairs, skips adjacent duplicates and truncates future entries on a new visit. Replaying an entry moves the cursor without appending it. Browser navigation remains available.
 

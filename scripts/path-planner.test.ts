@@ -1,3 +1,5 @@
+import { activeSavePoints, activeSavePointsBySection, alternativeRecoveryForStep } from '../web/src/save-points.ts'
+import { maskNodeTitle } from '../web/src/ending-meta.ts'
 import assert from 'node:assert/strict'
 import { globSync, readFileSync } from 'node:fs'
 import { test } from 'node:test'
@@ -14,6 +16,72 @@ import {
 const data = generatePlanner()
 const planner = createPathPlanner(data)
 const unlocked = AFTER_STORY_CLEAR_FLAGS.map(plannerClearKey)
+
+
+test('save points keep the first positive split and reject gag, bad and duplicate forks', () => {
+  const menus = new Map(data.savePoints.map(point => [point.menu, point]))
+  for (const id of ['apr16_0410', 'apr24_0780']) assert.equal(menus.get(id)?.scope, 'cross-route')
+  for (const id of ['fujibayashi_0200', 'fuuko_1450', 'nagisa_1630', 'after_story_1680']) {
+    assert.equal(menus.get(id)?.scope, 'in-route')
+  }
+  for (const id of ['misae_0020', 'apr15_0290', 'apr17_0420', 'apr20_0110', 'apr22_0660',
+    'apr23_0240', 'fujibayashi_0320']) assert.ok(!menus.has(id), id)
+  for (const [menu, point] of menus) {
+    assert.ok(!menu.startsWith('kotomi_'))
+    assert.ok(new Set(point.arms.map(arm => arm.choice)).size >= 2)
+    for (const arm of point.arms) for (const id of arm.targets) {
+      assert.ok(data.targets.some(t => t.id === id && t.kind !== 'bad'))
+      assert.ok(!planner.sectionOf(id).startsWith('public/'))
+    }
+  }
+})
+
+test('save hints filter completed arms before grouping and mask every late outcome', () => {
+  for (const locale of ['zh', 'en', 'ja'] as const) {
+    const lang = locale === 'zh' ? 'zh-CN' : locale
+    const index = JSON.parse(readFileSync('data/locales/' + locale + '/node-index.json', 'utf8'))
+    const hints = (progress: string[]) => activeSavePoints(data, planner, new Set(progress),
+      id => [id], id => maskNodeTitle(id, index[id].text, lang, true), gate => JSON.stringify(gate), String)
+    const active = hints([])
+    const late = active.get('after_story_1680')!
+    assert.ok(late.arms.some(arm => arm.destinations.some(dest => dest.id === 'after_story_1860')))
+    assert.doesNotMatch(JSON.stringify(late), /汐|Ushio/)
+    const point = active.get('fujibayashi_0200')!
+    const arm = point.arms.find(arm => arm.destinations.length === 2)!
+    assert.ok(hints([arm.destinations[0].id]).has(point.menu))
+    const exhausted = hints(arm.destinations.map(dest => dest.id))
+    assert.ok(!exhausted.has(point.menu))
+    assert.ok(!activeSavePointsBySection(exhausted).has(point.section))
+  }
+})
+
+test('save hints separate persistent menu and destination gates and filter checklist alternatives', () => {
+  const hints = (progress: string[]) => activeSavePoints(data, planner, new Set(progress),
+    id => [id], id => id, gate => JSON.stringify(gate), done => 'unlock:' + done)
+  const menu = 'after_story_0430'
+  const step = planner.plan('after_story_1740', setOrbCount(unlocked, MAX_ORBS)).choices.find(s => s.menu === menu)!
+  assert.equal(step.kind, 'critical')
+  const nine = hints(setOrbCount(unlocked, 9))
+  const eleven = hints(setOrbCount(unlocked, 11))
+  const akio = (points: typeof nine) => points.get(menu)!.arms.flatMap(a => a.destinations)
+    .find(dest => dest.id === 'after_story_0590')!
+  const minimum = { kind: 'progress', matches: true, requirement: { kind: 'orbs', minimum: 11 } }
+  assert.deepEqual(akio(nine).missing.map(label => JSON.parse(label)), [minimum])
+  assert.deepEqual(akio(eleven).missing, [])
+  assert.deepEqual(alternativeRecoveryForStep(nine, step), [])
+  assert.ok(alternativeRecoveryForStep(eleven, step).some(arm => arm.destinations.some(d => d.id === 'after_story_0590')))
+  const locked = hints(setOrbCount([], 11))
+  assert.deepEqual(locked.get(menu)!.missing, ['unlock:0'])
+  assert.deepEqual(alternativeRecoveryForStep(locked, step), [])
+  const late = 'after_story_1680'
+  const full = setOrbCount(unlocked, MAX_ORBS)
+  const repeat = hints([...full, plannerClearKey(43)])
+  assert.equal(nine.get(late)!.missing.length, 2)
+  assert.deepEqual(hints(full).get(late)!.missing.map(label => JSON.parse(label)), [{ kind: 'clear', flag: 43, matches: true }])
+  assert.deepEqual(repeat.get(late)!.missing, [])
+  const school = hints([]).get('apr16_0410')!
+  assert.ok(school.arms.every(arm => arm.destinations.every(dest => !dest.missing.length)))
+})
 
 function withTarget(id: string) {
   return createPathPlanner({ ...data, targets: [{ id, kind: 'ending' }] })

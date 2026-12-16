@@ -210,7 +210,7 @@ export function measureCardHeight(
   }
   if (rowHeight) height += 5 + rowHeight
 
-  // Each action has an 11px icon, 4px gap, 16px padding and two borders.
+  // Each action (including the save marker) has an 11px icon, 4px gap, 16px padding and two borders.
   rowWidth = 0
   for (const action of content.actions) {
     const actionWidth = Math.min(inner, measure(action, 11, 500) + 33)

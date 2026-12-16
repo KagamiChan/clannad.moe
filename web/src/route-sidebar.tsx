@@ -1,7 +1,7 @@
 import { Separator } from '@/components/ui/separator'
 import { Fragment, useLayoutEffect, useRef } from 'react'
 import { Link } from '@tanstack/react-router'
-import { BookOpen, Menu, PanelLeftClose, PanelLeftOpen, X } from 'lucide-react'
+import { Bookmark, BookOpen, Menu, PanelLeftClose, PanelLeftOpen, X } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogTitle, DialogTrigger } from '@/components/ui/dialog'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
@@ -17,6 +17,7 @@ interface RouteNavigation {
   lang: Lang
   sectionId: string
   route?: string
+  saveCounts?: ReadonlyMap<string, number>
   switchPanel: (next: Panel) => void
 }
 
@@ -119,12 +120,24 @@ export function RouteSidebar({ rail, onToggle, ...navigation }: RouteNavigation 
   )
 }
 
-const navItem = 'rounded-lg no-underline transition-colors focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-ring'
+const navItem = 'relative rounded-lg no-underline transition-colors focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-ring'
 const activeItem = 'bg-[var(--accent-sky-soft)] font-semibold text-[var(--accent-sky-deep)] inset-ring inset-ring-[var(--accent-sky-border)]'
 const idleItem = 'hover:bg-[var(--accent-sky-soft)]/75 hover:text-[var(--accent-sky-deep)]'
 
-function RouteLinks({ lang, sectionId, route, switchPanel, rail }: RouteNavigation & { rail?: Rail }) {
+function RouteLinks({ saveCounts, lang, sectionId, route, switchPanel, rail }: RouteNavigation & { rail?: Rail }) {
   const locale = { locale: lang }
+  function marker(section: string) {
+    const count = saveCounts?.get(section)
+    if (!count) return null
+    const label = m.ui_save_count({ count }, locale)
+    return (
+      <span data-save-count={count} role="img" aria-label={label} title={label}
+        className={cn('absolute text-amber-700', rail && !section.includes('/')
+          ? 'top-0 right-0' : 'top-1/2 right-1 -translate-y-1/2')}>
+        <Bookmark size={12} fill="currentColor" aria-hidden />
+      </span>
+    )
+  }
   const lookup = (id: string | undefined, fallback = '') => coreValue(lang, id || '', fallback)
 
   return (
@@ -166,6 +179,7 @@ function RouteLinks({ lang, sectionId, route, switchPanel, rail }: RouteNavigati
                   onClick={() => switchPanel(null)}
                 >
                   <RouteIcon routeId={r.id} size={19} />
+                  {marker(r.sections[0].sectionId)}
                 </Link>
               )
             }
@@ -228,7 +242,7 @@ function RouteLinks({ lang, sectionId, route, switchPanel, rail }: RouteNavigati
                           resetScroll={false}
                           onClick={() => switchPanel(null)}
                         >
-                          {sectionTitle(lang, s.sectionId)}
+                          {sectionTitle(lang, s.sectionId)}{marker(s.sectionId)}
                         </Link>
                       )
                     })}
@@ -261,7 +275,8 @@ function RouteLinks({ lang, sectionId, route, switchPanel, rail }: RouteNavigati
                     onClick={() => switchPanel(null)}
                   >
                     <RouteIcon routeId={r.id} size={18} className="shrink-0" />
-                    <span className="min-w-0">{lookup(r.labelId, r.label)}</span>
+                    <span className={cn('min-w-0', saveCounts?.has(r.sections[0].sectionId) && 'pr-1.5')}>{lookup(r.labelId, r.label)}</span>
+                    {marker(r.sections[0].sectionId)}
                   </Link>
                 </Fragment>
               )
@@ -288,7 +303,7 @@ function RouteLinks({ lang, sectionId, route, switchPanel, rail }: RouteNavigati
                         resetScroll={false}
                         onClick={() => switchPanel(null)}
                       >
-                        {sectionTitle(lang, s.sectionId)}
+                        {sectionTitle(lang, s.sectionId)}{marker(s.sectionId)}
                       </Link>
                     )
                   })}

@@ -1,3 +1,4 @@
+import type { ActiveSavePoint } from './save-points'
 import skipData from '../../data/skip-causes.json'
 import { skipSource } from './skip-causes'
 import type { SkipCauses } from './node-schema'
@@ -25,6 +26,7 @@ import type { NodeRef } from './choice-ref'
 type Props = {
   attribution: OptionAttribution
   data: Section
+  savePoint?: ActiveSavePoint
   steamMenusLoading?: boolean
   steamMenusFailed?: boolean
   chapterHeading: string
@@ -252,7 +254,41 @@ function MenuList({ referenced, ...props }: Props & { referenced?: boolean }) {
 }
 
 function ChoiceMenuDetail(props: Props) {
-  return <><MenuList {...props} /><Notes {...props} /></>
+  const { savePoint, lang, jumpToNode } = props
+  const locale = { locale: lang }
+  return (
+    <>
+      <MenuList {...props} />
+      {savePoint && (
+        <Card data-detail-card data-save-point={savePoint.scope} variant="warm" className="grid gap-2 p-3 text-sm">
+          <h3 className="font-semibold text-amber-900">{m.ui_save_heading({}, locale)}</h3>
+          <p className="text-xs leading-relaxed text-[var(--ink-secondary)]">
+            {(savePoint.scope === 'cross-route' ? m.ui_save_cross : m.ui_save_inside)({}, locale)}
+          </p>
+          {savePoint.missing.length > 0 && (
+            <p data-save-requires className="text-xs leading-relaxed text-amber-900">
+              <strong>{m.ui_require({}, locale)}</strong> · {savePoint.missing.join(' · ')}
+            </p>
+          )}
+          {savePoint.arms.map(arm => (
+            <div key={arm.choice} className="text-xs leading-relaxed">
+              <strong>{arm.label}</strong> → {arm.destinations.map(({ id, section, label, missing }, i) => (
+                <span key={id}>
+                  {i > 0 && ' · '}
+                  <button className="cursor-pointer text-left text-[var(--accent-sky-deep)] underline underline-offset-2"
+                    onClick={() => jumpToNode(section, id)}>{label}</button>
+                  {missing.length > 0 && (
+                    <span data-save-requires className="ml-1 text-amber-900">({missing.join(' · ')})</span>
+                  )}
+                </span>
+              ))}
+            </div>
+          ))}
+        </Card>
+      )}
+      <Notes {...props} />
+    </>
+  )
 }
 
 function ChoiceOptionDetail({ parent: selection, ...props }: Props & { parent: GraphNode }) {

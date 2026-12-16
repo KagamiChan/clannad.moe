@@ -1,7 +1,10 @@
 import type { SemanticNodeKind } from '../node-schema'
 
+const saveMenus = ['apr16_0410', 'fujibayashi_0200', 'after_story_1680']
+
 export const detailStoryExamples = {
   'choice-menu': [
+    ...saveMenus,
     'apr18_0520', 'misae_0060', 'apr24_0780', 'misae_0020',
     'apr22_0850', 'fuuko_0190', 'nagisa_0300', 'apr20_0120', 'nagisa_1630', 'fuuko_0660',
   ],
@@ -23,6 +26,7 @@ export const detailStoryExamples = {
 } satisfies Record<SemanticNodeKind, string[]>
 
 export const cardStoryExamples = {
+  SavePoints: saveMenus,
   AllKinds: [
     'apr18_0520', 'apr18_0530', 'apr21_0560', 'apr21_0540', 'after_story_1860',
     'after_story_1180', 'apr20_0810', 'after_story_0560', 'after_story_0010',

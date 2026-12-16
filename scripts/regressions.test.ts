@@ -1271,6 +1271,7 @@ test('the complete drawer catalog follows the six semantic contracts', () => {
   const counts = { 'choice-menu': 0, 'choice-option': 0, condition: 0, 'condition-branch': 0, ending: 0, event: 0 }
   const menus = boundMenus(menuTable)
   const kinds = new Map<string, string>()
+  const saveMenus = new Map(generatePlanner().savePoints.map(point => [point.menu, point.scope]))
   const drawerFeatures = new Map<string, Set<string>>()
   const cardFeatures = new Map<string, Set<string>>()
   const search = new Map(searchIndexes.zh.docs.map(doc => [doc.nodeId, doc]))
@@ -1302,6 +1303,8 @@ test('the complete drawer catalog follows the six semantic contracts', () => {
       function feature(name: string, present: unknown) {
         if (present) features.add(kind + '/' + name)
       }
+      const scope = saveMenus.get(id)
+      if (scope) feature(scope, true)
       feature('aside', node.asideNotes?.length)
       feature('script', metadata?.scriptNoteId)
       feature('routes', node.routeBadges.length)
@@ -1370,6 +1373,7 @@ test('the complete drawer catalog follows the six semantic contracts', () => {
       const slots = new Set<string>([visualKind(model, node)])
       for (const badge of node.routeBadges) slots.add('badge-' + badge.effect)
       if (showAdditionalSkipBadge(node)) slots.add('skipped')
+      if (scope) slots.add('save-point')
       if (marks.length) slots.add('event-badge')
       if (marks.length > 2) slots.add('event-count')
       if (hasRemainingCommentBody(node, paths)) slots.add('note')

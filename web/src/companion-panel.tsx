@@ -1,3 +1,5 @@
+import { SavePointPill } from './flowchart-node-card'
+import { alternativeRecoveryForStep } from './save-points'
 import { Alert, AlertTitle } from '@/components/ui/alert'
 import { Badge } from '@/components/ui/badge'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
@@ -898,6 +900,12 @@ function PlanChecklist({ model, planner, decisions, showReplay, jump }: PlanDeta
                   {step.menu === step.choice ? jump(step.menu) : displayTitle(step.menu)}
                 </p>
                 {step.menu === step.choice ? m.ui_plan_menu_exit({}, locale) : jump(step.choice)}
+                {alternativeRecoveryForStep(planner.savePoints, step).map(arm => (
+                  <div key={arm.choice} data-save-here={step.menu} className="space-y-1 text-xs text-amber-900">
+                    <SavePointPill lang={lang} checklist />
+                    <p>{m.ui_save_reload({ choice: arm.label, goals: arm.destinations.map(dest => dest.label).join(' · ') }, locale)}</p>
+                  </div>
+                ))}
                 {step.conditional && (
                   <p data-plan-conditional className="m-0 text-xs text-[var(--accent-sky-deep)]">
                     {m.ui_plan_if_shown({}, locale)}

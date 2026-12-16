@@ -1,3 +1,4 @@
+import { activeSavePointForMenu, activeSavePointsBySection } from './save-points'
 import {
   createContext,
   type ComponentProps,
@@ -53,6 +54,7 @@ import {
   plannerTargetAtom,
   progressAtom,
   sidebarCollapsedAtom,
+  saveHintsAtom,
   spoilerShieldAtom,
   ZOOM_MAX,
   ZOOM_MIN,
@@ -125,7 +127,8 @@ export function Guide({
 
   const loadMenus = useCallback((id: string) => loadSteamMenus(id, lang), [lang])
   const menuResource = useAsyncResource(loadMenus, nodeDrawerOpen && !steamMenus ? focus : undefined)
-  const needsPlanner = Boolean(target) || companionOpen
+  const saveHints = useAtomValue(saveHintsAtom)
+  const needsPlanner = Boolean(target) || companionOpen || saveHints
   const plannerResource = useAsyncResource(loadCompanion, needsPlanner ? 'companion' : undefined)
   const companion = plannerResource.value
   const indexResource = useAsyncResource(loadNodeIndex, (needsPlanner || nodeDrawerOpen) && !nodeIndexData ? lang : undefined)
@@ -133,6 +136,11 @@ export function Guide({
     () => nodeIndexData ? new Map(Object.entries(nodeIndexData)) : indexResource.value,
     [nodeIndexData, indexResource.value],
   )
+  const savePoints = useMemo(
+    () => saveHints && nodeIndex ? companion?.domain.savePointsForGuide(new Set(value), nodeIndex, lang, spoilerShield) : undefined,
+    [saveHints, companion, value, nodeIndex, lang, spoilerShield],
+  )
+  const saveCounts = useMemo(() => activeSavePointsBySection(savePoints), [savePoints])
   function retryPlanner() {
     if (plannerResource.failed) plannerResource.retry()
     if (indexResource.failed) indexResource.retry()
@@ -416,7 +424,7 @@ export function Guide({
     return maskNodeTitle(target, raw, lang, spoilerShield)
   }, [target, nodeIndex, data?.nodes, lang, spoilerShield])
 
-  const navigation = { lang, sectionId, route: branch?.id, switchPanel }
+  const navigation = { lang, sectionId, saveCounts, route: branch?.id, switchPanel }
   const hasOverlay = Boolean(target && overlay && plan?.overlay)
 
   return (
@@ -471,7 +479,7 @@ export function Guide({
           onShowPlan={() => openCompanion('plan')}
         />
         <GuideChartContext.Provider value={data && attribution ? {
-          data, attribution,
+          data, attribution, savePoints,
           focus,
           focusSeq,
           bottomSheet,
@@ -517,6 +525,7 @@ export function Guide({
           <GuideCompanion
             lang={lang}
             companion={companion}
+            savePoints={savePoints}
             retry={plannerResource.failed || indexResource.failed ? retryPlanner : undefined}
             focus={focus || data?.nodes.find(node => node.dateRole === 'entry')?.id || ''}
             plan={plan}
@@ -556,6 +565,7 @@ export function Guide({
             data={data}
             chapterHeading={chapterHeading ?? data.title}
             node={n}
+            savePoint={activeSavePointForMenu(savePoints, n.id)}
             lang={lang}
             nodeIndex={nodeIndex}
             steamMenus={steamMenus ?? menuResource.value}

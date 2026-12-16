@@ -1,3 +1,4 @@
+import type { ActiveSavePoints } from './save-points'
 import type { Lang } from './i18n'
 import type { Plan, RunHistory } from './path-planner'
 import type { TargetGroup } from './planner-domain'
@@ -15,6 +16,7 @@ export type SaveControls = {
 }
 
 export type PlannerControls = {
+  savePoints?: ActiveSavePoints
   focus: string
   target: string
   onTarget: (id: string) => void

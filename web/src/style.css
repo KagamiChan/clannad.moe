@@ -644,9 +644,9 @@
   .app .mast .companion-btn { padding-inline: 6px; gap: 3px; }
 }
 @media (width < 360px) {
-  .app .mast { padding-inline: 4px; column-gap: 3px; }
-  .app .mast .mast-icon-btn { width: 28px; }
-  .app .mast .companion-btn { padding-inline: 5px; }
+  .app .mast { padding-inline: 2px; column-gap: 2px; }
+  .app .mast .mast-icon-btn { width: 24px; }
+  .app .mast .companion-btn { padding-inline: 3px; }
 }
 .drawer :is(.game-menu, .menu-variants) > summary {
   display: flex;

@@ -24,7 +24,7 @@ import {
   type CompanionTab,
 } from './state'
 
-type GuideCompanionProps = Pick<PlannerControls, 'focus' | 'plan' | 'onJumpStep' | 'nodeIndex'> & {
+type GuideCompanionProps = Pick<PlannerControls, 'focus' | 'plan' | 'onJumpStep' | 'nodeIndex' | 'savePoints'> & {
   lang: Lang
   companion?: typeof import('./companion-panel')
   retry?: () => void

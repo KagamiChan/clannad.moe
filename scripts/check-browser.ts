@@ -37,6 +37,66 @@ function assertWordingInOrder(markdown: string, phrases: string[]) {
   }
 }
 
+async function checkSavePoints(browser: Browser, url: string) {
+  const page = await browser.newPage({ viewport: { width: 1440, height: 900 }, reducedMotion: 'reduce' })
+  const toggle = page.locator('.save-hints-btn')
+  const markers = page.locator('.nav [data-save-count]')
+  const pill = page.locator('[data-node="apr16_0410"] .node-actions .save-point-pill')
+  const card = page.locator('[data-save-point]')
+  const storage = () => page.evaluate(() => localStorage.getItem('clannad:saveHints'))
+  await page.goto(url + '/zh/guide/public/apr-16?node=apr16_0410')
+  await page.locator('.node-main').first().waitFor()
+  assert.equal(await toggle.getAttribute('aria-pressed'), 'false')
+  assert.equal(await markers.count() + await pill.count() + await card.count(), 0)
+  await toggle.click()
+  assert.equal(await pill.innerText(), '存档点')
+  assert.equal(await storage(), 'true')
+  assert.ok(await markers.filter({ visible: true }).count() > 0)
+  assert.equal(await page.locator('.nav [aria-current=page] [data-save-count]').getAttribute('data-save-count'), '1')
+  assert.equal(await card.getAttribute('data-save-point'), 'cross-route')
+  assert.match(await card.innerText(), /古河渚 \/ 幸村俊夫/)
+  assert.equal(await card.getByRole('button', { name: '伊吹风子' }).count(), 1)
+  assert.doesNotMatch(await card.innerText(), /Ending|光玉/)
+  await toggle.click()
+  await pill.waitFor({ state: 'detached' })
+  assert.equal(await markers.count() + await card.count(), 0)
+  assert.equal(await storage(), 'false')
+  await toggle.click()
+  await page.goto(url + '/zh/guide/fujibayashi?node=fujibayashi_0200')
+  assert.equal(await card.getAttribute('data-save-point'), 'in-route')
+  assert.match(await card.innerText(), /椋 Good Ending/)
+  assert.match(await card.innerText(), /杏的光玉/)
+  await page.goto(url + '/zh/guide/after-story?node=after_story_0430')
+  const akio = card.getByRole('button', { name: '秋生 Good Ending' })
+  assert.match(await akio.locator('..').locator('[data-save-requires]').innerText(), /光玉 ≥ 11/)
+  assert.doesNotMatch(await card.innerText(), /汐|直幸/)
+  for (const lang of ['zh', 'en', 'ja']) {
+    await page.goto(url + '/' + lang + '/guide/after-story?node=after_story_1680')
+    assert.match(await card.innerText(), /隐藏结局|Hidden Ending|隠しエンド/)
+    assert.match(await card.innerText(), /= 13/)
+    assert.doesNotMatch(await card.innerText(), /汐|Ushio/)
+    await page.locator('.spoiler-btn').click()
+    assert.match(await card.innerText(), /汐|Ushio/)
+    await page.locator('.spoiler-btn').click()
+    for (const width of [320, 375]) {
+      await page.setViewportSize({ width, height: 740 })
+      assert.ok(await page.locator('.mast').evaluate(el => el.scrollWidth <= el.clientWidth &&
+        [...el.children].every(button => button.getBoundingClientRect().right <= innerWidth)), lang + ' ' + width)
+    }
+    await page.setViewportSize({ width: 1440, height: 900 })
+  }
+  await page.goto(url + '/zh/guide/public/apr-24')
+  await page.locator('.companion-btn').click()
+  await page.locator('[data-pick-target="fuuko_1700"]').click()
+  const hint = page.locator('[data-save-here="apr24_0780"]')
+  assert.match(await hint.innerText(), /建议在此存档/)
+  assert.match(await hint.innerText(), /抱住她.*古河渚/)
+  await toggle.click()
+  await hint.waitFor({ state: 'detached' })
+  assert.equal(await page.locator('[data-save-here]').count(), 0)
+  await page.close()
+}
+
 async function checkPlayerNavigation(browser: Browser, url: string) {
   const viewport = { width: 390, height: 844 }
   for (const lang of ['zh', 'en', 'ja']) {
@@ -373,6 +433,7 @@ try {
   }
   await mobileZoom.close()
 
+  await checkSavePoints(browser, url)
   await checkPlayerNavigation(browser, url)
   await checkCompanionProgress(browser, url)
   const page = await browser.newPage({
@@ -1891,7 +1952,7 @@ try {
         return rect.height === 44 && rect.top === document.querySelector('.site-header')!.getBoundingClientRect().bottom &&
           rect.bottom <= document.querySelector('.chapter')!.getBoundingClientRect().top &&
           (innerWidth < 960 || rect.bottom === 92) &&
-          ['button.search', '.spoiler-btn', '.guide-help-btn', '.companion-btn'].every(selector => {
+          ['button.search', '.spoiler-btn', '.save-hints-btn', '.guide-help-btn', '.companion-btn'].every(selector => {
             const box = bar.querySelector(selector)!.getBoundingClientRect()
             const fits = box.width > 0 && box.left >= right && box.right <= innerWidth &&
               box.top >= rect.top && box.bottom <= rect.bottom
