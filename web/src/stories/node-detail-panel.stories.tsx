@@ -1,3 +1,4 @@
+import { savePointsForGuide } from '../planner-domain'
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { RouterContextProvider } from '@tanstack/react-router'
 import { isSpoilerMaskedTitle } from '../ending-meta'
@@ -23,7 +24,7 @@ function gallery(kind: keyof typeof detailStoryExamples): StoryObj {
         <div className="flex flex-wrap items-start gap-5">
           {(loaded.panels as Example[]).flatMap(props => {
             const { node, lang } = props
-            const compare = kind === 'ending' && isSpoilerMaskedTitle(node.id, true)
+            const compare = isSpoilerMaskedTitle(node.id, true) || node.id === 'after_story_1680'
             return (compare ? [true, false] : [true]).map(shield => (
               <section key={node.id + shield} className="w-[min(372px,100%)]">
                 <h3 className="mb-2 text-sm font-semibold">
@@ -32,6 +33,7 @@ function gallery(kind: keyof typeof detailStoryExamples): StoryObj {
                 </h3>
                 <div className="drawer rounded-xl border border-border bg-white p-5">
                   <NodeDetailPanel {...props} spoilerShield={shield} navigateNode={() => {}} jumpToNode={() => {}}
+                    savePoint={savePointsForGuide(new Set(), props.nodeIndex, lang, shield).get(node.id)}
                     planFromHere={node.id === 'apr24_0780' ? () => {} : undefined} />
                 </div>
               </section>

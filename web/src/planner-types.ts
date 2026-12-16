@@ -38,7 +38,8 @@ export type PlannerNode = {
   gates?: Gate[]
   award?: { flag: number; orbs: number }
 }
-export type PlannerData = {
+export type PlannerData = PlannerGraph & { savePoints: SavePoint[] }
+export type PlannerGraph = {
   sections: string[]
   roots: { school: string; after: string }
   nodes: PlannerNode[]
@@ -53,4 +54,11 @@ export type PathOverlay = {
   critical: ReadonlySet<string>
   traps: ReadonlySet<string>
   trapEdges: ReadonlySet<string>
+}
+
+export type SavePoint = {
+  menu: string
+  section: string
+  scope: 'cross-route' | 'in-route'
+  arms: { choice: string; targets: string[] }[]
 }

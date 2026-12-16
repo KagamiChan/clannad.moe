@@ -2,6 +2,7 @@
 // Browser-side chart regression checks against the built Workers app.
 //
 //   node scripts/check-chart.ts           # all sections x 3 locales x desktop/mobile
+//   node scripts/check-chart.ts --save-hints  # include active save point pills
 //   node scripts/check-chart.ts --quick   # representative sections only
 //   node scripts/check-chart.ts http://127.0.0.1:4321  # use an existing preview
 //
@@ -27,6 +28,7 @@ interface ChartCheckResult {
 }
 
 const ROOT = process.cwd()
+const saveHints = process.argv.includes('--save-hints')
 const quick = process.argv.includes('--quick')
 const externalUrl = process.argv.find(
   (argument) => argument.startsWith('http://') || argument.startsWith('https://'),
@@ -119,9 +121,10 @@ try {
         isMobile: viewport.touch,
         reducedMotion: 'reduce',
       })
-      await context.addInitScript(() => {
+      await context.addInitScript(enabled => {
+        if (enabled) localStorage.setItem('clannad:saveHints', 'true')
         localStorage.removeItem('clannad:layout')
-      })
+      }, saveHints)
       const page = await context.newPage()
       page.on('pageerror', (error: Error) => fail('*', lang, viewport.name, 'pageerror', String(error)))
 
@@ -129,6 +132,7 @@ try {
         const started = Date.now()
         await page.goto(baseUrl + '/' + (lang === 'zh-CN' ? 'zh' : lang) + '/guide/' + section, { waitUntil: 'load' })
         await page.waitForSelector('.chart-shell[data-engine="custom"] .node', { timeout: 20000 })
+        if (saveHints) await page.locator('.nav [data-save-count]').first().waitFor({ state: 'attached' })
         await page.evaluate(() => document.fonts?.ready)
         await page.waitForTimeout(100)
 

@@ -1,6 +1,6 @@
 import { countOrbs, MAX_ORBS, plannerClearKey } from './save.ts'
 import type {
-  Gate, HistoryGate, PathOverlay, PersistentGate, PlannerData, PlannerEdge, PlannerNode,
+  Gate, HistoryGate, PathOverlay, PersistentGate, PlannerGraph, PlannerEdge, PlannerNode,
 } from './planner-types.ts'
 
 type History = Readonly<Record<string, string | null>>
@@ -81,7 +81,7 @@ const orbMatches = (gate: Extract<PersistentGate, { kind: 'progress' }>, orbs: n
   return r.kind === 'orbs' && ('exact' in r ? orbs === r.exact : 'maximum' in r ? orbs <= r.maximum : orbs >= r.minimum) === gate.matches
 }
 
-export function createPathPlanner(data: PlannerData) {
+export function createPathPlanner(data: PlannerGraph) {
   const nodes = new Map(data.nodes.map(node => [node.id, node]))
   const reverse = new Map<string, string[]>()
   for (const node of data.nodes) for (const edge of node.edges) {

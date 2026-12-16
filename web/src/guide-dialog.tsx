@@ -9,7 +9,7 @@ import { guidePanelAtom } from './state'
 import { Link } from '@tanstack/react-router'
 import { useState, type ReactNode } from 'react'
 import {
-  EventBadge, FlowchartNodeCard, JumpPill, KeyChoiceBadge, NotePill,
+  EventBadge, FlowchartNodeCard, JumpPill, KeyChoiceBadge, NotePill, SavePointPill,
   ProgressMark, ReplayMark, RouteEffectBadge, SourcePill, TrapBadge,
 } from './flowchart-node-card'
 import { Dialog, DialogTrigger, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog'
@@ -119,6 +119,7 @@ function BadgeLegend({ lang }: { lang: Lang }) {
         <BadgeGroup title={m.ui_guide_status_title({}, locale)} rows={[
           [<SourcePill lang={lang} label={m.ui_condition_source_short({}, locale)} />, m.ui_source_desc({}, locale)],
           [<JumpPill lang={lang} label={m.ui_kinds_jump({}, locale)} />, m.ui_jump_desc({}, locale)],
+          [<SavePointPill lang={lang} />, m.ui_save_description({}, locale)],
           [<NotePill lang={lang} />, m.ui_guide_note_desc({}, locale)],
           [<EventBadge lang={lang} mark="Basketball" />, m.ui_guide_event_pill_desc({}, locale)],
           [<ProgressMark lang={lang} />, m.ui_progress_met({}, locale)],

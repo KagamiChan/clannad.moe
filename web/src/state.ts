@@ -106,6 +106,7 @@ export const progressAtom = atom(
       ? update(latestProgress(get(storedProgress))) : update)
   },
 )
+export const saveHintsAtom = atomWithStorage<boolean>('clannad:saveHints', false, booleanStorage)
 export const spoilerShieldAtom = atomWithStorage<boolean>('clannad:spoilerShield', true, booleanStorage)
 export const sidebarCollapsedAtom = atomWithStorage<boolean>('clannad:sidebarCollapsed', false, booleanStorage)
 

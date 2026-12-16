@@ -1,3 +1,4 @@
+import { activeSavePointForMenu, type ActiveSavePoints } from './save-points'
 import type { CardKind } from './node-schema'
 import { displayKinds } from './presentation'
 import { useCallback, useId, useLayoutEffect, useMemo, useRef, useState } from 'react'
@@ -130,6 +131,7 @@ export function Chart({
   lang,
   embedded = false,
   overlay,
+  savePoints,
 }: {
   data: Section
   attribution: OptionAttribution
@@ -151,6 +153,7 @@ export function Chart({
   lang: Lang
   embedded?: boolean
   overlay?: PathOverlay
+  savePoints?: ActiveSavePoints
 }) {
   const keyboardHintId = useId()
   const [fitMode, setFitMode] = useState<'full' | 'width'>('full')
@@ -200,6 +203,7 @@ export function Chart({
         attribution.pathGroupsByParent.get(node.id) ?? [],
       )
       const actions = [
+        ...(activeSavePointForMenu(savePoints, node.id) ? [m.ui_save_pill({}, { locale: lang })] : []),
         ...(showComment && node.comment
           ? [m.ui_note_short({}, { locale: lang })]
           : []),
@@ -213,7 +217,7 @@ export function Chart({
         actions,
       }
     },
-    [lang, textOf, badgeLabel, jumpLabel, conditionRefLabel, nodeEvents, attribution],
+    [lang, textOf, badgeLabel, jumpLabel, conditionRefLabel, nodeEvents, attribution, savePoints],
   )
 
   const layout = useMemo(() => {
@@ -505,6 +509,7 @@ export function Chart({
               )
               return (
                 <FlowchartNodeCard
+                  savePoint={Boolean(activeSavePointForMenu(savePoints, node.id))}
                   key={node.id}
                   tabIndex={node.id === activeNodeId ? 0 : -1}
                   title={textOf(node)}

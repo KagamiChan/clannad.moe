@@ -1,8 +1,9 @@
+import { createPathPlanner } from '../web/src/path-planner.ts'
 import { readFileSync } from 'node:fs'
-import { AFTER_STORY_CLEAR_FLAGS, FUKO_ENDINGS } from '../web/src/save.ts'
+import { AFTER_STORY_CLEAR_FLAGS, FUKO_ENDINGS, MAX_ORBS, plannerClearKey, setOrbCount } from '../web/src/save.ts'
 import { boundMenus, type MenuTable } from '../web/src/menu-table.ts'
 import type { ChoiceRef, ConditionFormula, NeutralNode, NeutralSection } from '../web/src/types.ts'
-import type { Gate, HistoryGate, PersistentGate, PlannerData, PlannerEdge, PlannerNode, TargetKind } from '../web/src/planner-types.ts'
+import type { Gate, HistoryGate, PersistentGate, PlannerData, PlannerGraph, SavePoint, PlannerEdge, PlannerNode, TargetKind } from '../web/src/planner-types.ts'
 
 type Award = { cardId: string; flag: number; scene: string; line: number }
 type SourceNode = NeutralNode & { unlessChoice?: ChoiceRef | ChoiceRef[]; excludedChoices?: ChoiceRef[]; presentation?: string }
@@ -410,5 +411,60 @@ export function generatePlanner(root = dataRoot): PlannerData {
     }
   }
   for (const node of nodes) if (seenKeys.has(node.id)) node.seen = true
-  return { sections, roots, nodes, targets, questions, clears }
+  const graph = { sections, roots, nodes, targets, questions, clears }
+  return { ...graph, savePoints: deriveSavePoints(graph) }
+}
+
+function deriveSavePoints(graph: PlannerGraph): SavePoint[] {
+  const planner = createPathPlanner(graph)
+  const unlocked = AFTER_STORY_CLEAR_FLAGS.map(plannerClearKey)
+  const splits = new Map<string, Map<string, Set<string>>>()
+  for (const target of graph.targets) {
+    const section = planner.sectionOf(target.id)
+    // Untracked scene variants do not justify a separate route replay.
+    if (target.kind === 'bad' || section.startsWith('public/') ||
+        (target.kind === 'event' && !target.eventKey && section !== 'after-story')) continue
+    const starts = section === 'after-story'
+      ? [unlocked, setOrbCount([...unlocked, plannerClearKey(43)], MAX_ORBS)]
+      : [[]]
+    for (let progress of starts) {
+      let plan = planner.plan(target.id, progress)
+      if (plan.status === 'blocked') {
+        // Supply the planner's own prior-run prerequisites for gated awards.
+        const school: Record<string, string | null> = {}
+        for (const gate of plan.missing) {
+          if (gate.kind === 'history' && gate.school) school[gate.key] = gate.accepts[0]
+          if (gate.kind === 'clear' && gate.matches) progress = [...progress, plannerClearKey(gate.flag)]
+          if (gate.kind === 'progress' && 'minimum' in gate.requirement) {
+            progress = setOrbCount(progress, gate.requirement.minimum)
+          }
+        }
+        plan = planner.plan(target.id, progress, { school })
+      }
+      if (!plan.path.length) throw Error('Missing save-point path for ' + target.id)
+      for (const step of plan.choices) {
+        if (step.kind !== 'critical') continue
+        const choices = splits.get(step.menu) ?? new Map<string, Set<string>>()
+        const ids = choices.get(step.choice) ?? new Set<string>()
+        ids.add(target.id)
+        choices.set(step.choice, ids)
+        splits.set(step.menu, choices)
+      }
+    }
+  }
+
+  const points = new Map<string, SavePoint>()
+  for (const [menu, choices] of splits) {
+    if (choices.size < 2) continue
+    const section = planner.sectionOf(menu)
+    const arms = graph.questions[menu].filter(choice => choices.has(choice))
+      .map(choice => ({ choice, targets: [...choices.get(choice)!].sort() }))
+    const routes = new Set(arms.flatMap(arm => arm.targets.map(planner.sectionOf)))
+    const scope = routes.size > 1 ? 'cross-route' : 'in-route'
+    // Maps preserve traversal order. Identical partitions share a target
+    // path, so its first critical menu is the last safe place to save.
+    const key = JSON.stringify([section, arms.map(arm => arm.targets).sort()])
+    if (!points.has(key)) points.set(key, { menu, section, scope, arms })
+  }
+  return [...points.values()]
 }

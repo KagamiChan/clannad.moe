@@ -11,7 +11,7 @@ import { storyLocale } from './story-locale'
 
 export default { title: 'Guide/FlowchartNodeCard' } satisfies Meta
 
-type State = Pick<FlowchartNodeCardProps, 'visited' | 'met' | 'planner' | 'focused'>
+type State = Pick<FlowchartNodeCardProps, 'savePoint' | 'visited' | 'met' | 'planner' | 'focused'>
 const states: State[] = [
   {}, { visited: true }, { met: true }, { met: true, visited: true },
   { planner: 'path' }, { planner: 'critical' }, { planner: 'trap' }, { focused: true },
@@ -54,7 +54,7 @@ function cards(name: keyof typeof cardStoryExamples): StoryObj {
     })],
     render: (_, { loaded }) => (
       <div className="flex flex-wrap items-start gap-3">
-        {(loaded.examples as Example[]).flatMap(example => (name === 'States' ? states : [{}]).map((state, i) =>
+        {(loaded.examples as Example[]).flatMap(example => (name === 'States' ? states : [{ savePoint: name === 'SavePoints' }]).map((state, i) =>
           <SampleCard key={example.node.id + i} example={example} state={state} />))}
       </div>
     ),
@@ -62,6 +62,7 @@ function cards(name: keyof typeof cardStoryExamples): StoryObj {
 }
 
 export const AllKinds = cards('AllKinds')
+export const SavePoints = cards('SavePoints')
 export const States = cards('States')
 export const BadgesAndActions = cards('BadgesAndActions')
 export const DateExit = cards('DateExit')

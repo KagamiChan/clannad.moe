@@ -26,12 +26,26 @@ Overview of the active components in `clannad-visual-guidebook`. For coding conv
 ### Player path planner
 
 The Guide loads the companion and planner chunk on demand when the player
-opens the Companion drawer or when the Guide mounts with a persisted active
+opens the Companion drawer, enables Save points, or has a persisted active
 target. The Vite plugin derives the graph from the canonical sections and
 menu bindings. Localized labels come from the
 same node index as the Guide. The planner follows section transitions and
 stops at endings. Retry jumps, menu references, and wires that reconnect
 terminated April 20 side stories do not advance the active run.
+
+Golden save points travel in this lazy graph. The generator groups critical
+choices by menu and option for positive endings, Light Orb awards, tracked
+events and AFTER STORY events. It supplies missing prior clears and school
+history, and evaluates AFTER STORY both initially and after a 13-orb True
+Ending clear. Bad endings, common-day outcomes and minor scene variants
+cannot create a split. For identical target partitions in one chapter,
+only the first mandatory menu in traversal order survives.
+
+Save points default off (`clannad:saveHints`). The Guide filters completed
+targets using the planner's completion keys before grouping by route. At
+least two options must remain. Sidebar bookmarks count active menus per
+chapter. The checklist shows the other options at critical steps, using
+the same spoiler-safe labels as the drawer.
 
 A plan replays the guide's earlier choices, including skipped menus and
 explicit exclusions. The analyzer distinguishes the current run from the

@@ -2,6 +2,7 @@ import type { CardKind, SemanticNodeKind } from './node-schema'
 import type { CSSProperties, ReactNode } from 'react'
 import { cva } from 'class-variance-authority'
 import {
+  Bookmark,
   Sparkles,
   RotateCcw,
   ArrowRight,
@@ -60,6 +61,7 @@ export type FlowchartNodeCardProps = {
   planner?: 'path' | 'critical' | 'trap'
   badges?: FlowchartNodeBadge[]
   events?: string[]
+  savePoint?: boolean
   hasComment?: boolean
   sourceLink?: FlowchartNodeJump
   jumps?: FlowchartNodeJump[]
@@ -230,6 +232,16 @@ function CardPill({ tabIndex, className, onClick, accessibleLabel, children }: {
   ) : <span className={classes}>{children}</span>
 }
 
+export function SavePointPill({ lang, checklist }: { lang: Lang; checklist?: boolean }) {
+  const label = (checklist ? m.ui_save_here : m.ui_save_pill)({}, { locale: lang })
+  return (
+    <CardPill className="save-point-pill border-amber-300 bg-amber-100 text-amber-900" accessibleLabel={label}>
+      <Bookmark size={11} aria-hidden />
+      {label}
+    </CardPill>
+  )
+}
+
 export function NotePill({ tabIndex, lang, dark, onComment }: {
   tabIndex?: number
   lang: Lang
@@ -338,6 +350,7 @@ export function FlowchartNodeCard({
   badges = [],
   replay,
   events = [],
+  savePoint,
   hasComment,
   sourceLink,
   jumps = [],
@@ -348,7 +361,7 @@ export function FlowchartNodeCard({
   style,
   data,
 }: FlowchartNodeCardProps) {
-  const hasActions = hasComment || Boolean(sourceLink) || (!dateExit && jumps.length > 0)
+  const hasActions = savePoint || hasComment || Boolean(sourceLink) || (!dateExit && jumps.length > 0)
   const isDarkSurface = kind === 'date' || kind === 'quit'
   const isPositiveEnding = positiveEndingOf(kind, title, positiveEnding)
   return (
@@ -453,6 +466,7 @@ export function FlowchartNodeCard({
       </button>
       {hasActions && (
         <span className="node-actions mt-px flex flex-wrap gap-[5px]">
+          {savePoint && <SavePointPill lang={lang} />}
           {hasComment && (
             <NotePill tabIndex={tabIndex} lang={lang} dark={isDarkSurface} onComment={onComment} />
           )}

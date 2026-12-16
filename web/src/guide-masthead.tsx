@@ -1,12 +1,12 @@
 import { Badge } from '@/components/ui/badge'
 import { useAtom } from 'jotai'
-import { CircleHelp, Shield, ShieldOff, Sparkles } from 'lucide-react'
+import { Bookmark, BookmarkCheck, CircleHelp, Shield, ShieldOff, Sparkles } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
 import { GuideDialog } from './guide-dialog'
 import { m, type Lang } from './i18n'
 import { SearchSpotlight } from './search-spotlight'
-import { spoilerShieldAtom, type Panel } from './state'
+import { saveHintsAtom, spoilerShieldAtom, type Panel } from './state'
 
 export function GuideMasthead({
   lang, panel, switchPanel, searchOpen, onSearchChange, jumpToNode, orbCount, hasOverlay, openCompanion,
@@ -23,6 +23,8 @@ export function GuideMasthead({
 }) {
   const locale = { locale: lang }
   const [spoilerShield, setSpoilerShield] = useAtom(spoilerShieldAtom)
+  const [saveHints, setSaveHints] = useAtom(saveHintsAtom)
+  const SaveIcon = saveHints ? BookmarkCheck : Bookmark
   const guideOpen = panel === 'help'
   const companionOpen = panel === 'companion'
   return (
@@ -59,6 +61,22 @@ export function GuideMasthead({
           <ShieldOff size={15} strokeWidth={2} aria-hidden="true" />
         )}
         <span className="guide-compact:sr-only">{m.ui_spoiler_shield({}, locale)}</span>
+      </Button>
+
+      <Button
+        variant="mast"
+        size="sm"
+        className={cn(
+          'save-hints-btn mast-btn mast-icon-btn guide-compact:w-8 guide-compact:p-0',
+          saveHints && 'border-amber-400 bg-amber-100 text-amber-900 hover:border-amber-500 hover:bg-amber-100 hover:text-amber-950',
+        )}
+        title={m.ui_save_description({}, locale)}
+        aria-pressed={saveHints}
+        aria-label={m.ui_save_points({}, locale)}
+        onClick={() => setSaveHints(old => !old)}
+      >
+        <SaveIcon size={15} strokeWidth={2} aria-hidden />
+        <span className="guide-compact:sr-only">{m.ui_save_points({}, locale)}</span>
       </Button>
 
       <GuideDialog open={guideOpen} onOpenChange={open => switchPanel(open ? 'help' : null)} lang={lang}>

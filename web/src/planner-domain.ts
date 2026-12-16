@@ -1,3 +1,6 @@
+import { activeSavePoints } from './save-points'
+import { isSpoilerMaskedBadge, maskNodeTitle } from './ending-meta'
+import { m, routeLabel, type Lang } from './i18n'
 import { createPathPlanner, type Plan, type RunHistory } from './path-planner'
 import type { PersistentGate, PlannerTarget } from './planner-types'
 import {
@@ -178,4 +181,20 @@ export function routeNotes(plan: Plan) {
     group.push(check)
   }
   return { prior, automatic }
+}
+
+export function savePointsForGuide(
+  progress: ReadonlySet<string>,
+  index: ReadonlyMap<string, { text: string }>,
+  lang: Lang,
+  shield: boolean,
+) {
+  const targets = new Map(plannerTargets.map(target => [target.id, target]))
+  return activeSavePoints(plannerData.savePoints, progress, id => completionKeys(targets.get(id)!),
+    pathPlanner.sectionOf, (id, route) => {
+      const label = route
+        ? isSpoilerMaskedBadge(route, shield) ? m.ui_spoiler_hidden_character({}, { locale: lang }) : routeLabel(lang, route)
+        : index.get(id)!.text
+      return maskNodeTitle(id, label, lang, shield)
+    })
 }
