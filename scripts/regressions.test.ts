@@ -1558,6 +1558,16 @@ test('brand dango mark and favicon stay lineless, flat, and geometrically synced
     assert.doesNotMatch(src, /Gradient|clipPath/i, `${name} must stay flat without gradients or clip paths`)
   }
   const paths = (src: string) => [...src.matchAll(/\bd="([^"]+)"/g)].map(match => match[1])
+  const ellipses = (src: string) =>
+    [...src.matchAll(/<ellipse\s+cx="([^"]+)"\s+cy="([^"]+)"\s+rx="([^"]+)"\s+ry="([^"]+)"/g)].map(m => m.slice(1, 5))
   assert.deepEqual(paths(favicon), paths(dangoBlock))
   assert.equal(paths(favicon).length, 4)
+  assert.deepEqual(ellipses(favicon), ellipses(dangoBlock))
+  assert.equal(ellipses(favicon).length, 2)
+  const sakura = brand.match(/sakura:\s*\{([^}]+)\}/)?.[1] ?? ''
+  const sakuraHexes = [...sakura.matchAll(/#[0-9a-f]{6}/gi)].map(m => m[0].toLowerCase())
+  const faviconDangoHexes = [...favicon.slice(favicon.indexOf('<g ')).matchAll(/fill="(#[0-9a-f]{6})"/gi)]
+    .map(m => m[1].toLowerCase())
+  assert.equal(sakuraHexes.length, 4)
+  assert.deepEqual([...new Set(faviconDangoHexes)], sakuraHexes)
 })
