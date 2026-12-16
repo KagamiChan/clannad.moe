@@ -62,9 +62,9 @@ export function DangoMark({ size = 22, className }: { size?: number; className?:
 }
 
 const dangoColors = {
-  sakura: { fill: '#f5c6d6', blush: '#eb90ad', blushOpacity: 0.6 },
-  sky: { fill: '#bce0f7', blush: '#eb98b4', blushOpacity: 0.45 },
-  cream: { fill: '#f7e2a0', blush: '#eb98b4', blushOpacity: 0.5 },
+  sakura: { fill: '#f6a5c1', shade: '#eb8dae', blush: '#e16591', eye: '#3d2b31' },
+  sky: { fill: '#8ec9ef', shade: '#76b6e2', blush: '#e47da3', eye: '#2c3a48' },
+  cream: { fill: '#f8d672', shade: '#ebc152', blush: '#e47da3', eye: '#46352a' },
 }
 
 export function DangoSvg({
@@ -76,7 +76,7 @@ export function DangoSvg({
   tone?: keyof typeof dangoColors
   facing?: 'right' | 'left'
 }) {
-  const { fill, blush, blushOpacity } = dangoColors[tone]
+  const { fill, shade, blush, eye } = dangoColors[tone]
   return (
     <svg
       id={`dango-${id}`}
@@ -88,15 +88,23 @@ export function DangoSvg({
     >
       <g transform={facing === 'left' ? 'translate(32 0) scale(-1 1)' : undefined}>
         <path
-          d="M15.8 6.6 C8.0 6.6 2 11.4 2 19.2 C2 24.3 6.2 25.8 16 25.8 C25.8 25.8 30 24.3 30 19.2 C30 11.4 23.8 6.6 15.8 6.6 Z"
+          d="M16 6.6 C7.6 6.6 1.8 11.6 1.8 19.2 C1.8 24.6 6.5 26.4 16 26.4 C25.5 26.4 30.2 24.6 30.2 19.2 C30.2 11.6 24.4 6.6 16 6.6 Z"
           fill={fill}
         />
-        <ellipse cx="14.2" cy="18.1" rx="1.9" ry="1.55" fill={blush} opacity={blushOpacity} />
-        <ellipse cx="26.1" cy="17.9" rx="1.65" ry="1.4" fill={blush} opacity={blushOpacity} />
-        <g stroke="#4e3d42" strokeLinecap="round" strokeWidth="1.15">
-          <path d="M18.4 11.4 L19.0 16.0" />
-          <path d="M22.5 11.5 L23.0 15.9" />
-        </g>
+        <path
+          d="M2.08 21.26 C5.2 23.6 10.2 24.5 16 24.5 C21.8 24.5 26.8 23.6 29.92 21.26 C28.79 25.07 24.17 26.4 16 26.4 C7.83 26.4 3.21 25.07 2.08 21.26 Z"
+          fill={shade}
+        />
+        <ellipse cx="12.7" cy="19.3" rx="2.1" ry="1.35" fill={blush} />
+        <ellipse cx="24.9" cy="19.1" rx="1.85" ry="1.25" fill={blush} />
+        <path
+          d="M18.36 13.12 L18.54 16.16 A0.97 0.97 0 0 1 16.59 16.28 L16.41 13.24 A0.97 0.97 0 0 1 18.36 13.12 Z"
+          fill={eye}
+        />
+        <path
+          d="M22.83 13.21 L22.96 16.16 A0.95 0.95 0 0 1 21.07 16.24 L20.94 13.29 A0.95 0.95 0 0 1 22.83 13.21 Z"
+          fill={eye}
+        />
       </g>
     </svg>
   )

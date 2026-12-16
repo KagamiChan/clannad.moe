@@ -1,18 +1,11 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64">
-  <defs>
-    <linearGradient id="spring" x1="20%" y1="0%" x2="80%" y2="100%">
-      <stop offset="0%" stop-color="#e3f2fd" />
-      <stop offset="100%" stop-color="#fff6dd" />
-    </linearGradient>
-  </defs>
-  <rect width="64" height="64" rx="15" fill="url(#spring)" />
-  <g transform="translate(32 32) scale(1.69) translate(-16 -16.2)">
-    <path d="M15.8 6.6 C8.0 6.6 2 11.4 2 19.2 C2 24.3 6.2 25.8 16 25.8 C25.8 25.8 30 24.3 30 19.2 C30 11.4 23.8 6.6 15.8 6.6 Z" fill="#f5c6d6" />
-    <ellipse cx="14.2" cy="18.1" rx="1.9" ry="1.55" fill="#eb90ad" opacity="0.6" />
-    <ellipse cx="26.1" cy="17.9" rx="1.65" ry="1.4" fill="#eb90ad" opacity="0.6" />
-    <g stroke="#4e3d42" stroke-linecap="round" stroke-width="1.15">
-      <path d="M18.4 11.4 L19.0 16.0" />
-      <path d="M22.5 11.5 L23.0 15.9" />
-    </g>
+  <rect width="64" height="64" rx="15" fill="#e2f2fe" />
+  <g transform="translate(32 32) scale(1.69) translate(-16 -16.5)">
+    <path d="M16 6.6 C7.6 6.6 1.8 11.6 1.8 19.2 C1.8 24.6 6.5 26.4 16 26.4 C25.5 26.4 30.2 24.6 30.2 19.2 C30.2 11.6 24.4 6.6 16 6.6 Z" fill="#f6a5c1" />
+    <path d="M2.08 21.26 C5.2 23.6 10.2 24.5 16 24.5 C21.8 24.5 26.8 23.6 29.92 21.26 C28.79 25.07 24.17 26.4 16 26.4 C7.83 26.4 3.21 25.07 2.08 21.26 Z" fill="#eb8dae" />
+    <ellipse cx="12.7" cy="19.3" rx="2.1" ry="1.35" fill="#e16591" />
+    <ellipse cx="24.9" cy="19.1" rx="1.85" ry="1.25" fill="#e16591" />
+    <path d="M18.36 13.12 L18.54 16.16 A0.97 0.97 0 0 1 16.59 16.28 L16.41 13.24 A0.97 0.97 0 0 1 18.36 13.12 Z" fill="#3d2b31" />
+    <path d="M22.83 13.21 L22.96 16.16 A0.95 0.95 0 0 1 21.07 16.24 L20.94 13.29 A0.95 0.95 0 0 1 22.83 13.21 Z" fill="#3d2b31" />
   </g>
 </svg>

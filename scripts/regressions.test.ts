@@ -1548,3 +1548,16 @@ test('every skipped condition branch has verified incoming paths', () => {
   cause.expr.items = []
   assert.equal(schemas.skipCauses.safeParse(data).success, false)
 })
+
+test('brand dango mark and favicon stay lineless, flat, and geometrically synced', () => {
+  const favicon = fs.readFileSync('web/public/favicon.svg', 'utf8')
+  const brand = fs.readFileSync('web/src/brand.tsx', 'utf8')
+  const dangoBlock = brand.slice(brand.indexOf('export function DangoSvg'))
+  for (const [name, src] of [['favicon.svg', favicon], ['DangoSvg', dangoBlock]]) {
+    assert.doesNotMatch(src, /\bstroke\b|stroke-/i, `${name} must stay lineless`)
+    assert.doesNotMatch(src, /Gradient|clipPath/i, `${name} must stay flat without gradients or clip paths`)
+  }
+  const paths = (src: string) => [...src.matchAll(/\bd="([^"]+)"/g)].map(match => match[1])
+  assert.deepEqual(paths(favicon), paths(dangoBlock))
+  assert.equal(paths(favicon).length, 4)
+})
