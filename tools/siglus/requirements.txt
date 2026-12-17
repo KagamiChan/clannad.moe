@@ -1,0 +1,4 @@
+capstone==5.0.7
+orjson==3.11.7
+pefile==2024.8.26
+ziglang==0.14.1

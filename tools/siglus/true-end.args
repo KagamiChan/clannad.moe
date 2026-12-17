@@ -1,0 +1,15 @@
+# Start once with a fresh profile. Each new run begins on the live title screen.
+--title 1 --guide misae_0140 --expect ach_misae
+--title 1 --guide tomoyo_0930+tomoyo_0950 --expect ach_tomoyo
+--title 1 --guide yukine_0620 --expect ach_yukine
+--title 1 --guide fujibayashi_0680 --expect ach_kyou
+--title 1 --guide kappei_0270 --expect ach_kappei
+--title 1 --guide sunohara_0560 --expect ach_mei
+--title 1 --guide kotomi_0950 --expect ach_kotomi
+--title 1 --guide nagisa_1710 --expect ach_koumura
+--title 1 --guide fuuko_1860 --expect ach_fuko
+--title 1 --guide apr20_0220+nagisa_1330+nagisa_2010 --expect ach_nagisa+G:55=1
+--title 3 --guide after_story_1860 --expect G:35=1+G:11=1
+--title 3 --guide after_story_0590 --expect ach_all_lights+G:7=1
+--title 3 --guide after_story_1740 --expect ach_true_end+G:43=1
+--watch F:613 --watch G:55 --watch G:62 --watch G:11 --watch G:7 --watch G:43
