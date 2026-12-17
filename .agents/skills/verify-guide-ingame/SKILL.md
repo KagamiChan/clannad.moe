@@ -9,6 +9,24 @@ Use `tools/siglus/` to run the Steam Chinese edition of CLANNAD (build 6751983) 
 
 The Lean/BDD formal verifier already checks bytecode reachability. Use this runner to audit **the walkthrough's understanding of the game and player flow**: what menus, prompts, disabled options, loops, dialogs, movies, flags, Light Orbs, and endings a real player actually encounters when following the website's text view and flowchart view.
 
+## Guardrails (Required)
+
+1. **Read the website first, then run the engine**: Before executing anything, read the target chapter's canonical data (`data/sections/*.json`), localized text/notes (`data/locales/zh/sections/*.json` and `en`/`ja` if relevant), condition cards, and save-point recommendations. List concrete claims and hypotheses to test. Do not repeat exhaustive reachability checks already covered by Lean.
+2. **Reuse snapshots and in-session checkpoints—never restart from April 14 for every branch**:
+   - For multi-branch, condition-card, or save-point checks within a route, save a reusable entry/fork snapshot once (`--save-state out/native-probe/snapshots/<route>-<point>.sigsnap`) or use `save` / `restore` / `drop` in `--interactive --flow`.
+   - Note that `--guide` plans a full run from the title screen; when resuming from a mid-route `.sigsnap`, feed the remaining steps via `--interactive --flow` (option numbers, exact labels, or piped slices of `guide.ts` output).
+   - For **any** After Story audit, always reuse (or capture once) `out/native-probe/snapshots/after-school.sigsnap`. Never replay 10 School Life runs per After Story check.
+   - Parallel audits are safe: `probe.py` isolates each run. Give each worker distinct snapshot filenames under `out/native-probe/snapshots/<route>-*.sigsnap`.
+3. **No custom batch frameworks**: Use the existing `tools/siglus/probe.py` CLI (`--flow`, `--interactive`, `--save-state`, `--load-state`, and `--reference` / `--compare` on Windows for final arbitration). Do not build new SQLite crawlers, batch runners, or exhaustive tree walkers.
+4. **Filter out documented simplifications**: Before reporting a discrepancy, check the node's comments, aside notes, and condition cards. Deliberate flowchart simplifications that are already accurately explained in prose (e.g. Misae's 3-question quiz or shrinking retry menus with explicit notes) are **not** guide bugs.
+
+## Audit Playbook
+
+1. **Scope & baseline**: Pick one focused unit (one route or date span), read its text view + flowchart data/notes, and list concrete claims to verify.
+2. **Anchor snapshot**: Capture or reuse a `.sigsnap` immediately before the target unit's entry or first decision point.
+3. **Mainline & counterfactual pass**: Run the mainline with `--flow` and compare against both text view and flowchart view; then test both arms of every condition card, note, loop, and recommended save point using `save`/`restore` or `--load-state`.
+4. **Arbitrate & report**: If engine behavior looks surprising on Windows, confirm with `--reference` or `--compare`. Classify findings from the player's perspective with minimal snapshot-based reproducer commands.
+
 ## 1. Check the Local Runner and Game Path
 
 Ask for or locate the local CLANNAD installation directory (`$game`, containing `SiglusEngine_Steam.exe`, `SceneZH.pck`, `GameexeZH.dat`, and `dat/NotoSansMonoCJKsc-Regular.otf`).
@@ -48,7 +66,7 @@ python -B tools/siglus/probe.py "$game" --reference --guide misae_0140 --expect 
 python -B tools/siglus/probe.py "$game" --compare --guide misae_0140 --expect ach_misae --flow
 ```
 
-Add `--watch BANK:INDEX` (e.g. `--watch F:128`) whenever a condition card or note mentions a specific flag outside the default progression set.
+Add `--watch BANK:INDEX` (e.g. `--watch F:128`) whenever a condition card or note mentions a specific flag outside the default progression set (`--flow` retains default progression/Light Orb watches automatically).
 
 ## 3. Test Save-Points, What-If Branches, and After Story Quickly
 
@@ -74,13 +92,13 @@ Do not replay 10 School Life runs every time you audit After Story. Capture a ve
 
 ```sh
 # Record once after 10 real School Life playthroughs
-python -B tools/siglus/probe.py "$game" '@tools/siglus/school.args' --save-state out/native-probe/after-school.sigsnap --summary
+python -B tools/siglus/probe.py "$game" '@tools/siglus/school.args' --save-state out/native-probe/snapshots/after-school.sigsnap --summary
 
 # Audit any After Story target or branch directly from that saved title (entry 3 = After Story)
-python -B tools/siglus/probe.py "$game" --load-state out/native-probe/after-school.sigsnap --title 3 --guide after_story_1860 --flow
+python -B tools/siglus/probe.py "$game" --load-state out/native-probe/snapshots/after-school.sigsnap --title 3 --guide after_story_1860 --flow
 ```
 
-You can also save a snapshot at any mid-route menu (`probe.py "$game" 1 2 ... --save-state out/native-probe/fork.sigsnap`) and resume with `--load-state`. Snapshots are SHA-256 integrity-checked and preserve real play history only; never fabricate progress to claim reachability.
+You can also save a snapshot at any mid-route menu (`probe.py "$game" 1 2 ... --save-state out/native-probe/snapshots/fork.sigsnap`) and resume with `--load-state`. Snapshots are SHA-256 integrity-checked and preserve real play history only; never fabricate progress to claim reachability.
 
 ## 4. Audit Checklist: Text View & Flowchart View vs. Live Game
 

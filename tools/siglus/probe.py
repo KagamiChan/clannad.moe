@@ -702,6 +702,13 @@ class Driver:
                 self.emit("movie", detail=line)
             elif line.startswith("return-"):
                 self.emit("return", detail=line)
+                if line.startswith("return-timeout"):
+                    if self.args.interactive and self.saved_stack:
+                        self.checkpoint("restore")
+                        location = self.show_menu()
+                        self.interactive(location)
+                    else:
+                        raise SessionError(f"Timed return failed: {line}")
             elif not line.startswith("title-click "):
                 raise SessionError(f"Unexpected event {line!r}")
         if not self.closed or not self.terminal:
@@ -747,9 +754,10 @@ def launch(args, emit):
     plays = read_plays(args)
     witnessed = bool(args.record_reference or args.check_reference)
     explicit_watch = list(args.watch)
-    watch = list(args.watch)
-    if args.flow and not watch and not witnessed:
-        watch.extend(FLOW_WATCH)
+    watch = list(FLOW_WATCH) if (args.flow and not witnessed) else []
+    for key in explicit_watch:
+        if key not in watch:
+            watch.append(key)
     assertion_watch = []
     for play in plays:
         for _, assertion in assertions(play):

@@ -503,6 +503,56 @@ class FlowAndSnapshotTests(unittest.TestCase):
             self.assertTrue(kwargs["scene_names"])
             self.assertTrue(kwargs["checkpoints"])
 
+    def test_interactive_timed_return_timeout_restores_checkpoint_without_deadlock(self):
+        stream = [
+            *START, *MENU,
+            "checkpoint save depth=1 frame=1",
+            "return-timeout scene=23 line=60 pc=9",
+            "checkpoint restore depth=1 frame=1",
+            *END,
+        ]
+        sent = []
+        args = SimpleNamespace(guide=False, compare=False, dispatch=False, trace=False,
+                               interactive=True, flow=True, checkpoints=True)
+        with patch("builtins.input", side_effect=["save", "1@4", "2"]), redirect_stdout(StringIO()):
+            result = drive(iter(stream), sent.append, [Play("manual", [], expect="ach_example")], args, Emitter(json=True))
+        self.assertEqual(result["status"], "verified")
+        self.assertEqual(sent, [1, "save", "1@4", "restore", 2, None])
+
+    def test_flow_keeps_default_watches_when_explicit_watch_is_passed(self):
+        captured = []
+
+        class FakeProc:
+            def __init__(self, lines):
+                self.stdout = iter(lines)
+                self.stdin = StringIO()
+
+            def wait(self, timeout=None):
+                return 0
+
+        @contextmanager
+        def fake_engine(*args, **kwargs):
+            captured.append(kwargs["watch"])
+            yield FakeProc([f"{row}\n" for row in [*START, *MENU, "awaiting choice"]])
+
+        with TemporaryDirectory() as root_dir:
+            args = SimpleNamespace(
+                game=Path(root_dir), choices=[], title=None, guide=None, expect=None,
+                interactive=False, prompt=False, flow=True, checkpoints=False,
+                save_state=None, load_state=None, summary=False, json=False,
+                instructions=None, watch=["F:128", "G:0"], dispatch=False, trace=False, epoch=1,
+                media_check=False, reference=False, compare=False,
+                record_reference=None, check_reference=None,
+            )
+            with patch.object(probe, "check_assets"), \
+                    patch.object(probe, "engine", side_effect=fake_engine), \
+                    redirect_stdout(StringIO()):
+                probe.launch(args, Emitter())
+        self.assertEqual(len(captured), 1)
+        self.assertIn("G:0", captured[0])
+        self.assertIn("F:128", captured[0])
+        self.assertEqual(captured[0].count("G:0"), 1)
+
 
 if __name__ == "__main__":
     unittest.main()
