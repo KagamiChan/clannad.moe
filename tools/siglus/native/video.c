@@ -17,15 +17,30 @@ typedef struct {
     U32 clear_value, cleared, drawn, zero_pending;
 } Resource;
 // D3DX records a subset of device properties, captures the live values
-// of exactly those properties, then restores them after a pass.
-typedef struct { U32 *slot; U32 value,reference; } Change;
+// of exactly those properties, then restores them after a pass. Store
+// offsets into VideoState rather than host pointers so snapshots stay
+// valid across processes and ASLR.
+typedef struct { U32 slot,value,reference; } Change;
+typedef struct {
+    U32 textures[16],pixel_shader,vertex_shader,stream,stride,offset,indices,fvf;
+    U32 uniforms[2][256][4];
+    U32 render_states[256],stage_states[8][64],sampler_states[16][32];
+} VideoState;
 static U32 recording;
 static U32 tables[9],backbuffer,device_id,driver,parameters[4];
 static U32 target,depth;
 static bool in_scene;
-static U32 textures[16],pixel_shader,vertex_shader,stream,stride,offset,indices,fvf;
-static U32 uniforms[2][256][4];
-static U32 render_states[256],stage_states[8][64],sampler_states[16][32];
+static VideoState vs;
+static U32 state_offset(U32 *slot) {
+    U8 *base=(U8 *)&vs, *p=(U8 *)slot;
+    if (p<base || p>=base+sizeof(vs) || ((size_t)(p-base)%sizeof(U32)))
+        fail(0,"Invalid video state slot");
+    return (U32)(p-base);
+}
+static U32 *state_slot(U32 off) {
+    if (off>=sizeof(vs) || (off%sizeof(U32))) fail(off,"Invalid video state offset");
+    return (U32 *)((U8 *)&vs+off);
+}
 static U32 rv(U32 kind) {
     if (!tables[kind]) {
         U32 t=tables[kind]=allocate(128*4,true);
@@ -68,7 +83,7 @@ static void set_value(U32 *slot,U32 value,bool reference) {
             rec->buffer=resize(rec->buffer,rec->stride,false);
         }
         Change *op=address(rec->buffer+rec->bytes,sizeof(Change));
-        *op=(Change){.slot=slot,.reference=reference};
+        *op=(Change){.slot=state_offset(slot),.reference=reference};
         rec->bytes+=sizeof(Change);
         slot=&op->value;
     }
@@ -147,16 +162,12 @@ static void swap_chain(U32 params) {
     if (backbuffer) drop(backbuffer);
     bind_resource(&target,0);
     bind_resource(&depth,0);
-    for (int i=0;i<16;++i) bind_resource(&textures[i],0);
-    bind_resource(&vertex_shader,0);
-    bind_resource(&pixel_shader,0);
-    bind_resource(&stream,0);
-    bind_resource(&indices,0);
-    memset(uniforms,0,sizeof(uniforms));
-    memset(render_states,0,sizeof(render_states));
-    memset(stage_states,0,sizeof(stage_states));
-    memset(sampler_states,0,sizeof(sampler_states));
-    stride=offset=fvf=0;
+    for (int i=0;i<16;++i) bind_resource(&vs.textures[i],0);
+    bind_resource(&vs.vertex_shader,0);
+    bind_resource(&vs.pixel_shader,0);
+    bind_resource(&vs.stream,0);
+    bind_resource(&vs.indices,0);
+    memset(&vs,0,sizeof(vs));
     U32 w=D(params),h=D(params+4);
     backbuffer=picture(SURFACE,w,h,D(params+8),1,0);
     bind_resource(&target,backbuffer);
@@ -318,10 +329,10 @@ void video(Abi *r,U32 va) {
             memcpy(address(a,24),address(o->buffer,24),24); OUT(0,2);
         case METHOD(DEVICE,57):
             if (a>=256) fail(a,"Render state out of range");
-            set_value(&render_states[a],b,false); OUT(0,3);
+            set_value(&vs.render_states[a],b,false); OUT(0,3);
         case METHOD(DEVICE,58):
             if (a>=256) fail(a,"Render state out of range");
-            D(b)=render_states[a]; OUT(0,3);
+            D(b)=vs.render_states[a]; OUT(0,3);
         case METHOD(DEVICE,60):
             if (recording) OUT(0x8876086cu,1);
             recording=rv(STATE_BLOCK);
@@ -335,41 +346,46 @@ void video(Abi *r,U32 va) {
         case METHOD(STATE_BLOCK,5):
             for (U32 i=0;i<o->bytes;i+=sizeof(Change)) {
                 Change *op=address(o->buffer+i,sizeof(Change));
-                if (va==METHOD(STATE_BLOCK,4)) set_value(&op->value,*op->slot,op->reference);
-                else set_value(op->slot,op->value,op->reference);
+                U32 *slot=state_slot(op->slot);
+                if (va==METHOD(STATE_BLOCK,4)) {
+                    if (op->reference) bind_resource(&op->value,*slot);
+                    else op->value=*slot;
+                } else {
+                    set_value(slot,op->value,op->reference);
+                }
             }
             OUT(0,1);
         case METHOD(DEVICE,64):
             if (a>=16) fail(a,"Texture slot");
-            if (textures[a]) ++object(textures[a])->refs;
-            D(b)=textures[a]; OUT(0,3);
+            if (vs.textures[a]) ++object(vs.textures[a])->refs;
+            D(b)=vs.textures[a]; OUT(0,3);
         case METHOD(DEVICE,65):
             if (a>=16) fail(a,"Texture slot");
-            set_value(textures+a,b,true); OUT(0,3);
+            set_value(vs.textures+a,b,true); OUT(0,3);
         case METHOD(DEVICE,66):
             if (a>=8 || b>=64) fail(a,"Texture state out of range");
-            D(c)=stage_states[a][b]; OUT(0,4);
+            D(c)=vs.stage_states[a][b]; OUT(0,4);
         case METHOD(DEVICE,67):
             if (a>=8 || b>=64) fail(a,"Texture state out of range");
-            set_value(&stage_states[a][b],c,false); OUT(0,4);
+            set_value(&vs.stage_states[a][b],c,false); OUT(0,4);
         case METHOD(DEVICE,68):
             if (a>=16 || b>=32) fail(a,"Sampler state out of range");
-            D(c)=sampler_states[a][b]; OUT(0,4);
+            D(c)=vs.sampler_states[a][b]; OUT(0,4);
         case METHOD(DEVICE,69):
             if (a>=16 || b>=32) fail(a,"Sampler state out of range");
-            set_value(&sampler_states[a][b],c,false); OUT(0,4);
+            set_value(&vs.sampler_states[a][b],c,false); OUT(0,4);
         case METHOD(DEVICE,82):
-            if (!stream || !indices || !target || !stride || offset>=object(stream)->bytes)
+            if (!vs.stream || !vs.indices || !target || !vs.stride || vs.offset>=object(vs.stream)->bytes)
                 fail(va,"Missing indexed draw state");
             backing(object(target))->drawn=1;
             OUT(0,7);
-        case METHOD(DEVICE,89): set_value(&fvf,a,false); OUT(0,2);
-        case METHOD(DEVICE,90): D(a)=fvf; OUT(0,2);
-        case METHOD(DEVICE,92): set_value(&vertex_shader,a,true); OUT(0,2);
-        case METHOD(DEVICE,107): set_value(&pixel_shader,a,true); OUT(0,2);
+        case METHOD(DEVICE,89): set_value(&vs.fvf,a,false); OUT(0,2);
+        case METHOD(DEVICE,90): D(a)=vs.fvf; OUT(0,2);
+        case METHOD(DEVICE,92): set_value(&vs.vertex_shader,a,true); OUT(0,2);
+        case METHOD(DEVICE,107): set_value(&vs.pixel_shader,a,true); OUT(0,2);
         case METHOD(DEVICE,93):
         case METHOD(DEVICE,108): {
-            U32 shader=va==METHOD(DEVICE,93)?vertex_shader:pixel_shader;
+            U32 shader=va==METHOD(DEVICE,93)?vs.vertex_shader:vs.pixel_shader;
             if (shader) ++object(shader)->refs;
             D(a)=shader;
             OUT(0,2);
@@ -379,7 +395,7 @@ void video(Abi *r,U32 va) {
         case METHOD(DEVICE,109):
         case METHOD(DEVICE,110): {
             if (a>=256 || c>256-a) fail(va,"Shader constant bounds");
-            U32 *slot=uniforms[va>=METHOD(DEVICE,109)][a];
+            U32 *slot=vs.uniforms[va>=METHOD(DEVICE,109)][a];
             if (va==METHOD(DEVICE,94) || va==METHOD(DEVICE,109)) {
                 for(U32 i=0;i<c*4;i++) set_value(&slot[i],D(b+4*i),false);
             }
@@ -388,10 +404,10 @@ void video(Abi *r,U32 va) {
         }
         case METHOD(DEVICE,100):
             if (a) fail(a,"Unexpected stream index");
-            set_value(&stream,b,true); set_value(&offset,c,false); set_value(&stride,d,false);
+            set_value(&vs.stream,b,true); set_value(&vs.offset,c,false); set_value(&vs.stride,d,false);
             OUT(0,5);
         case METHOD(DEVICE,104):
-            set_value(&indices,a,true); OUT(0,2);
+            set_value(&vs.indices,a,true); OUT(0,2);
         case METHOD(DEVICE,91):
         case METHOD(DEVICE,106): {
             U32 end=a+4;
@@ -463,16 +479,5 @@ void checkpoint_video(Checkpoint *p) {
     PRESERVE(p,target);
     PRESERVE(p,depth);
     PRESERVE(p,in_scene);
-    PRESERVE(p,textures);
-    PRESERVE(p,pixel_shader);
-    PRESERVE(p,vertex_shader);
-    PRESERVE(p,stream);
-    PRESERVE(p,stride);
-    PRESERVE(p,offset);
-    PRESERVE(p,indices);
-    PRESERVE(p,fvf);
-    PRESERVE(p,uniforms);
-    PRESERVE(p,render_states);
-    PRESERVE(p,stage_states);
-    PRESERVE(p,sampler_states);
+    PRESERVE(p,vs);
 }

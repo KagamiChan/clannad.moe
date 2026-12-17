@@ -29,9 +29,23 @@ python -B tools/siglus/build.py "$game" --reference --fetch-freetype
 
 ```sh
 python -B tools/siglus/probe.py "$game" --guide misae_0140 --expect ach_misae --summary
+python -B tools/siglus/probe.py "$game" --guide misae_0140 --expect ach_misae --flow
 python -B tools/siglus/probe.py "$game" '@tools/siglus/school.args' --summary
 python -B tools/siglus/probe.py "$game" '@tools/siglus/true-end.args' --summary
 python -B tools/siglus/probe.py "$game" '@tools/siglus/refusal.args' --summary
+```
+
+Use `--flow` (optionally with `--json`) for a concise walkthrough audit stream
+(scene names, live prompts, menus, picks, progression variable changes, and
+outcomes). In `--interactive` mode, type `save`, `restore`, `drop`, or
+`save-file PATH` at any menu to branch without restarting from frame zero.
+
+For After Story or late-game audits, save a reusable native snapshot once and
+resume from it in subsequent runs:
+
+```sh
+python -B tools/siglus/probe.py "$game" '@tools/siglus/school.args' --save-state out/native-probe/after-school.sigsnap --summary
+python -B tools/siglus/probe.py "$game" --load-state out/native-probe/after-school.sigsnap --title 3 --guide after_story_1860 --flow
 ```
 
 On Windows, prepare plans, record both hosts in a journal, then evaluate

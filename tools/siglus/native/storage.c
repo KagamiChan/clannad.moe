@@ -193,6 +193,9 @@ void checkpoint_storage(Checkpoint *p) {
     PRESERVE(p,frontier);
     PRESERVE(p,tail);
     PRESERVE(p,peak);
+#ifdef _WIN32
+    if (p->restoring) commit_through(peak);
+#endif
     // Include both stacks, the original image and all heap bytes ever
     // exposed to the engine, including free blocks and allocator metadata.
     preserve(p,storage,peak);

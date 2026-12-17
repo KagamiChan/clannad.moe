@@ -13,6 +13,7 @@ static U8 read8(U32 p) { return B(p); }
 static void option_text(U32 p, char *out, U32 size) { text(string_data(p),out,size); }
 static U32 random_state(void) { return D(0x10414); }
 static U32 active_menu(void *context) { return CALL((Abi *)context,0x64da40,0); }
+#define SIGLUS_PERSISTENT_SNAPSHOT 1
 #include "../session.h"
 
 enum { WINDOW=0x100, DEFAULT_TEB=0x20000 };
@@ -136,7 +137,19 @@ int run_engine(Abi *r) {
     Session session={.trace=getenv("SIGLUS_TRACE")!=NULL,.prompt=getenv("SIGLUS_PROMPT")!=NULL};
     session.clock_units=1000;
     session.checkpoints=getenv("SIGLUS_CHECKPOINTS")!=NULL;
-    for (U32 step=0;step<FRAME_LIMIT;++step) {
+    U32 start_step=0;
+    const char *load_path=getenv("SIGLUS_LOAD_STATE");
+    if (load_path && *load_path) {
+        int trace=session.trace, prompt=session.prompt, checkpoints=session.checkpoints;
+        load_state_file(load_path,&session,r);
+        session.trace=trace;
+        session.prompt=prompt;
+        session.checkpoints=checkpoints;
+        if (!emit_restored_boundary(&session,r)) return 0;
+        start_step=session.step+1;
+        if (session.click==session.step+2) position_cursor(session.x,session.y);
+    }
+    for (U32 step=start_step;step<FRAME_LIMIT;++step) {
         inspect_frame=step;
         U32 target=session.now=(U32)(session.clock_units/60);
         advance_to(target);

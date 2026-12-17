@@ -338,5 +338,102 @@ class ReferenceTests(unittest.TestCase):
                 reference_header(BytesIO(data), None, False)
 
 
+class FlowAndSnapshotTests(unittest.TestCase):
+    def test_flow_mode_emits_concise_audit_events_with_scene_names_and_variable_diffs(self):
+        stream = [
+            "scene-name 15 _system_title",
+            "scene-name 23 seen0414",
+            "scene-name 16 seen0415",
+            "variable frame=0 scene=15 line=1 pc=0 bank=G index=0 value=0",
+            "frame=0 scene=15 line=1 pc=0 calls=1 state=1 ctrl=1 wipe=-1",
+            "title step=1 state=1 pc=0 active=-1 count=1 0(896,410,1120,456)",
+            "title-ready",
+            "frame=2 scene=23 line=10 pc=5 calls=1 state=1 ctrl=1 wipe=-1",
+            "frame=3 scene=23 line=12 pc=8 calls=1 state=1 ctrl=1 wipe=-1",
+            "prompt scene=23 line=53 messageScene=23 serial=100 What should I do?",
+            *MENU,
+            "choose 1 at 100,200",
+            "frame=4 scene=16 line=1 pc=0 calls=1 state=1 ctrl=1 wipe=-1",
+            "variable frame=5 scene=16 line=4 pc=3 bank=G index=0 value=1",
+            *END,
+        ]
+        output = StringIO()
+        sent = []
+        args = SimpleNamespace(guide=True, compare=False, dispatch=False, trace=False,
+                               interactive=False, flow=True)
+        with patch("probe.OUTPUT_JSON", True), redirect_stdout(output):
+            result = drive(iter(stream), sent.append, [FULL], args)
+        self.assertEqual(result["status"], "verified")
+        self.assertEqual(sent, [1, 1, None])
+        rows = [json.loads(row) for row in output.getvalue().splitlines()]
+        kinds = [r["event"] for r in rows]
+        self.assertNotIn("frame", kinds)
+        self.assertNotIn("choose", kinds)
+        self.assertNotIn("prompt", kinds)
+        menus = [r for r in rows if r["event"] == "menu"]
+        self.assertEqual(len(menus), 1)
+        self.assertEqual(menus[0]["sceneName"], "seen0414")
+        self.assertEqual(menus[0]["prompt"], "What should I do?")
+        picks = [r for r in rows if r["event"] == "pick"]
+        self.assertEqual(picks[0], dict(event="pick", step=1, index=1, text="First", choice="example"))
+        changes = [r for r in rows if r["event"] == "variable"]
+        self.assertEqual(len(changes), 1)
+        self.assertEqual((changes[0]["previous"], changes[0]["value"], changes[0]["sceneName"]), (0, 1, "seen0415"))
+        scenes = [r["sceneName"] for r in rows if r["event"] == "scene"]
+        self.assertEqual(scenes, ["_system_title", "seen0414", "seen0415", "_system_title"])
+
+    def test_interactive_save_restore_drop_and_negative_controls(self):
+        stream = [
+            *START,
+            *MENU,
+            "checkpoint save depth=1 frame=1",
+            "achievement-request scene=16 line=5 pc=9 key=ach_branch_a",
+            "menu scene=24 line=99 pc=12 count=2",
+            "option 1 enabled=1 BranchA1",
+            "option 2 enabled=1 BranchA2",
+            "checkpoint restore depth=1 frame=1",
+            "checkpoint drop depth=0 frame=1",
+            *END,
+        ]
+        sent = []
+        output = StringIO()
+        args = SimpleNamespace(guide=False, compare=False, dispatch=False, trace=False,
+                               interactive=True, flow=True, checkpoints=True)
+        with patch("builtins.input", side_effect=["save", "1", "restore", "drop", "2"]), \
+                patch("probe.OUTPUT_JSON", True), redirect_stdout(output):
+            result = drive(iter(stream), sent.append, [Play("manual", [], expect="ach_example")], args)
+        self.assertEqual(result["status"], "verified")
+        self.assertEqual(sent, [1, "save", 1, "restore", "drop", 2, None])
+        routes = [json.loads(r) for r in output.getvalue().splitlines() if '"event": "route"' in r]
+        self.assertEqual(routes[0]["requests"], ["ach_example"])
+        # Restore without an active checkpoint must fail.
+        args_bad = SimpleNamespace(guide=False, compare=False, dispatch=False, trace=False,
+                                   interactive=True, checkpoints=True)
+        with patch("builtins.input", side_effect=["restore"]), redirect_stdout(StringIO()), \
+                self.assertRaisesRegex(SessionError, "No active checkpoint"):
+            drive(iter(START + MENU), lambda _: None, [Play("manual", [])], args_bad)
+
+    def test_save_state_and_load_state_from_menu(self):
+        with TemporaryDirectory() as root:
+            snap = Path(root) / "mid.sigsnap"
+            sent = []
+            args_save = SimpleNamespace(guide=False, compare=False, dispatch=False, trace=False,
+                                        interactive=False, save_state=snap)
+            stream_save = [*START, *MENU, "checkpoint save-file depth=0 frame=1", "awaiting choice"]
+            with redirect_stdout(StringIO()):
+                res = drive(iter(stream_save), sent.append, [Play("manual", [])], args_save)
+            self.assertEqual(res["status"], "awaiting-choice")
+            self.assertEqual(sent, [1, f"save-file {snap.resolve()}", None])
+            # Loading a snapshot saved at a menu resumes without a preceding title-ready.
+            sent_load = []
+            args_load = SimpleNamespace(guide=False, compare=False, dispatch=False, trace=False,
+                                        interactive=False, load_state=snap)
+            stream_load = [*MENU, *END]
+            with redirect_stdout(StringIO()):
+                res2 = drive(iter(stream_load), sent_load.append, [Play("manual", [2], expect="ach_example")], args_load)
+            self.assertEqual(res2["status"], "verified")
+            self.assertEqual(sent_load, [2, None])
+
+
 if __name__ == "__main__":
     unittest.main()

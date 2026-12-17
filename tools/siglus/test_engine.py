@@ -266,6 +266,37 @@ class EngineTests(unittest.TestCase):
                                     "checkpoint restore depth=1 frame=0", *playback,
                                     "checkpoint drop depth=0 frame=0"])
 
+    def test_persistent_native_snapshot_matches_continuous_run_and_rejects_corruption(self):
+        check_assets(GAME)
+        with tempfile.TemporaryDirectory(dir=OUT) as directory:
+            snap = Path(directory) / "menu2.sigsnap"
+            # Continuous run across two menus with fixed epoch and dispatch tracing.
+            full = self.launch("--epoch", "1797420000", "--dispatch", "1", "2")
+            self.assertEqual(full[-1]["status"], "awaiting-choice")
+            self.assertEqual(full[-1]["inputs"], 2)
+            # Save a persistent disk snapshot at the first menu, exit, then resume in a fresh process.
+            saved = self.launch("--epoch", "1797420000", "--save-state", str(snap))
+            self.assertEqual(saved[-1]["status"], "awaiting-choice")
+            self.assertTrue(snap.is_file() and snap.stat().st_size > 1024)
+            resumed = self.launch("--load-state", str(snap), "--dispatch", "1", "2")
+            self.assertEqual(resumed[-1]["status"], "awaiting-choice")
+            self.assertEqual(resumed[-1]["lastFrame"], full[-1]["lastFrame"])
+            # Compare every traced frame after the saved boundary bit-for-bit.
+            saved_frame = saved[-1]["lastFrame"]
+            full_tail = [row for row in full if row.get("event") == "frame" and row["frame"] > saved_frame]
+            resumed_tail = [row for row in resumed if row.get("event") == "frame"]
+            self.assertTrue(full_tail)
+            self.assertEqual(resumed_tail, full_tail)
+            # Negative control: corrupting a single byte in the snapshot must fail integrity check.
+            corrupt = bytearray(snap.read_bytes())
+            corrupt[len(corrupt) // 2] ^= 0xff
+            snap.write_bytes(corrupt)
+            bad = subprocess.run(
+                [sys.executable, "-B", HERE / "probe.py", GAME, "--load-state", str(snap), "--json"],
+                capture_output=True, text=True, encoding="utf-8",
+            )
+            self.assertNotEqual(bad.returncode, 0)
+
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)

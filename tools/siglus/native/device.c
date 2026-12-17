@@ -7,13 +7,13 @@
 #include <time.h>
 
 extern U32 next_mix,width,height;
+static U64 start_epoch_ms;
 static U64 epoch_ms(void) {
-    static U64 start;
-    if (!start) {
+    if (!start_epoch_ms) {
         const char *arg=getenv("SIGLUS_EPOCH");
-        start=1000*(arg?strtoull(arg,NULL,10):(U64)time(NULL));
+        start_epoch_ms=1000*(arg?strtoull(arg,NULL,10):(U64)time(NULL));
     }
-    return start+tick_ms;
+    return start_epoch_ms+tick_ms;
 }
 // Desktop bounds measured on the Windows reference. The client area is
 // selected independently by the engine's 0x616b90 scaling routine.
@@ -562,6 +562,7 @@ void device(Abi *r,U32 va) {
 }
 
 void checkpoint_device(Checkpoint *p) {
+    PRESERVE(p,start_epoch_ms);
     PRESERVE(p,last_error);
     PRESERVE(p,window_title);
     PRESERVE(p,main_style);

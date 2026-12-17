@@ -184,13 +184,16 @@ static void scene_names(uint32_t node, uint32_t nil, uint32_t depth, uint32_t *r
 }
 
 static void start_census(void) {
+    int emit_names=0;
 #ifdef _MSC_VER
     census=GetEnvironmentVariableW(L"SIGLUS_CENSUS",NULL,0)!=0;
+    emit_names=census || GetEnvironmentVariableW(L"SIGLUS_SCENE_NAMES",NULL,0)!=0;
 #else
     census=getenv("SIGLUS_CENSUS")!=NULL;
+    emit_names=census || getenv("SIGLUS_SCENE_NAMES")!=NULL;
 #endif
-    if (!census) return;
-    if (!trace_fetches) protocol_error("Live coverage requires dispatcher tracing");
+    if (census && !trace_fetches) protocol_error("Live coverage requires dispatcher tracing");
+    if (!emit_names) return;
     uint32_t script=global32(0xbac45c);
     uint32_t nil=read32(script+0x3c), remaining=read32(script+0x40);
     scene_names(read32(nil+4),nil,0,&remaining);

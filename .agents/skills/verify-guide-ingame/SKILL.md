@@ -1,0 +1,89 @@
+---
+name: verify-guide-ingame
+description: Audit and challenge the clannad.moe walkthrough (text reading view, flowchart view, condition cards, notes, save-point recommendations, and path planner) by playing the real CLANNAD game headlessly via tools/siglus/. Use when asked to verify website walkthrough content against actual game behavior, test what-if branches or save points, or investigate flow discrepancies on Windows, macOS, or Linux.
+---
+
+# Verify Walkthrough Against the Real Game
+
+Use `tools/siglus/` to run the Steam Chinese edition of CLANNAD (build 6751983) headlessly on Windows, macOS, or Linux—with no Steam login, save-file management, or GUI/OCR.
+
+The Lean/BDD formal verifier already checks bytecode reachability. Use this runner to audit **the walkthrough's understanding of the game and player flow**: what menus, prompts, disabled options, loops, dialogs, movies, flags, Light Orbs, and endings a real player actually encounters when following the website's text view and flowchart view.
+
+## 1. Check the Local Runner and Game Path
+
+Ask for or locate the local CLANNAD installation directory (`$game`, containing `SiglusEngine_Steam.exe`, `SceneZH.pck`, `GameexeZH.dat`, and `dat/NotoSansMonoCJKsc-Regular.otf`).
+
+If the native binary for this OS/arch (`out/native-probe/<target>/siglus[.exe]`) is not built yet, build it once from the repository root:
+
+```sh
+python -m pip install -r tools/siglus/requirements.txt
+python -B tools/siglus/build.py "$game" --fetch-freetype
+```
+
+Keep all game assets, binaries, snapshots, and logs local under the ignored `out/native-probe/`. Never commit them.
+
+## 2. Run Flow Audits (`--flow`)
+
+Use `--flow` (add `--json` for structured JSONL) to get a compact, readable trace of real gameplay: scene transitions (with script scene names), live prompts immediately before each menu, full ordered menu options with `enabled` flags, ranked panels (`panel`), story dialogs (`dialog`), chosen inputs, Light Orb / clear-flag transitions, achievement requests, movie waits (`skip=0/1`), and title returns.
+
+```sh
+# Audit a single guide target from a clean start (~1 min per School Life route)
+python -B tools/siglus/probe.py "$game" --guide misae_0140 --expect ach_misae --flow
+
+# Structured JSONL for programmatic diffing against website data
+python -B tools/siglus/probe.py "$game" --guide tomoyo_0950 --flow --json
+
+# Test a literal manual choice sequence (1-based button indices; stops at the next live menu)
+python -B tools/siglus/probe.py "$game" 1 2 1 1 --flow
+```
+
+Add `--watch BANK:INDEX` (e.g. `--watch F:128`) whenever a condition card or note mentions a specific flag outside the default progression set.
+
+## 3. Test Save-Points, What-If Branches, and After Story Quickly
+
+### In-session branching (`save` / `restore` / `drop`)
+
+Use `--interactive --flow` to play to a decision or recommended save point, save an in-memory checkpoint, try branch A, rewind, and try branch B in one process (seconds instead of restarting from frame 0):
+
+```sh
+python -B tools/siglus/probe.py "$game" --interactive --flow
+```
+
+Supported stdin commands at live menu prompts:
+- `<number>` or exact enabled option label: select that option
+- `<number>@<delay>`: select option and trigger a mid-scene right-click return to title after `<delay>` frames
+- `save` / `restore` / `drop`: push, rewind to, or pop an in-memory checkpoint
+- `save-file <path>`: write a reusable persistent disk snapshot at the current live menu
+- Blank line / EOF: stop cleanly at the current menu
+
+### Persistent snapshots for After Story and late-game routes
+
+Do not replay 10 School Life runs every time you audit After Story. Capture a verified post-School-Life snapshot once, then resume from it in under a second:
+
+```sh
+# Record once after 10 real School Life playthroughs
+python -B tools/siglus/probe.py "$game" '@tools/siglus/school.args' --save-state out/native-probe/after-school.sigsnap --summary
+
+# Audit any After Story target or branch directly from that saved title (entry 3 = After Story)
+python -B tools/siglus/probe.py "$game" --load-state out/native-probe/after-school.sigsnap --title 3 --guide after_story_1860 --flow
+```
+
+You can also save a snapshot at any mid-route menu (`probe.py "$game" 1 2 ... --save-state out/native-probe/fork.sigsnap`) and resume with `--load-state`. Snapshots are SHA-256 integrity-checked and preserve real play history only; never fabricate progress to claim reachability.
+
+## 4. Audit Checklist: Text View & Flowchart View vs. Live Game
+
+When reviewing a route or section on the website (both the chapter reading view and the flowchart view), verify:
+
+1. **Menu fidelity**: Does every documented menu actually appear in that order, with exact localized labels, option ordering, and enabled/disabled states? Does the live prompt immediately before the menu match the scene title/context?
+2. **Omitted or hidden stops**: Does the live game offer extra menus, hidden retries, ranked-panel re-entries (`panel=1`), or story confirmation dialogs (`dialog=6`) that the text or flowchart skips over?
+3. **Loops and return edges**: When a choice loops back to a hub menu (e.g. ranked panels or classroom search), does the guide accurately describe the loop and exit condition?
+4. **Condition cards and skip explanations**: Test **both arms** (via `save`/`restore` or controlled histories) and verify the guide's stated trigger, skip cause, and resulting branch actually match live play.
+5. **Cross-playthrough state and Light Orbs**: Confirm stated Light Orb awards/consumptions (`G:0`), route clears, After Story unlocks (`afterStory: true`), and carried School Life choices (`F:613`, etc.) actually transition as described.
+6. **Save-point & recovery advice**: Follow the exact save/rewind workflow recommended on the site using `save`/`restore` and verify the player can actually recover the claimed endings/events without missing prerequisites.
+
+## 5. Reporting Findings
+
+- Classify each discrepancy clearly: **guide text/data**, **flowchart/UI presentation**, **path planner**, or **runner/environment**.
+- Keep a **minimal reproducible command** (`probe.py ...`), expected site claim, and actual observed live output for every finding.
+- Do not modify guide data or the website planner during a pure audit unless the user explicitly asks to fix them.
+- Never commit bulk game dialogue transcripts or game-script dumps (follow `AGENTS.md`).
