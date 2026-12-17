@@ -1,0 +1,7 @@
+# Keep the unmodified School Life plan. Its tenth playthrough declines on April 20.
+# With the current planner this exposes a missing menu in the third After Story run.
+@tools/siglus/school.args
+--title 3 --guide after_story_1860 --expect G:35=1
+--title 3 --guide after_story_0590 --expect G:7=1
+--title 3 --guide after_story_1740 --expect ach_true_end
+--watch F:613 --watch G:55 --watch G:62 --watch G:11 --watch G:7 --watch G:43
