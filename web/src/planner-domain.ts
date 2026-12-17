@@ -1,4 +1,7 @@
-import { achievementKey, achievementTargetKey, type SteamAchievement, getSteamAchievement, isAchievementUnlocked, orbKeys, TARGET_CLEAR_FLAG } from './steam-achievements'
+import {
+  achievementKey, achievementTargetKey, getSteamAchievement, isAchievementUnlocked,
+  orbKeys, STEAM_ACHIEVEMENTS, TARGET_CLEAR_FLAG, type SteamAchievement,
+} from './steam-achievements'
 export { isAchievementUnlocked, unlockedAchievementCount, otherAchievementsProgress, orbKeys } from './steam-achievements'
 import { activeSavePoints } from './save-points'
 import { isSpoilerMaskedBadge, maskNodeTitle } from './ending-meta'
@@ -29,6 +32,10 @@ export function resolveTargetId(id: string) {
 }
 
 export function completionKeys(target: PlannerTarget) {
+  if (target.kind === 'achievement') {
+    const achievement = STEAM_ACHIEVEMENTS.find(a => a.kind === 'target' && a.targetId === target.id)!
+    return [achievementKey(achievement.id)]
+  }
   // A shared route or spend flag cannot establish which outcome was played.
   if (FUKO_ENDINGS.has(target.id) || (target.kind === 'event' && !target.eventKey)) return [target.id]
   const keys = target.eventKey ? [target.eventKey] : []

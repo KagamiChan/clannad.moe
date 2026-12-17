@@ -161,7 +161,7 @@ async function instrumentArrayBuffer(page: Page): Promise<void> {
 
 async function checkAchievementSync(browser: Browser, url: string) {
   const page = await browser.newPage({ viewport: { width: 1440, height: 900 }, reducedMotion: 'reduce' })
-  const keys = ['ach:ACH_PROLOGUE', 'ach:ACH_SCENARIO_CLEAR', 'ach:ACH_FIRST_LIGHT', 'ach:ACH_ALL_LIGHTS', 'apr22_0870']
+  const keys = ['ach:ACH_PROLOGUE', 'ach:ACH_SCENARIO_CLEAR', 'ach:ACH_FIRST_LIGHT', 'ach:ACH_ALL_LIGHTS', 'ach:ACH_JET_SAITOU']
   const masks = Object.fromEntries(Array.from({ length: 22 }, (_, i) => [101 + i, i === 2 ? 0x21000404 : 1]))
   const upload = async (name: string, bytes: Uint8Array, expected: string[]) => {
     await page.locator('.save-import input[accept=".sav"]').setInputFiles({
@@ -180,7 +180,8 @@ async function checkAchievementSync(browser: Browser, url: string) {
     await upload('global.sav', steam(1), keys)
     await upload('save999.sav', makeRealLiveGlobalSave(masks), keys)
     await upload('invalid.sav', steam(2), keys)
-    await upload('blank.sav', steam(0), [])
+    await page.evaluate(marks => localStorage.setItem('clannad:progress', JSON.stringify(marks)), [...keys, 'apr22_0870'])
+    await upload('blank.sav', steam(0), ['apr22_0870'])
   } finally {
     await page.close()
   }

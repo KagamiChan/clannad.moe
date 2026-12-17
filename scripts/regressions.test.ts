@@ -1594,7 +1594,7 @@ test('Steam progress and hidden slots agree with the graph without loading it on
         const source = data.clears[Number(key.slice(6))]
         assert.equal(source.split('_')[0], t.id.split('_')[0])
         assert.ok(isAchievementUnlocked(a, [key]))
-      } else assert.equal(key, t.eventKey ?? t.id)
+      } else assert.equal(key, t.kind === 'achievement' ? achievementKey(a.id) : t.eventKey ?? t.id)
       all.push(key)
     } else all.push(achievementKey(a.id))
   }
@@ -1616,6 +1616,12 @@ test('Steam progress and hidden slots agree with the graph without loading it on
       }
     }
   }
+})
+
+test('visiting the April 22 option alone does not unlock Jet Saito', () => {
+  const jet = STEAM_ACHIEVEMENTS.find(a => a.id === 'ACH_JET_SAITOU')!
+  assert.equal(isAchievementUnlocked(jet, ['apr22_0870']), false)
+  assert.equal(isAchievementUnlocked(jet, ['ach:ACH_JET_SAITOU']), true)
 })
 
 test('Steam unlocks distinguish spent Light Orbs, held totals and shared Fuko clears', () => {

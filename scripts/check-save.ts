@@ -83,7 +83,7 @@ assert.equal(isSaveFileName('0000.SAV'), true)
 assert.equal(isSaveFileName('global.sav.txt'), false)
 assert.equal(isSaveFileName('global'), false)
 
-const ids = ['after_story_1860', 'gunfight_0760', 'fujibayashi_0490', 'apr20_0360', 'apr22_0870', 'apr23_0560']
+const ids = ['after_story_1860', 'gunfight_0760', 'fujibayashi_0490', 'apr20_0360', 'apr23_0560']
 const off = ids.map(id => ({ id, cleared: false }))
 const fields = new Array<number>(123).fill(0)
 const decode = () => describeSave(parseSaveBuffer(syntheticGlobal(fields))).import
@@ -117,7 +117,7 @@ for (const i of [1, 52, 55, 56, 57, 58, 59, 60, 61, 62, 63]) {
 fields[1] = 0
 assert.equal(decode().schoolHistory, undefined)
 assert.deepEqual(decode().targets, off)
-for (const [flag, id] of [[35, ids[0]], [42, ids[1]], [119, ids[1]], [113, ids[2]], [120, ids[3]], [121, ids[4]], [122, ids[5]]] as const) {
+for (const [flag, id] of [[35, ids[0]], [42, ids[1]], [119, ids[1]], [113, ids[2]], [120, ids[3]], [122, ids[4]]] as const) {
   fields[flag] = 1
   const imported = decode()
   assert.deepEqual(applySaveImport([], imported), [id])
@@ -131,11 +131,11 @@ const stale = [...retained, ...ids]
 assert.deepEqual(applySaveImport(stale, decode()), retained)
 const targetSync = summarizeSaveSync(stale, retained, decode())
 assert.ok(targetSync.targetsChanged && targetSync.anyChange)
-assert.equal(targetSync.verifiedTargets, 6)
+assert.equal(targetSync.verifiedTargets, 5)
 assert.deepEqual(targetSync.clearedTargetIds, [])
 
-const steamFlags = [101, 102, 114, 115]
-const steamKeys = ['ach:ACH_PROLOGUE', 'ach:ACH_SCENARIO_CLEAR', 'ach:ACH_FIRST_LIGHT', 'ach:ACH_ALL_LIGHTS']
+const steamFlags = [101, 102, 114, 115, 121]
+const steamKeys = ['ach:ACH_PROLOGUE', 'ach:ACH_SCENARIO_CLEAR', 'ach:ACH_FIRST_LIGHT', 'ach:ACH_ALL_LIGHTS', 'ach:ACH_JET_SAITOU']
 const locked = steamKeys.map(key => ({ key, unlocked: false }))
 assert.deepEqual(decode().achievements, locked)
 for (const [i, flag] of steamFlags.entries()) {
@@ -149,6 +149,14 @@ for (const [i, flag] of steamFlags.entries()) {
   fields[flag] = 0
   assert.deepEqual(applySaveImport([key], decode()), [])
 }
+// Refusing to help can occur without meeting the earlier Jet Saito conditions.
+const jet = 'ach:ACH_JET_SAITOU'
+const visited = 'apr22_0870'
+assert.deepEqual(applySaveImport([visited, jet], decode()), [visited])
+fields[121] = 1
+assert.deepEqual(applySaveImport([], decode()), [jet])
+fields[121] = 0
+
 const masks = { ...Object.fromEntries(Array.from({ length: 22 }, (_, i) => [101 + i, 1])), 100: 0x481, 102: 0x21000404 }
 const realImport = (g: Record<number, number>) => describeSave(parseSaveBuffer(makeRealLiveGlobalSave(g))).import
 const masked = realImport({ ...masks, 56: 1, 1010: 63 })
@@ -158,7 +166,7 @@ assert.deepEqual(applySaveImport([], masked), [])
 assert.deepEqual(applySaveImport(steamKeys, masked), steamKeys)
 assert.deepEqual(masked.targets, off.slice(0, 2))
 assert.equal(masked.schoolHistory, undefined)
-assert.deepEqual(applySaveImport(ids, masked), ids.slice(2), 'preserve manual Ryou and all April marks')
+assert.deepEqual(applySaveImport(ids, masked), ids.slice(2), 'preserve manual Ryou and both April marks')
 assert.deepEqual(applySaveImport(ids, realImport({ 35: 2, 17: 2 })), ids)
 assert.deepEqual(realImport({ 1: 1 }).schoolHistory, negative)
 assert.deepEqual(realImport({ 1: 1, 56: 2 }).schoolHistory, undefined)
@@ -277,7 +285,7 @@ const syntheticReport = describeSave(syntheticSave)
 assert.deepEqual(
   syntheticReport.import,
   {
-    schoolHistory: undefined, achievements: locked, targets: off.slice(0, 3),
+    schoolHistory: undefined, achievements: locked.slice(0, 4), targets: off.slice(0, 3),
     inspectOnly: false, orbs: 3, events: ['Master', '64HIT'],
     clears: PLANNER_CLEAR_FLAGS.map(flag => ({ flag, cleared: flag === 13 })),
   },
@@ -297,12 +305,13 @@ assert.deepEqual(
   existing,
   'an unknown orb count leaves orbs untouched',
 )
+assert.deepEqual(applySaveImport([jet], syntheticReport.import).filter(key => key.startsWith('ach:')), [jet])
 const zeroReport = describeSave(
   parseSaveBuffer(syntheticGlobal(new Array(120).fill(0))),
 )
 assert.deepEqual(
   zeroReport.import,
-  { schoolHistory: undefined, achievements: locked, targets: off.slice(0, 3), inspectOnly: false, orbs: 0, events: [], clears: PLANNER_CLEAR_FLAGS.map(flag => ({ flag, cleared: false })) },
+  { schoolHistory: undefined, achievements: locked.slice(0, 4), targets: off.slice(0, 3), inspectOnly: false, orbs: 0, events: [], clears: PLANNER_CLEAR_FLAGS.map(flag => ({ flag, cleared: false })) },
   'a verified zero is reported as a count, not as unknown',
 )
 assert.deepEqual(
@@ -398,7 +407,7 @@ if (!samples) {
   )
   const { targets, schoolHistory, ...baseImport } = globalReport.import
   assert.equal(Object.keys(schoolHistory ?? {}).length, global.G[1] === 1 ? 8 : 0)
-  assert.deepEqual(targets, [global.G[35], global.G[42] || global.G[119], global.G[113], global.G[120], global.G[121], global.G[122]]
+  assert.deepEqual(targets, [global.G[35], global.G[42] || global.G[119], global.G[113], global.G[120], global.G[122]]
     .map((value, i) => ({ id: ids[i], cleared: value === 1 })))
   assert.deepEqual(
     baseImport,
