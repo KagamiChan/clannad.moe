@@ -65,8 +65,9 @@ python -B tools/siglus/probe.py "$game" '@tools/siglus/true-end.args' --compare 
 ```
 
 Copy the digest to another host with the same game build, guide revision,
-time zone and input settings. The checker uses the recorded clock seed.
-Supply the same inputs because the digest contains no game state or inputs.
+time zone and input settings. The checker restores the recorded clock seed
+and ordered watch list automatically. Supply the same inputs because the
+digest contains no game state or inputs.
 
 ```sh
 python -B tools/siglus/probe.py "$game" '@tools/siglus/true-end.args' --check-reference out/native-probe/campaign.sigref --summary

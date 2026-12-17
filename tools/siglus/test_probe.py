@@ -295,18 +295,37 @@ class ReferenceTests(unittest.TestCase):
             data = file.read_bytes()
         self.assertNotIn(b"Unique label", data)
         source = BytesIO(data)
-        self.assertEqual(reference_header(source, None, False), (123, 3))
+        self.assertEqual(reference_header(source, None, False), (123, 3, ()))
         self.assertEqual(list(check_events(self.rows, source, 3)), self.rows)
         for epoch, prompt in ((124, False), (None, True)):
             with self.assertRaises(SessionError):
                 reference_header(BytesIO(data), epoch, prompt)
+
+    def test_watch_list_round_trips_and_v1_references_remain_readable(self):
+        with TemporaryDirectory() as root:
+            file = Path(root) / "watched.sigref"
+            write_reference(file, 123, False, self.digests, dispatch=True, watch=("F:613", "G:35"))
+            data = file.read_bytes()
+        source = BytesIO(data)
+        self.assertEqual(reference_header(source, None, False, True), (123, 3, ("F:613", "G:35")))
+        self.assertEqual(list(check_events(self.rows, source, 3)), self.rows)
+        # Legacy SL6751v1 files without embedded watch metadata still validate.
+        import struct
+        v1 = struct.pack("<8sIBI", b"SL6751v1", 123, 2, 3) + bytes(self.digests)
+        v1_source = BytesIO(v1)
+        self.assertEqual(reference_header(v1_source, None, False, True), (123, 3, None))
+        self.assertEqual(list(check_events(self.rows, v1_source, 3)), self.rows)
+        # Corrupt or invalid watch entries are rejected.
+        bad = struct.pack("<8sIBIH", b"SL6751v2", 123, 0, 3, 5) + b"BAD:!" + bytes(self.digests)
+        with self.assertRaisesRegex(SessionError, "watch list"):
+            reference_header(BytesIO(bad), None, False)
 
     def test_dispatch_witness_requires_the_same_fetch_coverage(self):
         with TemporaryDirectory() as root:
             file = Path(root) / "session.sigref"
             write_reference(file, 123, False, self.digests, dispatch=True)
             data = file.read_bytes()
-        self.assertEqual(reference_header(BytesIO(data), None, False, True), (123, len(self.rows)))
+        self.assertEqual(reference_header(BytesIO(data), None, False, True), (123, len(self.rows), ()))
         with self.assertRaisesRegex(SessionError, "dispatch"):
             reference_header(BytesIO(data), None, False)
 

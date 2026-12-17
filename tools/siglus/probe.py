@@ -231,7 +231,10 @@ def compare_events(primary, reference):
 # order. It contains no script, menu, runtime snapshot or player input.
 # The native host still has to execute every frame and accept every click.
 REFERENCE_HEADER = struct.Struct("<8sIBI")
-REFERENCE_MAGIC = b"SL6751v1"
+REFERENCE_WATCH_LEN = struct.Struct("<H")
+REFERENCE_MAGIC_V1 = b"SL6751v1"
+REFERENCE_MAGIC = b"SL6751v2"
+WATCH_PATTERN = re.compile(r"[A-JXZ]:[0-9]+")
 
 
 def reference_header(source, epoch, prompt, dispatch=False):
@@ -239,7 +242,7 @@ def reference_header(source, epoch, prompt, dispatch=False):
     if len(data) != REFERENCE_HEADER.size:
         raise SessionError("Incomplete x86 reference header")
     magic, recorded, flags, count = REFERENCE_HEADER.unpack(data)
-    if magic != REFERENCE_MAGIC or flags & ~3 or not count:
+    if magic not in (REFERENCE_MAGIC_V1, REFERENCE_MAGIC) or flags & ~3 or not count:
         raise SessionError("Unknown or empty x86 reference")
     if epoch is not None and epoch != recorded:
         raise SessionError(f"Reference epoch is {recorded}, requested {epoch}")
@@ -247,7 +250,20 @@ def reference_header(source, epoch, prompt, dispatch=False):
         raise SessionError("Use the same --dispatch setting as the x86 reference")
     if bool(flags & 1) != prompt:
         raise SessionError("Use the same prompt setting as the x86 reference")
-    return recorded, count
+    watch = None
+    if magic == REFERENCE_MAGIC:
+        raw_len = source.read(REFERENCE_WATCH_LEN.size)
+        if len(raw_len) != REFERENCE_WATCH_LEN.size:
+            raise SessionError("Incomplete x86 reference watch header")
+        (watch_len,) = REFERENCE_WATCH_LEN.unpack(raw_len)
+        raw_watch = source.read(watch_len)
+        if len(raw_watch) != watch_len:
+            raise SessionError("Incomplete x86 reference watch list")
+        text = raw_watch.decode("ascii") if raw_watch else ""
+        watch = tuple(text.split(",")) if text else ()
+        if any(not WATCH_PATTERN.fullmatch(item) for item in watch):
+            raise SessionError("Invalid variable entry in x86 reference watch list")
+    return recorded, count, watch
 
 
 def record_events(stream, output):
@@ -273,12 +289,19 @@ def check_events(stream, source, count):
         raise SessionError(f"Reference length differs after {frame}, compared {seen}/{count} records")
 
 
-def write_reference(path, epoch, prompt, digests, dispatch=False):
+def write_reference(path, epoch, prompt, digests, dispatch=False, watch=()):
     if not digests or len(digests) % 32:
         raise SessionError("No complete engine records to write")
+    if any(not WATCH_PATTERN.fullmatch(item) for item in watch):
+        raise SessionError("Invalid variable entry in reference watch list")
+    encoded_watch = ",".join(watch).encode("ascii")
+    if len(encoded_watch) > 0xffff:
+        raise SessionError("Reference watch list is too long")
     with path.open("xb") as dest:
         flags = int(prompt) | (int(dispatch) << 1)
         dest.write(REFERENCE_HEADER.pack(REFERENCE_MAGIC, epoch, flags, len(digests)//32))
+        dest.write(REFERENCE_WATCH_LEN.pack(len(encoded_watch)))
+        dest.write(encoded_watch)
         dest.write(digests)
 
 
@@ -723,12 +746,17 @@ def launch(args, emit):
     check_assets(root)
     plays = read_plays(args)
     witnessed = bool(args.record_reference or args.check_reference)
-    if args.flow and not args.watch and not witnessed:
-        args.watch.extend(FLOW_WATCH)
+    explicit_watch = list(args.watch)
+    watch = list(args.watch)
+    if args.flow and not watch and not witnessed:
+        watch.extend(FLOW_WATCH)
+    assertion_watch = []
     for play in plays:
         for _, assertion in assertions(play):
-            if assertion and assertion[0] not in args.watch:
-                args.watch.append(assertion[0])
+            if assertion and assertion[0] not in assertion_watch:
+                assertion_watch.append(assertion[0])
+            if assertion and assertion[0] not in watch:
+                watch.append(assertion[0])
     trace = args.compare or args.trace or args.dispatch or witnessed
     prompt = args.interactive or args.prompt or args.flow
     scene_names = bool(args.flow and not witnessed)
@@ -744,7 +772,14 @@ def launch(args, emit):
     with ExitStack() as stack:
         if args.check_reference:
             source = stack.enter_context(args.check_reference.open("rb"))
-            epoch, count = reference_header(source, args.epoch, prompt, args.dispatch)
+            epoch, count, recorded_watch = reference_header(source, args.epoch, prompt, args.dispatch)
+            if recorded_watch is not None:
+                if explicit_watch and tuple(watch) != recorded_watch:
+                    raise SessionError(f"Reference watch list is {list(recorded_watch)}, requested {watch}")
+                missing = [key for key in assertion_watch if key not in recorded_watch]
+                if missing:
+                    raise SessionError(f"Expected assertions {missing} are absent from reference watch list {list(recorded_watch)}")
+                watch = list(recorded_watch)
         else:
             epoch = int(time.time()) if args.epoch is None else args.epoch
         if not 0 <= epoch <= 0xffffffff:
@@ -752,13 +787,13 @@ def launch(args, emit):
         emit("clock", epoch=epoch)
         hosts = [stack.enter_context(engine(
             root, reference, trace, args.media_check, epoch=epoch,
-            prompt=prompt, watch=args.watch, instructions=args.instructions, dispatch=args.dispatch,
+            prompt=prompt, watch=watch, instructions=args.instructions, dispatch=args.dispatch,
             checkpoints=checkpoints, scene_names=scene_names, load_state=args.load_state))]
         stream = events(hosts[0])
         if args.compare:
             hosts.append(stack.enter_context(engine(
                 root, True, True, args.media_check, epoch=epoch,
-                prompt=prompt, watch=args.watch, instructions=args.instructions, dispatch=args.dispatch)))
+                prompt=prompt, watch=watch, instructions=args.instructions, dispatch=args.dispatch)))
             stream = compare_events(stream, events(hosts[1]))
 
         # Compare requested fetches live, then remove them from the frame
@@ -797,7 +832,7 @@ def launch(args, emit):
         outcome.update(instructionSource=source_name, instructionCount=fetch_count,
                        instructionSha256=fetch_digest.hexdigest())
     if args.record_reference:
-        write_reference(args.record_reference, epoch, prompt, digests, args.dispatch)
+        write_reference(args.record_reference, epoch, prompt, digests, args.dispatch, watch)
         outcome["recorded"] = str(args.record_reference)
     if args.check_reference:
         outcome.update(compared=True, comparison="recorded-x86")
