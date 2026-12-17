@@ -89,9 +89,14 @@ def read_plays(args):
     actions = [args.choices] * manual_runs
     if args.guide:
         # The guide player completes its work before the engine starts.
-        raw = subprocess.check_output(["node", HERE / "guide.ts", *names], cwd=HERE.parents[1])
+        until = getattr(args, "until", None)
+        cmd = ["node", HERE / "guide.ts", *(["--until", until] if until else []), *names]
+        raw = subprocess.check_output(cmd, cwd=HERE.parents[1])
         actions = json.loads(raw)
-        if len(actions) != len(names) or not all(isinstance(a, list) and a for a in actions):
+        if len(actions) != len(names) or not all(
+            isinstance(a, list) and (a or (until and i == len(actions) - 1))
+            for i, a in enumerate(actions)
+        ):
             raise SessionError("Missing guide inputs")
     return [Play(name, actions[i], args.title[i] if args.title else 1,
                  args.expect[i] if args.expect else None)
@@ -422,6 +427,7 @@ class Driver:
         self.flow = bool(getattr(self.args, "flow", False))
         self.save_state = getattr(self.args, "save_state", None)
         self.load_state = getattr(self.args, "load_state", None)
+        self.until = getattr(self.args, "until", None)
         self.checkpoints_on = bool(getattr(self.args, "checkpoints", False))
         self.fetches = 0
         self.digest = sha256()
@@ -635,7 +641,7 @@ class Driver:
             return self.interactive(location)
         if cur.used < len(cur.play.actions):
             action = cur.play.actions[cur.used]
-        elif self.args.guide or cur.play.expect:
+        elif (self.args.guide and not (self.until and cur.run == len(self.plays))) or cur.play.expect:
             raise SessionError(f"Run {cur.run} {cur.play.name} exhausted {cur.used} inputs before menu "
                                f"at scene {cur.menu['scene']} line {cur.menu['line']}, PC {cur.menu['pc']}",
                                **location, menu=cur.menu, prefix=self.coverage())
@@ -855,6 +861,8 @@ def main():
     parser.add_argument("choices", nargs="*", type=int, help="Numbered inputs, stopping at the next menu")
     parser.add_argument("--title", type=int, action="append", help="One-based button number per run (default 1)")
     parser.add_argument("--guide", action="append", help="Walkthrough target ID, repeat for consecutive runs")
+    parser.add_argument("--until", metavar="NODE_OR_SECTION",
+                        help="Stop the final --guide run before this node or section (for mid-route --save-state snapshots)")
     parser.add_argument("--expect", action="append", help="Require a request or a change to BANK:INDEX=VALUE by title. Join multiple requirements with +")
     parser.add_argument("--interactive", action="store_true", help="Read numbers, exact option text, or save/restore/drop/save-file commands from stdin")
     parser.add_argument("--prompt", action="store_true", help="Include the last live message line before each menu")
@@ -890,6 +898,10 @@ def main():
         parser.error("--summary is incompatible with interactive, prompt, flow or frame output")
     if args.flow and args.trace:
         parser.error("--flow is incompatible with --trace")
+    if args.until and not args.guide:
+        parser.error("--until requires --guide")
+    if args.until and args.expect:
+        parser.error("--until stops at a mid-route menu and cannot be combined with --expect")
     if (args.save_state or args.load_state) and (args.reference or args.compare or args.record_reference or args.check_reference or args.media_check):
         parser.error("--save-state and --load-state are supported only in standalone native script runs")
     emit = Emitter(json=args.json, summary=args.summary)

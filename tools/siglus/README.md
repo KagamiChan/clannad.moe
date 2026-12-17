@@ -67,8 +67,12 @@ For After Story or late-game audits, save a reusable native snapshot once and
 resume from it in subsequent runs:
 
 ```sh
-python -B tools/siglus/probe.py "$game" '@tools/siglus/school.args' --save-state out/native-probe/after-school.sigsnap --summary
-python -B tools/siglus/probe.py "$game" --load-state out/native-probe/after-school.sigsnap --title 3 --guide after_story_1860 --flow
+python -B tools/siglus/probe.py "$game" '@tools/siglus/school.args' --save-state out/native-probe/snapshots/after-school.sigsnap --summary
+python -B tools/siglus/probe.py "$game" --load-state out/native-probe/snapshots/after-school.sigsnap --title 3 --guide after_story_1860 --flow
+
+# Capture any route-entry or custom mid-route snapshot in one command:
+python -B tools/siglus/probe.py "$game" --guide tomoyo_0950 --until tomoyo --save-state out/native-probe/snapshots/tomoyo-entry.sigsnap --summary
+python -B tools/siglus/probe.py "$game" --guide 'apr18_0870+apr20_0230+tomoyo_0950' --until apr18_0290 --save-state out/native-probe/snapshots/custom.sigsnap --summary
 ```
 
 ## Record and check portable references

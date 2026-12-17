@@ -553,6 +553,18 @@ class FlowAndSnapshotTests(unittest.TestCase):
         self.assertIn("F:128", captured[0])
         self.assertEqual(captured[0].count("G:0"), 1)
 
+    def test_until_stops_final_guide_run_at_menu_and_saves_snapshot(self):
+        with TemporaryDirectory() as root:
+            snap = Path(root) / "entry.sigsnap"
+            sent = []
+            args = SimpleNamespace(guide=True, compare=False, dispatch=False, trace=False,
+                                   interactive=False, until="tomoyo", save_state=snap)
+            stream = [*START, *MENU, "checkpoint save-file depth=0 frame=1", "awaiting choice"]
+            with redirect_stdout(StringIO()):
+                res = drive(iter(stream), sent.append, [Play("tomoyo_0950", [])], args)
+            self.assertEqual(res["status"], "awaiting-choice")
+            self.assertEqual(sent, [1, f"save-file {snap.resolve()}", None])
+
 
 if __name__ == "__main__":
     unittest.main()

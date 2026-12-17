@@ -11,21 +11,27 @@ The Lean/BDD formal verifier already checks bytecode reachability. Use this runn
 
 ## Guardrails (Required)
 
-1. **Read the website first, then run the engine**: Before executing anything, read the target chapter's canonical data (`data/sections/*.json`), localized text/notes (`data/locales/zh/sections/*.json` and `en`/`ja` if relevant), condition cards, and save-point recommendations. List concrete claims and hypotheses to test. Do not repeat exhaustive reachability checks already covered by Lean.
+1. **Blind player perspective—read the rendered website, NOT local source/JSON**:
+   - Audit directly against the rendered website (live `https://clannad.moe` or a local preview server via browser/Playwright—inspecting the **text reading view**, **flowchart view + detail drawers**, and **Companion / Save Points UI**).
+   - **Do NOT read `data/`, `web/src/`, `scripts/`, or `formal/` during the audit.** Whatever a player can actually see on the page is the walkthrough under test. Only inspect local data/code *after* finding a concrete player-facing problem (if needed to locate the exact node ID or file an issue).
+   - Focus on real player comprehension and usability: unclear prose, misleading flowchart wires/badges/collapses, buried or missing caveats, broken save-point advice, and mismatches against live gameplay—not bytecode reachability already proven by Lean.
 2. **Reuse snapshots and in-session checkpoints—never restart from April 14 for every branch**:
    - For multi-branch, condition-card, or save-point checks within a route, save a reusable entry/fork snapshot once (`--save-state out/native-probe/snapshots/<route>-<point>.sigsnap`) or use `save` / `restore` / `drop` in `--interactive --flow`.
-   - Note that `--guide` plans a full run from the title screen; when resuming from a mid-route `.sigsnap`, feed the remaining steps via `--interactive --flow` (option numbers, exact labels, or piped slices of `guide.ts` output).
+   - Note that `--guide` plans a full run from the title screen; when resuming from a mid-route `.sigsnap`, feed the remaining steps via `--interactive --flow` (option numbers or exact labels as read from the webpage).
    - For **any** After Story audit, always reuse (or capture once) `out/native-probe/snapshots/after-school.sigsnap`. Never replay 10 School Life runs per After Story check.
-   - Parallel audits are safe: `probe.py` isolates each run. Give each worker distinct snapshot filenames under `out/native-probe/snapshots/<route>-*.sigsnap`.
+   - Parallel audits are safe: `probe.py` isolates each run. Give each worker distinct snapshot filenames under `out/native-probe/snapshots/<route>-*.sigsnap`, and prefer in-session `save`/`restore` over keeping dozens of large (~280 MB) temporary `.sigsnap` files on disk.
 3. **No custom batch frameworks**: Use the existing `tools/siglus/probe.py` CLI (`--flow`, `--interactive`, `--save-state`, `--load-state`, and `--reference` / `--compare` on Windows for final arbitration). Do not build new SQLite crawlers, batch runners, or exhaustive tree walkers.
-4. **Filter out documented simplifications**: Before reporting a discrepancy, check the node's comments, aside notes, and condition cards. Deliberate flowchart simplifications that are already accurately explained in prose (e.g. Misae's 3-question quiz or shrinking retry menus with explicit notes) are **not** guide bugs.
+4. **Filter out documented simplifications**: Before reporting a discrepancy, check what the webpage actually displays (inline notes, flowchart detail drawers, and condition explanations). Deliberate flowchart simplifications that are clearly explained where the player needs them are **not** bugs—only flag them if the explanation is missing, wrong, or visually hidden/confusing in the UI.
 
 ## Audit Playbook
 
-1. **Scope & baseline**: Pick one focused unit (one route or date span), read its text view + flowchart data/notes, and list concrete claims to verify.
-2. **Anchor snapshot**: Capture or reuse a `.sigsnap` immediately before the target unit's entry or first decision point.
-3. **Mainline & counterfactual pass**: Run the mainline with `--flow` and compare against both text view and flowchart view; then test both arms of every condition card, note, loop, and recommended save point using `save`/`restore` or `--load-state`.
-4. **Arbitrate & report**: If engine behavior looks surprising on Windows, confirm with `--reference` or `--compare`. Classify findings from the player's perspective with minimal snapshot-based reproducer commands.
+1. **Open the rendered page**: Open the target chapter on the website (both **Text Reading view** and **Flowchart view**, plus Companion / Save Points if enabled) without peeking at `data/` or `web/src/`.
+2. **Anchor snapshot**: Capture or reuse a `.sigsnap` at the target chapter's entry or first decision point.
+3. **Play strictly from what the webpage shows**:
+   - Follow the text view and flowchart view in `probe.py --interactive --flow` using only the labels, wires, badges, drawers, and save-point hints visible on the webpage.
+   - Test both arms of condition cards, loops, caveats, and recommended save points via `save`/`restore` or `--load-state`.
+   - Note every point where a real player would hesitate, misclick, get confused by flowchart layout/wires, or hit a live menu/outcome that contradicts the webpage.
+4. **Arbitrate & report**: Confirm surprising engine behavior on Windows with `--reference` or `--compare`. Report findings from the player's perspective (what the webpage showed, where on the page, what the live game did, and a minimal snapshot-based reproducer).
 
 ## 1. Check the Local Runner and Game Path
 
@@ -98,7 +104,14 @@ python -B tools/siglus/probe.py "$game" '@tools/siglus/school.args' --save-state
 python -B tools/siglus/probe.py "$game" --load-state out/native-probe/snapshots/after-school.sigsnap --title 3 --guide after_story_1860 --flow
 ```
 
-You can also save a snapshot at any mid-route menu (`probe.py "$game" 1 2 ... --save-state out/native-probe/snapshots/fork.sigsnap`) and resume with `--load-state`. Snapshots are SHA-256 integrity-checked and preserve real play history only; never fabricate progress to claim reachability.
+You can also capture a snapshot right before any route section or specific menu node in one command using `--until NODE_OR_SECTION` (supports multi-run `--guide` and `+` constraints):
+
+```sh
+python -B tools/siglus/probe.py "$game" --guide tomoyo_0950 --until tomoyo --save-state out/native-probe/snapshots/tomoyo-entry.sigsnap --summary
+python -B tools/siglus/probe.py "$game" --guide misae_0140 --guide 'apr18_0870+tomoyo_0950' --until apr18_0290 --save-state out/native-probe/snapshots/custom.sigsnap --summary
+```
+
+Snapshots are SHA-256 integrity-checked and preserve real play history only; never fabricate progress to claim reachability.
 
 ## 4. Audit Checklist: Text View & Flowchart View vs. Live Game
 

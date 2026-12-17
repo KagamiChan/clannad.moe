@@ -39,12 +39,14 @@ const checked = new Set<string>()
 let school: Record<string, string> = {}
 let orbCount = 0
 
-function actions(course: string) {
+function actions(course: string, until?: string) {
   const current: Record<string, string> = {}
   const choices: string[] = []
   const waypoints = course.split('+')
   const targets = waypoints.filter(id => !model.get(id)?.pick || data.targets.some(t => t.id === id))
   if (!targets.length || targets.at(-1) !== waypoints.at(-1)) throw new Error('Missing goal in ' + course)
+  const untilSection = until ? data.sections.indexOf(until) : -1
+  let stopped = false
   let cursor = 0
   const after = planner.sectionOf(targets[0]) === planner.sectionOf(data.roots.after)
   for (const [i, target] of targets.entries()) {
@@ -69,8 +71,11 @@ function actions(course: string) {
     }))) {
       throw new Error(`No walkthrough for ${target} (${part.status}) ${JSON.stringify(part.missing)}`)
     }
+    const stopIdx = until
+      ? part.path.findIndex(id => id === until || (untilSection >= 0 && model.get(id)?.section === untilSection))
+      : -1
     // A waypoint is also the start of the next segment. Count it only once.
-    const path = i + 1 === targets.length ? part.path : part.path.slice(0, -1)
+    const path = stopIdx >= 0 ? part.path.slice(0, stopIdx) : i + 1 === targets.length ? part.path : part.path.slice(0, -1)
     for (const id of path) {
       const node = model.get(id)!
       if (node.seen) current[id] = id
@@ -82,6 +87,10 @@ function actions(course: string) {
       if (data.targets.some(t => t.id === id && t.kind === 'ending')) checked.add(id)
     }
     for (const step of part.choices) {
+      if (stopIdx >= 0) {
+        const menuIdx = part.path.indexOf(step.menu)
+        if (menuIdx < 0 || menuIdx >= stopIdx) break
+      }
       // The companion displays a menu exit when there is no separate
       // card. A menu title is never a player-facing button label.
       if (step.menu !== step.choice) {
@@ -92,9 +101,14 @@ function actions(course: string) {
         choices.push(...ids)
       }
     }
+    if (stopIdx >= 0) {
+      stopped = true
+      break
+    }
   }
+  if (until && !stopped) throw new Error(`Stop target ${until} not visited on ${course}`)
   if (!after) school = current
-  if (!choices.length) throw new Error('No player actions for ' + course)
+  if (!until && !choices.length) throw new Error('No player actions for ' + course)
   return choices.map(choice => {
     const labels = options.get(choice) ?? new Set<string>()
     const node = nodes.get(choice)
@@ -108,5 +122,12 @@ const args = process.argv.slice(2)
 if (args[0] === '--targets') {
   console.log(JSON.stringify(data.targets.map(({ id, kind }) => ({ id, kind }))))
 } else {
-  console.log(JSON.stringify(args.map(actions)))
+  let until: string | undefined
+  let courses = args
+  if (args[0] === '--until') {
+    if (args.length < 3) throw new Error('Usage: guide.ts --until NODE_OR_SECTION COURSE...')
+    until = args[1]
+    courses = args.slice(2)
+  }
+  console.log(JSON.stringify(courses.map((course, i) => actions(course, i + 1 === courses.length ? until : undefined))))
 }
