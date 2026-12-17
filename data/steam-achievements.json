@@ -1,0 +1,420 @@
+[
+  {
+    "id": "ACH_PROLOGUE",
+    "flag": 101,
+    "hidden": false,
+    "kind": "prologue",
+    "nodeId": "apr14_0010",
+    "zh-CN": {
+      "title": "长长的坡道",
+      "description": "阅读完开场"
+    },
+    "en": {
+      "title": "The hill goes on",
+      "description": "Complete the prologue"
+    },
+    "ja": {
+      "title": "長い坂道",
+      "description": "プロローグをクリア"
+    }
+  },
+  {
+    "id": "ACH_SCENARIO_CLEAR",
+    "flag": 102,
+    "hidden": false,
+    "kind": "all-achievements",
+    "zh-CN": {
+      "title": "CLANNAD",
+      "description": "完成所有的剧情"
+    },
+    "en": {
+      "title": "CLANNAD",
+      "description": "Complete all scenarios"
+    },
+    "ja": {
+      "title": "CLANNAD",
+      "description": "全てのシナリオをクリア"
+    }
+  },
+  {
+    "id": "ACH_NAGISA",
+    "flag": 103,
+    "hidden": true,
+    "kind": "target",
+    "targetId": "nagisa_2010",
+    "zh-CN": {
+      "title": "永远在一起",
+      "description": "完成古河渚的剧情"
+    },
+    "en": {
+      "title": "Together forever",
+      "description": "Complete Nagisa Furukawa's scenario"
+    },
+    "ja": {
+      "title": "どこまでもふたりで",
+      "description": "古河渚のシナリオをクリア"
+    }
+  },
+  {
+    "id": "ACH_FUKO",
+    "flag": 104,
+    "hidden": true,
+    "kind": "target",
+    "targetId": "fuuko_1700",
+    "clearFlag": 2,
+    "zh-CN": {
+      "title": "那一天终将来临",
+      "description": "完成伊吹风子的剧情"
+    },
+    "en": {
+      "title": "The day will come",
+      "description": "Complete Fuko Ibuki's scenario"
+    },
+    "ja": {
+      "title": "いつか来る日",
+      "description": "伊吹風子のシナリオをクリア"
+    }
+  },
+  {
+    "id": "ACH_KOTOMI",
+    "flag": 105,
+    "hidden": true,
+    "kind": "target",
+    "targetId": "kotomi_0950",
+    "zh-CN": {
+      "title": "宽敞的庭院",
+      "description": "完成一之濑琴美的剧情"
+    },
+    "en": {
+      "title": "Spacious garden",
+      "description": "Complete Kotomi Ichinose's scenario"
+    },
+    "ja": {
+      "title": "広いお庭",
+      "description": "一ノ瀬ことみのシナリオをクリア"
+    }
+  },
+  {
+    "id": "ACH_KYOU",
+    "flag": 106,
+    "hidden": true,
+    "kind": "target",
+    "targetId": "fujibayashi_0680",
+    "zh-CN": {
+      "title": "头发，还会留长的",
+      "description": "完成藤林杏的剧情"
+    },
+    "en": {
+      "title": "I'll grow my hair out again",
+      "description": "Complete Kyou Fujibayashi's scenario"
+    },
+    "ja": {
+      "title": "髪、また伸ばすね",
+      "description": "藤林杏のシナリオをクリア"
+    }
+  },
+  {
+    "id": "ACH_TOMOYO",
+    "flag": 107,
+    "hidden": true,
+    "kind": "target",
+    "targetId": "tomoyo_0950",
+    "zh-CN": {
+      "title": "盛开的樱花",
+      "description": "完成坂上智代的剧情"
+    },
+    "en": {
+      "title": "The blooming sakura",
+      "description": "Complete Tomoyo Sakagami's scenario"
+    },
+    "ja": {
+      "title": "満開の桜",
+      "description": "坂上智代のシナリオをクリア"
+    }
+  },
+  {
+    "id": "ACH_YUKINE",
+    "flag": 108,
+    "hidden": true,
+    "kind": "target",
+    "targetId": "yukine_0620",
+    "zh-CN": {
+      "title": "柔和的风景",
+      "description": "完成宫泽有纪宁的剧情"
+    },
+    "en": {
+      "title": "A gentle scenery",
+      "description": "Complete Yukine Miyazawa's scenario"
+    },
+    "ja": {
+      "title": "優しい風景",
+      "description": "宮沢有紀寧のシナリオをクリア"
+    }
+  },
+  {
+    "id": "ACH_MISAE",
+    "flag": 109,
+    "hidden": true,
+    "kind": "target",
+    "targetId": "misae_0140",
+    "zh-CN": {
+      "title": "一直就在身边",
+      "description": "完成相乐美佐枝的剧情"
+    },
+    "en": {
+      "title": "Right beside her... forever",
+      "description": "Complete Misae Sagara's scenario"
+    },
+    "ja": {
+      "title": "ずっとそばに",
+      "description": "相楽美佐枝のシナリオをクリア"
+    }
+  },
+  {
+    "id": "ACH_MEI",
+    "flag": 110,
+    "hidden": true,
+    "kind": "target",
+    "targetId": "sunohara_0560",
+    "zh-CN": {
+      "title": "欢乐成双",
+      "description": "完成春原兄妹的剧情"
+    },
+    "en": {
+      "title": "Small joys, piling up...",
+      "description": "Complete the Sunoharas' scenario"
+    },
+    "ja": {
+      "title": "楽しみを重ねて",
+      "description": "春原兄妹のシナリオをクリア"
+    }
+  },
+  {
+    "id": "ACH_KAPPEI",
+    "flag": 111,
+    "hidden": true,
+    "kind": "target",
+    "targetId": "kappei_0270",
+    "zh-CN": {
+      "title": "两人的明灯",
+      "description": "完成柊胜平的剧情"
+    },
+    "en": {
+      "title": "The guiding light between them",
+      "description": "Complete Kappei Hiiragi's scenario"
+    },
+    "ja": {
+      "title": "二人だけの灯り",
+      "description": "柊勝平のシナリオをクリア"
+    }
+  },
+  {
+    "id": "ACH_KOUMURA",
+    "flag": 112,
+    "hidden": true,
+    "kind": "target",
+    "targetId": "nagisa_1710",
+    "zh-CN": {
+      "title": "在旅途的终点",
+      "description": "完成幸村俊夫的剧情"
+    },
+    "en": {
+      "title": "The end of his long journey",
+      "description": "Complete Toshio Koumura's scenario"
+    },
+    "ja": {
+      "title": "旅の終わりに",
+      "description": "幸村俊夫のシナリオをクリア"
+    }
+  },
+  {
+    "id": "ACH_RYOU",
+    "flag": 113,
+    "hidden": true,
+    "kind": "target",
+    "targetId": "fujibayashi_0490",
+    "zh-CN": {
+      "title": "今后的道路",
+      "description": "完成藤林椋的剧情"
+    },
+    "en": {
+      "title": "Our journey begins here",
+      "description": "Complete Ryou Fujibayashi's scenario"
+    },
+    "ja": {
+      "title": "これからの歩み",
+      "description": "藤林椋のシナリオをクリア"
+    }
+  },
+  {
+    "id": "ACH_FIRST_LIGHT",
+    "flag": 114,
+    "hidden": true,
+    "kind": "orbs",
+    "requiredOrbs": 1,
+    "zh-CN": {
+      "title": "最初的光辉",
+      "description": "获得第一个光玉"
+    },
+    "en": {
+      "title": "The first light orb",
+      "description": "Obtain a light orb"
+    },
+    "ja": {
+      "title": "最初の輝き",
+      "description": "光の玉を入手"
+    }
+  },
+  {
+    "id": "ACH_ALL_LIGHTS",
+    "flag": 115,
+    "hidden": true,
+    "kind": "orbs",
+    "requiredOrbs": 13,
+    "zh-CN": {
+      "title": "幻想世界",
+      "description": "获得所有的光玉"
+    },
+    "en": {
+      "title": "Illusionary World",
+      "description": "Obtain all light orbs"
+    },
+    "ja": {
+      "title": "幻想世界",
+      "description": "光の玉を全て入手"
+    }
+  },
+  {
+    "id": "ACH_TRUE_END",
+    "flag": 116,
+    "hidden": true,
+    "kind": "target",
+    "targetId": "after_story_1740",
+    "zh-CN": {
+      "title": "小小的手心",
+      "description": "达成真结局"
+    },
+    "en": {
+      "title": "Tiny Palms",
+      "description": "Complete the true ending"
+    },
+    "ja": {
+      "title": "小さなてのひら",
+      "description": "トゥルーエンド"
+    }
+  },
+  {
+    "id": "ACH_FUKO_MASTER",
+    "flag": 117,
+    "hidden": true,
+    "kind": "target",
+    "targetId": "fuuko_0850",
+    "zh-CN": {
+      "title": "风子大师！",
+      "description": "转职成为风子大师"
+    },
+    "en": {
+      "title": "Fuko Master!",
+      "description": "Change class to Fuko Master"
+    },
+    "ja": {
+      "title": "風子マスター！",
+      "description": "風子マスターにクラスチェンジ"
+    }
+  },
+  {
+    "id": "ACH_TOMOYO_FINAL_WEAPON",
+    "flag": 118,
+    "hidden": true,
+    "kind": "target",
+    "targetId": "tomoyo_0520",
+    "zh-CN": {
+      "title": "智代最终兵器",
+      "description": "完成智代的64hit连击"
+    },
+    "en": {
+      "title": "Tomoyo, Weapon of Mass Destruction",
+      "description": "Achieve a 64 hit combo with Tomoyo"
+    },
+    "ja": {
+      "title": "智代最終兵器",
+      "description": "智代コンボで64ヒットを達成"
+    }
+  },
+  {
+    "id": "ACH_FURUKAWA_BAKERS",
+    "flag": 119,
+    "hidden": true,
+    "kind": "target",
+    "targetId": "gunfight_0760",
+    "zh-CN": {
+      "title": "光荣的古河烘焙师！",
+      "description": "业余棒球剧情赢得胜利！"
+    },
+    "en": {
+      "title": "The glorious Furukawa Bakers!",
+      "description": "Achieve glorious victory in the baseball scenario!"
+    },
+    "ja": {
+      "title": "栄光の古河ベイカーズ！",
+      "description": "草野球シナリオで勝利！"
+    }
+  },
+  {
+    "id": "ACH_GAMEBOOK",
+    "flag": 120,
+    "hidden": true,
+    "kind": "target",
+    "targetId": "apr20_0360",
+    "zh-CN": {
+      "title": "这里是心跳★学园",
+      "description": "通关游戏书「这里是心跳☆学园」"
+    },
+    "en": {
+      "title": "Welcome to the Heartbeat☆Academy",
+      "description": "Complete the gamebook, \"Welcome to the Heartbeat☆Academy\""
+    },
+    "ja": {
+      "title": "こちらときめき☆学園",
+      "description": "ゲームブック「こちらときめき☆学園」をクリア"
+    }
+  },
+  {
+    "id": "ACH_JET_SAITOU",
+    "flag": 121,
+    "hidden": true,
+    "kind": "target",
+    "targetId": "apr22_0870",
+    "zh-CN": {
+      "title": "喷气齐藤出现！",
+      "description": "喷气齐藤出现了"
+    },
+    "en": {
+      "title": "Jet Saito appears!",
+      "description": "Jet Saito makes his appearance"
+    },
+    "ja": {
+      "title": "ジェット斉藤出現！",
+      "description": "ジェット斉藤出現"
+    }
+  },
+  {
+    "id": "ACH_SUNOHARA_BADEND",
+    "flag": 122,
+    "hidden": true,
+    "kind": "target",
+    "targetId": "apr23_0560",
+    "zh-CN": {
+      "title": "噫ーーーー！",
+      "description": "完成春原结局"
+    },
+    "en": {
+      "title": "Eeeeeeek!",
+      "description": "Complete Sunohara's ending"
+    },
+    "ja": {
+      "title": "ひいいぃぃぃーーっ！",
+      "description": "春原エンド"
+    }
+  }
+]

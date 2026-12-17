@@ -205,3 +205,21 @@ export function checkNodeSchema(section: NeutralSection, liveMenus: ReadonlySet<
     if (!result.success) check(false, `${node.id} (${semanticKind}): ${result.error.message}`)
   }
 }
+
+const steamText = z.strictObject({ title: z.string().trim().min(1), description: z.string().trim().min(1) })
+const steamBase = {
+  id: z.string().regex(/^ACH_[A-Z_]+$/), flag: z.int(), hidden: z.boolean(),
+  'zh-CN': steamText, en: steamText, ja: steamText,
+}
+export const steamCatalogSchema = z.array(z.discriminatedUnion('kind', [
+  z.strictObject({ ...steamBase, kind: z.literal('target'), targetId: z.string().min(1), clearFlag: z.literal(2).optional() }),
+  z.strictObject({ ...steamBase, kind: z.literal('orbs'), requiredOrbs: z.literal([1, 13]) }),
+  z.strictObject({ ...steamBase, kind: z.literal('prologue'), nodeId: z.string().min(1) }),
+  z.strictObject({ ...steamBase, kind: z.literal('all-achievements') }),
+])).length(22).refine(items => new Set(items.map(a => a.id)).size === 22 &&
+  items.every((a, i) => a.flag === 101 + i && a.hidden === (i >= 2) &&
+    (i === 0 ? a.kind === 'prologue' && a.id === 'ACH_PROLOGUE'
+      : i === 1 ? a.kind === 'all-achievements' && a.id === 'ACH_SCENARIO_CLEAR'
+      : i === 13 || i === 14 ? a.kind === 'orbs' && a.requiredOrbs === (i === 13 ? 1 : 13)
+      : a.kind === 'target' && a.clearFlag === (a.id === 'ACH_FUKO' ? 2 : undefined))),
+'Expected unique Steam achievements in flag order with official visibility and kinds')

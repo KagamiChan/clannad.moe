@@ -38,6 +38,7 @@ import { languageFromPath } from './language'
 import { useAsyncResource } from './use-async-resource'
 import { buildOptionAttribution } from './option-events'
 import { cachedLoad, loadNodeIndex, loadSteamMenus, type SteamMenus } from './data'
+import { getSteamAchievement, presentAchievement } from './steam-achievements'
 import { jumpTargetTitle, routeOfSection, sectionLink } from './manifest'
 import { isSpoilerMaskedBadge, maskNodeTitle } from './ending-meta'
 import { activeOfflineWorker } from './offline-client'
@@ -417,12 +418,14 @@ export function Guide({
 
   const activeTargetTitle = useMemo(() => {
     if (!target) return ''
+    const achievement = getSteamAchievement(target)
+    if (achievement) return presentAchievement(achievement, lang, spoilerShield, value).title
     const raw =
       nodeIndex?.get(target)?.text ||
       data?.nodes.find((node) => node.id === target)?.text
     if (!raw) return ''
     return maskNodeTitle(target, raw, lang, spoilerShield)
-  }, [target, nodeIndex, data?.nodes, lang, spoilerShield])
+  }, [target, nodeIndex, data?.nodes, lang, spoilerShield, value])
 
   const navigation = { lang, sectionId, saveCounts, route: branch?.id, switchPanel }
   const hasOverlay = Boolean(target && overlay && plan?.overlay)

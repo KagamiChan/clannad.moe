@@ -12,7 +12,7 @@ import path from 'node:path'
 import { createHash } from 'node:crypto'
 import type { StoredSection } from '../web/src/node-schema.ts'
 import type { Manifest, NeutralComment, NeutralNode } from '../web/src/types.ts'
-import { schemas, checkNodeSchema, checkCommentTemplates, validCommentTarget, checkConditionFormula, checkManualRequiredFields, matchesMenuTitle, checkMenuBranch, checkRouteRequiredFields, checkSectionRouteBadges } from './validate-fields.ts'
+import { steamCatalogSchema, schemas, checkNodeSchema, checkCommentTemplates, validCommentTarget, checkConditionFormula, checkManualRequiredFields, matchesMenuTitle, checkMenuBranch, checkRouteRequiredFields, checkSectionRouteBadges } from './validate-fields.ts'
 
 interface ValidateJump {
   target?: { sectionId: string; nodeId: string }
@@ -554,7 +554,14 @@ const liveMenus = new Set(menus.filter(menu => menu.role === 'live-choice').map(
 for (const section of sections.values()) checkNodeSchema(section, liveMenus, check)
 const parents = choiceParents(menuTable)
 const skips = schemas.skipCauses.parse(readJson('data/skip-causes.json'))
-checkSkipCauses(skips, sections.values(), generatePlanner(), check)
+const planner = generatePlanner()
+checkSkipCauses(skips, sections.values(), planner, check)
+const achievements = steamCatalogSchema.parse(readJson('data/steam-achievements.json'))
+const nodes = readJson<Record<string, unknown>>('data/locales/zh/node-index.json')
+for (const a of achievements) {
+  if (a.kind === 'target') check(planner.targets.some(t => t.id === a.targetId), 'Missing planner target for ' + a.id)
+  if (a.kind === 'prologue') check(Object.hasOwn(nodes, a.nodeId), 'Missing prologue node for ' + a.id)
+}
 for (const { node } of nodeIndex.values()) {
   if (node.conditionFormula === undefined) continue
   checkConditionFormula(node.conditionFormula, nodeIndex, parents, routeIds,

@@ -1,3 +1,4 @@
+import { STEAM_ACHIEVEMENTS } from '../web/src/steam-achievements.ts'
 import { AFTER_STORY_CLEAR_FLAGS } from '../web/src/save.ts'
 import { syntheticGlobal } from './save-fixture.ts'
 import assert from 'node:assert/strict'
@@ -34,6 +35,127 @@ function assertWordingInOrder(markdown: string, phrases: string[]) {
     const at = markdown.indexOf(phrase, from)
     assert.ok(at >= 0, 'Expected Markdown wording in guide order: ' + phrase)
     from = at + phrase.length
+  }
+}
+
+async function checkSteamAchievements(browser: Browser, url: string) {
+  for (const [prefix, lang, hidden] of [
+    ['zh', 'zh-CN', '隐藏成就'], ['en', 'en', 'Hidden Achievement'], ['ja', 'ja', '隠し実績'],
+  ] as const) {
+    const page = await browser.newPage({ viewport: { width: 1440, height: 960 }, reducedMotion: 'reduce' })
+    const screens = process.env.CLANNAD_ACHIEVEMENT_SCREENSHOTS
+    const capture = async (name: string) => {
+      if (prefix === 'zh' && screens) {
+        await page.evaluate(() => document.fonts.ready.then(() => true))
+        await page.screenshot({ path: path.join(screens, name + '.png'), animations: 'disabled' })
+      }
+    }
+    const row = (id: string) => page.locator('[data-pick-target="' + id + '"]')
+    const picker = page.locator('[data-target-picker=achievement]')
+    const rows = picker.locator('[data-pick-target]')
+    const search = page.locator('[data-plan-target]')
+    const change = page.locator('[data-change-target]')
+    const toggle = page.locator('[data-plan-completion]')
+    const summary = page.locator('[data-achievement-summary]')
+    const jet = STEAM_ACHIEVEMENTS[20]
+    const shield = page.locator('.spoiler-btn')
+    const homeRequests: string[] = []
+    page.on('request', request => {
+      if (/guide-planner-data|companion-panel-/.test(request.url())) homeRequests.push(request.url())
+    })
+    await page.addInitScript(() => {
+      if (!localStorage.getItem('clannad:progress')) localStorage.setItem('clannad:progress', '["clear:2"]')
+    })
+    await page.goto(url + '/' + prefix + '/guide/public/apr-16')
+    await page.locator('.node').first().waitFor()
+    await page.locator('.companion-btn').click()
+    await page.locator('[data-category=achievement]').click()
+    await picker.waitFor()
+    assert.equal(await rows.count(), 22)
+    assert.ok((await row('ACH_FUKO').innerText()).includes(STEAM_ACHIEVEMENTS[3][lang].title))
+    assert.ok((await picker.innerText()).includes('1/22'))
+    await capture('picker-desktop-shield-on')
+    await capture('picker-desktop')
+    for (const secret of [jet.id, jet[lang].title, jet[lang].description, STEAM_ACHIEVEMENTS[5][lang].title, nodeIndex(prefix).apr22_0870.text]) {
+      await search.fill(secret)
+      assert.equal(await rows.count(), 0, secret)
+    }
+    await search.fill(hidden)
+    assert.equal(await rows.count(), 19)
+    assert.equal(await rows.first().locator('strong').innerText(), hidden + ' #1')
+    assert.equal(await rows.last().locator('strong').innerText(), hidden + ' #20')
+    await search.clear()
+    await page.locator('[data-plan-filter=incomplete]').click()
+    assert.equal(await rows.count(), 21)
+    assert.equal(await row('ACH_FUKO').count(), 0)
+    await page.locator('[data-plan-filter=all]').click()
+    await row('ACH_SCENARIO_CLEAR').click()
+    assert.ok((await page.locator('[data-active-target]').innerText()).includes('1/21'))
+    assert.equal(await row(jet.id).locator('strong').innerText(), hidden + ' #19')
+    await capture('clannad-meta-desktop')
+    await row('ACH_PROLOGUE').click()
+    await capture('prologue-desktop')
+    await toggle.click()
+    assert.equal(await toggle.getAttribute('aria-pressed'), 'true')
+    await change.click()
+    await row('ACH_SCENARIO_CLEAR').click()
+    assert.ok((await page.locator('[data-active-target]').innerText()).includes('2/21'))
+    assert.equal(await row('ACH_PROLOGUE').count(), 0)
+    await row(jet.id).click()
+    assert.ok((await summary.innerText()).includes(hidden + ' #19'))
+    assert.ok(!(await summary.innerText()).includes(jet[lang].title))
+    await toggle.click()
+    assert.ok((await summary.innerText()).includes(jet[lang].title))
+    await change.click()
+    assert.equal(await row(jet.id).locator('strong').innerText(), jet[lang].title)
+    assert.equal(await rows.last().locator('strong').innerText(), hidden + ' #20')
+    await row(jet.id).click()
+    await toggle.click()
+    await change.click()
+    await shield.click()
+    for (const a of STEAM_ACHIEVEMENTS) {
+      const text = await row(a.id).innerText()
+      assert.ok(text.includes(a[lang].title) && text.includes(a[lang].description), a.id)
+    }
+    await capture('picker-desktop-shield-off')
+    await row('ACH_ALL_LIGHTS').click()
+    assert.equal(await page.locator('[data-active-target] [role=progressbar]').getAttribute('aria-valuemax'), '13')
+    const orbs = page.locator('[data-plan-pivot]')
+    assert.ok(await orbs.count() > 0 && await orbs.count() <= 3)
+    await toggle.click()
+    assert.equal(await orbs.count(), 0)
+    await toggle.click()
+    await change.click()
+    for (const query of [jet.id, jet[lang].title, jet[lang].description]) {
+      await search.fill(query)
+      assert.equal(await rows.count(), 1)
+    }
+    await row(jet.id).click()
+    await page.locator('.node[data-node=apr16_0210][data-planner-node=critical]').waitFor()
+    const check = page.locator('[data-plan-step] input').first()
+    await check.check()
+    assert.ok(await check.isChecked())
+    assert.ok((await page.locator('.planner-target-pill').innerText()).includes(jet[lang].title))
+    await capture('jet-saito-desktop')
+    await shield.click()
+    homeRequests.length = 0
+    await page.goto(url + '/' + prefix + '/')
+    assert.ok((await page.locator('.home-continue-link').innerText()).includes(hidden + ' #19'))
+    assert.deepEqual(homeRequests, [])
+    await page.locator('.home-continue-link').click()
+    await change.click()
+    await page.setViewportSize({ width: 375, height: 812 })
+    await picker.waitFor()
+    assert.equal(await page.locator('[data-category]').count(), 4)
+    assert.ok(await page.locator('.planner-panel').evaluate(el => el.scrollWidth <= el.clientWidth &&
+      document.documentElement.scrollWidth <= innerWidth &&
+      [...el.querySelectorAll('[data-category]')].every(button => button.scrollWidth <= button.clientWidth)))
+    await page.locator('.companion-panel [role=tablist]').evaluate(el =>
+      el.parentElement!.scrollIntoView({ block: 'start' }))
+    assert.ok(await page.locator('[data-category=ending]').evaluate(el =>
+      el.getBoundingClientRect().top >= document.querySelector('.companion-panel [role=tablist]')!.getBoundingClientRect().bottom))
+    await capture('picker-mobile-375')
+    await page.close()
   }
 }
 
@@ -397,6 +519,7 @@ try {
   }
   console.log('Browser checks against ' + url)
   browser = await chromium.launch()
+  await checkSteamAchievements(browser, url)
   const mobileZoom = await browser.newPage({ viewport: { width: 320, height: 568 }, reducedMotion: 'reduce' })
   await mobileZoom.goto(url + '/en/guide/public/apr-24')
   const reset = mobileZoom.getByRole('button', { name: /^\d+% — Reset zoom to 100%$/ })

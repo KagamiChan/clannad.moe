@@ -1,3 +1,8 @@
+import { Progress } from '@/components/ui/progress'
+import {
+  STEAM_ACHIEVEMENTS, getSteamAchievement, achievementKey, presentAchievement,
+  otherAchievementsProgress, unlockedAchievementCount, type SteamAchievement,
+} from './steam-achievements'
 import { SavePointPill } from './flowchart-node-card'
 import { alternativeRecoveryForStep } from './save-points'
 import { Alert, AlertTitle } from '@/components/ui/alert'
@@ -19,6 +24,7 @@ import {
   LockKeyhole,
   Search,
   Sparkles,
+  Trophy,
 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { NativeSelect } from '@/components/ui/native-select'
@@ -30,11 +36,11 @@ import { EventIcon, RouteIcon } from './icons'
 import { manifest, routeOfSection, sectionLink } from './manifest'
 import { isKeyChoice, type Plan } from './path-planner'
 import type { PersistentGate, HistoryGate, PlannerTarget } from './planner-types'
-import { plannerClearKey } from './save'
+import { FUKO_ENDINGS, plannerClearKey } from './save'
 import { linkClass, pivotClass, type PlannerTabProps, type PlannerControls } from './companion-model'
 import {
   AFTER_STORY_CLEAR_SET, canContinue, chapterGoals, endingAfter, routeNotes, completionKeys, endingTargets, eventTargets, feasibleOrb, isCompleted,
-  orbTargets, pathPlanner, plannerClears, plannerTargets, recommendations, requirementKey,
+  nextOrbs, resolveTargetId, orbTargets, pathPlanner, plannerClears, plannerTargets, recommendations, requirementKey,
   schoolOrder, targetGroups, type TargetGroup,
 } from './planner-domain'
 import plannerData from 'virtual:guide-planner-data.js'
@@ -94,7 +100,12 @@ function EndingNote({ item, model }: { item: PlannerTarget; model: PlannerTabPro
 }
 
 export function PlannerTab({ model, planner, picker, onTabChange }: PlannerTabProps) {
-  const chosen = plannerTargets.find(item => item.id === planner.target)
+  const achievement = getSteamAchievement(planner.target)
+  if (achievement && achievement.kind !== 'target') {
+    return <AchievementOverviewView model={model} item={achievement} school={planner.history.school} />
+  }
+  const resolvedTargetId = resolveTargetId(planner.target)
+  const chosen = plannerTargets.find(item => item.id === resolvedTargetId)
   if (!chosen) return <TargetPicker focus={planner.focus} model={model} picker={picker} school={planner.history.school} />
   if (!planner.plan) return null
   return (
@@ -121,7 +132,7 @@ function TargetPicker({ model, picker, school, focus }: PickerProps) {
   const locale = { locale: lang }
   const isTargetCompleted = (item: PlannerTarget) => isCompleted(item, progress)
   const targetsInGroup =
-    group === 'orb' ? orbTargets : group === 'event' ? eventTargets : endingTargets
+    group === 'achievement' ? [] : group === 'orb' ? orbTargets : group === 'event' ? eventTargets : endingTargets
 
   const visibleTargets = targetsInGroup.filter((item) => {
     if (filter === 'good' && item.kind !== 'good' && item.kind !== 'true') return false
@@ -156,6 +167,7 @@ function TargetPicker({ model, picker, school, focus }: PickerProps) {
   const categoryTitles: Record<TargetGroup, string> = {
     ending: m.ui_companion_endings_tab_count({ count: endingTargets.length }, locale),
     orb: m.ui_companion_orbs_tab_count({ count: orbTargets.length }, locale),
+    achievement: m.ui_steam_count({ count: STEAM_ACHIEVEMENTS.length }, locale),
     event: m.ui_companion_events_tab_count({ count: eventTargets.length }, locale),
   }
 
@@ -187,6 +199,7 @@ function TargetPicker({ model, picker, school, focus }: PickerProps) {
         <ToggleGroup
           type="multiple"
           variant="segmented"
+          className="grid grid-cols-2"
           aria-label={m.ui_plan_pick({}, locale)}
           value={[group]}
           onValueChange={values => {
@@ -195,7 +208,7 @@ function TargetPicker({ model, picker, school, focus }: PickerProps) {
           }}
         >
           {targetGroups.map(key => (
-            <ToggleGroupItem key={key} value={key}>{categoryTitles[key]}</ToggleGroupItem>
+            <ToggleGroupItem key={key} value={key} data-category={key}>{categoryTitles[key]}</ToggleGroupItem>
           ))}
         </ToggleGroup>
         <div className="relative">
@@ -235,7 +248,7 @@ function TargetPicker({ model, picker, school, focus }: PickerProps) {
           )}
         </ToggleGroup>
       </div>
-      {!visibleTargets.length && (
+      {group !== 'achievement' && !visibleTargets.length && (
         <p role="status">{m.ui_plan_no_results({}, locale)}</p>
       )}
       {idle && model.orbCount < 13 && orbTargets.every(isTargetCompleted) && (
@@ -245,6 +258,7 @@ function TargetPicker({ model, picker, school, focus }: PickerProps) {
       )}
       {idle && <SmartRecommendations model={model} school={school} />}
       <div className="space-y-3" data-target-picker={group}>
+        {group === 'achievement' && <AchievementList model={model} query={query} incomplete={filter === 'incomplete'} />}
         {manifest.routes.map((route) => {
           const items = visibleTargets.filter((item) =>
             routeOfSection(pathPlanner.sectionOf(item.id)) === route,
@@ -373,6 +387,115 @@ function SmartRecommendations({ model, school }: Omit<PickerProps, 'picker' | 'f
   )
 }
 
+type AchievementProps = { model: PlannerTabProps['model']; item: SteamAchievement }
+
+function achievementProgress(item: SteamAchievement, model: AchievementProps['model']) {
+  if (item.kind === 'orbs') return [Math.min(model.orbCount, item.requiredOrbs), item.requiredOrbs]
+  if (item.kind === 'all-achievements') return [otherAchievementsProgress(model.progress), STEAM_ACHIEVEMENTS.length - 1]
+}
+
+function AchievementMeter({ value, max, label }: { value: number; max: number; label: string }) {
+  return <div className="flex items-center gap-2 text-xs font-semibold tabular-nums">
+    <Trophy size={15} aria-hidden="true" className="shrink-0 text-[#946617]" />
+    <Progress tone="gold" value={value} max={max} aria-label={label} />
+    <span className="shrink-0 whitespace-nowrap">{value}/{max}</span>
+  </div>
+}
+
+function AchievementList({ model, query = '', incomplete = false, remaining = false }: {
+  model: AchievementProps['model']; query?: string; incomplete?: boolean; remaining?: boolean
+}) {
+  const { progress, lang, spoilerShield, displayTitle, choose } = model
+  const locale = { locale: lang }
+  const items = STEAM_ACHIEVEMENTS.map(item => ({ item, ...presentAchievement(item, lang, spoilerShield, progress) }))
+  const maskedCount = items.filter(a => a.masked).length
+  const needle = query.trim().toLocaleLowerCase(lang)
+  const visible = items.filter(({ item, masked, unlocked, title, description }) => {
+    if (remaining && item.kind === 'all-achievements') return false
+    if ((remaining || incomplete) && unlocked) return false
+    const labels = [title, description]
+    if (!masked) {
+      labels.push(item.id)
+      if (item.kind === 'target') labels.push(displayTitle(item.targetId), routeLabel(lang, routeOf(item.targetId)))
+    }
+    return labels.some(label => label.toLocaleLowerCase(lang).includes(needle))
+  })
+  return <div className="grid gap-1.5">
+    {!remaining && <>
+      <AchievementMeter value={unlockedAchievementCount(progress)} max={items.length} label={m.ui_steam({}, locale)} />
+      {maskedCount > 0 && <div className="text-xs text-[var(--ink-muted)]">{m.ui_steam_mask({ count: maskedCount }, locale)}</div>}
+      {!visible.length && <p role="status">{m.ui_plan_no_results({}, locale)}</p>}
+    </>}
+    {visible.map(({ item, masked, unlocked, title, description }) => {
+      const Icon = masked ? LockKeyhole : Trophy
+      const meter = !masked && achievementProgress(item, model)
+      return <button type="button" key={item.id} className={targetRow} data-pick-target={item.id}
+        onClick={() => choose(item.id, 'achievement')}>
+        <Icon size={16} aria-hidden="true" className={cn('shrink-0', masked ? 'text-muted-foreground' : 'text-[#946617]')} />
+        <span className="min-w-0 flex-1 [overflow-wrap:anywhere]">
+          <strong className="block text-sm">{title}</strong>
+          <span className="block text-xs text-[var(--ink-muted)]">{description}</span>
+        </span>
+        {unlocked ? <Badge variant="leaf" aria-label={m.ui_plan_collected({}, locale)}><Check size={13} /></Badge>
+          : meter && <Badge className="tabular-nums">{meter.join('/')}</Badge>}
+      </button>
+    })}
+  </div>
+}
+
+function AchievementSummary({ model, item }: AchievementProps) {
+  const { lang, progress, spoilerShield, displayTitle, choose, onToggle } = model
+  const locale = { locale: lang }
+  const { masked, unlocked, title, description } = presentAchievement(item, lang, spoilerShield, progress)
+  const Icon = masked ? LockKeyhole : Trophy
+  const context = !masked && item.kind === 'target' && (
+    item.id === 'ACH_FUKO' ? m.ui_steam_fuko({}, locale)
+      : item.id === 'ACH_JET_SAITOU' ? m.ui_steam_jet({}, locale) : displayTitle(item.targetId))
+  const manual = progress.includes(achievementKey(item.id))
+  const canToggle = item.kind === 'target'
+    ? !(item.id === 'ACH_FUKO' && progress.some(key => FUKO_ENDINGS.has(key)))
+    : item.kind === 'prologue' || (item.kind === 'orbs' && (manual || !unlocked))
+  return <div className="space-y-1" data-achievement-summary>
+    <div className="flex items-center justify-between gap-1">
+      <Badge variant="gold"><Icon size={13} aria-hidden="true" />{m.ui_steam({}, locale)}</Badge>
+      <Button type="button" data-change-target variant="ghost" size="sm" className="h-7 px-2 text-xs" onClick={() => choose('')}>
+        {m.ui_companion_change_target({}, locale)}
+      </Button>
+    </div>
+    <strong className="block text-sm">{title}</strong>
+    <div className="text-xs">{description}</div>
+    {context && <div className="text-xs text-[var(--ink-muted)]">{context}</div>}
+    {canToggle && <button type="button" data-plan-completion aria-pressed={unlocked}
+      className={cn(linkClass, 'text-xs')} onClick={() => onToggle(item.id)}>
+      {(unlocked ? m.ui_plan_undo_done : m.ui_plan_mark_done)({}, locale)}
+    </button>}
+  </div>
+}
+
+function AchievementOverviewView({ model, item, school }: AchievementProps & Pick<PickerProps, 'school'>) {
+  const { lang, progress, spoilerShield, displayTitle, choose } = model
+  const locale = { locale: lang }
+  const { masked, unlocked, title } = presentAchievement(item, lang, spoilerShield, progress)
+  const meter = achievementProgress(item, model)
+  const orbs = item.kind === 'orbs' && !unlocked && !masked ? nextOrbs(progress, school) : []
+  return <>
+    <Card variant="muted" className="p-2.5"><AchievementSummary model={model} item={item} /></Card>
+    <Alert variant={unlocked ? 'success' : 'info'} className="space-y-2 text-xs">
+      <strong>{(unlocked ? m.ui_plan_collected : m.ui_plan_incomplete)({}, locale)}</strong>
+      {!masked && meter && <AchievementMeter value={meter[0]} max={meter[1]} label={title} />}
+      {item.kind === 'prologue' && <div>{m.ui_steam_prologue({}, locale)}</div>}
+      {item.kind === 'all-achievements' && <div>{m.ui_steam_meta({}, locale)}</div>}
+    </Alert>
+    {item.kind === 'prologue' && <Link {...sectionLink(pathPlanner.sectionOf(item.nodeId), lang)}
+      search={{ node: item.nodeId }} className={linkClass}>{displayTitle(item.nodeId)} ↗</Link>}
+    {item.kind === 'all-achievements' && <AchievementList model={model} remaining />}
+    {orbs.map(orb => <button type="button" key={orb.id} data-plan-pivot={orb.id} className={targetRow} onClick={() => choose(orb.id)}>
+      <span className="text-sm">{displayTitle(orb.id)}</span>
+      <span className={pivotClass}>{(orb.kind === 'orb' ? m.ui_companion_get_orb : m.ui_plan_action)({}, locale)} →</span>
+    </button>)}
+  </>
+}
+
 type ActiveProps = Pick<PlannerTabProps, 'model' | 'planner' | 'onTabChange'> & {
   chosen: PlannerTarget
   activePlan: NonNullable<PlannerControls['plan']>
@@ -386,6 +509,7 @@ function ActivePlanView({ model, planner, chosen, activePlan, onTabChange }: Act
   const locale = { locale: lang }
   const colon = lang === 'en' ? ': ' : '：'
   const { canReplay } = activePlan
+  const achievement = getSteamAchievement(target)
   const showReplay = canReplay && replayTarget === target
   const jump = (id: string) => {
     const section = pathPlanner.sectionOf(id)
@@ -427,7 +551,7 @@ function ActivePlanView({ model, planner, chosen, activePlan, onTabChange }: Act
               ? displayTitle(id)
               : m.ui_plan_clear_absent({ target: displayTitle(id) }, locale)}
           </span>
-          {gate.matches && id !== target && targetItem && pivot(id, targetItem.kind === 'orb')}
+          {gate.matches && id !== chosen.id && targetItem && pivot(id, targetItem.kind === 'orb')}
         </>
       )
     }
@@ -460,7 +584,7 @@ function ActivePlanView({ model, planner, chosen, activePlan, onTabChange }: Act
             .filter(
               (item) =>
                 item.kind === 'orb' &&
-                item.id !== target &&
+                item.id !== chosen.id &&
                 item.flag !== undefined &&
                 !progress.includes(plannerClearKey(item.flag)),
             )
@@ -515,12 +639,12 @@ function ActivePlanView({ model, planner, chosen, activePlan, onTabChange }: Act
     : activePlan.missing.filter(g => g.kind === 'history')
   const notes = activePlan.conditions
   const { prior, automatic } = routeNotes(activePlan)
-  const continueHere = canContinue(focus, target, history, activePlan)
+  const continueHere = canContinue(focus, chosen.id, history, activePlan)
   const scopes: ('current' | 'school')[] = isAfterTarget ? ['current', 'school'] : ['current']
   const answers = scopes.flatMap((scope) =>
     Object.entries(history[scope] ?? {}).map(([key, answer]) => ({ scope, key, answer })),
   )
-  const targetMeta = getEndingMeta(chosen.id, lang)
+  const targetMeta = achievement ? undefined : getEndingMeta(chosen.id, lang)
   const startLabel = history.start
     ? displayTitle(history.start)
     : isAfterTarget
@@ -531,38 +655,40 @@ function ActivePlanView({ model, planner, chosen, activePlan, onTabChange }: Act
     <>
       {/* Target summary strip */}
       <Card variant="muted" className="p-2.5 guide-mobile:py-1">
-        <div className="flex items-start justify-between gap-2">
-          <div className="min-w-0 flex-1">
-            <div className="flex flex-wrap items-center gap-1.5">
-              <TargetBadge target={chosen} lang={lang} />
-              <strong className="text-[0.88rem] text-[var(--ink-primary)] [overflow-wrap:anywhere]">
-                {displayTitle(chosen.id)}
-              </strong>
+        {achievement ? <AchievementSummary item={achievement} model={model} /> : <>
+          <div className="flex items-start justify-between gap-2">
+            <div className="min-w-0 flex-1">
+              <div className="flex flex-wrap items-center gap-1.5">
+                <TargetBadge target={chosen} lang={lang} />
+                <strong className="text-[0.88rem] text-[var(--ink-primary)] [overflow-wrap:anywhere]">
+                  {displayTitle(chosen.id)}
+                </strong>
+              </div>
+              <EndingNote item={chosen} model={model} />
+              {targetMeta?.safeTag && (
+                <p className="mt-1 mb-0 text-[0.74rem] text-[var(--ink-muted)]">
+                  {targetMeta.safeTag}
+                </p>
+              )}
             </div>
-            <EndingNote item={chosen} model={model} />
-            {targetMeta?.safeTag && (
-              <p className="mt-1 mb-0 text-[0.74rem] text-[var(--ink-muted)]">
-                {targetMeta.safeTag}
-              </p>
-            )}
+            <Button
+              data-change-target
+              type="button"
+              variant="ghost"
+              size="sm"
+              className="h-7 shrink-0 px-2 text-xs text-[var(--ink-secondary)]"
+              onClick={() => choose('')}
+            >
+              {m.ui_companion_change_target({}, locale)}
+            </Button>
           </div>
-          <Button
-            data-change-target
-            type="button"
-            variant="ghost"
-            size="sm"
-            className="h-7 shrink-0 px-2 text-xs text-[var(--ink-secondary)]"
-            onClick={() => choose('')}
-          >
-            {m.ui_companion_change_target({}, locale)}
-          </Button>
-        </div>
-        {completionKeys(chosen).includes(chosen.id) && (
-          <button type="button" data-plan-completion aria-pressed={achieved}
-            className={cn(linkClass, 'mt-2 text-xs')} onClick={() => onToggle(chosen.id)}>
-            {(achieved ? m.ui_plan_undo_done : m.ui_plan_mark_done)({}, locale)}
-          </button>
-        )}
+          {completionKeys(chosen).includes(chosen.id) && (
+            <button type="button" data-plan-completion aria-pressed={achieved}
+              className={cn(linkClass, 'mt-2 text-xs')} onClick={() => onToggle(chosen.id)}>
+              {(achieved ? m.ui_plan_undo_done : m.ui_plan_mark_done)({}, locale)}
+            </button>
+          )}
+        </>}
         {!effectiveAchieved && activePlan.overlay && (
           <Toggle
             data-planner-overlay-toggle
@@ -776,7 +902,7 @@ function HistoryQuestions({ model, planner, questions, showReplay }: PlanDetails
     const scope = school ? 'school' : 'current'
     const options = plannerData.questions[key]
     const possible = (answer: string | null) => {
-      const trial = pathPlanner.plan(target, progress, {
+      const trial = pathPlanner.plan(resolveTargetId(target), progress, {
         ...history, [scope]: { ...history[scope], [key]: answer },
       }, showReplay)
       return trial.status !== 'unavailable' && trial.missing.every(g => g.kind === 'history')

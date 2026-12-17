@@ -1,3 +1,5 @@
+import { steamCatalogSchema } from './validate-fields.ts'
+import { STEAM_ACHIEVEMENTS, achievementKey, achievementTargetKey, isAchievementUnlocked, orbKeys, presentAchievement, unlockedAchievementCount } from '../web/src/steam-achievements.ts'
 import { generatePlanner } from './generate-planner.ts'
 import { checkSkipCauses } from './validate-skip-causes.ts'
 import { detailStoryExamples, cardStoryExamples } from '../web/src/stories/node-examples.ts'
@@ -1570,4 +1572,60 @@ test('brand dango mark and favicon stay lineless, flat, and geometrically synced
     .map(m => m[1].toLowerCase())
   assert.equal(sakuraHexes.length, 4)
   assert.deepEqual([...new Set(faviconDangoHexes)], sakuraHexes)
+})
+
+test('Steam catalog rejects broken order, duplicate names, invalid fields and missing translations', () => {
+  assert.ok(steamCatalogSchema.safeParse(STEAM_ACHIEVEMENTS).success)
+  for (const patch of [{ flag: 102 }, { id: 'ACH_FUKO' }, { targetId: 'wrong' }, { ja: { title: '', description: 'x' } }]) {
+    assert.equal(steamCatalogSchema.safeParse([{ ...STEAM_ACHIEVEMENTS[0], ...patch }, ...STEAM_ACHIEVEMENTS.slice(1)]).success, false)
+  }
+})
+
+test('Steam progress and hidden slots agree with the graph without loading it on the home page', () => {
+  const data = generatePlanner()
+  assert.deepEqual(orbKeys, new Set(data.targets.filter(t => t.kind === 'orb').map(t => 'clear:' + t.flag)))
+  const all: string[] = []
+  for (const a of STEAM_ACHIEVEMENTS) {
+    if (a.kind === 'all-achievements') continue
+    if (a.kind === 'target') {
+      const t = data.targets.find(item => item.id === a.targetId)!
+      const key = achievementTargetKey(a)
+      if (key.startsWith('clear:')) {
+        const source = data.clears[Number(key.slice(6))]
+        assert.equal(source.split('_')[0], t.id.split('_')[0])
+        assert.ok(isAchievementUnlocked(a, [key]))
+      } else assert.equal(key, t.eventKey ?? t.id)
+      all.push(key)
+    } else all.push(achievementKey(a.id))
+  }
+  assert.equal(unlockedAchievementCount(all), 22)
+  const marks = STEAM_ACHIEVEMENTS.filter(a => a.kind !== 'all-achievements').map(a => achievementKey(a.id))
+  for (const key of marks) assert.equal(unlockedAchievementCount(marks.filter(k => k !== key)), 20)
+  for (const lang of ['zh-CN', 'en', 'ja'] as const) {
+    for (const [i, a] of STEAM_ACHIEVEMENTS.entries()) {
+      const locked = presentAchievement(a, lang, true, [])
+      assert.equal(locked.masked, i >= 2)
+      if (locked.masked) {
+        assert.ok(locked.title.endsWith('#' + (i - 1)))
+        assert.notEqual(locked.description, a[lang].description)
+        if (i > 2) assert.deepEqual(presentAchievement(a, lang, true, ['clear:1']), locked)
+      }
+      for (const view of [presentAchievement(a, lang, false, []), presentAchievement(a, lang, true, [achievementKey(a.id)])]) {
+        assert.equal(view.title, a[lang].title)
+        assert.equal(view.description, a[lang].description)
+      }
+    }
+  }
+})
+
+test('Steam unlocks distinguish spent Light Orbs, held totals and shared Fuko clears', () => {
+  const unlocked = (id: string, ...keys: string[]) =>
+    isAchievementUnlocked(STEAM_ACHIEVEMENTS.find(a => a.id === id)!, keys)
+  for (const key of ['clear:2', 'fuuko_1700', 'fuuko_1860', 'fuuko_1870']) assert.ok(unlocked('ACH_FUKO', key))
+  assert.ok(unlocked('ACH_FIRST_LIGHT', 'clear:3', 'clear:32'))
+  assert.ok(!unlocked('ACH_FIRST_LIGHT', 'clear:1'))
+  assert.ok(!unlocked('ACH_ALL_LIGHTS', ...orbKeys))
+  const slots = Array.from({ length: 13 }, (_, i) => 'orb:' + (i + 1))
+  assert.ok(!unlocked('ACH_ALL_LIGHTS', ...slots.slice(1)))
+  assert.ok(unlocked('ACH_ALL_LIGHTS', ...slots))
 })

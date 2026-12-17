@@ -1,3 +1,4 @@
+import { getSteamAchievement, presentAchievement } from '../steam-achievements'
 import { Link } from '@tanstack/react-router'
 import { useAtomValue, useSetAtom } from 'jotai'
 import { ArrowRight, BookOpen, CornerDownRight } from 'lucide-react'
@@ -31,11 +32,14 @@ function useResume(lang: Lang) {
   const planned = index.get(target)
   const last = [...progress].reverse().find(id => index.has(id))
   const sectionId = (last && index.get(last)?.sectionId) || 'public/apr-14'
-  if (planned) {
+  const achievement = getSteamAchievement(target)
+  if (achievement || planned) {
+    const title = achievement ? presentAchievement(achievement, lang, shield, progress).title
+      : maskNodeTitle(target, planned!.text, lang, shield)
     return {
       sectionId,
       openPlan: true,
-      title: m.ui_plan_resume({ target: maskNodeTitle(target, planned.text, lang, shield) }, locale),
+      title: m.ui_plan_resume({ target: title }, locale),
     }
   }
   if (last) {
