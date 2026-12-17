@@ -4,6 +4,15 @@ Run from the repository root with the Chinese Steam edition (build 6751983).
 Each invocation starts with isolated progress. A campaign can return to the
 title several times in one session. Keep assets, binaries and snapshots local.
 
+Two headless backends share the same `probe.py` CLI and event format:
+- **Native runner** (default, Windows / macOS / Linux): cross-platform AOT port
+  of `SiglusEngine_Steam.exe`; supports `--flow`, `--interactive`, in-memory
+  checkpoints, and cross-process disk snapshots (`--save-state` / `--load-state`).
+- **Original x86 engine** (`--reference`, Windows only): loads and drives the
+  unmodified `SiglusEngine_Steam.exe` headlessly without Steam or a window;
+  supports `--flow`, `--interactive --checkpoints`, and `--compare` frame-by-frame
+  verification against the native runner (disk snapshots are native-only).
+
 ## Build
 
 Use Python 3.12+, Zig 0.14.1 (included in the requirements), and the project's
@@ -19,7 +28,8 @@ The default target is the host OS. Repeat `--target` for cross-builds such as
 `aarch64-macos` and `x86_64-linux-musl`. For an offline build place the pinned
 `freetype-2.13.3.tar.xz` in `out/native-probe/` and omit `--fetch-freetype`.
 
-For the optional Windows x86 reference, install MSVC x86 tools and the Windows SDK.
+For the optional Windows x86 original-engine host (`dispatch_probe.exe`),
+install MSVC x86 tools and the Windows SDK.
 
 ```powershell
 python -B tools/siglus/build.py "$game" --reference --fetch-freetype
@@ -38,14 +48,20 @@ python -B tools/siglus/probe.py "$game" --guide misae_0140 --expect ach_misae --
 python -B tools/siglus/probe.py "$game" '@tools/siglus/school.args' --summary
 python -B tools/siglus/probe.py "$game" '@tools/siglus/true-end.args' --summary
 python -B tools/siglus/probe.py "$game" '@tools/siglus/refusal.args' --summary
+
+# On Windows, audit directly against the original x86 executable:
+python -B tools/siglus/probe.py "$game" --reference --guide misae_0140 --expect ach_misae --flow
+python -B tools/siglus/probe.py "$game" --reference --interactive --checkpoints --flow
 ```
 
 Use `--flow` (optionally with `--json`) for a concise walkthrough audit stream
 (scene names, live prompts, menus, picks, progression variable changes, and
 outcomes). At an interactive menu, enter a number or exact option text.
-Use `save` to push a checkpoint, `restore` to revisit it, and `drop` to pop it.
-Use `save-file PATH` for a persistent snapshot. Disk snapshots require a
-standalone native run. An empty input stops at the current menu.
+Use `save` to push a checkpoint, `restore` to revisit it, and `drop` to pop it
+(`--interactive` enables in-memory checkpoints automatically on the native
+runner; pass `--checkpoints` explicitly with `--reference`). Use
+`save-file PATH` for a persistent snapshot. Disk snapshots require a standalone
+native run. An empty input stops at the current menu.
 
 For After Story or late-game audits, save a reusable native snapshot once and
 resume from it in subsequent runs:

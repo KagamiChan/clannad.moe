@@ -1,6 +1,6 @@
 """Protocol tests, independent of the executable. Use --compare for engine tests."""
 
-from contextlib import redirect_stdout
+from contextlib import contextmanager, redirect_stdout
 import json
 from unittest.mock import patch
 from pathlib import Path
@@ -9,6 +9,7 @@ from tempfile import TemporaryDirectory
 from types import SimpleNamespace
 import unittest
 
+import probe
 from probe import (
     Play, SessionError, PlayerArguments, compare_events, drive, Emitter, media_result, read_plays,
     check_events, record_events, reference_header, write_reference, host_dir, OUT,
@@ -458,6 +459,49 @@ class FlowAndSnapshotTests(unittest.TestCase):
                 res2 = drive(iter(stream_load), sent_load.append, [Play("manual", [2], expect="ach_example")], args_load)
             self.assertEqual(res2["status"], "verified")
             self.assertEqual(sent_load, [2, None])
+
+    def test_compare_forwards_scene_names_and_checkpoints_to_reference_host(self):
+        calls = []
+
+        class FakeProc:
+            def __init__(self, lines):
+                self.stdout = iter(lines)
+                self.stdin = StringIO()
+
+            def wait(self, timeout=None):
+                return 0
+
+        @contextmanager
+        def fake_engine(*args, **kwargs):
+            calls.append((args, kwargs))
+            rows = [
+                "scene-name 15 _system_title",
+                START[0] + " stack=abcd",
+                START[1].replace("step=1", "step=0"),
+                "title-ready",
+                *MENU,
+                "awaiting choice",
+            ]
+            yield FakeProc([f"{row}\n" for row in rows])
+
+        with TemporaryDirectory() as root_dir:
+            args = SimpleNamespace(
+                game=Path(root_dir), choices=[], title=None, guide=None, expect=None,
+                interactive=False, prompt=False, flow=True, checkpoints=True,
+                save_state=None, load_state=None, summary=False, json=False,
+                instructions=None, watch=[], dispatch=False, trace=False, epoch=1,
+                media_check=False, reference=False, compare=True,
+                record_reference=None, check_reference=None,
+            )
+            with patch.object(probe, "check_assets"), \
+                    patch.object(probe, "engine", side_effect=fake_engine), \
+                    redirect_stdout(StringIO()):
+                probe.launch(args, Emitter())
+        self.assertEqual(len(calls), 2)
+        self.assertEqual([args[1] for args, _ in calls], [False, True])
+        for _, kwargs in calls:
+            self.assertTrue(kwargs["scene_names"])
+            self.assertTrue(kwargs["checkpoints"])
 
 
 if __name__ == "__main__":

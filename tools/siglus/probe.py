@@ -793,7 +793,8 @@ def launch(args, emit):
         if args.compare:
             hosts.append(stack.enter_context(engine(
                 root, True, True, args.media_check, epoch=epoch,
-                prompt=prompt, watch=watch, instructions=args.instructions, dispatch=args.dispatch)))
+                prompt=prompt, watch=watch, instructions=args.instructions, dispatch=args.dispatch,
+                checkpoints=checkpoints, scene_names=scene_names)))
             stream = compare_events(stream, events(hosts[1]))
 
         # Compare requested fetches live, then remove them from the frame

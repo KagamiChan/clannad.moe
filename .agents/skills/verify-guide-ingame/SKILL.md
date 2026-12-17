@@ -13,11 +13,18 @@ The Lean/BDD formal verifier already checks bytecode reachability. Use this runn
 
 Ask for or locate the local CLANNAD installation directory (`$game`, containing `SiglusEngine_Steam.exe`, `SceneZH.pck`, `GameexeZH.dat`, and `dat/NotoSansMonoCJKsc-Regular.otf`).
 
-If the native binary for this OS/arch (`out/native-probe/<target>/siglus[.exe]`) is not built yet, build it once from the repository root:
+`tools/siglus/probe.py` supports two headless backends with the same CLI and audit output:
+- **Native runner** (default, Windows / macOS / Linux): `out/native-probe/<target>/siglus[.exe]`. Best for everyday audits and reusable cross-process `.sigsnap` snapshots.
+- **Original x86 engine** (`--reference`, Windows only): `out/native-probe/dispatch_probe.exe`. Loads and drives the unmodified `SiglusEngine_Steam.exe` headlessly; use it directly (`--reference`) or alongside the native runner (`--compare`) to rule out any runner discrepancy on Windows.
+
+If the needed binary is not built yet, build it once from the repository root:
 
 ```sh
 python -m pip install -r tools/siglus/requirements.txt
 python -B tools/siglus/build.py "$game" --fetch-freetype
+
+# Optional on Windows (requires MSVC x86 tools + Windows SDK):
+python -B tools/siglus/build.py "$game" --reference --fetch-freetype
 ```
 
 Keep all game assets, binaries, snapshots, and logs local under the ignored `out/native-probe/`. Never commit them.
@@ -35,6 +42,10 @@ python -B tools/siglus/probe.py "$game" --guide tomoyo_0950 --flow --json
 
 # Test a literal manual choice sequence (1-based button indices; stops at the next live menu)
 python -B tools/siglus/probe.py "$game" 1 2 1 1 --flow
+
+# On Windows, run the same audit directly on the original x86 executable (or --compare both)
+python -B tools/siglus/probe.py "$game" --reference --guide misae_0140 --expect ach_misae --flow
+python -B tools/siglus/probe.py "$game" --compare --guide misae_0140 --expect ach_misae --flow
 ```
 
 Add `--watch BANK:INDEX` (e.g. `--watch F:128`) whenever a condition card or note mentions a specific flag outside the default progression set.
@@ -43,20 +54,21 @@ Add `--watch BANK:INDEX` (e.g. `--watch F:128`) whenever a condition card or not
 
 ### In-session branching (`save` / `restore` / `drop`)
 
-Use `--interactive --flow` to play to a decision or recommended save point, save an in-memory checkpoint, try branch A, rewind, and try branch B in one process (seconds instead of restarting from frame 0):
+Use `--interactive --flow` to play to a decision or recommended save point, save an in-memory checkpoint, try branch A, rewind, and try branch B in one process (seconds instead of restarting from frame 0). This works on both backends; pass `--checkpoints` explicitly when using `--reference`:
 
 ```sh
 python -B tools/siglus/probe.py "$game" --interactive --flow
+python -B tools/siglus/probe.py "$game" --reference --interactive --checkpoints --flow
 ```
 
 Supported stdin commands at live menu prompts:
 - `<number>` or exact enabled option label: select that option
 - `<number>@<delay>`: select option and trigger a mid-scene right-click return to title after `<delay>` frames
 - `save` / `restore` / `drop`: push, rewind to, or pop an in-memory checkpoint
-- `save-file <path>`: write a reusable persistent disk snapshot at the current live menu
+- `save-file <path>`: write a reusable persistent disk snapshot at the current live menu (standalone native runner only)
 - Blank line / EOF: stop cleanly at the current menu
 
-### Persistent snapshots for After Story and late-game routes
+### Persistent snapshots for After Story and late-game routes (native runner only)
 
 Do not replay 10 School Life runs every time you audit After Story. Capture a verified post-School-Life snapshot once, then resume from it in under a second:
 
