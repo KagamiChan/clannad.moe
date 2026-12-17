@@ -228,6 +228,17 @@ export function generatePlanner(root = dataRoot): PlannerData {
     ),
   }
 
+  // seen0417:256/1085 requires exactly two increments of F805 before
+  // seen5422:114 adds the third. Keep F320 at 1 and avoid the F814 TV
+  // shortcut at seen0422:416 to reach the achievement check at 905.
+  const first = picked('apr17_0070')
+  const second = picked('apr17_0100')
+  const jet = all(
+    picked('apr16_0210'), any(all(first, not(second)), all(not(first), second)), picked('apr17_0130'),
+    picked('apr22_0520'), picked('apr21_0200'), not(picked('apr22_0620')), not(picked('apr21_0070')),
+  )
+  targets.push({ id: 'apr22_0870', kind: 'achievement', routes: jet(true) })
+
   // seen2511.ss:782/833/890/936/983/1026. The kick brings F1123 to 16.
   // Each of the six bonuses adds eight before the test at 1080. Either
   // visit sets F500 at 5418:318, before the conversation menu at 320.
@@ -423,7 +434,7 @@ function deriveSavePoints(graph: PlannerGraph) {
   for (const target of graph.targets) {
     const section = planner.sectionOf(target.id)
     // Untracked scene variants do not justify a separate route replay.
-    if (target.kind === 'bad' || section.startsWith('public/') ||
+    if (target.kind === 'bad' || target.kind === 'achievement' || section.startsWith('public/') ||
         (target.kind === 'event' && !target.eventKey && section !== 'after-story')) continue
     const starts = section === 'after-story'
       ? [unlocked, setOrbCount([...unlocked, plannerClearKey(43)], MAX_ORBS)]

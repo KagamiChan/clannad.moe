@@ -1,3 +1,4 @@
+import { getSteamAchievement } from './steam-achievements'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Alert } from '@/components/ui/alert'
 import { Badge } from '@/components/ui/badge'
@@ -65,7 +66,7 @@ export function GuideCompanion({ lang, companion, retry, ...navigation }: GuideC
 }
 
 export function CompanionTabs({
-  lang, tab, onTabChange, companion, planner, tracking, save, retry,
+  lang, tab, onTabChange, companion, planner, tracking, save, retry, initialGroup = 'ending',
 }: {
   lang: Lang
   tab: CompanionTab
@@ -74,12 +75,14 @@ export function CompanionTabs({
   planner: PlannerControls
   tracking: ProgressControls
   save: SaveControls
+  initialGroup?: TargetGroup
   retry?: () => void
 }) {
   const { progress, update } = tracking
   const { nodeIndex: index, target, onTarget, history, onHistory, onOverlay, spoilerShield } = planner
   const domain = companion?.domain
-  const chosen = domain?.plannerTargets.find(item => item.id === target)
+  const achievement = getSteamAchievement(target)
+  const chosen = achievement ?? domain?.plannerTargets.find(item => item.id === target)
   const orbCount = countOrbs(progress)
   const locale = { locale: lang }
   const [dragging, setDragging] = useState(false)
@@ -87,7 +90,7 @@ export function CompanionTabs({
   const afterStoryUnlocked = schoolClearsCount >= AFTER_STORY_CLEAR_FLAGS.length
   const [query, setQuery] = useState('')
   const [filter, setFilter] = useState<'all' | 'good' | 'bad' | 'incomplete'>('all')
-  const [categoryTab, setCategoryTab] = useState<TargetGroup>('ending')
+  const [categoryTab, setCategoryTab] = useState<TargetGroup>(initialGroup)
   const rawText = (id: string) => index?.get(id)?.text || id
   const displayTitle = (id: string) => maskNodeTitle(id, rawText(id), lang, spoilerShield)
   const chapterTitle = (section: string) =>
@@ -100,23 +103,28 @@ export function CompanionTabs({
   }
 
   const choose = (id: string, group?: TargetGroup, start?: string) => {
-    const item = domain?.plannerTargets.find(entry => entry.id === id) ?? chosen
-    setCategoryTab(group ?? (domain && item ? domain.groupOf(item) : categoryTab))
+    const next = getSteamAchievement(id)
+    const item = domain?.plannerTargets.find(entry => entry.id === (id || target))
+    setCategoryTab(group ?? (next || (!id && achievement) ? 'achievement'
+      : domain && item ? domain.groupOf(item) : categoryTab))
     setQuery('')
     setFilter('all')
     onHistory({ school: history.school, start })
     if (id !== target) planner.setReplayTarget('')
     onTarget(id)
-    if (id) onOverlay(true)
+    if (id) onOverlay(!next || next.kind === 'target')
     onTabChange('plan')
   }
 
   const model: CompanionModel = {
-    lang, domain, progress, orbCount, schoolClearsCount, indexReady: Boolean(index),
+    lang, domain, spoilerShield, progress, orbCount, schoolClearsCount, indexReady: Boolean(index),
     displayTitle, chapterTitle, schoolLabel, choose, onJumpStep: planner.onJumpStep,
-    onToggle: key => update(old => domain
-      ? domain.toggleProgress(old, key)
-      : old.includes(key) ? old.filter(k => k !== key) : [...old, key]),
+    onToggle: key => update(old => {
+      const item = getSteamAchievement(key)
+      if (item && domain) return domain.toggleAchievement(old, item)
+      if (domain) return domain.toggleProgress(old, key)
+      return old.includes(key) ? old.filter(k => k !== key) : [...old, key]
+    }),
     onOrbCountChange: next => update(old => setOrbCount(old, next)),
     markSchool: marked => {
       if (domain) update(old => setSchoolClears(old, marked, domain.orbKeys))

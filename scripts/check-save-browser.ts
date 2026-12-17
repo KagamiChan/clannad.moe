@@ -159,6 +159,34 @@ async function instrumentArrayBuffer(page: Page): Promise<void> {
   })
 }
 
+async function checkAchievementSync(browser: Browser, url: string) {
+  const page = await browser.newPage({ viewport: { width: 1440, height: 900 }, reducedMotion: 'reduce' })
+  const keys = ['ach:ACH_PROLOGUE', 'ach:ACH_SCENARIO_CLEAR', 'ach:ACH_FIRST_LIGHT', 'ach:ACH_ALL_LIGHTS', 'ach:ACH_JET_SAITOU']
+  const masks = Object.fromEntries(Array.from({ length: 22 }, (_, i) => [101 + i, i === 2 ? 0x21000404 : 1]))
+  const upload = async (name: string, bytes: Uint8Array, expected: string[]) => {
+    await page.locator('.save-import input[accept=".sav"]').setInputFiles({
+      name, mimeType: 'application/octet-stream', buffer: Buffer.from(bytes),
+    })
+    await page.locator('.save-result[data-file="' + name + '"]').waitFor()
+    assert.deepEqual((await readProgress(page)).sort(), [...expected].sort())
+  }
+  try {
+    await page.goto(url + '/zh/guide/public/apr-14')
+    await page.locator('.node').first().waitFor()
+    await openProgress(page)
+    const steam = (value: number) => syntheticGlobal(Array.from({ length: 123 }, (_, i) =>
+      [101, 102, 114, 115, 121].includes(i) ? value : 0))
+    await upload('save999.sav', makeRealLiveGlobalSave(masks), [])
+    await upload('global.sav', steam(1), keys)
+    await upload('save999.sav', makeRealLiveGlobalSave(masks), keys)
+    await upload('invalid.sav', steam(2), keys)
+    await page.evaluate(marks => localStorage.setItem('clannad:progress', JSON.stringify(marks)), [...keys, 'apr22_0870'])
+    await upload('blank.sav', steam(0), ['apr22_0870'])
+  } finally {
+    await page.close()
+  }
+}
+
 async function checkRealLiveFolder(browser: Browser, url: string) {
   const root = await mkdtemp(path.join(tmpdir(), 'clannad-reallive-'))
   const saves = path.join(root, 'SAVEDATA')
@@ -419,6 +447,7 @@ try {
   assert.ok(!ssr.includes('data-met="true"'), 'SSR starts without browser progress')
 
   browser = await chromium.launch()
+  await checkAchievementSync(browser, worker.baseUrl)
   await checkRealLiveFolder(browser, worker.baseUrl)
   await checkFolder(browser, worker.baseUrl)
   const context = await browser.newContext({

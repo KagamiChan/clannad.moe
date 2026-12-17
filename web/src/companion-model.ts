@@ -50,6 +50,7 @@ export type CompanionModel = {
   chapterTitle: (section: string) => string
   schoolLabel: (id: string) => string
   choose: (id: string, group?: TargetGroup, start?: string) => void
+  spoilerShield: boolean
   onToggle: (key: string) => void
   markSchool: (marked: boolean) => void
   onOrbCountChange: (next: number) => void

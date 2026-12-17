@@ -5,6 +5,12 @@
 // or 0BSD. The field meanings below come from the installed Chinese Steam
 // build's own SceneZH.pck sources (_CL_sys01.inc).
 
+import catalog from '../../data/steam-achievements.json' with { type: 'json' }
+
+export const SIGLUS_ACHIEVEMENT_FLAG_KEYS = catalog
+  .filter(a => a.kind !== 'target' || a.id === 'ACH_JET_SAITOU')
+  .map(a => ({ flag: a.flag, key: 'ach:' + a.id }))
+
 export class SaveFormatError extends Error {
   constructor(message: string) {
     super(message)
@@ -244,6 +250,7 @@ export type SaveReport = {
     orbs?: number
     events: string[]
     schoolHistory?: Record<string, string | null>
+    achievements?: { key: string; unlocked: boolean }[]
     targets?: { id: string; cleared: boolean }[]
     clears?: { flag: number; cleared: boolean }[]
   }
@@ -509,6 +516,10 @@ export function describeSave(save: ParsedSave): SaveReport {
     values.includes(1) ? true : values.every(value => value === 0) ? false : undefined
   // RealLive uses G[100..127] for CG and Dangopedia bitmasks.
   const realLive = save.engine === 'reallive'
+  const achievements = realLive ? undefined : SIGLUS_ACHIEVEMENT_FLAG_KEYS.flatMap(({ flag, key }) => {
+    const unlocked = achievement(save.G[flag])
+    return unlocked === undefined ? [] : [{ key, unlocked }]
+  })
   const targetFlags = realLive ? { after_story_1860: [35], gunfight_0760: [42, 17] } : SIGLUS_TARGET_FLAGS
   const targets = Object.entries(targetFlags).flatMap(([id, flags]) => {
     if (!flags.every(i => save.G[i] === 0 || save.G[i] === 1)) return []
@@ -532,7 +543,7 @@ export function describeSave(save: ParsedSave): SaveReport {
       { key: 'master', value: master === undefined ? '—' : String(master) },
       { key: 'hit64', value: hit64 === undefined ? '—' : String(hit64) },
     ],
-    import: { inspectOnly: false, orbs, events, clears, targets, schoolHistory: schoolAnswers(save.G) },
+    import: { inspectOnly: false, orbs, events, clears, targets, achievements, schoolHistory: schoolAnswers(save.G) },
   }
 }
 
@@ -623,7 +634,8 @@ export function summarizeSaveSync(
     ? flags.filter(flag => verified.get(flag)).length : undefined
   const clearedTotal = total(PLANNER_CLEAR_FLAGS)
   const schoolClearsCount = total(AFTER_STORY_CLEAR_FLAGS)
-  const targetsChanged = imported.targets?.some(({ id }) => before.includes(id) !== after.includes(id)) ?? false
+  const targetsChanged = Boolean(imported.targets?.some(({ id }) => before.includes(id) !== after.includes(id)) ||
+    imported.achievements?.some(({ key }) => before.includes(key) !== after.includes(key)))
   const schoolChanged = Object.entries(imported.schoolHistory ?? {}).some(([id, answer]) => schoolBefore?.[id] !== answer)
   const addedEvents = imported.events.filter((event) => !before.includes(event))
   return {
@@ -644,6 +656,7 @@ export function summarizeSaveSync(
 export function isFreshSave(report: SaveReport): boolean {
   return report.kind === 'global' && report.import.orbs === 0 &&
     report.import.clears?.length === PLANNER_CLEAR_FLAGS.length &&
+    !report.import.achievements?.some(entry => entry.unlocked) &&
     !report.import.targets?.some(entry => entry.cleared) &&
     report.import.clears.every(entry => !entry.cleared) &&
     ['master', 'hit64'].every(key => report.facts.some(fact => fact.key === key && fact.value === 'false'))
@@ -660,12 +673,14 @@ export function applySaveImport(
   const knownClears = new Set(imported.clears?.map(entry => plannerClearKey(entry.flag)))
   if (knownClears.has(fukoClear)) knownClears.add(derivedFukoClear)
   for (const { id } of imported.targets ?? []) knownClears.add(id)
+  for (const { key } of imported.achievements ?? []) knownClears.add(key)
   const retained = current.filter(key => !knownClears.has(key))
   const next = imported.orbs === undefined ? retained : setOrbCount(retained, imported.orbs)
   for (const { flag, cleared } of imported.clears ?? []) {
     if (cleared) next.push(plannerClearKey(flag))
   }
   for (const { id, cleared } of imported.targets ?? []) if (cleared) next.push(id)
+  for (const { key, unlocked } of imported.achievements ?? []) if (unlocked) next.push(key)
   for (const event of imported.events) {
     if (!next.includes(event)) next.push(event)
   }

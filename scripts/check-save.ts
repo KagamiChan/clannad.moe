@@ -134,10 +134,36 @@ assert.ok(targetSync.targetsChanged && targetSync.anyChange)
 assert.equal(targetSync.verifiedTargets, 5)
 assert.deepEqual(targetSync.clearedTargetIds, [])
 
-const masks = { 100: 0x481, 102: 0x21000404, 113: 1, 117: 1, 118: 1, 119: 1, 120: 1, 122: 1 }
+const steamFlags = [101, 102, 114, 115, 121]
+const steamKeys = ['ach:ACH_PROLOGUE', 'ach:ACH_SCENARIO_CLEAR', 'ach:ACH_FIRST_LIGHT', 'ach:ACH_ALL_LIGHTS', 'ach:ACH_JET_SAITOU']
+const locked = steamKeys.map(key => ({ key, unlocked: false }))
+assert.deepEqual(decode().achievements, locked)
+for (const [i, flag] of steamFlags.entries()) {
+  const key = steamKeys[i]
+  fields[flag] = 1
+  assert.equal(isFreshSave(describeSave(parseSaveBuffer(syntheticGlobal(fields)))), false)
+  assert.deepEqual(applySaveImport([], decode()), [key])
+  assert.ok(summarizeSaveSync([], [key], decode()).anyChange)
+  fields[flag] = 2
+  assert.deepEqual(applySaveImport([key], decode()), [key])
+  fields[flag] = 0
+  assert.deepEqual(applySaveImport([key], decode()), [])
+}
+// Refusing to help can occur without meeting the earlier Jet Saito conditions.
+const jet = 'ach:ACH_JET_SAITOU'
+const visited = 'apr22_0870'
+assert.deepEqual(applySaveImport([visited, jet], decode()), [visited])
+fields[121] = 1
+assert.deepEqual(applySaveImport([], decode()), [jet])
+fields[121] = 0
+
+const masks = { ...Object.fromEntries(Array.from({ length: 22 }, (_, i) => [101 + i, 1])), 100: 0x481, 102: 0x21000404 }
 const realImport = (g: Record<number, number>) => describeSave(parseSaveBuffer(makeRealLiveGlobalSave(g))).import
 const masked = realImport({ ...masks, 56: 1, 1010: 63 })
 assert.deepEqual(masked.events, [])
+assert.equal(masked.achievements, undefined)
+assert.deepEqual(applySaveImport([], masked), [])
+assert.deepEqual(applySaveImport(steamKeys, masked), steamKeys)
 assert.deepEqual(masked.targets, off.slice(0, 2))
 assert.equal(masked.schoolHistory, undefined)
 assert.deepEqual(applySaveImport(ids, masked), ids.slice(2), 'preserve manual Ryou and both April marks')
@@ -259,7 +285,7 @@ const syntheticReport = describeSave(syntheticSave)
 assert.deepEqual(
   syntheticReport.import,
   {
-    schoolHistory: undefined, targets: off.slice(0, 3),
+    schoolHistory: undefined, achievements: locked.slice(0, 4), targets: off.slice(0, 3),
     inspectOnly: false, orbs: 3, events: ['Master', '64HIT'],
     clears: PLANNER_CLEAR_FLAGS.map(flag => ({ flag, cleared: flag === 13 })),
   },
@@ -279,12 +305,13 @@ assert.deepEqual(
   existing,
   'an unknown orb count leaves orbs untouched',
 )
+assert.deepEqual(applySaveImport([jet], syntheticReport.import).filter(key => key.startsWith('ach:')), [jet])
 const zeroReport = describeSave(
   parseSaveBuffer(syntheticGlobal(new Array(120).fill(0))),
 )
 assert.deepEqual(
   zeroReport.import,
-  { schoolHistory: undefined, targets: off.slice(0, 3), inspectOnly: false, orbs: 0, events: [], clears: PLANNER_CLEAR_FLAGS.map(flag => ({ flag, cleared: false })) },
+  { schoolHistory: undefined, achievements: locked.slice(0, 4), targets: off.slice(0, 3), inspectOnly: false, orbs: 0, events: [], clears: PLANNER_CLEAR_FLAGS.map(flag => ({ flag, cleared: false })) },
   'a verified zero is reported as a count, not as unknown',
 )
 assert.deepEqual(
@@ -386,6 +413,8 @@ if (!samples) {
     baseImport,
     {
       inspectOnly: false,
+      achievements: steamFlags.flatMap((flag, i) => [0, 1].includes(global.G[flag])
+        ? [{ key: steamKeys[i], unlocked: global.G[flag] === 1 }] : []),
       orbs: orbCount,
       events: [...(master ? ['Master'] : []), ...(hit64 ? ['64HIT'] : [])],
       clears: PLANNER_CLEAR_FLAGS.filter(flag => global.G[flag] === 0 || global.G[flag] === 1)

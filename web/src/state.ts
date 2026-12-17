@@ -1,3 +1,4 @@
+import { isSteamAchievementId } from './steam-achievements'
 import { atom } from 'jotai'
 import { atomWithStorage } from 'jotai/utils'
 import type { RunHistory } from './path-planner'
@@ -116,7 +117,7 @@ export const plannerReplayAtom = atom('')
 export type Panel = 'menu' | 'companion' | 'help' | 'reading' | null
 export const guidePanelAtom = atom<Panel>(null)
 export const plannerTargetAtom = atomWithStorage<string>('clannad:plannerTarget', '',
-  storage<string>(v => nodeId(v) ? v : ''))
+  storage<string>(v => nodeId(v) || isSteamAchievementId(v) ? v : ''))
 export const plannerOverlayAtom = atomWithStorage<boolean>('clannad:plannerOverlay', true, booleanStorage)
 export const plannerHistoryAtom = atomWithStorage<RunHistory>('clannad:plannerHistory', {}, historyStorage)
 export const plannerChecklistAtom = atomWithStorage<string[]>('clannad:plannerChecklist', [], stringListStorage)

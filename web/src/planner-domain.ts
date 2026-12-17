@@ -1,3 +1,8 @@
+import {
+  achievementKey, achievementTargetKey, getSteamAchievement, isAchievementUnlocked,
+  orbKeys, STEAM_ACHIEVEMENTS, TARGET_CLEAR_FLAG, type SteamAchievement,
+} from './steam-achievements'
+export { isAchievementUnlocked, unlockedAchievementCount, otherAchievementsProgress, orbKeys } from './steam-achievements'
 import { activeSavePoints } from './save-points'
 import { isSpoilerMaskedBadge, maskNodeTitle } from './ending-meta'
 import { m, routeLabel, type Lang } from './i18n'
@@ -17,22 +22,20 @@ export const pathPlanner = createPathPlanner(plannerData)
 export const plannerTargets = plannerData.targets
 export const plannerClears = plannerData.clears
 
-export const targetGroups = ['ending', 'orb', 'event'] as const
+export const targetGroups = ['ending', 'orb', 'event', 'achievement'] as const
 export type TargetGroup = (typeof targetGroups)[number]
 
 export const AFTER_STORY_CLEAR_SET = new Set(AFTER_STORY_CLEAR_FLAGS)
-/** Maps Good Ending / event targets whose Steam clear flag lives on their orb or sibling node. */
-const TARGET_CLEAR_FLAG: Record<string, number> = {
-  tomoyo_0950: 3,
-  fujibayashi_0680: 4,
-  kotomi_0950: 5,
-  after_story_0590: 7,
-  sunohara_0560: 9,
-  kappei_0270: 12,
-  nagisa_1710: 15,
+export function resolveTargetId(id: string) {
+  const a = getSteamAchievement(id)
+  return a?.kind === 'target' ? a.targetId : id
 }
 
 export function completionKeys(target: PlannerTarget) {
+  if (target.kind === 'achievement') {
+    const achievement = STEAM_ACHIEVEMENTS.find(a => a.kind === 'target' && a.targetId === target.id)!
+    return [achievementKey(achievement.id)]
+  }
   // A shared route or spend flag cannot establish which outcome was played.
   if (FUKO_ENDINGS.has(target.id) || (target.kind === 'event' && !target.eventKey)) return [target.id]
   const keys = target.eventKey ? [target.eventKey] : []
@@ -42,7 +45,7 @@ export function completionKeys(target: PlannerTarget) {
   for (const [flag, id] of Object.entries(plannerClears)) {
     if (id === target.id) keys.push(plannerClearKey(Number(flag)))
   }
-  return keys.length ? keys : [target.id]
+  return keys.length ? [...new Set(keys)] : [target.id]
 }
 
 export function isCompleted(target: PlannerTarget, progress: string[]) {
@@ -50,12 +53,6 @@ export function isCompleted(target: PlannerTarget, progress: string[]) {
 }
 
 export const schoolOrder = [13, 31, 3, 5, 4, 6, 30, 12, 9, 2, 15, 1]
-export const orbKeys = new Set(
-  plannerTargets.flatMap((item) =>
-    item.kind === 'orb' && item.flag !== undefined ? [plannerClearKey(item.flag)] : [],
-  ),
-)
-
 export const milestones = PLANNER_CLEAR_FLAGS.filter(flag =>
   flag !== 32 && !AFTER_STORY_CLEAR_SET.has(flag) && !orbKeys.has(plannerClearKey(flag)),
 )
@@ -64,7 +61,19 @@ export function toggleProgress(old: string[], key: string) {
   return toggleProgressMark(old, key, orbKeys)
 }
 
+export function toggleAchievement(old: string[], a: SteamAchievement) {
+  const manual = achievementKey(a.id)
+  if (a.kind !== 'target') return toggleProgress(old, manual)
+  const key = achievementTargetKey(a)
+  const next = old.filter(k => k !== manual)
+  if (old.includes(manual) && !next.includes(key)) return next
+  return toggleProgress(next, key)
+}
+
 export function canContinue(focus: string, target: string, history: RunHistory, plan?: Plan) {
+  const achievement = getSteamAchievement(target)
+  if (achievement && achievement.kind !== 'target') return false
+  target = resolveTargetId(target)
   const root = pathPlanner.sectionOf(target) === 'after-story' ? plannerData.roots.after : plannerData.roots.school
   return plan?.status !== 'collected' && focus !== root && focus !== history.start && sameEra(focus, target)
 }
@@ -81,8 +90,11 @@ export function buildActivePlan(
   history: RunHistory,
   replay: boolean,
 ) {
+  const achievement = getSteamAchievement(id)
+  if (achievement && achievement.kind !== 'target') return
+  id = resolveTargetId(id)
   const target = plannerTargets.find((item) => item.id === id)
-  const achieved = target && isCompleted(target, progress)
+  const achieved = achievement ? isAchievementUnlocked(achievement, progress) : target && isCompleted(target, progress)
   const normal: Plan = achieved
     ? { status: 'collected', missing: [], path: [], choices: [], conditions: [] }
     : pathPlanner.plan(id, progress, history)
@@ -92,7 +104,7 @@ export function buildActivePlan(
 }
 
 export function groupOf(target: PlannerTarget): TargetGroup {
-  return target.kind === 'orb' || target.kind === 'event' ? target.kind : 'ending'
+  return target.kind === 'orb' || target.kind === 'event' || target.kind === 'achievement' ? target.kind : 'ending'
 }
 
 export const endingTargets = plannerTargets.filter(item => groupOf(item) === 'ending')
@@ -118,6 +130,16 @@ export function feasibleOrb(item: PlannerTarget, progress: string[], school: Run
   return plan.status !== 'unavailable' && plan.missing.every(gate => gate.kind === 'history')
 }
 
+export function nextOrbs(progress: string[], school: RunHistory['school']) {
+  const remainingOrbs = orbTargets.filter(
+    (item) => item.flag !== undefined && !progress.includes(plannerClearKey(item.flag)),
+  )
+  const items = remainingOrbs.filter(item => feasibleOrb(item, progress, school)).slice(0, 3)
+  const wish = pathPlanner.wishForFuko(progress)
+  if (!items.length && wish) items.push(wish)
+  return items
+}
+
 export function recommendations(progress: string[], school: RunHistory['school'], orbCount: number) {
   const missingFlags = schoolOrder.filter(flag => !progress.includes(plannerClearKey(flag)))
   if (missingFlags.length) {
@@ -131,12 +153,7 @@ export function recommendations(progress: string[], school: RunHistory['school']
     }
   }
   if (orbCount < 13) {
-    const remainingOrbs = orbTargets.filter(
-      (item) => item.flag !== undefined && !progress.includes(plannerClearKey(item.flag)),
-    )
-    const items = remainingOrbs.filter(item => feasibleOrb(item, progress, school)).slice(0, 3)
-    const wish = pathPlanner.wishForFuko(progress)
-    if (!items.length && wish) items.push(wish)
+    const items = nextOrbs(progress, school)
     return {
       mode: 'orbs' as const,
       left: 13 - orbCount,

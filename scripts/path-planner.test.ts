@@ -19,6 +19,7 @@ const unlocked = AFTER_STORY_CLEAR_FLAGS.map(plannerClearKey)
 
 
 test('save points keep the first positive split and reject gag, bad and duplicate forks', () => {
+  assert.equal(data.savePoints.length, 16)
   const menus = new Map(data.savePoints.map(point => [point.menu, point]))
   for (const id of ['apr16_0410', 'apr24_0780']) assert.equal(menus.get(id)?.scope, 'cross-route')
   for (const id of ['fujibayashi_0200', 'fuuko_1450', 'nagisa_1630', 'after_story_1680']) {
@@ -637,7 +638,7 @@ function planWithPrerequisites(id: string) {
 }
 
 test('every ending, light and special event has a plan with its prerequisites', () => {
-  assert.equal(data.targets.length, 48 + 14 + 14)
+  assert.equal(data.targets.length, 48 + 14 + 14 + 1)
   for (const { id } of data.targets) {
     const plan = planWithPrerequisites(id)
     assert.equal(plan.path.at(-1), id, id + ': ' + plan.status)
@@ -939,7 +940,7 @@ function replayChecklist(id: string, omit?: string) {
 }
 
 test('every displayed checklist survives every unlisted choice from its root', () => {
-  assert.equal(data.targets.length, 76)
+  assert.equal(data.targets.length, 77)
   for (const { id } of data.targets) replayChecklist(id)
   assert.throws(() => replayChecklist('fuuko_0850', 'fuuko_0260'), /missing event prerequisites/)
   assert.throws(() => replayChecklist('tomoyo_0520', 'tomoyo_0060'), /missing event prerequisites/)
@@ -1087,4 +1088,21 @@ test('gunfight losses lock the lunch branch and baseball uses only one April 17 
     assert.ok(planWithPrerequisites(id).path.includes('gunfight_0270'))
     assert.notEqual(keys.has('apr17_0440'), keys.has('apr17_0530'))
   }
+})
+
+test('Jet Saito requires the exact F805 count and the TV scene', () => {
+  const id = 'apr22_0870'
+  const plan = planner.plan(id, [])
+  assert.ok(['reachable', 'conditional'].includes(plan.status))
+  assert.equal(plan.path.at(-1), id)
+  const picked = (choice: string) => plan.choices.some(step => step.choice === choice)
+  assert.notEqual(picked('apr17_0070'), picked('apr17_0100'))
+  for (const choice of ['apr16_0210', 'apr17_0130', 'apr18_0560', 'apr18_0600', 'apr20_0230',
+    'apr21_0200', 'apr22_0520', id]) assert.ok(picked(choice), choice)
+  for (const choice of ['apr21_0070', 'apr22_0620']) assert.ok(!picked(choice))
+  for (const current of [
+    { apr17_0050: 'apr17_0070', apr17_0080: 'apr17_0100' },
+    { apr17_0050: 'apr17_0060', apr17_0080: 'apr17_0090' },
+  ]) assert.equal(planner.plan(id, [], { start: 'apr17_0110', current }).status, 'unavailable')
+  assert.equal(planner.plan(id, [], { start: 'apr21_0080', current: { apr21_0050: 'apr21_0070' } }).status, 'unavailable')
 })

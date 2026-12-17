@@ -87,6 +87,8 @@ const SLOT_REPORT: LoadedSaveReport = {
 function CompanionSheetDemo({
   lang,
   initialTab = 'plan',
+  achievements = false,
+  shield = true,
   initialTarget = '',
   initialOrbs = 6,
   initialProgress = ['Master'],
@@ -96,6 +98,8 @@ function CompanionSheetDemo({
 }: {
   lang: Lang
   initialTab?: CompanionTab
+  achievements?: boolean
+  shield?: boolean
   initialTarget?: string
   initialOrbs?: number
   initialProgress?: string[]
@@ -131,13 +135,14 @@ function CompanionSheetDemo({
         <CompanionTabs
           lang={lang}
           tab={tab}
+          initialGroup={achievements ? 'achievement' : 'ending'}
           onTabChange={setTab}
           companion={companion}
           tracking={{ progress, update: setProgress }}
           planner={{
             nodeIndex, focus: '', target, onTarget: setTarget, plan,
             history, onHistory: setHistory, onJumpStep: () => {},
-            overlay, onOverlay: setOverlay, spoilerShield: true,
+            overlay, onOverlay: setOverlay, spoilerShield: shield,
             replayTarget, setReplayTarget, checked, setChecked,
           }}
           save={{
@@ -237,4 +242,16 @@ export const InvalidSaveError: Story = {
       saveError={true}
     />
   ),
+}
+
+export const SteamAchievements: Story = {
+  render: (_, { globals }) => <CompanionSheetDemo lang={storyLocale(globals)} achievements initialProgress={['clear:2']} />,
+}
+
+export const JetSaito: Story = {
+  render: (_, { globals }) => <CompanionSheetDemo lang={storyLocale(globals)} initialTarget="ACH_JET_SAITOU" shield={false} />,
+}
+
+export const AllAchievements: Story = {
+  render: (_, { globals }) => <CompanionSheetDemo lang={storyLocale(globals)} initialTarget="ACH_SCENARIO_CLEAR" />,
 }
