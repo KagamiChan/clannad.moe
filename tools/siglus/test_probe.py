@@ -598,6 +598,16 @@ class FlowAndSnapshotTests(unittest.TestCase):
         self.assertEqual(res["status"], "returned-to-title")
         self.assertEqual(sent, [1, 1, "save", 1, "restore", 2, None])
 
+    def test_guide_until_interactive_without_flow_accepts_number_and_label(self):
+        stream = [*START, *MENU, *MENU, *MENU, *END]
+        sent = []
+        args = SimpleNamespace(guide=True, compare=False, dispatch=False, trace=False,
+                               interactive=True, flow=False, checkpoints=False, until="target_menu")
+        with patch("builtins.input", side_effect=["2", "First"]), redirect_stdout(StringIO()):
+            res = drive(iter(stream), sent.append, [Play("route", [ACTION])], args, Emitter(json=True))
+        self.assertEqual(res["status"], "returned-to-title")
+        self.assertEqual(sent, [1, 1, 2, 1, None])
+
     def test_tty_interactive_reprompts_on_invalid_menu_and_title_input(self):
         stream = [*START, *MENU, "checkpoint save depth=1 frame=1", *END,
                   "checkpoint restore depth=1 frame=1", *END]
