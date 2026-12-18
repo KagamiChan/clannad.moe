@@ -624,6 +624,18 @@ class FlowAndSnapshotTests(unittest.TestCase):
         errors = [json.loads(r) for r in out.getvalue().splitlines() if '"event": "input-error"' in r]
         self.assertEqual(len(errors), 3)
 
+    def test_tty_interactive_propagates_comparison_mismatch_during_checkpoint(self):
+        traced_start = [START[0] + " stack=abcd", START[1].replace("step=1", "step=0"), "title-ready"]
+        primary = [*traced_start, *MENU, "checkpoint save depth=1 frame=0"]
+        reference = [*traced_start, *MENU, "checkpoint save depth=1 frame=1"]
+        args = SimpleNamespace(guide=False, compare=True, dispatch=False, trace=False,
+                               interactive=True, flow=False, checkpoints=True)
+        with patch("sys.stdin.isatty", return_value=True), \
+                patch("builtins.input", side_effect=["save", ""]), \
+                redirect_stdout(StringIO()), \
+                self.assertRaisesRegex(SessionError, "x86 emitted"):
+            drive(compare_events(primary, reference), lambda _: None, [Play("manual", [])], args)
+
 
 if __name__ == "__main__":
     unittest.main()

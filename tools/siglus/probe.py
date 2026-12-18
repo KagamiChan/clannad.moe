@@ -39,6 +39,10 @@ class SessionError(Exception):
         self.details = details
 
 
+class InputError(SessionError):
+    """Player input validation error before any command is sent to the engine."""
+
+
 def check_assets(root):
     for relative, expected in HASHES.items():
         with (root / relative).open("rb") as src:
@@ -592,9 +596,9 @@ class Driver:
     def checkpoint(self, command):
         if command == "save":
             if not self.checkpoints_on:
-                raise SessionError("In-session checkpoints are disabled; pass --checkpoints")
+                raise InputError("In-session checkpoints are disabled; pass --checkpoints")
         elif not self.saved_stack:
-            raise SessionError(f"No active checkpoint to {command}")
+            raise InputError(f"No active checkpoint to {command}")
         info = self.checkpoint_cmd(command)
         if command == "save":
             self.saved_stack.append(deepcopy(self.cursor))
@@ -623,8 +627,8 @@ class Driver:
                 elif raw.startswith("save-file "):
                     self.save_file(Path(raw[10:].strip()))
                 else:
-                    raise SessionError(f"At final title, expected restore, drop, save-file, or blank line; got {raw!r}")
-            except SessionError as exc:
+                    raise InputError(f"At final title, expected restore, drop, save-file, or blank line; got {raw!r}")
+            except InputError as exc:
                 if not tty:
                     raise
                 self.emit("input-error", message=str(exc))
@@ -655,7 +659,7 @@ class Driver:
                     if timed:
                         return self.pick(location, int(timed[1]), int(timed[2]))
                     return self.pick(location, int(raw) if raw.isdecimal() else {"labels": [raw]})
-            except SessionError as exc:
+            except InputError as exc:
                 if not tty:
                     raise
                 self.emit("input-error", message=str(exc))
@@ -697,8 +701,8 @@ class Driver:
         try:
             index = choose(action, menu, cur.used+1)
         except SessionError as exc:
-            raise SessionError(f"Run {cur.run} {cur.play.name}, PC {menu['pc']}: {exc}",
-                               **location, action=action, menu=menu, prefix=self.coverage()) from exc
+            raise InputError(f"Run {cur.run} {cur.play.name}, PC {menu['pc']}: {exc}",
+                             **location, action=action, menu=menu, prefix=self.coverage()) from exc
         if self.flow:
             picked = dict(step=cur.used+1, index=index, text=menu["options"][index-1]["text"])
             if isinstance(action, dict) and "choice" in action:
