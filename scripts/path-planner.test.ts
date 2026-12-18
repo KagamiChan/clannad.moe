@@ -583,6 +583,25 @@ test('failed basketball searches return to the building menu until all four room
   }
 })
 
+test('a no-teammate plan searches each room once before leaving the building menu', () => {
+  const id = 'nagisa_2010'
+  for (const choice of ['nagisa_1020', 'nagisa_1030']) {
+    const player = createPathPlanner({ ...data, targets: [{ id, kind: 'good',
+      routes: [[{ kind: 'history', key: 'nagisa_1010', accepts: [choice] }]] }] })
+    const plan = player.plan(id, [])
+    assert.equal(plan.path.at(-1), id)
+    assert.ok(plan.path.includes(choice))
+    const rooms = new Set(['nagisa_0400', 'nagisa_0550', 'nagisa_0700', 'nagisa_0810'])
+    const search = plan.path.slice(plan.path.indexOf('nagisa_0300'), plan.path.indexOf('nagisa_0950'))
+    const steps = search.filter(node => node === 'nagisa_0300' || rooms.has(node))
+    assert.equal(steps.length, 8)
+    for (let i = 0; i < steps.length; i += 2) {
+      assert.equal(steps[i], 'nagisa_0300')
+      assert.ok(rooms.delete(steps[i + 1]), steps[i + 1])
+    }
+  }
+})
+
 test('Fuko Master upgrades each prank twice on successful days before both titles', () => {
   const id = 'fuuko_0850'
   const keys = checklist(id)

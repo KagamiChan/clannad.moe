@@ -470,7 +470,12 @@ export function createPathPlanner(data: PlannerGraph) {
         if (id === targetId) return { node, state, missing, allowed: mode === 'all' ? allCounts.filter(n => state.orbOptions[n] !== -1) : allCounts }
 
         const key = (reverse.get(id)?.length ?? 0) > 1 ? signature(id, state) : undefined
-        const frame = visits.length ? id + visits.map(v => state.current[v] ? '1' : '0').join('') : id
+        // A first visit (such as searching a room) can change the next
+        // menu pass. Changing the last answer alone is not progress.
+        let frame = id
+        for (const { school, key } of projected.get(id)!) {
+          if (!school && state.current[key] === key) frame += '|' + key
+        }
         if (inStack.has(frame)) {
           cycleRoots.add(frame)
           return
