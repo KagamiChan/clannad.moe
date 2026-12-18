@@ -4411,6 +4411,12 @@
             "sectionId": "nagisa",
             "nodeId": "nagisa_0980",
             "color": "blue"
+          },
+          {
+            "kind": "node",
+            "sectionId": "nagisa",
+            "nodeId": "nagisa_1100",
+            "color": "blue"
           }
         ],
         "selectId": "node.nagisa_0680.comment.select"
@@ -4679,6 +4685,12 @@
             "kind": "node",
             "sectionId": "nagisa",
             "nodeId": "nagisa_0980",
+            "color": "blue"
+          },
+          {
+            "kind": "node",
+            "sectionId": "nagisa",
+            "nodeId": "nagisa_1100",
             "color": "blue"
           }
         ],
@@ -5055,6 +5067,12 @@
             "kind": "node",
             "sectionId": "nagisa",
             "nodeId": "nagisa_0980",
+            "color": "blue"
+          },
+          {
+            "kind": "node",
+            "sectionId": "nagisa",
+            "nodeId": "nagisa_1100",
             "color": "blue"
           }
         ],

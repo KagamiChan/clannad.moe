@@ -116,7 +116,7 @@
     "node.apr23_1030.comment.summary": "",
     "node.apr23_1030.comment.caution": "",
     "node.apr23_1030.comment.eventNote": "",
-    "node.apr23_1030.comment.select": "4月23日から26日まで、{0}のレベル2は4月18日の選択で場所が変わる。\n• {1} → {2} → {3} なら資料室\n• それ以外は校長室",
+    "node.apr23_1030.comment.select": "4月23日から26日まで、{0}のレベル2は4月18日の選択で場所が変わる。\n• {1} → {2} → {3} なら資料室\n• それ以外は校長室\nMaster を選ぶとこのメニューに戻る。Lv1 か Lv2 を選ぶと先に進む。",
     "node.apr23_1040.text": "鼻からジュースを飲ませる",
     "node.apr23_1040.aside.0": "「鼻からジュースを飲ませる」レベルアップ／達成",
     "node.apr23_1050.text": "どこかに置いてくる",

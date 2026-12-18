@@ -1391,6 +1391,15 @@ try {
           assert.equal(labels.length, 2)
           assert.ok(labels.every(label => label.includes(day)))
         }
+        await reader.goto(url + '/' + lang + '/guide/public/apr-20')
+        const endings = reading.locator('li[id]:has(ul a[href$="#apr20_0370"]):has(ul a[href$="#apr20_0800"])')
+        const labels = lang === 'zh' ? ['1 重来', '2 放弃'] : lang === 'ja' ? ['1 リトライ', '2 もうやめる'] : ['1 Retry', '2 Give up']
+        assert.equal(await endings.count(), 11)
+        for (const ending of await endings.all()) {
+          const choices = ending.locator('ul li')
+          assert.deepEqual((await choices.allTextContents()).map(value => value.split(' · ')[0]), labels)
+          assert.deepEqual(await choices.locator('a').evaluateAll(links => links.map(link => (link as HTMLAnchorElement).hash)), ['#apr20_0370', '#apr20_0800'])
+        }
         for (const [day, nodes] of [['15', ['0050']], ['21', ['0590']], ['23', ['0900', '0930']]] as const) {
           await reader.goto(url + '/' + lang + '/guide/public/apr-' + day)
           for (const node of nodes) {
@@ -1424,15 +1433,26 @@ try {
 
   // Message 07002170 precedes the live menu. Message 07002200 jumps past it.
   for (const [lang, prompt, retry] of [
-    ['zh', '还有古河…。', /MAX.*回到本菜单.*另选/],
-    ['en', "I suppose there's Furukawa...", /MAX.*back to this menu.*Pick another/],
-    ['ja', '古河が居たな…。', /MAX.*メニューに戻る.*選び直/],
+    ['zh', '还有古河…。', /Master.*回到本菜单.*改选 Lv1 或 Lv2/],
+    ['en', "I suppose there's Furukawa...", /Master.*returns you to this menu.*Pick Lv1 or Lv2/],
+    ['ja', '古河が居たな…。', /Master.*メニューに戻る.*Lv1 か Lv2/],
   ] as const) {
     await page.goto(url + '/' + lang + '/guide/sunohara?node=sunohara_0240')
     assert.equal(await page.locator('.drawer .game-menu.current .menu-prompt').innerText(), prompt)
-    await page.goto(url + '/' + lang + '/guide/kappei?node=kappei_0120')
-    assert.match(await page.locator('.drawer [data-note]').innerText(), retry)
-    assert.doesNotMatch(await page.locator('[data-node=kappei_0120]').innerText(), /MAX/)
+    for (const [chapter, id] of [
+      ['kappei', 'kappei_0120'], ['public/apr-23', 'apr23_1040'],
+      ['public/apr-24', 'apr24_0700'], ['public/apr-25', 'apr25_0220'],
+    ]) {
+      await page.goto(url + '/' + lang + '/guide/' + chapter + '?node=' + id)
+      assert.match(await page.locator('.drawer [data-note]').innerText(), retry)
+      assert.doesNotMatch(await page.locator('[data-node=' + id + ']').innerText(), /MAX|Master|Lv1|Lv2/)
+    }
+    await page.goto(url + '/' + lang + '/guide/nagisa?node=nagisa_0790')
+    const historyNote = page.locator('.drawer [data-note]')
+    assert.match(await historyNote.innerText(), /未触发|not triggered|未発生/)
+    const targets = await historyNote.locator('a.token-ref').evaluateAll(links =>
+      links.map(link => new URL((link as HTMLAnchorElement).href).searchParams.get('node')))
+    assert.deepEqual(targets, ['nagisa_0300', 'nagisa_0950', 'nagisa_0980', 'nagisa_1100'])
   }
 
   // Exercise the same surface contract on all six node types.
@@ -1602,10 +1622,38 @@ try {
   await page.goto(url + '/en/guide/public/apr-20')
   await page.locator('[data-node=apr20_0410] .node-main').click()
   await page.waitForURL(/node=apr20_0410/)
-  assert.match(await page.locator('.drawer .replay').innerText(), /Replay from.*Waiting for Yukino at the gate/i)
-  assert.match(await page.locator('.drawer .continue').innerText(), /Continue to.*April 21/)
+  await page.locator('.drawer .replay').waitFor()
+  await page.locator('.drawer [aria-busy="true"]').waitFor({ state: 'detached' })
+  assert.match(await page.locator('.drawer .replay').innerText(), /^1 Retry · Waiting for Yukino at the gate$/)
+  assert.match(await page.locator('.drawer .continue').innerText(), /^2 Give up · Continue to.*April 21/)
   await page.locator('.drawer .continue').click()
   await page.waitForURL(/node=apr20_0800/)
+
+  // Return actions must not flash generic labels while the menu chunk is pending.
+  {
+    const slow = await browser.newPage({ serviceWorkers: 'block' })
+    await slow.addInitScript(() => Object.defineProperty(navigator, 'connection', { value: { saveData: true } }))
+    let release = () => {}
+    const held = new Promise<void>(resolve => { release = resolve })
+    await slow.route(/\/assets\/menus-.*\.js$/, async route => {
+      await held
+      await route.abort('failed')
+    })
+    try {
+      await slow.goto(url + '/en/guide/public/apr-20')
+      await slow.locator('[data-node=apr20_0410] .node-main').click()
+      await slow.locator('.drawer [aria-busy="true"]').waitFor()
+      assert.equal(await slow.locator('.drawer .replay, .drawer .continue').count(), 0)
+      release()
+      await slow.locator('.drawer .load-error').waitFor()
+      assert.match(await slow.locator('.drawer .replay').innerText(), /^Replay from · Waiting for Yukino at the gate$/)
+      assert.match(await slow.locator('.drawer .continue').innerText(), /^Continue to.*April 21/)
+    } finally {
+      release()
+      await slow.close()
+    }
+  }
+
   await page.goto(url + '/en/guide/public/apr-18?node=apr18_0290')
   assert.equal(await page.locator('.menu-alternative').count(), 3)
   await page.locator('.drawer .close').click()

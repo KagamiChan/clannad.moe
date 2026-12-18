@@ -1050,12 +1050,14 @@
         {
           "index": 0,
           "line": 284,
-          "serial": "15001260"
+          "serial": "15001260",
+          "textId": "menu.0555:283.choice.15001260.text"
         },
         {
           "index": 1,
           "line": 285,
-          "serial": "15001270"
+          "serial": "15001270",
+          "textId": "menu.0555:283.choice.15001270.text"
         }
       ],
       "visibility": "hidden",
@@ -5278,7 +5280,8 @@
       "choiceNodes": [
         "apr17_0090",
         "apr17_0100"
-      ]
+      ],
+      "noteId": "menu.0417:446.note"
     },
     {
       "scriptMenuId": "0417:925",
@@ -5287,7 +5290,8 @@
       "choiceNodes": [
         "apr17_0120",
         "apr17_0130"
-      ]
+      ],
+      "noteId": "menu.0417:446.note"
     },
     {
       "scriptMenuId": "0417:1209",
@@ -5296,7 +5300,8 @@
       "choiceNodes": [
         "apr17_0180",
         "apr17_0190"
-      ]
+      ],
+      "noteId": "menu.0417:1209.note"
     },
     {
       "scriptMenuId": "1417:75",
@@ -5990,7 +5995,8 @@
       "choiceNodes": [
         "apr22_0860",
         "apr22_0870"
-      ]
+      ],
+      "noteId": "menu.0422:714.note"
     },
     {
       "scriptMenuId": "5422:816",
@@ -6008,7 +6014,8 @@
       "choiceNodes": [
         "apr22_0860",
         "apr22_0870"
-      ]
+      ],
+      "noteId": "menu.0422:914.note"
     },
     {
       "scriptMenuId": "1423:258",
@@ -7069,7 +7076,8 @@
       "choiceNodes": [
         "sunohara_0300",
         "sunohara_0310"
-      ]
+      ],
+      "noteId": "menu.0417:446.note"
     },
     {
       "scriptMenuId": "7400:1072",
@@ -7374,7 +7382,8 @@
       "choiceNodes": [
         "fuuko_0270",
         "fuuko_0280"
-      ]
+      ],
+      "noteId": "menu.1427:484.note"
     },
     {
       "scriptMenuId": "6424:651",
@@ -7986,7 +7995,8 @@
       ],
       "alternateScriptMenuIds": [
         "6428:4542"
-      ]
+      ],
+      "noteId": "menu.6428:4457.note"
     },
     {
       "scriptMenuId": "6727:114",
@@ -8041,7 +8051,8 @@
       "choiceNodes": [
         "nagisa_1240",
         "nagisa_1250"
-      ]
+      ],
+      "noteId": "menu.6428:4457.note"
     },
     {
       "scriptMenuId": "6510:91",
@@ -8097,7 +8108,8 @@
       "choiceNodes": [
         "nagisa_0310",
         "nagisa_0320"
-      ]
+      ],
+      "noteId": "menu.6428:769.note"
     },
     {
       "scriptMenuId": "6428:774",
@@ -8115,7 +8127,8 @@
       "choiceNodes": [
         "nagisa_0430",
         "nagisa_0440"
-      ]
+      ],
+      "noteId": "menu.0417:446.note"
     },
     {
       "scriptMenuId": "6428:1006",
@@ -8278,7 +8291,8 @@
       "choiceNodes": [
         "gunfight_0030",
         "gunfight_0040"
-      ]
+      ],
+      "noteId": "menu.0417:446.note"
     },
     {
       "scriptMenuId": "0425:984",
@@ -8894,6 +8908,39 @@
     },
     "fuuko_1710": {
       "scriptNoteId": "node.fuuko_1710.scriptNote"
+    },
+    "apr20_0410": {
+      "returnMenuId": "0555:283"
+    },
+    "apr20_0450": {
+      "returnMenuId": "0555:283"
+    },
+    "apr20_0490": {
+      "returnMenuId": "0555:283"
+    },
+    "apr20_0530": {
+      "returnMenuId": "0555:283"
+    },
+    "apr20_0570": {
+      "returnMenuId": "0555:283"
+    },
+    "apr20_0610": {
+      "returnMenuId": "0555:283"
+    },
+    "apr20_0690": {
+      "returnMenuId": "0555:283"
+    },
+    "apr20_0700": {
+      "returnMenuId": "0555:283"
+    },
+    "apr20_0710": {
+      "returnMenuId": "0555:283"
+    },
+    "apr20_0750": {
+      "returnMenuId": "0555:283"
+    },
+    "apr20_0790": {
+      "returnMenuId": "0555:283"
     }
   }
 }

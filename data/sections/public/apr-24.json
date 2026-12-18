@@ -2219,7 +2219,25 @@
         "line": 0
       },
       "routeBadges": [],
-      "asideNoteIds": []
+      "asideNoteIds": [],
+      "comment": {
+        "summaryId": "node.apr24_0690.comment.summary",
+        "cautionId": "node.apr24_0690.comment.caution",
+        "eventNoteId": "node.apr24_0690.comment.eventNote",
+        "selectId": "node.apr24_0690.comment.select",
+        "events": [
+          false,
+          false,
+          false,
+          false,
+          false,
+          false,
+          false,
+          false
+        ],
+        "optionGroups": [],
+        "selectRefs": []
+      }
     },
     {
       "id": "apr24_0700",

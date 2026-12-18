@@ -42,7 +42,7 @@ export type SteamMenu = {
   choices: SteamChoice[]
 }
 export type SteamMenus = {
-  nodes: Record<string, { scriptNote?: string | null; menuRefs?: string[] }>
+  nodes: Record<string, { returnLabels?: string[]; scriptNote?: string | null; menuRefs?: string[] }>
   menus: SteamMenu[]
 }
 
@@ -262,6 +262,9 @@ export function localizeMenus(
         id,
         {
           ...node,
+          returnLabels: node.returnMenuId
+            ? table.menus[node.returnMenuId].choices.map(choice => `${choice.index + 1} ${text(values, choice.textId!)}`)
+            : undefined,
           scriptNote: node.scriptNoteId ? text(values, node.scriptNoteId) : null,
         },
       ]),

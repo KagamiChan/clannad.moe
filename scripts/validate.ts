@@ -1005,7 +1005,25 @@ if (localePresent) {
       if (choice.outcome) menuKeys.add(choice.outcome.textId)
     }
   }
-  for (const node of Object.values(menuTable.nodes)) if (node.scriptNoteId) menuKeys.add(node.scriptNoteId)
+  for (const [id, metadata] of Object.entries(menuTable.nodes)) {
+    if (metadata.scriptNoteId) menuKeys.add(metadata.scriptNoteId)
+    if (!metadata.returnMenuId) continue
+    const menu = menuTable.menus[metadata.returnMenuId]
+    const owner = nodeIndex.get(id)
+    const edges = owner && sections.get(owner.sectionId)?.edges.filter(e => e.from === id && e.source !== 'retry')
+    check(owner?.node.jumps.length === 1 && owner.node.jumps[0].kind === 'menuReturn' && edges?.length === 1,
+      `expected a return and a continuation for ${id}`)
+    if (menu?.visibility !== 'hidden' || menu.choices.length !== 2 ||
+      !owner?.node.scriptPoints?.some(point => point.scene === menu.scene)) {
+      errors.push(`invalid return menu for ${id}`)
+      continue
+    }
+    for (const [index, choice] of menu.choices.entries()) {
+      check(choice.index === index && choice.textId === `menu.${metadata.returnMenuId}.choice.${choice.serial}.text`,
+        `invalid return label for ${id} at ${index}`)
+      if (choice.textId) for (const lang of LANGS) menuTextKeys[lang].add(choice.textId)
+    }
+  }
   const menuValues: Record<(typeof LANGS)[number], Record<string, string>> = {
     zh: {},
     en: {},

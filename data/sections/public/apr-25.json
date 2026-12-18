@@ -818,7 +818,25 @@
             "taken": false
           }
         ]
-      ]
+      ],
+      "comment": {
+        "summaryId": "node.apr25_0210.comment.summary",
+        "cautionId": "node.apr25_0210.comment.caution",
+        "eventNoteId": "node.apr25_0210.comment.eventNote",
+        "selectId": "node.apr25_0210.comment.select",
+        "events": [
+          false,
+          false,
+          false,
+          false,
+          false,
+          false,
+          false,
+          false
+        ],
+        "optionGroups": [],
+        "selectRefs": []
+      }
     },
     {
       "id": "apr25_0220",
