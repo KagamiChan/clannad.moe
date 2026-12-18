@@ -257,7 +257,7 @@
   "ui_save_import_applied_orbs": "存档当前光玉数：{count} 颗。",
   "ui_save_import_applied_event": "已验证事件：{event}",
   "ui_save_import_inspect_only": "此槽位仅供查看，未更改指南进度。",
-  "ui_save_import_merge_note": "两种格式都会更新光玉数和已验证的学园篇选择，覆盖 20 项通关与首次奖励记录（含手动标记）。global.sav 可勾选或清除 5 项结局与事件记录及对应的访问标记。save999.sav 仅覆盖{ushio}和业余棒球的记录及访问标记，椋 Good Ending 只会补勾。其他手动标记保留。槽位仅供查看。",
+  "ui_save_import_merge_note": "两种格式都会更新光玉数和已验证的学园篇选择，覆盖 20 项通关与首次奖励记录（含手动标记）。global.sav 可勾选或清除 4 项结局与事件记录及对应的访问标记。save999.sav 仅覆盖{ushio}和业余棒球的记录及访问标记，椋 Good Ending 只会补勾。其他手动标记保留。槽位仅供查看。",
   "ui_save_fact_orbs": "当前光玉数",
   "ui_save_fact_master": "风子大师",
   "ui_save_fact_hit64": "64 连击",

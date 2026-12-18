@@ -66,7 +66,7 @@
     "node.apr20_0110.comment.select": "Choose {0} to commit to {1}. Choosing {2} leaves {1}.",
     "node.apr20_0120.comment.select": "• April 20 · {0} → {1} → {2}. You need {2} for {5}.\n• April 21 · After the accident, choose {3} to continue on {6}.\n• {8} rules out {5} and Kappei’s Light Orb. You can still enter Kappei’s chapter and reach {9}.\n• On {7}, you must choose {2} at {4} on April 20 to reach Yoshino’s choices and earn his Light Orb in AFTER STORY. Choosing {8} skips all four choices even after you clear {10}. See {11}.",
     "node.apr20_0120.comment.optionNote.0": "Yoshino becomes eligible for basketball and Amateur Baseball. Kouko may attend Graduation.",
-    "node.apr20_0330.comment.select": "Choose {0} to start {1}. Playing or skipping this bonus scene and any choices within it have no later effects.",
+    "node.apr20_0330.comment.select": "Choose {0} to start {1}. You can skip this bonus scene or choose any option in it without affecting the main story.",
     "node.apr20_0360.comment.select": "Check {0} on the morning of April 20. Seeing {1}, choosing {2} to commit to {4}, or choosing {3} to help Yoshino skips this scene. These choices do not affect the main story.",
     "node.apr20_0370.text": "Waiting for Yukino at the gate",
     "node.apr20_0380.text": "Confess",

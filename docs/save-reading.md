@@ -43,9 +43,9 @@ The planner maps the AFTER STORY unlock flags from the title promotion at
 It also reads `G[43]` for the repeat True Ending branch at `seen6803.ss:46`.
 These are separate from visited cards and the current orb total. The target
 panel shows which clears and awards are recorded and lets the reader edit them.
-Siglus saves also sync five dedicated Steam achievement keys independently
+Siglus saves also sync six dedicated Steam achievement keys independently
 of flowchart visits. Achievements outside the mapped clears, events, targets
-and five keys remain untouched. Gallery, music and voice unlock tables and
+and six keys remain untouched. Gallery, music and voice unlock tables and
 the saved scene do not change planner progress.
 
 Fuko’s True Ending and both Good Endings share the route clear at
@@ -57,7 +57,7 @@ ending marks. The save flag alone cannot identify which ending was reached.
 
 ### Additional Siglus ending and event targets
 
-Each of these five targets shares one mark between planner completion and
+Each of these four targets shares one mark between planner completion and
 the chart’s visited tick. A verified 1 sets both and a verified 0 clears both,
 even if you marked the card manually. Missing or nonbinary inputs leave the
 mark alone. Other cards keep their visited ticks.
@@ -67,16 +67,18 @@ mark alone. Other cards keep their visited ticks.
 | `G[35]` | `after_story_1860` (Ushio) | `seen6802.ss:8122` |
 | `G[42] OR G[119]` | `gunfight_0760` (Amateur Baseball) | `seen9999.ss:1002,1004` |
 | `G[113]` | `fujibayashi_0490` (Ryou) | `seen3505.ss:1457` |
-| `G[120]` | `apr20_0360` (Heartbeat ☆ High School) | `seen0555.ss:259` |
 | `G[122]` | `apr23_0560` (Forbidden Route) | `seen0666.ss:561` |
 
 ### Siglus-only Steam achievement keys
 
 A verified 1 sets the achievement key and a verified 0 clears it. Missing
-or nonbinary values leave the key unchanged. These keys never change chart
-visited ticks. In particular, visiting `apr22_0870` without meeting the earlier
-conditions does not unlock Jet Saito, and importing `G[121]` never marks or
-clears that option. The reader never checks these flags on RealLive saves,
+or nonbinary values leave the key unchanged. Importing these keys never changes
+visited ticks. Visiting `apr20_0360` or `apr20_0780` in the guide does not
+unlock `ACH_GAMEBOOK`. In the game, forced Escape triggers the achievement.
+Reaching The End does not. Visiting `apr22_0870` alone likewise does not
+unlock `ACH_JET_SAITOU`, which requires earlier choices.
+
+The reader never checks these flags on RealLive saves,
 where `G[100..127]` stores CG and Dangopedia bitmasks.
 
 | Global flag | Progress key | Evidence |
@@ -85,6 +87,7 @@ where `G[100..127]` stores CG and Dangopedia bitmasks.
 | `G[102]` | `ach:ACH_SCENARIO_CLEAR` | `_CL_forCLANNAD.inc:1214` |
 | `G[114]` | `ach:ACH_FIRST_LIGHT` | `seen9079.ss:348` |
 | `G[115]` | `ach:ACH_ALL_LIGHTS` | `seen9079.ss:352` |
+| `G[120]` | `ach:ACH_GAMEBOOK` | `seen0555.ss:258` |
 | `G[121]` | `ach:ACH_JET_SAITOU` | `seen0422.ss:1010` |
 
 ### RealLive v10002 on PC
@@ -116,8 +119,7 @@ the `G[1] === 1` requirement for carryover.
 
 `G[100..127]` contains CG and Dangopedia bitmasks. Even a value of 1 there
 has no achievement meaning. RealLive supplies no verified persistent flags
-for Heartbeat ☆ High School (`apr20_0360`) or the Forbidden Route ending
-(`apr23_0560`), so both marks stay untouched.
+for the Forbidden Route ending (`apr23_0560`), so its mark stays untouched.
 
 **Slots (`save000.sav`–`save998.sav`).** The header is 512–8192 bytes
 (2024 in the English sample). Only the header and size prefix are parsed.
@@ -196,8 +198,8 @@ same localized unsupported-format message as any other unsupported save.
 
 - Both engines replace verified values for 20 clears and first awards and
   track the tape counter separately from the 12 School Life clears.
-- Siglus can replace five additional ending and event marks together with
-  their visited ticks. It also syncs five independent Steam achievement keys.
+- Siglus can replace four additional ending and event marks together with
+  their visited ticks. It also syncs six independent Steam achievement keys.
 - RealLive can replace the Ushio and Amateur Baseball marks and can add Ryou.
   It leaves every `ach:*` mark untouched. Both engines preserve other manual marks.
 - A valid saved orb count replaces the current count exactly, including a lower
@@ -254,8 +256,10 @@ CLANNAD_SAVE_SAMPLES=/path/to/copied/saves node scripts/check-save.ts
 
 The browser check imports a RealLive folder and checks the April 16 link,
 three ending marks, Tomoyo’s 64-hit combo and Sanae’s Light Orb. It also
-imports a synthetic Siglus folder, verifies the two recent slots,
-checks the five targets and plans Sanae’s Light Orb using the imported choices.
+imports a synthetic Siglus folder, verifies the two recent slots and four
+ending and event marks, and plans Sanae’s Light Orb using the imported choices.
+Separate imports check that Siglus syncs all six Steam achievement keys and
+RealLive preserves them.
 It rejects a wrong extension before `File.arrayBuffer`, rejects an
 invalid `.sav`, imports a lower verified count, verifies both orb thresholds and
 the manual/imported event outcomes in all three languages, and checks that
