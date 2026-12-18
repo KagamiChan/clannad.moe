@@ -483,6 +483,7 @@ function deriveSavePoints(graph: PlannerGraph) {
     if (node.date) date = node.id
     if ((node.pick || node.menu || node.seen) && date) saveDates[node.id] = date
   }
+  const runs = new Map<string, { progress: string[]; plan: ReturnType<typeof planner.plan> }>()
   const splits = new Map<string, Map<string, Record<string, SavePath>>>()
   for (const target of graph.targets) {
     const section = planner.sectionOf(target.id)
@@ -510,6 +511,7 @@ function deriveSavePoints(graph: PlannerGraph) {
         plan = planner.plan(target.id, progress, { school })
       }
       if (!plan.path.length) throw Error('Missing save-point path for ' + target.id)
+      runs.set(target.id, { progress, plan })
       const steps = plan.choices.filter(step => step.kind === 'critical')
       for (const [index, step] of steps.entries()) {
         const choices = splits.get(step.menu) ?? new Map<string, Record<string, SavePath>>()
@@ -520,7 +522,7 @@ function deriveSavePoints(graph: PlannerGraph) {
         const earlier = steps.slice(0, index).filter(s => !s.conditional)
         const prior = new Set(earlier.filter(s => common ||
           (planner.sectionOf(s.menu) === section && section !== 'after-story')).map(s => s.choice))
-        const outcome = new Set<string>()
+
         // A fallback accepting null is not evidence that its menu occurred.
         // Keep the actual witness for parallel guards, in play order.
         for (const { at: checkAt, gate } of plan.checks ?? []) {
@@ -529,11 +531,11 @@ function deriveSavePoints(graph: PlannerGraph) {
           if (!option) continue
           const inRoute = common && planner.sectionOf(plan.path[checkAt]) === section
           if (!common || checkAt === at || inRoute) prior.add(option)
-          if (inRoute) outcome.add(option)
         }
         paths[target.id] = {
           prior: prefix.filter(id => prior.has(id)),
-          outcome: [...outcome],
+          alternatives: [],
+          outcome: [],
           critical: earlier.map(s => s.choice),
           followUp: index < steps.length - 1,
         }
@@ -557,6 +559,73 @@ function deriveSavePoints(graph: PlannerGraph) {
     if (!points.has(key)) points.set(key, { menu, section, scope, arms })
   }
   const savePoints = [...points.values()]
+  for (const point of savePoints) {
+    if (point.section === 'after-story') continue
+    for (const arm of point.arms) for (const [id, path] of Object.entries(arm.paths)) {
+      const { progress, plan } = runs.get(id)!
+      const target = graph.targets.find(t => t.id === id)!
+      const section = planner.sectionOf(id)
+      const variants = new Map<string, Set<string>>()
+      for (const route of target.routes ?? []) for (const gate of route) {
+        if (gate.kind !== 'history' || gate.accepts.includes(null)) continue
+        for (const c of gate.accepts) if (c) {
+          if (!variants.has(gate.key)) variants.set(gate.key, new Set())
+          variants.get(gate.key)!.add(c)
+        }
+      }
+      // Checks feeding the same continuation can be alternatives. Keep
+      // independent detours (e.g. optional scenes) out of the same clause.
+      function checked(run: typeof plan) {
+        const at = run.path.indexOf(point.menu)
+        const prefix = new Set(run.path.slice(0, at))
+        const result = new Map<string, string>()
+        function add(gate: Gate, continuation: string) {
+          if (gate.kind !== 'history' || gate.school || gate.accepts.includes(null)) return
+          for (const c of gate.accepts) if (c && nodes.get(c)?.pick && prefix.has(c)) result.set(c, continuation)
+        }
+        for (const check of run.checks ?? []) {
+          if (check.at < at || planner.sectionOf(run.path[check.at]) !== section) continue
+          const branch = nodes.get(run.path[check.at + 1])!
+          add(check.gate, branch.edges.length === 1 ? branch.edges[0].to : branch.id)
+        }
+        // Composite targets have their own parallel predicates, independent
+        // of which chart edges happened to lead to the card.
+        for (const options of variants.values()) {
+          if (options.size !== 1) continue
+          for (const c of options) if (prefix.has(c) && nodes.get(c)?.pick) result.set(c, id)
+        }
+        return result
+      }
+      const original = checked(plan)
+      const mandatory = new Set<string>()
+      for (const option of new Set([...path.critical, ...original.keys()])) {
+        const excluded = new Set([option])
+        let witness = planner.avoiding(id, progress, arm.choice, excluded)
+        if (!witness.path.length) {
+          mandatory.add(option)
+          continue
+        }
+        if (!original.has(option)) continue
+        // Another run may skip the menu altogether or defer this decision
+        // until after the save. Only report a group if avoiding all fails.
+        while (witness.path.length) {
+          const replacement = [...checked(witness)].find(([c, join]) =>
+            join === original.get(option) && !original.has(c) &&
+            nodes.get(c)!.pick![0] !== nodes.get(option)!.pick![0])
+          if (!replacement) break
+          excluded.add(replacement[0])
+          witness = planner.avoiding(id, progress, arm.choice, excluded)
+        }
+        if (!witness.path.length) path.alternatives.push([...excluded].sort())
+      }
+      path.critical = [...mandatory]
+      if (point.section.startsWith('public/')) {
+        path.prior = plan.path.slice(0, plan.path.indexOf(point.menu)).filter(c =>
+          original.has(c) ? mandatory.has(c) : path.prior.includes(c))
+        path.outcome = path.prior.filter(c => original.has(c))
+      }
+    }
+  }
   // A repeat-only menu can require a prior clear even when its endings
   // are reachable by other paths. Probe the menu separately from its arms.
   const menus = savePoints.filter(point => point.section === 'after-story')

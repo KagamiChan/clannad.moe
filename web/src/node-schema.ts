@@ -112,6 +112,7 @@ export function nodeSchemas(zod: typeof z) {
     formulaSources: z.record(id, id),
     causes: z.record(id, z.strictObject({
       kind: z.literal('not'),
+      bypasses: z.array(z.strictObject({ parentId: id, nodeId: id, skipped: id.optional() })).min(1).optional(),
       expr: z.strictObject({ kind: z.literal('any'), items: z.array(entrance).min(1) }),
     })),
   })

@@ -1,6 +1,6 @@
 import type { ActiveSavePoint } from './save-points'
 import skipData from '../../data/skip-causes.json'
-import { skipSource } from './skip-causes'
+import { skipPaths, skipSource } from './skip-causes'
 import type { SkipCauses } from './node-schema'
 import { Alert } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
@@ -397,27 +397,29 @@ function ConditionBranchDetail({ parent, source, ...props }: Props & { parent: G
   const index = props.nodeIndex
   const sectionId = id && index?.get(id)?.sectionId
   const origin = source ?? (id && sectionId && { sectionId, nodeId: id })
-  const items = id ? causes.causes[id].expr.items : undefined
+  const paths = id && skipPaths(id, causes)
   const lead = props.node.skippedOnly ? m.ui_skip_only : !source ? m.ui_skip_formula : m.ui_skip_also
   return (
     <>
       {sourceLink(props, m.ui_detail_parent({}, locale), { sectionId: props.data.sectionId, nodeId: parent.id })}
       {origin && (source && !props.node.choiceRef ? conditionSource(props, parent, origin)
         : sourceLink(props, m.ui_condition_source({}, locale), origin))}
-      {items && index && (
+      {paths && index && (
         <Card data-detail-card data-skip-cause className={card}>
           <h3 className="font-semibold text-[var(--accent-sky-deep)]">{m.ui_skip_heading({}, locale)}</h3>
           <p>{lead({}, locale)}</p>
-          <p>{(items.length === 1 ? m.ui_skip_path : m.ui_skip_paths)({}, locale)}</p>
+          <p>{(!paths.excluded ? m.ui_skip_bypasses : paths.items.length === 1 ? m.ui_skip_path : m.ui_skip_paths)({}, locale)}</p>
           <ConditionRules lang={props.lang} spoilerShield={props.spoilerShield}
-            rules={items.map(({ parentId, ref }) => ({
-              kind: 'exclude',
+            rules={paths.items.map(({ parentId, nodeId, skipped }) => ({
+              kind: paths.excluded ? 'exclude' : 'case',
+              date: index.get(parentId)!.sectionId === sectionId ? undefined : jumpTargetTitle(index.get(parentId)!.sectionId, props.lang),
               segments: [
                 { kind: 'ref', color: 'blue', text: index.get(parentId)?.text ?? parentId,
-                  ref: { kind: 'node', sectionId: ref.sectionId, nodeId: parentId } },
+                  ref: { kind: 'node', sectionId: index.get(parentId)!.sectionId, nodeId: parentId } },
                 { kind: 'text', text: ' → ' },
-                { kind: 'ref', color: 'red', text: index.get(ref.nodeId)?.text ?? ref.nodeId,
-                  ref: { kind: 'node', ...ref } },
+                { kind: 'ref', color: 'red', text: index.get(nodeId)!.text,
+                  ref: { kind: 'node', sectionId: index.get(nodeId)!.sectionId, nodeId } },
+                ...(skipped ? [{ kind: 'text' as const, text: ' (' + m.ui_includes_skipped({}, locale) + ')' }] : []),
               ],
             }))} />
         </Card>

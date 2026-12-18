@@ -283,6 +283,19 @@ async function checkSavePoints(browser: Browser, url: string) {
   for (const summary of await card.locator('[data-save-prior] summary').all()) await summary.click()
   assert.match(await card.innerText(), /4月17日 打个招呼试试/)
   assert.match(await card.innerText(), /4月17日 跟着她走/)
+  await page.goto(url + '/zh/guide/public/apr-21?node=apr21_0080')
+  assert.match(await combo.locator('..').locator('[data-save-outcome]').innerText(), /4月18日 去睡一会儿 \/ 4月19日 去资料室/)
+  for (const menu of ['apr18_0580', 'apr24_0380']) {
+    await page.goto(url + '/zh/guide/public/apr-' + menu.slice(3, 5) + '?node=' + menu)
+    const yukine = card.getByRole('button', { name: '宫泽有纪宁' }).locator('..')
+    assert.doesNotMatch(await yukine.innerText(), /4月15日 很在意/)
+  }
+  await page.goto(url + '/zh/guide/public/apr-24?node=apr24_0780')
+  const hug = card.getByText('抱住她', { exact: true }).locator('..')
+  assert.doesNotMatch(await hug.getByRole('button', { name: '古河渚 / 幸村俊夫' }).locator('..').innerText(), /不接电话/)
+  assert.match(await hug.getByRole('button', { name: '伊吹风子' }).locator('..').innerText(), /4月23日 叫住她 \/ 4月24日 叫住她/)
+  const stay = card.getByText('保持这样', { exact: true }).locator('..')
+  assert.doesNotMatch(await stay.getByRole('button', { name: '伊吹风子' }).locator('..').innerText(), /4月23日 叫住她/)
   await page.goto(url + '/zh/guide/public/apr-22?node=apr22_0600')
   const earlier = card.locator('[data-save-prior] details')
   const more = earlier.locator('summary')
@@ -1716,6 +1729,25 @@ try {
     }
   }
 
+  for (const [id, expected] of [
+    ['apr22_0480', /18日，和琴美一起吃午饭\s*→\s*是/],
+    ['apr23_0990', /独自雕刻的风子\s*→\s*转身离开/],
+    ['apr24_0530', /芳野寻求帮手\s*→\s*帮忙/],
+    ['apr17_0310', /中庭里的少女\s*→\s*还是算了/],
+    ['apr18_0720', /中庭里的少女\s*→\s*还是算了/],
+    ['apr18_0510', /中庭里的少女\s*→\s*还是算了/],
+    ['apr24_0650', /走廊中看到风子\s*→\s*随她去吧/],
+  ] as const) {
+    await page.goto(url + '/zh/guide/public/apr-' + id.slice(3, 5) + '?node=' + id)
+    const text = await page.locator('.drawer [data-skip-cause]').innerText()
+    assert.match(text, expected)
+    if (id === 'apr24_0530') assert.doesNotMatch(text, /拒绝/)
+    if (id === 'apr24_0650') {
+      assert.match(text, /继续等待/)
+      const earlier = page.locator('[data-skip-cause] li').filter({ has: page.locator('a[href$="node=apr22_0640"]') })
+      assert.match(await earlier.innerText(), /4月22日/)
+    }
+  }
   const skipHeadings = { zh: '未触发原因', en: 'Why this can be skipped', ja: '未発生となる条件' }
   const directLead = '未触发来源场景也会得到相同结果。'
   for (const [lang, chapter, id, entrance, lead] of [

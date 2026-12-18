@@ -91,6 +91,42 @@ function saveHints(history: RunHistory = {}, plan?: ReturnType<typeof planner.pl
   return activeSavePoints(data, planner, new Set(), id => [id], (id, route) => route ?? id, JSON.stringify, String, history, plan)
 }
 
+test('save prerequisites allow omitted menus, alternate calls and later recovery', () => {
+  const hints = saveHints()
+  const skipped = saveHints({ current: { apr15_0260: null } })
+  for (const menu of ['apr18_0580', 'apr24_0380']) {
+    for (const points of [hints, skipped]) {
+      const yukine = points.get(menu)!.arms.flatMap(a => a.destinations).find(d => d.label === 'yukine')!
+      assert.doesNotMatch(JSON.stringify(yukine.prior), /apr15_0270/)
+    }
+  }
+  const menu = 'apr24_0780'
+  const hug = (points: typeof hints) => points.get(menu)!.arms.find(a => a.choice === 'apr24_0800')!.destinations
+  for (const points of [hints, saveHints({ current: { apr23_1100: 'apr23_1110' } })]) {
+    assert.doesNotMatch(JSON.stringify(hug(points).find(d => d.label === 'nagisa')!.prior), /apr23_1120/)
+  }
+  const fuko = (points: typeof hints) => hug(points).find(d => d.label === 'fuuko')
+  assert.deepEqual(fuko(hints)!.outcome, ['apr23_0010 apr23_0940 / apr24_0010 apr24_0210'])
+  const passed = { apr23_0930: 'apr23_0950' }
+  assert.deepEqual(fuko(saveHints({ current: passed }))!.outcome, ['apr24_0010 apr24_0210'])
+  assert.deepEqual(fuko(saveHints({ current: { ...passed, apr24_0200: 'apr24_0210' } }))!.outcome, [])
+  const missed = saveHints({ current: { ...passed, apr24_0200: 'apr24_0220' } })
+  assert.equal(fuko(missed), undefined)
+  const stay = missed.get(menu)!.arms.find(a => a.choice === 'apr24_0790')!
+  assert.ok(stay.destinations.some(d => d.label === 'fuuko' && !d.outcome.length))
+})
+
+test('the 64-hit save needs one prior Yukine encounter, even before entering Tomoyo’s route', () => {
+  const combo = (current: RunHistory['current']) => saveHints({ current }).get('apr21_0080')!
+    .arms.flatMap(a => a.destinations).find(d => d.id === 'tomoyo_0520')
+  assert.ok(combo({})!.outcome.includes('apr18_0010 apr18_0560 / apr19_0010 apr19_0260'))
+  assert.ok(combo({ apr18_0550: null })!.outcome.includes('apr19_0010 apr19_0260'))
+  for (const current of [{ apr18_0550: 'apr18_0560', apr19_0230: null }, { apr18_0550: null, apr19_0230: 'apr19_0260' }]) {
+    assert.doesNotMatch(JSON.stringify(combo(current)!.prior), /apr18_0560|apr19_0260/)
+  }
+  assert.equal(combo({ apr18_0550: null, apr19_0230: null }), undefined)
+})
+
 test('cross-route saves retain dated entry choices and separate event requirements', () => {
   const hints = saveHints()
   function destination(menu: string, label: string) {
@@ -227,12 +263,13 @@ test('in-route saves distinguish earlier requirements and later critical choices
   const hair = hints.get('fujibayashi_0200')!
   assert.ok(hair.arms.every(a => a.destinations.every(d => d.followUp)))
   const pass = hints.get('nagisa_1630')!.arms.find(a => a.choice === 'nagisa_1640')!
-  assert.ok(pass.destinations.every(d => d.prior.includes('nagisa_0280 nagisa_1150')))
-  assert.ok(!saveHints({ current: { nagisa_1130: 'nagisa_1140' } }).has('nagisa_1630'))
+  assert.ok(pass.destinations.every(d => d.prior.some(item => item.includes('nagisa_0280 nagisa_1150'))))
+  assert.ok(saveHints({ current: { nagisa_1130: 'nagisa_1140' } }).has('nagisa_1630'))
+  assert.ok(!saveHints({ current: { nagisa_1130: 'nagisa_1140', apr23_1100: 'apr23_1120' } }).has('nagisa_1630'))
   const night = 'fuuko_1450'
   for (const arm of hints.get(night)!.arms) {
     assert.ok(arm.destinations[0].prior.includes('fuuko_1360 fuuko_1390'))
-    assert.ok(arm.destinations[0].prior.includes('apr23_0010 apr23_0940'))
+    assert.ok(arm.destinations[0].prior.includes('apr23_0010 apr23_0940 / apr24_0010 apr24_0210 / apr25_0010 apr25_0120'))
   }
   assert.ok(!saveHints({}, planner.plan('fuuko_1850', [])).has(night))
   const called = saveHints({ current: { apr24_0200: 'apr24_0210' } }).get(night)!
