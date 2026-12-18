@@ -1,6 +1,5 @@
-import { getEndingMeta } from './ending-meta'
+import { getEndingMeta, isSpoilerMaskedTitle } from './ending-meta'
 import { displayKinds, presentChapter } from './presentation'
-import { showAdditionalSkipBadge } from './types'
 import type { ChapterContent, ChapterGroup, ChapterItem, ChapterPart } from './chapter-types'
 import { cachedLoad, loadMenuTable, loadNodeIndex, loadSection } from './data'
 import { coreValue, kindLabel, loadUi, m, routeLabel, sectionTitle, type Lang } from './i18n'
@@ -71,9 +70,6 @@ function buildChapter(
   const locale = { locale: lang }
   const { sectionId } = section
   const kindById = displayKinds(section)
-  const skipped = new Set(section.nodes.filter(showAdditionalSkipBadge).map(node => node.id))
-  const qualify = (id: string, title: string) => skipped.has(id)
-    ? title + ' · ' + m.ui_includes_skipped({}, locale) : title
   const outgoing = new Map<string, { to: string; variant: boolean }[]>()
   for (const { from, to, source } of section.edges) {
     // Retries have their own labeled jumps. Variant-only edges retain separate scope.
@@ -94,10 +90,49 @@ function buildChapter(
     ownedMenus.set(menu.parentId, list)
   }
 
+  // Keep the same qualifiers on reading headings and incoming branch links.
+  const qualifiers = new Map<string, string>()
+  const duplicates = new Map<string, GraphNode[]>()
+  for (const node of reading) {
+    const key = kindById.get(node.id) + ':' + node.text.replace(/[?？]$/, '')
+    const peers = duplicates.get(key) ?? []
+    peers.push(node)
+    duplicates.set(key, peers)
+  }
+  for (const peers of duplicates.values()) {
+    for (const node of peers) {
+      if (node.includesSkipped) qualifiers.set(node.id, m.ui_includes_skipped({}, locale))
+      else if (node.skippedOnly || node.routeBadges.some(b => b.effect === 'untrigger')) {
+        qualifiers.set(node.id, m.ui_badge_untrigger_desc({}, locale))
+      }
+      if (peers.length < 2 || qualifiers.has(node.id)) continue
+      let context = menuParents.get(node.id)
+      if (node.kind === 'condition') {
+        // Compare the destinations beyond the answers, which can themselves
+        // have identical labels when the same past choice is checked twice.
+        const destinations = (id: string) => (outgoing.get(id) ?? [])
+          .flatMap(branch => outgoing.get(branch.to) ?? [])
+          .map(edge => edge.to)
+        const others = new Set(peers.filter(p => p !== node).flatMap(p => destinations(p.id)))
+        context = destinations(node.id).find(id => !others.has(id))
+      }
+      // A compound title is masked by its owner. Never embed a protected
+      // second title in that string.
+      if (context && !isSpoilerMaskedTitle(context, true)) {
+        const label = index.get(context)?.text
+        if (label) qualifiers.set(node.id, label)
+      }
+    }
+  }
+  function qualify(id: string, title: string) {
+    const context = qualifiers.get(id)
+    return context ? title + ' · ' + context : title
+  }
+
   function nodeLink(target: { sectionId: string; nodeId: string }, text?: string): ChapterPart {
     return {
       nodeId: target.nodeId,
-      text: qualify(target.nodeId, text ?? index.get(target.nodeId)?.text ?? target.nodeId),
+      text: text ?? qualify(target.nodeId, index.get(target.nodeId)?.text ?? target.nodeId),
       href: canonicalUrl(lang, chapterPath(target.sectionId)) + '#' + encodeURIComponent(target.nodeId),
     }
   }
@@ -105,9 +140,19 @@ function buildChapter(
     return nodeLink({ sectionId, nodeId }, text)
   }
   function commentParts(segments: CommentSelectSegment[]): ChapterPart[] {
+    const sections = new Map<string, Set<string>>()
+    for (const segment of segments) {
+      if (segment.kind !== 'ref' || segment.ref.kind !== 'node') continue
+      const ids = sections.get(segment.text) ?? new Set<string>()
+      sections.set(segment.text, ids.add(segment.ref.sectionId))
+    }
     return segments.map(segment => {
       if (segment.kind !== 'ref') return { text: segment.text }
-      if (segment.ref.kind === 'node') return nodeLink(segment.ref, segment.text)
+      if (segment.ref.kind === 'node') {
+        const label = sections.get(segment.text)!.size > 1
+          ? sectionTitle(lang, segment.ref.sectionId) + ' · ' + segment.text : segment.text
+        return nodeLink(segment.ref, label)
+      }
       const target = routeEntry(segment.ref.routeId)
       return {
         text: segment.text,
@@ -231,11 +276,12 @@ function buildChapter(
     }
 
     const badgeLabels = { enter: m.ui_badge_enter_desc, exit: m.ui_badge_exit_desc, untrigger: m.ui_badge_untrigger_desc }
-    if (node.routeBadges.length) {
+    const routes = node.routeBadges.filter(badge => badge.key !== 'not-triggered')
+    if (routes.length) {
       groups.push({
         label: m.ui_routes({}, locale),
-        items: node.routeBadges.map(badge => {
-          const label = badgeLabels[badge.effect as keyof typeof badgeLabels]
+        items: routes.map(badge => {
+          const label = badgeLabels[badge.effect]
           const parts: ChapterPart[] = [{ text: badge.label, badgeKey: badge.key }]
           if (label) parts.push({ text: ' · ' + label({}, locale) })
           return { parts }

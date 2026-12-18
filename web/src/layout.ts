@@ -21,6 +21,7 @@ export function isDrawnEdge(edge: Section['edges'][number]): boolean {
 }
 
 export const CARD_W = 224
+export const MIN_CARD_W = 116
 export const CARD_PAD_X = 13
 export const CARD_GAP_X = 28
 export const MIN_LAYER_GAP = 56
@@ -29,6 +30,18 @@ export const TRACK_STEP = 9
 export const COMPONENT_GAP = 72
 export const CORNER_RADIUS = 6
 export const SHELF_WIDTH = 2200
+
+function columnPitch(width: number) {
+  return Math.ceil((width + CARD_GAP_X) / 16) * 16
+}
+
+// Round down to a whole grid step so the next column does not push
+// the requested row back out of the viewport.
+export function fitCardWidth(available: number, right: number) {
+  if (right <= available) return CARD_W
+  const pitch = Math.floor(columnPitch(CARD_W) * available / right / 16) * 16
+  return Math.max(MIN_CARD_W, pitch - CARD_GAP_X)
+}
 
 export type TextMeasure = (text: string, fontPx: number, weight: number) => number
 
@@ -393,7 +406,7 @@ function routeComponent(
   options: Required<Pick<LayoutOptions, 'cardWidth'>>,
 ): ComponentLayout {
   const cardWidth = options.cardWidth
-  const pitch = Math.ceil((cardWidth + CARD_GAP_X) / 16) * 16
+  const pitch = columnPitch(cardWidth)
   const mainIds = ids
   const ranks = assignLayers(mainIds, edges, order)
   const layer = new Map(ranks)
@@ -712,7 +725,9 @@ function routeComponent(
       const rank = (s: typeof link) => opposite.indexOf(source ? s.bottom : s.top)
       const group = links.filter(s => (source ? s.top : s.bottom) === id)
         .sort((a, b) => rank(a) - rank(b))
-      const step = Math.min(18, Math.floor(140 / Math.max(1, group.length - 1)))
+      // Reserve the 3px port offset and 2px of edge clearance on each side.
+      const span = Math.min(140, cardWidth - 10)
+      const step = Math.min(18, Math.floor(span / Math.max(1, group.length - 1)))
       return center(id) + (group.indexOf(link) - (group.length - 1) / 2) * step + (source ? 3 : -3)
     }
     const steps: Step[] = links.map(link => {
