@@ -26,16 +26,16 @@ const ENDING_META: Record<string, LocalizedEndingMeta> = {
   },
   apr26_0140: {
     zh: {
-      safeTag: '4/18 · 转身离开',
-      spoilerNote: '4月18日见风子雕刻时选「转身离开」，4月24日面对渚选「保持这样」。4月26日无法进入风子线，进入渚 Bad Ending。',
+      safeTag: '4/18 · 离开或跳过雕刻',
+      spoilerNote: '4月18日跳过风子雕刻的场景，或在该场景选「转身离开」，4月24日面对渚选「保持这样」。4月26日无法进入风子线，进入渚 Bad Ending。',
     },
     en: {
-      safeTag: 'Apr 18 · Leave',
-      spoilerNote: 'Choose “Leave” as Fuko carves on April 18 and “Stay like this” with Nagisa on April 24. On April 26 you miss Fuko’s route and reach Nagisa’s Bad Ending.',
+      safeTag: 'Apr 18 · Left or skipped carving',
+      spoilerNote: 'On April 18, skip the scene where Fuko is carving or choose “Leave”. On April 24, choose “Stay like this” with Nagisa. On April 26 you miss Fuko’s route and reach Nagisa’s Bad Ending.',
     },
     ja: {
-      safeTag: '4/18・立ち去る',
-      spoilerNote: '4月18日に風子の彫刻を見て「立ち去る」、4月24日に渚に「そのままでいる」。4月26日に風子ルートに入れず、渚バッドエンドへ。',
+      safeTag: '4/18・彫刻を見ずに進む',
+      spoilerNote: '4月18日に風子が彫刻する場面を通らないか、そこで「立ち去る」を選ぶ。4月24日に渚に「そのままでいる」。4月26日に風子ルートに入れず、渚バッドエンドへ。',
     },
   },
   apr26_0220: {

@@ -137,7 +137,7 @@ export function createPathPlanner(data: PlannerGraph) {
 
   function search(
     targetId: string, progress: readonly string[], history: RunHistory, replay: boolean,
-    forbidden?: string, resumeRoutes?: Gate[][],
+    forbidden?: ReadonlySet<string>, resumeRoutes?: Gate[][],
   ): Plan {
     const target = forbidden ? undefined : targets.get(targetId)
     if (!forbidden && !target && !nodes.get(targetId)?.sideTarget) return blank('unavailable')
@@ -283,7 +283,7 @@ export function createPathPlanner(data: PlannerGraph) {
     const computing = new Set<string>()
     const backEdges = new Set<string>()
     function futureFacts(id: string): Facts | undefined {
-      if (id === forbidden) return
+      if (forbidden?.has(id)) return
       if (id === targetId) return goalFacts ?? new Map()
       if (factCache.has(id)) return factCache.get(id)
       if (computing.has(id)) {
@@ -450,7 +450,7 @@ export function createPathPlanner(data: PlannerGraph) {
       return { ...visit, state, missing: [...missing, ...visit.missing] }
     }
 
-    function solver(mode: 'strict' | 'history' | 'all', forbidden?: string) {
+    function solver(mode: 'strict' | 'history' | 'all', skip?: string) {
       const memo = new Map<string, Visit | null>()
       const inStack = new Set<string>()
       let budget = Infinity
@@ -471,7 +471,7 @@ export function createPathPlanner(data: PlannerGraph) {
         return choices.join('|')
       }
       function solve(id: string, previous: State): Visit | undefined {
-        if (--budget < 0 || id === forbidden || !relevant.has(id)) return
+        if (--budget < 0 || id === skip || forbidden?.has(id) || !relevant.has(id)) return
         const missing: Gate[] = []
         const node = nodes.get(id)!
         const state = enter(node, previous, missing, mode)
@@ -577,9 +577,17 @@ export function createPathPlanner(data: PlannerGraph) {
       current, school, orbs, clears,
       checked: 0n, orbOptions: allCounts,
     }
-    const solve = solver('strict', forbidden)
+    const solve = solver('strict')
     const first = solve(start, initial).result
-    if (forbidden) return blank(first ? 'reachable' : 'unavailable')
+    if (forbidden) {
+      const witness = blank(first ? 'reachable' : 'unavailable')
+      witness.checks = []
+      for (let item = first; item; item = item.next) {
+        if (item.edge) for (const gate of branchHistory(item.edge)) witness.checks.push({ at: witness.path.length, gate })
+        witness.path.push(item.node.id)
+      }
+      return witness
+    }
     if (!first) {
       const candidate = solver('history')(start, initial).result ?? solver('all')(start, initial).result
       if (!candidate) return blank('unavailable')
@@ -746,7 +754,7 @@ export function createPathPlanner(data: PlannerGraph) {
   function canSkipHistory(gate: HistoryGate, start: string | undefined, progress: readonly string[]) {
     const end = gate.school ? data.clears[1] : start
     if (!end || dominates(sectionOf(end) === sectionOf(data.roots.after) ? data.roots.after : data.roots.school, gate.key, end)) return false
-    if (search(end, progress, {}, true, gate.key).status === 'reachable') return true
+    if (search(end, progress, {}, true, new Set([gate.key])).status === 'reachable') return true
 
     // A result can follow a menu answer or an alternate history that bypasses
     // the whole scene. Test the same predicate at the merge only for menus
@@ -760,7 +768,7 @@ export function createPathPlanner(data: PlannerGraph) {
     const routes = nodes.get(parents[0])!.edges.flatMap(edge =>
       edge.to === end && edge.modeled && edge.basis === 'aggregate' && edge.gates ? [edge.gates] : [])
     return routes.some(route => route.some(g => g.kind === 'history' && g.key === gate.key)) &&
-      search(exit.to, progress, {}, true, gate.key, routes).status === 'reachable'
+      search(exit.to, progress, {}, true, new Set([gate.key]), routes).status === 'reachable'
   }
 
   // Keep the longest compatible prefix of the recorded run. Removing later
@@ -783,5 +791,13 @@ export function createPathPlanner(data: PlannerGraph) {
     if (!nodes.get(id)?.seen) return
     return reverse.get(id)?.find(parent => !nodes.get(parent)?.menu && nodes.get(parent)!.edges.length > 1)
   }
-  return { plan, canHaveHistory, observationParent, sectionOf, canSkipHistory, rewind, wishForFuko }
+  // Replay from the root so a different prefix can bypass a menu entirely.
+  function avoiding(target: string, progress: string[], choice: string, excluded: Set<string>) {
+    const [key, answer] = nodes.get(choice)!.pick!
+    const arm: HistoryGate = { kind: 'history', key, accepts: [answer] }
+    const routes = (targets.get(target)?.routes ?? [[]]).map(route => [...route, arm])
+    return search(target, progress, {}, false, excluded, routes)
+  }
+
+  return { plan, avoiding, canHaveHistory, observationParent, sectionOf, canSkipHistory, rewind, wishForFuko }
 }

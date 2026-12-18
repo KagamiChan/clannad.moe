@@ -70,6 +70,7 @@ export type SavePoint = {
 
 export type SavePath = {
   prior: string[]
+  alternatives: string[][]
   outcome: string[]
   critical: string[]
   followUp: boolean

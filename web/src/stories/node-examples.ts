@@ -1,11 +1,11 @@
 import type { SemanticNodeKind } from '../node-schema'
 
-export const saveMenus = ['apr16_0410', 'apr18_0290', 'apr22_0600', 'fujibayashi_0200', 'nagisa_1630', 'fuuko_1450', 'after_story_0430', 'after_story_1680']
+export const saveMenus = ['apr16_0410', 'apr18_0290', 'apr18_0580', 'apr21_0080', 'apr24_0780', 'apr22_0600', 'fujibayashi_0200', 'nagisa_1630', 'fuuko_1450', 'after_story_0430', 'after_story_1680']
 
 export const detailStoryExamples = {
   'choice-menu': [
     ...saveMenus,
-    'apr18_0520', 'misae_0060', 'apr24_0780', 'misae_0020',
+    'apr18_0520', 'misae_0060', 'misae_0020',
     'apr22_0850', 'fuuko_0190', 'nagisa_0300', 'apr20_0120', 'fuuko_0660',
   ],
   'choice-option': [
@@ -17,7 +17,7 @@ export const detailStoryExamples = {
     'apr25_0020', 'sunohara_0180', 'after_story_1620', 'kotomi_0650', 'after_story_0460',
     'after_story_0541', 'apr20_0150', 'nagisa_1100', 'apr14_0050',
   ],
-  'condition-branch': ['apr21_0540', 'apr21_0550', 'apr21_0570', 'after_story_1170', 'apr24_0250', 'apr18_0780', 'apr19_0180', 'apr26_0100'],
+  'condition-branch': ['apr21_0540', 'apr21_0550', 'apr21_0570', 'after_story_1170', 'apr24_0250', 'apr18_0780', 'apr19_0180', 'apr26_0100', 'apr24_0530', 'apr24_0650', 'apr17_0310'],
   ending: ['nagisa_2010', 'after_story_1860', 'after_story_1180'],
   event: [
     'apr20_0810', 'apr22_0090', 'after_story_1850', 'after_story_0560', 'nagisa_0290', 'fuuko_0850', 'fuuko_1180',

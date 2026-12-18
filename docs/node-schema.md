@@ -95,6 +95,13 @@ contains `picked` or `observed` leaves with a `ref` (section and node IDs)
 and a `parentId` for the corresponding menu or condition link. All listed
 paths must be absent. A missing earlier scene also makes its branch absent.
 
+A cause can also list explicit `bypasses` for the drawer. Each pair of
+`parentId` and `nodeId` must leave the graph of paths leading to the menu.
+Show these as alternatives. When a bypass accepts a skipped earlier menu,
+`skipped` names that menu so its own bypasses can be shown alongside it.
+In particular, negating a branch that accepts a choice or a skipped menu
+must exclude both possibilities.
+
 ### Notes and automatic checks
 
 Give each populated note its own section after the menu or parent context. Use the same heading on the owner and its choices. Append the distinct comment title to “注释”, “Note” or “注釈” with a middle dot. Never detach it under the drawer title. Omit the section if only child events remain.

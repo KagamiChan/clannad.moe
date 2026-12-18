@@ -1,6 +1,7 @@
 import { steamCatalogSchema } from './validate-fields.ts'
 import { STEAM_ACHIEVEMENTS, achievementKey, achievementTargetKey, isAchievementUnlocked, orbKeys, presentAchievement, unlockedAchievementCount } from '../web/src/steam-achievements.ts'
 import { generatePlanner } from './generate-planner.ts'
+import { skipPaths, skipSource } from '../web/src/skip-causes.ts'
 import { checkSkipCauses } from './validate-skip-causes.ts'
 import { detailStoryExamples, cardStoryExamples } from '../web/src/stories/node-examples.ts'
 import { showAdditionalSkipBadge } from '../web/src/types.ts'
@@ -1694,6 +1695,18 @@ test('compact badges reserve their icon exactly once and wrap into two rows', ()
   assert.equal(height, 86)
 })
 
+test('Nagisa’s April 26 tag covers leaving and missing the carving scene', () => {
+  for (const [lang, tag, skip] of [
+    ['zh-CN', '4/18 · 离开或跳过雕刻', /跳过.*转身离开/],
+    ['en', 'Apr 18 · Left or skipped carving', /skip.*Leave/],
+    ['ja', '4/18・彫刻を見ずに進む', /通らない.*立ち去る/],
+  ] as const) {
+    const meta = getEndingMeta('apr26_0140', lang)!
+    assert.equal(meta.safeTag, tag)
+    assert.match(meta.spoilerNote!, skip)
+  }
+})
+
 test('every skipped condition branch has verified incoming paths', () => {
   const planner = generatePlanner()
   assert.deepEqual(new Set(planner.sections), new Set(sections.map(section => section.sectionId)))
@@ -1710,6 +1723,23 @@ test('every skipped condition branch has verified incoming paths', () => {
       }
     }
   }
+  function bypasses(id: string) {
+    const section = sections.find(s => s.nodes.some(n => n.id === id))!
+    const parent = section.edges.find(e => e.to === id)!.from
+    const source = skipSource(section.nodes.find(n => n.id === parent)!, section.nodes.find(n => n.id === id)!, data)!
+    const paths = skipPaths(source, data)
+    assert.equal(paths.excluded, false)
+    return paths.items.map(item => item.nodeId)
+  }
+  assert.deepEqual(bypasses('apr24_0530'), ['apr22_0490'])
+  for (const id of ['apr17_0310', 'apr18_0720', 'apr18_0510']) {
+    assert.deepEqual(bypasses(id), ['apr16_0340', 'apr16_0400', 'apr15_0250', 'apr15_0130'])
+  }
+  assert.deepEqual(bypasses('apr24_0650'), ['apr23_0950', 'apr23_0990'])
+  const help = data.causes.apr22_0500.bypasses![0]
+  help.nodeId = 'apr22_0480'
+  assert.throws(verify, /invalid bypass/)
+  help.nodeId = 'apr22_0490'
   const cause = data.causes.after_story_0820
   delete data.causes.after_story_0820
   assert.throws(verify, /after_story_1170: missing skip cause/)

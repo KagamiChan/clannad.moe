@@ -60,6 +60,26 @@ export function checkSkipCauses(data: SkipCauses, sections: Iterable<NeutralSect
       entrances.add(ref.nodeId)
     }
 
+    // Explicit bypasses must leave the source's ancestor graph. In
+    // particular, an entrance that accepts null is not a named refusal.
+    const ancestors = new Set([source])
+    for (const id of ancestors) for (const from of incoming.get(id) ?? []) ancestors.add(from)
+    for (const { parentId, nodeId, skipped } of cause.bypasses ?? []) {
+      const node = nodes.get(nodeId)
+      check(node && ancestors.has(parentId) && !ancestors.has(nodeId) &&
+        nodes.get(parentId)?.edges.some(e => e.to === nodeId) && node.section === nodes.get(source)!.section,
+      source + ': invalid bypass ' + nodeId)
+      const fallback = node?.gates?.find(g => g.kind === 'history' && g.accepts.includes(null))
+      check(skipped === (fallback?.kind === 'history' ? fallback.key : undefined) &&
+        (!skipped || data.causes[skipped]), source + ': invalid fallback ' + nodeId)
+    }
+    for (const { ref, parentId } of cause.expr.items) {
+      if (!nodes.get(ref.nodeId)?.gates?.some(g => g.kind === 'history' && g.accepts.includes(null))) continue
+      for (const edge of nodes.get(parentId)!.edges) if (!ancestors.has(edge.to)) {
+        check(cause.bypasses?.some(b => b.nodeId === edge.to), source + ': missing explicit bypass ' + edge.to)
+      }
+    }
+
     // Walk every incoming path back to the declared cut. All intermediate
     // branches must reconverge at the menu, except for formula-scoped skips.
     const pending = [source]

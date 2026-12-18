@@ -85,6 +85,9 @@ export function activeSavePoints(
         const existing = grouped.get(key)
         if (existing && !existing.missing.length) continue
         if (path.critical.some(option => answer(option) !== undefined && answer(option) !== option)) continue
+        const alternatives = path.alternatives.filter(group => !group.some(c => answer(c) === c))
+          .map(group => group.filter(c => answer(c) === undefined))
+        if (alternatives.some(group => !group.length)) continue
         // The generated path already witnesses an unrecorded school run.
         // Supply its fixed clear gates when testing a partial history.
         const required = data.saveRequirements[id] ?? []
@@ -114,11 +117,14 @@ export function activeSavePoints(
         }
         if (existing && existing.missing.length <= needs.length) continue
         const dated = (option: string) => [data.saveDates[option], option].filter(Boolean).map(id => title(id)).join(' ')
+        for (const group of path.alternatives) for (const c of group) prior.delete(c)
+        const groups = alternatives.map(group => group.map(dated).join(' / '))
         const ordered = [...new Set([...path.prior.filter(id => prior.has(id)), ...prior])]
         grouped.set(key, {
           id, section, label: title(id, route), missing: needs, followUp: path.followUp,
-          prior: [...new Set(ordered.map(dated))],
-          outcome: ordered.filter(id => path.outcome.includes(id)).map(dated),
+          prior: [...new Set([...ordered.map(dated), ...groups])],
+          outcome: [...ordered.filter(id => path.outcome.includes(id)).map(dated),
+            ...point.section.startsWith('public/') ? groups : []],
         })
       }
       const destinations = [...grouped.values()]
