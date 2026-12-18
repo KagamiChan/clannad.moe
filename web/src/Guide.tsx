@@ -137,11 +137,6 @@ export function Guide({
     () => nodeIndexData ? new Map(Object.entries(nodeIndexData)) : indexResource.value,
     [nodeIndexData, indexResource.value],
   )
-  const savePoints = useMemo(
-    () => saveHints && nodeIndex ? companion?.domain.savePointsForGuide(new Set(value), nodeIndex, lang, spoilerShield) : undefined,
-    [saveHints, companion, value, nodeIndex, lang, spoilerShield],
-  )
-  const saveCounts = useMemo(() => activeSavePointsBySection(savePoints), [savePoints])
   function retryPlanner() {
     if (plannerResource.failed) plannerResource.retry()
     if (indexResource.failed) indexResource.retry()
@@ -216,6 +211,11 @@ export function Guide({
     () => (target ? companion?.domain.buildActivePlan(target, value, history, replayTarget === target) : undefined),
     [companion, target, value, history, replayTarget],
   )
+  const savePoints = useMemo(
+    () => saveHints && nodeIndex ? companion?.domain.savePointsForGuide(new Set(value), nodeIndex, lang, spoilerShield, history, plan) : undefined,
+    [saveHints, companion, value, nodeIndex, lang, spoilerShield, history, plan],
+  )
+  const saveCounts = useMemo(() => activeSavePointsBySection(savePoints), [savePoints])
 
   const switchPanel = useCallback(
     (next: Panel) => {

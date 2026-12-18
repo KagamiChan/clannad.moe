@@ -39,6 +39,7 @@ export type PlannerNode = {
   award?: { flag: number; orbs: number }
 }
 export type PlannerData = PlannerGraph & {
+  saveDates: Record<string, string>
   savePoints: SavePoint[]
   saveRequirements: Record<string, PersistentGate[]>
 }
@@ -63,5 +64,12 @@ export type SavePoint = {
   menu: string
   section: string
   scope: 'cross-route' | 'in-route'
-  arms: { choice: string; targets: string[] }[]
+  replay?: boolean
+  arms: { choice: string; targets: string[]; paths: Record<string, SavePath> }[]
+}
+
+export type SavePath = {
+  prior: string[]
+  critical: string[]
+  followUp: boolean
 }

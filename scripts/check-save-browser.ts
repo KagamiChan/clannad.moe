@@ -292,6 +292,8 @@ async function checkFolder(browser: Browser, url: string) {
     assert.equal(school.apr20_0210, 'apr20_0230')
     assert.equal(await result.locator('[data-save-target]').count(), 5)
     assert.match(await result.innerText(), /已同步 5 项结局与事件记录/)
+    // Import can finish before the lazy node index resolves the saved IDs.
+    await result.locator('[data-save-target="after_story_1860"]').filter({ hasText: '汐 Ending' }).waitFor()
     assert.match(await result.innerText(), /汐 Ending/)
     assert.match(await result.innerText(), /4 个 .sav 文件.*CLANNAD/)
     assert.match(await result.innerText(), /read\.sav/)

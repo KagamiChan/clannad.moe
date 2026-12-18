@@ -5,7 +5,7 @@ import { isSpoilerMaskedTitle } from '../ending-meta'
 import { m } from '../i18n'
 import { NodeDetailPanel } from '../node-detail-panel'
 import { loadExamples, storyRouter, type Example } from './node-example-loader'
-import { detailStoryExamples } from './node-examples'
+import { detailStoryExamples, saveMenus } from './node-examples'
 import { storyLocale } from './story-locale'
 
 export default {
@@ -14,10 +14,10 @@ export default {
   parameters: { controls: { disable: true } },
 } satisfies Meta<typeof NodeDetailPanel>
 
-function gallery(kind: keyof typeof detailStoryExamples): StoryObj {
+function gallery(kind: keyof typeof detailStoryExamples, ids = detailStoryExamples[kind]): StoryObj {
   return {
     loaders: [async ({ globals }) => ({
-      panels: await loadExamples(detailStoryExamples[kind], storyLocale(globals)),
+      panels: await loadExamples(ids, storyLocale(globals)),
     })],
     render: (_, { loaded }) => (
       <RouterContextProvider router={storyRouter}>
@@ -45,6 +45,7 @@ function gallery(kind: keyof typeof detailStoryExamples): StoryObj {
   }
 }
 
+export const SavePoints = gallery('choice-menu', saveMenus)
 export const ChoiceMenu = gallery('choice-menu')
 export const ChoiceOption = gallery('choice-option')
 export const Condition = gallery('condition')

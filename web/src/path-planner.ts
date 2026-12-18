@@ -39,6 +39,7 @@ export type Plan = {
     modeled?: true
     date?: string
   }[]
+  checks?: { at: number; gate: HistoryGate }[]
   overlay?: PathOverlay
 }
 
@@ -587,6 +588,7 @@ export function createPathPlanner(data: PlannerGraph) {
     }
 
     const bypassed = new Set<string>()
+    const checks: NonNullable<Plan['checks']> = []
     const path: string[] = []
     const choices: ChoiceStep[] = []
     const conditions: Plan['conditions'] = []
@@ -598,6 +600,7 @@ export function createPathPlanner(data: PlannerGraph) {
     let lastVisible: string | undefined
     for (let item: Visit | undefined = first; item; item = item.next) {
       const { node, edge } = item
+      if (edge) for (const gate of branchHistory(edge)) checks.push({ at: path.length, gate })
       path.push(node.id)
       if (node.date) date = node.id
       if (!node.hidden) {
@@ -723,7 +726,7 @@ export function createPathPlanner(data: PlannerGraph) {
         step.conditional = !attempt.limited && Boolean(attempt.result)
       }
     }
-    return { status: conditions.some(check => !check.modeled) ? 'conditional' : 'reachable', missing: [], path, choices, conditions, overlay }
+    return { status: conditions.some(check => !check.modeled) ? 'conditional' : 'reachable', missing: [], path, choices, conditions, checks, overlay }
   }
   function wishForFuko(progress: readonly string[]) {
     if (progress.includes(plannerClearKey(32))) return
@@ -740,5 +743,5 @@ export function createPathPlanner(data: PlannerGraph) {
     if (!nodes.get(id)?.seen) return
     return reverse.get(id)?.find(parent => !nodes.get(parent)?.menu && nodes.get(parent)!.edges.length > 1)
   }
-  return { plan, observationParent, sectionOf, allowsSkip, wishForFuko }
+  return { plan, canHaveHistory, observationParent, sectionOf, allowsSkip, wishForFuko }
 }

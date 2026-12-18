@@ -44,16 +44,27 @@ Ending clear. Bad endings, common-day outcomes and minor scene variants
 cannot create a split. For identical target partitions in one chapter,
 only the first mandatory menu in traversal order survives.
 
-Save points default off (`clannad:saveHints`). The Guide filters completed
-targets using the planner's completion keys before grouping by route. At
-least two options must remain. Sidebar bookmarks count active menus per
-chapter. The generator records fixed prior clears and probes repeat-only
-menus separately. At runtime the planner checks AFTER STORY destinations
-from each option with current progress, accounting for chapter unlock
-separately so it cannot hide a later orb threshold. Route groups prefer
-a reachable target. Checklist hints include only options present in the
-current run with satisfied persistent requirements. The static chart keeps
-the split across menu variants.
+Save points default off (`clannad:saveHints`). For each critical split the
+generator retains earlier critical choices, the history checks on the
+selected edges and whether later critical choices remain. The drawer shows
+up to three dated examples and a count. Examples describe a successful
+path, since parallel guards can admit other histories. The chart keeps
+only its compact marker.
+
+The Guide checks menu visibility and destination reachability against the
+current run, the active plan prefix up to the split and transferred School
+Life answers. Recorded answers remove satisfied hints or rule out goals.
+AFTER STORY unlock requirements are evaluated separately from later orb
+thresholds. Completed goals are removed before route grouping. Events keep
+their own masked titles and requirements even across routes. Sidebar counts
+and checklist alternatives use the same surviving splits of at least two
+options. The checklist also requires a live alternative and met unlocks.
+
+The generator probes menu requirements independently of target paths.
+At forks requiring a prior clear and the full orb count, generation and
+runtime both evaluate the arms with those clears and orb awards present.
+The drawer lists replay outcomes even for completed endings, masks their
+titles and shows missing menu requirements once.
 
 A plan replays the guide's earlier choices, including skipped menus and
 explicit exclusions. The analyzer distinguishes the current run from the

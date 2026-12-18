@@ -263,7 +263,7 @@ function ChoiceMenuDetail(props: Props) {
         <Card data-detail-card data-save-point={savePoint.scope} variant="warm" className="grid gap-2 p-3 text-sm">
           <h3 className="font-semibold text-amber-900">{m.ui_save_heading({}, locale)}</h3>
           <p className="text-xs leading-relaxed text-[var(--ink-secondary)]">
-            {(savePoint.scope === 'cross-route' ? m.ui_save_cross : m.ui_save_inside)({}, locale)}
+            {(savePoint.replay ? m.ui_save_replay : savePoint.scope === 'cross-route' ? m.ui_save_cross : m.ui_save_inside)({}, locale)}
           </p>
           {savePoint.missing.length > 0 && (
             <p data-save-requires className="text-xs leading-relaxed text-amber-900">
@@ -272,18 +272,31 @@ function ChoiceMenuDetail(props: Props) {
           )}
           {savePoint.arms.map(arm => (
             <div key={arm.choice} className="text-xs leading-relaxed">
-              <strong>{arm.label}</strong> → {arm.destinations.map(({ id, section, label, missing }, i) => (
-                <span key={id}>
-                  {i > 0 && ' · '}
+              <strong>{arm.label}</strong>
+              {arm.destinations.map(({ id, section, label, missing, prior }) => (
+                <div key={id} className="mt-1 pl-2">
+                  →{' '}
                   <button className="cursor-pointer text-left text-[var(--accent-sky-deep)] underline underline-offset-2"
                     onClick={() => jumpToNode(section, id)}>{label}</button>
                   {missing.length > 0 && (
                     <span data-save-requires className="ml-1 text-amber-900">({missing.join(' · ')})</span>
                   )}
-                </span>
+                  {prior.length > 0 && (
+                    <div data-save-prior className="flex flex-wrap items-center gap-1 text-amber-900">
+                      {m.ui_save_prior({}, locale)}
+                      {prior.slice(0, 3).map((item, i) => (
+                        <span key={i} className="rounded bg-amber-100 px-1.5">{item}</span>
+                      ))}
+                      {prior.length > 3 && <span>+{prior.length - 3}</span>}
+                    </div>
+                  )}
+                </div>
               ))}
             </div>
           ))}
+          {savePoint.arms.some(arm => arm.destinations.some(d => d.followUp)) && (
+            <p data-save-follow-up className="text-xs text-amber-900">{m.ui_save_follow_up({}, locale)}</p>
+          )}
         </Card>
       )}
       <Notes {...props} />
