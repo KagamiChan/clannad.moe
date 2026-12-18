@@ -284,8 +284,160 @@ static void trace_state(void) {
 }
 
 // The message collector at 0x5d2a40 appends to the live history ring.
-// At a menu the previous working string has already been cleared. Read
-// only its final displayed line, never the script or a saved history.
+// The engine clears the ring before the title becomes actionable. Keep a
+// host-only copy of the last nonempty ring for requested title inspections.
+typedef struct {
+    uint32_t scene, line, initial;
+    char speaker[512], text[8192];
+} Message;
+static Message *history_rows;
+static int track_history;
+static uint32_t history_count, history_head, history_cap;
+
+static void flatten(char *text) {
+    char *out=text;
+    while (*text) {
+        size_t n=strspn(text,"\r\n\t");
+        if (n) { *out++=' '; text+=n; }
+        else *out++=*text++;
+    }
+    *out=0;
+}
+
+static void history_string(uint32_t obj, char *out, uint32_t size) {
+    uint32_t length=read32(obj+16);
+    if (length>read32(obj+20) || length>(size-1)/3) protocol_error("Invalid history string");
+    option_text(obj,out,size);
+    flatten(out);
+}
+
+static void capture_history(int refresh) {
+    uint32_t hist=global32(0xbac484), count=read32(hist+0x118);
+    if (!count) return;
+    uint32_t first=read32(hist+0x10c), end=read32(hist+0x110);
+    uint32_t cap=read32(hist+0x108), head=read32(hist+0x11c);
+    if (!cap || end<first || (end-first)%0x2e60 || cap>(end-first)/0x2e60 || count>cap || head>=cap)
+        protocol_error("Invalid message ring");
+    if (history_cap!=cap) {
+        free(history_rows);
+        history_rows=(Message*)calloc(cap,sizeof(Message));
+        if (!history_rows) protocol_error("Cannot allocate history");
+        history_cap=cap;
+        refresh=1;
+    }
+    // Re-read the previous tail too, since a message may span frames.
+    uint32_t added=(head+count+2*cap-history_head-history_count)%cap;
+    uint32_t start=refresh || !history_count || added>=count ? 0 : count-added-1;
+    for (uint32_t k=start;k<count;k++) {
+        uint32_t slot=(head+k)%cap, row=first+slot*0x2e60;
+        Message *m=history_rows+slot;
+        m->scene=read32(row+0x2e48);
+        m->line=read32(row+0x2e4c);
+        history_string(row+4,m->text,sizeof m->text);
+        m->initial=m->text[0] ? read16(read32(row+24)<8 ? row+4 : read32(row+4)) : 0;
+        history_string(row+(read32(row+0x44)?0x34:0x1c),m->speaker,sizeof m->speaker);
+    }
+    history_count=count;
+    history_head=head;
+}
+
+static Message *message_at(uint32_t k) {
+    return history_rows+(history_head+k)%history_cap;
+}
+
+// fn_5b8c60 resolves string offsets relative to +0xc4. The bilingual
+// text tables have columns 50 (name), 0 (JA), 2 (ZH), 500 (serial).
+// The log joins successive script messages with U+0007. Require an
+// exact match for every segment before returning the number of rows.
+static uint32_t matching_rows(uint32_t pool, uint32_t cells, uint32_t left, const Message *m) {
+    uint32_t zh=pool+read32(cells+8);
+    if (!m->initial || read16(zh)!=m->initial) return 0;
+    const char *part=m->text;
+    for (uint32_t n=1;n<=left;n++,cells+=16) {
+        char value[8192];
+        db_text(pool+read32(cells+8),value,sizeof value);
+        flatten(value);
+        size_t size=strlen(value);
+        if (!size || strncmp(value,part,size)) return 0;
+        part+=size;
+        if (!*part) return n;
+        if (*part++!='\a') return 0;
+    }
+    return 0;
+}
+
+static void japanese(uint32_t serial, uint32_t k, uint32_t anchor, char *result, char *original) {
+    uint32_t mgr=global32(0xbac478), first=read32(mgr+0xa4), end=read32(mgr+0xa8);
+    if (end<first || (end-first)%200) protocol_error("Invalid database vector");
+    int best=-1;
+    result[0]=0;
+    for (uint32_t db=first;db<end;db+=200) {
+        uint32_t cols=read32(db+0xbc), rows=read32(db+0xb0), pool=read32(db+0xc4);
+        if (!read32(db+0xc0) || read32(db+0xb4)!=4 || read32(db+0xa0)!=1 ||
+            read32(cols)!=50 || read32(cols+8)!=0 || read32(cols+16)!=2 || read32(cols+24)!=500 ||
+            read32(cols+12)!=0x53 || read32(cols+20)!=0x53 || read32(cols+28)!=0x56)
+            continue;
+        uint32_t cells=read32(db+0xc0);
+        for (uint32_t i=0;i<rows;i++,cells+=16) {
+            int score=0;
+            uint32_t span=1;
+            if (serial) {
+                if (read32(cells+12)!=serial) continue;
+                db_text(pool+read32(cells+8),original,8192);
+                flatten(original);
+            } else {
+                span=matching_rows(pool,cells,rows-i,message_at(k));
+                if (!span) continue;
+                // Repeated ZH lines can have different originals. Only
+                // disambiguate with matching adjacent dialogue.
+                if (k && i && matching_rows(pool,cells-16,1,message_at(k-1))) score++;
+                uint32_t next=cells+16*span, left=rows-i-span;
+                if (k+1<history_count && left && matching_rows(pool,next,left,message_at(k+1))) score++;
+                // A blank separator can precede the first choice row.
+                if (anchor && k+1==history_count && left) {
+                    if (left>1 && !read16(pool+read32(next+8))) next+=16;
+                    if (read32(next+12)==anchor) score+=3;
+                }
+            }
+            if (score<best) continue;
+            char value[8192];
+            uint32_t used=0;
+            for (uint32_t j=0;j<span;j++) {
+                if (used>=sizeof value-1) protocol_error("Japanese message too long");
+                if (j) value[used++]=' ';
+                db_text(pool+read32(cells+16*j+4),value+used,(uint32_t)sizeof value-used);
+                if (!value[used]) { value[0]=0; break; }
+                used+=(uint32_t)strlen(value+used);
+            }
+            flatten(value);
+            if (score>best) {
+                memcpy(result,value,strlen(value)+1);
+                best=score;
+            } else if (strcmp(result,value)) result[0]=0;
+            if (serial) return;
+        }
+    }
+    if (serial) protocol_error("Missing bilingual choice");
+}
+
+static void report_history(uint32_t take, int ja, uint32_t anchor, int title) {
+    if (!title) {
+        history_count=0;
+        capture_history(1);
+    }
+    for (uint32_t k=history_count>take?history_count-take:0;k<history_count;k++) {
+        Message *m=message_at(k);
+        if (!m->text[0]) continue;
+        char value[8192]={0};
+        if (ja) japanese(0,k,anchor,value,NULL);
+        printf("history %u %u %s\t%s\t%s\n",m->scene,m->line,m->speaker,m->text,value);
+    }
+    puts("history-end");
+    fflush(stdout);
+}
+
+// The working string has already been cleared at a menu. Read only
+// the final displayed line from the last message, as in older witnesses.
 static void prompt_line(void) {
     uint32_t hist=global32(0xbac484), ev=global32(0xbac458);
     uint32_t idx=read32(hist+0x120), first=read32(hist+0x10c);
@@ -346,6 +498,23 @@ static int panel_unregistered(void) {
 static uint32_t get_choice(Session *s, void *context) {
     char command[4096], *end;
     while (fgets(command, sizeof command, stdin)) {
+        if (!strncmp(command,"history ",8)) {
+            unsigned long n=strtoul(command+8,&end,10);
+            int ja=!strncmp(end," ja ",4);
+            uint32_t anchor=ja ? (uint32_t)strtoul(end+4,&end,10) : 0;
+            if (!n || n>1000 || strcmp(end,"\n")) protocol_error("Invalid history request");
+            report_history((uint32_t)n,ja,anchor,s->title);
+            continue;
+        }
+        if (!strncmp(command,"japanese ",9)) {
+            unsigned long serial=strtoul(command+9,&end,10);
+            if (!serial || strcmp(end,"\n")) protocol_error("Invalid message serial");
+            char value[8192], original[8192];
+            japanese((uint32_t)serial,0,0,value,original);
+            printf("japanese %s\t%s\n",original,value);
+            fflush(stdout);
+            continue;
+        }
 #ifdef SIGLUS_PERSISTENT_SNAPSHOT
         if (!strncmp(command,"save-file ",10)) {
             size_t len=strlen(command);
@@ -361,6 +530,7 @@ static uint32_t get_choice(Session *s, void *context) {
                                !strcmp(command,"drop\n"))) {
             command[strlen(command)-1]=0;
             snapshot_input(s,context,command);
+            if (!strcmp(command,"restore")) history_count=0;
             continue;
         }
         unsigned long selected = strtoul(command, &end, 10);
@@ -382,6 +552,7 @@ static uint32_t get_choice(Session *s, void *context) {
             s->return_phase=1;
         }
         if (!selected || selected>s->count || strcmp(end,"\n")) protocol_error("Invalid selection");
+        if (s->title) history_count=0;
         return (uint32_t)selected;
     }
     return 0;
@@ -541,6 +712,7 @@ static int observe_frame(Session *s, uint32_t step, uint32_t title, void *contex
     uint32_t pc = ip-read32(read32(script+0x54)+0x54*scene+8);
     uint32_t run = read32(global32(0xbac458));
     observe_variables(step,scene,line,pc);
+    if (track_history) capture_history(0);
     s->repeat = ip==s->last ? s->repeat+1 : 0;
     if (run==15 && s->repeat>3 && s->panel && panel_unregistered()) s->repeat=0;
     s->last = ip;
@@ -580,6 +752,7 @@ static int observe_frame(Session *s, uint32_t step, uint32_t title, void *contex
         if (!fgets(command,sizeof command,stdin) || strcmp(command,"restore\n"))
             protocol_error("Timed return did not reach the title");
         snapshot_input(s,context,"restore");
+        history_count=0;
         return player_input(s,context);
     }
     if (s->return_phase) return_menu(s,scene,line,pc,run,title);

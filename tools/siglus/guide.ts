@@ -1,7 +1,7 @@
 // This process is the player. Only the on-screen option names and their
 // guide identifiers leave this module. No predicted states, conditions,
 // jump destinations or endings are passed into the engine.
-import { readFileSync } from 'node:fs'
+import { readFileSync, writeFileSync } from 'node:fs'
 import { generatePlanner } from '../../scripts/generate-planner.ts'
 import type { HistoryGate } from '../../web/src/planner-types.ts'
 import { createPathPlanner } from '../../web/src/path-planner.ts'
@@ -10,24 +10,50 @@ import { localizeMenus } from '../../web/src/localize-guide.ts'
 function read(file: string) {
   return JSON.parse(readFileSync(new URL('../../data/' + file, import.meta.url), 'utf8'))
 }
-const nodes = new Map<string, { text: string }>(Object.entries(read('locales/zh/node-index.json')))
-const { menus } = localizeMenus(read('menus.json'), read('locales/zh/menus.json').values, nodes)
+const args = process.argv.slice(2)
+const langIndex = args.indexOf('--lang')
+const lang = langIndex < 0 ? 'zh' : args.splice(langIndex, 2)[1]
+if (!['zh', 'ja', 'en'].includes(lang)) throw new Error('Expected --lang zh|ja|en')
+const table = read('menus.json')
+function locale(language: string) {
+  const nodes = new Map<string, { text: string }>(Object.entries(read(`locales/${language}/node-index.json`)))
+  const { menus } = localizeMenus(table, read(`locales/${language}/menus.json`).values, nodes)
+  const items = menus.flatMap(menu =>
+    [...menu.choices, ...(menu.variants ?? []).flatMap(v => v.choices)].map(item => ({
+      scene: menu.scene, line: menu.menuLine, serial: item.serial, index: item.index,
+      node: item.nodeId, text: item.text,
+    })))
+  const options = new Map<string, Set<string>>()
+  for (const { node, text } of items) {
+    if (!node || !text) continue
+    const values = options.get(node) ?? new Set<string>()
+    values.add(text)
+    options.set(node, values)
+  }
+  function labels(choice: string) {
+    const values = options.get(choice)
+    if (values) return [...values]
+    const text = nodes.get(choice)?.text
+    if (!text) throw new Error('No player-facing option for ' + choice)
+    return [text]
+  }
+  return { labels, menus, items }
+}
+const zh = locale('zh')
+const display = lang === 'zh' ? zh : locale(lang)
+if (args[0] === '--catalog') {
+  writeFileSync(1, JSON.stringify(display.items.map((item, i) => ({ ...item, zh: zh.items[i].text }))))
+  process.exit(0)
+}
 const data = generatePlanner()
 const planner = createPathPlanner(data)
-const options = new Map<string, Set<string>>()
 const exits = new Map<string, Set<string>>()
-for (const menu of menus) {
+for (const menu of zh.menus) {
   for (const item of menu.choices) {
     if (item.outcome?.kind !== 'exit' || !item.nodeId) continue
     const ids = exits.get(menu.parentId) ?? new Set<string>()
     ids.add(item.nodeId)
     exits.set(menu.parentId, ids)
-  }
-  for (const item of [...menu.choices, ...(menu.variants ?? []).flatMap(v => v.choices)]) {
-    if (!item.nodeId || !item.text) continue
-    const values = options.get(item.nodeId) ?? new Set<string>()
-    values.add(item.text)
-    options.set(item.nodeId, values)
   }
 }
 
@@ -108,16 +134,11 @@ function actions(course: string, until?: string) {
   if (until && !stopped) throw new Error(`Stop target ${until} is not a planned menu on ${course}`)
   if (!after) school = current
   if (!until && !choices.length) throw new Error('No player actions for ' + course)
-  return choices.map(choice => {
-    const labels = options.get(choice) ?? new Set<string>()
-    const node = nodes.get(choice)
-    if (!labels.size && node?.text) labels.add(node.text)
-    if (!labels.size) throw new Error('No player-facing option for ' + choice)
-    return { choice, labels: [...labels] }
-  })
+  return choices.map(choice => ({
+    choice, labels: zh.labels(choice), ...(lang === 'zh' ? {} : { displayLabels: display.labels(choice) }),
+  }))
 }
 
-const args = process.argv.slice(2)
 if (args[0] === '--targets') {
   console.log(JSON.stringify(data.targets.map(({ id, kind }) => ({ id, kind }))))
 } else {

@@ -52,6 +52,7 @@ python -B tools/siglus/probe.py "$game" '@tools/siglus/refusal.args' --summary
 # On Windows, audit directly against the original x86 executable:
 python -B tools/siglus/probe.py "$game" --reference --guide misae_0140 --expect ach_misae --flow
 python -B tools/siglus/probe.py "$game" --reference --interactive --checkpoints --flow
+python -B tools/siglus/probe.py "$game" --reference --guide tomoyo_0950 --until tomoyo_0020 --interactive --checkpoints --flow
 ```
 
 Use `--flow` (optionally with `--json`) for a concise walkthrough audit stream
@@ -62,6 +63,40 @@ Use `save` to push a checkpoint, `restore` to revisit it, and `drop` to pop it
 runner; pass `--checkpoints` explicitly with `--reference`). Use
 `save-file PATH` for a persistent snapshot. Disk snapshots require a standalone
 native run. An empty input stops at the current menu.
+
+### Inspect dialogue and localized choices
+
+```sh
+python -B tools/siglus/probe.py "$game" --guide misae_0140 --lang ja --history 10 --flow
+python -B tools/siglus/probe.py "$game" --guide tomoyo_0950 --until tomoyo_0020 --history 10 --flow
+python -B tools/siglus/probe.py "$game" --lang en --english-dir "$audit" --interactive --flow --json
+```
+
+At a menu, dialog, panel or paused title, enter `history` (20 entries) or
+`history N` (1–1000). The game retains up to 256 entries in this build.
+`--history N` also prints them on each route return and at the final unanswered
+menu. It keeps the final interactive title open until blank input or EOF.
+The host copies the last nonempty ring before the game clears it at the title.
+Use `--compare` for live comparisons. Automatic history is incompatible with
+`--summary`, `--record-reference`, `--check-reference` and `--media-check`.
+
+`--lang zh` is the default. Both localized modes use Node and accept displayed
+labels or button numbers. Guide clicks still match enabled Chinese buttons.
+Panel ranks come from the live label.
+
+- `ja` reads the loaded Steam `dat/text*.dbs` tables. Choices use the menu
+  serial and a Chinese label check. Dialogue uses exact Chinese text, adjacent
+  messages and the first choice serial to resolve repeated lines.
+- `en` maps choices from the guide catalog (`source=guide`). With
+  `--english-dir PATH` the runner verifies the corresponding selection sites
+  in `PATH/english/SEEN*.org` and displays the script labels (`source=SEEN`).
+  Prompts and dialogue stay in Chinese.
+
+Unresolved text stays in Chinese. Check `textLang` on history and localized
+options, and `promptLang` on flow menus. Speakers come from the live Chinese
+log. Keep dialogue output local and out of version control.
+
+### Resume a campaign
 
 For After Story or late-game audits, save a reusable native snapshot once and
 resume from it in subsequent runs:

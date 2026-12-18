@@ -735,9 +735,12 @@ static Byte read8(Word p) { return *reinterpret_cast<const Byte*>(p); }
 static Word active_menu(void *) {
     return reinterpret_cast<Word (__cdecl *)()>(image + 0x24da40)();
 }
+static void db_text(Word p, char *out, Word size) {
+    if (!WideCharToMultiByte(CP_UTF8, 0, reinterpret_cast<const wchar_t*>(p), -1, out, size, nullptr, nullptr)) ExitProcess(3);
+}
 static void option_text(Word p, char *out, Word size) {
     const auto &label = *reinterpret_cast<const std::wstring*>(p);
-    if (!WideCharToMultiByte(CP_UTF8, 0, label.c_str(), -1, out, size, nullptr, nullptr)) ExitProcess(3);
+    db_text(reinterpret_cast<Word>(label.c_str()), out, size);
 }
 #include "session.h"
 using NameMap = std::map<std::wstring, Word>;
@@ -1121,6 +1124,7 @@ static bool firstScene(const wchar_t *exe) {
     Session session{};
     session.trace = GetEnvironmentVariableW(L"SIGLUS_TRACE", nullptr, 0)!=0;
     session.prompt = GetEnvironmentVariableW(L"SIGLUS_PROMPT", nullptr, 0)!=0;
+    track_history = GetEnvironmentVariableW(L"SIGLUS_HISTORY", nullptr, 0)!=0;
     session.clock_units = 1000;
     session.checkpoints = rewindable;
     for (Word step = 0; step < FRAME_LIMIT; ++step) {

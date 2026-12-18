@@ -28,8 +28,12 @@ The Lean/BDD formal verifier already checks bytecode reachability. Use this runn
 1. **Open the rendered page**: Open the target chapter on the website (both **Text Reading view** and **Flowchart view**, plus Companion / Save Points if enabled) without peeking at `data/` or `web/src/`.
 2. **Anchor snapshot**: Capture or reuse a `.sigsnap` at the target chapter's entry or first decision point.
 3. **Play strictly from what the webpage shows**:
-   - Follow the text view and flowchart view in `probe.py --interactive --flow` using only the labels, wires, badges, drawers, and save-point hints visible on the webpage.
-   - Test both arms of condition cards, loops, caveats, and recommended save points via `save`/`restore` or `--load-state`.
+   - Follow the text view and flowchart view in `probe.py --interactive --flow` (or `--guide ... --until MENU_ID --interactive --checkpoints --flow` to jump straight to a complex prerequisite menu on either backend) using only the labels, wires, badges, drawers, and save-point hints visible on the webpage.
+   - Audit **every node completely**, not just mainline menus:
+     - **Primary content**: titles, menu prompts, option order/labels/enabled states, route/event/orb badges.
+     - **All comments & notes**: inline aside notes, drawer summaries, cautions, event notes, rules, and Condition Basis explanations—challenge every factual claim and its counterfactual/negative case in-game.
+     - **All inter-node connections & logical relations**: flowchart wires, retry/return edges, both arms of condition cards (including skipped-menu explanations), and cross-chapter links/recovery targets.
+     - **Multilingual parity (ZH / EN / JA)**: when auditing EN or JA, read every chapter's prose, notes, condition cards, and drawers with the same rigor as ZH to catch dropped prerequisites, inverted mechanics, or terminology drift.
    - Note every point where a real player would hesitate, misclick, get confused by flowchart layout/wires, or hit a live menu/outcome that contradicts the webpage.
 4. **Arbitrate & report**: Confirm surprising engine behavior on Windows with `--reference` or `--compare`. Report findings from the player's perspective (what the webpage showed, where on the page, what the live game did, and a minimal snapshot-based reproducer).
 
@@ -74,6 +78,10 @@ python -B tools/siglus/probe.py "$game" --compare --guide misae_0140 --expect ac
 
 Add `--watch BANK:INDEX` (e.g. `--watch F:128`) whenever a condition card or note mentions a specific flag outside the default progression set (`--flow` retains default progression/Light Orb watches automatically).
 
+Use `--history 20 --flow` to inspect speakers and narration at route returns or unanswered menus. Check the preceding lines when the prompt is only punctuation. Keep transcripts local and cite scene and line coordinates in findings.
+
+Use `--lang ja` for live Japanese database text or `--lang en` for guide-mapped choices. For independent English evidence, add `--english-dir PATH` with extracted `PATH/english/SEEN*.org`. English mode keeps Chinese dialogue. Check `source`, `promptLang` and `textLang` before claiming localization discrepancies. Unresolved lines remain Chinese.
+
 ## 3. Test Save-Points, What-If Branches, and After Story Quickly
 
 ### In-session branching (`save` / `restore` / `drop`)
@@ -83,10 +91,13 @@ Use `--interactive --flow` to play to a decision or recommended save point, save
 ```sh
 python -B tools/siglus/probe.py "$game" --interactive --flow
 python -B tools/siglus/probe.py "$game" --reference --interactive --checkpoints --flow
+# Jump straight to a target menu under any prerequisite history, then take over interactively (works on both native and --reference):
+python -B tools/siglus/probe.py "$game" --reference --guide tomoyo_0950 --until tomoyo_0020 --interactive --checkpoints --flow
 ```
 
 Supported stdin commands at live menu prompts:
 - `<number>` or exact enabled option label: select that option
+- `history` or `history N` (default 20, range 1–1000) shows recent messages without advancing. Also works at a paused title. Pass `--history N` to keep the final interactive title open without a checkpoint.
 - `<number>@<delay>`: select option and trigger a mid-scene right-click return to title after `<delay>` frames
 - `save` / `restore` / `drop`: push, rewind to, or pop an in-memory checkpoint
 - `save-file <path>`: write a reusable persistent disk snapshot at the current live menu (standalone native runner only)
