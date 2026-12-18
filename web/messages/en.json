@@ -102,7 +102,7 @@
   "ui_site_footer": "Unofficial fan site",
   "ui_site_nav": "Site navigation",
   "ui_about_title": "About",
-  "ui_anatomy_call_badge": "＋ marks a choice that keeps a route open. The route locks in at “Committed to …”. − marks an exit. Icon badges mark related special events.",
+  "ui_anatomy_call_badge": "＋ keeps a route open. “Committed to …” locks it in. − means you can no longer reach the route’s goal, even if you can still enter its chapter. Icons mark related special events.",
   "ui_anatomy_sample_badge": "Nagisa",
   "ui_guide_routes_title": "Routes and planning",
   "ui_guide_status_title": "Notes and status",

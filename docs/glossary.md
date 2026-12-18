@@ -31,7 +31,7 @@ A route spans a storyline. A branch splits the flow at a particular choice or au
 
 Use the short Chinese form on cards and the longer form where it helps in prose. Reserve `分支`, `branch` and `分岐` for local forks, including short distinctions within an ending’s spoiler-safe tag. Avoid `渚分支`, `普通分支`, `公共分支`, `线路`, `正在走`, `Nagisa branch`, `common branch`, `渚の分岐`, `共通の分岐` and `通常の分岐` as route names.
 
-A minus badge marks loss of the route target defined in `Verify/BadgeClaims.lean`. For Kappei this is the Good Ending. His chapter and housing choice can still appear before Bad Ending 1.
+A minus badge marks loss of the route target defined in `Verify/BadgeClaims.lean`. Losing access to Kappei’s Good Ending still allows entry into his chapter. At the housing choice, finding him a place to stay leads to Common Bad Ending 1. Declining to help leads to Common Bad Ending 2.
 
 ### Route titles
 
