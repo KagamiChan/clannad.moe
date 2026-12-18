@@ -1159,6 +1159,12 @@
             "sectionId": "public/apr-20",
             "nodeId": "apr20_0230",
             "color": "red"
+          },
+          {
+            "kind": "node",
+            "sectionId": "nagisa",
+            "nodeId": "nagisa_2010",
+            "color": "blue"
           }
         ]
       }
@@ -2455,6 +2461,30 @@
       },
       "routeBadges": [],
       "asideNoteIds": [],
+      "comment": {
+        "summaryId": "node.after_story_1250.comment.summary",
+        "cautionId": "node.after_story_1250.comment.caution",
+        "eventNoteId": "node.after_story_1250.comment.eventNote",
+        "events": [
+          false,
+          false,
+          false,
+          false,
+          false,
+          false,
+          false,
+          false
+        ],
+        "optionGroups": [],
+        "selectRefs": [
+          {
+            "kind": "node",
+            "sectionId": "nagisa",
+            "nodeId": "nagisa_2010",
+            "color": "blue"
+          }
+        ]
+      },
       "scriptPoints": [
         {
           "scene": "seen6800.ss",

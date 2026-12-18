@@ -3437,6 +3437,22 @@
       },
       "routeBadges": [],
       "asideNoteIds": [],
+      "comment": {
+        "summaryId": "node.nagisa_2010.comment.summary",
+        "cautionId": "node.nagisa_2010.comment.caution",
+        "eventNoteId": "node.nagisa_2010.comment.eventNote",
+        "events": [
+          false,
+          false,
+          false,
+          false,
+          false,
+          false,
+          false,
+          false
+        ],
+        "optionGroups": []
+      },
       "scriptPoints": [
         {
           "scene": "seen6514.ss",

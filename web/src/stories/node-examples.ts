@@ -18,7 +18,7 @@ export const detailStoryExamples = {
     'after_story_0541', 'apr20_0150', 'nagisa_1100', 'apr14_0050',
   ],
   'condition-branch': ['apr21_0540', 'apr21_0550', 'apr21_0570', 'after_story_1170', 'apr24_0250', 'apr18_0780', 'apr19_0180'],
-  ending: ['after_story_1860', 'after_story_1180'],
+  ending: ['nagisa_2010', 'after_story_1860', 'after_story_1180'],
   event: [
     'apr20_0810', 'apr22_0090', 'after_story_1850', 'after_story_0560', 'nagisa_0290', 'fuuko_0850',
     'after_story_0010', 'after_story_0030', 'apr14_0110', 'nagisa_0530', 'apr20_0690',

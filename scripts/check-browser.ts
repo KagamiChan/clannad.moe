@@ -1431,6 +1431,16 @@ try {
   const misaeLink = page.locator('.chapter-reading #apr21_0600 a[href="/zh/guide/misae#misae_0010"]')
   assert.equal(await misaeLink.innerText(), '美佐枝线 4月21日')
 
+  await page.goto(url + '/zh/guide/nagisa?node=nagisa_2010')
+  assert.match(await page.locator('.drawer').innerText(), /左侧「是」.*覆盖.*继承.*右侧「否」.*保留/)
+  await page.goto(url + '/zh/guide/fuuko?node=fuuko_1460')
+  assert.equal(await page.locator('.drawer .game-menu.current .menu-prompt').innerText(), '「那么…」')
+  await page.goto(url + '/zh/guide/nagisa?node=nagisa_0300')
+  const searchMenu = await page.locator('.drawer .game-menu.current').innerText()
+  assert.match(searchMenu, /先去哪里呢。/)
+  assert.match(searchMenu, /首次.*要放弃吗…我这人真是…。/)
+  assert.match(searchMenu, /旧教学楼两处都找过后/)
+
   // Message 07002170 precedes the live menu. Message 07002200 jumps past it.
   for (const [lang, prompt, retry] of [
     ['zh', '还有古河…。', /Master.*回到本菜单.*改选 Lv1 或 Lv2/],

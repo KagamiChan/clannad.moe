@@ -60,7 +60,7 @@
     "node.after_story_0550.text": "学園編5月2日、早苗に対する気持ち",
     "node.after_story_0550.comment.title": "AFTER STORYの条件分岐",
     "node.after_story_0550.comment.summary": "",
-    "node.after_story_0550.comment.caution": "AFTER STORY には、{0}をクリアして引き継ぎデータを保存した最後のプレイの選択が反映される。",
+    "node.after_story_0550.comment.caution": "AFTER STORY には、{0}をクリアして引き継ぎデータを保存した最後のプレイの選択が反映される。\n引き継ぎ選択を更新するには、渚ルートをやり直し、スタッフロール後に左の「はい」を選ぶ。",
     "node.after_story_0550.comment.eventNote": "",
     "node.after_story_0560.text": "秋生の光の玉",
     "node.after_story_0590.text": "秋生グッドエンド",
@@ -197,10 +197,13 @@
     "node.after_story_1833.text": "いいえ",
     "node.after_story_0640.comment.summary": "",
     "node.after_story_0640.comment.eventNote": "",
-    "node.after_story_0640.comment.caution": "芳野の選択肢に進み、芳野の光の玉を手に入れるには、渚ルートの4月20日に{1}を選ぶ必要がある。{0}達成後でも、{2}を選ぶと冒頭の短い会話だけですぐに本編に戻り、芳野の選択肢は一つも出ない。",
+    "node.after_story_0640.comment.caution": "芳野の選択肢に進み、芳野の光の玉を手に入れるには、渚ルートの4月20日に{1}を選ぶ必要がある。{0}達成後でも、{2}を選ぶと冒頭の短い会話だけですぐに本編に戻り、芳野の選択肢は一つも出ない。\n4月20日からやり直したら、再び{3}を迎え、スタッフロール後に左の「はい」を選ぶ。",
     "node.after_story_1540.comment.summary": "",
     "node.after_story_1540.comment.caution": "",
     "node.after_story_1540.comment.eventNote": "",
-    "node.after_story_1540.comment.select": "パン屋で公子に会う条件は渚ルートの{0}を参照。"
+    "node.after_story_1540.comment.select": "パン屋で公子に会う条件は渚ルートの{0}を参照。",
+    "node.after_story_1250.comment.summary": "",
+    "node.after_story_1250.comment.caution": "卒業式の出席者を変えるには、学園編で選び直して再び{0}を迎え、スタッフロール後に左の「はい」で引き継ぎデータを上書きする。",
+    "node.after_story_1250.comment.eventNote": ""
   }
 }
