@@ -147,7 +147,7 @@
     "node.fuuko_1150.text": "朋也 VS 渚（第五轮）",
     "node.fuuko_1160.text": "石头",
     "node.fuuko_1170.text": "布",
-    "node.fuuko_1180.text": "渚充当教师",
+    "node.fuuko_1180.text": "猜拳选中渚",
     "node.fuuko_1190.text": "猜拳胜负（第二轮）",
     "node.fuuko_1200.text": "石头",
     "node.fuuko_1210.text": "剪刀",
@@ -163,8 +163,8 @@
     "node.fuuko_1310.text": "猜拳胜负（第五轮）",
     "node.fuuko_1320.text": "石头",
     "node.fuuko_1330.text": "布",
-    "node.fuuko_1340.text": "春原充当教师",
-    "node.fuuko_1350.text": "朋也充当教师",
+    "node.fuuko_1340.text": "猜拳选中春原",
+    "node.fuuko_1350.text": "猜拳选中朋也",
     "subgraph.group_fuuko_0160.label": "风子大师（六）",
     "subgraph.group_fuuko_0430.label": "风子大师（七）",
     "subgraph.group_fuuko_0600.label": "风子大师（八）",
@@ -199,6 +199,9 @@
     "node.fuuko_1600.comment.rule.0": "{0} → {1}会与渚交往。此时须选{12} → {13}，否则进入{14}。",
     "node.fuuko_1600.comment.rule.1": "仅限选{1}时：要达成{17}，须在{2}选{7}或在{3}选{8}。两次都错过则进入{14}。",
     "node.fuuko_1600.comment.rule.2": "在{0}选{4}或未触发时，不与渚交往。在{5}选{6}可达成{15}，选{18}可达成{16}。",
-    "node.fuuko_1600.comment.rule.3": "所有路径都须选{10} → {11}，否则进入{14}。还须至少叫住风子一次：23日{7}、24日{8}或25日{9}（仅未与渚交往时有第三次机会）。"
+    "node.fuuko_1600.comment.rule.3": "所有路径都须选{10} → {11}，否则进入{14}。还须至少叫住风子一次：23日{7}、24日{8}或25日{9}（仅未与渚交往时有第三次机会）。",
+    "node.fuuko_1180.aside.0": "无论猜拳选中谁，最后都是早苗教数学，其他人坐在下面当学生。",
+    "node.fuuko_1340.aside.0": "无论猜拳选中谁，最后都是早苗教数学，其他人坐在下面当学生。",
+    "node.fuuko_1350.aside.0": "无论猜拳选中谁，最后都是早苗教数学，其他人坐在下面当学生。"
   }
 }

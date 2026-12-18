@@ -29,7 +29,7 @@
     "node.gunfight_0270.text": "Draw in the gunfight",
     "node.gunfight_0280.text": "Illusionary World (6)",
     "node.gunfight_0290.text": "April 26",
-    "node.gunfight_0300.text": "Boys peeking from the hallway corner",
+    "node.gunfight_0300.text": "Alone in the hall with boys watching",
     "node.gunfight_0310.text": "Ask them what's wrong",
     "node.gunfight_0320.text": "I'm not interested",
     "node.gunfight_0330.text": "April 23: Sunohara’s sister calls",
@@ -66,6 +66,7 @@
     "node.gunfight_0830.text": "Game called off (Amateur Baseball Bad Ending 1)",
     "node.gunfight_0180.comment.select": "• {0} continues immediately.\n• {1} or {2} plays a scene, then returns without that option.\n• When only {3} remains, the game takes it automatically.",
     "node.gunfight_0810.text": "Game called off (Amateur Baseball Bad Ending 2)",
-    "node.gunfight_0790.text": "April 15: A girl in the courtyard at noon"
+    "node.gunfight_0790.text": "April 15: A girl in the courtyard at noon",
+    "node.gunfight_0300.aside.0": "Tomoya is alone. Neither choice starts Fuko’s route here. Asking adds a scene with Fuko if Tomoya has heard the ghost rumor and gotten to know her."
   }
 }

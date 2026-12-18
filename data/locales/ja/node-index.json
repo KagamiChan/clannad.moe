@@ -1773,7 +1773,7 @@
   },
   "fuuko_1180": {
     "sectionId": "fuuko",
-    "text": "渚が先生役になる"
+    "text": "じゃんけんで渚に決まる"
   },
   "fuuko_1190": {
     "sectionId": "fuuko",
@@ -1837,11 +1837,11 @@
   },
   "fuuko_1340": {
     "sectionId": "fuuko",
-    "text": "春原が先生役になる"
+    "text": "じゃんけんで春原に決まる"
   },
   "fuuko_1350": {
     "sectionId": "fuuko",
-    "text": "朋也が先生を務める"
+    "text": "じゃんけんで朋也に決まる"
   },
   "apr21_0310": {
     "sectionId": "public/apr-21",
@@ -3329,7 +3329,7 @@
   },
   "gunfight_0300": {
     "sectionId": "gunfight",
-    "text": "廊下の角からのぞく男子たち"
+    "text": "一人で歩く廊下でのぞく男子たち"
   },
   "gunfight_0310": {
     "sectionId": "gunfight",
@@ -6341,7 +6341,7 @@
   },
   "apr26_0110": {
     "sectionId": "public/apr-26",
-    "text": "廊下の角からのぞく男子たち（1）"
+    "text": "渚と先を急ぐ廊下でのぞく男子たち"
   },
   "apr26_0120": {
     "sectionId": "public/apr-26",
@@ -6349,7 +6349,7 @@
   },
   "apr26_0130": {
     "sectionId": "public/apr-26",
-    "text": "廊下の角からのぞく男子たち（2）"
+    "text": "渚と帰る途中、廊下でのぞく男子たち"
   },
   "apr26_0140": {
     "sectionId": "public/apr-26",

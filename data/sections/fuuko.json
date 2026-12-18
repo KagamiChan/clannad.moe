@@ -2210,7 +2210,9 @@
         "line": 0
       },
       "routeBadges": [],
-      "asideNoteIds": [],
+      "asideNoteIds": [
+        "node.fuuko_1180.aside.0"
+      ],
       "scriptPoints": [
         {
           "scene": "seen1503.ss",
@@ -2408,7 +2410,9 @@
         "line": 0
       },
       "routeBadges": [],
-      "asideNoteIds": [],
+      "asideNoteIds": [
+        "node.fuuko_1340.aside.0"
+      ],
       "scriptPoints": [
         {
           "scene": "seen1503.ss",
@@ -2426,7 +2430,9 @@
         "line": 0
       },
       "routeBadges": [],
-      "asideNoteIds": [],
+      "asideNoteIds": [
+        "node.fuuko_1350.aside.0"
+      ],
       "scriptPoints": [
         {
           "scene": "seen1503.ss",

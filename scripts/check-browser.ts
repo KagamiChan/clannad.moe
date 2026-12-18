@@ -1564,8 +1564,23 @@ try {
   await page.goto(url + '/zh/guide/nagisa?node=nagisa_0300')
   const searchMenu = await page.locator('.drawer .game-menu.current').innerText()
   assert.match(searchMenu, /先去哪里呢。/)
-  assert.match(searchMenu, /首次.*要放弃吗…我这人真是…。/)
+  assert.match(searchMenu, /首次.*放弃邀请有纪宁/)
+  assert.match(searchMenu, /见过美佐枝.*自问/)
+  assert.match(searchMenu, /没见过美佐枝.*跳过.*走回走廊/)
   assert.match(searchMenu, /旧教学楼两处都找过后/)
+
+  for (const [section, id, cue] of [
+    ['public/apr-26', 'apr26_0100', /去问个清楚.*没兴趣.*返回标题画面/],
+    ['public/apr-26', 'apr26_0130', /独自一人.*返回标题画面/],
+    ['public/apr-26', 'apr26_0170', /幽灵传闻.*相识.*返回标题画面/],
+    ['public/apr-14', 'apr14_0080', /没有角色配音.*第1项/],
+    ['fuuko', 'fuuko_1180', /早苗教数学/],
+  ] as const) {
+    await page.goto(url + '/zh/guide/' + section + '?node=' + id)
+    assert.match(await page.locator('.drawer').innerText(), cue)
+    await page.locator('.chapter-reading summary').click()
+    assert.match(await page.locator('.chapter-reading #' + id).innerText(), cue)
+  }
 
   // Message 07002170 precedes the live menu. Message 07002200 jumps past it.
   for (const [lang, prompt, retry] of [
