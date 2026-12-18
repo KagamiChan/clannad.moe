@@ -595,7 +595,9 @@
         "line": 0
       },
       "routeBadges": [],
-      "asideNoteIds": []
+      "asideNoteIds": [
+        "node.gunfight_0300.aside.0"
+      ]
     },
     {
       "id": "gunfight_0310",

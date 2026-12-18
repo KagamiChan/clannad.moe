@@ -463,10 +463,10 @@ test('all bound menus show choices and formula conditions are searchable in each
 })
 
 test('Nagisa inheritance search and branch-specific Steam prompts match each locale', () => {
-  for (const [lang, inherit, hat, first, retry] of [
-    ['zh', '继承', '「那么…」', '首次', '要放弃吗…我这人真是…。'],
-    ['en', 'inherit', 'Then...', 'first search', "We're not going to...? What's wrong with me..."],
-    ['ja', '引き継', '「じゃあ…」', '初回', 'やめるのか…なんなんだ、俺は一体…。'],
+  for (const [lang, inherit, hat, first, retry, direct, exhausted] of [
+    ['zh', '继承', '「那么…」', '首次', '自问', '走回走廊', '两处都找过'],
+    ['en', 'inherit', 'Then...', 'first search', 'giving up', 'hallway', 'both rooms'],
+    ['ja', '引き継', '「じゃあ…」', '初回', '諦める', '廊下', '両方の部屋'],
   ] as const) {
     assert.ok(searchers[lang](inherit).some(hit => hit.nodeId === 'nagisa_2010'))
     const index = readLocale<Record<string, NodeIndexEntry>>(lang, 'node-index.json')
@@ -477,8 +477,30 @@ test('Nagisa inheritance search and branch-specific Steam prompts match each loc
     for (const id of ['fuuko_1450', 'fuuko_1460']) assert.equal(live.get(id)?.prompt, hat)
     for (const id of ['nagisa_0300', 'nagisa_0330', 'nagisa_0340']) {
       const note = live.get(id)?.note
-      assert.ok(note?.includes(first) && note.includes(retry), lang + '/' + id)
+      assert.ok(note && note.includes(first) && note.includes(retry) && note.includes(direct), lang + '/' + id)
+      assert.equal(note.includes(exhausted), id === 'nagisa_0300')
+      assert.ok(!note.includes(values['menu.6428:3798.prompt']))
     }
+  }
+})
+
+test('search distinguishes the hallway menus and preserves outcome notes in all locales', () => {
+  for (const [lang, titleScreen, baseball, noFuko, voice, teacher] of [
+    ['zh', '标题画面', '业余棒球', /不会进入风子线/, '没有角色配音', '早苗'],
+    ['en', 'title screen', 'Amateur Baseball', /neither.*starts Fuko’s route/i, 'no voice acting', 'Sanae'],
+    ['ja', 'タイトル画面', '草野球', /風子ルートには入らない/, '音声はない', '早苗'],
+  ] as const) {
+    const docs = new Map(searchIndexes[lang].docs.map(doc => [doc.nodeId, doc]))
+    const hallway = ['apr26_0110', 'apr26_0130', 'gunfight_0300']
+    assert.equal(new Set(hallway.map(id => docs.get(id)!.text)).size, hallway.length)
+    for (const id of ['apr26_0100', 'apr26_0130', 'apr26_0170', 'gunfight_0300']) {
+      const copy = searchableCopy(docs.get(id)!)
+      assert.match(copy, noFuko, lang + '/' + id)
+      assert.ok(copy.includes(baseball) && copy.includes(titleScreen), lang + '/' + id)
+    }
+    assert.ok(searchableCopy(docs.get('apr14_0080')!).includes(voice))
+    for (const id of ['fuuko_1180', 'fuuko_1340', 'fuuko_1350'])
+      assert.ok(searchableCopy(docs.get(id)!).includes(teacher), lang + '/' + id)
   }
 })
 

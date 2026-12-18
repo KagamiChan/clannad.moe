@@ -1773,7 +1773,7 @@
   },
   "fuuko_1180": {
     "sectionId": "fuuko",
-    "text": "渚充当教师"
+    "text": "猜拳选中渚"
   },
   "fuuko_1190": {
     "sectionId": "fuuko",
@@ -1837,11 +1837,11 @@
   },
   "fuuko_1340": {
     "sectionId": "fuuko",
-    "text": "春原充当教师"
+    "text": "猜拳选中春原"
   },
   "fuuko_1350": {
     "sectionId": "fuuko",
-    "text": "朋也充当教师"
+    "text": "猜拳选中朋也"
   },
   "apr21_0310": {
     "sectionId": "public/apr-21",
@@ -3329,7 +3329,7 @@
   },
   "gunfight_0300": {
     "sectionId": "gunfight",
-    "text": "走廊拐角窥视的男生们"
+    "text": "独自走过走廊时，男生在拐角探头"
   },
   "gunfight_0310": {
     "sectionId": "gunfight",
@@ -6341,7 +6341,7 @@
   },
   "apr26_0110": {
     "sectionId": "public/apr-26",
-    "text": "走廊拐角窥视的男生们（一）"
+    "text": "和渚赶路时，男生在走廊探头"
   },
   "apr26_0120": {
     "sectionId": "public/apr-26",
@@ -6349,7 +6349,7 @@
   },
   "apr26_0130": {
     "sectionId": "public/apr-26",
-    "text": "走廊拐角窥视的男生们（二）"
+    "text": "和渚放学回家时，男生在走廊探头"
   },
   "apr26_0140": {
     "sectionId": "public/apr-26",

@@ -1773,7 +1773,7 @@
   },
   "fuuko_1180": {
     "sectionId": "fuuko",
-    "text": "Nagisa plays the teacher"
+    "text": "Nagisa is picked for teacher"
   },
   "fuuko_1190": {
     "sectionId": "fuuko",
@@ -1837,11 +1837,11 @@
   },
   "fuuko_1340": {
     "sectionId": "fuuko",
-    "text": "Sunohara plays the teacher"
+    "text": "Sunohara is picked for teacher"
   },
   "fuuko_1350": {
     "sectionId": "fuuko",
-    "text": "Tomoya acts as teacher"
+    "text": "Tomoya is picked for teacher"
   },
   "apr21_0310": {
     "sectionId": "public/apr-21",
@@ -3329,7 +3329,7 @@
   },
   "gunfight_0300": {
     "sectionId": "gunfight",
-    "text": "Boys peeking from the hallway corner"
+    "text": "Alone in the hall with boys watching"
   },
   "gunfight_0310": {
     "sectionId": "gunfight",
@@ -6341,7 +6341,7 @@
   },
   "apr26_0110": {
     "sectionId": "public/apr-26",
-    "text": "Boys peeking from the hallway corner (1)"
+    "text": "Hurrying down the hall with Nagisa"
   },
   "apr26_0120": {
     "sectionId": "public/apr-26",
@@ -6349,7 +6349,7 @@
   },
   "apr26_0130": {
     "sectionId": "public/apr-26",
-    "text": "Boys peeking from the hallway corner (2)"
+    "text": "Walking home with Nagisa"
   },
   "apr26_0140": {
     "sectionId": "public/apr-26",

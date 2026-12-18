@@ -7,13 +7,13 @@
     "node.apr26_0020.text": "24th: Tomoya faces a tearful Nagisa",
     "node.apr26_0050.text": "18th: Fuko carves alone",
     "node.apr26_0060.text": "18th: Fuko carves alone",
-    "node.apr26_0110.text": "Boys peeking from the hallway corner (1)",
+    "node.apr26_0110.text": "Hurrying down the hall with Nagisa",
     "node.apr26_0110.comment.summary": "As Tomoya tries to get Nagisa away from Sunohara, he notices a few boys watching them from down the hall.",
     "node.apr26_0110.comment.caution": "",
     "node.apr26_0110.comment.eventNote": "",
     "node.apr26_0120.text": "Committed to Nagisa’s route",
-    "node.apr26_0130.text": "Boys peeking from the hallway corner (2)",
-    "node.apr26_0130.comment.summary": "On his way home after school, Tomoya spots some boys watching from the far end of the hallway.",
+    "node.apr26_0130.text": "Walking home with Nagisa",
+    "node.apr26_0130.comment.summary": "Tomoya and Nagisa spot boys peeking around the corner on their way home. When Tomoya is alone, the same choices appear, but neither starts Fuko’s route. Either continues to Amateur Baseball if you met the Gunfight requirements. Otherwise you return to the title screen.",
     "node.apr26_0130.comment.caution": "",
     "node.apr26_0130.comment.eventNote": "",
     "node.apr26_0140.text": "Nagisa’s Bad Ending",
@@ -26,6 +26,8 @@
     "node.apr26_0210.text": "Committed to Fuko’s route",
     "node.apr26_0220.text": "Nagisa’s Bad Ending",
     "node.apr26_0110.comment.select": "• {0} commits you to {2}, which later splits between Nagisa and Koumura.\n• {1} commits you to {3} and rules out {4}. For {5}, call out to Fuko in the hallway at least once. Your only chances are April 23 and 24.",
-    "node.apr26_0130.comment.select": "• After {2} → {3} on April 18, the dialogue and choices here change if you chose {1} at {0} on April 24 or if that choice was skipped.\n• Choose {4} to enter {5}. You can still reach {8} or {9}. Otherwise you reach {7} on {6}."
+    "node.apr26_0130.comment.select": "• If you chose {3} at {2} on April 18 and chose {1} at {0} on April 24 or skipped that menu, check who is walking home with Tomoya.\n• With Nagisa beside him, choose {4} to enter {5}. You can still reach {8} or {9}. The other choice leads to {7} on {6}.",
+    "node.apr26_0100.aside.0": "Even if you left or missed the carving scene on April 18, the menu still appears when Tomoya is alone in the hall. Neither “Ask them what's wrong” nor “I'm not interested” starts Fuko’s route. Both lead to Amateur Baseball if you met the Gunfight requirements. Otherwise both return you to the title screen.",
+    "node.apr26_0170.aside.0": "Asking on the walk home with Nagisa starts Fuko’s route. When Tomoya is alone, neither choice starts Fuko’s route. If he asks, hearing the ghost rumor earlier changes the dialogue and knowing Fuko adds a scene with her. Either choice leads to Amateur Baseball if you met the Gunfight requirements, or back to the title screen otherwise."
   }
 }

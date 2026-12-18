@@ -23,6 +23,6 @@
     "node.apr14_0100.text": "Just say whatever comes to mind",
     "node.apr14_0110.text": "April 15",
     "node.apr14_0020.comment.select": "Bonus gag only (no route impact). Choosing {0} skips the rap menu and moves straight to April 15 unless a previous playthrough recorded over the tape and finished Sunohara’s April 15 morning scene.",
-    "node.apr14_0080.comment.select": "Once unlocked, start a new game and choose {0} to see this menu. Choose {1} to hear the rap. Sunohara complains before class on the morning of April 15."
+    "node.apr14_0080.comment.select": "Once unlocked, start a new game and choose {0} to see this menu. Option 2, {1}, shows the rap lyrics as text only, with no voice acting. Tomoya’s next thought sounds almost like option 1, even when you picked option 2. Sunohara complains before class on April 15."
   }
 }

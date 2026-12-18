@@ -260,7 +260,9 @@
           "key": "not-triggered"
         }
       ],
-      "asideNoteIds": [],
+      "asideNoteIds": [
+        "node.apr26_0100.aside.0"
+      ],
       "scriptPoints": [
         {
           "scene": "seen6444.ss",
@@ -559,7 +561,9 @@
           "key": "fuko"
         }
       ],
-      "asideNoteIds": []
+      "asideNoteIds": [
+        "node.apr26_0170.aside.0"
+      ]
     },
     {
       "id": "apr26_0180",
