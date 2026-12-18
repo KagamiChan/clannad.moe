@@ -2,7 +2,16 @@
 
 Run from the repository root with the Chinese Steam edition (build 6751983).
 Each invocation starts with isolated progress. A campaign can return to the
-title several times in one session. Keep assets, binaries and journals local.
+title several times in one session. Keep assets, binaries and snapshots local.
+
+Two headless backends share the same `probe.py` CLI and event format:
+- **Native runner** (default, Windows / macOS / Linux): cross-platform AOT port
+  of `SiglusEngine_Steam.exe`; supports `--flow`, `--interactive`, in-memory
+  checkpoints, and cross-process disk snapshots (`--save-state` / `--load-state`).
+- **Original x86 engine** (`--reference`, Windows only): loads and drives the
+  unmodified `SiglusEngine_Steam.exe` headlessly without Steam or a window;
+  supports `--flow`, `--interactive --checkpoints`, and `--compare` frame-by-frame
+  verification against the native runner (disk snapshots are native-only).
 
 ## Build
 
@@ -19,7 +28,8 @@ The default target is the host OS. Repeat `--target` for cross-builds such as
 `aarch64-macos` and `x86_64-linux-musl`. For an offline build place the pinned
 `freetype-2.13.3.tar.xz` in `out/native-probe/` and omit `--fetch-freetype`.
 
-For the optional Windows x86 reference, install MSVC x86 tools and the Windows SDK.
+For the optional Windows x86 original-engine host (`dispatch_probe.exe`),
+install MSVC x86 tools and the Windows SDK.
 
 ```powershell
 python -B tools/siglus/build.py "$game" --reference --fetch-freetype
@@ -27,23 +37,42 @@ python -B tools/siglus/build.py "$game" --reference --fetch-freetype
 
 ## Check targets and campaigns
 
+List targets with `node tools/siglus/guide.ts --targets`. Use `--expect` to
+check an actual achievement request or variable change on return to the title.
+
 ```sh
+python -B tools/siglus/probe.py "$game" 1 2 1 --flow
+python -B tools/siglus/probe.py "$game" --interactive --checkpoints --flow
 python -B tools/siglus/probe.py "$game" --guide misae_0140 --expect ach_misae --summary
+python -B tools/siglus/probe.py "$game" --guide misae_0140 --expect ach_misae --flow
 python -B tools/siglus/probe.py "$game" '@tools/siglus/school.args' --summary
 python -B tools/siglus/probe.py "$game" '@tools/siglus/true-end.args' --summary
 python -B tools/siglus/probe.py "$game" '@tools/siglus/refusal.args' --summary
+
+# On Windows, audit directly against the original x86 executable:
+python -B tools/siglus/probe.py "$game" --reference --guide misae_0140 --expect ach_misae --flow
+python -B tools/siglus/probe.py "$game" --reference --interactive --checkpoints --flow
 ```
 
-On Windows, prepare plans, record both hosts in a journal, then evaluate
-the recorded outcomes offline. Inspect per-run goals and input mismatches.
-A planner status alone cannot establish that the target was reached.
+Use `--flow` (optionally with `--json`) for a concise walkthrough audit stream
+(scene names, live prompts, menus, picks, progression variable changes, and
+outcomes). At an interactive menu, enter a number or exact option text.
+Use `save` to push a checkpoint, `restore` to revisit it, and `drop` to pop it
+(`--interactive` enables in-memory checkpoints automatically on the native
+runner; pass `--checkpoints` explicitly with `--reference`). Use
+`save-file PATH` for a persistent snapshot. Disk snapshots require a standalone
+native run. An empty input stops at the current menu.
+
+For After Story or late-game audits, save a reusable native snapshot once and
+resume from it in subsequent runs:
 
 ```sh
-cases=out/native-probe/cases.json
-db=out/native-probe/paired.db
-python -B tools/siglus/cases.py prepare "$cases" --campaign tools/siglus/true-end.args --campaign tools/siglus/refusal.args
-python -B tools/siglus/cases.py run "$game" "$db" "$cases"
-python -B tools/siglus/outcomes.py "$db" "$cases" out/native-probe/outcomes.json
+python -B tools/siglus/probe.py "$game" '@tools/siglus/school.args' --save-state out/native-probe/snapshots/after-school.sigsnap --summary
+python -B tools/siglus/probe.py "$game" --load-state out/native-probe/snapshots/after-school.sigsnap --title 3 --interactive --flow
+
+# Capture a snapshot at any exact planned menu in one command:
+python -B tools/siglus/probe.py "$game" --guide tomoyo_0950 --until tomoyo_0020 --save-state out/native-probe/snapshots/tomoyo-first-menu.sigsnap --summary
+python -B tools/siglus/probe.py "$game" --guide 'apr18_0870+apr20_0230+tomoyo_0950' --until apr18_0290 --save-state out/native-probe/snapshots/custom.sigsnap --summary
 ```
 
 ## Record and check portable references
@@ -56,32 +85,12 @@ python -B tools/siglus/probe.py "$game" '@tools/siglus/true-end.args' --compare 
 ```
 
 Copy the digest to another host with the same game build, guide revision,
-time zone and input settings. The checker uses the recorded clock seed.
-Supply the same inputs because the digest contains no game state or inputs.
+time zone and input settings. The checker restores the recorded clock seed
+and ordered watch list automatically. Supply the same inputs because the
+digest contains no game state or inputs.
 
 ```sh
 python -B tools/siglus/probe.py "$game" '@tools/siglus/true-end.args' --check-reference out/native-probe/campaign.sigref --summary
-```
-
-For campaign histories, record with both hosts on Windows, then replay the
-journal locally or on another native build. Use a separate journal for each
-timed return schedule. The JSON contains a hex `buttons` string and `returns`
-pairs of one-based input position and frame delay.
-
-```sh
-python -B tools/siglus/walk.py "$game" "$db" tools/siglus/true-end.args --export out/native-probe/help.sigref
-python -B tools/siglus/walk.py "$game" "$db" tools/siglus/true-end.args --native-only
-python -B tools/siglus/timed.py "$game" out/native-probe/timed.db out/native-probe/return-light.json --rewind
-python -B tools/siglus/timed.py "$game" out/native-probe/timed.db out/native-probe/return-light.json --native-only
-```
-
-Freeze a paired journal before transferring it. Put one recorded hex history
-per line in `paths.txt`. Replay checks shared prefixes and rejects unknown paths.
-Keep the progress file separate. It is bound to the snapshot and native binary.
-
-```sh
-python -B -c "import sys; sys.path.insert(0, 'tools/siglus'); from journal import Journal; Journal(sys.argv[1], readonly=True).snapshot(sys.argv[2])" "$db" out/native-probe/frozen.db
-python -B tools/siglus/explore.py "$game" out/native-probe/frozen.db --replay --paths out/native-probe/paths.txt --native-only --resume out/native-probe/progress.db
 ```
 
 ## Tests
@@ -99,5 +108,4 @@ paired checkpoint tests require the Windows reference.
 ```sh
 python -B tools/siglus/test_engine.py "$game"
 python -B tools/siglus/test_engine.py "$game" --compare
-python -B tools/siglus/test_checkpoint.py "$game"
 ```

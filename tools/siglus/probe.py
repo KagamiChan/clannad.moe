@@ -2,7 +2,8 @@
 
 import argparse
 from contextlib import ExitStack, contextmanager
-from dataclasses import dataclass
+from copy import deepcopy
+from dataclasses import dataclass, field
 from hashlib import file_digest, sha256
 import json
 import os
@@ -18,8 +19,6 @@ import time
 HERE = Path(__file__).resolve().parent
 OUT = HERE.parents[1] / "out/native-probe"
 EXE = "SiglusEngine_Steam.exe"
-# Only live children that agreed to join this driver's Windows job.
-batch_hosts = set()
 HASHES = {
     EXE: "116a1b6ab5902bb6dc49e25086b1ef6f07d941dbb090b497fb7a158e997dea2d",
     "SceneZH.pck": "65fe798ef89a8b019556b2cf87301355a97bb68aa9e1d9cfda42a8dd09b55e3a",
@@ -90,34 +89,52 @@ def read_plays(args):
     actions = [args.choices] * manual_runs
     if args.guide:
         # The guide player completes its work before the engine starts.
-        raw = subprocess.check_output(["node", HERE / "guide.ts", *names], cwd=HERE.parents[1])
+        until = getattr(args, "until", None)
+        cmd = ["node", HERE / "guide.ts", *(["--until", until] if until else []), *names]
+        raw = subprocess.check_output(cmd, cwd=HERE.parents[1])
         actions = json.loads(raw)
-        if len(actions) != len(names) or not all(isinstance(a, list) and a for a in actions):
+        if len(actions) != len(names) or not all(
+            isinstance(a, list) and (a or (until and i == len(actions) - 1))
+            for i, a in enumerate(actions)
+        ):
             raise SessionError("Missing guide inputs")
     return [Play(name, actions[i], args.title[i] if args.title else 1,
                  args.expect[i] if args.expect else None)
             for i, name in enumerate(names)]
 
 
-def emit(event, **values):
-    if SUMMARY and event in ("frame", "title", "menu", "prompt", "choose", "guide"):
-        return
-    if OUTPUT_JSON:
-        print(json.dumps(dict(event=event, **values), ensure_ascii=False), flush=True)
-    elif event == "menu":
-        print("menu", *(f"{k}={v}" for k, v in values.items() if k != "options"))
-        for i, item in enumerate(values["options"], 1):
-            print(f"option {i} enabled={int(item['enabled'])} {item['text']}")
-        sys.stdout.flush()
-    elif event == "frame":
-        print(" ".join(f"{k}={v}" for k, v in values.items()), flush=True)
-    else:
-        print(event, *(f"{k}={v}" for k, v in values.items()), flush=True)
+@dataclass(frozen=True)
+class Emitter:
+    json: bool = False
+    summary: bool = False
+
+    def __call__(self, event, **values):
+        if self.summary and event in ("frame", "title", "menu", "prompt", "choose", "guide", "scene", "pick"):
+            return
+        if self.json:
+            print(json.dumps(dict(event=event, **values), ensure_ascii=False), flush=True)
+        elif event == "menu":
+            print("menu", *(f"{k}={v}" for k, v in values.items() if k not in ("options", "prompt")))
+            if values.get("prompt"):
+                print(f"  prompt: {values['prompt']}")
+            for i, item in enumerate(values["options"], 1):
+                print(f"option {i} enabled={int(item['enabled'])} {item['text']}")
+            sys.stdout.flush()
+        elif event == "frame":
+            print(" ".join(f"{k}={v}" for k, v in values.items()), flush=True)
+        else:
+            print(event, *(f"{k}={v}" for k, v in values.items()), flush=True)
+
+
+FLOW_WATCH = (
+    "G:0", *(f"G:{i}" for i in range(1, 14)),
+    "G:22", "G:32", "G:33", "G:34", "G:35", "G:43", "G:55", "G:117", "G:118", "F:613",
+)
 
 
 @contextmanager
 def engine(root, reference, trace, media_check=False, *, epoch, prompt=False, watch=(), instructions=None, dispatch=False,
-           census=False, checkpoints=False):
+           census=False, checkpoints=False, scene_names=False, load_state=None):
     if reference and sys.platform != "win32":
         raise SessionError("The native x86 reference requires Windows")
     with ExitStack() as stack:
@@ -139,8 +156,13 @@ def engine(root, reference, trace, media_check=False, *, epoch, prompt=False, wa
             env["SIGLUS_INSTRUCTIONS"] = instructions
         else:
             env.pop("SIGLUS_INSTRUCTIONS", None)
+        if load_state:
+            env["SIGLUS_LOAD_STATE"] = str(Path(load_state).resolve())
+        else:
+            env.pop("SIGLUS_LOAD_STATE", None)
         for key, value in [("SIGLUS_TRACE", trace), ("SIGLUS_DISPATCH", dispatch), ("SIGLUS_PROMPT", prompt),
-                           ("SIGLUS_CENSUS", census), ("SIGLUS_CHECKPOINTS", checkpoints), ("SIGLUS_MEDIA_CHECK", media_check)]:
+                           ("SIGLUS_CENSUS", census), ("SIGLUS_CHECKPOINTS", checkpoints),
+                           ("SIGLUS_SCENE_NAMES", scene_names), ("SIGLUS_MEDIA_CHECK", media_check)]:
             if value:
                 env[key] = "1"
             else:
@@ -149,11 +171,6 @@ def engine(root, reference, trace, media_check=False, *, epoch, prompt=False, wa
             [host, *params], cwd=root, env=env, stdin=subprocess.PIPE,
             stdout=subprocess.PIPE, text=True, encoding="utf-8"))
         try:
-            if "SIGLUS_BATCH_JOB" in env:
-                if process.stdout.readline().strip() != "batch job joined":
-                    raise SessionError(f"{host.name} did not confirm its Windows memory limit")
-                batch_hosts.add(process)
-                stack.callback(batch_hosts.discard, process)
             yield process
             if not process.stdin.closed:
                 process.stdin.close()
@@ -219,7 +236,10 @@ def compare_events(primary, reference):
 # order. It contains no script, menu, runtime snapshot or player input.
 # The native host still has to execute every frame and accept every click.
 REFERENCE_HEADER = struct.Struct("<8sIBI")
-REFERENCE_MAGIC = b"SL6751v1"
+REFERENCE_WATCH_LEN = struct.Struct("<H")
+REFERENCE_MAGIC_V1 = b"SL6751v1"
+REFERENCE_MAGIC = b"SL6751v2"
+WATCH_PATTERN = re.compile(r"[A-JXZ]:[0-9]+")
 
 
 def reference_header(source, epoch, prompt, dispatch=False):
@@ -227,7 +247,7 @@ def reference_header(source, epoch, prompt, dispatch=False):
     if len(data) != REFERENCE_HEADER.size:
         raise SessionError("Incomplete x86 reference header")
     magic, recorded, flags, count = REFERENCE_HEADER.unpack(data)
-    if magic != REFERENCE_MAGIC or flags & ~3 or not count:
+    if magic not in (REFERENCE_MAGIC_V1, REFERENCE_MAGIC) or flags & ~3 or not count:
         raise SessionError("Unknown or empty x86 reference")
     if epoch is not None and epoch != recorded:
         raise SessionError(f"Reference epoch is {recorded}, requested {epoch}")
@@ -235,7 +255,20 @@ def reference_header(source, epoch, prompt, dispatch=False):
         raise SessionError("Use the same --dispatch setting as the x86 reference")
     if bool(flags & 1) != prompt:
         raise SessionError("Use the same prompt setting as the x86 reference")
-    return recorded, count
+    watch = None
+    if magic == REFERENCE_MAGIC:
+        raw_len = source.read(REFERENCE_WATCH_LEN.size)
+        if len(raw_len) != REFERENCE_WATCH_LEN.size:
+            raise SessionError("Incomplete x86 reference watch header")
+        (watch_len,) = REFERENCE_WATCH_LEN.unpack(raw_len)
+        raw_watch = source.read(watch_len)
+        if len(raw_watch) != watch_len:
+            raise SessionError("Incomplete x86 reference watch list")
+        text = raw_watch.decode("ascii") if raw_watch else ""
+        watch = tuple(text.split(",")) if text else ()
+        if any(not WATCH_PATTERN.fullmatch(item) for item in watch):
+            raise SessionError("Invalid variable entry in x86 reference watch list")
+    return recorded, count, watch
 
 
 def record_events(stream, output):
@@ -261,12 +294,19 @@ def check_events(stream, source, count):
         raise SessionError(f"Reference length differs after {frame}, compared {seen}/{count} records")
 
 
-def write_reference(path, epoch, prompt, digests, dispatch=False):
+def write_reference(path, epoch, prompt, digests, dispatch=False, watch=()):
     if not digests or len(digests) % 32:
         raise SessionError("No complete engine records to write")
+    if any(not WATCH_PATTERN.fullmatch(item) for item in watch):
+        raise SessionError("Invalid variable entry in reference watch list")
+    encoded_watch = ",".join(watch).encode("ascii")
+    if len(encoded_watch) > 0xffff:
+        raise SessionError("Reference watch list is too long")
     with path.open("xb") as dest:
         flags = int(prompt) | (int(dispatch) << 1)
         dest.write(REFERENCE_HEADER.pack(REFERENCE_MAGIC, epoch, flags, len(digests)//32))
+        dest.write(REFERENCE_WATCH_LEN.pack(len(encoded_watch)))
+        dest.write(encoded_watch)
         dest.write(digests)
 
 
@@ -355,165 +395,365 @@ def finish(play, used, requests, before, current, manual=False):
     return "verified" if play.expect else "returned-to-title"
 
 
-OUTPUT_JSON = False
-SUMMARY = False
+@dataclass
+class Cursor:
+    """Player state rewound at a menu. Trace totals cover all branches."""
+    run: int = 0
+    used: int = 0
+    inputs: int = 0
+    play: Play | None = None
+    requests: list = field(default_factory=list)
+    before: dict = field(default_factory=dict)
+    variables: dict = field(default_factory=dict)
+    last_scene: int | None = None
+    last_frame: int | None = None
+    menu: dict | None = None
+    prompt_info: dict | None = None
+    after_click: bool = False
+    next_frame: int | None = None
 
-def drive(stream, send, plays, args, *, witnessed=False):
+
+class Driver:
     """Supply only title and menu input. Never feed observations back as state."""
-    traced = args.compare or args.trace or args.dispatch or witnessed
-    fetches = 0
-    digest = sha256()
-    records = frames = run = used = inputs = 0
-    pending_title = None
-    play = None
-    last_scene = None
-    last_frame = None
-    requests = []
-    before = {}
-    variables = {}
-    after_click = False
-    closed = False
-    terminal = None
 
-    def counted():
-        nonlocal records
+    def __init__(self, stream, send, plays, args, emit, witnessed):
+        self.args = args
+        self.send = send
+        self.plays = plays
+        self.emit = emit
+        self.cursor = Cursor()
+        self.lines = self.counted(stream)
+        self.traced = self.args.compare or self.args.trace or self.args.dispatch or witnessed
+        self.flow = bool(getattr(self.args, "flow", False))
+        self.save_state = getattr(self.args, "save_state", None)
+        self.load_state = getattr(self.args, "load_state", None)
+        self.until = getattr(self.args, "until", None)
+        self.checkpoints_on = bool(getattr(self.args, "checkpoints", False))
+        self.fetches = 0
+        self.digest = sha256()
+        self.records = self.frames = 0
+        self.pending_title = None
+        self.pending_prompt = None
+        self.names = {}
+        self.saved_stack = []
+        self.closed = False
+        self.terminal = None
+
+    def counted(self, stream):
         for raw in stream:
-            digest.update((raw+"\n").encode())
-            records += 1
+            self.digest.update((raw+"\n").encode())
+            self.records += 1
             yield raw
 
-    def coverage():
-        return dict(records=records, tracedFrames=frames if traced else 0,
-                    tracedFetches=fetches, sha256=digest.hexdigest(),
-                    compared=bool(args.compare or getattr(args, "check_reference", None)))
+    def coverage(self):
+        return dict(records=self.records, tracedFrames=self.frames if self.traced else 0,
+                    tracedFetches=self.fetches, sha256=self.digest.hexdigest(),
+                    compared=bool(self.args.compare or getattr(self.args, "check_reference", None)))
 
-    lines = counted()
-    for line in lines:
-        if closed:
-            if line == "awaiting choice" and terminal == "awaiting-choice":
-                continue
-            raise SessionError(f"Unexpected event after session end {line!r}")
-        if line.startswith("frame="):
-            value = fields(line)
-            if traced:
-                if value["frame"] != frames or "stack" not in value:
-                    raise SessionError(f"Missing traced frame {frames}")
-            if args.dispatch:
-                if "fetches" not in value or "dispatch" not in value:
-                    raise SessionError(f"Missing dispatcher trace at frame {frames}")
-                fetches += value["fetches"]
-            frames += 1
-            last_frame = value["frame"]
-            if args.trace or after_click or (value["scene"] not in (0, 1) and value["scene"] != last_scene):
-                emit("frame", **value if args.trace else {k: v for k, v in value.items() if len(str(v)) < 16})
-            if value["scene"] not in (0, 1):
-                last_scene = value["scene"]
-            if value["state"] != 14:
-                after_click = False
-        elif line.startswith("variable "):
-            variable = fields(line)
-            variables[f"{variable['bank']}:{variable['index']}"] = variable["value"]
-            emit("variable", **variable)
-        elif line.startswith("title "):
-            pending_title = dict(fields(line), buttons=line.split()[6:])
-            emit("title", **pending_title)
-        elif line == "title-ready":
-            if not pending_title or not pending_title.get("count") or last_frame is None:
-                raise SessionError("Title is not actionable")
-            # Sparse output omits idle frames. The title event records the
-            # actual instant it became actionable after the input debounce.
-            if traced and pending_title["step"] != last_frame:
-                raise SessionError("Title does not match the current traced frame")
-            last_frame = pending_title["step"]
-            if play:
-                terminal = finish(play, used, requests, before, variables, args.interactive)
-                emit("route", run=run, name=play.name, status=terminal, inputs=used,
-                     requests=requests, frame=pending_title["step"], expected=play.expect)
-            if run == len(plays):
-                send(None)
-                closed = True
-                continue
-            play = plays[run]
-            run += 1
-            if not 1 <= play.title <= pending_title["count"]:
-                raise SessionError(f"Title button {play.title} is absent")
-            if (args.guide or play.expect) and play.title not in story_entries(pending_title["buttons"]):
-                raise SessionError("Requested story entry is absent from the live title",
-                                   run=run, name=play.name, step=0, action=play.title,
-                                   title=pending_title, prefix=coverage())
-            pending_title = terminal = None
-            used = 0
-            requests = []
-            before = variables.copy()
-            emit("start", run=run, name=play.name, title=play.title)
-            send(play.title)
-        elif line.startswith("prompt "):
-            parts = line.split(" ", 5)
-            if len(parts) != 6 or not parts[5]:
-                raise SessionError("Missing live prompt")
-            emit("prompt", **fields(" ".join(parts[1:5])), text=parts[5])
-        elif line.startswith("menu "):
-            if not play:
-                raise SessionError("Menu before title input")
-            menu = parse_menu(line, lines)
-            location = dict(run=run, name=play.name, frame=last_frame, step=used+1)
-            emit("menu", **location, **menu)
-            if args.interactive:
-                try:
-                    raw = input("> " if sys.stdin.isatty() and not OUTPUT_JSON else "").strip()
-                except EOFError:
-                    raw = ""
-                if not raw:
-                    if play.expect:
-                        raise SessionError("Player stopped before the expected ending")
-                    send(None)
-                    closed = True
-                    terminal = "awaiting-choice"
-                    continue
-                action = int(raw) if raw.isdecimal() else {"labels": [raw]}
-            elif used < len(play.actions):
-                action = play.actions[used]
-            elif args.guide or play.expect:
-                raise SessionError(f"Run {run} {play.name} exhausted {used} inputs before menu "
-                                   f"at scene {menu['scene']} line {menu['line']}, PC {menu['pc']}",
-                                   **location, menu=menu, prefix=coverage())
-            else:
-                send(None)
-                closed = True
-                terminal = "awaiting-choice"
-                continue
+    def scene_extra(self, scene_id):
+        name = self.names.get(scene_id)
+        return dict(sceneName=name) if name else {}
+
+    def checkpoint_cmd(self, cmd):
+        self.send(cmd)
+        ack = next(self.lines, None)
+        verb = cmd.split(" ", 1)[0]
+        if not ack or not ack.startswith(f"checkpoint {verb} "):
+            raise SessionError(f"Expected checkpoint acknowledgement for {verb!r}, got {ack!r}")
+        return fields(ack)
+
+    def save_file(self, target):
+        path = Path(target).resolve()
+        path.parent.mkdir(parents=True, exist_ok=True)
+        info = self.checkpoint_cmd(f"save-file {path}")
+        self.emit("checkpoint", action="save-file", path=str(target), **info)
+
+    def close(self):
+        if self.save_state:
+            self.save_file(self.save_state)
+        self.send(None)
+        self.closed = True
+
+    def frame(self, line):
+        value = fields(line)
+        if self.traced:
+            expected = self.cursor.next_frame
+            if expected is None:
+                expected = value["frame"] if self.load_state else 0
+            if value["frame"] != expected or "stack" not in value:
+                raise SessionError(f"Missing traced frame {expected}")
+            self.cursor.next_frame = expected + 1
+        if self.args.dispatch:
+            if "fetches" not in value or "dispatch" not in value:
+                raise SessionError(f"Missing dispatcher trace at frame {self.frames}")
+            self.fetches += value["fetches"]
+        self.frames += 1
+        self.cursor.last_frame = value["frame"]
+        changed = value["scene"] not in (0, 1) and value["scene"] != self.cursor.last_scene
+        if self.flow:
+            if changed:
+                self.emit("scene", frame=value["frame"], scene=value["scene"],
+                          **self.scene_extra(value["scene"]), line=value["line"])
+        elif self.args.trace or self.cursor.after_click or changed:
+            self.emit("frame", **value if self.args.trace else {k: v for k, v in value.items() if len(str(v)) < 16})
+        if value["scene"] not in (0, 1):
+            self.cursor.last_scene = value["scene"]
+        if value["state"] != 14:
+            self.cursor.after_click = False
+
+    def variable(self, line):
+        variable = fields(line)
+        if self.load_state and self.cursor.last_frame is None:
+            self.cursor.last_frame = variable["frame"]
+        key = f"{variable['bank']}:{variable['index']}"
+        previous = self.cursor.variables.get(key)
+        self.cursor.variables[key] = variable["value"]
+        if self.flow:
+            if previous is not None and previous != variable["value"]:
+                self.emit("variable", **variable, **self.scene_extra(variable["scene"]), previous=previous)
+        else:
+            self.emit("variable", **variable)
+
+    def title(self, line):
+        self.pending_title = dict(fields(line), buttons=line.split()[6:])
+        if self.flow:
             try:
-                index = choose(action, menu, used+1)
-            except SessionError as exc:
-                raise SessionError(f"Run {run} {play.name}, PC {menu['pc']}: {exc}",
-                                   **location, action=action, menu=menu, prefix=coverage()) from exc
-            if args.guide:
-                emit("guide", step=used+1, choice=action["choice"], index=index)
-            send(index)
-            used += 1
-            inputs += 1
-            after_click = True
-        elif line.startswith("achievement-request "):
-            if not play:
-                raise SessionError("Achievement request outside a playthrough")
-            event = fields(line)
-            requests.append(event["key"])
-            emit("achievement-request", **event)
-        elif line.startswith("choose "):
-            _, index, _, point = line.split()
-            emit("choose", index=int(index), at=point)
-        elif line.startswith("movie-"):
-            emit("movie", detail=line)
-        elif not line.startswith("title-click "):
-            raise SessionError(f"Unexpected event {line!r}")
-    if not closed or not terminal:
-        raise SessionError(f"Engine ended before the next menu or actionable title, last frame {last_frame}")
-    if args.dispatch and not fetches:
-        raise SessionError("No instructions observed at the dispatcher")
-    return dict(status=terminal, runs=run, inputs=inputs, lastFrame=last_frame, **coverage())
+                entries = list(story_entries(self.pending_title["buttons"]))
+                after_story = 3 in entries
+            except SessionError:
+                entries, after_story = [], False
+            self.emit("title", step=self.pending_title["step"], entries=entries,
+                 afterStory=after_story, orbs=self.cursor.variables.get("G:0"))
+        else:
+            self.emit("title", **self.pending_title)
+
+    def title_ready(self):
+        cur = self.cursor
+        if not self.pending_title or not self.pending_title.get("count") or (cur.last_frame is None and not self.load_state):
+            raise SessionError("Title is not actionable")
+        # Sparse output omits idle frames. The title event records the
+        # actual instant it became actionable after the input debounce.
+        if self.traced and cur.last_frame is not None and self.pending_title["step"] != cur.last_frame:
+            raise SessionError("Title does not match the current traced frame")
+        cur.last_frame = self.pending_title["step"]
+        if cur.play:
+            if self.until and cur.run == len(self.plays):
+                raise SessionError(f"Reached title before --until target {self.until}")
+            self.terminal = finish(cur.play, cur.used, cur.requests, cur.before, cur.variables, self.args.interactive)
+            self.emit("route", run=cur.run, name=cur.play.name, status=self.terminal, inputs=cur.used,
+                      requests=cur.requests, frame=self.pending_title["step"], expected=cur.play.expect)
+        if cur.run == len(self.plays):
+            if self.args.interactive and self.saved_stack:
+                return self.interactive_title()
+            self.close()
+            return
+        cur.play = self.plays[cur.run]
+        cur.run += 1
+        if not 1 <= cur.play.title <= self.pending_title["count"]:
+            raise SessionError(f"Title button {cur.play.title} is absent")
+        if (self.args.guide or cur.play.expect) and cur.play.title not in story_entries(self.pending_title["buttons"]):
+            raise SessionError("Requested story entry is absent from the live title",
+                               run=cur.run, name=cur.play.name, step=0, action=cur.play.title,
+                               title=self.pending_title, prefix=self.coverage())
+        self.pending_title = self.terminal = None
+        cur.used = 0
+        cur.requests = []
+        cur.before = cur.variables.copy()
+        self.emit("start", run=cur.run, name=cur.play.name, title=cur.play.title)
+        self.send(cur.play.title)
+
+    def prompt(self, line):
+        parts = line.split(" ", 5)
+        if len(parts) != 6 or not parts[5]:
+            raise SessionError("Missing live prompt")
+        info = dict(**fields(" ".join(parts[1:5])), text=parts[5])
+        if self.flow:
+            self.pending_prompt = info
+        else:
+            self.emit("prompt", **info)
+
+    def show_menu(self):
+        cur = self.cursor
+        menu = cur.menu
+        location = dict(run=cur.run, name=cur.play.name, frame=cur.last_frame, step=cur.used+1)
+        if self.flow:
+            kind = "dialog" if menu.get("dialog") else "panel" if menu.get("panel") else "menu"
+            extra = self.scene_extra(menu["scene"])
+            if cur.prompt_info:
+                extra["prompt"] = cur.prompt_info["text"]
+            self.emit("menu", **location, kind=kind, scene=menu["scene"], **extra,
+                      line=menu["line"], pc=menu["pc"], options=menu["options"])
+        else:
+            self.emit("menu", **location, **menu)
+        return location
+
+    def checkpoint(self, command):
+        if command == "save":
+            if not self.checkpoints_on:
+                raise SessionError("In-session checkpoints are disabled; pass --checkpoints")
+        elif not self.saved_stack:
+            raise SessionError(f"No active checkpoint to {command}")
+        info = self.checkpoint_cmd(command)
+        if command == "save":
+            self.saved_stack.append(deepcopy(self.cursor))
+        elif command == "restore":
+            self.cursor = deepcopy(self.saved_stack[-1])
+        else:
+            self.saved_stack.pop()
+        self.emit("checkpoint", action=command, **info)
+
+    def interactive_title(self):
+        while self.saved_stack:
+            try:
+                raw = input("title> " if sys.stdin.isatty() and not self.emit.json else "").strip()
+            except EOFError:
+                raw = ""
+            if not raw:
+                break
+            if raw == "restore":
+                self.checkpoint("restore")
+                self.pending_title = self.terminal = None
+                return self.interactive(self.show_menu())
+            if raw == "drop":
+                self.checkpoint("drop")
+            elif raw.startswith("save-file "):
+                self.save_file(Path(raw[10:].strip()))
+            else:
+                raise SessionError(f"At final title, expected restore, drop, save-file, or blank line; got {raw!r}")
+        self.close()
+
+    def interactive(self, location):
+        while True:
+            try:
+                raw = input("> " if sys.stdin.isatty() and not self.emit.json else "").strip()
+            except EOFError:
+                raw = ""
+            if not raw:
+                if self.cursor.play.expect:
+                    raise SessionError("Player stopped before the expected ending")
+                self.terminal = "awaiting-choice"
+                self.close()
+                return
+            if raw in ("save", "restore", "drop"):
+                self.checkpoint(raw)
+                if raw == "restore":
+                    location = self.show_menu()
+            elif raw.startswith("save-file "):
+                self.save_file(Path(raw[10:].strip()))
+            else:
+                timed = re.fullmatch(r"(\d+)@(\d+)", raw)
+                if timed:
+                    return self.pick(location, int(timed[1]), int(timed[2]))
+                return self.pick(location, int(raw) if raw.isdecimal() else {"labels": [raw]})
+
+    def menu(self, line):
+        cur = self.cursor
+        if not cur.play:
+            if self.load_state and cur.run < len(self.plays):
+                cur.play = self.plays[cur.run]
+                cur.run += 1
+                cur.used = 0
+                cur.requests = []
+                cur.before = cur.variables.copy()
+                self.emit("start", run=cur.run, name=cur.play.name, title=None, resumed=True)
+            else:
+                raise SessionError("Menu before title input")
+        cur.menu = parse_menu(line, self.lines)
+        cur.prompt_info, self.pending_prompt = self.pending_prompt, None
+        location = self.show_menu()
+        if self.args.interactive:
+            return self.interactive(location)
+        if cur.used < len(cur.play.actions):
+            action = cur.play.actions[cur.used]
+        elif (self.args.guide and not (self.until and cur.run == len(self.plays))) or cur.play.expect:
+            raise SessionError(f"Run {cur.run} {cur.play.name} exhausted {cur.used} inputs before menu "
+                               f"at scene {cur.menu['scene']} line {cur.menu['line']}, PC {cur.menu['pc']}",
+                               **location, menu=cur.menu, prefix=self.coverage())
+        else:
+            self.terminal = "awaiting-choice"
+            self.close()
+            return
+        self.pick(location, action)
+
+    def pick(self, location, action, timed_delay=None):
+        cur = self.cursor
+        menu = cur.menu
+        try:
+            index = choose(action, menu, cur.used+1)
+        except SessionError as exc:
+            raise SessionError(f"Run {cur.run} {cur.play.name}, PC {menu['pc']}: {exc}",
+                               **location, action=action, menu=menu, prefix=self.coverage()) from exc
+        if self.flow:
+            picked = dict(step=cur.used+1, index=index, text=menu["options"][index-1]["text"])
+            if isinstance(action, dict) and "choice" in action:
+                picked["choice"] = action["choice"]
+            if timed_delay is not None:
+                picked["returnAfter"] = timed_delay
+            self.emit("pick", **picked)
+        elif self.args.guide:
+            self.emit("guide", step=cur.used+1, choice=action["choice"], index=index)
+        self.send(f"{index}@{timed_delay}" if timed_delay is not None else index)
+        cur.used += 1
+        cur.inputs += 1
+        cur.after_click = True
+
+    def run(self):
+        for line in self.lines:
+            if self.closed:
+                if line == "awaiting choice" and self.terminal == "awaiting-choice":
+                    continue
+                raise SessionError(f"Unexpected event after session end {line!r}")
+            if line.startswith("scene-name "):
+                _, idx, name = line.split(" ", 2)
+                self.names[int(idx)] = name
+            elif line.startswith("frame="):
+                self.frame(line)
+            elif line.startswith("variable "):
+                self.variable(line)
+            elif line.startswith("title "):
+                self.title(line)
+            elif line == "title-ready":
+                self.title_ready()
+            elif line.startswith("prompt "):
+                self.prompt(line)
+            elif line.startswith("menu "):
+                self.menu(line)
+            elif line.startswith("achievement-request "):
+                if not self.cursor.play:
+                    raise SessionError("Achievement request outside a playthrough")
+                event = fields(line)
+                self.cursor.requests.append(event["key"])
+                self.emit("achievement-request", **event, **(self.scene_extra(event["scene"]) if self.flow else {}))
+            elif line.startswith("choose "):
+                if not self.flow:
+                    _, index, _, point = line.split()
+                    self.emit("choose", index=int(index), at=point)
+            elif line.startswith("movie-"):
+                self.emit("movie", detail=line)
+            elif line.startswith("return-"):
+                self.emit("return", detail=line)
+                if line.startswith("return-timeout"):
+                    if self.args.interactive and self.saved_stack:
+                        self.checkpoint("restore")
+                        location = self.show_menu()
+                        self.interactive(location)
+                    else:
+                        raise SessionError(f"Timed return failed: {line}")
+            elif not line.startswith("title-click "):
+                raise SessionError(f"Unexpected event {line!r}")
+        if not self.closed or not self.terminal:
+            raise SessionError(f"Engine ended before the next menu or actionable title, last frame {self.cursor.last_frame}")
+        if self.args.dispatch and not self.fetches:
+            raise SessionError("No instructions observed at the dispatcher")
+        return dict(status=self.terminal, runs=self.cursor.run, inputs=self.cursor.inputs,
+                    lastFrame=self.cursor.last_frame, **self.coverage())
 
 
-def media_result(stream, trace):
+def drive(stream, send, plays, args, emit=Emitter(), *, witnessed=False):
+    return Driver(stream, send, plays, args, emit, witnessed).run()
+
+
+def media_result(stream, trace, emit=Emitter()):
     events = []
     digest = sha256()
     frames = 0
@@ -535,29 +775,49 @@ def media_result(stream, trace):
     return dict(status="media-tested", events=events, decodedFrames=frames, frameSha256=digest.hexdigest())
 
 
-def launch(args):
+def launch(args, emit):
     reference = args.reference or (args.record_reference is not None and not args.compare)
     if (args.compare or reference) and sys.platform != "win32":
         raise SessionError("The native x86 reference requires Windows")
     root = args.game.resolve()
     check_assets(root)
     plays = read_plays(args)
-    # Send only the variable addresses to the observer. The desired value
-    # is private to this driver, and is checked only on return to the title.
+    witnessed = bool(args.record_reference or args.check_reference)
+    explicit_watch = list(args.watch)
+    watch = list(FLOW_WATCH) if (args.flow and not witnessed) else []
+    for key in explicit_watch:
+        if key not in watch:
+            watch.append(key)
+    assertion_watch = []
     for play in plays:
         for _, assertion in assertions(play):
-            if assertion and assertion[0] not in args.watch:
-                args.watch.append(assertion[0])
-    witnessed = bool(args.record_reference or args.check_reference)
+            if assertion and assertion[0] not in assertion_watch:
+                assertion_watch.append(assertion[0])
+            if assertion and assertion[0] not in watch:
+                watch.append(assertion[0])
     trace = args.compare or args.trace or args.dispatch or witnessed
-    prompt = args.interactive or args.prompt
+    prompt = args.interactive or args.prompt or args.flow
+    scene_names = bool(args.flow and not witnessed)
+    checkpoints = bool(args.checkpoints or (args.interactive and not reference and not args.compare and not witnessed))
+    args.checkpoints = checkpoints
     if args.record_reference and args.record_reference.exists():
         raise SessionError(f"Reference already exists: {args.record_reference}")
+    if args.load_state and not args.load_state.is_file():
+        raise SessionError(f"Snapshot does not exist: {args.load_state}")
+    if args.save_state and args.save_state.is_dir():
+        raise SessionError(f"Snapshot path is a directory: {args.save_state}")
     digests = bytearray()
     with ExitStack() as stack:
         if args.check_reference:
             source = stack.enter_context(args.check_reference.open("rb"))
-            epoch, count = reference_header(source, args.epoch, prompt, args.dispatch)
+            epoch, count, recorded_watch = reference_header(source, args.epoch, prompt, args.dispatch)
+            if recorded_watch is not None:
+                if explicit_watch and tuple(watch) != recorded_watch:
+                    raise SessionError(f"Reference watch list is {list(recorded_watch)}, requested {watch}")
+                missing = [key for key in assertion_watch if key not in recorded_watch]
+                if missing:
+                    raise SessionError(f"Expected assertions {missing} are absent from reference watch list {list(recorded_watch)}")
+                watch = list(recorded_watch)
         else:
             epoch = int(time.time()) if args.epoch is None else args.epoch
         if not 0 <= epoch <= 0xffffffff:
@@ -565,12 +825,14 @@ def launch(args):
         emit("clock", epoch=epoch)
         hosts = [stack.enter_context(engine(
             root, reference, trace, args.media_check, epoch=epoch,
-            prompt=prompt, watch=args.watch, instructions=args.instructions, dispatch=args.dispatch))]
+            prompt=prompt, watch=watch, instructions=args.instructions, dispatch=args.dispatch,
+            checkpoints=checkpoints, scene_names=scene_names, load_state=args.load_state))]
         stream = events(hosts[0])
         if args.compare:
             hosts.append(stack.enter_context(engine(
                 root, True, True, args.media_check, epoch=epoch,
-                prompt=prompt, watch=args.watch, instructions=args.instructions, dispatch=args.dispatch)))
+                prompt=prompt, watch=watch, instructions=args.instructions, dispatch=args.dispatch,
+                checkpoints=checkpoints, scene_names=scene_names)))
             stream = compare_events(stream, events(hosts[1]))
 
         # Compare requested fetches live, then remove them from the frame
@@ -601,15 +863,15 @@ def launch(args):
                     proc.stdin.flush()
 
         if args.media_check:
-            outcome = media_result(stream, args.trace)
+            outcome = media_result(stream, args.trace, emit)
             outcome["compared"] = args.compare
         else:
-            outcome = drive(stream, send, plays, args, witnessed=witnessed)
+            outcome = drive(stream, send, plays, args, emit, witnessed=witnessed)
     if args.instructions:
         outcome.update(instructionSource=source_name, instructionCount=fetch_count,
                        instructionSha256=fetch_digest.hexdigest())
     if args.record_reference:
-        write_reference(args.record_reference, epoch, prompt, digests, args.dispatch)
+        write_reference(args.record_reference, epoch, prompt, digests, args.dispatch, watch)
         outcome["recorded"] = str(args.record_reference)
     if args.check_reference:
         outcome.update(compared=True, comparison="recorded-x86")
@@ -617,16 +879,21 @@ def launch(args):
 
 
 def main():
-    global OUTPUT_JSON, SUMMARY
     parser = PlayerArguments(description=__doc__, fromfile_prefix_chars="@",
                              epilog="Read a sequence of runs with @tools/siglus/school.args")
     parser.add_argument("game", type=Path, help="Path to the local CLANNAD installation")
     parser.add_argument("choices", nargs="*", type=int, help="Numbered inputs, stopping at the next menu")
     parser.add_argument("--title", type=int, action="append", help="One-based button number per run (default 1)")
     parser.add_argument("--guide", action="append", help="Walkthrough target ID, repeat for consecutive runs")
+    parser.add_argument("--until", metavar="MENU_ID",
+                        help="Stop the final --guide run at this exact planned menu node (for mid-route --save-state snapshots)")
     parser.add_argument("--expect", action="append", help="Require a request or a change to BANK:INDEX=VALUE by title. Join multiple requirements with +")
-    parser.add_argument("--interactive", action="store_true", help="Read numbers or exact option text from stdin")
+    parser.add_argument("--interactive", action="store_true", help="Read numbers, exact option text, or save/restore/drop/save-file commands from stdin")
     parser.add_argument("--prompt", action="store_true", help="Include the last live message line before each menu")
+    parser.add_argument("--flow", action="store_true", help="Emit concise walkthrough audit events (scenes, prompts, menus, picks, variable changes, outcomes)")
+    parser.add_argument("--checkpoints", action="store_true", help="Enable in-session save/restore/drop checkpoints")
+    parser.add_argument("--save-state", type=Path, help="Save a reusable native snapshot at the session's final title or menu boundary")
+    parser.add_argument("--load-state", type=Path, help="Resume the native runner from a previously saved snapshot file")
     parser.add_argument("--summary", action="store_true", help="Hide frame, menu and click output during automated runs")
     parser.add_argument("--json", action="store_true", help="Emit UTF-8 JSON Lines")
     parser.add_argument("--instructions", type=instruction_range, metavar="SCENE:FROM-TO|banks",
@@ -651,10 +918,17 @@ def main():
         parser.error("--instructions requires a script session")
     if args.instructions=="banks" and not args.dispatch:
         parser.error("--instructions banks requires --dispatch")
-    if args.summary and (args.interactive or args.prompt or args.trace):
-        parser.error("--summary is incompatible with interactive, prompt or frame output")
-    SUMMARY = args.summary
-    OUTPUT_JSON = args.json
+    if args.summary and (args.interactive or args.prompt or args.trace or args.flow):
+        parser.error("--summary is incompatible with interactive, prompt, flow or frame output")
+    if args.flow and args.trace:
+        parser.error("--flow is incompatible with --trace")
+    if args.until and not args.guide:
+        parser.error("--until requires --guide")
+    if args.until and args.expect:
+        parser.error("--until stops at a mid-route menu and cannot be combined with --expect")
+    if (args.save_state or args.load_state) and (args.reference or args.compare or args.record_reference or args.check_reference or args.media_check):
+        parser.error("--save-state and --load-state are supported only in standalone native script runs")
+    emit = Emitter(json=args.json, summary=args.summary)
     for channel in (sys.stdout, sys.stderr):
         channel.reconfigure(encoding="utf-8")
     if args.interactive and not sys.stdin.isatty():
@@ -662,7 +936,7 @@ def main():
     if args.media_check and (args.dispatch or args.guide or args.choices or args.expect or args.title or args.interactive):
         parser.error("The isolated media check has no player input or script dispatch")
     try:
-        launch(args)
+        launch(args, emit)
     except (OSError, SessionError, subprocess.SubprocessError, ValueError) as error:
         if args.json:
             emit("error", message=str(error), **(error.details if isinstance(error, SessionError) else {}))

@@ -216,7 +216,7 @@ static void configure_watch(const char *input) {
     }
 }
 
-static void observe_variables(uint32_t step,uint32_t scene,uint32_t line,uint32_t pc) {
+static void observe_variables_at(uint32_t step,uint32_t scene,uint32_t line,uint32_t pc,int force) {
     for (size_t i=0;i<watches;++i) {
         Watch *w=watch+i;
         uint32_t bank=global32(0xbac418)+0xb8*w->bank;
@@ -224,12 +224,15 @@ static void observe_variables(uint32_t step,uint32_t scene,uint32_t line,uint32_
         if (w->index>=read32(bank+0xb0) || w->index>=(read32(bank+0xa8)-first)/4)
             protocol_error("Variable index outside the active bank");
         uint32_t value=read32(first+4*w->index);
-        if (!step || w->value!=value) {
+        if (force || w->value!=value) {
             printf("variable frame=%u scene=%u line=%u pc=%u bank=%c index=%u value=%d\n",
                    step,scene,line,pc,ids[w->bank],w->index,(int32_t)value);
             w->value=value;
         }
     }
+}
+static void observe_variables(uint32_t step,uint32_t scene,uint32_t line,uint32_t pc) {
+    observe_variables_at(step,scene,line,pc,!step);
 }
 
 static void trace_state(void) {
@@ -341,8 +344,19 @@ static int panel_unregistered(void) {
 }
 
 static uint32_t get_choice(Session *s, void *context) {
-    char command[64], *end;
+    char command[4096], *end;
     while (fgets(command, sizeof command, stdin)) {
+#ifdef SIGLUS_PERSISTENT_SNAPSHOT
+        if (!strncmp(command,"save-file ",10)) {
+            size_t len=strlen(command);
+            while (len && (command[len-1]=='\n' || command[len-1]=='\r')) command[--len]=0;
+            if (len<=10) protocol_error("Missing snapshot path");
+            save_state_file(command+10,s,context);
+            printf("checkpoint save-file depth=%u frame=%u\n",latest_point?latest_point->depth:0,s->step);
+            fflush(stdout);
+            continue;
+        }
+#endif
         if (s->checkpoints && (!strcmp(command,"save\n") || !strcmp(command,"restore\n") ||
                                !strcmp(command,"drop\n"))) {
             command[strlen(command)-1]=0;
@@ -650,3 +664,63 @@ static int observe_frame(Session *s, uint32_t step, uint32_t title, void *contex
     }
     return 1;
 }
+
+#ifdef SIGLUS_PERSISTENT_SNAPSHOT
+static int emit_restored_boundary(Session *s, void *context) {
+    uint32_t script=global32(0xbac45c), scene=read32(script+0x64);
+    uint32_t ip=read32(script+0x60), line=read32(script+0x68);
+    uint32_t pc=ip-read32(read32(script+0x54)+0x54*scene+8);
+    uint32_t run=read32(global32(0xbac458));
+    observe_variables_at(s->step,scene,line,pc,1);
+    if (s->title) {
+        uint32_t buttons=global32(0xbac4e8), first=read32(buttons+44), end=read32(buttons+48);
+        if (first==end) protocol_error("Restored title has no active buttons");
+        uint32_t count=(end-first)/4;
+        printf("title step=%u state=%u pc=%u active=%d count=%u",s->step,run,pc,(int32_t)read32(buttons),count);
+        for (uint32_t pos=first; pos<end; pos+=4) {
+            uint32_t p=read32(pos);
+            printf(" %d(%d,%d,%d,%d)",(int32_t)read32(p),(int32_t)read32(p+4),
+                   (int32_t)read32(p+8),(int32_t)read32(p+12),(int32_t)read32(p+16));
+        }
+        puts("\ntitle-ready");
+        s->first=first;
+        s->count=count;
+        return player_input(s,context);
+    }
+    if (s->dialog) {
+        uint32_t rows=story_dialog(0);
+        if (!rows) protocol_error("Restored story dialog is inactive");
+        printf("menu scene=%u line=%u pc=%u count=2 dialog=6",scene,line,pc);
+        for (uint32_t i=0;i<4;++i) {
+            uint32_t p=read32(rows+4*i);
+            printf(" control%u=%d(%d,%d,%d,%d)",i,(int32_t)read32(p),
+                   (int32_t)read32(p+4),(int32_t)read32(p+8),
+                   (int32_t)read32(p+12),(int32_t)read32(p+16));
+        }
+        puts("\noption 1 enabled=1 dialog-left\noption 2 enabled=1 dialog-right");
+        s->first=rows;
+        s->count=2;
+        return player_input(s,context);
+    }
+    if (s->prompt) prompt_line();
+    const ChoiceLayout *layout=layouts+s->panel;
+    uint32_t rows=s->panel ? panel_rows() : active_menu(context)+0x19a4;
+    uint32_t first=read32(rows), bytes=read32(rows+4)-first;
+    if (!bytes || bytes%layout->stride) protocol_error("Invalid restored choice row vector");
+    uint32_t n=bytes/layout->stride;
+    printf("menu scene=%u line=%u pc=%u count=%u%s\n",scene,line,pc,n,s->panel?" panel=1":"");
+    for (uint32_t i=0;i<n;++i) {
+        uint32_t row=first+layout->stride*i;
+        uint32_t enabled=read32(row+layout->enabled);
+        if (s->panel && (enabled==1)!=registered_button(row+layout->box-4))
+            protocol_error("Panel and registered controls disagree");
+        char label[2048];
+        option_text(row+layout->label,label,sizeof label);
+        if (strpbrk(label,"\r\n")) protocol_error("Multiline menu label");
+        printf("option %u enabled=%u %s\n",i+1,enabled,label);
+    }
+    s->first=first;
+    s->count=n;
+    return player_input(s,context);
+}
+#endif

@@ -1,7 +1,7 @@
 """Run the real menu, both first inputs and media lifecycle with local assets."""
 
 import argparse
-from contextlib import ExitStack, closing
+from contextlib import ExitStack
 import json
 import os
 from pathlib import Path
@@ -10,10 +10,19 @@ import sys
 import tempfile
 import unittest
 
-from probe import EXE, HERE, OUT, SessionError, check_assets, compare_events, engine, events, host_dir, native_host
+from probe import EXE, HERE, OUT, SessionError, check_assets, compare_events, engine, events, fields, host_dir, native_host
 
+EPOCH = 1797420000
 GAME = None
 COMPARE = []
+
+
+def menu(rows):
+    return next(fields(row) for row in rows if row.startswith("menu "))
+
+
+def end(rows):
+    return next(fields(row)["frame"] for row in reversed(rows) if row.startswith("frame="))
 
 
 class EngineTests(unittest.TestCase):
@@ -59,7 +68,6 @@ class EngineTests(unittest.TestCase):
     def test_changed_seed_rejected_on_first_frame(self):
         if not COMPARE:
             self.skipTest("Negative control needs the original reference")
-        from journal import EPOCH
         check_assets(GAME)
         with self.assertRaisesRegex(SessionError, rf"Frame 0 differs .*'rng': \[{EPOCH}, {EPOCH+1}\]"):
             with ExitStack() as stack:
@@ -71,62 +79,93 @@ class EngineTests(unittest.TestCase):
                     streams.append(events(host))
                 list(compare_events(*streams))
 
-    def test_nested_resource_checkpoints(self):
-        if not COMPARE:
-            self.skipTest("Rewind needs the original reference for independent confirmation")
-        from contextlib import closing
-        from journal import Journal, Session
+    def replay(self, commands, *, banks=False, checkpoints=True):
+        """Collect complete event sequences between successive input boundaries."""
         check_assets(GAME)
-        with tempfile.TemporaryDirectory(dir=OUT) as folder, closing(Journal(Path(folder)/"chain.db")) as db:
-            with Session(GAME, db, checkpoints=True) as session:
-                # The number of open resources changes at several stops.
-                for _ in range(6):
-                    session.checkpoint("save")
-                    session.advance(1)
-                self.assertEqual(session.created, 7)
-                self.assertEqual(db.db.execute("SELECT count(*) FROM schedules").fetchone(), (7,))
-                for length in reversed(range(6)):
-                    session.checkpoint("restore")
-                    self.assertEqual(session.path, b"\x01"*length)
-                    session.checkpoint("drop")
-                    session.advance(1)
-                self.assertEqual(session.created, 7)
-                self.assertEqual((session.frames,session.fetches), (747,2506876))
-                self.assertFalse(session.saved)
-                directory = os.environ.get("SIGLUS_CHECKPOINT_DIR")
-                if directory:
-                    for host in session.hosts:
-                        self.assertFalse(any(Path(directory).glob(f"siglus-{host.pid}-*.tmp")))
+        with ExitStack() as stack:
+            hosts = [stack.enter_context(engine(
+                GAME, ref, True, epoch=EPOCH, dispatch=True, census=True,
+                checkpoints=checkpoints, instructions="banks" if banks else None,
+            )) for ref in ([False, True] if COMPARE else [False])]
+            for host in hosts:
+                host.stdin.writelines(f"{cmd}\n" for cmd in commands)
+                host.stdin.close()
+            stream = events(hosts[0])
+            if COMPARE:
+                stream = compare_events(stream, events(hosts[1]))
+            stops, saved = [], []
+            frame = None
+            for cmd in [None, *commands]:
+                if cmd in ("save", "restore", "drop"):
+                    if cmd == "save":
+                        saved.append(frame)
+                    elif cmd == "restore":
+                        frame = saved[-1]
+                    else:
+                        saved.pop()
+                    self.assertEqual(next(stream), f"checkpoint {cmd} depth={len(saved)} frame={frame}")
+                    continue
+                rows = []
+                for row in stream:
+                    rows.append(row)
+                    if row.startswith("frame="):
+                        frame = fields(row)["frame"]
+                    elif row.startswith("menu "):
+                        for i in range(fields(row)["count"]):
+                            option = next(stream)
+                            self.assertTrue(option.startswith(f"option {i+1} enabled="))
+                            rows.append(option)
+                        break
+                    elif row == "title-ready":
+                        self.assertEqual(fields(rows[-2])["step"], frame)
+                        break
+                else:
+                    self.fail(f"Missing input boundary after {cmd}")
+                stops.append(rows)
+            self.assertFalse(saved)
+            self.assertEqual(list(stream), [] if rows[-1] == "title-ready" else ["awaiting choice"])
+            directory = os.environ.get("SIGLUS_CHECKPOINT_DIR")
+            if directory:
+                for host in hosts:
+                    self.assertFalse(any(Path(directory).glob(f"siglus-{host.pid}-*.tmp")))
+            return stops
+
+    def test_nested_resource_checkpoints(self):
+        stops = self.replay(["save", 1]*6 + ["restore", "drop", 1]*6)
+        self.assertEqual(stops[7:], stops[6:0:-1])
+        frames = [fields(row) for stop in stops for row in stop if row.startswith("frame=")]
+        self.assertEqual((len(frames), sum(f["fetches"] for f in frames)), (747, 2506876))
+        for stop in stops:
+            schedules = [fields(row)["frame"] for row in stop if row.startswith("schedule ")]
+            self.assertEqual(schedules, [fields(row)["frame"] for row in stop if row.startswith("frame=")])
+
+    def test_checkpoint_aba_rewind(self):
+        _, _, first, second, repeated = self.replay([1, "save", 1, "restore", 2, "restore", 1, "drop"])
+        self.assertNotEqual(first, second)
+        self.assertEqual(first, repeated)
 
     def test_direct_bank_access_survives_rewind(self):
-        if not COMPARE:
-            self.skipTest("Bank evidence needs both live hosts")
-        from contextlib import closing
-        from journal import Journal, Session
-        check_assets(GAME)
-        seen = {}
-        def record(path, info):
-            if path in seen:
-                self.assertEqual(info, seen[path])
-            seen[path] = info
-
-        with tempfile.TemporaryDirectory(dir=OUT) as folder, closing(Journal(Path(folder)/"banks.db")) as db:
-            with Session(GAME, db, checkpoints=True, inspection=("banks", record)) as session:
-                session.advance(1)
-                session.checkpoint("save")
-                for action in (2, 1, 2):
-                    session.checkpoint("restore")
-                    interval = session.advance(action)
-                    observed = seen[bytes([1, action])]
-                    self.assertEqual(observed["digest"], interval["digest"])
-                    accesses = observed["accesses"]
-                    self.assertTrue(all(0<row[6]<interval["fetches"] for row in accesses))
-                    self.assertTrue(all(a[6]<b[6] for a,b in zip(accesses, accesses[1:])))
-                    first = next(row for row in accesses if row[1:4]==[17,697,90107])
-                    self.assertEqual(first[7:], ["F",1089,0,action-1,90120,action-1])
-                    read = next(row for row in accesses if row[1:4]==[17,701,90154])
-                    self.assertEqual(read[7:], ["F",1089,action-1,action-1,90155])
-                session.checkpoint("drop")
+        stops = self.replay([1, "save", "restore", 2, "restore", 1, "restore", 2, "drop"], banks=True)
+        self.assertEqual(stops[2], stops[4])
+        for action, rows in zip((2, 1, 2), stops[2:]):
+            fetches = sum(fields(row)["fetches"] for row in rows if row.startswith("frame="))
+            accesses = [fields(row) for row in rows if row.startswith("instruction ")]
+            previous = 0
+            for item in accesses:
+                self.assertLess(previous, item["ordinal"])
+                previous = item["ordinal"]
+                self.assertIn(item["opcode"], (5, 32))
+                write = item["opcode"] == 32
+                self.assertEqual(item["next"], item["pc"] + (13 if write else 1))
+                self.assertEqual("argument" in item, write)
+                if not write:
+                    self.assertEqual(item["before"], item["after"])
+            self.assertLess(previous, fetches)
+            for line, pc, before in [(697, 90107, 0), (701, 90154, action-1)]:
+                item = next(a for a in accesses if (a["scene"], a["line"], a["pc"]) == (17, line, pc))
+                self.assertEqual((item["bank"], item["index"], item["before"], item["after"]),
+                                 ("F", 1089, before, action-1))
+                self.assertEqual(item.get("argument"), action-1 if line == 697 else None)
 
     @unittest.skipUnless(sys.platform=="win32", "Requires Windows file mappings")
     def test_missing_checkpoint_directory_is_fatal(self):
@@ -143,28 +182,18 @@ class EngineTests(unittest.TestCase):
                             list(events(host))
 
     def test_panel_reentry(self):
-        if not COMPARE:
-            self.skipTest("Re-entry needs the original reference for independent confirmation")
-        from contextlib import closing
-        from journal import Journal, Session
         path = bytes.fromhex("01020102010202010102020101010201020101010201010201010201010201020101020101020201020202010201010201010101010101010202020101")
-        check_assets(GAME)
-        with tempfile.TemporaryDirectory(dir=OUT) as folder, closing(Journal(Path(folder)/"panel.db")) as db:
-            with Session(GAME, db, checkpoints=True) as session:
-                first = session.replay(path)
-                self.assertEqual(first["end"], 3955)
-                self.assertEqual(first["stop"]["panel"], 1)
-                session.checkpoint("save")
-                for frame in (3961, 3967):
-                    same = session.advance(1)
-                    self.assertEqual(same["end"], frame)
-                    self.assertEqual(same["stop"], first["stop"])
-                    positions = [s[1] for s in same["sites"] if s[0]==37 and s[3]==1]
-                    self.assertEqual(positions[-3:], [95, 83, 84])
-                self.assertEqual(session.advance(2)["stop"]["line"], 1344)
-                session.checkpoint("restore")
-                session.checkpoint("drop")
-                self.assertEqual(session.advance(3)["end"], 4042)
+        stops = self.replay([*path, "save", 1, 1, 2, "restore", "drop", 3])
+        first, *reentries, exit_menu, alternate = stops[-5:]
+        self.assertEqual(end(first), 3955)
+        self.assertEqual(menu(first)["panel"], 1)
+        for rows, frame in zip(reentries, (3961, 3967)):
+            self.assertEqual(end(rows), frame)
+            self.assertEqual(menu(rows), menu(first))
+            sites = [row.split() for row in rows if row.startswith("site ")]
+            self.assertEqual([int(r[2]) for r in sites if r[1] == "37" and r[4] == "1"][-3:], [95, 83, 84])
+        self.assertEqual(menu(exit_menu)["line"], 1344)
+        self.assertEqual(end(alternate), 4042)
 
     def test_two_live_choices(self):
         with tempfile.TemporaryDirectory(dir=OUT) as folder:
@@ -211,40 +240,24 @@ class EngineTests(unittest.TestCase):
         self.assertEqual(error["prefix"]["tracedFrames"], 176 if COMPARE else 0)
 
     def test_system_return_then_reentry(self):
-        if not COMPARE:
-            self.skipTest("Timed returns require a live reference to make the initial recording")
-        check_assets(GAME)
         # Releasing fast-forward on the second path enters the voice decoder.
         for path, delay in (("0101", 38), ("010101", 12), ("010201", 15)):
             with self.subTest(path=path, delay=delay):
-                self.check_system_return(path, delay)
-
-    def check_system_return(self, path, delay):
-        from journal import Journal, Session, check_receipts
-        from timed import schedule
-        buttons, returns = schedule(dict(buttons=path, returns=[[len(path)//2-1, delay]]))
-        prefix, action, entry = buttons[:-2], buttons[-2], buttons[-1]
-        with tempfile.TemporaryDirectory(dir=OUT) as directory:
-            file = Path(directory)/"timed.db"
-            for rewind, native in [(True, False), (False, False), (True, True)]:
-                with closing(Journal(file, readonly=native, returns=returns)) as journal:
-                    with Session(GAME, journal, checkpoints=rewind) as session:
-                        for button in prefix:
-                            session.advance(button)
-                        if rewind:
-                            session.checkpoint("save")
-                            session.advance(action)
-                            session.checkpoint("restore")
-                            session.checkpoint("drop")
-                        returned = session.advance(action)
-                        self.assertEqual(returned["stop"]["kind"], "title")
-                        self.assertEqual([e["stage"] for e in returned["return_events"]],
-                                         ["return-input", "return-menu", "return-confirm", "return-title"])
-                        next_stop = session.advance(entry)["stop"]
-                        self.assertEqual((next_stop["kind"], next_stop["scene"], next_stop["line"]),
-                                         ("menu", 17, 697))
-                    check_receipts(journal.db, verify_lengths=True)
-                    self.assertEqual(session.created, len(buttons)+1 if rewind and not native else 0)
+                *prefix, button, entry = bytes.fromhex(path)
+                timed = f"{button}@{delay}"
+                stops = self.replay([*prefix, "save", timed, "restore", "drop", timed, entry])
+                before, first, returned, reentry = stops[-4:]
+                self.assertEqual(first, returned)
+                self.assertEqual(returned[-1], "title-ready")
+                stages = [row for row in returned if row.startswith("return-")]
+                self.assertEqual([row.split()[0] for row in stages],
+                                 ["return-input", "return-menu", "return-confirm", "return-title"])
+                frames = [fields(row)["frame"] for row in stages]
+                self.assertEqual(frames[0], end(before) + delay)
+                self.assertTrue(all(a < b for a, b in zip(frames, frames[1:])))
+                self.assertEqual((menu(reentry)["scene"], menu(reentry)["line"]), (17, 697))
+                clean = self.replay([*prefix, timed, entry], checkpoints=False)
+                self.assertEqual(clean[-2:], [returned, reentry])
 
     def test_media(self):
         result = self.launch(*COMPARE, "--media-check")
@@ -265,6 +278,37 @@ class EngineTests(unittest.TestCase):
                                     "checkpoint restore depth=1 frame=0", *playback,
                                     "checkpoint restore depth=1 frame=0", *playback,
                                     "checkpoint drop depth=0 frame=0"])
+
+    def test_persistent_native_snapshot_matches_continuous_run_and_rejects_corruption(self):
+        check_assets(GAME)
+        with tempfile.TemporaryDirectory(dir=OUT) as directory:
+            snap = Path(directory) / "menu2.sigsnap"
+            # Continuous run across two menus with fixed epoch and dispatch tracing.
+            full = self.launch("--epoch", "1797420000", "--dispatch", "1", "2")
+            self.assertEqual(full[-1]["status"], "awaiting-choice")
+            self.assertEqual(full[-1]["inputs"], 2)
+            # Save a persistent disk snapshot at the first menu, exit, then resume in a fresh process.
+            saved = self.launch("--epoch", "1797420000", "--save-state", str(snap))
+            self.assertEqual(saved[-1]["status"], "awaiting-choice")
+            self.assertTrue(snap.is_file() and snap.stat().st_size > 1024)
+            resumed = self.launch("--load-state", str(snap), "--dispatch", "1", "2")
+            self.assertEqual(resumed[-1]["status"], "awaiting-choice")
+            self.assertEqual(resumed[-1]["lastFrame"], full[-1]["lastFrame"])
+            # Compare every traced frame after the saved boundary bit-for-bit.
+            saved_frame = saved[-1]["lastFrame"]
+            full_tail = [row for row in full if row.get("event") == "frame" and row["frame"] > saved_frame]
+            resumed_tail = [row for row in resumed if row.get("event") == "frame"]
+            self.assertTrue(full_tail)
+            self.assertEqual(resumed_tail, full_tail)
+            # Negative control: corrupting a single byte in the snapshot must fail integrity check.
+            corrupt = bytearray(snap.read_bytes())
+            corrupt[len(corrupt) // 2] ^= 0xff
+            snap.write_bytes(corrupt)
+            bad = subprocess.run(
+                [sys.executable, "-B", HERE / "probe.py", GAME, "--load-state", str(snap), "--json"],
+                capture_output=True, text=True, encoding="utf-8",
+            )
+            self.assertNotEqual(bad.returncode, 0)
 
 
 if __name__ == "__main__":

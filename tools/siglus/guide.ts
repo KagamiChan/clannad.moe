@@ -39,12 +39,13 @@ const checked = new Set<string>()
 let school: Record<string, string> = {}
 let orbCount = 0
 
-function actions(course: string, statuses?: string[]) {
+function actions(course: string, until?: string) {
   const current: Record<string, string> = {}
   const choices: string[] = []
   const waypoints = course.split('+')
   const targets = waypoints.filter(id => !model.get(id)?.pick || data.targets.some(t => t.id === id))
   if (!targets.length || targets.at(-1) !== waypoints.at(-1)) throw new Error('Missing goal in ' + course)
+  let stopped = false
   let cursor = 0
   const after = planner.sectionOf(targets[0]) === planner.sectionOf(data.roots.after)
   for (const [i, target] of targets.entries()) {
@@ -63,15 +64,16 @@ function actions(course: string, statuses?: string[]) {
         ? { ...t, routes: (t.routes ?? [[]]).map(route => [...route, ...required]) } : t),
     }) : planner
     const part = player.plan(target, progress, { start: targets[i - 1], current, school })
-    statuses?.push(part.status)
     if (!part.path.length || required.some(gate => !part.choices.some(c => {
       const pick = model.get(c.choice)?.pick
       return pick && pick[0] === gate.key && pick[1] === gate.accepts[0]
     }))) {
       throw new Error(`No walkthrough for ${target} (${part.status}) ${JSON.stringify(part.missing)}`)
     }
+    const cut = until ? part.choices.findIndex(step => step.menu === until) : -1
+    const stopIdx = cut >= 0 ? part.path.indexOf(until!) : -1
     // A waypoint is also the start of the next segment. Count it only once.
-    const path = i + 1 === targets.length ? part.path : part.path.slice(0, -1)
+    const path = stopIdx >= 0 ? part.path.slice(0, stopIdx) : i + 1 === targets.length ? part.path : part.path.slice(0, -1)
     for (const id of path) {
       const node = model.get(id)!
       if (node.seen) current[id] = id
@@ -82,7 +84,8 @@ function actions(course: string, statuses?: string[]) {
       }
       if (data.targets.some(t => t.id === id && t.kind === 'ending')) checked.add(id)
     }
-    for (const step of part.choices) {
+    const planned = cut >= 0 ? part.choices.slice(0, cut) : part.choices
+    for (const step of planned) {
       // The companion displays a menu exit when there is no separate
       // card. A menu title is never a player-facing button label.
       if (step.menu !== step.choice) {
@@ -93,9 +96,14 @@ function actions(course: string, statuses?: string[]) {
         choices.push(...ids)
       }
     }
+    if (cut >= 0) {
+      stopped = true
+      break
+    }
   }
+  if (until && !stopped) throw new Error(`Stop target ${until} is not a planned menu on ${course}`)
   if (!after) school = current
-  if (!choices.length) throw new Error('No player actions for ' + course)
+  if (!until && !choices.length) throw new Error('No player actions for ' + course)
   return choices.map(choice => {
     const labels = options.get(choice) ?? new Set<string>()
     const node = nodes.get(choice)
@@ -105,85 +113,16 @@ function actions(course: string, statuses?: string[]) {
   })
 }
 
-function campaign(runs: string[], finalStatuses?: string[]) {
-  checked.clear()
-  school = {}
-  orbCount = 0
-  return runs.map((course, i) => actions(course, i + 1 === runs.length ? finalStatuses : undefined))
-}
-
-// Try the same explicit player constraint accepted by --guide. The
-// original planner chooses every preceding and subsequent answer. Only
-// an exact planned choice ID is a candidate for a new execution.
-function choiceRequests(prefix: string[], ids: string[]) {
-  const initial = campaign(prefix)
-  const progress = [...checked]
-  const previousSchool = school
-  const orbs = orbCount
-  const after = planner.sectionOf(data.roots.after)
-  const results = ids.map(choice => {
-    const node = model.get(choice)
-    if (!node?.pick) return { choice, error: 'No planner pick for this guide ID' }
-    const section = planner.sectionOf(choice)
-    const targets = data.targets.filter(t => (planner.sectionOf(t.id) === after) === (section === after))
-    targets.sort((a, b) => Number(planner.sectionOf(b.id) === section) -
-                           Number(planner.sectionOf(a.id) === section))
-    const rejected: Record<string, string> = {}
-    for (const target of targets) {
-      checked.clear()
-      for (const item of progress) checked.add(item)
-      school = previousSchool
-      orbCount = orbs
-      const name = target.id === choice ? choice : choice + '+' + target.id
-      const statuses: string[] = []
-      try {
-        const picks = actions(name, statuses)
-        if (picks.some(p => p.choice === choice)) {
-          return { choice, name, actions: picks, statuses, after: section === after }
-        }
-        rejected[target.id] = 'The requested ID did not occur'
-      } catch (error) {
-        if (!(error instanceof Error) || !error.message.startsWith('No walkthrough for ')) throw error
-        rejected[target.id] = String(error)
-      }
-    }
-    return { choice, error: 'No matching plan for the tested endpoints', rejected }
-  })
-  return { initial, results }
-}
-
 const args = process.argv.slice(2)
 if (args[0] === '--targets') {
   console.log(JSON.stringify(data.targets.map(({ id, kind }) => ({ id, kind }))))
-} else if (args[0] === '--catalog') {
-  const after = planner.sectionOf(data.roots.after)
-  // Expected outcomes and menu bindings are for the checker only.
-  console.log(JSON.stringify({
-    targets: data.targets.map(({ id, kind, eventKey }) => ({
-      id, kind, eventKey, after: planner.sectionOf(id) === after, award: model.get(id)?.award,
-    })),
-    scenes: data.nodes.filter(n => n.sideTarget).map(({ id }) => ({
-      id, kind: 'scene', after: planner.sectionOf(id) === after,
-    })),
-    menus: menus.filter(m => m.role === 'live-choice').map(m => ({
-      parent: m.parentId, id: m.scriptMenuId,
-      variants: [m.choices, ...(m.variants ?? []).map(v => v.choices)]
-        .map(items => items.map(c => ({ node: c.nodeId, text: c.text }))),
-    })),
-  }))
-} else if (args[0] === '--choices') {
-  const request: { prefix: string[], ids: string[] } = JSON.parse(readFileSync(0, 'utf8'))
-  console.log(JSON.stringify(choiceRequests(request.prefix, request.ids)))
-} else if (args[0] === '--batch') {
-  const plans: string[][] = JSON.parse(readFileSync(0, 'utf8'))
-  console.log(JSON.stringify(plans.map(runs => {
-    try {
-      const statuses: string[] = []
-      return { actions: campaign(runs, statuses), statuses }
-    } catch (error) {
-      return { error: String(error) }
-    }
-  })))
 } else {
-  console.log(JSON.stringify(campaign(args)))
+  let until: string | undefined
+  let courses = args
+  if (args[0] === '--until') {
+    if (args.length < 3) throw new Error('Usage: guide.ts --until MENU_ID COURSE...')
+    until = args[1]
+    courses = args.slice(2)
+  }
+  console.log(JSON.stringify(courses.map((course, i) => actions(course, i + 1 === courses.length ? until : undefined))))
 }

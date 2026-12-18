@@ -10,7 +10,7 @@ Overview of the active components in `clannad-visual-guidebook`. For coding conv
 | `data/` | Canonical guidebook graph data (`sections/`, `menus.json`, locale strings, `manifest.json`) and read-only provenance records (`data/provenance/`). |
 | `formal/` | Lean 4.16.0 compiler, game VM semantics, kernel proofs, and guidebook verifier. |
 | `scripts/` | Data validation, Steam wording alignment, browser/HTTP/chart/save checks. |
-| `tools/` | Offline Python exploration scripts (`quotient_explorer.py`, `symbolic_reachability.py`). |
+| `tools/` | Offline Python exploration scripts (`quotient_explorer.py`, `symbolic_reachability.py`) and the headless CLANNAD walkthrough runner under `tools/siglus/` (cross-platform native runner + Windows x86 original-engine harness). |
 | `guidebook/` | Read-only archive of the original 2008 static HTML guidebook. |
 | `docs/` | Durable reference documentation (`architecture.md`, `save-reading.md`, `steam-script-audit.md`) and read-only historical archive (`docs/archive/`). |
 

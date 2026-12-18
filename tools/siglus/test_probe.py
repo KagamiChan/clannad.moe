@@ -1,6 +1,6 @@
 """Protocol tests, independent of the executable. Use --compare for engine tests."""
 
-from contextlib import redirect_stdout
+from contextlib import contextmanager, redirect_stdout
 import json
 from unittest.mock import patch
 from pathlib import Path
@@ -9,8 +9,9 @@ from tempfile import TemporaryDirectory
 from types import SimpleNamespace
 import unittest
 
+import probe
 from probe import (
-    Play, SessionError, PlayerArguments, compare_events, drive, engine, media_result, read_plays,
+    Play, SessionError, PlayerArguments, compare_events, drive, Emitter, media_result, read_plays,
     check_events, record_events, reference_header, write_reference, host_dir, OUT,
 )
 
@@ -43,17 +44,6 @@ class PlayerTests(unittest.TestCase):
             with patch.dict("os.environ", SIGLUS_BUILD=value), self.assertRaises(SessionError):
                 host_dir()
 
-    def test_bounded_driver_rejects_a_host_without_a_job_acknowledgement(self):
-        with patch.dict("os.environ", SIGLUS_BATCH_JOB="example"), patch("pathlib.Path.is_file", return_value=True), \
-                patch("probe.subprocess.Popen") as launch:
-            worker = launch.return_value.__enter__.return_value
-            worker.stdout = StringIO("local statics initialized\n")
-            worker.poll.return_value = None
-            with self.assertRaisesRegex(SessionError, "memory limit"):
-                with engine(Path("."), False, False, epoch=1):
-                    self.fail("Ungoverned host reached the driver")
-            worker.kill.assert_called_once()
-
     def replay(self, lines, plays=(FULL,), guide=True):
         sent = []
         args = SimpleNamespace(guide=guide, compare=False, dispatch=False, trace=False, interactive=False)
@@ -71,8 +61,8 @@ class PlayerTests(unittest.TestCase):
     def test_summary_retains_outcomes_without_menu_text(self):
         output = StringIO()
         args = SimpleNamespace(guide=True, compare=False, dispatch=False, trace=False, interactive=False)
-        with patch("probe.SUMMARY", True), patch("probe.OUTPUT_JSON", True), redirect_stdout(output):
-            result = drive(iter(START+MENU+END), lambda _: None, [FULL], args)
+        with redirect_stdout(output):
+            result = drive(iter(START+MENU+END), lambda _: None, [FULL], args, Emitter(json=True, summary=True))
         self.assertEqual(result["status"], "verified")
         self.assertEqual(result["inputs"], 1)
         self.assertNotIn("First", output.getvalue())
@@ -138,8 +128,8 @@ class PlayerTests(unittest.TestCase):
         output = StringIO()
         args = SimpleNamespace(guide=True, compare=False, dispatch=False, trace=False, interactive=False)
         sent = []
-        with patch("probe.OUTPUT_JSON", True), redirect_stdout(output):
-            drive(iter(START+[prompt]+MENU+END), sent.append, [FULL], args)
+        with redirect_stdout(output):
+            drive(iter(START+[prompt]+MENU+END), sent.append, [FULL], args, Emitter(json=True))
         observed = [json.loads(s) for s in output.getvalue().splitlines()]
         item = next(row for row in observed if row["event"] == "prompt")
         self.assertEqual(item["text"], "Words with spaces and a=b")
@@ -149,8 +139,8 @@ class PlayerTests(unittest.TestCase):
     def test_json_lines(self):
         output = StringIO()
         args = SimpleNamespace(guide=True, compare=False, dispatch=False, trace=False, interactive=False)
-        with patch("probe.OUTPUT_JSON", True), redirect_stdout(output):
-            drive(iter(START+MENU+END), lambda _: None, [FULL], args)
+        with redirect_stdout(output):
+            drive(iter(START+MENU+END), lambda _: None, [FULL], args, Emitter(json=True))
         events = [json.loads(row) for row in output.getvalue().splitlines()]
         self.assertEqual([e["event"] for e in events if e["event"] in ("menu", "guide", "route")],
                          ["menu", "guide", "route"])
@@ -306,18 +296,37 @@ class ReferenceTests(unittest.TestCase):
             data = file.read_bytes()
         self.assertNotIn(b"Unique label", data)
         source = BytesIO(data)
-        self.assertEqual(reference_header(source, None, False), (123, 3))
+        self.assertEqual(reference_header(source, None, False), (123, 3, ()))
         self.assertEqual(list(check_events(self.rows, source, 3)), self.rows)
         for epoch, prompt in ((124, False), (None, True)):
             with self.assertRaises(SessionError):
                 reference_header(BytesIO(data), epoch, prompt)
+
+    def test_watch_list_round_trips_and_v1_references_remain_readable(self):
+        with TemporaryDirectory() as root:
+            file = Path(root) / "watched.sigref"
+            write_reference(file, 123, False, self.digests, dispatch=True, watch=("F:613", "G:35"))
+            data = file.read_bytes()
+        source = BytesIO(data)
+        self.assertEqual(reference_header(source, None, False, True), (123, 3, ("F:613", "G:35")))
+        self.assertEqual(list(check_events(self.rows, source, 3)), self.rows)
+        # Legacy SL6751v1 files without embedded watch metadata still validate.
+        import struct
+        v1 = struct.pack("<8sIBI", b"SL6751v1", 123, 2, 3) + bytes(self.digests)
+        v1_source = BytesIO(v1)
+        self.assertEqual(reference_header(v1_source, None, False, True), (123, 3, None))
+        self.assertEqual(list(check_events(self.rows, v1_source, 3)), self.rows)
+        # Corrupt or invalid watch entries are rejected.
+        bad = struct.pack("<8sIBIH", b"SL6751v2", 123, 0, 3, 5) + b"BAD:!" + bytes(self.digests)
+        with self.assertRaisesRegex(SessionError, "watch list"):
+            reference_header(BytesIO(bad), None, False)
 
     def test_dispatch_witness_requires_the_same_fetch_coverage(self):
         with TemporaryDirectory() as root:
             file = Path(root) / "session.sigref"
             write_reference(file, 123, False, self.digests, dispatch=True)
             data = file.read_bytes()
-        self.assertEqual(reference_header(BytesIO(data), None, False, True), (123, len(self.rows)))
+        self.assertEqual(reference_header(BytesIO(data), None, False, True), (123, len(self.rows), ()))
         with self.assertRaisesRegex(SessionError, "dispatch"):
             reference_header(BytesIO(data), None, False)
 
@@ -336,6 +345,247 @@ class ReferenceTests(unittest.TestCase):
         for data in (b"", bytes(32)):
             with self.assertRaises(SessionError):
                 reference_header(BytesIO(data), None, False)
+
+
+class FlowAndSnapshotTests(unittest.TestCase):
+    def test_flow_mode_emits_concise_audit_events_with_scene_names_and_variable_diffs(self):
+        stream = [
+            "scene-name 15 _system_title",
+            "scene-name 23 seen0414",
+            "scene-name 16 seen0415",
+            "variable frame=0 scene=15 line=1 pc=0 bank=G index=0 value=0",
+            "frame=0 scene=15 line=1 pc=0 calls=1 state=1 ctrl=1 wipe=-1",
+            "title step=1 state=1 pc=0 active=-1 count=1 0(896,410,1120,456)",
+            "title-ready",
+            "frame=2 scene=23 line=10 pc=5 calls=1 state=1 ctrl=1 wipe=-1",
+            "frame=3 scene=23 line=12 pc=8 calls=1 state=1 ctrl=1 wipe=-1",
+            "prompt scene=23 line=53 messageScene=23 serial=100 What should I do?",
+            *MENU,
+            "choose 1 at 100,200",
+            "frame=4 scene=16 line=1 pc=0 calls=1 state=1 ctrl=1 wipe=-1",
+            "variable frame=5 scene=16 line=4 pc=3 bank=G index=0 value=1",
+            *END,
+        ]
+        output = StringIO()
+        sent = []
+        args = SimpleNamespace(guide=True, compare=False, dispatch=False, trace=False,
+                               interactive=False, flow=True)
+        with redirect_stdout(output):
+            result = drive(iter(stream), sent.append, [FULL], args, Emitter(json=True))
+        self.assertEqual(result["status"], "verified")
+        self.assertEqual(sent, [1, 1, None])
+        rows = [json.loads(row) for row in output.getvalue().splitlines()]
+        kinds = [r["event"] for r in rows]
+        self.assertNotIn("frame", kinds)
+        self.assertNotIn("choose", kinds)
+        self.assertNotIn("prompt", kinds)
+        menus = [r for r in rows if r["event"] == "menu"]
+        self.assertEqual(len(menus), 1)
+        self.assertEqual(menus[0]["sceneName"], "seen0414")
+        self.assertEqual(menus[0]["prompt"], "What should I do?")
+        picks = [r for r in rows if r["event"] == "pick"]
+        self.assertEqual(picks[0], dict(event="pick", step=1, index=1, text="First", choice="example"))
+        changes = [r for r in rows if r["event"] == "variable"]
+        self.assertEqual(len(changes), 1)
+        self.assertEqual((changes[0]["previous"], changes[0]["value"], changes[0]["sceneName"]), (0, 1, "seen0415"))
+        scenes = [r["sceneName"] for r in rows if r["event"] == "scene"]
+        self.assertEqual(scenes, ["_system_title", "seen0414", "seen0415", "_system_title"])
+
+    def test_interactive_save_restore_drop_and_negative_controls(self):
+        stream = [
+            *START,
+            *MENU,
+            "checkpoint save depth=1 frame=1",
+            "achievement-request scene=16 line=5 pc=9 key=ach_branch_a",
+            "menu scene=24 line=99 pc=12 count=2",
+            "option 1 enabled=1 BranchA1",
+            "option 2 enabled=1 BranchA2",
+            "checkpoint restore depth=1 frame=1",
+            "checkpoint drop depth=0 frame=1",
+            *END,
+        ]
+        sent = []
+        output = StringIO()
+        args = SimpleNamespace(guide=False, compare=False, dispatch=False, trace=False,
+                               interactive=True, flow=True, checkpoints=True)
+        with patch("builtins.input", side_effect=["save", "1", "restore", "drop", "2"]), \
+                redirect_stdout(output):
+            result = drive(iter(stream), sent.append, [Play("manual", [], expect="ach_example")], args, Emitter(json=True))
+        self.assertEqual(result["status"], "verified")
+        self.assertEqual(sent, [1, "save", 1, "restore", "drop", 2, None])
+        routes = [json.loads(r) for r in output.getvalue().splitlines() if '"event": "route"' in r]
+        self.assertEqual(routes[0]["requests"], ["ach_example"])
+        # Restore without an active checkpoint must fail.
+        args_bad = SimpleNamespace(guide=False, compare=False, dispatch=False, trace=False,
+                                   interactive=True, checkpoints=True)
+        with patch("builtins.input", side_effect=["restore"]), redirect_stdout(StringIO()), \
+                self.assertRaisesRegex(SessionError, "No active checkpoint"):
+            drive(iter(START + MENU), lambda _: None, [Play("manual", [])], args_bad)
+
+    def test_trace_rewinds_frame_position_but_counts_both_branches(self):
+        args = SimpleNamespace(guide=False, compare=False, dispatch=False, trace=True,
+                               interactive=True, checkpoints=True)
+        frame = START[0] + " stack=abcd"
+        prefix = [frame, START[1].replace("step=1", "step=0"), "title-ready", *MENU,
+                  "checkpoint save depth=1 frame=0", frame.replace("frame=0", "frame=1"), *MENU,
+                  "checkpoint restore depth=1 frame=0", "checkpoint drop depth=0 frame=0"]
+
+        def replay(number):
+            rows = [*prefix, frame.replace("frame=0", f"frame={number}"), *MENU, "awaiting choice"]
+            with redirect_stdout(StringIO()), patch("builtins.input", side_effect=["save", "1", "restore", "drop", "2", ""]):
+                return drive(iter(rows), lambda _: None, [Play("manual", [])], args)
+
+        self.assertEqual(replay(1)["tracedFrames"], 3)
+        with self.assertRaisesRegex(SessionError, "Missing traced frame 1"):
+            replay(2)
+
+    def test_save_state_and_load_state_from_menu(self):
+        with TemporaryDirectory() as root:
+            snap = Path(root) / "mid.sigsnap"
+            sent = []
+            args_save = SimpleNamespace(guide=False, compare=False, dispatch=False, trace=False,
+                                        interactive=False, save_state=snap)
+            stream_save = [*START, *MENU, "checkpoint save-file depth=0 frame=1", "awaiting choice"]
+            with redirect_stdout(StringIO()):
+                res = drive(iter(stream_save), sent.append, [Play("manual", [])], args_save)
+            self.assertEqual(res["status"], "awaiting-choice")
+            self.assertEqual(sent, [1, f"save-file {snap.resolve()}", None])
+            # Loading a snapshot saved at a menu resumes without a preceding title-ready.
+            sent_load = []
+            args_load = SimpleNamespace(guide=False, compare=False, dispatch=False, trace=False,
+                                        interactive=False, load_state=snap)
+            stream_load = [*MENU, *END]
+            with redirect_stdout(StringIO()):
+                res2 = drive(iter(stream_load), sent_load.append, [Play("manual", [2], expect="ach_example")], args_load)
+            self.assertEqual(res2["status"], "verified")
+            self.assertEqual(sent_load, [2, None])
+
+    def test_compare_forwards_scene_names_and_checkpoints_to_reference_host(self):
+        calls = []
+
+        class FakeProc:
+            def __init__(self, lines):
+                self.stdout = iter(lines)
+                self.stdin = StringIO()
+
+            def wait(self, timeout=None):
+                return 0
+
+        @contextmanager
+        def fake_engine(*args, **kwargs):
+            calls.append((args, kwargs))
+            rows = [
+                "scene-name 15 _system_title",
+                START[0] + " stack=abcd",
+                START[1].replace("step=1", "step=0"),
+                "title-ready",
+                *MENU,
+                "awaiting choice",
+            ]
+            yield FakeProc([f"{row}\n" for row in rows])
+
+        with TemporaryDirectory() as root_dir:
+            args = SimpleNamespace(
+                game=Path(root_dir), choices=[], title=None, guide=None, expect=None,
+                interactive=False, prompt=False, flow=True, checkpoints=True,
+                save_state=None, load_state=None, summary=False, json=False,
+                instructions=None, watch=[], dispatch=False, trace=False, epoch=1,
+                media_check=False, reference=False, compare=True,
+                record_reference=None, check_reference=None,
+            )
+            with patch.object(probe, "check_assets"), \
+                    patch.object(probe, "engine", side_effect=fake_engine), \
+                    redirect_stdout(StringIO()):
+                probe.launch(args, Emitter())
+        self.assertEqual(len(calls), 2)
+        self.assertEqual([args[1] for args, _ in calls], [False, True])
+        for _, kwargs in calls:
+            self.assertTrue(kwargs["scene_names"])
+            self.assertTrue(kwargs["checkpoints"])
+
+    def test_interactive_timed_return_timeout_restores_checkpoint_without_deadlock(self):
+        stream = [
+            *START, *MENU,
+            "checkpoint save depth=1 frame=1",
+            "return-timeout scene=23 line=60 pc=9",
+            "checkpoint restore depth=1 frame=1",
+            *END,
+        ]
+        sent = []
+        args = SimpleNamespace(guide=False, compare=False, dispatch=False, trace=False,
+                               interactive=True, flow=True, checkpoints=True)
+        with patch("builtins.input", side_effect=["save", "1@4", "2", ""]), redirect_stdout(StringIO()):
+            result = drive(iter(stream), sent.append, [Play("manual", [], expect="ach_example")], args, Emitter(json=True))
+        self.assertEqual(result["status"], "verified")
+        self.assertEqual(sent, [1, "save", "1@4", "restore", 2, None])
+
+    def test_flow_keeps_default_watches_when_explicit_watch_is_passed(self):
+        captured = []
+
+        class FakeProc:
+            def __init__(self, lines):
+                self.stdout = iter(lines)
+                self.stdin = StringIO()
+
+            def wait(self, timeout=None):
+                return 0
+
+        @contextmanager
+        def fake_engine(*args, **kwargs):
+            captured.append(kwargs["watch"])
+            yield FakeProc([f"{row}\n" for row in [*START, *MENU, "awaiting choice"]])
+
+        with TemporaryDirectory() as root_dir:
+            args = SimpleNamespace(
+                game=Path(root_dir), choices=[], title=None, guide=None, expect=None,
+                interactive=False, prompt=False, flow=True, checkpoints=False,
+                save_state=None, load_state=None, summary=False, json=False,
+                instructions=None, watch=["F:128", "G:0"], dispatch=False, trace=False, epoch=1,
+                media_check=False, reference=False, compare=False,
+                record_reference=None, check_reference=None,
+            )
+            with patch.object(probe, "check_assets"), \
+                    patch.object(probe, "engine", side_effect=fake_engine), \
+                    redirect_stdout(StringIO()):
+                probe.launch(args, Emitter())
+        self.assertEqual(len(captured), 1)
+        self.assertIn("G:0", captured[0])
+        self.assertIn("F:128", captured[0])
+        self.assertEqual(captured[0].count("G:0"), 1)
+
+    def test_until_stops_final_guide_run_at_menu_and_saves_snapshot(self):
+        with TemporaryDirectory() as root:
+            snap = Path(root) / "entry.sigsnap"
+            sent = []
+            args = SimpleNamespace(guide=True, compare=False, dispatch=False, trace=False,
+                                   interactive=False, until="tomoyo_0020", save_state=snap)
+            stream = [*START, *MENU, "checkpoint save-file depth=0 frame=1", "awaiting choice"]
+            with redirect_stdout(StringIO()):
+                res = drive(iter(stream), sent.append, [Play("tomoyo_0950", [])], args)
+            self.assertEqual(res["status"], "awaiting-choice")
+            self.assertEqual(sent, [1, f"save-file {snap.resolve()}", None])
+
+    def test_interactive_final_title_allows_checkpoint_restore(self):
+        stream = [
+            *START, *MENU,
+            "checkpoint save depth=1 frame=1",
+            *END,
+            "checkpoint restore depth=1 frame=1",
+            *END,
+        ]
+        sent = []
+        args = SimpleNamespace(guide=False, compare=False, dispatch=False, trace=False,
+                               interactive=True, flow=True, checkpoints=True)
+        with patch("builtins.input", side_effect=["save", "1", "restore", "2", ""]), redirect_stdout(StringIO()):
+            res = drive(iter(stream), sent.append, [Play("manual", [])], args, Emitter(json=True))
+        self.assertEqual(res["status"], "returned-to-title")
+        self.assertEqual(sent, [1, "save", 1, "restore", 2, None])
+
+    def test_until_rejects_reaching_title_without_stopping_at_menu(self):
+        args = SimpleNamespace(guide=True, compare=False, dispatch=False, trace=False,
+                               interactive=False, until="tomoyo_0950")
+        with redirect_stdout(StringIO()), self.assertRaisesRegex(SessionError, "Reached title before --until"):
+            drive(iter([*START, *MENU, *END]), lambda _: None, [Play("tomoyo_0950", [ACTION])], args)
 
 
 if __name__ == "__main__":

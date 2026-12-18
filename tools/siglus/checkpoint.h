@@ -16,6 +16,8 @@ typedef struct Checkpoint {
     size_t next, count;
     uint32_t depth;
     int restoring;
+    void *file;
+    void *hasher;
 } Checkpoint;
 
 #ifdef __cplusplus
