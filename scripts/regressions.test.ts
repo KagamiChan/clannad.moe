@@ -689,6 +689,18 @@ test('route notes link the correct endings, spell marks and historical condition
   for (const query of ['喷气齐藤', 'Jet Saito', 'ジェット斉藤']) assert.equal(searchers.en(query)[0]?.nodeId, 'apr22_0870')
 })
 
+test('Steam gamebook titles find the April 20 entry in every locale', () => {
+  for (const lang of searchLocales) {
+    for (const query of ['Heartbeat☆Academy', 'Welcome to the Heartbeat☆Academy', '心跳☆学园', '心跳★学园',
+      '这里是心跳★学园', 'ときめき☆学園', 'こちらときめき☆学園']) {
+      const hit = searchers[lang](query)[0]
+      assert.equal(hit?.nodeId, 'apr20_0360', lang + ' ' + query)
+      assert.equal(hit.sectionId, 'public/apr-20')
+      assert.equal(maskNodeTitle(hit.nodeId, hit.text, languageFromPrefix(lang)!, true), hit.text)
+    }
+  }
+})
+
 test('Spotlight masks protected parent titles in repeated branch contexts', () => {
   for (const lang of searchLocales) {
     const locale = languageFromPrefix(lang)!
@@ -1644,7 +1656,10 @@ test('Steam progress and hidden slots agree with the graph without loading it on
   }
 })
 
-test('visiting the April 22 option alone does not unlock Jet Saito', () => {
+test('visiting cards alone does not unlock gamebook or Jet Saito achievements', () => {
+  const book = STEAM_ACHIEVEMENTS.find(a => a.id === 'ACH_GAMEBOOK')!
+  assert.equal(isAchievementUnlocked(book, ['apr20_0360', 'apr20_0690', 'apr20_0780']), false)
+  assert.equal(isAchievementUnlocked(book, ['ach:ACH_GAMEBOOK']), true)
   const jet = STEAM_ACHIEVEMENTS.find(a => a.id === 'ACH_JET_SAITOU')!
   assert.equal(isAchievementUnlocked(jet, ['apr22_0870']), false)
   assert.equal(isAchievementUnlocked(jet, ['ach:ACH_JET_SAITOU']), true)

@@ -1,3 +1,4 @@
+import { getSteamAchievement } from '../web/src/steam-achievements.ts'
 import { activeSavePoints, activeSavePointsBySection, alternativeRecoveryForStep } from '../web/src/save-points.ts'
 import { maskNodeTitle } from '../web/src/ending-meta.ts'
 import assert from 'node:assert/strict'
@@ -210,9 +211,10 @@ test('planner catalog is deterministic and distinguishes ending, award, and spen
   for (const [prefix, suffixes] of Object.entries(merged)) {
     for (const suffix of suffixes.split(' ')) {
       const id = prefix + '_' + suffix
-      // Merged scenes may be event destinations, never standalone endings.
+      // Merged scenes may be event or achievement destinations, never standalone endings.
       const targets = data.targets.filter(target => target.id === id)
-      assert.deepEqual(targets, prefix === 'sunohara' ? [{ id, kind: 'event' }] : [], id)
+      const kind = prefix === 'sunohara' ? 'event' : prefix === 'apr20' ? 'achievement' : undefined
+      assert.deepEqual(targets, kind ? [{ id, kind }] : [], id)
       assert.ok(data.nodes.find(node => node.id === id)?.edges.length, id)
     }
   }
@@ -276,6 +278,17 @@ test('April 20 game overs cannot bypass the choices leading to forced escape', (
     'apr20_0590', 'apr20_0620', 'apr20_0730', 'apr20_0770',
   ])
   assert.ok(plan.choices.every(step => step.kind === 'critical'))
+
+  const achievement = getSteamAchievement('ACH_GAMEBOOK')
+  assert.ok(achievement?.kind === 'target')
+  assert.equal(achievement.targetId, 'apr20_0780')
+  assert.equal(data.targets.find(t => t.id === achievement.targetId)?.kind, 'achievement')
+  const full = planner.plan(achievement.targetId, [])
+  assert.equal(full.path[0], 'apr14_0010')
+  assert.equal(full.path.at(-1), achievement.targetId)
+  assert.ok(!full.path.includes('apr20_0690'))
+  const keys = full.choices.filter(isKeyChoice).map(step => step.choice)
+  assert.deepEqual(keys.slice(keys.indexOf('apr20_0350')), ['apr20_0350', ...plan.choices.map(step => step.choice)])
 })
 
 test('Fuko True Ending marks key options and keeps their prompts on the path', () => {
@@ -823,7 +836,7 @@ function planWithPrerequisites(id: string) {
 }
 
 test('every ending, light and special event has a plan with its prerequisites', () => {
-  assert.equal(data.targets.length, 48 + 14 + 14 + 1)
+  assert.equal(data.targets.length, 48 + 14 + 14 + 2)
   for (const { id } of data.targets) {
     const plan = planWithPrerequisites(id)
     assert.equal(plan.path.at(-1), id, id + ': ' + plan.status)
@@ -1072,7 +1085,8 @@ function replayChecklist(id: string, omit?: string) {
     if (node !== branch) assert.equal(plan.path[plan.path.indexOf(node) + 1], branch)
   }
   assert.ok(!assumptions.has('apr14_0050'), id)
-  if (id !== 'apr20_0360') assert.ok(!plan.path.includes('apr20_0360'), id)
+  const inBook = id === 'apr20_0360' || id === 'apr20_0780'
+  if (!inBook) assert.ok(!plan.path.includes('apr20_0360'), id)
   const start = planner.sectionOf(id) === 'after-story' ? data.roots.after : data.roots.school
   const routes = data.targets.find(target => target.id === id)?.routes
   const written = new Set([...routes?.flat() ?? [], ...data.nodes.flatMap(node => [
@@ -1110,7 +1124,7 @@ function replayChecklist(id: string, omit?: string) {
       count = Math.min(MAX_ORBS, count + node.award.orbs)
     }
     const choice = instructions.get(at)
-    const edges = node.sideExit && id !== 'apr20_0360' ? [{ to: node.sideExit }] : node.edges
+    const edges = node.sideExit && !inBook ? [{ to: node.sideExit }] : node.edges
     const next = new Set(edges.filter(edge => {
       if (choice && edge.to !== choice) return false
       if (edge.basis && !edge.modeled && assumptions.has(at) && edge.to !== assumptions.get(at)) return false
@@ -1128,7 +1142,7 @@ function replayChecklist(id: string, omit?: string) {
 }
 
 test('every displayed checklist survives every unlisted choice from its root', () => {
-  assert.equal(data.targets.length, 77)
+  assert.equal(data.targets.length, 78)
   for (const { id } of data.targets) replayChecklist(id)
   assert.throws(() => replayChecklist('fuuko_0850', 'fuuko_0260'), /missing event prerequisites/)
   assert.throws(() => replayChecklist('tomoyo_0520', 'tomoyo_0060'), /missing event prerequisites/)
@@ -1147,7 +1161,7 @@ test('shared days commit to a single route before reference room and dorm checks
       const keys = [...checklist(id).keys()]
       assert.deepEqual(keys.filter(key => ['apr18_0560', 'apr18_0600'].includes(key)), ['apr18_0560', 'apr18_0600'], id)
     }
-    if (/^(kappei_|fujibayashi_|apr20_0360)/.test(id)) {
+    if (/^(kappei_|fujibayashi_|apr20_0360|apr20_0780)/.test(id)) {
       const keys = checklist(id)
       assert.ok(keys.has('apr16_0430'), id)
       assert.ok(!keys.has('apr20_0290') && !keys.has('apr21_0060'), id)

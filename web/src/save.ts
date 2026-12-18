@@ -8,7 +8,7 @@
 import catalog from '../../data/steam-achievements.json' with { type: 'json' }
 
 export const SIGLUS_ACHIEVEMENT_FLAG_KEYS = catalog
-  .filter(a => a.kind !== 'target' || a.id === 'ACH_JET_SAITOU')
+  .filter(a => a.kind !== 'target' || a.id === 'ACH_GAMEBOOK' || a.id === 'ACH_JET_SAITOU')
   .map(a => ({ flag: a.flag, key: 'ach:' + a.id }))
 
 export class SaveFormatError extends Error {
@@ -38,7 +38,6 @@ const SIGLUS_TARGET_FLAGS: Record<string, number[]> = {
   after_story_1860: [35],
   gunfight_0760: [42, 119],
   fujibayashi_0490: [113],
-  apr20_0360: [120],
   apr23_0560: [122],
 }
 

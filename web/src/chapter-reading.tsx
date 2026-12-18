@@ -143,7 +143,7 @@ export function ChapterReading({ chapter: initial, lang, sectionId, spoilerShiel
       ) : (
         <section aria-label={chapter.title} className="absolute inset-x-0 top-full z-[5] overflow-auto select-text bg-card px-5 pb-4 whitespace-pre-line leading-relaxed text-[var(--ink-secondary)] [overflow-wrap:anywhere]">
           <header className="sticky top-0 flex items-center justify-between gap-2 border-b border-[var(--border-soft)] bg-card py-2">
-            <strong className="truncate">{chapter.route === chapter.title ? chapter.title : chapter.route + ' · ' + chapter.title}</strong>
+            <strong className="min-w-0 leading-snug">{chapter.route === chapter.title ? chapter.title : chapter.route + ' · ' + chapter.title}</strong>
             <Button size="icon" className="shrink-0" aria-label={m.ui_close({}, { locale: lang })}
               onClick={() => {
                 const panel = details.current!
