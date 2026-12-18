@@ -81,7 +81,94 @@ test('save hints separate persistent menu and destination gates and filter check
   assert.deepEqual(hints(full).get(late)!.missing.map(label => JSON.parse(label)), [{ kind: 'clear', flag: 43, matches: true }])
   assert.deepEqual(repeat.get(late)!.missing, [])
   const school = hints([]).get('apr16_0410')!
-  assert.ok(school.arms.every(arm => arm.destinations.every(dest => !dest.missing.length)))
+  const gated = school.arms.flatMap(arm => arm.destinations).filter(dest => dest.missing.length)
+  assert.deepEqual(gated.map(dest => dest.id), ['tomoyo_0520'])
+  assert.deepEqual(JSON.parse(gated[0].missing[0]), { kind: 'clear', flag: 15, matches: true })
+})
+
+function saveHints(history: RunHistory = {}, plan?: ReturnType<typeof planner.plan>) {
+  return activeSavePoints(data, planner, new Set(), id => [id], (id, route) => route ?? id, JSON.stringify, String, history, plan)
+}
+
+test('cross-route saves retain dated entry choices and separate event requirements', () => {
+  const hints = saveHints()
+  function destination(menu: string, label: string) {
+    const dest = hints.get(menu)?.arms.flatMap(a => a.destinations).find(d => d.label === label)
+    assert.ok(dest, menu + ' → ' + label)
+    return dest
+  }
+  function prior(menu: string, label: string, ...options: string[]) {
+    const dest = destination(menu, label)
+    for (const option of options) assert.ok(dest.prior.some(item => item.endsWith(' ' + option)), menu + ' → ' + option)
+  }
+  prior('apr16_0410', 'tomoyo', 'apr15_0210', 'apr16_0210')
+  prior('apr18_0290', 'kotomi', 'apr15_0160', 'apr17_0240')
+  prior('apr18_0290', 'fuuko', 'apr17_0440')
+  assert.equal(destination('apr18_0290', 'fuuko_0850').id, 'fuuko_0850')
+  assert.deepEqual(destination('apr18_0290', 'tomoyo_0520').missing.map(s => JSON.parse(s)), [
+    { kind: 'clear', flag: 15, matches: true },
+  ])
+  prior('apr20_0210', 'misae', 'apr17_0550', 'apr18_0870')
+  prior('apr20_0210', 'tomoyo', 'apr19_0060')
+  prior('apr21_0080', 'tomoyo', 'apr19_0060', 'apr18_0680')
+  prior('apr23_1100', 'gunfight', 'apr21_0060')
+  prior('apr24_0820', 'kappei', 'apr21_0200', 'apr22_0610', 'apr22_0870')
+})
+
+test('history filters menu variants, incompatible paths and active plan skips', () => {
+  const menu = 'apr18_0290'
+  const library = { apr15_0140: 'apr15_0160', apr17_0230: 'apr17_0240' }
+  const current = { ...library, apr17_0420: 'apr17_0440' }
+  const joint = saveHints({ current }).get(menu)!
+  assert.equal(joint.arms.length, 2)
+  assert.doesNotMatch(JSON.stringify(joint), /apr17_0240|apr17_0440/)
+  assert.ok(!saveHints({ current: { ...library, apr17_0420: null, apr17_0510: null } }).has(menu))
+  assert.ok(!saveHints({ current: { apr17_0230: null } }).has(menu))
+  assert.ok(!saveHints({}, planner.plan('kotomi_0950', [])).has(menu))
+  assert.ok(!saveHints({ current: { apr21_0050: 'apr21_0070' } }).has('apr23_1100'))
+  assert.ok(!saveHints({ current: { apr22_0600: 'apr22_0620' } }).has('apr24_0820'))
+})
+
+test('in-route saves distinguish earlier requirements and later critical choices', () => {
+  const hints = saveHints()
+  const hair = hints.get('fujibayashi_0200')!
+  assert.ok(hair.arms.every(a => a.destinations.every(d => d.followUp)))
+  const pass = hints.get('nagisa_1630')!.arms.find(a => a.choice === 'nagisa_1640')!
+  assert.ok(pass.destinations.every(d => d.prior.includes('nagisa_0280 nagisa_1150')))
+  assert.ok(!saveHints({ current: { nagisa_1130: 'nagisa_1140' } }).has('nagisa_1630'))
+  const night = 'fuuko_1450'
+  for (const arm of hints.get(night)!.arms) {
+    assert.ok(arm.destinations[0].prior.includes('fuuko_1360 fuuko_1390'))
+    assert.ok(arm.destinations[0].prior.includes('apr23_0010 apr23_0940'))
+  }
+  assert.ok(!saveHints({}, planner.plan('fuuko_1850', [])).has(night))
+  const called = saveHints({ current: { apr24_0200: 'apr24_0210' } }).get(night)!
+  assert.doesNotMatch(JSON.stringify(called), /apr23_0940/)
+  assert.ok(!saveHints({ current: { fuuko_1370: 'fuuko_1380' } }).has(night))
+  assert.ok(!saveHints({ current: { apr23_0930: null, apr24_0200: null, apr25_0110: null } }).has(night))
+})
+
+test('transferred School Life answers resolve or exclude the bread award', () => {
+  const yoshino = (school?: RunHistory['school']) => saveHints({ school }).get('after_story_0430')!
+    .arms.flatMap(a => a.destinations).find(d => d.id === 'after_story_0970')
+  assert.deepEqual(yoshino()?.prior, ['apr20_0010 apr20_0220'])
+  assert.deepEqual(yoshino({ apr20_0210: 'apr20_0220' })?.prior, [])
+  assert.equal(yoshino({ apr20_0210: 'apr20_0230' }), undefined)
+})
+
+test('the full-orb fork offers only replay endings with either shield setting', () => {
+  const menu = 'after_story_1680'
+  const ids = ['after_story_1740', 'after_story_1860']
+  assert.deepEqual(data.savePoints.find(p => p.menu === menu)!.arms.flatMap(a => a.targets), ids)
+  for (const shield of [true, false]) {
+    const progress = new Set(setOrbCount([...unlocked, plannerClearKey(43)], MAX_ORBS))
+    const point = activeSavePoints(data, planner, progress, () => [plannerClearKey(43)],
+      id => maskNodeTitle(id, id === ids[1] ? '汐 Ending' : id, 'zh-CN', shield), JSON.stringify, String).get(menu)!
+    assert.ok(point.replay)
+    assert.deepEqual(point.missing, [])
+    assert.deepEqual(point.arms.flatMap(a => a.destinations.map(d => d.id)), ids)
+    assert.match(point.arms[1].destinations[0].label, shield ? /隐藏结局/ : /汐/)
+  }
 })
 
 function withTarget(id: string) {

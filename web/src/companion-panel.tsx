@@ -1030,6 +1030,10 @@ function PlanChecklist({ model, planner, decisions, showReplay, jump }: PlanDeta
                   <div key={arm.choice} data-save-here={step.menu} className="space-y-1 text-xs text-amber-900">
                     <SavePointPill lang={lang} checklist />
                     <p>{m.ui_save_reload({ choice: arm.label, goals: arm.destinations.map(dest => dest.label).join(' · ') }, locale)}</p>
+                    {arm.destinations.some(d => d.prior.length) && (
+                      <p>{(planner.savePoints?.get(step.menu)?.scope === 'cross-route' ? m.ui_save_cross : m.ui_save_inside)({}, locale)}</p>
+                    )}
+                    {arm.destinations.some(d => d.followUp) && <p>{m.ui_save_follow_up({}, locale)}</p>}
                   </div>
                 ))}
                 {step.conditional && (

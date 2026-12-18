@@ -206,6 +206,8 @@ export function savePointsForGuide(
   index: ReadonlyMap<string, { text: string }>,
   lang: Lang,
   shield: boolean,
+  history?: RunHistory,
+  plan?: Plan,
 ) {
   const targets = new Map(plannerTargets.map(target => [target.id, target]))
   const locale = { locale: lang }
@@ -227,5 +229,5 @@ export function savePointsForGuide(
     return m.ui_light_orbs({}, locale) + ' ' + comparison
   }
   return activeSavePoints(plannerData, pathPlanner, progress, id => completionKeys(targets.get(id)!),
-    title, requirementLabel, done => m.ui_plan_unlock_title({ done }, locale))
+    title, requirementLabel, done => m.ui_plan_unlock_title({ done }, locale), history, plan)
 }

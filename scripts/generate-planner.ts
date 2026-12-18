@@ -1,9 +1,10 @@
+import { replayProgress } from '../web/src/save-points.ts'
 import { createPathPlanner } from '../web/src/path-planner.ts'
 import { readFileSync } from 'node:fs'
 import { AFTER_STORY_CLEAR_FLAGS, FUKO_ENDINGS, MAX_ORBS, plannerClearKey, setOrbCount } from '../web/src/save.ts'
 import { boundMenus, type MenuTable } from '../web/src/menu-table.ts'
 import type { ChoiceRef, ConditionFormula, NeutralNode, NeutralSection } from '../web/src/types.ts'
-import type { Gate, HistoryGate, PersistentGate, PlannerData, PlannerGraph, SavePoint, PlannerEdge, PlannerNode, TargetKind } from '../web/src/planner-types.ts'
+import type { Gate, HistoryGate, PersistentGate, SavePath, PlannerData, PlannerGraph, SavePoint, PlannerEdge, PlannerNode, TargetKind } from '../web/src/planner-types.ts'
 
 type Award = { cardId: string; flag: number; scene: string; line: number }
 type SourceNode = NeutralNode & { unlessChoice?: ChoiceRef | ChoiceRef[]; excludedChoices?: ChoiceRef[]; presentation?: string }
@@ -472,7 +473,14 @@ function deriveSavePoints(graph: PlannerGraph) {
   const saveRequirements: PlannerData['saveRequirements'] = {}
   const planner = createPathPlanner(graph)
   const unlocked = AFTER_STORY_CLEAR_FLAGS.map(plannerClearKey)
-  const splits = new Map<string, Map<string, Set<string>>>()
+  const nodes = new Map(graph.nodes.map(n => [n.id, n]))
+  const saveDates: Record<string, string> = {}
+  let date: string | undefined
+  for (const node of graph.nodes) {
+    if (node.date) date = node.id
+    if (node.pick && date) saveDates[node.id] = date
+  }
+  const splits = new Map<string, Map<string, Record<string, SavePath>>>()
   for (const target of graph.targets) {
     const section = planner.sectionOf(target.id)
     // Untracked scene variants do not justify a separate route replay.
@@ -499,12 +507,38 @@ function deriveSavePoints(graph: PlannerGraph) {
         plan = planner.plan(target.id, progress, { school })
       }
       if (!plan.path.length) throw Error('Missing save-point path for ' + target.id)
-      for (const step of plan.choices) {
-        if (step.kind !== 'critical') continue
-        const choices = splits.get(step.menu) ?? new Map<string, Set<string>>()
-        const ids = choices.get(step.choice) ?? new Set<string>()
-        ids.add(target.id)
-        choices.set(step.choice, ids)
+      const steps = plan.choices.filter(step => step.kind === 'critical')
+      for (const [index, step] of steps.entries()) {
+        const choices = splits.get(step.menu) ?? new Map<string, Record<string, SavePath>>()
+        const paths = choices.get(step.choice) ?? {}
+        // Retain the actual edge used at parallel guards. A skipped menu can
+        // still matter later if the player chose its non-neutral answer.
+        const at = plan.path.indexOf(step.menu)
+        const common = planner.sectionOf(step.menu).startsWith('public/')
+        const earlier = steps.slice(0, index).reverse()
+        const prior = new Set<string>()
+        const checked = new Set<string>()
+        for (const check of plan.checks ?? []) {
+          if (check.at < at || check.gate.school) continue
+          const option = check.gate.accepts.find(id => id && nodes.get(id)?.pick)
+          if (!option || !planner.canHaveHistory(check.gate.key, step.menu)) continue
+          if (checked.has(check.gate.key)) continue
+          checked.add(check.gate.key)
+          if (check.at === at || earlier.some(s => s.choice === option) ||
+              (!common && !check.gate.accepts.includes(null) && plan.path.includes(option)) ||
+              (checked.size === 1 && check.gate.accepts.includes(null) && nodes.get(option)?.routeEffects)) prior.add(option)
+        }
+        for (const before of earlier) {
+          if (common || (planner.sectionOf(before.menu) === section && section !== 'after-story')) {
+            prior.add(before.choice)
+          }
+        }
+        paths[target.id] = {
+          prior: [...prior],
+          critical: earlier.filter(s => !s.conditional).map(s => s.choice),
+          followUp: index < steps.length - 1,
+        }
+        choices.set(step.choice, paths)
         splits.set(step.menu, choices)
       }
     }
@@ -515,7 +549,7 @@ function deriveSavePoints(graph: PlannerGraph) {
     if (choices.size < 2) continue
     const section = planner.sectionOf(menu)
     const arms = graph.questions[menu].filter(choice => choices.has(choice))
-      .map(choice => ({ choice, targets: [...choices.get(choice)!].sort() }))
+      .map(choice => ({ choice, targets: Object.keys(choices.get(choice)!).sort(), paths: choices.get(choice)! }))
     const routes = new Set(arms.flatMap(arm => arm.targets.map(planner.sectionOf)))
     const scope = routes.size > 1 ? 'cross-route' : 'in-route'
     // Identical partitions share a target path, so retaining the first
@@ -530,9 +564,20 @@ function deriveSavePoints(graph: PlannerGraph) {
   const menuPlanner = createPathPlanner({
     ...graph, targets: menus.map(({ menu }) => ({ id: menu, kind: 'event' })),
   })
-  for (const { menu } of menus) {
+  for (const point of menus) {
+    const { menu } = point
     const gates = menuPlanner.plan(menu, unlocked).missing.filter(g => g.kind !== 'history')
-    if (gates.length) saveRequirements[menu] = gates
+    if (!gates.length) continue
+    saveRequirements[menu] = gates
+    point.replay = gates.some(g => g.kind === 'clear' && g.matches) &&
+      gates.some(g => g.kind === 'progress' && 'minimum' in g.requirement && g.requirement.minimum === MAX_ORBS)
+    if (!point.replay) continue
+    // At the full-orb replay fork only ending variants remain to replay.
+    const repeat = replayProgress(graph, gates, unlocked)
+    for (const arm of point.arms) {
+      arm.targets = arm.targets.filter(id => planner.plan(id, repeat, { start: arm.choice }).path.length > 0)
+      arm.paths = Object.fromEntries(arm.targets.map(id => [id, arm.paths[id]]))
+    }
   }
-  return { savePoints, saveRequirements }
+  return { savePoints, saveRequirements, saveDates }
 }
