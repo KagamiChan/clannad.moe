@@ -478,7 +478,7 @@ function deriveSavePoints(graph: PlannerGraph) {
   let date: string | undefined
   for (const node of graph.nodes) {
     if (node.date) date = node.id
-    if (node.pick && date) saveDates[node.id] = date
+    if ((node.pick || node.menu || node.seen) && date) saveDates[node.id] = date
   }
   const splits = new Map<string, Map<string, Record<string, SavePath>>>()
   for (const target of graph.targets) {
@@ -511,31 +511,27 @@ function deriveSavePoints(graph: PlannerGraph) {
       for (const [index, step] of steps.entries()) {
         const choices = splits.get(step.menu) ?? new Map<string, Record<string, SavePath>>()
         const paths = choices.get(step.choice) ?? {}
-        // Retain the actual edge used at parallel guards. A skipped menu can
-        // still matter later if the player chose its non-neutral answer.
         const at = plan.path.indexOf(step.menu)
+        const prefix = plan.path.slice(0, at)
         const common = planner.sectionOf(step.menu).startsWith('public/')
-        const earlier = steps.slice(0, index).reverse()
-        const prior = new Set<string>()
-        const checked = new Set<string>()
-        for (const check of plan.checks ?? []) {
-          if (check.at < at || check.gate.school) continue
-          const option = check.gate.accepts.find(id => id && nodes.get(id)?.pick)
-          if (!option || !planner.canHaveHistory(check.gate.key, step.menu)) continue
-          if (checked.has(check.gate.key)) continue
-          checked.add(check.gate.key)
-          if (check.at === at || earlier.some(s => s.choice === option) ||
-              (!common && !check.gate.accepts.includes(null) && plan.path.includes(option)) ||
-              (checked.size === 1 && check.gate.accepts.includes(null) && nodes.get(option)?.routeEffects)) prior.add(option)
-        }
-        for (const before of earlier) {
-          if (common || (planner.sectionOf(before.menu) === section && section !== 'after-story')) {
-            prior.add(before.choice)
-          }
+        const earlier = steps.slice(0, index).filter(s => !s.conditional)
+        const prior = new Set(earlier.filter(s => common ||
+          (planner.sectionOf(s.menu) === section && section !== 'after-story')).map(s => s.choice))
+        const outcome = new Set<string>()
+        // A fallback accepting null is not evidence that its menu occurred.
+        // Keep the actual witness for parallel guards, in play order.
+        for (const { at: checkAt, gate } of plan.checks ?? []) {
+          if (checkAt < at || gate.school || gate.accepts.includes(null)) continue
+          const option = gate.accepts.find(id => id && nodes.get(id)?.pick && prefix.includes(id))
+          if (!option) continue
+          const inRoute = common && planner.sectionOf(plan.path[checkAt]) === section
+          if (!common || checkAt === at || inRoute) prior.add(option)
+          if (inRoute) outcome.add(option)
         }
         paths[target.id] = {
-          prior: [...prior],
-          critical: earlier.filter(s => !s.conditional).map(s => s.choice),
+          prior: prefix.filter(id => prior.has(id)),
+          outcome: [...outcome],
+          critical: earlier.map(s => s.choice),
           followUp: index < steps.length - 1,
         }
         choices.set(step.choice, paths)

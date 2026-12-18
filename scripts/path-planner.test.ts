@@ -111,8 +111,66 @@ test('cross-route saves retain dated entry choices and separate event requiremen
   prior('apr20_0210', 'misae', 'apr17_0550', 'apr18_0870')
   prior('apr20_0210', 'tomoyo', 'apr19_0060')
   prior('apr21_0080', 'tomoyo', 'apr19_0060', 'apr18_0680')
-  prior('apr23_1100', 'gunfight', 'apr21_0060')
+  prior('apr23_1100', 'gunfight', 'apr20_0220')
+  // Skipping the cafeteria is valid, but the opposite answer still excludes this split.
+  assert.ok(!destination('apr23_1100', 'gunfight').prior.some(item => item.endsWith('apr21_0060')))
+  assert.ok(saveHints({ current: { apr21_0050: null } }).has('apr23_1100'))
   prior('apr24_0820', 'kappei', 'apr21_0200', 'apr22_0610', 'apr22_0870')
+})
+
+test('a skipped menu can be reported even when it rules out the requested ending', () => {
+  for (const [start, target, key, option] of [
+    ['apr18_0290', 'kotomi_0950', 'apr17_0230', 'apr17_0240'],
+    ['apr18_0290', 'kotomi_0950', 'apr17_0260', 'apr17_0270'],
+    ['apr20_0210', 'misae_0140', 'apr18_0860', 'apr18_0870'],
+    ['apr20_0210', 'tomoyo_0950', 'apr19_0050', 'apr19_0060'],
+    ['apr22_0600', 'kappei_0270', 'apr21_0180', 'apr21_0200'],
+  ]) {
+    const gate = planner.plan(target, [], { start }).missing.find(g => g.kind === 'history' && g.key === key)
+    assert.ok(gate?.kind === 'history')
+    assert.ok(planner.canSkipHistory(gate, start, []), key)
+    const run = { start, current: { [key]: null } }
+    const result = planner.plan(target, [], run)
+    assert.equal(result.status, 'unavailable')
+    assert.deepEqual(result.missing, [])
+    assert.deepEqual(planner.rewind(target, [], run)?.accepts, [option])
+  }
+  const mandatory = planner.plan('kotomi_0950', [], { start: 'apr18_0290' }).missing
+    .find(g => g.kind === 'history' && g.key === 'apr15_0290')
+  assert.ok(mandatory?.kind === 'history' && !planner.canSkipHistory(mandatory, 'apr18_0290', []))
+})
+
+test('rewind keeps the last viable prefix and identifies the dated failed choice', () => {
+  const cases: [string, string, RunHistory['current'], string, string][] = [
+    ['nagisa_1690', 'nagisa_1630', { nagisa_1010: 'nagisa_1020', nagisa_1130: 'nagisa_1140' }, 'nagisa_1150', 'nagisa_0280'],
+    ['kappei_0270', 'kappei_0180', { apr20_0210: 'apr20_0230' }, 'apr20_0220', 'apr20_0010'],
+    ['kappei_0270', 'apr22_0600', { apr21_0180: 'apr21_0210' }, 'apr21_0200', 'apr21_0010'],
+    ['kappei_0270', 'apr22_0600', { apr21_0180: 'apr21_0210', apr20_0210: 'apr20_0230' }, 'apr20_0220', 'apr20_0010'],
+  ]
+  for (const [target, start, current, expected, date] of cases) {
+    const history = { start, current }
+    assert.equal(planner.plan(target, [], history).status, 'unavailable')
+    const gate = planner.rewind(target, [], history)
+    assert.deepEqual(gate?.accepts, [expected])
+    assert.equal(data.saveDates[expected], date)
+    assert.equal(data.saveDates[gate!.key], date)
+  }
+  const school = { start: 'after_story_0430', school: { apr20_0210: 'apr20_0230' } }
+  assert.equal(planner.plan('after_story_0970', unlocked, school).status, 'unavailable')
+  const gate = planner.rewind('after_story_0970', unlocked, school)
+  assert.ok(gate?.school && planner.canSkipHistory(gate, school.start, unlocked))
+  assert.deepEqual(gate.accepts, ['apr20_0220'])
+})
+
+test('Botan save lists critical choices in play order and highlights the later Yoshino check', () => {
+  const arm = saveHints().get('apr22_0600')!.arms.find(a => a.choice === 'apr22_0610')!
+  const dest = arm.destinations.find(d => d.label === 'kappei')!
+  assert.deepEqual(dest.prior, [
+    'apr16_0010 apr16_0430', 'apr20_0010 apr20_0160', 'apr20_0010 apr20_0200', 'apr20_0010 apr20_0220',
+    'apr21_0010 apr21_0100', 'apr21_0010 apr21_0120', 'apr21_0010 apr21_0200',
+  ])
+  assert.deepEqual(dest.outcome, ['apr20_0010 apr20_0220'])
+  assert.ok(!saveHints({ current: { apr20_0210: 'apr20_0230' } }).has('apr22_0600'))
 })
 
 test('history filters menu variants, incompatible paths and active plan skips', () => {
@@ -921,7 +979,7 @@ test('school questions distinguish critical choices from reconverging flavor bra
   for (const suffix of ['0580', '1350', '1390', '1420', '1460']) {
     const gate = data.nodes.find(node => node.id === 'after_story_' + suffix)?.gates?.[0]
     assert.ok(gate?.kind === 'history')
-    assert.equal(planner.allowsSkip(gate), suffix === '1460')
+    assert.equal(planner.canSkipHistory(gate, undefined, full), gate.key === 'nagisa_0110')
   }
 })
 

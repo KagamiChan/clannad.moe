@@ -6,7 +6,7 @@ import { requirementMet } from './progress.ts'
 export type RecoveryArm = {
   choice: string
   label: string
-  destinations: { id: string; section: string; label: string; missing: string[]; prior: string[]; followUp: boolean }[]
+  destinations: { id: string; section: string; label: string; missing: string[]; prior: string[]; outcome: string[]; followUp: boolean }[]
 }
 export type ActiveSavePoint = Omit<SavePoint, 'arms'> & { arms: RecoveryArm[]; missing: string[] }
 export type ActiveSavePoints = ReadonlyMap<string, ActiveSavePoint>
@@ -74,7 +74,7 @@ export function activeSavePoints(
       }) !== false)
       if (!edges.length) continue
       const visibility = edges.map(edge => (edge.gates ?? []).flatMap(g =>
-        g.kind === 'history' && recorded[g.key] === undefined && g.accepts[0] ? [g.accepts[0]] : []))
+        g.kind === 'history' && !g.accepts.includes(null) && recorded[g.key] === undefined && g.accepts[0] ? [g.accepts[0]] : []))
       const grouped = new Map<string, RecoveryArm['destinations'][number]>()
       for (const id of targets) {
         if (!point.replay && completionKeys(id).some(key => progress.has(key))) continue
@@ -113,9 +113,12 @@ export function activeSavePoints(
           }
         }
         if (existing && existing.missing.length <= needs.length) continue
+        const dated = (option: string) => [data.saveDates[option], option].filter(Boolean).map(id => title(id)).join(' ')
+        const ordered = [...new Set([...path.prior.filter(id => prior.has(id)), ...prior])]
         grouped.set(key, {
           id, section, label: title(id, route), missing: needs, followUp: path.followUp,
-          prior: [...new Set([...prior].map(option => [data.saveDates[option], option].filter(Boolean).map(id => title(id)).join(' ')))],
+          prior: [...new Set(ordered.map(dated))],
+          outcome: ordered.filter(id => path.outcome.includes(id)).map(dated),
         })
       }
       const destinations = [...grouped.values()]
