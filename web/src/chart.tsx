@@ -2,6 +2,7 @@ import { activeSavePointForMenu, type ActiveSavePoints } from './save-points'
 import type { CardKind } from './node-schema'
 import { displayKinds } from './presentation'
 import { useCallback, useId, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { useMediaQuery } from './use-media-query'
 import { ChartEdges } from './chart-edges'
 import { ChartMinimap } from './chart-minimap'
 import { ChartZoomControls } from './chart-zoom-controls'
@@ -12,6 +13,8 @@ import { coreValue, m, type Lang } from './i18n'
 import { FlowchartNodeCard } from './flowchart-node-card'
 import { type OptionAttribution, hasRemainingCommentBody } from './option-events'
 import {
+  CARD_W,
+  fitCardWidth,
   computeLayout,
   roundedPath,
   type CardContent,
@@ -220,20 +223,29 @@ export function Chart({
     [lang, textOf, badgeLabel, jumpLabel, conditionRefLabel, nodeEvents, attribution, savePoints],
   )
 
+  const wide = useMediaQuery('(min-width: 960px)')
+  const [paneWidth, setPaneWidth] = useState(0)
   const layout = useMemo(() => {
     try {
-      return toChartLayout(
-        computeLayout(data, {
-          contentOf,
-          cardHeights,
-        }),
-        kindById,
-      )
+      const options = { contentOf, cardHeights }
+      const normal = computeLayout(data, options)
+      const target = focus || normal.layers[0]?.ids[0]
+      if (!wide || !paneWidth || !normal.nodes[target]) return toChartLayout(normal, kindById)
+
+      // Fit the entry or requested menu and its choices from the left
+      // edge. Reflow text on the layout grid without scaling the font.
+      const parent = kindById.get(target) === 'option'
+        ? normal.edges.find(edge => edge.to === target)?.from : target
+      const row = normal.edges.filter(edge => edge.from === parent && kindById.get(edge.to) === 'option')
+      const right = Math.max(normal.nodes[target].x, ...row.map(edge => normal.nodes[edge.to].x)) + CARD_W
+      const cardWidth = fitCardWidth(paneWidth - CANVAS_LEFT * 2, right)
+      if (cardWidth === CARD_W) return toChartLayout(normal, kindById)
+      return toChartLayout(computeLayout(data, { ...options, cardWidth }), kindById)
     } catch (cause) {
       console.error('custom layout failed', cause)
       return null
     }
-  }, [data, contentOf, cardHeights, kindById])
+  }, [data, contentOf, cardHeights, kindById, focus, paneWidth, wide])
 
   const [showMap, setShowMap] = useState(false)
   const pendingFocus = useRef<{ id: string; smooth: boolean; select: boolean } | null>(null)
@@ -312,11 +324,17 @@ export function Chart({
       if (!width || !height) return
       const x = anchor ? anchor.x : node!.x + node!.width / 2
       const y = anchor ? anchor.y : node!.y + node!.height / 2
-      const left = x * effectiveZoom + canvasLeft(el, layout.width, effectiveZoom) - width / 2
+      const origin = canvasLeft(el, layout.width, effectiveZoom)
+      const centered = x * effectiveZoom + origin - width / 2
+      // Start at the padded left edge. Pan only as far as needed for
+      // a requested card beyond the first screen. Preserve manual zoom.
+      const left = wide && !anchor && effectiveZoom === 1
+        ? focus && node ? Math.max(0, origin + node.x + node.width + CANVAS_LEFT - width) : 0
+        : centered
       const top = y * effectiveZoom + CANVAS_TOP - height / 2
       zoomAnchor.current = null
       if (request?.select && node &&
-          Math.abs(left - el.scrollLeft) + node.width * effectiveZoom / 2 <= width / 2 &&
+          Math.abs(centered - el.scrollLeft) + node.width * effectiveZoom / 2 <= width / 2 &&
           Math.abs(top - el.scrollTop) + node.height * effectiveZoom / 2 <= height / 2) return
       el.scrollTo({ left, top, behavior: request?.smooth ? 'smooth' : 'instant' })
     }
@@ -329,13 +347,14 @@ export function Chart({
       cancelAnimationFrame(frame)
       observer.disconnect()
     }
-  }, [layout, effectiveZoom, embedded, focus, focusSeq, mode, lang, bottomSheet, visibleHeight])
+  }, [layout, effectiveZoom, embedded, focus, focusSeq, mode, lang, bottomSheet, visibleHeight, wide])
 
   useLayoutEffect(() => {
     if (embedded) return
     const element = pane.current
     if (!element || !layout) return
     const update = () => {
+      setPaneWidth(element.clientWidth)
       const left = (element.scrollLeft - canvasLeft(element, layout.width, effectiveZoom)) / effectiveZoom
       const top = (element.scrollTop - CANVAS_TOP) / effectiveZoom
       const width = element.clientWidth / effectiveZoom

@@ -13,7 +13,7 @@ import { renderChapterMarkdown } from '../web/src/chapter-markdown.ts'
 import { getEndingMeta, isSpoilerMaskedBadge, isSpoilerMaskedTitle, maskNodeTitle } from '../web/src/ending-meta.ts'
 import { languageFromPrefix } from '../web/src/language.ts'
 import type { ChapterContent } from '../web/src/chapter-types.ts'
-import { computeLayout, defaultCardContent, measureCardHeight, isDrawnEdge } from '../web/src/layout.ts'
+import { computeLayout, defaultCardContent, measureCardHeight, isDrawnEdge, MIN_CARD_W } from '../web/src/layout.ts'
 import { routeTextResolver, localizeComment, deduplicateVisibleMenus, liveChoiceNodes, localizeMenus, localizeSection, menuHasVisibleDetails, type SteamMenu } from '../web/src/localize-guide.ts'
 import { countSchoolClears, visitedCount } from '../web/src/progress.ts'
 import { boundMenus, choiceParents, type MenuTable } from '../web/src/menu-table.ts'
@@ -846,7 +846,7 @@ test('orb spending is an automatic event and never an award or a player choice',
   }
 })
 
-test('chapter notes follow the visual order without repeats or gaps', () => {
+test('chapter reading keeps menus together, respects joins and includes every note once', () => {
   for (const neutral of sections) {
     const file = neutral.sectionId + '.json'
     const { values } = readLocale<{ values: Record<string, string> }>('zh', 'sections/' + file)
@@ -854,10 +854,21 @@ test('chapter notes follow the visual order without repeats or gaps', () => {
     const { nodes } = computeLayout(section)
     const notes = section.nodes.filter(n =>
       nodes[n.id] && hasRemainingCommentBody(n, attribution.pathGroupsByParent.get(n.id) ?? []),
-    ).sort((a, b) =>
-      nodes[a.id].y - nodes[b.id].y || nodes[a.id].x - nodes[b.id].x)
+    )
     const ordered = reading.filter(n => hasRemainingCommentBody(n, attribution.pathGroupsByParent.get(n.id) ?? []))
-    assert.deepEqual(ordered.map(n => n.id), notes.map(n => n.id), file)
+    assert.deepEqual(ordered.map(n => n.id).sort(), notes.map(n => n.id).sort(), file)
+    const ids = reading.map(node => node.id)
+    assert.deepEqual([...ids].sort(), Object.keys(nodes).sort(), file)
+    for (const { from, to } of section.edges.filter(isDrawnEdge)) {
+      if (nodes[from] && nodes[to]) assert.ok(ids.indexOf(from) < ids.indexOf(to), from + ' before ' + to)
+    }
+    for (const id of ids.filter(id => liveChoices.has(id))) {
+      const options = section.edges.filter(e => e.from === id && isDrawnEdge(e))
+        .map(e => e.to).filter(to => nodes[to] && section.nodes.find(n => n.id === to)?.kind === 'option')
+        .sort((a, b) => nodes[a].x - nodes[b].x)
+      const start = ids.indexOf(id) + 1
+      assert.deepEqual(ids.slice(start, start + options.length), options, id)
+    }
   }
 })
 
@@ -880,6 +891,19 @@ function chapterLayout(name: string) {
   const { values } = readLocale<{ values: Record<string, string> }>('zh', file)
   return computeLayout(presentChapter(localizeSection(neutral, values)).section)
 }
+
+test('compact card ports stay inside both endpoints even at wide joins', () => {
+  for (const section of sections) {
+    const { values } = readLocale<{ values: Record<string, string> }>('zh', 'sections/' + section.sectionId + '.json')
+    const { nodes, edges } = computeLayout(localizeSection(section, values), { cardWidth: MIN_CARD_W })
+    for (const { id, from, to, points } of edges) {
+      const start = points[0].x - nodes[from].x
+      const end = points.at(-1)!.x - nodes[to].x
+      assert.ok(start >= 2 && start <= MIN_CARD_W - 2, id)
+      assert.ok(end >= 2 && end <= MIN_CARD_W - 2, id)
+    }
+  }
+})
 
 test('After Story merges stay between their parents when they fork again', () => {
   const { nodes, edges } = chapterLayout('after-story')

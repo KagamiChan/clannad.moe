@@ -1145,6 +1145,27 @@ try {
     /古河\s*渚/,
   )
 
+  // Real viewport bounds include the navigation rail and the open detail drawer.
+  for (const [chapter, width, height, ids] of [
+    ['public/apr-17', 1550, 950, ['apr17_0270', 'apr17_0280']],
+    ['fuuko?node=fuuko_0190', 1440, 920, ['fuuko_0190', 'fuuko_0200', 'fuuko_0210', 'fuuko_0410', 'fuuko_0420']],
+  ] as const) {
+    await page.setViewportSize({ width, height })
+    await page.goto(url + '/zh/guide/' + chapter)
+    await page.locator('.lang select:enabled').waitFor()
+    const viewport = page.locator('.viewport')
+    if (chapter.startsWith('public')) await viewport.evaluate(el => { el.scrollTop = 1850 })
+    await page.waitForFunction(ids => {
+      const bounds = document.querySelector('.viewport')!.getBoundingClientRect()
+      return ids.every(id => {
+        const card = document.querySelector('[data-node="' + id + '"]')!.getBoundingClientRect()
+        return card.left >= bounds.left + 28 && card.right <= bounds.right &&
+          card.top >= bounds.top && card.bottom <= bounds.bottom
+      })
+    }, ids)
+  }
+  await page.setViewportSize({ width: 1440, height: 900 })
+
   // Choice-path links keep their order and canonical labels across locale changes.
   await page.goto(url + '/zh/guide/public/apr-17?node=apr17_0450')
   const links = page.locator('.drawer a.choice')
@@ -1322,6 +1343,30 @@ try {
       await reader.waitForURL('**/en/guide/kotomi#kotomi_0010')
       await reader.locator('.chapter-reading #kotomi_0010 h2').waitFor({ state: 'visible' })
       for (const lang of ['zh', 'en', 'ja']) {
+        const index = nodeIndex(lang)
+        const heading = (id: string) => reading.locator('#' + id + ' h2').textContent()
+        const link = (id: string, target: string) =>
+          reading.locator('#' + id + ' a[href$="#' + target + '"]').textContent()
+        await reader.goto(url + '/' + lang + '/guide/public/apr-16')
+        assert.notEqual(await heading('apr16_0110'), await heading('apr16_0320'))
+        assert.equal(await link('apr16_0110', 'apr16_0130'), await heading('apr16_0130'))
+        assert.notEqual(await heading('apr16_0130'), index.apr16_0130.text)
+        await reader.goto(url + '/' + lang + '/guide/fuuko')
+        for (const [option, parent] of [['fuuko_1480', 'fuuko_1450'], ['fuuko_1490', 'fuuko_1460']]) {
+          assert.ok((await heading(option))?.includes(index[parent].text))
+        }
+        await reader.goto(url + '/' + lang + '/guide/after-story')
+        for (const [answer, target, outcome] of [
+          ['after_story_1380', 'after_story_1400', 'after_story_1430'],
+          ['after_story_1390', 'after_story_1440', 'after_story_1500'],
+        ]) assert.ok((await link(answer, target))?.includes(index[outcome].text))
+        await reader.goto(url + '/' + lang + '/guide/kotomi')
+        const checklist = reading.locator('#kotomi_0650 [data-group=checklist] li').first()
+        for (const day of ['15', '16']) {
+          const labels = await checklist.locator('a[href*="/apr-' + day + '#"]').allTextContents()
+          assert.equal(labels.length, 2)
+          assert.ok(labels.every(label => label.includes(day)))
+        }
         for (const [day, nodes] of [['15', ['0050']], ['21', ['0590']], ['23', ['0900', '0930']]] as const) {
           await reader.goto(url + '/' + lang + '/guide/public/apr-' + day)
           for (const node of nodes) {

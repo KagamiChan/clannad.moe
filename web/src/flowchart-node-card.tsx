@@ -208,7 +208,7 @@ export function RouteEffectBadge({ lang, effect, label, compact }: {
   const describe = { enter: m.ui_enter, exit: m.ui_exit, untrigger: m.ui_untrigger, skipped: m.ui_includes_skipped }[effect]
   const description = describe({}, { locale: lang })
   return (
-    <Badge variant={variant} className={compact ? 'px-[7px] py-px' : 'whitespace-normal'}
+    <Badge variant={variant} className={cn('whitespace-normal', compact && 'max-w-full px-[7px] py-px [overflow-wrap:anywhere]')}
       title={label && label !== description ? description + ' · ' + label : description}>
       <Icon size={variant === 'untrigger' ? 8 : 10} strokeWidth={variant === 'untrigger' ? 2.4 : 2.6} aria-hidden />
       <span>{label || description}</span>

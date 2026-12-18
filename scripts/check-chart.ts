@@ -132,11 +132,13 @@ try {
         const started = Date.now()
         await page.goto(baseUrl + '/' + (lang === 'zh-CN' ? 'zh' : lang) + '/guide/' + section, { waitUntil: 'load' })
         await page.waitForSelector('.chart-shell[data-engine="custom"] .node', { timeout: 20000 })
+        // SSR has estimated card heights. Wait for hydration before measuring the routed edges.
+        await page.locator('.lang select:enabled').waitFor({ state: 'attached' })
         if (saveHints) await page.locator('.nav [data-save-count]').first().waitFor({ state: 'attached' })
         await page.evaluate(() => document.fonts?.ready)
         await page.waitForTimeout(100)
 
-        const check = (await page.evaluate(({ menuOrders, noteLabel }) => {
+        const check = (await page.evaluate(({ menuOrders, noteLabel, desktop }) => {
           const canvas = document.querySelector('.canvas')
           if (!canvas) return { error: 'no canvas' }
           function excessHeight(card: HTMLElement) {
@@ -149,6 +151,7 @@ try {
           }
           const cards = [...document.querySelectorAll<HTMLElement>('.node')].map((element) => ({
             id: element.getAttribute('data-node') || '',
+            left: element.getBoundingClientRect().left,
             x: element.offsetLeft,
             y: element.offsetTop,
             w: element.offsetWidth,
@@ -179,6 +182,11 @@ try {
           }))
 
           const issues = []
+          if (desktop) {
+            const viewport = canvas.closest('.viewport')!.getBoundingClientRect()
+            const left = Math.min(...cards.map(card => card.left)) - viewport.left
+            if (left < 28) issues.push({ kind: 'left-clipping', detail: 'Leftmost card inset ' + left + 'px' })
+          }
           for (const card of cards) {
             if (card.events > 2 || (card.summary && (card.events !== 2 || card.h >= 260)))
               issues.push({ kind: 'dense-events', detail: card.id + ' height ' + card.h })
@@ -336,7 +344,7 @@ try {
             layerCount: layerKeys.size,
             issues,
           }
-        }, { menuOrders, noteLabel: lang === 'en' ? 'Note' : '注' })) as ChartCheckResult
+        }, { menuOrders, desktop: viewport.name === 'desktop', noteLabel: lang === 'en' ? 'Note' : '注' })) as ChartCheckResult
 
         if (check.error) fail(section, lang, viewport.name, 'dom', check.error)
         for (const issue of check.issues || [])
