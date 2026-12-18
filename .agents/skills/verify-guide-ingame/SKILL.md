@@ -15,18 +15,22 @@ The Lean/BDD formal verifier already checks bytecode reachability. Use this runn
    - Audit directly against the rendered website (live `https://clannad.moe` or a local preview server via browser/Playwright—inspecting the **text reading view**, **flowchart view + detail drawers**, and **Companion / Save Points UI**).
    - **Do NOT read `data/`, `web/src/`, `scripts/`, or `formal/` during the audit.** Whatever a player can actually see on the page is the walkthrough under test. Only inspect local data/code *after* finding a concrete player-facing problem (if needed to locate the exact node ID or file an issue).
    - Focus on real player comprehension and usability: unclear prose, misleading flowchart wires/badges/collapses, buried or missing caveats, broken save-point advice, and mismatches against live gameplay—not bytecode reachability already proven by Lean.
-2. **Reuse snapshots and in-session checkpoints—never restart from April 14 for every branch**:
+2. **Reuse snapshots and in-session checkpoints**:
    - For multi-branch, condition-card, or save-point checks within a route, save a reusable entry/fork snapshot once (`--save-state out/native-probe/snapshots/<route>-<point>.sigsnap`) or use `save` / `restore` / `drop` in `--interactive --flow`.
    - Note that `--guide` plans a full run from the title screen; when resuming from a mid-route `.sigsnap`, feed the remaining steps via `--interactive --flow` (option numbers or exact labels as read from the webpage).
    - For **any** After Story audit, always reuse (or capture once) `out/native-probe/snapshots/after-school.sigsnap`. Never replay 10 School Life runs per After Story check.
    - Parallel audits are safe: `probe.py` isolates each run. Give each worker distinct snapshot filenames under `out/native-probe/snapshots/<route>-*.sigsnap`, and prefer in-session `save`/`restore` over keeping dozens of large (~280 MB) temporary `.sigsnap` files on disk.
 3. **No custom batch frameworks**: Use the existing `tools/siglus/probe.py` CLI (`--flow`, `--interactive`, `--save-state`, `--load-state`, and `--reference` / `--compare` on Windows for final arbitration). Do not build new SQLite crawlers, batch runners, or exhaustive tree walkers.
-4. **Filter out documented simplifications**: Before reporting a discrepancy, check what the webpage actually displays (inline notes, flowchart detail drawers, and condition explanations). Deliberate flowchart simplifications that are clearly explained where the player needs them are **not** bugs—only flag them if the explanation is missing, wrong, or visually hidden/confusing in the UI.
+4. **Read literally**. Predict the outcome from the site's legend and visible instructions before playing. Do not infer what the author meant. Accept a simplification only if the notes, drawer or condition explanation makes it clear and accurate where the player needs it.
+5. **Vary the history**. `--guide` satisfies upstream prerequisites automatically. Use it for a baseline. To challenge a prerequisite, start before the choice that sets it.
 
 ## Audit Playbook
 
 1. **Open the rendered page**: Open the target chapter on the website (both **Text Reading view** and **Flowchart view**, plus Companion / Save Points if enabled) without peeking at `data/` or `web/src/`.
-2. **Anchor snapshot**: Capture or reuse a `.sigsnap` at the target chapter's entry or first decision point.
+2. **Prepare contrasting runs**. Capture or reuse a checkpoint before the earliest relevant decision, even if it falls in a previous chapter.
+   - Record the baseline menus and outcome. Restore, then manually skip, decline or take an alternate branch. Carry that history across days or chapters without replanning.
+   - Follow the same later choices where available. Check whether a menu still appears despite a missed prerequisite and whether a favorable answer still leads to an early title return.
+   - Replay the negative and skipped paths too. Compare each with the guide through the next decision and the claimed outcome.
 3. **Play strictly from what the webpage shows**:
    - Follow the text view and flowchart view in `probe.py --interactive --flow` (or `--guide ... --until MENU_ID --interactive --checkpoints --flow` to jump straight to a complex prerequisite menu on either backend) using only the labels, wires, badges, drawers, and save-point hints visible on the webpage.
    - Audit **every node completely**, not just mainline menus:
@@ -91,7 +95,7 @@ Use `--interactive --flow` to play to a decision or recommended save point, save
 ```sh
 python -B tools/siglus/probe.py "$game" --interactive --flow
 python -B tools/siglus/probe.py "$game" --reference --interactive --checkpoints --flow
-# Jump straight to a target menu under any prerequisite history, then take over interactively (works on both native and --reference):
+# Reach a target menu with planned prerequisites, then take over interactively:
 python -B tools/siglus/probe.py "$game" --reference --guide tomoyo_0950 --until tomoyo_0020 --interactive --checkpoints --flow
 ```
 
@@ -128,12 +132,31 @@ Snapshots are SHA-256 integrity-checked and preserve real play history only; nev
 
 When reviewing a route or section on the website (both the chapter reading view and the flowchart view), verify:
 
-1. **Menu fidelity**: Does every documented menu actually appear in that order, with exact localized labels, option ordering, and enabled/disabled states? Does the live prompt immediately before the menu match the scene title/context?
+### Decisions and consequences
+
+1. **Menu fidelity**. Compare menu sequence, localized labels, button order and enabled states with live play.
+   - Read the title and summary before choosing. Compare them with the live prompt and preceding scene. Flag actions or encounters described as already having happened if they depend on the pending choice.
+   - Compare numbered prose steps with live button indices. Flag ambiguous numbering when the orders differ.
 2. **Omitted or hidden stops**: Does the live game offer extra menus, hidden retries, ranked-panel re-entries (`panel=1`), or story confirmation dialogs (`dialog=6`) that the text or flowchart skips over?
 3. **Loops and return edges**: When a choice loops back to a hub menu (e.g. ranked panels or classroom search), does the guide accurately describe the loop and exit condition?
-4. **Condition cards and skip explanations**: Test **both arms** (via `save`/`restore` or controlled histories) and verify the guide's stated trigger, skip cause, and resulting branch actually match live play.
+4. **Conditions and skips**. Test both arms with controlled histories. Verify each trigger, skip cause and destination.
+   - For every skip badge and every use of a shared explanation, trace the incoming gates separately at that card.
+   - Can a player reach this card in each listed case, including “not triggered” or “earlier menu never appeared”? Flag cases excluded by the incoming gates and mutually exclusive requirements presented as simultaneous.
 5. **Cross-playthrough state and Light Orbs**: Confirm stated Light Orb awards/consumptions (`G:0`), route clears, After Story unlocks (`afterStory: true`), and carried School Life choices (`F:613`, etc.) actually transition as described.
 6. **Save-point & recovery advice**: Follow the exact save/rewind workflow recommended on the site using `save`/`restore` and verify the player can actually recover the claimed endings/events without missing prerequisites.
+7. **Route and outcome badges**. Test each symbol (`+`, `−`, etc.) against its legend. For a claimed route exit, check chapter entry and eligibility for a good ending separately.
+8. **Variant links**. Follow each shortcut alongside the expanded example. Check whether the shortcut bypasses an intermediate card explaining a route consequence that also applies to that variant.
+9. **Dialogue and outcomes**. Use `--history N` or interactive `history [N]` after each branch to verify who speaks, appears or acts. A nomination or an opened menu alone establishes none of these.
+
+### Presentation and navigation
+
+- **Spoiler Shield**. Enable it and check that hidden character and ending names stay hidden.
+  - Compare distinct targets and route badges side by side on each card and in its drawer. Flag identical placeholders that make them indistinguishable.
+- **Keyboard focus**. Open a drawer by click and press Esc. Check that focus returns to the opener.
+  - Repeat on direct navigation and after refreshing deep links (`?node=` and `#`). Without an opener, verify focus lands on a usable target in the chart.
+- **Arrow keys**. Navigate dense columns in both directions. Check that focus stays visible and reaches the intended neighbors.
+- **Mobile framing**. Load a narrow viewport (e.g. 390 × 844) at the default scale. Before panning or zooming, check that all options at the first fork are visible and unclipped.
+- **Markdown and LLM use**. When auditing text for standalone or model use, sample `/guide-markdown/`. Check for a spoiler notice at the top of each file, consistent link formats across files and working destinations. Read individual cards in isolation to find missing prerequisites.
 
 ## 5. Reporting Findings
 
