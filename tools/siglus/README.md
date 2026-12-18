@@ -70,8 +70,8 @@ resume from it in subsequent runs:
 python -B tools/siglus/probe.py "$game" '@tools/siglus/school.args' --save-state out/native-probe/snapshots/after-school.sigsnap --summary
 python -B tools/siglus/probe.py "$game" --load-state out/native-probe/snapshots/after-school.sigsnap --title 3 --interactive --flow
 
-# Capture any route-entry or custom mid-route snapshot in one command:
-python -B tools/siglus/probe.py "$game" --guide tomoyo_0950 --until tomoyo --save-state out/native-probe/snapshots/tomoyo-entry.sigsnap --summary
+# Capture a snapshot at any exact planned menu in one command:
+python -B tools/siglus/probe.py "$game" --guide tomoyo_0950 --until tomoyo_0020 --save-state out/native-probe/snapshots/tomoyo-first-menu.sigsnap --summary
 python -B tools/siglus/probe.py "$game" --guide 'apr18_0870+apr20_0230+tomoyo_0950' --until apr18_0290 --save-state out/native-probe/snapshots/custom.sigsnap --summary
 ```
 

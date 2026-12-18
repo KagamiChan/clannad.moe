@@ -558,7 +558,7 @@ class FlowAndSnapshotTests(unittest.TestCase):
             snap = Path(root) / "entry.sigsnap"
             sent = []
             args = SimpleNamespace(guide=True, compare=False, dispatch=False, trace=False,
-                                   interactive=False, until="tomoyo", save_state=snap)
+                                   interactive=False, until="tomoyo_0020", save_state=snap)
             stream = [*START, *MENU, "checkpoint save-file depth=0 frame=1", "awaiting choice"]
             with redirect_stdout(StringIO()):
                 res = drive(iter(stream), sent.append, [Play("tomoyo_0950", [])], args)

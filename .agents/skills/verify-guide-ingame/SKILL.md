@@ -104,10 +104,10 @@ python -B tools/siglus/probe.py "$game" '@tools/siglus/school.args' --save-state
 python -B tools/siglus/probe.py "$game" --load-state out/native-probe/snapshots/after-school.sigsnap --title 3 --interactive --flow
 ```
 
-You can also capture a snapshot right before any route section or specific menu node in one command using `--until NODE_OR_SECTION` (supports multi-run `--guide` and `+` constraints):
+You can also capture a snapshot at any exact planned menu node in one command using `--until MENU_ID` (supports multi-run `--guide` and `+` constraints; note that snapshots are saved at that live menu, after any preceding scene dialogue):
 
 ```sh
-python -B tools/siglus/probe.py "$game" --guide tomoyo_0950 --until tomoyo --save-state out/native-probe/snapshots/tomoyo-entry.sigsnap --summary
+python -B tools/siglus/probe.py "$game" --guide tomoyo_0950 --until tomoyo_0020 --save-state out/native-probe/snapshots/tomoyo-first-menu.sigsnap --summary
 python -B tools/siglus/probe.py "$game" --guide misae_0140 --guide 'apr18_0870+tomoyo_0950' --until apr18_0290 --save-state out/native-probe/snapshots/custom.sigsnap --summary
 ```
 

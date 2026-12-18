@@ -885,8 +885,8 @@ def main():
     parser.add_argument("choices", nargs="*", type=int, help="Numbered inputs, stopping at the next menu")
     parser.add_argument("--title", type=int, action="append", help="One-based button number per run (default 1)")
     parser.add_argument("--guide", action="append", help="Walkthrough target ID, repeat for consecutive runs")
-    parser.add_argument("--until", metavar="NODE_OR_SECTION",
-                        help="Stop the final --guide run before this node or section (for mid-route --save-state snapshots)")
+    parser.add_argument("--until", metavar="MENU_ID",
+                        help="Stop the final --guide run at this exact planned menu node (for mid-route --save-state snapshots)")
     parser.add_argument("--expect", action="append", help="Require a request or a change to BANK:INDEX=VALUE by title. Join multiple requirements with +")
     parser.add_argument("--interactive", action="store_true", help="Read numbers, exact option text, or save/restore/drop/save-file commands from stdin")
     parser.add_argument("--prompt", action="store_true", help="Include the last live message line before each menu")
