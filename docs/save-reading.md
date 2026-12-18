@@ -176,9 +176,28 @@ mark never removes an edge or makes an unverified branch unreachable.
 ### Slot reports
 
 Folder reports list up to three slots, newest first by the embedded timestamp.
-Recognized April scenes offer a jump to the matching chapter. The report shows the slot's save date, title and, for Siglus slots such as `0000.sav`, scene name. This is reference
-information only. The 256 local Siglus slot flags are not interpreted, and a slot
-import does not change guide progress. A scene name identifies neither an
+Single-file and folder reports use the same chapter links. For Siglus, the
+reader first looks up the scene name (case-insensitive, with an optional
+`.ss` suffix). The table in `web/src/save.ts` uses chapter script points
+and Steam scene calls. For example, `seen0415` calls `seen3415`, so both
+link to April 15 even though the latter has no chapter script point.
+The final two digits alone cannot identify the chapter. `seen5423` links
+to April 23, while `seen5424` links to Yukine’s route. `seen6800` through
+`seen6803` link to AFTER STORY.
+
+Three encounters can occur a day late. For `seen4415`, `seen5418` and
+`seen5421`, a title dated April 16, 19 or 22 respectively selects that
+later day. Otherwise the link uses the scene’s original day.
+
+For an absent, unknown or shared scene without a direct mapping, such as
+`seen6426`, `seen7500` or `seen7600`, the reader checks the normalized slot
+title for the same dates and AFTER STORY titles as RealLive. If neither
+field resolves, the report omits the jump.
+
+The report shows the save date, title and, for Siglus slots such as
+`0000.sav`, scene name. This is reference information only. The 256 local
+Siglus slot flags are not interpreted, and a slot import does not change
+guide progress. A scene name identifies neither an
 instruction within the scene nor the menu choices that brought the player
 there. A slot's displayed metadata is therefore not a route-planning starting
 state. A planner must obtain the relevant history separately or show the
@@ -256,8 +275,9 @@ CLANNAD_SAVE_SAMPLES=/path/to/copied/saves node scripts/check-save.ts
 
 The browser check imports a RealLive folder and checks the April 16 link,
 three ending marks, Tomoyo’s 64-hit combo and Sanae’s Light Orb. It also
-imports a synthetic Siglus folder, verifies the two recent slots and four
-ending and event marks, and plans Sanae’s Light Orb using the imported choices.
+imports a synthetic Siglus folder, follows the April 15 link for `seen3415`,
+verifies the two recent slots and four ending and event marks, and plans
+Sanae’s Light Orb using the imported choices.
 Separate imports check that Siglus syncs all six Steam achievement keys and
 RealLive preserves them.
 It rejects a wrong extension before `File.arrayBuffer`, rejects an

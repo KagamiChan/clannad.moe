@@ -496,7 +496,7 @@ function formatSavedAt(save: LocalSave): string {
 
 export function describeSave(save: ParsedSave): SaveReport {
   if (save.kind === 'slot') {
-    const section = slotSectionId(save.scene || save.title)
+    const section = slotChapter(save)
     return {
       kind: 'slot',
       ...(section && { slotSectionId: section }),
@@ -688,11 +688,59 @@ export function applySaveImport(
   return next
 }
 
-export function slotSectionId(scene: string) {
+// Steam scriptPoints and scene calls. Character scenes can change chapters
+// well before April 26. Keep the audited IDs explicit, including gaps.
+const slotScenes = new Map<number, string>()
+for (const [section, ids] of Object.entries({
+  'public/apr-14': [414],
+  'public/apr-15': [415, 2415, 3415, 4415],
+  'public/apr-16': [416, 2416, 3416, 6416],
+  'public/apr-17': [417, 1417, 2417, 3417, 4417, 6417],
+  'public/apr-18': [418, 1418, 2418, 3418, 4418, 5418, 6418],
+  'public/apr-19': [419, 2419, 3419, 4419, 5419, 6419],
+  'public/apr-20': [420, 555, 6420],
+  'public/apr-21': [421, 1001, 1421, 2421, 3421, 5421, 6421],
+  'public/apr-22': [422, 1002, 1422, 2422, 3422, 5422, 6422],
+  'public/apr-23': [423, 666, 1003, 1423, 2423, 3423, 5423, 6423],
+  'public/apr-24': [424, 1004, 2424, 3424, 6424],
+  'public/apr-25': [425, 6425],
+  'public/apr-26': [426],
+  gunfight: [428, 429],
+  fuuko: [1006, 1008, 1009, 1426, 1427, 1428, 1429, 1430, 1501, 1502, 1503, 1504, 1505, 1506,
+    1507, 1508, 1511, 1512, 1513, 1514, 1515, 1516, 1517, 1518],
+  tomoyo: [2425, 2426, 2428, 2430, 2501, 2502, 2503, 2504, 2505, 2506, 2507, 2508, 2509, 2510, 2511, 2513, 2514],
+  fujibayashi: [3425, 3426, 3428, 3429, 3430, 3501, 3502, 3503, 3504, 3505, 3506, 3507, 3508,
+    3509, 3510, 3511, 3512, 3513, 3514],
+  kotomi: [4421, 4422, 4423, 4424, 4425, 4426, 4427, 4428, 4429, 4430, 4501, 4502, 4503, 4504,
+    4505, 4506, 4507, 4508, 4509, 4510, 4511, 4512, 4513, 4800, 4904, 4999],
+  yukine: [5424, 5425, 5426, 5428, 5430],
+  nagisa: [6427, 6428, 6429, 6430, 6445, 6501, 6502, 6503, 6504, 6505, 6506, 6507, 6508,
+    6510, 6511, 6512, 6513, 6514, 6726, 6727, 6728, 6729, 7300],
+  sunohara: [7400],
+  'after-story': [3001, 6800, 6801, 6802, 6803, 7000, 7200],
+})) {
+  for (const id of ids) slotScenes.set(id, section)
+}
+
+// The same encounter can be deferred by one day (seen0416:470,
+// seen0419:388 and seen0422:301). Only a matching date disambiguates it.
+const deferredScenes = new Map([[4415, 'public/apr-16'], [5418, 'public/apr-19'], [5421, 'public/apr-22']])
+
+function slotChapter({ scene, title }: LocalSave) {
+  const fallback = slotSectionId(title)
+  return slotSectionId(scene, fallback) ?? fallback
+}
+
+export function slotSectionId(scene: string, titleSection?: string) {
   const title = scene.normalize('NFKC').trim()
   if (/^after(?:\s+story\b.*)?$/i.test(title)) return 'after-story'
-  const day = /^seen04(1[4-9]|2[0-6])$/i.exec(title)?.[1]
-    ?? /^April\s+(1[4-9]|2[0-6])\b/i.exec(title)?.[1]
+  const id = /^seen(\d{4})(?:\.ss)?$/i.exec(title)
+  if (id) {
+    const number = Number(id[1])
+    if (titleSection && deferredScenes.get(number) === titleSection) return titleSection
+    return slotScenes.get(number)
+  }
+  const day = /^April\s+(1[4-9]|2[0-6])\b/i.exec(title)?.[1]
     ?? /^4\s*月\s*(1[4-9]|2[0-6])\s*日/.exec(title)?.[1]
   return day ? 'public/apr-' + day : undefined
 }
@@ -727,7 +775,7 @@ export function parseSaveFolder(files: { name: string; bytes: Uint8Array }[]) {
       const t = parsed.savedAt
       slots.push({
         fileName: name, savedAt: formatSavedAt(parsed), title: parsed.title, scene: parsed.scene,
-        slotSectionId: slotSectionId(parsed.scene || parsed.title),
+        slotSectionId: slotChapter(parsed),
         timestamp: Date.UTC(t.year, t.month - 1, t.day, t.hour, t.minute, t.second, t.millisecond),
       })
     }

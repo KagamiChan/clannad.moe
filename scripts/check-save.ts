@@ -255,6 +255,32 @@ assert.deepEqual(realFolder.slots.map(s => [s.fileName, s.slotSectionId]), [
   ['save001.sav', 'public/apr-16'], ['save000.sav', 'public/apr-16'],
 ])
 
+for (const scene of ['seen0415', 'seen2415', 'seen3415', 'seen4415', 'SEEN3415.ss']) {
+  assert.equal(slotSectionId(scene), 'public/apr-15')
+}
+for (const [scene, section] of Object.entries({
+  seen1426: 'fuuko', seen2425: 'tomoyo', seen3426: 'fujibayashi', seen4425: 'kotomi',
+  seen5423: 'public/apr-23', seen5424: 'yukine', seen6428: 'nagisa', seen6803: 'after-story',
+  seen7300: 'nagisa', seen7400: 'sunohara', seen0429: 'gunfight',
+})) assert.equal(slotSectionId(scene), section)
+for (const scene of ['seen6426', 'seen7500', 'seen7600', 'seen9999', 'seen34150']) {
+  assert.equal(slotSectionId(scene), undefined)
+}
+for (const [scene, title] of [
+  ['seen3415', '４月１５日（周二）'], ['seen3415', 'April 16'], ['unknown', '４月１５日（周二）'],
+  ['seen0001', 'April 15'], ['unknown', '4月15日'],
+]) {
+  const bytes = syntheticSlot(0, 0, scene, title)
+  assert.equal(describeSave(parseSaveBuffer(bytes)).slotSectionId, 'public/apr-15')
+  const [slot] = parseSaveFolder([{ name: '0000.sav', bytes }]).slots
+  assert.equal(slot.slotSectionId, 'public/apr-15')
+}
+
+for (const [scene, day] of [['seen4415', 16], ['seen5418', 19], ['seen5421', 22]] as const) {
+  const bytes = syntheticSlot(0, 0, scene, 'April ' + day)
+  assert.equal(describeSave(parseSaveBuffer(bytes)).slotSectionId, 'public/apr-' + day)
+}
+
 const older = syntheticSlot(0, 0, 'seen0419')
 const newer = syntheticSlot(0, 0, 'seen0420')
 new DataView(newer.buffer).setInt32(32, 10, true)
@@ -363,6 +389,7 @@ const slotBytes = syntheticSlot()
 const otherSlotBytes = syntheticSlot(37, 204)
 assert.notDeepEqual(slotBytes, otherSlotBytes, 'the opaque slot and stream bytes differ')
 const slotInspection = {
+  slotSectionId: 'public/apr-24',
   kind: 'slot',
   facts: [
     { key: 'savedAt', value: '2026-12-11 16:15' },

@@ -119,6 +119,40 @@ test('cross-route saves retain dated entry choices and separate event requiremen
   prior('apr24_0820', 'kappei', 'apr21_0200', 'apr22_0610', 'apr22_0870')
 })
 
+test('resume history can bypass the lunch scene while preserving the Kotomi result', () => {
+  const start = 'apr18_0790'
+  const target = 'kotomi_0950'
+  const questions = planner.plan(target, [], { start }).missing
+  for (const [key, expected] of [['apr18_0520', true], ['apr15_0290', false]] as const) {
+    const gate = questions.find(g => g.kind === 'history' && g.key === key)
+    assert.ok(gate?.kind === 'history')
+    assert.equal(planner.canSkipHistory(gate, start, []), expected)
+  }
+  const current = {
+    apr15_0290: 'apr15_0310', apr16_0410: 'apr16_0430', apr17_0260: 'apr17_0270',
+    apr18_0460: 'apr18_0470', apr18_0520: null, apr18_0550: null, apr18_0670: 'apr18_0680',
+  }
+  const plan = planner.plan(target, [], { start, current })
+  assert.equal(plan.path.at(-1), target)
+  assert.deepEqual(plan.missing, [])
+  const encounter = planner.plan(target, [], { start, current: { apr18_0520: null } }).missing
+    .find(g => g.kind === 'history' && g.key === 'apr18_0460')
+  assert.ok(encounter?.kind === 'history' && !planner.canSkipHistory(encounter, start, []))
+})
+
+test('a shared exit alone cannot bypass an unrelated history requirement', () => {
+  const gate = { kind: 'history' as const, key: 'nagisa_1130', accepts: ['nagisa_1140'] }
+  assert.equal(planner.canSkipHistory(gate, 'nagisa_1300', []), false)
+})
+
+test('a composite resume card does not require earning its special outcome', () => {
+  const gate = { kind: 'history' as const, key: 'apr17_0260', accepts: ['apr17_0270'] }
+  for (const start of ['tomoyo_0520', 'apr22_0870', 'fuuko_0850']) {
+    assert.ok(planner.canSkipHistory(gate, start, []), start)
+  }
+  assert.equal(planner.plan('tomoyo_0520', []).status, 'blocked')
+})
+
 test('a skipped menu can be reported even when it rules out the requested ending', () => {
   for (const [start, target, key, option] of [
     ['apr18_0290', 'kotomi_0950', 'apr17_0230', 'apr17_0240'],

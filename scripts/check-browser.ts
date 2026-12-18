@@ -167,6 +167,29 @@ async function checkSteamAchievements(browser: Browser, url: string) {
 }
 
 async function checkRecovery(browser: Browser, url: string) {
+  for (const [lang, label] of [
+    ['en', 'Didn’t encounter this choice'], ['zh', '当时没遇到这个选项'], ['ja', 'この選択肢は出なかった'],
+  ]) {
+    const page = await browser.newPage({ viewport: { width: 1440, height: 900 }, reducedMotion: 'reduce' })
+    await page.goto(url + '/' + lang + '/guide/public/apr-18?node=apr18_0790')
+    await page.locator('.node-main').first().waitFor()
+    await page.locator('.companion-btn').click()
+    const panel = page.locator('.companion-panel')
+    await panel.locator('[data-pick-target=kotomi_0950]').click()
+    await panel.locator('[data-plan-from-card]').click()
+    const lunch = panel.locator('[data-plan-history=apr18_0520]')
+    assert.equal(await lunch.locator('option[value=skip]').innerText(), label)
+    assert.equal(await panel.locator('[data-plan-history=apr15_0290] option[value=skip]').count(), 0)
+    await lunch.selectOption('skip')
+    assert.equal(await page.evaluate(() => JSON.parse(localStorage.getItem('clannad:plannerHistory')!).current.apr18_0520), null)
+    for (const [key, value] of Object.entries({
+      apr15_0290: 'apr15_0310', apr18_0670: 'apr18_0680', apr16_0410: 'apr16_0430',
+      apr18_0550: 'skip', apr18_0460: 'apr18_0470', apr17_0260: 'apr17_0270',
+    })) await panel.locator('[data-plan-history=' + key + ']').selectOption(value)
+    await panel.locator('[data-plan-status=conditional] [data-plan-step]').first().waitFor()
+    await page.close()
+  }
+
   const page = await browser.newPage({ viewport: { width: 1440, height: 900 }, reducedMotion: 'reduce' })
   const panel = page.locator('.companion-panel')
   const rewind = panel.locator('[data-plan-rewind]')
