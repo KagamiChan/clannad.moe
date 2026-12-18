@@ -312,10 +312,11 @@ test('linked drawer and reading prose never repeats the date of a reference', ()
       const localized = localizeSection(section, values, context)
       const { reading } = presentChapter(localized)
       for (const nodes of [localized.nodes, reading]) {
-        for (const { id, comment: c } of nodes) {
-          if (!c) continue
-          const bodies = [c.selectSegments, c.cautionSegments, c.eventNoteSegments,
-            ...c.optionGroups.map(group => group.eventNoteSegments), ...(c.rules ?? []).map(rule => rule.segments)]
+        for (const { id, comment: c, formulaRules } of nodes) {
+          const bodies = [c?.selectSegments, c?.cautionSegments, c?.eventNoteSegments,
+            ...(c?.optionGroups ?? []).map(group => group.eventNoteSegments),
+            ...(c?.rules ?? []).map(rule => rule.segments),
+            ...(formulaRules ?? []).map(rule => rule.segments)]
           for (const body of bodies) {
             if (!body) continue
             const parts = nodes === reading ? qualifyCommentLinks(body, key => context.core['section.' + key + '.title']) : body
