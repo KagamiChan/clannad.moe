@@ -39,7 +39,7 @@ The Lean/BDD formal verifier already checks bytecode reachability. Use this runn
      - **All inter-node connections & logical relations**: flowchart wires, retry/return edges, both arms of condition cards (including skipped-menu explanations), and cross-chapter links/recovery targets.
      - **Multilingual parity (ZH / EN / JA)**: when auditing EN or JA, read every chapter's prose, notes, condition cards, and drawers with the same rigor as ZH to catch dropped prerequisites, inverted mechanics, or terminology drift.
    - Note every point where a real player would hesitate, misclick, get confused by flowchart layout/wires, or hit a live menu/outcome that contradicts the webpage.
-4. **Arbitrate & report**: Confirm surprising engine behavior on Windows with `--reference` or `--compare`. Report findings from the player's perspective (what the webpage showed, where on the page, what the live game did, and a minimal snapshot-based reproducer).
+4. **Arbitrate & report**: Confirm surprising engine behavior on Windows with `--reference` or `--compare`. Describe what the player saw and where on the page. Include the reproduction details in section 5.
 
 ## 1. Check the Local Runner and Game Path
 
@@ -156,11 +156,13 @@ When reviewing a route or section on the website (both the chapter reading view 
   - Repeat on direct navigation and after refreshing deep links (`?node=` and `#`). Without an opener, verify focus lands on a usable target in the chart.
 - **Arrow keys**. Navigate dense columns in both directions. Check that focus stays visible and reaches the intended neighbors.
 - **Mobile framing**. Load a narrow viewport (e.g. 390 × 844) at the default scale. Before panning or zooming, check that all options at the first fork are visible and unclipped.
-- **Markdown and LLM use**. When auditing text for standalone or model use, sample `/guide-markdown/`. Check for a spoiler notice at the top of each file, consistent link formats across files and working destinations. Read individual cards in isolation to find missing prerequisites.
+- **Markdown and LLM use**. When auditing text for standalone or model use, sample `/{lang}/guide-markdown/{sectionId}`. Find chapter links in `/llms.txt`. Check for a spoiler notice at the top of each file, consistent link formats across files and working destinations. Read individual cards in isolation to find missing prerequisites.
 
 ## 5. Reporting Findings
 
 - Classify each discrepancy clearly: **guide text/data**, **flowchart/UI presentation**, **path planner**, or **runner/environment**.
-- Keep a **minimal reproducible command** (`probe.py ...`), expected site claim, and actual observed live output for every finding.
+- For every finding, record the expected and observed behavior.
+  - **Gameplay or engine**. Include the site's claim, a minimal `probe.py` command with any required snapshot, and the relevant live output.
+  - **Presentation or UI**. The page URL, browser viewport dimensions, and interaction steps are sufficient.
 - Do not modify guide data or the website planner during a pure audit unless the user explicitly asks to fix them.
 - Never commit bulk game dialogue transcripts or game-script dumps (follow `AGENTS.md`).
