@@ -90,6 +90,9 @@ function NodeDetailShell({ kind, children, ...props }: Props & { kind: SemanticN
   }
   const parentRetry = findRetry()
   const returnLabels = steamMenus?.nodes[n.id]?.returnLabels
+  const waitingReturnLabels = Boolean(steamMenusLoading && n.jumps.some(j => j.kind === 'menuReturn'))
+  const visibleJumps = n.jumps.filter(j => j.target.nodeId !== parentRetry?.menu.parentId
+    && !(waitingReturnLabels && j.kind === 'menuReturn'))
 
   return (
     <section className="grid min-w-0 gap-3 [overflow-wrap:anywhere]">
@@ -111,10 +114,10 @@ function NodeDetailShell({ kind, children, ...props }: Props & { kind: SemanticN
         </div>
       )}
       {children}
-      {(n.jumps.length > 0 || parentRetry || planFromHere) && (
+      {(visibleJumps.length > 0 || parentRetry || planFromHere) && (
         <div className="grid gap-2">
           <Separator className="mb-1" />
-          {n.jumps.filter(j => j.target.nodeId !== parentRetry?.menu.parentId).map(({ kind, target }) => {
+          {visibleJumps.map(({ kind, target }) => {
             const section = jumpTargetTitle(target.sectionId, lang)
             const text = maskNodeTitle(target.nodeId, lookup(props, target.nodeId)?.text || '', lang, spoilerShield)
             const label = kind === 'retry' && text && text !== section ? text + ' · ' + section : text || section
@@ -134,7 +137,7 @@ function NodeDetailShell({ kind, children, ...props }: Props & { kind: SemanticN
                 : m.ui_retry_menu({}, locale)} · {parentRetry.trigger}
             </Button>
           )}
-          {n.jumps.some(jump => jump.kind !== 'transition') &&
+          {!waitingReturnLabels && n.jumps.some(jump => jump.kind !== 'transition') &&
             data.edges.filter(edge => edge.from === n.id && edge.source !== 'retry').map(({ to }) => (
               <Button key={to} className={'continue ' + action} onClick={() => navigateNode(to)}>
                 {returnLabels && returnLabels[1] + ' · '}{destination(props, to, true)}

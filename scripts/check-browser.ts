@@ -1611,10 +1611,38 @@ try {
   await page.goto(url + '/en/guide/public/apr-20')
   await page.locator('[data-node=apr20_0410] .node-main').click()
   await page.waitForURL(/node=apr20_0410/)
+  await page.locator('.drawer .replay').waitFor()
+  await page.locator('.drawer [aria-busy="true"]').waitFor({ state: 'detached' })
   assert.match(await page.locator('.drawer .replay').innerText(), /^1 Retry · Waiting for Yukino at the gate$/)
   assert.match(await page.locator('.drawer .continue').innerText(), /^2 Give up · Continue to.*April 21/)
   await page.locator('.drawer .continue').click()
   await page.waitForURL(/node=apr20_0800/)
+
+  // Return actions must not flash generic labels while the menu chunk is pending.
+  {
+    const slow = await browser.newPage({ serviceWorkers: 'block' })
+    await slow.addInitScript(() => Object.defineProperty(navigator, 'connection', { value: { saveData: true } }))
+    let release = () => {}
+    const held = new Promise<void>(resolve => { release = resolve })
+    await slow.route(/\/assets\/menus-.*\.js$/, async route => {
+      await held
+      await route.abort('failed')
+    })
+    try {
+      await slow.goto(url + '/en/guide/public/apr-20')
+      await slow.locator('[data-node=apr20_0410] .node-main').click()
+      await slow.locator('.drawer [aria-busy="true"]').waitFor()
+      assert.equal(await slow.locator('.drawer .replay, .drawer .continue').count(), 0)
+      release()
+      await slow.locator('.drawer .load-error').waitFor()
+      assert.match(await slow.locator('.drawer .replay').innerText(), /^Replay from · Waiting for Yukino at the gate$/)
+      assert.match(await slow.locator('.drawer .continue').innerText(), /^Continue to.*April 21/)
+    } finally {
+      release()
+      await slow.close()
+    }
+  }
+
   await page.goto(url + '/en/guide/public/apr-18?node=apr18_0290')
   assert.equal(await page.locator('.menu-alternative').count(), 3)
   await page.locator('.drawer .close').click()
