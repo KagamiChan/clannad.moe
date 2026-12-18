@@ -234,9 +234,9 @@ private def menuOutcomeTest (sections : Array Guide.Section) (table : Guide.Menu
     | "zh" => "未达MAX则升级/达成；已达MAX则返回本菜单"
     | _ => ""
   let condB := fun lang => match lang with
-    | "en" => "Returns to this menu if “take her elsewhere” has already been done twice; otherwise advances / completes"
-    | "ja" => "「風子をどこかへ連れて行く」が二回済みならこのメニューに戻る。それ以外は進行／達成"
-    | "zh" => "“把风子带走”已执行两次则返回本菜单；否则前进/完成"
+    | "en" => "Returns to this menu if “Put her around somewhere” has already been done twice; otherwise advances / completes"
+    | "ja" => "「どこかに置いてくる」に2回成功していればこのメニューに戻る。それ以外は進行／達成"
+    | "zh" => "「丢到别的地方」已成功两次则返回本菜单；否则前进/完成"
     | _ => ""
   let swapConditional := fun (langs : Array String) =>
     locale.map fun row =>

@@ -1,3 +1,4 @@
+import { qualifyCommentLinks } from './comment-template'
 import { getEndingMeta, isSpoilerMaskedTitle } from './ending-meta'
 import { displayKinds, presentChapter } from './presentation'
 import type { ChapterContent, ChapterGroup, ChapterItem, ChapterPart } from './chapter-types'
@@ -140,19 +141,9 @@ function buildChapter(
     return nodeLink({ sectionId, nodeId }, text)
   }
   function commentParts(segments: CommentSelectSegment[]): ChapterPart[] {
-    const sections = new Map<string, Set<string>>()
-    for (const segment of segments) {
-      if (segment.kind !== 'ref' || segment.ref.kind !== 'node') continue
-      const ids = sections.get(segment.text) ?? new Set<string>()
-      sections.set(segment.text, ids.add(segment.ref.sectionId))
-    }
-    return segments.map(segment => {
+    return qualifyCommentLinks(segments, id => sectionTitle(lang, id)).map(segment => {
       if (segment.kind !== 'ref') return { text: segment.text }
-      if (segment.ref.kind === 'node') {
-        const label = sections.get(segment.text)!.size > 1
-          ? sectionTitle(lang, segment.ref.sectionId) + ' · ' + segment.text : segment.text
-        return nodeLink(segment.ref, label)
-      }
+      if (segment.ref.kind === 'node') return nodeLink(segment.ref, segment.text)
       const target = routeEntry(segment.ref.routeId)
       return {
         text: segment.text,
