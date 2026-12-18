@@ -135,8 +135,11 @@ export function createPathPlanner(data: PlannerGraph) {
     return search(targetId, progress, history, replay)
   }
 
-  function search(targetId: string, progress: readonly string[], history: RunHistory, replay: boolean, forbidden?: string): Plan {
-    const target = targets.get(targetId)
+  function search(
+    targetId: string, progress: readonly string[], history: RunHistory, replay: boolean,
+    forbidden?: string, resumeRoutes?: Gate[][],
+  ): Plan {
+    const target = forbidden ? undefined : targets.get(targetId)
     if (!forbidden && !target && !nodes.get(targetId)?.sideTarget) return blank('unavailable')
     const orbs = countOrbs(progress)
     const keys = new Set(progress)
@@ -168,7 +171,7 @@ export function createPathPlanner(data: PlannerGraph) {
 
     // Composite goals constrain only the requested outcome. Other paths
     // through its chart card retain the ordinary script continuations.
-    const routes = target?.routes
+    const routes = resumeRoutes ?? target?.routes
     const goalKeys = new Set<string>()
     let goalFacts: Facts | undefined
     for (const route of routes ?? []) {
@@ -743,7 +746,21 @@ export function createPathPlanner(data: PlannerGraph) {
   function canSkipHistory(gate: HistoryGate, start: string | undefined, progress: readonly string[]) {
     const end = gate.school ? data.clears[1] : start
     if (!end || dominates(sectionOf(end) === sectionOf(data.roots.after) ? data.roots.after : data.roots.school, gate.key, end)) return false
-    return search(end, progress, {}, true, gate.key).status === 'reachable'
+    if (search(end, progress, {}, true, gate.key).status === 'reachable') return true
+
+    // A result can follow a menu answer or an alternate history that bypasses
+    // the whole scene. Test the same predicate at the merge only for menus
+    // it checks. Ordinary plans still skip the scene.
+    const node = nodes.get(end)!
+    if (gate.school || node.pick || node.seen || node.award || node.gates || node.edges.length !== 1) return false
+    const [exit] = node.edges
+    if (exit.gates || exit.unresolved || (reverse.get(exit.to)?.length ?? 0) < 2) return false
+    const parents = reverse.get(end)
+    if (!parents || new Set(parents).size !== 1) return false
+    const routes = nodes.get(parents[0])!.edges.flatMap(edge =>
+      edge.to === end && edge.modeled && edge.basis === 'aggregate' && edge.gates ? [edge.gates] : [])
+    return routes.some(route => route.some(g => g.kind === 'history' && g.key === gate.key)) &&
+      search(exit.to, progress, {}, true, gate.key, routes).status === 'reachable'
   }
 
   // Keep the longest compatible prefix of the recorded run. Removing later

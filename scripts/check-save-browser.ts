@@ -275,7 +275,7 @@ async function checkFolder(browser: Browser, url: string) {
     fields[0] = 11
     for (const flag of [...AFTER_STORY_CLEAR_FLAGS, 35, 42, 113, 120, 122, 56, 62]) fields[flag] = 1
     fs.writeFileSync(path.join(saves, 'global.sav'), syntheticGlobal(fields))
-    fs.writeFileSync(path.join(saves, '0000.sav'), syntheticSlot(0, 0, 'seen0419'))
+    fs.writeFileSync(path.join(saves, '0000.sav'), syntheticSlot(0, 0, 'seen3415', '４月１５日（周二）'))
     const recent = syntheticSlot(0, 0, 'seen0420')
     new DataView(recent.buffer).setInt32(28, 45, true)
     fs.writeFileSync(path.join(saves, '0001.sav'), recent)
@@ -300,6 +300,8 @@ async function checkFolder(browser: Browser, url: string) {
     const slots = result.locator('[data-save-slot]')
     assert.equal(await slots.locator('button').count(), 2)
     assert.match(await slots.first().innerText(), /seen0420/)
+    const april15 = slots.filter({ hasText: 'seen3415' }).locator('button')
+    await april15.waitFor()
     if (screens) {
       await result.evaluate(element => element.scrollIntoView({ block: 'center' }))
       await page.screenshot({ path: path.join(screens, 'folder-import-result.png') })
@@ -310,10 +312,10 @@ async function checkFolder(browser: Browser, url: string) {
     await page.locator('.planner-panel[data-plan-status=reachable]').waitFor()
     assert.equal(await page.locator('[data-plan-history=nagisa_1780]').count(), 0)
     await openProgress(page)
-    await slots.first().locator('button').click()
-    await page.waitForURL(/guide\/public\/apr-20/)
+    await april15.click()
+    await page.waitForURL(/guide\/public\/apr-15/)
     // The URL changes before the new chapter replaces the previous drawer and its file input.
-    await page.locator('.node.focused[data-node="apr20_0010"]').waitFor()
+    await page.locator('.node.focused[data-node="apr15_0010"]').waitFor()
     await openProgress(page)
     await page.locator('.save-import input[accept=".sav"]').setInputFiles({
       name: 'fresh.sav', mimeType: 'application/octet-stream', buffer: Buffer.from(syntheticGlobal(new Array(123).fill(0))),
