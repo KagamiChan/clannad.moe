@@ -78,8 +78,8 @@ class Play:
 def read_plays(args):
     if args.guide and args.choices:
         raise SessionError("Use either numbered choices or --guide")
-    if args.interactive and (args.guide or args.choices):
-        raise SessionError("--interactive reads player choices from stdin")
+    if args.interactive and (args.choices or (args.guide and not getattr(args, "until", None))):
+        raise SessionError("--interactive reads player choices from stdin (combine --guide with --until to hand off at a menu)")
     manual_runs = len(args.title) if args.interactive and args.title else 1
     names = args.guide or ["manual"] * manual_runs
     if args.expect and len(args.expect) != len(names):
@@ -428,6 +428,7 @@ class Driver:
         self.save_state = getattr(self.args, "save_state", None)
         self.load_state = getattr(self.args, "load_state", None)
         self.until = getattr(self.args, "until", None)
+        self.handed_off = False
         self.checkpoints_on = bool(getattr(self.args, "checkpoints", False))
         self.fetches = 0
         self.digest = sha256()
@@ -537,9 +538,10 @@ class Driver:
             raise SessionError("Title does not match the current traced frame")
         cur.last_frame = self.pending_title["step"]
         if cur.play:
-            if self.until and cur.run == len(self.plays):
+            if self.until and cur.run == len(self.plays) and not self.handed_off:
                 raise SessionError(f"Reached title before --until target {self.until}")
-            self.terminal = finish(cur.play, cur.used, cur.requests, cur.before, cur.variables, self.args.interactive)
+            self.terminal = finish(cur.play, cur.used, cur.requests, cur.before, cur.variables,
+                                   self.args.interactive and (not self.args.guide or self.handed_off))
             self.emit("route", run=cur.run, name=cur.play.name, status=self.terminal, inputs=cur.used,
                       requests=cur.requests, frame=self.pending_title["step"], expected=cur.play.expect)
         if cur.run == len(self.plays):
@@ -603,29 +605,36 @@ class Driver:
         self.emit("checkpoint", action=command, **info)
 
     def interactive_title(self):
+        tty = sys.stdin.isatty()
         while self.saved_stack:
             try:
-                raw = input("title> " if sys.stdin.isatty() and not self.emit.json else "").strip()
+                raw = input("title> " if tty and not self.emit.json else "").strip()
             except EOFError:
                 raw = ""
             if not raw:
                 break
-            if raw == "restore":
-                self.checkpoint("restore")
-                self.pending_title = self.terminal = None
-                return self.interactive(self.show_menu())
-            if raw == "drop":
-                self.checkpoint("drop")
-            elif raw.startswith("save-file "):
-                self.save_file(Path(raw[10:].strip()))
-            else:
-                raise SessionError(f"At final title, expected restore, drop, save-file, or blank line; got {raw!r}")
+            try:
+                if raw == "restore":
+                    self.checkpoint("restore")
+                    self.pending_title = self.terminal = None
+                    return self.interactive(self.show_menu())
+                if raw == "drop":
+                    self.checkpoint("drop")
+                elif raw.startswith("save-file "):
+                    self.save_file(Path(raw[10:].strip()))
+                else:
+                    raise SessionError(f"At final title, expected restore, drop, save-file, or blank line; got {raw!r}")
+            except SessionError as exc:
+                if not tty:
+                    raise
+                self.emit("input-error", message=str(exc))
         self.close()
 
     def interactive(self, location):
+        tty = sys.stdin.isatty()
         while True:
             try:
-                raw = input("> " if sys.stdin.isatty() and not self.emit.json else "").strip()
+                raw = input("> " if tty and not self.emit.json else "").strip()
             except EOFError:
                 raw = ""
             if not raw:
@@ -634,17 +643,22 @@ class Driver:
                 self.terminal = "awaiting-choice"
                 self.close()
                 return
-            if raw in ("save", "restore", "drop"):
-                self.checkpoint(raw)
-                if raw == "restore":
-                    location = self.show_menu()
-            elif raw.startswith("save-file "):
-                self.save_file(Path(raw[10:].strip()))
-            else:
-                timed = re.fullmatch(r"(\d+)@(\d+)", raw)
-                if timed:
-                    return self.pick(location, int(timed[1]), int(timed[2]))
-                return self.pick(location, int(raw) if raw.isdecimal() else {"labels": [raw]})
+            try:
+                if raw in ("save", "restore", "drop"):
+                    self.checkpoint(raw)
+                    if raw == "restore":
+                        location = self.show_menu()
+                elif raw.startswith("save-file "):
+                    self.save_file(Path(raw[10:].strip()))
+                else:
+                    timed = re.fullmatch(r"(\d+)@(\d+)", raw)
+                    if timed:
+                        return self.pick(location, int(timed[1]), int(timed[2]))
+                    return self.pick(location, int(raw) if raw.isdecimal() else {"labels": [raw]})
+            except SessionError as exc:
+                if not tty:
+                    raise
+                self.emit("input-error", message=str(exc))
 
     def menu(self, line):
         cur = self.cursor
@@ -661,10 +675,12 @@ class Driver:
         cur.menu = parse_menu(line, self.lines)
         cur.prompt_info, self.pending_prompt = self.pending_prompt, None
         location = self.show_menu()
-        if self.args.interactive:
-            return self.interactive(location)
         if cur.used < len(cur.play.actions):
             action = cur.play.actions[cur.used]
+        elif self.args.interactive:
+            if self.until and cur.run == len(self.plays):
+                self.handed_off = True
+            return self.interactive(location)
         elif (self.args.guide and not (self.until and cur.run == len(self.plays))) or cur.play.expect:
             raise SessionError(f"Run {cur.run} {cur.play.name} exhausted {cur.used} inputs before menu "
                                f"at scene {cur.menu['scene']} line {cur.menu['line']}, PC {cur.menu['pc']}",

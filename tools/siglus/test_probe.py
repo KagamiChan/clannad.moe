@@ -587,6 +587,33 @@ class FlowAndSnapshotTests(unittest.TestCase):
         with redirect_stdout(StringIO()), self.assertRaisesRegex(SessionError, "Reached title before --until"):
             drive(iter([*START, *MENU, *END]), lambda _: None, [Play("tomoyo_0950", [ACTION])], args)
 
+    def test_guide_until_hands_off_to_interactive_at_target_menu(self):
+        stream = [*START, *MENU, *MENU, "checkpoint save depth=1 frame=1", *END,
+                  "checkpoint restore depth=1 frame=1", *END]
+        sent = []
+        args = SimpleNamespace(guide=True, compare=False, dispatch=False, trace=False,
+                               interactive=True, flow=True, checkpoints=True, until="target_menu")
+        with patch("builtins.input", side_effect=["save", "1", "restore", "2", ""]), redirect_stdout(StringIO()):
+            res = drive(iter(stream), sent.append, [Play("route", [ACTION])], args, Emitter(json=True))
+        self.assertEqual(res["status"], "returned-to-title")
+        self.assertEqual(sent, [1, 1, "save", 1, "restore", 2, None])
+
+    def test_tty_interactive_reprompts_on_invalid_menu_and_title_input(self):
+        stream = [*START, *MENU, "checkpoint save depth=1 frame=1", *END,
+                  "checkpoint restore depth=1 frame=1", *END]
+        sent = []
+        out = StringIO()
+        args = SimpleNamespace(guide=False, compare=False, dispatch=False, trace=False,
+                               interactive=True, flow=True, checkpoints=True)
+        with patch("sys.stdin.isatty", return_value=True), \
+                patch("builtins.input", side_effect=["save", "9", "bad-label", "1", "bad-title", "restore", "2", ""]), \
+                redirect_stdout(out):
+            res = drive(iter(stream), sent.append, [Play("manual", [])], args, Emitter(json=True))
+        self.assertEqual(res["status"], "returned-to-title")
+        self.assertEqual(sent, [1, "save", 1, "restore", 2, None])
+        errors = [json.loads(r) for r in out.getvalue().splitlines() if '"event": "input-error"' in r]
+        self.assertEqual(len(errors), 3)
+
 
 if __name__ == "__main__":
     unittest.main()

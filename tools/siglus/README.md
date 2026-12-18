@@ -52,6 +52,7 @@ python -B tools/siglus/probe.py "$game" '@tools/siglus/refusal.args' --summary
 # On Windows, audit directly against the original x86 executable:
 python -B tools/siglus/probe.py "$game" --reference --guide misae_0140 --expect ach_misae --flow
 python -B tools/siglus/probe.py "$game" --reference --interactive --checkpoints --flow
+python -B tools/siglus/probe.py "$game" --reference --guide tomoyo_0950 --until tomoyo_0020 --interactive --checkpoints --flow
 ```
 
 Use `--flow` (optionally with `--json`) for a concise walkthrough audit stream
