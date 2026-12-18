@@ -100,8 +100,8 @@ Do not replay 10 School Life runs every time you audit After Story. Capture a ve
 # Record once after 10 real School Life playthroughs
 python -B tools/siglus/probe.py "$game" '@tools/siglus/school.args' --save-state out/native-probe/snapshots/after-school.sigsnap --summary
 
-# Audit any After Story target or branch directly from that saved title (entry 3 = After Story)
-python -B tools/siglus/probe.py "$game" --load-state out/native-probe/snapshots/after-school.sigsnap --title 3 --guide after_story_1860 --flow
+# Resume After Story from that saved title (entry 3 = After Story) and supply choices interactively or via stdin
+python -B tools/siglus/probe.py "$game" --load-state out/native-probe/snapshots/after-school.sigsnap --title 3 --interactive --flow
 ```
 
 You can also capture a snapshot right before any route section or specific menu node in one command using `--until NODE_OR_SECTION` (supports multi-run `--guide` and `+` constraints):

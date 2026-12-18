@@ -514,7 +514,7 @@ class FlowAndSnapshotTests(unittest.TestCase):
         sent = []
         args = SimpleNamespace(guide=False, compare=False, dispatch=False, trace=False,
                                interactive=True, flow=True, checkpoints=True)
-        with patch("builtins.input", side_effect=["save", "1@4", "2"]), redirect_stdout(StringIO()):
+        with patch("builtins.input", side_effect=["save", "1@4", "2", ""]), redirect_stdout(StringIO()):
             result = drive(iter(stream), sent.append, [Play("manual", [], expect="ach_example")], args, Emitter(json=True))
         self.assertEqual(result["status"], "verified")
         self.assertEqual(sent, [1, "save", "1@4", "restore", 2, None])
@@ -564,6 +564,28 @@ class FlowAndSnapshotTests(unittest.TestCase):
                 res = drive(iter(stream), sent.append, [Play("tomoyo_0950", [])], args)
             self.assertEqual(res["status"], "awaiting-choice")
             self.assertEqual(sent, [1, f"save-file {snap.resolve()}", None])
+
+    def test_interactive_final_title_allows_checkpoint_restore(self):
+        stream = [
+            *START, *MENU,
+            "checkpoint save depth=1 frame=1",
+            *END,
+            "checkpoint restore depth=1 frame=1",
+            *END,
+        ]
+        sent = []
+        args = SimpleNamespace(guide=False, compare=False, dispatch=False, trace=False,
+                               interactive=True, flow=True, checkpoints=True)
+        with patch("builtins.input", side_effect=["save", "1", "restore", "2", ""]), redirect_stdout(StringIO()):
+            res = drive(iter(stream), sent.append, [Play("manual", [])], args, Emitter(json=True))
+        self.assertEqual(res["status"], "returned-to-title")
+        self.assertEqual(sent, [1, "save", 1, "restore", 2, None])
+
+    def test_until_rejects_reaching_title_without_stopping_at_menu(self):
+        args = SimpleNamespace(guide=True, compare=False, dispatch=False, trace=False,
+                               interactive=False, until="tomoyo_0950")
+        with redirect_stdout(StringIO()), self.assertRaisesRegex(SessionError, "Reached title before --until"):
+            drive(iter([*START, *MENU, *END]), lambda _: None, [Play("tomoyo_0950", [ACTION])], args)
 
 
 if __name__ == "__main__":

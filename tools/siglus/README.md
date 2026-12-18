@@ -68,7 +68,7 @@ resume from it in subsequent runs:
 
 ```sh
 python -B tools/siglus/probe.py "$game" '@tools/siglus/school.args' --save-state out/native-probe/snapshots/after-school.sigsnap --summary
-python -B tools/siglus/probe.py "$game" --load-state out/native-probe/snapshots/after-school.sigsnap --title 3 --guide after_story_1860 --flow
+python -B tools/siglus/probe.py "$game" --load-state out/native-probe/snapshots/after-school.sigsnap --title 3 --interactive --flow
 
 # Capture any route-entry or custom mid-route snapshot in one command:
 python -B tools/siglus/probe.py "$game" --guide tomoyo_0950 --until tomoyo --save-state out/native-probe/snapshots/tomoyo-entry.sigsnap --summary

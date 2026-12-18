@@ -537,10 +537,14 @@ class Driver:
             raise SessionError("Title does not match the current traced frame")
         cur.last_frame = self.pending_title["step"]
         if cur.play:
+            if self.until and cur.run == len(self.plays):
+                raise SessionError(f"Reached title before --until target {self.until}")
             self.terminal = finish(cur.play, cur.used, cur.requests, cur.before, cur.variables, self.args.interactive)
             self.emit("route", run=cur.run, name=cur.play.name, status=self.terminal, inputs=cur.used,
                       requests=cur.requests, frame=self.pending_title["step"], expected=cur.play.expect)
         if cur.run == len(self.plays):
+            if self.args.interactive and self.saved_stack:
+                return self.interactive_title()
             self.close()
             return
         cur.play = self.plays[cur.run]
@@ -597,6 +601,26 @@ class Driver:
         else:
             self.saved_stack.pop()
         self.emit("checkpoint", action=command, **info)
+
+    def interactive_title(self):
+        while self.saved_stack:
+            try:
+                raw = input("title> " if sys.stdin.isatty() and not self.emit.json else "").strip()
+            except EOFError:
+                raw = ""
+            if not raw:
+                break
+            if raw == "restore":
+                self.checkpoint("restore")
+                self.pending_title = self.terminal = None
+                return self.interactive(self.show_menu())
+            if raw == "drop":
+                self.checkpoint("drop")
+            elif raw.startswith("save-file "):
+                self.save_file(Path(raw[10:].strip()))
+            else:
+                raise SessionError(f"At final title, expected restore, drop, save-file, or blank line; got {raw!r}")
+        self.close()
 
     def interactive(self, location):
         while True:

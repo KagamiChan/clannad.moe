@@ -74,6 +74,9 @@ function actions(course: string, until?: string) {
     const stopIdx = until
       ? part.path.findIndex(id => id === until || (untilSection >= 0 && model.get(id)?.section === untilSection))
       : -1
+    if (stopIdx >= 0 && !part.choices.some(step => part.path.indexOf(step.menu) >= stopIdx)) {
+      throw new Error(`Stop target ${until} has no remaining menu on ${course}`)
+    }
     // A waypoint is also the start of the next segment. Count it only once.
     const path = stopIdx >= 0 ? part.path.slice(0, stopIdx) : i + 1 === targets.length ? part.path : part.path.slice(0, -1)
     for (const id of path) {
