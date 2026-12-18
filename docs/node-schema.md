@@ -97,7 +97,10 @@ paths must be absent. A missing earlier scene also makes its branch absent.
 
 A cause can also list explicit `bypasses` for the drawer. Each pair of
 `parentId` and `nodeId` must leave the graph of paths leading to the menu.
-Show these as alternatives. When a bypass accepts a skipped earlier menu,
+Include every such exit that can rejoin a continuation of the menu. An
+exit into a separate ending with no return does not qualify. These paths
+explain why the source menu was absent. They can differ in later outcomes.
+When a bypass accepts a skipped earlier menu,
 `skipped` names that menu so its own bypasses can be shown alongside it.
 In particular, negating a branch that accepts a choice or a skipped menu
 must exclude both possibilities.

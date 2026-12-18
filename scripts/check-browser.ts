@@ -1730,6 +1730,8 @@ try {
   }
 
   for (const [id, expected] of [
+    ['apr22_0480', /18日，和琴美一起吃午饭\s*→\s*是/],
+    ['apr23_0990', /独自雕刻的风子\s*→\s*转身离开/],
     ['apr24_0530', /芳野寻求帮手\s*→\s*帮忙/],
     ['apr17_0310', /中庭里的少女\s*→\s*还是算了/],
     ['apr18_0720', /中庭里的少女\s*→\s*还是算了/],
@@ -1740,7 +1742,11 @@ try {
     const text = await page.locator('.drawer [data-skip-cause]').innerText()
     assert.match(text, expected)
     if (id === 'apr24_0530') assert.doesNotMatch(text, /拒绝/)
-    if (id === 'apr24_0650') assert.match(text, /继续等待/)
+    if (id === 'apr24_0650') {
+      assert.match(text, /继续等待/)
+      const earlier = page.locator('[data-skip-cause] li').filter({ has: page.locator('a[href$="node=apr22_0640"]') })
+      assert.match(await earlier.innerText(), /4月22日/)
+    }
   }
   const skipHeadings = { zh: '未触发原因', en: 'Why this can be skipped', ja: '未発生となる条件' }
   const directLead = '未触发来源场景也会得到相同结果。'

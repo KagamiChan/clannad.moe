@@ -412,6 +412,7 @@ function ConditionBranchDetail({ parent, source, ...props }: Props & { parent: G
           <ConditionRules lang={props.lang} spoilerShield={props.spoilerShield}
             rules={paths.items.map(({ parentId, nodeId, skipped }) => ({
               kind: paths.excluded ? 'exclude' : 'case',
+              date: index.get(parentId)!.sectionId === sectionId ? undefined : jumpTargetTitle(index.get(parentId)!.sectionId, props.lang),
               segments: [
                 { kind: 'ref', color: 'blue', text: index.get(parentId)?.text ?? parentId,
                   ref: { kind: 'node', sectionId: index.get(parentId)!.sectionId, nodeId: parentId } },

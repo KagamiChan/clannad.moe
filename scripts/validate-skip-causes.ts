@@ -12,6 +12,12 @@ export function checkSkipCauses(data: SkipCauses, sections: Iterable<NeutralSect
     if (!incoming.has(to)) incoming.set(to, new Set())
     incoming.get(to)!.add(node.id)
   }
+  function ancestorsOf(ids: Iterable<string>) {
+    const result = new Set(ids)
+    for (const id of result) for (const from of incoming.get(id) ?? []) result.add(from)
+    return result
+  }
+
   const conditions = new Set<string>()
   const used = new Set<string>()
   const formulas = new Set<string>()
@@ -62,17 +68,30 @@ export function checkSkipCauses(data: SkipCauses, sections: Iterable<NeutralSect
 
     // Explicit bypasses must leave the source's ancestor graph. In
     // particular, an entrance that accepts null is not a named refusal.
-    const ancestors = new Set([source])
-    for (const id of ancestors) for (const from of incoming.get(id) ?? []) ancestors.add(from)
+    const ancestors = ancestorsOf([source])
+    // Every path around the menu leaves its ancestors once. Count that
+    // first exit only if it can rejoin a continuation of the menu.
+    const exits = new Set<string>()
+    if (cause.bypasses) {
+      const downstream = new Set([source])
+      for (const id of downstream) for (const edge of nodes.get(id)!.edges) downstream.add(edge.to)
+      const rejoining = ancestorsOf(downstream)
+      for (const id of ancestors) {
+        if (id === source) continue
+        for (const { to } of nodes.get(id)!.edges) {
+          if (!ancestors.has(to) && rejoining.has(to)) exits.add(id + '→' + to)
+        }
+      }
+    }
     for (const { parentId, nodeId, skipped } of cause.bypasses ?? []) {
       const node = nodes.get(nodeId)
-      check(node && ancestors.has(parentId) && !ancestors.has(nodeId) &&
-        nodes.get(parentId)?.edges.some(e => e.to === nodeId) && node.section === nodes.get(source)!.section,
-      source + ': invalid bypass ' + nodeId)
+      check(node && node.section === nodes.get(source)!.section && exits.delete(parentId + '→' + nodeId),
+        source + ': invalid bypass ' + nodeId)
       const fallback = node?.gates?.find(g => g.kind === 'history' && g.accepts.includes(null))
       check(skipped === (fallback?.kind === 'history' ? fallback.key : undefined) &&
         (!skipped || data.causes[skipped]), source + ': invalid fallback ' + nodeId)
     }
+    for (const exit of exits) check(false, source + ': missing bypass ' + exit)
     for (const { ref, parentId } of cause.expr.items) {
       if (!nodes.get(ref.nodeId)?.gates?.some(g => g.kind === 'history' && g.accepts.includes(null))) continue
       for (const edge of nodes.get(parentId)!.edges) if (!ancestors.has(edge.to)) {

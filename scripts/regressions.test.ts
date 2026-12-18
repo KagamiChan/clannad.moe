@@ -1731,11 +1731,27 @@ test('every skipped condition branch has verified incoming paths', () => {
     assert.equal(paths.excluded, false)
     return paths.items.map(item => item.nodeId)
   }
-  assert.deepEqual(bypasses('apr24_0530'), ['apr22_0490'])
+  assert.deepEqual(bypasses('apr22_0480'), ['apr20_0170', 'apr20_0190', 'apr20_0100'])
+  const invitation = bypasses('apr24_0530')
+  assert.ok(invitation.includes('apr22_0490') && !invitation.includes('apr22_0480'))
   for (const id of ['apr17_0310', 'apr18_0720', 'apr18_0510']) {
     assert.deepEqual(bypasses(id), ['apr16_0340', 'apr16_0400', 'apr15_0250', 'apr15_0130'])
   }
-  assert.deepEqual(bypasses('apr24_0650'), ['apr23_0950', 'apr23_0990'])
+  assert.deepEqual(bypasses('apr23_0990'), ['apr22_0710', 'apr22_0640'])
+  const prank = bypasses('apr24_0650')
+  for (const id of ['apr23_0950', 'apr23_0990', 'apr22_0710', 'apr22_0640']) assert.ok(prank.includes(id))
+  for (const [source, cause] of Object.entries(data.causes)) {
+    if (!cause.bypasses) continue
+    for (const [i, row] of cause.bypasses.entries()) {
+      cause.bypasses.splice(i, 1)
+      assert.throws(verify, new RegExp(source + ': missing bypass ' + row.parentId + '→' + row.nodeId))
+      cause.bypasses.splice(i, 0, row)
+    }
+  }
+  const third = data.causes.apr23_1000.bypasses!
+  third.push({ parentId: 'apr23_0530', nodeId: 'apr23_0540' })
+  assert.throws(verify, /invalid bypass/)
+  third.pop()
   const help = data.causes.apr22_0500.bypasses![0]
   help.nodeId = 'apr22_0480'
   assert.throws(verify, /invalid bypass/)
