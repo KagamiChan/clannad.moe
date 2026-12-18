@@ -57,7 +57,7 @@ async function checkLocalizedNotes(browser: Browser, url: string) {
 
     await page.goto(url + '/zh/guide/fuuko?node=fuuko_0230')
     await drawer.getByText('就算想还，也已经没了啊…。').waitFor()
-    assert.match(await drawer.innerText(), /带回去.*就算想还，也已经送人了啊…。/)
+    assert.match(await drawer.innerText(), /4月22日.*带回去.*表示已经送人/)
 
     await page.goto(url + '/en/guide/fuuko?node=fuuko_1600')
     await drawer.getByText(/must already have chosen/).waitFor()

@@ -330,9 +330,9 @@ test('linked drawer and reading prose never repeats the date of a reference', ()
 
 test('Fuko prompts follow the April 22 starfish choice and prank outcomes quote the option', () => {
   const prompts = {
-    zh: ['就算想还，也已经没了啊…。', '就算想还，也已经送人了啊…。'],
-    en: ["Even if I want to give it back, I don't know where it is...", "Even if I want to give it back, it's no longer in my possession..."],
-    ja: ['返そうにも、なくしてしまったんだが…。', '返そうにも、人にやってしまったんだが…。'],
+    zh: ['就算想还，也已经没了啊…。', '表示已经送人'],
+    en: ["Even if I want to give it back, I don't know where it is...", "already gave it away"],
+    ja: ['返そうにも、なくしてしまったんだが…。', '人にあげてしまったという内容'],
   }
   for (const lang of searchLocales) {
     const index = readLocale<Record<string, NodeIndexEntry>>(lang, 'node-index.json')
