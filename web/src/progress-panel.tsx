@@ -631,6 +631,10 @@ function Milestones({ model, domain }: PlannerProgressProps) {
         </div>
       </DisclosureCard>
 
+      <DisclosureCard summary={m.ui_plan_prior({}, locale)}>
+        <div className="mt-2 text-xs">{clearCheckbox(20)}</div>
+      </DisclosureCard>
+
       <DisclosureCard summary={m.ui_companion_after_clears_title({}, locale)}>
         <div className="mt-2 grid gap-1 text-xs">
           {milestones.map(clearCheckbox)}

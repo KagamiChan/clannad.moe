@@ -30,8 +30,11 @@ opens the Companion drawer, enables Save points, or has a persisted active
 target. The Vite plugin derives the graph from the canonical sections and
 menu bindings. Localized labels come from the
 same node index as the Guide. The planner follows section transitions and
-stops at endings. Retry jumps, menu references, and wires that reconnect
-terminated April 20 side stories do not advance the active run.
+stops at endings. Ranked pranks return to the panel when the skill is
+already at level two. Failed basketball searches return to the building
+menu until all four rooms have been searched. A constrained visit can
+therefore precede the final answer at the same menu. Menu references and
+wires that reconnect terminated April 20 side stories do not advance the run.
 
 Golden save points travel in this lazy graph. The generator groups critical
 choices by menu and option for positive endings, Light Orb awards, tracked
@@ -48,8 +51,9 @@ chapter. The generator records fixed prior clears and probes repeat-only
 menus separately. At runtime the planner checks AFTER STORY destinations
 from each option with current progress, accounting for chapter unlock
 separately so it cannot hide a later orb threshold. Route groups prefer
-a reachable target. Checklist hints omit alternatives with unmet persistent
-requirements and disappear when none remain.
+a reachable target. Checklist hints include only options present in the
+current run with satisfied persistent requirements. The static chart keeps
+the split across menu variants.
 
 A plan replays the guide's earlier choices, including skipped menus and
 explicit exclusions. The analyzer distinguishes the current run from the

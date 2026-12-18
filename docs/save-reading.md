@@ -25,6 +25,7 @@ progress fields from the game's own `_CL_sys01.inc`:
 | Current Light Orbs | `G[0]` (line 302) | Sets the current count exactly, from 0 to 13. A lower verified count replaces a higher manual count. |
 | Fuko Master | `G[22]` (line 321), or achievement `G[117]` (line 371) | Adds the **Fuko Master** event mark. |
 | Tomoyo's 64-hit combo | Achievement `G[118]` (line 372) | Adds the **64HIT** event mark. |
+| April 14 tape menu | `G[20]` (`seen0414.ss:720`) | Zero skips the menu. Values 1 through 7 unlock it after the April 15 morning scene (`seen0415.ss:313–370`). |
 | Planner clears and first awards | Mapped flags in `G[1]` through `G[15]`, `G[30]` through `G[33]`, and `G[43]` | Replaces each mapped state with its verified value when it is 0 or 1. |
 
 `G[0]` is a current count, not a lifetime total. The scripts decrement it when
@@ -102,7 +103,7 @@ English sample), with the 16-byte `AVG_GLOBAL_SAVE\0` signature at offset 24.
 The VisualArts LZSS stream has no XOR layer. The unpacked data starts with
 2,000 signed 32-bit integers each for `intG` and `intZ` (16,000 bytes total).
 The reader uses only `intG[0..1999]`. The current Light Orb count, 20 planner
-flags and eight School Life answers follow the same rules as Siglus, including
+clears and first awards, the `G[20]` tape counter and eight School Life answers follow the same rules as Siglus, including
 the `G[1] === 1` requirement for carryover.
 
 | RealLive source | Effect |
@@ -193,7 +194,8 @@ same localized unsupported-format message as any other unsupported save.
 
 ## Import behaviour
 
-- Both engines replace verified values for 20 clears and first awards.
+- Both engines replace verified values for 20 clears and first awards and
+  track the tape counter separately from the 12 School Life clears.
 - Siglus can replace five additional ending and event marks together with
   their visited ticks. It also syncs five independent Steam achievement keys.
 - RealLive can replace the Ushio and Amateur Baseball marks and can add Ryou.

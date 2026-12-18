@@ -417,8 +417,9 @@ if (!samples) {
         ? [{ key: steamKeys[i], unlocked: global.G[flag] === 1 }] : []),
       orbs: orbCount,
       events: [...(master ? ['Master'] : []), ...(hit64 ? ['64HIT'] : [])],
-      clears: PLANNER_CLEAR_FLAGS.filter(flag => global.G[flag] === 0 || global.G[flag] === 1)
-        .map(flag => ({ flag, cleared: global.G[flag] === 1 })),
+      clears: PLANNER_CLEAR_FLAGS.filter(flag => global.G[flag] === 0 || global.G[flag] === 1 ||
+        (flag === 20 && global.G[flag] >= 2 && global.G[flag] <= 7))
+        .map(flag => ({ flag, cleared: global.G[flag] > 0 })),
     },
     'the copied global import matches its decoded G values',
   )

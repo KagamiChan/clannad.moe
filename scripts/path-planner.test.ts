@@ -88,6 +88,22 @@ function withTarget(id: string) {
   return createPathPlanner({ ...data, targets: [{ id, kind: 'ending' }] })
 }
 
+test('save hints include only live alternatives and retain both unlocked destinations', () => {
+  const menu = 'apr18_0290'
+  const hints = activeSavePoints(data, planner, new Set(), id => [id], id => id, JSON.stringify, String)
+  const alternatives = (plan: ReturnType<typeof planner.plan>) => {
+    const step = plan.choices.find(s => s.menu === menu)!
+    assert.equal(step.kind, 'critical')
+    return alternativeRecoveryForStep(hints, step).map(arm => arm.choice)
+  }
+  assert.deepEqual(alternatives(planner.plan('tomoyo_0520', [plannerClearKey(15)])), [])
+  assert.deepEqual(alternatives(planner.plan('kotomi_0950', [])), [])
+  const current = { apr15_0140: 'apr15_0160', apr17_0230: 'apr17_0240', apr17_0420: 'apr17_0440' }
+  for (const [choice, other] of [['apr18_0300', 'apr18_0310'], ['apr18_0310', 'apr18_0300']]) {
+    assert.ok(alternatives(withTarget(choice).plan(choice, [], { start: menu, current })).includes(other))
+  }
+})
+
 test('planner catalog is deterministic and distinguishes ending, award, and spend cards', () => {
   assert.deepEqual(generatePlanner(), data)
   assert.equal(data.sections.length, 24)
@@ -209,9 +225,22 @@ test('prior clears and the first-run assumption stay separate from dated automat
   assert.ok(!plan.conditions.some(c => c.node === 'apr14_0050'))
   for (const start of ['apr14_0030', 'apr14_0050']) {
     const resumed = planner.plan('tomoyo_0930', [plannerClearKey(13)], { start })
-    assert.ok(resumed.conditions.some(c => c.node === 'apr14_0050' && c.prior && !c.modeled))
+    assert.ok(resumed.conditions.some(c => c.node === 'apr14_0050' && c.branch === 'apr14_0070' && c.prior && c.modeled))
   }
-  assert.ok(planner.plan('apr14_0080', []).path.includes('apr14_0030'))
+  assert.deepEqual(planner.plan('apr14_0080', []).missing, [{ kind: 'clear', flag: 20, matches: true }])
+  for (const id of ['apr14_0060', 'apr14_0080', 'apr14_0090', 'apr14_0100']) {
+    const player = withTarget(id)
+    assert.equal(player.plan(id, []).status, 'blocked')
+    assert.ok(player.plan(id, [plannerClearKey(20)]).path.includes('apr14_0060'))
+  }
+  assert.equal(planner.plan('apr14_0080', [], { start: 'apr14_0060' }).status, 'reachable')
+  assert.equal(withTarget('apr14_0070').plan('apr14_0070', [plannerClearKey(20)]).status, 'blocked')
+  for (const value of [0, 1, 7, 8]) {
+    const flags = Array(120).fill(0)
+    flags[20] = value
+    const mark = describeSave(parseSaveBuffer(syntheticGlobal(flags))).import.clears?.find(c => c.flag === 20)
+    assert.equal(mark?.cleared, value === 8 ? undefined : value > 0)
+  }
   assert.ok(plan.conditions.some(c => c.node === 'tomoyo_0900' && c.prior && c.modeled))
   for (const day of [19, 20, 21]) {
     assert.ok(plan.conditions.some(c => c.date === 'apr' + day + '_0010' && c.basis === 'routeState' && !c.prior))
@@ -501,6 +530,56 @@ test('64 hits require Koumura and six bonuses, including either reference room v
   }
   for (const ending of ['tomoyo_0470', 'tomoyo_0940', 'tomoyo_0950']) {
     assert.equal(planner.plan(ending, []).path.at(-1), ending)
+  }
+})
+
+test('ranked panels retry at MAX and retry-only choices require another live answer', () => {
+  const current = { apr21_0310: 'apr21_0320', apr22_0760: 'apr22_0770' }
+  const start = 'apr23_1040'
+  const target = 'apr23_1061'
+  const player = withTarget(target)
+  const retry = player.plan(target, [], { start, current })
+  assert.equal(retry.path[1], 'apr23_1030')
+  assert.ok(['apr23_1050', 'apr23_1060'].includes(retry.choices[0].choice))
+  const forced = createPathPlanner({ ...data, targets: [{ id: target, kind: 'event',
+    routes: [[{ kind: 'history', key: start, accepts: [start] }]] }] })
+  const panel = forced.plan(target, [], { start: 'apr23_1030', current })
+  assert.deepEqual(panel.path, ['apr23_1030', ...retry.path])
+  for (const key of Object.keys(current)) {
+    assert.deepEqual(player.plan(target, [], { start, current: { ...current, [key]: null } }).path, [start, target])
+  }
+  for (const [start, menu, target] of [
+    ['kappei_0130', 'kappei_0120', 'kappei_0170'], ['apr24_0700', 'apr24_0690', 'apr24_0731'],
+    ['apr25_0220', 'apr25_0210', 'apr25_0260'], ['fuuko_0410', 'fuuko_0190', 'fuuko_0220'],
+    ['fuuko_0520', 'fuuko_0490', 'fuuko_0550'], ['fuuko_0700', 'fuuko_0660', 'fuuko_0730'],
+  ]) {
+    const plan = withTarget(target).plan(target, [], { start, current })
+    assert.equal(plan.path[1], menu, start)
+    assert.equal(plan.choices[0].menu, menu)
+    assert.notEqual(plan.choices[0].choice, start)
+  }
+})
+
+test('failed basketball searches return to the building menu until all four rooms are exhausted', () => {
+  const rooms = ['nagisa_0400', 'nagisa_0550', 'nagisa_0700', 'nagisa_0810']
+  const target = 'nagisa_0950'
+  const player = withTarget(target)
+  for (const start of ['nagisa_0320', 'nagisa_0660', 'nagisa_0920']) {
+    const current = { apr17_0110: 'apr17_0120', nagisa_0400: null, nagisa_0550: null,
+      nagisa_0700: 'nagisa_0700', nagisa_0810: 'nagisa_0810' }
+    const plan = player.plan(target, [], { start, current })
+    assert.ok(plan.path.includes('nagisa_0300'), start)
+    assert.equal(plan.choices[0].choice, 'nagisa_0310')
+    if (start !== 'nagisa_0320') {
+      const exhausted = player.plan(target, [], { start, current: Object.fromEntries(rooms.map(id => [id, id])) })
+      assert.equal(exhausted.path.at(-1), target)
+      assert.ok(!exhausted.path.includes('nagisa_0300'))
+    }
+    const id = 'nagisa_2010'
+    const forced = createPathPlanner({ ...data, targets: [{ id, kind: 'good',
+      routes: [[{ kind: 'history', key: start, accepts: [start] }]] }] }).plan(id, [])
+    assert.ok(forced.path.includes(start))
+    assert.ok(forced.path.lastIndexOf('nagisa_0300') > forced.path.indexOf(start))
   }
 })
 

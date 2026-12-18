@@ -54,8 +54,10 @@ function actions(course: string, until?: string) {
     // segment. Planning only up to the choice can miss earlier prerequisites.
     const required: HistoryGate[] = []
     while (waypoints[cursor] !== target) {
-      const [key, answer] = model.get(waypoints[cursor++])!.pick!
-      required.push({ kind: 'history', key, accepts: [answer] })
+      const option = model.get(waypoints[cursor++])!
+      const [key, answer] = option.pick!
+      required.push(option.seen ? { kind: 'history', key: option.id, accepts: [option.id] }
+        : { kind: 'history', key, accepts: [answer] })
     }
     cursor++
     const player = required.length ? createPathPlanner({
@@ -66,7 +68,7 @@ function actions(course: string, until?: string) {
     const part = player.plan(target, progress, { start: targets[i - 1], current, school })
     if (!part.path.length || required.some(gate => !part.choices.some(c => {
       const pick = model.get(c.choice)?.pick
-      return pick && pick[0] === gate.key && pick[1] === gate.accepts[0]
+      return c.choice === gate.key || pick && pick[0] === gate.key && pick[1] === gate.accepts[0]
     }))) {
       throw new Error(`No walkthrough for ${target} (${part.status}) ${JSON.stringify(part.missing)}`)
     }
@@ -76,6 +78,8 @@ function actions(course: string, until?: string) {
     const path = stopIdx >= 0 ? part.path.slice(0, stopIdx) : i + 1 === targets.length ? part.path : part.path.slice(0, -1)
     for (const id of path) {
       const node = model.get(id)!
+      // seen0415:313 records the tape before the first morning choice.
+      if (id === 'apr15_0020' && current.apr14_0020 === 'apr14_0030') checked.add('clear:20')
       if (node.seen) current[id] = id
       if (node.pick) current[node.pick[0]] = node.pick[1]
       if (node.award) {

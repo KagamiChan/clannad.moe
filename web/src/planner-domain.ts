@@ -54,7 +54,7 @@ export function isCompleted(target: PlannerTarget, progress: string[]) {
 
 export const schoolOrder = [13, 31, 3, 5, 4, 6, 30, 12, 9, 2, 15, 1]
 export const milestones = PLANNER_CLEAR_FLAGS.filter(flag =>
-  flag !== 32 && !AFTER_STORY_CLEAR_SET.has(flag) && !orbKeys.has(plannerClearKey(flag)),
+  flag !== 20 && flag !== 32 && !AFTER_STORY_CLEAR_SET.has(flag) && !orbKeys.has(plannerClearKey(flag)),
 )
 
 export function toggleProgress(old: string[], key: string) {
