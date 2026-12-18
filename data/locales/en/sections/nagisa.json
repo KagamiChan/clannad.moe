@@ -272,7 +272,7 @@
     "node.nagisa_0680.comment.summary": "",
     "node.nagisa_0680.comment.caution": "",
     "node.nagisa_0680.comment.eventNote": "",
-    "node.nagisa_0680.comment.select": "Return to {0} to keep looking. If all four places turn up no teammate, continue to {1}. Its first branch leads to {2}.",
+    "node.nagisa_0680.comment.select": "Return to {0} to keep looking. If all four locations turn up no teammate, follow your history at {1}.\n• “Sure” → {2}. Choose between practice and spending time with Mei.\n• Other answer or not triggered (e.g. you missed the April 23 call) → {3}. Skip that choice.",
     "node.nagisa_0790.comment.summary": "",
     "node.nagisa_0790.comment.caution": "",
     "node.nagisa_0790.comment.eventNote": "",
@@ -280,6 +280,6 @@
     "node.nagisa_0940.comment.summary": "",
     "node.nagisa_0940.comment.caution": "",
     "node.nagisa_0940.comment.eventNote": "",
-    "node.nagisa_0940.comment.select": "Return to {0} to keep looking. If all four places turn up no teammate, continue to {1}. Its first branch leads to {2}."
+    "node.nagisa_0940.comment.select": "Return to {0} to keep looking. If all four locations turn up no teammate, follow your history at {1}.\n• “Sure” → {2}. Choose between practice and spending time with Mei.\n• Other answer or not triggered (e.g. you missed the April 23 call) → {3}. Skip that choice."
   }
 }

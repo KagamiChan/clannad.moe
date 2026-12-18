@@ -89,6 +89,7 @@ function NodeDetailShell({ kind, children, ...props }: Props & { kind: SemanticN
     }
   }
   const parentRetry = findRetry()
+  const returnLabels = steamMenus?.nodes[n.id]?.returnLabels
 
   return (
     <section className="grid min-w-0 gap-3 [overflow-wrap:anywhere]">
@@ -121,7 +122,7 @@ function NodeDetailShell({ kind, children, ...props }: Props & { kind: SemanticN
               <Button key={kind + target.nodeId}
                 className={(kind === 'menuReturn' ? 'replay ' : 'jump ') + action}
                 onClick={() => jumpToNode(target.sectionId, target.nodeId)}>
-                {kind === 'transition' ? m.ui_continue_to({}, locale) : m.ui_replay_from({}, locale)} · {label}
+                {returnLabels ? returnLabels[0] : kind === 'transition' ? m.ui_continue_to({}, locale) : m.ui_replay_from({}, locale)} · {label}
               </Button>
             )
           })}
@@ -136,7 +137,7 @@ function NodeDetailShell({ kind, children, ...props }: Props & { kind: SemanticN
           {n.jumps.some(jump => jump.kind !== 'transition') &&
             data.edges.filter(edge => edge.from === n.id && edge.source !== 'retry').map(({ to }) => (
               <Button key={to} className={'continue ' + action} onClick={() => navigateNode(to)}>
-                {destination(props, to, true)}
+                {returnLabels && returnLabels[1] + ' · '}{destination(props, to, true)}
               </Button>
             ))}
           {planFromHere && (

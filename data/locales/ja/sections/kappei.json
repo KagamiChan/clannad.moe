@@ -23,7 +23,7 @@
     "node.kappei_0120.comment.summary": "",
     "node.kappei_0120.comment.caution": "",
     "node.kappei_0120.comment.eventNote": "",
-    "node.kappei_0120.comment.select": "すでにMAXのいたずらを選ぶと、このメニューに戻る。別のいたずらを選び直そう。",
+    "node.kappei_0120.comment.select": "Master を選ぶとこのメニューに戻る。Lv1 か Lv2 を選ぶと先に進む。",
     "node.kappei_0130.text": "鼻からジュースを飲ませる",
     "node.kappei_0130.aside.0": "「鼻からジュースを飲ませる」レベルアップ／達成",
     "node.kappei_0140.text": "どこかに置いてくる",

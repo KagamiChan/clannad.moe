@@ -320,6 +320,7 @@ test('menu alternatives reflect the actual prompts in each locale', () => {
     const { menus } = localizeMenus(menuTable, values, new Map(Object.entries(index)))
     for (const [id, count] of Object.entries({
       apr15_0050: 1,
+      apr22_0850: 2,
       apr21_0590: lang === 'zh' ? 1 : 2,
       apr23_0900: lang === 'en' ? 2 : 1,
       apr23_0930: lang === 'en' ? 2 : 1,
@@ -1384,6 +1385,7 @@ test('the complete drawer catalog follows the six semantic contracts', () => {
       feature('event-note', comment?.eventNote && !comment.optionGroups.length)
       feature('option-groups', comment?.optionGroups.length)
       feature('path', paths.some(group => group.choices.length > 1))
+      feature('return-menu', metadata?.returnMenuId)
       for (const jump of node.jumps) feature(jump.kind, true)
       switch (model.semanticKind) {
         case 'choice-menu':

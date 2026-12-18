@@ -34,7 +34,7 @@ type MenuBinding = {
 export type MenuTable = {
   menus: Record<string, PhysicalMenu>
   bindings: MenuBinding[]
-  nodes: Record<string, { scriptNoteId?: string; menuRefs?: string[] }>
+  nodes: Record<string, { returnMenuId?: string; scriptNoteId?: string; menuRefs?: string[] }>
 }
 
 export function boundMenus(table: MenuTable) {

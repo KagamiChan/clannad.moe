@@ -242,9 +242,10 @@ function buildChapter(
         : node.conditionSourceIsChoice ? m.ui_condition_source : m.ui_source_event
       groups.push({ label: sourceLabel({}, locale), kind: 'source', items: [{ parts: [nodeLink(node.conditionRef)] }] })
     }
+    const returnLabels = table.nodes[node.id]?.returnLabels
     const branches: ChapterItem[] = (outgoing.get(node.id) ?? []).filter(({ to }) => !covered.has(to))
       .map(({ to, variant }) => ({
-        parts: variant
+        parts: returnLabels ? [{ text: returnLabels[1] + ' · ' }, localLink(to)] : variant
           ? [{ text: m.ui_chapter_variant_branch({}, locale) + ' · ' }, localLink(to)]
           : [localLink(to)],
       }))
@@ -257,7 +258,8 @@ function buildChapter(
       returns.push({ sectionId, nodeId: parent })
     }
     for (const target of returns) {
-      branches.push({ parts: [{ text: m.ui_chapter_return({}, locale) + ' · ' }, nodeLink(target)] })
+      if (returnLabels) branches.unshift({ parts: [{ text: returnLabels[0] + ' · ' }, nodeLink(target)] })
+      else branches.push({ parts: [{ text: m.ui_chapter_return({}, locale) + ' · ' }, nodeLink(target)] })
     }
     if (branches.length) groups.push({ label: m.ui_chapter_branches({}, locale), items: branches })
     const jumps = node.jumps.filter(jump => jump.kind !== 'menuReturn' && sectionExists(jump.target.sectionId))
