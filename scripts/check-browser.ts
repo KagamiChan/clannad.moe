@@ -1439,9 +1439,20 @@ try {
   ] as const) {
     await page.goto(url + '/' + lang + '/guide/sunohara?node=sunohara_0240')
     assert.equal(await page.locator('.drawer .game-menu.current .menu-prompt').innerText(), prompt)
-    await page.goto(url + '/' + lang + '/guide/kappei?node=kappei_0120')
-    assert.match(await page.locator('.drawer [data-note]').innerText(), retry)
-    assert.doesNotMatch(await page.locator('[data-node=kappei_0120]').innerText(), /MAX|Master|Lv1|Lv2/)
+    for (const [chapter, id] of [
+      ['kappei', 'kappei_0120'], ['public/apr-23', 'apr23_1040'],
+      ['public/apr-24', 'apr24_0700'], ['public/apr-25', 'apr25_0220'],
+    ]) {
+      await page.goto(url + '/' + lang + '/guide/' + chapter + '?node=' + id)
+      assert.match(await page.locator('.drawer [data-note]').innerText(), retry)
+      assert.doesNotMatch(await page.locator('[data-node=' + id + ']').innerText(), /MAX|Master|Lv1|Lv2/)
+    }
+    await page.goto(url + '/' + lang + '/guide/nagisa?node=nagisa_0790')
+    const historyNote = page.locator('.drawer [data-note]')
+    assert.match(await historyNote.innerText(), /未触发|not triggered|未発生/)
+    const targets = await historyNote.locator('a.token-ref').evaluateAll(links =>
+      links.map(link => new URL((link as HTMLAnchorElement).href).searchParams.get('node')))
+    assert.deepEqual(targets, ['nagisa_0300', 'nagisa_0950', 'nagisa_0980', 'nagisa_1100'])
   }
 
   // Exercise the same surface contract on all six node types.

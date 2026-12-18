@@ -276,7 +276,7 @@
     "node.nagisa_0790.comment.summary": "",
     "node.nagisa_0790.comment.caution": "",
     "node.nagisa_0790.comment.eventNote": "",
-    "node.nagisa_0790.comment.select": "{0}に戻って仲間を探す。4か所すべてを探しても見つからなければ{1}へ進む。一つ目の分岐から{2}へ。",
+    "node.nagisa_0790.comment.select": "{0}に戻って仲間を探す。4か所とも見つからなければ、{1}で以前の選択を確認。\n• 「ああ」→ {2}。練習するか芽衣と遊ぶかを選ぶ。\n• 別の選択または未発生（4月23日に電話に出なかった場合など）→ {3}。この選択肢は出ない。",
     "node.nagisa_0940.comment.summary": "",
     "node.nagisa_0940.comment.caution": "",
     "node.nagisa_0940.comment.eventNote": "",
