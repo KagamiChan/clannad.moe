@@ -78,6 +78,10 @@ python -B tools/siglus/probe.py "$game" --compare --guide misae_0140 --expect ac
 
 Add `--watch BANK:INDEX` (e.g. `--watch F:128`) whenever a condition card or note mentions a specific flag outside the default progression set (`--flow` retains default progression/Light Orb watches automatically).
 
+Use `--history 20 --flow` to inspect speakers and narration at route returns or unanswered menus. Check the preceding lines when the prompt is only punctuation. Keep transcripts local and cite scene and line coordinates in findings.
+
+Use `--lang ja` for live Japanese database text or `--lang en` for guide-mapped choices. For independent English evidence, add `--english-dir PATH` with extracted `PATH/english/SEEN*.org`. English mode keeps Chinese dialogue. Check `source`, `promptLang` and `textLang` before claiming localization discrepancies. Unresolved lines remain Chinese.
+
 ## 3. Test Save-Points, What-If Branches, and After Story Quickly
 
 ### In-session branching (`save` / `restore` / `drop`)
@@ -93,6 +97,7 @@ python -B tools/siglus/probe.py "$game" --reference --guide tomoyo_0950 --until 
 
 Supported stdin commands at live menu prompts:
 - `<number>` or exact enabled option label: select that option
+- `history` or `history N` (default 20, range 1–1000) shows recent messages without advancing. Also works at a paused title. Pass `--history N` to keep the final interactive title open without a checkpoint.
 - `<number>@<delay>`: select option and trigger a mid-scene right-click return to title after `<delay>` frames
 - `save` / `restore` / `drop`: push, rewind to, or pop an in-memory checkpoint
 - `save-file <path>`: write a reusable persistent disk snapshot at the current live menu (standalone native runner only)

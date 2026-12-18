@@ -94,7 +94,8 @@ def read_plays(args):
     if args.guide:
         # The guide player completes its work before the engine starts.
         until = getattr(args, "until", None)
-        cmd = ["node", HERE / "guide.ts", *(["--until", until] if until else []), *names]
+        cmd = ["node", HERE / "guide.ts", "--lang", getattr(args, "lang", "zh"),
+               *(["--until", until] if until else []), *names]
         raw = subprocess.check_output(cmd, cwd=HERE.parents[1])
         actions = json.loads(raw)
         if len(actions) != len(names) or not all(
@@ -111,18 +112,25 @@ def read_plays(args):
 class Emitter:
     json: bool = False
     summary: bool = False
+    lang: str = "zh"
 
     def __call__(self, event, **values):
         if self.summary and event in ("frame", "title", "menu", "prompt", "choose", "guide", "scene", "pick"):
             return
         if self.json:
             print(json.dumps(dict(event=event, **values), ensure_ascii=False), flush=True)
+        elif event == "history":
+            who = values.get("speaker")
+            place = values.get("sceneName", values["scene"])
+            fallback = " [zh]" if self.lang != values["textLang"] else ""
+            print(f"  [{place}:{values['line']}]{fallback} {who + ': ' if who else ''}{values['text']}", flush=True)
         elif event == "menu":
             print("menu", *(f"{k}={v}" for k, v in values.items() if k not in ("options", "prompt")))
             if values.get("prompt"):
                 print(f"  prompt: {values['prompt']}")
             for i, item in enumerate(values["options"], 1):
-                print(f"option {i} enabled={int(item['enabled'])} {item['text']}")
+                fallback = " [zh]" if item.get("textLang") == "zh" else ""
+                print(f"option {i} enabled={int(item['enabled'])}{fallback} {item['text']}")
             sys.stdout.flush()
         elif event == "frame":
             print(" ".join(f"{k}={v}" for k, v in values.items()), flush=True)
@@ -138,7 +146,7 @@ FLOW_WATCH = (
 
 @contextmanager
 def engine(root, reference, trace, media_check=False, *, epoch, prompt=False, watch=(), instructions=None, dispatch=False,
-           census=False, checkpoints=False, scene_names=False, load_state=None):
+           census=False, checkpoints=False, scene_names=False, load_state=None, history=False):
     if reference and sys.platform != "win32":
         raise SessionError("The native x86 reference requires Windows")
     with ExitStack() as stack:
@@ -165,7 +173,7 @@ def engine(root, reference, trace, media_check=False, *, epoch, prompt=False, wa
         else:
             env.pop("SIGLUS_LOAD_STATE", None)
         for key, value in [("SIGLUS_TRACE", trace), ("SIGLUS_DISPATCH", dispatch), ("SIGLUS_PROMPT", prompt),
-                           ("SIGLUS_CENSUS", census), ("SIGLUS_CHECKPOINTS", checkpoints),
+                           ("SIGLUS_CENSUS", census), ("SIGLUS_CHECKPOINTS", checkpoints), ("SIGLUS_HISTORY", history),
                            ("SIGLUS_SCENE_NAMES", scene_names), ("SIGLUS_MEDIA_CHECK", media_check)]:
             if value:
                 env[key] = "1"
@@ -188,7 +196,7 @@ def engine(root, reference, trace, media_check=False, *, epoch, prompt=False, wa
 
 
 EVENTS = ("schedule ", "schedule-end ", "literal ", "literal-end ", "logical ", "logical-end ", "checkpoint ", "scene-name ", "site ", "interval ", "instruction ", "frame=", "variable ", "prompt ", "title ", "title-ready", "title-click ", "menu ", "option ", "choose ",
-          "achievement-request ", "movie-", "return-", "awaiting choice")
+          "achievement-request ", "movie-", "return-", "awaiting choice", "history ", "history-end", "japanese ")
 
 
 def events(process):
@@ -346,6 +354,39 @@ def parse_menu(line, stream):
     return {**menu, "options": options}
 
 
+def english_choice(root, sites, item):
+    """Check the same literal and select_s bindings as verify-steam-choice-text.ts."""
+    scene = item["scene"][4:-3]
+    serial, index = item["serial"], item["index"]
+
+    def line_at(scene, number):
+        lines = (root / "english" / f"SEEN{scene}.org").read_text(encoding="utf-8-sig").splitlines()
+        return lines[number-1].lstrip() if 0 < number <= len(lines) else ""
+
+    def quoted(line, index):
+        values = re.findall(r"'((?:\\.|[^'\\])*)'", line)
+        return re.sub(r"\\(['\\])", r"\1", values[index]) if index < len(values) else ""
+
+    dynamic = sites["dynamic"].get(scene)
+    if dynamic and dynamic[0] == item["line"]:
+        menu = line_at(scene, dynamic[1])
+        if not menu.startswith("select_s(") or index >= len(dynamic[2]) or dynamic[2][index][0] != serial:
+            raise SessionError(f"Invalid English panel site for {serial}")
+        label = quoted(menu, index)
+        definition = dynamic[2][index][1]
+        if definition is not None:
+            variable = re.fullmatch(r"\\s\{(strS\[\d+\])\}", label)
+            source = line_at("9070", definition)
+            label = quoted(source, 0) if variable and source.startswith(variable[1] + " = ") else ""
+    else:
+        site = sites["literal"].get(serial)
+        menu = line_at(scene, site[1]) if site and site[0] == scene else ""
+        label = quoted(menu, site[2]) if menu.startswith("select(") else ""
+    if not label or label.split() != item["text"].split():
+        raise SessionError(f"English choice mismatch at {scene}:{item['line']} serial {serial}")
+    return label
+
+
 def label_matches(menu, text, labels):
     if text in labels:
         return True
@@ -358,8 +399,9 @@ def label_matches(menu, text, labels):
 def choose(action, menu, step):
     options = menu["options"]
     if isinstance(action, dict):
+        key = "zh" if "choice" in action else "text"
         matches = [i for i, item in enumerate(options, 1)
-                   if item["enabled"] and label_matches(menu, item["text"], action["labels"])]
+                   if item["enabled"] and label_matches(menu, item.get(key, item["text"]), action["labels"])]
         if len(matches) != 1:
             raise SessionError(f"Guide choice #{step} {action!r} has {len(matches)} enabled matches "
                                f"at scene {menu['scene']} line {menu['line']} {options}")
@@ -413,6 +455,7 @@ class Cursor:
     last_frame: int | None = None
     menu: dict | None = None
     prompt_info: dict | None = None
+    anchor: int = 0
     after_click: bool = False
     next_frame: int | None = None
 
@@ -429,6 +472,14 @@ class Driver:
         self.lines = self.counted(stream)
         self.traced = self.args.compare or self.args.trace or self.args.dispatch or witnessed
         self.flow = bool(getattr(self.args, "flow", False))
+        self.lang = getattr(args, "lang", "zh")
+        self.history_size = getattr(args, "history", None)
+        self.english_dir = getattr(args, "english_dir", None)
+        if self.english_dir:
+            sites = HERE.parents[1] / "scripts/steam-audit/english-choice-sites.json"
+            self.sites = json.loads(sites.read_bytes())
+        if self.lang != "zh":
+            self.catalog = json.loads(subprocess.check_output(["node", HERE / "guide.ts", "--lang", self.lang, "--catalog"]))
         self.save_state = getattr(self.args, "save_state", None)
         self.load_state = getattr(self.args, "load_state", None)
         self.until = getattr(self.args, "until", None)
@@ -474,6 +525,8 @@ class Driver:
         self.emit("checkpoint", action="save-file", path=str(target), **info)
 
     def close(self):
+        if self.history_size and self.terminal == "awaiting-choice":
+            self.history(self.history_size)
         if self.save_state:
             self.save_file(self.save_state)
         self.send(None)
@@ -520,6 +573,7 @@ class Driver:
             self.emit("variable", **variable)
 
     def title(self, line):
+        self.cursor.anchor = 0
         self.pending_title = dict(fields(line), buttons=line.split()[6:])
         if self.flow:
             try:
@@ -546,10 +600,12 @@ class Driver:
                 raise SessionError(f"Reached title before --until target {self.until}")
             self.terminal = finish(cur.play, cur.used, cur.requests, cur.before, cur.variables,
                                    self.args.interactive and (not self.args.guide or self.handed_off))
+            if self.history_size:
+                self.history(self.history_size)
             self.emit("route", run=cur.run, name=cur.play.name, status=self.terminal, inputs=cur.used,
                       requests=cur.requests, frame=self.pending_title["step"], expected=cur.play.expect)
         if cur.run == len(self.plays):
-            if self.args.interactive and self.saved_stack:
+            if self.args.interactive and (self.saved_stack or self.history_size):
                 return self.interactive_title()
             self.close()
             return
@@ -568,15 +624,75 @@ class Driver:
         self.emit("start", run=cur.run, name=cur.play.name, title=cur.play.title)
         self.send(cur.play.title)
 
+    def read_history(self, count):
+        self.send(f"history {count}" + (f" ja {self.cursor.anchor}" if self.lang == "ja" else ""))
+        result = []
+        for row in self.lines:
+            if row == "history-end":
+                return result
+            match = re.fullmatch(r"history (\d+) (\d+) ([^\t]*)\t([^\t]+)\t([^\t]*)", row)
+            if not match or len(result) >= count:
+                raise SessionError("Invalid history response")
+            scene, line, speaker, zh, ja = match.groups()
+            item = dict(scene=int(scene), line=int(line), text=(ja or zh).replace("\a", " "), textLang="ja" if ja else "zh")
+            if ja:
+                item["zh"] = zh
+            if speaker:
+                item["speaker"] = speaker
+            if self.flow:
+                item.update(self.scene_extra(int(scene)))
+            result.append(item)
+        raise SessionError("Incomplete history response")
+
+    def history(self, count):
+        for item in self.read_history(count):
+            self.emit("history", **item)
+
+    def history_command(self, raw):
+        match = re.fullmatch(r"history(?: +([0-9]{1,4}))?", raw)
+        if not match or not 1 <= int(match[1] or 20) <= 1000:
+            raise InputError("Expected history [1-1000]")
+        self.history(int(match[1] or 20))
+
     def prompt(self, line):
         parts = line.split(" ", 5)
         if len(parts) != 6 or not parts[5]:
             raise SessionError("Missing live prompt")
         info = dict(**fields(" ".join(parts[1:5])), text=parts[5])
-        if self.flow:
+        if self.lang != "zh":
+            info["textLang"] = "zh"
+        if self.flow or self.lang == "ja":
             self.pending_prompt = info
         else:
             self.emit("prompt", **info)
+
+    def localize(self, menu):
+        self.cursor.anchor = 0
+        if menu.get("dialog"):
+            return
+        scene = self.names.get(menu["scene"])
+        menu["source"] = "text.dbs" if self.lang == "ja" else "SEEN" if self.english_dir else "guide"
+        site = [item for item in self.catalog if item["scene"] == f"{scene}.ss" and item["line"] == menu["line"]]
+        for index, option in enumerate(menu["options"]):
+            zh = option["text"]
+            candidates = [item for item in (site if scene else self.catalog)
+                          if item["zh"] and label_matches(menu, zh, [item["zh"]])]
+            if not candidates or len({item["text"] for item in candidates}) != 1:
+                option["textLang"] = "zh"
+                continue
+            item = candidates[0]
+            if self.lang == "ja":
+                self.send(f"japanese {item['serial']}")
+                row = next(self.lines, "")
+                pair = re.fullmatch(r"japanese ([^\t]+)\t([^\t]+)", row)
+                if not pair or pair[1].split() != item["zh"].split():
+                    raise SessionError(f"Japanese choice alignment failed for {item['serial']}")
+                label = pair[2].strip()
+                if index == 0 and site and not menu.get("panel"):
+                    self.cursor.anchor = int(item["serial"])
+            else:
+                label = english_choice(self.english_dir, self.sites, item) if self.english_dir else item["text"]
+            option.update(zh=zh, text=label + zh[len(item["zh"]):], textLang=self.lang)
 
     def show_menu(self):
         cur = self.cursor
@@ -585,8 +701,12 @@ class Driver:
         if self.flow:
             kind = "dialog" if menu.get("dialog") else "panel" if menu.get("panel") else "menu"
             extra = self.scene_extra(menu["scene"])
+            if "source" in menu:
+                extra["source"] = menu["source"]
             if cur.prompt_info:
                 extra["prompt"] = cur.prompt_info["text"]
+                if "textLang" in cur.prompt_info:
+                    extra["promptLang"] = cur.prompt_info["textLang"]
             self.emit("menu", **location, kind=kind, scene=menu["scene"], **extra,
                       line=menu["line"], pc=menu["pc"], options=menu["options"])
         else:
@@ -610,7 +730,7 @@ class Driver:
 
     def interactive_title(self):
         tty = sys.stdin.isatty()
-        while self.saved_stack:
+        while self.saved_stack or self.history_size:
             try:
                 raw = input("title> " if tty and not self.emit.json else "").strip()
             except EOFError:
@@ -622,12 +742,14 @@ class Driver:
                     self.checkpoint("restore")
                     self.pending_title = self.terminal = None
                     return self.interactive(self.show_menu())
-                if raw == "drop":
+                if raw.split()[0] == "history":
+                    self.history_command(raw)
+                elif raw == "drop":
                     self.checkpoint("drop")
                 elif raw.startswith("save-file "):
                     self.save_file(Path(raw[10:].strip()))
                 else:
-                    raise InputError(f"At final title, expected restore, drop, save-file, or blank line; got {raw!r}")
+                    raise InputError(f"At final title, expected history, restore, drop, save-file, or blank line; got {raw!r}")
             except InputError as exc:
                 if not tty:
                     raise
@@ -648,7 +770,9 @@ class Driver:
                 self.close()
                 return
             try:
-                if raw in ("save", "restore", "drop"):
+                if raw.split()[0] == "history":
+                    self.history_command(raw)
+                elif raw in ("save", "restore", "drop"):
                     self.checkpoint(raw)
                     if raw == "restore":
                         location = self.show_menu()
@@ -677,7 +801,17 @@ class Driver:
             else:
                 raise SessionError("Menu before title input")
         cur.menu = parse_menu(line, self.lines)
+        if self.lang != "zh":
+            self.localize(cur.menu)
         cur.prompt_info, self.pending_prompt = self.pending_prompt, None
+        if self.lang == "ja" and cur.prompt_info:
+            rows = self.read_history(1)
+            info = cur.prompt_info
+            if (rows and rows[0].get("zh", "").endswith(info["text"]) and
+                    rows[0]["scene"] == info["scene"] and rows[0]["line"] == info["line"]):
+                info.update(text=rows[0]["text"], textLang="ja")
+            if not self.flow:
+                self.emit("prompt", **info)
         location = self.show_menu()
         if cur.used < len(cur.play.actions):
             action = cur.play.actions[cur.used]
@@ -817,7 +951,8 @@ def launch(args, emit):
                 watch.append(assertion[0])
     trace = args.compare or args.trace or args.dispatch or witnessed
     prompt = args.interactive or args.prompt or args.flow
-    scene_names = bool(args.flow and not witnessed)
+    scene_names = bool((args.flow or getattr(args, "lang", "zh") != "zh") and not witnessed)
+    history = bool(getattr(args, "history", None) or args.interactive)
     checkpoints = bool(args.checkpoints or (args.interactive and not reference and not args.compare and not witnessed))
     args.checkpoints = checkpoints
     if args.record_reference and args.record_reference.exists():
@@ -846,13 +981,13 @@ def launch(args, emit):
         hosts = [stack.enter_context(engine(
             root, reference, trace, args.media_check, epoch=epoch,
             prompt=prompt, watch=watch, instructions=args.instructions, dispatch=args.dispatch,
-            checkpoints=checkpoints, scene_names=scene_names, load_state=args.load_state))]
+            checkpoints=checkpoints, scene_names=scene_names, load_state=args.load_state, history=history))]
         stream = events(hosts[0])
         if args.compare:
             hosts.append(stack.enter_context(engine(
                 root, True, True, args.media_check, epoch=epoch,
                 prompt=prompt, watch=watch, instructions=args.instructions, dispatch=args.dispatch,
-                checkpoints=checkpoints, scene_names=scene_names)))
+                checkpoints=checkpoints, scene_names=scene_names, history=history)))
             stream = compare_events(stream, events(hosts[1]))
 
         # Compare requested fetches live, then remove them from the frame
@@ -910,6 +1045,9 @@ def main():
     parser.add_argument("--expect", action="append", help="Require a request or a change to BANK:INDEX=VALUE by title. Join multiple requirements with +")
     parser.add_argument("--interactive", action="store_true", help="Read numbers, exact option text, or save/restore/drop/save-file commands from stdin")
     parser.add_argument("--prompt", action="store_true", help="Include the last live message line before each menu")
+    parser.add_argument("--history", type=int, metavar="N", help="Show the last 1-1000 messages at stops and route returns")
+    parser.add_argument("--lang", choices=("zh", "ja", "en"), default="zh")
+    parser.add_argument("--english-dir", type=Path, help="Steam audit directory containing english/SEEN*.org")
     parser.add_argument("--flow", action="store_true", help="Emit concise walkthrough audit events (scenes, prompts, menus, picks, variable changes, outcomes)")
     parser.add_argument("--checkpoints", action="store_true", help="Enable in-session save/restore/drop checkpoints")
     parser.add_argument("--save-state", type=Path, help="Save a reusable native snapshot at the session's final title or menu boundary")
@@ -930,6 +1068,13 @@ def main():
     parser.add_argument("--record-reference", type=Path, help="Save new x86 digests, optionally with --compare")
     mode.add_argument("--check-reference", type=Path, help="Run natively and compare against recorded x86 digests")
     args = parser.parse_args()
+    if args.history is not None:
+        if not 1 <= args.history <= 1000:
+            parser.error("--history requires 1-1000")
+        if args.summary or args.record_reference or args.check_reference or args.media_check:
+            parser.error("--history is incompatible with summary, recorded references or media checks")
+    if args.english_dir and args.lang != "en":
+        parser.error("--english-dir requires --lang en")
     if any(not re.fullmatch(r"[A-JXZ]:[0-9]+", value) for value in args.watch):
         parser.error("--watch requires a numeric bank and a zero-based index")
     if args.check_reference and args.record_reference:
@@ -948,7 +1093,7 @@ def main():
         parser.error("--until stops at a mid-route menu and cannot be combined with --expect")
     if (args.save_state or args.load_state) and (args.reference or args.compare or args.record_reference or args.check_reference or args.media_check):
         parser.error("--save-state and --load-state are supported only in standalone native script runs")
-    emit = Emitter(json=args.json, summary=args.summary)
+    emit = Emitter(json=args.json, summary=args.summary, lang=args.lang)
     for channel in (sys.stdout, sys.stderr):
         channel.reconfigure(encoding="utf-8")
     if args.interactive and not sys.stdin.isatty():

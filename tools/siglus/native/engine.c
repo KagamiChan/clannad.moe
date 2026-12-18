@@ -10,6 +10,7 @@ static U32 read32(U32 p) { return D(p); }
 static U32 global32(U32 p) { return D(p); }
 static U16 read16(U32 p) { return W(p); }
 static U8 read8(U32 p) { return B(p); }
+#define db_text text
 static void option_text(U32 p, char *out, U32 size) { text(string_data(p),out,size); }
 static U32 random_state(void) { return D(0x10414); }
 static U32 active_menu(void *context) { return CALL((Abi *)context,0x64da40,0); }
@@ -135,6 +136,7 @@ int run_engine(Abi *r) {
     inspect_enabled=configure_inspection(getenv("SIGLUS_INSTRUCTIONS"),getenv("SIGLUS_DISPATCH")!=NULL);
     configure_watch(getenv("SIGLUS_WATCH"));
     Session session={.trace=getenv("SIGLUS_TRACE")!=NULL,.prompt=getenv("SIGLUS_PROMPT")!=NULL};
+    track_history=getenv("SIGLUS_HISTORY")!=NULL;
     session.clock_units=1000;
     session.checkpoints=getenv("SIGLUS_CHECKPOINTS")!=NULL;
     U32 start_step=0;
