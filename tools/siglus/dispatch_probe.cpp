@@ -3,6 +3,10 @@
 #include <windows.h>
 #include <d3d9.h>
 #include <wmp.h>
+#include <mmdeviceapi.h>
+#include <audiopolicy.h>
+#include <wrl/client.h>
+#pragma comment(lib, "ole32.lib")
 #pragma comment(lib, "oleaut32.lib")
 #pragma comment(lib, "user32.lib")
 #pragma comment(lib, "gdi32.lib")
@@ -293,16 +297,48 @@ __declspec(noinline) static int __cdecl observePipe() {
     return pipe;
 }
 
+static void protocol_error(const char *reason);
+
+static void muteMovieSessions() {
+    using Microsoft::WRL::ComPtr;
+    ComPtr<IMMDeviceEnumerator> devices;
+    ComPtr<IMMDevice> device;
+    ComPtr<IAudioSessionManager2> manager;
+    ComPtr<IAudioSessionEnumerator> sessions;
+    int count=0;
+    if (FAILED(CoCreateInstance(__uuidof(MMDeviceEnumerator),nullptr,CLSCTX_INPROC_SERVER,
+                                IID_PPV_ARGS(&devices))) ||
+        FAILED(devices->GetDefaultAudioEndpoint(eRender,eMultimedia,&device)) ||
+        FAILED(device->Activate(__uuidof(IAudioSessionManager2),CLSCTX_ALL,nullptr,
+                                reinterpret_cast<void**>(manager.GetAddressOf()))) ||
+        FAILED(manager->GetSessionEnumerator(&sessions)) || FAILED(sessions->GetCount(&count)))
+        return; // Core Audio or a render endpoint may be absent.
+    for (int i=0;i<count;++i) {
+        ComPtr<IAudioSessionControl> session;
+        ComPtr<IAudioSessionControl2> control;
+        ComPtr<ISimpleAudioVolume> volume;
+        DWORD pid=0;
+        // Exclude AUDCLNT_S_NO_SINGLE_PROCESS even if the first PID matches.
+        if (FAILED(sessions->GetSession(i,&session)) || FAILED(session.As(&control)) ||
+            control->GetProcessId(&pid)!=S_OK || pid!=GetCurrentProcessId()) continue;
+        if (FAILED(session.As(&volume)) || FAILED(volume->SetMute(TRUE,nullptr)) ||
+            FAILED(volume->SetMasterVolume(0.0f,nullptr)))
+            protocol_error("Cannot silence probe audio session");
+    }
+}
+
 // The movie child lives under the private message-only parent. MCI
 // supplies the original media position and mode to the engine.
 static MCIERROR WINAPI movieCommand(LPCWSTR command, LPWSTR result, UINT size, HWND target) {
     static DWORD started, duration;
     if (!wcsncmp(command,L"play ",5)) {
+        muteMovieSessions();
         started = frameTime;
         const MCIERROR mute = mciSendStringW(L"setaudio SiglusMCIMovie off wait",nullptr,0,nullptr);
         if (mute) { fprintf(stderr,"Could not silence MCI device: %lu\n",mute); ExitProcess(4); }
     }
     MCIERROR error = mciSendStringW(command,result,size,target);
+    if (!error) muteMovieSessions();
     if (!error && !wcsncmp(command,L"open ",5)) {
         wchar_t length[64]={};
         if (mciSendStringW(L"status SiglusMCIMovie length wait",length,64,nullptr)) ExitProcess(4);
@@ -340,15 +376,66 @@ static bool oleImports(const wchar_t *library, Word first, Word limit) {
     return true;
 }
 
+// The only IWMPSettings slots used by build 6751983 after configuration.
+// Keep the engine's logical volume for 0x5a206f. A nonzero put_volume at
+// 0x5cb332 would otherwise unmute WMP, even after a successful put_mute.
+struct MovieSettings {
+    struct Slots {
+        void *unused[2];
+        ULONG (WINAPI *release)(MovieSettings*);
+        void *reserved[21];
+        HRESULT (WINAPI *getVolume)(MovieSettings*,long*);
+        HRESULT (WINAPI *putVolume)(MovieSettings*,long);
+    };
+    const Slots *slots;
+    IWMPSettings *player;
+    long requested;
+
+    void check(bool opening=false) {
+        VARIANT_BOOL muted=VARIANT_FALSE;
+        long volume=-1;
+        HRESULT m=player->get_mute(&muted), v=player->get_volume(&volume);
+        if (FAILED(m) || (!opening && muted!=VARIANT_TRUE) || FAILED(v) || volume!=0) {
+            fprintf(stderr,"WMP mute=%d (%lx) volume=%ld (%lx)\n",muted,m,volume,v);
+            protocol_error("Embedded player must remain muted at zero volume");
+        }
+    }
+    void silence() {
+        if (FAILED(player->put_volume(0)) || FAILED(player->put_mute(VARIANT_TRUE)))
+            protocol_error("Cannot silence embedded player");
+        check();
+    }
+    static ULONG WINAPI release(MovieSettings *self) {
+        auto *player=self->player;
+        self->player=nullptr;
+        return player->Release();
+    }
+    static HRESULT WINAPI getVolume(MovieSettings *self,long *value) {
+        *value=self->requested;
+        return S_OK;
+    }
+    static HRESULT WINAPI putVolume(MovieSettings *self,long value) {
+        self->check();
+        self->requested=value;
+        self->silence();
+        return S_OK;
+    }
+};
+static_assert(offsetof(MovieSettings::Slots,putVolume)==0x64);
+static const MovieSettings::Slots movieSlots={
+    {},MovieSettings::release,{},MovieSettings::getVolume,MovieSettings::putVolume
+};
+static MovieSettings movieSettings{&movieSlots};
+
 // At this call site the player is configured and put_URL has not run yet.
-// Mute only the embedded instance. It still supplies its own play states.
 __declspec(noinline) static BSTR WINAPI movieString(const OLECHAR *value) {
     if (_ReturnAddress()==image+0x1ca7cb) {
-        auto *settings=at<IWMPSettings*>(0x4ebe298);
-        if (!settings || FAILED(settings->put_mute(VARIANT_TRUE))) {
-            fputs("Unable to silence embedded player\n",stderr);
-            ExitProcess(4);
-        }
+        movieSettings.player=at<IWMPSettings*>(0x4ebe298);
+        if (!movieSettings.player || FAILED(movieSettings.player->get_volume(&movieSettings.requested)))
+            protocol_error("Cannot read embedded player volume");
+        movieSettings.silence();
+        at<MovieSettings*>(0x4ebe298)=&movieSettings;
+        muteMovieSessions();
     }
     return SysAllocString(value);
 }
@@ -357,6 +444,11 @@ static DWORD playerStart, playerLength;
 static void inspectPlayer() {
     auto *player=at<IWMPPlayer2*>(0x4ebe290);
     if (!player) { playerLength=0; return; }
+    // put_URL can reset mute during opening. Volume must stay zero even
+    // across that transition. Require both properties once playing.
+    movieSettings.check(!playerLength);
+    movieSettings.silence();
+    muteMovieSessions();
     if (playerLength) return;
     unsigned long long deadline=GetTickCount64()+15000;
     do {
@@ -368,6 +460,8 @@ static void inspectPlayer() {
             media->get_duration(&duration);
             media->Release();
             if (duration>0 && state==wmppsPlaying) {
+                movieSettings.check();
+                muteMovieSessions();
                 playerLength=DWORD(duration*1000+0.5);
                 playerStart=frameTime;
                 printf("movie-length %lu\n",playerLength);
@@ -395,6 +489,7 @@ static void waitForPlayback() {
     bool seek=rewindable && playerLength>1000;
     for (;;) {
         WMPPlayState state;
+        movieSettings.check();
         if (FAILED(player->get_playState(&state))) ExitProcess(4);
         if (state==wmppsStopped || state==wmppsMediaEnded || state==wmppsReady) return;
         if (seek && state==wmppsPlaying) {
@@ -1093,6 +1188,12 @@ static bool firstScene(const wchar_t *exe) {
             if (i) snapshot_input(&test,nullptr,"restore");
             reinterpret_cast<Play>(image+0x1cac60)(movie,&name,0,0,width,height);
             printf("movie-state %u\n",reinterpret_cast<Mode>(image+0x1cb350)(movie));
+            inspectPlayer();
+            if (!playerLength) protocol_error("Expected embedded OP00 playback");
+            using SetVolume = void (__thiscall *)(Byte*,int);
+            movieSettings.requested=-1;
+            reinterpret_cast<SetVolume>(image+0x1cb230)(movie,255);
+            if (movieSettings.requested!=100) protocol_error("Movie volume update was not intercepted");
             inspectPlayer();
             member(0x5cacb0,movie);
             inspectPlayer();
