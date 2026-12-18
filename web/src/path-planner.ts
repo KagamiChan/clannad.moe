@@ -132,8 +132,12 @@ export function createPathPlanner(data: PlannerGraph) {
   })
 
   function plan(targetId: string, progress: readonly string[], history: RunHistory = {}, replay = false): Plan {
+    return search(targetId, progress, history, replay)
+  }
+
+  function search(targetId: string, progress: readonly string[], history: RunHistory, replay: boolean, forbidden?: string): Plan {
     const target = targets.get(targetId)
-    if (!target && !nodes.get(targetId)?.sideTarget) return blank('unavailable')
+    if (!forbidden && !target && !nodes.get(targetId)?.sideTarget) return blank('unavailable')
     const orbs = countOrbs(progress)
     const keys = new Set(progress)
     if (replay) {
@@ -276,6 +280,7 @@ export function createPathPlanner(data: PlannerGraph) {
     const computing = new Set<string>()
     const backEdges = new Set<string>()
     function futureFacts(id: string): Facts | undefined {
+      if (id === forbidden) return
       if (id === targetId) return goalFacts ?? new Map()
       if (factCache.has(id)) return factCache.get(id)
       if (computing.has(id)) {
@@ -569,8 +574,9 @@ export function createPathPlanner(data: PlannerGraph) {
       current, school, orbs, clears,
       checked: 0n, orbOptions: allCounts,
     }
-    const solve = solver('strict')
+    const solve = solver('strict', forbidden)
     const first = solve(start, initial).result
+    if (forbidden) return blank(first ? 'reachable' : 'unavailable')
     if (!first) {
       const candidate = solver('history')(start, initial).result ?? solver('all')(start, initial).result
       if (!candidate) return blank('unavailable')
@@ -732,16 +738,33 @@ export function createPathPlanner(data: PlannerGraph) {
     if (progress.includes(plannerClearKey(32))) return
     if ([33, 10].some(flag => !progress.includes(plannerClearKey(flag)))) return targets.get(data.clears[32])
   }
-  function allowsSkip(gate: HistoryGate) {
-    return data.nodes.some(node => {
-      const alternatives = node.edges.flatMap(branchHistory).filter(other =>
-        other.key === gate.key && Boolean(other.school) === Boolean(gate.school))
-      return alternatives.includes(gate) && alternatives.some(other => other.accepts.includes(null))
-    })
+  // Test the prefix independently of whether the requested ending survives.
+  // Transferred answers belong to the run that cleared Nagisa.
+  function canSkipHistory(gate: HistoryGate, start: string | undefined, progress: readonly string[]) {
+    const end = gate.school ? data.clears[1] : start
+    if (!end || dominates(sectionOf(end) === sectionOf(data.roots.after) ? data.roots.after : data.roots.school, gate.key, end)) return false
+    return search(end, progress, {}, true, gate.key).status === 'reachable'
+  }
+
+  // Keep the longest compatible prefix of the recorded run. Removing later
+  // answers first also handles mutually exclusive paths through a guard.
+  function rewind(target: string, progress: readonly string[], history: RunHistory, replay = false) {
+    const trial = { start: history.start, current: { ...history.current }, school: { ...history.school } }
+    for (const scope of ['current', 'school'] as const) {
+      for (let i = data.nodes.length - 1; i >= 0; i--) {
+        const key = data.nodes[i].id
+        if (trial[scope][key] === undefined) continue
+        delete trial[scope][key]
+        const result = plan(target, progress, trial, replay)
+        if (result.status === 'unavailable') continue
+        return result.missing.find((g): g is HistoryGate =>
+          g.kind === 'history' && Boolean(g.school) === (scope === 'school') && g.key === key)
+      }
+    }
   }
   function observationParent(id: string) {
     if (!nodes.get(id)?.seen) return
     return reverse.get(id)?.find(parent => !nodes.get(parent)?.menu && nodes.get(parent)!.edges.length > 1)
   }
-  return { plan, canHaveHistory, observationParent, sectionOf, allowsSkip, wishForFuko }
+  return { plan, canHaveHistory, observationParent, sectionOf, canSkipHistory, rewind, wishForFuko }
 }

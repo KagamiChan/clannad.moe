@@ -159,6 +159,39 @@ async function checkSteamAchievements(browser: Browser, url: string) {
   }
 }
 
+async function checkRecovery(browser: Browser, url: string) {
+  const page = await browser.newPage({ viewport: { width: 1440, height: 900 }, reducedMotion: 'reduce' })
+  const panel = page.locator('.companion-panel')
+  const rewind = panel.locator('[data-plan-rewind]')
+  await page.goto(url + '/zh/guide/public/apr-18?node=apr18_0290')
+  await page.locator('.node-main').first().waitFor()
+  await page.locator('.companion-btn').click()
+  await panel.locator('[data-pick-target=kotomi_0950]').click()
+  await panel.locator('[data-plan-from-card]').click()
+  const book = panel.locator('[data-plan-history=apr17_0260]')
+  assert.equal(await book.locator('option[value=skip]').innerText(), '当时没遇到这个选项')
+  assert.equal(await panel.locator('[data-plan-history=apr15_0290] option[value=skip]').count(), 0)
+  await panel.locator('[data-plan-history=apr17_0230]').selectOption('skip')
+  await rewind.locator('[data-plan-node=apr17_0240]').waitFor()
+  assert.equal(await book.count(), 0)
+  assert.equal(await page.evaluate(() => JSON.parse(localStorage.getItem('clannad:plannerHistory')!).current.apr17_0230), null)
+  await panel.locator('[data-plan-from-title]').click()
+  await page.evaluate(flags => {
+    localStorage.setItem('clannad:progress', JSON.stringify(flags.map(flag => 'clear:' + flag)))
+    localStorage.setItem('clannad:plannerTarget', JSON.stringify('after_story_0970'))
+  }, AFTER_STORY_CLEAR_FLAGS)
+  await page.goto(url + '/zh/guide/after-story?node=after_story_0430')
+  await page.locator('.node-main').first().waitFor()
+  await page.locator('.companion-btn').click()
+  const help = panel.locator('[data-plan-history=apr20_0210]')
+  await help.selectOption('apr20_0230')
+  assert.match(await rewind.innerText(), /4月20日 帮忙/)
+  assert.match(await panel.innerText(), /重新通关渚线/)
+  await rewind.locator('[data-plan-node=apr20_0220]').click()
+  await page.waitForURL('**/public/apr-20?node=apr20_0220')
+  await page.close()
+}
+
 async function checkSavePoints(browser: Browser, url: string) {
   const page = await browser.newPage({ viewport: { width: 1440, height: 900 }, reducedMotion: 'reduce' })
   const toggle = page.locator('.save-hints-btn')
@@ -188,8 +221,20 @@ async function checkSavePoints(browser: Browser, url: string) {
   await page.goto(url + '/zh/guide/public/apr-18?node=apr18_0290')
   const combo = card.getByRole('button', { name: '智代 64 连击' })
   assert.match(await combo.locator('..').innerText(), /幸村的光玉/)
+  for (const summary of await card.locator('[data-save-prior] summary').all()) await summary.click()
   assert.match(await card.innerText(), /4月17日 打个招呼试试/)
   assert.match(await card.innerText(), /4月17日 跟着她走/)
+  await page.goto(url + '/zh/guide/public/apr-22?node=apr22_0600')
+  const earlier = card.locator('[data-save-prior] details')
+  const more = earlier.locator('summary')
+  assert.match(await card.locator('[data-save-outcome]').innerText(), /4月20日 帮忙/)
+  assert.match(await more.innerText(), /^\+3/)
+  assert.doesNotMatch(await card.innerText(), /看看他住哪送过去/)
+  await more.click()
+  assert.match(await card.innerText(), /4月21日 看看他住哪送过去/)
+  assert.doesNotMatch(await card.innerText(), /很烦人/)
+  await more.press('Enter')
+  assert.doesNotMatch(await card.innerText(), /看看他住哪送过去/)
   await page.goto(url + '/zh/guide/nagisa?node=nagisa_1630')
   assert.match(await card.getByRole('button', { name: '幸村的光玉' }).locator('..').innerText(), /4月28日 想想办法/)
   await page.goto(url + '/zh/guide/fuuko?node=fuuko_1450')
@@ -597,6 +642,7 @@ try {
   await mobileZoom.close()
 
   await checkSavePoints(browser, url)
+  await checkRecovery(browser, url)
   await checkPlayerNavigation(browser, url)
   await checkCompanionProgress(browser, url)
   const page = await browser.newPage({

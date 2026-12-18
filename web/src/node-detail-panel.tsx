@@ -257,6 +257,35 @@ function MenuList({ referenced, ...props }: Props & { referenced?: boolean }) {
     onNavigate={navigateNode} destination={(id, exit) => destination(props, id, exit)} />
 }
 
+function SavePrior({ lang, earlier, outcome }: { lang: Lang; earlier: string[]; outcome: string[] }) {
+  const locale = { locale: lang }
+  const chip = (item: string) => <span key={item} className="rounded bg-amber-100 px-1.5">{item}</span>
+  return (
+    <>
+      {earlier.length > 0 && (
+        <div data-save-prior className="flex flex-wrap items-center gap-1 text-amber-900">
+          {m.ui_save_prior({}, locale)}
+          {earlier.slice(0, 3).map(chip)}
+          {earlier.length > 3 && (
+            <details>
+              <summary className="cursor-pointer font-semibold underline underline-offset-2">
+                +{earlier.length - 3} <span className="sr-only">{m.ui_save_more({}, locale)}</span>
+              </summary>
+              <div className="mt-1 flex flex-wrap gap-1">{earlier.slice(3).map(chip)}</div>
+            </details>
+          )}
+        </div>
+      )}
+      {outcome.length > 0 && (
+        <div data-save-outcome className="mt-1 flex flex-wrap items-center gap-1 text-amber-900">
+          {m.ui_save_outcome({}, locale)}
+          {outcome.map(chip)}
+        </div>
+      )}
+    </>
+  )
+}
+
 function ChoiceMenuDetail(props: Props) {
   const { savePoint, lang, jumpToNode } = props
   const locale = { locale: lang }
@@ -277,7 +306,7 @@ function ChoiceMenuDetail(props: Props) {
           {savePoint.arms.map(arm => (
             <div key={arm.choice} className="text-xs leading-relaxed">
               <strong>{arm.label}</strong>
-              {arm.destinations.map(({ id, section, label, missing, prior }) => (
+              {arm.destinations.map(({ id, section, label, missing, prior, outcome }) => (
                 <div key={id} className="mt-1 pl-2">
                   →{' '}
                   <button className="cursor-pointer text-left text-[var(--accent-sky-deep)] underline underline-offset-2"
@@ -285,15 +314,7 @@ function ChoiceMenuDetail(props: Props) {
                   {missing.length > 0 && (
                     <span data-save-requires className="ml-1 text-amber-900">({missing.join(' · ')})</span>
                   )}
-                  {prior.length > 0 && (
-                    <div data-save-prior className="flex flex-wrap items-center gap-1 text-amber-900">
-                      {m.ui_save_prior({}, locale)}
-                      {prior.slice(0, 3).map((item, i) => (
-                        <span key={i} className="rounded bg-amber-100 px-1.5">{item}</span>
-                      ))}
-                      {prior.length > 3 && <span>+{prior.length - 3}</span>}
-                    </div>
-                  )}
+                  <SavePrior lang={lang} earlier={prior.filter(item => !outcome.includes(item))} outcome={outcome} />
                 </div>
               ))}
             </div>

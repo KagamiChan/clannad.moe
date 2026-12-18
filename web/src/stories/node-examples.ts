@@ -1,6 +1,6 @@
 import type { SemanticNodeKind } from '../node-schema'
 
-export const saveMenus = ['apr16_0410', 'apr18_0290', 'fujibayashi_0200', 'nagisa_1630', 'fuuko_1450', 'after_story_0430', 'after_story_1680']
+export const saveMenus = ['apr16_0410', 'apr18_0290', 'apr22_0600', 'fujibayashi_0200', 'nagisa_1630', 'fuuko_1450', 'after_story_0430', 'after_story_1680']
 
 export const detailStoryExamples = {
   'choice-menu': [

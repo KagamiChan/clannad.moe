@@ -47,9 +47,10 @@ only the first mandatory menu in traversal order survives.
 Save points default off (`clannad:saveHints`). For each critical split the
 generator retains earlier critical choices, the history checks on the
 selected edges and whether later critical choices remain. The drawer shows
-up to three dated examples and a count. Examples describe a successful
-path, since parallel guards can admit other histories. The chart keeps
-only its compact marker.
+up to three dated examples in play order and a disclosure for the rest. Earlier
+choices checked inside the destination route stay visible separately.
+Examples describe a successful path, since parallel guards can admit other
+histories. The chart keeps only its compact marker.
 
 The Guide checks menu visibility and destination reachability against the
 current run, the active plan prefix up to the split and transferred School
@@ -68,8 +69,12 @@ titles and shows missing menu requirements once.
 
 A plan replays the guide's earlier choices, including skipped menus and
 explicit exclusions. The analyzer distinguishes the current run from the
-School Life history used by After Story. It applies the relevant persistent
-entry and branch checks, then reports any counter, aggregate, route state, or
+School Life history used by After Story. To test whether a menu could have been
+skipped, the planner searches for a path avoiding it up to the resume card
+or the Nagisa clear. An incompatible answer can therefore be recorded even
+when it rules out the target. For recovery, the planner retains the longest
+viable prefix of the recorded answers and links to the failed choice.
+The planner applies the relevant persistent entry and branch checks, then reports any counter, aggregate, route state, or
 script guard that the guide leaves for the player to confirm. Choice
 classification applies to the selected target and recorded history over this
 guide graph. The offline reachability model stays with the formal tooling.

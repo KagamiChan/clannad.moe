@@ -511,7 +511,7 @@ function ActivePlanView({ model, planner, chosen, activePlan, onTabChange }: Act
   const { canReplay } = activePlan
   const achievement = getSteamAchievement(target)
   const showReplay = canReplay && replayTarget === target
-  const jump = (id: string) => {
+  const jump = (id: string, dated = false) => {
     const section = pathPlanner.sectionOf(id)
     if (!section) return null
     return (
@@ -523,6 +523,7 @@ function ActivePlanView({ model, planner, chosen, activePlan, onTabChange }: Act
         className={linkClass}
         data-plan-node={id}
       >
+        {dated && plannerData.saveDates[id] && displayTitle(plannerData.saveDates[id]) + ' '}
         {displayTitle(id)} <ArrowUpRight size={12} className="inline" aria-hidden="true" />
       </Link>
     )
@@ -614,6 +615,9 @@ function ActivePlanView({ model, planner, chosen, activePlan, onTabChange }: Act
       ? ListChecks
       : LockKeyhole
   const count = decisions.length
+  const conflict = activePlan.status === 'unavailable'
+    ? pathPlanner.rewind(resolveTargetId(target), progress, history, showReplay)
+    : undefined
   const statusText = effectiveAchieved
     ? m.ui_plan_collected({}, locale)
     : conditional
@@ -622,8 +626,7 @@ function ActivePlanView({ model, planner, chosen, activePlan, onTabChange }: Act
         : m.ui_plan_conditional({ count }, locale)
       : !ready
         ? activePlan.status === 'unavailable'
-          ? (isAfterTarget && (!history.start || history.start === plannerData.roots.after) && Object.keys(history.school ?? {}).length
-              ? m.ui_plan_school_conflict : m.ui_plan_restart)({}, locale)
+          ? (conflict?.school ? m.ui_plan_school_conflict : m.ui_plan_restart)({}, locale)
           : (confirming ? m.ui_plan_confirm : m.ui_plan_blocked)({}, locale)
         : count === 0
           ? m.ui_plan_none({}, locale)
@@ -773,6 +776,19 @@ function ActivePlanView({ model, planner, chosen, activePlan, onTabChange }: Act
           </div>
         )}
 
+      {conflict && (
+        <Alert variant="warm" data-plan-rewind className="space-y-1 text-sm">
+          <strong>{m.ui_plan_rewind({}, locale)}</strong>
+          <div>{conflict.accepts.map((id, index) => (
+            <span key={id ?? 'skip'}>
+              {index > 0 && ' / '}
+              {id ? jump(id, true) : <>{jump(conflict.key, true)} · {(plannerData.questions[conflict.key]
+                ? m.ui_plan_history_skip : m.ui_plan_history_no)({}, locale)}</>}
+            </span>
+          ))}</div>
+        </Alert>
+      )}
+
       {/* Missing prerequisites */}
       {unlock && (
         <Alert variant="warm" role="group" data-plan-unlock className="space-y-2">
@@ -825,7 +841,7 @@ function ActivePlanView({ model, planner, chosen, activePlan, onTabChange }: Act
                 onHistory({ ...history, [scope]: remaining })
               }}
             >
-              {chapterTitle(pathPlanner.sectionOf(key))} · {historyTitle(key, displayTitle)}
+              {historyTitle(key, displayTitle, chapterTitle)}
               {colon}
               {answer === null
                 ? (plannerData.questions[key]
@@ -888,9 +904,11 @@ function ActivePlanView({ model, planner, chosen, activePlan, onTabChange }: Act
 
 type PlanDetails = Pick<PlannerTabProps, 'model' | 'planner'> & { showReplay: boolean }
 
-function historyTitle(key: string, displayTitle: (id: string) => string) {
+function historyTitle(key: string, displayTitle: (id: string) => string, chapterTitle: (id: string) => string) {
   const parent = pathPlanner.observationParent(key)
-  return parent ? displayTitle(parent) + ' → ' + displayTitle(key) : displayTitle(key)
+  const date = plannerData.saveDates[key]
+  const heading = date ? displayTitle(date) : chapterTitle(pathPlanner.sectionOf(key))
+  return heading + ' · ' + (parent ? displayTitle(parent) + ' → ' : '') + displayTitle(key)
 }
 
 function HistoryQuestions({ model, planner, questions, showReplay }: PlanDetails & { questions: HistoryGate[] }) {
@@ -907,9 +925,9 @@ function HistoryQuestions({ model, planner, questions, showReplay }: PlanDetails
       }, showReplay)
       return trial.status !== 'unavailable' && trial.missing.every(g => g.kind === 'history')
     }
-    const skip = pathPlanner.allowsSkip(gate) && possible(null)
+    const skip = pathPlanner.canSkipHistory(gate, history.start, progress)
     const required = !(options ?? [key]).some(id => !accepts.includes(id) && possible(id)) &&
-      (!skip || accepts.includes(null))
+      (!skip || accepts.includes(null) || !possible(null))
     const needed = accepts.map((id) =>
       id === null
         ? (options ? m.ui_plan_history_skip : m.ui_plan_history_no)({}, locale)
@@ -920,7 +938,7 @@ function HistoryQuestions({ model, planner, questions, showReplay }: PlanDetails
     return (
       <label className="block space-y-1" key={scope + ':' + key}>
         <span className="block font-semibold [overflow-wrap:anywhere]">
-          {chapterTitle(pathPlanner.sectionOf(key))} · {historyTitle(key, displayTitle)}
+          {historyTitle(key, displayTitle, chapterTitle)}
         </span>
         {required && <small className="block text-[var(--accent-leaf)]">
           {m.ui_plan_critical({}, locale)} · {needed.join(' / ')}
