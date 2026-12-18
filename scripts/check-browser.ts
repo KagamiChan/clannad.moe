@@ -653,6 +653,44 @@ async function checkCompanionProgress(browser: Browser, url: string) {
   await page.close()
 }
 
+async function checkChartNavigation(browser: Browser, url: string) {
+  const chart = await browser.newPage({ viewport: { width: 1280, height: 720 }, reducedMotion: 'reduce' })
+  await chart.goto(url + '/zh/guide/public/apr-15?node=apr15_0020')
+  await chart.reload()
+  await chart.locator('.drawer:focus').waitFor()
+  await chart.keyboard.press('Escape')
+  await chart.locator('[data-node=apr15_0020] .node-main:focus[tabindex="0"]').waitFor()
+  await chart.goto(url + '/zh/guide/public/apr-24')
+  await chart.locator('.lang select:enabled').waitFor({ state: 'attached' })
+  await chart.locator('[data-node=apr24_0690] .node-main').focus()
+  const focused = () => chart.locator('[data-node]:has(.node-main:focus)').getAttribute('data-node')
+  await chart.keyboard.press('ArrowDown')
+  const options = ['apr24_0700', 'apr24_0710', 'apr24_0720', 'apr24_0730']
+  const start = options.indexOf((await focused())!)
+  assert.ok(start >= 0, 'Down follows the prank menu edge')
+  for (let i = start; i > 0; i--) await chart.keyboard.press('ArrowLeft')
+  assert.equal(await focused(), options[0])
+  for (const id of options.slice(1)) {
+    await chart.keyboard.press('ArrowRight')
+    assert.equal(await focused(), id)
+  }
+  await chart.keyboard.press('ArrowLeft')
+  assert.equal(await focused(), options[2])
+  await chart.keyboard.press('ArrowUp')
+  assert.equal(await focused(), 'apr24_0690')
+  await chart.setViewportSize({ width: 390, height: 844 })
+  for (const section of ['public/apr-15', 'misae']) {
+    await chart.goto(url + '/zh/guide/' + section)
+    await chart.locator('.lang select:enabled').waitFor({ state: 'attached' })
+    const visible = await chart.locator('.node[data-layer="2"]').evaluateAll(cards => cards.filter(card => {
+      const bounds = card.getBoundingClientRect()
+      return bounds.left >= 0 && bounds.right <= innerWidth
+    }).length)
+    assert.equal(visible, section === 'misae' ? 3 : 2, section)
+  }
+  await chart.close()
+}
+
 let worker: LocalWorker | undefined
 let browser: Browser | undefined
 try {
@@ -663,6 +701,7 @@ try {
   }
   console.log('Browser checks against ' + url)
   browser = await chromium.launch()
+  await checkChartNavigation(browser, url)
   await checkLocalizedNotes(browser, url)
   await checkSteamAchievements(browser, url)
   const reader = await browser.newPage({ viewport: { width: 390, height: 844 }, reducedMotion: 'reduce' })
@@ -1897,7 +1936,7 @@ try {
     const line = fuukoExport.split('\n').find(line => line.startsWith((index + 1) + '. ') && line.includes(choiceLabels[index]))
     assert.ok(line?.includes(outcome), 'Outcome stays with its own numbered choice: ' + outcome)
     if (index < 2) {
-      assert.ok(line?.includes('条件性重试') && line.includes('/zh/guide/fuuko#fuuko_0190'), 'Conditional retry stays scoped')
+      assert.ok(line?.includes('条件性重试') && line.includes('/zh/guide-markdown/fuuko#fuuko_0190'), 'Conditional retry stays scoped')
     }
   }
   assert.equal(await p49Choices.locator('button').count(), 0)

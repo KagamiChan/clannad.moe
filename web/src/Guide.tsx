@@ -542,6 +542,7 @@ export function Guide({
       {nodeDrawerOpen && data && attribution && n && (
         <SideSheet
           key={focus}
+          fallbackFocus={`[data-node="${focus}"] .node-main`}
           historyNav={{
             backLabel: m.ui_detail_back({}, locale), forwardLabel: m.ui_detail_forward({}, locale),
             onBack: historyAction(cursor - 1), onForward: historyAction(cursor + 1),

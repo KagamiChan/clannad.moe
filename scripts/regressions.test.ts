@@ -1040,6 +1040,30 @@ test('layout contracts a hidden chain and preserves visible branches', () => {
   assert.deepEqual(layout.edges.map((edge) => edge.id).sort(), ['start--left', 'start--right'])
 })
 
+test('Markdown pairs local answers with their fork in each language', () => {
+  for (const [prefix, warning] of [['zh', '剧透警告'], ['en', 'Spoiler warning'], ['ja', 'ネタバレ注意']] as const) {
+    for (const [id, question, answer] of [
+      ['fuuko_0850', 'fuuko_0820', 'fuuko_0830'],
+      ['misae_0060', 'misae_0020', 'misae_0030'],
+      ['yukine_0160', 'yukine_0130', 'yukine_0140'],
+    ]) {
+      const sectionId = id.split('_')[0]
+      const { values } = readLocale<{ values: Record<string, string> }>(prefix, 'sections/' + sectionId + '.json')
+      const section = localizeSection(sections.find(s => s.sectionId === sectionId)!, values)
+      const markdown = '/' + prefix + '/guide-markdown/' + sectionId
+      const output = renderChapterMarkdown({
+        lang: languageFromPrefix(prefix)!, sectionId, title: sectionId, route: sectionId, markdown,
+        source: 'https://clannad.moe/' + prefix + '/guide/' + sectionId,
+        nodes: section.nodes.map(node => ({ id: node.id, title: node.text, kind: node.kind, notes: [], groups: [] })),
+      }, section.edges.filter(isDrawnEdge))
+      assert.ok(output.startsWith('# ' + sectionId + '\n\n> ' + warning))
+      const card = output.split('`' + id + '` · ')[1].split('\n## ')[0]
+      for (const key of [question, answer]) assert.ok(card.includes(markdown + '#' + key + ')'))
+      assert.doesNotMatch(output, /\]\([^)]*\/guide\//)
+    }
+  }
+})
+
 test('chapter Markdown keeps variants nested and retries attached to their choice', () => {
   const source = 'https://clannad.moe/en/guide/example'
   const chapter: ChapterContent = {
@@ -1073,10 +1097,10 @@ test('chapter Markdown keeps variants nested and retries attached to their choic
       ],
     }],
   }
-  const markdown = renderChapterMarkdown(chapter)
-  assert.equal(markdown, renderChapterMarkdown(structuredClone(chapter)))
+  const markdown = renderChapterMarkdown(chapter, [])
+  assert.equal(markdown, renderChapterMarkdown(structuredClone(chapter), []))
   assert.ok(markdown.startsWith('# Example \\[April 20\\]\n'))
-  assert.ok(markdown.includes('1. Take a chance[ — Conditional retry](' + source + '#example_0010)\n2. Leave\n'))
+  assert.ok(markdown.includes('1. Take a chance[ — Conditional retry](https://clannad.moe/en/guide-markdown/example#example_0010)\n2. Leave\n'))
   assert.ok(markdown.includes('- Teammate A\n  1. Pass to A &amp; B\n'))
 })
 
