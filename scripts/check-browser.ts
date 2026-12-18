@@ -38,6 +38,35 @@ function assertWordingInOrder(markdown: string, phrases: string[]) {
   }
 }
 
+async function checkLocalizedNotes(browser: Browser, url: string) {
+  const page = await browser.newPage({ reducedMotion: 'reduce' })
+  try {
+    const drawer = page.locator('.drawer')
+    await page.goto(url + '/ja/guide/fuuko?node=fuuko_0190')
+    await drawer.getByText('いたずらをやめる', { exact: false }).first().waitFor()
+    assert.doesNotMatch(await drawer.innerText(), /略去/)
+
+    await page.goto(url + '/ja/guide/public/apr-15')
+    await page.locator('.chapter-reading summary').click()
+    const note = page.locator('.chapter-reading #apr15_0290')
+    assert.match(await note.textContent() ?? '', /4月17日の寮の廊下で美佐枝に会うと4月18日の寮の廊下で美佐枝に会う/)
+
+    await page.goto(url + '/ja/guide/nagisa?node=nagisa_1020')
+    await drawer.getByText('4月29日：古河パンの前で公子に会ったか').first().waitFor()
+    assert.equal((await drawer.innerText()).match(/4月29日/g)?.length, 1)
+
+    await page.goto(url + '/zh/guide/fuuko?node=fuuko_0230')
+    await drawer.getByText('就算想还，也已经没了啊…。').waitFor()
+    assert.match(await drawer.innerText(), /带回去.*就算想还，也已经送人了啊…。/)
+
+    await page.goto(url + '/en/guide/fuuko?node=fuuko_1600')
+    await drawer.getByText(/must already have chosen/).waitFor()
+    assert.match(await drawer.textContent() ?? '', /If you chose Embrace her, you must already have chosen/)
+  } finally {
+    await page.close()
+  }
+}
+
 async function checkSteamAchievements(browser: Browser, url: string) {
   for (const [prefix, lang, hidden] of [
     ['zh', 'zh-CN', '隐藏成就'], ['en', 'en', 'Hidden Achievement'], ['ja', 'ja', '隠し実績'],
@@ -634,6 +663,7 @@ try {
   }
   console.log('Browser checks against ' + url)
   browser = await chromium.launch()
+  await checkLocalizedNotes(browser, url)
   await checkSteamAchievements(browser, url)
   const reader = await browser.newPage({ viewport: { width: 390, height: 844 }, reducedMotion: 'reduce' })
   for (const prefix of ['en', 'ja', 'zh']) {

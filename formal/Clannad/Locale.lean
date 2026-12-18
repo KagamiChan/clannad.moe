@@ -36,14 +36,14 @@ private def reviewedVariants : Array ReviewedVariant := #[
   ⟨"Advances / levels up unless already MAX; returns to this menu at MAX",
     "MAXでなければ進行／達成。MAXならこのメニューに戻る",
     "未达MAX则升级/达成；已达MAX则返回本菜单","conditional-retry"⟩,
-  ⟨"Returns to this menu if “take her elsewhere” has already been done twice; otherwise advances / completes",
-    "「風子をどこかへ連れて行く」が二回済みならこのメニューに戻る。それ以外は進行／達成",
-    "“把风子带走”已执行两次则返回本菜单；否则前进/完成","conditional-retry"⟩,
+  ⟨"Returns to this menu if “Put her around somewhere” has already been done twice; otherwise advances / completes",
+    "「どこかに置いてくる」に2回成功していればこのメニューに戻る。それ以外は進行／達成",
+    "「丢到别的地方」已成功两次则返回本菜单；否则前进/完成","conditional-retry"⟩,
   ⟨"Fails; returns to this menu","失敗。このメニューに戻る",
     "失败，返回本菜单","retry"⟩,
   ⟨"Returns to this menu after the scene (does not complete)",
     "場面の後このメニューに戻る（未達成）","返回本菜单（剧情后重选，不完成）","retry"⟩,
-  ⟨"Leaves the menu (quit)","メニューを離れる（略去）","离开菜单（略去）","exit"⟩,
+  ⟨"Leaves the menu (quit)","いたずらをやめる","离开菜单（略去）","exit"⟩,
   ⟨"Advance / level up","進行／レベルアップ","前进/升级","advance"⟩,
   ⟨"Special prank (bread)","特殊な悪戯（パン）","特殊恶作剧（面包）","advance"⟩]
 

@@ -27,7 +27,7 @@ import {
   resolveCommentTitle,
   resolveNodeLabel,
 } from '../web/src/choice-ref.ts'
-import { parseSelectTemplate, selectSegmentText } from '../web/src/comment-template.ts'
+import { parseSelectTemplate, qualifyCommentLinks, selectSegmentText } from '../web/src/comment-template.ts'
 import { createSearcher, resultContext, visibleResults } from '../web/src/search-match.ts'
 import { searchLocales, type SearchDoc, type SearchIndex } from '../web/src/search-types.ts'
 import { generateSearchIndexes, serializeSearchIndex, validateSearchAliases } from './generate-search.ts'
@@ -282,6 +282,73 @@ test('route entries qualify dates and chapter transitions distinguish destinatio
         if (previous) assert.equal(previous, target.sectionId, lang + ' ' + sectionId + ' · ' + label)
         destinations.set(label, target.sectionId)
       }
+    }
+  }
+})
+
+test('Japanese menus, guide copy and UI contain no untranslated omission labels', () => {
+  const root = new URL('../data/locales/ja/', import.meta.url)
+  const files = fs.readdirSync(root, { recursive: true, encoding: 'utf8' })
+    .filter(file => file.endsWith('.json')).map(file => new URL(file, root))
+  files.push(new URL('../web/messages/ja.json', import.meta.url))
+  for (const file of files) assert.doesNotMatch(fs.readFileSync(file, 'utf8'), /略去/, file.pathname)
+})
+
+function commentContext(lang: typeof searchLocales[number]) {
+  const parents = choiceParents(menuTable)
+  const index = readLocale<Record<string, NodeIndexEntry>>(lang, 'node-index.json')
+  const nodeIndex = new Map(Object.entries(index).map(([id, entry]) => [id, { ...entry, parentId: parents.get(id) }]))
+  const core = readLocale<{ values: Record<string, string> }>(lang, 'core.json').values
+  return { lang, nodeIndex, core, routeText: routeTextResolver(core) }
+}
+
+test('linked drawer and reading prose never repeats the date of a reference', () => {
+  assert.equal(sections.length, 24)
+  const duplicate = /(\d+月\d+日)[^。.\n]{0,6}\1|\b((?:April|May) \d+)\b(?: · [^.\n]+? on |[^.\n]{0,30})\2\b/i
+  for (const lang of searchLocales) {
+    const context = commentContext(lang)
+    for (const section of sections) {
+      const { values } = readLocale<{ values: Record<string, string> }>(lang, 'sections/' + section.sectionId + '.json')
+      const localized = localizeSection(section, values, context)
+      const { reading } = presentChapter(localized)
+      for (const nodes of [localized.nodes, reading]) {
+        for (const { id, comment: c } of nodes) {
+          if (!c) continue
+          const bodies = [c.selectSegments, c.cautionSegments, c.eventNoteSegments,
+            ...c.optionGroups.map(group => group.eventNoteSegments), ...(c.rules ?? []).map(rule => rule.segments)]
+          for (const body of bodies) {
+            if (!body) continue
+            const parts = nodes === reading ? qualifyCommentLinks(body, key => context.core['section.' + key + '.title']) : body
+            const text = selectSegmentText(parts)
+            assert.doesNotMatch(text, duplicate, lang + '/' + id + ' ' + text)
+          }
+        }
+      }
+    }
+  }
+})
+
+test('Fuko prompts follow the April 22 starfish choice and prank outcomes quote the option', () => {
+  const prompts = {
+    zh: ['就算想还，也已经没了啊…。', '就算想还，也已经送人了啊…。'],
+    en: ["Even if I want to give it back, I don't know where it is...", "Even if I want to give it back, it's no longer in my possession..."],
+    ja: ['返そうにも、なくしてしまったんだが…。', '返そうにも、人にやってしまったんだが…。'],
+  }
+  for (const lang of searchLocales) {
+    const index = readLocale<Record<string, NodeIndexEntry>>(lang, 'node-index.json')
+    const { values } = readLocale<{ values: Record<string, string> }>(lang, 'menus.json')
+    const { menus } = localizeMenus(menuTable, values, new Map(Object.entries(index)))
+    const menu = menus.find(m => m.parentId === 'fuuko_0230')!
+    assert.equal(menu.prompt, prompts[lang][0])
+    assert.ok(menu.note?.includes(prompts[lang][1]) && menu.note.includes(index.apr22_0810.text))
+    const prank = menus.find(m => m.parentId === 'fuuko_0190')!.choices.find(c => c.nodeId === 'fuuko_0210')!
+    assert.ok(prank.outcome?.text.includes(prank.text))
+    const fuko = readLocale<{ values: Record<string, string> }>(lang, 'sections/fuuko.json').values
+    assert.ok(fuko['node.fuuko_0210.aside.0'].includes(prank.text))
+    if (lang === 'en') {
+      assert.match(fuko['node.fuuko_1600.comment.rule.1'], /must already have chosen/)
+      const nagisa = readLocale<{ values: Record<string, string> }>(lang, 'sections/nagisa.json').values
+      assert.match(nagisa['node.nagisa_0050.comment.optionNote.0'], /morning of April 28.*Yoshino replaces/)
     }
   }
 })
@@ -1334,11 +1401,8 @@ test('formula rows preserve alternatives, route links, observations and De Morga
 })
 
 test('every formula follows its two script branches in each locale', () => {
-  const parents = choiceParents(menuTable)
   for (const lang of searchLocales) {
-    const index = readLocale<Record<string, NodeIndexEntry>>(lang, 'node-index.json')
-    const nodeIndex = new Map(Object.entries(index).map(([id, entry]) => [id, { ...entry, parentId: parents.get(id) }]))
-    const core = readLocale<{ values: Record<string, string> }>(lang, 'core.json').values
+    const { nodeIndex, core } = commentContext(lang)
     let count = 0
     for (const section of sections) {
       const { values } = readLocale<{ values: Record<string, string> }>(lang, 'sections/' + section.sectionId + '.json')
@@ -1349,7 +1413,7 @@ test('every formula follows its two script branches in each locale', () => {
         assert.equal(rows.at(-1)?.kind, 'outcome')
         const result = selectSegmentText(rows.at(-1)!.segments)
         const { yes, no } = formulaBranches(section, node.id)
-        const [left, right] = [index[yes.id].text, index[no.id].text]
+        const [left, right] = [nodeIndex.get(yes.id)!.text, nodeIndex.get(no.id)!.text]
         assert.ok(result.includes({
           zh: '进入「' + left + '」', en: 'follow “' + left + '”', ja: '「' + left + '」、',
         }[lang]) && result.endsWith({

@@ -31,3 +31,23 @@ export function parseSelectTemplate(
 export function selectSegmentText(segments: readonly CommentSelectSegment[]): string {
   return segments.map((segment) => segment.text).join('')
 }
+
+/** Distinguish identical reading links unless the prose already names their section. */
+export function qualifyCommentLinks(
+  segments: CommentSelectSegment[],
+  sectionTitle: (id: string) => string,
+): CommentSelectSegment[] {
+  const sections = new Map<string, Set<string>>()
+  for (const segment of segments) {
+    if (segment.kind !== 'ref' || segment.ref.kind !== 'node') continue
+    const ids = sections.get(segment.text) ?? new Set<string>()
+    sections.set(segment.text, ids.add(segment.ref.sectionId))
+  }
+  return segments.map((segment, i) => {
+    if (segment.kind !== 'ref' || segment.ref.kind !== 'node' || sections.get(segment.text)!.size < 2) return segment
+    const title = sectionTitle(segment.ref.sectionId)
+    const adjacent = [segments[i - 1], segments[i + 1]]
+    if (adjacent.some(part => part?.kind === 'text' && part.text.includes(title))) return segment
+    return { ...segment, text: title + ' · ' + segment.text }
+  })
+}

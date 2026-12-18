@@ -197,7 +197,7 @@
     "node.fuuko_1860.text": "Fuko’s Good Ending 1",
     "node.fuuko_1870.text": "Fuko’s Good Ending 2",
     "node.fuuko_1600.comment.rule.0": "{0} → {1} starts a relationship with Nagisa. You must then choose {13} at {12} or reach {14}.",
-    "node.fuuko_1600.comment.rule.1": "Only after {1}, you need {7} at {2} or {8} at {3} for {17}. Missing both leads to {14}.",
+    "node.fuuko_1600.comment.rule.1": "If you chose {1}, you must already have chosen {7} at {2} or {8} at {3} for {17}. Missing both leads to {14}.",
     "node.fuuko_1600.comment.rule.2": "If you chose {4} at {0} or skipped that menu, you aren’t dating Nagisa. At {5}, choose {6} for {15} or {18} for {16}.",
     "node.fuuko_1600.comment.rule.3": "All paths require {11} at {10} to avoid {14}. Call out to Fuko at least once with {7} on April 23, {8} on April 24 or {9} on April 25. The third chance is available only if you aren’t dating Nagisa."
   }
