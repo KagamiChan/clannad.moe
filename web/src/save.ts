@@ -25,7 +25,7 @@ export const MAX_ORBS = 13
 // checks coverage against the section bindings, including the Fuko spend.
 // Title mode's promotion to After Story (seen0001.ss:859).
 export const AFTER_STORY_CLEAR_FLAGS = [1, 2, 3, 4, 5, 6, 9, 12, 13, 15, 30, 31]
-export const PLANNER_CLEAR_FLAGS = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 30, 31, 32, 33, 43]
+export const PLANNER_CLEAR_FLAGS = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 20, 30, 31, 32, 33, 43]
 export const plannerClearKey = (flag: number) => 'clear:' + flag
 
 // All three endings write G[2] at seen1518.ss:1081. The flag alone cannot
@@ -534,7 +534,9 @@ export function describeSave(save: ParsedSave): SaveReport {
   if (hit64) events.push('64HIT')
   const clears = PLANNER_CLEAR_FLAGS.flatMap(flag => {
     const value = save.G[flag]
-    return value === 0 || value === 1 ? [{ flag, cleared: value === 1 }] : []
+    // seen0415:313–370 cycles the tape counter from 1 through 7.
+    const maximum = flag === 20 ? 7 : 1
+    return value >= 0 && value <= maximum ? [{ flag, cleared: value > 0 }] : []
   })
   return {
     kind: 'global',

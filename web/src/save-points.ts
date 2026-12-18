@@ -74,7 +74,8 @@ export function alternativeRecoveryForStep(points: ActiveSavePoints | undefined,
   const point = activeSavePointForMenu(points, step.menu)
   if (!point || point.missing.length) return []
   return point.arms.flatMap(arm => {
-    if (arm.choice === step.choice) return []
+    // A critical step's traps are exactly the other options on its live menu.
+    if (!step.traps.includes(arm.choice)) return []
     const destinations = arm.destinations.filter(dest => !dest.missing.length)
     return destinations.length ? [{ ...arm, destinations }] : []
   })

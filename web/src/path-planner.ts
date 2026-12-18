@@ -174,6 +174,9 @@ export function createPathPlanner(data: PlannerGraph) {
       else mergeFacts(goalFacts, facts)
     }
 
+    // A required visit to a retry option survives the panel's final answer.
+    const visits = [...goalKeys].map(key => key.slice(2)).filter(id => nodes.get(id)?.seen && nodes.get(id)?.pick)
+
     // Project history onto the guards still ahead on a path to the target.
     // This merges histories after reconvergence once the old choices stop mattering.
     const relevant = new Map<string, Set<string>>([[targetId, goalKeys]])
@@ -197,6 +200,11 @@ export function createPathPlanner(data: PlannerGraph) {
       queued.delete(id)
       const node = nodes.get(id)!
       for (const edge of node.edges) {
+        // Keep visibility facts even for arms that cannot reach this goal.
+        // Checklist recovery needs the full live menu at the solved visit.
+        if (node.menu) for (const gate of edge.gates ?? []) {
+          if (gate.kind === 'history') relevant.get(id)!.add((gate.school ? 's:' : 'r:') + gate.key)
+        }
         if (!edge.basis || edge.basis === 'counter' || !relevant.has(edge.to)) continue
         for (const gate of edge.gates ?? []) {
           if (gate.kind === 'history' && !gate.school && gate.accepts.includes(null)) {
@@ -286,6 +294,11 @@ export function createPathPlanner(data: PlannerGraph) {
           const accepts = before.get(key)
           if (accepts && !accepts.has(child.pick[1])) continue
           before.delete(key)
+        }
+        // A back edge cut by this pass may visit a required option before
+        // the menu's final answer. The forward search checks the actual visit.
+        if (child.menu) for (const v of visits) {
+          if (canHaveHistory(v, child.id) && canHaveHistory(child.id, v)) before.delete('r:' + v)
         }
         if (child.seen) before.delete('r:' + child.id)
         if (child.award) {
@@ -450,10 +463,6 @@ export function createPathPlanner(data: PlannerGraph) {
       }
       function solve(id: string, previous: State): Visit | undefined {
         if (--budget < 0 || id === forbidden || !relevant.has(id)) return
-        if (inStack.has(id)) {
-          cycleRoots.add(id)
-          return
-        }
         const missing: Gate[] = []
         const node = nodes.get(id)!
         const state = enter(node, previous, missing, mode)
@@ -461,11 +470,21 @@ export function createPathPlanner(data: PlannerGraph) {
         if (id === targetId) return { node, state, missing, allowed: mode === 'all' ? allCounts.filter(n => state.orbOptions[n] !== -1) : allCounts }
 
         const key = (reverse.get(id)?.length ?? 0) > 1 ? signature(id, state) : undefined
+        // A first visit (such as searching a room) can change the next
+        // menu pass. Changing the last answer alone is not progress.
+        let frame = id
+        for (const { school, key } of projected.get(id)!) {
+          if (!school && state.current[key] === key) frame += '|' + key
+        }
+        if (inStack.has(frame)) {
+          cycleRoots.add(frame)
+          return
+        }
         if (key && memo.has(key)) {
           const cached = memo.get(key)
           return cached ? prepend(cached, state, missing) : undefined
         }
-        inStack.add(id)
+        inStack.add(frame)
         let result: Visit | undefined
         const question = after && node.edges.flatMap(branchHistory).find(g => g.school && state.school[g.key] === undefined)
         const branches: Visit[] = []
@@ -525,8 +544,8 @@ export function createPathPlanner(data: PlannerGraph) {
             }
           }
         }
-        inStack.delete(id)
-        cycleRoots.delete(id)
+        inStack.delete(frame)
+        cycleRoots.delete(frame)
         // A failed branch that hit an ancestor may work from a fresh
         // menu entry. Its failure is local to this recursion stack.
         if (key && budget >= 0 && (result || !cycleRoots.size)) memo.set(key, result ?? null)
@@ -594,7 +613,7 @@ export function createPathPlanner(data: PlannerGraph) {
         const transferred = after && branchHistory(edge).some(gate => gate.school && history.school?.[gate.key] !== undefined &&
           history.school[gate.key] === school[gate.key])
         if (edge.basis || transferred) {
-          const prior = transferred || node.id === 'apr14_0050' || node.id === 'after_story_1540' ||
+          const prior = transferred || node.id === 'after_story_1540' ||
             edge.gates?.some(gate => gate.kind === 'clear')
           const skipped = branchHistory(edge).filter(gate =>
             !gate.school && gate.accepts.length > 1 && valueOf(gate, item.state) === null)

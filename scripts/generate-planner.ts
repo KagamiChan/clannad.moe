@@ -29,6 +29,7 @@ function read<T>(path: string, root: URL): T {
 // These guards have no persistent binding on their branch cards. The
 // source coordinates tie the bindings to the same-build script checks.
 const clearTests: Record<string, [flag: number, scene: string, line: number, uncollected?: boolean]> = {
+  apr14_0050: [20, 'seen0414.ss', 720],
   tomoyo_0931: [3, 'seen2514.ss', 2666, true],
   fujibayashi_0641: [4, 'seen3514.ss', 4252, true],
   sunohara_0541: [9, 'seen7400.ss', 15128, true],
@@ -111,6 +112,7 @@ export function generatePlanner(root = dataRoot): PlannerData {
   const nodes: PlannerNode[] = []
   const seenKeys = new Set<string>()
   const links = new Map<string, string[]>()
+  const retries = new Map<string, string>()
   const dayReturns = new Set<string>()
   const endings = new Set<string>()
   for (const section of source) {
@@ -134,7 +136,10 @@ export function generatePlanner(root = dataRoot): PlannerData {
     for (const edge of section.edges) {
       // Variant wires describe the same menu outcomes, not automatic exits.
       if (edge.source === 'variant' && menuByParent.has(edge.from)) continue
-      if (edge.source === 'retry' || edge.kind === 'retry') continue
+      if (edge.source === 'retry' || edge.kind === 'retry') {
+        retries.set(edge.from, edge.to)
+        continue
+      }
       // A menu return's wire to the day exit only reconnects the chart.
       // Keep ordinary continuations when a menu return is optional.
       if (sourceNodes.get(edge.to)?.dateRole === 'exit' &&
@@ -260,6 +265,26 @@ export function generatePlanner(root = dataRoot): PlannerData {
     ['fuuko_0500', null, null, 'fuuko_0530'],
     ['fuuko_0680', 'fuuko_0690', null, 'fuuko_0710'],
   ]
+  // Earlier panels record the option that advanced the day. A third
+  // attempt at the same skill returns to the panel without raising it.
+  const maxed = new Map<string, Predicate>()
+  for (const [day, row] of pranks.entries()) {
+    for (const [column, choice] of row.entries()) {
+      if (!choice) continue
+      const earlier = pranks.slice(0, day).flatMap(row => row[column] ? [picked(row[column])] : [])
+      if (earlier.length < 2) continue
+      // At most one hit means every other day must have missed.
+      maxed.set(choice, matches => matches
+        ? earlier.flatMap((a, i) => earlier.slice(i + 1).flatMap(b => all(a, b)(true)))
+        : earlier.flatMap((_, i) => all(...earlier.filter((_, j) => i !== j).map(not))(true)))
+    }
+  }
+  // seen6428:493–497 checks all four rooms before showing the menu again.
+  const oldBuilding = all(observed('nagisa_0700'), observed('nagisa_0810'))
+  const searchedAll = all(observed('nagisa_0400'), observed('nagisa_0550'), oldBuilding)
+  const searchReturns = new Set([...sourceNodes.values()].filter(node =>
+    node.jumps.some(j => j.kind === 'menuReturn' && j.target.nodeId === 'nagisa_0300')).map(node => node.id))
+
   function schedules(levels: number[], day = 0): HistoryGate[][] {
     if (day === pranks.length) return [[]]
     return pranks[day].flatMap((choice, index) => {
@@ -352,11 +377,25 @@ export function generatePlanner(root = dataRoot): PlannerData {
       const successors = endsRun ? [] : [...(links.get(node.id) ?? []),
         ...node.jumps.filter(jump => jump.kind === 'transition' ||
           (jump.kind === 'menuReturn' && !links.has(node.id) && !dayReturns.has(node.id))).map(jump => jump.target.nodeId)]
+      const retry = retries.get(node.id)
+      const search = searchReturns.has(node.id)
+      const back = search ? 'nagisa_0300' : retry
+      if (back) successors.push(back)
       const check = node.conditionFormula && compileFormula(node, node.conditionFormula)
       const yesNo = checks[node.id]
       const edges = [...new Set(successors)].flatMap((to): PlannerEdge[] => {
         const child = sourceNodes.get(to)
         if (!child) throw Error('Unknown planner successor ' + to)
+        if (back) {
+          // seen6428:2882 bypasses the old building submenu only after both rooms.
+          const test = search ? not(searchedAll) : node.id === 'nagisa_0320' ? oldBuilding
+            : maxed.get(choices.get(node.id)![1])
+          if (!test) {
+            if (links.has(node.id)) throw Error('Missing retry predicate at ' + node.id)
+            return [{ to }]
+          }
+          return test(to === back).map(gates => ({ to, gates }))
+        }
         if (node.id === 'nagisa_1270' || node.id === 'nagisa_1320') {
           const paths = yesBranch(to) ? [wish] : wish.map(gate => [{ ...gate, matches: !gate.matches }])
           return paths.map(gates => ({ to, gates, basis: node.conditionBasis, modeled: true }))
@@ -387,6 +426,7 @@ export function generatePlanner(root = dataRoot): PlannerData {
       if (node.id === 'apr20_0350') out.sideExit = 'apr20_0800'
       if (node.dateRole && node.dateRole !== 'exit') out.date = true
       if (node.visibility === 'hidden') out.hidden = true
+      if (retry || (choices.has(node.id) && successors.some(to => searchReturns.has(to)))) out.seen = true
       if (choices.has(node.id)) out.pick = choices.get(node.id)
       if (menuByParent.has(node.id)) out.menu = true
       const effects = node.routeBadges.filter(badge => badge.effect === 'enter' || badge.effect === 'exit')
@@ -422,6 +462,8 @@ export function generatePlanner(root = dataRoot): PlannerData {
     }
   }
   for (const node of nodes) if (seenKeys.has(node.id)) node.seen = true
+  // This is a prior-run counter, never an award for entering its guard.
+  clears[20] = 'apr14_0050'
   const graph = { sections, roots, nodes, targets, questions, clears }
   return { ...graph, ...deriveSavePoints(graph) }
 }
