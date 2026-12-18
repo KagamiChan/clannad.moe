@@ -485,16 +485,19 @@ test('Nagisa inheritance search and branch-specific Steam prompts match each loc
 })
 
 test('search distinguishes the hallway menus and preserves outcome notes in all locales', () => {
-  for (const [lang, titleScreen, voice, teacher] of [
-    ['zh', '标题画面', '没有角色配音', '早苗'],
-    ['en', 'title screen', 'no voice acting', 'Sanae'],
-    ['ja', 'タイトル画面', '音声はない', '早苗'],
+  for (const [lang, titleScreen, baseball, noFuko, voice, teacher] of [
+    ['zh', '标题画面', '业余棒球', /不会进入风子线/, '没有角色配音', '早苗'],
+    ['en', 'title screen', 'Amateur Baseball', /neither.*starts Fuko’s route/i, 'no voice acting', 'Sanae'],
+    ['ja', 'タイトル画面', '草野球', /風子ルートには入らない/, '音声はない', '早苗'],
   ] as const) {
     const docs = new Map(searchIndexes[lang].docs.map(doc => [doc.nodeId, doc]))
     const hallway = ['apr26_0110', 'apr26_0130', 'gunfight_0300']
     assert.equal(new Set(hallway.map(id => docs.get(id)!.text)).size, hallway.length)
-    for (const id of ['apr26_0100', 'apr26_0130', 'apr26_0170'])
-      assert.ok(searchableCopy(docs.get(id)!).includes(titleScreen), lang + '/' + id)
+    for (const id of ['apr26_0100', 'apr26_0130', 'apr26_0170', 'gunfight_0300']) {
+      const copy = searchableCopy(docs.get(id)!)
+      assert.match(copy, noFuko, lang + '/' + id)
+      assert.ok(copy.includes(baseball) && copy.includes(titleScreen), lang + '/' + id)
+    }
     assert.ok(searchableCopy(docs.get('apr14_0080')!).includes(voice))
     for (const id of ['fuuko_1180', 'fuuko_1340', 'fuuko_1350'])
       assert.ok(searchableCopy(docs.get(id)!).includes(teacher), lang + '/' + id)
