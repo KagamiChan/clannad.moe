@@ -28,7 +28,11 @@ export function nodeSchemas(zod: typeof z) {
   const formula: z.ZodType<ConditionFormula> = z.lazy(() => z.discriminatedUnion('kind', [
     z.strictObject({ kind: z.enum(['picked', 'observed']), ref }),
     z.strictObject({ kind: z.literal('not'), expr: formula }),
-    z.strictObject({ kind: z.enum(['all', 'any']), routes: z.array(id).optional(), items: z.array(formula).min(1) }),
+    z.strictObject({ kind: z.literal('all'), routes: z.array(id).optional(), items: z.array(formula).min(1) }),
+    z.strictObject({
+      kind: z.literal('any'), routes: z.array(id).optional(), items: z.array(formula).min(1), contextChoice: id.optional(),
+    }).refine(group => !group.contextChoice || group.items.some(item =>
+      item.kind === 'picked' && item.ref.nodeId === group.contextChoice), 'Context choice must be a direct alternative'),
   ]))
   const point = z.strictObject({ scene: id, line: int })
   const scope = point.extend({ taken: z.boolean() })
@@ -63,7 +67,7 @@ export function nodeSchemas(zod: typeof z) {
   const branch = {
     ...guard, choiceRef: ref.optional(), includesSkipped: z.literal(true).optional(), skippedOnly: z.literal(true).optional(),
   }
-  const option = { returnsToReducedMenu: z.boolean().optional() }
+  const option = { returnsToReducedMenu: z.literal(true).optional() }
   const ending = { presentation: id.optional(), terminal: z.boolean().optional() }
   const persistent = { persistentPoints: z.array(point).optional() }
   const dateRole = z.enum(['entry', 'exit', 'milestone'])
@@ -91,7 +95,8 @@ export function nodeSchemas(zod: typeof z) {
   const base = { ...common, live: z.literal(false) }
   const semantic = z.discriminatedUnion('semanticKind', [
     z.strictObject({ ...common, semanticKind: z.literal('choice-menu'), kind: z.literal('selection'), live: z.literal(true) }),
-    z.strictObject({ ...base, ...option, semanticKind: z.literal('choice-option'), kind: z.literal('option') }),
+    z.strictObject({ ...base, ...option, semanticKind: z.literal('choice-option'), kind: z.literal('option') })
+      .refine(n => !n.returnsToReducedMenu || !n.jumps.some(j => j.kind === 'menuReturn'), 'Duplicate menu return'),
     z.strictObject({
       ...base, ...condition, semanticKind: z.literal('condition'), kind: z.literal('condition'),
       progressRequirement: orbRequirement.optional(),

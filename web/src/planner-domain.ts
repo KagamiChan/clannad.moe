@@ -4,7 +4,7 @@ import {
 } from './steam-achievements'
 export { isAchievementUnlocked, unlockedAchievementCount, otherAchievementsProgress, orbKeys } from './steam-achievements'
 import { activeSavePoints } from './save-points'
-import { isSpoilerMaskedBadge, maskNodeTitle } from './ending-meta'
+import { maskedBadgeLabel, maskNodeTitle } from './ending-meta'
 import { m, routeLabel, type Lang } from './i18n'
 import { createPathPlanner, type Plan, type RunHistory } from './path-planner'
 import type { PersistentGate, PlannerTarget } from './planner-types'
@@ -213,7 +213,7 @@ export function savePointsForGuide(
   const locale = { locale: lang }
   function title(id: string, route?: string) {
     const label = route
-      ? isSpoilerMaskedBadge(route, shield) ? m.ui_spoiler_hidden_character({}, locale) : routeLabel(lang, route)
+      ? maskedBadgeLabel(route, shield, m.ui_spoiler_hidden_character({}, locale)) ?? routeLabel(lang, route)
       : index.get(id)!.text
     return maskNodeTitle(id, label, lang, shield)
   }

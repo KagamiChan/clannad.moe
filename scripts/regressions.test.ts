@@ -11,7 +11,7 @@ import { crossing } from './geometry.ts'
 import { buildOptionAttribution, hasRemainingCommentBody } from '../web/src/option-events.ts'
 import { displayKinds, presentChapter } from '../web/src/presentation.ts'
 import { renderChapterMarkdown } from '../web/src/chapter-markdown.ts'
-import { getEndingMeta, isSpoilerMaskedBadge, isSpoilerMaskedTitle, maskNodeTitle } from '../web/src/ending-meta.ts'
+import { getEndingMeta, maskedBadgeLabel, isSpoilerMaskedTitle, maskNodeTitle } from '../web/src/ending-meta.ts'
 import { languageFromPrefix } from '../web/src/language.ts'
 import type { ChapterContent } from '../web/src/chapter-types.ts'
 import { computeLayout, defaultCardContent, measureCardHeight, isDrawnEdge, MIN_CARD_W } from '../web/src/layout.ts'
@@ -366,6 +366,7 @@ test('Steam exits and final-shot lineups keep distinct destinations and indexed 
     assert.deepEqual(exits, ['fuuko_0220', 'fuuko_0540'])
     const variants = menus.find(menu => menu.parentId === 'nagisa_1630')!.variants!
     assert.equal(variants.length, 5)
+    assert.deepEqual(variants.filter(v => v.prompt).map(v => v.id), ['akio'])
     for (const variant of variants) {
       assert.deepEqual(variant.choices.map(choice => choice.nodeId), variant.active
         ? ['nagisa_1640', 'nagisa_1650'] : ['nagisa_1660', 'nagisa_1720'])
@@ -431,6 +432,7 @@ test('menu deduplication ignores source metadata and preserves every visible dif
     { ...menu, choices: [{ ...choice, outcome: { kind: 'conditional-retry', text: 'Again' } }, other] },
     { ...menu, choices: [{ ...choice, outcome: { kind: 'retry', text: 'Repeat' } }, other] },
     { ...menu, variants: [{ ...variant, active: true }] },
+    { ...menu, variants: [{ ...variant, prompt: 'Why?' }] },
     { ...menu, variants: [{ ...variant, partner: 'B' }] },
     { ...menu, variants: [{ ...variant, choices: [{ ...choice, nodeId: 'c' }, other] }] },
   ]
@@ -1265,9 +1267,9 @@ test('released indexes rank route spellings and the Master achievement in every 
     assert.equal(find('光玉').find(hit => hit.nodeId === 'after_story_1812')?.sourceNodeId, 'after_story_1830')
     const badge = find(lang === 'en' ? 'Ushio' : '汐').find(hit => hit.nodeId === 'after_story_0800')
     assert.equal(badge?.sourceBadgeKey, 'ushio')
-    assert.equal(isSpoilerMaskedBadge(badge?.sourceBadgeKey, true), true)
-    assert.equal(isSpoilerMaskedBadge(badge?.sourceBadgeKey, false), false)
-    assert.equal(isSpoilerMaskedBadge('nagisa', true), false)
+    assert.equal(maskedBadgeLabel(badge?.sourceBadgeKey, true, 'Character'), 'Character B')
+    assert.equal(maskedBadgeLabel(badge?.sourceBadgeKey, false, 'Character'), undefined)
+    assert.equal(maskedBadgeLabel('nagisa', true, 'Character'), undefined)
     assert.ok(find('AFTERSTORY').some(hit => hit.parent && hit.parentNodeId))
     assert.ok(find('4/20').some(hit => hit.date && hit.dateNodeId))
   }
@@ -1458,6 +1460,10 @@ test('every formula follows its two script branches in each locale', () => {
       for (const node of data.nodes.filter(n => n.conditionFormula)) {
         count++
         const rows = node.formulaRules!
+        const links = rows.flatMap(row => row.segments.flatMap(segment =>
+          segment.kind === 'ref' && segment.ref.kind === 'node' ? [segment.ref.nodeId] : []))
+        if (node.id === 'apr18_0770') assert.deepEqual(links, ['apr18_0520', 'apr18_0530'])
+        if (node.id === 'apr23_0500') assert.ok(links.includes('apr19_0310') && !links.includes('apr18_0590'))
         assert.equal(rows.at(-1)?.kind, 'outcome')
         const result = selectSegmentText(rows.at(-1)!.segments)
         const { yes, no } = formulaBranches(section, node.id)
@@ -1593,6 +1599,7 @@ test('the complete drawer catalog follows the six semantic contracts', () => {
       if (node.conditionRef) slots.add('source')
       if (node.dateRole === 'exit') slots.add('date-exit')
       else for (const jump of node.jumps) slots.add('jump-' + jump.kind)
+      if (node.returnsToReducedMenu) slots.add('reduced-return')
       cardFeatures.set(id, slots)
       counts[model.semanticKind]++
       kinds.set(node.id, model.semanticKind)
@@ -1659,6 +1666,7 @@ test('strict Zod contracts reject unknown, missing, malformed and misplaced fiel
   for (const patch of [
     { text: 'raw' }, { clicks: undefined }, { conditionRef: { ...condition.conditionRef, unknown: true } },
     { conditionFormula: { kind: 'not', expr: { kind: 'picked', ref: {} } } },
+    { conditionFormula: { kind: 'any', contextChoice: 'absent', items: [{ kind: 'picked', ref: branch.choiceRef }] } },
     { routeBadges: [{ side: 'middle', key: 'key', effect: 'enter' }] },
     { jumps: [{ kind: 'retry', internal: true, target: {} }] },
   ]) assert.ok(!schemas.node.safeParse({ ...condition, ...patch }).success)
@@ -1713,7 +1721,16 @@ test('every skipped condition branch has verified incoming paths', () => {
   assert.equal(planner.sections.length, 24)
   const data = schemas.skipCauses.parse(JSON.parse(fs.readFileSync('data/skip-causes.json', 'utf8')))
   const verify = () => checkSkipCauses(data, sections, planner, (ok, message) => assert.ok(ok, message))
-  assert.deepEqual(verify(), { branches: 122, sources: 48, formulas: 1 })
+  assert.deepEqual(verify(), { branches: 119, sources: 48, formulas: 1 })
+  const node = (id: string) => sections.flatMap(s => s.nodes).find(n => n.id === id)!
+  for (const id of ['gunfight_0370', 'apr24_0440', 'after_story_1390']) {
+    assert.ok(node(id).choiceRef && !node(id).includesSkipped && !node(id).routeBadges.length)
+  }
+  assert.ok(node('nagisa_0730').includesSkipped && !node('nagisa_0730').routeBadges.length)
+  const trigger = node('gunfight_0370')
+  trigger.routeBadges.push(...node('gunfight_0380').routeBadges)
+  assert.throws(verify, /skip belongs to the absent-only sibling/)
+  trigger.routeBadges.pop()
   for (const lang of searchLocales) {
     const index = readLocale<Record<string, NodeIndexEntry>>(lang, 'node-index.json')
     for (const { expr } of Object.values(data.causes)) for (const { ref, parentId } of expr.items) {

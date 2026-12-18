@@ -1912,7 +1912,9 @@
         "line": 0
       },
       "routeBadges": [],
-      "asideNoteIds": [],
+      "asideNoteIds": [
+        "aside.fukoMaster"
+      ],
       "scriptPoints": [
         {
           "scene": "seen1430.ss",

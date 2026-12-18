@@ -14,7 +14,7 @@ export type ConditionFormula =
   | { kind: 'observed'; ref: ChoiceRef }
   | { kind: 'not'; expr: ConditionFormula }
   | { kind: 'all'; routes?: string[]; items: ConditionFormula[] }
-  | { kind: 'any'; routes?: string[]; items: ConditionFormula[] }
+  | { kind: 'any'; routes?: string[]; items: ConditionFormula[]; contextChoice?: string }
 export type CommentSelectRef =
   | { kind: 'node'; sectionId: string; nodeId: string; color: 'red' | 'blue' }
   | { kind: 'route'; routeId: string; effect: 'enter'; color: 'red' | 'blue' }

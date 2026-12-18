@@ -190,6 +190,7 @@ function buildChapter(
             parts: plain(variant.partner),
             groups: [{
               label: '',
+              note: variant.prompt,
               ordered: true,
               items: [...variant.choices].sort((a, b) => a.index - b.index).map(choice => ({
                 parts: choice.nodeId ? [localLink(choice.nodeId, choice.text)] : plain(choice.text),
@@ -282,14 +283,12 @@ function buildChapter(
       })
     }
     for (const optionGroup of attribution.pathGroupsByParent.get(node.id) ?? []) {
-      const choices = optionGroup.choices.map(choice => ({
-        parts: choice.ref ? [nodeLink(choice.ref, choice.text)] : plain(choice.text),
-      }))
-      groups.push({
-        label: m.ui_choice_path({}, locale),
-        ordered: true,
-        items: choices,
-      })
+      const parts: ChapterPart[] = []
+      for (const choice of optionGroup.choices) {
+        if (parts.length) parts.push({ text: ' → ' })
+        parts.push(choice.ref ? nodeLink(choice.ref, choice.text) : { text: choice.text })
+      }
+      groups.push({ label: m.ui_choice_path({}, locale), items: [{ parts }] })
       const affected = events(optionGroup)
       if (affected.length) groups.push({ label: m.ui_affected_events({}, locale), items: affected })
     }

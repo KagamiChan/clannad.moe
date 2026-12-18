@@ -32,7 +32,7 @@ Every node requires `id`, `kind`, `textId`, `clicks` (box and line), `jumps`, `r
 
 Comments are unnumbered node attributes. The strict comment schema requires summary, caution and event note keys, eight event flags and option groups. Title and selection keys, selection references and structured rules are optional. Reject `comment.number`. Never synthesize footnote numbers in presentation, chapter text or search.
 
-The strict section schema covers version 2 metadata, nodes, edges, subgraphs, external jumps, optional script scope, clear awards and Light Orb outcomes. References contain a section ID and node ID. Recursive formulas use picked or observed leaves, negation, and nonempty all or any groups. A formula supplies its own rules. Stored comment rules cannot override it. Event flag vectors follow the eight manifest marks. The validator checks graph targets, script bindings, menu order, locale keys and formula references after parsing. Keep guide presentation independent of VM semantics.
+The strict section schema covers version 2 metadata, nodes, edges, subgraphs, external jumps, optional script scope, clear awards and Light Orb outcomes. References contain a section ID and node ID. Recursive formulas use picked or observed leaves, negation, and nonempty all or any groups. An `any` group may name one direct picked alternative as `contextChoice` for a checklist whose approach rules out the other arms. Replay and resumed planning retain the complete predicate. A formula supplies its own rules. Stored comment rules cannot override it. Event flag vectors follow the eight manifest marks. The validator checks graph targets, script bindings, menu order, locale keys and formula references after parsing. Keep guide presentation independent of VM semantics.
 
 ## Flowchart cards and search
 
@@ -46,6 +46,8 @@ Use the shared `CardKind` mapping for the chart, drawer pill and search result. 
 | Condition branch | Warm ivory, fine gold border, bent arrow | Route effects, one skipped badge when applicable |
 | Ending | Burgundy and flag, or green and award for positive endings | Spoiler-safe title and compact actions |
 | Event | Slate and sparkles, gold and Light Orb, or navy and calendar for dates | Progress, route and event effects, jumps or a date exit arrow |
+
+A choice with `returnsToReducedMenu` shows a replay icon and a first-detour return action linking to its parent. The continuation wire still applies after the detours are exhausted. The reduced menu is a separate instruction, so the stored option cannot also declare a `menuReturn` jump.
 
 Render only populated slots. A replay mark may replace the leading icon. Visited and met marks sit beside the title. Focus and planner path, critical or trap states are overlays. Show up to two event badges and a count for the rest. Use compact Note, Source and Jump actions. The `hasComment` flag reflects remaining content after child event attribution. The Note pill reads “注”, “Note” or “注” without a numeric suffix, including its accessible action label. A date exit uses its arrow instead of repeating its jump.
 
@@ -112,6 +114,8 @@ Give each populated note its own section after the menu or parent context. Use t
 Show actionable outcomes first in emerald, then the blue choice hint, compact supporting rows, amber cautions and finally background prose. Use normal contrast for a standalone summary. Separate choice paths, affected events and script notes visually. Keep attributed effects with their option.
 
 Inside Condition basis, show formula terms or checklist items before the outcome summary. A formula requires one distinct outgoing child for each boolean value of `scriptPoints[].branch`. Multiple points on one child count once. Resolve the localized child titles by that flag regardless of edge order. Describe the path followed automatically for all or any matching conditions and the alternative path. Never instruct the reader to choose Yes or assume binary labels. Keep supplementary caution, summary, event and script notes separate from the basis.
+
+Number choices within one Steam menu. Join steps spanning separate menus with arrows. A variant can supply its own single-line prompt immediately above its choices. Qualify identical links from different days with their chapter dates in both details and reading.
 
 Historical and referenced menus retain destination links. Keep navigation, spoiler masking and event attribution consistent with chapter content.
 

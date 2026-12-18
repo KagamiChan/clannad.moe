@@ -36,10 +36,10 @@
     "menu.6430:4376.variant.yoshino.choice.18092320.text": "Give Yoshino Yusuke the last shot",
     "menu.6430:4376.variant.yoshino.choice.18092330.text": "I'll take the last shot",
     "menu.6430:4376.variant.yoshino.partner": "Yoshino",
-    "menu.6430:4376.variantNote": "The first choice passes to your teammate. The second is always “I'll take the last shot”. The chart shows Kyou. Compare all five lineups below.",
+    "menu.6430:4376.variantNote": "The chart shows Kyou. The first choice passes to your teammate. The second has Tomoya shoot.",
     "node.apr20_0120.scriptNote": "“Follow him” takes you to Yoshino. Helping him is a separate choice.",
     "node.apr23_0240.scriptNote": "Gym storage room A · Run, or meet Kyou without the conversation about Ryou.\nB · Decline Kyou’s offer to make another lunch on April 24 and continue the spell. Kyou talks about Ryou and asks how you feel.",
-    "node.apr23_0500.scriptNote": "The April 17 “rest in the empty classroom” alternative cannot coexist with the April 16 promise to the drama club. This forbidden-route condition requires that you agreed to help the drama club, so the empty-classroom alternative is unavailable.",
+    "node.apr23_0500.scriptNote": "The April 17 “rest in the empty classroom” alternative cannot coexist with the April 16 promise to the drama club. This Forbidden Route condition requires that you agreed to help the drama club, so the empty-classroom alternative is unavailable.",
     "node.apr23_0570.scriptNote": "The spell does not by itself restore Nagisa’s fake-girlfriend candidacy: you must actually meet Nagisa during the spell. If Tomoyo appears first, Nagisa’s candidacy is not restored.",
     "node.apr24_0250.scriptNote": "April 24 checks your April 21 lunch choice. No new menu appears.",
     "node.apr24_0260.scriptNote": "April 24 checks your April 21 lunch choice. No new menu appears.",
@@ -340,6 +340,13 @@
     "menu.6428:4457.note": "If you stayed to help on April 27: Tomoya-kun, tomorrow is practice. Let's do our best.",
     "menu.0555:283.choice.15001260.text": "Retry",
     "menu.0555:283.choice.15001270.text": "Give up",
-    "menu.6428:774.note": "The prompt above appears on the first search. If you pass on Yukine, what happens next depends on April 15.\nIf you met Misae, you can invite her next. Pass on her too and Tomoya wonders why he’s giving up as the search menu returns.\nIf you never met Misae, her menu is skipped. Tomoya apologizes to Yukine and steps into the hallway, and the search menu returns immediately."
+    "menu.6428:774.note": "The prompt above appears on the first search. If you pass on Yukine, what happens next depends on April 15.\nIf you met Misae, you can invite her next. Pass on her too and Tomoya wonders why he’s giving up as the search menu returns.\nIf you never met Misae, her menu is skipped. Tomoya apologizes to Yukine and steps into the hallway, and the search menu returns immediately.",
+    "menu.0416:462.prompt": "My mind continues tuning out the teacher's words. The subject may change here and there, but it's all the same to me, really.",
+    "menu.0421:59.prompt": "(Of course, I'm not sure I really want to make it there in time. I'd have to put up with classes the entire day, then...)",
+    "menu.7600:235.prompt": "That being the case, it would also make me feel bad to just leave something like a resume there.",
+    "menu.1001:8.prompt": "A long while...",
+    "menu.1002:7.prompt": "(Just what am I supposed to do...)",
+    "menu.6423:386.prompt": "Right, Okazaki?",
+    "menu.6430:4376.variant.akio.prompt": "What do you want?"
   }
 }

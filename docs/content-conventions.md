@@ -56,16 +56,15 @@ path, folding options that always rejoin. Link an actual option with
 itself accept a skipped choice, so substituting the original choice can
 change the meaning. Keep script text out of the cause file.
 
-A badge can also mark paths that converge at the next scene. For example,
+Converging paths do not share a skipped-menu badge. For example,
 `gunfight_0370` and `gunfight_0380` both lead to `gunfight_0430`. Only the
-latter represents the missing menu. Describe the common result without
-crediting a skipped choice to the player.
+latter represents the missing menu. Keep the badge on that branch alone.
 
 For a formula, intersect the skipped histories with the result being
 explained. For example, the lunch decision at `seen4418.ss` lines 1019–1027
-also depends on the drama club promise. Continuing with Kotomi without
-that promise bypasses the menu but sets the flag tested at
-`seen6418.ss` line 583. That bypass belongs to the opposite outcome.
+also depends on the drama club promise. The path to the later check at
+`seen6418.ss` line 583 already requires that promise. The bypass without
+the promise cannot reach this check.
 Only missing the earlier decision to stay with Kotomi explains the skipped
 menu on the Nagisa outcome.
 

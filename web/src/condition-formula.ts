@@ -48,6 +48,11 @@ type Normalized =
 function normalize(formula: ConditionFormula, negative = false): Normalized {
   if (formula.kind === 'not') return normalize(formula.expr, !negative)
   if ('items' in formula) {
+    // Keep the complete script predicate for replay and resumed histories.
+    // The checklist names the alternative available on this approach.
+    if (formula.kind === 'any' && formula.contextChoice) {
+      return normalize(formula.items.find(item => item.kind === 'picked' && item.ref.nodeId === formula.contextChoice)!, negative)
+    }
     const kind = negative ? (formula.kind === 'all' ? 'any' : 'all') : formula.kind
     return { ...formula, kind, items: formula.items.map(item => normalize(item, negative)) }
   }

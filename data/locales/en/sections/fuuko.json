@@ -202,6 +202,7 @@
     "node.fuuko_1600.comment.rule.3": "All paths require {11} at {10} to avoid {14}. Call out to Fuko at least once with {7} on April 23, {8} on April 24 or {9} on April 25. The third chance is available only if you aren’t dating Nagisa.",
     "node.fuuko_1180.aside.0": "Whoever gets picked, Sanae teaches math and everyone else takes a seat as a student.",
     "node.fuuko_1340.aside.0": "Whoever gets picked, Sanae teaches math and everyone else takes a seat as a student.",
-    "node.fuuko_1350.aside.0": "Whoever gets picked, Sanae teaches math and everyone else takes a seat as a student."
+    "node.fuuko_1350.aside.0": "Whoever gets picked, Sanae teaches math and everyone else takes a seat as a student.",
+    "aside.fukoMaster": "On May 30, look for the class change message confirming that you’ve become a Fuko Master."
   }
 }

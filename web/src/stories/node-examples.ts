@@ -9,7 +9,7 @@ export const detailStoryExamples = {
     'apr22_0850', 'fuuko_0190', 'nagisa_0300', 'apr20_0120', 'fuuko_0660',
   ],
   'choice-option': [
-    'apr18_0530', 'apr23_0250', 'misae_0040', 'apr19_0150',
+    'after_story_0800', 'apr20_0230', 'apr18_0530', 'apr23_0250', 'misae_0040', 'apr19_0150',
     'fuuko_0410', 'fuuko_0090', 'gunfight_0200', 'sunohara_0590',
   ],
   condition: [
@@ -32,7 +32,7 @@ export const cardStoryExamples = {
     'after_story_1180', 'apr20_0810', 'after_story_0560', 'after_story_0010',
   ],
   States: ['apr18_0530'],
-  BadgesAndActions: ['apr15_0110', 'apr23_0250', 'apr19_0150', 'apr24_0780', 'nagisa_0300', 'fuuko_0410', 'sunohara_0590', 'apr20_0150'],
+  BadgesAndActions: ['gunfight_0200', 'gunfight_0210', 'after_story_0800', 'apr15_0110', 'apr23_0250', 'apr19_0150', 'apr24_0780', 'nagisa_0300', 'fuuko_0410', 'sunohara_0590', 'apr20_0150'],
   DateExit: ['apr14_0110'],
   LongTitle: ['apr14_0050'],
   MisaeCards: ['misae_0060', 'misae_0040'],

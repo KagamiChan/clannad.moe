@@ -17,8 +17,8 @@
   "ui_affected_events": "关联特殊事件",
   "ui_badge_enter": "进入",
   "ui_badge_enter_desc": "保留进线可能 / 进线所需",
-  "ui_badge_exit": "退出",
-  "ui_badge_exit_desc": "离开该路线",
+  "ui_badge_exit": "失去路线目标",
+  "ui_badge_exit_desc": "失去达成该路线目标的机会，仍可能进入该篇章",
   "ui_badge_untrigger": "未触发",
   "ui_badge_untrigger_desc": "前置分支未出现时走此路",
   "ui_caution": "注意事项",
@@ -48,7 +48,7 @@
   "ui_drawer_label": "卡片详情",
   "ui_enter": "进入",
   "ui_event_flags_label": "特殊事件标志",
-  "ui_exit": "退出",
+  "ui_exit": "失去路线目标",
   "ui_date_jump": "跳转到日期",
   "ui_fit_width": "适宽",
   "ui_fit": "全图",
@@ -374,7 +374,7 @@
   "ui_spoiler_shield_off": "防剧透：已关闭",
   "ui_spoiler_banner_after": "已隐藏部分剧情信息，包括 AFTER STORY 的部分标题和注释。",
   "ui_spoiler_turn_off": "关闭防剧透",
-  "ui_spoiler_hidden_character": "为防剧透已隐藏角色名",
+  "ui_spoiler_hidden_character": "角色",
   "ui_target_path_pill": "{target} · 显示中",
   "ui_sidebar_collapse": "收起路线目录",
   "ui_sidebar_expand": "展开路线目录",
@@ -441,5 +441,6 @@
   "ui_home_guide": "打开攻略手册",
   "ui_home_buy": "购买指南",
   "ui_home_resume": "继续上次标记的章节 · {chapter}",
-  "ui_home_hint": "初次游玩？可以先凭直觉走完一条路线。攻略手册默认开启防剧透保护。"
+  "ui_home_hint": "初次游玩？可以先凭直觉走完一条路线。攻略手册默认开启防剧透保护。",
+  "ui_reduced_return": "首次绕路后返回"
 }

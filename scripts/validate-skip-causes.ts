@@ -32,6 +32,11 @@ export function checkSkipCauses(data: SkipCauses, sections: Iterable<NeutralSect
       continue
     }
     const parent = model.parent
+    if (node.choiceRef) {
+      const children = new Set(section.edges.filter(e => e.from === parent.id).map(e => e.to))
+      check(!section.nodes.some(n => children.has(n.id) && n.skippedOnly),
+        node.id + ': skip belongs to the absent-only sibling')
+    }
     const source = skipSource(parent, node, data)
     if (!source || !menus.has(source) || !data.causes[source]) {
       check(false, node.id + ': missing skip cause')

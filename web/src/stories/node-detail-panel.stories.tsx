@@ -1,7 +1,7 @@
 import { savePointsForGuide } from '../planner-domain'
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { RouterContextProvider } from '@tanstack/react-router'
-import { isSpoilerMaskedTitle } from '../ending-meta'
+import { isSpoilerMaskedTitle, maskedBadgeLabel } from '../ending-meta'
 import { m } from '../i18n'
 import { NodeDetailPanel } from '../node-detail-panel'
 import { loadExamples, storyRouter, type Example } from './node-example-loader'
@@ -24,7 +24,8 @@ function gallery(kind: keyof typeof detailStoryExamples, ids = detailStoryExampl
         <div className="flex flex-wrap items-start gap-5">
           {(loaded.panels as Example[]).flatMap(props => {
             const { node, lang } = props
-            const compare = isSpoilerMaskedTitle(node.id, true) || node.id === 'after_story_1680'
+            const compare = isSpoilerMaskedTitle(node.id, true) || node.id === 'after_story_1680' ||
+              node.routeBadges.some(badge => maskedBadgeLabel(badge.key, true, m.ui_spoiler_hidden_character({}, { locale: lang })))
             return (compare ? [true, false] : [true]).map(shield => (
               <section key={node.id + shield} className="w-[min(372px,100%)]">
                 <h3 className="mb-2 text-sm font-semibold">
