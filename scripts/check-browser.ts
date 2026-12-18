@@ -727,7 +727,7 @@ try {
   const mobileZoom = await browser.newPage({ viewport: { width: 320, height: 568 }, reducedMotion: 'reduce' })
   await mobileZoom.goto(url + '/en/guide/public/apr-24')
   const reset = mobileZoom.getByRole('button', { name: /^\d+% — Reset zoom to 100%$/ })
-  await reset.waitFor()
+  await mobileZoom.locator('.lang select:enabled').waitFor({ state: 'attached' })
   assert.equal(await reset.innerText(), '100%')
   const checkZoomBar = async () => assert.ok(await mobileZoom.locator('.zoom').evaluate(bar => {
     const bounds = bar.getBoundingClientRect()
@@ -747,6 +747,7 @@ try {
   assert.ok(fitted >= 35 && fitted < 100, 'Tall chapters fit at a legible scale')
   assert.equal(await storedZoom(), manualZoom)
   await mobileZoom.reload()
+  await mobileZoom.locator('.lang select:enabled').waitFor({ state: 'attached' })
   assert.equal(await reset.innerText(), '100%')
   await mobileZoom.setViewportSize({ width: 1024, height: 768 })
   await mobileZoom.locator('.zoom-fit').click()
@@ -1790,11 +1791,18 @@ try {
   assert.equal(await page.locator('.drawer ol').count(), 1)
 
   await page.goto(url + '/zh/guide/public/apr-25?node=apr25_0050')
+  await page.locator('.drawer:focus').waitFor()
   await page.locator('.game-menu.historical summary').click()
   await page.locator('.game-menu.historical .menu-actions button').first().click()
   await page.waitForURL(/node=apr25_0060/)
+  await page.locator('.drawer:focus').waitFor()
+  await page.keyboard.press('Escape')
+  await page.locator('.drawer').waitFor({ state: 'detached' })
+  assert.ok(await page.locator('[data-node=apr25_0060] .node-main').evaluate(button => button === document.activeElement),
+    'Escape restores focus to the current card after navigating inside the drawer')
 
   await page.goto(url + '/en/guide/public/apr-20')
+  await page.locator('.lang select:enabled').waitFor({ state: 'attached' })
   await page.locator('[data-node=apr20_0410] .node-main').click()
   await page.waitForURL(/node=apr20_0410/)
   await page.locator('.drawer .replay').waitFor()
@@ -1810,12 +1818,13 @@ try {
     await slow.addInitScript(() => Object.defineProperty(navigator, 'connection', { value: { saveData: true } }))
     let release = () => {}
     const held = new Promise<void>(resolve => { release = resolve })
-    await slow.route(/\/assets\/menus-.*\.js$/, async route => {
-      await held
-      await route.abort('failed')
-    })
     try {
       await slow.goto(url + '/en/guide/public/apr-20')
+      await slow.locator('.lang select:enabled').waitFor({ state: 'attached' })
+      await slow.route(/\/assets\/menus-.*\.js$/, async route => {
+        await held
+        await route.abort('failed')
+      })
       await slow.locator('[data-node=apr20_0410] .node-main').click()
       await slow.locator('.drawer [aria-busy="true"]').waitFor()
       assert.equal(await slow.locator('.drawer .replay, .drawer .continue').count(), 0)

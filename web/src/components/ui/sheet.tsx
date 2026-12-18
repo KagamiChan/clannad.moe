@@ -44,11 +44,11 @@ export function SideSheet({
     element.focus({ preventScroll: true })
     return () => {
       if (!element.contains(document.activeElement)) return
-      if (opener instanceof HTMLElement && opener !== document.body && opener.isConnected) {
+      const target = fallbackFocus ? document.querySelector<HTMLElement>(fallbackFocus) : null
+      if (target) {
+        target.focus({ preventScroll: true })
+      } else if (opener instanceof HTMLElement && opener !== document.body && opener.isConnected) {
         opener.focus({ preventScroll: true })
-      }
-      if (fallbackFocus && element.contains(document.activeElement)) {
-        document.querySelector<HTMLElement>(fallbackFocus)?.focus({ preventScroll: true })
       }
     }
   }, [fallbackFocus])
