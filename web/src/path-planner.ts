@@ -538,11 +538,7 @@ export function createPathPlanner(data: PlannerGraph) {
         return { result, limited: budget < 0 }
       }
     }
-    // seen6800.ss:10748 tests F[613] OR G[35]. Only the planner's branch
-    // evaluation changes after Ushio, never the recorded April 20 answer.
-    const school = after && keys.has('after_story_1860')
-      ? { ...history.school, apr20_0210: 'apr20_0220' }
-      : history.school ?? {}
+    const school = history.school ?? {}
     const current = knownStart ? {} : { ...history.current }
     if (!knownStart) for (const { school, key } of projected.get(start) ?? []) {
       if (!school && nodes.get(key)?.seen && dominates(after ? data.roots.after : data.roots.school, key, start)) {

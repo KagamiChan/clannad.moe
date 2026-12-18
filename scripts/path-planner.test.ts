@@ -749,15 +749,18 @@ test('bulk school clears preserve manual counts and unrelated progress', () => {
   assert.equal(countOrbs(setSchoolClears([], true, sources)), 8)
 })
 
-test('Ushio opens Yoshino’s route even without April 20 help', () => {
+test('clearing Ushio cannot replace helping Yoshino on April 20', () => {
   const full = setOrbCount(unlocked, 13)
-  for (const apr20_0210 of ['apr20_0230', null]) {
-    const history = { school: { apr20_0210 } }
-    assert.equal(planner.plan('after_story_0970', full, history).status, 'unavailable')
-    const plan = planner.plan('after_story_0970', [...full, 'after_story_1860'], history)
+  const menus = ['after_story_0670', 'after_story_0700', 'after_story_0730', 'after_story_0760']
+  for (const progress of [full, [...full, 'after_story_1860']]) {
+    for (const apr20_0210 of ['apr20_0230', null]) {
+      for (const target of [...menus, 'after_story_0970']) {
+        assert.equal(planner.plan(target, progress, { school: { apr20_0210 } }).status, 'unavailable', target)
+      }
+    }
+    const plan = planner.plan('after_story_0970', progress, { school: { apr20_0210: 'apr20_0220' } })
     assert.equal(plan.status, 'reachable')
-    assert.ok(plan.path.includes('after_story_0650'))
-    assert.equal(history.school.apr20_0210, apr20_0210)
+    assert.deepEqual(plan.path.filter(id => menus.includes(id)), menus)
   }
 })
 
