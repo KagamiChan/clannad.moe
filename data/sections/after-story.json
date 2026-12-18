@@ -1150,9 +1150,9 @@
           },
           {
             "kind": "node",
-            "sectionId": "after-story",
-            "nodeId": "after_story_0650",
-            "color": "blue"
+            "sectionId": "public/apr-20",
+            "nodeId": "apr20_0220",
+            "color": "red"
           },
           {
             "kind": "node",

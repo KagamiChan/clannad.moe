@@ -150,8 +150,10 @@ The first matching set flag wins.
 | `nagisa_0930` | 63 → `nagisa_0930` | — |
 
 At `seen6800.ss:10748`, helping Yoshino (`F[613]`) or clearing Ushio
-(`G[35]`) opens `after_story_0650`. The planner honors either condition for
-Yoshino’s Light Orb (`after_story_0970`) without rewriting the April 20 answer.
+(`G[35]`) calls entry 2 of `seen7100`. Without April 20 help, that scene
+returns after the opening dialogue. Only choosing Help (`apr20_0220`)
+unlocks Yoshino’s four menus and the chance to earn his Light Orb
+(`after_story_0970`).
 
 ### Chart outcomes
 

@@ -1337,6 +1337,19 @@ try {
   const misaeLink = page.locator('.chapter-reading #apr21_0600 a[href="/zh/guide/misae#misae_0010"]')
   assert.equal(await misaeLink.innerText(), '美佐枝线 4月21日')
 
+  // Message 07002170 precedes the live menu. Message 07002200 jumps past it.
+  for (const [lang, prompt, retry] of [
+    ['zh', '还有古河…。', /MAX.*回到本菜单.*另选/],
+    ['en', "I suppose there's Furukawa...", /MAX.*back to this menu.*Pick another/],
+    ['ja', '古河が居たな…。', /MAX.*メニューに戻る.*選び直/],
+  ] as const) {
+    await page.goto(url + '/' + lang + '/guide/sunohara?node=sunohara_0240')
+    assert.equal(await page.locator('.drawer .game-menu.current .menu-prompt').innerText(), prompt)
+    await page.goto(url + '/' + lang + '/guide/kappei?node=kappei_0120')
+    assert.match(await page.locator('.drawer [data-note]').innerText(), retry)
+    assert.doesNotMatch(await page.locator('[data-node=kappei_0120]').innerText(), /MAX/)
+  }
+
   // Exercise the same surface contract on all six node types.
   for (const [chapter, id, kind] of [
     ['misae', 'misae_0020', 'choice-menu'],
