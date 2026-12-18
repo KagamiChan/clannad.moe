@@ -120,7 +120,7 @@
     "node.fuuko_0820.comment.summary": "",
     "node.fuuko_0820.comment.caution": "",
     "node.fuuko_0820.comment.eventNote": "",
-    "node.fuuko_0820.comment.select": "• 风子使：{0}、{1}、{2}、{3}全部达 MAX。4月29日还须在{6}选{7}，才能在第四项达 MAX 后获得称号。\n• 4月27日在{8}选过{9}。\n• 4月30日已持有「风子使」并在{4}选了{5}，即可触发隐藏恶作剧，获得「风子大师」。",
+    "node.fuuko_0820.comment.select": "• 4月29日在{6}选{7}。当{0}、{1}、{2}、{3}四项都达到 MAX 时，即可获得「风子使」称号。\n• 4月27日在{8}选过{9}。\n• 4月30日已持有「风子使」并在{4}选了{5}，即可触发隐藏恶作剧，获得「风子大师」。",
     "node.fuuko_0830.text": "是",
     "node.fuuko_0840.text": "否",
     "node.fuuko_0850.text": "“风子大师”达成",

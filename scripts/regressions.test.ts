@@ -306,16 +306,24 @@ function commentContext(lang: typeof searchLocales[number]) {
 // Check the assembled text, including repeated stems on either side of a Japanese inflection.
 const repeatedCopy = {
   en: /\b([a-z]+)\s+\1\b/i,
-  ja: /([\p{Script=Han}ぁ-んァ-ヶー]{3,})[ぁ-ん]{0,7}\1|([はがのをでともにへ])\2/u,
-  zh: /([\p{Script=Han}]{2,})\1/u,
+  ja: /([\p{Script=Han}ぁ-んァ-ヶー]{3,})[ぁ-ん]{0,7}\1|([をでに])\2/u,
+  zh: /([\p{Script=Han}]{3,})\1/u,
 }
 
 test('duplicate detection catches words, particles and repeated clauses', () => {
   assert.match('she leaves leaves the route', repeatedCopy.en)
-  assert.match('選択肢をを選ぶ', repeatedCopy.ja)
+  for (const text of ['選択肢をを選ぶ', 'ここでで選ぶ', '学校にに行く']) assert.match(text, repeatedCopy.ja)
   assert.match('おまじないでおまじないで渚に会う', repeatedCopy.ja)
   assert.match('条件を満たしているかを満たすと', repeatedCopy.ja)
-  assert.match('选择选择', repeatedCopy.zh)
+  assert.match('进入资料室进入资料室', repeatedCopy.zh)
+})
+
+test('ordinary Japanese expressions and Chinese verb reduplication are valid', () => {
+  const index = readLocale<Record<string, NodeIndexEntry>>('ja', 'node-index.json')
+  for (const text of ['渚とともに', '選んだものの', index.fuuko_1500.text, index.after_story_0120.text]) {
+    assert.doesNotMatch(text, repeatedCopy.ja)
+  }
+  assert.doesNotMatch('研究研究', repeatedCopy.zh)
 })
 
 test('drawer and reading prose avoid repeated words, phrases and reference dates', () => {
