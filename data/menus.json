@@ -8118,7 +8118,8 @@
       "choiceNodes": [
         "nagisa_0350",
         "nagisa_0360"
-      ]
+      ],
+      "noteId": "menu.6428:774.note"
     },
     {
       "scriptMenuId": "0417:925",
@@ -8156,7 +8157,8 @@
       "choiceNodes": [
         "nagisa_0370",
         "nagisa_0380"
-      ]
+      ],
+      "noteId": "menu.6428:774.note"
     },
     {
       "scriptMenuId": "3415:135",

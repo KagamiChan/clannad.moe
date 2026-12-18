@@ -394,6 +394,26 @@ test('all bound menus show choices and formula conditions are searchable in each
   }
 })
 
+test('Nagisa inheritance search and branch-specific Steam prompts match each locale', () => {
+  for (const [lang, inherit, hat, first, retry] of [
+    ['zh', '继承', '「那么…」', '首次', '要放弃吗…我这人真是…。'],
+    ['en', 'inherit', 'Then...', 'first search', "We're not going to...? What's wrong with me..."],
+    ['ja', '引き継', '「じゃあ…」', '初回', 'やめるのか…なんなんだ、俺は一体…。'],
+  ] as const) {
+    assert.ok(searchers[lang](inherit).some(hit => hit.nodeId === 'nagisa_2010'))
+    const index = readLocale<Record<string, NodeIndexEntry>>(lang, 'node-index.json')
+    const values = readLocale<{ values: Record<string, string> }>(lang, 'menus.json').values
+    const { menus } = localizeMenus(menuTable, values, new Map(Object.entries(index)))
+    const live = new Map(menus.filter(menu => menu.role === 'live-choice').map(menu => [menu.parentId, menu]))
+    // Message 04102600 precedes both branches. 04103300 is inside the kiss branch.
+    for (const id of ['fuuko_1450', 'fuuko_1460']) assert.equal(live.get(id)?.prompt, hat)
+    for (const id of ['nagisa_0300', 'nagisa_0330', 'nagisa_0340']) {
+      const note = live.get(id)?.note
+      assert.ok(note?.includes(first) && note.includes(retry), lang + '/' + id)
+    }
+  }
+})
+
 test('search indexes comment templates and their reference targets in every chapter', () => {
   for (const lang of searchLocales) {
     const nodeIndex = readLocale<Record<string, NodeIndexEntry>>(lang, 'node-index.json')
