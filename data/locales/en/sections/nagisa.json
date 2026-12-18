@@ -152,7 +152,7 @@
     "node.nagisa_2000.text": "Nagisa’s Bad Ending 3",
     "node.nagisa_2010.text": "Nagisa’s Good Ending",
     "node.nagisa_0020.comment.optionNote.0": "Opens the option to ask Koumura to join",
-    "node.nagisa_0050.comment.optionNote.0": "If you found no teammate on the morning of April 28 and helped Yoshino on April 20 ({0}), Yoshino replaces Akio or Nagisa.",
+    "node.nagisa_0050.comment.optionNote.0": "Ask Koumura to join on April 26. If you helped Yoshino on April 20 ({0}) and found no teammate on the morning of April 28, Yoshino replaces Akio or Nagisa in the April 30 game.",
     "node.nagisa_0050.comment.optionNote.1": "Akio and Nagisa can join 3-on-3 basketball under certain conditions",
     "node.nagisa_0110.comment.optionNote.0": "Akio can join the 3-on-3 basketball game. Mei and Misae attend graduation. This is the preferred of the two ways to get Misae to attend.",
     "node.nagisa_0180.comment.optionNote.0": "Kouko can attend graduation. This is an alternative way to get her there.",

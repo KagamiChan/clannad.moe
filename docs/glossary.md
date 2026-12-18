@@ -172,5 +172,5 @@ Use verb-first Chinese for route state and transitions. Avoid `是否`, `正在�
 
 - Chinese checks reject `正在走`, route names followed by `分支` (ordinary, common, 渚, 风子, 胜平, 智代, 美佐枝, 有纪宁, 琴美, 春原, 幸村, 杏 or 椋), `线路`, `光玉获得`, the orb variants above, quoted `光`, `春园`, `学院篇`, `草野球`, `后日谈` and uppercase ending classes. Conditions also reject `是否`, `线进入` and `线完全进入` at the end of a label.
 - English checks reject the three misspellings, character or common branches (including possessives), short ending classes, `Kotomi's Affection`, `sandlot baseball`, `orb of light` and incorrectly capitalized Light Orbs. Route possessives and condition titles reject straight apostrophes.
-- Japanese checks reject `琴美`, `「光」`, `光玉`, `渚の分岐`, `共通の分岐`, `通常の分岐`, `Ending` and `アフターストーリー`.
+- Japanese checks reject `琴美`, `「光」`, `光玉`, `渚の分岐`, `共通の分岐`, `通常の分岐`, `Ending`, `ガンゲーム` and `アフターストーリー`.
 - All three reject mixed-case `After Story` outside the published title and TBS credit, standalone uppercase `TRUE` and `GOOD` in prose and trailing question marks on conditions. Negative fixtures exercise the prohibited forms.

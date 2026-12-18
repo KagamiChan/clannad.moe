@@ -130,7 +130,7 @@
     "node.apr18_0330.comment.select": "Choose {2} to get to know Fuko. If you chose {1} at {0} on April 17, {2} keeps you on {4}. Choosing {3} takes you off it.",
     "node.apr18_0330.comment.optionNote.0": "Starts Fuko Master. Fuko becomes a candidate for 3-on-3 basketball and Amateur Baseball and takes part in {5}, {6}, the gym storage room event and Fake Girlfriend.",
     "node.apr18_0670.comment.optionNote.0": "Tomoyo can take part in {0} and the gym storage room event.",
-    "node.apr18_0860.comment.select": "• {0} continues {2}. After reaching {5}, you also need this choice on {3} for {4}.\n• {1} leaves {2}.",
+    "node.apr18_0860.comment.select": "• {0} continues {2}. After reaching {5}, you also need this choice on {3} for {4}.\n• Choosing {1} takes you off {2}.",
     "node.apr18_0860.comment.optionNote.0": "Misae appears in {6}.",
     "node.apr18_0420.comment.select": "• {0} continues immediately.\n• {1} or {2} plays a scene, then returns without that option.\n• When only {3} remains, the game takes it automatically.",
     "node.apr18_0550.comment.select": "• Off both {3} and {4}, choosing {0} leaves another chance to enter {5} on April 19.\n• On {3} or {4}, this is your last chance to enter {5}. Choose {1} → {2}.\n• If you visited the reference room on April 18, the April 19 scene is optional. It has no choices or later effects.",

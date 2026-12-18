@@ -46,7 +46,7 @@
     "node.apr15_0230.text": "Lunch: Talking to the girl in the courtyard",
     "node.apr15_0230.comment.title": "Conditional branch",
     "node.apr15_0230.comment.summary": "",
-    "node.apr15_0230.comment.caution": "Conditions check active routes or earlier choices. Follow the arrow matching your choice. If the menu was skipped, follow the arrow that includes “Not triggered”.",
+    "node.apr15_0230.comment.caution": "Conditions check active routes or earlier choices. Follow the arrow matching your choice. If the menu was skipped, follow “Just leave · including skipped choices”.",
     "node.apr15_0230.comment.eventNote": "",
     "node.apr15_0260.text": "Remembering the girl in the courtyard at lunch",
     "node.apr15_0260.comment.summary": "",

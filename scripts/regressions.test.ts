@@ -303,7 +303,22 @@ function commentContext(lang: typeof searchLocales[number]) {
   return { lang, nodeIndex, core, routeText: routeTextResolver(core) }
 }
 
-test('linked drawer and reading prose never repeats the date of a reference', () => {
+// Check the assembled text, including repeated stems on either side of a Japanese inflection.
+const repeatedCopy = {
+  en: /\b([a-z]+)\s+\1\b/i,
+  ja: /([\p{Script=Han}ぁ-んァ-ヶー]{3,})[ぁ-ん]{0,7}\1|([はがのをでともにへ])\2/u,
+  zh: /([\p{Script=Han}]{2,})\1/u,
+}
+
+test('duplicate detection catches words, particles and repeated clauses', () => {
+  assert.match('she leaves leaves the route', repeatedCopy.en)
+  assert.match('選択肢をを選ぶ', repeatedCopy.ja)
+  assert.match('おまじないでおまじないで渚に会う', repeatedCopy.ja)
+  assert.match('条件を満たしているかを満たすと', repeatedCopy.ja)
+  assert.match('选择选择', repeatedCopy.zh)
+})
+
+test('drawer and reading prose avoid repeated words, phrases and reference dates', () => {
   assert.equal(sections.length, 24)
   const duplicate = /(\d+月\d+日)[^。.\n]{0,6}\1|\b((?:April|May) \d+)\b(?: · [^.\n]+? on |[^.\n]{0,30})\2\b/i
   for (const lang of searchLocales) {
@@ -313,7 +328,10 @@ test('linked drawer and reading prose never repeats the date of a reference', ()
       const localized = localizeSection(section, values, context)
       const { reading } = presentChapter(localized)
       for (const nodes of [localized.nodes, reading]) {
-        for (const { id, comment: c, formulaRules } of nodes) {
+        for (const { id, comment: c, formulaRules, asideNotes } of nodes) {
+          for (const text of [c?.summary, ...(asideNotes ?? [])]) {
+            if (text) assert.doesNotMatch(text, repeatedCopy[lang], lang + '/' + id + ' ' + text)
+          }
           const bodies = [c?.selectSegments, c?.cautionSegments, c?.eventNoteSegments,
             ...(c?.optionGroups ?? []).map(group => group.eventNoteSegments),
             ...(c?.rules ?? []).map(rule => rule.segments),
@@ -322,6 +340,7 @@ test('linked drawer and reading prose never repeats the date of a reference', ()
             if (!body) continue
             const parts = nodes === reading ? qualifyCommentLinks(body, key => context.core['section.' + key + '.title']) : body
             const text = selectSegmentText(parts)
+            assert.doesNotMatch(text, repeatedCopy[lang], lang + '/' + id + ' ' + text)
             assert.doesNotMatch(text, duplicate, lang + '/' + id + ' ' + text)
           }
         }
@@ -1154,7 +1173,7 @@ test('all 48 endings use uniform casing and script across zh, en, and ja', () =>
 const forbiddenCopy = {
   zh: /正在走|(?:普通|公共|渚|风子|胜平|智代|美佐枝|有纪宁|琴美|春原|幸村|杏|椋)分支|线路|光玉获得|光之玉|光的玉|“光”|「光」|春园|学院篇|草野球|后日谈|(?:BAD|GOOD|TRUE) ENDING/,
   en: /\b(?:Kyo|(?:Nagisa|Fuko|Kappei|Tomoyo|Yukine|Kotomi|Misae|Kyou|Ryou|Sunohara|Koumura|[Cc]ommon)(?:’s|'s)? branch|(?:Good|Bad|True) End|orbs? of light|Light orbs?|light orbs?|Kotomi's Affection)\b/,
-  ja: /琴美|「光」|光玉|(?:渚|共通|通常)の分岐|\bEnding\b|アフターストーリー/,
+  ja: /琴美|「光」|光玉|(?:渚|共通|通常)の分岐|\bEnding\b|アフターストーリー|ガンゲーム/,
 }
 
 function checkGlossary(lang: keyof typeof forbiddenCopy, text: string, source: string, condition = false) {
@@ -1209,7 +1228,7 @@ test('glossary rejects editorial variants and questions on conditions', () => {
   const invalid = {
     zh: ['正在走渚分支', '普通分支', '公共分支', '胜平分支', '线路', '光玉获得', '光之玉', '光的玉', 'BAD ENDING', 'GOOD ENDING', 'TRUE ENDING', '是否进入', '已进入？', '渚线完全进入'],
     en: ['After Story', 'Kyo', 'Fuuko', 'Yukimura', 'On Nagisa’s branch?', 'Kappei branch', "Fuko's branch", 'Common branch', 'Good End', 'Bad End', 'True End', "On Fuko's route", 'On Fuko’s route?', 'April 28: What sort of girl do you like?'],
-    ja: ['琴美', '「光」', '光玉', '渚の分岐', '共通の分岐', '通常の分岐', 'Ending', '秋生の光の玉は未取得？', '条件?'],
+    ja: ['ガンゲーム', '琴美', '「光」', '光玉', '渚の分岐', '共通の分岐', '通常の分岐', 'Ending', '秋生の光の玉は未取得？', '条件?'],
   }
   for (const lang of searchLocales) {
     for (const text of invalid[lang]) assert.throws(() => checkGlossary(lang, text, 'fixture', true), assert.AssertionError, text)
