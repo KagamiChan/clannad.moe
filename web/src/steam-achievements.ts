@@ -35,7 +35,7 @@ export const TARGET_CLEAR_FLAG: Record<string, number> = {
 export const orbKeys = new Set([3, 4, 5, 7, 8, 9, 10, 11, 12, 14, 15, 30, 31, 33].map(plannerClearKey))
 
 export function achievementTargetKey(a: SteamAchievement & { kind: 'target' }) {
-  if (a.id === 'ACH_JET_SAITOU') return achievementKey(a.id)
+  if (a.id === 'ACH_GAMEBOOK' || a.id === 'ACH_JET_SAITOU') return achievementKey(a.id)
   const flag = a.clearFlag ?? TARGET_CLEAR_FLAG[a.targetId]
   if (flag) return plannerClearKey(flag)
   if (a.id === 'ACH_FUKO_MASTER') return 'Master'

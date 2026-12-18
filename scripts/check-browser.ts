@@ -118,6 +118,13 @@ async function checkSteamAchievements(browser: Browser, url: string) {
       assert.ok(text.includes(a[lang].title) && text.includes(a[lang].description), a.id)
     }
     await capture('picker-desktop-shield-off')
+    await row('ACH_GAMEBOOK').click()
+    const steps = page.locator('[data-plan-step] [data-plan-node]')
+    await steps.last().waitFor()
+    assert.ok((await summary.innerText()).includes(nodeIndex(prefix).apr20_0780.text))
+    assert.deepEqual(await steps.evaluateAll(links => links.slice(-3).map(link => link.getAttribute('data-plan-node'))),
+      ['apr20_0620', 'apr20_0730', 'apr20_0770'])
+    await change.click()
     await row('ACH_ALL_LIGHTS').click()
     assert.equal(await page.locator('[data-active-target] [role=progressbar]').getAttribute('aria-valuemax'), '13')
     const orbs = page.locator('[data-plan-pivot]')
@@ -605,6 +612,26 @@ try {
   console.log('Browser checks against ' + url)
   browser = await chromium.launch()
   await checkSteamAchievements(browser, url)
+  const reader = await browser.newPage({ viewport: { width: 390, height: 844 }, reducedMotion: 'reduce' })
+  for (const prefix of ['en', 'ja', 'zh']) {
+    await reader.goto(url + '/' + prefix + '/guide/nagisa')
+    await reader.locator('.chapter-reading summary').click()
+    const title = reader.locator('.chapter-reading header strong')
+    await title.waitFor()
+    await reader.evaluate(() => document.fonts.ready)
+    if (prefix === 'en') assert.match(await title.innerText(), /May 11$/)
+    assert.ok(await title.evaluate(el => {
+      const box = el.getBoundingClientRect()
+      const close = el.parentElement!.querySelector('button')!.getBoundingClientRect()
+      return el.scrollWidth <= el.clientWidth && el.scrollHeight <= el.clientHeight &&
+        box.left >= 0 && box.right <= close.left && close.right <= innerWidth && box.top >= 0 && box.bottom <= innerHeight
+    }), prefix)
+  }
+  for (const id of ['apr20_0360', 'apr20_0780']) {
+    await reader.goto(url + '/en/guide/public/apr-20?node=' + id)
+    await reader.locator('.drawer').getByText(/forced Escape.*Steam achievement.*The End/).waitFor()
+  }
+  await reader.close()
   const mobileZoom = await browser.newPage({ viewport: { width: 320, height: 568 }, reducedMotion: 'reduce' })
   await mobileZoom.goto(url + '/en/guide/public/apr-24')
   const reset = mobileZoom.getByRole('button', { name: /^\d+% — Reset zoom to 100%$/ })

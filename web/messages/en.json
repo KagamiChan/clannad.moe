@@ -276,7 +276,7 @@
   ],
   "ui_save_import_applied_event": "Verified event: {event}",
   "ui_save_import_inspect_only": "This slot is shown for reference only. No guide progress was changed.",
-  "ui_save_import_merge_note": "Both formats update Light Orbs, verified School Life choices and 20 clears and first awards, including manual checks. global.sav can set or clear 5 ending and event marks and their visited ticks. save999.sav does this only for {ushio} and Amateur Baseball and can only add Ryou’s Good Ending. Other manual marks stay intact. Slots are view-only.",
+  "ui_save_import_merge_note": "Both formats update Light Orbs, verified School Life choices and 20 clears and first awards, including manual checks. global.sav can set or clear 4 ending and event marks and their visited ticks, plus 6 independent Steam achievement marks. save999.sav does this only for {ushio} and Amateur Baseball and can only add Ryou’s Good Ending. Other manual marks stay intact. Slots are view-only.",
   "ui_save_fact_orbs": "Current Light Orbs",
   "ui_save_fact_master": "Fuko Master",
   "ui_save_fact_hit64": "64-hit combo",

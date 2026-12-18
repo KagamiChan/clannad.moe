@@ -21,7 +21,7 @@ export const detailStoryExamples = {
   ending: ['nagisa_2010', 'after_story_1860', 'after_story_1180'],
   event: [
     'apr20_0810', 'apr22_0090', 'after_story_1850', 'after_story_0560', 'nagisa_0290', 'fuuko_0850',
-    'after_story_0010', 'after_story_0030', 'apr14_0110', 'nagisa_0530', 'apr20_0690',
+    'after_story_0010', 'after_story_0030', 'apr14_0110', 'nagisa_0530', 'apr20_0690', 'apr20_0780',
   ],
 } satisfies Record<SemanticNodeKind, string[]>
 

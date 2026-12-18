@@ -234,6 +234,9 @@ export function generatePlanner(root = dataRoot): PlannerData {
     ),
   }
 
+  // seen0555:258 requests the achievement only on forced Escape.
+  targets.push({ id: 'apr20_0780', kind: 'achievement' })
+
   // seen0417:256/1085 requires exactly two increments of F805 before
   // seen5422:114 adds the third. Keep F320 at 1 and avoid the F814 TV
   // shortcut at seen0422:416 to reach the achievement check at 905.

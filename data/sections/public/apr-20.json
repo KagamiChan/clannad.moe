@@ -1872,6 +1872,23 @@
       },
       "routeBadges": [],
       "asideNoteIds": [],
+      "comment": {
+        "summaryId": "node.apr20_0780.comment.summary",
+        "cautionId": "node.apr20_0780.comment.caution",
+        "eventNoteId": "node.apr20_0780.comment.eventNote",
+        "events": [
+          false,
+          false,
+          false,
+          false,
+          false,
+          false,
+          false,
+          false
+        ],
+        "optionGroups": [],
+        "selectRefs": []
+      },
       "scriptPoints": [
         {
           "scene": "seen0555.ss",

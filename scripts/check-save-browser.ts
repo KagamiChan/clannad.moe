@@ -161,7 +161,7 @@ async function instrumentArrayBuffer(page: Page): Promise<void> {
 
 async function checkAchievementSync(browser: Browser, url: string) {
   const page = await browser.newPage({ viewport: { width: 1440, height: 900 }, reducedMotion: 'reduce' })
-  const keys = ['ach:ACH_PROLOGUE', 'ach:ACH_SCENARIO_CLEAR', 'ach:ACH_FIRST_LIGHT', 'ach:ACH_ALL_LIGHTS', 'ach:ACH_JET_SAITOU']
+  const keys = ['ach:ACH_PROLOGUE', 'ach:ACH_SCENARIO_CLEAR', 'ach:ACH_FIRST_LIGHT', 'ach:ACH_ALL_LIGHTS', 'ach:ACH_GAMEBOOK', 'ach:ACH_JET_SAITOU']
   const masks = Object.fromEntries(Array.from({ length: 22 }, (_, i) => [101 + i, i === 2 ? 0x21000404 : 1]))
   const upload = async (name: string, bytes: Uint8Array, expected: string[]) => {
     await page.locator('.save-import input[accept=".sav"]').setInputFiles({
@@ -175,7 +175,7 @@ async function checkAchievementSync(browser: Browser, url: string) {
     await page.locator('.node').first().waitFor()
     await openProgress(page)
     const steam = (value: number) => syntheticGlobal(Array.from({ length: 123 }, (_, i) =>
-      [101, 102, 114, 115, 121].includes(i) ? value : 0))
+      [101, 102, 114, 115, 120, 121].includes(i) ? value : 0))
     await upload('save999.sav', makeRealLiveGlobalSave(masks), [])
     await upload('global.sav', steam(1), keys)
     await upload('save999.sav', makeRealLiveGlobalSave(masks), keys)
@@ -285,13 +285,13 @@ async function checkFolder(browser: Browser, url: string) {
     await waitOrbValue(page, 11)
     const progress = await readProgress(page)
     assert.ok(isSubset(AFTER_STORY_CLEAR_FLAGS.map(flag => 'clear:' + flag), progress))
-    assert.ok(isSubset(['after_story_1860', 'gunfight_0760', 'fujibayashi_0490', 'apr20_0360', 'apr23_0560'], progress))
+    assert.ok(isSubset(['after_story_1860', 'gunfight_0760', 'fujibayashi_0490', 'ach:ACH_GAMEBOOK', 'apr23_0560'], progress))
     const school = await page.evaluate(() => JSON.parse(localStorage.getItem('clannad:plannerHistory')!).school)
     assert.equal(Object.keys(school).length, 8)
     assert.equal(school.nagisa_1780, 'nagisa_1790')
     assert.equal(school.apr20_0210, 'apr20_0230')
-    assert.equal(await result.locator('[data-save-target]').count(), 5)
-    assert.match(await result.innerText(), /已同步 5 项结局与事件记录/)
+    assert.equal(await result.locator('[data-save-target]').count(), 4)
+    assert.match(await result.innerText(), /已同步 4 项结局与事件记录/)
     // Import can finish before the lazy node index resolves the saved IDs.
     await result.locator('[data-save-target="after_story_1860"]').filter({ hasText: '汐 Ending' }).waitFor()
     assert.match(await result.innerText(), /汐 Ending/)
