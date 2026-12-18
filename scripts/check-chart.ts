@@ -152,6 +152,7 @@ try {
           const cards = [...document.querySelectorAll<HTMLElement>('.node')].map((element) => ({
             id: element.getAttribute('data-node') || '',
             left: element.getBoundingClientRect().left,
+            right: element.getBoundingClientRect().right,
             x: element.offsetLeft,
             y: element.offsetTop,
             w: element.offsetWidth,
@@ -186,6 +187,17 @@ try {
             const viewport = canvas.closest('.viewport')!.getBoundingClientRect()
             const left = Math.min(...cards.map(card => card.left)) - viewport.left
             if (left < 28) issues.push({ kind: 'left-clipping', detail: 'Leftmost card inset ' + left + 'px' })
+          } else {
+            const bounds = canvas.closest('.viewport')!.getBoundingClientRect()
+            const ordered = [...cards].sort((a, b) => a.y - b.y)
+            const fork = ordered.find(card => edges.filter(edge => edge.from === card.id).length > 1)
+            if (!fork) return { error: 'Missing first fork' }
+            const options = edges.filter(edge => edge.from === fork.id).map(edge => edge.to)
+            for (const card of [ordered[0], fork, ...cards.filter(card => options.includes(card.id))]) {
+              if (card.left < bounds.left || card.right > bounds.right) {
+                issues.push({ kind: 'opening-clipping', detail: card.id + ' at ' + card.left + '–' + card.right })
+              }
+            }
           }
           for (const card of cards) {
             if (card.events > 2 || (card.summary && (card.events !== 2 || card.h >= 260)))

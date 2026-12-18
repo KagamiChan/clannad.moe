@@ -273,10 +273,24 @@ async function checkDiscovery() {
         assert.match(markdown, /2008 KamiKey\/KeyFC.*Lean 4.*Steam build 6751983/)
         assert.ok(markdown.includes('- sectionId: `' + sectionId + '`'), exportPath)
         assert.ok(markdown.includes('- Locale: `' + (prefix === 'zh' ? 'zh-CN' : prefix) + '`'), exportPath)
-        assert.ok(markdown.includes('](' + origin + pathname + ')'), exportPath + ' canonical source')
+        assert.ok(markdown.includes('- Canonical source: `' + origin + pathname + '`'), exportPath + ' canonical source')
+        const warnings = { zh: '剧透警告', en: 'Spoiler warning', ja: 'ネタバレ注意' }
+        assert.ok(markdown.split('\n')[2].startsWith('> ' + warnings[prefix]), exportPath)
+        assert.doesNotMatch(markdown, /\]\([^)]*\/(zh|en|ja)\/guide\//)
+        for (const [id, question, answer] of [
+          ['fuuko_0850', 'fuuko_0820', 'fuuko_0830'],
+          ['misae_0060', 'misae_0020', 'misae_0030'],
+          ['yukine_0160', 'yukine_0130', 'yukine_0140'],
+        ]) {
+          if (!id.startsWith(sectionId + '_')) continue
+          const card = markdown.split('`' + id + '` · ')[1].split('\n## ')[0]
+          assert.ok(card.includes(exportPath + '#' + question + ') → [') && card.includes(exportPath + '#' + answer + ')'), id)
+        }
 
         const ids = [...reading.matchAll(/<li id="([^"]+)"/g)].map(match => match[1])
-        anchors.set(pathname, ids)
+        const targets = [...markdown.matchAll(/<a id="([^"]+)"><\/a>/g)].map(match => match[1])
+        assert.deepEqual(targets, ids, exportPath + ' Markdown anchor coverage')
+        anchors.set(exportPath, targets)
         const nodes = [...markdown.matchAll(/^`([a-z0-9_]+)` · [^\n]+$/gm)].map(match => match[1])
         assert.ok(ids.length > 0)
         assert.equal(new Set(ids).size, ids.length, pathname + ' anchor uniqueness')
@@ -291,7 +305,7 @@ async function checkDiscovery() {
   for (const link of chapterLinks) {
     const target = new URL(link)
     assert.equal(target.origin, origin)
-    assert.ok(pageUrls.includes(target.origin + target.pathname), link)
+    assert.ok(exportUrls.includes(target.origin + target.pathname), link)
     if (target.hash) assert.ok(anchors.get(target.pathname)?.includes(decodeURIComponent(target.hash.slice(1))), link)
   }
 }

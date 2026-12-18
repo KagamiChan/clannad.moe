@@ -12,6 +12,7 @@ export interface SideSheetProps extends React.HTMLAttributes<HTMLDivElement> {
     onBack?: () => void
     onForward?: () => void
   }
+  fallbackFocus?: string
   flush?: boolean
   label: string
   closeLabel: string
@@ -26,6 +27,7 @@ export function SideSheet({
   ref,
   bodyRef,
   historyNav,
+  fallbackFocus,
   flush,
   label,
   closeLabel,
@@ -41,11 +43,15 @@ export function SideSheet({
     const element = sheet.current!
     element.focus({ preventScroll: true })
     return () => {
-      if (opener instanceof HTMLElement && element.contains(document.activeElement)) {
+      if (!element.contains(document.activeElement)) return
+      const target = fallbackFocus ? document.querySelector<HTMLElement>(fallbackFocus) : null
+      if (target) {
+        target.focus({ preventScroll: true })
+      } else if (opener instanceof HTMLElement && opener !== document.body && opener.isConnected) {
         opener.focus({ preventScroll: true })
       }
     }
-  }, [])
+  }, [fallbackFocus])
   return (
     <div ref={sheet} tabIndex={-1}
       role="dialog"

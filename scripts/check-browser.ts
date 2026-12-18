@@ -653,6 +653,44 @@ async function checkCompanionProgress(browser: Browser, url: string) {
   await page.close()
 }
 
+async function checkChartNavigation(browser: Browser, url: string) {
+  const chart = await browser.newPage({ viewport: { width: 1280, height: 720 }, reducedMotion: 'reduce' })
+  await chart.goto(url + '/zh/guide/public/apr-15?node=apr15_0020')
+  await chart.reload()
+  await chart.locator('.drawer:focus').waitFor()
+  await chart.keyboard.press('Escape')
+  await chart.locator('[data-node=apr15_0020] .node-main:focus[tabindex="0"]').waitFor()
+  await chart.goto(url + '/zh/guide/public/apr-24')
+  await chart.locator('.lang select:enabled').waitFor({ state: 'attached' })
+  await chart.locator('[data-node=apr24_0690] .node-main').focus()
+  const focused = () => chart.locator('[data-node]:has(.node-main:focus)').getAttribute('data-node')
+  await chart.keyboard.press('ArrowDown')
+  const options = ['apr24_0700', 'apr24_0710', 'apr24_0720', 'apr24_0730']
+  const start = options.indexOf((await focused())!)
+  assert.ok(start >= 0, 'Down follows the prank menu edge')
+  for (let i = start; i > 0; i--) await chart.keyboard.press('ArrowLeft')
+  assert.equal(await focused(), options[0])
+  for (const id of options.slice(1)) {
+    await chart.keyboard.press('ArrowRight')
+    assert.equal(await focused(), id)
+  }
+  await chart.keyboard.press('ArrowLeft')
+  assert.equal(await focused(), options[2])
+  await chart.keyboard.press('ArrowUp')
+  assert.equal(await focused(), 'apr24_0690')
+  await chart.setViewportSize({ width: 390, height: 844 })
+  for (const section of ['public/apr-15', 'misae']) {
+    await chart.goto(url + '/zh/guide/' + section)
+    await chart.locator('.lang select:enabled').waitFor({ state: 'attached' })
+    const visible = await chart.locator('.node[data-layer="2"]').evaluateAll(cards => cards.filter(card => {
+      const bounds = card.getBoundingClientRect()
+      return bounds.left >= 0 && bounds.right <= innerWidth
+    }).length)
+    assert.equal(visible, section === 'misae' ? 3 : 2, section)
+  }
+  await chart.close()
+}
+
 let worker: LocalWorker | undefined
 let browser: Browser | undefined
 try {
@@ -663,6 +701,7 @@ try {
   }
   console.log('Browser checks against ' + url)
   browser = await chromium.launch()
+  await checkChartNavigation(browser, url)
   await checkLocalizedNotes(browser, url)
   await checkSteamAchievements(browser, url)
   const reader = await browser.newPage({ viewport: { width: 390, height: 844 }, reducedMotion: 'reduce' })
@@ -688,7 +727,7 @@ try {
   const mobileZoom = await browser.newPage({ viewport: { width: 320, height: 568 }, reducedMotion: 'reduce' })
   await mobileZoom.goto(url + '/en/guide/public/apr-24')
   const reset = mobileZoom.getByRole('button', { name: /^\d+% — Reset zoom to 100%$/ })
-  await reset.waitFor()
+  await mobileZoom.locator('.lang select:enabled').waitFor({ state: 'attached' })
   assert.equal(await reset.innerText(), '100%')
   const checkZoomBar = async () => assert.ok(await mobileZoom.locator('.zoom').evaluate(bar => {
     const bounds = bar.getBoundingClientRect()
@@ -708,6 +747,7 @@ try {
   assert.ok(fitted >= 35 && fitted < 100, 'Tall chapters fit at a legible scale')
   assert.equal(await storedZoom(), manualZoom)
   await mobileZoom.reload()
+  await mobileZoom.locator('.lang select:enabled').waitFor({ state: 'attached' })
   assert.equal(await reset.innerText(), '100%')
   await mobileZoom.setViewportSize({ width: 1024, height: 768 })
   await mobileZoom.locator('.zoom-fit').click()
@@ -1751,11 +1791,18 @@ try {
   assert.equal(await page.locator('.drawer ol').count(), 1)
 
   await page.goto(url + '/zh/guide/public/apr-25?node=apr25_0050')
+  await page.locator('.drawer:focus').waitFor()
   await page.locator('.game-menu.historical summary').click()
   await page.locator('.game-menu.historical .menu-actions button').first().click()
   await page.waitForURL(/node=apr25_0060/)
+  await page.locator('.drawer:focus').waitFor()
+  await page.keyboard.press('Escape')
+  await page.locator('.drawer').waitFor({ state: 'detached' })
+  assert.ok(await page.locator('[data-node=apr25_0060] .node-main').evaluate(button => button === document.activeElement),
+    'Escape restores focus to the current card after navigating inside the drawer')
 
   await page.goto(url + '/en/guide/public/apr-20')
+  await page.locator('.lang select:enabled').waitFor({ state: 'attached' })
   await page.locator('[data-node=apr20_0410] .node-main').click()
   await page.waitForURL(/node=apr20_0410/)
   await page.locator('.drawer .replay').waitFor()
@@ -1771,12 +1818,13 @@ try {
     await slow.addInitScript(() => Object.defineProperty(navigator, 'connection', { value: { saveData: true } }))
     let release = () => {}
     const held = new Promise<void>(resolve => { release = resolve })
-    await slow.route(/\/assets\/menus-.*\.js$/, async route => {
-      await held
-      await route.abort('failed')
-    })
     try {
       await slow.goto(url + '/en/guide/public/apr-20')
+      await slow.locator('.lang select:enabled').waitFor({ state: 'attached' })
+      await slow.route(/\/assets\/menus-.*\.js$/, async route => {
+        await held
+        await route.abort('failed')
+      })
       await slow.locator('[data-node=apr20_0410] .node-main').click()
       await slow.locator('.drawer [aria-busy="true"]').waitFor()
       assert.equal(await slow.locator('.drawer .replay, .drawer .continue').count(), 0)
@@ -1897,7 +1945,7 @@ try {
     const line = fuukoExport.split('\n').find(line => line.startsWith((index + 1) + '. ') && line.includes(choiceLabels[index]))
     assert.ok(line?.includes(outcome), 'Outcome stays with its own numbered choice: ' + outcome)
     if (index < 2) {
-      assert.ok(line?.includes('条件性重试') && line.includes('/zh/guide/fuuko#fuuko_0190'), 'Conditional retry stays scoped')
+      assert.ok(line?.includes('条件性重试') && line.includes('/zh/guide-markdown/fuuko#fuuko_0190'), 'Conditional retry stays scoped')
     }
   }
   assert.equal(await p49Choices.locator('button').count(), 0)

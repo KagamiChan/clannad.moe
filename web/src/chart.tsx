@@ -44,16 +44,32 @@ export type ChartLayout = {
       kind: CardKind
     }
   >
+  openingWidth: number
   paths: LayoutPath[]
 }
 
-function keyboardTarget(nodes: ChartLayout['nodes'], ids: string[], id: string, key: string) {
+function keyboardTarget({ nodes, paths }: ChartLayout, ids: string[], id: string, key: string) {
   if (key === 'Home') return ids[0]
   if (key === 'End') return ids.at(-1)
 
   const origin = nodes[id]
   const vertical = key === 'ArrowDown' || key === 'ArrowUp'
   const step = key === 'ArrowDown' || key === 'ArrowRight' ? 1 : -1
+  // Routed edges already contract hidden nodes and omit retries and menu variants.
+  if (vertical) {
+    const neighbors = paths.flatMap(({ from, to }) => {
+      const next = step > 0 ? (from === id && to) : (to === id && from)
+      return next && step * (nodes[next].y - origin.y) > 0 ? [next] : []
+    })
+    if (neighbors.length) return neighbors.sort((a, b) =>
+      step * (nodes[a].y - nodes[b].y) ||
+      Math.abs(nodes[a].x - origin.x) - Math.abs(nodes[b].x - origin.x) ||
+      nodes[a].x - nodes[b].x)[0]
+  } else {
+    const row = ids.filter(next => nodes[next].y === origin.y && step * (nodes[next].x - origin.x) > 0)
+    if (row.length) return row.sort((a, b) => step * (nodes[a].x - nodes[b].x))[0]
+  }
+
   let best: string | undefined
   let distance = Infinity
   for (const candidate of ids) {
@@ -77,6 +93,14 @@ function keyboardTarget(nodes: ChartLayout['nodes'], ids: string[], id: string, 
 const CANVAS_LEFT = 28
 const CANVAS_TOP = 18
 
+// The initial pan centers the entry. Allow for the wider side of the first fork.
+function openingWidth({ layers, nodes }: ReturnType<typeof computeLayout>) {
+  const fork = layers.find(layer => layer.ids.length > 1)
+  if (!fork) return CARD_W
+  const entry = nodes[layers[0].ids[0]]
+  return entry.width + 2 * Math.max(...fork.ids.map(id => Math.abs(nodes[id].x - entry.x)))
+}
+
 function toChartLayout(
   layout: ReturnType<typeof computeLayout>,
   kindById: ReadonlyMap<string, CardKind>,
@@ -95,6 +119,7 @@ function toChartLayout(
     }
   }
   return {
+    openingWidth: openingWidth(layout),
     width: layout.width,
     height: layout.height,
     nodes,
@@ -161,10 +186,13 @@ export function Chart({
   const keyboardHintId = useId()
   const [fitMode, setFitMode] = useState<'full' | 'width'>('full')
   const [fitZoom, setFitZoom] = useState<number | null>(null)
-  const effectiveZoom = embedded ? 1 : (fitZoom ?? zoom)
+  const [autoFit, setAutoFit] = useState(!focus)
   useLayoutEffect(() => setFitZoom(null), [data.sectionId])
   useLayoutEffect(() => {
-    if (focus) setFitZoom(null)
+    if (focus) {
+      setAutoFit(false)
+      setFitZoom(null)
+    }
   }, [focus, focusSeq])
 
   const [hovered, setHovered] = useState('')
@@ -224,11 +252,16 @@ export function Chart({
   )
 
   const wide = useMediaQuery('(min-width: 960px)')
+  const mobile = useMediaQuery('(max-width: 760px)')
   const [paneWidth, setPaneWidth] = useState(0)
   const layout = useMemo(() => {
     try {
       const options = { contentOf, cardHeights }
       const normal = computeLayout(data, options)
+      if (mobile && paneWidth && !embedded) {
+        const cardWidth = fitCardWidth(paneWidth - 24, openingWidth(normal))
+        if (cardWidth < CARD_W) return toChartLayout(computeLayout(data, { ...options, cardWidth }), kindById)
+      }
       const target = focus || normal.layers[0]?.ids[0]
       if (!wide || !paneWidth || !normal.nodes[target]) return toChartLayout(normal, kindById)
 
@@ -245,7 +278,7 @@ export function Chart({
       console.error('custom layout failed', cause)
       return null
     }
-  }, [data, contentOf, cardHeights, kindById, focus, paneWidth, wide])
+  }, [data, contentOf, cardHeights, kindById, focus, paneWidth, wide, mobile, embedded])
 
   const [showMap, setShowMap] = useState(false)
   const pendingFocus = useRef<{ id: string; smooth: boolean; select: boolean } | null>(null)
@@ -263,11 +296,15 @@ export function Chart({
     return readingOrder.filter(id => cards.has(id)).map(id => ({ id, label: cards.get(id)! }))
   }, [data, readingOrder, textOf])
   const firstNode = readingOrder[0]
+  // Only scale when even the narrowest cards cannot fit the opening row.
+  const initialZoom = layout && mobile && paneWidth && autoFit && zoom === 1
+    ? Math.min(1, (paneWidth - 24) / layout.openingWidth) : zoom
+  const effectiveZoom = embedded ? 1 : (fitZoom ?? initialZoom)
   const initialNode = layout?.nodes[focus] ? focus : firstNode
   const [activeNodeId, setActiveNodeId] = useState(initialNode)
   useLayoutEffect(() => {
-    setActiveNodeId(initialNode)
-  }, [initialNode, focusSeq])
+    if (focus) setActiveNodeId(focus)
+  }, [focus, focusSeq])
   const mounted = useRef(false)
   const zoomAnchor = useRef<Pt | null>(null)
   const cancelFocus = () => {
@@ -308,6 +345,7 @@ export function Chart({
   function changeZoom(next: number) {
     anchorZoom(next)
     setFitZoom(null)
+    setAutoFit(false)
     onZoomChange(next)
   }
 
@@ -444,7 +482,7 @@ export function Chart({
           if (!id) return
           event.preventDefault()
           event.stopPropagation()
-          const next = keyboardTarget(layout.nodes, readingOrder, id, event.key)
+          const next = keyboardTarget(layout, readingOrder, id, event.key)
           if (!next) return
           const viewport = event.currentTarget
           const button = viewport.querySelector<HTMLButtonElement>(`[data-node="${CSS.escape(next)}"] .node-main`)!
