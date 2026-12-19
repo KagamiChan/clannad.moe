@@ -125,3 +125,7 @@ web/.wrangler/
 
 # Local script-consistency verifier reports (scratch remains visible)
 /tmp/script-consistency*.json
+
+# Playwright Test
+test-results/
+playwright-report/

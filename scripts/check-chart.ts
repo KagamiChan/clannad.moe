@@ -13,8 +13,8 @@
 import { boundMenus, type MenuTable } from '../web/src/menu-table.ts'
 import fs from 'node:fs'
 import path from 'node:path'
-import { chromium } from 'playwright-chromium'
-import type { Browser } from 'playwright-chromium'
+import { chromium } from '@playwright/test'
+import type { Browser } from '@playwright/test'
 import { startLocalWorker } from './local-worker.ts'
 import type { LocalWorker } from './local-worker.ts'
 

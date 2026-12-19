@@ -24,6 +24,8 @@ export default tseslint.config(
       '**/storybook-static/**',
       '**/.wrangler/**',
       '.playwright-mcp/**',
+      'test-results/**',
+      'playwright-report/**',
       'tmp/**',
       'guidebook/**',
       'archive/**',
@@ -45,7 +47,7 @@ export default tseslint.config(
     rules: sharedRules,
   },
   {
-    files: ['**/*.mjs', 'scripts/**/*.ts', 'scripts/**/*.js'],
+    files: ['**/*.mjs', 'scripts/**/*.ts', 'scripts/**/*.js', 'playwright.config.ts', 'e2e/**/*.ts'],
     languageOptions: {
       ecmaVersion: 2022,
       sourceType: 'module',

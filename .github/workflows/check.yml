@@ -34,3 +34,12 @@ jobs:
       - run: pnpm check:save
       - run: pnpm check:save:browser
       - run: pnpm check:chart
+      - uses: actions/upload-artifact@v7.0.2
+        if: failure()
+        with:
+          name: playwright-results
+          path: |
+            test-results/
+            playwright-report/
+          if-no-files-found: ignore
+          retention-days: 7
