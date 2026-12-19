@@ -17,6 +17,26 @@ This document defines the active conventions and architectural priorities for th
 - **Do not preserve or extend the 2008 printed-book pagination model.** Page-split sections, cross-page `toPage`/return badges, duplicated `referencedMenus` across page files, and layout-split box cards are legacy artifacts—treat original page numbers as passive display/provenance metadata only, not as verification boundaries or reasons to add new special-case checkers.
 - **Keep game semantics decoupled from guidebook bindings.** Core VM semantics, reachability, and ending/read-flow theorems (`formal/Clannad/Syntax.lean`, `Semantics.lean`, `Endings.lean`, `ReadFlow.lean`, `Generated/Program.lean`) should stay independent of guidebook presentation layout.
 
+## Single Owner, Single Compiler, Independent Evidence
+
+### Assign ownership before expanding a schema
+
+Apply these steps in order.
+
+1. **Derive** every fact computable from existing inputs. Delete writable copies and forbid manual schema overrides for derived facts.
+2. **Bind** distinct identities once in `data/menus.json` or `data/sections/**/*.json`. Use source coordinates, scope and stable IDs to distinguish a physical menu, a scoped occurrence, a logical question and its displayed references. Derive reverse lookups.
+3. **Declare** only irreducible intent with strict discriminated types. Keep ranking and display policy separate from reachability.
+4. **Verify** external claims against independent VM or script evidence capable of contradicting a shared input. Record evidence gaps explicitly. A missing witness does not prove impossibility.
+5. **Delete** the old decision in the same change so each fact has one owner.
+
+### Module inputs
+
+Use the checked loader for raw `data/` reads in build steps, scripts and tools. Feed neutral declarations and scoped bindings to a single compiler. Give solvers the compiled `PlannerGraph` and run state, and give renderers structured presentation facts and visibility policy. Do not add direct raw data reads outside the loader or branch on literal guide node IDs or localized display text in generic algorithms. Remove existing exceptions as you migrate each consumer.
+
+### Verification that can detect a shared mistake
+
+Check deterministic branches for completeness and mutual exclusivity over reachable parent histories before applying child restrictions. Verify forward and backward solver agreement. Mutate locale labels and force collisions to check that consumer decisions remain invariant. Run negative controls through full regeneration and compare with independent expectations. Never use the production compiler or formatter to compute its own expected result.
+
 ## Node UI Discipline
 
 - Follow [the node schema](docs/node-schema.md) for chart cards, detail drawers and search. Use the strict Zod contracts, six semantic types, classifier and visual mapping in `web/src/node-schema.ts`. Keep the exhaustive per-type drawer components and shared visual primitives. Never patch individual node IDs or rebuild classification with scattered JSX conditions.

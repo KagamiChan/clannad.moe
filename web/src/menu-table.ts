@@ -1,42 +1,43 @@
-type PhysicalMenu = {
-  scene: string
-  menuLine: number
-  promptId?: string
-  visibility?: 'hidden'
-  variants?: {
-    id: string
-    partnerId: string
-    promptId?: string
-    active: boolean
-    choices: { serial: string; index: number; line?: number | null; textId: string }[]
-  }[]
-  choices: {
-    serial: string
-    index: number
-    extra?: boolean
-    textId?: string
-    outcome?: { kind: 'advance' | 'retry' | 'conditional-retry' | 'exit'; textId: string }
-  }[]
+import type { z } from 'zod'
+
+export function menuSchema(zod: typeof z) {
+  const z = zod
+  const id = z.string().regex(/^\S+$/)
+  const scene = z.string().regex(/^seen\d+\.ss$/)
+  const line = z.int().nonnegative()
+  const coordinate = z.strictObject({ scene, line })
+  const scope = coordinate.extend({ taken: z.boolean() })
+  const choice = z.strictObject({ serial: id, index: line, line: line.nullish(), textId: id.optional() })
+  const variant = z.strictObject({
+    id, partnerId: id, promptId: id.optional(), active: z.boolean(),
+    choices: z.array(choice.extend({ textId: id })).min(1),
+  })
+  const menu = z.strictObject({
+    scene, menuLine: line, promptId: id.optional(), sectionId: id.optional(),
+    visibility: z.literal('hidden').optional(), variants: z.array(variant).optional(),
+    choices: z.array(choice.extend({
+      extra: z.boolean().optional(),
+      outcome: z.strictObject({
+        kind: z.enum(['advance', 'retry', 'conditional-retry', 'exit']), textId: id,
+      }).optional(),
+    })).min(1),
+  })
+  const binding = z.strictObject({
+    scriptMenuId: id, parentId: id, role: z.enum(['live-choice', 'historical-choice', 'historical-reference']),
+    noteId: id.optional(), variantNoteId: id.optional(), choiceNodes: z.array(id.nullable()),
+    alternateScriptMenuIds: z.array(id).optional(), scope: scope.optional(),
+    additionalScope: z.array(scope).min(1).optional(), dateWrites: z.array(coordinate).min(1).optional(),
+    round: z.strictObject({ resetLine: line, count: line }).optional(),
+  })
+  return z.strictObject({
+    schemaVersion: z.literal(2), menus: z.record(id, menu), bindings: z.array(binding),
+    nodes: z.record(id, z.strictObject({
+      returnMenuId: id.optional(), scriptNoteId: id.optional(), menuRefs: z.array(id).optional(),
+    })),
+  })
 }
 
-type MenuBinding = {
-  scriptMenuId: string
-  parentId: string
-  role: string
-  noteId?: string
-  variantNoteId?: string
-  choiceNodes: (string | null)[]
-  alternateScriptMenuIds?: string[]
-  scope?: { scene: string; line: number; taken: boolean }
-  dateWrites?: { scene: string; line: number }[]
-  round?: { resetLine: number; count: number }
-}
-
-export type MenuTable = {
-  menus: Record<string, PhysicalMenu>
-  bindings: MenuBinding[]
-  nodes: Record<string, { returnMenuId?: string; scriptNoteId?: string; menuRefs?: string[] }>
-}
+export type MenuTable = Omit<z.infer<ReturnType<typeof menuSchema>>, 'schemaVersion'>
 
 export function boundMenus(table: MenuTable) {
   return table.bindings.flatMap(binding => {

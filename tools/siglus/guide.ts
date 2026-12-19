@@ -1,23 +1,22 @@
 // This process is the player. Only the on-screen option names and their
 // guide identifiers leave this module. No predicted states, conditions,
 // jump destinations or endings are passed into the engine.
-import { readFileSync, writeFileSync } from 'node:fs'
+import { writeFileSync } from 'node:fs'
+import { loadGuide } from '../../scripts/guide-loader.ts'
 import { generatePlanner } from '../../scripts/generate-planner.ts'
 import type { HistoryGate } from '../../web/src/planner-types.ts'
 import { createPathPlanner } from '../../web/src/path-planner.ts'
 import { localizeMenus } from '../../web/src/localize-guide.ts'
 
-function read(file: string) {
-  return JSON.parse(readFileSync(new URL('../../data/' + file, import.meta.url), 'utf8'))
-}
+const guide = loadGuide()
 const args = process.argv.slice(2)
 const langIndex = args.indexOf('--lang')
 const lang = langIndex < 0 ? 'zh' : args.splice(langIndex, 2)[1]
 if (!['zh', 'ja', 'en'].includes(lang)) throw new Error('Expected --lang zh|ja|en')
-const table = read('menus.json')
+const table = guide.menuTable
 function locale(language: string) {
-  const nodes = new Map<string, { text: string }>(Object.entries(read(`locales/${language}/node-index.json`)))
-  const { menus } = localizeMenus(table, read(`locales/${language}/menus.json`).values, nodes)
+  const nodes = new Map<string, { text: string }>(Object.entries(guide.buildNodeIndex(language)))
+  const { menus } = localizeMenus(table, guide.chunkValues(language, 'menus'), nodes)
   const items = menus.flatMap(menu =>
     [...menu.choices, ...(menu.variants ?? []).flatMap(v => v.choices)].map(item => ({
       scene: menu.scene, line: menu.menuLine, serial: item.serial, index: item.index,
@@ -45,7 +44,7 @@ if (args[0] === '--catalog') {
   writeFileSync(1, JSON.stringify(display.items.map((item, i) => ({ ...item, zh: zh.items[i].text }))))
   process.exit(0)
 }
-const data = generatePlanner()
+const data = generatePlanner(guide)
 const planner = createPathPlanner(data)
 const exits = new Map<string, Set<string>>()
 for (const menu of zh.menus) {

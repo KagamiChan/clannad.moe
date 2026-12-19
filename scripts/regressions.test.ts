@@ -1,3 +1,4 @@
+import { loadGuide, readGuideJson } from './guide-loader.ts'
 import { steamCatalogSchema } from './validate-fields.ts'
 import { STEAM_ACHIEVEMENTS, achievementKey, achievementTargetKey, isAchievementUnlocked, orbKeys, presentAchievement, unlockedAchievementCount } from '../web/src/steam-achievements.ts'
 import { generateGraph, generatePlanner } from './generate-planner.ts'
@@ -199,30 +200,24 @@ test('comment templates resolve node and route references', () => {
   assert.equal(selectSegmentText(segments), 'Choose 抱住她; or 渚线进入.')
 })
 
-type NodeIndexEntry = { sectionId: string; text: string }
+const guide = loadGuide()
+const { menuTable, buildNodeIndex } = guide
 
 const numberedEndingPattern = /(?:bad ending|game over|バッドエンド)\s+\d+$/i
 
-function readLocale<T>(lang: string, file: string): T {
-  return JSON.parse(
-    fs.readFileSync(new URL(`../data/locales/${lang}/${file}`, import.meta.url), 'utf8'),
-  ) as T
+function readLocale(lang: string, file: string) {
+  return { values: guide.chunkValues(lang, file.slice(0, -5)) }
 }
 
-const menuTable: MenuTable = JSON.parse(fs.readFileSync(new URL('../data/menus.json', import.meta.url), 'utf8'))
 const liveChoices = new Set(boundMenus(menuTable).filter(menu => menu.role === 'live-choice').map(menu => menu.parentId))
 
 let plannerData: ReturnType<typeof generatePlanner> | undefined
 function getPlannerData() {
-  return plannerData ??= generatePlanner()
+  return plannerData ??= generatePlanner(guide)
 }
 
-const sectionRoot = new URL('../data/sections/', import.meta.url)
-const sections = fs.readdirSync(sectionRoot, { recursive: true, encoding: 'utf8' })
-  .filter(file => file.endsWith('.json'))
-  .map(file => schemas.section.parse(JSON.parse(fs.readFileSync(new URL(file, sectionRoot), 'utf8'))))
-
-const searchIndexes = generateSearchIndexes()
+const sections = [...guide.sections.values()]
+const searchIndexes = generateSearchIndexes(guide)
 const searchers = {
   zh: createSearcher(searchIndexes.zh),
   en: createSearcher(searchIndexes.en),
@@ -233,10 +228,77 @@ function searchableCopy(doc: SearchDoc): string {
   return [doc.text, ...(doc.fields ?? []).map(field => field.text)].join('\n')
 }
 
+function rejectGuide(file: string, replacement: unknown, reason: RegExp) {
+  assert.throws(() => loadGuide(path => path === file ? replacement : readGuideJson(path)), reason)
+}
+
+test('node indexes follow the manifest and retain displayed owners across localized references', () => {
+  const ids = guide.manifest.routes.flatMap(route => route.sections.flatMap(({ sectionId }) =>
+    guide.sections.get(sectionId)!.nodes.map(n => n.id)))
+  for (const lang of searchLocales) {
+    const index = buildNodeIndex(lang)
+    assert.deepEqual(Object.keys(index), ids)
+    for (const section of sections) {
+      for (const node of section.nodes) {
+        const source = node.choiceRef ?? { sectionId: section.sectionId, nodeId: node.id }
+        const text = guide.chunkValues(lang, 'sections/' + source.sectionId)['node.' + source.nodeId + '.text']
+        assert.deepEqual(index[node.id], { sectionId: section.sectionId, text })
+      }
+    }
+  }
+})
+
+test('checked loader rejects a dangling choiceRef', () => {
+  const section = structuredClone(sections.find(s => s.nodes.some(n => n.choiceRef))!)
+  section.nodes.find(n => n.choiceRef)!.choiceRef!.nodeId = 'missing'
+  rejectGuide('sections/' + section.sectionId + '.json', section, /dangling choiceRef/)
+})
+
+test('checked loader rejects missing and blank localized textId values', () => {
+  const file = 'locales/en/sections/' + sections[0].sectionId + '.json'
+  const chunk = readGuideJson(file) as { values: Record<string, string> }
+  const key = sections[0].nodes[0].textId
+  delete chunk.values[key]
+  rejectGuide(file, chunk, /missing or blank en textId/)
+  chunk.values[key] = '   '
+  rejectGuide(file, chunk, /missing or blank en textId/)
+})
+
+test('checked loader rejects a cross-locale node ID mismatch', () => {
+  const file = 'locales/ja/sections/' + sections[0].sectionId + '.json'
+  const chunk = readGuideJson(file) as { values: Record<string, string> }
+  chunk.values['node.unknown.text'] = 'extra'
+  rejectGuide(file, chunk, /locale key mismatch/)
+})
+
+test('checked loader rejects a duplicate node ID across sections', () => {
+  const section = structuredClone(sections[1])
+  section.nodes[0].id = sections[0].nodes[0].id
+  rejectGuide('sections/' + section.sectionId + '.json', section, /duplicate node ID/)
+})
+
+test('checked loader rejects an invalid menu role', () => {
+  const table = structuredClone(menuTable)
+  Object.assign(table.bindings[0], { role: 'unknown' })
+  rejectGuide('menus.json', table, /"role"/)
+})
+
+test('checked loader rejects a gapped choice.index', () => {
+  const table = structuredClone(menuTable)
+  Object.values(table.menus)[0].choices[1].index++
+  rejectGuide('menus.json', table, /non-contiguous choice.index/)
+})
+
+test('checked loader rejects a choice binding arity mismatch', () => {
+  const table = structuredClone(menuTable)
+  table.bindings[0].choiceNodes.pop()
+  rejectGuide('menus.json', table, /choice binding arity mismatch/)
+})
+
 test('route entries qualify dates and chapter transitions distinguish destinations', () => {
   const bareDate = /^(?:\d{1,2}月\d{1,2}日|[A-Za-z]+ \d{1,2})$/
   for (const lang of searchLocales) {
-    const index = readLocale<Record<string, NodeIndexEntry>>(lang, 'node-index.json')
+    const index = buildNodeIndex(lang)
     for (const { sectionId, nodes } of sections) {
       const destinations = new Map<string, string>()
       for (const node of nodes) {
@@ -258,9 +320,9 @@ test('route entries qualify dates and chapter transitions distinguish destinatio
 
 function commentContext(lang: typeof searchLocales[number]) {
   const parents = choiceParents(menuTable)
-  const index = readLocale<Record<string, NodeIndexEntry>>(lang, 'node-index.json')
+  const index = buildNodeIndex(lang)
   const nodeIndex = new Map(Object.entries(index).map(([id, entry]) => [id, { ...entry, parentId: parents.get(id) }]))
-  const core = readLocale<{ values: Record<string, string> }>(lang, 'core.json').values
+  const core = readLocale(lang, 'core.json').values
   return { lang, nodeIndex, core, routeText: routeTextResolver(core) }
 }
 
@@ -314,7 +376,7 @@ test('bound menus preserve localized prompts and conditions show the matching ch
   })
   for (const lang of searchLocales) {
     const context = commentContext(lang)
-    const { values } = readLocale<{ values: Record<string, string> }>(lang, 'menus.json')
+    const { values } = readLocale(lang, 'menus.json')
     const { menus } = localizeMenus(menuTable, values, context.nodeIndex)
     function checkPrompt(prompt: string | undefined, promptId: string | undefined, source: string) {
       assert.equal(prompt, promptId ? values[promptId] : undefined, source)
@@ -338,7 +400,7 @@ test('bound menus preserve localized prompts and conditions show the matching ch
     }
     const visible = menus.filter(menuHasVisibleDetails)
     for (const section of sections) {
-      const copy = readLocale<{ values: Record<string, string> }>(lang, 'sections/' + section.sectionId + '.json')
+      const copy = readLocale(lang, 'sections/' + section.sectionId + '.json')
       for (const node of localizeSection(section, copy.values, context).nodes) {
         if (node.kind !== 'condition') continue
         const own = visible.filter(menu => menu.parentId === node.id)
@@ -392,8 +454,8 @@ test('menu deduplication ignores source metadata and preserves every visible dif
 
 test('search indexes comment templates and their reference targets in every chapter', () => {
   for (const lang of searchLocales) {
-    const nodeIndex = readLocale<Record<string, NodeIndexEntry>>(lang, 'node-index.json')
-    const core = readLocale<{ values: Record<string, string> }>(lang, 'core.json').values
+    const nodeIndex = buildNodeIndex(lang)
+    const core = readLocale(lang, 'core.json').values
     const docs = searchIndexes[lang].docs
     const byNode = new Map(docs.map((doc) => [doc.sectionId + '/' + doc.nodeId, doc]))
     const routeText = routeTextResolver(core)
@@ -432,7 +494,7 @@ test('chapter search follows reading order and indexes events, formulas and loca
     const context = commentContext(lang)
     const docs = new Map(searchIndexes[lang].docs.map(doc => [doc.nodeId, doc]))
     for (const section of sections) {
-      const { values } = readLocale<{ values: Record<string, string> }>(lang, 'sections/' + section.sectionId + '.json')
+      const { values } = readLocale(lang, 'sections/' + section.sectionId + '.json')
       const localized = localizeSection(section, values, {
         ...context, choices, liveMenuIds: [...liveChoices],
       })
@@ -472,7 +534,7 @@ test('chapter search follows reading order and indexes events, formulas and loca
 })
 
 test('search preserves chapter ownership and localized and Chinese option labels with provenance', () => {
-  const zh = readLocale<Record<string, NodeIndexEntry>>('zh', 'node-index.json')
+  const zh = buildNodeIndex('zh')
   for (const lang of searchLocales) {
     const index = searchIndexes[lang]
     assert.equal(index.schemaVersion, 3)
@@ -528,7 +590,7 @@ test('comment titles fall back to the node label only when omitted', () => {
 
 test('numbered ending full names resolve through the search index', () => {
   for (const lang of searchLocales) {
-    const nodeIndex = readLocale<Record<string, NodeIndexEntry>>(lang, 'node-index.json')
+    const nodeIndex = buildNodeIndex(lang)
     const numbered = Object.entries(nodeIndex).filter(([, entry]) =>
       numberedEndingPattern.test(entry.text),
     )
@@ -673,7 +735,7 @@ test('Spotlight masks protected parent titles in repeated branch contexts', () =
 test('generated search preserves public card labels and is byte-for-byte deterministic', () => {
   const generatedAgain = generateSearchIndexes()
   for (const lang of searchLocales) {
-    const prior = readLocale<Record<string, NodeIndexEntry>>(lang, 'node-index.json')
+    const prior = buildNodeIndex(lang)
     const actual = Object.fromEntries(searchIndexes[lang].docs.map(({ sectionId, nodeId, text }) =>
       [nodeId, { sectionId, text }],
     ))
@@ -760,7 +822,7 @@ test('only conditions and live choices can split the drawn flow', () => {
 })
 
 test('a restored second wire from a date card is rejected', () => {
-  const section: NeutralSection = JSON.parse(fs.readFileSync(new URL('../data/sections/public/apr-23.json', import.meta.url), 'utf8'))
+  const section: NeutralSection = structuredClone(guide.sections.get('public/apr-23')!)
   section.edges.push({ id: 'apr23_0010--apr23_0080', from: 'apr23_0010', to: 'apr23_0080', source: 'restored' })
   assert.throws(() => assertExplicitDecisions(section), /apr23_0010 needs a condition/)
 })
@@ -777,8 +839,8 @@ test('crossed ports are rejected even for wires sharing a source or target', () 
 
 test('condition results retain branch styling unless they award a Light Orb', () => {
   const file = 'sections/public/apr-14.json'
-  const neutral = JSON.parse(fs.readFileSync(new URL('../data/' + file, import.meta.url), 'utf8'))
-  const { values } = readLocale<{ values: Record<string, string> }>('zh', file)
+  const neutral = guide.sections.get(file.slice('sections/'.length, -5))!
+  const { values } = readLocale('zh', file)
   const section = localizeSection(neutral, values, { choices: liveChoiceNodes(menuTable) })
   const kinds = displayKinds(section)
   for (const id of ['apr14_0060', 'apr14_0070']) assert.equal(kinds.get(id), 'condition_branch')
@@ -787,9 +849,9 @@ test('condition results retain branch styling unless they award a Light Orb', ()
 })
 
 test('card measurement reserves wrapping space for title icons', () => {
-  const section: NeutralSection = JSON.parse(fs.readFileSync(new URL('../data/sections/tomoyo.json', import.meta.url), 'utf8'))
+  const section: NeutralSection = guide.sections.get('tomoyo')!
   const choices = liveChoiceNodes(menuTable)
-  const { values } = readLocale<{ values: Record<string, string> }>('zh', 'sections/tomoyo.json')
+  const { values } = readLocale('zh', 'sections/tomoyo.json')
   const localized = localizeSection(section, values, { choices, liveMenuIds: [...liveChoices] })
   const { nodes } = localized
   const kinds = displayKinds(localized)
@@ -805,8 +867,8 @@ test('card measurement reserves wrapping space for title icons', () => {
 })
 
 test('orb spending is an automatic event and never an award or a player choice', () => {
-  const section: NeutralSection = JSON.parse(fs.readFileSync(new URL('../data/sections/nagisa.json', import.meta.url), 'utf8'))
-  const { values } = readLocale<{ values: Record<string, string> }>('zh', 'sections/nagisa.json')
+  const section: NeutralSection = guide.sections.get('nagisa')!
+  const { values } = readLocale('zh', 'sections/nagisa.json')
   const { nodes } = localizeSection(section, values, { choices: liveChoiceNodes(menuTable) })
   for (const id of ['nagisa_1330', 'nagisa_1360']) {
     assert.equal(nodes.find(node => node.id === id)?.optionStyle, 'event')
@@ -816,7 +878,7 @@ test('orb spending is an automatic event and never an award or a player choice',
 test('chapter reading keeps menus together, respects joins and includes every note once', () => {
   for (const neutral of sections) {
     const file = neutral.sectionId + '.json'
-    const { values } = readLocale<{ values: Record<string, string> }>('zh', 'sections/' + file)
+    const { values } = readLocale('zh', 'sections/' + file)
     const { section, reading, attribution } = presentChapter(localizeSection(neutral, values))
     const { nodes } = computeLayout(section)
     const notes = section.nodes.filter(n =>
@@ -842,8 +904,8 @@ test('chapter reading keeps menus together, respects joins and includes every no
 test('single-choice events move to children without leaving paths or empty notes', () => {
   for (const [day, parent, child] of [['19', 'apr19_0120', 'apr19_0150'], ['24', 'apr24_0780', 'apr24_0790']]) {
     const file = 'sections/public/apr-' + day + '.json'
-    const neutral = JSON.parse(fs.readFileSync(new URL('../data/' + file, import.meta.url), 'utf8'))
-    const { values } = readLocale<{ values: Record<string, string> }>('zh', file)
+    const neutral = guide.sections.get(file.slice('sections/'.length, -5))!
+    const { values } = readLocale('zh', file)
     const { reading, attribution } = presentChapter(localizeSection(neutral, values))
     assert.equal(attribution.pathGroupsByParent.has(parent), false)
     assert.ok(attribution.eventMarksByNode.get(child)?.length)
@@ -854,14 +916,14 @@ test('single-choice events move to children without leaving paths or empty notes
 
 function chapterLayout(name: string) {
   const file = 'sections/' + name + '.json'
-  const neutral: NeutralSection = JSON.parse(fs.readFileSync(new URL('../data/' + file, import.meta.url), 'utf8'))
-  const { values } = readLocale<{ values: Record<string, string> }>('zh', file)
+  const neutral: NeutralSection = guide.sections.get(file.slice('sections/'.length, -5))!
+  const { values } = readLocale('zh', file)
   return computeLayout(presentChapter(localizeSection(neutral, values)).section)
 }
 
 test('compact card ports stay inside both endpoints even at wide joins', () => {
   for (const section of sections) {
-    const { values } = readLocale<{ values: Record<string, string> }>('zh', 'sections/' + section.sectionId + '.json')
+    const { values } = readLocale('zh', 'sections/' + section.sectionId + '.json')
     const { nodes, edges } = computeLayout(localizeSection(section, values), { cardWidth: MIN_CARD_W })
     for (const { id, from, to, points } of edges) {
       const start = points[0].x - nodes[from].x
@@ -914,7 +976,7 @@ test('Markdown pairs local answers with their fork in each language', () => {
       ['yukine_0160', 'yukine_0130', 'yukine_0140'],
     ]) {
       const sectionId = id.split('_')[0]
-      const { values } = readLocale<{ values: Record<string, string> }>(prefix, 'sections/' + sectionId + '.json')
+      const { values } = readLocale(prefix, 'sections/' + sectionId + '.json')
       const section = localizeSection(sections.find(s => s.sectionId === sectionId)!, values)
       const markdown = '/' + prefix + '/guide-markdown/' + sectionId
       const output = renderChapterMarkdown({
@@ -974,9 +1036,9 @@ test('all 49 endings use uniform casing and script across zh, en, and ja', () =>
   const quitIds = sections.flatMap(section => section.nodes.filter(node => node.kind === 'quit').map(node => node.id))
   assert.equal(quitIds.length, 49)
   const indexes = {
-    zh: readLocale<Record<string, NodeIndexEntry>>('zh', 'node-index.json'),
-    en: readLocale<Record<string, NodeIndexEntry>>('en', 'node-index.json'),
-    ja: readLocale<Record<string, NodeIndexEntry>>('ja', 'node-index.json'),
+    zh: buildNodeIndex('zh'),
+    en: buildNodeIndex('en'),
+    ja: buildNodeIndex('ja'),
   }
   for (const id of quitIds) {
     if (id === 'apr23_0560') continue
@@ -1013,7 +1075,6 @@ function checkGlossary(lang: keyof typeof forbiddenCopy, text: string, source: s
 
 test('guide copy follows the trilingual glossary, including condition and masked titles', () => {
   const content = new URL('../web/src/content/', import.meta.url)
-  const data = new URL('../data/', import.meta.url)
   for (const lang of searchLocales) {
     const locale = languageFromPrefix(lang)!
     const checkValues = (file: string, values: Record<string, string>, conditions = new Set<string>()) => {
@@ -1028,11 +1089,11 @@ test('guide copy follows the trilingual glossary, including condition and masked
     }
     const root = new URL(`../data/locales/${lang}/`, import.meta.url)
     for (const file of fs.readdirSync(root, { recursive: true, encoding: 'utf8' })) {
-      if (!file.endsWith('.json') || file === 'menus.json' || file === 'node-index.json') continue
-      const { values } = readLocale<{ values: Record<string, string> }>(lang, file)
+      if (!file.endsWith('.json') || file === 'menus.json') continue
+      const { values } = readLocale(lang, file)
       const conditions = new Set<string>()
       if (file.startsWith('sections/')) {
-        const section: NeutralSection = JSON.parse(fs.readFileSync(new URL(file, data), 'utf8'))
+        const section: NeutralSection = guide.sections.get(file.slice('sections/'.length, -5))!
         for (const node of section.nodes) {
           const condition = node.kind === 'condition'
           if (condition) conditions.add(node.textId)
@@ -1111,7 +1172,7 @@ test('menu conditions reject stale titles in every locale', () => {
 })
 
 test('a menu condition answer still requires choiceRef when skipping is also allowed', () => {
-  const section: NeutralSection = JSON.parse(fs.readFileSync('data/sections/public/apr-16.json', 'utf8'))
+  const section: NeutralSection = structuredClone(guide.sections.get('public/apr-16')!)
   const child = section.nodes.find(node => node.id === 'apr16_0130')!
   assert.equal(child.includesSkipped, true)
   assert.deepEqual(collect(check => checkMenuBranch(child, undefined, check)), [])
@@ -1230,7 +1291,7 @@ test('every formula follows its two script branches in each locale', () => {
     const { nodeIndex, core } = commentContext(lang)
     let count = 0
     for (const section of sections) {
-      const { values } = readLocale<{ values: Record<string, string> }>(lang, 'sections/' + section.sectionId + '.json')
+      const { values } = readLocale(lang, 'sections/' + section.sectionId + '.json')
       const data = localizeSection(section, values, { lang, nodeIndex, core })
       for (const node of data.nodes.filter(n => n.conditionFormula)) {
         count++
@@ -1269,7 +1330,7 @@ test('the complete drawer catalog follows the six semantic contracts', () => {
   const cardFeatures = new Map<string, Set<string>>()
   const search = new Map(searchIndexes.zh.docs.map(doc => [doc.nodeId, doc]))
   for (const section of sections) {
-    const { values } = readLocale<{ values: Record<string, string> }>('zh', 'sections/' + section.sectionId + '.json')
+    const { values } = readLocale('zh', 'sections/' + section.sectionId + '.json')
     const localized = localizeSection(section, values, { choices: liveChoiceNodes(menuTable), liveMenuIds: [...liveChoices] })
     const attribution = buildOptionAttribution(localized)
     const chart = displayKinds(localized)
@@ -1430,7 +1491,7 @@ test('the complete drawer catalog follows the six semantic contracts', () => {
 })
 
 test('strict Zod contracts reject unknown, missing, malformed and misplaced fields', () => {
-  const section = schemas.section.parse(JSON.parse(fs.readFileSync('data/sections/public/apr-21.json', 'utf8')))
+  const section = guide.sections.get('public/apr-21')!
   const condition = section.nodes.find(n => n.id === 'apr21_0530')!
   const branch = section.nodes.find(n => n.id === 'apr21_0540')!
   assert.ok(!schemas.section.safeParse({ ...section, unknown: true }).success)
@@ -1481,10 +1542,10 @@ test('Markdown retains punctuation and neutralizes image syntax inside labels', 
 })
 
 test('every skipped condition branch has verified incoming paths', () => {
-  const { graph: planner } = generateGraph()
+  const { graph: planner } = generateGraph(guide)
   assert.deepEqual(new Set(planner.sections), new Set(sections.map(section => section.sectionId)))
   assert.equal(planner.sections.length, 24)
-  const data = schemas.skipCauses.parse(JSON.parse(fs.readFileSync('data/skip-causes.json', 'utf8')))
+  const data = schemas.skipCauses.parse(readGuideJson('skip-causes.json'))
   const verify = (rendered?: ReturnType<typeof checkSkipCauses>['paths']) =>
     checkSkipCauses(data, sections, planner, (ok, message) => assert.ok(ok, message), rendered)
   const { paths, ...counts } = verify()
@@ -1496,7 +1557,7 @@ test('every skipped condition branch has verified incoming paths', () => {
   assert.throws(verify, /skip belongs to the absent-only sibling/)
   trigger.routeBadges.pop()
   for (const lang of searchLocales) {
-    const index = readLocale<Record<string, NodeIndexEntry>>(lang, 'node-index.json')
+    const index = buildNodeIndex(lang)
     for (const { expr } of Object.values(data.causes)) for (const { ref, parentId } of expr.items) {
       for (const id of [parentId, ref.nodeId]) {
         assert.equal(index[id].sectionId, ref.sectionId)

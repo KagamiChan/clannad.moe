@@ -2,7 +2,7 @@ import { getSteamAchievement } from '../web/src/steam-achievements.ts'
 import { activeSavePoints, activeSavePointsBySection, alternativeRecoveryForStep } from '../web/src/save-points.ts'
 import { maskNodeTitle } from '../web/src/ending-meta.ts'
 import assert from 'node:assert/strict'
-import { globSync, readFileSync } from 'node:fs'
+import { loadGuide } from './guide-loader.ts'
 import { test } from 'node:test'
 import { generatePlanner, historySets } from './generate-planner.ts'
 import { syntheticGlobal, syntheticSlot } from './save-fixture.ts'
@@ -14,7 +14,8 @@ import {
   parseSaveBuffer, plannerClearKey, setOrbCount, setSchoolClears, countOrbs, toggleProgressMark,
 } from '../web/src/save.ts'
 
-const data = generatePlanner()
+const guide = loadGuide()
+const data = generatePlanner(guide)
 const planner = createPathPlanner(data)
 const unlocked = AFTER_STORY_CLEAR_FLAGS.map(plannerClearKey)
 
@@ -41,7 +42,7 @@ test('save points keep the first positive split and reject gag, bad and duplicat
 test('save hints filter completed arms before grouping and mask every late outcome', () => {
   for (const locale of ['zh', 'en', 'ja'] as const) {
     const lang = locale === 'zh' ? 'zh-CN' : locale
-    const index = JSON.parse(readFileSync('data/locales/' + locale + '/node-index.json', 'utf8'))
+    const index = guide.buildNodeIndex(locale)
     const hints = (progress: string[]) => activeSavePoints(data, planner, new Set(progress),
       id => [id], id => maskNodeTitle(id, index[id].text, lang, true), gate => JSON.stringify(gate), String)
     const active = hints([])
@@ -354,8 +355,7 @@ test('planner catalog is deterministic and distinguishes ending, award, and spen
 test('special events reach the intended scene and preserve their prerequisites', () => {
   const events = data.targets.filter(target => target.kind === 'event')
   for (const { id } of events) {
-    const file = new URL(`../data/sections/${planner.sectionOf(id)}.json`, import.meta.url)
-    const section: NeutralSection = JSON.parse(readFileSync(file, 'utf8'))
+    const section: NeutralSection = guide.sections.get(planner.sectionOf(id)!)!
     const node = section.nodes.find(node => node.id === id)
     assert.ok(node, id)
     assert.notEqual(node.kind, 'condition', id + ' stops before its branch is evaluated')
@@ -1197,9 +1197,7 @@ const badgeTargets = {
 
 function routeBadges() {
   const badges = new Map<string, Map<string, string>>()
-  const root = new URL('../data/sections/', import.meta.url)
-  for (const file of globSync('**/*.json', { cwd: root })) {
-    const section: NeutralSection = JSON.parse(readFileSync(new URL(file, root), 'utf8'))
+  for (const section of guide.sections.values()) {
     for (const node of section.nodes) {
       const effects = node.routeBadges.filter(b => b.effect === 'enter' || b.effect === 'exit')
       badges.set(node.id, new Map(effects.map(b => [b.key, b.effect])))

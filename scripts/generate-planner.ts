@@ -1,8 +1,8 @@
 import { replayProgress } from '../web/src/save-points.ts'
 import { createPathPlanner } from '../web/src/path-planner.ts'
-import { readFileSync } from 'node:fs'
+import { loadGuide } from './guide-loader.ts'
 import { countOrbs, AFTER_STORY_CLEAR_FLAGS, FUKO_ENDINGS, MAX_ORBS, plannerClearKey, setOrbCount } from '../web/src/save.ts'
-import { boundMenus, type MenuTable } from '../web/src/menu-table.ts'
+import { boundMenus } from '../web/src/menu-table.ts'
 import type { ChoiceRef, ConditionFormula, NeutralNode, NeutralSection } from '../web/src/types.ts'
 import type { Gate, HistoryGate, PersistentGate, SavePath, PlannerData, PlannerGraph, SavePoint, PlannerEdge, PlannerNode, TargetKind } from '../web/src/planner-types.ts'
 
@@ -21,11 +21,6 @@ const specialScenes = new Set([
   'sunohara_0130', 'sunohara_0170', 'sunohara_0270', 'sunohara_0370', 'sunohara_0470',
   'nagisa_1630', 'after_story_1250',
 ])
-
-const dataRoot = new URL('../data/', import.meta.url)
-function read<T>(path: string, root: URL): T {
-  return JSON.parse(readFileSync(new URL(path, root), 'utf8'))
-}
 
 // These guards have no persistent binding on their branch cards. The
 // source coordinates tie the bindings to the same-build script checks.
@@ -60,20 +55,19 @@ function clear(flag: number, matches = true): PersistentGate {
   return { kind: 'clear', flag, matches }
 }
 
-export function generatePlanner(root = dataRoot): PlannerData {
-  const { graph } = generateGraph(root)
+export function generatePlanner(guide = loadGuide()): PlannerData {
+  const { graph } = generateGraph(guide)
   return { ...graph, ...deriveSavePoints(graph) }
 }
 
-export function generateGraph(root = dataRoot) {
-  const manifest = read<{ routes: { sections: { sectionId: string }[] }[] }>('manifest.json', root)
-  const sections = manifest.routes.flatMap(route => route.sections.map(section => section.sectionId))
-  const source = sections.map(id => read<SourceSection>('sections/' + id + '.json', root))
-  const labels = read<Record<string, { text: string }>>('locales/en/node-index.json', root)
+export function generateGraph(guide = loadGuide()) {
+  const sections = [...guide.sections.keys()]
+  const source: SourceSection[] = [...guide.sections.values()]
+  const labels = guide.buildNodeIndex('en')
   const label = (id: string) => labels[id]?.text.trim() ?? ''
   const sourceNodes = new Map(source.flatMap(section => section.nodes.map(node => [node.id, node])))
   const sectionOf = new Map(source.flatMap((section, index) => section.nodes.map(node => [node.id, index])))
-  const menus = boundMenus(read<MenuTable>('menus.json', root))
+  const menus = boundMenus(guide.menuTable)
   const live = menus.filter(menu => menu.role === 'live-choice')
   const choices = new Map<string, [string, string]>()
   const questions: PlannerData['questions'] = {}

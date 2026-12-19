@@ -1,10 +1,11 @@
 import { expect, type Page } from '@playwright/test'
-import { readFileSync } from 'node:fs'
+import { loadGuide } from '../scripts/guide-loader.ts'
 
 export async function waitForHydration(page: Page) {
   await expect(page.locator('.lang select')).toBeEnabled()
 }
 
-export function nodeIndex(locale: string): Record<string, { sectionId: string; text: string }> {
-  return JSON.parse(readFileSync(new URL('../data/locales/' + locale + '/node-index.json', import.meta.url), 'utf8'))
+let guide: ReturnType<typeof loadGuide> | undefined
+export function nodeIndex(locale: string) {
+  return (guide ??= loadGuide()).buildNodeIndex(locale)
 }

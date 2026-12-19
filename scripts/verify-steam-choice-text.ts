@@ -8,7 +8,8 @@
 // docs/steam-script-audit.md. Exits non-zero when a label, chart card, node
 // index entry, search entry or linked quotation differs from the game text,
 // or when a source comparison is missing.
-import { boundMenus, type MenuTable } from '../web/src/menu-table.ts'
+import { boundMenus } from '../web/src/menu-table.ts'
+import { loadGuide } from './guide-loader.ts'
 import { generateSearchIndexes } from './generate-search.ts'
 import fs from 'node:fs'
 import path from 'node:path'
@@ -28,10 +29,6 @@ interface MenuChoice {
   serial: string
   index: number
   textId?: string
-}
-
-interface LocaleSection {
-  values: Record<string, string>
 }
 
 interface CommentSelectRef {
@@ -141,16 +138,17 @@ const choicesByNode: Record<Language, Map<string, Set<string>>> = {
   ja: new Map(),
   en: new Map(),
 }
+const guide = loadGuide()
 const nodeIndexes = Object.fromEntries(
   languages.map((lang) => [
     lang,
-    readJson<Record<string, NodeIndexEntry>>(`data/locales/${lang}/node-index.json`),
+    guide.buildNodeIndex(lang),
   ]),
 ) as Record<Language, Record<string, NodeIndexEntry>>
-const menus = boundMenus(readJson<MenuTable>('data/menus.json'))
+const menus = boundMenus(guide.menuTable)
 const catalog = Object.fromEntries(languages.map((lang) => [
   lang,
-  readJson<LocaleSection>(`data/locales/${lang}/menus.json`).values,
+  guide.chunkValues(lang, 'menus'),
 ])) as Record<Language, Record<string, string>>
 
 for (const menu of menus) {
@@ -221,9 +219,7 @@ const chartChecked: Record<Language, number> = { zh: 0, ja: 0, en: 0 }
 const choiceRefChecked: Record<Language, number> = { zh: 0, ja: 0, en: 0 }
 const selectRefsChecked: Record<Language, number> = { zh: 0, ja: 0, en: 0 }
 const optionChipsChecked: Record<Language, number> = { zh: 0, ja: 0, en: 0 }
-const sectionFiles = fs.readdirSync('data/sections', { recursive: true, encoding: 'utf8' })
-  .filter((file) => file.endsWith('.json'))
-const sections = sectionFiles.map((file) => readJson<Section>(path.join('data/sections', file)))
+const sections: Section[] = [...guide.sections.values()]
 const sectionsById = new Map(sections.map((section) => [section.sectionId, section]))
 const nodesById = new Map<string, { sectionId: string; node: SectionNode }>()
 const choiceRefNodes: Array<{ sectionId: string; node: SectionNode }> = []
@@ -233,16 +229,16 @@ for (const section of sections) {
     if (node.choiceRef) choiceRefNodes.push({ sectionId: section.sectionId, node })
   }
 }
-const searchIndexes = generateSearchIndexes()
+const searchIndexes = generateSearchIndexes(guide)
 
 for (const lang of languages) {
-  const nodeIndex = readJson<Record<string, NodeIndexEntry>>(`data/locales/${lang}/node-index.json`)
+  const nodeIndex = guide.buildNodeIndex(lang)
   const searchLabels = new Map(
     searchIndexes[lang].docs.map((doc) => [doc.nodeId, doc.text]),
   )
   const catalogs = new Map(sections.map(({ sectionId }) => [
     sectionId,
-    readJson<LocaleSection>(`data/locales/${lang}/sections/${sectionId}.json`).values,
+    guide.chunkValues(lang, 'sections/' + sectionId),
   ]))
   const chartNodeIds = new Set(choicesByNode[lang].keys())
   for (const { node } of choiceRefNodes) chartNodeIds.add(node.id)
@@ -297,7 +293,7 @@ for (const lang of languages) {
         differences.push(`${lang} search ${nodeId}`)
       } else {
         // #26 stores linked rows in the node index and search index with the
-        // canonical label, and validate.ts enforces the node-index copy. The
+        // canonical label, and the loader resolves its display reference. The
         // renderer reads the target index entry, so both artifacts must match
         // the canonical locale text here as well.
         if (normalize(entry.text) !== normalize(text)) differences.push(`${lang} node index ${nodeId}`)

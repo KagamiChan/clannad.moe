@@ -28,10 +28,11 @@ const menuLocaleLoaders = import.meta.glob<LocaleChunk>(
   '../../data/locales/*/menus.json',
   { import: 'default' },
 )
-const nodeIndexLoaders = import.meta.glob<Record<string, { sectionId: string; text: string }>>(
-  '../../data/locales/*/node-index.json',
-  { import: 'default' },
-)
+const nodeIndexLoaders = {
+  zh: () => import('virtual:node-index-zh.js'),
+  en: () => import('virtual:node-index-en.js'),
+  ja: () => import('virtual:node-index-ja.js'),
+}
 const sectionCache = new Map<string, Promise<Section | undefined>>()
 const menusCache = new Map<string, Promise<SteamMenus>>()
 const nodeIndexCache = new Map<LangKey, Promise<Map<string, { sectionId: string; text: string }>>>()
@@ -112,9 +113,8 @@ export function loadNodeIndex(
   lang: Lang,
 ): Promise<Map<string, { sectionId: string; text: string }>> {
   const key = LANG_KEY[lang]
-  return cachedLoad(nodeIndexCache, key, () => {
-    const loader = nodeIndexLoaders['../../data/locales/' + key + '/node-index.json']
-    if (!loader) throw Error('Missing node index')
-    return loader().then((entries) => new Map(Object.entries(entries)))
+  return cachedLoad(nodeIndexCache, key, async () => {
+    const { default: entries } = await nodeIndexLoaders[key]()
+    return new Map(Object.entries(entries))
   })
 }

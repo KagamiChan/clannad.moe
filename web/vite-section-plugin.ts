@@ -1,27 +1,63 @@
-import { readFileSync } from 'node:fs'
+import { fileURLToPath } from 'node:url'
+import { languages, loadGuide } from '../scripts/guide-loader.ts'
 import type { Plugin } from 'vite'
-import type { NeutralSection } from './src/types.ts'
 import { liveChoiceNodes } from './src/localize-guide.ts'
 import { formulaRefs } from './src/condition-formula.ts'
-import { boundMenus, choiceParents, type MenuTable } from './src/menu-table.ts'
+import { boundMenus, choiceParents } from './src/menu-table.ts'
+
+const dataRoot = fileURLToPath(new URL('../data/', import.meta.url))
+const moduleId = (lang: string) => 'virtual:node-index-' + lang + '.js'
 
 // Ship only the canonical references needed to render this chapter's chart.
 export function guideSections(): Plugin {
+  let guide: ReturnType<typeof loadGuide> | undefined
+  const checked = () => guide ??= loadGuide()
   return {
     name: 'guide-sections',
     enforce: 'pre',
-    transform(code, id) {
-      const match = id.match(/^(.*\/data\/)locales\/([^/]+)\/sections\/(.+\.json)$/)
-      if (!match) return
-      const [, root, lang, file] = match
-      const read = (path: string) => {
-        this.addWatchFile(root + path)
-        return JSON.parse(readFileSync(root + path, 'utf8'))
+    resolveId(id) {
+      if (languages.some(lang => moduleId(lang) === id)) return '\0' + id
+    },
+    load(id) {
+      const lang = languages.find(key => id === '\0' + moduleId(key))
+      if (lang) return 'export default ' + JSON.stringify(checked().buildNodeIndex(lang))
+    },
+    outputOptions(options) {
+      const original = options.chunkFileNames
+      options.chunkFileNames = chunk => {
+        const lang = languages.find(key => chunk.facadeModuleId === '\0' + moduleId(key))
+        if (lang) return 'assets/node-index-' + lang + '-[hash].js'
+        return typeof original === 'function' ? original(chunk) : original
       }
-      const section: NeutralSection = read('sections/' + file)
-      const locale = 'locales/' + lang + '/'
-      const index: Record<string, { sectionId: string; text: string }> = read(locale + 'node-index.json')
-      const table: MenuTable = read('menus.json')
+    },
+    configureServer(server) {
+      server.watcher.add(dataRoot)
+      server.watcher.on('all', (event, file) => {
+        if (!['add', 'change', 'unlink'].includes(event) || !file.startsWith(dataRoot)) return
+        const relative = file.slice(dataRoot.length).replaceAll('\\', '/')
+        if (!/^(?:manifest|menus|sections\/.+|locales\/[^/]+\/(?:sections\/.+|core|menus|manual))\.json$/.test(relative)) return
+        guide = undefined
+        // Chapter payloads can embed labels from any other section.
+        for (const { moduleGraph } of Object.values(server.environments)) {
+          for (const lang of languages) {
+            const mod = moduleGraph.getModuleById('\0' + moduleId(lang))
+            if (mod) moduleGraph.invalidateModule(mod)
+          }
+          for (const [path, modules] of moduleGraph.fileToModulesMap) {
+            if (path.startsWith(dataRoot + 'locales/') && path.includes('/sections/'))
+              for (const mod of modules) moduleGraph.invalidateModule(mod)
+          }
+        }
+        server.ws.send({ type: 'full-reload', path: '*' })
+      })
+    },
+    transform(code, id) {
+      const match = id.match(/\/data\/locales\/([^/]+)\/sections\/(.+)\.json$/)
+      if (!match) return
+      const [, lang, sectionId] = match
+      const { sections, buildNodeIndex, menuTable: table } = checked()
+      const section = sections.get(sectionId)!
+      const index = buildNodeIndex(lang)
       const live = boundMenus(table).filter(menu => menu.role === 'live-choice')
       const choices = liveChoiceNodes(table)
       const sources = new Set(live.flatMap(menu => [menu.parentId, ...menu.choiceNodes]))

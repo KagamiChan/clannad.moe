@@ -14,13 +14,13 @@
 // Exits non-zero with a bounded list of failures.
 import { buildOptionAttribution, hasRemainingCommentBody } from '../web/src/option-events.ts'
 import { crossing, segmentsOf } from './geometry.ts'
-import { boundMenus, type MenuTable } from '../web/src/menu-table.ts'
+import { boundMenus } from '../web/src/menu-table.ts'
 import fs from 'node:fs'
 import path from 'node:path'
 import { computeLayout, contractHiddenNodes, isDrawnEdge, measureCardHeight } from '../web/src/layout.ts'
 import type { CardContent, LayoutResult, PlacedNode } from '../web/src/layout.ts'
-import type { GraphNode, NeutralSection, Pt, Section } from '../web/src/types.ts'
-import manifest from '../data/manifest.json' with { type: 'json' }
+import type { GraphNode, Pt, Section } from '../web/src/types.ts'
+import { loadGuide } from './guide-loader.ts'
 import { liveChoiceNodes, localizeSection, routeTextResolver } from '../web/src/localize-guide.ts'
 
 const ROOT = process.cwd()
@@ -36,18 +36,11 @@ interface MenuOrder {
   choices: Array<{ nodeId: string; index: number }>
 }
 
-function sectionIds(): string[] {
-  const root = path.join(ROOT, 'data/sections')
-  return fs.readdirSync(root, { recursive: true, encoding: 'utf8' })
-    .filter((file) => file.endsWith('.json'))
-    .map((file) => file.replaceAll('\\', '/').slice(0, -5))
-    .sort()
-}
+const { manifest, sections, menuTable, chunkValues, buildNodeIndex } = loadGuide()
 
 // Live menus: the canonical card array is emitted in Steam choice order. The
 // verifier independently checks the rendered x positions against that order.
 const menuOrders: MenuOrder[] = []
-const menuTable: MenuTable = JSON.parse(fs.readFileSync(path.join(ROOT, 'data/menus.json'), 'utf8'))
 for (const menu of boundMenus(menuTable)) {
   if (menu.role !== 'live-choice') continue
   const choices = (menu.choices ?? [])
@@ -322,18 +315,16 @@ function cardContent(section: Section, values: Record<string, string>): (node: G
   }
 }
 
-const ids = sectionIds()
+const ids = [...sections.keys()]
 const timings: number[] = []
 for (const lang of LANGS) {
-  const core = readJson<{ values: Record<string, string> }>('data/locales/' + lang + '/core.json').values
-  const index = readJson<Record<string, { sectionId: string; text: string }>>('data/locales/' + lang + '/node-index.json')
+  const core = chunkValues(lang, 'core')
+  const index = buildNodeIndex(lang)
   const context = { choices, core, nodeIndex: new Map(Object.entries(index)), routeText: routeTextResolver(core) }
   const messages = readJson<Record<string, string>>('web/messages/' + (lang === 'zh' ? 'zh-CN' : lang) + '.json')
   for (const sectionId of ids) {
-    const neutral = readJson<NeutralSection>('data/sections/' + sectionId + '.json')
-    const values = readJson<{ values: Record<string, string> }>(
-      'data/locales/' + lang + '/sections/' + sectionId + '.json',
-    ).values
+    const neutral = sections.get(sectionId)!
+    const values = chunkValues(lang, 'sections/' + sectionId)
     const section = localizeSection(neutral, values, context)
     const contentOf = cardContent(section, { ...core, ...messages })
     const label = sectionId + ' [' + lang + ']'
