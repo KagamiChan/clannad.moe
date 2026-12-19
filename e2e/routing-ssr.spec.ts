@@ -37,6 +37,7 @@ test('home redirect, timeline filters, locale cookie and canonical links', async
   expect(await page.evaluate(() => document.documentElement.scrollHeight <= innerHeight)).toBeTruthy()
   await page.locator('header').getByRole('link', { name: 'Timeline', exact: true }).click()
   await expect(page.getByRole('heading', { level: 1, name: 'Release timeline' })).toBeVisible()
+  await waitForHydration(page)
   await checkTimeline(page)
   const serial = page.locator('.release-timeline li:has(time[datetime="2004-09"])')
   await expect(serial).toHaveCount(1)
