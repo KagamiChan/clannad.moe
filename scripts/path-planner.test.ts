@@ -94,6 +94,34 @@ function saveHints(history: RunHistory = {}, plan?: ReturnType<typeof planner.pl
   return activeSavePoints(data, planner, new Set(), id => [id], (id, route) => route ?? id, JSON.stringify, String, history, plan)
 }
 
+test('compiled save hints agree with full single-run searches for partial histories and plans', () => {
+  const full = createPathPlanner({ ...data, transfers: undefined, saveDiagram: undefined })
+  const progress = setOrbCount(unlocked, MAX_ORBS)
+  const school = { apr20_0210: 'apr20_0230' }
+  const start = 'apr16_0240'
+  const path = full.plan('fuuko_0850', []).path
+  assert.ok(path.includes(start))
+  const current = Object.fromEntries(path.slice(0, path.indexOf(start)).flatMap(id => {
+    const pick = data.nodes.find(n => n.id === id)!.pick
+    return pick ? [pick] : []
+  }))
+  const cases: [string[], RunHistory, string?][] = [
+    [[], { current: { apr18_0550: null, apr19_0230: 'apr19_0260' } }],
+    [[], {}, 'kotomi_0950'],
+    [[], { start, current }, 'fuuko_0850'],
+    [setOrbCount(unlocked, 11), { school }],
+    [progress, {}, 'after_story_1740'],
+  ]
+  for (const [keys, history, target] of cases) {
+    const hints = (engine: typeof planner) => {
+      const plan = target ? engine.plan(target, keys, history) : undefined
+      return activeSavePoints(data, engine, new Set(keys), id => [id], id => id,
+        JSON.stringify, String, history, plan)
+    }
+    assert.deepEqual(hints(planner), hints(full))
+  }
+})
+
 test('save prerequisites allow omitted menus, alternate calls and later recovery', () => {
   const hints = saveHints()
   const skipped = saveHints({ current: { apr15_0260: null } })

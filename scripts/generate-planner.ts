@@ -1,4 +1,5 @@
-import { flagBit, forward, guard, initialState, updates, type State, type Value } from '../web/src/planner-transition.ts'
+import { historyDiagram } from '../web/src/history-sets.ts'
+import { flagBit, forward, initialState, type State, type Value } from '../web/src/planner-transition.ts'
 import { replayProgress } from '../web/src/save-points.ts'
 import { createPathPlanner } from '../web/src/path-planner.ts'
 import { loadGuide } from './guide-loader.ts'
@@ -58,7 +59,8 @@ function clear(flag: number, matches = true): PersistentGate {
 
 export function generatePlanner(guide = loadGuide()): PlannerData {
   const { graph } = generateGraph(guide)
-  return { ...graph, ...deriveSavePoints(graph) }
+  const compiled = { ...graph, transfers: historySets(graph).schoolTransfers() }
+  return { ...compiled, ...deriveSavePoints(compiled) }
 }
 
 export function generateGraph(guide = loadGuide()) {
@@ -544,6 +546,9 @@ function deriveSavePoints(graph: PlannerGraph) {
   }
   const savePoints = [...points.values()]
   const sets = historySets(graph)
+  // Only strict resume queries have an unknown answer. Keep it out of the
+  // concrete history domains used to minimize the displayed prerequisites.
+  const saves = historySets(graph, true)
   for (const point of savePoints) {
     if (point.section === 'after-story') continue
     for (const arm of point.arms) for (const [id, path] of Object.entries(arm.paths)) {
@@ -556,6 +561,8 @@ function deriveSavePoints(graph: PlannerGraph) {
         for (const gate of route) if (gate.kind === 'history') checked.add(gate.key)
       }
       const { success, possible, witness } = sets.analyze(point.menu, arm.choice, id, progress)
+      const strict = saves.analyze(point.menu, arm.choice, id, progress)
+      path.prefix = saves.prefix(point.menu, strict.success)
       const { picked, invert, and } = sets
       // A choice common to every successful run matters only if some run
       // can reach this very menu without it. Keep implied answers solely
@@ -629,158 +636,39 @@ function deriveSavePoints(graph: PlannerGraph) {
       arm.paths = Object.fromEntries(arm.targets.map(id => [id, arm.paths[id]]))
     }
   }
-  return { savePoints, saveRequirements, saveDates }
+  return { savePoints, saveRequirements, saveDates, saveDiagram: saves.entries }
 }
 
 // A reduced decision diagram represents sets of run histories. Each question
 // has one branch per answer plus the unset branch. Sharing equal suffixes
 // keeps independent menus from multiplying the number of runs.
-export function historySets(graph: PlannerGraph) {
-  const domains = new Map<string, Value[]>()
-  for (const node of graph.nodes) {
-    if (node.menu && graph.questions[node.id]) domains.set(node.id, [null, ...graph.questions[node.id]])
-    if (node.seen) domains.set(node.id, [null, node.id])
-  }
-  for (const flag of Object.keys(graph.clears)) domains.set(plannerClearKey(Number(flag)), [null, 'yes'])
-  domains.set('orbs', Array.from({ length: MAX_ORBS + 1 }, (_, n) => String(n)))
-  function register(g: Gate) {
-    if (g.kind === 'progress' && g.requirement.kind === 'event') domains.set(g.requirement.key, [null, 'yes'])
-  }
-  for (const node of graph.nodes) {
-    node.gates?.forEach(register)
-    for (const edge of node.edges) edge.gates?.forEach(register)
-  }
-  for (const target of graph.targets) target.routes?.flat().forEach(register)
-  const rank = new Map([...domains.keys()].reverse().map((key, i) => [key, i]))
-  const table: { key: string; children: number[] }[] = []
-  const ids = new Map<string, number>()
-  const memo = new Map<string, number>()
-  // Terminals 0 and 1 mean no histories and all histories respectively.
-  function branch(key: string, children: number[]) {
-    if (children.every(c => c === children[0])) return children[0]
-    const signature = key + ':' + children.join(',')
-    let id = ids.get(signature)
-    if (id === undefined) {
-      id = table.push({ key, children }) + 1
-      ids.set(signature, id)
-    }
-    return id
-  }
-  function combine(a: number, b: number, union: boolean): number {
-    if (a === b) return a
-    if (a > b) return combine(b, a, union)
-    if (a === 0) return union ? b : 0
-    if (a === 1) return union ? 1 : b
-    const signature = a + (union ? '+' : '*') + b
-    const cached = memo.get(signature)
-    if (cached !== undefined) return cached
-    const x = table[a - 2], y = table[b - 2]
-    const key = rank.get(x.key)! < rank.get(y.key)! ? x.key : y.key
-    const result = branch(key, domains.get(key)!.map((_, i) =>
-      combine(x.key === key ? x.children[i] : a, y.key === key ? y.children[i] : b, union)))
-    memo.set(signature, result)
-    return result
-  }
-  const and = (a: number, b: number) => combine(a, b, false)
-  const or = (a: number, b: number) => combine(a, b, true)
-  function invert(id: number): number {
-    if (id < 2) return 1 - id
-    const cached = memo.get('!' + id)
-    if (cached !== undefined) return cached
-    const { key, children } = table[id - 2]
-    const result = branch(key, children.map(invert))
-    memo.set('!' + id, result)
-    return result
-  }
-  const equals = (key: string, value: Value) => branch(key, domains.get(key)!.map(v => Number(v === value)))
-  const nodes = new Map(graph.nodes.map(n => [n.id, n]))
-  const picked = (id: string) => equals(...nodes.get(id)!.pick!)
-  function gate(g: Gate) {
-    const { key, accepts } = guard(g)
-    return branch(key, domains.get(key)!.map(v => Number(accepts.includes(v))))
-  }
-  const compiled = new Map<Gate[], number>()
-  function guards(gates?: Gate[]) {
-    if (!gates) return 1
-    if (!compiled.has(gates)) compiled.set(gates, gates.map(gate).reduce(and, 1))
-    return compiled.get(gates)!
-  }
-  // Substitute the value written by a node into its continuation.
-  function before(id: number, key: string, value: Value, counts?: number[]): number {
-    if (id < 2) return id
-    const node = table[id - 2]
-    if (rank.get(node.key)! > rank.get(key)!) return id
-    if (node.key === key) return counts
-      ? branch(key, node.children.map((_, i) => node.children[counts[i]]))
-      : node.children[domains.get(key)!.indexOf(value)]
-    const signature = id + ':' + key + ':' + value + ':' + counts
-    const cached = memo.get(signature)
-    if (cached !== undefined) return cached
-    const result = branch(node.key, node.children.map(c => before(c, key, value, counts)))
-    memo.set(signature, result)
-    return result
-  }
+export function historySets(graph: PlannerGraph, forSaves = false) {
   const planner = createPathPlanner(graph)
-  // A bypass can only supply the unset value at a join if its predecessor
-  // cannot have written that key. Eliminate those variables at the join.
-  const keys = [...domains.keys()]
-  const parents = new Map<string, { from: string; edge: PlannerEdge; unset: string[] }[]>()
-  for (const n of graph.nodes) for (const edge of n.edges) {
-    if (edge.unresolved) continue
-    if (!parents.has(edge.to)) parents.set(edge.to, [])
-    const unset = keys.filter(key => planner.canHaveHistory(key, edge.to) && !planner.canHaveHistory(key, n.id))
-    parents.get(edge.to)!.push({ from: n.id, edge, unset })
+  const { table, domains, keys, branch, nodes, equals, invert, before, contains, matches, guards, backward, and, or } =
+    historyDiagram(graph, forSaves)
+  const picked = (id: string) => equals(...nodes.get(id)!.pick!)
+  const entries: typeof table = []
+  const saved = new Map<number, number>()
+  function exportSet(id: number): number {
+    if (id < 2) return id
+    if (saved.has(id)) return saved.get(id)!
+    const { key, children } = table[id - 2]
+    const result = entries.push({ key, children: children.map(exportSet) }) + 1
+    saved.set(id, result)
+    return result
   }
-  // Least fixed point: a retry succeeds only if some finite continuation wins.
-  function backward(end: string, condition: number, stop?: string, fromRoot = false) {
-    const wins = new Map<string, number>()
-    const visited = new Set<string>()
-    const order: string[] = []
-    function visit(id: string) {
-      if (id === stop || visited.has(id)) return
-      visited.add(id)
-      for (const { from } of parents.get(id) ?? []) visit(from)
-      order.push(id)
+  // A mandatory date with no writes of its own is a safe cut. Store
+  // the exact winning suffix there so a short history only needs a short
+  // backward pass, even when the requested save is many days later.
+  const dates = graph.nodes.filter(n => n.date && !n.gates && !n.pick && !n.seen && !n.award)
+  const cuts = new Map<string, string[]>()
+  function prefix(menu: string, success: number) {
+    if (!cuts.has(menu)) {
+      cuts.set(menu, dates.filter(n => planner.dominates(graph.roots.school, n.id, menu)).map(n => n.id))
     }
-    visit(end)
-    const queue = new Set(order.reverse())
-    function add(id: string, value: number) {
-      const node = nodes.get(id)!
-      for (const op of [...updates(node)].reverse()) {
-        value = before(value, op.key, op.value)
-        if (op.kind === 'award') {
-          const fresh = before(value, 'orbs', null, op.counts)
-          if (fresh !== value) value = or(and(equals(op.key, null), fresh), and(equals(op.key, 'yes'), value))
-        }
-      }
-      const old = wins.get(id) ?? 0
-      const next = or(old, and(guards(node.gates), value))
-      if (next === old) return
-      wins.set(id, next)
-      if (id !== stop) queue.add(id)
-    }
-    add(end, condition)
-    for (const id of queue) {
-      queue.delete(id)
-      if (!wins.has(id)) continue
-      for (const { from, edge, unset } of parents.get(id) ?? []) {
-        if (from === end) continue
-        let value = and(guards(edge.gates), wins.get(id)!)
-        if (fromRoot) for (const key of unset) value = before(value, key, null)
-        add(from, value)
-      }
-    }
-    return wins
-  }
-  function contains(set: number, read: (key: string) => Value) {
-    while (set >= 2) {
-      const { key, children } = table[set - 2]
-      set = children[domains.get(key)!.indexOf(read(key))]
-    }
-    return set === 1
-  }
-  function matches(set: number, progress: string[], current: Record<string, Value> = {}) {
-    return contains(set, key => key === 'orbs' ? String(countOrbs(progress)) : progress.includes(key) ? 'yes' : current[key] ?? null)
+    const wins = backward(menu, success, undefined, true)
+    return [...cuts.get(menu)!, menu].map((id): [string, number] =>
+      [id, exportSet(id === menu ? success : wins.get(id) ?? 0)])
   }
   const reach = new Map<string, number>()
   function analyze(menu: string, choice: string, target: string, progress: string[], school: Record<string, Value> = {}) {
@@ -858,5 +746,45 @@ export function historySets(graph: PlannerGraph) {
     }
     return reachable(graph.clears[1], transfer(set))
   }
-  return { reachable, equals, analyze, picked, invert, and, or, backward, matches, guards, depends }
+  // Keep a copy of each transferred answer while substituting writes
+  // backwards. This projects complete School Life runs onto exactly the
+  // questions After Story can ask, preserving correlations between answers.
+  function schoolTransfers() {
+    const keys = new Set<string>()
+    function collect(g: Gate) {
+      if (g.kind === 'history' && g.school) keys.add(g.key)
+    }
+    for (const node of graph.nodes) {
+      node.gates?.forEach(collect)
+      for (const edge of node.edges) edge.gates?.forEach(collect)
+    }
+    for (const target of graph.targets) target.routes?.flat().forEach(collect)
+    let condition = 1
+    for (const key of keys) {
+      const values = domains.get(key)!
+      domains.set('@' + key, values)
+      condition = and(condition, branch(key, values.map(value => equals('@' + key, value))))
+    }
+    const root = backward(graph.clears[1], condition, undefined, true).get(graph.roots.school) ?? 0
+    const runs: HistoryGate[][] = []
+    function visit(id: number, gates: HistoryGate[]) {
+      if (id === 0) return
+      if (id === 1) {
+        // A reduced branch can omit an unconstrained key. Keep its domain
+        // so an invalid answer or empty intersection still has no witness.
+        runs.push([...keys].map(key => gates.find(g => g.key === key) ??
+          { kind: 'history', key, accepts: domains.get(key)! }))
+        return
+      }
+      const { key, children } = table[id - 2]
+      if (!key.startsWith('@')) return visit(children[0], gates)
+      for (const child of new Set(children)) {
+        const accepts = domains.get(key)!.filter((_, i) => children[i] === child)
+        visit(child, [...gates, { kind: 'history', key: key.slice(1), accepts }])
+      }
+    }
+    visit(root, [])
+    return { keys: [...keys], runs }
+  }
+  return { entries, prefix, schoolTransfers, reachable, equals, analyze, picked, invert, and, or, backward, matches, guards, depends }
 }

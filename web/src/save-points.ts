@@ -85,7 +85,7 @@ export function activeSavePoints(
         const required = data.saveRequirements[id] ?? []
         const resume = after || hasHistory || at >= 0
           ? planner.saveArm(id, after ? state : [...current, ...required.flatMap(g =>
-            g.kind === 'clear' && g.matches ? [plannerClearKey(g.flag)] : [])], choice, recorded, at >= 0 ? history : { school })
+            g.kind === 'clear' && g.matches ? [plannerClearKey(g.flag)] : [])], choice, recorded, at >= 0 ? history : { school }, path.prefix)
           : undefined
         if (resume?.status === 'unavailable' || resume?.status === 'collected') continue
         const needs = after ? resume!.missing.filter(g => g.kind !== 'history').map(requirementLabel) : missingFor(id)
