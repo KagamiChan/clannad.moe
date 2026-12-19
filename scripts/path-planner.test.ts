@@ -4,7 +4,7 @@ import { maskNodeTitle } from '../web/src/ending-meta.ts'
 import assert from 'node:assert/strict'
 import { globSync, readFileSync } from 'node:fs'
 import { test } from 'node:test'
-import { generatePlanner } from './generate-planner.ts'
+import { generatePlanner, historySets } from './generate-planner.ts'
 import { syntheticGlobal, syntheticSlot } from './save-fixture.ts'
 import { createPathPlanner, isKeyChoice, type RunHistory } from '../web/src/path-planner.ts'
 import type { Gate, PersistentGate } from '../web/src/planner-types.ts'
@@ -152,7 +152,8 @@ test('cross-route saves retain dated entry choices and separate event requiremen
   // Skipping the cafeteria is valid, but the opposite answer still excludes this split.
   assert.ok(!destination('apr23_1100', 'gunfight').prior.some(item => item.endsWith('apr21_0060')))
   assert.ok(saveHints({ current: { apr21_0050: null } }).has('apr23_1100'))
-  prior('apr24_0820', 'kappei', 'apr21_0200', 'apr22_0610', 'apr22_0870')
+  prior('apr24_0820', 'kappei', 'apr21_0200', 'apr22_0870')
+  assert.ok(!destination('apr24_0820', 'kappei').prior.some(item => item.endsWith('apr22_0610')))
 })
 
 test('resume history can bypass the lunch scene while preserving the Kotomi result', () => {
@@ -237,7 +238,7 @@ test('Botan save lists critical choices in play order and highlights the later Y
   const arm = saveHints().get('apr22_0600')!.arms.find(a => a.choice === 'apr22_0610')!
   const dest = arm.destinations.find(d => d.label === 'kappei')!
   assert.deepEqual(dest.prior, [
-    'apr16_0010 apr16_0430', 'apr20_0010 apr20_0160', 'apr20_0010 apr20_0200', 'apr20_0010 apr20_0220',
+    'apr18_0010 apr18_0590', 'apr20_0010 apr20_0160', 'apr20_0010 apr20_0200', 'apr20_0010 apr20_0220',
     'apr21_0010 apr21_0100', 'apr21_0010 apr21_0120', 'apr21_0010 apr21_0200',
   ])
   assert.deepEqual(dest.outcome, ['apr20_0010 apr20_0220'])
@@ -963,6 +964,90 @@ function planWithPrerequisites(id: string) {
   const { progress, school } = prerequisites(id)
   return planner.plan(id, progress, { school })
 }
+
+test('skipped introductions and unanswered resume gates do not imply losing choices', () => {
+  const tomoyo = planner.plan('tomoyo_0950', [])
+  const intro = tomoyo.choices.find(step => step.menu === 'apr15_0260')!
+  assert.ok(!isKeyChoice(intro))
+  assert.ok(intro.free.includes('apr15_0280'))
+  const alternate = createPathPlanner({ ...data, nodes: data.nodes.map(node =>
+    node.id === intro.menu ? { ...node, edges: node.edges.filter(e => e.to !== intro.choice) } : node) })
+  const skipped = alternate.plan('tomoyo_0950', [])
+  assert.equal(skipped.path.at(-1), 'tomoyo_0950')
+  assert.ok(!skipped.path.includes('apr16_0410'))
+  const resumed = planner.plan('yukine_0620', [], { start: 'yukine_0060' })
+  assert.ok(resumed.choices[0].unresolvedAlternatives)
+  assert.ok(!resumed.overlay!.traps.has('yukine_0070'))
+  for (const answer of ['apr15_0270', 'apr15_0280', null]) {
+    const plan = planner.plan('yukine_0620', [], { start: 'yukine_0060', current: { apr15_0260: answer } })
+    assert.ok(!plan.choices[0].traps.length)
+  }
+})
+
+test('every Avoid marker loses from the actual menu state, including composite goals', () => {
+  const sets = historySets(data)
+  const nodes = new Map(data.nodes.map(n => [n.id, n]))
+  for (const target of data.targets) {
+    const { progress, school } = prerequisites(target.id)
+    const current: Record<string, string> = planner.sectionOf(target.id) === 'after-story' ? { ...school } : {}
+    const plan = planWithPrerequisites(target.id)
+    const winning = sets.backward(target.id, target.routes?.map(sets.guards).reduce(sets.or, 0) ?? 1)
+    const steps = new Map(plan.choices.map(step => [step.menu, step]))
+    let state = progress
+    for (const id of plan.path) {
+      const node = nodes.get(id)!
+      if (node.pick) current[node.pick[0]] = node.pick[1]
+      if (node.seen) current[id] = id
+      if (node.award) state = setOrbCount([...state, plannerClearKey(node.award.flag)],
+        Math.min(MAX_ORBS, countOrbs(state) + node.award.orbs))
+      const step = steps.get(id)
+      if (!step) continue
+      const succeeds = (choice: string) => sets.matches(winning.get(choice) ?? 0, state, current)
+      assert.ok(succeeds(step.choice), target.id + ' via ' + step.choice)
+      for (const trap of step.traps) assert.ok(!succeeds(trap), target.id + ' via ' + trap)
+    }
+  }
+})
+
+test('save prerequisites exclude dominators and exactly cover successful histories for every arm', () => {
+  const { analyze, and, or, picked, invert } = historySets(data)
+  for (const point of data.savePoints) for (const arm of point.arms) for (const id of arm.targets) {
+    const path = arm.paths[id]
+    const context = point.menu + ' → ' + id
+    const { progress, school } = prerequisites(id)
+    const state = point.replay ? setOrbCount([...progress, plannerClearKey(43)], MAX_ORBS) : progress
+    const { success, possible } = analyze(point.menu, arm.choice, id, state, point.section === 'after-story' ? school : {})
+    assert.ok(possible(success), context)
+    function check(conditions: string[], examples: string[][]) {
+      for (const c of [...conditions, ...examples.flat()]) {
+        assert.ok(possible(invert(picked(c))), context + ' dominator ' + c)
+      }
+      for (const c of conditions) {
+        assert.ok(!possible(and(success, invert(picked(c)))), context + ' unnecessary ' + c)
+      }
+      let cover = 0
+      for (const example of examples.length ? examples : [[]]) {
+        const fixed = [...conditions, ...example].map(picked).reduce(and, 1)
+        assert.ok(possible(fixed), context + ' impossible example ' + example)
+        assert.ok(!possible(and(fixed, invert(success))), context + ' insufficient ' + example)
+        for (const c of example) {
+          const reduced = [...conditions, ...example.filter(x => x !== c)].map(picked).reduce(and, 1)
+          assert.ok(possible(and(reduced, invert(success))), context + ' redundant ' + c)
+        }
+        cover = or(cover, fixed)
+      }
+      assert.ok(!possible(and(success, invert(cover))), context + ' missed alternative')
+    }
+    check(path.prior, path.alternatives)
+    if (id === 'tomoyo_0950' && point.menu === 'apr16_0410') {
+      assert.throws(() => check([...path.prior, 'apr15_0270'], []), /dominator/)
+    }
+    if (point.menu === 'fujibayashi_0200') assert.throws(() => check(['fujibayashi_0040'], []), /dominator/)
+    if (id === 'nagisa_1690' && point.menu === 'nagisa_1630') {
+      assert.throws(() => check([], [['apr23_1110'], ['nagisa_1150']]), /insufficient/)
+    }
+  }
+})
 
 test('every ending, light and special event has a plan with its prerequisites', () => {
   assert.equal(data.targets.length, 48 + 14 + 14 + 2)

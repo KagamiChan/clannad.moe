@@ -135,9 +135,17 @@ export function createPathPlanner(data: PlannerGraph) {
     return search(targetId, progress, history, replay)
   }
 
+  // Save points only need feasibility and missing gates, not the cost of
+  // classifying every subsequent menu for a checklist and chart overlay.
+  function resume(target: string, progress: string[], history: RunHistory): Pick<Plan, 'status' | 'missing'> {
+    return search(target, progress, history, false, { feasibilityOnly: true })
+  }
+
   function search(
     targetId: string, progress: readonly string[], history: RunHistory, replay: boolean,
-    forbidden?: ReadonlySet<string>, resumeRoutes?: Gate[][],
+    { forbidden, resumeRoutes, feasibilityOnly }: {
+      forbidden?: ReadonlySet<string>; resumeRoutes?: Gate[][]; feasibilityOnly?: boolean
+    } = {},
   ): Plan {
     const target = forbidden ? undefined : targets.get(targetId)
     if (!forbidden && !target && !nodes.get(targetId)?.sideTarget) return blank('unavailable')
@@ -578,18 +586,12 @@ export function createPathPlanner(data: PlannerGraph) {
       checked: 0n, orbOptions: allCounts,
     }
     const solve = solver('strict')
+    const withHistory = solver('history')
     const first = solve(start, initial).result
-    if (forbidden) {
-      const witness = blank(first ? 'reachable' : 'unavailable')
-      witness.checks = []
-      for (let item = first; item; item = item.next) {
-        if (item.edge) for (const gate of branchHistory(item.edge)) witness.checks.push({ at: witness.path.length, gate })
-        witness.path.push(item.node.id)
-      }
-      return witness
-    }
+    if (forbidden) return blank(first ? 'reachable' : 'unavailable')
+    if (first && feasibilityOnly) return blank('reachable')
     if (!first) {
-      const candidate = solver('history')(start, initial).result ?? solver('all')(start, initial).result
+      const candidate = withHistory(start, initial).result ?? solver('all')(start, initial).result
       if (!candidate) return blank('unavailable')
       const blockers = [...new Map(candidate.missing.map(gate => [JSON.stringify(gate), gate])).values()]
       const allowed = candidate.allowed
@@ -691,6 +693,15 @@ export function createPathPlanner(data: PlannerGraph) {
         }
         const alternative = attempt.result
         if (!alternative) {
+          // A resume can lack an answer needed only on the other branch.
+          // Unknown history is not evidence that the branch loses.
+          if (!knownStart) {
+            const retry = withHistory(option.to, state, 12000)
+            if (retry.result || retry.limited) {
+              unresolvedAlternatives = true
+              continue
+            }
+          }
           traps.push(option.to)
           continue
         }
@@ -701,7 +712,28 @@ export function createPathPlanner(data: PlannerGraph) {
         for (let visit = next.next; visit && !suffix.has(visit.node.id); visit = visit.next) {
           if (visit.node.menu) bypassed.add(visit.node.id)
         }
-        if (alternative.node.routeEffects !== next.node.routeEffects) continue
+        if (alternative.node.routeEffects !== next.node.routeEffects) {
+          // Skipping an optional route introduction can remove whole menus.
+          // The same checklist still works if no new decisions are needed.
+          if (alternative.next?.node !== next.next?.node) continue
+          const planned = new Set<string>()
+          const checks = new Map<string, string>()
+          for (let v = next.next; v; v = v.next) {
+            if (v.node.pick) planned.add(v.node.id)
+            if (v.edge?.basis) checks.set(v.node.id, v.edge.to)
+          }
+          let compatible = true
+          for (let v = alternative.next; v; v = v.next) {
+            if (v.node.pick && !planned.delete(v.node.id)) compatible = false
+            if (v.edge?.basis && checks.get(v.node.id) !== v.edge.to) compatible = false
+          }
+          const exits = alternative.node.routeEffects?.split(',')
+          const skipped = [...planned].map(id => nodes.get(id)!.routeEffects).find(Boolean)?.split(',')
+          if (compatible && exits?.every(effect => effect.startsWith('exit:') && skipped?.includes(effect))) {
+            free.push(option.to)
+          }
+          continue
+        }
         for (let follow: Visit | undefined = alternative; follow; follow = follow.next) {
           if (follow !== alternative && follow.node.routeEffects) break
           const shared = continuation.get(follow.node.id)
@@ -754,7 +786,7 @@ export function createPathPlanner(data: PlannerGraph) {
   function canSkipHistory(gate: HistoryGate, start: string | undefined, progress: readonly string[]) {
     const end = gate.school ? data.clears[1] : start
     if (!end || dominates(sectionOf(end) === sectionOf(data.roots.after) ? data.roots.after : data.roots.school, gate.key, end)) return false
-    if (search(end, progress, {}, true, new Set([gate.key])).status === 'reachable') return true
+    if (search(end, progress, {}, true, { forbidden: new Set([gate.key]) }).status === 'reachable') return true
 
     // A result can follow a menu answer or an alternate history that bypasses
     // the whole scene. Test the same predicate at the merge only for menus
@@ -768,7 +800,7 @@ export function createPathPlanner(data: PlannerGraph) {
     const routes = nodes.get(parents[0])!.edges.flatMap(edge =>
       edge.to === end && edge.modeled && edge.basis === 'aggregate' && edge.gates ? [edge.gates] : [])
     return routes.some(route => route.some(g => g.kind === 'history' && g.key === gate.key)) &&
-      search(exit.to, progress, {}, true, new Set([gate.key]), routes).status === 'reachable'
+      search(exit.to, progress, {}, true, { forbidden: new Set([gate.key]), resumeRoutes: routes }).status === 'reachable'
   }
 
   // Keep the longest compatible prefix of the recorded run. Removing later
@@ -791,13 +823,5 @@ export function createPathPlanner(data: PlannerGraph) {
     if (!nodes.get(id)?.seen) return
     return reverse.get(id)?.find(parent => !nodes.get(parent)?.menu && nodes.get(parent)!.edges.length > 1)
   }
-  // Replay from the root so a different prefix can bypass a menu entirely.
-  function avoiding(target: string, progress: string[], choice: string, excluded: Set<string>) {
-    const [key, answer] = nodes.get(choice)!.pick!
-    const arm: HistoryGate = { kind: 'history', key, accepts: [answer] }
-    const routes = (targets.get(target)?.routes ?? [[]]).map(route => [...route, arm])
-    return search(target, progress, {}, false, excluded, routes)
-  }
-
-  return { plan, avoiding, canHaveHistory, observationParent, sectionOf, canSkipHistory, rewind, wishForFuko }
+  return { plan, resume, canHaveHistory, observationParent, sectionOf, canSkipHistory, rewind, wishForFuko }
 }

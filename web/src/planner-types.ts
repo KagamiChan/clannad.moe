@@ -70,8 +70,9 @@ export type SavePoint = {
 
 export type SavePath = {
   prior: string[]
+  // Each inner list is a conjunction in addition to prior. Any one list suffices.
   alternatives: string[][]
   outcome: string[]
-  critical: string[]
+  implied: string[]
   followUp: boolean
 }

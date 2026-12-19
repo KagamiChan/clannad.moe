@@ -73,8 +73,6 @@ export function activeSavePoints(
         return answer === undefined || g.accepts.includes(answer)
       }) !== false)
       if (!edges.length) continue
-      const visibility = edges.map(edge => (edge.gates ?? []).flatMap(g =>
-        g.kind === 'history' && !g.accepts.includes(null) && recorded[g.key] === undefined && g.accepts[0] ? [g.accepts[0]] : []))
       const grouped = new Map<string, RecoveryArm['destinations'][number]>()
       for (const id of targets) {
         if (!point.replay && completionKeys(id).some(key => progress.has(key))) continue
@@ -84,42 +82,37 @@ export function activeSavePoints(
         const path = paths[id]
         const existing = grouped.get(key)
         if (existing && !existing.missing.length) continue
-        if (path.critical.some(option => answer(option) !== undefined && answer(option) !== option)) continue
-        const alternatives = path.alternatives.filter(group => !group.some(c => answer(c) === c))
+        const compatible = (c: string) => answer(c) === undefined || answer(c) === c
+        if (!path.implied.every(compatible) || !path.prior.every(compatible)) continue
+        const alternatives = path.alternatives.filter(group => group.every(compatible))
           .map(group => group.filter(c => answer(c) === undefined))
-        if (alternatives.some(group => !group.length)) continue
+        if (path.alternatives.length && !alternatives.length) continue
         // The generated path already witnesses an unrecorded school run.
         // Supply its fixed clear gates when testing a partial history.
         const required = data.saveRequirements[id] ?? []
         const resume = after || hasHistory
-          ? planner.plan(id, after ? state : [...current, ...required.flatMap(g =>
+          ? planner.resume(id, after ? state : [...current, ...required.flatMap(g =>
             g.kind === 'clear' && g.matches ? [plannerClearKey(g.flag)] : [])], { start: choice, current: recorded, school })
           : undefined
         if (resume?.status === 'unavailable' || resume?.status === 'collected') continue
         const needs = after ? resume!.missing.filter(g => g.kind !== 'history').map(requirementLabel) : missingFor(id)
-        const prior = new Set<string>()
-        const visible = visibility.find(options => !options.length) ??
-          visibility.find(options => options.every(option => path.prior.includes(option))) ?? visibility[0]
-        for (const option of visible) prior.add(option)
-        for (const option of path.prior) {
-          if (answer(option) !== undefined || visibility.some(options => options.includes(option))) continue
-          // A different recorded answer may already satisfy a parallel guard.
-          if (resume && !path.critical.includes(option) &&
-              !resume.missing.some(g => g.kind === 'history' && g.accepts.includes(option))) continue
-          prior.add(option)
-        }
-        for (const gate of resume?.missing ?? []) {
-          if (gate.kind !== 'history' || gate.accepts.includes(null)) continue
-          const option = gate.accepts[0]
-          if (option && nodes.get(option)?.pick && (gate.school || path.prior.some(c => answer(c) !== undefined && answer(c) !== c))) {
-            prior.add(option)
-          }
-        }
         if (existing && existing.missing.length <= needs.length) continue
         const dated = (option: string) => [data.saveDates[option], option].filter(Boolean).map(id => title(id)).join(' ')
-        for (const group of path.alternatives) for (const c of group) prior.delete(c)
-        const groups = alternatives.map(group => group.map(dated).join(' / '))
-        const ordered = [...new Set([...path.prior.filter(id => prior.has(id)), ...prior])]
+        const ordered = path.prior.filter(c => answer(c) === undefined)
+        for (const gate of resume?.missing ?? []) {
+          if (gate.kind !== 'history' || !gate.school || gate.accepts.includes(null)) continue
+          const option = gate.accepts[0]
+          if (option && nodes.get(option)?.pick) ordered.push(option)
+        }
+        // Keep conjunctions together. For large covers show one compatible
+        // example, as expanding every combination would obscure the decision.
+        const groups: string[] = []
+        if (alternatives.length && !alternatives.some(group => !group.length)) {
+          if (point.scope === 'cross-route' && !alternatives.flat().every(c => path.outcome.includes(c))) {
+            ordered.push(...alternatives[0])
+            ordered.sort((a, b) => data.nodes.indexOf(nodes.get(a)!) - data.nodes.indexOf(nodes.get(b)!))
+          } else groups.push(alternatives.map(group => group.map(dated).join(' + ')).join(' / '))
+        }
         grouped.set(key, {
           id, section, label: title(id, route), missing: needs, followUp: path.followUp,
           prior: [...new Set([...ordered.map(dated), ...groups])],
