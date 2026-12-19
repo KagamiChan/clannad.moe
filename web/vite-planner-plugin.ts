@@ -10,6 +10,9 @@ const resolvedId = '\0' + id
 const dataRoot = fileURLToPath(new URL('../data/', import.meta.url))
 
 export function guidePlannerData(): Plugin {
+  let plannerPayload: string | undefined
+  let skipPayload: string | undefined
+
   return {
     name: 'guide-planner-data',
     resolveId(source) {
@@ -17,15 +20,18 @@ export function guidePlannerData(): Plugin {
     },
     load(source) {
       if (source === '\0' + skips) {
+        if (skipPayload) return skipPayload
         const { graph, source: sections } = generateGraph()
         const causes = JSON.parse(readFileSync(dataRoot + 'skip-causes.json', 'utf8'))
         const { paths } = checkSkipCauses(causes, sections, graph, (ok, message) => {
           if (!ok) throw Error(message)
         })
-        return 'export default ' + JSON.stringify(paths)
+        skipPayload = 'export default ' + JSON.stringify(paths)
+        return skipPayload
       }
       if (source === resolvedId) {
-        return 'export default JSON.parse(' + JSON.stringify(JSON.stringify(generatePlanner())) + ')'
+        plannerPayload ??= 'export default JSON.parse(' + JSON.stringify(JSON.stringify(generatePlanner())) + ')'
+        return plannerPayload
       }
     },
     configureServer(server) {
@@ -34,6 +40,8 @@ export function guidePlannerData(): Plugin {
         if (!['add', 'change', 'unlink'].includes(event) || !file.startsWith(dataRoot)) return
         const relative = file.slice(dataRoot.length).split('\\').join('/')
         if (!/^(?:manifest\.json|menus\.json|skip-causes\.json|sections\/.+\.json|locales\/en\/node-index\.json)$/.test(relative)) return
+        plannerPayload = undefined
+        skipPayload = undefined
         for (const environment of Object.values(server.environments)) {
           for (const key of [resolvedId, '\0' + skips]) {
             const module = environment.moduleGraph.getModuleById(key)

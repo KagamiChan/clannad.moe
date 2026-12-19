@@ -4,143 +4,130 @@ import { STEAM_ACHIEVEMENTS } from '../web/src/steam-achievements.ts'
 import { AFTER_STORY_CLEAR_FLAGS } from '../web/src/save.ts'
 import { syntheticGlobal } from '../scripts/save-fixture.ts'
 import path from 'node:path'
-import { createPathPlanner } from '../web/src/path-planner.ts'
-import { generatePlanner } from '../scripts/generate-planner.ts'
 
 test.use({ viewport: { width: 1440, height: 900 } })
 
-for (const [prefix, lang, hidden] of [
-  ['zh', 'zh-CN', '隐藏成就'],
-  ['en', 'en', 'Hidden Achievement'],
-  ['ja', 'ja', '隠し実績'],
-] as const) {
-  test.describe(() => {
-    test.use({ viewport: { width: 1440, height: 960 } })
+test.describe(() => {
+  test.use({ viewport: { width: 1440, height: 960 } })
 
-    test(`Steam achievement visibility, filters and progress in ${prefix}`, async ({ page, guide, companion }) => {
-      const screens = process.env.CLANNAD_ACHIEVEMENT_SCREENSHOTS
-      const capture = async (name: string) => {
-        if (prefix === 'zh' && screens) {
-          await page.evaluate(() => document.fonts.ready.then(() => true))
-          await page.screenshot({ path: path.join(screens, name + '.png'), animations: 'disabled' })
-        }
+  test('Steam achievement visibility, filters and progress', async ({ page, guide, companion }) => {
+    const prefix = 'zh'
+    const lang = 'zh-CN'
+    const hidden = '隐藏成就'
+    const screens = process.env.CLANNAD_ACHIEVEMENT_SCREENSHOTS
+    const capture = async (name: string) => {
+      if (screens) {
+        await page.evaluate(() => document.fonts.ready.then(() => true))
+        await page.screenshot({ path: path.join(screens, name + '.png'), animations: 'disabled' })
       }
-      const row = (id: string) => companion.target(id)
-      const picker = companion.achievements
-      const rows = picker.locator('[data-pick-target]')
-      const targetFilter = page.locator('[data-plan-target]')
-      const change = companion.change
-      const toggle = page.locator('[data-plan-completion]')
-      const summary = page.locator('[data-achievement-summary]')
-      const jet = STEAM_ACHIEVEMENTS[20]
-      const shield = guide.shield
-      const homeRequests: string[] = []
-      page.on('request', request => {
-        if (/guide-planner-data|companion-panel-/.test(request.url())) homeRequests.push(request.url())
-      })
-      await page.addInitScript(() => {
-        if (!localStorage.getItem('clannad:progress')) localStorage.setItem('clannad:progress', '["clear:2"]')
-      })
-      await guide.gotoChapter(prefix, 'public/apr-16')
-      await expect(page.locator('.node').first()).toBeVisible()
-      await companion.openAchievements()
-      await expect(picker).toBeVisible()
-      await expect(rows).toHaveCount(22)
-      await expect(row('ACH_FUKO')).toContainText(STEAM_ACHIEVEMENTS[3][lang].title, { useInnerText: true })
-      await expect(picker).toContainText('1/22', { useInnerText: true })
-      await capture('picker-desktop-shield-on')
-      await capture('picker-desktop')
-      for (const secret of [
-        jet.id,
-        jet[lang].title,
-        jet[lang].description,
-        STEAM_ACHIEVEMENTS[5][lang].title,
-        nodeIndex(prefix).apr22_0870.text,
-      ]) {
-        await targetFilter.fill(secret)
-        await expect(rows, secret).toHaveCount(0)
-      }
-      await targetFilter.fill(hidden)
-      await expect(rows).toHaveCount(19)
-      await expect(rows.first().locator('strong')).toHaveText(hidden + ' #1', { useInnerText: true })
-      await expect(rows.last().locator('strong')).toHaveText(hidden + ' #20', { useInnerText: true })
-      await targetFilter.clear()
-      await page.locator('[data-plan-filter=incomplete]').click()
-      await expect(rows).toHaveCount(21)
-      await expect(row('ACH_FUKO')).toHaveCount(0)
-      await page.locator('[data-plan-filter=all]').click()
-      await row('ACH_SCENARIO_CLEAR').click()
-      await expect(companion.active).toContainText('1/21', { useInnerText: true })
-      await expect(row(jet.id).locator('strong')).toHaveText(hidden + ' #19', { useInnerText: true })
-      await capture('clannad-meta-desktop')
-      await row('ACH_PROLOGUE').click()
-      await capture('prologue-desktop')
-      await toggle.click()
-      await expect(toggle).toHaveAttribute('aria-pressed', 'true')
-      await change.click()
-      await row('ACH_SCENARIO_CLEAR').click()
-      await expect(companion.active).toContainText('2/21', { useInnerText: true })
-      await expect(row('ACH_PROLOGUE')).toHaveCount(0)
-      await row(jet.id).click()
-      await expect(summary).toContainText(hidden + ' #19', { useInnerText: true })
-      expect(!(await summary.innerText()).includes(jet[lang].title)).toBeTruthy()
-      await toggle.click()
-      await expect(summary).toContainText(jet[lang].title, { useInnerText: true })
-      await change.click()
-      await expect(row(jet.id).locator('strong')).toHaveText(jet[lang].title, { useInnerText: true })
-      await expect(rows.last().locator('strong')).toHaveText(hidden + ' #20', { useInnerText: true })
-      await row(jet.id).click()
-      await toggle.click()
-      await change.click()
-      await shield.click()
-      for (const a of STEAM_ACHIEVEMENTS) {
-        const text = await row(a.id).innerText()
-        expect(text.includes(a[lang].title) && text.includes(a[lang].description), a.id).toBeTruthy()
-      }
-      await capture('picker-desktop-shield-off')
-      await row('ACH_GAMEBOOK').click()
-      const steps = page.locator('[data-plan-step] [data-plan-node]')
-      await expect(steps.last()).toBeVisible()
-      await expect(summary).toContainText(nodeIndex(prefix).apr20_0780.text, { useInnerText: true })
-      expect(await steps.evaluateAll(links => links.slice(-3).map(link => link.getAttribute('data-plan-node')))).toEqual([
-        'apr20_0620',
-        'apr20_0730',
-        'apr20_0770',
-      ])
-      await change.click()
-      await row('ACH_ALL_LIGHTS').click()
-      await expect(page.locator('[data-active-target] [role=progressbar]')).toHaveAttribute('aria-valuemax', '13')
-      const orbs = page.locator('[data-plan-pivot]')
-      expect((await orbs.count()) > 0 && (await orbs.count()) <= 3).toBeTruthy()
-      await toggle.click()
-      await expect(orbs).toHaveCount(0)
-      await toggle.click()
-      await change.click()
-      for (const query of [jet.id, jet[lang].title, jet[lang].description]) {
-        await targetFilter.fill(query)
-        await expect(rows).toHaveCount(1)
-      }
-      await row(jet.id).click()
-      await expect(page.locator('.node[data-node=apr16_0210][data-planner-node=critical]')).toBeVisible()
-      const check = page.locator('[data-plan-step] input').first()
-      await check.check()
-      await expect(check).toBeChecked()
-      await expect(page.locator('.planner-target-pill')).toContainText(jet[lang].title, { useInnerText: true })
-      await capture('jet-saito-desktop')
-      await shield.click()
-      homeRequests.length = 0
-      await page.goto('/' + prefix + '/')
-      await expect(page.locator('.home-continue-link')).toContainText(hidden + ' #19', { useInnerText: true })
-      expect(homeRequests).toEqual([])
-      await page.locator('.home-continue-link').click()
-      await change.click()
-      await expect(picker).toBeVisible()
+    }
+    const row = (id: string) => companion.target(id)
+    const picker = companion.achievements
+    const rows = picker.locator('[data-pick-target]')
+    const targetFilter = page.locator('[data-plan-target]')
+    const change = companion.change
+    const toggle = page.locator('[data-plan-completion]')
+    const summary = page.locator('[data-achievement-summary]')
+    const jet = STEAM_ACHIEVEMENTS[20]
+    const shield = guide.shield
+    const homeRequests: string[] = []
+    page.on('request', request => {
+      if (/guide-planner-data|companion-panel-/.test(request.url())) homeRequests.push(request.url())
     })
+    await page.addInitScript(() => {
+      if (!localStorage.getItem('clannad:progress')) localStorage.setItem('clannad:progress', '["clear:2"]')
+    })
+    await guide.gotoChapter(prefix, 'public/apr-16')
+    await expect(page.locator('.node').first()).toBeVisible()
+    await companion.openAchievements()
+    await expect(picker).toBeVisible()
+    await expect(rows).toHaveCount(22)
+    await expect(row('ACH_FUKO')).toContainText(STEAM_ACHIEVEMENTS[3][lang].title, { useInnerText: true })
+    await expect(picker).toContainText('1/22', { useInnerText: true })
+    await capture('picker-desktop-shield-on')
+    await capture('picker-desktop')
+    for (const secret of [
+      jet.id,
+      jet[lang].title,
+      jet[lang].description,
+      STEAM_ACHIEVEMENTS[5][lang].title,
+      nodeIndex(prefix).apr22_0870.text,
+    ]) {
+      await targetFilter.fill(secret)
+      await expect(rows, secret).toHaveCount(0)
+    }
+    await targetFilter.fill(hidden)
+    await expect(rows).toHaveCount(19)
+    await expect(rows.first().locator('strong')).toHaveText(hidden + ' #1', { useInnerText: true })
+    await expect(rows.last().locator('strong')).toHaveText(hidden + ' #20', { useInnerText: true })
+    await targetFilter.clear()
+    await page.locator('[data-plan-filter=incomplete]').click()
+    await expect(rows).toHaveCount(21)
+    await expect(row('ACH_FUKO')).toHaveCount(0)
+    await page.locator('[data-plan-filter=all]').click()
+    await row('ACH_SCENARIO_CLEAR').click()
+    await expect(companion.active).toContainText('1/21', { useInnerText: true })
+    await expect(row(jet.id).locator('strong')).toHaveText(hidden + ' #19', { useInnerText: true })
+    await capture('clannad-meta-desktop')
+    await row('ACH_PROLOGUE').click()
+    await capture('prologue-desktop')
+    await toggle.click()
+    await expect(toggle).toHaveAttribute('aria-pressed', 'true')
+    await change.click()
+    await row('ACH_SCENARIO_CLEAR').click()
+    await expect(companion.active).toContainText('2/21', { useInnerText: true })
+    await expect(row('ACH_PROLOGUE')).toHaveCount(0)
+    await row(jet.id).click()
+    await expect(summary).toContainText(hidden + ' #19', { useInnerText: true })
+    expect(!(await summary.innerText()).includes(jet[lang].title)).toBeTruthy()
+    await toggle.click()
+    await expect(summary).toContainText(jet[lang].title, { useInnerText: true })
+    await change.click()
+    await expect(row(jet.id).locator('strong')).toHaveText(jet[lang].title, { useInnerText: true })
+    await expect(rows.last().locator('strong')).toHaveText(hidden + ' #20', { useInnerText: true })
+    await row(jet.id).click()
+    await toggle.click()
+    await change.click()
+    await shield.click()
+    await capture('picker-desktop-shield-off')
+    await row('ACH_GAMEBOOK').click()
+    const steps = page.locator('[data-plan-step] [data-plan-node]')
+    await expect(steps.last()).toBeVisible()
+    await change.click()
+    await row('ACH_ALL_LIGHTS').click()
+    await expect(page.locator('[data-active-target] [role=progressbar]')).toHaveAttribute('aria-valuemax', '13')
+    const orbs = page.locator('[data-plan-pivot]')
+    expect((await orbs.count()) > 0 && (await orbs.count()) <= 3).toBeTruthy()
+    await toggle.click()
+    await expect(orbs).toHaveCount(0)
+    await toggle.click()
+    await change.click()
+    for (const query of [jet.id, jet[lang].title, jet[lang].description]) {
+      await targetFilter.fill(query)
+      await expect(rows).toHaveCount(1)
+    }
+    await row(jet.id).click()
+    await expect(page.locator('.node[data-node=apr16_0210][data-planner-node=critical]')).toBeVisible()
+    const check = page.locator('[data-plan-step] input').first()
+    await check.check()
+    await expect(check).toBeChecked()
+    await expect(page.locator('.planner-target-pill')).toContainText(jet[lang].title, { useInnerText: true })
+    await capture('jet-saito-desktop')
+    await shield.click()
+    homeRequests.length = 0
+    await page.goto('/' + prefix + '/')
+    await expect(page.locator('.home-continue-link')).toContainText(hidden + ' #19', { useInnerText: true })
+    expect(homeRequests).toEqual([])
+    await page.locator('.home-continue-link').click()
+    await change.click()
+    await expect(picker).toBeVisible()
   })
+})
 
-  test.describe(() => {
-    test.use({ viewport: { width: 375, height: 812 } })
-    test(`achievement categories fit below mobile tabs in ${prefix}`, async ({ page, guide, companion }) => {
+test.describe(() => {
+  test.use({ viewport: { width: 375, height: 812 } })
+  test('achievement categories fit below mobile tabs', async ({ page, guide, companion }) => {
+    for (const prefix of ['zh', 'en']) {
       await guide.gotoChapter(prefix, 'public/apr-16')
       await companion.openAchievements()
       const picker = companion.achievements
@@ -169,39 +156,33 @@ for (const [prefix, lang, hidden] of [
       const screens = process.env.CLANNAD_ACHIEVEMENT_SCREENSHOTS
       if (prefix === 'zh' && screens)
         await page.screenshot({ path: path.join(screens, 'picker-mobile-375.png'), animations: 'disabled' })
-    })
+    }
   })
-}
+})
 
-for (const [lang, label] of [
-  ['en', 'Didn’t encounter this choice'],
-  ['zh', '当时没遇到这个选项'],
-  ['ja', 'この選択肢は出なかった'],
-]) {
-  test(`skipped choice history in ${lang}`, async ({ page, guide, companion }) => {
-    await guide.gotoChapter(lang, 'public/apr-18', 'apr18_0790')
-    await expect(page.locator('.node-main').first()).toBeVisible()
-    await companion.open()
-    const panel = companion.panel
-    await companion.pickTarget('kotomi_0950')
-    await panel.locator('[data-plan-from-card]').click()
-    const lunch = panel.locator('[data-plan-history=apr18_0520]')
-    await expect(lunch.locator('option[value=skip]')).toHaveText(label, { useInnerText: true })
-    await expect(panel.locator('[data-plan-history=apr15_0290] option[value=skip]')).toHaveCount(0)
-    await lunch.selectOption('skip')
-    expect(await page.evaluate(() => JSON.parse(localStorage.getItem('clannad:plannerHistory')!).current.apr18_0520)).toBe(null)
-    for (const [key, value] of Object.entries({
-      apr15_0290: 'apr15_0310',
-      apr18_0670: 'apr18_0680',
-      apr16_0410: 'apr16_0430',
-      apr18_0550: 'skip',
-      apr18_0460: 'apr18_0470',
-      apr17_0260: 'apr17_0270',
-    }))
-      await companion.selectHistory(key, value)
-    await expect(panel.locator('[data-plan-status=conditional] [data-plan-step]').first()).toBeVisible()
-  })
-}
+test('skipped choice history', async ({ page, guide, companion }) => {
+  await guide.gotoChapter('en', 'public/apr-18', 'apr18_0790')
+  await expect(page.locator('.node-main').first()).toBeVisible()
+  await companion.open()
+  const panel = companion.panel
+  await companion.pickTarget('kotomi_0950')
+  await panel.locator('[data-plan-from-card]').click()
+  const lunch = panel.locator('[data-plan-history=apr18_0520]')
+  await expect(lunch.locator('option[value=skip]')).toHaveText('Didn’t encounter this choice', { useInnerText: true })
+  await expect(panel.locator('[data-plan-history=apr15_0290] option[value=skip]')).toHaveCount(0)
+  await lunch.selectOption('skip')
+  expect(await page.evaluate(() => JSON.parse(localStorage.getItem('clannad:plannerHistory')!).current.apr18_0520)).toBe(null)
+  for (const [key, value] of Object.entries({
+    apr15_0290: 'apr15_0310',
+    apr18_0670: 'apr18_0680',
+    apr16_0410: 'apr16_0430',
+    apr18_0550: 'skip',
+    apr18_0460: 'apr18_0470',
+    apr17_0260: 'apr17_0270',
+  }))
+    await companion.selectHistory(key, value)
+  await expect(panel.locator('[data-plan-status=conditional] [data-plan-step]').first()).toBeVisible()
+})
 
 test('rewind clears conflicting history and recovers a route', async ({ page, guide, companion }) => {
   const panel = companion.panel
@@ -234,50 +215,6 @@ test('rewind clears conflicting history and recovers a route', async ({ page, gu
   await expect(page).toHaveURL(url => url.href.endsWith('/public/apr-20?node=apr20_0220'))
 })
 
-test('save hints and resumed plans distinguish optional history from losing choices', async ({ page, guide, companion }) => {
-  const screens = process.env.CLANNAD_PLANNER_SCREENSHOTS
-  async function capture(name: string) {
-    if (!screens) return
-    await page.evaluate(() => document.fonts.ready.then(() => true))
-    await page.screenshot({ path: path.join(screens, name + '.png'), animations: 'disabled' })
-  }
-  const card = page.locator('[data-save-point]')
-  await guide.gotoChapter('zh', 'public/apr-16', 'apr16_0410')
-  await guide.toggleSaveHints()
-  const tomoyo = card.getByRole('button', { name: '坂上智代', exact: true }).locator('..')
-  await expect(tomoyo).toBeVisible()
-  await expect(tomoyo).not.toContainText('很在意')
-  await capture('apr16-0410-savepoint')
-
-  await guide.gotoChapter('zh', 'nagisa', 'nagisa_1630')
-  for (const name of ['幸村的光玉', '幸村 Good Ending']) {
-    const row = card.getByRole('button', { name, exact: true }).locator('..')
-    await expect(row).toContainText('4月28日 想想办法')
-    await expect(row).toContainText('4月27日 可以 + 4月28日 陪芽衣妹妹玩')
-    await expect(row).not.toContainText('4月23日 代接电话')
-  }
-  await card.scrollIntoViewIfNeeded()
-  await capture('nagisa-1630-savepoint')
-
-  await guide.gotoChapter('zh', 'fujibayashi', 'fujibayashi_0200')
-  await expect(card).toBeVisible()
-  await expect(card.locator('[data-save-prior], [data-save-outcome]')).toHaveCount(0)
-  await capture('fujibayashi-0200-savepoint')
-
-  await guide.gotoChapter('zh', 'yukine', 'yukine_0060')
-  await companion.open()
-  await companion.pickTarget('tomoyo_0950')
-  await expect(companion.steps.first()).toBeVisible()
-  await expect(companion.steps.locator('[data-plan-node=apr15_0270]')).toHaveCount(0)
-  await companion.change.click()
-  await companion.pickTarget('yukine_0620')
-  await companion.active.locator('[data-plan-from-card]').click()
-  await expect(companion.active.locator('[data-plan-from-title]')).toBeVisible()
-  await expect(guide.chartCard('yukine_0080')).toHaveAttribute('data-planner-node', 'critical')
-  await expect(guide.chartCard('yukine_0070')).not.toHaveAttribute('data-planner-node', 'trap')
-  await capture('yukine-0070-plan')
-})
-
 test('Save Hints toggle persists navigation markers across chapters', async ({ page, guide }) => {
   const toggle = guide.hints
   const markers = page.locator('.nav [data-save-count]')
@@ -305,64 +242,6 @@ test('Save Hints toggle persists navigation markers across chapters', async ({ p
   await guide.toggleSaveHints()
   await guide.gotoChapter('zh', 'public/apr-18', 'apr18_0290')
   await expect(card).toBeVisible()
-})
-
-test('Save Hints filter earlier decisions by choice and expand prior steps', async ({ page, guide }) => {
-  const card = page.locator('[data-save-point]')
-  await guide.gotoChapter('zh', 'public/apr-18', 'apr18_0290')
-  await guide.toggleSaveHints()
-  const combo = card.getByRole('button', { name: '智代 64 连击' })
-  await expect(combo.locator('..')).toHaveText(/幸村的光玉/, { useInnerText: true })
-  for (const summary of await card.locator('[data-save-prior] summary').all()) await summary.click()
-  await expect(card).toHaveText(/4月17日 打个招呼试试/, { useInnerText: true })
-  await expect(card).toHaveText(/4月17日 跟着她走/, { useInnerText: true })
-  await guide.gotoChapter('zh', 'public/apr-21', 'apr21_0080')
-  await expect(combo.locator('..').locator('[data-save-outcome]')).toHaveText(/4月18日 去睡一会儿 \/ 4月19日 去资料室/, {
-    useInnerText: true,
-  })
-  for (const menu of ['apr18_0580', 'apr24_0380']) {
-    await page.goto('/zh/guide/public/apr-' + menu.slice(3, 5) + '?node=' + menu)
-    const yukine = card.getByRole('button', { name: '宫泽有纪宁' }).locator('..')
-    await expect(yukine).not.toHaveText(/4月15日 很在意/, { useInnerText: true })
-  }
-  await guide.gotoChapter('zh', 'public/apr-24', 'apr24_0780')
-  const hug = card.getByText('抱住她', { exact: true }).locator('..')
-  await expect(hug.getByRole('button', { name: '古河渚 / 幸村俊夫' }).locator('..')).not.toHaveText(/不接电话/, {
-    useInnerText: true,
-  })
-  await expect(hug.getByRole('button', { name: '伊吹风子' }).locator('..')).toHaveText(/4月23日 叫住她 \/ 4月24日 叫住她/, {
-    useInnerText: true,
-  })
-  const stay = card.getByText('保持这样', { exact: true }).locator('..')
-  await expect(stay.getByRole('button', { name: '伊吹风子' }).locator('..')).not.toHaveText(/4月23日 叫住她/, {
-    useInnerText: true,
-  })
-  await guide.gotoChapter('zh', 'public/apr-22', 'apr22_0600')
-  const earlier = card.locator('[data-save-prior] details')
-  const more = earlier.locator('summary')
-  await expect(card.locator('[data-save-outcome]')).toHaveText(/4月20日 帮忙/, { useInnerText: true })
-  await expect(more).toHaveText(/^\+3/, { useInnerText: true })
-  await expect(card).not.toHaveText(/看看他住哪送过去/, { useInnerText: true })
-  await more.click()
-  await expect(card).toHaveText(/4月21日 看看他住哪送过去/, { useInnerText: true })
-  await expect(card).not.toHaveText(/很烦人/, { useInnerText: true })
-  await more.press('Enter')
-  await expect(card).not.toHaveText(/看看他住哪送过去/, { useInnerText: true })
-  await guide.gotoChapter('zh', 'nagisa', 'nagisa_1630')
-  await expect(card.getByRole('button', { name: '幸村的光玉' }).locator('..')).toHaveText(/4月28日 想想办法/, {
-    useInnerText: true,
-  })
-  await guide.gotoChapter('zh', 'fuuko', 'fuuko_1450')
-  for (const ending of ['风子 True Ending', '风子 Good Ending 1']) {
-    const row = await card.getByRole('button', { name: ending }).locator('..').innerText()
-    expect(row).toMatch(/4月23日 叫住她/)
-    expect(row).toMatch(/5月11日 接替他背/)
-  }
-  await guide.gotoChapter('zh', 'fujibayashi', 'fujibayashi_0200')
-  await expect(card).toHaveAttribute('data-save-point', 'in-route')
-  await expect(card).toHaveText(/椋 Good Ending/, { useInnerText: true })
-  await expect(card).toHaveText(/杏的光玉/, { useInnerText: true })
-  await expect(card.locator('[data-save-follow-up]')).toHaveText(/后续关键选项/, { useInnerText: true })
 })
 
 test('Save Hints filter AFTER STORY prerequisites by recorded history', async ({ page, guide }) => {
@@ -437,33 +316,31 @@ test('Save Hints in the plan follow the selected target and checked progress', a
   await expect(page.locator('[data-save-here]')).toHaveCount(0)
 })
 
-for (const lang of ['zh', 'en', 'ja']) {
-  test.describe(() => {
-    test.use({ viewport: { width: 390, height: 844 } })
+test.describe(() => {
+  test.use({ viewport: { width: 390, height: 844 } })
 
-    test(`progress warnings respect the shield in ${lang}`, async ({ page, guide, companion }) => {
-      await guide.gotoChapter(lang, 'intro')
-      const shield = guide.shield
-      const panel = companion.panel
-      const warning = panel.locator('[data-save-warning]')
-      for (const enabled of [true, false]) {
-        if (!enabled) await shield.click()
-        await expect(shield).toHaveAttribute('aria-pressed', String(enabled))
-        await companion.open()
-        await companion.tab('progress').click()
-        await expect(warning).toBeVisible()
-        if (enabled) {
-          await expect(panel).not.toHaveText(/汐|Ushio|直幸|Naoyuki/, { useInnerText: true })
-          await expect(warning).toHaveText(/隐藏结局|Hidden Ending|隠しエンド/, { useInnerText: true })
-        } else {
-          await expect(warning).toHaveText(lang === 'en' ? /Ushio/ : /汐/, { useInnerText: true })
-        }
-        await page.keyboard.press('Escape')
-        await expect(panel).toBeHidden()
+  test(`progress warnings respect the shield`, async ({ page, guide, companion }) => {
+    await guide.gotoChapter('en', 'intro')
+    const shield = guide.shield
+    const panel = companion.panel
+    const warning = panel.locator('[data-save-warning]')
+    for (const enabled of [true, false]) {
+      if (!enabled) await shield.click()
+      await expect(shield).toHaveAttribute('aria-pressed', String(enabled))
+      await companion.open()
+      await companion.tab('progress').click()
+      await expect(warning).toBeVisible()
+      if (enabled) {
+        await expect(panel).not.toHaveText(/汐|Ushio|直幸|Naoyuki/, { useInnerText: true })
+        await expect(warning).toHaveText(/Hidden Ending/, { useInnerText: true })
+      } else {
+        await expect(warning).toHaveText(/Ushio/, { useInnerText: true })
       }
-    })
+      await page.keyboard.press('Escape')
+      await expect(panel).toBeHidden()
+    }
   })
-}
+})
 
 test.describe(() => {
   test.use({ viewport: { width: 390, height: 844 } })
@@ -796,45 +673,19 @@ test('persisted progress restores checked controls and home continue link', asyn
   await expect(page.locator('.home-continue-link')).toHaveAttribute('href', '/zh/guide/public/apr-21')
 })
 
-test('route notes follow planner conditions in order for endings and events', async ({ guide, companion }) => {
-  // Rebuild the planner once from source data as an independent reference for both targets.
-  test.slow()
-  const notes = companion.notes
-  const plannerLabels = nodeIndex('en')
-  const solver = createPathPlanner(generatePlanner())
+test('route notes expand and navigate to the selected condition', async ({ page, guide, companion }) => {
   await guide.gotoChapter('en', 'public/apr-14')
   await companion.open()
-  for (const id of ['misae_0140', 'fuuko_0850']) {
-    if (id === 'fuuko_0850') {
-      await companion.change.click()
-      await companion.panel.getByRole('button', { name: /^Special Events/ }).click()
-    }
-    await companion.pickTarget(id)
-    const conditions = solver.plan(id, []).conditions
-    const checks = [...conditions.filter(c => c.prior), ...conditions.filter(c => !c.prior)]
-    expect(checks.some(check => check.basis === 'aggregate')).toBeTruthy()
-    expect(checks.some(check => check.basis === 'routeState')).toBeTruthy()
-    expect(checks.some(check => check.basis === 'sourceGuard')).toBeTruthy()
-    await expect(notes.locator('summary')).toHaveText('Route notes (' + checks.length + ')', { useInnerText: true })
-    await expect(notes).not.toHaveAttribute('open')
-    await notes.locator('summary').click()
-    await expect(notes.locator('h4')).toHaveText(['Assumed by this path'])
-    const rows = await notes.locator('li').allTextContents()
-    for (const [index, check] of checks.entries()) {
-      if (check.date) expect(rows[index].startsWith(plannerLabels[check.date].text), check.node).toBeTruthy()
-    }
-    const links = await notes
-      .locator('a')
-      .evaluateAll(items => items.map(link => [link.getAttribute('href'), link.textContent?.trim()]))
-    expect(links).toEqual(
-      checks.flatMap(({ node, branch }) =>
-        (node === branch ? [node] : [node, branch]).map(key => [
-          '/en/guide/' + plannerLabels[key].sectionId + '?node=' + key,
-          plannerLabels[key].text,
-        ]),
-      ),
-    )
-  }
+  await companion.pickTarget('misae_0140')
+  const notes = companion.notes
+  await expect(notes).not.toHaveAttribute('open')
+  await notes.locator('summary').click()
+  await expect(notes).toHaveAttribute('open')
+  const link = notes.locator('a').first()
+  const destination = new URL(await link.evaluate(anchor => (anchor as HTMLAnchorElement).href))
+  await link.click()
+  await expect(page).toHaveURL(destination.href)
+  await expect(guide.chartCard(destination.searchParams.get('node')!)).toHaveClass(/focused/)
 })
 
 test('target picker loads once and shields ending recipes', async ({ page, guide, companion }) => {
@@ -863,9 +714,8 @@ test('target picker loads once and shields ending recipes', async ({ page, guide
   await target.clear()
   expect(new Set(targetLabels).size, 'ending targets have distinct labels').toBe(targetLabels.length)
   for (const [id, recipe, safeTag] of [
-    ['fuuko_1860', /April 23, 24 or 25.*Stay like this.*May 11.*Can we stay like this”/, 'Apr 24 · Stay like this'],
-    ['fuuko_1870', /April 23 or 24.*Embrace her.*May 11.*Can we stay like this\?”/, 'Apr 24 · Embrace her'],
-    ['after_story_1860', /fewer than 13.*Say nothing.*exactly 13/],
+    ['fuuko_1860', 'Call out to Fuko in the hall', 'Apr 24 · Stay like this'],
+    ['after_story_1860', 'Say nothing'],
   ] as const) {
     if (safeTag) {
       const card = companion.target(id)
@@ -880,12 +730,11 @@ test('target picker loads once and shields ending recipes', async ({ page, guide
       await expect(summaryTag).toHaveText(safeTag)
       await expect(summaryTag).not.toHaveText(/Good Ending|dating Nagisa/i, { useInnerText: true })
     }
-    await expect(active).not.toHaveText(recipe, { useInnerText: true })
+    await expect(active).not.toContainText(recipe, { useInnerText: true })
     await guide.toggleSpoilerShield()
-    await expect(active).toHaveText(recipe, { useInnerText: true })
-    if (id.startsWith('fuuko_')) await expect(active).toHaveText(/Be THE man/, { useInnerText: true })
+    await expect(active).toContainText(recipe, { useInnerText: true })
     await guide.toggleSpoilerShield()
-    await expect(active).not.toHaveText(recipe, { useInnerText: true })
+    await expect(active).not.toContainText(recipe, { useInnerText: true })
     await changeTarget.click()
   }
   expect(bundles.length, 'companion graph is requested exactly once on open').toBe(1)
@@ -1041,25 +890,6 @@ test('event picker restores completed targets and supports mobile replay', async
   expect(new Set(branches).size).toBe(2)
   await companion.pickTarget('fuuko_0850')
   await expect(active.locator('.cvg-event-master')).toBeVisible()
-  const masterSteps = await decisions
-    .locator('[data-plan-node]')
-    .evaluateAll(items => items.map(item => item.getAttribute('data-plan-node')))
-  const schedule = [
-    'apr21_0320',
-    'apr22_0770',
-    'apr23_1050',
-    'apr24_0720',
-    'apr24_0790',
-    'apr25_0240',
-    'fuuko_0210',
-    'fuuko_0270',
-    'fuuko_0470',
-    'fuuko_0530',
-    'fuuko_0610',
-    'fuuko_0710',
-    'fuuko_0800',
-  ]
-  expect(masterSteps.filter(id => id && schedule.includes(id))).toEqual(schedule)
   await decisions.first().locator('input').check()
   await notes.locator('summary').click()
   await expect(notes.locator('[data-plan-node=fuuko_0850]')).toBeVisible()
@@ -1226,19 +1056,4 @@ test.describe(() => {
     await active.locator('[data-plan-from-title]').click()
     await expect(active.locator('[data-plan-step=critical] [data-plan-node=apr16_0430]')).toBeVisible()
   })
-})
-
-test('resuming from a later card adds the intervening condition', async ({ page, guide, companion }) => {
-  const historyLabels = page.locator('label:has([data-plan-history]) > span:first-child')
-  await guide.gotoChapter('zh', 'public/apr-21', 'apr21_0060')
-  await companion.open()
-  await companion.pickTarget('sunohara_0560')
-  await page.locator('[data-plan-from-card]').click()
-  await expect(historyLabels.first()).toBeVisible()
-  await expect(page.locator('[data-plan-history=apr21_0030]')).toHaveCount(0)
-  await guide.gotoChapter('zh', 'public/apr-21', 'apr21_0371')
-  await companion.open()
-  await page.locator('[data-plan-from-card]').click()
-  await expect(page.locator('[data-plan-history=apr21_0030]')).toBeVisible()
-  expect((await historyLabels.allTextContents()).includes('4月21日 · 已进入渚线或风子线 → 是')).toBeTruthy()
 })

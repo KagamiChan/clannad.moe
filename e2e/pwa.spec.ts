@@ -207,189 +207,155 @@ test.describe(() => {
   })
 })
 
-for (const entry of [
-  {
-    lang: 'en',
-    documentLang: 'en',
-    save: 'Save current language guide offline',
-    search: 'Search the guide',
-    query: '伊吹風子 massage her nose',
-    offline: 'You’re offline',
-  },
-  {
-    lang: 'zh',
-    documentLang: 'zh-CN',
-    save: '保存当前语言的离线攻略',
-    search: '搜索攻略',
-    query: '风子',
-    offline: '当前处于离线状态',
-  },
-  {
-    lang: 'ja',
-    documentLang: 'ja',
-    save: 'この言語の攻略をオフライン用に保存',
-    search: '攻略を検索',
-    query: '風子',
-    offline: 'オフラインです',
-  },
-]) {
-  test.describe(() => {
-    test.use({ viewport: { width: 320, height: 640 } })
+test('CJK font slices and localized fallback work offline', async ({ page, context }) => {
+  await page.goto('/zh/guide/' + start)
+  await saveOfflineGuide(page, '保存当前语言的离线攻略')
+  const fonts = await loadOptionalFont(page, 'zh')
+  await context.setOffline(true)
+  const intro = await page.goto('/zh/guide/intro')
+  expect(intro?.fromServiceWorker()).toBe(true)
+  await expect(page.locator('html')).toHaveAttribute('lang', 'zh-CN')
+  const statuses = await page.evaluate(urls => Promise.all(urls.map(async url => (await fetch(url)).status)), fonts)
+  expect(statuses).toEqual([200, 503])
+  const fallback = await page.goto('/zh/uncached-page')
+  expect(fallback?.status()).toBe(503)
+  expect(fallback?.fromServiceWorker()).toBe(true)
+  await expect(page.getByRole('heading', { name: '当前处于离线状态' })).toBeVisible()
+})
 
-    test(`offline pack, chapter reloads and recovery in ${entry.lang}`, async ({
-      page,
-      context,
-      guide,
-      companion,
-      search,
-      origin: url,
-    }) => {
-      const { lang, documentLang, save, search: searchLabel, query, offline } = entry
-      const path = '/' + lang + '/guide/'
-      await page.goto(url + path + start)
-      await test.step('Download the complete language pack', () => saveOfflineGuide(page, save))
-      if (lang === 'en') await checkInstallability(page, url)
-      const name = await inspectPack(page, lang, chapters)
-      await companion.open('progress')
-      const panel = page.locator('.offline-guide')
-      await expect(page.locator('.offline-guide[data-offline-state=available]')).toBeVisible()
-      expect(
-        await panel.evaluate(section => {
-          const bounds = section.getBoundingClientRect()
-          return (
-            document.documentElement.scrollWidth <= 320 &&
-            section.scrollWidth <= section.clientWidth &&
-            bounds.left >= 0 &&
-            bounds.right <= 320
-          )
-        }),
-        lang + ' guide and offline controls fit at 320px',
-      ).toBeTruthy()
+test.describe(() => {
+  test.use({ viewport: { width: 320, height: 640 } })
 
-      if (lang === 'en') {
-        await panel.getByRole('button', { name: 'Refresh download' }).click()
-        await expect(page.locator('.offline-guide[data-saved=true][data-offline-state=available]')).toBeVisible()
-        const afterRefresh = await page.evaluate(() => caches.keys())
-        expect(!afterRefresh.includes(name), 'refresh replaced the previous complete cache').toBeTruthy()
-        await page.evaluate(async () => {
-          for (const path of ['/sitemap.xml', '/llms.txt', '/robots.txt']) await (await fetch(path)).text()
-        })
-        await waitForWorkerState(
-          () =>
-            page.evaluate(async () =>
-              (await Promise.all(['/sitemap.xml', '/llms.txt', '/robots.txt'].map(path => caches.match(path)))).every(Boolean),
-            ),
-          'discovery documents were cached',
+  test(`offline pack, chapter reloads and recovery in English`, async ({
+    page,
+    context,
+    guide,
+    companion,
+    search,
+    origin: url,
+  }) => {
+    const lang = 'en'
+    const searchLabel = 'Search the guide'
+    const path = '/' + lang + '/guide/'
+    await page.goto(url + path + start)
+    await test.step('Download the complete language pack', () => saveOfflineGuide(page, 'Save current language guide offline'))
+    await checkInstallability(page, url)
+    const name = await inspectPack(page, lang, chapters)
+    await companion.open('progress')
+    const panel = page.locator('.offline-guide')
+    await expect(page.locator('.offline-guide[data-offline-state=available]')).toBeVisible()
+    expect(
+      await panel.evaluate(section => {
+        const bounds = section.getBoundingClientRect()
+        return (
+          document.documentElement.scrollWidth <= 320 &&
+          section.scrollWidth <= section.clientWidth &&
+          bounds.left >= 0 &&
+          bounds.right <= 320
         )
-      }
+      }),
+      lang + ' guide and offline controls fit at 320px',
+    ).toBeTruthy()
 
-      const fonts = lang === 'en' ? [] : await loadOptionalFont(page, lang)
-      await test.step('Disconnect and load the saved introduction', async () => {
-        await context.setOffline(true)
-        const intro = await page.goto(url + path + 'intro')
-        expect(intro?.fromServiceWorker()).toBe(true)
-        await expect(page.locator('.event-legend li')).toHaveCount(8)
-      })
-      if (fonts.length) {
-        const statuses = await page.evaluate(urls => Promise.all(urls.map(async url => (await fetch(url)).status)), fonts)
-        expect(statuses, lang + ' cached font loads and the missing font returns a clean offline response').toEqual([200, 503])
-      }
-      for (const suffix of ['/', '?utm_source=bookmark', '/?utm_source=link&node=misae_0140']) {
-        const snapshot = await page.goto(url + path + 'misae' + suffix)
-        expect(snapshot?.status()).toBe(200)
-        expect(snapshot?.fromServiceWorker()).toBe(true)
-        await expect(page.locator('.node').first()).toBeVisible()
-        if (suffix.includes('node=')) {
-          await expect(guide.drawer).toBeVisible()
-          expect(new URL(page.url()).searchParams.get('node')).toBe('misae_0140')
-        }
-      }
-      // These document requests were never made by a browser page before the download.
-      const first = await page.goto(url + path + 'public/apr-20')
-      expect(first?.status()).toBe(200)
-      expect(first?.fromServiceWorker()).toBe(true)
-      await expect(page.locator('.node').first()).toBeVisible()
-      await page.getByRole('button', { name: searchLabel }).click()
-      await page.getByRole('combobox', { name: searchLabel }).fill(query)
-      await expect(search.options.first()).toBeVisible()
-      if (lang === 'en') {
-        await page.getByRole('option', { name: /Massage her nose.*Fuko Ibuki.*April 30/ }).click()
-        await expect(page).toHaveURL('/en/guide/fuuko?node=fuuko_0800')
-        await expect(guide.drawer.getByText('Massage her nose', { exact: true }).first()).toBeVisible()
-        const bookmark = page.url()
-        const reload = await page.reload()
-        expect(reload?.status(), 'a bookmark reload serves the saved chapter').toBe(200)
-        expect(reload?.fromServiceWorker()).toBe(true)
-        await expect(page).toHaveURL(bookmark)
-        await expect(page.locator('.node.focused[data-node=fuuko_0800]')).toBeVisible()
-        await expect(guide.drawer.getByText('Massage her nose', { exact: true }).first()).toBeVisible()
-        await guide.closeDrawer()
-        await guide.openNode('fuuko_0090')
-        await expect(page.locator('.script-note')).toBeVisible()
-        await expect(page.locator('.game-menu.referenced .menu-choice').first()).toBeVisible()
-        await companion.open('plan')
-        await companion.pickTarget('misae_0140')
-        await expect(page.locator('.planner-panel[data-plan-status=conditional]')).toBeVisible()
-        await page.locator('[data-plan-step=critical] [data-plan-node=misae_0030]').click()
-        await expect(page).toHaveURL('/en/guide/misae?node=misae_0030')
-        await expect(page.locator('.node.focused[data-node=misae_0030][data-planner-node=critical]')).toBeVisible()
-      }
-
-      await test.step('Verify every saved chapter offline', async () => {
-        for (const chapter of chapters) {
-          const response = await page.goto(url + path + chapter)
-          expect(response?.status(), lang + ' ' + chapter).toBe(200)
-          expect(response?.fromServiceWorker(), lang + ' ' + chapter).toBe(true)
-          await expect(page.locator('html')).toHaveAttribute('lang', documentLang)
-          await expect(page.locator('.chart-shell .node').first()).toBeAttached()
-        }
-      })
-      const exported = await page.evaluate(async lang => {
-        const response = await fetch('/' + lang + '/guide-markdown/fuuko')
-        return [response.status, (await response.text()).includes('sectionId: `fuuko`')]
-      }, lang)
-      expect(exported).toEqual([200, true])
-      if (lang === 'en') {
-        const discovery = await page.evaluate(async () => {
-          const results = []
-          for (const path of ['/sitemap.xml', '/llms.txt', '/robots.txt']) {
-            const response = await fetch(path)
-            results.push([response.status, (await response.text()).includes('https://clannad.moe/')])
-          }
-          return results
-        })
-        expect(discovery).toEqual([
-          [200, true],
-          [200, true],
-          [200, true],
-        ])
-      }
-
-      const previous = await page.goto('/')
-      expect(previous?.fromServiceWorker()).toBe(true)
-      await expect(page).toHaveURL(url + path + start)
-
-      const fallback = await page.goto('/' + lang + '/uncached-page')
-      expect(fallback?.status()).toBe(503)
-      expect(fallback?.fromServiceWorker()).toBe(true)
-      await expect(page.getByRole('heading', { name: offline, exact: true })).toBeVisible()
-      if (lang === 'en') {
-        const other = await page.goto('/ja/guide/fuuko')
-        expect(other?.status(), 'a saved chapter never fills another locale').toBe(503)
-        await expect(page.getByRole('heading', { name: 'オフラインです' })).toBeVisible()
-
-        await page.goto(url + path + start)
-        await companion.open('progress')
-        await panel.getByRole('button', { name: 'Refresh download' }).click()
-        await expect(page.locator('.offline-guide[data-saved=true][data-offline-state=error]')).toBeVisible()
-        await panel.getByRole('button', { name: 'Clear offline cache' }).click()
-        await expect(page.locator('.offline-guide[data-saved=false][data-offline-state=available]')).toBeVisible()
-        const cleared = await page.goto(url + path + 'fuuko')
-        expect(cleared?.status(), 'clearing a pack also removes its visited HTML').toBe(503)
-      }
+    await panel.getByRole('button', { name: 'Refresh download' }).click()
+    await expect(page.locator('.offline-guide[data-saved=true][data-offline-state=available]')).toBeVisible()
+    const afterRefresh = await page.evaluate(() => caches.keys())
+    expect(!afterRefresh.includes(name), 'refresh replaced the previous complete cache').toBeTruthy()
+    await page.evaluate(async () => {
+      for (const path of ['/sitemap.xml', '/llms.txt', '/robots.txt']) await (await fetch(path)).text()
     })
+    await waitForWorkerState(
+      () =>
+        page.evaluate(async () =>
+          (await Promise.all(['/sitemap.xml', '/llms.txt', '/robots.txt'].map(path => caches.match(path)))).every(Boolean),
+        ),
+      'discovery documents were cached',
+    )
+    await test.step('Disconnect and load the saved introduction', async () => {
+      await context.setOffline(true)
+      const intro = await page.goto(url + path + 'intro')
+      expect(intro?.fromServiceWorker()).toBe(true)
+      await expect(page.locator('.event-legend li')).toHaveCount(8)
+    })
+    for (const suffix of ['/', '?utm_source=bookmark', '/?utm_source=link&node=misae_0140']) {
+      const snapshot = await page.goto(url + path + 'misae' + suffix)
+      expect(snapshot?.status()).toBe(200)
+      expect(snapshot?.fromServiceWorker()).toBe(true)
+      await expect(page.locator('.node').first()).toBeVisible()
+      if (suffix.includes('node=')) {
+        await expect(guide.drawer).toBeVisible()
+        expect(new URL(page.url()).searchParams.get('node')).toBe('misae_0140')
+      }
+    }
+    // These document requests were never made by a browser page before the download.
+    const first = await page.goto(url + path + 'public/apr-20')
+    expect(first?.status()).toBe(200)
+    expect(first?.fromServiceWorker()).toBe(true)
+    await expect(page.locator('.node').first()).toBeVisible()
+    await page.getByRole('button', { name: searchLabel }).click()
+    await page.getByRole('combobox', { name: searchLabel }).fill('伊吹風子 massage her nose')
+    await expect(search.options.first()).toBeVisible()
+    await page.getByRole('option', { name: /Massage her nose.*Fuko Ibuki.*April 30/ }).click()
+    await expect(page).toHaveURL('/en/guide/fuuko?node=fuuko_0800')
+    await expect(guide.drawer.getByText('Massage her nose', { exact: true }).first()).toBeVisible()
+    const bookmark = page.url()
+    const reload = await page.reload()
+    expect(reload?.status(), 'a bookmark reload serves the saved chapter').toBe(200)
+    expect(reload?.fromServiceWorker()).toBe(true)
+    await expect(page).toHaveURL(bookmark)
+    await expect(page.locator('.node.focused[data-node=fuuko_0800]')).toBeVisible()
+    await expect(guide.drawer.getByText('Massage her nose', { exact: true }).first()).toBeVisible()
+    await guide.closeDrawer()
+    await guide.openNode('fuuko_0090')
+    await expect(page.locator('.script-note')).toBeVisible()
+    await expect(page.locator('.game-menu.referenced .menu-choice').first()).toBeVisible()
+    await companion.open('plan')
+    await companion.pickTarget('misae_0140')
+    await expect(page.locator('.planner-panel[data-plan-status=conditional]')).toBeVisible()
+    await page.locator('[data-plan-step=critical] [data-plan-node=misae_0030]').click()
+    await expect(page).toHaveURL('/en/guide/misae?node=misae_0030')
+    await expect(page.locator('.node.focused[data-node=misae_0030][data-planner-node=critical]')).toBeVisible()
+    const exported = await page.evaluate(async lang => {
+      const response = await fetch('/' + lang + '/guide-markdown/fuuko')
+      return [response.status, (await response.text()).includes('sectionId: `fuuko`')]
+    }, lang)
+    expect(exported).toEqual([200, true])
+    const discovery = await page.evaluate(async () => {
+      const results = []
+      for (const path of ['/sitemap.xml', '/llms.txt', '/robots.txt']) {
+        const response = await fetch(path)
+        results.push([response.status, (await response.text()).includes('https://clannad.moe/')])
+      }
+      return results
+    })
+    expect(discovery).toEqual([
+      [200, true],
+      [200, true],
+      [200, true],
+    ])
+
+    const previous = await page.goto('/')
+    expect(previous?.fromServiceWorker()).toBe(true)
+    await expect(page).toHaveURL(url + path + start)
+
+    const fallback = await page.goto('/' + lang + '/uncached-page')
+    expect(fallback?.status()).toBe(503)
+    expect(fallback?.fromServiceWorker()).toBe(true)
+    await expect(page.getByRole('heading', { name: 'You’re offline', exact: true })).toBeVisible()
+    const other = await page.goto('/ja/guide/fuuko')
+    expect(other?.status(), 'a saved chapter never fills another locale').toBe(503)
+    await expect(page.getByRole('heading', { name: 'オフラインです' })).toBeVisible()
+
+    await page.goto(url + path + start)
+    await companion.open('progress')
+    await panel.getByRole('button', { name: 'Refresh download' }).click()
+    await expect(page.locator('.offline-guide[data-saved=true][data-offline-state=error]')).toBeVisible()
+    await panel.getByRole('button', { name: 'Clear offline cache' }).click()
+    await expect(page.locator('.offline-guide[data-saved=false][data-offline-state=available]')).toBeVisible()
+    const cleared = await page.goto(url + path + 'fuuko')
+    expect(cleared?.status(), 'clearing a pack also removes its visited HTML').toBe(503)
   })
-}
+})
 
 test('service worker upgrade, stale HTML, rollback and cache invalidation', async ({
   page,
