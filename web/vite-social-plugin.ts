@@ -20,7 +20,7 @@ export function socialCards(): Plugin {
   const cards = new Map<string, object>()
 
   // Plex ships only WOFF2 in split form. Produce exact WOFF1 subsets for
-  // the allowlisted copy, outside the Worker and the offline guide packs.
+  // the allowlisted copy, outside the Worker.
   async function slice(source: Buffer, text: string) {
     const bytes = await subsetFont(source, text, { targetFormat: 'woff' })
     const file = 'og-fonts/' + createHash('sha256').update(bytes).digest('hex').slice(0, 16) + '.woff'

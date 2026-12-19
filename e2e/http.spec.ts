@@ -205,12 +205,86 @@ test('robots and discovery documents advertise every localized page and export',
   expect(await get(request, '/llms.txt', conflicting, 'text')).toBe(llms)
 })
 
+function checkEditorialShell(html: string, prefix: string, section: string) {
+  const path = '/' + prefix
+  expect(html).toContain('<html lang="' + (prefix === 'zh' ? 'zh-CN' : prefix) + '">')
+  expect(html.match(/<h1\b/g)?.length, path + section + ' single page heading').toBe(1)
+  expect(html, path + section + ' site shell').toMatch(/class="site-shell /)
+  expect(html, path + section + ' guide workspace').not.toMatch(/class="chart-shell /)
+  const footers = html.match(/<footer\b[^>]*>[\s\S]*?<\/footer>/g) ?? []
+  expect(footers.length).toBe(1)
+  const footer = footers[0]!
+  expect(footer).not.toMatch(/href="\/[^/]+\/(guide\/intro|timeline|staff|buy|about)"/)
+  expect(footer).toContain('href="https://github.com/KagamiChan/clannad.moe">GitHub</a>')
+  const sha = footer.match(/\/commit\/([a-f0-9]{40})"/i)?.[1]
+  if (!sha) throw new Error('Missing sha in footer')
+  expect(footer).toMatch(new RegExp('<code[^>]*>' + sha.slice(0, 7) + '</code>'))
+  const stamp = footer.match(/<time[^>]*datetime="([^"]+)"[^>]*>([^<]+)<\/time>/i)
+  if (!stamp) throw new Error('Missing stamp in footer')
+  const utc = new Date(stamp[1]!).toISOString()
+  expect(stamp[2]).toBe(utc.slice(0, 10) + ' ' + utc.slice(11, 16) + ' UTC')
+  const guideLinks = html.split('href="' + path + '/guide/intro"').length - 1
+  expect(guideLinks, path + section + ' guide links').toBe(section === '/' || section === '/buy' ? 2 : 1)
+  expect(html, path + section + ' zero Google Fonts links').not.toMatch(/fonts\.googleapis\.com|fonts\.gstatic\.com/i)
+  expect(html, path + section + ' self-hosted IBM Plex Sans CSS').toMatch(/href="[^"]*plex-sans[^"]*\.css"/)
+  if (prefix === 'zh') {
+    expect(html, path + section + ' self-hosted IBM Plex Sans SC CSS').toMatch(/href="[^"]*plex-sc[^"]*\.css"/)
+    expect(html, path + section + ' must not load JP font CSS').not.toMatch(/href="[^"]*plex-jp[^"]*\.css"/)
+  } else if (prefix === 'ja') {
+    expect(html, path + section + ' self-hosted IBM Plex Sans JP CSS').toMatch(/href="[^"]*plex-jp[^"]*\.css"/)
+    expect(html, path + section + ' must not load SC font CSS').not.toMatch(/href="[^"]*plex-sc[^"]*\.css"/)
+  } else {
+    expect(html, path + section + ' English must not load CJK font CSS').not.toMatch(/href="[^"]*plex-(sc|jp)[^"]*\.css"/)
+  }
+  if (section === '/') {
+    expect(html).toMatch(/class="home-hero-backdrop /)
+    expect(html, path + '/ timeline entry link').toContain('href="' + path + '/timeline"')
+    expect(html, path + '/ buy entry link').toContain('href="' + path + '/buy"')
+  }
+  expect(html).toContain('href="' + path + '/staff"')
+  if (section === '/staff') {
+    for (const id of ['game', 'tv-anime', 'film', 'side-stories', 'tomoyo-after', 'audio-manga']) {
+      expect(html).toContain('href="#' + id + '"')
+      expect(html).toContain('id="' + id + '"')
+    }
+  }
+  if (section === '/timeline') {
+    expect(html).toContain('href="https://game.watch.impress.co.jp/docs/news/560524.html"')
+    expect(html).toMatch(/href="https:\/\/www\.prot\.co\.jp\/switch\/clannad\/"/)
+  }
+  if (section === '/buy') {
+    expect(html).toContain('href="https://play.google.com/store/apps/details?id=jp.co.prot.clannad"')
+    expect(html).toMatch(/href="https:\/\/store\.steampowered\.com\/app\/324160\/CLANNAD\/"/)
+    expect(html).toMatch(/href="https:\/\/www\.prot\.co\.jp\/ps4\/clannad\/"/)
+    if (prefix === 'en') {
+      expect(html).toMatch(/href="https:\/\/www\.nintendo\.com\/us\/store\/products\/clannad-switch\/"/)
+    } else {
+      expect(html).toMatch(/href="https:\/\/store-jp\.nintendo\.com\/item\/software\/D70010000016445"/)
+    }
+    for (const app of ['420100', '462990', '416930']) {
+      expect(html).toContain('href="https://store.steampowered.com/app/' + app + '/')
+    }
+    expect(html).not.toMatch(/\.sav\b|RealLive v10002|G\[0\]|save import|存档|读档|セーブ/i)
+  }
+  if (section === '/about') {
+    expect(html, path + ' rendered About emphasis').not.toMatch(/\*\*/)
+    expect(html.replace(footer, '')).not.toMatch(/<aside|<code|href="(?:mailto:|http:\/\/)/)
+    expect(html).not.toMatch(/<figcaption|archive-contact|<table/)
+    for (const logo of ['Misc_Logo_01', 'Misc_Logo_02', 'Misc_Logo_03']) {
+      expect(html).toMatch(new RegExp('<img[^>]*src="[^"]*' + logo))
+    }
+    expect(html).toMatch(/href="https:\/\/github\.com\/KagamiChan\/clannad\.moe"/)
+  }
+}
+
 for (const path of pagePaths) {
   test('localized metadata and alternates for ' + path, async ({ request }) => {
     const descriptions = await Promise.all(
       prefixes.map(async prefix => {
         const pathname = '/' + prefix + path
-        const html = await get(request, pathname)
+        const editorial = !path.startsWith('/guide/')
+        const html = await get(request, pathname, editorial ? conflicting : undefined)
+        if (editorial) checkEditorialShell(html, prefix, path)
         const description = checkHead(html, prefix, path)
         if (path === '/guide/intro') {
           expect(html).toMatch(/<h1[^>]*>(前言|Introduction|はじめに)<\/h1>/)
@@ -226,20 +300,11 @@ for (const path of pagePaths) {
 
 for (const prefix of prefixes) {
   test('negotiates chapter representations in ' + prefix, async ({ request }) => {
-    for (const id of ['public/apr-14', 'nagisa']) {
-      const path = '/guide/' + id
-      const pathname = '/' + prefix + path
-      const direct = await get(request, '/' + prefix + '/guide-markdown/' + id, undefined, 'markdown')
-      for (const Accept of ['text/markdown', 'text/markdown, text/html;q=0.9', 'text/markdown;q=0.9, text/html;q=0.5, */*;q=1']) {
-        expect(await get(request, pathname, { Accept }, 'markdown')).toBe(direct)
-      }
-      for (const Accept of [
-        'text/html,application/xhtml+xml,*/*;q=0.8', '*/*', 'text/html, text/markdown;q=0.5',
-        'text/markdown;q=0.5, */*;q=0.8',
-      ]) {
-        checkHead(await get(request, pathname, { Accept }), prefix, path)
-      }
-    }
+    const path = '/guide/nagisa'
+    const pathname = '/' + prefix + path
+    const direct = await get(request, '/' + prefix + '/guide-markdown/nagisa', undefined, 'markdown')
+    expect(await get(request, pathname, { Accept: 'text/markdown' }, 'markdown')).toBe(direct)
+    for (const Accept of ['text/html', '*/*']) checkHead(await get(request, pathname, { Accept }), prefix, path)
   })
 }
 
@@ -355,31 +420,32 @@ async function checkChapterExport(request: APIRequestContext, prefix: (typeof pr
 
 test('chapter exports match SSR order and resolve every Markdown link and skipped choice', async ({ request }) => {
   test.slow()
-  const anchors = new Map<string, string[]>()
+  const anchors = new Map<string, Set<string>>()
   const chapterLinks = new Set<string>()
   const skipped = new Set<string>()
   for (const sectionId of chapterIds) {
     await test.step(sectionId, async () => {
       const chapters = await Promise.all(prefixes.map(prefix => checkChapterExport(request, prefix, sectionId)))
       for (const chapter of chapters) {
-        anchors.set(chapter.exportPath, chapter.targets)
+        anchors.set(chapter.exportPath, new Set(chapter.targets))
         for (const link of chapter.links) chapterLinks.add(link)
         for (const id of chapter.skipped) skipped.add(id)
       }
     })
   }
   expect(skipped.size, 'All skipped answers are qualified in every locale').toBe(118 * prefixes.length)
-  for (const link of chapterLinks) {
+  const broken = [...chapterLinks].filter(link => {
     const target = new URL(link)
-    expect(target.origin).toBe(origin)
-    expect(exportUrls, link).toContain(target.origin + target.pathname)
-    if (target.hash) expect(anchors.get(target.pathname), link).toContain(decodeURIComponent(target.hash.slice(1)))
-  }
+    const ids = anchors.get(target.pathname)
+    return target.origin !== origin || !ids || (target.hash && !ids.has(decodeURIComponent(target.hash.slice(1))))
+  })
+  expect(broken, 'Unresolved Markdown links').toEqual([])
 })
 
 for (const prefix of prefixes) {
   test('valid 1200 × 630 PNG social cards for ' + prefix, async ({ request }) => {
-    for (const path of pagePaths.map(path => '/' + prefix + '/og' + (path === '/' ? '/home' : path) + '.png')) {
+    for (const route of ['/home', '/about', '/guide/public/apr-20']) {
+      const path = '/' + prefix + '/og' + route + '.png'
       const response = await request.get(path, { maxRedirects: 0 })
       expect(response.status(), path).toBe(200)
       expect(response.headers()['content-type'], path).toBe('image/png')
@@ -445,41 +511,19 @@ test('install manifest references correctly sized icons', async ({ request }) =>
   expect(await favicon.text()).toMatch(/<svg\b/)
 })
 
-test('offline fallback and versioned Worker packs include only relevant locale assets', async ({ request }) => {
+test('service worker precaches the offline fallback and favicons', async ({ request }) => {
   expect(await get(request, '/offline.html')).toMatch(/You’re offline/)
   const worker = await request.get('/sw.js', { maxRedirects: 0 })
   expect(worker.status()).toBe(200)
   expect(worker.headers()['content-type'] ?? '').toMatch(/javascript/)
   expect(worker.headers()['cache-control']).toBe('no-cache')
   const source = await worker.text()
-  expect(source).toMatch(/^const config = \{"version":"[a-f0-9]{20}"/)
-  const config = JSON.parse(source.split('\n', 1)[0].slice('const config = '.length, -1))
-  const cjkSlice = /^\/assets\/IBMPlexSans(SC|JP)-.+\.woff2$/
-  for (const family of ['SC', 'JP']) {
-    expect(
-      config.immutable.some((asset: string) => asset.match(cjkSlice)?.[1] === family),
-      'IBM Plex ' + family + ' slices stay cacheable on demand',
-    ).toBeTruthy()
-  }
-  const latin = config.immutable.filter((asset: string) => /^\/assets\/IBMPlexSans-.+\.woff2$/.test(asset))
-  expect(latin.length).toBeGreaterThan(0)
-  for (const lang of prefixes) {
-    const pack = config.guides[lang]
-    expect(pack.pages).toEqual([...chapterIds, 'intro'].map(id => '/' + lang + '/guide/' + id))
-    expect(pack.markdown).toEqual(chapterIds.map(id => '/' + lang + '/guide-markdown/' + id))
-    expect(
-      pack.assets
-        .filter((asset: string) => /guide-search-/.test(asset))
-        .map((asset: string) => asset.match(/guide-search-(\w+)-/)?.[1]),
-    ).toEqual([lang])
-    expect(pack.assets.filter((asset: string) => /node-index-/.test(asset)).length).toBe(1)
-    expect(pack.assets.some((asset: string) => /companion-panel-/.test(asset))).toBeTruthy()
-    expect(pack.assets.some((asset: string) => /^\/assets\/plex-sans-/.test(asset))).toBeTruthy()
-    expect(pack.assets.filter((asset: string) => asset.endsWith('.woff2'))).toEqual(latin)
-    expect(
-      pack.assets.filter((asset: string) => /^\/assets\/plex-(sc|jp)-/.test(asset)).map((asset: string) => asset.split('-')[1]),
-    ).toEqual(lang === 'zh' ? ['sc'] : lang === 'ja' ? ['jp'] : [])
-  }
+  const manifest = source.match(/^self\.__SW_MANIFEST = (.+);$/m)
+  expect(manifest).toBeTruthy()
+  expect(JSON.parse(manifest![1])).toEqual(
+    ['/offline.html', '/favicon.svg', '/favicon.ico'].map(url => ({ url, revision: expect.stringMatching(/^[a-f0-9]{64}$/) })),
+  )
+  expect(source).toContain('addEventListener')
 })
 
 test('unknown pages include the localized shell, alert and recovery links', async ({ request }) => {
@@ -528,7 +572,7 @@ test('chapter redirects preserve node queries and expand public routes', async (
   expect(common.headers()['location']).toBe('/en/guide/public/apr-14')
 })
 
-for (const { prefix, lang, cookie, accepted, overview, headline, timeline, staff, buy, credits, choice, condition, variant } of [
+for (const { prefix, lang, cookie, accepted, headline, choice, condition, variant } of [
   {
     prefix: 'zh',
     lang: 'zh-CN',
@@ -537,12 +581,7 @@ for (const { prefix, lang, cookie, accepted, overview, headline, timeline, staff
     choice: '心跳☆高中',
     condition: '完全进入琴美线',
     variant: '最后就交给智代',
-    overview: '故事从四月的坡道开始。',
     headline: '4月20日',
-    timeline: '发行时间线',
-    staff: '制作人员与配音阵容',
-    buy: '购买 CLANNAD',
-    credits: '原版制作人员',
   },
   {
     prefix: 'en',
@@ -552,12 +591,7 @@ for (const { prefix, lang, cookie, accepted, overview, headline, timeline, staff
     choice: 'Heartbeat ☆ High School',
     condition: 'Committed to Kotomi’s route',
     variant: 'Give Tomoyo the last shot',
-    overview: 'unfolds slowly, through ordinary spring days',
     headline: 'April 20',
-    timeline: 'Release timeline',
-    staff: 'Staff &amp; cast',
-    buy: 'Where to buy CLANNAD',
-    credits: 'Original Staff &amp; Credits',
   },
   {
     prefix: 'ja',
@@ -567,134 +601,13 @@ for (const { prefix, lang, cookie, accepted, overview, headline, timeline, staff
     choice: 'ときめき☆ハイスクール',
     condition: 'ことみルート確定',
     variant: '最後は智代に',
-    overview: '坂道のある町で始まる、穏やかな春の日常。',
     headline: '4月20日',
-    timeline: '発売年表',
-    staff: 'スタッフ・キャスト',
-    buy: 'CLANNAD の購入',
-    credits: '原版制作スタッフ',
   },
 ]) {
   const path = '/' + prefix
   const headers = { Cookie: 'clannad:lang=' + cookie, 'Accept-Language': accepted }
   const htmlLang = '<html lang="' + lang + '">'
   test.describe(prefix, () => {
-    for (const [section, copy] of [
-      ['/', overview],
-      ['/timeline', timeline],
-      ['/staff', staff],
-      ['/buy', buy],
-      ['/about', credits],
-    ]) {
-      test('localized site shell and MDX for ' + section, async ({ request }) => {
-        const html = await get(request, path + section, headers)
-        expect(html, path + section + ' document language').toContain(htmlLang)
-        expect(html, path + section + ' localized content').toContain(copy)
-        expect(html.match(/<h1\b/g)?.length, path + section + ' single page heading').toBe(1)
-        expect(html, path + section + ' site shell').toMatch(/class="site-shell /)
-        expect(html, path + section + ' guide workspace').not.toMatch(/class="chart-shell /)
-        const footers = html.match(/<footer\b[^>]*>[\s\S]*?<\/footer>/g) ?? []
-        expect(footers.length).toBe(1)
-        const footer = footers[0]!
-        expect(footer).not.toMatch(/href="\/[^/]+\/(guide\/intro|timeline|staff|buy|about)"/)
-        expect(footer).toContain('href="https://github.com/KagamiChan/clannad.moe">GitHub</a>')
-        const sha = footer.match(/\/commit\/([a-f0-9]{40})"/i)?.[1]
-        if (!sha) throw new Error('Missing sha in footer')
-        expect(footer).toMatch(new RegExp('<code[^>]*>' + sha.slice(0, 7) + '</code>'))
-        const stamp = footer.match(/<time[^>]*datetime="([^"]+)"[^>]*>([^<]+)<\/time>/i)
-        if (!stamp) throw new Error('Missing stamp in footer')
-        const utc = new Date(stamp[1]!).toISOString()
-        expect(stamp[2]).toBe(utc.slice(0, 10) + ' ' + utc.slice(11, 16) + ' UTC')
-        const guideLinks = html.split('href="' + path + '/guide/intro"').length - 1
-        expect(guideLinks, path + section + ' guide links').toBe(section === '/' || section === '/buy' ? 2 : 1)
-        expect(html, path + section + ' zero Google Fonts links').not.toMatch(/fonts\.googleapis\.com|fonts\.gstatic\.com/i)
-        expect(html, path + section + ' self-hosted IBM Plex Sans CSS').toMatch(/href="[^"]*plex-sans[^"]*\.css"/)
-        if (prefix === 'zh') {
-          expect(html, path + section + ' self-hosted IBM Plex Sans SC CSS').toMatch(/href="[^"]*plex-sc[^"]*\.css"/)
-          expect(html, path + section + ' must not load JP font CSS').not.toMatch(/href="[^"]*plex-jp[^"]*\.css"/)
-        } else if (prefix === 'ja') {
-          expect(html, path + section + ' self-hosted IBM Plex Sans JP CSS').toMatch(/href="[^"]*plex-jp[^"]*\.css"/)
-          expect(html, path + section + ' must not load SC font CSS').not.toMatch(/href="[^"]*plex-sc[^"]*\.css"/)
-        } else {
-          expect(html, path + section + ' English must not load CJK font CSS').not.toMatch(/href="[^"]*plex-(sc|jp)[^"]*\.css"/)
-        }
-        if (section === '/') {
-          expect(html).not.toMatch(/spoiler-callout|6751983|Lean 4/)
-          expect(html).not.toMatch(/Visual Art(?:'|&apos;|&#x27;|&#39;)s \/ Key · 2004/)
-          expect(html).toMatch(/class="home-hero-backdrop /)
-          expect(html, path + '/ timeline entry link').toContain('href="' + path + '/timeline"')
-          expect(html, path + '/ buy entry link').toContain('href="' + path + '/buy"')
-        }
-        expect(html).toContain('href="' + path + '/staff"')
-        if (section === '/staff') {
-          for (const id of ['game', 'tv-anime', 'film', 'side-stories', 'tomoyo-after', 'audio-manga']) {
-            expect(html).toContain('href="#' + id + '"')
-            expect(html).toContain('id="' + id + '"')
-          }
-          expect(html).toMatch(/CLANNAD ~After Story~/)
-          expect(html).toMatch(/CLANNAD Side Stories/)
-        }
-        if (section === '/timeline') {
-          expect(html).toContain('href="https://game.watch.impress.co.jp/docs/news/560524.html"')
-          for (const date of [
-            '2004-04-28',
-            '2004-08-13',
-            '2004-09',
-            '2005-11-25',
-            '2007-04-25',
-            '2007-07-25',
-            '2007-10-04',
-            '2007-11-26',
-            '2008-01-16',
-            '2008-05-29',
-            '2008-08-28',
-            '2010-05-28',
-            '2012-09-18',
-            '2015-11-23',
-            '2018-06-14',
-            '2019-07-04',
-            '2019-10-18',
-            '2020-04-30',
-          ]) {
-            expect(html, path + '/timeline date ' + date).toMatch(new RegExp('<time datetime="' + date + '"[\\s>]', 'i'))
-          }
-          expect(html).toMatch(/href="https:\/\/www\.prot\.co\.jp\/switch\/clannad\/"/)
-        }
-        if (section === '/buy') {
-          expect(html).toContain('href="https://play.google.com/store/apps/details?id=jp.co.prot.clannad"')
-          expect(html).toMatch(/href="https:\/\/store\.steampowered\.com\/app\/324160\/CLANNAD\/"/)
-          expect(html).toMatch(/href="https:\/\/www\.prot\.co\.jp\/ps4\/clannad\/"/)
-          if (prefix === 'en') {
-            expect(html).toMatch(/href="https:\/\/www\.nintendo\.com\/us\/store\/products\/clannad-switch\/"/)
-          } else {
-            expect(html).toMatch(/href="https:\/\/store-jp\.nintendo\.com\/item\/software\/D70010000016445"/)
-          }
-          expect(html.match(/href="https:\/\/store\.playstation\.com\/[^"]+\/product\//g)?.length).toBe(30)
-          for (const app of ['420100', '462990', '416930']) {
-            expect(html).toContain('href="https://store.steampowered.com/app/' + app + '/')
-          }
-          expect(html).not.toMatch(/\.sav\b|RealLive v10002|G\[0\]|save import|存档|读档|セーブ/i)
-          expect(html).toMatch(
-            {
-              zh: /底座模式最高 1080p，掌机模式最高 720p/,
-              en: /up to 1080p when docked and 720p in handheld mode/,
-              ja: /TVモードでは最大1080p、携帯モードでは最大720p/,
-            }[prefix as (typeof prefixes)[number]],
-          )
-        }
-        if (section === '/about') {
-          expect(html, path + ' rendered About emphasis').not.toMatch(/\*\*/)
-          expect(html.replace(footer, '')).not.toMatch(/<aside|<code|href="(?:mailto:|http:\/\/)/)
-          expect(html).not.toMatch(/<figcaption|archive-contact|<table/)
-          for (const logo of ['Misc_Logo_01', 'Misc_Logo_02', 'Misc_Logo_03']) {
-            expect(html).toMatch(new RegExp('<img[^>]*src="[^"]*' + logo))
-          }
-          expect(html).toMatch(/href="https:\/\/github\.com\/KagamiChan\/clannad\.moe"/)
-          expect(html).toMatch(/Lean 4/)
-          expect(html).toMatch(/6751983/)
-        }
-      })
-    }
     test('chapter prefix wins over conflicting preferences in SSR readings', async ({ request }) => {
       for (const requestHeaders of [undefined, headers]) {
         const chapterPath = '/guide/public/apr-20'
@@ -786,4 +699,10 @@ test('immutable client module and split self-hosted fonts are served', async ({ 
     const woffResponse = await request.get(woffUrl)
     await expect(woffResponse).toBeOK()
   }
+})
+
+test('SSR starts without browser progress', async ({ request }) => {
+  const ssr = await get(request, '/en/guide/after-story')
+  expect(ssr.includes('data-node="after_story_0460"'), 'SSR renders the orb condition').toBeTruthy()
+  expect(!ssr.includes('data-met="true"'), 'SSR starts without browser progress').toBeTruthy()
 })

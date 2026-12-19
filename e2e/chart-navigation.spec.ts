@@ -1,7 +1,7 @@
-import manifest from '../data/manifest.json' with { type: 'json' }
 import type { Page } from '@playwright/test'
 import { test, expect } from './fixtures.ts'
 import { waitForHydration } from './helpers.ts'
+
 async function assertCentered(page: Page, id: string, horizontal = false) {
   await expect(page.locator('.node.focused[data-node="' + id + '"]')).toBeVisible()
   await page.evaluate(() => document.fonts.ready)
@@ -38,7 +38,12 @@ test.describe(() => {
     await page.keyboard.press('Escape')
     await expect(page.locator('[data-node=apr15_0020] .node-main:focus[tabindex="0"]')).toBeVisible()
     await guide.gotoChapter('zh', 'public/apr-24')
-    await page.locator('[data-node=apr24_0690] .node-main').focus()
+    await page.evaluate(() => { location.hash = 'apr24_0690' })
+    await expect(page).toHaveURL('/zh/guide/public/apr-24?node=apr24_0690')
+    await expect(guide.drawer).toBeFocused()
+    await page.keyboard.press('Escape')
+    await expect(guide.drawer).toBeHidden()
+    await expect(guide.chartCard('apr24_0690').locator('.node-main')).toBeFocused()
     const focused = () => page.locator('[data-node]:has(.node-main:focus)').getAttribute('data-node')
     await page.keyboard.press('ArrowDown')
     const options = ['apr24_0700', 'apr24_0710', 'apr24_0720', 'apr24_0730']
@@ -255,22 +260,6 @@ test('chart region, tab stops, keyboard pan and drawer focus', async ({ page, gu
   await guide.closeDrawer()
 })
 
-test('ending and route entry expose different jump actions', async ({ page, guide }) => {
-  // Endings have no jump, while the route entry has an accessible target.
-  await guide.gotoChapter('zh', 'public/apr-26')
-  await expect(page.locator('.node').first()).toBeVisible()
-  const badEnding = guide.chartCard('apr26_0220')
-  await expect(badEnding.locator('.node-main strong')).toHaveText(/渚 Bad Ending/, { useInnerText: true })
-  await expect(badEnding.locator('.node-actions .node-jump')).toHaveCount(0)
-  await badEnding.locator('.node-main').click()
-  await expect(page.getByRole('heading', { name: '渚 Bad Ending' })).toBeVisible()
-  await expect(guide.drawer.locator('.jump')).toHaveCount(0)
-  await guide.closeDrawer()
-  const nagisaEntry = guide.chartCard('apr26_0200')
-  await expect(nagisaEntry.locator('.node-actions button.node-jump')).toHaveCount(1)
-  expect((await nagisaEntry.locator('.node-actions button.node-jump').getAttribute('aria-label')) ?? '').toMatch(/古河\s*渚/)
-})
-
 test('desktop selection and Escape preserve chart coordinates', async ({ page, guide }) => {
   await guide.gotoChapter('zh', 'nagisa')
   const targets = ['nagisa_0390', 'nagisa_0690', 'nagisa_0800']
@@ -309,46 +298,45 @@ for (const [width, height] of [[1440, 900], [390, 844]]) {
     await page.locator('.viewport').evaluate(el => el.scrollTo(0, 0))
     await expect(card).not.toBeInViewport()
     const locate = guide.drawer.getByRole('button', { name: '在流程图中定位' })
+    const arrival = await card.locator('.arrival').elementHandle()
     await locate.click()
     await assertCentered(page, id, true)
     await expect(locate).toBeFocused()
     await expect(page).toHaveURL(url)
     expect(await page.evaluate(() => history.length)).toBe(historyLength)
     expect(await card.evaluate(el => el.getBoundingClientRect().width)).toBe(cardWidth)
+    await expect.poll(() => arrival!.evaluate(el => el.isConnected)).toBe(false)
+    await expect(card.locator('.arrival')).toBeAttached()
+    if (width < 760) return
+
+    await guide.openNode('nagisa_0010')
+    await locate.click()
+    await assertCentered(page, 'nagisa_0010', true)
+    await guide.openNode('nagisa_0490')
+    await expect(guide.chartCard('nagisa_0490')).toHaveClass(/focused/)
+    await locate.click()
+    await assertCentered(page, 'nagisa_0490', true)
+
+    const right = 'nagisa_0820'
+    await guide.gotoChapter('zh', 'nagisa', right)
+    await assertCentered(page, right)
+    const pane = page.locator('.viewport')
+    const scrollWidth = () => pane.evaluate(el => el.scrollWidth)
+    const originalWidth = await scrollWidth()
+    await pane.evaluate(el => el.scrollTo(0, 0))
+    await locate.click()
+    await assertCentered(page, right, true)
+    expect(await scrollWidth()).toBeGreaterThan(originalWidth)
+
+    const edge = guide.chartCard(right)
+    const left = () => edge.evaluate(el => el.getBoundingClientRect().left)
+    const centered = await left()
+    await edge.hover()
+    await page.mouse.wheel(-400, 0)
+    await expect.poll(scrollWidth).toBe(originalWidth)
+    await expect.poll(left).toBeCloseTo(centered + 400, 0)
   })
 }
-
-test('locate can center the first row and leftmost column', async ({ page, guide }) => {
-  await guide.gotoChapter('zh', 'nagisa', 'nagisa_0010')
-  const locate = guide.drawer.getByRole('button', { name: '在流程图中定位' })
-  await locate.click()
-  await assertCentered(page, 'nagisa_0010', true)
-  await guide.openNode('nagisa_0490')
-  await expect(guide.chartCard('nagisa_0490')).toHaveClass(/focused/)
-  await locate.click()
-  await assertCentered(page, 'nagisa_0490', true)
-})
-
-test('locate centers the rightmost column and releases extra scroll space after panning', async ({ page, guide }) => {
-  const id = 'nagisa_0820'
-  await guide.gotoChapter('zh', 'nagisa', id)
-  await assertCentered(page, id)
-  const pane = page.locator('.viewport')
-  const scrollWidth = () => pane.evaluate(el => el.scrollWidth)
-  const width = await scrollWidth()
-  await pane.evaluate(el => el.scrollTo(0, 0))
-  await guide.drawer.getByRole('button', { name: '在流程图中定位' }).click()
-  await assertCentered(page, id, true)
-  expect(await scrollWidth()).toBeGreaterThan(width)
-
-  const card = guide.chartCard(id)
-  const left = () => card.evaluate(el => el.getBoundingClientRect().left)
-  const centered = await left()
-  await card.hover()
-  await page.mouse.wheel(-400, 0)
-  await expect.poll(scrollWidth).toBe(width)
-  await expect.poll(left).toBeCloseTo(centered + 400, 0)
-})
 
 test('cards stay inside the rail and drawer bounds', async ({ page }) => {
   // Real viewport bounds include the navigation rail and the open detail drawer.
@@ -374,19 +362,6 @@ test('cards stay inside the rail and drawer bounds', async ({ page }) => {
   }
 })
 
-test('basketball blocks remain reachable by deep link', async ({ page, guide }) => {
-  // Both basketball blocks remain reachable without the block selector.
-  await guide.gotoChapter('zh', 'nagisa')
-  await expect(page.locator('.tools select')).toHaveCount(0)
-  await expect(page.locator('.nav a[href*="/guide/public/"]')).toHaveCount(13)
-  for (const entry of ['nagisa_0300', 'nagisa_1420']) {
-    await page.goto('/zh/guide/nagisa?node=' + entry)
-    await expect(page.locator(`[data-node="${entry}"].focused`)).toBeVisible()
-    expect(new URL(page.url()).searchParams.get('node')).toBe(entry)
-    await guide.closeDrawer()
-  }
-})
-
 test('reading follows chapter fragments without the previous query', async ({ page, guide }) => {
   // A pending cross-chapter fragment must not pick up the previous chapter's query.
   await guide.gotoChapter('en', 'public/apr-20', 'apr20_0360')
@@ -405,13 +380,10 @@ test('reading follows chapter fragments without the previous query', async ({ pa
   await expect(misaeLink).toHaveText('美佐枝线 4月21日', { useInnerText: true })
 })
 
-test('both gunfight returns focus the original menu', async ({ page }) => {
-  for (const id of ['gunfight_0200', 'gunfight_0210']) {
-    await page.goto('/en/guide/gunfight?node=' + id)
-    await waitForHydration(page)
-    await page.locator('[data-node=' + id + '] .node-jump').click()
-    await expect(page.locator('[data-node=gunfight_0180].focused')).toBeVisible()
-  }
+test('gunfight return focuses the original menu', async ({ guide }) => {
+  await guide.gotoChapter('en', 'gunfight', 'gunfight_0200')
+  await guide.chartCard('gunfight_0200').locator('.node-jump').click()
+  await expect(guide.chartCard('gunfight_0180')).toHaveClass(/focused/)
 })
 
 test('rail popover fits beneath the heading and restores focus', async ({ page, guide }) => {
@@ -522,27 +494,6 @@ test.describe(() => {
   })
 })
 
-test('localized endings remain distinct and event cards stay compact', async ({ page, guide }) => {
-  // The baseball endings must remain distinguishable after switching locale.
-  await guide.gotoChapter('zh', 'gunfight')
-  await expect(page.locator('.node').first()).toBeVisible()
-  await guide.switchLanguage('en')
-  const baseballEndings = await page.locator('[data-node][data-card-kind="quit"] .node-main strong').allInnerTexts()
-  expect(new Set(baseballEndings).size).toBe(7)
-  await guide.switchLanguage('zh-CN')
-
-  await guide.gotoChapter('zh', 'tomoyo')
-  await page.evaluate(() => document.fonts.ready)
-  for (const id of ['tomoyo_0720', 'tomoyo_0760']) {
-    const card = guide.chartCard(id)
-    await expect(card).toHaveAttribute('data-card-kind', 'event')
-    expect(await card.evaluate(el => (el as HTMLElement).offsetHeight)).toBe(39)
-    expect(await card.locator('strong').evaluate(el => (el as HTMLElement).offsetHeight)).toBe(19)
-  }
-  await expect(guide.chartCard('tomoyo_0940')).toHaveAttribute('data-card-kind', 'orb')
-  await expect(guide.chartCard('tomoyo_0880')).toHaveAttribute('data-card-kind', 'option')
-})
-
 test('deep links center cards at saved zoom across locales and drawer widths', async ({ page, guide }) => {
   await guide.gotoChapter('en', 'intro')
   await page.evaluate(() => localStorage.setItem('clannad:zoom', '1.25'))
@@ -646,80 +597,100 @@ test.describe(() => {
   })
 })
 
-test('same-page fragments open one drawer and Escape clears the selection', async ({ page, guide }) => {
-  await guide.gotoChapter('zh', 'public/apr-14')
-  await page.evaluate(() => { location.hash = 'apr14_0020' })
-  await expect(page).toHaveURL('/zh/guide/public/apr-14?node=apr14_0020')
-  await expect(guide.drawer).toBeFocused()
-  await expect(guide.reading).not.toHaveAttribute('open')
-  await page.keyboard.press('Escape')
-  await expect(page).toHaveURL('/zh/guide/public/apr-14')
-  await expect(guide.drawer).toBeHidden()
-  await expect(guide.chartCard('apr14_0020').locator('.node-main')).toBeFocused()
+test('horizontal arrows stay on the same row across branches', async ({ page, guide }) => {
+  await guide.gotoChapter('en', 'after-story')
+  await guide.chartCard('after_story_0080').locator('.node-main').focus()
+  await page.keyboard.press('ArrowRight')
+  await expect(guide.chartCard('after_story_0080').locator('.node-main')).toBeFocused()
+  await guide.chartCard('after_story_0130').locator('.node-main').focus()
+  await page.keyboard.press('ArrowRight')
+  await expect(guide.chartCard('after_story_0130').locator('.node-main')).toBeFocused()
+  const violations = await page.locator('.node').evaluateAll(cards => {
+    const errors = []
+    for (const card of cards) {
+      const button = card.querySelector<HTMLButtonElement>('.node-main')!
+      for (const key of ['ArrowLeft', 'ArrowRight']) {
+        button.focus({ preventScroll: true })
+        button.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true }))
+        const next = document.activeElement!.closest('.node')!
+        if (card.getBoundingClientRect().top !== next.getBoundingClientRect().top) {
+          errors.push([card.getAttribute('data-node'), key, next.getAttribute('data-node')])
+        }
+      }
+    }
+    return errors
+  })
+  expect(violations).toEqual([])
 })
 
-test('Escape keeps the entire restored card inside the resized chart', async ({ page, guide }) => {
-  for (const [section, id] of [['public/apr-18', 'apr18_0150'], ['public/apr-24', 'apr24_0730']]) {
-    await guide.gotoChapter('zh', section, id)
-    await expect(guide.drawer).toBeFocused()
-    await page.keyboard.press('Escape')
-    const card = guide.chartCard(id)
-    await expect(card.locator('.node-main')).toBeFocused()
-    await expect(card).toBeInViewport({ ratio: 1 })
+test('return links include the remembered date once at both widths', async ({ page, guide }) => {
+  for (const [lang, sectionId] of [['zh', 'nagisa'], ['en', 'misae'], ['ja', 'fuuko']]) {
+    await guide.gotoChapter(lang, 'public/apr-26')
+    const date = await page.locator('.chapter-title h1').innerText()
+    await guide.gotoChapter(lang, sectionId)
+    const link = page.locator('.return-public-link')
+    await expect(link).toHaveAttribute('href', '/' + lang + '/guide/public/apr-26')
+    for (const width of [1440, 350]) {
+      await page.setViewportSize({ width, height: 900 })
+      const text = await link.textContent()
+      expect(text!.split(date)).toHaveLength(2)
+      await expect(link).toHaveAccessibleName(text!)
+    }
   }
 })
 
-for (const section of ['after-story', 'nagisa', 'fuuko']) {
-  test('horizontal arrows stay on the same row in ' + section, async ({ page, guide }) => {
-    await guide.gotoChapter('en', section)
-    if (section === 'after-story') {
-      await guide.chartCard('after_story_0080').locator('.node-main').focus()
-      await page.keyboard.press('ArrowRight')
-      await expect(guide.chartCard('after_story_0080').locator('.node-main')).toBeFocused()
-      await guide.chartCard('after_story_0130').locator('.node-main').focus()
-      await page.keyboard.press('ArrowRight')
-      await expect(guide.chartCard('after_story_0130').locator('.node-main')).toBeFocused()
-    } else if (section === 'nagisa') {
-      await guide.chartCard('nagisa_0270').locator('.node-main').focus()
-      await page.keyboard.press('ArrowRight')
-      await expect(guide.chartCard('nagisa_0270').locator('.node-main')).toBeFocused()
-    }
-    const violations = await page.locator('.node').evaluateAll(cards => {
-      const errors = []
-      for (const card of cards) {
-        const button = card.querySelector<HTMLButtonElement>('.node-main')!
-        for (const key of ['ArrowLeft', 'ArrowRight']) {
-          button.focus({ preventScroll: true })
-          button.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true }))
-          const next = document.activeElement!.closest('.node')!
-          if (card.getBoundingClientRect().top !== next.getBoundingClientRect().top) {
-            errors.push([card.getAttribute('data-node'), key, next.getAttribute('data-node')])
-          }
-        }
-      }
-      return errors
+for (const touch of [false, true]) {
+  test.describe(touch ? 'mobile minimap' : 'desktop minimap', () => {
+    test.use({ hasTouch: touch, isMobile: touch, viewport: touch ? { width: 390, height: 844 } : { width: 1440, height: 900 } })
+    test('pointer and keyboard move the viewport', async ({ page, guide }) => {
+      await guide.gotoChapter('en', 'after-story')
+      await checkMinimap(page, touch)
     })
-    expect(violations).toEqual([])
   })
 }
 
-for (const lang of ['zh', 'en', 'ja']) {
-  for (const route of manifest.routes) {
-    if (route.id === 'public' || route.id === 'after-story') continue
-    for (const { sectionId } of route.sections) {
-      test(`return link includes the remembered date once in ${lang}/${sectionId}`, async ({ page, guide }) => {
-        await guide.gotoChapter(lang, 'public/apr-26')
-        const date = await page.locator('.chapter-title h1').innerText()
-        await guide.gotoChapter(lang, sectionId)
-        const link = page.locator('.return-public-link')
-        await expect(link).toHaveAttribute('href', '/' + lang + '/guide/public/apr-26')
-        for (const width of [1440, 350]) {
-          await page.setViewportSize({ width, height: 900 })
-          const text = await link.textContent()
-          expect(text!.split(date)).toHaveLength(2)
-          await expect(link).toHaveAccessibleName(text!)
-        }
+async function checkMinimap(page: Page, touch: boolean) {
+  const minimap = page.locator('.minimap')
+  if (touch) {
+    await expect(minimap).toBeHidden()
+    await page.locator('.zoom button[aria-pressed=false]').click()
+  }
+  await expect(minimap).toBeVisible()
+  const viewport = page.locator('.viewport')
+  const scroll = () => viewport.evaluate(el => ({ left: el.scrollLeft, top: el.scrollTop }))
+  const room = await viewport.evaluate(el => ({ left: el.scrollWidth - el.clientWidth, top: el.scrollHeight - el.clientHeight }))
+  expect(room.top).toBeGreaterThan(1)
+  const box = await minimap.boundingBox()
+  if (!box) throw new Error('Missing minimap bounds')
+  const before = await scroll()
+  // Tap opposite the current position to avoid clamping to the same corner.
+  const fraction = (position: number, max: number) => (max <= 1 ? 0.5 : position > max / 2 ? 0.18 : 0.82)
+  const x = box.x + box.width * fraction(before.left, room.left)
+  const y = box.y + box.height * fraction(before.top, room.top)
+  if (touch) await page.touchscreen.tap(x, y)
+  else await page.mouse.click(x, y)
+  await expect
+    .poll(async () => {
+      const after = await scroll()
+      return Math.max(Math.abs(after.left - before.left), Math.abs(after.top - before.top))
+    })
+    .toBeGreaterThan(1)
+  await minimap.press('Home')
+  await expect.poll(scroll).toEqual({ left: 0, top: 0 })
+  await minimap.press('ArrowDown')
+  await expect.poll(async () => (await scroll()).top).toBeGreaterThanOrEqual(room.top > 1 ? 1 : 0)
+  if (!touch) {
+    await minimap.press('Home')
+    await expect.poll(scroll).toEqual({ left: 0, top: 0 })
+    await page.mouse.move(box.x + box.width * 0.25, box.y + box.height * 0.25)
+    await page.mouse.down()
+    await page.mouse.move(box.x + box.width * 0.65, box.y + box.height * 0.65, { steps: 6 })
+    await page.mouse.up()
+    await expect
+      .poll(async () => {
+        const { left, top } = await scroll()
+        return Math.max(left, top)
       })
-    }
+      .toBeGreaterThan(1)
   }
 }

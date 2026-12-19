@@ -1200,7 +1200,6 @@ if (messageCatalogs.size === LANGS.length) {
     'web/src/companion-tabs.tsx',
     'web/src/companion-panel.tsx',
     'web/src/progress-panel.tsx',
-    'web/src/offline-guide.tsx',
     ...fs.readdirSync(path.join(ROOT, 'web/src/components/ui'))
       .filter(entry => entry.endsWith('.tsx'))
       .map(entry => 'web/src/components/ui/' + entry),

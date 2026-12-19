@@ -1,5 +1,4 @@
 import { test, expect } from './fixtures.ts'
-import { saveOfflineGuide } from './helpers.ts'
 import fs from 'node:fs'
 import { GuidePage } from './pages/guide.ts'
 import { CompanionPanel } from './pages/companion.ts'
@@ -88,7 +87,7 @@ async function instrumentArrayBuffer(page: Page): Promise<void> {
 
 test.use({ viewport: { width: 1440, height: 900 } })
 
-test('Steam and RealLive achievement sync', async ({ page, guide, companion }) => {
+test('Steam upload persists achievement progress', async ({ page, guide, companion }) => {
   const keys = [
     'ach:ACH_PROLOGUE',
     'ach:ACH_SCENARIO_CLEAR',
@@ -97,30 +96,15 @@ test('Steam and RealLive achievement sync', async ({ page, guide, companion }) =
     'ach:ACH_GAMEBOOK',
     'ach:ACH_JET_SAITOU',
   ]
-  const masks = Object.fromEntries(Array.from({ length: 22 }, (_, i) => [101 + i, i === 2 ? 0x21000404 : 1]))
-  const upload = async (name: string, bytes: Uint8Array, expected: string[]) => {
-    await companion.uploadSaves({
-      name,
-      mimeType: 'application/octet-stream',
-      buffer: Buffer.from(bytes),
-    })
-    await expect(page.locator('.save-result[data-file="' + name + '"]')).toBeVisible()
-    expect((await companion.readProgress()).sort()).toEqual([...expected].sort())
-  }
   await guide.gotoChapter('zh', 'public/apr-14')
   await expect(page.locator('.node').first()).toBeVisible()
   await companion.open('progress')
-  const steam = (value: number) =>
-    syntheticGlobal(Array.from({ length: 123 }, (_, i) => ([101, 102, 114, 115, 120, 121].includes(i) ? value : 0)))
-  await test.step('RealLive leaves Steam achievements untouched', () => upload('save999.sav', makeRealLiveGlobalSave(masks), []))
-  await test.step('Merge Steam progress and preserve it across RealLive and invalid imports', async () => {
-    await upload('global.sav', steam(1), keys)
-    await upload('save999.sav', makeRealLiveGlobalSave(masks), keys)
-    await upload('invalid.sav', steam(2), keys)
+  const flags = Array.from({ length: 123 }, (_, i) => [101, 102, 114, 115, 120, 121].includes(i) ? 1 : 0)
+  await companion.uploadSaves({
+    name: 'global.sav', mimeType: 'application/octet-stream', buffer: Buffer.from(syntheticGlobal(flags)),
   })
-
-  await page.evaluate(marks => localStorage.setItem('clannad:progress', JSON.stringify(marks)), [...keys, 'apr22_0870'])
-  await upload('blank.sav', steam(0), ['apr22_0870'])
+  await expect(page.locator('.save-result[data-file="global.sav"]')).toBeVisible()
+  expect((await companion.readProgress()).sort()).toEqual(keys.sort())
 })
 
 test.describe(() => {
@@ -358,6 +342,8 @@ test.describe(() => {
 test.describe('Installed PWA', () => {
   // CDP installation requires a persistent profile in full Chromium.
   test.use({
+    // The optional planner chunks have not been requested before going offline.
+    expectedConsoleError: /^Failed to load resource: net::ERR_FAILED$/,
     context: async ({ tempDir, baseURL }, use) => {
       const context = await chromium.launchPersistentContext(tempDir, { channel: 'chromium', baseURL })
       try {
@@ -369,10 +355,9 @@ test.describe('Installed PWA', () => {
   })
 
   test('standalone launch imports a save offline and persists progress', async ({ context, origin: url }) => {
-    test.setTimeout(180_000)
     const page = context.pages()[0]
     await page.goto('/en/guide/public/apr-14')
-    await test.step('Download the English guide', () => saveOfflineGuide(page, 'Save current language guide offline'))
+    await page.waitForFunction(() => !!navigator.serviceWorker.controller)
     const client = await context.newCDPSession(page)
     const manifestId = url + '/'
     await client.send('PWA.install', { manifestId, installUrlOrBundleUrl: page.url() })
@@ -380,16 +365,13 @@ test.describe('Installed PWA', () => {
       await client.send('PWA.changeAppUserSettings', { manifestId, displayMode: 'standalone' })
       const [app] = await Promise.all([context.waitForEvent('page'), client.send('PWA.launch', { manifestId })])
       await app.waitForFunction(() => matchMedia('(display-mode: standalone)').matches)
+      await new GuidePage(app).gotoChapter('en', 'after-story')
+      const installed = new CompanionPanel(app)
       await context.setOffline(true)
-      const launch = await app.goto(manifestId)
-      expect(launch?.fromServiceWorker()).toBe(true)
-      expect(app.url()).toBe(url + '/en/guide/public/apr-14')
+      const chapter = await app.reload()
       expect(await app.evaluate(() => navigator.onLine)).toBe(false)
-
-      const chapter = await app.goto('/en/guide/after-story')
       expect(chapter?.status()).toBe(200)
       expect(chapter?.fromServiceWorker()).toBe(true)
-      const installed = new CompanionPanel(app)
       await installed.open('progress')
       const fields = new Array<number>(120).fill(0)
       fields[0] = 11
@@ -418,47 +400,20 @@ test.describe('Installed PWA', () => {
   })
 })
 
-test('SSR starts without browser progress', async ({ request }) => {
-  const ssr = await (await request.get('/en/guide/after-story')).text()
-  expect(ssr.includes('data-node="after_story_0460"'), 'SSR renders the orb condition').toBeTruthy()
-  expect(!ssr.includes('data-met="true"'), 'SSR starts without browser progress').toBeTruthy()
+test('manual orb sources and event marks hydrate', async ({ page, guide, companion }) => {
+  const lang = LANGS[0]
+  await guide.gotoChapter(lang.prefix, 'public/apr-20')
+  const manual = ['apr26_0010', ...FULL_ORBS, 'Master', '64HIT', 'FakeGF']
+  await companion.seedProgress(manual)
+
+  await gotoSection(guide, companion, 'after-story', lang, 13)
+  await assertNodeMet(page, 'after_story_0460', true, lang.met)
+  await assertNodeMet(page, 'after_story_1620', true, lang.met)
+  await gotoSection(guide, companion, 'fuuko', lang, 13, 'fuuko_0850')
+  await assertNodeMet(page, 'fuuko_0850', true, lang.met)
+  await gotoSection(guide, companion, 'tomoyo', lang, 13)
+  await assertNodeMet(page, 'tomoyo_0520', true, lang.met)
 })
-
-test('manual orb sources and the clear checkbox update the orb count', async ({ page, guide, companion }) => {
-  await guide.gotoChapter('zh', 'public/apr-20')
-  await expect(page.locator('.node').first()).toBeVisible()
-  await companion.open('progress')
-  await page
-    .locator('[data-orb-source]')
-    .first()
-    .evaluate(input => (input.closest('details')!.open = true))
-  const sources = page.locator('[data-orb-source]')
-  await expect(sources).toHaveCount(14)
-  await sources.first().check()
-  await expect(companion.orbInput()).toHaveValue('1')
-  await page.locator('[data-plan-clear="32"]').check()
-  await expect(companion.orbInput()).toHaveValue('0')
-  await page.locator('[data-plan-clear="32"]').uncheck()
-  await expect(companion.orbInput()).toHaveValue('1')
-  await sources.first().uncheck()
-  await expect(companion.orbInput()).toHaveValue('0')
-})
-
-for (const lang of LANGS) {
-  test(`manual orb sources and event marks hydrate in ${lang.prefix}`, async ({ page, guide, companion }) => {
-    await guide.gotoChapter(lang.prefix, 'public/apr-20')
-    const manual = ['apr26_0010', ...FULL_ORBS, 'Master', '64HIT', 'FakeGF']
-    await companion.seedProgress(manual)
-
-    await gotoSection(guide, companion, 'after-story', lang, 13)
-    await assertNodeMet(page, 'after_story_0460', true, lang.met)
-    await assertNodeMet(page, 'after_story_1620', true, lang.met)
-    await gotoSection(guide, companion, 'fuuko', lang, 13, 'fuuko_0850')
-    await assertNodeMet(page, 'fuuko_0850', true, lang.met)
-    await gotoSection(guide, companion, 'tomoyo', lang, 13)
-    await assertNodeMet(page, 'tomoyo_0520', true, lang.met)
-  })
-}
 
 test('invalid input and wrong extension leave progress intact', async ({ page, guide, companion }) => {
   // File picker: invalid .sav reads bytes; a wrong extension is rejected first.

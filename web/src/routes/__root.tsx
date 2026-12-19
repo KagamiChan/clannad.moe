@@ -4,7 +4,6 @@ import { use, useEffect, type ReactNode } from 'react'
 import { LANG_KEY, hasUiCatalog, loadUi } from '../i18n'
 import { DEFAULT_LANG, languageFromPath } from '../language'
 import { plexSansUrl } from '../fonts'
-import { activeOfflineWorker } from '../offline-client'
 import { NavigationProgress } from '../navigation-progress'
 import { SiteShell } from '../SiteShell'
 import { BrandWordmark } from '../brand'
@@ -77,7 +76,9 @@ function RootMessage({ missing = false }: { missing?: boolean }) {
 
 function RootComponent() {
   useEffect(() => {
-    void activeOfflineWorker().catch(() => {})
+    if (import.meta.env.PROD && 'serviceWorker' in navigator) {
+      void navigator.serviceWorker.register('/sw.js').catch(console.error)
+    }
   }, [])
   return (
     <Provider>
