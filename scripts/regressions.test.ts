@@ -1608,10 +1608,16 @@ test('every skipped condition branch has verified incoming paths', () => {
   assert.throws(() => project(rest), /apr24_0650: missing skip path /)
   const node = (id: string) => sections.flatMap(s => s.nodes).find(n => n.id === id)!
   const trigger = node('gunfight_0370')
+  const absentOnly = node('gunfight_0380')
   assert.ok(trigger.choiceRef && !trigger.includesSkipped && !trigger.routeBadges.length)
-  trigger.routeBadges.push(...node('gunfight_0380').routeBadges)
+  trigger.routeBadges.push(...absentOnly.routeBadges)
   assert.throws(verify, /skip belongs to the absent-only sibling/)
   trigger.routeBadges.pop()
+  // Keep the null-only edge while claiming the badge also covers an answer.
+  assert.ok(absentOnly.skippedOnly && !absentOnly.choiceRef && !absentOnly.includesSkipped)
+  absentOnly.includesSkipped = true
+  assert.throws(verify, /gunfight_0380: mixed badge lacks an answer for gunfight_0080/)
+  delete absentOnly.includesSkipped
   for (const lang of searchLocales) {
     const index = buildNodeIndex(lang)
     for (const { expr } of Object.values(data.causes)) for (const { ref, parentId } of expr.items) {
@@ -1624,7 +1630,7 @@ test('every skipped condition branch has verified incoming paths', () => {
   const impossible = node('tomoyo_0750')
   impossible.routeBadges.push({ side: 'right', effect: 'untrigger', key: 'not-triggered' })
   assert.throws(verify, /tomoyo_0750: unreachable skipped menu/)
-  // Even a permissive local guard cannot undo the route entry requirement.
+  // The regenerated choice gate accepts null, but no skipped history reaches this condition.
   impossible.includesSkipped = true
   assert.throws(verify, /tomoyo_0750: unreachable skipped menu/)
   delete impossible.includesSkipped
