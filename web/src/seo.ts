@@ -1,7 +1,7 @@
 import { serializeJsonLd } from './agent-http'
 import { routeEntry } from './manifest'
 import { m, routeLabel, type Lang } from './i18n'
-import { canonicalUrl, chapterPath, editorialPages, languageAlternates, llmsUrl, markdownPath, siteOrigin, type EditorialPage } from './public-pages'
+import { canonicalUrl, chapterMarkdownLink, chapterPath, editorialPages, languageAlternates, llmsLink, siteOrigin, type EditorialPage } from './public-pages'
 import type { Section } from './types'
 import { editorial, site } from './editorial'
 
@@ -28,7 +28,9 @@ function metadata(lang: Lang, path: string, label: string, description: string, 
       crumbs.push({ name: m.ui_site_guide({}, locale), item: canonicalUrl(lang, '/guide/intro') })
       const { section, route } = chapter
       const entry = routeEntry(section.route)
-      if (entry && route !== section.title) crumbs.push({ name: route, item: canonicalUrl(lang, chapterPath(entry)) })
+      if (entry && entry !== section.sectionId && route !== section.title) {
+        crumbs.push({ name: route, item: canonicalUrl(lang, chapterPath(entry)) })
+      }
       crumbs.push({ name: section.title, item: url })
     } else {
       graph.push({ '@type': 'WebPage', name: label, ...page, isPartOf })
@@ -68,11 +70,9 @@ function metadata(lang: Lang, path: string, label: string, description: string, 
     ],
     links: [
       { rel: 'canonical', href: url },
-      {
-        rel: 'alternate', type: 'text/markdown',
-        title: chapter ? m.ui_chapter_markdown({}, locale) : 'llms.txt',
-        href: chapter ? canonicalUrl(lang, markdownPath(chapter.section.sectionId)) : llmsUrl,
-      },
+      chapter
+        ? { ...chapterMarkdownLink(lang, chapter.section.sectionId), title: m.ui_chapter_markdown({}, locale) }
+        : llmsLink,
       ...languageAlternates(path).map(({ hreflang, href }) => ({ rel: 'alternate', hrefLang: hreflang, href })),
     ],
   }

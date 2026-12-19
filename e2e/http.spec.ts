@@ -46,8 +46,11 @@ async function get(
   if (type === 'markdown') {
     expect(fields.link).toBe('<' + origin + path.replace('/guide-markdown/', '/guide/') + '>; rel="canonical"')
   } else if (localizedHtml) {
-    const alternate = chapter ? path.replace('/guide/', '/guide-markdown/') : '/llms.txt'
-    expect(fields.link, pathname).toContain('<' + origin + alternate + '>; rel="alternate"; type="text/markdown"')
+    const expected = chapter
+      ? '<' + origin + path.replace('/guide/', '/guide-markdown/') + '>; rel="alternate"; type="text/markdown"'
+      : '<' + origin + '/llms.txt>; rel="describedby"; type="text/plain"'
+    expect(fields.link, pathname).toContain(expected)
+    expect(fields.link, pathname).not.toContain('<' + origin + '/llms.txt>; rel="alternate"')
   }
   return response.text()
 }
@@ -113,8 +116,14 @@ function checkHead(html: string, prefix: string, path: string) {
     url + ' alternates',
   ).toEqual(expectedAlternates(path))
   const chapter = path.startsWith('/guide/') && path !== '/guide/intro'
-  const alternate = chapter ? url.replace('/guide/', '/guide-markdown/') : origin + '/llms.txt'
-  expect(head.match(/<link rel="alternate" type="text\/markdown"[^>]*href="([^"]+)"/)?.[1], url).toBe(alternate)
+  const markdown = head.match(/<link rel="alternate" type="text\/markdown"[^>]*href="([^"]+)"/)?.[1]
+  if (chapter) {
+    expect(markdown, url).toBe(url.replace('/guide/', '/guide-markdown/'))
+  } else {
+    expect(markdown, url).toBeUndefined()
+    expect(head, url).toContain('<link rel="describedby" type="text/plain" title="llms.txt" href="' + origin + '/llms.txt"')
+  }
+  expect(head, url).not.toMatch(/<link rel="alternate"[^>]*href="[^"]*\/llms\.txt"/)
   expect(html, url).toMatch(/<footer\b[^>]*>[\s\S]*?<a href="\/llms.txt">llms.txt<\/a>/)
   const scripts = [...head.matchAll(/<script type="application\/ld\+json">([^<]+)<\/script>/g)]
   expect(scripts, url).toHaveLength(1)
@@ -130,9 +139,10 @@ function checkHead(html: string, prefix: string, path: string) {
   } else {
     expect(page.isPartOf.url).toBe(origin)
     expect(breadcrumbs['@type']).toBe('BreadcrumbList')
-    const items = breadcrumbs.itemListElement
+    const items: { item: string }[] = breadcrumbs.itemListElement
+    expect(new Set(items.map(crumb => crumb.item)).size, url).toBe(items.length)
     expect(items[0].item).toBe(origin + '/' + prefix + '/')
-    expect(items.at(-1).item).toBe(url)
+    expect(items.at(-1)?.item).toBe(url)
     if (chapter) {
       expect(page.mainEntityOfPage).toBe(url)
       expect(items[1].item).toBe(origin + '/' + prefix + '/guide/intro')
@@ -220,10 +230,13 @@ for (const prefix of prefixes) {
       const path = '/guide/' + id
       const pathname = '/' + prefix + path
       const direct = await get(request, '/' + prefix + '/guide-markdown/' + id, undefined, 'markdown')
-      for (const Accept of ['text/markdown', 'text/markdown, text/html;q=0.9']) {
+      for (const Accept of ['text/markdown', 'text/markdown, text/html;q=0.9', 'text/markdown;q=0.9, text/html;q=0.5, */*;q=1']) {
         expect(await get(request, pathname, { Accept }, 'markdown')).toBe(direct)
       }
-      for (const Accept of ['text/html,application/xhtml+xml,*/*;q=0.8', '*/*', 'text/html, text/markdown;q=0.5']) {
+      for (const Accept of [
+        'text/html,application/xhtml+xml,*/*;q=0.8', '*/*', 'text/html, text/markdown;q=0.5',
+        'text/markdown;q=0.5, */*;q=0.8',
+      ]) {
         checkHead(await get(request, pathname, { Accept }), prefix, path)
       }
     }

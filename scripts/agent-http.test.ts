@@ -11,11 +11,28 @@ test('only an explicit positive Markdown preference wins, including ties', () =>
     'text/html;q=oops,text/markdown;q=.999', 'text/plain;note="x,text/markdown,y"',
   ]) assert.equal(prefersMarkdown(accept), false, String(accept))
   for (const accept of [
-    'text/markdown', 'text/html,text/markdown', 'text/markdown;q=0.001,*/*',
+    'text/markdown', 'text/html,text/markdown', 'text/markdown;q=0.001',
     ' TEXT/MARKDOWN ; charset=utf-8; Q = 0.5 , text/html;q=.500 ',
     'text/markdown;q=1.000,text/html;q=2', 'text/markdown;q=,text/html',
     'text/markdown;q=0bad,text/html', 'text/markdown;q=NaN', 'text/markdown;q=0.1,text/markdown;q=.9,text/html;q=.8',
     'text/markdown;note="x;q=0,y";q=.8,text/html;q=.7',
+  ]) assert.equal(prefersMarkdown(accept), true, accept)
+})
+
+test('HTML uses the highest quality at the most specific matching range', () => {
+  for (const accept of [
+    'text/markdown;q=0.5, text/*;q=0.9',
+    'text/markdown;q=0.5, */*;q=0.8',
+    'text/markdown;q=0.001,*/*',
+    'text/*;q=.9, text/markdown;q=.5, text/*;q=.2, */*;q=0',
+    '*/*;q=.8, */*;q=.4, text/markdown;q=.5',
+  ]) assert.equal(prefersMarkdown(accept), false, accept)
+  for (const accept of [
+    'text/markdown, */*;q=0.8',
+    'text/markdown;q=0.9, text/html;q=0.5, */*;q=1',
+    'text/markdown;q=.5, text/*;q=.5, */*;q=1',
+    'text/markdown;q=.1, text/html;q=0, text/*, */*',
+    'text/markdown;q=.1, text/*;q=0, */*',
   ]) assert.equal(prefersMarkdown(accept), true, accept)
 })
 
