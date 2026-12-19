@@ -1,0 +1,398 @@
+{
+  "endings": {
+    "apr23_0560": {
+      "safeTag": "Apr 23 · Sunohara’s idea",
+      "guideNote": "Go along with Sunohara’s idea to reach the Forbidden Route Ending."
+    },
+    "apr26_0140": {
+      "safeTag": "Apr 18 · Left or skipped carving",
+      "guideNote": "On April 18, skip the scene where Fuko is carving or choose “Leave”. On April 24, choose “Stay like this” if the menu appears. On April 26 you miss Fuko’s route and reach Nagisa’s Bad Ending."
+    },
+    "apr26_0260": {
+      "safeTag": "Apr 26 · Alone in the hall",
+      "guideNote": "If Tomoya skipped the Gunfight and walks home alone on April 26, either hallway choice leads to the Common Bad Ending."
+    },
+    "apr26_0220": {
+      "safeTag": "Apr 26 · Boys at the hallway corner",
+      "guideNote": "Choose “I'll watch her just a bit more” with Fuko on April 18. On April 24, choose “Stay like this” if the menu appears. On April 26, choose “I'm not interested”. You miss Fuko’s route and reach Nagisa’s Bad Ending."
+    },
+    "fujibayashi_0670": {
+      "safeTag": "May 7 · Courtyard",
+      "spoilerNote": "If you reach May 7, “Walk away” leads to Common Bad Ending 1 on May 13. So does “Run out” if you miss any check on April 28 (hair), May 3 (suggestion), May 4 (gem) or May 5 (kiss)."
+    },
+    "fujibayashi_0140": {
+      "safeTag": "Apr 26 · Ryou’s question",
+      "spoilerNote": "Turn down Ryou’s confession to reach Common Bad Ending 2."
+    },
+    "fujibayashi_0060": {
+      "safeTag": "Apr 25 · Ryou at the school gate",
+      "guideNote": "Choose “Kill time somewhere” after school to reach Common Bad Ending 3."
+    },
+    "fujibayashi_0490": {
+      "safeTag": "May 5 · Ryou’s choice",
+      "spoilerNote": "Short hair, Tanzanite and kissing Ryou lead to Ryou’s Good Ending before May 7."
+    },
+    "fujibayashi_0680": {
+      "safeTag": "May 7 · Kyou’s choice",
+      "guideNote": "Choose “Run out” and pass all four earlier checks to earn Kyou’s Light Orb."
+    },
+    "gunfight_0470": {
+      "safeTag": "Apr 24 · Lunch A",
+      "guideNote": "You didn’t decline Kyou’s offer to make another lunch. This leads to Common Bad Ending 1."
+    },
+    "gunfight_0450": {
+      "safeTag": "Apr 24 · Lunch B",
+      "spoilerNote": "Decline Kyou’s offer to make another lunch to see her scene in Common Bad Ending 2."
+    },
+    "gunfight_0760": {
+      "safeTag": "Apr 28 · Both recruits",
+      "spoilerNote": "Stop Sunohara from pressuring Fuko and put on an act to recruit Yoshino on April 28 to win on April 29."
+    },
+    "gunfight_0770": {
+      "safeTag": "Apr 28 · Sunohara’s choice",
+      "spoilerNote": "Only the check for stopping Sunohara passes. You lose by one run on April 29. On April 28 the Sunohara choice is skipped if you chose “Leave” on April 18 or declined Fuko. “Refuse” on April 20 skips Yoshino’s invitation."
+    },
+    "gunfight_0780": {
+      "safeTag": "Apr 28 · Yoshino’s choice",
+      "spoilerNote": "Only the Yoshino recruitment check passes. You lose by two runs on April 29. On April 28 the Sunohara choice is skipped if you chose “Leave” on April 18 or declined Fuko. “Refuse” on April 20 skips Yoshino’s invitation."
+    },
+    "gunfight_0830": {
+      "safeTag": "Apr 15 · Skipped courtyard",
+      "spoilerNote": "If you skipped the courtyard on April 15 and neither April 28 check passes, the April 29 game is called off (version 1). On April 28 the Sunohara choice is skipped if you chose “Leave” on April 18 or declined Fuko. “Refuse” on April 20 skips Yoshino’s invitation."
+    },
+    "gunfight_0810": {
+      "safeTag": "Apr 15 · Visited courtyard",
+      "spoilerNote": "If you went to the courtyard on April 15 and neither April 28 check passes, the April 29 game is called off (version 2). On April 28 the Sunohara choice is skipped if you chose “Leave” on April 18 or declined Fuko. “Refuse” on April 20 skips Yoshino’s invitation."
+    },
+    "kappei_0250": {
+      "safeTag": "Apr 20 · Yoshino’s request",
+      "guideNote": "Without helping Yoshino on April 20, you reach Common Bad Ending 1."
+    },
+    "kappei_0260": {
+      "safeTag": "Branch 2 · Lodging",
+      "guideNote": "You give up on finding Kappei a place to stay and reach Common Bad Ending 2."
+    },
+    "kappei_0270": {
+      "safeTag": "Yoshino and lodging",
+      "guideNote": "Help Yoshino on April 20 and find Kappei a place to stay."
+    },
+    "kotomi_0890": {
+      "safeTag": "Apr 30 · Keep watching",
+      "guideNote": "On May 4 the game checks April 30 before May 3. “Keep watching” on April 30 leads to Bad Ending 1 at the first check."
+    },
+    "kotomi_0900": {
+      "safeTag": "May 3 · The gentleman’s question",
+      "guideNote": "On May 4, after the April 30 check passes, “She's just a friend” on May 3 leads to Bad Ending 2."
+    },
+    "kotomi_0910": {
+      "safeTag": "Branch 3 · Date",
+      "guideNote": "Insist on a date for two when Kyou and the others arrive to reach Bad Ending 3."
+    },
+    "kotomi_0920": {
+      "safeTag": "Branch 4 · The request",
+      "guideNote": "“Don't do it” always opens the gentleman’s request. “Confess” adds 1 first and opens it only at 5 or less. Tell Kotomi what he said to reach Bad Ending 4."
+    },
+    "kotomi_0930": {
+      "safeTag": "Branch 5 · Garden (1)",
+      "guideNote": "The first “Quit” in the garden leads to Bad Ending 5."
+    },
+    "kotomi_0940": {
+      "safeTag": "Branch 6 · Garden (2)",
+      "guideNote": "Choose “Tell them they have to give up” or the later “Quit” at night to reach Bad Ending 6."
+    },
+    "kotomi_0950": {
+      "safeTag": "Garden · Continue",
+      "guideNote": "Finish the garden sequence for Kotomi’s Good Ending and her Light Orb."
+    },
+    "nagisa_1330": {
+      "safeTag": "Apr 29 · Nagisa goes alone",
+      "guideNote": "Send Nagisa to see Mei alone on April 26. Choose “Figure out a way around it” at practice on April 28. The April 29 wish also requires Fuko’s Good or True Ending, at least 1 Light Orb held and no previous wish for Fuko."
+    },
+    "nagisa_1360": {
+      "safeTag": "Apr 29 · Accompany Nagisa",
+      "guideNote": "Go with Nagisa to see Mei on April 26. Help at the bakery on April 27 and have Nagisa play with Mei on April 28. The April 29 wish also requires Fuko’s Good or True Ending, at least 1 Light Orb held and no previous wish for Fuko."
+    },
+    "nagisa_1700": {
+      "safeTag": "Apr 29 · Bakery A",
+      "spoilerNote": "Miss Kouko outside Furukawa Bakery on the afternoon of April 29 and lose the 3-on-3 basketball game on April 30 to reach Nagisa’s Bad Ending 1."
+    },
+    "nagisa_1710": {
+      "safeTag": "Apr 29 · Bakery B",
+      "spoilerNote": "Meet Kouko outside Furukawa Bakery on the afternoon of April 29 and lose the 3-on-3 basketball game on April 30 to reach Koumura’s Good Ending."
+    },
+    "nagisa_1990": {
+      "safeTag": "Branch 2 · Reply to Akio",
+      "guideNote": "Tell Akio “You're a failure as a father” to reach Nagisa’s Bad Ending 2."
+    },
+    "nagisa_2000": {
+      "safeTag": "Branch 3 · School festival",
+      "spoilerNote": "Choose “Watch silently” when Nagisa cries on stage to reach Nagisa’s Bad Ending 3."
+    },
+    "nagisa_2010": {
+      "safeTag": "Festival · Yell",
+      "spoilerNote": "Choose “Yell” when Nagisa cries on stage to reach Nagisa’s Good Ending."
+    },
+    "yukine_0600": {
+      "safeTag": "Branch 1 · Fatigue spell",
+      "guideNote": "Wake Yukine during the fatigue spell or answer “It's not all right” later to reach Common Bad Ending 1."
+    },
+    "yukine_0610": {
+      "safeTag": "Branch 2 · Mixed feelings",
+      "guideNote": "Wake Yukine during “Mixed feelings” to reach Common Bad Ending 2."
+    },
+    "yukine_0620": {
+      "safeTag": "Mixed feelings · Let her sleep",
+      "guideNote": "Let Yukine sleep during “Mixed feelings” to reach her Good Ending."
+    },
+    "fuuko_0140": {
+      "safeTag": "Apr 26 · Helping Fuko",
+      "guideNote": "Choose “Not help her” to reach the Common Bad Ending on Fuko’s route."
+    },
+    "fuuko_1700": {
+      "safeTag": "May 16 · Kiss",
+      "spoilerNote": "Call out to Fuko in the hall on April 23, 24 or 25. Choose “Stay like this” with Nagisa on April 24, then “Be THE man” on May 11 and kiss Fuko at school."
+    },
+    "fuuko_1850": {
+      "safeTag": "May 11 · Carrying Fuko and the night at school",
+      "guideNote": "Missing every hallway call, choosing “Leave it to the old man” on May 11 or choosing “Just get off me already” at school leads to Fuko’s Bad Ending."
+    },
+    "fuuko_1860": {
+      "safeTag": "Apr 24 · Stay like this",
+      "spoilerNote": "Call out to Fuko in the hall at least once on April 23, 24 or 25. Choose “Stay like this” with Nagisa on April 24, “Be THE man” on May 11 and “Can we stay like this” at “A goodnight kiss for Fuko”."
+    },
+    "fuuko_1870": {
+      "safeTag": "Apr 24 · Embrace her",
+      "spoilerNote": "Call out to Fuko in the hall at least once on April 23 or 24. Choose “Embrace her” with Nagisa on April 24, “Be THE man” on May 11 and “Can we stay like this?” at “Fuko wants her hat back”."
+    },
+    "misae_0140": {
+      "safeTag": "Apr 21 · Three answers",
+      "guideNote": "Get all three answers right to clear Misae’s route. Collect her Light Orb later on Tomoyo’s route."
+    },
+    "misae_0150": {
+      "safeTag": "Apr 21 · After answer three",
+      "guideNote": "Any wrong answer leads to the Common Bad Ending after the third response on Misae’s route."
+    },
+    "sunohara_0560": {
+      "safeTag": "First Sunohara clear",
+      "guideNote": "Your first clear gives Good Ending 1 and the Sunohara siblings’ Light Orb."
+    },
+    "sunohara_0570": {
+      "safeTag": "Repeat Sunohara clear",
+      "guideNote": "Each subsequent clear gives Good Ending 2 without another Light Orb."
+    },
+    "tomoyo_0470": {
+      "safeTag": "May 5–6 · Answer and request",
+      "guideNote": "Tomoyo’s Bad Ending can follow the May 5 answer or accepting the request on Sunohara’s behalf on May 6."
+    },
+    "tomoyo_0950": {
+      "safeTag": "Tomoyo · Late route",
+      "guideNote": "You can clear Tomoyo’s route without collecting Misae’s Light Orb."
+    },
+    "after_story_0590": {
+      "safeTag": "At least 11 Light Orbs held",
+      "spoilerNote": "Akio’s route requires you to hold at least 11 Light Orbs at the bakery check."
+    },
+    "after_story_1180": {
+      "safeTag": "Living Together · Visiting Father",
+      "spoilerNote": "Skip the visit to Naoyuki or choose “Hit something” during the visit to reach AFTER STORY Bad Ending."
+    },
+    "after_story_1740": {
+      "safeTag": "13 Light Orbs required",
+      "spoilerNote": "Hold exactly 13 Light Orbs at the Birth check. If you haven’t seen Nagisa’s True Ending, “The town’s miracle” follows automatically. On replay choose “Call out” for that ending. “Say nothing” leads to Ushio Ending."
+    },
+    "after_story_1860": {
+      "safeTag": "Late game · Orb check",
+      "spoilerNote": "Holding fewer than 13 Light Orbs at the Birth check leads to Ushio Ending. After Nagisa’s True Ending, choosing “Say nothing” on replay leads to Ushio Ending even with exactly 13 Light Orbs."
+    }
+  },
+  "masks": {
+    "after_story_1610": {
+      "maskedTitle": "Late Arc",
+      "safeAliases": []
+    },
+    "after_story_1720": {
+      "maskedTitle": "Late Scene A",
+      "safeAliases": []
+    },
+    "after_story_1730": {
+      "maskedTitle": "Late Scene B",
+      "safeAliases": []
+    },
+    "after_story_1750": {
+      "maskedTitle": "Late Branch",
+      "safeAliases": []
+    },
+    "after_story_1860": {
+      "maskedTitle": "Hidden Ending",
+      "safeAliases": []
+    },
+    "after_story_1751": {
+      "maskedTitle": "Late Orb A not yet collected",
+      "safeAliases": []
+    },
+    "after_story_1811": {
+      "maskedTitle": "Late Orb B not yet collected",
+      "safeAliases": []
+    },
+    "after_story_1831": {
+      "maskedTitle": "Late Orb C not yet collected",
+      "safeAliases": []
+    },
+    "after_story_1760": {
+      "maskedTitle": "Late Orb A",
+      "safeAliases": []
+    },
+    "after_story_1830": {
+      "maskedTitle": "Late Orb B",
+      "safeAliases": []
+    },
+    "after_story_1840": {
+      "maskedTitle": "Late Orb C",
+      "safeAliases": []
+    }
+  },
+  "achievements": {
+    "ACH_PROLOGUE": {
+      "title": "The hill goes on",
+      "description": "Complete the prologue"
+    },
+    "ACH_SCENARIO_CLEAR": {
+      "title": "CLANNAD",
+      "description": "Complete all scenarios"
+    },
+    "ACH_NAGISA": {
+      "title": "Together forever",
+      "description": "Complete Nagisa Furukawa's scenario"
+    },
+    "ACH_FUKO": {
+      "title": "The day will come",
+      "description": "Complete Fuko Ibuki's scenario"
+    },
+    "ACH_KOTOMI": {
+      "title": "Spacious garden",
+      "description": "Complete Kotomi Ichinose's scenario"
+    },
+    "ACH_KYOU": {
+      "title": "I'll grow my hair out again",
+      "description": "Complete Kyou Fujibayashi's scenario"
+    },
+    "ACH_TOMOYO": {
+      "title": "The blooming sakura",
+      "description": "Complete Tomoyo Sakagami's scenario"
+    },
+    "ACH_YUKINE": {
+      "title": "A gentle scenery",
+      "description": "Complete Yukine Miyazawa's scenario"
+    },
+    "ACH_MISAE": {
+      "title": "Right beside her... forever",
+      "description": "Complete Misae Sagara's scenario"
+    },
+    "ACH_MEI": {
+      "title": "Small joys, piling up...",
+      "description": "Complete the Sunoharas' scenario"
+    },
+    "ACH_KAPPEI": {
+      "title": "The guiding light between them",
+      "description": "Complete Kappei Hiiragi's scenario"
+    },
+    "ACH_KOUMURA": {
+      "title": "The end of his long journey",
+      "description": "Complete Toshio Koumura's scenario"
+    },
+    "ACH_RYOU": {
+      "title": "Our journey begins here",
+      "description": "Complete Ryou Fujibayashi's scenario"
+    },
+    "ACH_FIRST_LIGHT": {
+      "title": "The first light orb",
+      "description": "Obtain a light orb"
+    },
+    "ACH_ALL_LIGHTS": {
+      "title": "Illusionary World",
+      "description": "Obtain all light orbs"
+    },
+    "ACH_TRUE_END": {
+      "title": "Tiny Palms",
+      "description": "Complete the true ending"
+    },
+    "ACH_FUKO_MASTER": {
+      "title": "Fuko Master!",
+      "description": "Change class to Fuko Master"
+    },
+    "ACH_TOMOYO_FINAL_WEAPON": {
+      "title": "Tomoyo, Weapon of Mass Destruction",
+      "description": "Achieve a 64 hit combo with Tomoyo"
+    },
+    "ACH_FURUKAWA_BAKERS": {
+      "title": "The glorious Furukawa Bakers!",
+      "description": "Achieve glorious victory in the baseball scenario!",
+      "safeAliases": [
+        "minigame"
+      ]
+    },
+    "ACH_GAMEBOOK": {
+      "title": "Welcome to the Heartbeat☆Academy",
+      "description": "Complete the gamebook, \"Welcome to the Heartbeat☆Academy\""
+    },
+    "ACH_JET_SAITOU": {
+      "title": "Jet Saito appears!",
+      "description": "Jet Saito makes his appearance"
+    },
+    "ACH_SUNOHARA_BADEND": {
+      "title": "Eeeeeeek!",
+      "description": "Complete Sunohara's ending"
+    }
+  },
+  "hiddenAchievement": {
+    "title": "Hidden Achievement",
+    "description": "Locked hidden achievement. Unlock it or turn off Spoiler Shield to reveal."
+  },
+  "eventAliases": {
+    "apr20_0810": "find the cat",
+    "tomoyo_0870": "find the cat",
+    "apr22_0870": "Jet Saito"
+  },
+  "editorial": {
+    "home": {
+      "title": "CLANNAD.MOE",
+      "cardTitle": "CLANNAD",
+      "cardSubtitle": "Spoiler Shield walkthrough & archive",
+      "description": "Play CLANNAD at your own pace with a Spoiler Shield walkthrough, local PC save checker, buying guide, release timeline, and credits."
+    },
+    "timeline": {
+      "title": "Release timeline",
+      "cardSubtitle": "Games, anime, music & print since 2004",
+      "description": "Release history of CLANNAD from the 2004 PC original through console and Steam editions, anime, soundtracks, audio dramas, and print."
+    },
+    "staff": {
+      "title": "Staff and cast",
+      "cardTitle": "Credits & cast",
+      "cardSubtitle": "Creators, voice cast & theme songs",
+      "description": "Creators, voice cast, and theme songs for the CLANNAD visual novel, TV anime, film, Side Stories, and Tomoyo After."
+    },
+    "buy": {
+      "title": "Buy CLANNAD",
+      "cardTitle": "Where to buy",
+      "cardSubtitle": "Steam, Switch, PS4 & Android editions compared",
+      "description": "Compare official CLANNAD editions on Steam, Nintendo Switch, PS4, and Android—supported languages and official store links."
+    },
+    "about": {
+      "title": "About",
+      "cardSubtitle": "Project notes & 2008 Visual Guidebook archive",
+      "description": "About CLANNAD.MOE and the 2008 KamiKey / KeyFC CLANNAD Visual Guidebook credits and historical archive."
+    }
+  },
+  "discovery": {
+    "intro": "Introduction",
+    "home": "Home",
+    "timeline": "Release timeline",
+    "staff": "Credits",
+    "buy": "Buying guide",
+    "about": "About and credits"
+  },
+  "markdown": {
+    "warning": "Spoiler warning: This full chapter contains unmasked spoilers.",
+    "upstream": "Previous paths"
+  }
+}

@@ -502,5 +502,14 @@
   "ui_home_buy": "Where to Buy",
   "ui_home_resume": "Resume · {chapter}",
   "ui_home_hint": "First playthrough? Try a route on your own. Spoiler Shield is on by default.",
-  "ui_reduced_return": "Return after first detour"
+  "ui_reduced_return": "Return after first detour",
+  "ui_root_missing": "Page not found",
+  "ui_root_error": "Could not load this page",
+  "ui_root_home": "Back to Home",
+  "ui_root_guide": "Open Guide",
+  "ui_store_physical": "Japan · Physical",
+  "ui_store_steam": "View on Steam",
+  "ui_store_google": "View on Google Play",
+  "ui_store_ps5": "PS5 compatible",
+  "ui_chapter_description": "CLANNAD walkthrough for {context}: choices, branch conditions, and endings, with Spoiler Shield on by default."
 }

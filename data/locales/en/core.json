@@ -82,6 +82,14 @@
     "badge.nagisa.label": "Nagisa",
     "badge.tomoyo.label": "Tomoyo",
     "badge.yukine.label": "Yukine",
-    "badge.mei.label": "Mei"
+    "badge.mei.label": "Mei",
+    "formula.and": " and ",
+    "formula.or": " or ",
+    "formula.skipped": " (another option or skipped menu)",
+    "formula.exclude": "Did not choose ",
+    "formula.observed": "Occurred: ",
+    "formula.absent": "Did not occur: ",
+    "formula.any": "If any condition above is met, follow “{yes}”; otherwise follow “{no}”.",
+    "formula.all": "If all conditions above are met, follow “{yes}”; otherwise follow “{no}”."
   }
 }

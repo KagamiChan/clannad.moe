@@ -1,12 +1,12 @@
 import { Badge } from '@/components/ui/badge'
-import { useAtom } from 'jotai'
+import { useAtom, useSetAtom } from 'jotai'
 import { Bookmark, BookmarkCheck, CircleHelp, Shield, ShieldOff, Sparkles } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
 import { GuideDialog } from './guide-dialog'
 import { m, type Lang } from './i18n'
 import { SearchSpotlight } from './search-spotlight'
-import { saveHintsAtom, spoilerShieldAtom, type Panel } from './state'
+import { companionTabAtom, saveHintsAtom, spoilerShieldAtom, type Panel } from './state'
 
 export function GuideMasthead({
   lang, panel, switchPanel, searchOpen, onSearchChange, jumpToNode, orbCount, hasOverlay, openCompanion,
@@ -24,6 +24,7 @@ export function GuideMasthead({
   const locale = { locale: lang }
   const [spoilerShield, setSpoilerShield] = useAtom(spoilerShieldAtom)
   const [saveHints, setSaveHints] = useAtom(saveHintsAtom)
+  const setTab = useSetAtom(companionTabAtom)
   const SaveIcon = saveHints ? BookmarkCheck : Bookmark
   const guideOpen = panel === 'help'
   const companionOpen = panel === 'companion'
@@ -36,6 +37,10 @@ export function GuideMasthead({
         open={searchOpen}
         onOpenChange={onSearchChange}
         onJump={jumpToNode}
+        onProgress={() => {
+          setTab('progress')
+          switchPanel('companion')
+        }}
       />
 
       <Button

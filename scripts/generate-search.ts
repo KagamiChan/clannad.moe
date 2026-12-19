@@ -1,7 +1,9 @@
-import { getEndingMeta, maskedBadgeLabel, maskNodeTitle } from '../web/src/ending-meta.ts'
+import type { Catalog } from './catalog-schema.ts'
+import { achievementVisibility, permitted } from '../web/src/visibility.ts'
+import { endingNote, maskedBadgeLabel } from '../web/src/ending-meta.ts'
 import { displayKinds, presentChapter } from '../web/src/presentation.ts'
 import type { SourcedDoc } from '../web/src/search-match.ts'
-import { loadGuide, readGuideJson } from './guide-loader.ts'
+import { loadGuide } from './guide-loader.ts'
 import { readFileSync } from 'node:fs'
 import { languageFromPrefix } from '../web/src/language.ts'
 import { selectSegmentText } from '../web/src/comment-template.ts'
@@ -45,14 +47,19 @@ export function validateSearchAliases(value: unknown, routes: ReadonlySet<string
     readings.set(term, reading)
   }
   const cards = new Map<string, string[]>()
+  const achievementAliases = new Map<string, string>()
   for (const card of value.cards as unknown[]) {
-    check(isRecord(card) && Object.keys(card).length === 3 && typeof card.sectionId === 'string' &&
+    check(isRecord(card) && Object.keys(card).every(key => ['sectionId', 'nodeId', 'aliases', 'achievementAlias'].includes(key)) && typeof card.sectionId === 'string' &&
       typeof card.nodeId === 'string' && labels(card.aliases), `invalid card alias in ${context}`)
     check(targets.get(card.nodeId) === card.sectionId && !cards.has(card.nodeId),
       `missing or repeated alias target ${card.sectionId}/${card.nodeId} in ${context}`)
+    if (card.achievementAlias !== undefined) {
+      check(isLabel(card.achievementAlias) && !achievementAliases.has(card.achievementAlias), 'invalid achievement alias')
+      achievementAliases.set(card.achievementAlias, card.nodeId)
+    }
     cards.set(card.nodeId, card.aliases)
   }
-  return { routeAliases, readings, cards }
+  return { routeAliases, readings, cards, achievementAliases }
 }
 
 type LocaleSource = {
@@ -125,12 +132,12 @@ function groupBy<T>(items: T[], key: (item: T) => string) {
   return groups
 }
 
-function distinguishResults(docs: SourcedDoc[], ancestors: Ancestors, lang: SearchLocale) {
+function distinguishResults(docs: SourcedDoc[], ancestors: Ancestors, catalog: Catalog) {
   const byId = new Map(docs.map(doc => [doc.nodeId, doc]))
   const groups = groupBy(docs, doc => JSON.stringify([doc.kind, doc.text, doc.date]))
 
   function* contexts(doc: SourcedDoc) {
-    const tag = getEndingMeta(doc.nodeId, lang === 'zh' ? 'zh-CN' : lang)?.safeTag
+    const tag = catalog.endings[doc.nodeId]?.safeTag
     if (tag) yield { id: doc.nodeId, text: tag }
     for (const layer of ancestors(doc.nodeId)) {
       const node = layer.map(id => byId.get(id)).find(node => node && node.kind !== 'date' &&
@@ -181,12 +188,12 @@ function sectionDates(section: ReturnType<typeof localizeSection>, ancestors: An
   return result
 }
 
-function addField(doc: SearchDoc, kind: SearchField['kind'], text: string | null | undefined, source?: string, shieldedText?: string) {
+function addField(doc: SearchDoc, kind: SearchField['kind'], text: string | null | undefined, source?: string) {
   if (!text?.trim() || text === doc.text) return
   check(!markup.test(text), `unresolved text markup at ${doc.sectionId}/${doc.nodeId} (${kind})`)
   const fields = doc.fields ??= []
   if (!fields.some(field => field.kind === kind && field.text === text && field.source === source)) {
-    fields.push({ kind, text, source, shieldedText: shieldedText === text ? undefined : shieldedText })
+    fields.push({ kind, text, source })
   }
 }
 
@@ -259,17 +266,14 @@ function addLegacyAliases(doc: SearchDoc, lang: SearchLocale) {
   }
 }
 
-const eventAliases: Record<string, string[]> = {
-  apr20_0810: ['找猫', 'find the cat', '猫探し'],
-  tomoyo_0870: ['找猫', 'find the cat', '猫探し'],
-  apr22_0870: ['喷气齐藤', 'Jet Saito', 'ジェット斉藤'],
-}
-
 export function generateSearchIndexes(guide = loadGuide()): Record<SearchLocale, SearchIndex> {
   const { manifest, owners: targets, menuTable } = guide
   const neutralSections = [...guide.sections.values()]
   const routes = new Set(manifest.routes.map(route => route.id))
-  const editorial = validateSearchAliases(readGuideJson('search-aliases.json'), routes, targets)
+  const editorial = validateSearchAliases(guide.searchAliases, routes, targets)
+  for (const id of editorial.achievementAliases.keys()) {
+    check(guide.achievements.some(item => item.id === id && item.kind === 'target'), 'unknown achievement alias ' + id)
+  }
   const liveMenuIds = boundMenus(menuTable).filter(binding => binding.role === 'live-choice').map(binding => binding.parentId)
   const choices = liveChoiceNodes(menuTable)
   const parents = choiceParents(menuTable)
@@ -286,158 +290,211 @@ export function generateSearchIndexes(guide = loadGuide()): Record<SearchLocale,
   const indexes = {} as Record<SearchLocale, SearchIndex>
 
   for (const lang of searchLocales) {
-    const source = sources[lang]
+    const catalog = guide.catalogs[lang]
     const locale = languageFromPrefix(lang)!
     const messages = new URL(`../web/messages/${locale}.json`, import.meta.url)
-    const hiddenBadge: string = JSON.parse(readFileSync(messages, 'utf8')).ui_spoiler_hidden_character
-    const nodeIndex = new Map([...source.nodeIndex].map(([id, entry]) => [id, { ...entry, parentId: parents.get(id) }]))
+    const ui = JSON.parse(readFileSync(messages, 'utf8'))
     const sectionInfo: Record<string, SearchSection> = {}
-    const docs = new Map<string, SourcedDoc>()
-    const sections = neutralSections.map(section => {
-      try {
-        return localizeSection(section, source.sections.get(section.sectionId)!, {
-          lang, liveMenuIds, choices, core: source.core, nodeIndex, routeText: routeTextResolver(source.core),
-        })
-      } catch (error) {
-        throw new Error(`Search index: unable to localize ${lang}/${section.sectionId}`, { cause: error })
-      }
-    })
 
-    for (const section of sections) {
-      const { sectionId, route, title } = section
-      const routeLabel = source.core[`route.${route}.label`]
-      check(isLabel(routeLabel) && isLabel(source.core[`section.${sectionId}.title`]),
-        `${lang} missing route or section label in ${sectionId}`)
-      sectionInfo[sectionId] = { title, routeId: route, route: routeLabel, routeTerms: routeTerms.get(route)! }
-      const ancestors = sectionAncestors(section)
-      const dates = sectionDates(section, ancestors)
-      const kinds = displayKinds(section)
-      const { reading, attribution } = presentChapter(section)
-      for (const node of reading) {
-        if (node.visibility === 'hidden') continue
-        const marks = attribution.eventMarksByNode.get(node.id)
-        docs.set(node.id, {
-          sectionId, nodeId: node.id, text: node.text, kind: kinds.get(node.id)!,
-          eventMarks: marks?.length ? marks : undefined, ...dates.get(node.id),
-        })
-      }
-      distinguishResults(reading.flatMap(node => docs.get(node.id) ?? []), ancestors, lang)
-    }
-
-    for (const section of sections) {
-      for (const node of section.nodes) {
-        const doc = docs.get(node.id)
-        if (!doc) continue
-        function addSegments(kind: SearchField['kind'], parts: Parameters<typeof selectSegmentText>[0], date?: string) {
-          const prefix = date ? date + ' ' : ''
-          const masked = parts.map(part => part.kind === 'ref' && part.ref.kind === 'node'
-            ? maskNodeTitle(part.ref.nodeId, part.text, locale, true) : part.text).join('')
-          addField(doc!, kind, prefix + selectSegmentText(parts), undefined, prefix + masked)
+    // Project source labels before resolving references, grouping repeated titles,
+    // extracting dates or deriving readings. Each pass sees only permitted inputs.
+    function compile(shield: boolean) {
+      const source = sources[lang]
+      const values = new Map(source.sections)
+      const labels = new Map(source.nodeIndex)
+      const allowSpoilers = permitted('spoilerProtected', shield, 'search')
+      if (!allowSpoilers) {
+        for (const [id, mask] of Object.entries(catalog.masks)) {
+          const { sectionId, node } = guide.nodeIndex.get(id)!
+          labels.set(id, { sectionId, text: mask.maskedTitle })
+          values.set(sectionId, { ...values.get(sectionId), [node.textId]: mask.maskedTitle })
         }
-        const comment = node.comment
-        const rows = node.formulaRules ?? comment?.rules
-        for (const row of rows ?? []) addSegments('comment', row.segments, row.date)
-        if (comment || rows) {
-          const segments = [
-            ...comment?.selectSegments ?? [],
-            ...comment?.cautionSegments ?? [],
-            ...comment?.eventNoteSegments ?? [],
-            ...comment?.optionGroups.flatMap(group => group.eventNoteSegments ?? []) ?? [],
-            ...rows?.flatMap(row => row.segments) ?? [],
-          ]
-          for (const segment of segments) {
-            if (segment.kind !== 'ref') continue
-            const ref = segment.ref
-            addField(doc, 'reference', segment.text, ref.kind === 'node' ? refKey(ref) : 'route.' + ref.routeId)
+      }
+      const nodeIndex = new Map([...labels].map(([id, entry]) => [id, { ...entry, parentId: parents.get(id) }]))
+      const docs = new Map<string, SourcedDoc>()
+      const sections = neutralSections.map(section => {
+        try {
+          return localizeSection(section, values.get(section.sectionId)!, {
+            lang, liveMenuIds, choices, core: source.core, nodeIndex, routeText: routeTextResolver(source.core),
+          })
+        } catch (error) {
+          throw new Error(`Search index: unable to localize ${lang}/${section.sectionId}`, { cause: error })
+        }
+      })
+
+      for (const section of sections) {
+        const { sectionId, route, title } = section
+        const routeLabel = source.core[`route.${route}.label`]
+        check(isLabel(routeLabel) && isLabel(source.core[`section.${sectionId}.title`]),
+          `${lang} missing route or section label in ${sectionId}`)
+        sectionInfo[sectionId] = { title, routeId: route, route: routeLabel, routeTerms: routeTerms.get(route)! }
+        const ancestors = sectionAncestors(section)
+        const dates = sectionDates(section, ancestors)
+        const kinds = displayKinds(section)
+        const { reading, attribution } = presentChapter(section)
+        for (const node of reading) {
+          if (node.visibility === 'hidden') continue
+          const marks = attribution.eventMarksByNode.get(node.id)
+          docs.set(node.id, {
+            sectionId, nodeId: node.id, text: node.text, kind: kinds.get(node.id)!,
+            eventMarks: marks?.length ? marks : undefined, ...dates.get(node.id),
+          })
+        }
+        distinguishResults(reading.flatMap(node => docs.get(node.id) ?? []), ancestors, catalog)
+      }
+
+      for (const section of sections) {
+        for (const node of section.nodes) {
+          const doc = docs.get(node.id)
+          if (!doc) continue
+          function addSegments(kind: SearchField['kind'], parts: Parameters<typeof selectSegmentText>[0], date?: string) {
+            const prefix = date ? date + ' ' : ''
+            addField(doc!, kind, prefix + selectSegmentText(parts))
           }
-        }
-        if (comment) {
-          addField(doc, 'title', comment.title)
-          addField(doc, 'comment', comment.summary)
-          if (comment.cautionSegments) addSegments('caution', comment.cautionSegments)
-          else addField(doc, 'caution', comment.caution)
-          addSegments('comment', comment.selectSegments)
-          if (comment.eventNoteSegments) addSegments('note', comment.eventNoteSegments)
-          else addField(doc, 'note', comment.eventNote)
-          for (const group of comment.optionGroups) {
-            for (const choice of group.choices) {
-              addField(doc, 'reference', choice.text, choice.ref && refKey(choice.ref))
+          const comment = node.comment
+          const rows = node.formulaRules ?? comment?.rules
+          for (const row of rows ?? []) addSegments('comment', row.segments, row.date)
+          if (comment || rows) {
+            const segments = [
+              ...comment?.selectSegments ?? [],
+              ...comment?.cautionSegments ?? [],
+              ...comment?.eventNoteSegments ?? [],
+              ...comment?.optionGroups.flatMap(group => group.eventNoteSegments ?? []) ?? [],
+              ...rows?.flatMap(row => row.segments) ?? [],
+            ]
+            for (const segment of segments) {
+              if (segment.kind !== 'ref') continue
+              const ref = segment.ref
+              addField(doc, 'reference', segment.text, ref.kind === 'node' ? refKey(ref) : 'route.' + ref.routeId)
             }
-            if (group.eventNoteSegments) addSegments('note', group.eventNoteSegments)
-            else addField(doc, 'note', group.eventNote)
+          }
+          if (comment) {
+            addField(doc, 'title', comment.title)
+            addField(doc, 'comment', comment.summary)
+            if (comment.cautionSegments) addSegments('caution', comment.cautionSegments)
+            else addField(doc, 'caution', comment.caution)
+            addSegments('comment', comment.selectSegments)
+            if (comment.eventNoteSegments) addSegments('note', comment.eventNoteSegments)
+            else addField(doc, 'note', comment.eventNote)
+            for (const group of comment.optionGroups) {
+              for (const choice of group.choices) {
+                addField(doc, 'reference', choice.text, choice.ref && refKey(choice.ref))
+              }
+              if (group.eventNoteSegments) addSegments('note', group.eventNoteSegments)
+              else addField(doc, 'note', group.eventNote)
+            }
+          }
+          for (const note of node.asideNotes ?? []) addField(doc, 'note', note)
+          for (const badge of node.routeBadges) {
+            const safe = maskedBadgeLabel(badge.key, shield, ui.ui_spoiler_hidden_character, doc.sectionId, 'search')
+            addField(doc, 'reference', safe ?? badge.label, 'badge.' + badge.key)
+          }
+          if (node.conditionRef) {
+            const ref = node.conditionRef
+            addField(doc, 'condition', labels.get(ref.nodeId)?.text, refKey(ref))
+          }
+          for (const { target } of node.jumps) {
+            addField(doc, 'reference', labels.get(target.nodeId)?.text, refKey(target))
           }
         }
-        for (const note of node.asideNotes ?? []) addField(doc, 'note', note)
-        for (const badge of node.routeBadges) addField(doc, 'reference', badge.label, 'badge.' + badge.key)
-        if (node.conditionRef) {
-          const ref = node.conditionRef
-          addField(doc, 'condition', source.nodeIndex.get(ref.nodeId)?.text, refKey(ref))
-        }
-        for (const { target } of node.jumps) {
-          addField(doc, 'reference', source.nodeIndex.get(target.nodeId)?.text, refKey(target))
-        }
-      }
-      // Successor indexing follows graph semantics even when a choice displays as an event or orb.
-      const rawKinds = new Map(section.nodes.map(node => [node.id, node.kind]))
-      for (const { from, to } of section.edges) {
-        const parent = docs.get(from)
-        const child = docs.get(to)
-        if (!parent || !child) continue
-        if (rawKinds.get(to) === 'option') {
-          if (!child.parent && (rawKinds.get(from) === 'selection' || rawKinds.get(from) === 'condition')) {
-            child.parent = parent.text
-            child.parentNodeId = parent.nodeId
+        // Successor indexing follows graph semantics even when a choice displays as an event or orb.
+        const rawKinds = new Map(section.nodes.map(node => [node.id, node.kind]))
+        for (const { from, to } of section.edges) {
+          const parent = docs.get(from)
+          const child = docs.get(to)
+          if (!parent || !child) continue
+          if (rawKinds.get(to) === 'option') {
+            if (!child.parent && (rawKinds.get(from) === 'selection' || rawKinds.get(from) === 'condition')) {
+              child.parent = parent.text
+              child.parentNodeId = parent.nodeId
+            }
+            const key = child.sectionId + '/' + child.nodeId
+            addField(parent, 'successor', child.text, key)
+            // Keep Chinese successor labels from the public guide in every locale.
+            if (lang !== 'zh') {
+              const mask = guide.catalogs.zh.masks[to]
+              addField(parent, 'successor', mask && !allowSpoilers ? mask.maskedTitle : sources.zh.nodeIndex.get(to)?.text, key)
+            }
           }
-          const key = child.sectionId + '/' + child.nodeId
-          addField(parent, 'successor', child.text, key)
-          // Keep Chinese successor labels from the public guide in every locale.
-          if (lang !== 'zh') addField(parent, 'successor', sources.zh.nodeIndex.get(to)?.text, key)
-        }
-        if (rawKinds.get(from) === 'condition') {
-          addField(child, 'condition', parent.text, parent.sectionId + '/' + parent.nodeId)
+          if (rawKinds.get(from) === 'condition') {
+            addField(child, 'condition', parent.text, parent.sectionId + '/' + parent.nodeId)
+          }
         }
       }
-    }
 
-    const menus = localizeMenus(menuTable, source.menus, source.nodeIndex)
-    const referenced = new Map<string, SteamMenu[]>()
-    for (const menu of menus.menus) {
-      const parent = docs.get(menu.parentId)
-      if (parent) addMenuFields(parent, menu, menu.role === 'live-choice')
-      if (menu.role === 'live-choice') {
-        const occurrences = referenced.get(menu.scriptMenuId) ?? []
-        occurrences.push(menu)
-        referenced.set(menu.scriptMenuId, occurrences)
-      }
-      for (const choice of menu.choices) {
-        const target = choice.nodeId ? docs.get(choice.nodeId) : undefined
-        if (target) addField(target, 'choice', choice.text, menu.scriptMenuId + '@' + menu.parentId)
-      }
-    }
-    for (const [nodeId, node] of Object.entries(menus.nodes)) {
-      const doc = docs.get(nodeId)
-      if (!doc) continue
-      addField(doc, 'note', node.scriptNote)
-      for (const id of node.menuRefs ?? []) {
-        for (const menu of referenced.get(id) ?? []) addMenuFields(doc, menu, false)
-      }
-    }
-    for (const doc of docs.values()) {
-      for (const field of doc.fields ?? []) {
-        const source = field.source
-        if (source?.startsWith('badge.')) field.shieldedText = maskedBadgeLabel(source.slice(6), true, hiddenBadge, doc.sectionId)
-        if (source?.includes('/') && !source.includes('@')) {
-          const masked = maskNodeTitle(source.split('/').at(-1)!, field.text, locale, true)
-          if (masked !== field.text) field.shieldedText = masked
+      const menus = localizeMenus(menuTable, source.menus, labels)
+      const referenced = new Map<string, SteamMenu[]>()
+      for (const menu of menus.menus) {
+        const parent = docs.get(menu.parentId)
+        if (parent) addMenuFields(parent, menu, menu.role === 'live-choice')
+        if (menu.role === 'live-choice') {
+          const occurrences = referenced.get(menu.scriptMenuId) ?? []
+          occurrences.push(menu)
+          referenced.set(menu.scriptMenuId, occurrences)
+        }
+        for (const choice of menu.choices) {
+          const target = choice.nodeId ? docs.get(choice.nodeId) : undefined
+          if (target) addField(target, 'choice', choice.text, menu.scriptMenuId + '@' + menu.parentId)
         }
       }
-      if (lang === 'ja') addReadings(doc, editorial.readings, usedReadings)
-      addLegacyAliases(doc, lang)
-      for (const text of [...editorial.cards.get(doc.nodeId) ?? [], ...eventAliases[doc.nodeId] ?? []]) {
-        if (text !== doc.text) (doc.forms ??= []).push({ kind: 'alias', text })
+      for (const [nodeId, node] of Object.entries(menus.nodes)) {
+        const doc = docs.get(nodeId)
+        if (!doc) continue
+        addField(doc, 'note', node.scriptNote)
+        for (const id of node.menuRefs ?? []) {
+          for (const menu of referenced.get(id) ?? []) addMenuFields(doc, menu, false)
+        }
       }
+      for (const doc of docs.values()) {
+        const ending = catalog.endings[doc.nodeId]
+        if (ending) {
+          addField(doc, 'catalog', ending.safeTag)
+          addField(doc, 'catalog', endingNote(ending, shield, 'search'))
+        }
+        const mask = catalog.masks[doc.nodeId]
+        for (const text of mask?.safeAliases ?? []) (doc.forms ??= []).push({ kind: 'alias', text })
+        if (mask && !allowSpoilers) continue
+        if (lang === 'ja') addReadings(doc, editorial.readings, usedReadings)
+        addLegacyAliases(doc, lang)
+        for (const text of [...editorial.cards.get(doc.nodeId) ?? [], ...searchLocales.map(key => guide.catalogs[key].eventAliases[doc.nodeId])]) {
+          if (text && text !== doc.text) (doc.forms ??= []).push({ kind: 'alias', text })
+        }
+      }
+      const aggregates: SearchDoc[] = []
+      for (const item of guide.achievements) {
+        const { title, description, safeAliases } = catalog.achievements[item.id]
+        const visible = permitted(achievementVisibility(item.hidden), shield, 'search')
+        if (item.kind === 'orbs' || item.kind === 'all-achievements') {
+          if (visible) aggregates.push({
+            kind: 'achievement', achievementId: item.id, sectionId: '', nodeId: '', text: title,
+            fields: [{ kind: 'note', text: description }],
+          })
+          continue
+        }
+        const doc = docs.get(item.kind === 'target' ? item.targetId : item.nodeId)
+        check(doc, 'missing achievement destination ' + item.id)
+        for (const text of safeAliases ?? []) (doc.forms ??= []).push({ kind: 'alias', text })
+        if (visible) {
+          addField(doc, 'catalog', title, item.id)
+          addField(doc, 'catalog', description, item.id)
+          const alias = editorial.achievementAliases.get(item.id)
+          if (alias) {
+            const forms = docs.get(alias)!.forms ??= []
+            for (const key of searchLocales) {
+              forms.push({ kind: 'alias', text: guide.catalogs[key].achievements[item.id].title })
+            }
+          }
+        }
+      }
+      return { docs: [...docs.values()], aggregates }
     }
-    indexes[lang] = { schemaVersion: 3, lang, sections: sectionInfo, docs: [...docs.values()] }
+    const { docs, aggregates } = compile(false)
+    const safe = compile(true)
+    indexes[lang] = {
+      schemaVersion: 4, lang, sections: sectionInfo, docs, aggregates, achievementLabel: ui.ui_steam,
+      publicDocs: safe.docs.map((doc, i) => JSON.stringify(doc) === JSON.stringify(docs[i]) ? i : doc),
+      publicAggregates: safe.aggregates,
+    }
   }
   for (const term of editorial.readings.keys()) {
     check(usedReadings.has(term), `reading "${term}" has no Japanese title or choice in data/search-aliases.json`)

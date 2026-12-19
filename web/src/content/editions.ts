@@ -1,14 +1,14 @@
-import type { Lang } from '../i18n'
+import { m } from '../i18n'
 
 export type TextLanguage = 'zh-Hans' | 'en' | 'ja'
 
 type StoreLink = {
   region: string
   url: string
-  label?: Record<Lang, string>
+  label?: typeof m.ui_store_physical
 }
 
-const physical = { 'zh-CN': '日本实体版', en: 'Japan · Physical', ja: '国内パッケージ版' }
+const physical = m.ui_store_physical
 
 function playStationStores(product: string, locales: string[]): StoreLink[] {
   return locales.map(locale => ({
@@ -30,7 +30,7 @@ export type Edition = {
   textLanguages: readonly TextLanguage[]
   voice: 'ja-full'
   stores: readonly StoreLink[]
-  compatNote?: Record<Lang, string>
+  compatNote?: typeof m.ui_store_physical
   officialUrl?: string
 }
 
@@ -45,7 +45,7 @@ export const editions = {
       {
         region: 'global',
         url: 'https://store.steampowered.com/app/324160/CLANNAD/',
-        label: { 'zh-CN': '前往 Steam', en: 'View on Steam', ja: 'Steam で見る' },
+        label: m.ui_store_steam,
       },
     ],
   },
@@ -59,7 +59,7 @@ export const editions = {
       {
         region: 'global',
         url: 'https://play.google.com/store/apps/details?id=jp.co.prot.clannad',
-        label: { 'zh-CN': '前往 Google Play', en: 'View on Google Play', ja: 'Google Play で見る' },
+        label: m.ui_store_google,
       },
     ],
   },
@@ -96,7 +96,7 @@ export const editions = {
     releaseDate: '2018-06-14',
     textLanguages: ['ja', 'en'],
     voice: 'ja-full',
-    compatNote: { 'zh-CN': '兼容 PS5', en: 'PS5 compatible', ja: 'PS5 互換対応' },
+    compatNote: m.ui_store_ps5,
     stores: [
       ...playStationStores('JP0548-CUSA11232_00-0000000000000000', ['ja-jp']),
       ...playStationStores('JP0548-CUSA11232_00-ASIA000000000000', [

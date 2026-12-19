@@ -1,3 +1,4 @@
+import { useHydrated } from '@tanstack/react-router'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Alert } from '@/components/ui/alert'
 import { badgeVariants } from '@/components/ui/badge'
@@ -40,14 +41,17 @@ type Props = {
   spoilerShield: boolean
   open: boolean
   onOpenChange: (open: boolean) => void
+  onProgress: () => void
   onJump: (section: string, node: string) => void
 }
 
 export function SearchSpotlight({ open, onOpenChange, ...props }: Props) {
+  const hydrated = useHydrated()
   const locale = { locale: props.lang }
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogTrigger
+        disabled={!hydrated}
         className="search mr-auto flex h-8 min-w-0 max-w-[440px] flex-1 items-center gap-2 rounded-lg border border-[var(--border-soft)] bg-card px-2.5 text-[0.83rem] text-muted-foreground shadow-xs transition-colors hover:border-[var(--accent-sky-border)] hover:bg-[var(--accent-sky-soft)]"
         aria-label={m.ui_search_label({}, locale)}
         aria-keyshortcuts="/ Control+K Meta+K"
@@ -61,7 +65,7 @@ export function SearchSpotlight({ open, onOpenChange, ...props }: Props) {
   )
 }
 
-function SearchPanel({ lang, spoilerShield, onJump }: Omit<Props, 'open' | 'onOpenChange'>) {
+function SearchPanel({ lang, spoilerShield, onJump, onProgress }: Omit<Props, 'open' | 'onOpenChange'>) {
   const locale = { locale: lang }
   const label = m.ui_search_label({}, locale)
   const input = useRef<HTMLInputElement>(null)
@@ -85,11 +89,15 @@ function SearchPanel({ lang, spoilerShield, onJump }: Omit<Props, 'open' | 'onOp
     setQuery('')
     resetSelection()
   }
+  function openResult(hit: SearchResult) {
+    if (hit.kind === 'achievement') onProgress()
+    else onJump(hit.sectionId, hit.nodeId)
+  }
   function navigate(event: KeyboardEvent<HTMLInputElement>) {
     if (isImeKey(event.nativeEvent) || !hits.length) return
     if (event.key === 'Enter') {
       const result = hits[active] ?? hits[0]
-      onJump(result.sectionId, result.nodeId)
+      openResult(result)
       return
     }
     if (event.key !== 'ArrowDown' && event.key !== 'ArrowUp') return
@@ -177,8 +185,8 @@ function SearchPanel({ lang, spoilerShield, onJump }: Omit<Props, 'open' | 'onOp
           {searcher && !total && <p className="empty p-8 text-center text-sm text-muted-foreground">{m.ui_no_results({}, locale)}</p>}
           <div id={list} role="listbox" aria-label={label}>
             {hits.map((hit, index) => (
-              <Fragment key={hit.nodeId || hit.routeId}>
-                {grouped && hit.kind !== 'route' && hit.routeId !== hits[index - 1]?.routeId && (
+              <Fragment key={hit.achievementId || hit.nodeId || hit.routeId}>
+                {grouped && hit.kind !== 'achievement' && hit.kind !== 'route' && hit.routeId !== hits[index - 1]?.routeId && (
                   <div className="result-group flex items-center gap-2 px-2 pt-3 pb-1 text-sm font-semibold text-[var(--accent-sky-deep)]">
                     <RouteIcon routeId={hit.routeId} size={17} />{hit.routeLabel}
                   </div>
@@ -188,7 +196,7 @@ function SearchPanel({ lang, spoilerShield, onJump }: Omit<Props, 'open' | 'onOp
                     if (item) items.current.set(index, item)
                     else items.current.delete(index)
                   }}
-                  id={list + '-' + index} onClick={() => onJump(hit.sectionId, hit.nodeId)}
+                  id={list + '-' + index} onClick={() => openResult(hit)}
                   className="block w-full rounded-lg border border-transparent p-2.5 text-left break-words hover:border-[var(--border-soft)] hover:bg-[var(--bg-sidebar)] aria-selected:border-[var(--accent-sky-border)] aria-selected:bg-[var(--accent-sky-soft)]">
                   <ResultContent hit={hit} lang={lang} query={query} spoilerShield={spoilerShield} />
                 </button>
@@ -210,6 +218,15 @@ function ResultContent({ hit, lang, query, spoilerShield }: Pick<Props, 'lang' |
   hit: SearchResult
   query: string
 }) {
+  if (hit.kind === 'achievement') return (
+    <>
+      <span className="result-text text-sm font-semibold">{highlight(hit.text, query)}</span>
+      <span className="result-context block text-xs text-muted-foreground">
+        {hit.routeLabel} · {m.ui_companion_tab_progress({}, { locale: lang })}
+      </span>
+      {hit.snippet && <span className="block text-xs">{highlight(hit.snippet, query)}</span>}
+    </>
+  )
   if (hit.kind === 'route') return (
     <span className="flex items-center gap-2 text-[var(--accent-sky-deep)]">
       <RouteIcon routeId={hit.routeId} size={22} />

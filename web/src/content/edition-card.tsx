@@ -45,7 +45,7 @@ export function EditionCard({ id, lang, children }: { id: EditionId; lang: Lang;
         <Badge variant="sky">{edition.publisher}</Badge>
         {edition.compatNote && (
           <span className="text-xs text-[var(--ink-muted)]">
-            {edition.compatNote[lang]}
+            {edition.compatNote({}, { locale: lang })}
           </span>
         )}
       </div>
@@ -65,7 +65,7 @@ export function EditionCard({ id, lang, children }: { id: EditionId; lang: Lang;
           {edition.stores.map(({ region, url, label }) => (
             <Button key={region} asChild variant="outline" size="sm" className="rounded-full !no-underline">
               <a href={url} target="_blank" rel="noopener noreferrer">
-                {label?.[lang] ?? regions.of(region)} {label && <ExternalLink size={12} aria-hidden="true" />}
+                {label?.({}, { locale: lang }) ?? regions.of(region)} {label && <ExternalLink size={12} aria-hidden="true" />}
               </a>
             </Button>
           ))}

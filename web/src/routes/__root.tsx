@@ -1,7 +1,7 @@
 import { HeadContent, Outlet, Scripts, createRootRoute, useLocation } from '@tanstack/react-router'
 import { Provider } from 'jotai'
 import { use, useEffect, type ReactNode } from 'react'
-import { LANG_KEY, hasUiCatalog, loadUi } from '../i18n'
+import { LANG_KEY, m, hasUiCatalog, loadUi } from '../i18n'
 import { DEFAULT_LANG, languageFromPath } from '../language'
 import { plexSansUrl } from '../fonts'
 import { NavigationProgress } from '../navigation-progress'
@@ -34,18 +34,15 @@ export const Route = createRootRoute({
   errorComponent: () => <RootMessage />,
 })
 
-const rootCopy = {
-  'zh-CN': { missing: '找不到这个页面', error: '页面加载失败', home: '返回首页', guide: '打开攻略手册' },
-  en: { missing: 'Page not found', error: 'Could not load this page', home: 'Back to Home', guide: 'Open Guide' },
-  ja: { missing: 'ページが見つかりません', error: 'ページを読み込めませんでした', home: 'ホームへ戻る', guide: '攻略ガイドを開く' },
-}
-
 function RootMessage({ missing = false }: { missing?: boolean }) {
   const lang = useLocation({ select: ({ pathname }) => languageFromPath(pathname) })
   const locale = lang ?? DEFAULT_LANG
   // The client entry preloads catalogs only for URLs with a language prefix.
   if (missing && !lang && typeof window !== 'undefined') use(loadUi(locale))
-  const copy = rootCopy[locale]
+  const copy = hasUiCatalog(locale) ? {
+    missing: m.ui_root_missing({}, { locale }), error: m.ui_root_error({}, { locale }),
+    home: m.ui_root_home({}, { locale }), guide: m.ui_root_guide({}, { locale }),
+  } : { missing: '404', error: 'CLANNAD.MOE', home: '/', guide: '/guide/' }
   const home = `/${LANG_KEY[locale]}/`
   const card = (
     <div className="flex flex-1 items-center justify-center px-4">

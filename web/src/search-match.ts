@@ -1,5 +1,5 @@
 import { maskNodeTitle } from './ending-meta.ts'
-import { languageFromPrefix, type Lang } from './language.ts'
+import type { Lang } from './language.ts'
 import type { SearchDoc, SearchIndex } from './search-types.ts'
 
 export const resultLimit = 60
@@ -13,6 +13,8 @@ export type SourcedDoc = SearchDoc & {
 export type SearchResult = SourcedDoc & {
   sourceNodeId?: string
   sourceBadgeKey?: string
+  rank: number
+  score: number
   order: number
   routeId: string
   routeLabel: string
@@ -81,6 +83,7 @@ type Field = { normalized: string; original: string; source?: string }
 type PreparedDoc = {
   order: number
   doc: SourcedDoc
+  catalog: Field[]
   primary: Field[]
   forms: Field[]
   body: Field[]
@@ -185,9 +188,14 @@ function searchCard(item: PreparedDoc, query: Query): Match | undefined {
   if (item.doc.forms?.some((form, i) => form.kind === 'alias' && item.forms[i].normalized === query.text)) {
     return { rank: 1, score: 0 }
   }
+  // Catalog entries match as phrases. Combining fragments from unrelated
+  // notes would invent matches that no individual entry contains.
+  const catalog = matchFields(item.catalog, query, 1)
+  if (catalog?.rank === 1) return catalog
   if (primary) return primary
   const form = matchFields(item.forms, query, 2, item.doc.kind === 'option')
   if (form) return form
+  if (catalog) return catalog
   if (query.negative && item.doc.kind === 'option' && !item.primary.some(field => negated(field.normalized))) return
   if (query.numberedEnding && item.doc.kind === 'quit') return
   const body = matchFields(item.body, query, 5)
@@ -229,19 +237,6 @@ function preview(text: string, term: string): string {
 
 const compareId = (a: string, b: string) => a < b ? -1 : a > b ? 1 : 0
 
-function shieldDoc(doc: SourcedDoc, lang: Lang): SourcedDoc {
-  const text = maskNodeTitle(doc.nodeId, doc.text, lang, true)
-  const safe = (id?: string, title?: string) => id && title ? maskNodeTitle(id, title, lang, true) : title
-  return {
-    ...doc, text,
-    forms: text === doc.text ? doc.forms : undefined,
-    fields: doc.fields?.map(({ shieldedText, ...field }) => ({ ...field, text: shieldedText ?? field.text })),
-    parent: safe(doc.parentNodeId, doc.parent),
-    date: safe(doc.dateNodeId, doc.date),
-    ancestors: doc.ancestors?.map(({ id, text }) => ({ id, text: maskNodeTitle(id, text, lang, true) })),
-  }
-}
-
 export function createSearcher(index: SearchIndex, spoilerShield = false): (query: string) => SearchResult[] {
   const sections = new Map<string, PreparedSection>(Object.entries(index.sections).map(([id, section]) => [
     id, {
@@ -251,25 +246,25 @@ export function createSearcher(index: SearchIndex, spoilerShield = false): (quer
     },
   ]))
   const field = (original: string, form = original): Field => ({ original, normalized: normalizeSearch(form) })
-  const lang = languageFromPrefix(index.lang)!
-  const prepared = index.docs.map((raw, order): PreparedDoc => {
-    const doc: SourcedDoc = spoilerShield ? shieldDoc(raw, lang) : raw
+  const docs = spoilerShield
+    ? index.publicDocs.map(entry => typeof entry === 'number' ? index.docs[entry] : entry)
+    : index.docs
+  const aggregates = spoilerShield ? index.publicAggregates : index.aggregates
+  const prepared = [...docs, ...aggregates].map((doc: SourcedDoc, order): PreparedDoc => {
     const primary = [field(doc.text)]
     const body: Field[] = []
+    const catalog: Field[] = []
     for (const item of doc.fields ?? []) {
-      const target = item.kind === 'choice' || item.kind === 'title' ? primary : body
+      const target = item.kind === 'catalog' ? catalog : item.kind === 'choice' || item.kind === 'title' ? primary : body
       target.push({ ...field(item.text), source: item.source })
     }
     for (const context of [doc.parent, doc.date, ...doc.ancestors?.map(a => a.text) ?? []]) {
       if (context) body.push(field(context))
     }
-    if (spoilerShield && lang === 'ja' && doc.text.startsWith('後半の光の玉')) {
-      body.push(field(doc.text, doc.text.replace('後半の光の玉 ', '終盤の光玉')))
-    }
-    const section = sections.get(doc.sectionId)!
+    const section = doc.kind === 'achievement' ? undefined : sections.get(doc.sectionId)!
     return {
-      order, doc, primary, body, forms: (doc.forms ?? []).map(form => field(form.original ?? doc.text, form.text)),
-      dateKeys: dates(doc.date ?? section.title),
+      order, doc, primary, body, catalog, forms: (doc.forms ?? []).map(form => field(form.original ?? doc.text, form.text)),
+      dateKeys: section ? dates(doc.date ?? section.title) : [],
     }
   })
 
@@ -283,7 +278,7 @@ export function createSearcher(index: SearchIndex, spoilerShield = false): (quer
       const { routeId, route, title } = index.sections[sectionId]
       if (!jumps.has(routeId)) jumps.set(routeId, {
         kind: 'route', sectionId, nodeId: '', routeId, routeLabel: route,
-        text: route, sectionTitle: title, order: -1,
+        text: route, sectionTitle: title, order: -1, rank: -1, score: 0,
       })
     }
     const requestedDates = dates(rawQuery)
@@ -297,7 +292,8 @@ export function createSearcher(index: SearchIndex, spoilerShield = false): (quer
     const ranked: { item: PreparedDoc; match: Match; context: number }[] = []
     const fuzzy: { item: PreparedDoc; query: Query; context: number }[] = []
     for (const item of prepared) {
-      const entry = queries.get(item.doc.sectionId)!
+      const entry = item.doc.kind === 'achievement'
+        ? { regular: full, dated: full } : queries.get(item.doc.sectionId)!
       const dateMatches = requestedDates.length > 0 && requestedDates.every(date => item.dateKeys.includes(date))
       const query = dateMatches ? entry.dated : entry.regular
       const context = Number(query.qualified) + Number(dateMatches)
@@ -320,9 +316,12 @@ export function createSearcher(index: SearchIndex, spoilerShield = false): (quer
         a.match.rank - b.match.rank || b.context - a.context ||
         conditionPenalty(a.item) - conditionPenalty(b.item) || a.match.score - b.match.score || a.item.order - b.item.order)
       .map(({ item: { doc, order }, match }) => {
-        const { title, route } = sections.get(doc.sectionId)!
+        const { title, route, routeId } = doc.kind === 'achievement'
+          ? { title: '', route: index.achievementLabel, routeId: 'achievements' }
+          : index.sections[doc.sectionId]
         return {
-          ...doc, order, routeId: index.sections[doc.sectionId].routeId, sectionTitle: title, routeLabel: route,
+          ...doc, order, rank: match.rank, score: match.score,
+          routeId, sectionTitle: title, routeLabel: route,
           sourceNodeId: match.source?.includes('/') && !match.source.includes('@')
             ? match.source.split('/').at(-1) : doc.nodeId,
           sourceBadgeKey: match.source?.startsWith('badge.') ? match.source.slice(6) : undefined,

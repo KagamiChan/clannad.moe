@@ -4,7 +4,8 @@ import { menuSchema, type MenuTable } from '../web/src/menu-table.ts'
 import type { StoredSection } from '../web/src/node-schema.ts'
 import type { Manifest } from '../web/src/types.ts'
 import { formulaRefs } from '../web/src/condition-formula.ts'
-import { schemas } from './validate-fields.ts'
+import { catalogSchema, endingMetaSchema, type Catalog } from './catalog-schema.ts'
+import { steamCatalogSchema, schemas } from './validate-fields.ts'
 
 export const CANONICAL = {
   public: ['public/apr-14', 'public/apr-15', 'public/apr-16', 'public/apr-17', 'public/apr-18', 'public/apr-19', 'public/apr-20', 'public/apr-21', 'public/apr-22', 'public/apr-23', 'public/apr-24', 'public/apr-25', 'public/apr-26'],
@@ -150,6 +151,11 @@ export function loadGuide(read = readGuideJson) {
       check(owners.get(from) === sectionId && owners.get(to) === sectionId, 'dangling edge ' + from + '--' + to)
   }
 
+  const achievements = steamCatalogSchema.parse(read('steam-achievements.json'))
+  const metadata = endingMetaSchema.parse(read('ending-meta.json'))
+  const endings = Object.keys(metadata.endings)
+  for (const id of [...endings, ...metadata.maskedNodes]) check(owners.has(id), 'unknown ending or mask ' + id)
+  const catalogs = {} as Record<typeof languages[number], Catalog>
   const menuTable = tableSchema.parse(read('menus.json'))
   const prompts = checkMenus(menuTable, owners, sections)
   // A graph choice can override the canonical wording in just one locale.
@@ -182,6 +188,19 @@ export function loadGuide(read = readGuideJson) {
       check(!signatures.has(name) || signatures.get(name) === signature, 'locale key mismatch in ' + lang + '/' + name)
       signatures.set(name, signature)
     }
+    const catalog = catalogs[lang] = catalogSchema.parse(read('locales/' + lang + '/catalog.json'))
+    function exactKeys(name: string, entries: object, ids: string[]) {
+      check(Object.keys(entries).length === ids.length && ids.every(id => Object.hasOwn(entries, id)),
+        'invalid ' + lang + ' catalog owners for ' + name)
+    }
+    exactKeys('achievements', catalog.achievements, achievements.map(a => a.id))
+    exactKeys('masks', catalog.masks, metadata.maskedNodes)
+    exactKeys('endings', catalog.endings, endings)
+    for (const [id, entry] of Object.entries(catalog.endings)) {
+      check(entry[metadata.endings[id]] && Object.keys(entry).length === 2, 'invalid ending note at ' + lang + '/' + id)
+    }
+    for (const id of Object.keys(catalog.eventAliases)) check(owners.has(id), 'unknown alias owner ' + id)
+    parity('eventAliases', catalog.eventAliases)
     parity('core', loadChunk('core'))
     parity('manual', loadChunk('manual'))
     const menus = loadChunk('menus')
@@ -219,5 +238,6 @@ export function loadGuide(read = readGuideJson) {
     check(values, 'unknown locale chunk ' + lang + '/' + name)
     return values
   }
-  return { manifest, sections, owners, nodeIndex, menuTable, chunkValues, buildNodeIndex }
+  const searchAliases = read('search-aliases.json')
+  return { searchAliases, catalogs, metadata, achievements, manifest, sections, owners, nodeIndex, menuTable, chunkValues, buildNodeIndex }
 }

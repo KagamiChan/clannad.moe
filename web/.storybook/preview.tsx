@@ -1,6 +1,6 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import type { Decorator, Preview } from '@storybook/react-vite'
-import { isLang, LANGS, LANG_LABEL, loadCore, loadUi, type Lang } from '../src/i18n'
+import { isLang, LANGS, LANGUAGE_LABELS, loadCore, loadUi, type Lang } from '../src/i18n'
 import '../src/fonts/plex-sans.css'
 import '../src/fonts/plex-sc.css'
 import '../src/fonts/plex-jp.css'
@@ -28,14 +28,14 @@ function LocaleBoundary({ locale, children }: { locale: Lang; children: ReactNod
   if (error) {
     return (
       <p role="alert" style={{ padding: 24, color: '#a02c35' }}>
-        Could not load the {LANG_LABEL[locale]} catalogs: {error}
+        Could not load the {LANGUAGE_LABELS[locale]} catalogs: {error}
       </p>
     )
   }
   if (ready !== locale) {
     return (
       <p role="status" style={{ padding: 24, color: 'var(--ink-muted)' }}>
-        Loading {LANG_LABEL[locale]} catalogs…
+        Loading {LANGUAGE_LABELS[locale]} catalogs…
       </p>
     )
   }
@@ -75,7 +75,7 @@ const preview: Preview = {
         title: 'Locale',
         icon: 'globe',
         dynamicTitle: true,
-        items: LANGS.map((value) => ({ value, title: LANG_LABEL[value] })),
+        items: LANGS.map((value) => ({ value, title: LANGUAGE_LABELS[value] })),
       },
     },
   },

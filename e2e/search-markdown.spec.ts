@@ -215,3 +215,14 @@ test.describe(() => {
     await expect(page.locator('.chapter-reading #kotomi_0010 h2')).toBeVisible()
   })
 })
+
+test('aggregate achievement search opens My Progress without jumping to a card', async ({ page, guide, search }) => {
+  await guide.gotoChapter('en', 'public/apr-14')
+  const url = page.url()
+  await search.open()
+  await search.query('CLANNAD')
+  await expect(search.options.first()).toContainText('Steam Achievements')
+  await search.input.press('Enter')
+  await expect(page.getByRole('tab', { name: 'My Progress' })).toHaveAttribute('aria-selected', 'true')
+  await expect(page).toHaveURL(url)
+})

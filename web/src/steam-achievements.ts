@@ -1,3 +1,5 @@
+import { catalogFor } from './catalog.ts'
+import { achievementVisibility, permitted } from './visibility.ts'
 import catalog from '../../data/steam-achievements.json' with { type: 'json' }
 import type { Lang } from './language.ts'
 import { countOrbs, FUKO_ENDINGS, plannerClearKey } from './save.ts'
@@ -9,7 +11,7 @@ export type SteamAchievement = {
   id: SteamAchievementId
   flag: number
   hidden: boolean
-} & Record<Lang, { title: string; description: string }> & (
+} & (
   | { kind: 'target'; targetId: string; clearFlag?: number }
   | { kind: 'prologue'; nodeId: string }
   | { kind: 'orbs'; requiredOrbs: 1 | 13 }
@@ -23,8 +25,8 @@ export const getSteamAchievement = (id: string) => STEAM_ACHIEVEMENTS.find(a => 
 export const isSteamAchievementId = (v: unknown): v is SteamAchievementId =>
   typeof v === 'string' && Boolean(getSteamAchievement(v))
 export const achievementKey = (id: SteamAchievementId) => 'ach:' + id
-export const steamAchievementTitle = (a: SteamAchievement, lang: Lang) => a[lang].title
-export const steamAchievementDescription = (a: SteamAchievement, lang: Lang) => a[lang].description
+export const steamAchievementTitle = (a: SteamAchievement, lang: Lang) => catalogFor(lang).achievements[a.id].title
+export const steamAchievementDescription = (a: SteamAchievement, lang: Lang) => catalogFor(lang).achievements[a.id].description
 
 // Also needed on the home page, where the planner graph is not loaded.
 export const TARGET_CLEAR_FLAG: Record<string, number> = {
@@ -65,20 +67,15 @@ export function unlockedAchievementCount(progress: readonly string[]) {
 
 export function presentAchievement(a: SteamAchievement, lang: Lang, shield: boolean, progress: readonly string[]) {
   const unlocked = isAchievementUnlocked(a, progress)
-  const masked = shield && a.hidden && !unlocked
+  const masked = !permitted(achievementVisibility(a.hidden), shield, unlocked ? 'unlockedAchievement' : 'display')
   if (!masked) return {
     masked, unlocked, title: steamAchievementTitle(a, lang), description: steamAchievementDescription(a, lang),
   }
   const index = hidden.findIndex(item => item.id === a.id) + 1
-  const title = { 'zh-CN': '隐藏成就', en: 'Hidden Achievement', ja: '隠し実績' }
-  const description = {
-    'zh-CN': '未解锁的隐藏成就，解锁或关闭防剧透后显示',
-    en: 'Locked hidden achievement. Unlock it or turn off Spoiler Shield to reveal.',
-    ja: '未解除の隠し実績。解除するかネタバレ防止をオフにすると表示されます。',
-  }
+  const { title, description } = catalogFor(lang).hiddenAchievement
   return {
     masked, unlocked,
-    title: title[lang] + ' #' + index,
-    description: description[lang],
+    title: title + ' #' + index,
+    description,
   }
 }

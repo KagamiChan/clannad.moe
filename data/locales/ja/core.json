@@ -82,6 +82,14 @@
     "badge.nagisa.label": "渚",
     "badge.tomoyo.label": "智代",
     "badge.yukine.label": "有紀寧",
-    "badge.mei.label": "芽衣"
+    "badge.mei.label": "芽衣",
+    "formula.and": " かつ ",
+    "formula.or": " または ",
+    "formula.skipped": "を選んでいない（別の選択または未発生）",
+    "formula.exclude": "",
+    "formula.observed": "発生済み：",
+    "formula.absent": "未発生：",
+    "formula.any": "上記のいずれかを満たせば「{yes}」、満たさなければ「{no}」へ進みます。",
+    "formula.all": "上記をすべて満たせば「{yes}」、1つでも欠ければ「{no}」へ進みます。"
   }
 }
