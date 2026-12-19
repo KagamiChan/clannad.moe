@@ -4,6 +4,8 @@ import { manifest } from './manifest'
 
 export const siteOrigin = 'https://clannad.moe'
 
+export const llmsUrl = siteOrigin + '/llms.txt'
+
 export const editorialPages = { home: '/', timeline: '/timeline', staff: '/staff', buy: '/buy', about: '/about' } as const
 export type EditorialPage = keyof typeof editorialPages
 

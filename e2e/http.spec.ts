@@ -6,6 +6,7 @@ import { crc32, inflateSync } from 'node:zlib'
 import manifest from '../data/manifest.json' with { type: 'json' }
 
 const origin = 'https://clannad.moe'
+const signal = 'search=yes, ai-input=yes, ai-train=yes'
 const chapterIds = manifest.routes.flatMap(route => route.sections.map(section => section.sectionId))
 const menus = boundMenus(JSON.parse(readFileSync('data/menus.json', 'utf8')) as MenuTable)
 const live = new Set(menus.filter(menu => menu.role === 'live-choice').map(menu => menu.parentId))
@@ -33,6 +34,21 @@ async function get(
   expect(response.status(), pathname).toBe(200)
   expect(response.headers()['content-type'] ?? '', pathname).toMatch(types[type])
   expect(response.headers()['x-robots-tag'] ?? '', pathname).not.toMatch(/noindex|none/i)
+  const fields = response.headers()
+  const localizedHtml = type === 'html' && prefixes.some(prefix => pathname.startsWith('/' + prefix + '/'))
+  if (localizedHtml || type === 'markdown' || type === 'text') expect(fields['content-signal'], pathname).toBe(signal)
+  if (type === 'markdown' || pathname === '/llms.txt') {
+    expect(fields['x-markdown-tokens'], pathname).toMatch(/^[1-9]\d*$/)
+  }
+  const path = pathname.split('?')[0]
+  const chapter = path.includes('/guide/') && !path.endsWith('/intro')
+  if (chapter) expect(fields.vary?.toLowerCase().split(/,\s*/), pathname).toContain('accept')
+  if (type === 'markdown') {
+    expect(fields.link).toBe('<' + origin + path.replace('/guide-markdown/', '/guide/') + '>; rel="canonical"')
+  } else if (localizedHtml) {
+    const alternate = chapter ? path.replace('/guide/', '/guide-markdown/') : '/llms.txt'
+    expect(fields.link, pathname).toContain('<' + origin + alternate + '>; rel="alternate"; type="text/markdown"')
+  }
   return response.text()
 }
 
@@ -96,6 +112,33 @@ function checkHead(html: string, prefix: string, path: string) {
     alternates.map(match => match.slice(1)),
     url + ' alternates',
   ).toEqual(expectedAlternates(path))
+  const chapter = path.startsWith('/guide/') && path !== '/guide/intro'
+  const alternate = chapter ? url.replace('/guide/', '/guide-markdown/') : origin + '/llms.txt'
+  expect(head.match(/<link rel="alternate" type="text\/markdown"[^>]*href="([^"]+)"/)?.[1], url).toBe(alternate)
+  expect(html, url).toMatch(/<footer\b[^>]*>[\s\S]*?<a href="\/llms.txt">llms.txt<\/a>/)
+  const scripts = [...head.matchAll(/<script type="application\/ld\+json">([^<]+)<\/script>/g)]
+  expect(scripts, url).toHaveLength(1)
+  const data = JSON.parse(scripts[0][1])
+  expect(data['@context']).toBe('https://schema.org')
+  const [page, breadcrumbs] = data['@graph']
+  expect(page).toMatchObject({
+    '@type': chapter ? 'Article' : path === '/' ? 'WebSite' : 'WebPage',
+    url, inLanguage: prefix === 'zh' ? 'zh-CN' : prefix, description: decodeHtml(og.description),
+  })
+  if (path === '/') {
+    expect(page.about).toMatchObject({ '@type': 'VideoGame', name: 'CLANNAD', author: { name: 'Key' } })
+  } else {
+    expect(page.isPartOf.url).toBe(origin)
+    expect(breadcrumbs['@type']).toBe('BreadcrumbList')
+    const items = breadcrumbs.itemListElement
+    expect(items[0].item).toBe(origin + '/' + prefix + '/')
+    expect(items.at(-1).item).toBe(url)
+    if (chapter) {
+      expect(page.mainEntityOfPage).toBe(url)
+      expect(items[1].item).toBe(origin + '/' + prefix + '/guide/intro')
+      if (path.startsWith('/guide/public/')) expect(items[2].item).toBe(origin + '/' + prefix + '/guide/public/apr-14')
+    }
+  }
   return descriptions[0][1]
 }
 
@@ -124,7 +167,7 @@ async function expectRedirect(request: APIRequestContext, pathname: string, targ
 
 test('robots and discovery documents advertise every localized page and export', async ({ request }) => {
   const robots = await get(request, '/robots.txt', undefined, 'text')
-  expect(robots).toBe('User-agent: *\nAllow: /\nSitemap: ' + origin + '/sitemap.xml\n')
+  expect(robots).toBe('User-agent: *\nContent-Signal: ' + signal + '\nAllow: /\nSitemap: ' + origin + '/sitemap.xml\n')
   const [sitemap, llms] = await Promise.all([
     get(request, '/sitemap.xml', undefined, 'xml'),
     get(request, '/llms.txt', undefined, 'text'),
@@ -170,6 +213,32 @@ for (const path of pagePaths) {
     expect(new Set(descriptions).size, path + ' localized descriptions').toBe(3)
   })
 }
+
+for (const prefix of prefixes) {
+  test('negotiates chapter representations in ' + prefix, async ({ request }) => {
+    for (const id of ['public/apr-14', 'nagisa']) {
+      const path = '/guide/' + id
+      const pathname = '/' + prefix + path
+      const direct = await get(request, '/' + prefix + '/guide-markdown/' + id, undefined, 'markdown')
+      for (const Accept of ['text/markdown', 'text/markdown, text/html;q=0.9']) {
+        expect(await get(request, pathname, { Accept }, 'markdown')).toBe(direct)
+      }
+      for (const Accept of ['text/html,application/xhtml+xml,*/*;q=0.8', '*/*', 'text/html, text/markdown;q=0.5']) {
+        checkHead(await get(request, pathname, { Accept }), prefix, path)
+      }
+    }
+  })
+}
+
+test('Markdown requests respect chapter aliases and missing paths', async ({ request }) => {
+  const options = { maxRedirects: 0, headers: { Accept: 'text/markdown' } }
+  const redirect = await request.get('/en/guide/public' + nodeQuery, options)
+  expect(redirect.status()).toBe(307)
+  expect(redirect.headers().location).toBe('/en/guide/public/apr-14' + nodeQuery)
+  for (const path of ['/en/guide/public/unknown', '/fr/guide/nagisa']) {
+    expect((await request.get(path, options)).status()).toBe(404)
+  }
+})
 
 async function checkChapterExport(request: APIRequestContext, prefix: (typeof prefixes)[number], sectionId: string) {
   const skipped: string[] = []

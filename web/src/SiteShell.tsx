@@ -98,6 +98,8 @@ export function SiteFooter({ lang, variant = 'default', className }: {
         variant === 'default' && 'text-xs text-[var(--ink-secondary)]')}>
         <a href="https://github.com/KagamiChan/clannad.moe">GitHub</a>
         <span aria-hidden="true">·</span>
+        <a href="/llms.txt">llms.txt</a>
+        <span aria-hidden="true">·</span>
         {commitUrl ? <a href={commitUrl}>{hash}</a> : hash}
         {displayTime && (
           <>
