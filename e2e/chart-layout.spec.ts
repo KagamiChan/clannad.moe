@@ -1,20 +1,24 @@
 import { auditGeometry } from '../scripts/geometry.ts'
 import type { Page } from '@playwright/test'
 import { readFileSync } from 'node:fs'
+import { loadGuide } from '../scripts/guide-loader.ts'
 import manifest from '../data/manifest.json' with { type: 'json' }
-import { boundMenus, type MenuTable } from '../web/src/menu-table.ts'
+import { boundMenus } from '../web/src/menu-table.ts'
 import type { GuidePage } from './pages/guide.ts'
 import { test, expect } from './fixtures.ts'
 
 const sections = manifest.routes.flatMap(route => route.sections.map(section => section.sectionId))
 const saveHints = process.env.SAVE_HINTS === '1'
-const menuTable: MenuTable = JSON.parse(readFileSync('data/menus.json', 'utf8'))
+const { menuTable, owners, sections: graphs } = loadGuide()
 const menuOrders = boundMenus(menuTable).flatMap(menu => {
   if (menu.role !== 'live-choice') return []
-  const expected = [...menu.choices].sort((a, b) => a.index - b.index).flatMap(choice => choice.nodeId ?? [])
+  const edges = graphs.get(owners.get(menu.parentId)!)!.edges
+  const expected = [...menu.choices].sort((a, b) => a.index - b.index).flatMap(choice => {
+    if (choice.nodeId) return [choice.nodeId]
+    if (choice.outcome?.kind !== 'exit') return []
+    return edges.filter(edge => edge.from === menu.parentId && !menu.choiceNodes.includes(edge.to)).map(edge => edge.to)
+  })
   if (expected.length < 2) return []
-  // The exit has no option card. Its reading link goes to the next date.
-  if (menu.parentId === 'fuuko_0190') expected.push('fuuko_0220')
   return [{ parentId: menu.parentId, expected }]
 })
 

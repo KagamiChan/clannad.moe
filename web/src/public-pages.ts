@@ -1,6 +1,5 @@
-import { LANG_KEY, LANGS, type Lang } from './i18n'
-import { DEFAULT_LANG } from './language'
-import { manifest } from './manifest'
+import { DEFAULT_LANG, LANG_KEY, LANGS, type Lang } from './language.ts'
+import manifest from '../../data/manifest.json' with { type: 'json' }
 
 export const siteOrigin = 'https://clannad.moe'
 

@@ -94,7 +94,8 @@ export function formatConditionFormula(
   const root = normalize(formula)
   const items = 'items' in root && !root.routes?.length ? root.items : [root]
   const rows: Rules = items.map(item => ({
-    kind: root.kind === 'any' ? 'case' : 'negative' in item && item.negative ? 'exclude' : 'require',
+    // The clause already expresses its polarity, including skipped choices.
+    kind: root.kind === 'any' ? 'case' : 'require',
     segments: render(item),
   }))
   const outcome = core[root.kind === 'any' ? 'formula.any' : 'formula.all']

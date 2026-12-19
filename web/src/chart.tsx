@@ -184,7 +184,6 @@ export function Chart({
   onSelect,
   onJump,
   jumpLabel,
-  onConditionRef,
   conditionRefLabel,
   visited,
   met,
@@ -205,9 +204,8 @@ export function Chart({
   zoom: number
   onZoomChange: (next: number) => void
   onSelect: (n: GraphNode) => void
-  onJump: (j: GraphNode['jumps'][number]) => void
+  onJump: (target: { sectionId: string; nodeId: string }) => void
   jumpLabel: (j: GraphNode['jumps'][number]) => string
-  onConditionRef?: (ref: { sectionId: string; nodeId: string }) => void
   conditionRefLabel?: (ref: { sectionId: string; nodeId: string }) => string
   visited: string[]
   met: string[]
@@ -249,7 +247,6 @@ export function Chart({
   }, [data])
   const kindById = useMemo(() => displayKinds(data), [data])
 
-  const sourceLabel = onConditionRef && conditionRefLabel
   const contentOf = useMemo(() => {
     const slots = new Map(data.nodes.map(node => [node.id, cardSlots(data, node, attribution, {
       title: textOf(node),
@@ -258,11 +255,11 @@ export function Chart({
       badge: badgeLabel,
       event: mark => coreValue(lang, 'event.' + mark + '.label', mark),
       count: count => m.ui_event_count({ count }, { locale: lang }),
-      source: sourceLabel,
+      source: conditionRefLabel,
       jump: jumpLabel,
     })]))
     return (node: GraphNode) => slots.get(node.id)!
-  }, [data, lang, textOf, badgeLabel, jumpLabel, sourceLabel, attribution, savePoints])
+  }, [data, lang, textOf, badgeLabel, jumpLabel, conditionRefLabel, attribution, savePoints])
 
   const wide = useMediaQuery('(min-width: 960px)')
   const mobile = useMediaQuery('(max-width: 760px)')
@@ -579,7 +576,7 @@ export function Chart({
               if (!point) return null
               const primary = () => {
                 const jump = node.jumps?.find((link) => link.kind !== 'retry')
-                if (jump && isDateExit && node.jumps.length === 1) onJump(jump)
+                if (jump && isDateExit && node.jumps.length === 1) onJump(jump.target)
                 else onSelect(node)
               }
               const isDateExit = node.kind === 'date' && node.dateRole === 'exit'
@@ -602,7 +599,6 @@ export function Chart({
                     : overlay?.nodes.has(node.id) ? 'path' : overlay?.traps.has(node.id) ? 'trap' : undefined}
                   onPrimary={primary}
                   onJump={onJump}
-                  onConditionRef={onConditionRef}
                   onComment={() => onSelect(node)}
                   onMouseEnter={() => setHovered(node.id)}
                   onMouseLeave={() => setHovered((cur) => (cur === node.id ? '' : cur))}

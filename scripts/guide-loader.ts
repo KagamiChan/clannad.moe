@@ -1,6 +1,7 @@
 import { readFileSync, readdirSync } from 'node:fs'
 import { z } from 'zod'
-import { menuSchema, type MenuTable } from '../web/src/menu-table.ts'
+import { uncardedExit } from '../web/src/presentation.ts'
+import { boundMenus, menuSchema, type MenuTable } from '../web/src/menu-table.ts'
 import type { StoredSection } from '../web/src/node-schema.ts'
 import type { Manifest } from '../web/src/types.ts'
 import { formulaRefs } from '../web/src/condition-formula.ts'
@@ -163,6 +164,12 @@ export function loadGuide(read = readGuideJson) {
     menuTable.menus[scriptMenuId].choices.flatMap(c => c.textId && choiceNodes[c.index] ? [c.textId] : [])))
   const chunks = new Map<string, Record<string, string>>()
   const signatures = new Map<string, string>()
+  const live = boundMenus(menuTable).filter(menu => menu.role === 'live-choice')
+  const exits = new Map<string, string>()
+  for (const menu of live) {
+    const exit = uncardedExit(menu, sections.get(owners.get(menu.parentId)!)!.edges)
+    if (exit) exits.set(menu.parentId, exit)
+  }
   const indexes = new Map<string, Record<string, Entry>>()
   for (const lang of languages) {
     function loadChunk(name: string, sectionId?: string) {
@@ -239,5 +246,5 @@ export function loadGuide(read = readGuideJson) {
     return values
   }
   const searchAliases = read('search-aliases.json')
-  return { searchAliases, catalogs, metadata, achievements, manifest, sections, owners, nodeIndex, menuTable, chunkValues, buildNodeIndex }
+  return { exits: Object.fromEntries(exits), searchAliases, catalogs, metadata, achievements, manifest, sections, owners, nodeIndex, menuTable, chunkValues, buildNodeIndex }
 }

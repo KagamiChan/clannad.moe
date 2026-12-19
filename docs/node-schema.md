@@ -34,6 +34,14 @@ Comments are unnumbered node attributes. The strict comment schema requires summ
 
 The strict section schema covers version 2 metadata, nodes, edges, subgraphs, external jumps, optional script scope, clear awards and Light Orb outcomes. References contain a section ID and node ID. Recursive formulas use picked or observed leaves, negation, and nonempty all or any groups. An `any` group may name one direct picked alternative as `contextChoice` for a checklist whose approach rules out the other arms. Replay and resumed planning retain the complete predicate. A formula supplies its own rules. Stored comment rules cannot override it. Event flag vectors follow the eight manifest marks. The validator checks graph targets, script bindings, menu order, locale keys and formula references after parsing. Keep guide presentation independent of VM semantics.
 
+## Shared presentation facts
+
+Use `nodeFacts` in `presentation.ts` for sources, rules, reduced-menu returns, owned comments and ending guidance. A choice reference takes priority over the condition reference inherited from the parent. Fall back to the checked skip menu when neither exists. Classify the target by its stored kind and visible live binding. Only a `quit` is an ending source. An uncarded exit links to the menu's unique unbound successor.
+
+Formula clauses express their own polarity. Group them as requirements or alternatives. Reserve exclusion for positive paths that must be absent. A single-option drawer may show its parent menu's note. Sequential reading and Markdown emit each note only at its owner.
+
+Keep chapter links as section and optional node IDs until rendering. Cache public guidance and protected recaps together with explicit visibility. Interactive displays select permitted notes on each render. Full walkthrough exports include both.
+
 ## Flowchart cards and search
 
 Use the shared `CardKind` mapping for the chart, drawer pill and search result. The legend's jump example illustrates an action only. Use the same type icon, route effects and event badges across surfaces. A card shows its icon and title, compact state marks, badges and actions. **Never render or measure prose on the card face.** Aside notes, summaries, cautions, prompts, event explanations and script notes belong in details. Preserve them in chapter reading and search.

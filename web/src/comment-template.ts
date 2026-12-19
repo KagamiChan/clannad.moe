@@ -39,6 +39,13 @@ export function ruleDate(date: string | undefined, segments: CommentSelectSegmen
   return /^(?:\d+(?:日|月|st|nd|rd|th|\/\d+)|(?:April|May) \d+)/.test(first.text) ? undefined : date
 }
 
+function alreadyDated(text: string, title: string, sectionId: string) {
+  if (text.includes(title)) return true
+  const day = sectionId.match(/^public\/apr-(\d+)$/)?.[1]
+  if (!day) return false
+  return new RegExp(String.raw`(?<![\d/月])(?:${day}日|4/\s*${day}\b|Apr(?:il|\.)?\s+${day}\b|${day}(?:st|nd|rd|th)\b)`, 'i').test(text)
+}
+
 /** Distinguish identical reading links unless the prose already names their section. */
 export function qualifyCommentLinks(
   segments: CommentSelectSegment[],
@@ -52,9 +59,10 @@ export function qualifyCommentLinks(
   }
   return segments.map((segment, i) => {
     if (segment.kind !== 'ref' || segment.ref.kind !== 'node' || sections.get(segment.text)!.size < 2) return segment
-    const title = sectionTitle(segment.ref.sectionId)
+    const { sectionId } = segment.ref
+    const title = sectionTitle(sectionId)
     const adjacent = [segments[i - 1], segments[i + 1]]
-    if (adjacent.some(part => part?.kind === 'text' && part.text.includes(title))) return segment
+    if (adjacent.some(part => part?.kind === 'text' && alreadyDated(part.text, title, sectionId))) return segment
     return { ...segment, text: title + ' · ' + segment.text }
   })
 }

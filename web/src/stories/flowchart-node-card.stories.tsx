@@ -39,7 +39,7 @@ function SampleCard({ example, state }: { example: Example; state: State }) {
       <FlowchartNodeCard {...state} style={{ position: 'relative' }} lang={lang} onPrimary={onJump}
         slots={slots} kind={displayKinds(data).get(node.id)!}
         dateExit={node.dateRole === 'exit'} replay={node.returnsToReducedMenu || node.jumps.some(j => j.kind === 'menuReturn')}
-        onComment={onJump} onJump={onJump} onConditionRef={onJump} />
+        onComment={onJump} onJump={onJump} />
     </div>
   )
 }

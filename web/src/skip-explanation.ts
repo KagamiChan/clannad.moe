@@ -1,5 +1,5 @@
 import paths from 'virtual:guide-skip-paths.js'
-import { ruleDate, selectSegmentText } from './comment-template'
+import { ruleDate } from './comment-template'
 import { m, type Lang } from './i18n'
 import { jumpTargetTitle } from './manifest'
 import type { CommentSelectSegment, GraphNode } from './types'
@@ -21,9 +21,9 @@ export function skipExplanation(node: GraphNode, index: ReadonlyMap<string, { se
     const segments: CommentSelectSegment[] = [link(parentId, 'blue'), { kind: 'text', text: ' → ' }, link(nodeId, 'red')]
     if (skipped) segments.push({ kind: 'text', text: ' (' + m.ui_includes_skipped({}, locale) + ')' })
     const date = parent.sectionId === source.sectionId ? undefined : ruleDate(jumpTargetTitle(parent.sectionId, lang), segments)
-    const label = (date ?? '') + ' · ' + selectSegmentText(segments)
-    if (seen.has(label)) continue
-    seen.add(label)
+    const key = [parentId, nodeId, skipped].join(':')
+    if (seen.has(key)) continue
+    seen.add(key)
     rules.push({ kind: path.excluded ? 'exclude' : 'case', date, segments })
   }
   const description = !path.excluded ? m.ui_skip_bypasses : rules.length === 1 ? m.ui_skip_path : m.ui_skip_paths

@@ -1,15 +1,14 @@
 import { isDrawnEdge } from './layout'
 import { skipExplanation } from './skip-explanation'
 import { qualifyCommentLinks } from './comment-template'
-import { getEndingMeta, isSpoilerMaskedTitle } from './ending-meta'
-import { displayKinds, presentChapter } from './presentation'
+import { isSpoilerMaskedTitle } from './ending-meta'
+import { displayKinds, nodeFacts, presentChapter, type NoteFact } from './presentation'
 import type { ChapterContent, ChapterGroup, ChapterItem, ChapterPart } from './chapter-types'
 import { cachedLoad, loadMenuTable, loadNodeIndex, loadSection } from './data'
 import { coreValue, kindLabel, loadUi, m, routeLabel, sectionTitle, type Lang } from './i18n'
 import { deduplicateVisibleMenus, menuHasVisibleDetails, menusForNode, type SteamMenu } from './localize-guide'
 import { manifest, routeEntry, sectionExists } from './manifest'
 import type { OptionAttribution } from './option-events'
-import { canonicalUrl, chapterPath, localizedPath, markdownPath } from './public-pages'
 import type { CommentSelectSegment, GraphNode, Section } from './types'
 
 const plain = (text: string) => [{ text }]
@@ -62,7 +61,7 @@ export function loadChapter(sectionId: string, lang: Lang) {
   })
 }
 
-function buildChapter(
+export function buildChapter(
   section: Section,
   reading: GraphNode[],
   attribution: OptionAttribution,
@@ -126,9 +125,8 @@ function buildChapter(
 
   function nodeLink(target: { sectionId: string; nodeId: string }, text?: string): ChapterPart {
     return {
-      nodeId: target.nodeId,
+      target: { sectionId: target.sectionId, nodeId: target.nodeId },
       text: text ?? qualify(target.nodeId, index.get(target.nodeId)?.text ?? target.nodeId),
-      href: canonicalUrl(lang, chapterPath(target.sectionId)) + '#' + encodeURIComponent(target.nodeId),
     }
   }
   function localLink(nodeId: string, text?: string): ChapterPart {
@@ -141,7 +139,7 @@ function buildChapter(
       const target = routeEntry(segment.ref.routeId)
       return {
         text: segment.text,
-        href: target ? canonicalUrl(lang, chapterPath(target)) : undefined,
+        target: target ? { sectionId: target } : undefined,
       }
     })
   }
@@ -209,7 +207,7 @@ function buildChapter(
     return parts
   }
 
-  function groupsFor(node: GraphNode): ChapterGroup[] {
+  function groupsFor(node: GraphNode, facts: ReturnType<typeof nodeFacts>, explanation: ReturnType<typeof skipExplanation>): ChapterGroup[] {
     const groups: ChapterGroup[] = []
     const covered = new Set<string>()
     const menus = menusForNode(node, table.menus)
@@ -225,16 +223,10 @@ function buildChapter(
         }
       })
     }
-    if (node.choiceRef) {
-      groups.push({ label: m.ui_condition_source({}, locale), items: [{ parts: [nodeLink(node.choiceRef)] }] })
-    }
-    if (node.conditionRef && node.conditionRef.nodeId !== node.choiceRef?.nodeId) {
-      const id = node.conditionRef.nodeId
-      const sourceLabel = getEndingMeta(id, lang) ? m.ui_source_ending
-        : node.conditionSourceIsChoice ? m.ui_condition_source : m.ui_source_event
-      groups.push({ label: sourceLabel({}, locale), kind: 'source', items: [{ parts: [nodeLink(node.conditionRef)] }] })
-    }
-    const explanation = skipExplanation(node, index, lang)
+    const { source, reduced } = facts
+    if (source) groups.push({
+      label: m[source.kind]({}, locale), kind: 'source', items: [{ id: source.id, parts: [nodeLink(source.target)] }],
+    })
     if (explanation) {
       groups.push({
         kind: 'skip', label: explanation.heading, note: explanation.lead + ' ' + explanation.description,
@@ -242,18 +234,15 @@ function buildChapter(
       })
     }
     const returnLabels = table.nodes[node.id]?.returnLabels
-    const branches: ChapterItem[] = (outgoing.get(node.id) ?? []).filter(to => !covered.has(to))
-      .map(to => ({
-        parts: returnLabels ? [{ text: returnLabels[1] + ' · ' }, localLink(to)] : [localLink(to)],
-      }))
-    // A reduced follow-up menu is a different VM instruction. Link its guide
-    // card without asserting a jump back to the original Steam instruction.
+    const destinations = reduced?.continuations ?? (outgoing.get(node.id) ?? [])
+      .filter(to => !covered.has(to)).map(nodeId => ({ sectionId, nodeId }))
+    const branches: ChapterItem[] = destinations.map(target => ({
+      parts: returnLabels ? [{ text: returnLabels[1] + ' · ' }, nodeLink(target)] : [nodeLink(target)],
+    }))
+    if (reduced) branches.unshift({
+      id: reduced.id, parts: [{ text: m.ui_reduced_return({}, locale) + ' · ' }, nodeLink(reduced.parent)],
+    })
     const returns = node.jumps.filter(jump => jump.kind === 'menuReturn').map(jump => jump.target)
-    if (node.returnsToReducedMenu) {
-      const parent = menuParents.get(node.id)
-      if (!parent) throw new Error('Missing parent menu for ' + node.id)
-      returns.push({ sectionId, nodeId: parent })
-    }
     for (const target of returns) {
       if (returnLabels) branches.unshift({ parts: [{ text: returnLabels[0] + ' · ' }, nodeLink(target)] })
       else branches.push({ parts: [{ text: m.ui_chapter_return({}, locale) + ' · ' }, nodeLink(target)] })
@@ -316,21 +305,24 @@ function buildChapter(
     sectionId,
     title: section.title,
     route: routeLabel(lang, section.route),
-    source: canonicalUrl(lang, chapterPath(sectionId)),
-    markdown: localizedPath(lang, markdownPath(sectionId)),
     nodes: reading.map(node => {
-      const c = node.comment
-      const notes = [...(node.asideNotes ?? []), c?.summary].filter((text): text is string => !!text).map(plain)
-      const groups = groupsFor(node)
+      const explanation = skipExplanation(node, index, lang)
+      const facts = nodeFacts(section, node, lang, explanation?.source)
+      const { owned, hint } = facts
+      const c = owned?.comment
+      const notes: NoteFact[] = (node.asideNotes ?? []).map((text, i) => ({ id: node.id + ':aside:' + i, text, visibility: 'public' }))
+      notes.push(...facts.notes)
+      if (owned?.comment.summary) notes.push({ id: owned.id + ':summary', text: owned.comment.summary, visibility: 'public' })
+      const groups = groupsFor(node, facts, explanation)
       const rules = { require: m.ui_require, exclude: m.ui_exclude, case: m.ui_case, checklist: m.ui_checklist, outcome: m.ui_outcome }
-      for (const rule of node.formulaRules ?? c?.rules ?? []) {
-        const parts = ruleParts(rule)
+      for (const rule of facts.rules ?? []) {
+        const row = { id: rule.id, parts: ruleParts(rule) }
         const last = groups.at(-1)
-        if (last?.kind === rule.kind) last.items.push({ parts })
-        else groups.push({ kind: rule.kind, label: rules[rule.kind]({}, locale), items: [{ parts }] })
+        if (last?.kind === rule.kind) last.items.push(row)
+        else groups.push({ kind: rule.kind, label: rules[rule.kind]({}, locale), items: [row] })
       }
-      if (c?.selectSegments.length) groups.push({
-        kind: 'select', label: m.ui_choice_hint({}, locale), items: [{ parts: commentParts(c.selectSegments) }],
+      if (hint) groups.push({
+        kind: 'select', label: m.ui_choice_hint({}, locale), items: [{ id: hint.id, parts: commentParts(hint.segments) }],
       })
       if (c?.caution) groups.push({
         kind: 'caution', label: m.ui_caution({}, locale),

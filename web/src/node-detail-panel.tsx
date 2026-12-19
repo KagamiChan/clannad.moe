@@ -13,7 +13,9 @@ import { CardKindPill, EventBadge, RouteEffectBadge, SkipBadge } from './flowcha
 import { ChoiceHint, CommentBody, ConditionRules, OptionEventSection } from './comment-body'
 import { GameMenu, outcomeKind } from './game-menu'
 import { deduplicateVisibleMenus, menusForNode } from './localize-guide'
-import { endingNote, getEndingMeta, maskedBadgeLabel, maskNodeTitle } from './ending-meta'
+import { nodeFacts } from './presentation'
+import { permitted } from './visibility'
+import { getEndingMeta, maskedBadgeLabel, maskNodeTitle } from './ending-meta'
 import { m, type Lang } from './i18n'
 import { jumpTargetTitle } from './manifest'
 import type { GraphNode, Section } from './types'
@@ -21,7 +23,8 @@ import { Skeleton } from '@/components/ui/skeleton'
 import type { SteamMenus } from './data'
 import type { NodeRef } from './choice-ref'
 
-type Props = {
+type Props = PanelProps & { facts: ReturnType<typeof nodeFacts>; explanation?: ReturnType<typeof skipExplanation> }
+type PanelProps = {
   attribution: OptionAttribution
   data: Section
   savePoint?: ActiveSavePoint
@@ -87,8 +90,12 @@ function NodeDetailShell({ kind, children, ...props }: Props & { kind: SemanticN
     }
   }
   const parentRetry = findRetry()
+  const { reduced, notes } = props.facts
   const returnLabels = steamMenus?.nodes[n.id]?.returnLabels
   const waitingReturnLabels = Boolean(steamMenusLoading && n.jumps.some(j => j.kind === 'menuReturn'))
+  const continuations = reduced?.continuations.map(target => target.nodeId) ??
+    (n.jumps.some(jump => jump.kind !== 'transition')
+      ? data.edges.filter(edge => edge.from === n.id && edge.source !== 'retry').map(edge => edge.to) : [])
   const visibleJumps = n.jumps.filter(j => j.target.nodeId !== parentRetry?.menu.parentId
     && !(waitingReturnLabels && j.kind === 'menuReturn'))
 
@@ -111,8 +118,11 @@ function NodeDetailShell({ kind, children, ...props }: Props & { kind: SemanticN
           <Skeleton className="h-8" />
         </div>
       )}
+      {notes.filter(note => permitted(note.visibility, spoilerShield, 'display')).map(note => (
+        <Alert key={note.id} variant="info" className="ending-meta-box text-sm">{note.text}</Alert>
+      ))}
       {children}
-      {(visibleJumps.length > 0 || parentRetry || planFromHere) && (
+      {(visibleJumps.length > 0 || parentRetry || reduced || planFromHere) && (
         <div className="grid gap-2">
           <Separator className="mb-1" />
           {visibleJumps.map(({ kind, target }) => {
@@ -127,6 +137,11 @@ function NodeDetailShell({ kind, children, ...props }: Props & { kind: SemanticN
               </Button>
             )
           })}
+          {reduced && (
+            <Button data-target={reduced.parent.nodeId} className={'replay ' + action} onClick={() => navigateNode(reduced.parent.nodeId)}>
+              {m.ui_reduced_return({}, locale)} · {maskNodeTitle(reduced.parent.nodeId, lookup(props, reduced.parent.nodeId)!.text, lang, spoilerShield)}
+            </Button>
+          )}
           {parentRetry && (
             <Button className={'retry-parent ' + action}
               onClick={() => jumpToNode(sectionId, parentRetry.menu.parentId)}>
@@ -135,12 +150,11 @@ function NodeDetailShell({ kind, children, ...props }: Props & { kind: SemanticN
                 : m.ui_retry_menu({}, locale)} · {parentRetry.trigger}
             </Button>
           )}
-          {!waitingReturnLabels && n.jumps.some(jump => jump.kind !== 'transition') &&
-            data.edges.filter(edge => edge.from === n.id && edge.source !== 'retry').map(({ to }) => (
-              <Button key={to} className={'continue ' + action} onClick={() => navigateNode(to)}>
-                {returnLabels && returnLabels[1] + ' · '}{destination(props, to, true)}
-              </Button>
-            ))}
+          {!waitingReturnLabels && continuations.map(to => (
+            <Button key={to} data-target={to} className={'continue ' + action} onClick={() => navigateNode(to)}>
+              {returnLabels && returnLabels[1] + ' · '}{destination(props, to, true)}
+            </Button>
+          ))}
           {planFromHere && (
             <Button data-start-plan className={action} onClick={planFromHere}>
               {m.ui_plan_start_here({}, locale)}
@@ -175,7 +189,7 @@ function sourceLink(props: Props, label: string, ref: NodeRef, condition?: Graph
   const text = lookup(props, ref.nodeId)?.text || ref.nodeId
   const { lang, spoilerShield, jumpToNode } = props
   return (
-    <Button variant="outline" onClick={() => jumpToNode(ref.sectionId, ref.nodeId)}
+    <Button variant="outline" data-target={ref.nodeId} onClick={() => jumpToNode(ref.sectionId, ref.nodeId)}
       className="h-auto w-full justify-between bg-[var(--bg-sidebar)] px-3 py-2 text-left whitespace-normal">
       <span className="min-w-0">
         <span className="block text-xs text-[var(--ink-secondary)]">
@@ -191,10 +205,9 @@ function sourceLink(props: Props, label: string, ref: NodeRef, condition?: Graph
   )
 }
 
-function conditionSource(props: Props, owner: GraphNode, ref: NodeRef) {
-  const label = getEndingMeta(ref.nodeId, props.lang) ? m.ui_source_ending
-    : owner.conditionSourceIsChoice ? m.ui_condition_source : m.ui_source_event
-  return sourceLink(props, label({}, { locale: props.lang }), ref)
+function conditionSource(props: Props) {
+  const { source } = props.facts
+  return source && sourceLink(props, m[source.kind]({}, { locale: props.lang }), source.target)
 }
 
 function NoteSection({ node, lang, spoilerShield, paths, parent = false }: Pick<Props, 'node' | 'lang' | 'spoilerShield'> & {
@@ -355,7 +368,7 @@ function ChoiceOptionDetail({ parent: selection, ...props }: Props & { parent: G
           </ol>
         ))}
       </Card>
-      <NoteSection node={selection} paths={paths} parent lang={lang} spoilerShield={spoilerShield} />
+      {props.facts.borrowed && <NoteSection node={props.facts.borrowed} paths={paths} parent lang={lang} spoilerShield={spoilerShield} />}
       <MenuList {...props} referenced />
       <Notes {...props} />
     </>
@@ -369,19 +382,18 @@ function ConditionDetail(props: Props) {
   const basis = { counter: m.ui_detail_counter, routeState: m.ui_detail_route,
     aggregate: m.ui_detail_aggregate, sourceGuard: m.ui_detail_guard, retired: undefined }
   const category = node.conditionBasis && basis[node.conditionBasis]
-  const rules = node.formulaRules ?? node.comment?.rules
-  const hint = node.comment?.selectSegments
+  const { rules, hint } = props.facts
   const supplement = node.comment && { ...node.comment, rules: undefined, selectSegments: [] }
   return (
     <>
       <Card data-detail-card className={card} data-condition-basis>
         <h3 className="font-semibold text-[var(--accent-sky-deep)]">{m.ui_detail_basis({}, locale)}</h3>
-        {node.conditionRef && conditionSource(props, node, node.conditionRef)}
+        {conditionSource(props)}
         {req?.kind === 'orbs' && <p>{m.ui_light_orbs({}, locale)} {'minimum' in req ? '≥ ' + req.minimum
           : 'maximum' in req ? '≤ ' + req.maximum : '= ' + req.exact}</p>}
-        {!rules && !hint?.length && !req && category && <p>{category({}, locale)}</p>}
+        {!rules && !hint && !req && category && <p>{category({}, locale)}</p>}
         {rules && <ConditionRules rules={rules} lang={lang} spoilerShield={spoilerShield} />}
-        {hint && <ChoiceHint segments={hint} lang={lang} spoilerShield={spoilerShield} />}
+        {hint && <ChoiceHint segments={hint.segments} lang={lang} spoilerShield={spoilerShield} />}
         <MenuList {...props} />
       </Card>
       <Notes {...props} node={{ ...node, comment: supplement }} />
@@ -389,15 +401,13 @@ function ConditionDetail(props: Props) {
   )
 }
 
-function ConditionBranchDetail({ parent, source, ...props }: Props & { parent: GraphNode; source?: NodeRef }) {
+function ConditionBranchDetail({ parent, ...props }: Props & { parent: GraphNode }) {
   const locale = { locale: props.lang }
-  const explanation = props.nodeIndex && skipExplanation(props.node, props.nodeIndex, props.lang)
-  const origin = source ?? explanation?.source
+  const { explanation } = props
   return (
     <>
       {sourceLink(props, m.ui_detail_parent({}, locale), { sectionId: props.data.sectionId, nodeId: parent.id })}
-      {origin && (source && !props.node.choiceRef ? conditionSource(props, parent, origin)
-        : sourceLink(props, m.ui_condition_source({}, locale), origin))}
+      {conditionSource(props)}
       {explanation && (
         <Card data-detail-card data-skip-cause className={card}>
           <h3 className="font-semibold text-[var(--accent-sky-deep)]">{explanation.heading}</h3>
@@ -412,13 +422,7 @@ function ConditionBranchDetail({ parent, source, ...props }: Props & { parent: G
 }
 
 function EndingDetail(props: Props) {
-  const note = endingNote(getEndingMeta(props.node.id, props.lang), props.spoilerShield)
-  return (
-    <>
-      {note && <Alert variant="info" className="ending-meta-box text-sm">{note}</Alert>}
-      <Notes {...props} />
-    </>
-  )
+  return <Notes {...props} />
 }
 
 function EventDetail({ context, ...props }: Props & { context?: GraphNode }) {
@@ -432,14 +436,17 @@ function EventDetail({ context, ...props }: Props & { context?: GraphNode }) {
   )
 }
 
-export function NodeDetailPanel(props: Props) {
-  const model = classifyDetailNode(props.node, props.data, new Set(props.data.liveMenuIds))
+export function NodeDetailPanel(input: PanelProps) {
+  const explanation = input.nodeIndex && skipExplanation(input.node, input.nodeIndex, input.lang)
+  const facts = nodeFacts(input.data, input.node, input.lang, explanation?.source)
+  const { model } = facts
+  const props = { ...input, facts, explanation }
   function detail() {
     switch (model.semanticKind) {
       case 'choice-menu': return <ChoiceMenuDetail {...props} />
       case 'choice-option': return <ChoiceOptionDetail {...props} parent={model.parent} />
       case 'condition': return <ConditionDetail {...props} />
-      case 'condition-branch': return <ConditionBranchDetail {...props} parent={model.parent} source={model.source} />
+      case 'condition-branch': return <ConditionBranchDetail {...props} parent={model.parent} />
       case 'ending': return <EndingDetail {...props} />
       case 'event': return <EventDetail {...props} context={model.context} />
     }

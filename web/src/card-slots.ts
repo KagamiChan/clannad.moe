@@ -1,3 +1,4 @@
+import { reducedReturn } from './presentation.ts'
 import { hasRemainingCommentBody, type OptionAttribution } from './option-events.ts'
 import type { GraphNode, RouteEffect, Section } from './types.ts'
 
@@ -10,7 +11,7 @@ type Badge = { label: string } & (
 type Action = { label: string } & (
   | { kind: 'note' | 'save' }
   | { kind: 'source'; ref: NonNullable<GraphNode['conditionRef']> }
-  | { kind: 'jump'; jump: Jump }
+  | { kind: 'jump'; target: Jump['target'] }
 )
 
 export type CardSlots = { title: string; hasIcon: true; badges: Badge[]; actions: Action[] }
@@ -48,14 +49,9 @@ export function cardSlots(section: Section, node: GraphNode, attribution: Option
     actions.push({ kind: 'source', ref: node.conditionRef, label: labels.source(node.conditionRef) })
   }
   if (node.dateRole !== 'exit') {
-    for (const jump of node.jumps) actions.push({ kind: 'jump', jump, label: labels.jump(jump) })
-    if (node.returnsToReducedMenu) actions.push({
-      kind: 'jump', label: labels.ui('ui_reduced_return'),
-      jump: {
-        kind: 'menuReturn', internal: true,
-        target: { sectionId: section.sectionId, nodeId: section.edges.find(edge => edge.to === node.id)!.from },
-      },
-    })
+    for (const jump of node.jumps) actions.push({ kind: 'jump', target: jump.target, label: labels.jump(jump) })
+    const reduced = reducedReturn(section, node)
+    if (reduced) actions.push({ kind: 'jump', label: labels.ui('ui_reduced_return'), target: reduced.parent })
   }
   return { title: labels.title, hasIcon: true, badges, actions }
 }

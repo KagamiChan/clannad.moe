@@ -51,8 +51,7 @@ export type FlowchartNodeCardProps = {
   tabIndex?: number
   focusSeq?: number
   planner?: 'path' | 'critical' | 'trap'
-  onJump?: (jump: GraphNode['jumps'][number]) => void
-  onConditionRef?: (ref: NonNullable<GraphNode['conditionRef']>) => void
+  onJump?: (target: NonNullable<GraphNode['conditionRef']>) => void
   onPrimary: () => void
   onComment?: () => void
   onMouseEnter?: () => void
@@ -356,7 +355,6 @@ export function FlowchartNodeCard({
   planner,
   replay,
   onJump,
-  onConditionRef,
   onPrimary,
   onComment,
   onMouseEnter,
@@ -470,8 +468,8 @@ export function FlowchartNodeCard({
             switch (action.kind) {
               case 'save': return <SavePointPill key={index} lang={lang} label={action.label} />
               case 'note': return <NotePill key={index} {...props} dark={isDarkSurface} onComment={onComment} />
-              case 'source': return <SourcePill key={index} {...props} onJump={() => onConditionRef?.(action.ref)} />
-              case 'jump': return <JumpPill key={index} {...props} dark={isDarkSurface} onJump={() => onJump?.(action.jump)} />
+              case 'source': return <SourcePill key={index} {...props} onJump={() => onJump?.(action.ref)} />
+              case 'jump': return <JumpPill key={index} {...props} dark={isDarkSurface} onJump={() => onJump?.(action.target)} />
             }
           })}
         </span>

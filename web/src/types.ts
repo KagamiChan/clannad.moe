@@ -38,7 +38,7 @@ export type GraphNode = {
   returnsToReducedMenu?: boolean
   formulaRules?: NonNullable<GraphNode['comment']>['rules']
   conditionBasis?: 'counter' | 'aggregate' | 'routeState' | 'sourceGuard' | 'retired'
-  conditionSourceIsChoice?: boolean
+  sourceKind?: ReturnType<typeof import('./presentation').sourceKind>
   optionStyle?: 'event' | 'orb'
   visibility?: 'visible' | 'hidden'
   id: string

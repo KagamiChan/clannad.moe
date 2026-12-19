@@ -16,7 +16,7 @@ if (!['zh', 'ja', 'en'].includes(lang)) throw new Error('Expected --lang zh|ja|e
 const table = guide.menuTable
 function locale(language: string) {
   const nodes = new Map<string, { text: string }>(Object.entries(guide.buildNodeIndex(language)))
-  const { menus } = localizeMenus(table, guide.chunkValues(language, 'menus'), nodes)
+  const { menus } = localizeMenus(table, guide.chunkValues(language, 'menus'), nodes, guide.exits)
   const items = menus.flatMap(menu =>
     [...menu.choices, ...(menu.variants ?? []).flatMap(v => v.choices)].map(item => ({
       scene: menu.scene, line: menu.menuLine, serial: item.serial, index: item.index,

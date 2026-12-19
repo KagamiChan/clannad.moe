@@ -11,17 +11,16 @@ const sectionLoaders = import.meta.glob<NeutralSection>('../../data/sections/**/
   import: 'default',
 })
 type SectionLocale = LocaleChunk & {
-  references: Record<string, { sectionId: string; text: string; parentId?: string }>
+  references: Record<string, { sectionId: string; text: string; parentId?: string; sourceKind: Section['nodes'][number]['sourceKind'] }>
   externalLabels: Section['externalLabels']
   liveMenuIds: string[]
   choiceIds: string[]
-  choiceSources: string[]
 }
 const sectionLocaleLoaders = import.meta.glob<SectionLocale>(
   '../../data/locales/*/sections/**/*.json',
   { import: 'default' },
 )
-const menuLoaders = import.meta.glob<MenuTable>('../../data/menus.json', {
+const menuLoaders = import.meta.glob<MenuTable & { exits: Record<string, string> }>('../../data/menus.json', {
   import: 'default',
 })
 const menuLocaleLoaders = import.meta.glob<LocaleChunk>(
@@ -76,7 +75,6 @@ export function loadSection(sectionId: string, lang: Lang): Promise<Section | un
     ])
     return localizeSection({ ...section, externalLabels: locale.externalLabels }, locale.values, {
       liveMenuIds: locale.liveMenuIds, choices: new Set(locale.choiceIds),
-      choiceSources: new Set(locale.choiceSources),
       lang: LANG_KEY[lang],
       nodeIndex: new Map(Object.entries(locale.references)),
       core,
@@ -93,7 +91,7 @@ export function loadMenuTable(lang: Lang): Promise<SteamMenus> {
       menuLocaleLoaders['../../data/locales/' + key + '/menus.json'](),
       loadNodeIndex(lang),
     ])
-    return localizeMenus(table, locale.values, nodeIndex)
+    return localizeMenus(table, locale.values, nodeIndex, table.exits)
   })
 }
 

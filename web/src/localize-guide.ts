@@ -99,10 +99,9 @@ export function optionStyle(section: NeutralSection, id: string, choices: Readon
 }
 
 export type CommentContext = {
-  nodeIndex?: ReadonlyMap<string, { text: string; parentId?: string }>
+  nodeIndex?: ReadonlyMap<string, { text: string; parentId?: string; sourceKind?: GraphNode['sourceKind'] }>
   routeText?: (routeId: string) => string
   core?: Readonly<Record<string, string>>
-  choiceSources?: ReadonlySet<string>
   lang?: LangKey
 }
 
@@ -184,7 +183,7 @@ export function localizeSection(
       return {
         ...node,
         formulaRules,
-        conditionSourceIsChoice: node.conditionRef && context.choiceSources?.has(node.conditionRef.nodeId),
+        sourceKind: context.nodeIndex?.get((node.choiceRef ?? node.conditionRef)?.nodeId ?? '')?.sourceKind,
         optionStyle: node.kind === 'option' && context.choices
           ? optionStyle(section, node.id, context.choices) : undefined,
         text: nodeText,
@@ -221,6 +220,7 @@ function localizeMenu(
   menu: BoundMenu,
   values: Record<string, string>,
   nodeIndex: ReadonlyMap<string, { text: string }> | undefined,
+  exits: Record<string, string>,
 ): SteamMenu {
   return {
     scriptMenuId: menu.scriptMenuId,
@@ -247,8 +247,7 @@ function localizeMenu(
         }))
       : null,
     choices: menu.choices.map((choice) => ({
-      nodeId: choice.nodeId ?? (menu.parentId === 'fuuko_0190' && choice.outcome?.kind === 'exit'
-        ? 'fuuko_0220' : undefined),
+      nodeId: choice.nodeId ?? (choice.outcome?.kind === 'exit' ? exits[menu.parentId] : undefined),
       serial: choice.serial,
       index: choice.index,
       extra: choice.extra,
@@ -267,6 +266,7 @@ export function localizeMenus(
   table: MenuTable,
   values: Record<string, string>,
   nodeIndex: ReadonlyMap<string, { text: string }> | undefined,
+  exits: Record<string, string>,
 ): SteamMenus {
   return {
     nodes: Object.fromEntries(
@@ -281,6 +281,6 @@ export function localizeMenus(
         },
       ]),
     ),
-    menus: boundMenus(table).map(menu => localizeMenu(menu, values, nodeIndex)),
+    menus: boundMenus(table).map(menu => localizeMenu(menu, values, nodeIndex, exits)),
   }
 }

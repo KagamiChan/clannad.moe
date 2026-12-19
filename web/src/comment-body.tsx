@@ -94,14 +94,14 @@ function CommentSegments({ segments, lang, spoilerShield }: { segments: Comment[
 }
 
 export function ConditionRules({ rules, lang, spoilerShield }: {
-  rules: NonNullable<Comment['rules']>
+  rules: (NonNullable<Comment['rules']>[number] & { id?: string })[]
   lang: Lang
   spoilerShield: boolean
 }) {
   return (
     <ol className="grid list-none gap-1.5 p-0 text-sm leading-relaxed">
       {rules.map((rule, index) => (
-        <li key={index} className={cn(
+        <li key={rule.id ?? index} data-rule={rule.id} className={cn(
           'border-l-2 px-2.5 py-1',
           {
             require: 'border-sky-400',
@@ -118,7 +118,7 @@ export function ConditionRules({ rules, lang, spoilerShield }: {
             </>
           )}
           <CommentSegments
-            segments={rule.kind === 'checklist' ? qualifyCommentLinks(rule.segments, id => sectionTitle(lang, id)) : rule.segments}
+            segments={qualifyCommentLinks(rule.segments, id => sectionTitle(lang, id))}
             lang={lang}
             spoilerShield={spoilerShield}
           />
@@ -140,7 +140,7 @@ export function ChoiceHint({ segments, lang, spoilerShield }: {
         {m.ui_choice_hint({}, { locale: lang })}
       </h3>
       <p className="m-0 whitespace-pre-line text-[0.88rem] leading-[1.6] text-[var(--ink-primary)]">
-        <CommentSegments segments={segments} lang={lang} spoilerShield={spoilerShield} />
+        <CommentSegments segments={qualifyCommentLinks(segments, id => sectionTitle(lang, id))} lang={lang} spoilerShield={spoilerShield} />
       </p>
     </section>
   )
