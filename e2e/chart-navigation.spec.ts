@@ -622,12 +622,12 @@ for (const section of ['after-story', 'nagisa', 'fuuko']) {
 }
 
 for (const lang of ['zh', 'en', 'ja']) {
-  test('return links include the remembered date once in ' + lang, async ({ page, guide }) => {
-    await guide.gotoChapter(lang, 'public/apr-26')
-    const date = await page.locator('.chapter-title h1').innerText()
-    for (const route of manifest.routes) {
-      if (route.id === 'public' || route.id === 'after-story') continue
-      for (const { sectionId } of route.sections) {
+  for (const route of manifest.routes) {
+    if (route.id === 'public' || route.id === 'after-story') continue
+    for (const { sectionId } of route.sections) {
+      test(`return link includes the remembered date once in ${lang}/${sectionId}`, async ({ page, guide }) => {
+        await guide.gotoChapter(lang, 'public/apr-26')
+        const date = await page.locator('.chapter-title h1').innerText()
         await guide.gotoChapter(lang, sectionId)
         const link = page.locator('.return-public-link')
         await expect(link).toHaveAttribute('href', '/' + lang + '/guide/public/apr-26')
@@ -637,7 +637,7 @@ for (const lang of ['zh', 'en', 'ja']) {
           expect(text!.split(date)).toHaveLength(2)
           await expect(link).toHaveAccessibleName(text!)
         }
-      }
+      })
     }
-  })
+  }
 }

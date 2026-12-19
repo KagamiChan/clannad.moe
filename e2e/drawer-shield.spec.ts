@@ -95,19 +95,22 @@ test('single-step events belong to the child option', async ({ page, guide }) =>
   }
 })
 
-test('Steam prompt, retry note placement and history links across locales', async ({ page, guide }) => {
+test('Steam prompts precede the current Fuko and Nagisa menus in zh', async ({ guide }) => {
   await guide.gotoChapter('zh', 'fuuko', 'fuuko_1460')
   await expect(guide.drawer.locator('.game-menu.current .menu-prompt')).toHaveText('「那么…」', { useInnerText: true })
   await guide.gotoChapter('zh', 'nagisa', 'nagisa_0300')
   const searchMenu = guide.drawer.locator('.game-menu.current')
   await expect(searchMenu.locator('.menu-prompt')).toContainText('先去哪里呢。')
   await expect(searchMenu.locator('.menu-choice')).not.toHaveCount(0)
-  // Message 07002170 precedes the live menu. Message 07002200 jumps past it.
-  for (const [lang, prompt, retry] of [
-    ['zh', '还有古河…。', /Master.*回到本菜单.*改选 Lv1 或 Lv2/],
-    ['en', "I suppose there's Furukawa...", /Master.*returns you to this menu.*Pick Lv1 or Lv2/],
-    ['ja', '古河が居たな…。', /Master.*メニューに戻る.*Lv1 か Lv2/],
-  ] as const) {
+})
+
+// Message 07002170 precedes the live menu. Message 07002200 jumps past it.
+for (const [lang, prompt, retry] of [
+  ['zh', '还有古河…。', /Master.*回到本菜单.*改选 Lv1 或 Lv2/],
+  ['en', "I suppose there's Furukawa...", /Master.*returns you to this menu.*Pick Lv1 or Lv2/],
+  ['ja', '古河が居たな…。', /Master.*メニューに戻る.*Lv1 か Lv2/],
+] as const) {
+  test(`Steam prompt, retry note placement and history links in ${lang}`, async ({ page, guide }) => {
     await page.goto('/' + lang + '/guide/sunohara?node=sunohara_0240')
     await expect(guide.drawer.locator('.game-menu.current .menu-prompt')).toHaveText(prompt, { useInnerText: true })
     for (const [chapter, id] of [
@@ -127,8 +130,8 @@ test('Steam prompt, retry note placement and history links across locales', asyn
       .locator('a.token-ref')
       .evaluateAll(links => links.map(link => new URL((link as HTMLAnchorElement).href).searchParams.get('node')))
     expect(targets).toEqual(['nagisa_0300', 'nagisa_0950', 'nagisa_0980', 'nagisa_1100'])
-  }
-})
+  })
+}
 
 test('six semantic types share card and drawer structure and condition order', async ({ page, guide, origin: url }) => {
   // Exercise the same surface contract on all six node types.
@@ -213,7 +216,7 @@ test('six semantic types share card and drawer structure and condition order', a
   }
 })
 
-test('skip causes link to the source and qualify automatic outcomes', async ({ page, guide }) => {
+test('skip causes show bypass choices and qualify automatic outcomes in zh', async ({ page, guide }) => {
   for (const [id, expected] of [
     ['apr22_0480', /18日，和琴美一起吃午饭\s*→\s*是/],
     ['apr23_0990', /独自雕刻的风子\s*→\s*转身离开/],
@@ -233,16 +236,24 @@ test('skip causes link to the source and qualify automatic outcomes', async ({ p
       await expect(earlier).toHaveText(/4月22日/, { useInnerText: true })
     }
   }
-  const skipHeadings = { zh: '未触发原因', en: 'Why this can be skipped', ja: '未発生となる条件' }
-  const directLead = '未触发来源场景也会得到相同结果。'
-  for (const [lang, chapter, id, entrance, lead] of [
-    ['zh', 'public/apr-21', 'apr21_0550', 'apr20_0250', directLead],
-    ['zh', 'after-story', 'after_story_1170', 'after_story_0810', '仅在来源场景未触发时进入此分支。'],
-    ['zh', 'public/apr-24', 'apr24_0190', 'apr23_0880', directLead],
-    ['zh', 'public/apr-18', 'apr18_0780', 'apr18_0470', '未触发来源场景时也可能进入此分支。'],
-    ['en', 'public/apr-18', 'apr18_0780', 'apr18_0470', 'Skipping the source scene can also lead to this branch.'],
-    ['ja', 'public/apr-18', 'apr18_0780', 'apr18_0470', '参照先の場面が発生しなかった場合にも、この分岐に進むことがあります。'],
-  ] as const) {
+
+  // Qualify automatic outcomes while keeping the link on the branch itself.
+  await guide.gotoChapter('zh', 'after-story', 'after_story_0560')
+  await guide.drawer.getByRole('button', { name: /尚未获得秋生的光玉 → 是/ }).click()
+  await expect(page.locator('[data-node="after_story_0542"].focused')).toBeVisible()
+})
+
+const skipHeadings = { zh: '未触发原因', en: 'Why this can be skipped', ja: '未発生となる条件' }
+const directLead = '未触发来源场景也会得到相同结果。'
+for (const [lang, chapter, id, entrance, lead] of [
+  ['zh', 'public/apr-21', 'apr21_0550', 'apr20_0250', directLead],
+  ['zh', 'after-story', 'after_story_1170', 'after_story_0810', '仅在来源场景未触发时进入此分支。'],
+  ['zh', 'public/apr-24', 'apr24_0190', 'apr23_0880', directLead],
+  ['zh', 'public/apr-18', 'apr18_0780', 'apr18_0470', '未触发来源场景时也可能进入此分支。'],
+  ['en', 'public/apr-18', 'apr18_0780', 'apr18_0470', 'Skipping the source scene can also lead to this branch.'],
+  ['ja', 'public/apr-18', 'apr18_0780', 'apr18_0470', '参照先の場面が発生しなかった場合にも、この分岐に進むことがあります。'],
+] as const) {
+  test(`skip cause links to the source of ${id} in ${lang}`, async ({ page, guide }) => {
     await guide.gotoChapter(lang, chapter, id)
     const cause = guide.drawer.locator('[data-skip-cause]')
     await expect(cause.locator('h3')).toHaveText(skipHeadings[lang], { useInnerText: true })
@@ -258,13 +269,8 @@ test('skip causes link to the source and qualify automatic outcomes', async ({ p
       await expect(page.locator('[data-condition-basis]')).toBeVisible()
       await expect(cause).toHaveCount(0)
     }
-  }
-
-  // Qualify automatic outcomes while keeping the link on the branch itself.
-  await guide.gotoChapter('zh', 'after-story', 'after_story_0560')
-  await guide.drawer.getByRole('button', { name: /尚未获得秋生的光玉 → 是/ }).click()
-  await expect(page.locator('[data-node="after_story_0542"].focused')).toBeVisible()
-})
+  })
+}
 
 test('drawer history follows a source option and discards stale forward entries', async ({ page, guide }) => {
   // Live menus keep their cue and outcomes. Local options are already on the chart.

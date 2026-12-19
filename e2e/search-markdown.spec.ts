@@ -365,16 +365,16 @@ test('menu retry and exit actions match Markdown labels and anchors', async ({ p
 test.describe(() => {
   test.use({ viewport: { width: 1440, height: 1000 } })
 
-  test('shield masks search results, chapter headings and endings across locales', async ({ page, guide, companion, search }) => {
-    const field = page.locator('[role=dialog] input[role=combobox]')
-    const options = search.options
-    const arcReading = guide.reading
-    const arcHeading = arcReading.locator('#after_story_1610 h2')
-    for (const [lang, original, masked, ending, hidden, orb] of [
-      ['zh', '诞生篇', '终盘篇章', '汐 Ending', 'AFTER STORY 隐藏结局', '后段光玉 A'],
-      ['ja', '誕生編', '終盤エピソード', '汐エンド', 'AFTER STORY 隠しエンド', '後半の光の玉 A'],
-      ['en', 'Birth arc', 'Late Arc', 'Ushio Ending', 'Hidden Ending', 'Late Orb A'],
-    ]) {
+  for (const [lang, original, masked, ending, hidden, orb] of [
+    ['zh', '诞生篇', '终盘篇章', '汐 Ending', 'AFTER STORY 隐藏结局', '后段光玉 A'],
+    ['ja', '誕生編', '終盤エピソード', '汐エンド', 'AFTER STORY 隠しエンド', '後半の光の玉 A'],
+    ['en', 'Birth arc', 'Late Arc', 'Ushio Ending', 'Hidden Ending', 'Late Orb A'],
+  ]) {
+    test(`shield masks chapter headings, ending links and search results in ${lang}`, async ({ page, guide, search }) => {
+      const field = page.locator('[role=dialog] input[role=combobox]')
+      const options = search.options
+      const arcReading = guide.reading
+      const arcHeading = arcReading.locator('#after_story_1610 h2')
       await guide.gotoChapter(lang, 'after-story')
       await expect(page.locator('.chapter h1')).toHaveText('AFTER STORY', { useInnerText: true })
       await expect(page.locator('.chapter-eyebrow')).toHaveCount(0)
@@ -417,7 +417,14 @@ test.describe(() => {
         await field.press('Escape')
         await field.press('Escape')
       }
-    }
+    })
+  }
+
+  test('shield protects grouped search, aliases, companion targets and orb sources', async ({ page, guide, companion, search }) => {
+    await guide.gotoChapter('en', 'after-story')
+    const field = page.locator('[role=dialog] input[role=combobox]')
+    const options = search.options
+    const arcReading = guide.reading
     await search.open()
     await field.fill('Late Orb B')
     const protectedPreview = options.locator('.result-snippet').filter({ hasText: /Late Orb B/ })
