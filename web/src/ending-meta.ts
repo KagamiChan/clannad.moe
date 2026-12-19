@@ -516,15 +516,15 @@ const ENDING_META: Record<string, LocalizedEndingMeta> = {
   },
   fuuko_1700: {
     zh: {
-      safeTag: '夜晚的教学楼（一）· 亲吻',
+      safeTag: '5/16 · 亲吻',
       spoilerNote: '4月23日、24日或25日至少在走廊叫住风子一次，4月24日对渚选「保持这样」。5月11日选「接替他背」，再在教学楼亲吻风子。',
     },
     en: {
-      safeTag: 'The school at night (1) · Kiss',
+      safeTag: 'May 16 · Kiss',
       spoilerNote: 'Call out to Fuko in the hall on April 23, 24 or 25. Choose “Stay like this” with Nagisa on April 24, then “Be THE man” on May 11 and kiss Fuko at school.',
     },
     ja: {
-      safeTag: '夜の校舎（1）・キス',
+      safeTag: '5/16・キス',
       spoilerNote: '4月23日・24日・25日のいずれかに廊下で風子に声をかけ、4月24日に渚に「そのままでいる」。5月11日に「代わる」を選び、校舎で風子にキスする。',
     },
   },
@@ -545,29 +545,29 @@ const ENDING_META: Record<string, LocalizedEndingMeta> = {
   fuuko_1860: {
     zh: {
       safeTag: '4/24 · 保持这样',
-      spoilerNote: '4月23日、24日或25日至少在走廊叫住风子一次。4月24日对渚选「保持这样」，5月11日选「接替他背」，再在「夜晚的教学楼（一）」选「可以保持这样吗？」。',
+      spoilerNote: '4月23日、24日或25日至少在走廊叫住风子一次。4月24日对渚选「保持这样」，5月11日选「接替他背」，再在「夜里要不要吻风子」选「可以保持这样吗？」。',
     },
     en: {
       safeTag: 'Apr 24 · Stay like this',
-      spoilerNote: 'Call out to Fuko in the hall at least once on April 23, 24 or 25. Choose “Stay like this” with Nagisa on April 24, “Be THE man” on May 11 and “Can we stay like this?” at “The school at night (1)”.',
+      spoilerNote: 'Call out to Fuko in the hall at least once on April 23, 24 or 25. Choose “Stay like this” with Nagisa on April 24, “Be THE man” on May 11 and “Can we stay like this” at “A goodnight kiss for Fuko”.',
     },
     ja: {
       safeTag: '4/24・そのままでいる',
-      spoilerNote: '4月23日・24日・25日のいずれかに廊下で風子に声をかける。4月24日に渚に「そのままでいる」、5月11日に「代わる」、夜の校舎（1）で「このままでいてもいいか？」を選ぶ。',
+      spoilerNote: '4月23日・24日・25日のいずれかに廊下で風子に声をかける。4月24日に渚に「そのままでいる」、5月11日に「代わる」、「夜の校舎で風子にキスするか」で「このままでいてもいいか？」を選ぶ。',
     },
   },
   fuuko_1870: {
     zh: {
       safeTag: '4/24 · 抱住她',
-      spoilerNote: '4月23日或24日至少在走廊叫住风子一次。4月24日对渚选「抱住她」，5月11日选「接替他背」，再在「夜晚的教学楼（二）」选「可以保持这样吗？」。',
+      spoilerNote: '4月23日或24日至少在走廊叫住风子一次。4月24日对渚选「抱住她」，5月11日选「接替他背」，再在「风子要回帽子」选「可以保持这样吗？」。',
     },
     en: {
       safeTag: 'Apr 24 · Embrace her',
-      spoilerNote: 'Call out to Fuko in the hall at least once on April 23 or 24. Choose “Embrace her” with Nagisa on April 24, “Be THE man” on May 11 and “Can we stay like this?” at “The school at night (2)”.',
+      spoilerNote: 'Call out to Fuko in the hall at least once on April 23 or 24. Choose “Embrace her” with Nagisa on April 24, “Be THE man” on May 11 and “Can we stay like this?” at “Fuko wants her hat back”.',
     },
     ja: {
       safeTag: '4/24・抱きしめる',
-      spoilerNote: '4月23日か24日に廊下で風子に声をかける。4月24日に渚に「抱きしめる」、5月11日に「代わる」、夜の校舎（2）で「このままでいてもいいか？」を選ぶ。',
+      spoilerNote: '4月23日か24日に廊下で風子に声をかける。4月24日に渚に「抱きしめる」、5月11日に「代わる」、「帽子を返してほしい風子」で「このままでいてもいいか？」を選ぶ。',
     },
   },
   misae_0140: {
@@ -628,16 +628,16 @@ const ENDING_META: Record<string, LocalizedEndingMeta> = {
   },
   tomoyo_0470: {
     zh: {
-      safeTag: '5/5 · 回答与请求',
-      spoilerNote: '5月5日的回答或代替春原答应请求，都可能进入智代 Bad Ending。',
+      safeTag: '5/5–6 · 回答与请求',
+      spoilerNote: '5月5日的回答或5月6日代替春原答应请求，都可能进入智代 Bad Ending。',
     },
     en: {
-      safeTag: 'May 5 · Answer and request',
-      spoilerNote: 'Tomoyo’s Bad Ending can follow the May 5 answer or accepting the request on Sunohara’s behalf.',
+      safeTag: 'May 5–6 · Answer and request',
+      spoilerNote: 'Tomoyo’s Bad Ending can follow the May 5 answer or accepting the request on Sunohara’s behalf on May 6.',
     },
     ja: {
-      safeTag: '5/5・返事と頼み',
-      spoilerNote: '5月5日の返事、または春原に代わって頼みを引き受けることで智代バッドエンドに分岐する。',
+      safeTag: '5/5・5/6・返事と頼み',
+      spoilerNote: '5月5日の返事、または5月6日に春原に代わって頼みを引き受けることで智代バッドエンドに分岐する。',
     },
   },
   tomoyo_0950: {

@@ -18,7 +18,7 @@ import { computeLayout, defaultCardContent, measureCardHeight, isDrawnEdge, MIN_
 import { routeTextResolver, localizeComment, deduplicateVisibleMenus, liveChoiceNodes, localizeMenus, localizeSection, menuHasVisibleDetails, type SteamMenu } from '../web/src/localize-guide.ts'
 import { countSchoolClears, visitedCount } from '../web/src/progress.ts'
 import { boundMenus, choiceParents, type MenuTable } from '../web/src/menu-table.ts'
-import type { ConditionFormula, NeutralComment, NeutralSection, Section } from '../web/src/types.ts'
+import type { ConditionFormula, GraphNode, NeutralComment, NeutralSection, Section } from '../web/src/types.ts'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import test from 'node:test'
@@ -303,29 +303,64 @@ function commentContext(lang: typeof searchLocales[number]) {
   return { lang, nodeIndex, core, routeText: routeTextResolver(core) }
 }
 
-test('linked drawer and reading prose never repeats the date of a reference', () => {
+// Check the assembled text, including repeated stems on either side of a Japanese inflection.
+const repeatedCopy = {
+  en: /\b([a-z]+)\s+\1\b/i,
+  ja: /([\p{Script=Han}ぁ-んァ-ヶー]{3,})[ぁ-ん]{0,7}\1|([をでに])\2/u,
+  zh: /([\p{Script=Han}]{3,})\1/u,
+}
+
+test('duplicate detection catches words, particles and repeated clauses', () => {
+  assert.match('she leaves leaves the route', repeatedCopy.en)
+  for (const text of ['選択肢をを選ぶ', 'ここでで選ぶ', '学校にに行く']) assert.match(text, repeatedCopy.ja)
+  assert.match('おまじないでおまじないで渚に会う', repeatedCopy.ja)
+  assert.match('条件を満たしているかを満たすと', repeatedCopy.ja)
+  assert.match('进入资料室进入资料室', repeatedCopy.zh)
+})
+
+test('ordinary Japanese expressions and Chinese verb reduplication are valid', () => {
+  const index = readLocale<Record<string, NodeIndexEntry>>('ja', 'node-index.json')
+  for (const text of ['渚とともに', '選んだものの', index.fuuko_1500.text, index.after_story_0120.text]) {
+    assert.doesNotMatch(text, repeatedCopy.ja)
+  }
+  assert.doesNotMatch('研究研究', repeatedCopy.zh)
+})
+
+const repeatedDate = /(\d+月\d+日)[^。.\n]{0,6}\1|\b((?:April|May) \d+)\b(?: · [^.\n]+? on |[^.\n]{0,30})\2\b/i
+
+function checkNodeProse(
+  lang: keyof typeof repeatedCopy,
+  { id, comment: c, formulaRules, asideNotes }: Pick<GraphNode, 'id' | 'comment' | 'formulaRules' | 'asideNotes'>,
+  sectionTitle?: (id: string) => string,
+) {
+  const bodies = [
+    ...(asideNotes ?? []), c?.summary, c?.selectSegments,
+    c?.cautionSegments ?? c?.caution,
+    c?.eventNoteSegments ?? c?.eventNote,
+    ...(c?.optionGroups ?? []).map(group => group.eventNoteSegments ?? group.eventNote),
+    ...(c?.rules ?? []).map(rule => rule.segments),
+    ...(formulaRules ?? []).map(rule => rule.segments),
+  ]
+  for (const body of bodies) {
+    if (!body) continue
+    const text = typeof body === 'string' ? body
+      : selectSegmentText(sectionTitle ? qualifyCommentLinks(body, sectionTitle) : body)
+    const source = lang + '/' + id + ' ' + text
+    assert.doesNotMatch(text, repeatedCopy[lang], source)
+    assert.doesNotMatch(text, repeatedDate, source)
+  }
+}
+
+test('drawer and reading prose avoid repeated words, phrases and reference dates', () => {
   assert.equal(sections.length, 24)
-  const duplicate = /(\d+月\d+日)[^。.\n]{0,6}\1|\b((?:April|May) \d+)\b(?: · [^.\n]+? on |[^.\n]{0,30})\2\b/i
   for (const lang of searchLocales) {
     const context = commentContext(lang)
     for (const section of sections) {
       const { values } = readLocale<{ values: Record<string, string> }>(lang, 'sections/' + section.sectionId + '.json')
       const localized = localizeSection(section, values, context)
       const { reading } = presentChapter(localized)
-      for (const nodes of [localized.nodes, reading]) {
-        for (const { id, comment: c, formulaRules } of nodes) {
-          const bodies = [c?.selectSegments, c?.cautionSegments, c?.eventNoteSegments,
-            ...(c?.optionGroups ?? []).map(group => group.eventNoteSegments),
-            ...(c?.rules ?? []).map(rule => rule.segments),
-            ...(formulaRules ?? []).map(rule => rule.segments)]
-          for (const body of bodies) {
-            if (!body) continue
-            const parts = nodes === reading ? qualifyCommentLinks(body, key => context.core['section.' + key + '.title']) : body
-            const text = selectSegmentText(parts)
-            assert.doesNotMatch(text, duplicate, lang + '/' + id + ' ' + text)
-          }
-        }
-      }
+      for (const node of localized.nodes) checkNodeProse(lang, node)
+      for (const node of reading) checkNodeProse(lang, node, key => context.core['section.' + key + '.title'])
     }
   }
 })
@@ -1154,7 +1189,7 @@ test('all 48 endings use uniform casing and script across zh, en, and ja', () =>
 const forbiddenCopy = {
   zh: /正在走|(?:普通|公共|渚|风子|胜平|智代|美佐枝|有纪宁|琴美|春原|幸村|杏|椋)分支|线路|光玉获得|光之玉|光的玉|“光”|「光」|春园|学院篇|草野球|后日谈|(?:BAD|GOOD|TRUE) ENDING/,
   en: /\b(?:Kyo|(?:Nagisa|Fuko|Kappei|Tomoyo|Yukine|Kotomi|Misae|Kyou|Ryou|Sunohara|Koumura|[Cc]ommon)(?:’s|'s)? branch|(?:Good|Bad|True) End|orbs? of light|Light orbs?|light orbs?|Kotomi's Affection)\b/,
-  ja: /琴美|「光」|光玉|(?:渚|共通|通常)の分岐|\bEnding\b|アフターストーリー/,
+  ja: /琴美|「光」|光玉|(?:渚|共通|通常)の分岐|\bEnding\b|アフターストーリー|ガンゲーム/,
 }
 
 function checkGlossary(lang: keyof typeof forbiddenCopy, text: string, source: string, condition = false) {
@@ -1209,7 +1244,7 @@ test('glossary rejects editorial variants and questions on conditions', () => {
   const invalid = {
     zh: ['正在走渚分支', '普通分支', '公共分支', '胜平分支', '线路', '光玉获得', '光之玉', '光的玉', 'BAD ENDING', 'GOOD ENDING', 'TRUE ENDING', '是否进入', '已进入？', '渚线完全进入'],
     en: ['After Story', 'Kyo', 'Fuuko', 'Yukimura', 'On Nagisa’s branch?', 'Kappei branch', "Fuko's branch", 'Common branch', 'Good End', 'Bad End', 'True End', "On Fuko's route", 'On Fuko’s route?', 'April 28: What sort of girl do you like?'],
-    ja: ['琴美', '「光」', '光玉', '渚の分岐', '共通の分岐', '通常の分岐', 'Ending', '秋生の光の玉は未取得？', '条件?'],
+    ja: ['ガンゲーム', '琴美', '「光」', '光玉', '渚の分岐', '共通の分岐', '通常の分岐', 'Ending', '秋生の光の玉は未取得？', '条件?'],
   }
   for (const lang of searchLocales) {
     for (const text of invalid[lang]) assert.throws(() => checkGlossary(lang, text, 'fixture', true), assert.AssertionError, text)
@@ -1406,6 +1441,15 @@ test('comment templates reject raw tags and unlinked guide references', () => {
       assert.ok(templateErrors({ [field]: phrase }).length)
       assert.ok(templateErrors({ [field]: phrase.replace('X', '{0}') }).length)
       assert.deepEqual(templateErrors({ [field]: phrase.replace('X', '{1}') }), [])
+    }
+  }
+})
+
+test('plain comment bodies reject repeated words and dates without placeholders', () => {
+  for (const field of ['summary', 'select', 'caution', 'note', 'option']) {
+    for (const text of ['Choose the the first option', 'April 20 on April 20']) {
+      const comment = localizeComment(noteFixture, { ...noteTexts, note: '', option: '', [field]: text })
+      assert.throws(() => checkNodeProse('en', { id: field, comment }), assert.AssertionError, field + ' ' + text)
     }
   }
 })

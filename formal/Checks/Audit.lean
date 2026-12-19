@@ -230,7 +230,7 @@ private def menuOutcomeTest (sections : Array Guide.Section) (table : Guide.Menu
       throw (IO.userError "diagnose accepted the locale-only exit-to-retry mutation")
   let condA := fun lang => match lang with
     | "en" => "Advances / levels up unless already MAX; returns to this menu at MAX"
-    | "ja" => "MAXでなければ進行／達成。MAXならこのメニューに戻る"
+    | "ja" => "Master 未満なら進行／達成。Master ならこのメニューに戻る"
     | "zh" => "未达MAX则升级/达成；已达MAX则返回本菜单"
     | _ => ""
   let condB := fun lang => match lang with

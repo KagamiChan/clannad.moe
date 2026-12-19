@@ -120,7 +120,7 @@
     "node.fuuko_0820.comment.summary": "",
     "node.fuuko_0820.comment.caution": "",
     "node.fuuko_0820.comment.eventNote": "",
-    "node.fuuko_0820.comment.select": "• Fuko User requires MAX on {0}, {1}, {2} and {3}. You must also choose {7} at {6} on April 29 to receive the title after the fourth MAX.\n• On April 27, you chose {9} at {8}.\n• If you held Fuko User and chose {5} at {4} on April 30, you unlocked the hidden prank and earned Fuko Master.",
+    "node.fuuko_0820.comment.select": "• On April 29, choose {7} at {6}. You earn the Fuko User title when {0}, {1}, {2} and {3} are all at MAX.\n• On April 27, you chose {9} at {8}.\n• If you held Fuko User and chose {5} at {4} on April 30, you unlocked the hidden prank and earned Fuko Master.",
     "node.fuuko_0830.text": "Yes",
     "node.fuuko_0840.text": "No",
     "node.fuuko_0850.text": "“Fuko Master” achieved",

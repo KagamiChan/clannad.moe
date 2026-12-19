@@ -78,7 +78,7 @@
     "node.tomoyo_0950.text": "Tomoyo’s Good Ending",
     "node.tomoyo_0060.comment.optionNote.0": "Koumura joins {0} if you meet the condition {1}.",
     "node.tomoyo_0380.comment.optionNote.0": "Kyou appears in {0}",
-    "node.tomoyo_0490.comment.select": "Choose {0} on {2} to trigger {1}.",
+    "node.tomoyo_0490.comment.select": "Choose {0} on {2} for {1}. To reach all 64 hits, you also need a prior clear of Koumura’s route and the earlier choices marked with the combo icon.",
     "node.tomoyo_0490.comment.optionNote.0": "Required for {1}.",
     "node.tomoyo_0870.comment.select": "• April 18 · {0} → {1}.\n• April 20 · Choose {11} or pick {10} at {2}. If you choose {3}, pick {5} at {4}, or choose {6} and then {8} at {7}.\n• If you’ve cleared {12}, choose {9} here to obtain {13}.",
     "node.tomoyo_0530.text": "May 6: Stepping in as Kyou attacks Tomoyo",

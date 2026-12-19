@@ -93,7 +93,7 @@
     "node.apr22_0120.comment.optionNote.0": "Tomoyo takes part in {0} and the gym storage room event. Required for Amateur Baseball unless this choice never appears.",
     "node.apr22_0180.comment.optionNote.0": "Tomoyo may attend Graduation",
     "node.apr22_0310.comment.optionNote.0": "Kyou and Ryou attend Graduation",
-    "node.apr22_0500.comment.select": "• Choosing {4} at {2} on April 21 skips the meeting with Yukine entirely.\n• If you chose {3} or skipped {2}, and chose {1} at {0} on April 20 or skipped it, you meet Yukine on April 21 without a choice.\n• If you helped Yoshino with {5} instead, the meeting replaces this menu on April 22 only if you didn’t choose {6} that day.",
+    "node.apr22_0500.comment.select": "• Choosing {4} at {2} on April 21 skips the meeting with Yukine entirely.\n• If you chose {3} or skipped {2}, and chose {1} at {0} on April 20 or skipped it, you meet Yukine on April 21 without a choice.\n• If you helped Yoshino with {5} instead, the meeting replaces this menu on April 22 only if you didn’t choose {6} earlier that day.",
     "node.apr22_0530.comment.select": "{2} appears only if you chose {1} at {0} on April 16 and met Tomoyo. Otherwise, only {3} and {4} appear.",
     "node.apr22_0400.text": "How Sunohara should greet you at lunch (1)",
     "node.apr22_0410.text": "Say hello",

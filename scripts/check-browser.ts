@@ -59,6 +59,19 @@ async function checkLocalizedNotes(browser: Browser, url: string) {
     await drawer.getByText('就算想还，也已经没了啊…。').waitFor()
     assert.match(await drawer.innerText(), /4月22日.*带回去.*表示已经送人/)
 
+    await page.locator('.spoiler-btn').click()
+    for (const lang of ['zh', 'en', 'ja']) {
+      const index = nodeIndex(lang)
+      const quote = (id: string) => lang === 'en' ? '“' + index[id].text + '”' : '「' + index[id].text + '」'
+      for (const [ending, menu, choice] of [
+        ['fuuko_1860', 'fuuko_1450', 'fuuko_1480'],
+        ['fuuko_1870', 'fuuko_1460', 'fuuko_1490'],
+      ] as const) {
+        await page.goto(url + '/' + lang + '/guide/fuuko?node=' + ending)
+        await drawer.getByText(quote(menu)).filter({ hasText: quote(choice) }).waitFor()
+      }
+    }
+
     await page.goto(url + '/en/guide/fuuko?node=fuuko_1600')
     await drawer.getByText(/must already have chosen/).waitFor()
     assert.match(await drawer.textContent() ?? '', /If you chose Embrace her, you must already have chosen/)
@@ -2861,8 +2874,8 @@ try {
   await target.clear()
   assert.equal(new Set(targetLabels).size, targetLabels.length, 'ending targets have distinct labels')
   for (const [id, recipe, safeTag] of [
-    ['fuuko_1860', /April 23, 24 or 25.*Stay like this.*May 11.*Can we stay like this\?/, 'Apr 24 · Stay like this'],
-    ['fuuko_1870', /April 23 or 24.*Embrace her.*May 11.*Can we stay like this\?/, 'Apr 24 · Embrace her'],
+    ['fuuko_1860', /April 23, 24 or 25.*Stay like this.*May 11.*Can we stay like this”/, 'Apr 24 · Stay like this'],
+    ['fuuko_1870', /April 23 or 24.*Embrace her.*May 11.*Can we stay like this\?”/, 'Apr 24 · Embrace her'],
     ['after_story_1860', /fewer than 13.*Say nothing.*exactly 13/],
   ] as const) {
     if (safeTag) {
