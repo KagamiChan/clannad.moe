@@ -13,7 +13,7 @@ import { getEndingMeta, maskedBadgeLabel, isSpoilerMaskedTitle, maskNodeTitle } 
 import { languageFromPrefix } from '../web/src/language.ts'
 import type { ChapterContent } from '../web/src/chapter-types.ts'
 import { computeLayout, defaultCardContent, measureCardHeight, isDrawnEdge, MIN_CARD_W } from '../web/src/layout.ts'
-import { routeTextResolver, localizeComment, deduplicateVisibleMenus, liveChoiceNodes, localizeMenus, localizeSection, menusForNode, type SteamMenu } from '../web/src/localize-guide.ts'
+import { routeTextResolver, localizeComment, deduplicateVisibleMenus, liveChoiceNodes, localizeMenus, localizeSection, menuHasVisibleDetails, menusForNode, type SteamMenu } from '../web/src/localize-guide.ts'
 import { countSchoolClears, visitedCount } from '../web/src/progress.ts'
 import { boundMenus, choiceParents, type MenuTable } from '../web/src/menu-table.ts'
 import type { ConditionFormula, NeutralComment, NeutralSection, Section } from '../web/src/types.ts'
@@ -307,27 +307,48 @@ test('conditions borrow a live menu as history only when no own menu is visible'
   assert.equal(live.role, 'live-choice')
 })
 
-test('bound menus have localized choices and conditions never expose live choices', () => {
+test('bound menus preserve localized prompts and conditions show the matching choice history', () => {
   const bindings = boundMenus(menuTable)
+  const contents = ({ prompt, choices }: SteamMenu) => ({
+    prompt, choices: choices.map(({ text, nodeId }) => ({ text, nodeId })),
+  })
   for (const lang of searchLocales) {
     const context = commentContext(lang)
     const { values } = readLocale<{ values: Record<string, string> }>(lang, 'menus.json')
     const { menus } = localizeMenus(menuTable, values, context.nodeIndex)
-    function checkChoices(menu: SteamMenu, nodeId = menu.parentId) {
-      const source = lang + '/' + nodeId + ' ' + menu.scriptMenuId
+    function checkPrompt(prompt: string | undefined, promptId: string | undefined, source: string) {
+      assert.equal(prompt, promptId ? values[promptId] : undefined, source)
+      if (promptId) {
+        assert.ok(prompt && prompt.trim(), source)
+        assert.doesNotMatch(prompt, /[\r\n�]/, source)
+      }
+    }
+    assert.equal(menus.length, bindings.length, lang)
+    for (const menu of menus) {
+      const source = lang + '/' + menu.parentId + ' ' + menu.scriptMenuId
+      const script = menuTable.menus[menu.scriptMenuId]
+      checkPrompt(menu.prompt, script.promptId, source)
+      for (const variant of script.variants ?? []) {
+        const localized = menu.variants?.find(item => item.id === variant.id)
+        assert.ok(localized, source + ' ' + variant.id)
+        checkPrompt(localized.prompt, variant.promptId, source + ' ' + variant.id)
+      }
       assert.ok(menu.choices.length, source)
       for (const choice of menu.choices) assert.ok(choice.text.trim(), source + ' choice ' + choice.index)
     }
-    assert.equal(menus.length, bindings.length, lang)
-    for (const menu of menus) checkChoices(menu)
+    const visible = menus.filter(menuHasVisibleDetails)
     for (const section of sections) {
       const copy = readLocale<{ values: Record<string, string> }>(lang, 'sections/' + section.sectionId + '.json')
       for (const node of localizeSection(section, copy.values, context).nodes) {
         if (node.kind !== 'condition') continue
-        for (const menu of menusForNode(node, menus)) {
-          assert.notEqual(menu.role, 'live-choice', lang + '/' + node.id)
-          checkChoices(menu, node.id)
-        }
+        const own = visible.filter(menu => menu.parentId === node.id)
+        const source = visible.filter(menu => menu.parentId === node.conditionRef?.nodeId && menu.role === 'live-choice')
+        const expected = deduplicateVisibleMenus(own.length ? own : source).map(contents)
+        const history = menusForNode(node, menus)
+        const label = lang + '/' + node.id
+        if (own.length || source.length) assert.ok(history.length, label)
+        for (const menu of history) assert.notEqual(menu.role, 'live-choice', label)
+        assert.deepEqual(history.map(contents), expected, label)
       }
     }
   }
