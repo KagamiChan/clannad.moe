@@ -1,6 +1,7 @@
 import { classifyDetailNode, type SkipCauses } from '../web/src/node-schema.ts'
-import { skipBadgeKind, skipSource, skipPaths, type SkipPaths, type SkipPath } from '../web/src/skip-causes.ts'
-import type { NeutralSection } from '../web/src/types.ts'
+import { skipBadgeKind, skipPaths, type SkipPaths, type SkipPath } from '../web/src/skip-causes.ts'
+import { guard } from '../web/src/planner-transition.ts'
+import type { NeutralNode, NeutralSection } from '../web/src/types.ts'
 import type { PlannerGraph } from '../web/src/planner-types.ts'
 import type { Check } from './validate-fields.ts'
 import { historySets } from './generate-planner.ts'
@@ -19,12 +20,12 @@ export function checkSkipCauses(data: SkipCauses, sections: Iterable<NeutralSect
     return result
   }
 
-  const conditions = new Set<string>()
+  const conditions = new Map<string, { parent: NeutralNode; section: NeutralSection }>()
   const used = new Set<string>()
-  const formulas = new Set<string>()
-  const branches = new Map<string, string>()
+  const formulaSources = new Set<string>()
+  const branches = new Map<string, { source: string; mixed: boolean }>()
   for (const section of sections) for (const node of section.nodes) {
-    if (node.kind === 'condition') conditions.add(node.id)
+    if (node.kind === 'condition') conditions.set(node.id, { parent: node, section })
     if (!skipBadgeKind(node)) continue
     const model = classifyDetailNode(node, section, menus)
     if (model.semanticKind !== 'condition-branch') {
@@ -37,15 +38,16 @@ export function checkSkipCauses(data: SkipCauses, sections: Iterable<NeutralSect
       check(!section.nodes.some(n => children.has(n.id) && n.skippedOnly),
         node.id + ': skip belongs to the absent-only sibling')
     }
-    const source = skipSource(parent, node, data)
+    const context = parent.conditionFormula?.kind === 'any' && parent.conditionFormula.contextChoice
+    const source = parent.conditionRef?.nodeId ?? (context && nodes.get(context)?.pick?.[0])
     if (!source || !menus.has(source) || !data.causes[source]) {
       check(false, node.id + ': missing skip cause')
       continue
     }
     used.add(source)
-    branches.set(node.id, source)
-    if (!model.source) {
-      formulas.add(parent.id)
+    branches.set(node.id, { source, mixed: !!node.includesSkipped })
+    if (parent.conditionFormula) {
+      formulaSources.add(source)
       // A skipped menu on this formula arm requires missing a second choice.
       // The other bypass of the menu selects the opposite result.
       const edges = nodes.get(parent.id)!.edges.filter(e => e.to === node.id)
@@ -54,10 +56,9 @@ export function checkSkipCauses(data: SkipCauses, sections: Iterable<NeutralSect
       const matches = pick && edges.some(({ gates }) =>
         gates?.some(g => g.kind === 'history' && g.key === source && g.accepts.includes(null)) &&
         gates.some(g => g.kind === 'history' && g.key === pick[0] && g.accepts.includes(null) && !g.accepts.includes(pick[1])))
-      check(parent.conditionFormula && items.length === 1 && matches, node.id + ': skip cause inconsistent with formula')
+      check(items.length === 1 && matches, node.id + ': skip cause inconsistent with formula')
     }
   }
-  for (const id of Object.keys(data.formulaSources)) check(formulas.has(id), 'unused formula source ' + id)
 
   for (const [source, cause] of Object.entries(data.causes)) {
     check(used.has(source), 'unused skip cause ' + source)
@@ -122,7 +123,7 @@ export function checkSkipCauses(data: SkipCauses, sections: Iterable<NeutralSect
       }
     }
     check(found.size === entrances.size, source + ': unrelated skip entrance')
-    if (!Object.values(data.formulaSources).includes(source)) {
+    if (!formulaSources.has(source)) {
       for (const id of visited) if (id !== source)
         check(nodes.get(id)!.edges.every(e => visited.has(e.to)), source + ': bypass from ' + id)
     }
@@ -133,25 +134,109 @@ export function checkSkipCauses(data: SkipCauses, sections: Iterable<NeutralSect
     ...cause.expr.items.map(item => item.ref.nodeId),
     ...(cause.bypasses ?? []).map(item => item.nodeId),
   ]))
-  const { equals, reachable, and } = historySets({
+  const sets = historySets({
     ...planner, nodes: planner.nodes.map(n => observed.has(n.id) ? { ...n, seen: true } : n),
   })
+  const { equals, reachable, and, or, invert, guards, witness } = sets
+  const coverage = { conditions: 0, outcomes: 0, directMenus: 0, reachableAnswers: 0, formulas: 0 }
   const paths: Record<string, SkipPaths> = {}
-  for (const [id, source] of branches) {
-    const absent = equals(source, null)
-    check(reachable(id, absent), id + ': unreachable skipped menu ' + source)
-    const excluded = !data.causes[source].bypasses
-    const witnesses = new Map<number, boolean>()
-    const compatible = ({ nodeId, skipped }: SkipPath) => {
-      const condition = and(absent, equals(nodeId, excluded ? null : nodeId))
-      const query = skipped ? and(condition, equals(skipped, null)) : condition
-      if (!witnesses.has(query)) witnesses.set(query, reachable(id, query))
-      return witnesses.get(query)!
+  for (const [conditionId, { parent, section }] of conditions) {
+    const { edges } = nodes.get(conditionId)!
+    if (edges.some(e => e.unresolved || (e.basis && !e.modeled))) continue
+    const ref = parent.conditionRef?.nodeId
+    const inputs = new Set<string>()
+    if (ref && planner.questions[ref]) {
+      inputs.add(ref)
+      coverage.directMenus++
+      for (const answer of [null, ...planner.questions[ref]])
+        if (reachable(conditionId, equals(ref, answer))) coverage.reachableAnswers++
     }
-    const rows = rendered?.[id] ?? skipPaths(source, data, compatible)
-    check(rows.source === source && rows.excluded === excluded && rows.items.length, id + ': missing skip paths')
-    for (const row of rows.items) check(compatible(row), id + ': incompatible skip path ' + row.nodeId)
-    paths[id] = rows
+    const outcomes = new Map<string, number>()
+    // Query membership in P at the parent. Only A includes the child's
+    // entry guards. Parallel edges are alternatives for the same outcome.
+    for (const { to, gates } of edges) {
+      const child = nodes.get(to)!
+      for (const g of [...gates ?? [], ...child.gates ?? []]) inputs.add(guard(g).key)
+      const accepts = and(guards(gates), guards(child.gates))
+      outcomes.set(to, or(outcomes.get(to) ?? 0, accepts))
+    }
+    if (parent.conditionFormula) coverage.formulas++
+    coverage.conditions++
+    coverage.outcomes += outcomes.size
+    function reject(reason: string, ids: string[], query: number) {
+      if (!query || !reachable(conditionId, query)) return
+      // A deleted edge may leave its branch card at the same script point.
+      const detached = section.nodes.filter(n => !incoming.has(n.id) && n.scriptPoints?.some(p =>
+        p.branch !== undefined && parent.scriptPoints?.some(q => q.scene === p.scene && q.line === p.line)))
+      check(false, reason + ' ' + JSON.stringify({
+        conditionId, sourceOccurrence: [...inputs], outcomes: ids, detachedOutcomes: detached.map(n => n.id),
+        witness: witness(conditionId, query, inputs),
+      }))
+    }
+    reject('uncovered parent history', [...outcomes.keys()], invert([...outcomes.values()].reduce(or, 0)))
+    for (const [id, accepts] of outcomes) {
+      for (const [other, set] of outcomes) {
+        if (other === id) break
+        reject('conflicting outcomes', [other, id], and(set, accepts))
+      }
+    }
+    for (const [id, accepts] of outcomes) {
+      const branch = branches.get(id)
+      if (!branch) continue
+      const { source, mixed } = branch
+      const absent = and(accepts, equals(source, null))
+      const answered = and(accepts, invert(equals(source, null)))
+      check(reachable(conditionId, absent), id + ': unreachable skipped menu ' + source)
+      if (mixed) check(reachable(conditionId, answered), id + ': mixed badge lacks an answer for ' + source)
+      else reject('absent-only badge accepts an answer', [id], answered)
+      const cause = data.causes[source]
+      const excluded = !cause.bypasses
+      const witnesses = new Map<number, boolean>()
+      function possible(query: number) {
+        if (!witnesses.has(query)) witnesses.set(query, reachable(conditionId, query))
+        return witnesses.get(query)!
+      }
+      const compatible = (path: SkipPath[]) => possible(path.reduce((set, { nodeId, skipped }) => {
+        const visit = and(set, equals(nodeId, excluded ? null : nodeId))
+        return skipped ? and(visit, equals(skipped, null)) : visit
+      }, absent))
+      const rows = rendered ? rendered[id] : skipPaths(source, data, compatible)
+      check(rows?.source === source && rows.excluded === excluded && rows.items.length, id + ': missing skip paths')
+      if (!rows) continue
+
+      // Independently enumerate witnessed tuples, carrying the symbolic
+      // intersection down each chain even when an ancestor row is shared.
+      const tuple = ({ parentId, nodeId, skipped }: SkipPath) => JSON.stringify([parentId, nodeId, skipped])
+      const expected = new Set<string>()
+      const expanded = new Set<string>()
+      function collect(key: string, prefix: number) {
+        const state = key + ':' + prefix
+        if (expanded.has(state)) return
+        expanded.add(state)
+        for (const { parentId, nodeId, skipped } of data.causes[key].bypasses ?? []) {
+          const visit = and(prefix, equals(nodeId, nodeId))
+          if (!possible(visit)) continue
+          if (skipped && possible(and(visit, equals(skipped, null)))) {
+            expected.add(tuple({ parentId, nodeId, skipped }))
+            collect(skipped, and(visit, equals(skipped, null)))
+          } else expected.add(tuple({ parentId, nodeId }))
+        }
+      }
+      if (excluded) {
+        for (const { parentId, ref } of cause.expr.items)
+          if (possible(and(absent, equals(ref.nodeId, null)))) expected.add(tuple({ parentId, nodeId: ref.nodeId }))
+      } else collect(source, absent)
+      const seen = new Set<string>()
+      for (const row of rows.items) {
+        const key = tuple(row)
+        check(!seen.has(key), id + ': duplicate skip path ' + key)
+        seen.add(key)
+        check(expected.delete(key), id + ': incompatible skip path ' + row.nodeId + ' ' + key)
+      }
+      for (const key of expected) check(false, id + ': missing skip path ' + key)
+      paths[id] = rows
+    }
   }
-  return { branches: branches.size, sources: used.size, formulas: formulas.size, paths }
+  for (const id of branches.keys()) check(paths[id], id + ': unchecked skip badge')
+  return { branches: branches.size, sources: used.size, coverage, paths }
 }
