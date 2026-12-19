@@ -26,7 +26,7 @@
     "node.apr26_0210.text": "Committed to Fuko’s route",
     "node.apr26_0220.text": "Nagisa’s Bad Ending",
     "node.apr26_0110.comment.select": "• {0} commits you to {2}, which later splits between Nagisa and Koumura.\n• {1} commits you to {3} and rules out {4}. For {5}, call out to Fuko in the hallway at least once. Your only chances are April 23 and 24.",
-    "node.apr26_0130.comment.select": "After choosing {3} at {2} on April 18 and {1} at {0} on April 24, choose {4} to enter {5}. You can still reach {8} or {9}. The other choice leads to {7} on {6}.",
+    "node.apr26_0130.comment.select": "On April 18, choose {3} at {2}. On April 24, choose {1} if {0} appears. You can also reach this point if that menu never appears. Choose {4} here to enter {5}. You can still reach {8} or {9}. The other choice leads to {7} on {6}.",
     "node.apr26_0011.text": "On Nagisa’s route",
     "node.apr26_0012.text": "Yes",
     "node.apr26_0013.text": "No",

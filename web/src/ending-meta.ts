@@ -28,43 +28,43 @@ const ENDING_META: Record<string, LocalizedEndingMeta> = {
   apr26_0140: {
     zh: {
       safeTag: '4/18 · 离开或跳过雕刻',
-      guideNote: '4月18日跳过风子雕刻的场景，或在该场景选「转身离开」，4月24日面对渚选「保持这样」。4月26日无法进入风子线，进入渚 Bad Ending。',
+      guideNote: '4月18日跳过风子雕刻的场景，或在该场景选「转身离开」。4月24日若出现面对渚的选项，选「保持这样」。4月26日无法进入风子线，进入渚 Bad Ending。',
     },
     en: {
       safeTag: 'Apr 18 · Left or skipped carving',
-      guideNote: 'On April 18, skip the scene where Fuko is carving or choose “Leave”. On April 24, choose “Stay like this” with Nagisa. On April 26 you miss Fuko’s route and reach Nagisa’s Bad Ending.',
+      guideNote: 'On April 18, skip the scene where Fuko is carving or choose “Leave”. On April 24, choose “Stay like this” if the menu appears. On April 26 you miss Fuko’s route and reach Nagisa’s Bad Ending.',
     },
     ja: {
       safeTag: '4/18・彫刻を見ずに進む',
-      guideNote: '4月18日に風子が彫刻する場面を通らないか、そこで「立ち去る」を選ぶ。4月24日に渚に「そのままでいる」。4月26日に風子ルートに入れず、渚バッドエンドへ。',
+      guideNote: '4月18日に風子が彫刻する場面を通らないか、そこで「立ち去る」を選ぶ。4月24日に渚との選択肢が出たら「そのままでいる」を選ぶ。4月26日に風子ルートに入れず、渚バッドエンドへ。',
     },
   },
   apr26_0260: {
     zh: {
       safeTag: '4/26 · 独自走过走廊',
-      spoilerNote: '没有参加枪战游戏，4月26日独自回家时，走廊里的两个选项都会进入公共 Bad Ending。',
+      guideNote: '没有参加枪战游戏，4月26日独自回家时，走廊里的两个选项都会进入公共 Bad Ending。',
     },
     en: {
       safeTag: 'Apr 26 · Alone in the hall',
-      spoilerNote: 'If Tomoya skipped the Gunfight and walks home alone on April 26, either hallway choice leads to the Common Bad Ending.',
+      guideNote: 'If Tomoya skipped the Gunfight and walks home alone on April 26, either hallway choice leads to the Common Bad Ending.',
     },
     ja: {
       safeTag: '4/26・一人で歩く廊下',
-      spoilerNote: '銃撃戦ゲームに参加せず、4月26日に一人で帰ると、廊下でどちらを選んでも共通バッドエンドへ。',
+      guideNote: '銃撃戦ゲームに参加せず、4月26日に一人で帰ると、廊下でどちらを選んでも共通バッドエンドへ。',
     },
   },
   apr26_0220: {
     zh: {
       safeTag: '4/26 · 走廊拐角的男生们',
-      guideNote: '4月18日看风子雕刻时选「再看一下」，4月24日面对渚选「保持这样」，4月26日选「没兴趣」。错过风子线，进入渚 Bad Ending。',
+      guideNote: '4月18日看风子雕刻时选「再看一下」。4月24日若出现面对渚的选项，选「保持这样」。4月26日选「没兴趣」。错过风子线，进入渚 Bad Ending。',
     },
     en: {
       safeTag: 'Apr 26 · Boys at the hallway corner',
-      guideNote: "Choose “I'll watch her just a bit more” with Fuko on April 18, “Stay like this” with Nagisa on April 24 and “I'm not interested” on April 26. You miss Fuko’s route and reach Nagisa’s Bad Ending.",
+      guideNote: "Choose “I'll watch her just a bit more” with Fuko on April 18. On April 24, choose “Stay like this” if the menu appears. On April 26, choose “I'm not interested”. You miss Fuko’s route and reach Nagisa’s Bad Ending.",
     },
     ja: {
       safeTag: '4/26・廊下の角の男子たち',
-      guideNote: '4月18日に風子の彫刻を「もう少し見ている」、4月24日に渚に「そのままでいる」、4月26日に「興味ない」。風子ルートに入れず、渚バッドエンドへ。',
+      guideNote: '4月18日に風子が彫刻する場面で「もう少し見ている」を選ぶ。4月24日に渚との選択肢が出たら「そのままでいる」を選ぶ。4月26日に「興味ない」。風子ルートに入れず、渚バッドエンドへ。',
     },
   },
   fujibayashi_0670: {
