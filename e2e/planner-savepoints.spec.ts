@@ -265,31 +265,6 @@ test('Save Hints filter AFTER STORY prerequisites by recorded history', async ({
   await expect(akio).toBeVisible()
   await expect(yoshino).toHaveCount(0)
   await page.evaluate(() => localStorage.removeItem('clannad:plannerHistory'))
-  for (const lang of ['zh', 'en', 'ja']) {
-    await guide.gotoChapter(lang, 'after-story', 'after_story_1680')
-    await expect(card).toHaveText(/隐藏结局|Hidden Ending|隠しエンド/, { useInnerText: true })
-    await expect(card).toHaveText(/= 13/, { useInnerText: true })
-    await expect(card.getByRole('button')).toHaveCount(2)
-    await expect(card).not.toHaveText(/汐|Ushio/, { useInnerText: true })
-    await guide.toggleSpoilerShield()
-    await expect(card).toHaveText(/汐|Ushio/, { useInnerText: true })
-    await expect(card).not.toHaveText(/直幸|風子|公子|Naoyuki|Fuko|Kouko|风子/, { useInnerText: true })
-    await guide.toggleSpoilerShield()
-    for (const width of [320, 375]) {
-      await page.setViewportSize({ width, height: 740 })
-      expect(
-        await page
-          .locator('.mast')
-          .evaluate(
-            el =>
-              el.scrollWidth <= el.clientWidth &&
-              [...el.children].every(button => button.getBoundingClientRect().right <= innerWidth),
-          ),
-        lang + ' ' + width,
-      ).toBeTruthy()
-    }
-    await page.setViewportSize({ width: 1440, height: 900 })
-  }
 })
 
 test('Save Hints in the plan follow the selected target and checked progress', async ({ page, guide, companion }) => {

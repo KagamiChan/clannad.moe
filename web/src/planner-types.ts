@@ -44,6 +44,8 @@ export type PlannerData = PlannerGraph & {
   saveRequirements: Record<string, PersistentGate[]>
 }
 export type PlannerGraph = {
+  transfers?: { keys: string[]; runs: HistoryGate[][] }
+  saveDiagram?: { key: string; children: number[] }[]
   sections: string[]
   roots: { school: string; after: string }
   nodes: PlannerNode[]
@@ -69,6 +71,7 @@ export type SavePoint = {
 }
 
 export type SavePath = {
+  prefix?: [string, number][]
   prior: string[]
   // Each inner list is a conjunction in addition to prior. Any one list suffices.
   alternatives: string[][]
