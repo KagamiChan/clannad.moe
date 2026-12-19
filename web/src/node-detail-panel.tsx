@@ -1,7 +1,5 @@
 import type { ActiveSavePoint } from './save-points'
-import skipData from '../../data/skip-causes.json'
-import { skipPaths, skipSource } from './skip-causes'
-import type { SkipCauses } from './node-schema'
+import { skipExplanation } from './skip-explanation'
 import { Alert } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
@@ -11,14 +9,14 @@ import { classifyDetailNode, visualKind, type SemanticNodeKind } from './node-sc
 import { hasRemainingCommentBody, type OptionAttribution } from './option-events'
 import { ArrowUpRight } from 'lucide-react'
 import { Badge } from '@/components/ui/badge'
-import { CardKindPill, EventBadge, RouteEffectBadge } from './flowchart-node-card'
+import { CardKindPill, EventBadge, RouteEffectBadge, SkipBadge } from './flowchart-node-card'
 import { ChoiceHint, CommentBody, ConditionRules, OptionEventSection } from './comment-body'
 import { GameMenu, outcomeKind } from './game-menu'
-import { deduplicateVisibleMenus } from './localize-guide'
+import { deduplicateVisibleMenus, menusForNode } from './localize-guide'
 import { endingNote, getEndingMeta, maskedBadgeLabel, maskNodeTitle } from './ending-meta'
 import { m, type Lang } from './i18n'
 import { jumpTargetTitle } from './manifest'
-import { showAdditionalSkipBadge, type GraphNode, type Section } from './types'
+import type { GraphNode, Section } from './types'
 import { Skeleton } from '@/components/ui/skeleton'
 import type { SteamMenus } from './data'
 import type { NodeRef } from './choice-ref'
@@ -60,9 +58,9 @@ function NodeDetailHeader({ data, attribution, chapterHeading, node: n, lang, sp
       <h2 className="drawer-title mt-1 text-xl leading-snug font-semibold text-[var(--ink-primary)]">
         {title}
       </h2>
-      {(showAdditionalSkipBadge(n) || n.routeBadges.length > 0 || events.length > 0 || ending?.safeTag) && (
+      {(n.skipBadge || n.routeBadges.length > 0 || events.length > 0 || ending?.safeTag) && (
         <div className="mt-2 flex flex-wrap gap-1.5">
-          {showAdditionalSkipBadge(n) && <RouteEffectBadge lang={lang} effect="skipped" />}
+          {n.skipBadge && <SkipBadge lang={lang} badge={n.skipBadge} />}
           {n.routeBadges.map((badge, index) => (
             <RouteEffectBadge key={index} lang={lang} effect={badge.effect}
               label={maskedBadgeLabel(badge.key, spoilerShield, m.ui_spoiler_hidden_character({}, locale), data.sectionId) ?? badge.label} />
@@ -242,9 +240,10 @@ function Notes(props: Props) {
 function MenuList({ referenced, ...props }: Props & { referenced?: boolean }) {
   const { node, steamMenus, lang, navigateNode, data } = props
   const refs = steamMenus?.nodes[node.id]?.menuRefs
-  const menus = steamMenus?.menus.filter(menu => referenced
-    ? menu.role === 'live-choice' && refs?.includes(menu.scriptMenuId)
-    : menu.parentId === node.id) ?? []
+  const table = steamMenus?.menus ?? []
+  const menus = referenced
+    ? deduplicateVisibleMenus(table.filter(menu => menu.role === 'live-choice' && refs?.includes(menu.scriptMenuId)))
+    : menusForNode(node, table)
   if (!menus.length) {
     return referenced && refs?.length ? (
       <Alert variant="warm" className="referenced-missing">
@@ -392,36 +391,19 @@ function ConditionDetail(props: Props) {
 
 function ConditionBranchDetail({ parent, source, ...props }: Props & { parent: GraphNode; source?: NodeRef }) {
   const locale = { locale: props.lang }
-  const causes = skipData as SkipCauses
-  const id = skipSource(parent, props.node, causes)
-  const index = props.nodeIndex
-  const sectionId = id && index?.get(id)?.sectionId
-  const origin = source ?? (id && sectionId && { sectionId, nodeId: id })
-  const paths = id && skipPaths(id, causes)
-  const lead = props.node.skippedOnly ? m.ui_skip_only : !source ? m.ui_skip_formula : m.ui_skip_also
+  const explanation = props.nodeIndex && skipExplanation(props.node, props.nodeIndex, props.lang)
+  const origin = source ?? explanation?.source
   return (
     <>
       {sourceLink(props, m.ui_detail_parent({}, locale), { sectionId: props.data.sectionId, nodeId: parent.id })}
       {origin && (source && !props.node.choiceRef ? conditionSource(props, parent, origin)
         : sourceLink(props, m.ui_condition_source({}, locale), origin))}
-      {paths && index && (
+      {explanation && (
         <Card data-detail-card data-skip-cause className={card}>
-          <h3 className="font-semibold text-[var(--accent-sky-deep)]">{m.ui_skip_heading({}, locale)}</h3>
-          <p>{lead({}, locale)}</p>
-          <p>{(!paths.excluded ? m.ui_skip_bypasses : paths.items.length === 1 ? m.ui_skip_path : m.ui_skip_paths)({}, locale)}</p>
-          <ConditionRules lang={props.lang} spoilerShield={props.spoilerShield}
-            rules={paths.items.map(({ parentId, nodeId, skipped }) => ({
-              kind: paths.excluded ? 'exclude' : 'case',
-              date: index.get(parentId)!.sectionId === sectionId ? undefined : jumpTargetTitle(index.get(parentId)!.sectionId, props.lang),
-              segments: [
-                { kind: 'ref', color: 'blue', text: index.get(parentId)?.text ?? parentId,
-                  ref: { kind: 'node', sectionId: index.get(parentId)!.sectionId, nodeId: parentId } },
-                { kind: 'text', text: ' → ' },
-                { kind: 'ref', color: 'red', text: index.get(nodeId)!.text,
-                  ref: { kind: 'node', sectionId: index.get(nodeId)!.sectionId, nodeId } },
-                ...(skipped ? [{ kind: 'text' as const, text: ' (' + m.ui_includes_skipped({}, locale) + ')' }] : []),
-              ],
-            }))} />
+          <h3 className="font-semibold text-[var(--accent-sky-deep)]">{explanation.heading}</h3>
+          <p>{explanation.lead}</p>
+          <p>{explanation.description}</p>
+          <ConditionRules lang={props.lang} spoilerShield={props.spoilerShield} rules={explanation.rules} />
         </Card>
       )}
       <Notes {...props} />

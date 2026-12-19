@@ -517,7 +517,29 @@
           }
         }
       ],
-      "conditionBasis": "sourceGuard"
+      "conditionBasis": "routeState",
+      "conditionFormula": {
+        "kind": "all",
+        "items": [
+          {
+            "kind": "picked",
+            "ref": {
+              "sectionId": "public/apr-16",
+              "nodeId": "apr16_0420"
+            }
+          },
+          {
+            "kind": "not",
+            "expr": {
+              "kind": "picked",
+              "ref": {
+                "sectionId": "public/apr-18",
+                "nodeId": "apr18_0530"
+              }
+            }
+          }
+        ]
+      }
     },
     {
       "id": "apr21_0372",

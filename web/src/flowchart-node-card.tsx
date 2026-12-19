@@ -20,7 +20,7 @@ import {
   Minus,
   Plus,
 } from 'lucide-react'
-import type { RouteEffect } from './types'
+import type { GraphNode, RouteEffect } from './types'
 import { Badge } from '@/components/ui/badge'
 import { cn } from '@/lib/utils'
 import { LightOrbMark } from './brand'
@@ -52,7 +52,7 @@ export type FlowchartNodeCardProps = {
   positiveEnding?: boolean
   replay?: boolean
   dateExit?: boolean
-  includesSkipped?: boolean
+  skipBadge?: GraphNode['skipBadge']
   visited?: boolean
   met?: boolean
   focused?: boolean
@@ -195,6 +195,14 @@ function NodeKindIcon({ kind, positiveEnding }: { kind: CardKind; positiveEnding
         <Flag {...props} />
       )
   }
+}
+
+export function SkipBadge({ lang, badge, compact }: {
+  lang: Lang
+  badge: NonNullable<GraphNode['skipBadge']>
+  compact?: boolean
+}) {
+  return <RouteEffectBadge lang={lang} effect={badge === 'ui_untrigger' ? 'untrigger' : 'skipped'} compact={compact} />
 }
 
 export function RouteEffectBadge({ lang, effect, label, compact }: {
@@ -340,7 +348,7 @@ export function FlowchartNodeCard({
   lang,
   positiveEnding,
   dateExit = false,
-  includesSkipped = false,
+  skipBadge,
   visited = false,
   met = false,
   focused = false,
@@ -447,9 +455,9 @@ export function FlowchartNodeCard({
         </span>
         {planner === 'critical' && <KeyChoiceBadge lang={lang} className="absolute -top-2.5 right-2" />}
         {planner === 'trap' && <span className="sr-only">{m.ui_plan_trap({}, { locale: lang })}</span>}
-        {(badges.length > 0 || events.length > 0 || includesSkipped) && (
+        {(badges.length > 0 || events.length > 0 || skipBadge) && (
           <span className="flex flex-wrap gap-1">
-            {includesSkipped && <RouteEffectBadge lang={lang} effect="skipped" compact />}
+            {skipBadge && <SkipBadge lang={lang} badge={skipBadge} compact />}
             {badges.map((badge, index) => (
               <RouteEffectBadge key={index} lang={lang} effect={badge.effect} label={badge.label} compact />
             ))}

@@ -20,7 +20,6 @@ import path from 'node:path'
 import { computeLayout, contractHiddenNodes, isDrawnEdge, measureCardHeight } from '../web/src/layout.ts'
 import type { CardContent, LayoutResult, PlacedNode } from '../web/src/layout.ts'
 import type { GraphNode, NeutralSection, Pt, Section } from '../web/src/types.ts'
-import { showAdditionalSkipBadge } from '../web/src/types.ts'
 import manifest from '../data/manifest.json' with { type: 'json' }
 import { liveChoiceNodes, localizeSection, routeTextResolver } from '../web/src/localize-guide.ts'
 
@@ -303,7 +302,7 @@ function cardContent(section: Section, values: Record<string, string>): (node: G
     (id === section.sectionId ? '' : ' · ' + targetTitle(id))
   return node => {
     const badges: CardContent['badges'] = []
-    if (showAdditionalSkipBadge(node)) badges.push({ kind: 'untrigger', label: values.ui_includes_skipped })
+    if (node.skipBadge) badges.push({ kind: 'untrigger', label: values[node.skipBadge] })
     for (const { effect, label } of node.routeBadges) badges.push({ kind: effect, label: label || values['ui_' + effect] })
     const events = attribution.eventMarksByNode.get(node.id) ?? []
     for (const mark of events.slice(0, 2)) badges.push({ kind: 'event', label: values['event.' + mark + '.label'].split(' / ')[0] })

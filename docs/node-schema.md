@@ -74,20 +74,20 @@ The eyebrow contains only the type pill and chapter. Follow it with the masked t
 | `ChoiceOptionDetail` | Parent link and numbered menu with current choice highlighted, remaining parent note, referenced menus, option notes and effects, retry or continue | No parent note heading after all content moves to children. No second copy of the prompt. |
 | `ConditionDetail` | One Condition basis card for a source, formula, progress threshold, structured rules, selection guidance or basis category. Include applicable history here. Keep supplementary notes outside the basis. | No repeated source or separate competing basis headings. Formulas work without manual comments. |
 | `ConditionBranchDetail` | Parent condition link, one source if available, skip cause if applicable, then notes and effects | Prefer the specific choice over the parent menu. Use the formula source when neither reference is present. |
-| `EndingDetail` | Safe tag in header, reveal note with Spoiler Shield off, optional comment and effects | No unmasked spoiler note while protected. |
+| `EndingDetail` | Safe tag in header, always show guideNote, show spoilerNote only with Spoiler Shield off, optional comment and effects | No unmasked spoiler note while protected. |
 | `EventDetail` | Relevant branch context, comment, events and script notes, then continuation or chapter jump | No fabricated live choice list. |
 
 ### Skipped scenes
 
-Only `ConditionBranchDetail` renders the skip card. An `untrigger` badge,
-`includesSkipped` or `skippedOnly` requires a cause. The first two allow a
-skipped scene alongside an ordinary result. The last requires a skipped
-scene. For a formula source, describe the result as possible because a
-different path can skip the same menu and lead to the opposite branch.
-Show this distinction once above the paths. Resolve both links in
-each row from the active node index and pass them through `ConditionRules`
-so Spoiler Shield applies to each title. Keep the explanation out of the
-parent condition, chart, chapter text and search index.
+A branch with `includesSkipped` accepts both the named answer and an
+absent menu. Its badge takes precedence over a legacy `untrigger` mark.
+Use the plain absent-menu badge for `skippedOnly` and remaining `untrigger`
+marks. A formula can allow a skipped menu on just one of several paths
+to a result. The explanation distinguishes this from an absent-only arm.
+
+The drawer, chapter reading and Markdown share the explanation and linked
+paths. The chart shows only the badge. Resolve both links in each row from
+the active node index and mask protected titles on interactive surfaces.
 
 `nodeSchemas().skipCauses` validates `data/skip-causes.json` as a strict
 object with two maps. `formulaSources` maps a condition ID to its checked
@@ -97,7 +97,7 @@ contains `picked` or `observed` leaves with a `ref` (section and node IDs)
 and a `parentId` for the corresponding menu or condition link. All listed
 paths must be absent. A missing earlier scene also makes its branch absent.
 
-A cause can also list explicit `bypasses` for the drawer. Each pair of
+A cause can also list explicit `bypasses`. Each pair of
 `parentId` and `nodeId` must leave the graph of paths leading to the menu.
 Include every such exit that can rejoin a continuation of the menu. An
 exit into a separate ending with no return does not qualify. These paths
@@ -106,6 +106,13 @@ When a bypass accepts a skipped earlier menu,
 `skipped` names that menu so its own bypasses can be shown alongside it.
 In particular, negating a branch that accepts a choice or a skipped menu
 must exclude both possibilities.
+
+The build intersects each branch with the histories in which its source
+menu was absent. Each displayed bypass must occur on a surviving path.
+For a negated entrance, the entrance must be absent on such a path.
+Expand an earlier skipped menu only when its absence is also compatible.
+AFTER STORY checks transferred choices against a Nagisa clear. These are
+planner graph checks within the boundaries in [architecture.md](architecture.md).
 
 ### Notes and automatic checks
 
@@ -117,7 +124,7 @@ Inside Condition basis, show formula terms or checklist items before the outcome
 
 Number choices within one Steam menu. Join steps spanning separate menus with arrows. A variant can supply its own single-line prompt immediately above its choices. Qualify identical links from different days with their chapter dates in both details and reading.
 
-Historical and referenced menus retain destination links. Keep navigation, spoiler masking and event attribution consistent with chapter content.
+Use the condition's own historical menus when present. Otherwise present the live menus of its referenced choice as history. Deduplicate localized alternatives after resolving prompts, choices and destinations. Historical and referenced menus retain destination links. Keep navigation, spoiler masking and event attribution consistent with chapter content.
 
 ## Storybook and regression matrix
 

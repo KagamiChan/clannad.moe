@@ -5,7 +5,7 @@ export type ChapterPart = { text: string; href?: string; nodeId?: string; badgeK
 export type ChapterItem = { parts: ChapterPart[]; groups?: ChapterGroup[] }
 export type ChapterGroup = {
   label: string
-  kind?: CommentRule['kind'] | 'select' | 'caution' | 'scriptNote' | 'source'
+  kind?: CommentRule['kind'] | 'select' | 'caution' | 'scriptNote' | 'source' | 'skip'
   note?: string
   ordered?: boolean
   items: ChapterItem[]

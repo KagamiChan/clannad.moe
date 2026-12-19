@@ -102,7 +102,14 @@
           }
         }
       ],
-      "conditionBasis": "sourceGuard"
+      "conditionBasis": "routeState",
+      "conditionFormula": {
+        "kind": "picked",
+        "ref": {
+          "sectionId": "public/apr-21",
+          "nodeId": "apr21_0070"
+        }
+      }
     },
     {
       "id": "apr25_0012",

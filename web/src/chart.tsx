@@ -8,7 +8,6 @@ import { ChartMinimap } from './chart-minimap'
 import { ChartZoomControls } from './chart-zoom-controls'
 import type { PathOverlay } from './planner-types'
 import type { GraphNode, Pt, Section } from './types'
-import { showAdditionalSkipBadge } from './types'
 import { coreValue, m, type Lang } from './i18n'
 import { FlowchartNodeCard } from './flowchart-node-card'
 import { type OptionAttribution, hasRemainingCommentBody } from './option-events'
@@ -225,7 +224,7 @@ export function Chart({
   const contentOf = useCallback(
     (node: GraphNode): CardContent => {
       const badges: CardContent['badges'] = []
-      if (showAdditionalSkipBadge(node)) badges.push({ kind: 'untrigger', label: m.ui_includes_skipped({}, { locale: lang }) })
+      if (node.skipBadge) badges.push({ kind: 'untrigger', label: m[node.skipBadge]({}, { locale: lang }) })
       for (const badge of node.routeBadges) {
         const fallback = { enter: m.ui_enter, exit: m.ui_exit, untrigger: m.ui_untrigger }[badge.effect]
         badges.push({ kind: badge.effect, label: badgeLabel(badge.key, badge.label || fallback({}, { locale: lang })) })
@@ -587,7 +586,7 @@ export function Chart({
                   lang={lang}
                   dateExit={isDateExit}
                   replay={node.returnsToReducedMenu || node.jumps.some(jump => jump.kind === 'menuReturn')}
-                  includesSkipped={showAdditionalSkipBadge(node)}
+                  skipBadge={node.skipBadge}
                   visited={isVisited}
                   met={isMet}
                   focusSeq={focusSeq}

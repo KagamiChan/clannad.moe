@@ -2,7 +2,7 @@ import { showChoiceDestination } from './node-schema'
 import { cn } from '@/lib/utils'
 import type { SteamMenu, SteamOutcome } from './data'
 import { m, type Lang } from './i18n'
-import { deduplicateVisibleMenus, menuHasVisibleDetails } from './localize-guide'
+import { menuHasVisibleDetails } from './localize-guide'
 
 export function outcomeKind(choice: { outcome?: SteamOutcome | null }) {
   return choice.outcome?.kind ?? ''
@@ -14,7 +14,7 @@ const actionBtnClass =
   'rounded-md border border-[var(--border-soft)] bg-white px-2 py-0.5 text-[0.72rem] text-[var(--ink-primary)] transition-colors hover:border-[var(--accent-sky-border)] hover:bg-[var(--accent-sky-soft)]'
 
 export function GameMenu({
-  menus: sourceMenus,
+  menus,
   lang,
   sectionId,
   targetSection,
@@ -30,7 +30,6 @@ export function GameMenu({
   destination: (id: string, exit: boolean) => string
   mode?: 'current' | 'referenced'
 }) {
-  const menus = deduplicateVisibleMenus(sourceMenus)
   const current =
     mode === 'current'
       ? menus.filter((menu) => menu.role === 'live-choice' && menuHasVisibleDetails(menu))

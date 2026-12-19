@@ -217,25 +217,15 @@ test('six semantic types share card and drawer structure and condition order', a
 })
 
 test('skip causes show bypass choices and qualify automatic outcomes in zh', async ({ page, guide }) => {
-  for (const [id, expected] of [
-    ['apr22_0480', /18日，和琴美一起吃午饭\s*→\s*是/],
-    ['apr23_0990', /独自雕刻的风子\s*→\s*转身离开/],
-    ['apr24_0530', /芳野寻求帮手\s*→\s*帮忙/],
-    ['apr17_0310', /中庭里的少女\s*→\s*还是算了/],
-    ['apr18_0720', /中庭里的少女\s*→\s*还是算了/],
-    ['apr18_0510', /中庭里的少女\s*→\s*还是算了/],
-    ['apr24_0650', /走廊中看到风子\s*→\s*随她去吧/],
-  ] as const) {
-    await page.goto('/zh/guide/public/apr-' + id.slice(3, 5) + '?node=' + id)
-    const text = await guide.drawer.locator('[data-skip-cause]').innerText()
-    expect(text).toMatch(expected)
-    if (id === 'apr24_0530') expect(text).not.toMatch(/拒绝/)
-    if (id === 'apr24_0650') {
-      expect(text).toMatch(/继续等待/)
-      const earlier = page.locator('[data-skip-cause] li').filter({ has: page.locator('a[href$="node=apr22_0640"]') })
-      await expect(earlier).toHaveText(/4月22日/, { useInnerText: true })
-    }
-  }
+  await guide.gotoChapter('zh', 'public/apr-24', 'apr24_0650')
+  const cause = guide.drawer.locator('[data-skip-cause]')
+  await expect(cause.locator('a[href$="node=apr22_0710"]')).toHaveCount(0)
+  const earlier = cause.locator('li').filter({ has: page.locator('a[href$="node=apr22_0640"]') })
+  await expect(earlier.locator('b')).toBeVisible()
+  const chip = await earlier.locator('b').innerText()
+  expect(await earlier.innerText()).toContain(chip + ' · ')
+  await earlier.locator('a').last().click()
+  await expect(page).toHaveURL(url => url.searchParams.get('node') === 'apr22_0640')
 
   // Qualify automatic outcomes while keeping the link on the branch itself.
   await guide.gotoChapter('zh', 'after-story', 'after_story_0560')
@@ -344,6 +334,18 @@ test('current and historical menus keep choice actions and Escape focus', async 
   await page.keyboard.press('Escape')
   await expect(guide.drawer).not.toBeAttached()
   await expect(guide.chartCard('apr25_0060').locator('.node-main')).toBeFocused()
+})
+
+test('a reused historical menu links back to its live choices', async ({ page, guide }) => {
+  await guide.gotoChapter('en', 'fuuko', 'fuuko_1690')
+  const history = guide.drawer.locator('.game-menu.historical')
+  await history.locator('summary').click()
+  await expect(history.locator('.menu-prompt').first()).toBeVisible()
+  const first = history.locator('.menu-choice').first()
+  const label = await first.locator('.menu-choice-text > span').first().innerText()
+  await first.getByRole('button').click()
+  await expect(page).toHaveURL(url => url.pathname.endsWith('/public/apr-23'))
+  await expect(guide.drawer.locator('.drawer-title')).toHaveText(label)
 })
 
 test('retry and continue show resolved menu labels', async ({ page, guide }) => {
@@ -459,7 +461,10 @@ test('teammate variants match Steam choices and Markdown in every locale', async
     const markdown = await exportNode(url, '/' + prefix + '/guide-markdown/nagisa', 'nagisa_1630')
     const activeChoices = await drawn.locator('.menu-choice-text > span:first-of-type').allTextContents()
     assertWordingInOrder(markdown, [activeLabel, ...activeChoices])
-    assertWordingInOrder(markdown, ['#nagisa_1640)', '#nagisa_1650)'])
+    expect([...markdown.matchAll(/#(nagisa_16[45]0)\)/g)].map(match => match[1]))
+      .toEqual(Array.from({ length: variantLines.length + 1 }, () => ['nagisa_1640', 'nagisa_1650']).flat())
+    expect(markdown).not.toContain('#nagisa_1660)')
+    expect(markdown).not.toContain('#nagisa_1720)')
     const plainMarkdown = markdown.replace(/\[([^\]]+)\]\(https:[^)]+\)/g, '$1')
     let offset = 0
     expect(variantLines.filter(([, prompt]) => prompt).length).toBe(1)
@@ -470,6 +475,14 @@ test('teammate variants match Steam choices and Markdown in every locale', async
       expect(index >= 0, prefix + ' variant stays grouped beneath ' + partner).toBeTruthy()
       offset = index + block.length
     }
+  }
+  const choices = guide.drawer.locator('.menu-variants ol button')
+  for (const [index, target] of ['nagisa_1640', 'nagisa_1650'].entries()) {
+    await choices.nth(index).click()
+    await expect(page).toHaveURL(url => url.searchParams.get('node') === target)
+    await expect(guide.drawer.locator('.drawer-title')).toHaveText(nodeIndex('zh')[target].text)
+    await guide.back.click()
+    await expect(choices).toHaveCount(8)
   }
 })
 

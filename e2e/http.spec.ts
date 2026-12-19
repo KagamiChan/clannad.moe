@@ -1,9 +1,14 @@
 import { test, expect, type APIRequestContext } from '@playwright/test'
+import { readFileSync } from 'node:fs'
+import { boundMenus, type MenuTable } from '../web/src/menu-table.ts'
+import type { NeutralSection } from '../web/src/types.ts'
 import { crc32, inflateSync } from 'node:zlib'
 import manifest from '../data/manifest.json' with { type: 'json' }
 
 const origin = 'https://clannad.moe'
 const chapterIds = manifest.routes.flatMap(route => route.sections.map(section => section.sectionId))
+const menus = boundMenus(JSON.parse(readFileSync('data/menus.json', 'utf8')) as MenuTable)
+const live = new Set(menus.filter(menu => menu.role === 'live-choice').map(menu => menu.parentId))
 const languageTags = { zh: 'zh-Hans', en: 'en', ja: 'ja', 'x-default': 'zh-Hans' }
 const prefixes = ['zh', 'en', 'ja'] as const
 const pagePaths = ['/', '/about', '/buy', '/timeline', '/staff', '/guide/intro', ...chapterIds.map(id => '/guide/' + id)]
@@ -139,6 +144,8 @@ test('robots and discovery documents advertise every localized page and export',
       pathname,
     ).toEqual(expectedAlternates(pathname.slice(3)))
   }
+  expect(llms.split('## ')[0]).toContain('unmasked spoilers')
+  expect(llms).toContain('The Introduction and other editorial pages are HTML-only.')
   expect(markdownLinks(llms).sort(), 'llms.txt link set').toEqual([...pageUrls, ...exportUrls].sort())
 
   expect(await get(request, '/sitemap.xml', conflicting, 'xml')).toBe(sitemap)
@@ -197,34 +204,43 @@ async function checkChapterExport(request: APIRequestContext, prefix: (typeof pr
     expect(reading).toMatch(/#after_story_1750">Late Branch<\/a>/)
     expect(markdown).toMatch(/Ushio Ending/)
   }
-  const qualifier = { zh: '含未触发', en: 'including skipped choices', ja: '未発生を含む' }[prefix]
-  for (const id of [
-    'after_story_0660',
-    'gunfight_0350',
-    'nagisa_0730',
-    'nagisa_1540',
-    'apr23_0990',
-    'apr24_0650',
-    'sunohara_0510',
-  ]) {
-    if (!reading.includes('id="' + id + '"')) continue
-    skipped.push(prefix + '/' + id)
-    expect(
-      reading
-        .split('id="' + id + '"')[1]
-        .split('</h2>')[0]
-        .includes(qualifier),
-      id,
-    ).toBeTruthy()
-    expect(
-      markdown
-        .split('`' + id + '`')[0]
-        .split('## ')
-        .at(-1)
-        ?.includes(qualifier),
-      id,
-    ).toBeTruthy()
+  const section: NeutralSection = JSON.parse(readFileSync('data/sections/' + sectionId + '.json', 'utf8'))
+  const messages = JSON.parse(readFileSync('web/messages/' + (prefix === 'zh' ? 'zh-CN' : prefix) + '.json', 'utf8'))
+  const htmlCards = new Map(reading.split('<li id="').slice(1).map(card => [card.split('"')[0], card]))
+  const exports = new Map(markdown.split('\n## ').slice(1).map(card => [card.split('<a id="')[1].split('"')[0], card]))
+  const problems: string[] = []
+  for (const node of section.nodes) {
+    const htmlCard = htmlCards.get(node.id)
+    const card = exports.get(node.id)
+    if (node.visibility === 'hidden') continue
+    if (!htmlCard || !card) {
+      problems.push(node.id + ' missing')
+      continue
+    }
+    const badge = node.includesSkipped ? messages.ui_includes_skipped
+      : node.skippedOnly || node.routeBadges.some(b => b.effect === 'untrigger') ? messages.ui_untrigger : undefined
+    if (badge) skipped.push(prefix + '/' + node.id)
+    for (const title of [htmlCard.split('</h2>')[0], card.split('<a id=')[0]]) {
+      for (const label of [messages.ui_includes_skipped, messages.ui_untrigger]) {
+        if (title.trimEnd().endsWith(' · ' + label) !== (badge === label)) problems.push(node.id + ' badge')
+      }
+    }
+    const heading = '**' + messages.ui_skip_heading + '**'
+    if (htmlCard.includes('data-group="skip"') !== !!badge || card.includes(heading) !== !!badge)
+      problems.push(node.id + ' causes')
+    if (badge) {
+      const rows = card.split(heading)[1]?.split('\n**')[0].split('\n').filter(line => line.startsWith('- ')) ?? []
+      const labels = rows.map(row => row.replace(/\]\([^)]+\)/g, ']'))
+      if (!rows.length || new Set(labels).size !== rows.length || rows.some(row => markdownLinks(row).length !== 2))
+        problems.push(node.id + ' skip paths')
+    }
+    if (node.conditionRef && live.has(node.conditionRef.nodeId)) {
+      if (!htmlCard.includes(messages.ui_historical_menu_title) || !card.includes('**' + messages.ui_historical_menu_title))
+        problems.push(node.id + ' history')
+    }
   }
+  expect(problems, pathname).toEqual([])
+  expect(markdown).not.toMatch(/\\!(?!\\\[)/)
   expect(markdown, exportPath + ' deterministic response').toBe(repeat)
   expect(markdown, exportPath).not.toMatch(unresolvedMarkup)
   expect(markdown).toMatch(/2008 KamiKey\/KeyFC.*Lean 4.*Steam build 6751983/)
@@ -270,7 +286,7 @@ test('chapter exports match SSR order and resolve every Markdown link and skippe
       }
     })
   }
-  expect(skipped.size, 'All skipped answers are qualified in every locale').toBe(7 * prefixes.length)
+  expect(skipped.size, 'All skipped answers are qualified in every locale').toBe(118 * prefixes.length)
   for (const link of chapterLinks) {
     const target = new URL(link)
     expect(target.origin).toBe(origin)

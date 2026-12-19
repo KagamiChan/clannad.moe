@@ -2,6 +2,7 @@ import type { Page } from '@playwright/test'
 import { readFileSync } from 'node:fs'
 import manifest from '../data/manifest.json' with { type: 'json' }
 import { boundMenus, type MenuTable } from '../web/src/menu-table.ts'
+import type { GuidePage } from './pages/guide.ts'
 import { test, expect } from './fixtures.ts'
 
 const sections = manifest.routes.flatMap(route => route.sections.map(section => section.sectionId))
@@ -39,10 +40,32 @@ for (const { name, width, height, touch } of viewports) {
           })
           await expect.poll(() => inspectChart(page, lang, !touch)).toEqual([])
           await checkMinimap(page, touch)
+          if (!touch && !saveHints) await checkSkipBadges(guide, lang)
         })
       }
     }
   })
+}
+
+// Reading headings are checked against the stored graph and Markdown by
+// the HTTP suite. Compare the compact and expanded UI to those same headings.
+async function checkSkipBadges(guide: GuidePage, lang: string) {
+  const ui = JSON.parse(readFileSync('web/messages/' + (lang === 'zh' ? 'zh-CN' : lang) + '.json', 'utf8'))
+  const labels: string[] = [ui.ui_includes_skipped, ui.ui_untrigger]
+  const expected = await guide.reading.locator('li[id]').evaluateAll((cards, labels) => cards.flatMap(card => {
+    const heading = card.querySelector('h2')!.textContent!
+    return labels.filter(label => heading.endsWith(' · ' + label)).map(label => [card.id, label])
+  }), labels)
+  const actual = await guide.page.locator('.node span[title]').evaluateAll((spans, labels) => spans
+    .filter(span => labels.includes(span.getAttribute('title')!))
+    .map(span => [span.closest('[data-node]')!.getAttribute('data-node'), span.textContent]), labels)
+  expect(actual.sort()).toEqual(expected.sort())
+  for (const [id, label] of expected) {
+    await guide.openNode(id)
+    await expect(guide.drawer.locator('header').getByTitle(label, { exact: true })).toHaveText(label)
+    await expect(guide.drawer.locator('[data-skip-cause] li').first()).toBeVisible()
+    await guide.closeDrawer()
+  }
 }
 
 async function checkMinimap(page: Page, touch: boolean) {

@@ -1,6 +1,6 @@
 import { createMemoryHistory, createRootRoute, createRouter } from '@tanstack/react-router'
 import { loadChapter } from '../chapter-content'
-import { loadNodeIndex, loadSteamMenus } from '../data'
+import { loadNodeIndex, loadMenuTable } from '../data'
 import type { Lang } from '../i18n'
 import { jumpTargetTitle } from '../manifest'
 import { buildOptionAttribution } from '../option-events'
@@ -11,7 +11,7 @@ export async function loadExamples(ids: string[], lang: Lang) {
   const nodeIndex = await loadNodeIndex(lang)
   return Promise.all(ids.map(async id => {
     const sectionId = nodeIndex.get(id)!.sectionId
-    const [chapter, steamMenus] = await Promise.all([loadChapter(sectionId, lang), loadSteamMenus(id, lang)])
+    const [chapter, steamMenus] = await Promise.all([loadChapter(sectionId, lang), loadMenuTable(lang)])
     if (!chapter) throw new Error('Missing chapter ' + sectionId)
     const data = chapter.section
     return {

@@ -32,6 +32,13 @@ export function selectSegmentText(segments: readonly CommentSelectSegment[]): st
   return segments.map((segment) => segment.text).join('')
 }
 
+// Calendar prefixes in the guide use month/day, an ordinal day or a CJK date.
+export function ruleDate(date: string | undefined, segments: CommentSelectSegment[]) {
+  const first = segments[0]
+  if (!date || first?.kind !== 'ref') return date
+  return /^(?:\d+(?:日|月|st|nd|rd|th|\/\d+)|(?:April|May) \d+)/.test(first.text) ? undefined : date
+}
+
 /** Distinguish identical reading links unless the prose already names their section. */
 export function qualifyCommentLinks(
   segments: CommentSelectSegment[],

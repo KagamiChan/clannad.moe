@@ -48,10 +48,6 @@ const clearTests: Record<string, [flag: number, scene: string, line: number, unc
   after_story_1770: [32, 'seen6802.ss', 4372],
 }
 
-// The same Nagisa flag selects the route after both shared Fuko scenes
-// and at the start of April 25. A skipped lunch menu leaves it unset.
-const nagisaBranch = new Set(['apr23_1061', 'apr24_0731', 'apr25_0011'])
-
 function endingKind(node: SourceNode, title: string): TargetKind | undefined {
   if (node.kind !== 'quit') return
   if (node.presentation || /bad end|game over/i.test(title)) return 'bad'
@@ -65,6 +61,11 @@ function clear(flag: number, matches = true): PersistentGate {
 }
 
 export function generatePlanner(root = dataRoot): PlannerData {
+  const { graph } = generateGraph(root)
+  return { ...graph, ...deriveSavePoints(graph) }
+}
+
+export function generateGraph(root = dataRoot) {
   const manifest = read<{ routes: { sections: { sectionId: string }[] }[] }>('manifest.json', root)
   const sections = manifest.routes.flatMap(route => route.sections.map(section => section.sectionId))
   const source = sections.map(id => read<SourceSection>('sections/' + id + '.json', root))
@@ -344,12 +345,10 @@ export function generatePlanner(root = dataRoot): PlannerData {
       add(requirement ? { kind: 'progress', requirement, matches: yes } : clear(priorClear[0], priorClear[3] ? !yes : yes))
       return
     }
-    if (nagisaBranch.has(parent.id) || parent.id === 'apr21_0371' || parent.id === 'apr21_0521') {
+    if (parent.id === 'apr23_1061' || parent.id === 'apr21_0521') {
       const taken = child.scriptPoints![0].branch
-      if (nagisaBranch.has(parent.id)) {
+      if (parent.id === 'apr23_1061') {
         add(history(child, taken ? 'apr21_0070' : 'apr21_0060', !taken))
-      } else if (parent.id === 'apr21_0371') {
-        add(observation(child, 'apr21_0030', !!taken))
       } else {
         add(history(child, taken ? 'apr20_0230' : 'apr20_0220', !!taken))
       }
@@ -385,7 +384,10 @@ export function generatePlanner(root = dataRoot): PlannerData {
       const search = searchReturns.has(node.id)
       const back = search ? 'nagisa_0300' : retry
       if (back) successors.push(back)
-      const check = node.conditionFormula && compileFormula(node, node.conditionFormula)
+      // The same guard ran this morning (seen0421:22,196). A resumed run
+      // can supply that single result instead of reconstructing both days.
+      const check = node.id === 'apr21_0371' ? observed('apr21_0030')
+        : node.conditionFormula && compileFormula(node, node.conditionFormula)
       const yesNo = checks[node.id]
       const edges = [...new Set(successors)].flatMap((to): PlannerEdge[] => {
         const child = sourceNodes.get(to)
@@ -469,7 +471,7 @@ export function generatePlanner(root = dataRoot): PlannerData {
   // This is a prior-run counter, never an award for entering its guard.
   clears[20] = 'apr14_0050'
   const graph = { sections, roots, nodes, targets, questions, clears }
-  return { ...graph, ...deriveSavePoints(graph) }
+  return { graph, source }
 }
 
 function deriveSavePoints(graph: PlannerGraph) {
@@ -839,5 +841,23 @@ export function historySets(graph: PlannerGraph) {
     }
     return walk(set)
   }
-  return { analyze, picked, invert, and, or, backward, matches, guards, depends }
+  // Start with empty run history, allowing any consistent persistent progress.
+  // AFTER STORY inherits school choices from a run that cleared Nagisa.
+  function reachable(end: string, condition: number): boolean {
+    const after = planner.sectionOf(end) === 'after-story'
+    const root = after ? graph.roots.after : graph.roots.school
+    let set = backward(end, condition).get(root) ?? 0
+    for (const key of keys) {
+      if (nodes.has(key) && (planner.sectionOf(key) === 'after-story') === after) set = before(set, key, null)
+    }
+    if (!after || !set) return set !== 0
+    // Persistent state can change between runs. Retain only school history.
+    function transfer(id: number): number {
+      if (id < 2) return id
+      const { key, children } = table[id - 2]
+      return nodes.has(key) ? id : children.map(transfer).reduce(or, 0)
+    }
+    return reachable(graph.clears[1], transfer(set))
+  }
+  return { reachable, equals, analyze, picked, invert, and, or, backward, matches, guards, depends }
 }

@@ -1,10 +1,12 @@
+import { isDrawnEdge } from './layout'
+import { skipExplanation } from './skip-explanation'
 import { qualifyCommentLinks } from './comment-template'
 import { getEndingMeta, isSpoilerMaskedTitle } from './ending-meta'
 import { displayKinds, presentChapter } from './presentation'
 import type { ChapterContent, ChapterGroup, ChapterItem, ChapterPart } from './chapter-types'
 import { cachedLoad, loadMenuTable, loadNodeIndex, loadSection } from './data'
 import { coreValue, kindLabel, loadUi, m, routeLabel, sectionTitle, type Lang } from './i18n'
-import { deduplicateVisibleMenus, menuHasVisibleDetails, type SteamMenu } from './localize-guide'
+import { deduplicateVisibleMenus, menuHasVisibleDetails, menusForNode, type SteamMenu } from './localize-guide'
 import { manifest, routeEntry, sectionExists } from './manifest'
 import type { OptionAttribution } from './option-events'
 import { canonicalUrl, chapterPath, localizedPath, markdownPath } from './public-pages'
@@ -71,24 +73,20 @@ function buildChapter(
   const locale = { locale: lang }
   const { sectionId } = section
   const kindById = displayKinds(section)
-  const outgoing = new Map<string, { to: string; variant: boolean }[]>()
-  for (const { from, to, source } of section.edges) {
-    // Retries have their own labeled jumps. Variant-only edges retain separate scope.
-    if (source === 'retry') continue
+  // The VM's variant wires record the successor after a shot. All lineups
+  // reach it through the same choice and consequence cards in the guide.
+  const outgoing = new Map<string, string[]>()
+  for (const { from, to } of section.edges.filter(isDrawnEdge)) {
     const targets = outgoing.get(from) ?? []
-    targets.push({ to, variant: source === 'variant' })
+    targets.push(to)
     outgoing.set(from, targets)
   }
   const menuParents = new Map<string, string>()
-  const ownedMenus = new Map<string, SteamMenu[]>()
   for (const menu of table.menus) {
     if (index.get(menu.parentId)?.sectionId !== sectionId || !menuHasVisibleDetails(menu)) continue
     if (menu.role === 'live-choice') {
       for (const choice of menu.choices) if (choice.nodeId) menuParents.set(choice.nodeId, menu.parentId)
     }
-    const list = ownedMenus.get(menu.parentId) ?? []
-    list.push(menu)
-    ownedMenus.set(menu.parentId, list)
   }
 
   // Keep the same qualifiers on reading headings and incoming branch links.
@@ -102,18 +100,14 @@ function buildChapter(
   }
   for (const peers of duplicates.values()) {
     for (const node of peers) {
-      if (node.includesSkipped) qualifiers.set(node.id, m.ui_includes_skipped({}, locale))
-      else if (node.skippedOnly || node.routeBadges.some(b => b.effect === 'untrigger')) {
-        qualifiers.set(node.id, m.ui_badge_untrigger_desc({}, locale))
-      }
+      if (node.skipBadge) qualifiers.set(node.id, m[node.skipBadge]({}, locale))
       if (peers.length < 2 || qualifiers.has(node.id)) continue
       let context = menuParents.get(node.id)
       if (node.kind === 'condition') {
         // Compare the destinations beyond the answers, which can themselves
         // have identical labels when the same past choice is checked twice.
         const destinations = (id: string) => (outgoing.get(id) ?? [])
-          .flatMap(branch => outgoing.get(branch.to) ?? [])
-          .map(edge => edge.to)
+          .flatMap(branch => outgoing.get(branch) ?? [])
         const others = new Set(peers.filter(p => p !== node).flatMap(p => destinations(p.id)))
         context = destinations(node.id).find(id => !others.has(id))
       }
@@ -209,10 +203,16 @@ function buildChapter(
     return items
   }
 
+  function ruleParts(rule: { segments: CommentSelectSegment[]; date?: string }) {
+    const parts = commentParts(rule.segments)
+    if (rule.date) parts.unshift({ text: rule.date + ' · ' })
+    return parts
+  }
+
   function groupsFor(node: GraphNode): ChapterGroup[] {
     const groups: ChapterGroup[] = []
     const covered = new Set<string>()
-    const menus = deduplicateVisibleMenus(ownedMenus.get(node.id) ?? [])
+    const menus = menusForNode(node, table.menus)
     for (const historical of [false, true]) {
       const label = historical ? m.ui_historical_menu_title : m.ui_game_menu_title
       const alternatives = menus.filter(menu => (menu.role !== 'live-choice') === historical)
@@ -234,12 +234,17 @@ function buildChapter(
         : node.conditionSourceIsChoice ? m.ui_condition_source : m.ui_source_event
       groups.push({ label: sourceLabel({}, locale), kind: 'source', items: [{ parts: [nodeLink(node.conditionRef)] }] })
     }
+    const explanation = skipExplanation(node, index, lang)
+    if (explanation) {
+      groups.push({
+        kind: 'skip', label: explanation.heading, note: explanation.lead + ' ' + explanation.description,
+        items: explanation.rules.map(rule => ({ parts: ruleParts(rule) })),
+      })
+    }
     const returnLabels = table.nodes[node.id]?.returnLabels
-    const branches: ChapterItem[] = (outgoing.get(node.id) ?? []).filter(({ to }) => !covered.has(to))
-      .map(({ to, variant }) => ({
-        parts: returnLabels ? [{ text: returnLabels[1] + ' · ' }, localLink(to)] : variant
-          ? [{ text: m.ui_chapter_variant_branch({}, locale) + ' · ' }, localLink(to)]
-          : [localLink(to)],
+    const branches: ChapterItem[] = (outgoing.get(node.id) ?? []).filter(to => !covered.has(to))
+      .map(to => ({
+        parts: returnLabels ? [{ text: returnLabels[1] + ' · ' }, localLink(to)] : [localLink(to)],
       }))
     // A reduced follow-up menu is a different VM instruction. Link its guide
     // card without asserting a jump back to the original Steam instruction.
@@ -270,7 +275,7 @@ function buildChapter(
     }
 
     const badgeLabels = { enter: m.ui_badge_enter_desc, exit: m.ui_badge_exit_desc, untrigger: m.ui_badge_untrigger_desc }
-    const routes = node.routeBadges.filter(badge => badge.key !== 'not-triggered')
+    const routes = node.routeBadges
     if (routes.length) {
       groups.push({
         label: m.ui_routes({}, locale),
@@ -319,8 +324,7 @@ function buildChapter(
       const groups = groupsFor(node)
       const rules = { require: m.ui_require, exclude: m.ui_exclude, case: m.ui_case, checklist: m.ui_checklist, outcome: m.ui_outcome }
       for (const rule of node.formulaRules ?? c?.rules ?? []) {
-        const parts = commentParts(rule.segments)
-        if (rule.date) parts.unshift({ text: rule.date + ' · ' })
+        const parts = ruleParts(rule)
         const last = groups.at(-1)
         if (last?.kind === rule.kind) last.items.push({ parts })
         else groups.push({ kind: rule.kind, label: rules[rule.kind]({}, locale), items: [{ parts }] })
