@@ -9,7 +9,9 @@ Overview of the active components in `clannad-visual-guidebook`. For coding conv
 | `web/` | Interactive React/Vite/Cloudflare Workers web application (ZH / EN / JA) and browser save importer. |
 | `data/` | Canonical guidebook graph data (`sections/`, `menus.json`, locale strings, `manifest.json`) and read-only provenance records (`data/provenance/`). |
 | `formal/` | Lean 4.16.0 compiler, game VM semantics, kernel proofs, and guidebook verifier. |
-| `scripts/` | Data validation, Steam wording alignment, browser/HTTP/chart/save checks. |
+| `scripts/` | Data validation, Steam wording alignment, chart geometry checks, and Node tests including save parsing in `scripts/save.test.ts`. |
+| `e2e/` | Playwright Test specs, fixtures, and page objects for HTTP responses, reader interactions, offline access, save imports, and rendered chart layouts. |
+| `playwright.config.ts` | Configures the HTTP, browser, save, and chart projects and their shared local Workers preview. |
 | `tools/` | Offline Python exploration scripts (`quotient_explorer.py`, `symbolic_reachability.py`) and the headless CLANNAD walkthrough runner under `tools/siglus/` (cross-platform native runner + Windows x86 original-engine harness). |
 | `guidebook/` | Read-only archive of the original 2008 static HTML guidebook. |
 | `docs/` | Durable reference documentation (`architecture.md`, `save-reading.md`, `steam-script-audit.md`) and read-only historical archive (`docs/archive/`). |

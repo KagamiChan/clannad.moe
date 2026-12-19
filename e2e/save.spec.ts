@@ -670,6 +670,7 @@ test('global import changes planner eligibility without reloading', async ({ pag
 
 test('reset cancels pending imports and blank saves do not report updates', async ({ page, guide, companion }) => {
   await guide.gotoChapter('en', 'after-story')
+  await companion.seedProgress(['apr26_0010', '光玉 1'])
   await companion.open('progress')
   const readyG = new Array<number>(120).fill(0)
   readyG[0] = 10
@@ -691,16 +692,17 @@ test('reset cancels pending imports and blank saves do not report updates', asyn
     buffer: Buffer.from(syntheticGlobal(readyG)),
   })
   await page.waitForFunction(() => Boolean(window.releaseSaveRead))
+  await expect(companion.orbInput()).toHaveValue('1')
   await page.getByRole('button', { name: 'Reset progress' }).click()
   await page.getByRole('button', { name: 'Confirm reset' }).click()
   await expect(companion.orbInput()).toHaveValue('0')
+  await expect.poll(() => companion.readProgress()).toEqual([])
   await page.evaluate(() => window.releaseSaveRead())
+  await expect(companion.orbInput()).toHaveValue('0')
   expect(await companion.readProgress(), 'reset invalidates pending file reads').toEqual([])
   await expect(page.locator('.save-result')).toHaveCount(0)
 
   // Blank global.sav onto empty progress does not falsely report updated route clears.
-  await companion.seedProgress([])
-  await companion.open('progress')
   await companion.uploadSaves({
     name: 'blank.sav',
     mimeType: 'application/octet-stream',

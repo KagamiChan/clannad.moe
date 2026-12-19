@@ -8,6 +8,7 @@ Requires Node `^22.18.0` or `>=24.0.0` and pnpm 12 (pinned in `package.json`).
 
 ```sh
 pnpm install --frozen-lockfile
+pnpm exec playwright install chromium
 pnpm dev                # development server
 pnpm build              # production build
 pnpm check              # validate data, chart geometry, typecheck, lint and build
