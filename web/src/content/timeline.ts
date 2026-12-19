@@ -1,5 +1,7 @@
 import { companions, editions } from './editions'
 
+export const timelineFilters = ['all', 'games', 'anime', 'audio', 'print'] as const
+
 export type TimelineCategory = 'pc' | 'console' | 'mobile' | 'anime' | 'update' | 'audio' | 'print'
 
 export type TimelineMilestone = {

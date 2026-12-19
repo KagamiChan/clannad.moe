@@ -782,3 +782,24 @@ async function checkMinimap(page: Page, touch: boolean) {
       .toBeGreaterThan(1)
   }
 }
+
+for (const [width, height] of [[1440, 900], [390, 844]]) {
+  test(`Escape keeps the next pointer target stationary at ${width}px`, async ({ page, guide }) => {
+    await page.setViewportSize({ width, height })
+    await guide.gotoChapter('en', 'fujibayashi')
+    await page.evaluate(() => document.fonts.ready)
+    const next = guide.chartCard('fujibayashi_0040').locator('.node-main')
+    await guide.openNode('fujibayashi_0030')
+    await expect(guide.drawer).toBeFocused()
+    await page.mouse.move(0, 0)
+    const top = (await next.boundingBox())!.y
+    await page.keyboard.press('Escape')
+    await expect(guide.drawer).not.toBeAttached()
+    const box = (await next.boundingBox())!
+    expect(box.y).toBe(top)
+    // The bottom sheet can pan the neighboring card partly beyond the right edge.
+    await page.mouse.click((box.x + Math.min(width, box.x + box.width)) / 2, box.y + box.height / 2)
+    await expect(guide.drawer).toBeVisible()
+    await expect(guide.chartCard('fujibayashi_0040')).toHaveClass(/focused/)
+  })
+}

@@ -231,3 +231,25 @@ test('aggregate achievement search opens My Progress without jumping to a card',
   await expect(page.getByRole('tab', { name: 'My Progress' })).toHaveAttribute('aria-selected', 'true')
   await expect(page).toHaveURL(url)
 })
+
+for (const [lang, alias, title] of [
+  ['zh', '小游戏', '光荣的古河烘焙师！'],
+  ['en', 'minigame', 'The glorious Furukawa Bakers!'],
+  ['ja', 'ミニゲーム', '栄光の古河ベイカーズ！'],
+]) {
+  test(`public minigame alias and protected Steam title in ${lang}`, async ({ page, guide, search }) => {
+    await guide.gotoChapter(lang, 'intro')
+    await search.open()
+    await search.query(title)
+    await expect(search.results.locator('.empty')).toBeVisible()
+    await search.query(alias)
+    await search.options.first().click()
+    await expect(page).toHaveURL('/' + lang + '/guide/gunfight?node=gunfight_0760')
+    await guide.closeDrawer()
+    await guide.shield.click()
+    await search.open()
+    await search.query(title)
+    await search.options.first().click()
+    await expect(page).toHaveURL('/' + lang + '/guide/gunfight?node=gunfight_0760')
+  })
+}

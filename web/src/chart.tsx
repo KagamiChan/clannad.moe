@@ -1,7 +1,7 @@
 import { activeSavePointForMenu, type ActiveSavePoints } from './save-points'
 import type { CardKind } from './node-schema'
 import { displayKinds } from './presentation'
-import { useCallback, useId, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffectEvent, useId, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { useMediaQuery } from './use-media-query'
 import { ChartEdges } from './chart-edges'
 import { ChartMinimap } from './chart-minimap'
@@ -97,14 +97,15 @@ const CANVAS_TOP = 18
 function openingFrame({ layers, nodes, edges }: ReturnType<typeof computeLayout>, kinds: ReadonlyMap<string, CardKind>) {
   const entry = nodes[layers[0].ids[0]]
   const fork = layers.find(layer => layer.ids.length > 1)
-  const menu = Object.values(nodes).filter(node => kinds.get(node.id) === 'selection')
-    .sort((a, b) => a.y - b.y || a.x - b.x)[0]
-  const choices = menu ? [menu, ...edges.filter(edge => edge.from === menu.id).map(edge => nodes[edge.to])] : [entry]
-  const cards = [entry, ...(fork?.ids ?? []).map(id => nodes[id]), ...choices]
+  const menus = Object.values(nodes).filter(node => kinds.get(node.id) === 'selection')
+  const firstRow = Math.min(...menus.map(node => node.y))
+  const prompts = menus.filter(node => node.y === firstRow)
+  const options = edges.filter(edge => prompts.some(menu => menu.id === edge.from)).map(edge => nodes[edge.to])
+  const cards = [entry, ...(fork?.ids ?? []).map(id => nodes[id]), ...prompts, ...options]
   const left = Math.min(...cards.map(card => card.x))
   const right = Math.max(...cards.map(card => card.x + card.width))
-  const bottom = Math.max(...choices.map(card => card.y + card.height))
-  return { width: right - left, x: (left + right) / 2, y: (choices[0].y + bottom) / 2, bottom }
+  const bottom = Math.max(...cards.map(card => card.y + card.height))
+  return { width: right - left, x: (left + right) / 2, bottom }
 }
 
 function toChartLayout(
@@ -264,6 +265,7 @@ export function Chart({
   const wide = useMediaQuery('(min-width: 960px)')
   const mobile = useMediaQuery('(max-width: 760px)')
   const [paneWidth, setPaneWidth] = useState(0)
+  const [paneHeight, setPaneHeight] = useState(0)
   const mobilePaneWidth = mobile && !embedded ? paneWidth : 0
   const layout = useMemo(() => {
     try {
@@ -297,9 +299,11 @@ export function Chart({
     return readingOrder.filter(id => cards.has(id)).map(id => ({ id, label: cards.get(id)! }))
   }, [data, readingOrder, textOf])
   const firstNode = readingOrder[0]
-  // Only scale when even the narrowest cards cannot fit the opening row.
+  // Reserve space for the floating zoom controls below the first choices.
   const initialZoom = layout && mobile && paneWidth && autoFit && zoom === 1
-    ? Math.min(1, (paneWidth - 24) / layout.opening.width) : zoom
+    ? Math.min(1, (paneWidth - 24) / layout.opening.width,
+      Math.max(0.25, (paneHeight - CANVAS_TOP - 64) / layout.opening.bottom))
+    : zoom
   const effectiveZoom = embedded ? 1 : (fitZoom ?? initialZoom)
   const initialNode = layout?.nodes[focus] ? focus : firstNode
   const [activeNodeId, setActiveNodeId] = useState(initialNode)
@@ -316,8 +320,13 @@ export function Chart({
     pendingFocus.current = null
   }
 
+  // History state can change before the closing drawer releases its node.
+  // Read the mode with each focus request, without treating it as another jump.
+  const focusMode = useEffectEvent(() => mode)
+
   // A closing sheet restores focus before the chart reflows to its new width.
   useLayoutEffect(() => {
+    const mode = focusMode()
     const locate = locateSeq !== lastLocate.current
     lastLocate.current = locateSeq
     const initial = !mounted.current
@@ -330,7 +339,7 @@ export function Chart({
       smooth: Boolean(focus) && !initial && (locate || mode === 'jump') && !matchMedia('(prefers-reduced-motion: reduce)').matches,
       select: !locate && !initial && (!focus || mode === 'select'),
     } : null
-  }, [focus, focusSeq, locateSeq, mode, lang, firstNode])
+  }, [focus, focusSeq, locateSeq, lang, firstNode])
 
   const visibleHeight = useCallback((element: HTMLElement) => {
     if (!bottomSheet) return element.clientHeight
@@ -383,9 +392,7 @@ export function Chart({
       // Wide chapters can start several columns away from the origin.
       const left = wide && !anchor && !request?.locate && effectiveZoom === 1 && node &&
         origin.x + node.x + node.width + CANVAS_LEFT <= width ? 0 : Math.max(0, centered)
-      // Preserve the top of the chapter when the choices clear the zoom controls.
-      const top = opening && opening.bottom * effectiveZoom + CANVAS_TOP <= height - 64
-        ? 0 : (opening?.y ?? y) * effectiveZoom + origin.y - height / 2
+      const top = opening ? 0 : y * effectiveZoom + origin.y - height / 2
       zoomAnchor.current = null
       const margin = focus ? 0 : 12
       if (request?.select && node &&
@@ -402,7 +409,7 @@ export function Chart({
       cancelAnimationFrame(frame)
       observer.disconnect()
     }
-  }, [layout, effectiveZoom, embedded, focus, focusSeq, locateSeq, mode, lang, bottomSheet, visibleHeight, wide, mobile, autoFit, zoom])
+  }, [layout, effectiveZoom, embedded, focus, focusSeq, locateSeq, lang, bottomSheet, visibleHeight, wide, mobile, autoFit, zoom])
 
   useLayoutEffect(() => {
     if (embedded) return
@@ -411,6 +418,7 @@ export function Chart({
     const update = () => {
       if (!pendingFocus.current && !drag.current) releaseCameraGutters(element)
       setPaneWidth(element.clientWidth)
+      setPaneHeight(element.clientHeight)
       const origin = canvasOrigin(element)
       const left = (element.scrollLeft - origin.x) / effectiveZoom
       const top = (element.scrollTop - origin.y) / effectiveZoom

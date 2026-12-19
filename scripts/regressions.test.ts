@@ -378,7 +378,7 @@ test('drawer, cached reading and full Markdown agree on node facts in every loca
     assert.equal(sourceKind(node, live), node.kind === 'quit' ? 'ui_source_ending'
       : live ? 'ui_condition_source' : 'ui_source_event', node.id)
   }
-  const causes = schemas.skipCauses.parse(readGuideJson('skip-causes.json'))
+  const liveMenus = menuTable.bindings.filter(binding => binding.role === 'live-choice')
   const count = (text: string, token: string) => text.split(token).length - 1
   const repeated = /(\d{2})日の?\s*\[?4月\1日 · |April (\d+)\s*\[?April \2 · /i
   for (const key of searchLocales) {
@@ -432,7 +432,9 @@ test('drawer, cached reading and full Markdown agree on node facts in every loca
         const node = cards.get(id)!
         const raw = guide.nodeIndex.get(id)!.node
         const parent = cards.get(section.edges.find(edge => edge.to === id)?.from ?? '')
-        const fallback = node.skipBadge && parent && causes.formulaSources[parent.id]
+        const formula = parent?.conditionFormula
+        const context = node.skipBadge && formula?.kind === 'any' && formula.contextChoice
+        const fallback = context && liveMenus.find(menu => menu.choiceNodes.includes(context))?.parentId
         const skip = fallback ? { sectionId: guide.owners.get(fallback)!, nodeId: fallback } : undefined
         const expected = raw.choiceRef ?? raw.conditionRef ?? (parent?.kind === 'condition' ? parent.conditionRef : undefined) ?? skip
         const facts = nodeFacts(section, node, lang, skip)

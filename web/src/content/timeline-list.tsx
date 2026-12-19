@@ -1,11 +1,11 @@
-import { useState } from 'react'
+import { createContext, useContext, useState } from 'react'
 import { ExternalLink } from 'lucide-react'
 import { Badge, type BadgeProps } from '../components/ui/badge'
 import { Card } from '../components/ui/card'
 import { ToggleGroup, ToggleGroupItem } from '../components/ui/toggle-group'
 import { EditorialHeader } from './editorial-header'
 import { m, type Lang } from '../i18n'
-import { timeline, type TimelineCategory, type TimelineId } from './timeline'
+import { timelineFilters as filters, timeline, type TimelineCategory, type TimelineId } from './timeline'
 
 const categoryBadges: Record<TimelineCategory, BadgeProps['variant']> = {
   audio: 'secondary',
@@ -23,7 +23,8 @@ type TimelineItemCopy = {
   sourceLabel?: string
 }
 
-const filters = ['all', 'games', 'anime', 'audio', 'print'] as const
+export type TimelineFilter = (typeof filters)[number]
+export const TimelineFilterContext = createContext<[TimelineFilter, (filter: TimelineFilter) => void] | null>(null)
 
 export function TimelineList({
   title,
@@ -48,7 +49,8 @@ export function TimelineList({
     print: m.ui_timeline_print({}, locale),
     update: m.ui_timeline_update({}, locale),
   }
-  const [filter, setFilter] = useState<(typeof filters)[number]>('all')
+  const localFilter = useState<TimelineFilter>('all')
+  const [filter, setFilter] = useContext(TimelineFilterContext) ?? localFilter
   const visible = timeline.filter(({ category }) => {
     const group = category === 'pc' || category === 'console' || category === 'mobile' || category === 'update' ? 'games' : category
     return filter === 'all' || filter === group
