@@ -23,56 +23,68 @@ const viewports: Array<{ name: string; width: number; height: number; touch: boo
   { name: 'mobile', width: 390, height: 844, touch: true },
 ]
 
+// With hints enabled every navigation also loads the planner and save-point data.
+const batchSize = saveHints ? 6 : 12
+
 for (const { name, width, height, touch } of viewports) {
   test.describe(name, () => {
     test.use({ viewport: { width, height }, hasTouch: touch, isMobile: touch, deviceScaleFactor: 1 })
+    test.slow()
     for (const lang of ['zh', 'en', 'ja']) {
-      test(lang + ' chapter layouts', async ({ guide, page }) => {
-        test.slow()
-        async function inspect(sections: string[], hints: boolean) {
-          if (hints) await page.addInitScript(() => localStorage.setItem('clannad:saveHints', 'true'))
-          for (const section of sections) {
-            await test.step(section + (hints ? ' + save hints' : ''), async () => {
-              await guide.gotoChapter(lang, section)
-              await expect(page.locator('.chart-shell[data-engine="custom"] .node').first()).toBeAttached()
-              if (hints) {
-                await expect(page.locator('.nav [data-save-count]').first()).toBeAttached()
-                const count = await page.locator('.nav [aria-current=page] [data-save-count]').first()
-                  .evaluateAll(markers => Number(markers[0]?.getAttribute('data-save-count') ?? 0))
-                await expect(page.locator('.node-actions .save-point-pill')).toHaveCount(count)
-              }
-              await page.evaluate(async () => {
-                await document.fonts.ready
-                await new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve())))
-              })
-              await guide.openChapterReading()
-              await expect(guide.reading.locator('li[id]').first()).toBeAttached()
-              await expect.poll(() => inspectChart(page, !touch, section)).toEqual([])
-              if (!touch && !hints) await checkSkipBadges(guide, lang)
-            })
-          }
-        }
-        await inspect(sections, saveHints)
-        if (!saveHints) {
+      for (let start = 0; start < sections.length; start += batchSize) {
+        const batch = sections.slice(start, start + batchSize)
+        const range = `${start + 1}–${start + batch.length}`
+        test(`${lang} chapter layouts ${range}`, async ({ guide }) => {
+          await inspectChapters(guide, lang, batch, saveHints, !touch)
+        })
+        if (saveHints) continue
+        test(`${lang} save-point chapter layouts ${range}`, async ({ guide, page }) => {
+          await guide.gotoChapter(lang, 'intro')
           await guide.toggleSaveHints()
           const markers = page.locator('.nav a:has([data-save-count])')
           await expect(markers.first()).toBeAttached()
           const marked = await markers.evaluateAll(links => links.map(link => (link as HTMLAnchorElement).pathname.split('/guide/')[1]))
-          await inspect([...new Set(marked)], true)
-        }
-        await page.keyboard.press('Escape')
-        await expect(guide.reading).toHaveJSProperty('open', false)
-        // Hit-test the opening card in each viewport and locale at its rendered coordinates.
-        const entry = page.locator('.node:has(.node-main[tabindex="0"])')
-        // Mobile frames the opening fork, which can leave the chapter entry above the viewport.
-        await entry.scrollIntoViewIfNeeded()
-        const box = (await entry.locator('.node-main').boundingBox())!
-        await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2)
-        await expect(entry).toHaveClass(/focused/)
-        await expect(guide.drawer).toBeVisible()
-      })
+          await inspectChapters(guide, lang, batch.filter(id => marked.includes(id)), true, !touch)
+        })
+      }
     }
   })
+}
+
+async function inspectChapters(guide: GuidePage, lang: string, chapters: string[], hints: boolean, desktop: boolean) {
+  const { page } = guide
+  if (hints) await page.addInitScript(() => localStorage.setItem('clannad:saveHints', 'true'))
+  for (const section of chapters) {
+    await test.step(section + (hints ? ' + save hints' : ''), async () => {
+      await guide.gotoChapter(lang, section)
+      await expect(page.locator('.chart-shell[data-engine="custom"] .node').first()).toBeAttached()
+      if (hints) {
+        await expect(page.locator('.nav [data-save-count]').first()).toBeAttached()
+        const count = await page.locator('.nav [aria-current=page] [data-save-count]').first()
+          .evaluateAll(markers => Number(markers[0]?.getAttribute('data-save-count') ?? 0))
+        await expect(page.locator('.node-actions .save-point-pill')).toHaveCount(count)
+      }
+      await page.evaluate(async () => {
+        await document.fonts.ready
+        await new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve())))
+      })
+      await guide.openChapterReading()
+      await expect(guide.reading.locator('li[id]').first()).toBeAttached()
+      await expect.poll(() => inspectChart(page, desktop, section)).toEqual([])
+      if (desktop && !hints) await checkSkipBadges(guide, lang)
+    })
+  }
+
+  await page.keyboard.press('Escape')
+  await expect(guide.reading).toHaveJSProperty('open', false)
+  // Hit-test the opening card in each viewport and locale at its rendered coordinates.
+  const entry = page.locator('.node:has(.node-main[tabindex="0"])')
+  // Mobile frames the opening fork, which can leave the chapter entry above the viewport.
+  await entry.scrollIntoViewIfNeeded()
+  const box = (await entry.locator('.node-main').boundingBox())!
+  await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2)
+  await expect(entry).toHaveClass(/focused/)
+  await expect(guide.drawer).toBeVisible()
 }
 
 // Reading headings are checked against the stored graph and Markdown by
