@@ -926,7 +926,7 @@ function HistoryQuestions({ model, planner, questions, showReplay }: PlanDetails
       }, showReplay)
       return trial.status !== 'unavailable' && trial.missing.every(g => g.kind === 'history')
     }
-    const skip = pathPlanner.canSkipHistory(gate, history.start, progress)
+    const skip = pathPlanner.canSkipHistory(gate, history.start, progress, history)
     const required = !(options ?? [key]).some(id => !accepts.includes(id) && possible(id)) &&
       (!skip || accepts.includes(null) || !possible(null))
     const needed = accepts.map((id) =>

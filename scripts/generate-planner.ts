@@ -1,3 +1,4 @@
+import { flagBit, forward, guard, initialState, updates, type State, type Value } from '../web/src/planner-transition.ts'
 import { replayProgress } from '../web/src/save-points.ts'
 import { createPathPlanner } from '../web/src/path-planner.ts'
 import { readFileSync } from 'node:fs'
@@ -426,10 +427,9 @@ export function generateGraph(root = dataRoot) {
         edges.unshift(edge)
       }
       const out: PlannerNode = { id: node.id, section: sectionOf.get(node.id)!, edges }
+      if (node.id === 'after_story_1540') for (const edge of edges) edge.prior = true
       // Direct scene requests do not add endings to the public catalog.
       if (dayReturns.has(node.id) || node.id === 'apr14_0080') out.sideTarget = true
-      // Heartbeat's retries and forced escape have no outside effects.
-      if (node.id === 'apr20_0350') out.sideExit = 'apr20_0800'
       if (node.dateRole && node.dateRole !== 'exit') out.date = true
       if (node.visibility === 'hidden') out.hidden = true
       if (retry || (choices.has(node.id) && successors.some(to => searchReturns.has(to)))) out.seen = true
@@ -642,7 +642,6 @@ function deriveSavePoints(graph: PlannerGraph) {
 // has one branch per answer plus the unset branch. Sharing equal suffixes
 // keeps independent menus from multiplying the number of runs.
 export function historySets(graph: PlannerGraph) {
-  type Value = string | null
   const domains = new Map<string, Value[]>()
   for (const node of graph.nodes) {
     if (node.menu && graph.questions[node.id]) domains.set(node.id, [null, ...graph.questions[node.id]])
@@ -650,6 +649,14 @@ export function historySets(graph: PlannerGraph) {
   }
   for (const flag of Object.keys(graph.clears)) domains.set(plannerClearKey(Number(flag)), [null, 'yes'])
   domains.set('orbs', Array.from({ length: MAX_ORBS + 1 }, (_, n) => String(n)))
+  function register(g: Gate) {
+    if (g.kind === 'progress' && g.requirement.kind === 'event') domains.set(g.requirement.key, [null, 'yes'])
+  }
+  for (const node of graph.nodes) {
+    node.gates?.forEach(register)
+    for (const edge of node.edges) edge.gates?.forEach(register)
+  }
+  for (const target of graph.targets) target.routes?.flat().forEach(register)
   const rank = new Map([...domains.keys()].reverse().map((key, i) => [key, i]))
   const table: { key: string; children: number[] }[] = []
   const ids = new Map<string, number>()
@@ -695,12 +702,8 @@ export function historySets(graph: PlannerGraph) {
   const nodes = new Map(graph.nodes.map(n => [n.id, n]))
   const picked = (id: string) => equals(...nodes.get(id)!.pick!)
   function gate(g: Gate) {
-    if (g.kind === 'history') return branch(g.key, domains.get(g.key)!.map(v => Number(g.accepts.includes(v))))
-    if (g.kind === 'clear') return equals(plannerClearKey(g.flag), g.matches ? 'yes' : null)
-    const r = g.requirement
-    if (r.kind === 'event') throw Error('Unexpected event guard ' + r.key)
-    return branch('orbs', domains.get('orbs')!.map((_, n) =>
-      Number(('minimum' in r ? n >= r.minimum : 'maximum' in r ? n <= r.maximum : n === r.exact) === g.matches)))
+    const { key, accepts } = guard(g)
+    return branch(key, domains.get(key)!.map(v => Number(accepts.includes(v))))
   }
   const compiled = new Map<Gate[], number>()
   function guards(gates?: Gate[]) {
@@ -709,17 +712,17 @@ export function historySets(graph: PlannerGraph) {
     return compiled.get(gates)!
   }
   // Substitute the value written by a node into its continuation.
-  function before(id: number, key: string, value: Value, shift = 0): number {
+  function before(id: number, key: string, value: Value, counts?: number[]): number {
     if (id < 2) return id
     const node = table[id - 2]
     if (rank.get(node.key)! > rank.get(key)!) return id
-    if (node.key === key) return shift
-      ? branch(key, node.children.map((_, i) => node.children[Math.min(MAX_ORBS, i + shift)] ?? 0))
+    if (node.key === key) return counts
+      ? branch(key, node.children.map((_, i) => node.children[counts[i]]))
       : node.children[domains.get(key)!.indexOf(value)]
-    const signature = id + ':' + key + ':' + value + ':' + shift
+    const signature = id + ':' + key + ':' + value + ':' + counts
     const cached = memo.get(signature)
     if (cached !== undefined) return cached
-    const result = branch(node.key, node.children.map(c => before(c, key, value, shift)))
+    const result = branch(node.key, node.children.map(c => before(c, key, value, counts)))
     memo.set(signature, result)
     return result
   }
@@ -735,7 +738,7 @@ export function historySets(graph: PlannerGraph) {
     parents.get(edge.to)!.push({ from: n.id, edge, unset })
   }
   // Least fixed point: a retry succeeds only if some finite continuation wins.
-  function backward(end: string, condition: number, stop?: string) {
+  function backward(end: string, condition: number, stop?: string, fromRoot = false) {
     const wins = new Map<string, number>()
     const visited = new Set<string>()
     const order: string[] = []
@@ -749,11 +752,12 @@ export function historySets(graph: PlannerGraph) {
     const queue = new Set(order.reverse())
     function add(id: string, value: number) {
       const node = nodes.get(id)!
-      if (node.pick) value = before(value, ...node.pick)
-      if (node.seen) value = before(value, id, id)
-      if (node.award && id !== end) {
-        value = before(value, plannerClearKey(node.award.flag), 'yes')
-        if (node.award.orbs) value = before(value, 'orbs', null, node.award.orbs)
+      for (const op of [...updates(node)].reverse()) {
+        value = before(value, op.key, op.value)
+        if (op.kind === 'award') {
+          const fresh = before(value, 'orbs', null, op.counts)
+          if (fresh !== value) value = or(and(equals(op.key, null), fresh), and(equals(op.key, 'yes'), value))
+        }
       }
       const old = wins.get(id) ?? 0
       const next = or(old, and(guards(node.gates), value))
@@ -768,66 +772,67 @@ export function historySets(graph: PlannerGraph) {
       for (const { from, edge, unset } of parents.get(id) ?? []) {
         if (from === end) continue
         let value = and(guards(edge.gates), wins.get(id)!)
-        for (const key of unset) value = before(value, key, null)
+        if (fromRoot) for (const key of unset) value = before(value, key, null)
         add(from, value)
       }
     }
     return wins
   }
-  function matches(set: number, progress: string[], current: Record<string, Value> = {}) {
+  function contains(set: number, read: (key: string) => Value) {
     while (set >= 2) {
       const { key, children } = table[set - 2]
-      const value = key === 'orbs' ? String(countOrbs(progress)) : progress.includes(key) ? 'yes' : current[key] ?? null
-      set = children[domains.get(key)!.indexOf(value)]
+      set = children[domains.get(key)!.indexOf(read(key))]
     }
     return set === 1
+  }
+  function matches(set: number, progress: string[], current: Record<string, Value> = {}) {
+    return contains(set, key => key === 'orbs' ? String(countOrbs(progress)) : progress.includes(key) ? 'yes' : current[key] ?? null)
   }
   const reach = new Map<string, number>()
   function analyze(menu: string, choice: string, target: string, progress: string[], school: Record<string, Value> = {}) {
     const root = planner.sectionOf(menu) === 'after-story' ? graph.roots.after : graph.roots.school
     const routes = graph.targets.find(t => t.id === target)!.routes
-    const wins = backward(target, routes?.map(guards).reduce(or, 0) ?? 1, menu)
+    const wins = backward(target, routes?.map(guards).reduce(or, 0) ?? 1, menu, true)
     const visible = nodes.get(menu)!.edges.filter(e => e.to === choice && !e.unresolved)
       .map(e => guards(e.gates)).reduce(or, 0)
     const success = and(wins.get(choice) ?? 0, visible)
     function possible(condition: number) {
       const key = menu + ':' + condition
-      if (!reach.has(key)) reach.set(key, backward(menu, condition).get(root) ?? 0)
+      if (!reach.has(key)) reach.set(key, backward(menu, condition, undefined, true).get(root) ?? 0)
       return matches(reach.get(key)!, progress, school)
     }
     function witness(condition: number) {
-      const prefix = backward(menu, condition)
-      const current: Record<string, Value> = { ...school }
+      const prefix = backward(menu, condition, undefined, true)
       if (!matches(prefix.get(root) ?? 0, progress, school)) return []
+      const events = new Set(progress)
+      const clears = Object.keys(graph.clears).reduce((bits, flag) =>
+        events.has(plannerClearKey(+flag)) ? bits | flagBit(+flag) : bits, 0n)
+      const { enter, leave } = forward(events, (g, state) => (g.school ? state.school : state.current)[g.key] ?? null)
       const choices: string[] = []
       const visited = new Set<string>()
-      function walk(at: string, state: string[]): boolean {
-        if (at === menu) return true
+      function walk(at: string, previous: State): State | undefined {
         const n = nodes.get(at)!
-        const key = JSON.stringify([at, current, state])
-        if (visited.has(key)) return false
+        const state = enter(n, previous, [], 'strict')
+        if (!state) return
+        if (at === menu) return state
+        const key = JSON.stringify([at, state.current, String(state.clears), state.orbs])
+        if (visited.has(key)) return
         visited.add(key)
-        const old = n.pick && current[n.pick[0]]
-        if (n.pick) {
-          current[n.pick[0]] = n.pick[1]
-          choices.push(n.pick[1])
-        }
-        const seen = current[at]
-        if (n.seen) current[at] = at
-        if (n.award) state = setOrbCount([...state, plannerClearKey(n.award.flag)], countOrbs(state) + n.award.orbs)
+        if (n.pick) choices.push(n.pick[1])
         for (const e of n.edges) {
-          if (!e.unresolved && matches(and(guards(e.gates), prefix.get(e.to) ?? 0), state, current) && walk(e.to, state)) return true
+          if (e.unresolved || !leave(e, state, [], 'strict')) continue
+          if (contains(prefix.get(e.to) ?? 0, key => key === 'orbs' ? String(state.orbs) : key.startsWith('clear:')
+            ? state.clears & flagBit(Number(key.slice(6))) ? 'yes' : null
+            : events.has(key) ? 'yes' : state.current[key] ?? school[key] ?? null)) {
+            const result = walk(e.to, state)
+            if (result) return result
+          }
         }
-        if (n.pick) {
-          choices.pop()
-          if (old) current[n.pick[0]] = old
-          else delete current[n.pick[0]]
-        }
-        if (n.seen && !seen) delete current[at]
-        return false
+        if (n.pick) choices.pop()
       }
-      if (!walk(root, progress)) throw Error('No witness at ' + menu)
-      return choices.filter(c => current[nodes.get(c)!.pick![0]] === c)
+      const result = walk(root, initialState(countOrbs(progress), clears, {}, school))
+      if (!result) throw Error('No witness at ' + menu)
+      return choices.filter(c => result.current[nodes.get(c)!.pick![0]] === c)
     }
     return { success, possible, witness }
   }
@@ -846,7 +851,7 @@ export function historySets(graph: PlannerGraph) {
   function reachable(end: string, condition: number): boolean {
     const after = planner.sectionOf(end) === 'after-story'
     const root = after ? graph.roots.after : graph.roots.school
-    let set = backward(end, condition).get(root) ?? 0
+    let set = backward(end, condition, undefined, true).get(root) ?? 0
     for (const key of keys) {
       if (nodes.has(key) && (planner.sectionOf(key) === 'after-story') === after) set = before(set, key, null)
     }

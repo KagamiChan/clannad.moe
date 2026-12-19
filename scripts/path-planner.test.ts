@@ -1,3 +1,5 @@
+import { rankChoices } from '../web/src/planner-ranking.ts'
+import { allCounts, initialState, forward, type History } from '../web/src/planner-transition.ts'
 import { getSteamAchievement } from '../web/src/steam-achievements.ts'
 import { activeSavePoints, activeSavePointsBySection, alternativeRecoveryForStep } from '../web/src/save-points.ts'
 import { maskNodeTitle } from '../web/src/ending-meta.ts'
@@ -7,7 +9,7 @@ import { test } from 'node:test'
 import { generatePlanner, historySets } from './generate-planner.ts'
 import { syntheticGlobal, syntheticSlot } from './save-fixture.ts'
 import { createPathPlanner, isKeyChoice, type RunHistory } from '../web/src/path-planner.ts'
-import type { Gate, PersistentGate } from '../web/src/planner-types.ts'
+import type { Gate, PersistentGate, PlannerNode, PlannerGraph } from '../web/src/planner-types.ts'
 import type { NeutralSection } from '../web/src/types.ts'
 import {
   AFTER_STORY_CLEAR_FLAGS, MAX_ORBS, PLANNER_CLEAR_FLAGS, applySaveImport, describeSave,
@@ -120,8 +122,11 @@ test('the 64-hit save needs one prior Yukine encounter, even before entering Tom
   const combo = (current: RunHistory['current']) => saveHints({ current }).get('apr21_0080')!
     .arms.flatMap(a => a.destinations).find(d => d.id === 'tomoyo_0520')
   assert.ok(combo({})!.outcome.includes('apr18_0010 apr18_0560 / apr19_0010 apr19_0260'))
-  assert.ok(combo({ apr18_0550: null })!.outcome.includes('apr19_0010 apr19_0260'))
-  for (const current of [{ apr18_0550: 'apr18_0560', apr19_0230: null }, { apr18_0550: null, apr19_0230: 'apr19_0260' }]) {
+  // Reaching this save and setting the later bonus are incompatible
+  // with a confirmed absence at the first menu.
+  assert.equal(combo({ apr18_0550: null }), undefined)
+  assert.equal(combo({ apr18_0550: null, apr19_0230: 'apr19_0260' }), undefined)
+  for (const current of [{ apr18_0550: 'apr18_0560', apr19_0230: null }, { apr19_0230: 'apr19_0260' }] as History[]) {
     assert.doesNotMatch(JSON.stringify(combo(current)!.prior), /apr18_0560|apr19_0260/)
   }
   assert.equal(combo({ apr18_0550: null, apr19_0230: null }), undefined)
@@ -157,16 +162,22 @@ test('cross-route saves retain dated entry choices and separate event requiremen
 })
 
 test('resume history can bypass the lunch scene while preserving the Kotomi result', () => {
-  const start = 'apr18_0790'
+  const start = 'apr18_0810'
+  // The result card itself is reachable only after lunch. Its exit is
+  // the first real join with the bypass.
+  const lunch: Gate = { kind: 'history', key: 'apr18_0520', accepts: [null] }
+  assert.equal(planner.canSkipHistory(lunch, 'apr18_0790', []), false)
+  assert.equal(planner.plan('kotomi_0950', [], { start: 'apr18_0790', current: { apr18_0520: null } }).status, 'unavailable')
+  assert.equal(planner.canSkipHistory(lunch, start, []), true)
   const target = 'kotomi_0950'
   const questions = planner.plan(target, [], { start }).missing
-  for (const [key, expected] of [['apr18_0520', true], ['apr15_0290', false]] as const) {
+  for (const [key, expected] of [['apr18_0550', true], ['apr15_0290', false]] as const) {
     const gate = questions.find(g => g.kind === 'history' && g.key === key)
     assert.ok(gate?.kind === 'history')
     assert.equal(planner.canSkipHistory(gate, start, []), expected)
   }
   const current = {
-    apr15_0290: 'apr15_0310', apr16_0410: 'apr16_0430', apr17_0260: 'apr17_0270',
+    apr15_0290: 'apr15_0300', apr17_0540: 'apr17_0550', apr16_0410: null, apr17_0260: 'apr17_0270',
     apr18_0460: 'apr18_0470', apr18_0520: null, apr18_0550: null, apr18_0670: 'apr18_0680',
   }
   const plan = planner.plan(target, [], { start, current })
@@ -174,7 +185,7 @@ test('resume history can bypass the lunch scene while preserving the Kotomi resu
   assert.deepEqual(plan.missing, [])
   const encounter = planner.plan(target, [], { start, current: { apr18_0520: null } }).missing
     .find(g => g.kind === 'history' && g.key === 'apr18_0460')
-  assert.ok(encounter?.kind === 'history' && !planner.canSkipHistory(encounter, start, []))
+  assert.ok(encounter?.kind === 'history' && planner.canSkipHistory(encounter, start, []))
 })
 
 test('a shared exit alone cannot bypass an unrelated history requirement', () => {
@@ -214,7 +225,7 @@ test('a skipped menu can be reported even when it rules out the requested ending
 
 test('rewind keeps the last viable prefix and identifies the dated failed choice', () => {
   const cases: [string, string, RunHistory['current'], string, string][] = [
-    ['nagisa_1690', 'nagisa_1630', { nagisa_1010: 'nagisa_1020', nagisa_1130: 'nagisa_1140' }, 'nagisa_1150', 'nagisa_0280'],
+    ['nagisa_1690', 'nagisa_1630', { nagisa_1010: 'nagisa_1020', nagisa_1130: 'nagisa_1140' }, 'nagisa_1030', 'nagisa_0280'],
     ['kappei_0270', 'kappei_0180', { apr20_0210: 'apr20_0230' }, 'apr20_0220', 'apr20_0010'],
     ['kappei_0270', 'apr22_0600', { apr21_0180: 'apr21_0210' }, 'apr21_0200', 'apr21_0010'],
     ['kappei_0270', 'apr22_0600', { apr21_0180: 'apr21_0210', apr20_0210: 'apr20_0230' }, 'apr20_0220', 'apr20_0010'],
@@ -223,7 +234,7 @@ test('rewind keeps the last viable prefix and identifies the dated failed choice
     const history = { start, current }
     assert.equal(planner.plan(target, [], history).status, 'unavailable')
     const gate = planner.rewind(target, [], history)
-    assert.deepEqual(gate?.accepts, [expected])
+    assert.deepEqual(gate?.accepts, expected === 'nagisa_1030' ? [expected, null] : [expected])
     assert.equal(data.saveDates[expected], date)
     assert.equal(data.saveDates[gate!.key], date)
   }
@@ -265,7 +276,8 @@ test('in-route saves distinguish earlier requirements and later critical choices
   assert.ok(hair.arms.every(a => a.destinations.every(d => d.followUp)))
   const pass = hints.get('nagisa_1630')!.arms.find(a => a.choice === 'nagisa_1640')!
   assert.ok(pass.destinations.every(d => d.prior.some(item => item.includes('nagisa_0280 nagisa_1150'))))
-  assert.ok(saveHints({ current: { nagisa_1130: 'nagisa_1140' } }).has('nagisa_1630'))
+  assert.ok(saveHints({ current: { nagisa_1130: 'nagisa_1150' } }).has('nagisa_1630'))
+  assert.ok(!saveHints({ current: { nagisa_1130: 'nagisa_1140' } }).has('nagisa_1630'))
   assert.ok(!saveHints({ current: { nagisa_1130: 'nagisa_1140', apr23_1100: 'apr23_1120' } }).has('nagisa_1630'))
   const night = 'fuuko_1450'
   for (const arm of hints.get(night)!.arms) {
@@ -301,6 +313,21 @@ test('the full-orb fork offers only replay endings with either shield setting', 
     assert.match(point.arms[1].destinations[0].label, shield ? /隐藏结局/ : /汐/)
   }
 })
+
+// Exercise local script truth tables, including counterfactual inputs
+// that the complete game cannot produce. Supply an explicit fixture prefix
+// that writes each input before entering the real script fragment.
+function fragment(target: string, start: string, current: History = {}) {
+  const inputs = Object.entries(current).filter(([, value]) => value !== null)
+  const prefix: PlannerNode[] = inputs.map(([key, value], i) => ({
+    id: 'input' + i, section: 0, pick: [key, value!],
+    edges: [{ to: i + 1 < inputs.length ? 'input' + (i + 1) : start }],
+  }))
+  const root = { id: 'fixture', section: 0, edges: [{ to: prefix[0]?.id ?? start }] }
+  return createPathPlanner({ ...data, roots: { ...data.roots, school: root.id },
+    nodes: [root, ...prefix, ...data.nodes], targets: [{ id: target, kind: 'ending' }],
+  }).plan(target, [], { start, current })
+}
 
 function withTarget(id: string) {
   return createPathPlanner({ ...data, targets: [{ id, kind: 'ending' }] })
@@ -463,7 +490,8 @@ test('prior clears and the first-run assumption stay separate from dated automat
     assert.equal(player.plan(id, []).status, 'blocked')
     assert.ok(player.plan(id, [plannerClearKey(20)]).path.includes('apr14_0060'))
   }
-  assert.equal(planner.plan('apr14_0080', [], { start: 'apr14_0060' }).status, 'reachable')
+  assert.equal(planner.plan('apr14_0080', [], { start: 'apr14_0060' }).status, 'unavailable')
+  assert.equal(planner.plan('apr14_0080', ['clear:20'], { start: 'apr14_0060' }).status, 'reachable')
   assert.equal(withTarget('apr14_0070').plan('apr14_0070', [plannerClearKey(20)]).status, 'blocked')
   for (const value of [0, 1, 7, 8]) {
     const flags = Array(120).fill(0)
@@ -482,7 +510,8 @@ test('Kotomi lunch can bypass the F9 write after Help only with the right earlie
     apr15_0020: 'apr15_0040', apr15_0050: 'apr15_0060', apr15_0140: 'apr15_0160',
     apr15_0260: 'apr15_0270', apr15_0290: 'apr15_0310', apr16_0080: 'apr16_0090', apr16_0200: 'apr16_0210',
   }
-  const plan = planner.plan('tomoyo_0940', [], { start: 'apr16_0420', current })
+  assert.equal(planner.plan('tomoyo_0940', [], { start: 'apr16_0420', current }).status, 'unavailable')
+  const plan = fragment('tomoyo_0940', 'apr16_0420', current)
   for (const id of ['apr18_0530', 'apr20_0130', 'apr21_0040', 'tomoyo_0940']) assert.ok(plan.path.includes(id), id)
   assert.equal(planner.plan('misae_0140', [], { start: 'apr16_0420' }).status, 'unavailable')
 })
@@ -537,9 +566,8 @@ test('Misae distinguishes optional encounters from unavoidable choices without t
     ['apr21_0590', 'apr21_0640', 'apr21_0610'],
   ]) {
     const onPath = plan.path.includes(menu)
-    const encounter = onPath ? plan : planner.plan('misae_0140', [], {
-      start: menu, current: { ...current, apr18_0330: null, apr18_0520: 'apr18_0530', apr19_0300: null },
-    })
+    const encounter = onPath ? plan : fragment('misae_0140', menu,
+      { ...current, apr18_0330: null, apr18_0520: 'apr18_0530', apr19_0300: null })
     const step = encounter.choices.find(step => step.menu === menu)
     assert.equal(step?.conditional, onPath, menu)
     assert.equal(step.choice, choice)
@@ -664,7 +692,9 @@ test('After Story checks every clear flag before its title entry and Akio needs 
 test('True End requires exactly 13 at the birth arc and offers a choice only on repeat', () => {
   const start = 'after_story_1620'
   const target = 'after_story_1740'
-  assert.equal(planner.plan(target, setOrbCount(unlocked, 12), { start }).status, 'blocked')
+  // A first award before the cut can raise twelve to thirteen.
+  assert.equal(planner.plan(target, setOrbCount(unlocked, 12), { start }).status, 'reachable')
+  assert.equal(planner.plan(target, setOrbCount([...unlocked, 'clear:7', 'clear:8', 'clear:11'], 12), { start }).status, 'blocked')
   const progress = setOrbCount(unlocked, 13)
   const first = planner.plan(target, progress, { start })
   assert.equal(first.status, 'reachable')
@@ -776,14 +806,14 @@ test('ranked panels retry at MAX and retry-only choices require another live ans
   const panel = forced.plan(target, [], { start: 'apr23_1030', current })
   assert.deepEqual(panel.path, ['apr23_1030', ...retry.path])
   for (const key of Object.keys(current)) {
-    assert.deepEqual(player.plan(target, [], { start, current: { ...current, [key]: null } }).path, [start, target])
+    assert.deepEqual(fragment(target, start, { ...current, [key]: null }).path, [start, target])
   }
   for (const [start, menu, target] of [
     ['kappei_0130', 'kappei_0120', 'kappei_0170'], ['apr24_0700', 'apr24_0690', 'apr24_0731'],
     ['apr25_0220', 'apr25_0210', 'apr25_0260'], ['fuuko_0410', 'fuuko_0190', 'fuuko_0220'],
     ['fuuko_0520', 'fuuko_0490', 'fuuko_0550'], ['fuuko_0700', 'fuuko_0660', 'fuuko_0730'],
   ]) {
-    const plan = withTarget(target).plan(target, [], { start, current })
+    const plan = fragment(target, start, current)
     assert.equal(plan.path[1], menu, start)
     assert.equal(plan.choices[0].menu, menu)
     assert.notEqual(plan.choices[0].choice, start)
@@ -793,15 +823,14 @@ test('ranked panels retry at MAX and retry-only choices require another live ans
 test('failed basketball searches return to the building menu until all four rooms are exhausted', () => {
   const rooms = ['nagisa_0400', 'nagisa_0550', 'nagisa_0700', 'nagisa_0810']
   const target = 'nagisa_0950'
-  const player = withTarget(target)
   for (const start of ['nagisa_0320', 'nagisa_0660', 'nagisa_0920']) {
     const current = { apr17_0110: 'apr17_0120', nagisa_0400: null, nagisa_0550: null,
       nagisa_0700: 'nagisa_0700', nagisa_0810: 'nagisa_0810' }
-    const plan = player.plan(target, [], { start, current })
+    const plan = fragment(target, start, current)
     assert.ok(plan.path.includes('nagisa_0300'), start)
     assert.equal(plan.choices[0].choice, 'nagisa_0310')
     if (start !== 'nagisa_0320') {
-      const exhausted = player.plan(target, [], { start, current: Object.fromEntries(rooms.map(id => [id, id])) })
+      const exhausted = fragment(target, start, Object.fromEntries(rooms.map(id => [id, id])))
       assert.equal(exhausted.path.at(-1), target)
       assert.ok(!exhausted.path.includes('nagisa_0300'))
     }
@@ -991,7 +1020,7 @@ test('every Avoid marker loses from the actual menu state, including composite g
     const { progress, school } = prerequisites(target.id)
     const current: Record<string, string> = planner.sectionOf(target.id) === 'after-story' ? { ...school } : {}
     const plan = planWithPrerequisites(target.id)
-    const winning = sets.backward(target.id, target.routes?.map(sets.guards).reduce(sets.or, 0) ?? 1)
+    const winning = sets.backward(target.id, target.routes?.map(sets.guards).reduce(sets.or, 0) ?? 1, undefined, true)
     const steps = new Map(plan.choices.map(step => [step.menu, step]))
     let state = progress
     for (const id of plan.path) {
@@ -1080,7 +1109,7 @@ test('first and repeat clears follow opposite arms at each light gate', () => {
     ['after_story_1831', 'after_story_1840', 'after_story_1850'],
   ]) {
     const flag = data.targets.find(t => t.id === award)!.flag!
-    const base = gate.startsWith('after_story') ? unlocked : []
+    const base = prerequisites(award).progress
     const run = withTarget(next)
     const first = run.plan(next, base, { start: gate })
     const repeat = run.plan(next, [...base, plannerClearKey(flag)], { start: gate })
@@ -1094,16 +1123,15 @@ test('first and repeat clears follow opposite arms at each light gate', () => {
 
 test('the April 23 Kappei branch requires the résumé and room choices and allows a skipped Botan menu', () => {
   const start = 'apr23_0010'
-  const yes = withTarget('apr23_0012')
-  const no = withTarget('apr23_0013')
+  assert.equal(withTarget('apr23_0012').plan('apr23_0012', [], { start, current: { apr21_0180: null } }).status, 'unavailable')
   const choices = { apr21_0180: 'apr21_0200', apr22_0600: 'apr22_0610', apr22_0850: 'apr22_0870' }
   for (const [override, matches] of [
     [{}, true], [{ apr22_0600: null }, true], [{ apr22_0600: 'apr22_0620' }, false],
     [{ apr21_0180: null }, false], [{ apr22_0850: 'apr22_0860' }, false],
   ] as const) {
     const run = { start, current: { ...choices, ...override } }
-    assert.equal(yes.plan('apr23_0012', [], run).status, matches ? 'reachable' : 'unavailable')
-    assert.equal(no.plan('apr23_0013', [], run).status, matches ? 'unavailable' : 'reachable')
+    assert.equal(fragment('apr23_0012', start, run.current).status, matches ? 'reachable' : 'unavailable')
+    assert.equal(fragment('apr23_0013', start, run.current).status, matches ? 'unavailable' : 'reachable')
   }
 })
 
@@ -1338,7 +1366,7 @@ function replayChecklist(id: string, omit?: string) {
       count = Math.min(MAX_ORBS, count + node.award.orbs)
     }
     const choice = instructions.get(at)
-    const edges = node.sideExit && !inBook ? [{ to: node.sideExit }] : node.edges
+    const edges = node.edges
     const next = new Set(edges.filter(edge => {
       if (choice && edge.to !== choice) return false
       if (edge.basis && !edge.modeled && assumptions.has(at) && edge.to !== assumptions.get(at)) return false
@@ -1409,7 +1437,7 @@ test('Sunohara can return to the sisters and resume without guessing a dominatin
     for (const choice of ['sunohara_0360', 'sunohara_0460']) {
       assert.ok(!planWithPrerequisites(id).overlay?.traps.has(choice))
       const resumed = planner.plan(id, progress, {
-        start: choice, current: { apr18_0330: null, apr20_0210: null },
+        start: choice, current: choice === 'sunohara_0360' ? { apr18_0330: null, apr20_0210: null } : { apr20_0210: null },
       })
       assert.ok(resumed.path.includes('sunohara_0030'), choice)
       assert.equal(resumed.path.at(-1), id)
@@ -1431,7 +1459,7 @@ test('Kotomi counts confession before testing six points and can always decline'
   assert.equal(request.plan('kotomi_0680', [], { start: 'kotomi_0630', current }).status, 'unavailable')
   assert.equal(request.plan('kotomi_0680', [], { start: 'kotomi_0640', current }).status, 'reachable')
   for (const key of ['apr16_0290', 'apr19_0420', 'apr19_0450', 'kotomi_0020', 'kotomi_0250']) {
-    assert.equal(request.plan('kotomi_0680', [], { start: 'kotomi_0630', current: { ...current, [key]: null } }).status, 'reachable', key)
+    assert.equal(fragment('kotomi_0680', 'kotomi_0630', { ...current, [key]: null }).status, 'reachable', key)
   }
   const alternate = { ...current, apr15_0080: 'apr15_0090', apr16_0290: null, kotomi_0250: null, kotomi_0370: 'kotomi_0390' }
   assert.equal(request.plan('kotomi_0680', [], { start: 'kotomi_0630', current: alternate }).status, 'unavailable')
@@ -1484,7 +1512,7 @@ test('basketball uses the same recruit on both dates and the bakery visit decide
     const current = Object.fromEntries(recruits.map(n => ['nagisa_' + n, n === recruit ? 'nagisa_' + n : null]))
     for (const [start, yes] of [['nagisa_0980', 'nagisa_0990'], ['nagisa_1100', 'nagisa_1120'], ['nagisa_1420', 'nagisa_1430'], ['nagisa_1600', 'nagisa_1610']]) {
       const expected = start === 'nagisa_1600' ? ['0520', '0600', '0930', '1510', '1580'].includes(recruit) : recruit >= '1510'
-      assert.equal(withTarget(yes).plan(yes, [], { start, current }).status, expected ? 'reachable' : 'unavailable', start + recruit)
+      assert.equal(fragment(yes, start, current).status, expected ? 'reachable' : 'unavailable', start + recruit)
     }
   }
 })
@@ -1521,4 +1549,144 @@ test('Jet Saito requires the exact F805 count and the TV scene', () => {
     { apr17_0050: 'apr17_0060', apr17_0080: 'apr17_0090' },
   ]) assert.equal(planner.plan(id, [], { start: 'apr17_0110', current }).status, 'unavailable')
   assert.equal(planner.plan(id, [], { start: 'apr21_0080', current: { apr21_0050: 'apr21_0070' } }).status, 'unavailable')
+})
+
+function fixture(nodes: PlannerNode[]): PlannerGraph {
+  return {
+    nodes, questions: { X: ['A', 'B'] }, clears: { 1: 'step' },
+    sections: ['school', 'after-story'], roots: { school: 'X', after: 'after' },
+    targets: [{ id: 'end', kind: 'ending' }],
+  }
+}
+
+test('forward and backward agree on every local state and singleton postcondition', () => {
+  const history: Gate = { kind: 'history', key: 'X', accepts: [null, 'A'] }
+  const clear: Gate = { kind: 'clear', flag: 1, matches: true }
+  const event: Gate = { kind: 'progress', requirement: { kind: 'event', key: 'event' }, matches: true }
+  const exact: Gate = { kind: 'progress', requirement: { kind: 'orbs', exact: 4 }, matches: true }
+  const minimum: Gate = { kind: 'progress', requirement: { kind: 'orbs', minimum: 3 }, matches: false }
+  const maximum: Gate = { kind: 'progress', requirement: { kind: 'orbs', maximum: 8 }, matches: true }
+  const pick: PlannerNode['pick'] = ['X', 'B']
+  const award = { flag: 1, orbs: 1 }
+  const cases: [Partial<PlannerNode>, Gate[]][] = [
+    ...[history, clear, event, exact, minimum, maximum].map((g): [Partial<PlannerNode>, Gate[]] => [{ gates: [g] }, []]),
+    [{ pick }, []], [{ seen: true }, []], [{ award }, []], [{ award: { flag: 1, orbs: -1 } }, []],
+    [{ gates: [history], pick, seen: true, award }, [
+      { ...history, accepts: ['B'] }, { kind: 'history', key: 'step', accepts: ['step'] }, clear, exact,
+    ]],
+  ]
+  for (const [effects, gates] of cases) {
+    const edge = { to: 'end', gates }
+    const node = { id: 'step', section: 0, edges: [edge], ...effects }
+    const sets = historySets(fixture([
+      { id: 'X', menu: true, section: 0, edges: [] }, node, { id: 'end', section: 0, edges: [] },
+    ]))
+    const states: { current: History; progress: string[]; key: string; singleton: number; next?: string }[] = []
+    for (const X of [null, 'A', 'B']) for (const step of node.seen ? [null, 'step'] : [null]) {
+      for (const owned of [false, true]) for (const n of allCounts) for (const done of effects.gates?.includes(event) ? [false, true] : [false]) {
+        const current = { X, step }
+        const progress = setOrbCount([...(owned ? ['clear:1'] : []), ...(done ? ['event'] : [])], n)
+        const { enter, leave } = forward(new Set(progress), (g, s) => s.current[g.key] ?? null)
+        const entered = enter(node, initialState(n, owned ? 2n : 0n, current), [], 'strict')
+        const result = entered && leave(edge, entered, [], 'strict')
+        const key = (h: History, count: number, flag: boolean) => JSON.stringify([h.X, h.step, count, flag, done])
+        if (effects.award && !gates.length) assert.equal(result?.orbs,
+          owned ? n : Math.max(0, Math.min(MAX_ORBS, n + effects.award.orbs)))
+        let singleton = sets.and(sets.equals('X', X), sets.equals('orbs', String(n)))
+        singleton = sets.and(singleton, sets.equals('clear:1', owned ? 'yes' : null))
+        if (node.seen) singleton = sets.and(singleton, sets.equals('step', step))
+        if (effects.gates?.includes(event)) singleton = sets.and(singleton, sets.equals('event', done ? 'yes' : null))
+        states.push({ current, progress, key: key(current, n, owned), singleton,
+          next: result && key(result.current, result.orbs, Boolean(result.clears & 2n)) })
+      }
+    }
+    for (const post of states) {
+      const pre = sets.backward('end', post.singleton).get('step') ?? 0
+      for (const state of states) assert.equal(sets.matches(pre, state.progress, state.current), state.next === post.key)
+    }
+  }
+})
+
+test('a resume needs one run through both sides of a diamond', () => {
+  const gate = (value: string): Gate => ({ kind: 'history', key: 'X', accepts: [value] })
+  const graph = fixture([
+    { id: 'X', section: 0, menu: true, edges: [{ to: 'A' }, { to: 'B' }] },
+    ...['A', 'B'].map((id): PlannerNode => ({ id, section: 0, pick: ['X', id], edges: [{ to: 'join' }] })),
+    { id: 'join', section: 0, edges: [{ to: 'start', gates: [gate('A')] }] },
+    { id: 'start', section: 0, edges: [{ to: 'end', gates: [gate('B')] }] },
+    { id: 'end', section: 0, edges: [] },
+  ])
+  const game = createPathPlanner(graph)
+  assert.equal(game.plan('end', []).status, 'unavailable')
+  for (const current of [{}, { X: 'A' }, { X: 'B' }, { X: null }] as History[]) {
+    assert.equal(game.resume('end', [], { start: 'start', current }).status, 'unavailable')
+  }
+  graph.nodes[4].edges[0].gates = [gate('A')]
+  assert.equal(createPathPlanner(graph).resume('end', [], { start: 'start', current: { X: 'A' } }).status, 'reachable')
+})
+
+test('reversing ranking preserves feasibility across all targets and starting states', () => {
+  const nodes = new Map(data.nodes.map(node => [node.id, node]))
+  const parents = new Map<string, string[]>()
+  for (const node of data.nodes) for (const { to } of node.edges) {
+    if (!parents.has(to)) parents.set(to, [])
+    parents.get(to)!.push(node.id)
+  }
+  const reversed = createPathPlanner(data, 'reverse')
+  let changed = 0
+  for (const { id } of data.targets) {
+    const { progress, school } = prerequisites(id)
+    // At every possible starting card the same declarations must survive
+    // by identity. This checks the entire guarded relation for every valuation,
+    // including states that no sampled root playthrough visits.
+    const order = new Map([[id, 0]])
+    for (const child of order.keys()) for (const parent of parents.get(child) ?? []) {
+      if (!order.has(parent)) order.set(parent, order.size)
+    }
+    const after = planner.sectionOf(id) === 'after-story'
+    const forward = rankChoices(nodes, order, after, 'normal')
+    const backward = rankChoices(nodes, order, after, 'reverse')
+    for (const node of data.nodes) {
+      const a = forward.get(node.id) ?? node.edges
+      const b = backward.get(node.id) ?? node.edges
+      assert.equal(a.length, node.edges.length)
+      assert.equal(b.length, a.length)
+      for (const edge of node.edges) assert.ok(a.includes(edge) && b.includes(edge))
+      if (node.menu && order.has(node.id)) a.forEach((edge, i) => assert.equal(edge, b[b.length - i - 1]))
+    }
+    const normal = planner.plan(id, progress, { school })
+    const other = reversed.plan(id, progress, { school })
+    assert.equal(other.path.length > 0, normal.path.length > 0, id)
+    if (normal.path.join() !== other.path.join()) changed++
+    const cut = Math.floor(normal.path.length / 2)
+    const current: Record<string, string | null> = {}
+    for (const at of normal.path.slice(0, cut)) {
+      const node = nodes.get(at)!
+      if (node.pick) current[node.pick[0]] = node.pick[1]
+      if (node.seen) current[node.id] = node.id
+    }
+    const midway = { start: normal.path[cut], school, current }
+    assert.equal(reversed.resume(id, progress, midway).status, planner.resume(id, progress, midway).status, id)
+    for (const state of [[], unlocked, setOrbCount(unlocked, MAX_ORBS), progress]) {
+      for (const history of [{}, { school, start: normal.path[1] }]) {
+        const feasible = (game: typeof planner) => ['conditional', 'reachable'].includes(game.resume(id, state, history).status)
+        assert.equal(feasible(reversed), feasible(planner), id + ' from ' + history.start)
+      }
+    }
+  }
+  assert.ok(changed > 0)
+})
+
+test('unresolved predicates remain conditional and a relaxed blocker never produces a path', () => {
+  const graph = fixture([
+    { id: 'X', section: 0, edges: [{ to: 'end', unresolved: true }] },
+    { id: 'end', section: 0, edges: [] },
+  ])
+  const conditional = createPathPlanner(graph).plan('end', [])
+  assert.equal(conditional.status, 'conditional')
+  assert.equal(conditional.conditions[0].branch, 'end')
+  graph.nodes[0].gates = [{ kind: 'clear', flag: 1, matches: true }]
+  const blocked = createPathPlanner(graph).plan('end', [])
+  assert.equal(blocked.status, 'blocked')
+  assert.deepEqual(blocked.path, [])
 })
