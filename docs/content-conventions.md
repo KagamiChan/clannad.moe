@@ -5,7 +5,7 @@
 Use a bare calendar date for Common Route day entries. For a personal route,
 prefix the entry date with the localized route name. Use a space in Chinese
 and Japanese and a spaced middle dot in English, as in “Misae’s route · April 21”.
-Keep the entry node text in the section locale file and its node index entry identical.
+Edit entry text only in the section locale file. The loader derives the node index.
 Chapter links and drawer buttons use that title directly, so destinations
 must be distinct even when they share a date with each other or the source.
 
@@ -37,7 +37,7 @@ exact versus minimum counts in `progressRequirement`. Distinguish an earlier
 choice, a route commitment and a prior clear. Keep detailed rules in Condition
 basis.
 
-Update each locale’s section and node index together. Check dependent titles,
+Update the section text in each locale. Check dependent titles,
 search results and the rendered cards with `pnpm check` and `pnpm check:chart`.
 
 ## Skip causes

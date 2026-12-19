@@ -1,6 +1,7 @@
 import { fileURLToPath } from 'node:url'
 import type { Plugin } from 'vite'
-import { readFileSync } from 'node:fs'
+import { schemas } from '../scripts/validate-fields.ts'
+import { readGuideJson } from '../scripts/guide-loader.ts'
 import { checkSkipCauses } from '../scripts/validate-skip-causes.ts'
 import { generateGraph, generatePlanner } from '../scripts/generate-planner.ts'
 
@@ -22,7 +23,7 @@ export function guidePlannerData(): Plugin {
       if (source === '\0' + skips) {
         if (skipPayload) return skipPayload
         const { graph, source: sections } = generateGraph()
-        const causes = JSON.parse(readFileSync(dataRoot + 'skip-causes.json', 'utf8'))
+        const causes = schemas.skipCauses.parse(readGuideJson('skip-causes.json'))
         const { paths } = checkSkipCauses(causes, sections, graph, (ok, message) => {
           if (!ok) throw Error(message)
         })
@@ -39,7 +40,7 @@ export function guidePlannerData(): Plugin {
       server.watcher.on('all', (event, file) => {
         if (!['add', 'change', 'unlink'].includes(event) || !file.startsWith(dataRoot)) return
         const relative = file.slice(dataRoot.length).split('\\').join('/')
-        if (!/^(?:manifest\.json|menus\.json|skip-causes\.json|sections\/.+\.json|locales\/en\/node-index\.json)$/.test(relative)) return
+        if (!/^(?:manifest\.json|menus\.json|skip-causes\.json|sections\/.+\.json|locales\/en\/sections\/.+\.json)$/.test(relative)) return
         plannerPayload = undefined
         skipPayload = undefined
         for (const environment of Object.values(server.environments)) {

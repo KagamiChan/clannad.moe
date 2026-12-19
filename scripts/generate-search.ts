@@ -1,37 +1,20 @@
 import { getEndingMeta, maskedBadgeLabel, maskNodeTitle } from '../web/src/ending-meta.ts'
 import { displayKinds, presentChapter } from '../web/src/presentation.ts'
 import type { SourcedDoc } from '../web/src/search-match.ts'
+import { loadGuide, readGuideJson } from './guide-loader.ts'
 import { readFileSync } from 'node:fs'
 import { languageFromPrefix } from '../web/src/language.ts'
 import { selectSegmentText } from '../web/src/comment-template.ts'
 import { liveChoiceNodes, localizeMenus, localizeSection, routeTextResolver, type SteamMenu } from '../web/src/localize-guide.ts'
-import { boundMenus, choiceParents, type MenuTable } from '../web/src/menu-table.ts'
+import { boundMenus, choiceParents } from '../web/src/menu-table.ts'
 import { searchLocales, type SearchDoc, type SearchField, type SearchIndex, type SearchLocale, type SearchSection } from '../web/src/search-types.ts'
-import type { Manifest, NeutralSection, NodeRef } from '../web/src/types.ts'
+import type { NeutralSection, NodeRef } from '../web/src/types.ts'
 
-const dataRoot = new URL('../data/', import.meta.url)
 const markup = /\{(?:\d+|route)\}|<\/?(?:blue|red)>/
 const kana = /^[\p{Script=Hiragana}ー]+$/u
 
 function check(condition: unknown, message: string): asserts condition {
   if (!condition) throw new Error('Search index: ' + message)
-}
-
-function readJson<T>(file: string): T {
-  try {
-    return JSON.parse(readFileSync(new URL(file, dataRoot), 'utf8')) as T
-  } catch (error) {
-    throw new Error('Search index: cannot read data/' + file, { cause: error })
-  }
-}
-
-function readValues(lang: SearchLocale, name: string, sectionId?: string): Record<string, string> {
-  const file = `locales/${lang}/${name}.json`
-  const chunk = readJson<{ schemaVersion: number; lang: SearchLocale; sectionId?: string; values: Record<string, string> }>(file)
-  check(chunk?.schemaVersion === 2 && chunk.lang === lang && chunk.sectionId === sectionId &&
-    isRecord(chunk.values) && Object.values(chunk.values).every(value => typeof value === 'string'),
-    `invalid locale chunk data/${file}`)
-  return chunk.values
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -79,12 +62,11 @@ type LocaleSource = {
   nodeIndex: Map<string, { sectionId: string; text: string }>
 }
 
-function loadSource(lang: SearchLocale, sections: NeutralSection[]): LocaleSource {
+function loadSource(guide: ReturnType<typeof loadGuide>, lang: SearchLocale, sections: NeutralSection[]): LocaleSource {
   const values = new Map(sections.map(({ sectionId }) => [
-    sectionId, readValues(lang, 'sections/' + sectionId, sectionId),
+    sectionId, guide.chunkValues(lang, 'sections/' + sectionId),
   ]))
-  const nodeIndex: LocaleSource['nodeIndex'] = new Map()
-  const linked: { sectionId: string; nodeId: string; ref: Omit<NodeRef, 'kind'> }[] = []
+  const nodeIndex = new Map(Object.entries(guide.buildNodeIndex(lang)))
   for (const { sectionId, nodes } of sections) {
     const texts = values.get(sectionId)!
     for (const node of nodes) {
@@ -103,22 +85,10 @@ function loadSource(lang: SearchLocale, sections: NeutralSection[]): LocaleSourc
           }
         }
       }
-      if (node.choiceRef) {
-        linked.push({ sectionId, nodeId: node.id, ref: node.choiceRef })
-      } else {
-        const text = texts[node.textId]
-        check(isLabel(text), `${lang} missing label or unresolved markup at ${sectionId}/${node.id}`)
-        nodeIndex.set(node.id, { sectionId, text })
-      }
+      check(isLabel(nodeIndex.get(node.id)?.text), `${lang} missing label or unresolved markup at ${sectionId}/${node.id}`)
     }
   }
-  // Read linked card labels from their canonical targets.
-  for (const { sectionId, nodeId, ref } of linked) {
-    const target = nodeIndex.get(ref.nodeId)
-    check(target?.sectionId === ref.sectionId, `${lang} unresolved choice reference at ${sectionId}/${nodeId}`)
-    nodeIndex.set(nodeId, { sectionId, text: target.text })
-  }
-  return { core: readValues(lang, 'core'), menus: readValues(lang, 'menus'), sections: values, nodeIndex }
+  return { core: guide.chunkValues(lang, 'core'), menus: guide.chunkValues(lang, 'menus'), sections: values, nodeIndex }
 }
 
 const unique = (values: string[]) => [...new Set(values)]
@@ -295,46 +265,15 @@ const eventAliases: Record<string, string[]> = {
   apr22_0870: ['喷气齐藤', 'Jet Saito', 'ジェット斉藤'],
 }
 
-export function generateSearchIndexes(): Record<SearchLocale, SearchIndex> {
-  const manifest = readJson<Manifest>('manifest.json')
-  check(manifest?.schemaVersion === 2 && Array.isArray(manifest.routes), 'invalid manifest schema')
-  const routes = new Set<string>()
-  const targets = new Map<string, string>()
-  const neutralSections: NeutralSection[] = []
-  for (const route of manifest.routes) {
-    check(typeof route.id === 'string' && !routes.has(route.id) && Array.isArray(route.sections),
-      `invalid manifest route ${route.id}`)
-    routes.add(route.id)
-    for (const { sectionId } of route.sections) {
-      const section = readJson<NeutralSection>('sections/' + sectionId + '.json')
-      check(section?.schemaVersion === 2 && section.sectionId === sectionId && section.route === route.id &&
-        Array.isArray(section.nodes) && Array.isArray(section.edges), `invalid section schema for ${sectionId}`)
-      neutralSections.push(section)
-      for (const node of section.nodes) {
-        check(typeof node.id === 'string' && !targets.has(node.id), `invalid or duplicate node ${node.id} in ${sectionId}`)
-        targets.set(node.id, sectionId)
-      }
-    }
-  }
-  for (const section of neutralSections) {
-    for (const node of section.nodes) {
-      for (const ref of node.comment?.selectRefs ?? []) {
-        check(ref.kind === 'node' ? targets.get(ref.nodeId) === ref.sectionId : routes.has(ref.routeId),
-          `invalid comment reference at ${section.sectionId}/${node.id}`)
-      }
-    }
-  }
-  const editorial = validateSearchAliases(readJson<unknown>('search-aliases.json'), routes, targets)
-  const menuTable = readJson<MenuTable>('menus.json')
-  check(isRecord(menuTable?.menus) && Array.isArray(menuTable.bindings) && isRecord(menuTable.nodes), 'invalid menu table')
-  for (const { scriptMenuId, parentId, choiceNodes } of menuTable.bindings) {
-    check(menuTable.menus[scriptMenuId] && targets.has(parentId) && Array.isArray(choiceNodes) &&
-      choiceNodes.every(id => id === null || targets.has(id)), `invalid menu binding ${scriptMenuId}@${parentId}`)
-  }
+export function generateSearchIndexes(guide = loadGuide()): Record<SearchLocale, SearchIndex> {
+  const { manifest, owners: targets, menuTable } = guide
+  const neutralSections = [...guide.sections.values()]
+  const routes = new Set(manifest.routes.map(route => route.id))
+  const editorial = validateSearchAliases(readGuideJson('search-aliases.json'), routes, targets)
   const liveMenuIds = boundMenus(menuTable).filter(binding => binding.role === 'live-choice').map(binding => binding.parentId)
   const choices = liveChoiceNodes(menuTable)
   const parents = choiceParents(menuTable)
-  const sources = { zh: loadSource('zh', neutralSections), en: loadSource('en', neutralSections), ja: loadSource('ja', neutralSections) }
+  const sources = { zh: loadSource(guide, 'zh', neutralSections), en: loadSource(guide, 'en', neutralSections), ja: loadSource(guide, 'ja', neutralSections) }
   const routeTerms = new Map(manifest.routes.map(({ id, labelId }) => [id, unique([
     id.replaceAll('-', ' '),
     ...searchLocales.flatMap(lang => {
@@ -349,7 +288,8 @@ export function generateSearchIndexes(): Record<SearchLocale, SearchIndex> {
   for (const lang of searchLocales) {
     const source = sources[lang]
     const locale = languageFromPrefix(lang)!
-    const hiddenBadge = readJson<{ ui_spoiler_hidden_character: string }>(`../web/messages/${locale}.json`).ui_spoiler_hidden_character
+    const messages = new URL(`../web/messages/${locale}.json`, import.meta.url)
+    const hiddenBadge: string = JSON.parse(readFileSync(messages, 'utf8')).ui_spoiler_hidden_character
     const nodeIndex = new Map([...source.nodeIndex].map(([id, entry]) => [id, { ...entry, parentId: parents.get(id) }]))
     const sectionInfo: Record<string, SearchSection> = {}
     const docs = new Map<string, SourcedDoc>()

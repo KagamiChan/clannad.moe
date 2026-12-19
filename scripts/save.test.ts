@@ -18,7 +18,7 @@ import {
   summarizeSaveSync,
   toggleProgressMark,
 } from '../web/src/save.ts'
-import type { NeutralSection } from '../web/src/types.ts'
+import { loadGuide } from './guide-loader.ts'
 import {
   makeRealLiveGlobalSave,
   makeRealLiveSlotSave,
@@ -367,13 +367,14 @@ test('RealLive folders separate global progress, slots and system files', () => 
   )
 })
 
+const guide = loadGuide()
+
 test('scene aliases map to chapters and unknown scenes stay unresolved', () => {
   for (const scene of ['seen0415', 'seen2415', 'seen3415', 'seen4415', 'SEEN3415.ss']) {
     assert.equal(slotSectionId(scene), 'public/apr-15')
   }
   const owners = new Map<string, Set<string>>()
-  for (const file of fs.globSync('data/sections/**/*.json')) {
-    const section: NeutralSection = JSON.parse(fs.readFileSync(file, 'utf8'))
+  for (const section of guide.sections.values()) {
     for (const node of section.nodes) {
       for (const { scene } of node.scriptPoints ?? []) {
         const chapters = owners.get(scene) ?? new Set<string>()
@@ -593,7 +594,7 @@ test('slot inspection cannot infer progress from opaque bytes', () => {
 test('imported event keys match chart progress requirements', () => {
   const { syntheticReport } = populatedGlobal()
   const rewardNodes = ['tomoyo', 'fuuko'].flatMap(section => {
-    const data: NeutralSection = JSON.parse(fs.readFileSync(`data/sections/${section}.json`, 'utf8'))
+    const data = guide.sections.get(section)!
     return data.nodes
   })
   const eventKeys = rewardNodes.flatMap(({ progressRequirement }) =>

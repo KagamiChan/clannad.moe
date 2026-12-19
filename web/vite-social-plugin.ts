@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import subsetFont from 'subset-font'
 import type { Plugin } from 'vite'
-import manifest from '../data/manifest.json' with { type: 'json' }
+import { loadGuide } from '../scripts/guide-loader.ts'
 import { editorial, site } from './src/editorial.ts'
 
 const moduleId = 'virtual:social-cards'
@@ -29,11 +29,12 @@ export function socialCards(): Plugin {
   }
 
   async function generate() {
+    const { manifest, chunkValues } = loadGuide()
     const brand = await slice(font('', 'Light'), site)
     for (const prefix of ['zh', 'en', 'ja'] as const) {
       const locale = locales[prefix]
       const ui = JSON.parse(readFileSync(new URL('./messages/' + locale + '.json', import.meta.url), 'utf8'))
-      const { values } = JSON.parse(readFileSync(new URL('../data/locales/' + prefix + '/core.json', import.meta.url), 'utf8'))
+      const values = chunkValues(prefix, 'core')
       const family = { zh: 'SC', ja: 'JP', en: '' }[prefix]
       const source = font(family, 'SemiBold')
       const regular = font(family, 'Regular')
