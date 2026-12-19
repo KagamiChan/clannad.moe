@@ -1,0 +1,560 @@
+import type { Page } from '@playwright/test'
+import { test, expect } from './fixtures.ts'
+import { waitForHydration } from './helpers.ts'
+async function assertCentered(page: Page, id: string) {
+  await expect(page.locator('.node.focused[data-node="' + id + '"]')).toBeVisible()
+  await page.evaluate(() => document.fonts.ready)
+  await page.waitForFunction(() => {
+    const pane = document.querySelector<HTMLElement>('.viewport')!
+    const card = pane.querySelector('.node.focused')!.getBoundingClientRect()
+    const bounds = pane.getBoundingClientRect()
+    const bottom = Math.min(
+      bounds.bottom,
+      innerWidth <= 760 ? document.querySelector('.drawer')!.getBoundingClientRect().top : innerHeight,
+    )
+    const x = card.left + card.width / 2
+    const y = card.top + card.height / 2
+    return (
+      Math.abs(y - (bounds.top + bottom) / 2) < 3 &&
+      x > bounds.left &&
+      x < bounds.right &&
+      document.elementFromPoint(x, y)?.closest('.node.focused')
+    )
+  })
+  expect(await page.evaluate(() => document.documentElement.scrollHeight)).toBe(await page.evaluate(() => innerHeight))
+}
+
+test.use({ viewport: { width: 1440, height: 900 } })
+
+test.describe(() => {
+  test.use({ viewport: { width: 1280, height: 720 } })
+
+  test('Escape restores deep-link focus and arrows follow graph edges', async ({ page, guide }) => {
+    await guide.gotoChapter('zh', 'public/apr-15', 'apr15_0020')
+    await page.reload()
+    await expect(guide.drawer).toBeFocused()
+    await page.keyboard.press('Escape')
+    await expect(page.locator('[data-node=apr15_0020] .node-main:focus[tabindex="0"]')).toBeVisible()
+    await guide.gotoChapter('zh', 'public/apr-24')
+    await page.locator('[data-node=apr24_0690] .node-main').focus()
+    const focused = () => page.locator('[data-node]:has(.node-main:focus)').getAttribute('data-node')
+    await page.keyboard.press('ArrowDown')
+    const options = ['apr24_0700', 'apr24_0710', 'apr24_0720', 'apr24_0730']
+    const start = options.indexOf((await focused())!)
+    expect(start >= 0, 'Down follows the prank menu edge').toBeTruthy()
+    for (let i = start; i > 0; i--) await page.keyboard.press('ArrowLeft')
+    expect(await focused()).toBe(options[0])
+    for (const id of options.slice(1)) {
+      await page.keyboard.press('ArrowRight')
+      expect(await focused()).toBe(id)
+    }
+    await page.keyboard.press('ArrowLeft')
+    expect(await focused()).toBe(options[2])
+    await page.keyboard.press('ArrowUp')
+    expect(await focused()).toBe('apr24_0690')
+  })
+})
+
+test.describe(() => {
+  test.use({ viewport: { width: 390, height: 844 } })
+
+  test('first fork fits the mobile viewport', async ({ page }) => {
+    for (const section of ['public/apr-15', 'misae']) {
+      await page.goto('/zh/guide/' + section)
+      await waitForHydration(page)
+      const visible = await page.locator('.node[data-layer="2"]').evaluateAll(
+        cards =>
+          cards.filter(card => {
+            const bounds = card.getBoundingClientRect()
+            return bounds.left >= 0 && bounds.right <= innerWidth
+          }).length,
+      )
+      expect(visible, section).toBe(section === 'misae' ? 3 : 2)
+    }
+  })
+})
+
+test.describe(() => {
+  test.use({ viewport: { width: 390, height: 844 } })
+
+  test('mobile chapter headings fit beside the close button in every language', async ({ page, guide }) => {
+    for (const prefix of ['en', 'ja', 'zh']) {
+      await guide.gotoChapter(prefix, 'nagisa')
+      await guide.openChapterReading()
+      const title = page.locator('.chapter-reading header strong')
+      await expect(title).toBeVisible()
+      await page.evaluate(() => document.fonts.ready)
+      if (prefix === 'en') await expect(title).toHaveText(/May 11$/, { useInnerText: true })
+      expect(
+        await title.evaluate(el => {
+          const box = el.getBoundingClientRect()
+          const close = el.parentElement!.querySelector('button')!.getBoundingClientRect()
+          return (
+            el.scrollWidth <= el.clientWidth &&
+            el.scrollHeight <= el.clientHeight &&
+            box.left >= 0 &&
+            box.right <= close.left &&
+            close.right <= innerWidth &&
+            box.top >= 0 &&
+            box.bottom <= innerHeight
+          )
+        }),
+        prefix,
+      ).toBeTruthy()
+    }
+  })
+})
+
+test.describe(() => {
+  test.use({ viewport: { width: 320, height: 568 } })
+
+  test('zoom controls fit at 320px in all languages', async ({ page, guide }) => {
+    await guide.gotoChapter('en', 'public/apr-24')
+    const reset = page.getByRole('button', { name: /^\d+% — Reset zoom to 100%$/ })
+    await waitForHydration(page)
+    await expect(reset).toHaveText('100%', { useInnerText: true })
+    const checkZoomBar = async () =>
+      expect(
+        await page.locator('.zoom').evaluate(bar => {
+          const bounds = bar.getBoundingClientRect()
+          return (
+            bounds.left >= 0 &&
+            bounds.right <= innerWidth &&
+            bar.scrollWidth <= bar.clientWidth &&
+            [...bar.querySelectorAll('button, select')].every(button => {
+              const rect = button.getBoundingClientRect()
+              return rect.height >= 36 && rect.width >= 36 && rect.top >= bounds.top && rect.bottom <= bounds.bottom
+            })
+          )
+        }),
+        'Mobile zoom controls fit the viewport with comfortable touch targets',
+      ).toBeTruthy()
+    await checkZoomBar()
+    await expect(page.locator('.zoom select')).toHaveCount(0)
+    const storedZoom = () => page.evaluate(() => localStorage.getItem('clannad:zoom'))
+    const manualZoom = await storedZoom()
+    await page.locator('.zoom-fit').click()
+    const fitted = parseInt(await reset.innerText(), 10)
+    await expect(reset).toHaveAttribute('aria-label', fitted + '% — Reset zoom to 100%')
+    expect(fitted >= 35 && fitted < 100, 'Tall chapters fit at a legible scale').toBeTruthy()
+    expect(await storedZoom()).toBe(manualZoom)
+    await page.reload()
+    await waitForHydration(page)
+    await expect(reset).toHaveText('100%', { useInnerText: true })
+    await page.setViewportSize({ width: 1024, height: 768 })
+    await page.locator('.zoom-fit').click()
+    expect(
+      await page.locator('.viewport').evaluate(el => el.scrollWidth - el.clientWidth),
+      'Width-limited Fit includes both chart margins',
+    ).toBe(0)
+    await page.setViewportSize({ width: 320, height: 568 })
+    for (const lang of ['zh', 'en', 'ja']) {
+      await guide.gotoChapter(lang, 'tomoyo')
+      await expect(page.locator('.zoom select')).toBeVisible()
+      await checkZoomBar()
+    }
+  })
+})
+
+test('chart region, tab stops, keyboard pan and drawer focus', async ({ page, guide, companion }) => {
+  await guide.gotoChapter('en', 'nagisa')
+  const viewport = page.locator('.viewport')
+  await expect(viewport).toHaveAttribute('role', 'region')
+  await expect(viewport).toHaveAttribute('aria-label')
+  expect(
+    await viewport.evaluate(element => {
+      const id = element.getAttribute('aria-describedby')
+      return id && document.getElementById(id)?.textContent?.trim()
+    }),
+    'The flowchart region describes keyboard navigation',
+  ).toBeTruthy()
+  expect(await page.evaluate(() => document.documentElement.scrollHeight)).toBe(await page.evaluate(() => innerHeight))
+  const checkDrawer = async () => {
+    await expect(page.locator('div.drawer[role=dialog]')).toBeVisible()
+    await expect(page.locator('aside[role=dialog]')).toHaveCount(0)
+    await expect(page.locator('header:not(article *, aside *, main *, nav *, section *)')).toHaveCount(1)
+    await guide.closeDrawer()
+    await expect(guide.drawer).not.toBeAttached()
+  }
+  await companion.open()
+  await expect(companion.panel).toBeVisible()
+  await checkDrawer()
+
+  const tabStops = await viewport.locator('.node button').evaluateAll(buttons => {
+    const active = buttons.filter(button => button.tabIndex === 0)
+    return {
+      cards: new Set(active.map(button => button.closest('.node'))).size,
+      count: active.length,
+      skipped: buttons.filter(button => button.tabIndex === -1).length,
+    }
+  })
+  expect(tabStops.cards).toBe(1)
+  expect(tabStops.count <= 4 && tabStops.skipped > 100).toBeTruthy()
+  const activeCard = viewport.locator('.node-main[tabindex="0"]')
+  const firstId = await viewport
+    .locator('[data-node]')
+    .filter({ has: page.locator('.node-main[tabindex="0"]') })
+    .getAttribute('data-node')
+  const firstCard = guide.chartCard(firstId!).locator('.node-main')
+  await viewport.focus()
+  await page.keyboard.press('Tab')
+  await expect(firstCard).toBeFocused()
+  expect(
+    await viewport.evaluate(element => {
+      const hint = document.getElementById(element.getAttribute('aria-describedby')!)!
+      const rect = hint.getBoundingClientRect()
+      const zoom = document.querySelector('.zoom')!.getBoundingClientRect()
+      return (
+        rect.width > 1 &&
+        rect.height > 1 &&
+        getComputedStyle(hint).clip === 'auto' &&
+        rect.bottom <= zoom.top &&
+        document.documentElement.scrollHeight === innerHeight
+      )
+    }),
+    'Tab reveals the keyboard hint without overlapping zoom controls or extending the page',
+  ).toBeTruthy()
+  await page.keyboard.press('ArrowDown')
+  await expect(viewport.locator('.node-main[tabindex="0"]:focus')).toBeVisible()
+  await expect(firstCard).toHaveJSProperty('tabIndex', -1)
+  await page.keyboard.press('Home')
+  await expect(firstCard).toBeFocused()
+  await page.keyboard.press('Enter')
+  await expect(page.locator('.drawer-title')).toBeVisible()
+  await checkDrawer()
+
+  await page.setViewportSize({ width: 600, height: 900 })
+  await companion.open()
+  await expect(companion.panel).toBeVisible()
+  await expect(page.locator('.zoom')).toBeHidden()
+  await activeCard.focus()
+  for (const key of ['ArrowDown', 'Home', 'End']) {
+    const previous = await activeCard.elementHandle()
+    await page.keyboard.press(key)
+    expect(await previous.evaluate(button => button.tabIndex), key).toBe(-1)
+    expect(
+      await viewport.evaluate(element => {
+        const card = element.querySelector('.node:has(.node-main:focus)')!.getBoundingClientRect()
+        const bounds = element.getBoundingClientRect()
+        const sheet = document.querySelector('.drawer')!.getBoundingClientRect()
+        return (
+          card.top >= bounds.top &&
+          card.bottom <= Math.min(bounds.bottom, sheet.top) &&
+          document.documentElement.scrollHeight === innerHeight
+        )
+      }),
+      key + ' keeps the focused card visible above the mobile drawer',
+    ).toBeTruthy()
+  }
+  await guide.closeDrawer()
+})
+
+test('ending and route entry expose different jump actions', async ({ page, guide }) => {
+  // Endings have no jump, while the route entry has an accessible target.
+  await guide.gotoChapter('zh', 'public/apr-26')
+  await expect(page.locator('.node').first()).toBeVisible()
+  const badEnding = guide.chartCard('apr26_0220')
+  await expect(badEnding.locator('.node-main strong')).toHaveText(/渚 Bad Ending/, { useInnerText: true })
+  await expect(badEnding.locator('.node-actions .node-jump')).toHaveCount(0)
+  await badEnding.locator('.node-main').click()
+  await expect(page.getByRole('heading', { name: '渚 Bad Ending' })).toBeVisible()
+  await expect(guide.drawer.locator('.jump')).toHaveCount(0)
+  await guide.closeDrawer()
+  const nagisaEntry = guide.chartCard('apr26_0200')
+  await expect(nagisaEntry.locator('.node-actions button.node-jump')).toHaveCount(1)
+  expect((await nagisaEntry.locator('.node-actions button.node-jump').getAttribute('aria-label')) ?? '').toMatch(/古河\s*渚/)
+})
+
+test('cards stay inside the rail and drawer bounds', async ({ page }) => {
+  // Real viewport bounds include the navigation rail and the open detail drawer.
+  for (const [chapter, width, height, ids] of [
+    ['public/apr-17', 1550, 950, ['apr17_0270', 'apr17_0280']],
+    ['fuuko?node=fuuko_0190', 1440, 920, ['fuuko_0190', 'fuuko_0200', 'fuuko_0210', 'fuuko_0410', 'fuuko_0420']],
+  ] as const) {
+    await page.setViewportSize({ width, height })
+    await page.goto('/zh/guide/' + chapter)
+    await waitForHydration(page)
+    const viewport = page.locator('.viewport')
+    if (chapter.startsWith('public'))
+      await viewport.evaluate(el => {
+        el.scrollTop = 1850
+      })
+    await page.waitForFunction(ids => {
+      const bounds = document.querySelector('.viewport')!.getBoundingClientRect()
+      return ids.every(id => {
+        const card = document.querySelector('[data-node="' + id + '"]')!.getBoundingClientRect()
+        return card.left >= bounds.left + 28 && card.right <= bounds.right && card.top >= bounds.top && card.bottom <= bounds.bottom
+      })
+    }, ids)
+  }
+})
+
+test('basketball blocks remain reachable by deep link', async ({ page, guide }) => {
+  // Both basketball blocks remain reachable without the block selector.
+  await guide.gotoChapter('zh', 'nagisa')
+  await expect(page.locator('.tools select')).toHaveCount(0)
+  await expect(page.locator('.nav a[href*="/guide/public/"]')).toHaveCount(13)
+  for (const entry of ['nagisa_0300', 'nagisa_1420']) {
+    await page.goto('/zh/guide/nagisa?node=' + entry)
+    await expect(page.locator(`[data-node="${entry}"].focused`)).toBeVisible()
+    expect(new URL(page.url()).searchParams.get('node')).toBe(entry)
+    await guide.closeDrawer()
+  }
+})
+
+test('reading follows chapter fragments without the previous query', async ({ page, guide }) => {
+  // A pending cross-chapter fragment must not pick up the previous chapter's query.
+  await guide.gotoChapter('en', 'public/apr-20', 'apr20_0360')
+  const chapterShell = await page.locator('.app').elementHandle()
+  await guide.openChapterReading()
+  await expect(page.locator('.chapter-reading #apr20_0360 h2')).not.toHaveCSS('user-select', 'none')
+  await page.locator('.chapter-reading a[href="/en/guide/kotomi#kotomi_0010"]').click()
+  await expect(page).toHaveURL('/en/guide/kotomi?node=kotomi_0010')
+  await expect(guide.drawer).toBeVisible()
+  expect(await chapterShell.evaluate(el => el.isConnected)).toBeTruthy()
+
+  await guide.gotoChapter('zh', 'public/apr-21', 'apr21_0600')
+  await expect(guide.drawer.locator('.jump')).toHaveText('继续前往 · 美佐枝线 4月21日', { useInnerText: true })
+  await guide.openChapterReading()
+  const misaeLink = page.locator('.chapter-reading #apr21_0600 a[href="/zh/guide/misae#misae_0010"]')
+  await expect(misaeLink).toHaveText('美佐枝线 4月21日', { useInnerText: true })
+})
+
+test('both gunfight returns focus the original menu', async ({ page }) => {
+  for (const id of ['gunfight_0200', 'gunfight_0210']) {
+    await page.goto('/en/guide/gunfight?node=' + id)
+    await waitForHydration(page)
+    await page.locator('[data-node=' + id + '] .node-jump').click()
+    await expect(page.locator('[data-node=gunfight_0180].focused')).toBeVisible()
+  }
+})
+
+test('rail popover fits beneath the heading and restores focus', async ({ page, guide }) => {
+  await guide.gotoChapter('en', 'public/apr-18', 'apr18_0290')
+  await expect(page.locator('.menu-alternative')).toHaveCount(3)
+  await guide.closeDrawer()
+  await page.locator('.sidebar-collapse-btn').click()
+  await page.locator('.rail-public-btn').click()
+  await expect(page.locator('.rail-public-popover a').first().and(page.locator(':focus'))).toBeVisible()
+  const popover = await page.locator('.rail-public-popover').boundingBox()
+  const heading = await page.locator('.chapter h1').boundingBox()
+  expect(popover && heading && popover.y >= heading.y + heading.height).toBeTruthy()
+  await page.keyboard.press('Escape')
+  await expect(page.locator('.rail-public-btn:focus[aria-expanded=false]')).toBeVisible()
+  await page.locator('.sidebar-collapse-btn').click()
+})
+
+test.describe(() => {
+  test.use({ viewport: { width: 320, height: 640 } })
+
+  test('mobile legend rows fit and return focus on Escape', async ({ page, guide }) => {
+    const dialog = page.locator('.guide-dialog')
+    const tabs = dialog.getByRole('tab')
+    await guide.gotoChapter('en', 'public/apr-18')
+    await page.locator('.guide-help-btn').click()
+    await expect(page.locator('.guide-dialog')).toBeVisible()
+    for (const tab of await tabs.all()) {
+      await tab.click()
+      expect(
+        await dialog.getByRole('tabpanel').evaluate(el => {
+          el.scrollTop = el.scrollHeight
+          return (
+            el.scrollWidth <= el.clientWidth &&
+            el.scrollHeight <= el.clientHeight + el.scrollTop + 1 &&
+            [...el.querySelectorAll('.node, dt, dd, li')].every(
+              item => item.scrollWidth <= item.clientWidth + 1 && item.scrollHeight <= item.clientHeight + 1,
+            )
+          )
+        }),
+        'Every mobile legend row fits and the last one is reachable',
+      ).toBeTruthy()
+    }
+    await expect(dialog.locator('.event-legend li')).toHaveCount(8)
+    await page.keyboard.press('Escape')
+    await expect(page.locator('.guide-help-btn:focus')).toBeVisible()
+  })
+})
+
+test.describe(() => {
+  test.use({ viewport: { width: 900, height: 768 } })
+  test('mobile navigation traps focus and dismisses competing drawers', async ({ page, guide, companion }) => {
+    const statusBar = page.locator('.app > footer')
+    await guide.gotoChapter('en', 'misae', 'missing')
+    await expect(page).toHaveURL('/en/guide/misae')
+    await expect(page.locator('.chapter-eyebrow')).toHaveText('April 21', { useInnerText: true })
+    await companion.trigger.press('Enter')
+    await expect(page.locator('.drawer:focus-within .companion-panel')).toBeVisible()
+    await page.locator('.site-header .menu').click()
+    const mobileNav = page.locator('div.nav.open[role=dialog][aria-modal=true]')
+    await expect(mobileNav.locator('a[aria-current=page]:focus')).toBeVisible()
+    await expect(statusBar).toBeHidden()
+    await expect(mobileNav.locator('footer time')).toBeVisible()
+    await mobileNav.locator('a').first().focus()
+    await page.keyboard.press('Shift+Tab')
+    await expect(mobileNav.locator('button:focus')).toBeVisible()
+    await expect(guide.drawer).toHaveCount(0)
+    await page.keyboard.press('Escape')
+    await expect(page.locator('.site-header .menu:focus')).toBeVisible()
+    await page.goto('/en/guide/misae#tomoyo_0950')
+    await expect(page).toHaveURL('/en/guide/tomoyo?node=tomoyo_0950')
+    await expect(guide.drawer).toBeVisible()
+    await page.setViewportSize({ width: 960, height: 768 })
+    await companion.trigger.press('Enter')
+    await expect(page.locator('.drawer:focus-within .companion-panel')).toBeVisible()
+    await page.locator('.sidebar-collapse-btn').click()
+    await expect(page.locator('.app[data-sidebar-collapsed=false]')).toBeVisible()
+    await expect(guide.drawer).toHaveCount(0)
+    await guide.openChapterReading()
+    await page.locator('.return-public-link').click()
+    await expect(page.locator('.chapter-reading:not([open])')).toBeVisible()
+  })
+
+  test('chapter reading handles links and native disclosure events', async ({ page, guide }) => {
+    await guide.gotoChapter('en', 'public/apr-18')
+    await expect(page.locator('.tools > :not(.chapter-reading)')).toHaveCount(0)
+    await guide.openChapterReading()
+    await page.locator('#apr18_0290 a[href$="#apr18_0310"]').first().click()
+    await expect(page.locator('.chapter-reading[open] #apr18_0310:focus')).toBeVisible()
+    await page.locator('.chapter-reading header button').click()
+    await expect(page.locator('.chapter-reading:not([open])')).toBeVisible()
+    // Simulate native find-in-page expansion without a summary click.
+    const chapterReading = page.locator('details.chapter-reading')
+    await chapterReading.evaluate(
+      (panel: HTMLDetailsElement) =>
+        new Promise<void>(resolve => {
+          panel.addEventListener('toggle', () => resolve(), { once: true })
+          panel.open = true
+        }),
+    )
+    await page.keyboard.press('Escape')
+    await expect(page.locator('.chapter-reading:not([open])')).toBeVisible()
+    await chapterReading.evaluate((panel: HTMLDetailsElement) => {
+      panel.open = true
+      // Close before the queued native toggle reaches React.
+      panel.querySelector<HTMLButtonElement>('header button')!.click()
+    })
+    await expect(page.locator('.chapter-reading:not([open]) summary:focus')).toBeVisible()
+  })
+})
+
+test('localized endings remain distinct and event cards stay compact', async ({ page, guide }) => {
+  // The baseball endings must remain distinguishable after switching locale.
+  await guide.gotoChapter('zh', 'gunfight')
+  await expect(page.locator('.node').first()).toBeVisible()
+  await guide.switchLanguage('en')
+  const baseballEndings = await page.locator('[data-node][data-card-kind="quit"] .node-main strong').allInnerTexts()
+  expect(new Set(baseballEndings).size).toBe(7)
+  await guide.switchLanguage('zh-CN')
+
+  await guide.gotoChapter('zh', 'tomoyo')
+  await page.evaluate(() => document.fonts.ready)
+  for (const id of ['tomoyo_0720', 'tomoyo_0760']) {
+    const card = guide.chartCard(id)
+    await expect(card).toHaveAttribute('data-card-kind', 'event')
+    expect(await card.evaluate(el => (el as HTMLElement).offsetHeight)).toBe(39)
+    expect(await card.locator('strong').evaluate(el => (el as HTMLElement).offsetHeight)).toBe(19)
+  }
+  await expect(guide.chartCard('tomoyo_0940')).toHaveAttribute('data-card-kind', 'orb')
+  await expect(guide.chartCard('tomoyo_0880')).toHaveAttribute('data-card-kind', 'option')
+})
+
+test('deep links center cards at saved zoom across locales and drawer widths', async ({ page, guide }) => {
+  await guide.gotoChapter('en', 'intro')
+  await page.evaluate(() => localStorage.setItem('clannad:zoom', '1.25'))
+  await guide.gotoChapter('en', 'public/apr-20', 'apr20_0360')
+  await expect(page.locator('.zoom-reset').filter({ hasText: '125%' })).toBeVisible()
+  await assertCentered(page, 'apr20_0360')
+  await page.locator('.zoom-reset').click()
+  await assertCentered(page, 'apr20_0360')
+  await guide.switchLanguage('ja')
+  await assertCentered(page, 'apr20_0360')
+  const beforeClose = await page.locator('.viewport').evaluate(el => el.scrollTop)
+  expect(beforeClose > 300).toBeTruthy()
+  await guide.closeDrawer()
+  await expect(guide.drawer).not.toBeAttached()
+  expect(Math.abs((await page.locator('.viewport').evaluate(el => el.scrollTop)) - beforeClose) < 3).toBeTruthy()
+  await guide.gotoChapter('en', 'public/apr-14', 'fuuko_0800')
+  await expect(page).toHaveURL('/en/guide/fuuko?node=fuuko_0800')
+  await assertCentered(page, 'fuuko_0800')
+  await page.goto('/en/guide/fuuko#fuuko_0800')
+  await expect(page).toHaveURL('/en/guide/fuuko?node=fuuko_0800')
+  await assertCentered(page, 'fuuko_0800')
+  await expect(page.locator('.chapter-reading:not([open])')).toBeVisible()
+  await guide.openChapterReading()
+  await page.locator('.chapter-reading #fuuko_0800 a[data-chart]').click()
+  await assertCentered(page, 'fuuko_0800')
+  for (const width of [760, 761, 960, 1440]) {
+    await page.setViewportSize({ width, height: 900 })
+    await assertCentered(page, 'fuuko_0800')
+    expect(await guide.drawer.evaluate(el => el.clientWidth === innerWidth), 'Bottom sheet ends at 760px').toBe(width === 760)
+    if (width > 760) {
+      expect(
+        await guide.drawer.evaluate(el => {
+          const sheet = el.getBoundingClientRect()
+          const book = document.querySelector('.book')!.getBoundingClientRect()
+          return (
+            getComputedStyle(el).position !== 'fixed' &&
+            sheet.left === book.right &&
+            sheet.top === book.top &&
+            sheet.bottom === book.bottom
+          )
+        }),
+        'Drawer shares the book row at ' + width + 'px',
+      ).toBeTruthy()
+    }
+  }
+})
+
+test.describe(() => {
+  test.use({ viewport: { width: 320, height: 740 } })
+
+  test('320px skip link, localized controls and repeated search centering', async ({ page, guide, search }) => {
+    const enSearch = page.getByRole('combobox', { name: 'Search the guide' })
+    // Mobile layout and localized controls.
+    await guide.gotoChapter('zh', 'public/apr-20')
+    await expect(page.locator('.node').first()).toBeVisible()
+    // SSR renders the desktop label before client viewport hydration switches to narrow mode.
+    await expect(page.locator('.zoom button').last().filter({ hasText: '适宽' })).toBeVisible()
+    const mobile = await page.evaluate(() => {
+      const mast = document.querySelector<HTMLElement>('.site-header')
+      const brand = document.querySelector<HTMLElement>('.brand')
+      const search = document.querySelector<HTMLButtonElement>('button.search')
+      const skip = document.querySelector<HTMLElement>('.skip-link')
+      const zoomFit = [...document.querySelectorAll<HTMLElement>('.zoom button')].at(-1)
+      if (!mast || !brand || !search || !skip) throw new Error('mobile controls missing')
+      return {
+        mastBg: getComputedStyle(mast).backgroundColor,
+        brandColor: getComputedStyle(brand).color,
+        searchWidth: search.clientWidth,
+        skip: skip.getBoundingClientRect().toJSON(),
+        zoomFit: zoomFit?.textContent,
+      }
+    })
+    expect(mobile.mastBg, 'Light translucent header surface').toMatch(/^rgba?\(255, 255, 255/)
+    expect(mobile.brandColor, 'Deep twilight-slate brand ink').toBe('rgb(27, 43, 58)')
+    expect(mobile.searchWidth > 200, 'Mobile search trigger must be usable').toBeTruthy()
+    expect(mobile.skip.top < 0, 'Skip link stays out of the layout until focused').toBeTruthy()
+    expect(mobile.zoomFit).toBe('适宽')
+    await page.locator('.skip-link').focus()
+    await expect(page.locator('.skip-link')).toBeInViewport({ ratio: 1 })
+    await guide.switchLanguage('en')
+    await expect(page.locator('.zoom button').last()).toHaveText('Fit width', { useInnerText: true })
+    expect((await page.evaluate(() => document.documentElement.scrollWidth)) <= 320).toBeTruthy()
+    await search.open()
+    await page.getByRole('combobox', { name: 'Search the guide' }).fill('massage her nose')
+    const narrowResults = search.results
+    await expect(narrowResults.getByRole('option').first()).toBeVisible()
+    const resultsBox = await narrowResults.boundingBox()
+    expect(resultsBox && resultsBox.x >= 0 && resultsBox.x + resultsBox.width <= 320, 'Search results fit at 320px').toBeTruthy()
+    await narrowResults.getByRole('option').first().click()
+    await expect(page).toHaveURL('/en/guide/fuuko?node=fuuko_0800')
+    await assertCentered(page, 'fuuko_0800')
+    await page.locator('.viewport').evaluate(el => {
+      el.scrollTop = 0
+    })
+    await search.open()
+    await enSearch.fill('massage her nose')
+    await narrowResults.getByRole('option').first().click()
+    await assertCentered(page, 'fuuko_0800')
+  })
+})

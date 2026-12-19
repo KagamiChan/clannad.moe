@@ -8,12 +8,15 @@ Requires Node `^22.18.0` or `>=24.0.0` and pnpm 12 (pinned in `package.json`).
 
 ```sh
 pnpm install --frozen-lockfile
+pnpm exec playwright install chromium
 pnpm dev                # development server
 pnpm build              # production build
 pnpm check              # validate data, chart geometry, typecheck, lint and build
+pnpm check:e2e          # HTTP, reader, save and chart projects on one Worker preview
 pnpm check:http         # SSR and redirects in local Workers runtime
 pnpm check:browser      # Playwright reader flows
 pnpm check:chart        # rendered chart geometry and minimap
+SAVE_HINTS=1 pnpm check:chart  # repeat with Save Hints enabled
 pnpm check:save         # save parsing
 pnpm check:save:browser # browser save import and progress
 ```
