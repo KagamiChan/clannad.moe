@@ -29,16 +29,17 @@ const batchSize = saveHints ? 6 : 12
 for (const { name, width, height, touch } of viewports) {
   test.describe(name, () => {
     test.use({ viewport: { width, height }, hasTouch: touch, isMobile: touch, deviceScaleFactor: 1 })
-    test.slow()
     for (const lang of ['zh', 'en', 'ja']) {
       for (let start = 0; start < sections.length; start += batchSize) {
         const batch = sections.slice(start, start + batchSize)
         const range = `${start + 1}–${start + batch.length}`
         test(`${lang} chapter layouts ${range}`, async ({ guide }) => {
+          test.slow()
           await inspectChapters(guide, lang, batch, saveHints, !touch)
         })
         if (saveHints) continue
         test(`${lang} save-point chapter layouts ${range}`, async ({ guide, page }) => {
+          test.slow()
           await guide.gotoChapter(lang, 'intro')
           await guide.toggleSaveHints()
           const markers = page.locator('.nav a:has([data-save-count])')
