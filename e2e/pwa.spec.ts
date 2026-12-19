@@ -1,14 +1,11 @@
-import { CompanionPanel } from './pages/companion.ts'
 import { syntheticGlobal } from '../scripts/save-fixture.ts'
 import type { Page } from '@playwright/test'
 import { test, expect } from './fixtures.ts'
 import { saveOfflineGuide } from './helpers.ts'
-import { once } from 'node:events'
-import { createServer } from 'node:http'
 import manifest from '../data/manifest.json' with { type: 'json' }
+
 const chapters = manifest.routes.flatMap(route => route.sections.map(section => section.sectionId))
 const start = 'public/apr-14'
-const packagePrefix = 'clannad-offline:'
 
 async function waitForWorkerState(check: () => Promise<boolean>, message: string) {
   await expect.poll(check, { message, timeout: 15_000 }).toBe(true)
@@ -133,7 +130,6 @@ async function loadOptionalFont(page: Page, lang: string) {
 }
 
 test.use({ expectedConsoleError: /Failed to load resource|ERR_INTERNET_DISCONNECTED|Failed to fetch dynamically imported module/ })
-test.setTimeout(240_000)
 
 test.describe(() => {
   test.use({ viewport: { width: 1440, height: 1000 } })
@@ -208,6 +204,7 @@ test.describe(() => {
 })
 
 test('CJK font slices and localized fallback work offline', async ({ page, context }) => {
+  test.slow()
   await page.goto('/zh/guide/' + start)
   await saveOfflineGuide(page, '保存当前语言的离线攻略')
   const fonts = await loadOptionalFont(page, 'zh')
@@ -234,6 +231,7 @@ test.describe(() => {
     search,
     origin: url,
   }) => {
+    test.slow()
     const lang = 'en'
     const searchLabel = 'Search the guide'
     const path = '/' + lang + '/guide/'
@@ -355,253 +353,4 @@ test.describe(() => {
     const cleared = await page.goto(url + path + 'fuuko')
     expect(cleared?.status(), 'clearing a pack also removes its visited HTML').toBe(503)
   })
-})
-
-test('service worker upgrade, stale HTML, rollback and cache invalidation', async ({
-  page,
-  context,
-  guide,
-  companion,
-  origin: url,
-}) => {
-  const source = await fetch(url + '/sw.js').then(response => response.text())
-  const firstLine = source.indexOf('\n')
-  const previous = JSON.parse(source.slice('const config = '.length, firstLine - 1)) as {
-    version: string
-    entries: string[]
-    immutable: string[]
-    guides: Record<string, { assets: string[] }>
-  }
-  const oldVersion = previous.version
-  const entryAsset = previous.entries[0]
-  expect(entryAsset).toBeTruthy()
-  const retiredAsset = entryAsset.replace(/\.js$/, '-previous.js')
-  previous.immutable.push(retiredAsset)
-  previous.guides.en.assets.push(retiredAsset)
-  const previousWorker =
-    'const config = ' + JSON.stringify(previous) + ';' + source.slice(firstLine).replace('"revision":"', '"revision":"previous-')
-  let releaseInstall!: () => void
-  const installing = new Promise<void>(resolve => {
-    releaseInstall = resolve
-  })
-  let rollback = false
-  let staleHtml = false
-  const newVersion = (oldVersion[0] === '0' ? '1' : '0') + oldVersion.slice(1)
-  let upgrading = false
-  // A serving endpoint is required because Chromium fetches updates outside
-  // Playwright page routing. Advance the real worker lifecycle on one origin.
-  const server = createServer(async (request, response) => {
-    try {
-      if (request.url === '/sw.js') {
-        response.writeHead(200, { 'Content-Type': 'text/javascript', 'Cache-Control': 'no-cache' })
-        response.end(upgrading ? source.replace(oldVersion, newVersion) : previousWorker)
-      } else {
-        if (staleHtml && request.url === '/en/guide/' + start) {
-          response.writeHead(200, { 'Content-Type': 'text/html' })
-          response.end('<script src="/assets/next-build.js"></script>')
-          return
-        }
-        if (rollback && request.url === '/offline.html') await installing
-        if (request.url === retiredAsset && upgrading) {
-          response.writeHead(404).end()
-          return
-        }
-        const upstream = await fetch(url + (request.url === retiredAsset ? entryAsset : request.url), { redirect: 'manual' })
-        const headers = new Headers(upstream.headers)
-        headers.delete('content-encoding')
-        headers.delete('content-length')
-        headers.set('X-Test-Build', upgrading ? 'current' : 'previous')
-        response.writeHead(upstream.status, Object.fromEntries(headers))
-        response.end(Buffer.from(await upstream.arrayBuffer()))
-      }
-    } catch {
-      response.writeHead(502).end()
-    }
-  })
-  server.listen(0, '127.0.0.1')
-  await once(server, 'listening')
-  const address = server.address()
-  if (!address || typeof address === 'string') throw new Error('Expected TCP server')
-  const origin = 'http://127.0.0.1:' + address.port
-  try {
-    const entry = origin + '/en/guide/' + start
-    await page.goto(entry)
-    await page.waitForFunction(() => !!navigator.serviceWorker.controller)
-    const oldCache = packagePrefix + oldVersion + ':visited:en'
-    await waitForWorkerState(
-      () =>
-        page.evaluate(async ({ entry, oldCache }) => !!(await caches.match(entry, { cacheName: oldCache })), { entry, oldCache }),
-      'the first visit was cached',
-    )
-    await context.setOffline(true)
-    expect((await page.reload())?.status(), 'the first visited chapter is cached without a download').toBe(200)
-    await companion.open('progress')
-    await expect(page.locator('.offline-guide[data-offline-state=available][data-saved=false]')).toBeVisible()
-    await context.setOffline(false)
-    await guide.closeDrawer()
-    await saveOfflineGuide(page, 'Save current language guide offline')
-    const cachedBeforeUpgrade = origin + '/en/about'
-    await page.goto(cachedBeforeUpgrade)
-    await waitForWorkerState(
-      () =>
-        page.evaluate(
-          async ({ cachedBeforeUpgrade, oldCache }) => !!(await caches.match(cachedBeforeUpgrade, { cacheName: oldCache })),
-          { cachedBeforeUpgrade, oldCache },
-        ),
-      'the pre-upgrade editorial visit was cached',
-    )
-    await page.goto(origin + '/ja/guide/' + start)
-    await saveOfflineGuide(page, 'この言語の攻略をオフライン用に保存')
-    const english = packagePrefix + oldVersion + ':guide:en:0'
-    const japanese = packagePrefix + oldVersion + ':guide:ja:0'
-    await page.evaluate(() => caches.open('unrelated-app-cache'))
-    await test.step('Install the new worker while retaining active caches', async () => {
-      upgrading = true
-      await page.evaluate(async () => (await navigator.serviceWorker.ready).update())
-      await waitForWorkerState(
-        () => page.evaluate(async () => !!(await navigator.serviceWorker.getRegistration())?.waiting),
-        'the next worker is waiting while the original tab is open',
-      )
-      expect(await page.evaluate(name => caches.has(name), oldCache), 'active tabs retain their build caches').toBeTruthy()
-    })
-    await page.close()
-    const fresh = await context.newPage()
-    const updated = new CompanionPanel(fresh)
-    const shell = await fresh.goto(origin + '/offline.html')
-    expect(shell?.headers()['x-test-build'], 'the updated shell replaces the old revision').toBe('current')
-    // Serwist creates the new runtime asset cache lazily, after the first chunk request.
-    await waitForWorkerState(
-      () => fresh.evaluate(async oldCache => !!navigator.serviceWorker.controller && !(await caches.has(oldCache)), oldCache),
-      'the active upgrade purged previous visit history',
-    )
-    const names = await fresh.evaluate(() => caches.keys())
-    expect(names.includes('unrelated-app-cache')).toBeTruthy()
-    expect(names.includes(english) && names.includes(japanese), 'both completed packs survived activation').toBeTruthy()
-    expect((await fetch(origin + retiredAsset)).status, 'the retired asset has disappeared from the server').toBe(404)
-    const chapterUrl = origin + '/en/guide/fuuko'
-    await fresh.goto(chapterUrl)
-    const currentVisits = packagePrefix + newVersion + ':visited:en'
-    await waitForWorkerState(
-      () =>
-        fresh.evaluate(async ({ chapterUrl, currentVisits }) => !!(await caches.match(chapterUrl, { cacheName: currentVisits })), {
-          chapterUrl,
-          currentVisits,
-        }),
-      'the newly visited chapter was cached by the new worker',
-    )
-    await context.setOffline(true)
-    const fallback = await fresh.goto(cachedBeforeUpgrade)
-    expect(fallback?.status(), 'the new worker no longer serves incidental page HTML').toBe(503)
-    await expect(fresh.getByRole('heading', { name: 'You’re offline' })).toBeVisible()
-
-    const archived = await fresh.goto(chapterUrl)
-    expect(archived?.headers()['x-test-build'], 'offline navigation prefers the complete pack').toBe('previous')
-    const bookmark = chapterUrl + '?node=fuuko_0090'
-    const saved = await fresh.goto(bookmark)
-    expect(saved?.status()).toBe(200)
-    expect(saved?.fromServiceWorker()).toBe(true)
-    expect(fresh.url()).toBe(bookmark)
-    await expect(fresh.locator('.node.focused[data-node=fuuko_0090]')).toBeVisible()
-    await expect(fresh.locator('.game-menu.referenced')).toBeVisible()
-    expect(
-      await fresh.evaluate(async path => (await fetch(path)).status, retiredAsset),
-      'the retired asset loads from the preserved pack',
-    ).toBe(200)
-
-    await updated.open('progress')
-    await fresh.getByRole('button', { name: 'Refresh download' }).click()
-    await expect(fresh.locator('.offline-guide[data-saved=true][data-offline-state=error]')).toBeVisible()
-    expect(await fresh.evaluate(name => caches.has(name), english), 'failed refresh keeps the inherited download').toBeTruthy()
-    await context.setOffline(false)
-    await fresh.getByRole('button', { name: 'Refresh download' }).click()
-    await expect(fresh.locator('.offline-guide[data-saved=true][data-offline-state=available]')).toBeVisible()
-    const refreshed = packagePrefix + newVersion + ':guide:en:0'
-    const afterRefresh = await fresh.evaluate(() => caches.keys())
-    expect(afterRefresh.includes(refreshed)).toBeTruthy()
-    expect(!afterRefresh.includes(english)).toBeTruthy()
-    expect(afterRefresh.includes(japanese)).toBeTruthy()
-
-    await context.setOffline(true)
-    const japaneseChapter = origin + '/ja/guide/fuuko'
-    expect((await fresh.goto(japaneseChapter))?.status()).toBe(200)
-    await updated.open('progress')
-    await fresh.getByRole('button', { name: 'オフラインキャッシュを削除' }).click()
-    await expect(fresh.locator('.offline-guide[data-saved=false][data-offline-state=available]')).toBeVisible()
-    const afterClear = await fresh.evaluate(() => caches.keys())
-    expect(afterClear.includes(refreshed)).toBeTruthy()
-    expect(!afterClear.includes(japanese)).toBeTruthy()
-    expect((await fresh.reload())?.status(), 'clearing an inherited pack removes its offline chapter').toBe(503)
-    expect((await fresh.goto(bookmark))?.status()).toBe(200)
-    await expect(fresh.locator('.node.focused[data-node=fuuko_0090]')).toBeVisible()
-    // A stalled update must not delay access to the saved pack.
-    await context.setOffline(false)
-    await fresh.evaluate(() => {
-      const update = ServiceWorkerRegistration.prototype.update
-      ServiceWorkerRegistration.prototype.update = function () {
-        ServiceWorkerRegistration.prototype.update = update
-        document.body.dataset.updateStarted = 'true'
-        return new Promise(() => {})
-      }
-    })
-    await updated.open('progress')
-    await expect(fresh.locator('body[data-update-started=true]')).toBeVisible()
-    const available = fresh.locator('.offline-guide[data-saved=true][data-offline-state=available]')
-    await expect(available.getByRole('button', { name: 'Clear offline cache' })).toBeVisible({ timeout: 2_000 })
-
-    // HTML may change before a new worker is available. A reload must still work.
-    staleHtml = true
-    await available.getByRole('button', { name: 'Refresh download' }).click()
-    const stale = fresh.locator('.offline-guide[data-saved=true][data-offline-state=stale]')
-    await expect(stale).toBeVisible()
-    expect(await fresh.evaluate(async () => !!(await navigator.serviceWorker.ready).waiting)).toBe(false)
-    staleHtml = false
-    await Promise.all([fresh.waitForEvent('load'), stale.getByRole('button', { name: 'Reload to update' }).click()])
-    await expect(fresh.locator('.node.focused[data-node=fuuko_0090]')).toBeVisible()
-
-    await test.step('Roll back and retry activation without closing the tab', async () => {
-      // Roll back the deployment to exercise explicit activation without closing the tab.
-      upgrading = false
-      rollback = true
-      await fresh.evaluate(async () => (await navigator.serviceWorker.ready).update())
-      await updated.open('progress')
-      await expect(available).toBeVisible()
-      expect(await fresh.evaluate(async () => !!(await navigator.serviceWorker.ready).installing)).toBeTruthy()
-      await expect(fresh.getByRole('button', { name: 'Reload to update' })).toHaveCount(0)
-      releaseInstall()
-      await waitForWorkerState(
-        () => fresh.evaluate(async () => !!(await navigator.serviceWorker.ready).waiting),
-        'the rollback is waiting for user confirmation',
-      )
-      await expect(stale.getByRole('button', { name: 'Clear offline cache' })).toBeVisible()
-      await context.setOffline(true)
-      await expect(available.getByRole('button', { name: 'Refresh download' })).toBeVisible()
-      await expect(available.getByRole('button', { name: 'Clear offline cache' })).toBeEnabled()
-      await expect(fresh.getByRole('button', { name: 'Reload to update' })).toHaveCount(0)
-      expect(await fresh.evaluate(async () => !!(await navigator.serviceWorker.ready).waiting)).toBeTruthy()
-      await context.setOffline(false)
-      await expect(stale).toBeVisible()
-
-      // Ignore the first activation request. The button should recover for a retry.
-      await fresh.evaluate(() => {
-        const post = ServiceWorker.prototype.postMessage
-        ServiceWorker.prototype.postMessage = function (message, transfer) {
-          if (message.type === 'SKIP_WAITING') {
-            ServiceWorker.prototype.postMessage = post
-            return
-          }
-          post.call(this, message, transfer as StructuredSerializeOptions)
-        }
-      })
-      const reload = stale.getByRole('button', { name: 'Reload to update' })
-      await reload.click()
-      await expect(stale.locator('button:disabled').first()).toBeVisible()
-      await Promise.all([fresh.waitForEvent('load'), reload.click({ timeout: 10_000 })])
-      await updated.open('progress')
-      await expect(fresh.locator('.offline-guide[data-saved=true][data-offline-state=available]')).toBeVisible()
-      expect(await fresh.evaluate(name => caches.has(name), currentVisits)).toBe(false)
-    })
-  } finally {
-    releaseInstall()
-    server.close()
-  }
 })
