@@ -318,7 +318,8 @@ test('warmed reading leaves graph fragments to the drawer and restores summary f
   await expect(guide.chartCard('apr18_0310')).toBeAttached()
   await page.waitForTimeout(900)
   const target = guide.reading.locator('#apr18_0310')
-  await expect(guide.reading.locator('section[aria-label]')).toBeAttached()
+  const heading = guide.reading.locator('li:has(> a[data-chart][href="#apr18_0310"]) > h2')
+  await expect(heading).toHaveText(/\S/)
   await expect(guide.reading.locator('li[id]')).toHaveCount(0)
   await page.evaluate(() => { location.hash = 'apr18_0310' })
   await expect(guide.drawer).toBeFocused()
@@ -334,6 +335,7 @@ test('warmed reading leaves graph fragments to the drawer and restores summary f
   await expect(guide.reading).toHaveJSProperty('open', false)
   await expect(guide.reading.locator('summary')).toBeFocused()
   await expect(target).not.toBeAttached()
+  await expect(heading).toHaveText(/\S/)
 })
 
 test('vertical arrows never fall back to a sideways step', async ({ page, guide }) => {

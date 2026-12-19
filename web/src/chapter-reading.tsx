@@ -162,23 +162,21 @@ export function ChapterReading({ chapter: initial, lang, sectionId, spoilerShiel
               {spoilerShield && <small className={badgeVariants({ variant: 'gold', className: 'ml-1 whitespace-normal' })}> {m.ui_markdown_spoilers({}, { locale: lang })}</small>}
             </a>
           </p>
-          {/* Preserve native SSR fragments, then let the chart own them while reading is closed. */}
-          {(!hydrated || open) && (
-            <ol className="mt-4 list-none">
-              {chapter.nodes.map(node => (
-                <li key={node.id} id={node.id} tabIndex={-1} className="scroll-mt-14 pb-3">
-                  <Separator className="mb-3" />
-                  <p className="mb-1"><Badge variant="sky">{node.kind}</Badge></p>
-                  <h2 className="inline font-semibold text-[var(--accent-sky-deep)]">
-                    {maskTitle(node.id, node.title)}
-                  </h2>{' '}
-                  <a data-chart href={'#' + node.id} className="text-xs font-normal underline">{m.ui_view_card({}, { locale: lang })}</a>
-                  {node.notes.map((parts, index) => <p key={index} className="my-2">{parts.map(renderPart)}</p>)}
-                  {node.groups.map((group, index) => <Group key={index} group={group} renderPart={renderPart} />)}
-                </li>
-              ))}
-            </ol>
-          )}
+          {/* Keep the text searchable while the chart owns fragment navigation. */}
+          <ol className="mt-4 list-none">
+            {chapter.nodes.map(node => (
+              <li key={node.id} id={!hydrated || open ? node.id : undefined} tabIndex={-1} className="scroll-mt-14 pb-3">
+                <Separator className="mb-3" />
+                <p className="mb-1"><Badge variant="sky">{node.kind}</Badge></p>
+                <h2 className="inline font-semibold text-[var(--accent-sky-deep)]">
+                  {maskTitle(node.id, node.title)}
+                </h2>{' '}
+                <a data-chart href={'#' + node.id} className="text-xs font-normal underline">{m.ui_view_card({}, { locale: lang })}</a>
+                {node.notes.map((parts, index) => <p key={index} className="my-2">{parts.map(renderPart)}</p>)}
+                {node.groups.map((group, index) => <Group key={index} group={group} renderPart={renderPart} />)}
+              </li>
+            ))}
+          </ol>
         </section>
       )}
     </details>
