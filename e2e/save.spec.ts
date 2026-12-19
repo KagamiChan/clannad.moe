@@ -424,7 +424,7 @@ test('SSR starts without browser progress', async ({ request }) => {
   expect(!ssr.includes('data-met="true"'), 'SSR starts without browser progress').toBeTruthy()
 })
 
-test('manual orb sources and event marks hydrate in every locale', async ({ page, guide, companion }) => {
+test('manual orb sources and the clear checkbox update the orb count', async ({ page, guide, companion }) => {
   await guide.gotoChapter('zh', 'public/apr-20')
   await expect(page.locator('.node').first()).toBeVisible()
   await companion.open('progress')
@@ -442,11 +442,14 @@ test('manual orb sources and event marks hydrate in every locale', async ({ page
   await expect(companion.orbInput()).toHaveValue('1')
   await sources.first().uncheck()
   await expect(companion.orbInput()).toHaveValue('0')
-  const manual = ['apr26_0010', ...FULL_ORBS, 'Master', '64HIT', 'FakeGF']
-  await companion.seedProgress(manual)
+})
 
-  // Manual progress reaches the chart in all three languages after hydration.
-  for (const lang of LANGS) {
+for (const lang of LANGS) {
+  test(`manual orb sources and event marks hydrate in ${lang.prefix}`, async ({ page, guide, companion }) => {
+    await guide.gotoChapter(lang.prefix, 'public/apr-20')
+    const manual = ['apr26_0010', ...FULL_ORBS, 'Master', '64HIT', 'FakeGF']
+    await companion.seedProgress(manual)
+
     await gotoSection(guide, companion, 'after-story', lang, 13)
     await assertNodeMet(page, 'after_story_0460', true, lang.met)
     await assertNodeMet(page, 'after_story_1620', true, lang.met)
@@ -454,8 +457,8 @@ test('manual orb sources and event marks hydrate in every locale', async ({ page
     await assertNodeMet(page, 'fuuko_0850', true, lang.met)
     await gotoSection(guide, companion, 'tomoyo', lang, 13)
     await assertNodeMet(page, 'tomoyo_0520', true, lang.met)
-  }
-})
+  })
+}
 
 test('invalid input and wrong extension leave progress intact', async ({ page, guide, companion }) => {
   // File picker: invalid .sav reads bytes; a wrong extension is rejected first.
