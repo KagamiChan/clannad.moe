@@ -903,7 +903,7 @@ test('chart overlay follows the target and can be hidden and restored', async ({
   await expect(active.locator('[data-plan-node=fuuko_0200], [data-plan-node=fuuko_0500]')).toHaveCount(0)
   await active.locator('[data-plan-step] [data-plan-node=apr18_0350]').click()
   const keyCard = page.locator('.node.focused[data-node=apr18_0350][data-planner-node=critical]')
-  await expect(keyCard.getByText('✓ Key choice', { exact: true })).toBeVisible()
+  await expect(keyCard.getByText('Key choice', { exact: true })).toBeVisible()
   await expect(page.locator('[data-node=apr18_0330][data-planner-node=path]')).toBeVisible()
   await expect(page.locator('[data-planner-node=critical]:not([data-card-kind=option])')).toHaveCount(0)
   await active.locator('[data-plan-step]').last().scrollIntoViewIfNeeded()

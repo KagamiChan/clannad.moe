@@ -65,6 +65,7 @@
   "ui_detail_basis": "判定依据",
   "ui_detail_back": "后退",
   "ui_detail_forward": "前进",
+  "ui_detail_locate": "在流程图中定位",
   "ui_detail_counter": "累计次数",
   "ui_detail_route": "路线状态",
   "ui_detail_aggregate": "综合条件",

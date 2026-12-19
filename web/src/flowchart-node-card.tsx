@@ -11,11 +11,13 @@ import {
   BadgeCheck,
   Calendar,
   Check,
+  ChevronRight,
   Circle,
   CornerDownRight,
   Diamond,
   Flag,
   GitBranch,
+  KeyRound,
   MessageSquareText,
   Minus,
   Plus,
@@ -77,8 +79,9 @@ export const trapOutline = 'outline-2 outline-dashed outline-[#af5163] outline-o
 
 export function KeyChoiceBadge({ lang, className }: { lang: Lang; className?: string }) {
   return (
-    <span className={cn('shrink-0 rounded-full bg-[#1d6a49] px-2 py-0.5 text-[11px] font-semibold text-white shadow-xs', className)}>
-      ✓ {m.ui_plan_key_choice({}, { locale: lang })}
+    <span className={cn('inline-flex shrink-0 items-center gap-1 rounded-full bg-[#1d6a49] px-2 py-0.5 text-[11px] font-semibold text-white shadow-xs', className)}>
+      <KeyRound size={11} strokeWidth={2.2} aria-hidden="true" />
+      {m.ui_plan_key_choice({}, { locale: lang })}
     </span>
   )
 }
@@ -168,7 +171,7 @@ function NodeKindIcon({ kind, positiveEnding }: { kind: CardKind; positiveEnding
   }
   switch (kind) {
     case 'option':
-      return <Check {...props} className="mt-[3px] shrink-0 text-[#307552]" />
+      return <ChevronRight {...props} strokeWidth={2.2} className="mt-[3px] shrink-0 text-[#307552]" />
     case 'jump':
       return <ArrowRight {...props} />
     case 'event':

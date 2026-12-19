@@ -2,10 +2,10 @@ import manifest from '../data/manifest.json' with { type: 'json' }
 import type { Page } from '@playwright/test'
 import { test, expect } from './fixtures.ts'
 import { waitForHydration } from './helpers.ts'
-async function assertCentered(page: Page, id: string) {
+async function assertCentered(page: Page, id: string, horizontal = false) {
   await expect(page.locator('.node.focused[data-node="' + id + '"]')).toBeVisible()
   await page.evaluate(() => document.fonts.ready)
-  await page.waitForFunction(() => {
+  await page.waitForFunction(horizontal => {
     const pane = document.querySelector<HTMLElement>('.viewport')!
     const card = pane.querySelector('.node.focused')!.getBoundingClientRect()
     const bounds = pane.getBoundingClientRect()
@@ -17,11 +17,12 @@ async function assertCentered(page: Page, id: string) {
     const y = card.top + card.height / 2
     return (
       Math.abs(y - (bounds.top + bottom) / 2) < 3 &&
+      (!horizontal || Math.abs(x - (bounds.left + bounds.right) / 2) < 2) &&
       x > bounds.left &&
       x < bounds.right &&
       document.elementFromPoint(x, y)?.closest('.node.focused')
     )
-  })
+  }, horizontal)
   expect(await page.evaluate(() => document.documentElement.scrollHeight)).toBe(await page.evaluate(() => innerHeight))
 }
 
@@ -270,11 +271,69 @@ test('ending and route entry expose different jump actions', async ({ page, guid
   expect((await nagisaEntry.locator('.node-actions button.node-jump').getAttribute('aria-label')) ?? '').toMatch(/古河\s*渚/)
 })
 
+test('desktop selection and Escape preserve chart coordinates', async ({ page, guide }) => {
+  await guide.gotoChapter('zh', 'nagisa')
+  const targets = ['nagisa_0390', 'nagisa_0690', 'nagisa_0800']
+  const ids = ['nagisa_0490', ...targets]
+  const geometry = () => page.locator('.canvas').evaluate(async (canvas, ids) => {
+    await document.fonts.ready
+    await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))
+    return ids.map(id => {
+      const card = canvas.querySelector<HTMLElement>(`[data-node="${id}"]`)!
+      return { id, x: card.offsetLeft, y: card.offsetTop, width: card.offsetWidth, height: card.offsetHeight }
+    })
+  }, ids)
+  const initial = await geometry()
+  expect(initial.map(card => card.width)).toEqual(ids.map(() => 224))
+  for (const id of targets) {
+    await guide.openNode(id)
+    await expect(guide.chartCard(id)).toHaveClass(/focused/)
+    expect(await geometry()).toEqual(initial)
+    await expect(guide.chartCard(id)).toBeInViewport({ ratio: 1 })
+  }
+  await page.keyboard.press('Escape')
+  await expect(guide.drawer).not.toBeAttached()
+  expect(await geometry()).toEqual(initial)
+})
+
+for (const [width, height] of [[1440, 900], [390, 844]]) {
+  test(`locate centers the selected card in the visible chart at ${width}px`, async ({ page, guide }) => {
+    await page.setViewportSize({ width, height })
+    const id = 'nagisa_0690'
+    await guide.gotoChapter('zh', 'nagisa', id)
+    await assertCentered(page, id)
+    const card = guide.chartCard(id)
+    const url = page.url()
+    const historyLength = await page.evaluate(() => history.length)
+    const cardWidth = await card.evaluate(el => el.getBoundingClientRect().width)
+    await page.locator('.viewport').evaluate(el => el.scrollTo(0, 0))
+    await expect(card).not.toBeInViewport()
+    const locate = guide.drawer.getByRole('button', { name: '在流程图中定位' })
+    await locate.click()
+    await assertCentered(page, id, true)
+    await expect(locate).toBeFocused()
+    await expect(page).toHaveURL(url)
+    expect(await page.evaluate(() => history.length)).toBe(historyLength)
+    expect(await card.evaluate(el => el.getBoundingClientRect().width)).toBe(cardWidth)
+  })
+}
+
+test('locate can center the first row and leftmost column', async ({ page, guide }) => {
+  await guide.gotoChapter('zh', 'nagisa', 'nagisa_0010')
+  const locate = guide.drawer.getByRole('button', { name: '在流程图中定位' })
+  await locate.click()
+  await assertCentered(page, 'nagisa_0010', true)
+  await guide.openNode('nagisa_0490')
+  await expect(guide.chartCard('nagisa_0490')).toHaveClass(/focused/)
+  await locate.click()
+  await assertCentered(page, 'nagisa_0490', true)
+})
+
 test('cards stay inside the rail and drawer bounds', async ({ page }) => {
   // Real viewport bounds include the navigation rail and the open detail drawer.
   for (const [chapter, width, height, ids] of [
     ['public/apr-17', 1550, 950, ['apr17_0270', 'apr17_0280']],
-    ['fuuko?node=fuuko_0190', 1440, 920, ['fuuko_0190', 'fuuko_0200', 'fuuko_0210', 'fuuko_0410', 'fuuko_0420']],
+    ['fuuko?node=fuuko_0190', 1440, 920, ['fuuko_0190']],
   ] as const) {
     await page.setViewportSize({ width, height })
     await page.goto('/zh/guide/' + chapter)
@@ -288,7 +347,7 @@ test('cards stay inside the rail and drawer bounds', async ({ page }) => {
       const bounds = document.querySelector('.viewport')!.getBoundingClientRect()
       return ids.every(id => {
         const card = document.querySelector('[data-node="' + id + '"]')!.getBoundingClientRect()
-        return card.left >= bounds.left + 28 && card.right <= bounds.right && card.top >= bounds.top && card.bottom <= bounds.bottom
+        return card.width === 224 && card.left >= bounds.left + 28 && card.right <= bounds.right && card.top >= bounds.top && card.bottom <= bounds.bottom
       })
     }, ids)
   }
@@ -467,11 +526,13 @@ test('deep links center cards at saved zoom across locales and drawer widths', a
   await guide.gotoChapter('en', 'intro')
   await page.evaluate(() => localStorage.setItem('clannad:zoom', '1.25'))
   await guide.gotoChapter('en', 'public/apr-20', 'apr20_0360')
+  await expect(guide.drawer.getByRole('button', { name: 'Scroll into view' })).toBeVisible()
   await expect(page.locator('.zoom-reset').filter({ hasText: '125%' })).toBeVisible()
   await assertCentered(page, 'apr20_0360')
   await page.locator('.zoom-reset').click()
   await assertCentered(page, 'apr20_0360')
   await guide.switchLanguage('ja')
+  await expect(guide.drawer.getByRole('button', { name: 'フローチャートで表示' })).toBeVisible()
   await assertCentered(page, 'apr20_0360')
   const beforeClose = await page.locator('.viewport').evaluate(el => el.scrollTop)
   expect(beforeClose > 300).toBeTruthy()

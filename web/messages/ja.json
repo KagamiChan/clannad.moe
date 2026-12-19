@@ -65,6 +65,7 @@
   "ui_detail_basis": "判定基準",
   "ui_detail_back": "戻る",
   "ui_detail_forward": "進む",
+  "ui_detail_locate": "フローチャートで表示",
   "ui_detail_counter": "累積回数",
   "ui_detail_route": "ルート状況",
   "ui_detail_aggregate": "複合条件",

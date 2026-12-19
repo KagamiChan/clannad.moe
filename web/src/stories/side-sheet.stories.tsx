@@ -26,6 +26,7 @@ function SheetDemo({ visits, initialOpen = true }: { visits: Example[]; initialO
         <Button className="m-6" onClick={() => setOpen(true)}>{current.node.text}</Button>
         {open && (
           <SideSheet
+            locateAction={{ label: m.ui_detail_locate({}, locale), onLocate: () => {} }}
             historyNav={{
               backLabel: m.ui_detail_back({}, locale), forwardLabel: m.ui_detail_forward({}, locale),
               onBack: cursor > 0 ? () => setCursor(cursor - 1) : undefined,

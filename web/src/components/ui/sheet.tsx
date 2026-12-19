@@ -1,5 +1,5 @@
 import * as React from 'react'
-import { ChevronLeft, ChevronRight, X } from 'lucide-react'
+import { ChevronLeft, ChevronRight, LocateFixed, X } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { Button } from './button'
 
@@ -12,6 +12,7 @@ export interface SideSheetProps extends React.HTMLAttributes<HTMLDivElement> {
     onBack?: () => void
     onForward?: () => void
   }
+  locateAction?: { label: string; onLocate: () => void }
   fallbackFocus?: string
   flush?: boolean
   label: string
@@ -27,6 +28,7 @@ export function SideSheet({
   ref,
   bodyRef,
   historyNav,
+  locateAction,
   fallbackFocus,
   flush,
   label,
@@ -66,7 +68,7 @@ export function SideSheet({
       <div className="hidden justify-center pt-2 pb-0.5 guide-mobile:flex" aria-hidden="true">
         <span className="h-1 w-10 rounded-full bg-[#c5d3e0]" />
       </div>
-      <SheetHeader historyNav={historyNav} label={label} closeLabel={closeLabel} onClose={onClose} />
+      <SheetHeader locateAction={locateAction} historyNav={historyNav} label={label} closeLabel={closeLabel} onClose={onClose} />
       <div ref={bodyRef} className={cn(
         'min-h-0 flex-1 overflow-auto overscroll-contain px-5 pb-8 guide-mobile:px-3',
         !flush && 'pt-3',
@@ -77,7 +79,8 @@ export function SideSheet({
   )
 }
 
-function SheetHeader({ historyNav, label, closeLabel, onClose }: SideSheetProps) {
+function SheetHeader({ historyNav, locateAction, label, closeLabel, onClose }: SideSheetProps) {
+  const actionClass = 'shrink-0 h-7 w-7 rounded-lg bg-white/95 p-0 text-muted-foreground shadow-xs hover:text-foreground guide-mobile:h-9 guide-mobile:w-9'
   return (
     <div className="flex shrink-0 items-center justify-between gap-2 border-b border-border bg-white px-4 py-2">
       <h2 className="mr-auto text-base font-semibold text-[var(--accent-sky-deep)]">{label}</h2>
@@ -94,10 +97,16 @@ function SheetHeader({ historyNav, label, closeLabel, onClose }: SideSheetProps)
           ))}
         </div>
       )}
+      {locateAction && (
+        <Button variant="outline" size="icon" className={actionClass}
+          aria-label={locateAction.label} title={locateAction.label} onClick={locateAction.onLocate}>
+          <LocateFixed size={15} aria-hidden />
+        </Button>
+      )}
       <Button
         variant="outline"
         size="icon"
-        className="close shrink-0 h-7 w-7 rounded-lg bg-white/95 p-0 text-muted-foreground shadow-xs hover:text-foreground guide-mobile:h-9 guide-mobile:w-9"
+        className={cn('close', actionClass)}
         aria-label={closeLabel}
         onClick={onClose}
       >

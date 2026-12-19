@@ -65,6 +65,7 @@
   "ui_detail_basis": "Condition basis",
   "ui_detail_back": "Back",
   "ui_detail_forward": "Forward",
+  "ui_detail_locate": "Scroll into view",
   "ui_detail_counter": "Counter",
   "ui_detail_route": "Route status",
   "ui_detail_aggregate": "Combined requirements",
