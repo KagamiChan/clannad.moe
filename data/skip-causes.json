@@ -1,5 +1,4 @@
 {
-  "formulaSources": { "apr18_0770": "apr18_0520" },
   "causes": {
     "after_story_0110": {"kind": "not", "expr": {"kind": "any", "items": [{"kind": "picked", "ref": {"sectionId": "after-story", "nodeId": "after_story_0100"}, "parentId": "after_story_0080"}]}},
     "after_story_0730": {"kind": "not", "expr": {"kind": "any", "items": [{"kind": "picked", "ref": {"sectionId": "after-story", "nodeId": "after_story_0720"}, "parentId": "after_story_0700"}]}},

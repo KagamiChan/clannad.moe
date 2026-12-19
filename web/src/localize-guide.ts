@@ -161,6 +161,9 @@ export function localizeSection(
   context: CommentContext & { liveMenuIds?: string[]; choices?: ReadonlySet<string | null> } = {},
 ): Section {
   const core = context.core ?? {}
+  const label = (node: NeutralSection['nodes'][number]) => node.choiceRef
+    ? (context.nodeIndex ? (resolveChoiceRefText(context.nodeIndex, node) ?? '') : '')
+    : text(values, node.textId)
   return {
     liveMenuIds: context.liveMenuIds,
     sectionId: section.sectionId,
@@ -169,16 +172,12 @@ export function localizeSection(
     title: text(core, 'section.' + section.sectionId + '.title', section.sectionId),
     subtitle: section.subtitle,
     nodes: section.nodes.map((node) => {
-      // Linked historical branches read the canonical choice from the active
-      // locale's node index instead of keeping a second copy of the wording.
-      const nodeText = node.choiceRef
-        ? (context.nodeIndex ? (resolveChoiceRefText(context.nodeIndex, node) ?? '') : '')
-        : text(values, node.textId)
+      const nodeText = label(node)
       let formulaRules: GraphNode['formulaRules']
       if (node.conditionFormula && context.lang && context.nodeIndex) {
         const { yes, no } = formulaBranches(section, node.id)
         formulaRules = formatConditionFormula(node.conditionFormula, context.lang, context.nodeIndex, core, {
-          trueBranch: text(values, yes.textId), falseBranch: text(values, no.textId),
+          trueBranch: label(yes), falseBranch: label(no),
         })
       }
       return {

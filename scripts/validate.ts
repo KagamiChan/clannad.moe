@@ -432,7 +432,7 @@ for (const section of sections.values()) checkNodeSchema(section, liveMenus, che
 const parents = choiceParents(menuTable)
 const skips = schemas.skipCauses.parse(readGuideJson('skip-causes.json'))
 const planner = generatePlanner(guide)
-checkSkipCauses(skips, sections.values(), planner, check)
+const { coverage, branches } = checkSkipCauses(skips, sections.values(), planner, check)
 const { achievements } = guide
 for (const a of achievements) {
   if (a.kind === 'target') check(planner.targets.some(t => t.id === a.targetId), 'Missing planner target for ' + a.id)
@@ -1007,4 +1007,8 @@ console.log(
   `OK: ${manifest.routes.length} routes, ${sections.size} sections, ${totalNodes} nodes, ${totalEdges} edges, ` +
     `${serials.size} Steam choices, ${totalCommentRefs} comment refs ` +
     `(${totalNodeRefs} node, ${totalRouteRefs} route).`,
+)
+console.log(
+  `Checked ${coverage.conditions} deterministic conditions (${coverage.formulas} formulas), ${coverage.outcomes} outcomes, ` +
+  `${coverage.directMenus} historical menu checks, ${coverage.reachableAnswers} reachable answers including skips, ${branches} skip badges.`,
 )

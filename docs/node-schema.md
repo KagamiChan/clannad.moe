@@ -90,8 +90,8 @@ paths. The chart shows only the badge. Resolve both links in each row from
 the active node index and mask protected titles on interactive surfaces.
 
 `nodeSchemas().skipCauses` validates `data/skip-causes.json` as a strict
-object with two maps. `formulaSources` maps a condition ID to its checked
-menu when the branch has no direct source. `causes` maps the source menu
+object. Resolve the source menu from the condition reference or the
+scoped question of the formula's `contextChoice`. `causes` maps the source menu
 ID to the `not(any(...))` subset of `ConditionFormula`. Each nonempty list
 contains `picked` or `observed` leaves with a `ref` (section and node IDs)
 and a `parentId` for the corresponding menu or condition link. All listed
@@ -107,8 +107,14 @@ When a bypass accepts a skipped earlier menu,
 In particular, negating a branch that accepts a choice or a skipped menu
 must exclude both possibilities.
 
-The build intersects each branch with the histories in which its source
-menu was absent. Each displayed bypass must occur on a surviving path.
+For each deterministic condition, the build checks that every reachable
+parent history matches exactly one outcome. Parallel edges to the same
+outcome count once. A mixed badge requires both absent and answered
+histories, and a plain badge requires only absent histories.
+
+Each displayed bypass must occur on a history with the source menu absent
+and all enclosing bypasses satisfied. The displayed tuples of parent,
+branch and skipped menu must match the witnessed set without duplicates.
 For a negated entrance, the entrance must be absent on such a path.
 Expand an earlier skipped menu only when its absence is also compatible.
 AFTER STORY checks transferred choices against a Nagisa clear. These are

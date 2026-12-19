@@ -408,7 +408,14 @@ export function generateGraph(guide = loadGuide()) {
           const branch = check ? child.scriptPoints?.[0].branch
             : yesNo ? yesBranch(to) : true
           if (branch === undefined) throw Error('Missing script branch at ' + to)
-          return predicate(branch).map(gates => ({ to, gates, basis: node.conditionBasis, modeled: true }))
+          const paths = predicate(branch)
+          if (child.skippedOnly && node.conditionFormula) {
+            const context = node.conditionFormula.kind === 'any' && node.conditionFormula.contextChoice
+            if (!context) throw Error('Missing formula menu at ' + node.id)
+            const absent = { ...history(child, context, false), accepts: [null] }
+            return paths.map(gates => ({ to, gates: [...gates, absent], basis: node.conditionBasis, modeled: true }))
+          }
+          return paths.map(gates => ({ to, gates, basis: node.conditionBasis, modeled: true }))
         }
         const edge: PlannerEdge = { to }
         if (node.kind === 'condition') applyCondition(node, child, edge)
@@ -786,5 +793,19 @@ export function historySets(graph: PlannerGraph, forSaves = false) {
     visit(root, [])
     return { keys: [...keys], runs }
   }
-  return { entries, prefix, schoolTransfers, reachable, equals, analyze, picked, invert, and, or, backward, matches, guards, depends }
+  // Fix one input at a time, retaining a jointly reachable assignment.
+  function witness(end: string, condition: number, inputs: Iterable<string>) {
+    const history: Record<string, Value> = {}
+    for (const key of inputs) {
+      for (const value of domains.get(key)!) {
+        const next = and(condition, equals(key, value))
+        if (!next || !reachable(end, next)) continue
+        history[key] = value
+        condition = next
+        break
+      }
+    }
+    return history
+  }
+  return { entries, prefix, schoolTransfers, reachable, witness, equals, analyze, picked, invert, and, or, backward, matches, guards, depends }
 }

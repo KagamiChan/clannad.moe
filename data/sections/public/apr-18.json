@@ -1663,7 +1663,12 @@
           "line": 583,
           "branch": false
         }
-      ]
+      ],
+      "choiceRef": {
+        "sectionId": "public/apr-18",
+        "nodeId": "apr18_0540"
+      },
+      "includesSkipped": true
     },
     {
       "id": "apr18_0790",
