@@ -1,4 +1,4 @@
-import { getRouteApi } from '@tanstack/react-router'
+import { createContext, useContext, useState } from 'react'
 import { ExternalLink } from 'lucide-react'
 import { Badge, type BadgeProps } from '../components/ui/badge'
 import { Card } from '../components/ui/card'
@@ -23,7 +23,8 @@ type TimelineItemCopy = {
   sourceLabel?: string
 }
 
-const timelineRoute = getRouteApi('/$lang/_site/timeline')
+export type TimelineFilter = (typeof filters)[number]
+export const TimelineFilterContext = createContext<[TimelineFilter, (filter: TimelineFilter) => void] | null>(null)
 
 export function TimelineList({
   title,
@@ -48,16 +49,8 @@ export function TimelineList({
     print: m.ui_timeline_print({}, locale),
     update: m.ui_timeline_update({}, locale),
   }
-  const { category: filter = 'all' } = timelineRoute.useSearch()
-  const navigate = timelineRoute.useNavigate()
-  function setFilter(category: (typeof filters)[number]) {
-    if (category === filter) return
-    void navigate({
-      search: previous => ({ ...previous, category: category === 'all' ? undefined : category }),
-      hash: true,
-      resetScroll: false,
-    })
-  }
+  const localFilter = useState<TimelineFilter>('all')
+  const [filter, setFilter] = useContext(TimelineFilterContext) ?? localFilter
   const visible = timeline.filter(({ category }) => {
     const group = category === 'pc' || category === 'console' || category === 'mobile' || category === 'update' ? 'games' : category
     return filter === 'all' || filter === group
