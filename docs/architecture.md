@@ -46,16 +46,18 @@ Ending clear. Bad endings, common-day outcomes and minor scene variants
 cannot create a split. For identical target partitions in one chapter,
 only the first mandatory menu in traversal order survives.
 
-Save points default off (`clannad:saveHints`). For each critical split the
-generator retains earlier critical choices, the history checks on the
-selected edges and whether later critical choices remain. The drawer shows
-up to three dated examples in play order and a disclosure for the rest. Examples
-describe one successful path. For School Life, the generator replays from
-the root with the save option fixed and each candidate answer excluded.
-This allows a different prefix to skip the menu entirely. Checks inside the
-destination route and composite target predicates appear separately when
-required. A group of dated alternatives is required only if excluding the
-whole group prevents success, including any recovery after the save. The chart keeps only its compact marker.
+Save points default off (`clannad:saveHints`). For each School Life save
+option and target, `historySets` in `scripts/generate-planner.ts` uses a
+reduced decision diagram to identify which histories reachable at the menu
+allow the player to take that option and still reach the target.
+
+Choices that dominate the menu occur in every history reaching it. The
+generator stores them in `implied` only to reject contradictory records.
+`prior` lists choices required for success that some histories reaching the
+menu omit. If `prior` alone is insufficient, `alternatives` covers all
+successful histories. Each group, taken together with `prior`, keeps the
+target reachable regardless of other earlier choices. The drawer shows
+dated examples and flags later critical choices. The chart keeps a compact marker.
 
 The Guide checks menu visibility and destination reachability against the
 current run, the active plan prefix up to the split and transferred School
