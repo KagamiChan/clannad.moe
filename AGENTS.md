@@ -31,7 +31,7 @@ Apply these steps in order.
 
 ### Module inputs
 
-Only the checked loader reads raw `data/`. One compiler consumes neutral declarations and scoped bindings. Solvers consume the compiled `PlannerGraph` and run state. Renderers consume structured presentation facts and visibility policy. Generic algorithms must never select behavior by literal guide node ID or localized display text.
+Use the checked loader for raw `data/` reads in build steps, scripts and tools. Feed neutral declarations and scoped bindings to a single compiler. Give solvers the compiled `PlannerGraph` and run state, and give renderers structured presentation facts and visibility policy. Do not add direct raw data reads outside the loader or branch on literal guide node IDs or localized display text in generic algorithms. Remove existing exceptions as you migrate each consumer.
 
 ### Verification that can detect a shared mistake
 
