@@ -85,6 +85,43 @@ test('home redirect, timeline filters, locale cookie and canonical links', async
   await expect(page.locator('.app')).toHaveCount(0)
 })
 
+for (const [width, height] of [[1440, 900], [768, 1024], [390, 844]]) {
+  test(`timeline category follows language and history at ${width}px`, async ({ page, guide }) => {
+    await page.setViewportSize({ width, height })
+    await page.goto('/en/timeline?category=unknown#releases')
+    await waitForHydration(page)
+    const filters = page.locator('.release-timeline [role=radio]')
+    const anime = page.locator('.timeline-dot[data-category=anime]')
+    await expect(filters.first()).toHaveAttribute('aria-checked', 'true')
+    await expect(anime.first()).toBeAttached()
+    await filters.nth(1).click()
+    await expect(page).toHaveURL('/en/timeline?category=games#releases')
+    await guide.switchLanguage('ja')
+    await expect(page).toHaveURL('/ja/timeline?category=games#releases')
+    await expect(filters.nth(1)).toHaveAttribute('aria-checked', 'true')
+    await expect(anime).toHaveCount(0)
+    await expect(page.locator('.timeline-dot[data-category=pc]').first()).toBeAttached()
+    await filters.first().click()
+    await expect(page).toHaveURL('/ja/timeline#releases')
+    await page.goBack()
+    await expect(filters.nth(1)).toHaveAttribute('aria-checked', 'true')
+    await page.goForward()
+    await expect(anime.first()).toBeAttached()
+  })
+}
+
+test('timeline filters render on the server and staff fragments survive a language change', async ({ page, guide }) => {
+  const response = await page.goto('/en/timeline?category=games')
+  const html = await response!.text()
+  expect(html).toContain('data-category="pc"')
+  expect(html).not.toContain('data-category="anime"')
+  await waitForHydration(page)
+  await expect(page.locator('.timeline-dot[data-category=anime]')).toHaveCount(0)
+  await page.goto('/en/staff?source=guide#film')
+  await guide.switchLanguage('ja')
+  await expect(page).toHaveURL('/ja/staff?source=guide#film')
+})
+
 test('chapter list and browser back navigation', async ({ page, guide }) => {
   await guide.gotoChapter('zh', 'public/apr-14')
   await expect(page.locator('.node').first()).toBeVisible()

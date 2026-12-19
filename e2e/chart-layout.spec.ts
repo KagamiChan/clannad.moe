@@ -73,9 +73,10 @@ async function inspectChapters(guide: GuidePage, lang: string, chapters: string[
         await document.fonts.ready
         await new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve())))
       })
+      await expect.poll(() => inspectChart(page, desktop, section)).toEqual([])
       await guide.openChapterReading()
       await expect(guide.reading.locator('li[id]').first()).toBeAttached()
-      await expect.poll(() => inspectChart(page, desktop, section)).toEqual([])
+      await expect.poll(() => inspectReadingOrder(page)).toEqual([])
       if (desktop && !hints) await checkSkipBadges(guide, lang)
     })
   }
@@ -109,7 +110,7 @@ async function checkSkipBadges(guide: GuidePage, lang: string) {
 
 async function inspectChart(page: Page, desktop: boolean, section: string) {
   const { cards, edges, issues } = await page.evaluate(
-    ({ menuOrders, desktop }) => {
+    desktop => {
       const canvas = document.querySelector('.canvas')
       if (!canvas) throw new Error('Missing chart canvas')
       const origin = canvas.getBoundingClientRect()
@@ -171,19 +172,23 @@ async function inspectChart(page: Page, desktop: boolean, section: string) {
       const viewport = canvas.closest('.viewport')!
       const bounds = viewport.getBoundingClientRect()
       const ordered = [...cards].sort((a, b) => a.y - b.y || a.x - b.x)
+      const entry = ordered[0]
+      const gate = ordered.find(card => card.kind === 'condition')
+      if (viewport.scrollTop !== 0 || entry.top < bounds.top || (gate && gate.top < bounds.top)) {
+        issues.push({ kind: 'opening-top', detail: { scrollTop: viewport.scrollTop, entry: entry.id, gate: gate?.id } })
+      }
       if (desktop) {
         const left = Math.min(...cards.map(card => card.left)) + viewport.scrollLeft - bounds.left
         if (left < 28) issues.push({ kind: 'left-clipping', detail: 'Leftmost card inset ' + left + 'px' })
-        const entry = ordered[0]
         if (entry.left < bounds.left + 28 || entry.right > bounds.right || entry.top < bounds.top || entry.bottom > bounds.bottom) {
           issues.push({ kind: 'entry-clipping', detail: entry })
         }
       } else {
-        const menu = ordered.find(card => card.kind === 'selection')
-        if (menu) {
+        const menus = ordered.filter(card => card.kind === 'selection')
+        for (const menu of menus.filter(card => card.top === menus[0].top)) {
           const children = edges.filter(edge => edge.from === menu.id).map(edge => edge.to)
           for (const card of [menu, ...cards.filter(card => children.includes(card.id))]) {
-            if (card.left < 0 || card.right > innerWidth || card.top < bounds.top || card.bottom > bounds.bottom) {
+            if (card.left < bounds.left || card.right > bounds.right || card.top < bounds.top || card.bottom > bounds.bottom) {
               issues.push({ kind: 'first-selection-clipping', detail: card })
             }
           }
@@ -223,23 +228,29 @@ async function inspectChart(page: Page, desktop: boolean, section: string) {
           })
       }
 
-      const ids = new Set(cards.map(card => card.id))
-      for (const { parentId, expected } of menuOrders) {
-        if (!ids.has(parentId)) continue
-        const lists = document.querySelectorAll('#' + parentId + ' > div > ol')
-        if (
-          ![...lists].some(list => {
-            const links = [...list.querySelectorAll<HTMLAnchorElement>(':scope > li > a:first-child')]
-            return links.length === expected.length && links.every((link, i) => link.hash === '#' + expected[i])
-          })
-        )
-          issues.push({ kind: 'reading-order', detail: parentId })
-      }
-
       return { issues, cards, edges }
     },
-    { menuOrders, desktop },
+    desktop,
   )
   // The chart routes from offsetHeight, rounded to the nearest CSS pixel.
   return [...issues, ...auditGeometry(section, cards, edges, 0.51).issues]
+}
+
+async function inspectReadingOrder(page: Page) {
+  return page.evaluate(menuOrders => {
+    const issues = []
+    const ids = new Set([...document.querySelectorAll('.node')].map(node => node.getAttribute('data-node')))
+    for (const { parentId, expected } of menuOrders) {
+      if (!ids.has(parentId)) continue
+      const lists = document.querySelectorAll('#' + parentId + ' > div > ol')
+      if (
+        ![...lists].some(list => {
+          const links = [...list.querySelectorAll<HTMLAnchorElement>(':scope > li > a:first-child')]
+          return links.length === expected.length && links.every((link, i) => link.hash === '#' + expected[i])
+        })
+      )
+        issues.push({ kind: 'reading-order', detail: parentId })
+    }
+    return issues
+  }, menuOrders)
 }
