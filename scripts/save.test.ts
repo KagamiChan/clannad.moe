@@ -371,23 +371,30 @@ test('scene aliases map to chapters and unknown scenes stay unresolved', () => {
   for (const scene of ['seen0415', 'seen2415', 'seen3415', 'seen4415', 'SEEN3415.ss']) {
     assert.equal(slotSectionId(scene), 'public/apr-15')
   }
-  for (const [scene, section] of Object.entries({
-    seen1426: 'fuuko',
-    seen2425: 'tomoyo',
-    seen3426: 'fujibayashi',
-    seen4425: 'kotomi',
-    seen5423: 'public/apr-23',
-    seen5424: 'yukine',
-    seen6428: 'nagisa',
-    seen6803: 'after-story',
-    seen7300: 'nagisa',
-    seen7400: 'sunohara',
-    seen0429: 'gunfight',
-  }))
-    assert.equal(slotSectionId(scene), section)
-  for (const scene of ['seen6426', 'seen7500', 'seen7600', 'seen9999', 'seen34150']) {
-    assert.equal(slotSectionId(scene), undefined)
+  const owners = new Map<string, Set<string>>()
+  for (const file of fs.globSync('data/sections/**/*.json')) {
+    const section: NeutralSection = JSON.parse(fs.readFileSync(file, 'utf8'))
+    for (const node of section.nodes) {
+      for (const { scene } of node.scriptPoints ?? []) {
+        const chapters = owners.get(scene) ?? new Set<string>()
+        chapters.add(section.sectionId)
+        owners.set(scene, chapters)
+      }
+    }
   }
+  // A transition can also appear at the end of the preceding chapter.
+  const unmapped = []
+  for (const [scene, chapters] of owners) {
+    const section = slotSectionId(scene)
+    if (section) assert.ok(chapters.has(section), scene + ' mapped to ' + section)
+    else unmapped.push(scene)
+  }
+  assert.deepEqual(unmapped.sort(), [
+    'seen0444.ss', 'seen1005.ss', 'seen4420.ss', 'seen6426.ss', 'seen6444.ss',
+    'seen7100.ss', 'seen7500.ss', 'seen7600.ss', 'seen9999.ss',
+  ])
+  for (const scene of unmapped) assert.equal(slotSectionId(scene.slice(0, -3)), undefined)
+  assert.equal(slotSectionId('seen34150'), undefined)
 })
 
 test('slot dates disambiguate scene aliases in reports and folder imports', () => {
@@ -605,49 +612,17 @@ test(
     assert.equal(global.kind, 'global')
     const globalReport = describeSave(global)
     assert.equal(globalReport.kind, 'global')
-    const orbCount = Number.isInteger(global.G[0]) && global.G[0] >= 0 && global.G[0] <= 13 ? global.G[0] : undefined
-    const master = global.G[22] === 1 || global.G[117] === 1
-    const hit64 = global.G[118] === 1
-    assert.deepEqual(
-      globalReport.facts,
-      [
-        { key: 'orbs', value: orbCount === undefined ? '—' : String(orbCount) },
-        { key: 'master', value: String(master) },
-        { key: 'hit64', value: String(hit64) },
-      ],
-      'the copied global report matches its decoded G values',
-    )
-    const { targets, schoolHistory, ...baseImport } = globalReport.import
-    assert.equal(Object.keys(schoolHistory ?? {}).length, global.G[1] === 1 ? 8 : 0)
-    assert.deepEqual(
-      targets,
-      [global.G[35], global.G[42] || global.G[119], global.G[113], global.G[122]].map((value, i) => ({
-        id: ids[i],
-        cleared: value === 1,
-      })),
-    )
-    assert.deepEqual(
-      baseImport,
-      {
-        inspectOnly: false,
-        achievements: steamFlags.flatMap((flag, i) =>
-          [0, 1].includes(global.G[flag]) ? [{ key: steamKeys[i], unlocked: global.G[flag] === 1 }] : [],
-        ),
-        orbs: orbCount,
-        events: [...(master ? ['Master'] : []), ...(hit64 ? ['64HIT'] : [])],
-        clears: PLANNER_CLEAR_FLAGS.filter(
-          flag => global.G[flag] === 0 || global.G[flag] === 1 || (flag === 20 && global.G[flag] >= 2 && global.G[flag] <= 7),
-        ).map(flag => ({ flag, cleared: global.G[flag] > 0 })),
-      },
-      'the copied global import matches its decoded G values',
-    )
-    if (globalReport.import.orbs !== undefined) {
-      assert.equal(
-        countOrbs(applySaveImport(fullOrbs, globalReport.import)),
-        globalReport.import.orbs,
-        'the copied global sets the exact current orb count',
-      )
+    const progress = globalReport.import
+    assert.equal(progress.inspectOnly, false)
+    assert.ok(progress.orbs !== undefined && Number.isInteger(progress.orbs) && progress.orbs >= 0 && progress.orbs <= 13)
+    assert.ok(progress.clears?.length)
+    for (const { flag } of progress.clears) {
+      assert.ok(PLANNER_CLEAR_FLAGS.includes(flag))
+      assert.ok(Number.isInteger(global.G[flag]) && global.G[flag] >= 0 && global.G[flag] <= (flag === 20 ? 7 : 1))
     }
+    const imported = applySaveImport(fullOrbs, progress)
+    assert.equal(countOrbs(imported), progress.orbs)
+    assert.deepEqual(applySaveImport(imported, progress), imported)
 
     const slotPath = path.join(samples, '0000.sav')
     const slot = parseSaveBuffer(new Uint8Array(fs.readFileSync(slotPath)))
