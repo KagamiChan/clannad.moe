@@ -96,6 +96,10 @@ enforced universally. For example, compare a localized link with its canonical
 target and follow it to verify navigation. A literal transcription of the
 label alone cannot verify either relationship.
 
+Leave natural-language meaning and prose quality to editorial review. CI must
+not infer them from character or word patterns or test a local regex against
+hardcoded examples of prose.
+
 ## Formal Verification Layers (`formal/`)
 
 The Lean 4 codebase is organized into four layers:
