@@ -18,7 +18,7 @@ import { computeLayout, defaultCardContent, measureCardHeight, isDrawnEdge, MIN_
 import { routeTextResolver, localizeComment, deduplicateVisibleMenus, liveChoiceNodes, localizeMenus, localizeSection, menuHasVisibleDetails, type SteamMenu } from '../web/src/localize-guide.ts'
 import { countSchoolClears, visitedCount } from '../web/src/progress.ts'
 import { boundMenus, choiceParents, type MenuTable } from '../web/src/menu-table.ts'
-import type { ConditionFormula, NeutralComment, NeutralSection, Section } from '../web/src/types.ts'
+import type { ConditionFormula, GraphNode, NeutralComment, NeutralSection, Section } from '../web/src/types.ts'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import test from 'node:test'
@@ -326,33 +326,41 @@ test('ordinary Japanese expressions and Chinese verb reduplication are valid', (
   assert.doesNotMatch('研究研究', repeatedCopy.zh)
 })
 
+const repeatedDate = /(\d+月\d+日)[^。.\n]{0,6}\1|\b((?:April|May) \d+)\b(?: · [^.\n]+? on |[^.\n]{0,30})\2\b/i
+
+function checkNodeProse(
+  lang: keyof typeof repeatedCopy,
+  { id, comment: c, formulaRules, asideNotes }: Pick<GraphNode, 'id' | 'comment' | 'formulaRules' | 'asideNotes'>,
+  sectionTitle?: (id: string) => string,
+) {
+  const bodies = [
+    ...(asideNotes ?? []), c?.summary, c?.selectSegments,
+    c?.cautionSegments ?? c?.caution,
+    c?.eventNoteSegments ?? c?.eventNote,
+    ...(c?.optionGroups ?? []).map(group => group.eventNoteSegments ?? group.eventNote),
+    ...(c?.rules ?? []).map(rule => rule.segments),
+    ...(formulaRules ?? []).map(rule => rule.segments),
+  ]
+  for (const body of bodies) {
+    if (!body) continue
+    const text = typeof body === 'string' ? body
+      : selectSegmentText(sectionTitle ? qualifyCommentLinks(body, sectionTitle) : body)
+    const source = lang + '/' + id + ' ' + text
+    assert.doesNotMatch(text, repeatedCopy[lang], source)
+    assert.doesNotMatch(text, repeatedDate, source)
+  }
+}
+
 test('drawer and reading prose avoid repeated words, phrases and reference dates', () => {
   assert.equal(sections.length, 24)
-  const duplicate = /(\d+月\d+日)[^。.\n]{0,6}\1|\b((?:April|May) \d+)\b(?: · [^.\n]+? on |[^.\n]{0,30})\2\b/i
   for (const lang of searchLocales) {
     const context = commentContext(lang)
     for (const section of sections) {
       const { values } = readLocale<{ values: Record<string, string> }>(lang, 'sections/' + section.sectionId + '.json')
       const localized = localizeSection(section, values, context)
       const { reading } = presentChapter(localized)
-      for (const nodes of [localized.nodes, reading]) {
-        for (const { id, comment: c, formulaRules, asideNotes } of nodes) {
-          for (const text of [c?.summary, ...(asideNotes ?? [])]) {
-            if (text) assert.doesNotMatch(text, repeatedCopy[lang], lang + '/' + id + ' ' + text)
-          }
-          const bodies = [c?.selectSegments, c?.cautionSegments, c?.eventNoteSegments,
-            ...(c?.optionGroups ?? []).map(group => group.eventNoteSegments),
-            ...(c?.rules ?? []).map(rule => rule.segments),
-            ...(formulaRules ?? []).map(rule => rule.segments)]
-          for (const body of bodies) {
-            if (!body) continue
-            const parts = nodes === reading ? qualifyCommentLinks(body, key => context.core['section.' + key + '.title']) : body
-            const text = selectSegmentText(parts)
-            assert.doesNotMatch(text, repeatedCopy[lang], lang + '/' + id + ' ' + text)
-            assert.doesNotMatch(text, duplicate, lang + '/' + id + ' ' + text)
-          }
-        }
-      }
+      for (const node of localized.nodes) checkNodeProse(lang, node)
+      for (const node of reading) checkNodeProse(lang, node, key => context.core['section.' + key + '.title'])
     }
   }
 })
@@ -1433,6 +1441,15 @@ test('comment templates reject raw tags and unlinked guide references', () => {
       assert.ok(templateErrors({ [field]: phrase }).length)
       assert.ok(templateErrors({ [field]: phrase.replace('X', '{0}') }).length)
       assert.deepEqual(templateErrors({ [field]: phrase.replace('X', '{1}') }), [])
+    }
+  }
+})
+
+test('plain comment bodies reject repeated words and dates without placeholders', () => {
+  for (const field of ['summary', 'select', 'caution', 'note', 'option']) {
+    for (const text of ['Choose the the first option', 'April 20 on April 20']) {
+      const comment = localizeComment(noteFixture, { ...noteTexts, note: '', option: '', [field]: text })
+      assert.throws(() => checkNodeProse('en', { id: field, comment }), assert.AssertionError, field + ' ' + text)
     }
   }
 })
