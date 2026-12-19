@@ -12,7 +12,7 @@ export const chapterCredit = '2008 KamiKey/KeyFC guide · Lean 4 verification fo
 
 function markdownText(text: string) {
   return text.replace(/\r?\n/g, '  \n').replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;')
-    .replace(/[\\`*_[\]~|#!]/g, '\\$&')
+    .replace(/[\\`*_[\]~|#]|!(?=\[)/g, '\\$&')
 }
 
 export function markdownLink(label: string, href: string) {

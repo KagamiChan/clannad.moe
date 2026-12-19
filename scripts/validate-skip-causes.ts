@@ -1,10 +1,11 @@
 import { classifyDetailNode, type SkipCauses } from '../web/src/node-schema.ts'
-import { hasSkip, skipSource } from '../web/src/skip-causes.ts'
+import { skipBadgeKind, skipSource, skipPaths, type SkipPaths, type SkipPath } from '../web/src/skip-causes.ts'
 import type { NeutralSection } from '../web/src/types.ts'
-import type { PlannerData } from '../web/src/planner-types.ts'
+import type { PlannerGraph } from '../web/src/planner-types.ts'
 import type { Check } from './validate-fields.ts'
+import { historySets } from './generate-planner.ts'
 
-export function checkSkipCauses(data: SkipCauses, sections: Iterable<NeutralSection>, planner: PlannerData, check: Check) {
+export function checkSkipCauses(data: SkipCauses, sections: Iterable<NeutralSection>, planner: PlannerGraph, check: Check, rendered?: Record<string, SkipPaths>) {
   const nodes = new Map(planner.nodes.map(n => [n.id, n]))
   const menus = new Set(planner.nodes.filter(n => n.menu).map(n => n.id))
   const incoming = new Map<string, Set<string>>()
@@ -21,11 +22,10 @@ export function checkSkipCauses(data: SkipCauses, sections: Iterable<NeutralSect
   const conditions = new Set<string>()
   const used = new Set<string>()
   const formulas = new Set<string>()
-  let count = 0
+  const branches = new Map<string, string>()
   for (const section of sections) for (const node of section.nodes) {
     if (node.kind === 'condition') conditions.add(node.id)
-    if (!hasSkip(node)) continue
-    count++
+    if (!skipBadgeKind(node)) continue
     const model = classifyDetailNode(node, section, menus)
     if (model.semanticKind !== 'condition-branch') {
       check(false, node.id + ': skip marker outside condition branch')
@@ -43,6 +43,7 @@ export function checkSkipCauses(data: SkipCauses, sections: Iterable<NeutralSect
       continue
     }
     used.add(source)
+    branches.set(node.id, source)
     if (!model.source) {
       formulas.add(parent.id)
       // A skipped menu on this formula arm requires missing a second choice.
@@ -126,5 +127,31 @@ export function checkSkipCauses(data: SkipCauses, sections: Iterable<NeutralSect
         check(nodes.get(id)!.edges.every(e => visited.has(e.to)), source + ': bypass from ' + id)
     }
   }
-  return { branches: count, sources: used.size, formulas: formulas.size }
+  // Observe the actual exit or entrance, including automatic branches.
+  // Testing just its choice gate would also accept paths that never visit it.
+  const observed = new Set(Object.values(data.causes).flatMap(cause => [
+    ...cause.expr.items.map(item => item.ref.nodeId),
+    ...(cause.bypasses ?? []).map(item => item.nodeId),
+  ]))
+  const { equals, reachable, and } = historySets({
+    ...planner, nodes: planner.nodes.map(n => observed.has(n.id) ? { ...n, seen: true } : n),
+  })
+  const paths: Record<string, SkipPaths> = {}
+  for (const [id, source] of branches) {
+    const absent = equals(source, null)
+    check(reachable(id, absent), id + ': unreachable skipped menu ' + source)
+    const excluded = !data.causes[source].bypasses
+    const witnesses = new Map<number, boolean>()
+    const compatible = ({ nodeId, skipped }: SkipPath) => {
+      const condition = and(absent, equals(nodeId, excluded ? null : nodeId))
+      const query = skipped ? and(condition, equals(skipped, null)) : condition
+      if (!witnesses.has(query)) witnesses.set(query, reachable(id, query))
+      return witnesses.get(query)!
+    }
+    const rows = rendered?.[id] ?? skipPaths(source, data, compatible)
+    check(rows.source === source && rows.excluded === excluded && rows.items.length, id + ': missing skip paths')
+    for (const row of rows.items) check(compatible(row), id + ': incompatible skip path ' + row.nodeId)
+    paths[id] = rows
+  }
+  return { branches: branches.size, sources: used.size, formulas: formulas.size, paths }
 }

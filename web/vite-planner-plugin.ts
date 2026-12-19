@@ -1,8 +1,11 @@
 import { fileURLToPath } from 'node:url'
 import type { Plugin } from 'vite'
-import { generatePlanner } from '../scripts/generate-planner.ts'
+import { readFileSync } from 'node:fs'
+import { checkSkipCauses } from '../scripts/validate-skip-causes.ts'
+import { generateGraph, generatePlanner } from '../scripts/generate-planner.ts'
 
 const id = 'virtual:guide-planner-data.js'
+const skips = 'virtual:guide-skip-paths.js'
 const resolvedId = '\0' + id
 const dataRoot = fileURLToPath(new URL('../data/', import.meta.url))
 
@@ -10,9 +13,17 @@ export function guidePlannerData(): Plugin {
   return {
     name: 'guide-planner-data',
     resolveId(source) {
-      if (source === id) return resolvedId
+      if (source === id || source === skips) return '\0' + source
     },
     load(source) {
+      if (source === '\0' + skips) {
+        const { graph, source: sections } = generateGraph()
+        const causes = JSON.parse(readFileSync(dataRoot + 'skip-causes.json', 'utf8'))
+        const { paths } = checkSkipCauses(causes, sections, graph, (ok, message) => {
+          if (!ok) throw Error(message)
+        })
+        return 'export default ' + JSON.stringify(paths)
+      }
       if (source === resolvedId) {
         return 'export default JSON.parse(' + JSON.stringify(JSON.stringify(generatePlanner())) + ')'
       }
@@ -22,10 +33,12 @@ export function guidePlannerData(): Plugin {
       server.watcher.on('all', (event, file) => {
         if (!['add', 'change', 'unlink'].includes(event) || !file.startsWith(dataRoot)) return
         const relative = file.slice(dataRoot.length).split('\\').join('/')
-        if (!/^(?:manifest\.json|menus\.json|sections\/.+\.json|locales\/en\/node-index\.json)$/.test(relative)) return
+        if (!/^(?:manifest\.json|menus\.json|skip-causes\.json|sections\/.+\.json|locales\/en\/node-index\.json)$/.test(relative)) return
         for (const environment of Object.values(server.environments)) {
-          const module = environment.moduleGraph.getModuleById(resolvedId)
-          if (module) environment.moduleGraph.invalidateModule(module)
+          for (const key of [resolvedId, '\0' + skips]) {
+            const module = environment.moduleGraph.getModuleById(key)
+            if (module) environment.moduleGraph.invalidateModule(module)
+          }
         }
         server.ws.send({ type: 'full-reload', path: '*' })
       })

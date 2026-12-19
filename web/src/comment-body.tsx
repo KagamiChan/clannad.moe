@@ -112,9 +112,10 @@ export function ConditionRules({ rules, lang, spoilerShield }: {
           }[rule.kind],
         )}>
           {rule.date && (
-            <b className="mr-2 inline-block rounded-full bg-white px-2 text-xs tabular-nums text-slate-700">
-              {rule.date}
-            </b>
+            <>
+              <b className="inline-block rounded-full bg-white px-2 text-xs tabular-nums text-slate-700">{rule.date}</b>
+              {' · '}
+            </>
           )}
           <CommentSegments
             segments={rule.kind === 'checklist' ? qualifyCommentLinks(rule.segments, id => sectionTitle(lang, id)) : rule.segments}

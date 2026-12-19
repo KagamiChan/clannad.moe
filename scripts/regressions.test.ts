@@ -1,21 +1,19 @@
 import { steamCatalogSchema } from './validate-fields.ts'
 import { STEAM_ACHIEVEMENTS, achievementKey, achievementTargetKey, isAchievementUnlocked, orbKeys, presentAchievement, unlockedAchievementCount } from '../web/src/steam-achievements.ts'
-import { generatePlanner } from './generate-planner.ts'
-import { skipPaths, skipSource } from '../web/src/skip-causes.ts'
+import { generateGraph, generatePlanner } from './generate-planner.ts'
 import { checkSkipCauses } from './validate-skip-causes.ts'
 import { detailStoryExamples, cardStoryExamples } from '../web/src/stories/node-examples.ts'
-import { showAdditionalSkipBadge } from '../web/src/types.ts'
 import { cardKinds, classifyDetailNode, showChoiceDestination, visualKind } from '../web/src/node-schema.ts'
 import { formulaBranches, formatConditionFormula } from '../web/src/condition-formula.ts'
 import { crossing } from './geometry.ts'
 import { buildOptionAttribution, hasRemainingCommentBody } from '../web/src/option-events.ts'
 import { displayKinds, presentChapter } from '../web/src/presentation.ts'
-import { renderChapterMarkdown } from '../web/src/chapter-markdown.ts'
+import { markdownLink, renderChapterMarkdown } from '../web/src/chapter-markdown.ts'
 import { getEndingMeta, maskedBadgeLabel, isSpoilerMaskedTitle, maskNodeTitle } from '../web/src/ending-meta.ts'
 import { languageFromPrefix } from '../web/src/language.ts'
 import type { ChapterContent } from '../web/src/chapter-types.ts'
 import { computeLayout, defaultCardContent, measureCardHeight, isDrawnEdge, MIN_CARD_W } from '../web/src/layout.ts'
-import { routeTextResolver, localizeComment, deduplicateVisibleMenus, liveChoiceNodes, localizeMenus, localizeSection, menuHasVisibleDetails, type SteamMenu } from '../web/src/localize-guide.ts'
+import { routeTextResolver, localizeComment, deduplicateVisibleMenus, liveChoiceNodes, localizeMenus, localizeSection, menusForNode, menuHasVisibleDetails, type SteamMenu } from '../web/src/localize-guide.ts'
 import { countSchoolClears, visitedCount } from '../web/src/progress.ts'
 import { boundMenus, choiceParents, type MenuTable } from '../web/src/menu-table.ts'
 import type { ConditionFormula, NeutralComment, NeutralSection, Section } from '../web/src/types.ts'
@@ -331,12 +329,12 @@ test('Steam exits and final-shot lineups keep distinct destinations and indexed 
     const { menus } = localizeMenus(menuTable, values, new Map(Object.entries(index)))
     const exits = menus.flatMap(menu => menu.choices.filter(c => c.outcome?.kind === 'exit').map(c => c.nodeId))
     assert.deepEqual(exits, ['fuuko_0220', 'fuuko_0540'])
-    const variants = menus.find(menu => menu.parentId === 'nagisa_1630')!.variants!
+    const shot = menus.find(menu => menu.parentId === 'nagisa_1630')!
+    const variants = shot.variants!
     assert.equal(variants.length, 5)
     assert.deepEqual(variants.filter(v => v.prompt).map(v => v.id), ['akio'])
     for (const variant of variants) {
-      assert.deepEqual(variant.choices.map(choice => choice.nodeId), variant.active
-        ? ['nagisa_1640', 'nagisa_1650'] : ['nagisa_1660', 'nagisa_1720'])
+      assert.deepEqual(variant.choices.map(choice => choice.nodeId), shot.choices.map(c => c.nodeId))
     }
     const copy = readLocale<{ values: Record<string, string> }>(lang, 'sections/nagisa.json').values
     const segments = localizeComment(hint, copy, commentContext(lang))!.selectSegments
@@ -414,6 +412,20 @@ test('all bound menus show choices and formula conditions are searchable in each
     const live = visible.filter(menu => menu.role === 'live-choice')
     assert.equal(new Set(live.map(menu => menu.parentId)).size, 297)
     assert.equal(visible.length - live.length, 95)
+    for (const section of sections) {
+      const { values } = readLocale<{ values: Record<string, string> }>(lang, 'sections/' + section.sectionId + '.json')
+      for (const node of localizeSection(section, values).nodes) {
+        if (!node.conditionRef) continue
+        const source = live.filter(menu => menu.parentId === node.conditionRef!.nodeId)
+        if (!source.length) continue
+        const history = menusForNode(node, menus)
+        assert.ok(history.length && history.every(menu => menu.role !== 'live-choice'), node.id)
+        const own = visible.filter(menu => menu.parentId === node.id)
+        const expected = deduplicateVisibleMenus(own.length ? own : source)
+        const contents = (m: SteamMenu) => [m.prompt, m.choices.map(c => [c.text, c.nodeId])]
+        assert.deepEqual(history.map(contents), expected.map(contents), node.id)
+      }
+    }
     const docs = new Map(searchIndexes[lang].docs.map(doc => [doc.nodeId, doc]))
     for (const menu of live) {
       const key = menuTable.menus[menu.scriptMenuId].promptId
@@ -1383,7 +1395,7 @@ test('every formula follows its two script branches in each locale', () => {
           ? { ...n, scriptPoints: yes.scriptPoints } : n) }, node.id))
       }
     }
-    assert.equal(count, 21)
+    assert.equal(count, 24)
   }
 })
 
@@ -1480,7 +1492,7 @@ test('the complete drawer catalog follows the six semantic contracts', () => {
           feature('fallback', !node.choiceRef && model.parent.conditionRef)
           feature('no-source', !model.source)
           feature('includes-skipped', node.includesSkipped)
-          feature('formula-skip', model.parent.conditionFormula && node.routeBadges.some(b => b.effect === 'untrigger'))
+          feature('formula-skip', model.parent.conditionFormula && node.skipBadge)
           feature('skipped-only', section.nodes.find(n => n.id === id)?.skippedOnly)
           break
         case 'ending':
@@ -1496,7 +1508,7 @@ test('the complete drawer catalog follows the six semantic contracts', () => {
       drawerFeatures.set(id, features)
       const slots = new Set<string>([visualKind(model, node)])
       for (const badge of node.routeBadges) slots.add('badge-' + badge.effect)
-      if (showAdditionalSkipBadge(node)) slots.add('skipped')
+      if (node.skipBadge) slots.add(node.skipBadge)
       if (scope) slots.add('save-point')
       if (marks.length) slots.add('event-badge')
       if (marks.length > 2) slots.add('event-count')
@@ -1608,13 +1620,19 @@ test('compact badges reserve their icon exactly once and wrap into two rows', ()
   assert.equal(height, 86)
 })
 
+test('Markdown retains punctuation and neutralizes image syntax inside labels', () => {
+  assert.equal(markdownLink('Hello! ![alt](url)', '/'), String.raw`[Hello! \!\[alt\](url)](/)`)
+})
+
 test('every skipped condition branch has verified incoming paths', () => {
-  const planner = generatePlanner()
+  const { graph: planner } = generateGraph()
   assert.deepEqual(new Set(planner.sections), new Set(sections.map(section => section.sectionId)))
   assert.equal(planner.sections.length, 24)
   const data = schemas.skipCauses.parse(JSON.parse(fs.readFileSync('data/skip-causes.json', 'utf8')))
-  const verify = () => checkSkipCauses(data, sections, planner, (ok, message) => assert.ok(ok, message))
-  assert.deepEqual(verify(), { branches: 119, sources: 48, formulas: 1 })
+  const verify = (rendered?: ReturnType<typeof checkSkipCauses>['paths']) =>
+    checkSkipCauses(data, sections, planner, (ok, message) => assert.ok(ok, message), rendered)
+  const { paths, ...counts } = verify()
+  assert.deepEqual(counts, { branches: 118, sources: 48, formulas: 1 })
   const node = (id: string) => sections.flatMap(s => s.nodes).find(n => n.id === id)!
   for (const id of ['gunfight_0370', 'apr24_0440', 'after_story_1390']) {
     assert.ok(node(id).choiceRef && !node(id).includesSkipped && !node(id).routeBadges.length)
@@ -1633,23 +1651,21 @@ test('every skipped condition branch has verified incoming paths', () => {
       }
     }
   }
-  function bypasses(id: string) {
-    const section = sections.find(s => s.nodes.some(n => n.id === id))!
-    const parent = section.edges.find(e => e.to === id)!.from
-    const source = skipSource(section.nodes.find(n => n.id === parent)!, section.nodes.find(n => n.id === id)!, data)!
-    const paths = skipPaths(source, data)
-    assert.equal(paths.excluded, false)
-    return paths.items.map(item => item.nodeId)
-  }
-  assert.deepEqual(bypasses('apr22_0480'), ['apr20_0170', 'apr20_0190', 'apr20_0100'])
-  const invitation = bypasses('apr24_0530')
-  assert.ok(invitation.includes('apr22_0490') && !invitation.includes('apr22_0480'))
-  for (const id of ['apr17_0310', 'apr18_0720', 'apr18_0510']) {
-    assert.deepEqual(bypasses(id), ['apr16_0340', 'apr16_0400', 'apr15_0250', 'apr15_0130'])
-  }
-  assert.deepEqual(bypasses('apr23_0990'), ['apr22_0710', 'apr22_0640'])
-  const prank = bypasses('apr24_0650')
-  for (const id of ['apr23_0950', 'apr23_0990', 'apr22_0710', 'apr22_0640']) assert.ok(prank.includes(id))
+  const impossible = node('tomoyo_0750')
+  impossible.routeBadges.push({ side: 'right', effect: 'untrigger', key: 'not-triggered' })
+  assert.throws(verify, /tomoyo_0750: unreachable skipped menu/)
+  // Even a permissive local guard cannot undo the route entry requirement.
+  const gate = planner.nodes.find(n => n.id === impossible.id)!.gates![0]
+  assert.equal(gate.kind, 'history')
+  gate.accepts.push(null)
+  assert.throws(verify, /tomoyo_0750: unreachable skipped menu/)
+  gate.accepts.pop()
+  impossible.routeBadges.pop()
+  const incompatible = data.causes.apr22_0730.bypasses!.find(b => b.nodeId === 'apr22_0710')!
+  const branch = paths.apr23_0990
+  assert.throws(() => verify({ ...paths, apr23_0990: { ...branch, items: [...branch.items, incompatible] } }),
+    /apr23_0990: incompatible skip path apr22_0710/)
+  assert.throws(() => verify({ ...paths, apr23_0990: { ...branch, items: [] } }), /missing skip paths/)
   for (const [source, cause] of Object.entries(data.causes)) {
     if (!cause.bypasses) continue
     for (const [i, row] of cause.bypasses.entries()) {

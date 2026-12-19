@@ -1,9 +1,10 @@
+import { skipBadgeKind } from './skip-causes.ts'
 import type { LangKey } from './language.ts'
 import { formulaBranches, formatConditionFormula } from './condition-formula.ts'
 import { boundMenus, type BoundMenu, type MenuTable } from './menu-table.ts'
 import type { CommentSelectRef, GraphNode, NeutralComment, NeutralSection, Section } from './types.ts'
 import { resolveChoiceLabel, resolveChoiceRefText, resolveCommentTitle, resolveNodeLabel } from './choice-ref.ts'
-import { parseSelectTemplate } from './comment-template.ts'
+import { parseSelectTemplate, ruleDate } from './comment-template.ts'
 
 export type SteamOutcome = {
   text: string
@@ -45,6 +46,15 @@ export type SteamMenu = {
 export type SteamMenus = {
   nodes: Record<string, { returnLabels?: string[]; scriptNote?: string | null; menuRefs?: string[] }>
   menus: SteamMenu[]
+}
+
+export function menusForNode(node: GraphNode, menus: SteamMenu[]): SteamMenu[] {
+  const own = menus.filter(menu => menu.parentId === node.id && menuHasVisibleDetails(menu))
+  if (own.length || node.kind !== 'condition' || !node.conditionRef) return deduplicateVisibleMenus(own)
+  const source = node.conditionRef.nodeId
+  return deduplicateVisibleMenus(menus.filter(menu =>
+    menu.parentId === source && menu.role === 'live-choice' && menuHasVisibleDetails(menu),
+  ).map(menu => ({ ...menu, role: 'historical-choice' })))
 }
 
 export function menuHasVisibleDetails(menu: SteamMenu): boolean {
@@ -123,9 +133,10 @@ export function localizeComment(
     caution,
     cautionSegments: optionalSegments(caution),
     selectSegments: comment.selectId ? parseSelectTemplate(text(values, comment.selectId), refs, resolve) : [],
-    rules: comment.rules?.map(({ kind, date, textId }) => ({
-      kind, date, segments: parseSelectTemplate(text(values, textId), refs, resolve),
-    })),
+    rules: comment.rules?.map(({ kind, date, textId }) => {
+      const segments = parseSelectTemplate(text(values, textId), refs, resolve)
+      return { kind, date: ruleDate(date, segments), segments }
+    }),
     events: comment.events,
     ...eventNote(comment.eventNoteId),
     optionGroups: comment.optionGroups.map((group) => ({
@@ -178,7 +189,8 @@ export function localizeSection(
           ? optionStyle(section, node.id, context.choices) : undefined,
         text: nodeText,
         asideNotes: node.asideNoteIds.map((id) => text(values, id)).filter(Boolean),
-        routeBadges: node.routeBadges.map((badge) => ({
+        skipBadge: skipBadgeKind(node),
+        routeBadges: node.routeBadges.filter(badge => badge.effect !== 'untrigger').map((badge) => ({
           side: badge.side,
           effect: badge.effect,
           key: badge.key,
@@ -229,9 +241,7 @@ function localizeMenu(
             serial: choice.serial,
             index: choice.index,
             line: choice.line,
-            // The drawn lineup has option cards. Other lineups join their successors directly.
-            nodeId: variant.active ? menu.choiceNodes[choice.index] ?? undefined
-              : menu.parentId === 'nagisa_1630' ? ['nagisa_1660', 'nagisa_1720'][choice.index] : undefined,
+            nodeId: menu.choiceNodes[choice.index] ?? undefined,
             text: resolveChoiceLabel(values, nodeIndex, choice) ?? '',
           })),
         }))

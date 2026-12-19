@@ -25,7 +25,7 @@ function gallery(kind: keyof typeof detailStoryExamples, ids = detailStoryExampl
           {(loaded.panels as Example[]).flatMap(props => {
             const { node, lang } = props
             const compare = isSpoilerMaskedTitle(node.id, true) || node.id === 'after_story_1680' ||
-              node.routeBadges.some(badge => maskedBadgeLabel(badge.key, true, m.ui_spoiler_hidden_character({}, { locale: lang })))
+              node.routeBadges.some(badge => maskedBadgeLabel(badge.key, true, m.ui_spoiler_hidden_character({}, { locale: lang }), props.data.sectionId))
             return (compare ? [true, false] : [true]).map(shield => (
               <section key={node.id + shield} className="w-[min(372px,100%)]">
                 <h3 className="mb-2 text-sm font-semibold">

@@ -53,6 +53,7 @@ export type GraphNode = {
   conditionFormula?: ConditionFormula
   conditionRef?: { sectionId: string; nodeId: string }
   choiceRef?: ChoiceRef
+  skipBadge?: 'ui_includes_skipped' | 'ui_untrigger'
   includesSkipped?: boolean
   skippedOnly?: true
   terminal?: boolean
@@ -73,10 +74,6 @@ export type GraphNode = {
       eventNoteSegments?: CommentSelectSegment[]
     }[]
   }
-}
-export function showAdditionalSkipBadge(node: GraphNode): boolean {
-  return !!node.includesSkipped &&
-    !node.routeBadges.some((badge) => badge.effect === 'untrigger' && badge.key === 'not-triggered')
 }
 
 export type Edge = {
@@ -113,7 +110,7 @@ export type NeutralComment = {
     eventNoteId: string
   }[]
 }
-export type NeutralNode = Omit<GraphNode, 'text' | 'asideNotes' | 'routeBadges' | 'comment'> & {
+export type NeutralNode = Omit<GraphNode, 'text' | 'asideNotes' | 'routeBadges' | 'comment' | 'skipBadge'> & {
   textId: string
   scriptPoints?: {
     scene: string

@@ -44,7 +44,7 @@ export async function loadGuideRoute(
     const node = section.nodes.find((candidate) => candidate.id === nodeId)
     if (node && import.meta.env.SSR) {
       const [steam, index] = await Promise.all([
-        loadSteamMenus(node.id, lang),
+        loadSteamMenus(node, lang),
         loadNodeIndex(lang),
       ])
       steamMenus = steam

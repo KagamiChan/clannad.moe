@@ -10,7 +10,7 @@ def formulaTests (book : Array Section) (table : Menus) (db : Corpus) : IO Unit 
       throw (IO.userError s!"accepted malformed formula {kind}")
   let c ← IO.ofExcept (catalog program book table)
   let nodes := (book.flatMap (·.nodes)).filter (·.conditionFormula.isSome)
-  unless nodes.size == 21 do throw (IO.userError s!"unexpected formula count {nodes.size}")
+  unless nodes.size == 24 do throw (IO.userError s!"unexpected formula count {nodes.size}")
   for n in nodes do
     let #[row] := formulaFindings program c n db | throw (IO.userError s!"missing formula {n.id}")
     unless row.status == "PASS" do throw (IO.userError s!"{n.id}: {row.message}")
@@ -38,6 +38,6 @@ def formulaTests (book : Array Section) (table : Menus) (db : Corpus) : IO Unit 
   let some (.any #[.all #[_,follow],fuko]) := c.nodes["apr18_0260"]!.conditionFormula
     | throw (IO.userError "unexpected April 18 formula")
   reject "apr18_0260" (.any #[follow,fuko])
-  IO.println "21 condition formulas: both outcomes replayed, all corpus guards agree, mutations rejected."
+  IO.println "24 condition formulas: both outcomes replayed, all corpus guards agree, mutations rejected."
 
 end Clannad.Verify

@@ -37,7 +37,7 @@ import { LANG_KEY, m, routeLabel, sectionTitle, type Lang } from './i18n'
 import { languageFromPath } from './language'
 import { useAsyncResource } from './use-async-resource'
 import { buildOptionAttribution } from './option-events'
-import { cachedLoad, loadNodeIndex, loadSteamMenus, type SteamMenus } from './data'
+import { cachedLoad, loadNodeIndex, loadMenuTable, type SteamMenus } from './data'
 import { getSteamAchievement, presentAchievement } from './steam-achievements'
 import { jumpTargetTitle, routeOfSection, sectionLink } from './manifest'
 import { maskedBadgeLabel, maskNodeTitle } from './ending-meta'
@@ -126,8 +126,7 @@ export function Guide({
   const atStep = suppressedStep?.id === focus && suppressedStep.index === locationIndex
   const nodeDrawerOpen = !panel && !searchOpen && Boolean(n) && !atStep
 
-  const loadMenus = useCallback((id: string) => loadSteamMenus(id, lang), [lang])
-  const menuResource = useAsyncResource(loadMenus, nodeDrawerOpen && !steamMenus ? focus : undefined)
+  const menuResource = useAsyncResource(loadMenuTable, nodeDrawerOpen && !steamMenus ? lang : undefined)
   const saveHints = useAtomValue(saveHintsAtom)
   const needsPlanner = Boolean(target) || companionOpen || saveHints
   const plannerResource = useAsyncResource(loadCompanion, needsPlanner ? 'companion' : undefined)

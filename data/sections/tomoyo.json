@@ -1924,13 +1924,7 @@
         "box": 0,
         "line": 0
       },
-      "routeBadges": [
-        {
-          "side": "right",
-          "effect": "untrigger",
-          "key": "not-triggered"
-        }
-      ],
+      "routeBadges": [],
       "asideNoteIds": [],
       "choiceRef": {
         "sectionId": "public/apr-15",

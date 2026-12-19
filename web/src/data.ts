@@ -96,12 +96,13 @@ export function loadMenuTable(lang: Lang): Promise<SteamMenus> {
   })
 }
 
-export async function loadSteamMenus(nodeId: string, lang: Lang): Promise<SteamMenus> {
+export async function loadSteamMenus({ id: nodeId, conditionRef }: Section['nodes'][number], lang: Lang): Promise<SteamMenus> {
   const table = await loadMenuTable(lang)
   const node = table.nodes[nodeId]
   return {
     nodes: node ? { [nodeId]: node } : {},
     menus: table.menus.filter(menu => menu.parentId === nodeId
+      || menu.parentId === conditionRef?.nodeId
       || menu.choices.some(choice => choice.nodeId === nodeId)
       || (menu.role === 'live-choice' && node?.menuRefs?.includes(menu.scriptMenuId))),
   }

@@ -5,7 +5,6 @@ import { m } from '../i18n'
 import { jumpTargetTitle } from '../manifest'
 import { hasRemainingCommentBody } from '../option-events'
 import { displayKinds } from '../presentation'
-import { showAdditionalSkipBadge } from '../types'
 import { loadExamples, type Example } from './node-example-loader'
 import { cardStoryExamples } from './node-examples'
 import { storyLocale } from './story-locale'
@@ -31,8 +30,8 @@ function SampleCard({ example, state }: { example: Example; state: State }) {
         title={node.text} kind={displayKinds(data).get(node.id)!}
         dateExit={node.dateRole === 'exit'} replay={node.returnsToReducedMenu || node.jumps.some(j => j.kind === 'menuReturn')}
         badges={node.routeBadges.map(badge => ({
-          ...badge, label: maskedBadgeLabel(badge.key, true, m.ui_spoiler_hidden_character({}, locale)) ?? badge.label,
-        }))} includesSkipped={showAdditionalSkipBadge(node)}
+          ...badge, label: maskedBadgeLabel(badge.key, true, m.ui_spoiler_hidden_character({}, locale), data.sectionId) ?? badge.label,
+        }))} skipBadge={node.skipBadge}
         events={attribution.eventMarksByNode.get(node.id)}
         hasComment={hasRemainingCommentBody(node, attribution.pathGroupsByParent.get(node.id) ?? [])}
         onComment={onJump}

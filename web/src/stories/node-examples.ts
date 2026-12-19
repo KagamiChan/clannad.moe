@@ -13,7 +13,7 @@ export const detailStoryExamples = {
     'fuuko_0410', 'fuuko_0090', 'gunfight_0200', 'sunohara_0590',
   ],
   condition: [
-    'apr21_0530', 'apr21_0560', 'apr18_0200', 'apr18_0770', 'yukine_0160', 'after_story_0550',
+    'fuuko_1690', 'apr21_0371', 'apr21_0530', 'apr21_0560', 'apr18_0200', 'apr18_0770', 'yukine_0160', 'after_story_0550',
     'apr25_0020', 'sunohara_0180', 'after_story_1620', 'kotomi_0650', 'after_story_0460',
     'after_story_0541', 'apr20_0150', 'nagisa_1100', 'apr14_0050',
   ],
@@ -36,5 +36,5 @@ export const cardStoryExamples = {
   DateExit: ['apr14_0110'],
   LongTitle: ['apr14_0050'],
   MisaeCards: ['misae_0060', 'misae_0040'],
-  BranchSourceAndSkipped: ['apr21_0530', 'apr21_0550', 'apr21_0290'],
+  BranchSourceAndSkipped: ['apr21_0530', 'apr21_0550', 'apr21_0290', 'after_story_1170'],
 }
