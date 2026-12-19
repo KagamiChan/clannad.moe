@@ -4,6 +4,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import {
   applySaveImport,
+  migrateProgress,
   countOrbs,
   describeSave,
   PLANNER_CLEAR_FLAGS,
@@ -27,8 +28,14 @@ import {
   syntheticSlot,
 } from './save-fixture.ts'
 
+test('legacy orb slots migrate once, including mixed-version records', () => {
+  const keys = ['orb:1', 'Master', 'orb:13']
+  assert.deepEqual(migrateProgress(['光玉 1', 'Master', 'orb:1', '光玉 13']), keys)
+  assert.deepEqual(migrateProgress(keys), keys)
+})
+
 const existing = ['apr26_0010', '光玉 5', '光玉 13', 'Master', 'FakeGF']
-const fullOrbs = Array.from({ length: 13 }, (_, index) => '光玉 ' + (index + 1))
+const fullOrbs = Array.from({ length: 13 }, (_, index) => 'orb:' + (index + 1))
 const ids = ['after_story_1860', 'gunfight_0760', 'fujibayashi_0490', 'apr23_0560']
 const off = ids.map(id => ({ id, cleared: false }))
 const negative = {
@@ -78,12 +85,12 @@ test('verified counts replace held orbs while manual events and visits survive',
   assert.equal(countOrbs(existing), 2, 'orb keys represent the current count')
   assert.deepEqual(
     applySaveImport(existing, { inspectOnly: false, orbs: 2, events: ['64HIT'] }),
-    ['apr26_0010', 'Master', 'FakeGF', '光玉 1', '光玉 2', '64HIT'],
+    ['apr26_0010', 'Master', 'FakeGF', 'orb:1', 'orb:2', '64HIT'],
     'a confirmed count is normalized to the same total and events are added',
   )
   assert.deepEqual(
     applySaveImport(existing, { inspectOnly: false, orbs: 3, events: [] }),
-    ['apr26_0010', 'Master', 'FakeGF', '光玉 1', '光玉 2', '光玉 3'],
+    ['apr26_0010', 'Master', 'FakeGF', 'orb:1', 'orb:2', 'orb:3'],
     'a confirmed count replaces the current total',
   )
   assert.deepEqual(

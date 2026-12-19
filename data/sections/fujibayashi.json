@@ -112,7 +112,8 @@
       },
       "routeBadges": [],
       "asideNoteIds": [],
-      "presentation": "bg010y-kyou"
+      "presentation": "bg010y-kyou",
+      "endingKind": "bad"
     },
     {
       "id": "fujibayashi_0070",
@@ -238,7 +239,8 @@
       },
       "routeBadges": [],
       "asideNoteIds": [],
-      "presentation": "bg010-kyou"
+      "presentation": "bg010-kyou",
+      "endingKind": "bad"
     },
     {
       "id": "fujibayashi_0150",
@@ -872,7 +874,8 @@
           "scene": "seen3505.ss",
           "line": 1472
         }
-      ]
+      ],
+      "endingKind": "good"
     },
     {
       "id": "fujibayashi_0500",
@@ -1347,7 +1350,14 @@
           "line": 4252
         }
       ],
-      "conditionBasis": "sourceGuard"
+      "conditionBasis": "sourceGuard",
+      "persistentGuard": {
+        "kind": "flag",
+        "flag": 4,
+        "scene": "seen3514.ss",
+        "line": 4252,
+        "absent": true
+      }
     },
     {
       "id": "fujibayashi_0642",
@@ -1416,7 +1426,8 @@
       },
       "routeBadges": [],
       "asideNoteIds": [],
-      "presentation": "bg010"
+      "presentation": "bg010",
+      "endingKind": "bad"
     },
     {
       "id": "fujibayashi_0680",
@@ -1434,7 +1445,8 @@
           "scene": "seen3514.ss",
           "line": 4270
         }
-      ]
+      ],
+      "endingKind": "good"
     }
   ],
   "edges": [

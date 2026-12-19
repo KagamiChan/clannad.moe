@@ -1,3 +1,5 @@
+import type { NeutralComment } from '../web/src/types.ts'
+import type { Check } from './validate-fields.ts'
 import { readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import ts from 'typescript'
@@ -32,4 +34,36 @@ export function validateUi(root: string, messages: Record<string, unknown>) {
     visit(tree)
   }
   return errors
+}
+
+export function matchesMenuTitle(lang: string, title: string, source: string): boolean {
+  if (!title || !source) return false
+  return lang === 'en'
+    ? title.toLowerCase().endsWith(source.toLowerCase())
+    : title.endsWith(source)
+}
+
+export function checkCommentTemplates(comment: NeutralComment, values: Record<string, string>, check: Check) {
+  const refs = comment.selectRefs ?? []
+  const used = new Set<number>()
+  const ids = [comment.selectId, comment.cautionId, comment.eventNoteId,
+    ...comment.optionGroups.map(group => group.eventNoteId), ...comment.rules?.map(rule => rule.textId) ?? []]
+  for (const id of ids) {
+    if (!id) continue
+    const template = values[id]
+    check(typeof template === 'string', `missing comment template ${id}`)
+    if (typeof template !== 'string') continue
+    if (comment.rules?.some(rule => rule.textId === id)) check(!!template.trim(), `empty rule ${id}`)
+    for (const match of template.matchAll(/\{(\d+)\}/g)) {
+      const index = Number(match[1])
+      used.add(index)
+      check(index < refs.length, `${id} placeholder {${index}} out of range`)
+    }
+    check(!/[<>{}]/.test(template.replace(/\{\d+\}/g, '')), `${id} contains stray markup`)
+    for (const match of template.matchAll(/请参见「([^」]+)」路线攻略|Continue in the (.+?) route guide|「([^」]+)」ルートを参照/g)) {
+      const token = (match[1] ?? match[2] ?? match[3]).match(/^\{(\d+)\}$/)
+      check(token && refs[Number(token[1])]?.kind === 'route', `${id} contains an unlinked route guide`)
+    }
+  }
+  for (let i = 0; i < refs.length; i++) check(used.has(i), `drops selectRefs[${i}]`)
 }

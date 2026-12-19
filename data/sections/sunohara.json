@@ -221,7 +221,14 @@
           "line": 15128
         }
       ],
-      "conditionBasis": "sourceGuard"
+      "conditionBasis": "sourceGuard",
+      "persistentGuard": {
+        "kind": "flag",
+        "flag": 9,
+        "scene": "seen7400.ss",
+        "line": 15128,
+        "absent": true
+      }
     },
     {
       "id": "sunohara_0542",
@@ -295,7 +302,8 @@
           "scene": "seen7400.ss",
           "line": 15136
         }
-      ]
+      ],
+      "endingKind": "good"
     },
     {
       "id": "sunohara_0570",
@@ -318,7 +326,8 @@
             "taken": false
           }
         }
-      ]
+      ],
+      "endingKind": "good"
     },
     {
       "id": "sunohara_0030",
@@ -520,7 +529,8 @@
           "scene": "seen7400.ss",
           "line": 352
         }
-      ]
+      ],
+      "eventMark": "FakeGF"
     },
     {
       "id": "sunohara_0140",
@@ -645,7 +655,8 @@
           "scene": "seen7400.ss",
           "line": 654
         }
-      ]
+      ],
+      "eventMark": "FakeGF"
     },
     {
       "id": "sunohara_0180",
@@ -890,7 +901,10 @@
           ],
           "stage": 1
         }
-      ]
+      ],
+      "conditionMatch": {
+        "kind": "inverted"
+      }
     },
     {
       "id": "sunohara_0220",
@@ -992,7 +1006,8 @@
           "scene": "seen7400.ss",
           "line": 1058
         }
-      ]
+      ],
+      "eventMark": "FakeGF"
     },
     {
       "id": "sunohara_0280",
@@ -1244,7 +1259,8 @@
           "scene": "seen7400.ss",
           "line": 1391
         }
-      ]
+      ],
+      "eventMark": "FakeGF"
     },
     {
       "id": "sunohara_0380",
@@ -1567,7 +1583,8 @@
           "scene": "seen7400.ss",
           "line": 1701
         }
-      ]
+      ],
+      "eventMark": "FakeGF"
     },
     {
       "id": "sunohara_0580",

@@ -2077,7 +2077,32 @@
           "key": "kappei"
         }
       ],
-      "asideNoteIds": []
+      "asideNoteIds": [],
+      "targetRule": {
+        "kind": "choices",
+        "groups": [
+          [
+            "apr16_0210"
+          ],
+          [
+            "apr17_0130"
+          ],
+          [
+            "apr22_0520"
+          ],
+          [
+            "apr21_0200"
+          ]
+        ],
+        "exactlyOne": [
+          "apr17_0070",
+          "apr17_0100"
+        ],
+        "exclude": [
+          "apr22_0620",
+          "apr21_0070"
+        ]
+      }
     },
     {
       "id": "apr22_0400",

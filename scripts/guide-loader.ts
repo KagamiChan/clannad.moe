@@ -6,7 +6,7 @@ import type { StoredSection } from '../web/src/node-schema.ts'
 import type { Manifest } from '../web/src/types.ts'
 import { formulaRefs } from '../web/src/condition-formula.ts'
 import { catalogSchema, endingMetaSchema, type Catalog } from './catalog-schema.ts'
-import { steamCatalogSchema, schemas } from './validate-fields.ts'
+import { checkNodeSchema, resolveBranches, steamCatalogSchema, schemas } from './validate-fields.ts'
 
 export const CANONICAL = {
   public: ['public/apr-14', 'public/apr-15', 'public/apr-16', 'public/apr-17', 'public/apr-18', 'public/apr-19', 'public/apr-20', 'public/apr-21', 'public/apr-22', 'public/apr-23', 'public/apr-24', 'public/apr-25', 'public/apr-26'],
@@ -66,6 +66,7 @@ function checkMenus(table: MenuTable, owners: Map<string, string>, sections: Map
   const parents = new Map<string, string>()
   for (const binding of bindings) {
     const { scriptMenuId, parentId, choiceNodes, scope, additionalScope, dateWrites, round } = binding
+    if (binding.promptId) prompts.add(binding.promptId)
     check(owners.has(parentId), 'missing menu parent ' + parentId)
     check(!additionalScope || scope, 'additionalScope without scope at ' + parentId)
     const guards = [...(scope ? [scope] : []), ...additionalScope ?? []]
@@ -98,6 +99,26 @@ function checkMenus(table: MenuTable, owners: Map<string, string>, sections: Map
   return prompts
 }
 
+const flag = z.int().positive()
+const id = z.string().min(1)
+const slots = z.array(flag).min(1)
+const clear = { flag, unlock: z.literal(true).optional() }
+const saveSchema = z.strictObject({
+  clears: z.array(z.discriminatedUnion('kind', [
+    z.strictObject({ ...clear, kind: z.literal('clear'), replay: z.literal(true).optional(), endings: z.array(id).min(1) }),
+    z.strictObject({ ...clear, kind: z.literal('orb'), endings: z.array(id).min(1).optional() }),
+    z.strictObject({ flag, kind: z.literal('counter'), guard: id, maximum: flag }),
+    z.strictObject({ flag, kind: z.literal('spend'), enables: slots }),
+  ])),
+  school: z.strictObject({ requires: flag, records: z.array(z.strictObject({
+    question: id, answers: z.array(z.strictObject({ flags: slots, value: id })).min(1), fallback: id.nullable(),
+  })) }),
+  targets: z.array(z.strictObject({ id, both: slots.optional(), realLive: slots.optional(),
+    steam: z.literal(true).optional(), addOnly: z.literal(true).optional() })),
+  events: z.array(z.strictObject({ target: id, key: id, fact: z.enum(['master', 'hit64']),
+    both: slots.optional(), realLive: slots.optional(), counter: z.strictObject({ flag, minimum: flag }).optional() })),
+})
+
 export function loadGuide(read = readGuideJson) {
   const manifest = read('manifest.json') as Manifest
   check(manifest.schemaVersion === 2 && Array.isArray(manifest.routes), 'invalid manifest schema')
@@ -121,6 +142,19 @@ export function loadGuide(read = readGuideJson) {
   for (const file of readdirSync(new URL('sections/', root), { recursive: true, encoding: 'utf8' }))
     if (file.endsWith('.json')) check(sections.has(file.slice(0, -5).replaceAll('\\', '/')), 'unexpected section ' + file)
 
+  const branches = new Map<string, boolean>()
+  for (const section of sections.values()) resolveBranches(section, branches)
+  const clauses = new Map<string, import('../web/src/types.ts').ConditionFormula>()
+  function collect(formula: import('../web/src/types.ts').ConditionFormula) {
+    if (formula.kind === 'not') collect(formula.expr)
+    if (!('items' in formula)) return
+    if (formula.clauseId) {
+      check(!clauses.has(formula.clauseId), 'Duplicate clause ' + formula.clauseId)
+      clauses.set(formula.clauseId, formula)
+    }
+    formula.items.forEach(collect)
+  }
+  for (const { node } of nodeIndex.values()) if (node.conditionFormula) collect(node.conditionFormula)
   const routes = new Set(manifest.routes.map(route => route.id))
   function resolve(ref: { sectionId: string; nodeId: string }, kind: string) {
     const target = nodeIndex.get(ref.nodeId)
@@ -130,6 +164,13 @@ export function loadGuide(read = readGuideJson) {
   for (const { sectionId, node } of nodeIndex.values()) {
     check(node.textId === 'node.' + node.id + '.text', 'invalid textId at ' + node.id)
     for (const { target } of node.jumps) if (target.sectionId !== 'manual') resolve(target, 'jump')
+    if (node.requiresClause) check(clauses.has(node.requiresClause), 'Unknown clause at ' + node.id)
+    for (const id of [node.repeatObservation, node.requiresVisit, ...node.searchRooms ?? [], ...node.retryAfter ?? [],
+      ...node.threshold?.points.flat() ?? [], ...node.stageRule?.kind === 'anyObserved' ? node.stageRule.nodes : []])
+      if (id) check(owners.has(id), 'Unknown rule operand ' + id)
+    if (node.stageRule?.kind === 'reuse') check(nodeIndex.get(node.stageRule.condition)?.node.conditionFormula, 'Invalid stage predicate')
+    if (node.persistentGuard?.kind === 'same')
+      check(nodeIndex.get(node.persistentGuard.condition)?.node.persistentGuard?.kind === 'spend', 'Invalid spend predicate')
     if (node.conditionRef) resolve(node.conditionRef, 'conditionRef')
     if (node.conditionFormula) for (const ref of formulaRefs(node.conditionFormula)) resolve(ref, 'conditionFormula')
     if (node.choiceRef) {
@@ -159,6 +200,61 @@ export function loadGuide(read = readGuideJson) {
   const catalogs = {} as Record<typeof languages[number], Catalog>
   const menuTable = tableSchema.parse(read('menus.json'))
   const prompts = checkMenus(menuTable, owners, sections)
+  const liveMenus = new Set(menuTable.bindings.filter(m => m.role === 'live-choice').map(m => m.parentId))
+  for (const section of sections.values()) checkNodeSchema(section, liveMenus, check)
+  const saves = saveSchema.parse(read('save-bindings.json'))
+  const flags = new Map(saves.clears.map(c => [c.flag, c]))
+  check(flags.size === saves.clears.length, 'Duplicate clear flag')
+  const awards = [...sections.values()].flatMap(section => section.clearAwards ?? [])
+  const costs = new Set([...sections.values()].flatMap(s => s.lightOutcomes?.map(o => o.cardId) ?? []))
+  for (const award of awards)
+    check(flags.get(award.flag)?.kind === (costs.has(award.cardId) ? 'spend' : 'orb'), 'Invalid award ' + award.cardId)
+  for (const role of ['spend', 'replay', 'shared']) {
+    const matches = saves.clears.filter(c => role === 'spend' ? c.kind === 'spend'
+      : role === 'replay' ? c.kind === 'clear' && c.replay : 'endings' in c && (c.endings?.length ?? 0) > 1)
+    check(matches.length === 1, 'Expected one ' + role + ' binding')
+  }
+  const endingIds = saves.clears.flatMap(c => 'endings' in c ? c.endings ?? [] : [])
+  check(new Set(endingIds).size === endingIds.length, 'Duplicate ending flag')
+  for (const c of saves.clears) {
+    if (c.kind === 'spend') check(c.enables.every(f => flags.get(f)?.kind === 'orb'), 'Invalid spend awards')
+    if (c.kind === 'orb' || c.kind === 'spend') check(awards.some(a => a.flag === c.flag), 'Missing award ' + c.flag)
+    if (c.kind === 'counter') check(owners.has(c.guard), 'Missing counter guard')
+    if ('endings' in c) for (const end of c.endings ?? [])
+      check(nodeIndex.get(end)?.node.kind === 'quit', 'Invalid ending flag ' + end)
+  }
+  const options = new Set(menuTable.bindings.flatMap(m => m.role === 'live-choice' ? m.choiceNodes : []))
+  const independent = new Set(achievements.flatMap(a => a.kind === 'target' && a.independent ? [a.targetId] : []))
+  for (const { node } of nodeIndex.values()) {
+    const rule = node.targetRule
+    if (rule) {
+      check(node.progressRequirement?.kind === 'event' || independent.has(node.id), 'Unbound target rule ' + node.id)
+      const operands = rule.kind === 'choices' ? [...rule.groups.flat(), ...rule.exactlyOne ?? [], ...rule.exclude ?? []]
+        : [...rule.rounds.flat().filter(Boolean), ...rule.required]
+      check(operands.every(id => id && options.has(id)), 'Invalid target choice at ' + node.id)
+      if (rule.kind === 'choices' && rule.clear) check(flags.has(rule.clear), 'Invalid target flag')
+    }
+    if (node.eventMark) check(manifest.assets?.eventMarks?.includes(node.eventMark) &&
+      !node.eventTarget && !node.progressRequirement, 'Invalid event mark at ' + node.id)
+    if (node.requiresVisit) check(options.has(node.requiresVisit), 'Invalid visit option')
+    if (node.repeatObservation) check(node.conditionFormula && branches.get(node.repeatObservation), 'Invalid repeated test')
+    const guard = node.persistentGuard
+    if (guard?.kind === 'flag') check(flags.has(guard.flag), 'Unknown persistent flag')
+    if (guard?.kind === 'spend') check(flags.has(guard.requires) && flags.get(guard.spent)?.kind === 'spend', 'Invalid spend')
+  }
+  const steam = new Set(achievements.flatMap(a => a.kind === 'target' ? [a.targetId] : []))
+  for (const t of saves.targets) check(owners.has(t.id) && (!t.steam || steam.has(t.id)), 'Invalid save target')
+  for (const event of saves.events) {
+    const req = nodeIndex.get(event.target)?.node.progressRequirement
+    check(steam.has(event.target) && req?.kind === 'event' && req.key === event.key, 'Invalid event flag')
+  }
+  check(flags.has(saves.school.requires), 'Unknown transfer guard')
+  for (const { question, answers, fallback } of saves.school.records) {
+    const menus = menuTable.bindings.filter(m => m.role === 'live-choice' && m.parentId === question)
+    for (const value of [...answers.map(a => a.value), fallback]) if (value)
+      check(menus.length ? menus.some(m => m.choiceNodes.includes(value)) : value === question && owners.has(value),
+        'Invalid school answer ' + value)
+  }
   // A graph choice can override the canonical wording in just one locale.
   const overrides = new Set(menuTable.bindings.flatMap(({ scriptMenuId, choiceNodes }) =>
     menuTable.menus[scriptMenuId].choices.flatMap(c => c.textId && choiceNodes[c.index] ? [c.textId] : [])))
@@ -246,5 +342,8 @@ export function loadGuide(read = readGuideJson) {
     return values
   }
   const searchAliases = read('search-aliases.json')
-  return { exits: Object.fromEntries(exits), searchAliases, catalogs, metadata, achievements, manifest, sections, owners, nodeIndex, menuTable, chunkValues, buildNodeIndex }
+  return {
+    exits: Object.fromEntries(exits), saves, branches, clauses, searchAliases, catalogs, metadata,
+    achievements, manifest, sections, owners, nodeIndex, menuTable, chunkValues, buildNodeIndex,
+  }
 }

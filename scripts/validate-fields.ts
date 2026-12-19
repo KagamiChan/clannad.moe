@@ -1,7 +1,7 @@
 import { formulaBranches } from '../web/src/condition-formula.ts'
 import { z } from 'zod'
 import { classifyDetailNode, nodeSchemas } from '../web/src/node-schema.ts'
-import type { ConditionFormula, Edge, NeutralSection, NeutralComment, NeutralNode } from '../web/src/types.ts'
+import type { ConditionFormula, Edge, NeutralSection, NeutralNode } from '../web/src/types.ts'
 
 // Required-field guards shared by the canonical validator and its focused
 // malformed-input regression. TypeScript made the old unchecked accesses look
@@ -111,21 +111,13 @@ export function checkSectionRouteBadges(
 
 // A not-triggered badge can also qualify an actual answer. Only a branch
 // devoted entirely to the skipped menu can omit the option reference.
-export function matchesMenuTitle(lang: string, title: string, source: string): boolean {
-  if (!title || !source) return false
-  return lang === 'en'
-    ? title.toLowerCase().endsWith(source.toLowerCase())
-    : title.endsWith(source)
-}
-
 export function checkMenuBranch(
   child: Pick<NeutralNode, 'id' | 'choiceRef' | 'skippedOnly'>,
-  label: string | undefined,
   check: Check,
 ) {
   if (child.skippedOnly === true) {
     check(!child.choiceRef, `skippedOnly conflicts with choiceRef on ${child.id}`)
-  } else if (label !== 'Yes' && label !== 'No') {
+  } else {
     check(!!child.choiceRef, `missing choiceRef on menu condition branch ${child.id}`)
   }
 }
@@ -170,31 +162,6 @@ export function validCommentTarget(color: 'red' | 'blue', kind: string): boolean
   return kind === 'option' || (color === 'blue' && ['selection', 'condition', 'quit'].includes(kind))
 }
 
-export function checkCommentTemplates(comment: NeutralComment, values: Record<string, string>, check: Check) {
-  const refs = comment.selectRefs ?? []
-  const used = new Set<number>()
-  const ids = [comment.selectId, comment.cautionId, comment.eventNoteId,
-    ...comment.optionGroups.map(group => group.eventNoteId), ...comment.rules?.map(rule => rule.textId) ?? []]
-  for (const id of ids) {
-    if (!id) continue
-    const template = values[id]
-    check(typeof template === 'string', `missing comment template ${id}`)
-    if (typeof template !== 'string') continue
-    if (comment.rules?.some(rule => rule.textId === id)) check(!!template.trim(), `empty rule ${id}`)
-    for (const match of template.matchAll(/\{(\d+)\}/g)) {
-      const index = Number(match[1])
-      used.add(index)
-      check(index < refs.length, `${id} placeholder {${index}} out of range`)
-    }
-    check(!/[<>{}]/.test(template.replace(/\{\d+\}/g, '')), `${id} contains stray markup`)
-    for (const match of template.matchAll(/请参见「([^」]+)」路线攻略|Continue in the (.+?) route guide|「([^」]+)」ルートを参照/g)) {
-      const token = (match[1] ?? match[2] ?? match[3]).match(/^\{(\d+)\}$/)
-      check(token && refs[Number(token[1])]?.kind === 'route', `${id} contains an unlinked route guide`)
-    }
-  }
-  for (let i = 0; i < refs.length; i++) check(used.has(i), `drops selectRefs[${i}]`)
-}
-
 export const schemas = nodeSchemas(z)
 
 export function checkNodeSchema(section: NeutralSection, liveMenus: ReadonlySet<string>, check: Check) {
@@ -210,7 +177,7 @@ const steamBase = {
   id: z.string().regex(/^ACH_[A-Z_]+$/), flag: z.int(), hidden: z.boolean(),
 }
 export const steamCatalogSchema = z.array(z.discriminatedUnion('kind', [
-  z.strictObject({ ...steamBase, kind: z.literal('target'), targetId: z.string().min(1), clearFlag: z.literal(2).optional() }),
+  z.strictObject({ ...steamBase, kind: z.literal('target'), targetId: z.string().min(1), independent: z.literal(true).optional() }),
   z.strictObject({ ...steamBase, kind: z.literal('orbs'), requiredOrbs: z.literal([1, 13]) }),
   z.strictObject({ ...steamBase, kind: z.literal('prologue'), nodeId: z.string().min(1) }),
   z.strictObject({ ...steamBase, kind: z.literal('all-achievements') }),
@@ -219,5 +186,40 @@ export const steamCatalogSchema = z.array(z.discriminatedUnion('kind', [
     (i === 0 ? a.kind === 'prologue' && a.id === 'ACH_PROLOGUE'
       : i === 1 ? a.kind === 'all-achievements' && a.id === 'ACH_SCENARIO_CLEAR'
       : i === 13 || i === 14 ? a.kind === 'orbs' && a.requiredOrbs === (i === 13 ? 1 : 13)
-      : a.kind === 'target' && a.clearFlag === (a.id === 'ACH_FUKO' ? 2 : undefined))),
+      : a.kind === 'target' && !!a.independent === (a.id === 'ACH_GAMEBOOK' || a.id === 'ACH_JET_SAITOU'))),
 'Expected unique Steam achievements in flag order with official visibility and kinds')
+
+// Resolve the guide predicate independently of the wording of either answer.
+export function resolveBranches(section: import('../web/src/node-schema.ts').StoredSection, branches: Map<string, boolean>) {
+  for (const node of section.nodes) {
+    if (node.kind !== 'condition') continue
+    const ids = new Set(section.edges.filter(e => e.from === node.id).map(e => e.to))
+    const children = section.nodes.filter(child => ids.has(child.id))
+    const match = node.conditionMatch
+    const guard = node.persistentGuard
+    if (guard?.kind === 'flag' && !node.scriptPoints?.some(p => {
+      const site = p.predicate ?? p
+      return site.scene === guard.scene && site.line === guard.line
+    })) throw Error('Persistent guard moved at ' + node.id)
+    if ([node.conditionFormula, node.stageRule, node.threshold, guard, node.progressRequirement].filter(Boolean).length > 1)
+      throw Error('Conflicting predicates at ' + node.id)
+    if (!node.conditionFormula && !children.some(c => !c.choiceRef && !c.skippedOnly)) {
+      if (match) throw Error('Unexpected branch mapping at ' + node.id)
+      continue
+    }
+    if (children.length !== 2) throw Error('Expected binary condition at ' + node.id)
+    const values = children.map(child => new Set(child.scriptPoints?.map(p => p.branch)))
+    const binary = values.every(set => set.size === 1 && !set.has(undefined)) && values[0].has(true) !== values[1].has(true)
+    if (!binary) {
+      if (node.conditionFormula || match?.kind !== 'stage' || !node.stageRule || !ids.has(match.matched) ||
+          !node.scriptPoints?.every(p => p.stage !== undefined))
+        throw Error('Missing or ambiguous stage outcome at ' + node.id)
+      for (const child of children) branches.set(child.id, child.id === match.matched)
+      continue
+    }
+    if (node.stageRule || match && (match.kind !== 'inverted' || node.conditionFormula ||
+        !(node.conditionRef || node.threshold || node.progressRequirement || guard?.kind === 'flag' && !guard.absent)))
+      throw Error('Redundant branch mapping at ' + node.id)
+    for (const [i, child] of children.entries()) branches.set(child.id, values[i].has(true) !== !!match)
+  }
+}

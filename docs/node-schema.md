@@ -19,20 +19,24 @@ These counts cover 1,924 nodes in 24 chapters. The 120 event options include 45 
 
 ## Field contract
 
-Every node requires `id`, `kind`, `textId`, `clicks` (box and line), `jumps`, `routeBadges` and `asideNoteIds`. Empty arrays are valid. Common optional fields are `boardId`, `visibility`, `comment`, `scriptPoints` and `scriptScopes`. The table lists **all additional fields**. Every unlisted field is forbidden, including raw localized strings. The classifier supplies `semanticKind` and the validator supplies the live binding flag. Neither belongs in JSON.
+Every node requires `id`, `kind`, `textId`, `clicks` (box and line), `jumps`, `routeBadges` and `asideNoteIds`. Empty arrays are valid. Common optional fields are `boardId`, `visibility`, `comment`, `scriptPoints` `scriptScopes`, and planner target metadata (`eventMark`, `eventTarget`, `sideTarget`, `targetRule`). The table lists **all additional fields**. Every unlisted field is forbidden, including raw localized strings. The classifier supplies `semanticKind` and the validator supplies the live binding flag. Neither belongs in JSON.
 
 | Kind | Required in addition to common fields | Optional | Forbidden |
 | --- | --- | --- | --- |
-| Choice menu | Live binding | None | All type-specific fields |
-| Choice option | Sole live menu parent | `returnsToReducedMenu` | All other type-specific fields and live ownership |
-| Condition | Exactly one of `conditionRef`, `conditionBasis` | `conditionFormula`, `unlessChoice`, orb `progressRequirement` | Branch, retry, date, persistence and ending fields, event requirement, live ownership |
+| Choice menu | Live binding | `searchRooms` | All type-specific fields |
+| Choice option | Sole live menu parent | `returnsToReducedMenu`, `retryAfter`, `requiresClause` | All other type-specific fields and live ownership |
+| Condition | Exactly one of `conditionRef`, `conditionBasis` | `conditionFormula`, `unlessChoice`, orb `progressRequirement`, `persistentGuard`, `conditionMatch`, `stageRule`, `threshold`, `requiresVisit`, `repeatObservation`, `priorRun` | Branch, retry, date, persistence and ending fields, event requirement, live ownership |
 | Condition branch | Sole condition parent | `choiceRef`, `includesSkipped` (true with a choice reference), `skippedOnly`, `unlessChoice` | Condition reference, basis, formula, progress, retry, date, persistence and ending fields, live ownership |
-| Ending | No outgoing edges | `terminal`, `presentation`, `persistentPoints` | All other type-specific fields and live ownership |
+| Ending | No outgoing edges and `endingKind` (good, true, bad or ending) | `terminal`, `presentation`, `persistentPoints` | All other type-specific fields and live ownership |
 | Event | `dateRole` for dates only (entry, milestone or exit) | `persistentPoints`, event `progressRequirement` | Condition, branch, retry and ending fields, orb requirement, live ownership |
 
 Comments are unnumbered node attributes. The strict comment schema requires summary, caution and event note keys, eight event flags and option groups. Title and selection keys, selection references and structured rules are optional. Reject `comment.number`. Never synthesize footnote numbers in presentation, chapter text or search.
 
 The strict section schema covers version 2 metadata, nodes, edges, subgraphs, external jumps, optional script scope, clear awards and Light Orb outcomes. References contain a section ID and node ID. Recursive formulas use picked or observed leaves, negation, and nonempty all or any groups. An `any` group may name one direct picked alternative as `contextChoice` for a checklist whose approach rules out the other arms. Replay and resumed planning retain the complete predicate. A formula supplies its own rules. Stored comment rules cannot override it. Event flag vectors follow the eight manifest marks. The validator checks graph targets, script bindings, menu order, locale keys and formula references after parsing. Keep guide presentation independent of VM semantics.
+
+The loader derives binary outcomes from the distinct boolean branches on child script points. A formula must use those branches directly. An inverted `conditionMatch` records a guide predicate opposite to the VM test. A stage mapping names the matching child only when the script has no single binary split. A flag guard can require absence independently of branch direction. The two spend checks share one predicate. An option may require a named formula group via `requiresClause`. Group identity comes from `clauseId`, independently of order and route badges.
+
+A bound ending presentation requires the bad kind. Planner targets, search, cards and drawer icons use the stored kind even when the title is masked.
 
 ## Shared presentation facts
 

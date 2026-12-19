@@ -539,7 +539,8 @@
             }
           }
         ]
-      }
+      },
+      "repeatObservation": "apr21_0030"
     },
     {
       "id": "apr21_0372",
@@ -880,6 +881,16 @@
           }
         ],
         "selectId": "node.apr21_0521.comment.select"
+      },
+      "conditionFormula": {
+        "kind": "not",
+        "expr": {
+          "kind": "picked",
+          "ref": {
+            "sectionId": "public/apr-20",
+            "nodeId": "apr20_0220"
+          }
+        }
       }
     },
     {

@@ -1,6 +1,6 @@
 import {
   achievementKey, achievementTargetKey, getSteamAchievement, isAchievementUnlocked,
-  orbKeys, STEAM_ACHIEVEMENTS, TARGET_CLEAR_FLAG, type SteamAchievement,
+  orbKeys, STEAM_ACHIEVEMENTS, type SteamAchievement,
 } from './steam-achievements'
 export { isAchievementUnlocked, unlockedAchievementCount, otherAchievementsProgress, orbKeys } from './steam-achievements'
 import { activeSavePoints } from './save-points'
@@ -10,7 +10,7 @@ import { createPathPlanner, type Plan, type RunHistory } from './path-planner'
 import type { PersistentGate, PlannerTarget } from './planner-types'
 import {
   AFTER_STORY_CLEAR_FLAGS,
-  FUKO_ENDINGS,
+  endingFlags, FUKO_ENDINGS, replayClear,
   MAX_ORBS,
   PLANNER_CLEAR_FLAGS,
   toggleProgressMark,
@@ -39,7 +39,7 @@ export function completionKeys(target: PlannerTarget) {
   // A shared route or spend flag cannot establish which outcome was played.
   if (FUKO_ENDINGS.has(target.id) || (target.kind === 'event' && !target.eventKey)) return [target.id]
   const keys = target.eventKey ? [target.eventKey] : []
-  for (const flag of [target.flag, TARGET_CLEAR_FLAG[target.id]]) {
+  for (const flag of [target.flag, endingFlags.get(target.id)]) {
     if (flag !== undefined) keys.push(plannerClearKey(flag))
   }
   for (const [flag, id] of Object.entries(plannerClears)) {
@@ -160,8 +160,8 @@ export function recommendations(progress: string[], school: RunHistory['school']
       items,
     }
   }
-  if (!progress.includes(plannerClearKey(43))) {
-    const trueEnd = plannerTargets.find((item) => item.id === 'after_story_1740')
+  if (!progress.includes(plannerClearKey(replayClear))) {
+    const trueEnd = plannerTargets.find((item) => item.id === plannerClears[replayClear])
     return {
       mode: 'true' as const,
       left: 0,

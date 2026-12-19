@@ -14,7 +14,7 @@ type Action = { label: string } & (
   | { kind: 'jump'; target: Jump['target'] }
 )
 
-export type CardSlots = { title: string; hasIcon: true; badges: Badge[]; actions: Action[] }
+export type CardSlots = { endingKind?: GraphNode['endingKind']; title: string; hasIcon: true; badges: Badge[]; actions: Action[] }
 
 export function cardSlots(section: Section, node: GraphNode, attribution: OptionAttribution, labels: {
   title: string
@@ -53,5 +53,5 @@ export function cardSlots(section: Section, node: GraphNode, attribution: Option
     const reduced = reducedReturn(section, node)
     if (reduced) actions.push({ kind: 'jump', label: labels.ui('ui_reduced_return'), target: reduced.parent })
   }
-  return { title: labels.title, hasIcon: true, badges, actions }
+  return { endingKind: node.endingKind, title: labels.title, hasIcon: true, badges, actions }
 }

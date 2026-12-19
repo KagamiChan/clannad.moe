@@ -685,6 +685,9 @@
       "progressRequirement": {
         "kind": "orbs",
         "minimum": 11
+      },
+      "conditionMatch": {
+        "kind": "inverted"
       }
     },
     {
@@ -814,7 +817,14 @@
           "line": 2369
         }
       ],
-      "conditionBasis": "sourceGuard"
+      "conditionBasis": "sourceGuard",
+      "persistentGuard": {
+        "kind": "flag",
+        "flag": 7,
+        "scene": "seen7200.ss",
+        "line": 2369,
+        "absent": true
+      }
     },
     {
       "id": "after_story_0542",
@@ -981,7 +991,8 @@
           "scene": "seen7200.ss",
           "line": 2383
         }
-      ]
+      ],
+      "endingKind": "good"
     },
     {
       "id": "after_story_0600",
@@ -1036,7 +1047,14 @@
           "line": 2088
         }
       ],
-      "conditionBasis": "sourceGuard"
+      "conditionBasis": "sourceGuard",
+      "persistentGuard": {
+        "kind": "flag",
+        "flag": 8,
+        "scene": "seen7000.ss",
+        "line": 2088,
+        "absent": true
+      }
     },
     {
       "id": "after_story_0622",
@@ -1868,7 +1886,14 @@
           "line": 4932
         }
       ],
-      "conditionBasis": "sourceGuard"
+      "conditionBasis": "sourceGuard",
+      "persistentGuard": {
+        "kind": "flag",
+        "flag": 11,
+        "scene": "seen7100.ss",
+        "line": 4932,
+        "absent": true
+      }
     },
     {
       "id": "after_story_0962",
@@ -2280,7 +2305,8 @@
           "scene": "seen6800.ss",
           "line": 14591
         }
-      ]
+      ],
+      "requiresVisit": "after_story_0810"
     },
     {
       "id": "after_story_1150",
@@ -2376,7 +2402,8 @@
           "scene": "seen6800.ss",
           "line": 14725
         }
-      ]
+      ],
+      "endingKind": "bad"
     },
     {
       "id": "after_story_1190",
@@ -2508,7 +2535,8 @@
           "scene": "seen6800.ss",
           "line": 18022
         }
-      ]
+      ],
+      "eventMark": "Graduation"
     },
     {
       "id": "after_story_1260",
@@ -3461,7 +3489,8 @@
           }
         ],
         "selectId": "node.after_story_1540.comment.select"
-      }
+      },
+      "priorRun": true
     },
     {
       "id": "after_story_1550",
@@ -3785,7 +3814,13 @@
           "scene": "seen6803.ss",
           "line": 46
         }
-      ]
+      ],
+      "persistentGuard": {
+        "kind": "flag",
+        "flag": 43,
+        "scene": "seen6803.ss",
+        "line": 46
+      }
     },
     {
       "id": "after_story_1660",
@@ -3985,7 +4020,8 @@
           "scene": "seen6803.ss",
           "line": 433
         }
-      ]
+      ],
+      "endingKind": "true"
     },
     {
       "id": "after_story_1750",
@@ -4023,7 +4059,14 @@
           "line": 4028
         }
       ],
-      "conditionBasis": "sourceGuard"
+      "conditionBasis": "sourceGuard",
+      "persistentGuard": {
+        "kind": "flag",
+        "flag": 14,
+        "scene": "seen6802.ss",
+        "line": 4028,
+        "absent": true
+      }
     },
     {
       "id": "after_story_1752",
@@ -4098,7 +4141,16 @@
           "scene": "seen6802.ss",
           "line": 4372
         }
-      ]
+      ],
+      "persistentGuard": {
+        "kind": "flag",
+        "flag": 32,
+        "scene": "seen6802.ss",
+        "line": 4372
+      },
+      "conditionMatch": {
+        "kind": "inverted"
+      }
     },
     {
       "id": "after_story_1780",
@@ -4190,7 +4242,14 @@
           "line": 5622
         }
       ],
-      "conditionBasis": "sourceGuard"
+      "conditionBasis": "sourceGuard",
+      "persistentGuard": {
+        "kind": "flag",
+        "flag": 33,
+        "scene": "seen6802.ss",
+        "line": 5622,
+        "absent": true
+      }
     },
     {
       "id": "after_story_1812",
@@ -4288,7 +4347,14 @@
           "line": 5755
         }
       ],
-      "conditionBasis": "sourceGuard"
+      "conditionBasis": "sourceGuard",
+      "persistentGuard": {
+        "kind": "flag",
+        "flag": 10,
+        "scene": "seen6802.ss",
+        "line": 5755,
+        "absent": true
+      }
     },
     {
       "id": "after_story_1832",
@@ -4390,7 +4456,8 @@
           "scene": "seen6802.ss",
           "line": 8130
         }
-      ]
+      ],
+      "endingKind": "ending"
     }
   ],
   "edges": [

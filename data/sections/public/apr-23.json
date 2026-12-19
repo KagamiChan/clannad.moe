@@ -1150,7 +1150,8 @@
           "scene": "seen0666.ss",
           "line": 568
         }
-      ]
+      ],
+      "endingKind": "ending"
     },
     {
       "id": "apr23_0570",
@@ -1518,7 +1519,8 @@
           "scene": "seen5423.ss",
           "line": 494
         }
-      ]
+      ],
+      "eventMark": "Spell"
     },
     {
       "id": "apr23_0870",
@@ -3199,6 +3201,13 @@
           }
         ],
         "selectId": "node.apr23_1061.comment.select"
+      },
+      "conditionFormula": {
+        "kind": "picked",
+        "ref": {
+          "sectionId": "public/apr-21",
+          "nodeId": "apr21_0070"
+        }
       }
     },
     {

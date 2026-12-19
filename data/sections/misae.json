@@ -336,7 +336,8 @@
           "scene": "seen7500.ss",
           "line": 7985
         }
-      ]
+      ],
+      "endingKind": "good"
     },
     {
       "id": "misae_0150",
@@ -354,7 +355,8 @@
           "scene": "seen7500.ss",
           "line": 4351
         }
-      ]
+      ],
+      "endingKind": "bad"
     }
   ],
   "edges": [

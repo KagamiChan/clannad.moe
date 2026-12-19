@@ -693,7 +693,8 @@
                   "nodeId": "apr17_0240"
                 }
               }
-            ]
+            ],
+            "clauseId": "library"
           },
           {
             "kind": "any",
@@ -715,7 +716,8 @@
             ],
             "routes": [
               "fuuko"
-            ]
+            ],
+            "clauseId": "empty-classroom"
           }
         ]
       }
@@ -956,7 +958,8 @@
           "key": "fuko"
         }
       ],
-      "asideNoteIds": []
+      "asideNoteIds": [],
+      "requiresClause": "library"
     },
     {
       "id": "apr18_0310",
@@ -979,7 +982,8 @@
           "key": "kotomi"
         }
       ],
-      "asideNoteIds": []
+      "asideNoteIds": [],
+      "requiresClause": "empty-classroom"
     },
     {
       "id": "apr18_0320",

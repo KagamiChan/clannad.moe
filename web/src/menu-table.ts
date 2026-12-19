@@ -23,7 +23,7 @@ export function menuSchema(zod: typeof z) {
     })).min(1),
   })
   const binding = z.strictObject({
-    scriptMenuId: id, parentId: id, role: z.enum(['live-choice', 'historical-choice', 'historical-reference']),
+    scriptMenuId: id, parentId: id, promptId: id.optional(), role: z.enum(['live-choice', 'historical-choice', 'historical-reference']),
     noteId: id.optional(), variantNoteId: id.optional(), choiceNodes: z.array(id.nullable()),
     alternateScriptMenuIds: z.array(id).optional(), scope: scope.optional(),
     additionalScope: z.array(scope).min(1).optional(), dateWrites: z.array(coordinate).min(1).optional(),

@@ -13,6 +13,12 @@ It skips unsupported files and reports an error without changing progress if
 there is neither a valid global save nor a valid slot. A single file with any
 other extension is rejected before reading its contents.
 
+## Binding ownership
+
+`data/save-bindings.json` links physical registers to clear roles, unlocks, school answers, events and engine-specific marks. Steam-only registers are resolved through the achievement catalog. Section awards identify the script writes, while persistent guards bind their tests to script points. A shared ending clear cannot identify the individual ending. The browser reads the small register catalog independently of the lazy planner graph.
+
+Current Light Orb slots use `orb:1` through `orb:13`. Storage reads normalize legacy `光玉 ` slots and collapse duplicate slots before subsequent writes. The held count remains separate from first-award flags.
+
 ## Supported files
 
 ### SiglusEngine 2.0 (`global.sav`)
