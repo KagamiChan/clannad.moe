@@ -4,6 +4,12 @@ import { manifest } from './manifest'
 
 export const siteOrigin = 'https://clannad.moe'
 
+export const llmsLink = { rel: 'describedby', type: 'text/plain', title: 'llms.txt', href: siteOrigin + '/llms.txt' }
+
+export function chapterMarkdownLink(lang: Lang, sectionId: string) {
+  return { rel: 'alternate', type: 'text/markdown', href: canonicalUrl(lang, markdownPath(sectionId)) }
+}
+
 export const editorialPages = { home: '/', timeline: '/timeline', staff: '/staff', buy: '/buy', about: '/about' } as const
 export type EditorialPage = keyof typeof editorialPages
 

@@ -24,7 +24,8 @@ test('home redirect, timeline filters, locale cookie and canonical links', async
   await expect(page.locator('main')).not.toHaveText(/Visual Art's \/ Key · 2004/, { useInnerText: true })
   const footer = page.locator('.site-shell footer')
   const repo = 'https://github.com/KagamiChan/clannad.moe'
-  await expect(footer.locator('a')).toHaveCount(2)
+  await expect(footer.locator('a')).toHaveCount(3)
+  await expect(footer.getByRole('link', { name: 'llms.txt' })).toHaveAttribute('href', '/llms.txt')
   await expect(footer.getByRole('link', { name: 'GitHub' })).toHaveAttribute('href', repo)
   const hash = await footer.locator('code').innerText()
   expect(hash).toMatch(/^[a-f0-9]{7}$/i)

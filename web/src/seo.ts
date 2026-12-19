@@ -1,19 +1,57 @@
+import { serializeJsonLd } from './agent-http'
+import { routeEntry } from './manifest'
 import { m, routeLabel, type Lang } from './i18n'
-import { canonicalUrl, chapterPath, editorialPages, languageAlternates, markdownPath, type EditorialPage } from './public-pages'
+import { canonicalUrl, chapterMarkdownLink, chapterPath, editorialPages, languageAlternates, llmsLink, siteOrigin, type EditorialPage } from './public-pages'
 import type { Section } from './types'
 import { editorial, site } from './editorial'
 
 const socialLocales = { 'zh-CN': 'zh_CN', en: 'en_US', ja: 'ja_JP' } satisfies Record<Lang, string>
 
-function metadata(lang: Lang, path: string, label: string, description: string, type: 'website' | 'article') {
+function metadata(lang: Lang, path: string, label: string, description: string, chapter?: { section: Section; route: string }) {
   const url = canonicalUrl(lang, path)
+  const locale = { locale: lang }
+  const page = { url, inLanguage: lang, description }
+  const game = { '@type': 'VideoGame', name: 'CLANNAD' }
+  const isPartOf = { '@type': 'WebSite', name: site, url: siteOrigin }
+  const graph: object[] = []
+  if (path === '/') {
+    graph.push({
+      '@type': 'WebSite', name: site, ...page,
+      about: { ...game, author: { '@type': 'Organization', name: 'Key' } },
+    })
+  } else {
+    const crumbs: { name: string; item: string }[] = [{ name: m.ui_site_home({}, locale), item: canonicalUrl(lang, '/') }]
+    if (chapter) {
+      graph.push({
+        '@type': 'Article', headline: label, ...page, mainEntityOfPage: url, isPartOf, about: game,
+      })
+      crumbs.push({ name: m.ui_site_guide({}, locale), item: canonicalUrl(lang, '/guide/intro') })
+      const { section, route } = chapter
+      const entry = routeEntry(section.route)
+      if (entry && entry !== section.sectionId && route !== section.title) {
+        crumbs.push({ name: route, item: canonicalUrl(lang, chapterPath(entry)) })
+      }
+      crumbs.push({ name: section.title, item: url })
+    } else {
+      graph.push({ '@type': 'WebPage', name: label, ...page, isPartOf })
+      crumbs.push({ name: label, item: url })
+    }
+    graph.push({
+      '@type': 'BreadcrumbList',
+      itemListElement: crumbs.map((crumb, index) => ({ '@type': 'ListItem', position: index + 1, ...crumb })),
+    })
+  }
   const socialImage = canonicalUrl(lang, '/og' + (path === '/' ? '/home' : path) + '.png')
   const title = label === site ? site : label + ' · ' + site
   return {
+    scripts: [{
+      type: 'application/ld+json',
+      children: serializeJsonLd({ '@context': 'https://schema.org', '@graph': graph }),
+    }],
     meta: [
       { title },
       { name: 'description', content: description },
-      { property: 'og:type', content: type },
+      { property: 'og:type', content: path.startsWith('/guide/') ? 'article' : 'website' },
       { property: 'og:site_name', content: site },
       { property: 'og:title', content: title },
       { property: 'og:description', content: description },
@@ -32,6 +70,9 @@ function metadata(lang: Lang, path: string, label: string, description: string, 
     ],
     links: [
       { rel: 'canonical', href: url },
+      chapter
+        ? { ...chapterMarkdownLink(lang, chapter.section.sectionId), title: m.ui_chapter_markdown({}, locale) }
+        : llmsLink,
       ...languageAlternates(path).map(({ hreflang, href }) => ({ rel: 'alternate', hrefLang: hreflang, href })),
     ],
   }
@@ -41,7 +82,7 @@ export function editorialHead(page: EditorialPage) {
   return ({ match }: { match: { context: { lang: Lang } } }) => {
     const { lang } = match.context
     const { title, description } = editorial[lang][page]
-    return metadata(lang, editorialPages[page], title, description, 'website')
+    return metadata(lang, editorialPages[page], title, description)
   }
 }
 
@@ -55,23 +96,11 @@ export function chapterHead({ loaderData }: { loaderData?: { lang: Lang; section
     en: 'CLANNAD walkthrough for ' + context + ': choices, branch conditions, and endings, with Spoiler Shield on by default.',
     ja: '『CLANNAD』' + context + 'の攻略チャート。選択肢・分岐条件・エンディングを、ネタバレ防止が有効な状態で確認できます。',
   }
-  const head = metadata(lang, chapterPath(section.sectionId), context, descriptions[lang], 'article')
-  return {
-    ...head,
-    links: [
-      ...head.links,
-      {
-        rel: 'alternate',
-        type: 'text/markdown',
-        title: m.ui_chapter_markdown({}, { locale: lang }),
-        href: canonicalUrl(lang, markdownPath(section.sectionId)),
-      },
-    ],
-  }
+  return metadata(lang, chapterPath(section.sectionId), context, descriptions[lang], { section, route })
 }
 
 export function introHead({ match }: { match: { context: { lang: Lang } } }) {
   const locale = { locale: match.context.lang }
   return metadata(locale.locale, '/guide/intro', m.ui_intro({}, locale),
-    m.ui_intro_description({}, locale), 'article')
+    m.ui_intro_description({}, locale))
 }
