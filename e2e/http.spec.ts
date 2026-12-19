@@ -1,0 +1,691 @@
+import { test, expect, type APIRequestContext } from '@playwright/test'
+import { crc32, inflateSync } from 'node:zlib'
+import manifest from '../data/manifest.json' with { type: 'json' }
+
+const origin = 'https://clannad.moe'
+const chapterIds = manifest.routes.flatMap(route => route.sections.map(section => section.sectionId))
+const languageTags = { zh: 'zh-Hans', en: 'en', ja: 'ja', 'x-default': 'zh-Hans' }
+const prefixes = ['zh', 'en', 'ja'] as const
+const pagePaths = ['/', '/about', '/buy', '/timeline', '/staff', '/guide/intro', ...chapterIds.map(id => '/guide/' + id)]
+const unresolvedMarkup = /\{(?:\d+|route)\}|(?:<|&lt;)\/?(?:red|blue)(?:>|&gt;)/
+const types = {
+  html: /^text\/html(?:;|$)/i,
+  xml: /^application\/xml; charset=utf-8$/i,
+  markdown: /^text\/markdown; charset=utf-8$/i,
+  text: /^text\/plain; charset=utf-8$/i,
+}
+
+const exportUrls = prefixes.flatMap(prefix => chapterIds.map(id => origin + '/' + prefix + '/guide-markdown/' + id))
+const conflicting = { Cookie: 'clannad:lang=ja', 'Accept-Language': 'en-US' }
+const nodeQuery = '?node=apr20_0360'
+async function get(
+  request: APIRequestContext,
+  pathname: string,
+  headers?: Record<string, string>,
+  type: keyof typeof types = 'html',
+) {
+  const response = await request.get(pathname, { maxRedirects: 0, headers })
+  expect(response.status(), pathname).toBe(200)
+  expect(response.headers()['content-type'] ?? '', pathname).toMatch(types[type])
+  expect(response.headers()['x-robots-tag'] ?? '', pathname).not.toMatch(/noindex|none/i)
+  return response.text()
+}
+
+function expectedAlternates(path: string) {
+  return Object.entries(languageTags).map(([prefix, hreflang]) => [
+    prefix === 'x-default' ? prefix : hreflang,
+    origin + '/' + (prefix === 'x-default' ? 'zh' : prefix) + path,
+  ])
+}
+
+function checkHead(html: string, prefix: string, path: string) {
+  const head = html.split('</head>')[0]
+  const url = origin + '/' + prefix + path
+  expect([...head.matchAll(/<link rel="canonical" href="([^"]+)"/g)].map(match => match[1])).toEqual([url])
+  const titles = [...head.matchAll(/<title>([^<]+)<\/title>/g)]
+  expect(titles.length, url + ' title').toBe(1)
+  if (path === '/') expect(titles[0][1]).toBe('CLANNAD.MOE')
+  else expect(titles[0][1]).toMatch(/ · CLANNAD\.MOE$/)
+  if (path === '/buy') {
+    const buy = { zh: '购买 CLANNAD', en: 'Buy CLANNAD', ja: 'CLANNAD を購入' }[prefix]
+    expect(titles[0][1], url).toBe(buy + ' · CLANNAD.MOE')
+  } else if (!path.startsWith('/guide/')) {
+    expect(titles[0][1].match(/CLANNAD/g)?.length, url + ' single brand in title').toBe(1)
+  }
+  const descriptions = [...head.matchAll(/<meta name="description" content="([^"]+)"/g)]
+  expect(descriptions.length, url + ' description').toBe(1)
+  const og = Object.fromEntries(
+    [...head.matchAll(/<meta property="og:([^"]+)" content="([^"]+)"/g)].map(match => [match[1], match[2]]),
+  )
+  expect(og, url + ' OpenGraph metadata').toEqual({
+    type: path.startsWith('/guide/') ? 'article' : 'website',
+    site_name: 'CLANNAD.MOE',
+    title: titles[0][1],
+    description: descriptions[0][1],
+    url,
+    locale: { zh: 'zh_CN', en: 'en_US', ja: 'ja_JP' }[prefix],
+    image: origin + '/' + prefix + '/og' + (path === '/' ? '/home' : path) + '.png',
+    'image:type': 'image/png',
+    'image:width': '1200',
+    'image:height': '630',
+    'image:alt': titles[0][1],
+  })
+  const twitter = Object.fromEntries(
+    [...head.matchAll(/<meta name="twitter:([^"]+)" content="([^"]+)"/g)].map(match => [match[1], match[2]]),
+  )
+  expect(twitter, url + ' Twitter card').toEqual({
+    card: 'summary_large_image',
+    title: og.title,
+    description: og.description,
+    image: og.image,
+    'image:alt': titles[0][1],
+  })
+  expect(head, url).toMatch(/<link rel="manifest" href="\/manifest\.webmanifest"/)
+  expect(head, url).toMatch(/<link rel="icon" href="\/favicon\.ico" sizes="32x32"/)
+  expect(head, url).toMatch(/<link rel="icon" type="image\/svg\+xml" href="\/favicon\.svg"/)
+  expect(head, url).toMatch(/<link rel="apple-touch-icon" sizes="180x180" href="\/apple-touch-icon\.png"/)
+  expect(head, url).toMatch(/<meta name="theme-color" content="#fbfcfa"/)
+  expect(head, url).not.toMatch(/<meta\b[^>]*(?:robots|googlebot)[^>]*(?:noindex|none)/i)
+  const alternates = [...head.matchAll(/<link rel="alternate" hrefLang="([^"]+)" href="([^"]+)"/gi)]
+  expect(
+    alternates.map(match => match.slice(1)),
+    url + ' alternates',
+  ).toEqual(expectedAlternates(path))
+  return descriptions[0][1]
+}
+
+function chapterReading(html: string) {
+  const reading = html.match(/<details class="chapter-reading [\s\S]*?<\/details>/)?.[0]
+  if (!reading) throw new Error('Missing chapter reading section')
+  expect(reading).not.toMatch(unresolvedMarkup)
+  return reading
+}
+
+function decodeHtml(text: string) {
+  const entities = { amp: '&', lt: '<', gt: '>', quot: '"', '#x27': "'", '#x2F': '/' }
+  return text.replace(/&(amp|lt|gt|quot|#x27|#x2F);/g, (_, key: keyof typeof entities) => entities[key])
+}
+
+function markdownLinks(markdown: string) {
+  return [...markdown.matchAll(/\]\((https:\/\/[^)]+)\)/g)].map(match => match[1])
+}
+
+async function expectRedirect(request: APIRequestContext, pathname: string, target: string, headers?: Record<string, string>) {
+  const response = await request.get(pathname, { maxRedirects: 0, headers })
+  expect(response.status(), pathname).toBe(307)
+  expect(response.headers()['location'], pathname).toBe(target)
+  expect(response.headers()['vary'] ?? '', pathname).toMatch(/Cookie, Accept-Language/i)
+}
+
+test('robots and discovery documents advertise every localized page and export', async ({ request }) => {
+  const robots = await get(request, '/robots.txt', undefined, 'text')
+  expect(robots).toBe('User-agent: *\nAllow: /\nSitemap: ' + origin + '/sitemap.xml\n')
+  const [sitemap, llms] = await Promise.all([
+    get(request, '/sitemap.xml', undefined, 'xml'),
+    get(request, '/llms.txt', undefined, 'text'),
+  ])
+  const entries = [...sitemap.matchAll(/<url>([\s\S]*?)<\/url>/g)].map(match => match[1])
+  const pageUrls = prefixes.flatMap(prefix => pagePaths.map(path => origin + '/' + prefix + path))
+  expect(chapterIds.length).toBe(24)
+  const locations = entries.map(entry => entry.match(/<loc>([^<]+)<\/loc>/)?.[1] ?? '')
+  expect([...locations].sort()).toEqual([...pageUrls].sort())
+  expect(sitemap).toMatch(/xmlns:xhtml="http:\/\/www.w3.org\/1999\/xhtml"/)
+  expect(sitemap).not.toMatch(/\?node=|https:\/\/clannad\.moe\/(?:about|guide)(?:[/<]|$)/)
+  for (const [index, entry] of entries.entries()) {
+    const { pathname } = new URL(locations[index])
+    const alternates = [...entry.matchAll(/<xhtml:link rel="alternate" hreflang="([^"]+)" href="([^"]+)"/g)]
+    expect(
+      alternates.map(match => match.slice(1)),
+      pathname,
+    ).toEqual(expectedAlternates(pathname.slice(3)))
+  }
+  expect(markdownLinks(llms).sort(), 'llms.txt link set').toEqual([...pageUrls, ...exportUrls].sort())
+
+  expect(await get(request, '/sitemap.xml', conflicting, 'xml')).toBe(sitemap)
+  expect(await get(request, '/llms.txt', conflicting, 'text')).toBe(llms)
+})
+
+for (const path of pagePaths) {
+  test('localized metadata and alternates for ' + path, async ({ request }) => {
+    const descriptions = await Promise.all(
+      prefixes.map(async prefix => {
+        const pathname = '/' + prefix + path
+        const html = await get(request, pathname)
+        const description = checkHead(html, prefix, path)
+        if (path === '/guide/intro') {
+          expect(html).toMatch(/<h1[^>]*>(前言|Introduction|はじめに)<\/h1>/)
+          expect(html).toContain('href="/' + prefix + '/guide/public/apr-14"')
+          expect(html).toContain('event-legend')
+        }
+        return description
+      }),
+    )
+    expect(new Set(descriptions).size, path + ' localized descriptions').toBe(3)
+  })
+}
+
+async function checkChapterExport(request: APIRequestContext, prefix: (typeof prefixes)[number], sectionId: string) {
+  const skipped: string[] = []
+  const pathname = '/' + prefix + '/guide/' + sectionId
+  const html = await get(request, pathname)
+  const exportPath = '/' + prefix + '/guide-markdown/' + sectionId
+  const reading = chapterReading(html)
+  expect(reading, pathname + ' visible export link').toContain('href="' + exportPath + '"')
+  const [markdown, repeat] = await Promise.all([
+    get(request, exportPath, undefined, 'markdown'),
+    get(request, exportPath, conflicting, 'markdown'),
+  ])
+  if (sectionId === 'tomoyo') {
+    const labels = {
+      tomoyo_0720: { zh: '剧情事件', en: 'Story Event', ja: 'ストーリーイベント' },
+      tomoyo_0940: { zh: '光玉', en: 'Light Orb', ja: '光の玉' },
+    }
+    for (const [id, names] of Object.entries(labels)) {
+      const label = names[prefix]
+      expect(
+        reading
+          .split('id="' + id + '"')[1]
+          .split('</p>')[0]
+          .includes('>' + label),
+        pathname + '#' + id,
+      ).toBeTruthy()
+      expect(markdown, exportPath + '#' + id).toContain('`' + id + '` · ' + label + ' · ')
+    }
+  }
+  if (sectionId === 'after-story' && prefix === 'en') {
+    expect(decodeHtml(reading)).not.toMatch(/Ushio/)
+    expect(reading).toMatch(/#after_story_1750">Late Branch<\/a>/)
+    expect(markdown).toMatch(/Ushio Ending/)
+  }
+  const qualifier = { zh: '含未触发', en: 'including skipped choices', ja: '未発生を含む' }[prefix]
+  for (const id of [
+    'after_story_0660',
+    'gunfight_0350',
+    'nagisa_0730',
+    'nagisa_1540',
+    'apr23_0990',
+    'apr24_0650',
+    'sunohara_0510',
+  ]) {
+    if (!reading.includes('id="' + id + '"')) continue
+    skipped.push(prefix + '/' + id)
+    expect(
+      reading
+        .split('id="' + id + '"')[1]
+        .split('</h2>')[0]
+        .includes(qualifier),
+      id,
+    ).toBeTruthy()
+    expect(
+      markdown
+        .split('`' + id + '`')[0]
+        .split('## ')
+        .at(-1)
+        ?.includes(qualifier),
+      id,
+    ).toBeTruthy()
+  }
+  expect(markdown, exportPath + ' deterministic response').toBe(repeat)
+  expect(markdown, exportPath).not.toMatch(unresolvedMarkup)
+  expect(markdown).toMatch(/2008 KamiKey\/KeyFC.*Lean 4.*Steam build 6751983/)
+  expect(markdown, exportPath).toContain('- sectionId: `' + sectionId + '`')
+  expect(markdown, exportPath).toContain('- Locale: `' + (prefix === 'zh' ? 'zh-CN' : prefix) + '`')
+  expect(markdown, exportPath + ' canonical source').toContain('- Canonical source: `' + origin + pathname + '`')
+  const warnings = { zh: '剧透警告', en: 'Spoiler warning', ja: 'ネタバレ注意' }
+  expect(markdown.split('\n')[2].startsWith('> ' + warnings[prefix]), exportPath).toBeTruthy()
+  expect(markdown).not.toMatch(/\]\([^)]*\/(zh|en|ja)\/guide\//)
+  for (const [id, question, answer] of [
+    ['fuuko_0850', 'fuuko_0820', 'fuuko_0830'],
+    ['misae_0060', 'misae_0020', 'misae_0030'],
+    ['yukine_0160', 'yukine_0130', 'yukine_0140'],
+  ]) {
+    if (!id.startsWith(sectionId + '_')) continue
+    const card = markdown.split('`' + id + '` · ')[1].split('\n## ')[0]
+    expect(card, id).toContain(exportPath + '#' + question + ') → [')
+    expect(card, id).toContain(exportPath + '#' + answer + ')')
+  }
+
+  const ids = [...reading.matchAll(/<li id="([^"]+)"/g)].map(match => match[1])
+  const targets = [...markdown.matchAll(/<a id="([^"]+)"><\/a>/g)].map(match => match[1])
+  expect(targets, exportPath + ' Markdown anchor coverage').toEqual(ids)
+  const nodes = [...markdown.matchAll(/^`([a-z0-9_]+)` · [^\n]+$/gm)].map(match => match[1])
+  expect(ids.length).toBeGreaterThan(0)
+  expect(new Set(ids).size, pathname + ' anchor uniqueness').toBe(ids.length)
+  expect(nodes, pathname + ' Markdown node coverage and order').toEqual(ids)
+  return { exportPath, targets, skipped, links: markdownLinks(markdown) }
+}
+
+test('chapter exports match SSR order and resolve every Markdown link and skipped choice', async ({ request }) => {
+  test.slow()
+  const anchors = new Map<string, string[]>()
+  const chapterLinks = new Set<string>()
+  const skipped = new Set<string>()
+  for (const sectionId of chapterIds) {
+    await test.step(sectionId, async () => {
+      const chapters = await Promise.all(prefixes.map(prefix => checkChapterExport(request, prefix, sectionId)))
+      for (const chapter of chapters) {
+        anchors.set(chapter.exportPath, chapter.targets)
+        for (const link of chapter.links) chapterLinks.add(link)
+        for (const id of chapter.skipped) skipped.add(id)
+      }
+    })
+  }
+  expect(skipped.size, 'All skipped answers are qualified in every locale').toBe(7 * prefixes.length)
+  for (const link of chapterLinks) {
+    const target = new URL(link)
+    expect(target.origin).toBe(origin)
+    expect(exportUrls, link).toContain(target.origin + target.pathname)
+    if (target.hash) expect(anchors.get(target.pathname), link).toContain(decodeURIComponent(target.hash.slice(1)))
+  }
+})
+
+for (const prefix of prefixes) {
+  test('valid 1200 × 630 PNG social cards for ' + prefix, async ({ request }) => {
+    for (const path of pagePaths.map(path => '/' + prefix + '/og' + (path === '/' ? '/home' : path) + '.png')) {
+      const response = await request.get(path, { maxRedirects: 0 })
+      expect(response.status(), path).toBe(200)
+      expect(response.headers()['content-type'], path).toBe('image/png')
+      expect(response.headers()['cache-control'], path).toBe('public, max-age=86400, s-maxage=604800')
+      const png = await response.body()
+      expect(png.toString('hex', 0, 8), path).toBe('89504e470d0a1a0a')
+      expect(png.toString('ascii', 12, 16), path).toBe('IHDR')
+      expect(png.readUInt32BE(16), path).toBe(1200)
+      expect(png.readUInt32BE(20), path).toBe(630)
+      const idat = png.indexOf('IDAT')
+      expect(idat, path).toBeGreaterThan(0)
+      const end = idat + 4 + png.readUInt32BE(idat - 4)
+      expect(crc32(png.subarray(idat, end)), path + ' image checksum').toBe(png.readUInt32BE(end))
+      expect(inflateSync(png.subarray(idat + 4, end)).length, path + ' RGBA scanlines').toBe((1200 * 4 + 1) * 630)
+      expect(png.length, path).toBeLessThan(60 * 1024)
+    }
+  })
+}
+test('unknown social cards return 404', async ({ request }) => {
+  for (const path of ['/en/og/unknown.png?title=Hello', '/ja/og/guide/public.png', '/fr/og/home.png']) {
+    const response = await request.get(path, { maxRedirects: 0 })
+    expect(response.status(), path).toBe(404)
+  }
+})
+
+test('install manifest references correctly sized icons', async ({ request }) => {
+  const manifest = await request.get('/manifest.webmanifest', { maxRedirects: 0 })
+  expect(manifest.status()).toBe(200)
+  expect(manifest.headers()['content-type'] ?? '').toMatch(/^application\/manifest\+json\b/)
+  const pwa = await manifest.json()
+  expect(pwa.name).toBe('CLANNAD.MOE')
+  expect(pwa.short_name).toBe('CLANNAD.MOE')
+  expect(pwa.display).toBe('standalone')
+  expect(pwa.start_url).toBe('/')
+  expect(pwa.scope).toBe('/')
+  expect(pwa.theme_color).toBe('#fbfcfa')
+  expect(pwa.background_color).toBe('#fbfcfa')
+  const icons = [
+    { src: '/icon-192.png', sizes: '192x192', type: 'image/png', purpose: 'any' },
+    { src: '/icon-512.png', sizes: '512x512', type: 'image/png', purpose: 'any' },
+    { src: '/icon-maskable-192.png', sizes: '192x192', type: 'image/png', purpose: 'maskable' },
+    { src: '/icon-maskable-512.png', sizes: '512x512', type: 'image/png', purpose: 'maskable' },
+  ]
+  expect(pwa.icons).toEqual(icons)
+  for (const { src, sizes } of [...icons, { src: '/apple-touch-icon.png', sizes: '180x180' }]) {
+    const response = await request.get(src)
+    expect(response.status(), src).toBe(200)
+    expect(response.headers()['content-type'] ?? '', src).toMatch(/^image\/png\b/)
+    const png = await response.body()
+    expect(png.toString('ascii', 12, 16), src).toBe('IHDR')
+    expect(png.readUInt32BE(16) + 'x' + png.readUInt32BE(20), src).toBe(sizes)
+  }
+  const ico = await request.get('/favicon.ico')
+  expect(ico.status()).toBe(200)
+  expect(ico.headers()['content-type'] ?? '').toMatch(/^image\/(?:x-icon|vnd\.microsoft\.icon)(?:;|$)/i)
+  const bytes = await ico.body()
+  expect(bytes.length).toBeGreaterThan(6)
+  expect(bytes.subarray(0, 6)).toEqual(Buffer.from([0, 0, 1, 0, 2, 0]))
+
+  const favicon = await request.get('/favicon.svg')
+  expect(favicon.status()).toBe(200)
+  expect(favicon.headers()['content-type'] ?? '').toMatch(/^image\/svg\+xml\b/)
+  expect(await favicon.text()).toMatch(/<svg\b/)
+})
+
+test('offline fallback and versioned Worker packs include only relevant locale assets', async ({ request }) => {
+  expect(await get(request, '/offline.html')).toMatch(/You’re offline/)
+  const worker = await request.get('/sw.js', { maxRedirects: 0 })
+  expect(worker.status()).toBe(200)
+  expect(worker.headers()['content-type'] ?? '').toMatch(/javascript/)
+  expect(worker.headers()['cache-control']).toBe('no-cache')
+  const source = await worker.text()
+  expect(source).toMatch(/^const config = \{"version":"[a-f0-9]{20}"/)
+  const config = JSON.parse(source.split('\n', 1)[0].slice('const config = '.length, -1))
+  const cjkSlice = /^\/assets\/IBMPlexSans(SC|JP)-.+\.woff2$/
+  for (const family of ['SC', 'JP']) {
+    expect(
+      config.immutable.some((asset: string) => asset.match(cjkSlice)?.[1] === family),
+      'IBM Plex ' + family + ' slices stay cacheable on demand',
+    ).toBeTruthy()
+  }
+  const latin = config.immutable.filter((asset: string) => /^\/assets\/IBMPlexSans-.+\.woff2$/.test(asset))
+  expect(latin.length).toBeGreaterThan(0)
+  for (const lang of prefixes) {
+    const pack = config.guides[lang]
+    expect(pack.pages).toEqual([...chapterIds, 'intro'].map(id => '/' + lang + '/guide/' + id))
+    expect(pack.markdown).toEqual(chapterIds.map(id => '/' + lang + '/guide-markdown/' + id))
+    expect(
+      pack.assets
+        .filter((asset: string) => /guide-search-/.test(asset))
+        .map((asset: string) => asset.match(/guide-search-(\w+)-/)?.[1]),
+    ).toEqual([lang])
+    expect(pack.assets.filter((asset: string) => /node-index-/.test(asset)).length).toBe(1)
+    expect(pack.assets.some((asset: string) => /companion-panel-/.test(asset))).toBeTruthy()
+    expect(pack.assets.some((asset: string) => /^\/assets\/plex-sans-/.test(asset))).toBeTruthy()
+    expect(pack.assets.filter((asset: string) => asset.endsWith('.woff2'))).toEqual(latin)
+    expect(
+      pack.assets.filter((asset: string) => /^\/assets\/plex-(sc|jp)-/.test(asset)).map((asset: string) => asset.split('-')[1]),
+    ).toEqual(lang === 'zh' ? ['sc'] : lang === 'ja' ? ['jp'] : [])
+  }
+})
+
+test('unknown pages include the localized shell, alert and recovery links', async ({ request }) => {
+  // An unmatched URL can render the root before any localized page has loaded.
+  for (const [lang, message] of Object.entries({
+    en: 'Page not found',
+    ja: 'ページが見つかりません',
+    zh: '找不到这个页面',
+  })) {
+    const response = await request.get('/' + lang + '/missing', { maxRedirects: 0 })
+    expect(response.status()).toBe(404)
+    const html = await response.text()
+    expect(html).toMatch(/class="site-shell [^"]*"[\s\S]*<header[\s\S]*<main id="main"[\s\S]*role="alert"[\s\S]*<footer/)
+    const alert = html.slice(html.indexOf('role="alert"'), html.indexOf('</main>'))
+    expect(alert, lang + ' localized 404').toContain('>' + message + '</h1>')
+    expect(alert).toContain('href="/' + lang + '/"')
+    expect(alert).toContain('href="/' + lang + '/guide/intro"')
+  }
+})
+
+test('locale redirects respect cookies, language weights and exclusions', async ({ request }) => {
+  await expectRedirect(request, '/', '/zh/')
+  await expectRedirect(request, '/', '/en/', {
+    Cookie: 'clannad:lang=en',
+    'Accept-Language': 'ja',
+  })
+  await expectRedirect(request, '/', '/ja/', {
+    Cookie: 'clannad:lang=unknown',
+    'Accept-Language': 'fr, EN-US;q=0.4, ja-JP;q=0.9, zh-CN;q=0',
+  })
+  await expectRedirect(request, '/', '/zh/', { 'Accept-Language': 'en;q=0, fr' })
+  await expectRedirect(request, '/about', '/ja/about', { 'Accept-Language': 'ja' })
+})
+
+test('chapter redirects preserve node queries and expand public routes', async ({ request }) => {
+  await expectRedirect(request, '/guide/public', '/zh/guide/public/apr-14')
+  await expectRedirect(request, '/guide/public/apr-20' + nodeQuery, '/en/guide/public/apr-20' + nodeQuery, {
+    Cookie: 'clannad:lang=en',
+    'Accept-Language': 'zh-CN',
+  })
+  await expectRedirect(request, '/guide/nagisa?node=nagisa_0450', '/ja/guide/nagisa?node=nagisa_0450', {
+    'Accept-Language': 'ja',
+  })
+  const common = await request.get('/en/guide/public', { maxRedirects: 0 })
+  expect(common.status()).toBe(307)
+  expect(common.headers()['location']).toBe('/en/guide/public/apr-14')
+})
+
+for (const { prefix, lang, cookie, accepted, overview, headline, timeline, staff, buy, credits, choice, condition, variant } of [
+  {
+    prefix: 'zh',
+    lang: 'zh-CN',
+    cookie: 'en',
+    accepted: 'ja',
+    choice: '心跳☆高中',
+    condition: '完全进入琴美线',
+    variant: '最后就交给智代',
+    overview: '故事从四月的坡道开始。',
+    headline: '4月20日',
+    timeline: '发行时间线',
+    staff: '制作人员与配音阵容',
+    buy: '购买 CLANNAD',
+    credits: '原版制作人员',
+  },
+  {
+    prefix: 'en',
+    lang: 'en',
+    cookie: 'ja',
+    accepted: 'zh-CN',
+    choice: 'Heartbeat ☆ High School',
+    condition: 'Committed to Kotomi’s route',
+    variant: 'Give Tomoyo the last shot',
+    overview: 'unfolds slowly, through ordinary spring days',
+    headline: 'April 20',
+    timeline: 'Release timeline',
+    staff: 'Staff &amp; cast',
+    buy: 'Where to buy CLANNAD',
+    credits: 'Original Staff &amp; Credits',
+  },
+  {
+    prefix: 'ja',
+    lang: 'ja',
+    cookie: 'zh-CN',
+    accepted: 'en',
+    choice: 'ときめき☆ハイスクール',
+    condition: 'ことみルート確定',
+    variant: '最後は智代に',
+    overview: '坂道のある町で始まる、穏やかな春の日常。',
+    headline: '4月20日',
+    timeline: '発売年表',
+    staff: 'スタッフ・キャスト',
+    buy: 'CLANNAD の購入',
+    credits: '原版制作スタッフ',
+  },
+]) {
+  const path = '/' + prefix
+  const headers = { Cookie: 'clannad:lang=' + cookie, 'Accept-Language': accepted }
+  const htmlLang = '<html lang="' + lang + '">'
+  test.describe(prefix, () => {
+    for (const [section, copy] of [
+      ['/', overview],
+      ['/timeline', timeline],
+      ['/staff', staff],
+      ['/buy', buy],
+      ['/about', credits],
+    ]) {
+      test('localized site shell and MDX for ' + section, async ({ request }) => {
+        const html = await get(request, path + section, headers)
+        expect(html, path + section + ' document language').toContain(htmlLang)
+        expect(html, path + section + ' localized content').toContain(copy)
+        expect(html.match(/<h1\b/g)?.length, path + section + ' single page heading').toBe(1)
+        expect(html, path + section + ' site shell').toMatch(/class="site-shell /)
+        expect(html, path + section + ' guide workspace').not.toMatch(/class="chart-shell /)
+        const footers = html.match(/<footer\b[^>]*>[\s\S]*?<\/footer>/g) ?? []
+        expect(footers.length).toBe(1)
+        const footer = footers[0]!
+        expect(footer).not.toMatch(/href="\/[^/]+\/(guide\/intro|timeline|staff|buy|about)"/)
+        expect(footer).toContain('href="https://github.com/KagamiChan/clannad.moe">GitHub</a>')
+        const sha = footer.match(/\/commit\/([a-f0-9]{40})"/i)?.[1]
+        if (!sha) throw new Error('Missing sha in footer')
+        expect(footer).toMatch(new RegExp('<code[^>]*>' + sha.slice(0, 7) + '</code>'))
+        const stamp = footer.match(/<time[^>]*datetime="([^"]+)"[^>]*>([^<]+)<\/time>/i)
+        if (!stamp) throw new Error('Missing stamp in footer')
+        const utc = new Date(stamp[1]!).toISOString()
+        expect(stamp[2]).toBe(utc.slice(0, 10) + ' ' + utc.slice(11, 16) + ' UTC')
+        const guideLinks = html.split('href="' + path + '/guide/intro"').length - 1
+        expect(guideLinks, path + section + ' guide links').toBe(section === '/' || section === '/buy' ? 2 : 1)
+        expect(html, path + section + ' zero Google Fonts links').not.toMatch(/fonts\.googleapis\.com|fonts\.gstatic\.com/i)
+        expect(html, path + section + ' self-hosted IBM Plex Sans CSS').toMatch(/href="[^"]*plex-sans[^"]*\.css"/)
+        if (prefix === 'zh') {
+          expect(html, path + section + ' self-hosted IBM Plex Sans SC CSS').toMatch(/href="[^"]*plex-sc[^"]*\.css"/)
+          expect(html, path + section + ' must not load JP font CSS').not.toMatch(/href="[^"]*plex-jp[^"]*\.css"/)
+        } else if (prefix === 'ja') {
+          expect(html, path + section + ' self-hosted IBM Plex Sans JP CSS').toMatch(/href="[^"]*plex-jp[^"]*\.css"/)
+          expect(html, path + section + ' must not load SC font CSS').not.toMatch(/href="[^"]*plex-sc[^"]*\.css"/)
+        } else {
+          expect(html, path + section + ' English must not load CJK font CSS').not.toMatch(/href="[^"]*plex-(sc|jp)[^"]*\.css"/)
+        }
+        if (section === '/') {
+          expect(html).not.toMatch(/spoiler-callout|6751983|Lean 4/)
+          expect(html).not.toMatch(/Visual Art(?:'|&apos;|&#x27;|&#39;)s \/ Key · 2004/)
+          expect(html).toMatch(/class="home-hero-backdrop /)
+          expect(html, path + '/ timeline entry link').toContain('href="' + path + '/timeline"')
+          expect(html, path + '/ buy entry link').toContain('href="' + path + '/buy"')
+        }
+        expect(html).toContain('href="' + path + '/staff"')
+        if (section === '/staff') {
+          for (const id of ['game', 'tv-anime', 'film', 'side-stories', 'tomoyo-after', 'audio-manga']) {
+            expect(html).toContain('href="#' + id + '"')
+            expect(html).toContain('id="' + id + '"')
+          }
+          expect(html).toMatch(/CLANNAD ~After Story~/)
+          expect(html).toMatch(/CLANNAD Side Stories/)
+        }
+        if (section === '/timeline') {
+          expect(html).toContain('href="https://game.watch.impress.co.jp/docs/news/560524.html"')
+          for (const date of [
+            '2004-04-28',
+            '2004-08-13',
+            '2004-09',
+            '2005-11-25',
+            '2007-04-25',
+            '2007-07-25',
+            '2007-10-04',
+            '2007-11-26',
+            '2008-01-16',
+            '2008-05-29',
+            '2008-08-28',
+            '2010-05-28',
+            '2012-09-18',
+            '2015-11-23',
+            '2018-06-14',
+            '2019-07-04',
+            '2019-10-18',
+            '2020-04-30',
+          ]) {
+            expect(html, path + '/timeline date ' + date).toMatch(new RegExp('<time datetime="' + date + '"[\\s>]', 'i'))
+          }
+          expect(html).toMatch(/href="https:\/\/www\.prot\.co\.jp\/switch\/clannad\/"/)
+        }
+        if (section === '/buy') {
+          expect(html).toContain('href="https://play.google.com/store/apps/details?id=jp.co.prot.clannad"')
+          expect(html).toMatch(/href="https:\/\/store\.steampowered\.com\/app\/324160\/CLANNAD\/"/)
+          expect(html).toMatch(/href="https:\/\/www\.prot\.co\.jp\/ps4\/clannad\/"/)
+          if (prefix === 'en') {
+            expect(html).toMatch(/href="https:\/\/www\.nintendo\.com\/us\/store\/products\/clannad-switch\/"/)
+          } else {
+            expect(html).toMatch(/href="https:\/\/store-jp\.nintendo\.com\/item\/software\/D70010000016445"/)
+          }
+          expect(html.match(/href="https:\/\/store\.playstation\.com\/[^"]+\/product\//g)?.length).toBe(30)
+          for (const app of ['420100', '462990', '416930']) {
+            expect(html).toContain('href="https://store.steampowered.com/app/' + app + '/')
+          }
+          expect(html).not.toMatch(/\.sav\b|RealLive v10002|G\[0\]|save import|存档|读档|セーブ/i)
+          expect(html).toMatch(
+            {
+              zh: /底座模式最高 1080p，掌机模式最高 720p/,
+              en: /up to 1080p when docked and 720p in handheld mode/,
+              ja: /TVモードでは最大1080p、携帯モードでは最大720p/,
+            }[prefix as (typeof prefixes)[number]],
+          )
+        }
+        if (section === '/about') {
+          expect(html, path + ' rendered About emphasis').not.toMatch(/\*\*/)
+          expect(html.replace(footer, '')).not.toMatch(/<aside|<code|href="(?:mailto:|http:\/\/)/)
+          expect(html).not.toMatch(/<figcaption|archive-contact|<table/)
+          for (const logo of ['Misc_Logo_01', 'Misc_Logo_02', 'Misc_Logo_03']) {
+            expect(html).toMatch(new RegExp('<img[^>]*src="[^"]*' + logo))
+          }
+          expect(html).toMatch(/href="https:\/\/github\.com\/KagamiChan\/clannad\.moe"/)
+          expect(html).toMatch(/Lean 4/)
+          expect(html).toMatch(/6751983/)
+        }
+      })
+    }
+    test('chapter prefix wins over conflicting preferences in SSR readings', async ({ request }) => {
+      for (const requestHeaders of [undefined, headers]) {
+        const chapterPath = '/guide/public/apr-20'
+        const chapterHtml = await get(request, path + chapterPath, requestHeaders)
+        const reading = chapterReading(chapterHtml)
+        expect(chapterHtml, path + ' guide document language').toContain(htmlLang)
+        expect(chapterHtml, path + ' chapter heading').toContain(headline + '</h1>')
+        for (const wording of [choice, condition, 'Game Over 1']) {
+          expect(decodeHtml(reading), path + ' readable SSR wording: ' + wording).toContain(wording)
+        }
+        expect(reading, path + ' node anchor').toContain('id="apr20_0360"')
+        expect(reading, path + ' ordinary transition link').toContain('href="' + path + '/guide/kotomi#kotomi_0010"')
+        checkHead(chapterHtml, prefix, chapterPath)
+        const variantReading = chapterReading(await get(request, path + '/guide/nagisa', requestHeaders))
+        expect(decodeHtml(variantReading), path + ' non-default variant choice').toContain(variant)
+      }
+    })
+
+    test('deep links render the drawer with a canonical chapter URL', async ({ request }) => {
+      const chapter = await get(request, path + '/guide/public/apr-20' + nodeQuery, headers)
+      expect(chapter, lang + ' guide document language').toContain(htmlLang)
+      expect(chapter, lang + ' chapter heading').toContain(headline + '</h1>')
+      expect(chapter, lang + ' chart SSR').toMatch(/class="chart-shell /)
+      expect(chapter, lang + ' node drawer SSR').toMatch(/class="drawer /)
+      checkHead(chapter, prefix, '/guide/public/apr-20')
+      expect(chapter, lang + ' link back to the site').toContain('href="' + path + '/"')
+      expect(chapter, lang + ' guide zero Google Fonts links').not.toMatch(/fonts\.googleapis\.com|fonts\.gstatic\.com/i)
+      expect(chapter, lang + ' guide self-hosted IBM Plex Sans CSS').toMatch(/href="[^"]*plex-sans[^"]*\.css"/)
+      if (prefix === 'zh') {
+        expect(chapter, lang + ' guide self-hosted IBM Plex Sans SC CSS').toMatch(/href="[^"]*plex-sc[^"]*\.css"/)
+      } else if (prefix === 'ja') {
+        expect(chapter, lang + ' guide self-hosted IBM Plex Sans JP CSS').toMatch(/href="[^"]*plex-jp[^"]*\.css"/)
+      }
+    })
+  })
+}
+test('SSR contains chart entries, navigation and requested nodes', async ({ request }) => {
+  const prologue = await get(request, '/zh/guide/public/apr-14')
+  expect(prologue).toMatch(/data-node="apr14_/)
+  expect(prologue).toMatch(/href="\/zh\/guide\/public\/apr-20"/)
+  expect(prologue, 'Empty SPA shell').not.toMatch(/<div id="root">/)
+
+  const node = await get(request, '/zh/guide/public/apr-20' + nodeQuery)
+  expect(node, 'Requested node heading').toMatch(/心跳☆高中/)
+
+  const basketball = await get(request, '/zh/guide/nagisa')
+  for (const entry of ['nagisa_0300', 'nagisa_1420']) {
+    expect(basketball, 'Missing inline basketball entry ' + entry).toContain('data-node="' + entry + '"')
+  }
+})
+
+test('unsupported locales and malformed guide URLs return 404', async ({ request }) => {
+  for (const path of [
+    '/zh/guide/public/42',
+    '/zh/guide/public/999',
+    '/fr/',
+    '/fr/about',
+    '/xx/guide-markdown/nagisa',
+    '/en/guide-markdown/public',
+    '/en/guide-markdown/nagisa/extra',
+  ]) {
+    const response = await request.get(path, { maxRedirects: 0 })
+    expect(response.status(), path).toBe(404)
+  }
+})
+
+test('immutable client module and split self-hosted fonts are served', async ({ request }) => {
+  const prologue = await get(request, '/zh/guide/public/apr-14')
+  const scriptPath = prologue.match(/src="([^"]+\.js)"/)?.[1]
+  if (!scriptPath) throw new Error('SSR HTML did not reference a client module')
+  const asset = await request.get(scriptPath)
+  await expect(asset).toBeOK()
+  expect(asset.headers()['content-type'] ?? '').toMatch(/javascript/)
+  expect(asset.headers()['cache-control'] ?? '').toMatch(/\bimmutable\b/)
+
+  // Verify self-hosted IBM Plex stylesheets and unicode-range split woff2 assets serve cleanly with font-display: swap.
+  for (const fontPattern of [/href="([^"]*plex-sans[^"]*\.css)"/, /href="([^"]*plex-sc[^"]*\.css)"/]) {
+    const cssPath = prologue.match(fontPattern)?.[1]
+    if (!cssPath) throw new Error('Missing self-hosted font stylesheet matching ' + fontPattern)
+    const cssResponse = await request.get(cssPath)
+    await expect(cssResponse).toBeOK()
+    expect(cssResponse.headers()['content-type'] ?? '').toMatch(/text\/css/)
+    const cssText = await cssResponse.text()
+    expect(cssText, cssPath + ' must declare font-display: swap').toMatch(/font-display:\s*swap/i)
+    expect(cssText, cssPath + ' must serve unicode-range split subsets').toMatch(/unicode-range:/i)
+    const woffPath = cssText.match(/url\(([^)]+\.woff2)\)/)?.[1]?.replace(/^['"]|['"]$/g, '')
+    if (!woffPath) throw new Error(cssPath + ' did not reference a woff2 asset')
+    const woffUrl = new URL(woffPath, cssResponse.url()).href
+    const woffResponse = await request.get(woffUrl)
+    await expect(woffResponse).toBeOK()
+  }
+})

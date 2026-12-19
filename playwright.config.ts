@@ -25,7 +25,9 @@ export default defineConfig({
     timeout: 60_000,
   },
   projects: [
-    { name: 'browser', testMatch: '**/*.spec.ts', testIgnore: '**/save.spec.ts' },
+    { name: 'http', testMatch: '**/http.spec.ts' },
+    { name: 'browser', testIgnore: '**/{http,chart-layout,save}.spec.ts' },
+    { name: 'chart', testMatch: '**/chart-layout.spec.ts' },
     { name: 'save', testMatch: '**/save.spec.ts' },
   ],
 })

@@ -264,13 +264,13 @@ The 64-hit and Fuko Master meanings come from the installed
 Synthetic checks, with no save content in the repository:
 
 ```sh
-node scripts/check-save.ts
+pnpm check:save
 ```
 
 Checks against copied Siglus samples (the path is outside the repository):
 
 ```sh
-CLANNAD_SAVE_SAMPLES=/path/to/copied/saves node scripts/check-save.ts
+CLANNAD_SAVE_SAMPLES=/path/to/copied/saves pnpm check:save
 ```
 
 The browser check imports a RealLive folder and checks the April 16 link,
