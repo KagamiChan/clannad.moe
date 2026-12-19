@@ -12,7 +12,8 @@ import path from 'node:path'
 import { createHash } from 'node:crypto'
 import { CANONICAL, languages as LANGS, loadGuide, readGuideJson } from './guide-loader.ts'
 import type { Manifest, NeutralComment, NeutralNode } from '../web/src/types.ts'
-import { steamCatalogSchema, schemas, checkNodeSchema, checkCommentTemplates, validCommentTarget, checkConditionFormula, checkManualRequiredFields, matchesMenuTitle, checkMenuBranch, checkRouteRequiredFields, checkSectionRouteBadges } from './validate-fields.ts'
+import { validateUi } from './validate-ui.ts'
+import { schemas, checkNodeSchema, checkCommentTemplates, validCommentTarget, checkConditionFormula, checkManualRequiredFields, matchesMenuTitle, checkMenuBranch, checkRouteRequiredFields, checkSectionRouteBadges } from './validate-fields.ts'
 
 interface ValidateJump {
   target?: { sectionId: string; nodeId: string }
@@ -432,7 +433,7 @@ const parents = choiceParents(menuTable)
 const skips = schemas.skipCauses.parse(readGuideJson('skip-causes.json'))
 const planner = generatePlanner(guide)
 checkSkipCauses(skips, sections.values(), planner, check)
-const achievements = steamCatalogSchema.parse(readGuideJson('steam-achievements.json'))
+const { achievements } = guide
 for (const a of achievements) {
   if (a.kind === 'target') check(planner.targets.some(t => t.id === a.targetId), 'Missing planner target for ' + a.id)
   if (a.kind === 'prologue') check(nodeIndex.has(a.nodeId), 'Missing prologue node for ' + a.id)
@@ -991,46 +992,7 @@ if (messageCatalogs.size === LANGS.length) {
     }
   }
 
-  // Every compiled message referenced by the maintained app must exist in the
-  // catalogs. Scan the current Guide and route modules, not the retired entry.
-  const uiSources = [
-    'web/src/i18n.ts',
-    'web/src/build-info.ts',
-    'web/src/SiteShell.tsx',
-    'web/src/chart.tsx',
-    'web/src/chart-minimap.tsx',
-    'web/src/chart-zoom-controls.tsx',
-    'web/src/node-detail-panel.tsx',
-    'web/src/search-spotlight.tsx',
-    'web/src/content/edition-card.tsx',
-    'web/src/content/editorial-header.tsx',
-    'web/src/content/home-hero.tsx',
-    'web/src/content/timeline-list.tsx',
-    'web/src/Guide.tsx',
-    'web/src/guide-masthead.tsx',
-    'web/src/route-sidebar.tsx',
-    'web/src/chapter-header.tsx',
-    'web/src/mobile-companion-bar.tsx',
-    'web/src/companion-tabs.tsx',
-    'web/src/companion-panel.tsx',
-    'web/src/progress-panel.tsx',
-    ...fs.readdirSync(path.join(ROOT, 'web/src/components/ui'))
-      .filter(entry => entry.endsWith('.tsx'))
-      .map(entry => 'web/src/components/ui/' + entry),
-    ...fs
-      .readdirSync(path.join(ROOT, 'web/src/routes'), { recursive: true })
-      .map((entry) => 'web/src/routes/' + String(entry).replace(/\\/g, '/'))
-      .filter((entry) => entry.endsWith('.tsx')),
-  ]
-  for (const relative of uiSources) {
-    check(fs.existsSync(path.join(ROOT, relative)), `missing maintained UI source ${relative}`)
-    if (!fs.existsSync(path.join(ROOT, relative))) continue
-    const source = fs.readFileSync(path.join(ROOT, relative), 'utf8')
-    for (const match of source.matchAll(/\bm\.([a-z0-9_]+)\s*\(/g)) {
-      const messageId = match[1]
-      if (messageId) check(!!first[messageId], `missing UI message ${messageId} referenced by ${relative}`)
-    }
-  }
+  for (const error of validateUi(path.join(ROOT, 'web/src'), first)) check(false, error)
 }
 
 // ---------------------------------------------------------------------------

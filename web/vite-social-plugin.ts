@@ -4,7 +4,7 @@ import { join } from 'node:path'
 import subsetFont from 'subset-font'
 import type { Plugin } from 'vite'
 import { loadGuide } from '../scripts/guide-loader.ts'
-import { editorial, site } from './src/editorial.ts'
+import { site } from './src/editorial.ts'
 
 const moduleId = 'virtual:social-cards'
 const locales = { zh: 'zh-CN', en: 'en', ja: 'ja' } as const
@@ -29,7 +29,7 @@ export function socialCards(): Plugin {
   }
 
   async function generate() {
-    const { manifest, chunkValues } = loadGuide()
+    const { manifest, chunkValues, catalogs } = loadGuide()
     const brand = await slice(font('', 'Light'), site)
     for (const prefix of ['zh', 'en', 'ja'] as const) {
       const locale = locales[prefix]
@@ -43,7 +43,7 @@ export function socialCards(): Plugin {
         const caption = subtitle ? await slice(regular, subtitle) : undefined
         cards.set('/' + prefix + '/og/' + path + '.png', { category, title, subtitle, route, body, caption })
       }
-      for (const [page, entry] of Object.entries(editorial[locale])) {
+      for (const [page, entry] of Object.entries(catalogs[prefix].editorial)) {
         await add(page, '', entry.cardTitle ?? entry.title, entry.cardSubtitle)
       }
       const [introTitle, introSubtitle] = {

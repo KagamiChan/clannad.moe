@@ -1,12 +1,7 @@
+import { catalogFor } from './catalog.ts'
 import type { ChapterContent, ChapterGroup, ChapterPart } from './chapter-types'
 
 import type { Edge } from './types'
-
-const labels = {
-  'zh-CN': { warning: '剧透警告：本章全文包含未遮挡的剧透。', upstream: '前置路径' },
-  en: { warning: 'Spoiler warning: This full chapter contains unmasked spoilers.', upstream: 'Previous paths' },
-  ja: { warning: 'ネタバレ注意：この章の全文ではネタバレを隠していません。', upstream: '直前の分岐' },
-}
 
 export const chapterCredit = '2008 KamiKey/KeyFC guide · Lean 4 verification for Steam build 6751983'
 
@@ -34,7 +29,7 @@ function renderGroup(group: ChapterGroup, indent = ''): string[] {
 }
 
 export function renderChapterMarkdown(chapter: ChapterContent, edges: Edge[]) {
-  const { warning, upstream } = labels[chapter.lang]
+  const { warning, upstream } = catalogFor(chapter.lang).markdown
   const source = new URL(chapter.markdown, chapter.source).href
   const nodes = new Map(chapter.nodes.map(node => [node.id, node]))
   const parents = new Map<string, string[]>()

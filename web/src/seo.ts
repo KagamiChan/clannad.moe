@@ -1,15 +1,15 @@
+import { catalogFor } from './catalog.ts'
 import { serializeJsonLd } from './agent-http'
 import { routeEntry } from './manifest'
 import { m, routeLabel, type Lang } from './i18n'
 import { canonicalUrl, chapterMarkdownLink, chapterPath, editorialPages, languageAlternates, llmsLink, siteOrigin, type EditorialPage } from './public-pages'
 import type { Section } from './types'
-import { editorial, site } from './editorial'
-
-const socialLocales = { 'zh-CN': 'zh_CN', en: 'en_US', ja: 'ja_JP' } satisfies Record<Lang, string>
+import { site } from './editorial'
 
 function metadata(lang: Lang, path: string, label: string, description: string, chapter?: { section: Section; route: string }) {
   const url = canonicalUrl(lang, path)
   const locale = { locale: lang }
+  const social = new Intl.Locale(lang).maximize()
   const page = { url, inLanguage: lang, description }
   const game = { '@type': 'VideoGame', name: 'CLANNAD' }
   const isPartOf = { '@type': 'WebSite', name: site, url: siteOrigin }
@@ -56,7 +56,7 @@ function metadata(lang: Lang, path: string, label: string, description: string, 
       { property: 'og:title', content: title },
       { property: 'og:description', content: description },
       { property: 'og:url', content: url },
-      { property: 'og:locale', content: socialLocales[lang] },
+      { property: 'og:locale', content: social.language + '_' + social.region },
       { property: 'og:image', content: socialImage },
       { property: 'og:image:type', content: 'image/png' },
       { property: 'og:image:width', content: '1200' },
@@ -81,7 +81,7 @@ function metadata(lang: Lang, path: string, label: string, description: string, 
 export function editorialHead(page: EditorialPage) {
   return ({ match }: { match: { context: { lang: Lang } } }) => {
     const { lang } = match.context
-    const { title, description } = editorial[lang][page]
+    const { title, description } = catalogFor(lang).editorial[page]
     return metadata(lang, editorialPages[page], title, description)
   }
 }
@@ -91,12 +91,7 @@ export function chapterHead({ loaderData }: { loaderData?: { lang: Lang; section
   const { lang, section } = loaderData
   const route = routeLabel(lang, section.route)
   const context = route === section.title ? route : route + ' · ' + section.title
-  const descriptions = {
-    'zh-CN': '《CLANNAD》' + context + ' 攻略流程：查看关键选项、分支条件与结局路线，默认开启防剧透。',
-    en: 'CLANNAD walkthrough for ' + context + ': choices, branch conditions, and endings, with Spoiler Shield on by default.',
-    ja: '『CLANNAD』' + context + 'の攻略チャート。選択肢・分岐条件・エンディングを、ネタバレ防止が有効な状態で確認できます。',
-  }
-  return metadata(lang, chapterPath(section.sectionId), context, descriptions[lang], { section, route })
+  return metadata(lang, chapterPath(section.sectionId), context, m.ui_chapter_description({ context }, { locale: lang }), { section, route })
 }
 
 export function introHead({ match }: { match: { context: { lang: Lang } } }) {

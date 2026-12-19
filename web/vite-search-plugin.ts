@@ -33,7 +33,7 @@ export function guideSearchIndexes(): Plugin {
       server.watcher.on('all', (event, file) => {
         if (!['add', 'change', 'unlink'].includes(event) || !file.startsWith(dataRoot)) return
         const relative = file.slice(dataRoot.length).split('\\').join('/')
-        if (!/^(?:manifest\.json|menus\.json|search-aliases\.json|sections\/.+\.json|locales\/[^/]+\/(?:sections\/.+|menus|core)\.json)$/.test(relative)) return
+        if (!/^(?:manifest\.json|menus\.json|(?:search-aliases|ending-meta|steam-achievements)\.json|sections\/.+\.json|locales\/[^/]+\/(?:sections\/.+|menus|core|catalog)\.json)$/.test(relative)) return
         payloads = undefined
         for (const environment of Object.values(server.environments)) {
           for (const lang of searchLocales) {

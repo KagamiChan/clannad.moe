@@ -1,3 +1,4 @@
+import { loadGuide } from '../scripts/guide-loader.ts'
 import { test, expect } from './fixtures.ts'
 import { nodeIndex } from './helpers.ts'
 import { STEAM_ACHIEVEMENTS } from '../web/src/steam-achievements.ts'
@@ -12,7 +13,7 @@ test.describe(() => {
 
   test('Steam achievement visibility, filters and progress', async ({ page, guide, companion }) => {
     const prefix = 'zh'
-    const lang = 'zh-CN'
+    const { achievements } = loadGuide().catalogs.zh
     const hidden = '隐藏成就'
     const screens = process.env.CLANNAD_ACHIEVEMENT_SCREENSHOTS
     const capture = async (name: string) => {
@@ -42,15 +43,15 @@ test.describe(() => {
     await companion.openAchievements()
     await expect(picker).toBeVisible()
     await expect(rows).toHaveCount(22)
-    await expect(row('ACH_FUKO')).toContainText(STEAM_ACHIEVEMENTS[3][lang].title, { useInnerText: true })
+    await expect(row('ACH_FUKO')).toContainText(achievements[STEAM_ACHIEVEMENTS[3].id].title, { useInnerText: true })
     await expect(picker).toContainText('1/22', { useInnerText: true })
     await capture('picker-desktop-shield-on')
     await capture('picker-desktop')
     for (const secret of [
       jet.id,
-      jet[lang].title,
-      jet[lang].description,
-      STEAM_ACHIEVEMENTS[5][lang].title,
+      achievements[jet.id].title,
+      achievements[jet.id].description,
+      achievements[STEAM_ACHIEVEMENTS[5].id].title,
       nodeIndex(prefix).apr22_0870.text,
     ]) {
       await targetFilter.fill(secret)
@@ -79,11 +80,11 @@ test.describe(() => {
     await expect(row('ACH_PROLOGUE')).toHaveCount(0)
     await row(jet.id).click()
     await expect(summary).toContainText(hidden + ' #19', { useInnerText: true })
-    expect(!(await summary.innerText()).includes(jet[lang].title)).toBeTruthy()
+    expect(!(await summary.innerText()).includes(achievements[jet.id].title)).toBeTruthy()
     await toggle.click()
-    await expect(summary).toContainText(jet[lang].title, { useInnerText: true })
+    await expect(summary).toContainText(achievements[jet.id].title, { useInnerText: true })
     await change.click()
-    await expect(row(jet.id).locator('strong')).toHaveText(jet[lang].title, { useInnerText: true })
+    await expect(row(jet.id).locator('strong')).toHaveText(achievements[jet.id].title, { useInnerText: true })
     await expect(rows.last().locator('strong')).toHaveText(hidden + ' #20', { useInnerText: true })
     await row(jet.id).click()
     await toggle.click()
@@ -102,7 +103,7 @@ test.describe(() => {
     await expect(orbs).toHaveCount(0)
     await toggle.click()
     await change.click()
-    for (const query of [jet.id, jet[lang].title, jet[lang].description]) {
+    for (const query of [jet.id, achievements[jet.id].title, achievements[jet.id].description]) {
       await targetFilter.fill(query)
       await expect(rows).toHaveCount(1)
     }
@@ -111,7 +112,7 @@ test.describe(() => {
     const check = page.locator('[data-plan-step] input').first()
     await check.check()
     await expect(check).toBeChecked()
-    await expect(page.locator('.planner-target-pill')).toContainText(jet[lang].title, { useInnerText: true })
+    await expect(page.locator('.planner-target-pill')).toContainText(achievements[jet.id].title, { useInnerText: true })
     await capture('jet-saito-desktop')
     await shield.click()
     homeRequests.length = 0

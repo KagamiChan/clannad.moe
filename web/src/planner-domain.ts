@@ -213,7 +213,7 @@ export function savePointsForGuide(
   const locale = { locale: lang }
   function title(id: string, route?: string) {
     const label = route
-      ? maskedBadgeLabel(route, shield, m.ui_spoiler_hidden_character({}, locale)) ?? routeLabel(lang, route)
+      ? maskedBadgeLabel(route, shield, m.ui_spoiler_hidden_character({}, locale), pathPlanner.sectionOf(id)) ?? routeLabel(lang, route)
       : index.get(id)!.text
     return maskNodeTitle(id, label, lang, shield)
   }

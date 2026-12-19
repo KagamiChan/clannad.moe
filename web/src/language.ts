@@ -8,10 +8,11 @@ export function isLang(value: string | null | undefined): value is Lang {
 export const DEFAULT_LANG: Lang = 'zh-CN'
 export const LANGUAGE_COOKIE = 'clannad:lang'
 
-const LANG_BY_KEY: Record<LangKey, Lang> = { zh: 'zh-CN', en: 'en', ja: 'ja' }
+export const LANGS: Lang[] = ['zh-CN', 'en', 'ja']
+export const LANG_KEY = Object.fromEntries(LANGS.map(lang => [lang, lang.split('-')[0]])) as Record<Lang, LangKey>
 
 export function languageFromPrefix(prefix: string): Lang | undefined {
-  if (Object.hasOwn(LANG_BY_KEY, prefix)) return LANG_BY_KEY[prefix as LangKey]
+  return LANGS.find(lang => LANG_KEY[lang] === prefix)
 }
 
 export function languageFromPath(pathname: string): Lang | undefined {

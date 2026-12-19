@@ -4,6 +4,7 @@ import { getSteamAchievement } from '../web/src/steam-achievements.ts'
 import { activeSavePoints, activeSavePointsBySection, alternativeRecoveryForStep } from '../web/src/save-points.ts'
 import { maskNodeTitle } from '../web/src/ending-meta.ts'
 import assert from 'node:assert/strict'
+import { registerCatalog } from '../web/src/catalog.ts'
 import { loadGuide } from './guide-loader.ts'
 import { test } from 'node:test'
 import { generatePlanner, historySets } from './generate-planner.ts'
@@ -17,6 +18,7 @@ import {
 } from '../web/src/save.ts'
 
 const guide = loadGuide()
+for (const key of ['zh', 'en', 'ja'] as const) registerCatalog(key === 'zh' ? 'zh-CN' : key, guide.catalogs[key])
 const data = generatePlanner(guide)
 const planner = createPathPlanner(data)
 const unlocked = AFTER_STORY_CLEAR_FLAGS.map(plannerClearKey)

@@ -1,7 +1,7 @@
 import { useHydrated, useLocation, useNavigate } from '@tanstack/react-router'
 import { useState } from 'react'
 import { NativeSelect } from './components/ui/native-select'
-import { isLang, LANG_KEY, LANG_LABEL, LANGS, m, type Lang } from './i18n'
+import { isLang, LANG_KEY, LANGUAGE_LABELS, LANGS, m, type Lang } from './i18n'
 import { LANGUAGE_COOKIE } from './language'
 
 export function LocaleSwitcher({ lang }: { lang: Lang }) {
@@ -36,7 +36,7 @@ export function LocaleSwitcher({ lang }: { lang: Lang }) {
       >
         {LANGS.map((value) => (
           <option value={value} key={value} lang={value}>
-            {LANG_LABEL[value]}
+            {LANGUAGE_LABELS[value]}
           </option>
         ))}
       </NativeSelect>

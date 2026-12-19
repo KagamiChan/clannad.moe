@@ -1,3 +1,7 @@
+import { join } from 'node:path'
+import { tmpdir } from 'node:os'
+import { validateUi } from './validate-ui.ts'
+import { registerCatalog } from '../web/src/catalog.ts'
 import { loadGuide, readGuideJson } from './guide-loader.ts'
 import { steamCatalogSchema } from './validate-fields.ts'
 import { STEAM_ACHIEVEMENTS, achievementKey, achievementTargetKey, isAchievementUnlocked, orbKeys, presentAchievement, unlockedAchievementCount } from '../web/src/steam-achievements.ts'
@@ -201,6 +205,7 @@ test('comment templates resolve node and route references', () => {
 })
 
 const guide = loadGuide()
+for (const key of ['zh', 'en', 'ja'] as const) registerCatalog(key === 'zh' ? 'zh-CN' : key, guide.catalogs[key])
 const { menuTable, buildNodeIndex } = guide
 
 const numberedEndingPattern = /(?:bad ending|game over|バッドエンド)\s+\d+$/i
@@ -537,7 +542,7 @@ test('search preserves chapter ownership and localized and Chinese option labels
   const zh = buildNodeIndex('zh')
   for (const lang of searchLocales) {
     const index = searchIndexes[lang]
-    assert.equal(index.schemaVersion, 3)
+    assert.equal(index.schemaVersion, 4)
     assert.equal(index.lang, lang)
     const docs = new Map(index.docs.map(doc => [doc.nodeId, doc]))
     assert.equal(docs.size, index.docs.length)
@@ -660,7 +665,7 @@ test('Spotlight distinguishes repeated cards within every section in all locales
     const seen = new Set<string>()
     for (const [order, doc] of docs.entries()) {
       const { routeId, route, title } = sections[doc.sectionId]
-      const hit = { ...doc, order, routeId, routeLabel: route, sectionTitle: title }
+      const hit = { ...doc, order, score: 0, rank: 0, routeId, routeLabel: route, sectionTitle: title }
       for (const shield of [false, true]) {
         const key = JSON.stringify([shield, doc.sectionId, doc.kind, doc.text, resultContext(hit, locale, shield)])
         assert.ok(!seen.has(key), lang + '/' + doc.nodeId + ' repeats ' + key)
@@ -1090,6 +1095,14 @@ test('guide copy follows the trilingual glossary, including condition and masked
     const root = new URL(`../data/locales/${lang}/`, import.meta.url)
     for (const file of fs.readdirSync(root, { recursive: true, encoding: 'utf8' })) {
       if (!file.endsWith('.json') || file === 'menus.json') continue
+      if (file === 'catalog.json') {
+        // Preserve the published Steam strings verbatim, like the official menu labels.
+        const { editorial, discovery, markdown, hiddenAchievement, eventAliases } = guide.catalogs[lang]
+        for (const [key, entry] of Object.entries({ editorial, discovery, markdown, hiddenAchievement, eventAliases })) {
+          checkGlossary(lang, JSON.stringify(entry), file + '/' + key)
+        }
+        continue
+      }
       const { values } = readLocale(lang, file)
       const conditions = new Set<string>()
       if (file.startsWith('sections/')) {
@@ -1128,9 +1141,9 @@ test('released indexes rank route spellings and the Master achievement in every 
     assert.equal(find('光玉').find(hit => hit.nodeId === 'after_story_1812')?.sourceNodeId, 'after_story_1830')
     const badge = find(lang === 'en' ? 'Ushio' : '汐').find(hit => hit.nodeId === 'after_story_0800')
     assert.equal(badge?.sourceBadgeKey, 'ushio')
-    assert.equal(maskedBadgeLabel(badge?.sourceBadgeKey, true, 'Character'), 'Character B')
-    assert.equal(maskedBadgeLabel(badge?.sourceBadgeKey, false, 'Character'), undefined)
-    assert.equal(maskedBadgeLabel('nagisa', true, 'Character'), undefined)
+    assert.equal(maskedBadgeLabel(badge?.sourceBadgeKey, true, 'Character', 'after-story'), 'Character B')
+    assert.equal(maskedBadgeLabel(badge?.sourceBadgeKey, false, 'Character', 'after-story'), undefined)
+    assert.equal(maskedBadgeLabel('nagisa', true, 'Character', 'after-story'), undefined)
     assert.ok(find('AFTERSTORY').some(hit => hit.parent && hit.parentNodeId))
     assert.ok(find('4/20').some(hit => hit.date && hit.dateNodeId))
   }
@@ -1264,7 +1277,7 @@ test('formula rows preserve alternatives, route links, observations and De Morga
   const index = new Map([['menu', { text: 'M' }], ['a', { text: 'A', parentId: 'menu' }],
     ['b', { text: 'B', parentId: 'menu' }], ['scene', { text: 'S' }]])
   for (const lang of searchLocales) {
-    const format = (formula: ConditionFormula) => formatConditionFormula(formula, lang, index, { 'route.r.label': 'R' }, { trueBranch: 'Y', falseBranch: 'N' })
+    const format = (formula: ConditionFormula) => formatConditionFormula(formula, lang, index, { ...guide.chunkValues(lang, 'core'), 'route.r.label': 'R' }, { trueBranch: 'Y', falseBranch: 'N' })
     const rows = format({ kind: 'any', items: [
       { kind: 'all', routes: ['r'], items: [leaf('a'), leaf('b')] },
       { kind: 'observed', ref: { sectionId: 'public/apr-23', nodeId: 'scene' } },
@@ -1662,12 +1675,12 @@ test('Steam progress and hidden slots agree with the graph without loading it on
       assert.equal(locked.masked, i >= 2)
       if (locked.masked) {
         assert.ok(locked.title.endsWith('#' + (i - 1)))
-        assert.notEqual(locked.description, a[lang].description)
+        assert.notEqual(locked.description, guide.catalogs[lang === 'zh-CN' ? 'zh' : lang].achievements[a.id].description)
         if (i > 2) assert.deepEqual(presentAchievement(a, lang, true, ['clear:1']), locked)
       }
       for (const view of [presentAchievement(a, lang, false, []), presentAchievement(a, lang, true, [achievementKey(a.id)])]) {
-        assert.equal(view.title, a[lang].title)
-        assert.equal(view.description, a[lang].description)
+        assert.equal(view.title, guide.catalogs[lang === 'zh-CN' ? 'zh' : lang].achievements[a.id].title)
+        assert.equal(view.description, guide.catalogs[lang === 'zh-CN' ? 'zh' : lang].achievements[a.id].description)
       }
     }
   }
@@ -1692,4 +1705,110 @@ test('Steam unlocks distinguish spent Light Orbs, held totals and shared Fuko cl
   const slots = Array.from({ length: 13 }, (_, i) => 'orb:' + (i + 1))
   assert.ok(!unlocked('ACH_ALL_LIGHTS', ...slots.slice(1)))
   assert.ok(unlocked('ACH_ALL_LIGHTS', ...slots))
+})
+
+test('recursive UI validation rejects nested locale literals, including in i18n.ts', t => {
+  const root = fs.mkdtempSync(join(tmpdir(), 'guide-ui-'))
+  t.after(() => fs.rmSync(root, { recursive: true }))
+  fs.mkdirSync(join(root, 'nested', 'deep'), { recursive: true })
+  const literal = "{ 'zh-CN': 'a', en: 'b', ja: 'c' }"
+  fs.writeFileSync(join(root, 'i18n.ts'), 'const LANGUAGE_LABELS = ' + literal + '\nconst other = ' + literal)
+  fs.writeFileSync(join(root, 'nested/deep/new.tsx'), 'export const LANGUAGE_LABELS = ' + literal)
+  fs.writeFileSync(join(root, 'nested/deep/new.test.ts'), 'const ignored = ' + literal)
+  assert.deepEqual(validateUi(root, {}).sort(), [
+    'inline locale copy at i18n.ts:2', 'inline locale copy at nested/deep/new.tsx:1',
+  ])
+})
+
+test('catalog owners and translations must match the checked guide', () => {
+  const catalog = structuredClone(guide.catalogs.en)
+  delete catalog.achievements.ACH_PROLOGUE
+  rejectGuide('locales/en/catalog.json', catalog, /catalog owners for achievements/)
+  rejectGuide('ending-meta.json', { ...guide.metadata, maskedNodes: ['missing'] }, /unknown ending or mask/)
+  rejectGuide('locales/en/catalog.json', { ...guide.catalogs.en, endings: {} }, /catalog owners for endings/)
+})
+
+test('all Steam titles, minigame aliases and ending fields reach their declared destinations', t => {
+  for (const lang of searchLocales) {
+    const catalog = guide.catalogs[lang]
+    const raw = searchers[lang]
+    const safe = createSearcher(searchIndexes[lang], true)
+    const minigame = { zh: '小游戏', en: 'minigame', ja: 'ミニゲーム' }[lang]
+    assert.equal(guide.achievements.length, 22)
+    assert.equal(searchIndexes[lang].aggregates.length, 3)
+    for (const item of guide.achievements) {
+      const { title, description } = catalog.achievements[item.id]
+      const destination = item.kind === 'target' ? item.targetId : item.kind === 'prologue' ? item.nodeId : undefined
+      const owns = (hit: SearchDoc) => destination ? hit.nodeId === destination :
+        hit.kind === 'achievement' && hit.achievementId === item.id && !hit.nodeId && !hit.sectionId
+      for (const query of [title, description]) {
+        assert.ok(raw(query).some(owns), lang + ' ' + query)
+        // Some public scenes share a title with a hidden achievement.
+        // Only the independently public fields may remain in those results.
+        const hits = safe(query)
+        if (item.hidden) assert.ok(!hits.some(hit => hit.achievementId === item.id ||
+          hit.fields?.some(field => field.source === item.id)), query)
+        else assert.ok(hits.some(owns), query)
+      }
+    }
+    for (const search of [raw, safe]) assert.equal(search(minigame)[0]?.nodeId, 'gunfight_0760')
+    for (const [id, { safeTag, guideNote, spoilerNote }] of Object.entries(catalog.endings)) {
+      for (const text of [safeTag, guideNote, spoilerNote]) {
+        if (!text) continue
+        assert.ok(raw(text).some(hit => hit.nodeId === id), lang + '/' + id + ' ' + text)
+        if (text !== spoilerNote) assert.ok(safe(text).some(hit => hit.nodeId === id), text)
+      }
+    }
+    t.diagnostic(lang + ': 22 achievements, ' + Object.keys(catalog.endings).length + ' ending owners')
+  }
+})
+
+test('regenerating with every protected field changed preserves complete shielded results', t => {
+  const sentinels = new Set<string>()
+  function sentinel() {
+    const value = 'ProtectedSentinel' + sentinels.size
+    sentinels.add(value)
+    return value
+  }
+  const changed = loadGuide(file => {
+    const data = readGuideJson(file)
+    // Both uses of this reading are protected titles. Removing those titles
+    // also removes its only witnesses for the stale-reading validator.
+    if (file === 'search-aliases.json') delete (data as { readings: Record<string, string> }).readings['汐']
+    if (file.endsWith('/catalog.json')) {
+      const catalog = data as typeof guide.catalogs.en
+      for (const ending of Object.values(catalog.endings)) if (ending.spoilerNote) ending.spoilerNote = sentinel()
+      for (const item of guide.achievements) {
+        if (item.hidden) Object.assign(catalog.achievements[item.id], { title: sentinel(), description: sentinel() })
+      }
+    }
+    if (file.includes('/sections/')) {
+      const { values } = data as { values: Record<string, string> }
+      for (const id of guide.metadata.maskedNodes) {
+        const key = guide.nodeIndex.get(id)!.node.textId
+        if (Object.hasOwn(values, key)) values[key] = sentinel()
+      }
+    }
+    return data
+  })
+  assert.equal(sentinels.size, 3 * (20 + 40 + 11))
+  const regenerated = generateSearchIndexes(changed)
+  for (const lang of searchLocales) {
+    const before = createSearcher(searchIndexes[lang], true)
+    const after = createSearcher(regenerated[lang], true)
+    const { endings, masks, achievements, eventAliases } = guide.catalogs[lang]
+    const queries = new Set(['4/20', 'Fuko', '光', 'Tomoyo route', 'endign', 'ProtectedSentinel',
+      ...sentinels, ...Object.values(eventAliases), ...Object.values(endings).flatMap(entry => Object.values(entry)),
+      ...Object.values(achievements).flatMap(a => [a.title, a.description, ...a.safeAliases ?? []])])
+    for (const [id, mask] of Object.entries(masks)) {
+      queries.add(guide.buildNodeIndex(lang)[id].text)
+      queries.add(mask.maskedTitle)
+      for (const alias of mask.safeAliases) {
+        queries.add(alias)
+        assert.ok(before(alias).some(hit => hit.nodeId === id), alias)
+      }
+    }
+    for (const query of queries) assert.deepEqual(after(query), before(query), lang + ' ' + query)
+    t.diagnostic(lang + ': ' + queries.size + ' identical ranked result sets including scores and previews')
+  }
 })

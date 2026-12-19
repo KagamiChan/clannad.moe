@@ -8,16 +8,17 @@
 // per language and read synchronously through `coreValue`.
 import type * as UiCatalogModule from './paraglide/messages/en.js'
 
-import type { Lang, LangKey } from './language'
+import { registerCatalog } from './catalog'
+import { LANG_KEY, type Lang, type LangKey } from './language'
 export { isLang, type Lang, type LangKey } from './language'
 
-export const LANGS: Lang[] = ['zh-CN', 'en', 'ja']
-export const LANG_LABEL: Record<Lang, string> = {
+export { LANGS } from './language'
+export const LANGUAGE_LABELS: Record<Lang, string> = {
   'zh-CN': '中文',
   en: 'English',
   ja: '日本語',
 }
-export const LANG_KEY: Record<Lang, LangKey> = { 'zh-CN': 'zh', en: 'en', ja: 'ja' }
+export { LANG_KEY }
 
 type UiCatalog = typeof UiCatalogModule
 type UiCatalogFn = (inputs: unknown) => string
@@ -41,7 +42,11 @@ export function hasUiCatalog(lang: Lang): boolean {
 export function loadUi(lang: Lang): Promise<UiCatalog> {
   const cached = uiResources.get(lang)
   if (cached) return cached
-  const promise = uiLoaders[lang]().then((catalog) => {
+  const promise = Promise.all([
+    uiLoaders[lang](),
+    import(`../../data/locales/${LANG_KEY[lang]}/catalog.json`),
+  ]).then(([catalog, guide]) => {
+    registerCatalog(lang, guide.default)
     uiCatalogs.set(lang, catalog)
     return catalog
   })

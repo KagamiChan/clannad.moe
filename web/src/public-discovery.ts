@@ -1,4 +1,5 @@
-import { LANGS, LANG_LABEL, loadCore } from './i18n'
+import { catalogFor } from './catalog.ts'
+import { LANGS, LANGUAGE_LABELS, loadCore, loadUi } from './i18n'
 import { manifest } from './manifest'
 import { canonicalUrl, chapterIds, chapterPath, editorialPages, languageAlternates, markdownPath } from './public-pages'
 import { markdownLink } from './chapter-markdown'
@@ -22,23 +23,19 @@ export function renderSitemap() {
 }
 
 export async function renderLlms() {
-  const labels = {
-    'zh-CN': { intro: '前言', home: '首页', timeline: '发行时间线', staff: '制作人员', buy: '购买指南', about: '关于与署名' },
-    en: { intro: 'Introduction', home: 'Home', timeline: 'Release timeline', staff: 'Credits', buy: 'Buying guide', about: 'About and credits' },
-    ja: { intro: 'はじめに', home: 'ホーム', timeline: '発売年表', staff: 'スタッフ', buy: '購入案内', about: 'サイトとクレジット' },
-  }
   const locales = await Promise.all(LANGS.map(async lang => {
-    const core = await loadCore(lang)
+    const [core] = await Promise.all([loadCore(lang), loadUi(lang)])
+    const labels = catalogFor(lang).discovery
     const pages = Object.entries(editorialPages).map(([key, path]) =>
-      markdownLink(labels[lang][key as keyof typeof editorialPages], canonicalUrl(lang, path)))
-    pages.push(markdownLink(labels[lang].intro, canonicalUrl(lang, '/guide/intro')))
+      markdownLink(labels[key as keyof typeof editorialPages], canonicalUrl(lang, path)))
+    pages.push(markdownLink(labels.intro, canonicalUrl(lang, '/guide/intro')))
     const chapters = manifest.routes.flatMap(route => route.sections.map(({ sectionId }) => {
       const name = [core[route.labelId ?? ''] ?? route.id, core['section.' + sectionId + '.title'] ?? sectionId]
       const title = [...new Set(name)].join(' · ')
       return '- ' + markdownLink(title, canonicalUrl(lang, markdownPath(sectionId))) +
         ' (' + markdownLink('HTML', canonicalUrl(lang, chapterPath(sectionId))) + ')'
     }))
-    return ['## ' + LANG_LABEL[lang], '', '- ' + pages.join(' · '), ...chapters, '']
+    return ['## ' + LANGUAGE_LABELS[lang], '', '- ' + pages.join(' · '), ...chapters, '']
   }))
   return [
     '# CLANNAD',

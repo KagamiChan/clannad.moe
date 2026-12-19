@@ -206,10 +206,8 @@ export function checkNodeSchema(section: NeutralSection, liveMenus: ReadonlySet<
   }
 }
 
-const steamText = z.strictObject({ title: z.string().trim().min(1), description: z.string().trim().min(1) })
 const steamBase = {
   id: z.string().regex(/^ACH_[A-Z_]+$/), flag: z.int(), hidden: z.boolean(),
-  'zh-CN': steamText, en: steamText, ja: steamText,
 }
 export const steamCatalogSchema = z.array(z.discriminatedUnion('kind', [
   z.strictObject({ ...steamBase, kind: z.literal('target'), targetId: z.string().min(1), clearFlag: z.literal(2).optional() }),
