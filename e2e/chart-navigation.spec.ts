@@ -312,11 +312,14 @@ test('keyboard focus, drawers and panels leave every chart top unchanged', async
 })
 
 test('warmed reading leaves graph fragments to the drawer and restores summary focus', async ({ page, guide }) => {
-  await guide.gotoChapter('en', 'public/apr-18')
-  // Exercise native fragment navigation after the idle-load fallback window.
+  // Client navigation starts without SSR chapter content and warms it on idle.
+  await guide.gotoChapter('en', 'intro')
+  await page.locator('.nav a[href="/en/guide/public/apr-18"]').click()
+  await expect(guide.chartCard('apr18_0310')).toBeAttached()
   await page.waitForTimeout(900)
-  const target = guide.reading.locator('#reading-apr18_0310')
-  await expect(target).toBeAttached()
+  const target = guide.reading.locator('#apr18_0310')
+  await expect(guide.reading.locator('section[aria-label]')).toBeAttached()
+  await expect(guide.reading.locator('li[id]')).toHaveCount(0)
   await page.evaluate(() => { location.hash = 'apr18_0310' })
   await expect(guide.drawer).toBeFocused()
   await expect(guide.reading).toHaveJSProperty('open', false)
@@ -325,11 +328,12 @@ test('warmed reading leaves graph fragments to the drawer and restores summary f
   await expect(guide.drawer).not.toBeAttached()
   await expect(guide.chartCard('apr18_0310').locator('.node-main')).toBeFocused()
   await guide.openChapterReading()
-  await guide.reading.locator('#reading-apr18_0290 a[href$="#reading-apr18_0310"]').first().click()
+  await guide.reading.locator('#apr18_0290 a[href$="#apr18_0310"]').first().click()
   await expect(target).toBeFocused()
   await page.keyboard.press('Escape')
   await expect(guide.reading).toHaveJSProperty('open', false)
   await expect(guide.reading.locator('summary')).toBeFocused()
+  await expect(target).not.toBeAttached()
 })
 
 test('vertical arrows never fall back to a sideways step', async ({ page, guide }) => {
@@ -449,8 +453,8 @@ test('reading follows chapter fragments without the previous query', async ({ pa
   await guide.gotoChapter('en', 'public/apr-20', 'apr20_0360')
   const chapterShell = await page.locator('.app').elementHandle()
   await guide.openChapterReading()
-  await expect(page.locator('.chapter-reading #reading-apr20_0360 h2')).not.toHaveCSS('user-select', 'none')
-  await page.locator('.chapter-reading a[href="/en/guide/kotomi#reading-kotomi_0010"]').click()
+  await expect(page.locator('.chapter-reading #apr20_0360 h2')).not.toHaveCSS('user-select', 'none')
+  await page.locator('.chapter-reading a[href="/en/guide/kotomi#kotomi_0010"]').click()
   await expect(page).toHaveURL('/en/guide/kotomi?node=kotomi_0010')
   await expect(guide.drawer).toBeVisible()
   expect(await chapterShell.evaluate(el => el.isConnected)).toBeTruthy()
@@ -458,7 +462,7 @@ test('reading follows chapter fragments without the previous query', async ({ pa
   await guide.gotoChapter('zh', 'public/apr-21', 'apr21_0600')
   await expect(guide.drawer.locator('.jump')).toHaveText('继续前往 · 美佐枝线 4月21日', { useInnerText: true })
   await guide.openChapterReading()
-  const misaeLink = page.locator('.chapter-reading #reading-apr21_0600 a[href="/zh/guide/misae#reading-misae_0010"]')
+  const misaeLink = page.locator('.chapter-reading #apr21_0600 a[href="/zh/guide/misae#misae_0010"]')
   await expect(misaeLink).toHaveText('美佐枝线 4月21日', { useInnerText: true })
 })
 
@@ -552,8 +556,8 @@ test.describe(() => {
     await guide.gotoChapter('en', 'public/apr-18')
     await expect(page.locator('.tools > :not(.chapter-reading)')).toHaveCount(0)
     await guide.openChapterReading()
-    await page.locator('#reading-apr18_0290 a[href$="#reading-apr18_0310"]').first().click()
-    await expect(page.locator('.chapter-reading[open] #reading-apr18_0310:focus')).toBeVisible()
+    await page.locator('#apr18_0290 a[href$="#apr18_0310"]').first().click()
+    await expect(page.locator('.chapter-reading[open] #apr18_0310:focus')).toBeVisible()
     await page.locator('.chapter-reading header button').click()
     await expect(page.locator('.chapter-reading:not([open])')).toBeVisible()
     // Simulate native find-in-page expansion without a summary click.
@@ -601,7 +605,7 @@ test('deep links center cards at saved zoom across locales and drawer widths', a
   await assertCentered(page, 'fuuko_0800')
   await expect(page.locator('.chapter-reading:not([open])')).toBeVisible()
   await guide.openChapterReading()
-  await page.locator('.chapter-reading #reading-fuuko_0800 a[data-chart]').click()
+  await page.locator('.chapter-reading #fuuko_0800 a[data-chart]').click()
   await assertCentered(page, 'fuuko_0800')
   for (const width of [760, 761, 960, 1440]) {
     await page.setViewportSize({ width, height: 900 })

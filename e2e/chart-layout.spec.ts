@@ -45,6 +45,8 @@ for (const { name, width, height, touch } of viewports) {
                 await document.fonts.ready
                 await new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve())))
               })
+              await guide.openChapterReading()
+              await expect(guide.reading.locator('li[id]').first()).toBeAttached()
               await expect.poll(() => inspectChart(page, !touch, section)).toEqual([])
               if (!touch && !hints) await checkSkipBadges(guide, lang)
             })
@@ -58,6 +60,8 @@ for (const { name, width, height, touch } of viewports) {
           const marked = await markers.evaluateAll(links => links.map(link => (link as HTMLAnchorElement).pathname.split('/guide/')[1]))
           await inspect([...new Set(marked)], true)
         }
+        await page.keyboard.press('Escape')
+        await expect(guide.reading).toHaveJSProperty('open', false)
         // Hit-test the opening card in each viewport and locale at its rendered coordinates.
         const entry = page.locator('.node:has(.node-main[tabindex="0"])')
         // Mobile frames the opening fork, which can leave the chapter entry above the viewport.
@@ -78,7 +82,7 @@ async function checkSkipBadges(guide: GuidePage, lang: string) {
   const labels: string[] = [ui.ui_includes_skipped, ui.ui_untrigger]
   const expected = await guide.reading.locator('li[id]').evaluateAll((cards, labels) => cards.flatMap(card => {
     const heading = card.querySelector('h2')!.textContent!
-    return labels.filter(label => heading.endsWith(' · ' + label)).map(label => [card.id.slice('reading-'.length), label])
+    return labels.filter(label => heading.endsWith(' · ' + label)).map(label => [card.id, label])
   }), labels)
   const actual = await guide.page.locator('.node span[title]').evaluateAll((spans, labels) => spans
     .filter(span => labels.includes(span.getAttribute('title')!))
@@ -205,11 +209,11 @@ async function inspectChart(page: Page, desktop: boolean, section: string) {
       const ids = new Set(cards.map(card => card.id))
       for (const { parentId, expected } of menuOrders) {
         if (!ids.has(parentId)) continue
-        const lists = document.querySelectorAll('#reading-' + parentId + ' > div > ol')
+        const lists = document.querySelectorAll('#' + parentId + ' > div > ol')
         if (
           ![...lists].some(list => {
             const links = [...list.querySelectorAll<HTMLAnchorElement>(':scope > li > a:first-child')]
-            return links.length === expected.length && links.every((link, i) => link.hash === '#reading-' + expected[i])
+            return links.length === expected.length && links.every((link, i) => link.hash === '#' + expected[i])
           })
         )
           issues.push({ kind: 'reading-order', detail: parentId })

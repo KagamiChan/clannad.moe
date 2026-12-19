@@ -338,7 +338,7 @@ async function checkChapterExport(request: APIRequestContext, prefix: (typeof pr
       const label = names[prefix]
       expect(
         reading
-          .split('id="reading-' + id + '"')[1]
+          .split('id="' + id + '"')[1]
           .split('</p>')[0]
           .includes('>' + label),
         pathname + '#' + id,
@@ -348,12 +348,12 @@ async function checkChapterExport(request: APIRequestContext, prefix: (typeof pr
   }
   if (sectionId === 'after-story' && prefix === 'en') {
     expect(decodeHtml(reading)).not.toMatch(/Ushio/)
-    expect(reading).toMatch(/#reading-after_story_1750">Late Branch<\/a>/)
+    expect(reading).toMatch(/#after_story_1750">Late Branch<\/a>/)
     expect(markdown).toMatch(/Ushio Ending/)
   }
   const section: NeutralSection = JSON.parse(readFileSync('data/sections/' + sectionId + '.json', 'utf8'))
   const messages = JSON.parse(readFileSync('web/messages/' + (prefix === 'zh' ? 'zh-CN' : prefix) + '.json', 'utf8'))
-  const htmlCards = new Map(reading.split('<li id="reading-').slice(1).map(card => [card.split('"')[0], card]))
+  const htmlCards = new Map(reading.split('<li id="').slice(1).map(card => [card.split('"')[0], card]))
   const exports = new Map(markdown.split('\n## ').slice(1).map(card => [card.split('<a id="')[1].split('"')[0], card]))
   const problems: string[] = []
   for (const node of section.nodes) {
@@ -408,7 +408,7 @@ async function checkChapterExport(request: APIRequestContext, prefix: (typeof pr
     expect(card, id).toContain(exportPath + '#' + answer + ')')
   }
 
-  const ids = [...reading.matchAll(/<li id="reading-([^"]+)"/g)].map(match => match[1])
+  const ids = [...reading.matchAll(/<li id="([^"]+)"/g)].map(match => match[1])
   const targets = [...markdown.matchAll(/<a id="([^"]+)"><\/a>/g)].map(match => match[1])
   expect(targets, exportPath + ' Markdown anchor coverage').toEqual(ids)
   const nodes = [...markdown.matchAll(/^`([a-z0-9_]+)` · [^\n]+$/gm)].map(match => match[1])
@@ -618,8 +618,8 @@ for (const { prefix, lang, cookie, accepted, headline, choice, condition, varian
         for (const wording of [choice, condition, 'Game Over 1']) {
           expect(decodeHtml(reading), path + ' readable SSR wording: ' + wording).toContain(wording)
         }
-        expect(reading, path + ' node anchor').toContain('id="reading-apr20_0360"')
-        expect(reading, path + ' ordinary transition link').toContain('href="' + path + '/guide/kotomi#reading-kotomi_0010"')
+        expect(reading, path + ' node anchor').toContain('id="apr20_0360"')
+        expect(reading, path + ' ordinary transition link').toContain('href="' + path + '/guide/kotomi#kotomi_0010"')
         checkHead(chapterHtml, prefix, chapterPath)
         const variantReading = chapterReading(await get(request, path + '/guide/nagisa', requestHeaders))
         expect(decodeHtml(variantReading), path + ' non-default variant choice').toContain(variant)

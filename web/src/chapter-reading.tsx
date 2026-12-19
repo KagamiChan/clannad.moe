@@ -1,14 +1,14 @@
 import { Button, buttonVariants } from '@/components/ui/button'
 import { Badge, badgeVariants } from '@/components/ui/badge'
 import { Separator } from '@/components/ui/separator'
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { Skeleton } from '@/components/ui/skeleton'
 import { getCachedChapter, loadChapter } from './chapter-content'
 import { useAsyncResource } from './use-async-resource'
 import type { ChapterContent, ChapterGroup, ChapterPart } from './chapter-types'
 import { BookText, X } from 'lucide-react'
 import { m, type Lang } from './i18n'
-import { Link } from '@tanstack/react-router'
+import { Link, useHydrated, useLocation } from '@tanstack/react-router'
 import { sectionLink } from './manifest'
 import { siteOrigin } from './public-pages'
 
@@ -43,7 +43,15 @@ export function ChapterReading({ chapter: initial, lang, sectionId, spoilerShiel
   onToggle: (open: boolean) => void
   onJump: (section: string, nodeId: string) => void
 }) {
+  const hydrated = useHydrated()
   const details = useRef<HTMLDetailsElement>(null)
+  // A native fragment can expand the server-rendered disclosure before hydration.
+  // Reconcile it before the queued toggle opens reading mode.
+  const hash = useLocation({ select: location => location.hash })
+  useLayoutEffect(() => {
+    if (details.current) details.current.open = open
+  }, [open, hash])
+
   const [warmed, setWarmed] = useState<ChapterContent | null>(null)
   const cached = initial ?? getCachedChapter(sectionId, lang) ?? (
     warmed && warmed.sectionId === sectionId && warmed.lang === lang ? warmed : null
@@ -82,12 +90,17 @@ export function ChapterReading({ chapter: initial, lang, sectionId, spoilerShiel
     const label = nodeId ? maskTitle(nodeId, text) : badgeKey ? badgeLabel(badgeKey, text) : text
     if (!href) return label
 
-    if (!nodeId) {
-      return <Link key={index} className="underline" {...sectionLink(href.split('/guide/')[1], lang)} resetScroll={false}>{label}</Link>
+    // Local fragments move focus inside the open reading panel without changing the URL.
+    if (chapter && href.startsWith(chapter.source + '#')) {
+      return <a key={index} className="underline" href={href.slice(siteOrigin.length)}>{label}</a>
     }
-    // Native links still open the reading disclosure when JavaScript is disabled.
-    const path = href.slice(siteOrigin.length).replace('#', '#reading-')
-    return <a key={index} className="underline" href={path}>{label}</a>
+    const section = href.split('/guide/')[1].split('#')[0]
+    return (
+      <Link key={index} className="underline" {...sectionLink(section, lang)}
+        hash={nodeId} resetScroll={false} hashScrollIntoView={false}>
+        {label}
+      </Link>
+    )
   }
   return (
     <details className="chapter-reading group" ref={details} open={open}
@@ -102,12 +115,12 @@ export function ChapterReading({ chapter: initial, lang, sectionId, spoilerShiel
         const targetSection = link.pathname.split('/guide/')[1]
         if (!targetSection) return
         event.preventDefault()
-        const fragment = link.hash.slice(1)
-        const target = document.getElementById(fragment)
+        const id = link.hash.slice(1)
+        const target = document.getElementById(id)
         if (!link.hasAttribute('data-chart') && targetSection === sectionId && target && event.currentTarget.contains(target)) {
           target.scrollIntoView({ block: 'start' })
           target.focus({ preventScroll: true })
-        } else onJump(targetSection, fragment.replace(/^reading-/, ''))
+        } else onJump(targetSection, id)
       }}
     >
       <summary title={m.ui_chapter_reading({}, { locale: lang })}
@@ -149,20 +162,23 @@ export function ChapterReading({ chapter: initial, lang, sectionId, spoilerShiel
               {spoilerShield && <small className={badgeVariants({ variant: 'gold', className: 'ml-1 whitespace-normal' })}> {m.ui_markdown_spoilers({}, { locale: lang })}</small>}
             </a>
           </p>
-          <ol className="mt-4 list-none">
-            {chapter.nodes.map(node => (
-              <li key={node.id} id={'reading-' + node.id} tabIndex={-1} className="scroll-mt-14 pb-3">
-                <Separator className="mb-3" />
-                <p className="mb-1"><Badge variant="sky">{node.kind}</Badge></p>
-                <h2 className="inline font-semibold text-[var(--accent-sky-deep)]">
-                  {maskTitle(node.id, node.title)}
-                </h2>{' '}
-                <a data-chart href={'#' + node.id} className="text-xs font-normal underline">{m.ui_view_card({}, { locale: lang })}</a>
-                {node.notes.map((parts, index) => <p key={index} className="my-2">{parts.map(renderPart)}</p>)}
-                {node.groups.map((group, index) => <Group key={index} group={group} renderPart={renderPart} />)}
-              </li>
-            ))}
-          </ol>
+          {/* Preserve native SSR fragments, then let the chart own them while reading is closed. */}
+          {(!hydrated || open) && (
+            <ol className="mt-4 list-none">
+              {chapter.nodes.map(node => (
+                <li key={node.id} id={node.id} tabIndex={-1} className="scroll-mt-14 pb-3">
+                  <Separator className="mb-3" />
+                  <p className="mb-1"><Badge variant="sky">{node.kind}</Badge></p>
+                  <h2 className="inline font-semibold text-[var(--accent-sky-deep)]">
+                    {maskTitle(node.id, node.title)}
+                  </h2>{' '}
+                  <a data-chart href={'#' + node.id} className="text-xs font-normal underline">{m.ui_view_card({}, { locale: lang })}</a>
+                  {node.notes.map((parts, index) => <p key={index} className="my-2">{parts.map(renderPart)}</p>)}
+                  {node.groups.map((group, index) => <Group key={index} group={group} renderPart={renderPart} />)}
+                </li>
+              ))}
+            </ol>
+          )}
         </section>
       )}
     </details>

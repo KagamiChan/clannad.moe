@@ -232,7 +232,7 @@ export function Guide({
 
   const hash = useRouterState({ select: state => state.status === 'idle' ? state.location.hash : '' })
   useEffect(() => {
-    if (data && hash && hash !== 'main') jumpToNode(data.sectionId, hash.replace(/^reading-/, ''), 'jump', true)
+    if (data && hash && hash !== 'main') jumpToNode(data.sectionId, hash, 'jump', true)
   }, [data, hash, jumpToNode])
 
   useEffect(() => router.history.subscribe(({ action, location }) => {
