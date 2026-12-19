@@ -140,8 +140,35 @@ function toChartLayout(
   }
 }
 
-function canvasLeft(element: HTMLElement, width: number, zoom: number) {
-  return Math.max(CANVAS_LEFT, (element.clientWidth - width * zoom) / 2)
+function canvasOrigin(element: HTMLElement) {
+  const bounds = element.getBoundingClientRect()
+  const canvas = element.querySelector('.canvas')!.getBoundingClientRect()
+  return { x: canvas.left - bounds.left + element.scrollLeft, y: canvas.top - bounds.top + element.scrollTop }
+}
+
+// Allow even the first row and outer columns to reach the viewport center.
+// Compensate for the new gutters before starting the animated scroll.
+function setCameraGutters(element: HTMLElement, x: number, y: number) {
+  const content = element.firstElementChild as HTMLElement
+  const padding = x || y ? `${y}px ${x}px 0px` : ''
+  if (content.style.padding === padding) return
+  const before = canvasOrigin(element)
+  const left = element.scrollLeft - before.x
+  const top = element.scrollTop - before.y
+  content.style.padding = padding
+  const after = canvasOrigin(element)
+  element.scrollTo({ left: left + after.x, top: top + after.y, behavior: 'instant' })
+}
+
+// Wait until the view fits without the gutters. Removing them on pointer
+// down would clamp the scroll position before the user has moved.
+function releaseCameraGutters(element: HTMLElement) {
+  const content = element.firstElementChild as HTMLElement
+  if (!content.style.padding) return
+  const x = parseFloat(content.style.paddingLeft)
+  const y = parseFloat(content.style.paddingTop)
+  const right = element.scrollWidth - element.clientWidth - element.scrollLeft
+  if (element.scrollLeft >= x && right >= x && element.scrollTop >= y) setCameraGutters(element, 0, 0)
 }
 
 export function Chart({
@@ -149,6 +176,7 @@ export function Chart({
   attribution,
   focus,
   focusSeq = 0,
+  locateSeq = 0,
   bottomSheet,
   mode = 'jump',
   zoom,
@@ -171,6 +199,7 @@ export function Chart({
   attribution: OptionAttribution
   focus: string
   focusSeq?: number
+  locateSeq?: number
   bottomSheet?: HTMLElement | null
   mode?: 'jump' | 'select'
   zoom: number
@@ -261,34 +290,25 @@ export function Chart({
   const wide = useMediaQuery('(min-width: 960px)')
   const mobile = useMediaQuery('(max-width: 760px)')
   const [paneWidth, setPaneWidth] = useState(0)
+  const mobilePaneWidth = mobile && !embedded ? paneWidth : 0
   const layout = useMemo(() => {
     try {
       const options = { contentOf, cardHeights }
       const normal = computeLayout(data, options)
-      if (mobile && paneWidth && !embedded) {
-        const cardWidth = fitCardWidth(paneWidth - 24, openingFrame(normal, kindById).width)
+      if (mobilePaneWidth) {
+        const cardWidth = fitCardWidth(mobilePaneWidth - 24, openingFrame(normal, kindById).width)
         if (cardWidth < CARD_W) return toChartLayout(computeLayout(data, { ...options, cardWidth }), kindById)
       }
-      const target = focus || normal.layers[0]?.ids[0]
-      if (!wide || !paneWidth || !normal.nodes[target]) return toChartLayout(normal, kindById)
-
-      // Fit the entry or requested menu and its choices from the left
-      // edge. Reflow text on the layout grid without scaling the font.
-      const parent = kindById.get(target) === 'option'
-        ? normal.edges.find(edge => edge.to === target)?.from : target
-      const row = normal.edges.filter(edge => edge.from === parent && kindById.get(edge.to) === 'option')
-      const right = Math.max(normal.nodes[target].x, ...row.map(edge => normal.nodes[edge.to].x)) + CARD_W
-      const cardWidth = fitCardWidth(paneWidth - CANVAS_LEFT * 2, right)
-      if (cardWidth === CARD_W) return toChartLayout(normal, kindById)
-      return toChartLayout(computeLayout(data, { ...options, cardWidth }), kindById)
+      return toChartLayout(normal, kindById)
     } catch (cause) {
       console.error('custom layout failed', cause)
       return null
     }
-  }, [data, contentOf, cardHeights, kindById, focus, paneWidth, wide, mobile, embedded])
+  }, [data, contentOf, cardHeights, kindById, mobilePaneWidth])
 
   const [showMap, setShowMap] = useState(false)
-  const pendingFocus = useRef<{ id: string; smooth: boolean; select: boolean } | null>(null)
+  const lastLocate = useRef(locateSeq)
+  const pendingFocus = useRef<{ id: string; smooth: boolean; select: boolean; locate: boolean } | null>(null)
   const readingOrder = useMemo(() => {
     if (!layout) return []
     return Object.keys(layout.nodes).sort((left, right) => {
@@ -324,16 +344,19 @@ export function Chart({
 
   // A closing sheet restores focus before the chart reflows to its new width.
   useLayoutEffect(() => {
+    const locate = locateSeq !== lastLocate.current
+    lastLocate.current = locateSeq
     const initial = !mounted.current
     mounted.current = true
     const restored = pane.current?.querySelector<HTMLElement>('[data-node]:focus-within')?.dataset.node
     const id = focus || (initial ? firstNode : restored)
     pendingFocus.current = id ? {
       id,
-      smooth: Boolean(focus) && !initial && mode === 'jump' && !matchMedia('(prefers-reduced-motion: reduce)').matches,
-      select: !initial && (!focus || mode === 'select'),
+      locate,
+      smooth: Boolean(focus) && !initial && (locate || mode === 'jump') && !matchMedia('(prefers-reduced-motion: reduce)').matches,
+      select: !locate && !initial && (!focus || mode === 'select'),
     } : null
-  }, [focus, focusSeq, mode, lang, firstNode])
+  }, [focus, focusSeq, locateSeq, mode, lang, firstNode])
 
   const visibleHeight = useCallback((element: HTMLElement) => {
     if (!bottomSheet) return element.clientHeight
@@ -344,9 +367,10 @@ export function Chart({
     const el = pane.current
     if (!el || !layout || next === effectiveZoom) return
     cancelFocus()
+    const origin = canvasOrigin(el)
     zoomAnchor.current = {
-      x: (el.scrollLeft + el.clientWidth / 2 - canvasLeft(el, layout.width, effectiveZoom)) / effectiveZoom,
-      y: (el.scrollTop + visibleHeight(el) / 2 - CANVAS_TOP) / effectiveZoom,
+      x: (el.scrollLeft + el.clientWidth / 2 - origin.x) / effectiveZoom,
+      y: (el.scrollTop + visibleHeight(el) / 2 - origin.y) / effectiveZoom,
     }
   }
 
@@ -364,6 +388,7 @@ export function Chart({
       const request = pendingFocus.current
       const node = request && layout.nodes[request.id]
       const anchor = zoomAnchor.current
+      if (!request?.locate) setCameraGutters(el, 0, 0)
       if (!anchor && !node) return
       const width = el.clientWidth
       const height = visibleHeight(el)
@@ -371,16 +396,22 @@ export function Chart({
       const opening = mobile && autoFit && !anchor && zoom === 1 ? layout.opening : undefined
       const x = opening ? opening.x : anchor ? anchor.x : node!.x + node!.width / 2
       const y = anchor ? anchor.y : node!.y + node!.height / 2
-      const origin = canvasLeft(el, layout.width, effectiveZoom)
-      const centered = x * effectiveZoom + origin - width / 2
-      // Start at the padded left edge. Pan only as far as needed for
-      // a requested card beyond the first screen. Preserve manual zoom.
-      const left = wide && !anchor && effectiveZoom === 1
-        ? (focus || request?.select) && node ? Math.max(0, origin + node.x + node.width + CANVAS_LEFT - width) : 0
-        : centered
+      if (request?.locate) {
+        const edge = Math.min(x, layout.width - x) * effectiveZoom
+        setCameraGutters(el,
+          Math.max(0, width / 2 - edge - CANVAS_LEFT),
+          Math.max(0, height / 2 - y * effectiveZoom - CANVAS_TOP),
+        )
+      }
+      const origin = canvasOrigin(el)
+      const centered = x * effectiveZoom + origin.x - width / 2
+      // Keep the left inset when the target fits on the first screen.
+      // Wide chapters can start several columns away from the origin.
+      const left = wide && !anchor && !request?.locate && effectiveZoom === 1 && node &&
+        origin.x + node.x + node.width + CANVAS_LEFT <= width ? 0 : Math.max(0, centered)
       // Preserve the top of the chapter when the choices clear the zoom controls.
       const top = opening && opening.bottom * effectiveZoom + CANVAS_TOP <= height - 64
-        ? 0 : (opening?.y ?? y) * effectiveZoom + CANVAS_TOP - height / 2
+        ? 0 : (opening?.y ?? y) * effectiveZoom + origin.y - height / 2
       zoomAnchor.current = null
       const margin = focus ? 0 : 12
       if (request?.select && node &&
@@ -397,16 +428,18 @@ export function Chart({
       cancelAnimationFrame(frame)
       observer.disconnect()
     }
-  }, [layout, effectiveZoom, embedded, focus, focusSeq, mode, lang, bottomSheet, visibleHeight, wide, mobile, autoFit, zoom])
+  }, [layout, effectiveZoom, embedded, focus, focusSeq, locateSeq, mode, lang, bottomSheet, visibleHeight, wide, mobile, autoFit, zoom])
 
   useLayoutEffect(() => {
     if (embedded) return
     const element = pane.current
     if (!element || !layout) return
     const update = () => {
+      if (!pendingFocus.current && !drag.current) releaseCameraGutters(element)
       setPaneWidth(element.clientWidth)
-      const left = (element.scrollLeft - canvasLeft(element, layout.width, effectiveZoom)) / effectiveZoom
-      const top = (element.scrollTop - CANVAS_TOP) / effectiveZoom
+      const origin = canvasOrigin(element)
+      const left = (element.scrollLeft - origin.x) / effectiveZoom
+      const top = (element.scrollTop - origin.y) / effectiveZoom
       const width = element.clientWidth / effectiveZoom
       const height = visibleHeight(element) / effectiveZoom
       setFitMode((element.clientHeight - 48) / layout.height >= 0.45 ? 'full' : 'width')
@@ -452,9 +485,10 @@ export function Chart({
     const element = pane.current
     if (!element || !layout) return
     cancelFocus()
+    const origin = canvasOrigin(element)
     element.scrollTo({
-      left: graphX * effectiveZoom + canvasLeft(element, layout.width, effectiveZoom) - element.clientWidth / 2,
-      top: graphY * effectiveZoom + CANVAS_TOP - visibleHeight(element) / 2,
+      left: graphX * effectiveZoom + origin.x - element.clientWidth / 2,
+      top: graphY * effectiveZoom + origin.y - visibleHeight(element) / 2,
       behavior,
     })
   }
@@ -539,12 +573,14 @@ export function Chart({
             e.currentTarget.scrollTop = current.top + current.y - e.clientY
           }
         }}
-        onLostPointerCapture={() => {
+        onLostPointerCapture={event => {
+          if (drag.current) releaseCameraGutters(event.currentTarget)
           drag.current = null
         }}
       >
         <div
           style={{
+            boxSizing: 'content-box',
             width: layout.width * effectiveZoom + 56,
             marginInline: 'auto',
             overflow: 'clip',
@@ -553,7 +589,7 @@ export function Chart({
           }}
         >
           <div
-            className="canvas absolute top-[18px] left-[28px] origin-top-left"
+            className="canvas relative top-[18px] left-[28px] origin-top-left"
             style={{
               width: layout.width,
               height: layout.height,
@@ -589,7 +625,7 @@ export function Chart({
                   skipBadge={node.skipBadge}
                   visited={isVisited}
                   met={isMet}
-                  focusSeq={focusSeq}
+                  focusSeq={focusSeq + locateSeq}
                   focused={focus === node.id}
                   planner={point.kind === 'option' && overlay?.critical.has(node.id) ? 'critical'
                     : overlay?.nodes.has(node.id) ? 'path' : overlay?.traps.has(node.id) ? 'trap' : undefined}

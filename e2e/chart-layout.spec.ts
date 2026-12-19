@@ -166,13 +166,17 @@ function inspectChart(page: Page, lang: string, desktop: boolean) {
       }))
 
       const issues = []
+      const viewport = canvas.closest('.viewport')!
+      const bounds = viewport.getBoundingClientRect()
+      const ordered = [...cards].sort((a, b) => a.y - b.y || a.x - b.x)
       if (desktop) {
-        const viewport = canvas.closest('.viewport')!.getBoundingClientRect()
-        const left = Math.min(...cards.map(card => card.left)) - viewport.left
+        const left = Math.min(...cards.map(card => card.left)) + viewport.scrollLeft - bounds.left
         if (left < 28) issues.push({ kind: 'left-clipping', detail: 'Leftmost card inset ' + left + 'px' })
+        const entry = ordered[0]
+        if (entry.left < bounds.left + 28 || entry.right > bounds.right || entry.top < bounds.top || entry.bottom > bounds.bottom) {
+          issues.push({ kind: 'entry-clipping', detail: entry })
+        }
       } else {
-        const bounds = canvas.closest('.viewport')!.getBoundingClientRect()
-        const ordered = [...cards].sort((a, b) => a.y - b.y || a.x - b.x)
         const menu = ordered.find(card => card.kind === 'selection')
         if (menu) {
           const children = edges.filter(edge => edge.from === menu.id).map(edge => edge.to)

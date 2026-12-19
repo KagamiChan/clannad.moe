@@ -148,6 +148,7 @@ export function Guide({
 
   // Repeating a jump to the current card does not change the URL.
   const [focusSeq, setFocusSeq] = useState(0)
+  const [locateSeq, setLocateSeq] = useState(0)
 
   const sectionId = data?.sectionId ?? pendingSectionId ?? 'intro'
   // Observe resolved visits so router links, search and planner steps share the same stack.
@@ -497,6 +498,7 @@ export function Guide({
           data, attribution, savePoints,
           focus,
           focusSeq,
+          locateSeq,
           bottomSheet,
           mode: guideSelect ? 'select' : 'jump',
           zoom,
@@ -555,6 +557,7 @@ export function Guide({
         <SideSheet
           key={focus}
           fallbackFocus={`[data-node="${focus}"] .node-main`}
+          locateAction={{ label: m.ui_detail_locate({}, locale), onLocate: () => setLocateSeq(seq => seq + 1) }}
           historyNav={{
             backLabel: m.ui_detail_back({}, locale), forwardLabel: m.ui_detail_forward({}, locale),
             onBack: historyAction(cursor - 1), onForward: historyAction(cursor + 1),
