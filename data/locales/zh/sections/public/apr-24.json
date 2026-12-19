@@ -75,7 +75,7 @@
     "subgraph.group_apr24_0350.label": "B",
     "node.apr24_0130.comment.select": "选择{0}，完全进入{1}。",
     "node.apr24_0820.comment.select": "选择{0}，完全进入{1}。",
-    "node.apr24_0780.comment.select": "选{0}会继续{2}并与渚交往，无法达成{3}，也会错过4月25日的风子大师剧情{4}。要达成{3}或风子大师，须选{1}或未触发此分支。",
+    "node.apr24_0780.comment.select": "选{0}会继续{2}并与渚交往，无法达成{3}，也会错过4月25日的{4}。要达成{3} 或风子大师，须选{1}或未触发此分支。",
     "node.apr24_0780.comment.optionNote.0": "若触发此选项，达成风子大师须选此项（未触发同样可行）",
     "node.apr24_0380.comment.select": "选择{0}，完全进入{1}。",
     "node.apr24_0450.comment.select": "选择{0}，完全进入{1}。",

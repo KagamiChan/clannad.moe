@@ -2482,6 +2482,24 @@
             "sectionId": "nagisa",
             "nodeId": "nagisa_2010",
             "color": "blue"
+          },
+          {
+            "kind": "node",
+            "sectionId": "after-story",
+            "nodeId": "after_story_0760",
+            "color": "blue"
+          },
+          {
+            "kind": "node",
+            "sectionId": "after-story",
+            "nodeId": "after_story_0770",
+            "color": "red"
+          },
+          {
+            "kind": "node",
+            "sectionId": "public/apr-20",
+            "nodeId": "apr20_0220",
+            "color": "red"
           }
         ]
       },

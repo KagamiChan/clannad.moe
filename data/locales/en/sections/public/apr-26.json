@@ -13,7 +13,7 @@
     "node.apr26_0110.comment.eventNote": "",
     "node.apr26_0120.text": "Committed to Nagisa’s route",
     "node.apr26_0130.text": "Walking home with Nagisa",
-    "node.apr26_0130.comment.summary": "Tomoya and Nagisa spot boys peeking around the corner on their way home. When Tomoya is alone, the same choices appear, but neither starts Fuko’s route. Either continues to Amateur Baseball if you met the Gunfight requirements. Otherwise you return to the title screen.",
+    "node.apr26_0130.comment.summary": "Tomoya and Nagisa spot boys peeking around the corner on their way home.",
     "node.apr26_0130.comment.caution": "",
     "node.apr26_0130.comment.eventNote": "",
     "node.apr26_0140.text": "Nagisa’s Bad Ending",
@@ -26,8 +26,14 @@
     "node.apr26_0210.text": "Committed to Fuko’s route",
     "node.apr26_0220.text": "Nagisa’s Bad Ending",
     "node.apr26_0110.comment.select": "• {0} commits you to {2}, which later splits between Nagisa and Koumura.\n• {1} commits you to {3} and rules out {4}. For {5}, call out to Fuko in the hallway at least once. Your only chances are April 23 and 24.",
-    "node.apr26_0130.comment.select": "• If you chose {3} at {2} on April 18 and chose {1} at {0} on April 24 or skipped that menu, check who is walking home with Tomoya.\n• With Nagisa beside him, choose {4} to enter {5}. You can still reach {8} or {9}. The other choice leads to {7} on {6}.",
-    "node.apr26_0100.aside.0": "Even if you left or missed the carving scene on April 18, the menu still appears when Tomoya is alone in the hall. Neither “Ask them what's wrong” nor “I'm not interested” starts Fuko’s route. Both lead to Amateur Baseball if you met the Gunfight requirements. Otherwise both return you to the title screen.",
-    "node.apr26_0170.aside.0": "Asking on the walk home with Nagisa starts Fuko’s route. When Tomoya is alone, neither choice starts Fuko’s route. If he asks, hearing the ghost rumor earlier changes the dialogue and knowing Fuko adds a scene with her. Either choice leads to Amateur Baseball if you met the Gunfight requirements, or back to the title screen otherwise."
+    "node.apr26_0130.comment.select": "After choosing {3} at {2} on April 18 and {1} at {0} on April 24, choose {4} to enter {5}. You can still reach {8} or {9}. The other choice leads to {7} on {6}.",
+    "node.apr26_0011.text": "On Nagisa’s route",
+    "node.apr26_0012.text": "Yes",
+    "node.apr26_0013.text": "No",
+    "node.apr26_0230.text": "Boys watching Tomoya walk home alone",
+    "node.apr26_0240.text": "Ask them what's wrong",
+    "node.apr26_0250.text": "I'm not interested",
+    "node.apr26_0260.text": "Common Bad Ending",
+    "node.apr26_0230.aside.0": "Both choices appear even if Tomoya missed Fuko on April 18. On this walk home alone, either choice leads to the Common Bad Ending."
   }
 }

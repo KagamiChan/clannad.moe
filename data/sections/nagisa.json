@@ -4838,6 +4838,18 @@
             "sectionId": "nagisa",
             "nodeId": "nagisa_0120",
             "color": "red"
+          },
+          {
+            "kind": "node",
+            "sectionId": "public/apr-15",
+            "nodeId": "apr15_0290",
+            "color": "blue"
+          },
+          {
+            "kind": "node",
+            "sectionId": "public/apr-15",
+            "nodeId": "apr15_0300",
+            "color": "red"
           }
         ]
       }

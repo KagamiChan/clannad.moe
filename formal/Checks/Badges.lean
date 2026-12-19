@@ -40,8 +40,8 @@ def badgeTests (sections : Array Guide.Section) (table : Guide.Menus) (db : Corp
   unless rows.size == 326 && proved.contains ("badge","apr18_0340:exit:fuko") &&
       rows.all (·.status == "PASS") do
     throw (IO.userError s!"unexpected badge results: {(rows.filter (·.status != "PASS")).map (·.id)}")
-  -- Keep the exact fork and tape, but require the opposite branch at seen4420:485.
-  let witness ← IO.ofExcept (extract db program proved[("badge","apr20_0150:exit:yukine")]!)
+  -- Reuse the choice witness to test a downstream condition badge at seen4420:485.
+  let witness ← IO.ofExcept (extract db program proved[("badge","apr20_0140:exit:yukine")]!)
   let check := fun catalog => checkBadgeExit program catalog "apr20_0150" "apr20_0140"
     #["apr20_0130"] (routeTargets "yukine") witness
   let #[site] := c.goals["apr20_0150"]! | throw (IO.userError "expected one Kotomi condition")

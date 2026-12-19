@@ -39,6 +39,20 @@ const ENDING_META: Record<string, LocalizedEndingMeta> = {
       guideNote: '4月18日に風子が彫刻する場面を通らないか、そこで「立ち去る」を選ぶ。4月24日に渚に「そのままでいる」。4月26日に風子ルートに入れず、渚バッドエンドへ。',
     },
   },
+  apr26_0260: {
+    zh: {
+      safeTag: '4/26 · 独自走过走廊',
+      spoilerNote: '没有参加枪战游戏，4月26日独自回家时，走廊里的两个选项都会进入公共 Bad Ending。',
+    },
+    en: {
+      safeTag: 'Apr 26 · Alone in the hall',
+      spoilerNote: 'If Tomoya skipped the Gunfight and walks home alone on April 26, either hallway choice leads to the Common Bad Ending.',
+    },
+    ja: {
+      safeTag: '4/26・一人で歩く廊下',
+      spoilerNote: '銃撃戦ゲームに参加せず、4月26日に一人で帰ると、廊下でどちらを選んでも共通バッドエンドへ。',
+    },
+  },
   apr26_0220: {
     zh: {
       safeTag: '4/26 · 走廊拐角的男生们',

@@ -229,9 +229,9 @@ private def menuOutcomeTest (sections : Array Guide.Section) (table : Guide.Menu
         row.status == "ERROR" && has row.message "rendered outcome text in en") do
       throw (IO.userError "diagnose accepted the locale-only exit-to-retry mutation")
   let condA := fun lang => match lang with
-    | "en" => "Advances / levels up unless already MAX; returns to this menu at MAX"
+    | "en" => "Advances / levels up unless already Master; returns to this menu at Master"
     | "ja" => "Master 未満なら進行／達成。Master ならこのメニューに戻る"
-    | "zh" => "未达MAX则升级/达成；已达MAX则返回本菜单"
+    | "zh" => "未达 Master 则升级/达成；已达 Master 则返回本菜单"
     | _ => ""
   let condB := fun lang => match lang with
     | "en" => "Returns to this menu if “Put her around somewhere” has already been done twice; otherwise advances / completes"

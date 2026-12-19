@@ -477,6 +477,11 @@
           "side": "left",
           "effect": "enter",
           "key": "mei"
+        },
+        {
+          "side": "left",
+          "effect": "enter",
+          "key": "yukine"
         }
       ],
       "asideNoteIds": []
@@ -505,6 +510,11 @@
           "side": "right",
           "effect": "exit",
           "key": "mei"
+        },
+        {
+          "side": "right",
+          "effect": "exit",
+          "key": "yukine"
         }
       ],
       "asideNoteIds": []
@@ -535,11 +545,6 @@
           "side": "right",
           "effect": "enter",
           "key": "kotomi"
-        },
-        {
-          "side": "right",
-          "effect": "exit",
-          "key": "yukine"
         }
       ],
       "asideNoteIds": [],

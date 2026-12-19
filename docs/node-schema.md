@@ -8,14 +8,14 @@ Use all incoming edges in the stored section, before any visual contraction. A s
 
 | Semantic kind | Count | Classification |
 | --- | ---: | --- |
-| `choice-menu` | 296 | A `selection` with at least one live menu. Multiple bindings still represent one card. |
-| `choice-option` | 650 | An `option` whose sole parent is a live choice menu. |
-| `condition` | 242 | A stored `condition`. |
-| `condition-branch` | 465 | A direct child of a sole condition parent. This includes 463 selections and two options. 333 carry a choice reference and 132 have their own outcome label. |
-| `ending` | 48 | A stored `quit` with no outgoing edge. |
+| `choice-menu` | 297 | A `selection` with at least one live menu. Multiple bindings still represent one card. |
+| `choice-option` | 652 | An `option` whose sole parent is a live choice menu. |
+| `condition` | 243 | A stored `condition`. |
+| `condition-branch` | 467 | A direct child of a sole condition parent. This includes 465 selections and two options. 333 carry a choice reference and 134 have their own outcome label. |
+| `ending` | 49 | A stored `quit` with no outgoing edge. |
 | `event` | 216 | Remaining 95 dates, 120 options and one narrative selection. Includes state records, commitments, Light Orbs and transitions. |
 
-These counts cover 1,917 nodes in 24 chapters. The 120 event options include 45 children of condition branches stored as selections. They may link back to that branch but have no playable menu context. Counting all selection parents as menus would misclassify these 45 cards.
+These counts cover 1,924 nodes in 24 chapters. The 120 event options include 45 children of condition branches stored as selections. They may link back to that branch but have no playable menu context. Counting all selection parents as menus would misclassify these 45 cards.
 
 ## Field contract
 

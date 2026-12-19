@@ -325,10 +325,10 @@ test('save hints include only live alternatives and retain both unlocked destina
 test('planner catalog is deterministic and distinguishes ending, award, and spend cards', () => {
   assert.deepEqual(generatePlanner(), data)
   assert.equal(data.sections.length, 24)
-  assert.equal(data.nodes.length, 1917)
+  assert.equal(data.nodes.length, 1924)
   assert.deepEqual(Object.keys(data.clears).map(Number), PLANNER_CLEAR_FLAGS)
   assert.equal(data.targets.filter(target => target.kind === 'orb').length, 14)
-  assert.equal(data.targets.filter(target => ['good', 'true', 'bad', 'ending'].includes(target.kind)).length, 48)
+  assert.equal(data.targets.filter(target => ['good', 'true', 'bad', 'ending'].includes(target.kind)).length, 49)
   assert.equal(data.targets.find(target => target.id === 'nagisa_1330')?.kind, 'event')
   assert.ok(data.targets.some(target => target.id === 'apr23_0560' && target.kind === 'ending'))
   const merged = {
@@ -1050,7 +1050,7 @@ test('save prerequisites exclude dominators and exactly cover successful histori
 })
 
 test('every ending, light and special event has a plan with its prerequisites', () => {
-  assert.equal(data.targets.length, 48 + 14 + 14 + 2)
+  assert.equal(data.targets.length, 49 + 14 + 14 + 2)
   for (const { id } of data.targets) {
     const plan = planWithPrerequisites(id)
     assert.equal(plan.path.at(-1), id, id + ': ' + plan.status)
@@ -1356,7 +1356,7 @@ function replayChecklist(id: string, omit?: string) {
 }
 
 test('every displayed checklist survives every unlisted choice from its root', () => {
-  assert.equal(data.targets.length, 78)
+  assert.equal(data.targets.length, 79)
   for (const { id } of data.targets) replayChecklist(id)
   assert.throws(() => replayChecklist('fuuko_0850', 'fuuko_0260'), /missing event prerequisites/)
   assert.throws(() => replayChecklist('tomoyo_0520', 'tomoyo_0060'), /missing event prerequisites/)

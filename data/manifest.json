@@ -422,17 +422,17 @@
     ]
   },
   "steam": {
-    "menus": 399,
+    "menus": 400,
     "choices": 609,
-    "choiceOccurrences": 861,
-    "choiceNodeIds": 843
+    "choiceOccurrences": 863,
+    "choiceNodeIds": 845
   },
   "counts": {
     "routes": 12,
     "sections": 24,
-    "nodes": 1917,
-    "edges": 2449,
-    "menus": 399,
+    "nodes": 1924,
+    "edges": 2457,
+    "menus": 400,
     "choices": 609
   }
 }

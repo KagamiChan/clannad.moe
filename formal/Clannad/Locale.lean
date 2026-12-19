@@ -33,9 +33,9 @@ structure ReviewedVariant where
   deriving Repr, Inhabited
 
 private def reviewedVariants : Array ReviewedVariant := #[
-  ⟨"Advances / levels up unless already MAX; returns to this menu at MAX",
+  ⟨"Advances / levels up unless already Master; returns to this menu at Master",
     "Master 未満なら進行／達成。Master ならこのメニューに戻る",
-    "未达MAX则升级/达成；已达MAX则返回本菜单","conditional-retry"⟩,
+    "未达 Master 则升级/达成；已达 Master 则返回本菜单","conditional-retry"⟩,
   ⟨"Returns to this menu if “Put her around somewhere” has already been done twice; otherwise advances / completes",
     "「どこかに置いてくる」に2回成功していればこのメニューに戻る。それ以外は進行／達成",
     "「丢到别的地方」已成功两次则返回本菜单；否则前进/完成","conditional-retry"⟩,

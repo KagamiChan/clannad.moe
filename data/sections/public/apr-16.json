@@ -1036,11 +1036,6 @@
         {
           "side": "right",
           "effect": "exit",
-          "key": "tomoyo"
-        },
-        {
-          "side": "right",
-          "effect": "exit",
           "key": "kappei"
         },
         {
