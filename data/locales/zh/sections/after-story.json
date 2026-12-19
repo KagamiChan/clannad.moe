@@ -203,7 +203,7 @@
     "node.after_story_1540.comment.eventNote": "",
     "node.after_story_1540.comment.select": "在面包店遇见公子的完整条件见渚线的{0}。",
     "node.after_story_1250.comment.summary": "",
-    "node.after_story_1250.comment.caution": "要改变毕业典礼的出席者，请在学园篇改选，再次达成{0}，在片尾字幕后按左侧「是」覆盖继承数据。",
+    "node.after_story_1250.comment.caution": "若4月20日芳野求助时选了{3}，即使4月29日没在面包店外遇见公子，也能在本轮 AFTER STORY 的{1}选{2}，让她出席毕业典礼，无需重玩学园篇。\n其他出席者大多取决于学园篇的选择。要更改继承的选择，请重玩学园篇，再次达成{0}，在片尾字幕后选左侧的「是」覆盖继承数据。",
     "node.after_story_1250.comment.eventNote": ""
   }
 }

@@ -52,7 +52,7 @@ See [Reading CLANNAD PC saves](save-reading.md) for the engine-specific rules.
 - **April 23–29 prank menus & retries**:
   - April 23 guard tests both waiting and throwing the starfish (`seen2422.ss:1256`, `seen1003.ss:63–69`).
   - April 24 callers (`seen6424.ss:85` vs `seen0424.ss:1158`, split by `seen0424.ss:32`) share `seen1004.ss:1493`. April 25 returns at `seen1005.ss:107,1184`.
-  - April 26 (`seen1006.ss:7–52`) requires an April 24 or 25 prank (dating Nagisa bypasses April 25 at `seen6425.ss:668–1424`). Partner and carving retry; option 4 exits at `seen1006.ss:620`; nose and relocation retry at level 2 (`seen1006.ss:539–586`).
+  - April 26 (`seen1006.ss:7–52`) requires an April 24 prank. April 25 already requires that prank (`seen1005.ss:85`), and dating Nagisa bypasses April 25 (`seen6425.ss:668–1424`). Partner and carving retry; option 4 exits at `seen1006.ss:620`; nose and relocation retry at level 2 (`seen1006.ss:539–586`).
   - April 28 (`seen1008.ss:21–41`, gated by `seen1428.ss:3217–3225`): relocation and partner always retry (`seen1008.ss:183,203`); nose and carving retry at level 2 and otherwise advance (`seen1008.ss:130–225,311–318,382`).
   - April 29 (`seen1009.ss:54–72`): skipping April 28 shortcuts via `:15–19` to `#SANAEPAN` (`:439`, feeding at `:519`, ending at `:569` without changing mastery count); relocation advances even at level 2; partner always retries (`:173–175,309–339,420–431,584`).
 - **Fuko User & Fuko Master**: Four mastered skills grant **Fuko User** (`seen1009.ss:571–579`). Combined with pinching Fuko's nose on April 27 (`seen1427.ss:484–515`) and massaging it on April 30 (`seen1430.ss:1722,1802–1819`), this awards **Fuko Master** (`G[22]` / `G[117]`).

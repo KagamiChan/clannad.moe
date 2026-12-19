@@ -2709,7 +2709,7 @@
   },
   "fujibayashi_0540": {
     "sectionId": "fujibayashi",
-    "text": "4月28日、長い髪と短い髪、どちらが好みか"
+    "text": "4月28日：長い髪と短い髪、どちらが好みか"
   },
   "fujibayashi_0550": {
     "sectionId": "fujibayashi",
@@ -6303,6 +6303,18 @@
     "sectionId": "public/apr-26",
     "text": "4月26日"
   },
+  "apr26_0011": {
+    "sectionId": "public/apr-26",
+    "text": "渚ルートに入っているか"
+  },
+  "apr26_0012": {
+    "sectionId": "public/apr-26",
+    "text": "はい"
+  },
+  "apr26_0013": {
+    "sectionId": "public/apr-26",
+    "text": "いいえ"
+  },
   "apr26_0020": {
     "sectionId": "public/apr-26",
     "text": "24日、泣いている渚を前にした朋也"
@@ -6386,6 +6398,22 @@
   "apr26_0220": {
     "sectionId": "public/apr-26",
     "text": "渚バッドエンド"
+  },
+  "apr26_0230": {
+    "sectionId": "public/apr-26",
+    "text": "一人で帰る途中、廊下の角からのぞく男子たち"
+  },
+  "apr26_0240": {
+    "sectionId": "public/apr-26",
+    "text": "訊いてみる"
+  },
+  "apr26_0250": {
+    "sectionId": "public/apr-26",
+    "text": "興味ない"
+  },
+  "apr26_0260": {
+    "sectionId": "public/apr-26",
+    "text": "共通バッドエンド"
   },
   "apr16_0010": {
     "sectionId": "public/apr-16",

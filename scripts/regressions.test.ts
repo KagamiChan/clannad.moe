@@ -412,7 +412,7 @@ test('all bound menus show choices and formula conditions are searchable in each
     const { menus } = localizeMenus(menuTable, values, new Map(Object.entries(index)))
     const visible = menus.filter(menuHasVisibleDetails)
     const live = visible.filter(menu => menu.role === 'live-choice')
-    assert.equal(new Set(live.map(menu => menu.parentId)).size, 296)
+    assert.equal(new Set(live.map(menu => menu.parentId)).size, 297)
     assert.equal(visible.length - live.length, 95)
     const docs = new Map(searchIndexes[lang].docs.map(doc => [doc.nodeId, doc]))
     for (const menu of live) {
@@ -433,7 +433,7 @@ test('all bound menus show choices and formula conditions are searchable in each
 test('hallway menus have distinct search titles across chapters', () => {
   for (const lang of searchLocales) {
     const docs = new Map(searchIndexes[lang].docs.map(doc => [doc.nodeId, doc]))
-    const hallway = ['apr26_0110', 'apr26_0130', 'gunfight_0300']
+    const hallway = ['apr26_0110', 'apr26_0130', 'apr26_0230', 'gunfight_0300']
     assert.equal(new Set(hallway.map(id => docs.get(id)!.text)).size, hallway.length)
   }
 })
@@ -1073,9 +1073,9 @@ test('chapter Markdown keeps variants nested and retries attached to their choic
   assert.ok(markdown.includes('- Teammate A\n  1. Pass to A &amp; B\n'))
 })
 
-test('all 48 endings use uniform casing and script across zh, en, and ja', () => {
+test('all 49 endings use uniform casing and script across zh, en, and ja', () => {
   const quitIds = sections.flatMap(section => section.nodes.filter(node => node.kind === 'quit').map(node => node.id))
-  assert.equal(quitIds.length, 48)
+  assert.equal(quitIds.length, 49)
   const indexes = {
     zh: readLocale<Record<string, NodeIndexEntry>>('zh', 'node-index.json'),
     en: readLocale<Record<string, NodeIndexEntry>>('en', 'node-index.json'),
@@ -1383,14 +1383,14 @@ test('every formula follows its two script branches in each locale', () => {
           ? { ...n, scriptPoints: yes.scriptPoints } : n) }, node.id))
       }
     }
-    assert.equal(count, 20)
+    assert.equal(count, 21)
   }
 })
 
 test('the complete drawer catalog follows the six semantic contracts', () => {
   assert.equal(sections.length, 24)
   const owners = new Map(sections.flatMap(section => section.nodes.map(node => [node.id, section.sectionId] as const)))
-  assert.equal(owners.size, 1917)
+  assert.equal(owners.size, 1924)
   const counts = { 'choice-menu': 0, 'choice-option': 0, condition: 0, 'condition-branch': 0, ending: 0, event: 0 }
   const menus = boundMenus(menuTable)
   const kinds = new Map<string, string>()
@@ -1525,7 +1525,7 @@ test('the complete drawer catalog follows the six semantic contracts', () => {
       }
     }
   }
-  assert.deepEqual(counts, { 'choice-menu': 296, 'choice-option': 650, condition: 242, 'condition-branch': 465, ending: 48, event: 216 })
+  assert.deepEqual(counts, { 'choice-menu': 297, 'choice-option': 652, condition: 243, 'condition-branch': 467, ending: 49, event: 216 })
   const story = (name: string) => fs.readFileSync('web/src/stories/' + name + '.stories.tsx', 'utf8')
   const catalog = story('node-detail-panel')
   const cards = story('flowchart-node-card')

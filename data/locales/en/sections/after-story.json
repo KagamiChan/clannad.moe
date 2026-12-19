@@ -203,7 +203,7 @@
     "node.after_story_1540.comment.eventNote": "",
     "node.after_story_1540.comment.select": "See {0} on Nagisa’s route for the full conditions for meeting Kouko at the bakery.",
     "node.after_story_1250.comment.summary": "",
-    "node.after_story_1250.comment.caution": "To change who attends graduation, revise your School Life choices and reach {0} again. Choose Yes (left) after the credits to overwrite the inherited choices.",
+    "node.after_story_1250.comment.caution": "If you chose {3} when Yoshino asked on April 20, Kouko can attend even if you missed her outside the bakery on April 29. Choose {2} at {1} in this run of AFTER STORY. You won’t need to replay School Life.\nMost guests depend on inherited School Life choices. To change those choices, replay School Life, reach {0} again and choose Yes (left) after the credits to overwrite the inherited data.",
     "node.after_story_1250.comment.eventNote": ""
   }
 }

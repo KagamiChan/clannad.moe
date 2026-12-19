@@ -203,7 +203,7 @@
     "node.after_story_1540.comment.eventNote": "",
     "node.after_story_1540.comment.select": "パン屋で公子に会う条件は渚ルートの{0}を参照。",
     "node.after_story_1250.comment.summary": "",
-    "node.after_story_1250.comment.caution": "卒業式の出席者を変えるには、学園編で選び直して再び{0}を迎え、スタッフロール後に左の「はい」で引き継ぎデータを上書きする。",
+    "node.after_story_1250.comment.caution": "4月20日に芳野から頼まれたときに{3}を選んでいれば、4月29日にパン屋の前で公子に会わなくても、今回の AFTER STORY の{1}で{2}を選ぶと公子が卒業式に出席する。学園編をやり直す必要はない。\n出席者の多くは学園編から引き継いだ選択で決まる。変更するには学園編で選び直して再び{0}を迎え、スタッフロール後に左の「はい」で引き継ぎデータを上書きする。",
     "node.after_story_1250.comment.eventNote": ""
   }
 }

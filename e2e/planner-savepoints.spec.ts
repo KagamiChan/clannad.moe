@@ -529,7 +529,7 @@ test.describe(() => {
       ['0', '13'],
       ['0', '12'],
     ])
-    await expect(panel.locator('[data-pick-target]')).toHaveCount(3)
+    await expect(panel.locator('[data-pick-target]')).toHaveCount(4)
     await button(/^特殊事件/).click()
     await panel.locator('[data-plan-target]').fill('公共路线')
     await expect(panel.locator('[data-pick-target]')).toHaveCount(2)
@@ -853,10 +853,10 @@ test('target picker loads once and shields ending recipes', async ({ page, guide
   const active = companion.active
   const changeTarget = companion.change
   const targetLabels = await cards.evaluateAll(items => items.map(item => item.getAttribute('aria-label')))
-  expect(targetLabels.length).toBe(48)
+  expect(targetLabels.length).toBe(49)
   await expect(page.locator('[data-recommend-target]').first()).toHaveAttribute('data-recommend-target', 'misae_0140')
   await page.locator('[data-plan-filter=bad]').click()
-  await expect(cards).toHaveCount(29)
+  await expect(cards).toHaveCount(30)
   await page.locator('[data-plan-filter=all]').click()
   await target.fill('Misae')
   await expect(cards).toHaveCount(2)

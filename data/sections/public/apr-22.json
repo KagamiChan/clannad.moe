@@ -1536,6 +1536,18 @@
             "sectionId": "public/apr-22",
             "nodeId": "apr22_0140",
             "color": "red"
+          },
+          {
+            "kind": "node",
+            "sectionId": "public/apr-18",
+            "nodeId": "apr18_0600",
+            "color": "red"
+          },
+          {
+            "kind": "node",
+            "sectionId": "public/apr-19",
+            "nodeId": "apr19_0320",
+            "color": "red"
           }
         ],
         "events": [
