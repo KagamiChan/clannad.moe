@@ -41,7 +41,7 @@ Use the shared `CardKind` mapping for the chart, drawer pill and search result. 
 | Kind | Surface and leading mark | Additional slots |
 | --- | --- | --- |
 | Choice menu | Pale blue, blue border and strip, fork | Optional Save pill, note, route and event badges |
-| Choice option | White, fine border, green strip and check | Route effects, attributed events, planner key choice, retry or continuation |
+| Choice option | White, fine border, green strip and chevron (`ChevronRight`) | Route effects, attributed events, `KeyChoiceBadge` with `KeyRound`, retry or continuation |
 | Condition | Cream, dashed amber border, diamond | Source pill for a direct reference, note and progress mark |
 | Condition branch | Warm ivory, fine gold border, bent arrow | Route effects, one skipped badge when applicable |
 | Ending | Burgundy and flag, or green and award for positive endings | Spoiler-safe title and compact actions |
@@ -49,7 +49,7 @@ Use the shared `CardKind` mapping for the chart, drawer pill and search result. 
 
 A choice with `returnsToReducedMenu` shows a replay icon and a first-detour return action linking to its parent. The continuation wire still applies after the detours are exhausted. The reduced menu is a separate instruction, so the stored option cannot also declare a `menuReturn` jump.
 
-Render only populated slots. A replay mark may replace the leading icon. Visited and met marks sit beside the title. Focus and planner path, critical or trap states are overlays. Show up to two event badges and a count for the rest. Use compact Note, Source and Jump actions. The `hasComment` flag reflects remaining content after child event attribution. The Note pill reads “注”, “Note” or “注” without a numeric suffix, including its accessible action label. A date exit uses its arrow instead of repeating its jump.
+Render only populated slots. A replay mark may replace the leading icon. Visited and met marks sit beside the title. Reserve `Check` for the visited state. Focus and planner path, critical or trap states are overlays. Show up to two event badges and a count for the rest. Use compact Note, Source and Jump actions. The `hasComment` flag reflects remaining content after child event attribution. The Note pill reads “注”, “Note” or “注” without a numeric suffix, including its accessible action label. A date exit uses its arrow instead of repeating its jump.
 
 `layout.ts` estimates heights for initial rendering. Supply plain badge labels and the badge kind so padding, borders, gap and icon are counted once. The browser lays out cards at their intrinsic height. The chart observes unscaled border boxes and routes edges using the measured heights after fonts, locale or state change. Keep `check-geometry.ts` aligned with these slots. `check:chart` checks overflow, excess height, ordering and routing in all 144 chapter, locale and viewport combinations.
 
@@ -64,7 +64,7 @@ once above the choices and missing destination requirements inline beside
 their links. Remove each requirement as progress satisfies it. The marker
 is derived from planner progress and does not add a node field.
 
-The SideSheet bar holds the title, localized Back and Forward buttons and Close. Disable unavailable directions. Guide records resolved section and node pairs, skips adjacent duplicates and truncates future entries on a new visit. Replaying an entry moves the cursor without appending it. Browser navigation remains available.
+The SideSheet header holds the title, localized Back and Forward buttons, and Close. Node details also provide an optional `locateAction` beside Close to center the current card in the visible chart without changing history. Disable unavailable directions. Guide records resolved section and node pairs, skips adjacent duplicates and truncates future entries on a new visit. Replaying an entry moves the cursor without appending it. Browser navigation remains available.
 
 The eyebrow contains only the type pill and chapter. Follow it with the masked title and applicable skipped, route, event and safe ending badges. Show full event names in drawers and compact labels on cards. Keep path-specific event marks with the path they describe. Place aside notes directly below the header before the relevant menu or context. Never emit an empty card, section, orphan heading or placeholder. Render footer actions only when available.
 

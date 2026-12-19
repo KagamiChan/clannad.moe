@@ -149,14 +149,26 @@ function canvasOrigin(element: HTMLElement) {
 // Allow even the first row and outer columns to reach the viewport center.
 // Compensate for the new gutters before starting the animated scroll.
 function setCameraGutters(element: HTMLElement, x: number, y: number) {
+  const content = element.firstElementChild as HTMLElement
   const padding = x || y ? `${y}px ${x}px 0px` : ''
-  if (element.style.padding === padding) return
+  if (content.style.padding === padding) return
   const before = canvasOrigin(element)
   const left = element.scrollLeft - before.x
   const top = element.scrollTop - before.y
-  element.style.padding = padding
+  content.style.padding = padding
   const after = canvasOrigin(element)
   element.scrollTo({ left: left + after.x, top: top + after.y, behavior: 'instant' })
+}
+
+// Wait until the view fits without the gutters. Removing them on pointer
+// down would clamp the scroll position before the user has moved.
+function releaseCameraGutters(element: HTMLElement) {
+  const content = element.firstElementChild as HTMLElement
+  if (!content.style.padding) return
+  const x = parseFloat(content.style.paddingLeft)
+  const y = parseFloat(content.style.paddingTop)
+  const right = element.scrollWidth - element.clientWidth - element.scrollLeft
+  if (element.scrollLeft >= x && right >= x && element.scrollTop >= y) setCameraGutters(element, 0, 0)
 }
 
 export function Chart({
@@ -376,6 +388,7 @@ export function Chart({
       const request = pendingFocus.current
       const node = request && layout.nodes[request.id]
       const anchor = zoomAnchor.current
+      if (!request?.locate) setCameraGutters(el, 0, 0)
       if (!anchor && !node) return
       const width = el.clientWidth
       const height = visibleHeight(el)
@@ -389,8 +402,6 @@ export function Chart({
           Math.max(0, width / 2 - edge - CANVAS_LEFT),
           Math.max(0, height / 2 - y * effectiveZoom - CANVAS_TOP),
         )
-      } else {
-        setCameraGutters(el, 0, 0)
       }
       const origin = canvasOrigin(el)
       const centered = x * effectiveZoom + origin.x - width / 2
@@ -424,6 +435,7 @@ export function Chart({
     const element = pane.current
     if (!element || !layout) return
     const update = () => {
+      if (!pendingFocus.current && !drag.current) releaseCameraGutters(element)
       setPaneWidth(element.clientWidth)
       const origin = canvasOrigin(element)
       const left = (element.scrollLeft - origin.x) / effectiveZoom
@@ -561,12 +573,14 @@ export function Chart({
             e.currentTarget.scrollTop = current.top + current.y - e.clientY
           }
         }}
-        onLostPointerCapture={() => {
+        onLostPointerCapture={event => {
+          if (drag.current) releaseCameraGutters(event.currentTarget)
           drag.current = null
         }}
       >
         <div
           style={{
+            boxSizing: 'content-box',
             width: layout.width * effectiveZoom + 56,
             marginInline: 'auto',
             overflow: 'clip',
@@ -575,7 +589,7 @@ export function Chart({
           }}
         >
           <div
-            className="canvas absolute top-[18px] left-[28px] origin-top-left"
+            className="canvas relative top-[18px] left-[28px] origin-top-left"
             style={{
               width: layout.width,
               height: layout.height,

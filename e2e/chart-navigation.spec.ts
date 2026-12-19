@@ -329,6 +329,27 @@ test('locate can center the first row and leftmost column', async ({ page, guide
   await assertCentered(page, 'nagisa_0490', true)
 })
 
+test('locate centers the rightmost column and releases extra scroll space after panning', async ({ page, guide }) => {
+  const id = 'nagisa_0820'
+  await guide.gotoChapter('zh', 'nagisa', id)
+  await assertCentered(page, id)
+  const pane = page.locator('.viewport')
+  const scrollWidth = () => pane.evaluate(el => el.scrollWidth)
+  const width = await scrollWidth()
+  await pane.evaluate(el => el.scrollTo(0, 0))
+  await guide.drawer.getByRole('button', { name: '在流程图中定位' }).click()
+  await assertCentered(page, id, true)
+  expect(await scrollWidth()).toBeGreaterThan(width)
+
+  const card = guide.chartCard(id)
+  const left = () => card.evaluate(el => el.getBoundingClientRect().left)
+  const centered = await left()
+  await card.hover()
+  await page.mouse.wheel(-400, 0)
+  await expect.poll(scrollWidth).toBe(width)
+  await expect.poll(left).toBeCloseTo(centered + 400, 0)
+})
+
 test('cards stay inside the rail and drawer bounds', async ({ page }) => {
   // Real viewport bounds include the navigation rail and the open detail drawer.
   for (const [chapter, width, height, ids] of [
