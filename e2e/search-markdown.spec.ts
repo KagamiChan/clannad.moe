@@ -212,7 +212,12 @@ test.describe(() => {
     const transition = reading.locator('a[href="/en/guide/kotomi#kotomi_0010"]')
     await transition.click()
     await expect(page).toHaveURL('/en/guide/kotomi#kotomi_0010')
-    await expect(page.locator('.chapter-reading #kotomi_0010 h2')).toBeVisible()
+    const target = reading.locator('#kotomi_0010:target')
+    await expect(target.locator('h2')).toBeVisible()
+    await expect(target.locator('a[data-chart]')).toHaveAttribute('href', '#kotomi_0010')
+    await page.goto('/en/guide/intro')
+    await page.goto('/en/guide/kotomi#kotomi_0010')
+    await expect(target).toBeVisible()
   })
 })
 

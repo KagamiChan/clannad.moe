@@ -12,14 +12,16 @@
 //   - cards keep a symmetric 16px canvas inset on both sides
 //
 // Exits non-zero with a bounded list of failures.
-import { buildOptionAttribution, hasRemainingCommentBody } from '../web/src/option-events.ts'
-import { crossing, segmentsOf } from './geometry.ts'
+import { buildOptionAttribution } from '../web/src/option-events.ts'
+import { auditGeometry } from './geometry.ts'
+import { generatePlanner } from './generate-planner.ts'
+import { cardSlots } from '../web/src/card-slots.ts'
 import { boundMenus } from '../web/src/menu-table.ts'
 import fs from 'node:fs'
 import path from 'node:path'
 import { computeLayout, contractHiddenNodes, isDrawnEdge, measureCardHeight } from '../web/src/layout.ts'
-import type { CardContent, LayoutResult, PlacedNode } from '../web/src/layout.ts'
-import type { GraphNode, Pt, Section } from '../web/src/types.ts'
+import type { CardContent, LayoutResult, PlacedNode, SlotBounds } from '../web/src/layout.ts'
+import type { GraphNode, Section } from '../web/src/types.ts'
 import { loadGuide } from './guide-loader.ts'
 import { liveChoiceNodes, localizeSection, routeTextResolver } from '../web/src/localize-guide.ts'
 
@@ -36,7 +38,8 @@ interface MenuOrder {
   choices: Array<{ nodeId: string; index: number }>
 }
 
-const { manifest, sections, menuTable, chunkValues, buildNodeIndex } = loadGuide()
+const guide = loadGuide()
+const { manifest, sections, menuTable, chunkValues, buildNodeIndex } = guide
 
 // Live menus: the canonical card array is emitted in Steam choice order. The
 // verifier independently checks the rendered x positions against that order.
@@ -77,27 +80,7 @@ function verifyMenuOrder(label: string, lang: string, layout: LayoutResult): voi
   }
 }
 
-function intersectSegment(a: Pt, b: Pt, card: PlacedNode): boolean {
-  const left = Math.min(a.x, b.x)
-  const right = Math.max(a.x, b.x)
-  const top = Math.min(a.y, b.y)
-  const bottom = Math.max(a.y, b.y)
-  const inset = 1.2
-  return (
-    left < card.x + card.width - inset &&
-    right > card.x + inset &&
-    top < card.y + card.height - inset &&
-    bottom > card.y + inset
-  )
-}
-
 const crossings: Record<string, number> = {}
-const crossingLimit = 22 // Across all sections, per locale.
-const forbiddenCrossings = [
-  ['apr20_0160--apr20_0180', 'apr20_0170--apr20_0240'],
-  ['apr20_0450--apr20_0800', 'apr20_0440--apr20_0460'],
-  ['apr20_0450--apr20_0800', 'apr20_0440--apr20_0470'],
-]
 
 function verify(
   label: string,
@@ -111,6 +94,7 @@ function verify(
   if (placed.length !== nodeIds.size) fail(label, lang, 'nodes', `expected ${nodeIds.size}, placed ${placed.length}`)
   for (const id of nodeIds) if (!layout.nodes[id]) fail(label, lang, 'nodes', `missing card ${id}`)
 
+  const measured = []
   for (const [id, card] of Object.entries(layout.nodes)) {
     const finiteKeys = ['x', 'y', 'width', 'height'] as const
     for (const key of finiteKeys) {
@@ -121,25 +105,17 @@ function verify(
     if (card.y + card.height > layout.height + 0.5) fail(label, lang, 'bounds', `${id} exceeds canvas height`)
     const node = section.nodes.find((entry) => entry.id === id)
     if (!node) continue
-    const expected = measureCardHeight(contentOf(node), { width: card.width })
+    const slots: SlotBounds[] = []
+    const expected = measureCardHeight(contentOf(node), { width: card.width, slots })
+    measured.push({ ...card, slots })
     if (Math.abs(expected - card.height) > 0.01)
       fail(label, lang, 'height', `${id} height ${card.height} != measured ${expected}`)
   }
 
   const cards = Object.values(layout.nodes)
-  for (let i = 0; i < cards.length; i += 1) {
-    for (let j = i + 1; j < cards.length; j += 1) {
-      const a = cards[i]
-      const b = cards[j]
-      if (
-        a.x < b.x + b.width - 0.5 &&
-        a.x + a.width > b.x + 0.5 &&
-        a.y < b.y + b.height - 0.5 &&
-        a.y + a.height > b.y + 0.5
-      )
-        fail(label, lang, 'card-overlap', `${a.id} overlaps ${b.id}`)
-    }
-  }
+  const audit = auditGeometry(section.sectionId, measured, layout.edges)
+  crossings[lang] = (crossings[lang] ?? 0) + audit.crossings
+  for (const issue of audit.issues) fail(label, lang, issue.kind, issue.detail)
 
   const drawn = section.edges.filter(isDrawnEdge)
   const routedFlow = layout.edges.filter((edge) => edge.kind === 'flow')
@@ -153,37 +129,7 @@ function verify(
       fail(label, lang, 'edges', `missing route ${edge.id}`)
       continue
     }
-    const from = layout.nodes[edge.from]
-    const to = layout.nodes[edge.to]
-    const start = route.points[0]
-    const end = route.points[route.points.length - 1]
-    if (!route.points.length || !start || !end) {
-      fail(label, lang, 'edge-shape', `${route.id} has no points`)
-      continue
-    }
-    for (let index = 1; index < route.points.length; index += 1) {
-      const a = route.points[index - 1]
-      const b = route.points[index]
-      if (Math.abs(a.x - b.x) > 0.01 && Math.abs(a.y - b.y) > 0.01)
-        fail(label, lang, 'edge-shape', `${route.id} has a diagonal segment`)
-      for (const card of cards) {
-        if (card.id === route.from || card.id === route.to) continue
-        if (intersectSegment(a, b, card))
-          fail(label, lang, 'edge-through-card', `${route.id} segment ${index} crosses ${card.id}`)
-      }
-    }
-    if (
-      Math.abs(start.y - (from.y + from.height)) > 0.01 ||
-      start.x < from.x + 1.5 ||
-      start.x > from.x + from.width - 1.5
-    )
-      fail(label, lang, 'endpoint', `${route.id} does not start on ${route.from} bottom edge`)
-    if (
-      Math.abs(end.y - to.y) > 0.01 ||
-      end.x < to.x + 1.5 ||
-      end.x > to.x + to.width - 1.5
-    )
-      fail(label, lang, 'endpoint', `${route.id} does not end on ${route.to} top edge`)
+    if (route.from !== edge.from || route.to !== edge.to) fail(label, lang, 'endpoint', edge.id)
   }
 
   verifyMenuOrder(label, lang, layout)
@@ -229,35 +175,6 @@ function verify(
     }
   }
 
-  const segments = segmentsOf(layout)
-  for (let i = 0; i < segments.length; i += 1) {
-    for (let j = i + 1; j < segments.length; j += 1) {
-      const a = segments[i]
-      const b = segments[j]
-      if (a.edge === b.edge) continue
-      if (a.orient !== b.orient) {
-        const kind = crossing(a, b)
-        if (kind) {
-          crossings[lang] = (crossings[lang] ?? 0) + 1
-          if (kind === 'port-crossing' || forbiddenCrossings.some(pair => pair.includes(a.edge) && pair.includes(b.edge))) {
-            fail(label, lang, kind, `${a.edge} crosses ${b.edge}`)
-          }
-        }
-        continue
-      }
-      if (Math.abs(a.fixed - b.fixed) > 0.6) continue
-      const overlap = Math.min(a.hi, b.hi) - Math.max(a.lo, b.lo)
-      if (overlap <= 1) continue
-      if (a.orient === 'v' && (a.from === b.from || a.to === b.to)) continue
-      fail(
-        label,
-        lang,
-        'false-merge',
-        `edges ${a.edge} and ${b.edge} overlap on ${a.orient === 'v' ? 'x' : 'y'}=${a.fixed.toFixed(1)} for ${overlap.toFixed(1)}px`,
-      )
-    }
-  }
-
   // Symmetric 16px canvas inset: cards and displaced rails share the same
   // margin, so the canvas can be centred without per-section padding tweaks.
   let minX = Infinity
@@ -288,33 +205,27 @@ const targetKeys = new Map(manifest.routes.flatMap(route =>
     ? 'route.' + route.id + '.label' : 'section.' + sectionId + '.title'] as const),
 ))
 
-function cardContent(section: Section, values: Record<string, string>): (node: GraphNode) => CardContent {
+function cardContent(section: Section, values: Record<string, string>, hints: boolean): (node: GraphNode) => CardContent {
   const attribution = buildOptionAttribution(section)
   const targetTitle = (id: string) => values[targetKeys.get(id)!] ?? id
   const sourceLabel = (id: string) => values.ui_condition_source_short +
     (id === section.sectionId ? '' : ' · ' + targetTitle(id))
-  return node => {
-    const badges: CardContent['badges'] = []
-    if (node.skipBadge) badges.push({ kind: 'untrigger', label: values[node.skipBadge] })
-    for (const { effect, label } of node.routeBadges) badges.push({ kind: effect, label: label || values['ui_' + effect] })
-    const events = attribution.eventMarksByNode.get(node.id) ?? []
-    for (const mark of events.slice(0, 2)) badges.push({ kind: 'event', label: values['event.' + mark + '.label'].split(' / ')[0] })
-    if (events.length > 2) badges.push({ kind: 'count', label: values.ui_event_count.replace('{count}', String(events.length - 2)) })
-    const note = hasRemainingCommentBody(node, attribution.pathGroupsByParent.get(node.id) ?? [])
-    return {
-      hasIcon: true, title: node.text, badges,
-      actions: [
-        ...(note ? [values.ui_note_short] : []),
-        ...(node.returnsToReducedMenu ? [values.ui_reduced_return] : []),
-        ...(node.conditionRef ? [sourceLabel(node.conditionRef.sectionId)] : []),
-        ...(node.dateRole === 'exit' ? [] : node.jumps.map(({ kind, target }) =>
-          kind === 'menuReturn' ? values.ui_chapter_return
-            : kind === 'retry' ? section.nodes.find(n => n.id === target.nodeId)!.text : targetTitle(target.sectionId))),
-      ],
-    }
-  }
+  return node => cardSlots(section, node, attribution, {
+    title: node.text,
+    save: hints && saveMenus.has(node.id),
+    ui: key => values[key],
+    badge: (_, label) => label,
+    event: mark => values['event.' + mark + '.label'] ?? mark,
+    count: count => values.ui_event_count.replace('{count}', String(count)),
+    source: ref => sourceLabel(ref.sectionId),
+    jump: ({ kind, target }) => kind === 'menuReturn' ? values.ui_chapter_return
+      : kind === 'retry' ? section.nodes.find(n => n.id === target.nodeId)!.text : targetTitle(target.sectionId),
+  })
 }
 
+const { savePoints } = generatePlanner(guide)
+const saveMenus = new Set(savePoints.map(point => point.menu))
+const saveSections = new Set(savePoints.map(point => point.section))
 const ids = [...sections.keys()]
 const timings: number[] = []
 for (const lang of LANGS) {
@@ -326,24 +237,21 @@ for (const lang of LANGS) {
     const neutral = sections.get(sectionId)!
     const values = chunkValues(lang, 'sections/' + sectionId)
     const section = localizeSection(neutral, values, context)
-    const contentOf = cardContent(section, { ...core, ...messages })
-    const label = sectionId + ' [' + lang + ']'
-    const started = performance.now()
-    let layout
-    try {
-      layout = computeLayout(section, { contentOf })
-    } catch (error) {
-      fail(sectionId, lang, 'crash', String(error))
-      continue
+    for (const hints of saveSections.has(sectionId) || process.env.SAVE_HINTS === '1' ? [false, true] : [false]) {
+      const mode = hints ? lang + '+save' : lang
+      const contentOf = cardContent(section, { ...core, ...messages }, hints)
+      const label = sectionId + ' [' + mode + ']'
+      const started = performance.now()
+      let layout
+      try {
+        layout = computeLayout(section, { contentOf })
+      } catch (error) {
+        fail(sectionId, mode, 'crash', String(error))
+        continue
+      }
+      timings.push(performance.now() - started)
+      verify(label, mode, contractHiddenNodes(section), layout, contentOf)
     }
-    timings.push(performance.now() - started)
-    verify(label, lang, contractHiddenNodes(section), layout, contentOf)
-  }
-}
-
-for (const lang of LANGS) {
-  if (crossings[lang] > crossingLimit) {
-    fail('all', lang, 'crossing-count', `${crossings[lang]} crossings exceed ${crossingLimit}`)
   }
 }
 
@@ -352,6 +260,7 @@ const pct = (q: number): number => times[Math.min(times.length - 1, Math.floor(t
 const summary = {
   crossings,
   sections: ids.length,
+  saveSections: saveSections.size,
   languages: LANGS,
   runs: timings.length,
   problems: problems.length,

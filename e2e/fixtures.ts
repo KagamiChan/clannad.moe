@@ -40,6 +40,7 @@ export const test = base.extend<Fixtures>({
       const errors: string[] = []
       context.on('weberror', error => errors.push(error.error().message))
       context.on('console', message => {
+        if (message.type() === 'warning' && /hydrat/i.test(message.text())) errors.push(message.text())
         if (message.type() === 'error' && !expectedConsoleError?.test(message.text())) errors.push(message.text())
       })
       context.on('request', request => {

@@ -10,13 +10,13 @@ import type { PathOverlay } from './planner-types'
 import type { GraphNode, Pt, Section } from './types'
 import { coreValue, m, type Lang } from './i18n'
 import { FlowchartNodeCard } from './flowchart-node-card'
-import { type OptionAttribution, hasRemainingCommentBody } from './option-events'
+import type { OptionAttribution } from './option-events'
+import { cardSlots } from './card-slots'
 import {
   CARD_W,
   fitCardWidth,
   computeLayout,
   roundedPath,
-  type CardContent,
   type PlacedNode,
 } from './layout'
 
@@ -86,7 +86,7 @@ function keyboardTarget({ nodes, paths }: ChartLayout, ids: string[], id: string
       best = candidate
     }
   }
-  return best ?? ids[ids.indexOf(id) + step]
+  return best
 }
 
 const CANVAS_LEFT = 28
@@ -247,45 +247,22 @@ export function Chart({
     for (const card of cards) observer.observe(card, { box: 'border-box' })
     return () => observer.disconnect()
   }, [data])
-  const nodeEvents = attribution.eventMarksByNode
   const kindById = useMemo(() => displayKinds(data), [data])
 
-  const contentOf = useCallback(
-    (node: GraphNode): CardContent => {
-      const badges: CardContent['badges'] = []
-      if (node.skipBadge) badges.push({ kind: 'untrigger', label: m[node.skipBadge]({}, { locale: lang }) })
-      for (const badge of node.routeBadges) {
-        const fallback = { enter: m.ui_enter, exit: m.ui_exit, untrigger: m.ui_untrigger }[badge.effect]
-        badges.push({ kind: badge.effect, label: badgeLabel(badge.key, badge.label || fallback({}, { locale: lang })) })
-      }
-      const events = nodeEvents.get(node.id) ?? []
-      for (const mark of events.slice(0, 2)) {
-        badges.push({ kind: 'event', label: coreValue(lang, 'event.' + mark + '.label', mark).split(' / ')[0] })
-      }
-      if (events.length > 2) badges.push({ kind: 'count', label: m.ui_event_count({ count: events.length - 2 }, { locale: lang }) })
-      const isDateExit = node.kind === 'date' && node.dateRole === 'exit'
-      const showComment = hasRemainingCommentBody(
-        node,
-        attribution.pathGroupsByParent.get(node.id) ?? [],
-      )
-      const actions = [
-        ...(activeSavePointForMenu(savePoints, node.id) ? [m.ui_save_pill({}, { locale: lang })] : []),
-        ...(showComment && node.comment
-          ? [m.ui_note_short({}, { locale: lang })]
-          : []),
-        ...(node.conditionRef && conditionRefLabel ? [conditionRefLabel(node.conditionRef)] : []),
-        ...(node.returnsToReducedMenu ? [m.ui_reduced_return({}, { locale: lang })] : []),
-        ...(isDateExit ? [] : (node.jumps ?? []).map((jump) => jumpLabel(jump))),
-      ]
-      return {
-        hasIcon: true,
-        title: textOf(node),
-        badges,
-        actions,
-      }
-    },
-    [lang, textOf, badgeLabel, jumpLabel, conditionRefLabel, nodeEvents, attribution, savePoints],
-  )
+  const sourceLabel = onConditionRef && conditionRefLabel
+  const contentOf = useMemo(() => {
+    const slots = new Map(data.nodes.map(node => [node.id, cardSlots(data, node, attribution, {
+      title: textOf(node),
+      save: Boolean(activeSavePointForMenu(savePoints, node.id)),
+      ui: key => m[key]({}, { locale: lang }),
+      badge: badgeLabel,
+      event: mark => coreValue(lang, 'event.' + mark + '.label', mark),
+      count: count => m.ui_event_count({ count }, { locale: lang }),
+      source: sourceLabel,
+      jump: jumpLabel,
+    })]))
+    return (node: GraphNode) => slots.get(node.id)!
+  }, [data, lang, textOf, badgeLabel, jumpLabel, sourceLabel, attribution, savePoints])
 
   const wide = useMediaQuery('(min-width: 960px)')
   const mobile = useMediaQuery('(max-width: 760px)')
@@ -360,7 +337,7 @@ export function Chart({
 
   const visibleHeight = useCallback((element: HTMLElement) => {
     if (!bottomSheet) return element.clientHeight
-    return Math.max(0, bottomSheet.getBoundingClientRect().top - element.getBoundingClientRect().top)
+    return Math.max(0, window.innerHeight - bottomSheet.offsetHeight - element.getBoundingClientRect().top)
   }, [bottomSheet])
 
   function anchorZoom(next: number) {
@@ -608,53 +585,25 @@ export function Chart({
               const isDateExit = node.kind === 'date' && node.dateRole === 'exit'
               const isVisited = visited.includes(node.id)
               const isMet = met.includes(node.id)
-              const showComment = hasRemainingCommentBody(
-                node,
-                attribution.pathGroupsByParent.get(node.id) ?? [],
-              )
               return (
                 <FlowchartNodeCard
-                  savePoint={Boolean(activeSavePointForMenu(savePoints, node.id))}
+                  slots={contentOf(node)}
                   key={node.id}
                   tabIndex={node.id === activeNodeId ? 0 : -1}
-                  title={textOf(node)}
                   kind={point.kind}
                   lang={lang}
                   dateExit={isDateExit}
                   replay={node.returnsToReducedMenu || node.jumps.some(jump => jump.kind === 'menuReturn')}
-                  skipBadge={node.skipBadge}
                   visited={isVisited}
                   met={isMet}
                   focusSeq={focusSeq + locateSeq}
                   focused={focus === node.id}
                   planner={point.kind === 'option' && overlay?.critical.has(node.id) ? 'critical'
                     : overlay?.nodes.has(node.id) ? 'path' : overlay?.traps.has(node.id) ? 'trap' : undefined}
-                  badges={node.routeBadges.map((badge) => ({
-                    ...badge,
-                    label: badgeLabel(badge.key, badge.label),
-                  }))}
-                  events={nodeEvents.get(node.id)}
-                  hasComment={showComment}
-                  sourceLink={
-                    node.conditionRef && onConditionRef && conditionRefLabel
-                      ? {
-                          label: conditionRefLabel(node.conditionRef),
-                          onJump: () => onConditionRef(node.conditionRef!),
-                        }
-                      : undefined
-                  }
-                  jumps={[
-                    ...node.jumps.map(jump => ({ label: jumpLabel(jump), onJump: () => onJump(jump) })),
-                    ...(node.returnsToReducedMenu ? [{
-                      label: m.ui_reduced_return({}, { locale: lang }),
-                      onJump: () => onJump({
-                        kind: 'menuReturn', internal: true,
-                        target: { sectionId: data.sectionId, nodeId: data.edges.find(e => e.to === node.id)!.from },
-                      }),
-                    }] : []),
-                  ]}
                   onPrimary={primary}
-                  onComment={showComment && node.comment ? () => onSelect(node) : undefined}
+                  onJump={onJump}
+                  onConditionRef={onConditionRef}
+                  onComment={() => onSelect(node)}
                   onMouseEnter={() => setHovered(node.id)}
                   onMouseLeave={() => setHovered((cur) => (cur === node.id ? '' : cur))}
                   style={{

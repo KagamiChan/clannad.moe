@@ -8,7 +8,7 @@ import { useAsyncResource } from './use-async-resource'
 import type { ChapterContent, ChapterGroup, ChapterPart } from './chapter-types'
 import { BookText, X } from 'lucide-react'
 import { m, type Lang } from './i18n'
-import { Link, useLocation } from '@tanstack/react-router'
+import { Link, useHydrated, useLocation } from '@tanstack/react-router'
 import { sectionLink } from './manifest'
 import { siteOrigin } from './public-pages'
 
@@ -43,9 +43,10 @@ export function ChapterReading({ chapter: initial, lang, sectionId, spoilerShiel
   onToggle: (open: boolean) => void
   onJump: (section: string, nodeId: string) => void
 }) {
+  const hydrated = useHydrated()
   const details = useRef<HTMLDetailsElement>(null)
-  // A fragment can expand the disclosure before hydration or during same-page
-  // navigation. Reconcile it before the queued native toggle opens reading mode.
+  // A native fragment can expand the server-rendered disclosure before hydration.
+  // Reconcile it before the queued toggle opens reading mode.
   const hash = useLocation({ select: location => location.hash })
   useLayoutEffect(() => {
     if (details.current) details.current.open = open
@@ -161,9 +162,10 @@ export function ChapterReading({ chapter: initial, lang, sectionId, spoilerShiel
               {spoilerShield && <small className={badgeVariants({ variant: 'gold', className: 'ml-1 whitespace-normal' })}> {m.ui_markdown_spoilers({}, { locale: lang })}</small>}
             </a>
           </p>
+          {/* Keep the text searchable while the chart owns fragment navigation. */}
           <ol className="mt-4 list-none">
             {chapter.nodes.map(node => (
-              <li key={node.id} id={node.id} tabIndex={-1} className="scroll-mt-14 pb-3">
+              <li key={node.id} id={!hydrated || open ? node.id : undefined} tabIndex={-1} className="scroll-mt-14 pb-3">
                 <Separator className="mb-3" />
                 <p className="mb-1"><Badge variant="sky">{node.kind}</Badge></p>
                 <h2 className="inline font-semibold text-[var(--accent-sky-deep)]">

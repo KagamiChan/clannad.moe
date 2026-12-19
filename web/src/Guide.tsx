@@ -97,7 +97,7 @@ export function Guide({
   const navigate = useNavigate()
   const hydrated = useHydrated()
   const router = useRouter()
-  const { __TSR_index: locationIndex, guideSelect, guideCursor } = useLocation({ select: location => location.state })
+  const { __TSR_index: locationIndex, __TSR_key: locationKey, guideSelect, guideCursor } = useLocation({ select: location => location.state })
 
   const [zoom, setZoomAtom] = useAtom(zoomAtom)
   const value = useAtomValue(progressAtom)
@@ -146,7 +146,7 @@ export function Guide({
   }, [companionTab, target, companion])
 
   // Repeating a jump to the current card does not change the URL.
-  const [focusSeq, setFocusSeq] = useState(0)
+  const [repeat, setRepeat] = useState<{ seq: number; key?: string; mode?: 'jump' | 'select' }>({ seq: 0 })
   const [locateSeq, setLocateSeq] = useState(0)
 
   const sectionId = data?.sectionId ?? pendingSectionId ?? 'intro'
@@ -209,20 +209,31 @@ export function Guide({
     [setMobileBarOpen, setPanel],
   )
 
-  // Native fragment navigation can also open the reading disclosure containing the target.
-  const hash = useRouterState({ select: state => state.status === 'idle' ? state.location.hash : '' })
-  useEffect(() => {
-    if (!data || !hash || hash === 'main') return
-    switchPanel(null)
+  const jumpToNode = useCallback((section: string, id: string, mode: 'jump' | 'select' = 'jump', replace = false) => {
     setSuppressedStep(null)
+    switchPanel(null)
+    if (section === 'guide') {
+      setPanel('help')
+      return
+    }
+    if (section === sectionId && id === focus) {
+      setRepeat(previous => ({ seq: previous.seq + 1, key: locationKey, mode }))
+      if (!replace) return
+    }
     void navigate({
-      ...sectionLink(data.sectionId, lang),
-      search: { node: hash },
+      ...sectionLink(section, lang),
+      search: { node: id || undefined },
       hash: '',
-      replace: true,
+      replace,
+      state: { guideSelect: mode === 'select' },
       resetScroll: false,
     })
-  }, [data, hash, lang, navigate, switchPanel])
+  }, [focus, lang, locationKey, navigate, sectionId, setPanel, setSuppressedStep, switchPanel])
+
+  const hash = useRouterState({ select: state => state.status === 'idle' ? state.location.hash : '' })
+  useEffect(() => {
+    if (data && hash && hash !== 'main') jumpToNode(data.sectionId, hash, 'jump', true)
+  }, [data, hash, jumpToNode])
 
   useEffect(() => router.history.subscribe(({ action, location }) => {
     if (action.type === 'REPLACE') return
@@ -289,25 +300,6 @@ export function Guide({
     [data, lang],
   )
 
-  function jumpToNode(section: string, id: string, mode: 'jump' | 'select' = 'jump') {
-    setSuppressedStep(null)
-    switchPanel(null)
-    if (section === 'guide') {
-      setPanel('help')
-      return
-    }
-    if (section === sectionId && id === focus) {
-      setFocusSeq(seq => seq + 1)
-      return
-    }
-    void navigate({
-      ...sectionLink(section, lang),
-      search: { node: id || undefined },
-      state: { guideSelect: mode === 'select' },
-      resetScroll: false,
-    })
-  }
-
   function jumpToStep(section: string, id: string) {
     void navigate({
       ...sectionLink(section, lang),
@@ -324,6 +316,7 @@ export function Guide({
 
   const close = useCallback(() => {
     if (panel) {
+      if (panel === 'reading') document.querySelector<HTMLElement>('.chapter-reading summary')?.focus({ preventScroll: true })
       switchPanel(null)
     } else if (focus) {
       setSuppressedStep(null)
@@ -476,10 +469,10 @@ export function Guide({
         <GuideChartContext.Provider value={data && attribution ? {
           data, attribution, savePoints,
           focus,
-          focusSeq,
+          focusSeq: repeat.seq,
           locateSeq,
           bottomSheet,
-          mode: guideSelect ? 'select' : 'jump',
+          mode: repeat.mode && repeat.key === locationKey ? repeat.mode : guideSelect ? 'select' : 'jump',
           zoom,
           onZoomChange: setZoom,
           onSelect: node => jumpToNode(sectionId, node.id, 'select'),

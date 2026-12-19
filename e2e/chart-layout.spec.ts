@@ -1,3 +1,4 @@
+import { auditGeometry } from '../scripts/geometry.ts'
 import type { Page } from '@playwright/test'
 import { readFileSync } from 'node:fs'
 import manifest from '../data/manifest.json' with { type: 'json' }
@@ -22,29 +23,69 @@ const viewports: Array<{ name: string; width: number; height: number; touch: boo
   { name: 'mobile', width: 390, height: 844, touch: true },
 ]
 
+// With hints enabled every navigation also loads the planner and save-point data.
+const batchSize = saveHints ? 6 : 12
+
 for (const { name, width, height, touch } of viewports) {
   test.describe(name, () => {
     test.use({ viewport: { width, height }, hasTouch: touch, isMobile: touch, deviceScaleFactor: 1 })
     for (const lang of ['zh', 'en', 'ja']) {
-      test(lang + ' chapter layouts', async ({ guide, page }) => {
-        test.slow()
-        if (saveHints) await page.addInitScript(() => localStorage.setItem('clannad:saveHints', 'true'))
-        for (const section of sections) {
-          await test.step(section, async () => {
-            await guide.gotoChapter(lang, section)
-            await expect(page.locator('.chart-shell[data-engine="custom"] .node').first()).toBeAttached()
-            if (saveHints) await expect(page.locator('.nav [data-save-count]').first()).toBeAttached()
-            await page.evaluate(async () => {
-              await document.fonts.ready
-              await new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve())))
-            })
-            await expect.poll(() => inspectChart(page, !touch)).toEqual([])
-            if (!touch && !saveHints) await checkSkipBadges(guide, lang)
-          })
-        }
-      })
+      for (let start = 0; start < sections.length; start += batchSize) {
+        const batch = sections.slice(start, start + batchSize)
+        const range = `${start + 1}–${start + batch.length}`
+        test(`${lang} chapter layouts ${range}`, async ({ guide }) => {
+          test.slow()
+          await inspectChapters(guide, lang, batch, saveHints, !touch)
+        })
+        if (saveHints) continue
+        test(`${lang} save-point chapter layouts ${range}`, async ({ guide, page }) => {
+          test.slow()
+          await guide.gotoChapter(lang, 'intro')
+          await guide.toggleSaveHints()
+          const markers = page.locator('.nav a:has([data-save-count])')
+          await expect(markers.first()).toBeAttached()
+          const marked = await markers.evaluateAll(links => links.map(link => (link as HTMLAnchorElement).pathname.split('/guide/')[1]))
+          await inspectChapters(guide, lang, batch.filter(id => marked.includes(id)), true, !touch)
+        })
+      }
     }
   })
+}
+
+async function inspectChapters(guide: GuidePage, lang: string, chapters: string[], hints: boolean, desktop: boolean) {
+  const { page } = guide
+  if (hints) await page.addInitScript(() => localStorage.setItem('clannad:saveHints', 'true'))
+  for (const section of chapters) {
+    await test.step(section + (hints ? ' + save hints' : ''), async () => {
+      await guide.gotoChapter(lang, section)
+      await expect(page.locator('.chart-shell[data-engine="custom"] .node').first()).toBeAttached()
+      if (hints) {
+        await expect(page.locator('.nav [data-save-count]').first()).toBeAttached()
+        const count = await page.locator('.nav [aria-current=page] [data-save-count]').first()
+          .evaluateAll(markers => Number(markers[0]?.getAttribute('data-save-count') ?? 0))
+        await expect(page.locator('.node-actions .save-point-pill')).toHaveCount(count)
+      }
+      await page.evaluate(async () => {
+        await document.fonts.ready
+        await new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve())))
+      })
+      await guide.openChapterReading()
+      await expect(guide.reading.locator('li[id]').first()).toBeAttached()
+      await expect.poll(() => inspectChart(page, desktop, section)).toEqual([])
+      if (desktop && !hints) await checkSkipBadges(guide, lang)
+    })
+  }
+
+  await page.keyboard.press('Escape')
+  await expect(guide.reading).toHaveJSProperty('open', false)
+  // Hit-test the opening card in each viewport and locale at its rendered coordinates.
+  const entry = page.locator('.node:has(.node-main[tabindex="0"])')
+  // Mobile frames the opening fork, which can leave the chapter entry above the viewport.
+  await entry.scrollIntoViewIfNeeded()
+  const box = (await entry.locator('.node-main').boundingBox())!
+  await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2)
+  await expect(entry).toHaveClass(/focused/)
+  await expect(guide.drawer).toBeVisible()
 }
 
 // Reading headings are checked against the stored graph and Markdown by
@@ -62,11 +103,29 @@ async function checkSkipBadges(guide: GuidePage, lang: string) {
   expect(actual.sort()).toEqual(expected.sort())
 }
 
-function inspectChart(page: Page, desktop: boolean) {
-  return page.evaluate(
+async function inspectChart(page: Page, desktop: boolean, section: string) {
+  const { cards, edges, issues } = await page.evaluate(
     ({ menuOrders, desktop }) => {
       const canvas = document.querySelector('.canvas')
       if (!canvas) throw new Error('Missing chart canvas')
+      const origin = canvas.getBoundingClientRect()
+      const scale = origin.width / (canvas as HTMLElement).offsetWidth
+      function geometry(element: HTMLElement) {
+        const rect = element.getBoundingClientRect()
+        const slots = [...element.querySelectorAll('.node-badges > *, .node-actions > *')].map(slot => {
+          const box = slot.getBoundingClientRect()
+          return {
+            kind: slot.parentElement!.classList.contains('node-badges') ? 'badge' as const : 'pill' as const,
+            x: (box.left - rect.left) / scale, y: (box.top - rect.top) / scale,
+            width: box.width / scale, height: box.height / scale,
+          }
+        })
+        return {
+          top: rect.top, bottom: rect.bottom, left: rect.left, right: rect.right,
+          x: (rect.left - origin.left) / scale, y: (rect.top - origin.top) / scale,
+          width: rect.width / scale, height: rect.height / scale, slots,
+        }
+      }
       function excessHeight(card: HTMLElement) {
         const style = getComputedStyle(card)
         const main = card.querySelector<HTMLElement>('.node-main')!
@@ -80,14 +139,7 @@ function inspectChart(page: Page, desktop: boolean) {
       const cards = [...document.querySelectorAll<HTMLElement>('.node')].map(element => ({
         id: element.getAttribute('data-node') || '',
         kind: element.dataset.cardKind,
-        top: element.getBoundingClientRect().top,
-        bottom: element.getBoundingClientRect().bottom,
-        left: element.getBoundingClientRect().left,
-        right: element.getBoundingClientRect().right,
-        x: element.offsetLeft,
-        y: element.offsetTop,
-        w: element.offsetWidth,
-        h: element.offsetHeight,
+        ...geometry(element),
         excess: excessHeight(element),
         events: element.querySelectorAll('.node-event').length,
         summary: !!element.querySelector('.event-count'),
@@ -143,15 +195,15 @@ function inspectChart(page: Page, desktop: boolean) {
       }
       for (const card of cards) {
         if (
-          ![card.x, card.y, card.w, card.h, card.left, card.right, card.top, card.bottom, card.excess, card.layer, card.component].every(
+          ![card.x, card.y, card.width, card.height, card.left, card.right, card.top, card.bottom, card.excess, card.layer, card.component].every(
             Number.isFinite,
           ) ||
-          card.w <= 0 ||
-          card.h <= 0
+          card.width <= 0 ||
+          card.height <= 0
         )
           issues.push({ kind: 'invalid-bounds', detail: card.id })
-        if (card.events > 2 || (card.summary && (card.events !== 2 || card.h >= 260)))
-          issues.push({ kind: 'dense-events', detail: card.id + ' height ' + card.h })
+        if (card.events > 2 || (card.summary && (card.events !== 2 || card.height >= 260)))
+          issues.push({ kind: 'dense-events', detail: card.id + ' height ' + card.height })
 
         // offsetHeight rounds each of the two child boxes to CSS pixels.
         if (card.excess > 2) issues.push({ kind: 'card-bloat', detail: card.id + ' excess ' + card.excess + 'px' })
@@ -167,11 +219,6 @@ function inspectChart(page: Page, desktop: boolean) {
           })
       }
 
-      for (const edge of edges) {
-        if (edge.points.length < 2 || edge.points.some(({ x, y }) => !Number.isFinite(x) || !Number.isFinite(y))) {
-          issues.push({ kind: 'invalid-edge', detail: edge.id })
-        }
-      }
       const ids = new Set(cards.map(card => card.id))
       for (const { parentId, expected } of menuOrders) {
         if (!ids.has(parentId)) continue
@@ -185,8 +232,10 @@ function inspectChart(page: Page, desktop: boolean) {
           issues.push({ kind: 'reading-order', detail: parentId })
       }
 
-      return issues
+      return { issues, cards, edges }
     },
     { menuOrders, desktop },
   )
+  // The chart routes from offsetHeight, rounded to the nearest CSS pixel.
+  return [...issues, ...auditGeometry(section, cards, edges, 0.51).issues]
 }

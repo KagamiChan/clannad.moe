@@ -578,9 +578,17 @@
     overflow: hidden;
   }
 }
-/* Reserve space above the canvas so the hint never covers a focused card. */
+/* Keep the hint out of the viewport flow when focus changes during a click. */
 .chart-shell:has(.viewport:focus-visible, .viewport :focus-visible) > .chart-keyboard-hint {
-  @apply not-sr-only mx-2 my-1 shrink-0 self-center rounded-2xl border px-3 py-1 text-center text-xs shadow-xs;
+  @apply not-sr-only rounded-2xl border px-3 text-center text-xs leading-[14px];
+  position: absolute;
+  pointer-events: none;
+  z-index: 2;
+  top: 1px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: max-content;
+  max-width: calc(100% - 16px);
   border-color: var(--border-soft);
   background: var(--bg-surface);
   color: var(--ink-secondary);

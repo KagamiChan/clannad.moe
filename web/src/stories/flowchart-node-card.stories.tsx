@@ -1,9 +1,9 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { maskedBadgeLabel } from '../ending-meta'
 import { FlowchartNodeCard, type FlowchartNodeCardProps } from '../flowchart-node-card'
-import { m } from '../i18n'
+import { m, coreValue } from '../i18n'
 import { jumpTargetTitle } from '../manifest'
-import { hasRemainingCommentBody } from '../option-events'
+import { cardSlots } from '../card-slots'
 import { displayKinds } from '../presentation'
 import { loadExamples, type Example } from './node-example-loader'
 import { cardStoryExamples } from './node-examples'
@@ -11,7 +11,7 @@ import { storyLocale } from './story-locale'
 
 export default { title: 'Guide/FlowchartNodeCard' } satisfies Meta
 
-type State = Pick<FlowchartNodeCardProps, 'savePoint' | 'visited' | 'met' | 'planner' | 'focused'>
+type State = Pick<FlowchartNodeCardProps, 'visited' | 'met' | 'planner' | 'focused'> & { savePoint?: boolean }
 const states: State[] = [
   {}, { visited: true }, { met: true }, { met: true, visited: true },
   { planner: 'path' }, { planner: 'critical' }, { planner: 'trap' }, { focused: true },
@@ -20,31 +20,26 @@ const states: State[] = [
 function SampleCard({ example, state }: { example: Example; state: State }) {
   const { node, data, lang, attribution, nodeIndex } = example
   const locale = { locale: lang }
-  const source = node.conditionRef
   const onJump = () => {}
+  const slots = cardSlots(data, node, attribution, {
+    title: node.text, save: Boolean(state.savePoint),
+    ui: key => m[key]({}, locale),
+    badge: (key, label) => maskedBadgeLabel(key, true, m.ui_spoiler_hidden_character({}, locale), data.sectionId) ?? label,
+    event: mark => coreValue(lang, 'event.' + mark + '.label', mark),
+    count: count => m.ui_event_count({ count }, locale),
+    source: source => m.ui_condition_source_short({}, locale) +
+      (source.sectionId === data.sectionId ? '' : ' · ' + jumpTargetTitle(source.sectionId, lang)),
+    jump: ({ kind, target }) => kind === 'menuReturn' ? m.ui_chapter_return({}, locale)
+      : kind === 'retry' ? nodeIndex.get(target.nodeId)!.text : jumpTargetTitle(target.sectionId, lang),
+  })
   return (
     <div className="grid gap-4 rounded-xl border border-border bg-[var(--bg-canvas)] p-4">
       <code className="text-xs text-muted-foreground">{node.id} {Object.values(state).length > 0 &&
         Object.entries(state).map(([key, value]) => value === true ? key : value).join(' + ')}</code>
       <FlowchartNodeCard {...state} style={{ position: 'relative' }} lang={lang} onPrimary={onJump}
-        title={node.text} kind={displayKinds(data).get(node.id)!}
+        slots={slots} kind={displayKinds(data).get(node.id)!}
         dateExit={node.dateRole === 'exit'} replay={node.returnsToReducedMenu || node.jumps.some(j => j.kind === 'menuReturn')}
-        badges={node.routeBadges.map(badge => ({
-          ...badge, label: maskedBadgeLabel(badge.key, true, m.ui_spoiler_hidden_character({}, locale), data.sectionId) ?? badge.label,
-        }))} skipBadge={node.skipBadge}
-        events={attribution.eventMarksByNode.get(node.id)}
-        hasComment={hasRemainingCommentBody(node, attribution.pathGroupsByParent.get(node.id) ?? [])}
-        onComment={onJump}
-        sourceLink={source && {
-          label: m.ui_condition_source_short({}, locale) +
-            (source.sectionId === data.sectionId ? '' : ' · ' + jumpTargetTitle(source.sectionId, lang)),
-          onJump,
-        }}
-        jumps={[...(node.returnsToReducedMenu ? [{ label: m.ui_reduced_return({}, locale), onJump }] : []), ...node.jumps.map(({ kind, target }) => ({
-          label: kind === 'menuReturn' ? m.ui_chapter_return({}, locale)
-            : kind === 'retry' ? nodeIndex.get(target.nodeId)!.text : jumpTargetTitle(target.sectionId, lang),
-          onJump,
-        }))]} />
+        onComment={onJump} onJump={onJump} onConditionRef={onJump} />
     </div>
   )
 }

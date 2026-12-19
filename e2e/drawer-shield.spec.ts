@@ -215,17 +215,16 @@ test('Spoiler Shield masks and reveals chart, reading, drawer, search and progre
   await expect(badgeCard).toBeVisible()
   await expect(guide.drawer).toBeVisible()
   await expect(guide.shield).toHaveAttribute('aria-pressed', 'true')
-  for (const area of [badgeCard, guide.drawer, guide.reading]) {
+  for (const area of [badgeCard, guide.drawer]) {
     for (const code of ['A', 'B']) expect((await area.textContent())?.includes('Character ' + code)).toBeTruthy()
   }
-  const shielded = page.locator('.node, .drawer, .chapter-reading')
+  const shielded = page.locator('.node, .drawer')
   expect((await shielded.allTextContents()).join(' ')).not.toMatch(/Ushio|汐/)
   await expect(shielded.locator('[title*="Ushio"]')).toHaveCount(0)
   const birth = page.locator('[data-node="after_story_1610"] .node-main strong')
   await expect(birth).toHaveText('Late Arc', { useInnerText: true })
   expect((await shielded.allTextContents()).join(' ')).not.toMatch(/Birth arc/)
   const branchLink = page.locator('.chapter-reading #after_story_1720 a[href$="#after_story_1750"]')
-  await expect(branchLink).toHaveText('Late Branch')
   await guide.closeDrawer()
   const field = page.getByRole('combobox', { name: 'Search the guide' })
   const options = search.options
@@ -234,8 +233,15 @@ test('Spoiler Shield masks and reveals chart, reading, drawer, search and progre
     await expect(guide.shield).toHaveAttribute('aria-pressed', String(!revealed))
     const title = revealed ? 'Birth arc' : 'Late Arc'
     await expect(birth).toHaveText(title)
+    await guide.openChapterReading()
     await expect(guide.reading.locator('#after_story_1610 h2')).toHaveText(title)
     await expect(branchLink).toHaveText(revealed ? 'Ushio' : 'Late Branch')
+    if (!revealed) {
+      for (const code of ['A', 'B']) await expect(guide.reading).toContainText('Character ' + code)
+      await expect(guide.reading).not.toContainText(/Ushio|汐|Birth arc/)
+      await expect(guide.reading.locator('[title*="Ushio"]')).toHaveCount(0)
+    }
+    await page.keyboard.press('Escape')
     await expect(badgeCard).toContainText(revealed ? 'Ushio' : 'Character B')
     await guide.openNode('after_story_0640')
     const ending = revealed ? 'Ushio Ending' : 'Hidden Ending'
@@ -268,7 +274,9 @@ test('Spoiler Shield masks and reveals chart, reading, drawer, search and progre
   await expect(orbList).not.toContainText('Fuko’s Light Orb')
 
   await guide.gotoChapter('en', 'fuuko', 'fuuko_0120')
-  for (const area of [guide.chartCard('fuuko_0120'), guide.drawer, guide.reading.locator('#fuuko_0120')]) {
+  const readingCard = guide.reading.locator('#fuuko_0120')
+  for (const area of [guide.chartCard('fuuko_0120'), guide.drawer, readingCard]) {
+    if (area === readingCard) await guide.openChapterReading()
     await expect(area).toContainText('Fuko')
     await expect(area).not.toContainText('Character C')
   }
