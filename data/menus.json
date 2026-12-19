@@ -163,7 +163,8 @@
           "serial": "00014860",
           "index": 1
         }
-      ]
+      ],
+      "promptId": "menu.0416:462.prompt"
     },
     "0416:49": {
       "scene": "seen0416.ss",
@@ -519,7 +520,8 @@
           "serial": "00037720",
           "index": 1
         }
-      ]
+      ],
+      "promptId": "menu.0421:59.prompt"
     },
     "0422:141": {
       "scene": "seen0422.ss",
@@ -1120,7 +1122,8 @@
           "serial": "04000030",
           "index": 1
         }
-      ]
+      ],
+      "promptId": "menu.1001:8.prompt"
     },
     "1002:18": {
       "scene": "seen1002.ss",
@@ -1149,7 +1152,8 @@
           "serial": "04000390",
           "index": 1
         }
-      ]
+      ],
+      "promptId": "menu.1002:7.prompt"
     },
     "1003:69": {
       "scene": "seen1003.ss",
@@ -3480,7 +3484,8 @@
           "serial": "18042350",
           "index": 1
         }
-      ]
+      ],
+      "promptId": "menu.6423:386.prompt"
     },
     "6423:924": {
       "scene": "seen6423.ss",
@@ -3911,7 +3916,8 @@
               "line": 3683,
               "textId": "menu.6430:4376.variant.akio.choice.18098930.text"
             }
-          ]
+          ],
+          "promptId": "menu.6430:4376.variant.akio.prompt"
         },
         {
           "id": "kyou",
@@ -5003,7 +5009,8 @@
           "serial": "11000910",
           "index": 1
         }
-      ]
+      ],
+      "promptId": "menu.7600:235.prompt"
     },
     "7600:3293": {
       "scene": "seen7600.ss",

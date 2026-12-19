@@ -40,7 +40,7 @@ import { buildOptionAttribution } from './option-events'
 import { cachedLoad, loadNodeIndex, loadSteamMenus, type SteamMenus } from './data'
 import { getSteamAchievement, presentAchievement } from './steam-achievements'
 import { jumpTargetTitle, routeOfSection, sectionLink } from './manifest'
-import { isSpoilerMaskedBadge, maskNodeTitle } from './ending-meta'
+import { maskedBadgeLabel, maskNodeTitle } from './ending-meta'
 import { activeOfflineWorker } from './offline-client'
 import { GuideCompanion } from './companion-tabs'
 import { countOrbs } from './save'
@@ -276,9 +276,7 @@ export function Guide({
 
   const badgeLabel = useCallback(
     (key: string, text: string) =>
-      isSpoilerMaskedBadge(key, spoilerShield)
-        ? m.ui_spoiler_hidden_character({}, { locale: lang })
-        : text,
+      maskedBadgeLabel(key, spoilerShield, m.ui_spoiler_hidden_character({}, { locale: lang })) ?? text,
     [spoilerShield, lang],
   )
 

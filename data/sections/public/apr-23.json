@@ -1040,7 +1040,8 @@
                   "nodeId": "apr19_0310"
                 }
               }
-            ]
+            ],
+            "contextChoice": "apr19_0310"
           },
           {
             "kind": "picked",

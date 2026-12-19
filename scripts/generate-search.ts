@@ -1,4 +1,4 @@
-import { getEndingMeta, isSpoilerMaskedBadge, maskNodeTitle } from '../web/src/ending-meta.ts'
+import { getEndingMeta, maskedBadgeLabel, maskNodeTitle } from '../web/src/ending-meta.ts'
 import { displayKinds, presentChapter } from '../web/src/presentation.ts'
 import type { SourcedDoc } from '../web/src/search-match.ts'
 import { readFileSync } from 'node:fs'
@@ -235,6 +235,7 @@ function addMenuFields(doc: SearchDoc, menu: SteamMenu, direct: boolean) {
       addField(doc, direct ? 'choice' : 'reference', choice.text, source + '/' + variant.id)
     }
     addField(doc, 'note', variant.partner)
+    addField(doc, 'note', variant.prompt)
   }
   addField(doc, 'note', menu.prompt)
   addField(doc, 'note', menu.note)
@@ -484,7 +485,7 @@ export function generateSearchIndexes(): Record<SearchLocale, SearchIndex> {
     for (const doc of docs.values()) {
       for (const field of doc.fields ?? []) {
         const source = field.source
-        if (source?.startsWith('badge.') && isSpoilerMaskedBadge(source.slice(6), true)) field.shieldedText = hiddenBadge
+        if (source?.startsWith('badge.')) field.shieldedText = maskedBadgeLabel(source.slice(6), true, hiddenBadge)
         if (source?.includes('/') && !source.includes('@')) {
           const masked = maskNodeTitle(source.split('/').at(-1)!, field.text, locale, true)
           if (masked !== field.text) field.shieldedText = masked

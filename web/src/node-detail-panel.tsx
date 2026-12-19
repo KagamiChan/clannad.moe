@@ -15,7 +15,7 @@ import { CardKindPill, EventBadge, RouteEffectBadge } from './flowchart-node-car
 import { ChoiceHint, CommentBody, ConditionRules, OptionEventSection } from './comment-body'
 import { GameMenu, outcomeKind } from './game-menu'
 import { deduplicateVisibleMenus } from './localize-guide'
-import { getEndingMeta, isSpoilerMaskedBadge, maskNodeTitle } from './ending-meta'
+import { getEndingMeta, maskedBadgeLabel, maskNodeTitle } from './ending-meta'
 import { m, type Lang } from './i18n'
 import { jumpTargetTitle } from './manifest'
 import { showAdditionalSkipBadge, type GraphNode, type Section } from './types'
@@ -65,7 +65,7 @@ function NodeDetailHeader({ attribution, chapterHeading, node: n, lang, spoilerS
           {showAdditionalSkipBadge(n) && <RouteEffectBadge lang={lang} effect="skipped" />}
           {n.routeBadges.map((badge, index) => (
             <RouteEffectBadge key={index} lang={lang} effect={badge.effect}
-              label={isSpoilerMaskedBadge(badge.key, spoilerShield) ? m.ui_spoiler_hidden_character({}, locale) : badge.label} />
+              label={maskedBadgeLabel(badge.key, spoilerShield, m.ui_spoiler_hidden_character({}, locale)) ?? badge.label} />
           ))}
           {events.map(mark => <EventBadge full key={mark} lang={lang} mark={mark} />)}
           {ending?.safeTag && <Badge variant="gold" className="whitespace-normal">{ending.safeTag}</Badge>}

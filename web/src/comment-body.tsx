@@ -1,8 +1,9 @@
 import { Link } from '@tanstack/react-router'
 import { cn } from '@/lib/utils'
+import { qualifyCommentLinks } from './comment-template'
 import { maskNodeTitle } from './ending-meta'
 import { EventBadge } from './flowchart-node-card'
-import { m, type Lang } from './i18n'
+import { m, sectionTitle, type Lang } from './i18n'
 import { manifest, routeEntry, sectionLink } from './manifest'
 import type { GraphNode } from './types'
 
@@ -115,7 +116,11 @@ export function ConditionRules({ rules, lang, spoilerShield }: {
               {rule.date}
             </b>
           )}
-          <CommentSegments segments={rule.segments} lang={lang} spoilerShield={spoilerShield} />
+          <CommentSegments
+            segments={rule.kind === 'checklist' ? qualifyCommentLinks(rule.segments, id => sectionTitle(lang, id)) : rule.segments}
+            lang={lang}
+            spoilerShield={spoilerShield}
+          />
         </li>
       ))}
     </ol>

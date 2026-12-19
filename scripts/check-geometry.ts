@@ -313,6 +313,7 @@ function cardContent(section: Section, values: Record<string, string>): (node: G
       hasIcon: true, title: node.text, badges,
       actions: [
         ...(note ? [values.ui_note_short] : []),
+        ...(node.returnsToReducedMenu ? [values.ui_reduced_return] : []),
         ...(node.conditionRef ? [sourceLabel(node.conditionRef.sectionId)] : []),
         ...(node.dateRole === 'exit' ? [] : node.jumps.map(({ kind, target }) =>
           kind === 'menuReturn' ? values.ui_chapter_return

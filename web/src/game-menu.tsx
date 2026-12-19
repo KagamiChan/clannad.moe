@@ -134,6 +134,7 @@ export function GameMenu({
               {menu.variants.filter(variant => !variant.active).map((variant) => (
                 <li key={variant.id}>
                   <strong>{variant.partner}</strong>
+                  {variant.prompt && <blockquote className="my-1">{variant.prompt}</blockquote>}
                   <ol className="mt-[0.15rem] mb-[0.45rem] pl-[1.1rem]">
                     {[...variant.choices]
                       .sort((a, b) => a.index - b.index)

@@ -239,6 +239,7 @@ export function Chart({
           ? [m.ui_note_short({}, { locale: lang })]
           : []),
         ...(node.conditionRef && conditionRefLabel ? [conditionRefLabel(node.conditionRef)] : []),
+        ...(node.returnsToReducedMenu ? [m.ui_reduced_return({}, { locale: lang })] : []),
         ...(isDateExit ? [] : (node.jumps ?? []).map((jump) => jumpLabel(jump))),
       ]
       return {
@@ -573,7 +574,7 @@ export function Chart({
                   kind={point.kind}
                   lang={lang}
                   dateExit={isDateExit}
-                  replay={node.jumps.some(jump => jump.kind === 'menuReturn')}
+                  replay={node.returnsToReducedMenu || node.jumps.some(jump => jump.kind === 'menuReturn')}
                   includesSkipped={showAdditionalSkipBadge(node)}
                   visited={isVisited}
                   met={isMet}
@@ -595,10 +596,16 @@ export function Chart({
                         }
                       : undefined
                   }
-                  jumps={(node.jumps ?? []).map((jump) => ({
-                    label: jumpLabel(jump),
-                    onJump: () => onJump(jump),
-                  }))}
+                  jumps={[
+                    ...node.jumps.map(jump => ({ label: jumpLabel(jump), onJump: () => onJump(jump) })),
+                    ...(node.returnsToReducedMenu ? [{
+                      label: m.ui_reduced_return({}, { locale: lang }),
+                      onJump: () => onJump({
+                        kind: 'menuReturn', internal: true,
+                        target: { sectionId: data.sectionId, nodeId: data.edges.find(e => e.to === node.id)!.from },
+                      }),
+                    }] : []),
+                  ]}
                   onPrimary={primary}
                   onComment={showComment && node.comment ? () => onSelect(node) : undefined}
                   onMouseEnter={() => setHovered(node.id)}

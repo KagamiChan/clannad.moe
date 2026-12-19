@@ -1,4 +1,5 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
+import { maskedBadgeLabel } from '../ending-meta'
 import { FlowchartNodeCard, type FlowchartNodeCardProps } from '../flowchart-node-card'
 import { m } from '../i18n'
 import { jumpTargetTitle } from '../manifest'
@@ -28,8 +29,10 @@ function SampleCard({ example, state }: { example: Example; state: State }) {
         Object.entries(state).map(([key, value]) => value === true ? key : value).join(' + ')}</code>
       <FlowchartNodeCard {...state} style={{ position: 'relative' }} lang={lang} onPrimary={onJump}
         title={node.text} kind={displayKinds(data).get(node.id)!}
-        dateExit={node.dateRole === 'exit'} replay={node.jumps.some(j => j.kind === 'menuReturn')}
-        badges={node.routeBadges} includesSkipped={showAdditionalSkipBadge(node)}
+        dateExit={node.dateRole === 'exit'} replay={node.returnsToReducedMenu || node.jumps.some(j => j.kind === 'menuReturn')}
+        badges={node.routeBadges.map(badge => ({
+          ...badge, label: maskedBadgeLabel(badge.key, true, m.ui_spoiler_hidden_character({}, locale)) ?? badge.label,
+        }))} includesSkipped={showAdditionalSkipBadge(node)}
         events={attribution.eventMarksByNode.get(node.id)}
         hasComment={hasRemainingCommentBody(node, attribution.pathGroupsByParent.get(node.id) ?? [])}
         onComment={onJump}
@@ -38,11 +41,11 @@ function SampleCard({ example, state }: { example: Example; state: State }) {
             (source.sectionId === data.sectionId ? '' : ' · ' + jumpTargetTitle(source.sectionId, lang)),
           onJump,
         }}
-        jumps={node.jumps.map(({ kind, target }) => ({
+        jumps={[...(node.returnsToReducedMenu ? [{ label: m.ui_reduced_return({}, locale), onJump }] : []), ...node.jumps.map(({ kind, target }) => ({
           label: kind === 'menuReturn' ? m.ui_chapter_return({}, locale)
             : kind === 'retry' ? nodeIndex.get(target.nodeId)!.text : jumpTargetTitle(target.sectionId, lang),
           onJump,
-        }))} />
+        }))]} />
     </div>
   )
 }

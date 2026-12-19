@@ -6,6 +6,7 @@ type PhysicalMenu = {
   variants?: {
     id: string
     partnerId: string
+    promptId?: string
     active: boolean
     choices: { serial: string; index: number; line?: number | null; textId: string }[]
   }[]

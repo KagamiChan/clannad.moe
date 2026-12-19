@@ -589,7 +589,9 @@
           "key": "kappei"
         }
       ],
-      "asideNoteIds": []
+      "asideNoteIds": [
+        "aside.kappeiGoodEnding"
+      ]
     },
     {
       "id": "apr20_0180",
@@ -619,7 +621,9 @@
           "key": "kappei"
         }
       ],
-      "asideNoteIds": []
+      "asideNoteIds": [
+        "aside.kappeiGoodEnding"
+      ]
     },
     {
       "id": "apr20_0200",
@@ -695,7 +699,9 @@
           "key": "kappei"
         }
       ],
-      "asideNoteIds": []
+      "asideNoteIds": [
+        "aside.kappeiGoodEnding"
+      ]
     },
     {
       "id": "apr20_0800",

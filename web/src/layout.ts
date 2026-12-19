@@ -243,6 +243,7 @@ export function defaultCardContent(node: GraphNode): CardContent {
     badges: node.routeBadges.map(({ effect, label }) => ({ kind: effect, label: label || effect })),
     actions: [
       ...(node.comment ? ['注'] : []),
+      ...(node.returnsToReducedMenu ? ['Return after first detour'] : []),
       ...(isDateExit ? [] : (node.jumps ?? []).map((jump) => jump.target.sectionId)),
     ],
   }

@@ -20,6 +20,7 @@ export type SteamChoice = {
 export type SteamMenuVariant = {
   id: string
   partner: string
+  prompt?: string
   active: boolean
   choices: {
     serial?: string | null
@@ -62,7 +63,7 @@ export function deduplicateVisibleMenus(menus: SteamMenu[]): SteamMenu[] {
         choice.outcome?.kind ?? '', choice.outcome?.text ?? '',
       ]),
       (menu.variants ?? []).map(variant => [
-        Boolean(variant.active), variant.partner,
+        Boolean(variant.active), variant.partner, variant.prompt ?? '',
         [...variant.choices].sort(byIndex).map(choice => [choice.index, choice.text, choice.nodeId ?? '']),
       ]),
     ])
@@ -222,6 +223,7 @@ function localizeMenu(
       ? menu.variants.map((variant) => ({
           id: variant.id,
           partner: text(values, variant.partnerId),
+          prompt: variant.promptId ? text(values, variant.promptId) : undefined,
           active: variant.active,
           choices: variant.choices.map((choice) => ({
             serial: choice.serial,

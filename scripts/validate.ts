@@ -984,6 +984,10 @@ if (localePresent) {
     if (menu.variantNoteId) menuKeys.add(menu.variantNoteId)
     for (const variant of menu.variants || []) {
       menuKeys.add(variant.partnerId)
+      if (variant.promptId) {
+        check(variant.promptId === `menu.${menu.scriptMenuId}.variant.${variant.id}.prompt`, 'invalid variant prompt id')
+        menuKeys.add(variant.promptId)
+      }
       for (const choice of variant.choices) {
         menuKeys.add(choice.textId)
         for (const lang of LANGS) menuTextKeys[lang].add(choice.textId)

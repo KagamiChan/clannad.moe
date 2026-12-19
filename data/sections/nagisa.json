@@ -2605,7 +2605,9 @@
         "line": 0
       },
       "routeBadges": [],
-      "asideNoteIds": []
+      "asideNoteIds": [
+        "aside.lastShot"
+      ]
     },
     {
       "id": "nagisa_1640",
@@ -4531,13 +4533,7 @@
         "box": 0,
         "line": 0
       },
-      "routeBadges": [
-        {
-          "side": "right",
-          "effect": "untrigger",
-          "key": "leave"
-        }
-      ],
+      "routeBadges": [],
       "asideNoteIds": [],
       "choiceRef": {
         "sectionId": "public/apr-18",

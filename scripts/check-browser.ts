@@ -1378,6 +1378,8 @@ try {
     if (locale !== 'zh') await setLang(locale)
     const index = nodeIndex(locale)
     const labels = targets.map(id => index[id].text)
+    const markdown = await exportNode(url, '/' + locale + '/guide-markdown/public/apr-17', 'apr17_0450')
+    assert.ok(markdown.replace(/\[([^\]]+)\]\(https:[^)]+\)/g, '$1').includes(labels.join(' → ')))
     assert.deepEqual(await links.allInnerTexts(), labels)
     assert.deepEqual(await links.evaluateAll(anchors =>
       anchors.map(a => new URL((a as HTMLAnchorElement).href).searchParams.get('node'))), targets)
@@ -1660,6 +1662,13 @@ try {
     assert.deepEqual(targets, ['nagisa_0300', 'nagisa_0950', 'nagisa_0980', 'nagisa_1100'])
   }
 
+  for (const id of ['gunfight_0200', 'gunfight_0210']) {
+    await page.goto(url + '/en/guide/gunfight?node=' + id)
+    await page.locator('.lang select:enabled').waitFor({ state: 'attached' })
+    await page.locator('[data-node=' + id + '] .node-jump').click()
+    await page.locator('[data-node=gunfight_0180].focused').waitFor()
+  }
+
   // Exercise the same surface contract on all six node types.
   for (const [chapter, id, kind] of [
     ['misae', 'misae_0020', 'choice-menu'],
@@ -1712,6 +1721,11 @@ try {
     if (id === 'kotomi_0650') {
       const rows = panel.locator('[data-condition-basis] li')
       assert.equal(await rows.count(), 8)
+      for (const day of ['15', '16']) {
+        const links = rows.first().locator('a[href*="apr-' + day + '"]')
+        assert.equal(await links.count(), 2)
+        assert.ok((await links.allTextContents()).every(label => label.includes(day)))
+      }
       assert.match(await rows.last().innerText(), /七项各.*总计须/)
     }
     if (id === 'misae_0060' || id === 'misae_0040') {
@@ -2064,6 +2078,7 @@ try {
     assert.equal(await drawn.locator('.menu-choice .menu-actions button').count(), 0)
     const variantLines = await list.evaluateAll(entries => entries.map(entry => [
       entry.querySelector('strong')?.textContent ?? '',
+      entry.querySelector('blockquote')?.textContent ?? '',
       ...[...entry.querySelectorAll('ol > li')].map(choice => choice.textContent ?? ''),
     ]))
     const markdown = await exportNode(url, '/' + prefix + '/guide-markdown/nagisa', 'nagisa_1630')
@@ -2072,8 +2087,10 @@ try {
     assertWordingInOrder(markdown, ['#nagisa_1640)', '#nagisa_1650)'])
     const plainMarkdown = markdown.replace(/\[([^\]]+)\]\(https:[^)]+\)/g, '$1')
     let offset = 0
-    for (const [partner, first, second] of variantLines) {
-      const block = '- ' + partner + '\n  1. ' + first + '\n  2. ' + second
+    assert.equal(variantLines.filter(([, prompt]) => prompt).length, 1)
+    for (const [partner, prompt, first, second] of variantLines) {
+      const lead = prompt ? '\n  ' + prompt + '\n' : ''
+      const block = '- ' + partner + lead + '\n  1. ' + first + '\n  2. ' + second
       const index = plainMarkdown.indexOf(block, offset)
       assert.ok(index >= 0, prefix + ' variant stays grouped beneath ' + partner)
       offset = index + block.length
@@ -2618,7 +2635,7 @@ try {
   await page.locator('.drawer').waitFor()
   assert.equal(await page.locator('.spoiler-btn').getAttribute('aria-pressed'), 'true')
   for (const area of [badgeCard, page.locator('.drawer'), page.locator('.chapter-reading')]) {
-    assert.match(await area.textContent() ?? '', /Name hidden for spoilers/)
+    for (const code of ['A', 'B']) assert.ok((await area.textContent())?.includes('Character ' + code))
   }
   const shielded = page.locator('.node, .drawer, .chapter-reading')
   assert.doesNotMatch((await shielded.allTextContents()).join(' '), /Ushio|汐/)
@@ -2702,8 +2719,8 @@ try {
   await probe.getByLabel('Sort results').selectOption('story')
   await field.fill('Ushio')
   await options.first().waitFor({ state: 'detached' })
-  await field.fill('Name hidden for spoilers')
-  await options.locator('.result-snippet').filter({ hasText: 'Name hidden for spoilers' }).first().waitFor()
+  await field.fill('Character B')
+  await options.locator('.result-snippet').filter({ hasText: 'Character B' }).first().waitFor()
   assert.doesNotMatch((await options.allTextContents()).join(' '), /Ushio|汐/)
   for (const query of ['AFTERSTORY', 'Fūko', 'Ryo', 'Master']) {
     await field.fill(query)
