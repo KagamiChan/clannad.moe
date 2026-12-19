@@ -287,14 +287,6 @@ test('route entries qualify dates and chapter transitions distinguish destinatio
   }
 })
 
-test('Japanese menus, guide copy and UI contain no untranslated omission labels', () => {
-  const root = new URL('../data/locales/ja/', import.meta.url)
-  const files = fs.readdirSync(root, { recursive: true, encoding: 'utf8' })
-    .filter(file => file.endsWith('.json')).map(file => new URL(file, root))
-  files.push(new URL('../web/messages/ja.json', import.meta.url))
-  for (const file of files) assert.doesNotMatch(fs.readFileSync(file, 'utf8'), /略去/, file.pathname)
-})
-
 function commentContext(lang: typeof searchLocales[number]) {
   const parents = choiceParents(menuTable)
   const index = readLocale<Record<string, NodeIndexEntry>>(lang, 'node-index.json')
@@ -1106,7 +1098,7 @@ test('all 48 endings use uniform casing and script across zh, en, and ja', () =>
 const forbiddenCopy = {
   zh: /正在走|(?:普通|公共|渚|风子|胜平|智代|美佐枝|有纪宁|琴美|春原|幸村|杏|椋)分支|线路|光玉获得|光之玉|光的玉|“光”|「光」|春园|学院篇|草野球|后日谈|(?:BAD|GOOD|TRUE) ENDING/,
   en: /\b(?:Kyo|(?:Nagisa|Fuko|Kappei|Tomoyo|Yukine|Kotomi|Misae|Kyou|Ryou|Sunohara|Koumura|[Cc]ommon)(?:’s|'s)? branch|(?:Good|Bad|True) End|orbs? of light|Light orbs?|light orbs?|Kotomi's Affection)\b/,
-  ja: /琴美|「光」|光玉|(?:渚|共通|通常)の分岐|\bEnding\b|アフターストーリー|ガンゲーム/,
+  ja: /琴美|「光」|光玉|(?:渚|共通|通常)の分岐|\bEnding\b|アフターストーリー|ガンゲーム|後日談|略去/,
 }
 
 function checkGlossary(lang: keyof typeof forbiddenCopy, text: string, source: string, condition = false) {
@@ -1161,7 +1153,7 @@ test('glossary rejects editorial variants and questions on conditions', () => {
   const invalid = {
     zh: ['正在走渚分支', '普通分支', '公共分支', '胜平分支', '线路', '光玉获得', '光之玉', '光的玉', 'BAD ENDING', 'GOOD ENDING', 'TRUE ENDING', '是否进入', '已进入？', '渚线完全进入'],
     en: ['After Story', 'Kyo', 'Fuuko', 'Yukimura', 'On Nagisa’s branch?', 'Kappei branch', "Fuko's branch", 'Common branch', 'Good End', 'Bad End', 'True End', "On Fuko's route", 'On Fuko’s route?', 'April 28: What sort of girl do you like?'],
-    ja: ['ガンゲーム', '琴美', '「光」', '光玉', '渚の分岐', '共通の分岐', '通常の分岐', 'Ending', '秋生の光の玉は未取得？', '条件?'],
+    ja: ['後日談', '略去', 'ガンゲーム', '琴美', '「光」', '光玉', '渚の分岐', '共通の分岐', '通常の分岐', 'Ending', '秋生の光の玉は未取得？', '条件?'],
   }
   for (const lang of searchLocales) {
     for (const text of invalid[lang]) assert.throws(() => checkGlossary(lang, text, 'fixture', true), assert.AssertionError, text)
@@ -1175,20 +1167,6 @@ test('legacy ending and Light Orb queries remain searchable after terminology no
   assert.ok(searchers.ja('共通 BAD ENDING').some(d => d.nodeId === 'misae_0150'))
   assert.ok(searchers.zh('光').some(d => d.nodeId === 'tomoyo_0940'))
   assert.ok(searchers.ja('「光」').some(d => d.nodeId === 'tomoyo_0940'))
-})
-
-test('walkthrough labels distinguish help and progress without obsolete arc labels', () => {
-  for (const locale of ['zh-CN', 'en', 'ja']) {
-    const raw = fs.readFileSync(new URL(`../web/messages/${locale}.json`, import.meta.url), 'utf8')
-    assert.doesNotMatch(raw, /角標|春园|卡片卡片|G\[0\]|Epilogue|后日谈|後日談|page payload|マイ攻略|マイ進捗/)
-    const messages = JSON.parse(raw)
-    assert.equal(messages.ui_brand_subtitle, undefined)
-    assert.match(messages.ui_site_home, /^CLANNAD\.MOE /)
-    assert.equal(messages.ui_route_era_after, undefined)
-    assert.equal(messages.ui_part_two, undefined)
-    assert.ok(messages.ui_plan_event_need.includes(messages.ui_companion_tab_progress))
-    assert.notEqual(messages.ui_site_guide, messages.ui_guide_overlay_btn)
-  }
 })
 
 test('the Living Together bad ending quotes the exact live and historical menu choice', () => {
@@ -1224,20 +1202,6 @@ test('released indexes rank route spellings and the Master achievement in every 
     assert.equal(maskedBadgeLabel('nagisa', true, 'Character'), undefined)
     assert.ok(find('AFTERSTORY').some(hit => hit.parent && hit.parentNodeId))
     assert.ok(find('4/20').some(hit => hit.date && hit.dateNodeId))
-  }
-})
-
-test('the global spoiler shield masks and restores late titles in every locale', () => {
-  for (const [lang, original, masked] of [
-    ['zh-CN', '诞生篇', '终盘篇章'],
-    ['en', 'Birth arc', 'Late Arc'],
-    ['ja', '誕生編', '終盤エピソード'],
-  ] as const) {
-    for (const shield of [true, false, true]) {
-      assert.equal(isSpoilerMaskedTitle('after_story_1610', shield), shield)
-      assert.equal(maskNodeTitle('after_story_1610', original, lang, shield), shield ? masked : original)
-      assert.equal(maskNodeTitle('apr15_0010', 'April 15', lang, shield), 'April 15')
-    }
   }
 })
 

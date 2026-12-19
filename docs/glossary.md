@@ -16,7 +16,7 @@ When quoting a Steam choice or its single-line prompt, preserve the exact wordin
 | 幻想世界 | Illusionary World | 幻想世界 |
 | 禁断路线 | Forbidden Route | 禁断ルート |
 
-Name the game arcs directly on cards and in prose. Always capitalize AFTER STORY. Avoid `After Story`, `后日谈` and `アフターストーリー` for the game arc.
+Name the game arcs directly on cards and in prose. Always capitalize AFTER STORY. Avoid `After Story`, `后日谈`, `後日談` and `アフターストーリー` for the game arc.
 
 ## 3. Routes and local branches
 
@@ -168,9 +168,9 @@ Use verb-first Chinese for route state and transitions. Avoid `是否`, `正在�
 
 ## 9. Automated enforcement
 
-`pnpm test` runs the glossary checks in `scripts/regressions.test.ts`. They scan locale values, UI messages, localized MDX, ending tags and notes, and spoiler-masked titles. Steam menus are excluded. A separate search regression compares the generated card labels with each node index.
+`pnpm test` runs the glossary checks in `scripts/regressions.test.ts`. They scan locale values, UI messages, localized MDX, ending tags and notes, and spoiler-masked titles. Steam menus are excluded from this scan. `formal/Clannad/Locale.lean` checks menu outcomes against seven reviewed variants. A separate search regression compares the generated card labels with each node index.
 
 - Chinese checks reject `正在走`, route names followed by `分支` (ordinary, common, 渚, 风子, 胜平, 智代, 美佐枝, 有纪宁, 琴美, 春原, 幸村, 杏 or 椋), `线路`, `光玉获得`, the orb variants above, quoted `光`, `春园`, `学院篇`, `草野球`, `后日谈` and uppercase ending classes. Conditions also reject `是否`, `线进入` and `线完全进入` at the end of a label.
 - English checks reject the three misspellings, character or common branches (including possessives), short ending classes, `Kotomi's Affection`, `sandlot baseball`, `orb of light` and incorrectly capitalized Light Orbs. Route possessives and condition titles reject straight apostrophes.
-- Japanese checks reject `琴美`, `「光」`, `光玉`, `渚の分岐`, `共通の分岐`, `通常の分岐`, `Ending`, `ガンゲーム` and `アフターストーリー`.
+- Japanese checks reject `琴美`, `「光」`, `光玉`, `渚の分岐`, `共通の分岐`, `通常の分岐`, `Ending`, `ガンゲーム`, `後日談`, `略去` and `アフターストーリー`.
 - All three reject mixed-case `After Story` outside the published title and TBS credit, standalone uppercase `TRUE` and `GOOD` in prose and trailing question marks on conditions. Negative fixtures exercise the prohibited forms.
