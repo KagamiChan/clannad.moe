@@ -161,22 +161,22 @@ test.describe(() => {
 })
 
 test('skipped choice history', async ({ page, guide, companion }) => {
-  await guide.gotoChapter('en', 'public/apr-18', 'apr18_0790')
+  await guide.gotoChapter('en', 'public/apr-18', 'apr18_0810')
   await expect(page.locator('.node-main').first()).toBeVisible()
   await companion.open()
   const panel = companion.panel
   await companion.pickTarget('kotomi_0950')
   await panel.locator('[data-plan-from-card]').click()
-  const lunch = panel.locator('[data-plan-history=apr18_0520]')
+  const lunch = panel.locator('[data-plan-history=apr18_0550]')
   await expect(lunch.locator('option[value=skip]')).toHaveText('Didn’t encounter this choice', { useInnerText: true })
   await expect(panel.locator('[data-plan-history=apr15_0290] option[value=skip]')).toHaveCount(0)
   await lunch.selectOption('skip')
-  expect(await page.evaluate(() => JSON.parse(localStorage.getItem('clannad:plannerHistory')!).current.apr18_0520)).toBe(null)
+  expect(await page.evaluate(() => JSON.parse(localStorage.getItem('clannad:plannerHistory')!).current.apr18_0550)).toBe(null)
   for (const [key, value] of Object.entries({
-    apr15_0290: 'apr15_0310',
+    apr15_0290: 'apr15_0300',
+    apr17_0540: 'apr17_0550',
     apr18_0670: 'apr18_0680',
-    apr16_0410: 'apr16_0430',
-    apr18_0550: 'skip',
+    apr16_0410: 'skip',
     apr18_0460: 'apr18_0470',
     apr17_0260: 'apr17_0270',
   }))

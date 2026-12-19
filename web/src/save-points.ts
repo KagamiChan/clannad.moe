@@ -1,7 +1,7 @@
 import type { ChoiceStep, Plan, RunHistory, createPathPlanner } from './path-planner.ts'
 import type { PersistentGate, PlannerGraph, PlannerData, SavePoint } from './planner-types.ts'
-import { AFTER_STORY_CLEAR_FLAGS, MAX_ORBS, plannerClearKey, setOrbCount } from './save.ts'
-import { requirementMet } from './progress.ts'
+import { AFTER_STORY_CLEAR_FLAGS, countOrbs, MAX_ORBS, plannerClearKey, setOrbCount } from './save.ts'
+import { guard, updates } from './planner-transition.ts'
 
 export type RecoveryArm = {
   choice: string
@@ -38,8 +38,8 @@ export function activeSavePoints(
   const unlocked = [...current, ...unlock]
   function missingFor(id: string) {
     return (data.saveRequirements[id] ?? []).filter(gate => {
-      const met = gate.kind === 'clear' ? progress.has(plannerClearKey(gate.flag)) : requirementMet(gate.requirement, current)
-      return met !== gate.matches
+      const { key, accepts } = guard(gate)
+      return !accepts.includes(key === 'orbs' ? String(countOrbs(current)) : progress.has(key) ? 'yes' : null)
     }).map(requirementLabel)
   }
   for (const point of data.savePoints) {
@@ -53,8 +53,7 @@ export function activeSavePoints(
     if (plan && at >= 0) {
       for (const id of plan.path.slice(0, at)) {
         const node = nodes.get(id)!
-        if (node.pick) recorded[node.pick[0]] = node.pick[1]
-        if (node.seen) recorded[id] = id
+        for (const op of updates(node)) if (op.kind !== 'award') recorded[op.key] = op.value
       }
       // Only infer skips on the portion actually simulated by the plan.
       for (const key of Object.keys(data.questions)) {
@@ -67,12 +66,6 @@ export function activeSavePoints(
     const answer = (option: string) => recorded[nodes.get(option)!.pick![0]]
     const arms: RecoveryArm[] = []
     for (const { choice, targets, paths } of point.arms) {
-      const edges = nodes.get(point.menu)!.edges.filter(edge => edge.to === choice && edge.gates?.every(g => {
-        if (g.kind !== 'history') return true
-        const answer = (g.school ? school : recorded)?.[g.key]
-        return answer === undefined || g.accepts.includes(answer)
-      }) !== false)
-      if (!edges.length) continue
       const grouped = new Map<string, RecoveryArm['destinations'][number]>()
       for (const id of targets) {
         if (!point.replay && completionKeys(id).some(key => progress.has(key))) continue
@@ -90,9 +83,9 @@ export function activeSavePoints(
         // The generated path already witnesses an unrecorded school run.
         // Supply its fixed clear gates when testing a partial history.
         const required = data.saveRequirements[id] ?? []
-        const resume = after || hasHistory
-          ? planner.resume(id, after ? state : [...current, ...required.flatMap(g =>
-            g.kind === 'clear' && g.matches ? [plannerClearKey(g.flag)] : [])], { start: choice, current: recorded, school })
+        const resume = after || hasHistory || at >= 0
+          ? planner.saveArm(id, after ? state : [...current, ...required.flatMap(g =>
+            g.kind === 'clear' && g.matches ? [plannerClearKey(g.flag)] : [])], choice, recorded, at >= 0 ? history : { school })
           : undefined
         if (resume?.status === 'unavailable' || resume?.status === 'collected') continue
         const needs = after ? resume!.missing.filter(g => g.kind !== 'history').map(requirementLabel) : missingFor(id)
