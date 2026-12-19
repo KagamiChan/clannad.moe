@@ -85,10 +85,7 @@ export function ChapterHeader({
                   onClick={() => switchPanel(null)}
                 >
                   <ArrowLeft size={13} strokeWidth={2} aria-hidden="true" />
-                  <span className="max-[359px]:sr-only">{returnPublicLabel}</span>
-                  <span className="hidden max-[359px]:inline" aria-hidden="true">
-                    {sectionTitle(lang, returnPublicSection, returnPublicLabel)}
-                  </span>
+                  <span>{returnPublicLabel}</span>
                 </Link>
               </Button>
             )}

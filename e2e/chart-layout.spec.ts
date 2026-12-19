@@ -108,6 +108,9 @@ function inspectChart(page: Page, lang: string, desktop: boolean) {
       }
       const cards = [...document.querySelectorAll<HTMLElement>('.node')].map(element => ({
         id: element.getAttribute('data-node') || '',
+        kind: element.dataset.cardKind,
+        top: element.getBoundingClientRect().top,
+        bottom: element.getBoundingClientRect().bottom,
         left: element.getBoundingClientRect().left,
         right: element.getBoundingClientRect().right,
         x: element.offsetLeft,
@@ -146,7 +149,16 @@ function inspectChart(page: Page, lang: string, desktop: boolean) {
         if (left < 28) issues.push({ kind: 'left-clipping', detail: 'Leftmost card inset ' + left + 'px' })
       } else {
         const bounds = canvas.closest('.viewport')!.getBoundingClientRect()
-        const ordered = [...cards].sort((a, b) => a.y - b.y)
+        const ordered = [...cards].sort((a, b) => a.y - b.y || a.x - b.x)
+        const menu = ordered.find(card => card.kind === 'selection')
+        if (menu) {
+          const children = edges.filter(edge => edge.from === menu.id).map(edge => edge.to)
+          for (const card of [menu, ...cards.filter(card => children.includes(card.id))]) {
+            if (card.left < 0 || card.right > innerWidth || card.top < bounds.top || card.bottom > bounds.bottom) {
+              issues.push({ kind: 'first-selection-clipping', detail: card })
+            }
+          }
+        }
         const fork = ordered.find(card => edges.filter(edge => edge.from === card.id).length > 1)
         if (!fork) throw new Error('Missing first fork')
         const options = edges.filter(edge => edge.from === fork.id).map(edge => edge.to)

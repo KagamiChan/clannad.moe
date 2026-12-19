@@ -15,7 +15,7 @@ import { CardKindPill, EventBadge, RouteEffectBadge } from './flowchart-node-car
 import { ChoiceHint, CommentBody, ConditionRules, OptionEventSection } from './comment-body'
 import { GameMenu, outcomeKind } from './game-menu'
 import { deduplicateVisibleMenus } from './localize-guide'
-import { getEndingMeta, maskedBadgeLabel, maskNodeTitle } from './ending-meta'
+import { endingNote, getEndingMeta, maskedBadgeLabel, maskNodeTitle } from './ending-meta'
 import { m, type Lang } from './i18n'
 import { jumpTargetTitle } from './manifest'
 import { showAdditionalSkipBadge, type GraphNode, type Section } from './types'
@@ -44,7 +44,7 @@ const action = 'h-auto justify-start py-2 text-left whitespace-normal text-[var(
 
 const card = 'grid gap-3 p-3 text-sm leading-relaxed text-[var(--ink-secondary)] [&>*]:my-0'
 
-function NodeDetailHeader({ attribution, chapterHeading, node: n, lang, spoilerShield, kind }: Props & { kind: SemanticNodeKind }) {
+function NodeDetailHeader({ data, attribution, chapterHeading, node: n, lang, spoilerShield, kind }: Props & { kind: SemanticNodeKind }) {
   const locale = { locale: lang }
   const title = maskNodeTitle(n.id, n.text, lang, spoilerShield)
   const ending = getEndingMeta(n.id, lang)
@@ -65,7 +65,7 @@ function NodeDetailHeader({ attribution, chapterHeading, node: n, lang, spoilerS
           {showAdditionalSkipBadge(n) && <RouteEffectBadge lang={lang} effect="skipped" />}
           {n.routeBadges.map((badge, index) => (
             <RouteEffectBadge key={index} lang={lang} effect={badge.effect}
-              label={maskedBadgeLabel(badge.key, spoilerShield, m.ui_spoiler_hidden_character({}, locale)) ?? badge.label} />
+              label={maskedBadgeLabel(badge.key, spoilerShield, m.ui_spoiler_hidden_character({}, locale), data.sectionId) ?? badge.label} />
           ))}
           {events.map(mark => <EventBadge full key={mark} lang={lang} mark={mark} />)}
           {ending?.safeTag && <Badge variant="gold" className="whitespace-normal">{ending.safeTag}</Badge>}
@@ -430,7 +430,7 @@ function ConditionBranchDetail({ parent, source, ...props }: Props & { parent: G
 }
 
 function EndingDetail(props: Props) {
-  const note = !props.spoilerShield && getEndingMeta(props.node.id, props.lang)?.spoilerNote
+  const note = endingNote(getEndingMeta(props.node.id, props.lang), props.spoilerShield)
   return (
     <>
       {note && <Alert variant="info" className="ending-meta-box text-sm">{note}</Alert>}
