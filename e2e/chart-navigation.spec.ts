@@ -38,7 +38,12 @@ test.describe(() => {
     await page.keyboard.press('Escape')
     await expect(page.locator('[data-node=apr15_0020] .node-main:focus[tabindex="0"]')).toBeVisible()
     await guide.gotoChapter('zh', 'public/apr-24')
-    await page.locator('[data-node=apr24_0690] .node-main').focus()
+    await page.evaluate(() => { location.hash = 'apr24_0690' })
+    await expect(page).toHaveURL('/zh/guide/public/apr-24?node=apr24_0690')
+    await expect(guide.drawer).toBeFocused()
+    await page.keyboard.press('Escape')
+    await expect(guide.drawer).toBeHidden()
+    await expect(guide.chartCard('apr24_0690').locator('.node-main')).toBeFocused()
     const focused = () => page.locator('[data-node]:has(.node-main:focus)').getAttribute('data-node')
     await page.keyboard.press('ArrowDown')
     const options = ['apr24_0700', 'apr24_0710', 'apr24_0720', 'apr24_0730']

@@ -242,6 +242,11 @@ test('Save Hints toggle persists navigation markers across chapters', async ({ p
   await guide.toggleSaveHints()
   await guide.gotoChapter('zh', 'public/apr-18', 'apr18_0290')
   await expect(card).toBeVisible()
+  const prior = card.locator('[data-save-prior] details').first()
+  await expect(prior).not.toHaveAttribute('open')
+  await prior.locator('summary').click()
+  await expect(prior).toHaveAttribute('open')
+  await expect(prior.locator('div > span').first()).toBeVisible()
 })
 
 test('Save Hints filter AFTER STORY prerequisites by recorded history', async ({ page, guide }) => {

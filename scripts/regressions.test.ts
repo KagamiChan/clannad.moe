@@ -307,6 +307,32 @@ test('conditions borrow a live menu as history only when no own menu is visible'
   assert.equal(live.role, 'live-choice')
 })
 
+test('bound menus have localized choices and conditions never expose live choices', () => {
+  const bindings = boundMenus(menuTable)
+  for (const lang of searchLocales) {
+    const context = commentContext(lang)
+    const { values } = readLocale<{ values: Record<string, string> }>(lang, 'menus.json')
+    const { menus } = localizeMenus(menuTable, values, context.nodeIndex)
+    function checkChoices(menu: SteamMenu, nodeId = menu.parentId) {
+      const source = lang + '/' + nodeId + ' ' + menu.scriptMenuId
+      assert.ok(menu.choices.length, source)
+      for (const choice of menu.choices) assert.ok(choice.text.trim(), source + ' choice ' + choice.index)
+    }
+    assert.equal(menus.length, bindings.length, lang)
+    for (const menu of menus) checkChoices(menu)
+    for (const section of sections) {
+      const copy = readLocale<{ values: Record<string, string> }>(lang, 'sections/' + section.sectionId + '.json')
+      for (const node of localizeSection(section, copy.values, context).nodes) {
+        if (node.kind !== 'condition') continue
+        for (const menu of menusForNode(node, menus)) {
+          assert.notEqual(menu.role, 'live-choice', lang + '/' + node.id)
+          checkChoices(menu, node.id)
+        }
+      }
+    }
+  }
+})
+
 test('menu deduplication ignores source metadata and preserves every visible difference', () => {
   const choice = { index: 0, text: 'Go', nodeId: 'a' }
   const other = { index: 1, text: 'Stay', nodeId: 'b' }
