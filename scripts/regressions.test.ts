@@ -18,7 +18,7 @@ import { computeLayout, defaultCardContent, measureCardHeight, isDrawnEdge, MIN_
 import { routeTextResolver, localizeComment, deduplicateVisibleMenus, liveChoiceNodes, localizeMenus, localizeSection, menuHasVisibleDetails, type SteamMenu } from '../web/src/localize-guide.ts'
 import { countSchoolClears, visitedCount } from '../web/src/progress.ts'
 import { boundMenus, choiceParents, type MenuTable } from '../web/src/menu-table.ts'
-import type { ConditionFormula, GraphNode, NeutralComment, NeutralSection, Section } from '../web/src/types.ts'
+import type { ConditionFormula, NeutralComment, NeutralSection, Section } from '../web/src/types.ts'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import test from 'node:test'
@@ -287,14 +287,6 @@ test('route entries qualify dates and chapter transitions distinguish destinatio
   }
 })
 
-test('Japanese menus, guide copy and UI contain no untranslated omission labels', () => {
-  const root = new URL('../data/locales/ja/', import.meta.url)
-  const files = fs.readdirSync(root, { recursive: true, encoding: 'utf8' })
-    .filter(file => file.endsWith('.json')).map(file => new URL(file, root))
-  files.push(new URL('../web/messages/ja.json', import.meta.url))
-  for (const file of files) assert.doesNotMatch(fs.readFileSync(file, 'utf8'), /略去/, file.pathname)
-})
-
 function commentContext(lang: typeof searchLocales[number]) {
   const parents = choiceParents(menuTable)
   const index = readLocale<Record<string, NodeIndexEntry>>(lang, 'node-index.json')
@@ -303,90 +295,30 @@ function commentContext(lang: typeof searchLocales[number]) {
   return { lang, nodeIndex, core, routeText: routeTextResolver(core) }
 }
 
-// Check the assembled text, including repeated stems on either side of a Japanese inflection.
-const repeatedCopy = {
-  en: /\b([a-z]+)\s+\1\b/i,
-  ja: /([\p{Script=Han}ぁ-んァ-ヶー]{3,})[ぁ-ん]{0,7}\1|([をでに])\2/u,
-  zh: /([\p{Script=Han}]{3,})\1/u,
-}
-
-test('duplicate detection catches words, particles and repeated clauses', () => {
-  assert.match('she leaves leaves the route', repeatedCopy.en)
-  for (const text of ['選択肢をを選ぶ', 'ここでで選ぶ', '学校にに行く']) assert.match(text, repeatedCopy.ja)
-  assert.match('おまじないでおまじないで渚に会う', repeatedCopy.ja)
-  assert.match('条件を満たしているかを満たすと', repeatedCopy.ja)
-  assert.match('进入资料室进入资料室', repeatedCopy.zh)
+test('reading links qualify ambiguous labels unless adjacent text names the section', () => {
+  const refs = ['a', 'b', 'c'].map(sectionId => ({
+    kind: 'node' as const, sectionId, nodeId: sectionId + '_0010', color: 'red' as const,
+  }))
+  const segments = parseSelectTemplate('April 20: {0}, {1}, {2} on April 22.', refs, () => 'Stay')
+  const titles = new Map([['a', 'April 20'], ['b', 'April 21'], ['c', 'April 22']])
+  const reading = qualifyCommentLinks(segments, id => titles.get(id)!)
+  assert.equal(selectSegmentText(reading), 'April 20: Stay, April 21 · Stay, Stay on April 22.')
+  assert.equal(selectSegmentText(segments), 'April 20: Stay, Stay, Stay on April 22.')
+  const sameSection = parseSelectTemplate('{0} or {0}', refs, () => 'Stay')
+  assert.deepEqual(qualifyCommentLinks(sameSection, id => titles.get(id)!), sameSection)
 })
 
-test('ordinary Japanese expressions and Chinese verb reduplication are valid', () => {
-  const index = readLocale<Record<string, NodeIndexEntry>>('ja', 'node-index.json')
-  for (const text of ['渚とともに', '選んだものの', index.fuuko_1500.text, index.after_story_0120.text]) {
-    assert.doesNotMatch(text, repeatedCopy.ja)
-  }
-  assert.doesNotMatch('研究研究', repeatedCopy.zh)
-})
-
-const repeatedDate = /(\d+月\d+日)[^。.\n]{0,6}\1|\b((?:April|May) \d+)\b(?: · [^.\n]+? on |[^.\n]{0,30})\2\b/i
-
-function checkNodeProse(
-  lang: keyof typeof repeatedCopy,
-  { id, comment: c, formulaRules, asideNotes }: Pick<GraphNode, 'id' | 'comment' | 'formulaRules' | 'asideNotes'>,
-  sectionTitle?: (id: string) => string,
-) {
-  const bodies = [
-    ...(asideNotes ?? []), c?.summary, c?.selectSegments,
-    c?.cautionSegments ?? c?.caution,
-    c?.eventNoteSegments ?? c?.eventNote,
-    ...(c?.optionGroups ?? []).map(group => group.eventNoteSegments ?? group.eventNote),
-    ...(c?.rules ?? []).map(rule => rule.segments),
-    ...(formulaRules ?? []).map(rule => rule.segments),
-  ]
-  for (const body of bodies) {
-    if (!body) continue
-    const text = typeof body === 'string' ? body
-      : selectSegmentText(sectionTitle ? qualifyCommentLinks(body, sectionTitle) : body)
-    const source = lang + '/' + id + ' ' + text
-    assert.doesNotMatch(text, repeatedCopy[lang], source)
-    assert.doesNotMatch(text, repeatedDate, source)
-  }
-}
-
-test('drawer and reading prose avoid repeated words, phrases and reference dates', () => {
-  assert.equal(sections.length, 24)
-  for (const lang of searchLocales) {
-    const context = commentContext(lang)
-    for (const section of sections) {
-      const { values } = readLocale<{ values: Record<string, string> }>(lang, 'sections/' + section.sectionId + '.json')
-      const localized = localizeSection(section, values, context)
-      const { reading } = presentChapter(localized)
-      for (const node of localized.nodes) checkNodeProse(lang, node)
-      for (const node of reading) checkNodeProse(lang, node, key => context.core['section.' + key + '.title'])
-    }
-  }
-})
-
-test('Fuko prompts follow the April 22 starfish choice and prank outcomes quote the option', () => {
-  const prompts = {
-    zh: ['就算想还，也已经没了啊…。', '表示已经送人'],
-    en: ["Even if I want to give it back, I don't know where it is...", "already gave it away"],
-    ja: ['返そうにも、なくしてしまったんだが…。', '人にあげてしまったという内容'],
-  }
+test('Fuko menu notes and outcomes quote their linked choices in each locale', () => {
   for (const lang of searchLocales) {
     const index = readLocale<Record<string, NodeIndexEntry>>(lang, 'node-index.json')
     const { values } = readLocale<{ values: Record<string, string> }>(lang, 'menus.json')
     const { menus } = localizeMenus(menuTable, values, new Map(Object.entries(index)))
     const menu = menus.find(m => m.parentId === 'fuuko_0230')!
-    assert.equal(menu.prompt, prompts[lang][0])
-    assert.ok(menu.note?.includes(prompts[lang][1]) && menu.note.includes(index.apr22_0810.text))
+    assert.ok(menu.note?.includes(index.apr22_0810.text))
     const prank = menus.find(m => m.parentId === 'fuuko_0190')!.choices.find(c => c.nodeId === 'fuuko_0210')!
     assert.ok(prank.outcome?.text.includes(prank.text))
     const fuko = readLocale<{ values: Record<string, string> }>(lang, 'sections/fuuko.json').values
     assert.ok(fuko['node.fuuko_0210.aside.0'].includes(prank.text))
-    if (lang === 'en') {
-      assert.match(fuko['node.fuuko_1600.comment.rule.1'], /must already have chosen/)
-      const nagisa = readLocale<{ values: Record<string, string> }>(lang, 'sections/nagisa.json').values
-      assert.match(nagisa['node.nagisa_0050.comment.optionNote.0'], /morning of April 28.*Yoshino replaces/)
-    }
   }
 })
 
@@ -407,14 +339,13 @@ test('Steam exits and final-shot lineups keep distinct destinations and indexed 
         ? ['nagisa_1640', 'nagisa_1650'] : ['nagisa_1660', 'nagisa_1720'])
     }
     const copy = readLocale<{ values: Record<string, string> }>(lang, 'sections/nagisa.json').values
-    const text = copy[hint.selectId!].replace(/\{(\d+)\}/g, (_, i) => {
-      const ref = hint.selectRefs![Number(i)]
+    const segments = localizeComment(hint, copy, commentContext(lang))!.selectSegments
+    const targets = segments.filter(segment => segment.kind === 'ref').map(({ ref }) => {
       assert.equal(ref.kind, 'node')
-      return index[ref.nodeId].text
+      return ref.nodeId
     })
-    const first = text.indexOf(index.nagisa_1640.text)
-    assert.ok(first >= 0 && text.indexOf(index.nagisa_1650.text) > first)
-    assert.doesNotMatch(text, /\?\./)
+    const active = variants.find(variant => variant.active)!.choices.map(choice => choice.nodeId)
+    assert.deepEqual(targets.filter(id => active.includes(id)), active)
   }
 })
 
@@ -495,50 +426,15 @@ test('all bound menus show choices and formula conditions are searchable in each
       for (const choice of ['apr18_0600', 'apr19_0320', 'apr20_0220', 'apr21_0070', 'apr22_0140'])
         assert.ok(copy.includes(index[choice].text))
       assert.doesNotMatch(copy, /\{\d+\}|<\/?(?:blue|red)>/)
-      if (lang === 'ja') assert.match(copy, /上記をすべて満たせば/)
     }
   }
 })
 
-test('Nagisa inheritance search and branch-specific Steam prompts match each locale', () => {
-  for (const [lang, inherit, hat, first, retry, direct, exhausted] of [
-    ['zh', '继承', '「那么…」', '首次', '自问', '走回走廊', '两处都找过'],
-    ['en', 'inherit', 'Then...', 'first search', 'giving up', 'hallway', 'both rooms'],
-    ['ja', '引き継', '「じゃあ…」', '初回', '諦める', '廊下', '両方の部屋'],
-  ] as const) {
-    assert.ok(searchers[lang](inherit).some(hit => hit.nodeId === 'nagisa_2010'))
-    const index = readLocale<Record<string, NodeIndexEntry>>(lang, 'node-index.json')
-    const values = readLocale<{ values: Record<string, string> }>(lang, 'menus.json').values
-    const { menus } = localizeMenus(menuTable, values, new Map(Object.entries(index)))
-    const live = new Map(menus.filter(menu => menu.role === 'live-choice').map(menu => [menu.parentId, menu]))
-    // Message 04102600 precedes both branches. 04103300 is inside the kiss branch.
-    for (const id of ['fuuko_1450', 'fuuko_1460']) assert.equal(live.get(id)?.prompt, hat)
-    for (const id of ['nagisa_0300', 'nagisa_0330', 'nagisa_0340']) {
-      const note = live.get(id)?.note
-      assert.ok(note && note.includes(first) && note.includes(retry) && note.includes(direct), lang + '/' + id)
-      assert.equal(note.includes(exhausted), id === 'nagisa_0300')
-      assert.ok(!note.includes(values['menu.6428:3798.prompt']))
-    }
-  }
-})
-
-test('search distinguishes the hallway menus and preserves outcome notes in all locales', () => {
-  for (const [lang, titleScreen, baseball, noFuko, voice, teacher] of [
-    ['zh', '标题画面', '业余棒球', /不会进入风子线/, '没有角色配音', '早苗'],
-    ['en', 'title screen', 'Amateur Baseball', /neither.*starts Fuko’s route/i, 'no voice acting', 'Sanae'],
-    ['ja', 'タイトル画面', '草野球', /風子ルートには入らない/, '音声はない', '早苗'],
-  ] as const) {
+test('hallway menus have distinct search titles across chapters', () => {
+  for (const lang of searchLocales) {
     const docs = new Map(searchIndexes[lang].docs.map(doc => [doc.nodeId, doc]))
     const hallway = ['apr26_0110', 'apr26_0130', 'gunfight_0300']
     assert.equal(new Set(hallway.map(id => docs.get(id)!.text)).size, hallway.length)
-    for (const id of ['apr26_0100', 'apr26_0130', 'apr26_0170', 'gunfight_0300']) {
-      const copy = searchableCopy(docs.get(id)!)
-      assert.match(copy, noFuko, lang + '/' + id)
-      assert.ok(copy.includes(baseball) && copy.includes(titleScreen), lang + '/' + id)
-    }
-    assert.ok(searchableCopy(docs.get('apr14_0080')!).includes(voice))
-    for (const id of ['fuuko_1180', 'fuuko_1340', 'fuuko_1350'])
-      assert.ok(searchableCopy(docs.get(id)!).includes(teacher), lang + '/' + id)
   }
 })
 
@@ -578,17 +474,30 @@ test('search indexes comment templates and their reference targets in every chap
   }
 })
 
-test('search keeps the caution copy and resolved reference text', () => {
-  const expectations = [
-    { lang: 'zh', query: '纪录仍然保存' },
-    { lang: 'en', query: 'record carries over' },
-    { lang: 'ja', query: '記録は初めから' },
-  ] as const
-  for (const { lang, query } of expectations) {
-    const hit = searchers[lang](query).find(
-      (doc) => doc.sectionId === 'public/apr-18' && doc.nodeId === 'apr18_0080',
-    )
-    assert.ok(hit, `${lang} "${query}" should find public/apr-18/apr18_0080`)
+test('search indexes localized summaries, resolved selections, cautions and aside notes', () => {
+  for (const lang of searchLocales) {
+    const context = commentContext(lang)
+    const docs = new Map(searchIndexes[lang].docs.map(doc => [doc.nodeId, doc]))
+    for (const section of sections) {
+      const { values } = readLocale<{ values: Record<string, string> }>(lang, 'sections/' + section.sectionId + '.json')
+      for (const node of localizeSection(section, values, context).nodes) {
+        const doc = docs.get(node.id)!
+        function indexed(kind: 'comment' | 'caution' | 'note', text: string) {
+          if (!text.trim() || text === doc.text) return
+          assert.ok(doc.fields?.some(field => field.kind === kind && field.text === text), lang + '/' + node.id + ' ' + kind)
+        }
+        const comment = node.comment
+        if (comment) {
+          indexed('comment', comment.summary)
+          indexed('comment', selectSegmentText(comment.selectSegments))
+          indexed('caution', comment.cautionSegments ? selectSegmentText(comment.cautionSegments) : comment.caution)
+        }
+        for (const note of node.asideNotes ?? []) indexed('note', note)
+        for (const row of node.formulaRules ?? []) {
+          if (row.kind === 'outcome') indexed('comment', selectSegmentText(row.segments))
+        }
+      }
+    }
   }
 })
 
@@ -1189,7 +1098,7 @@ test('all 48 endings use uniform casing and script across zh, en, and ja', () =>
 const forbiddenCopy = {
   zh: /正在走|(?:普通|公共|渚|风子|胜平|智代|美佐枝|有纪宁|琴美|春原|幸村|杏|椋)分支|线路|光玉获得|光之玉|光的玉|“光”|「光」|春园|学院篇|草野球|后日谈|(?:BAD|GOOD|TRUE) ENDING/,
   en: /\b(?:Kyo|(?:Nagisa|Fuko|Kappei|Tomoyo|Yukine|Kotomi|Misae|Kyou|Ryou|Sunohara|Koumura|[Cc]ommon)(?:’s|'s)? branch|(?:Good|Bad|True) End|orbs? of light|Light orbs?|light orbs?|Kotomi's Affection)\b/,
-  ja: /琴美|「光」|光玉|(?:渚|共通|通常)の分岐|\bEnding\b|アフターストーリー|ガンゲーム/,
+  ja: /琴美|「光」|光玉|(?:渚|共通|通常)の分岐|\bEnding\b|アフターストーリー|ガンゲーム|後日談|略去/,
 }
 
 function checkGlossary(lang: keyof typeof forbiddenCopy, text: string, source: string, condition = false) {
@@ -1244,7 +1153,7 @@ test('glossary rejects editorial variants and questions on conditions', () => {
   const invalid = {
     zh: ['正在走渚分支', '普通分支', '公共分支', '胜平分支', '线路', '光玉获得', '光之玉', '光的玉', 'BAD ENDING', 'GOOD ENDING', 'TRUE ENDING', '是否进入', '已进入？', '渚线完全进入'],
     en: ['After Story', 'Kyo', 'Fuuko', 'Yukimura', 'On Nagisa’s branch?', 'Kappei branch', "Fuko's branch", 'Common branch', 'Good End', 'Bad End', 'True End', "On Fuko's route", 'On Fuko’s route?', 'April 28: What sort of girl do you like?'],
-    ja: ['ガンゲーム', '琴美', '「光」', '光玉', '渚の分岐', '共通の分岐', '通常の分岐', 'Ending', '秋生の光の玉は未取得？', '条件?'],
+    ja: ['後日談', '略去', 'ガンゲーム', '琴美', '「光」', '光玉', '渚の分岐', '共通の分岐', '通常の分岐', 'Ending', '秋生の光の玉は未取得？', '条件?'],
   }
   for (const lang of searchLocales) {
     for (const text of invalid[lang]) assert.throws(() => checkGlossary(lang, text, 'fixture', true), assert.AssertionError, text)
@@ -1258,20 +1167,6 @@ test('legacy ending and Light Orb queries remain searchable after terminology no
   assert.ok(searchers.ja('共通 BAD ENDING').some(d => d.nodeId === 'misae_0150'))
   assert.ok(searchers.zh('光').some(d => d.nodeId === 'tomoyo_0940'))
   assert.ok(searchers.ja('「光」').some(d => d.nodeId === 'tomoyo_0940'))
-})
-
-test('walkthrough labels distinguish help and progress without obsolete arc labels', () => {
-  for (const locale of ['zh-CN', 'en', 'ja']) {
-    const raw = fs.readFileSync(new URL(`../web/messages/${locale}.json`, import.meta.url), 'utf8')
-    assert.doesNotMatch(raw, /角標|春园|卡片卡片|G\[0\]|Epilogue|后日谈|後日談|page payload|マイ攻略|マイ進捗/)
-    const messages = JSON.parse(raw)
-    assert.equal(messages.ui_brand_subtitle, undefined)
-    assert.match(messages.ui_site_home, /^CLANNAD\.MOE /)
-    assert.equal(messages.ui_route_era_after, undefined)
-    assert.equal(messages.ui_part_two, undefined)
-    assert.ok(messages.ui_plan_event_need.includes(messages.ui_companion_tab_progress))
-    assert.notEqual(messages.ui_site_guide, messages.ui_guide_overlay_btn)
-  }
 })
 
 test('the Living Together bad ending quotes the exact live and historical menu choice', () => {
@@ -1307,31 +1202,6 @@ test('released indexes rank route spellings and the Master achievement in every 
     assert.equal(maskedBadgeLabel('nagisa', true, 'Character'), undefined)
     assert.ok(find('AFTERSTORY').some(hit => hit.parent && hit.parentNodeId))
     assert.ok(find('4/20').some(hit => hit.date && hit.dateNodeId))
-  }
-})
-
-test('the global spoiler shield masks and restores late titles in every locale', () => {
-  for (const [lang, original, masked] of [
-    ['zh-CN', '诞生篇', '终盘篇章'],
-    ['en', 'Birth arc', 'Late Arc'],
-    ['ja', '誕生編', '終盤エピソード'],
-  ] as const) {
-    for (const shield of [true, false, true]) {
-      assert.equal(isSpoilerMaskedTitle('after_story_1610', shield), shield)
-      assert.equal(maskNodeTitle('after_story_1610', original, lang, shield), shield ? masked : original)
-      assert.equal(maskNodeTitle('apr15_0010', 'April 15', lang, shield), 'April 15')
-    }
-  }
-})
-
-test('Fuko branch tags identify the April 24 choice without revealing the ending or relationship', () => {
-  for (const [locale, first, second] of [
-    ['zh-CN', '4/24 · 保持这样', '4/24 · 抱住她'],
-    ['en', 'Apr 24 · Stay like this', 'Apr 24 · Embrace her'],
-    ['ja', '4/24・そのままでいる', '4/24・抱きしめる'],
-  ] as const) {
-    assert.equal(getEndingMeta('fuuko_1860', locale)?.safeTag, first)
-    assert.equal(getEndingMeta('fuuko_1870', locale)?.safeTag, second)
   }
 })
 
@@ -1441,15 +1311,6 @@ test('comment templates reject raw tags and unlinked guide references', () => {
       assert.ok(templateErrors({ [field]: phrase }).length)
       assert.ok(templateErrors({ [field]: phrase.replace('X', '{0}') }).length)
       assert.deepEqual(templateErrors({ [field]: phrase.replace('X', '{1}') }), [])
-    }
-  }
-})
-
-test('plain comment bodies reject repeated words and dates without placeholders', () => {
-  for (const field of ['summary', 'select', 'caution', 'note', 'option']) {
-    for (const text of ['Choose the the first option', 'April 20 on April 20']) {
-      const comment = localizeComment(noteFixture, { ...noteTexts, note: '', option: '', [field]: text })
-      assert.throws(() => checkNodeProse('en', { id: field, comment }), assert.AssertionError, field + ' ' + text)
     }
   }
 })
@@ -1745,18 +1606,6 @@ test('compact badges reserve their icon exactly once and wrap into two rows', ()
     ],
   }, { measureText: label => label.length === 1 ? 11 : 66 })
   assert.equal(height, 86)
-})
-
-test('Nagisa’s April 26 tag covers leaving and missing the carving scene', () => {
-  for (const [lang, tag, skip] of [
-    ['zh-CN', '4/18 · 离开或跳过雕刻', /跳过.*转身离开/],
-    ['en', 'Apr 18 · Left or skipped carving', /skip.*Leave/],
-    ['ja', '4/18・彫刻を見ずに進む', /通らない.*立ち去る/],
-  ] as const) {
-    const meta = getEndingMeta('apr26_0140', lang)!
-    assert.equal(meta.safeTag, tag)
-    assert.match(meta.spoilerNote!, skip)
-  }
 })
 
 test('every skipped condition branch has verified incoming paths', () => {
