@@ -422,7 +422,7 @@ export function generateSearchIndexes(guide = loadGuide()): Record<SearchLocale,
         }
       }
 
-      const menus = localizeMenus(menuTable, source.menus, labels)
+      const menus = localizeMenus(menuTable, source.menus, labels, guide.exits)
       const referenced = new Map<string, SteamMenu[]>()
       for (const menu of menus.menus) {
         const parent = docs.get(menu.parentId)

@@ -1,3 +1,4 @@
+import { canonicalUrl, chapterPath, markdownPath } from './public-pages.ts'
 import { catalogFor } from './catalog.ts'
 import type { ChapterContent, ChapterGroup, ChapterPart } from './chapter-types'
 
@@ -14,23 +15,25 @@ export function markdownLink(label: string, href: string) {
   return '[' + markdownText(label) + '](' + href + ')'
 }
 
-function renderParts(parts: ChapterPart[]) {
-  return parts.map(({ text, href }) => href ? markdownLink(text, href.replace('/guide/', '/guide-markdown/')) : markdownText(text)).join('')
+function renderParts(parts: ChapterPart[], lang: ChapterContent['lang']) {
+  return parts.map(({ text, target }) => target
+    ? markdownLink(text, canonicalUrl(lang, markdownPath(target.sectionId)) + (target.nodeId ? '#' + encodeURIComponent(target.nodeId) : ''))
+    : markdownText(text)).join('')
 }
 
-function renderGroup(group: ChapterGroup, indent = ''): string[] {
+function renderGroup(group: ChapterGroup, lang: ChapterContent['lang'], indent = ''): string[] {
   const prefix = group.label ? [indent + '**' + markdownText(group.label) + '**', ''] : []
   if (group.note) prefix.push(indent + markdownText(group.note), '')
   const items = group.items.flatMap(({ parts, groups }, index) => [
-    indent + (group.ordered ? (index + 1) + '. ' : '- ') + renderParts(parts).replaceAll('\n', '\n' + indent + (group.ordered ? '   ' : '  ')),
-    ...(groups ?? []).flatMap(child => renderGroup(child, indent + (group.ordered ? '   ' : '  '))),
+    indent + (group.ordered ? (index + 1) + '. ' : '- ') + renderParts(parts, lang).replaceAll('\n', '\n' + indent + (group.ordered ? '   ' : '  ')),
+    ...(groups ?? []).flatMap(child => renderGroup(child, lang, indent + (group.ordered ? '   ' : '  '))),
   ])
   return [...prefix, ...items]
 }
 
 export function renderChapterMarkdown(chapter: ChapterContent, edges: Edge[]) {
   const { warning, upstream } = catalogFor(chapter.lang).markdown
-  const source = new URL(chapter.markdown, chapter.source).href
+  const source = canonicalUrl(chapter.lang, markdownPath(chapter.sectionId))
   const nodes = new Map(chapter.nodes.map(node => [node.id, node]))
   const parents = new Map<string, string[]>()
   const forks = new Set<string>()
@@ -63,7 +66,7 @@ export function renderChapterMarkdown(chapter: ChapterContent, edges: Edge[]) {
     '- Locale: `' + chapter.lang + '`',
     '- sectionId: `' + chapter.sectionId + '`',
     '- Route: ' + markdownText(chapter.route),
-    '- Canonical source: `' + chapter.source + '`',
+    '- Canonical source: `' + canonicalUrl(chapter.lang, chapterPath(chapter.sectionId)) + '`',
     '',
     ...chapter.nodes.flatMap(node => [
       '## ' + markdownText(node.title) + ' <a id="' + node.id + '"></a>',
@@ -71,8 +74,9 @@ export function renderChapterMarkdown(chapter: ChapterContent, edges: Edge[]) {
       '`' + node.id + '` · ' + markdownText(node.kind) + ' · ' + markdownLink('Markdown', source + '#' + node.id),
       '',
       ...context(node.id),
-      ...node.notes.flatMap(parts => [renderParts(parts), '']),
-      ...node.groups.flatMap(group => [...renderGroup(group), '']),
+      // Full walkthrough exports include both public guidance and protected recaps.
+      ...node.notes.flatMap(note => [markdownText(note.text), '']),
+      ...node.groups.flatMap(group => [...renderGroup(group, chapter.lang), '']),
     ]),
   ].join('\n')
 }

@@ -1,7 +1,59 @@
 import { classifyDetailNode, visualKind, type CardKind } from './node-schema.ts'
 import { buildOptionAttribution } from './option-events.ts'
 import { computeLayout, contractHiddenNodes, isDrawnEdge } from './layout.ts'
-import type { GraphNode, Section } from './types'
+import { getEndingMeta } from './ending-meta.ts'
+import type { Lang } from './language.ts'
+import type { Visibility } from './visibility.ts'
+import type { BoundMenu } from './menu-table.ts'
+import type { ChoiceRef, Edge, GraphNode, Section } from './types'
+
+export function sourceKind(target: { kind: string }, liveChoice: boolean) {
+  return target.kind === 'quit' ? 'ui_source_ending' : liveChoice ? 'ui_condition_source' : 'ui_source_event'
+}
+
+export function uncardedExit(menu: BoundMenu, edges: Edge[]) {
+  if (!menu.choices.some(choice => !choice.nodeId && choice.outcome?.kind === 'exit')) return
+  const exits = edges.filter(edge => edge.from === menu.parentId && isDrawnEdge(edge) && !menu.choiceNodes.includes(edge.to))
+  if (exits.length !== 1) throw Error('Expected one unbound exit for ' + menu.parentId)
+  return exits[0].to
+}
+
+export function reducedReturn(section: Section, node: GraphNode) {
+  if (!node.returnsToReducedMenu) return
+  const parent = section.edges.find(edge => edge.to === node.id)!.from
+  const target = (nodeId: string) => ({ sectionId: section.sectionId, nodeId })
+  return {
+    id: node.id + ':reduced', parent: target(parent),
+    continuations: section.edges.filter(edge => edge.from === node.id && isDrawnEdge(edge)).map(edge => target(edge.to)),
+  }
+}
+
+export type NoteFact = { id: string; visibility: Visibility; text: string }
+
+export function nodeFacts(section: Section, node: GraphNode, lang: Lang, skipSource?: ChoiceRef) {
+  const model = classifyDetailNode(node, section, new Set(section.liveMenuIds))
+  const branch = model.semanticKind === 'condition-branch' ? model : undefined
+  const target = node.conditionRef ?? branch?.source ?? skipSource
+  // Formula skip sources are validated live menus. Direct references carry
+  // the target classification even before the full index has loaded.
+  const source = target && {
+    id: node.id + ':source', target,
+    kind: node.sourceKind ?? branch?.parent.sourceKind ?? 'ui_condition_source',
+  } as const
+  const ending = getEndingMeta(node.id, lang)
+  const notes: NoteFact[] = []
+  if (ending?.guideNote) notes.push({ id: node.id + ':guideNote', visibility: 'public', text: ending.guideNote })
+  if (ending?.spoilerNote) notes.push({ id: node.id + ':spoilerNote', visibility: 'spoilerProtected', text: ending.spoilerNote })
+  const comment = node.comment
+  const owned = comment && { id: node.id + ':comment', comment }
+  return {
+    model, source, notes, reduced: reducedReturn(section, node),
+    owned,
+    hint: owned?.comment.selectSegments.length ? { id: owned.id + ':hint', segments: owned.comment.selectSegments } : undefined,
+    borrowed: model.semanticKind === 'choice-option' && model.parent.comment ? model.parent : undefined,
+    rules: (node.formulaRules ?? comment?.rules)?.map((rule, i) => ({ ...rule, id: node.id + ':rule:' + i })),
+  }
+}
 
 export function displayKinds(data: Section) {
   const live = new Set(data.liveMenuIds)

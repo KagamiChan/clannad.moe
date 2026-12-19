@@ -10,7 +10,8 @@ import { BookText, X } from 'lucide-react'
 import { m, type Lang } from './i18n'
 import { Link, useHydrated, useLocation } from '@tanstack/react-router'
 import { sectionLink } from './manifest'
-import { siteOrigin } from './public-pages'
+import { localizedPath, markdownPath } from './public-pages'
+import { permitted } from './visibility'
 
 type RenderPart = (part: ChapterPart, index: number) => React.ReactNode
 
@@ -86,15 +87,16 @@ export function ChapterReading({ chapter: initial, lang, sectionId, spoilerShiel
     }
   }, [initial, lang, load, sectionId])
 
-  const renderPart: RenderPart = ({ nodeId, badgeKey, text, href }, index) => {
+  const renderPart: RenderPart = ({ target, badgeKey, text }, index) => {
+    const nodeId = target?.nodeId
     const label = nodeId ? maskTitle(nodeId, text) : badgeKey ? badgeLabel(badgeKey, text) : text
-    if (!href) return label
+    if (!target) return label
+    const section = target.sectionId
 
     // Local fragments move focus inside the open reading panel without changing the URL.
-    if (chapter && href.startsWith(chapter.source + '#')) {
-      return <a key={index} className="underline" href={href.slice(siteOrigin.length)}>{label}</a>
+    if (section === sectionId && nodeId) {
+      return <a key={index} className="underline" href={'#' + nodeId}>{label}</a>
     }
-    const section = href.split('/guide/')[1].split('#')[0]
     return (
       <Link key={index} className="underline" {...sectionLink(section, lang)}
         hash={nodeId} resetScroll={false} hashScrollIntoView={false}>
@@ -112,15 +114,14 @@ export function ChapterReading({ chapter: initial, lang, sectionId, spoilerShiel
         if (event.defaultPrevented || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
         const link = (event.target as Element).closest('a')
         if (!link?.hash || link.origin !== location.origin) return
-        const targetSection = link.pathname.split('/guide/')[1]
-        if (!targetSection) return
+        if (!link.getAttribute('href')?.startsWith('#')) return
         event.preventDefault()
         const id = link.hash.slice(1)
         const target = document.getElementById(id)
-        if (!link.hasAttribute('data-chart') && targetSection === sectionId && target && event.currentTarget.contains(target)) {
+        if (!link.hasAttribute('data-chart') && target && event.currentTarget.contains(target)) {
           target.scrollIntoView({ block: 'start' })
           target.focus({ preventScroll: true })
-        } else onJump(targetSection, id)
+        } else onJump(sectionId, id)
       }}
     >
       <summary title={m.ui_chapter_reading({}, { locale: lang })}
@@ -157,7 +158,7 @@ export function ChapterReading({ chapter: initial, lang, sectionId, spoilerShiel
             </Button>
           </header>
           <p className="mt-3 text-sm">
-            <a href={chapter.markdown} className="underline">
+            <a href={localizedPath(lang, markdownPath(sectionId))} className="underline">
               {m.ui_chapter_markdown({}, { locale: lang })}
               {spoilerShield && <small className={badgeVariants({ variant: 'gold', className: 'ml-1 whitespace-normal' })}> {m.ui_markdown_spoilers({}, { locale: lang })}</small>}
             </a>
@@ -172,7 +173,9 @@ export function ChapterReading({ chapter: initial, lang, sectionId, spoilerShiel
                   {maskTitle(node.id, node.title)}
                 </h2>{' '}
                 <a data-chart href={'#' + node.id} className="text-xs font-normal underline">{m.ui_view_card({}, { locale: lang })}</a>
-                {node.notes.map((parts, index) => <p key={index} className="my-2">{parts.map(renderPart)}</p>)}
+                {node.notes.filter(note => permitted(note.visibility, spoilerShield, 'display')).map(note => (
+                  <p key={note.id} className="my-2">{note.text}</p>
+                ))}
                 {node.groups.map((group, index) => <Group key={index} group={group} renderPart={renderPart} />)}
               </li>
             ))}

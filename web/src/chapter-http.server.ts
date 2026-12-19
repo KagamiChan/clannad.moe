@@ -4,7 +4,7 @@ import { CONTENT_SIGNAL, estimateMarkdownTokens, prefersMarkdown } from './agent
 import { contractHiddenNodes, isDrawnEdge } from './layout'
 import { languageFromPrefix } from './language'
 import { resolveGuideUrl } from './manifest'
-import { chapterPath, localizedPath } from './public-pages'
+import { canonicalUrl, chapterPath, localizedPath } from './public-pages'
 
 export async function chapterMarkdown(prefix: string, sectionId: string) {
   const lang = languageFromPrefix(prefix)
@@ -17,7 +17,7 @@ export async function chapterMarkdown(prefix: string, sectionId: string) {
       'Content-Type': 'text/markdown; charset=utf-8',
       'Content-Signal': CONTENT_SIGNAL,
       'x-markdown-tokens': String(estimateMarkdownTokens(markdown)),
-      Link: '<' + chapter.content.source + '>; rel="canonical"',
+      Link: '<' + canonicalUrl(chapter.content.lang, chapterPath(sectionId)) + '>; rel="canonical"',
     },
   })
 }
