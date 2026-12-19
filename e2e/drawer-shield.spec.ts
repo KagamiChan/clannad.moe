@@ -472,7 +472,7 @@ test('cat condition and choice links open canonical localized targets', async ({
   for (const locale of ['zh', 'en', 'ja']) {
     const index = nodeIndex(locale)
     const event = index.apr20_0810.text
-    await page.goto('/' + locale + '/guide/tomoyo?node=tomoyo_0840')
+    await guide.gotoChapter(locale, 'tomoyo', 'tomoyo_0840')
     await expect(page.getByRole('heading', { name: index.tomoyo_0840.text, exact: true })).toBeVisible()
     await expect(page.locator('[data-node="tomoyo_0850"] .node-main strong')).toHaveText(index.tomoyo_0850.text, {
       useInnerText: true,
@@ -486,7 +486,7 @@ test('cat condition and choice links open canonical localized targets', async ({
     expect(new URL(page.url()).searchParams.get('node')).toBe('apr20_0810')
     await expect(page.getByRole('heading', { name: event, exact: true })).toBeVisible()
 
-    await page.goto('/' + locale + '/guide/tomoyo?node=tomoyo_0870')
+    await guide.gotoChapter(locale, 'tomoyo', 'tomoyo_0870')
     // The separate choice advice links to the actual menus and options, not the flag event.
     const tokens = guide.drawer.locator('.token-ref')
     await expect(tokens.first()).toBeVisible()
@@ -624,4 +624,51 @@ test('shield distinguishes characters, branches and late orbs until revealed', a
   await expect(badgeCard).toHaveText(/Ushio/, { useInnerText: true })
   await expect(branchLink).toHaveText('Ushio')
   await expect(birth).toHaveText('Birth arc', { useInnerText: true })
+})
+
+test('shield masks late scenes and orb owners without hiding School Life badges', async ({ guide, search }) => {
+  const titles = nodeIndex('en')
+  for (const id of ['after_story_1720', 'after_story_1730']) {
+    await guide.gotoChapter('en', 'after-story', id)
+    const masked = await guide.chartCard(id).locator('strong').innerText()
+    expect(masked).not.toBe(titles[id].text)
+    await expect(guide.drawer.locator('.drawer-title')).toHaveText(masked)
+    await expect(guide.reading.locator('#' + id + ' h2')).toHaveText(masked)
+    await guide.closeDrawer()
+    await search.open()
+    await search.query(masked)
+    await expect(search.options.first()).toContainText(masked)
+    await search.query(titles[id].text)
+    await expect(search.options.filter({ hasText: titles[id].text })).toHaveCount(0)
+  }
+  for (const id of ['after_story_1690', 'after_story_1700', 'after_story_1810', 'after_story_1820']) {
+    await guide.gotoChapter('en', 'after-story', id)
+    for (const area of [guide.chartCard(id), guide.drawer, guide.reading.locator('#' + id)]) {
+      await expect(area).toContainText('Character C')
+      await expect(area).toContainText('Character D')
+      await expect(area).not.toContainText(/Fuko|Kouko/)
+    }
+  }
+  await guide.toggleSpoilerShield()
+  await expect(guide.drawer).toContainText('Fuko')
+  await expect(guide.drawer).toContainText('Kouko')
+  await guide.toggleSpoilerShield()
+  await guide.gotoChapter('en', 'fuuko', 'fuuko_0120')
+  for (const area of [guide.chartCard('fuuko_0120'), guide.drawer, guide.reading.locator('#fuuko_0120')]) {
+    await expect(area).toContainText('Fuko')
+    await expect(area).not.toContainText('Character C')
+  }
+})
+
+test('shield preserves mechanical ending guidance and hides plot notes', async ({ guide }) => {
+  for (const id of ['misae_0140', 'tomoyo_0950', 'yukine_0620', 'sunohara_0570']) {
+    await guide.gotoChapter('en', id.split('_')[0], id)
+    await expect(guide.shield).toHaveAttribute('aria-pressed', 'true')
+    await expect(guide.drawer.locator('.ending-meta-box')).toBeVisible()
+  }
+  await guide.gotoChapter('en', 'after-story', 'after_story_1740')
+  await expect(guide.drawer).toBeVisible()
+  await expect(guide.drawer.locator('.ending-meta-box')).toHaveCount(0)
+  await guide.toggleSpoilerShield()
+  await expect(guide.drawer.locator('.ending-meta-box')).toBeVisible()
 })

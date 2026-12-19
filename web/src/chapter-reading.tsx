@@ -8,7 +8,7 @@ import { useAsyncResource } from './use-async-resource'
 import type { ChapterContent, ChapterGroup, ChapterPart } from './chapter-types'
 import { BookText, X } from 'lucide-react'
 import { m, type Lang } from './i18n'
-import { Link } from '@tanstack/react-router'
+import { Link, useLocation } from '@tanstack/react-router'
 import { sectionLink } from './manifest'
 import { siteOrigin } from './public-pages'
 
@@ -44,10 +44,12 @@ export function ChapterReading({ chapter: initial, lang, sectionId, spoilerShiel
   onJump: (section: string, nodeId: string) => void
 }) {
   const details = useRef<HTMLDetailsElement>(null)
-  // A native fragment can expand the server-rendered details before hydration.
+  // A fragment can expand the disclosure before hydration or during same-page
+  // navigation. Reconcile it before the queued native toggle opens reading mode.
+  const hash = useLocation({ select: location => location.hash })
   useLayoutEffect(() => {
     if (details.current) details.current.open = open
-  }, [open])
+  }, [open, hash])
 
   const [warmed, setWarmed] = useState<ChapterContent | null>(null)
   const cached = initial ?? getCachedChapter(sectionId, lang) ?? (

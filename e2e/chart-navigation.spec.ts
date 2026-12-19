@@ -1,3 +1,4 @@
+import manifest from '../data/manifest.json' with { type: 'json' }
 import type { Page } from '@playwright/test'
 import { test, expect } from './fixtures.ts'
 import { waitForHydration } from './helpers.ts'
@@ -112,7 +113,9 @@ test.describe(() => {
     await guide.gotoChapter('en', 'public/apr-24')
     const reset = page.getByRole('button', { name: /^\d+% — Reset zoom to 100%$/ })
     await waitForHydration(page)
-    await expect(reset).toHaveText('100%', { useInnerText: true })
+    // The opening menu and its choices need automatic scaling on a narrow screen.
+    await expect(reset).toHaveText(/^[1-9]\d%$/)
+    const openingZoom = await reset.innerText()
     const checkZoomBar = async () =>
       expect(
         await page.locator('.zoom').evaluate(bar => {
@@ -140,6 +143,8 @@ test.describe(() => {
     expect(await storedZoom()).toBe(manualZoom)
     await page.reload()
     await waitForHydration(page)
+    await expect(reset).toHaveText(openingZoom)
+    await reset.click()
     await expect(reset).toHaveText('100%', { useInnerText: true })
     await page.setViewportSize({ width: 1024, height: 768 })
     await page.locator('.zoom-fit').click()
@@ -558,3 +563,81 @@ test.describe(() => {
     await assertCentered(page, 'fuuko_0800')
   })
 })
+
+test('same-page fragments open one drawer and Escape clears the selection', async ({ page, guide }) => {
+  await guide.gotoChapter('zh', 'public/apr-14')
+  await page.evaluate(() => { location.hash = 'apr14_0020' })
+  await expect(page).toHaveURL('/zh/guide/public/apr-14?node=apr14_0020')
+  await expect(guide.drawer).toBeFocused()
+  await expect(guide.reading).not.toHaveAttribute('open')
+  await page.keyboard.press('Escape')
+  await expect(page).toHaveURL('/zh/guide/public/apr-14')
+  await expect(guide.drawer).toBeHidden()
+  await expect(guide.chartCard('apr14_0020').locator('.node-main')).toBeFocused()
+})
+
+test('Escape keeps the entire restored card inside the resized chart', async ({ page, guide }) => {
+  for (const [section, id] of [['public/apr-18', 'apr18_0150'], ['public/apr-24', 'apr24_0730']]) {
+    await guide.gotoChapter('zh', section, id)
+    await expect(guide.drawer).toBeFocused()
+    await page.keyboard.press('Escape')
+    const card = guide.chartCard(id)
+    await expect(card.locator('.node-main')).toBeFocused()
+    await expect(card).toBeInViewport({ ratio: 1 })
+  }
+})
+
+for (const section of ['after-story', 'nagisa', 'fuuko']) {
+  test('horizontal arrows stay on the same row in ' + section, async ({ page, guide }) => {
+    await guide.gotoChapter('en', section)
+    if (section === 'after-story') {
+      await guide.chartCard('after_story_0080').locator('.node-main').focus()
+      await page.keyboard.press('ArrowRight')
+      await expect(guide.chartCard('after_story_0080').locator('.node-main')).toBeFocused()
+      await guide.chartCard('after_story_0130').locator('.node-main').focus()
+      await page.keyboard.press('ArrowRight')
+      await expect(guide.chartCard('after_story_0130').locator('.node-main')).toBeFocused()
+    } else if (section === 'nagisa') {
+      await guide.chartCard('nagisa_0270').locator('.node-main').focus()
+      await page.keyboard.press('ArrowRight')
+      await expect(guide.chartCard('nagisa_0270').locator('.node-main')).toBeFocused()
+    }
+    const violations = await page.locator('.node').evaluateAll(cards => {
+      const errors = []
+      for (const card of cards) {
+        const button = card.querySelector<HTMLButtonElement>('.node-main')!
+        for (const key of ['ArrowLeft', 'ArrowRight']) {
+          button.focus({ preventScroll: true })
+          button.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true }))
+          const next = document.activeElement!.closest('.node')!
+          if (card.getBoundingClientRect().top !== next.getBoundingClientRect().top) {
+            errors.push([card.getAttribute('data-node'), key, next.getAttribute('data-node')])
+          }
+        }
+      }
+      return errors
+    })
+    expect(violations).toEqual([])
+  })
+}
+
+for (const lang of ['zh', 'en', 'ja']) {
+  test('return links include the remembered date once in ' + lang, async ({ page, guide }) => {
+    await guide.gotoChapter(lang, 'public/apr-26')
+    const date = await page.locator('.chapter-title h1').innerText()
+    for (const route of manifest.routes) {
+      if (route.id === 'public' || route.id === 'after-story') continue
+      for (const { sectionId } of route.sections) {
+        await guide.gotoChapter(lang, sectionId)
+        const link = page.locator('.return-public-link')
+        await expect(link).toHaveAttribute('href', '/' + lang + '/guide/public/apr-26')
+        for (const width of [1440, 350]) {
+          await page.setViewportSize({ width, height: 900 })
+          const text = await link.textContent()
+          expect(text!.split(date)).toHaveLength(2)
+          await expect(link).toHaveAccessibleName(text!)
+        }
+      }
+    }
+  })
+}

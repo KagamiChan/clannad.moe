@@ -485,7 +485,7 @@ export function generateSearchIndexes(): Record<SearchLocale, SearchIndex> {
     for (const doc of docs.values()) {
       for (const field of doc.fields ?? []) {
         const source = field.source
-        if (source?.startsWith('badge.')) field.shieldedText = maskedBadgeLabel(source.slice(6), true, hiddenBadge)
+        if (source?.startsWith('badge.')) field.shieldedText = maskedBadgeLabel(source.slice(6), true, hiddenBadge, doc.sectionId)
         if (source?.includes('/') && !source.includes('@')) {
           const masked = maskNodeTitle(source.split('/').at(-1)!, field.text, locale, true)
           if (masked !== field.text) field.shieldedText = masked

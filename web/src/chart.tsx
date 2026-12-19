@@ -44,7 +44,7 @@ export type ChartLayout = {
       kind: CardKind
     }
   >
-  openingWidth: number
+  opening: ReturnType<typeof openingFrame>
   paths: LayoutPath[]
 }
 
@@ -67,7 +67,7 @@ function keyboardTarget({ nodes, paths }: ChartLayout, ids: string[], id: string
       nodes[a].x - nodes[b].x)[0]
   } else {
     const row = ids.filter(next => nodes[next].y === origin.y && step * (nodes[next].x - origin.x) > 0)
-    if (row.length) return row.sort((a, b) => step * (nodes[a].x - nodes[b].x))[0]
+    return row.sort((a, b) => step * (nodes[a].x - nodes[b].x))[0]
   }
 
   let best: string | undefined
@@ -76,10 +76,10 @@ function keyboardTarget({ nodes, paths }: ChartLayout, ids: string[], id: string
     const node = nodes[candidate]
     const dx = node.x - origin.x + (node.width - origin.width) / 2
     const dy = node.y - origin.y + (node.height - origin.height) / 2
-    const forward = step * (vertical ? dy : dx)
-    const offset = Math.abs(vertical ? dx : dy)
-    // Ignore overlapping rows/columns and favor aligned neighbors.
-    const extent = vertical ? node.height + origin.height : node.width + origin.width
+    const forward = step * dy
+    const offset = Math.abs(dx)
+    // Ignore overlapping rows and favor aligned neighbors.
+    const extent = node.height + origin.height
     if (forward < extent / 2) continue
     const score = forward + 2 * offset
     if (score < distance) {
@@ -87,18 +87,25 @@ function keyboardTarget({ nodes, paths }: ChartLayout, ids: string[], id: string
       best = candidate
     }
   }
-  return best ?? (vertical ? ids[ids.indexOf(id) + step] : undefined)
+  return best ?? ids[ids.indexOf(id) + step]
 }
 
 const CANVAS_LEFT = 28
 const CANVAS_TOP = 18
 
-// The initial pan centers the entry. Allow for the wider side of the first fork.
-function openingWidth({ layers, nodes }: ReturnType<typeof computeLayout>) {
-  const fork = layers.find(layer => layer.ids.length > 1)
-  if (!fork) return CARD_W
+// Keep the entry and first automatic fork in horizontal view even when
+// the first playable menu is farther down a different column.
+function openingFrame({ layers, nodes, edges }: ReturnType<typeof computeLayout>, kinds: ReadonlyMap<string, CardKind>) {
   const entry = nodes[layers[0].ids[0]]
-  return entry.width + 2 * Math.max(...fork.ids.map(id => Math.abs(nodes[id].x - entry.x)))
+  const fork = layers.find(layer => layer.ids.length > 1)
+  const menu = Object.values(nodes).filter(node => kinds.get(node.id) === 'selection')
+    .sort((a, b) => a.y - b.y || a.x - b.x)[0]
+  const choices = menu ? [menu, ...edges.filter(edge => edge.from === menu.id).map(edge => nodes[edge.to])] : [entry]
+  const cards = [entry, ...(fork?.ids ?? []).map(id => nodes[id]), ...choices]
+  const left = Math.min(...cards.map(card => card.x))
+  const right = Math.max(...cards.map(card => card.x + card.width))
+  const bottom = Math.max(...choices.map(card => card.y + card.height))
+  return { width: right - left, x: (left + right) / 2, y: (choices[0].y + bottom) / 2, bottom }
 }
 
 function toChartLayout(
@@ -119,7 +126,7 @@ function toChartLayout(
     }
   }
   return {
-    openingWidth: openingWidth(layout),
+    opening: openingFrame(layout, kindById),
     width: layout.width,
     height: layout.height,
     nodes,
@@ -260,7 +267,7 @@ export function Chart({
       const options = { contentOf, cardHeights }
       const normal = computeLayout(data, options)
       if (mobile && paneWidth && !embedded) {
-        const cardWidth = fitCardWidth(paneWidth - 24, openingWidth(normal))
+        const cardWidth = fitCardWidth(paneWidth - 24, openingFrame(normal, kindById).width)
         if (cardWidth < CARD_W) return toChartLayout(computeLayout(data, { ...options, cardWidth }), kindById)
       }
       const target = focus || normal.layers[0]?.ids[0]
@@ -299,7 +306,7 @@ export function Chart({
   const firstNode = readingOrder[0]
   // Only scale when even the narrowest cards cannot fit the opening row.
   const initialZoom = layout && mobile && paneWidth && autoFit && zoom === 1
-    ? Math.min(1, (paneWidth - 24) / layout.openingWidth) : zoom
+    ? Math.min(1, (paneWidth - 24) / layout.opening.width) : zoom
   const effectiveZoom = embedded ? 1 : (fitZoom ?? initialZoom)
   const initialNode = layout?.nodes[focus] ? focus : firstNode
   const [activeNodeId, setActiveNodeId] = useState(initialNode)
@@ -316,15 +323,16 @@ export function Chart({
     pendingFocus.current = null
   }
 
-  // A keyed chart mounts once per section. Clearing a selection never starts a jump.
+  // A closing sheet restores focus before the chart reflows to its new width.
   useLayoutEffect(() => {
     const initial = !mounted.current
     mounted.current = true
-    const id = focus || (initial && firstNode)
+    const restored = pane.current?.querySelector<HTMLElement>('[data-node]:focus-within')?.dataset.node
+    const id = focus || (initial ? firstNode : restored)
     pendingFocus.current = id ? {
       id,
-      smooth: !initial && mode === 'jump' && !matchMedia('(prefers-reduced-motion: reduce)').matches,
-      select: !initial && mode === 'select',
+      smooth: Boolean(focus) && !initial && mode === 'jump' && !matchMedia('(prefers-reduced-motion: reduce)').matches,
+      select: !initial && (!focus || mode === 'select'),
     } : null
   }, [focus, focusSeq, mode, lang, firstNode])
 
@@ -361,20 +369,24 @@ export function Chart({
       const width = el.clientWidth
       const height = visibleHeight(el)
       if (!width || !height) return
-      const x = anchor ? anchor.x : node!.x + node!.width / 2
+      const opening = mobile && autoFit && !anchor && zoom === 1 ? layout.opening : undefined
+      const x = opening ? opening.x : anchor ? anchor.x : node!.x + node!.width / 2
       const y = anchor ? anchor.y : node!.y + node!.height / 2
       const origin = canvasLeft(el, layout.width, effectiveZoom)
       const centered = x * effectiveZoom + origin - width / 2
       // Start at the padded left edge. Pan only as far as needed for
       // a requested card beyond the first screen. Preserve manual zoom.
       const left = wide && !anchor && effectiveZoom === 1
-        ? focus && node ? Math.max(0, origin + node.x + node.width + CANVAS_LEFT - width) : 0
+        ? (focus || request?.select) && node ? Math.max(0, origin + node.x + node.width + CANVAS_LEFT - width) : 0
         : centered
-      const top = y * effectiveZoom + CANVAS_TOP - height / 2
+      // Preserve the top of the chapter when the choices clear the zoom controls.
+      const top = opening && opening.bottom * effectiveZoom + CANVAS_TOP <= height - 64
+        ? 0 : (opening?.y ?? y) * effectiveZoom + CANVAS_TOP - height / 2
       zoomAnchor.current = null
+      const margin = focus ? 0 : 12
       if (request?.select && node &&
-          Math.abs(centered - el.scrollLeft) + node.width * effectiveZoom / 2 <= width / 2 &&
-          Math.abs(top - el.scrollTop) + node.height * effectiveZoom / 2 <= height / 2) return
+          Math.abs(centered - el.scrollLeft) + node.width * effectiveZoom / 2 <= width / 2 - margin &&
+          Math.abs(top - el.scrollTop) + node.height * effectiveZoom / 2 <= height / 2 - margin) return
       el.scrollTo({ left, top, behavior: request?.smooth ? 'smooth' : 'instant' })
     }
     center()
@@ -386,7 +398,7 @@ export function Chart({
       cancelAnimationFrame(frame)
       observer.disconnect()
     }
-  }, [layout, effectiveZoom, embedded, focus, focusSeq, mode, lang, bottomSheet, visibleHeight, wide])
+  }, [layout, effectiveZoom, embedded, focus, focusSeq, mode, lang, bottomSheet, visibleHeight, wide, mobile, autoFit, zoom])
 
   useLayoutEffect(() => {
     if (embedded) return

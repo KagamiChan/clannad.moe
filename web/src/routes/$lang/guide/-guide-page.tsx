@@ -1,8 +1,8 @@
 import { LoaderCircle } from 'lucide-react'
-import { getRouteApi, notFound, redirect, useNavigate, useRouterState } from '@tanstack/react-router'
+import { getRouteApi, notFound, redirect } from '@tanstack/react-router'
 import { loadNodeIndex, loadSteamMenus } from '../../../data'
 import { getCachedChapter, loadChapter, loadPresentedSection } from '../../../chapter-content'
-import { useContext, useEffect, useState } from 'react'
+import { useContext, useState } from 'react'
 import { m, type Lang } from '../../../i18n'
 import { resolveGuideUrl, sectionLink } from '../../../manifest'
 import { GuideChartContext } from '../../../Guide'
@@ -99,19 +99,5 @@ export function GuideLoadErrorPage() {
 
 export function GuideChapter() {
   const props = useContext(GuideChartContext)!
-  const { data, lang, focus } = props
-  const navigate = useNavigate()
-  // Wait for the destination chapter before upgrading its fragment to a node query.
-  const hash = useRouterState({ select: state => state.status === 'idle' ? state.location.hash : '' })
-  useEffect(() => {
-    if (!hash || hash === 'main') return
-    void navigate({
-      ...sectionLink(data.sectionId, lang),
-      search: { node: focus || hash },
-      hash: '',
-      replace: true,
-      resetScroll: false,
-    })
-  }, [data.sectionId, lang, navigate, focus, hash])
-  return <Chart key={data.sectionId} {...props} />
+  return <Chart key={props.data.sectionId} {...props} />
 }

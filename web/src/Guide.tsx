@@ -230,6 +230,21 @@ export function Guide({
     [setMobileBarOpen, setPanel],
   )
 
+  // Native fragment navigation can also open the reading disclosure containing the target.
+  const hash = useRouterState({ select: state => state.status === 'idle' ? state.location.hash : '' })
+  useEffect(() => {
+    if (!data || !hash || hash === 'main') return
+    switchPanel(null)
+    setSuppressedStep(null)
+    void navigate({
+      ...sectionLink(data.sectionId, lang),
+      search: { node: hash },
+      hash: '',
+      replace: true,
+      resetScroll: false,
+    })
+  }, [data, hash, lang, navigate, switchPanel])
+
   useEffect(() => router.history.subscribe(({ action, location }) => {
     if (action.type === 'REPLACE') return
     // Switching languages keeps the current panel open in the new locale.
@@ -276,8 +291,8 @@ export function Guide({
 
   const badgeLabel = useCallback(
     (key: string, text: string) =>
-      maskedBadgeLabel(key, spoilerShield, m.ui_spoiler_hidden_character({}, { locale: lang })) ?? text,
-    [spoilerShield, lang],
+      maskedBadgeLabel(key, spoilerShield, m.ui_spoiler_hidden_character({}, { locale: lang }), sectionId) ?? text,
+    [spoilerShield, lang, sectionId],
   )
 
   const localizedText = useCallback(

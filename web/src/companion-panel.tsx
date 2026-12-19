@@ -29,7 +29,7 @@ import {
 import { Button } from '@/components/ui/button'
 import { NativeSelect } from '@/components/ui/native-select'
 import { cn } from '@/lib/utils'
-import { getEndingMeta } from './ending-meta'
+import { endingNote, getEndingMeta } from './ending-meta'
 import { coreValue, m, routeLabel, type Lang } from './i18n'
 import { LightOrbMark } from './brand'
 import { EventIcon, RouteIcon } from './icons'
@@ -648,6 +648,7 @@ function ActivePlanView({ model, planner, chosen, activePlan, onTabChange }: Act
     Object.entries(history[scope] ?? {}).map(([key, answer]) => ({ scope, key, answer })),
   )
   const targetMeta = achievement ? undefined : getEndingMeta(chosen.id, lang)
+  const note = endingNote(targetMeta, spoilerShield)
   const startLabel = history.start
     ? displayTitle(history.start)
     : isAfterTarget
@@ -703,9 +704,9 @@ function ActivePlanView({ model, planner, chosen, activePlan, onTabChange }: Act
             {(overlay ? m.ui_plan_overlay_shown : m.ui_plan_overlay)({}, locale)}
           </Toggle>
         )}
-        {targetMeta?.spoilerNote && !spoilerShield && (
+        {note && (
           <p className="mt-1.5 mb-0 rounded-lg border border-[var(--border-soft)] bg-white px-2.5 py-1.5 text-[0.76rem] leading-relaxed text-[var(--ink-secondary)]">
-            {targetMeta.spoilerNote}
+            {note}
           </p>
         )}
       </Card>
