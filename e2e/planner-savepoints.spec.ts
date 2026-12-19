@@ -234,6 +234,50 @@ test('rewind clears conflicting history and recovers a route', async ({ page, gu
   await expect(page).toHaveURL(url => url.href.endsWith('/public/apr-20?node=apr20_0220'))
 })
 
+test('save hints and resumed plans distinguish optional history from losing choices', async ({ page, guide, companion }) => {
+  const screens = process.env.CLANNAD_PLANNER_SCREENSHOTS
+  async function capture(name: string) {
+    if (!screens) return
+    await page.evaluate(() => document.fonts.ready.then(() => true))
+    await page.screenshot({ path: path.join(screens, name + '.png'), animations: 'disabled' })
+  }
+  const card = page.locator('[data-save-point]')
+  await guide.gotoChapter('zh', 'public/apr-16', 'apr16_0410')
+  await guide.toggleSaveHints()
+  const tomoyo = card.getByRole('button', { name: '坂上智代', exact: true }).locator('..')
+  await expect(tomoyo).toBeVisible()
+  await expect(tomoyo).not.toContainText('很在意')
+  await capture('apr16-0410-savepoint')
+
+  await guide.gotoChapter('zh', 'nagisa', 'nagisa_1630')
+  for (const name of ['幸村的光玉', '幸村 Good Ending']) {
+    const row = card.getByRole('button', { name, exact: true }).locator('..')
+    await expect(row).toContainText('4月28日 想想办法')
+    await expect(row).toContainText('4月27日 可以 + 4月28日 陪芽衣妹妹玩')
+    await expect(row).not.toContainText('4月23日 代接电话')
+  }
+  await card.scrollIntoViewIfNeeded()
+  await capture('nagisa-1630-savepoint')
+
+  await guide.gotoChapter('zh', 'fujibayashi', 'fujibayashi_0200')
+  await expect(card).toBeVisible()
+  await expect(card.locator('[data-save-prior], [data-save-outcome]')).toHaveCount(0)
+  await capture('fujibayashi-0200-savepoint')
+
+  await guide.gotoChapter('zh', 'yukine', 'yukine_0060')
+  await companion.open()
+  await companion.pickTarget('tomoyo_0950')
+  await expect(companion.steps.first()).toBeVisible()
+  await expect(companion.steps.locator('[data-plan-node=apr15_0270]')).toHaveCount(0)
+  await companion.change.click()
+  await companion.pickTarget('yukine_0620')
+  await companion.active.locator('[data-plan-from-card]').click()
+  await expect(companion.active.locator('[data-plan-from-title]')).toBeVisible()
+  await expect(guide.chartCard('yukine_0080')).toHaveAttribute('data-planner-node', 'critical')
+  await expect(guide.chartCard('yukine_0070')).not.toHaveAttribute('data-planner-node', 'trap')
+  await capture('yukine-0070-plan')
+})
+
 test('Save Hints toggle persists navigation markers across chapters', async ({ page, guide }) => {
   const toggle = guide.hints
   const markers = page.locator('.nav [data-save-count]')
@@ -896,8 +940,8 @@ test('blocked target pivots to a conditional plan with linked route notes', asyn
   await expect(active).toHaveAttribute('data-active-target', 'misae_0140')
   await expect(page.locator('.planner-panel[data-plan-status=conditional]')).toBeVisible()
   const decisions = companion.steps
-  await expect(decisions).toHaveCount(34)
-  const conditionalLabel = 'Follow these 34 choices (additional route conditions apply)'
+  await expect(decisions).toHaveCount(32)
+  const conditionalLabel = 'Follow these 32 choices (additional route conditions apply)'
   await expect(banner).toHaveText(conditionalLabel, { useInnerText: true })
   const freeNote = page.getByText('Other choices may change which menus appear later', { exact: false })
   await expect(freeNote).toHaveCount(0)
@@ -1089,7 +1133,7 @@ test.describe(() => {
   test('conditional plan fits 320px across locales', async ({ page, guide, companion }) => {
     const changeTarget = companion.change
     const banner = companion.status
-    const conditionalLabel = 'Follow these 34 choices (additional route conditions apply)'
+    const conditionalLabel = 'Follow these 32 choices (additional route conditions apply)'
     for (const [locale, title] of [
       ['en', 'My Guide'],
       ['zh', '我的攻略'],
@@ -1105,8 +1149,8 @@ test.describe(() => {
         locale === 'en'
           ? conditionalLabel
           : locale === 'zh'
-            ? '按以下 34 个关键选项推进（需留意附加条件）'
-            : '以下の34個の選択で進行（追加条件あり）',
+            ? '按以下 32 个关键选项推进（需留意附加条件）'
+            : '以下の32個の選択で進行（追加条件あり）',
         { useInnerText: true },
       )
       expect(
