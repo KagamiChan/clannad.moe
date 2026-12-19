@@ -511,41 +511,19 @@ test('install manifest references correctly sized icons', async ({ request }) =>
   expect(await favicon.text()).toMatch(/<svg\b/)
 })
 
-test('offline fallback and versioned Worker packs include only relevant locale assets', async ({ request }) => {
+test('service worker precaches the offline fallback and favicons', async ({ request }) => {
   expect(await get(request, '/offline.html')).toMatch(/You’re offline/)
   const worker = await request.get('/sw.js', { maxRedirects: 0 })
   expect(worker.status()).toBe(200)
   expect(worker.headers()['content-type'] ?? '').toMatch(/javascript/)
   expect(worker.headers()['cache-control']).toBe('no-cache')
   const source = await worker.text()
-  expect(source).toMatch(/^const config = \{"version":"[a-f0-9]{20}"/)
-  const config = JSON.parse(source.split('\n', 1)[0].slice('const config = '.length, -1))
-  const cjkSlice = /^\/assets\/IBMPlexSans(SC|JP)-.+\.woff2$/
-  for (const family of ['SC', 'JP']) {
-    expect(
-      config.immutable.some((asset: string) => asset.match(cjkSlice)?.[1] === family),
-      'IBM Plex ' + family + ' slices stay cacheable on demand',
-    ).toBeTruthy()
-  }
-  const latin = config.immutable.filter((asset: string) => /^\/assets\/IBMPlexSans-.+\.woff2$/.test(asset))
-  expect(latin.length).toBeGreaterThan(0)
-  for (const lang of prefixes) {
-    const pack = config.guides[lang]
-    expect(pack.pages).toEqual([...chapterIds, 'intro'].map(id => '/' + lang + '/guide/' + id))
-    expect(pack.markdown).toEqual(chapterIds.map(id => '/' + lang + '/guide-markdown/' + id))
-    expect(
-      pack.assets
-        .filter((asset: string) => /guide-search-/.test(asset))
-        .map((asset: string) => asset.match(/guide-search-(\w+)-/)?.[1]),
-    ).toEqual([lang])
-    expect(pack.assets.filter((asset: string) => /node-index-/.test(asset)).length).toBe(1)
-    expect(pack.assets.some((asset: string) => /companion-panel-/.test(asset))).toBeTruthy()
-    expect(pack.assets.some((asset: string) => /^\/assets\/plex-sans-/.test(asset))).toBeTruthy()
-    expect(pack.assets.filter((asset: string) => asset.endsWith('.woff2'))).toEqual(latin)
-    expect(
-      pack.assets.filter((asset: string) => /^\/assets\/plex-(sc|jp)-/.test(asset)).map((asset: string) => asset.split('-')[1]),
-    ).toEqual(lang === 'zh' ? ['sc'] : lang === 'ja' ? ['jp'] : [])
-  }
+  const manifest = source.match(/^self\.__SW_MANIFEST = (.+);$/m)
+  expect(manifest).toBeTruthy()
+  expect(JSON.parse(manifest![1])).toEqual(
+    ['/offline.html', '/favicon.svg', '/favicon.ico'].map(url => ({ url, revision: expect.stringMatching(/^[a-f0-9]{64}$/) })),
+  )
+  expect(source).toContain('addEventListener')
 })
 
 test('unknown pages include the localized shell, alert and recovery links', async ({ request }) => {

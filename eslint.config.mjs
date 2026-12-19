@@ -42,7 +42,7 @@ export default tseslint.config(
   js.configs.recommended,
   ...tseslint.configs.recommended,
   {
-    files: ['web/src/sw.ts', 'web/src/sw-guide-packs.ts'],
+    files: ['web/src/sw.ts'],
     languageOptions: { globals: { ...globals.serviceworker, ...globals.es2022 } },
     rules: sharedRules,
   },
@@ -58,7 +58,7 @@ export default tseslint.config(
     rules: sharedRules,
   },
   {
-    ignores: ['web/src/sw.ts', 'web/src/sw-guide-packs.ts'],
+    ignores: ['web/src/sw.ts'],
     files: [
       'web/src/**/*.{ts,tsx}',
       'web/.storybook/**/*.{ts,tsx}',

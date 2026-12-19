@@ -16,7 +16,6 @@ import { cn } from '@/lib/utils'
 import { coreValue, m, type Lang } from './i18n'
 import { maskNodeTitle } from './ending-meta'
 import { EventIcon } from './icons'
-import { OfflineGuide } from './offline-guide'
 import { linkClass, pivotClass, type CompanionModel, type SaveControls } from './companion-model'
 import { manifest } from './manifest'
 import { inputFolder, pickFolder } from './save-files'
@@ -66,7 +65,6 @@ export function ProgressTab({ model, save, dragging, spoilerShield }: ProgressPr
         lang={model.lang}
         onResetProgress={save.onResetProgress}
       />
-      <OfflineGuide lang={model.lang} />
     </>
   )
 }

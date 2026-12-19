@@ -33,7 +33,7 @@ import { MobileCompanionBar } from './mobile-companion-bar'
 import { MobileRouteMenu, RouteSidebar } from './route-sidebar'
 import { useMediaQuery } from './use-media-query'
 import './style.css'
-import { LANG_KEY, m, routeLabel, sectionTitle, type Lang } from './i18n'
+import { m, routeLabel, sectionTitle, type Lang } from './i18n'
 import { languageFromPath } from './language'
 import { useAsyncResource } from './use-async-resource'
 import { buildOptionAttribution } from './option-events'
@@ -41,7 +41,6 @@ import { cachedLoad, loadNodeIndex, loadMenuTable, type SteamMenus } from './dat
 import { getSteamAchievement, presentAchievement } from './steam-achievements'
 import { jumpTargetTitle, routeOfSection, sectionLink } from './manifest'
 import { maskedBadgeLabel, maskNodeTitle } from './ending-meta'
-import { activeOfflineWorker } from './offline-client'
 import { GuideCompanion } from './companion-tabs'
 import { countOrbs } from './save'
 import { metNodeIds } from './progress'
@@ -186,26 +185,6 @@ export function Guide({
       state.location.pathname !== state.resolvedLocation?.pathname &&
       /^\/[^/]+\/guide\//.test(state.location.pathname),
   })
-  useEffect(() => {
-    if (pendingSectionId) return
-    let current = true
-    const key = LANG_KEY[lang]
-    void activeOfflineWorker()
-      .then((worker) => {
-        if (!current || !worker) return
-        const resources = performance.getEntriesByType('resource').map((entry) => entry.name)
-        worker.postMessage({
-          type: 'visit',
-          lang: key,
-          path: '/' + key + '/guide/' + sectionId,
-          resources,
-        })
-      })
-      .catch(() => {})
-    return () => {
-      current = false
-    }
-  }, [lang, sectionId, pendingSectionId])
 
   const plan = useMemo(
     () => (target ? companion?.domain.buildActivePlan(target, value, history, replayTarget === target) : undefined),

@@ -24,7 +24,7 @@
     "lint": "eslint .",
     "i18n:compile": "pnpm --filter web i18n:compile",
     "validate": "node scripts/validate.ts",
-    "test": "node --test scripts/agent-http.test.ts scripts/regressions.test.ts scripts/path-planner.test.ts scripts/pwa.test.ts scripts/save.test.ts",
+    "test": "node --test scripts/agent-http.test.ts scripts/regressions.test.ts scripts/path-planner.test.ts scripts/save.test.ts",
     "check:geometry": "node scripts/check-geometry.ts",
     "check:e2e": "playwright test",
     "check:browser": "playwright test --project=browser",

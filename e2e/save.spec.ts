@@ -1,5 +1,4 @@
 import { test, expect } from './fixtures.ts'
-import { saveOfflineGuide } from './helpers.ts'
 import fs from 'node:fs'
 import { GuidePage } from './pages/guide.ts'
 import { CompanionPanel } from './pages/companion.ts'
@@ -343,6 +342,8 @@ test.describe(() => {
 test.describe('Installed PWA', () => {
   // CDP installation requires a persistent profile in full Chromium.
   test.use({
+    // The optional planner chunks have not been requested before going offline.
+    expectedConsoleError: /^Failed to load resource: net::ERR_FAILED$/,
     context: async ({ tempDir, baseURL }, use) => {
       const context = await chromium.launchPersistentContext(tempDir, { channel: 'chromium', baseURL })
       try {
@@ -354,10 +355,9 @@ test.describe('Installed PWA', () => {
   })
 
   test('standalone launch imports a save offline and persists progress', async ({ context, origin: url }) => {
-    test.setTimeout(180_000)
     const page = context.pages()[0]
     await page.goto('/en/guide/public/apr-14')
-    await test.step('Download the English guide', () => saveOfflineGuide(page, 'Save current language guide offline'))
+    await page.waitForFunction(() => !!navigator.serviceWorker.controller)
     const client = await context.newCDPSession(page)
     const manifestId = url + '/'
     await client.send('PWA.install', { manifestId, installUrlOrBundleUrl: page.url() })
@@ -365,16 +365,13 @@ test.describe('Installed PWA', () => {
       await client.send('PWA.changeAppUserSettings', { manifestId, displayMode: 'standalone' })
       const [app] = await Promise.all([context.waitForEvent('page'), client.send('PWA.launch', { manifestId })])
       await app.waitForFunction(() => matchMedia('(display-mode: standalone)').matches)
+      await new GuidePage(app).gotoChapter('en', 'after-story')
+      const installed = new CompanionPanel(app)
       await context.setOffline(true)
-      const launch = await app.goto(manifestId)
-      expect(launch?.fromServiceWorker()).toBe(true)
-      expect(app.url()).toBe(url + '/en/guide/public/apr-14')
+      const chapter = await app.reload()
       expect(await app.evaluate(() => navigator.onLine)).toBe(false)
-
-      const chapter = await app.goto('/en/guide/after-story')
       expect(chapter?.status()).toBe(200)
       expect(chapter?.fromServiceWorker()).toBe(true)
-      const installed = new CompanionPanel(app)
       await installed.open('progress')
       const fields = new Array<number>(120).fill(0)
       fields[0] = 11
