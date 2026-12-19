@@ -22,14 +22,20 @@ const preview = {
   onPrimary: () => {},
 } as const
 
+const emptySlots = { hasIcon: true as const, actions: [], badges: [] }
+
 function CardExample({ lang }: { lang: Lang }) {
+  const fullLabel = coreValue(lang, 'event.Basketball.label', 'Basketball')
   const locale = { locale: lang }
   return (
     <div className="grid items-center gap-6 sm:grid-cols-2 sm:gap-8">
       <div inert className="chart-canvas-bg rounded-2xl border border-[var(--border-soft)] px-3 py-7 sm:py-10">
         <div className="mx-auto max-w-[224px]">
-          <FlowchartNodeCard {...preview} lang={lang} kind="selection" hasComment
-            title={m.ui_anatomy_sample_branch({}, locale)} events={['Basketball']} />
+          <FlowchartNodeCard {...preview} lang={lang} kind="selection"
+            slots={{ ...emptySlots, title: m.ui_anatomy_sample_branch({}, locale),
+              actions: [{ kind: 'note', label: m.ui_note_short({}, locale) }],
+              badges: [{ kind: 'event', mark: 'Basketball', fullLabel, label: fullLabel.split(' / ')[0] }],
+            }} />
         </div>
         <svg className="h-11 w-full" viewBox="0 0 300 44" preserveAspectRatio="none" aria-hidden>
           <path d="M150 0V20 M72 40V26Q72 20 78 20H222Q228 20 228 26V40"
@@ -38,8 +44,8 @@ function CardExample({ lang }: { lang: Lang }) {
         </svg>
         <div className="grid grid-cols-2 gap-3">
           {[m.ui_anatomy_sample_opt1, m.ui_anatomy_sample_opt2].map((option, index) => (
-            <FlowchartNodeCard {...preview} key={option({}, locale)} lang={lang} kind="option" title={option({}, locale)}
-              badges={index === 1 ? [{ effect: 'enter', label: m.ui_anatomy_sample_badge({}, locale) }] : []} />
+            <FlowchartNodeCard {...preview} key={option({}, locale)} lang={lang} kind="option"
+              slots={{ ...emptySlots, title: option({}, locale), badges: index === 1 ? [{ kind: 'enter', label: m.ui_anatomy_sample_badge({}, locale) }] : [] }} />
           ))}
         </div>
       </div>
@@ -76,7 +82,7 @@ function CardTypes({ lang }: { lang: Lang }) {
           <dt>
             <span className="sr-only">{name({}, locale)}</span>
             <div inert>
-              <FlowchartNodeCard {...preview} lang={lang} kind={kind} title={name({}, locale)}
+              <FlowchartNodeCard {...preview} lang={lang} kind={kind} slots={{ ...emptySlots, title: name({}, locale) }}
                 positiveEnding={positiveEnding} />
             </div>
           </dt>

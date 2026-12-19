@@ -1,14 +1,14 @@
 import { Button, buttonVariants } from '@/components/ui/button'
 import { Badge, badgeVariants } from '@/components/ui/badge'
 import { Separator } from '@/components/ui/separator'
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { Skeleton } from '@/components/ui/skeleton'
 import { getCachedChapter, loadChapter } from './chapter-content'
 import { useAsyncResource } from './use-async-resource'
 import type { ChapterContent, ChapterGroup, ChapterPart } from './chapter-types'
 import { BookText, X } from 'lucide-react'
 import { m, type Lang } from './i18n'
-import { Link, useLocation } from '@tanstack/react-router'
+import { Link } from '@tanstack/react-router'
 import { sectionLink } from './manifest'
 import { siteOrigin } from './public-pages'
 
@@ -44,13 +44,6 @@ export function ChapterReading({ chapter: initial, lang, sectionId, spoilerShiel
   onJump: (section: string, nodeId: string) => void
 }) {
   const details = useRef<HTMLDetailsElement>(null)
-  // A fragment can expand the disclosure before hydration or during same-page
-  // navigation. Reconcile it before the queued native toggle opens reading mode.
-  const hash = useLocation({ select: location => location.hash })
-  useLayoutEffect(() => {
-    if (details.current) details.current.open = open
-  }, [open, hash])
-
   const [warmed, setWarmed] = useState<ChapterContent | null>(null)
   const cached = initial ?? getCachedChapter(sectionId, lang) ?? (
     warmed && warmed.sectionId === sectionId && warmed.lang === lang ? warmed : null
@@ -89,17 +82,12 @@ export function ChapterReading({ chapter: initial, lang, sectionId, spoilerShiel
     const label = nodeId ? maskTitle(nodeId, text) : badgeKey ? badgeLabel(badgeKey, text) : text
     if (!href) return label
 
-    // Local fragments move focus inside the open reading panel without changing the URL.
-    if (chapter && href.startsWith(chapter.source + '#')) {
-      return <a key={index} className="underline" href={href.slice(siteOrigin.length)}>{label}</a>
+    if (!nodeId) {
+      return <Link key={index} className="underline" {...sectionLink(href.split('/guide/')[1], lang)} resetScroll={false}>{label}</Link>
     }
-    const section = href.split('/guide/')[1].split('#')[0]
-    return (
-      <Link key={index} className="underline" {...sectionLink(section, lang)}
-        hash={nodeId} resetScroll={false} hashScrollIntoView={false}>
-        {label}
-      </Link>
-    )
+    // Native links still open the reading disclosure when JavaScript is disabled.
+    const path = href.slice(siteOrigin.length).replace('#', '#reading-')
+    return <a key={index} className="underline" href={path}>{label}</a>
   }
   return (
     <details className="chapter-reading group" ref={details} open={open}
@@ -114,12 +102,12 @@ export function ChapterReading({ chapter: initial, lang, sectionId, spoilerShiel
         const targetSection = link.pathname.split('/guide/')[1]
         if (!targetSection) return
         event.preventDefault()
-        const id = link.hash.slice(1)
-        const target = document.getElementById(id)
+        const fragment = link.hash.slice(1)
+        const target = document.getElementById(fragment)
         if (!link.hasAttribute('data-chart') && targetSection === sectionId && target && event.currentTarget.contains(target)) {
           target.scrollIntoView({ block: 'start' })
           target.focus({ preventScroll: true })
-        } else onJump(targetSection, id)
+        } else onJump(targetSection, fragment.replace(/^reading-/, ''))
       }}
     >
       <summary title={m.ui_chapter_reading({}, { locale: lang })}
@@ -163,7 +151,7 @@ export function ChapterReading({ chapter: initial, lang, sectionId, spoilerShiel
           </p>
           <ol className="mt-4 list-none">
             {chapter.nodes.map(node => (
-              <li key={node.id} id={node.id} tabIndex={-1} className="scroll-mt-14 pb-3">
+              <li key={node.id} id={'reading-' + node.id} tabIndex={-1} className="scroll-mt-14 pb-3">
                 <Separator className="mb-3" />
                 <p className="mb-1"><Badge variant="sky">{node.kind}</Badge></p>
                 <h2 className="inline font-semibold text-[var(--accent-sky-deep)]">

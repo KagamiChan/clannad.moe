@@ -49,7 +49,7 @@ export interface CardContent {
   hasIcon?: boolean
   title: string
   badges: { label: string; kind: 'enter' | 'exit' | 'untrigger' | 'event' | 'count' }[]
-  actions: string[]
+  actions: { label: string }[]
 }
 
 export interface LayoutOptions {
@@ -192,11 +192,13 @@ export function measureLines(
   return out.length ? out : ['']
 }
 
+export type SlotBounds = Pt & { width: number; height: number; kind: 'badge' | 'pill' }
+
 /** Card height in CSS pixels. Kept in sync with the chart's card markup and
  *  the chart stylesheet. */
 export function measureCardHeight(
   content: CardContent,
-  options: { width?: number; measureText?: TextMeasure } = {},
+  options: { width?: number; measureText?: TextMeasure; slots?: SlotBounds[] } = {},
 ): number {
   const width = options.width ?? CARD_W
   const measure = options.measureText ?? fallbackMeasure
@@ -218,7 +220,12 @@ export function measureCardHeight(
       rowHeight = rowWidth = 0
     }
     const lineHeight = kind === 'event' || kind === 'count' ? 1.35 : 1.25
-    rowHeight = Math.max(rowHeight, 4 + lines * 11 * lineHeight)
+    const badgeHeight = 4 + lines * 11 * lineHeight
+    options.slots?.push({
+      kind: 'badge', x: CARD_PAD_X + rowWidth + (rowWidth ? 4 : 0), y: height - 10 + 5,
+      width: Math.min(inner, rawWidth), height: badgeHeight,
+    })
+    rowHeight = Math.max(rowHeight, badgeHeight)
     rowWidth += (rowWidth ? 4 : 0) + Math.min(inner, rawWidth)
   }
   if (rowHeight) height += 5 + rowHeight
@@ -226,11 +233,15 @@ export function measureCardHeight(
   // Each action (including the save marker) has an 11px icon, 4px gap, 16px padding and two borders.
   rowWidth = 0
   for (const action of content.actions) {
-    const actionWidth = Math.min(inner, measure(action, 11, 500) + 33)
+    const actionWidth = Math.min(inner, measure(action.label, 11, 500) + 33)
     if (!rowWidth || rowWidth + 5 + actionWidth > inner) {
       height += (rowWidth ? 5 : 6) + 6 + 11 * 1.35
       rowWidth = actionWidth
     } else rowWidth += 5 + actionWidth
+    options.slots?.push({
+      kind: 'pill', x: CARD_PAD_X + rowWidth - actionWidth, y: height - 10 - (6 + 11 * 1.35),
+      width: actionWidth, height: 6 + 11 * 1.35,
+    })
   }
   return Math.round(height)
 }
@@ -245,7 +256,7 @@ export function defaultCardContent(node: GraphNode): CardContent {
       ...(node.comment ? ['注'] : []),
       ...(node.returnsToReducedMenu ? ['Return after first detour'] : []),
       ...(isDateExit ? [] : (node.jumps ?? []).map((jump) => jump.target.sectionId)),
-    ],
+    ].map(label => ({ label })),
   }
 }
 

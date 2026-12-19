@@ -6,7 +6,7 @@ import { checkSkipCauses } from './validate-skip-causes.ts'
 import { detailStoryExamples, cardStoryExamples } from '../web/src/stories/node-examples.ts'
 import { cardKinds, classifyDetailNode, showChoiceDestination, visualKind } from '../web/src/node-schema.ts'
 import { formulaBranches, formatConditionFormula } from '../web/src/condition-formula.ts'
-import { crossing } from './geometry.ts'
+import { auditGeometry, crossing } from './geometry.ts'
 import { buildOptionAttribution, hasRemainingCommentBody } from '../web/src/option-events.ts'
 import { displayKinds, presentChapter } from '../web/src/presentation.ts'
 import { markdownLink, renderChapterMarkdown } from '../web/src/chapter-markdown.ts'
@@ -827,6 +827,27 @@ test('a restored second wire from a date card is rejected', () => {
   assert.throws(() => assertExplicitDecisions(section), /apr23_0010 needs a condition/)
 })
 
+test('geometry rejects escaped or overlapping slots, detached endpoints and unrelated wires', () => {
+  const badge = { kind: 'badge' as const, x: 1, y: 1, width: 8, height: 5 }
+  const card = { id: 'a', x: 0, y: 0, width: 20, height: 10, slots: [badge] }
+  const target = { ...card, id: 'b', y: 40 }
+  const wire = { id: 'ab', from: 'a', to: 'b', points: [{ x: 10, y: 10 }, { x: 10, y: 40 }] }
+  const other = { ...card, id: 'c', y: 15 }
+  const kinds = (cards: Parameters<typeof auditGeometry>[1], edges = [wire]) =>
+    auditGeometry('test', cards, edges).issues.map(issue => issue.kind)
+  assert.deepEqual(kinds([card, target]), [])
+  assert.deepEqual(kinds([{ ...card, slots: [badge, { ...badge, kind: 'pill', x: 7, width: 14 }] }, target]),
+    ['slot-bounds', 'slot-overlap'])
+  assert.deepEqual(kinds([card, other, target]), ['edge-through-card'])
+  assert.deepEqual(kinds([card, { ...target, y: 41 }]), ['endpoint'])
+  const second = { ...wire, id: 'cd', from: 'c', to: 'd' }
+  const errors = kinds([card, target, other, { ...target, id: 'd' }], [wire, second])
+  assert.ok(errors.includes('false-merge'))
+  assert.ok(errors.includes('card-overlap'))
+  const across = { ...second, points: [{ x: 0, y: 20 }, { x: 20, y: 20 }] }
+  assert.ok(kinds([card, target, other, { ...target, id: 'd' }], [wire, across]).includes('crossing-count'))
+})
+
 test('crossed ports are rejected even for wires sharing a source or target', () => {
   const h = { edge: 'a', from: 'start', to: 'end', orient: 'h' as const, fixed: 5, lo: 0, hi: 10 }
   const v = { ...h, edge: 'b', from: 'other', to: 'next', orient: 'v' as const }
@@ -1521,7 +1542,7 @@ test('strict Zod contracts reject unknown, missing, malformed and misplaced fiel
 
 test('flowchart cards never accept or measure prose notes', () => {
   for (const path of ['web/src/flowchart-node-card.tsx', 'web/src/chart.tsx', 'web/src/layout.ts',
-    'scripts/check-geometry.ts', 'web/src/stories/flowchart-node-card.stories.tsx']) {
+    'scripts/check-geometry.ts', 'web/src/card-slots.ts', 'web/src/stories/flowchart-node-card.stories.tsx']) {
     assert.doesNotMatch(fs.readFileSync(path, 'utf8'), /asideNotes|asideNoteIds|\basides\b|comment\??\.(summary|caution|eventNote)/)
   }
 })

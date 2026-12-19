@@ -32,7 +32,7 @@ test.describe(() => {
       await guide.openChapterReading()
       await expect(page.locator('.chapter-reading[open] [data-slot=skeleton]').first()).toBeVisible()
       release()
-      await expect(page.locator('.chapter-reading #apr14_0020 h2')).toBeVisible()
+      await expect(page.locator('.chapter-reading #reading-apr14_0020 h2')).toBeVisible()
       await page.locator('.chapter-reading header button').click()
       await card.click()
       await expect(page.locator('.game-menu.current .menu-prompt')).toBeVisible()
@@ -224,7 +224,7 @@ test('Spoiler Shield masks and reveals chart, reading, drawer, search and progre
   const birth = page.locator('[data-node="after_story_1610"] .node-main strong')
   await expect(birth).toHaveText('Late Arc', { useInnerText: true })
   expect((await shielded.allTextContents()).join(' ')).not.toMatch(/Birth arc/)
-  const branchLink = page.locator('.chapter-reading #after_story_1720 a[href$="#after_story_1750"]')
+  const branchLink = page.locator('.chapter-reading #reading-after_story_1720 a[href$="#reading-after_story_1750"]')
   await expect(branchLink).toHaveText('Late Branch')
   await guide.closeDrawer()
   const field = page.getByRole('combobox', { name: 'Search the guide' })
@@ -234,7 +234,7 @@ test('Spoiler Shield masks and reveals chart, reading, drawer, search and progre
     await expect(guide.shield).toHaveAttribute('aria-pressed', String(!revealed))
     const title = revealed ? 'Birth arc' : 'Late Arc'
     await expect(birth).toHaveText(title)
-    await expect(guide.reading.locator('#after_story_1610 h2')).toHaveText(title)
+    await expect(guide.reading.locator('#reading-after_story_1610 h2')).toHaveText(title)
     await expect(branchLink).toHaveText(revealed ? 'Ushio' : 'Late Branch')
     await expect(badgeCard).toContainText(revealed ? 'Ushio' : 'Character B')
     await guide.openNode('after_story_0640')
@@ -268,7 +268,7 @@ test('Spoiler Shield masks and reveals chart, reading, drawer, search and progre
   await expect(orbList).not.toContainText('Fuko’s Light Orb')
 
   await guide.gotoChapter('en', 'fuuko', 'fuuko_0120')
-  for (const area of [guide.chartCard('fuuko_0120'), guide.drawer, guide.reading.locator('#fuuko_0120')]) {
+  for (const area of [guide.chartCard('fuuko_0120'), guide.drawer, guide.reading.locator('#reading-fuuko_0120')]) {
     await expect(area).toContainText('Fuko')
     await expect(area).not.toContainText('Character C')
   }

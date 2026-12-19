@@ -209,9 +209,9 @@ test.describe(() => {
     await page.getByText('Read the chapter as text', { exact: true }).click()
     const reading = guide.reading
     await expect(reading.getByRole('heading', { name: 'Committed to Kotomi’s route' })).toBeVisible()
-    const transition = reading.locator('a[href="/en/guide/kotomi#kotomi_0010"]')
+    const transition = reading.locator('a[href="/en/guide/kotomi#reading-kotomi_0010"]')
     await transition.click()
-    await expect(page).toHaveURL('/en/guide/kotomi#kotomi_0010')
-    await expect(page.locator('.chapter-reading #kotomi_0010 h2')).toBeVisible()
+    await expect(page).toHaveURL('/en/guide/kotomi#reading-kotomi_0010')
+    await expect(page.locator('.chapter-reading #reading-kotomi_0010 h2')).toBeVisible()
   })
 })

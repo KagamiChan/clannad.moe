@@ -28,16 +28,7 @@ import { cn } from '@/lib/utils'
 import { LightOrbMark } from './brand'
 import { EventIcon } from './icons'
 import { coreValue, kindLabel, m, type Lang } from './i18n'
-
-export type FlowchartNodeBadge = {
-  effect: RouteEffect
-  label: string
-}
-
-export type FlowchartNodeJump = {
-  label: string
-  onJump: () => void
-}
+import type { CardSlots } from './card-slots'
 
 export type FlowchartNodeCardData = {
   node?: string
@@ -48,25 +39,20 @@ export type FlowchartNodeCardData = {
 }
 
 export type FlowchartNodeCardProps = {
-  title: string
+  slots: CardSlots
   kind: CardKind
   lang: Lang
   positiveEnding?: boolean
   replay?: boolean
   dateExit?: boolean
-  skipBadge?: GraphNode['skipBadge']
   visited?: boolean
   met?: boolean
   focused?: boolean
   tabIndex?: number
   focusSeq?: number
   planner?: 'path' | 'critical' | 'trap'
-  badges?: FlowchartNodeBadge[]
-  events?: string[]
-  savePoint?: boolean
-  hasComment?: boolean
-  sourceLink?: FlowchartNodeJump
-  jumps?: FlowchartNodeJump[]
+  onJump?: (jump: GraphNode['jumps'][number]) => void
+  onConditionRef?: (ref: NonNullable<GraphNode['conditionRef']>) => void
   onPrimary: () => void
   onComment?: () => void
   onMouseEnter?: () => void
@@ -243,8 +229,12 @@ function CardPill({ tabIndex, className, onClick, accessibleLabel, children }: {
   ) : <span className={classes}>{children}</span>
 }
 
-export function SavePointPill({ lang, checklist }: { lang: Lang; checklist?: boolean }) {
-  const label = (checklist ? m.ui_save_here : m.ui_save_pill)({}, { locale: lang })
+export function SavePointPill({ lang, checklist, label: slot }: {
+  lang: Lang
+  checklist?: boolean
+  label?: string
+}) {
+  const label = slot ?? (checklist ? m.ui_save_here : m.ui_save_pill)({}, { locale: lang })
   return (
     <CardPill className="save-point-pill border-amber-300 bg-amber-100 text-amber-900" accessibleLabel={label}>
       <Bookmark size={11} aria-hidden />
@@ -253,7 +243,8 @@ export function SavePointPill({ lang, checklist }: { lang: Lang; checklist?: boo
   )
 }
 
-export function NotePill({ tabIndex, lang, dark, onComment }: {
+export function NotePill({ tabIndex, lang, dark, onComment, label }: {
+  label?: string
   tabIndex?: number
   lang: Lang
   dark?: boolean
@@ -265,7 +256,7 @@ export function NotePill({ tabIndex, lang, dark, onComment }: {
       : 'border-[#c2ddf4] bg-[#eaf4fc] text-[#1f5c96] enabled:hover:bg-[#dcecfb]')}
       accessibleLabel={m.ui_open_comment({}, { locale: lang })} onClick={onComment}>
       <MessageSquareText size={11} strokeWidth={2} aria-hidden />
-      <span>{m.ui_note_short({}, { locale: lang })}</span>
+      <span>{label ?? m.ui_note_short({}, { locale: lang })}</span>
     </CardPill>
   )
 }
@@ -322,8 +313,14 @@ export function ProgressMark({ lang, dark }: { lang: Lang; dark?: boolean }) {
   )
 }
 
-export function EventBadge({ lang, mark, dark, full }: { lang: Lang; mark: string; dark?: boolean; full?: boolean }) {
-  const label = coreValue(lang, 'event.' + mark + '.label', mark)
+export function EventBadge({ lang, mark, dark, full, compact }: {
+  lang: Lang
+  mark: string
+  dark?: boolean
+  full?: boolean
+  compact?: { label: string; fullLabel: string }
+}) {
+  const label = compact?.fullLabel ?? coreValue(lang, 'event.' + mark + '.label', mark)
   return (
     <span
       className={cn(
@@ -335,7 +332,7 @@ export function EventBadge({ lang, mark, dark, full }: { lang: Lang; mark: strin
       title={label} aria-label={label} role="img"
     >
       <EventIcon mark={mark} active size={13} className="shrink-0" />
-      <span>{full ? label : label.split(' / ')[0]}</span>
+      <span>{compact ? compact.label : full ? label : label.split(' / ')[0]}</span>
     </span>
   )
 }
@@ -346,25 +343,20 @@ export function EventBadge({ lang, mark, dark, full }: { lang: Lang; mark: strin
  * view model and calls back for interaction.
  */
 export function FlowchartNodeCard({
-  title,
+  slots: { title, badges, actions },
   kind,
   lang,
   positiveEnding,
   dateExit = false,
-  skipBadge,
   visited = false,
   met = false,
   focused = false,
   tabIndex,
   focusSeq,
   planner,
-  badges = [],
   replay,
-  events = [],
-  savePoint,
-  hasComment,
-  sourceLink,
-  jumps = [],
+  onJump,
+  onConditionRef,
   onPrimary,
   onComment,
   onMouseEnter,
@@ -372,7 +364,6 @@ export function FlowchartNodeCard({
   style,
   data,
 }: FlowchartNodeCardProps) {
-  const hasActions = savePoint || hasComment || Boolean(sourceLink) || (!dateExit && jumps.length > 0)
   const isDarkSurface = kind === 'date' || kind === 'quit'
   const isPositiveEnding = positiveEndingOf(kind, title, positiveEnding)
   return (
@@ -458,33 +449,31 @@ export function FlowchartNodeCard({
         </span>
         {planner === 'critical' && <KeyChoiceBadge lang={lang} className="absolute -top-2.5 right-2" />}
         {planner === 'trap' && <span className="sr-only">{m.ui_plan_trap({}, { locale: lang })}</span>}
-        {(badges.length > 0 || events.length > 0 || skipBadge) && (
-          <span className="flex flex-wrap gap-1">
-            {skipBadge && <SkipBadge lang={lang} badge={skipBadge} compact />}
-            {badges.map((badge, index) => (
-              <RouteEffectBadge key={index} lang={lang} effect={badge.effect} label={badge.label} compact />
-            ))}
-            {events.slice(0, 2).map(mark => (
-              <EventBadge key={mark} mark={mark} lang={lang} dark={isDarkSurface} />
-            ))}
-            {events.length > 2 && (
-              <span className="event-count rounded-md border border-[#e7d4a2] bg-[#fff9e8] px-1.5 py-px text-[11px] font-medium leading-[1.35] text-[#634712]">
-                {m.ui_event_count({ count: events.length - 2 }, { locale: lang })}
-              </span>
-            )}
+        {badges.length > 0 && (
+          <span className="node-badges flex flex-wrap gap-1">
+            {badges.map((badge, index) => {
+              if (badge.kind === 'event') return <EventBadge key={index} mark={badge.mark} compact={badge} lang={lang} dark={isDarkSurface} />
+              if (badge.kind === 'count') return (
+                <span key={index} className="event-count rounded-md border border-[#e7d4a2] bg-[#fff9e8] px-1.5 py-px text-[11px] font-medium leading-[1.35] text-[#634712]">
+                  {badge.label}
+                </span>
+              )
+              return <RouteEffectBadge key={index} lang={lang} effect={badge.skipped ? 'skipped' : badge.kind} label={badge.label} compact />
+            })}
           </span>
         )}
       </button>
-      {hasActions && (
+      {actions.length > 0 && (
         <span className="node-actions mt-px flex flex-wrap gap-[5px]">
-          {savePoint && <SavePointPill lang={lang} />}
-          {hasComment && (
-            <NotePill tabIndex={tabIndex} lang={lang} dark={isDarkSurface} onComment={onComment} />
-          )}
-          {sourceLink && <SourcePill tabIndex={tabIndex} lang={lang} {...sourceLink} />}
-          {!dateExit && jumps.map((jump, index) => (
-            <JumpPill tabIndex={tabIndex} key={index} lang={lang} dark={isDarkSurface} {...jump} />
-          ))}
+          {actions.map((action, index) => {
+            const props = { tabIndex, lang, label: action.label }
+            switch (action.kind) {
+              case 'save': return <SavePointPill key={index} lang={lang} label={action.label} />
+              case 'note': return <NotePill key={index} {...props} dark={isDarkSurface} onComment={onComment} />
+              case 'source': return <SourcePill key={index} {...props} onJump={() => onConditionRef?.(action.ref)} />
+              case 'jump': return <JumpPill key={index} {...props} dark={isDarkSurface} onJump={() => onJump?.(action.jump)} />
+            }
+          })}
         </span>
       )}
     </div>
