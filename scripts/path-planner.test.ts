@@ -2481,10 +2481,39 @@ async function variant(...edits: [string, string][]): Promise<typeof createPathP
   return module.createPathPlanner
 }
 
-const uncached = await variant(['if (budget >= 0 && base)', 'if (false)'])
+const uncached = await variant(
+  ['if (budget >= 0 && base)', 'if (false)'],
+  ['school ? undefined : remember', 'undefined'],
+)
 const accepts = (key: string, ...values: string[]) => ({ kind: 'history' as const, key, accepts: values })
 const decoy: PlannerNode = { id: 'locked', section: 0, gates: [{ kind: 'clear', flag: 1, matches: true }], edges: [{ to: 'end' }] }
 const endNode: PlannerNode = { id: 'end', section: 0, edges: [] }
+
+test('a recovery witness reaches the resume node before applying its updates', () => {
+  const y = accepts('Y', 'Y')
+  const k = { kind: 'history' as const, key: 'K', accepts: [null] }
+  const graph = fixture([
+    { id: 'X', section: 0, edges: [{ to: 'Y' }, { to: 'K' }] },
+    { id: 'Y', section: 0, seen: true, edges: [{ to: 'K' }] },
+    { id: 'K', section: 0, menu: true, seen: true, gates: [y, k], edges: [{ to: 'end' }] },
+    endNode,
+  ])
+  const game = createPathPlanner(graph)
+  const history = { start: 'K' }
+  const plan = game.plan('end', [], history)
+  assert.equal(plan.status, 'blocked')
+  assert.deepEqual(plan.missing, [y, k])
+  assert.equal(game.canSkipHistory(k, history.start, [], history), false)
+
+  const [first, resume] = game.recoveryQuestions(plan, 'end', [], history)
+  assert.deepEqual(first.options, ['Y'])
+  assert.equal(resume.key, 'K')
+  assert.equal(resume.skip, false)
+  assert.deepEqual(resume.accepts, [])
+  assert.deepEqual(resume.options, [])
+  assert.deepEqual(resume, uncached(graph).recoveryQuestions(plan, 'end', [], history)[1])
+})
+
 async function counterexample(nodes: PlannerNode[], ...edits: [string, string][]) {
   const graph = fixture([...nodes, decoy, endNode])
   const oracle = uncached(graph).plan('end', [])

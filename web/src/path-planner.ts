@@ -1025,8 +1025,9 @@ export function createPathPlanner(data: PlannerGraph, ranking: Ranking = 'normal
     function remember(first: Visit) {
       const answers = new Map<string, string>()
       const visited = new Set<string>()
-      for (let visit = first; visit.next; visit = visit.next) {
+      for (let visit: Visit | undefined = first; visit; visit = visit.next) {
         visited.add(visit.node.id)
+        if (!visit.next) break
         for (const op of updates(visit.node)) if (op.kind !== 'award') answers.set(op.key, op.value)
       }
       for (const gate of historyOnly) {
