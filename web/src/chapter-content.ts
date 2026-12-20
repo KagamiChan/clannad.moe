@@ -343,7 +343,7 @@ export function buildChapter(
       if (scriptNote) groups.push({ kind: 'scriptNote', label: m.ui_script_note({}, locale), items: [item(scriptNote)] })
       const kind = node.jumps.some(jump => jump.kind === 'menuReturn') ? m.ui_chapter_return({}, locale)
         : kindLabel(lang, kindById.get(node.id)!)
-      return { id: node.id, title: qualify(node.id, node.text), kind, notes, groups }
+      return { id: node.id, title: qualify(node.id, node.text), kind, isOption: node.kind === 'option', notes, groups }
     }),
   }
 }

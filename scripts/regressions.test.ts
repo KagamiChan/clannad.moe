@@ -1211,7 +1211,10 @@ test('layout contracts a hidden chain and preserves visible branches', () => {
   assert.deepEqual(layout.edges.map((edge) => edge.id).sort(), ['start--left', 'start--right'])
 })
 
-test('Markdown pairs local answers with their fork in each language', () => {
+test('Markdown pairs local answers with their fork in each language', async t => {
+  const server = await presentationServer()
+  t.after(() => server.close())
+  const { chapterMarkdown } = await server.ssrLoadModule('/src/chapter-http.server.ts')
   for (const [prefix, warning] of [['zh', '剧透警告'], ['en', 'Spoiler warning'], ['ja', 'ネタバレ注意']] as const) {
     for (const [id, question, answer] of [
       ['fuuko_0230', 'fuuko_0180', 'fuuko_0220'],
@@ -1220,14 +1223,10 @@ test('Markdown pairs local answers with their fork in each language', () => {
       ['yukine_0160', 'yukine_0130', 'yukine_0140'],
     ]) {
       const sectionId = id.split('_')[0]
-      const { values } = readLocale(prefix, 'sections/' + sectionId + '.json')
-      const section = localizeSection(sections.find(s => s.sectionId === sectionId)!, values)
       const markdown = '/' + prefix + '/guide-markdown/' + sectionId
-      const output = renderChapterMarkdown({
-        lang: languageFromPrefix(prefix)!, sectionId, title: sectionId, route: sectionId,
-        nodes: section.nodes.map(node => ({ id: node.id, title: node.text, kind: node.kind, notes: [], groups: [] })),
-      }, section.edges.filter(isDrawnEdge))
-      assert.ok(output.startsWith('# ' + sectionId + '\n\n> ' + warning))
+      const response: Response = await chapterMarkdown(prefix, sectionId)
+      const output = await response.text()
+      assert.ok(output.startsWith('# ') && output.split('\n')[2].startsWith('> ' + warning))
       const card = output.split('`' + id + '` · ')[1].split('\n## ')[0]
       for (const key of [question, answer]) assert.ok(card.includes(markdown + '#' + key + ')'))
       if (id === 'fuuko_0230') {
@@ -1248,6 +1247,7 @@ test('chapter Markdown keeps variants nested and retries attached to their choic
       id: 'example_0010',
       title: 'Decide',
       kind: 'Choice',
+      isOption: false,
       notes: [{ id: 'example', visibility: 'public', text: 'Returns only when the condition is met.' }],
       groups: [
         {
