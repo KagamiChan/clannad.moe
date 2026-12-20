@@ -38,13 +38,16 @@ export type PlannerNode = {
   gates?: Gate[]
   award?: { flag: number; orbs: number }
 }
+type PlannerPreferences = { preferred: string[]; explore: string[]; schoolOrder: number[] }
 export type PlannerData = PlannerGraph & {
+  preferences: PlannerPreferences
   saveDates: Record<string, string>
   savePoints: SavePoint[]
   saveRequirements: Record<string, Gate[]>
   saveChoices: Record<string, { pick: [string, string]; order: number }>
 }
 export type PlannerGraph = {
+  preferences?: Pick<PlannerPreferences, 'preferred'>
   transfers?: { keys: string[]; runs: HistoryGate[][] }
   forks?: Record<string, Record<string, ForkAlternative[]>>
   saveRequirements?: Record<string, Gate[]>

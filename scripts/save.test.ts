@@ -533,6 +533,15 @@ test('rejects overlapping Siglus payloads', () => {
   assert.throws(() => parseSaveBuffer(overlapping), SaveFormatError)
 })
 
+test('both global save formats accept only integer Light Orb counts from 0 through 13', () => {
+  for (const engine of ['siglus', 'reallive'] as const) {
+    for (const n of [-1, 0, 1.5, 13, 14]) {
+      const report = describeSave({ engine, kind: 'global', G: [n] })
+      assert.equal(report.import.orbs, n === 0 || n === 13 ? n : undefined)
+    }
+  }
+})
+
 test('partial global data leaves unverified flags unknown', () => {
   for (const values of [[], [99], [0]]) {
     const report = describeSave(parseSaveBuffer(syntheticGlobal(values)))

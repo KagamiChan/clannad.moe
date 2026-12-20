@@ -502,7 +502,7 @@ export function describeSave(save: ParsedSave): SaveReport {
   }
 
   const orbValue = save.G[0]
-  const orbs = Number.isInteger(orbValue) && orbValue >= 0 && orbValue <= 13 ? orbValue : undefined
+  const orbs = Number.isInteger(orbValue) && orbValue >= 0 && orbValue <= MAX_ORBS ? orbValue : undefined
   const achievement = (...values: number[]) =>
     values.includes(1) ? true : values.every(value => value === 0) ? false : undefined
   // RealLive uses G[100..127] for CG and Dangopedia bitmasks.

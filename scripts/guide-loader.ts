@@ -3,6 +3,7 @@ import { z } from 'zod'
 import { uncardedExit } from '../web/src/presentation.ts'
 import { boundMenus, menuSchema, type MenuTable } from '../web/src/menu-table.ts'
 import type { StoredSection } from '../web/src/node-schema.ts'
+import type { PlannerTarget } from '../web/src/planner-types.ts'
 import type { Manifest } from '../web/src/types.ts'
 import { formulaRefs } from '../web/src/condition-formula.ts'
 import { catalogSchema, endingMetaSchema, type Catalog } from './catalog-schema.ts'
@@ -161,6 +162,12 @@ const manualSchema = z.strictObject({
   credits: manualText,
 })
 
+const preferencesSchema = z.strictObject({
+  preferred: z.array(id),
+  explore: z.array(id),
+  schoolOrder: z.array(flag),
+})
+
 const slots = z.array(flag).min(1)
 const clear = { flag, unlock: z.literal(true).optional() }
 const saveSchema = z.strictObject({
@@ -308,6 +315,24 @@ export function loadGuide(read = readGuideJson) {
     const req = nodeIndex.get(event.target)?.node.progressRequirement
     check(steam.has(event.target) && req?.kind === 'event' && req.key === event.key, 'Invalid event flag')
   }
+  const eventKeys = new Map(saves.events.map(e => [e.target, e.key]))
+  const awardFlags = new Map(awards.map(a => [a.cardId, a.flag]))
+  const targets: PlannerTarget[] = []
+  for (const { node } of nodeIndex.values()) {
+    const { id, endingKind, progressRequirement: req } = node
+    const event = eventKeys.get(id)
+    if (req?.kind === 'event') check(event === req.key, 'Unbound event requirement at ' + id)
+    if (endingKind) targets.push({ id, kind: endingKind })
+    const flag = awardFlags.get(id)
+    if (flag && !costs.has(id)) targets.push({ id, kind: 'orb', flag })
+    if (event) targets.push({ id, kind: 'event', eventKey: event, eventMark: event })
+    else if (costs.has(id) || node.eventMark || node.eventTarget)
+      targets.push({ id, kind: 'event', eventMark: node.eventMark })
+  }
+  const writable = saves.targets.filter(t => !t.addOnly && (t.both || t.realLive) && metadata.maskedNodes.includes(t.id))
+  check(writable.length === 1 && endings.includes(writable[0].id) && nodeIndex.get(writable[0].id)?.node.endingKind,
+    'Expected one masked RealLive ending')
+  const saveEnding = writable[0].id
   check(flags.has(saves.school.requires), 'Unknown transfer guard')
   for (const { question, answers, fallback } of saves.school.records) {
     const menus = menuTable.bindings.filter(m => m.role === 'live-choice' && m.parentId === question)
@@ -321,6 +346,23 @@ export function loadGuide(read = readGuideJson) {
   const chunks = new Map<string, Record<string, string>>()
   const signatures = new Map<string, string>()
   const live = boundMenus(menuTable).filter(menu => menu.role === 'live-choice')
+  const preferences = preferencesSchema.parse(read('planner-preferences.json'))
+  for (const [name, values] of Object.entries(preferences))
+    check(new Set<string | number>(values).size === values.length, 'Duplicate ' + name)
+  const parents = new Map(live.flatMap(menu => menu.choices.flatMap(choice =>
+    choice.nodeId && !choice.extra ? [[choice.nodeId, menu.parentId] as const] : [])))
+  const preferredMenus = new Set<string>()
+  for (const id of preferences.preferred) {
+    const parent = parents.get(id)
+    check(parent && nodeIndex.get(id)?.node.kind === 'option', 'Invalid preferred choice ' + id)
+    check(!preferredMenus.has(parent), 'Conflicting preferences at ' + parent)
+    preferredMenus.add(parent)
+  }
+  const targetIds = new Set(targets.map(t => t.id))
+  for (const id of preferences.explore) check(targetIds.has(id), 'Invalid explore target ' + id)
+  const school = new Set(saves.clears.flatMap(c => 'unlock' in c && c.unlock ? [c.flag] : []))
+  for (const flag of preferences.schoolOrder) check(school.delete(flag), 'Invalid school flag ' + flag)
+  check(!school.size, 'Missing school flags')
   const exits = new Map<string, string>()
   for (const menu of live) {
     const exit = uncardedExit(menu, sections.get(owners.get(menu.parentId)!)!.edges)
@@ -407,7 +449,7 @@ export function loadGuide(read = readGuideJson) {
   for (const id of searchAliases.achievementAliases.keys())
     check(achievements.some(item => item.id === id && item.kind === 'target'), 'unknown achievement alias ' + id)
   return {
-    exits: Object.fromEntries(exits), saves, branches, clauses, manual, skipCauses, searchAliases, catalogs, metadata,
+    preferences, targets, saveEnding, exits: Object.fromEntries(exits), saves, branches, clauses, manual, skipCauses, searchAliases, catalogs, metadata,
     achievements, manifest, sections, owners, nodeIndex, menuTable, prompts, chunkValues, buildNodeIndex,
   }
 }
