@@ -34,7 +34,12 @@ test('legacy orb slots migrate once, including mixed-version records', () => {
   assert.deepEqual(migrateProgress(keys), keys)
 })
 
-const existing = ['apr26_0010', '光玉 5', '光玉 13', 'Master', 'FakeGF']
+test('runtime orb operations only recognize canonical slots', () => {
+  assert.equal(countOrbs(['光玉 5', 'orb:2']), 1)
+  assert.deepEqual(setOrbCount(['光玉 5', 'orb:2'], 1), ['光玉 5', 'orb:1'])
+})
+
+const existing = migrateProgress(['apr26_0010', '光玉 5', '光玉 13', 'Master', 'FakeGF'])
 const fullOrbs = Array.from({ length: 13 }, (_, index) => 'orb:' + (index + 1))
 const ids = ['after_story_1860', 'gunfight_0760', 'fujibayashi_0490', 'apr23_0560']
 const off = ids.map(id => ({ id, cleared: false }))

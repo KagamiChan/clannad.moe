@@ -19,11 +19,11 @@ import { EventIcon } from './icons'
 import { linkClass, pivotClass, type CompanionModel, type SaveControls } from './companion-model'
 import { manifest } from './manifest'
 import { inputFolder, pickFolder } from './save-files'
-import { derivedOrbCount, plannerClearKey, spend, tapeCounter, isFreshSave, type SaveFactKey } from './save'
+import { eventKeys, derivedOrbCount, plannerClearKey, spend, tapeCounter, isFreshSave, type SaveFactKey } from './save'
 import type { LoadedSaveReport } from './save-actions'
 
 const marks = manifest.assets?.eventMarks ?? []
-const SAVE_SYNCED_EVENTS = new Set(['Master', '64HIT'])
+const SAVE_SYNCED_EVENTS = new Set(eventKeys.values())
 
 function saveFactLabel(lang: Lang, key: SaveFactKey): string {
   if (key === 'orbs') return m.ui_save_fact_orbs({}, { locale: lang })

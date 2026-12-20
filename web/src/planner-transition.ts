@@ -1,5 +1,5 @@
 import type { Gate, PlannerNode, PlannerEdge } from './planner-types.ts'
-import { MAX_ORBS, plannerClearKey } from './save.ts'
+import { MAX_ORBS, plannerClearKey } from './progress-keys.ts'
 
 export type Value = string | null
 export type History = Readonly<Record<string, Value>>

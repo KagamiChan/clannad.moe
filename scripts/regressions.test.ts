@@ -36,15 +36,14 @@ import {
 import { parseSelectTemplate, qualifyCommentLinks, selectSegmentText } from '../web/src/comment-template.ts'
 import { createSearcher, resultContext, visibleResults } from '../web/src/search-match.ts'
 import { searchLocales, type SearchDoc, type SearchIndex } from '../web/src/search-types.ts'
-import { generateSearchIndexes, serializeSearchIndex, validateSearchAliases } from './generate-search.ts'
+import { generateSearchIndexes, serializeSearchIndex } from './generate-search.ts'
 import {
   validCommentTarget, checkConditionFormula,
-  schemas, checkNodeSchema, checkManualRequiredFields,
+  schemas, checkNodeSchema,
   checkMenuBranch,
   checkRouteRequiredFields,
   checkSectionRouteBadges,
   type Check,
-  type ManualFields,
   type RouteFields,
 } from './validate-fields.ts'
 
@@ -101,18 +100,6 @@ function collect(run: (check: Check) => void): string[] {
   return failures
 }
 
-function validManual(): ManualFields {
-  return {
-    header: { dateId: 'manual.header.date' },
-    contents: [{ id: 'manual_0010', labelId: 'manual.contents.label', jumps: [] }],
-    legendText: [{ id: 'legend', textId: 'manual.legend.text' }],
-    legendComments: [
-      { id: 'comment', textId: 'manual.comment.text', comment: {} },
-    ],
-    credits: { textId: 'manual.credits.text' },
-  }
-}
-
 function validRoutes(): RouteFields[] {
   return [
     {
@@ -123,40 +110,27 @@ function validRoutes(): RouteFields[] {
   ]
 }
 
-function manualEntries(manual: ManualFields, field: 'contents' | 'legendText' | 'legendComments') {
-  return manual[field] as Array<Record<string, unknown>>
-}
-
-test('required manual and route fields accept complete synthetic data', () => {
-  const failures = collect((check) => {
-    checkManualRequiredFields(validManual(), check)
-    checkRouteRequiredFields(validRoutes(), check)
-  })
-  assert.deepEqual(failures, [])
+test('required route fields accept complete synthetic data', () => {
+  assert.deepEqual(collect(check => checkRouteRequiredFields(validRoutes(), check)), [])
 })
 
-const manualCases: Array<[string, (manual: ManualFields) => void]> = [
-  ['manual.contents missing', (manual) => delete manual.contents],
-  ['manual content labelId missing', (manual) => delete manualEntries(manual, 'contents')[0]!.labelId],
-  ['manual content jumps missing', (manual) => delete manualEntries(manual, 'contents')[0]!.jumps],
-  ['manual legend textId missing', (manual) => delete manualEntries(manual, 'legendText')[0]!.textId],
-  [
-    'manual legend comment missing',
-    (manual) => delete manualEntries(manual, 'legendComments')[0]!.comment,
-  ],
-  [
-    'manual legend comment textId missing',
-    (manual) => delete manualEntries(manual, 'legendComments')[0]!.textId,
-  ],
-  ['manual credits textId missing', (manual) => void (manual.credits = {})],
-]
-
-for (const [name, mutate] of manualCases)
-  test(`required manual fields reject ${name}`, () => {
-    const manual = validManual()
-    mutate(manual)
-    assert.notDeepEqual(collect((check) => checkManualRequiredFields(manual, check)), [])
+for (const [field, key] of [
+  ['contents', 'labelId'], ['contents', 'jumps'], ['legendText', 'textId'],
+  ['legendComments', 'comment'], ['legendComments', 'textId'],
+] as const) {
+  test(`checked manual rejects missing ${field}.${key}`, () => {
+    const manual = structuredClone(guide.manual)
+    Reflect.deleteProperty(manual[field][0], key)
+    rejectGuide('manual.json', manual, new RegExp(key))
   })
+}
+
+test('checked loader rejects incomplete manual, skip causes and alias records', () => {
+  rejectGuide('manual.json', { ...guide.manual, contents: undefined }, /contents/)
+  rejectGuide('manual.json', { ...guide.manual, credits: {} }, /textId/)
+  rejectGuide('skip-causes.json', { ...guide.skipCauses, causes: [] }, /causes/)
+  rejectGuide('search-aliases.json', { routes: {}, readings: {}, cards: [], extra: true }, /extra/)
+})
 
 const routeCases: Array<[string, (routes: RouteFields[]) => void]> = [
   [
@@ -967,9 +941,7 @@ test('generated search preserves public card labels and is byte-for-byte determi
 })
 
 test('search alias validation rejects stale or malformed targets', () => {
-  const routes = new Set(['fuuko'])
-  const cards = new Map([['fuuko_0800', 'fuuko']])
-  const validate = (value: unknown) => validateSearchAliases(value, routes, cards)
+  const validate = (value: unknown) => loadGuide(file => file === 'search-aliases.json' ? value : readGuideJson(file))
   assert.throws(() => validate({ routes: { misspelled: ['ふうこ'] }, readings: {}, cards: [] }), /alias route/)
   assert.throws(() => validate({ routes: {}, readings: { '鼻': 'nose' }, cards: [] }), /invalid reading/)
   assert.throws(() => validate({ routes: {}, readings: {}, cards: [
@@ -1801,9 +1773,8 @@ test('deterministic outcomes partition reachable parent histories after regenera
     const section = input.sections.get('public/apr-' + day)!
     mutate(section, section.nodes.find(n => n.id === id)!)
     const { graph, source } = generateGraph(input)
-    const data = schemas.skipCauses.parse(readGuideJson('skip-causes.json'))
     const failures: string[] = []
-    checkSkipCauses(data, source, graph, (ok, message) => { if (!ok) failures.push(message) })
+    checkSkipCauses(input.skipCauses, source, graph, (ok, message) => { if (!ok) failures.push(message) })
     return failures.join('\n')
   }
   const narrow = errors((_, child) => {
@@ -1831,7 +1802,7 @@ test('every skipped condition branch has verified incoming paths', () => {
   const { graph: planner } = generateGraph(guide)
   assert.deepEqual(new Set(planner.sections), new Set(sections.map(section => section.sectionId)))
   assert.equal(planner.sections.length, 24)
-  const data = schemas.skipCauses.parse(readGuideJson('skip-causes.json'))
+  const data = structuredClone(guide.skipCauses)
   const verify = (rendered?: ReturnType<typeof checkSkipCauses>['paths']) =>
     checkSkipCauses(data, sections, generateGraph(guide).graph, (ok, message) => assert.ok(ok, message), rendered)
   const { paths, ...counts } = verify()
@@ -2110,6 +2081,8 @@ test('checked section resolution rejects conflicting rule and ending declaration
     rejectGuide(file, raw, pattern)
   }
   reject('nagisa_0390', { conditionMatch: { kind: 'inverted' } }, /Redundant/)
+  const guard = guide.nodeIndex.get('tomoyo_0900')!.node.persistentGuard!
+  reject('tomoyo_0900', { persistentGuard: { ...guard, absent: undefined }, conditionMatch: { kind: 'inverted' } }, /Redundant/)
   reject('nagisa_1671', { conditionMatch: { kind: 'inverted' } }, /Redundant/)
   for (const id of ['nagisa_0980', 'nagisa_1100', 'nagisa_1600'])
     reject(id, { conditionMatch: undefined }, /stage outcome/)

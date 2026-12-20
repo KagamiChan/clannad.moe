@@ -1,14 +1,15 @@
 import { test, expect, type APIRequestContext } from '@playwright/test'
 import { readFileSync } from 'node:fs'
-import { boundMenus, type MenuTable } from '../web/src/menu-table.ts'
-import type { NeutralSection } from '../web/src/types.ts'
+import { boundMenus } from '../web/src/menu-table.ts'
+import { loadGuide } from '../scripts/guide-loader.ts'
 import { crc32, inflateSync } from 'node:zlib'
-import manifest from '../data/manifest.json' with { type: 'json' }
+
+const { sections, menuTable } = loadGuide()
 
 const origin = 'https://clannad.moe'
 const signal = 'search=yes, ai-input=yes, ai-train=yes'
-const chapterIds = manifest.routes.flatMap(route => route.sections.map(section => section.sectionId))
-const menus = boundMenus(JSON.parse(readFileSync('data/menus.json', 'utf8')) as MenuTable)
+const chapterIds = [...sections.keys()]
+const menus = boundMenus(menuTable)
 const live = new Set(menus.filter(menu => menu.role === 'live-choice').map(menu => menu.parentId))
 const languageTags = { zh: 'zh-Hans', en: 'en', ja: 'ja', 'x-default': 'zh-Hans' }
 const prefixes = ['zh', 'en', 'ja'] as const
@@ -351,7 +352,7 @@ async function checkChapterExport(request: APIRequestContext, prefix: (typeof pr
     expect(reading).toMatch(/#after_story_1750">Late Branch<\/a>/)
     expect(markdown).toMatch(/Ushio Ending/)
   }
-  const section: NeutralSection = JSON.parse(readFileSync('data/sections/' + sectionId + '.json', 'utf8'))
+  const section = sections.get(sectionId)!
   const messages = JSON.parse(readFileSync('web/messages/' + (prefix === 'zh' ? 'zh-CN' : prefix) + '.json', 'utf8'))
   const htmlCards = new Map(reading.split('<li id="').slice(1).map(card => [card.split('"')[0], card]))
   const exports = new Map(markdown.split('\n## ').slice(1).map(card => [card.split('<a id="')[1].split('"')[0], card]))

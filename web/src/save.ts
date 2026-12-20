@@ -5,6 +5,8 @@
 // or 0BSD. The field meanings below come from the installed Chinese Steam
 // build's own SceneZH.pck sources (_CL_sys01.inc).
 
+import { countOrbs, MAX_ORBS, plannerClearKey, setOrbCount } from './progress-keys.ts'
+export { countOrbs, MAX_ORBS, ORB_PROGRESS_PREFIX, plannerClearKey, setOrbCount } from './progress-keys.ts'
 import bindings from '../../data/save-bindings.json' with { type: 'json' }
 import catalog from '../../data/steam-achievements.json' with { type: 'json' }
 
@@ -19,19 +21,14 @@ export class SaveFormatError extends Error {
   }
 }
 
-export const ORB_PROGRESS_PREFIX = 'orb:'
-export const MAX_ORBS = 13
-
 // Guide-mapped Steam clear and first-award flags. The planner's catalog test
 // checks coverage against the section bindings, including the Fuko spend.
 // Title mode's promotion to After Story (seen0001.ss:859).
 export const AFTER_STORY_CLEAR_FLAGS = bindings.clears.filter(c => c.unlock).map(c => c.flag)
 export const PLANNER_CLEAR_FLAGS = bindings.clears.map(c => c.flag)
-export const plannerClearKey = (flag: number) => 'clear:' + flag
 export const orbKeys = new Set(bindings.clears.filter(c => c.kind === 'orb').map(c => plannerClearKey(c.flag)))
 export const endingFlags = new Map(bindings.clears.flatMap(c => c.endings?.map(id => [id, c.flag] as const) ?? []))
 export const eventKeys = new Map(bindings.events.map(e => [e.target, e.key]))
-export const schoolClear = bindings.school.requires
 export const replayClear = bindings.clears.find(c => c.replay)!.flag
 export const tapeCounter = bindings.clears.find(c => c.kind === 'counter')!
 export const spend = bindings.clears.find(c => c.kind === 'spend')!
@@ -550,22 +547,6 @@ export function describeSave(save: ParsedSave): SaveReport {
  */
 export function migrateProgress(progress: string[]): string[] {
   return [...new Set(progress.map(key => key.replace(/^光玉 ([1-9]|1[0-3])$/, 'orb:$1')))]
-}
-
-export function countOrbs(progress: readonly string[]): number {
-  const slots = new Set<string>()
-  for (const key of progress) {
-    const match = /^(?:光玉 |orb:)([1-9]|1[0-3])$/.exec(key)
-    if (match) slots.add(match[1])
-  }
-  return slots.size
-}
-
-export function setOrbCount(progress: readonly string[], count: number): string[] {
-  const next = progress.filter((key) => !key.startsWith(ORB_PROGRESS_PREFIX) && !key.startsWith('光玉 '))
-  const target = Number.isFinite(count) ? Math.max(0, Math.min(MAX_ORBS, Math.trunc(count))) : 0
-  for (let i = 1; i <= target; i++) next.push(ORB_PROGRESS_PREFIX + i)
-  return next
 }
 
 export function derivedOrbCount(progress: readonly string[], sources: ReadonlySet<string>): number {

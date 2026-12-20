@@ -2,7 +2,7 @@ import { historyDiagram } from '../web/src/history-sets.ts'
 import { flagBit, forward, initialState, type State, type Value } from '../web/src/planner-transition.ts'
 import { createPathPlanner } from '../web/src/path-planner.ts'
 import { loadGuide } from './guide-loader.ts'
-import { countOrbs, AFTER_STORY_CLEAR_FLAGS, MAX_ORBS, plannerClearKey, replayClear, schoolClear, setOrbCount } from '../web/src/save.ts'
+import { countOrbs, MAX_ORBS, plannerClearKey, setOrbCount } from '../web/src/progress-keys.ts'
 import { boundMenus } from '../web/src/menu-table.ts'
 import type { ChoiceRef, ConditionFormula } from '../web/src/types.ts'
 import type { ForkAlternative, Gate, HistoryGate, PersistentGate, SavePath, PlannerData, PlannerGraph, SavePoint, PlannerEdge, PlannerNode } from '../web/src/planner-types.ts'
@@ -50,11 +50,15 @@ export function generateGraph(guide = loadGuide()) {
       choices.set(choice.nodeId, [first.parentId, option])
     }
   }
-  const lightCosts = new Set(source.flatMap(section => (section.lightOutcomes ?? []).map(outcome => outcome.cardId)))
+  const { clears: bindings, events } = guide.saves
+  const unlock = bindings.flatMap(c => 'unlock' in c && c.unlock ? [clear(c.flag)] : [])
+  const replayClear = bindings.find(c => c.kind === 'clear' && c.replay)!.flag
+  const spend = bindings.find(c => c.kind === 'spend')!
+  const eventKeys = new Map(events.map(e => [e.target, e.key]))
   const awards = new Map(source.flatMap(section => (section.clearAwards ?? []).map(award => [award.cardId, award])))
   const clears: Record<number, string> = {}
   const earned = new Map<string, number>()
-  for (const c of guide.saves.clears) {
+  for (const c of bindings) {
     if (c.kind === 'clear') {
       for (const id of c.endings) earned.set(id, c.flag)
       clears[c.flag] = c.endings[0]
@@ -81,13 +85,13 @@ export function generateGraph(guide = loadGuide()) {
         endings.add(node.id)
       }
       const award = awards.get(node.id)
-      if (award && !lightCosts.has(node.id)) targets.push({ id: node.id, kind: 'orb', flag: award.flag })
-      const event = node.progressRequirement
+      if (award && award.flag !== spend.flag) targets.push({ id: node.id, kind: 'orb', flag: award.flag })
+      const event = eventKeys.get(node.id)
       // On an outcome card the event mark confirms completion. A condition
       // card instead uses the requirement to select its branch.
-      if (node.kind !== 'condition' && event?.kind === 'event') {
-        targets.push({ id: node.id, kind: 'event', eventKey: event.key, eventMark: event.key })
-      } else if (lightCosts.has(node.id) || node.eventMark || node.eventTarget) {
+      if (event) {
+        targets.push({ id: node.id, kind: 'event', eventKey: event, eventMark: event })
+      } else if (award?.flag === spend.flag || node.eventMark || node.eventTarget) {
         targets.push({ id: node.id, kind: 'event', eventMark: node.eventMark })
       }
     }
@@ -331,7 +335,7 @@ export function generateGraph(guide = loadGuide()) {
         .map(badge => badge.effect + ':' + badge.key).sort()
       if (effects.length) out.routeEffects = effects.join(',')
       const gates: Gate[] = []
-      if (node.id === roots.after) gates.push(...AFTER_STORY_CLEAR_FLAGS.map(flag => clear(flag)))
+      if (node.id === roots.after) gates.push(...unlock)
       if (node.progressRequirement?.kind === 'orbs' && node.kind !== 'condition') {
         gates.push({ kind: 'progress', requirement: node.progressRequirement, matches: true })
       }
@@ -346,7 +350,7 @@ export function generateGraph(guide = loadGuide()) {
       }
       const award = awards.get(node.id)
       if (award) {
-        const cost = lightCosts.has(node.id)
+        const cost = award.flag === spend.flag
         if (cost) gates.push(...spends.get(award.flag)!)
         else gates.push(clear(award.flag, false))
         out.award = { flag: award.flag, orbs: cost ? -1 : 1 }
@@ -371,15 +375,15 @@ export function generateGraph(guide = loadGuide()) {
     const flag = next.award.flag
     node.edges.push(...next.edges.map(e => ({ ...e, gates: [clear(flag), ...e.gates ?? []] })))
   }
-  const graph = { sections, roots, nodes, targets, questions, clears }
+  const graph = { sections, roots, nodes, targets, questions, clears, schoolClear: guide.saves.school.requires, replayClear, spend }
   return { graph, source }
 }
 
 function deriveSavePoints(graph: PlannerGraph) {
   const saveRequirements: PlannerData['saveRequirements'] = {}
   const planner = createPathPlanner(graph)
-  const unlocked = AFTER_STORY_CLEAR_FLAGS.map(plannerClearKey)
   const nodes = new Map(graph.nodes.map(n => [n.id, n]))
+  const unlocked = nodes.get(graph.roots.after)!.gates?.flatMap(g => g.kind === 'clear' ? [plannerClearKey(g.flag)] : []) ?? []
   const saveDates: Record<string, string> = {}
   // Branch subgraphs can be stored after later dates in the source array.
   for (const date of graph.nodes.filter(n => n.date)) {
@@ -401,7 +405,7 @@ function deriveSavePoints(graph: PlannerGraph) {
     if (target.kind === 'bad' || target.kind === 'achievement' || section.startsWith('public/') ||
         (target.kind === 'event' && !target.eventKey && section !== 'after-story')) continue
     const starts = section === 'after-story'
-      ? [unlocked, setOrbCount([...unlocked, plannerClearKey(replayClear)], MAX_ORBS)]
+      ? [unlocked, setOrbCount([...unlocked, plannerClearKey(graph.replayClear)], MAX_ORBS)]
       : [[]]
     for (let progress of starts) {
       let plan = planner.plan(target.id, progress)
@@ -699,7 +703,7 @@ export function historySets(graph: PlannerGraph) {
       const { key, children } = table[id - 2]
       return nodes.has(key) ? id : children.map(transfer).reduce(or, 0)
     }
-    return reachable(graph.clears[schoolClear], transfer(set))
+    return reachable(graph.clears[graph.schoolClear], transfer(set))
   }
   // Keep a copy of each transferred answer while substituting writes
   // backwards. This projects complete School Life runs onto exactly the
@@ -720,7 +724,7 @@ export function historySets(graph: PlannerGraph) {
       domains.set('@' + key, values)
       condition = and(condition, branch(key, values.map(value => equals('@' + key, value))))
     }
-    const root = backward(graph.clears[schoolClear], condition, undefined, true).get(graph.roots.school) ?? 0
+    const root = backward(graph.clears[graph.schoolClear], condition, undefined, true).get(graph.roots.school) ?? 0
     const runs: HistoryGate[][] = []
     function visit(id: number, gates: HistoryGate[]) {
       if (id === 0) return

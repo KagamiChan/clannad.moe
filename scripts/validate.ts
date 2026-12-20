@@ -10,33 +10,10 @@ import { boundMenus, choiceParents } from '../web/src/menu-table.ts'
 import fs from 'node:fs'
 import path from 'node:path'
 import { createHash } from 'node:crypto'
-import { CANONICAL, languages as LANGS, loadGuide, readGuideJson } from './guide-loader.ts'
+import { CANONICAL, languages as LANGS, loadGuide } from './guide-loader.ts'
 import type { Manifest, NeutralComment, NeutralNode } from '../web/src/types.ts'
 import { validateUi, matchesMenuTitle, checkCommentTemplates } from './validate-ui.ts'
-import { schemas, validCommentTarget, checkConditionFormula, checkManualRequiredFields, checkMenuBranch, checkRouteRequiredFields, checkSectionRouteBadges } from './validate-fields.ts'
-
-interface ValidateJump {
-  target?: { sectionId: string; nodeId: string }
-  title?: unknown
-  internal?: boolean
-}
-
-interface ManualEntry {
-  id: string
-  labelId?: string
-  textId?: string
-  dateId?: string
-  jumps?: ValidateJump[]
-  comment?: NeutralComment
-}
-
-interface ManualDoc {
-  header?: { dateId: string }
-  contents: ManualEntry[]
-  legendText: ManualEntry[]
-  legendComments: ManualEntry[]
-  credits?: { id?: string; textId?: string }
-}
+import { validCommentTarget, checkConditionFormula, checkMenuBranch, checkRouteRequiredFields, checkSectionRouteBadges } from './validate-fields.ts'
 
 interface MenuChoice {
   nodeId?: string | null
@@ -126,15 +103,8 @@ for (const id of sections.keys()) check(CANONICAL_SET.has(id), 'unexpected secti
 // ---------------------------------------------------------------------------
 // Per-section structure
 // ---------------------------------------------------------------------------
-const manual = readGuideJson('manual.json') as ManualDoc
-checkManualRequiredFields(manual, check)
-const manualContents: ManualEntry[] = Array.isArray(manual.contents) ? manual.contents : []
-const manualLegendText: ManualEntry[] = Array.isArray(manual.legendText)
-  ? manual.legendText
-  : []
-const manualLegendComments: ManualEntry[] = Array.isArray(manual.legendComments)
-  ? manual.legendComments
-  : []
+const { manual } = guide
+const { contents: manualContents, legendText: manualLegendText, legendComments: manualLegendComments } = manual
 const manualEntryIds = new Set(
   [
     'manual',
@@ -429,7 +399,7 @@ const choiceNodeIds = new Set()
 const menus = boundMenus(menuTable)
 const liveMenus = new Set(menus.filter(menu => menu.role === 'live-choice').map(menu => menu.parentId))
 const parents = choiceParents(menuTable)
-const skips = schemas.skipCauses.parse(readGuideJson('skip-causes.json'))
+const skips = guide.skipCauses
 const planner = generatePlanner(guide)
 const { coverage, branches } = checkSkipCauses(skips, sections.values(), planner, check)
 const { achievements } = guide
@@ -765,7 +735,6 @@ check(manifest.steam?.choiceNodeIds === choiceNodeIds.size, 'manifest.steam.choi
     manualKeys.add(comment.cautionId)
     manualKeys.add(comment.eventNoteId)
     if (comment.selectId) manualKeys.add(comment.selectId)
-    check(comment.selectRefs === undefined, `manual sample must not carry selectRefs ${entry.id}`)
     for (const group of comment.optionGroups) {
       manualKeys.add(group.eventNoteId)
       for (const choice of group.choices) if (choice.textId) manualKeys.add(choice.textId)

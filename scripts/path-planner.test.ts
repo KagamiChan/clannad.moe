@@ -1739,6 +1739,7 @@ test('Jet Saito requires the exact F805 count and the TV scene', () => {
 
 function fixture(nodes: PlannerNode[]): PlannerGraph {
   return {
+    schoolClear: 1, replayClear: 43, spend: { flag: 32, enables: [33, 10] },
     nodes, questions: { X: ['A', 'B'] }, clears: { 1: 'step' },
     sections: ['school', 'after-story'], roots: { school: 'X', after: 'after' },
     targets: [{ id: 'end', kind: 'ending' }],
@@ -2118,5 +2119,92 @@ test('colliding greetings keep distinct menu context and orb destinations use th
     for (const [menu, id] of [['apr20_0210', 'tomoyo_0930'], ['apr21_0080', 'tomoyo_0940']]) {
       assert.equal(destinations(menu).find(d => d.id === id)?.label, index[id].text)
     }
+  }
+})
+
+test('planner regeneration follows the checked unlock snapshot in both orders', () => {
+  const original = [1, 2, 3, 4, 5, 6, 9, 12, 13, 15, 30, 31]
+  const modified = [1, 3, 4, 5, 6, 9, 12, 13, 15, 30, 31]
+  function compile(change: boolean) {
+    const input = change ? loadGuide(file => {
+      if (file !== 'save-bindings.json') return readGuideJson(file)
+      const saves = readGuideJson(file) as typeof guide.saves
+      const clear = saves.clears.find(c => c.flag === 2)!
+      assert.ok('unlock' in clear)
+      delete clear.unlock
+      return saves
+    }) : loadGuide()
+    const expected = change ? modified : original
+    assert.deepEqual(input.saves.clears.flatMap(c => 'unlock' in c && c.unlock ? [c.flag] : []), expected)
+    for (const graph of [generateGraph(input).graph, generatePlanner(input)]) {
+      const root = graph.nodes.find(n => n.id === graph.roots.after)!
+      assert.deepEqual(root.gates, expected.map(flag => ({ kind: 'clear', flag, matches: true })))
+      assert.equal(createPathPlanner(graph).requirements(modified.map(plannerClearKey)).locked, change ? undefined : 11)
+    }
+  }
+  for (const change of [false, true, false, true, false]) compile(change)
+})
+
+test('school transfer analysis and fallback use the same checked ending', () => {
+  const changed = loadGuide(file => {
+    if (file !== 'save-bindings.json') return readGuideJson(file)
+    const saves = readGuideJson(file) as typeof guide.saves
+    saves.school.requires = 2
+    return saves
+  })
+  const gate = { kind: 'history', school: true, key: 'nagisa_1780', accepts: ['nagisa_1790'] } as const
+  for (const input of [changed, guide]) {
+    const { graph } = generateGraph(input)
+    const sets = historySets(graph)
+    const expected = input === guide
+    assert.equal(sets.reachable(graph.roots.after, sets.equals(gate.key, gate.accepts[0])), expected)
+    for (const transfers of [undefined, sets.schoolTransfers()]) {
+      const game = createPathPlanner({ ...graph, transfers })
+      assert.equal(game.canRecordHistory({ ...gate, accepts: [...gate.accepts] }, gate.accepts[0], undefined, []), expected)
+    }
+  }
+})
+
+test('replay, orb, spend and event targets follow a replacement catalog', () => {
+  const input = loadGuide(file => {
+    if (file === 'save-bindings.json') {
+      const saves = readGuideJson(file) as typeof guide.saves
+      saves.clears.find(c => c.flag === 43)!.flag = 44
+      saves.clears.find(c => c.flag === 33)!.flag = 34
+      saves.clears.find(c => c.kind === 'spend')!.enables = [34]
+      saves.events.find(e => e.key === 'Master')!.key = 'changed'
+      return saves
+    }
+    if (file === 'sections/after-story.json' || file === 'sections/fuuko.json') {
+      const section = readGuideJson(file) as import('../web/src/node-schema.ts').StoredSection
+      for (const award of section.clearAwards ?? []) if (award.flag === 33) award.flag = 34
+      for (const node of section.nodes) {
+        const guard = node.persistentGuard
+        if (guard?.kind === 'flag' && guard.flag === 43) guard.flag = 44
+        if (guard?.kind === 'flag' && guard.flag === 33) guard.flag = 34
+        if (node.progressRequirement?.kind === 'event') node.progressRequirement.key = 'changed'
+      }
+      return section
+    }
+    return readGuideJson(file)
+  })
+  const compiled = generatePlanner(input)
+  assert.equal(compiled.replayClear, 44)
+  assert.ok(compiled.savePoints.some(p => p.menu === 'after_story_1680' && p.replay))
+  assert.equal(compiled.targets.find(t => t.id === 'fuuko_0850')?.eventKey, 'changed')
+  assert.equal(compiled.targets.find(t => t.id === 'after_story_1830')?.flag, 34)
+  const game = createPathPlanner(compiled)
+  assert.equal(game.wishForFuko(['clear:34']), undefined)
+  assert.equal(game.wishForFuko(['clear:33', 'clear:10'])?.id, 'nagisa_1330')
+})
+
+test('negated flag guards preserve both VM destinations', () => {
+  for (const [id, flag, yes, no] of [
+    ['tomoyo_0900', 13, 'tomoyo_0910', 'tomoyo_0920'],
+    ['tomoyo_0931', 3, 'tomoyo_0933', 'tomoyo_0932'],
+    ['after_story_1770', 32, 'after_story_1780', 'after_story_1790'],
+  ] as const) {
+    const edges = data.nodes.find(n => n.id === id)!.edges
+    for (const to of [yes, no]) assert.deepEqual(edges.find(e => e.to === to)?.gates, [{ kind: 'clear', flag, matches: to === yes }])
   }
 })

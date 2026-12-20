@@ -1,7 +1,6 @@
 import { fileURLToPath } from 'node:url'
 import type { Plugin } from 'vite'
-import { schemas } from '../scripts/validate-fields.ts'
-import { readGuideJson } from '../scripts/guide-loader.ts'
+import { loadGuide } from '../scripts/guide-loader.ts'
 import { checkSkipCauses } from '../scripts/validate-skip-causes.ts'
 import { generateGraph, generatePlanner } from '../scripts/generate-planner.ts'
 
@@ -22,9 +21,9 @@ export function guidePlannerData(): Plugin {
     load(source) {
       if (source === '\0' + skips) {
         if (skipPayload) return skipPayload
-        const { graph, source: sections } = generateGraph()
-        const causes = schemas.skipCauses.parse(readGuideJson('skip-causes.json'))
-        const { paths } = checkSkipCauses(causes, sections, graph, (ok, message) => {
+        const guide = loadGuide()
+        const { graph, source: sections } = generateGraph(guide)
+        const { paths } = checkSkipCauses(guide.skipCauses, sections, graph, (ok, message) => {
           if (!ok) throw Error(message)
         })
         skipPayload = 'export default ' + JSON.stringify(paths)

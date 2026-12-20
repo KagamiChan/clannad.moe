@@ -1,5 +1,5 @@
 import { guard, updates, type Value } from './planner-transition.ts'
-import { countOrbs, MAX_ORBS, plannerClearKey } from './save.ts'
+import { countOrbs, MAX_ORBS, plannerClearKey } from './progress-keys.ts'
 import type { Gate, PlannerGraph, PlannerEdge } from './planner-types.ts'
 
 // Propagate sets of possible history writes in parallel, including retries.

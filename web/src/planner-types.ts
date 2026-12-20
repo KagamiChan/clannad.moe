@@ -53,6 +53,9 @@ export type PlannerGraph = {
   nodes: PlannerNode[]
   targets: PlannerTarget[]
   questions: Record<string, string[]>
+  schoolClear: number
+  replayClear: number
+  spend: { flag: number; enables: number[] }
   clears: Record<number, string>
 }
 
