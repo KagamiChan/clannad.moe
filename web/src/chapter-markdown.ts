@@ -54,7 +54,8 @@ export function renderChapterMarkdown(chapter: ChapterContent, edges: Edge[]) {
       // At a join, a direct path can bypass the fork. Keep it alongside the menu.
       const paths = parents.get(parent) ?? []
       return paths.some(key => forks.has(key))
-        ? paths.map(key => '- ' + link(key) + ' → ' + link(parent))
+        ? paths.filter(key => forks.has(key) || nodes.get(key)?.kind !== 'option')
+          .map(key => '- ' + link(key) + ' → ' + link(parent))
         : ['- ' + link(parent)]
     }), '']
   }

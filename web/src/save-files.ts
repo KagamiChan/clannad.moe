@@ -11,12 +11,18 @@ const editionFolder = /^savedata(?:_zh)?$/i
 function collectSaves() {
   const files: File[] = []
   let edition: string | undefined
+  let globalName: string | undefined
   function add(file: File, parent: string) {
     if (!isSaveFileName(file.name)) return
     if (editionFolder.test(parent)) {
       const name = parent.toLowerCase()
       if (edition && edition !== name) throw new MultipleSaveEditionsError()
       edition = name
+    }
+    const name = file.name.toLowerCase()
+    if (name === 'save999.sav' || name === 'global.sav') {
+      if (globalName && globalName !== name) throw new MultipleSaveEditionsError()
+      globalName = name
     }
     files.push(file)
   }

@@ -7,10 +7,11 @@ files, or drop a folder in browsers that expose directory entries. The guide
 never uploads or modifies saves.
 
 The scan covers the selected directory and its immediate `savedata/` and `savedata_zh/` children.
-Steam uses `savedata/global.sav` or `savedata_zh/global.sav` for Simplified Chinese.
+Steam uses `savedata/save999.sav` for English and Japanese and `savedata_zh/global.sav` for Simplified Chinese.
 On Steam Deck, also check the Proton prefix under `steamapps/compatdata/324160`.
-If both subfolders contain `.sav` files, the guide leaves progress unchanged and asks you
-to select one of the two folders directly.
+If both subfolders contain `.sav` files or the selection includes both `save999.sav`
+and `global.sav`, the guide leaves progress unchanged and asks you to select one
+edition’s folder. This also applies to files dropped without folder paths.
 Only `.sav` files count, regardless of case. The reader identifies containers
 by content and prefers a valid `global.sav`, then `save999.sav`, then renamed copies.
 It skips unsupported files and reports an error without changing progress if

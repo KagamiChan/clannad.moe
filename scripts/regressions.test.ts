@@ -1230,6 +1230,9 @@ test('Markdown pairs local answers with their fork in each language', () => {
       assert.ok(output.startsWith('# ' + sectionId + '\n\n> ' + warning))
       const card = output.split('`' + id + '` · ')[1].split('\n## ')[0]
       for (const key of [question, answer]) assert.ok(card.includes(markdown + '#' + key + ')'))
+      if (id === 'fuuko_0230') {
+        assert.deepEqual(card.match(/#fuuko_\d+\) → /g)?.sort(), ['#fuuko_0180) → ', '#fuuko_0190) → '])
+      }
       assert.doesNotMatch(output, /\]\([^)]*\/guide\//)
     }
   }
