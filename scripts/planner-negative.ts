@@ -15,7 +15,7 @@ const cases: Record<string, [string, string, string]> = {
   'repeat-orb': ['generate-planner.ts', 'const graph = { sections, roots,',
     "byId.get('tomoyo_0931')!.award = { flag: replayClear, orbs: 1 }; const graph = { sections, roots,"],
   scope: ['generate-planner.ts', 'choices.set(choice.nodeId, [first.parentId, option])',
-    `const physical = live.find(m => m.scriptMenuId === menu.scriptMenuId)!
+    `const { menu: physical } = live.find(({ menu: m }) => m.scriptMenuId === menu.scriptMenuId)!
       choices.set(choice.nodeId, [physical.parentId, physical.choiceNodes[choice.index] ?? option])`],
   resume: ['path-planner.ts', '.filter(([key]) => !after || sectionOf(key) === sectionOf(start))',
     '.filter(([key, value]) => value !== null && (!after || sectionOf(key) === sectionOf(start)))'],

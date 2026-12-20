@@ -1,4 +1,5 @@
 import type { StoredSection } from '../web/src/node-schema.ts'
+import { historyLabel } from '../web/src/presentation.ts'
 import { createRecommendations } from '../web/src/planner-recommendations.ts'
 import { historyDiagram } from './history-diagram.ts'
 import { rankChoices } from '../web/src/planner-ranking.ts'
@@ -54,8 +55,8 @@ test('completion follows checked replay guards and isolates shared endings', () 
 
 test('editorial preferences rank feasible paths and recommendations without changing completion or forks', () => {
   const preferred = [
-    'apr14_0040', 'apr15_0160', 'apr18_0320', 'apr20_0340', 'apr22_0620', 'apr23_1120',
-    'kotomi_0270', 'nagisa_0310', 'nagisa_0360', 'nagisa_1140', 'fujibayashi_0420',
+    'apr14_0040', 'apr15_0160', 'apr18_0320', 'apr19_0470', 'apr20_0340', 'apr22_0620', 'apr23_0920', 'apr23_1120',
+    'misae_0050', 'misae_0130', 'kotomi_0270', 'kotomi_0640', 'nagisa_0310', 'nagisa_0360', 'nagisa_1140', 'fujibayashi_0420',
   ]
   const explore = ['after_story_1860', 'fuuko_0850', 'tomoyo_0520', 'sunohara_0570']
   const schoolOrder = [13, 31, 3, 5, 4, 6, 30, 12, 9, 2, 15, 1]
@@ -102,11 +103,48 @@ test('editorial preferences rank feasible paths and recommendations without chan
   assert.ok(reranked)
 })
 
-test('rewind and save points follow play order under section node permutations', () => {
+test('preferred answers rank every occurrence of a shared question', () => {
+  const nodes = new Map(data.nodes.map(node => [node.id, node]))
+  const order = planner.playOrder()
+  for (const [original, alias] of [['apr26_0240', 'gunfight_0310'], ['apr26_0250', 'gunfight_0320']]) {
+    for (const choice of [original, alias]) {
+      const ranked = rankChoices(nodes, order, false, 'normal', [choice])
+      assert.equal(ranked.get('apr26_0230')?.[0].to, original)
+      assert.equal(ranked.get('gunfight_0300')?.[0].to, alias)
+    }
+  }
+})
+
+test('rewind excludes impossible skips even when the suffix reads the answer', () => {
+  const history = { start: 'apr18_0290', current: { apr15_0020: 'apr15_0040' } }
+  assert.deepEqual(planner.rewind('fujibayashi_0490', [], history),
+    { kind: 'history', key: 'apr15_0020', school: false, accepts: ['apr15_0030'] })
+})
+
+test('rewind and save points follow play order under node and edge permutations', () => {
   const fixture = loadGuide()
-  for (const section of fixture.sections.values()) section.nodes.reverse()
+  for (const section of fixture.sections.values()) {
+    section.nodes.reverse()
+    section.edges.reverse()
+  }
   const reversed = generatePlanner(fixture)
   const other = createPathPlanner(reversed)
+  assert.deepEqual([...other.playOrder()], [...planner.playOrder()])
+  const shuffled = createPathPlanner({ ...reversed, nodes: reversed.nodes.map(node =>
+    ({ ...node, edges: [...node.edges].reverse() })) })
+  assert.deepEqual([...shuffled.playOrder()], [...planner.playOrder()])
+  assert.equal(planner.canHaveHistory('apr17_0420', 'apr17_0540'), false)
+  assert.equal(planner.canHaveHistory('apr17_0540', 'apr17_0420'), false)
+  const siblings = { start: 'apr18_0290', current: { apr17_0420: 'apr17_0440', apr17_0540: null } }
+  for (const [target, key, answer] of [
+    ['misae_0140', 'apr17_0540', 'apr17_0550'],
+    ['fuuko_1700', 'apr17_0420', 'apr17_0440'],
+  ]) {
+    const gate = planner.rewind(target, [], siblings)
+    assert.deepEqual(gate, { kind: 'history', key, school: false, accepts: [answer] })
+    assert.deepEqual(other.rewind(target, [], siblings), gate)
+    assert.deepEqual(shuffled.rewind(target, [], siblings), gate)
+  }
   const history = { start: 'apr22_0850', current: { apr22_0500: 'apr22_0510', apr22_0600: 'apr22_0620' } }
   const rewind = planner.rewind('apr22_0870', [], history)
   assert.equal(rewind?.key, 'apr22_0500')
@@ -158,6 +196,17 @@ test('both observation answers require a single compatible prefix', () => {
     assert.equal(planner.canRecordHistory(gate, key, start, [], history), answer === key)
     assert.equal(planner.canSkipHistory(gate, start, [], history), answer === null)
   }
+})
+
+test('a retry menu has its own history heading and confirmed answer', () => {
+  const key = 'fuuko_0190'
+  const parent = planner.observationParent(key)
+  assert.equal(parent, undefined)
+  const index = guide.buildNodeIndex('en')
+  const labels = [index[data.saveDates[key]].text, parent && index[parent].text, index[key].text] as const
+  assert.equal(historyLabel(...labels), 'Fuko’s route · April 26 · Pranking Fuko (5)')
+  assert.equal(historyLabel(...labels, { colon: ': ', answer: 'Just leave it' }),
+    'Fuko’s route · April 26 · Pranking Fuko (5): Just leave it ×')
 })
 
 test('an uncarded exit records a visit and cannot satisfy a confirmed absence', () => {
@@ -413,9 +462,9 @@ test('a composite resume card does not require earning its special outcome', () 
 })
 
 test('a skipped menu can be reported even when it rules out the requested ending', () => {
-  for (const [start, target, key, option] of [
+  for (const [start, target, key, ...options] of [
     ['apr18_0290', 'kotomi_0950', 'apr17_0230', 'apr17_0240'],
-    ['apr18_0290', 'kotomi_0950', 'apr17_0260', 'apr17_0270'],
+    ['apr18_0290', 'kotomi_0950', 'apr17_0260', 'apr17_0270', 'apr17_0280'],
     ['apr20_0210', 'misae_0140', 'apr18_0860', 'apr18_0870'],
     ['apr20_0210', 'tomoyo_0950', 'apr19_0050', 'apr19_0060'],
     ['apr22_0600', 'kappei_0270', 'apr21_0180', 'apr21_0200'],
@@ -427,7 +476,7 @@ test('a skipped menu can be reported even when it rules out the requested ending
     const result = planner.plan(target, [], run)
     assert.equal(result.status, 'unavailable')
     assert.deepEqual(result.missing, [])
-    assert.deepEqual(planner.rewind(target, [], run)?.accepts, [option])
+    assert.deepEqual(planner.rewind(target, [], run)?.accepts, options)
   }
   const mandatory = planner.plan('kotomi_0950', [], { start: 'apr18_0290' }).missing
     .find(g => g.kind === 'history' && g.key === 'apr15_0290')

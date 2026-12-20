@@ -100,7 +100,7 @@ export function createPathPlanner(data: PlannerGraph, ranking: Ranking = 'normal
     function visit(id: string) {
       if (seen.has(id)) return
       seen.add(id)
-      for (const { to } of nodes.get(id)!.edges) visit(to)
+      for (const to of nodes.get(id)!.edges.map(edge => edge.to).sort().reverse()) visit(to)
       finished.push(id)
     }
     for (const id of [...nodes.keys()].sort()) visit(id)
@@ -889,15 +889,14 @@ export function createPathPlanner(data: PlannerGraph, ranking: Ranking = 'normal
     const order = playOrder()
     for (const scope of ['current', 'school'] as const) {
       const keys = Object.keys(trial[scope]).filter(key => order.has(key))
-      for (const key of keys.sort((a, b) => order.get(b)! - order.get(a)!)) {
+      keys.sort((a, b) => order.get(b)! - order.get(a)!)
+      while (keys.length) {
+        // Only move a concrete choice ahead of independent absences.
+        const index = keys.findIndex((key, i) => trial[scope][key] !== null &&
+          keys.slice(0, i).every(other => !canHaveHistory(key, other) && !canHaveHistory(other, key)))
+        const [key] = keys.splice(Math.max(index, 0), 1)
         delete trial[scope][key]
-        const result = plan(target, progress, trial, replay)
-        if (result.status === 'unavailable') continue
-        const direct = result.missing.find((g): g is HistoryGate =>
-          g.kind === 'history' && Boolean(g.school) === (scope === 'school') && g.key === key)
-        if (direct) return direct
-        // A prefix-only decision may control access to a question in the
-        // suffix without being read again there.
+        if (search(target, progress, trial, replay, { feasibilityOnly: true }).status === 'unavailable') continue
         const accepts = [...data.questions[key] ?? [key], null].filter(answer =>
           search(target, progress, { ...trial, [scope]: { ...trial[scope], [key]: answer } }, replay,
             { feasibilityOnly: true }).status !== 'unavailable')
@@ -907,7 +906,8 @@ export function createPathPlanner(data: PlannerGraph, ranking: Ranking = 'normal
     }
   }
   function observationParent(id: string) {
-    if (!nodes.get(id)?.seen) return
+    const node = nodes.get(id)
+    if (!node?.seen || node.menu || node.pick) return
     return reverse.get(id)?.find(parent => !nodes.get(parent)?.menu && nodes.get(parent)!.edges.length > 1)
   }
   return { plan, resume, playOrder, dominates, requirements, canHaveHistory, observationParent, sectionOf, canRecordHistory, canSkipHistory, rewind, wishForFuko }
