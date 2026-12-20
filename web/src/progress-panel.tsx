@@ -19,7 +19,7 @@ import { EventIcon } from './icons'
 import { linkClass, pivotClass, type CompanionModel, type SaveControls } from './companion-model'
 import { manifest } from './manifest'
 import { inputFolder, pickFolder } from './save-files'
-import { derivedOrbCount, plannerClearKey, isFreshSave, type SaveFactKey } from './save'
+import { derivedOrbCount, plannerClearKey, spend, tapeCounter, isFreshSave, type SaveFactKey } from './save'
 import type { LoadedSaveReport } from './save-actions'
 
 const marks = manifest.assets?.eventMarks ?? []
@@ -97,7 +97,10 @@ function SaveImportCard({ model, save, dragging, spoilerShield }: ProgressProps)
             {m.ui_save_location({}, locale)}
           </summary>
           <code className="block py-1 [overflow-wrap:anywhere]">
-            Steam · steamapps/common/CLANNAD/savedata/
+            Steam · steamapps/common/CLANNAD/savedata/global.sav
+          </code>
+          <code className="block pb-1 [overflow-wrap:anywhere]">
+            {m.ui_save_zh({}, locale)} · steamapps/common/CLANNAD/savedata_zh/global.sav
           </code>
           {m.ui_save_deck({}, locale)}
         </details>
@@ -267,9 +270,9 @@ function SaveReportView({ model, saveReport }: ReportProps) {
         )}
       </div>
       {folder && folder.slots.length > 0 && (
-        <section className="mt-3 text-xs">
+        <section className="mt-3 max-h-64 overflow-y-auto text-xs">
           <h5 className="mb-1 font-semibold">{m.ui_save_recent({}, locale)}</h5>
-          {folder.slots.slice(0, 3).map(slot => (
+          {folder.slots.map(slot => (
             <div key={slot.fileName + ':' + slot.timestamp} data-save-slot={slot.fileName} className="border-t border-border py-2 [overflow-wrap:anywhere]">
               <div className="flex flex-wrap justify-between gap-1 font-medium tabular-nums">
                 <span>{slot.savedAt} · {slot.fileName}</span>
@@ -511,9 +514,9 @@ function OrbSources({ model, domain }: PlannerProgressProps) {
       <label className="mt-2 flex cursor-pointer items-center gap-2 text-xs">
         <input
           type="checkbox"
-          data-plan-clear={32}
-          checked={progress.includes(plannerClearKey(32))}
-          onChange={() => onToggle(plannerClearKey(32))}
+          data-plan-clear={spend.flag}
+          checked={progress.includes(plannerClearKey(spend.flag))}
+          onChange={() => onToggle(plannerClearKey(spend.flag))}
         />
         {m.ui_plan_spent({}, locale)}
       </label>
@@ -630,7 +633,7 @@ function Milestones({ model, domain }: PlannerProgressProps) {
       </DisclosureCard>
 
       <DisclosureCard summary={m.ui_plan_prior({}, locale)}>
-        <div className="mt-2 text-xs">{clearCheckbox(20)}</div>
+        <div className="mt-2 text-xs">{clearCheckbox(tapeCounter.flag)}</div>
       </DisclosureCard>
 
       <DisclosureCard summary={m.ui_companion_after_clears_title({}, locale)}>

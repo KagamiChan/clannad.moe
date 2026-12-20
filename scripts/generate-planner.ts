@@ -425,7 +425,9 @@ function deriveSavePoints(graph: PlannerGraph) {
         const choices = splits.get(step.menu) ?? new Map<string, Record<string, SavePath>>()
         const paths = choices.get(step.choice) ?? {}
         paths[target.id] = {
-          section, event: target.kind === 'event', prior: [], alternatives: [], outcome: [], implied: [],
+          section, individual: target.kind === 'event' || target.kind === 'orb' &&
+            graph.targets.some(t => t.kind === 'orb' && t.id !== target.id && planner.sectionOf(t.id) === section),
+          prior: [], alternatives: [], outcome: [], implied: [],
           followUp: index < steps.length - 1,
         }
         choices.set(step.choice, paths)
@@ -513,6 +515,37 @@ function deriveSavePoints(graph: PlannerGraph) {
       }
     }
   }
+  // A minimal winning condition at the save can omit the choices that
+  // expose its own inputs. Close each displayed example over one real run.
+  const access = new Map<string, Map<string, number>>()
+  for (const point of savePoints) for (const arm of point.arms) for (const [id, path] of Object.entries(arm.paths)) {
+    if (!path.prior.length && !path.alternatives.length) continue
+    const { progress } = runs.get(id)!
+    const { witness } = sets.analyze(point.menu, arm.choice, id, progress)
+    const canonical = (group: string[]) => [...group].sort().join(',')
+    const groups = [...path.alternatives].sort((a, b) => a.length - b.length || canonical(a).localeCompare(canonical(b)))
+    const group = groups[0] ?? []
+    function example(reverse: boolean) {
+      const needed = new Set([...path.prior, ...group])
+      const run = witness([...needed].map(sets.picked).reduce(sets.and, 1), reverse)
+      for (const choice of needed) {
+        if (!access.has(choice)) access.set(choice, sets.backward(choice, 1, undefined, true))
+        const wins = access.get(choice)!
+        const history: Record<string, string> = {}
+        for (const earlier of run) {
+          if (earlier === choice) break
+          const [menu, answer] = nodes.get(earlier)!.pick!
+          if (nodes.get(menu)!.edges.some(edge => sets.matches(sets.guards(edge.gates), progress, history) &&
+            !sets.matches(wins.get(edge.to) ?? 0, progress, history))) needed.add(earlier)
+          history[menu] = answer
+        }
+      }
+      return run.filter(c => needed.has(c))
+    }
+    // Different menu orders can avoid optional encounters entirely.
+    const first = example(false), last = example(true)
+    path.example = first.length <= last.length ? first : last
+  }
   // A repeat-only menu can require a prior clear even when its endings
   // are reachable by other paths. Probe the menu separately from its arms.
   const menus = savePoints.filter(point => point.section === 'after-story')
@@ -539,7 +572,7 @@ function deriveSavePoints(graph: PlannerGraph) {
   const order = new Map(graph.nodes.map((node, i) => [node.id, i]))
   const saveChoices: PlannerData['saveChoices'] = {}
   for (const point of savePoints) for (const arm of point.arms) for (const path of Object.values(arm.paths)) {
-    for (const id of [...path.prior, ...path.alternatives.flat(), ...path.implied]) {
+    for (const id of [...path.prior, ...path.alternatives.flat(), ...path.example ?? [], ...path.implied]) {
       saveChoices[id] = { pick: nodes.get(id)!.pick!, order: order.get(id)! }
     }
   }
@@ -605,7 +638,7 @@ export function historySets(graph: PlannerGraph) {
       if (!reach.has(key)) reach.set(key, backward(menu, condition, undefined, true).get(root) ?? 0)
       return matches(reach.get(key)!, progress, school)
     }
-    function witness(condition: number) {
+    function witness(condition: number, reverse = false) {
       const prefix = backward(menu, condition, undefined, true)
       if (!matches(prefix.get(root) ?? 0, progress, school)) return []
       const events = new Set(progress)
@@ -623,7 +656,7 @@ export function historySets(graph: PlannerGraph) {
         if (visited.has(key)) return
         visited.add(key)
         if (n.pick) choices.push(n.pick[1])
-        for (const e of n.edges) {
+        for (const e of reverse ? [...n.edges].reverse() : n.edges) {
           if (e.unresolved || !leave(e, state, [], 'strict')) continue
           if (contains(prefix.get(e.to) ?? 0, key => key === 'orbs' ? String(state.orbs) : key.startsWith('clear:')
             ? state.clears & flagBit(Number(key.slice(6))) ? 'yes' : null

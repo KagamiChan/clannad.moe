@@ -24,11 +24,27 @@ export function activeSavePoints(
   unlockLabel: (done: number) => string,
   source: Requirements | Pick<Plan, 'choices'>,
   full = true,
+  schoolLabel = 'School Life',
 ): ActiveSavePoints {
   const requirements = 'choices' in source ? undefined : source
   const returns: ActiveSavePoint[] = []
   const active = Object.assign(new Map<string, ActiveSavePoint>(), { returns })
-  const dated = (option: string) => [saveDates[option], option].filter(Boolean).map(id => title(id)).join(' ')
+  const labels = new Map<string, Set<string>>()
+  const base = (id: string) => [saveDates[id], id].filter(Boolean).map(key => title(key)).join(' ')
+  function register(id: string, question: string) {
+    const label = base(id)
+    const menus = labels.get(label) ?? new Set()
+    menus.add(question)
+    labels.set(label, menus)
+  }
+  for (const [id, { pick }] of Object.entries(saveChoices)) register(id, pick[0])
+  for (const gates of requirements?.earlier.values() ?? []) {
+    for (const { question, choices } of gates) for (const id of choices) register(id, question)
+  }
+  function dated(option: string, question: string) {
+    const label = base(option)
+    return (labels.get(label)?.size ?? 0) > 1 ? label + ' (' + title(question) + ')' : label
+  }
   const persistent = (id: string) => requirements?.missing.get(id)?.map(requirementLabel) ?? []
 
   function project(point: SavePoint, step?: ChoiceStep, fork?: ChoiceStep['fork']) {
@@ -46,28 +62,32 @@ export function activeSavePoints(
         if (!point.replay && completed(id)) continue
         if (!step && requirements?.excluded.has(id)) continue
         const path = paths[id]
-        const { section, event, prior, alternatives, outcome, followUp } = path
-        const route = point.scope === 'cross-route' && !event ? section : undefined
+        const { section, individual, prior, alternatives, outcome, followUp, example } = path
+        const route = point.scope === 'cross-route' && !individual ? section : undefined
         const key = route ?? id
         const needs = step ? [] : persistent(id)
         const existing = grouped.get(key)
         if (existing && existing.missing.length <= needs.length) continue
-        const reasons = (selected ? [...path.implied, ...prior] : prior).map(c => [[c]])
-        if (alternatives.length) {
-          const example = point.scope === 'cross-route' && !alternatives.flat().every(c => outcome.includes(c))
-          const canonical = (group: string[]) => [...group].sort().join(',')
-          const groups = [...alternatives].sort((a, b) => a.length - b.length || canonical(a).localeCompare(canonical(b)))
-          reasons.push(example ? [groups[0]] : groups)
+        const reasons = (example ?? prior).map(c => [[c]])
+        if (selected) {
+          for (const c of path.implied) if (!example?.includes(c)) reasons.push([[c]])
+          reasons.sort((a, b) => saveChoices[a[0][0]].order - saveChoices[b[0][0]].order)
         }
-        if (point.scope === 'cross-route' || selected) reasons.sort((a, b) =>
-          saveChoices[a[0][0]].order - saveChoices[b[0][0]].order)
+        // Keep alternate ways to satisfy a later check separate from the
+        // ordered example. Do not mix their upstream decisions into it.
+        const showAlternatives = alternatives.length > 1 &&
+          (point.scope === 'in-route' || alternatives.flat().every(c => outcome.includes(c)))
+        if (showAlternatives) reasons.push(alternatives)
         const earlier: SaveReason[] = reasons.map(groups => ({
           alternatives: groups.map(group => group.map(c => saveChoices[c].pick)),
-          outcome: groups.every(group => group.every(c => outcome.includes(c))),
-          label: groups.map(group => group.map(dated).join(' + ')).join(' / '),
+          outcome: groups === alternatives || groups.every(group => group.every(c =>
+            outcome.includes(c) && !(showAlternatives && alternatives.flat().includes(c)))),
+          label: groups.map(group => group.map(c => dated(c, saveChoices[c].pick[0])).join(' + ')).join(' / '),
         }))
-        if (!step) for (const { question, choices } of requirements?.earlier.get(id) ?? []) {
-          earlier.push({ alternatives: choices.map(c => [[question, c]]), outcome: false, label: choices.map(dated).join(' / ') })
+        if (!step) for (const { question, choices, school } of requirements?.earlier.get(id) ?? []) {
+          const label = choices.map(c => dated(c, question)).join(' / ')
+          earlier.push({ alternatives: choices.map(c => [[question, c]]), outcome: false,
+            label: school ? schoolLabel + ' · ' + label : label })
         }
         grouped.set(key, { id, section, label: title(id, route), missing: needs, followUp, prior: earlier })
       }

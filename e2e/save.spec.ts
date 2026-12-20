@@ -178,7 +178,7 @@ test.describe(() => {
 
   test('Steam folder, native picker and file drops', async ({ page, guide, companion, tempDir }) => {
     const dir = path.join(tempDir, 'CLANNAD')
-    const saves = path.join(dir, 'savedata')
+    const saves = path.join(dir, 'savedata_zh')
     fs.mkdirSync(saves, { recursive: true })
     fs.writeFileSync(path.join(saves, 'read.sav'), '')
     fs.writeFileSync(path.join(dir, 'ignore.txt'), 'ignored')
@@ -186,6 +186,10 @@ test.describe(() => {
     await expect(page.locator('.node').first()).toBeVisible()
     await guide.toggleSpoilerShield()
     await companion.open('progress')
+    await page.getByText('存档文件在哪里？').click()
+    const help = page.locator('.save-import details').filter({ hasText: 'Proton' })
+    await expect(help).toContainText('savedata/global.sav')
+    await expect(help).toContainText('savedata_zh/global.sav')
     const input = page.locator('.save-import input[webkitdirectory][multiple]')
     const screens = process.env.CLANNAD_SAVE_SCREENSHOTS
     if (screens) {
@@ -207,7 +211,7 @@ test.describe(() => {
     fs.writeFileSync(path.join(saves, '0000.sav'), syntheticSlot(0, 0, 'seen3415', '４月１５日（周二）'))
     const recent = syntheticSlot(0, 0, 'seen0420')
     new DataView(recent.buffer).setInt32(28, 45, true)
-    fs.writeFileSync(path.join(saves, '0001.sav'), recent)
+    for (const name of ['0001.sav', '0002.sav', '0003.sav']) fs.writeFileSync(path.join(saves, name), recent)
     await input.setInputFiles(dir)
     const result = page.locator('.save-result')
     await expect(result.locator('[data-save-school]')).toBeVisible()
@@ -231,10 +235,11 @@ test.describe(() => {
     // Import can finish before the lazy node index resolves the saved IDs.
     await expect(result.locator('[data-save-target="after_story_1860"]').filter({ hasText: '汐 Ending' })).toBeVisible()
     await expect(result).toHaveText(/汐 Ending/, { useInnerText: true })
-    await expect(result).toHaveText(/4 个 .sav 文件.*CLANNAD/, { useInnerText: true })
+    await expect(result).toHaveText(/6 个 .sav 文件.*CLANNAD/, { useInnerText: true })
     await expect(result).toHaveText(/read\.sav/, { useInnerText: true })
     const slots = result.locator('[data-save-slot]')
-    await expect(slots.locator('button')).toHaveCount(2)
+    await expect(slots.locator('button')).toHaveCount(4)
+    await expect(slots.last()).toHaveAttribute('data-save-slot', '0000.sav')
     await expect(slots.first()).toHaveText(/seen0420/, { useInnerText: true })
     const april15 = slots.filter({ hasText: 'seen3415' }).locator('button')
     await expect(april15).toBeVisible()
@@ -318,7 +323,7 @@ test.describe(() => {
       panel.dispatchEvent(new DragEvent('drop', { bubbles: true, dataTransfer }))
     }, Array.from(recent))
     await expect(result.locator('[data-save-slot]').first()).toBeVisible()
-    await expect(slots).toHaveCount(3)
+    await expect(slots).toHaveCount(4)
     expect(await companion.readProgress()).toEqual(synced)
 
     // Exercise Chromium's directory entries with a real folder drop.
@@ -334,8 +339,8 @@ test.describe(() => {
       })
     }
     await expect(result.locator('[data-save-school]')).toBeVisible()
-    await expect(slots).toHaveCount(2)
-    await expect(result).toHaveText(/4 个 .sav 文件.*CLANNAD/, { useInnerText: true })
+    await expect(slots).toHaveCount(4)
+    await expect(result).toHaveText(/6 个 .sav 文件.*CLANNAD/, { useInnerText: true })
   })
 })
 

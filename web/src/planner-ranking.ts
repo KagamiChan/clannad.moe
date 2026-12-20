@@ -17,7 +17,16 @@ export function rankChoices(nodes: Map<string, PlannerNode>, order: Map<string, 
   const preferred = new Map<string, PlannerEdge[]>()
   for (const id of order.keys()) {
     const node = nodes.get(id)!
-    if (after || !node.menu) continue
+    if (!node.menu) continue
+    if (after) {
+      // Prefer a continuation that does not immediately branch on the orb count.
+      const sensitive = (edge: PlannerEdge) => nodes.get(edge.to)!.edges.some(next =>
+        nodes.get(next.to)?.edges.some(arm => arm.gates?.some(g =>
+          g.kind === 'progress' && g.requirement.kind === 'orbs')))
+      if (node.edges.some(sensitive)) preferred.set(id, [...node.edges].sort((a, b) =>
+        Number(sensitive(a)) - Number(sensitive(b))))
+      continue
+    }
     if (node.edges.some(e => neutral.has(e.to))) {
       preferred.set(id, [...node.edges].sort((a, b) => Number(neutral.has(b.to)) - Number(neutral.has(a.to))))
     } else if (node.edges.every(edge => {

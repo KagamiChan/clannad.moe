@@ -23,7 +23,7 @@ export async function pickFolder(): Promise<Folder> {
     for await (const entry of dir.values()) {
       if (entry.kind === 'file') {
         if (isSaveFileName(entry.name)) files.push(await entry.getFile())
-      } else if (dir === root && entry.name.toLowerCase() === 'savedata') await scan(entry)
+      } else if (dir === root && /^savedata(?:_zh)?$/i.test(entry.name)) await scan(entry)
     }
   }
   await scan(root)
@@ -31,7 +31,7 @@ export async function pickFolder(): Promise<Folder> {
 }
 
 export async function inputFolder(selection: File[]): Promise<Folder> {
-  const files = selection.filter(file => !file.webkitRelativePath || /^[^/]+\/(?:savedata\/)?[^/]+$/i.test(file.webkitRelativePath))
+  const files = selection.filter(file => !file.webkitRelativePath || /^[^/]+\/(?:savedata(?:_zh)?\/)?[^/]+$/i.test(file.webkitRelativePath))
   return { name: selection[0]?.webkitRelativePath.split('/')[0] ?? '', files }
 }
 
@@ -50,7 +50,7 @@ async function readEntries(entries: FileSystemEntry[]): Promise<Folder> {
       if (isSaveFileName(entry.name)) {
         files.push(await new Promise<File>((resolve, reject) => (entry as FileSystemFileEntry).file(resolve, reject)))
       }
-    } else if (!depth || (depth === 1 && entry.name.toLowerCase() === 'savedata')) {
+    } else if (!depth || (depth === 1 && /^savedata(?:_zh)?$/i.test(entry.name))) {
       const reader = (entry as FileSystemDirectoryEntry).createReader()
       while (true) {
         const batch = await new Promise<FileSystemEntry[]>((resolve, reject) => reader.readEntries(resolve, reject))

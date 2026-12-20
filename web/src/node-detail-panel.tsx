@@ -326,7 +326,7 @@ function ChoiceMenuDetail(props: Props) {
                   {missing.length > 0 && (
                     <span data-save-requires className="ml-1 text-amber-900">({missing.join(' · ')})</span>
                   )}
-                  <SavePrior lang={lang} earlier={prior.filter(item => !item.outcome)} outcome={prior.filter(item => item.outcome)} />
+                  <SavePrior lang={lang} earlier={prior.filter(item => item.alternatives.length === 1 || !item.outcome)} outcome={prior.filter(item => item.outcome)} />
                 </div>
               ))}
             </div>

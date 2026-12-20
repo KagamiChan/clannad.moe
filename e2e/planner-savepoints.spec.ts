@@ -258,7 +258,7 @@ test('Save Hints filter AFTER STORY prerequisites by recorded history', async ({
   await expect(akio.locator('..').locator('[data-save-requires]')).toHaveText(/光玉 ≥ 11/, { useInnerText: true })
   await expect(card).not.toHaveText(/汐|直幸/, { useInnerText: true })
   const yoshino = card.getByRole('button', { name: '芳野的光玉' })
-  await expect(yoshino.locator('..')).toHaveText(/4月20日 帮忙/, { useInnerText: true })
+  await expect(yoshino.locator('..')).toHaveText(/学园篇 · 4月20日 帮忙/, { useInnerText: true })
   await page.evaluate(() =>
     localStorage.setItem('clannad:plannerHistory', JSON.stringify({ school: { apr20_0210: 'apr20_0230' } })),
   )
@@ -502,7 +502,11 @@ test('manual orbs unlock AFTER STORY and replay restores step checks', async ({ 
   await expect(tick).toBeVisible()
   await expect(panel.locator('[data-plan-history], [data-plan-from-card]')).toHaveCount(0)
   await expect(page.locator('.companion-active-dot')).toBeVisible()
-  await expect(active.locator('[data-plan-step]')).toHaveCount(14)
+  await expect(active.locator('[data-plan-step]')).toHaveCount(3)
+  expect(await active.locator('[data-plan-step] [data-plan-node]').evaluateAll(items =>
+    items.map(item => item.getAttribute('data-plan-node')))).toEqual([
+    'after_story_0440', 'after_story_0810', 'after_story_0840',
+  ])
   await tick.check()
   await change.click()
   await companion.pickTarget('nagisa_1330')

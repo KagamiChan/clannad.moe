@@ -119,7 +119,7 @@ export function createPathPlanner(data: PlannerGraph, ranking: Ranking = 'normal
   function requirements(progress: string[], school: History = {}) {
     const keys = new Set(progress)
     const missing = new Map<string, PersistentGate[]>()
-    const earlier = new Map<string, { question: string; choices: string[] }[]>()
+    const earlier = new Map<string, { question: string; choices: string[]; school?: boolean }[]>()
     const excluded = new Set<string>()
     for (const [id, gates] of Object.entries(data.saveRequirements ?? {})) {
       missing.set(id, gates.filter((g): g is PersistentGate => {
@@ -133,7 +133,7 @@ export function createPathPlanner(data: PlannerGraph, ranking: Ranking = 'normal
           const choices = accepts.filter(c => c !== null)
           if (choices.length) {
             const requirements = earlier.get(id) ?? []
-            requirements.push({ question: key, choices })
+            requirements.push({ question: key, choices, school: g.school })
             earlier.set(id, requirements)
           }
           return false
@@ -376,6 +376,9 @@ export function createPathPlanner(data: PlannerGraph, ranking: Ranking = 'normal
     }
 
     function cost(visit: Visit) {
+      // A later clear can open a repeat branch. Lowering the initial
+      // count is only a diagnostic of last resort.
+      if (visit.allowed.every(n => n < orbs)) return Infinity
       return visit.missing.length + Number(!visit.allowed.includes(orbs))
     }
     function prepend(visit: Visit, state: State, missing: Gate[]) {
@@ -516,11 +519,11 @@ export function createPathPlanner(data: PlannerGraph, ranking: Ranking = 'normal
         if (key && budget >= 0 && (result || !cycleRoots.size)) memo.set(key, result ?? null)
         return result ? prepend(result, state, missing) : undefined
       }
-      return (id: string, state: State, limit = Infinity) => {
+      return Object.assign((id: string, state: State, limit = Infinity) => {
         budget = limit
         const result = solve(id, state)
         return { result, limited: budget < 0 }
-      }
+      }, { criticalChoices })
     }
     const school = history.school ?? {}
     const current = knownStart ? {} : Object.fromEntries(Object.entries(history.current ?? {})
@@ -755,6 +758,12 @@ export function createPathPlanner(data: PlannerGraph, ranking: Ranking = 'normal
         for (let visit = next.next; visit && !suffix.has(visit.node.id); visit = visit.next) {
           if (visit.node.menu) bypassed.add(visit.node.id)
         }
+        if (after) {
+          // Optional scenes can change the run state without changing the
+          // remaining decisions. Keep a route diversion or a new trap visible.
+          if (solve.criticalChoices(alternative) === solve.criticalChoices(next)) free.push(option.to)
+          continue
+        }
         if (alternative.node.routeEffects !== next.node.routeEffects) {
           // Skipping an optional route introduction can remove whole menus.
           // The same checklist still works if no new decisions are needed.
@@ -825,16 +834,24 @@ export function createPathPlanner(data: PlannerGraph, ranking: Ranking = 'normal
     if (progress.includes(plannerClearKey(spend.flag))) return
     if (spend.enables!.some(flag => !progress.includes(plannerClearKey(flag)))) return targets.get(data.clears[spend.flag])
   }
-  // A player may report a real skip even if it rules out this ending.
-  function canSkipHistory(gate: HistoryGate, start: string | undefined, progress: readonly string[], history: RunHistory = {}) {
-    const end = gate.school ? data.clears[schoolClear] : start
-    if (!end) return false
-    const recorded = gate.school ? history.school : history.current
-    return search(end, gate.school ? [] : progress, gate.school ? {} : { school: history.school }, false, {
-      forbidden: new Set([gate.key]), resumeRoutes: [recordedGates({ ...recorded, [gate.key]: null })],
-      join: entry => gate.school || sectionOf(end) !== sectionOf(data.roots.after) ||
-        schoolRun(entry.school, entry.evidence),
+  // An answer can rule out the goal, but must still admit a single run
+  // through the resume point, including the transferred School Life answers.
+  function canRecordHistory(gate: HistoryGate, answer: string | null, start: string | undefined,
+    progress: readonly string[], history: RunHistory = {}) {
+    const school = gate.school ? { ...history.school, [gate.key]: answer } : history.school
+    const current = gate.school ? history.current : { ...history.current, [gate.key]: answer }
+    const after = start && sectionOf(start) === sectionOf(data.roots.after)
+    if (gate.school && !after) return schoolRun(school!, {})
+    if (!start) return false
+    return search(start, progress, { school }, false, {
+      forbidden: new Set(!gate.school && answer === null ? [gate.key] : []),
+      resumeRoutes: [recordedGates(current ?? {})],
+      join: entry => !after || schoolRun(entry.school, entry.evidence),
     }).status === 'reachable'
+  }
+
+  function canSkipHistory(gate: HistoryGate, start: string | undefined, progress: readonly string[], history?: RunHistory) {
+    return canRecordHistory(gate, null, start, progress, history)
   }
 
   // Keep the longest compatible prefix of the recorded run. Removing later
@@ -848,8 +865,16 @@ export function createPathPlanner(data: PlannerGraph, ranking: Ranking = 'normal
         delete trial[scope][key]
         const result = plan(target, progress, trial, replay)
         if (result.status === 'unavailable') continue
-        return result.missing.find((g): g is HistoryGate =>
+        const direct = result.missing.find((g): g is HistoryGate =>
           g.kind === 'history' && Boolean(g.school) === (scope === 'school') && g.key === key)
+        if (direct) return direct
+        // A prefix-only decision may control access to a question in the
+        // suffix without being read again there.
+        const accepts = [...data.questions[key] ?? [key], null].filter(answer =>
+          search(target, progress, { ...trial, [scope]: { ...trial[scope], [key]: answer } }, replay,
+            { feasibilityOnly: true }).status !== 'unavailable')
+        if (accepts.length) return { kind: 'history' as const, key, school: scope === 'school', accepts }
+        return
       }
     }
   }
@@ -857,5 +882,5 @@ export function createPathPlanner(data: PlannerGraph, ranking: Ranking = 'normal
     if (!nodes.get(id)?.seen) return
     return reverse.get(id)?.find(parent => !nodes.get(parent)?.menu && nodes.get(parent)!.edges.length > 1)
   }
-  return { plan, resume, dominates, requirements, canHaveHistory, observationParent, sectionOf, canSkipHistory, rewind, wishForFuko }
+  return { plan, resume, dominates, requirements, canHaveHistory, observationParent, sectionOf, canRecordHistory, canSkipHistory, rewind, wishForFuko }
 }

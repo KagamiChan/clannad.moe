@@ -234,6 +234,7 @@
   "ui_plan_rewind": "ここまで戻って選ぶ",
   "ui_plan_spent": "学園編・渚ルートで風子のために光の玉を1個使用（4/29）",
   "ui_save_location": "セーブの場所は？",
+  "ui_save_zh": "Steam（簡体字中国語版）",
   "ui_save_deck": "Steam Deck では steamapps/compatdata/324160 内の本作の Proton プレフィックスも確認してください。",
   "ui_save_jump": "{day}へ",
   "ui_save_partial": "一部の値を読み取れませんでした。確認できた項目だけを更新し、ほかの記録は保持しました。",
