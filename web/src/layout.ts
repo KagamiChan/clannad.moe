@@ -395,16 +395,12 @@ function placeSlots(order: string[][], desiredOf: (id: string) => number, divisi
   return slots
 }
 
-function routeComponent(
+function orderComponent(
   ids: string[],
   nodeById: Map<string, GraphNode>,
   order: Map<string, number>,
   edges: Section['edges'],
-  heights: Map<string, number>,
-  options: Required<Pick<LayoutOptions, 'cardWidth'>>,
-): ComponentLayout {
-  const cardWidth = options.cardWidth
-  const pitch = columnPitch(cardWidth)
+) {
   const mainIds = ids
   const ranks = assignLayers(mainIds, edges, order)
   const layer = new Map(ranks)
@@ -664,6 +660,18 @@ function routeComponent(
       if (i === 0 || i === row.length - 1) slots.set(id, slots.get(id)! + (i === 0 ? -1 : 1))
     }
   }
+  return { mainIds, nodeById, edges, ranks, layer, maxLayer, children, parents, ranked, gaps, best, layerIds, slots }
+}
+
+function routeComponent(
+  ordered: ReturnType<typeof orderComponent>,
+  heights: Map<string, number>,
+  cardWidth: number,
+): ComponentLayout {
+  const { mainIds, nodeById, edges, ranks, layer, maxLayer, children, parents, ranked, gaps, best, layerIds } = ordered
+  const pitch = columnPitch(cardWidth)
+  // Width-dependent clearance must not change the order reused for another viewport.
+  const slots = new Map(ordered.slots)
   for (const row of best) {
     let left = -1
     for (const [i, id] of row.entries()) {
@@ -861,13 +869,12 @@ export function contractHiddenNodes(section: Section): Section {
 }
 
 export function computeLayout(input: Section, options: LayoutOptions): LayoutResult {
-  const section = contractHiddenNodes(input)
-  const cardWidth = options.cardWidth ?? CARD_W
-  const componentGap = options.componentGap ?? COMPONENT_GAP
-  const contentOf = 'contentOf' in options ? options.contentOf :
-    (node: GraphNode) => cardSlots(input, node, options.attribution)
-  const measureText = options.measureText ?? fallbackMeasure
+  return prepareLayout(input)(options)
+}
 
+// Ranking, crossing minimization and initial slot placement depend only on the graph.
+export function prepareLayout(input: Section) {
+  const section = contractHiddenNodes(input)
   const nodeById = new Map<string, GraphNode>()
   const order = new Map<string, number>()
   ;(section.nodes ?? []).forEach((node, index) => {
@@ -888,11 +895,6 @@ export function computeLayout(input: Section, options: LayoutOptions): LayoutRes
       nodeById.has(edge.to)
     )
   })
-
-  const heights = new Map<string, number>()
-  for (const id of ids) {
-    heights.set(id, options.cardHeights?.get(id) ?? measureCardHeight(contentOf(nodeById.get(id)!), { width: cardWidth, measureText }))
-  }
 
   // Weakly connected components of the flow graph.
   const dsu = new DisjointSet()
@@ -921,19 +923,30 @@ export function computeLayout(input: Section, options: LayoutOptions): LayoutRes
     if (index !== undefined) edgeByComponent.get(index)!.push(edge)
   }
 
-  const laidOut: ComponentLayout[] = []
-  components.forEach((list, index) => {
-    laidOut.push(
-      routeComponent(
-        list,
-        nodeById,
-        order,
-        edgeByComponent.get(index) ?? [],
-        heights,
-        { cardWidth },
-      ),
-    )
-  })
+  const ordered = components.map((list, index) => orderComponent(list, nodeById, order, edgeByComponent.get(index)!))
+  return (options: LayoutOptions) => placeLayout(input, options, ordered, nodeById, order, sectionEdges.length)
+}
+
+function placeLayout(
+  input: Section,
+  options: LayoutOptions,
+  ordered: ReturnType<typeof orderComponent>[],
+  nodeById: Map<string, GraphNode>,
+  order: Map<string, number>,
+  edgeCount: number,
+): LayoutResult {
+  const cardWidth = options.cardWidth ?? CARD_W
+  const componentGap = options.componentGap ?? COMPONENT_GAP
+  const contentOf = 'contentOf' in options ? options.contentOf :
+    (node: GraphNode) => cardSlots(input, node, options.attribution)
+  const measureText = options.measureText ?? fallbackMeasure
+
+  const heights = new Map<string, number>()
+  for (const id of nodeById.keys()) {
+    heights.set(id, options.cardHeights?.get(id) ?? measureCardHeight(contentOf(nodeById.get(id)!), { width: cardWidth, measureText }))
+  }
+
+  const laidOut = ordered.map(component => routeComponent(component, heights, cardWidth))
 
   // Shelf-pack disconnected components in source order.
   let cursorX = 0
@@ -1026,8 +1039,8 @@ export function computeLayout(input: Section, options: LayoutOptions): LayoutRes
     components: componentInfo,
     stats: {
       nodeCount: Object.keys(nodes).length,
-      edgeCount: sectionEdges.length,
-      componentCount: components.length,
+      edgeCount,
+      componentCount: ordered.length,
       layerCount: placedComponents.reduce((max, placed) => Math.max(max, placed.layout.layerCount), 0),
       trackCount,
     },

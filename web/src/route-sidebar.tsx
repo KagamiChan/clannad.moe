@@ -1,5 +1,5 @@
 import { Separator } from '@/components/ui/separator'
-import { Fragment, useLayoutEffect, useRef } from 'react'
+import { Fragment, memo, useLayoutEffect, useRef } from 'react'
 import { Link } from '@tanstack/react-router'
 import { Bookmark, BookOpen, Menu, PanelLeftClose, PanelLeftOpen, X } from 'lucide-react'
 import { Button } from '@/components/ui/button'
@@ -124,7 +124,7 @@ const navItem = 'relative rounded-lg no-underline transition-colors focus-visibl
 const activeItem = 'bg-[var(--accent-sky-soft)] font-semibold text-[var(--accent-sky-deep)] inset-ring inset-ring-[var(--accent-sky-border)]'
 const idleItem = 'hover:bg-[var(--accent-sky-soft)]/75 hover:text-[var(--accent-sky-deep)]'
 
-function RouteLinks({ saveCounts, lang, sectionId, route, switchPanel, rail }: RouteNavigation & { rail?: Rail }) {
+const RouteLinks = memo(function RouteLinks({ saveCounts, lang, sectionId, route, switchPanel, rail }: RouteNavigation & { rail?: Rail }) {
   const locale = { locale: lang }
   function marker(section: string) {
     const count = saveCounts?.get(section)
@@ -315,4 +315,4 @@ function RouteLinks({ saveCounts, lang, sectionId, route, switchPanel, rail }: R
       )}
     </>
   )
-}
+})

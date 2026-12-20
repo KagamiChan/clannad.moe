@@ -1,5 +1,4 @@
 import { jumpTargetTitle } from './manifest'
-import { activeSavePointForMenu, type ActiveSavePoints } from './save-points'
 import type { CardKind } from './node-schema'
 import { displayKinds } from './presentation'
 import { useCallback, useEffectEvent, useId, useLayoutEffect, useMemo, useRef, useState } from 'react'
@@ -16,7 +15,8 @@ import { cardSlots } from './card-slots'
 import {
   CARD_W,
   fitCardWidth,
-  computeLayout,
+  prepareLayout,
+  type LayoutResult,
   roundedPath,
   type PlacedNode,
 } from './layout'
@@ -95,7 +95,7 @@ const CANVAS_TOP = 18
 
 // Keep the entry and first automatic fork in horizontal view even when
 // the first playable menu is farther down a different column.
-function openingFrame({ layers, nodes, edges }: ReturnType<typeof computeLayout>, kinds: ReadonlyMap<string, CardKind>) {
+function openingFrame({ layers, nodes, edges }: LayoutResult, kinds: ReadonlyMap<string, CardKind>) {
   const entry = nodes[layers[0].ids[0]]
   const fork = layers.find(layer => layer.ids.length > 1)
   const menus = Object.values(nodes).filter(node => kinds.get(node.id) === 'selection')
@@ -110,7 +110,7 @@ function openingFrame({ layers, nodes, edges }: ReturnType<typeof computeLayout>
 }
 
 function toChartLayout(
-  layout: ReturnType<typeof computeLayout>,
+  layout: LayoutResult,
   kindById: ReadonlyMap<string, CardKind>,
 ): ChartLayout {
   const nodes: ChartLayout['nodes'] = {}
@@ -192,7 +192,7 @@ export function Chart({
   lang,
   embedded = false,
   overlay,
-  savePoints,
+  saveBadges,
 }: {
   data: Section
   attribution: OptionAttribution
@@ -212,7 +212,7 @@ export function Chart({
   lang: Lang
   embedded?: boolean
   overlay?: PathOverlay
-  savePoints?: ActiveSavePoints
+  saveBadges?: ReadonlyMap<string, boolean>
 }) {
   const keyboardHintId = useId()
   const [fitMode, setFitMode] = useState<'full' | 'width'>('full')
@@ -238,7 +238,9 @@ export function Chart({
     const cards = pane.current?.querySelectorAll<HTMLElement>('.node[data-node]')
     if (!cards?.length) return
     const observer = new ResizeObserver(() => {
-      setCardHeights(new Map(Array.from(cards, card => [card.dataset.node!, card.offsetHeight])))
+      const measured = Array.from(cards, card => [card.dataset.node!, card.offsetHeight] as const)
+      setCardHeights(previous => previous?.size === measured.length &&
+        measured.every(([id, height]) => previous.get(id) === height) ? previous : new Map(measured))
     })
     for (const card of cards) observer.observe(card, { box: 'border-box' })
     return () => observer.disconnect()
@@ -248,7 +250,7 @@ export function Chart({
   const contentOf = useMemo(() => {
     const slots = new Map(data.nodes.map(node => [node.id, cardSlots(data, node, attribution, {
       title: textOf(node),
-      save: Boolean(activeSavePointForMenu(savePoints, node.id)),
+      save: saveBadges?.has(node.id) ?? false,
       ui: key => m[key]({}, { locale: lang }),
       badge: badgeLabel,
       event: mark => coreValue(lang, 'event.' + mark + '.label', mark),
@@ -256,27 +258,38 @@ export function Chart({
       sectionTitle: id => jumpTargetTitle(id, lang),
     })]))
     return (node: GraphNode) => slots.get(node.id)!
-  }, [data, lang, textOf, badgeLabel, attribution, savePoints])
+  }, [data, lang, textOf, badgeLabel, attribution, saveBadges])
 
   const wide = useMediaQuery('(min-width: 960px)')
   const mobile = useMediaQuery('(max-width: 760px)')
   const [paneWidth, setPaneWidth] = useState(0)
   const [paneHeight, setPaneHeight] = useState(0)
   const mobilePaneWidth = mobile && !embedded ? paneWidth : 0
-  const layout = useMemo(() => {
+  const place = useMemo(() => {
     try {
-      const options = { contentOf, cardHeights }
-      const normal = computeLayout(data, options)
+      return prepareLayout(data)
+    } catch (cause) {
+      console.error('custom layout failed', cause)
+      return null
+    }
+  }, [data])
+  // Once measured, the observer owns geometry. A badge may fit an existing action row.
+  const sizing = cardHeights ?? contentOf
+  const layout = useMemo(() => {
+    if (!place) return null
+    try {
+      const options = typeof sizing === 'function' ? { contentOf: sizing } : { attribution, cardHeights: sizing }
+      const normal = place(options)
       if (mobilePaneWidth) {
         const cardWidth = fitCardWidth(mobilePaneWidth - 24, openingFrame(normal, kindById).width)
-        if (cardWidth < CARD_W) return toChartLayout(computeLayout(data, { ...options, cardWidth }), kindById)
+        if (cardWidth < CARD_W) return toChartLayout(place({ ...options, cardWidth }), kindById)
       }
       return toChartLayout(normal, kindById)
     } catch (cause) {
       console.error('custom layout failed', cause)
       return null
     }
-  }, [data, contentOf, cardHeights, kindById, mobilePaneWidth])
+  }, [place, sizing, attribution, kindById, mobilePaneWidth])
 
   const [showMap, setShowMap] = useState(false)
   const lastLocate = useRef(locateSeq)
@@ -425,12 +438,10 @@ export function Chart({
       const y0 = Math.max(0, top)
       const x1 = Math.min(layout.width, left + width)
       const y1 = Math.min(layout.height, top + height)
-      setView({
-        x: x0,
-        y: y0,
-        width: Math.max(0, x1 - x0),
-        height: Math.max(0, y1 - y0),
-      })
+      const w = Math.max(0, x1 - x0)
+      const h = Math.max(0, y1 - y0)
+      setView(view => view.x === x0 && view.y === y0 && view.width === w && view.height === h
+        ? view : { x: x0, y: y0, width: w, height: h })
     }
     update()
     let frame = 0

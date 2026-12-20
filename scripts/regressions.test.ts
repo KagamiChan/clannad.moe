@@ -24,7 +24,7 @@ import { getEndingMeta, maskedBadgeLabel, isSpoilerMaskedTitle, maskNodeTitle } 
 import { languageFromPrefix } from '../web/src/language.ts'
 import type { ChapterContent } from '../web/src/chapter-types.ts'
 import { cardSlots } from '../web/src/card-slots.ts'
-import { computeLayout, measureCardHeight, isDrawnEdge, MIN_CARD_W } from '../web/src/layout.ts'
+import { computeLayout, prepareLayout, measureCardHeight, isDrawnEdge, MIN_CARD_W } from '../web/src/layout.ts'
 import { routeTextResolver, localizeComment, deduplicateVisibleMenus, liveChoiceNodes, localizeMenus, localizeSection, menuHasVisibleDetails, menusForNode, type SteamMenu } from '../web/src/localize-guide.ts'
 import { countSchoolClears, visitedCount } from '../web/src/progress.ts'
 import { boundMenus, choiceParents, type MenuTable } from '../web/src/menu-table.ts'
@@ -1387,6 +1387,26 @@ function chapterLayout(name: string) {
   const { section, attribution } = presentChapter(localizeSection(neutral, values), eventMarks)
   return computeLayout(section, { attribution })
 }
+
+test('reusing chart order preserves all card and edge coordinates across save marker and width changes', () => {
+  const { values } = readLocale('zh', 'sections/fuuko.json')
+  const { section, attribution } = presentChapter(localizeSection(guide.sections.get('fuuko')!, values), eventMarks)
+  const place = prepareLayout(section)
+  const initial = place({ attribution })
+  const menu = 'fuuko_1450'
+  const cardHeights = new Map(Object.values(initial.nodes).map(node => [node.id, node.height]))
+  const original = cardHeights.get(menu)!
+  cardHeights.set(menu, original + 27)
+  for (const cardWidth of [undefined, MIN_CARD_W, undefined]) {
+    const options = { attribution, cardWidth, cardHeights }
+    const updated = place(options)
+    assert.deepEqual(updated, computeLayout(section, options))
+    const outgoing = updated.edges.find(edge => edge.from === menu)!
+    assert.equal(outgoing.points[0].y, updated.nodes[menu].y + original + 27)
+  }
+  cardHeights.set(menu, original)
+  assert.deepEqual(place({ attribution, cardHeights }), initial)
+})
 
 test('compact card ports stay inside both endpoints even at wide joins', () => {
   for (const section of sections) {
