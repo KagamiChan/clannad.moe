@@ -6,14 +6,16 @@ export function menuSchema(zod: typeof z) {
   const scene = z.string().regex(/^seen\d+\.ss$/)
   const line = z.int().nonnegative()
   const coordinate = z.strictObject({ scene, line })
+  const serial = z.string().regex(/^\d{8}$/)
+  const promptSource = coordinate.extend({ serial, trailingSilence: serial.optional() })
   const scope = coordinate.extend({ taken: z.boolean() })
   const choice = z.strictObject({ serial: id, index: line, line: line.nullish(), textId: id.optional() })
   const variant = z.strictObject({
-    id, partnerId: id, promptId: id.optional(), active: z.boolean(),
+    id, partnerId: id, promptId: id.optional(), promptSource: promptSource.optional(), active: z.boolean(),
     choices: z.array(choice.extend({ textId: id })).min(1),
   })
   const menu = z.strictObject({
-    scene, menuLine: line, promptId: id.optional(), sectionId: id.optional(),
+    scene, menuLine: line, promptId: id.optional(), promptSource: promptSource.optional(), sectionId: id.optional(),
     visibility: z.literal('hidden').optional(), variants: z.array(variant).optional(),
     choices: z.array(choice.extend({
       extra: z.boolean().optional(),
@@ -23,7 +25,7 @@ export function menuSchema(zod: typeof z) {
     })).min(1),
   })
   const binding = z.strictObject({
-    scriptMenuId: id, parentId: id, promptId: id.optional(), role: z.enum(['live-choice', 'historical-choice', 'historical-reference']),
+    scriptMenuId: id, parentId: id, promptId: id.optional(), promptSource: promptSource.optional(), role: z.enum(['live-choice', 'historical-choice', 'historical-reference']),
     noteId: id.optional(), variantNoteId: id.optional(), choiceNodes: z.array(id.nullable()),
     alternateScriptMenuIds: z.array(id).optional(), scope: scope.optional(),
     additionalScope: z.array(scope).min(1).optional(), dateWrites: z.array(coordinate).min(1).optional(),

@@ -466,8 +466,10 @@ for (const menu of menus) {
     }
   }
 }
-check(menuCount === 400, `expected 400 guide menus, got ${menuCount}`)
-check(choiceOccurrences === 863, `expected 863 choice occurrences, got ${choiceOccurrences}`)
+const visibleMenus = Object.values(menuTable.menus).filter(menu => menu.visibility !== 'hidden')
+check(visibleMenus.length === 289, `expected 289 visible physical menus, got ${visibleMenus.length}`)
+check(menuCount === 401, `expected 401 guide menus, got ${menuCount}`)
+check(choiceOccurrences === 865, `expected 865 choice occurrences, got ${choiceOccurrences}`)
 check(serials.size === 609, `expected 609 unique Steam choice serials, got ${serials.size}`)
 check(choiceNodeIds.size === 845, `expected 845 Steam choice nodes, got ${choiceNodeIds.size}`)
 check(manifest.build?.buildId === '6751983', 'manifest.build.buildId must be 6751983')
@@ -783,7 +785,7 @@ check(manifest.steam?.choiceNodeIds === choiceNodeIds.size, 'manifest.steam.choi
   // Menu chunk parity: shared ids must exist in every language. Graph choices
   // resolve from the node index; only a non-graph choice (shared Fuko label and
   // route variants) or an occurrence-specific wording exception keeps a key.
-  const menuKeys = new Set<string>()
+  const menuKeys = new Set(guide.prompts)
   const menuTextKeys: Record<(typeof LANGS)[number], Set<string>> = {
     zh: new Set(),
     en: new Set(),
@@ -791,17 +793,10 @@ check(manifest.steam?.choiceNodeIds === choiceNodeIds.size, 'manifest.steam.choi
   }
   const graphChoices: Array<{ choice: MenuChoice; label: string }> = []
   for (const menu of menus) {
-    if (menu.promptId !== undefined) {
-      menuKeys.add(menu.promptId)
-    }
     if (menu.noteId) menuKeys.add(menu.noteId)
     if (menu.variantNoteId) menuKeys.add(menu.variantNoteId)
     for (const variant of menu.variants || []) {
       menuKeys.add(variant.partnerId)
-      if (variant.promptId) {
-        check(variant.promptId === `menu.${menu.scriptMenuId}.variant.${variant.id}.prompt`, 'invalid variant prompt id')
-        menuKeys.add(variant.promptId)
-      }
       for (const choice of variant.choices) {
         menuKeys.add(choice.textId)
         for (const lang of LANGS) menuTextKeys[lang].add(choice.textId)

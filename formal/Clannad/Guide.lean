@@ -211,7 +211,15 @@ structure Choice where
   outcome : Option Outcome := none
   deriving FromJson, Repr, Inhabited
 
+structure PromptSource where
+  trailingSilence : Option String := none
+  scene : String
+  line : Nat
+  serial : String
+  deriving FromJson, Repr, Inhabited
+
 structure Variant where
+  promptSource : Option PromptSource := none
   id : String
   active : Bool
   choices : Array Choice
@@ -228,6 +236,7 @@ structure SourceLine where
   deriving FromJson, Repr, Inhabited
 
 structure Menu where
+  promptSource : Option PromptSource := none
   additionalScope : Option (Array ScriptGuard) := none
   dateWrites : Option (Array SourceLine) := none
   scope : Option ScriptGuard := none

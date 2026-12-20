@@ -46,7 +46,7 @@ export function GameMenu({
     const currentMenu = kindOfMenu === 'current'
     const choices = [...menu.choices].sort((a, b) => a.index - b.index)
     return (
-      <div className={cn('menu-block', kindOfMenu)} key={menu.scriptMenuId}>
+      <div className={cn('menu-block', kindOfMenu)} key={`${menu.scriptMenuId}:${index}`}>
         {count > 1 && <h4 className="menu-alternative mt-3 border-t pt-2 text-sm font-semibold">
           {m.ui_alternative({ n: index + 1, total: count }, { locale: lang })}
         </h4>}
@@ -165,7 +165,7 @@ export function GameMenu({
         <h3 className="mb-1.5 flex flex-wrap items-baseline gap-1.5 text-[0.84rem] font-semibold tracking-[0.02em] text-[#5e4687]">
           {m.ui_referenced_menu_title({}, { locale: lang })}
         </h3>
-        {menus.map((menu) => renderMenu(menu, 'referenced'))}
+        {menus.map((menu, i) => renderMenu(menu, 'referenced', i))}
       </section>
     )
   }

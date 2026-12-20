@@ -171,6 +171,23 @@ private def cardsFor (c : Catalog) (ch : Guide.Section) : SectionCards :=
   | some data => data
   | none => prepareCards c ch
 
+def menuScope (p : Program) (m : Guide.Menu) (pos : Cursor) : R (Option (Expr × Bool)) := do
+  let mut context ← m.scope.mapM (sourceGuard p)
+  let mut required ← (m.additionalScope.getD #[]).mapM (sourceGuard p)
+  for write in m.dateWrites.getD #[] do
+    let source ← atLine p (← sceneId write.scene) write.line
+    let some (.set k (.lit value)) := (p.fetch source).map Instr.op
+      | throw s!"{m.scriptMenuId}: expected a calendar assignment at {write.scene}:{write.line}"
+    required := required.push (.bin .eq (.read k) (.lit value),true)
+  for g in required do context := requireGuard context g
+  let round ← m.round.mapM fun r => do
+    let reset ← atLine p pos.scene r.resetLine
+    let some (.set k (.lit 0)) := (p.fetch reset).map Instr.op | throw s!"{m.scriptMenuId}: missing round-counter reset"
+    return (Expr.bin .eq (.read k) (.lit r.count),true)
+  if let some counter := round then
+    context := requireGuard context counter
+  return context
+
 def catalog (p : Program) (book : Array Guide.Section) (table : Guide.Menus) : R Catalog := do
   let mut c : Catalog := {}
   let actual := gameMenus p
@@ -220,20 +237,7 @@ def catalog (p : Program) (book : Array Guide.Section) (table : Guide.Menus) : R
   for m in table.bindings do
     let pos ← atLine p (← sceneId m.scene) m.menuLine
     let some (.menu _ opts) := (p.fetch pos).map Instr.op | throw s!"{m.scriptMenuId}: expected menu"
-    let mut context ← m.scope.mapM (sourceGuard p)
-    let mut required ← (m.additionalScope.getD #[]).mapM (sourceGuard p)
-    for write in m.dateWrites.getD #[] do
-      let source ← atLine p (← sceneId write.scene) write.line
-      let some (.set k (.lit value)) := (p.fetch source).map Instr.op
-        | throw s!"{m.scriptMenuId}: expected a calendar assignment at {write.scene}:{write.line}"
-      required := required.push (.bin .eq (.read k) (.lit value),true)
-    for g in required do context := requireGuard context g
-    let round ← m.round.mapM fun r => do
-      let reset ← atLine p pos.scene r.resetLine
-      let some (.set k (.lit 0)) := (p.fetch reset).map Instr.op | throw s!"{m.scriptMenuId}: missing round-counter reset"
-      return (Expr.bin .eq (.read k) (.lit r.count),true)
-    if let some counter := round then
-      context := requireGuard context counter
+    let context ← menuScope p m pos
     if m.role == "live-choice" then
       unless m.scriptMenuId == scriptKey pos.scene m.menuLine do throw s!"{m.scriptMenuId}: invalid game menu key"
       covered := covered.insert pos

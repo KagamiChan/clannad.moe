@@ -302,7 +302,14 @@ inductive ReplayEvent where
   | transfer (save : Bool)
   deriving Inhabited
 
+structure PromptVisit where
+  source : Cursor
+  previous : Option Cursor
+  regs : Store
+  hit : Hit
+
 structure Corpus where
+  promptVisits : Std.HashMap Cursor (Array PromptVisit) := {}
   observations : Array (Array ReplayEvent) := #[]
   formulaHits : Std.HashMap String (Array FormulaHit) := {}
   features : Array (Std.HashSet TraceFeature) := #[]
@@ -356,6 +363,8 @@ def Corpus.indexTrace (db : Corpus) (p : Program) (byPC : Tags) (tape : Trace)
   let mut features : Std.HashSet TraceFeature := {}
   let mut previous : Std.HashMap String String := {}
   let mut dirty := false
+  let mut previousMessage : Option Cursor := none
+  let mut lastMessage : Option Cursor := none
   let mut menuPending : Option PendingOutcome := none
   let mut i := 0
   for (a,count) in tape.moves do
@@ -363,6 +372,8 @@ def Corpus.indexTrace (db : Corpus) (p : Program) (byPC : Tags) (tape : Trace)
     while remaining > 0 do
       let s := current.state
       if a matches .enter _ then
+        previousMessage := none
+        lastMessage := none
         rows := rows.push (.enter s.regs)
         events := {}
         last := {}
@@ -381,6 +392,8 @@ def Corpus.indexTrace (db : Corpus) (p : Program) (byPC : Tags) (tape : Trace)
           if room > 0 then
             let n := byPC.freeRoom pos room
             if n > 0 then
+              previousMessage := if n == 1 then lastMessage else some ⟨pos.scene,pos.pc+n-2⟩
+              lastMessage := some ⟨pos.scene,pos.pc+n-1⟩
               let after := s.afterNarrations pos n
               if let some pend := menuPending then
                 let advanced := pend.advanced || reachedPostMenu pend pos (p.fetch pos)
@@ -433,6 +446,9 @@ def Corpus.indexTrace (db : Corpus) (p : Program) (byPC : Tags) (tape : Trace)
               pool := db.pool.insert pos (points.push point)
               newPoints := db.newPoints.push (pos,point)}
         if let .choose n := a then
+          if let some source := lastMessage then
+            let visit : PromptVisit := ⟨source,previousMessage,s.regs,⟨i,i+1,trace⟩⟩
+            db := {db with promptVisits := db.promptVisits.alter pos fun vs => some ((vs.getD #[]).push visit)}
           db := {db with choiceHits := db.choiceHits.insertIfNew (pos,n) ⟨i,i+1,trace⟩}
         for level in (cards.toList.map (·.card.site.order)).eraseDups.mergeSort (· ≤ ·) do
           let mut groups : Std.HashMap String (Array String) := {}
@@ -450,6 +466,10 @@ def Corpus.indexTrace (db : Corpus) (p : Program) (byPC : Tags) (tape : Trace)
                   db := {db with edges := db.edges.insert ch (edges.insert (src,dst) hits)}
             last := last.insert ch (ids,i)
       let ins := s.cursor.bind (p.fetch ·)
+      if let some pos := s.cursor then
+        if a == .advance && (ins.map Instr.op matches some (.nar (some _))) then
+          previousMessage := lastMessage
+          lastMessage := some pos
       let next := match s.cursor with
         | some pos => ins.bind fun op => execute p s pos op.op a
         | none => enterTitle p s a
@@ -551,6 +571,7 @@ def Corpus.mergeTrace (db part : Corpus) : Corpus := Id.run do
     newPoints := points
     checkpoints := keys
     pool, edges, titles
+    promptVisits := part.promptVisits.fold (fun m k vs => m.insert k ((m[k]?.getD #[]) ++ vs)) db.promptVisits
     choiceHits := keepFirst db.choiceHits part.choiceHits
     menuOutcomes := part.menuOutcomes.fold (fun m k hs =>
       m.insert k ((m[k]?.getD #[]) ++ hs)) db.menuOutcomes

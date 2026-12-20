@@ -14,7 +14,12 @@
           "index": 1
         }
       ],
-      "promptId": "menu.0414:697.prompt"
+      "promptId": "menu.0414:697.prompt",
+      "promptSource": {
+        "scene": "seen0414.ss",
+        "line": 695,
+        "serial": "00002390"
+      }
     },
     "0414:722": {
       "scene": "seen0414.ss",
@@ -29,7 +34,12 @@
           "index": 1
         }
       ],
-      "promptId": "menu.0414:722.prompt"
+      "promptId": "menu.0414:722.prompt",
+      "promptSource": {
+        "scene": "seen0414.ss",
+        "line": 718,
+        "serial": "00002520"
+      }
     },
     "0415:1341": {
       "scene": "seen0415.ss",
@@ -44,7 +54,12 @@
           "index": 1
         }
       ],
-      "promptId": "menu.0415:1341.prompt"
+      "promptId": "menu.0415:1341.prompt",
+      "promptSource": {
+        "scene": "seen0415.ss",
+        "line": 1339,
+        "serial": "00007620"
+      }
     },
     "0415:1500": {
       "scene": "seen0415.ss",
@@ -59,7 +74,12 @@
           "index": 1
         }
       ],
-      "promptId": "menu.0415:1500.prompt"
+      "promptId": "menu.0415:1500.prompt",
+      "promptSource": {
+        "scene": "seen0415.ss",
+        "line": 1496,
+        "serial": "00008400"
+      }
     },
     "0415:1796": {
       "scene": "seen0415.ss",
@@ -74,7 +94,12 @@
           "index": 1
         }
       ],
-      "promptId": "menu.0415:1796.prompt"
+      "promptId": "menu.0415:1796.prompt",
+      "promptSource": {
+        "scene": "seen0415.ss",
+        "line": 1794,
+        "serial": "00009430"
+      }
     },
     "0415:2196": {
       "scene": "seen0415.ss",
@@ -89,7 +114,12 @@
           "index": 1
         }
       ],
-      "promptId": "menu.0415:2196.prompt"
+      "promptId": "menu.0415:2196.prompt",
+      "promptSource": {
+        "scene": "seen0415.ss",
+        "line": 2194,
+        "serial": "00010880"
+      }
     },
     "0415:445": {
       "scene": "seen0415.ss",
@@ -104,7 +134,12 @@
           "index": 1
         }
       ],
-      "promptId": "menu.0415:445.prompt"
+      "promptId": "menu.0415:445.prompt",
+      "promptSource": {
+        "scene": "seen0415.ss",
+        "line": 443,
+        "serial": "00004830"
+      }
     },
     "0415:924": {
       "scene": "seen0415.ss",
@@ -119,7 +154,12 @@
           "index": 1
         }
       ],
-      "promptId": "menu.0415:924.prompt"
+      "promptId": "menu.0415:924.prompt",
+      "promptSource": {
+        "scene": "seen0415.ss",
+        "line": 922,
+        "serial": "00006340"
+      }
     },
     "0416:1170": {
       "scene": "seen0416.ss",
@@ -134,7 +174,12 @@
           "index": 1
         }
       ],
-      "promptId": "menu.0416:1170.prompt"
+      "promptId": "menu.0416:1170.prompt",
+      "promptSource": {
+        "scene": "seen0416.ss",
+        "line": 1168,
+        "serial": "00017590"
+      }
     },
     "0416:318": {
       "scene": "seen0416.ss",
@@ -149,7 +194,12 @@
           "index": 1
         }
       ],
-      "promptId": "menu.0416:318.prompt"
+      "promptId": "menu.0416:318.prompt",
+      "promptSource": {
+        "scene": "seen0416.ss",
+        "line": 316,
+        "serial": "00014320"
+      }
     },
     "0416:462": {
       "scene": "seen0416.ss",
@@ -164,7 +214,12 @@
           "index": 1
         }
       ],
-      "promptId": "menu.0416:462.prompt"
+      "promptId": "menu.0416:462.prompt",
+      "promptSource": {
+        "scene": "seen0416.ss",
+        "line": 460,
+        "serial": "00014830"
+      }
     },
     "0416:49": {
       "scene": "seen0416.ss",
@@ -179,7 +234,12 @@
           "index": 1
         }
       ],
-      "promptId": "menu.0416:49.prompt"
+      "promptId": "menu.0416:49.prompt",
+      "promptSource": {
+        "scene": "seen0416.ss",
+        "line": 47,
+        "serial": "00013180"
+      }
     },
     "0416:588": {
       "scene": "seen0416.ss",
@@ -194,7 +254,12 @@
           "index": 1
         }
       ],
-      "promptId": "menu.0416:588.prompt"
+      "promptId": "menu.0416:588.prompt",
+      "promptSource": {
+        "scene": "seen0416.ss",
+        "line": 586,
+        "serial": "00015230"
+      }
     },
     "0417:1209": {
       "scene": "seen0417.ss",
@@ -209,7 +274,12 @@
           "index": 1
         }
       ],
-      "promptId": "menu.0417:1209.prompt"
+      "promptId": "menu.0417:1209.prompt",
+      "promptSource": {
+        "scene": "seen0417.ss",
+        "line": 1206,
+        "serial": "00025750"
+      }
     },
     "0417:1821": {
       "scene": "seen0417.ss",
@@ -224,7 +294,12 @@
           "index": 1
         }
       ],
-      "promptId": "menu.0417:1821.prompt"
+      "promptId": "menu.0417:1821.prompt",
+      "promptSource": {
+        "scene": "seen0417.ss",
+        "line": 1819,
+        "serial": "00027870"
+      }
     },
     "0417:1835": {
       "scene": "seen0417.ss",
@@ -239,7 +314,12 @@
           "index": 1
         }
       ],
-      "promptId": "menu.0417:1835.prompt"
+      "promptId": "menu.0417:1835.prompt",
+      "promptSource": {
+        "scene": "seen0417.ss",
+        "line": 1833,
+        "serial": "00027940"
+      }
     },
     "0417:1899": {
       "scene": "seen0417.ss",
@@ -254,7 +334,12 @@
           "index": 1
         }
       ],
-      "promptId": "menu.0417:1899.prompt"
+      "promptId": "menu.0417:1899.prompt",
+      "promptSource": {
+        "scene": "seen0417.ss",
+        "line": 1897,
+        "serial": "00028220"
+      }
     },
     "0417:1923": {
       "scene": "seen0417.ss",
@@ -269,7 +354,12 @@
           "index": 1
         }
       ],
-      "promptId": "menu.0417:1923.prompt"
+      "promptId": "menu.0417:1923.prompt",
+      "promptSource": {
+        "scene": "seen0417.ss",
+        "line": 1921,
+        "serial": "00028380"
+      }
     },
     "0417:1996": {
       "scene": "seen0417.ss",
@@ -284,7 +374,12 @@
           "index": 1
         }
       ],
-      "promptId": "menu.0417:1996.prompt"
+      "promptId": "menu.0417:1996.prompt",
+      "promptSource": {
+        "scene": "seen0417.ss",
+        "line": 1994,
+        "serial": "00028640"
+      }
     },
     "0417:446": {
       "scene": "seen0417.ss",
@@ -299,7 +394,12 @@
           "index": 1
         }
       ],
-      "promptId": "menu.0417:446.prompt"
+      "promptId": "menu.0417:446.prompt",
+      "promptSource": {
+        "scene": "seen0417.ss",
+        "line": 442,
+        "serial": "00023150"
+      }
     },
     "0417:925": {
       "scene": "seen0417.ss",
@@ -314,7 +414,12 @@
           "index": 1
         }
       ],
-      "promptId": "menu.0417:925.prompt"
+      "promptId": "menu.0417:925.prompt",
+      "promptSource": {
+        "scene": "seen0417.ss",
+        "line": 921,
+        "serial": "00024710"
+      }
     },
     "0418:371": {
       "scene": "seen0418.ss",
@@ -329,7 +434,12 @@
           "index": 1
         }
       ],
-      "promptId": "menu.0418:371.prompt"
+      "promptId": "menu.0418:371.prompt",
+      "promptSource": {
+        "scene": "seen0418.ss",
+        "line": 367,
+        "serial": "00030940"
+      }
     },
     "0418:389": {
       "scene": "seen0418.ss",
@@ -344,7 +454,12 @@
           "index": 1
         }
       ],
-      "promptId": "menu.0418:389.prompt"
+      "promptId": "menu.0418:389.prompt",
+      "promptSource": {
+        "scene": "seen0418.ss",
+        "line": 367,
+        "serial": "00030940"
+      }
     },
     "0418:406": {
       "scene": "seen0418.ss",
@@ -363,7 +478,12 @@
           "index": 2
         }
       ],
-      "promptId": "menu.0418:406.prompt"
+      "promptId": "menu.0418:406.prompt",
+      "promptSource": {
+        "scene": "seen0418.ss",
+        "line": 367,
+        "serial": "00030940"
+      }
     },
     "0418:456": {
       "scene": "seen0418.ss",
@@ -378,7 +498,12 @@
           "index": 1
         }
       ],
-      "promptId": "menu.0418:456.prompt"
+      "promptId": "menu.0418:456.prompt",
+      "promptSource": {
+        "scene": "seen0418.ss",
+        "line": 454,
+        "serial": "00031310"
+      }
     },
     "0418:636": {
       "scene": "seen0418.ss",
@@ -393,7 +518,12 @@
           "index": 1
         }
       ],
-      "promptId": "menu.0418:636.prompt"
+      "promptId": "menu.0418:636.prompt",
+      "promptSource": {
+        "scene": "seen0418.ss",
+        "line": 634,
+        "serial": "00031750"
+      }
     },
     "0419:340": {
       "scene": "seen0419.ss",
@@ -408,7 +538,12 @@
           "index": 1
         }
       ],
-      "promptId": "menu.0419:340.prompt"
+      "promptId": "menu.0419:340.prompt",
+      "promptSource": {
+        "scene": "seen0419.ss",
+        "line": 338,
+        "serial": "00033820"
+      }
     },
     "0419:369": {
       "scene": "seen0419.ss",
@@ -427,7 +562,12 @@
           "index": 2
         }
       ],
-      "promptId": "menu.0419:369.prompt"
+      "promptId": "menu.0419:369.prompt",
+      "promptSource": {
+        "scene": "seen0419.ss",
+        "line": 367,
+        "serial": "00033930"
+      }
     },
     "0419:403": {
       "scene": "seen0419.ss",
@@ -446,7 +586,12 @@
           "index": 2
         }
       ],
-      "promptId": "menu.0419:403.prompt"
+      "promptId": "menu.0419:403.prompt",
+      "promptSource": {
+        "scene": "seen0419.ss",
+        "line": 401,
+        "serial": "00034080"
+      }
     },
     "0420:115": {
       "scene": "seen0420.ss",
@@ -461,7 +606,12 @@
           "index": 1
         }
       ],
-      "promptId": "menu.0420:115.prompt"
+      "promptId": "menu.0420:115.prompt",
+      "promptSource": {
+        "scene": "seen0420.ss",
+        "line": 113,
+        "serial": "00036640"
+      }
     },
     "0420:279": {
       "scene": "seen0420.ss",
@@ -476,7 +626,12 @@
           "index": 1
         }
       ],
-      "promptId": "menu.0420:279.prompt"
+      "promptId": "menu.0420:279.prompt",
+      "promptSource": {
+        "scene": "seen0420.ss",
+        "line": 277,
+        "serial": "00037390"
+      }
     },
     "0421:508": {
       "scene": "seen0421.ss",
@@ -491,7 +646,12 @@
           "index": 1
         }
       ],
-      "promptId": "menu.0421:508.prompt"
+      "promptId": "menu.0421:508.prompt",
+      "promptSource": {
+        "scene": "seen0421.ss",
+        "line": 506,
+        "serial": "00039120"
+      }
     },
     "0421:530": {
       "scene": "seen0421.ss",
@@ -506,7 +666,12 @@
           "index": 1
         }
       ],
-      "promptId": "menu.0421:530.prompt"
+      "promptId": "menu.0421:530.prompt",
+      "promptSource": {
+        "scene": "seen0421.ss",
+        "line": 528,
+        "serial": "00039240"
+      }
     },
     "0421:59": {
       "scene": "seen0421.ss",
@@ -521,7 +686,12 @@
           "index": 1
         }
       ],
-      "promptId": "menu.0421:59.prompt"
+      "promptId": "menu.0421:59.prompt",
+      "promptSource": {
+        "scene": "seen0421.ss",
+        "line": 57,
+        "serial": "00037690"
+      }
     },
     "0422:141": {
       "scene": "seen0422.ss",
@@ -540,7 +710,12 @@
           "index": 2
         }
       ],
-      "promptId": "menu.0422:141.prompt"
+      "promptId": "menu.0422:141.prompt",
+      "promptSource": {
+        "scene": "seen0422.ss",
+        "line": 139,
+        "serial": "00040220"
+      }
     },
     "0422:714": {
       "scene": "seen0422.ss",
@@ -556,7 +731,12 @@
           "index": 1
         }
       ],
-      "promptId": "menu.0422:714.prompt"
+      "promptId": "menu.0422:714.prompt",
+      "promptSource": {
+        "scene": "seen0422.ss",
+        "line": 712,
+        "serial": "00042020"
+      }
     },
     "0422:914": {
       "scene": "seen0422.ss",
@@ -571,7 +751,12 @@
           "index": 1
         }
       ],
-      "promptId": "menu.0422:914.prompt"
+      "promptId": "menu.0422:914.prompt",
+      "promptSource": {
+        "scene": "seen0422.ss",
+        "line": 518,
+        "serial": "00041360"
+      }
     },
     "0423:1344": {
       "scene": "seen0423.ss",
@@ -586,7 +771,12 @@
           "index": 1
         }
       ],
-      "promptId": "menu.0423:1344.prompt"
+      "promptId": "menu.0423:1344.prompt",
+      "promptSource": {
+        "scene": "seen0423.ss",
+        "line": 1342,
+        "serial": "00049240"
+      }
     },
     "0423:262": {
       "scene": "seen0423.ss",
@@ -605,7 +795,12 @@
           "index": 2
         }
       ],
-      "promptId": "menu.0423:262.prompt"
+      "promptId": "menu.0423:262.prompt",
+      "promptSource": {
+        "scene": "seen0423.ss",
+        "line": 260,
+        "serial": "00045760"
+      }
     },
     "0423:353": {
       "scene": "seen0423.ss",
@@ -624,7 +819,12 @@
           "index": 2
         }
       ],
-      "promptId": "menu.0423:353.prompt"
+      "promptId": "menu.0423:353.prompt",
+      "promptSource": {
+        "scene": "seen0423.ss",
+        "line": 351,
+        "serial": "00046080"
+      }
     },
     "0423:508": {
       "scene": "seen0423.ss",
@@ -643,7 +843,12 @@
           "index": 2
         }
       ],
-      "promptId": "menu.0423:508.prompt"
+      "promptId": "menu.0423:508.prompt",
+      "promptSource": {
+        "scene": "seen0423.ss",
+        "line": 506,
+        "serial": "00046610"
+      }
     },
     "0423:621": {
       "scene": "seen0423.ss",
@@ -658,7 +863,12 @@
           "index": 1
         }
       ],
-      "promptId": "menu.0423:621.prompt"
+      "promptId": "menu.0423:621.prompt",
+      "promptSource": {
+        "scene": "seen0423.ss",
+        "line": 617,
+        "serial": "00046950"
+      }
     },
     "0423:756": {
       "scene": "seen0423.ss",
@@ -673,7 +883,12 @@
           "index": 1
         }
       ],
-      "promptId": "menu.0423:756.prompt"
+      "promptId": "menu.0423:756.prompt",
+      "promptSource": {
+        "scene": "seen0423.ss",
+        "line": 754,
+        "serial": "00047360"
+      }
     },
     "0423:795": {
       "scene": "seen0423.ss",
@@ -688,7 +903,12 @@
           "index": 1
         }
       ],
-      "promptId": "menu.0423:795.prompt"
+      "promptId": "menu.0423:795.prompt",
+      "promptSource": {
+        "scene": "seen0423.ss",
+        "line": 793,
+        "serial": "00047500"
+      }
     },
     "0424:1150": {
       "scene": "seen0424.ss",
@@ -703,7 +923,12 @@
           "index": 1
         }
       ],
-      "promptId": "menu.0424:1150.prompt"
+      "promptId": "menu.0424:1150.prompt",
+      "promptSource": {
+        "scene": "seen0424.ss",
+        "line": 1148,
+        "serial": "00055000"
+      }
     },
     "0424:1422": {
       "scene": "seen0424.ss",
@@ -718,7 +943,12 @@
           "index": 1
         }
       ],
-      "promptId": "menu.0424:1422.prompt"
+      "promptId": "menu.0424:1422.prompt",
+      "promptSource": {
+        "scene": "seen0424.ss",
+        "line": 1420,
+        "serial": "00055910"
+      }
     },
     "0424:249": {
       "scene": "seen0424.ss",
@@ -740,7 +970,12 @@
           "serial": "00052170"
         }
       ],
-      "promptId": "menu.0424:249.prompt"
+      "promptId": "menu.0424:249.prompt",
+      "promptSource": {
+        "scene": "seen0424.ss",
+        "line": 247,
+        "serial": "00052130"
+      }
     },
     "0424:989": {
       "scene": "seen0424.ss",
@@ -755,7 +990,12 @@
           "index": 1
         }
       ],
-      "promptId": "menu.0424:989.prompt"
+      "promptId": "menu.0424:989.prompt",
+      "promptSource": {
+        "scene": "seen0424.ss",
+        "line": 987,
+        "serial": "00054560"
+      }
     },
     "0425:1336": {
       "scene": "seen0425.ss",
@@ -774,7 +1014,12 @@
           "index": 2
         }
       ],
-      "promptId": "menu.0425:1336.prompt"
+      "promptId": "menu.0425:1336.prompt",
+      "promptSource": {
+        "scene": "seen0425.ss",
+        "line": 1334,
+        "serial": "00061420"
+      }
     },
     "0425:1554": {
       "scene": "seen0425.ss",
@@ -793,7 +1038,12 @@
           "index": 2
         }
       ],
-      "promptId": "menu.0425:1554.prompt"
+      "promptId": "menu.0425:1554.prompt",
+      "promptSource": {
+        "scene": "seen0425.ss",
+        "line": 1552,
+        "serial": "00062210"
+      }
     },
     "0425:1663": {
       "scene": "seen0425.ss",
@@ -844,7 +1094,12 @@
           "index": 1
         }
       ],
-      "promptId": "menu.0425:219.prompt"
+      "promptId": "menu.0425:219.prompt",
+      "promptSource": {
+        "scene": "seen0425.ss",
+        "line": 217,
+        "serial": "00057780"
+      }
     },
     "0425:558": {
       "scene": "seen0425.ss",
@@ -859,7 +1114,12 @@
           "index": 1
         }
       ],
-      "promptId": "menu.0425:558.prompt"
+      "promptId": "menu.0425:558.prompt",
+      "promptSource": {
+        "scene": "seen0425.ss",
+        "line": 556,
+        "serial": "00058910"
+      }
     },
     "0425:984": {
       "scene": "seen0425.ss",
@@ -874,7 +1134,12 @@
           "index": 1
         }
       ],
-      "promptId": "menu.0425:984.prompt"
+      "promptId": "menu.0425:984.prompt",
+      "promptSource": {
+        "scene": "seen0425.ss",
+        "line": 982,
+        "serial": "00060280"
+      }
     },
     "0426:271": {
       "scene": "seen0426.ss",
@@ -889,7 +1154,12 @@
           "index": 1
         }
       ],
-      "promptId": "menu.0426:271.prompt"
+      "promptId": "menu.0426:271.prompt",
+      "promptSource": {
+        "scene": "seen0426.ss",
+        "line": 269,
+        "serial": "00065680"
+      }
     },
     "0428:1261": {
       "scene": "seen0428.ss",
@@ -904,7 +1174,12 @@
           "index": 1
         }
       ],
-      "promptId": "menu.0428:1261.prompt"
+      "promptId": "menu.0428:1261.prompt",
+      "promptSource": {
+        "scene": "seen0428.ss",
+        "line": 1259,
+        "serial": "00072020"
+      }
     },
     "0428:604": {
       "scene": "seen0428.ss",
@@ -919,7 +1194,12 @@
           "index": 1
         }
       ],
-      "promptId": "menu.0428:604.prompt"
+      "promptId": "menu.0428:604.prompt",
+      "promptSource": {
+        "scene": "seen0428.ss",
+        "line": 602,
+        "serial": "00069880"
+      }
     },
     "0428:867": {
       "scene": "seen0428.ss",
@@ -934,7 +1214,12 @@
           "index": 1
         }
       ],
-      "promptId": "menu.0428:867.prompt"
+      "promptId": "menu.0428:867.prompt",
+      "promptSource": {
+        "scene": "seen0428.ss",
+        "line": 865,
+        "serial": "00070760"
+      }
     },
     "0555:104": {
       "scene": "seen0555.ss",
@@ -949,7 +1234,12 @@
           "index": 1
         }
       ],
-      "promptId": "menu.0555:104.prompt"
+      "promptId": "menu.0555:104.prompt",
+      "promptSource": {
+        "scene": "seen0555.ss",
+        "line": 103,
+        "serial": "15000430"
+      }
     },
     "0555:123": {
       "scene": "seen0555.ss",
@@ -964,7 +1254,12 @@
           "index": 1
         }
       ],
-      "promptId": "menu.0555:123.prompt"
+      "promptId": "menu.0555:123.prompt",
+      "promptSource": {
+        "scene": "seen0555.ss",
+        "line": 121,
+        "serial": "15000530"
+      }
     },
     "0555:151": {
       "scene": "seen0555.ss",
@@ -979,7 +1274,12 @@
           "index": 1
         }
       ],
-      "promptId": "menu.0555:151.prompt"
+      "promptId": "menu.0555:151.prompt",
+      "promptSource": {
+        "scene": "seen0555.ss",
+        "line": 150,
+        "serial": "15000670"
+      }
     },
     "0555:160": {
       "scene": "seen0555.ss",
@@ -998,7 +1298,12 @@
           "index": 2
         }
       ],
-      "promptId": "menu.0555:160.prompt"
+      "promptId": "menu.0555:160.prompt",
+      "promptSource": {
+        "scene": "seen0555.ss",
+        "line": 159,
+        "serial": "15000730"
+      }
     },
     "0555:20": {
       "scene": "seen0555.ss",
@@ -1013,7 +1318,12 @@
           "index": 1
         }
       ],
-      "promptId": "menu.0555:20.prompt"
+      "promptId": "menu.0555:20.prompt",
+      "promptSource": {
+        "scene": "seen0555.ss",
+        "line": 19,
+        "serial": "15000040"
+      }
     },
     "0555:201": {
       "scene": "seen0555.ss",
@@ -1028,7 +1338,12 @@
           "index": 1
         }
       ],
-      "promptId": "menu.0555:201.prompt"
+      "promptId": "menu.0555:201.prompt",
+      "promptSource": {
+        "scene": "seen0555.ss",
+        "line": 199,
+        "serial": "15000931"
+      }
     },
     "0555:225": {
       "scene": "seen0555.ss",
@@ -1043,7 +1358,12 @@
           "index": 1
         }
       ],
-      "promptId": "menu.0555:225.prompt"
+      "promptId": "menu.0555:225.prompt",
+      "promptSource": {
+        "scene": "seen0555.ss",
+        "line": 224,
+        "serial": "15001040"
+      }
     },
     "0555:283": {
       "scene": "seen0555.ss",
@@ -1078,7 +1398,12 @@
           "index": 1
         }
       ],
-      "promptId": "menu.0555:37.prompt"
+      "promptId": "menu.0555:37.prompt",
+      "promptSource": {
+        "scene": "seen0555.ss",
+        "line": 35,
+        "serial": "15000120"
+      }
     },
     "0555:53": {
       "scene": "seen0555.ss",
@@ -1093,7 +1418,12 @@
           "index": 1
         }
       ],
-      "promptId": "menu.0555:53.prompt"
+      "promptId": "menu.0555:53.prompt",
+      "promptSource": {
+        "scene": "seen0555.ss",
+        "line": 52,
+        "serial": "15000200"
+      }
     },
     "0555:83": {
       "scene": "seen0555.ss",
@@ -1108,7 +1438,12 @@
           "index": 1
         }
       ],
-      "promptId": "menu.0555:83.prompt"
+      "promptId": "menu.0555:83.prompt",
+      "promptSource": {
+        "scene": "seen0555.ss",
+        "line": 81,
+        "serial": "15000322"
+      }
     },
     "1001:8": {
       "scene": "seen1001.ss",
@@ -1123,7 +1458,12 @@
           "index": 1
         }
       ],
-      "promptId": "menu.1001:8.prompt"
+      "promptId": "menu.1001:8.prompt",
+      "promptSource": {
+        "scene": "seen1421.ss",
+        "line": 143,
+        "serial": "04022760"
+      }
     },
     "1002:18": {
       "scene": "seen1002.ss",
@@ -1138,7 +1478,12 @@
           "index": 1
         }
       ],
-      "promptId": "menu.1002:18.prompt"
+      "promptId": "menu.1002:18.prompt",
+      "promptSource": {
+        "scene": "seen1002.ss",
+        "line": 15,
+        "serial": "04000410"
+      }
     },
     "1002:7": {
       "scene": "seen1002.ss",
@@ -1153,7 +1498,12 @@
           "index": 1
         }
       ],
-      "promptId": "menu.1002:7.prompt"
+      "promptId": "menu.1002:7.prompt",
+      "promptSource": {
+        "scene": "seen1422.ss",
+        "line": 94,
+        "serial": "04023660"
+      }
     },
     "1003:69": {
       "scene": "seen1003.ss",
@@ -1168,7 +1518,12 @@
           "index": 1
         }
       ],
-      "promptId": "menu.1003:69.prompt"
+      "promptId": "menu.1003:69.prompt",
+      "promptSource": {
+        "scene": "seen1003.ss",
+        "line": 61,
+        "serial": "04001690"
+      }
     },
     "1003:84": {
       "scene": "seen1003.ss",
@@ -1187,7 +1542,12 @@
           "index": 2
         }
       ],
-      "promptId": "menu.1003:84.prompt"
+      "promptId": "menu.1003:84.prompt",
+      "promptSource": {
+        "scene": "seen1003.ss",
+        "line": 77,
+        "serial": "04001760"
+      }
     },
     "1004:275": {
       "scene": "seen1004.ss",
@@ -1202,7 +1562,12 @@
           "index": 1
         }
       ],
-      "promptId": "menu.1004:275.prompt"
+      "promptId": "menu.1004:275.prompt",
+      "promptSource": {
+        "scene": "seen1004.ss",
+        "line": 273,
+        "serial": "04004830"
+      }
     },
     "1004:292": {
       "scene": "seen1004.ss",
@@ -1225,7 +1590,12 @@
           "index": 3
         }
       ],
-      "promptId": "menu.1004:292.prompt"
+      "promptId": "menu.1004:292.prompt",
+      "promptSource": {
+        "scene": "seen1004.ss",
+        "line": 285,
+        "serial": "04004890"
+      }
     },
     "1005:125": {
       "scene": "seen1005.ss",
@@ -1248,7 +1618,12 @@
           "index": 3
         }
       ],
-      "promptId": "menu.1005:125.prompt"
+      "promptId": "menu.1005:125.prompt",
+      "promptSource": {
+        "scene": "seen1005.ss",
+        "line": 114,
+        "serial": "04009570"
+      }
     },
     "1006:52": {
       "scene": "seen1006.ss",
@@ -1297,7 +1672,12 @@
           }
         }
       ],
-      "promptId": "menu.1006:52.prompt"
+      "promptId": "menu.1006:52.prompt",
+      "promptSource": {
+        "scene": "seen1006.ss",
+        "line": 40,
+        "serial": "04013290"
+      }
     },
     "1008:21": {
       "scene": "seen1008.ss",
@@ -1344,7 +1724,12 @@
           }
         }
       ],
-      "promptId": "menu.1008:21.prompt"
+      "promptId": "menu.1008:21.prompt",
+      "promptSource": {
+        "scene": "seen1008.ss",
+        "line": 9,
+        "serial": "04015060"
+      }
     },
     "1009:54": {
       "scene": "seen1009.ss",
@@ -1391,7 +1776,12 @@
           }
         }
       ],
-      "promptId": "menu.1009:54.prompt"
+      "promptId": "menu.1009:54.prompt",
+      "promptSource": {
+        "scene": "seen1009.ss",
+        "line": 46,
+        "serial": "04016280"
+      }
     },
     "1009:9": {
       "scene": "seen1009.ss",
@@ -1405,7 +1795,13 @@
           "serial": "04016190",
           "index": 1
         }
-      ]
+      ],
+      "promptId": "menu.1009:9.prompt",
+      "promptSource": {
+        "scene": "seen1429.ss",
+        "line": 1102,
+        "serial": "04056610"
+      }
     },
     "1417:75": {
       "scene": "seen1417.ss",
@@ -1420,7 +1816,12 @@
           "index": 1
         }
       ],
-      "promptId": "menu.1417:75.prompt"
+      "promptId": "menu.1417:75.prompt",
+      "promptSource": {
+        "scene": "seen1417.ss",
+        "line": 73,
+        "serial": "04018480"
+      }
     },
     "1418:288": {
       "scene": "seen1418.ss",
@@ -1435,7 +1836,12 @@
           "index": 1
         }
       ],
-      "promptId": "menu.1418:288.prompt"
+      "promptId": "menu.1418:288.prompt",
+      "promptSource": {
+        "scene": "seen1418.ss",
+        "line": 286,
+        "serial": "04021120"
+      }
     },
     "1418:57": {
       "scene": "seen1418.ss",
@@ -1450,7 +1856,12 @@
           "index": 1
         }
       ],
-      "promptId": "menu.1418:57.prompt"
+      "promptId": "menu.1418:57.prompt",
+      "promptSource": {
+        "scene": "seen1418.ss",
+        "line": 55,
+        "serial": "04020080"
+      }
     },
     "1422:197": {
       "scene": "seen1422.ss",
@@ -1465,7 +1876,12 @@
           "index": 1
         }
       ],
-      "promptId": "menu.1422:197.prompt"
+      "promptId": "menu.1422:197.prompt",
+      "promptSource": {
+        "scene": "seen1422.ss",
+        "line": 193,
+        "serial": "04024160"
+      }
     },
     "1423:258": {
       "scene": "seen1423.ss",
@@ -1484,7 +1900,12 @@
           "index": 2
         }
       ],
-      "promptId": "menu.1423:258.prompt"
+      "promptId": "menu.1423:258.prompt",
+      "promptSource": {
+        "scene": "seen1423.ss",
+        "line": 256,
+        "serial": "04025030"
+      }
     },
     "1426:1248": {
       "scene": "seen1426.ss",
@@ -1499,7 +1920,12 @@
           "index": 1
         }
       ],
-      "promptId": "menu.1426:1248.prompt"
+      "promptId": "menu.1426:1248.prompt",
+      "promptSource": {
+        "scene": "seen1426.ss",
+        "line": 1246,
+        "serial": "04031580"
+      }
     },
     "1426:1434": {
       "scene": "seen1426.ss",
@@ -1514,7 +1940,12 @@
           "index": 1
         }
       ],
-      "promptId": "menu.1426:1434.prompt"
+      "promptId": "menu.1426:1434.prompt",
+      "promptSource": {
+        "scene": "seen1426.ss",
+        "line": 1432,
+        "serial": "04032250"
+      }
     },
     "1426:196": {
       "scene": "seen1426.ss",
@@ -1529,7 +1960,13 @@
           "index": 1
         }
       ],
-      "promptId": "menu.1426:196.prompt"
+      "promptId": "menu.1426:196.prompt",
+      "promptSource": {
+        "scene": "seen1426.ss",
+        "line": 192,
+        "serial": "04027930",
+        "trailingSilence": "04027940"
+      }
     },
     "1427:365": {
       "scene": "seen1427.ss",
@@ -1544,7 +1981,12 @@
           "index": 1
         }
       ],
-      "promptId": "menu.1427:365.prompt"
+      "promptId": "menu.1427:365.prompt",
+      "promptSource": {
+        "scene": "seen1427.ss",
+        "line": 356,
+        "serial": "04037540"
+      }
     },
     "1427:484": {
       "scene": "seen1427.ss",
@@ -1559,7 +2001,12 @@
           "index": 1
         }
       ],
-      "promptId": "menu.1427:484.prompt"
+      "promptId": "menu.1427:484.prompt",
+      "promptSource": {
+        "scene": "seen1427.ss",
+        "line": 480,
+        "serial": "04038050"
+      }
     },
     "1427:717": {
       "scene": "seen1427.ss",
@@ -1574,7 +2021,12 @@
           "index": 1
         }
       ],
-      "promptId": "menu.1427:717.prompt"
+      "promptId": "menu.1427:717.prompt",
+      "promptSource": {
+        "scene": "seen1427.ss",
+        "line": 715,
+        "serial": "04038910"
+      }
     },
     "1428:2095": {
       "scene": "seen1428.ss",
@@ -1593,7 +2045,12 @@
           "index": 2
         }
       ],
-      "promptId": "menu.1428:2095.prompt"
+      "promptId": "menu.1428:2095.prompt",
+      "promptSource": {
+        "scene": "seen1428.ss",
+        "line": 2093,
+        "serial": "04047770"
+      }
     },
     "1428:3033": {
       "scene": "seen1428.ss",
@@ -1607,7 +2064,13 @@
           "serial": "04051070",
           "index": 1
         }
-      ]
+      ],
+      "promptId": "menu.1428:3033.prompt",
+      "promptSource": {
+        "scene": "seen1428.ss",
+        "line": 3031,
+        "serial": "04051040"
+      }
     },
     "1428:3219": {
       "scene": "seen1428.ss",
@@ -1622,7 +2085,12 @@
           "index": 1
         }
       ],
-      "promptId": "menu.1428:3219.prompt"
+      "promptId": "menu.1428:3219.prompt",
+      "promptSource": {
+        "scene": "seen1428.ss",
+        "line": 3215,
+        "serial": "04051570"
+      }
     },
     "1429:195": {
       "scene": "seen1429.ss",
@@ -1637,7 +2105,12 @@
           "index": 1
         }
       ],
-      "promptId": "menu.1429:195.prompt"
+      "promptId": "menu.1429:195.prompt",
+      "promptSource": {
+        "scene": "seen1429.ss",
+        "line": 192,
+        "serial": "04053410"
+      }
     },
     "1430:153": {
       "scene": "seen1430.ss",
@@ -1656,7 +2129,12 @@
           "index": 2
         }
       ],
-      "promptId": "menu.1430:153.prompt"
+      "promptId": "menu.1430:153.prompt",
+      "promptSource": {
+        "scene": "seen1430.ss",
+        "line": 149,
+        "serial": "04057020"
+      }
     },
     "1430:1722": {
       "scene": "seen1430.ss",
@@ -1671,7 +2149,12 @@
           "index": 1
         }
       ],
-      "promptId": "menu.1430:1722.prompt"
+      "promptId": "menu.1430:1722.prompt",
+      "promptSource": {
+        "scene": "seen1430.ss",
+        "line": 1720,
+        "serial": "04061470"
+      }
     },
     "1502:715": {
       "scene": "seen1502.ss",
@@ -1685,7 +2168,13 @@
           "serial": "04070560",
           "index": 1
         }
-      ]
+      ],
+      "promptId": "menu.1502:715.prompt",
+      "promptSource": {
+        "scene": "seen1502.ss",
+        "line": 713,
+        "serial": "04070530"
+      }
     },
     "1503:1063": {
       "scene": "seen1503.ss",
@@ -1704,7 +2193,12 @@
           "index": 2
         }
       ],
-      "promptId": "menu.1503:1063.prompt"
+      "promptId": "menu.1503:1063.prompt",
+      "promptSource": {
+        "scene": "seen1503.ss",
+        "line": 1061,
+        "serial": "04074470"
+      }
     },
     "1503:1124": {
       "scene": "seen1503.ss",
@@ -1723,7 +2217,12 @@
           "index": 2
         }
       ],
-      "promptId": "menu.1503:1124.prompt"
+      "promptId": "menu.1503:1124.prompt",
+      "promptSource": {
+        "scene": "seen1503.ss",
+        "line": 1122,
+        "serial": "04074670"
+      }
     },
     "1503:1205": {
       "scene": "seen1503.ss",
@@ -1742,7 +2241,12 @@
           "index": 2
         }
       ],
-      "promptId": "menu.1503:1205.prompt"
+      "promptId": "menu.1503:1205.prompt",
+      "promptSource": {
+        "scene": "seen1503.ss",
+        "line": 1203,
+        "serial": "04074920"
+      }
     },
     "1503:1251": {
       "scene": "seen1503.ss",
@@ -1757,7 +2261,12 @@
           "index": 1
         }
       ],
-      "promptId": "menu.1503:1251.prompt"
+      "promptId": "menu.1503:1251.prompt",
+      "promptSource": {
+        "scene": "seen1503.ss",
+        "line": 1249,
+        "serial": "04075100"
+      }
     },
     "1503:1315": {
       "scene": "seen1503.ss",
@@ -1776,7 +2285,12 @@
           "index": 2
         }
       ],
-      "promptId": "menu.1503:1315.prompt"
+      "promptId": "menu.1503:1315.prompt",
+      "promptSource": {
+        "scene": "seen1503.ss",
+        "line": 1313,
+        "serial": "04075300"
+      }
     },
     "1503:1404": {
       "scene": "seen1503.ss",
@@ -1791,7 +2305,12 @@
           "index": 1
         }
       ],
-      "promptId": "menu.1503:1404.prompt"
+      "promptId": "menu.1503:1404.prompt",
+      "promptSource": {
+        "scene": "seen1503.ss",
+        "line": 1402,
+        "serial": "04075570"
+      }
     },
     "1511:99": {
       "scene": "seen1511.ss",
@@ -1806,7 +2325,12 @@
           "index": 1
         }
       ],
-      "promptId": "menu.1511:99.prompt"
+      "promptId": "menu.1511:99.prompt",
+      "promptSource": {
+        "scene": "seen1511.ss",
+        "line": 97,
+        "serial": "04084470"
+      }
     },
     "1516:1033": {
       "scene": "seen1516.ss",
@@ -1821,7 +2345,12 @@
           "index": 1
         }
       ],
-      "promptId": "menu.1516:1033.prompt"
+      "promptId": "menu.1516:1033.prompt",
+      "promptSource": {
+        "scene": "seen1516.ss",
+        "line": 856,
+        "serial": "04102600"
+      }
     },
     "1516:860": {
       "scene": "seen1516.ss",
@@ -1836,7 +2365,12 @@
           "index": 1
         }
       ],
-      "promptId": "menu.1516:860.prompt"
+      "promptId": "menu.1516:860.prompt",
+      "promptSource": {
+        "scene": "seen1516.ss",
+        "line": 856,
+        "serial": "04102600"
+      }
     },
     "2415:159": {
       "scene": "seen2415.ss",
@@ -1851,7 +2385,12 @@
           "index": 1
         }
       ],
-      "promptId": "menu.2415:159.prompt"
+      "promptId": "menu.2415:159.prompt",
+      "promptSource": {
+        "scene": "seen2415.ss",
+        "line": 155,
+        "serial": "05000590"
+      }
     },
     "2415:42": {
       "scene": "seen2415.ss",
@@ -1866,7 +2405,12 @@
           "index": 1
         }
       ],
-      "promptId": "menu.2415:42.prompt"
+      "promptId": "menu.2415:42.prompt",
+      "promptSource": {
+        "scene": "seen2415.ss",
+        "line": 40,
+        "serial": "05000150"
+      }
     },
     "2417:76": {
       "scene": "seen2417.ss",
@@ -1881,7 +2425,12 @@
           "index": 1
         }
       ],
-      "promptId": "menu.2417:76.prompt"
+      "promptId": "menu.2417:76.prompt",
+      "promptSource": {
+        "scene": "seen2417.ss",
+        "line": 74,
+        "serial": "05005240"
+      }
     },
     "2418:153": {
       "scene": "seen2418.ss",
@@ -1896,7 +2445,12 @@
           "index": 1
         }
       ],
-      "promptId": "menu.2418:153.prompt"
+      "promptId": "menu.2418:153.prompt",
+      "promptSource": {
+        "scene": "seen2418.ss",
+        "line": 151,
+        "serial": "05009560"
+      }
     },
     "2418:512": {
       "scene": "seen2418.ss",
@@ -1911,7 +2465,12 @@
           "index": 1
         }
       ],
-      "promptId": "menu.2418:512.prompt"
+      "promptId": "menu.2418:512.prompt",
+      "promptSource": {
+        "scene": "seen2418.ss",
+        "line": 510,
+        "serial": "05010680"
+      }
     },
     "2418:697": {
       "scene": "seen2418.ss",
@@ -1926,7 +2485,12 @@
           "index": 1
         }
       ],
-      "promptId": "menu.2418:697.prompt"
+      "promptId": "menu.2418:697.prompt",
+      "promptSource": {
+        "scene": "seen2418.ss",
+        "line": 694,
+        "serial": "05011260"
+      }
     },
     "2419:133": {
       "scene": "seen2419.ss",
@@ -1941,7 +2505,12 @@
           "index": 1
         }
       ],
-      "promptId": "menu.2419:133.prompt"
+      "promptId": "menu.2419:133.prompt",
+      "promptSource": {
+        "scene": "seen2419.ss",
+        "line": 129,
+        "serial": "05013260"
+      }
     },
     "2421:346": {
       "scene": "seen2421.ss",
@@ -1956,7 +2525,12 @@
           "index": 1
         }
       ],
-      "promptId": "menu.2421:346.prompt"
+      "promptId": "menu.2421:346.prompt",
+      "promptSource": {
+        "scene": "seen2421.ss",
+        "line": 344,
+        "serial": "05015450"
+      }
     },
     "2421:39": {
       "scene": "seen2421.ss",
@@ -1971,7 +2545,12 @@
           "index": 1
         }
       ],
-      "promptId": "menu.2421:39.prompt"
+      "promptId": "menu.2421:39.prompt",
+      "promptSource": {
+        "scene": "seen2421.ss",
+        "line": 31,
+        "serial": "05014220"
+      }
     },
     "2421:744": {
       "scene": "seen2421.ss",
@@ -1986,7 +2565,12 @@
           "index": 1
         }
       ],
-      "promptId": "menu.2421:744.prompt"
+      "promptId": "menu.2421:744.prompt",
+      "promptSource": {
+        "scene": "seen2421.ss",
+        "line": 742,
+        "serial": "05017110"
+      }
     },
     "2422:1395": {
       "scene": "seen2422.ss",
@@ -2001,7 +2585,12 @@
           "index": 1
         }
       ],
-      "promptId": "menu.2422:1395.prompt"
+      "promptId": "menu.2422:1395.prompt",
+      "promptSource": {
+        "scene": "seen2422.ss",
+        "line": 1392,
+        "serial": "05023520"
+      }
     },
     "2422:265": {
       "scene": "seen2422.ss",
@@ -2016,7 +2605,12 @@
           "index": 1
         }
       ],
-      "promptId": "menu.2422:265.prompt"
+      "promptId": "menu.2422:265.prompt",
+      "promptSource": {
+        "scene": "seen2422.ss",
+        "line": 263,
+        "serial": "05019480"
+      }
     },
     "2422:57": {
       "scene": "seen2422.ss",
@@ -2031,7 +2625,12 @@
           "index": 1
         }
       ],
-      "promptId": "menu.2422:57.prompt"
+      "promptId": "menu.2422:57.prompt",
+      "promptSource": {
+        "scene": "seen2422.ss",
+        "line": 54,
+        "serial": "05018510"
+      }
     },
     "2423:1927": {
       "scene": "seen2423.ss",
@@ -2050,7 +2649,12 @@
           "index": 2
         }
       ],
-      "promptId": "menu.2423:1927.prompt"
+      "promptId": "menu.2423:1927.prompt",
+      "promptSource": {
+        "scene": "seen2423.ss",
+        "line": 1925,
+        "serial": "05031220"
+      }
     },
     "2424:752": {
       "scene": "seen2424.ss",
@@ -2065,7 +2669,12 @@
           "index": 1
         }
       ],
-      "promptId": "menu.2424:752.prompt"
+      "promptId": "menu.2424:752.prompt",
+      "promptSource": {
+        "scene": "seen2424.ss",
+        "line": 750,
+        "serial": "05034100"
+      }
     },
     "2425:163": {
       "scene": "seen2425.ss",
@@ -2080,7 +2689,12 @@
           "index": 1
         }
       ],
-      "promptId": "menu.2425:163.prompt"
+      "promptId": "menu.2425:163.prompt",
+      "promptSource": {
+        "scene": "seen2425.ss",
+        "line": 161,
+        "serial": "05037170"
+      }
     },
     "2426:155": {
       "scene": "seen2426.ss",
@@ -2095,7 +2709,12 @@
           "index": 1
         }
       ],
-      "promptId": "menu.2426:155.prompt"
+      "promptId": "menu.2426:155.prompt",
+      "promptSource": {
+        "scene": "seen2426.ss",
+        "line": 151,
+        "serial": "05039780"
+      }
     },
     "2502:122": {
       "scene": "seen2502.ss",
@@ -2110,7 +2729,12 @@
           "index": 1
         }
       ],
-      "promptId": "menu.2502:122.prompt"
+      "promptId": "menu.2502:122.prompt",
+      "promptSource": {
+        "scene": "seen2502.ss",
+        "line": 119,
+        "serial": "05046980"
+      }
     },
     "2502:144": {
       "scene": "seen2502.ss",
@@ -2125,7 +2749,12 @@
           "index": 1
         }
       ],
-      "promptId": "menu.2502:144.prompt"
+      "promptId": "menu.2502:144.prompt",
+      "promptSource": {
+        "scene": "seen2502.ss",
+        "line": 142,
+        "serial": "05047100"
+      }
     },
     "2503:120": {
       "scene": "seen2503.ss",
@@ -2140,7 +2769,12 @@
           "index": 1
         }
       ],
-      "promptId": "menu.2503:120.prompt"
+      "promptId": "menu.2503:120.prompt",
+      "promptSource": {
+        "scene": "seen2503.ss",
+        "line": 118,
+        "serial": "05049850"
+      }
     },
     "2503:300": {
       "scene": "seen2503.ss",
@@ -2155,7 +2789,12 @@
           "index": 1
         }
       ],
-      "promptId": "menu.2503:300.prompt"
+      "promptId": "menu.2503:300.prompt",
+      "promptSource": {
+        "scene": "seen2503.ss",
+        "line": 298,
+        "serial": "05050490"
+      }
     },
     "2503:583": {
       "scene": "seen2503.ss",
@@ -2170,7 +2809,12 @@
           "index": 1
         }
       ],
-      "promptId": "menu.2503:583.prompt"
+      "promptId": "menu.2503:583.prompt",
+      "promptSource": {
+        "scene": "seen2503.ss",
+        "line": 581,
+        "serial": "05051750"
+      }
     },
     "2504:99": {
       "scene": "seen2504.ss",
@@ -2185,7 +2829,12 @@
           "index": 1
         }
       ],
-      "promptId": "menu.2504:99.prompt"
+      "promptId": "menu.2504:99.prompt",
+      "promptSource": {
+        "scene": "seen2504.ss",
+        "line": 97,
+        "serial": "05054110"
+      }
     },
     "2505:47": {
       "scene": "seen2505.ss",
@@ -2200,7 +2849,12 @@
           "index": 1
         }
       ],
-      "promptId": "menu.2505:47.prompt"
+      "promptId": "menu.2505:47.prompt",
+      "promptSource": {
+        "scene": "seen2505.ss",
+        "line": 44,
+        "serial": "05055180"
+      }
     },
     "2506:1310": {
       "scene": "seen2506.ss",
@@ -2215,7 +2869,12 @@
           "index": 1
         }
       ],
-      "promptId": "menu.2506:1310.prompt"
+      "promptId": "menu.2506:1310.prompt",
+      "promptSource": {
+        "scene": "seen2506.ss",
+        "line": 1308,
+        "serial": "05062140"
+      }
     },
     "2506:432": {
       "scene": "seen2506.ss",
@@ -2230,7 +2889,12 @@
           "index": 1
         }
       ],
-      "promptId": "menu.2506:432.prompt"
+      "promptId": "menu.2506:432.prompt",
+      "promptSource": {
+        "scene": "seen2506.ss",
+        "line": 430,
+        "serial": "05058990"
+      }
     },
     "2511:1478": {
       "scene": "seen2511.ss",
@@ -2245,7 +2909,12 @@
           "index": 1
         }
       ],
-      "promptId": "menu.2511:1478.prompt"
+      "promptId": "menu.2511:1478.prompt",
+      "promptSource": {
+        "scene": "seen2511.ss",
+        "line": 1476,
+        "serial": "05075590"
+      }
     },
     "2511:742": {
       "scene": "seen2511.ss",
@@ -2260,7 +2929,12 @@
           "index": 1
         }
       ],
-      "promptId": "menu.2511:742.prompt"
+      "promptId": "menu.2511:742.prompt",
+      "promptSource": {
+        "scene": "seen2511.ss",
+        "line": 738,
+        "serial": "05072930"
+      }
     },
     "3415:135": {
       "scene": "seen3415.ss",
@@ -2275,7 +2949,12 @@
           "index": 1
         }
       ],
-      "promptId": "menu.3415:135.prompt"
+      "promptId": "menu.3415:135.prompt",
+      "promptSource": {
+        "scene": "seen3415.ss",
+        "line": 130,
+        "serial": "02002430"
+      }
     },
     "3416:47": {
       "scene": "seen3416.ss",
@@ -2290,7 +2969,12 @@
           "index": 1
         }
       ],
-      "promptId": "menu.3416:47.prompt"
+      "promptId": "menu.3416:47.prompt",
+      "promptSource": {
+        "scene": "seen3416.ss",
+        "line": 45,
+        "serial": "02003510"
+      }
     },
     "3416:504": {
       "scene": "seen3416.ss",
@@ -2305,7 +2989,13 @@
           "index": 1
         }
       ],
-      "promptId": "menu.3416:504.prompt"
+      "promptId": "menu.3416:504.prompt",
+      "promptSource": {
+        "scene": "seen3416.ss",
+        "line": 501,
+        "serial": "02005290",
+        "trailingSilence": "02005300"
+      }
     },
     "3418:363": {
       "scene": "seen3418.ss",
@@ -2320,7 +3010,12 @@
           "index": 1
         }
       ],
-      "promptId": "menu.3418:363.prompt"
+      "promptId": "menu.3418:363.prompt",
+      "promptSource": {
+        "scene": "seen3418.ss",
+        "line": 361,
+        "serial": "02009420"
+      }
     },
     "3418:769": {
       "scene": "seen3418.ss",
@@ -2335,7 +3030,12 @@
           "index": 1
         }
       ],
-      "promptId": "menu.3418:769.prompt"
+      "promptId": "menu.3418:769.prompt",
+      "promptSource": {
+        "scene": "seen3418.ss",
+        "line": 767,
+        "serial": "02010790"
+      }
     },
     "3421:31": {
       "scene": "seen3421.ss",
@@ -2354,7 +3054,12 @@
           "index": 2
         }
       ],
-      "promptId": "menu.3421:31.prompt"
+      "promptId": "menu.3421:31.prompt",
+      "promptSource": {
+        "scene": "seen3421.ss",
+        "line": 29,
+        "serial": "02015040"
+      }
     },
     "3422:733": {
       "scene": "seen3422.ss",
@@ -2369,7 +3074,12 @@
           "index": 1
         }
       ],
-      "promptId": "menu.3422:733.prompt"
+      "promptId": "menu.3422:733.prompt",
+      "promptSource": {
+        "scene": "seen3422.ss",
+        "line": 725,
+        "serial": "02019650"
+      }
     },
     "3423:290": {
       "scene": "seen3423.ss",
@@ -2384,7 +3094,13 @@
           "index": 1
         }
       ],
-      "promptId": "menu.3423:290.prompt"
+      "promptId": "menu.3423:290.prompt",
+      "promptSource": {
+        "scene": "seen3423.ss",
+        "line": 287,
+        "serial": "02022320",
+        "trailingSilence": "02022330"
+      }
     },
     "3424:1483": {
       "scene": "seen3424.ss",
@@ -2399,7 +3115,12 @@
           "index": 1
         }
       ],
-      "promptId": "menu.3424:1483.prompt"
+      "promptId": "menu.3424:1483.prompt",
+      "promptSource": {
+        "scene": "seen3424.ss",
+        "line": 1481,
+        "serial": "02029360"
+      }
     },
     "3425:1534": {
       "scene": "seen3425.ss",
@@ -2418,7 +3139,12 @@
           "index": 2
         }
       ],
-      "promptId": "menu.3425:1534.prompt"
+      "promptId": "menu.3425:1534.prompt",
+      "promptSource": {
+        "scene": "seen3425.ss",
+        "line": 1532,
+        "serial": "02035650"
+      }
     },
     "3425:484": {
       "scene": "seen3425.ss",
@@ -2433,7 +3159,13 @@
           "index": 1
         }
       ],
-      "promptId": "menu.3425:484.prompt"
+      "promptId": "menu.3425:484.prompt",
+      "promptSource": {
+        "scene": "seen3425.ss",
+        "line": 480,
+        "serial": "02031720",
+        "trailingSilence": "02031730"
+      }
     },
     "3426:1167": {
       "scene": "seen3426.ss",
@@ -2448,7 +3180,13 @@
           "index": 1
         }
       ],
-      "promptId": "menu.3426:1167.prompt"
+      "promptId": "menu.3426:1167.prompt",
+      "promptSource": {
+        "scene": "seen3426.ss",
+        "line": 1160,
+        "serial": "02041650",
+        "trailingSilence": "02041660"
+      }
     },
     "3428:726": {
       "scene": "seen3428.ss",
@@ -2463,7 +3201,12 @@
           "index": 1
         }
       ],
-      "promptId": "menu.3428:726.prompt"
+      "promptId": "menu.3428:726.prompt",
+      "promptSource": {
+        "scene": "seen3428.ss",
+        "line": 724,
+        "serial": "02046160"
+      }
     },
     "3428:78": {
       "scene": "seen3428.ss",
@@ -2482,7 +3225,12 @@
           "index": 2
         }
       ],
-      "promptId": "menu.3428:78.prompt"
+      "promptId": "menu.3428:78.prompt",
+      "promptSource": {
+        "scene": "seen3428.ss",
+        "line": 76,
+        "serial": "02043960"
+      }
     },
     "3501:455": {
       "scene": "seen3501.ss",
@@ -2497,7 +3245,12 @@
           "index": 1
         }
       ],
-      "promptId": "menu.3501:455.prompt"
+      "promptId": "menu.3501:455.prompt",
+      "promptSource": {
+        "scene": "seen3501.ss",
+        "line": 453,
+        "serial": "02055690"
+      }
     },
     "3503:1195": {
       "scene": "seen3503.ss",
@@ -2512,7 +3265,12 @@
           "index": 1
         }
       ],
-      "promptId": "menu.3503:1195.prompt"
+      "promptId": "menu.3503:1195.prompt",
+      "promptSource": {
+        "scene": "seen3503.ss",
+        "line": 1193,
+        "serial": "02066530"
+      }
     },
     "3504:117": {
       "scene": "seen3504.ss",
@@ -2527,7 +3285,12 @@
           "index": 1
         }
       ],
-      "promptId": "menu.3504:117.prompt"
+      "promptId": "menu.3504:117.prompt",
+      "promptSource": {
+        "scene": "seen3504.ss",
+        "line": 115,
+        "serial": "02068480"
+      }
     },
     "3505:661": {
       "scene": "seen3505.ss",
@@ -2546,7 +3309,12 @@
           "index": 2
         }
       ],
-      "promptId": "menu.3505:661.prompt"
+      "promptId": "menu.3505:661.prompt",
+      "promptSource": {
+        "scene": "seen3505.ss",
+        "line": 659,
+        "serial": "02071340"
+      }
     },
     "3505:826": {
       "scene": "seen3505.ss",
@@ -2560,7 +3328,13 @@
           "serial": "02072150",
           "index": 1
         }
-      ]
+      ],
+      "promptId": "menu.3505:826.prompt",
+      "promptSource": {
+        "scene": "seen3505.ss",
+        "line": 824,
+        "serial": "02072120"
+      }
     },
     "3507:607": {
       "scene": "seen3507.ss",
@@ -2575,7 +3349,12 @@
           "index": 1
         }
       ],
-      "promptId": "menu.3507:607.prompt"
+      "promptId": "menu.3507:607.prompt",
+      "promptSource": {
+        "scene": "seen3507.ss",
+        "line": 603,
+        "serial": "02081740"
+      }
     },
     "4415:243": {
       "scene": "seen4415.ss",
@@ -2590,7 +3369,12 @@
           "index": 1
         }
       ],
-      "promptId": "menu.4415:243.prompt"
+      "promptId": "menu.4415:243.prompt",
+      "promptSource": {
+        "scene": "seen4415.ss",
+        "line": 241,
+        "serial": "03001260"
+      }
     },
     "4417:378": {
       "scene": "seen4417.ss",
@@ -2605,7 +3389,12 @@
           "index": 1
         }
       ],
-      "promptId": "menu.4417:378.prompt"
+      "promptId": "menu.4417:378.prompt",
+      "promptSource": {
+        "scene": "seen4417.ss",
+        "line": 375,
+        "serial": "03003540"
+      }
     },
     "4417:96": {
       "scene": "seen4417.ss",
@@ -2620,7 +3409,12 @@
           "index": 1
         }
       ],
-      "promptId": "menu.4417:96.prompt"
+      "promptId": "menu.4417:96.prompt",
+      "promptSource": {
+        "scene": "seen4417.ss",
+        "line": 93,
+        "serial": "03002350"
+      }
     },
     "4418:1027": {
       "scene": "seen4418.ss",
@@ -2635,7 +3429,12 @@
           "index": 1
         }
       ],
-      "promptId": "menu.4418:1027.prompt"
+      "promptId": "menu.4418:1027.prompt",
+      "promptSource": {
+        "scene": "seen4418.ss",
+        "line": 1002,
+        "serial": "03010900"
+      }
     },
     "4418:418": {
       "scene": "seen4418.ss",
@@ -2650,7 +3449,12 @@
           "index": 1
         }
       ],
-      "promptId": "menu.4418:418.prompt"
+      "promptId": "menu.4418:418.prompt",
+      "promptSource": {
+        "scene": "seen4418.ss",
+        "line": 415,
+        "serial": "03007810"
+      }
     },
     "4418:503": {
       "scene": "seen4418.ss",
@@ -2669,7 +3473,12 @@
           "index": 2
         }
       ],
-      "promptId": "menu.4418:503.prompt"
+      "promptId": "menu.4418:503.prompt",
+      "promptSource": {
+        "scene": "seen4418.ss",
+        "line": 498,
+        "serial": "03008240"
+      }
     },
     "4418:52": {
       "scene": "seen4418.ss",
@@ -2684,7 +3493,12 @@
           "index": 1
         }
       ],
-      "promptId": "menu.4418:52.prompt"
+      "promptId": "menu.4418:52.prompt",
+      "promptSource": {
+        "scene": "seen4418.ss",
+        "line": 49,
+        "serial": "03006140"
+      }
     },
     "4418:532": {
       "scene": "seen4418.ss",
@@ -2735,7 +3549,12 @@
           "index": 1
         }
       ],
-      "promptId": "menu.4418:855.prompt"
+      "promptId": "menu.4418:855.prompt",
+      "promptSource": {
+        "scene": "seen4418.ss",
+        "line": 852,
+        "serial": "03010180"
+      }
     },
     "4419:635": {
       "scene": "seen4419.ss",
@@ -2750,7 +3569,12 @@
           "index": 1
         }
       ],
-      "promptId": "menu.4419:635.prompt"
+      "promptId": "menu.4419:635.prompt",
+      "promptSource": {
+        "scene": "seen4419.ss",
+        "line": 632,
+        "serial": "03014330"
+      }
     },
     "4419:72": {
       "scene": "seen4419.ss",
@@ -2765,7 +3589,12 @@
           "index": 1
         }
       ],
-      "promptId": "menu.4419:72.prompt"
+      "promptId": "menu.4419:72.prompt",
+      "promptSource": {
+        "scene": "seen4419.ss",
+        "line": 64,
+        "serial": "03012010"
+      }
     },
     "4420:427": {
       "scene": "seen4420.ss",
@@ -2780,7 +3609,12 @@
           "index": 1
         }
       ],
-      "promptId": "menu.4420:427.prompt"
+      "promptId": "menu.4420:427.prompt",
+      "promptSource": {
+        "scene": "seen4420.ss",
+        "line": 421,
+        "serial": "03017220"
+      }
     },
     "4420:571": {
       "scene": "seen4420.ss",
@@ -2794,7 +3628,13 @@
           "serial": "03017900",
           "index": 1
         }
-      ]
+      ],
+      "promptId": "menu.4420:571.prompt",
+      "promptSource": {
+        "scene": "seen4420.ss",
+        "line": 568,
+        "serial": "03017870"
+      }
     },
     "4421:1400": {
       "scene": "seen4421.ss",
@@ -2809,7 +3649,12 @@
           "index": 1
         }
       ],
-      "promptId": "menu.4421:1400.prompt"
+      "promptId": "menu.4421:1400.prompt",
+      "promptSource": {
+        "scene": "seen4421.ss",
+        "line": 1397,
+        "serial": "03025320"
+      }
     },
     "4423:481": {
       "scene": "seen4423.ss",
@@ -2824,7 +3669,12 @@
           "index": 1
         }
       ],
-      "promptId": "menu.4423:481.prompt"
+      "promptId": "menu.4423:481.prompt",
+      "promptSource": {
+        "scene": "seen4423.ss",
+        "line": 478,
+        "serial": "03030770"
+      }
     },
     "4425:1109": {
       "scene": "seen4425.ss",
@@ -2839,7 +3689,13 @@
           "index": 1
         }
       ],
-      "promptId": "menu.4425:1109.prompt"
+      "promptId": "menu.4425:1109.prompt",
+      "promptSource": {
+        "scene": "seen4425.ss",
+        "line": 1105,
+        "serial": "03037940",
+        "trailingSilence": "03037950"
+      }
     },
     "4429:65": {
       "scene": "seen4429.ss",
@@ -2854,7 +3710,12 @@
           "index": 1
         }
       ],
-      "promptId": "menu.4429:65.prompt"
+      "promptId": "menu.4429:65.prompt",
+      "promptSource": {
+        "scene": "seen4429.ss",
+        "line": 62,
+        "serial": "03049010"
+      }
     },
     "4430:1020": {
       "scene": "seen4430.ss",
@@ -2869,7 +3730,12 @@
           "index": 1
         }
       ],
-      "promptId": "menu.4430:1020.prompt"
+      "promptId": "menu.4430:1020.prompt",
+      "promptSource": {
+        "scene": "seen4430.ss",
+        "line": 1016,
+        "serial": "03053350"
+      }
     },
     "4503:239": {
       "scene": "seen4503.ss",
@@ -2884,7 +3750,12 @@
           "index": 1
         }
       ],
-      "promptId": "menu.4503:239.prompt"
+      "promptId": "menu.4503:239.prompt",
+      "promptSource": {
+        "scene": "seen4503.ss",
+        "line": 235,
+        "serial": "03065260"
+      }
     },
     "4504:418": {
       "scene": "seen4504.ss",
@@ -2899,7 +3770,12 @@
           "index": 1
         }
       ],
-      "promptId": "menu.4504:418.prompt"
+      "promptId": "menu.4504:418.prompt",
+      "promptSource": {
+        "scene": "seen4504.ss",
+        "line": 415,
+        "serial": "03067500"
+      }
     },
     "4504:526": {
       "scene": "seen4504.ss",
@@ -2914,7 +3790,13 @@
           "index": 1
         }
       ],
-      "promptId": "menu.4504:526.prompt"
+      "promptId": "menu.4504:526.prompt",
+      "promptSource": {
+        "scene": "seen4504.ss",
+        "line": 521,
+        "serial": "03067900",
+        "trailingSilence": "03067910"
+      }
     },
     "4505:184": {
       "scene": "seen4505.ss",
@@ -2929,7 +3811,12 @@
           "index": 1
         }
       ],
-      "promptId": "menu.4505:184.prompt"
+      "promptId": "menu.4505:184.prompt",
+      "promptSource": {
+        "scene": "seen4505.ss",
+        "line": 177,
+        "serial": "03074570"
+      }
     },
     "4505:771": {
       "scene": "seen4505.ss",
@@ -2944,7 +3831,12 @@
           "index": 1
         }
       ],
-      "promptId": "menu.4505:771.prompt"
+      "promptId": "menu.4505:771.prompt",
+      "promptSource": {
+        "scene": "seen4505.ss",
+        "line": 767,
+        "serial": "03077140"
+      }
     },
     "4508:286": {
       "scene": "seen4508.ss",
@@ -2959,7 +3851,12 @@
           "index": 1
         }
       ],
-      "promptId": "menu.4508:286.prompt"
+      "promptId": "menu.4508:286.prompt",
+      "promptSource": {
+        "scene": "seen4508.ss",
+        "line": 278,
+        "serial": "03087270"
+      }
     },
     "4510:215": {
       "scene": "seen4510.ss",
@@ -2974,7 +3871,12 @@
           "index": 1
         }
       ],
-      "promptId": "menu.4510:215.prompt"
+      "promptId": "menu.4510:215.prompt",
+      "promptSource": {
+        "scene": "seen4510.ss",
+        "line": 211,
+        "serial": "03098800"
+      }
     },
     "4511:474": {
       "scene": "seen4511.ss",
@@ -2989,7 +3891,12 @@
           "index": 1
         }
       ],
-      "promptId": "menu.4511:474.prompt"
+      "promptId": "menu.4511:474.prompt",
+      "promptSource": {
+        "scene": "seen4511.ss",
+        "line": 471,
+        "serial": "03100970"
+      }
     },
     "4511:852": {
       "scene": "seen4511.ss",
@@ -3004,7 +3911,12 @@
           "index": 1
         }
       ],
-      "promptId": "menu.4511:852.prompt"
+      "promptId": "menu.4511:852.prompt",
+      "promptSource": {
+        "scene": "seen4511.ss",
+        "line": 838,
+        "serial": "03102530"
+      }
     },
     "5418:320": {
       "scene": "seen5418.ss",
@@ -3019,7 +3931,12 @@
           "index": 1
         }
       ],
-      "promptId": "menu.5418:320.prompt"
+      "promptId": "menu.5418:320.prompt",
+      "promptSource": {
+        "scene": "seen5418.ss",
+        "line": 316,
+        "serial": "08001260"
+      }
     },
     "5418:527": {
       "scene": "seen5418.ss",
@@ -3034,7 +3951,12 @@
           "index": 1
         }
       ],
-      "promptId": "menu.5418:527.prompt"
+      "promptId": "menu.5418:527.prompt",
+      "promptSource": {
+        "scene": "seen5418.ss",
+        "line": 520,
+        "serial": "08002010"
+      }
     },
     "5422:406": {
       "scene": "seen5422.ss",
@@ -3053,7 +3975,12 @@
           "index": 2
         }
       ],
-      "promptId": "menu.5422:406.prompt"
+      "promptId": "menu.5422:406.prompt",
+      "promptSource": {
+        "scene": "seen5422.ss",
+        "line": 402,
+        "serial": "08006460"
+      }
     },
     "5422:49": {
       "scene": "seen5422.ss",
@@ -3068,7 +3995,12 @@
           "index": 1
         }
       ],
-      "promptId": "menu.5422:49.prompt"
+      "promptId": "menu.5422:49.prompt",
+      "promptSource": {
+        "scene": "seen5422.ss",
+        "line": 47,
+        "serial": "08005390"
+      }
     },
     "5422:816": {
       "scene": "seen5422.ss",
@@ -3083,7 +4015,12 @@
           "index": 1
         }
       ],
-      "promptId": "menu.5422:816.prompt"
+      "promptId": "menu.5422:816.prompt",
+      "promptSource": {
+        "scene": "seen5422.ss",
+        "line": 402,
+        "serial": "08006460"
+      }
     },
     "5423:438": {
       "scene": "seen5423.ss",
@@ -3098,7 +4035,12 @@
           "index": 1
         }
       ],
-      "promptId": "menu.5423:438.prompt"
+      "promptId": "menu.5423:438.prompt",
+      "promptSource": {
+        "scene": "seen5423.ss",
+        "line": 436,
+        "serial": "08009160"
+      }
     },
     "5424:1283": {
       "scene": "seen5424.ss",
@@ -3113,7 +4055,12 @@
           "index": 1
         }
       ],
-      "promptId": "menu.5424:1283.prompt"
+      "promptId": "menu.5424:1283.prompt",
+      "promptSource": {
+        "scene": "seen5424.ss",
+        "line": 575,
+        "serial": "08012940"
+      }
     },
     "5424:1369": {
       "scene": "seen5424.ss",
@@ -3128,7 +4075,12 @@
           "index": 1
         }
       ],
-      "promptId": "menu.5424:1369.prompt"
+      "promptId": "menu.5424:1369.prompt",
+      "promptSource": {
+        "scene": "seen5424.ss",
+        "line": 575,
+        "serial": "08012940"
+      }
     },
     "5424:1718": {
       "scene": "seen5424.ss",
@@ -3143,7 +4095,12 @@
           "index": 1
         }
       ],
-      "promptId": "menu.5424:1718.prompt"
+      "promptId": "menu.5424:1718.prompt",
+      "promptSource": {
+        "scene": "seen5424.ss",
+        "line": 575,
+        "serial": "08012940"
+      }
     },
     "5424:176": {
       "scene": "seen5424.ss",
@@ -3158,7 +4115,12 @@
           "index": 1
         }
       ],
-      "promptId": "menu.5424:176.prompt"
+      "promptId": "menu.5424:176.prompt",
+      "promptSource": {
+        "scene": "seen5424.ss",
+        "line": 174,
+        "serial": "08011770"
+      }
     },
     "5424:344": {
       "scene": "seen5424.ss",
@@ -3173,7 +4135,12 @@
           "index": 1
         }
       ],
-      "promptId": "menu.5424:344.prompt"
+      "promptId": "menu.5424:344.prompt",
+      "promptSource": {
+        "scene": "seen5424.ss",
+        "line": 342,
+        "serial": "08012250"
+      }
     },
     "5424:581": {
       "scene": "seen5424.ss",
@@ -3188,7 +4155,12 @@
           "index": 1
         }
       ],
-      "promptId": "menu.5424:581.prompt"
+      "promptId": "menu.5424:581.prompt",
+      "promptSource": {
+        "scene": "seen5424.ss",
+        "line": 575,
+        "serial": "08012940"
+      }
     },
     "5430:2441": {
       "scene": "seen5430.ss",
@@ -3203,7 +4175,12 @@
           "index": 1
         }
       ],
-      "promptId": "menu.5430:2441.prompt"
+      "promptId": "menu.5430:2441.prompt",
+      "promptSource": {
+        "scene": "seen5430.ss",
+        "line": 2438,
+        "serial": "08037170"
+      }
     },
     "5430:3352": {
       "scene": "seen5430.ss",
@@ -3218,7 +4195,12 @@
           "index": 1
         }
       ],
-      "promptId": "menu.5430:3352.prompt"
+      "promptId": "menu.5430:3352.prompt",
+      "promptSource": {
+        "scene": "seen5430.ss",
+        "line": 3350,
+        "serial": "08040540"
+      }
     },
     "5430:4096": {
       "scene": "seen5430.ss",
@@ -3233,7 +4215,12 @@
           "index": 1
         }
       ],
-      "promptId": "menu.5430:4096.prompt"
+      "promptId": "menu.5430:4096.prompt",
+      "promptSource": {
+        "scene": "seen5430.ss",
+        "line": 4094,
+        "serial": "08043410"
+      }
     },
     "6416:1586": {
       "scene": "seen6416.ss",
@@ -3248,7 +4235,12 @@
           "index": 1
         }
       ],
-      "promptId": "menu.6416:1586.prompt"
+      "promptId": "menu.6416:1586.prompt",
+      "promptSource": {
+        "scene": "seen6416.ss",
+        "line": 1584,
+        "serial": "18005810"
+      }
     },
     "6417:682": {
       "scene": "seen6417.ss",
@@ -3267,7 +4259,12 @@
           "index": 2
         }
       ],
-      "promptId": "menu.6417:682.prompt"
+      "promptId": "menu.6417:682.prompt",
+      "promptSource": {
+        "scene": "seen6417.ss",
+        "line": 680,
+        "serial": "18008630"
+      }
     },
     "6418:368": {
       "scene": "seen6418.ss",
@@ -3286,7 +4283,12 @@
           "index": 2
         }
       ],
-      "promptId": "menu.6418:368.prompt"
+      "promptId": "menu.6418:368.prompt",
+      "promptSource": {
+        "scene": "seen6418.ss",
+        "line": 366,
+        "serial": "18015280"
+      }
     },
     "6418:671": {
       "scene": "seen6418.ss",
@@ -3301,7 +4303,12 @@
           "index": 1
         }
       ],
-      "promptId": "menu.6418:671.prompt"
+      "promptId": "menu.6418:671.prompt",
+      "promptSource": {
+        "scene": "seen6418.ss",
+        "line": 669,
+        "serial": "18016410"
+      }
     },
     "6419:456": {
       "scene": "seen6419.ss",
@@ -3316,7 +4323,13 @@
           "index": 1
         }
       ],
-      "promptId": "menu.6419:456.prompt"
+      "promptId": "menu.6419:456.prompt",
+      "promptSource": {
+        "scene": "seen6419.ss",
+        "line": 453,
+        "serial": "18020020",
+        "trailingSilence": "18020030"
+      }
     },
     "6420:52": {
       "scene": "seen6420.ss",
@@ -3331,7 +4344,12 @@
           "index": 1
         }
       ],
-      "promptId": "menu.6420:52.prompt"
+      "promptId": "menu.6420:52.prompt",
+      "promptSource": {
+        "scene": "seen6420.ss",
+        "line": 50,
+        "serial": "18024760"
+      }
     },
     "6421:104": {
       "scene": "seen6421.ss",
@@ -3346,7 +4364,12 @@
           "index": 1
         }
       ],
-      "promptId": "menu.6421:104.prompt"
+      "promptId": "menu.6421:104.prompt",
+      "promptSource": {
+        "scene": "seen6421.ss",
+        "line": 100,
+        "serial": "18026410"
+      }
     },
     "6421:645": {
       "scene": "seen6421.ss",
@@ -3361,7 +4384,12 @@
           "index": 1
         }
       ],
-      "promptId": "menu.6421:645.prompt"
+      "promptId": "menu.6421:645.prompt",
+      "promptSource": {
+        "scene": "seen6421.ss",
+        "line": 643,
+        "serial": "18028600"
+      }
     },
     "6421:892": {
       "scene": "seen6421.ss",
@@ -3376,7 +4404,12 @@
           "index": 1
         }
       ],
-      "promptId": "menu.6421:892.prompt"
+      "promptId": "menu.6421:892.prompt",
+      "promptSource": {
+        "scene": "seen6421.ss",
+        "line": 888,
+        "serial": "18029740"
+      }
     },
     "6422:1104": {
       "scene": "seen6422.ss",
@@ -3395,7 +4428,12 @@
           "index": 2
         }
       ],
-      "promptId": "menu.6422:1104.prompt"
+      "promptId": "menu.6422:1104.prompt",
+      "promptSource": {
+        "scene": "seen6422.ss",
+        "line": 1102,
+        "serial": "18035190"
+      }
     },
     "6422:1204": {
       "scene": "seen6422.ss",
@@ -3410,7 +4448,12 @@
           "index": 1
         }
       ],
-      "promptId": "menu.6422:1204.prompt"
+      "promptId": "menu.6422:1204.prompt",
+      "promptSource": {
+        "scene": "seen6422.ss",
+        "line": 1202,
+        "serial": "18035480"
+      }
     },
     "6422:124": {
       "scene": "seen6422.ss",
@@ -3425,7 +4468,12 @@
           "index": 1
         }
       ],
-      "promptId": "menu.6422:124.prompt"
+      "promptId": "menu.6422:124.prompt",
+      "promptSource": {
+        "scene": "seen6422.ss",
+        "line": 122,
+        "serial": "18031750"
+      }
     },
     "6422:1280": {
       "scene": "seen6422.ss",
@@ -3440,7 +4488,12 @@
           "index": 1
         }
       ],
-      "promptId": "menu.6422:1280.prompt"
+      "promptId": "menu.6422:1280.prompt",
+      "promptSource": {
+        "scene": "seen6422.ss",
+        "line": 1278,
+        "serial": "18035700"
+      }
     },
     "6423:1073": {
       "scene": "seen6423.ss",
@@ -3455,7 +4508,12 @@
           "index": 1
         }
       ],
-      "promptId": "menu.6423:1073.prompt"
+      "promptId": "menu.6423:1073.prompt",
+      "promptSource": {
+        "scene": "seen6423.ss",
+        "line": 1071,
+        "serial": "18044860"
+      }
     },
     "6423:1113": {
       "scene": "seen6423.ss",
@@ -3470,7 +4528,12 @@
           "index": 1
         }
       ],
-      "promptId": "menu.6423:1113.prompt"
+      "promptId": "menu.6423:1113.prompt",
+      "promptSource": {
+        "scene": "seen6423.ss",
+        "line": 1111,
+        "serial": "18045000"
+      }
     },
     "6423:386": {
       "scene": "seen6423.ss",
@@ -3485,7 +4548,12 @@
           "index": 1
         }
       ],
-      "promptId": "menu.6423:386.prompt"
+      "promptId": "menu.6423:386.prompt",
+      "promptSource": {
+        "scene": "seen6423.ss",
+        "line": 384,
+        "serial": "18042320"
+      }
     },
     "6423:924": {
       "scene": "seen6423.ss",
@@ -3500,7 +4568,12 @@
           "index": 1
         }
       ],
-      "promptId": "menu.6423:924.prompt"
+      "promptId": "menu.6423:924.prompt",
+      "promptSource": {
+        "scene": "seen6423.ss",
+        "line": 922,
+        "serial": "18044210"
+      }
     },
     "6424:651": {
       "scene": "seen6424.ss",
@@ -3515,7 +4588,13 @@
           "index": 1
         }
       ],
-      "promptId": "menu.6424:651.prompt"
+      "promptId": "menu.6424:651.prompt",
+      "promptSource": {
+        "scene": "seen6424.ss",
+        "line": 641,
+        "serial": "18047520",
+        "trailingSilence": "18047550"
+      }
     },
     "6424:77": {
       "scene": "seen6424.ss",
@@ -3530,7 +4609,12 @@
           "index": 1
         }
       ],
-      "promptId": "menu.6424:77.prompt"
+      "promptId": "menu.6424:77.prompt",
+      "promptSource": {
+        "scene": "seen6424.ss",
+        "line": 75,
+        "serial": "18045420"
+      }
     },
     "6425:1102": {
       "scene": "seen6425.ss",
@@ -3545,7 +4629,12 @@
           "index": 1
         }
       ],
-      "promptId": "menu.6425:1102.prompt"
+      "promptId": "menu.6425:1102.prompt",
+      "promptSource": {
+        "scene": "seen6425.ss",
+        "line": 1100,
+        "serial": "18052100"
+      }
     },
     "6426:1191": {
       "scene": "seen6426.ss",
@@ -3560,7 +4649,12 @@
           "index": 1
         }
       ],
-      "promptId": "menu.6426:1191.prompt"
+      "promptId": "menu.6426:1191.prompt",
+      "promptSource": {
+        "scene": "seen6426.ss",
+        "line": 1189,
+        "serial": "18059890"
+      }
     },
     "6426:1216": {
       "scene": "seen6426.ss",
@@ -3575,7 +4669,12 @@
           "index": 1
         }
       ],
-      "promptId": "menu.6426:1216.prompt"
+      "promptId": "menu.6426:1216.prompt",
+      "promptSource": {
+        "scene": "seen6426.ss",
+        "line": 1214,
+        "serial": "18059970"
+      }
     },
     "6426:1929": {
       "scene": "seen6426.ss",
@@ -3590,7 +4689,12 @@
           "index": 1
         }
       ],
-      "promptId": "menu.6426:1929.prompt"
+      "promptId": "menu.6426:1929.prompt",
+      "promptSource": {
+        "scene": "seen6426.ss",
+        "line": 1927,
+        "serial": "18062220"
+      }
     },
     "6426:542": {
       "scene": "seen6426.ss",
@@ -3605,7 +4709,12 @@
           "index": 1
         }
       ],
-      "promptId": "menu.6426:542.prompt"
+      "promptId": "menu.6426:542.prompt",
+      "promptSource": {
+        "scene": "seen6426.ss",
+        "line": 540,
+        "serial": "18057600"
+      }
     },
     "6427:121": {
       "scene": "seen6427.ss",
@@ -3620,7 +4729,12 @@
           "index": 1
         }
       ],
-      "promptId": "menu.6427:121.prompt"
+      "promptId": "menu.6427:121.prompt",
+      "promptSource": {
+        "scene": "seen6427.ss",
+        "line": 119,
+        "serial": "18063710"
+      }
     },
     "6427:691": {
       "scene": "seen6427.ss",
@@ -3635,7 +4749,12 @@
           "index": 1
         }
       ],
-      "promptId": "menu.6427:691.prompt"
+      "promptId": "menu.6427:691.prompt",
+      "promptSource": {
+        "scene": "seen6427.ss",
+        "line": 689,
+        "serial": "18065680"
+      }
     },
     "6428:1006": {
       "scene": "seen6428.ss",
@@ -3650,7 +4769,12 @@
           "index": 1
         }
       ],
-      "promptId": "menu.6428:1006.prompt"
+      "promptId": "menu.6428:1006.prompt",
+      "promptSource": {
+        "scene": "seen6428.ss",
+        "line": 1004,
+        "serial": "18071870"
+      }
     },
     "6428:1499": {
       "scene": "seen6428.ss",
@@ -3669,7 +4793,12 @@
           "index": 2
         }
       ],
-      "promptId": "menu.6428:1499.prompt"
+      "promptId": "menu.6428:1499.prompt",
+      "promptSource": {
+        "scene": "seen6428.ss",
+        "line": 1497,
+        "serial": "18073400"
+      }
     },
     "6428:1927": {
       "scene": "seen6428.ss",
@@ -3684,7 +4813,12 @@
           "index": 1
         }
       ],
-      "promptId": "menu.6428:1927.prompt"
+      "promptId": "menu.6428:1927.prompt",
+      "promptSource": {
+        "scene": "seen6428.ss",
+        "line": 1925,
+        "serial": "18074720"
+      }
     },
     "6428:2713": {
       "scene": "seen6428.ss",
@@ -3699,7 +4833,12 @@
           "index": 1
         }
       ],
-      "promptId": "menu.6428:2713.prompt"
+      "promptId": "menu.6428:2713.prompt",
+      "promptSource": {
+        "scene": "seen6428.ss",
+        "line": 2709,
+        "serial": "18076910"
+      }
     },
     "6428:2899": {
       "scene": "seen6428.ss",
@@ -3714,7 +4853,12 @@
           "index": 1
         }
       ],
-      "promptId": "menu.6428:2899.prompt"
+      "promptId": "menu.6428:2899.prompt",
+      "promptSource": {
+        "scene": "seen6428.ss",
+        "line": 487,
+        "serial": "18070190"
+      }
     },
     "6428:3416": {
       "scene": "seen6428.ss",
@@ -3729,7 +4873,12 @@
           "index": 1
         }
       ],
-      "promptId": "menu.6428:3416.prompt"
+      "promptId": "menu.6428:3416.prompt",
+      "promptSource": {
+        "scene": "seen6428.ss",
+        "line": 3414,
+        "serial": "18078970"
+      }
     },
     "6428:3670": {
       "scene": "seen6428.ss",
@@ -3744,7 +4893,12 @@
           "index": 1
         }
       ],
-      "promptId": "menu.6428:3670.prompt"
+      "promptId": "menu.6428:3670.prompt",
+      "promptSource": {
+        "scene": "seen6428.ss",
+        "line": 3668,
+        "serial": "18079730"
+      }
     },
     "6428:3798": {
       "scene": "seen6428.ss",
@@ -3759,7 +4913,12 @@
           "index": 1
         }
       ],
-      "promptId": "menu.6428:3798.prompt"
+      "promptId": "menu.6428:3798.prompt",
+      "promptSource": {
+        "scene": "seen6428.ss",
+        "line": 3791,
+        "serial": "18080120"
+      }
     },
     "6428:4457": {
       "scene": "seen6428.ss",
@@ -3774,7 +4933,13 @@
           "index": 1
         }
       ],
-      "promptId": "menu.6428:4457.prompt"
+      "promptId": "menu.6428:4457.prompt",
+      "promptSource": {
+        "scene": "seen6428.ss",
+        "line": 4454,
+        "serial": "18081940",
+        "trailingSilence": "18081950"
+      }
     },
     "6428:4542": {
       "scene": "seen6428.ss",
@@ -3806,7 +4971,12 @@
           "index": 1
         }
       ],
-      "promptId": "menu.6428:578.prompt"
+      "promptId": "menu.6428:578.prompt",
+      "promptSource": {
+        "scene": "seen6428.ss",
+        "line": 576,
+        "serial": "18070420"
+      }
     },
     "6428:769": {
       "scene": "seen6428.ss",
@@ -3821,7 +4991,12 @@
           "index": 1
         }
       ],
-      "promptId": "menu.6428:769.prompt"
+      "promptId": "menu.6428:769.prompt",
+      "promptSource": {
+        "scene": "seen6428.ss",
+        "line": 487,
+        "serial": "18070190"
+      }
     },
     "6428:774": {
       "scene": "seen6428.ss",
@@ -3836,7 +5011,12 @@
           "index": 1
         }
       ],
-      "promptId": "menu.6428:774.prompt"
+      "promptId": "menu.6428:774.prompt",
+      "promptSource": {
+        "scene": "seen6428.ss",
+        "line": 487,
+        "serial": "18070190"
+      }
     },
     "6430:4376": {
       "scene": "seen6430.ss",
@@ -3917,7 +5097,12 @@
               "textId": "menu.6430:4376.variant.akio.choice.18098930.text"
             }
           ],
-          "promptId": "menu.6430:4376.variant.akio.prompt"
+          "promptId": "menu.6430:4376.variant.akio.prompt",
+          "promptSource": {
+            "scene": "seen6430.ss",
+            "line": 3679,
+            "serial": "18098900"
+          }
         },
         {
           "id": "kyou",
@@ -3949,7 +5134,12 @@
           "index": 1
         }
       ],
-      "promptId": "menu.6430:4376.prompt"
+      "promptId": "menu.6430:4376.prompt",
+      "promptSource": {
+        "scene": "seen6430.ss",
+        "line": 4374,
+        "serial": "18101720"
+      }
     },
     "6444:392": {
       "scene": "seen6444.ss",
@@ -3964,7 +5154,12 @@
           "index": 1
         }
       ],
-      "promptId": "menu.6444:392.prompt"
+      "promptId": "menu.6444:392.prompt",
+      "promptSource": {
+        "scene": "seen6444.ss",
+        "line": 390,
+        "serial": "18108780"
+      }
     },
     "6501:957": {
       "scene": "seen6501.ss",
@@ -3983,7 +5178,12 @@
           "index": 2
         }
       ],
-      "promptId": "menu.6501:957.prompt"
+      "promptId": "menu.6501:957.prompt",
+      "promptSource": {
+        "scene": "seen6501.ss",
+        "line": 955,
+        "serial": "18114750"
+      }
     },
     "6502:725": {
       "scene": "seen6502.ss",
@@ -3998,7 +5198,12 @@
           "index": 1
         }
       ],
-      "promptId": "menu.6502:725.prompt"
+      "promptId": "menu.6502:725.prompt",
+      "promptSource": {
+        "scene": "seen6502.ss",
+        "line": 723,
+        "serial": "18120490"
+      }
     },
     "6510:91": {
       "scene": "seen6510.ss",
@@ -4017,7 +5222,12 @@
           "index": 2
         }
       ],
-      "promptId": "menu.6510:91.prompt"
+      "promptId": "menu.6510:91.prompt",
+      "promptSource": {
+        "scene": "seen6510.ss",
+        "line": 89,
+        "serial": "18136500"
+      }
     },
     "6511:136": {
       "scene": "seen6511.ss",
@@ -4032,7 +5242,12 @@
           "index": 1
         }
       ],
-      "promptId": "menu.6511:136.prompt"
+      "promptId": "menu.6511:136.prompt",
+      "promptSource": {
+        "scene": "seen6511.ss",
+        "line": 134,
+        "serial": "18140560"
+      }
     },
     "6511:837": {
       "scene": "seen6511.ss",
@@ -4047,7 +5262,12 @@
           "index": 1
         }
       ],
-      "promptId": "menu.6511:837.prompt"
+      "promptId": "menu.6511:837.prompt",
+      "promptSource": {
+        "scene": "seen6511.ss",
+        "line": 834,
+        "serial": "18143520"
+      }
     },
     "6727:114": {
       "scene": "seen6727.ss",
@@ -4062,7 +5282,12 @@
           "index": 1
         }
       ],
-      "promptId": "menu.6727:114.prompt"
+      "promptId": "menu.6727:114.prompt",
+      "promptSource": {
+        "scene": "seen6727.ss",
+        "line": 112,
+        "serial": "18155080"
+      }
     },
     "6728:510": {
       "scene": "seen6728.ss",
@@ -4077,7 +5302,12 @@
           "index": 1
         }
       ],
-      "promptId": "menu.6728:510.prompt"
+      "promptId": "menu.6728:510.prompt",
+      "promptSource": {
+        "scene": "seen6728.ss",
+        "line": 508,
+        "serial": "18159720"
+      }
     },
     "6729:1254": {
       "scene": "seen6729.ss",
@@ -4092,7 +5322,12 @@
           "index": 1
         }
       ],
-      "promptId": "menu.6729:1254.prompt"
+      "promptId": "menu.6729:1254.prompt",
+      "promptSource": {
+        "scene": "seen6729.ss",
+        "line": 1252,
+        "serial": "18164240"
+      }
     },
     "6800:10357": {
       "scene": "seen6800.ss",
@@ -4107,7 +5342,12 @@
           "index": 1
         }
       ],
-      "promptId": "menu.6800:10357.prompt"
+      "promptId": "menu.6800:10357.prompt",
+      "promptSource": {
+        "scene": "seen6800.ss",
+        "line": 10355,
+        "serial": "19038580"
+      }
     },
     "6800:11028": {
       "scene": "seen6800.ss",
@@ -4122,7 +5362,12 @@
           "index": 1
         }
       ],
-      "promptId": "menu.6800:11028.prompt"
+      "promptId": "menu.6800:11028.prompt",
+      "promptSource": {
+        "scene": "seen6800.ss",
+        "line": 11025,
+        "serial": "19040820"
+      }
     },
     "6800:11780": {
       "scene": "seen6800.ss",
@@ -4137,7 +5382,12 @@
           "index": 1
         }
       ],
-      "promptId": "menu.6800:11780.prompt"
+      "promptId": "menu.6800:11780.prompt",
+      "promptSource": {
+        "scene": "seen6800.ss",
+        "line": 11778,
+        "serial": "19043950"
+      }
     },
     "6800:12615": {
       "scene": "seen6800.ss",
@@ -4152,7 +5402,12 @@
           "index": 1
         }
       ],
-      "promptId": "menu.6800:12615.prompt"
+      "promptId": "menu.6800:12615.prompt",
+      "promptSource": {
+        "scene": "seen6800.ss",
+        "line": 12613,
+        "serial": "19047630"
+      }
     },
     "6800:12666": {
       "scene": "seen6800.ss",
@@ -4167,7 +5422,12 @@
           "index": 1
         }
       ],
-      "promptId": "menu.6800:12666.prompt"
+      "promptId": "menu.6800:12666.prompt",
+      "promptSource": {
+        "scene": "seen6800.ss",
+        "line": 12664,
+        "serial": "19047900"
+      }
     },
     "6800:12704": {
       "scene": "seen6800.ss",
@@ -4182,7 +5442,12 @@
           "index": 1
         }
       ],
-      "promptId": "menu.6800:12704.prompt"
+      "promptId": "menu.6800:12704.prompt",
+      "promptSource": {
+        "scene": "seen6800.ss",
+        "line": 12702,
+        "serial": "19048110"
+      }
     },
     "6800:13430": {
       "scene": "seen6800.ss",
@@ -4201,7 +5466,12 @@
           "index": 2
         }
       ],
-      "promptId": "menu.6800:13430.prompt"
+      "promptId": "menu.6800:13430.prompt",
+      "promptSource": {
+        "scene": "seen6800.ss",
+        "line": 13428,
+        "serial": "19050490"
+      }
     },
     "6800:13847": {
       "scene": "seen6800.ss",
@@ -4216,7 +5486,12 @@
           "index": 1
         }
       ],
-      "promptId": "menu.6800:13847.prompt"
+      "promptId": "menu.6800:13847.prompt",
+      "promptSource": {
+        "scene": "seen6800.ss",
+        "line": 13843,
+        "serial": "19052190"
+      }
     },
     "6800:16396": {
       "scene": "seen6800.ss",
@@ -4231,7 +5506,12 @@
           "index": 1
         }
       ],
-      "promptId": "menu.6800:16396.prompt"
+      "promptId": "menu.6800:16396.prompt",
+      "promptSource": {
+        "scene": "seen6800.ss",
+        "line": 16394,
+        "serial": "19062140"
+      }
     },
     "6800:16757": {
       "scene": "seen6800.ss",
@@ -4246,7 +5526,12 @@
           "index": 1
         }
       ],
-      "promptId": "menu.6800:16757.prompt"
+      "promptId": "menu.6800:16757.prompt",
+      "promptSource": {
+        "scene": "seen6800.ss",
+        "line": 16755,
+        "serial": "19063420"
+      }
     },
     "6800:20209": {
       "scene": "seen6800.ss",
@@ -4261,7 +5546,12 @@
           "index": 1
         }
       ],
-      "promptId": "menu.6800:20209.prompt"
+      "promptId": "menu.6800:20209.prompt",
+      "promptSource": {
+        "scene": "seen6800.ss",
+        "line": 20207,
+        "serial": "19077160"
+      }
     },
     "6800:3443": {
       "scene": "seen6800.ss",
@@ -4276,7 +5566,12 @@
           "index": 1
         }
       ],
-      "promptId": "menu.6800:3443.prompt"
+      "promptId": "menu.6800:3443.prompt",
+      "promptSource": {
+        "scene": "seen6800.ss",
+        "line": 3441,
+        "serial": "19012370"
+      }
     },
     "6800:4303": {
       "scene": "seen6800.ss",
@@ -4291,7 +5586,12 @@
           "index": 1
         }
       ],
-      "promptId": "menu.6800:4303.prompt"
+      "promptId": "menu.6800:4303.prompt",
+      "promptSource": {
+        "scene": "seen6800.ss",
+        "line": 4301,
+        "serial": "19015810"
+      }
     },
     "6800:4392": {
       "scene": "seen6800.ss",
@@ -4306,7 +5606,12 @@
           "index": 1
         }
       ],
-      "promptId": "menu.6800:4392.prompt"
+      "promptId": "menu.6800:4392.prompt",
+      "promptSource": {
+        "scene": "seen6800.ss",
+        "line": 4390,
+        "serial": "19016140"
+      }
     },
     "6800:5482": {
       "scene": "seen6800.ss",
@@ -4321,7 +5626,12 @@
           "index": 1
         }
       ],
-      "promptId": "menu.6800:5482.prompt"
+      "promptId": "menu.6800:5482.prompt",
+      "promptSource": {
+        "scene": "seen6800.ss",
+        "line": 5480,
+        "serial": "19019730"
+      }
     },
     "6800:6020": {
       "scene": "seen6800.ss",
@@ -4336,7 +5646,12 @@
           "index": 1
         }
       ],
-      "promptId": "menu.6800:6020.prompt"
+      "promptId": "menu.6800:6020.prompt",
+      "promptSource": {
+        "scene": "seen6800.ss",
+        "line": 6018,
+        "serial": "19021420"
+      }
     },
     "6800:6560": {
       "scene": "seen6800.ss",
@@ -4351,7 +5666,12 @@
           "index": 1
         }
       ],
-      "promptId": "menu.6800:6560.prompt"
+      "promptId": "menu.6800:6560.prompt",
+      "promptSource": {
+        "scene": "seen6800.ss",
+        "line": 6558,
+        "serial": "19023950"
+      }
     },
     "6800:6897": {
       "scene": "seen6800.ss",
@@ -4370,7 +5690,12 @@
           "index": 2
         }
       ],
-      "promptId": "menu.6800:6897.prompt"
+      "promptId": "menu.6800:6897.prompt",
+      "promptSource": {
+        "scene": "seen6800.ss",
+        "line": 6895,
+        "serial": "19025250"
+      }
     },
     "6800:6911": {
       "scene": "seen6800.ss",
@@ -4389,7 +5714,12 @@
           "index": 2
         }
       ],
-      "promptId": "menu.6800:6911.prompt"
+      "promptId": "menu.6800:6911.prompt",
+      "promptSource": {
+        "scene": "seen6800.ss",
+        "line": 6909,
+        "serial": "19025330"
+      }
     },
     "6800:7011": {
       "scene": "seen6800.ss",
@@ -4408,7 +5738,12 @@
           "index": 2
         }
       ],
-      "promptId": "menu.6800:7011.prompt"
+      "promptId": "menu.6800:7011.prompt",
+      "promptSource": {
+        "scene": "seen6800.ss",
+        "line": 7009,
+        "serial": "19025730"
+      }
     },
     "6800:7835": {
       "scene": "seen6800.ss",
@@ -4423,7 +5758,12 @@
           "index": 1
         }
       ],
-      "promptId": "menu.6800:7835.prompt"
+      "promptId": "menu.6800:7835.prompt",
+      "promptSource": {
+        "scene": "seen6800.ss",
+        "line": 7833,
+        "serial": "19028880"
+      }
     },
     "6802:4468": {
       "scene": "seen6802.ss",
@@ -4438,7 +5778,12 @@
           "index": 1
         }
       ],
-      "promptId": "menu.6802:4468.prompt"
+      "promptId": "menu.6802:4468.prompt",
+      "promptSource": {
+        "scene": "seen6802.ss",
+        "line": 4466,
+        "serial": "19124410"
+      }
     },
     "6803:48": {
       "scene": "seen6803.ss",
@@ -4453,7 +5798,12 @@
           "index": 1
         }
       ],
-      "promptId": "menu.6803:48.prompt"
+      "promptId": "menu.6803:48.prompt",
+      "promptSource": {
+        "scene": "seen6803.ss",
+        "line": 44,
+        "serial": "19138830"
+      }
     },
     "7000:1070": {
       "scene": "seen7000.ss",
@@ -4468,7 +5818,12 @@
           "index": 1
         }
       ],
-      "promptId": "menu.7000:1070.prompt"
+      "promptId": "menu.7000:1070.prompt",
+      "promptSource": {
+        "scene": "seen7000.ss",
+        "line": 1068,
+        "serial": "13004310"
+      }
     },
     "7100:1658": {
       "scene": "seen7100.ss",
@@ -4483,7 +5838,13 @@
           "index": 1
         }
       ],
-      "promptId": "menu.7100:1658.prompt"
+      "promptId": "menu.7100:1658.prompt",
+      "promptSource": {
+        "scene": "seen7100.ss",
+        "line": 1654,
+        "serial": "14005810",
+        "trailingSilence": "14005820"
+      }
     },
     "7100:1706": {
       "scene": "seen7100.ss",
@@ -4498,7 +5859,12 @@
           "index": 1
         }
       ],
-      "promptId": "menu.7100:1706.prompt"
+      "promptId": "menu.7100:1706.prompt",
+      "promptSource": {
+        "scene": "seen7100.ss",
+        "line": 1704,
+        "serial": "14006120"
+      }
     },
     "7100:2387": {
       "scene": "seen7100.ss",
@@ -4513,7 +5879,12 @@
           "index": 1
         }
       ],
-      "promptId": "menu.7100:2387.prompt"
+      "promptId": "menu.7100:2387.prompt",
+      "promptSource": {
+        "scene": "seen7100.ss",
+        "line": 2385,
+        "serial": "14009210"
+      }
     },
     "7100:270": {
       "scene": "seen7100.ss",
@@ -4528,7 +5899,12 @@
           "index": 1
         }
       ],
-      "promptId": "menu.7100:270.prompt"
+      "promptId": "menu.7100:270.prompt",
+      "promptSource": {
+        "scene": "seen7100.ss",
+        "line": 267,
+        "serial": "14000980"
+      }
     },
     "7100:2729": {
       "scene": "seen7100.ss",
@@ -4543,7 +5919,12 @@
           "index": 1
         }
       ],
-      "promptId": "menu.7100:2729.prompt"
+      "promptId": "menu.7100:2729.prompt",
+      "promptSource": {
+        "scene": "seen7100.ss",
+        "line": 2727,
+        "serial": "14010560"
+      }
     },
     "7100:56": {
       "scene": "seen7100.ss",
@@ -4558,7 +5939,12 @@
           "index": 1
         }
       ],
-      "promptId": "menu.7100:56.prompt"
+      "promptId": "menu.7100:56.prompt",
+      "promptSource": {
+        "scene": "seen7100.ss",
+        "line": 54,
+        "serial": "14000250"
+      }
     },
     "7200:1074": {
       "scene": "seen7200.ss",
@@ -4573,7 +5959,12 @@
           "index": 1
         }
       ],
-      "promptId": "menu.7200:1074.prompt"
+      "promptId": "menu.7200:1074.prompt",
+      "promptSource": {
+        "scene": "seen7200.ss",
+        "line": 1072,
+        "serial": "12004480"
+      }
     },
     "7200:838": {
       "scene": "seen7200.ss",
@@ -4588,7 +5979,13 @@
           "index": 1
         }
       ],
-      "promptId": "menu.7200:838.prompt"
+      "promptId": "menu.7200:838.prompt",
+      "promptSource": {
+        "scene": "seen7200.ss",
+        "line": 835,
+        "serial": "12003290",
+        "trailingSilence": "12003300"
+      }
     },
     "7400:10606": {
       "scene": "seen7400.ss",
@@ -4603,7 +6000,12 @@
           "index": 1
         }
       ],
-      "promptId": "menu.7400:10606.prompt"
+      "promptId": "menu.7400:10606.prompt",
+      "promptSource": {
+        "scene": "seen7400.ss",
+        "line": 10604,
+        "serial": "07036390"
+      }
     },
     "7400:1072": {
       "scene": "seen7400.ss",
@@ -4618,7 +6020,12 @@
           "index": 1
         }
       ],
-      "promptId": "menu.7400:1072.prompt"
+      "promptId": "menu.7400:1072.prompt",
+      "promptSource": {
+        "scene": "seen7400.ss",
+        "line": 1070,
+        "serial": "07003470"
+      }
     },
     "7400:1405": {
       "scene": "seen7400.ss",
@@ -4633,7 +6040,12 @@
           "index": 1
         }
       ],
-      "promptId": "menu.7400:1405.prompt"
+      "promptId": "menu.7400:1405.prompt",
+      "promptSource": {
+        "scene": "seen7400.ss",
+        "line": 1403,
+        "serial": "07004430"
+      }
     },
     "7400:1712": {
       "scene": "seen7400.ss",
@@ -4648,7 +6060,12 @@
           "index": 1
         }
       ],
-      "promptId": "menu.7400:1712.prompt"
+      "promptId": "menu.7400:1712.prompt",
+      "promptSource": {
+        "scene": "seen7400.ss",
+        "line": 1710,
+        "serial": "07005560"
+      }
     },
     "7400:183": {
       "scene": "seen7400.ss",
@@ -4663,7 +6080,12 @@
           "index": 1
         }
       ],
-      "promptId": "menu.7400:183.prompt"
+      "promptId": "menu.7400:183.prompt",
+      "promptSource": {
+        "scene": "seen7400.ss",
+        "line": 173,
+        "serial": "07000530"
+      }
     },
     "7400:192": {
       "scene": "seen7400.ss",
@@ -4678,7 +6100,12 @@
           "index": 1
         }
       ],
-      "promptId": "menu.7400:192.prompt"
+      "promptId": "menu.7400:192.prompt",
+      "promptSource": {
+        "scene": "seen7400.ss",
+        "line": 190,
+        "serial": "07000590"
+      }
     },
     "7400:682": {
       "scene": "seen7400.ss",
@@ -4693,7 +6120,12 @@
           "index": 1
         }
       ],
-      "promptId": "menu.7400:682.prompt"
+      "promptId": "menu.7400:682.prompt",
+      "promptSource": {
+        "scene": "seen7400.ss",
+        "line": 671,
+        "serial": "07002170"
+      }
     },
     "7500:1243": {
       "scene": "seen7500.ss",
@@ -4712,7 +6144,12 @@
           "index": 2
         }
       ],
-      "promptId": "menu.7500:1243.prompt"
+      "promptId": "menu.7500:1243.prompt",
+      "promptSource": {
+        "scene": "seen7500.ss",
+        "line": 1238,
+        "serial": "10004070"
+      }
     },
     "7500:1252": {
       "scene": "seen7500.ss",
@@ -4731,7 +6168,12 @@
           "index": 2
         }
       ],
-      "promptId": "menu.7500:1252.prompt"
+      "promptId": "menu.7500:1252.prompt",
+      "promptSource": {
+        "scene": "seen7500.ss",
+        "line": 1250,
+        "serial": "10004130"
+      }
     },
     "7500:1261": {
       "scene": "seen7500.ss",
@@ -4750,7 +6192,12 @@
           "index": 2
         }
       ],
-      "promptId": "menu.7500:1261.prompt"
+      "promptId": "menu.7500:1261.prompt",
+      "promptSource": {
+        "scene": "seen7500.ss",
+        "line": 1259,
+        "serial": "10004190"
+      }
     },
     "7500:1299": {
       "scene": "seen7500.ss",
@@ -4995,7 +6442,12 @@
           "index": 1
         }
       ],
-      "promptId": "menu.7500:626.prompt"
+      "promptId": "menu.7500:626.prompt",
+      "promptSource": {
+        "scene": "seen7500.ss",
+        "line": 624,
+        "serial": "10002280"
+      }
     },
     "7600:235": {
       "scene": "seen7600.ss",
@@ -5010,7 +6462,12 @@
           "index": 1
         }
       ],
-      "promptId": "menu.7600:235.prompt"
+      "promptId": "menu.7600:235.prompt",
+      "promptSource": {
+        "scene": "seen7600.ss",
+        "line": 233,
+        "serial": "11000880"
+      }
     },
     "7600:3293": {
       "scene": "seen7600.ss",
@@ -5025,7 +6482,13 @@
           "index": 1
         }
       ],
-      "promptId": "menu.7600:3293.prompt"
+      "promptId": "menu.7600:3293.prompt",
+      "promptSource": {
+        "scene": "seen7600.ss",
+        "line": 3290,
+        "serial": "11011220",
+        "trailingSilence": "11011230"
+      }
     },
     "7600:86": {
       "scene": "seen7600.ss",
@@ -5040,7 +6503,12 @@
           "index": 1
         }
       ],
-      "promptId": "menu.7600:86.prompt"
+      "promptId": "menu.7600:86.prompt",
+      "promptSource": {
+        "scene": "seen7600.ss",
+        "line": 84,
+        "serial": "11000210"
+      }
     }
   },
   "bindings": [
@@ -6022,7 +7490,33 @@
         "apr22_0860",
         "apr22_0870"
       ],
-      "noteId": "menu.0422:914.note"
+      "noteId": "menu.0422:914.note",
+      "scope": {
+        "scene": "seen0422.ss",
+        "line": 608,
+        "taken": false
+      }
+    },
+    {
+      "scriptMenuId": "0422:914",
+      "parentId": "apr22_0850",
+      "role": "live-choice",
+      "choiceNodes": [
+        "apr22_0860",
+        "apr22_0870"
+      ],
+      "noteId": "menu.0422:914.fuko.note",
+      "scope": {
+        "scene": "seen0422.ss",
+        "line": 608,
+        "taken": true
+      },
+      "promptId": "menu.0422:914.fuko.prompt",
+      "promptSource": {
+        "scene": "seen0422.ss",
+        "line": 622,
+        "serial": "00041750"
+      }
     },
     {
       "scriptMenuId": "1423:258",

@@ -5,6 +5,7 @@ namespace Clannad
 open Lean Guide
 
 private structure Physical where
+  promptSource : Option PromptSource := none
   scene : String
   menuLine : Nat
   choices : Array Choice
@@ -14,6 +15,8 @@ private structure Physical where
   deriving FromJson
 
 private structure Binding where
+  promptSource : Option PromptSource := none
+  promptId : Option String := none
   scriptMenuId : String
   role : String
   parentId : String
@@ -43,11 +46,13 @@ private def decodeMenus (doc : Json) : Except String Menus := do
     let key := b.scriptMenuId
     let some m := table.find? key | throw s!"missing physical menu {key}"
     unless m.visibility.isNone do throw s!"{key}: expected visible menu"
+    unless b.promptId.isSome == b.promptSource.isSome do throw s!"{key}: incomplete prompt override"
+    let some source := m.promptSource | throw s!"{key}: missing prompt source"
     visible := visible.insert key
     let menu : Menu := {
       scriptMenuId := key, parentId := b.parentId, role := b.role,
       scene := m.scene, menuLine := m.menuLine, choices := ← bindChoices key m.choices b,
-      variants := m.variants, scope := b.scope, additionalScope := b.additionalScope,
+      promptSource := some (b.promptSource.getD source), variants := m.variants, scope := b.scope, additionalScope := b.additionalScope,
       dateWrites := b.dateWrites, round := b.round }
     result := {result with bindings := result.bindings.push menu}
     for alt in b.alternateScriptMenuIds.getD #[] do

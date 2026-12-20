@@ -28,6 +28,7 @@ private def runTests (corpus : Option System.FilePath) : IO Unit :=
     let c ← IO.ofExcept (catalog Generated.program sections table)
     tomoyoCatTest Generated.program c
     let db ← guideRegressionCorpus sections table corpus
+    promptTests table db
     plannerTests c sections table db graph
     formulaTests sections table db
     badgeTests sections table db
