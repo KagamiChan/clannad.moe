@@ -974,7 +974,7 @@ function PlanChecklist({ model, planner, decisions, showReplay, jump }: PlanDeta
     const destination = point.arms[0].destinations[0]
     return <div key={step.visit} data-save-return={step.menu} className="grid min-w-0 gap-1 py-2">
       <strong>{historyTitle(step.menu, displayTitle, chapterTitle)}</strong>
-      {step.conditional && <p>{m.ui_plan_if_shown({}, locale)}</p>}
+      {step.conditional === true && <p>{m.ui_plan_if_shown({}, locale)}</p>}
       {step.variable && destination.prior.map((reason, i) => <p key={i}>{reason.label}</p>)}
       <p>{m.ui_save_if({ choice: answerLabel(model, step.menu, step.choice) }, locale)}</p>
       {destination.followUp && <p>{m.ui_save_follow_up({}, locale)}</p>}
@@ -1033,7 +1033,7 @@ function PlanChecklist({ model, planner, decisions, showReplay, jump }: PlanDeta
                     <p className="m-0 text-xs font-medium text-muted-foreground">
                       {step.menu === step.choice ? jump(step.menu) : displayTitle(step.menu)}
                     </p>
-                    {step.conditional && (
+                    {step.conditional === true && (
                       <p data-plan-conditional className="m-0 text-xs text-[var(--accent-sky-deep)]">
                         {m.ui_plan_if_shown({}, locale)}
                       </p>

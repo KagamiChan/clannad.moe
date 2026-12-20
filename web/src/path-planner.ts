@@ -3,7 +3,7 @@ import { allCounts, flagBit, forward, guard, initialState, updates, type State, 
 import { rankChoices, type Ranking } from './planner-ranking.ts'
 import { countOrbs, MAX_ORBS, plannerClearKey } from './progress-keys.ts'
 import type {
-  ForkAlternative, PersistentGate, Gate, HistoryGate, PathOverlay, PlannerGraph, PlannerEdge, PlannerNode,
+  BypassStatus, ForkAlternative, PersistentGate, Gate, HistoryGate, PathOverlay, PlannerGraph, PlannerEdge, PlannerNode,
 } from './planner-types.ts'
 
 export type RunHistory = {
@@ -20,7 +20,7 @@ export type ChoiceStep = {
   choice: string
   date?: string
   kind: 'critical' | 'recommended' | 'free'
-  conditional: boolean
+  conditional: BypassStatus
   free: string[]
   unresolvedAlternatives: boolean
   traps: string[]
@@ -121,7 +121,35 @@ export function createPathPlanner(data: PlannerGraph, ranking: Ranking = 'normal
     return [...(edge.gates ?? []), ...(nodes.get(edge.to)?.gates ?? [])]
       .filter((gate): gate is HistoryGate => gate.kind === 'history')
   }
-  const { canHaveHistory } = historyMasks(data)
+  const { bits, written: writtenAt, canHaveHistory } = historyMasks(data)
+  function bit(key: string) {
+    if (!bits.has(key)) {
+      bits.set(key, 1n << BigInt(bits.size))
+      names.set(bits.get(key)!, key)
+    }
+    return bits.get(key)!
+  }
+  const names = new Map([...bits].map(([key, value]) => [value, key]))
+  let selfMask = 0n
+  const writes = new Map<string, bigint>()
+  for (const node of data.nodes) {
+    let mask = 0n
+    for (const op of updates(node)) if (op.kind !== 'award') {
+      mask |= bit(op.key)
+      if (op.key === op.value) selfMask |= bit(op.key)
+    }
+    writes.set(node.id, mask)
+  }
+  function keysOf(mask: bigint) {
+    const keys: string[] = []
+    for (let rest = mask; rest; rest &= rest - 1n) keys.push(names.get(rest & -rest)!)
+    return keys
+  }
+  function gateMask(gates?: Gate[]) {
+    let mask = 0n
+    for (const gate of gates ?? []) if (gate.kind === 'history' && !gate.school) mask |= bit(gate.key)
+    return mask
+  }
   // An observation dominating the resume card is already known. A merge
   // reachable without that observation still needs the player's history.
   function dominates(root: string, key: string, start: string) {
@@ -209,9 +237,73 @@ export function createPathPlanner(data: PlannerGraph, ranking: Ranking = 'normal
     return transfers.get(key)!
   }
 
+  type Workspace = Map<string, ReturnType<typeof prepare>>
+  function prepare(targetId: string, knownStart: boolean, after: boolean, goal: bigint, join: boolean) {
+    // A prefix trial adds its own terminal reads. Track which of them can
+    // reach each node without an intervening overwrite.
+    const inherited = new Map<string, bigint>([[targetId, -1n]])
+    const relevant = new Map<string, bigint>([[targetId, goal]])
+    // Process children before parents so joins usually propagate only once.
+    const pending: string[] = []
+    function collect(id: string) {
+      for (const parent of reverse.get(id) ?? []) {
+        if (relevant.has(parent)) continue
+        relevant.set(parent, 0n)
+        collect(parent)
+      }
+      pending.push(id)
+    }
+    collect(targetId)
+    pending.reverse()
+    const order = new Map(pending.map((id, i) => [id, i]))
+    const queued = new Set(pending)
+    for (let i = 0; i < pending.length; i++) {
+      const id = pending[i]
+      queued.delete(id)
+      const node = nodes.get(id)!
+      let live = relevant.get(id)!
+      if (node.menu) for (const edge of node.edges) live |= gateMask(edge.gates)
+      relevant.set(id, live)
+      const kill = join && id === targetId ? 0n : writes.get(id)!
+      const before = gateMask(node.gates) | (live & ~kill)
+      for (const parent of reverse.get(id) ?? []) {
+        if (parent === targetId) continue
+        const old = relevant.get(parent)!
+        let next = old | before
+        for (const edge of nodes.get(parent)!.edges) if (edge.to === id) next |= gateMask(edge.gates)
+        relevant.set(parent, next)
+        const prior = inherited.get(parent) ?? 0n
+        const extra = join ? prior | ((inherited.get(id) ?? 0n) & ~kill) : prior
+        if (join) inherited.set(parent, extra)
+        if ((next !== old || extra !== prior) && !queued.has(parent)) {
+          queued.add(parent)
+          pending.push(parent)
+        }
+      }
+    }
+
+    const preferred = rankChoices(nodes, order, after, ranking, data.preferences?.preferred)
+    // Only split alternatives in the acyclic tail. Retrying a menu can
+    // supply observations that a single backward pass has not seen yet.
+    const tail = new Set([targetId])
+    if (join) for (const id of order.keys()) {
+      if (nodes.get(id)!.edges.every(edge => !relevant.has(edge.to) || tail.has(edge.to))) tail.add(id)
+    }
+    const projected = new Map<string, string[]>()
+    const frames = new Map<string, string[]>()
+    for (const [id, live] of relevant) {
+      const mask = knownStart ? live & writtenAt.get(id)! : live
+      if (mask & selfMask) frames.set(id, keysOf(mask & selfMask))
+    }
+    const caches = new Map<string, Map<string, Facts | undefined>>()
+    return { relevant, preferred, projected, frames, inherited, caches, tail }
+  }
+
   function search(
     targetId: string, progress: readonly string[], history: RunHistory, replay: boolean,
-    { forbidden, resumeRoutes, feasibilityOnly, join }: {
+    { forbidden, resumeRoutes, feasibilityOnly, join, workspace = new Map(), witness }: {
+      workspace?: Workspace
+      witness?: (visit: Visit) => void
       join?: (state: State) => boolean
       forbidden?: ReadonlySet<string>; resumeRoutes?: Gate[][]; feasibilityOnly?: boolean
     } = {},
@@ -250,117 +342,100 @@ export function createPathPlanner(data: PlannerGraph, ranking: Ranking = 'normal
     // Composite goals constrain only the requested outcome. Other paths
     // through its chart card retain the ordinary script continuations.
     const routes = resumeRoutes ?? target?.routes
-    const goalKeys = new Set<string>()
     let goalFacts: Facts | undefined
     for (const route of routes ?? []) {
       const facts: Facts = new Map()
       for (const gate of route) addFact(facts, gate)
-      for (const key of facts.keys()) if (key.startsWith('r:') || key.startsWith('s:')) goalKeys.add(key)
       if (!goalFacts) goalFacts = facts
       else mergeFacts(goalFacts, facts)
     }
 
-    // A required visit to a retry option survives the panel's final answer.
-    const visits = [...goalKeys].map(key => key.slice(2)).filter(id => nodes.get(id)?.seen && nodes.get(id)?.pick)
-
-    // Project history onto the guards still ahead on a path to the target.
-    // This merges histories after reconvergence once the old choices stop mattering.
-    const relevant = new Map<string, Set<string>>([[targetId, goalKeys]])
-    // Process children before parents so joins usually propagate only once.
-    const pending: string[] = []
-    function collect(id: string) {
-      for (const parent of reverse.get(id) ?? []) {
-        if (relevant.has(parent)) continue
-        relevant.set(parent, new Set())
-        collect(parent)
-      }
-      pending.push(id)
-    }
-    collect(targetId)
-    pending.reverse()
-    const order = new Map(pending.map((id, i) => [id, i]))
-    const queued = new Set(pending)
-    for (let i = 0; i < pending.length; i++) {
-      const id = pending[i]
-      queued.delete(id)
-      const node = nodes.get(id)!
-      for (const edge of node.edges) {
-        // Keep visibility facts even for arms that cannot reach this goal.
-        // Checklist recovery needs the full live menu at the solved visit.
-        if (node.menu) for (const gate of edge.gates ?? []) {
-          if (gate.kind === 'history') relevant.get(id)!.add((gate.school ? 's:' : 'r:') + gate.key)
-        }
-      }
-      for (const parent of reverse.get(id) ?? []) {
-        if (parent === targetId) continue
-        const keys = relevant.get(parent)!
-        const oldSize = keys.size
-        const edgeGates = nodes.get(parent)!.edges.filter(edge => edge.to === id).flatMap(edge => edge.gates ?? [])
-        for (const gate of [...(node.gates ?? []), ...edgeGates]) {
-          if (gate.kind === 'history') keys.add((gate.school ? 's:' : 'r:') + gate.key)
-        }
-        for (const key of relevant.get(id)!) {
-          if (key !== 'r:' + node.pick?.[0] && !(node.seen && key === 'r:' + id)) keys.add(key)
-        }
-        if (keys.size !== oldSize && !queued.has(parent)) {
-          queued.add(parent)
-          pending.push(parent)
-        }
-      }
-    }
-
-    const preferred = rankChoices(nodes, order, after, ranking, data.preferences?.preferred)
     const knownStart = start === data.roots.school || start === data.roots.after
-    const projected = new Map([...relevant].map(([id, keys]) => [id, [...keys].map(key =>
-      ({ school: key.startsWith('s:'), key: key.slice(2) }))
-      .filter(({ school, key }) => school || !knownStart || canHaveHistory(key, id))]))
+    const goal = gateMask(routes?.flat())
+    const index = JSON.stringify([targetId, knownStart, !!join])
+    let analysis = workspace.get(index)
+    if (!analysis) {
+      analysis = prepare(targetId, knownStart, after, join ? 0n : goal, !!join)
+      workspace.set(index, analysis)
+    }
+    const { relevant, preferred, projected, frames, inherited, caches, tail } = analysis
+    function projection(id: string) {
+      let keys = projected.get(id)
+      if (!keys) {
+        keys = keysOf((relevant.get(id) ?? 0n) & (knownStart ? writtenAt.get(id)! : -1n))
+        projected.set(id, keys)
+      }
+      return keys
+    }
+    const visits = keysOf(goal).filter(id => nodes.get(id)?.seen && nodes.get(id)?.pick)
+    const query = join ? JSON.stringify([routes, [...forbidden!]]) : ''
+    const factCache = caches.get(query) ?? new Map<string, Facts | undefined>()
+    caches.set(query, factCache)
     // Backward necessary conditions let the forward search reject an
     // incompatible choice before replaying days of otherwise identical flow.
-    // Each join takes the union, so correlations still need exact replay.
-    const factCache = new Map<string, Facts | undefined>()
-    const computing = new Set<string>()
-    const backEdges = new Set<string>()
-    function futureFacts(id: string): Facts | undefined {
+    // Keep small disjunctions intact through prefix joins. Once widened,
+    // these are still necessary conditions, never a substitute for replay.
+    const maxArms = 8
+    const alternatives = new Map<Facts, Facts[]>()
+    const computing = new Map<string, number>()
+    function futureFacts(id: string, parent?: { low: number }): Facts | undefined {
       if (forbidden?.has(id)) return
       if (id === targetId) return goalFacts ?? new Map()
       if (factCache.has(id)) return factCache.get(id)
-      if (computing.has(id)) {
-        backEdges.add(id)
+      const ancestor = computing.get(id)
+      if (ancestor !== undefined) {
+        parent!.low = Math.min(parent!.low, ancestor)
         return
       }
-      computing.add(id)
+      const depth = computing.size
+      const frame = { low: depth }
+      computing.set(id, depth)
       let merged: Facts | undefined
-      branches: for (const edge of nodes.get(id)!.edges) {
+      const arms: Facts[] = []
+      for (const edge of nodes.get(id)!.edges) {
         if (!relevant.has(edge.to) || edge.unresolved && forbidden) continue
-        const next = futureFacts(edge.to)
+        const next = futureFacts(edge.to, frame)
         if (!next) continue
         const child = nodes.get(edge.to)!
-        const before = new Map(next)
-        if (!join || child.id !== targetId) for (const op of [...updates(child)].reverse()) {
-          const key = op.kind === 'award' ? op.key : 'r:' + op.key
-          const accepts = before.get(key)
-          if (accepts && !accepts.has(op.value)) continue branches
-          before.delete(key)
-          const need = before.get(orbKey)
-          if (op.kind === 'award' && need) before.set(orbKey, new Set(allCounts.filter(count =>
-            need.has(String(count)) || need.has(String(op.counts[count]))).map(String)))
+        branches: for (const arm of alternatives.get(next) ?? [next]) {
+          const before = new Map(arm)
+          if (!join || child.id !== targetId) for (const op of [...updates(child)].reverse()) {
+            const key = op.kind === 'award' ? op.key : 'r:' + op.key
+            const accepts = before.get(key)
+            if (accepts && !accepts.has(op.value)) continue branches
+            before.delete(key)
+            const need = before.get(orbKey)
+            if (op.kind === 'award' && need) before.set(orbKey, new Set(allCounts.filter(count =>
+              need.has(String(count)) || need.has(String(op.counts[count]))).map(String)))
+          }
+          // A back edge cut by this pass may visit a required option before
+          // the menu's final answer. The forward search checks the actual visit.
+          if (child.menu) for (const v of visits) {
+            if (canHaveHistory(v, child.id) && canHaveHistory(child.id, v)) before.delete('r:' + v)
+          }
+          for (const gate of [...(edge.gates ?? []), ...(child.gates ?? [])]) addFact(before, gate)
+          const required: string[] = []
+          for (const [key, values] of before) {
+            if (!values.size) continue branches
+            if (!key.startsWith('r:') || values.has(null)) continue
+            const name = key.slice(2)
+            if (!canHaveHistory(name, id)) continue branches
+            if (join && tail.has(id) && nodes.get(name)?.seen && !nodes.get(name)?.menu) {
+              for (const other of required) {
+                if (!canHaveHistory(name, other) && !canHaveHistory(other, name)) continue branches
+              }
+              required.push(name)
+            }
+          }
+          if (join && tail.has(id) && arms.length <= maxArms) arms.push(before)
+          if (!merged) merged = new Map(before)
+          else mergeFacts(merged, before)
         }
-        // A back edge cut by this pass may visit a required option before
-        // the menu's final answer. The forward search checks the actual visit.
-        if (child.menu) for (const v of visits) {
-          if (canHaveHistory(v, child.id) && canHaveHistory(child.id, v)) before.delete('r:' + v)
-        }
-        for (const gate of [...(edge.gates ?? []), ...(child.gates ?? [])]) addFact(before, gate)
-        if ([...before.values()].some(set => !set.size)) continue
-        if ([...before].some(([key, values]) =>
-          key.startsWith('r:') && !values.has(null) && !canHaveHistory(key.slice(2), id))) continue
-        if (!merged) merged = before
-        else mergeFacts(merged, before)
       }
+      if (merged && arms.length > 1 && arms.length <= maxArms) alternatives.set(merged, arms)
       computing.delete(id)
-      backEdges.delete(id)
-      // A menu return cut during recursion cannot constrain later visits.
-      if (!backEdges.size) factCache.set(id, merged)
+      if (parent) parent.low = Math.min(parent.low, frame.low)
+      if (frame.low >= depth) factCache.set(id, merged)
       return merged
     }
 
@@ -369,7 +444,7 @@ export function createPathPlanner(data: PlannerGraph, ranking: Ranking = 'normal
       return recorded === undefined && !gate.school && (knownStart || !canHaveHistory(gate.key, start)) ? null : recorded
     }
 
-    function compatible(id: string, state: State, mode: 'strict' | 'history' | 'all') {
+    function compatible(id: string, state: State, mode: 'strict' | 'history' | 'all', frame: SearchFrame) {
       const facts = futureFacts(id)
       if (!facts) return false
       for (const [key, values] of facts) {
@@ -377,7 +452,10 @@ export function createPathPlanner(data: PlannerGraph, ranking: Ranking = 'normal
           const school = key.startsWith('s:')
           const value = valueOf({ key: key.slice(2), kind: 'history', accepts: [], school }, state)
           if (value === undefined && (school || mode !== 'strict')) continue
-          if (value === undefined || !values.has(value)) return false
+          if (value === undefined || !values.has(value)) {
+            if (!school) frame.reads |= bit(key.slice(2))
+            return false
+          }
         } else if (mode !== 'all') {
           const value = key === orbKey ? String(state.orbs)
             : key.startsWith('clear:') ? state.clears & flagBit(Number(key.slice(6))) ? 'yes' : null
@@ -390,14 +468,19 @@ export function createPathPlanner(data: PlannerGraph, ranking: Ranking = 'normal
 
     const { enter, leave, permits } = forward(keys, valueOf)
 
-    const signature = (id: string, state: State) => {
+    // School answers and progress keys are fixed for this solver instance.
+    const baseKey = (id: string, state: State) => {
       let result = id + '|' + state.orbs + '|' + state.clears + '|' + state.checked
       if (!knownStart) result += '|' + initial.orbs + '|' + initial.clears
       if (!knownStart || after) result += JSON.stringify(state.evidence)
       if (state.orbOptions !== allCounts) result += ':' + state.orbOptions.join(',')
-      for (const { school, key } of projected.get(id)!) {
-        const value = (school ? state.school : state.current)[key]
-        result += '|' + (value === undefined && (school || !knownStart) ? '?' : value ?? '')
+      return result
+    }
+    const signature = (id: string, state: State) => {
+      let result = baseKey(id, state)
+      for (const key of projection(id)) {
+        const value = state.current[key]
+        result += '|' + (value === undefined && !knownStart ? '?' : value ?? '')
       }
       return result
     }
@@ -413,11 +496,22 @@ export function createPathPlanner(data: PlannerGraph, ranking: Ranking = 'normal
       return { ...visit, state, missing: [...missing, ...visit.missing] }
     }
 
+    type SearchFrame = { depth: number; low: number; reads: bigint; written: bigint; pre: bigint }
     function solver(mode: 'strict' | 'history' | 'all', skip?: string) {
-      const memo = new Map<string, Visit | null>()
-      const inStack = new Set<string>()
+      const memo = new Map<string, Visit>()
+      const failures = new Map<string, Map<bigint, { keys: string[]; values: Set<string> }>>()
+      const inStack = new Map<string, SearchFrame>()
       let budget = Infinity
-      const cycleRoots = new Set<string>()
+      let active: SearchFrame | undefined
+      const { enter, leave, permits } = forward(keys, (gate, state) => {
+        if (active && !gate.school) active.reads |= bit(gate.key)
+        return valueOf(gate, state)
+      })
+      function values(keys: string[], state: State) {
+        let result = ''
+        for (const key of keys) result += '|' + (state.current[key] === undefined ? '?' : state.current[key] ?? '')
+        return result
+      }
       const successful = new Map<string, PlannerEdge[]>()
       // Compare only decisions that can actually prevent the target. Optional
       // menus on one arm need not exist on the other arm.
@@ -435,14 +529,34 @@ export function createPathPlanner(data: PlannerGraph, ranking: Ranking = 'normal
       }
       function solve(id: string, previous: State): Visit | undefined {
         if (--budget < 0 || id === skip || forbidden?.has(id) || !relevant.has(id)) return
+        const parent = active
+        const depth = inStack.size
+        const frame = { depth, low: depth, reads: 0n, written: 0n, pre: 0n }
+        active = frame
+        const result = explore(id, previous, frame)
+        active = parent
+        if (parent) {
+          parent.low = Math.min(parent.low, frame.low)
+          parent.reads |= frame.pre | (frame.reads & ~frame.written)
+        }
+        return result
+      }
+      function explore(id: string, previous: State, frame: SearchFrame): Visit | undefined {
         const missing: Gate[] = []
         const node = nodes.get(id)!
         if (id === targetId && join) {
           if (!permits(routes![0], previous, [], 'strict') || !join(previous)) return
           return { node, state: previous, missing, allowed: allCounts }
         }
-        let state = enter(node, previous, missing, mode, relevant.get(id))
-        if (state && id === targetId && routes) {
+        const live = relevant.get(id)! | (join ? goal & (inherited.get(id) ?? 0n) : 0n)
+        const written = live & writes.get(id)!
+        let state = enter(node, previous, missing, mode, key => Boolean(written & bit(key)))
+        if (!state) return
+        // Gates run before the write. Only later reads can be killed.
+        frame.pre = frame.reads
+        frame.reads = 0n
+        frame.written = written
+        if (id === targetId && routes) {
           const entry = state
           state = undefined
           for (const route of routes) {
@@ -454,26 +568,39 @@ export function createPathPlanner(data: PlannerGraph, ranking: Ranking = 'normal
             break
           }
         }
-        if (!state || (node.pick || id === start || mode !== 'strict') && !compatible(id, state, mode)) return
+        if (!state || (node.pick || id === start || mode !== 'strict') && !compatible(id, state, mode, frame)) return
         if ((id === targetId || !knownStart && !after && missing.length) && !connected(state)) return
         if (id === targetId) return { node, state, missing, allowed: mode === 'all' ? allCounts.filter(n => state.orbOptions[n] !== -1) : allCounts }
 
-        const key = (reverse.get(id)?.length ?? 0) > 1 ? signature(id, state) : undefined
-        // A first visit (such as searching a room) can change the next
-        // menu pass. Changing the last answer alone is not progress.
-        let frame = id
-        for (const { school, key } of projected.get(id)!) {
-          if (!school && state.current[key] === key) frame += '|' + key
+        const base = (reverse.get(id)?.length ?? 0) > 1 ? baseKey(id, state) : undefined
+        if (base) for (const [mask, entry] of failures.get(base) ?? []) {
+          if (entry.values.has(values(entry.keys, state))) {
+            frame.reads |= mask
+            return
+          }
         }
-        if (inStack.has(frame)) {
-          cycleRoots.add(frame)
+        // Only self-valued observations distinguish successive retry passes.
+        let identity = id
+        const extra = join && (goal & selfMask & live & ~relevant.get(id)!)
+        for (const key of extra ? keysOf(live & selfMask) : frames.get(id) ?? []) {
+          if (state.current[key] === key) identity += '|' + key
+        }
+        const ancestor = inStack.get(identity)
+        if (ancestor) {
+          const progress = live & selfMask & (knownStart ? writtenAt.get(id)! : -1n)
+          frame.low = ancestor.depth
+          // Keep the header identity even if the loop body overwrote it.
+          ancestor.reads |= progress
+          frame.reads |= progress
           return
         }
-        if (key && memo.has(key)) {
-          const cached = memo.get(key)
-          return cached ? prepend(cached, state, missing) : undefined
+        const key = base && !join ? signature(id, state) : undefined
+        const cached = key && memo.get(key)
+        if (cached) {
+          frame.reads |= live
+          return prepend(cached, state, missing)
         }
-        inStack.add(frame)
+        inStack.set(identity, frame)
         let result: Visit | undefined
         const question = after && node.edges.flatMap(branchHistory).find(g =>
           g.school && state.school[g.key] === undefined && !state.evidence['s:' + g.key])
@@ -539,11 +666,24 @@ export function createPathPlanner(data: PlannerGraph, ranking: Ranking = 'normal
             }
           }
         }
-        inStack.delete(frame)
-        cycleRoots.delete(frame)
-        // A failed branch that hit an ancestor may work from a fresh
-        // menu entry. Its failure is local to this recursion stack.
-        if (key && budget >= 0 && (result || !cycleRoots.size)) memo.set(key, result ?? null)
+        inStack.delete(identity)
+        if (budget >= 0 && base) {
+          if (result && key) memo.set(key, result)
+          if (!result && frame.low >= frame.depth) {
+            // A back edge above this frame makes the proof stack-relative.
+            let group = failures.get(base)
+            if (!group) group = new Map()
+            failures.set(base, group)
+            const mask = frame.reads & (knownStart ? writtenAt.get(id)! : -1n)
+            let entry = group.get(mask)
+            if (!entry) {
+              const keys = keysOf(mask)
+              entry = { keys, values: new Set<string>() }
+              group.set(mask, entry)
+            }
+            entry.values.add(values(entry.keys, state))
+          }
+        }
         return result ? prepend(result, state, missing) : undefined
       }
       return Object.assign((id: string, state: State, limit = Infinity) => {
@@ -555,8 +695,8 @@ export function createPathPlanner(data: PlannerGraph, ranking: Ranking = 'normal
     const school = history.school ?? {}
     const current = knownStart ? {} : Object.fromEntries(Object.entries(history.current ?? {})
       .filter(([key]) => !after || sectionOf(key) === sectionOf(start)))
-    if (!knownStart) for (const { school, key } of projected.get(start) ?? []) {
-      if (!school && key !== start && current[key] === undefined && nodes.get(key)?.seen && !nodes.get(key)?.menu && dominates(after ? data.roots.after : data.roots.school, key, start)) {
+    if (!knownStart) for (const key of projection(start)) {
+      if (key !== start && current[key] === undefined && nodes.get(key)?.seen && !nodes.get(key)?.menu && dominates(after ? data.roots.after : data.roots.school, key, start)) {
         current[key] = key
       }
     }
@@ -591,7 +731,7 @@ export function createPathPlanner(data: PlannerGraph, ranking: Ranking = 'normal
       const key = JSON.stringify([required, prefixSchool ? state.evidence : null, initial.orbs, String(initial.clears)])
       if (!joins.has(key)) {
         const prefix = search(start, [...keys], { school: state.school }, false, {
-          forbidden: absences(current), resumeRoutes: [required],
+          forbidden: absences(current), resumeRoutes: [required], workspace,
           join(entry) {
             if (entry.orbs !== initial.orbs || entry.clears !== initial.clears) return false
             if (!after) return true
@@ -627,7 +767,7 @@ export function createPathPlanner(data: PlannerGraph, ranking: Ranking = 'normal
           continue
         }
         const node = nodes.get(id)!
-        const next = enter({ ...node, gates: node.gates?.filter(persistent) }, state, [], 'strict', new Set())
+        const next = enter({ ...node, gates: node.gates?.filter(persistent) }, state, [], 'strict', () => false)
         if (!next) continue
         for (const edge of node.edges) {
           if ((edge.to === start || ancestors.has(edge.to)) && permits(edge.gates?.filter(persistent), next, [], 'strict')) {
@@ -649,6 +789,7 @@ export function createPathPlanner(data: PlannerGraph, ranking: Ranking = 'normal
     const withHistory = solver('history')
     if (!knownStart && (!relevant.has(start) || !candidates.length)) return blank('unavailable')
     const first = run('strict')
+    if (first) witness?.(first)
     if (forbidden) return blank(first ? 'reachable' : 'unavailable')
     if (first && feasibilityOnly) {
       for (let visit: Visit | undefined = first; visit; visit = visit.next) {
@@ -852,7 +993,7 @@ export function createPathPlanner(data: PlannerGraph, ranking: Ranking = 'normal
       }
       if (reachable.has(targetId)) {
         const attempt = solver('strict', step.menu)(start, initial, 500)
-        step.conditional = !attempt.limited && Boolean(attempt.result)
+        step.conditional = attempt.limited ? 'unknown' : Boolean(attempt.result)
       }
     }
     return { status: conditions.some(check => !check.modeled) ? 'conditional' : 'reachable', missing: [], path, choices, conditions, checks, overlay }
@@ -865,17 +1006,57 @@ export function createPathPlanner(data: PlannerGraph, ranking: Ranking = 'normal
   // An answer can rule out the goal, but must still admit a single run
   // through the resume point, including the transferred School Life answers.
   function canRecordHistory(gate: HistoryGate, answer: string | null, start: string | undefined,
-    progress: readonly string[], history: RunHistory = {}) {
+    progress: readonly string[], history: RunHistory = {}, workspace?: Workspace, witness?: (visit: Visit) => void) {
     const school = gate.school ? { ...history.school, [gate.key]: answer } : history.school
     const current = gate.school ? history.current : { ...history.current, [gate.key]: answer }
     const after = start && sectionOf(start) === sectionOf(data.roots.after)
     if (gate.school && !after) return schoolRun(school!, {})
     if (!start) return false
     return search(start, progress, { school }, false, {
-      forbidden: absences(current),
+      forbidden: absences(current), workspace, witness,
       resumeRoutes: [recordedGates(current ?? {})],
       join: entry => !after || schoolRun(entry.school, entry.evidence),
     }).status === 'reachable'
+  }
+
+  function recoveryQuestions(plan: Plan, id: string, progress: string[], history: RunHistory, replay = false) {
+    const workspace: Workspace = new Map()
+    const witnesses = new Map<string, Set<string | null>>()
+    function remember(first: Visit) {
+      const answers = new Map<string, string>()
+      const visited = new Set<string>()
+      for (let visit = first; visit.next; visit = visit.next) {
+        visited.add(visit.node.id)
+        for (const op of updates(visit.node)) if (op.kind !== 'award') answers.set(op.key, op.value)
+      }
+      for (const gate of historyOnly) {
+        if (gate.school || !answers.has(gate.key) && visited.has(gate.key)) continue
+        const values = witnesses.get(gate.key) ?? new Set()
+        values.add(answers.get(gate.key) ?? null)
+        witnesses.set(gate.key, values)
+      }
+    }
+    const historyOnly = plan.missing.filter(g => g.kind === 'history')
+    return historyOnly.length !== plan.missing.length ? [] : historyOnly.map(gate => {
+      const { key, school, accepts } = gate
+      const scope: 'school' | 'current' = school ? 'school' : 'current'
+      function record(answer: string | null) {
+        if (!school && witnesses.get(key)?.has(answer)) return true
+        return canRecordHistory(gate, answer, history.start, progress, history, workspace, school ? undefined : remember)
+      }
+      const options = (data.questions[key] ?? [key]).filter(record)
+      const possible = (answer: string | null) => {
+        const trial = search(id, progress, {
+          ...history, [scope]: { ...history[scope], [key]: answer },
+        }, replay, { workspace, feasibilityOnly: true })
+        return trial.status !== 'unavailable' && trial.missing.every(g => g.kind === 'history')
+      }
+      const skip = record(null)
+      const required = !options.some(id => !accepts.includes(id) && possible(id)) &&
+        (!skip || accepts.includes(null) || !possible(null))
+      return { key, scope, options, skip, required,
+        accepts: accepts.filter(answer => answer === null ? skip : options.includes(answer)) }
+    })
   }
 
   function canSkipHistory(gate: HistoryGate, start: string | undefined, progress: readonly string[], history?: RunHistory) {
@@ -910,5 +1091,5 @@ export function createPathPlanner(data: PlannerGraph, ranking: Ranking = 'normal
     if (!node?.seen || node.menu || node.pick) return
     return reverse.get(id)?.find(parent => !nodes.get(parent)?.menu && nodes.get(parent)!.edges.length > 1)
   }
-  return { plan, resume, playOrder, dominates, requirements, canHaveHistory, observationParent, sectionOf, canRecordHistory, canSkipHistory, rewind, wishForFuko }
+  return { plan, resume, recoveryQuestions, playOrder, dominates, requirements, canHaveHistory, observationParent, sectionOf, canRecordHistory, canSkipHistory, rewind, wishForFuko }
 }

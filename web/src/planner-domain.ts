@@ -93,24 +93,7 @@ export function buildActivePlan(
 
 function recoveryDetails(plan: Plan, id: string, progress: string[], history: RunHistory, replay: boolean) {
   const conflict = plan.status === 'unavailable' ? pathPlanner.rewind(id, progress, history, replay) : undefined
-  const historyOnly = plan.missing.filter(g => g.kind === 'history')
-  const questions = historyOnly.length !== plan.missing.length ? [] : historyOnly.map(gate => {
-    const { key, school, accepts } = gate
-    const scope: 'school' | 'current' = school ? 'school' : 'current'
-    const options = (plannerData.questions[key] ?? [key]).filter(answer =>
-      pathPlanner.canRecordHistory(gate, answer, history.start, progress, history))
-    const possible = (answer: string | null) => {
-      const trial = pathPlanner.plan(id, progress, {
-        ...history, [scope]: { ...history[scope], [key]: answer },
-      }, replay)
-      return trial.status !== 'unavailable' && trial.missing.every(g => g.kind === 'history')
-    }
-    const skip = pathPlanner.canSkipHistory(gate, history.start, progress, history)
-    const required = !options.some(id => !accepts.includes(id) && possible(id)) &&
-      (!skip || accepts.includes(null) || !possible(null))
-    return { key, scope, options, skip, required,
-      accepts: accepts.filter(answer => answer === null ? skip : options.includes(answer)) }
-  })
+  const questions = pathPlanner.recoveryQuestions(plan, id, progress, history, replay)
   const held = countOrbs(progress)
   const needsOrbs = plan.missing.some(g => g.kind === 'progress' && g.requirement.kind === 'orbs' &&
     ('minimum' in g.requirement ? g.requirement.minimum : 'maximum' in g.requirement

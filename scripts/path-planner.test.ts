@@ -1,9 +1,11 @@
+import { readFileSync } from 'node:fs'
+import { stripTypeScriptTypes } from 'node:module'
 import type { StoredSection } from '../web/src/node-schema.ts'
 import { historyLabel } from '../web/src/presentation.ts'
 import { createRecommendations } from '../web/src/planner-recommendations.ts'
 import { historyDiagram } from './history-diagram.ts'
 import { rankChoices } from '../web/src/planner-ranking.ts'
-import { allCounts, initialState, forward, type History } from '../web/src/planner-transition.ts'
+import { allCounts, initialState, forward, flagBit, type State, type History } from '../web/src/planner-transition.ts'
 import { getSteamAchievement } from '../web/src/steam-achievements.ts'
 import { activeSavePoints, activeSavePointsBySection, alternativeRecoveryForStep } from '../web/src/save-points.ts'
 import { maskNodeTitle } from '../web/src/ending-meta.ts'
@@ -954,9 +956,12 @@ test('Misae distinguishes optional encounters from unavoidable choices without t
   }
   assert.deepEqual(plan.choices.filter(step => step.menu.startsWith('apr20_') && step.traps.length)
     .map(step => step.menu), ['apr20_0210', 'apr20_0270'])
-  for (const choice of ['apr15_0300', 'apr20_0290']) {
-    assert.equal(plan.choices.find(step => step.choice === choice)?.conditional, false, choice)
-  }
+  assert.equal(plan.choices.find(step => step.choice === 'apr15_0300')?.conditional, false)
+  const limited = plan.choices.find(step => step.choice === 'apr20_0290')!
+  assert.equal(limited.conditional, 'unknown')
+  const without = createPathPlanner({ ...data, nodes: data.nodes.map(node =>
+    node.id === limited.menu ? { ...node, edges: [] } : node) })
+  assert.equal(without.plan('misae_0140', []).status, 'unavailable')
   for (const id of ['apr15_0060', 'apr17_0460', 'apr17_0530', 'apr18_0600', 'apr20_0110', 'apr21_0480', 'apr21_0590']) {
     assert.ok(!plan.path.includes(id), id)
   }
@@ -2455,5 +2460,188 @@ test('negated flag guards preserve both VM destinations', () => {
   ] as const) {
     const edges = data.nodes.find(n => n.id === id)!.edges
     for (const to of [yes, no]) assert.deepEqual(edges.find(e => e.to === to)?.gates, [{ kind: 'clear', flag, matches: to === yes }])
+  }
+})
+
+// Mutate the actual implementation in memory. No production switches for
+// intentionally unsound caching policies are shipped to the browser.
+const sourceURL = new URL('../web/src/path-planner.ts', import.meta.url)
+const solverSource = readFileSync(sourceURL, 'utf8')
+async function variant(...edits: [string, string][]): Promise<typeof createPathPlanner> {
+  let source = solverSource
+  for (const [from, to] of edits) {
+    assert.equal(source.split(from).length, 2, from)
+    source = source.replace(from, to)
+  }
+  const js = stripTypeScriptTypes(source).replace(/from '(\.\/[^']+)'/g,
+    (_, file) => "from '" + new URL(file, sourceURL).href + "'")
+  const code = js + '\nexport let unreachable; export function configure(fn) { unreachable = fn }'
+  const module = await import('data:text/javascript;base64,' + Buffer.from(code).toString('base64'))
+  if (js.includes('unreachable(')) module.configure(unreachableFactory())
+  return module.createPathPlanner
+}
+
+const uncached = await variant(['if (budget >= 0 && base)', 'if (false)'])
+const accepts = (key: string, ...values: string[]) => ({ kind: 'history' as const, key, accepts: values })
+const decoy: PlannerNode = { id: 'locked', section: 0, gates: [{ kind: 'clear', flag: 1, matches: true }], edges: [{ to: 'end' }] }
+const endNode: PlannerNode = { id: 'end', section: 0, edges: [] }
+async function counterexample(nodes: PlannerNode[], ...edits: [string, string][]) {
+  const graph = fixture([...nodes, decoy, endNode])
+  const oracle = uncached(graph).plan('end', [])
+  assert.equal(oracle.status, 'reachable')
+  assert.deepEqual(createPathPlanner(graph).plan('end', []), oracle)
+  const broken = await variant(...edits)
+  assert.notEqual(broken(graph).plan('end', []).status, oracle.status)
+}
+
+test('fault injection: stack-relative failure cannot close another entry into a cycle', async () => {
+  await counterexample([
+    { id: 'X', section: 0, edges: [{ to: 'A' }, { to: 'B' }] },
+    { id: 'A', section: 0, pick: ['X', 'A'], edges: [{ to: 'H' }] },
+    { id: 'B', section: 0, pick: ['X', 'B'], edges: [{ to: 'J' }] },
+    { id: 'H', section: 0, edges: [{ to: 'J' }, { to: 'end', gates: [accepts('X', 'B')] }, { to: 'locked' }] },
+    { id: 'J', section: 0, edges: [{ to: 'H' }] },
+  ], ['!result && frame.low >= frame.depth', '!result'])
+})
+
+test('fault injection: a fresh option advances a loop that a repeat cannot', async () => {
+  // The first incoming answer already records P. Only the second entry
+  // can advance the frame when P also writes the ordinary answer Y.
+  await counterexample([
+    { id: 'X', section: 0, edges: [{ to: 'prior' }, { to: 'H' }] },
+    { id: 'prior', section: 0, pick: ['P', 'P'], edges: [{ to: 'H' }] },
+    { id: 'H', section: 0, menu: true, edges: [{ to: 'P' }, { to: 'end', gates: [accepts('Y', 'win')] },
+      { to: 'locked' }, { to: 'dead', gates: [accepts('P', 'P')] }] },
+    { id: 'dead', section: 0, edges: [] },
+    { id: 'P', section: 0, seen: true, pick: ['Y', 'win'], edges: [{ to: 'H' }] },
+  ], ['ancestor.reads |= progress', ''], ['frame.reads |= progress', ''])
+})
+
+test('fault injection: failed sibling guards must contribute their reads', async () => {
+  await counterexample([
+    { id: 'X', section: 0, edges: [{ to: 'A' }, { to: 'B' }] },
+    { id: 'A', section: 0, pick: ['X', 'A'], edges: [{ to: 'H' }] },
+    { id: 'B', section: 0, pick: ['X', 'B'], edges: [{ to: 'H' }] },
+    { id: 'H', section: 0, edges: [{ to: 'end', gates: [accepts('X', 'B')] }, { to: 'locked' }] },
+  ], ['if (active && !gate.school)', 'if (false)'])
+})
+
+test('fault injection: exhaustion of a bypass probe proves neither outcome', async () => {
+  const graph = fixture([
+    { id: 'X', section: 0, edges: [{ to: 'menu' }, { to: 'end' }] },
+    { id: 'menu', section: 0, menu: true, edges: [{ to: 'A' }, { to: 'B' }] },
+    { id: 'A', section: 0, pick: ['menu', 'A'], edges: [{ to: 'end' }] },
+    { id: 'B', section: 0, pick: ['menu', 'B'], edges: [] },
+    endNode,
+  ])
+  const probe = (make: typeof createPathPlanner) => make(graph).plan('end', []).choices[0].conditional
+  assert.equal(probe(uncached), true)
+  const limit: [string, string] = ['(start, initial, 500)', '(start, initial, 1)']
+  const expected = probe(await variant(limit, ['if (budget >= 0 && base)', 'if (false)']))
+  assert.equal(expected, 'unknown')
+  assert.equal(probe(await variant(limit)), expected)
+  for (const value of ['true', 'false']) {
+    assert.notEqual(probe(await variant(limit, ["attempt.limited ? 'unknown'", 'attempt.limited ? ' + value])), expected)
+  }
+})
+
+// A cache hit costs one step. Replay its entire subtree without memoization,
+// charging that same one step so 500/12000-step probes have identical clocks.
+// The replay result replaces the lookup result, including an unexpected win.
+// For large School Life subtrees use the independent least fixed point to
+// rule out dead prefixes before descending through exponentially many paths.
+function unreachableFactory() {
+  const graph = { ...data, nodes: data.nodes.map(node => ({
+    ...node, edges: node.edges.map(edge => ({ ...edge, unresolved: false })),
+  })) }
+  const whole = historyDiagram(graph)
+  let last: string | undefined
+  let wins: Map<string, number>
+  let contains = whole.contains
+  return (target: string, skip: string | undefined, id: string, state: State, events: Set<string>,
+    routes: Gate[][] | undefined, forbidden: Set<string> | undefined) => {
+    const key = JSON.stringify([target, skip, routes, forbidden && [...forbidden]])
+    if (last !== key) {
+      // A resume joins before entry, so the terminal does not run the
+      // resume card's guards or writes. Preserve the original domains.
+      const diagram = forbidden ? historyDiagram({ ...data, nodes: [...data.nodes.map(node => ({
+        ...node, edges: node.edges.filter(edge => !forbidden.has(edge.to)).map(edge =>
+          edge.to === target ? { ...edge, to: 'join' } : edge),
+      })), { id: 'join', section: 0, edges: [] }] }) : whole
+      const { guards, or, backward } = diagram
+      contains = diagram.contains
+      wins = backward(forbidden ? 'join' : target, routes?.map(guards).reduce(or, 0) ?? 1, skip, true)
+      last = key
+    }
+    return !contains(wins.get(id) ?? 0, name => name === 'orbs' ? String(state.orbs)
+      : name.startsWith('clear:') ? state.clears & flagBit(Number(name.slice(6))) ? 'yes' : null
+        : events.has(name) ? 'yes' : state.current[name] ?? null)
+  }
+}
+
+test('cached plans and recovery agree with uncached replay across the corpus and resumes', async () => {
+  const reference = await variant(
+    ['let budget = Infinity', `
+      let budget = Infinity, replaying = false, work = 0
+      function uncachedVisit(id, previous) {
+        const remaining = budget
+        replaying = true
+        budget = Infinity
+        const verified = solve(id, previous)
+        budget = remaining
+        replaying = false
+        return verified
+      }`],
+    ['const result = explore(id, previous, frame)', `
+      if (replaying && ++work > 1000 && knownStart && !after && mode === 'strict' &&
+          unreachable(targetId, skip, id, previous, keys, routes, forbidden)) {
+        active = parent
+        return
+      }
+      const result = explore(id, previous, frame)`],
+    ['const base = (reverse', 'const base = !replaying && (reverse'],
+    ['frame.reads |= mask\n            return', 'frame.reads |= mask; return uncachedVisit(id, previous)'],
+    ['return prepend(cached, state, missing)', 'return uncachedVisit(id, previous)'],
+    ['const workspace: Workspace = new Map()', 'const workspace = undefined'],
+    ['school ? undefined : remember', 'undefined'],
+  )
+  const oracle = reference(data)
+  function compare(id: string, progress: string[], history: RunHistory = {}) {
+    const actual = planner.plan(id, progress, history)
+    const expected = oracle.plan(id, progress, history)
+    const context = JSON.stringify({ id, progress, history })
+    assert.deepEqual(actual, expected, context)
+    assert.deepEqual(planner.recoveryQuestions(actual, id, progress, history),
+      oracle.recoveryQuestions(expected, id, progress, history), context)
+  }
+  const full = setOrbCount(PLANNER_CLEAR_FLAGS.map(plannerClearKey), MAX_ORBS)
+  for (const { id } of data.targets) for (const progress of [[], full]) compare(id, progress)
+  const start = 'nagisa_1630'
+  const current = { nagisa_0110: 'nagisa_0130', nagisa_0520: null }
+  const trial = { ...current, nagisa_0600: null }
+  const conditional = { ...trial, nagisa_0050: 'nagisa_0070' }
+  const complete = { ...trial, nagisa_0930: 'nagisa_0930', nagisa_1130: 'nagisa_1150' }
+  const retry = { ...data, targets: [{ id: 'nagisa_2010', kind: 'good' as const,
+    routes: [[accepts('nagisa_1010', 'nagisa_1020')]] }] }
+  const loop = createPathPlanner(retry).plan('nagisa_2010', [])
+  assert.equal(loop.path.filter(id => id === 'nagisa_0300').length, 4)
+  assert.deepEqual(loop, reference(retry).plan('nagisa_2010', []))
+  compare('nagisa_1700', [], { start })
+  for (const answers of [current, trial, conditional, { ...conditional, apr20_0210: 'apr20_0230' }, complete]) {
+    compare('nagisa_1710', [], { start, current: answers })
+  }
+  const blocked = planner.plan('nagisa_1710', [], { start, current: trial })
+  assert.equal(blocked.status, 'blocked')
+  assert.deepEqual(blocked.missing.map(g => g.kind === 'history' && g.key), ['nagisa_0930', 'nagisa_1130'])
+  assert.equal(planner.plan('nagisa_1710', [], { start, current: complete }).status, 'reachable')
+  for (const answers of [conditional, { ...conditional, apr20_0210: 'apr20_0230' }]) {
+    assert.equal(planner.canSkipHistory(accepts('nagisa_0930'), start, [], { start, current: answers }), false)
+  }
+  compare('fuuko_1700', [], { start: 'fuuko_0850' })
+  for (const answer of [null, 'fuuko_0190']) {
+    compare('fuuko_1700', [], { start: 'fuuko_0490', current: { fuuko_0190: answer } })
+  }
+  for (const school of [{}, { apr20_0210: 'apr20_0220' }, { apr20_0210: null }] as History[]) {
+    compare('after_story_0970', setOrbCount(unlocked, 8), { start: 'after_story_0430', school })
   }
 })
