@@ -95,12 +95,15 @@ export function nodeSchemas(zod: typeof z) {
   const ending = { endingKind, presentation: id.optional(), terminal: z.boolean().optional() }
   const persistent = { persistentPoints: z.array(point).optional() }
   const dateRole = z.enum(['entry', 'exit', 'milestone'])
+  const canonicalGuard = (n: { persistentGuard?: { kind: string }; conditionMatch?: unknown }) =>
+    n.persistentGuard?.kind !== 'flag' || !n.conditionMatch
   const node = z.strictObject({
     ...common, ...condition, ...branch, ...option, ...ending, ...persistent, endingKind: endingKind.optional(), searchRooms: ids.optional(),
     kind: z.enum(['selection', 'option', 'condition', 'quit', 'date']),
     dateRole: dateRole.optional(), progressRequirement: z.union([orbRequirement, eventRequirement]).optional(),
   }).refine(n => (n.kind === 'quit') === !!n.endingKind && (!n.presentation || n.endingKind === 'bad'),
     'Expected endingKind only on endings and bad for presentation evidence')
+    .refine(canonicalGuard, 'Redundant branch mapping for flag guard')
   const section = z.strictObject({
     schemaVersion: z.literal(2), sectionId: id, route: id, subtitle: z.string(), scope: scope.optional(),
     nodes: z.array(node), edges: z.array(z.strictObject({
@@ -126,6 +129,7 @@ export function nodeSchemas(zod: typeof z) {
       ...base, ...condition, semanticKind: z.literal('condition'), kind: z.literal('condition'),
       progressRequirement: orbRequirement.optional(),
     }).refine(n => !!n.conditionRef !== !!n.conditionBasis, 'Expected exactly one condition reference or basis')
+      .refine(canonicalGuard, 'Redundant branch mapping for flag guard')
       .refine(n => !n.conditionFormula || !n.comment?.rules, 'Formula and manual rules conflict'),
     z.strictObject({ ...base, ...branch, semanticKind: z.literal('condition-branch'), kind: z.enum(['selection', 'option']) })
       .refine(n => !n.includesSkipped || !!n.choiceRef, 'includesSkipped requires a choice reference')
@@ -145,7 +149,7 @@ export function nodeSchemas(zod: typeof z) {
       expr: z.strictObject({ kind: z.literal('any'), items: z.array(entrance).min(1) }),
     })),
   })
-  return { section, node, semantic, skipCauses }
+  return { section, node, semantic, skipCauses, comment }
 }
 
 type Schemas = ReturnType<typeof nodeSchemas>

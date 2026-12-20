@@ -2,14 +2,13 @@ import { auditGeometry } from '../scripts/geometry.ts'
 import type { Page } from '@playwright/test'
 import { readFileSync } from 'node:fs'
 import { loadGuide } from '../scripts/guide-loader.ts'
-import manifest from '../data/manifest.json' with { type: 'json' }
 import { boundMenus } from '../web/src/menu-table.ts'
 import type { GuidePage } from './pages/guide.ts'
 import { test, expect } from './fixtures.ts'
 
-const sections = manifest.routes.flatMap(route => route.sections.map(section => section.sectionId))
 const saveHints = process.env.SAVE_HINTS === '1'
 const { menuTable, owners, sections: graphs } = loadGuide()
+const sections = [...graphs.keys()]
 const menuOrders = boundMenus(menuTable).flatMap(menu => {
   if (menu.role !== 'live-choice') return []
   const edges = graphs.get(owners.get(menu.parentId)!)!.edges

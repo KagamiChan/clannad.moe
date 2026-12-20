@@ -108,6 +108,59 @@ function checkMenus(table: MenuTable, owners: Map<string, string>, sections: Map
 
 const flag = z.int().positive()
 const id = z.string().min(1)
+export const markup = /\{(?:\d+|route)\}|<\/?(?:blue|red)>/
+export function isLabel(value: unknown): value is string {
+  return typeof value === 'string' && !!value.trim() && !markup.test(value)
+}
+
+const label = z.string().refine(isLabel)
+const labels = z.array(label).min(1).refine(items => new Set(items).size === items.length)
+const aliasSchema = z.strictObject({
+  routes: z.record(id, labels),
+  readings: z.record(label.regex(/\p{Script=Han}/u), z.string().regex(/^[\p{Script=Hiragana}ー]+$/u, 'invalid reading')),
+  cards: z.array(z.strictObject({ sectionId: id, nodeId: id, aliases: labels, achievementAlias: label.optional() })),
+})
+
+function validateSearchAliases(value: unknown, routes: ReadonlySet<string>, targets: ReadonlyMap<string, string>) {
+  const aliases = aliasSchema.parse(value)
+  const routeAliases = new Map(Object.entries(aliases.routes))
+  for (const route of routeAliases.keys()) check(routes.has(route), 'invalid alias route ' + route)
+  const cards = new Map<string, string[]>()
+  const achievementAliases = new Map<string, string>()
+  for (const { sectionId, nodeId, aliases: terms, achievementAlias } of aliases.cards) {
+    check(targets.get(nodeId) === sectionId && !cards.has(nodeId), 'missing or repeated alias target ' + nodeId)
+    if (achievementAlias) {
+      check(!achievementAliases.has(achievementAlias), 'duplicate achievement alias ' + achievementAlias)
+      achievementAliases.set(achievementAlias, nodeId)
+    }
+    cards.set(nodeId, terms)
+  }
+  return { routeAliases, readings: new Map(Object.entries(aliases.readings)), cards, achievementAliases }
+}
+
+const manualText = z.strictObject({ id, textId: id })
+const manualSchema = z.strictObject({
+  schemaVersion: z.literal(2),
+  header: z.strictObject({ route: id, routeC: id, routeE: id, dateId: id, dateE: id }),
+  contents: z.array(z.strictObject({
+    id, labelId: id, labelE: z.string().optional(), pageNumber: z.string().optional(),
+    jumps: z.array(z.strictObject({
+      kind: z.literal('gotopage'), line: z.int(), clickLine: z.int(), title: id,
+      target: z.strictObject({ sectionId: id, nodeId: z.string() }),
+    })),
+  })).min(1),
+  legendText: z.array(manualText).min(1),
+  legendComments: z.array(manualText.extend({
+    comment: schemas.comment.omit({ selectRefs: true, rules: true }).extend({
+      titleId: id,
+      optionGroups: z.array(schemas.comment.shape.optionGroups.element.extend({
+        choices: z.array(z.strictObject({ style: z.enum(['+', '-']), textId: id })).min(1),
+      })),
+    }),
+  })).min(1),
+  credits: manualText,
+})
+
 const slots = z.array(flag).min(1)
 const clear = { flag, unlock: z.literal(true).optional() }
 const saveSchema = z.strictObject({
@@ -348,9 +401,13 @@ export function loadGuide(read = readGuideJson) {
     check(values, 'unknown locale chunk ' + lang + '/' + name)
     return values
   }
-  const searchAliases = read('search-aliases.json')
+  const manual = manualSchema.parse(read('manual.json'))
+  const skipCauses = schemas.skipCauses.parse(read('skip-causes.json'))
+  const searchAliases = validateSearchAliases(read('search-aliases.json'), new Set(manifest.routes.map(r => r.id)), owners)
+  for (const id of searchAliases.achievementAliases.keys())
+    check(achievements.some(item => item.id === id && item.kind === 'target'), 'unknown achievement alias ' + id)
   return {
-    exits: Object.fromEntries(exits), saves, branches, clauses, searchAliases, catalogs, metadata,
+    exits: Object.fromEntries(exits), saves, branches, clauses, manual, skipCauses, searchAliases, catalogs, metadata,
     achievements, manifest, sections, owners, nodeIndex, menuTable, prompts, chunkValues, buildNodeIndex,
   }
 }

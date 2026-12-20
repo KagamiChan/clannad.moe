@@ -36,7 +36,7 @@ import { EventIcon, RouteIcon } from './icons'
 import { manifest, routeOfSection, sectionLink } from './manifest'
 import { isKeyChoice, type Plan } from './path-planner'
 import type { PersistentGate, PlannerTarget } from './planner-types'
-import { FUKO_ENDINGS, plannerClearKey } from './save'
+import { FUKO_ENDINGS, plannerClearKey, spend } from './save'
 import { linkClass, pivotClass, type PlannerTabProps, type PlannerControls } from './companion-model'
 import {
   AFTER_STORY_CLEAR_SET, canContinue, chapterGoals, endingAfter, routeNotes, completionKeys, endingTargets, eventTargets, isCompleted,
@@ -330,7 +330,7 @@ function SmartRecommendations({ model, school }: Omit<PickerProps, 'picker' | 'f
         </CardTitle>
       </CardHeader>
       <CardContent className="grid gap-1.5">
-        {smartRecommendations.items[0]?.id === plannerClears[32] && (
+        {smartRecommendations.items[0]?.id === plannerClears[spend.flag] && (
           <p className="m-0 text-xs">{m.ui_plan_wish({}, locale)}</p>
         )}
         {smartRecommendations.items.map((item) => {
@@ -432,12 +432,14 @@ function AchievementSummary({ model, item }: AchievementProps) {
   const locale = { locale: lang }
   const { masked, unlocked, title, description } = presentAchievement(item, lang, spoilerShield, progress)
   const Icon = masked ? LockKeyhole : Trophy
+  const shared = item.kind === 'target' && FUKO_ENDINGS.has(item.targetId)
   const context = !masked && item.kind === 'target' && (
-    item.id === 'ACH_FUKO' ? m.ui_steam_fuko({}, locale)
-      : item.id === 'ACH_JET_SAITOU' ? m.ui_steam_jet({}, locale) : displayTitle(item.targetId))
+    shared ? m.ui_steam_fuko({}, locale)
+      : item.independent && plannerTargets.some(target => target.id === item.targetId && target.routes)
+        ? m.ui_steam_jet({}, locale) : displayTitle(item.targetId))
   const manual = progress.includes(achievementKey(item.id))
   const canToggle = item.kind === 'target'
-    ? !(item.id === 'ACH_FUKO' && progress.some(key => FUKO_ENDINGS.has(key)))
+    ? !(shared && progress.some(key => FUKO_ENDINGS.has(key)))
     : item.kind === 'prologue' || (item.kind === 'orbs' && (manual || !unlocked))
   return <div className="space-y-1" data-achievement-summary>
     <div className="flex items-center justify-between gap-1">

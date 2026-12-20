@@ -3,7 +3,7 @@ import { achievementVisibility, permitted } from '../web/src/visibility.ts'
 import { endingNote, maskedBadgeLabel } from '../web/src/ending-meta.ts'
 import { displayKinds, presentChapter } from '../web/src/presentation.ts'
 import type { SourcedDoc } from '../web/src/search-match.ts'
-import { loadGuide } from './guide-loader.ts'
+import { loadGuide, isLabel, markup } from './guide-loader.ts'
 import { readFileSync } from 'node:fs'
 import { languageFromPrefix } from '../web/src/language.ts'
 import { selectSegmentText } from '../web/src/comment-template.ts'
@@ -12,54 +12,8 @@ import { boundMenus, choiceParents } from '../web/src/menu-table.ts'
 import { searchLocales, type SearchDoc, type SearchField, type SearchIndex, type SearchLocale, type SearchSection } from '../web/src/search-types.ts'
 import type { NeutralSection, NodeRef } from '../web/src/types.ts'
 
-const markup = /\{(?:\d+|route)\}|<\/?(?:blue|red)>/
-const kana = /^[\p{Script=Hiragana}ー]+$/u
-
 function check(condition: unknown, message: string): asserts condition {
   if (!condition) throw new Error('Search index: ' + message)
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return !!value && typeof value === 'object' && !Array.isArray(value)
-}
-
-function isLabel(value: unknown): value is string {
-  return typeof value === 'string' && !!value.trim() && !markup.test(value)
-}
-
-function labels(value: unknown): value is string[] {
-  return Array.isArray(value) && value.length > 0 && value.every(isLabel) && new Set(value).size === value.length
-}
-
-export function validateSearchAliases(value: unknown, routes: ReadonlySet<string>, targets: ReadonlyMap<string, string>) {
-  const context = 'data/search-aliases.json'
-  check(isRecord(value) && Object.keys(value).length === 3 && isRecord(value.routes) &&
-    isRecord(value.readings) && Array.isArray(value.cards), `invalid editorial schema in ${context}`)
-  const routeAliases = new Map<string, string[]>()
-  for (const [route, terms] of Object.entries(value.routes)) {
-    check(routes.has(route) && labels(terms), `invalid alias route "${route}" in ${context}`)
-    routeAliases.set(route, terms)
-  }
-  const readings = new Map<string, string>()
-  for (const [term, reading] of Object.entries(value.readings)) {
-    check(isLabel(term) && /\p{Script=Han}/u.test(term) && typeof reading === 'string' && kana.test(reading),
-      `invalid reading for "${term}" in ${context}`)
-    readings.set(term, reading)
-  }
-  const cards = new Map<string, string[]>()
-  const achievementAliases = new Map<string, string>()
-  for (const card of value.cards as unknown[]) {
-    check(isRecord(card) && Object.keys(card).every(key => ['sectionId', 'nodeId', 'aliases', 'achievementAlias'].includes(key)) && typeof card.sectionId === 'string' &&
-      typeof card.nodeId === 'string' && labels(card.aliases), `invalid card alias in ${context}`)
-    check(targets.get(card.nodeId) === card.sectionId && !cards.has(card.nodeId),
-      `missing or repeated alias target ${card.sectionId}/${card.nodeId} in ${context}`)
-    if (card.achievementAlias !== undefined) {
-      check(isLabel(card.achievementAlias) && !achievementAliases.has(card.achievementAlias), 'invalid achievement alias')
-      achievementAliases.set(card.achievementAlias, card.nodeId)
-    }
-    cards.set(card.nodeId, card.aliases)
-  }
-  return { routeAliases, readings, cards, achievementAliases }
 }
 
 type LocaleSource = {
@@ -267,13 +221,8 @@ function addLegacyAliases(doc: SearchDoc, lang: SearchLocale) {
 }
 
 export function generateSearchIndexes(guide = loadGuide()): Record<SearchLocale, SearchIndex> {
-  const { manifest, owners: targets, menuTable } = guide
+  const { manifest, searchAliases: editorial, menuTable } = guide
   const neutralSections = [...guide.sections.values()]
-  const routes = new Set(manifest.routes.map(route => route.id))
-  const editorial = validateSearchAliases(guide.searchAliases, routes, targets)
-  for (const id of editorial.achievementAliases.keys()) {
-    check(guide.achievements.some(item => item.id === id && item.kind === 'target'), 'unknown achievement alias ' + id)
-  }
   const liveMenuIds = boundMenus(menuTable).filter(binding => binding.role === 'live-choice').map(binding => binding.parentId)
   const choices = liveChoiceNodes(menuTable)
   const parents = choiceParents(menuTable)

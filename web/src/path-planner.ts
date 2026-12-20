@@ -1,7 +1,7 @@
 import { historyWrites } from './history-sets.ts'
 import { allCounts, flagBit, forward, guard, initialState, updates, type State, type History } from './planner-transition.ts'
 import { rankChoices, type Ranking } from './planner-ranking.ts'
-import { countOrbs, MAX_ORBS, plannerClearKey, schoolClear, spend } from './save.ts'
+import { countOrbs, MAX_ORBS, plannerClearKey } from './progress-keys.ts'
 import type {
   ForkAlternative, PersistentGate, Gate, HistoryGate, PathOverlay, PlannerGraph, PlannerEdge, PlannerNode,
 } from './planner-types.ts'
@@ -169,7 +169,7 @@ export function createPathPlanner(data: PlannerGraph, ranking: Ranking = 'normal
           : accepts.includes(answer) && (!required || required.includes(answer))
       }))
     }
-    const end = data.clears[schoolClear]
+    const end = data.clears[data.schoolClear]
     if (!end) return false
     const gates = recordedGates(answers)
     for (const [name, accepts] of Object.entries(evidence)) {
@@ -831,8 +831,9 @@ export function createPathPlanner(data: PlannerGraph, ranking: Ranking = 'normal
     return { status: conditions.some(check => !check.modeled) ? 'conditional' : 'reachable', missing: [], path, choices, conditions, checks, overlay }
   }
   function wishForFuko(progress: readonly string[]) {
+    const { spend } = data
     if (progress.includes(plannerClearKey(spend.flag))) return
-    if (spend.enables!.some(flag => !progress.includes(plannerClearKey(flag)))) return targets.get(data.clears[spend.flag])
+    if (spend.enables.some(flag => !progress.includes(plannerClearKey(flag)))) return targets.get(data.clears[spend.flag])
   }
   // An answer can rule out the goal, but must still admit a single run
   // through the resume point, including the transferred School Life answers.

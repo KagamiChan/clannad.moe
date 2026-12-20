@@ -4126,10 +4126,8 @@
         "kind": "flag",
         "flag": 32,
         "scene": "seen6802.ss",
-        "line": 4372
-      },
-      "conditionMatch": {
-        "kind": "inverted"
+        "line": 4372,
+        "absent": true
       }
     },
     {
