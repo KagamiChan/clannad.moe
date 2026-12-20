@@ -1,3 +1,4 @@
+import { generateGuide } from './generate-guide.ts'
 import { createPathPlanner } from '../web/src/path-planner.ts'
 import { activeSavePoints } from '../web/src/save-points.ts'
 import { join } from 'node:path'
@@ -190,6 +191,43 @@ const { menuTable, buildNodeIndex } = guide
 
 const numberedEndingPattern = /(?:bad ending|game over|バッドエンド)\s+\d+$/i
 
+test('guide generation updates cross-section labels, preserves unchanged files and prunes stale files', t => {
+  const root = fs.mkdtempSync(join(tmpdir(), 'guide-generated-'))
+  t.after(() => fs.rmSync(root, { recursive: true }))
+  generateGuide(guide, root)
+  const unchanged = join(root, 'node-index-ja.json')
+  const changed = join(root, 'locales/en/sections/nagisa.json')
+  const stale = join(root, 'locales/en/sections/obsolete.json')
+  fs.writeFileSync(stale, '{}')
+  fs.utimesSync(unchanged, 1, 1)
+  fs.utimesSync(changed, 1, 1)
+  const before = fs.statSync(unchanged)
+  const previous = fs.statSync(changed)
+  const edited = loadGuide(file => {
+    const data = readGuideJson(file)
+    if (file === 'locales/en/sections/public/apr-23.json') {
+      (data as { values: Record<string, string> }).values['node.apr23_1100.text'] = 'Edited label'
+    }
+    return data
+  })
+  generateGuide(edited, root)
+  assert.equal(fs.statSync(unchanged).mtimeMs, before.mtimeMs)
+  assert.equal(fs.statSync(unchanged).ino, before.ino)
+  assert.notEqual(fs.statSync(changed).mtimeMs, previous.mtimeMs)
+  assert.equal(JSON.parse(fs.readFileSync(changed, 'utf8')).externalLabels.apr23_1100.text, 'Edited label')
+  assert.equal(fs.existsSync(stale), false)
+})
+
+function localeKey(file: string) {
+  return file.replaceAll('\\', '/')
+}
+
+test('Windows locale paths resolve nested section keys', () => {
+  const file = localeKey('sections\\public\\apr-14.json')
+  assert.equal(file, 'sections/public/apr-14.json')
+  assert.equal(readLocale('en', file).values, guide.chunkValues('en', 'sections/public/apr-14'))
+})
+
 function readLocale(lang: string, file: string) {
   return { values: guide.chunkValues(lang, file.slice(0, -5)) }
 }
@@ -365,6 +403,17 @@ test('planner exit labels match every uncarded live menu exit in each locale', (
       assert.equal(ui.ui_plan_menu_exit, values[exit.textId], lang)
     }
   }
+})
+
+test('hidden physical menus cannot contribute live choices', () => {
+  const binding = menuTable.bindings.find(menu => menu.role === 'live-choice')!
+  const { scriptMenuId } = binding
+  const table = { ...menuTable, bindings: [binding], menus: {
+    [scriptMenuId]: { ...menuTable.menus[scriptMenuId] },
+  } }
+  assert.ok(liveChoiceNodes(table).size > 0)
+  table.menus[scriptMenuId].visibility = 'hidden'
+  assert.equal(liveChoiceNodes(table).size, 0)
 })
 
 test('uncarded exits use the unique unbound successor and reject ambiguity', () => {
@@ -1339,12 +1388,13 @@ test('guide copy follows the trilingual glossary, including condition and masked
       if (file.endsWith(`.${locale}.mdx`)) checkGlossary(lang, fs.readFileSync(new URL(file, content), 'utf8'), file)
     }
     const root = new URL(`../data/locales/${lang}/`, import.meta.url)
-    for (const file of fs.readdirSync(root, { recursive: true, encoding: 'utf8' })) {
+    for (const path of fs.readdirSync(root, { recursive: true, encoding: 'utf8' })) {
+      const file = localeKey(path)
       if (!file.endsWith('.json') || file === 'menus.json') continue
       if (file === 'catalog.json') {
         // Preserve the published Steam strings verbatim, like the official menu labels.
-        const { editorial, discovery, markdown, hiddenAchievement, eventAliases } = guide.catalogs[lang]
-        for (const [key, entry] of Object.entries({ editorial, discovery, markdown, hiddenAchievement, eventAliases })) {
+        const { editorial, introCard, discovery, markdown, hiddenAchievement, eventAliases } = guide.catalogs[lang]
+        for (const [key, entry] of Object.entries({ editorial, introCard, discovery, markdown, hiddenAchievement, eventAliases })) {
           checkGlossary(lang, JSON.stringify(entry), file + '/' + key)
         }
         continue
@@ -2027,13 +2077,15 @@ test('Steam unlocks distinguish spent Light Orbs, held totals and shared Fuko cl
 test('recursive UI validation rejects nested locale literals, including in i18n.ts', t => {
   const root = fs.mkdtempSync(join(tmpdir(), 'guide-ui-'))
   t.after(() => fs.rmSync(root, { recursive: true }))
-  fs.mkdirSync(join(root, 'nested', 'deep'), { recursive: true })
+  fs.mkdirSync(join(root, 'src', 'nested', 'deep'), { recursive: true })
   const literal = "{ 'zh-CN': 'a', en: 'b', ja: 'c' }"
-  fs.writeFileSync(join(root, 'i18n.ts'), 'const LANGUAGE_LABELS = ' + literal + '\nconst other = ' + literal)
-  fs.writeFileSync(join(root, 'nested/deep/new.tsx'), 'export const LANGUAGE_LABELS = ' + literal)
-  fs.writeFileSync(join(root, 'nested/deep/new.test.ts'), 'const ignored = ' + literal)
+  fs.writeFileSync(join(root, 'src/i18n.ts'), 'const LANGUAGE_LABELS = ' + literal + '\nconst other = ' + literal)
+  fs.writeFileSync(join(root, 'src/nested/deep/new.tsx'), 'export const LANGUAGE_LABELS = ' + literal)
+  fs.writeFileSync(join(root, 'src/nested/deep/new.test.ts'), 'const ignored = ' + literal)
+  fs.writeFileSync(join(root, 'vite-new-plugin.ts'), 'export const copy = ' + literal)
   assert.deepEqual(validateUi(root, {}).sort(), [
-    'inline locale copy at i18n.ts:2', 'inline locale copy at nested/deep/new.tsx:1',
+    'inline locale copy at src/i18n.ts:2', 'inline locale copy at src/nested/deep/new.tsx:1',
+    'inline locale copy at vite-new-plugin.ts:1',
   ])
 })
 

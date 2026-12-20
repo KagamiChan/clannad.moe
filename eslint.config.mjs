@@ -32,6 +32,7 @@ export default tseslint.config(
       'data/**',
       'web/project.inlang/**',
       'web/src/paraglide/**',
+      'web/src/generated/**',
       'web/src/routeTree.gen.ts',
       'web/.vercel/**',
       'pnpm-lock.yaml',

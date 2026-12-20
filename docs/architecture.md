@@ -25,13 +25,19 @@ Overview of the active components in `clannad-visual-guidebook`. For coding conv
 - A condition card declares either a historical dependency with `conditionRef` or an explicit `conditionBasis` when there is no separate historical proof. The basis describes the current scope: `counter`, `aggregate`, `routeState`, or `sourceGuard` (only the current guard is checked). Use `retired` for an intentional removal of a previously declared dependency. A basis does not add evidence or waive the graph checks for the card's branches.
 - Legacy 2008 page numbers are retained only as historical display/provenance metadata—not as a design constraint to extend.
 
+### Guide generation
+
+`node scripts/generate-guide.ts` loads the checked guide once and writes derived JSON under the ignored `web/src/generated/` directory. Tests, type checking, production builds and Storybook builds run generation automatically. Vite imports the enriched menu table, localized section references, node indexes, search indexes, planner and skip paths as ordinary JSON. Neutral sections, localized menu strings, the manifest and manual need no enrichment and stay in `data/`.
+
+The dev and Storybook commands start the generator with `--watch` in a Node worker and wait for its initial snapshot before starting the server. Every burst of changes under `data/` triggers a complete, serialized recomputation. Validation errors leave the previous snapshot available. Only byte changes and stale file removals reach Vite's native watcher. Run `node scripts/generate-guide.ts --watch` to watch independently.
+
 ### Player path planner
 
 The checked loader resolves condition outcomes, formula clauses, save bindings and menu references before compilation. A physical menu occurrence includes its scope, additional guards, date writes and round. A binding can override the physical prompt with a localized `promptId` without changing history. Choice predicates use the question domain including absence. Only observed events introduce observation keys. Route preferences belong to `planner-ranking.ts`.
 
 The Guide loads the companion and planner chunk on demand when the player
 opens the Companion drawer, enables Save points, or has a persisted active
-target. The Vite plugin derives the graph from the canonical sections and
+target. The generator derives the graph from the canonical sections and
 menu bindings. Localized labels come from the
 same node index as the Guide. The planner follows section transitions and
 stops at endings. Ranked pranks return to the panel when the skill is

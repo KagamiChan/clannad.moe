@@ -130,3 +130,4 @@ web/.wrangler/
 test-results/
 playwright-report/
 /formal/planner-graph.json
+/web/src/generated/

@@ -88,7 +88,7 @@ function text(values: Record<string, string>, id: string, fallback = ''): string
 }
 
 export function liveChoiceNodes(table: MenuTable) {
-  return new Set(table.bindings.filter(binding => binding.role === 'live-choice')
+  return new Set(boundMenus(table).filter(binding => binding.role === 'live-choice')
     .flatMap(binding => binding.choiceNodes))
 }
 

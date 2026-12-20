@@ -353,6 +353,10 @@
     "tomoyo_0870": "找猫",
     "apr22_0870": "喷气齐藤"
   },
+  "introCard": {
+    "title": "攻略手册",
+    "subtitle": "默认防剧透的全路线流程与存档核对"
+  },
   "editorial": {
     "home": {
       "title": "CLANNAD.MOE",

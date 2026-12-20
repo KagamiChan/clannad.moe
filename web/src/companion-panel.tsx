@@ -42,8 +42,8 @@ import {
   AFTER_STORY_CLEAR_SET, canContinue, chapterGoals, endingAfter, routeNotes, completionKeys, endingTargets, eventTargets, isCompleted,
   nextOrbs, resolveTargetId, orbTargets, pathPlanner, plannerClears, plannerTargets, recommendations, requirementKey,
   schoolOrder, targetGroups, type TargetGroup,
+  plannerData,
 } from './planner-domain'
-import plannerData from 'virtual:guide-planner-data.js'
 
 export * as domain from './planner-domain'
 

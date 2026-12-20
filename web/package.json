@@ -4,16 +4,18 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "dev": "vite dev",
+    "dev": "node ../scripts/generate-guide.ts --watch vite dev",
     "i18n:compile": "paraglide-js compile --project ./project.inlang --outdir ./src/paraglide --output-structure locale-modules --emit-ts-declarations",
-    "typecheck": "tsc --noEmit && tsc -p tsconfig.sw.json",
-    "build": "pnpm i18n:compile && vite build && pnpm typecheck",
+    "typecheck": "pnpm prepare:guide && pnpm check:types",
+    "build": "pnpm prepare:guide && vite build && pnpm check:types",
     "preview": "vite preview",
-    "storybook": "pnpm i18n:compile && storybook dev -p 6006",
-    "storybook:build": "pnpm i18n:compile && storybook build --output-dir storybook-static",
+    "storybook": "pnpm i18n:compile && node ../scripts/generate-guide.ts --watch storybook dev -p 6006",
+    "storybook:build": "pnpm prepare:guide && storybook build --output-dir storybook-static",
     "deploy": "pnpm build && wrangler deploy",
     "deploy:dry-run": "pnpm build && wrangler deploy --dry-run --outdir .wrangler/dry-run",
-    "cf-typegen": "wrangler types"
+    "cf-typegen": "wrangler types",
+    "prepare:guide": "node ../scripts/generate-guide.ts && pnpm i18n:compile",
+    "check:types": "tsc --noEmit && tsc -p tsconfig.sw.json"
   },
   "dependencies": {
     "@ibm/plex-sans": "^2.0.0",

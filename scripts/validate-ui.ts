@@ -6,9 +6,10 @@ import ts from 'typescript'
 
 export function validateUi(root: string, messages: Record<string, unknown>) {
   const errors: string[] = []
-  for (const path of readdirSync(root, { recursive: true, encoding: 'utf8' })) {
-    const file = path.replaceAll('\\', '/')
-    if (!/\.tsx?$/.test(file) || /^paraglide\/|\.(stories|test)\.|\.d\.ts$/.test(file)) continue
+  const sources = readdirSync(join(root, 'src'), { recursive: true, encoding: 'utf8' })
+    .map(path => 'src/' + path.replaceAll('\\', '/'))
+  for (const file of [...readdirSync(root).filter(name => name.endsWith('.ts')), ...sources]) {
+    if (!/\.tsx?$/.test(file) || /^src\/(paraglide|generated)\/|\.(stories|test)\.|\.d\.ts$/.test(file)) continue
     const source = readFileSync(join(root, file), 'utf8')
     for (const [, id] of source.matchAll(/\bm\.([a-z0-9_]+)\s*\(/g)) {
       if (!messages[id]) errors.push(`missing UI message ${id} referenced by ${file}`)
@@ -21,7 +22,7 @@ export function validateUi(root: string, messages: Record<string, unknown>) {
           const key = ts.isComputedPropertyName(property.name) ? property.name.expression : property.name
           return ts.isIdentifier(key) || ts.isStringLiteralLike(key) ? [key.text] : []
         }))
-        const autonyms = file === 'i18n.ts' && ts.isVariableDeclaration(node.parent) &&
+        const autonyms = file === 'src/i18n.ts' && ts.isVariableDeclaration(node.parent) &&
           node.parent.name.getText(tree) === 'LANGUAGE_LABELS'
         if (!autonyms && (keys.has('zh-CN') || keys.has('zh')) && keys.has('en') && keys.has('ja') &&
           !node.properties.every(p => ts.isPropertyAssignment(p) &&

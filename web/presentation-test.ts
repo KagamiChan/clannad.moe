@@ -1,8 +1,6 @@
 import { fileURLToPath } from 'node:url'
 import { createServer } from 'vite'
 import { paraglideVitePlugin } from '@inlang/paraglide-js'
-import { guideSections } from './vite-section-plugin.ts'
-import { guidePlannerData } from './vite-planner-plugin.ts'
 import { createElement, type ComponentType } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { createMemoryHistory, createRootRoute, createRouter, RouterContextProvider } from '@tanstack/react-router'
@@ -14,7 +12,7 @@ export function presentationServer() {
     resolve: { alias: { '@': root + 'src' } },
     server: { middlewareMode: true, hmr: false, ws: false, watch: null },
     optimizeDeps: { noDiscovery: true },
-    plugins: [guideSections(), guidePlannerData(), paraglideVitePlugin({
+    plugins: [paraglideVitePlugin({
       project: root + 'project.inlang', outdir: root + 'src/paraglide',
       outputStructure: 'locale-modules', emitTsDeclarations: true,
     })],

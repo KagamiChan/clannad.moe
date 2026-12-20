@@ -954,7 +954,7 @@ if (messageCatalogs.size === LANGS.length) {
     }
   }
 
-  for (const error of validateUi(path.join(ROOT, 'web/src'), first)) check(false, error)
+  for (const error of validateUi(path.join(ROOT, 'web'), first)) check(false, error)
 }
 
 // ---------------------------------------------------------------------------

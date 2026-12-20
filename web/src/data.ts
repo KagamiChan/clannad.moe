@@ -17,10 +17,10 @@ type SectionLocale = LocaleChunk & {
   choiceIds: string[]
 }
 const sectionLocaleLoaders = import.meta.glob<SectionLocale>(
-  '../../data/locales/*/sections/**/*.json',
+  './generated/locales/*/sections/**/*.json',
   { import: 'default' },
 )
-const menuLoaders = import.meta.glob<MenuTable & { exits: Record<string, string> }>('../../data/menus.json', {
+const menuLoaders = import.meta.glob<MenuTable & { exits: Record<string, string> }>('./generated/menus.json', {
   import: 'default',
 })
 const menuLocaleLoaders = import.meta.glob<LocaleChunk>(
@@ -28,9 +28,9 @@ const menuLocaleLoaders = import.meta.glob<LocaleChunk>(
   { import: 'default' },
 )
 const nodeIndexLoaders = {
-  zh: () => import('virtual:node-index-zh.js'),
-  en: () => import('virtual:node-index-en.js'),
-  ja: () => import('virtual:node-index-ja.js'),
+  zh: () => import('./generated/node-index-zh.json'),
+  en: () => import('./generated/node-index-en.json'),
+  ja: () => import('./generated/node-index-ja.json'),
 }
 const sectionCache = new Map<string, Promise<Section | undefined>>()
 const menusCache = new Map<string, Promise<SteamMenus>>()
@@ -61,7 +61,7 @@ function keyFor(sectionId: string): string | undefined {
   return sectionLoaders[key] ? key : undefined
 }
 function localeKey(lang: Lang, sectionId: string): string {
-  return '../../data/locales/' + LANG_KEY[lang] + '/sections/' + sectionId + '.json'
+  return './generated/locales/' + LANG_KEY[lang] + '/sections/' + sectionId + '.json'
 }
 
 export function loadSection(sectionId: string, lang: Lang): Promise<Section | undefined> {
@@ -87,7 +87,7 @@ export function loadMenuTable(lang: Lang): Promise<SteamMenus> {
   const key = LANG_KEY[lang]
   return cachedLoad(menusCache, key, async () => {
     const [table, locale, nodeIndex] = await Promise.all([
-      menuLoaders['../../data/menus.json'](),
+      menuLoaders['./generated/menus.json'](),
       menuLocaleLoaders['../../data/locales/' + key + '/menus.json'](),
       loadNodeIndex(lang),
     ])
