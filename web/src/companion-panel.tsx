@@ -892,13 +892,10 @@ function HistoryQuestions({ model, planner, inputs }: Pick<PlanDetails, 'model' 
   const { history, onHistory } = planner
   const locale = { locale: lang }
   function historyInput({ key, scope, options, skip, required, accepts }: typeof inputs[number]) {
-    const needed = accepts.map((id) =>
-      id === null
-        ? (options ? m.ui_plan_history_skip : m.ui_plan_history_no)({}, locale)
-        : options
-          ? displayTitle(id)
-          : m.ui_plan_history_yes({}, locale),
-    )
+    const menu = plannerData.questions[key]
+    const absent = (menu ? m.ui_plan_history_skip : m.ui_plan_history_no)({}, locale)
+    const label = (id: string) => menu ? displayTitle(id) : m.ui_plan_history_yes({}, locale)
+    const needed = accepts.map(id => id === null ? absent : label(id))
     return (
       <label className="block space-y-1" key={scope + ':' + key}>
         <span className="block font-semibold [overflow-wrap:anywhere]">
@@ -921,18 +918,10 @@ function HistoryQuestions({ model, planner, inputs }: Pick<PlanDetails, 'model' 
           }}
         >
           <option value="">{m.ui_plan_history_unknown({}, locale)}</option>
-          {options ? (
-            options.map((option) => (
-              <option key={option} value={option}>
-                {displayTitle(option)}
-              </option>
-            ))
-          ) : (
-            <option value={key}>{m.ui_plan_history_yes({}, locale)}</option>
-          )}
-          {skip && <option value="skip">
-            {(options ? m.ui_plan_history_skip : m.ui_plan_history_no)({}, locale)}
-          </option>}
+          {options.map(option => (
+            <option key={option} value={option}>{label(option)}</option>
+          ))}
+          {skip && <option value="skip">{absent}</option>}
         </NativeSelect>
       </label>
     )

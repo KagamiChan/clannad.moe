@@ -24,6 +24,81 @@ const planner = createPathPlanner(data)
 const unlocked = AFTER_STORY_CLEAR_FLAGS.map(plannerClearKey)
 
 
+test('rewind and save points follow play order under section node permutations', () => {
+  const fixture = loadGuide()
+  for (const section of fixture.sections.values()) section.nodes.reverse()
+  const reversed = generatePlanner(fixture)
+  const other = createPathPlanner(reversed)
+  const history = { start: 'apr22_0850', current: { apr22_0500: 'apr22_0510', apr22_0600: 'apr22_0620' } }
+  const rewind = planner.rewind('apr22_0870', [], history)
+  assert.equal(rewind?.key, 'apr22_0500')
+  assert.deepEqual(rewind?.accepts, ['apr22_0520'])
+  assert.deepEqual(other.rewind('apr22_0870', [], history), rewind)
+
+  function points(graph: typeof data, source: Parameters<typeof activeSavePoints>[5]) {
+    return activeSavePoints(graph, () => false, String, JSON.stringify, String, source, true)
+  }
+  assert.deepEqual(points(reversed, other.requirements([])), points(data, planner.requirements([])))
+  const checked = new Set<string>()
+  const targets = new Set(data.savePoints.flatMap(point => point.arms.flatMap(arm => arm.targets)))
+  for (const id of targets) {
+    const { progress, school } = prerequisites(id)
+    const plan = planner.plan(id, progress, { school })
+    const active = points(data, plan)
+    const permuted = points(reversed, other.plan(id, progress, { school }))
+    assert.deepEqual(permuted, active, id)
+    assert.deepEqual(permuted.returns, active.returns, id)
+    for (const point of active.returns) for (const dest of point.arms[0].destinations) {
+      const choices = dest.prior.flatMap(reason => reason.alternatives.length === 1
+        ? reason.alternatives[0].map(([, choice]) => choice) : [])
+      const offsets = choices.map(c => plan.path.indexOf(c)).filter(i => i >= 0)
+      assert.deepEqual(offsets, [...offsets].sort((a, b) => a - b), id + '/' + point.menu)
+      if (point.menu === 'apr24_0380' && id.startsWith('yukine_')) {
+        assert.deepEqual(choices.filter(c => c.startsWith('apr22_')), ['apr22_0510', 'apr22_0620'])
+        checked.add(id)
+      }
+      if (point.menu === 'apr23_1100' && id.startsWith('sunohara_')) {
+        assert.deepEqual(choices.filter(c => c.startsWith('apr21_')), ['apr21_0090', 'apr21_0250', 'apr21_0490'])
+        checked.add(id)
+      }
+    }
+  }
+  assert.deepEqual([...checked].sort(), ['sunohara_0550', 'sunohara_0560', 'sunohara_0570', 'yukine_0590', 'yukine_0620'])
+})
+
+test('both observation answers require a single compatible prefix', () => {
+  const start = 'apr21_0371'
+  const key = 'apr21_0030'
+  const cases: [History, string | null][] = [
+    [{ apr16_0410: 'apr16_0430' }, null],
+    [{ apr16_0410: 'apr16_0420', apr18_0520: null }, key],
+  ]
+  for (const [current, answer] of cases) {
+    const history = { start, current }
+    const gate = planner.plan('sunohara_0560', [], history).missing.find(g => g.kind === 'history' && g.key === key)
+    assert.ok(gate?.kind === 'history')
+    assert.equal(planner.canRecordHistory(gate, key, start, [], history), answer === key)
+    assert.equal(planner.canSkipHistory(gate, start, [], history), answer === null)
+  }
+})
+
+test('an uncarded exit records a visit and cannot satisfy a confirmed absence', () => {
+  const start = 'fuuko_0490'
+  const menu = { kind: 'history' as const, key: 'fuuko_0190', accepts: ['fuuko_0190'] }
+  const later = { kind: 'history' as const, key: 'fuuko_0260', accepts: ['fuuko_0270'] }
+  const absent = { start, current: { fuuko_0190: null } }
+  const exit = { start, current: { fuuko_0190: menu.key } }
+  assert.equal(planner.canSkipHistory(menu, start, []), false)
+  assert.equal(planner.canRecordHistory(later, 'fuuko_0270', start, [], absent), false)
+  assert.equal(planner.canRecordHistory(later, 'fuuko_0270', start, [], exit), true)
+  assert.equal(planner.plan('fuuko_1700', [], absent).status, 'unavailable')
+  const rewind = planner.rewind('fuuko_1700', [], { start, current: { ...absent.current, fuuko_0260: 'fuuko_0270' } })
+  assert.equal(rewind?.key, menu.key)
+  assert.ok(rewind.accepts.includes(menu.key) && !rewind.accepts.includes(null))
+  const sets = historySets(data)
+  assert.ok(sets.reachable('fuuko_0220', sets.equals(menu.key, menu.key)))
+})
+
 test('save points keep the first positive split and reject gag, bad and duplicate forks', () => {
   assert.equal(data.savePoints.length, 16)
   const menus = new Map(data.savePoints.map(point => [point.menu, point]))
@@ -439,8 +514,8 @@ test('joint April 18 witness retains both visible options and both named continu
   const fuko = proof.analyze(start, 'apr18_0310', 'fuuko_1700', [])
   const library = proof.analyze(start, 'apr18_0300', 'kotomi_0950', [])
   const prefix = fuko.witness(proof.and(fuko.success, library.success))
-  const current: Record<string, string | null> = Object.fromEntries(prefix.map(id =>
-    data.nodes.find(n => n.id === id)!.pick!))
+  const current: Record<string, string | null> = Object.fromEntries(prefix.map(({ choice }) =>
+    data.nodes.find(n => n.id === choice)!.pick!))
   for (const key of Object.keys(data.questions)) if (planner.canHaveHistory(key, start)) current[key] ??= null
   const visit = planner.plan('fuuko_1700', [], { start, current })
   assert.equal(visit.path.at(-1), 'fuuko_1700')
@@ -1745,6 +1820,26 @@ function fixture(nodes: PlannerNode[]): PlannerGraph {
     targets: [{ id: 'end', kind: 'ending' }],
   }
 }
+
+test('save witnesses evaluate earlier menus after observations and first awards', () => {
+  const graph = fixture([
+    { id: 'step', section: 0, seen: true, award: { flag: 1, orbs: 1 }, edges: [{ to: 'X' }] },
+    { id: 'X', section: 0, menu: true, edges: [{ to: 'A' }] },
+    { id: 'A', section: 0, pick: ['X', 'A'], edges: [{ to: 'Y' }] },
+    { id: 'Y', section: 0, menu: true, edges: [{ to: 'end' }] },
+    { id: 'end', section: 0, pick: ['Y', 'end'], edges: [] },
+  ])
+  graph.roots.school = 'step'
+  graph.questions.Y = ['end']
+  const sets = historySets(graph)
+  const [visit] = sets.analyze('Y', 'end', 'end', []).witness(sets.picked('A'))
+  assert.equal(visit.menu.id, 'X')
+  assert.ok(visit.matches(sets.equals('step', 'step')))
+  assert.ok(visit.matches(sets.equals(plannerClearKey(1), 'yes')))
+  assert.ok(visit.matches(sets.equals('orbs', '1')))
+  assert.ok(visit.matches(sets.equals('X', null)))
+  assert.ok(!visit.matches(sets.picked('A')))
+})
 
 test('forward and backward agree on every local state and singleton postcondition', () => {
   const history: Gate = { kind: 'history', key: 'X', accepts: [null, 'A'] }

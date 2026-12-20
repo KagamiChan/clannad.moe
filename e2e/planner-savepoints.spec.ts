@@ -161,6 +161,23 @@ test.describe(() => {
   })
 })
 
+for (const [current, answer] of [
+  [{ apr16_0410: 'apr16_0430' }, 'skip'],
+  [{ apr16_0410: 'apr16_0420', apr18_0520: null }, 'apr21_0030'],
+] as const) {
+  test('observation permits only ' + answer + ' for the recorded run', async ({ page, guide, companion }) => {
+    await page.addInitScript(current => {
+      localStorage.setItem('clannad:plannerTarget', JSON.stringify('sunohara_0560'))
+      localStorage.setItem('clannad:plannerHistory', JSON.stringify({ start: 'apr21_0371', current }))
+    }, current)
+    await guide.gotoChapter('en', 'public/apr-21', 'apr21_0371')
+    await companion.open()
+    const options = companion.panel.locator('[data-plan-history=apr21_0030] option')
+    await expect(options).toHaveCount(2)
+    await expect(options.last()).toHaveAttribute('value', answer)
+  })
+}
+
 test('skipped choice history', async ({ page, guide, companion }) => {
   await guide.gotoChapter('en', 'public/apr-18', 'apr18_0810')
   await expect(page.locator('.node-main').first()).toBeVisible()

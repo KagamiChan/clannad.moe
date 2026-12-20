@@ -112,7 +112,7 @@ function recoveryDetails(plan: Plan, id: string, progress: string[], history: Ru
   const questions = historyOnly.length !== plan.missing.length ? [] : historyOnly.map(gate => {
     const { key, school, accepts } = gate
     const scope: 'school' | 'current' = school ? 'school' : 'current'
-    const options = plannerData.questions[key]?.filter(answer =>
+    const options = (plannerData.questions[key] ?? [key]).filter(answer =>
       pathPlanner.canRecordHistory(gate, answer, history.start, progress, history))
     const possible = (answer: string | null) => {
       const trial = pathPlanner.plan(id, progress, {
@@ -121,10 +121,10 @@ function recoveryDetails(plan: Plan, id: string, progress: string[], history: Ru
       return trial.status !== 'unavailable' && trial.missing.every(g => g.kind === 'history')
     }
     const skip = pathPlanner.canSkipHistory(gate, history.start, progress, history)
-    const required = !(options ?? [key]).some(id => !accepts.includes(id) && possible(id)) &&
+    const required = !options.some(id => !accepts.includes(id) && possible(id)) &&
       (!skip || accepts.includes(null) || !possible(null))
     return { key, scope, options, skip, required,
-      accepts: accepts.filter(answer => answer === null ? skip : !options || options.includes(answer)) }
+      accepts: accepts.filter(answer => answer === null ? skip : options.includes(answer)) }
   })
   const held = countOrbs(progress)
   const needsOrbs = plan.missing.some(g => g.kind === 'progress' && g.requirement.kind === 'orbs' &&

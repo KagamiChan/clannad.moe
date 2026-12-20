@@ -31,6 +31,7 @@ export function generateGraph(guide = loadGuide()) {
     .sort((a, b) => a.parentId.localeCompare(b.parentId) || a.scriptMenuId.localeCompare(b.scriptMenuId))
   const choices = new Map<string, [string, string]>()
   const questions: PlannerData['questions'] = {}
+  const seenKeys = new Set<string>()
   const exits = new Map<string, string | null>()
   const firstBySite = new Map<string, (typeof live)[number]>()
   const menuByParent = new Map<string, string>()
@@ -44,6 +45,12 @@ export function generateGraph(guide = loadGuide()) {
     const options = questions[first.parentId] ??= []
     for (const choice of menu.choices) {
       if (choice.outcome?.kind === 'exit') exits.set(menu.parentId, choice.nodeId)
+      // A visit is the default answer for an uncarded exit. Entering
+      // any carded option overwrites it, including on a retry.
+      if (!choice.nodeId && choice.outcome?.kind === 'exit') {
+        options.push(first.parentId)
+        seenKeys.add(menu.parentId)
+      }
       if (!choice.nodeId || choice.extra) continue
       const option = first.choiceNodes[choice.index] ?? choice.nodeId
       if (!options.includes(option)) options.push(option)
@@ -72,7 +79,6 @@ export function generateGraph(guide = loadGuide()) {
   }
   const targets: PlannerData['targets'] = []
   const nodes: PlannerNode[] = []
-  const seenKeys = new Set<string>()
   const links = new Map<string, string[]>()
   const retries = new Map<string, string>()
   const dayReturns = new Set<string>()
@@ -399,7 +405,7 @@ function deriveSavePoints(graph: PlannerGraph) {
   }
   const runs = new Map<string, { progress: string[]; plan: ReturnType<typeof planner.plan> }>()
   const splits = new Map<string, Map<string, Record<string, SavePath>>>()
-  for (const target of graph.targets) {
+  for (const target of [...graph.targets].sort((a, b) => a.id.localeCompare(b.id))) {
     const section = planner.sectionOf(target.id)
     // Untracked scene variants do not justify a separate route replay.
     if (target.kind === 'bad' || target.kind === 'achievement' || section.startsWith('public/') ||
@@ -510,7 +516,7 @@ function deriveSavePoints(graph: PlannerGraph) {
         minimize([...example].sort((a, b) => priority(a) - priority(b)))
         path.alternatives.push(example)
         remaining = and(remaining, invert(clause(example)))
-        run = witness(remaining)
+        run = witness(remaining).map(visit => visit.choice)
       }
       if (path.alternatives.every(group => group.length === 1)) path.alternatives.sort()
       if (point.section.startsWith('public/') && path.alternatives.every(group =>
@@ -535,16 +541,13 @@ function deriveSavePoints(graph: PlannerGraph) {
       for (const choice of needed) {
         if (!access.has(choice)) access.set(choice, sets.backward(choice, 1, undefined, true))
         const wins = access.get(choice)!
-        const history: Record<string, string> = {}
-        for (const earlier of run) {
+        for (const { choice: earlier, menu, matches } of run) {
           if (earlier === choice) break
-          const [menu, answer] = nodes.get(earlier)!.pick!
-          if (nodes.get(menu)!.edges.some(edge => sets.matches(sets.guards(edge.gates), progress, history) &&
-            !sets.matches(wins.get(edge.to) ?? 0, progress, history))) needed.add(earlier)
-          history[menu] = answer
+          if (menu.edges.some(edge => matches(sets.guards(edge.gates)) &&
+            !matches(wins.get(edge.to) ?? 0))) needed.add(earlier)
         }
       }
-      return run.filter(c => needed.has(c))
+      return run.map(visit => visit.choice).filter(c => needed.has(c))
     }
     // Different menu orders can avoid optional encounters entirely.
     const first = example(false), last = example(true)
@@ -573,7 +576,7 @@ function deriveSavePoints(graph: PlannerGraph) {
       arm.paths = Object.fromEntries(arm.targets.map(id => [id, arm.paths[id]]))
     }
   }
-  const order = new Map(graph.nodes.map((node, i) => [node.id, i]))
+  const order = planner.playOrder()
   const saveChoices: PlannerData['saveChoices'] = {}
   for (const point of savePoints) for (const arm of point.arms) for (const path of Object.values(arm.paths)) {
     for (const id of [...path.prior, ...path.alternatives.flat(), ...path.example ?? [], ...path.implied]) {
@@ -649,7 +652,7 @@ export function historySets(graph: PlannerGraph) {
       const clears = Object.keys(graph.clears).reduce((bits, flag) =>
         events.has(plannerClearKey(+flag)) ? bits | flagBit(+flag) : bits, 0n)
       const { enter, leave } = forward(events, (g, state) => (g.school ? state.school : state.current)[g.key] ?? null)
-      const choices: string[] = []
+      const choices: { choice: string; menu: PlannerNode; matches: (set: number) => boolean }[] = []
       const visited = new Set<string>()
       function walk(at: string, previous: State): State | undefined {
         const n = nodes.get(at)!
@@ -659,21 +662,23 @@ export function historySets(graph: PlannerGraph) {
         const key = JSON.stringify([at, state.current, String(state.clears), state.orbs])
         if (visited.has(key)) return
         visited.add(key)
-        if (n.pick) choices.push(n.pick[1])
+        // Retain the exact forward state before each option, including
+        // observations, retries and any intervening first-clear awards.
+        const matches = (set: number) => contains(set, key => key === 'orbs' ? String(state.orbs) : key.startsWith('clear:')
+          ? state.clears & flagBit(Number(key.slice(6))) ? 'yes' : null
+          : events.has(key) ? 'yes' : state.current[key] ?? state.school[key] ?? null)
         for (const e of reverse ? [...n.edges].reverse() : n.edges) {
-          if (e.unresolved || !leave(e, state, [], 'strict')) continue
-          if (contains(prefix.get(e.to) ?? 0, key => key === 'orbs' ? String(state.orbs) : key.startsWith('clear:')
-            ? state.clears & flagBit(Number(key.slice(6))) ? 'yes' : null
-            : events.has(key) ? 'yes' : state.current[key] ?? school[key] ?? null)) {
-            const result = walk(e.to, state)
-            if (result) return result
-          }
+          if (e.unresolved || !leave(e, state, [], 'strict') || !matches(prefix.get(e.to) ?? 0)) continue
+          const pick = nodes.get(e.to)!.pick
+          if (pick) choices.push({ choice: pick[1], menu: n, matches })
+          const result = walk(e.to, state)
+          if (result) return result
+          if (pick) choices.pop()
         }
-        if (n.pick) choices.pop()
       }
       const result = walk(root, initialState(countOrbs(progress), clears, {}, school))
       if (!result) throw Error('No witness at ' + menu)
-      return choices.filter(c => result.current[nodes.get(c)!.pick![0]] === c)
+      return choices.filter(({ choice }) => result.current[nodes.get(choice)!.pick![0]] === choice)
     }
     return { visible, success, possible, witness }
   }
