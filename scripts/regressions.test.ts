@@ -519,6 +519,16 @@ test('drawer, cached reading and full Markdown agree on node facts in every loca
           assert.ok(entry.title.includes(ui.ui_untrigger), id)
           for (const surface of [drawer, html, card]) assert.ok(surface.includes(ui.ui_skip_heading), id)
         }
+        for (const jump of raw.jumps) {
+          if (jump.kind !== 'retry') continue
+          const to = jump.target.nodeId
+          assert.equal(count(html, '#' + to + '"'), 1, id)
+          assert.equal(count(card, '#' + to + ')'), 1, id)
+          assert.equal(count(drawer, 'data-retry-target="' + to + '"'), 1, id)
+          for (const edge of section.edges.filter(e => e.from === id && isDrawnEdge(e))) {
+            assert.ok(drawer.includes('data-target="' + edge.to + '"'), id + ' → ' + edge.to)
+          }
+        }
         if (node.returnsToReducedMenu) {
           const destinations = [parent!.id, ...section.edges.filter(e => e.from === id).map(e => e.to)]
           const returns = groups.find(g => g.items.some(item => item.id === facts.reduced!.id))!

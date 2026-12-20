@@ -61,7 +61,7 @@ export function nodeFacts(section: Section, node: GraphNode, lang: Lang, context
       choices: choices.map(({ index, text, nodeId }) => ({ index, text, nodeId })),
     }))) : []
   const parentRetry = retryFor(node, table)
-  const jumps = node.jumps.filter(jump => jump.target.nodeId !== parentRetry?.parentId)
+  const { jumps } = node
   const returns = jumps.filter(jump => jump.kind === 'menuReturn').map(jump => jump.target)
   const parent = reducedParent(section, node)
   const reduced = parent && { id: node.id + ':reduced', parent }

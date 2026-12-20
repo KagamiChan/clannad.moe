@@ -82,8 +82,10 @@ function NodeDetailShell({ kind, children, ...props }: Props & { kind: SemanticN
   const { sectionId } = data
   const { reduced, notes, asideNotes, parentRetry, returnLabels, jumps, returns, continuations } = props.facts
   const waitingReturnLabels = steamMenusLoading && returns.length > 0
-  const visibleJumps = jumps.filter(j => !(waitingReturnLabels && j.kind === 'menuReturn'))
-  const showContinuations = !waitingReturnLabels && (reduced || parentRetry || returns.length)
+  const visibleJumps = jumps.filter(jump =>
+    !(jump.kind === 'retry' && jump.target.nodeId === parentRetry?.parentId) &&
+    !(waitingReturnLabels && jump.kind === 'menuReturn'))
+  const showContinuations = Boolean(reduced || jumps.some(jump => jump.kind !== 'transition'))
 
   return (
     <section className="grid min-w-0 gap-3 [overflow-wrap:anywhere]">
@@ -116,7 +118,7 @@ function NodeDetailShell({ kind, children, ...props }: Props & { kind: SemanticN
             const text = maskNodeTitle(target.nodeId, lookup(props, target.nodeId)?.text || '', lang, spoilerShield)
             const label = kind === 'retry' && text && text !== section ? text + ' · ' + section : text || section
             return (
-              <Button key={kind + target.nodeId}
+              <Button key={kind + target.nodeId} data-retry-target={kind === 'retry' ? target.nodeId : undefined}
                 className={(kind === 'menuReturn' ? 'replay ' : 'jump ') + action}
                 onClick={() => jumpToNode(target.sectionId, target.nodeId)}>
                 {returnLabels ? returnLabels[0] : kind === 'transition' ? m.ui_continue_to({}, locale) : m.ui_replay_from({}, locale)} · {label}
@@ -129,14 +131,14 @@ function NodeDetailShell({ kind, children, ...props }: Props & { kind: SemanticN
             </Button>
           )}
           {parentRetry && (
-            <Button className={'retry-parent ' + action}
+            <Button className={'retry-parent ' + action} data-retry-target={parentRetry.parentId}
               onClick={() => jumpToNode(sectionId, parentRetry.parentId)}>
               {parentRetry.kind === 'conditional-retry'
                 ? m.ui_conditional_retry({}, locale)
                 : m.ui_retry_menu({}, locale)} · {parentRetry.trigger}
             </Button>
           )}
-          {!!showContinuations && continuations.map(({ nodeId: to }) => (
+          {!waitingReturnLabels && showContinuations && continuations.map(({ nodeId: to }) => (
             <Button key={to} data-target={to} className={'continue ' + action} onClick={() => navigateNode(to)}>
               {returnLabels && returnLabels[1] + ' · '}{destination(props, to, true)}
             </Button>
