@@ -125,11 +125,17 @@ export function createPathPlanner(data: PlannerGraph, ranking: Ranking = 'normal
       missing.set(id, gates.filter((g): g is PersistentGate => {
         const { key, accepts } = guard(g)
         if (g.kind === 'history') {
-          if (school[key] === undefined) {
+          const inherited = g.school ? school[key] : undefined
+          if (inherited !== undefined) {
+            if (!accepts.includes(inherited)) excluded.add(id)
+            return false
+          }
+          const choices = accepts.filter(c => c !== null)
+          if (choices.length) {
             const requirements = earlier.get(id) ?? []
-            requirements.push({ question: key, choices: g.accepts.filter(c => c !== null) })
+            requirements.push({ question: key, choices })
             earlier.set(id, requirements)
-          } else if (!accepts.includes(school[key])) excluded.add(id)
+          }
           return false
         }
         return !accepts.includes(key === 'orbs' ? String(countOrbs(progress)) : keys.has(key) ? 'yes' : null)

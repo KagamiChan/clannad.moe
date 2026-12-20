@@ -347,6 +347,31 @@ test('in-route saves distinguish earlier requirements and later critical choices
   assert.ok(!called({ apr23_0930: null, apr24_0200: null, apr25_0110: null }))
 })
 
+test('browse uses imported answers only for inherited prerequisites', () => {
+  // Give a School Life destination the same question as Yoshino's inherited gate.
+  const engine = createPathPlanner({ ...data, saveRequirements: {
+    ...data.saveRequirements,
+    fujibayashi_0490: [
+      { kind: 'history', key: 'apr20_0210', accepts: ['apr20_0220'] },
+      { kind: 'history', key: 'apr18_0550', accepts: [null] },
+    ],
+  } })
+  for (const answer of [null, 'apr20_0230', 'apr20_0220']) {
+    const flags = Array(120).fill(0)
+    flags[1] = 1
+    flags[55] = Number(answer === 'apr20_0220')
+    flags[62] = Number(answer === 'apr20_0230')
+    const { schoolHistory } = describeSave(parseSaveBuffer(syntheticGlobal(flags))).import
+    assert.equal(schoolHistory?.apr20_0210, answer)
+    const points = activeSavePoints(data, () => false, id => id, JSON.stringify, String,
+      engine.requirements([], schoolHistory))
+    const prior = (menu: string, id: string) => points.get(menu)?.arms.flatMap(a => a.destinations)
+      .find(d => d.id === id)?.prior.map(reason => reason.label)
+    assert.deepEqual(prior('fujibayashi_0200', 'fujibayashi_0490'), ['apr20_0010 apr20_0220'])
+    assert.deepEqual(prior('after_story_0430', 'after_story_0970'), answer === 'apr20_0220' ? [] : undefined)
+  }
+})
+
 test('transferred School Life answers resolve or exclude the bread award', () => {
   const yoshino = (school?: RunHistory['school']) => saveHints({ school }).get('after_story_0430')!
     .arms.flatMap(a => a.destinations).find(d => d.id === 'after_story_0970')
