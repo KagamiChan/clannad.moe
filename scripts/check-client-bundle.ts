@@ -1,19 +1,23 @@
-import { readdirSync, readFileSync } from 'node:fs'
+import { readdirSync } from 'node:fs'
+import { fileURLToPath } from 'node:url'
 import ts from 'typescript'
+import { checkHistoryExports } from '../web/vite-client-plugin.ts'
 
-const assets = new URL('../web/dist/client/assets/', import.meta.url)
+const web = new URL('../web/', import.meta.url)
+const assets = new URL('dist/client/assets/', web)
 const chunks = readdirSync(assets, { recursive: true, encoding: 'utf8' }).filter(file => file.endsWith('.js'))
 if (!chunks.length) throw Error('Expected built client JavaScript chunks')
-const buildOnly = /\b(?:historyDiagram|schoolTransfers|saveDiagram|historyWrites|historySets|verifyForks|deriveSavePoints|unset)\b/
-for (const file of chunks) {
-  const source = readFileSync(new URL(file, assets), 'utf8')
-  if (!buildOnly.test(source)) continue
-  // A CSS validator also matches "unset" in a regular expression.
-  function visit(node: ts.Node) {
-    if ((ts.isIdentifier(node) || ts.isStringLiteral(node)) && buildOnly.test(node.text))
-      throw Error('Build-only symbol ' + node.text + ' in ' + file)
-    ts.forEachChild(node, visit)
-  }
-  visit(ts.createSourceFile(file, source, ts.ScriptTarget.Latest))
+
+// Also catch dependencies and exports that tree shaking removed from the bundle.
+const config = ts.readConfigFile(fileURLToPath(new URL('tsconfig.json', web)), ts.sys.readFile)
+if (config.error) throw Error(ts.flattenDiagnosticMessageText(config.error.messageText, '\n'))
+const { fileNames, options } = ts.parseJsonConfigFileContent(config.config, ts.sys, fileURLToPath(web))
+const program = ts.createProgram(fileNames, options)
+for (const name of ['history-diagram', 'generate-planner', 'guide-loader']) {
+  if (program.getSourceFile(fileURLToPath(new URL('./' + name + '.ts', import.meta.url))))
+    throw Error('Build-only dependency in web source graph: ' + name)
 }
-console.log('Checked ' + chunks.length + ' client chunks for build-only history code')
+const checker = program.getTypeChecker()
+const history = program.getSourceFile(fileURLToPath(new URL('src/history-sets.ts', web)))!
+checkHistoryExports(checker.getExportsOfModule(checker.getSymbolAtLocation(history)!).map(symbol => symbol.name))
+console.log('Verified ' + chunks.length + ' client chunks and the web history module boundary')

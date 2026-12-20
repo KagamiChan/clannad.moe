@@ -15,7 +15,7 @@ import { cardKinds, classifyDetailNode, showChoiceDestination, visualKind } from
 import { formulaBranches, formatConditionFormula } from '../web/src/condition-formula.ts'
 import { auditGeometry, crossing } from './geometry.ts'
 import { buildOptionAttribution, hasRemainingCommentBody } from '../web/src/option-events.ts'
-import { presentationServer, renderSurface } from '../web/presentation-test.ts'
+import { buildClientFixture, presentationServer, renderSurface } from '../web/presentation-test.ts'
 import { displayKinds, presentChapter, nodeFacts, sourceKind, uncardedExit } from '../web/src/presentation.ts'
 import { markdownLink, renderChapterMarkdown } from '../web/src/chapter-markdown.ts'
 import { getEndingMeta, maskedBadgeLabel, isSpoilerMaskedTitle, maskNodeTitle } from '../web/src/ending-meta.ts'
@@ -48,6 +48,17 @@ import {
   type Check,
   type RouteFields,
 } from './validate-fields.ts'
+
+test('minified client builds reject the history diagram by module identity and allow unrelated strings', async () => {
+  await buildClientFixture(`
+    import { historyMasks } from './history-sets.ts'
+    console.log(historyMasks, 'unset', 'historyDiagram')
+  `)
+  await assert.rejects(buildClientFixture(`
+    import { historyDiagram as diagram } from '../../scripts/history-diagram.ts'
+    console.log(diagram)
+  `), /Build-only module in client chunk .*scripts\/history-diagram\.ts/)
+})
 
 test('shared physical menu outcomes do not replace occurrence-specific navigation', () => {
   const shared: MenuTable = {

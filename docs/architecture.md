@@ -33,7 +33,7 @@ The dev and Storybook commands start the generator with `--watch` in a Node work
 
 ### Player path planner
 
-The checked loader resolves condition outcomes, formula clauses, save bindings and menu references before compilation. A physical menu occurrence includes its scope, additional guards, date writes and round. A binding can override the physical prompt with a localized `promptId` without changing history. Choice predicates use the question domain including absence. Only observed events introduce observation keys. Route preferences belong to `planner-ranking.ts`.
+The checked loader resolves condition outcomes, formula clauses, save bindings and menu references before compilation. A physical menu occurrence includes its scope, additional guards, date writes and round. A binding can override the physical prompt with a localized `promptId` without changing history. Choice predicates use the question domain including absence. Only observed events introduce observation keys. The checked declaration in `data/planner-preferences.json` owns preferred choices, exploration targets and School Life clear order.
 
 The Guide loads the companion and planner chunk on demand when the player
 opens the Companion drawer, enables Save points, or has a persisted active
