@@ -7,8 +7,9 @@ on:
       - formal/**
       - tools/*.py
       - data/**
-      - scripts/*.ts
-      - web/src/*.ts
+      - scripts/**/*.ts
+      - web/src/**/*.ts
+      - web/vite-*.ts
       - package.json
       - web/package.json
       - pnpm-lock.yaml

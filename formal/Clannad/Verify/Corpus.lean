@@ -297,6 +297,7 @@ structure FormulaHit where
 writes separately so a prefix can be reconstructed without retaining stores. -/
 inductive ReplayEvent where
   | enter (regs : Store)
+  | input (pos : Cursor) (action : Action)
   | cards (sectionId : String) (ids : Array String) (step : Nat)
   | global (flag : Nat) (value : Int)
   | transfer (save : Bool)
@@ -408,6 +409,7 @@ def Corpus.indexTrace (db : Corpus) (p : Program) (byPC : Tags) (tape : Trace)
               i := i+n
               remaining := remaining-n
               continue
+        if a matches .choose _ | .answer _ then rows := rows.push (.input pos a)
         let cards := byPC.sites[pos]?.getD #[]
         for tag in byPC.ordered[pos]?.getD #[] do
           if tag.card.matches s a mem then
