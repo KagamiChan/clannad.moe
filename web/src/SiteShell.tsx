@@ -100,6 +100,8 @@ export function SiteFooter({ lang, variant = 'default', className }: {
         <span aria-hidden="true">·</span>
         <a href="/llms.txt">llms.txt</a>
         <span aria-hidden="true">·</span>
+        <a rel="license" href="https://creativecommons.org/licenses/by-nc-sa/4.0/">CC BY-NC-SA 4.0</a>
+        <span aria-hidden="true">·</span>
         {commitUrl ? <a href={commitUrl}>{hash}</a> : hash}
         {displayTime && (
           <>

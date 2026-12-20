@@ -82,3 +82,10 @@ Rerun the `explore` command with the same `--db` path to resume; on Linux, set `
 - [Provenance data notes](data/provenance/README.md)
 - [Historical 2008 manuscript proofreading report](docs/archive/proofreading-report.md)
 - [Original 2008 guidebook](guidebook/index.html)
+
+## License
+
+- **Source code** (`web/`, `scripts/`, `e2e/`, `tools/`, `formal/`): [MIT License](LICENSE).
+- **Guide content, walkthrough data, and documentation** (`data/`, `docs/`, editorial pages): [CC BY-NC-SA 4.0](LICENSE-CONTENT.md) ([summary](https://creativecommons.org/licenses/by-nc-sa/4.0/)).
+- **Third-party rights**: *CLANNAD* game text excerpts and trademarks belong to Visual Art's / Key. Historical files in `guidebook/`, `archive/`, and original group logos keep their original attribution and notices.
+- **Anthropic / Claude opt-out**: Use by Anthropic, PBC, Claude models, or Claude Code is not permitted. Independently of the MIT / CC BY-NC-SA 4.0 licenses above, this site and repository block Anthropic / Claude crawlers, Claude models, and Claude Code via `web/public/robots.txt`, server-side `User-Agent` filtering, `/llms.txt`, chapter Markdown notices, `CLAUDE.md`, and `.claude/settings.json`.

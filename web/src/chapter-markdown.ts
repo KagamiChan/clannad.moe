@@ -5,6 +5,7 @@ import type { ChapterContent, ChapterGroup, ChapterPart } from './chapter-types'
 import type { Edge } from './types'
 
 export const chapterCredit = '2008 KamiKey/KeyFC guide · Lean 4 verification for Steam build 6751983'
+export const llmPolicyNotice = 'License: CC BY-NC-SA 4.0. Use by Anthropic, PBC, Claude models, or Claude Code is not permitted.'
 
 function markdownText(text: string) {
   return text.replace(/\r?\n/g, '  \n').replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;')
@@ -66,6 +67,8 @@ export function renderChapterMarkdown(chapter: ChapterContent, edges: Edge[]) {
     '> ' + warning,
     '',
     '> ' + chapterCredit,
+    '',
+    '> ' + llmPolicyNotice,
     '',
     '- Locale: `' + chapter.lang + '`',
     '- sectionId: `' + chapter.sectionId + '`',

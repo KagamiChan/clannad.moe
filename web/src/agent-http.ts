@@ -1,4 +1,11 @@
 export const CONTENT_SIGNAL = 'search=yes, ai-input=yes, ai-train=yes'
+export const BLOCKED_CONTENT_SIGNAL = 'search=no, ai-input=no, ai-train=no'
+
+const BLOCKED_AGENT_RE = /\b(?:ClaudeBot|Claude-Web|Claude-User|Claude-SearchBot|anthropic-ai|ClaudeCode|Claude-Code)\b/i
+
+export function isBlockedAgent(userAgent: string | null): boolean {
+  return Boolean(userAgent && BLOCKED_AGENT_RE.test(userAgent))
+}
 
 export function prefersMarkdown(acceptHeader: string | null): boolean {
   const qualities = new Map<string, number>()
