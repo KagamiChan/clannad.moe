@@ -240,6 +240,13 @@ function rejectGuide(file: string, replacement: unknown, reason: RegExp) {
   assert.throws(() => loadGuide(path => path === file ? replacement : readGuideJson(path)), reason)
 }
 
+test('a binding prompt cannot replace the required visible physical menu prompt', () => {
+  const table = structuredClone(menuTable)
+  const binding = table.bindings.find(b => b.promptId)!
+  delete table.menus[binding.scriptMenuId].promptId
+  rejectGuide('menus.json', table, /missing promptId on visible menu/)
+})
+
 test('node indexes follow the manifest and retain displayed owners across localized references', () => {
   const ids = guide.manifest.routes.flatMap(route => route.sections.flatMap(({ sectionId }) =>
     guide.sections.get(sectionId)!.nodes.map(n => n.id)))

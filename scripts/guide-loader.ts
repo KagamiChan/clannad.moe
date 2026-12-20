@@ -54,6 +54,7 @@ function checkMenus(table: MenuTable, owners: Map<string, string>, sections: Map
     check(id === menu.scene.slice(4, -3) + ':' + menu.menuLine,
       'invalid physical menu ' + id)
     if (menu.sectionId) check(sections.has(menu.sectionId), 'unknown menu section ' + menu.sectionId)
+    check(menu.visibility === 'hidden' || menu.promptId, 'missing promptId on visible menu ' + id)
     checkChoices(id, menu)
     const variants = new Set<string>()
     for (const variant of menu.variants ?? []) {
@@ -344,6 +345,6 @@ export function loadGuide(read = readGuideJson) {
   const searchAliases = read('search-aliases.json')
   return {
     exits: Object.fromEntries(exits), saves, branches, clauses, searchAliases, catalogs, metadata,
-    achievements, manifest, sections, owners, nodeIndex, menuTable, chunkValues, buildNodeIndex,
+    achievements, manifest, sections, owners, nodeIndex, menuTable, prompts, chunkValues, buildNodeIndex,
   }
 }

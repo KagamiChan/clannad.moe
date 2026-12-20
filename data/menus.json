@@ -1405,7 +1405,8 @@
           "serial": "04016190",
           "index": 1
         }
-      ]
+      ],
+      "promptId": "menu.1009:9.prompt"
     },
     "1417:75": {
       "scene": "seen1417.ss",
@@ -1607,7 +1608,8 @@
           "serial": "04051070",
           "index": 1
         }
-      ]
+      ],
+      "promptId": "menu.1428:3033.prompt"
     },
     "1428:3219": {
       "scene": "seen1428.ss",
@@ -1685,7 +1687,8 @@
           "serial": "04070560",
           "index": 1
         }
-      ]
+      ],
+      "promptId": "menu.1502:715.prompt"
     },
     "1503:1063": {
       "scene": "seen1503.ss",
@@ -2560,7 +2563,8 @@
           "serial": "02072150",
           "index": 1
         }
-      ]
+      ],
+      "promptId": "menu.3505:826.prompt"
     },
     "3507:607": {
       "scene": "seen3507.ss",
@@ -2794,7 +2798,8 @@
           "serial": "03017900",
           "index": 1
         }
-      ]
+      ],
+      "promptId": "menu.4420:571.prompt"
     },
     "4421:1400": {
       "scene": "seen4421.ss",
@@ -6022,7 +6027,28 @@
         "apr22_0860",
         "apr22_0870"
       ],
-      "noteId": "menu.0422:914.note"
+      "noteId": "menu.0422:914.note",
+      "scope": {
+        "scene": "seen0422.ss",
+        "line": 608,
+        "taken": false
+      }
+    },
+    {
+      "scriptMenuId": "0422:914",
+      "parentId": "apr22_0850",
+      "role": "live-choice",
+      "choiceNodes": [
+        "apr22_0860",
+        "apr22_0870"
+      ],
+      "noteId": "menu.0422:914.fuko.note",
+      "scope": {
+        "scene": "seen0422.ss",
+        "line": 608,
+        "taken": true
+      },
+      "promptId": "menu.0422:914.fuko.prompt"
     },
     {
       "scriptMenuId": "1423:258",

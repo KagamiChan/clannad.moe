@@ -426,6 +426,12 @@
             "sectionId": "tomoyo",
             "nodeId": "tomoyo_0520",
             "color": "blue"
+          },
+          {
+            "kind": "node",
+            "sectionId": "public/apr-15",
+            "nodeId": "apr15_0270",
+            "color": "red"
           }
         ],
         "events": [
@@ -453,6 +459,13 @@
                 "choiceRef": {
                   "sectionId": "public/apr-15",
                   "nodeId": "apr15_0160"
+                }
+              },
+              {
+                "style": "-",
+                "choiceRef": {
+                  "sectionId": "public/apr-15",
+                  "nodeId": "apr15_0270"
                 }
               }
             ],
