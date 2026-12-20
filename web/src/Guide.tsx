@@ -77,6 +77,15 @@ declare module '@tanstack/react-router' {
 
 export const GuideChartContext = createContext<ComponentProps<typeof Chart> | null>(null)
 
+// Planner edits can change reminder details without changing any visible markers.
+function useStableMap<T extends number | boolean>(next: ReadonlyMap<string, T>) {
+  const [previous, setPrevious] = useState(next)
+  if (previous === next || (previous.size === next.size &&
+    [...next].every(([key, value]) => previous.get(key) === value))) return previous
+  setPrevious(next)
+  return next
+}
+
 export function Guide({
   children,
   chapter,
@@ -194,7 +203,14 @@ export function Guide({
     () => saveHints && nodeIndex ? companion?.domain.savePointsForGuide(new Set(value), nodeIndex, lang, spoilerShield, target ? { plan, full: !history.start } : { school: history.school }) : undefined,
     [saveHints, companion, value, nodeIndex, lang, spoilerShield, history, plan, target],
   )
-  const saveCounts = useMemo(() => activeSavePointsBySection(savePoints), [savePoints])
+  const saveCounts = useStableMap(useMemo(() => activeSavePointsBySection(savePoints), [savePoints]))
+  const saveBadges = useStableMap(useMemo(() => {
+    const badges = new Map<string, boolean>()
+    if (savePoints) for (const { id } of data?.nodes ?? []) {
+      if (savePoints.has(id)) badges.set(id, true)
+    }
+    return badges
+  }, [data, savePoints]))
 
   const switchPanel = useCallback(
     (next: Panel) => {
@@ -396,7 +412,31 @@ export function Guide({
   }, [target, nodeIndex, data?.nodes, lang, spoilerShield, value])
 
   const navigation = { lang, sectionId, saveCounts, route: branch?.id, switchPanel }
-  const hasOverlay = Boolean(target && overlay && plan?.overlay)
+  const chartOverlay = overlay ? plan?.overlay : undefined
+  const hasOverlay = Boolean(target && chartOverlay)
+  const rail = useMemo(() => effectiveSidebarCollapsed
+    ? { open: railPublicOpen, onOpenChange: setRailPublicOpen } : undefined, [effectiveSidebarCollapsed, railPublicOpen])
+  const chart = useMemo<ComponentProps<typeof Chart> | null>(() => data && attribution ? {
+    data, attribution, saveBadges,
+    focus,
+    focusSeq: repeat.seq,
+    locateSeq,
+    bottomSheet,
+    mode: repeat.mode && repeat.key === locationKey ? repeat.mode : guideSelect ? 'select' : 'jump',
+    zoom,
+    onZoomChange: setZoom,
+    onSelect: node => jumpToNode(sectionId, node.id, 'select'),
+    visited: value,
+    met,
+    onJump: ref => jumpToNode(ref.sectionId, ref.nodeId),
+    badgeLabel,
+    textOf: localizedText,
+    lang,
+    overlay: chartOverlay,
+  } : null, [
+    data, attribution, saveBadges, focus, repeat, locateSeq, bottomSheet, locationKey, guideSelect, zoom,
+    setZoom, jumpToNode, sectionId, value, met, badgeLabel, localizedText, lang, chartOverlay,
+  ])
 
   return (
     <div
@@ -427,7 +467,7 @@ export function Guide({
       {!menu && (
         <RouteSidebar
           {...navigation}
-          rail={effectiveSidebarCollapsed ? { open: railPublicOpen, onOpenChange: setRailPublicOpen } : undefined}
+          rail={rail}
           onToggle={toggleSidebar}
         />
       )}
@@ -449,24 +489,7 @@ export function Guide({
           overlayTitle={hasOverlay ? activeTargetTitle : undefined}
           onShowPlan={() => openCompanion('plan')}
         />
-        <GuideChartContext.Provider value={data && attribution ? {
-          data, attribution, savePoints,
-          focus,
-          focusSeq: repeat.seq,
-          locateSeq,
-          bottomSheet,
-          mode: repeat.mode && repeat.key === locationKey ? repeat.mode : guideSelect ? 'select' : 'jump',
-          zoom,
-          onZoomChange: setZoom,
-          onSelect: node => jumpToNode(sectionId, node.id, 'select'),
-          visited: value,
-          met,
-          onJump: ref => jumpToNode(ref.sectionId, ref.nodeId),
-          badgeLabel,
-          textOf: localizedText,
-          lang,
-          overlay: overlay ? plan?.overlay : undefined,
-        } : null}>
+        <GuideChartContext.Provider value={chart}>
           {children}
         </GuideChartContext.Provider>
       </main>
