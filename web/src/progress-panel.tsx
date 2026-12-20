@@ -190,7 +190,7 @@ function SaveImportCard({ model, save, dragging, spoilerShield }: ProgressProps)
               className="mt-0.5 shrink-0"
               aria-hidden="true"
             />
-            <span>{m.ui_save_import_error({}, locale)}</span>
+            <span>{saveError === 'multipleEditions' ? m.ui_save_multiple_editions({}, locale) : m.ui_save_import_error({}, locale)}</span>
           </Alert>
         )}
         {saveReport && <SaveReportView model={model} saveReport={saveReport} />}

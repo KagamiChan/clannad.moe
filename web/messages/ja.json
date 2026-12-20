@@ -253,6 +253,7 @@
   "ui_save_import_file": "ファイル",
   "ui_save_import_kind_global": "グローバルセーブ",
   "ui_save_import_kind_slot": "スロットセーブ",
+  "ui_save_multiple_editions": "両方のバージョンのセーブデータが見つかりました。savedata または savedata_zh フォルダを直接選択してください。進行状況は変更されていません。",
   "ui_save_import_error": "読み取れるセーブがありません。セーブフォルダ、global.sav、save999.sav または対応するスロットを選択してください。",
   "ui_save_import_applied": "このセーブの進捗",
   "ui_save_import_applied_orbs": "現在の光の玉の数：{count}個。",

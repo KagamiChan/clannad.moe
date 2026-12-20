@@ -176,6 +176,35 @@ test.describe(() => {
 test.describe(() => {
   test.use({ viewport: { width: 1400, height: 1120 } })
 
+  test('a mixed parent requires an explicit edition before syncing progress', async ({ page, guide, companion, tempDir }) => {
+    const root = path.join(tempDir, 'CLANNAD')
+    const english = path.join(root, 'savedata')
+    const chinese = path.join(root, 'savedata_zh')
+    fs.mkdirSync(english, { recursive: true })
+    fs.mkdirSync(chinese)
+    fs.writeFileSync(path.join(english, 'save999.sav'), makeRealLiveGlobalSave({ 0: 3 }))
+    const fields = new Array<number>(123).fill(0)
+    fields[0] = 11
+    fs.writeFileSync(path.join(chinese, 'global.sav'), syntheticGlobal(fields))
+
+    await guide.gotoChapter('zh', 'after-story')
+    await companion.open('progress')
+    await companion.orbInput().fill('7')
+    const before = await companion.readProgress()
+    const input = page.locator('.save-import input[webkitdirectory]')
+    await input.setInputFiles(root)
+    await expect(page.locator('.save-error')).toContainText('请直接选择 savedata 或 savedata_zh 文件夹')
+    await expect(page.locator('.save-result')).toHaveCount(0)
+    await expect(companion.orbInput()).toHaveValue('7')
+    expect(await companion.readProgress()).toEqual(before)
+
+    await input.setInputFiles(english)
+    await expect(companion.orbInput()).toHaveValue('3')
+    await expect(page.locator('.save-error')).toHaveCount(0)
+    await input.setInputFiles(chinese)
+    await expect(companion.orbInput()).toHaveValue('11')
+  })
+
   test('Steam folder, native picker and file drops', async ({ page, guide, companion, tempDir }) => {
     const dir = path.join(tempDir, 'CLANNAD')
     const saves = path.join(dir, 'savedata_zh')

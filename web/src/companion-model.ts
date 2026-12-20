@@ -2,7 +2,7 @@ import type { ActiveSavePoints } from './save-points'
 import type { Lang } from './i18n'
 import type { RunHistory } from './path-planner'
 import type { buildActivePlan, TargetGroup } from './planner-domain'
-import type { LoadedSaveReport } from './save-actions'
+import type { LoadedSaveReport, SaveImportError } from './save-actions'
 import type { SaveSource } from './save-files'
 import type { CompanionTab, SaveSync } from './state'
 
@@ -10,7 +10,7 @@ export type SaveControls = {
   lastSync: SaveSync | null
   onResetProgress: () => void
   saveBusy: boolean
-  saveError: boolean
+  saveError: SaveImportError | null
   saveReport: LoadedSaveReport | null
   onImportSave: (source: SaveSource) => void | Promise<void>
 }

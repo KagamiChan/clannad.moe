@@ -255,6 +255,7 @@
   "ui_save_import_file": "File",
   "ui_save_import_kind_global": "Global save",
   "ui_save_import_kind_slot": "Slot save",
+  "ui_save_multiple_editions": "Saves found for both editions. Select the savedata or savedata_zh folder directly. Your progress has not changed.",
   "ui_save_import_error": "No readable saves found. Select a save folder, global.sav, save999.sav or a supported slot file.",
   "ui_save_import_applied": "Progress from this save",
   "ui_save_import_applied_orbs": [
