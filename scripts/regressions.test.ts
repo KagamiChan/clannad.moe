@@ -15,7 +15,7 @@ import { cardKinds, classifyDetailNode, showChoiceDestination, visualKind } from
 import { formulaBranches, formatConditionFormula } from '../web/src/condition-formula.ts'
 import { auditGeometry, crossing } from './geometry.ts'
 import { buildOptionAttribution, hasRemainingCommentBody } from '../web/src/option-events.ts'
-import { presentationServer, renderSurface } from '../web/presentation-test.ts'
+import { buildClientFixture, presentationServer, renderSurface } from '../web/presentation-test.ts'
 import { displayKinds, presentChapter, nodeFacts, sourceKind, uncardedExit } from '../web/src/presentation.ts'
 import { markdownLink, renderChapterMarkdown } from '../web/src/chapter-markdown.ts'
 import { getEndingMeta, maskedBadgeLabel, isSpoilerMaskedTitle, maskNodeTitle } from '../web/src/ending-meta.ts'
@@ -48,6 +48,17 @@ import {
   type Check,
   type RouteFields,
 } from './validate-fields.ts'
+
+test('minified client builds reject the history diagram by module identity and allow unrelated strings', async () => {
+  await buildClientFixture(`
+    import { historyMasks } from './history-sets.ts'
+    console.log(historyMasks, 'unset', 'historyDiagram')
+  `)
+  await assert.rejects(buildClientFixture(`
+    import { historyDiagram as diagram } from '../../scripts/history-diagram.ts'
+    console.log(diagram)
+  `), /Build-only module in client chunk .*scripts\/history-diagram\.ts/)
+})
 
 test('shared physical menu outcomes do not replace occurrence-specific navigation', () => {
   const shared: MenuTable = {
@@ -254,6 +265,35 @@ function searchableCopy(doc: SearchDoc): string {
 function rejectGuide(file: string, replacement: unknown, reason: RegExp) {
   assert.throws(() => loadGuide(path => path === file ? replacement : readGuideJson(path)), reason)
 }
+
+test('planner preferences require distinct live choices, targets and all School Life clears', () => {
+  const { preferred, explore, schoolOrder } = guide.preferences
+  function reject(change: Partial<typeof guide.preferences>, reason: RegExp) {
+    rejectGuide('planner-preferences.json', { ...guide.preferences, ...change }, reason)
+  }
+  rejectGuide('planner-preferences.json', { ...guide.preferences, extra: true }, /extra/)
+  for (const id of ['missing', 'apr14_0020', 'after_story_1860'])
+    reject({ preferred: [id] }, /Invalid preferred choice/)
+  reject({ preferred: [...preferred, preferred[0]] }, /Duplicate preferred/)
+  reject({ preferred: ['apr14_0030', 'apr14_0040'] }, /Conflicting preferences/)
+  for (const id of ['missing', 'apr14_0040', 'apr20_0780'])
+    reject({ explore: [id] }, /Invalid explore target/)
+  reject({ explore: [...explore, explore[0]] }, /Duplicate explore/)
+  for (const flag of [999, 7, 20, 32, 43])
+    reject({ schoolOrder: [...schoolOrder, flag] }, /Invalid school flag/)
+  reject({ schoolOrder: [...schoolOrder, schoolOrder[0]] }, /Duplicate schoolOrder/)
+  reject({ schoolOrder: schoolOrder.slice(1) }, /Missing school flags/)
+})
+
+test('event requirements and the masked RealLive ending require save bindings', () => {
+  const { events, targets } = guide.saves
+  const section = structuredClone(guide.sections.get('fuuko')!)
+  Object.assign(section.edges[0], { progressRequirement: { kind: 'event', key: 'unbound' } })
+  rejectGuide('sections/fuuko.json', section, /progressRequirement/)
+  rejectGuide('save-bindings.json', { ...guide.saves, events: events.slice(1) }, /Unbound event requirement/)
+  rejectGuide('save-bindings.json', { ...guide.saves, targets: targets.filter(t => t.id !== guide.saveEnding) },
+    /Expected one masked RealLive ending/)
+})
 
 test('a binding prompt cannot replace the required visible physical menu prompt', () => {
   const table = structuredClone(menuTable)

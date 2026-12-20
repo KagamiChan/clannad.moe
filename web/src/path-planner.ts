@@ -1,4 +1,4 @@
-import { historyWrites } from './history-sets.ts'
+import { historyMasks } from './history-sets.ts'
 import { allCounts, flagBit, forward, guard, initialState, updates, type State, type History } from './planner-transition.ts'
 import { rankChoices, type Ranking } from './planner-ranking.ts'
 import { countOrbs, MAX_ORBS, plannerClearKey } from './progress-keys.ts'
@@ -121,7 +121,7 @@ export function createPathPlanner(data: PlannerGraph, ranking: Ranking = 'normal
     return [...(edge.gates ?? []), ...(nodes.get(edge.to)?.gates ?? [])]
       .filter((gate): gate is HistoryGate => gate.kind === 'history')
   }
-  const { canHaveHistory } = historyWrites(data)
+  const { canHaveHistory } = historyMasks(data)
   // An observation dominating the resume card is already known. A merge
   // reachable without that observation still needs the player's history.
   function dominates(root: string, key: string, start: string) {
@@ -309,7 +309,7 @@ export function createPathPlanner(data: PlannerGraph, ranking: Ranking = 'normal
       }
     }
 
-    const preferred = rankChoices(nodes, order, after, ranking)
+    const preferred = rankChoices(nodes, order, after, ranking, data.preferences?.preferred)
     const knownStart = start === data.roots.school || start === data.roots.after
     const projected = new Map([...relevant].map(([id, keys]) => [id, [...keys].map(key =>
       ({ school: key.startsWith('s:'), key: key.slice(2) }))

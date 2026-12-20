@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs'
 import { loadGuide } from '../scripts/guide-loader.ts'
 import { test, expect } from './fixtures.ts'
 import { nodeIndex } from './helpers.ts'
@@ -335,8 +336,41 @@ test('Save Hints in the plan follow the selected target and checked progress', a
 test.describe(() => {
   test.use({ viewport: { width: 390, height: 844 } })
 
-  test(`progress warnings respect the shield`, async ({ page, guide, companion }) => {
-    await guide.gotoChapter('en', 'intro')
+  test.use({ serviceWorkers: 'block' })
+
+  test('an unshielded import warning stays masked until the node index arrives', async ({ page, guide, companion }) => {
+    let release!: () => void
+    const pending = new Promise<void>(resolve => { release = resolve })
+    await page.route(/\/assets\/node-index-en-.*\.js/, async route => {
+      await pending
+      await route.continue()
+    })
+    await guide.gotoChapter('en', 'public/apr-20')
+    await guide.toggleSpoilerShield()
+    await expect(guide.shield).toHaveAttribute('aria-pressed', 'false')
+    const warning = companion.panel.locator('[data-save-warning]')
+    try {
+      await companion.open('progress')
+      await expect(warning).toContainText('Hidden Ending')
+      await expect(warning).not.toContainText(/Ushio|after_story_/)
+    } finally {
+      release()
+    }
+    await expect(warning).toContainText('Ushio Ending')
+  })
+})
+
+test.describe(() => {
+  test.use({ viewport: { width: 390, height: 844 } })
+
+  for (const [lang, hidden, title] of [
+    ['en', 'Hidden Ending', 'Ushio Ending'],
+    ['zh', 'AFTER STORY 隐藏结局', '汐 Ending'],
+    ['ja', 'AFTER STORY 隠しエンド', '汐エンド'],
+  ] as const) test(`progress warnings respect the shield in ${lang}`, async ({ page, guide, companion }) => {
+    const locale = lang === 'zh' ? 'zh-CN' : lang
+    const messages = JSON.parse(readFileSync(`web/messages/${locale}.json`, 'utf8'))
+    await guide.gotoChapter(lang, 'intro')
     const shield = guide.shield
     const panel = companion.panel
     const warning = panel.locator('[data-save-warning]')
@@ -346,12 +380,9 @@ test.describe(() => {
       await companion.open()
       await companion.tab('progress').click()
       await expect(warning).toBeVisible()
-      if (enabled) {
-        await expect(panel).not.toHaveText(/汐|Ushio|直幸|Naoyuki/, { useInnerText: true })
-        await expect(warning).toHaveText(/Hidden Ending/, { useInnerText: true })
-      } else {
-        await expect(warning).toHaveText(/Ushio/, { useInnerText: true })
-      }
+      if (enabled) await expect(panel).not.toHaveText(/汐|Ushio|直幸|Naoyuki/, { useInnerText: true })
+      expect(messages.ui_save_import_merge_note).toContain('{ushio}')
+      await expect(warning).toHaveText(messages.ui_save_import_merge_note.replace('{ushio}', enabled ? hidden : title))
       await page.keyboard.press('Escape')
       await expect(panel).toBeHidden()
     }

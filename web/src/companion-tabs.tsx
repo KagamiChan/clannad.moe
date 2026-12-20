@@ -157,7 +157,7 @@ export function CompanionTabs({
     >
       {dragging && tab === 'plan' && (
         <Alert variant="warm" className="sticky top-0 z-10">
-          {m.ui_save_import_hint({}, locale)} {saveImportNote(lang, spoilerShield)}
+          {m.ui_save_import_hint({}, locale)} {saveImportNote(model)}
         </Alert>
       )}
       {!(chosen && tab === 'plan') && (
@@ -251,7 +251,7 @@ export function CompanionTabs({
         )}
       </TabsContent>
       <TabsContent value="progress" className="progress-panel flex min-w-0 flex-col gap-4">
-        <ProgressTab model={model} save={save} dragging={dragging} spoilerShield={spoilerShield} />
+        <ProgressTab model={model} save={save} dragging={dragging} />
       </TabsContent>
     </Tabs>
   )

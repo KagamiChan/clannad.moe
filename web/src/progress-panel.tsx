@@ -14,6 +14,7 @@ import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
 import { coreValue, m, type Lang } from './i18n'
+import saveEnding from './generated/save-ending.json'
 import { maskNodeTitle } from './ending-meta'
 import { EventIcon } from './icons'
 import { linkClass, pivotClass, type CompanionModel, type SaveControls } from './companion-model'
@@ -47,13 +48,12 @@ type ProgressProps = {
   model: CompanionModel
   save: SaveControls
   dragging: boolean
-  spoilerShield: boolean
 }
 
-export function ProgressTab({ model, save, dragging, spoilerShield }: ProgressProps) {
+export function ProgressTab({ model, save, dragging }: ProgressProps) {
   return (
     <>
-      <SaveImportCard model={model} save={save} dragging={dragging} spoilerShield={spoilerShield} />
+      <SaveImportCard model={model} save={save} dragging={dragging} />
       <Separator />
       <LightOrbTracker model={model} />
       {model.domain && model.indexReady && <Milestones model={model} domain={model.domain} />}
@@ -69,12 +69,13 @@ export function ProgressTab({ model, save, dragging, spoilerShield }: ProgressPr
   )
 }
 
-export function saveImportNote(lang: Lang, spoilerShield: boolean) {
-  const ushio = maskNodeTitle('after_story_1860', coreValue(lang, 'badge.ushio.label'), lang, spoilerShield)
+export function saveImportNote({ lang, displayTitle, indexReady, spoilerShield }: CompanionModel) {
+  const { id } = saveEnding
+  const ushio = indexReady && !spoilerShield ? displayTitle(id) : maskNodeTitle(id, '', lang, true)
   return m.ui_save_import_merge_note({ ushio }, { locale: lang })
 }
 
-function SaveImportCard({ model, save, dragging, spoilerShield }: ProgressProps) {
+function SaveImportCard({ model, save, dragging }: ProgressProps) {
   const { lang } = model
   const locale = { locale: lang }
   const { lastSync, saveReport, saveBusy, saveError, onImportSave } = save
@@ -90,7 +91,7 @@ function SaveImportCard({ model, save, dragging, spoilerShield }: ProgressProps)
       </CardHeader>
       <CardContent>
         <Alert variant="warm" className="mb-2" data-save-warning>
-          {saveImportNote(lang, spoilerShield)}
+          {saveImportNote(model)}
         </Alert>
         <details className="mb-2 text-xs">
           <summary className="cursor-pointer font-semibold text-[var(--accent-sky-deep)]">

@@ -26,6 +26,7 @@ export function generateGuide(guide = loadGuide(), directory = output) {
     if (!ok) throw Error(message)
   })
   emit('planner-data', planner)
+  emit('save-ending', { id: guide.saveEnding })
   emit('skip-paths', paths)
   emit('menus', { ...menuTable, exits: guide.exits })
 

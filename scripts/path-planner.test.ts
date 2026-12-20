@@ -1,4 +1,5 @@
-import { historyDiagram } from '../web/src/history-sets.ts'
+import { createRecommendations } from '../web/src/planner-recommendations.ts'
+import { historyDiagram } from './history-diagram.ts'
 import { rankChoices } from '../web/src/planner-ranking.ts'
 import { allCounts, initialState, forward, type History } from '../web/src/planner-transition.ts'
 import { getSteamAchievement } from '../web/src/steam-achievements.ts'
@@ -24,6 +25,56 @@ const data = generatePlanner(guide)
 const planner = createPathPlanner(data)
 const unlocked = AFTER_STORY_CLEAR_FLAGS.map(plannerClearKey)
 
+
+test('editorial preferences rank feasible paths and recommendations without changing completion or forks', () => {
+  const preferred = [
+    'apr14_0040', 'apr15_0160', 'apr18_0320', 'apr20_0340', 'apr22_0620', 'apr23_1120',
+    'kotomi_0270', 'nagisa_0310', 'nagisa_0360', 'nagisa_1140', 'fujibayashi_0420',
+  ]
+  const explore = ['after_story_1860', 'fuuko_0850', 'tomoyo_0520', 'sunohara_0570']
+  const schoolOrder = [13, 31, 3, 5, 4, 6, 30, 12, 9, 2, 15, 1]
+  assert.deepEqual(data.preferences, { preferred, explore, schoolOrder })
+  const changed = generatePlanner(loadGuide(file => file === 'planner-preferences.json' ? {
+    preferred: preferred.map(id => {
+      const menu = data.nodes.find(n => n.id === id)!.pick![0]
+      return data.questions[menu].find(answer => answer !== id)!
+    }).reverse(),
+    explore: [...explore].reverse(), schoolOrder: [...schoolOrder].reverse(),
+  } : readGuideJson(file)))
+  const other = createPathPlanner(changed)
+  const normal = createRecommendations(data, planner)
+  const reversed = createRecommendations(changed, other)
+  function recommend(model: typeof normal, progress: string[]) {
+    const { mode, left, items } = model.recommendations(progress, {}, countOrbs(progress))
+    return [mode, left, ...items.map(item => item.id)]
+  }
+  assert.deepEqual(recommend(normal, []), ['school', 12, 'misae_0140', 'tomoyo_0930', 'tomoyo_0940'])
+  assert.deepEqual(recommend(reversed, []), ['school', 12, 'nagisa_2010', 'nagisa_1690', 'fuuko_1700'])
+  const full = setOrbCount(unlocked, MAX_ORBS)
+  const done = [...full, 'clear:43']
+  for (const model of [normal, reversed]) {
+    assert.deepEqual(recommend(model, setOrbCount(unlocked, MAX_ORBS - 1)),
+      ['orbs', 1, 'after_story_0560', 'after_story_0630', 'after_story_0970'])
+    assert.deepEqual(recommend(model, full), ['true', 0, 'after_story_1740'])
+  }
+  assert.deepEqual(recommend(normal, done), ['explore', 0, ...explore.slice(0, 3)])
+  assert.deepEqual(recommend(normal, [...done, 'Master']), ['explore', 0, explore[0], explore[2], explore[3]])
+  assert.deepEqual(recommend(reversed, done), ['explore', 0, ...explore.slice(1).reverse()])
+  assert.deepEqual(changed.forks, data.forks)
+  assert.deepEqual(changed.savePoints, data.savePoints)
+  assert.deepEqual(changed.targets, data.targets)
+  assert.deepEqual(changed.clears, data.clears)
+  let reranked = false
+  for (const target of data.targets) {
+    const { progress, school } = prerequisites(target.id)
+    const a = planner.plan(target.id, progress, { school })
+    const b = other.plan(target.id, progress, { school })
+    assert.equal(b.status, a.status, target.id)
+    assert.deepEqual(reversed.completionKeys(target), normal.completionKeys(target))
+    if (a.path.includes('apr14_0040') && b.path.includes('apr14_0030')) reranked = true
+  }
+  assert.ok(reranked)
+})
 
 test('rewind and save points follow play order under section node permutations', () => {
   const fixture = loadGuide()
@@ -1935,8 +1986,8 @@ test('reversing ranking preserves feasibility across all targets and starting st
       if (!order.has(parent)) order.set(parent, order.size)
     }
     const after = planner.sectionOf(id) === 'after-story'
-    const forward = rankChoices(nodes, order, after, 'normal')
-    const backward = rankChoices(nodes, order, after, 'reverse')
+    const forward = rankChoices(nodes, order, after, 'normal', data.preferences.preferred)
+    const backward = rankChoices(nodes, order, after, 'reverse', data.preferences.preferred)
     for (const node of data.nodes) {
       const a = forward.get(node.id) ?? node.edges
       const b = backward.get(node.id) ?? node.edges
@@ -2248,6 +2299,8 @@ test('planner regeneration follows the checked unlock snapshot in both orders', 
   const modified = [1, 3, 4, 5, 6, 9, 12, 13, 15, 30, 31]
   function compile(change: boolean) {
     const input = change ? loadGuide(file => {
+      if (file === 'planner-preferences.json')
+        return { ...guide.preferences, schoolOrder: guide.preferences.schoolOrder.filter(flag => flag !== 2) }
       if (file !== 'save-bindings.json') return readGuideJson(file)
       const saves = readGuideJson(file) as typeof guide.saves
       const clear = saves.clears.find(c => c.flag === 2)!

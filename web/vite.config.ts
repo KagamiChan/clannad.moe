@@ -9,6 +9,7 @@ import tailwindcss from '@tailwindcss/vite'
 import { tanstackStart } from '@tanstack/react-start/plugin/vite'
 import react from '@vitejs/plugin-react'
 import { defineConfig } from 'vite'
+import { clientBoundary } from './vite-client-plugin.ts'
 import { ibmPlexFontDisplaySwap } from './vite-font-plugin.ts'
 import { socialCards } from './vite-social-plugin.ts'
 import { guideOffline } from './vite-offline-plugin.ts'
@@ -64,6 +65,7 @@ export default defineConfig({
   },
   plugins: [
     ibmPlexFontDisplaySwap(),
+    clientBoundary(),
     guideOffline(),
     socialCards(),
     { ...mdx({ remarkPlugins: [remarkGfm, disableGfmAutolinks] }), enforce: 'pre' },

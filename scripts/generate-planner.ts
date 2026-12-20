@@ -1,4 +1,4 @@
-import { historyDiagram } from '../web/src/history-sets.ts'
+import { historyDiagram } from './history-diagram.ts'
 import { flagBit, forward, initialState, type State, type Value } from '../web/src/planner-transition.ts'
 import { createPathPlanner } from '../web/src/path-planner.ts'
 import { loadGuide } from './guide-loader.ts'
@@ -18,7 +18,7 @@ function clear(flag: number, matches = true): PersistentGate {
 export function generatePlanner(guide = loadGuide()): PlannerData {
   const { graph } = generateGraph(guide)
   const compiled = { ...graph, transfers: historySets(graph).schoolTransfers() }
-  return { ...compiled, ...deriveSavePoints(compiled) }
+  return { ...compiled, ...deriveSavePoints(compiled), preferences: guide.preferences }
 }
 
 export function generateGraph(guide = loadGuide()) {
@@ -57,11 +57,10 @@ export function generateGraph(guide = loadGuide()) {
       choices.set(choice.nodeId, [first.parentId, option])
     }
   }
-  const { clears: bindings, events } = guide.saves
+  const { clears: bindings } = guide.saves
   const unlock = bindings.flatMap(c => 'unlock' in c && c.unlock ? [clear(c.flag)] : [])
   const replayClear = bindings.find(c => c.kind === 'clear' && c.replay)!.flag
   const spend = bindings.find(c => c.kind === 'spend')!
-  const eventKeys = new Map(events.map(e => [e.target, e.key]))
   const awards = new Map(source.flatMap(section => (section.clearAwards ?? []).map(award => [award.cardId, award])))
   const clears: Record<number, string> = {}
   const earned = new Map<string, number>()
@@ -77,30 +76,12 @@ export function generateGraph(guide = loadGuide()) {
     school: source[0].nodes.find(node => node.dateRole === 'entry')!.id,
     after: source.find(section => section.sectionId === 'after-story')!.nodes.find(node => node.dateRole === 'entry')!.id,
   }
-  const targets: PlannerData['targets'] = []
+  const targets = guide.targets.map(target => ({ ...target }))
   const nodes: PlannerNode[] = []
   const links = new Map<string, string[]>()
   const retries = new Map<string, string>()
   const dayReturns = new Set<string>()
-  const endings = new Set<string>()
   for (const section of source) {
-    for (const node of section.nodes) {
-      const kind = node.endingKind
-      if (kind) {
-        targets.push({ id: node.id, kind })
-        endings.add(node.id)
-      }
-      const award = awards.get(node.id)
-      if (award && award.flag !== spend.flag) targets.push({ id: node.id, kind: 'orb', flag: award.flag })
-      const event = eventKeys.get(node.id)
-      // On an outcome card the event mark confirms completion. A condition
-      // card instead uses the requirement to select its branch.
-      if (event) {
-        targets.push({ id: node.id, kind: 'event', eventKey: event, eventMark: event })
-      } else if (award?.flag === spend.flag || node.eventMark || node.eventTarget) {
-        targets.push({ id: node.id, kind: 'event', eventMark: node.eventMark })
-      }
-    }
     for (const edge of section.edges) {
       // Variant wires describe the same menu outcomes, not automatic exits.
       if (edge.source === 'variant' && menuByParent.has(edge.from)) continue
@@ -273,7 +254,7 @@ export function generateGraph(guide = loadGuide()) {
 
   for (const section of source) {
     for (const node of section.nodes) {
-      const endsRun = endings.has(node.id) || node.terminal
+      const endsRun = node.endingKind || node.terminal
       const successors = endsRun ? [] : [...(links.get(node.id) ?? []),
         ...node.jumps.filter(jump => jump.kind === 'transition' ||
           (jump.kind === 'menuReturn' && !links.has(node.id) && !dayReturns.has(node.id))).map(jump => jump.target.nodeId)]
@@ -387,8 +368,23 @@ export function generateGraph(guide = loadGuide()) {
 
 function deriveSavePoints(graph: PlannerGraph) {
   const saveRequirements: PlannerData['saveRequirements'] = {}
-  const planner = createPathPlanner(graph)
   const nodes = new Map(graph.nodes.map(n => [n.id, n]))
+  // Use stable witnesses for candidate splits, independent of editorial ranking.
+  // Avoid committing to a route at multi-way or transferred decisions. Keep
+  // graph order for shared route introductions instead of skipping them.
+  const preferred: string[] = []
+  for (const menu of graph.nodes) {
+    if (!menu.menu) continue
+    const arms = [...new Set(menu.edges.map(e => nodes.get(e.to)!))]
+    if (!arms.every(n => n.routeEffects)) continue
+    if (arms.length > 2 || graph.transfers?.keys.includes(menu.id)) {
+      const skip = arms.find(n => !n.routeEffects!.includes('enter:'))
+      if (skip) preferred.push(skip.id)
+    } else if (arms.some(n => n.routeEffects!.split(',').filter(e => e.startsWith('enter:')).length > 1)) {
+      preferred.push(arms[0].id)
+    }
+  }
+  const planner = createPathPlanner({ ...graph, preferences: { preferred } })
   const unlocked = nodes.get(graph.roots.after)!.gates?.flatMap(g => g.kind === 'clear' ? [plannerClearKey(g.flag)] : []) ?? []
   const saveDates: Record<string, string> = {}
   // Branch subgraphs can be stored after later dates in the source array.

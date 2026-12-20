@@ -3,7 +3,7 @@ import type { PlannerEdge, PlannerNode } from './planner-types.ts'
 export type Ranking = 'normal' | 'reverse'
 
 export function rankChoices(nodes: Map<string, PlannerNode>, order: Map<string, number>,
-  after: boolean, ranking: Ranking) {
+  after: boolean, ranking: Ranking, choices: string[] = []) {
   // Prefer answers equivalent to skipping a menu in later automatic checks.
   const neutral = new Set<string>()
   for (const id of order.keys()) for (const edge of nodes.get(id)!.edges) {
@@ -38,12 +38,7 @@ export function rankChoices(nodes: Map<string, PlannerNode>, order: Map<string, 
       preferred.set(id, [...node.edges].sort((a, b) => rank(a) - rank(b)))
     }
   }
-  // Break ties between viable routes. Keep the club and Kyou decisions
-  // explicit, skip side stories and take the direct third-floor recruit.
-  for (const choice of [
-    'apr14_0040', 'apr15_0160', 'apr18_0320', 'apr20_0340', 'apr22_0620', 'apr23_1120',
-    'kotomi_0270', 'nagisa_0310', 'nagisa_0360', 'nagisa_1140', 'fujibayashi_0420',
-  ]) {
+  for (const choice of choices) {
     const menu = nodes.get(choice)?.pick?.[0]
     if (!menu || !order.has(menu)) continue
     const edges = nodes.get(menu)!.edges
