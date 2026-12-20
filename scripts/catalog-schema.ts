@@ -16,6 +16,7 @@ export const catalogSchema = z.strictObject({
   achievements: z.record(label, achievement.extend({ safeAliases: aliases.optional() })),
   hiddenAchievement: achievement,
   eventAliases: z.record(label, label),
+  introCard: z.strictObject({ title: label, subtitle: label }),
   editorial: z.record(pages, z.strictObject({
     title: label, description: label, cardTitle: label.optional(), cardSubtitle: label,
   })),

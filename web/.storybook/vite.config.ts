@@ -4,9 +4,6 @@ import mdx from '@mdx-js/rollup'
 import remarkGfm from 'remark-gfm'
 import tailwindcss from '@tailwindcss/vite'
 import { defineConfig } from 'vite'
-import { guideSections } from '../vite-section-plugin.ts'
-import { guidePlannerData } from '../vite-planner-plugin.ts'
-import { guideSearchIndexes } from '../vite-search-plugin.ts'
 import { ibmPlexFontDisplaySwap } from '../vite-font-plugin.ts'
 
 const webRoot = path.dirname(path.dirname(fileURLToPath(import.meta.url)))
@@ -22,9 +19,6 @@ export default defineConfig({
   },
   plugins: [
     ibmPlexFontDisplaySwap(),
-    guideSearchIndexes(),
-    guideSections(),
-    guidePlannerData(),
     { ...mdx({ remarkPlugins: [remarkGfm] }), enforce: 'pre' },
     tailwindcss(),
   ],

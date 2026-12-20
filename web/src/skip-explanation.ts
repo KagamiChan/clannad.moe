@@ -1,8 +1,11 @@
-import paths from 'virtual:guide-skip-paths.js'
+import data from './generated/skip-paths.json'
+import type { SkipPaths } from './skip-causes'
 import { ruleDate } from './comment-template'
 import { m, type Lang } from './i18n'
 import { jumpTargetTitle } from './manifest'
 import type { CommentSelectSegment, GraphNode } from './types'
+
+const paths: Record<string, SkipPaths> = data
 
 export function skipExplanation(node: GraphNode, index: ReadonlyMap<string, { sectionId: string; text: string }>, lang: Lang) {
   const path = paths[node.id]

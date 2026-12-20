@@ -7,7 +7,7 @@ import { activeSavePoints } from './save-points'
 import { maskedBadgeLabel, maskNodeTitle } from './ending-meta'
 import { m, routeLabel, type Lang } from './i18n'
 import { createPathPlanner, type Plan, type RunHistory } from './path-planner'
-import type { PersistentGate, PlannerTarget } from './planner-types'
+import type { PersistentGate, PlannerData, PlannerTarget } from './planner-types'
 import {
   AFTER_STORY_CLEAR_FLAGS,
   countOrbs, endingFlags, FUKO_ENDINGS, replayClear, spend, tapeCounter,
@@ -16,7 +16,10 @@ import {
   toggleProgressMark,
   plannerClearKey,
 } from './save'
-import plannerData from 'virtual:guide-planner-data.js'
+
+export const plannerData = import.meta.glob<PlannerData>('./generated/planner-data.json', {
+  eager: true, import: 'default',
+})['./generated/planner-data.json']
 
 export const pathPlanner = createPathPlanner(plannerData)
 export const plannerTargets = plannerData.targets
