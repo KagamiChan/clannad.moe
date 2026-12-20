@@ -15,18 +15,18 @@ const endings = guide.saves.clears.flatMap(c => c.kind === 'clear' ? c.endings.m
 
 type Probe = { start: string; current: History; school?: History; orbs?: number; clears?: number[] }
 const domain = (id: string) => [...questions[id], null]
+// These School Life witnesses have already set the April 15 counter (G[20]).
 const joins = (start: string, trigger: string, menu: string): Probe[] =>
   domain(trigger).flatMap(answer => domain(menu).map(choice =>
-    ({ start, current: { [trigger]: answer, [menu]: choice } })))
+    ({ start, clears: [20], current: { [trigger]: answer, [menu]: choice } })))
 const unlocked = guide.saves.clears.flatMap(c => 'unlock' in c && c.unlock ? [c.flag] : [])
 const probes: Probe[] = [
   ...joins('apr15_0290', 'apr15_0140', 'apr15_0260'),
   ...joins('apr22_0630', 'apr16_0080', 'apr22_0600'),
-  { start: 'apr16_0410', current: { apr15_0020: 'apr15_0030', apr15_0050: 'apr15_0060', apr15_0140: 'apr15_0160' } },
-  { start: 'fujibayashi_0200', current: { fujibayashi_0020: 'fujibayashi_0040', fujibayashi_0110: 'fujibayashi_0120' } },
-  ...['tomoyo_0180', 'tomoyo_0190'].map(answer => ({
-    start: 'tomoyo_0330', current: { tomoyo_0170: answer, tomoyo_0300: null },
-  })),
+  { start: 'apr16_0410', clears: [20], current: { apr15_0020: 'apr15_0030', apr15_0050: 'apr15_0060', apr15_0140: 'apr15_0160' } },
+  { start: 'fujibayashi_0200', clears: [20], current: { fujibayashi_0020: 'fujibayashi_0040', fujibayashi_0110: 'fujibayashi_0120' } },
+  { start: 'tomoyo_0330', current: { tomoyo_0170: 'tomoyo_0180', tomoyo_0300: null } },
+  { start: 'tomoyo_0330', clears: [20], current: { tomoyo_0170: 'tomoyo_0190', tomoyo_0300: null } },
   { start: 'apr15_0020', current: {}, orbs: 1, clears: [1, 2, 3, 20] },
   { start: 'apr15_0020', current: {}, orbs: 2, clears: [1, 2, 3, 4, 20] },
   ...[7, 8].map(orbs => ({
@@ -38,8 +38,8 @@ const probes: Probe[] = [
 // Ask only about reaching the join, independently of any later target.
 const targets = [...new Set(probes.map(p => p.start))].map(id => ({ id, kind: 'event' as const }))
 const planner = createPathPlanner({ ...graph, targets })
-const resumes = probes.map(({ start, current, school = {}, orbs, clears }) => {
-  const progress = setOrbCount((clears ?? []).map(plannerClearKey), orbs ?? 0)
+const resumes = probes.map(({ start, current, school = {}, orbs = 0, clears = [] }) => {
+  const progress = setOrbCount(clears.map(plannerClearKey), orbs)
   const { status } = planner.resume(start, progress, { start, current, school })
   return { start, current: Object.entries(current), school: Object.entries(school), orbs, clears,
     accepted: status === 'reachable' || status === 'conditional' }

@@ -3,6 +3,29 @@ import Clannad.Verify.Planner
 namespace Clannad.Verify
 open Planner
 
+/-- Restrict one automatic ending to the first of two reachable progress
+states. The same association must pass there and fail when the later
+checkpoint is included, even if another witness follows it. -/
+private def lateContradiction (c : Catalog) (table : Guide.Menus) (db : Corpus) (g : Export) : IO Unit := do
+  let pos ← IO.ofExcept (atLine Generated.program 6803 48)
+  let points := db.pool[pos]?.getD #[]
+  let cleared := fun (pt : Checkpoint) => pt.path.state.regs.read ⟨.g,34⟩ != 0
+  let some first := points.find? (!cleared ·) | throw (IO.userError "missing pre-clear checkpoint")
+  let some later := points.find? cleared | throw (IO.userError "missing post-clear checkpoint")
+  let target := "after_story_1740"
+  let sites := c.goals[target]!.map fun o =>
+    {o with scope := requireGuard o.scope (.read ⟨.g,34⟩,false)}
+  let restricted := {c with goals := c.goals.insert target sites}
+  let id := "fork/after_story_1680/after_story_1700/after_story_1860/after_story_1690/after_story_1740"
+  let check := fun visits status => do
+    let sample : Corpus := {pool := ({} : Std.HashMap Cursor (Array Checkpoint)).insert pos visits,
+                            observations := db.observations}
+    let results := Planner.compare restricted {g with hints := #[]} #[] table sample
+    unless results.any (fun f => f.id == id && f.status == status) do
+      throw (IO.userError s!"expected {status} for {id}")
+  check #[first] "PASS"
+  check #[first,later,first] "ERROR"
+
 /-- Each model mutation and regenerated compiler mutant must contradict its
 own executed witness, even if unrelated findings would also reject a run. -/
 def plannerTests (c : Catalog) (book : Array Guide.Section) (table : Guide.Menus)
@@ -12,6 +35,17 @@ def plannerTests (c : Catalog) (book : Array Guide.Section) (table : Guide.Menus
   unless failures.isEmpty do
     for f in failures do IO.println s!"{f.status} {f.id}: {f.message}"
     throw (IO.userError "planner baseline failed")
+  lateContradiction c table db g
+  -- A matching After Story history cannot witness a probe that supplies
+  -- zero orbs or no clears. Neither default is a wildcard.
+  let some after := g.resumes.find? (·.start == "after_story_0430")
+    | throw (IO.userError "missing After Story progress probe")
+  let probes := #[{after with orbs := 0}, {after with clears := #[]}]
+  let progress := Planner.compare c {g with resumes := probes, hints := #[]} #[] table
+    {observations := db.observations}
+  for probe in probes do
+    unless progress.any (fun f => f.id == resumeId probe && f.status == "EVIDENCE_GAP") do
+      throw (IO.userError s!"unexpected progress witness for {resumeId probe}")
   let reject := fun (candidate : Export) (id : String) => do
     let some f := (check candidate).find? (fun f => f.id == id && f.status == "ERROR")
       | throw (IO.userError s!"missing planner contradiction: {id}")
@@ -38,7 +72,7 @@ def plannerTests (c : Catalog) (book : Array Guide.Section) (table : Guide.Menus
         ("polarity","tomoyo_0900/tomoyo_0910"),
         ("repeat","repeat/tomoyo_0930"),
         ("scope","fork/apr22_0600/apr22_0610/kappei_0240/apr22_0620/fujibayashi_0490"),
-        ("resume","resume/tomoyo_0330/tomoyo_0170=tomoyo_0180,tomoyo_0300=-")] do
+        ("resume","resume/tomoyo_0330/tomoyo_0170=tomoyo_0180,tomoyo_0300=-/orbs/0/clears/-")] do
       let result ← IO.Process.output {cmd := "node", args := #["../scripts/planner-negative.ts",file.toString,fault]}
       unless result.exitCode == 0 do throw (IO.userError s!"{fault} regeneration failed: {result.stderr}")
       let candidate ← Planner.load file

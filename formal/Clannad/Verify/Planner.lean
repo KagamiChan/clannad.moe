@@ -65,8 +65,8 @@ structure Resume where
   start : String
   current : Array (String × Option String)
   school : Array (String × Option String)
-  orbs : Option Int
-  clears : Option (Array Nat)
+  orbs : Int
+  clears : Array Nat
   accepted : Bool
   deriving FromJson, Inhabited
 
@@ -168,8 +168,8 @@ def resumeId (r : Resume) : String :=
     String.intercalate "," ((h.qsort (·.1 < ·.1)).toList.map fun (k,v) => k ++ "=" ++ v.getD "-")
   s!"resume/{r.start}/{fields r.current}" ++
     (if r.school.isEmpty then "" else "/school/" ++ fields r.school) ++
-    (r.orbs.map fun n => s!"/orbs/{n}").getD "" ++
-    (r.clears.map fun xs => "/clears/" ++ String.intercalate "," ((xs.qsort (· < ·)).toList.map toString)).getD ""
+    s!"/orbs/{r.orbs}/clears/" ++
+    (if r.clears.isEmpty then "-" else String.intercalate "," ((r.clears.qsort (· < ·)).toList.map toString))
 
 abbrev Picks := Std.HashMap String (String × String)
 
@@ -351,7 +351,7 @@ private inductive Reached where
   deriving Inhabited
 
 private def runArm (p : Program) (pt : Checkpoint) (a : Action) (sites : Array CardSite)
-    (award : Option Guide.ClearAward) (tape : InputTape) : Reached := Id.run do
+    (award : Option Guide.ClearAward) (tape : InputTape) (fixedOnly := false) : Reached := Id.run do
   if sites.isEmpty then return .unknown
   let start := pt.path.state
   let some chosen := transition p start a | return .unknown
@@ -370,7 +370,9 @@ private def runArm (p : Program) (pt : Checkpoint) (a : Action) (sites : Array C
         s := s.afterNarrations pos n
         continue
     let some (action,next) := inputAt p tape counts pos | return .unknown
-    if action != .advance then fixed := false
+    if action != .advance then
+      if fixedOnly then return .unknown
+      fixed := false
     let some t := transition p s action | return .unknown
     if sites.any (·.matches s action mem) then
       let delta := t.regs.read ⟨.g,0⟩ - s.regs.read ⟨.g,0⟩
@@ -443,6 +445,16 @@ private def forkResults (p : Program) (idx : Tags) (c : Catalog) (g : Export) (b
         let some i := index f.choice | continue
         let some j := index f.other | continue
         if i == j || !visible f.choice i || !visible f.other j then continue
+        -- After a witness, only a deterministic exclusion can change the
+        -- verdict. Check that arm first and stop at the next player input.
+        if out[f.id]!.status == "PASS" then
+          let key := (f.other,f.target)
+          if !cache.contains key then
+            let result := runArm p pt (.choose j) (sitesFor c f.target)
+              (awards.find? (·.cardId == f.target)) {} true
+            unless result matches .excluded _ do continue
+            cache := cache.insert key result
+          unless cache[key]! matches .excluded _ do continue
         let source := if n < guidedPoints.size then "guided" else "corpus"
         let origin := s!"{m.scriptMenuId} {source} trace {pt.hit.trace} step {pt.hit.start}, orbs {s.regs.read ⟨.g,0⟩}"
         for (opt,id,k) in [(f.choice,f.goal,i),(f.other,f.target,j)] do
@@ -460,7 +472,7 @@ private def forkResults (p : Program) (idx : Tags) (c : Catalog) (g : Export) (b
         | .hit right => out := record out f.id true s!"{origin}: {left}, {right}"
         | .excluded msg => out := record out f.id false s!"{origin}: {left}, option {j} {msg}"
         | .unknown => pure ()
-      pending := pending.filter fun f => out[f.id]!.status == "EVIDENCE_GAP"
+      pending := pending.filter fun f => out[f.id]!.status != "ERROR"
       if pending.isEmpty then break
   return out
 
@@ -552,8 +564,7 @@ def compare (c : Catalog) (g : Export) (book : Array Guide.Section) (table : Gui
           for r in g.resumes do
             if r.start != id then continue
             if !r.school.all (fun (k,v) => s.school[k]? == v) ||
-                !r.orbs.all (· == s.g 0) || !r.clears.all (fun cleared =>
-                  flags.all fun flag => cleared.contains flag == (s.g flag != 0)) then continue
+                s.g 0 != r.orbs || flags.any (fun flag => r.clears.contains flag != (s.g flag != 0)) then continue
             let differences := r.current.filter fun (k,v) => s.current[k]? != v
             -- Require all other supplied facts and an executed forcing
             -- arm. A different answer alone never refutes a partial map.
