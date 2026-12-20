@@ -64,10 +64,32 @@ structure Transfers where
 structure Resume where
   start : String
   current : Array (String × Option String)
+  school : Array (String × Option String)
+  orbs : Option Int
+  clears : Option (Array Nat)
   accepted : Bool
   deriving FromJson, Inhabited
 
+structure Binding where
+  scriptMenuId : String
+  parentId : String
+  choiceNodes : Array (Option String)
+  scope : Option Guide.ScriptGuard
+  additionalScope : Option (Array Guide.ScriptGuard)
+  dateWrites : Option (Array Guide.SourceLine)
+  round : Option Guide.Round
+  deriving FromJson, Inhabited
+
+structure Alternative where
+  choice : String
+  targets : Array String
+  deriving FromJson, Inhabited
+
 structure Export where
+  hints : Array (Array String)
+  clears : RBMap String String compare
+  menus : Array Binding
+  forks : RBMap String (RBMap String (Array Alternative) compare) compare
   nodes : Array Node
   school : School
   transfers : Transfers
@@ -141,48 +163,81 @@ def transfer (g : Export) (s : Frame) (out : Results) : Results := Id.run do
   return record out "school/runs" ([s.school,decoded].all fun h => g.transfers.runs.any fun run =>
     run.all (permits {s with current := h})) "joint School Life answers at VM load"
 
-def resumeId (r : Resume) := s!"resume/{r.start}/{reprStr r.current}"
+def resumeId (r : Resume) : String :=
+  let fields := fun (h : Array (String × Option String)) =>
+    String.intercalate "," ((h.qsort (·.1 < ·.1)).toList.map fun (k,v) => k ++ "=" ++ v.getD "-")
+  s!"resume/{r.start}/{fields r.current}" ++
+    (if r.school.isEmpty then "" else "/school/" ++ fields r.school) ++
+    (r.orbs.map fun n => s!"/orbs/{n}").getD "" ++
+    (r.clears.map fun xs => "/clears/" ++ String.intercalate "," ((xs.qsort (· < ·)).toList.map toString)).getD ""
+
+abbrev Picks := Std.HashMap String (String × String)
+
+private def observe (nodes : Nodes) (picks : Picks) (s : Frame) (id : String) : Frame := Id.run do
+  let mut h := s.current
+  if let some (key,value) := picks[id]? then h := h.insert key value
+  if nodes[id]?.any (·.seen == some true) then h := h.insert id id
+  return {s with current := h}
+
+/-- Reconstruct both histories on the actual path to the award guard,
+including any earlier School Life save on a repeat title path. -/
+private def frameAt (p : Program) (idx : Tags) (nodes : Nodes) (picks : Picks)
+    (names : NameMode) (history : List Action) : Option (State × Frame) := Id.run do
+  let mut s : State := {names}
+  let mut frame : Frame := {}
+  let mut mem : Choices := {}
+  for a in history do
+    if a matches .enter _ then frame := {school := frame.school}
+    if let some pos := s.cursor then
+      for tag in idx.ordered[pos]?.getD #[] do
+        if tag.card.matches s a mem then frame := observe nodes picks frame tag.card.id
+      if a == .advance && schoolTransfer p pos true then frame := {frame with school := frame.current}
+    mem := idx.record p mem s a
+    let some t := transition p s a | return none
+    s := t
+  return some (s,{frame with regs := s.regs})
 
 /-- Repeat a witnessed run from a reachable title. Timing can change after
 a clear, so consume inputs only when the VM actually asks for them. -/
-private def revisit (p : Program) (title : State) (inputs : List Action) (gate : Cursor)
-    (fuel : Nat) : Option State := Id.run do
+private def revisit (p : Program) (title : Solver.Path) (inputs : List Action) (gate : Cursor)
+    (fuel : Nat) : Option Solver.Path := Id.run do
   let mut s := title
   let mut pending := inputs
   let mut left := fuel
   while left > 0 do
-    if s.cursor == some gate then return some s
-    if let some pos := s.cursor then
+    if s.state.cursor == some gate then return some s
+    if let some pos := s.state.cursor then
       let n := p.narrationRoom pos
       if n > 0 then
         s := s.afterNarrations pos n
         left := left-n
         continue
-    if let some next := transition p s .advance then s := next
+    if let some next := s.step p .advance then s := next
     else
       let a :: rest := pending | return none
-      let some next := transition p s a | return none
+      let some next := s.step p a | return none
       s := next
       pending := rest
     left := left-1
   return none
 
 private def repeatState (p : Program) (db : Corpus) (gate : Cursor) (flag : Nat)
-    (history : List Action) : Option State := Id.run do
+    (history : List Action) : Option Solver.Path := Id.run do
   let cleared := fun (s : State) => s.regs.read ⟨.g,flag⟩ == 1
   for pt in db.pool[gate]?.getD #[] do
-    if cleared pt.path.state then return some pt.path.state
+    if cleared pt.path.state then return some pt.path
   let mut inputs := []
   for a in history do
     if a matches .enter _ then inputs := []
     if a != .advance then inputs := a :: inputs
   for path in db.titles do
     if !cleared path.state then continue
-    if let some s := revisit p path.state inputs.reverse gate (history.length*2) then
-      if cleared s then return some s
+    if let some s := revisit p path inputs.reverse gate (history.length*2) then
+      if cleared s.state then return some s
   return none
 
-private def awardResults (p : Program) (c : Catalog) (nodes : Nodes) (ch : Guide.Section)
+private def awardResults (p : Program) (c : Catalog) (nodes : Nodes) (idx : Tags) (picks : Picks)
+    (ch : Guide.Section)
     (db : Corpus) (a : Guide.ClearAward) (out : Results) : Results := Id.run do
   let first := "award/" ++ a.cardId
   let again := "repeat/" ++ a.cardId
@@ -193,7 +248,7 @@ private def awardResults (p : Program) (c : Catalog) (nodes : Nodes) (ch : Guide
   let some hit := db.writes[w]? | return out
   let tape := db.traces[hit.trace]!
   let history := tape.slice 0 (hit.start-1)
-  let some start := replay p {names := tape.names} history | return out
+  let some (start,firstFrame) := frameAt p idx nodes picks tape.names history | return out
   let gate := Cursor.mk w.scene (w.pc-1)
   if start.cursor != some gate then return out
   let some post := replay p start (List.replicate bs[0]!.span .advance) | return out
@@ -211,21 +266,22 @@ private def awardResults (p : Program) (c : Catalog) (nodes : Nodes) (ch : Guide
       pt.predicate.any fun guard => (sceneId guard.scene).toOption == some gate.scene &&
         (p.fetch gate).any (·.line == guard.line)
   let origin := if explicit then fork.fromId else prior.fromId
-  let steps := fun (s : State) => enabled nodes {regs := s.regs} origin
-  let path := fun (s : State) => enabled nodes {regs := s.regs} prior.fromId
-  let out := record out first (path start == [a.cardId] && (!explicit || steps start == [prior.fromId]))
-    s!"first award blocked at {origin}: {steps start}"
-  let some repeated := repeatState p db gate a.flag history | return out
+  let steps := enabled nodes firstFrame origin
+  let out := record out first (enabled nodes firstFrame prior.fromId == [a.cardId] &&
+    (!explicit || steps == [prior.fromId])) s!"first award blocked at {origin}: {steps}"
+  let some path := repeatState p db gate a.flag history | return out
+  let some (repeated,frame) := frameAt p idx nodes picks path.state.names (Solver.expand path.moves) | return out
+  let enabledAgain := enabled nodes frame origin
   let some next := transition p repeated .advance | return out
   let some ⟨_,.test _ exitPC⟩ := p.fetch gate | return out
   let bypass := if explicit then
       (ch.edges.find? fun e => e.fromId == origin && e.to != prior.fromId).map (·.to)
     else some join.to
   let ok := next.cursor == some ⟨gate.scene,exitPC⟩ && delta repeated next == 0 &&
-    steps repeated == bypass.toList && (!explicit || bypass.any fun arm =>
+    enabledAgain == bypass.toList && (!explicit || bypass.any fun arm =>
       (ch.edges.find? (·.fromId == arm)).any fun edge =>
-        enabled nodes {regs := repeated.regs} arm == [edge.to])
-  return record out again ok s!"VM G[{a.flag}] bypass at {origin}, delta {delta repeated next}, enabled {steps repeated}"
+        enabled nodes frame arm == [edge.to])
+  return record out again ok s!"VM G[{a.flag}] bypass at {origin}, delta {delta repeated next}, enabled {enabledAgain}"
 
 deriving instance DecidableEq for Guide.ScriptGuard, Guide.SourceLine, Guide.Round
 
@@ -245,11 +301,176 @@ private def answers (table : Guide.Menus) : Std.HashMap String (String × String
       picks := picks.insert id (first.parentId,value)
   return picks
 
+structure Fork where
+  menu : String
+  choice : String
+  goal : String
+  other : String
+  target : String
+  deriving Inhabited
+
+def Fork.id (f : Fork) := s!"fork/{f.menu}/{f.choice}/{f.goal}/{f.other}/{f.target}"
+
+private def associations (g : Export) : Array Fork := Id.run do
+  let mut result := #[]
+  for (choice,goals) in g.forks.toList do
+    let menu := (g.menus.find? (·.choiceNodes.contains (some choice))).map (·.parentId)
+    for (goal,alts) in goals.toList do
+      for alt in alts do
+        for target in alt.targets do
+          result := result.push ⟨menu.getD "?",choice,goal,alt.choice,target⟩
+  return result
+
+/-- A tape is only a search hint. Reuse inputs by physical position, never
+the donor's registers, history, reachability or terminal state. -/
+private def suggestions (db : Corpus) (goals : Std.HashSet String) :
+    Std.HashMap String (Array InputTape) := Id.run do
+  let mut result : Std.HashMap String (Array InputTape) := {}
+  let mut seen : Std.HashSet (String × List (Cursor × Action)) := {}
+  for rows in db.observations do
+    let mut tape : InputTape := {}
+    let mut inputs := []
+    for row in rows do
+      match row with
+      | .enter _ => tape := {}; inputs := []
+      | .input pos a =>
+        tape := tape.insert pos ((tape[pos]?.getD #[]).push a)
+        inputs := (pos,a)::inputs
+      | .cards _ ids _ =>
+        for id in ids do
+          if !goals.contains id || seen.contains (id,inputs) then continue
+          seen := seen.insert (id,inputs)
+          result := result.insert id ((result[id]?.getD #[]).push tape)
+      | _ => pure ()
+  return result
+
+private inductive Reached where
+  | hit (detail : String)
+  | excluded (detail : String)
+  | unknown
+  deriving Inhabited
+
+private def runArm (p : Program) (pt : Checkpoint) (a : Action) (sites : Array CardSite)
+    (award : Option Guide.ClearAward) (tape : InputTape) : Reached := Id.run do
+  if sites.isEmpty then return .unknown
+  let start := pt.path.state
+  let some chosen := transition p start a | return .unknown
+  let mut s := chosen
+  let mut mem := recordChoice p pt.memory start a
+  let mut counts : VisitCounts := {}
+  let mut fixed := true
+  for _ in [:100000] do
+    let some pos := s.cursor | return if fixed then .excluded "returned to title without target" else .unknown
+    let room := p.narrationRoom pos
+    if room > 0 then
+      let n := sites.foldl (fun n site =>
+        let q := site.site.cursor
+        if q.scene == pos.scene && q.pc ≥ pos.pc then min n (q.pc-pos.pc) else n) room
+      if n > 0 then
+        s := s.afterNarrations pos n
+        continue
+    let some (action,next) := inputAt p tape counts pos | return .unknown
+    if action != .advance then fixed := false
+    let some t := transition p s action | return .unknown
+    if sites.any (·.matches s action mem) then
+      let delta := t.regs.read ⟨.g,0⟩ - s.regs.read ⟨.g,0⟩
+      if award.any (fun op => start.regs.read ⟨.g,op.flag⟩ != 0 ||
+          t.regs.read ⟨.g,op.flag⟩ != 1 || delta != 1) then return .unknown
+      return .hit s!"{reprStr a} → {scriptKey pos.scene (p.fetch pos).get!.line}, orb delta {delta}"
+    mem := recordChoice p mem s action
+    counts := next
+    s := t
+  return .unknown
+
+/-- Generate legal School Life prefixes from suggested choices. A hint
+cannot inject state. Only the VM determines which menus actually appear. -/
+private def guided (p : Program) (c : Catalog) (choices : Array String) : Solver.Path := Id.run do
+  let mut options : Std.HashMap Cursor (Array Observation) := {}
+  for id in choices do
+    for o in c.goals[id]?.getD #[] do
+      if o.action.isSome then options := options.insert o.cursor ((options[o.cursor]?.getD #[]).push o)
+  let some start := ({} : Solver.Path).step p (.enter 0) | return {}
+  let mut path := start
+  let mut counts : VisitCounts := {}
+  for _ in [:30000] do
+    let some pos := path.state.cursor | break
+    let n := p.narrationRoom pos
+    if n > 0 then
+      path := path.afterNarrations pos n
+      continue
+    let some (fallback,next) := inputAt p {} counts pos | break
+    let opts := (options[pos]?.getD #[]).filter fun o => o.matches path.state o.action.get!
+    let i := counts[pos]?.getD 0
+    let a := (opts[i]?.bind (·.action)).getD fallback
+    let some t := path.step p a | break
+    path := t
+    counts := next
+  return path
+
+private def forkResults (p : Program) (idx : Tags) (c : Catalog) (g : Export) (book : Array Guide.Section)
+    (table : Guide.Menus) (db : Corpus) (out : Results) : Results := Id.run do
+  let claims := associations g
+  let goals := Std.HashSet.ofList (claims.toList.flatMap fun f => [f.goal,f.target])
+  let mut extra : Corpus := {}
+  for choices in g.hints do
+    if choices.isEmpty then continue
+    if let .ok next := extra.add p idx (guided p c choices) then extra := next
+  let tapes := suggestions {db with observations := extra.observations ++ db.observations} goals
+  let awards := book.flatMap fun ch => ch.clearAwards.getD #[]
+  let mut out := out
+  for f in claims do out := expect out f.id
+  for m in table.bindings do
+    if m.role != "live-choice" then continue
+    let mut pending := claims.filter fun f => f.menu == m.parentId &&
+      [f.choice,f.other].all fun id => m.choices.any (·.nodeId == some id)
+    if pending.isEmpty then continue
+    let binding := g.menus.find? (fun b => b.parentId == m.parentId && b.scriptMenuId == m.scriptMenuId)
+    unless binding.any (fun b => b.scriptMenuId == m.scriptMenuId && b.scope == m.scope &&
+        b.additionalScope == m.additionalScope && b.dateWrites == m.dateWrites && b.round == m.round &&
+        b.choiceNodes == m.choices.map (·.nodeId)) do
+      for f in pending do out := record out f.id false s!"{m.scriptMenuId} scoped binding differs from source"
+      continue
+    let .ok pos := sceneId m.scene >>= (atLine p · m.menuLine) | continue
+    let index := fun id => (m.choices.find? (·.nodeId == some id)).map (·.index)
+    let guidedPoints := extra.pool[pos]?.getD #[]
+    let points := guidedPoints ++ (db.pool[pos]?.getD #[])
+    for pt in points, n in [:points.size] do
+      let s := pt.path.state
+      let visible := fun id i => (sitesFor c id).any (·.matches s (.choose i) pt.memory) &&
+        (transition p s (.choose i)).isSome
+      let mut cache : Std.HashMap (String × String) Reached := {}
+      for f in pending do
+        let some i := index f.choice | continue
+        let some j := index f.other | continue
+        if i == j || !visible f.choice i || !visible f.other j then continue
+        let source := if n < guidedPoints.size then "guided" else "corpus"
+        let origin := s!"{m.scriptMenuId} {source} trace {pt.hit.trace} step {pt.hit.start}, orbs {s.regs.read ⟨.g,0⟩}"
+        for (opt,id,k) in [(f.choice,f.goal,i),(f.other,f.target,j)] do
+          if !cache.contains (opt,id) then
+            let sites := sitesFor c id
+            let award := awards.find? (·.cardId == id)
+            let mut result := Reached.unknown
+            for tape in tapes[id]?.getD #[{}] do
+              result := runArm p pt (.choose k) sites award tape
+              unless result matches .unknown do break
+            cache := cache.insert (opt,id) result
+          unless cache[(opt,id)]! matches .hit _ do break
+        let .hit left := cache[(f.choice,f.goal)]! | continue
+        match cache[(f.other,f.target)]! with
+        | .hit right => out := record out f.id true s!"{origin}: {left}, {right}"
+        | .excluded msg => out := record out f.id false s!"{origin}: {left}, option {j} {msg}"
+        | .unknown => pure ()
+      pending := pending.filter fun f => out[f.id]!.status == "EVIDENCE_GAP"
+      if pending.isEmpty then break
+  return out
+
 def compare (c : Catalog) (g : Export) (book : Array Guide.Section) (table : Guide.Menus)
     (db : Corpus) : Array Finding := Id.run do
   let nodes : Nodes := Std.HashMap.ofList (g.nodes.toList.map fun n => (n.id,n))
   let mut out : Results := {}
+  let flags := g.clears.toList.filterMap fun (key,_) => key.toNat?
   let picks := answers table
+  let idx := tags Generated.program book c
   let mut forks : Std.HashMap String (Array String) := {}
   let mut boundary : Std.HashSet String := {}
   let mut shared : Std.HashSet String := {}
@@ -265,7 +486,7 @@ def compare (c : Catalog) (g : Export) (book : Array Guide.Section) (table : Gui
     for opt in m.choices do
       if let some id := opt.nodeId then shared := shared.insert id
   for ch in book do
-    for a in ch.clearAwards.getD #[] do out := awardResults Generated.program c nodes ch db a out
+    for a in ch.clearAwards.getD #[] do out := awardResults Generated.program c nodes idx picks ch db a out
     for n in ch.nodes do
       if exits.contains n.id then
         forks := forks.insert n.id ((ch.edges.filter (·.fromId == n.id)).map (·.to))
@@ -292,6 +513,7 @@ def compare (c : Catalog) (g : Export) (book : Array Guide.Section) (table : Gui
     let mut last : Std.HashMap String (String × Frame) := {}
     for row in rows do
       match row with
+      | .input .. => continue
       | .enter regs =>
         last := {}
         written := {}
@@ -329,22 +551,24 @@ def compare (c : Catalog) (g : Export) (book : Array Guide.Section) (table : Gui
           if endings.contains id then reached := reached.insert id
           for r in g.resumes do
             if r.start != id then continue
-            let #[(key,answer),(question,choice)] := r.current | continue
-            if s.current[key]? != answer then continue
-            let observed := s.current[question]?
-            -- The executed arm goes directly to the menu or directly to
-            -- the join. A different option is not a negative witness.
-            let contradiction := if observed.isSome then
-                choice.isNone && forced[question]? == some key
-              else choice.isSome && forced[id]? == some key
-            if observed == choice || contradiction then
-              out := record out (resumeId r) (r.accepted == (observed == choice))
-                s!"VM trace {trace} at join, {question}={observed}, accepted={r.accepted}"
+            if !r.school.all (fun (k,v) => s.school[k]? == v) ||
+                !r.orbs.all (· == s.g 0) || !r.clears.all (fun cleared =>
+                  flags.all fun flag => cleared.contains flag == (s.g flag != 0)) then continue
+            let differences := r.current.filter fun (k,v) => s.current[k]? != v
+            -- Require all other supplied facts and an executed forcing
+            -- arm. A different answer alone never refutes a partial map.
+            let contradiction := differences.any fun (question,choice) =>
+              let observed := s.current[question]?
+              let dst := if observed.isSome then question else id
+              observed.isSome != choice.isSome && forced[dst]?.any fun key =>
+                r.current.contains (key,s.current[key]?)
+            if differences.isEmpty || (differences.size == 1 && contradiction) then
+              out := record out (resumeId r) (r.accepted == differences.isEmpty)
+                s!"VM trace {trace} step {step}, mismatches {reprStr differences}, accepted={r.accepted}"
           let compiled := nodes[id]?.bind (·.pick)
           if compiled != picks[id]? then
             out := record out ("pick/" ++ id) false s!"VM choice {picks[id]?}, compiled {compiled}"
-          if let some (key,value) := picks[id]? then s := {s with current := s.current.insert key value}
-          if nodes[id]?.any (·.seen == some true) then s := {s with current := s.current.insert id id}
+          s := observe nodes picks s id
       -- The clear write can precede or follow its presentation card.
       for id in reached do
         let flag := endings[id]!
@@ -352,6 +576,7 @@ def compare (c : Catalog) (g : Export) (book : Array Guide.Section) (table : Gui
           let op := nodes[id]?.bind (·.award)
           out := record out ("clear/" ++ id) (op.any fun a => a.flag == flag && a.orbs == 0)
             s!"VM trace {trace} wrote G[{flag}] in the ending run"
+  out := forkResults Generated.program idx c g book table db out
   return out.toList.map Prod.snd |>.toArray.qsort (·.id < ·.id)
 
 end Clannad.Verify.Planner
