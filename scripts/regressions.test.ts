@@ -205,10 +205,12 @@ const { menuTable, buildNodeIndex } = guide
 
 const numberedEndingPattern = /(?:bad ending|game over|バッドエンド)\s+\d+$/i
 
-test('shared web modules only import raw guide data at input boundaries', () => {
+test('web modules and scripts only import guide data at input boundaries', () => {
   const root = new URL('../web/src/', import.meta.url)
   const boundaries = new Set(['manifest-data.ts', 'save.ts', 'ending-meta.ts', 'steam-achievements.ts', 'data.ts', 'i18n.ts'])
-  function check(file: string, source: string) {
+  const scripts = new URL('../scripts/', import.meta.url)
+  const wrappers = new Set([...boundaries, 'manifest.ts'].map(file => new URL(file, root).href.slice(0, -3)))
+  function check(file: string, source: string, directory = root) {
     const ast = ts.createSourceFile(file, source, ts.ScriptTarget.Latest)
     function visit(node: ts.Node) {
       const specifier = ts.isImportDeclaration(node) || ts.isExportDeclaration(node) ? node.moduleSpecifier :
@@ -217,8 +219,13 @@ test('shared web modules only import raw guide data at input boundaries', () => 
       if (specifier) {
         const path = ts.isTemplateExpression(specifier) ? specifier.head.text :
           ts.isStringLiteralLike(specifier) ? specifier.text : ''
-        if (path.startsWith('.') && new URL(path, new URL(file, root)).href.startsWith(new URL('../../data/', root).href))
-          assert.ok(boundaries.has(file), 'Raw guide import in ' + file)
+        if (path.startsWith('.')) {
+          const url = new URL(path, new URL(file, directory)).href.split(/[?#]/)[0]
+          if (url.startsWith(new URL('../../data/', root).href)) {
+            assert.ok(directory === root ? boundaries.has(file) : file === 'guide-loader.ts', 'Raw guide import in ' + file)
+          }
+          if (directory === scripts) assert.ok(!wrappers.has(url.replace(/\.[jt]s$/, '')), 'Browser boundary in ' + file)
+        }
       }
       ts.forEachChild(node, visit)
     }
@@ -227,6 +234,11 @@ test('shared web modules only import raw guide data at input boundaries', () => 
   for (const file of fs.readdirSync(root, { recursive: true, encoding: 'utf8' })) {
     if (/\.tsx?$/.test(file)) check(localeKey(file), fs.readFileSync(new URL(localeKey(file), root), 'utf8'))
   }
+  for (const file of fs.readdirSync(scripts)) {
+    if (file.endsWith('.ts') && !file.endsWith('.test.ts')) check(file, fs.readFileSync(new URL(file, scripts), 'utf8'), scripts)
+  }
+  assert.throws(() => check('build.ts', "import('../data/menus.json')", scripts), /Raw guide import/)
+  assert.throws(() => check('build.ts', "export * from '../web/src/manifest'", scripts), /Browser boundary/)
   assert.throws(() => check('option-events.ts', "import manifest from '../../data/manifest.json'"), /Raw guide import/)
 })
 
@@ -255,19 +267,24 @@ test('watchers replay startup edits and track later UI message changes', async t
   const root = fs.mkdtempSync(join(tmpdir(), 'guide-watch-'))
   t.after(() => fs.rmSync(root, { recursive: true }))
   for (const dir of ['data', 'web/messages']) fs.cpSync(dir, join(root, dir), { recursive: true })
-  const output = join(root, 'generated')
+  const output = join(root, 'web/src/generated')
+  const extra = join(root, 'data/sections/extra.json')
+  fs.writeFileSync(extra, '{}')
+  assert.throws(() => loadGuide(pathToFileURL(join(root, 'data') + '/')), /unexpected section extra.json/)
+  fs.unlinkSync(extra)
   const title = join(root, 'data/locales/en/sections/public/apr-23.json')
   const messages = join(root, 'web/messages/en.json')
   const read = (file: string) => JSON.parse(fs.readFileSync(file, 'utf8'))
   let initial = true
-  const close = watchGuide(pathToFileURL(root + '/'), (snapshot, _, compile, messageRoot) => {
+  const close = watchGuide(pathToFileURL(root + '/'), (snapshot, directory, compile, messageRoot) => {
+    assert.equal(directory, output)
     if (initial) {
       initial = false
       const chunk = read(title)
       chunk.values['node.apr23_1100.text'] = 'Startup edit'
       fs.writeFileSync(title, JSON.stringify(chunk))
     }
-    generateGuide(snapshot, output, compile, messageRoot)
+    generateGuide(snapshot, directory, compile, messageRoot)
   })
   t.after(close)
   const label = () => read(join(output, 'node-index-en.json')).apr23_1100.text
@@ -324,6 +341,7 @@ test('every structural planner input invalidates the cached planner and skip pat
     ['save-bindings', () => source.saves.targets.reverse()],
     ['steam-achievements', () => source.achievements.reverse()],
     ['planner-preferences', () => source.preferences.explore.reverse()],
+    ['skipCauses', () => { source.skipCauses.causes = Object.fromEntries(Object.entries(source.skipCauses.causes).reverse()) }],
     ['manifest', () => source.manifest.assets!.eventMarks!.reverse()],
   ] as const) {
     change()
