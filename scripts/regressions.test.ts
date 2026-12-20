@@ -247,6 +247,16 @@ test('a binding prompt cannot replace the required visible physical menu prompt'
   rejectGuide('menus.json', table, /missing promptId on visible menu/)
 })
 
+test('physical and scoped prompts require their own script coordinates', () => {
+  for (const override of [false, true]) {
+    const table = structuredClone(menuTable)
+    const binding = table.bindings.find(b => b.promptId)!
+    const target = override ? binding : table.menus[binding.scriptMenuId]
+    delete target.promptSource
+    rejectGuide('menus.json', table, /expected paired promptId and promptSource/)
+  }
+})
+
 test('node indexes follow the manifest and retain displayed owners across localized references', () => {
   const ids = guide.manifest.routes.flatMap(route => route.sections.flatMap(({ sectionId }) =>
     guide.sections.get(sectionId)!.nodes.map(n => n.id)))

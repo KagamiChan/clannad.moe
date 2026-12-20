@@ -97,7 +97,7 @@ private def checkDomains (p : Program) (graph : Graph) (c : Catalog) (book chapt
   if opts.includes .menus then
     jobs := jobs.push (← IO.asTask do
       let hidden ← IO.wait arms >>= IO.ofExcept
-      return menuFindings p menus d.db ++ menuOutcomeFindings p table d.db locale languages ++
+      return promptFindings p table d.db ++ menuFindings p menus d.db ++ menuOutcomeFindings p table d.db locale languages ++
         menuLoopFindings p book table d.db opts.sectionId.isSome ++
         hidden.filter (·.kind != "hiddenOutcome"))
   if opts.includes .jumps then
@@ -251,7 +251,7 @@ def verifyAll (opts : VerifyOptions)
   let planner ← if opts.only.isNone && opts.sectionId.isNone then some <$> Planner.load else pure none
   let report ← verifyBook sections table opts planner
   for f in report.results do
-    if f.kind == "planner" && f.status != "PASS" then IO.println s!"{f.status} {f.id}: {f.message}"
+    if (f.kind == "planner" || f.kind == "prompt") && f.status != "PASS" then IO.println s!"{f.status} {f.id}: {f.message}"
   if let some name := opts.output then writeReport name report
   let errors := report.count "ERROR"
   let warnings := report.count "WARN"

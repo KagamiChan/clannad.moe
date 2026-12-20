@@ -852,4 +852,52 @@ def menuFindings (p : Program) (menus : Array GameMenu) (corpus : Corpus) : Arra
           "mapped physical option has no legal replay in this corpus" none)
   return rows
 
+/-- A displayed anchor needs a legal choice with this exact last numbered
+message and scope, allowing only an explicitly identified trailing silence. -/
+def promptFinding (p : Program) (db : Corpus) (id : String) (menu : Observation)
+    (source : Guide.PromptSource) : Finding := Id.run do
+  let key := s!"{source.scene}:{source.line}/{source.serial}"
+  let pos := do atLine p (← sceneId source.scene) source.line
+  let .ok pos := pos | return finding "prompt" id "ERROR" s!"invalid prompt coordinate {key}" none
+  let some serial := source.serial.toNat? | return finding "prompt" id "ERROR" s!"invalid serial {key}" none
+  unless (p.fetch pos).map Instr.op == some (.nar (some serial)) do
+    return finding "prompt" id "ERROR" s!"expected numbered message at {key}" none
+  let visits := (db.promptVisits[menu.cursor]?.getD #[]).filter fun v =>
+    menu.scope.all fun (e,taken) => (e.eval v.regs != 0) == taken
+  let matchesPrompt := fun (v : PromptVisit) => match source.trailingSilence with
+    | none => v.source == pos
+    | some silence => v.previous == some pos && silence.toNat?.any fun n =>
+        (p.fetch v.source).map Instr.op == some (.nar (some n))
+  if let some v := visits.find? matchesPrompt then
+    return finding "prompt" id "PASS" s!"{key} before choice in trace {v.hit.trace}" (some v.hit.stop)
+  let seen := (visits.toList.map fun v =>
+    scriptKey v.source.scene (((p.fetch v.source).map Instr.line).getD 0)).eraseDups
+  return finding "prompt" id (if visits.isEmpty then "EVIDENCE_GAP" else "ERROR")
+    s!"no scoped replay with {key} as the last message, observed {seen}" none
+
+def promptFindings (p : Program) (table : Guide.Menus) (db : Corpus) : Array Finding := Id.run do
+  let mut rows := #[]
+  let actual := gameMenus p
+  for m in table.bindings do
+    let suffix := m.scope.map (fun g => s!"/{g.scene}:{g.line}/{g.taken}") |>.getD ""
+    let id := s!"{m.scriptMenuId}/{m.parentId}{suffix}"
+    let .ok pos := declarationCursor p m | do
+      rows := rows.push (finding "prompt" id "ERROR" "invalid menu coordinate" none)
+      continue
+    let .ok scope := menuScope p m pos | do
+      rows := rows.push (finding "prompt" id "ERROR" "invalid menu scope" none)
+      continue
+    let some src := m.promptSource | do
+      rows := rows.push (finding "prompt" id "ERROR" "missing prompt source" none)
+      continue
+    rows := rows.push (promptFinding p db id {cursor := pos, scope} src)
+    for v in m.variants.getD #[] do
+      let some src := v.promptSource | continue
+      let #[site] := actual.filter (fun a => a.cursor.scene == pos.scene && exactOptions a.choices v.choices)
+        | do
+          rows := rows.push (finding "prompt" (id ++ "/" ++ v.id) "ERROR" "expected a unique variant menu" none)
+          continue
+      rows := rows.push (promptFinding p db (id ++ "/" ++ v.id) {cursor := site.cursor, scope} src)
+  return rows
+
 end Clannad.Verify

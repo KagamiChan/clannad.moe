@@ -1,10 +1,11 @@
 #!/usr/bin/env node
-// Compare guidebook choice labels and quoted choices with the Steam build.
+// Compare guidebook prompts, choice labels and quoted choices with the Steam build.
 //
 //   node scripts/verify-steam-choice-text.ts <local Steam audit directory>
 //
-// The directory must contain the extracted English scripts (`english/`) and
-// message tables (`tables/`) for build 6751983. Columns are documented in
+// The directory must contain the extracted English scripts (`english/`),
+// Siglus sources (`siglus/output_*/`) and message tables (`tables/`) for build 6751983.
+// Extraction details are in
 // docs/steam-script-audit.md. Exits non-zero when a label, chart card, node
 // index entry, search entry or linked quotation differs from the game text,
 // or when a source comparison is missing.
@@ -20,6 +21,7 @@ type DynamicChoice = [serial: string, definitionLine: number | null]
 type DynamicSite = [menuLine: number, englishMenuLine: number, choices: DynamicChoice[]]
 
 interface EnglishSites {
+  promptLines: Record<string, [line: number, kidoku?: number]>
   literal: Record<string, ChoiceSite>
   dynamic: Record<string, DynamicSite>
 }
@@ -75,16 +77,20 @@ const readJson = <T>(file: string | URL): T =>
 const readLines = (file: string): string[] =>
   fs.readFileSync(file, 'utf8').replace(/^\uFEFF/, '').split(/\r?\n/)
 
-const { literal: englishSites, dynamic: dynamicSites } = readJson<EnglishSites>(
+const { literal: englishSites, dynamic: dynamicSites, promptLines } = readJson<EnglishSites>(
   new URL('./steam-audit/english-choice-sites.json', import.meta.url),
 )
 const englishScripts = new Map<string, string[]>()
 
-function englishLine(scene: string, number: number): string | undefined {
+function englishScript(scene: string): string[] {
   if (!englishScripts.has(scene)) {
     englishScripts.set(scene, readLines(path.join(depot, 'english', `SEEN${scene}.org`)))
   }
-  return englishScripts.get(scene)?.[number - 1]
+  return englishScripts.get(scene)!
+}
+
+function englishLine(scene: string, number: number): string | undefined {
+  return englishScript(scene)[number - 1]
 }
 
 const quoted = /'((?:\\.|[^'\\])*)'/g
@@ -150,6 +156,55 @@ const catalog = Object.fromEntries(languages.map((lang) => [
   lang,
   guide.chunkValues(lang, 'menus'),
 ])) as Record<Language, Record<string, string>>
+
+// RealLive and Siglus usually share source line numbers. Resolve the English
+// kidoku (read marker) independently of the localized wording and menu label.
+function englishPrompt(scene: string, line: number): string | undefined {
+  const [sourceLine, kidoku] = promptLines[scene + ':' + line] ?? [line]
+  const script = englishScript(scene)
+  const matches: string[] = []
+  for (const [i, marker] of script.entries()) {
+    const hit = marker.match(/^\s*\{- kidoku (\d+) line (\d+) -\}\s*$/)
+    if (!hit || Number(hit[2]) !== sourceLine || (kidoku !== undefined && Number(hit[1]) !== kidoku)) continue
+    const [text] = strings(script[i + 1])
+    if (text) matches.push(text.replace(/^\\\{(?:\\m\{.\}|[^}])*\}/, '')
+      .replaceAll('\\m{A}', 'Okazaki').replaceAll('\\m{B}', 'Tomoya').trim())
+  }
+  return matches.length === 1 ? matches[0] : undefined
+}
+
+const promptCounts = { zh: 0, ja: 0, en: 0 }
+const siglus = path.join(depot, 'siglus')
+const directories = fs.readdirSync(siglus).filter(name => name.startsWith('output_'))
+if (directories.length !== 1) throw new Error('Expected one Siglus output directory')
+const [directory] = directories
+const scripts = new Map<string, string[]>()
+const { menus: physical, bindings } = guide.menuTable
+for (const item of [...Object.values(physical), ...bindings, ...Object.values(physical).flatMap(menu => menu.variants ?? [])]) {
+  const { promptId, promptSource } = item
+  if (!promptId || !promptSource) continue
+  const { scene, line, serial, trailingSilence } = promptSource
+  if (trailingSilence) {
+    const silence = messages.get(trailingSilence)
+    if (!silence) gaps.push(promptId + ' silence ' + trailingSilence)
+    else if (![silence.zh, silence.ja].every(text => /^(?:「…+」|（…+）)$/.test(text))) {
+      differences.push(promptId + ' unexpected dialogue at ' + trailingSilence)
+    }
+  }
+  if (!scripts.has(scene)) scripts.set(scene, readLines(path.join(siglus, directory, scene)))
+  const instruction = scripts.get(scene)?.[line - 1]?.match(/@mes\((\d+),/)
+  const message = instruction?.[1] === serial ? messages.get(serial) : undefined
+  const expected = { zh: message?.zh, ja: message?.ja, en: englishPrompt(scene.slice(4, -3), line) }
+  for (const lang of languages) {
+    const id = lang + ' ' + promptId + ' ' + scene + ':' + line + '/' + serial
+    if (!expected[lang]) {
+      gaps.push(id)
+      continue
+    }
+    promptCounts[lang]++
+    if (catalog[lang][promptId] !== expected[lang]) differences.push(id)
+  }
+}
 
 for (const menu of menus) {
   const scene = menu.scene.match(/^seen(\d+)\.ss$/i)?.[1]
@@ -335,6 +390,7 @@ for (const lang of languages) {
   }
 }
 
+console.log(`Prompt anchors compared: ${JSON.stringify(promptCounts)}`)
 console.log(`Menu labels compared: ${JSON.stringify(checked)}`)
 console.log(`Shared P52 practice labels compared: ${JSON.stringify(sharedPracticeChecked)}`)
 console.log(`Choice cards compared across the chart, node index and search: ${JSON.stringify(chartChecked)}`)

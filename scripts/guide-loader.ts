@@ -43,6 +43,9 @@ type Entry = { sectionId: string; text: string }
 function checkMenus(table: MenuTable, owners: Map<string, string>, sections: Map<string, StoredSection>) {
   const { menus, bindings } = table
   const prompts = new Set<string>()
+  function checkPromptSource(id: string, item: { promptId?: string; promptSource?: unknown }) {
+    check(!!item.promptId === !!item.promptSource, 'expected paired promptId and promptSource in ' + id)
+  }
   function checkChoices(id: string, menu: { choices: { index: number }[]; promptId?: string }) {
     check(menu.choices.every((choice, i) => choice.index === i), 'non-contiguous choice.index in ' + id)
     if (menu.promptId !== undefined) {
@@ -55,11 +58,13 @@ function checkMenus(table: MenuTable, owners: Map<string, string>, sections: Map
       'invalid physical menu ' + id)
     if (menu.sectionId) check(sections.has(menu.sectionId), 'unknown menu section ' + menu.sectionId)
     check(menu.visibility === 'hidden' || menu.promptId, 'missing promptId on visible menu ' + id)
+    checkPromptSource(id, menu)
     checkChoices(id, menu)
     const variants = new Set<string>()
     for (const variant of menu.variants ?? []) {
       check(!variants.has(variant.id), 'duplicate variant in ' + id)
       variants.add(variant.id)
+      checkPromptSource(variant.id, variant)
       checkChoices(id + '.variant.' + variant.id, variant)
     }
   }
@@ -67,6 +72,7 @@ function checkMenus(table: MenuTable, owners: Map<string, string>, sections: Map
   const parents = new Map<string, string>()
   for (const binding of bindings) {
     const { scriptMenuId, parentId, choiceNodes, scope, additionalScope, dateWrites, round } = binding
+    checkPromptSource(parentId, binding)
     if (binding.promptId) prompts.add(binding.promptId)
     check(owners.has(parentId), 'missing menu parent ' + parentId)
     check(!additionalScope || scope, 'additionalScope without scope at ' + parentId)

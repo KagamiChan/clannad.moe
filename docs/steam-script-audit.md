@@ -17,6 +17,20 @@ Reference record of Steam build `6751983` provenance, bilingual menu alignment, 
 - **No game executable disassembly or copyrighted text**: Evidence comes strictly from script coordinates, register operations, message serials, and resource digests.
 - **Historical manuscript audit**: Pre-Steam proofreading records from the 2008 guidebook are archived in [archive/proofreading-report.md](archive/proofreading-report.md).
 
+## Prompt verification
+
+The first two tiers run in CI without Steam depots. The third requires local game resources.
+
+1. **Coverage and shape.** `pnpm check` requires a localized `promptId` and a `promptSource` on every visible physical menu. A binding or teammate variant that supplies its own prompt must supply both fields. The source identifies a numbered message by Siglus scene, source line and eight-digit serial.
+2. **Reachable occurrence.** After exporting the planner graph, `lake exe clannad-verify --strict-gaps` checks the source instruction against the public program and requires a legal replay witness for each binding and prompt variant. It checks the menu's guards, date writes and round at the choice. The anchor must be the last numbered message, except when the next and final message has the declared `trailingSilence` serial. This preserves substantive prompts across scene calls and consecutive menus. A witness establishes occurrence on a reachable history, not coverage of every possible history. The regression suite rejects `seen0422.ss:518` on the `seen1422` branch of `0422:914`, where the later prompt is at line 622.
+3. **Localized wording and live replay.** Run `node scripts/verify-steam-choice-text.ts <audit-directory>` with build `6751983`. It compares choice labels and each prompt declaration, including overrides and variants. Prompt comparisons preserve punctuation and internal spacing. Missing or ambiguous sources fail the audit. Separately, replay contrasting histories in the game to check the displayed cue and options. For April 22, compare leaving Fuko on April 18 with watching her longer, keeping the April 17 encounter common to both runs. Record only coordinates, serials and results.
+
+Keep these extracted files outside the repository.
+
+- `siglus/output_*/seen*.ss` contains one extraction of the Siglus scripts. The source line must reference the declared message serial.
+- `tables/text*.dbs.csv` contains the Japanese and Chinese strings in zero-based CSV fields 2 and 3 and the serial in field 4. The audit also checks that each declared Siglus silence contains only an ellipsis within quotation marks or parentheses.
+- `english/SEEN*.org` contains RealLive selections and numbered messages from `Seen.txt`. Resolve messages by the source line in the kidoku marker and the following quoted text. `scripts/steam-audit/english-choice-sites.json` records differing English source lines and disambiguating kidoku numbers under `promptLines`. Exclude speaker tags, expand default player names and remove outer padding. Choice sites use the separate disassembly line and option index mappings.
+
 ## RealLive save compatibility
 
 Steam English (depot `324161`, `Seen.txt` digest above) launches through

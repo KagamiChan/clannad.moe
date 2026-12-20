@@ -5,6 +5,20 @@ import Checks.Corpus
 namespace Clannad.Verify
 open Generated Solver Lean
 
+def promptTests (table : Guide.Menus) (db : Corpus) : IO Unit := do
+  let bindings := table.bindings.filter (·.scriptMenuId == "0422:914")
+  let pair := {table with bindings}
+  let baseline := promptFindings program pair db
+  unless baseline.size == 2 && baseline.all (·.status == "PASS") do
+    throw (IO.userError "missing April 22 prompt witnesses")
+  let wrong : Guide.PromptSource := {scene := "seen0422.ss", line := 518, serial := "00041360"}
+  let changed := bindings.map fun m =>
+    if m.scope.any (fun g => g.line == 608 && g.taken) then {m with promptSource := some wrong} else m
+  let result := promptFindings program {pair with bindings := changed} db
+  unless result.any (fun r => r.id.endsWith "/true" && r.status == "ERROR" &&
+      r.message.startsWith "no scoped replay") && result.any (·.status == "PASS") do
+    throw (IO.userError "Sunohara's earlier prompt passed on the seen1422 history")
+
 set_option compiler.extract_closed false in
 def testHidden (sections : Array Guide.Section) (table : Guide.Menus) (db : Corpus) : IO Unit := do
   let c ← IO.ofExcept (catalog program sections table)
