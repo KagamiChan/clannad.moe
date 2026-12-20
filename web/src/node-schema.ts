@@ -28,9 +28,9 @@ export function nodeSchemas(zod: typeof z) {
   const formula: z.ZodType<ConditionFormula> = z.lazy(() => z.discriminatedUnion('kind', [
     z.strictObject({ kind: z.enum(['picked', 'observed']), ref }),
     z.strictObject({ kind: z.literal('not'), expr: formula }),
-    z.strictObject({ kind: z.literal('all'), routes: z.array(id).optional(), items: z.array(formula).min(1) }),
+    z.strictObject({ kind: z.literal('all'), clauseId: id.optional(), routes: z.array(id).optional(), items: z.array(formula).min(1) }),
     z.strictObject({
-      kind: z.literal('any'), routes: z.array(id).optional(), items: z.array(formula).min(1), contextChoice: id.optional(),
+      kind: z.literal('any'), clauseId: id.optional(), routes: z.array(id).optional(), items: z.array(formula).min(1), contextChoice: id.optional(),
     }).refine(group => !group.contextChoice || group.items.some(item =>
       item.kind === 'picked' && item.ref.nodeId === group.contextChoice), 'Context choice must be a direct alternative'),
   ]))
@@ -57,25 +57,50 @@ export function nodeSchemas(zod: typeof z) {
       kind: z.enum(['retry', 'menuReturn', 'transition']), target: ref, internal: z.boolean(),
       line: int.optional(), clickLine: int.optional(),
     })),
+    targetRule: z.discriminatedUnion('kind', [
+      z.strictObject({ kind: z.literal('skills'), rounds: z.array(z.array(id.nullable()).max(4)).length(8),
+        required: z.array(id).min(1) }),
+      z.strictObject({ kind: z.literal('choices'), groups: z.array(z.array(id).min(1)).min(1),
+        clear: int.optional(), exactlyOne: z.tuple([id, id]).optional(), exclude: z.array(id).min(1).optional() }),
+    ]).optional(),
+    eventMark: id.optional(), eventTarget: z.literal(true).optional(), sideTarget: z.literal(true).optional(),
     scriptPoints: z.array(scriptPoint).optional(), scriptScopes: z.array(z.array(scope)).optional(),
   }
   const guard = { unlessChoice: z.union([ref, z.array(ref).min(1)]).optional() }
+  const ids = z.array(id).min(1)
   const condition = {
+    conditionMatch: z.discriminatedUnion('kind', [
+      z.strictObject({ kind: z.literal('inverted') }),
+      z.strictObject({ kind: z.literal('stage'), matched: id }),
+    ]).optional(),
+    stageRule: z.discriminatedUnion('kind', [
+      z.strictObject({ kind: z.literal('reuse'), condition: id }),
+      z.strictObject({ kind: z.literal('anyObserved'), nodes: ids }),
+    ]).optional(),
+    persistentGuard: z.discriminatedUnion('kind', [
+      point.extend({ kind: z.literal('flag'), flag: int, absent: z.literal(true).optional() }),
+      z.strictObject({ kind: z.literal('spend'), requires: int, spent: int }),
+      z.strictObject({ kind: z.literal('same'), condition: id }),
+    ]).optional(),
+    threshold: z.strictObject({ minimum: int, points: z.array(ids).min(1) }).optional(),
+    repeatObservation: id.optional(), requiresVisit: id.optional(), priorRun: z.literal(true).optional(),
     ...guard, conditionRef: ref.optional(), conditionFormula: formula.optional(),
     conditionBasis: z.enum(['counter', 'aggregate', 'routeState', 'sourceGuard', 'retired']).optional(),
   }
   const branch = {
     ...guard, choiceRef: ref.optional(), includesSkipped: z.literal(true).optional(), skippedOnly: z.literal(true).optional(),
   }
-  const option = { returnsToReducedMenu: z.literal(true).optional() }
-  const ending = { presentation: id.optional(), terminal: z.boolean().optional() }
+  const option = { requiresClause: id.optional(), retryAfter: ids.optional(), returnsToReducedMenu: z.literal(true).optional() }
+  const endingKind = z.enum(['good', 'true', 'bad', 'ending'])
+  const ending = { endingKind, presentation: id.optional(), terminal: z.boolean().optional() }
   const persistent = { persistentPoints: z.array(point).optional() }
   const dateRole = z.enum(['entry', 'exit', 'milestone'])
   const node = z.strictObject({
-    ...common, ...condition, ...branch, ...option, ...ending, ...persistent,
+    ...common, ...condition, ...branch, ...option, ...ending, ...persistent, endingKind: endingKind.optional(), searchRooms: ids.optional(),
     kind: z.enum(['selection', 'option', 'condition', 'quit', 'date']),
     dateRole: dateRole.optional(), progressRequirement: z.union([orbRequirement, eventRequirement]).optional(),
-  })
+  }).refine(n => (n.kind === 'quit') === !!n.endingKind && (!n.presentation || n.endingKind === 'bad'),
+    'Expected endingKind only on endings and bad for presentation evidence')
   const section = z.strictObject({
     schemaVersion: z.literal(2), sectionId: id, route: id, subtitle: z.string(), scope: scope.optional(),
     nodes: z.array(node), edges: z.array(z.strictObject({
@@ -94,7 +119,7 @@ export function nodeSchemas(zod: typeof z) {
   })
   const base = { ...common, live: z.literal(false) }
   const semantic = z.discriminatedUnion('semanticKind', [
-    z.strictObject({ ...common, semanticKind: z.literal('choice-menu'), kind: z.literal('selection'), live: z.literal(true) }),
+    z.strictObject({ ...common, searchRooms: ids.optional(), semanticKind: z.literal('choice-menu'), kind: z.literal('selection'), live: z.literal(true) }),
     z.strictObject({ ...base, ...option, semanticKind: z.literal('choice-option'), kind: z.literal('option') })
       .refine(n => !n.returnsToReducedMenu || !n.jumps.some(j => j.kind === 'menuReturn'), 'Duplicate menu return'),
     z.strictObject({
@@ -105,7 +130,7 @@ export function nodeSchemas(zod: typeof z) {
     z.strictObject({ ...base, ...branch, semanticKind: z.literal('condition-branch'), kind: z.enum(['selection', 'option']) })
       .refine(n => !n.includesSkipped || !!n.choiceRef, 'includesSkipped requires a choice reference')
       .refine(n => !n.skippedOnly || !n.choiceRef, 'skippedOnly cannot name a choice'),
-    z.strictObject({ ...base, ...ending, ...persistent, semanticKind: z.literal('ending'), kind: z.literal('quit') }),
+    z.strictObject({ ...base, ...ending, ...persistent, semanticKind: z.literal('ending'), kind: z.literal('quit') }).refine(n => !n.presentation || n.endingKind === 'bad'),
     z.strictObject({
       ...base, ...persistent, semanticKind: z.literal('event'), kind: z.enum(['date', 'selection', 'option']),
       dateRole: dateRole.optional(), progressRequirement: eventRequirement.optional(),

@@ -1228,7 +1228,8 @@
           "scene": "seen0420.ss",
           "line": 291
         }
-      ]
+      ],
+      "eventTarget": true
     },
     {
       "id": "apr20_0370",

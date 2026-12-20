@@ -114,13 +114,7 @@ const nodeCardVariants = cva(
 
 const positiveSurface = 'border-[#1b5245] [--strip:#f2c85b] bg-[linear-gradient(135deg,#256b5b_0%,#1b5245_100%)] text-[#fffef8] shadow-[0_3px_12px_rgba(27,82,69,0.24)]'
 
-function positiveEndingOf(kind: CardKind, title: string, positiveEnding?: boolean) {
-  return kind === 'quit' && (positiveEnding ?? (
-      !/\bbad\b|バッド/i.test(title) &&
-      /\b(good|true|ending)\b|グッドエンド|トゥルーエンド|エンド$|隠しエンド|隐藏结局/i.test(title)))
-}
-
-export function CardKindPill({ lang, kind, title, semanticKind, iconOnly, positiveEnding }: {
+export function CardKindPill({ lang, kind, semanticKind, iconOnly, positiveEnding }: {
   lang: Lang
   kind: CardKind
   title: string
@@ -128,7 +122,7 @@ export function CardKindPill({ lang, kind, title, semanticKind, iconOnly, positi
   iconOnly?: boolean
   positiveEnding?: boolean
 }) {
-  const positive = positiveEndingOf(kind, title, positiveEnding)
+  const positive = positiveEnding
   if (iconOnly) return <NodeKindIcon kind={kind} positiveEnding={positive} />
   return (
     <span data-semantic-kind={semanticKind} data-card-kind={kind} className={cn(kindStyles[kind], positive && positiveSurface,
@@ -342,7 +336,7 @@ export function EventBadge({ lang, mark, dark, full, compact }: {
  * view model and calls back for interaction.
  */
 export function FlowchartNodeCard({
-  slots: { title, badges, actions },
+  slots: { title, badges, actions, endingKind },
   kind,
   lang,
   positiveEnding,
@@ -363,7 +357,7 @@ export function FlowchartNodeCard({
   data,
 }: FlowchartNodeCardProps) {
   const isDarkSurface = kind === 'date' || kind === 'quit'
-  const isPositiveEnding = positiveEndingOf(kind, title, positiveEnding)
+  const isPositiveEnding = kind === 'quit' && (positiveEnding ?? endingKind !== 'bad')
   return (
     <div
       data-card-kind={kind}

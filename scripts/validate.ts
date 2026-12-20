@@ -12,8 +12,8 @@ import path from 'node:path'
 import { createHash } from 'node:crypto'
 import { CANONICAL, languages as LANGS, loadGuide, readGuideJson } from './guide-loader.ts'
 import type { Manifest, NeutralComment, NeutralNode } from '../web/src/types.ts'
-import { validateUi } from './validate-ui.ts'
-import { schemas, checkNodeSchema, checkCommentTemplates, validCommentTarget, checkConditionFormula, checkManualRequiredFields, matchesMenuTitle, checkMenuBranch, checkRouteRequiredFields, checkSectionRouteBadges } from './validate-fields.ts'
+import { validateUi, matchesMenuTitle, checkCommentTemplates } from './validate-ui.ts'
+import { schemas, validCommentTarget, checkConditionFormula, checkManualRequiredFields, checkMenuBranch, checkRouteRequiredFields, checkSectionRouteBadges } from './validate-fields.ts'
 
 interface ValidateJump {
   target?: { sectionId: string; nodeId: string }
@@ -428,7 +428,6 @@ const serials = new Set()
 const choiceNodeIds = new Set()
 const menus = boundMenus(menuTable)
 const liveMenus = new Set(menus.filter(menu => menu.role === 'live-choice').map(menu => menu.parentId))
-for (const section of sections.values()) checkNodeSchema(section, liveMenus, check)
 const parents = choiceParents(menuTable)
 const skips = schemas.skipCauses.parse(readGuideJson('skip-causes.json'))
 const planner = generatePlanner(guide)
@@ -583,9 +582,9 @@ check(manifest.steam?.choiceNodeIds === choiceNodeIds.size, 'manifest.steam.choi
     for (const edge of section.edges) {
       const parent = nodeIndex.get(edge.from)?.node
       if (parent?.kind !== 'condition' || !parent.conditionRef) continue
-      if (nodeIndex.get(parent.conditionRef.nodeId)?.node.kind !== 'selection') continue
+      if (!liveMenus.has(parent.conditionRef.nodeId)) continue
       const child = nodeIndex.get(edge.to)?.node
-      if (child) checkMenuBranch(child, values.en[child.textId], check)
+      if (child) checkMenuBranch(child, check)
     }
   }
   // Optional comment titles: omit the key only when every locale repeats the
@@ -793,7 +792,6 @@ check(manifest.steam?.choiceNodeIds === choiceNodeIds.size, 'manifest.steam.choi
   const graphChoices: Array<{ choice: MenuChoice; label: string }> = []
   for (const menu of menus) {
     if (menu.promptId !== undefined) {
-      check(menu.promptId === `menu.${menu.scriptMenuId}.prompt`, `invalid prompt id for ${menu.scriptMenuId}`)
       menuKeys.add(menu.promptId)
     }
     if (menu.noteId) menuKeys.add(menu.noteId)

@@ -1485,7 +1485,37 @@
             "disjunct": 0
           }
         }
-      ]
+      ],
+      "conditionMatch": {
+        "kind": "inverted"
+      },
+      "threshold": {
+        "minimum": 6,
+        "points": [
+          [
+            "apr15_0090",
+            "apr16_0300"
+          ],
+          [
+            "apr19_0430"
+          ],
+          [
+            "apr19_0470"
+          ],
+          [
+            "kotomi_0030"
+          ],
+          [
+            "kotomi_0270"
+          ],
+          [
+            "kotomi_0390"
+          ],
+          [
+            "kotomi_0630"
+          ]
+        ]
+      }
     },
     {
       "id": "kotomi_0660",
@@ -1905,7 +1935,8 @@
           "scene": "seen4904.ss",
           "line": 62
         }
-      ]
+      ],
+      "endingKind": "bad"
     },
     {
       "id": "kotomi_0900",
@@ -1923,7 +1954,8 @@
           "scene": "seen4904.ss",
           "line": 176
         }
-      ]
+      ],
+      "endingKind": "bad"
     },
     {
       "id": "kotomi_0910",
@@ -1941,7 +1973,8 @@
           "scene": "seen4504.ss",
           "line": 711
         }
-      ]
+      ],
+      "endingKind": "bad"
     },
     {
       "id": "kotomi_0920",
@@ -1959,7 +1992,8 @@
           "scene": "seen4505.ss",
           "line": 836
         }
-      ]
+      ],
+      "endingKind": "bad"
     },
     {
       "id": "kotomi_0930",
@@ -1977,7 +2011,8 @@
           "scene": "seen4510.ss",
           "line": 268
         }
-      ]
+      ],
+      "endingKind": "bad"
     },
     {
       "id": "kotomi_0940",
@@ -1995,7 +2030,8 @@
           "scene": "seen4511.ss",
           "line": 899
         }
-      ]
+      ],
+      "endingKind": "bad"
     },
     {
       "id": "kotomi_0950",
@@ -2013,7 +2049,8 @@
           "scene": "seen4800.ss",
           "line": 377
         }
-      ]
+      ],
+      "endingKind": "good"
     }
   ],
   "edges": [

@@ -240,7 +240,7 @@ function ResultContent({ hit, lang, query, spoilerShield }: Pick<Props, 'lang' |
   return (
     <>
       <span className="flex flex-wrap items-center gap-1.5">
-        <CardKindPill lang={lang} kind={hit.kind} title={hit.text} />
+        <CardKindPill positiveEnding={!!hit.endingKind && hit.endingKind !== 'bad'} lang={lang} kind={hit.kind} title={hit.text} />
         {hit.eventMarks?.map(mark => (
           <span key={mark} role="img" aria-label={coreValue(lang, 'event.' + mark + '.label', mark)}>
             <EventIcon mark={mark} size={17} />

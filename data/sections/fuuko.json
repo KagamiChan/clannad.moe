@@ -234,7 +234,8 @@
           "scene": "seen1426.ss",
           "line": 1396
         }
-      ]
+      ],
+      "endingKind": "bad"
     },
     {
       "id": "fuuko_0150",
@@ -1924,6 +1925,57 @@
       "progressRequirement": {
         "kind": "event",
         "key": "Master"
+      },
+      "targetRule": {
+        "kind": "skills",
+        "rounds": [
+          [
+            "apr21_0320"
+          ],
+          [
+            "apr22_0770",
+            "apr22_0780"
+          ],
+          [
+            "apr23_1040",
+            "apr23_1050",
+            "apr23_1060"
+          ],
+          [
+            "apr24_0700",
+            "apr24_0710",
+            "apr24_0720",
+            "apr24_0730"
+          ],
+          [
+            "apr25_0220",
+            "apr25_0230",
+            "apr25_0240",
+            "apr25_0250"
+          ],
+          [
+            "fuuko_0200",
+            "fuuko_0210"
+          ],
+          [
+            "fuuko_0500",
+            null,
+            null,
+            "fuuko_0530"
+          ],
+          [
+            "fuuko_0680",
+            "fuuko_0690",
+            null,
+            "fuuko_0710"
+          ]
+        ],
+        "required": [
+          "apr24_0790",
+          "fuuko_0270",
+          "fuuko_0610",
+          "fuuko_0800"
+        ]
       }
     },
     {
@@ -3805,7 +3857,8 @@
             "taken": true
           }
         }
-      ]
+      ],
+      "endingKind": "true"
     },
     {
       "id": "fuuko_1710",
@@ -4752,7 +4805,8 @@
           "scene": "seen1517.ss",
           "line": 261
         }
-      ]
+      ],
+      "endingKind": "bad"
     },
     {
       "id": "fuuko_1860",
@@ -4782,7 +4836,8 @@
             }
           ]
         }
-      ]
+      ],
+      "endingKind": "good"
     },
     {
       "id": "fuuko_1870",
@@ -4812,7 +4867,8 @@
             }
           ]
         }
-      ]
+      ],
+      "endingKind": "good"
     }
   ],
   "edges": [

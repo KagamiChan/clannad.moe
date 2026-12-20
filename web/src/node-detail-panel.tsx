@@ -1,4 +1,4 @@
-import type { ActiveSavePoint } from './save-points'
+import type { ActiveSavePoint, SaveReason } from './save-points'
 import { skipExplanation } from './skip-explanation'
 import { Alert } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
@@ -53,7 +53,7 @@ function NodeDetailHeader({ data, attribution, chapterHeading, node: n, lang, sp
   return (
     <header>
       <div className="flex flex-wrap items-center gap-2">
-        <CardKindPill semanticKind={kind} kind={visualKind({ semanticKind: kind }, n)} lang={lang} title={title} />
+        <CardKindPill positiveEnding={!!n.endingKind && n.endingKind !== 'bad'} semanticKind={kind} kind={visualKind({ semanticKind: kind }, n)} lang={lang} title={title} />
         <small className="drawer-eyebrow text-xs font-medium text-[var(--ink-muted)]">
           {chapterHeading}
         </small>
@@ -269,9 +269,9 @@ function MenuList({ referenced, ...props }: Props & { referenced?: boolean }) {
     onNavigate={navigateNode} destination={(id, exit) => destination(props, id, exit)} />
 }
 
-function SavePrior({ lang, earlier, outcome }: { lang: Lang; earlier: string[]; outcome: string[] }) {
+function SavePrior({ lang, earlier, outcome }: { lang: Lang; earlier: SaveReason[]; outcome: SaveReason[] }) {
   const locale = { locale: lang }
-  const chip = (item: string) => <span key={item} className="rounded bg-amber-100 px-1.5">{item}</span>
+  const chip = (item: SaveReason) => <span key={JSON.stringify(item.alternatives)} className="rounded bg-amber-100 px-1.5">{item.label}</span>
   return (
     <>
       {earlier.length > 0 && (
@@ -318,7 +318,7 @@ function ChoiceMenuDetail(props: Props) {
           {savePoint.arms.map(arm => (
             <div key={arm.choice} className="text-xs leading-relaxed">
               <strong>{arm.label}</strong>
-              {arm.destinations.map(({ id, section, label, missing, prior, outcome }) => (
+              {arm.destinations.map(({ id, section, label, missing, prior }) => (
                 <div key={id} className="mt-1 pl-2">
                   →{' '}
                   <button className="cursor-pointer text-left text-[var(--accent-sky-deep)] underline underline-offset-2"
@@ -326,7 +326,7 @@ function ChoiceMenuDetail(props: Props) {
                   {missing.length > 0 && (
                     <span data-save-requires className="ml-1 text-amber-900">({missing.join(' · ')})</span>
                   )}
-                  <SavePrior lang={lang} earlier={prior.filter(item => !outcome.includes(item))} outcome={outcome} />
+                  <SavePrior lang={lang} earlier={prior.filter(item => !item.outcome)} outcome={prior.filter(item => item.outcome)} />
                 </div>
               ))}
             </div>

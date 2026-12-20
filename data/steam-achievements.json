@@ -24,8 +24,7 @@
     "flag": 104,
     "hidden": true,
     "kind": "target",
-    "targetId": "fuuko_1700",
-    "clearFlag": 2
+    "targetId": "fuuko_1700"
   },
   {
     "id": "ACH_KOTOMI",
@@ -137,14 +136,16 @@
     "flag": 120,
     "hidden": true,
     "kind": "target",
-    "targetId": "apr20_0780"
+    "targetId": "apr20_0780",
+    "independent": true
   },
   {
     "id": "ACH_JET_SAITOU",
     "flag": 121,
     "hidden": true,
     "kind": "target",
-    "targetId": "apr22_0870"
+    "targetId": "apr22_0870",
+    "independent": true
   },
   {
     "id": "ACH_SUNOHARA_BADEND",

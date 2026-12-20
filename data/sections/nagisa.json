@@ -962,7 +962,15 @@
             "taken": true
           }
         }
-      ]
+      ],
+      "conditionMatch": {
+        "kind": "stage",
+        "matched": "nagisa_0990"
+      },
+      "stageRule": {
+        "kind": "reuse",
+        "condition": "nagisa_1420"
+      }
     },
     {
       "id": "nagisa_0990",
@@ -1256,7 +1264,15 @@
             "taken": false
           }
         }
-      ]
+      ],
+      "conditionMatch": {
+        "kind": "stage",
+        "matched": "nagisa_1120"
+      },
+      "stageRule": {
+        "kind": "reuse",
+        "condition": "nagisa_1420"
+      }
     },
     {
       "id": "nagisa_1110",
@@ -1812,7 +1828,12 @@
           "scene": "seen6429.ss",
           "line": 335
         }
-      ]
+      ],
+      "persistentGuard": {
+        "kind": "spend",
+        "requires": 2,
+        "spent": 32
+      }
     },
     {
       "id": "nagisa_1280",
@@ -1957,7 +1978,11 @@
           "scene": "seen6729.ss",
           "line": 243
         }
-      ]
+      ],
+      "persistentGuard": {
+        "kind": "same",
+        "condition": "nagisa_1270"
+      }
     },
     {
       "id": "nagisa_1330",
@@ -2017,7 +2042,8 @@
           "scene": "seen6429.ss",
           "line": 414
         }
-      ]
+      ],
+      "eventMark": "Master"
     },
     {
       "id": "nagisa_1340",
@@ -2120,7 +2146,8 @@
           "scene": "seen6729.ss",
           "line": 322
         }
-      ]
+      ],
+      "eventMark": "Master"
     },
     {
       "id": "nagisa_1361",
@@ -2455,7 +2482,21 @@
           },
           "stage": 3
         }
-      ]
+      ],
+      "conditionMatch": {
+        "kind": "stage",
+        "matched": "nagisa_1610"
+      },
+      "stageRule": {
+        "kind": "anyObserved",
+        "nodes": [
+          "nagisa_0520",
+          "nagisa_1510",
+          "nagisa_0930",
+          "nagisa_1580",
+          "nagisa_0600"
+        ]
+      }
     },
     {
       "id": "nagisa_1610",
@@ -2607,7 +2648,8 @@
       "routeBadges": [],
       "asideNoteIds": [
         "aside.lastShot"
-      ]
+      ],
+      "eventMark": "Basketball"
     },
     {
       "id": "nagisa_1640",
@@ -2671,74 +2713,6 @@
         "summaryId": "node.nagisa_1660.comment.summary",
         "cautionId": "node.nagisa_1660.comment.caution",
         "eventNoteId": "node.nagisa_1660.comment.eventNote",
-        "selectRefs": [
-          {
-            "kind": "node",
-            "sectionId": "nagisa",
-            "nodeId": "nagisa_0110",
-            "color": "blue"
-          },
-          {
-            "kind": "node",
-            "sectionId": "nagisa",
-            "nodeId": "nagisa_0120",
-            "color": "red"
-          },
-          {
-            "kind": "node",
-            "sectionId": "nagisa",
-            "nodeId": "nagisa_0180",
-            "color": "blue"
-          },
-          {
-            "kind": "node",
-            "sectionId": "nagisa",
-            "nodeId": "nagisa_0200",
-            "color": "red"
-          },
-          {
-            "kind": "node",
-            "sectionId": "nagisa",
-            "nodeId": "nagisa_1010",
-            "color": "blue"
-          },
-          {
-            "kind": "node",
-            "sectionId": "nagisa",
-            "nodeId": "nagisa_1030",
-            "color": "red"
-          },
-          {
-            "kind": "node",
-            "sectionId": "nagisa",
-            "nodeId": "nagisa_0980",
-            "color": "blue"
-          },
-          {
-            "kind": "node",
-            "sectionId": "nagisa",
-            "nodeId": "nagisa_0130",
-            "color": "red"
-          },
-          {
-            "kind": "node",
-            "sectionId": "nagisa",
-            "nodeId": "nagisa_1130",
-            "color": "blue"
-          },
-          {
-            "kind": "node",
-            "sectionId": "nagisa",
-            "nodeId": "nagisa_1150",
-            "color": "red"
-          },
-          {
-            "kind": "node",
-            "sectionId": "nagisa",
-            "nodeId": "nagisa_1670",
-            "color": "blue"
-          }
-        ],
         "events": [
           false,
           false,
@@ -2749,23 +2723,7 @@
           false,
           false
         ],
-        "optionGroups": [],
-        "rules": [
-          {
-            "kind": "case",
-            "textId": "node.nagisa_1660.comment.rule.0",
-            "date": "4/26–28"
-          },
-          {
-            "kind": "case",
-            "textId": "node.nagisa_1660.comment.rule.1"
-          },
-          {
-            "kind": "outcome",
-            "textId": "node.nagisa_1660.comment.rule.2",
-            "date": "4/29"
-          }
-        ]
+        "optionGroups": []
       },
       "scriptPoints": [
         {
@@ -2777,7 +2735,117 @@
             "taken": false
           }
         }
-      ]
+      ],
+      "conditionFormula": {
+        "kind": "any",
+        "items": [
+          {
+            "kind": "all",
+            "items": [
+              {
+                "kind": "picked",
+                "ref": {
+                  "sectionId": "public/apr-23",
+                  "nodeId": "apr23_1110"
+                }
+              },
+              {
+                "kind": "picked",
+                "ref": {
+                  "sectionId": "nagisa",
+                  "nodeId": "nagisa_0120"
+                }
+              },
+              {
+                "kind": "picked",
+                "ref": {
+                  "sectionId": "nagisa",
+                  "nodeId": "nagisa_0200"
+                }
+              },
+              {
+                "kind": "not",
+                "expr": {
+                  "kind": "picked",
+                  "ref": {
+                    "sectionId": "nagisa",
+                    "nodeId": "nagisa_1020"
+                  }
+                }
+              }
+            ]
+          },
+          {
+            "kind": "all",
+            "items": [
+              {
+                "kind": "not",
+                "expr": {
+                  "kind": "picked",
+                  "ref": {
+                    "sectionId": "nagisa",
+                    "nodeId": "nagisa_0120"
+                  }
+                }
+              },
+              {
+                "kind": "any",
+                "items": [
+                  {
+                    "kind": "observed",
+                    "ref": {
+                      "sectionId": "nagisa",
+                      "nodeId": "nagisa_0520"
+                    }
+                  },
+                  {
+                    "kind": "observed",
+                    "ref": {
+                      "sectionId": "nagisa",
+                      "nodeId": "nagisa_0600"
+                    }
+                  },
+                  {
+                    "kind": "observed",
+                    "ref": {
+                      "sectionId": "nagisa",
+                      "nodeId": "nagisa_0670"
+                    }
+                  },
+                  {
+                    "kind": "observed",
+                    "ref": {
+                      "sectionId": "nagisa",
+                      "nodeId": "nagisa_0780"
+                    }
+                  },
+                  {
+                    "kind": "observed",
+                    "ref": {
+                      "sectionId": "nagisa",
+                      "nodeId": "nagisa_0860"
+                    }
+                  },
+                  {
+                    "kind": "observed",
+                    "ref": {
+                      "sectionId": "nagisa",
+                      "nodeId": "nagisa_0930"
+                    }
+                  }
+                ]
+              },
+              {
+                "kind": "picked",
+                "ref": {
+                  "sectionId": "nagisa",
+                  "nodeId": "nagisa_1150"
+                }
+              }
+            ]
+          }
+        ]
+      }
     },
     {
       "id": "nagisa_1670",
@@ -2820,7 +2888,14 @@
           "line": 648
         }
       ],
-      "conditionBasis": "sourceGuard"
+      "conditionBasis": "sourceGuard",
+      "persistentGuard": {
+        "kind": "flag",
+        "flag": 15,
+        "scene": "seen7300.ss",
+        "line": 648,
+        "absent": true
+      }
     },
     {
       "id": "nagisa_1672",
@@ -2923,7 +2998,8 @@
             "taken": false
           }
         }
-      ]
+      ],
+      "endingKind": "bad"
     },
     {
       "id": "nagisa_1710",
@@ -2941,7 +3017,8 @@
           "scene": "seen7300.ss",
           "line": 666
         }
-      ]
+      ],
+      "endingKind": "good"
     },
     {
       "id": "nagisa_1720",
@@ -3408,7 +3485,8 @@
           "scene": "seen6511.ss",
           "line": 750
         }
-      ]
+      ],
+      "endingKind": "bad"
     },
     {
       "id": "nagisa_2000",
@@ -3426,7 +3504,8 @@
           "scene": "seen6511.ss",
           "line": 932
         }
-      ]
+      ],
+      "endingKind": "bad"
     },
     {
       "id": "nagisa_2010",
@@ -3460,7 +3539,8 @@
           "scene": "seen6514.ss",
           "line": 713
         }
-      ]
+      ],
+      "endingKind": "good"
     },
     {
       "id": "nagisa_0300",
@@ -3548,7 +3628,13 @@
             "eventNoteId": "node.nagisa_0300.comment.optionNote.1"
           }
         ]
-      }
+      },
+      "searchRooms": [
+        "nagisa_0400",
+        "nagisa_0550",
+        "nagisa_0700",
+        "nagisa_0810"
+      ]
     },
     {
       "id": "nagisa_0310",
@@ -3583,6 +3669,10 @@
       "routeBadges": [],
       "asideNoteIds": [
         "node.nagisa_0320.aside.retry"
+      ],
+      "retryAfter": [
+        "nagisa_0700",
+        "nagisa_0810"
       ]
     },
     {
@@ -3736,7 +3826,14 @@
           "scene": "seen6428.ss",
           "line": 780
         }
-      ]
+      ],
+      "conditionFormula": {
+        "kind": "observed",
+        "ref": {
+          "sectionId": "nagisa",
+          "nodeId": "nagisa_0400"
+        }
+      }
     },
     {
       "id": "nagisa_0400",
@@ -4137,20 +4234,6 @@
         "summaryId": "node.nagisa_0540.comment.summary",
         "cautionId": "node.nagisa_0540.comment.caution",
         "eventNoteId": "node.nagisa_0540.comment.eventNote",
-        "selectRefs": [
-          {
-            "kind": "node",
-            "sectionId": "nagisa",
-            "nodeId": "nagisa_0330",
-            "color": "blue"
-          },
-          {
-            "kind": "node",
-            "sectionId": "nagisa",
-            "nodeId": "nagisa_0360",
-            "color": "red"
-          }
-        ],
         "events": [
           false,
           false,
@@ -4161,13 +4244,14 @@
           false,
           false
         ],
-        "optionGroups": [],
-        "rules": [
-          {
-            "kind": "require",
-            "textId": "node.nagisa_0540.comment.rule.0"
-          }
-        ]
+        "optionGroups": []
+      },
+      "conditionFormula": {
+        "kind": "observed",
+        "ref": {
+          "sectionId": "nagisa",
+          "nodeId": "nagisa_0550"
+        }
       }
     },
     {
@@ -4499,20 +4583,6 @@
         "summaryId": "node.nagisa_0690.comment.summary",
         "cautionId": "node.nagisa_0690.comment.caution",
         "eventNoteId": "node.nagisa_0690.comment.eventNote",
-        "selectRefs": [
-          {
-            "kind": "node",
-            "sectionId": "nagisa",
-            "nodeId": "nagisa_0340",
-            "color": "blue"
-          },
-          {
-            "kind": "node",
-            "sectionId": "nagisa",
-            "nodeId": "nagisa_0370",
-            "color": "red"
-          }
-        ],
         "events": [
           false,
           false,
@@ -4523,13 +4593,14 @@
           false,
           false
         ],
-        "optionGroups": [],
-        "rules": [
-          {
-            "kind": "require",
-            "textId": "node.nagisa_0690.comment.rule.0"
-          }
-        ]
+        "optionGroups": []
+      },
+      "conditionFormula": {
+        "kind": "observed",
+        "ref": {
+          "sectionId": "nagisa",
+          "nodeId": "nagisa_0700"
+        }
       }
     },
     {
@@ -4804,20 +4875,6 @@
         "summaryId": "node.nagisa_0800.comment.summary",
         "cautionId": "node.nagisa_0800.comment.caution",
         "eventNoteId": "node.nagisa_0800.comment.eventNote",
-        "selectRefs": [
-          {
-            "kind": "node",
-            "sectionId": "nagisa",
-            "nodeId": "nagisa_0340",
-            "color": "blue"
-          },
-          {
-            "kind": "node",
-            "sectionId": "nagisa",
-            "nodeId": "nagisa_0380",
-            "color": "red"
-          }
-        ],
         "events": [
           false,
           false,
@@ -4828,13 +4885,14 @@
           false,
           false
         ],
-        "optionGroups": [],
-        "rules": [
-          {
-            "kind": "require",
-            "textId": "node.nagisa_0800.comment.rule.0"
-          }
-        ]
+        "optionGroups": []
+      },
+      "conditionFormula": {
+        "kind": "observed",
+        "ref": {
+          "sectionId": "nagisa",
+          "nodeId": "nagisa_0810"
+        }
       }
     },
     {
@@ -5229,7 +5287,57 @@
           "line": 955,
           "stage": 1
         }
-      ]
+      ],
+      "conditionFormula": {
+        "kind": "not",
+        "expr": {
+          "kind": "any",
+          "items": [
+            {
+              "kind": "observed",
+              "ref": {
+                "sectionId": "nagisa",
+                "nodeId": "nagisa_0520"
+              }
+            },
+            {
+              "kind": "observed",
+              "ref": {
+                "sectionId": "nagisa",
+                "nodeId": "nagisa_0600"
+              }
+            },
+            {
+              "kind": "observed",
+              "ref": {
+                "sectionId": "nagisa",
+                "nodeId": "nagisa_0670"
+              }
+            },
+            {
+              "kind": "observed",
+              "ref": {
+                "sectionId": "nagisa",
+                "nodeId": "nagisa_0780"
+              }
+            },
+            {
+              "kind": "observed",
+              "ref": {
+                "sectionId": "nagisa",
+                "nodeId": "nagisa_0860"
+              }
+            },
+            {
+              "kind": "observed",
+              "ref": {
+                "sectionId": "nagisa",
+                "nodeId": "nagisa_0930"
+              }
+            }
+          ]
+        }
+      }
     },
     {
       "id": "nagisa_1430",

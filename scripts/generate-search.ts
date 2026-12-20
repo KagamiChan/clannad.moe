@@ -132,7 +132,7 @@ function groupBy<T>(items: T[], key: (item: T) => string) {
   return groups
 }
 
-function distinguishResults(docs: SourcedDoc[], ancestors: Ancestors, catalog: Catalog) {
+function distinguishResults(docs: SourcedDoc[], ancestors: Ancestors, catalog: Catalog, branches: ReadonlyMap<string, boolean>) {
   const byId = new Map(docs.map(doc => [doc.nodeId, doc]))
   const groups = groupBy(docs, doc => JSON.stringify([doc.kind, doc.text, doc.date]))
 
@@ -141,7 +141,7 @@ function distinguishResults(docs: SourcedDoc[], ancestors: Ancestors, catalog: C
     if (tag) yield { id: doc.nodeId, text: tag }
     for (const layer of ancestors(doc.nodeId)) {
       const node = layer.map(id => byId.get(id)).find(node => node && node.kind !== 'date' &&
-        node.text !== doc.text && !/^(Yes|No|Met|Unmet|是|否|はい|いいえ)$/.test(node.text))
+        node.text !== doc.text && !branches.has(node.nodeId))
       if (node) yield { id: node.nodeId, text: node.text }
     }
   }
@@ -336,11 +336,11 @@ export function generateSearchIndexes(guide = loadGuide()): Record<SearchLocale,
           if (node.visibility === 'hidden') continue
           const marks = attribution.eventMarksByNode.get(node.id)
           docs.set(node.id, {
-            sectionId, nodeId: node.id, text: node.text, kind: kinds.get(node.id)!,
+            sectionId, nodeId: node.id, text: node.text, kind: kinds.get(node.id)!, endingKind: node.endingKind,
             eventMarks: marks?.length ? marks : undefined, ...dates.get(node.id),
           })
         }
-        distinguishResults(reading.flatMap(node => docs.get(node.id) ?? []), ancestors, catalog)
+        distinguishResults(reading.flatMap(node => docs.get(node.id) ?? []), ancestors, catalog, guide.branches)
       }
 
       for (const section of sections) {

@@ -27,6 +27,11 @@ Overview of the active components in `clannad-visual-guidebook`. For coding conv
 
 ### Player path planner
 
+The checked loader resolves condition outcomes, formula clauses, save bindings and menu references before compilation. A physical menu occurrence includes its scope, additional guards, date writes and round. A binding can override the physical prompt with a localized `promptId` without changing history. Choice predicates use the question domain including absence. Only observed events introduce observation keys. Route preferences belong to `planner-ranking.ts`.
+
+Save Point reasons retain alternatives of conjunctions of question and answer IDs. When one example is needed, choose the shortest compatible conjunction, breaking ties by canonical IDs. Determine outcome membership and deduplicate before rendering localized labels. Two identical labels can refer to distinct histories.
+
+
 The Guide loads the companion and planner chunk on demand when the player
 opens the Companion drawer, enables Save points, or has a persisted active
 target. The Vite plugin derives the graph from the canonical sections and

@@ -361,7 +361,8 @@
       },
       "routeBadges": [],
       "asideNoteIds": [],
-      "presentation": "bg010-kappei"
+      "presentation": "bg010-kappei",
+      "endingKind": "bad"
     },
     {
       "id": "kappei_0260",
@@ -374,7 +375,8 @@
       },
       "routeBadges": [],
       "asideNoteIds": [],
-      "presentation": "bg010y"
+      "presentation": "bg010y",
+      "endingKind": "bad"
     },
     {
       "id": "kappei_0270",
@@ -392,7 +394,8 @@
           "scene": "seen7600.ss",
           "line": 9707
         }
-      ]
+      ],
+      "endingKind": "good"
     },
     {
       "id": "kappei_0090",

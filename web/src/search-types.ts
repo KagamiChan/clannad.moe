@@ -21,6 +21,7 @@ type SearchDestination =
 
 export type SearchDoc = SearchDestination & {
   text: string
+  endingKind?: import('./types').GraphNode['endingKind']
   eventMarks?: string[]
   date?: string
   parent?: string

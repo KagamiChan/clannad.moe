@@ -5,10 +5,11 @@
 // or 0BSD. The field meanings below come from the installed Chinese Steam
 // build's own SceneZH.pck sources (_CL_sys01.inc).
 
+import bindings from '../../data/save-bindings.json' with { type: 'json' }
 import catalog from '../../data/steam-achievements.json' with { type: 'json' }
 
 export const SIGLUS_ACHIEVEMENT_FLAG_KEYS = catalog
-  .filter(a => a.kind !== 'target' || a.id === 'ACH_GAMEBOOK' || a.id === 'ACH_JET_SAITOU')
+  .filter(a => a.kind !== 'target' || a.independent)
   .map(a => ({ flag: a.flag, key: 'ach:' + a.id }))
 
 export class SaveFormatError extends Error {
@@ -18,42 +19,35 @@ export class SaveFormatError extends Error {
   }
 }
 
-export const ORB_PROGRESS_PREFIX = '光玉 '
+export const ORB_PROGRESS_PREFIX = 'orb:'
 export const MAX_ORBS = 13
 
 // Guide-mapped Steam clear and first-award flags. The planner's catalog test
 // checks coverage against the section bindings, including the Fuko spend.
 // Title mode's promotion to After Story (seen0001.ss:859).
-export const AFTER_STORY_CLEAR_FLAGS = [1, 2, 3, 4, 5, 6, 9, 12, 13, 15, 30, 31]
-export const PLANNER_CLEAR_FLAGS = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 20, 30, 31, 32, 33, 43]
+export const AFTER_STORY_CLEAR_FLAGS = bindings.clears.filter(c => c.unlock).map(c => c.flag)
+export const PLANNER_CLEAR_FLAGS = bindings.clears.map(c => c.flag)
 export const plannerClearKey = (flag: number) => 'clear:' + flag
+export const orbKeys = new Set(bindings.clears.filter(c => c.kind === 'orb').map(c => plannerClearKey(c.flag)))
+export const endingFlags = new Map(bindings.clears.flatMap(c => c.endings?.map(id => [id, c.flag] as const) ?? []))
+export const eventKeys = new Map(bindings.events.map(e => [e.target, e.key]))
+export const schoolClear = bindings.school.requires
+export const replayClear = bindings.clears.find(c => c.replay)!.flag
+export const spend = bindings.clears.find(c => c.kind === 'spend')!
+const spendKey = plannerClearKey(spend.flag)
 
-// All three endings write G[2] at seen1518.ss:1081. The flag alone cannot
-// identify an ending. Track when the route clear came only from manual marks.
-export const FUKO_ENDINGS = new Set(['fuuko_1700', 'fuuko_1860', 'fuuko_1870'])
-const fukoClear = plannerClearKey(2)
-const derivedFukoClear = 'derived:clear:2'
-
-const SIGLUS_TARGET_FLAGS: Record<string, number[]> = {
-  after_story_1860: [35],
-  gunfight_0760: [42, 119],
-  fujibayashi_0490: [113],
-  apr23_0560: [122],
-}
+// A shared clear alone cannot identify the ending. Track manual derivations separately.
+const shared = bindings.clears.find(c => c.endings && c.endings.length > 1)!
+export const FUKO_ENDINGS = new Set(shared.endings!)
+const fukoClear = plannerClearKey(shared.flag)
+const derivedFukoClear = 'derived:' + fukoClear
+const steamFlag = (id: string) => catalog.find(a => a.targetId === id)!.flag
 
 // Nagisa's Good Ending writes these answers at seen6514.ss:725–738.
 function schoolAnswers(g: number[]) {
-  if (g[1] !== 1 || ![52, 55, 56, 57, 58, 59, 60, 61, 62, 63].every(i => g[i] === 0 || g[i] === 1)) return
-  return {
-    nagisa_1780: g[56] ? 'nagisa_1790' : 'nagisa_1800',
-    apr20_0210: g[55] ? 'apr20_0220' : g[62] ? 'apr20_0230' : null,
-    apr22_0180: g[52] ? 'apr22_0190' : 'apr22_0200',
-    nagisa_0520: g[58] ? 'nagisa_0520' : null,
-    apr22_0310: g[59] ? 'apr22_0320' : 'apr22_0330',
-    apr23_1100: g[57] ? 'apr23_1110' : 'apr23_1120',
-    nagisa_0110: g[60] ? 'nagisa_0120' : g[61] || g[57] ? 'nagisa_0130' : null,
-    nagisa_0930: g[63] ? 'nagisa_0930' : null,
-  }
+  const { requires, records } = bindings.school
+  if (g[requires] !== 1 || records.some(r => r.answers.some(a => a.flags.some(i => g[i] !== 0 && g[i] !== 1)))) return
+  return Object.fromEntries(records.map(r => [r.question, r.answers.find(a => a.flags.some(i => g[i]))?.value ?? r.fallback]))
 }
 
 const MAX_UNPACKED = 64 * 1024 * 1024
@@ -519,30 +513,30 @@ export function describeSave(save: ParsedSave): SaveReport {
     const unlocked = achievement(save.G[flag])
     return unlocked === undefined ? [] : [{ key, unlocked }]
   })
-  const targetFlags = realLive ? { after_story_1860: [35], gunfight_0760: [42, 17] } : SIGLUS_TARGET_FLAGS
-  const targets = Object.entries(targetFlags).flatMap(([id, flags]) => {
-    if (!flags.every(i => save.G[i] === 0 || save.G[i] === 1)) return []
-    return [{ id, cleared: flags.some(i => save.G[i] === 1) }]
+  const targets = bindings.targets.flatMap(({ id, both, steam, realLive: pc, addOnly }) => {
+    const flags = [...both ?? [], ...realLive ? pc ?? [] : steam ? [steamFlag(id)] : []]
+    if (!flags.length || !flags.every(i => save.G[i] === 0 || save.G[i] === 1)) return []
+    const cleared = flags.some(i => save.G[i] === 1)
+    return realLive && addOnly && !cleared ? [] : [{ id, cleared }]
   })
-  // Memorial Edition never sets G[16], so zero cannot revoke a manual mark.
-  if (realLive && save.G[16] === 1) targets.push({ id: 'fujibayashi_0490', cleared: true })
-  const master = realLive ? achievement(save.G[22]) : achievement(save.G[22], save.G[117])
-  const hit64 = realLive ? achievement(save.G[23], Number(save.G[1010] >= 64)) : achievement(save.G[118])
   const events: string[] = []
-  if (master) events.push('Master')
-  if (hit64) events.push('64HIT')
-  const clears = PLANNER_CLEAR_FLAGS.flatMap(flag => {
+  const facts = bindings.events.map(({ target, key, fact, both, realLive: pc, counter }) => {
+    const flags = [...both ?? [], ...realLive ? pc ?? [] : [steamFlag(target)]]
+    const evidence = flags.map(i => save.G[i])
+    if (realLive && counter) evidence.push(Number(save.G[counter.flag] >= counter.minimum))
+    const unlocked = achievement(...evidence)
+    if (unlocked) events.push(key)
+    return { key: fact as SaveFactKey, value: unlocked === undefined ? '—' : String(unlocked) }
+  })
+  const clears = bindings.clears.flatMap(({ flag, maximum = 1 }) => {
     const value = save.G[flag]
-    // seen0415:313–370 cycles the tape counter from 1 through 7.
-    const maximum = flag === 20 ? 7 : 1
     return value >= 0 && value <= maximum ? [{ flag, cleared: value > 0 }] : []
   })
   return {
     kind: 'global',
     facts: [
       { key: 'orbs', value: orbs === undefined ? '—' : String(orbs) },
-      { key: 'master', value: master === undefined ? '—' : String(master) },
-      { key: 'hit64', value: hit64 === undefined ? '—' : String(hit64) },
+      ...facts,
     ],
     import: { inspectOnly: false, orbs, events, clears, targets, achievements, schoolHistory: schoolAnswers(save.G) },
   }
@@ -553,6 +547,10 @@ export function describeSave(save: ParsedSave): SaveReport {
  * decremented when an orb is spent (seen6429.ss:414, seen6729.ss:322), tested
  * as light < 11 at seen6800.ss:10667 and light == 13 at seen6801.ss:5055.
  */
+export function migrateProgress(progress: string[]): string[] {
+  return [...new Set(progress.map(key => key.replace(/^光玉 ([1-9]|1[0-3])$/, 'orb:$1')))]
+}
+
 export function countOrbs(progress: readonly string[]): number {
   const slots = new Set<string>()
   for (const key of progress) {
@@ -563,14 +561,14 @@ export function countOrbs(progress: readonly string[]): number {
 }
 
 export function setOrbCount(progress: readonly string[], count: number): string[] {
-  const next = progress.filter((key) => !key.startsWith(ORB_PROGRESS_PREFIX) && !key.startsWith('orb:'))
+  const next = progress.filter((key) => !key.startsWith(ORB_PROGRESS_PREFIX) && !key.startsWith('光玉 '))
   const target = Number.isFinite(count) ? Math.max(0, Math.min(MAX_ORBS, Math.trunc(count))) : 0
   for (let i = 1; i <= target; i++) next.push(ORB_PROGRESS_PREFIX + i)
   return next
 }
 
 export function derivedOrbCount(progress: readonly string[], sources: ReadonlySet<string>): number {
-  let count = progress.includes(plannerClearKey(32)) ? -1 : 0
+  let count = progress.includes(spendKey) ? -1 : 0
   for (const key of sources) if (progress.includes(key)) count++
   return Math.max(0, Math.min(MAX_ORBS, count))
 }
@@ -592,7 +590,7 @@ export function toggleProgressMark(old: string[], key: string, sources: Readonly
     }
     return next
   }
-  if (!sources.has(key) && key !== plannerClearKey(32)) return next
+  if (!sources.has(key) && key !== spendKey) return next
   // A different held count may come from a save or a manual adjustment.
   if (countOrbs(old) !== derivedOrbCount(old, sources)) return next
   return setOrbCount(next, derivedOrbCount(next, sources))

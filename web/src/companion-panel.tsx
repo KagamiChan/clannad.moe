@@ -53,29 +53,13 @@ const selectClass = 'w-full min-w-0'
 
 const routeOf = (id: string) => routeOfSection(pathPlanner.sectionOf(id))?.id ?? 'public'
 
-const eventMarks: Record<string, string> = {
-  tomoyo_0520: '64HIT',
-  apr23_0660: 'Spell',
-  yukine_0050: 'Spell',
-  sunohara_0130: 'FakeGF',
-  sunohara_0170: 'FakeGF',
-  sunohara_0270: 'FakeGF',
-  sunohara_0370: 'FakeGF',
-  sunohara_0470: 'FakeGF',
-  fuuko_0850: 'Master',
-  nagisa_1330: 'Master',
-  nagisa_1360: 'Master',
-  nagisa_1630: 'Basketball',
-  after_story_1250: 'Graduation',
-}
-
-function TargetBadge({ target: { kind, id }, lang }: { target: PlannerTarget; lang: Lang }) {
+function TargetBadge({ target: { kind, eventMark }, lang }: { target: PlannerTarget; lang: Lang }) {
   const locale = { locale: lang }
   if (kind === 'orb') {
     return <Badge variant="gold" className="shrink-0 p-0.5"><LightOrbMark size={16} />{m.ui_plan_reward({}, locale)}</Badge>
   }
   if (kind === 'event') {
-    const mark = eventMarks[id]
+    const mark = eventMark
     return (
       <Badge variant="sky" className="shrink-0 p-0.5">
         {mark ? <EventIcon mark={mark} size={16} /> : <Sparkles size={13} aria-hidden="true" />}

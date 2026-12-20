@@ -32,7 +32,7 @@ const LANGS: Language[] = [
   { prefix: 'en', orbLabel: 'Current Light Orbs', met: 'Confirmed by your progress' },
   { prefix: 'ja', orbLabel: '現在の光の玉の数', met: 'プレイ記録で確認済み' },
 ]
-const FULL_ORBS = Array.from({ length: 13 }, (_, index) => '光玉 ' + (index + 1))
+const FULL_ORBS = Array.from({ length: 13 }, (_, index) => 'orb:' + (index + 1))
 
 function isSubset(required: readonly string[], actual: readonly string[]): boolean {
   return required.every(key => actual.includes(key))
@@ -697,7 +697,7 @@ test('copied global.sav preserves manual marks', async ({ page, guide, companion
   }
   expect(
     isSubset(
-      beforeGlobal.filter(key => !key.startsWith('光玉 ')),
+      beforeGlobal.filter(key => !key.startsWith('orb:')),
       afterGlobal,
     ),
     'global import keeps visited and manual event marks',

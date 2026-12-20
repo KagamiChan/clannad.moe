@@ -1,7 +1,7 @@
 import { historyDiagram, historyWrites, unknownAnswer } from './history-sets.ts'
 import { allCounts, flagBit, forward, guard, initialState, updates, type State, type History } from './planner-transition.ts'
 import { rankChoices, type Ranking } from './planner-ranking.ts'
-import { countOrbs, MAX_ORBS, plannerClearKey } from './save.ts'
+import { countOrbs, MAX_ORBS, plannerClearKey, schoolClear, spend } from './save.ts'
 import type {
   Gate, HistoryGate, PathOverlay, PlannerGraph, PlannerEdge, PlannerNode,
 } from './planner-types.ts'
@@ -182,7 +182,7 @@ export function createPathPlanner(data: PlannerGraph, ranking: Ranking = 'normal
           : accepts.includes(answer) && (!required || required.includes(answer))
       }))
     }
-    const end = data.clears[1]
+    const end = data.clears[schoolClear]
     if (!end) return false
     const gates = recordedGates(answers)
     for (const [name, accepts] of Object.entries(evidence)) {
@@ -904,12 +904,12 @@ export function createPathPlanner(data: PlannerGraph, ranking: Ranking = 'normal
     return { status: conditions.some(check => !check.modeled) ? 'conditional' : 'reachable', missing: [], path, choices, conditions, checks, overlay }
   }
   function wishForFuko(progress: readonly string[]) {
-    if (progress.includes(plannerClearKey(32))) return
-    if ([33, 10].some(flag => !progress.includes(plannerClearKey(flag)))) return targets.get(data.clears[32])
+    if (progress.includes(plannerClearKey(spend.flag))) return
+    if (spend.enables!.some(flag => !progress.includes(plannerClearKey(flag)))) return targets.get(data.clears[spend.flag])
   }
   // A player may report a real skip even if it rules out this ending.
   function canSkipHistory(gate: HistoryGate, start: string | undefined, progress: readonly string[], history: RunHistory = {}) {
-    const end = gate.school ? data.clears[1] : start
+    const end = gate.school ? data.clears[schoolClear] : start
     if (!end) return false
     const recorded = gate.school ? history.school : history.current
     return search(end, gate.school ? [] : progress, gate.school ? {} : { school: history.school }, false, {

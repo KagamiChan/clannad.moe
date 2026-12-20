@@ -5,9 +5,9 @@ import { activeSavePoints, activeSavePointsBySection, alternativeRecoveryForStep
 import { maskNodeTitle } from '../web/src/ending-meta.ts'
 import assert from 'node:assert/strict'
 import { registerCatalog } from '../web/src/catalog.ts'
-import { loadGuide } from './guide-loader.ts'
+import { loadGuide, readGuideJson } from './guide-loader.ts'
 import { test } from 'node:test'
-import { generatePlanner, historySets } from './generate-planner.ts'
+import { generateGraph, generatePlanner, historySets } from './generate-planner.ts'
 import { syntheticGlobal, syntheticSlot } from './save-fixture.ts'
 import { createPathPlanner, isKeyChoice, type RunHistory } from '../web/src/path-planner.ts'
 import type { Gate, PersistentGate, PlannerNode, PlannerGraph } from '../web/src/planner-types.ts'
@@ -93,7 +93,12 @@ test('save hints separate persistent menu and destination gates and filter check
 })
 
 function saveHints(history: RunHistory = {}, plan?: ReturnType<typeof planner.plan>) {
-  return activeSavePoints(data, planner, new Set(), id => [id], (id, route) => route ?? id, JSON.stringify, String, history, plan)
+  const points = activeSavePoints(data, planner, new Set(), id => [id], (id, route) => route ?? id, JSON.stringify, String, history, plan)
+  return new Map([...points].map(([menu, point]) => [menu, {
+    ...point, arms: point.arms.map(arm => ({ ...arm, destinations: arm.destinations.map(d => ({
+      ...d, prior: d.prior.map(r => r.label), outcome: d.prior.filter(r => r.outcome).map(r => r.label),
+    })) })),
+  }]))
 }
 
 test('compiled save hints agree with full single-run searches for partial histories and plans', () => {
@@ -185,9 +190,15 @@ test('cross-route saves retain dated entry choices and separate event requiremen
   prior('apr20_0210', 'tomoyo', 'apr19_0060')
   prior('apr21_0080', 'tomoyo', 'apr19_0060', 'apr18_0680')
   prior('apr23_1100', 'gunfight', 'apr20_0220')
-  // Skipping the cafeteria is valid, but the opposite answer still excludes this split.
-  assert.ok(!destination('apr23_1100', 'gunfight').prior.some(item => item.endsWith('apr21_0060')))
-  assert.ok(saveHints({ current: { apr21_0050: null } }).has('apr23_1100'))
+  // The shortest example can use the cafeteria, but it must never be mandatory.
+  const path = data.savePoints.find(p => p.menu === 'apr23_1100')!.arms
+    .find(a => a.paths.gunfight_0760)!.paths.gunfight_0760
+  assert.ok(!path.prior.includes('apr21_0060'))
+  const skipped = saveHints({ current: { apr21_0050: null } }).get('apr23_1100')!
+  const baseball = skipped.arms.flatMap(a => a.destinations).find(d => d.label === 'gunfight')!
+  assert.ok(!baseball.prior.some(item => item.includes('apr21_0060')))
+  assert.ok(!saveHints({ current: { apr21_0050: 'apr21_0070' } }).get('apr23_1100')?.arms
+    .some(arm => arm.destinations.some(d => d.label === 'gunfight')))
   prior('apr24_0820', 'kappei', 'apr21_0200', 'apr22_0870')
   assert.ok(!destination('apr24_0820', 'kappei').prior.some(item => item.endsWith('apr22_0610')))
 })
@@ -402,7 +413,7 @@ test('planner catalog is deterministic and distinguishes ending, award, and spen
       // Merged scenes may be event or achievement destinations, never standalone endings.
       const targets = data.targets.filter(target => target.id === id)
       const kind = prefix === 'sunohara' ? 'event' : prefix === 'apr20' ? 'achievement' : undefined
-      assert.deepEqual(targets, kind ? [{ id, kind }] : [], id)
+      assert.deepEqual(targets, kind === 'event' ? [{ id, kind, eventMark: 'FakeGF' }] : kind ? [{ id, kind }] : [], id)
       assert.ok(data.nodes.find(node => node.id === id)?.edges.length, id)
     }
   }
@@ -1717,4 +1728,52 @@ test('unresolved predicates remain conditional and a relaxed blocker never produ
   const blocked = createPathPlanner(graph).plan('end', [])
   assert.equal(blocked.status, 'blocked')
   assert.deepEqual(blocked.path, [])
+})
+
+test('full regeneration ignores translated labels and unordered bindings', () => {
+  const partition = (graph: typeof data, label: (id: string) => string) =>
+    [...activeSavePoints(graph, createPathPlanner(graph), new Set(), id => [id], label, JSON.stringify, String)]
+      .map(([menu, point]) => [menu, point.arms.map(arm => [arm.choice, arm.destinations.map(d =>
+        [d.id, d.prior.map(r => [r.outcome, r.alternatives])])])])
+  const expected = partition(data, id => id)
+  for (const collide of [false, true]) {
+    const changed = loadGuide(file => {
+      const raw = readGuideJson(file)
+      if (file === 'menus.json') (raw as typeof guide.menuTable).bindings.reverse()
+      if (file.startsWith('sections/')) (raw as NeutralSection).clearAwards?.reverse()
+      if (file.startsWith('locales/en/sections/')) {
+        const { values } = raw as { values: Record<string, string> }
+        for (const [key, value] of Object.entries(values)) if (key.endsWith('.text'))
+          values[key] = collide ? 'same' : value === 'Yes' ? 'No' : value === 'No' ? 'Yes' : value
+      }
+      return raw
+    })
+    const regenerated = generatePlanner(changed)
+    assert.equal(JSON.stringify(regenerated), JSON.stringify(data))
+    assert.deepEqual(partition(regenerated, id => changed.buildNodeIndex('en')[id]?.text ?? id), expected)
+  }
+})
+
+test('additional menu guards distinguish occurrences and live choice negation uses the question domain', () => {
+  function occurrence(taken: boolean) {
+    const input = loadGuide(file => {
+      const raw = readGuideJson(file)
+      if (file === 'menus.json') {
+        const table = raw as typeof guide.menuTable
+        const pair = table.bindings.filter(b => b.scriptMenuId === '1417:75' && b.role === 'live-choice')
+        for (const [i, b] of pair.entries()) {
+          b.scope = pair[0].scope
+          b.additionalScope = [{ scene: 'seen0417.ss', line: 1, taken: i === 0 || taken }]
+        }
+      }
+      return raw
+    })
+    const { graph } = generateGraph(input)
+    return ['apr17_0440', 'apr17_0530'].map(id => graph.nodes.find(n => n.id === id)!.pick![0])
+  }
+  assert.deepEqual(occurrence(true), ['apr17_0420', 'apr17_0420'])
+  assert.deepEqual(occurrence(false), ['apr17_0420', 'apr17_0510'])
+  assert.ok(!data.nodes.find(n => n.id === 'apr24_0400')!.seen)
+  assert.deepEqual(data.nodes.find(n => n.id === 'gunfight_0430')!.edges.find(e => e.to === 'gunfight_0460')!.gates,
+    [{ kind: 'history', key: 'apr24_0380', accepts: [...data.questions.apr24_0380.filter(id => id !== 'apr24_0400'), null], school: undefined }])
 })

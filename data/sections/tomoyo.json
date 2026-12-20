@@ -826,7 +826,8 @@
           "scene": "seen2508.ss",
           "line": 350
         }
-      ]
+      ],
+      "endingKind": "bad"
     },
     {
       "id": "tomoyo_0480",
@@ -1005,7 +1006,32 @@
           "scene": "seen2511.ss",
           "line": 1081
         }
-      ]
+      ],
+      "targetRule": {
+        "kind": "choices",
+        "clear": 15,
+        "groups": [
+          [
+            "tomoyo_0400"
+          ],
+          [
+            "apr18_0350"
+          ],
+          [
+            "apr17_0550"
+          ],
+          [
+            "apr18_0560",
+            "apr19_0260"
+          ],
+          [
+            "apr15_0270"
+          ],
+          [
+            "tomoyo_0080"
+          ]
+        ]
+      }
     },
     {
       "id": "tomoyo_0840",
@@ -1226,7 +1252,16 @@
           "scene": "seen2511.ss",
           "line": 1647
         }
-      ]
+      ],
+      "persistentGuard": {
+        "kind": "flag",
+        "flag": 13,
+        "scene": "seen2511.ss",
+        "line": 1647
+      },
+      "conditionMatch": {
+        "kind": "inverted"
+      }
     },
     {
       "id": "tomoyo_0910",
@@ -1301,7 +1336,14 @@
           "line": 2666
         }
       ],
-      "conditionBasis": "sourceGuard"
+      "conditionBasis": "sourceGuard",
+      "persistentGuard": {
+        "kind": "flag",
+        "flag": 3,
+        "scene": "seen2514.ss",
+        "line": 2666,
+        "absent": true
+      }
     },
     {
       "id": "tomoyo_0932",
@@ -1375,7 +1417,8 @@
           "scene": "seen2514.ss",
           "line": 2684
         }
-      ]
+      ],
+      "endingKind": "good"
     },
     {
       "id": "tomoyo_0530",
@@ -2052,7 +2095,13 @@
             0
           ]
         }
-      ]
+      ],
+      "persistentGuard": {
+        "kind": "flag",
+        "flag": 15,
+        "scene": "seen2511.ss",
+        "line": 1026
+      }
     },
     {
       "id": "tomoyo_0810",

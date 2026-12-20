@@ -13,8 +13,8 @@ export type ConditionFormula =
   | { kind: 'picked'; ref: ChoiceRef }
   | { kind: 'observed'; ref: ChoiceRef }
   | { kind: 'not'; expr: ConditionFormula }
-  | { kind: 'all'; routes?: string[]; items: ConditionFormula[] }
-  | { kind: 'any'; routes?: string[]; items: ConditionFormula[]; contextChoice?: string }
+  | { kind: 'all'; clauseId?: string; routes?: string[]; items: ConditionFormula[] }
+  | { kind: 'any'; clauseId?: string; routes?: string[]; items: ConditionFormula[]; contextChoice?: string }
 export type CommentSelectRef =
   | { kind: 'node'; sectionId: string; nodeId: string; color: 'red' | 'blue' }
   | { kind: 'route'; routeId: string; effect: 'enter'; color: 'red' | 'blue' }
@@ -44,6 +44,7 @@ export type GraphNode = {
   id: string
   kind: string
   text: string
+  endingKind?: 'good' | 'true' | 'bad' | 'ending'
   progressRequirement?: ProgressRequirement
   dateRole?: string
   boardId?: string

@@ -934,7 +934,8 @@
       },
       "routeBadges": [],
       "asideNoteIds": [],
-      "presentation": "bg010"
+      "presentation": "bg010",
+      "endingKind": "bad"
     },
     {
       "id": "gunfight_0450",
@@ -947,7 +948,8 @@
       },
       "routeBadges": [],
       "asideNoteIds": [],
-      "presentation": "bg010-kyou"
+      "presentation": "bg010-kyou",
+      "endingKind": "bad"
     },
     {
       "id": "gunfight_0430",
@@ -1621,7 +1623,8 @@
           "scene": "seen9999.ss",
           "line": 1012
         }
-      ]
+      ],
+      "endingKind": "good"
     },
     {
       "id": "gunfight_0770",
@@ -1644,7 +1647,8 @@
             "taken": true
           }
         }
-      ]
+      ],
+      "endingKind": "bad"
     },
     {
       "id": "gunfight_0780",
@@ -1667,7 +1671,8 @@
             "taken": true
           }
         }
-      ]
+      ],
+      "endingKind": "bad"
     },
     {
       "id": "gunfight_0830",
@@ -1690,7 +1695,8 @@
             "taken": true
           }
         }
-      ]
+      ],
+      "endingKind": "bad"
     },
     {
       "id": "gunfight_0810",
@@ -1713,7 +1719,8 @@
             "taken": false
           }
         }
-      ]
+      ],
+      "endingKind": "bad"
     },
     {
       "id": "gunfight_0790",

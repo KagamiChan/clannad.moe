@@ -1,6 +1,6 @@
 import { join } from 'node:path'
 import { tmpdir } from 'node:os'
-import { validateUi } from './validate-ui.ts'
+import { validateUi, matchesMenuTitle, checkCommentTemplates } from './validate-ui.ts'
 import { registerCatalog } from '../web/src/catalog.ts'
 import { loadGuide, readGuideJson } from './guide-loader.ts'
 import { steamCatalogSchema } from './validate-fields.ts'
@@ -36,10 +36,9 @@ import { createSearcher, resultContext, visibleResults } from '../web/src/search
 import { searchLocales, type SearchDoc, type SearchIndex } from '../web/src/search-types.ts'
 import { generateSearchIndexes, serializeSearchIndex, validateSearchAliases } from './generate-search.ts'
 import {
-  checkCommentTemplates, validCommentTarget, checkConditionFormula,
+  validCommentTarget, checkConditionFormula,
   schemas, checkNodeSchema, checkManualRequiredFields,
   checkMenuBranch,
-  matchesMenuTitle,
   checkRouteRequiredFields,
   checkSectionRouteBadges,
   type Check,
@@ -70,6 +69,9 @@ test('shared physical menu outcomes do not replace occurrence-specific navigatio
   assert.deepEqual(second.choices.map((choice) => choice.nodeId), ['c', 'd'])
   assert.deepEqual(first.choices[0].outcome, { kind: 'retry', textId: 'retry' })
   assert.deepEqual(second.choices[0].outcome, first.choices[0].outcome)
+  shared.menus['1004:275'].promptId = 'physical'
+  shared.bindings[1].promptId = 'other'
+  assert.deepEqual(boundMenus(shared).map(menu => menu.promptId), ['physical', 'other'])
   shared.bindings[1].choiceNodes[0] = null
   const [unchanged, changed] = boundMenus(shared)
   assert.equal(unchanged.choices[0].nodeId, 'a')
@@ -560,7 +562,7 @@ test('bound menus preserve localized prompts and conditions show the matching ch
     for (const menu of menus) {
       const source = lang + '/' + menu.parentId + ' ' + menu.scriptMenuId
       const script = menuTable.menus[menu.scriptMenuId]
-      checkPrompt(menu.prompt, script.promptId, source)
+      checkPrompt(menu.prompt, bindings[menus.indexOf(menu)].promptId, source)
       for (const variant of script.variants ?? []) {
         const localized = menu.variants?.find(item => item.id === variant.id)
         assert.ok(localized, source + ' ' + variant.id)
@@ -1371,9 +1373,9 @@ test('a menu condition answer still requires choiceRef when skipping is also all
   const section: NeutralSection = structuredClone(guide.sections.get('public/apr-16')!)
   const child = section.nodes.find(node => node.id === 'apr16_0130')!
   assert.equal(child.includesSkipped, true)
-  assert.deepEqual(collect(check => checkMenuBranch(child, undefined, check)), [])
+  assert.deepEqual(collect(check => checkMenuBranch(child, check)), [])
   delete child.choiceRef
-  assert.deepEqual(collect(check => checkMenuBranch(child, 'Not interested', check)), [
+  assert.deepEqual(collect(check => checkMenuBranch(child, check)), [
     'missing choiceRef on menu condition branch apr16_0130',
   ])
 })
@@ -1510,7 +1512,7 @@ test('every formula follows its two script branches in each locale', () => {
           ? { ...n, scriptPoints: yes.scriptPoints } : n) }, node.id))
       }
     }
-    assert.equal(count, 24)
+    assert.equal(count, 32)
   }
 })
 
@@ -2041,4 +2043,23 @@ test('regenerating with every protected field changed preserves complete shielde
     for (const query of queries) assert.deepEqual(after(query), before(query), lang + ' ' + query)
     t.diagnostic(lang + ': ' + queries.size + ' identical ranked result sets including scores and previews')
   }
+})
+
+test('checked section resolution rejects conflicting rule and ending declarations', () => {
+  function reject(id: string, patch: object, pattern: RegExp) {
+    const section = guide.owners.get(id)!
+    const file = 'sections/' + section + '.json'
+    const raw = readGuideJson(file) as NeutralSection
+    Object.assign(raw.nodes.find(n => n.id === id)!, patch)
+    rejectGuide(file, raw, pattern)
+  }
+  reject('nagisa_0390', { conditionMatch: { kind: 'inverted' } }, /Redundant/)
+  reject('nagisa_1671', { conditionMatch: { kind: 'inverted' } }, /Redundant/)
+  for (const id of ['nagisa_0980', 'nagisa_1100', 'nagisa_1600'])
+    reject(id, { conditionMatch: undefined }, /stage outcome/)
+  reject('apr23_0560', { endingKind: undefined }, /endingKind/)
+  reject('apr23_0560', { endingKind: 'unknown' }, /endingKind/)
+  reject('apr23_0560', { presentation: 'bad' }, /endingKind/)
+  reject('nagisa_0390', { endingKind: 'bad' }, /endingKind/)
+  reject('apr18_0300', { requiresClause: 'missing' }, /Unknown clause/)
 })

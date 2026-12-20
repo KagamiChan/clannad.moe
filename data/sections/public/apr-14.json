@@ -102,7 +102,13 @@
           "scene": "seen0414.ss",
           "line": 720
         }
-      ]
+      ],
+      "persistentGuard": {
+        "kind": "flag",
+        "flag": 20,
+        "scene": "seen0414.ss",
+        "line": 720
+      }
     },
     {
       "id": "apr14_0060",
@@ -184,7 +190,8 @@
           false
         ],
         "optionGroups": []
-      }
+      },
+      "sideTarget": true
     },
     {
       "id": "apr14_0090",

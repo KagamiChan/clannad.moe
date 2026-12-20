@@ -1,0 +1,311 @@
+{
+  "clears": [
+    {
+      "flag": 1,
+      "kind": "clear",
+      "endings": [
+        "nagisa_2010"
+      ],
+      "unlock": true
+    },
+    {
+      "flag": 2,
+      "kind": "clear",
+      "endings": [
+        "fuuko_1700",
+        "fuuko_1860",
+        "fuuko_1870"
+      ],
+      "unlock": true
+    },
+    {
+      "flag": 3,
+      "kind": "orb",
+      "endings": [
+        "tomoyo_0950"
+      ],
+      "unlock": true
+    },
+    {
+      "flag": 4,
+      "kind": "orb",
+      "endings": [
+        "fujibayashi_0680"
+      ],
+      "unlock": true
+    },
+    {
+      "flag": 5,
+      "kind": "orb",
+      "endings": [
+        "kotomi_0950"
+      ],
+      "unlock": true
+    },
+    {
+      "flag": 6,
+      "kind": "clear",
+      "endings": [
+        "yukine_0620"
+      ],
+      "unlock": true
+    },
+    {
+      "flag": 7,
+      "kind": "orb",
+      "endings": [
+        "after_story_0590"
+      ]
+    },
+    {
+      "flag": 8,
+      "kind": "orb"
+    },
+    {
+      "flag": 9,
+      "kind": "orb",
+      "endings": [
+        "sunohara_0560"
+      ],
+      "unlock": true
+    },
+    {
+      "flag": 10,
+      "kind": "orb"
+    },
+    {
+      "flag": 11,
+      "kind": "orb"
+    },
+    {
+      "flag": 12,
+      "kind": "orb",
+      "endings": [
+        "kappei_0270"
+      ],
+      "unlock": true
+    },
+    {
+      "flag": 13,
+      "kind": "clear",
+      "endings": [
+        "misae_0140"
+      ],
+      "unlock": true
+    },
+    {
+      "flag": 14,
+      "kind": "orb"
+    },
+    {
+      "flag": 15,
+      "kind": "orb",
+      "endings": [
+        "nagisa_1710"
+      ],
+      "unlock": true
+    },
+    {
+      "flag": 20,
+      "kind": "counter",
+      "guard": "apr14_0050",
+      "maximum": 7
+    },
+    {
+      "flag": 30,
+      "kind": "orb",
+      "unlock": true
+    },
+    {
+      "flag": 31,
+      "kind": "orb",
+      "unlock": true
+    },
+    {
+      "flag": 32,
+      "kind": "spend",
+      "enables": [
+        33,
+        10
+      ]
+    },
+    {
+      "flag": 33,
+      "kind": "orb"
+    },
+    {
+      "flag": 43,
+      "kind": "clear",
+      "endings": [
+        "after_story_1740"
+      ],
+      "replay": true
+    }
+  ],
+  "school": {
+    "requires": 1,
+    "records": [
+      {
+        "question": "nagisa_1780",
+        "answers": [
+          {
+            "flags": [
+              56
+            ],
+            "value": "nagisa_1790"
+          }
+        ],
+        "fallback": "nagisa_1800"
+      },
+      {
+        "question": "apr20_0210",
+        "answers": [
+          {
+            "flags": [
+              55
+            ],
+            "value": "apr20_0220"
+          },
+          {
+            "flags": [
+              62
+            ],
+            "value": "apr20_0230"
+          }
+        ],
+        "fallback": null
+      },
+      {
+        "question": "apr22_0180",
+        "answers": [
+          {
+            "flags": [
+              52
+            ],
+            "value": "apr22_0190"
+          }
+        ],
+        "fallback": "apr22_0200"
+      },
+      {
+        "question": "nagisa_0520",
+        "answers": [
+          {
+            "flags": [
+              58
+            ],
+            "value": "nagisa_0520"
+          }
+        ],
+        "fallback": null
+      },
+      {
+        "question": "apr22_0310",
+        "answers": [
+          {
+            "flags": [
+              59
+            ],
+            "value": "apr22_0320"
+          }
+        ],
+        "fallback": "apr22_0330"
+      },
+      {
+        "question": "apr23_1100",
+        "answers": [
+          {
+            "flags": [
+              57
+            ],
+            "value": "apr23_1110"
+          }
+        ],
+        "fallback": "apr23_1120"
+      },
+      {
+        "question": "nagisa_0110",
+        "answers": [
+          {
+            "flags": [
+              60
+            ],
+            "value": "nagisa_0120"
+          },
+          {
+            "flags": [
+              61,
+              57
+            ],
+            "value": "nagisa_0130"
+          }
+        ],
+        "fallback": null
+      },
+      {
+        "question": "nagisa_0930",
+        "answers": [
+          {
+            "flags": [
+              63
+            ],
+            "value": "nagisa_0930"
+          }
+        ],
+        "fallback": null
+      }
+    ]
+  },
+  "targets": [
+    {
+      "id": "after_story_1860",
+      "both": [
+        35
+      ]
+    },
+    {
+      "id": "gunfight_0760",
+      "both": [
+        42
+      ],
+      "steam": true,
+      "realLive": [
+        17
+      ]
+    },
+    {
+      "id": "fujibayashi_0490",
+      "steam": true,
+      "realLive": [
+        16
+      ],
+      "addOnly": true
+    },
+    {
+      "id": "apr23_0560",
+      "steam": true
+    }
+  ],
+  "events": [
+    {
+      "key": "Master",
+      "target": "fuuko_0850",
+      "fact": "master",
+      "both": [
+        22
+      ]
+    },
+    {
+      "key": "64HIT",
+      "target": "tomoyo_0520",
+      "fact": "hit64",
+      "realLive": [
+        23
+      ],
+      "counter": {
+        "flag": 1010,
+        "minimum": 64
+      }
+    }
+  ]
+}

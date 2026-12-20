@@ -113,7 +113,8 @@
           "scene": "seen5424.ss",
           "line": 215
         }
-      ]
+      ],
+      "eventMark": "Spell"
     },
     {
       "id": "yukine_0490",
@@ -300,7 +301,14 @@
           }
         }
       ],
-      "conditionBasis": "sourceGuard"
+      "conditionBasis": "sourceGuard",
+      "persistentGuard": {
+        "kind": "flag",
+        "flag": 30,
+        "scene": "seen5430.ss",
+        "line": 6230,
+        "absent": true
+      }
     },
     {
       "id": "yukine_0582",
@@ -379,7 +387,8 @@
       },
       "routeBadges": [],
       "asideNoteIds": [],
-      "presentation": "bg010-yukine-28"
+      "presentation": "bg010-yukine-28",
+      "endingKind": "bad"
     },
     {
       "id": "yukine_0610",
@@ -392,7 +401,8 @@
       },
       "routeBadges": [],
       "asideNoteIds": [],
-      "presentation": "bg010-yukine-33"
+      "presentation": "bg010-yukine-33",
+      "endingKind": "bad"
     },
     {
       "id": "yukine_0620",
@@ -410,7 +420,8 @@
           "scene": "seen5430.ss",
           "line": 6686
         }
-      ]
+      ],
+      "endingKind": "good"
     },
     {
       "id": "yukine_0060",
@@ -950,6 +961,9 @@
       "conditionRef": {
         "sectionId": "public/apr-23",
         "nodeId": "apr23_0770"
+      },
+      "conditionMatch": {
+        "kind": "inverted"
       }
     },
     {
@@ -1064,6 +1078,9 @@
       "conditionRef": {
         "sectionId": "public/apr-23",
         "nodeId": "apr23_0860"
+      },
+      "conditionMatch": {
+        "kind": "inverted"
       }
     },
     {

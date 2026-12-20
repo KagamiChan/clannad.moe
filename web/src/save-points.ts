@@ -3,10 +3,12 @@ import type { PersistentGate, PlannerGraph, PlannerData, SavePoint } from './pla
 import { AFTER_STORY_CLEAR_FLAGS, countOrbs, MAX_ORBS, plannerClearKey, setOrbCount } from './save.ts'
 import { guard, updates } from './planner-transition.ts'
 
+export type SaveReason = { alternatives: [question: string, choice: string][][]; label: string; outcome: boolean }
+
 export type RecoveryArm = {
   choice: string
   label: string
-  destinations: { id: string; section: string; label: string; missing: string[]; prior: string[]; outcome: string[]; followUp: boolean }[]
+  destinations: { id: string; section: string; label: string; missing: string[]; prior: SaveReason[]; followUp: boolean }[]
 }
 export type ActiveSavePoint = Omit<SavePoint, 'arms'> & { arms: RecoveryArm[]; missing: string[] }
 export type ActiveSavePoints = ReadonlyMap<string, ActiveSavePoint>
@@ -67,7 +69,7 @@ export function activeSavePoints(
     const arms: RecoveryArm[] = []
     for (const { choice, targets, paths } of point.arms) {
       const grouped = new Map<string, RecoveryArm['destinations'][number]>()
-      for (const id of targets) {
+      for (const id of [...targets].sort()) {
         if (!point.replay && completionKeys(id).some(key => progress.has(key))) continue
         const section = planner.sectionOf(id)
         const route = point.scope === 'cross-route' && !events.has(id) ? section : undefined
@@ -99,18 +101,25 @@ export function activeSavePoints(
         }
         // Keep conjunctions together. For large covers show one compatible
         // example, as expanding every combination would obscure the decision.
-        const groups: string[] = []
+        const reasons = [...new Set(ordered)].map(id => [[id]])
         if (alternatives.length && !alternatives.some(group => !group.length)) {
-          if (point.scope === 'cross-route' && !alternatives.flat().every(c => path.outcome.includes(c))) {
-            ordered.push(...alternatives[0])
-            ordered.sort((a, b) => data.nodes.indexOf(nodes.get(a)!) - data.nodes.indexOf(nodes.get(b)!))
-          } else groups.push(alternatives.map(group => group.map(dated).join(' + ')).join(' / '))
+          const canonical = (group: string[]) => [...new Set(group)].sort().join(',')
+          const unique = new Map(alternatives.map(group => [canonical(group), [...new Set(group)]]))
+          const groups = [...unique.values()].sort((a, b) => a.length - b.length || canonical(a).localeCompare(canonical(b)))
+          const example = point.scope === 'cross-route' && !groups.flat().every(c => path.outcome.includes(c))
+          reasons.push(example ? [groups[0]] : groups)
         }
+        // Present the selected conjunction at its first choice in play order.
+        if (point.scope === 'cross-route') reasons.sort((a, b) =>
+          data.nodes.indexOf(nodes.get(a[0][0])!) - data.nodes.indexOf(nodes.get(b[0][0])!))
+        const prior = reasons.map(groups => ({
+          alternatives: groups.map(group => group.map(c => nodes.get(c)!.pick!)),
+          outcome: groups.every(group => group.every(c => path.outcome.includes(c))),
+          label: groups.map(group => group.map(dated).join(' + ')).join(' / '),
+        }))
         grouped.set(key, {
           id, section, label: title(id, route), missing: needs, followUp: path.followUp,
-          prior: [...new Set([...ordered.map(dated), ...groups])],
-          outcome: [...ordered.filter(id => path.outcome.includes(id)).map(dated),
-            ...point.section.startsWith('public/') ? groups : []],
+          prior,
         })
       }
       const destinations = [...grouped.values()]

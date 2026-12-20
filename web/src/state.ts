@@ -1,3 +1,4 @@
+import { migrateProgress } from './save'
 import { isSteamAchievementId } from './steam-achievements'
 import { atom } from 'jotai'
 import { atomWithStorage } from 'jotai/utils'
@@ -94,10 +95,12 @@ const syncStorage = storage<SaveSync | null>((v) => {
 
 // Read after mount so SSR and hydration start from the same defaults.
 export const zoomAtom = atomWithStorage('clannad:zoom', 1, zoomStorage)
-const storedProgress = atomWithStorage<string[]>('clannad:progress', [], stringListStorage)
+const progressStorage = storage<string[]>((v, fallback) => Array.isArray(v)
+  ? migrateProgress(v.filter((item): item is string => typeof item === 'string')) : fallback)
+const storedProgress = atomWithStorage<string[]>('clannad:progress', [], progressStorage)
 // Another tab's storage event may still be queued when a write starts.
 export function latestProgress(current: string[]) {
-  return stringListStorage.getItem('clannad:progress', current)
+  return progressStorage.getItem('clannad:progress', current)
 }
 
 export const progressAtom = atom(
