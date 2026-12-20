@@ -200,7 +200,9 @@ const saveSchema = z.strictObject({
     both: slots.optional(), realLive: slots.optional(), counter: z.strictObject({ flag, minimum: flag }).optional() })),
 })
 
-export function loadGuide(read = readGuideJson) {
+export function loadGuide(source: URL | typeof readGuideJson = root) {
+  const directory = source instanceof URL ? source : root
+  const read = typeof source === 'function' ? source : (file: string) => readGuideJson(file, directory)
   const manifest = read('manifest.json') as Manifest
   check(manifest.schemaVersion === 2 && Array.isArray(manifest.routes), 'invalid manifest schema')
   const order = manifest.routes.map(route => [route.id, route.sections.map(s => s.sectionId)])
@@ -220,7 +222,7 @@ export function loadGuide(read = readGuideJson) {
       }
     }
   }
-  for (const file of readdirSync(new URL('sections/', root), { recursive: true, encoding: 'utf8' }))
+  for (const file of readdirSync(new URL('sections/', directory), { recursive: true, encoding: 'utf8' }))
     if (file.endsWith('.json')) check(sections.has(file.slice(0, -5).replaceAll('\\', '/')), 'unexpected section ' + file)
 
   const branches = new Map<string, boolean>()

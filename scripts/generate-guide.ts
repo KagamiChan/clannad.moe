@@ -3,7 +3,7 @@ import { once } from 'node:events'
 import { Worker, parentPort } from 'node:worker_threads'
 import { dirname, join } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
-import { languages, loadGuide, readGuideJson } from './guide-loader.ts'
+import { languages, loadGuide } from './guide-loader.ts'
 import { generatePlanner } from './generate-planner.ts'
 import { generateSearchIndexes } from './generate-search.ts'
 import { checkSkipCauses } from './validate-skip-causes.ts'
@@ -103,7 +103,8 @@ export function watchGuide(root = new URL('../', import.meta.url), generate = ge
   const compile = createPlannerCache()
   const messages = new URL('web/messages/', root)
   const data = new URL('data/', root)
-  const run = () => generate(loadGuide(file => readGuideJson(file, data)), output, compile, messages)
+  const directory = fileURLToPath(new URL('web/src/generated', root))
+  const run = () => generate(loadGuide(data), directory, compile, messages)
   let timer: NodeJS.Timeout | undefined
   // Generation is synchronous. Events queued during any pass are delivered
   // after it returns, so only debounce pending callbacks, never discard them.

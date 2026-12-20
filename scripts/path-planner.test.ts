@@ -2481,7 +2481,9 @@ async function variant(...edits: [string, string][]): Promise<typeof createPathP
   return module.createPathPlanner
 }
 
+const withoutPruning: [string, string] = ['if (forbidden?.has(id)) return', 'return new Map()']
 const uncached = await variant(
+  withoutPruning,
   ['if (budget >= 0 && base)', 'if (false)'],
   ['school ? undefined : remember', 'undefined'],
 )
@@ -2534,8 +2536,8 @@ test('fault injection: stack-relative failure cannot close another entry into a 
 })
 
 test('fault injection: a fresh option advances a loop that a repeat cannot', async () => {
-  // The first incoming answer already records P. Only the second entry
-  // can advance the frame when P also writes the ordinary answer Y.
+  // Reproduce the old observation-only stack identity. With full answer
+  // tracking, writing Y also advances the first entry through P.
   await counterexample([
     { id: 'X', section: 0, edges: [{ to: 'prior' }, { to: 'H' }] },
     { id: 'prior', section: 0, pick: ['P', 'P'], edges: [{ to: 'H' }] },
@@ -2543,7 +2545,8 @@ test('fault injection: a fresh option advances a loop that a repeat cannot', asy
       { to: 'locked' }, { to: 'dead', gates: [accepts('P', 'P')] }] },
     { id: 'dead', section: 0, edges: [] },
     { id: 'P', section: 0, seen: true, pick: ['Y', 'win'], edges: [{ to: 'H' }] },
-  ], ['ancestor.reads |= progress', ''], ['frame.reads |= progress', ''])
+  ], ['if (cycleFacts.has(node.id)) retryMask', 'if (op.key === op.value) retryMask'],
+  ['ancestor.reads |= progress', ''], ['frame.reads |= progress', ''])
 })
 
 test('fault injection: failed sibling guards must contribute their reads', async () => {
@@ -2608,7 +2611,7 @@ function unreachableFactory() {
   }
 }
 
-test('cached plans and recovery agree with uncached replay across the corpus and resumes', async () => {
+test('cached plans and recovery agree with uncached replay across the corpus and resumes', async t => {
   const reference = await variant(
     ['let budget = Infinity', `
       let budget = Infinity, replaying = false, work = 0
@@ -2622,7 +2625,7 @@ test('cached plans and recovery agree with uncached replay across the corpus and
         return verified
       }`],
     ['const result = explore(id, previous, frame)', `
-      if (replaying && ++work > 1000 && knownStart && !after && mode === 'strict' &&
+      if (replaying && ++work > 1000 && id !== targetId && knownStart && !after && mode === 'strict' &&
           unreachable(targetId, skip, id, previous, keys, routes, forbidden)) {
         active = parent
         return
@@ -2634,12 +2637,42 @@ test('cached plans and recovery agree with uncached replay across the corpus and
     ['const workspace: Workspace = new Map()', 'const workspace = undefined'],
     ['school ? undefined : remember', 'undefined'],
   )
+  // Independent feasibility has no bounded overlay probes. Their step
+  // counts depend on pruning, so compare the full overlay separately above.
+  const exhaustive = await variant(
+    withoutPruning,
+    // Expose the exact join's persistent equality to the backward oracle.
+    ['const required = recordedGates(current)', `
+      const required = recordedGates(current)
+      required.push({kind:'progress', matches:true, requirement:{kind:'orbs', exact:initial.orbs}})
+      for (const flag of Object.keys(data.clears).map(Number)) {
+        required.push({kind:'clear', flag, matches:Boolean(initial.clears & flagBit(flag))})
+      }`],
+    ['if (!first) {', "if (!first && knownStart) return blank('unavailable'); if (!first) {"],
+    ['if (budget >= 0 && base)', 'if (false)'],
+    ['const result = explore(id, previous, frame)', `
+      if (id !== targetId && knownStart && !after && mode === 'strict' &&
+          unreachable(targetId, skip, id, previous, keys, routes, forbidden)) {
+        active = parent
+        return
+      }
+      const result = explore(id, previous, frame)`],
+  )
+  const independent = exhaustive(data)
+  let comparisons = 0
   const oracle = reference(data)
   function compare(id: string, progress: string[], history: RunHistory = {}) {
     const actual = planner.plan(id, progress, history)
+    comparisons++
     const expected = oracle.plan(id, progress, history)
     const context = JSON.stringify({ id, progress, history })
     assert.deepEqual(actual, expected, context)
+    const check = independent.resume(id, progress, history)
+    if (history.start) assert.deepEqual(check, planner.resume(id, progress, history), context)
+    else {
+      const success = (status: string) => ['reachable', 'conditional'].includes(status)
+      assert.equal(success(check.status), success(actual.status), context)
+    }
     assert.deepEqual(planner.recoveryQuestions(actual, id, progress, history),
       oracle.recoveryQuestions(expected, id, progress, history), context)
   }
@@ -2673,4 +2706,198 @@ test('cached plans and recovery agree with uncached replay across the corpus and
   for (const school of [{}, { apr20_0210: 'apr20_0220' }, { apr20_0210: null }] as History[]) {
     compare('after_story_0970', setOrbCount(unlocked, 8), { start: 'after_story_0430', school })
   }
+  t.diagnostic(JSON.stringify({ comparisons }))
+})
+
+test('a retry can establish an observation before its final answer', () => {
+  const trace = ['X', 'H', 'P', 'N', 'H', 'Q', 'end']
+  for (const visit of [true, false]) {
+    const graph = fixture([
+      { id: 'X', section: 0, edges: [{ to: 'H' }] },
+      { id: 'H', section: 0, menu: true, edges: [{ to: 'P' }, { to: 'Q' }] },
+      { id: 'P', section: 0, pick: ['H', 'P'], edges: [{ to: visit ? 'N' : 'H' }] },
+      { id: 'N', section: 0, seen: true, edges: [{ to: 'H' }] },
+      { id: 'Q', section: 0, pick: ['H', 'Q'], edges: [{ to: 'end', gates: [accepts('N', 'N')] }] },
+      endNode,
+    ])
+    graph.questions = { H: ['P', 'Q'] }
+    // Enumerate the finite state space directly, independent of forward() and the solver.
+    const pending = [{ path: ['X'], answer: '', observed: false }]
+    const seen = new Set<string>()
+    let witness
+    for (const { path, answer, observed } of pending) {
+      const node = graph.nodes.find(n => n.id === path.at(-1))!
+      const state = JSON.stringify([node.id, answer, observed])
+      if (seen.has(state)) continue
+      seen.add(state)
+      if (node === endNode) witness = path
+      for (const edge of node.edges) {
+        if (edge.to === 'end' && !observed) continue
+        pending.push({ path: [...path, edge.to], answer: node.pick?.[1] ?? answer, observed: observed || !!node.seen })
+      }
+    }
+    assert.deepEqual(witness, visit ? trace : undefined)
+    const diagram = historyDiagram(graph)
+    assert.equal(diagram.matches(diagram.backward('end', 1).get('X') ?? 0, []), visit)
+    for (const make of [createPathPlanner, uncached]) {
+      const result = make(graph).plan('end', [])
+      assert.equal(result.status, visit ? 'reachable' : 'unavailable')
+      assert.deepEqual(result.path, witness ?? [])
+    }
+  }
+})
+
+test('a retry can change an ordinary answer without any seen observation', () => {
+  const graph = fixture([
+    { id: 'X', section: 0, edges: [{ to: 'H' }] },
+    { id: 'H', section: 0, menu: true, edges: [{ to: 'P' }, { to: 'Q', gates: [accepts('H', 'P')] }] },
+    { id: 'P', section: 0, pick: ['H', 'P'], edges: [{ to: 'H' }] },
+    { id: 'Q', section: 0, pick: ['H', 'Q'], edges: [{ to: 'end' }] },
+    endNode,
+  ])
+  graph.questions = { H: ['P', 'Q'] }
+  const diagram = historyDiagram(graph)
+  assert.ok(diagram.matches(diagram.backward('end', 1).get('X')!, []))
+  for (const make of [createPathPlanner, uncached]) {
+    assert.deepEqual(make(graph).plan('end', []).path, ['X', 'H', 'P', 'H', 'Q', 'end'])
+  }
+})
+
+test('shared questions rewind at their route occurrence and preserve earlier choices', () => {
+  const start = 'kappei_0180'
+  const prefix = { apr24_0660: 'apr24_0670', kappei_0050: 'kappei_0060' }
+  const site = planner.activeSite('apr25_0210', start)
+  assert.equal(site, 'kappei_0120')
+  assert.equal(planner.rewind('kappei_0270', [], { start, current: { ...prefix, apr25_0210: null } })?.key, 'apr25_0210')
+  const current = { apr21_0310: 'apr21_0320', apr22_0760: 'apr22_0770', ...prefix, apr25_0210: 'apr25_0220' }
+  const gate = planner.rewind('kappei_0270', [], { start, current })
+  assert.equal(gate?.key, 'apr25_0210')
+  assert.deepEqual(gate.accepts, ['apr25_0230', 'apr25_0240', 'apr25_0250'])
+  assert.deepEqual(gate.accepts.map(id => planner.siteChoice(site, id!)), ['kappei_0140', 'kappei_0150', 'kappei_0160'])
+  const gun = { start: 'gunfight_0660', current: { apr26_0230: null, gunfight_0630: 'gunfight_0650' } }
+  const conflict = planner.rewind('gunfight_0760', [], gun)
+  assert.equal(conflict?.key, 'apr26_0230')
+  const menu = planner.activeSite(conflict.key, gun.start)
+  assert.equal(menu, 'gunfight_0300')
+  assert.deepEqual(conflict.accepts.map(id => planner.siteChoice(menu, id!)), ['gunfight_0310', 'gunfight_0320'])
+})
+
+test('all live sites forbid absence and recovery agrees with direct prefix checks', t => {
+  const nodes = new Map(data.nodes.map(n => [n.id, n]))
+  const keys = new Set(Object.keys(data.questions))
+  let menus = 0, blocked = 0, options = 0, skips = 0
+  for (const node of data.nodes) {
+    if (node.seen) keys.add(node.id)
+    if (!node.menu) continue
+    menus++
+    const start = node.id
+    const picks = node.edges.flatMap(e => nodes.get(e.to)!.pick ? [nodes.get(e.to)!.pick!] : [])
+    const key = picks[0][0]
+    assert.ok(picks.every(pick => pick[0] === key), start)
+    assert.equal(planner.canSkipHistory(accepts(key), start, []), false, start)
+    for (const edge of node.edges) {
+      const option = nodes.get(edge.to)!
+      if (option.pick) assert.equal(planner.siteChoice(start, option.pick[1]), option.id)
+    }
+    const progress = data.sections[node.section] === 'after-story' ? setOrbCount(unlocked, 8) : []
+    const history = { start }
+    // Exercise witness reuse even when the current targets do not read
+    // this menu. A prior question can supply a witness ending at the site.
+    const prior = Object.keys(data.questions).find(q => q !== key && planner.canHaveHistory(q, start))
+    const missing = [prior, key].flatMap(q => q ? [{
+      kind: 'history' as const, key: q, accepts: [...data.questions[q], null],
+    }] : [])
+    const probes: [string, Pick<ReturnType<typeof planner.plan>, 'status' | 'missing'>][] = [
+      [start, { status: 'blocked', missing }],
+    ]
+    const downstream = new Set([start])
+    for (const id of downstream) for (const edge of nodes.get(id)!.edges) downstream.add(edge.to)
+    const goal = data.targets.find(t => downstream.has(t.id) && nodes.get(t.id)!.section === node.section)
+    if (goal) probes.push([goal.id, planner.resume(goal.id, progress, history)])
+    for (const [id, plan] of probes) {
+      if (plan.status !== 'blocked' || !plan.missing.every(g => g.kind === 'history')) continue
+      if (id !== start) blocked++
+      const questions = planner.recoveryQuestions({ ...plan, path: [], choices: [], conditions: [] }, id, progress, history)
+      assert.equal(questions.length, plan.missing.length)
+      for (const [index, gate] of plan.missing.entries()) {
+        assert.equal(gate.kind, 'history')
+        const question = questions[index]
+        assert.equal(question.key, gate.key)
+        const domain = data.questions[gate.key] ?? [gate.key]
+        options += domain.length
+        skips++
+        assert.deepEqual(question.options, domain.filter(answer =>
+          planner.canRecordHistory(gate, answer, start, progress, history)), start + ':' + gate.key)
+        assert.equal(question.skip, planner.canSkipHistory(gate, start, progress, history), start + ':' + gate.key)
+      }
+    }
+  }
+  for (const key of keys) {
+    const parent = planner.observationParent(key)
+    if (!parent) continue
+    const card = nodes.get(parent)!
+    assert.ok(!card.menu && !card.pick && card.edges.length > 1 && card.edges.some(e => e.to === key), key)
+  }
+  assert.ok(blocked && options && skips)
+  t.diagnostic(JSON.stringify({ menus, blocked, options, skips, keys: keys.size }))
+})
+
+test('rewind preserves strict causal predecessors across all sections', async t => {
+  const nodes = new Map(data.nodes.map(n => [n.id, n]))
+  const traced = (await variant(["if (accepts.length) return { kind:", "if (accepts.length) return { retained: trial.current, kind:"]))(data)
+  const covered = new Set<string>()
+  const descendants = (from: string) => {
+    const seen = new Set([from])
+    for (const id of seen) for (const edge of nodes.get(id)!.edges) seen.add(edge.to)
+    return seen
+  }
+  let trials = 0, substitutions = 0
+  for (const { id } of data.targets) {
+    const progress = planner.sectionOf(id) === 'after-story' ? setOrbCount(unlocked, 8) : [plannerClearKey(20)]
+    const sampler = covered.size ? planner : createPathPlanner(data, 'reverse')
+    const { path } = sampler.plan(id, progress)
+    const recorded = new Map<string, { site: string; answer: string }>()
+    for (let i = 1; i < path.length - 1; i++) {
+      const pick = nodes.get(path[i])!.pick
+      const site = path[i - 1]
+      if (!pick || !nodes.get(site)!.menu) continue
+      const [last, answer] = pick
+      const section = planner.sectionOf(site)
+      const start = path[i + 1]
+      const prior = [...recorded].filter(([, entry]) => !descendants(site).has(entry.site)).slice(-3)
+      recorded.set(last, { site, answer })
+      if (covered.has(section) || !prior.length || descendants(start).has(site)) continue
+      const prefix = Object.fromEntries(prior.map(([key, entry]) => [key, entry.answer]))
+      const check = (current: History) => planner.resume(id, progress, { start, current }).status
+      if (check({ ...prefix, [last]: answer }) === 'unavailable') continue
+      const single = { ...prefix, [last]: null }
+      if (check(single) !== 'unavailable') continue
+      const alternative = data.questions[last].find(value => value !== answer)!
+      const multi = { ...prefix, [prior.at(-1)![0]]: null, [last]: alternative }
+      if (check(multi) !== 'unavailable') continue
+      for (const current of [single, multi]) {
+        const gate = traced.rewind(id, progress, { start, current })
+        assert.ok(gate?.accepts.length, JSON.stringify({ id, start, current }))
+        if (current === single) assert.equal(gate.key, last)
+        const blamed = recorded.get(gate.key)!.site
+        const upstream = Object.fromEntries(Object.entries(current).filter(([key]) => {
+          const from = recorded.get(key)!.site
+          return descendants(from).has(blamed) && !descendants(blamed).has(from)
+        }))
+        assert.ok('retained' in gate)
+        for (const [key, value] of Object.entries(upstream)) assert.equal((gate.retained as History)[key], value)
+        if (current === single) assert.deepEqual(gate.retained, prefix)
+        for (const value of gate.accepts) {
+          assert.notEqual(check({ ...upstream, [gate.key]: value }), 'unavailable', JSON.stringify({ id, start, current, gate, value }))
+          substitutions++
+        }
+        trials++
+      }
+      covered.add(section)
+    }
+    if (covered.size === data.sections.length) break
+  }
+  assert.deepEqual(covered, new Set(data.sections))
+  assert.equal(covered.size, 24)
+  t.diagnostic(JSON.stringify({ sections: covered.size, trials, substitutions }))
 })

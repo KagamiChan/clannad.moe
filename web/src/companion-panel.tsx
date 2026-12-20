@@ -499,6 +499,7 @@ function ActivePlanView({ model, planner, chosen, activePlan, onTabChange }: Act
   const colon = lang === 'en' ? ': ' : '：'
   const { canReplay } = activePlan
   const { questions, conflict, nextOrb } = activePlan.recovery()
+  const conflictSite = conflict && pathPlanner.activeSite(conflict.key, history.start ?? chosen.id)
   const achievement = getSteamAchievement(target)
   const showReplay = canReplay && replayTarget === target
   const jump = (id: string, dated = false) => {
@@ -618,7 +619,7 @@ function ActivePlanView({ model, planner, chosen, activePlan, onTabChange }: Act
   const continueHere = canContinue(focus, chosen.id, history, activePlan)
   const scopes: ('current' | 'school')[] = isAfterTarget ? ['current', 'school'] : ['current']
   const answers = scopes.flatMap((scope) =>
-    Object.entries(history[scope] ?? {}).map(([key, answer]) => ({ scope, key, answer })),
+    Object.entries(history[scope] ?? {}).map(([key, answer]) => ({ scope, key, answer, site: pathPlanner.activeSite(key, history.start ?? chosen.id) })),
   )
   const targetMeta = achievement ? undefined : getEndingMeta(chosen.id, lang)
   const note = endingNote(targetMeta, spoilerShield)
@@ -750,14 +751,15 @@ function ActivePlanView({ model, planner, chosen, activePlan, onTabChange }: Act
           </div>
         )}
 
-      {conflict && (
+      {conflict && conflictSite && (
         <Alert variant="warm" data-plan-rewind className="space-y-1 text-sm">
           <strong>{m.ui_plan_rewind({}, locale)}</strong>
+          {conflictSite !== conflict.key && <div>{jump(conflictSite, true)}</div>}
           <div>{conflict.accepts.map((id, index) => (
             <span key={id ?? 'skip'}>
               {index > 0 && ' / '}
-              {id && id !== conflict.key ? jump(id, true)
-                : <>{jump(conflict.key, true)} · {answerLabel(model, conflict.key, id)}</>}
+              {id && id !== conflict.key ? jump(pathPlanner.siteChoice(conflictSite, id), true)
+                : <>{jump(conflictSite, true)} · {answerLabel(model, conflict.key, id)}</>}
             </span>
           ))}</div>
         </Alert>
@@ -803,7 +805,7 @@ function ActivePlanView({ model, planner, chosen, activePlan, onTabChange }: Act
       {!effectiveAchieved && answers.length > 0 && (
         <div className="flex flex-wrap gap-1">
           <h4 className="w-full text-xs font-semibold">{m.ui_plan_confirmed({}, locale)}</h4>
-          {answers.map(({ scope, key, answer }) => (
+          {answers.map(({ scope, key, answer, site }) => (
             <button
               key={scope + key}
               type="button"
@@ -815,7 +817,7 @@ function ActivePlanView({ model, planner, chosen, activePlan, onTabChange }: Act
                 onHistory({ ...history, [scope]: remaining })
               }}
             >
-              {historyTitle(key, displayTitle, chapterTitle, { colon, answer: answerLabel(model, key, answer) })}
+              {historyTitle(site, displayTitle, chapterTitle, { colon, answer: answerLabel(model, key, answer, site) })}
             </button>
           ))}
         </div>
@@ -855,7 +857,7 @@ function ActivePlanView({ model, planner, chosen, activePlan, onTabChange }: Act
                     {jump(node)}
                     {branch !== node && <> → {jump(branch)}</>}
                     {skipped?.map(key => (
-                      <span key={key} className="block">{displayTitle(key)} · {m.ui_plan_history_skip({}, locale)}</span>
+                      <span key={key} className="block">{displayTitle(pathPlanner.activeSite(key, history.start ?? chosen.id))} · {m.ui_plan_history_skip({}, locale)}</span>
                     ))}
                   </li>
                 ))}
@@ -870,11 +872,11 @@ function ActivePlanView({ model, planner, chosen, activePlan, onTabChange }: Act
 
 type PlanDetails = Pick<PlannerTabProps, 'model' | 'planner'> & { showReplay: boolean }
 
-function answerLabel({ lang, displayTitle }: PlanDetails['model'], key: string, answer: string | null) {
+function answerLabel({ lang, displayTitle }: PlanDetails['model'], key: string, answer: string | null, site = key) {
   const locale = { locale: lang }
   if (!plannerData.questions[key]) return (answer === null ? m.ui_plan_history_no : m.ui_plan_history_yes)({}, locale)
   if (answer === null) return m.ui_plan_history_skip({}, locale)
-  return answer === key ? m.ui_plan_menu_exit({}, locale) : displayTitle(answer)
+  return answer === key ? m.ui_plan_menu_exit({}, locale) : displayTitle(pathPlanner.siteChoice(site, answer))
 }
 
 function historyTitle(key: string, displayTitle: (id: string) => string, chapterTitle: (id: string) => string,
@@ -892,12 +894,13 @@ function HistoryQuestions({ model, planner, inputs }: Pick<PlanDetails, 'model' 
   const { history, onHistory } = planner
   const locale = { locale: lang }
   function historyInput({ key, scope, options, skip, required, accepts }: typeof inputs[number]) {
-    const label = (id: string | null) => answerLabel(model, key, id)
+    const site = pathPlanner.activeSite(key, history.start ?? planner.target)
+    const label = (id: string | null) => answerLabel(model, key, id, site)
     const needed = accepts.map(label)
     return (
       <label className="block space-y-1" key={scope + ':' + key}>
         <span className="block font-semibold [overflow-wrap:anywhere]">
-          {historyTitle(key, displayTitle, chapterTitle)}
+          {historyTitle(site, displayTitle, chapterTitle)}
         </span>
         {required && <small className="block text-[var(--accent-leaf)]">
           {m.ui_plan_critical({}, locale)} · {needed.join(' / ')}

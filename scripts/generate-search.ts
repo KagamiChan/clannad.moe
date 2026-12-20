@@ -1,6 +1,5 @@
 import type { Catalog } from './catalog-schema.ts'
-import { achievementVisibility, permitted } from '../web/src/visibility.ts'
-import { endingNote, maskedBadgeLabel } from '../web/src/ending-meta.ts'
+import { achievementVisibility, endingNote, maskedBadgeLabel, permitted } from '../web/src/visibility.ts'
 import { displayKinds, presentChapter } from '../web/src/presentation.ts'
 import type { SourcedDoc } from '../web/src/search-match.ts'
 import { loadGuide, isLabel, markup } from './guide-loader.ts'
