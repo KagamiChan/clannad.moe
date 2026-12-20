@@ -76,7 +76,8 @@ export type SavePoint = {
 
 export type SavePath = {
   section: string
-  event: boolean
+  individual: boolean
+  example?: string[]
   prior: string[]
   // Each inner list is a conjunction in addition to prior. Any one list suffices.
   alternatives: string[][]

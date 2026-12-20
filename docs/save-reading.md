@@ -1,12 +1,16 @@
 # Reading CLANNAD PC saves
 
-Select the PC `savedata` folder or its parent `CLANNAD` in My Progress.
+Select the PC `savedata` or `savedata_zh` folder or its parent `CLANNAD` in My Progress.
 The guide requests read-only directory access where supported and otherwise
 uses a directory file input. You can also choose a single file, drop several
 files, or drop a folder in browsers that expose directory entries. The guide
 never uploads or modifies saves.
 
-The scan covers the selected directory and its immediate `savedata/` child.
+The scan covers the selected directory and its immediate `savedata/` and `savedata_zh/` children.
+Steam uses `savedata/global.sav` or `savedata_zh/global.sav` for Simplified Chinese.
+On Steam Deck, also check the Proton prefix under `steamapps/compatdata/324160`.
+If both subfolders contain `.sav` files, the guide leaves progress unchanged and asks you
+to select one of the two folders directly.
 Only `.sav` files count, regardless of case. The reader identifies containers
 by content and prefers a valid `global.sav`, then `save999.sav`, then renamed copies.
 It skips unsupported files and reports an error without changing progress if
@@ -181,7 +185,7 @@ mark never removes an edge or makes an unverified branch unreachable.
 
 ### Slot reports
 
-Folder reports list up to three slots, newest first by the embedded timestamp.
+Folder reports list all valid slots, newest first by the embedded timestamp.
 Single-file and folder reports use the same chapter links. For Siglus, the
 reader first looks up the scene name (case-insensitive, with an optional
 `.ss` suffix). The table in `web/src/save.ts` uses chapter script points
@@ -282,8 +286,8 @@ CLANNAD_SAVE_SAMPLES=/path/to/copied/saves pnpm check:save
 The browser check imports a RealLive folder and checks the April 16 link,
 three ending marks, Tomoyo’s 64-hit combo and Sanae’s Light Orb. It also
 imports a synthetic Siglus folder, follows the April 15 link for `seen3415`,
-verifies the two recent slots and four ending and event marks, and plans
-Sanae’s Light Orb using the imported choices.
+verifies all four slots (`0000.sav` through `0003.sav`) and four ending and event
+marks, and plans Sanae’s Light Orb using the imported choices.
 Separate imports check that Siglus syncs all six Steam achievement keys and
 RealLive preserves them.
 It rejects a wrong extension before `File.arrayBuffer`, rejects an

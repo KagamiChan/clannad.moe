@@ -3,6 +3,26 @@ import { describeSave, isSaveFileName, parseSaveBuffer, parseSaveFolder, type Sa
 type Folder = { name: string; files: File[] }
 export type SaveSource = File | Promise<Folder>
 
+export class MultipleSaveEditionsError extends Error {}
+
+const editionFolder = /^savedata(?:_zh)?$/i
+
+// Check the source before flattening the files for the format parser.
+function collectSaves() {
+  const files: File[] = []
+  let edition: string | undefined
+  function add(file: File, parent: string) {
+    if (!isSaveFileName(file.name)) return
+    if (editionFolder.test(parent)) {
+      const name = parent.toLowerCase()
+      if (edition && edition !== name) throw new MultipleSaveEditionsError()
+      edition = name
+    }
+    files.push(file)
+  }
+  return { files, add }
+}
+
 // Only expose the read operations used by the picker.
 type Directory = {
   kind: 'directory'
@@ -18,12 +38,12 @@ declare global {
 
 export async function pickFolder(): Promise<Folder> {
   const root = await window.showDirectoryPicker!({ mode: 'read' })
-  const files: File[] = []
+  const { files, add } = collectSaves()
   async function scan(dir: Directory) {
     for await (const entry of dir.values()) {
       if (entry.kind === 'file') {
-        if (isSaveFileName(entry.name)) files.push(await entry.getFile())
-      } else if (dir === root && entry.name.toLowerCase() === 'savedata') await scan(entry)
+        if (isSaveFileName(entry.name)) add(await entry.getFile(), dir.name)
+      } else if (dir === root && editionFolder.test(entry.name)) await scan(entry)
     }
   }
   await scan(root)
@@ -31,7 +51,13 @@ export async function pickFolder(): Promise<Folder> {
 }
 
 export async function inputFolder(selection: File[]): Promise<Folder> {
-  const files = selection.filter(file => !file.webkitRelativePath || /^[^/]+\/(?:savedata\/)?[^/]+$/i.test(file.webkitRelativePath))
+  const { files, add } = collectSaves()
+  for (const file of selection) {
+    const path = file.webkitRelativePath.split('/')
+    if (path.length <= 2 || (path.length === 3 && editionFolder.test(path[1]))) {
+      add(file, path.at(-2) ?? '')
+    }
+  }
   return { name: selection[0]?.webkitRelativePath.split('/')[0] ?? '', files }
 }
 
@@ -44,18 +70,18 @@ export function droppedSaves(data: DataTransfer): SaveSource {
 }
 
 async function readEntries(entries: FileSystemEntry[]): Promise<Folder> {
-  const files: File[] = []
-  async function scan(entry: FileSystemEntry, depth: number) {
+  const { files, add } = collectSaves()
+  async function scan(entry: FileSystemEntry, depth: number, parent = '') {
     if (entry.isFile) {
       if (isSaveFileName(entry.name)) {
-        files.push(await new Promise<File>((resolve, reject) => (entry as FileSystemFileEntry).file(resolve, reject)))
+        add(await new Promise<File>((resolve, reject) => (entry as FileSystemFileEntry).file(resolve, reject)), parent)
       }
-    } else if (!depth || (depth === 1 && entry.name.toLowerCase() === 'savedata')) {
+    } else if (!depth || (depth === 1 && editionFolder.test(entry.name))) {
       const reader = (entry as FileSystemDirectoryEntry).createReader()
       while (true) {
         const batch = await new Promise<FileSystemEntry[]>((resolve, reject) => reader.readEntries(resolve, reject))
         if (!batch.length) break
-        for (const child of batch) await scan(child, depth + 1)
+        for (const child of batch) await scan(child, depth + 1, entry.name)
       }
     }
   }

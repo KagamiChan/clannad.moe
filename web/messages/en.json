@@ -237,6 +237,7 @@
   "ui_plan_rewind": "Load a save before this choice and pick",
   "ui_plan_spent": "School Life · Nagisa’s route, Apr 29 · Spent 1 Light Orb for Fuko",
   "ui_save_location": "Where are my saves?",
+  "ui_save_zh": "Steam (Simplified Chinese)",
   "ui_save_deck": "On Steam Deck, check the game’s Proton prefix under steamapps/compatdata/324160.",
   "ui_save_jump": "Go to {day}",
   "ui_save_partial": "Some values could not be read. Only verified values were applied. Other records were kept.",
@@ -255,6 +256,7 @@
   "ui_save_import_file": "File",
   "ui_save_import_kind_global": "Global save",
   "ui_save_import_kind_slot": "Slot save",
+  "ui_save_multiple_editions": "Saves found for both editions. Select the savedata or savedata_zh folder directly. Your progress has not changed.",
   "ui_save_import_error": "No readable saves found. Select a save folder, global.sav, save999.sav or a supported slot file.",
   "ui_save_import_applied": "Progress from this save",
   "ui_save_import_applied_orbs": [

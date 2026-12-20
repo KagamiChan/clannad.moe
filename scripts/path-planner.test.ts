@@ -101,7 +101,8 @@ test('save hints separate persistent menu and destination gates and filter check
   assert.deepEqual(repeat.get(late)!.missing, [])
   const school = hints([]).get('apr16_0410')!
   const gated = school.arms.flatMap(arm => arm.destinations).filter(dest => dest.missing.length)
-  assert.deepEqual(gated.map(dest => dest.id), ['tomoyo_0520'])
+  assert.deepEqual(gated.map(dest => dest.id), ['tomoyo_0520', 'tomoyo_0930'])
+  assert.deepEqual(JSON.parse(gated[1].missing[0]), { kind: 'clear', flag: 13, matches: true })
   assert.deepEqual(JSON.parse(gated[0].missing[0]), { kind: 'clear', flag: 15, matches: true })
 })
 
@@ -205,7 +206,7 @@ test('cross-route saves retain dated entry choices and separate event requiremen
     { kind: 'clear', flag: 15, matches: true },
   ])
   prior('apr20_0210', 'misae', 'apr17_0550', 'apr18_0870')
-  prior('apr20_0210', 'tomoyo', 'apr19_0060')
+  prior('apr20_0210', 'tomoyo_0930', 'apr19_0060')
   prior('apr21_0080', 'tomoyo', 'apr19_0060', 'apr18_0680')
   prior('apr23_1100', 'gunfight', 'apr20_0220')
   // The shortest example can use the cafeteria, but it must never be mandatory.
@@ -306,7 +307,7 @@ test('Botan save lists critical choices in play order and highlights the later Y
   const arm = saveHints().get('apr22_0600')!.arms.find(a => a.choice === 'apr22_0610')!
   const dest = arm.destinations.find(d => d.label === 'kappei')!
   assert.deepEqual(dest.prior, [
-    'apr18_0010 apr18_0590', 'apr20_0010 apr20_0160', 'apr20_0010 apr20_0200', 'apr20_0010 apr20_0220',
+    'apr18_0010 apr18_0560', 'apr18_0010 apr18_0590', 'apr20_0010 apr20_0160', 'apr20_0010 apr20_0200', 'apr20_0010 apr20_0220',
     'apr21_0010 apr21_0100', 'apr21_0010 apr21_0120', 'apr21_0010 apr21_0200',
   ])
   assert.deepEqual(dest.outcome, ['apr20_0010 apr20_0220'])
@@ -375,7 +376,7 @@ test('browse uses imported answers only for inherited prerequisites', () => {
 test('transferred School Life answers resolve or exclude the bread award', () => {
   const yoshino = (school?: RunHistory['school']) => saveHints({ school }).get('after_story_0430')!
     .arms.flatMap(a => a.destinations).find(d => d.id === 'after_story_0970')
-  assert.deepEqual(yoshino()?.prior, ['apr20_0010 apr20_0220'])
+  assert.deepEqual(yoshino()?.prior, ['School Life · apr20_0010 apr20_0220'])
   assert.deepEqual(yoshino({ apr20_0210: 'apr20_0220' })?.prior, [])
   assert.equal(yoshino({ apr20_0210: 'apr20_0230' }), undefined)
 })
@@ -1332,12 +1333,12 @@ test('award prerequisites prefer satisfied flags and merge upper-bounded counter
   assert.equal(planner.wishForFuko([...twelve, 'clear:33', 'clear:10']), undefined)
   const lowArm = withTarget('after_story_0480').plan('after_story_0480', twelve, { start: 'after_story_0460' })
   assert.deepEqual(lowArm.missing, [{ kind: 'progress', matches: true, requirement: { kind: 'orbs', maximum: 10 } }])
-  const upper = [{ kind: 'progress', matches: true, requirement: { kind: 'orbs', maximum: 12 } }]
+  const repeat = [{ kind: 'clear', flag: 43, matches: true }]
   const full = setOrbCount([...unlocked, 'clear:8', 'clear:11'], 13)
-  assert.deepEqual(planner.plan('after_story_1860', full).missing, upper)
+  assert.deepEqual(planner.plan('after_story_1860', full).missing, repeat)
   const all = setOrbCount([...twelve, 'clear:32', 'clear:33', 'clear:10'], 13)
   for (const id of ['after_story_1760', 'after_story_1830', 'after_story_1840']) {
-    assert.deepEqual(planner.plan(id, all, {}, true).missing, upper)
+    assert.deepEqual(planner.plan(id, all, {}, true).missing, repeat)
     assert.equal(planner.plan(id, [...all, 'clear:43'], {}, true).status, 'reachable')
   }
   for (const id of ['nagisa_1330', 'nagisa_1360']) {
@@ -1964,4 +1965,158 @@ test('a repeat award cannot justify crossing an orb threshold at a fork', () => 
     { choice: 'A', targets: ['end'], paths: {} }, { choice: 'B', targets: ['other'], paths: {} },
   ] }])
   assert.deepEqual(forks.A.end, [])
+})
+
+function checkAwards(graph: PlannerGraph) {
+  const parents = (id: string) => graph.nodes.filter(n => n.edges.some(e => e.to === id))
+  for (const card of graph.nodes) {
+    if (!card.award) continue
+    const { flag, orbs } = card.award
+    if (!orbs) {
+      // Ending clears are idempotent writes, never first-only entrances.
+      assert.ok(!card.gates?.some(g => g.kind === 'clear' && g.flag === flag), card.id)
+      continue
+    }
+    assert.ok(card.gates?.some(g => g.kind === 'clear' && g.flag === flag && !g.matches), card.id)
+    for (const parent of parents(card.id)) {
+      const bypass = parent.edges.find(e => e.to !== card.id && e.gates?.some(g =>
+        g.kind === 'clear' && g.flag === flag && g.matches))
+      if (bypass) {
+        assert.deepEqual(bypass.gates, [{ kind: 'clear', flag, matches: true }], card.id)
+        assert.ok(card.edges.some(e => e.to === bypass.to), card.id)
+        continue
+      }
+      const forks = parents(parent.id)
+      assert.ok(forks.length, card.id)
+      for (const fork of forks) {
+        assert.ok(fork.edges.some(e => e.to === parent.id && e.gates?.some(g =>
+          g.kind === 'clear' && g.flag === flag && !g.matches)), card.id)
+        assert.ok(fork.edges.some(e => e.to !== parent.id && e.gates?.length === 1 &&
+          e.gates[0].kind === 'clear' && e.gates[0].flag === flag && e.gates[0].matches), card.id)
+      }
+    }
+  }
+}
+
+test('every persistent award has an owned continuation independent of other flags', () => {
+  checkAwards(data)
+  for (const misae of [false, true]) for (const owned of [false, true]) for (const tomoyo of [false, true]) {
+    const progress = [misae && 13, owned && 31, tomoyo && 3].flatMap(f => f ? [plannerClearKey(f)] : [])
+    const plan = planner.plan('tomoyo_0950', progress, { start: 'tomoyo_0880' })
+    assert.equal(plan.path.at(-1), 'tomoyo_0950')
+    assert.equal(plan.path.includes('tomoyo_0930'), misae && !owned)
+    assert.equal(plan.path.includes('tomoyo_0940'), !tomoyo)
+  }
+})
+
+test('Kyou recovery respects earlier answers even when an intervening menu was not recorded', () => {
+  const start = 'apr16_0410', target = 'fujibayashi_0680'
+  const current = { apr15_0020: 'apr15_0040' }
+  const gate = { kind: 'history' as const, key: 'apr16_0080', accepts: ['apr16_0090'] }
+  assert.ok(planner.canSkipHistory(gate, start, [], { current }))
+  assert.ok(!planner.canSkipHistory(gate, start, [], { current: { apr15_0020: 'apr15_0030' } }))
+  assert.ok(!planner.canRecordHistory(gate, 'apr16_0090', start, [], { current }))
+  for (const answers of [current, { ...current, apr16_0080: null },
+    { ...current, apr15_0140: 'apr15_0150', apr16_0080: 'apr16_0090' }]) {
+    const history = { start, current: answers }
+    const plan = planner.plan(target, [], history)
+    assert.equal(plan.status, 'unavailable')
+    assert.deepEqual(plan.choices, [])
+    assert.deepEqual(planner.rewind(target, [], history)?.accepts, ['apr15_0030'])
+  }
+})
+
+test('public menus across days reject mutually exclusive earlier answers', () => {
+  const menus = data.nodes.filter(n => n.menu && data.sections[n.section].startsWith('public/') &&
+    n.section > data.nodes.find(x => x.id === 'apr16_0080')!.section)
+  const game = createPathPlanner({ ...data, targets: menus.map(n => ({ id: n.id, kind: 'event' })) })
+  const current = { apr15_0020: 'apr15_0040', apr16_0080: 'apr16_0090' }
+  assert.ok(new Set(menus.map(n => n.section)).size >= 9)
+  for (const { id } of menus) {
+    assert.equal(game.resume(id, [], { start: id, current }).status, 'unavailable', id)
+  }
+})
+
+test('late targets prefer the stable bread choice and only consequential decisions', () => {
+  for (const id of ['after_story_1860', 'after_story_1760']) {
+    for (const n of [8, 9, 10]) {
+      const plan = planner.plan(id, setOrbCount(unlocked, n))
+      assert.ok(plan.path.includes('after_story_0440'))
+      assert.deepEqual(plan.choices.filter(isKeyChoice).map(c => c.choice), ['after_story_0810', 'after_story_0840'])
+    }
+    const full = setOrbCount(unlocked, 13)
+    const blocked = planner.plan(id, full)
+    assert.equal(blocked.status, 'blocked')
+    assert.deepEqual(blocked.path, [])
+    assert.deepEqual(blocked.missing, [{ kind: 'clear', flag: 43, matches: true }])
+    assert.equal(planner.plan(id, [...full, 'clear:43']).status, 'reachable')
+  }
+})
+
+test('regeneration rejects a reversed first-award guard and incompatible hidden prefix', () => {
+  const changed = loadGuide()
+  const condition = changed.sections.get('tomoyo')!.nodes.find(n => n.id === 'tomoyo_0931')!
+  assert.ok(condition.kind === 'condition' && condition.persistentGuard?.kind === 'flag')
+  delete condition.persistentGuard.absent
+  assert.throws(() => generatePlanner(changed), /Missing save-point path for tomoyo_0940/)
+
+  const regenerated = generatePlanner()
+  // The start requires continuing the courtyard conversation. Neither
+  // that answer nor the intervening concern menu was supplied by the player.
+  const id = 'apr16_0420'
+  for (const answer of ['apr15_0150', 'apr15_0160']) {
+    const gate: Gate = { kind: 'history', key: 'apr15_0140', accepts: [answer] }
+    const engine = createPathPlanner({ ...regenerated, targets: [{ id, kind: 'event', routes: [[gate]] }] })
+    const history = { start: 'apr16_0410' }
+    const expected = answer === 'apr15_0150' ? 'unavailable' : 'blocked'
+    assert.equal(engine.plan(id, [], history).status, expected)
+    assert.equal(engine.resume(id, [], history).status, expected)
+  }
+})
+
+test('save examples supply the earlier room and lunch choices in play order', () => {
+  function check(graph: typeof data) {
+    const hints = activeSavePoints(graph, () => false, id => id, JSON.stringify, String, planner.requirements([]))
+    const rooms = new Set<string>()
+    for (const point of hints.values()) for (const arm of point.arms) for (const dest of arm.destinations) {
+      const run = dest.prior.filter(r => r.alternatives.length === 1).flatMap(r => r.alternatives[0].map(([, c]) => c))
+      function before(choice: string, ...keys: string[]) {
+        const at = run.indexOf(choice)
+        if (at < 0) return
+        assert.ok(keys.some(key => run.slice(0, at).includes(key)), point.menu + ' missing access to ' + choice)
+      }
+      if (run.includes('apr18_0310')) rooms.add(point.menu)
+      before('apr18_0310', 'apr17_0440', 'apr17_0530')
+      before('apr17_0530', 'apr17_0490')
+      before('apr17_0490', 'apr17_0460')
+      before('apr17_0440', 'apr17_0400')
+      before('apr17_0400', 'apr17_0370')
+      before('apr18_0590', 'apr18_0560')
+      before('apr18_0600', 'apr18_0560')
+    }
+    for (const menu of ['apr18_0580', 'apr20_0210', 'apr23_1100', 'apr24_0380', 'apr24_0820']) assert.ok(rooms.has(menu), menu)
+  }
+  check(data)
+  const changed = loadGuide()
+  const room = changed.sections.get('public/apr-18')!.nodes.find(n => n.id === 'apr18_0310')!
+  assert.ok(room.kind === 'option')
+  room.requiresClause = 'library'
+  const regenerated = generatePlanner(changed)
+  assert.throws(() => check(regenerated), /missing access to apr18_0310/)
+})
+
+test('colliding greetings keep distinct menu context and orb destinations use the card title', () => {
+  for (const locale of ['zh', 'en', 'ja'] as const) {
+    const index = guide.buildNodeIndex(locale)
+    const label = (id: string, route?: string) => route ??
+      (['apr17_0440', 'apr17_0530'].includes(id) ? 'Greeting' : index[id].text)
+    const hints = activeSavePoints(data, () => false, label, JSON.stringify, String, planner.requirements([]))
+    const destinations = (menu: string) => hints.get(menu)!.arms.flatMap(a => a.destinations)
+    const reasons = destinations('apr18_0290').find(d => d.id === 'gunfight_0760')!.prior
+    const both = reasons.find(r => r.alternatives.length === 2)!.label
+    for (const id of ['apr17_0420', 'apr17_0510']) assert.ok(both.includes(index[id].text), both)
+    for (const [menu, id] of [['apr20_0210', 'tomoyo_0930'], ['apr21_0080', 'tomoyo_0940']]) {
+      assert.equal(destinations(menu).find(d => d.id === id)?.label, index[id].text)
+    }
+  }
 })

@@ -1,5 +1,5 @@
 import { atom } from 'jotai'
-import { readSaves, type SaveSource } from './save-files'
+import { MultipleSaveEditionsError, readSaves, type SaveSource } from './save-files'
 import { applySaveImport, summarizeSaveSync, type SaveReport, type SaveSyncSummary } from './save'
 import {
   lastSaveSyncAtom,
@@ -18,7 +18,8 @@ export type LoadedSaveReport = SaveReport & {
 
 const saveRequestSeqAtom = atom(0)
 export const saveReportAtom = atom<LoadedSaveReport | null>(null)
-export const saveErrorAtom = atom(false)
+export type SaveImportError = 'multipleEditions' | 'unreadable'
+export const saveErrorAtom = atom<SaveImportError | null>(null)
 export const saveBusyAtom = atom(false)
 
 export const resetProgressAtom = atom(null, (get, set) => {
@@ -30,7 +31,7 @@ export const resetProgressAtom = atom(null, (get, set) => {
   set(plannerHistoryAtom, {})
   set(plannerChecklistAtom, [])
   set(saveReportAtom, null)
-  set(saveErrorAtom, false)
+  set(saveErrorAtom, null)
 })
 
 export const importSaveAtom = atom(null, async (get, set, source: SaveSource) => {
@@ -40,7 +41,7 @@ export const importSaveAtom = atom(null, async (get, set, source: SaveSource) =>
   try {
     const { report, fileName, folder } = await readSaves(source)
     if (get(saveRequestSeqAtom) !== seq) return
-    set(saveErrorAtom, false)
+    set(saveErrorAtom, null)
     if (report.import.inspectOnly) {
       set(saveReportAtom, { ...report, fileName, folder })
       return
@@ -66,7 +67,7 @@ export const importSaveAtom = atom(null, async (get, set, source: SaveSource) =>
   } catch (error) {
     if (get(saveRequestSeqAtom) !== seq || (error instanceof DOMException && error.name === 'AbortError')) return
     set(saveReportAtom, null)
-    set(saveErrorAtom, true)
+    set(saveErrorAtom, error instanceof MultipleSaveEditionsError ? 'multipleEditions' : 'unreadable')
   } finally {
     if (get(saveRequestSeqAtom) === seq) set(saveBusyAtom, false)
   }

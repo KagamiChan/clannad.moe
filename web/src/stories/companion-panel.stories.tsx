@@ -6,7 +6,7 @@ import { loadNodeIndex } from '@/data'
 import { useAsyncResource } from '@/use-async-resource'
 import { CompanionTabs } from '@/companion-tabs'
 import { buildActivePlan, savePointsForGuide } from '@/planner-domain'
-import type { LoadedSaveReport } from '@/save-actions'
+import type { LoadedSaveReport, SaveImportError } from '@/save-actions'
 import { m, type Lang } from '@/i18n'
 import type { RunHistory } from '@/path-planner'
 import { AFTER_STORY_CLEAR_FLAGS, PLANNER_CLEAR_FLAGS, plannerClearKey, setOrbCount } from '@/save'
@@ -93,7 +93,7 @@ function CompanionSheetDemo({
   initialTarget = '',
   initialOrbs = 6,
   initialProgress = ['Master'],
-  saveError = false,
+  saveError = null,
   saveReport = null,
   minHeight = 820,
 }: {
@@ -105,7 +105,7 @@ function CompanionSheetDemo({
   initialTarget?: string
   initialOrbs?: number
   initialProgress?: string[]
-  saveError?: boolean
+  saveError?: SaveImportError | null
   saveReport?: LoadedSaveReport | null
   minHeight?: number
 }) {
@@ -242,7 +242,7 @@ export const InvalidSaveError: Story = {
       initialTab="progress"
       initialOrbs={2}
       initialProgress={[]}
-      saveError={true}
+      saveError="unreadable"
     />
   ),
 }

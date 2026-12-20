@@ -33,6 +33,7 @@ export const endingFlags = new Map(bindings.clears.flatMap(c => c.endings?.map(i
 export const eventKeys = new Map(bindings.events.map(e => [e.target, e.key]))
 export const schoolClear = bindings.school.requires
 export const replayClear = bindings.clears.find(c => c.replay)!.flag
+export const tapeCounter = bindings.clears.find(c => c.kind === 'counter')!
 export const spend = bindings.clears.find(c => c.kind === 'spend')!
 const spendKey = plannerClearKey(spend.flag)
 

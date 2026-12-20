@@ -10,7 +10,7 @@ import { createPathPlanner, type Plan, type RunHistory } from './path-planner'
 import type { PersistentGate, PlannerTarget } from './planner-types'
 import {
   AFTER_STORY_CLEAR_FLAGS,
-  countOrbs, endingFlags, FUKO_ENDINGS, replayClear,
+  countOrbs, endingFlags, FUKO_ENDINGS, replayClear, spend, tapeCounter,
   MAX_ORBS,
   PLANNER_CLEAR_FLAGS,
   toggleProgressMark,
@@ -54,7 +54,7 @@ export function isCompleted(target: PlannerTarget, progress: string[]) {
 
 export const schoolOrder = [13, 31, 3, 5, 4, 6, 30, 12, 9, 2, 15, 1]
 export const milestones = PLANNER_CLEAR_FLAGS.filter(flag =>
-  flag !== 20 && flag !== 32 && !AFTER_STORY_CLEAR_SET.has(flag) && !orbKeys.has(plannerClearKey(flag)),
+  flag !== tapeCounter.flag && flag !== spend.flag && !AFTER_STORY_CLEAR_SET.has(flag) && !orbKeys.has(plannerClearKey(flag)),
 )
 
 export function toggleProgress(old: string[], key: string) {
@@ -112,7 +112,8 @@ function recoveryDetails(plan: Plan, id: string, progress: string[], history: Ru
   const questions = historyOnly.length !== plan.missing.length ? [] : historyOnly.map(gate => {
     const { key, school, accepts } = gate
     const scope: 'school' | 'current' = school ? 'school' : 'current'
-    const options = plannerData.questions[key]
+    const options = plannerData.questions[key]?.filter(answer =>
+      pathPlanner.canRecordHistory(gate, answer, history.start, progress, history))
     const possible = (answer: string | null) => {
       const trial = pathPlanner.plan(id, progress, {
         ...history, [scope]: { ...history[scope], [key]: answer },
@@ -122,7 +123,8 @@ function recoveryDetails(plan: Plan, id: string, progress: string[], history: Ru
     const skip = pathPlanner.canSkipHistory(gate, history.start, progress, history)
     const required = !(options ?? [key]).some(id => !accepts.includes(id) && possible(id)) &&
       (!skip || accepts.includes(null) || !possible(null))
-    return { key, scope, options, skip, required, accepts }
+    return { key, scope, options, skip, required,
+      accepts: accepts.filter(answer => answer === null ? skip : !options || options.includes(answer)) }
   })
   const held = countOrbs(progress)
   const needsOrbs = plan.missing.some(g => g.kind === 'progress' && g.requirement.kind === 'orbs' &&
@@ -264,5 +266,5 @@ export function savePointsForGuide(
     id => completionKeys(targets.get(id)!).some(key => progress.has(key)), title, requirementLabel,
     done => m.ui_plan_unlock_title({ done }, locale),
     selected ? context.plan ?? { choices: [] } : pathPlanner.requirements([...progress], context?.school),
-    selected && context.full)
+    selected && context.full, m.ui_route_era_school({}, locale))
 }
