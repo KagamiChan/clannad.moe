@@ -1,3 +1,4 @@
+import Clannad.Verify.Planner
 import Clannad.Verify.Worklist
 
 namespace Clannad.Verify
@@ -157,13 +158,18 @@ private def indexedDiags (counts : Std.HashMap (String × String) SearchDiag)
   counts.fold (fun diags key count =>
     diags.insert key ((diags[key]?.getD {}).merge count)) base
 
-def verifyBook (book : Array Guide.Section) (table : Guide.Menus) (opts : VerifyOptions) : IO Report := do
+def verifyBook (book : Array Guide.Section) (table : Guide.Menus) (opts : VerifyOptions)
+    (planner : Option Planner.Export := none) : IO Report := do
   let p := program
   let chapters := book.filter fun ch => opts.sectionMatches ch.sectionId
   if chapters.isEmpty && opts.sectionId.isSome then throw (IO.userError s!"unknown section {opts.sectionId.get!}")
   let c ← match catalog p book table with
     | .ok c => pure c
     | .error msg => return ⟨#[finding "menu" "source-inventory" "ERROR" msg none]⟩
+  let finish := fun (db : Corpus) (report : Report) =>
+    match planner with
+    | none => report
+    | some g => Report.mk (report.results ++ Planner.compare c g book table db)
   let nodeIds := Std.HashSet.ofList ((chapters.flatMap (·.nodes)).toList.map (·.id))
   let refs := table.refs.fold (fun acc node ids =>
     if nodeIds.contains node then ids.foldl (·.insert ·) acc else acc) ({} : Std.HashSet String)
@@ -191,7 +197,7 @@ def verifyBook (book : Array Guide.Section) (table : Guide.Menus) (opts : Verify
   | some file =>
     let db ← Corpus.read p idx file
     let (proved,indexed) ← replayProofsDetailed p tasks db
-    check ⟨db,proved,indexedDiags indexed,0⟩
+    return finish db (← check ⟨db,proved,indexedDiags indexed,0⟩)
   | none =>
     let initial ← initialCorpus idx
     let global := opts.only.isNone && opts.sectionId.isNone
@@ -233,7 +239,7 @@ def verifyBook (book : Array Guide.Section) (table : Guide.Menus) (opts : Verify
     if let some file := opts.saveCorpus then
       if let some dir := file.parent then IO.FS.createDirAll dir
       writeTapes final.traces file
-    return report
+    return finish final report
 
 def writeReport (file : System.FilePath) (r : Report) : IO Unit := do
   if let some parent := file.parent then IO.FS.createDirAll parent
@@ -242,7 +248,10 @@ def writeReport (file : System.FilePath) (r : Report) : IO Unit := do
 def verifyAll (opts : VerifyOptions)
     (sections : Array Guide.Section) (table : Guide.Menus) : IO Unit := do
   validateOutputPaths opts
-  let report ← verifyBook sections table opts
+  let planner ← if opts.only.isNone && opts.sectionId.isNone then some <$> Planner.load else pure none
+  let report ← verifyBook sections table opts planner
+  for f in report.results do
+    if f.kind == "planner" && f.status != "PASS" then IO.println s!"{f.status} {f.id}: {f.message}"
   if let some name := opts.output then writeReport name report
   let errors := report.count "ERROR"
   let warnings := report.count "WARN"

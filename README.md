@@ -37,9 +37,11 @@ Each `/{lang}/guide-markdown/{sectionId}` URL serves one chapter as UTF-8 Markdo
 
 ## Formal verification (`formal/`)
 
-Requires the Lean version pinned in `formal/lean-toolchain` (Lean 4.16.0). Run from `formal/`:
+Install the workspace dependencies with `pnpm install --frozen-lockfile` and use the Lean version pinned in `formal/lean-toolchain` (Lean 4.16.0). Run from the repository root.
 
 ```sh
+node scripts/export-planner-graph.ts formal/planner-graph.json
+cd formal
 lake build
 lake env lean Axioms.lean
 lake exe test-engine
@@ -55,7 +57,7 @@ To check model compilation reproducibility against an extracted Steam build `675
 lake exe compile-source <extracted-script-directory> --check
 ```
 
-On pull requests and pushes to `master`, `.github/workflows/check.yml` runs the web checks. `.github/workflows/verify-lean.yml` runs when `formal/**`, `data/sections/**`, `data/menus.json`, `data/locales/*/menus.json`, or the Lean workflow itself changes. It also supports manual runs.
+On pull requests and pushes to `master`, `.github/workflows/check.yml` runs the web checks. `.github/workflows/verify-lean.yml` checks changes to Lean, guide data, planner and loader sources, workspace dependencies, Python tools and the workflow itself. It also supports manual runs.
 
 ## Symbolic reachability & local explorer
 

@@ -1136,6 +1136,21 @@ test('every ending, light and special event has a plan with its prerequisites', 
   }
 })
 
+test('an uncharted first-clear test rejoins after the award on repeat', () => {
+  for (const [start, award, next] of [
+    ['tomoyo_0910', 'tomoyo_0930', 'tomoyo_0931'],
+    ['kotomi_0870', 'kotomi_0880', 'kotomi_0950'],
+    ['kappei_0220', 'kappei_0240', 'kappei_0270'],
+  ]) {
+    const { progress } = prerequisites(award)
+    const flag = data.targets.find(t => t.id === award)!.flag!
+    const run = withTarget(next)
+    const history = { start, current: award === 'kappei_0240' ? { apr20_0210: 'apr20_0220' } : undefined }
+    assert.deepEqual(run.plan(next, progress, history).path, [start, award, next])
+    assert.deepEqual(run.plan(next, [...progress, plannerClearKey(flag)], history).path, [start, next])
+  }
+})
+
 test('first and repeat clears follow opposite arms at each light gate', () => {
   for (const [gate, award, next] of [
     ['tomoyo_0931', 'tomoyo_0940', 'tomoyo_0950'],

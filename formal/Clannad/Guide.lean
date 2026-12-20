@@ -114,7 +114,14 @@ inductive ConditionBasis where
   | counter | aggregate | routeState | sourceGuard | retired
   deriving FromJson, Repr, Inhabited, DecidableEq
 
+structure RuleKind where
+  kind : String
+  deriving FromJson, Repr, Inhabited
+
 structure Node where
+  persistentGuard : Option RuleKind := none
+  stageRule : Option RuleKind := none
+  priorRun : Option Bool := none
   visibility : Option Visibility := none
   scriptScopes : Option (Array (Array ScriptGuard)) := none
   unlessChoice : Option ChoiceExclusions := none
