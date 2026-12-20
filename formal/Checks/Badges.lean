@@ -57,6 +57,8 @@ def badgeTests (sections : Array Guide.Section) (table : Guide.Menus) (db : Corp
   let error := fun book id => (badgeFindings book proved).any fun f => f.id == id && f.status == "ERROR"
   unless error (change "apr18_0350" #[]) "apr18_0330:missing-enter:fuko" do
     throw (IO.userError "missing positive Fuko badge accepted")
+  unless error (change "apr18_0310" #[leave]) "apr18_0290:missing-enter:fuko" do
+    throw (IO.userError "three-option menu accepted without a Fuko enter badge")
   let after := c.chapters[c.sectionsByNode["after_story_1690"]!]!
   for key in #["fuko","kouko"] do
     let restored := {after with nodes := after.nodes.map fun n =>

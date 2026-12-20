@@ -2,11 +2,11 @@ import { isDrawnEdge } from './layout'
 import { skipExplanation } from './skip-explanation'
 import { qualifyCommentLinks } from './comment-template'
 import { isSpoilerMaskedTitle } from './ending-meta'
-import { displayKinds, nodeFacts, presentChapter, type NoteFact } from './presentation'
+import { displayKinds, nodeFacts, presentChapter } from './presentation'
 import type { ChapterContent, ChapterGroup, ChapterItem, ChapterPart } from './chapter-types'
 import { cachedLoad, loadMenuTable, loadNodeIndex, loadSection } from './data'
 import { coreValue, kindLabel, loadUi, m, routeLabel, sectionTitle, type Lang } from './i18n'
-import { deduplicateVisibleMenus, menuHasVisibleDetails, menusForNode, type SteamMenu } from './localize-guide'
+import { menuHasVisibleDetails, type SteamMenu } from './localize-guide'
 import { manifest, routeEntry, sectionExists } from './manifest'
 import type { OptionAttribution } from './option-events'
 import type { CommentSelectSegment, GraphNode, Section } from './types'
@@ -209,10 +209,10 @@ export function buildChapter(
     return parts
   }
 
-  function groupsFor(node: GraphNode, facts: ReturnType<typeof nodeFacts>, explanation: ReturnType<typeof skipExplanation>): ChapterGroup[] {
+  function groupsFor(node: GraphNode, facts: ReturnType<typeof nodeFacts>): ChapterGroup[] {
     const groups: ChapterGroup[] = []
     const covered = new Set<string>()
-    const menus = menusForNode(node, table.menus)
+    const { menus, explanation, returnLabels, continuations, returns } = facts
     for (const historical of [false, true]) {
       const label = historical ? m.ui_historical_menu_title : m.ui_game_menu_title
       const alternatives = menus.filter(menu => (menu.role !== 'live-choice') === historical)
@@ -235,9 +235,7 @@ export function buildChapter(
         items: explanation.rules.map(rule => ({ parts: ruleParts(rule) })),
       })
     }
-    const returnLabels = table.nodes[node.id]?.returnLabels
-    const destinations = reduced?.continuations ?? (outgoing.get(node.id) ?? [])
-      .filter(to => !covered.has(to)).map(nodeId => ({ sectionId, nodeId }))
+    const destinations = continuations.filter(target => !covered.has(target.nodeId))
     // Follow the recalled menu's order even when chart edges were drawn in reverse.
     if (node.kind === 'condition' && menus.length === 1) {
       const order = new Map(menus[0].choices.map(choice => [choice.nodeId, choice.index]))
@@ -253,13 +251,12 @@ export function buildChapter(
     if (reduced) branches.unshift({
       id: reduced.id, parts: [{ text: m.ui_reduced_return({}, locale) + ' · ' }, nodeLink(reduced.parent)],
     })
-    const returns = node.jumps.filter(jump => jump.kind === 'menuReturn').map(jump => jump.target)
     for (const target of returns) {
       if (returnLabels) branches.unshift({ parts: [{ text: returnLabels[0] + ' · ' }, nodeLink(target)] })
       else branches.push({ parts: [{ text: m.ui_chapter_return({}, locale) + ' · ' }, nodeLink(target)] })
     }
     if (branches.length) groups.push({ label: m.ui_chapter_branches({}, locale), items: branches })
-    const jumps = node.jumps.filter(jump => jump.kind !== 'menuReturn' && sectionExists(jump.target.sectionId))
+    const jumps = facts.jumps.filter(jump => jump.kind !== 'menuReturn' && sectionExists(jump.target.sectionId))
     if (jumps.length) {
       const labels = {
         retry: m.ui_chapter_retry,
@@ -287,7 +284,7 @@ export function buildChapter(
         }),
       })
     }
-    for (const optionGroup of attribution.pathGroupsByParent.get(node.id) ?? []) {
+    for (const optionGroup of facts.paths) {
       const parts: ChapterPart[] = []
       for (const choice of optionGroup.choices) {
         if (parts.length) parts.push({ text: ' → ' })
@@ -297,17 +294,9 @@ export function buildChapter(
       const affected = events(optionGroup)
       if (affected.length) groups.push({ label: m.ui_affected_events({}, locale), items: affected })
     }
-    const affected = (attribution.attributedGroupsByNode.get(node.id) ?? [])
-      .flatMap(events)
-    if (node.comment && !node.comment.optionGroups.length) {
-      affected.push(...events(node.comment))
-    }
+    const affected = facts.events.flatMap(events)
     if (affected.length) groups.push({ label: m.ui_affected_events({}, locale), items: affected })
-    const refs = table.nodes[node.id]?.menuRefs
-    if (refs?.length) {
-      const referenced = table.menus.filter(menu => menu.role === 'live-choice' && refs.includes(menu.scriptMenuId))
-      for (const menu of deduplicateVisibleMenus(referenced)) groups.push(...makeMenu(menu, m.ui_referenced_menu_title({}, locale)))
-    }
+    for (const menu of facts.referenced) groups.push(...makeMenu(menu, m.ui_referenced_menu_title({}, locale)))
     return groups.filter(group => group.items.length > 0)
   }
 
@@ -317,14 +306,9 @@ export function buildChapter(
     title: section.title,
     route: routeLabel(lang, section.route),
     nodes: reading.map(node => {
-      const explanation = skipExplanation(node, index, lang)
-      const facts = nodeFacts(section, node, lang, explanation?.source)
-      const { owned, hint } = facts
-      const c = owned?.comment
-      const notes: NoteFact[] = (node.asideNotes ?? []).map((text, i) => ({ id: node.id + ':aside:' + i, text, visibility: 'public' }))
-      notes.push(...facts.notes)
-      if (owned?.comment.summary) notes.push({ id: owned.id + ':summary', text: owned.comment.summary, visibility: 'public' })
-      const groups = groupsFor(node, facts, explanation)
+      const facts = nodeFacts(section, node, lang, { attribution, steamMenus: table, nodeIndex: index, skipExplanation })
+      const { hint, readingNotes: notes, caution, scriptNote } = facts
+      const groups = groupsFor(node, facts)
       const rules = { require: m.ui_require, exclude: m.ui_exclude, case: m.ui_case, checklist: m.ui_checklist, outcome: m.ui_outcome }
       for (const rule of facts.rules ?? []) {
         const row = { id: rule.id, parts: ruleParts(rule) }
@@ -335,13 +319,12 @@ export function buildChapter(
       if (hint) groups.push({
         kind: 'select', label: m.ui_choice_hint({}, locale), items: [{ id: hint.id, parts: commentParts(hint.segments) }],
       })
-      if (c?.caution) groups.push({
+      if (caution) groups.push({
         kind: 'caution', label: m.ui_caution({}, locale),
-        items: [{ parts: c.cautionSegments ? commentParts(c.cautionSegments) : plain(c.caution) }],
+        items: [{ parts: caution.segments ? commentParts(caution.segments) : plain(caution.text) }],
       })
-      const scriptNote = table.nodes[node.id]?.scriptNote
       if (scriptNote) groups.push({ kind: 'scriptNote', label: m.ui_script_note({}, locale), items: [item(scriptNote)] })
-      const kind = node.jumps.some(jump => jump.kind === 'menuReturn') ? m.ui_chapter_return({}, locale)
+      const kind = facts.returns.length ? m.ui_chapter_return({}, locale)
         : kindLabel(lang, kindById.get(node.id)!)
       return { id: node.id, title: qualify(node.id, node.text), kind, isOption: node.kind === 'option', notes, groups }
     }),

@@ -208,8 +208,6 @@ const targetKeys = new Map(manifest.routes.flatMap(route =>
 function cardContent(section: Section, values: Record<string, string>, hints: boolean): (node: GraphNode) => CardContent {
   const attribution = buildOptionAttribution(section)
   const targetTitle = (id: string) => values[targetKeys.get(id)!] ?? id
-  const sourceLabel = (id: string) => values.ui_condition_source_short +
-    (id === section.sectionId ? '' : ' · ' + targetTitle(id))
   return node => cardSlots(section, node, attribution, {
     title: node.text,
     save: hints && saveMenus.has(node.id),
@@ -217,9 +215,7 @@ function cardContent(section: Section, values: Record<string, string>, hints: bo
     badge: (_, label) => label,
     event: mark => values['event.' + mark + '.label'] ?? mark,
     count: count => values.ui_event_count.replace('{count}', String(count)),
-    source: ref => sourceLabel(ref.sectionId),
-    jump: ({ kind, target }) => kind === 'menuReturn' ? values.ui_chapter_return
-      : kind === 'retry' ? section.nodes.find(n => n.id === target.nodeId)!.text : targetTitle(target.sectionId),
+    sectionTitle: targetTitle,
   })
 }
 

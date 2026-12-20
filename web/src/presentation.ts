@@ -1,5 +1,7 @@
 import { classifyDetailNode, visualKind, type CardKind } from './node-schema.ts'
-import { buildOptionAttribution } from './option-events.ts'
+import { deduplicateVisibleMenus, menusForNode, type SteamMenus } from './localize-guide.ts'
+import { reducedParent } from './card-slots.ts'
+import { buildOptionAttribution, type OptionAttribution } from './option-events.ts'
 import { computeLayout, contractHiddenNodes, isDrawnEdge } from './layout.ts'
 import { getEndingMeta } from './ending-meta.ts'
 import type { Lang } from './language.ts'
@@ -18,22 +20,64 @@ export function uncardedExit(menu: BoundMenu, edges: Edge[]) {
   return exits[0].to
 }
 
-export function reducedReturn(section: Section, node: GraphNode) {
-  if (!node.returnsToReducedMenu) return
-  const parent = section.edges.find(edge => edge.to === node.id)!.from
-  const target = (nodeId: string) => ({ sectionId: section.sectionId, nodeId })
-  return {
-    id: node.id + ':reduced', parent: target(parent),
-    continuations: section.edges.filter(edge => edge.from === node.id && isDrawnEdge(edge)).map(edge => target(edge.to)),
+export type NoteFact = { id: string; visibility: Visibility; text: string }
+
+type FactContext = {
+  attribution: OptionAttribution
+  steamMenus?: SteamMenus | null
+  nodeIndex?: ReadonlyMap<string, { sectionId: string; text: string }>
+  skipExplanation: (node: GraphNode, index: NonNullable<FactContext['nodeIndex']>, lang: Lang) => {
+    source: ChoiceRef
+    heading: string
+    lead: string
+    description: string
+    rules: NonNullable<NonNullable<GraphNode['comment']>['rules']>
+  } | undefined
+}
+
+function retryFor(node: GraphNode, menus: SteamMenus['menus']) {
+  for (const menu of menus) {
+    const outcome = menu.choices.find(choice => choice.nodeId === node.id)?.outcome
+    if (outcome?.kind === 'retry' || outcome?.kind === 'conditional-retry')
+      return { parentId: menu.parentId, kind: outcome.kind, trigger: outcome.text }
   }
 }
 
-export type NoteFact = { id: string; visibility: Visibility; text: string }
-
-export function nodeFacts(section: Section, node: GraphNode, lang: Lang, skipSource?: ChoiceRef) {
+export function nodeFacts(section: Section, node: GraphNode, lang: Lang, context: FactContext) {
+  const { attribution, steamMenus, nodeIndex, skipExplanation } = context
+  const explanation = nodeIndex && skipExplanation(node, nodeIndex, lang)
   const model = classifyDetailNode(node, section, new Set(section.liveMenuIds))
+  const table = steamMenus?.menus ?? []
+  const detail = steamMenus?.nodes[node.id]
+  const menus = menusForNode(node, table)
+  const refs = detail?.menuRefs
+  const referenced = refs?.length ? deduplicateVisibleMenus(table.filter(menu =>
+    menu.role === 'live-choice' && refs.includes(menu.scriptMenuId))) : []
+  const parentMenus = model.semanticKind === 'choice-option' ? deduplicateVisibleMenus(table
+    .filter(menu => menu.role === 'live-choice' && menu.parentId === model.parent.id &&
+      menu.choices.some(choice => choice.nodeId === node.id))
+    .map(({ scriptMenuId, parentId, role, choices }) => ({
+      scriptMenuId, parentId, role,
+      choices: choices.map(({ index, text, nodeId }) => ({ index, text, nodeId })),
+    }))) : []
+  const parentRetry = retryFor(node, table)
+  const { jumps } = node
+  const returns = jumps.filter(jump => jump.kind === 'menuReturn').map(jump => jump.target)
+  const parent = reducedParent(section, node)
+  const reduced = parent && { id: node.id + ':reduced', parent }
+  const continuations = section.edges.filter(edge => edge.from === node.id && isDrawnEdge(edge))
+    .map(edge => ({ sectionId: section.sectionId, nodeId: edge.to }))
+  const paths = [...(attribution.pathGroupsByParent.get(node.id) ?? [])]
+  if (paths.length > 1 && paths.every(group => group.choices.length === 1)) {
+    const order = menus.flatMap(menu => menu.choices.map(choice => choice.nodeId))
+    paths.sort((a, b) => order.indexOf(a.choices[0].ref?.nodeId) - order.indexOf(b.choices[0].ref?.nodeId))
+  }
+  const attributed = attribution.attributedGroupsByNode.get(node.id) ?? []
+  const eventMarks = paths.length ? [] : attribution.eventMarksByNode.get(node.id) ?? []
+  const borrowed = model.semanticKind === 'choice-option' && model.parent.comment
+    ? { node: model.parent, paths: attribution.pathGroupsByParent.get(model.parent.id) ?? [] } : undefined
   const branch = model.semanticKind === 'condition-branch' ? model : undefined
-  const target = node.conditionRef ?? branch?.source ?? skipSource
+  const target = node.conditionRef ?? branch?.source ?? explanation?.source
   // Formula skip sources are validated live menus. Direct references carry
   // the target classification even before the full index has loaded.
   const source = target && {
@@ -45,12 +89,20 @@ export function nodeFacts(section: Section, node: GraphNode, lang: Lang, skipSou
   if (ending?.guideNote) notes.push({ id: node.id + ':guideNote', visibility: 'public', text: ending.guideNote })
   if (ending?.spoilerNote) notes.push({ id: node.id + ':spoilerNote', visibility: 'spoilerProtected', text: ending.spoilerNote })
   const comment = node.comment
+  const asideNotes: NoteFact[] = (node.asideNotes ?? []).map((text, i) =>
+    ({ id: node.id + ':aside:' + i, text, visibility: 'public' }))
   const owned = comment && { id: node.id + ':comment', comment }
+  const readingNotes = [...asideNotes, ...notes]
+  if (owned?.comment.summary) readingNotes.push({ id: owned.id + ':summary', text: owned.comment.summary, visibility: 'public' })
+  const caution = comment?.caution ? { text: comment.caution, segments: comment.cautionSegments } : undefined
+  const supplement = model.semanticKind === 'condition' && comment
+    ? { ...node, comment: { ...comment, rules: undefined, selectSegments: [] } } : node
   return {
-    model, source, notes, reduced: reducedReturn(section, node),
-    owned,
+    model, source, explanation, menus, refs, referenced, parentMenus,
+    reduced, continuations, returnLabels: detail?.returnLabels, returns, jumps, parentRetry,
+    paths, attributed, eventMarks, borrowed, supplement, asideNotes, notes, readingNotes, caution, scriptNote: detail?.scriptNote,
+    events: comment && !comment.optionGroups.length ? [...attributed, comment] : attributed,
     hint: owned?.comment.selectSegments.length ? { id: owned.id + ':hint', segments: owned.comment.selectSegments } : undefined,
-    borrowed: model.semanticKind === 'choice-option' && model.parent.comment ? model.parent : undefined,
     rules: (node.formulaRules ?? comment?.rules)?.map((rule, i) => ({ ...rule, id: node.id + ':rule:' + i })),
   }
 }
@@ -68,7 +120,8 @@ export function displayKinds(data: Section) {
 // Read each fork with its immediate answers, then follow their paths in
 // chart order. A shared destination waits for the last incoming path.
 export function presentChapter(section: Section) {
-  const { nodes: positions } = computeLayout(section)
+  const attribution = buildOptionAttribution(section)
+  const { nodes: positions } = computeLayout(section, { attribution })
   const { nodes, edges } = contractHiddenNodes(section)
   const children = new Map(nodes.map(node => [node.id, [] as GraphNode[]]))
   const remaining = new Map(nodes.map(node => [node.id, 0]))
@@ -96,5 +149,5 @@ export function presentChapter(section: Section) {
     visit(root)
   }
   if (reading.length !== nodes.length) throw new Error('Cycle in chapter ' + section.sectionId)
-  return { section, attribution: buildOptionAttribution(section), reading }
+  return { section, attribution, reading }
 }

@@ -220,14 +220,12 @@ def badgeFindings (ch : Guide.Section) (proved : Proved) : Array Finding := Id.r
     let children := ch.nodes.filter fun child => child.kind == "option" &&
       ch.edges.any (fun e => e.fromId == n.id && e.to == child.id)
     if children.size < 2 then continue
-    -- A binary exit proof has exactly one possible successful sibling.
-    if children.size == 2 then
-      for child in children do
-        for b in child.routeBadges do
-          if b.effect == "exit" && !children.any (fun other => other.id != child.id &&
-              other.routeBadges.any (fun x => x.key == b.key && x.effect == "enter")) then
-            rows := rows.push (finding "badge" s!"{n.id}:missing-enter:{b.key}" "ERROR"
-              "binary route exit requires a positive badge on the other option" none)
+    for child in children do
+      for b in child.routeBadges do
+        if b.effect == "exit" && !children.any (fun other => other.id != child.id &&
+            other.routeBadges.any (fun x => x.key == b.key && x.effect == "enter")) then
+          rows := rows.push (finding "badge" s!"{n.id}:missing-enter:{b.key}" "ERROR"
+            "route exit requires a matching enter badge on a sibling" none)
     for b in children[0]!.routeBadges do
       if (b.effect == "enter" || b.effect == "exit") && children.all (fun child =>
           child.routeBadges.any (fun x => x.effect == b.effect && x.key == b.key)) then

@@ -18,7 +18,7 @@ const states: State[] = [
 ]
 
 function SampleCard({ example, state }: { example: Example; state: State }) {
-  const { node, data, lang, attribution, nodeIndex } = example
+  const { node, data, lang, attribution } = example
   const locale = { locale: lang }
   const onJump = () => {}
   const slots = cardSlots(data, node, attribution, {
@@ -27,10 +27,7 @@ function SampleCard({ example, state }: { example: Example; state: State }) {
     badge: (key, label) => maskedBadgeLabel(key, true, m.ui_spoiler_hidden_character({}, locale), data.sectionId) ?? label,
     event: mark => coreValue(lang, 'event.' + mark + '.label', mark),
     count: count => m.ui_event_count({ count }, locale),
-    source: source => m.ui_condition_source_short({}, locale) +
-      (source.sectionId === data.sectionId ? '' : ' · ' + jumpTargetTitle(source.sectionId, lang)),
-    jump: ({ kind, target }) => kind === 'menuReturn' ? m.ui_chapter_return({}, locale)
-      : kind === 'retry' ? nodeIndex.get(target.nodeId)!.text : jumpTargetTitle(target.sectionId, lang),
+    sectionTitle: id => jumpTargetTitle(id, lang),
   })
   return (
     <div className="grid gap-4 rounded-xl border border-border bg-[var(--bg-canvas)] p-4">

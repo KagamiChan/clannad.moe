@@ -1,3 +1,4 @@
+import { jumpTargetTitle } from './manifest'
 import { activeSavePointForMenu, type ActiveSavePoints } from './save-points'
 import type { CardKind } from './node-schema'
 import { displayKinds } from './presentation'
@@ -184,8 +185,6 @@ export function Chart({
   onZoomChange,
   onSelect,
   onJump,
-  jumpLabel,
-  conditionRefLabel,
   visited,
   met,
   textOf,
@@ -206,8 +205,6 @@ export function Chart({
   onZoomChange: (next: number) => void
   onSelect: (n: GraphNode) => void
   onJump: (target: { sectionId: string; nodeId: string }) => void
-  jumpLabel: (j: GraphNode['jumps'][number]) => string
-  conditionRefLabel?: (ref: { sectionId: string; nodeId: string }) => string
   visited: string[]
   met: string[]
   badgeLabel: (key: string, text: string) => string
@@ -256,11 +253,10 @@ export function Chart({
       badge: badgeLabel,
       event: mark => coreValue(lang, 'event.' + mark + '.label', mark),
       count: count => m.ui_event_count({ count }, { locale: lang }),
-      source: conditionRefLabel,
-      jump: jumpLabel,
+      sectionTitle: id => jumpTargetTitle(id, lang),
     })]))
     return (node: GraphNode) => slots.get(node.id)!
-  }, [data, lang, textOf, badgeLabel, jumpLabel, conditionRefLabel, attribution, savePoints])
+  }, [data, lang, textOf, badgeLabel, attribution, savePoints])
 
   const wide = useMediaQuery('(min-width: 960px)')
   const mobile = useMediaQuery('(max-width: 760px)')

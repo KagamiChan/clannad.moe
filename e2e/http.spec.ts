@@ -434,7 +434,7 @@ test('chapter exports match SSR order and resolve every Markdown link and skippe
       }
     })
   }
-  expect(skipped.size, 'All skipped answers are qualified in every locale').toBe(118 * prefixes.length)
+  expect(skipped.size, 'All skipped answers are qualified in every locale').toBe(119 * prefixes.length)
   const broken = [...chapterLinks].filter(link => {
     const target = new URL(link)
     const ids = anchors.get(target.pathname)

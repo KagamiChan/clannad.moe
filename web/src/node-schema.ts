@@ -163,15 +163,18 @@ export type DetailNodeModel<N extends Input> = {
   [K in SemanticNodeKind]: { semanticKind: K } & (
     K extends 'condition-branch' ? { parent: N; source?: ChoiceRef } :
     K extends 'choice-option' ? { parent: N } :
-    K extends 'event' ? { context?: N } : object
+    K extends 'event' ? { context?: N; condition?: N } : object
   )
 }[SemanticNodeKind]
 
 export function classifyDetailNode<N extends Input>(
   node: N, section: { nodes: N[]; edges: Edge[] }, liveMenus: ReadonlySet<string>,
 ): DetailNodeModel<N> {
-  const incoming = section.edges.filter(edge => edge.to === node.id)
-  const parent = incoming.length === 1 ? section.nodes.find(n => n.id === incoming[0].from) : undefined
+  function soleParent(id: string) {
+    const incoming = section.edges.filter(edge => edge.to === id)
+    return incoming.length === 1 ? section.nodes.find(n => n.id === incoming[0].from) : undefined
+  }
+  const parent = soleParent(node.id)
   if (parent?.kind === 'condition')
     return { semanticKind: 'condition-branch', parent, source: node.choiceRef ?? parent.conditionRef }
   if (node.kind === 'condition') return { semanticKind: 'condition' }
@@ -179,7 +182,8 @@ export function classifyDetailNode<N extends Input>(
   if (node.kind === 'selection' && liveMenus.has(node.id)) return { semanticKind: 'choice-menu' }
   if (node.kind === 'option' && parent?.kind === 'selection') {
     if (liveMenus.has(parent.id)) return { semanticKind: 'choice-option', parent }
-    return { semanticKind: 'event', context: parent }
+    const condition = soleParent(parent.id)
+    return { semanticKind: 'event', context: parent, condition: condition?.kind === 'condition' ? condition : undefined }
   }
   return { semanticKind: 'event' }
 }
