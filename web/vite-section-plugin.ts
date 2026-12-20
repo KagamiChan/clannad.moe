@@ -37,7 +37,7 @@ export function guideSections(): Plugin {
       server.watcher.on('all', (event, file) => {
         if (!['add', 'change', 'unlink'].includes(event) || !file.startsWith(dataRoot)) return
         const relative = file.slice(dataRoot.length).replaceAll('\\', '/')
-        if (!/^(?:manifest|menus|sections\/.+|locales\/[^/]+\/(?:sections\/.+|core|menus|manual))\.json$/.test(relative)) return
+        if (!/^(?:manifest|save-bindings|menus|sections\/.+|locales\/[^/]+\/(?:sections\/.+|core|menus|manual))\.json$/.test(relative)) return
         guide = undefined
         // Chapter payloads can embed labels from any other section.
         for (const { moduleGraph } of Object.values(server.environments)) {

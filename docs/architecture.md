@@ -29,9 +29,6 @@ Overview of the active components in `clannad-visual-guidebook`. For coding conv
 
 The checked loader resolves condition outcomes, formula clauses, save bindings and menu references before compilation. A physical menu occurrence includes its scope, additional guards, date writes and round. A binding can override the physical prompt with a localized `promptId` without changing history. Choice predicates use the question domain including absence. Only observed events introduce observation keys. Route preferences belong to `planner-ranking.ts`.
 
-Save Point reasons retain alternatives of conjunctions of question and answer IDs. When one example is needed, choose the shortest compatible conjunction, breaking ties by canonical IDs. Determine outcome membership and deduplicate before rendering localized labels. Two identical labels can refer to distinct histories.
-
-
 The Guide loads the companion and planner chunk on demand when the player
 opens the Companion drawer, enables Save points, or has a persisted active
 target. The Vite plugin derives the graph from the canonical sections and
@@ -43,41 +40,43 @@ menu until all four rooms have been searched. A constrained visit can
 therefore precede the final answer at the same menu. Menu references and
 wires that reconnect terminated April 20 side stories do not advance the run.
 
-Golden save points travel in this lazy graph. The generator groups critical
-choices by menu and option for positive endings, Light Orb awards, tracked
-events and AFTER STORY events. It supplies missing prior clears and school
-history, and evaluates AFTER STORY both initially and after a 13-orb True
-Ending clear. Bad endings, common-day outcomes and minor scene variants
-cannot create a split. For identical target partitions in one chapter,
-only the first mandatory menu in traversal order survives.
+### Save points
 
-Save points default off (`clannad:saveHints`). For each School Life save
-option and target, `historySets` in `scripts/generate-planner.ts` uses a
-reduced decision diagram to identify which histories reachable at the menu
-allow the player to take that option and still reach the target.
+Save points default off (`clannad:saveHints`). The lazy planner payload
+contains a reference catalog and separate verified associations. The catalog
+groups positive outcomes by menu and option. Discovery may explore unlocked
+starts and replay progress. These runs supply walkthrough examples only.
+Identical partitions retain the earliest mandatory split in the chapter.
 
-Choices that dominate the menu occur in every history reaching it. The
-generator stores them in `implied` only to reject contradictory records.
-`prior` lists choices required for success that some histories reaching the
-menu omit. If `prior` alone is insufficient, `alternatives` covers all
-successful histories. Each group, taken together with `prior`, keeps the
-target reachable regardless of other earlier choices. The drawer shows
-dated examples and flags later critical choices. The chart keeps a compact marker.
+At build time, `historySets` computes each option’s visible, winning states
+by backward substitution over shared transitions. For selected goal A,
+the scope is the reachable states at this menu where its option can lead
+to A and the other option is visible. The compiler requires a nonempty scope
+and rejects the association if any such state lacks a continuation from
+that other option to goal B. It quantifies over persistent progress, including
+first-award writes and orb changes. AFTER STORY uses a single compatible
+Nagisa clear for inherited answers. Cyclic menus lack a catalog round binding
+and remain references. Unresolved edges cannot witness a continuation.
+This is a guide-graph implication. The independent VM comparison below
+checks concrete executions and does not prove every possible playthrough.
 
-The Guide checks menu visibility and destination reachability against the
-current run, the active plan prefix up to the split and transferred School
-Life answers. Recorded answers remove satisfied hints or rule out goals.
-AFTER STORY unlock requirements are evaluated separately from later orb
-thresholds. Completed goals are removed before route grouping. Events keep
-their own masked titles and requirements even across routes. Sidebar counts
-and checklist alternatives use the same surviving splits of at least two
-options. The checklist also requires a live alternative and met unlocks.
+The planner attaches associations to critical visits by choice and target
+identity, restricted to the options visible on that visit. A simulated
+first award or unresolved transition cannot authorize advice. Each step
+carries its path offset so repeated visits remain distinct. No decision
+diagram or search is needed to project these results in the browser.
 
-The generator probes menu requirements independently of target paths.
-At forks requiring a prior clear and the full orb count, generation and
-runtime both evaluate the arms with those clears and orb awards present.
-The drawer lists replay outcomes even for completed endings, masks their
-titles and shows missing menu requirements once.
+Without a target the drawer lists conditional references with planner-supplied
+prerequisites. With a target, even an empty plan limits the display to its
+own visits. Completion filtering precedes grouping. A new reminder needs
+two options, while a return link needs only the selected one on a full
+walkthrough. Return entries run in reverse path order and do not count as
+markers. Neither navigation nor a checkmark records a save or validates a
+slot. The existing read-only [save contract](save-reading.md) applies.
+
+Explanations retain alternatives of conjunctions of scoped question and
+answer IDs. Break ties between equally short examples by canonical IDs.
+Date, localize and mask after selection. Examples never grant eligibility.
 
 A plan replays the guide's earlier choices, including skipped menus and
 explicit exclusions. The analyzer distinguishes the current run from the

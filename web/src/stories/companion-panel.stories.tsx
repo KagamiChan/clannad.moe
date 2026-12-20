@@ -5,7 +5,7 @@ import * as companion from '@/companion-panel'
 import { loadNodeIndex } from '@/data'
 import { useAsyncResource } from '@/use-async-resource'
 import { CompanionTabs } from '@/companion-tabs'
-import { buildActivePlan } from '@/planner-domain'
+import { buildActivePlan, savePointsForGuide } from '@/planner-domain'
 import type { LoadedSaveReport } from '@/save-actions'
 import { m, type Lang } from '@/i18n'
 import type { RunHistory } from '@/path-planner'
@@ -86,6 +86,7 @@ const SLOT_REPORT: LoadedSaveReport = {
 
 function CompanionSheetDemo({
   lang,
+  hints = false,
   initialTab = 'plan',
   achievements = false,
   shield = true,
@@ -97,6 +98,7 @@ function CompanionSheetDemo({
   minHeight = 820,
 }: {
   lang: Lang
+  hints?: boolean
   initialTab?: CompanionTab
   achievements?: boolean
   shield?: boolean
@@ -140,6 +142,7 @@ function CompanionSheetDemo({
           companion={companion}
           tracking={{ progress, update: setProgress }}
           planner={{
+            savePoints: hints && nodeIndex ? savePointsForGuide(new Set(progress), nodeIndex, lang, shield, target ? { plan, full: !history.start } : { school: history.school }) : undefined,
             nodeIndex, focus: '', target, onTarget: setTarget, plan,
             history, onHistory: setHistory, onJumpStep: () => {},
             overlay, onOverlay: setOverlay, spoilerShield: shield,
@@ -254,4 +257,13 @@ export const JetSaito: Story = {
 
 export const AllAchievements: Story = {
   render: (_, { globals }) => <CompanionSheetDemo lang={storyLocale(globals)} initialTarget="ACH_SCENARIO_CLEAR" />,
+}
+
+export const April28Save: Story = {
+  render: (_, { globals }) => <CompanionSheetDemo lang={storyLocale(globals)} initialTarget="fujibayashi_0680" hints />,
+}
+
+export const April28Return: Story = {
+  render: (_, { globals }) => <CompanionSheetDemo lang={storyLocale(globals)} initialTarget="fujibayashi_0680"
+    initialProgress={['fujibayashi_0490']} hints />,
 }

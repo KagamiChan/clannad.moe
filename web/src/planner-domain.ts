@@ -10,7 +10,7 @@ import { createPathPlanner, type Plan, type RunHistory } from './path-planner'
 import type { PersistentGate, PlannerTarget } from './planner-types'
 import {
   AFTER_STORY_CLEAR_FLAGS,
-  endingFlags, FUKO_ENDINGS, replayClear,
+  countOrbs, endingFlags, FUKO_ENDINGS, replayClear,
   MAX_ORBS,
   PLANNER_CLEAR_FLAGS,
   toggleProgressMark,
@@ -100,7 +100,38 @@ export function buildActivePlan(
     : pathPlanner.plan(id, progress, history)
   const canReplay = Boolean(achieved || normal.missing.some(g => g.kind === 'clear' && !g.matches))
   const plan = replay && canReplay ? pathPlanner.plan(id, progress, history, true) : normal
-  return { ...plan, canReplay }
+  // The drawer can remount on a locale change. Keep its lazy recovery
+  // analysis with this plan, independent of presentation and hint state.
+  let details: ReturnType<typeof recoveryDetails> | undefined
+  return { ...plan, canReplay, recovery: () => details ??= recoveryDetails(plan, id, progress, history, replay && canReplay) }
+}
+
+function recoveryDetails(plan: Plan, id: string, progress: string[], history: RunHistory, replay: boolean) {
+  const conflict = plan.status === 'unavailable' ? pathPlanner.rewind(id, progress, history, replay) : undefined
+  const historyOnly = plan.missing.filter(g => g.kind === 'history')
+  const questions = historyOnly.length !== plan.missing.length ? [] : historyOnly.map(gate => {
+    const { key, school, accepts } = gate
+    const scope: 'school' | 'current' = school ? 'school' : 'current'
+    const options = plannerData.questions[key]
+    const possible = (answer: string | null) => {
+      const trial = pathPlanner.plan(id, progress, {
+        ...history, [scope]: { ...history[scope], [key]: answer },
+      }, replay)
+      return trial.status !== 'unavailable' && trial.missing.every(g => g.kind === 'history')
+    }
+    const skip = pathPlanner.canSkipHistory(gate, history.start, progress, history)
+    const required = !(options ?? [key]).some(id => !accepts.includes(id) && possible(id)) &&
+      (!skip || accepts.includes(null) || !possible(null))
+    return { key, scope, options, skip, required, accepts }
+  })
+  const held = countOrbs(progress)
+  const needsOrbs = plan.missing.some(g => g.kind === 'progress' && g.requirement.kind === 'orbs' &&
+    ('minimum' in g.requirement ? g.requirement.minimum : 'maximum' in g.requirement
+      ? g.requirement.maximum : g.requirement.exact) > held)
+  const nextOrb = needsOrbs ? orbTargets.find(item => item.id !== id && item.flag !== undefined &&
+    !progress.includes(plannerClearKey(item.flag)) && feasibleOrb(item, progress, history.school)) ??
+    pathPlanner.wishForFuko(progress) : undefined
+  return { conflict, questions, nextOrb }
 }
 
 export function groupOf(target: PlannerTarget): TargetGroup {
@@ -206,8 +237,7 @@ export function savePointsForGuide(
   index: ReadonlyMap<string, { text: string }>,
   lang: Lang,
   shield: boolean,
-  history?: RunHistory,
-  plan?: Plan,
+  context?: { plan?: Plan; full: boolean } | { school?: RunHistory['school'] },
 ) {
   const targets = new Map(plannerTargets.map(target => [target.id, target]))
   const locale = { locale: lang }
@@ -228,6 +258,11 @@ export function savePointsForGuide(
       : 'maximum' in req ? '≤ ' + req.maximum : '= ' + req.exact
     return m.ui_light_orbs({}, locale) + ' ' + comparison
   }
-  return activeSavePoints(plannerData, pathPlanner, progress, id => completionKeys(targets.get(id)!),
-    title, requirementLabel, done => m.ui_plan_unlock_title({ done }, locale), history, plan)
+  const { savePoints, saveDates, saveChoices } = plannerData
+  const selected = context && 'full' in context
+  return activeSavePoints({ savePoints, saveDates, saveChoices },
+    id => completionKeys(targets.get(id)!).some(key => progress.has(key)), title, requirementLabel,
+    done => m.ui_plan_unlock_title({ done }, locale),
+    selected ? context.plan ?? { choices: [] } : pathPlanner.requirements([...progress], context?.school),
+    selected && context.full)
 }

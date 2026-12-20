@@ -191,8 +191,8 @@ export function Guide({
     [companion, target, value, history, replayTarget],
   )
   const savePoints = useMemo(
-    () => saveHints && nodeIndex ? companion?.domain.savePointsForGuide(new Set(value), nodeIndex, lang, spoilerShield, history, plan) : undefined,
-    [saveHints, companion, value, nodeIndex, lang, spoilerShield, history, plan],
+    () => saveHints && nodeIndex ? companion?.domain.savePointsForGuide(new Set(value), nodeIndex, lang, spoilerShield, target ? { plan, full: !history.start } : { school: history.school }) : undefined,
+    [saveHints, companion, value, nodeIndex, lang, spoilerShield, history, plan, target],
   )
   const saveCounts = useMemo(() => activeSavePointsBySection(savePoints), [savePoints])
 
@@ -555,7 +555,7 @@ export function Guide({
             data={data}
             chapterHeading={chapterHeading ?? data.title}
             node={n}
-            savePoint={activeSavePointForMenu(savePoints, n.id)}
+            savePoint={activeSavePointForMenu(savePoints, n.id) ?? savePoints?.returns.find(entry => entry.menu === n.id)}
             lang={lang}
             nodeIndex={nodeIndex}
             steamMenus={steamMenus ?? menuResource.value}

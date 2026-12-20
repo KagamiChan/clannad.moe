@@ -40,7 +40,7 @@ export function guidePlannerData(): Plugin {
       server.watcher.on('all', (event, file) => {
         if (!['add', 'change', 'unlink'].includes(event) || !file.startsWith(dataRoot)) return
         const relative = file.slice(dataRoot.length).split('\\').join('/')
-        if (!/^(?:manifest\.json|menus\.json|skip-causes\.json|sections\/.+\.json|locales\/en\/sections\/.+\.json)$/.test(relative)) return
+        if (!/^(?:manifest\.json|save-bindings\.json|menus\.json|skip-causes\.json|sections\/.+\.json|locales\/en\/sections\/.+\.json)$/.test(relative)) return
         plannerPayload = undefined
         skipPayload = undefined
         for (const environment of Object.values(server.environments)) {

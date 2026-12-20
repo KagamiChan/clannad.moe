@@ -1,3 +1,5 @@
+import { createPathPlanner } from '../web/src/path-planner.ts'
+import { activeSavePoints } from '../web/src/save-points.ts'
 import { join } from 'node:path'
 import { tmpdir } from 'node:os'
 import { validateUi, matchesMenuTitle, checkCommentTemplates } from './validate-ui.ts'
@@ -2062,4 +2064,33 @@ test('checked section resolution rejects conflicting rule and ending declaration
   reject('apr23_0560', { presentation: 'bad' }, /endingKind/)
   reject('nagisa_0390', { endingKind: 'bad' }, /endingKind/)
   reject('apr18_0300', { requiresClause: 'missing' }, /Unknown clause/)
+})
+
+
+test('save markers require planner visit evidence and the physical options of one Steam menu', () => {
+  const data = getPlannerData()
+  const engine = createPathPlanner(data)
+  const plan = engine.plan('fujibayashi_0680', [])
+  const { savePoints, saveDates, saveChoices } = data
+  const catalog = { savePoints, saveDates, saveChoices }
+  const render = (label: (id: string) => string) =>
+    activeSavePoints(catalog, () => false, label, JSON.stringify, String, plan)
+  const points = render(id => id)
+  const identity = (entries: typeof points) => [...entries].map(([menu, point]) =>
+    [menu, point.arms.map(a => [a.choice, a.destinations.map(d => d.id)])])
+  for (const locale of ['zh', 'en', 'ja'] as const) {
+    const index = guide.buildNodeIndex(locale)
+    assert.deepEqual(identity(render(id => index[id].text)), identity(points))
+  }
+  assert.deepEqual(identity(render(() => 'same')), identity(points))
+  assert.ok(points.has('fujibayashi_0200'))
+  assert.ok(!points.has('apr18_0290'))
+  for (const point of savePoints) for (const arm of point.arms) for (const id of arm.targets) {
+    for (const alternative of data.forks?.[arm.choice]?.[id] ?? []) {
+      assert.ok(guide.menuTable.bindings.some(b => b.parentId === point.menu && b.role === 'live-choice' &&
+        b.choiceNodes.includes(arm.choice) && b.choiceNodes.includes(alternative.choice)), point.menu)
+    }
+  }
+  for (const step of plan.choices) delete step.fork
+  assert.equal(render(id => id).size, 0)
 })

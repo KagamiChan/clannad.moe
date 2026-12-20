@@ -1,7 +1,7 @@
 import type { ActiveSavePoints } from './save-points'
 import type { Lang } from './i18n'
-import type { Plan, RunHistory } from './path-planner'
-import type { TargetGroup } from './planner-domain'
+import type { RunHistory } from './path-planner'
+import type { buildActivePlan, TargetGroup } from './planner-domain'
 import type { LoadedSaveReport } from './save-actions'
 import type { SaveSource } from './save-files'
 import type { CompanionTab, SaveSync } from './state'
@@ -20,7 +20,7 @@ export type PlannerControls = {
   focus: string
   target: string
   onTarget: (id: string) => void
-  plan?: Plan & { canReplay: boolean }
+  plan?: ReturnType<typeof buildActivePlan>
   history: RunHistory
   onHistory: (next: RunHistory) => void
   onJumpStep: (section: string, id: string) => void
