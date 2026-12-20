@@ -9,6 +9,12 @@ import type { Visibility } from './visibility.ts'
 import type { BoundMenu } from './menu-table.ts'
 import type { ChoiceRef, Edge, GraphNode, Section } from './types'
 
+export function historyLabel(heading: string, parent: string | undefined, question: string,
+  confirmed?: { colon: string; answer: string }) {
+  const title = heading + ' · ' + (parent ? parent + ' → ' : '') + question
+  return confirmed ? title + confirmed.colon + confirmed.answer + ' ×' : title
+}
+
 export function sourceKind(target: { kind: string }, liveChoice: boolean) {
   return target.kind === 'quit' ? 'ui_source_ending' : liveChoice ? 'ui_condition_source' : 'ui_source_event'
 }

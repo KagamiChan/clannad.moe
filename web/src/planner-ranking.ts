@@ -14,10 +14,23 @@ export function rankChoices(nodes: Map<string, PlannerNode>, order: Map<string, 
       }
     }
   }
+  const answers = new Map<string, string>()
+  for (const choice of choices) {
+    const pick = nodes.get(choice)?.pick
+    if (pick) answers.set(...pick)
+  }
   const preferred = new Map<string, PlannerEdge[]>()
   for (const id of order.keys()) {
     const node = nodes.get(id)!
     if (!node.menu) continue
+    const selected = (edge: PlannerEdge) => {
+      const pick = nodes.get(edge.to)?.pick
+      return !!pick && answers.get(pick[0]) === pick[1]
+    }
+    if (answers.size && node.edges.some(selected)) {
+      preferred.set(id, [...node.edges].sort((a, b) => Number(selected(b)) - Number(selected(a))))
+      continue
+    }
     if (after) {
       // Prefer a continuation that does not immediately branch on the orb count.
       const sensitive = (edge: PlannerEdge) => nodes.get(edge.to)!.edges.some(next =>
@@ -37,12 +50,6 @@ export function rankChoices(nodes: Map<string, PlannerNode>, order: Map<string, 
       const rank = (edge: PlannerEdge) => order.get(nodes.get(edge.to)!.edges[0].to) ?? Infinity
       preferred.set(id, [...node.edges].sort((a, b) => rank(a) - rank(b)))
     }
-  }
-  for (const choice of choices) {
-    const menu = nodes.get(choice)?.pick?.[0]
-    if (!menu || !order.has(menu)) continue
-    const edges = nodes.get(menu)!.edges
-    preferred.set(menu, [...edges].sort((a, b) => Number(b.to === choice) - Number(a.to === choice)))
   }
   if (ranking === 'reverse') for (const id of order.keys()) {
     const node = nodes.get(id)!

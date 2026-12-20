@@ -41,6 +41,20 @@ const chunkSchema = z.looseObject({
 })
 type Entry = { sectionId: string; text: string }
 
+export function liveQuestions(table: MenuTable) {
+  const live = boundMenus(table).filter(menu => menu.role === 'live-choice')
+    .sort((a, b) => a.parentId.localeCompare(b.parentId) || a.scriptMenuId.localeCompare(b.scriptMenuId))
+  const firstBySite = new Map<string, (typeof live)[number]>()
+  return live.map(menu => {
+    // The same instruction can host different days, conditional scenes, or
+    // game rounds. Only bindings with the same occurrence scope share history.
+    const site = JSON.stringify([menu.scriptMenuId, menu.scope, menu.additionalScope?.slice().sort((a, b) => a.scene.localeCompare(b.scene) || a.line - b.line), menu.dateWrites, menu.round])
+    const first = firstBySite.get(site) ?? menu
+    firstBySite.set(site, first)
+    return { menu, first }
+  })
+}
+
 function checkMenus(table: MenuTable, owners: Map<string, string>, sections: Map<string, StoredSection>) {
   const { menus, bindings } = table
   const prompts = new Set<string>()
@@ -345,12 +359,12 @@ export function loadGuide(read = readGuideJson) {
     menuTable.menus[scriptMenuId].choices.flatMap(c => c.textId && choiceNodes[c.index] ? [c.textId] : [])))
   const chunks = new Map<string, Record<string, string>>()
   const signatures = new Map<string, string>()
-  const live = boundMenus(menuTable).filter(menu => menu.role === 'live-choice')
+  const live = liveQuestions(menuTable)
   const preferences = preferencesSchema.parse(read('planner-preferences.json'))
   for (const [name, values] of Object.entries(preferences))
     check(new Set<string | number>(values).size === values.length, 'Duplicate ' + name)
-  const parents = new Map(live.flatMap(menu => menu.choices.flatMap(choice =>
-    choice.nodeId && !choice.extra ? [[choice.nodeId, menu.parentId] as const] : [])))
+  const parents = new Map(live.flatMap(({ menu, first }) => menu.choices.flatMap(choice =>
+    choice.nodeId && !choice.extra ? [[choice.nodeId, first.parentId] as const] : [])))
   const preferredMenus = new Set<string>()
   for (const id of preferences.preferred) {
     const parent = parents.get(id)
@@ -364,7 +378,7 @@ export function loadGuide(read = readGuideJson) {
   for (const flag of preferences.schoolOrder) check(school.delete(flag), 'Invalid school flag ' + flag)
   check(!school.size, 'Missing school flags')
   const exits = new Map<string, string>()
-  for (const menu of live) {
+  for (const { menu } of live) {
     const exit = uncardedExit(menu, sections.get(owners.get(menu.parentId)!)!.edges)
     if (exit) exits.set(menu.parentId, exit)
   }

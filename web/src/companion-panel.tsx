@@ -1,3 +1,4 @@
+import { historyLabel } from './presentation'
 import { useMemo } from 'react'
 import { Progress } from '@/components/ui/progress'
 import {
@@ -814,10 +815,7 @@ function ActivePlanView({ model, planner, chosen, activePlan, onTabChange }: Act
                 onHistory({ ...history, [scope]: remaining })
               }}
             >
-              {historyTitle(key, displayTitle, chapterTitle)}
-              {colon}
-              {answerLabel(model, key, answer)}{' '}
-              ×
+              {historyTitle(key, displayTitle, chapterTitle, { colon, answer: answerLabel(model, key, answer) })}
             </button>
           ))}
         </div>
@@ -879,11 +877,12 @@ function answerLabel({ lang, displayTitle }: PlanDetails['model'], key: string, 
   return answer === key ? m.ui_plan_menu_exit({}, locale) : displayTitle(answer)
 }
 
-function historyTitle(key: string, displayTitle: (id: string) => string, chapterTitle: (id: string) => string) {
+function historyTitle(key: string, displayTitle: (id: string) => string, chapterTitle: (id: string) => string,
+  confirmed?: { colon: string; answer: string }) {
   const parent = pathPlanner.observationParent(key)
   const date = plannerData.saveDates[key]
   const heading = date ? displayTitle(date) : chapterTitle(pathPlanner.sectionOf(key))
-  return heading + ' · ' + (parent ? displayTitle(parent) + ' → ' : '') + displayTitle(key)
+  return historyLabel(heading, parent && displayTitle(parent), displayTitle(key), confirmed)
 }
 
 function HistoryQuestions({ model, planner, inputs }: Pick<PlanDetails, 'model' | 'planner'> & {

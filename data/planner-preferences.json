@@ -1,7 +1,7 @@
 {
   "preferred": [
-    "apr14_0040", "apr15_0160", "apr18_0320", "apr20_0340", "apr22_0620", "apr23_1120",
-    "kotomi_0270", "nagisa_0310", "nagisa_0360", "nagisa_1140", "fujibayashi_0420"
+    "apr14_0040", "apr15_0160", "apr18_0320", "apr19_0470", "apr20_0340", "apr22_0620", "apr23_0920", "apr23_1120",
+    "misae_0050", "misae_0130", "kotomi_0270", "kotomi_0640", "nagisa_0310", "nagisa_0360", "nagisa_1140", "fujibayashi_0420"
   ],
   "explore": ["after_story_1860", "fuuko_0850", "tomoyo_0520", "sunohara_0570"],
   "schoolOrder": [13, 31, 3, 5, 4, 6, 30, 12, 9, 2, 15, 1]

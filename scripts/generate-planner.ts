@@ -1,9 +1,8 @@
 import { historyDiagram } from './history-diagram.ts'
 import { flagBit, forward, initialState, type State, type Value } from '../web/src/planner-transition.ts'
 import { createPathPlanner } from '../web/src/path-planner.ts'
-import { loadGuide } from './guide-loader.ts'
+import { liveQuestions, loadGuide } from './guide-loader.ts'
 import { achievementKey, countOrbs, MAX_ORBS, plannerClearKey, setOrbCount } from '../web/src/progress-keys.ts'
-import { boundMenus } from '../web/src/menu-table.ts'
 import type { ChoiceRef, ConditionFormula } from '../web/src/types.ts'
 import type { ForkAlternative, Gate, HistoryGate, PersistentGate, SavePath, PlannerData, PlannerGraph, SavePoint, PlannerEdge, PlannerNode } from '../web/src/planner-types.ts'
 
@@ -41,21 +40,13 @@ export function generateGraph(guide = loadGuide()) {
   const source = [...guide.sections.values()]
   const sourceNodes = new Map(source.flatMap(section => section.nodes.map(node => [node.id, node])))
   const sectionOf = new Map(source.flatMap((section, index) => section.nodes.map(node => [node.id, index])))
-  const menus = boundMenus(guide.menuTable)
-  const live = menus.filter(menu => menu.role === 'live-choice')
-    .sort((a, b) => a.parentId.localeCompare(b.parentId) || a.scriptMenuId.localeCompare(b.scriptMenuId))
   const choices = new Map<string, [string, string]>()
   const questions: PlannerData['questions'] = {}
   const seenKeys = new Set<string>()
   const exits = new Map<string, string | null>()
-  const firstBySite = new Map<string, (typeof live)[number]>()
   const menuByParent = new Map<string, string>()
-  for (const menu of live) {
-    // The same instruction can host different days, conditional scenes, or
-    // game rounds. Only bindings with the same occurrence scope share history.
-    const site = JSON.stringify([menu.scriptMenuId, menu.scope, menu.additionalScope?.slice().sort((a, b) => a.scene.localeCompare(b.scene) || a.line - b.line), menu.dateWrites, menu.round])
-    const first = firstBySite.get(site) ?? menu
-    firstBySite.set(site, first)
+  const live = liveQuestions(guide.menuTable)
+  for (const { menu, first } of live) {
     menuByParent.set(menu.parentId, first.parentId)
     const options = questions[first.parentId] ??= []
     for (const choice of menu.choices) {
@@ -116,6 +107,14 @@ export function generateGraph(guide = loadGuide()) {
       links.set(edge.from, list)
     }
   }
+  // Wire order carries no ranking. Prefer broader route introductions,
+  // then a continuation without a further route split.
+  const breadth = (id: string) => sourceNodes.get(id)!.routeBadges.filter(b => b.effect === 'enter').length
+  const nested = (id: string) => breadth(id) > 0 && links.get(id)?.some(to =>
+    menuByParent.has(to) && links.get(to)?.every(option => !breadth(option)))
+  for (const list of links.values()) list.sort((a, b) => breadth(b) - breadth(a) ||
+    Number(!!nested(b)) - Number(!!nested(a)) || a.localeCompare(b))
+
   function school(test: SourceNode, ref: string): boolean {
     return sections[sectionOf.get(test.id)!] === 'after-story' && sections[sectionOf.get(ref)!] !== 'after-story'
   }

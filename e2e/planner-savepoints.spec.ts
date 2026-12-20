@@ -187,11 +187,13 @@ test('an uncarded exit keeps its choice label in history and confirmed answers',
   await guide.gotoChapter('en', 'fuuko', 'fuuko_0500')
   await companion.open()
   const question = companion.panel.locator('[data-plan-history=fuuko_0190]')
+  const title = 'Fuko’s route · April 26 · Pranking Fuko (5)'
+  await expect(companion.panel.locator('label:has([data-plan-history=fuuko_0190]) > span').first()).toHaveText(title)
   await expect(question.locator('option[value=fuuko_0190]')).toHaveText('Just leave it')
   const hint = companion.panel.locator('label:has([data-plan-history=fuuko_0190]) small')
   if (await hint.count()) await expect(hint).toContainText('Just leave it')
   await question.selectOption('fuuko_0190')
-  await expect(companion.panel.locator('[data-answer=fuuko_0190]')).toHaveText(/: Just leave it ×$/)
+  await expect(companion.panel.locator('[data-answer=fuuko_0190]')).toHaveText(title + ': Just leave it ×')
 })
 
 test('skipped choice history', async ({ page, guide, companion }) => {
