@@ -405,6 +405,17 @@ test('planner exit labels match every uncarded live menu exit in each locale', (
   }
 })
 
+test('hidden physical menus cannot contribute live choices', () => {
+  const binding = menuTable.bindings.find(menu => menu.role === 'live-choice')!
+  const { scriptMenuId } = binding
+  const table = { ...menuTable, bindings: [binding], menus: {
+    [scriptMenuId]: { ...menuTable.menus[scriptMenuId] },
+  } }
+  assert.ok(liveChoiceNodes(table).size > 0)
+  table.menus[scriptMenuId].visibility = 'hidden'
+  assert.equal(liveChoiceNodes(table).size, 0)
+})
+
 test('uncarded exits use the unique unbound successor and reject ambiguity', () => {
   const menu = boundMenus(menuTable).find(menu => menu.parentId === 'fuuko_0190')!
   const edges = guide.sections.get('fuuko')!.edges

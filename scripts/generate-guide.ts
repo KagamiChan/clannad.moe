@@ -1,4 +1,4 @@
-import { mkdirSync, readFileSync, readdirSync, unlinkSync, watch, writeFileSync } from 'node:fs'
+import { mkdirSync, readFileSync, readdirSync, realpathSync, unlinkSync, watch, writeFileSync } from 'node:fs'
 import { once } from 'node:events'
 import { Worker, parentPort } from 'node:worker_threads'
 import { dirname, join } from 'node:path'
@@ -10,7 +10,7 @@ import { checkSkipCauses } from './validate-skip-causes.ts'
 import { liveChoiceNodes } from '../web/src/localize-guide.ts'
 import { sourceKind } from '../web/src/presentation.ts'
 import { formulaRefs } from '../web/src/condition-formula.ts'
-import { choiceParents } from '../web/src/menu-table.ts'
+import { boundMenus, choiceParents } from '../web/src/menu-table.ts'
 
 const output = fileURLToPath(new URL('../web/src/generated/', import.meta.url))
 
@@ -30,7 +30,7 @@ export function generateGuide(guide = loadGuide(), directory = output) {
   emit('menus', { ...menuTable, exits: guide.exits })
 
   const search = generateSearchIndexes(guide)
-  const live = new Set(menuTable.bindings.filter(menu => menu.role === 'live-choice').map(menu => menu.parentId))
+  const live = new Set(boundMenus(menuTable).filter(menu => menu.role === 'live-choice').map(menu => menu.parentId))
   const choices = liveChoiceNodes(menuTable)
   const sources = new Set([...live, ...choices])
   const parents = choiceParents(menuTable)
@@ -123,7 +123,18 @@ async function serve(command: string) {
   await import(pathToFileURL(entry).href)
 }
 
-if (import.meta.main) {
+// File-based workers also receive their entry script in argv[1].
+function isEntry() {
+  const arg = process.argv[1]
+  if (!arg) return false
+  try {
+    return realpathSync(arg) === realpathSync(import.meta.filename)
+  } catch {
+    return false
+  }
+}
+
+if (isEntry()) {
   const watching = process.argv[2] === '--watch'
   if (watching && !parentPort) exitWithParent()
   if (watching && process.argv[3]) {
