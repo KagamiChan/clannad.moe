@@ -7,7 +7,7 @@ import assert from 'node:assert/strict'
 import { registerCatalog } from '../web/src/catalog.ts'
 import { loadGuide, readGuideJson } from './guide-loader.ts'
 import { test } from 'node:test'
-import { generateGraph, generatePlanner, historySets } from './generate-planner.ts'
+import { generateGraph, generatePlanner, historySets, verifyForks } from './generate-planner.ts'
 import { syntheticGlobal, syntheticSlot } from './save-fixture.ts'
 import { createPathPlanner, isKeyChoice, type RunHistory } from '../web/src/path-planner.ts'
 import type { Gate, PersistentGate, PlannerNode, PlannerGraph } from '../web/src/planner-types.ts'
@@ -47,8 +47,7 @@ test('save hints filter completed arms before grouping and mask every late outco
   for (const locale of ['zh', 'en', 'ja'] as const) {
     const lang = locale === 'zh' ? 'zh-CN' : locale
     const index = guide.buildNodeIndex(locale)
-    const hints = (progress: string[]) => activeSavePoints(data, planner, new Set(progress),
-      id => [id], id => maskNodeTitle(id, index[id].text, lang, true), gate => JSON.stringify(gate), String)
+    const hints = (progress: string[]) => activeSavePoints(data, id => progress.includes(id), id => maskNodeTitle(id, index[id].text, lang, true), gate => JSON.stringify(gate), String, planner.requirements(progress))
     const active = hints([])
     const late = active.get('after_story_1680')!
     assert.ok(late.arms.some(arm => arm.destinations.some(dest => dest.id === 'after_story_1860')))
@@ -63,8 +62,8 @@ test('save hints filter completed arms before grouping and mask every late outco
 })
 
 test('save hints separate persistent menu and destination gates and filter checklist alternatives', () => {
-  const hints = (progress: string[]) => activeSavePoints(data, planner, new Set(progress),
-    id => [id], id => id, gate => JSON.stringify(gate), done => 'unlock:' + done)
+  const hints = (progress: string[]) => activeSavePoints(data, id => progress.includes(id), id => id,
+    gate => JSON.stringify(gate), done => 'unlock:' + done, planner.requirements(progress))
   const menu = 'after_story_0430'
   const step = planner.plan('after_story_1740', setOrbCount(unlocked, MAX_ORBS)).choices.find(s => s.menu === menu)!
   assert.equal(step.kind, 'critical')
@@ -76,7 +75,21 @@ test('save hints separate persistent menu and destination gates and filter check
   assert.deepEqual(akio(nine).missing.map(label => JSON.parse(label)), [minimum])
   assert.deepEqual(akio(eleven).missing, [])
   assert.deepEqual(alternativeRecoveryForStep(nine, step), [])
-  assert.ok(alternativeRecoveryForStep(eleven, step).some(arm => arm.destinations.some(d => d.id === 'after_story_0590')))
+  assert.deepEqual(alternativeRecoveryForStep(eleven, step), [])
+  for (const n of [9, 10, 11]) {
+    const progress = setOrbCount(unlocked, n)
+    const plan = planner.plan('after_story_0590', progress)
+    assert.equal(plan.status, n < 11 ? 'blocked' : 'reachable')
+    assert.equal(hints(progress).get(menu)!.missing.length, 0)
+    assert.equal(akio(hints(progress)).missing.length, Number(n < 11))
+  }
+  for (const n of [12, 13]) for (const cleared of [false, true]) {
+    const progress = setOrbCount(cleared ? [...unlocked, plannerClearKey(43)] : unlocked, n)
+    for (const target of ['after_story_1740', 'after_story_1860']) {
+      const plan = planner.plan(target, progress)
+      assert.equal(plan.choices.some(s => s.menu === 'after_story_1680'), n === 13 && cleared)
+    }
+  }
   const locked = hints(setOrbCount([], 11))
   assert.deepEqual(locked.get(menu)!.missing, ['unlock:0'])
   assert.deepEqual(alternativeRecoveryForStep(locked, step), [])
@@ -93,7 +106,8 @@ test('save hints separate persistent menu and destination gates and filter check
 })
 
 function saveHints(history: RunHistory = {}, plan?: ReturnType<typeof planner.plan>) {
-  const points = activeSavePoints(data, planner, new Set(), id => [id], (id, route) => route ?? id, JSON.stringify, String, history, plan)
+  const points = activeSavePoints(data, () => false, (id, route) => route ?? id, JSON.stringify, String,
+    plan ?? planner.requirements([], history.school))
   return new Map([...points].map(([menu, point]) => [menu, {
     ...point, arms: point.arms.map(arm => ({ ...arm, destinations: arm.destinations.map(d => ({
       ...d, prior: d.prior.map(r => r.label), outcome: d.prior.filter(r => r.outcome).map(r => r.label),
@@ -101,8 +115,8 @@ function saveHints(history: RunHistory = {}, plan?: ReturnType<typeof planner.pl
   }]))
 }
 
-test('compiled save hints agree with full single-run searches for partial histories and plans', () => {
-  const full = createPathPlanner({ ...data, transfers: undefined, saveDiagram: undefined })
+test('selected plans retain full-search results and browse never predicts partial runs', () => {
+  const full = createPathPlanner({ ...data, transfers: undefined })
   const progress = setOrbCount(unlocked, MAX_ORBS)
   const school = { apr20_0210: 'apr20_0230' }
   const start = 'apr16_0240'
@@ -120,14 +134,19 @@ test('compiled save hints agree with full single-run searches for partial histor
     [progress, {}, 'after_story_1740'],
   ]
   for (const [keys, history, target] of cases) {
-    const hints = (engine: typeof planner) => {
-      const plan = target ? engine.plan(target, keys, history) : undefined
-      return activeSavePoints(data, engine, new Set(keys), id => [id], id => id,
-        JSON.stringify, String, history, plan)
-    }
-    assert.deepEqual(hints(planner), hints(full))
+    if (target) assert.deepEqual(planner.plan(target, keys, history), full.plan(target, keys, history))
+    else assert.deepEqual(saveHints(history), saveHints({ school: history.school }))
   }
 })
+
+// Keep the old partial-history counterexamples as independent compiler
+// checks. They must never become a browser query for every other goal.
+const proof = historySets(data)
+function admits(menu: string, choice: string, id: string, current: History) {
+  const { success, possible } = proof.analyze(menu, choice, id, prerequisites(id).progress)
+  return possible(Object.entries(current).reduce((set, [key, value]) =>
+    proof.and(set, proof.equals(key, value)), success))
+}
 
 test('save prerequisites allow omitted menus, alternate calls and later recovery', () => {
   const hints = saveHints()
@@ -146,12 +165,11 @@ test('save prerequisites allow omitted menus, alternate calls and later recovery
   const fuko = (points: typeof hints) => hug(points).find(d => d.label === 'fuuko')
   assert.deepEqual(fuko(hints)!.outcome, ['apr23_0010 apr23_0940 / apr24_0010 apr24_0210'])
   const passed = { apr23_0930: 'apr23_0950' }
-  assert.deepEqual(fuko(saveHints({ current: passed }))!.outcome, ['apr24_0010 apr24_0210'])
-  assert.deepEqual(fuko(saveHints({ current: { ...passed, apr24_0200: 'apr24_0210' } }))!.outcome, [])
-  const missed = saveHints({ current: { ...passed, apr24_0200: 'apr24_0220' } })
-  assert.equal(fuko(missed), undefined)
-  const stay = missed.get(menu)!.arms.find(a => a.choice === 'apr24_0790')!
-  assert.ok(stay.destinations.some(d => d.label === 'fuuko' && !d.outcome.length))
+  assert.ok(admits(menu, 'apr24_0800', 'fuuko_1870', passed))
+  assert.ok(admits(menu, 'apr24_0800', 'fuuko_1870', { ...passed, apr24_0200: 'apr24_0210' }))
+  const missed = { ...passed, apr24_0200: 'apr24_0220' }
+  assert.ok(!admits(menu, 'apr24_0800', 'fuuko_1870', missed))
+  assert.ok(admits(menu, 'apr24_0790', 'fuuko_1700', missed))
 })
 
 test('the 64-hit save needs one prior Yukine encounter, even before entering Tomoyo’s route', () => {
@@ -160,12 +178,12 @@ test('the 64-hit save needs one prior Yukine encounter, even before entering Tom
   assert.ok(combo({})!.outcome.includes('apr18_0010 apr18_0560 / apr19_0010 apr19_0260'))
   // Reaching this save and setting the later bonus are incompatible
   // with a confirmed absence at the first menu.
-  assert.equal(combo({ apr18_0550: null }), undefined)
-  assert.equal(combo({ apr18_0550: null, apr19_0230: 'apr19_0260' }), undefined)
-  for (const current of [{ apr18_0550: 'apr18_0560', apr19_0230: null }, { apr19_0230: 'apr19_0260' }] as History[]) {
-    assert.doesNotMatch(JSON.stringify(combo(current)!.prior), /apr18_0560|apr19_0260/)
-  }
-  assert.equal(combo({ apr18_0550: null, apr19_0230: null }), undefined)
+  const possible = (current: History) => admits('apr21_0080', 'apr21_0090', 'tomoyo_0520', current)
+  assert.ok(!possible({ apr18_0550: null }))
+  assert.ok(!possible({ apr18_0550: null, apr19_0230: 'apr19_0260' }))
+  assert.ok(possible({ apr18_0550: 'apr18_0560', apr19_0230: null }))
+  assert.ok(possible({ apr19_0230: 'apr19_0260' }))
+  assert.ok(!possible({ apr18_0550: null, apr19_0230: null }))
 })
 
 test('cross-route saves retain dated entry choices and separate event requirements', () => {
@@ -194,11 +212,8 @@ test('cross-route saves retain dated entry choices and separate event requiremen
   const path = data.savePoints.find(p => p.menu === 'apr23_1100')!.arms
     .find(a => a.paths.gunfight_0760)!.paths.gunfight_0760
   assert.ok(!path.prior.includes('apr21_0060'))
-  const skipped = saveHints({ current: { apr21_0050: null } }).get('apr23_1100')!
-  const baseball = skipped.arms.flatMap(a => a.destinations).find(d => d.label === 'gunfight')!
-  assert.ok(!baseball.prior.some(item => item.includes('apr21_0060')))
-  assert.ok(!saveHints({ current: { apr21_0050: 'apr21_0070' } }).get('apr23_1100')?.arms
-    .some(arm => arm.destinations.some(d => d.label === 'gunfight')))
+  assert.ok(admits('apr23_1100', 'apr23_1120', 'gunfight_0760', { apr21_0050: null }))
+  assert.ok(!admits('apr23_1100', 'apr23_1120', 'gunfight_0760', { apr21_0050: 'apr21_0070' }))
   prior('apr24_0820', 'kappei', 'apr21_0200', 'apr22_0870')
   assert.ok(!destination('apr24_0820', 'kappei').prior.some(item => item.endsWith('apr22_0610')))
 })
@@ -295,21 +310,19 @@ test('Botan save lists critical choices in play order and highlights the later Y
     'apr21_0010 apr21_0100', 'apr21_0010 apr21_0120', 'apr21_0010 apr21_0200',
   ])
   assert.deepEqual(dest.outcome, ['apr20_0010 apr20_0220'])
-  assert.ok(!saveHints({ current: { apr20_0210: 'apr20_0230' } }).has('apr22_0600'))
+  assert.ok(!admits('apr22_0600', 'apr22_0610', 'kappei_0270', { apr20_0210: 'apr20_0230' }))
 })
 
 test('history filters menu variants, incompatible paths and active plan skips', () => {
   const menu = 'apr18_0290'
   const library = { apr15_0140: 'apr15_0160', apr17_0230: 'apr17_0240' }
   const current = { ...library, apr17_0420: 'apr17_0440' }
-  const joint = saveHints({ current }).get(menu)!
-  assert.equal(joint.arms.length, 2)
-  assert.doesNotMatch(JSON.stringify(joint), /apr17_0240|apr17_0440/)
-  assert.ok(!saveHints({ current: { ...library, apr17_0420: null, apr17_0510: null } }).has(menu))
-  assert.ok(!saveHints({ current: { apr17_0230: null } }).has(menu))
+  assert.ok(admits(menu, 'apr18_0300', 'kotomi_0950', current))
+  assert.ok(admits(menu, 'apr18_0310', 'fuuko_1700', current))
+  assert.ok(!admits(menu, 'apr18_0310', 'fuuko_1700', { ...library, apr17_0420: null, apr17_0510: null }))
+  assert.ok(!admits(menu, 'apr18_0300', 'kotomi_0950', { apr17_0230: null }))
   assert.ok(!saveHints({}, planner.plan('kotomi_0950', [])).has(menu))
-  assert.ok(!saveHints({ current: { apr21_0050: 'apr21_0070' } }).has('apr23_1100'))
-  assert.ok(!saveHints({ current: { apr22_0600: 'apr22_0620' } }).has('apr24_0820'))
+  assert.ok(!admits('apr24_0820', 'apr24_0840', 'kappei_0270', { apr22_0600: 'apr22_0620' }))
 })
 
 test('in-route saves distinguish earlier requirements and later critical choices', () => {
@@ -318,19 +331,45 @@ test('in-route saves distinguish earlier requirements and later critical choices
   assert.ok(hair.arms.every(a => a.destinations.every(d => d.followUp)))
   const pass = hints.get('nagisa_1630')!.arms.find(a => a.choice === 'nagisa_1640')!
   assert.ok(pass.destinations.every(d => d.prior.some(item => item.includes('nagisa_0280 nagisa_1150'))))
-  assert.ok(saveHints({ current: { nagisa_1130: 'nagisa_1150' } }).has('nagisa_1630'))
-  assert.ok(!saveHints({ current: { nagisa_1130: 'nagisa_1140' } }).has('nagisa_1630'))
-  assert.ok(!saveHints({ current: { nagisa_1130: 'nagisa_1140', apr23_1100: 'apr23_1120' } }).has('nagisa_1630'))
+  const passPossible = (current: History) => admits('nagisa_1630', 'nagisa_1640', 'nagisa_1690', current)
+  assert.ok(passPossible({ nagisa_1130: 'nagisa_1150' }))
+  assert.ok(!passPossible({ nagisa_1130: 'nagisa_1140' }))
+  assert.ok(!passPossible({ nagisa_1130: 'nagisa_1140', apr23_1100: 'apr23_1120' }))
   const night = 'fuuko_1450'
   for (const arm of hints.get(night)!.arms) {
     assert.ok(arm.destinations[0].prior.includes('fuuko_1360 fuuko_1390'))
     assert.ok(arm.destinations[0].prior.includes('apr23_0010 apr23_0940 / apr24_0010 apr24_0210 / apr25_0010 apr25_0120'))
   }
   assert.ok(!saveHints({}, planner.plan('fuuko_1850', [])).has(night))
-  const called = saveHints({ current: { apr24_0200: 'apr24_0210' } }).get(night)!
-  assert.doesNotMatch(JSON.stringify(called), /apr23_0940/)
-  assert.ok(!saveHints({ current: { fuuko_1370: 'fuuko_1380' } }).has(night))
-  assert.ok(!saveHints({ current: { apr23_0930: null, apr24_0200: null, apr25_0110: null } }).has(night))
+  const called = (current: History) => admits(night, 'fuuko_1470', 'fuuko_1700', current)
+  assert.ok(called({ apr24_0200: 'apr24_0210' }))
+  assert.ok(!called({ fuuko_1370: 'fuuko_1380' }))
+  assert.ok(!called({ apr23_0930: null, apr24_0200: null, apr25_0110: null }))
+})
+
+test('browse uses imported answers only for inherited prerequisites', () => {
+  // Give a School Life destination the same question as Yoshino's inherited gate.
+  const engine = createPathPlanner({ ...data, saveRequirements: {
+    ...data.saveRequirements,
+    fujibayashi_0490: [
+      { kind: 'history', key: 'apr20_0210', accepts: ['apr20_0220'] },
+      { kind: 'history', key: 'apr18_0550', accepts: [null] },
+    ],
+  } })
+  for (const answer of [null, 'apr20_0230', 'apr20_0220']) {
+    const flags = Array(120).fill(0)
+    flags[1] = 1
+    flags[55] = Number(answer === 'apr20_0220')
+    flags[62] = Number(answer === 'apr20_0230')
+    const { schoolHistory } = describeSave(parseSaveBuffer(syntheticGlobal(flags))).import
+    assert.equal(schoolHistory?.apr20_0210, answer)
+    const points = activeSavePoints(data, () => false, id => id, JSON.stringify, String,
+      engine.requirements([], schoolHistory))
+    const prior = (menu: string, id: string) => points.get(menu)?.arms.flatMap(a => a.destinations)
+      .find(d => d.id === id)?.prior.map(reason => reason.label)
+    assert.deepEqual(prior('fujibayashi_0200', 'fujibayashi_0490'), ['apr20_0010 apr20_0220'])
+    assert.deepEqual(prior('after_story_0430', 'after_story_0970'), answer === 'apr20_0220' ? [] : undefined)
+  }
 })
 
 test('transferred School Life answers resolve or exclude the bread award', () => {
@@ -347,8 +386,8 @@ test('the full-orb fork offers only replay endings with either shield setting', 
   assert.deepEqual(data.savePoints.find(p => p.menu === menu)!.arms.flatMap(a => a.targets), ids)
   for (const shield of [true, false]) {
     const progress = new Set(setOrbCount([...unlocked, plannerClearKey(43)], MAX_ORBS))
-    const point = activeSavePoints(data, planner, progress, () => [plannerClearKey(43)],
-      id => maskNodeTitle(id, id === ids[1] ? '汐 Ending' : id, 'zh-CN', shield), JSON.stringify, String).get(menu)!
+    const point = activeSavePoints(data, () => true,
+      id => maskNodeTitle(id, id === ids[1] ? '汐 Ending' : id, 'zh-CN', shield), JSON.stringify, String, planner.requirements([...progress])).get(menu)!
     assert.ok(point.replay)
     assert.deepEqual(point.missing, [])
     assert.deepEqual(point.arms.flatMap(a => a.destinations.map(d => d.id)), ids)
@@ -377,18 +416,110 @@ function withTarget(id: string) {
 
 test('save hints include only live alternatives and retain both unlocked destinations', () => {
   const menu = 'apr18_0290'
-  const hints = activeSavePoints(data, planner, new Set(), id => [id], id => id, JSON.stringify, String)
   const alternatives = (plan: ReturnType<typeof planner.plan>) => {
     const step = plan.choices.find(s => s.menu === menu)!
     assert.equal(step.kind, 'critical')
+    const hints = activeSavePoints(data, () => false, id => id, JSON.stringify, String, plan)
     return alternativeRecoveryForStep(hints, step).map(arm => arm.choice)
   }
   assert.deepEqual(alternatives(planner.plan('tomoyo_0520', [plannerClearKey(15)])), [])
   assert.deepEqual(alternatives(planner.plan('kotomi_0950', [])), [])
   const current = { apr15_0140: 'apr15_0160', apr17_0230: 'apr17_0240', apr17_0420: 'apr17_0440' }
   for (const [choice, other] of [['apr18_0300', 'apr18_0310'], ['apr18_0310', 'apr18_0300']]) {
-    assert.ok(alternatives(withTarget(choice).plan(choice, [], { start: menu, current })).includes(other))
+    const visit = withTarget(choice).plan(choice, [], { start: menu, current })
+    assert.ok(visit.choices.find(s => s.menu === menu)!.traps.includes(other))
+    assert.deepEqual(alternatives(visit), [])
+
   }
+})
+
+test('joint April 18 witness retains both visible options and both named continuations', () => {
+  const start = 'apr18_0290'
+  const fuko = proof.analyze(start, 'apr18_0310', 'fuuko_1700', [])
+  const library = proof.analyze(start, 'apr18_0300', 'kotomi_0950', [])
+  const prefix = fuko.witness(proof.and(fuko.success, library.success))
+  const current: Record<string, string | null> = Object.fromEntries(prefix.map(id =>
+    data.nodes.find(n => n.id === id)!.pick!))
+  for (const key of Object.keys(data.questions)) if (planner.canHaveHistory(key, start)) current[key] ??= null
+  const visit = planner.plan('fuuko_1700', [], { start, current })
+  assert.equal(visit.path.at(-1), 'fuuko_1700')
+  assert.deepEqual(visit.choices[0].fork?.alternatives, [{ choice: 'apr18_0300', targets: ['kotomi_0950'] }])
+  assert.equal(planner.plan('kotomi_0950', [], { start, current }).path.at(-1), 'kotomi_0950')
+  const combo = planner.plan('tomoyo_0520', [plannerClearKey(15)])
+  const step = combo.choices.find(s => s.menu === start)!
+  assert.ok(!step.traps.includes('apr18_0300'))
+  assert.deepEqual(step.fork?.alternatives, [])
+})
+
+test('inherited facts cannot be assembled from different clears', () => {
+  const state = setOrbCount(unlocked, 13)
+  const at = (school: History) => planner.plan('after_story_1740', state, { school })
+  const a = { nagisa_0520: 'nagisa_0520' }
+  const b = { nagisa_0930: 'nagisa_0930' }
+  assert.equal(at(a).status, 'reachable')
+  assert.equal(at(b).status, 'reachable')
+  assert.equal(at({ ...a, ...b }).status, 'unavailable')
+  assert.equal(saveHints({}, at({ ...a, ...b })).size, 0)
+})
+
+test('verified forks bind the selected visit and keep return links after one side expires', () => {
+  const hair = 'fujibayashi_0200'
+  for (const [goal, choice, other, completed] of [
+    ['fujibayashi_0680', 'fujibayashi_0210', 'fujibayashi_0220', ['fujibayashi_0490']],
+    ['fujibayashi_0490', 'fujibayashi_0220', 'fujibayashi_0210', ['fujibayashi_0660', 'fujibayashi_0680']],
+  ] as const) {
+    const plan = planner.plan(goal, [])
+    const step = plan.choices.find(s => s.menu === hair)!
+    assert.equal(step.choice, choice)
+    assert.equal(plan.path[step.visit], hair)
+    const project = (done: readonly string[]) => activeSavePoints(data, id => done.includes(id), () => 'same',
+      JSON.stringify, String, plan)
+    const points = project([])
+    assert.deepEqual(alternativeRecoveryForStep(points, step).map(a => a.choice), [other])
+    assert.deepEqual(alternativeRecoveryForStep(points, { ...step, visit: step.visit - 1 }), [])
+    assert.ok(!points.has('apr18_0290') && !points.has('fujibayashi_0320'))
+    assert.ok(!project(completed).has(hair))
+    assert.equal(project(completed).returns[0].menu, hair)
+    assert.equal(project([...completed, goal]).returns.length, 0)
+  }
+  assert.ok(saveHints({}, planner.plan('fuuko_1700', [])).has('apr24_0780'))
+  assert.equal(saveHints({}, planner.plan('after_story_1740', [])).size, 0)
+})
+
+test('a later dependency invisible to the selected plan defeats a blanket recommendation', () => {
+  const graph = fixture([
+    { section: 0, id: 'start', menu: true, edges: [{ to: 'yes' }, { to: 'no' }] },
+    { section: 0, id: 'yes', pick: ['start', 'yes'], edges: [{ to: 'menu' }] },
+    { section: 0, id: 'no', pick: ['start', 'no'], edges: [{ to: 'menu' }] },
+    { section: 0, id: 'menu', menu: true, edges: [{ to: 'a' }, { to: 'b' }] },
+    { section: 0, id: 'a', pick: ['menu', 'a'], edges: [{ to: 'end' }] },
+    { section: 0, id: 'b', pick: ['menu', 'b'], edges: [{ to: 'other', gates: [{ kind: 'history', key: 'start', accepts: ['yes'] }] }] },
+    { section: 0, id: 'end', edges: [] }, { section: 0, id: 'other', edges: [] },
+  ])
+  graph.roots.school = 'start'
+  graph.questions = { start: ['yes', 'no'], menu: ['a', 'b'] }
+  graph.targets = [{ id: 'end', kind: 'ending' }, { id: 'other', kind: 'ending' }]
+  const points = [{ menu: 'menu', section: 'school', scope: 'in-route' as const, arms: [
+    { choice: 'a', targets: ['end'], paths: {} }, { choice: 'b', targets: ['other'], paths: {} },
+  ] }]
+  graph.forks = verifyForks(graph, points)
+  const engine = createPathPlanner(graph)
+  const visit = (start: string) => engine.plan('end', [], { start: 'menu', current: { start } }).choices
+  assert.deepEqual(visit('yes'), visit('no'))
+  assert.deepEqual(visit('yes')[0].fork?.alternatives, [])
+  assert.equal(graph.forks.b.other[0].choice, 'a')
+  const check = () => assert.deepEqual(graph.forks, verifyForks(graph, points))
+  check()
+  graph.forks.a.end.push({ choice: 'b', targets: ['other'] })
+  assert.throws(check)
+  const onlyNo: Gate = { kind: 'history', key: 'start', accepts: ['no'] }
+  graph.nodes.find(n => n.id === 'a')!.gates = [onlyNo]
+  const disjoint = verifyForks(graph, points)
+  assert.deepEqual(disjoint.a.end, [])
+  assert.deepEqual(disjoint.b.other, [])
+  graph.nodes.find(n => n.id === 'a')!.gates = []
+  graph.nodes.find(n => n.id === 'b')!.edges.push({ to: 'menu' })
+  assert.deepEqual(verifyForks(graph, points), {})
 })
 
 test('planner catalog is deterministic and distinguishes ending, award, and spend cards', () => {
@@ -1747,7 +1878,7 @@ test('unresolved predicates remain conditional and a relaxed blocker never produ
 
 test('full regeneration ignores translated labels and unordered bindings', () => {
   const partition = (graph: typeof data, label: (id: string) => string) =>
-    [...activeSavePoints(graph, createPathPlanner(graph), new Set(), id => [id], label, JSON.stringify, String)]
+    [...activeSavePoints(graph, () => false, label, JSON.stringify, String, createPathPlanner(graph).requirements([]))]
       .map(([menu, point]) => [menu, point.arms.map(arm => [arm.choice, arm.destinations.map(d =>
         [d.id, d.prior.map(r => [r.outcome, r.alternatives])])])])
   const expected = partition(data, id => id)
@@ -1791,4 +1922,46 @@ test('additional menu guards distinguish occurrences and live choice negation us
   assert.ok(!data.nodes.find(n => n.id === 'apr24_0400')!.seen)
   assert.deepEqual(data.nodes.find(n => n.id === 'gunfight_0430')!.edges.find(e => e.to === 'gunfight_0460')!.gates,
     [{ kind: 'history', key: 'apr24_0380', accepts: [...data.questions.apr24_0380.filter(id => id !== 'apr24_0400'), null], school: undefined }])
+})
+
+test('a dropped Library guard contradicts the two-option Steam occurrence', () => {
+  const menu = 'apr18_0290'
+  const occurrence = guide.menuTable.bindings.find(b => b.scriptMenuId === '0418:389')!
+  const combo = planner.plan('tomoyo_0520', [plannerClearKey(15)])
+  const prefix = combo.path.slice(0, combo.choices.find(step => step.menu === menu)!.visit)
+  const current = Object.fromEntries(prefix.flatMap(id => {
+    const pick = data.nodes.find(n => n.id === id)!.pick
+    return pick ? [pick] : []
+  }))
+  function check(graph: PlannerGraph) {
+    const { guards, matches } = historySets(graph)
+    const visible = graph.nodes.find(n => n.id === menu)!.edges.filter(e => matches(guards(e.gates), [], current))
+    assert.deepEqual([...new Set(visible.map(e => e.to))].sort(), occurrence.choiceNodes)
+  }
+  check(data)
+  const changed = structuredClone(data)
+  delete changed.nodes.find(n => n.id === menu)!.edges.find(e => e.to === 'apr18_0300')!.gates
+  assert.throws(() => check(changed))
+})
+
+test('a repeat award cannot justify crossing an orb threshold at a fork', () => {
+  const graph = fixture([
+    { section: 0, id: 'X', menu: true, edges: [{ to: 'A' }, { to: 'B' }] },
+    { section: 0, id: 'A', pick: ['X', 'A'], edges: [{ to: 'end' }] },
+    { section: 0, id: 'B', pick: ['X', 'B'], edges: [{ to: 'step' }] },
+    { section: 0, id: 'step', award: { flag: 1, orbs: 1 }, edges: [{ to: 'other' }] },
+    { section: 0, id: 'other', edges: [], gates: [
+      { kind: 'progress', matches: true, requirement: { kind: 'orbs', minimum: 11 } },
+    ] },
+    { section: 0, id: 'end', edges: [] },
+  ])
+  graph.targets.push({ id: 'other', kind: 'good' })
+  const sets = historySets(graph)
+  const wins = sets.analyze('X', 'B', 'other', []).success
+  assert.ok(sets.matches(wins, setOrbCount([], 10)))
+  assert.ok(!sets.matches(wins, setOrbCount([plannerClearKey(1)], 10)))
+  const forks = verifyForks(graph, [{ menu: 'X', section: 'school', scope: 'in-route', arms: [
+    { choice: 'A', targets: ['end'], paths: {} }, { choice: 'B', targets: ['other'], paths: {} },
+  ] }])
+  assert.deepEqual(forks.A.end, [])
 })

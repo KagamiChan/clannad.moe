@@ -52,7 +52,7 @@ Use the shared `CardKind` mapping for the chart, drawer pill and search result. 
 
 | Kind | Surface and leading mark | Additional slots |
 | --- | --- | --- |
-| Choice menu | Pale blue, blue border and strip, fork | Optional Save pill, note, route and event badges |
+| Choice menu | Pale blue, blue border and strip, fork | Optional fork pill, note, route and event badges |
 | Choice option | White, fine border, green strip and chevron (`ChevronRight`) | Route effects, attributed events, `KeyChoiceBadge` with `KeyRound`, retry or continuation |
 | Condition | Cream, dashed amber border, diamond | Source pill for a direct reference, note and progress mark |
 | Condition branch | Warm ivory, fine gold border, bent arrow | Route effects, one skipped badge when applicable |
@@ -67,14 +67,19 @@ Render only populated slots. A replay mark may replace the leading icon. Visited
 
 ## Detail drawer
 
-With Save points enabled, an active choice menu gets an amber bookmark pill
-in the measured action row. Its explanation follows the game menu and
-precedes notes in the drawer. Link unfinished goals by route across routes
-and by individual outcome within a route. Apply Spoiler Shield to every
-label, including prerequisite titles. Show shared unlock and menu requirements
-once above the choices and missing destination requirements inline beside
-their links. Remove each requirement as progress satisfies it. The marker
-is derived from planner progress and does not add a node field.
+With Save points enabled, the measured action row can show one neutral
+bookmark pill. The drawer explains conditional walkthrough references before
+listing their options, after the game menu and before notes. Group by route,
+retain individual event requirements and mask every protected label.
+Show shared chapter and replay requirements once.
+
+With a target, chart pills and chapter counts use only verified reminders
+on that plan. Place the instruction before the current answer, with the
+other option and further choices in collapsed details. Checking the step
+hides the instruction. A return entry links to the existing checklist row
+or opens its dated checks in the drawer. It never adds a pill or changes
+progress, start, answers or target. These are transient presentation facts
+and require no stored node fields.
 
 The SideSheet header holds the title, localized Back and Forward buttons, and Close. Node details also provide an optional `locateAction` beside Close to center the current card in the visible chart without changing history. Disable unavailable directions. Guide records resolved section and node pairs, skips adjacent duplicates and truncates future entries on a new visit. Replaying an entry moves the cursor without appending it. Browser navigation remains available.
 

@@ -6,7 +6,6 @@ import type { Gate, PlannerGraph, PlannerEdge } from './planner-types.ts'
 // Forward projection and backward substitution must agree on skipped menus.
 export function historyWrites(graph: PlannerGraph) {
   const nodes = new Map(graph.nodes.map(n => [n.id, n]))
-  const writers = new Map<string, string[]>()
   const bits = new Map<string, bigint>()
   const names = new Map<bigint, string>()
   const written = new Map<string, bigint>()
@@ -15,13 +14,11 @@ export function historyWrites(graph: PlannerGraph) {
     let mask = 0n
     for (const op of updates(node)) {
       if (op.kind === 'award') continue
-      if (!writers.has(op.key)) {
+      if (!bits.has(op.key)) {
         const bit = 1n << BigInt(bits.size)
         bits.set(op.key, bit)
         names.set(bit, op.key)
-        writers.set(op.key, [])
       }
-      writers.get(op.key)!.push(node.id)
       mask |= bits.get(op.key)!
     }
     written.set(node.id, mask)
@@ -47,19 +44,15 @@ export function historyWrites(graph: PlannerGraph) {
     }
     return result
   }
-  return { writers, canHaveHistory, unset }
+  return { canHaveHistory, unset }
 }
 
-// An unknown answer at a resume cannot satisfy even a guard accepting
-// a confirmed skip (null). Keep that distinction through diagram reduction.
-export const unknownAnswer = '?'
-export function historyDiagram(graph: PlannerGraph, forSaves = false, writes = historyWrites(graph)) {
+export function historyDiagram(graph: PlannerGraph, writes = historyWrites(graph)) {
   const domains = new Map<string, Value[]>()
   for (const node of graph.nodes) {
     if (node.menu && graph.questions[node.id]) domains.set(node.id, [null, ...graph.questions[node.id]])
     if (node.seen) domains.set(node.id, [null, node.id])
   }
-  if (forSaves) for (const values of domains.values()) values.push(unknownAnswer)
   for (const flag of Object.keys(graph.clears)) domains.set(plannerClearKey(Number(flag)), [null, 'yes'])
   domains.set('orbs', Array.from({ length: MAX_ORBS + 1 }, (_, n) => String(n)))
   function register(g: Gate) {
@@ -144,9 +137,6 @@ export function historyDiagram(graph: PlannerGraph, forSaves = false, writes = h
     return result
   }
 
-  function load(entries: typeof table) {
-    for (const { key, children } of entries) branch(key, children)
-  }
   // A bypass can only supply the unset value at a join if its predecessor
   // cannot have written that key. Eliminate those variables at the join.
   const keys = [...domains.keys()]
@@ -158,7 +148,7 @@ export function historyDiagram(graph: PlannerGraph, forSaves = false, writes = h
     parents.get(edge.to)!.push({ from: n.id, edge, unset: unset(n.id, edge.to) })
   }
   // Least fixed point: a retry succeeds only if some finite continuation wins.
-  function backward(end: string, condition: number, stop?: string, fromRoot = false, beforeEntry = false) {
+  function backward(end: string, condition: number, stop?: string, fromRoot = false) {
     const wins = new Map<string, number>()
     const visited = new Set<string>()
     const order: string[] = []
@@ -185,8 +175,7 @@ export function historyDiagram(graph: PlannerGraph, forSaves = false, writes = h
       wins.set(id, next)
       if (id !== stop) queue.add(id)
     }
-    if (beforeEntry) wins.set(end, condition)
-    else add(end, condition)
+    add(end, condition)
     for (const id of queue) {
       queue.delete(id)
       if (!wins.has(id)) continue
@@ -209,5 +198,5 @@ export function historyDiagram(graph: PlannerGraph, forSaves = false, writes = h
   function matches(set: number, progress: string[], current: Record<string, Value> = {}) {
     return contains(set, key => key === 'orbs' ? String(countOrbs(progress)) : progress.includes(key) ? 'yes' : current[key] ?? null)
   }
-  return { load, table, domains, keys, branch, nodes, equals, invert, before, contains, matches, guards, backward, and, or }
+  return { table, domains, keys, branch, nodes, equals, invert, before, contains, matches, guards, backward, and, or }
 }

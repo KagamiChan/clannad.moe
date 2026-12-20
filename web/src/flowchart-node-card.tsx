@@ -222,12 +222,11 @@ function CardPill({ tabIndex, className, onClick, accessibleLabel, children }: {
   ) : <span className={classes}>{children}</span>
 }
 
-export function SavePointPill({ lang, checklist, label: slot }: {
+export function SavePointPill({ lang, label: slot }: {
   lang: Lang
-  checklist?: boolean
   label?: string
 }) {
-  const label = slot ?? (checklist ? m.ui_save_here : m.ui_save_pill)({}, { locale: lang })
+  const label = slot ?? m.ui_save_pill({}, { locale: lang })
   return (
     <CardPill className="save-point-pill border-amber-300 bg-amber-100 text-amber-900" accessibleLabel={label}>
       <Bookmark size={11} aria-hidden />

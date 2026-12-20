@@ -41,11 +41,13 @@ export type PlannerNode = {
 export type PlannerData = PlannerGraph & {
   saveDates: Record<string, string>
   savePoints: SavePoint[]
-  saveRequirements: Record<string, PersistentGate[]>
+  saveRequirements: Record<string, Gate[]>
+  saveChoices: Record<string, { pick: [string, string]; order: number }>
 }
 export type PlannerGraph = {
   transfers?: { keys: string[]; runs: HistoryGate[][] }
-  saveDiagram?: { key: string; children: number[] }[]
+  forks?: Record<string, Record<string, ForkAlternative[]>>
+  saveRequirements?: Record<string, Gate[]>
   sections: string[]
   roots: { school: string; after: string }
   nodes: PlannerNode[]
@@ -62,6 +64,8 @@ export type PathOverlay = {
   trapEdges: ReadonlySet<string>
 }
 
+export type ForkAlternative = { choice: string; targets: string[] }
+
 export type SavePoint = {
   menu: string
   section: string
@@ -71,7 +75,8 @@ export type SavePoint = {
 }
 
 export type SavePath = {
-  prefix?: [string, number][]
+  section: string
+  event: boolean
   prior: string[]
   // Each inner list is a conjunction in addition to prior. Any one list suffices.
   alternatives: string[][]

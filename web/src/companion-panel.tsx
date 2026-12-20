@@ -1,9 +1,9 @@
+import { useMemo } from 'react'
 import { Progress } from '@/components/ui/progress'
 import {
   STEAM_ACHIEVEMENTS, getSteamAchievement, achievementKey, presentAchievement,
   otherAchievementsProgress, unlockedAchievementCount, type SteamAchievement,
 } from './steam-achievements'
-import { SavePointPill } from './flowchart-node-card'
 import { alternativeRecoveryForStep } from './save-points'
 import { Alert, AlertTitle } from '@/components/ui/alert'
 import { Badge } from '@/components/ui/badge'
@@ -35,11 +35,11 @@ import { LightOrbMark } from './brand'
 import { EventIcon, RouteIcon } from './icons'
 import { manifest, routeOfSection, sectionLink } from './manifest'
 import { isKeyChoice, type Plan } from './path-planner'
-import type { PersistentGate, HistoryGate, PlannerTarget } from './planner-types'
+import type { PersistentGate, PlannerTarget } from './planner-types'
 import { FUKO_ENDINGS, plannerClearKey } from './save'
 import { linkClass, pivotClass, type PlannerTabProps, type PlannerControls } from './companion-model'
 import {
-  AFTER_STORY_CLEAR_SET, canContinue, chapterGoals, endingAfter, routeNotes, completionKeys, endingTargets, eventTargets, feasibleOrb, isCompleted,
+  AFTER_STORY_CLEAR_SET, canContinue, chapterGoals, endingAfter, routeNotes, completionKeys, endingTargets, eventTargets, isCompleted,
   nextOrbs, resolveTargetId, orbTargets, pathPlanner, plannerClears, plannerTargets, recommendations, requirementKey,
   schoolOrder, targetGroups, type TargetGroup,
 } from './planner-domain'
@@ -304,7 +304,7 @@ function TargetPicker({ model, picker, school, focus }: PickerProps) {
 function SmartRecommendations({ model, school }: Omit<PickerProps, 'picker' | 'focus'>) {
   const { lang, progress, orbCount, choose, displayTitle } = model
   const locale = { locale: lang }
-  const smartRecommendations = recommendations(progress, school, orbCount)
+  const smartRecommendations = useMemo(() => recommendations(progress, school, orbCount), [progress, school, orbCount])
   if (!smartRecommendations.items.length) {
     return smartRecommendations.mode === 'orbs' && !orbTargets.every(item => isCompleted(item, progress))
       ? <p role="status">{m.ui_plan_no_orb({}, locale)}</p>
@@ -461,7 +461,9 @@ function AchievementOverviewView({ model, item, school }: AchievementProps & Pic
   const locale = { locale: lang }
   const { masked, unlocked, title } = presentAchievement(item, lang, spoilerShield, progress)
   const meter = achievementProgress(item, model)
-  const orbs = item.kind === 'orbs' && !unlocked && !masked ? nextOrbs(progress, school) : []
+  const next = useMemo(() => item.kind === 'orbs' && !unlocked ? nextOrbs(progress, school) : [],
+    [item.kind, unlocked, progress, school])
+  const orbs = masked ? [] : next
   return <>
     <Card variant="muted" className="p-2.5"><AchievementSummary model={model} item={item} /></Card>
     <Alert variant={unlocked ? 'success' : 'info'} className="space-y-2 text-xs">
@@ -493,6 +495,7 @@ function ActivePlanView({ model, planner, chosen, activePlan, onTabChange }: Act
   const locale = { locale: lang }
   const colon = lang === 'en' ? ': ' : '：'
   const { canReplay } = activePlan
+  const { questions, conflict, nextOrb } = activePlan.recovery()
   const achievement = getSteamAchievement(target)
   const showReplay = canReplay && replayTarget === target
   const jump = (id: string, dated = false) => {
@@ -562,18 +565,7 @@ function ActivePlanView({ model, planner, chosen, activePlan, onTabChange }: Act
     }
     const count = 'minimum' in req ? req.minimum : 'maximum' in req ? req.maximum : req.exact
     const held = model.orbCount
-    const suggestion =
-      count <= held
-        ? undefined
-        : plannerTargets
-            .filter(
-              (item) =>
-                item.kind === 'orb' &&
-                item.id !== chosen.id &&
-                item.flag !== undefined &&
-                !progress.includes(plannerClearKey(item.flag)),
-            )
-            .find(item => feasibleOrb(item, progress, history.school)) ?? pathPlanner.wishForFuko(progress)
+    const suggestion = count <= held ? undefined : nextOrb
     return (
       <>
         <span>
@@ -599,9 +591,6 @@ function ActivePlanView({ model, planner, chosen, activePlan, onTabChange }: Act
       ? ListChecks
       : LockKeyhole
   const count = decisions.length
-  const conflict = activePlan.status === 'unavailable'
-    ? pathPlanner.rewind(resolveTargetId(target), progress, history, showReplay)
-    : undefined
   const statusText = effectiveAchieved
     ? m.ui_plan_collected({}, locale)
     : conditional
@@ -621,9 +610,6 @@ function ActivePlanView({ model, planner, chosen, activePlan, onTabChange }: Act
     ? persistent.filter(g => g.kind !== 'clear' || !g.matches || !AFTER_STORY_CLEAR_SET.has(g.flag))
     : persistent
   const unlock = otherRequirements.length < persistent.length
-  const questions = persistent.length
-    ? []
-    : activePlan.missing.filter(g => g.kind === 'history')
   const notes = activePlan.conditions
   const { prior, automatic } = routeNotes(activePlan)
   const continueHere = canContinue(focus, chosen.id, history, activePlan)
@@ -841,8 +827,9 @@ function ActivePlanView({ model, planner, chosen, activePlan, onTabChange }: Act
         </div>
       )}
 
+      {effectiveAchieved && chosen.kind === 'good' && <p className="text-sm">{m.ui_save_finished({}, locale)}</p>}
       {!effectiveAchieved && questions.length > 0 && (
-        <HistoryQuestions model={model} planner={planner} questions={questions} showReplay={showReplay} />
+        <HistoryQuestions model={model} planner={planner} inputs={questions} />
       )}
       {/* Keep unresolved choices visible alongside known traps. */}
       {!effectiveAchieved && (ready || conditional) && count > 0 && (
@@ -896,23 +883,13 @@ function historyTitle(key: string, displayTitle: (id: string) => string, chapter
   return heading + ' · ' + (parent ? displayTitle(parent) + ' → ' : '') + displayTitle(key)
 }
 
-function HistoryQuestions({ model, planner, questions, showReplay }: PlanDetails & { questions: HistoryGate[] }) {
-  const { lang, chapterTitle, displayTitle, progress } = model
-  const { target, history, onHistory } = planner
+function HistoryQuestions({ model, planner, inputs }: Pick<PlanDetails, 'model' | 'planner'> & {
+  inputs: ReturnType<ActiveProps['activePlan']['recovery']>['questions']
+}) {
+  const { lang, chapterTitle, displayTitle } = model
+  const { history, onHistory } = planner
   const locale = { locale: lang }
-  function historyInput(gate: HistoryGate) {
-    const { key, school, accepts } = gate
-    const scope = school ? 'school' : 'current'
-    const options = plannerData.questions[key]
-    const possible = (answer: string | null) => {
-      const trial = pathPlanner.plan(resolveTargetId(target), progress, {
-        ...history, [scope]: { ...history[scope], [key]: answer },
-      }, showReplay)
-      return trial.status !== 'unavailable' && trial.missing.every(g => g.kind === 'history')
-    }
-    const skip = pathPlanner.canSkipHistory(gate, history.start, progress, history)
-    const required = !(options ?? [key]).some(id => !accepts.includes(id) && possible(id)) &&
-      (!skip || accepts.includes(null) || !possible(null))
+  function historyInput({ key, scope, options, skip, required, accepts }: typeof inputs[number]) {
     const needed = accepts.map((id) =>
       id === null
         ? (options ? m.ui_plan_history_skip : m.ui_plan_history_no)({}, locale)
@@ -960,7 +937,7 @@ function HistoryQuestions({ model, planner, questions, showReplay }: PlanDetails
   }
 
   return [false, true].map((school) => {
-    const missing = questions.filter((gate) => Boolean(gate.school) === school)
+    const missing = inputs.filter(input => (input.scope === 'school') === school)
     return (
       missing.length > 0 && (
         <section
@@ -996,59 +973,105 @@ function PlanChecklist({ model, planner, decisions, showReplay, jump }: PlanDeta
     groupSteps.push(step)
     groups.set(key, groupSteps)
   }
-  return [...groups].map(([key, steps]) => {
-    const [date, section] = key.split('|')
-    const title = chapterTitle(section)
-    return (
-      <section className="min-w-0" key={key}>
-        <h3 className="mb-1.5 border-b border-[var(--border-soft)] pb-1 text-xs font-semibold text-muted-foreground">
-          {date && displayTitle(date) !== title ? title + ' · ' + displayTitle(date) : title}
-        </h3>
-        <ul className="divide-y divide-border">
-          {steps.map((step) => (
-            <li
-              className="flex min-w-0 items-start gap-2 py-2"
-              key={step.choice}
-              data-plan-step={step.kind}
-            >
-              <input
-                type="checkbox"
-                aria-label={m.ui_plan_complete({}, locale) + ' ' + displayTitle(step.menu)}
-                checked={checked.includes(tick(step.choice))}
-                className="mt-0.5 size-4 shrink-0 accent-[var(--accent-sky)]"
-                onChange={(event) =>
-                  setChecked(
-                    event.target.checked
-                      ? [...checked, tick(step.choice)]
-                      : checked.filter((id) => id !== tick(step.choice)),
-                  )
-                }
-              />
-              <div className="min-w-0 flex-1 space-y-1">
-                <p className="m-0 text-xs font-medium text-muted-foreground">
-                  {step.menu === step.choice ? jump(step.menu) : displayTitle(step.menu)}
-                </p>
-                {step.menu === step.choice ? m.ui_plan_menu_exit({}, locale) : jump(step.choice)}
-                {alternativeRecoveryForStep(planner.savePoints, step).map(arm => (
-                  <div key={arm.choice} data-save-here={step.menu} className="space-y-1 text-xs text-amber-900">
-                    <SavePointPill lang={lang} checklist />
-                    <p>{m.ui_save_reload({ choice: arm.label, goals: arm.destinations.map(dest => dest.label).join(' · ') }, locale)}</p>
-                    {arm.destinations.some(d => d.prior.length) && (
-                      <p>{(planner.savePoints?.get(step.menu)?.scope === 'cross-route' ? m.ui_save_cross : m.ui_save_inside)({}, locale)}</p>
+  const entries = planner.savePoints?.returns ?? []
+  const check = (menu: string) => (
+    <Link {...sectionLink(pathPlanner.sectionOf(menu), lang)} search={{ node: menu }} resetScroll={false} className={linkClass}>
+      {m.ui_save_check({}, locale)}
+    </Link>
+  )
+  function entry(point: typeof entries[number]) {
+    if (point.kind !== 'return') return null
+    const { step } = point
+    const destination = point.arms[0].destinations[0]
+    return <div key={step.visit} data-save-return={step.menu} className="grid min-w-0 gap-1 py-2">
+      <strong>{historyTitle(step.menu, displayTitle, chapterTitle)}</strong>
+      {step.conditional && <p>{m.ui_plan_if_shown({}, locale)}</p>}
+      {step.variable && destination.prior.map((reason, i) => <p key={i}>{reason.label}</p>)}
+      <p>{m.ui_save_if({ choice: displayTitle(step.choice) }, locale)}</p>
+      {destination.followUp && <p>{m.ui_save_follow_up({}, locale)}</p>}
+      <div className="flex flex-wrap gap-2">
+        <button type="button" className={linkClass} onClick={() => {
+          const row = document.getElementById('plan-visit-' + step.visit)
+          row?.focus()
+          row?.scrollIntoView({ block: 'center' })
+        }}>{m.ui_save_show({}, locale)}</button>
+        {check(step.menu)}
+      </div>
+    </div>
+  }
+  return <>
+    {entries.length > 0 && <details className="min-w-0 rounded-lg border p-2 text-xs [overflow-wrap:anywhere]" data-save-returns>
+      <summary className="cursor-pointer font-semibold">{m.ui_save_return({}, locale)}</summary>
+      {entry(entries[0])}
+      {entries.length > 1 && <details>
+        <summary className="cursor-pointer">{m.ui_save_more_entries({}, locale)}</summary>
+        {entries.slice(1).map(entry)}
+      </details>}
+    </details>}
+    {[...groups].map(([key, steps]) => {
+      const [date, section] = key.split('|')
+      const title = chapterTitle(section)
+      return (
+        <section className="min-w-0" key={key}>
+          <h3 className="mb-1.5 border-b border-[var(--border-soft)] pb-1 text-xs font-semibold text-muted-foreground">
+            {date && displayTitle(date) !== title ? title + ' · ' + displayTitle(date) : title}
+          </h3>
+          <ul className="divide-y divide-border">
+            {steps.map((step) => {
+              const alternatives = alternativeRecoveryForStep(planner.savePoints, step)
+              return (
+                <li
+                  className="flex min-w-0 items-start gap-2 py-2"
+                  key={step.visit}
+                  id={'plan-visit-' + step.visit}
+                  tabIndex={-1}
+                  data-plan-step={step.kind}
+                >
+                  <input
+                    type="checkbox"
+                    aria-label={m.ui_plan_complete({}, locale) + ' ' + displayTitle(step.menu)}
+                    checked={checked.includes(tick(step.choice))}
+                    className="mt-0.5 size-4 shrink-0 accent-[var(--accent-sky)]"
+                    onChange={(event) =>
+                      setChecked(
+                        event.target.checked
+                          ? [...checked, tick(step.choice)]
+                          : checked.filter((id) => id !== tick(step.choice)),
+                      )
+                    }
+                  />
+                  <div className="min-w-0 flex-1 space-y-1">
+                    <p className="m-0 text-xs font-medium text-muted-foreground">
+                      {step.menu === step.choice ? jump(step.menu) : displayTitle(step.menu)}
+                    </p>
+                    {step.conditional && (
+                      <p data-plan-conditional className="m-0 text-xs text-[var(--accent-sky-deep)]">
+                        {m.ui_plan_if_shown({}, locale)}
+                      </p>
                     )}
-                    {arm.destinations.some(d => d.followUp) && <p>{m.ui_save_follow_up({}, locale)}</p>}
+                    {alternatives.length > 0 && !checked.includes(tick(step.choice)) && (
+                      <p data-save-here={step.menu} className="text-xs text-amber-900">{m.ui_save_here({}, locale)}</p>
+                    )}
+                    {step.menu === step.choice ? m.ui_plan_menu_exit({}, locale) : jump(step.choice)}
+                    {alternatives.length > 0 && <details className="text-xs text-amber-900" data-save-other>
+                      <summary className="cursor-pointer">{m.ui_save_other({}, locale)}</summary>
+                      {alternatives.map(arm => <div key={arm.choice} className="space-y-1 py-1">
+                        {arm.destinations.map(dest => <div key={dest.id}>
+                          <p>{m.ui_save_reload({ choice: arm.label, goals: dest.label }, locale)}</p>
+                          {dest.prior.map((reason, i) => <p key={i}>{reason.label}</p>)}
+                        </div>)}
+                        {arm.destinations.some(d => d.followUp) && <p>{m.ui_save_follow_up({}, locale)}</p>}
+                      </div>)}
+                      {step.variable && <p>{m.ui_save_absent({}, locale)}</p>}
+                      {check(step.menu)}
+                    </details>}
                   </div>
-                ))}
-                {step.conditional && (
-                  <p data-plan-conditional className="m-0 text-xs text-[var(--accent-sky-deep)]">
-                    {m.ui_plan_if_shown({}, locale)}
-                  </p>
-                )}
-              </div>
-            </li>
-          ))}
-        </ul>
-      </section>
-    )
-  })
+                </li>
+              )
+            })}
+          </ul>
+        </section>
+      )
+    })}
+  </>
 }

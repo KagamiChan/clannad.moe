@@ -1,12 +1,11 @@
 import { historyDiagram } from '../web/src/history-sets.ts'
 import { flagBit, forward, initialState, type State, type Value } from '../web/src/planner-transition.ts'
-import { replayProgress } from '../web/src/save-points.ts'
 import { createPathPlanner } from '../web/src/path-planner.ts'
 import { loadGuide } from './guide-loader.ts'
 import { countOrbs, AFTER_STORY_CLEAR_FLAGS, MAX_ORBS, plannerClearKey, replayClear, schoolClear, setOrbCount } from '../web/src/save.ts'
 import { boundMenus } from '../web/src/menu-table.ts'
 import type { ChoiceRef, ConditionFormula } from '../web/src/types.ts'
-import type { Gate, HistoryGate, PersistentGate, SavePath, PlannerData, PlannerGraph, SavePoint, PlannerEdge, PlannerNode } from '../web/src/planner-types.ts'
+import type { ForkAlternative, Gate, HistoryGate, PersistentGate, SavePath, PlannerData, PlannerGraph, SavePoint, PlannerEdge, PlannerNode } from '../web/src/planner-types.ts'
 
 import type { StoredSection } from '../web/src/node-schema.ts'
 
@@ -407,9 +406,7 @@ function deriveSavePoints(graph: PlannerGraph) {
     for (let progress of starts) {
       let plan = planner.plan(target.id, progress)
       if (plan.status === 'blocked') {
-        // School goals have fixed prior clears. AFTER STORY depends on
-        // the current orb count and is evaluated from each option at runtime.
-        if (section !== 'after-story') saveRequirements[target.id] = plan.missing.filter(g => g.kind !== 'history')
+        if (!saveRequirements[target.id]) saveRequirements[target.id] = plan.missing
         // Supply the planner's own prior-run prerequisites for gated awards.
         const school: Record<string, string | null> = {}
         for (const gate of plan.missing) {
@@ -428,7 +425,7 @@ function deriveSavePoints(graph: PlannerGraph) {
         const choices = splits.get(step.menu) ?? new Map<string, Record<string, SavePath>>()
         const paths = choices.get(step.choice) ?? {}
         paths[target.id] = {
-          prior: [], alternatives: [], outcome: [], implied: [],
+          section, event: target.kind === 'event', prior: [], alternatives: [], outcome: [], implied: [],
           followUp: index < steps.length - 1,
         }
         choices.set(step.choice, paths)
@@ -452,14 +449,11 @@ function deriveSavePoints(graph: PlannerGraph) {
   }
   const savePoints = [...points.values()]
   const sets = historySets(graph)
-  // Only strict resume queries have an unknown answer. Keep it out of the
-  // concrete history domains used to minimize the displayed prerequisites.
-  const saves = historySets(graph, true)
   for (const point of savePoints) {
     if (point.section === 'after-story') continue
     for (const arm of point.arms) for (const [id, path] of Object.entries(arm.paths)) {
       const { progress, plan } = runs.get(id)!
-      const at = plan.path.indexOf(point.menu)
+      const at = plan.choices.find(step => step.menu === point.menu && step.choice === arm.choice)!.visit
       const prefix = plan.path.slice(0, at).filter(c => nodes.get(c)!.pick)
       const checked = new Set(plan.checks?.filter(check => check.at >= at &&
         planner.sectionOf(plan.path[check.at]) === planner.sectionOf(id)).map(check => check.gate.key))
@@ -467,12 +461,10 @@ function deriveSavePoints(graph: PlannerGraph) {
         for (const gate of route) if (gate.kind === 'history') checked.add(gate.key)
       }
       const { success, possible, witness } = sets.analyze(point.menu, arm.choice, id, progress)
-      const strict = saves.analyze(point.menu, arm.choice, id, progress)
-      path.prefix = saves.prefix(point.menu, strict.success)
       const { picked, invert, and } = sets
       // A choice common to every successful run matters only if some run
-      // can reach this very menu without it. Keep implied answers solely
-      // to reject contradictory recorded histories.
+      // can reach this very menu without it. Keep implied answers
+      // for the selected walkthrough’s earlier-choice check.
       const missing = (c: string) => invert(picked(c))
       for (const c of prefix) {
         if (possible(and(success, missing(c)))) continue
@@ -536,46 +528,70 @@ function deriveSavePoints(graph: PlannerGraph) {
       gates.some(g => g.kind === 'progress' && 'minimum' in g.requirement && g.requirement.minimum === MAX_ORBS)
     if (!point.replay) continue
     // At the full-orb replay fork only ending variants remain to replay.
-    const repeat = replayProgress(graph, gates, unlocked)
+    const repeat = setOrbCount([...unlocked, ...gates.flatMap(g =>
+      g.kind === 'clear' && g.matches ? [plannerClearKey(g.flag)] : []),
+    ...graph.targets.flatMap(t => t.kind === 'orb' && t.flag !== undefined ? [plannerClearKey(t.flag)] : [])], MAX_ORBS)
     for (const arm of point.arms) {
       arm.targets = arm.targets.filter(id => planner.plan(id, repeat, { start: arm.choice }).path.length > 0)
       arm.paths = Object.fromEntries(arm.targets.map(id => [id, arm.paths[id]]))
     }
   }
-  return { savePoints, saveRequirements, saveDates, saveDiagram: saves.entries }
+  const order = new Map(graph.nodes.map((node, i) => [node.id, i]))
+  const saveChoices: PlannerData['saveChoices'] = {}
+  for (const point of savePoints) for (const arm of point.arms) for (const path of Object.values(arm.paths)) {
+    for (const id of [...path.prior, ...path.alternatives.flat(), ...path.implied]) {
+      saveChoices[id] = { pick: nodes.get(id)!.pick!, order: order.get(id)! }
+    }
+  }
+  const forks = verifyForks(graph, savePoints, sets)
+  return { savePoints, saveRequirements, saveDates, saveChoices, forks }
+}
+
+// A strict plan witnesses the selected arm. Quantify over *all* states
+// admitting that continuation and the other visible option, before either
+// write. The witness used for ranking does not constrain this implication.
+export function verifyForks(graph: PlannerGraph, points: SavePoint[], sets = historySets(graph)) {
+  const { analyze, reachable, and, invert } = sets
+  const forks: NonNullable<PlannerGraph['forks']> = {}
+  const nodes = new Map(graph.nodes.map(node => [node.id, node]))
+  for (const { menu, arms } of points) {
+    // A catalog binding has no round number. Never promote a cyclic menu.
+    const later = new Set(nodes.get(menu)!.edges.map(e => e.to))
+    for (const id of later) for (const edge of nodes.get(id)!.edges) later.add(edge.to)
+    if (later.has(menu)) continue
+    const results = new Map<number, boolean>()
+    function possible(set: number) {
+      if (!results.has(set)) results.set(set, reachable(menu, set))
+      return results.get(set)!
+    }
+    const candidates = arms.flatMap(({ choice, targets }) => targets.map(target =>
+      ({ choice, target, ...analyze(menu, choice, target, []) })))
+    for (const a of candidates) {
+      const approved: ForkAlternative[] = []
+      const goals = forks[a.choice] ??= {}
+      goals[a.target] = approved
+      for (const arm of arms) {
+        if (arm.choice === a.choice) continue
+        const targets = candidates.filter(b => {
+          if (b.choice !== arm.choice || b.target === a.target) return false
+          const scope = and(a.success, b.visible)
+          return possible(scope) && !possible(and(scope, invert(b.success)))
+        }).map(b => b.target)
+        if (targets.length) approved.push({ choice: arm.choice, targets })
+      }
+    }
+  }
+  return forks
 }
 
 // A reduced decision diagram represents sets of run histories. Each question
 // has one branch per answer plus the unset branch. Sharing equal suffixes
 // keeps independent menus from multiplying the number of runs.
-export function historySets(graph: PlannerGraph, forSaves = false) {
+export function historySets(graph: PlannerGraph) {
   const planner = createPathPlanner(graph)
   const { table, domains, keys, branch, nodes, equals, invert, before, contains, matches, guards, backward, and, or } =
-    historyDiagram(graph, forSaves)
+    historyDiagram(graph)
   const picked = (id: string) => equals(...nodes.get(id)!.pick!)
-  const entries: typeof table = []
-  const saved = new Map<number, number>()
-  function exportSet(id: number): number {
-    if (id < 2) return id
-    if (saved.has(id)) return saved.get(id)!
-    const { key, children } = table[id - 2]
-    const result = entries.push({ key, children: children.map(exportSet) }) + 1
-    saved.set(id, result)
-    return result
-  }
-  // A mandatory date with no writes of its own is a safe cut. Store
-  // the exact winning suffix there so a short history only needs a short
-  // backward pass, even when the requested save is many days later.
-  const dates = graph.nodes.filter(n => n.date && !n.gates && !n.pick && !n.seen && !n.award)
-  const cuts = new Map<string, string[]>()
-  function prefix(menu: string, success: number) {
-    if (!cuts.has(menu)) {
-      cuts.set(menu, dates.filter(n => planner.dominates(graph.roots.school, n.id, menu)).map(n => n.id))
-    }
-    const wins = backward(menu, success, undefined, true)
-    return [...cuts.get(menu)!, menu].map((id): [string, number] =>
-      [id, exportSet(id === menu ? success : wins.get(id) ?? 0)])
-  }
   const reach = new Map<string, number>()
   function analyze(menu: string, choice: string, target: string, progress: string[], school: Record<string, Value> = {}) {
     const root = planner.sectionOf(menu) === 'after-story' ? graph.roots.after : graph.roots.school
@@ -622,7 +638,7 @@ export function historySets(graph: PlannerGraph, forSaves = false) {
       if (!result) throw Error('No witness at ' + menu)
       return choices.filter(c => result.current[nodes.get(c)!.pick![0]] === c)
     }
-    return { success, possible, witness }
+    return { visible, success, possible, witness }
   }
   function depends(set: number, key: string): boolean {
     const visited = new Set<number>()
@@ -706,5 +722,5 @@ export function historySets(graph: PlannerGraph, forSaves = false) {
     }
     return history
   }
-  return { entries, prefix, schoolTransfers, reachable, witness, equals, analyze, picked, invert, and, or, backward, matches, guards, depends }
+  return { schoolTransfers, reachable, witness, equals, analyze, picked, invert, and, or, backward, matches, guards, depends }
 }
