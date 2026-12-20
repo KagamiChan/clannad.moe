@@ -235,6 +235,7 @@
   "ui_plan_rewind": "读档回到此处，选择",
   "ui_plan_spent": "学园篇渚线：为风子消耗 1 颗光玉（4/29）",
   "ui_save_location": "存档文件在哪里？",
+  "ui_save_en_ja": "Steam 英文版和日文版",
   "ui_save_zh": "Steam 简体中文版",
   "ui_save_deck": "Steam Deck 请在 steamapps/compatdata/324160 下查找本作的 Proton 前缀目录。",
   "ui_save_jump": "前往{day}",

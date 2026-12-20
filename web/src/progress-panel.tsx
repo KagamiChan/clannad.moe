@@ -97,7 +97,7 @@ function SaveImportCard({ model, save, dragging, spoilerShield }: ProgressProps)
             {m.ui_save_location({}, locale)}
           </summary>
           <code className="block py-1 [overflow-wrap:anywhere]">
-            Steam · steamapps/common/CLANNAD/savedata/global.sav
+            {m.ui_save_en_ja({}, locale)} · steamapps/common/CLANNAD/savedata/save999.sav
           </code>
           <code className="block pb-1 [overflow-wrap:anywhere]">
             {m.ui_save_zh({}, locale)} · steamapps/common/CLANNAD/savedata_zh/global.sav

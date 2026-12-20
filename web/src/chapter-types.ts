@@ -17,5 +17,5 @@ export type ChapterContent = {
   sectionId: string
   title: string
   route: string
-  nodes: { id: string; kind: string; title: string; notes: NoteFact[]; groups: ChapterGroup[] }[]
+  nodes: { id: string; kind: string; isOption: boolean; title: string; notes: NoteFact[]; groups: ChapterGroup[] }[]
 }

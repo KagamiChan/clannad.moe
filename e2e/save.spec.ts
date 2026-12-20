@@ -176,6 +176,22 @@ test.describe(() => {
 test.describe(() => {
   test.use({ viewport: { width: 1400, height: 1120 } })
 
+  test('dropping both global files without paths leaves progress unchanged', async ({ page, guide, companion }) => {
+    await guide.gotoChapter('zh', 'after-story')
+    await companion.open('progress')
+    await companion.orbInput().fill('7')
+    const before = await companion.readProgress()
+    await companion.panel.evaluate((panel, { english, chinese }) => {
+      const dataTransfer = new DataTransfer()
+      dataTransfer.items.add(new File([new Uint8Array(english)], 'SAVE999.SAV'))
+      dataTransfer.items.add(new File([new Uint8Array(chinese)], 'global.sav'))
+      panel.dispatchEvent(new DragEvent('drop', { bubbles: true, dataTransfer }))
+    }, { english: Array.from(makeRealLiveGlobalSave({ 0: 3 })), chinese: Array.from(syntheticGlobal([11])) })
+    await expect(page.locator('.save-error')).toContainText('请直接选择 savedata 或 savedata_zh 文件夹')
+    await expect(companion.orbInput()).toHaveValue('7')
+    expect(await companion.readProgress()).toEqual(before)
+  })
+
   test('a mixed parent requires an explicit edition before syncing progress', async ({ page, guide, companion, tempDir }) => {
     const root = path.join(tempDir, 'CLANNAD')
     const english = path.join(root, 'savedata')
@@ -217,7 +233,7 @@ test.describe(() => {
     await companion.open('progress')
     await page.getByText('存档文件在哪里？').click()
     const help = page.locator('.save-import details').filter({ hasText: 'Proton' })
-    await expect(help).toContainText('savedata/global.sav')
+    await expect(help).toContainText('savedata/save999.sav')
     await expect(help).toContainText('savedata_zh/global.sav')
     const input = page.locator('.save-import input[webkitdirectory][multiple]')
     const screens = process.env.CLANNAD_SAVE_SCREENSHOTS
