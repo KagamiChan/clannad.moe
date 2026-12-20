@@ -88,6 +88,7 @@ export function buildChapter(
     }
   }
 
+  const nodes = new Map(section.nodes.map(node => [node.id, node]))
   // Keep the same qualifiers on reading headings and incoming branch links.
   const qualifiers = new Map<string, string>()
   const duplicates = new Map<string, GraphNode[]>()
@@ -114,7 +115,8 @@ export function buildChapter(
       // second title in that string.
       if (context && !isSpoilerMaskedTitle(context, true)) {
         const label = index.get(context)?.text
-        if (label) qualifiers.set(node.id, label)
+        if (label) qualifiers.set(node.id, nodes.get(context)?.kind === 'date'
+          ? m.ui_branch_date({ date: label }, locale) : label)
       }
     }
   }
@@ -236,6 +238,15 @@ export function buildChapter(
     const returnLabels = table.nodes[node.id]?.returnLabels
     const destinations = reduced?.continuations ?? (outgoing.get(node.id) ?? [])
       .filter(to => !covered.has(to)).map(nodeId => ({ sectionId, nodeId }))
+    // Follow the recalled menu's order even when chart edges were drawn in reverse.
+    if (node.kind === 'condition' && menus.length === 1) {
+      const order = new Map(menus[0].choices.map(choice => [choice.nodeId, choice.index]))
+      const position = (target: { nodeId: string }) => {
+        const ref = nodes.get(target.nodeId)?.choiceRef
+        return ref && order.get(ref.nodeId)
+      }
+      if (destinations.every(target => position(target) !== undefined)) destinations.sort((a, b) => position(a)! - position(b)!)
+    }
     const branches: ChapterItem[] = destinations.map(target => ({
       parts: returnLabels ? [{ text: returnLabels[1] + ' · ' }, nodeLink(target)] : [nodeLink(target)],
     }))

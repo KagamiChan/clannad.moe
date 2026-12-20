@@ -880,67 +880,6 @@
       },
       "routeBadges": [],
       "asideNoteIds": [],
-      "comment": {
-        "summaryId": "node.nagisa_0980.comment.summary",
-        "cautionId": "node.nagisa_0980.comment.caution",
-        "eventNoteId": "node.nagisa_0980.comment.eventNote",
-        "selectId": "node.nagisa_0980.comment.select",
-        "events": [
-          false,
-          false,
-          false,
-          false,
-          false,
-          false,
-          false,
-          false
-        ],
-        "optionGroups": [],
-        "selectRefs": [
-          {
-            "kind": "node",
-            "sectionId": "nagisa",
-            "nodeId": "nagisa_0290",
-            "color": "blue"
-          },
-          {
-            "kind": "node",
-            "sectionId": "nagisa",
-            "nodeId": "nagisa_0600",
-            "color": "red"
-          },
-          {
-            "kind": "node",
-            "sectionId": "nagisa",
-            "nodeId": "nagisa_0670",
-            "color": "red"
-          },
-          {
-            "kind": "node",
-            "sectionId": "nagisa",
-            "nodeId": "nagisa_0520",
-            "color": "red"
-          },
-          {
-            "kind": "node",
-            "sectionId": "nagisa",
-            "nodeId": "nagisa_0780",
-            "color": "red"
-          },
-          {
-            "kind": "node",
-            "sectionId": "nagisa",
-            "nodeId": "nagisa_0930",
-            "color": "red"
-          },
-          {
-            "kind": "node",
-            "sectionId": "nagisa",
-            "nodeId": "nagisa_0860",
-            "color": "red"
-          }
-        ]
-      },
       "scriptPoints": [
         {
           "scene": "seen6428.ss",

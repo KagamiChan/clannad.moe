@@ -4,6 +4,12 @@ import type { ChoiceRef, CommentSelectSegment, ConditionFormula, GraphNode, Neut
 export function formulaBranches(section: NeutralSection, id: string) {
   const targets = new Set(section.edges.filter(edge => edge.from === id).map(edge => edge.to))
   const children = section.nodes.filter(node => targets.has(node.id))
+  const owner = section.nodes.find(node => node.id === id)
+  const match = owner?.stageRule?.kind === 'reuse' ? owner.conditionMatch : undefined
+  if (match?.kind === 'stage' && children.length === 2) {
+    const yes = children.find(node => node.id === match.matched)
+    if (yes) return { yes, no: children.find(node => node !== yes)! }
+  }
   function branch(value: boolean) {
     const matches = children.filter(node => node.scriptPoints?.some(point => point.branch === value))
     if (matches.length !== 1) throw Error(`Expected one ${value} branch for ${id}`)
@@ -47,7 +53,7 @@ export function formatConditionFormula(
   lang: LangKey,
   index: ReadonlyMap<string, { text: string; parentId?: string }>,
   core: Readonly<Record<string, string>>,
-  { trueBranch, falseBranch }: { trueBranch: string; falseBranch: string },
+  { trueBranch, falseBranch, contextFor }: { trueBranch: string; falseBranch: string; contextFor?: (id: string) => Segment[] },
 ): Rules {
   const labels = {
     and: core['formula.and'], or: core['formula.or'], skipped: core['formula.skipped'],
@@ -82,10 +88,15 @@ export function formatConditionFormula(
     const { ref, negative } = item
     const date = ref.sectionId.match(/^public\/apr-(\d+)$/)
     const segments = date ? [text('4/' + date[1] + ' · ')] : []
-    if (item.kind === 'observed') return [...segments, text(negative ? labels.absent : labels.observed), link(ref, 'blue')]
-    const parentId = index.get(ref.nodeId)?.parentId
-    if (!parentId) throw Error('Missing formula menu for ' + ref.nodeId)
-    segments.push(link({ sectionId: ref.sectionId, nodeId: parentId }, 'blue'), text(' → '))
+    const observed = item.kind === 'observed'
+    const source = observed ? ref.nodeId : index.get(ref.nodeId)?.parentId
+    if (!source) throw Error('Missing formula menu for ' + ref.nodeId)
+    if (observed) segments.push(text(negative ? labels.absent : labels.observed))
+    if (observed || !negative) {
+      for (const step of contextFor?.(source) ?? []) segments.push(step, text(' → '))
+    }
+    if (observed) return [...segments, link(ref, 'blue')]
+    segments.push(link({ sectionId: ref.sectionId, nodeId: source }, 'blue'), text(' → '))
     if (negative && labels.exclude) segments.push(text(labels.exclude))
     segments.push(link(ref, 'red'))
     if (negative) segments.push(text(labels.skipped))

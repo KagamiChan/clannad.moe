@@ -1000,13 +1000,10 @@
             }
           },
           {
-            "kind": "not",
-            "expr": {
-              "kind": "picked",
-              "ref": {
-                "sectionId": "public/apr-15",
-                "nodeId": "apr15_0300"
-              }
+            "kind": "picked",
+            "ref": {
+              "sectionId": "public/apr-15",
+              "nodeId": "apr15_0310"
             }
           },
           {

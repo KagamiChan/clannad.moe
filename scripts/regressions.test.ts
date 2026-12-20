@@ -447,6 +447,26 @@ test('drawer, cached reading and full Markdown agree on node facts in every loca
           assert.ok(drawer.includes('data-target="' + source.items[0].parts[0].target!.nodeId + '"') && drawer.includes(source.label), node.id)
         }
       }
+      const byId = new Map(content.nodes.map(entry => [entry.id, entry]))
+      const targets = (id: string, label: string) => byId.get(id)!.groups.find(g => g.label === label)!
+        .items.flatMap(item => item.parts.flatMap(part => part.target?.nodeId ?? []))
+      if (sectionId === 'sunohara') {
+        for (const [a, b] of [['sunohara_0280', 'sunohara_0290'], ['sunohara_0380', 'sunohara_0390']]) {
+          assert.notEqual(byId.get(a)!.title, byId.get(b)!.title)
+          const answers = (id: string, label: string) => targets(id, label).map(to => guide.nodeIndex.get(to)!.node.choiceRef!.nodeId)
+          assert.deepEqual(answers(a, ui.ui_historical_menu_title), answers(b, ui.ui_chapter_branches))
+        }
+      }
+      if (sectionId === 'public/apr-24') assert.notEqual(byId.get('apr24_0230')!.title, byId.get('apr24_0620')!.title)
+      if (sectionId === 'nagisa') {
+        const recruits = ['0520', '0600', '0670', '0780', '0860', '0930'].map(n => 'nagisa_' + n)
+        for (const id of ['nagisa_0980', 'nagisa_1100', 'nagisa_1420'])
+          assert.deepEqual(targets(id, ui.ui_require).sort(), recruits)
+        const second = byId.get('nagisa_1660')!.groups.find(g => g.kind === 'case')!.items[1]
+        const links = second.parts.map(part => part.target?.nodeId)
+        assert.ok(links.includes('nagisa_1100') && !links.includes('nagisa_0980'))
+        assert.deepEqual(targets('nagisa_0540', ui.ui_require), ['nagisa_0330', 'nagisa_0360', 'nagisa_0550'])
+      }
       const cards = new Map(section.nodes.map(node => [node.id, node]))
       for (const entry of content.nodes) {
         const { id, groups } = entry
@@ -463,6 +483,15 @@ test('drawer, cached reading and full Markdown agree on node facts in every loca
         const source = groups.filter(group => group.kind === 'source')
         assert.equal(source.length, Number(!!expected), id)
         const card = markdown.split('<a id="' + id + '"></a>')[1].split('\n## ')[0]
+        if (key === 'en' && id === 'apr23_0930') {
+          const live = menusForNode(node, steamMenus.menus)
+          assert.deepEqual(live.map(m => m.scriptMenuId).sort(), ['0423:795', '6423:1113'])
+          assert.equal(new Set(live.map(m => m.prompt)).size, 2)
+        }
+        if (id === 'fuuko_1690' || id === 'fuuko_1710') {
+          assert.equal(count(card, ui.ui_historical_menu_title), 1)
+          assert.equal(groups.filter(g => g.label === ui.ui_historical_menu_title).length, 1)
+        }
         const html = full.split('<li id="' + id + '"')[1].split('<li id="')[0]
         const drawer = renderSurface(NodeDetailPanel, {
           data: section, node, attribution, nodeIndex, lang, steamMenus, chapterHeading: section.title, spoilerShield: false,
@@ -597,7 +626,8 @@ test('bound menus preserve localized prompts and conditions show the matching ch
         if (node.kind !== 'condition') continue
         const own = visible.filter(menu => menu.parentId === node.id)
         const source = visible.filter(menu => menu.parentId === node.conditionRef?.nodeId && menu.role === 'live-choice')
-        const expected = deduplicateVisibleMenus(own.length ? own : source).map(contents)
+        const expected = deduplicateVisibleMenus(own.length ? own :
+          source.map(menu => ({ ...menu, role: 'historical-choice' }))).map(contents)
         const history = menusForNode(node, menus)
         const label = lang + '/' + node.id
         if (own.length || source.length) assert.ok(history.length, label)
@@ -1184,6 +1214,7 @@ test('layout contracts a hidden chain and preserves visible branches', () => {
 test('Markdown pairs local answers with their fork in each language', () => {
   for (const [prefix, warning] of [['zh', '剧透警告'], ['en', 'Spoiler warning'], ['ja', 'ネタバレ注意']] as const) {
     for (const [id, question, answer] of [
+      ['fuuko_0230', 'fuuko_0180', 'fuuko_0220'],
       ['fuuko_0850', 'fuuko_0820', 'fuuko_0830'],
       ['misae_0060', 'misae_0020', 'misae_0030'],
       ['yukine_0160', 'yukine_0130', 'yukine_0140'],
@@ -1516,7 +1547,10 @@ test('every formula follows its two script branches in each locale', () => {
         const links = rows.flatMap(row => row.segments.flatMap(segment =>
           segment.kind === 'ref' && segment.ref.kind === 'node' ? [segment.ref.nodeId] : []))
         if (node.id === 'apr18_0770') assert.deepEqual(links, ['apr18_0520', 'apr18_0530'])
-        if (node.id === 'apr23_0500') assert.ok(links.includes('apr19_0310') && !links.includes('apr18_0590'))
+        if (node.id === 'apr23_0500') {
+          assert.ok(links.includes('apr19_0310') && !links.includes('apr18_0590'))
+          assert.ok(links.includes('apr15_0310') && !selectSegmentText(rows[1].segments).includes(core['formula.skipped']))
+        }
         assert.equal(rows.at(-1)?.kind, 'outcome')
         const result = selectSegmentText(rows.at(-1)!.segments)
         const { yes, no } = formulaBranches(section, node.id)

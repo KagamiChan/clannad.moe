@@ -3886,16 +3886,6 @@
           "side": "left",
           "effect": "exit",
           "key": "ushio"
-        },
-        {
-          "side": "left",
-          "effect": "exit",
-          "key": "fuko"
-        },
-        {
-          "side": "left",
-          "effect": "exit",
-          "key": "kouko"
         }
       ],
       "asideNoteIds": []
@@ -3914,16 +3904,6 @@
           "side": "right",
           "effect": "enter",
           "key": "ushio"
-        },
-        {
-          "side": "right",
-          "effect": "enter",
-          "key": "fuko"
-        },
-        {
-          "side": "right",
-          "effect": "enter",
-          "key": "kouko"
         }
       ],
       "asideNoteIds": []

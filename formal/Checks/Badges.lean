@@ -37,7 +37,7 @@ def badgeTests (sections : Array Guide.Section) (table : Guide.Menus) (db : Corp
   let tasks := sections.flatMap (badgeTasks program c)
   let proved ← replayProofs program tasks db
   let rows := sections.flatMap (badgeFindings · proved)
-  unless rows.size == 326 && proved.contains ("badge","apr18_0340:exit:fuko") &&
+  unless rows.size == 323 && proved.contains ("badge","apr18_0340:exit:fuko") &&
       rows.all (·.status == "PASS") do
     throw (IO.userError s!"unexpected badge results: {(rows.filter (·.status != "PASS")).map (·.id)}")
   -- Reuse the choice witness to test a downstream condition badge at seen4420:485.
@@ -55,6 +55,22 @@ def badgeTests (sections : Array Guide.Section) (table : Guide.Menus) (db : Corp
   let enter : Guide.Badge := ⟨"right","enter","kotomi"⟩
   let leave := {enter with effect := "exit"}
   let error := fun book id => (badgeFindings book proved).any fun f => f.id == id && f.status == "ERROR"
+  unless error (change "apr18_0350" #[]) "apr18_0330:missing-enter:fuko" do
+    throw (IO.userError "missing positive Fuko badge accepted")
+  let after := c.chapters[c.sectionsByNode["after_story_1690"]!]!
+  for key in #["fuko","kouko"] do
+    let restored := {after with nodes := after.nodes.map fun n =>
+      if n.id == "after_story_1690" then
+        {n with routeBadges := n.routeBadges.push ⟨"left","exit",key⟩}
+      else if n.id == "after_story_1700" then
+        {n with routeBadges := n.routeBadges.push ⟨"right","enter",key⟩}
+      else n}
+    let ids := #[s!"after_story_1690:exit:{key}",s!"after_story_1700:enter:{key}"]
+    let added := (badgeTasks program c restored).filter (ids.contains ·.key.2)
+    let replayed ← replayProofs program added db
+    unless added.size == 2 && ids.all (fun id => (badgeFindings restored replayed).any
+        (fun f => f.id == id && f.status == "EVIDENCE_GAP")) do
+      throw (IO.userError s!"already-collected bypass accepted for {key}")
   for b in #[enter,leave] do
     unless error (change "apr18_0400" #[enter,b]) "apr18_0400:enter:kotomi" do
       throw (IO.userError "duplicate or contradictory badge accepted")
