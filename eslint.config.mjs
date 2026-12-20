@@ -1,95 +1,32 @@
 import js from '@eslint/js'
+import { defineConfig, globalIgnores } from 'eslint/config'
 import reactHooks from 'eslint-plugin-react-hooks'
-import globals from 'globals'
 import tseslint from 'typescript-eslint'
 
-const sharedRules = {
-  'no-empty': ['error', { allowEmptyCatch: true }],
-  'no-irregular-whitespace': [
-    'error',
-    { skipStrings: true, skipTemplates: true, skipJSXText: true, skipComments: false },
-  ],
-  'no-unused-vars': 'off',
-  '@typescript-eslint/no-unused-vars': [
-    'error',
-    { argsIgnorePattern: '^_', varsIgnorePattern: '^_', caughtErrors: 'none' },
-  ],
-}
-
-export default tseslint.config(
-  {
-    ignores: [
-      '**/node_modules/**',
-      '**/dist/**',
-      '**/storybook-static/**',
-      '**/.wrangler/**',
-      '.playwright-mcp/**',
-      'test-results/**',
-      'playwright-report/**',
-      'tmp/**',
-      'guidebook/**',
-      'archive/**',
-      'data/**',
-      'web/project.inlang/**',
-      'web/src/paraglide/**',
-      'web/src/generated/**',
-      'web/src/routeTree.gen.ts',
-      'web/.vercel/**',
-      'pnpm-lock.yaml',
-      'web/pnpm-lock.yaml',
-      'package-lock.json',
-    ],
-  },
+export default defineConfig(
+  globalIgnores([
+    '**/dist/**',
+    '**/storybook-static/**',
+    '**/.wrangler/**',
+    'test-results/**',
+    'playwright-report/**',
+    'guidebook/**',
+    'archive/**',
+    'web/src/paraglide/**',
+    'web/src/generated/**',
+    'web/src/routeTree.gen.ts',
+  ]),
   js.configs.recommended,
-  ...tseslint.configs.recommended,
+  tseslint.configs.recommended,
   {
-    files: ['web/src/sw.ts'],
-    languageOptions: { globals: { ...globals.serviceworker, ...globals.es2022 } },
-    rules: sharedRules,
-  },
-  {
-    files: ['**/*.mjs', 'scripts/**/*.ts', 'scripts/**/*.js', 'playwright.config.ts', 'e2e/**/*.ts'],
-    languageOptions: {
-      ecmaVersion: 2022,
-      sourceType: 'module',
-      // The Playwright checks run in Node but their page.evaluate callbacks
-      // execute in the browser, so both global sets are valid in these files.
-      globals: { ...globals.node, ...globals.browser },
-    },
-    rules: sharedRules,
-  },
-  {
+    files: ['web/src/**/*.{ts,tsx}', 'web/.storybook/**/*.{ts,tsx}'],
     ignores: ['web/src/sw.ts'],
-    files: [
-      'web/src/**/*.{ts,tsx}',
-      'web/.storybook/**/*.{ts,tsx}',
-      'web/vite.config.ts',
-    ],
-    languageOptions: {
-      ecmaVersion: 2022,
-      sourceType: 'module',
-      globals: { ...globals.browser, ...globals.es2022 },
-    },
     plugins: { 'react-hooks': reactHooks },
     rules: {
-      ...sharedRules,
-      // The app predates the React Compiler lint preset. Keep the two hook
-      // correctness rules; the compiler-only rules are opt-in because they
-      // would require rewriting the existing data-loading effects.
+      // Keep the two hook correctness rules without opting into the
+      // React Compiler preset rules.
       'react-hooks/rules-of-hooks': 'error',
       'react-hooks/exhaustive-deps': 'warn',
-    },
-  },
-  {
-    files: [
-      'web/src/server/**/*.ts',
-      'web/vite.config.ts',
-      'web/.storybook/main.ts',
-      'web/.storybook/vite.config.ts',
-      'eslint.config.mjs',
-    ],
-    languageOptions: {
-      globals: { ...globals.node },
     },
   },
 )
