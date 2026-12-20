@@ -1,9 +1,6 @@
-import manifest from '../../data/manifest.json' with { type: 'json' }
 import type { GraphNode, Section } from './types'
 
 export type CommentOptionGroup = NonNullable<GraphNode['comment']>['optionGroups'][number]
-
-const EVENT_MARKS = manifest.assets?.eventMarks ?? []
 
 export type OptionAttribution = {
   eventMarksByNode: Map<string, string[]>
@@ -26,7 +23,7 @@ export function hasRemainingCommentBody(
   return false
 }
 
-export function buildOptionAttribution(data: Section): OptionAttribution {
+export function buildOptionAttribution(data: Section, eventMarks: readonly string[]): OptionAttribution {
   const marksMap = new Map<string, Set<string>>()
   const attributedGroupsByNode = new Map<string, CommentOptionGroup[]>()
   const pathGroupsByParent = new Map<string, CommentOptionGroup[]>()
@@ -62,7 +59,7 @@ export function buildOptionAttribution(data: Section): OptionAttribution {
     const groups = c.optionGroups ?? []
 
     for (const group of groups) {
-      const marks = EVENT_MARKS.filter((_, i) => Boolean(group.events?.[i]))
+      const marks = eventMarks.filter((_, i) => Boolean(group.events?.[i]))
       if (group.choices.length > 1) {
         addGroup(pathGroupsByParent, node.id, group)
         for (const mark of marks) addMark(node.id, mark)
@@ -98,14 +95,14 @@ export function buildOptionAttribution(data: Section): OptionAttribution {
     }
 
     if (!groups.length && c.events?.some(Boolean)) {
-      for (let i = 0; i < EVENT_MARKS.length; i++) {
-        if (c.events[i]) addMark(node.id, EVENT_MARKS[i])
+      for (let i = 0; i < eventMarks.length; i++) {
+        if (c.events[i]) addMark(node.id, eventMarks[i])
       }
     }
   }
 
   return {
-    eventMarksByNode: new Map([...marksMap.entries()].map(([id, set]) => [id, [...set]])),
+    eventMarksByNode: new Map([...marksMap.entries()].map(([id, set]) => [id, [...set].sort()])),
     attributedGroupsByNode,
     pathGroupsByParent,
   }

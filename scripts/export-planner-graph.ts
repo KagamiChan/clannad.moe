@@ -9,12 +9,12 @@ const output = process.argv[2]
 if (!output) throw Error('Usage: node scripts/export-planner-graph.ts OUTPUT')
 const guide = loadGuide()
 const graph = generatePlanner(guide)
-const { questions } = graph
 const menus = guide.menuTable.bindings.filter(m => m.role === 'live-choice')
 const endings = guide.saves.clears.flatMap(c => c.kind === 'clear' ? c.endings.map(id => [id, c.flag]) : [])
 
 type Probe = { start: string; current: History; school?: History; orbs?: number; clears?: number[] }
-const domain = (id: string) => [...questions[id], null]
+// Keep probe inputs fixed even if compilation merges distinct occurrences.
+const domain = (id: string) => [...menus.find(m => m.parentId === id)!.choiceNodes, null]
 // These School Life witnesses have already set the April 15 counter (G[20]).
 const joins = (start: string, trigger: string, menu: string): Probe[] =>
   domain(trigger).flatMap(answer => domain(menu).map(choice =>

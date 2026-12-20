@@ -71,9 +71,10 @@ def plannerTests (c : Catalog) (book : Array Guide.Section) (table : Guide.Menus
         ("fork","fork/after_story_1680/after_story_1700/after_story_1860/after_story_1690/after_story_1760"),
         ("polarity","tomoyo_0900/tomoyo_0910"),
         ("repeat","repeat/tomoyo_0930"),
-        ("scope","fork/apr22_0600/apr22_0610/kappei_0240/apr22_0620/fujibayashi_0490"),
+        ("repeat-orb","repeat/tomoyo_0930"),
+        ("scope","pick/apr22_0610"),
         ("resume","resume/tomoyo_0330/tomoyo_0170=tomoyo_0180,tomoyo_0300=-/orbs/0/clears/-")] do
-      let result ← IO.Process.output {cmd := "node", args := #["../scripts/planner-negative.ts",file.toString,fault]}
+      let result ← IO.Process.output {cmd := "node", args := #["../scripts/planner-negative.ts",file.toString,fault,"planner-graph.json"]}
       unless result.exitCode == 0 do throw (IO.userError s!"{fault} regeneration failed: {result.stderr}")
       let candidate ← Planner.load file
       IO.FS.removeFile file

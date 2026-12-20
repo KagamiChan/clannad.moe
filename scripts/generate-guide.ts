@@ -3,7 +3,7 @@ import { once } from 'node:events'
 import { Worker, parentPort } from 'node:worker_threads'
 import { dirname, join } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
-import { languages, loadGuide } from './guide-loader.ts'
+import { languages, loadGuide, readGuideJson } from './guide-loader.ts'
 import { generatePlanner } from './generate-planner.ts'
 import { generateSearchIndexes } from './generate-search.ts'
 import { checkSkipCauses } from './validate-skip-causes.ts'
@@ -14,23 +14,36 @@ import { boundMenus, choiceParents } from '../web/src/menu-table.ts'
 
 const output = fileURLToPath(new URL('../web/src/generated/', import.meta.url))
 
-export function generateGuide(guide = loadGuide(), directory = output) {
+type Guide = ReturnType<typeof loadGuide>
+
+export function createPlannerCache() {
+  let cached: { key: string; planner: ReturnType<typeof generatePlanner>; paths: ReturnType<typeof checkSkipCauses>['paths'] } | undefined
+  return (guide: Guide) => {
+    const { manifest, sections, menuTable, saves, achievements, preferences, skipCauses } = guide
+    const key = JSON.stringify([manifest, [...sections], menuTable, saves, achievements, preferences, skipCauses])
+    if (cached?.key === key) return cached
+    const planner = generatePlanner(guide)
+    const { paths } = checkSkipCauses(skipCauses, sections.values(), planner, (ok, message) => {
+      if (!ok) throw Error(message)
+    })
+    return cached = { key, planner, paths }
+  }
+}
+
+export function generateGuide(guide = loadGuide(), directory = output, compile = createPlannerCache(), messages?: URL) {
   const files = new Map<string, string>()
   function emit(name: string, data: unknown) {
     files.set(name + '.json', JSON.stringify(data))
   }
 
   const { menuTable, sections } = guide
-  const planner = generatePlanner(guide)
-  const { paths } = checkSkipCauses(guide.skipCauses, sections.values(), planner, (ok, message) => {
-    if (!ok) throw Error(message)
-  })
+  const { planner, paths } = compile(guide)
   emit('planner-data', planner)
   emit('save-ending', { id: guide.saveEnding })
   emit('skip-paths', paths)
   emit('menus', { ...menuTable, exits: guide.exits })
 
-  const search = generateSearchIndexes(guide)
+  const search = generateSearchIndexes(guide, messages)
   const live = new Set(boundMenus(menuTable).filter(menu => menu.role === 'live-choice').map(menu => menu.parentId))
   const choices = liveChoiceNodes(menuTable)
   const sources = new Set([...live, ...choices])
@@ -86,18 +99,35 @@ export function generateGuide(guide = loadGuide(), directory = output) {
   for (const file of stale) unlinkSync(file)
 }
 
-function watchGuide() {
-  let timer: NodeJS.Timeout
-  watch(new URL('../data/', import.meta.url), { recursive: true }, () => {
+export function watchGuide(root = new URL('../', import.meta.url), generate = generateGuide) {
+  const compile = createPlannerCache()
+  const messages = new URL('web/messages/', root)
+  const data = new URL('data/', root)
+  const run = () => generate(loadGuide(file => readGuideJson(file, data)), output, compile, messages)
+  let timer: NodeJS.Timeout | undefined
+  // Generation is synchronous. Events queued during any pass are delivered
+  // after it returns, so only debounce pending callbacks, never discard them.
+  const watchers = [data, messages].map(dir => watch(dir, { recursive: true }, () => {
     clearTimeout(timer)
     timer = setTimeout(() => {
       try {
-        generateGuide()
+        run()
       } catch (error) {
         console.error('Guide generation failed', error)
       }
     }, 100)
-  })
+  }))
+  function close() {
+    clearTimeout(timer)
+    for (const watcher of watchers) watcher.close()
+  }
+  try {
+    run()
+  } catch (error) {
+    close()
+    throw error
+  }
+  return close
 }
 
 function exitWithParent() {
@@ -140,11 +170,8 @@ if (isEntry()) {
   if (watching && !parentPort) exitWithParent()
   if (watching && process.argv[3]) {
     await serve(process.argv[3])
-  } else {
-    generateGuide()
-    if (watching) {
-      watchGuide()
-      parentPort?.postMessage('ready')
-    }
-  }
+  } else if (watching) {
+    watchGuide()
+    parentPort?.postMessage('ready')
+  } else generateGuide()
 }

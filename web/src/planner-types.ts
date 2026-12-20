@@ -40,6 +40,7 @@ export type PlannerNode = {
 }
 type PlannerPreferences = { preferred: string[]; explore: string[]; schoolOrder: number[] }
 export type PlannerData = PlannerGraph & {
+  completionKeys: Record<string, string[]>
   preferences: PlannerPreferences
   saveDates: Record<string, string>
   savePoints: SavePoint[]

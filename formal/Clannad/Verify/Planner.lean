@@ -277,11 +277,17 @@ private def awardResults (p : Program) (c : Catalog) (nodes : Nodes) (idx : Tags
   let bypass := if explicit then
       (ch.edges.find? fun e => e.fromId == origin && e.to != prior.fromId).map (·.to)
     else some join.to
-  let ok := next.cursor == some ⟨gate.scene,exitPC⟩ && delta repeated next == 0 &&
+  -- Entering a bypass card still runs its compiled first-clear update.
+  let compiledDelta := match enabledAgain with
+    | [id] => match nodes[id]?.bind (·.award) with
+      | some effect => if frame.g effect.flag == 0 then effect.orbs else 0
+      | none => 0
+    | _ => 0
+  let ok := compiledDelta == delta repeated next && next.cursor == some ⟨gate.scene,exitPC⟩ && delta repeated next == 0 &&
     enabledAgain == bypass.toList && (!explicit || bypass.any fun arm =>
       (ch.edges.find? (·.fromId == arm)).any fun edge =>
         enabled nodes frame arm == [edge.to])
-  return record out again ok s!"VM G[{a.flag}] bypass at {origin}, delta {delta repeated next}, enabled {enabledAgain}"
+  return record out again ok s!"VM G[{a.flag}] bypass at {origin}, delta {delta repeated next}, compiled delta {compiledDelta}, enabled {enabledAgain}"
 
 deriving instance DecidableEq for Guide.ScriptGuard, Guide.SourceLine, Guide.Round
 

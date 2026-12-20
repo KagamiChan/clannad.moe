@@ -220,7 +220,7 @@ function addLegacyAliases(doc: SearchDoc, lang: SearchLocale) {
   }
 }
 
-export function generateSearchIndexes(guide = loadGuide()): Record<SearchLocale, SearchIndex> {
+export function generateSearchIndexes(guide = loadGuide(), messageRoot = new URL('../web/messages/', import.meta.url)): Record<SearchLocale, SearchIndex> {
   const { manifest, searchAliases: editorial, menuTable } = guide
   const neutralSections = [...guide.sections.values()]
   const liveMenuIds = boundMenus(menuTable).filter(binding => binding.role === 'live-choice').map(binding => binding.parentId)
@@ -241,7 +241,7 @@ export function generateSearchIndexes(guide = loadGuide()): Record<SearchLocale,
   for (const lang of searchLocales) {
     const catalog = guide.catalogs[lang]
     const locale = languageFromPrefix(lang)!
-    const messages = new URL(`../web/messages/${locale}.json`, import.meta.url)
+    const messages = new URL(`${locale}.json`, messageRoot)
     const ui = JSON.parse(readFileSync(messages, 'utf8'))
     const sectionInfo: Record<string, SearchSection> = {}
 
@@ -280,7 +280,7 @@ export function generateSearchIndexes(guide = loadGuide()): Record<SearchLocale,
         const ancestors = sectionAncestors(section)
         const dates = sectionDates(section, ancestors)
         const kinds = displayKinds(section)
-        const { reading, attribution } = presentChapter(section)
+        const { reading, attribution } = presentChapter(section, manifest.assets?.eventMarks ?? [])
         for (const node of reading) {
           if (node.visibility === 'hidden') continue
           const marks = attribution.eventMarksByNode.get(node.id)

@@ -2,7 +2,7 @@ import { createMemoryHistory, createRootRoute, createRouter } from '@tanstack/re
 import { loadChapter } from '../chapter-content'
 import { loadNodeIndex, loadMenuTable } from '../data'
 import type { Lang } from '../i18n'
-import { jumpTargetTitle } from '../manifest'
+import { eventMarks, jumpTargetTitle } from '../manifest'
 import { buildOptionAttribution } from '../option-events'
 
 export const storyRouter = createRouter({ routeTree: createRootRoute(), history: createMemoryHistory() })
@@ -15,7 +15,7 @@ export async function loadExamples(ids: string[], lang: Lang) {
     if (!chapter) throw new Error('Missing chapter ' + sectionId)
     const data = chapter.section
     return {
-      attribution: buildOptionAttribution(data), data, chapterHeading: jumpTargetTitle(sectionId, lang),
+      attribution: buildOptionAttribution(data, eventMarks), data, chapterHeading: jumpTargetTitle(sectionId, lang),
       node: data.nodes.find(node => node.id === id)!, lang, steamMenus, nodeIndex,
     }
   }))

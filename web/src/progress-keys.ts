@@ -1,5 +1,6 @@
 export const ORB_PROGRESS_PREFIX = 'orb:'
 export const MAX_ORBS = 13
+export const achievementKey = (id: string) => 'ach:' + id
 export const plannerClearKey = (flag: number) => 'clear:' + flag
 
 export function countOrbs(progress: readonly string[]): number {
