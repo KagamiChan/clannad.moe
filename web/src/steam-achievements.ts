@@ -1,3 +1,4 @@
+import { achievementKey } from './progress-keys.ts'
 import { catalogFor } from './catalog.ts'
 import { achievementVisibility, permitted } from './visibility.ts'
 import catalog from '../../data/steam-achievements.json' with { type: 'json' }
@@ -24,7 +25,7 @@ const hidden = STEAM_ACHIEVEMENTS.filter(a => a.hidden)
 export const getSteamAchievement = (id: string) => STEAM_ACHIEVEMENTS.find(a => a.id === id)
 export const isSteamAchievementId = (v: unknown): v is SteamAchievementId =>
   typeof v === 'string' && Boolean(getSteamAchievement(v))
-export const achievementKey = (id: SteamAchievementId) => 'ach:' + id
+export { achievementKey }
 export const steamAchievementTitle = (a: SteamAchievement, lang: Lang) => catalogFor(lang).achievements[a.id].title
 export const steamAchievementDescription = (a: SteamAchievement, lang: Lang) => catalogFor(lang).achievements[a.id].description
 

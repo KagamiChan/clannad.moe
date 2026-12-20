@@ -2,7 +2,7 @@ import { historyDiagram } from './history-diagram.ts'
 import { flagBit, forward, initialState, type State, type Value } from '../web/src/planner-transition.ts'
 import { createPathPlanner } from '../web/src/path-planner.ts'
 import { loadGuide } from './guide-loader.ts'
-import { countOrbs, MAX_ORBS, plannerClearKey, setOrbCount } from '../web/src/progress-keys.ts'
+import { achievementKey, countOrbs, MAX_ORBS, plannerClearKey, setOrbCount } from '../web/src/progress-keys.ts'
 import { boundMenus } from '../web/src/menu-table.ts'
 import type { ChoiceRef, ConditionFormula } from '../web/src/types.ts'
 import type { ForkAlternative, Gate, HistoryGate, PersistentGate, SavePath, PlannerData, PlannerGraph, SavePoint, PlannerEdge, PlannerNode } from '../web/src/planner-types.ts'
@@ -18,7 +18,22 @@ function clear(flag: number, matches = true): PersistentGate {
 export function generatePlanner(guide = loadGuide()): PlannerData {
   const { graph } = generateGraph(guide)
   const compiled = { ...graph, transfers: historySets(graph).schoolTransfers() }
-  return { ...compiled, ...deriveSavePoints(compiled), preferences: guide.preferences }
+  const completionKeys: PlannerData['completionKeys'] = {}
+  for (const target of graph.targets) {
+    completionKeys[target.id] = [target.eventKey ?? target.id]
+    if (target.kind === 'event') continue
+    const flags = new Set<number>()
+    if (target.flag !== undefined) flags.add(target.flag)
+    for (const c of guide.saves.clears) {
+      // A shared clear cannot identify which ending was played.
+      if ('endings' in c && c.endings?.length === 1 && c.endings[0] === target.id) flags.add(c.flag)
+    }
+    if (flags.size) completionKeys[target.id] = [...flags].map(plannerClearKey)
+  }
+  for (const a of guide.achievements) {
+    if (a.kind === 'target' && a.independent) completionKeys[a.targetId] = [achievementKey(a.id)]
+  }
+  return { ...compiled, ...deriveSavePoints(compiled), completionKeys, preferences: guide.preferences }
 }
 
 export function generateGraph(guide = loadGuide()) {

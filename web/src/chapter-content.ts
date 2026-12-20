@@ -7,7 +7,7 @@ import type { ChapterContent, ChapterGroup, ChapterItem, ChapterPart } from './c
 import { cachedLoad, loadMenuTable, loadNodeIndex, loadSection } from './data'
 import { coreValue, kindLabel, loadUi, m, routeLabel, sectionTitle, type Lang } from './i18n'
 import { menuHasVisibleDetails, type SteamMenu } from './localize-guide'
-import { manifest, routeEntry, sectionExists } from './manifest'
+import { eventMarks, manifest, routeEntry, sectionExists } from './manifest'
 import type { OptionAttribution } from './option-events'
 import type { CommentSelectSegment, GraphNode, Section } from './types'
 
@@ -24,7 +24,7 @@ function loadPresentation(sectionId: string, lang: Lang) {
   return cachedLoad(presentations, lang + ':' + sectionId, async () => {
     const section = await loadSection(sectionId, lang)
     if (!section) throw new Error('Missing published chapter: ' + sectionId)
-    return presentChapter(section)
+    return presentChapter(section, eventMarks)
   })
 }
 

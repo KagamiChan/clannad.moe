@@ -4,7 +4,7 @@
 // seen6729.ss:322 decrement it when an orb is spent, so the guide control is a
 // current count rather than a lifetime total. seen6800.ss:10667 tests light < 11
 // for the P64 branch and seen6801.ss:5055 tests light == 13 for P67.
-import manifest from '../../data/manifest.json' with { type: 'json' }
+import { manifest } from './manifest-data.ts'
 import { AFTER_STORY_CLEAR_FLAGS, countOrbs, plannerClearKey } from './save.ts'
 
 export function countSchoolClears(progress: readonly string[]) {

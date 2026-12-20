@@ -206,7 +206,7 @@ const targetKeys = new Map(manifest.routes.flatMap(route =>
 ))
 
 function cardContent(section: Section, values: Record<string, string>, hints: boolean): (node: GraphNode) => CardContent {
-  const attribution = buildOptionAttribution(section)
+  const attribution = buildOptionAttribution(section, manifest.assets?.eventMarks ?? [])
   const targetTitle = (id: string) => values[targetKeys.get(id)!] ?? id
   return node => cardSlots(section, node, attribution, {
     title: node.text,

@@ -1,5 +1,5 @@
 import { cardSlots } from './card-slots.ts'
-import { buildOptionAttribution, type OptionAttribution } from './option-events.ts'
+import type { OptionAttribution } from './option-events.ts'
 import type { GraphNode, Pt, Section } from './types'
 
 /**
@@ -54,15 +54,12 @@ export interface CardContent {
   actions: { label: string }[]
 }
 
-export interface LayoutOptions {
+export type LayoutOptions = {
   cardWidth?: number
   componentGap?: number
   cardHeights?: ReadonlyMap<string, number>
-  attribution?: OptionAttribution
-  contentOf?: (node: GraphNode) => CardContent
   measureText?: TextMeasure
-
-}
+} & ({ attribution: OptionAttribution } | { contentOf: (node: GraphNode) => CardContent })
 
 export interface PlacedNode {
   id: string
@@ -863,13 +860,12 @@ export function contractHiddenNodes(section: Section): Section {
   return { ...section, nodes, edges }
 }
 
-export function computeLayout(input: Section, options: LayoutOptions = {}): LayoutResult {
+export function computeLayout(input: Section, options: LayoutOptions): LayoutResult {
   const section = contractHiddenNodes(input)
   const cardWidth = options.cardWidth ?? CARD_W
   const componentGap = options.componentGap ?? COMPONENT_GAP
-  let attribution = options.attribution
-  const contentOf = options.contentOf ?? ((node: GraphNode) =>
-    cardSlots(input, node, attribution ??= buildOptionAttribution(input)))
+  const contentOf = 'contentOf' in options ? options.contentOf :
+    (node: GraphNode) => cardSlots(input, node, options.attribution)
   const measureText = options.measureText ?? fallbackMeasure
 
   const nodeById = new Map<string, GraphNode>()

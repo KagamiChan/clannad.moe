@@ -1,4 +1,6 @@
-import { generateGuide } from './generate-guide.ts'
+import ts from 'typescript'
+import { pathToFileURL } from 'node:url'
+import { createPlannerCache, generateGuide, watchGuide } from './generate-guide.ts'
 import { createPathPlanner } from '../web/src/path-planner.ts'
 import { activeSavePoints } from '../web/src/save-points.ts'
 import { join } from 'node:path'
@@ -197,15 +199,90 @@ test('comment templates resolve node and route references', () => {
 })
 
 const guide = loadGuide()
+const eventMarks = guide.manifest.assets!.eventMarks!
 for (const key of ['zh', 'en', 'ja'] as const) registerCatalog(key === 'zh' ? 'zh-CN' : key, guide.catalogs[key])
 const { menuTable, buildNodeIndex } = guide
 
 const numberedEndingPattern = /(?:bad ending|game over|バッドエンド)\s+\d+$/i
 
+test('shared web modules only import raw guide data at input boundaries', () => {
+  const root = new URL('../web/src/', import.meta.url)
+  const boundaries = new Set(['manifest-data.ts', 'save.ts', 'ending-meta.ts', 'steam-achievements.ts', 'data.ts', 'i18n.ts'])
+  function check(file: string, source: string) {
+    const ast = ts.createSourceFile(file, source, ts.ScriptTarget.Latest)
+    function visit(node: ts.Node) {
+      const specifier = ts.isImportDeclaration(node) || ts.isExportDeclaration(node) ? node.moduleSpecifier :
+        ts.isCallExpression(node) && (node.expression.kind === ts.SyntaxKind.ImportKeyword ||
+          ['require', 'import.meta.glob'].includes(node.expression.getText(ast))) ? node.arguments[0] : undefined
+      if (specifier) {
+        const path = ts.isTemplateExpression(specifier) ? specifier.head.text :
+          ts.isStringLiteralLike(specifier) ? specifier.text : ''
+        if (path.startsWith('.') && new URL(path, new URL(file, root)).href.startsWith(new URL('../../data/', root).href))
+          assert.ok(boundaries.has(file), 'Raw guide import in ' + file)
+      }
+      ts.forEachChild(node, visit)
+    }
+    visit(ast)
+  }
+  for (const file of fs.readdirSync(root, { recursive: true, encoding: 'utf8' })) {
+    if (/\.tsx?$/.test(file)) check(localeKey(file), fs.readFileSync(new URL(localeKey(file), root), 'utf8'))
+  }
+  assert.throws(() => check('option-events.ts', "import manifest from '../../data/manifest.json'"), /Raw guide import/)
+})
+
+test('permuting event marks and their bit vectors preserves attribution and all search documents', () => {
+  const reversed = loadGuide(file => {
+    const raw = readGuideJson(file)
+    if (file === 'manifest.json') (raw as typeof guide.manifest).assets!.eventMarks!.reverse()
+    if (file.startsWith('sections/')) for (const { comment } of (raw as NeutralSection).nodes) {
+      if (!comment) continue
+      comment.events.reverse()
+      for (const group of comment.optionGroups) group.events.reverse()
+    }
+    return raw
+  })
+  const marks = (source: typeof guide) => {
+    const id = 'public/apr-15'
+    const section = localizeSection(source.sections.get(id)!, source.chunkValues('en', 'sections/' + id))
+    return buildOptionAttribution(section, source.manifest.assets!.eventMarks!).eventMarksByNode
+  }
+  assert.deepEqual(marks(reversed).get('apr15_0040'), ['Basketball'])
+  assert.deepEqual(marks(reversed), marks(guide))
+  assert.deepEqual(generateSearchIndexes(reversed), generateSearchIndexes(guide))
+})
+
+test('watchers replay startup edits and track later UI message changes', async t => {
+  const root = fs.mkdtempSync(join(tmpdir(), 'guide-watch-'))
+  t.after(() => fs.rmSync(root, { recursive: true }))
+  for (const dir of ['data', 'web/messages']) fs.cpSync(dir, join(root, dir), { recursive: true })
+  const output = join(root, 'generated')
+  const title = join(root, 'data/locales/en/sections/public/apr-23.json')
+  const messages = join(root, 'web/messages/en.json')
+  const read = (file: string) => JSON.parse(fs.readFileSync(file, 'utf8'))
+  let initial = true
+  const close = watchGuide(pathToFileURL(root + '/'), (snapshot, _, compile, messageRoot) => {
+    if (initial) {
+      initial = false
+      const chunk = read(title)
+      chunk.values['node.apr23_1100.text'] = 'Startup edit'
+      fs.writeFileSync(title, JSON.stringify(chunk))
+    }
+    generateGuide(snapshot, output, compile, messageRoot)
+  })
+  t.after(close)
+  const label = () => read(join(output, 'node-index-en.json')).apr23_1100.text
+  assert.notEqual(label(), 'Startup edit')
+  await t.waitFor(() => assert.equal(label(), 'Startup edit'), { timeout: 30000 })
+  fs.writeFileSync(messages, JSON.stringify({ ...read(messages), ui_steam: 'Later edit' }))
+  await t.waitFor(() => assert.equal(read(join(output, 'guide-search-en.json')).achievementLabel, 'Later edit'), { timeout: 30000 })
+})
+
 test('guide generation updates cross-section labels, preserves unchanged files and prunes stale files', t => {
   const root = fs.mkdtempSync(join(tmpdir(), 'guide-generated-'))
   t.after(() => fs.rmSync(root, { recursive: true }))
-  generateGuide(guide, root)
+  const compile = createPlannerCache()
+  generateGuide(guide, root, compile)
+  const original = compile(guide)
   const unchanged = join(root, 'node-index-ja.json')
   const changed = join(root, 'locales/en/sections/nagisa.json')
   const stale = join(root, 'locales/en/sections/obsolete.json')
@@ -221,12 +298,40 @@ test('guide generation updates cross-section labels, preserves unchanged files a
     }
     return data
   })
-  generateGuide(edited, root)
+  generateGuide(edited, root, compile)
+  assert.equal(compile(edited), original)
+  const clean = fs.mkdtempSync(join(tmpdir(), 'guide-clean-'))
+  t.after(() => fs.rmSync(clean, { recursive: true }))
+  generateGuide(edited, clean)
+  const files = (dir: string) => fs.readdirSync(dir, { recursive: true, encoding: 'utf8' })
+    .filter(name => fs.statSync(join(dir, name)).isFile()).sort()
+  assert.deepEqual(files(root), files(clean))
+  for (const name of files(clean)) assert.deepEqual(fs.readFileSync(join(root, name)), fs.readFileSync(join(clean, name)), name)
   assert.equal(fs.statSync(unchanged).mtimeMs, before.mtimeMs)
   assert.equal(fs.statSync(unchanged).ino, before.ino)
   assert.notEqual(fs.statSync(changed).mtimeMs, previous.mtimeMs)
   assert.equal(JSON.parse(fs.readFileSync(changed, 'utf8')).externalLabels.apr23_1100.text, 'Edited label')
   assert.equal(fs.existsSync(stale), false)
+})
+
+test('every structural planner input invalidates the cached planner and skip paths', () => {
+  const compile = createPlannerCache()
+  const source = loadGuide()
+  let previous = compile(source)
+  for (const [name, change] of [
+    ['sections', () => { source.sections.get('public/apr-15')!.subtitle += '!' }],
+    ['menus', () => source.menuTable.bindings.reverse()],
+    ['save-bindings', () => source.saves.targets.reverse()],
+    ['steam-achievements', () => source.achievements.reverse()],
+    ['planner-preferences', () => source.preferences.explore.reverse()],
+    ['manifest', () => source.manifest.assets!.eventMarks!.reverse()],
+  ] as const) {
+    change()
+    const next = compile(source)
+    assert.notEqual(next.planner, previous.planner, name)
+    assert.notEqual(next.paths, previous.paths, name)
+    previous = next
+  }
 })
 
 function localeKey(file: string) {
@@ -491,7 +596,7 @@ test('drawer, cached reading and full Markdown agree on node facts in every loca
     let optionHints = 0
     for (const { sectionId } of sections) {
       const { section, content }: { section: Section; content: ChapterContent } = await loadChapter(sectionId, lang)
-      const attribution = buildOptionAttribution(section)
+      const attribution = buildOptionAttribution(section, eventMarks)
       const reading = (spoilerShield: boolean, chapter = content) => renderSurface(ChapterReading, {
         chapter, lang, sectionId, spoilerShield, open: true,
         maskTitle: (_: string, title: string) => title, badgeLabel: (_: string, title: string) => title,
@@ -507,7 +612,7 @@ test('drawer, cached reading and full Markdown agree on node facts in every loca
         const copy = structuredClone(section)
         for (const node of copy.nodes) node.text = 'Collision'
         const index = new Map(Object.entries(buildNodeIndex(key)).map(([id, target]) => [id, { ...target, text: 'Collision' }]))
-        const { reading: order, attribution: events } = presentChapter(copy)
+        const { reading: order, attribution: events } = presentChapter(copy, eventMarks)
         const changed: ChapterContent = buildChapter(copy, order, events, lang, steamMenus, index)
         const identities = (chapter: ChapterContent) => chapter.nodes.map(entry => ({
           id: entry.id, notes: entry.notes.map(n => n.id),
@@ -819,7 +924,7 @@ test('chapter search follows reading order and indexes events, formulas and loca
       const localized = localizeSection(section, values, {
         ...context, choices, liveMenuIds: [...liveChoices],
       })
-      const { reading, attribution } = presentChapter(localized)
+      const { reading, attribution } = presentChapter(localized, eventMarks)
       const chapter = searchIndexes[lang].docs.filter(doc => doc.sectionId === section.sectionId)
       assert.deepEqual(chapter.map(doc => doc.nodeId), reading.map(node => node.id), section.sectionId)
       for (const node of localized.nodes) {
@@ -1198,7 +1303,7 @@ test('card measurement reserves wrapping space for title icons', () => {
   for (const id of ['tomoyo_0760', 'tomoyo_0720']) {
     const node = nodes.find(node => node.id === id)!
     assert.equal(kinds.get(id), 'event')
-    const content = cardSlots(localized, node, buildOptionAttribution(localized))
+    const content = cardSlots(localized, node, buildOptionAttribution(localized, eventMarks))
     assert.equal(content.hasIcon, true)
   }
   const card = { title: '字'.repeat(13), badges: [], actions: [] }
@@ -1219,8 +1324,8 @@ test('chapter reading keeps menus together, respects joins and includes every no
   for (const neutral of sections) {
     const file = neutral.sectionId + '.json'
     const { values } = readLocale('zh', 'sections/' + file)
-    const { section, reading, attribution } = presentChapter(localizeSection(neutral, values))
-    const { nodes } = computeLayout(section)
+    const { section, reading, attribution } = presentChapter(localizeSection(neutral, values), eventMarks)
+    const { nodes } = computeLayout(section, { attribution })
     const notes = section.nodes.filter(n =>
       nodes[n.id] && hasRemainingCommentBody(n, attribution.pathGroupsByParent.get(n.id) ?? []),
     )
@@ -1246,7 +1351,7 @@ test('single-choice events move to children without leaving paths or empty notes
     const file = 'sections/public/apr-' + day + '.json'
     const neutral = guide.sections.get(file.slice('sections/'.length, -5))!
     const { values } = readLocale('zh', file)
-    const { reading, attribution } = presentChapter(localizeSection(neutral, values))
+    const { reading, attribution } = presentChapter(localizeSection(neutral, values), eventMarks)
     assert.equal(attribution.pathGroupsByParent.has(parent), false)
     assert.ok(attribution.eventMarksByNode.get(child)?.length)
     assert.equal(attribution.attributedGroupsByNode.get(child)?.[0].eventNote, values['node.' + parent + '.comment.optionNote.0'])
@@ -1258,13 +1363,15 @@ function chapterLayout(name: string) {
   const file = 'sections/' + name + '.json'
   const neutral: NeutralSection = guide.sections.get(file.slice('sections/'.length, -5))!
   const { values } = readLocale('zh', file)
-  return computeLayout(presentChapter(localizeSection(neutral, values)).section)
+  const { section, attribution } = presentChapter(localizeSection(neutral, values), eventMarks)
+  return computeLayout(section, { attribution })
 }
 
 test('compact card ports stay inside both endpoints even at wide joins', () => {
   for (const section of sections) {
     const { values } = readLocale('zh', 'sections/' + section.sectionId + '.json')
-    const { nodes, edges } = computeLayout(localizeSection(section, values), { cardWidth: MIN_CARD_W })
+    const localized = localizeSection(section, values)
+    const { nodes, edges } = computeLayout(localized, { cardWidth: MIN_CARD_W, attribution: buildOptionAttribution(localized, eventMarks) })
     for (const { id, from, to, points } of edges) {
       const start = points[0].x - nodes[from].x
       const end = points.at(-1)!.x - nodes[to].x
@@ -1303,7 +1410,7 @@ test('layout contracts a hidden chain and preserves visible branches', () => {
       id: from + '--' + to, from, to, source: 'direct',
     })),
   }
-  const layout = computeLayout(section)
+  const layout = computeLayout(section, { attribution: buildOptionAttribution(section, []) })
   assert.deepEqual(Object.keys(layout.nodes).sort(), ['left', 'right', 'start'])
   assert.deepEqual(layout.edges.map((edge) => edge.id).sort(), ['start--left', 'start--right'])
 })
@@ -1704,7 +1811,7 @@ test('the complete drawer catalog follows the six semantic contracts', () => {
   for (const section of sections) {
     const { values } = readLocale('zh', 'sections/' + section.sectionId + '.json')
     const localized = localizeSection(section, values, { choices: liveChoiceNodes(menuTable), liveMenuIds: [...liveChoices] })
-    const attribution = buildOptionAttribution(localized)
+    const attribution = buildOptionAttribution(localized, eventMarks)
     const chart = displayKinds(localized)
     for (const node of localized.nodes) {
       const model = classifyDetailNode(node, localized, liveChoices)

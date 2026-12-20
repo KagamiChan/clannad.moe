@@ -119,8 +119,8 @@ export function displayKinds(data: Section) {
 
 // Read each fork with its immediate answers, then follow their paths in
 // chart order. A shared destination waits for the last incoming path.
-export function presentChapter(section: Section) {
-  const attribution = buildOptionAttribution(section)
+export function presentChapter(section: Section, eventMarks: readonly string[]) {
+  const attribution = buildOptionAttribution(section, eventMarks)
   const { nodes: positions } = computeLayout(section, { attribution })
   const { nodes, edges } = contractHiddenNodes(section)
   const children = new Map(nodes.map(node => [node.id, [] as GraphNode[]]))

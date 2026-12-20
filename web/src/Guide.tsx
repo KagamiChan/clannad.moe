@@ -39,7 +39,7 @@ import { useAsyncResource } from './use-async-resource'
 import { buildOptionAttribution } from './option-events'
 import { cachedLoad, loadNodeIndex, loadMenuTable, type SteamMenus } from './data'
 import { getSteamAchievement, presentAchievement } from './steam-achievements'
-import { routeOfSection, sectionLink } from './manifest'
+import { eventMarks, routeOfSection, sectionLink } from './manifest'
 import { maskedBadgeLabel, maskNodeTitle } from './ending-meta'
 import { GuideCompanion } from './companion-tabs'
 import { countOrbs } from './save'
@@ -139,7 +139,7 @@ export function Guide({
     if (plannerResource.failed) plannerResource.retry()
     if (indexResource.failed) indexResource.retry()
   }
-  const attribution = useMemo(() => data && buildOptionAttribution(data), [data])
+  const attribution = useMemo(() => data && buildOptionAttribution(data, eventMarks), [data])
   const companionBody = useRef<HTMLDivElement>(null)
   useLayoutEffect(() => {
     companionBody.current?.scrollTo(0, 0)

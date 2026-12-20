@@ -1,8 +1,8 @@
-import manifestData from '../../data/manifest.json'
+import { manifest } from './manifest-data'
 import { LANG_KEY, routeLabel, sectionTitle, type Lang, type LangKey } from './i18n'
-import type { Manifest } from './types'
 
-export const manifest = manifestData as Manifest
+export { manifest }
+export const eventMarks = manifest.assets?.eventMarks ?? []
 
 const routesBySection = new Map(
   manifest.routes.flatMap(route => route.sections.map(({ sectionId }) => [sectionId, route] as const)),
