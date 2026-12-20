@@ -102,7 +102,7 @@ export function forward(events: ReadonlySet<string>, read: (g: Extract<Gate, { k
     return state
   }
 
-  function enter(node: PlannerNode, previous: State, missing: Gate[], mode: Mode, live?: Set<string>) {
+  function enter(node: PlannerNode, previous: State, missing: Gate[], mode: Mode, live?: (key: string) => boolean) {
     let state = permits(node.gates, previous, missing, mode)
     if (!state) return
     for (const op of updates(node)) {
@@ -111,7 +111,7 @@ export function forward(events: ReadonlySet<string>, read: (g: Extract<Gate, { k
         if (!(state.clears & bit)) state = { ...state, clears: state.clears | bit,
           orbs: op.counts[state.orbs], orbOptions: state.orbOptions.map(n => n < 0 ? n : op.counts[n]) }
         state = { ...state, checked: state.checked | bit }
-      } else if (!live || live.has('r:' + op.key)) {
+      } else if (!live || live(op.key)) {
         state = { ...state, current: { ...state.current, [op.key]: op.value } }
       }
     }

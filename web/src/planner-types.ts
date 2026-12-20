@@ -1,5 +1,6 @@
 import type { ProgressRequirement } from './progress.ts'
 
+export type BypassStatus = boolean | 'unknown'
 export type ConditionBasis = 'counter' | 'aggregate' | 'routeState' | 'sourceGuard' | 'retired'
 export type TargetKind = 'good' | 'true' | 'bad' | 'ending' | 'orb' | 'event' | 'achievement'
 export type PlannerTarget = { id: string; kind: TargetKind; flag?: number; eventKey?: string; eventMark?: string; routes?: Gate[][] }
