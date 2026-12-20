@@ -51,8 +51,11 @@ export function renderChapterMarkdown(chapter: ChapterContent, edges: Edge[]) {
     const link = (key: string) => markdownLink(nodes.get(key)!.title, source + '#' + key)
     // Keep a short answer (such as Yes) paired with its question.
     return ['**' + upstream + '**', '', ...incoming.flatMap(parent => {
-      const questions = parents.get(parent)?.filter(key => forks.has(key)) ?? []
-      return questions.length ? questions.map(key => '- ' + link(key) + ' → ' + link(parent)) : ['- ' + link(parent)]
+      // At a join, a direct path can bypass the fork. Keep it alongside the menu.
+      const paths = parents.get(parent) ?? []
+      return paths.some(key => forks.has(key))
+        ? paths.map(key => '- ' + link(key) + ' → ' + link(parent))
+        : ['- ' + link(parent)]
     }), '']
   }
 

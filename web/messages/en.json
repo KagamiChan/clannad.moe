@@ -26,6 +26,7 @@
   "ui_chart_keyboard_hint": "With a card focused, use the arrow keys to move between cards, Home and End to jump to the first or last card, and Enter to open details.",
   "ui_chapter_reading": "Read the chapter as text",
   "ui_chapter_markdown": "Chapter Markdown",
+  "ui_branch_date": "Next branch on {date}",
   "ui_chapter_branches": "Possible branches",
   "ui_chapter_jumps": "Possible jumps",
   "ui_chapter_retry": "Retry",

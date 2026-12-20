@@ -26,6 +26,7 @@
   "ui_chart_keyboard_hint": "卡片获得焦点后，用方向键切换卡片，按 Home 或 End 跳到第一张或最后一张卡片，按 Enter 打开详情。",
   "ui_chapter_reading": "阅读本章文本",
   "ui_chapter_markdown": "本章 Markdown",
+  "ui_branch_date": "后续分支在{date}",
   "ui_chapter_branches": "可能的分支",
   "ui_chapter_jumps": "可能的跳转",
   "ui_chapter_retry": "重试",

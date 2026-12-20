@@ -2,7 +2,7 @@ import { skipBadgeKind } from './skip-causes.ts'
 import type { LangKey } from './language.ts'
 import { formulaBranches, formatConditionFormula } from './condition-formula.ts'
 import { boundMenus, type BoundMenu, type MenuTable } from './menu-table.ts'
-import type { CommentSelectRef, GraphNode, NeutralComment, NeutralSection, Section } from './types.ts'
+import type { CommentSelectRef, CommentSelectSegment, GraphNode, NeutralComment, NeutralSection, Section } from './types.ts'
 import { resolveChoiceLabel, resolveChoiceRefText, resolveCommentTitle, resolveNodeLabel } from './choice-ref.ts'
 import { parseSelectTemplate, ruleDate } from './comment-template.ts'
 
@@ -67,7 +67,7 @@ export function deduplicateVisibleMenus(menus: SteamMenu[]): SteamMenu[] {
   const byIndex = (a: SteamChoice, b: SteamChoice) => a.index - b.index
   return menus.filter(menu => {
     const signature = JSON.stringify([
-      menu.role, menu.prompt ?? '', menu.note ?? '', menu.variantNote ?? '',
+      menu.parentId, menu.role, menu.role === 'live-choice' ? menu.prompt ?? '' : '', menu.note ?? '', menu.variantNote ?? '',
       [...menu.choices].sort(byIndex).map(choice => [
         choice.index, choice.text, choice.nodeId ?? '', Boolean(choice.extra),
         choice.outcome?.kind ?? '', choice.outcome?.text ?? '',
@@ -163,6 +163,15 @@ export function localizeSection(
   const label = (node: NeutralSection['nodes'][number]) => node.choiceRef
     ? (context.nodeIndex ? (resolveChoiceRefText(context.nodeIndex, node) ?? '') : '')
     : text(values, node.textId)
+  const nodes = new Map(section.nodes.map(n => [n.id, n]))
+  function parent(id: string) {
+    const incoming = section.edges.filter(edge => edge.to === id)
+    return incoming.length === 1 ? nodes.get(incoming[0].from) : undefined
+  }
+  function pathLink(node: NeutralSection['nodes'][number]): CommentSelectSegment {
+    return { kind: 'ref', ref: { kind: 'node', sectionId: section.sectionId, nodeId: node.id },
+      color: 'blue', text: label(node) }
+  }
   return {
     liveMenuIds: context.liveMenuIds,
     sectionId: section.sectionId,
@@ -173,10 +182,25 @@ export function localizeSection(
     nodes: section.nodes.map((node) => {
       const nodeText = label(node)
       let formulaRules: GraphNode['formulaRules']
-      if (node.conditionFormula && context.lang && context.nodeIndex) {
+      const formula = node.stageRule?.kind === 'reuse'
+        ? nodes.get(node.stageRule.condition)!.conditionFormula : node.conditionFormula
+      if (formula && context.lang && context.nodeIndex) {
         const { yes, no } = formulaBranches(section, node.id)
-        formulaRules = formatConditionFormula(node.conditionFormula, context.lang, context.nodeIndex, core, {
+        formulaRules = formatConditionFormula(formula, context.lang, context.nodeIndex, core, {
           trueBranch: label(yes), falseBranch: label(no),
+          contextFor(id) {
+            const previous = parent(id)
+            if (!previous) return []
+            // A repeat check observes its own earlier outcome. Identify the search choice.
+            if (previous === node) {
+              const option = parent(node.id)
+              const menu = option && parent(option.id)
+              if (option?.kind === 'option' && menu?.kind === 'selection') return [pathLink(menu), pathLink(option)]
+            }
+            // A menu reached through one staged outcome identifies the relevant check.
+            const check = parent(previous.id)
+            return check?.stageRule?.kind === 'reuse' ? [pathLink(check), pathLink(previous)] : []
+          },
         })
       }
       return {

@@ -113,6 +113,8 @@ export type NeutralComment = {
 }
 export type NeutralNode = Omit<GraphNode, 'text' | 'asideNotes' | 'routeBadges' | 'comment' | 'skipBadge'> & {
   textId: string
+  stageRule?: { kind: 'reuse'; condition: string } | { kind: 'anyObserved'; nodes: string[] }
+  conditionMatch?: { kind: 'stage'; matched: string } | { kind: 'inverted' }
   scriptPoints?: {
     scene: string
     line: number

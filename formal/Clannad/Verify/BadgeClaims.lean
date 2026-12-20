@@ -2,8 +2,7 @@ import Clannad.Verify
 
 namespace Clannad.Verify
 
-/-- At G0 = 13 the Fuko and Kouko orbs have already been awarded. On repeat
-visits the same events take the G33/G10 already-collected branches. -/
+/-- Only actual route outcomes and awards count, never already-owned bypasses. -/
 def routeTargets : String → Array String
   | "misae" => #["misae_0140"]
   | "tomoyo" => #["tomoyo_0950"]
@@ -13,14 +12,14 @@ def routeTargets : String → Array String
   | "kappei" => #["kappei_0270"]
   | "mei" => #["sunohara_0560", "sunohara_0570"]
   | "kotomi" => #["kotomi_0950"]
-  | "fuko" => #["fuuko_1700", "fuuko_1860", "fuuko_1870", "after_story_1830", "after_story_1813"]
+  | "fuko" => #["fuuko_1700", "fuuko_1860", "fuuko_1870", "after_story_1830"]
   | "nagisa" => #["nagisa_2010"]
   | "koumura" => #["nagisa_1710"]
   | "akio" => #["after_story_0560", "after_story_0590"]
   | "yoshino" => #["after_story_0970"]
   | "naoyuki" => #["after_story_1760"]
   | "ushio" => #["after_story_1860"]
-  | "kouko" => #["after_story_1840", "after_story_1833"]
+  | "kouko" => #["after_story_1840"]
   | _ => #[]
 
 structure BadgeClaim where
