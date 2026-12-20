@@ -50,8 +50,11 @@ export function historyWrites(graph: PlannerGraph) {
 export function historyDiagram(graph: PlannerGraph, writes = historyWrites(graph)) {
   const domains = new Map<string, Value[]>()
   for (const node of graph.nodes) {
-    if (node.menu && graph.questions[node.id]) domains.set(node.id, [null, ...graph.questions[node.id]])
-    else if (node.seen) domains.set(node.id, [null, node.id])
+    const choices = node.menu ? graph.questions[node.id] : undefined
+    if (!choices && !node.seen) continue
+    const domain = new Set<Value>([null, ...choices ?? []])
+    if (node.seen) domain.add(node.id)
+    domains.set(node.id, [...domain])
   }
   for (const flag of Object.keys(graph.clears)) domains.set(plannerClearKey(Number(flag)), [null, 'yes'])
   domains.set('orbs', Array.from({ length: MAX_ORBS + 1 }, (_, n) => String(n)))

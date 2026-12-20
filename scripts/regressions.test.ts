@@ -351,6 +351,21 @@ test('short dates qualify only the matching day of an ambiguous pair', () => {
   }
 })
 
+test('planner exit labels match every uncarded live menu exit in each locale', () => {
+  const exits = boundMenus(menuTable).filter(menu => menu.role === 'live-choice')
+    .flatMap(menu => menu.choices.filter(choice => !choice.nodeId && choice.outcome?.kind === 'exit'))
+  assert.ok(exits.length)
+  for (const key of searchLocales) {
+    const lang = languageFromPrefix(key)!
+    const ui = JSON.parse(fs.readFileSync('web/messages/' + lang + '.json', 'utf8'))
+    const { values } = readLocale(key, 'menus.json')
+    for (const exit of exits) {
+      assert.ok(exit.textId && values[exit.textId])
+      assert.equal(ui.ui_plan_menu_exit, values[exit.textId], lang)
+    }
+  }
+})
+
 test('uncarded exits use the unique unbound successor and reject ambiguity', () => {
   const menu = boundMenus(menuTable).find(menu => menu.parentId === 'fuuko_0190')!
   const edges = guide.sections.get('fuuko')!.edges

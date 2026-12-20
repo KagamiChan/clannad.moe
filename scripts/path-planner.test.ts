@@ -1,3 +1,4 @@
+import { historyDiagram } from '../web/src/history-sets.ts'
 import { rankChoices } from '../web/src/planner-ranking.ts'
 import { allCounts, initialState, forward, type History } from '../web/src/planner-transition.ts'
 import { getSteamAchievement } from '../web/src/steam-achievements.ts'
@@ -1820,6 +1821,14 @@ function fixture(nodes: PlannerNode[]): PlannerGraph {
     targets: [{ id: 'end', kind: 'ending' }],
   }
 }
+
+test('seen menus retain the visit value exactly once alongside ordinary answers', () => {
+  const graph = fixture([{ id: 'X', section: 0, menu: true, seen: true, edges: [] }])
+  for (const choices of [['A', 'B'], ['A', 'B', 'X']]) {
+    graph.questions.X = choices
+    assert.deepEqual(historyDiagram(graph).domains.get('X'), [null, 'A', 'B', 'X'])
+  }
+})
 
 test('save witnesses evaluate earlier menus after observations and first awards', () => {
   const graph = fixture([

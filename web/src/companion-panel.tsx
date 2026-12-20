@@ -755,8 +755,8 @@ function ActivePlanView({ model, planner, chosen, activePlan, onTabChange }: Act
           <div>{conflict.accepts.map((id, index) => (
             <span key={id ?? 'skip'}>
               {index > 0 && ' / '}
-              {id ? jump(id, true) : <>{jump(conflict.key, true)} · {(plannerData.questions[conflict.key]
-                ? m.ui_plan_history_skip : m.ui_plan_history_no)({}, locale)}</>}
+              {id && id !== conflict.key ? jump(id, true)
+                : <>{jump(conflict.key, true)} · {answerLabel(model, conflict.key, id)}</>}
             </span>
           ))}</div>
         </Alert>
@@ -816,13 +816,7 @@ function ActivePlanView({ model, planner, chosen, activePlan, onTabChange }: Act
             >
               {historyTitle(key, displayTitle, chapterTitle)}
               {colon}
-              {answer === null
-                ? (plannerData.questions[key]
-                    ? m.ui_plan_history_skip
-                    : m.ui_plan_history_no)({}, locale)
-                : answer === key
-                  ? m.ui_plan_history_yes({}, locale)
-                  : displayTitle(answer)}{' '}
+              {answerLabel(model, key, answer)}{' '}
               ×
             </button>
           ))}
@@ -878,6 +872,13 @@ function ActivePlanView({ model, planner, chosen, activePlan, onTabChange }: Act
 
 type PlanDetails = Pick<PlannerTabProps, 'model' | 'planner'> & { showReplay: boolean }
 
+function answerLabel({ lang, displayTitle }: PlanDetails['model'], key: string, answer: string | null) {
+  const locale = { locale: lang }
+  if (!plannerData.questions[key]) return (answer === null ? m.ui_plan_history_no : m.ui_plan_history_yes)({}, locale)
+  if (answer === null) return m.ui_plan_history_skip({}, locale)
+  return answer === key ? m.ui_plan_menu_exit({}, locale) : displayTitle(answer)
+}
+
 function historyTitle(key: string, displayTitle: (id: string) => string, chapterTitle: (id: string) => string) {
   const parent = pathPlanner.observationParent(key)
   const date = plannerData.saveDates[key]
@@ -892,10 +893,8 @@ function HistoryQuestions({ model, planner, inputs }: Pick<PlanDetails, 'model' 
   const { history, onHistory } = planner
   const locale = { locale: lang }
   function historyInput({ key, scope, options, skip, required, accepts }: typeof inputs[number]) {
-    const menu = plannerData.questions[key]
-    const absent = (menu ? m.ui_plan_history_skip : m.ui_plan_history_no)({}, locale)
-    const label = (id: string) => menu ? displayTitle(id) : m.ui_plan_history_yes({}, locale)
-    const needed = accepts.map(id => id === null ? absent : label(id))
+    const label = (id: string | null) => answerLabel(model, key, id)
+    const needed = accepts.map(label)
     return (
       <label className="block space-y-1" key={scope + ':' + key}>
         <span className="block font-semibold [overflow-wrap:anywhere]">
@@ -921,7 +920,7 @@ function HistoryQuestions({ model, planner, inputs }: Pick<PlanDetails, 'model' 
           {options.map(option => (
             <option key={option} value={option}>{label(option)}</option>
           ))}
-          {skip && <option value="skip">{absent}</option>}
+          {skip && <option value="skip">{label(null)}</option>}
         </NativeSelect>
       </label>
     )
@@ -978,7 +977,7 @@ function PlanChecklist({ model, planner, decisions, showReplay, jump }: PlanDeta
       <strong>{historyTitle(step.menu, displayTitle, chapterTitle)}</strong>
       {step.conditional && <p>{m.ui_plan_if_shown({}, locale)}</p>}
       {step.variable && destination.prior.map((reason, i) => <p key={i}>{reason.label}</p>)}
-      <p>{m.ui_save_if({ choice: displayTitle(step.choice) }, locale)}</p>
+      <p>{m.ui_save_if({ choice: answerLabel(model, step.menu, step.choice) }, locale)}</p>
       {destination.followUp && <p>{m.ui_save_follow_up({}, locale)}</p>}
       <div className="flex flex-wrap gap-2">
         <button type="button" className={linkClass} onClick={() => {
@@ -1043,7 +1042,7 @@ function PlanChecklist({ model, planner, decisions, showReplay, jump }: PlanDeta
                     {alternatives.length > 0 && !checked.includes(tick(step.choice)) && (
                       <p data-save-here={step.menu} className="text-xs text-amber-900">{m.ui_save_here({}, locale)}</p>
                     )}
-                    {step.menu === step.choice ? m.ui_plan_menu_exit({}, locale) : jump(step.choice)}
+                    {step.menu === step.choice ? answerLabel(model, step.menu, step.choice) : jump(step.choice)}
                     {alternatives.length > 0 && <details className="text-xs text-amber-900" data-save-other>
                       <summary className="cursor-pointer">{m.ui_save_other({}, locale)}</summary>
                       {alternatives.map(arm => <div key={arm.choice} className="space-y-1 py-1">
