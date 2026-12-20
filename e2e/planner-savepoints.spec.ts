@@ -161,6 +161,38 @@ test.describe(() => {
   })
 })
 
+for (const [current, answer] of [
+  [{ apr16_0410: 'apr16_0430' }, 'skip'],
+  [{ apr16_0410: 'apr16_0420', apr18_0520: null }, 'apr21_0030'],
+] as const) {
+  test('observation permits only ' + answer + ' for the recorded run', async ({ page, guide, companion }) => {
+    await page.addInitScript(current => {
+      localStorage.setItem('clannad:plannerTarget', JSON.stringify('sunohara_0560'))
+      localStorage.setItem('clannad:plannerHistory', JSON.stringify({ start: 'apr21_0371', current }))
+    }, current)
+    await guide.gotoChapter('en', 'public/apr-21', 'apr21_0371')
+    await companion.open()
+    const options = companion.panel.locator('[data-plan-history=apr21_0030] option')
+    await expect(options).toHaveCount(2)
+    await expect(options.last()).toHaveAttribute('value', answer)
+  })
+}
+
+test('an uncarded exit keeps its choice label in history and confirmed answers', async ({ page, guide, companion }) => {
+  await page.addInitScript(() => {
+    localStorage.setItem('clannad:plannerTarget', JSON.stringify('fuuko_1700'))
+    localStorage.setItem('clannad:plannerHistory', JSON.stringify({ start: 'fuuko_0500' }))
+  })
+  await guide.gotoChapter('en', 'fuuko', 'fuuko_0500')
+  await companion.open()
+  const question = companion.panel.locator('[data-plan-history=fuuko_0190]')
+  await expect(question.locator('option[value=fuuko_0190]')).toHaveText('Just leave it')
+  const hint = companion.panel.locator('label:has([data-plan-history=fuuko_0190]) small')
+  if (await hint.count()) await expect(hint).toContainText('Just leave it')
+  await question.selectOption('fuuko_0190')
+  await expect(companion.panel.locator('[data-answer=fuuko_0190]')).toHaveText(/: Just leave it ×$/)
+})
+
 test('skipped choice history', async ({ page, guide, companion }) => {
   await guide.gotoChapter('en', 'public/apr-18', 'apr18_0810')
   await expect(page.locator('.node-main').first()).toBeVisible()

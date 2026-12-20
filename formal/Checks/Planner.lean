@@ -18,6 +18,8 @@ def plannerTests (c : Catalog) (book : Array Guide.Section) (table : Guide.Menus
     IO.println s!"Rejected {id}: {f.message}"
   let mutate := fun (id : String) (change : Array Edge → Array Edge) =>
     {g with nodes := g.nodes.map fun n => if n.id != id then n else {n with edges := change n.edges}}
+  reject {g with nodes := g.nodes.map fun n =>
+    if n.id == "fuuko_0190" then {n with seen := none} else n} "exit/fuuko_0190"
   let reversed := mutate "tomoyo_0900" fun edges => edges.map fun e =>
     {e with gates := e.gates.map fun gates => gates.map fun gate =>
       {gate with «matches» := gate.matches.map (!·)}}

@@ -253,7 +253,12 @@ def compare (c : Catalog) (g : Export) (book : Array Guide.Section) (table : Gui
   let mut forks : Std.HashMap String (Array String) := {}
   let mut boundary : Std.HashSet String := {}
   let mut shared : Std.HashSet String := {}
+  let mut exits : Std.HashSet String := {}
   for m in table.bindings do
+    if m.role == "live-choice" && m.choices.any (fun opt =>
+        opt.nodeId.isNone && opt.outcome.any (·.kind == "exit")) then
+      exits := exits.insert m.parentId
+      out := expect out ("exit/" ++ m.parentId)
     if m.role != "live-choice" || !(table.bindings.any fun other =>
         other.scriptMenuId == m.scriptMenuId && other.additionalScope.isSome) then continue
     shared := shared.insert m.parentId
@@ -262,6 +267,9 @@ def compare (c : Catalog) (g : Export) (book : Array Guide.Section) (table : Gui
   for ch in book do
     for a in ch.clearAwards.getD #[] do out := awardResults Generated.program c nodes ch db a out
     for n in ch.nodes do
+      if exits.contains n.id then
+        forks := forks.insert n.id ((ch.edges.filter (·.fromId == n.id)).map (·.to))
+        continue
       if n.kind != "condition" && !shared.contains n.id then continue
       let arms := (ch.edges.filter (·.fromId == n.id)).map (·.to)
       if arms.isEmpty then continue
@@ -304,11 +312,16 @@ def compare (c : Catalog) (g : Export) (book : Array Guide.Section) (table : Gui
           if let #[dst] := actual then
             let choices := enabled nodes before src
             let abstracted := boundary.contains src
-            let menu := shared.contains src && !picks.contains src
+            let menu := exits.contains src || (shared.contains src && !picks.contains src)
             let ok := if menu || abstracted then choices.contains dst else choices == [dst]
             if let some ref := c.nodes[src]?.bind (·.conditionRef) then
               if let #[edge] := c.chapters[ch]!.edges.filter (·.fromId == dst) then
                 forced := forced.insert edge.to ref.nodeId
+            -- A direct continuation without a choice card retains the
+            -- menu visit. A bypass would have no answer at all.
+            if exits.contains src && !picks.contains dst then
+              out := record out ("exit/" ++ src) (ok && s.current[src]? == some src)
+                s!"VM trace {trace} step {step}, direct exit to {dst}"
             out := record out (src ++ "/" ++ dst) ok
               s!"VM trace {trace} step {step}, enabled {choices}, boundary={abstracted}"
         for id in ids do

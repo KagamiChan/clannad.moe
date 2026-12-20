@@ -27,6 +27,7 @@ export function activeSavePoints(
   schoolLabel = 'School Life',
 ): ActiveSavePoints {
   const requirements = 'choices' in source ? undefined : source
+  const visits = new Map<string, number>()
   const returns: ActiveSavePoint[] = []
   const active = Object.assign(new Map<string, ActiveSavePoint>(), { returns })
   const labels = new Map<string, Set<string>>()
@@ -71,7 +72,11 @@ export function activeSavePoints(
         const reasons = (example ?? prior).map(c => [[c]])
         if (selected) {
           for (const c of path.implied) if (!example?.includes(c)) reasons.push([[c]])
-          reasons.sort((a, b) => saveChoices[a[0][0]].order - saveChoices[b[0][0]].order)
+          // A resumed plan can omit the prefix, or follow another example.
+          // Never compare path offsets and graph ranks on the same scale.
+          const complete = reasons.every(([[id]]) => visits.has(id))
+          const order = (id: string) => complete ? visits.get(id)! : saveChoices[id].order
+          reasons.sort((a, b) => order(a[0][0]) - order(b[0][0]))
         }
         // Keep alternate ways to satisfy a later check separate from the
         // ordered example. Do not mix their upstream decisions into it.
@@ -102,6 +107,7 @@ export function activeSavePoints(
   }
   if ('choices' in source) {
     for (const step of source.choices) {
+      visits.set(step.choice, step.visit)
       const fork = step.fork
       if (!fork) continue
       const point = savePoints.find(p => p.menu === step.menu)
