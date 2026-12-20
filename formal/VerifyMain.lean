@@ -1,3 +1,4 @@
+import Checks.Planner
 import Checks.Formula
 import Checks.Badges
 import Checks.Guide
@@ -18,13 +19,16 @@ private def withGuide (run : Array Guide.Section → Guide.Menus → IO Unit) : 
 
 private def runTests (corpus : Option System.FilePath) : IO Unit :=
   withGuide fun sections table => do
+    let graph ← Planner.load
     criteriaTests sections table
     auditTests sections table
     conditionRetirementTest
     diagnosticsTest
     historyTest sections table
-    tomoyoCatTest Generated.program (← IO.ofExcept (catalog Generated.program sections table))
+    let c ← IO.ofExcept (catalog Generated.program sections table)
+    tomoyoCatTest Generated.program c
     let db ← guideRegressionCorpus sections table corpus
+    plannerTests c sections table db graph
     formulaTests sections table db
     badgeTests sections table db
     worklistHistoryTest sections table db

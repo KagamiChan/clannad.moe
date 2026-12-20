@@ -293,7 +293,17 @@ structure FormulaHit where
   events : FormulaEvents
   deriving Inhabited
 
+/-- Chronological evidence produced only by legal VM transitions. Keep global
+writes separately so a prefix can be reconstructed without retaining stores. -/
+inductive ReplayEvent where
+  | enter (regs : Store)
+  | cards (sectionId : String) (ids : Array String) (step : Nat)
+  | global (flag : Nat) (value : Int)
+  | transfer (save : Bool)
+  deriving Inhabited
+
 structure Corpus where
+  observations : Array (Array ReplayEvent) := #[]
   formulaHits : Std.HashMap String (Array FormulaHit) := {}
   features : Array (Std.HashSet TraceFeature) := #[]
   newPoints : Array (Cursor × Checkpoint) := #[]
@@ -340,6 +350,7 @@ def Corpus.indexTrace (db : Corpus) (p : Program) (byPC : Tags) (tape : Trace)
   let mut departures : Std.HashMap String (List (String × Nat × Nat)) := {}
   let mut last : Std.HashMap String (Array String × Nat) := {}
   let mut current : Path := {state := {names := tape.names}}
+  let mut rows : Array ReplayEvent := #[]
   let mut events : FormulaEvents := {}
   let mut mem : Choices := {}
   let mut features : Std.HashSet TraceFeature := {}
@@ -352,6 +363,7 @@ def Corpus.indexTrace (db : Corpus) (p : Program) (byPC : Tags) (tape : Trace)
     while remaining > 0 do
       let s := current.state
       if a matches .enter _ then
+        rows := rows.push (.enter s.regs)
         events := {}
         last := {}
         previous := {}
@@ -429,6 +441,7 @@ def Corpus.indexTrace (db : Corpus) (p : Program) (byPC : Tags) (tape : Trace)
               let ids := groups[t.sectionId]?.getD #[]
               unless ids.contains t.card.id do groups := groups.insert t.sectionId (ids.push t.card.id)
           for (ch,ids) in groups do
+            rows := rows.push (.cards ch ids i)
             if let some (sources,startIndex) := last[ch]? then
               if let #[src] := sources then
                 if let #[dst] := ids then
@@ -476,7 +489,12 @@ def Corpus.indexTrace (db : Corpus) (p : Program) (byPC : Tags) (tape : Trace)
       if let some pos := s.cursor then
         let feature := ins.bind fun i => traceFeatureAt i.op (Expr.eval s.regs) a
         if let some value := feature then features := features.insert (.branch pos value)
+        if a == .advance then
+          if schoolTransfer p pos true then rows := rows.push (.transfer true)
+          if schoolTransfer p pos false then rows := rows.push (.transfer false)
         if let some (.set slot _) := ins.map Instr.op then
+          if a == .advance && slot.bank == .g then
+            rows := rows.push (.global slot.index (state.regs.read slot))
           if slot.bank == .g && s.regs.read slot != state.regs.read slot then
             dirty := true
             let hit : Hit := ⟨i,i+1,trace⟩
@@ -493,7 +511,7 @@ def Corpus.indexTrace (db : Corpus) (p : Program) (byPC : Tags) (tape : Trace)
   unless expected.all (· == current.state) do return .error "corpus endpoint disagrees with replay"
   if current.state.cursor.isNone && !db.titles.any (·.state == current.state) then
     db := {db with titles := db.titles.push current}
-  return .ok {db with features := db.features.push features}
+  return .ok {db with observations := db.observations.push rows, features := db.features.push features}
 
 def Corpus.add (db : Corpus) (p : Program) (byPC : Tags) (path : Path) : R Corpus :=
   db.indexTrace p byPC (.ofPath path) (some path.state)
@@ -529,6 +547,7 @@ def Corpus.mergeTrace (db part : Corpus) : Corpus := Id.run do
     formulaHits := part.formulaHits.fold (fun m k hs => m.insert k ((m[k]?.getD #[]) ++ hs)) db.formulaHits
     features := db.features ++ part.features
     traces := db.traces ++ part.traces
+    observations := db.observations ++ part.observations
     newPoints := points
     checkpoints := keys
     pool, edges, titles

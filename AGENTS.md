@@ -60,4 +60,4 @@ Run the relevant checks from `.github/workflows/check.yml` and `.github/workflow
 - **Web & data** (repo root):
   `pnpm check`, `pnpm build`, `pnpm check:http`, `pnpm check:browser`, `pnpm check:save`, `pnpm check:save:browser`, `pnpm check:chart`
 - **Lean formal verification** (`formal/`):
-  `lake build`, `lake env lean Axioms.lean`, `lake exe test-engine`, `lake exe clannad-verify --test`, `lake exe clannad-verify --strict-gaps --json verification.json`
+  Run `node scripts/export-planner-graph.ts formal/planner-graph.json` from the repository root, then run the following commands from `formal/` in order. `lake build`, `lake env lean Axioms.lean`, `lake exe test-engine`, `lake exe clannad-verify --test`, `lake exe clannad-verify --strict-gaps --json verification.json`

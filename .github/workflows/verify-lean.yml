@@ -3,9 +3,19 @@ name: Verify Lean
 on:
   push:
     branches: [master]
-    paths: ["formal/**", "tools/*.py", "data/steam/**", "data/menus.json", "data/locales/*/menus.json", "data/sections/**", ".github/workflows/verify-lean.yml"]
+    paths: &verification-inputs
+      - formal/**
+      - tools/*.py
+      - data/**
+      - scripts/*.ts
+      - web/src/*.ts
+      - package.json
+      - web/package.json
+      - pnpm-lock.yaml
+      - pnpm-workspace.yaml
+      - .github/workflows/verify-lean.yml
   pull_request:
-    paths: ["formal/**", "tools/*.py", "data/steam/**", "data/menus.json", "data/locales/*/menus.json", "data/sections/**", ".github/workflows/verify-lean.yml"]
+    paths: *verification-inputs
   workflow_dispatch:
 
 concurrency:
@@ -23,6 +33,16 @@ jobs:
         working-directory: formal
     steps:
       - uses: actions/checkout@v7.0.1
+      - uses: pnpm/action-setup@v6.1.1
+      - uses: actions/setup-node@v7.2.0
+        with:
+          node-version: 24
+          cache: pnpm
+      - name: Export compiled planner transitions
+        working-directory: .
+        run: |
+          pnpm install --frozen-lockfile
+          node scripts/export-planner-graph.ts formal/planner-graph.json
       - uses: leanprover/lean-action@v1
         with:
           lake-package-directory: formal

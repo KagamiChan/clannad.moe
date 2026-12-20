@@ -131,5 +131,18 @@ Checks guidebook declarations in `data/` against the Lean VM:
 - `Axioms.lean`: Audits all exported theorems against the strict three-axiom allowlist (`propext`, `Classical.choice`, `Quot.sound`).
 - `TestEngine.lean`, `VerifyMain.lean`, `Checks/`: Unit and negative-regression test suites.
 
+#### Compiled planner comparison
+
+Run `node scripts/export-planner-graph.ts formal/planner-graph.json` from the repository root after installing dependencies and after changing the guide or compiler. The ignored file carries the compiled graph, register bindings and partial-history queries. The web build and checks never invoke Lean. From `formal/`, run the following commands to reuse one set of VM executions.
+
+```sh
+lake exe clannad-verify --strict-gaps --save-corpus .lake/corpus.json --json verification.json
+lake exe clannad-verify --test --corpus .lake/corpus.json
+```
+
+Full reports compare the graph against the final replay corpus. Scoped guide diagnostics stay independent of the export. `Verify/Corpus.lean` records ordered card groups, title entries, global writes and school transfers during legal execution. `Verify/Planner.lean` reconstructs scoped answers from the menu bindings and checks enabled destinations before recording the next answer. Parallel clauses reaching one destination count as one arm. Aggregate and prior-run abstractions without a modeled predicate are checked at their declared outcomes. First-clear checks replay the write block and use a reached checkpoint or re-enter from a reached title to check the bypass. The School Life archive and the original answers must agree at consuming gates, including when a zero bit encodes a skipped menu.
+
+The resume probes exercise an ordinary and a shared menu join. A negative witness requires a replayed arm forcing the menu or its bypass. Missing evidence produces `EVIDENCE_GAP`, and a contradicted transition produces `ERROR`. These are finite execution checks. The regression suite mutates the regenerated output for polarity, repeat awards, scoped continuation and impossible resume acceptance.
+
 ### 4. Offline Symbolic Reachability (`formal/ExportModel.lean`, `tools/`, `formal/results/steam-6751983/`)
 Exports the default-name Lean program for external BDD fixpoint analysis (`tools/symbolic_reachability.py`) and explicit SQLite exploration (`tools/quotient_explorer.py`). Results and standalone query tooling live in [../formal/results/steam-6751983/README.md](../formal/results/steam-6751983/README.md). External reachability artifacts are advisory/analytical and do not enter Lean's trusted computing base.
