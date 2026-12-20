@@ -1,3 +1,5 @@
+import { cardSlots } from './card-slots.ts'
+import { buildOptionAttribution, type OptionAttribution } from './option-events.ts'
 import type { GraphNode, Pt, Section } from './types'
 
 /**
@@ -56,6 +58,7 @@ export interface LayoutOptions {
   cardWidth?: number
   componentGap?: number
   cardHeights?: ReadonlyMap<string, number>
+  attribution?: OptionAttribution
   contentOf?: (node: GraphNode) => CardContent
   measureText?: TextMeasure
 
@@ -244,20 +247,6 @@ export function measureCardHeight(
     })
   }
   return Math.round(height)
-}
-
-export function defaultCardContent(node: GraphNode): CardContent {
-  const isDateExit = node.kind === 'date' && node.dateRole === 'exit'
-  return {
-    hasIcon: true,
-    title: node.text ?? '',
-    badges: node.routeBadges.map(({ effect, label }) => ({ kind: effect, label: label || effect })),
-    actions: [
-      ...(node.comment ? ['注'] : []),
-      ...(node.returnsToReducedMenu ? ['Return after first detour'] : []),
-      ...(isDateExit ? [] : (node.jumps ?? []).map((jump) => jump.target.sectionId)),
-    ].map(label => ({ label })),
-  }
 }
 
 /* ------------------------------------------------------------------ *
@@ -878,7 +867,9 @@ export function computeLayout(input: Section, options: LayoutOptions = {}): Layo
   const section = contractHiddenNodes(input)
   const cardWidth = options.cardWidth ?? CARD_W
   const componentGap = options.componentGap ?? COMPONENT_GAP
-  const contentOf = options.contentOf ?? defaultCardContent
+  let attribution = options.attribution
+  const contentOf = options.contentOf ?? ((node: GraphNode) =>
+    cardSlots(input, node, attribution ??= buildOptionAttribution(input)))
   const measureText = options.measureText ?? fallbackMeasure
 
   const nodeById = new Map<string, GraphNode>()

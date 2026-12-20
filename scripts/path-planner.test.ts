@@ -1921,8 +1921,25 @@ test('additional menu guards distinguish occurrences and live choice negation us
   assert.deepEqual(occurrence(true), ['apr17_0420', 'apr17_0420'])
   assert.deepEqual(occurrence(false), ['apr17_0420', 'apr17_0510'])
   assert.ok(!data.nodes.find(n => n.id === 'apr24_0400')!.seen)
-  assert.deepEqual(data.nodes.find(n => n.id === 'gunfight_0430')!.edges.find(e => e.to === 'gunfight_0460')!.gates,
-    [{ kind: 'history', key: 'apr24_0380', accepts: [...data.questions.apr24_0380.filter(id => id !== 'apr24_0400'), null], school: undefined }])
+  const skipped = (graph: PlannerGraph) =>
+    graph.nodes.find(n => n.id === 'gunfight_0430')!.edges.find(e => e.to === 'gunfight_0460')!.gates
+  assert.deepEqual(data.nodes.find(n => n.id === 'gunfight_0440')!.gates,
+    [{ kind: 'history', key: 'apr24_0380', accepts: ['apr24_0400'], school: undefined }])
+  assert.deepEqual(skipped(data),
+    [{ kind: 'history', key: 'apr24_0380', accepts: [null], school: undefined }])
+
+  // Negating one answer also accepts the other answer, unlike an absent-only branch.
+  const input = loadGuide(file => {
+    const raw = readGuideJson(file)
+    if (file === 'sections/gunfight.json') {
+      const { nodes } = raw as NeutralSection
+      nodes.find(n => n.id === 'gunfight_0430')!.conditionRef!.nodeId = 'apr24_0400'
+      delete nodes.find(n => n.id === 'gunfight_0460')!.skippedOnly
+    }
+    return raw
+  })
+  assert.deepEqual(skipped(generateGraph(input).graph),
+    [{ kind: 'history', key: 'apr24_0380', accepts: ['apr24_0390', null], school: undefined }])
 })
 
 test('a dropped Library guard contradicts the two-option Steam occurrence', () => {

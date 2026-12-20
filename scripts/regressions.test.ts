@@ -20,7 +20,8 @@ import { markdownLink, renderChapterMarkdown } from '../web/src/chapter-markdown
 import { getEndingMeta, maskedBadgeLabel, isSpoilerMaskedTitle, maskNodeTitle } from '../web/src/ending-meta.ts'
 import { languageFromPrefix } from '../web/src/language.ts'
 import type { ChapterContent } from '../web/src/chapter-types.ts'
-import { computeLayout, defaultCardContent, measureCardHeight, isDrawnEdge, MIN_CARD_W } from '../web/src/layout.ts'
+import { cardSlots } from '../web/src/card-slots.ts'
+import { computeLayout, measureCardHeight, isDrawnEdge, MIN_CARD_W } from '../web/src/layout.ts'
 import { routeTextResolver, localizeComment, deduplicateVisibleMenus, liveChoiceNodes, localizeMenus, localizeSection, menuHasVisibleDetails, menusForNode, type SteamMenu } from '../web/src/localize-guide.ts'
 import { countSchoolClears, visitedCount } from '../web/src/progress.ts'
 import { boundMenus, choiceParents, type MenuTable } from '../web/src/menu-table.ts'
@@ -391,6 +392,8 @@ test('drawer, cached reading and full Markdown agree on node facts in every loca
   t.after(() => server.close())
   const { loadChapter, getCachedChapter, buildChapter } = await server.ssrLoadModule('/src/chapter-content.ts')
   const { loadNodeIndex, loadMenuTable } = await server.ssrLoadModule('/src/data.ts')
+  const { skipExplanation } = await server.ssrLoadModule('/src/skip-explanation.ts')
+  const { FlowchartNodeCard } = await server.ssrLoadModule('/src/flowchart-node-card.tsx')
   const { NodeDetailPanel } = await server.ssrLoadModule('/src/node-detail-panel.tsx')
   const { ChapterReading } = await server.ssrLoadModule('/src/chapter-reading.tsx')
   const choices = liveChoiceNodes(menuTable)
@@ -478,7 +481,7 @@ test('drawer, cached reading and full Markdown agree on node facts in every loca
         const fallback = context && liveMenus.find(menu => menu.choiceNodes.includes(context))?.parentId
         const skip = fallback ? { sectionId: guide.owners.get(fallback)!, nodeId: fallback } : undefined
         const expected = raw.choiceRef ?? raw.conditionRef ?? (parent?.kind === 'condition' ? parent.conditionRef : undefined) ?? skip
-        const facts = nodeFacts(section, node, lang, skip)
+        const facts = nodeFacts(section, node, lang, { attribution, steamMenus, nodeIndex, skipExplanation })
         const rows = groups.flatMap(group => group.items)
         const source = groups.filter(group => group.kind === 'source')
         assert.equal(source.length, Number(!!expected), id)
@@ -507,6 +510,14 @@ test('drawer, cached reading and full Markdown agree on node facts in every loca
           assert.ok(drawer.includes('data-target="' + target.id + '"') && drawer.includes(label), id)
           assert.ok(html.includes('#' + target.id + '"') && html.includes(label), id)
           assert.ok(card.includes('/guide-markdown/' + expected.sectionId + '#' + target.id + ')') && card.includes(label), id)
+        }
+        if (raw.skippedOnly) {
+          assert.equal(source[0].items[0].parts[0].target?.nodeId, parent!.conditionRef?.nodeId)
+          const slots = cardSlots(section, node, attribution)
+          const chart = renderSurface(FlowchartNodeCard, { slots, lang, kind: visualKind(facts.model, node) })
+          for (const surface of [chart, drawer]) assert.ok(surface.includes(ui.ui_untrigger), id)
+          assert.ok(entry.title.includes(ui.ui_untrigger), id)
+          for (const surface of [drawer, html, card]) assert.ok(surface.includes(ui.ui_skip_heading), id)
         }
         if (node.returnsToReducedMenu) {
           const destinations = [parent!.id, ...section.edges.filter(e => e.from === id).map(e => e.to)]
@@ -1101,7 +1112,7 @@ test('card measurement reserves wrapping space for title icons', () => {
   for (const id of ['tomoyo_0760', 'tomoyo_0720']) {
     const node = nodes.find(node => node.id === id)!
     assert.equal(kinds.get(id), 'event')
-    const content = defaultCardContent(node)
+    const content = cardSlots(localized, node, buildOptionAttribution(localized))
     assert.equal(content.hasIcon, true)
   }
   const card = { title: '字'.repeat(13), badges: [], actions: [] }
@@ -1404,9 +1415,29 @@ test('route badges distinguish direct options and assign each key only once per 
   assert.deepEqual(failures([enter], [exit]), [])
   assert.deepEqual(failures([enter], []), [])
   for (const badge of [enter, exit]) {
-    assert.deepEqual(failures([badge], [badge]), [`all options of menu carry ${badge.effect}:misae`])
-    assert.deepEqual(failures([enter, badge], []), ['duplicate route badge misae on a'])
+    assert.deepEqual(failures([badge], [badge]), [
+      ...(badge === exit ? ['menu:missing-enter:misae'] : []),
+      `all options of menu carry ${badge.effect}:misae`,
+    ])
+    assert.deepEqual(failures([enter, badge], []), [
+      'duplicate route badge misae on a',
+      ...(badge === exit ? ['menu:missing-enter:misae'] : []),
+    ])
   }
+})
+
+test('a regenerated three-option menu rejects exits without a matching sibling entry', () => {
+  const changed = loadGuide(file => {
+    const data = readGuideJson(file)
+    if (file === 'sections/public/apr-18.json') {
+      const option = (data as NeutralSection).nodes.find(n => n.id === 'apr18_0310')!
+      option.routeBadges = option.routeBadges.filter(b => b.key !== 'fuko' || b.effect !== 'enter')
+    }
+    return data
+  })
+  const section = changed.sections.get('public/apr-18')!
+  assert.equal(section.edges.filter(edge => edge.from === 'apr18_0290').length, 3)
+  assert.deepEqual(collect(check => checkSectionRouteBadges(section, check)), ['apr18_0290:missing-enter:fuko'])
 })
 
 test('menu conditions reject stale titles in every locale', () => {
@@ -1594,7 +1625,7 @@ test('the complete drawer catalog follows the six semantic contracts', () => {
       assert.equal(search.get(node.id)?.kind, chart.get(node.id), node.id)
       for (const note of node.asideNotes ?? []) {
         assert.ok(search.get(node.id)?.fields?.some(field => field.text === note), node.id)
-        assert.ok(!JSON.stringify(defaultCardContent(node)).includes(note))
+        assert.ok(!JSON.stringify(cardSlots(localized, node, attribution)).includes(note))
       }
       const id = node.id
       const kind = model.semanticKind
@@ -1848,6 +1879,8 @@ test('every skipped condition branch has verified incoming paths', () => {
   assert.throws(() => project([first, first, ...rest]), /apr24_0650: duplicate skip path/)
   assert.throws(() => project(rest), /apr24_0650: missing skip path /)
   const node = (id: string) => sections.flatMap(s => s.nodes).find(n => n.id === id)!
+  assert.equal(paths.gunfight_0460.source, 'apr24_0380')
+  assert.equal(node('gunfight_0440').choiceRef?.nodeId, 'apr24_0400')
   const trigger = node('gunfight_0370')
   const absentOnly = node('gunfight_0380')
   assert.ok(trigger.choiceRef && !trigger.includesSkipped && !trigger.routeBadges.length)
@@ -2063,6 +2096,13 @@ test('regenerating with every protected field changed preserves complete shielde
     // Both uses of this reading are protected titles. Removing those titles
     // also removes its only witnesses for the stale-reading validator.
     if (file === 'search-aliases.json') delete (data as { readings: Record<string, string> }).readings['汐']
+    if (file.endsWith('/core.json')) {
+      const { values } = data as { values: Record<string, string> }
+      for (const key of ['badge.naoyuki.label', 'badge.ushio.label']) {
+        assert.ok(values[key])
+        values[key] = sentinel()
+      }
+    }
     if (file.endsWith('/catalog.json')) {
       const catalog = data as typeof guide.catalogs.en
       for (const ending of Object.values(catalog.endings)) if (ending.spoilerNote) ending.spoilerNote = sentinel()
@@ -2079,9 +2119,13 @@ test('regenerating with every protected field changed preserves complete shielde
     }
     return data
   })
-  assert.equal(sentinels.size, 3 * (20 + 40 + 11))
+  assert.equal(sentinels.size, 3 * (20 + 40 + 11 + 2))
   const regenerated = generateSearchIndexes(changed)
   for (const lang of searchLocales) {
+    const materialize = (index: typeof searchIndexes[typeof lang]) =>
+      index.publicDocs.map(doc => typeof doc === 'number' ? index.docs[doc] : doc)
+    assert.deepEqual(materialize(regenerated[lang]), materialize(searchIndexes[lang]))
+    assert.deepEqual(regenerated[lang].publicAggregates, searchIndexes[lang].publicAggregates)
     const before = createSearcher(searchIndexes[lang], true)
     const after = createSearcher(regenerated[lang], true)
     const { endings, masks, achievements, eventAliases } = guide.catalogs[lang]

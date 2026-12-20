@@ -1,4 +1,3 @@
-import { reducedReturn } from './presentation.ts'
 import { hasRemainingCommentBody, type OptionAttribution } from './option-events.ts'
 import type { GraphNode, RouteEffect, Section } from './types.ts'
 
@@ -16,15 +15,23 @@ type Action = { label: string } & (
 
 export type CardSlots = { endingKind?: GraphNode['endingKind']; title: string; hasIcon: true; badges: Badge[]; actions: Action[] }
 
+export function reducedParent(section: Section, node: GraphNode) {
+  if (node.returnsToReducedMenu)
+    return { sectionId: section.sectionId, nodeId: section.edges.find(edge => edge.to === node.id)!.from }
+}
+
 export function cardSlots(section: Section, node: GraphNode, attribution: OptionAttribution, labels: {
   title: string
   save: boolean
-  ui: (key: 'ui_includes_skipped' | 'ui_enter' | 'ui_exit' | 'ui_untrigger' | 'ui_save_pill' | 'ui_note_short' | 'ui_reduced_return') => string
+  ui: (key: 'ui_includes_skipped' | 'ui_enter' | 'ui_exit' | 'ui_untrigger' | 'ui_save_pill' | 'ui_note_short' | 'ui_reduced_return' | 'ui_chapter_return' | 'ui_condition_source_short') => string
   badge: (key: string, text: string) => string
   event: (mark: string) => string
   count: (count: number) => string
-  source?: (ref: NonNullable<GraphNode['conditionRef']>) => string
-  jump: (jump: Jump) => string
+  sectionTitle: (sectionId: string) => string
+} = {
+  // Chapter ordering needs the same slots before UI translations are available.
+  title: node.text, save: false, ui: () => '', badge: (_, label) => label,
+  event: mark => mark, count: String, sectionTitle: id => id,
 }): CardSlots {
   const badges: Badge[] = []
   if (node.skipBadge) badges.push({
@@ -45,13 +52,19 @@ export function cardSlots(section: Section, node: GraphNode, attribution: Option
   if (hasRemainingCommentBody(node, attribution.pathGroupsByParent.get(node.id) ?? [])) {
     actions.push({ kind: 'note', label: labels.ui('ui_note_short') })
   }
-  if (node.conditionRef && labels.source) {
-    actions.push({ kind: 'source', ref: node.conditionRef, label: labels.source(node.conditionRef) })
+  if (node.conditionRef) {
+    const ref = node.conditionRef
+    const suffix = ref.sectionId === section.sectionId ? '' : ' · ' + labels.sectionTitle(ref.sectionId)
+    actions.push({ kind: 'source', ref, label: labels.ui('ui_condition_source_short') + suffix })
   }
   if (node.dateRole !== 'exit') {
-    for (const jump of node.jumps) actions.push({ kind: 'jump', target: jump.target, label: labels.jump(jump) })
-    const reduced = reducedReturn(section, node)
-    if (reduced) actions.push({ kind: 'jump', label: labels.ui('ui_reduced_return'), target: reduced.parent })
+    for (const { kind, target } of node.jumps) {
+      const label = kind === 'menuReturn' ? labels.ui('ui_chapter_return')
+        : kind === 'retry' ? section.nodes.find(n => n.id === target.nodeId)!.text : labels.sectionTitle(target.sectionId)
+      actions.push({ kind: 'jump', target, label })
+    }
+    const parent = reducedParent(section, node)
+    if (parent) actions.push({ kind: 'jump', label: labels.ui('ui_reduced_return'), target: parent })
   }
   return { endingKind: node.endingKind, title: labels.title, hasIcon: true, badges, actions }
 }

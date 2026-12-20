@@ -964,7 +964,7 @@
       "asideNoteIds": [],
       "conditionRef": {
         "sectionId": "public/apr-24",
-        "nodeId": "apr24_0400"
+        "nodeId": "apr24_0380"
       },
       "scriptPoints": [
         {
@@ -1007,6 +1007,7 @@
       },
       "routeBadges": [],
       "asideNoteIds": [],
+      "skippedOnly": true,
       "scriptPoints": [
         {
           "scene": "seen0444.ss",

@@ -40,7 +40,7 @@ A bound ending presentation requires the bad kind. Planner targets, search, card
 
 ## Shared presentation facts
 
-Use `nodeFacts` in `presentation.ts` for sources, rules, reduced-menu returns, owned comments and ending guidance. A choice reference takes priority over the condition reference inherited from the parent. Fall back to the checked skip menu when neither exists. Classify the target by its stored kind and visible live binding. Only a `quit` is an ending source. An uncarded exit links to the menu's unique unbound successor.
+Use `nodeFacts` in `presentation.ts` for sources, skip explanations, rules, menus, references, return labels, continuations, retries, event groups and notes. Pass the chapter's option attribution, the skip resolver and the available menu table and node index. The drawer can render while the latter two load. Reading and Markdown use the complete inputs. A choice reference takes priority over the condition reference inherited from the parent. Fall back to the checked skip menu when neither exists. Classify the target by its stored kind and visible live binding. Only a `quit` is an ending source. An uncarded exit links to the menu's unique unbound successor.
 
 Formula clauses express their own polarity. Group them as requirements or alternatives. Reserve exclusion for positive paths that must be absent. A single-option drawer may show its parent menu's note. Sequential reading and Markdown emit each note only at its owner.
 
@@ -63,7 +63,7 @@ A choice with `returnsToReducedMenu` shows a replay icon and a first-detour retu
 
 Render only populated slots. A replay mark may replace the leading icon. Visited and met marks sit beside the title. Reserve `Check` for the visited state. Focus and planner path, critical or trap states are overlays. Show up to two event badges and a count for the rest. Use compact Note, Source and Jump actions. In `web/src/card-slots.ts`, `cardSlots` adds the `note` slot only when `hasRemainingCommentBody` finds content after child event attribution. The Note pill reads “注”, “Note” or “注” without a numeric suffix, including its accessible action label. A date exit uses its arrow instead of repeating its jump.
 
-`layout.ts` estimates heights for initial rendering. Supply plain badge labels and the badge kind so padding, borders, gap and icon are counted once. The browser lays out cards at their intrinsic height. The chart observes unscaled border boxes and routes edges using the measured heights after fonts, locale or state change. Keep `check-geometry.ts` aligned with these slots. `check:chart` checks overflow, excess height, ordering and routing in all 144 chapter, locale and viewport combinations.
+Chart rendering, geometry checks, Storybook and chapter ordering use `cardSlots`. Supply the section title resolver and localized labels for visible cards. Chapter ordering uses the same slot structure without UI translations. `layout.ts` estimates heights for initial rendering. Supply plain badge labels and the badge kind so padding, borders, gap and icon are counted once. The browser lays out cards at their intrinsic height. The chart observes unscaled border boxes and routes edges using the measured heights after fonts, locale or state change. Keep `check-geometry.ts` aligned with these slots. `check:chart` checks overflow, excess height, ordering and routing in all 144 chapter, locale and viewport combinations.
 
 ## Detail drawer
 

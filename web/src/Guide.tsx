@@ -39,7 +39,7 @@ import { useAsyncResource } from './use-async-resource'
 import { buildOptionAttribution } from './option-events'
 import { cachedLoad, loadNodeIndex, loadMenuTable, type SteamMenus } from './data'
 import { getSteamAchievement, presentAchievement } from './steam-achievements'
-import { jumpTargetTitle, routeOfSection, sectionLink } from './manifest'
+import { routeOfSection, sectionLink } from './manifest'
 import { maskedBadgeLabel, maskNodeTitle } from './ending-meta'
 import { GuideCompanion } from './companion-tabs'
 import { countOrbs } from './save'
@@ -291,15 +291,6 @@ export function Guide({
     [lang, spoilerShield],
   )
 
-  const jumpLabel = useCallback(
-    (j: GraphNode['jumps'][number]) => {
-      if (j.kind === 'menuReturn') return m.ui_chapter_return({}, { locale: lang })
-      const retry = j.kind === 'retry' && data?.nodes.find(node => node.id === j.target.nodeId)
-      return retry ? retry.text : jumpTargetTitle(j.target.sectionId, lang)
-    },
-    [data, lang],
-  )
-
   function jumpToStep(section: string, id: string) {
     void navigate({
       ...sectionLink(section, lang),
@@ -362,14 +353,6 @@ export function Guide({
     railPublicOpen,
   ])
 
-  const conditionRefLabel = useCallback(
-    (ref: { sectionId: string; nodeId: string }) => {
-      const prefix = m.ui_condition_source_short({}, { locale: lang })
-      if (ref.sectionId === sectionId) return prefix
-      return prefix + ' · ' + jumpTargetTitle(ref.sectionId, lang)
-    },
-    [sectionId, lang],
-  )
   const met = useMemo(() => metNodeIds(data?.nodes ?? [], value), [data, value])
   const orbCount = countOrbs(value)
   const branch = routeOfSection(sectionId)
@@ -478,9 +461,7 @@ export function Guide({
           onSelect: node => jumpToNode(sectionId, node.id, 'select'),
           visited: value,
           met,
-          jumpLabel,
           onJump: ref => jumpToNode(ref.sectionId, ref.nodeId),
-          conditionRefLabel,
           badgeLabel,
           textOf: localizedText,
           lang,

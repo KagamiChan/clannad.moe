@@ -102,6 +102,12 @@ export function checkSectionRouteBadges(
     const children = new Set(section.edges.filter(edge => edge.from === menu.id)
       .map(edge => options.get(edge.to)).filter(child => child !== undefined))
     if (children.size < 2) continue
+    const exits = new Set<string>()
+    for (const child of children) {
+      for (const [key, effect] of child) if (effect === 'exit') exits.add(key)
+    }
+    for (const key of exits)
+      check([...children].some(child => child.get(key) === 'enter'), `${menu.id}:missing-enter:${key}`)
     const [first, ...others] = children
     for (const [key, effect] of first)
       check(!others.every(child => child.get(key) === effect),

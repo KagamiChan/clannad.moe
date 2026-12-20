@@ -1,8 +1,22 @@
-import type { Page } from '@playwright/test'
+import { loadGuide } from '../scripts/guide-loader.ts'
+import type { Page, Request } from '@playwright/test'
 import { test, expect } from './fixtures.ts'
 import { waitForHydration } from './helpers.ts'
 
 test.use({ viewport: { width: 1440, height: 900 } })
+
+test('a localized page only requests its own guide catalog', async ({ page }) => {
+  const catalogs: Request[] = []
+  page.on('request', request => {
+    if (/\/catalog-[^/]+\.js$/.test(new URL(request.url()).pathname)) catalogs.push(request)
+  })
+  await page.goto('/en/guide/public/apr-14')
+  await waitForHydration(page)
+  expect(catalogs.map(request => request.url())).toHaveLength(1)
+  const body = await (await catalogs[0].response())!.text()
+  const { endings } = loadGuide().catalogs.en
+  expect(body).toContain(Object.values(endings)[0].safeTag)
+})
 
 test.describe(() => {
   test.use({ expectedConsoleError: /404/ })
