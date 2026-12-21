@@ -16,8 +16,8 @@ export function skipExplanation(node: GraphNode, index: ReadonlyMap<string, Node
   const seen = new Set<string>()
   const rules: NonNullable<NonNullable<GraphNode['comment']>['rules']> = []
   function link(nodeId: string, color: 'blue' | 'red'): CommentSelectSegment {
-    const { sectionId, text, spoiler } = index.get(nodeId)!
-    return { kind: 'ref', color, text, spoiler, ref: { kind: 'node', sectionId, nodeId } }
+    const { sectionId, text } = index.get(nodeId)!
+    return { kind: 'ref', color, text, ref: { kind: 'node', sectionId, nodeId } }
   }
   for (const { parentId, nodeId, skipped } of path.items) {
     const parent = index.get(parentId)!

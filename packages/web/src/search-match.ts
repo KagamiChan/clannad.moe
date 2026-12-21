@@ -1,15 +1,10 @@
-import { visibleText } from './visibility.ts'
 import type { SearchDoc, SearchIndex } from './search-types.ts'
 
 export const resultLimit = 60
 
 export type SourcedDoc = SearchDoc & {
-  spoiler?: true
-  shieldOrdinal?: number
   parentNodeId?: string
-  parentSpoiler?: true
-  dateSpoiler?: true
-  ancestors?: { id: string; text: string; spoiler?: true }[]
+  ancestors?: { id: string; text: string }[]
   dateNodeId?: string
 }
 
@@ -25,19 +20,14 @@ export type SearchResult = SourcedDoc & {
   snippet?: string
 }
 
-export function resultContext(
-  hit: SourcedDoc & { routeLabel: string; sectionTitle: string },
-  hidden: string,
-  shield: boolean,
-) {
+export function resultContext(hit: SourcedDoc & { routeLabel: string; sectionTitle: string }) {
   const parts = [
     hit.routeLabel,
-    visibleText({ text: hit.date ?? hit.sectionTitle, spoiler: hit.dateSpoiler }, shield, hidden),
-    hit.parent && visibleText({ text: hit.parent, spoiler: hit.parentSpoiler }, shield, hidden),
-    ...(hit.ancestors?.map((node) => visibleText(node, shield, hidden)) ?? []),
+    hit.date ?? hit.sectionTitle,
+    hit.parent,
+    ...(hit.ancestors?.map((node) => node.text) ?? []),
   ]
-  const context = [...new Set(parts.filter(Boolean))].join(' · ')
-  return shield && hit.shieldOrdinal ? context + ' (' + hit.shieldOrdinal + ')' : context
+  return [...new Set(parts.filter(Boolean))].join(' · ')
 }
 
 const cjk = '[\\p{Script=Han}\\p{Script=Hiragana}ー]'
@@ -265,7 +255,7 @@ function preview(text: string, term: string): string {
 
 const compareId = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0)
 
-export function createSearcher(index: SearchIndex, spoilerShield = false): (query: string) => SearchResult[] {
+export function createSearcher(index: SearchIndex): (query: string) => SearchResult[] {
   const sections = new Map<string, PreparedSection>(
     Object.entries(index.sections).map(([id, section]) => [
       id,
@@ -279,11 +269,7 @@ export function createSearcher(index: SearchIndex, spoilerShield = false): (quer
     ]),
   )
   const field = (original: string, form = original): Field => ({ original, normalized: normalizeSearch(form) })
-  const docs = spoilerShield
-    ? index.publicDocs.map((entry) => (typeof entry === 'number' ? index.docs[entry] : entry))
-    : index.docs
-  const aggregates = spoilerShield ? index.publicAggregates : index.aggregates
-  const prepared = [...docs, ...aggregates].map((doc: SourcedDoc, order): PreparedDoc => {
+  const prepared = [...index.docs, ...index.aggregates].map((doc: SourcedDoc, order): PreparedDoc => {
     const primary = [field(doc.text)]
     const body: Field[] = []
     const catalog: Field[] = []

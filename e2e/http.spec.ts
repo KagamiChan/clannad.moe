@@ -257,7 +257,7 @@ test('robots and discovery documents advertise every localized page and export',
       pathname,
     ).toEqual(expectedAlternates(pathname.slice(3)))
   }
-  expect(llms.split('## ')[0]).toContain('unmasked spoilers')
+  expect(llms.split('## ')[0]).toContain('spoilers')
   expect(llms.split('## ')[0]).toContain('CC BY-NC-SA 4.0')
   expect(llms.split('## ')[0]).toMatch(
     /Separate access policy: .*Anthropic, PBC, Claude models, and Claude Code\..*workspace tools/,
@@ -421,8 +421,8 @@ async function checkChapterExport(request: APIRequestContext, prefix: (typeof pr
     }
   }
   if (sectionId === 'after-story' && prefix === 'en') {
-    expect(decodeHtml(reading)).not.toMatch(/Ushio/)
-    expect(reading).toMatch(/#after_story_1750">Spoiler hidden<\/a>/)
+    expect(decodeHtml(reading)).toMatch(/Ushio Ending/)
+    expect(reading).toMatch(/#after_story_1750">Ushio<\/a>/)
     expect(markdown).toMatch(/Ushio Ending/)
   }
   const section = sections.get(sectionId)!

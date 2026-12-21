@@ -15,7 +15,7 @@ test('a localized page only requests its own guide catalog', async ({ page }) =>
   expect(catalogs.map((request) => request.url())).toHaveLength(1)
   const body = await (await catalogs[0].response())!.text()
   const guide = loadGuide()
-  expect(body).toContain(guide.catalogs.en.hiddenAchievement.title)
+  expect(body).toContain(guide.catalogs.en.achievements.ACH_PROLOGUE.title)
   expect(body).not.toContain(guide.buildNodeIndex('en')[guide.saveEnding].endingMeta!.safeTag)
 })
 
@@ -492,19 +492,17 @@ for (const [lang, guideLabel, events] of [
             rect.top === document.querySelector('.site-header')!.getBoundingClientRect().bottom &&
             rect.bottom <= document.querySelector('.chapter')!.getBoundingClientRect().top &&
             (innerWidth < 960 || rect.bottom === 92) &&
-            ['button.search', '.spoiler-btn', '.save-hints-btn', '.guide-help-btn', '.companion-btn'].every(
-              (selector) => {
-                const box = bar.querySelector(selector)!.getBoundingClientRect()
-                const fits =
-                  box.width > 0 &&
-                  box.left >= right &&
-                  box.right <= innerWidth &&
-                  box.top >= rect.top &&
-                  box.bottom <= rect.bottom
-                right = box.right
-                return fits
-              },
-            )
+            ['button.search', '.save-hints-btn', '.guide-help-btn', '.companion-btn'].every((selector) => {
+              const box = bar.querySelector(selector)!.getBoundingClientRect()
+              const fits =
+                box.width > 0 &&
+                box.left >= right &&
+                box.right <= innerWidth &&
+                box.top >= rect.top &&
+                box.bottom <= rect.bottom
+              right = box.right
+              return fits
+            })
           )
         }),
         lang + ' toolbar at ' + width,
@@ -512,7 +510,7 @@ for (const [lang, guideLabel, events] of [
     }
     const reading = guide.reading
     await reading.locator('summary').click()
-    await expect(reading.locator('section > p a small')).toBeVisible()
+    await expect(reading.locator('section > p a[href*="/guide-markdown/"]')).toBeVisible()
     await reading.locator('header button').click()
     await page.evaluate(() =>
       localStorage.setItem('clannad:progress', JSON.stringify(['sunohara_0130', 'fuuko_0850', '64HIT', 'nagisa_1330'])),

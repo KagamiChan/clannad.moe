@@ -3,13 +3,13 @@ import { Button } from '@/components/ui/button'
 import { useEffect, useState } from 'react'
 import { Link } from '@tanstack/react-router'
 import { useAtom, useSetAtom } from 'jotai'
-import { ArrowLeft, Shield, Target, X } from 'lucide-react'
+import { ArrowLeft, Target, X } from 'lucide-react'
 import { ChapterReading } from './chapter-reading'
 import type { ChapterContent } from './chapter-types'
 import { sectionTitle, m, type Lang } from './i18n'
 import { RouteIcon } from './icons'
 import { sectionExists, sectionLink } from './manifest'
-import { guidePanelAtom, plannerOverlayAtom, spoilerShieldAtom, type Panel } from './state'
+import { guidePanelAtom, plannerOverlayAtom, type Panel } from './state'
 
 const LAST_PUBLIC_KEY = 'clannad:lastPublicSection'
 
@@ -38,7 +38,6 @@ export function ChapterHeader({
 }) {
   const locale = { locale: lang }
   const [panel, setPanel] = useAtom(guidePanelAtom)
-  const [spoilerShield, setSpoilerShield] = useAtom(spoilerShieldAtom)
   const setOverlay = useSetAtom(plannerOverlayAtom)
   const [lastPublicSection, setLastPublicSection] = useState('')
 
@@ -95,7 +94,6 @@ export function ChapterHeader({
               lang={lang}
               sectionId={sectionId}
               chapter={chapter}
-              spoilerShield={spoilerShield}
               open={panel === 'reading'}
               onJump={jumpToNode}
               onToggle={(open) => {
@@ -133,23 +131,6 @@ export function ChapterHeader({
           </div>
         )}
       </div>
-      {sectionId === 'after-story' && spoilerShield && (
-        <div
-          className="spoiler-banner flex items-start gap-2 border-b border-[var(--accent-sky-border)] bg-[var(--accent-sky-soft)] px-6 py-1.5 text-xs text-[var(--ink-secondary)] guide-mobile:px-3.5"
-          role="region"
-          aria-label={m.ui_spoiler_shield({}, locale)}
-        >
-          <span className="flex flex-1 flex-wrap items-center justify-between gap-1.5">
-            <span className="inline-flex items-center gap-1.5">
-              <Shield size={13} className="shrink-0 text-[var(--accent-sky)]" aria-hidden="true" />
-              <span>{m.ui_spoiler_banner_after({}, locale)}</span>
-            </span>
-            <Button size="xs" className="text-[var(--accent-sky-deep)]" onClick={() => setSpoilerShield(false)}>
-              {m.ui_spoiler_turn_off({}, locale)}
-            </Button>
-          </span>
-        </div>
-      )}
     </div>
   )
 }

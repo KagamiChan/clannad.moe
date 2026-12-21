@@ -92,10 +92,6 @@
       "description": "春原エンド"
     }
   },
-  "hiddenAchievement": {
-    "title": "隠し実績",
-    "description": "未解除の隠し実績。解除するかネタバレ防止をオフにすると表示されます。"
-  },
   "eventAliases": {
     "apr20_0810": "猫探し",
     "tomoyo_0870": "猫探し",
@@ -103,14 +99,14 @@
   },
   "introCard": {
     "title": "CLANNAD 攻略ガイド",
-    "subtitle": "ネタバレ防止の全ルート分岐図とセーブ確認"
+    "subtitle": "全ルート分岐図とセーブ確認"
   },
   "editorial": {
     "home": {
       "title": "CLANNAD.MOE",
       "cardTitle": "CLANNAD",
-      "cardSubtitle": "ネタバレ防止の全ルート攻略と作品資料",
-      "description": "『CLANNAD』を自分のペースで遊ぶための攻略・資料サイト。ネタバレ防止付きの全ルート分岐図やPCセーブ確認、現行版の購入比較、発売年表をまとめています。"
+      "cardSubtitle": "全ルート攻略と作品資料",
+      "description": "『CLANNAD』を自分のペースで遊ぶための攻略・資料サイト。全ルート分岐図やPCセーブ確認、現行版の購入比較、発売年表をまとめています。"
     },
     "timeline": {
       "title": "発売年表",
@@ -143,7 +139,7 @@
     "about": "サイトとクレジット"
   },
   "markdown": {
-    "warning": "ネタバレ注意：この章の全文ではネタバレを隠していません。",
+    "warning": "ネタバレ注意：この章の全文にはネタバレが含まれます。",
     "upstream": "直前の分岐"
   }
 }

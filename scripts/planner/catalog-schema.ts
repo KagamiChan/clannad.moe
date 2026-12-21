@@ -7,7 +7,6 @@ const pages = z.enum(['home', 'timeline', 'staff', 'buy', 'about'])
 
 export const catalogSchema = z.strictObject({
   achievements: z.record(label, achievement.extend({ safeAliases: aliases.optional() })),
-  hiddenAchievement: achievement,
   eventAliases: z.record(label, label),
   introCard: z.strictObject({ title: label, subtitle: label }),
   editorial: z.record(

@@ -92,10 +92,6 @@
       "description": "Complete Sunohara's ending"
     }
   },
-  "hiddenAchievement": {
-    "title": "Hidden Achievement",
-    "description": "Locked hidden achievement. Unlock it or turn off Spoiler Shield to reveal."
-  },
   "eventAliases": {
     "apr20_0810": "find the cat",
     "tomoyo_0870": "find the cat",
@@ -103,14 +99,14 @@
   },
   "introCard": {
     "title": "CLANNAD Guide",
-    "subtitle": "Spoiler Shield chart, planner & save check"
+    "subtitle": "Route chart, planner & save check"
   },
   "editorial": {
     "home": {
       "title": "CLANNAD.MOE",
       "cardTitle": "CLANNAD",
-      "cardSubtitle": "Spoiler Shield walkthrough & archive",
-      "description": "Play CLANNAD at your own pace with a Spoiler Shield walkthrough, local PC save checker, buying guide, release timeline, and credits."
+      "cardSubtitle": "Walkthrough & archive",
+      "description": "Play CLANNAD at your own pace with a walkthrough, local PC save checker, buying guide, release timeline, and credits."
     },
     "timeline": {
       "title": "Release timeline",
@@ -144,7 +140,7 @@
     "about": "About and credits"
   },
   "markdown": {
-    "warning": "Spoiler warning: This full chapter contains unmasked spoilers.",
+    "warning": "Spoiler warning: This full chapter contains spoilers.",
     "upstream": "Previous paths"
   }
 }

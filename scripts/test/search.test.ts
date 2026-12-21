@@ -1,8 +1,6 @@
 import { loadGuide, readGuideJson } from '../planner/guide-loader.ts'
 import { presentChapter } from '../../packages/web/src/presentation.ts'
-import { visibleBadge } from '../../packages/web/src/visibility.ts'
 import { routeTextResolver, liveChoiceNodes, localizeSection } from '../../packages/web/src/localize-guide.ts'
-import type { NeutralSection } from '@clannad/core/types'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import { test } from 'vitest'
@@ -125,7 +123,7 @@ test('search preserves chapter ownership and localized and Chinese option labels
   const zh = buildNodeIndex('zh')
   for (const lang of searchLocales) {
     const index = searchIndexes[lang]
-    assert.equal(index.schemaVersion, 5)
+    assert.equal(index.schemaVersion, 6)
     assert.equal(index.lang, lang)
     const docs = new Map(index.docs.map((doc) => [doc.nodeId, doc]))
     assert.equal(docs.size, index.docs.length)
@@ -243,34 +241,16 @@ test('Spotlight sorts and filters before capping and groups without losing relev
   )
 })
 
-const hiddenTitle = { zh: '剧透已隐藏', en: 'Spoiler hidden', ja: 'ネタバレ非表示' }
-
 test('Spotlight distinguishes repeated cards within every section in all locales', () => {
   for (const lang of searchLocales) {
-    const hidden = hiddenTitle[lang]
-    const { docs, sections, publicDocs } = searchIndexes[lang]
+    const { docs, sections } = searchIndexes[lang]
     const seen = new Set<string>()
     for (const [order, doc] of docs.entries()) {
       const { routeId, route, title } = sections[doc.sectionId]
       const hit = { ...doc, order, score: 0, rank: 0, routeId, routeLabel: route, sectionTitle: title }
-      for (const shield of [false, true]) {
-        const key = JSON.stringify([shield, doc.sectionId, doc.kind, doc.text, resultContext(hit, hidden, shield)])
-        assert.ok(!seen.has(key), lang + '/' + doc.nodeId + ' repeats ' + key)
-        seen.add(key)
-      }
-    }
-    const projected = new Set<string>()
-    for (const entry of publicDocs) {
-      const doc = typeof entry === 'number' ? docs[entry] : entry
-      const { route, title } = sections[doc.sectionId]
-      const key = JSON.stringify([
-        doc.sectionId,
-        doc.kind,
-        doc.text,
-        resultContext({ ...doc, routeLabel: route, sectionTitle: title }, hidden, true),
-      ])
-      assert.ok(!projected.has(key), lang + '/' + doc.nodeId + ' repeats ' + key)
-      projected.add(key)
+      const key = JSON.stringify([doc.sectionId, doc.kind, doc.text, resultContext(hit)])
+      assert.ok(!seen.has(key), lang + '/' + doc.nodeId + ' repeats ' + key)
+      seen.add(key)
     }
     for (const ids of [
       ['apr26_0140', 'apr26_0220'],
@@ -281,73 +261,14 @@ test('Spotlight distinguishes repeated cards within every section in all locales
       assert.equal(hits.length, 2)
       for (const hit of hits) {
         assert.ok(hit.parent && hit.parentNodeId)
-        assert.ok(resultContext(hit, hidden, true).includes(hit.parent))
+        assert.ok(resultContext(hit).includes(hit.parent))
       }
-      assert.equal(new Set(hits.map((hit) => resultContext(hit, hidden, true))).size, 2)
+      assert.equal(new Set(hits.map((hit) => resultContext(hit))).size, 2)
     }
   }
 })
 
-test('shielded search matches only visible titles, badges, context and comment references', () => {
-  for (const lang of searchLocales) {
-    const index = searchIndexes[lang]
-    const entries = guide.buildNodeIndex(lang)
-    const masked = createSearcher(index, true)
-    const raw = searchers[lang]
-    const label = (id: string) => index.docs.find((doc) => doc.nodeId === id)!.text
-    const hidden = hiddenTitle[lang]
-    const protectedIds = Object.keys(entries).filter((id) => entries[id].spoiler)
-    assert.equal(protectedIds.length, 14)
-    for (const id of ['after_story_1650', 'after_story_1740', 'after_story_1770']) assert.ok(protectedIds.includes(id))
-    const hits = masked(hidden)
-    for (const id of protectedIds) {
-      const title = label(id)
-      const hit = hits.find((hit) => hit.nodeId === id)
-      assert.equal(hit?.text, hidden, id)
-      assert.ok(hit?.spoiler)
-      assert.ok(!masked(title).some((hit) => hit.nodeId === id), title)
-      assert.equal(raw(title)[0]?.nodeId, id, title)
-    }
-    for (const term of ['汐', 'Ushio', '直幸', 'Naoyuki', '诞生篇', 'Birth arc', '誕生編'])
-      assert.deepEqual(masked(term), [], term)
-    for (const term of [label('after_story_1750'), label('after_story_1610'), lang === 'en' ? 'Naoyuki' : '直幸'])
-      assert.ok(raw(term).length)
-    const tag = entries.after_story_1860.endingMeta!.safeTag
-    assert.equal(masked(tag).find((hit) => hit.nodeId === 'after_story_1860')?.text, hidden)
-    const ending = hidden
-    for (const id of ['after_story_0640', 'apr20_0120']) {
-      const hit = masked(ending).find((hit) => hit.nodeId === id)!
-      assert.ok(hit.snippet?.includes(ending))
-      assert.ok(!searchableCopy(hit).includes(label('after_story_1860')))
-    }
-    for (const id of ['nagisa_1330', 'nagisa_1360']) {
-      const caution = (doc: SearchDoc) => doc.fields!.find((field) => field.kind === 'caution')!.text
-      for (const orb of ['after_story_1830', 'after_story_1840']) {
-        const safe = hidden
-        const hit = masked(safe).find((hit) => hit.nodeId === id)!
-        assert.ok(caution(hit).includes(safe))
-        assert.doesNotMatch(searchableCopy(hit), /wedding|婚礼|結婚式/)
-        assert.ok(!searchableCopy(hit).includes(label(orb)))
-        assert.ok(!masked(label(orb)).some((hit) => hit.nodeId === id))
-        assert.ok(caution(raw(label(orb)).find((hit) => hit.nodeId === id)!).includes(label(orb)))
-      }
-    }
-  }
-})
-
-test('Spotlight masks protected parent titles in repeated branch contexts', () => {
-  for (const lang of searchLocales) {
-    const hidden = hiddenTitle[lang]
-    const query = searchIndexes[lang].docs.find((doc) => doc.nodeId === 'after_story_1812')!.text
-    const hit = searchers[lang](query).find((hit) => hit.nodeId === 'after_story_1812')!
-    assert.ok(hit.parent && hit.parentNodeId && hit.parentSpoiler)
-    assert.ok(resultContext(hit, hidden, false).includes(hit.parent))
-    assert.ok(!resultContext(hit, hidden, true).includes(hit.parent))
-    assert.ok(resultContext(hit, hidden, true).includes(hidden))
-  }
-})
-
-test('generated search preserves public card labels and is byte-for-byte deterministic', () => {
+test('generated search preserves card labels and is byte-for-byte deterministic', () => {
   const generatedAgain = generateSearchIndexes()
   for (const lang of searchLocales) {
     const prior = Object.fromEntries(
@@ -465,14 +386,6 @@ test('released indexes rank route spellings and the Master achievement in every 
     assert.equal(find('光玉').find((hit) => hit.nodeId === 'after_story_1812')?.sourceNodeId, 'after_story_1830')
     const badge = find(lang === 'en' ? 'Ushio' : '汐').find((hit) => hit.nodeId === 'after_story_0800')
     assert.equal(badge?.sourceBadgeKey, 'ushio')
-    const entry = guide.buildNodeIndex('en')[badge!.nodeId]
-    const label = { label: 'Ushio', spoiler: entry.spoilerBadges?.includes(badge!.sourceBadgeKey!) }
-    assert.equal(visibleBadge(label, true, hiddenTitle.en), hiddenTitle.en)
-    assert.equal(visibleBadge(label, false, hiddenTitle.en), 'Ushio')
-    assert.equal(
-      visibleBadge({ label: 'Nagisa', spoiler: entry.spoilerBadges?.includes('nagisa') }, true, hiddenTitle.en),
-      'Nagisa',
-    )
     assert.ok(find('AFTERSTORY').some((hit) => hit.parent && hit.parentNodeId))
     assert.ok(find('4/20').some((hit) => hit.date && hit.dateNodeId))
   }
@@ -482,7 +395,6 @@ test('all Steam titles, minigame aliases and ending fields reach their declared 
   for (const lang of searchLocales) {
     const catalog = guide.catalogs[lang]
     const raw = searchers[lang]
-    const safe = createSearcher(searchIndexes[lang], true)
     const minigame = { zh: '小游戏', en: 'minigame', ja: 'ミニゲーム' }[lang]
     assert.equal(guide.achievements.length, 22)
     assert.equal(searchIndexes[lang].aggregates.length, 3)
@@ -495,137 +407,20 @@ test('all Steam titles, minigame aliases and ending fields reach their declared 
           : hit.kind === 'achievement' && hit.achievementId === item.id && !hit.nodeId && !hit.sectionId
       for (const query of [title, description]) {
         assert.ok(raw(query).some(owns), lang + ' ' + query)
-        // Some public scenes share a title with a hidden achievement.
-        // Only the independently public fields may remain in those results.
-        const hits = safe(query)
-        if (item.hidden)
-          assert.ok(
-            !hits.some((hit) => hit.achievementId === item.id || hit.fields?.some((field) => field.source === item.id)),
-            query,
-          )
-        else assert.ok(hits.some(owns), query)
       }
     }
-    for (const search of [raw, safe]) assert.equal(search(minigame)[0]?.nodeId, 'gunfight_0760')
+    assert.equal(raw(minigame)[0]?.nodeId, 'gunfight_0760')
     const endings = Object.entries(guide.buildNodeIndex(lang)).filter(([, entry]) => entry.endingMeta)
     assert.equal(endings.length, 51)
     for (const [id, entry] of endings) {
-      const { safeTag, guideNote, spoilerNote } = entry.endingMeta!
-      assert.equal(Boolean(spoilerNote), entry.sectionId === 'after-story', id)
-      for (const text of [safeTag, guideNote, spoilerNote]) {
-        if (!text) continue
+      const { safeTag, guideNote } = entry.endingMeta!
+      for (const text of [safeTag, guideNote]) {
         assert.ok(
           raw(text).some((hit) => hit.nodeId === id),
           lang + '/' + id + ' ' + text,
         )
-        if (text !== spoilerNote)
-          assert.ok(
-            safe(text).some((hit) => hit.nodeId === id),
-            text,
-          )
       }
     }
     console.info(lang + ': 22 achievements, ' + endings.length + ' ending owners')
-  }
-})
-
-test('shared badge names remain searchable only at public occurrences under the shield', () => {
-  const sentinel = 'SharedBadgeSentinel'
-  const changed = loadGuide((file) => {
-    const data = readGuideJson(file)
-    if (file.endsWith('/core.json')) {
-      const { values } = data as { values: Record<string, string> }
-      values['badge.fuko.label'] = sentinel
-    }
-    return data
-  })
-  const indexes = generateSearchIndexes(changed)
-  for (const lang of searchLocales) {
-    const entries = Object.values(changed.buildNodeIndex(lang))
-    assert.equal(entries.flatMap((entry) => entry.spoilerBadges ?? []).length, 22)
-    const index = indexes[lang]
-    const raw = createSearcher(index, false)(sentinel)
-    const safe = createSearcher(index, true)(sentinel)
-    assert.ok(raw.some((hit) => hit.sectionId === 'after-story'))
-    assert.ok(safe.length)
-    assert.ok(safe.every((hit) => hit.sectionId !== 'after-story'))
-  }
-})
-
-test('regenerating with every protected field changed preserves complete shielded results', () => {
-  const sentinels = new Set<string>()
-  function sentinel() {
-    const value = 'ProtectedSentinel' + sentinels.size
-    sentinels.add(value)
-    return value
-  }
-  const protectedBadges: string[] = []
-  const changed = loadGuide((file) => {
-    const data = readGuideJson(file)
-    // Give protected occurrences their own test labels so a shared public badge stays unchanged.
-    if (file.startsWith('sections/')) {
-      for (const node of (data as NeutralSection).nodes) {
-        for (const badge of node.routeBadges) {
-          if (!badge.spoiler) continue
-          badge.key = 'protected' + protectedBadges.length
-          protectedBadges.push('badge.' + badge.key + '.label')
-        }
-      }
-    }
-    if (file.endsWith('/core.json')) {
-      const { values } = data as { values: Record<string, string> }
-      for (const key of protectedBadges) values[key] = sentinel()
-    }
-    if (file.endsWith('/catalog.json')) {
-      const catalog = data as typeof guide.catalogs.en
-      for (const item of guide.achievements) {
-        if (item.hidden) Object.assign(catalog.achievements[item.id], { title: sentinel(), description: sentinel() })
-      }
-    }
-    if (file.includes('/sections/')) {
-      const { values } = data as { values: Record<string, string> }
-      for (const { node } of guide.nodeIndex.values()) {
-        if (node.spoiler && Object.hasOwn(values, node.textId)) values[node.textId] = sentinel()
-        const meta = node.endingMeta
-        if (meta && 'spoilerNoteId' in meta && Object.hasOwn(values, meta.spoilerNoteId))
-          values[meta.spoilerNoteId] = sentinel()
-      }
-    }
-    return data
-  })
-  assert.equal(protectedBadges.length, 22)
-  assert.equal(sentinels.size, 3 * (4 + 40 + 14 + 22))
-  const regenerated = generateSearchIndexes(changed)
-  for (const lang of searchLocales) {
-    const materialize = (index: (typeof searchIndexes)[typeof lang]) =>
-      index.publicDocs.map((doc) => (typeof doc === 'number' ? index.docs[doc] : doc))
-    assert.deepEqual(materialize(regenerated[lang]), materialize(searchIndexes[lang]))
-    assert.deepEqual(regenerated[lang].publicAggregates, searchIndexes[lang].publicAggregates)
-    const before = createSearcher(searchIndexes[lang], true)
-    const after = createSearcher(regenerated[lang], true)
-    assert.equal(JSON.stringify(regenerated[lang].publicDocs), JSON.stringify(searchIndexes[lang].publicDocs))
-    assert.equal(
-      JSON.stringify(regenerated[lang].publicAggregates),
-      JSON.stringify(searchIndexes[lang].publicAggregates),
-    )
-    const { achievements, eventAliases } = guide.catalogs[lang]
-    const queries = new Set([
-      '4/20',
-      'Fuko',
-      '光',
-      'Tomoyo route',
-      'endign',
-      'ProtectedSentinel',
-      ...sentinels,
-      ...Object.values(eventAliases),
-      ...Object.values(achievements).flatMap((a) => [a.title, a.description, ...(a.safeAliases ?? [])]),
-    ])
-    for (const entry of Object.values(guide.buildNodeIndex(lang))) {
-      for (const value of Object.values(entry.endingMeta ?? {})) queries.add(value)
-      if (entry.spoiler) queries.add(entry.text)
-    }
-    queries.add(hiddenTitle[lang])
-    for (const query of queries) assert.deepEqual(after(query), before(query), lang + ' ' + query)
-    console.info(lang + ': ' + queries.size + ' identical ranked result sets including scores and previews')
   }
 })

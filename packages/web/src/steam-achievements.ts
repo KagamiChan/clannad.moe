@@ -1,6 +1,5 @@
 import { achievementKey } from '@clannad/core/progress-keys'
 import { catalogFor } from './catalog.ts'
-import { achievementVisibility, permitted } from './visibility.ts'
 import catalog from '../../../data/steam-achievements.json' with { type: 'json' }
 import type { Lang } from '@clannad/core/language'
 import { countOrbs, endingFlags, eventKeys, FUKO_ENDINGS, orbKeys, plannerClearKey } from '@clannad/core/save'
@@ -21,7 +20,6 @@ export type SteamAchievement = {
 
 // The repository validator checks the JSON and its planner references.
 export const STEAM_ACHIEVEMENTS = catalog as readonly SteamAchievement[]
-const hidden = STEAM_ACHIEVEMENTS.filter((a) => a.hidden)
 export const getSteamAchievement = (id: string) => STEAM_ACHIEVEMENTS.find((a) => a.id === id)
 export const isSteamAchievementId = (v: unknown): v is SteamAchievementId =>
   typeof v === 'string' && Boolean(getSteamAchievement(v))
@@ -63,22 +61,11 @@ export function unlockedAchievementCount(progress: readonly string[]) {
   return STEAM_ACHIEVEMENTS.filter((a) => isAchievementUnlocked(a, progress)).length
 }
 
-export function presentAchievement(a: SteamAchievement, lang: Lang, shield: boolean, progress: readonly string[]) {
+export function presentAchievement(a: SteamAchievement, lang: Lang, progress: readonly string[]) {
   const unlocked = isAchievementUnlocked(a, progress)
-  const masked = !permitted(achievementVisibility(a.hidden), shield, unlocked ? 'unlockedAchievement' : 'display')
-  if (!masked)
-    return {
-      masked,
-      unlocked,
-      title: steamAchievementTitle(a, lang),
-      description: steamAchievementDescription(a, lang),
-    }
-  const index = hidden.findIndex((item) => item.id === a.id) + 1
-  const { title, description } = catalogFor(lang).hiddenAchievement
   return {
-    masked,
     unlocked,
-    title: title + ' #' + index,
-    description,
+    title: steamAchievementTitle(a, lang),
+    description: steamAchievementDescription(a, lang),
   }
 }

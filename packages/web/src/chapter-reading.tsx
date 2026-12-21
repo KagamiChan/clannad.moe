@@ -1,5 +1,5 @@
 import { Button, buttonVariants } from '@/components/ui/button'
-import { Badge, badgeVariants } from '@/components/ui/badge'
+import { Badge } from '@/components/ui/badge'
 import { Separator } from '@/components/ui/separator'
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { Skeleton } from '@/components/ui/skeleton'
@@ -11,7 +11,6 @@ import { m, type Lang } from './i18n'
 import { Link, useHydrated, useLocation } from '@tanstack/react-router'
 import { sectionLink } from './manifest'
 import { localizedPath, markdownPath } from './public-pages'
-import { permitted, visibleText } from './visibility'
 
 type RenderPart = (part: ChapterPart, index: number) => React.ReactNode
 
@@ -45,7 +44,6 @@ export function ChapterReading({
   chapter: initial,
   lang,
   sectionId,
-  spoilerShield,
   open,
   onToggle,
   onJump,
@@ -53,7 +51,6 @@ export function ChapterReading({
   chapter: ChapterContent | null
   lang: Lang
   sectionId: string
-  spoilerShield: boolean
   open: boolean
   onToggle: (open: boolean) => void
   onJump: (section: string, nodeId: string) => void
@@ -102,11 +99,10 @@ export function ChapterReading({
     }
   }, [initial, lang, load, sectionId])
 
-  const hidden = m.ui_spoiler_hidden({}, { locale: lang })
   const renderPart: RenderPart = (part, index) => {
     const { target } = part
     const nodeId = target?.nodeId
-    const label = visibleText(part, spoilerShield, hidden)
+    const label = part.text
     if (!target) return label
     const section = target.sectionId
 
@@ -205,12 +201,6 @@ export function ChapterReading({
           <p className="mt-3 text-sm">
             <a href={localizedPath(lang, markdownPath(sectionId))} className="underline">
               {m.ui_chapter_markdown({}, { locale: lang })}
-              {spoilerShield && (
-                <small className={badgeVariants({ variant: 'gold', className: 'ml-1 whitespace-normal' })}>
-                  {' '}
-                  {m.ui_markdown_spoilers({}, { locale: lang })}
-                </small>
-              )}
             </a>
           </p>
           {/* Keep the text searchable while the chart owns fragment navigation. */}
@@ -226,20 +216,16 @@ export function ChapterReading({
                 <p className="mb-1">
                   <Badge variant="sky">{node.kind}</Badge>
                 </p>
-                <h2 className="inline font-semibold text-[var(--accent-sky-deep)]">
-                  {visibleText({ text: node.title, spoiler: node.spoiler }, spoilerShield, hidden)}
-                </h2>{' '}
+                <h2 className="inline font-semibold text-[var(--accent-sky-deep)]">{node.title}</h2>{' '}
                 <a data-chart href={'#' + node.id} className="text-xs font-normal underline">
                   {m.ui_view_card({}, { locale: lang })}
                 </a>
                 {node.noteHeading && <h3 className="mt-2 font-semibold">{node.noteHeading}</h3>}
-                {node.notes
-                  .filter((note) => permitted(note.visibility, spoilerShield, 'display'))
-                  .map((note) => (
-                    <p key={note.id} className="my-2">
-                      {note.text}
-                    </p>
-                  ))}
+                {node.notes.map((note) => (
+                  <p key={note.id} className="my-2">
+                    {note.text}
+                  </p>
+                ))}
                 {node.groups.map((group, index) => (
                   <Group key={index} group={group} renderPart={renderPart} />
                 ))}

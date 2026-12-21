@@ -2,7 +2,7 @@
 
 ## 1. Purpose and scope
 
-Use these terms in `data/locales/{zh,en,ja}/`, `packages/web/messages/{zh-CN,en,ja}.json` and `packages/web/src/content/*.mdx`. Localized `endingMeta` tags and notes live in `data/locales/{zh,en,ja}/sections/*.json`. Nodes and route badges marked `spoiler: true` share the localized `ui_spoiler_hidden` message. Steam menus and verbatim Steam achievement titles and descriptions are exempt from the glossary rules. The columns give Simplified Chinese, English and Japanese in that order.
+Use these terms in `data/locales/{zh,en,ja}/`, `packages/web/messages/{zh-CN,en,ja}.json` and `packages/web/src/content/*.mdx`. Localized `endingMeta` tags and notes live in `data/locales/{zh,en,ja}/sections/*.json`. Steam menus and verbatim Steam achievement titles and descriptions are exempt from the glossary rules. The columns give Simplified Chinese, English and Japanese in that order.
 
 When quoting a Steam choice or its single-line prompt, preserve the exact wording in `data/locales/*/menus.json`. Reviewed outcome phrases in `formal/Clannad/Locale.lean` also take precedence over editorial conventions. Keep published titles in their official case, including the TV anime *CLANNAD ~After Story~*.
 
@@ -29,7 +29,7 @@ A route spans a storyline. A branch splits the flow at a particular choice or au
 | 选择分支 / 选项 | choice / choice menu | 選択肢 / 分岐 |
 | 条件分支 / 条件判断 | condition / conditional branch | 条件分岐 |
 
-Use the short Chinese form on cards and the longer form where it helps in prose. Reserve `分支`, `branch` and `分岐` for local forks, including short distinctions within an ending’s spoiler-safe tag. Avoid `渚分支`, `普通分支`, `公共分支`, `线路`, `正在走`, `Nagisa branch`, `common branch`, `渚の分岐`, `共通の分岐` and `通常の分岐` as route names.
+Use the short Chinese form on cards and the longer form where it helps in prose. Reserve `分支`, `branch` and `分岐` for local forks, including short distinctions within an ending’s short tag. Avoid `渚分支`, `普通分支`, `公共分支`, `线路`, `正在走`, `Nagisa branch`, `common branch`, `渚の分岐`, `共通の分岐` and `通常の分岐` as route names.
 
 A minus badge marks loss of the route target defined in `Verify/BadgeClaims.lean`. Losing access to Kappei’s Good Ending still allows entry into his chapter. At the housing choice, finding him a place to stay leads to Common Bad Ending 1. Declining to help leads to Common Bad Ending 2.
 
@@ -145,7 +145,6 @@ Use verb-first Chinese for route state and transitions. Avoid `是否`, `正在�
 | Common Route | 继续公共路线 | Continue on the Common Route | 共通ルートを続行 |
 | Aside prefix | {路线}：… | {Route} — … | {ルート}：… |
 | Uncollected | 尚未获得{角色}的光玉 | {Character}’s Light Orb not yet collected | {キャラ}の光の玉が未取得か |
-| Hidden title or badge | 剧透已隐藏 | Spoiler hidden | ネタバレ非表示 |
 | Prior clear | 完成过{路线} | Cleared {Route} | {ルート}をクリア済みか |
 | First clear | 首次通关春原兄妹线 | First clear of the Sunohara siblings’ route | 春原兄妹ルート初回クリアか |
 | Past fact | 4月20日，找到了美佐枝的猫 | April 20: found Misae’s cat | 4月20日に美佐枝の猫を見つけたか |
@@ -157,7 +156,6 @@ Use verb-first Chinese for route state and transitions. Avoid `是否`, `正在�
 | --- | --- | --- |
 | 攻略手册 | Guide | 攻略ガイド |
 | 我的攻略 | My Guide | 攻略ナビ |
-| 防剧透 | Spoiler Shield | ネタバレ防止 |
 | 未触发 | Not triggered | 未発生 |
 | 来源 | Source | 参照元 |
 | 选项路径 | Choice path | 選択の流れ |
@@ -168,9 +166,9 @@ Use verb-first Chinese for route state and transitions. Avoid `是否`, `正在�
 
 ## 9. Automated enforcement
 
-`pnpm test` runs the glossary checks in `scripts/test/content.test.ts`. They scan locale values, UI messages, localized MDX, ending tags and notes, and the shared spoiler placeholder. The scan excludes Steam menus and verbatim Steam achievement titles and descriptions. It still checks the generic labels shown for hidden achievements. `formal/Clannad/Locale.lean` checks menu outcomes against seven reviewed variants. A separate search regression compares the generated card labels with each node index.
+`pnpm test` runs the glossary checks in `scripts/test/content.test.ts`. They scan locale values, UI messages, localized MDX, ending tags and notes. The scan excludes Steam menus and verbatim Steam achievement titles and descriptions. `formal/Clannad/Locale.lean` checks menu outcomes against seven reviewed variants. A separate search regression compares the generated card labels with each node index.
 
 - Chinese checks reject `正在走`, route names followed by `分支` (ordinary, common, 渚, 风子, 胜平, 智代, 美佐枝, 有纪宁, 琴美, 春原, 幸村, 杏 or 椋), `线路`, `光玉获得`, the orb variants above, quoted `光`, `春园`, `学院篇`, `草野球`, `后日谈` and uppercase ending classes. Conditions also reject `是否`, `线进入` and `线完全进入` at the end of a label.
-- English checks reject the three misspellings, character or common branches (including possessives) as route names, with dated local character branches allowed in spoiler-safe tags, short ending classes, `Kotomi's Affection`, `sandlot baseball`, `orb of light` and incorrectly capitalized Light Orbs. Route possessives and condition titles reject straight apostrophes.
+- English checks reject the three misspellings, character or common branches (including possessives) as route names, with dated local character branches allowed in short tags, short ending classes, `Kotomi's Affection`, `sandlot baseball`, `orb of light` and incorrectly capitalized Light Orbs. Route possessives and condition titles reject straight apostrophes.
 - Japanese checks reject `琴美`, `「光」`, `光玉`, `渚の分岐`, `共通の分岐`, `通常の分岐`, `Ending`, `ガンゲーム`, `後日談`, `略去` and `アフターストーリー`.
 - All three reject mixed-case `After Story` outside the published title and TBS credit, standalone uppercase `TRUE` and `GOOD` in prose and trailing question marks on conditions. Negative fixtures exercise the prohibited forms.

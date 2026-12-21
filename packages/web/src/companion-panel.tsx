@@ -35,7 +35,6 @@ import {
 import { Button } from '@/components/ui/button'
 import { NativeSelect } from '@/components/ui/native-select'
 import { cn } from '@/lib/utils'
-import { endingNote } from './visibility'
 import { coreValue, m, routeLabel, type Lang } from './i18n'
 import { LightOrbMark } from './brand'
 import { EventIcon, RouteIcon } from './icons'
@@ -430,19 +429,16 @@ function AchievementList({
   incomplete?: boolean
   remaining?: boolean
 }) {
-  const { progress, lang, spoilerShield, displayTitle, choose } = model
+  const { progress, lang, displayTitle, choose } = model
   const locale = { locale: lang }
-  const items = STEAM_ACHIEVEMENTS.map((item) => ({ item, ...presentAchievement(item, lang, spoilerShield, progress) }))
-  const maskedCount = items.filter((a) => a.masked).length
+  const items = STEAM_ACHIEVEMENTS.map((item) => ({ item, ...presentAchievement(item, lang, progress) }))
   const needle = query.trim().toLocaleLowerCase(lang)
-  const visible = items.filter(({ item, masked, unlocked, title, description }) => {
+  const visible = items.filter(({ item, unlocked, title, description }) => {
     if (remaining && item.kind === 'all-achievements') return false
     if ((remaining || incomplete) && unlocked) return false
     const labels = [title, description]
-    if (!masked) {
-      labels.push(item.id)
-      if (item.kind === 'target') labels.push(displayTitle(item.targetId), routeLabel(lang, routeOf(item.targetId)))
-    }
+    labels.push(item.id)
+    if (item.kind === 'target') labels.push(displayTitle(item.targetId), routeLabel(lang, routeOf(item.targetId)))
     return labels.some((label) => label.toLocaleLowerCase(lang).includes(needle))
   })
   return (
@@ -454,15 +450,11 @@ function AchievementList({
             max={items.length}
             label={m.ui_steam({}, locale)}
           />
-          {maskedCount > 0 && (
-            <div className="text-xs text-[var(--ink-muted)]">{m.ui_steam_mask({ count: maskedCount }, locale)}</div>
-          )}
           {!visible.length && <p role="status">{m.ui_plan_no_results({}, locale)}</p>}
         </>
       )}
-      {visible.map(({ item, masked, unlocked, title, description }) => {
-        const Icon = masked ? LockKeyhole : Trophy
-        const meter = !masked && achievementProgress(item, model)
+      {visible.map(({ item, unlocked, title, description }) => {
+        const meter = achievementProgress(item, model)
         return (
           <button
             type="button"
@@ -471,11 +463,7 @@ function AchievementList({
             data-pick-target={item.id}
             onClick={() => choose(item.id, 'achievement')}
           >
-            <Icon
-              size={16}
-              aria-hidden="true"
-              className={cn('shrink-0', masked ? 'text-muted-foreground' : 'text-[#946617]')}
-            />
+            <Trophy size={16} aria-hidden="true" className="shrink-0 text-[#946617]" />
             <span className="min-w-0 flex-1 [overflow-wrap:anywhere]">
               <strong className="block text-sm">{title}</strong>
               <span className="block text-xs text-[var(--ink-muted)]">{description}</span>
@@ -495,13 +483,11 @@ function AchievementList({
 }
 
 function AchievementSummary({ model, item }: AchievementProps) {
-  const { lang, progress, spoilerShield, displayTitle, choose, onToggle } = model
+  const { lang, progress, displayTitle, choose, onToggle } = model
   const locale = { locale: lang }
-  const { masked, unlocked, title, description } = presentAchievement(item, lang, spoilerShield, progress)
-  const Icon = masked ? LockKeyhole : Trophy
+  const { unlocked, title, description } = presentAchievement(item, lang, progress)
   const shared = item.kind === 'target' && FUKO_ENDINGS.has(item.targetId)
   const context =
-    !masked &&
     item.kind === 'target' &&
     (shared
       ? m.ui_steam_fuko({}, locale)
@@ -517,7 +503,7 @@ function AchievementSummary({ model, item }: AchievementProps) {
     <div className="space-y-1" data-achievement-summary>
       <div className="flex items-center justify-between gap-1">
         <Badge icon="leading" variant="gold">
-          <Icon size={13} aria-hidden="true" />
+          <Trophy size={13} aria-hidden="true" />
           {m.ui_steam({}, locale)}
         </Badge>
         <Button
@@ -550,15 +536,14 @@ function AchievementSummary({ model, item }: AchievementProps) {
 }
 
 function AchievementOverviewView({ model, item, school }: AchievementProps & Pick<PickerProps, 'school'>) {
-  const { lang, progress, spoilerShield, displayTitle, choose } = model
+  const { lang, progress, displayTitle, choose } = model
   const locale = { locale: lang }
-  const { masked, unlocked, title } = presentAchievement(item, lang, spoilerShield, progress)
+  const { unlocked, title } = presentAchievement(item, lang, progress)
   const meter = achievementProgress(item, model)
-  const next = useMemo(
+  const orbs = useMemo(
     () => (item.kind === 'orbs' && !unlocked ? nextOrbs(progress, school) : []),
     [item.kind, unlocked, progress, school],
   )
-  const orbs = masked ? [] : next
   return (
     <>
       <Card variant="muted" className="p-2.5">
@@ -566,7 +551,7 @@ function AchievementOverviewView({ model, item, school }: AchievementProps & Pic
       </Card>
       <Alert variant={unlocked ? 'success' : 'info'} className="space-y-2 text-xs">
         <strong>{(unlocked ? m.ui_plan_collected : m.ui_plan_incomplete)({}, locale)}</strong>
-        {!masked && meter && <AchievementMeter value={meter[0]} max={meter[1]} label={title} />}
+        {meter && <AchievementMeter value={meter[0]} max={meter[1]} label={title} />}
         {item.kind === 'prologue' && <div>{m.ui_steam_prologue({}, locale)}</div>}
         {item.kind === 'all-achievements' && <div>{m.ui_steam_meta({}, locale)}</div>}
       </Alert>
@@ -606,8 +591,7 @@ type ActiveProps = Pick<PlannerTabProps, 'model' | 'planner' | 'onTabChange'> & 
 function ActivePlanView({ model, planner, chosen, activePlan, onTabChange }: ActiveProps) {
   const { lang, progress, choose, displayTitle, chapterTitle, schoolLabel, schoolClearsCount, markSchool, onToggle } =
     model
-  const { focus, target, history, onHistory, overlay, onOverlay, spoilerShield, replayTarget, setReplayTarget } =
-    planner
+  const { focus, target, history, onHistory, overlay, onOverlay, replayTarget, setReplayTarget } = planner
   const locale = { locale: lang }
   const colon = lang === 'en' ? ': ' : '：'
   const { canReplay } = activePlan
@@ -734,7 +718,7 @@ function ActivePlanView({ model, planner, chosen, activePlan, onTabChange }: Act
     })),
   )
   const targetMeta = achievement ? undefined : model.nodeIndex?.get(chosen.id)?.endingMeta
-  const note = endingNote(targetMeta, spoilerShield)
+  const note = targetMeta?.guideNote
   const startLabel = history.start
     ? displayTitle(history.start)
     : isAfterTarget

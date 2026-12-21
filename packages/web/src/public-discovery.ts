@@ -63,7 +63,7 @@ export async function renderLlms() {
     '',
     '> Localized walkthroughs based on the 2008 KamiKey/KeyFC guide, with Lean 4 verification for Steam build 6751983.',
     '',
-    '> Spoiler warning: Linked chapter Markdown exports contain unmasked spoilers.',
+    '> Spoiler warning: Linked chapter Markdown exports contain spoilers.',
     '',
     '> ' + llmPolicyNotice,
     '',

@@ -177,16 +177,14 @@ test('drawer, cached reading and full Markdown agree on node facts in every loca
     for (const { sectionId } of sections) {
       const { section, content }: { section: Section; content: ChapterContent } = await loadChapter(sectionId, lang)
       const attribution = buildOptionAttribution(section, eventMarks)
-      const reading = (spoilerShield: boolean, chapter = content) =>
+      const reading = (chapter = content) =>
         renderSurface(ChapterReading, {
           chapter,
           lang,
           sectionId,
-          spoilerShield,
           open: true,
         })
-      const protectedHtml = reading(true)
-      const full = reading(false)
+      const full = reading()
       assert.equal(getCachedChapter(sectionId, lang), content)
       const response: Response = await chapterMarkdown(key, sectionId)
       assert.equal(response.status, 200)
@@ -218,7 +216,7 @@ test('drawer, cached reading and full Markdown agree on node facts in every loca
         const links = (text: string) => [...text.matchAll(/\]\((https:[^)]+)\)/g)].map((match) => match[1])
         assert.deepEqual(links(renderChapterMarkdown(changed, [])), links(markdown))
         const hrefs = (html: string) => html.match(/href="[^"]+"/g)
-        assert.deepEqual(hrefs(reading(false, changed)), hrefs(full))
+        assert.deepEqual(hrefs(reading(changed)), hrefs(full))
         for (const node of copy.nodes) {
           const source = changed.nodes
             .find((entry) => entry.id === node.id)
@@ -232,7 +230,6 @@ test('drawer, cached reading and full Markdown agree on node facts in every loca
             lang,
             steamMenus,
             chapterHeading: copy.title,
-            spoilerShield: false,
           })
           assert.ok(
             drawer.includes('data-target="' + source.items[0].parts[0].target!.nodeId + '"') &&
@@ -312,7 +309,6 @@ test('drawer, cached reading and full Markdown agree on node facts in every loca
           lang,
           steamMenus,
           chapterHeading: section.title,
-          spoilerShield: false,
         })
         assert.doesNotMatch(drawer.replace(/<[^>]+>/g, ''), repeated)
         const exported = output.split('<a id="' + id + '"></a>')[1].split('\n## ')[0]
@@ -432,7 +428,7 @@ test('drawer, cached reading and full Markdown agree on node facts in every loca
         assert.equal(count(drawer, ui.ui_choice_hint), hint + Number(!!borrowed), id)
         const ownedNotes = [...(node.asideNotes ?? []), ...(node.comment?.summary ? [node.comment.summary] : [])]
         assert.deepEqual(
-          entry.notes.filter((n) => n.visibility === 'public' && !n.id.endsWith(':guideNote')).map((n) => n.text),
+          entry.notes.filter((n) => !n.id.endsWith(':guideNote')).map((n) => n.text),
           ownedNotes,
           id,
         )
@@ -462,18 +458,11 @@ test('drawer, cached reading and full Markdown agree on node facts in every loca
         const meta = guide.buildNodeIndex(key)[id].endingMeta!
         assert.equal(facts.notes.length, Number(!!meta), id)
         for (const note of facts.notes) {
-          const protectedNote = !!meta.spoilerNote
-          assert.equal(note.text, meta.spoilerNote ?? meta.guideNote)
-          assert.equal(note.visibility, protectedNote ? 'spoilerProtected' : 'public')
+          assert.equal(note.text, meta.guideNote)
           assert.equal(entry.notes.filter((n) => n.id === note.id).length, 1)
           const escaped = note.text.replaceAll('&', '&amp;').replaceAll("'", '&#x27;').replaceAll('"', '&quot;')
           assert.equal(count(drawer, escaped), 1, id)
           assert.equal(count(html, escaped), 1, id)
-          assert.equal(
-            count(protectedHtml.split('<li id="' + id + '"')[1].split('<li id="')[0], escaped),
-            Number(!protectedNote),
-            id,
-          )
           assert.equal(count(card.replace(/\\([_*])/g, '$1'), note.text), 1, id)
         }
       }
@@ -932,7 +921,7 @@ test('chapter Markdown keeps variants nested and retries attached to their choic
         title: 'Decide',
         kind: 'Choice',
         isOption: false,
-        notes: [{ id: 'example', visibility: 'public', text: 'Returns only when the condition is met.' }],
+        notes: [{ id: 'example', text: 'Returns only when the condition is met.' }],
         groups: [
           {
             label: 'Game choices',

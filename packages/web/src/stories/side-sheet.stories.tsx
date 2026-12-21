@@ -44,7 +44,6 @@ function SheetDemo({ visits, initialOpen = true }: { visits: Example[]; initialO
           >
             <NodeDetailPanel
               {...current}
-              spoilerShield
               navigateNode={() => {}}
               jumpToNode={(_, id) => {
                 const next = visits.findIndex((entry) => entry.node.id === id)

@@ -13,7 +13,6 @@ import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
 import { sectionTitle, m, routeLabel, type Lang } from './i18n'
 import { countSchoolClears } from '@clannad/core/progress'
-import { visibleText } from './visibility'
 import { ProgressTab, saveImportNote } from './progress-panel'
 import type { CompanionModel, PlannerControls, ProgressControls, SaveControls } from './companion-model'
 import type { TargetGroup } from './planner-domain'
@@ -29,7 +28,6 @@ import {
   plannerReplayAtom,
   plannerTargetAtom,
   progressAtom,
-  spoilerShieldAtom,
   type CompanionTab,
 } from './state'
 
@@ -50,7 +48,6 @@ export function GuideCompanion({ lang, companion, retry, ...navigation }: GuideC
   const [overlay, onOverlay] = useAtom(plannerOverlayAtom)
   const [replayTarget, setReplayTarget] = useAtom(plannerReplayAtom)
   const [checked, setChecked] = useAtom(plannerChecklistAtom)
-  const spoilerShield = useAtomValue(spoilerShieldAtom)
   const save: SaveControls = {
     lastSync: useAtomValue(lastSaveSyncAtom),
     saveBusy: useAtomValue(saveBusyAtom),
@@ -80,7 +77,6 @@ export function GuideCompanion({ lang, companion, retry, ...navigation }: GuideC
         setReplayTarget,
         checked,
         setChecked,
-        spoilerShield,
       }}
     />
   )
@@ -108,7 +104,7 @@ export function CompanionTabs({
   retry?: () => void
 }) {
   const { progress, update } = tracking
-  const { nodeIndex: index, target, onTarget, history, onHistory, onOverlay, spoilerShield } = planner
+  const { nodeIndex: index, target, onTarget, history, onHistory, onOverlay } = planner
   const domain = companion?.domain
   const achievement = getSteamAchievement(target)
   const chosen = achievement ?? domain?.plannerTargets.find((item) => item.id === target)
@@ -122,9 +118,7 @@ export function CompanionTabs({
   const [categoryTab, setCategoryTab] = useState<TargetGroup>(initialGroup)
   const labels = variantChoiceLabels(planner.steamMenus?.menus ?? [], planner.plan?.path ?? [], history.current)
   const displayTitle = (id: string) => {
-    const node = index?.get(id) ?? { text: id }
-    const text = labels.get(id)
-    return visibleText(text ? { ...node, text } : node, spoilerShield, m.ui_spoiler_hidden({}, { locale: lang }))
+    return labels.get(id) ?? index?.get(id)?.text ?? id
   }
   const chapterTitle = (section: string) =>
     section.includes('/') ? sectionTitle(lang, section) : routeLabel(lang, section)
@@ -151,7 +145,6 @@ export function CompanionTabs({
   const model: CompanionModel = {
     lang,
     domain,
-    spoilerShield,
     progress,
     orbCount,
     schoolClearsCount,

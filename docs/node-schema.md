@@ -19,9 +19,9 @@ These counts cover 1,927 nodes in 24 chapters. The 120 event options include 45 
 
 ## Field contract
 
-Every node requires `id`, `kind`, `textId`, `clicks` (box and line), `jumps`, `routeBadges` and `asideNoteIds`. Empty arrays are valid. Common optional fields are `spoiler`, `endingMeta`, `boardId`, `visibility`, `comment`, `scriptPoints` `scriptScopes`, and planner target metadata (`eventMark`, `eventTarget`, `sideTarget`, `targetRule`). The table lists **all additional fields**. Every unlisted field is forbidden, including raw localized strings. The classifier supplies `semanticKind` and the validator supplies the live binding flag. Neither belongs in JSON.
+Every node requires `id`, `kind`, `textId`, `clicks` (box and line), `jumps`, `routeBadges` and `asideNoteIds`. Empty arrays are valid. Common optional fields are `endingMeta`, `boardId`, `visibility`, `comment`, `scriptPoints` `scriptScopes`, and planner target metadata (`eventMark`, `eventTarget`, `sideTarget`, `targetRule`). The table lists **all additional fields**. Every unlisted field is forbidden, including raw localized strings. The classifier supplies `semanticKind` and the validator supplies the live binding flag. Neither belongs in JSON.
 
-Set `spoiler: true` on a node or individual route badge to replace its title or label with the shared localized `ui_spoiler_hidden` message while Spoiler Shield is on. Omit the flag for public text. The node index carries these flags for references and planning. Bind `endingMeta` to the owning section's localized `node.<id>.*` strings. Each entry pairs `safeTagId` with exactly one of `guideNoteId` (always visible) or `spoilerNoteId` (hidden while protected). Metadata does not determine semantic kind.
+Bind `endingMeta` to the owning section's localized `node.<id>.*` strings. Each entry requires `safeTagId` for the short Companion subtitle and `guideNoteId` for the full guidance. Metadata does not determine semantic kind.
 
 | Kind | Required in addition to common fields | Optional | Forbidden |
 | --- | --- | --- | --- |
@@ -38,7 +38,7 @@ The strict section schema covers version 2 metadata, nodes, edges, subgraphs, ex
 
 The loader derives binary outcomes from the distinct boolean branches on child script points. A formula must use those branches directly. An inverted `conditionMatch` records a guide predicate opposite to the VM test. A stage mapping names the matching child only when the script has no single binary split. A flag guard expresses negation with `absent: true` and cannot use `conditionMatch`. The two spend checks share one predicate. An option may require a named formula group via `requiresClause`. Group identity comes from `clauseId`, independently of order and route badges.
 
-A bound ending presentation requires the bad kind. Planner targets, search, cards and drawer icons use the stored kind even when the title is masked.
+A bound ending presentation requires the bad kind. Planner targets, search, cards and drawer icons use the stored kind.
 
 ## Shared presentation facts
 
@@ -46,7 +46,7 @@ Use `nodeFacts` in `presentation.ts` for sources, skip explanations, rules, menu
 
 Formula clauses express their own polarity. Group them as requirements or alternatives. Reserve exclusion for positive paths that must be absent. A single-option drawer may show its parent menu's note. Sequential reading and Markdown emit each note only at its owner.
 
-Keep chapter links as section and optional node IDs until rendering. Cache public guidance and protected recaps together with explicit visibility. Interactive displays select permitted notes on each render. Full walkthrough exports include both.
+Keep chapter links as section and optional node IDs until rendering. Drawers, chapter reading and Markdown exports share the same ending notes.
 
 ## Flowchart cards and search
 
@@ -58,7 +58,7 @@ Use the shared `CardKind` mapping for the chart, drawer pill and search result. 
 | Choice option | White, fine border, green strip and chevron (`ChevronRight`) | Route effects, attributed events, `KeyChoiceBadge` with `KeyRound`, retry or continuation |
 | Condition | Cream, dashed amber border, diamond | Source pill for a direct reference, note and progress mark |
 | Condition branch | Warm ivory, fine gold border, bent arrow | Route effects, one skipped badge when applicable |
-| Ending | Burgundy and flag, or green and award for positive endings | Spoiler-safe title and compact actions |
+| Ending | Burgundy and flag, or green and award for positive endings | Title and compact actions |
 | Event | Slate and sparkles, gold and Light Orb, or navy and calendar for dates | Progress, route and event effects, jumps or a date exit arrow |
 
 A choice with `returnsToReducedMenu` shows a replay icon and a first-detour return action linking to its parent. The continuation wire still applies after the detours are exhausted. The reduced menu is a separate instruction, so the stored option cannot also declare a `menuReturn` jump.
@@ -71,8 +71,8 @@ Chart rendering, geometry checks, Storybook and chapter ordering use `cardSlots`
 
 With Save points enabled, the measured action row can show one neutral
 bookmark pill. The drawer explains conditional walkthrough references before
-listing their options, after the game menu and before notes. Group by route,
-retain individual event requirements and mask every protected label.
+listing their options, after the game menu and before notes. Group by route and
+retain individual event requirements.
 Show shared chapter and replay requirements once.
 
 With a target, chart pills and chapter counts use only verified reminders
@@ -85,7 +85,7 @@ and require no stored node fields.
 
 The SideSheet header holds the title, localized Back and Forward buttons, and Close. Node details also provide an optional `locateAction` beside Close to center the current card in the visible chart without changing history. Disable unavailable directions. Guide records resolved section and node pairs, skips adjacent duplicates and truncates future entries on a new visit. Replaying an entry moves the cursor without appending it. Browser navigation remains available.
 
-The eyebrow contains only the type pill and chapter. Follow it with the masked title and applicable skipped, route, event and safe ending badges. Show full event names in drawers and compact labels on cards. Keep path-specific event marks with the path they describe. Place aside notes directly below the header before the relevant menu or context. Never emit an empty card, section, orphan heading or placeholder. Render footer actions only when available.
+The eyebrow contains only the type pill and chapter. Follow it with the title and applicable skipped, route, event and ending badges. Show full event names in drawers and compact labels on cards. Keep path-specific event marks with the path they describe. Place aside notes directly below the header before the relevant menu or context. Never emit an empty card, section, orphan heading or placeholder. Render footer actions only when available.
 
 | Component | Body in reading order | Exclusions |
 | --- | --- | --- |
@@ -93,7 +93,7 @@ The eyebrow contains only the type pill and chapter. Follow it with the masked t
 | `ChoiceOptionDetail` | Parent link and numbered menu with current choice highlighted, remaining parent note, referenced menus, option notes and effects, retry or continue | No parent note heading after all content moves to children. No second copy of the prompt. |
 | `ConditionDetail` | One Condition basis card for a source, formula, progress threshold, structured rules, selection guidance or basis category. Include applicable history here. Keep supplementary notes outside the basis. | No repeated source or separate competing basis headings. Formulas work without manual comments. |
 | `ConditionBranchDetail` | Parent condition link, one source if available, skip cause if applicable, then notes and effects | Prefer the specific choice over the parent menu. Use the formula source when neither reference is present. |
-| `EndingDetail` | Safe tag in header, always show guideNote, show spoilerNote only with Spoiler Shield off, optional comment and effects | No unmasked spoiler note while protected. |
+| `EndingDetail` | Short tag in the header, guide note, optional comment and effects | Show the guide note once. |
 | `EventDetail` | Relevant branch context, comment, events and script notes, then continuation or chapter jump | No fabricated live choice list. |
 
 ### Skipped scenes
@@ -106,7 +106,7 @@ to a result. The explanation distinguishes this from an absent-only arm.
 
 The drawer, chapter reading and Markdown share the explanation and linked
 paths. The chart shows only the badge. Resolve both links in each row from
-the active node index and mask protected titles on interactive surfaces.
+the active node index.
 
 `nodeSchemas().skipCauses` validates `data/skip-causes.json` as a strict
 object. Resolve the source menu from the condition reference or the
@@ -149,11 +149,11 @@ Inside Condition basis, show formula terms or checklist items before the outcome
 
 Number choices within one Steam menu. Join steps spanning separate menus with arrows. A variant can supply its own single-line prompt immediately above its choices. Qualify identical links from different days with their chapter dates in both details and reading.
 
-Use the condition's own historical menus when present. Otherwise present the live menus of its referenced choice as history. Deduplicate localized alternatives after resolving prompts, choices and destinations. Historical and referenced menus retain destination links. Keep navigation, spoiler masking and event attribution consistent with chapter content.
+Use the condition's own historical menus when present. Otherwise present the live menus of its referenced choice as history. Deduplicate localized alternatives after resolving prompts, choices and destinations. Historical and referenced menus retain destination links. Keep navigation and event attribution consistent with chapter content.
 
 ## Storybook and regression matrix
 
-Keep the six exported type galleries in `node-detail-panel.stories.tsx` and all visual kinds in `flowchart-node-card.stories.tsx`. Use real localized examples for menu variants, retry and exit, attributed events, skipped or named outcomes, single-source and formula checks, structured rules, progress, both ending shield states, records and transitions. The paired Misae examples show the same nodes as compact cards and as drawers with guidance. Cover focus, visited, met, planner states, badge combinations, source and jump actions, and both history boundaries in the SideSheet demo.
+Keep the six exported type galleries in `node-detail-panel.stories.tsx` and all visual kinds in `flowchart-node-card.stories.tsx`. Use real localized examples for menu variants, retry and exit, attributed events, skipped or named outcomes, single-source and formula checks, structured rules, progress, ending notes, records and transitions. The paired Misae examples show the same nodes as compact cards and as drawers with guidance. Cover focus, visited, met, planner states, badge combinations, source and jump actions, and both history boundaries in the SideSheet demo.
 
 Use the real chapter loader and locale toolbar for all examples, including SideSheet history. The catalog in `packages/web/src/stories/node-examples.ts` feeds the stories and coverage tests. Compare each semantic type’s capabilities and all card kinds and slots against the full corpus. Require 100% coverage, unique drawer examples and correct semantic grouping. Placeholder labels, empty badges and invented choices are forbidden.
 

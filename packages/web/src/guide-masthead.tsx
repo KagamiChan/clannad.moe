@@ -1,12 +1,12 @@
 import { Badge } from '@/components/ui/badge'
 import { useAtom, useSetAtom } from 'jotai'
-import { Bookmark, BookmarkCheck, CircleHelp, Shield, ShieldOff, Sparkles } from 'lucide-react'
+import { Bookmark, BookmarkCheck, CircleHelp, Sparkles } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
 import { GuideDialog } from './guide-dialog'
 import { m, type Lang } from './i18n'
 import { SearchSpotlight } from './search-spotlight'
-import { companionTabAtom, saveHintsAtom, spoilerShieldAtom, type Panel } from './state'
+import { companionTabAtom, saveHintsAtom, type Panel } from './state'
 
 export function GuideMasthead({
   lang,
@@ -30,7 +30,6 @@ export function GuideMasthead({
   openCompanion: () => void
 }) {
   const locale = { locale: lang }
-  const [spoilerShield, setSpoilerShield] = useAtom(spoilerShieldAtom)
   const [saveHints, setSaveHints] = useAtom(saveHintsAtom)
   const setTab = useSetAtom(companionTabAtom)
   const SaveIcon = saveHints ? BookmarkCheck : Bookmark
@@ -41,7 +40,6 @@ export function GuideMasthead({
       <SearchSpotlight
         key={lang}
         lang={lang}
-        spoilerShield={spoilerShield}
         open={searchOpen}
         onOpenChange={onSearchChange}
         onJump={jumpToNode}
@@ -50,32 +48,6 @@ export function GuideMasthead({
           switchPanel('companion')
         }}
       />
-
-      <Button
-        variant="mast"
-        size="sm"
-        className={cn(
-          'spoiler-btn mast-btn mast-icon-btn guide-compact:w-8 guide-compact:p-0',
-          spoilerShield &&
-            'border-[#a7d7bc] bg-[var(--accent-leaf-soft)] text-[var(--accent-leaf)] hover:border-[#a7d7bc] hover:bg-[var(--accent-leaf-soft)] hover:text-[var(--accent-leaf)]',
-        )}
-        title={
-          (spoilerShield ? m.ui_spoiler_shield_on({}, locale) : m.ui_spoiler_shield_off({}, locale)) +
-          ' — ' +
-          m.ui_quick_shield({}, locale)
-        }
-        aria-description={m.ui_quick_shield({}, locale)}
-        aria-pressed={spoilerShield}
-        aria-label={m.ui_spoiler_shield({}, locale)}
-        onClick={() => setSpoilerShield((old) => !old)}
-      >
-        {spoilerShield ? (
-          <Shield size={15} strokeWidth={2} aria-hidden="true" />
-        ) : (
-          <ShieldOff size={15} strokeWidth={2} aria-hidden="true" />
-        )}
-        <span className="guide-compact:sr-only">{m.ui_spoiler_shield({}, locale)}</span>
-      </Button>
 
       <Button
         variant="mast"

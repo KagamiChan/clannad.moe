@@ -456,13 +456,11 @@ export function loadGuide(source: URL | typeof readGuideJson = root) {
       targets.push({ id, kind: 'event', eventMark: node.eventMark })
   }
   const writable = saves.targets.filter(
-    (t) => !t.addOnly && (t.both || t.realLive) && Boolean(nodeIndex.get(t.id)?.node.spoiler),
+    (t) => !t.addOnly && (t.both || t.realLive) && nodeIndex.get(t.id)?.node.endingKind === 'ending',
   )
   check(
-    writable.length === 1 &&
-      nodeIndex.get(writable[0].id)?.node.endingMeta &&
-      nodeIndex.get(writable[0].id)?.node.endingKind,
-    'Expected one masked RealLive ending',
+    writable.length === 1 && nodeIndex.get(writable[0].id)?.node.endingMeta,
+    'Expected one writable RealLive ending with metadata',
   )
   const saveEnding = writable[0].id
   check(flags.has(saves.school.requires), 'Unknown transfer guard')
@@ -579,7 +577,7 @@ export function loadGuide(source: URL | typeof readGuideJson = root) {
         direct.set(node.id, text)
       }
       for (const key of Object.keys(values)) {
-        if (/\.(safeTag|guideNote|spoilerNote)$/.test(key)) check(owned.has(key), 'unowned node label ' + key)
+        if (/\.(safeTag|guideNote)$/.test(key)) check(owned.has(key), 'unowned node label ' + key)
       }
       parity(name, values)
     }
@@ -591,9 +589,6 @@ export function loadGuide(source: URL | typeof readGuideJson = root) {
           sectionId,
           text,
           ...nodeLabels(node, chunkValues(lang, 'sections/' + sectionId)),
-        }
-        for (const { key, spoiler } of node.routeBadges) {
-          if (spoiler) (entry.spoilerBadges ??= []).push(key)
         }
         return [id, entry]
       }),

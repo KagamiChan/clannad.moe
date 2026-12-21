@@ -204,7 +204,7 @@ test('planner preferences require distinct live choices, targets and all School 
   reject({ schoolOrder: schoolOrder.slice(1) }, /Missing school flags/)
 })
 
-test('event requirements and the masked RealLive ending require save bindings', () => {
+test('event requirements and the writable RealLive ending require save bindings', () => {
   const { events, targets } = guide.saves
   const section = structuredClone(guide.sections.get('fuuko')!)
   Object.assign(section.edges[0], { progressRequirement: { kind: 'event', key: 'unbound' } })
@@ -213,7 +213,7 @@ test('event requirements and the masked RealLive ending require save bindings', 
   rejectGuide(
     'save-bindings.json',
     { ...guide.saves, targets: targets.filter((t) => t.id !== guide.saveEnding) },
-    /Expected one masked RealLive ending/,
+    /Expected one writable RealLive ending with metadata/,
   )
 })
 
@@ -249,14 +249,10 @@ test('node indexes follow the manifest and retain displayed owners across locali
         const prefix = 'node.' + node.id + '.'
         const safeTag = values[prefix + 'safeTag']
         const guideNote = values[prefix + 'guideNote']
-        const spoilerNote = values[prefix + 'spoilerNote']
-        const spoilerBadges = node.routeBadges.filter((b) => b.spoiler).map((b) => b.key)
         assert.deepEqual(index[node.id], {
           sectionId: section.sectionId,
           text,
-          ...(node.spoiler && { spoiler: true }),
-          ...(safeTag && { endingMeta: guideNote ? { safeTag, guideNote } : { safeTag, spoilerNote } }),
-          ...(spoilerBadges.length ? { spoilerBadges } : {}),
+          ...(safeTag && { endingMeta: { safeTag, guideNote } }),
         })
       }
     }
@@ -476,7 +472,7 @@ test('Steam catalog rejects broken order, duplicate names, invalid fields and mi
   }
 })
 
-test('Steam progress and hidden slots agree with the graph without loading it on the home page', () => {
+test('Steam progress and localized titles agree with the graph without loading it on the home page', () => {
   assert.deepEqual(orbKeys, new Set(data.targets.filter((t) => t.kind === 'orb').map((t) => 'clear:' + t.flag)))
   const all: string[] = []
   for (const a of STEAM_ACHIEVEMENTS) {
@@ -496,24 +492,10 @@ test('Steam progress and hidden slots agree with the graph without loading it on
   const marks = STEAM_ACHIEVEMENTS.filter((a) => a.kind !== 'all-achievements').map((a) => achievementKey(a.id))
   for (const key of marks) assert.equal(unlockedAchievementCount(marks.filter((k) => k !== key)), 20)
   for (const lang of ['zh-CN', 'en', 'ja'] as const) {
-    for (const [i, a] of STEAM_ACHIEVEMENTS.entries()) {
-      const locked = presentAchievement(a, lang, true, [])
-      assert.equal(locked.masked, i >= 2)
-      if (locked.masked) {
-        assert.ok(locked.title.endsWith('#' + (i - 1)))
-        assert.notEqual(
-          locked.description,
-          guide.catalogs[lang === 'zh-CN' ? 'zh' : lang].achievements[a.id].description,
-        )
-        if (i > 2) assert.deepEqual(presentAchievement(a, lang, true, ['clear:1']), locked)
-      }
-      for (const view of [
-        presentAchievement(a, lang, false, []),
-        presentAchievement(a, lang, true, [achievementKey(a.id)]),
-      ]) {
-        assert.equal(view.title, guide.catalogs[lang === 'zh-CN' ? 'zh' : lang].achievements[a.id].title)
-        assert.equal(view.description, guide.catalogs[lang === 'zh-CN' ? 'zh' : lang].achievements[a.id].description)
-      }
+    for (const a of STEAM_ACHIEVEMENTS) {
+      const view = presentAchievement(a, lang, [])
+      assert.equal(view.title, guide.catalogs[lang === 'zh-CN' ? 'zh' : lang].achievements[a.id].title)
+      assert.equal(view.description, guide.catalogs[lang === 'zh-CN' ? 'zh' : lang].achievements[a.id].description)
     }
   }
 })
@@ -566,27 +548,19 @@ test('catalog owners and translations must match the checked guide', () => {
   rejectGuide('locales/en/catalog.json', { ...guide.catalogs.en, masks: {} }, /Unrecognized key/)
 })
 
-test('node-owned spoiler fields require complete bindings and valid localized labels', () => {
+test('ending metadata require complete bindings and valid localized labels', () => {
   const file = 'sections/after-story.json'
   const section = guide.sections.get('after-story')!
   const ending = section.nodes.find((n) => n.id === guide.saveEnding)!
   const reject = (change: object, reason: RegExp) =>
     rejectGuide(file, { ...section, nodes: section.nodes.map((n) => (n === ending ? { ...n, ...change } : n)) }, reason)
-  reject({ spoiler: false }, /spoiler/)
-  reject({ spoiler: undefined }, /Expected one masked RealLive ending/)
   reject({ endingMeta: { safeTagId: 'missing', guideNoteId: 'missing' } }, /safeTagId/)
-  reject({ endingMeta: { safeTagId: 'missing' } }, /Invalid input/)
-  reject({ endingMeta: { ...ending.endingMeta, guideNoteId: 'extra' } }, /Invalid input/)
-  reject({ endingMeta: undefined }, /Expected one masked RealLive ending/)
-  const copy = structuredClone(section)
-  Object.assign(
-    copy.nodes.flatMap((n) => n.routeBadges).find((b) => b.spoiler)!,
-    { spoiler: false },
-  )
-  rejectGuide(file, copy, /spoiler/)
+  reject({ endingMeta: { safeTagId: ending.endingMeta!.safeTagId } }, /guideNoteId/)
+  reject({ endingMeta: { ...ending.endingMeta, extra: 'extra' } }, /Unrecognized key/)
+  reject({ endingMeta: undefined }, /Expected one writable RealLive ending with metadata/)
   for (const lang of searchLocales) {
     const path = 'locales/' + lang + '/' + file
-    for (const field of ['safeTag', 'guideNote', 'spoilerNote']) {
+    for (const field of ['safeTag', 'guideNote']) {
       const chunk = readGuideJson(path) as { values: Record<string, string> }
       chunk.values['node.missing.' + field] = 'Orphan'
       rejectGuide(path, chunk, /unowned node label/)

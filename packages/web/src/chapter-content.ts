@@ -109,9 +109,7 @@ export function buildChapter(
         const others = new Set(peers.filter((p) => p !== node).flatMap((p) => destinations(p.id)))
         context = destinations(node.id).find((id) => !others.has(id))
       }
-      // A compound title is masked by its owner. Never embed a protected
-      // second title in that string.
-      if (context && !index.get(context)?.spoiler) {
+      if (context) {
         const label = index.get(context)?.text
         if (label)
           qualifiers.set(
@@ -129,7 +127,6 @@ export function buildChapter(
   function nodeLink(target: { sectionId: string; nodeId: string }, text?: string): ChapterPart {
     return {
       target: { sectionId: target.sectionId, nodeId: target.nodeId },
-      spoiler: index.get(target.nodeId)?.spoiler,
       text: text ?? qualify(target.nodeId, index.get(target.nodeId)?.text ?? target.nodeId),
     }
   }
@@ -329,7 +326,7 @@ export function buildChapter(
         label: m.ui_routes({}, locale),
         items: routes.map((badge) => {
           const label = badgeLabels[badge.effect]
-          const parts: ChapterPart[] = [{ text: badge.label, spoiler: badge.spoiler }]
+          const parts: ChapterPart[] = [{ text: badge.label }]
           if (label) parts.push({ text: ' · ' + label({}, locale) })
           return { parts }
         }),
@@ -397,7 +394,6 @@ export function buildChapter(
       return {
         id: node.id,
         title: qualify(node.id, node.text),
-        spoiler: node.spoiler,
         kind,
         isOption: node.kind === 'option',
         noteHeading: title && m.ui_note_label({}, locale) + ' · ' + title,

@@ -213,7 +213,6 @@ export function GuideIntro({ lang }: { lang: Lang }) {
         </IntroCard>
         <IntroCard title={m.ui_guide_example({}, locale)}>
           <p className="mb-4">{m.ui_quick_menu({}, locale)}</p>
-          <p className="mb-4">{m.ui_quick_shield({}, locale)}</p>
           <CardExample lang={lang} />
         </IntroCard>
         <IntroCard title={m.ui_guide_nodes_title({}, locale)}>

@@ -17,7 +17,7 @@ import { useLocation, useHydrated, useNavigate, useRouter, useRouterState } from
 import { SideSheet } from '@/components/ui/sheet'
 import { cn, isImeKey } from '@/lib/utils'
 import { SiteFooter, SiteHeader, SkipLink } from './SiteShell'
-import type { Section, GraphNode } from '@clannad/core/types'
+import type { Section } from '@clannad/core/types'
 import { cacheChapter } from './chapter-content'
 import type { ChapterContent } from './chapter-types'
 import type { Chart } from './chart'
@@ -33,9 +33,8 @@ import { languageFromPath } from '@clannad/core/language'
 import { useAsyncResource } from './use-async-resource'
 import { buildOptionAttribution } from '@clannad/core/option-events'
 import { cachedLoad, loadNodeIndex, loadMenuTable, type SteamMenus } from './data'
-import { getSteamAchievement, presentAchievement } from './steam-achievements'
+import { getSteamAchievement, steamAchievementTitle } from './steam-achievements'
 import { eventMarks, routeOfSection, sectionLink } from './manifest'
-import { visibleText, visibleBadge } from './visibility'
 import { GuideCompanion } from './companion-tabs'
 import { countOrbs } from '@clannad/core/save'
 import { metNodeIds } from '@clannad/core/progress'
@@ -50,7 +49,6 @@ import {
   progressAtom,
   sidebarCollapsedAtom,
   saveHintsAtom,
-  spoilerShieldAtom,
   ZOOM_MAX,
   ZOOM_MIN,
   zoomAtom,
@@ -115,7 +113,6 @@ export function Guide({
 
   const [zoom, setZoomAtom] = useAtom(zoomAtom)
   const value = useAtomValue(progressAtom)
-  const spoilerShield = useAtomValue(spoilerShieldAtom)
   const [sidebarCollapsed, setSidebarCollapsed] = useAtom(sidebarCollapsedAtom)
   const [companionTab, setCompanionTab] = useAtom(companionTabAtom)
   const replayTarget = useAtomValue(plannerReplayAtom)
@@ -220,11 +217,10 @@ export function Guide({
             new Set(value),
             nodeIndex,
             lang,
-            spoilerShield,
             target ? { plan, full: !history.start } : { school: history.school },
           )
         : undefined,
-    [saveHints, companion, value, nodeIndex, lang, spoilerShield, history, plan, target],
+    [saveHints, companion, value, nodeIndex, lang, history, plan, target],
   )
   const saveCounts = useStableMap(useMemo(() => activeSavePointsBySection(savePoints), [savePoints]))
   const saveBadges = useStableMap(
@@ -329,16 +325,6 @@ export function Guide({
       setZoomAtom(clamped)
     },
     [setZoomAtom],
-  )
-
-  const hidden = m.ui_spoiler_hidden({}, { locale: lang })
-  const localizedBadge = useCallback(
-    (badge: GraphNode['routeBadges'][number]) => visibleBadge(badge, spoilerShield, hidden),
-    [spoilerShield, hidden],
-  )
-  const localizedText = useCallback(
-    (node: GraphNode) => visibleText(node, spoilerShield, hidden),
-    [spoilerShield, hidden],
   )
 
   function jumpToStep(section: string, id: string) {
@@ -456,11 +442,10 @@ export function Guide({
   const activeTargetTitle = useMemo(() => {
     if (!target) return ''
     const achievement = getSteamAchievement(target)
-    if (achievement) return presentAchievement(achievement, lang, spoilerShield, value).title
+    if (achievement) return steamAchievementTitle(achievement, lang)
     const raw = nodeIndex?.get(target) ?? data?.nodes.find((node) => node.id === target)
-    if (!raw) return ''
-    return visibleText(raw, spoilerShield, hidden)
-  }, [target, nodeIndex, data?.nodes, lang, spoilerShield, value, hidden])
+    return raw?.text ?? ''
+  }, [target, nodeIndex, data?.nodes, lang])
 
   const navigation = { lang, sectionId, saveCounts, route: branch?.id, switchPanel }
   const chartOverlay = overlay ? plan?.overlay : undefined
@@ -487,8 +472,6 @@ export function Guide({
             visited: value,
             met,
             onJump: (ref) => jumpToNode(ref.sectionId, ref.nodeId),
-            badgeLabel: localizedBadge,
-            textOf: localizedText,
             lang,
             overlay: chartOverlay,
           }
@@ -509,8 +492,6 @@ export function Guide({
       sectionId,
       value,
       met,
-      localizedBadge,
-      localizedText,
       lang,
       chartOverlay,
     ],
@@ -643,7 +624,6 @@ export function Guide({
             steamMenus={steamMenus ?? menuResource.value}
             steamMenusLoading={!steamMenus && !menuResource.value && !menuResource.failed}
             steamMenusFailed={menuResource.failed || indexResource.failed}
-            spoilerShield={spoilerShield}
             jumpToNode={jumpToNode}
             navigateNode={navigateNode}
             planFromHere={

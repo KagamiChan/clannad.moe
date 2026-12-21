@@ -14,9 +14,6 @@ export class GuidePage {
   get reading() {
     return this.page.locator('.chapter-reading')
   }
-  get shield() {
-    return this.page.locator('.spoiler-btn')
-  }
   get hints() {
     return this.page.locator('.save-hints-btn')
   }
@@ -46,9 +43,6 @@ export class GuidePage {
   }
   get forward() {
     return this.drawer.getByRole('group').first().getByRole('button').last()
-  }
-  toggleSpoilerShield() {
-    return this.shield.click()
   }
   toggleSaveHints() {
     return this.hints.click()

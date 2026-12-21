@@ -39,7 +39,6 @@ function highlight(text: string, query: string) {
 
 type Props = {
   lang: Lang
-  spoilerShield: boolean
   open: boolean
   onOpenChange: (open: boolean) => void
   onProgress: () => void
@@ -66,7 +65,7 @@ export function SearchSpotlight({ open, onOpenChange, ...props }: Props) {
   )
 }
 
-function SearchPanel({ lang, spoilerShield, onJump, onProgress }: Omit<Props, 'open' | 'onOpenChange'>) {
+function SearchPanel({ lang, onJump, onProgress }: Omit<Props, 'open' | 'onOpenChange'>) {
   const locale = { locale: lang }
   const label = m.ui_search_label({}, locale)
   const input = useRef<HTMLInputElement>(null)
@@ -79,7 +78,7 @@ function SearchPanel({ lang, spoilerShield, onJump, onProgress }: Omit<Props, 'o
   const items = useRef(new Map<number, HTMLButtonElement>())
   const { value: searcher, failed } = useAsyncResource(loadSearch, lang)
 
-  const matches = useMemo(() => searcher?.(query, spoilerShield) ?? [], [searcher, query, spoilerShield])
+  const matches = useMemo(() => searcher?.(query) ?? [], [searcher, query])
   const { hits, total } = useMemo(() => visibleResults(matches, kind, story, grouped), [matches, kind, story, grouped])
   const hasQuery = !!query.trim()
   const resetSelection = () => {
@@ -257,7 +256,7 @@ function SearchPanel({ lang, spoilerShield, onJump, onProgress }: Omit<Props, 'o
                   onClick={() => openResult(hit)}
                   className="block w-full rounded-lg border border-transparent p-2.5 text-left break-words hover:border-[var(--border-soft)] hover:bg-[var(--bg-sidebar)] aria-selected:border-[var(--accent-sky-border)] aria-selected:bg-[var(--accent-sky-soft)]"
                 >
-                  <ResultContent hit={hit} lang={lang} query={query} spoilerShield={spoilerShield} />
+                  <ResultContent hit={hit} lang={lang} query={query} />
                 </button>
               </Fragment>
             ))}
@@ -283,8 +282,7 @@ function ResultContent({
   hit,
   lang,
   query,
-  spoilerShield,
-}: Pick<Props, 'lang' | 'spoilerShield'> & {
+}: Pick<Props, 'lang'> & {
   hit: SearchResult
   query: string
 }) {
@@ -327,7 +325,7 @@ function ResultContent({
       </span>
       <span className="result-context mt-1 flex items-center gap-1 text-xs text-muted-foreground">
         <RouteIcon routeId={hit.routeId} size={15} className="shrink-0" />
-        {resultContext(hit, m.ui_spoiler_hidden({}, { locale: lang }), spoilerShield)}
+        {resultContext(hit)}
       </span>
       {snippet && (
         <span className="result-snippet mt-1 line-clamp-2 text-xs text-[var(--ink-secondary)]">

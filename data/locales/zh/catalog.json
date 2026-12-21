@@ -92,10 +92,6 @@
       "description": "完成春原结局"
     }
   },
-  "hiddenAchievement": {
-    "title": "隐藏成就",
-    "description": "未解锁的隐藏成就，解锁或关闭防剧透后显示"
-  },
   "eventAliases": {
     "apr20_0810": "找猫",
     "tomoyo_0870": "找猫",
@@ -103,14 +99,14 @@
   },
   "introCard": {
     "title": "攻略手册",
-    "subtitle": "默认防剧透的全路线流程与存档核对"
+    "subtitle": "默认的全路线流程与存档核对"
   },
   "editorial": {
     "home": {
       "title": "CLANNAD.MOE",
       "cardTitle": "CLANNAD",
-      "cardSubtitle": "防剧透全路线攻略与作品资料",
-      "description": "陪你按自己的节奏读完《CLANNAD》：默认防剧透的全路线攻略与本地存档核对，附正版购买指南、发行年表与制作人员资料。"
+      "cardSubtitle": "全路线攻略与作品资料",
+      "description": "陪你按自己的节奏读完《CLANNAD》：默认的全路线攻略与本地存档核对，附正版购买指南、发行年表与制作人员资料。"
     },
     "timeline": {
       "title": "发行时间线",
@@ -144,7 +140,7 @@
     "about": "关于与署名"
   },
   "markdown": {
-    "warning": "剧透警告：本章全文包含未遮挡的剧透。",
+    "warning": "剧透警告：本章全文包含剧透。",
     "upstream": "前置路径"
   }
 }

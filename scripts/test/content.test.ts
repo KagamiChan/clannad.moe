@@ -100,7 +100,7 @@ function checkGlossary(lang: keyof typeof forbiddenCopy, text: string, source: s
   assert.doesNotMatch(text, /[?？]\s*$/, source)
 }
 
-test('guide copy follows the trilingual glossary, including condition titles and the spoiler placeholder', () => {
+test('guide copy follows the trilingual glossary, including condition titles', () => {
   const content = new URL('../../packages/web/src/content/', import.meta.url)
   for (const lang of searchLocales) {
     const locale = languageFromPrefix(lang)!
@@ -125,13 +125,12 @@ test('guide copy follows the trilingual glossary, including condition titles and
       if (!file.endsWith('.json') || file === 'menus.json') continue
       if (file === 'catalog.json') {
         // Preserve the published Steam strings verbatim, like the official menu labels.
-        const { editorial, introCard, discovery, markdown, hiddenAchievement, eventAliases } = guide.catalogs[lang]
+        const { editorial, introCard, discovery, markdown, eventAliases } = guide.catalogs[lang]
         for (const [key, entry] of Object.entries({
           editorial,
           introCard,
           discovery,
           markdown,
-          hiddenAchievement,
           eventAliases,
         })) {
           checkGlossary(lang, JSON.stringify(entry), file + '/' + key)
@@ -327,7 +326,7 @@ test('event notes and option notes own validated and localized references', () =
   assert.equal(selectSegmentText(comment.optionGroups[0].eventNoteSegments!), 'See Route')
 })
 
-test('formula and skip links carry the spoiler flags of both menu and choice', async () => {
+test('formula and skip links include both menu and choice labels', async () => {
   const server = await presentationServer()
   onTestFinished(() => server.close())
   const { skipExplanation } = await server.ssrLoadModule('/src/skip-explanation.ts')
@@ -336,8 +335,8 @@ test('formula and skip links carry the spoiler flags of both menu and choice', a
   const sectionId = 'public/apr-15'
   const index = new Map([
     ['apr15_0140', { sectionId, text: 'Source' }],
-    ['apr15_0110', { sectionId, text: 'Menu', spoiler: true as const }],
-    ['apr15_0130', { sectionId, text: 'Choice', spoiler: true as const, parentId: 'apr15_0110' }],
+    ['apr15_0110', { sectionId, text: 'Menu' }],
+    ['apr15_0130', { sectionId, text: 'Choice', parentId: 'apr15_0110' }],
   ])
   const formula = formatConditionFormula(
     { kind: 'picked', ref: { sectionId, nodeId: 'apr15_0130' } },
@@ -349,11 +348,8 @@ test('formula and skip links carry the spoiler flags of both menu and choice', a
   const skip = skipExplanation({ id: 'apr15_0250' }, index, 'en')
   for (const segments of [formula[0].segments, skip.rules[0].segments] as CommentSelectSegment[][]) {
     assert.deepEqual(
-      segments.filter((s) => s.kind === 'ref').map((s) => [s.text, s.spoiler]),
-      [
-        ['Menu', true],
-        ['Choice', true],
-      ],
+      segments.filter((s) => s.kind === 'ref').map((s) => s.text),
+      ['Menu', 'Choice'],
     )
   }
 })
@@ -596,7 +592,6 @@ test('the complete drawer catalog follows the six semantic contracts', () => {
           feature('skipped-only', section.nodes.find((n) => n.id === id)?.skippedOnly)
           break
         case 'ending':
-          feature('masked', node.spoiler)
           feature(/Bad Ending/.test(node.text) ? 'bad' : 'positive', true)
           break
         case 'event':

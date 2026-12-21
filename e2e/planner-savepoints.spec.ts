@@ -15,7 +15,6 @@ test.describe(() => {
   test('Steam achievement visibility, filters and progress', async ({ page, guide, companion }) => {
     const prefix = 'zh'
     const { achievements } = loadGuide().catalogs.zh
-    const hidden = '隐藏成就'
     const screens = process.env.CLANNAD_ACHIEVEMENT_SCREENSHOTS
     const capture = async (name: string) => {
       if (screens) {
@@ -31,7 +30,6 @@ test.describe(() => {
     const toggle = page.locator('[data-plan-completion]')
     const summary = page.locator('[data-achievement-summary]')
     const jet = STEAM_ACHIEVEMENTS[20]
-    const shield = guide.shield
     const homeRequests: string[] = []
     page.on('request', (request) => {
       if (/guide-planner-data|companion-panel-/.test(request.url())) homeRequests.push(request.url())
@@ -46,30 +44,14 @@ test.describe(() => {
     await expect(rows).toHaveCount(22)
     await expect(row('ACH_FUKO')).toContainText(achievements[STEAM_ACHIEVEMENTS[3].id].title, { useInnerText: true })
     await expect(picker).toContainText('1/22', { useInnerText: true })
-    await capture('picker-desktop-shield-on')
     await capture('picker-desktop')
-    for (const secret of [
-      jet.id,
-      achievements[jet.id].title,
-      achievements[jet.id].description,
-      achievements[STEAM_ACHIEVEMENTS[5].id].title,
-      nodeIndex(prefix).apr22_0870.text,
-    ]) {
-      await targetFilter.fill(secret)
-      await expect(rows, secret).toHaveCount(0)
-    }
-    await targetFilter.fill(hidden)
-    await expect(rows).toHaveCount(19)
-    await expect(rows.first().locator('strong')).toHaveText(hidden + ' #1', { useInnerText: true })
-    await expect(rows.last().locator('strong')).toHaveText(hidden + ' #20', { useInnerText: true })
-    await targetFilter.clear()
     await page.locator('[data-plan-filter=incomplete]').click()
     await expect(rows).toHaveCount(21)
     await expect(row('ACH_FUKO')).toHaveCount(0)
     await page.locator('[data-plan-filter=all]').click()
     await row('ACH_SCENARIO_CLEAR').click()
     await expect(companion.active).toContainText('1/21', { useInnerText: true })
-    await expect(row(jet.id).locator('strong')).toHaveText(hidden + ' #19', { useInnerText: true })
+    await expect(row(jet.id).locator('strong')).toHaveText(achievements[jet.id].title, { useInnerText: true })
     await capture('clannad-meta-desktop')
     await row('ACH_PROLOGUE').click()
     await capture('prologue-desktop')
@@ -80,18 +62,14 @@ test.describe(() => {
     await expect(companion.active).toContainText('2/21', { useInnerText: true })
     await expect(row('ACH_PROLOGUE')).toHaveCount(0)
     await row(jet.id).click()
-    await expect(summary).toContainText(hidden + ' #19', { useInnerText: true })
-    expect(!(await summary.innerText()).includes(achievements[jet.id].title)).toBeTruthy()
+    await expect(summary).toContainText(achievements[jet.id].title, { useInnerText: true })
     await toggle.click()
     await expect(summary).toContainText(achievements[jet.id].title, { useInnerText: true })
     await change.click()
     await expect(row(jet.id).locator('strong')).toHaveText(achievements[jet.id].title, { useInnerText: true })
-    await expect(rows.last().locator('strong')).toHaveText(hidden + ' #20', { useInnerText: true })
     await row(jet.id).click()
     await toggle.click()
     await change.click()
-    await shield.click()
-    await capture('picker-desktop-shield-off')
     await row('ACH_GAMEBOOK').click()
     const steps = page.locator('[data-plan-step] [data-plan-node]')
     await expect(steps.last()).toBeVisible()
@@ -115,10 +93,9 @@ test.describe(() => {
     await expect(check).toBeChecked()
     await expect(page.locator('.planner-target-pill')).toContainText(achievements[jet.id].title, { useInnerText: true })
     await capture('jet-saito-desktop')
-    await shield.click()
     homeRequests.length = 0
     await page.goto('/' + prefix + '/')
-    await expect(page.locator('.home-continue-link')).toContainText(hidden + ' #19', { useInnerText: true })
+    await expect(page.locator('.home-continue-link')).toContainText(achievements[jet.id].title, { useInnerText: true })
     expect(homeRequests).toEqual([])
     await page.locator('.home-continue-link').click()
     await change.click()
@@ -298,7 +275,6 @@ test('Save Hints filter AFTER STORY prerequisites by recorded history', async ({
   await guide.toggleSaveHints()
   const akio = card.getByRole('button', { name: '秋生 Good Ending' })
   await expect(akio.locator('..').locator('[data-save-requires]')).toHaveText(/光玉 ≥ 11/, { useInnerText: true })
-  await expect(card).not.toHaveText(/汐|直幸/, { useInnerText: true })
   const yoshino = card.getByRole('button', { name: '芳野的光玉' })
   await expect(yoshino.locator('..')).toHaveText(/学园篇 · 4月20日 帮忙/, { useInnerText: true })
   await page.evaluate(() =>
@@ -361,8 +337,6 @@ test.describe(() => {
       await route.continue()
     })
     await guide.gotoChapter('en', 'public/apr-20')
-    await guide.toggleSpoilerShield()
-    await expect(guide.shield).toHaveAttribute('aria-pressed', 'false')
     const warning = companion.panel.locator('[data-save-warning]')
     try {
       await companion.open('progress')
@@ -383,21 +357,15 @@ test.describe(() => {
       const locale = lang === 'zh' ? 'zh-CN' : lang
       const messages = JSON.parse(readFileSync(`packages/web/messages/${locale}.json`, 'utf8'))
       await guide.gotoChapter(lang, 'intro')
-      const shield = guide.shield
       const panel = companion.panel
       const warning = panel.locator('[data-save-warning]')
-      for (const enabled of [true, false]) {
-        if (!enabled) await shield.click()
-        await expect(shield).toHaveAttribute('aria-pressed', String(enabled))
-        await companion.open()
-        await companion.tab('progress').click()
-        await expect(warning).toBeVisible()
-        if (enabled) await expect(panel).not.toHaveText(/汐|Ushio|直幸|Naoyuki/, { useInnerText: true })
-        await expect(warning).toHaveText(messages.ui_save_import_merge_note)
-        await expect(warning).not.toContainText(/global\.sav|save999\.sav/)
-        await page.keyboard.press('Escape')
-        await expect(panel).toBeHidden()
-      }
+      await companion.open()
+      await companion.tab('progress').click()
+      await expect(warning).toBeVisible()
+      await expect(warning).toHaveText(messages.ui_save_import_merge_note)
+      await expect(warning).not.toContainText(/global\.sav|save999\.sav/)
+      await page.keyboard.press('Escape')
+      await expect(panel).toBeHidden()
     })
 })
 
@@ -646,7 +614,6 @@ test('manual orbs unlock AFTER STORY and replay restores step checks', async ({ 
   await expect(panel.locator('[data-plan-status=blocked]')).toBeVisible()
   await expect(active.locator('li')).toHaveCount(1)
   await expect(active.locator('[data-plan-pivot=nagisa_1330]')).toBeVisible()
-  await guide.toggleSpoilerShield()
   await expect(active.getByText('风子的光玉', { exact: true })).toBeVisible()
   await active.locator('[data-plan-pivot=nagisa_1330]').click()
   await progress.click()
@@ -668,7 +635,6 @@ test('import recommendations retain manual answers and flag orb discrepancies', 
   await companion.open()
   await button(/^特殊事件/).click()
   await companion.pickTarget('nagisa_1330')
-  await guide.toggleSpoilerShield()
   await progress.click()
   const flags = new Array<number>(120).fill(0)
   flags[0] = 13
@@ -772,7 +738,7 @@ test('route notes expand and navigate to the selected condition', async ({ page,
   await expect(guide.chartCard(destination.searchParams.get('node')!)).toHaveClass(/focused/)
 })
 
-test('target picker loads once and shields ending recipes', async ({ page, guide, companion }) => {
+test('target picker loads once and shows ending recipes', async ({ page, guide, companion }) => {
   const bundles: string[] = []
   page.on('request', (request) => {
     if (/\/assets\/companion-panel-[^/]+\.js/.test(request.url())) bundles.push(request.url())
@@ -799,28 +765,16 @@ test('target picker loads once and shields ending recipes', async ({ page, guide
   expect(new Set(targetLabels).size, 'ending targets have distinct labels').toBe(targetLabels.length)
   for (const [id, recipe, safeTag] of [
     ['fuuko_1860', 'Call out to Fuko in the hall', 'Apr 24 · Stay like this'],
-    ['after_story_1860', 'Say nothing'],
+    ['after_story_1860', 'Say nothing', 'Late game · Orb check'],
   ] as const) {
-    if (safeTag) {
-      const card = companion.target(id)
-      await expect(guide.shield).toHaveAttribute('aria-pressed', 'true')
-      await expect(card.getByText(safeTag, { exact: true })).toHaveCount(1)
-      expect((await card.getAttribute('aria-label'))?.endsWith(' · ' + safeTag)).toBeTruthy()
-    }
+    const card = companion.target(id)
+    await expect(card.getByText(safeTag, { exact: true })).toHaveCount(1)
+    expect((await card.getAttribute('aria-label'))?.endsWith(' · ' + safeTag)).toBeTruthy()
     await companion.pickTarget(id)
-    await expect(active.getByRole('button', { name: /spoiler|reveal/i })).toHaveCount(0)
-    if (safeTag) {
-      const summaryTag = active.locator('div:has(> strong) + p')
-      await expect(summaryTag).toHaveText(safeTag)
-      await expect(summaryTag).not.toHaveText(/Good Ending|dating Nagisa/i, { useInnerText: true })
-    }
-    if (safeTag) await expect(active).toContainText(recipe, { useInnerText: true })
-    else await expect(active).not.toContainText(recipe, { useInnerText: true })
-    await guide.toggleSpoilerShield()
+    const summaryTag = active.locator('div:has(> strong) + p')
+    await expect(summaryTag).toHaveText(safeTag)
+    await expect(summaryTag).not.toHaveText(/Good Ending|dating Nagisa/i, { useInnerText: true })
     await expect(active).toContainText(recipe, { useInnerText: true })
-    await guide.toggleSpoilerShield()
-    if (safeTag) await expect(active).toContainText(recipe, { useInnerText: true })
-    else await expect(active).not.toContainText(recipe, { useInnerText: true })
     await changeTarget.click()
   }
   expect(bundles.length, 'companion graph is requested exactly once on open').toBe(1)
@@ -967,11 +921,6 @@ test('event picker restores completed targets and supports mobile replay', async
   const pathEdge = page.locator('[data-planner-edge=path]').first()
   await page.getByRole('button', { name: /^Light Orbs/ }).click()
   await expect(cards.locator('svg [id^=orb-halo-]')).toHaveCount(14)
-  const hiddenOrbs = cards.filter({ hasText: 'Spoiler hidden' })
-  await expect(hiddenOrbs).toHaveCount(3)
-  const names = await hiddenOrbs.evaluateAll((rows) => rows.map((row) => row.getAttribute('aria-label')))
-  expect(new Set(names).size).toBe(3)
-  for (const name of names) expect(name).toMatch(/^Spoiler hidden · .* \([123]\)/)
   for (const name of ['Misae’s Light Orb', 'Koumura’s Light Orb']) {
     await expect(cards.getByText(name, { exact: true })).toHaveCount(1)
   }

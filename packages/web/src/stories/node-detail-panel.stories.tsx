@@ -1,7 +1,6 @@
 import { savePointsForGuide } from '../planner-domain'
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { RouterContextProvider } from '@tanstack/react-router'
-import { m } from '../i18n'
 import { NodeDetailPanel } from '../node-detail-panel'
 import { loadExamples, storyRouter, type Example } from './node-example-loader'
 import { detailStoryExamples, saveMenus } from './node-examples'
@@ -23,27 +22,22 @@ function gallery(kind: keyof typeof detailStoryExamples, ids = detailStoryExampl
     render: (_, { loaded }) => (
       <RouterContextProvider router={storyRouter}>
         <div className="flex flex-wrap items-start gap-5">
-          {(loaded.panels as Example[]).flatMap((props) => {
+          {(loaded.panels as Example[]).map((props) => {
             const { node, lang } = props
-            const compare = node.spoiler || node.routeBadges.some((badge) => badge.spoiler)
-            return (compare ? [true, false] : [true]).map((shield) => (
-              <section key={node.id + shield} className="w-[min(372px,100%)]">
-                <h3 className="mb-2 text-sm font-semibold">
-                  {node.id}
-                  {compare && ' · ' + (shield ? m.ui_spoiler_shield_on : m.ui_spoiler_shield_off)({}, { locale: lang })}
-                </h3>
+            return (
+              <section key={node.id} className="w-[min(372px,100%)]">
+                <h3 className="mb-2 text-sm font-semibold">{node.id}</h3>
                 <div className="drawer rounded-xl border border-border bg-white p-5">
                   <NodeDetailPanel
                     {...props}
-                    spoilerShield={shield}
                     navigateNode={() => {}}
                     jumpToNode={() => {}}
-                    savePoint={savePointsForGuide(new Set(), props.nodeIndex, lang, shield).get(node.id)}
+                    savePoint={savePointsForGuide(new Set(), props.nodeIndex, lang).get(node.id)}
                     planFromHere={node.id === 'apr24_0780' ? () => {} : undefined}
                   />
                 </div>
               </section>
-            ))
+            )
           })}
         </div>
       </RouterContextProvider>

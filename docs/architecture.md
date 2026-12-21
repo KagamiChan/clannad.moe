@@ -93,7 +93,7 @@ slot. The existing read-only [save contract](save-reading.md) applies.
 
 Explanations retain alternatives of conjunctions of scoped question and
 answer IDs. Break ties between equally short examples by canonical IDs.
-Date, localize and mask after selection. Examples never grant eligibility.
+Add dates and localize labels after selection. Examples never grant eligibility.
 
 A plan replays the guide's earlier choices, including skipped menus and
 explicit exclusions. The analyzer distinguishes the current run from the
