@@ -378,6 +378,12 @@ export function Chart({
       : null
   }, [focus, focusSeq, locateSeq, lang, firstNode])
 
+  const visibleWidth = useCallback(
+    (element: HTMLElement) =>
+      desktopSheet && sheet ? Math.max(0, element.clientWidth - sheet.offsetWidth) : element.clientWidth,
+    [sheet, desktopSheet],
+  )
+
   const visibleHeight = useCallback(
     (element: HTMLElement) => {
       if (desktopSheet || !sheet) return element.clientHeight
@@ -392,7 +398,7 @@ export function Chart({
     cancelFocus()
     const origin = canvasOrigin(el)
     zoomAnchor.current = {
-      x: (el.scrollLeft + el.clientWidth / 2 - origin.x) / effectiveZoom,
+      x: (el.scrollLeft + visibleWidth(el) / 2 - origin.x) / effectiveZoom,
       y: (el.scrollTop + visibleHeight(el) / 2 - origin.y) / effectiveZoom,
     }
   }
@@ -414,16 +420,16 @@ export function Chart({
       if (!anchor && !node) return
       // Pointer selection leaves the canvas fixed. Locate and navigation
       // center within the uncovered part of the chart.
-      const overlay = desktopSheet && sheet ? sheet.offsetWidth : 0
       if (request?.select && desktopSheet) return
       if (!request?.locate) setCameraGutters(el, 0, 0)
-      const width = el.clientWidth - overlay
+      const width = visibleWidth(el)
       const height = visibleHeight(el)
       if (!width || !height) return
       const opening = !focus && mobile && autoFit && !anchor && zoom === 1 ? layout.opening : undefined
       const x = opening ? opening.x : anchor ? anchor.x : node!.x + node!.width / 2
       const y = anchor ? anchor.y : node!.y + node!.height / 2
       if (request?.locate) {
+        const overlay = el.clientWidth - width
         const edge = Math.min(x, layout.width - x) * effectiveZoom
         setCameraGutters(
           el,
@@ -475,6 +481,7 @@ export function Chart({
     lang,
     sheet,
     visibleHeight,
+    visibleWidth,
     desktopSheet,
     wide,
     mobile,
@@ -493,7 +500,7 @@ export function Chart({
       const origin = canvasOrigin(element)
       const left = (element.scrollLeft - origin.x) / effectiveZoom
       const top = (element.scrollTop - origin.y) / effectiveZoom
-      const width = element.clientWidth / effectiveZoom
+      const width = visibleWidth(element) / effectiveZoom
       const height = visibleHeight(element) / effectiveZoom
       setFitMode((element.clientHeight - 48) / layout.height >= 0.45 ? 'full' : 'width')
       const x0 = Math.max(0, left)
@@ -523,7 +530,7 @@ export function Chart({
       element.removeEventListener('scroll', onScroll)
       observer.disconnect()
     }
-  }, [layout, effectiveZoom, embedded, focus, sheet, visibleHeight])
+  }, [layout, effectiveZoom, embedded, focus, sheet, visibleHeight, visibleWidth])
 
   function fitChart() {
     const element = pane.current
@@ -541,7 +548,7 @@ export function Chart({
     cancelFocus()
     const origin = canvasOrigin(element)
     element.scrollTo({
-      left: graphX * effectiveZoom + origin.x - element.clientWidth / 2,
+      left: graphX * effectiveZoom + origin.x - visibleWidth(element) / 2,
       top: graphY * effectiveZoom + origin.y - visibleHeight(element) / 2,
       behavior,
     })
@@ -611,7 +618,7 @@ export function Chart({
           if (zoomRect && zoomRect.height > 0) height = Math.min(height, zoomRect.top - bounds.top)
           const rect = button.getBoundingClientRect()
           viewport.scrollBy({
-            left: rect.left + rect.width / 2 - bounds.left - viewport.clientWidth / 2,
+            left: rect.left + rect.width / 2 - bounds.left - visibleWidth(viewport) / 2,
             top: rect.top + rect.height / 2 - bounds.top - height / 2,
             behavior: 'instant',
           })

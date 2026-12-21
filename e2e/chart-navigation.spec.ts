@@ -365,6 +365,41 @@ test('vertical arrows never fall back to a sideways step', async ({ page, guide 
   }
 })
 
+test('the desktop drawer leaves chart cards stationary at 960px', async ({ page, guide }) => {
+  await page.setViewportSize({ width: 960, height: 768 })
+  await guide.gotoChapter('en', 'public/apr-14')
+  await page.evaluate(() => document.fonts.ready)
+  const card = guide.chartCard('apr14_0020')
+  const before = await card.boundingBox()
+  await guide.openNode('apr14_0020')
+  expect(await card.boundingBox()).toEqual(before)
+  await page.keyboard.press('Escape')
+  await expect(guide.drawer).not.toBeAttached()
+  expect(await card.boundingBox()).toEqual(before)
+})
+
+test('minimap and zoom keep the chart center in the uncovered desktop area', async ({ page, guide }) => {
+  await guide.gotoChapter('en', 'nagisa', 'nagisa_0690')
+  await expect(guide.drawer).toBeFocused()
+  await page.locator('.minimap').click()
+  const centerError = () =>
+    page.evaluate(() => {
+      const chart = document.querySelector('.canvas')!.getBoundingClientRect()
+      const left = document.querySelector('.viewport')!.getBoundingClientRect().left
+      const right = document.querySelector('.drawer')!.getBoundingClientRect().left
+      return Math.abs(chart.left + chart.width / 2 - (left + right) / 2)
+    })
+  await expect.poll(centerError).toBeLessThan(1)
+  for (const [name, scale] of [
+    ['Zoom in', '125%'],
+    ['Zoom out', '100%'],
+  ]) {
+    await page.getByRole('button', { name, exact: true }).click()
+    await expect(page.locator('.zoom-reset')).toHaveText(scale)
+    await expect.poll(centerError).toBeLessThan(1)
+  }
+})
+
 test('desktop selection and Escape preserve chart coordinates', async ({ page, guide }) => {
   await guide.gotoChapter('zh', 'nagisa')
   const targets = ['nagisa_0390', 'nagisa_0690', 'nagisa_0800']
@@ -573,9 +608,10 @@ test.describe(() => {
     await page.setViewportSize({ width: 960, height: 768 })
     await companion.trigger.press('Enter')
     await expect(page.locator('.drawer:focus-within .companion-panel')).toBeVisible()
+    await expect(page.locator('.app')).toHaveAttribute('data-sidebar-collapsed', 'false')
     await page.locator('.sidebar-collapse-btn').click()
-    await expect(page.locator('.app[data-sidebar-collapsed=false]')).toBeVisible()
-    await expect(guide.drawer).toHaveCount(0)
+    await expect(page.locator('.app')).toHaveAttribute('data-sidebar-collapsed', 'true')
+    await expect(companion.panel).toBeVisible()
     await guide.openChapterReading()
     await page.locator('.return-public-link').click()
     await expect(page.locator('.chapter-reading:not([open])')).toBeVisible()

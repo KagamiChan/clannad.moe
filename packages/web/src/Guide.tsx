@@ -126,7 +126,6 @@ export function Guide({
   const [searchOpen, setSearchOpen] = useState(false)
   const [panel, setPanel] = useAtom(guidePanelAtom)
   const [railPublicOpen, setRailPublicOpen] = useState(false)
-  const isMediumDesktop = useMediaQuery('(min-width: 960px) and (max-width: 1120px)')
   const mobile = useMediaQuery('(max-width: 760px)')
   const [sheet, setSheet] = useState<HTMLElement | null>(null)
   const [suppressedStep, setSuppressedStep] = useState<{ id: string; index: number } | null>(null)
@@ -435,8 +434,7 @@ export function Guide({
 
   const locale = { locale: lang }
 
-  const hasRightDrawer = companionOpen || nodeDrawerOpen
-  const effectiveSidebarCollapsed = hydrated && (sidebarCollapsed || (isMediumDesktop && hasRightDrawer))
+  const effectiveSidebarCollapsed = hydrated && sidebarCollapsed
 
   const wide = useMediaQuery('(min-width: 960px)')
   useEffect(() => {
@@ -447,10 +445,6 @@ export function Guide({
   function toggleSidebar() {
     setRailPublicOpen(false)
     setSidebarCollapsed(!effectiveSidebarCollapsed)
-    if (effectiveSidebarCollapsed && isMediumDesktop && hasRightDrawer) {
-      switchPanel(null)
-      if (focus) void navigate({ ...sectionLink(sectionId, lang), search: {}, resetScroll: false })
-    }
   }
 
   const activeTargetTitle = useMemo(() => {
