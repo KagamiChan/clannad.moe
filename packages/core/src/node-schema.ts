@@ -93,10 +93,7 @@ export function nodeSchemas(zod: typeof z) {
   const common = {
     id,
     textId: id,
-    spoiler: z.literal(true).optional(),
-    endingMeta: z
-      .union([z.strictObject({ safeTagId: id, guideNoteId: id }), z.strictObject({ safeTagId: id, spoilerNoteId: id })])
-      .optional(),
+    endingMeta: z.strictObject({ safeTagId: id, guideNoteId: id }).optional(),
     boardId: id.optional(),
     visibility: z.enum(['visible', 'hidden']).optional(),
     clicks: z.strictObject({ box: int, line: int }),
@@ -106,7 +103,6 @@ export function nodeSchemas(zod: typeof z) {
       z.strictObject({
         side: z.enum(['left', 'right']),
         effect: z.enum(['enter', 'exit', 'untrigger']),
-        spoiler: z.literal(true).optional(),
         key: id,
       }),
     ),

@@ -220,10 +220,8 @@ function cardContent(
   const targetTitle = (id: string) => values[targetKeys.get(id)!] ?? id
   return (node) =>
     cardSlots(section, node, attribution, {
-      title: node.text,
       save: hints && saveMenus.has(node.id),
       ui: (key) => values[key],
-      badge: ({ label }) => label,
       event: (mark) => values['event.' + mark + '.label'] ?? mark,
       count: (count) => values.ui_event_count.replace('{count}', String(count)),
       sectionTitle: targetTitle,

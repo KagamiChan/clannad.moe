@@ -23,7 +23,6 @@ export type CommentSelectSegment =
       kind: 'ref'
       color: 'red' | 'blue'
       text: string
-      spoiler?: true
       ref: { kind: 'node'; sectionId: string; nodeId: string } | { kind: 'route'; routeId: string }
     }
 export type CommentRule = {
@@ -33,14 +32,12 @@ export type CommentRule = {
 }
 export type RouteEffect = 'enter' | 'exit' | 'untrigger'
 
-export type NodeIndexEntry = Pick<GraphNode, 'text' | 'spoiler' | 'endingMeta'> & {
+export type NodeIndexEntry = Pick<GraphNode, 'text' | 'endingMeta'> & {
   sectionId: string
-  spoilerBadges?: string[]
 }
 
 export type GraphNode = {
-  spoiler?: true
-  endingMeta?: { safeTag: string; guideNote?: string; spoilerNote?: string }
+  endingMeta?: { safeTag: string; guideNote: string }
   /** The next Steam menu omits this choice but shares the original guide card. */
   returnsToReducedMenu?: boolean
   formulaRules?: NonNullable<GraphNode['comment']>['rules']
@@ -56,7 +53,7 @@ export type GraphNode = {
   dateRole?: string
   boardId?: string
   asideNotes?: string[]
-  routeBadges: { side: string; key: string; label: string; spoiler?: true; effect: RouteEffect }[]
+  routeBadges: { side: string; key: string; label: string; effect: RouteEffect }[]
   jumps: (GuideJump & { target: { sectionId: string; nodeId: string } })[]
   conditionFormula?: ConditionFormula
   conditionRef?: { sectionId: string; nodeId: string }
@@ -76,7 +73,7 @@ export type GraphNode = {
     eventNote: string
     eventNoteSegments?: CommentSelectSegment[]
     optionGroups: {
-      choices: { text: string; spoiler?: true; style: string; ref?: ChoiceRef }[]
+      choices: { text: string; style: string; ref?: ChoiceRef }[]
       events: boolean[]
       eventNote: string
       eventNoteSegments?: CommentSelectSegment[]
@@ -123,7 +120,7 @@ export type NeutralNode = Omit<
   'endingMeta' | 'text' | 'asideNotes' | 'routeBadges' | 'comment' | 'skipBadge'
 > & {
   textId: string
-  endingMeta?: { safeTagId: string; guideNoteId: string } | { safeTagId: string; spoilerNoteId: string }
+  endingMeta?: { safeTagId: string; guideNoteId: string }
   stageRule?: { kind: 'reuse'; condition: string } | { kind: 'anyObserved'; nodes: string[] }
   conditionMatch?: { kind: 'stage'; matched: string } | { kind: 'inverted' }
   scriptPoints?: {
@@ -133,7 +130,7 @@ export type NeutralNode = Omit<
     predicate?: { scene: string; line: number; taken: boolean }
     scope?: { scene: string; line: number; taken: boolean }
   }[]
-  routeBadges: { side: string; effect: RouteEffect; key: string; spoiler?: true }[]
+  routeBadges: { side: string; effect: RouteEffect; key: string }[]
   asideNoteIds: string[]
   comment?: NeutralComment
 }

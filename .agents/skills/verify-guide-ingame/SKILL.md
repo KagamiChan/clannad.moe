@@ -150,8 +150,7 @@ When reviewing a route or section on the website (both the chapter reading view 
 
 ### Presentation and navigation
 
-- **Spoiler Shield**. Enable it and check that hidden character and ending names stay hidden.
-  - Compare distinct targets and route badges side by side on each card and in its drawer. Flag identical placeholders that make them indistinguishable.
+- **Target labels**. Compare target names and route badges on each card with those in its drawer. Check that distinct targets remain distinguishable.
 - **Keyboard focus**. Open a drawer by click and press Esc. Check that focus returns to the opener.
   - Repeat on direct navigation and after refreshing deep links (`?node=` and `#`). Without an opener, verify focus lands on a usable target in the chart.
 - **Arrow keys**. Navigate dense columns in both directions. Check that focus stays visible and reaches the intended neighbors.

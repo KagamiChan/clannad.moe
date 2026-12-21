@@ -15,7 +15,6 @@ export {
   orbKeys,
 } from './steam-achievements'
 import { activeSavePoints } from './save-points'
-import { visibleText, visibleBadge } from './visibility'
 import { m, routeLabel, type Lang } from './i18n'
 import { createPathPlanner, type Plan, type RunHistory } from '@clannad/core/path-planner'
 import type { Gate, PersistentGate, PlannerData, PlannerTarget } from '@clannad/core/planner-types'
@@ -203,20 +202,12 @@ export function savePointsForGuide(
   progress: ReadonlySet<string>,
   index: ReadonlyMap<string, NodeIndexEntry>,
   lang: Lang,
-  shield: boolean,
   context?: { plan?: Plan; full: boolean } | { school?: RunHistory['school'] },
 ) {
   const targets = new Map(plannerTargets.map((target) => [target.id, target]))
   const locale = { locale: lang }
-  const hidden = m.ui_spoiler_hidden({}, locale)
   function title(id: string, route?: string) {
-    const entry = index.get(id)!
-    if (!route || (shield && entry.spoiler)) return visibleText(entry, shield, hidden)
-    return visibleBadge(
-      { label: routeLabel(lang, route), spoiler: entry.spoilerBadges?.includes(route) },
-      shield,
-      hidden,
-    )
+    return route ? routeLabel(lang, route) : index.get(id)!.text
   }
   function requirementLabel(gate: PersistentGate) {
     if (gate.kind === 'clear') {

@@ -15,7 +15,6 @@ import { CardKindPill, EventBadge, RouteEffectBadge, SkipBadge } from './flowcha
 import { ChoiceHint, CommentBody, ConditionRules, OptionEventSection } from './comment-body'
 import { GameMenu } from './game-menu'
 import { distinctNoteTitle, nodeFacts } from './presentation'
-import { permitted, visibleText, visibleBadge } from './visibility'
 import { m, type Lang } from './i18n'
 import { jumpTargetTitle } from './manifest'
 import type { GraphNode, Section } from '@clannad/core/types'
@@ -35,7 +34,6 @@ type PanelProps = {
   lang: Lang
   steamMenus?: SteamMenus | null
   nodeIndex?: ReadonlyMap<string, NodeIndexEntry>
-  spoilerShield: boolean
   jumpToNode: (section: string, id: string) => void
   navigateNode: (id: string) => void
   planFromHere?: () => void
@@ -45,15 +43,8 @@ const action = 'h-auto justify-start py-2 text-left whitespace-normal text-[var(
 
 const card = 'grid gap-3 p-3 text-sm leading-relaxed text-[var(--ink-secondary)] [&>*]:my-0'
 
-function NodeDetailHeader({
-  facts,
-  chapterHeading,
-  node: n,
-  lang,
-  spoilerShield,
-  kind,
-}: Props & { kind: SemanticNodeKind }) {
-  const title = visibleText(n, spoilerShield, m.ui_spoiler_hidden({}, { locale: lang }))
+function NodeDetailHeader({ facts, chapterHeading, node: n, lang, kind }: Props & { kind: SemanticNodeKind }) {
+  const title = n.text
   const ending = n.endingMeta
   const events = facts.eventMarks
   return (
@@ -73,12 +64,7 @@ function NodeDetailHeader({
         <div className="mt-2 flex flex-wrap gap-1.5">
           {n.skipBadge && <SkipBadge lang={lang} badge={n.skipBadge} />}
           {n.routeBadges.map((badge, index) => (
-            <RouteEffectBadge
-              key={index}
-              lang={lang}
-              effect={badge.effect}
-              label={visibleBadge(badge, spoilerShield, m.ui_spoiler_hidden({}, { locale: lang }))}
-            />
+            <RouteEffectBadge key={index} lang={lang} effect={badge.effect} label={badge.label} />
           ))}
           {events.map((mark) => (
             <EventBadge full key={mark} lang={lang} mark={mark} />
@@ -95,8 +81,7 @@ function NodeDetailHeader({
 }
 
 function NodeDetailShell({ kind, children, ...props }: Props & { kind: SemanticNodeKind; children: ReactNode }) {
-  const { lang, data, steamMenusFailed, steamMenusLoading, planFromHere, jumpToNode, navigateNode, spoilerShield } =
-    props
+  const { lang, data, steamMenusFailed, steamMenusLoading, planFromHere, jumpToNode, navigateNode } = props
   const locale = { locale: lang }
   const { sectionId } = data
   const { reduced, notes, asideNotes, parentRetry, returnLabels, jumps, returns, continuations } = props.facts
@@ -134,24 +119,18 @@ function NodeDetailShell({ kind, children, ...props }: Props & { kind: SemanticN
           </div>
         )
       )}
-      {notes
-        .filter((note) => permitted(note.visibility, spoilerShield, 'display'))
-        .map((note) => (
-          <Alert key={note.id} variant="info" className="ending-note-box text-sm">
-            {note.text}
-          </Alert>
-        ))}
+      {notes.map((note) => (
+        <Alert key={note.id} variant="info" className="ending-note-box text-sm">
+          {note.text}
+        </Alert>
+      ))}
       {children}
       {(visibleJumps.length > 0 || parentRetry || reduced || planFromHere) && (
         <div className="grid gap-2">
           <Separator className="mb-1" />
           {visibleJumps.map(({ kind, target }) => {
             const section = jumpTargetTitle(target.sectionId, lang)
-            const text = visibleText(
-              lookup(props, target.nodeId) ?? { text: '' },
-              spoilerShield,
-              m.ui_spoiler_hidden({}, { locale: lang }),
-            )
+            const text = lookup(props, target.nodeId)?.text ?? ''
             const label = kind === 'retry' && text && text !== section ? text + ' · ' + section : text || section
             return (
               <Button
@@ -175,12 +154,7 @@ function NodeDetailShell({ kind, children, ...props }: Props & { kind: SemanticN
               className={'replay ' + action}
               onClick={() => navigateNode(reduced.parent.nodeId)}
             >
-              {m.ui_reduced_return({}, locale)} ·{' '}
-              {visibleText(
-                lookup(props, reduced.parent.nodeId)!,
-                spoilerShield,
-                m.ui_spoiler_hidden({}, { locale: lang }),
-              )}
+              {m.ui_reduced_return({}, locale)} · {lookup(props, reduced.parent.nodeId)!.text}
             </Button>
           )}
           {parentRetry && (
@@ -219,19 +193,18 @@ function lookup({ nodeIndex, data }: Props, id: string) {
   const indexed = nodeIndex?.get(id)
   if (indexed) return indexed
   const local = data.nodes.find((node) => node.id === id)
-  return local ? { sectionId, text: local.text, spoiler: local.spoiler } : data.externalLabels?.[id]
+  return local ? { sectionId, text: local.text } : data.externalLabels?.[id]
 }
 
 function destination(props: Props, id: string, exit: boolean) {
   const {
     lang,
-    spoilerShield,
     data: { sectionId },
   } = props
   const locale = { locale: lang }
   const dest = lookup(props, id)
   if (!dest) return m.ui_choice_target({}, locale)
-  const title = visibleText(dest, spoilerShield, m.ui_spoiler_hidden({}, { locale: lang }))
+  const title = dest.text
   if (exit) return m.ui_continue_to({}, locale) + ' · ' + title
   return dest.sectionId === sectionId
     ? m.ui_choice_target({}, locale)
@@ -240,7 +213,7 @@ function destination(props: Props, id: string, exit: boolean) {
 
 function sourceLink(props: Props, label: string, ref: NodeRef, condition?: GraphNode) {
   const text = lookup(props, ref.nodeId) ?? { text: ref.nodeId }
-  const { lang, spoilerShield, jumpToNode } = props
+  const { lang, jumpToNode } = props
   return (
     <Button
       variant="outline"
@@ -253,8 +226,8 @@ function sourceLink(props: Props, label: string, ref: NodeRef, condition?: Graph
           {label} · {jumpTargetTitle(ref.sectionId, lang)}
         </span>
         <span className="block text-sm font-medium">
-          {condition && visibleText(condition, spoilerShield, m.ui_spoiler_hidden({}, { locale: lang })) + ' → '}
-          {visibleText(text, spoilerShield, m.ui_spoiler_hidden({}, { locale: lang }))}
+          {condition && condition.text + ' → '}
+          {text.text}
         </span>
       </span>
       <ArrowUpRight size={15} className="shrink-0 text-[var(--accent-sky-deep)]" aria-hidden />
@@ -270,10 +243,9 @@ function conditionSource(props: Props) {
 function NoteSection({
   node,
   lang,
-  spoilerShield,
   paths,
   parent = false,
-}: Pick<Props, 'node' | 'lang' | 'spoilerShield'> & {
+}: Pick<Props, 'node' | 'lang'> & {
   paths: NonNullable<GraphNode['comment']>['optionGroups']
   parent?: boolean
 }) {
@@ -286,19 +258,13 @@ function NoteSection({
         {m.ui_note_label({}, { locale: lang })}
         {title && ' · ' + title}
       </h3>
-      <CommentBody
-        headerEvents={!parent}
-        spoilerShield={spoilerShield}
-        comment={comment}
-        lang={lang}
-        optionGroups={paths}
-      />
+      <CommentBody headerEvents={!parent} comment={comment} lang={lang} optionGroups={paths} />
     </Card>
   )
 }
 
 function Notes(props: Props) {
-  const { lang, spoilerShield, facts } = props
+  const { lang, facts } = props
   const { paths, scriptNote: script, attributed } = facts
   const groups = attributed.filter((group) => group.eventNote)
   return (
@@ -306,7 +272,7 @@ function Notes(props: Props) {
       <NoteSection {...props} node={facts.supplement} paths={paths} />
       {groups.length > 0 && (
         <Card data-detail-card className={card}>
-          <OptionEventSection spoilerShield={spoilerShield} groups={groups} lang={lang} />
+          <OptionEventSection groups={groups} lang={lang} />
         </Card>
       )}
       {script && (
@@ -437,7 +403,6 @@ function ChoiceOptionDetail({ parent: selection, ...props }: Props & { parent: G
     node: n,
     data: { sectionId },
     lang,
-    spoilerShield,
   } = props
   const locale = { locale: lang }
   const { borrowed } = props.facts
@@ -459,7 +424,7 @@ function ChoiceOptionDetail({ parent: selection, ...props }: Props & { parent: G
           </ol>
         ))}
       </Card>
-      {borrowed && <NoteSection {...borrowed} parent lang={lang} spoilerShield={spoilerShield} />}
+      {borrowed && <NoteSection {...borrowed} parent lang={lang} />}
       <MenuList {...props} referenced />
       <Notes {...props} />
     </>
@@ -467,7 +432,7 @@ function ChoiceOptionDetail({ parent: selection, ...props }: Props & { parent: G
 }
 
 function ConditionDetail(props: Props) {
-  const { node, lang, spoilerShield } = props
+  const { node, lang } = props
   const locale = { locale: lang }
   const req = node.progressRequirement
   const basis = {
@@ -491,8 +456,8 @@ function ConditionDetail(props: Props) {
           </p>
         )}
         {!rules && !hint && !req && category && <p>{category({}, locale)}</p>}
-        {rules && <ConditionRules rules={rules} lang={lang} spoilerShield={spoilerShield} />}
-        {hint && <ChoiceHint segments={hint.segments} lang={lang} spoilerShield={spoilerShield} />}
+        {rules && <ConditionRules rules={rules} lang={lang} />}
+        {hint && <ChoiceHint segments={hint.segments} lang={lang} />}
         <MenuList {...props} />
       </Card>
       <Notes {...props} />
@@ -512,7 +477,7 @@ function ConditionBranchDetail({ parent, ...props }: Props & { parent: GraphNode
           <h3 className="font-semibold text-[var(--accent-sky-deep)]">{explanation.heading}</h3>
           <p>{explanation.lead}</p>
           <p>{explanation.description}</p>
-          <ConditionRules lang={props.lang} spoilerShield={props.spoilerShield} rules={explanation.rules} />
+          <ConditionRules lang={props.lang} rules={explanation.rules} />
         </Card>
       )}
       <Notes {...props} />

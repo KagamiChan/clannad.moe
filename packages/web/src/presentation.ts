@@ -6,7 +6,6 @@ import { reducedParent } from './card-slots.ts'
 import { buildOptionAttribution, type OptionAttribution } from '@clannad/core/option-events'
 import { computeLayout, contractHiddenNodes } from './layout.ts'
 import type { Lang } from '@clannad/core/language'
-import type { Visibility } from './visibility.ts'
 import type { ChoiceRef, GraphNode, Section } from '@clannad/core/types'
 
 export function distinctNoteTitle(node: GraphNode) {
@@ -28,7 +27,7 @@ export function sourceKind(target: { kind: string }, liveChoice: boolean) {
   return target.kind === 'quit' ? 'ui_source_ending' : liveChoice ? 'ui_condition_source' : 'ui_source_event'
 }
 
-export type NoteFact = { id: string; visibility: Visibility; text: string }
+export type NoteFact = { id: string; text: string }
 
 type FactContext = {
   attribution: OptionAttribution
@@ -118,19 +117,15 @@ export function nodeFacts(section: Section, node: GraphNode, lang: Lang, context
     } as const)
   const ending = node.endingMeta
   const notes: NoteFact[] = []
-  if (ending?.guideNote) notes.push({ id: node.id + ':guideNote', visibility: 'public', text: ending.guideNote })
-  if (ending?.spoilerNote)
-    notes.push({ id: node.id + ':spoilerNote', visibility: 'spoilerProtected', text: ending.spoilerNote })
+  if (ending?.guideNote) notes.push({ id: node.id + ':guideNote', text: ending.guideNote })
   const comment = node.comment
   const asideNotes: NoteFact[] = (node.asideNotes ?? []).map((text, i) => ({
     id: node.id + ':aside:' + i,
     text,
-    visibility: 'public',
   }))
   const owned = comment && { id: node.id + ':comment', comment }
   const readingNotes = [...asideNotes, ...notes]
-  if (owned?.comment.summary)
-    readingNotes.push({ id: owned.id + ':summary', text: owned.comment.summary, visibility: 'public' })
+  if (owned?.comment.summary) readingNotes.push({ id: owned.id + ':summary', text: owned.comment.summary })
   const caution = comment?.caution ? { text: comment.caution, segments: comment.cautionSegments } : undefined
   const supplement =
     model.semanticKind === 'condition' && comment

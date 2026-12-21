@@ -89,7 +89,6 @@ function CompanionSheetDemo({
   hints = false,
   initialTab = 'plan',
   achievements = false,
-  shield = true,
   initialTarget = '',
   initialOrbs = 6,
   initialProgress = ['Master'],
@@ -101,7 +100,6 @@ function CompanionSheetDemo({
   hints?: boolean
   initialTab?: CompanionTab
   achievements?: boolean
-  shield?: boolean
   initialTarget?: string
   initialOrbs?: number
   initialProgress?: string[]
@@ -146,7 +144,6 @@ function CompanionSheetDemo({
                     new Set(progress),
                     nodeIndex,
                     lang,
-                    shield,
                     target ? { plan, full: !history.start } : { school: history.school },
                   )
                 : undefined,
@@ -160,7 +157,6 @@ function CompanionSheetDemo({
             onJumpStep: () => {},
             overlay,
             onOverlay: setOverlay,
-            spoilerShield: shield,
             replayTarget,
             setReplayTarget,
             checked,
@@ -269,9 +265,7 @@ export const SteamAchievements: Story = {
 }
 
 export const JetSaito: Story = {
-  render: (_, { globals }) => (
-    <CompanionSheetDemo lang={storyLocale(globals)} initialTarget="ACH_JET_SAITOU" shield={false} />
-  ),
+  render: (_, { globals }) => <CompanionSheetDemo lang={storyLocale(globals)} initialTarget="ACH_JET_SAITOU" />,
 }
 
 export const AllAchievements: Story = {

@@ -253,16 +253,13 @@ for (const [lang, alias, title] of [
   ['en', 'minigame', 'The glorious Furukawa Bakers!'],
   ['ja', 'ミニゲーム', '栄光の古河ベイカーズ！'],
 ]) {
-  test(`public minigame alias and protected Steam title in ${lang}`, async ({ page, guide, search }) => {
+  test(`minigame alias and Steam title in ${lang}`, async ({ page, guide, search }) => {
     await guide.gotoChapter(lang, 'intro')
     await search.open()
-    await search.query(title)
-    await expect(search.results.locator('.empty')).toBeVisible()
     await search.query(alias)
     await search.options.first().click()
     await expect(page).toHaveURL('/' + lang + '/guide/gunfight?node=gunfight_0760')
     await guide.closeDrawer()
-    await guide.shield.click()
     await search.open()
     await search.query(title)
     await search.options.first().click()

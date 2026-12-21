@@ -31,7 +31,6 @@ export function cardSlots(
   node: GraphNode,
   attribution: OptionAttribution,
   labels: {
-    title: string
     save: boolean
     ui: (
       key:
@@ -45,16 +44,13 @@ export function cardSlots(
         | 'ui_chapter_return'
         | 'ui_condition_source_short',
     ) => string
-    badge: (badge: GraphNode['routeBadges'][number]) => string
     event: (mark: string) => string
     count: (count: number) => string
     sectionTitle: (sectionId: string) => string
   } = {
     // Chapter ordering needs the same slots before UI translations are available.
-    title: node.text,
     save: false,
     ui: () => '',
-    badge: ({ label }) => label,
     event: (mark) => mark,
     count: String,
     sectionTitle: (id) => id,
@@ -68,7 +64,7 @@ export function cardSlots(
       label: labels.ui(node.skipBadge),
     })
   for (const badge of node.routeBadges) {
-    badges.push({ kind: badge.effect, label: labels.badge(badge) || labels.ui(`ui_${badge.effect}`) })
+    badges.push({ kind: badge.effect, label: badge.label || labels.ui(`ui_${badge.effect}`) })
   }
   const events = attribution.eventMarksByNode.get(node.id) ?? []
   for (const mark of events.slice(0, 2)) {
@@ -100,5 +96,5 @@ export function cardSlots(
     const parent = reducedParent(section, node)
     if (parent) actions.push({ kind: 'jump', label: labels.ui('ui_reduced_return'), target: parent })
   }
-  return { endingKind: node.endingKind, title: labels.title, hasIcon: true, badges, actions }
+  return { endingKind: node.endingKind, title: node.text, hasIcon: true, badges, actions }
 }

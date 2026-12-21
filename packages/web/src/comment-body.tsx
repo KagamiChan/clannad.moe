@@ -1,7 +1,6 @@
 import { Link } from '@tanstack/react-router'
 import { cn } from '@/lib/utils'
 import { qualifyCommentLinks } from './comment-template'
-import { visibleText } from './visibility'
 import { EventBadge } from './flowchart-node-card'
 import { m, sectionTitle, type Lang } from './i18n'
 import { manifest, routeEntry, sectionLink } from './manifest'
@@ -13,11 +12,9 @@ const marks = manifest.assets?.eventMarks ?? []
 function EventFlags({
   group,
   lang,
-  spoilerShield,
 }: {
   group: Pick<Comment, 'events' | 'eventNote' | 'eventNoteSegments'>
   lang: Lang
-  spoilerShield: boolean
 }) {
   const { events: flags, eventNote: note, eventNoteSegments } = group
   const activeMarks = marks.filter((_, i) => Boolean(flags[i]))
@@ -37,11 +34,7 @@ function EventFlags({
       )}
       {note && (
         <p className="m-0 text-[0.84rem] leading-[1.6] text-muted-foreground">
-          {eventNoteSegments ? (
-            <CommentSegments segments={eventNoteSegments} lang={lang} spoilerShield={spoilerShield} />
-          ) : (
-            note
-          )}
+          {eventNoteSegments ? <CommentSegments segments={eventNoteSegments} lang={lang} /> : note}
         </p>
       )}
     </div>
@@ -60,40 +53,24 @@ const sectionClass = 'first:border-0 first:pt-0 mt-[18px] border-t border-[var(-
 const headingClass = 'm-0 mb-2 text-[0.82rem] font-semibold tracking-[0.02em] text-[var(--ink-muted)]'
 const bodyParaClass = 'm-0 mb-2.5 whitespace-pre-line text-[0.9rem] text-[var(--ink-secondary)] last:mb-0'
 
-export function OptionEventSection({
-  groups,
-  lang,
-  spoilerShield = true,
-}: {
-  groups: Comment['optionGroups']
-  lang: Lang
-  spoilerShield?: boolean
-}) {
+export function OptionEventSection({ groups, lang }: { groups: Comment['optionGroups']; lang: Lang }) {
   if (!groups.length) return null
   return (
     <section className={sectionClass}>
       <h3 className={headingClass}>{m.ui_affected_events({}, { locale: lang })}</h3>
       {groups.map((group, i) => (
-        <EventFlags key={i} group={{ ...group, events: [] }} lang={lang} spoilerShield={spoilerShield} />
+        <EventFlags key={i} group={{ ...group, events: [] }} lang={lang} />
       ))}
     </section>
   )
 }
 
-function CommentSegments({
-  segments,
-  lang,
-  spoilerShield,
-}: {
-  segments: Comment['selectSegments']
-  lang: Lang
-  spoilerShield: boolean
-}) {
+function CommentSegments({ segments, lang }: { segments: Comment['selectSegments']; lang: Lang }) {
   return segments.map((segment, i) => {
     if (segment.kind === 'text') return <span key={i}>{segment.text}</span>
     const toneClass = segment.color === 'blue' ? 'blue text-[#1f5c96]' : 'red text-[#a53352]'
     const target = segmentTarget(segment.ref)
-    const text = visibleText(segment, spoilerShield, m.ui_spoiler_hidden({}, { locale: lang }))
+    const text = segment.text
     return target ? (
       <Link
         key={i}
@@ -118,11 +95,9 @@ function CommentSegments({
 export function ConditionRules({
   rules,
   lang,
-  spoilerShield,
 }: {
   rules: (NonNullable<Comment['rules']>[number] & { id?: string })[]
   lang: Lang
-  spoilerShield: boolean
 }) {
   return (
     <ol className="grid list-none gap-1.5 p-0 text-sm leading-relaxed">
@@ -147,26 +122,14 @@ export function ConditionRules({
               {' · '}
             </>
           )}
-          <CommentSegments
-            segments={qualifyCommentLinks(rule.segments, (id) => sectionTitle(lang, id))}
-            lang={lang}
-            spoilerShield={spoilerShield}
-          />
+          <CommentSegments segments={qualifyCommentLinks(rule.segments, (id) => sectionTitle(lang, id))} lang={lang} />
         </li>
       ))}
     </ol>
   )
 }
 
-export function ChoiceHint({
-  segments,
-  lang,
-  spoilerShield,
-}: {
-  segments: Comment['selectSegments']
-  lang: Lang
-  spoilerShield: boolean
-}) {
+export function ChoiceHint({ segments, lang }: { segments: Comment['selectSegments']; lang: Lang }) {
   if (!segments.length) return null
   return (
     <section className="rounded-xl border border-[#c7dff4] bg-[#f2f8fe] px-3.5 py-2.5">
@@ -174,11 +137,7 @@ export function ChoiceHint({
         {m.ui_choice_hint({}, { locale: lang })}
       </h3>
       <p className="m-0 whitespace-pre-line text-[0.88rem] leading-[1.6] text-[var(--ink-primary)]">
-        <CommentSegments
-          segments={qualifyCommentLinks(segments, (id) => sectionTitle(lang, id))}
-          lang={lang}
-          spoilerShield={spoilerShield}
-        />
+        <CommentSegments segments={qualifyCommentLinks(segments, (id) => sectionTitle(lang, id))} lang={lang} />
       </p>
     </section>
   )
@@ -187,13 +146,11 @@ export function ChoiceHint({
 export function CommentBody({
   comment,
   lang,
-  spoilerShield = true,
   headerEvents = false,
   optionGroups = comment.optionGroups,
 }: {
   comment: Comment
   lang: Lang
-  spoilerShield?: boolean
   headerEvents?: boolean
   optionGroups?: Comment['optionGroups']
 }) {
@@ -202,9 +159,9 @@ export function CommentBody({
   const secondary = comment.rules?.length || comment.selectSegments.length || comment.caution
   return (
     <>
-      {!!outcomes?.length && <ConditionRules rules={outcomes} lang={lang} spoilerShield={spoilerShield} />}
-      <ChoiceHint segments={comment.selectSegments} lang={lang} spoilerShield={spoilerShield} />
-      {!!supporting?.length && <ConditionRules rules={supporting} lang={lang} spoilerShield={spoilerShield} />}
+      {!!outcomes?.length && <ConditionRules rules={outcomes} lang={lang} />}
+      <ChoiceHint segments={comment.selectSegments} lang={lang} />
+      {!!supporting?.length && <ConditionRules rules={supporting} lang={lang} />}
       {comment.caution && (
         <section className="rounded-xl border border-[#ead49a] bg-[#fffbf0] px-3.5 py-2.5">
           <h3 className="m-0 mb-1 text-[0.78rem] font-semibold tracking-[0.03em] text-[#7c5312]">
@@ -212,7 +169,7 @@ export function CommentBody({
           </h3>
           <p className="m-0 whitespace-pre-line text-[0.88rem] leading-[1.6] text-[#4e3f22]">
             {comment.cautionSegments ? (
-              <CommentSegments segments={comment.cautionSegments} lang={lang} spoilerShield={spoilerShield} />
+              <CommentSegments segments={comment.cautionSegments} lang={lang} />
             ) : (
               <span>{comment.caution}</span>
             )}
@@ -252,7 +209,7 @@ export function CommentBody({
                           search={{ node: target.node }}
                           className={className}
                         >
-                          {visibleText(choice, spoilerShield, m.ui_spoiler_hidden({}, { locale: lang }))}
+                          {choice.text}
                         </Link>
                       ) : (
                         <span className={className}>{choice.text}</span>
@@ -261,17 +218,13 @@ export function CommentBody({
                   )
                 })}
               </p>
-              <EventFlags group={g} lang={lang} spoilerShield={spoilerShield} />
+              <EventFlags group={g} lang={lang} />
             </div>
           ))}
         </section>
       )}
       {!comment.optionGroups.length && (comment.events.some(Boolean) || comment.eventNote) && (
-        <EventFlags
-          group={headerEvents ? { ...comment, events: [] } : comment}
-          lang={lang}
-          spoilerShield={spoilerShield}
-        />
+        <EventFlags group={headerEvents ? { ...comment, events: [] } : comment} lang={lang} />
       )}
     </>
   )

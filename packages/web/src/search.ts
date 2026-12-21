@@ -12,19 +12,14 @@ const indexLoaders = {
   ja: () => import('./generated/guide-search-ja.json'),
 }
 type Searcher = ReturnType<typeof createSearcher>
-const cache = new Map<LangKey, Promise<(query: string, shield: boolean) => ReturnType<Searcher>>>()
+const cache = new Map<LangKey, Promise<Searcher>>()
 
 export function loadSearch(lang: Lang) {
   const key = LANG_KEY[lang]
   return cachedLoad(cache, key, async () => {
     const { default: data } = await indexLoaders[key]()
     const index = data as SearchIndex
-    if (index.schemaVersion !== 5 || index.lang !== key) throw new Error('Invalid search index: ' + key)
-    let masked: Searcher | undefined
-    let original: Searcher | undefined
-    return (query: string, shield: boolean) => {
-      const search = shield ? (masked ??= createSearcher(index, true)) : (original ??= createSearcher(index))
-      return search(query)
-    }
+    if (index.schemaVersion !== 6 || index.lang !== key) throw new Error('Invalid search index: ' + key)
+    return createSearcher(index)
   })
 }

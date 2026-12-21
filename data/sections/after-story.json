@@ -995,7 +995,7 @@
       "endingKind": "good",
       "endingMeta": {
         "safeTagId": "node.after_story_0590.safeTag",
-        "spoilerNoteId": "node.after_story_0590.spoilerNote"
+        "guideNoteId": "node.after_story_0590.guideNote"
       }
     },
     {
@@ -1559,26 +1559,22 @@
         {
           "side": "right",
           "effect": "exit",
-          "key": "kouko",
-          "spoiler": true
+          "key": "kouko"
         },
         {
           "side": "right",
           "effect": "exit",
-          "key": "naoyuki",
-          "spoiler": true
+          "key": "naoyuki"
         },
         {
           "side": "right",
           "effect": "exit",
-          "key": "ushio",
-          "spoiler": true
+          "key": "ushio"
         },
         {
           "side": "right",
           "effect": "exit",
-          "key": "fuko",
-          "spoiler": true
+          "key": "fuko"
         }
       ],
       "asideNoteIds": []
@@ -1596,26 +1592,22 @@
         {
           "side": "left",
           "effect": "enter",
-          "key": "naoyuki",
-          "spoiler": true
+          "key": "naoyuki"
         },
         {
           "side": "left",
           "effect": "enter",
-          "key": "ushio",
-          "spoiler": true
+          "key": "ushio"
         },
         {
           "side": "left",
           "effect": "enter",
-          "key": "fuko",
-          "spoiler": true
+          "key": "fuko"
         },
         {
           "side": "left",
           "effect": "enter",
-          "key": "kouko",
-          "spoiler": true
+          "key": "kouko"
         }
       ],
       "asideNoteIds": []
@@ -1645,26 +1637,22 @@
         {
           "side": "left",
           "effect": "exit",
-          "key": "kouko",
-          "spoiler": true
+          "key": "kouko"
         },
         {
           "side": "left",
           "effect": "exit",
-          "key": "naoyuki",
-          "spoiler": true
+          "key": "naoyuki"
         },
         {
           "side": "left",
           "effect": "exit",
-          "key": "ushio",
-          "spoiler": true
+          "key": "ushio"
         },
         {
           "side": "left",
           "effect": "exit",
-          "key": "fuko",
-          "spoiler": true
+          "key": "fuko"
         }
       ],
       "asideNoteIds": []
@@ -1682,26 +1670,22 @@
         {
           "side": "right",
           "effect": "enter",
-          "key": "fuko",
-          "spoiler": true
+          "key": "fuko"
         },
         {
           "side": "right",
           "effect": "enter",
-          "key": "kouko",
-          "spoiler": true
+          "key": "kouko"
         },
         {
           "side": "right",
           "effect": "enter",
-          "key": "naoyuki",
-          "spoiler": true
+          "key": "naoyuki"
         },
         {
           "side": "right",
           "effect": "enter",
-          "key": "ushio",
-          "spoiler": true
+          "key": "ushio"
         }
       ],
       "asideNoteIds": []
@@ -2426,7 +2410,7 @@
       "endingKind": "bad",
       "endingMeta": {
         "safeTagId": "node.after_story_1180.safeTag",
-        "spoilerNoteId": "node.after_story_1180.spoilerNote"
+        "guideNoteId": "node.after_story_1180.guideNote"
       }
     },
     {
@@ -3755,8 +3739,7 @@
           "scene": "seen6801.ss",
           "line": 8
         }
-      ],
-      "spoiler": true
+      ]
     },
     {
       "id": "after_story_1620",
@@ -3821,7 +3804,6 @@
     },
     {
       "id": "after_story_1650",
-      "spoiler": true,
       "kind": "condition",
       "textId": "node.after_story_1650.text",
       "jumps": [],
@@ -3911,8 +3893,7 @@
         {
           "side": "left",
           "effect": "exit",
-          "key": "ushio",
-          "spoiler": true
+          "key": "ushio"
         }
       ],
       "asideNoteIds": []
@@ -3930,8 +3911,7 @@
         {
           "side": "right",
           "effect": "enter",
-          "key": "ushio",
-          "spoiler": true
+          "key": "ushio"
         }
       ],
       "asideNoteIds": []
@@ -3974,8 +3954,7 @@
           "scene": "seen6803.ss",
           "line": 62
         }
-      ],
-      "spoiler": true
+      ]
     },
     {
       "id": "after_story_1730",
@@ -3993,12 +3972,10 @@
           "scene": "seen6803.ss",
           "line": 440
         }
-      ],
-      "spoiler": true
+      ]
     },
     {
       "id": "after_story_1740",
-      "spoiler": true,
       "kind": "quit",
       "textId": "node.after_story_1740.text",
       "jumps": [],
@@ -4035,7 +4012,7 @@
       "endingKind": "true",
       "endingMeta": {
         "safeTagId": "node.after_story_1740.safeTag",
-        "spoilerNoteId": "node.after_story_1740.spoilerNote"
+        "guideNoteId": "node.after_story_1740.guideNote"
       }
     },
     {
@@ -4055,8 +4032,7 @@
           "scene": "seen6802.ss",
           "line": 25
         }
-      ],
-      "spoiler": true
+      ]
     },
     {
       "id": "after_story_1751",
@@ -4082,8 +4058,7 @@
         "scene": "seen6802.ss",
         "line": 4028,
         "absent": true
-      },
-      "spoiler": true
+      }
     },
     {
       "id": "after_story_1752",
@@ -4139,12 +4114,10 @@
           "scene": "seen6802.ss",
           "line": 4030
         }
-      ],
-      "spoiler": true
+      ]
     },
     {
       "id": "after_story_1770",
-      "spoiler": true,
       "kind": "condition",
       "conditionBasis": "sourceGuard",
       "textId": "node.after_story_1770.text",
@@ -4232,14 +4205,12 @@
         {
           "side": "left",
           "effect": "enter",
-          "key": "fuko",
-          "spoiler": true
+          "key": "fuko"
         },
         {
           "side": "left",
           "effect": "enter",
-          "key": "kouko",
-          "spoiler": true
+          "key": "kouko"
         }
       ],
       "asideNoteIds": []
@@ -4268,8 +4239,7 @@
         "scene": "seen6802.ss",
         "line": 5622,
         "absent": true
-      },
-      "spoiler": true
+      }
     },
     {
       "id": "after_story_1812",
@@ -4322,14 +4292,12 @@
         {
           "side": "right",
           "effect": "exit",
-          "key": "fuko",
-          "spoiler": true
+          "key": "fuko"
         },
         {
           "side": "right",
           "effect": "exit",
-          "key": "kouko",
-          "spoiler": true
+          "key": "kouko"
         }
       ],
       "asideNoteIds": []
@@ -4350,8 +4318,7 @@
           "scene": "seen6802.ss",
           "line": 5624
         }
-      ],
-      "spoiler": true
+      ]
     },
     {
       "id": "after_story_1831",
@@ -4377,8 +4344,7 @@
         "scene": "seen6802.ss",
         "line": 5755,
         "absent": true
-      },
-      "spoiler": true
+      }
     },
     {
       "id": "after_story_1832",
@@ -4434,8 +4400,7 @@
           "scene": "seen6802.ss",
           "line": 5757
         }
-      ],
-      "spoiler": true
+      ]
     },
     {
       "id": "after_story_1850",
@@ -4483,10 +4448,9 @@
         }
       ],
       "endingKind": "ending",
-      "spoiler": true,
       "endingMeta": {
         "safeTagId": "node.after_story_1860.safeTag",
-        "spoilerNoteId": "node.after_story_1860.spoilerNote"
+        "guideNoteId": "node.after_story_1860.guideNote"
       }
     }
   ],

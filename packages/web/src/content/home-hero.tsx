@@ -1,4 +1,4 @@
-import { getSteamAchievement, presentAchievement } from '../steam-achievements'
+import { getSteamAchievement, steamAchievementTitle } from '../steam-achievements'
 import { Link } from '@tanstack/react-router'
 import { useAtomValue, useSetAtom } from 'jotai'
 import { ArrowRight, BookOpen, CornerDownRight } from 'lucide-react'
@@ -7,8 +7,7 @@ import { useAsyncResource } from '../use-async-resource'
 import { loadNodeIndex } from '../data'
 import { LANG_KEY, sectionTitle, loadCore, m, type Lang } from '../i18n'
 import { sectionLink } from '../manifest'
-import { visibleText } from '../visibility'
-import { companionTabAtom, guidePanelAtom, lastSaveSyncAtom, plannerTargetAtom, progressAtom, spoilerShieldAtom } from '../state'
+import { companionTabAtom, guidePanelAtom, lastSaveSyncAtom, plannerTargetAtom, progressAtom } from '../state'
 
 const homeAction =
   'inline-flex h-12 min-w-0 items-center justify-center gap-2 rounded-xl border px-4 py-2.5 text-[0.9rem] font-medium !no-underline transition-colors'
@@ -24,7 +23,6 @@ function useResume(lang: Lang) {
   const progress = useAtomValue(progressAtom)
   const target = useAtomValue(plannerTargetAtom)
   const synced = useAtomValue(lastSaveSyncAtom)
-  const shield = useAtomValue(spoilerShieldAtom)
   const { value: index } = useAsyncResource(loadResumeIndex, progress.length || target || synced ? lang : undefined)
   if (!index) return
 
@@ -34,8 +32,7 @@ function useResume(lang: Lang) {
   const sectionId = (last && index.get(last)?.sectionId) || 'public/apr-14'
   const achievement = getSteamAchievement(target)
   if (achievement || planned) {
-    const title = achievement ? presentAchievement(achievement, lang, shield, progress).title
-      : visibleText(planned!, shield, m.ui_spoiler_hidden({}, {locale:lang}))
+    const title = achievement ? steamAchievementTitle(achievement, lang) : planned!.text
     return {
       sectionId,
       openPlan: true,

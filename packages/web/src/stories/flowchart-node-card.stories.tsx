@@ -1,5 +1,4 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
-import { visibleBadge, visibleText } from '../visibility'
 import { FlowchartNodeCard, type FlowchartNodeCardProps } from '../flowchart-node-card'
 import { m, coreValue } from '../i18n'
 import { jumpTargetTitle } from '../manifest'
@@ -23,26 +22,13 @@ const states: State[] = [
   { focused: true },
 ]
 
-function SampleCard({
-  example,
-  state,
-  shield,
-  compare,
-}: {
-  example: Example
-  state: State
-  shield: boolean
-  compare: boolean
-}) {
+function SampleCard({ example, state }: { example: Example; state: State }) {
   const { node, data, lang, attribution } = example
   const locale = { locale: lang }
   const onJump = () => {}
-  const hidden = m.ui_spoiler_hidden({}, { locale: lang })
   const slots = cardSlots(data, node, attribution, {
-    title: visibleText(node, shield, hidden),
     save: Boolean(state.savePoint),
     ui: (key) => m[key]({}, locale),
-    badge: (badge) => visibleBadge(badge, shield, hidden),
     event: (mark) => coreValue(lang, 'event.' + mark + '.label', mark),
     count: (count) => m.ui_event_count({ count }, locale),
     sectionTitle: (id) => jumpTargetTitle(id, lang),
@@ -51,7 +37,6 @@ function SampleCard({
     <div className="grid gap-4 rounded-xl border border-border bg-[var(--bg-canvas)] p-4">
       <code className="text-xs text-muted-foreground">
         {node.id}
-        {compare && ' · ' + (shield ? m.ui_spoiler_shield_on : m.ui_spoiler_shield_off)({}, locale)}{' '}
         {Object.values(state).length > 0 &&
           Object.entries(state)
             .map(([key, value]) => (value === true ? key : value))
@@ -84,19 +69,8 @@ function cards(name: keyof typeof cardStoryExamples): StoryObj {
       <div className="flex flex-wrap items-start gap-3">
         {(loaded.examples as Example[]).flatMap((example) => {
           const { node } = example
-          const compare = Boolean(node.spoiler || node.routeBadges.some((badge) => badge.spoiler))
           const variants = name === 'States' ? states : [{ savePoint: name === 'SavePoints' }]
-          return variants.flatMap((state, i) =>
-            (compare ? [true, false] : [true]).map((shield) => (
-              <SampleCard
-                key={node.id + i + shield}
-                example={example}
-                state={state}
-                shield={shield}
-                compare={compare}
-              />
-            )),
-          )
+          return variants.map((state, i) => <SampleCard key={node.id + i} example={example} state={state} />)
         })}
       </div>
     ),

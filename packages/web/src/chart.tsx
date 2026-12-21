@@ -194,8 +194,6 @@ export function Chart({
   onJump,
   visited,
   met,
-  textOf,
-  badgeLabel,
   lang,
   embedded = false,
   overlay,
@@ -214,8 +212,6 @@ export function Chart({
   onJump: (target: { sectionId: string; nodeId: string }) => void
   visited: string[]
   met: string[]
-  badgeLabel: (badge: GraphNode['routeBadges'][number]) => string
-  textOf: (node: GraphNode) => string
   lang: Lang
   embedded?: boolean
   overlay?: PathOverlay
@@ -263,10 +259,8 @@ export function Chart({
       data.nodes.map((node) => [
         node.id,
         cardSlots(data, node, attribution, {
-          title: textOf(node),
           save: saveBadges?.has(node.id) ?? false,
           ui: (key) => m[key]({}, { locale: lang }),
-          badge: badgeLabel,
           event: (mark) => coreValue(lang, 'event.' + mark + '.label', mark),
           count: (count) => m.ui_event_count({ count }, { locale: lang }),
           sectionTitle: (id) => jumpTargetTitle(id, lang),
@@ -274,7 +268,7 @@ export function Chart({
       ]),
     )
     return (node: GraphNode) => slots.get(node.id)!
-  }, [data, lang, textOf, badgeLabel, attribution, saveBadges])
+  }, [data, lang, attribution, saveBadges])
 
   const wide = useMediaQuery('(min-width: 960px)')
   const mobile = !wide
@@ -321,12 +315,10 @@ export function Chart({
   }, [layout])
   const dates = useMemo(() => {
     const cards = new Map(
-      data.nodes
-        .filter((node) => node.kind === 'date' && node.dateRole !== 'exit')
-        .map((node) => [node.id, textOf(node)]),
+      data.nodes.filter((node) => node.kind === 'date' && node.dateRole !== 'exit').map((node) => [node.id, node.text]),
     )
     return readingOrder.filter((id) => cards.has(id)).map((id) => ({ id, label: cards.get(id)! }))
-  }, [data, readingOrder, textOf])
+  }, [data, readingOrder])
   const firstNode = readingOrder[0]
   const initialZoom =
     layout && mobile && paneWidth && autoFit && zoom === 1

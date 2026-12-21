@@ -147,10 +147,7 @@ export function optionStyle(section: NeutralSection, id: string, choices: Readon
 }
 
 export type CommentContext = {
-  nodeIndex?: ReadonlyMap<
-    string,
-    { text: string; spoiler?: true; parentId?: string; sourceKind?: GraphNode['sourceKind'] }
-  >
+  nodeIndex?: ReadonlyMap<string, { text: string; parentId?: string; sourceKind?: GraphNode['sourceKind'] }>
   routeText?: (routeId: string) => string
   core?: Readonly<Record<string, string>>
   lang?: LangKey
@@ -171,13 +168,7 @@ export function localizeComment(
   const refs = comment.selectRefs ?? []
   const resolve = (ref: CommentSelectRef) => selectRefText(ref, context)
   function segmentsFor(template: string) {
-    const segments = parseSelectTemplate(template, refs, resolve)
-    for (const segment of segments) {
-      if (segment.kind === 'ref' && segment.ref.kind === 'node') {
-        if (context.nodeIndex?.get(segment.ref.nodeId)?.spoiler) segment.spoiler = true
-      }
-    }
-    return segments
+    return parseSelectTemplate(template, refs, resolve)
   }
   const optionalSegments = (value: string) => (/\{\d+\}/.test(value) ? segmentsFor(value) : undefined)
   function eventNote(id: string) {
@@ -204,7 +195,6 @@ export function localizeComment(
         text: choice.choiceRef
           ? (resolveNodeLabel(context.nodeIndex, choice.choiceRef) ?? '')
           : text(values, choice.textId ?? ''),
-        spoiler: choice.choiceRef && context.nodeIndex?.get(choice.choiceRef.nodeId)?.spoiler,
         style: choice.style,
         ref: choice.choiceRef,
       })),
@@ -237,7 +227,6 @@ export function localizeSection(
       ref: { kind: 'node', sectionId: section.sectionId, nodeId: node.id },
       color: 'blue',
       text: label(node),
-      spoiler: context.nodeIndex?.get(node.id)?.spoiler ?? node.spoiler,
     }
   }
   return {
@@ -275,10 +264,10 @@ export function localizeSection(
           },
         })
       }
-      const { endingMeta, spoiler, ...base } = node
+      const { endingMeta, ...base } = node
       return {
         ...base,
-        ...nodeLabels({ endingMeta, spoiler }, values),
+        ...nodeLabels({ endingMeta }, values),
         formulaRules,
         sourceKind: context.nodeIndex?.get((node.choiceRef ?? node.conditionRef)?.nodeId ?? '')?.sourceKind,
         optionStyle:
@@ -293,7 +282,6 @@ export function localizeSection(
             effect: badge.effect,
             key: badge.key,
             label: text(core, 'badge.' + badge.key + '.label'),
-            spoiler: badge.spoiler,
           })),
         comment: localizeComment(node.comment, values, context, nodeText),
       }

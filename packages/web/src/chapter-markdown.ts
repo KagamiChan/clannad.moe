@@ -106,7 +106,6 @@ export function renderChapterMarkdown(chapter: ChapterContent, edges: Edge[]) {
       '`' + node.id + '` · ' + markdownText(node.kind) + ' · ' + markdownLink('Markdown', source + '#' + node.id),
       '',
       ...context(node.id),
-      // Full walkthrough exports include both public guidance and protected recaps.
       ...(node.noteHeading ? ['### ' + markdownText(node.noteHeading), ''] : []),
       ...node.notes.flatMap((note) => [markdownText(note.text), '']),
       ...node.groups.flatMap((group) => [...renderGroup(group, chapter.lang), '']),

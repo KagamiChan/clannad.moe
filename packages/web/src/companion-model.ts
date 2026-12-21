@@ -28,7 +28,6 @@ export type PlannerControls = {
   onJumpStep: (section: string, id: string) => void
   overlay: boolean
   onOverlay: (show: boolean) => void
-  spoilerShield: boolean
   nodeIndex: ReadonlyMap<string, NodeIndexEntry> | undefined
   steamMenus?: SteamMenus
   replayTarget: string
@@ -53,7 +52,6 @@ export type CompanionModel = {
   chapterTitle: (section: string) => string
   schoolLabel: (id: string) => string
   choose: (id: string, group?: TargetGroup, start?: string) => void
-  spoilerShield: boolean
   onToggle: (key: string) => void
   markSchool: (marked: boolean) => void
   onOrbCountChange: (next: number) => void

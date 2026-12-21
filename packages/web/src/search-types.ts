@@ -31,13 +31,10 @@ export type SearchSection = {
 }
 
 export type SearchIndex = {
-  schemaVersion: 5
+  schemaVersion: 6
   lang: SearchLocale
   sections: Record<string, SearchSection>
   docs: SearchDoc[]
-  // Unchanged public documents share storage with their unshielded counterparts.
-  publicDocs: (SearchDoc | number)[]
   aggregates: SearchDoc[]
-  publicAggregates: SearchDoc[]
   achievementLabel: string
 }
