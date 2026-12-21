@@ -275,13 +275,13 @@ The 64-hit and Fuko Master meanings come from the installed
 Synthetic checks, with no save content in the repository:
 
 ```sh
-pnpm check:save
+node --test scripts/test/save.test.ts
 ```
 
 Checks against copied Siglus samples (the path is outside the repository):
 
 ```sh
-CLANNAD_SAVE_SAMPLES=/path/to/copied/saves pnpm check:save
+CLANNAD_SAVE_SAMPLES=/path/to/copied/saves node --test scripts/test/save.test.ts
 ```
 
 The browser check imports a RealLive folder and checks the April 16 link,
@@ -300,5 +300,5 @@ the real `global.sav`:
 
 ```sh
 pnpm build
-CLANNAD_SAVE_SAMPLES=/path/to/copied/saves pnpm check:save:browser
+CLANNAD_SAVE_SAMPLES=/path/to/copied/saves pnpm test:e2e --project=save
 ```

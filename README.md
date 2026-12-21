@@ -11,17 +11,13 @@ pnpm install --frozen-lockfile
 pnpm exec playwright install chromium
 pnpm dev                # development server
 pnpm build              # production build
-pnpm check              # validate data, chart geometry, typecheck, lint and build
-pnpm check:e2e          # HTTP, reader, save and chart projects on one Worker preview
-pnpm check:http         # SSR and redirects in local Workers runtime
-pnpm check:browser      # Playwright reader flows
-pnpm check:chart        # rendered chart geometry and minimap
-SAVE_HINTS=1 pnpm check:chart  # repeat with Save Hints enabled
-pnpm check:save         # save parsing
-pnpm check:save:browser # browser save import and progress
+pnpm check              # validate data, run tests and geometry checks, lint, build and typecheck
+pnpm test:e2e           # HTTP, reader, save and chart projects on one Worker preview
+pnpm test:e2e --project=chart  # run one project (http, browser, save or chart)
+SAVE_HINTS=1 pnpm test:e2e --project=chart  # repeat with Save Hints enabled
 ```
 
-The browser and HTTP checks run the built app in the local Cloudflare Workers runtime, so run `pnpm build` first. Deploy with `pnpm deploy`.
+The browser and HTTP checks run the built app in the local Cloudflare Workers runtime, so run `pnpm build` first. The build also generates the files required by `pnpm typecheck`. Deploy with `pnpm run deploy`.
 
 ### Guide search
 

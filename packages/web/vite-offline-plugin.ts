@@ -2,11 +2,9 @@ import { createHash } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { build, type Plugin } from 'vite'
-import { clientBoundary } from './vite-client-plugin.ts'
 
 async function bundleWorker() {
   const result = await build({
-    plugins: [clientBoundary()],
     configFile: false,
     publicDir: false,
     logLevel: 'warn',
