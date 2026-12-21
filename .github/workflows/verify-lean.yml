@@ -8,6 +8,7 @@ on:
       - tools/*.py
       - packages/core/**
       - scripts/export-planner-graph.ts
+      - scripts/planner-negative.ts
       - scripts/generate-planner.ts
       - scripts/guide-loader.ts
       - scripts/history-diagram.ts

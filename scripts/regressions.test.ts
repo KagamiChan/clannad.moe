@@ -263,7 +263,7 @@ test('web, core and scripts only import guide data at input boundaries', () => {
   assert.throws(() => check('packages/core/src/example.ts', "const id = 'apr15_0020'"), /Hardcoded guide node/)
 })
 
-test('the planner exporter and core stay independent of web and covered by Lean verification', () => {
+test('Lean scripts and core stay independent of web and covered by Lean verification', () => {
   const options = { moduleResolution: ts.ModuleResolutionKind.Bundler, resolveJsonModule: true }
   function dependencies(file: string) {
     const local: string[] = []
@@ -285,17 +285,25 @@ test('the planner exporter and core stay independent of web and covered by Lean 
     return local
   }
   const core = new Map(sourceFiles('packages/core/src').map(file => [file, dependencies(file)]))
-  const closure = new Set(['scripts/export-planner-graph.ts'])
+  const workflow = fs.readFileSync('.github/workflows/verify-lean.yml', 'utf8')
+  assert.match(workflow, /pull_request:\s+paths: \*verification-inputs/)
+  const block = workflow.match(/paths: &verification-inputs\n((?: +-[^\n]+\n)+)/)
+  assert.ok(block)
+
+  // Discover entry points independently of the paths being checked.
+  const scripts = /scripts\/[A-Za-z0-9._/-]+\.ts\b/g
+  const closure = new Set(workflow.replace(block[0], '').match(scripts) ?? [])
+  for (const file of fs.globSync('formal/**/*.lean')) {
+    for (const script of fs.readFileSync(file, 'utf8').match(scripts) ?? []) closure.add(script)
+  }
+  assert.ok(closure.has('scripts/export-planner-graph.ts'))
+  assert.ok(closure.has('scripts/planner-negative.ts'))
   for (const file of closure) {
     assert.doesNotMatch(file, /^(packages\/)?web\//)
     if (file.endsWith('.json')) continue
     for (const target of core.get(file) ?? dependencies(file)) closure.add(target)
   }
 
-  const workflow = fs.readFileSync('.github/workflows/verify-lean.yml', 'utf8')
-  assert.match(workflow, /pull_request:\s+paths: \*verification-inputs/)
-  const block = workflow.match(/paths: &verification-inputs\n((?: +-[^\n]+\n)+)/)
-  assert.ok(block)
   const paths = block[1].trimEnd().split('\n').map(line => line.trim().slice(2))
   const covered = (file: string, patterns: string[]) => patterns.some(pattern => matchesGlob(file, pattern))
   function checkCoverage(patterns: string[]) {
@@ -306,7 +314,9 @@ test('the planner exporter and core stay independent of web and covered by Lean 
     }
   }
   checkCoverage(paths)
-  assert.throws(() => checkCoverage(paths.filter(path => path !== 'scripts/guide-loader.ts')), /Missing Lean input/)
+  for (const required of ['scripts/guide-loader.ts', 'scripts/planner-negative.ts']) {
+    assert.throws(() => checkCoverage(paths.filter(path => path !== required)), { message: 'Missing Lean input: ' + required })
+  }
   for (const file of [
     'packages/web/src/layout.ts', 'packages/web/src/SiteShell.tsx', 'packages/web/src/worker.ts',
     'packages/web/src/agent-http.ts', 'packages/web/vite.config.ts', 'scripts/regressions.test.ts',
