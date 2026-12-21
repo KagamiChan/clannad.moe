@@ -42,7 +42,7 @@ import { EventIcon, RouteIcon } from './icons'
 import { manifest, routeOfSection, sectionLink } from './manifest'
 import { isKeyChoice, type Plan } from '@clannad/core/path-planner'
 import type { PersistentGate, PlannerTarget } from '@clannad/core/planner-types'
-import { FUKO_ENDINGS, plannerClearKey, spend } from '@clannad/core/save'
+import { FUKO_ENDINGS, MAX_ORBS, plannerClearKey, spend } from '@clannad/core/save'
 import { linkClass, pivotClass, type PlannerTabProps, type PlannerControls } from './companion-model'
 import {
   AFTER_STORY_CLEAR_SET,
@@ -59,6 +59,7 @@ import {
   orbTargets,
   pathPlanner,
   plannerClears,
+  clearLabelTarget,
   plannerTargets,
   recommendations,
   requirementKey,
@@ -646,14 +647,15 @@ function ActivePlanView({ model, planner, chosen, activePlan, onTabChange }: Act
 
   function missingRequirement(gate: PersistentGate) {
     if (gate.kind === 'clear') {
-      const id = plannerData.clears[gate.flag]
-      const targetItem = plannerTargets.find((item) => item.id === id)
+      const pivotId = plannerClears[gate.flag]
+      const id = clearLabelTarget(gate.flag, chosen)
+      const targetItem = plannerTargets.find((item) => item.id === pivotId)
       return (
         <>
           <span className="min-w-0 [overflow-wrap:anywhere]">
             {gate.matches ? displayTitle(id) : m.ui_plan_clear_absent({ target: displayTitle(id) }, locale)}
           </span>
-          {gate.matches && id !== chosen.id && targetItem && pivot(id, targetItem.kind === 'orb')}
+          {gate.matches && pivotId !== chosen.id && targetItem && pivot(pivotId, targetItem.kind === 'orb')}
         </>
       )
     }
@@ -676,10 +678,11 @@ function ActivePlanView({ model, planner, chosen, activePlan, onTabChange }: Act
     return (
       <>
         <span>
-          {('minimum' in req ? m.ui_plan_orbs_min : 'maximum' in req ? m.ui_plan_need_orbs_max : m.ui_plan_orbs_exact)(
-            { count, held },
-            locale,
-          )}
+          {('maximum' in req
+            ? m.ui_plan_need_orbs_max
+            : 'minimum' in req && count < MAX_ORBS
+              ? m.ui_plan_orbs_min
+              : m.ui_plan_orbs_exact)({ count, held }, locale)}
         </span>
         {suggestion?.kind === 'event' && <span>{m.ui_plan_wish({}, locale)}</span>}
         {suggestion && pivot(suggestion.id, suggestion.kind === 'orb')}
@@ -861,6 +864,19 @@ function ActivePlanView({ model, planner, chosen, activePlan, onTabChange }: Act
       {conflict && conflictSite && (
         <Alert variant="warm" data-plan-rewind className="space-y-1 text-sm">
           <strong>{m.ui_plan_rewind({}, locale)}</strong>
+          {conflict.before && (
+            <>
+              <div>
+                {conflict.before.map((choice, i) => (
+                  <span key={choice}>
+                    {i > 0 && ' / '}
+                    {jump(choice, true)}
+                  </span>
+                ))}
+              </div>
+              <strong>{m.ui_plan_rewind_then({}, locale)}</strong>
+            </>
+          )}
           {conflictSite !== conflict.key && <div>{jump(conflictSite, true)}</div>}
           <div>
             {conflict.accepts.map((id, index) => (

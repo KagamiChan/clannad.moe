@@ -29,6 +29,12 @@ export function rankChoices(
   for (const id of order.keys()) {
     const node = nodes.get(id)!
     if (!node.menu) continue
+    // A reduced menu needs another player action before the paths converge.
+    const exits = node.edges.filter((edge) => !nodes.get(edge.to)?.returnsToReducedMenu)
+    if (exits.length && exits.length < node.edges.length) {
+      preferred.set(id, [...exits, ...node.edges.filter((edge) => nodes.get(edge.to)?.returnsToReducedMenu)])
+      continue
+    }
     const selected = (edge: PlannerEdge) => {
       const pick = nodes.get(edge.to)?.pick
       return !!pick && answers.get(pick[0]) === pick[1]

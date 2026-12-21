@@ -1,13 +1,13 @@
 # Reading CLANNAD PC saves
 
-Select the PC `savedata` or `savedata_zh` folder or its parent `CLANNAD` in My Progress.
+Select the PC `SAVEDATA` or `savedata_zh` folder or its parent `CLANNAD` in My Progress.
 The guide requests read-only directory access where supported and otherwise
 uses a directory file input. You can also choose a single file, drop several
 files, or drop a folder in browsers that expose directory entries. The guide
 never uploads or modifies saves.
 
-The scan covers the selected directory and its immediate `savedata/` and `savedata_zh/` children.
-Steam uses `savedata/save999.sav` for English and Japanese and `savedata_zh/global.sav` for Simplified Chinese.
+The scan covers the selected directory and its immediate `SAVEDATA/` and `savedata_zh/` children.
+The Steam English edition uses `SAVEDATA/save999.sav`. The Steam Simplified Chinese edition uses `savedata_zh/global.sav`. Japanese PC editions use `SAVEDATA/`, with files such as `save999.sav` and `global.sav`.
 On Steam Deck, also check the Proton prefix under `steamapps/compatdata/324160`.
 If both subfolders contain `.sav` files or the selection includes both `save999.sav`
 and `global.sav`, the guide leaves progress unchanged and asks you to select one

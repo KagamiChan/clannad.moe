@@ -34,6 +34,7 @@ export type SteamChoice = {
 export type SteamMenuVariant = {
   id: string
   partner: string
+  partnerNodeId: string
   prompt?: string
   active: boolean
   choices: {
@@ -44,6 +45,21 @@ export type SteamMenuVariant = {
     line?: number | null
   }[]
 }
+
+export function variantChoiceLabels(
+  menus: SteamMenu[],
+  path: readonly string[],
+  current: Readonly<Record<string, string | null>> = {},
+) {
+  const labels = new Map<string, string>()
+  for (const menu of menus) {
+    if (menu.role !== 'live-choice' || !menu.variants) continue
+    const variant = menu.variants.find(({ partnerNodeId: id }) => path.includes(id) || current[id] === id)
+    for (const choice of variant?.choices ?? []) if (choice.nodeId) labels.set(choice.nodeId, choice.text)
+  }
+  return labels
+}
+
 export type SteamMenu = {
   scriptMenuId: string
   parentId: string
@@ -319,6 +335,7 @@ function localizeMenu(
       ? menu.variants.map((variant) => ({
           id: variant.id,
           partner: text(values, variant.partnerId),
+          partnerNodeId: variant.partnerNodeId,
           prompt: variant.promptId ? text(values, variant.promptId) : undefined,
           active: variant.active,
           choices: variant.choices.map((choice) => ({

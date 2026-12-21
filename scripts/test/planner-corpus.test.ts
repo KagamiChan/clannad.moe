@@ -72,6 +72,7 @@ test('all live sites forbid absence and recovery agrees with direct prefix check
       for (const [index, gate] of plan.missing.entries()) {
         assert.equal(gate.kind, 'history')
         const question = questions[index]
+        if (id !== start) assert.ok(question.options.length + Number(question.skip) >= 2, start + ':' + gate.key)
         assert.equal(question.key, gate.key)
         const domain = data.questions[gate.key] ?? [gate.key]
         options += domain.length
@@ -215,5 +216,34 @@ test('cached plans and recovery agree with uncached replay across the corpus and
   }
   for (const school of [{}, { apr20_0210: 'apr20_0220' }, { apr20_0210: null }] as History[]) {
     compare('after_story_0970', setOrbCount(unlocked, 8), { start: 'after_story_0430', school })
+  }
+})
+
+test('route entries and key goals never ask for a forced answer', () => {
+  const entries = new Set<string>()
+  const nodes = new Map(data.nodes.map((node) => [node.id, node]))
+  for (const node of data.nodes)
+    for (const { to } of node.edges) if (nodes.get(to)!.section !== node.section) entries.add(to)
+  // The live-site test already covers menus with an owning-section goal.
+  for (const node of data.nodes) if (node.menu) entries.add(node.id)
+  for (const start of [...entries].filter(inPartition)) {
+    const section = nodes.get(start)!.section
+    const downstream = new Set([start])
+    for (const id of downstream) for (const edge of nodes.get(id)!.edges) downstream.add(edge.to)
+    const targets = data.targets.filter((t) => downstream.has(t.id))
+    const local = targets.filter((t) => nodes.get(t.id)!.section === section)
+    if (nodes.get(start)!.menu && local.length) continue
+    const goal = local.find((t) => t.kind === 'good') ?? local[0] ?? targets[0]
+    if (!goal) continue
+    const progress = planner.sectionOf(start) === 'after-story' ? setOrbCount(unlocked, 8) : []
+    const history = { start }
+    const plan = planner.resume(goal.id, progress, history)
+    const questions = planner.recoveryQuestions(
+      { ...plan, path: [], choices: [], conditions: [] },
+      goal.id,
+      progress,
+      history,
+    )
+    for (const q of questions) assert.ok(q.options.length + Number(q.skip) >= 2, start + ':' + q.key)
   }
 })

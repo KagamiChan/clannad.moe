@@ -44,7 +44,6 @@ export function generateGuide(guide = loadGuide(), directory = output, compile =
   const { menuTable, sections } = guide
   const { planner, paths } = compile(guide)
   emit('planner-data', planner)
-  emit('save-ending', { id: guide.saveEnding })
   emit('skip-paths', paths)
   emit('menus', { ...menuTable, exits: guide.exits })
 

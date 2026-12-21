@@ -198,7 +198,7 @@ test.describe(() => {
       },
       { english: Array.from(makeRealLiveGlobalSave({ 0: 3 })), chinese: Array.from(syntheticGlobal([11])) },
     )
-    await expect(page.locator('.save-error')).toContainText('请直接选择 savedata 或 savedata_zh 文件夹')
+    await expect(page.locator('.save-error')).toContainText('请直接选择 SAVEDATA 或 savedata_zh 文件夹')
     await expect(companion.orbInput()).toHaveValue('7')
     expect(await companion.readProgress()).toEqual(before)
   })
@@ -225,7 +225,7 @@ test.describe(() => {
     const before = await companion.readProgress()
     const input = page.locator('.save-import input[webkitdirectory]')
     await input.setInputFiles(root)
-    await expect(page.locator('.save-error')).toContainText('请直接选择 savedata 或 savedata_zh 文件夹')
+    await expect(page.locator('.save-error')).toContainText('请直接选择 SAVEDATA 或 savedata_zh 文件夹')
     await expect(page.locator('.save-result')).toHaveCount(0)
     await expect(companion.orbInput()).toHaveValue('7')
     expect(await companion.readProgress()).toEqual(before)
@@ -249,8 +249,9 @@ test.describe(() => {
     await companion.open('progress')
     await page.getByText('存档文件在哪里？').click()
     const help = page.locator('.save-import details').filter({ hasText: 'Proton' })
-    await expect(help).toContainText('savedata/save999.sav')
+    await expect(help).toContainText('SAVEDATA/save999.sav')
     await expect(help).toContainText('savedata_zh/global.sav')
+    await expect(help).toContainText('日文 PC 版')
     const input = page.locator('.save-import input[webkitdirectory][multiple]')
     const screens = process.env.CLANNAD_SAVE_SCREENSHOTS
     if (screens) {

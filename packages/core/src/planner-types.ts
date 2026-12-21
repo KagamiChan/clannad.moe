@@ -38,6 +38,7 @@ export type PlannerNode = {
   edges: PlannerEdge[]
   sideTarget?: true
   menu?: true
+  returnsToReducedMenu?: true
   routeEffects?: string
   pick?: [menu: string, value: string]
   seen?: true
@@ -79,7 +80,7 @@ export type PathOverlay = {
   trapEdges: ReadonlySet<string>
 }
 
-export type ForkAlternative = { choice: string; targets: string[] }
+export type ForkAlternative = { choice: string; targets: string[]; conditional?: string[] }
 
 export type SavePoint = {
   menu: string

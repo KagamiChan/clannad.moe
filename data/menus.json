@@ -5025,6 +5025,7 @@
         {
           "id": "tomoyo",
           "partnerId": "menu.6430:4376.variant.tomoyo.partner",
+          "partnerNodeId": "nagisa_0520",
           "active": false,
           "choices": [
             {
@@ -5044,6 +5045,7 @@
         {
           "id": "yoshino",
           "partnerId": "menu.6430:4376.variant.yoshino.partner",
+          "partnerNodeId": "nagisa_1510",
           "active": false,
           "choices": [
             {
@@ -5063,6 +5065,7 @@
         {
           "id": "misae",
           "partnerId": "menu.6430:4376.variant.misae.partner",
+          "partnerNodeId": "nagisa_0930",
           "active": false,
           "choices": [
             {
@@ -5082,6 +5085,7 @@
         {
           "id": "akio",
           "partnerId": "menu.6430:4376.variant.akio.partner",
+          "partnerNodeId": "nagisa_1580",
           "active": false,
           "choices": [
             {
@@ -5107,6 +5111,7 @@
         {
           "id": "kyou",
           "partnerId": "menu.6430:4376.variant.kyou.partner",
+          "partnerNodeId": "nagisa_0600",
           "active": true,
           "choices": [
             {

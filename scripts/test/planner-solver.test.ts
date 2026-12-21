@@ -36,16 +36,18 @@ test('a recovery witness reaches the resume node before applying its updates', (
   const history = { start: 'K' }
   const plan = game.plan('end', [], history)
   assert.equal(plan.status, 'blocked')
-  assert.deepEqual(plan.missing, [y, k])
+  assert.deepEqual(plan.missing, [k])
+  assert.equal(game.canRecordHistory(y, 'Y', history.start, [], history), true)
+  assert.equal(game.canSkipHistory(y, history.start, [], history), false)
   assert.equal(game.canSkipHistory(k, history.start, [], history), false)
 
-  const [first, resume] = game.recoveryQuestions(plan, 'end', [], history)
+  const [first, resume] = game.recoveryQuestions({ ...plan, missing: [y, k] }, 'end', [], history)
   assert.deepEqual(first.options, ['Y'])
   assert.equal(resume.key, 'K')
   assert.equal(resume.skip, false)
   assert.deepEqual(resume.accepts, [])
   assert.deepEqual(resume.options, [])
-  assert.deepEqual(resume, uncached(graph).recoveryQuestions(plan, 'end', [], history)[1])
+  assert.deepEqual(resume, uncached(graph).recoveryQuestions(plan, 'end', [], history)[0])
 })
 
 async function counterexample(nodes: PlannerNode[], ...edits: [string, string][]) {
@@ -216,7 +218,10 @@ test('shared questions rewind at their route occurrence and preserve earlier cho
 test('rewind preserves strict causal predecessors across all sections', async () => {
   const nodes = new Map(data.nodes.map((n) => [n.id, n]))
   const traced = (
-    await variant(['if (accepts.length) return { kind:', 'if (accepts.length) return { retained: trial.current, kind:'])
+    await variant([
+      'if (!accepts.length) return',
+      'if (!accepts.length) return; return { key, accepts, retained: trial.current }',
+    ])
   )(data)
   const covered = new Set<string>()
   const reach = new Map<string, Set<string>>()
@@ -295,4 +300,55 @@ test('observation parents are branching non-menu cards', () => {
     const card = nodes.get(parent)!
     assert.ok(!card.menu && !card.pick && card.edges.length > 1 && card.edges.some((e) => e.to === key), key)
   }
+})
+
+test('a skipped child rewinds to the decision that exposes it', () => {
+  const run = { start: 'apr18_0260', current: { apr15_0140: null } }
+  const gate = planner.rewind('tomoyo_0950', [], run)
+  assert.deepEqual(gate?.before, ['apr15_0120'])
+  assert.deepEqual(gate?.accepts, ['apr15_0160'])
+  assert.equal(
+    planner.resume('tomoyo_0950', [], { ...run, current: { apr15_0110: 'apr15_0130', apr15_0140: 'apr15_0160' } })
+      .status,
+    'unavailable',
+  )
+})
+
+test('the cat changes the offered menu without requiring the combo detour', () => {
+  for (const start of ['tomoyo_0010', 'tomoyo_0490']) {
+    const target = 'tomoyo_0950'
+    const plan = planner.plan(target, [], { start })
+    const questions = planner.recoveryQuestions(plan, target, [], { start })
+    assert.deepEqual(
+      questions.map((q) => [q.key, q.required, q.skip, q.options]),
+      [['apr20_0810', false, true, ['apr20_0810']]],
+    )
+    for (const event of [null, 'apr20_0810'])
+      for (const progress of [[], ['clear:13'], ['clear:13', 'clear:31'], ['clear:3']]) {
+        const run = { start, current: { apr20_0810: event } }
+        const result = planner.plan(target, progress, run)
+        assert.equal(result.path.at(-1), target)
+        assert.ok(result.path.includes('tomoyo_0510'))
+        assert.equal(result.path.includes('tomoyo_0870'), event !== null)
+        assert.equal(result.path.includes('tomoyo_0940'), !progress.includes('clear:3'))
+      }
+  }
+})
+
+test('convergent retry menus recommend the direct exit and never mark the loop free', () => {
+  for (const target of ['kotomi_0950', 'apr23_0560']) {
+    const step = planner.plan(target, []).choices.find((c) => c.menu === 'apr18_0420')
+    assert.equal(step?.choice, 'apr18_0440')
+    assert.equal(step.kind, 'recommended')
+    assert.deepEqual(step.free, [])
+  }
+})
+
+test('the April 21 orb resume infers the skipped late lunch', () => {
+  const history = { start: 'apr21_0590' }
+  const target = 'tomoyo_0940'
+  const result = planner.resume(target, [], history)
+  assert.equal(result.status, 'blocked')
+  assert.ok(!result.missing.some((g) => g.kind === 'history' && g.key === 'apr21_0050'))
+  assert.deepEqual(result, planner.resume(target, [], { ...history, current: { apr21_0050: null } }))
 })

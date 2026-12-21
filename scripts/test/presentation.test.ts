@@ -166,13 +166,12 @@ test('drawer, cached reading and full Markdown agree on node facts in every loca
     const lang = languageFromPrefix(key)!
     const ui = JSON.parse(fs.readFileSync('packages/web/messages/' + lang + '.json', 'utf8'))
     await loadUi(lang)
-    const ending = guide.buildNodeIndex(key)[guide.saveEnding]
     const nodeIndex = await loadNodeIndex(lang)
-    for (const spoilerShield of [true, false]) {
-      const displayTitle = () => (spoilerShield ? ui.ui_spoiler_hidden : ending.text)
-      assert.ok(saveImportNote({ lang, spoilerShield, displayTitle: assert.fail }).includes(ui.ui_spoiler_hidden))
-      assert.ok(saveImportNote({ lang, spoilerShield, displayTitle, nodeIndex }).includes(displayTitle()))
-    }
+    const saveNote = saveImportNote({ lang })
+    assert.equal(saveNote, ui.ui_save_import_merge_note)
+    assert.doesNotMatch(saveNote, /global\.sav|save999\.sav/)
+    assert.doesNotMatch(ui.ui_save_en, /Japanese|日本語|日文/u)
+    assert.match(ui.ui_save_japanese_pc, /PC/u)
     const steamMenus = await loadMenuTable(lang)
     let optionHints = 0
     for (const { sectionId } of sections) {
@@ -499,7 +498,9 @@ test('localized exits fall back only for missing destinations and variants follo
           scene: 'scene',
           menuLine: 1,
           choices,
-          variants: [{ id: 'v', partnerId: 'partner', active: true, choices: [...choices].reverse() }],
+          variants: [
+            { id: 'v', partnerId: 'partner', partnerNodeId: 'player', active: true, choices: [...choices].reverse() },
+          ],
         },
       },
       bindings: [{ scriptMenuId: 'm', parentId: 'menu', role: 'live-choice', choiceNodes: [null, 'bound'] }],
@@ -595,7 +596,7 @@ test('bound menus preserve localized prompts and conditions show the matching ch
 test('menu deduplication ignores source metadata and preserves every visible difference', () => {
   const choice = { index: 0, text: 'Go', nodeId: 'a' }
   const other = { index: 1, text: 'Stay', nodeId: 'b' }
-  const variant = { id: 'v', active: false, partner: 'A', choices: [choice, other] }
+  const variant = { id: 'v', partnerNodeId: 'player', active: false, partner: 'A', choices: [choice, other] }
   const menu: SteamMenu = {
     scriptMenuId: 'first',
     parentId: 'parent',

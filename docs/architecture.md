@@ -60,9 +60,17 @@ Identical partitions retain the earliest mandatory split in the chapter.
 At build time, `historySets` computes each option’s visible, winning states
 by backward substitution over shared transitions. For selected goal A,
 the scope is the reachable states at this menu where its option can lead
-to A and the other option is visible. The compiler requires a nonempty scope
-and rejects the association if any such state lacks a continuation from
-that other option to goal B. It quantifies over persistent progress, including
+to A and the other option is visible. For an unconditional association,
+`verifyForks` requires a nonempty scope where every state admits a
+continuation from the other option to goal B. For cross-route destinations
+grouped by route, it can also prove this implication over the nonempty
+subset matching B’s displayed save prefix. The canonical plan for A must
+visit every choice in `prior` before the menu and, if `alternatives` is
+nonempty, every choice in at least one alternative group. At runtime,
+`matchesSavePrefix` checks the actual plan’s visits against the same
+requirements before showing a conditional alternative.
+
+Both proofs quantify over persistent progress, including
 first-award writes and orb changes. AFTER STORY uses a single compatible
 Nagisa clear for inherited answers. Cyclic menus lack a catalog round binding
 and remain references. Unresolved edges cannot witness a continuation.

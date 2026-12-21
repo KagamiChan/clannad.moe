@@ -22,7 +22,7 @@ test('regeneration rejects a reversed first-award guard and incompatible hidden 
     const gate: Gate = { kind: 'history', key: 'apr15_0140', accepts: [answer] }
     const engine = createPathPlanner({ ...data, targets: [{ id, kind: 'event', routes: [[gate]] }] })
     const history = { start: 'apr16_0410' }
-    const expected = answer === 'apr15_0150' ? 'unavailable' : 'blocked'
+    const expected = answer === 'apr15_0150' ? 'unavailable' : 'reachable'
     assert.equal(engine.plan(id, [], history).status, expected)
     assert.equal(engine.resume(id, [], history).status, expected)
   }

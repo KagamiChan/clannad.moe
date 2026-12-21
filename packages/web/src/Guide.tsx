@@ -139,7 +139,10 @@ export function Guide({
   const atStep = suppressedStep?.id === focus && suppressedStep.index === locationIndex
   const nodeDrawerOpen = !panel && !searchOpen && Boolean(n) && !atStep
 
-  const menuResource = useAsyncResource(loadMenuTable, nodeDrawerOpen && !steamMenus ? lang : undefined)
+  const menuResource = useAsyncResource(
+    loadMenuTable,
+    companionOpen || (nodeDrawerOpen && !steamMenus) ? lang : undefined,
+  )
   const saveHints = useAtomValue(saveHintsAtom)
   const needsPlanner = Boolean(target) || companionOpen || saveHints
   const plannerResource = useAsyncResource(loadCompanion, needsPlanner ? 'companion' : undefined)
@@ -593,6 +596,7 @@ export function Guide({
             plan={plan}
             onJumpStep={jumpToStep}
             nodeIndex={nodeIndex}
+            steamMenus={menuResource.value ?? steamMenus ?? undefined}
           />
         </SideSheet>
       )}

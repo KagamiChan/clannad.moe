@@ -1,3 +1,4 @@
+import { variantChoiceLabels } from './localize-guide'
 import { getSteamAchievement } from './steam-achievements'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Alert } from '@/components/ui/alert'
@@ -32,7 +33,10 @@ import {
   type CompanionTab,
 } from './state'
 
-type GuideCompanionProps = Pick<PlannerControls, 'focus' | 'plan' | 'onJumpStep' | 'nodeIndex' | 'savePoints'> & {
+type GuideCompanionProps = Pick<
+  PlannerControls,
+  'focus' | 'plan' | 'onJumpStep' | 'nodeIndex' | 'savePoints' | 'steamMenus'
+> & {
   lang: Lang
   companion?: typeof import('./companion-panel')
   retry?: () => void
@@ -116,8 +120,12 @@ export function CompanionTabs({
   const [query, setQuery] = useState('')
   const [filter, setFilter] = useState<'all' | 'good' | 'bad' | 'incomplete'>('all')
   const [categoryTab, setCategoryTab] = useState<TargetGroup>(initialGroup)
-  const displayTitle = (id: string) =>
-    visibleText(index?.get(id) ?? { text: id }, spoilerShield, m.ui_spoiler_hidden({}, { locale: lang }))
+  const labels = variantChoiceLabels(planner.steamMenus?.menus ?? [], planner.plan?.path ?? [], history.current)
+  const displayTitle = (id: string) => {
+    const node = index?.get(id) ?? { text: id }
+    const text = labels.get(id)
+    return visibleText(text ? { ...node, text } : node, spoilerShield, m.ui_spoiler_hidden({}, { locale: lang }))
+  }
   const chapterTitle = (section: string) =>
     section.includes('/') ? sectionTitle(lang, section) : routeLabel(lang, section)
   const schoolLabel = (id: string) => {
