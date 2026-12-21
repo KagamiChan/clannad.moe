@@ -86,6 +86,11 @@ Rerun the `explore` command with the same `--db` path to resume; on Linux, set `
 ## License
 
 - **Source code** (`web/`, `scripts/`, `e2e/`, `tools/`, `formal/`): [MIT License](LICENSE).
-- **Guide content, walkthrough data, and documentation** (`data/`, `docs/`, editorial pages): [CC BY-NC-SA 4.0](LICENSE-CONTENT.md) ([summary](https://creativecommons.org/licenses/by-nc-sa/4.0/)).
-- **Third-party rights**: *CLANNAD* game text excerpts and trademarks belong to Visual Art's / Key. Historical files in `guidebook/`, `archive/`, and original group logos keep their original attribution and notices.
-- **Anthropic / Claude opt-out**: Use by Anthropic, PBC, Claude models, or Claude Code is not permitted. Independently of the MIT / CC BY-NC-SA 4.0 licenses above, this site and repository block Anthropic / Claude crawlers, Claude models, and Claude Code via `web/public/robots.txt`, server-side `User-Agent` filtering, `/llms.txt`, chapter Markdown notices, `CLAUDE.md`, and `.claude/settings.json`.
+- Project-authored walkthrough data, localized guides, editorial pages, and documentation are licensed under [CC BY-NC-SA 4.0](LICENSE-CONTENT.md).
+- The content license excludes game excerpts and trademarks belonging to Visual Art's / Key and the historical files, logos, and original 2008 credits and copyright notice of the Researching Center of KamiKey / KeyFC.
+
+## Site access and workspace tools
+
+This policy is separate from the MIT and CC BY-NC-SA 4.0 licenses. clannad.moe blocks automated crawling and retrieval by Anthropic, PBC, Claude models, and Claude Code. The Worker filters requests by User-Agent and keeps `/robots.txt` public. The site also publishes the policy in `/llms.txt` and chapter Markdown exports.
+
+The repository blocks workspace tool use by the same agents. See [CLAUDE.md](CLAUDE.md) and [the workspace settings](.claude/settings.json).

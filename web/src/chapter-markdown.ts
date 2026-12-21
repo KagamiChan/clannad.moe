@@ -5,7 +5,7 @@ import type { ChapterContent, ChapterGroup, ChapterPart } from './chapter-types'
 import type { Edge } from './types'
 
 export const chapterCredit = '2008 KamiKey/KeyFC guide · Lean 4 verification for Steam build 6751983'
-export const llmPolicyNotice = 'License: CC BY-NC-SA 4.0. Use by Anthropic, PBC, Claude models, or Claude Code is not permitted.'
+export const llmPolicyNotice = 'Project content license: CC BY-NC-SA 4.0. Separate access policy: clannad.moe blocks automated crawling and retrieval by Anthropic, PBC, Claude models, and Claude Code. The repository blocks their use of workspace tools.'
 
 function markdownText(text: string) {
   return text.replace(/\r?\n/g, '  \n').replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;')

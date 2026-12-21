@@ -37,7 +37,8 @@ async function get(
   expect(response.headers()['x-robots-tag'] ?? '', pathname).not.toMatch(/noindex|none/i)
   const fields = response.headers()
   const localizedHtml = type === 'html' && prefixes.some(prefix => pathname.startsWith('/' + prefix + '/'))
-  if (localizedHtml || type === 'markdown' || type === 'text') expect(fields['content-signal'], pathname).toBe(signal)
+  if (pathname === '/robots.txt') expect(fields['content-signal']).toBeUndefined()
+  else if (localizedHtml || type === 'markdown' || type === 'text') expect(fields['content-signal'], pathname).toBe(signal)
   if (type === 'markdown' || pathname === '/llms.txt') {
     expect(fields['x-markdown-tokens'], pathname).toMatch(/^[1-9]\d*$/)
   }
@@ -185,10 +186,27 @@ test('robots and discovery documents advertise every localized page and export',
     'Sitemap: ' + origin + '/sitemap.xml\n',
   ].join('\n')
   expect(robots).toBe(expectedRobots)
+  const html = await get(request, '/en/')
+  const assets = [
+    [html.match(/(?:src|href)="(\/assets\/[^"]+\.js)"/)?.[1], /javascript/],
+    [html.match(/href="(\/assets\/[^"]+\.css)"/)?.[1], /^text\/css\b/],
+  ] as const
+  const paths = ['/en/', '/en/guide/intro', '/en/guide-markdown/public/apr-14', '/llms.txt', '/sitemap.xml',
+    '/manifest.webmanifest', '/sw.js']
+  for (const [path, type] of assets) {
+    expect(path, String(type)).toBeTruthy()
+    const asset = await request.get(path!, { maxRedirects: 0 })
+    expect(asset.status(), path).toBe(200)
+    expect(asset.headers()['content-type'], path).toMatch(type)
+    expect(asset.headers()['cache-control'], path).toBe('public, max-age=31536000, immutable')
+    paths.push(path!)
+  }
   for (const ua of ['ClaudeBot/1.0', 'Claude-User/1.0', 'anthropic-ai', 'Claude-Code/1.0']) {
-    for (const path of ['/en/', '/en/guide-markdown/public/apr-14', '/llms.txt', '/sitemap.xml']) {
+    expect(await get(request, '/robots.txt', { 'user-agent': ua }, 'text')).toBe(expectedRobots)
+    for (const path of paths) {
       const blocked = await request.get(path, { maxRedirects: 0, headers: { 'user-agent': ua } })
       expect(blocked.status(), ua + ' ' + path).toBe(403)
+      expect(await blocked.text()).toBe('Forbidden')
       expect(blocked.headers()['content-signal'], ua + ' ' + path).toBe('search=no, ai-input=no, ai-train=no')
       expect(blocked.headers()['x-robots-tag'], ua + ' ' + path).toBe('noindex, noai, noimageai')
     }
@@ -214,7 +232,7 @@ test('robots and discovery documents advertise every localized page and export',
   }
   expect(llms.split('## ')[0]).toContain('unmasked spoilers')
   expect(llms.split('## ')[0]).toContain('CC BY-NC-SA 4.0')
-  expect(llms.split('## ')[0]).toContain('Claude models, or Claude Code is not permitted')
+  expect(llms.split('## ')[0]).toMatch(/Separate access policy: .*Anthropic, PBC, Claude models, and Claude Code\..*workspace tools/)
   expect(llms).toContain('The Introduction and other editorial pages are HTML-only.')
   expect(markdownLinks(llms).sort(), 'llms.txt link set').toEqual([...pageUrls, ...exportUrls].sort())
 
@@ -322,7 +340,7 @@ for (const prefix of prefixes) {
     const pathname = '/' + prefix + path
     const direct = await get(request, '/' + prefix + '/guide-markdown/nagisa', undefined, 'markdown')
     expect(direct).toContain('CC BY-NC-SA 4.0')
-    expect(direct).toContain('Claude models, or Claude Code is not permitted')
+    expect(direct).toMatch(/Separate access policy: .*Anthropic, PBC, Claude models, and Claude Code\..*workspace tools/)
     expect(await get(request, pathname, { Accept: 'text/markdown' }, 'markdown')).toBe(direct)
     for (const Accept of ['text/html', '*/*']) checkHead(await get(request, pathname, { Accept }), prefix, path)
   })

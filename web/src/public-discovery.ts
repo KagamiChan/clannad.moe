@@ -40,7 +40,7 @@ export async function renderLlms() {
   return [
     '# CLANNAD',
     '',
-    '> Public, localized chapters of the 2008 KamiKey/KeyFC guide, with Lean 4 verification for Steam build 6751983.',
+    '> Localized walkthroughs based on the 2008 KamiKey/KeyFC guide, with Lean 4 verification for Steam build 6751983.',
     '',
     '> Spoiler warning: Linked chapter Markdown exports contain unmasked spoilers.',
     '',
