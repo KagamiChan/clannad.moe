@@ -8,6 +8,8 @@ allowBuilds:
   esbuild: true
   workerd: true
 
+catalogMode: strict
+
 catalog:
   '@cloudflare/vite-plugin': ^1.72.3
   '@ibm/plex-sans': ^2.0.0
@@ -52,5 +54,6 @@ catalog:
   tailwindcss: ^4.3.5
   typescript: ^7.1.2
   vite: ^8.4.4
+  vitest: ^5.1.2
   wrangler: ^4.176.0
   zod: ^4.6.7

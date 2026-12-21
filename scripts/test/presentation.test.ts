@@ -1,0 +1,998 @@
+import { visualKind } from '../../packages/web/src/node-schema.ts'
+import { auditGeometry, crossing } from '../web/geometry.ts'
+import { buildOptionAttribution, hasRemainingCommentBody } from '@clannad/core/option-events'
+import { presentationServer, renderSurface } from '../../packages/web/presentation-test.ts'
+import { displayKinds, presentChapter, nodeFacts, sourceKind } from '../../packages/web/src/presentation.ts'
+import { renderChapterMarkdown } from '../../packages/web/src/chapter-markdown.ts'
+import { languageFromPrefix } from '@clannad/core/language'
+import type { ChapterContent } from '../../packages/web/src/chapter-types.ts'
+import { cardSlots } from '../../packages/web/src/card-slots.ts'
+import { computeLayout, prepareLayout, measureCardHeight, MIN_CARD_W } from '../../packages/web/src/layout.ts'
+import {
+  deduplicateVisibleMenus,
+  liveChoiceNodes,
+  localizeMenus,
+  localizeSection,
+  menuHasVisibleDetails,
+  menusForNode,
+  type SteamMenu,
+} from '../../packages/web/src/localize-guide.ts'
+import { boundMenus, isDrawnEdge, uncardedExit } from '@clannad/core/menu-table'
+import type { NeutralSection, Section } from '@clannad/core/types'
+import assert from 'node:assert/strict'
+import fs from 'node:fs'
+import { test, onTestFinished } from 'vitest'
+import { parseSelectTemplate, qualifyCommentLinks, selectSegmentText } from '../../packages/web/src/comment-template.ts'
+import { searchLocales } from '../../packages/web/src/search-types.ts'
+import {
+  guide,
+  eventMarks,
+  menuTable,
+  buildNodeIndex,
+  readLocale,
+  liveChoices,
+  sections,
+  commentContext,
+} from './guide-fixture.ts'
+
+test('route entries qualify dates and chapter transitions distinguish destinations', () => {
+  const bareDate = /^(?:\d{1,2}月\d{1,2}日|[A-Za-z]+ \d{1,2})$/
+  for (const lang of searchLocales) {
+    const index = buildNodeIndex(lang)
+    for (const { sectionId, nodes } of sections) {
+      const destinations = new Map<string, string>()
+      for (const node of nodes) {
+        if (node.dateRole !== 'entry') continue
+        const title = index[node.id].text
+        if (!sectionId.startsWith('public/')) assert.doesNotMatch(title, bareDate, lang + ' ' + node.id)
+        destinations.set(title, sectionId)
+      }
+      for (const { kind, target } of nodes.flatMap((node) => node.jumps)) {
+        if (kind !== 'transition') continue
+        const label = index[target.nodeId].text
+        const previous = destinations.get(label)
+        if (previous) assert.equal(previous, target.sectionId, lang + ' ' + sectionId + ' · ' + label)
+        destinations.set(label, target.sectionId)
+      }
+    }
+  }
+})
+
+test('reading links qualify ambiguous labels unless adjacent text names the section', () => {
+  const refs = ['a', 'b', 'c'].map((sectionId) => ({
+    kind: 'node' as const,
+    sectionId,
+    nodeId: sectionId + '_0010',
+    color: 'red' as const,
+  }))
+  const segments = parseSelectTemplate('April 20: {0}, {1}, {2} on April 22.', refs, () => 'Stay')
+  const titles = new Map([
+    ['a', 'April 20'],
+    ['b', 'April 21'],
+    ['c', 'April 22'],
+  ])
+  const reading = qualifyCommentLinks(segments, (id) => titles.get(id)!)
+  assert.equal(selectSegmentText(reading), 'April 20: Stay, April 21 · Stay, Stay on April 22.')
+  assert.equal(selectSegmentText(segments), 'April 20: Stay, Stay, Stay on April 22.')
+  const sameSection = parseSelectTemplate('{0} or {0}', refs, () => 'Stay')
+  assert.deepEqual(
+    qualifyCommentLinks(sameSection, (id) => titles.get(id)!),
+    sameSection,
+  )
+})
+
+test('short dates qualify only the matching day of an ambiguous pair', () => {
+  const refs = [23, 24].map((day) => ({
+    kind: 'node' as const,
+    sectionId: 'public/apr-' + day,
+    nodeId: 'day' + day,
+    color: 'blue' as const,
+  }))
+  for (const date of ['24日', '24日の', '4/24', 'Apr 24', 'April 24', '24th']) {
+    const segments = parseSelectTemplate('{0} or ' + date + ' {1}', refs, () => 'X')
+    const parts = qualifyCommentLinks(segments, (id) => '4月' + id.slice(-2) + '日')
+    assert.deepEqual(
+      parts.filter((p) => p.kind === 'ref').map((p) => p.text),
+      ['4月23日 · X', 'X'],
+    )
+  }
+})
+
+test('planner exit labels match every uncarded live menu exit in each locale', () => {
+  const exits = boundMenus(menuTable)
+    .filter((menu) => menu.role === 'live-choice')
+    .flatMap((menu) => menu.choices.filter((choice) => !choice.nodeId && choice.outcome?.kind === 'exit'))
+  assert.ok(exits.length)
+  for (const key of searchLocales) {
+    const lang = languageFromPrefix(key)!
+    const ui = JSON.parse(fs.readFileSync('packages/web/messages/' + lang + '.json', 'utf8'))
+    const { values } = readLocale(key, 'menus.json')
+    for (const exit of exits) {
+      assert.ok(exit.textId && values[exit.textId])
+      assert.equal(ui.ui_plan_menu_exit, values[exit.textId], lang)
+    }
+  }
+})
+
+test('hidden physical menus cannot contribute live choices', () => {
+  const binding = menuTable.bindings.find((menu) => menu.role === 'live-choice')!
+  const { scriptMenuId } = binding
+  const table = {
+    ...menuTable,
+    bindings: [binding],
+    menus: {
+      [scriptMenuId]: { ...menuTable.menus[scriptMenuId] },
+    },
+  }
+  assert.ok(liveChoiceNodes(table).size > 0)
+  table.menus[scriptMenuId].visibility = 'hidden'
+  assert.equal(liveChoiceNodes(table).size, 0)
+})
+
+test('uncarded exits use the unique unbound successor and reject ambiguity', () => {
+  const menu = boundMenus(menuTable).find((menu) => menu.parentId === 'fuuko_0190')!
+  const edges = guide.sections.get('fuuko')!.edges
+  assert.equal(guide.exits[menu.parentId], 'fuuko_0220')
+  assert.throws(() => uncardedExit(menu, [...edges, { ...edges[0], from: menu.parentId, to: 'other' }]), /unbound exit/)
+  const renamed = { ...menu, parentId: 'different' }
+  assert.equal(uncardedExit(renamed, [{ ...edges[0], from: renamed.parentId, to: 'next' }]), 'next')
+})
+
+test('drawer, cached reading and full Markdown agree on node facts in every locale', async () => {
+  const server = await presentationServer()
+  onTestFinished(() => server.close())
+  const { chapterMarkdown } = await server.ssrLoadModule('/src/chapter-http.server.ts')
+  const { loadChapter, getCachedChapter, buildChapter } = await server.ssrLoadModule('/src/chapter-content.ts')
+  const { loadNodeIndex, loadMenuTable } = await server.ssrLoadModule('/src/data.ts')
+  const { skipExplanation } = await server.ssrLoadModule('/src/skip-explanation.ts')
+  const { FlowchartNodeCard } = await server.ssrLoadModule('/src/flowchart-node-card.tsx')
+  const { NodeDetailPanel } = await server.ssrLoadModule('/src/node-detail-panel.tsx')
+  const { ChapterReading } = await server.ssrLoadModule('/src/chapter-reading.tsx')
+  const { loadUi } = await server.ssrLoadModule('/src/i18n.ts')
+  const { saveImportNote } = await server.ssrLoadModule('/src/progress-panel.tsx')
+  const choices = liveChoiceNodes(menuTable)
+  for (const { node } of guide.nodeIndex.values()) {
+    const live = liveChoices.has(node.id) || choices.has(node.id)
+    assert.equal(
+      sourceKind(node, live),
+      node.kind === 'quit' ? 'ui_source_ending' : live ? 'ui_condition_source' : 'ui_source_event',
+      node.id,
+    )
+  }
+  const liveMenus = menuTable.bindings.filter((binding) => binding.role === 'live-choice')
+  const count = (text: string, token: string) => text.split(token).length - 1
+  const repeated = /(\d{2})日の?\s*\[?4月\1日 · |April (\d+)\s*\[?April \2 · /i
+  for (const key of searchLocales) {
+    const lang = languageFromPrefix(key)!
+    const ui = JSON.parse(fs.readFileSync('packages/web/messages/' + lang + '.json', 'utf8'))
+    await loadUi(lang)
+    const ending = guide.buildNodeIndex(key)[guide.saveEnding]
+    const nodeIndex = await loadNodeIndex(lang)
+    for (const spoilerShield of [true, false]) {
+      const displayTitle = () => (spoilerShield ? ui.ui_spoiler_hidden : ending.text)
+      assert.ok(saveImportNote({ lang, spoilerShield, displayTitle: assert.fail }).includes(ui.ui_spoiler_hidden))
+      assert.ok(saveImportNote({ lang, spoilerShield, displayTitle, nodeIndex }).includes(displayTitle()))
+    }
+    const steamMenus = await loadMenuTable(lang)
+    let optionHints = 0
+    for (const { sectionId } of sections) {
+      const { section, content }: { section: Section; content: ChapterContent } = await loadChapter(sectionId, lang)
+      const attribution = buildOptionAttribution(section, eventMarks)
+      const reading = (spoilerShield: boolean, chapter = content) =>
+        renderSurface(ChapterReading, {
+          chapter,
+          lang,
+          sectionId,
+          spoilerShield,
+          open: true,
+        })
+      const protectedHtml = reading(true)
+      const full = reading(false)
+      assert.equal(getCachedChapter(sectionId, lang), content)
+      const response: Response = await chapterMarkdown(key, sectionId)
+      assert.equal(response.status, 200)
+      const output = await response.text()
+      assert.doesNotMatch(output, /^\s*-\s+•/m)
+      const markdown = renderChapterMarkdown(content, [])
+      assert.doesNotMatch(full.replace(/<[^>]+>/g, ''), repeated)
+      assert.doesNotMatch(markdown, repeated)
+      // Rebuild the chapter with colliding titles, including every external target.
+      if (key === 'en') {
+        const copy = structuredClone(section)
+        for (const node of copy.nodes) node.text = 'Collision'
+        const index = new Map(
+          Object.entries(buildNodeIndex(key)).map(([id, target]) => [id, { ...target, text: 'Collision' }]),
+        )
+        const { reading: order, attribution: events } = presentChapter(copy, eventMarks)
+        const changed: ChapterContent = buildChapter(copy, order, events, lang, steamMenus, index)
+        const identities = (chapter: ChapterContent) =>
+          chapter.nodes.map((entry) => ({
+            id: entry.id,
+            notes: entry.notes.map((n) => n.id),
+            groups: entry.groups.map((g) => [
+              g.kind,
+              g.kind === 'source' && g.label,
+              g.items.map((item) => [item.id, item.parts.flatMap((p) => p.target ?? [])]),
+            ]),
+          }))
+        assert.deepEqual(identities(changed), identities(content), sectionId)
+        const links = (text: string) => [...text.matchAll(/\]\((https:[^)]+)\)/g)].map((match) => match[1])
+        assert.deepEqual(links(renderChapterMarkdown(changed, [])), links(markdown))
+        const hrefs = (html: string) => html.match(/href="[^"]+"/g)
+        assert.deepEqual(hrefs(reading(false, changed)), hrefs(full))
+        for (const node of copy.nodes) {
+          const source = changed.nodes
+            .find((entry) => entry.id === node.id)
+            ?.groups.find((group) => group.kind === 'source')
+          if (!source) continue
+          const drawer = renderSurface(NodeDetailPanel, {
+            data: copy,
+            node,
+            attribution: events,
+            nodeIndex: index,
+            lang,
+            steamMenus,
+            chapterHeading: copy.title,
+            spoilerShield: false,
+          })
+          assert.ok(
+            drawer.includes('data-target="' + source.items[0].parts[0].target!.nodeId + '"') &&
+              drawer.includes(source.label),
+            node.id,
+          )
+        }
+      }
+      const byId = new Map(content.nodes.map((entry) => [entry.id, entry]))
+      const targets = (id: string, label: string) =>
+        byId
+          .get(id)!
+          .groups.find((g) => g.label === label)!
+          .items.flatMap((item) => item.parts.flatMap((part) => part.target?.nodeId ?? []))
+      if (sectionId === 'sunohara') {
+        for (const [a, b] of [
+          ['sunohara_0280', 'sunohara_0290'],
+          ['sunohara_0380', 'sunohara_0390'],
+        ]) {
+          assert.notEqual(byId.get(a)!.title, byId.get(b)!.title)
+          const answers = (id: string, label: string) =>
+            targets(id, label).map((to) => guide.nodeIndex.get(to)!.node.choiceRef!.nodeId)
+          assert.deepEqual(answers(a, ui.ui_historical_menu_title), answers(b, ui.ui_chapter_branches))
+        }
+      }
+      if (sectionId === 'public/apr-24') assert.notEqual(byId.get('apr24_0230')!.title, byId.get('apr24_0620')!.title)
+      if (sectionId === 'nagisa') {
+        const recruits = ['0520', '0600', '0670', '0780', '0860', '0930'].map((n) => 'nagisa_' + n)
+        for (const id of ['nagisa_0980', 'nagisa_1100', 'nagisa_1420'])
+          assert.deepEqual(targets(id, ui.ui_require).sort(), recruits)
+        const second = byId.get('nagisa_1660')!.groups.find((g) => g.kind === 'case')!.items[1]
+        const links = second.parts.map((part) => part.target?.nodeId)
+        assert.ok(links.includes('nagisa_1100') && !links.includes('nagisa_0980'))
+        assert.deepEqual(targets('nagisa_0540', ui.ui_require), ['nagisa_0330', 'nagisa_0360', 'nagisa_0550'])
+      }
+      const cards = new Map(section.nodes.map((node) => [node.id, node]))
+      for (const entry of content.nodes) {
+        const { id, groups } = entry
+        const node = cards.get(id)!
+        const raw = guide.nodeIndex.get(id)!.node
+        const parent = cards.get(section.edges.find((edge) => edge.to === id)?.from ?? '')
+        const formula = parent?.conditionFormula
+        const context = node.skipBadge && formula?.kind === 'any' && formula.contextChoice
+        const fallback = context && liveMenus.find((menu) => menu.choiceNodes.includes(context))?.parentId
+        const skip = fallback ? { sectionId: guide.owners.get(fallback)!, nodeId: fallback } : undefined
+        const expected =
+          raw.choiceRef ?? raw.conditionRef ?? (parent?.kind === 'condition' ? parent.conditionRef : undefined) ?? skip
+        const facts = nodeFacts(section, node, lang, { attribution, steamMenus, nodeIndex, skipExplanation })
+        const rows = groups.flatMap((group) => group.items)
+        const source = groups.filter((group) => group.kind === 'source')
+        assert.equal(source.length, Number(!!expected), id)
+        const card = markdown.split('<a id="' + id + '"></a>')[1].split('\n## ')[0]
+        if (['apr18_0290', 'apr21_0590', 'apr22_0530', 'apr22_0850', 'apr23_0900', 'apr23_0930'].includes(id)) {
+          const live = menusForNode(node, steamMenus.menus)
+          assert.equal(live.length, ['apr18_0290', 'apr22_0850'].includes(id) ? 3 : 2, id)
+          assert.ok(
+            live.every((menu) => menu.variantNote),
+            id,
+          )
+          assert.equal(new Set(live.map((menu) => menu.variantNote)).size, live.length, id)
+        }
+        if (key === 'en' && id === 'apr23_0930') {
+          const live = menusForNode(node, steamMenus.menus)
+          assert.deepEqual(live.map((m) => m.scriptMenuId).sort(), ['0423:795', '6423:1113'])
+          assert.equal(new Set(live.map((m) => m.prompt)).size, 2)
+        }
+        if (id === 'fuuko_1690' || id === 'fuuko_1710') {
+          assert.equal(count(card, ui.ui_historical_menu_title), 1)
+          assert.equal(groups.filter((g) => g.label === ui.ui_historical_menu_title).length, 1)
+        }
+        const html = full.split('<li id="' + id + '"')[1].split('<li id="')[0]
+        const drawer = renderSurface(NodeDetailPanel, {
+          data: section,
+          node,
+          attribution,
+          nodeIndex,
+          lang,
+          steamMenus,
+          chapterHeading: section.title,
+          spoilerShield: false,
+        })
+        assert.doesNotMatch(drawer.replace(/<[^>]+>/g, ''), repeated)
+        const exported = output.split('<a id="' + id + '"></a>')[1].split('\n## ')[0]
+        const title = node.comment?.title
+        if (title && title !== node.text) {
+          const heading = ui.ui_note_label + ' · ' + title
+          assert.ok(html.includes(heading + '</h3>'), id)
+          assert.ok(exported.includes('### ' + heading + '\n'), id)
+          if (drawer.includes('data-note=')) assert.ok(drawer.includes(heading + '</h3>'), id)
+        }
+        const menus = menusForNode(node, steamMenus.menus)
+        for (const menu of menus) {
+          if (!menu.note || !menu.prompt) continue
+          assert.ok(exported.includes('\n\n*' + menu.note.replaceAll('\n', '  \n') + '*\n\n'), id)
+          assert.ok(html.includes('<em>' + menu.note.replaceAll("'", '&#x27;') + '</em>'), id)
+        }
+        if (node.kind === 'condition') {
+          const outgoing = section.edges.filter((edge) => edge.from === id && isDrawnEdge(edge))
+          if (outgoing.length) {
+            const heading = '**' + ui.ui_chapter_branches + '**'
+            assert.equal(count(exported, heading), 1, id)
+            const list = exported.split(heading)[1].trimStart().split('\n\n')[0]
+            for (const { to } of outgoing) assert.equal(count(list, '#' + to + ')'), 1, id + ' → ' + to)
+            for (const menu of menus) {
+              const choices = [...menu.choices].sort((a, b) => a.index - b.index).map((choice) => choice.nodeId)
+              if (outgoing.every(({ to }) => choices.includes(to))) continue
+              const label = menu.role === 'live-choice' ? ui.ui_game_menu_title : ui.ui_historical_menu_title
+              for (const { to } of outgoing) {
+                const position = choices.indexOf(to)
+                if (position < 0) continue
+                const prefix = label + ' · ' + (position + 1) + ' · '
+                const line = list.split('\n').find((row) => row.endsWith('#' + to + ')'))
+                assert.ok(line?.startsWith('- ' + prefix + '[' + byId.get(to)!.title + ']('), id + ' → ' + to)
+              }
+            }
+          }
+        }
+        if (facts.explanation) {
+          const description = facts.explanation.description
+          assert.ok(description.endsWith(key === 'en' ? ':' : '：'), id)
+          assert.ok(exported.includes(description + '\n\n- '), id)
+          for (const surface of [drawer, html]) assert.ok(surface.includes(description), id)
+        }
+        if (id === 'apr15_0320') {
+          const caution = exported.split('**' + ui.ui_caution + '**')[1].split('\n\n')[1]
+          assert.deepEqual(
+            caution
+              .trim()
+              .split('\n')
+              .map((line) => count(line, '](')),
+            [0, 1, 0],
+          )
+        }
+        if (expected) {
+          const target = guide.nodeIndex.get(expected.nodeId)!.node
+          const label =
+            target.kind === 'quit'
+              ? ui.ui_source_ending
+              : liveChoices.has(target.id) || choices.has(target.id)
+                ? ui.ui_condition_source
+                : ui.ui_source_event
+          assert.deepEqual(facts.source?.target, expected)
+          assert.equal(source[0].label, label, id)
+          assert.deepEqual(
+            source[0].items.map((row) => [row.id, row.parts[0].target]),
+            [[facts.source!.id, expected]],
+          )
+          assert.ok(drawer.includes('data-target="' + target.id + '"') && drawer.includes(label), id)
+          assert.ok(html.includes('#' + target.id + '"') && html.includes(label), id)
+          assert.ok(
+            card.includes('/guide-markdown/' + expected.sectionId + '#' + target.id + ')') && card.includes(label),
+            id,
+          )
+        }
+        if (raw.skippedOnly) {
+          assert.equal(source[0].items[0].parts[0].target?.nodeId, parent!.conditionRef?.nodeId)
+          const slots = cardSlots(section, node, attribution)
+          const chart = renderSurface(FlowchartNodeCard, { slots, lang, kind: visualKind(facts.model, node) })
+          for (const surface of [chart, drawer]) assert.ok(surface.includes(ui.ui_untrigger), id)
+          assert.ok(entry.title.includes(ui.ui_untrigger), id)
+          for (const surface of [drawer, html, card]) assert.ok(surface.includes(ui.ui_skip_heading), id)
+        }
+        for (const jump of raw.jumps) {
+          if (jump.kind !== 'retry') continue
+          const to = jump.target.nodeId
+          assert.equal(count(html, '#' + to + '"'), 1, id)
+          assert.equal(count(card, '#' + to + ')'), 1, id)
+          assert.equal(count(drawer, 'data-retry-target="' + to + '"'), 1, id)
+          for (const edge of section.edges.filter((e) => e.from === id && isDrawnEdge(e))) {
+            assert.ok(drawer.includes('data-target="' + edge.to + '"'), id + ' → ' + edge.to)
+          }
+        }
+        if (node.returnsToReducedMenu) {
+          const destinations = [parent!.id, ...section.edges.filter((e) => e.from === id).map((e) => e.to)]
+          const returns = groups.find((g) => g.items.some((item) => item.id === facts.reduced!.id))!
+          assert.deepEqual(
+            returns.items.map((row) => row.parts.at(-1)?.target?.nodeId),
+            destinations,
+          )
+          for (const to of destinations) {
+            assert.ok(
+              drawer.includes('data-target="' + to + '"') &&
+                html.includes('#' + to + '"') &&
+                card.includes('#' + to + ')'),
+            )
+          }
+        }
+        const hint = Number(!!raw.comment?.selectId)
+        if (raw.kind === 'option') optionHints += hint
+        assert.equal(count(html, ui.ui_choice_hint), hint, id)
+        assert.equal(count(card, '**' + ui.ui_choice_hint + '**'), hint, id)
+        const borrowed =
+          raw.kind === 'option' &&
+          parent &&
+          liveChoices.has(parent.id) &&
+          guide.nodeIndex.get(parent.id)!.node.comment?.selectId
+        assert.equal(count(drawer, ui.ui_choice_hint), hint + Number(!!borrowed), id)
+        const ownedNotes = [...(node.asideNotes ?? []), ...(node.comment?.summary ? [node.comment.summary] : [])]
+        assert.deepEqual(
+          entry.notes.filter((n) => n.visibility === 'public' && !n.id.endsWith(':guideNote')).map((n) => n.text),
+          ownedNotes,
+          id,
+        )
+        assert.equal(groups.filter((g) => g.kind === 'caution').length, Number(!!node.comment?.caution), id)
+        assert.deepEqual(
+          groups.filter((g) => g.kind === 'select').flatMap((g) => g.items.map((i) => i.id)),
+          facts.hint ? [facts.hint.id] : [],
+        )
+        for (const rule of facts.rules ?? []) {
+          assert.equal(rows.filter((row) => row.id === rule.id).length, 1)
+          if (raw.conditionFormula) assert.notEqual(rule.kind, 'exclude')
+        }
+        if (raw.conditionFormula) {
+          assert.ok(!groups.some((g) => g.kind === 'exclude') && !card.includes('**' + ui.ui_exclude + '**'))
+          for (const rule of facts.rules!) {
+            assert.equal(count(drawer, 'data-rule="' + rule.id + '"'), 1, id)
+            for (const segment of rule.segments) {
+              if (segment.kind !== 'ref' || segment.ref.kind !== 'node') continue
+              const to = segment.ref.nodeId
+              assert.ok(
+                html.includes('#' + to + '"') && card.includes('#' + to + ')') && drawer.includes('node=' + to),
+                id,
+              )
+            }
+          }
+        }
+        const meta = guide.buildNodeIndex(key)[id].endingMeta!
+        assert.equal(facts.notes.length, Number(!!meta), id)
+        for (const note of facts.notes) {
+          const protectedNote = !!meta.spoilerNote
+          assert.equal(note.text, meta.spoilerNote ?? meta.guideNote)
+          assert.equal(note.visibility, protectedNote ? 'spoilerProtected' : 'public')
+          assert.equal(entry.notes.filter((n) => n.id === note.id).length, 1)
+          const escaped = note.text.replaceAll('&', '&amp;').replaceAll("'", '&#x27;').replaceAll('"', '&quot;')
+          assert.equal(count(drawer, escaped), 1, id)
+          assert.equal(count(html, escaped), 1, id)
+          assert.equal(
+            count(protectedHtml.split('<li id="' + id + '"')[1].split('<li id="')[0], escaped),
+            Number(!protectedNote),
+            id,
+          )
+          assert.equal(count(card.replace(/\\([_*])/g, '$1'), note.text), 1, id)
+        }
+      }
+    }
+    assert.equal(optionHints, 6)
+  }
+})
+
+test('localized exits fall back only for missing destinations and variants follow choice indices', () => {
+  const choices = [0, 1].map((index) => ({
+    index,
+    serial: String(index),
+    textId: 'option',
+    outcome: { kind: 'exit' as const, textId: 'exit' },
+  }))
+  const {
+    menus: [menu],
+  } = localizeMenus(
+    {
+      menus: {
+        m: {
+          scene: 'scene',
+          menuLine: 1,
+          choices,
+          variants: [{ id: 'v', partnerId: 'partner', active: true, choices: [...choices].reverse() }],
+        },
+      },
+      bindings: [{ scriptMenuId: 'm', parentId: 'menu', role: 'live-choice', choiceNodes: [null, 'bound'] }],
+      nodes: {},
+    },
+    { option: 'Leave', exit: 'Next day', partner: 'Partner' },
+    undefined,
+    { menu: 'next' },
+  )
+  assert.deepEqual(
+    menu.choices.map((c) => c.nodeId),
+    ['next', 'bound'],
+  )
+  assert.deepEqual(
+    menu.variants![0].choices.map((c) => c.nodeId),
+    ['bound', undefined],
+  )
+})
+
+test('conditions borrow a live menu as history only when no own menu is visible', () => {
+  const node = {
+    id: 'check',
+    kind: 'condition',
+    text: '',
+    routeBadges: [],
+    jumps: [],
+    conditionRef: { sectionId: 'earlier', nodeId: 'source' },
+  }
+  const live: SteamMenu = {
+    scriptMenuId: 'm',
+    parentId: 'source',
+    role: 'live-choice',
+    choices: [{ index: 0, text: 'Go' }],
+  }
+  const own = { ...live, parentId: node.id, role: 'historical-choice' }
+  assert.deepEqual(menusForNode(node, [live, { ...own, choices: [] }]), [{ ...live, role: 'historical-choice' }])
+  assert.deepEqual(menusForNode(node, [live, own]), [own])
+  assert.equal(live.role, 'live-choice')
+})
+
+test('bound menus preserve localized prompts and conditions show the matching choice history', () => {
+  const bindings = boundMenus(menuTable)
+  const contents = ({ prompt, choices }: SteamMenu) => ({
+    prompt,
+    choices: choices.map(({ text, nodeId }) => ({ text, nodeId })),
+  })
+  for (const lang of searchLocales) {
+    const context = commentContext(lang)
+    const { values } = readLocale(lang, 'menus.json')
+    const { menus } = localizeMenus(menuTable, values, context.nodeIndex, guide.exits)
+    function checkPrompt(prompt: string | undefined, promptId: string | undefined, source: string) {
+      assert.equal(prompt, promptId ? values[promptId] : undefined, source)
+      if (promptId) {
+        assert.ok(prompt && prompt.trim(), source)
+        assert.doesNotMatch(prompt, /[\r\n�]/, source)
+      }
+    }
+    assert.equal(menus.length, bindings.length, lang)
+    for (const menu of menus) {
+      const source = lang + '/' + menu.parentId + ' ' + menu.scriptMenuId
+      const script = menuTable.menus[menu.scriptMenuId]
+      checkPrompt(menu.prompt, bindings[menus.indexOf(menu)].promptId, source)
+      for (const variant of script.variants ?? []) {
+        const localized = menu.variants?.find((item) => item.id === variant.id)
+        assert.ok(localized, source + ' ' + variant.id)
+        checkPrompt(localized.prompt, variant.promptId, source + ' ' + variant.id)
+      }
+      assert.ok(menu.choices.length, source)
+      for (const choice of menu.choices) assert.ok(choice.text.trim(), source + ' choice ' + choice.index)
+    }
+    const visible = menus.filter(menuHasVisibleDetails)
+    for (const section of sections) {
+      const copy = readLocale(lang, 'sections/' + section.sectionId + '.json')
+      for (const node of localizeSection(section, copy.values, context).nodes) {
+        if (node.kind !== 'condition') continue
+        const own = visible.filter((menu) => menu.parentId === node.id)
+        const source = visible.filter(
+          (menu) => menu.parentId === node.conditionRef?.nodeId && menu.role === 'live-choice',
+        )
+        const expected = deduplicateVisibleMenus(
+          own.length ? own : source.map((menu) => ({ ...menu, role: 'historical-choice' })),
+        ).map(contents)
+        const history = menusForNode(node, menus)
+        const label = lang + '/' + node.id
+        if (own.length || source.length) assert.ok(history.length, label)
+        for (const menu of history) assert.notEqual(menu.role, 'live-choice', label)
+        assert.deepEqual(history.map(contents), expected, label)
+      }
+    }
+  }
+})
+
+test('menu deduplication ignores source metadata and preserves every visible difference', () => {
+  const choice = { index: 0, text: 'Go', nodeId: 'a' }
+  const other = { index: 1, text: 'Stay', nodeId: 'b' }
+  const variant = { id: 'v', active: false, partner: 'A', choices: [choice, other] }
+  const menu: SteamMenu = {
+    scriptMenuId: 'first',
+    parentId: 'parent',
+    role: 'live-choice',
+    choices: [choice, other],
+    variants: [variant],
+  }
+  const duplicate = {
+    ...menu,
+    scriptMenuId: 'second',
+    note: '',
+    choices: [other, choice],
+    variants: [{ ...variant, id: 'other', choices: [other, choice] }],
+  }
+  const kept = deduplicateVisibleMenus([menu, duplicate])
+  assert.equal(kept.length, 1)
+  assert.equal(kept[0], menu)
+  const distinct: SteamMenu[] = [
+    menu,
+    { ...menu, role: 'historical' },
+    { ...menu, prompt: 'Where?' },
+    { ...menu, note: 'Note' },
+    { ...menu, variantNote: 'Variant' },
+    { ...menu, choices: [{ ...choice, index: 2 }, other] },
+    { ...menu, choices: [{ ...choice, text: 'Leave' }, other] },
+    { ...menu, choices: [{ ...choice, nodeId: 'c' }, other] },
+    { ...menu, choices: [{ ...choice, extra: true }, other] },
+    { ...menu, choices: [{ ...choice, outcome: { kind: 'retry', text: 'Again' } }, other] },
+    { ...menu, choices: [{ ...choice, outcome: { kind: 'conditional-retry', text: 'Again' } }, other] },
+    { ...menu, choices: [{ ...choice, outcome: { kind: 'retry', text: 'Repeat' } }, other] },
+    { ...menu, variants: [{ ...variant, active: true }] },
+    { ...menu, variants: [{ ...variant, prompt: 'Why?' }] },
+    { ...menu, variants: [{ ...variant, partner: 'B' }] },
+    { ...menu, variants: [{ ...variant, choices: [{ ...choice, nodeId: 'c' }, other] }] },
+  ]
+  assert.deepEqual(deduplicateVisibleMenus(distinct), distinct)
+})
+
+function assertExplicitDecisions(section: NeutralSection) {
+  const decisions = new Set(section.nodes.filter((node) => node.kind === 'condition').map((node) => node.id))
+  const seen = new Set<string>()
+  for (const edge of section.edges) {
+    if (!isDrawnEdge(edge) || decisions.has(edge.from) || liveChoices.has(edge.from)) continue
+    assert.ok(!seen.has(edge.from), `${edge.from} needs a condition or live choice before splitting`)
+    seen.add(edge.from)
+  }
+}
+
+test('only conditions and live choices can split the drawn flow', () => {
+  for (const section of sections) assertExplicitDecisions(section)
+})
+
+test('a restored second wire from a date card is rejected', () => {
+  const section: NeutralSection = structuredClone(guide.sections.get('public/apr-23')!)
+  section.edges.push({ id: 'apr23_0010--apr23_0080', from: 'apr23_0010', to: 'apr23_0080', source: 'restored' })
+  assert.throws(() => assertExplicitDecisions(section), /apr23_0010 needs a condition/)
+})
+
+test('geometry rejects escaped or overlapping slots, detached endpoints and unrelated wires', () => {
+  const badge = { kind: 'badge' as const, x: 1, y: 1, width: 8, height: 5 }
+  const card = { id: 'a', x: 0, y: 0, width: 20, height: 10, slots: [badge] }
+  const target = { ...card, id: 'b', y: 40 }
+  const wire = {
+    id: 'ab',
+    from: 'a',
+    to: 'b',
+    points: [
+      { x: 10, y: 10 },
+      { x: 10, y: 40 },
+    ],
+  }
+  const other = { ...card, id: 'c', y: 15 }
+  const kinds = (cards: Parameters<typeof auditGeometry>[1], edges = [wire]) =>
+    auditGeometry('test', cards, edges).issues.map((issue) => issue.kind)
+  assert.deepEqual(kinds([card, target]), [])
+  assert.deepEqual(kinds([{ ...card, slots: [badge, { ...badge, kind: 'pill', x: 7, width: 14 }] }, target]), [
+    'slot-bounds',
+    'slot-overlap',
+  ])
+  assert.deepEqual(kinds([card, other, target]), ['edge-through-card'])
+  assert.deepEqual(kinds([card, { ...target, y: 41 }]), ['endpoint'])
+  const second = { ...wire, id: 'cd', from: 'c', to: 'd' }
+  const errors = kinds([card, target, other, { ...target, id: 'd' }], [wire, second])
+  assert.ok(errors.includes('false-merge'))
+  assert.ok(errors.includes('card-overlap'))
+  const across = {
+    ...second,
+    points: [
+      { x: 0, y: 20 },
+      { x: 20, y: 20 },
+    ],
+  }
+  assert.ok(kinds([card, target, other, { ...target, id: 'd' }], [wire, across]).includes('crossing-count'))
+})
+
+test('crossed ports are rejected even for wires sharing a source or target', () => {
+  const h = { edge: 'a', from: 'start', to: 'end', orient: 'h' as const, fixed: 5, lo: 0, hi: 10 }
+  const v = { ...h, edge: 'b', from: 'other', to: 'next', orient: 'v' as const }
+  assert.equal(crossing(h, v), 'crossing')
+  assert.equal(crossing(h, { ...v, from: h.from }), 'port-crossing')
+  assert.equal(crossing(h, { ...v, to: h.to }), 'port-crossing')
+  assert.equal(crossing(h, { ...v, fixed: h.lo }), 'crossing')
+  assert.equal(crossing(h, { ...v, fixed: h.lo, lo: h.fixed }), undefined)
+})
+
+test('condition results retain branch styling unless they award a Light Orb', () => {
+  const file = 'sections/public/apr-14.json'
+  const neutral = guide.sections.get(file.slice('sections/'.length, -5))!
+  const { values } = readLocale('zh', file)
+  const section = localizeSection(neutral, values, { choices: liveChoiceNodes(menuTable) })
+  const kinds = displayKinds(section)
+  for (const id of ['apr14_0060', 'apr14_0070']) assert.equal(kinds.get(id), 'condition_branch')
+  section.nodes.find((node) => node.id === 'apr14_0060')!.optionStyle = 'orb'
+  assert.equal(displayKinds(section).get('apr14_0060'), 'orb')
+})
+
+test('card measurement reserves wrapping space for title icons', () => {
+  const section: NeutralSection = guide.sections.get('tomoyo')!
+  const choices = liveChoiceNodes(menuTable)
+  const { values } = readLocale('zh', 'sections/tomoyo.json')
+  const localized = localizeSection(section, values, { choices, liveMenuIds: [...liveChoices] })
+  const { nodes } = localized
+  const kinds = displayKinds(localized)
+  for (const id of ['tomoyo_0760', 'tomoyo_0720']) {
+    const node = nodes.find((node) => node.id === id)!
+    assert.equal(kinds.get(id), 'event')
+    const content = cardSlots(localized, node, buildOptionAttribution(localized, eventMarks))
+    assert.equal(content.hasIcon, true)
+  }
+  const card = { title: '字'.repeat(13), badges: [], actions: [] }
+  assert.equal(measureCardHeight(card), 39)
+  assert.ok(measureCardHeight({ ...card, hasIcon: true }) > measureCardHeight(card))
+})
+
+test('orb spending is an automatic event and never an award or a player choice', () => {
+  const section: NeutralSection = guide.sections.get('nagisa')!
+  const { values } = readLocale('zh', 'sections/nagisa.json')
+  const { nodes } = localizeSection(section, values, { choices: liveChoiceNodes(menuTable) })
+  for (const id of ['nagisa_1330', 'nagisa_1360']) {
+    assert.equal(nodes.find((node) => node.id === id)?.optionStyle, 'event')
+  }
+})
+
+test('chapter reading keeps menus together, respects joins and includes every note once', () => {
+  for (const neutral of sections) {
+    const file = neutral.sectionId + '.json'
+    const { values } = readLocale('zh', 'sections/' + file)
+    const { section, reading, attribution } = presentChapter(localizeSection(neutral, values), eventMarks)
+    const { nodes } = computeLayout(section, { attribution })
+    const notes = section.nodes.filter(
+      (n) => nodes[n.id] && hasRemainingCommentBody(n, attribution.pathGroupsByParent.get(n.id) ?? []),
+    )
+    const ordered = reading.filter((n) => hasRemainingCommentBody(n, attribution.pathGroupsByParent.get(n.id) ?? []))
+    assert.deepEqual(ordered.map((n) => n.id).sort(), notes.map((n) => n.id).sort(), file)
+    const ids = reading.map((node) => node.id)
+    assert.deepEqual([...ids].sort(), Object.keys(nodes).sort(), file)
+    for (const { from, to } of section.edges.filter(isDrawnEdge)) {
+      if (nodes[from] && nodes[to]) assert.ok(ids.indexOf(from) < ids.indexOf(to), from + ' before ' + to)
+    }
+    for (const id of ids.filter((id) => liveChoices.has(id))) {
+      const options = section.edges
+        .filter((e) => e.from === id && isDrawnEdge(e))
+        .map((e) => e.to)
+        .filter((to) => nodes[to] && section.nodes.find((n) => n.id === to)?.kind === 'option')
+        .sort((a, b) => nodes[a].x - nodes[b].x)
+      const start = ids.indexOf(id) + 1
+      assert.deepEqual(ids.slice(start, start + options.length), options, id)
+    }
+  }
+})
+
+test('single-choice events move to children without leaving paths or empty notes', () => {
+  for (const [day, parent, child] of [
+    ['19', 'apr19_0120', 'apr19_0150'],
+    ['24', 'apr24_0780', 'apr24_0790'],
+  ]) {
+    const file = 'sections/public/apr-' + day + '.json'
+    const neutral = guide.sections.get(file.slice('sections/'.length, -5))!
+    const { values } = readLocale('zh', file)
+    const { reading, attribution } = presentChapter(localizeSection(neutral, values), eventMarks)
+    assert.equal(attribution.pathGroupsByParent.has(parent), false)
+    assert.ok(attribution.eventMarksByNode.get(child)?.length)
+    assert.equal(
+      attribution.attributedGroupsByNode.get(child)?.[0].eventNote,
+      values['node.' + parent + '.comment.optionNote.0'],
+    )
+    assert.equal(
+      hasRemainingCommentBody(
+        reading.find((n) => n.id === parent)!,
+        [],
+      ),
+      day === '24',
+    )
+  }
+})
+
+function chapterLayout(name: string) {
+  const file = 'sections/' + name + '.json'
+  const neutral: NeutralSection = guide.sections.get(file.slice('sections/'.length, -5))!
+  const { values } = readLocale('zh', file)
+  const { section, attribution } = presentChapter(localizeSection(neutral, values), eventMarks)
+  return computeLayout(section, { attribution })
+}
+
+test('reusing chart order preserves all card and edge coordinates across save marker and width changes', () => {
+  const { values } = readLocale('zh', 'sections/fuuko.json')
+  const { section, attribution } = presentChapter(localizeSection(guide.sections.get('fuuko')!, values), eventMarks)
+  const place = prepareLayout(section)
+  const initial = place({ attribution })
+  const menu = 'fuuko_1450'
+  const cardHeights = new Map(Object.values(initial.nodes).map((node) => [node.id, node.height]))
+  const original = cardHeights.get(menu)!
+  cardHeights.set(menu, original + 27)
+  for (const cardWidth of [undefined, MIN_CARD_W, undefined]) {
+    const options = { attribution, cardWidth, cardHeights }
+    const updated = place(options)
+    assert.deepEqual(updated, computeLayout(section, options))
+    const outgoing = updated.edges.find((edge) => edge.from === menu)!
+    assert.equal(outgoing.points[0].y, updated.nodes[menu].y + original + 27)
+  }
+  cardHeights.set(menu, original)
+  assert.deepEqual(place({ attribution, cardHeights }), initial)
+})
+
+test('compact card ports stay inside both endpoints even at wide joins', () => {
+  for (const section of sections) {
+    const { values } = readLocale('zh', 'sections/' + section.sectionId + '.json')
+    const localized = localizeSection(section, values)
+    const { nodes, edges } = computeLayout(localized, {
+      cardWidth: MIN_CARD_W,
+      attribution: buildOptionAttribution(localized, eventMarks),
+    })
+    for (const { id, from, to, points } of edges) {
+      const start = points[0].x - nodes[from].x
+      const end = points.at(-1)!.x - nodes[to].x
+      assert.ok(start >= 2 && start <= MIN_CARD_W - 2, id)
+      assert.ok(end >= 2 && end <= MIN_CARD_W - 2, id)
+    }
+  }
+})
+
+test('After Story merges stay between their parents when they fork again', () => {
+  const { nodes, edges } = chapterLayout('after-story')
+  for (const id of ['after_story_1330', 'after_story_1770', 'after_story_1831']) {
+    const parents = edges.filter((e) => e.to === id).map((e) => nodes[e.from].x)
+    assert.ok(nodes[id].x >= Math.min(...parents) && nodes[id].x <= Math.max(...parents), id)
+  }
+})
+
+test('Fuko singleton rows without bypasses share a vertical spine', () => {
+  const { nodes, edges, layers } = chapterLayout('fuuko')
+  const cuts = layers.filter(
+    ({ layer, ids }) =>
+      ids.length === 1 && !edges.some((e) => nodes[e.from].layer < layer && nodes[e.to].layer > layer),
+  )
+  assert.ok(cuts.length > 1)
+  assert.equal(new Set(cuts.map(({ ids }) => nodes[ids[0]].x)).size, 1)
+})
+
+test('layout contracts a hidden chain and preserves visible branches', () => {
+  const ids = ['start', 'hidden1', 'hidden2', 'left', 'right']
+  const section: Section = {
+    sectionId: 'test',
+    route: 'test',
+    title: '',
+    subtitle: '',
+    subgraphs: [],
+    nodes: ids.map((id) => ({
+      id,
+      kind: 'option',
+      text: id,
+      jumps: [],
+      routeBadges: [],
+      visibility: id.startsWith('hidden') ? 'hidden' : undefined,
+    })),
+    edges: [
+      ['start', 'hidden1'],
+      ['hidden1', 'hidden2'],
+      ['hidden2', 'left'],
+      ['hidden1', 'right'],
+      ['start', 'right'],
+    ].map(([from, to]) => ({
+      id: from + '--' + to,
+      from,
+      to,
+      source: 'direct',
+    })),
+  }
+  const layout = computeLayout(section, { attribution: buildOptionAttribution(section, []) })
+  assert.deepEqual(Object.keys(layout.nodes).sort(), ['left', 'right', 'start'])
+  assert.deepEqual(layout.edges.map((edge) => edge.id).sort(), ['start--left', 'start--right'])
+})
+
+test('Markdown pairs local answers with their fork in each language', async () => {
+  const server = await presentationServer()
+  onTestFinished(() => server.close())
+  const { chapterMarkdown } = await server.ssrLoadModule('/src/chapter-http.server.ts')
+  for (const [prefix, warning] of [
+    ['zh', '剧透警告'],
+    ['en', 'Spoiler warning'],
+    ['ja', 'ネタバレ注意'],
+  ] as const) {
+    for (const [id, question, answer] of [
+      ['fuuko_0230', 'fuuko_0180', 'fuuko_0220'],
+      ['fuuko_0850', 'fuuko_0820', 'fuuko_0830'],
+      ['misae_0060', 'misae_0020', 'misae_0030'],
+      ['yukine_0160', 'yukine_0130', 'yukine_0140'],
+    ]) {
+      const sectionId = id.split('_')[0]
+      const markdown = '/' + prefix + '/guide-markdown/' + sectionId
+      const response: Response = await chapterMarkdown(prefix, sectionId)
+      const output = await response.text()
+      assert.ok(output.startsWith('# ') && output.split('\n')[2].startsWith('> ' + warning))
+      const card = output.split('`' + id + '` · ')[1].split('\n## ')[0]
+      for (const key of [question, answer]) assert.ok(card.includes(markdown + '#' + key + ')'))
+      if (id === 'fuuko_0230') {
+        assert.deepEqual(card.match(/#fuuko_\d+\) → /g)?.sort(), ['#fuuko_0180) → ', '#fuuko_0190) → '])
+      }
+      assert.doesNotMatch(output, /\]\([^)]*\/guide\//)
+    }
+  }
+})
+
+test('chapter Markdown keeps variants nested and retries attached to their choice', () => {
+  const chapter: ChapterContent = {
+    lang: 'en',
+    title: 'Example [April 20]',
+    route: 'Common Route',
+    sectionId: 'example',
+    nodes: [
+      {
+        id: 'example_0010',
+        title: 'Decide',
+        kind: 'Choice',
+        isOption: false,
+        notes: [{ id: 'example', visibility: 'public', text: 'Returns only when the condition is met.' }],
+        groups: [
+          {
+            label: 'Game choices',
+            ordered: true,
+            items: [
+              {
+                parts: [
+                  { text: 'Take a chance' },
+                  { text: ' — Conditional retry', target: { sectionId: 'example', nodeId: 'example_0010' } },
+                ],
+              },
+              { parts: [{ text: 'Leave' }] },
+            ],
+          },
+          {
+            label: 'Other teammate variants',
+            items: [
+              {
+                parts: [{ text: 'Teammate A' }],
+                groups: [{ label: '', ordered: true, items: [{ parts: [{ text: 'Pass to A & B' }] }] }],
+              },
+            ],
+          },
+        ],
+      },
+    ],
+  }
+  const markdown = renderChapterMarkdown(chapter, [])
+  assert.equal(markdown, renderChapterMarkdown(structuredClone(chapter), []))
+  assert.ok(markdown.startsWith('# Example \\[April 20\\]\n'))
+  assert.ok(
+    markdown.includes(
+      '1. Take a chance[ — Conditional retry](https://clannad.moe/en/guide-markdown/example#example_0010)\n2. Leave\n',
+    ),
+  )
+  assert.ok(markdown.includes('- Teammate A\n  1. Pass to A &amp; B\n'))
+})
+
+test('brand dango mark and favicon stay lineless, flat, and geometrically synced', () => {
+  const favicon = fs.readFileSync('packages/web/public/favicon.svg', 'utf8')
+  const brand = fs.readFileSync('packages/web/src/brand.tsx', 'utf8')
+  const dangoBlock = brand.slice(brand.indexOf('export function DangoSvg'))
+  for (const [name, src] of [
+    ['favicon.svg', favicon],
+    ['DangoSvg', dangoBlock],
+  ]) {
+    assert.doesNotMatch(src, /\bstroke\b|stroke-/i, `${name} must stay lineless`)
+    assert.doesNotMatch(src, /Gradient|clipPath/i, `${name} must stay flat without gradients or clip paths`)
+  }
+  const paths = (src: string) => [...src.matchAll(/\bd="([^"]+)"/g)].map((match) => match[1])
+  const ellipses = (src: string) =>
+    [...src.matchAll(/<ellipse\s+cx="([^"]+)"\s+cy="([^"]+)"\s+rx="([^"]+)"\s+ry="([^"]+)"/g)].map((m) => m.slice(1, 5))
+  assert.deepEqual(paths(favicon), paths(dangoBlock))
+  assert.equal(paths(favicon).length, 4)
+  assert.deepEqual(ellipses(favicon), ellipses(dangoBlock))
+  assert.equal(ellipses(favicon).length, 2)
+  const sakura = brand.match(/sakura:\s*\{([^}]+)\}/)?.[1] ?? ''
+  const sakuraHexes = [...sakura.matchAll(/#[0-9a-f]{6}/gi)].map((m) => m[0].toLowerCase())
+  const faviconDangoHexes = [...favicon.slice(favicon.indexOf('<g ')).matchAll(/fill="(#[0-9a-f]{6})"/gi)].map((m) =>
+    m[1].toLowerCase(),
+  )
+  assert.equal(sakuraHexes.length, 4)
+  assert.deepEqual([...new Set(faviconDangoHexes)], sakuraHexes)
+})
