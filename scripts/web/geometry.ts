@@ -1,4 +1,4 @@
-import type { Pt, RoutedEdge, SlotBounds } from '../packages/web/src/layout.ts'
+import type { Pt, RoutedEdge, SlotBounds } from '../../packages/web/src/layout.ts'
 
 type Edge = Omit<RoutedEdge, 'kind'>
 type Box = Pt & { width: number; height: number }

@@ -12,7 +12,7 @@ import {
   makeRealLiveSystemSave,
   syntheticGlobal,
   syntheticSlot,
-} from '../scripts/save-fixture.ts'
+} from '../scripts/test/save-fixture.ts'
 
 declare global {
   interface Window {

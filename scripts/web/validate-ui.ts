@@ -1,5 +1,5 @@
 import type { NeutralComment } from '@clannad/core/types'
-import type { Check } from './validate-fields.ts'
+import type { Check } from '../planner/validate-fields.ts'
 import { readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import ts from 'typescript'

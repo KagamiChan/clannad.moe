@@ -1,19 +1,19 @@
 #!/usr/bin/env node
 // Canonical V2 data validator.
 //
-//   node scripts/validate.ts
+//   node scripts/web/validate.ts
 //
 // Exits non-zero with a complete list of failures. Does not touch data.
-import { generatePlanner } from './generate-planner.ts'
+import { generatePlanner } from '../planner/generate-planner.ts'
 import { checkSkipCauses } from './validate-skip-causes.ts'
 import { boundMenus, choiceParents } from '@clannad/core/menu-table'
 import fs from 'node:fs'
 import path from 'node:path'
 import { createHash } from 'node:crypto'
-import { CANONICAL, languages as LANGS, loadGuide } from './guide-loader.ts'
+import { CANONICAL, languages as LANGS, loadGuide } from '../planner/guide-loader.ts'
 import type { Manifest, NeutralComment, NeutralNode } from '@clannad/core/types'
 import { validateUi, matchesMenuTitle, checkCommentTemplates } from './validate-ui.ts'
-import { validCommentTarget, checkConditionFormula, checkMenuBranch, checkRouteRequiredFields, checkSectionRouteBadges } from './validate-fields.ts'
+import { validCommentTarget, checkConditionFormula, checkMenuBranch, checkRouteRequiredFields, checkSectionRouteBadges } from '../planner/validate-fields.ts'
 
 interface MenuChoice {
   nodeId?: string | null

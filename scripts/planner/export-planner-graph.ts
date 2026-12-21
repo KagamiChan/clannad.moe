@@ -6,7 +6,7 @@ import { generatePlanner } from './generate-planner.ts'
 import { loadGuide } from './guide-loader.ts'
 
 const output = process.argv[2]
-if (!output) throw Error('Usage: node scripts/export-planner-graph.ts OUTPUT')
+if (!output) throw Error('Usage: node scripts/planner/export-planner-graph.ts OUTPUT')
 const guide = loadGuide()
 const graph = generatePlanner(guide)
 const menus = guide.menuTable.bindings.filter(m => m.role === 'live-choice')

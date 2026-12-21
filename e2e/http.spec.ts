@@ -1,7 +1,7 @@
 import { test, expect, type APIRequestContext } from '@playwright/test'
 import { readFileSync } from 'node:fs'
 import { boundMenus } from '@clannad/core/menu-table'
-import { loadGuide } from '../scripts/guide-loader.ts'
+import { loadGuide } from '../scripts/planner/guide-loader.ts'
 import { crc32, inflateSync } from 'node:zlib'
 
 const { sections, menuTable } = loadGuide()

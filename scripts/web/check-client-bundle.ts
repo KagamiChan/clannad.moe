@@ -1,9 +1,9 @@
 import { readdirSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import ts from 'typescript'
-import { checkHistoryExports } from '../packages/web/vite-client-plugin.ts'
+import { checkHistoryExports } from '../../packages/web/vite-client-plugin.ts'
 
-const web = new URL('../packages/web/', import.meta.url)
+const web = new URL('../../packages/web/', import.meta.url)
 const assets = new URL('dist/client/assets/', web)
 const chunks = readdirSync(assets, { recursive: true, encoding: 'utf8' }).filter(file => file.endsWith('.js'))
 if (!chunks.length) throw Error('Expected built client JavaScript chunks')
@@ -14,7 +14,7 @@ if (config.error) throw Error(ts.flattenDiagnosticMessageText(config.error.messa
 const { fileNames, options } = ts.parseJsonConfigFileContent(config.config, ts.sys, fileURLToPath(web))
 const program = ts.createProgram(fileNames, options)
 for (const name of ['history-diagram', 'generate-planner', 'guide-loader']) {
-  if (program.getSourceFile(fileURLToPath(new URL('./' + name + '.ts', import.meta.url))))
+  if (program.getSourceFile(fileURLToPath(new URL('../planner/' + name + '.ts', import.meta.url))))
     throw Error('Build-only dependency in web source graph: ' + name)
 }
 const checker = program.getTypeChecker()

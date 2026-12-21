@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Compare guidebook prompts, choice labels and quoted choices with the Steam build.
 //
-//   node scripts/verify-steam-choice-text.ts <local Steam audit directory>
+//   node scripts/web/verify-steam-choice-text.ts <local Steam audit directory>
 //
 // The directory must contain the extracted English scripts (`english/`),
 // Siglus sources (`siglus/output_*/`) and message tables (`tables/`) for build 6751983.
@@ -10,7 +10,7 @@
 // index entry, search entry or linked quotation differs from the game text,
 // or when a source comparison is missing.
 import { boundMenus } from '@clannad/core/menu-table'
-import { loadGuide } from './guide-loader.ts'
+import { loadGuide } from '../planner/guide-loader.ts'
 import { generateSearchIndexes } from './generate-search.ts'
 import fs from 'node:fs'
 import path from 'node:path'
@@ -68,7 +68,7 @@ interface NodeIndexEntry {
 
 const [depot] = process.argv.slice(2)
 if (!depot) {
-  console.error('Usage: node scripts/verify-steam-choice-text.ts <local Steam audit directory>')
+  console.error('Usage: node scripts/web/verify-steam-choice-text.ts <local Steam audit directory>')
   process.exit(2)
 }
 

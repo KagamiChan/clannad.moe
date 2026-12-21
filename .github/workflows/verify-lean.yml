@@ -7,52 +7,11 @@ on:
       - formal/**
       - tools/*.py
       - packages/core/**
-      - scripts/export-planner-graph.ts
-      - scripts/planner-negative.ts
-      - scripts/generate-planner.ts
-      - scripts/guide-loader.ts
-      - scripts/history-diagram.ts
-      - scripts/validate-fields.ts
-      - scripts/catalog-schema.ts
-      - data/ending-meta.json
-      - data/manifest.json
-      - data/manual.json
-      - data/menus.json
-      - data/planner-preferences.json
-      - data/save-bindings.json
-      - data/search-aliases.json
-      - data/skip-causes.json
-      - data/steam-achievements.json
+      - scripts/planner/**
+      - data/*.json
       - data/sections/**/*.json
-      - data/locales/*/catalog.json
-      - data/locales/*/core.json
-      - data/locales/*/manual.json
-      - data/locales/*/menus.json
-      - data/locales/*/sections/**/*.json
-      - data/steam/AIR/anchors.json
-      - data/steam/AIR/conditions.json
-      - data/steam/AIR/diagram.json
-      - data/steam/AIR/event-goals.json
-      - data/steam/AIR/events.json
-      - data/steam/AIR/goals.json
-      - data/steam/AIR/graph.json
-      - data/steam/AIR/notes.json
-      - data/steam/AIR/opportunities.json
-      - data/steam/AIR/references.json
-      - data/steam/AIR/source-audit.json
-      - data/steam/AIR/verification.json
-      - data/steam/Kanon/anchors.json
-      - data/steam/Kanon/conditions.json
-      - data/steam/Kanon/diagram.json
-      - data/steam/Kanon/event-goals.json
-      - data/steam/Kanon/events.json
-      - data/steam/Kanon/goals.json
-      - data/steam/Kanon/graph.json
-      - data/steam/Kanon/notes.json
-      - data/steam/Kanon/opportunities.json
-      - data/steam/Kanon/references.json
-      - data/steam/Kanon/source-audit.json
-      - data/steam/Kanon/verification.json
+      - data/locales/**/*.json
+      - data/steam/*/*.json
       - .github/workflows/verify-lean.yml
   pull_request:
     paths: *verification-inputs
@@ -82,7 +41,7 @@ jobs:
         working-directory: .
         run: |
           pnpm install --frozen-lockfile
-          node scripts/export-planner-graph.ts formal/planner-graph.json
+          node scripts/planner/export-planner-graph.ts formal/planner-graph.json
       - uses: leanprover/lean-action@v1
         with:
           lake-package-directory: formal

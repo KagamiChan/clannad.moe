@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs'
 import { LANGS, LANG_KEY } from '@clannad/core/language'
 import subsetFont from 'subset-font'
 import type { Plugin } from 'vite'
-import { loadGuide } from '../../scripts/guide-loader.ts'
+import { loadGuide } from '../../scripts/planner/guide-loader.ts'
 import { site } from './src/editorial.ts'
 
 const moduleId = 'virtual:social-cards'

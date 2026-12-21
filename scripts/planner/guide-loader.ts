@@ -24,7 +24,7 @@ export const CANONICAL = {
 }
 
 export const languages = ['zh', 'en', 'ja'] as const
-const root = new URL('../data/', import.meta.url)
+const root = new URL('../../data/', import.meta.url)
 export function readGuideJson(file: string, directory = root): unknown {
   return JSON.parse(readFileSync(new URL(file, directory), 'utf8'))
 }

@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Automatic layout regression checks over the canonical guide sections.
 //
-//   node scripts/check-geometry.ts
+//   node scripts/web/check-geometry.ts
 //
 // Verifies, for every section and every supported language:
 //   - every canonical card and flow edge is placed with finite coordinates
@@ -14,16 +14,16 @@
 // Exits non-zero with a bounded list of failures.
 import { buildOptionAttribution } from '@clannad/core/option-events'
 import { auditGeometry } from './geometry.ts'
-import { generatePlanner } from './generate-planner.ts'
-import { cardSlots } from '../packages/web/src/card-slots.ts'
+import { generatePlanner } from '../planner/generate-planner.ts'
+import { cardSlots } from '../../packages/web/src/card-slots.ts'
 import { boundMenus, isDrawnEdge } from '@clannad/core/menu-table'
 import fs from 'node:fs'
 import path from 'node:path'
-import { computeLayout, contractHiddenNodes, measureCardHeight } from '../packages/web/src/layout.ts'
-import type { CardContent, LayoutResult, PlacedNode, SlotBounds } from '../packages/web/src/layout.ts'
+import { computeLayout, contractHiddenNodes, measureCardHeight } from '../../packages/web/src/layout.ts'
+import type { CardContent, LayoutResult, PlacedNode, SlotBounds } from '../../packages/web/src/layout.ts'
 import type { GraphNode, Section } from '@clannad/core/types'
-import { loadGuide } from './guide-loader.ts'
-import { liveChoiceNodes, localizeSection, routeTextResolver } from '../packages/web/src/localize-guide.ts'
+import { loadGuide } from '../planner/guide-loader.ts'
+import { liveChoiceNodes, localizeSection, routeTextResolver } from '../../packages/web/src/localize-guide.ts'
 
 const ROOT = process.cwd()
 const LANGS = ['zh', 'en', 'ja']

@@ -1,32 +1,32 @@
 import ts from 'typescript'
 import { pathToFileURL } from 'node:url'
-import { createPlannerCache, generateGuide, watchGuide } from './generate-guide.ts'
+import { createPlannerCache, generateGuide, watchGuide } from '../web/generate-guide.ts'
 import { createPathPlanner } from '@clannad/core/path-planner'
-import { activeSavePoints } from '../packages/web/src/save-points.ts'
+import { activeSavePoints } from '../../packages/web/src/save-points.ts'
 import { join, matchesGlob, posix, relative, resolve } from 'node:path'
 import { tmpdir } from 'node:os'
-import { validateUi, matchesMenuTitle, checkCommentTemplates } from './validate-ui.ts'
-import { registerCatalog } from '../packages/web/src/catalog.ts'
-import { loadGuide, readGuideJson } from './guide-loader.ts'
-import { steamCatalogSchema } from './validate-fields.ts'
-import { STEAM_ACHIEVEMENTS, achievementKey, achievementTargetKey, isAchievementUnlocked, orbKeys, presentAchievement, unlockedAchievementCount } from '../packages/web/src/steam-achievements.ts'
-import { generateGraph, generatePlanner } from './generate-planner.ts'
-import { checkSkipCauses } from './validate-skip-causes.ts'
-import { detailStoryExamples, cardStoryExamples } from '../packages/web/src/stories/node-examples.ts'
+import { validateUi, matchesMenuTitle, checkCommentTemplates } from '../web/validate-ui.ts'
+import { registerCatalog } from '../../packages/web/src/catalog.ts'
+import { loadGuide, readGuideJson } from '../planner/guide-loader.ts'
+import { steamCatalogSchema } from '../planner/validate-fields.ts'
+import { STEAM_ACHIEVEMENTS, achievementKey, achievementTargetKey, isAchievementUnlocked, orbKeys, presentAchievement, unlockedAchievementCount } from '../../packages/web/src/steam-achievements.ts'
+import { generateGraph, generatePlanner } from '../planner/generate-planner.ts'
+import { checkSkipCauses } from '../web/validate-skip-causes.ts'
+import { detailStoryExamples, cardStoryExamples } from '../../packages/web/src/stories/node-examples.ts'
 import { classifyDetailNode } from '@clannad/core/node-schema'
-import { cardKinds, showChoiceDestination, visualKind } from '../packages/web/src/node-schema.ts'
+import { cardKinds, showChoiceDestination, visualKind } from '../../packages/web/src/node-schema.ts'
 import { formulaBranches, formatConditionFormula } from '@clannad/core/condition-formula'
-import { auditGeometry, crossing } from './geometry.ts'
+import { auditGeometry, crossing } from '../web/geometry.ts'
 import { buildOptionAttribution, hasRemainingCommentBody } from '@clannad/core/option-events'
-import { buildClientFixture, presentationServer, renderSurface } from '../packages/web/presentation-test.ts'
-import { displayKinds, presentChapter, nodeFacts, sourceKind } from '../packages/web/src/presentation.ts'
-import { markdownLink, renderChapterMarkdown } from '../packages/web/src/chapter-markdown.ts'
-import { getEndingMeta, maskedBadgeLabel, isSpoilerMaskedTitle, maskNodeTitle } from '../packages/web/src/ending-meta.ts'
+import { buildClientFixture, presentationServer, renderSurface } from '../../packages/web/presentation-test.ts'
+import { displayKinds, presentChapter, nodeFacts, sourceKind } from '../../packages/web/src/presentation.ts'
+import { markdownLink, renderChapterMarkdown } from '../../packages/web/src/chapter-markdown.ts'
+import { getEndingMeta, maskedBadgeLabel, isSpoilerMaskedTitle, maskNodeTitle } from '../../packages/web/src/ending-meta.ts'
 import { languageFromPrefix } from '@clannad/core/language'
-import type { ChapterContent } from '../packages/web/src/chapter-types.ts'
-import { cardSlots } from '../packages/web/src/card-slots.ts'
-import { computeLayout, prepareLayout, measureCardHeight, MIN_CARD_W } from '../packages/web/src/layout.ts'
-import { routeTextResolver, localizeComment, deduplicateVisibleMenus, liveChoiceNodes, localizeMenus, localizeSection, menuHasVisibleDetails, menusForNode, type SteamMenu } from '../packages/web/src/localize-guide.ts'
+import type { ChapterContent } from '../../packages/web/src/chapter-types.ts'
+import { cardSlots } from '../../packages/web/src/card-slots.ts'
+import { computeLayout, prepareLayout, measureCardHeight, MIN_CARD_W } from '../../packages/web/src/layout.ts'
+import { routeTextResolver, localizeComment, deduplicateVisibleMenus, liveChoiceNodes, localizeMenus, localizeSection, menuHasVisibleDetails, menusForNode, type SteamMenu } from '../../packages/web/src/localize-guide.ts'
 import { countSchoolClears, visitedCount } from '@clannad/core/progress'
 import { boundMenus, choiceParents, isDrawnEdge, uncardedExit, type MenuTable } from '@clannad/core/menu-table'
 import type { ConditionFormula, NeutralComment, NeutralNode, NeutralSection, Section } from '@clannad/core/types'
@@ -38,10 +38,10 @@ import {
   resolveCommentTitle,
   resolveNodeLabel,
 } from '@clannad/core/choice-ref'
-import { parseSelectTemplate, qualifyCommentLinks, selectSegmentText } from '../packages/web/src/comment-template.ts'
-import { createSearcher, resultContext, visibleResults } from '../packages/web/src/search-match.ts'
-import { searchLocales, type SearchDoc, type SearchIndex } from '../packages/web/src/search-types.ts'
-import { generateSearchIndexes, serializeSearchIndex } from './generate-search.ts'
+import { parseSelectTemplate, qualifyCommentLinks, selectSegmentText } from '../../packages/web/src/comment-template.ts'
+import { createSearcher, resultContext, visibleResults } from '../../packages/web/src/search-match.ts'
+import { searchLocales, type SearchDoc, type SearchIndex } from '../../packages/web/src/search-types.ts'
+import { generateSearchIndexes, serializeSearchIndex } from '../web/generate-search.ts'
 import {
   validCommentTarget, checkConditionFormula,
   schemas, checkNodeSchema,
@@ -50,7 +50,7 @@ import {
   checkSectionRouteBadges,
   type Check,
   type RouteFields,
-} from './validate-fields.ts'
+} from '../planner/validate-fields.ts'
 
 test('minified client builds reject the history diagram by module identity and allow unrelated strings', async () => {
   await buildClientFixture(`
@@ -58,9 +58,9 @@ test('minified client builds reject the history diagram by module identity and a
     console.log(historyMasks, 'unset', 'historyDiagram')
   `)
   await assert.rejects(buildClientFixture(`
-    import { historyDiagram as diagram } from '../../../scripts/history-diagram.ts'
+    import { historyDiagram as diagram } from '../../../scripts/planner/history-diagram.ts'
     console.log(diagram)
-  `), /Build-only module in client chunk .*scripts\/history-diagram\.ts/)
+  `), /Build-only module in client chunk .*scripts\/planner\/history-diagram\.ts/)
 })
 
 test('shared physical menu outcomes do not replace occurrence-specific navigation', () => {
@@ -238,7 +238,7 @@ function imports(file: string, source = fs.readFileSync(file, 'utf8')) {
 
 test('web, core and scripts only import guide data at input boundaries', () => {
   const boundaries = new Set([
-    'packages/core/src/manifest-data.ts', 'packages/core/src/save.ts', 'scripts/guide-loader.ts',
+    'packages/core/src/manifest-data.ts', 'packages/core/src/save.ts', 'scripts/planner/guide-loader.ts',
     'packages/web/src/ending-meta.ts', 'packages/web/src/steam-achievements.ts',
     'packages/web/src/data.ts', 'packages/web/src/i18n.ts',
   ])
@@ -257,8 +257,8 @@ test('web, core and scripts only import guide data at input boundaries', () => {
   for (const file of [...sourceFiles('packages/web/src'), ...sourceFiles('packages/core/src'), ...sourceFiles('scripts')]) {
     if (!file.endsWith('.test.ts')) check(file)
   }
-  assert.throws(() => check('scripts/build.ts', "import('../data/menus.json')"), /Raw guide import/)
-  assert.throws(() => check('scripts/build.ts', "export * from '../packages/web/src/manifest'"), /Browser boundary/)
+  assert.throws(() => check('scripts/web/build.ts', "import('../../data/menus.json')"), /Raw guide import/)
+  assert.throws(() => check('scripts/web/build.ts', "export * from '../../packages/web/src/manifest'"), /Browser boundary/)
   assert.throws(() => check('packages/core/src/option-events.ts', "import manifest from '../../../data/manifest.json'"), /Raw guide import/)
   assert.throws(() => check('packages/core/src/example.ts', "const id = 'apr15_0020'"), /Hardcoded guide node/)
 })
@@ -296,31 +296,36 @@ test('Lean scripts and core stay independent of web and covered by Lean verifica
   for (const file of fs.globSync('formal/**/*.lean')) {
     for (const script of fs.readFileSync(file, 'utf8').match(scripts) ?? []) closure.add(script)
   }
-  assert.ok(closure.has('scripts/export-planner-graph.ts'))
-  assert.ok(closure.has('scripts/planner-negative.ts'))
+  assert.ok(closure.has('scripts/planner/export-planner-graph.ts'))
+  assert.ok(closure.has('scripts/planner/planner-negative.ts'))
+  const dataInputs = new Set([...guideInputs, ...fs.globSync('data/steam/*/*.json').map(localeKey)])
   for (const file of closure) {
-    assert.doesNotMatch(file, /^(packages\/)?web\//)
+    if (dataInputs.has(file)) continue
+    assert.match(file, /^(scripts\/planner|packages\/core)\//, 'Unexpected Lean dependency: ' + file)
     if (file.endsWith('.json')) continue
     for (const target of core.get(file) ?? dependencies(file)) closure.add(target)
+  }
+  for (const name of fs.readdirSync('scripts/planner', { recursive: true, encoding: 'utf8' })) {
+    const file = 'scripts/planner/' + localeKey(name)
+    if (fs.statSync(file).isFile()) assert.ok(closure.has(file), 'Unused planner file: ' + file)
   }
 
   const paths = block[1].trimEnd().split('\n').map(line => line.trim().slice(2))
   const covered = (file: string, patterns: string[]) => patterns.some(pattern => matchesGlob(file, pattern))
   function checkCoverage(patterns: string[]) {
-    for (const file of [...closure, ...guideInputs]) assert.ok(covered(file, patterns), 'Missing Lean input: ' + file)
+    for (const file of [...closure, ...dataInputs]) assert.ok(covered(file, patterns), 'Missing Lean input: ' + file)
     for (const path of patterns) {
-      if (path.startsWith('scripts/')) assert.ok(closure.has(path) && fs.existsSync(path), 'Unexpected script: ' + path)
+      if (path.startsWith('scripts/')) assert.equal(path, 'scripts/planner/**')
       assert.doesNotMatch(path, /^(packages\/)?web\//)
     }
   }
   checkCoverage(paths)
-  for (const required of ['scripts/guide-loader.ts', 'scripts/planner-negative.ts']) {
-    assert.throws(() => checkCoverage(paths.filter(path => path !== required)), { message: 'Missing Lean input: ' + required })
-  }
+  assert.throws(() => checkCoverage(paths.filter(path => path !== 'scripts/planner/**')),
+    /Missing Lean input: scripts\/planner\//)
   for (const file of [
     'packages/web/src/layout.ts', 'packages/web/src/SiteShell.tsx', 'packages/web/src/worker.ts',
-    'packages/web/src/agent-http.ts', 'packages/web/vite.config.ts', 'scripts/regressions.test.ts',
-    'scripts/check-geometry.ts', 'eslint.config.mjs', 'package.json', 'pnpm-lock.yaml', 'pnpm-workspace.yaml',
+    'packages/web/src/agent-http.ts', 'packages/web/vite.config.ts', 'scripts/test/regressions.test.ts',
+    'scripts/web/generate-guide.ts', 'scripts/web/check-geometry.ts', 'eslint.config.mjs', 'package.json', 'pnpm-lock.yaml', 'pnpm-workspace.yaml',
     'data/provenance/example.json', 'data/steam/README.md',
   ]) assert.ok(!covered(file, paths), 'Unrelated Lean input: ' + file)
 })
@@ -1645,7 +1650,7 @@ function checkGlossary(lang: keyof typeof forbiddenCopy, text: string, source: s
 }
 
 test('guide copy follows the trilingual glossary, including condition and masked titles', () => {
-  const content = new URL('../packages/web/src/content/', import.meta.url)
+  const content = new URL('../../packages/web/src/content/', import.meta.url)
   for (const lang of searchLocales) {
     const locale = languageFromPrefix(lang)!
     const checkValues = (file: string, values: Record<string, string>, conditions = new Set<string>()) => {
@@ -1653,12 +1658,12 @@ test('guide copy follows the trilingual glossary, including condition and masked
         checkGlossary(lang, typeof text === 'string' ? text : JSON.stringify(text), file + ' ' + key, conditions.has(key))
       }
     }
-    const messages = new URL(`../packages/web/messages/${locale}.json`, import.meta.url)
+    const messages = new URL(`../../packages/web/messages/${locale}.json`, import.meta.url)
     checkValues(messages.pathname, JSON.parse(fs.readFileSync(messages, 'utf8')))
     for (const file of fs.readdirSync(content)) {
       if (file.endsWith(`.${locale}.mdx`)) checkGlossary(lang, fs.readFileSync(new URL(file, content), 'utf8'), file)
     }
-    const root = new URL(`../data/locales/${lang}/`, import.meta.url)
+    const root = new URL(`../../data/locales/${lang}/`, import.meta.url)
     for (const path of fs.readdirSync(root, { recursive: true, encoding: 'utf8' })) {
       const file = localeKey(path)
       if (!file.endsWith('.json') || file === 'menus.json') continue
@@ -2085,7 +2090,7 @@ test('the complete drawer catalog follows the six semantic contracts', () => {
   assert.ok(surfaces >= 20)
   console.log(`Storybook covers ${drawers} drawer capabilities and ${surfaces} card kinds and slots`)
   for (const file of ['node-detail-panel.tsx', 'node-schema.ts', 'game-menu.tsx', 'flowchart-node-card.tsx']) {
-    const source = fs.readFileSync(new URL('../packages/web/src/' + file, import.meta.url), 'utf8')
+    const source = fs.readFileSync(new URL('../../packages/web/src/' + file, import.meta.url), 'utf8')
     assert.doesNotMatch(source, /\b[a-z][a-z0-9_]*_\d{4}\b/i)
   }
   assert.ok(showChoiceDestination('current', 'a', 'b'))
@@ -2124,7 +2129,7 @@ test('strict Zod contracts reject unknown, missing, malformed and misplaced fiel
 
 test('flowchart cards never accept or measure prose notes', () => {
   for (const path of ['packages/web/src/flowchart-node-card.tsx', 'packages/web/src/chart.tsx', 'packages/web/src/layout.ts',
-    'scripts/check-geometry.ts', 'packages/web/src/card-slots.ts', 'packages/web/src/stories/flowchart-node-card.stories.tsx']) {
+    'scripts/web/check-geometry.ts', 'packages/web/src/card-slots.ts', 'packages/web/src/stories/flowchart-node-card.stories.tsx']) {
     assert.doesNotMatch(fs.readFileSync(path, 'utf8'), /asideNotes|asideNoteIds|\basides\b|comment\??\.(summary|caution|eventNote)/)
   }
 })

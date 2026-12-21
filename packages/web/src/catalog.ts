@@ -1,4 +1,4 @@
-import type { Catalog } from '../../../scripts/catalog-schema.ts'
+import type { Catalog } from '../../../scripts/planner/catalog-schema.ts'
 import type { Lang } from '@clannad/core/language'
 
 const catalogs = new Map<Lang, Catalog>()

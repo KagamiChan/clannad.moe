@@ -3,8 +3,8 @@ import { skipBadgeKind, skipPaths, type SkipPaths, type SkipPath } from '@clanna
 import { guard } from '@clannad/core/planner-transition'
 import type { NeutralNode, NeutralSection } from '@clannad/core/types'
 import type { PlannerGraph } from '@clannad/core/planner-types'
-import type { Check } from './validate-fields.ts'
-import { historySets } from './generate-planner.ts'
+import type { Check } from '../planner/validate-fields.ts'
+import { historySets } from '../planner/generate-planner.ts'
 
 export function checkSkipCauses(data: SkipCauses, sections: Iterable<NeutralSection>, planner: PlannerGraph, check: Check, rendered?: Record<string, SkipPaths>) {
   const nodes = new Map(planner.nodes.map(n => [n.id, n]))

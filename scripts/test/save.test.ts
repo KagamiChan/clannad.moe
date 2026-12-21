@@ -19,7 +19,7 @@ import {
   summarizeSaveSync,
   toggleProgressMark,
 } from '@clannad/core/save'
-import { loadGuide } from './guide-loader.ts'
+import { loadGuide } from '../planner/guide-loader.ts'
 import {
   makeRealLiveGlobalSave,
   makeRealLiveSlotSave,
