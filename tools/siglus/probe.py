@@ -476,7 +476,7 @@ class Driver:
         self.history_size = getattr(args, "history", None)
         self.english_dir = getattr(args, "english_dir", None)
         if self.english_dir:
-            sites = HERE.parents[1] / "scripts/steam-audit/english-choice-sites.json"
+            sites = HERE.parents[1] / "scripts/web/steam-audit/english-choice-sites.json"
             self.sites = json.loads(sites.read_bytes())
         if self.lang != "zh":
             self.catalog = json.loads(subprocess.check_output(["node", HERE / "guide.ts", "--lang", self.lang, "--catalog"]))

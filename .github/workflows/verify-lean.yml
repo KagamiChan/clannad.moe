@@ -6,14 +6,12 @@ on:
     paths: &verification-inputs
       - formal/**
       - tools/*.py
-      - data/**
-      - scripts/**/*.ts
-      - web/src/**/*.ts
-      - web/vite-*.ts
-      - package.json
-      - web/package.json
-      - pnpm-lock.yaml
-      - pnpm-workspace.yaml
+      - packages/core/**
+      - scripts/planner/**
+      - data/*.json
+      - data/sections/**/*.json
+      - data/locales/**/*.json
+      - data/steam/*/*.json
       - .github/workflows/verify-lean.yml
   pull_request:
     paths: *verification-inputs
@@ -43,7 +41,7 @@ jobs:
         working-directory: .
         run: |
           pnpm install --frozen-lockfile
-          node scripts/export-planner-graph.ts formal/planner-graph.json
+          node scripts/planner/export-planner-graph.ts formal/planner-graph.json
       - uses: leanprover/lean-action@v1
         with:
           lake-package-directory: formal

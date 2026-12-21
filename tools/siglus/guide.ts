@@ -2,11 +2,11 @@
 // guide identifiers leave this module. No predicted states, conditions,
 // jump destinations or endings are passed into the engine.
 import { writeFileSync } from 'node:fs'
-import { loadGuide } from '../../scripts/guide-loader.ts'
-import { generatePlanner } from '../../scripts/generate-planner.ts'
-import type { HistoryGate } from '../../web/src/planner-types.ts'
-import { createPathPlanner } from '../../web/src/path-planner.ts'
-import { localizeMenus } from '../../web/src/localize-guide.ts'
+import { loadGuide } from '../../scripts/planner/guide-loader.ts'
+import { generatePlanner } from '../../scripts/planner/generate-planner.ts'
+import type { HistoryGate } from '@clannad/core/planner-types'
+import { createPathPlanner } from '@clannad/core/path-planner'
+import { localizeMenus } from '../../packages/web/src/localize-guide.ts'
 
 const guide = loadGuide()
 const args = process.argv.slice(2)

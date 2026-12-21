@@ -1,6 +1,6 @@
 # Read-only provenance
 
-Documentation only. **Never imported by `web/` or `data/manifest.json`.**
+Documentation only. **Never imported by `packages/web/`, `packages/core/`, or `data/manifest.json`.**
 
 - `manuscript-audit.json` — 2008 manuscript edge audit, adjudicated edges, errata,
   script corrections, node overrides, shared comments, ports and jump audit from

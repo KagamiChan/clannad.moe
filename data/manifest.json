@@ -194,7 +194,7 @@
     }
   ],
   "assets": {
-    "root": "web/src/assets/guidebook/Ori",
+    "root": "packages/web/src/assets/guidebook/Ori",
     "eventIconPattern": "Comment/Comment_Mark_{mark}[{state}].png",
     "routeIconPattern": "Title/Title_Mark_{name}.png",
     "eventMarks": [

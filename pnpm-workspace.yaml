@@ -1,5 +1,5 @@
 packages:
-  - web
+  - packages/*
 
 allowBuilds:
   '@ibm/plex-sans': false

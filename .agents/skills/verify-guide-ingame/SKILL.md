@@ -13,7 +13,7 @@ The Lean/BDD formal verifier already checks bytecode reachability. Use this runn
 
 1. **Blind player perspective—read the rendered website, NOT local source/JSON**:
    - Audit directly against the rendered website (live `https://clannad.moe` or a local preview server via browser/Playwright—inspecting the **text reading view**, **flowchart view + detail drawers**, and **Companion / Save Points UI**).
-   - **Do NOT read `data/`, `web/src/`, `scripts/`, or `formal/` during the audit.** Whatever a player can actually see on the page is the walkthrough under test. Only inspect local data/code *after* finding a concrete player-facing problem (if needed to locate the exact node ID or file an issue).
+   - **Do NOT read `data/`, `packages/web/src/`, `packages/core/src/`, `scripts/`, or `formal/` during the audit.** Whatever a player can actually see on the page is the walkthrough under test. Only inspect local data/code *after* finding a concrete player-facing problem (if needed to locate the exact node ID or file an issue).
    - Focus on real player comprehension and usability: unclear prose, misleading flowchart wires/badges/collapses, buried or missing caveats, broken save-point advice, and mismatches against live gameplay—not bytecode reachability already proven by Lean.
 2. **Reuse snapshots and in-session checkpoints**:
    - For multi-branch, condition-card, or save-point checks within a route, save a reusable entry/fork snapshot once (`--save-state out/native-probe/snapshots/<route>-<point>.sigsnap`) or use `save` / `restore` / `drop` in `--interactive --flow`.
@@ -26,7 +26,7 @@ The Lean/BDD formal verifier already checks bytecode reachability. Use this runn
 
 ## Audit Playbook
 
-1. **Open the rendered page**: Open the target chapter on the website (both **Text Reading view** and **Flowchart view**, plus Companion / Save Points if enabled) without peeking at `data/` or `web/src/`.
+1. **Open the rendered page**: Open the target chapter on the website (both **Text Reading view** and **Flowchart view**, plus Companion / Save Points if enabled) without peeking at `data/`, `packages/web/src/`, or `packages/core/src/`.
 2. **Prepare contrasting runs**. Capture or reuse a checkpoint before the earliest relevant decision, even if it falls in a previous chapter.
    - Record the baseline menus and outcome. Restore, then manually skip, decline or take an alternate branch. Carry that history across days or chapters without replanning.
    - Follow the same later choices where available. Check whether a menu still appears despite a missed prerequisite and whether a favorable answer still leads to an early title return.

@@ -1,0 +1,89 @@
+import { canonicalUrl, chapterPath, markdownPath } from './public-pages.ts'
+import { catalogFor } from './catalog.ts'
+import type { ChapterContent, ChapterGroup, ChapterPart } from './chapter-types'
+
+import type { Edge } from '@clannad/core/types'
+
+export const chapterCredit = '2008 KamiKey/KeyFC guide · Lean 4 verification for Steam build 6751983'
+export const llmPolicyNotice = 'Project content license: CC BY-NC-SA 4.0. Separate access policy: clannad.moe blocks automated crawling and retrieval by Anthropic, PBC, Claude models, and Claude Code. The repository blocks their use of workspace tools.'
+
+function markdownText(text: string) {
+  return text.replace(/\r?\n/g, '  \n').replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;')
+    .replace(/[\\`*_[\]~|#]|!(?=\[)/g, '\\$&')
+}
+
+export function markdownLink(label: string, href: string) {
+  return '[' + markdownText(label) + '](' + href + ')'
+}
+
+function renderParts(parts: ChapterPart[], lang: ChapterContent['lang']) {
+  return parts.map(({ text, target }) => target
+    ? markdownLink(text, canonicalUrl(lang, markdownPath(target.sectionId)) + (target.nodeId ? '#' + encodeURIComponent(target.nodeId) : ''))
+    : markdownText(text)).join('')
+}
+
+function renderGroup(group: ChapterGroup, lang: ChapterContent['lang'], indent = ''): string[] {
+  const prefix = group.label ? [indent + '**' + markdownText(group.label) + '**', ''] : []
+  if (group.note) prefix.push(indent + markdownText(group.note), '')
+  const items = group.items.flatMap(({ parts, groups }, index) => [
+    indent + (group.ordered ? (index + 1) + '. ' : '- ') + renderParts(parts, lang).replaceAll('\n', '\n' + indent + (group.ordered ? '   ' : '  ')),
+    ...(groups ?? []).flatMap(child => renderGroup(child, lang, indent + (group.ordered ? '   ' : '  '))),
+  ])
+  return [...prefix, ...items]
+}
+
+export function renderChapterMarkdown(chapter: ChapterContent, edges: Edge[]) {
+  const { warning, upstream } = catalogFor(chapter.lang).markdown
+  const source = canonicalUrl(chapter.lang, markdownPath(chapter.sectionId))
+  const nodes = new Map(chapter.nodes.map(node => [node.id, node]))
+  const parents = new Map<string, string[]>()
+  const forks = new Set<string>()
+  const seen = new Set<string>()
+  for (const { from, to } of edges) {
+    if (seen.has(from)) forks.add(from)
+    seen.add(from)
+    const incoming = parents.get(to) ?? []
+    incoming.push(from)
+    parents.set(to, incoming)
+  }
+  function context(id: string) {
+    const incoming = parents.get(id)
+    if (!incoming) return []
+    const link = (key: string) => markdownLink(nodes.get(key)!.title, source + '#' + key)
+    // Keep a short answer (such as Yes) paired with its question.
+    return ['**' + upstream + '**', '', ...incoming.flatMap(parent => {
+      // At a join, a direct path can bypass the fork. Keep it alongside the menu.
+      const paths = parents.get(parent) ?? []
+      return paths.some(key => forks.has(key))
+        ? paths.filter(key => forks.has(key) || !nodes.get(key)?.isOption)
+          .map(key => '- ' + link(key) + ' → ' + link(parent))
+        : ['- ' + link(parent)]
+    }), '']
+  }
+
+  return [
+    '# ' + markdownText(chapter.title),
+    '',
+    '> ' + warning,
+    '',
+    '> ' + chapterCredit,
+    '',
+    '> ' + llmPolicyNotice,
+    '',
+    '- Locale: `' + chapter.lang + '`',
+    '- sectionId: `' + chapter.sectionId + '`',
+    '- Route: ' + markdownText(chapter.route),
+    '- Canonical source: `' + canonicalUrl(chapter.lang, chapterPath(chapter.sectionId)) + '`',
+    '',
+    ...chapter.nodes.flatMap(node => [
+      '## ' + markdownText(node.title) + ' <a id="' + node.id + '"></a>',
+      '',
+      '`' + node.id + '` · ' + markdownText(node.kind) + ' · ' + markdownLink('Markdown', source + '#' + node.id),
+      '',
+      ...context(node.id),
+      // Full walkthrough exports include both public guidance and protected recaps.
+      ...node.notes.flatMap(note => [markdownText(note.text), '']),
+      ...node.groups.flatMap(group => [...renderGroup(group, chapter.lang), '']),
+    ]),
+  ].join('\n')
+}

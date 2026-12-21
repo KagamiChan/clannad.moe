@@ -6,10 +6,13 @@ Overview of the active components in `clannad-visual-guidebook`. For coding conv
 
 | Path | Role |
 | --- | --- |
-| `web/` | Interactive React/Vite/Cloudflare Workers web application (ZH / EN / JA) and browser save importer. |
+| `packages/core/` | Shared guide schemas, game rules, save parsing and planner logic. Node and Vite resolve `@clannad/core/*` directly to TypeScript sources. |
+| `packages/web/` | Interactive React/Vite/Cloudflare Workers web application (ZH / EN / JA) and browser save importer. |
 | `data/` | Canonical guidebook graph data (`sections/`, `menus.json`, locale strings, `manifest.json`) and read-only provenance records (`data/provenance/`). |
 | `formal/` | Lean 4.16.0 compiler, game VM semantics, kernel proofs, and guidebook verifier. |
-| `scripts/` | Data validation, Steam wording alignment, chart geometry checks, and Node tests including save parsing in `scripts/save.test.ts`. |
+| `scripts/planner/` | Checked guide loader, planner compiler, Lean graph export and negative controls. |
+| `scripts/web/` | Guide and search generation, validation, geometry checks, client bundle checks and Steam wording audits. |
+| `scripts/test/` | Node test suites and fixtures shared with Playwright. |
 | `e2e/` | Playwright Test specs, fixtures, and page objects for HTTP responses, reader interactions, offline access, save imports, and rendered chart layouts. |
 | `playwright.config.ts` | Configures the HTTP, browser, save, and chart projects and their shared local Workers preview. |
 | `tools/` | Offline Python exploration scripts (`quotient_explorer.py`, `symbolic_reachability.py`) and the headless CLANNAD walkthrough runner under `tools/siglus/` (cross-platform native runner + Windows x86 original-engine harness). |
@@ -18,8 +21,8 @@ Overview of the active components in `clannad-visual-guidebook`. For coding conv
 
 ## Web & Data Layer
 
-- `data/` is the single runtime source of truth consumed by `web/` (provenance files under `data/provenance/` are documentation-only and never imported at runtime).
-- `web/` parses SiglusEngine 2.0 and RealLive v10002 `.sav` files in the browser (see [Save reading](save-reading.md)) and updates verified Light Orb counts and event marks without uploading files.
+- `data/` is the single runtime source of truth consumed by `packages/core/` and `packages/web/` (provenance files under `data/provenance/` are documentation-only and never imported at runtime).
+- `packages/web/` uses `@clannad/core/save` to parse SiglusEngine 2.0 and RealLive v10002 `.sav` files in the browser (see [Save reading](save-reading.md)) and updates verified Light Orb counts and event marks without uploading files.
 - The common route has 13 daily sections under `public/apr-14` through `public/apr-26`. Each of the 11 personal routes occupies one section named for the route. The section ID determines the JSON path, locale path, and guide URL.
 - Node IDs use a section prefix and a four-digit number in increments of ten. Each edge ID joins its source and target IDs with `--`. A hidden node remains part of the verified graph. The chart connects its visible predecessors to its visible successors.
 - A condition card declares either a historical dependency with `conditionRef` or an explicit `conditionBasis` when there is no separate historical proof. The basis describes the current scope: `counter`, `aggregate`, `routeState`, or `sourceGuard` (only the current guard is checked). Use `retired` for an intentional removal of a previously declared dependency. A basis does not add evidence or waive the graph checks for the card's branches.
@@ -27,9 +30,9 @@ Overview of the active components in `clannad-visual-guidebook`. For coding conv
 
 ### Guide generation
 
-`node scripts/generate-guide.ts` loads the checked guide once and writes derived JSON under the ignored `web/src/generated/` directory. Tests, type checking, production builds and Storybook builds run generation automatically. Vite imports the enriched menu table, localized section references, node indexes, search indexes, planner and skip paths as ordinary JSON. Neutral sections, localized menu strings, the manifest and manual need no enrichment and stay in `data/`.
+`node scripts/web/generate-guide.ts` loads the checked guide once and writes derived JSON under the ignored `packages/web/src/generated/` directory. Tests, type checking, production builds and Storybook builds run generation automatically. Vite imports the enriched menu table, localized section references, node indexes, search indexes, planner and skip paths as ordinary JSON. Neutral sections, localized menu strings, the manifest and manual need no enrichment and stay in `data/`.
 
-The dev and Storybook commands start the generator with `--watch` in a Node worker and wait for its initial snapshot before starting the server. Every burst of changes under `data/` triggers a complete, serialized recomputation. Validation errors leave the previous snapshot available. Only byte changes and stale file removals reach Vite's native watcher. Run `node scripts/generate-guide.ts --watch` to watch independently.
+The dev and Storybook commands start the generator with `--watch` in a Node worker and wait for its initial snapshot before starting the server. Every burst of changes under `data/` triggers a complete, serialized recomputation. Validation errors leave the previous snapshot available. Only byte changes and stale file removals reach Vite's native watcher. Run `node scripts/web/generate-guide.ts --watch` to watch independently.
 
 ### Player path planner
 
@@ -138,7 +141,7 @@ Checks guidebook declarations in `data/` against the Lean VM:
 
 #### Compiled planner comparison
 
-Run `node scripts/export-planner-graph.ts formal/planner-graph.json` from the repository root after installing dependencies and after changing the guide or compiler. The ignored file carries the compiled graph, published Save Point associations, scoped menu bindings, replay hints, register bindings and partial-history queries. The web build and checks never invoke Lean. From `formal/`, run the following commands to reuse one set of VM executions.
+Run `node scripts/planner/export-planner-graph.ts formal/planner-graph.json` from the repository root after installing dependencies and after changing the guide or compiler. The ignored file carries the compiled graph, published Save Point associations, scoped menu bindings, replay hints, register bindings and partial-history queries. The web build and checks never invoke Lean. From `formal/`, run the following commands to reuse one set of VM executions.
 
 ```sh
 lake exe clannad-verify --strict-gaps --save-corpus .lake/corpus.json --json verification.json

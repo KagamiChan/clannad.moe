@@ -99,7 +99,7 @@ structure Export where
 
 def load (file : System.FilePath := "planner-graph.json") : IO Export := do
   unless ← file.pathExists do
-    throw (IO.userError s!"missing {file}, run node ../scripts/export-planner-graph.ts {file}")
+    throw (IO.userError s!"missing {file}, run node ../scripts/planner/export-planner-graph.ts {file}")
   IO.ofExcept (Json.parse (← IO.FS.readFile file) >>= fromJson?)
 
 abbrev History := Std.HashMap String String

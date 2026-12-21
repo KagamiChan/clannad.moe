@@ -1,5 +1,5 @@
 import { expect, type Page } from '@playwright/test'
-import { loadGuide } from '../scripts/guide-loader.ts'
+import { loadGuide } from '../scripts/planner/guide-loader.ts'
 
 export async function waitForHydration(page: Page) {
   await expect(page.locator('.lang select')).toBeEnabled()

@@ -1,4 +1,4 @@
-import { syntheticGlobal } from '../scripts/save-fixture.ts'
+import { syntheticGlobal } from '../scripts/test/save-fixture.ts'
 import { test, expect } from './fixtures.ts'
 
 test('the installed worker controls the page and the app is installable', async ({ page, origin: url }) => {

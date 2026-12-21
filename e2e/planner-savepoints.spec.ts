@@ -1,10 +1,10 @@
 import { readFileSync } from 'node:fs'
-import { loadGuide } from '../scripts/guide-loader.ts'
+import { loadGuide } from '../scripts/planner/guide-loader.ts'
 import { test, expect } from './fixtures.ts'
 import { nodeIndex } from './helpers.ts'
-import { STEAM_ACHIEVEMENTS } from '../web/src/steam-achievements.ts'
-import { AFTER_STORY_CLEAR_FLAGS } from '../web/src/save.ts'
-import { syntheticGlobal } from '../scripts/save-fixture.ts'
+import { STEAM_ACHIEVEMENTS } from '../packages/web/src/steam-achievements.ts'
+import { AFTER_STORY_CLEAR_FLAGS } from '@clannad/core/save'
+import { syntheticGlobal } from '../scripts/test/save-fixture.ts'
 import path from 'node:path'
 
 test.use({ viewport: { width: 1440, height: 900 } })
@@ -371,7 +371,7 @@ test.describe(() => {
     ['ja', 'AFTER STORY 隠しエンド', '汐エンド'],
   ] as const) test(`progress warnings respect the shield in ${lang}`, async ({ page, guide, companion }) => {
     const locale = lang === 'zh' ? 'zh-CN' : lang
-    const messages = JSON.parse(readFileSync(`web/messages/${locale}.json`, 'utf8'))
+    const messages = JSON.parse(readFileSync(`packages/web/messages/${locale}.json`, 'utf8'))
     await guide.gotoChapter(lang, 'intro')
     const shield = guide.shield
     const panel = companion.panel

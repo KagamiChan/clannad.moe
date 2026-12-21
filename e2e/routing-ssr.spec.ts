@@ -1,4 +1,4 @@
-import { loadGuide } from '../scripts/guide-loader.ts'
+import { loadGuide } from '../scripts/planner/guide-loader.ts'
 import type { Page, Request } from '@playwright/test'
 import { test, expect } from './fixtures.ts'
 import { waitForHydration } from './helpers.ts'

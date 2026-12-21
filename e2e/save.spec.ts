@@ -4,15 +4,15 @@ import { GuidePage } from './pages/guide.ts'
 import { CompanionPanel } from './pages/companion.ts'
 import path from 'node:path'
 import { chromium, type Locator, type Page } from '@playwright/test'
-import { AFTER_STORY_CLEAR_FLAGS, countOrbs, describeSave, parseSaveBuffer } from '../web/src/save.ts'
-import type { SaveReport } from '../web/src/save.ts'
+import { AFTER_STORY_CLEAR_FLAGS, countOrbs, describeSave, parseSaveBuffer } from '@clannad/core/save'
+import type { SaveReport } from '@clannad/core/save'
 import {
   makeRealLiveGlobalSave,
   makeRealLiveSlotSave,
   makeRealLiveSystemSave,
   syntheticGlobal,
   syntheticSlot,
-} from '../scripts/save-fixture.ts'
+} from '../scripts/test/save-fixture.ts'
 
 declare global {
   interface Window {

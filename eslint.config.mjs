@@ -12,15 +12,15 @@ export default defineConfig(
     'playwright-report/**',
     'guidebook/**',
     'archive/**',
-    'web/src/paraglide/**',
-    'web/src/generated/**',
-    'web/src/routeTree.gen.ts',
+    'packages/web/src/paraglide/**',
+    'packages/web/src/generated/**',
+    'packages/web/src/routeTree.gen.ts',
   ]),
   js.configs.recommended,
   tseslint.configs.recommended,
   {
-    files: ['web/src/**/*.{ts,tsx}', 'web/.storybook/**/*.{ts,tsx}'],
-    ignores: ['web/src/sw.ts'],
+    files: ['packages/web/src/**/*.{ts,tsx}', 'packages/web/.storybook/**/*.{ts,tsx}'],
+    ignores: ['packages/web/src/sw.ts'],
     plugins: { 'react-hooks': reactHooks },
     rules: {
       // Keep the two hook correctness rules without opting into the
