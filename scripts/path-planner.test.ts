@@ -1,27 +1,27 @@
 import { readFileSync } from 'node:fs'
 import { stripTypeScriptTypes } from 'node:module'
-import type { StoredSection } from '../web/src/node-schema.ts'
-import { historyLabel } from '../web/src/presentation.ts'
-import { createRecommendations } from '../web/src/planner-recommendations.ts'
+import type { StoredSection } from '@clannad/core/node-schema'
+import { historyLabel } from '../packages/web/src/presentation.ts'
+import { createRecommendations } from '../packages/web/src/planner-recommendations.ts'
 import { historyDiagram } from './history-diagram.ts'
-import { rankChoices } from '../web/src/planner-ranking.ts'
-import { allCounts, initialState, forward, flagBit, type State, type History } from '../web/src/planner-transition.ts'
-import { getSteamAchievement } from '../web/src/steam-achievements.ts'
-import { activeSavePoints, activeSavePointsBySection, alternativeRecoveryForStep } from '../web/src/save-points.ts'
-import { maskNodeTitle } from '../web/src/ending-meta.ts'
+import { rankChoices } from '@clannad/core/planner-ranking'
+import { allCounts, initialState, forward, flagBit, type State, type History } from '@clannad/core/planner-transition'
+import { getSteamAchievement } from '../packages/web/src/steam-achievements.ts'
+import { activeSavePoints, activeSavePointsBySection, alternativeRecoveryForStep } from '../packages/web/src/save-points.ts'
+import { maskNodeTitle } from '../packages/web/src/ending-meta.ts'
 import assert from 'node:assert/strict'
-import { registerCatalog } from '../web/src/catalog.ts'
+import { registerCatalog } from '../packages/web/src/catalog.ts'
 import { loadGuide, readGuideJson } from './guide-loader.ts'
 import { test } from 'node:test'
 import { generateGraph, generatePlanner, historySets, verifyForks } from './generate-planner.ts'
 import { syntheticGlobal, syntheticSlot } from './save-fixture.ts'
-import { createPathPlanner, isKeyChoice, type RunHistory } from '../web/src/path-planner.ts'
-import type { Gate, PersistentGate, PlannerNode, PlannerGraph } from '../web/src/planner-types.ts'
-import type { NeutralSection } from '../web/src/types.ts'
+import { createPathPlanner, isKeyChoice, type RunHistory } from '@clannad/core/path-planner'
+import type { Gate, PersistentGate, PlannerNode, PlannerGraph } from '@clannad/core/planner-types'
+import type { NeutralSection } from '@clannad/core/types'
 import {
   AFTER_STORY_CLEAR_FLAGS, MAX_ORBS, PLANNER_CLEAR_FLAGS, applySaveImport, describeSave,
   parseSaveBuffer, plannerClearKey, setOrbCount, setSchoolClears, countOrbs, toggleProgressMark,
-} from '../web/src/save.ts'
+} from '@clannad/core/save'
 
 const guide = loadGuide()
 for (const key of ['zh', 'en', 'ja'] as const) registerCatalog(key === 'zh' ? 'zh-CN' : key, guide.catalogs[key])
@@ -2430,7 +2430,7 @@ test('replay, orb, spend and event targets follow a replacement catalog', () => 
       return saves
     }
     if (file === 'sections/after-story.json' || file === 'sections/fuuko.json') {
-      const section = readGuideJson(file) as import('../web/src/node-schema.ts').StoredSection
+      const section = readGuideJson(file) as import('@clannad/core/node-schema').StoredSection
       for (const award of section.clearAwards ?? []) if (award.flag === 33) award.flag = 34
       for (const node of section.nodes) {
         const guard = node.persistentGuard
@@ -2465,7 +2465,7 @@ test('negated flag guards preserve both VM destinations', () => {
 
 // Mutate the actual implementation in memory. No production switches for
 // intentionally unsound caching policies are shipped to the browser.
-const sourceURL = new URL('../web/src/path-planner.ts', import.meta.url)
+const sourceURL = new URL(import.meta.resolve('@clannad/core/path-planner'))
 const solverSource = readFileSync(sourceURL, 'utf8')
 async function variant(...edits: [string, string][]): Promise<typeof createPathPlanner> {
   let source = solverSource

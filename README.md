@@ -57,7 +57,7 @@ To check model compilation reproducibility against an extracted Steam build `675
 lake exe compile-source <extracted-script-directory> --check
 ```
 
-On pull requests and pushes to `master`, `.github/workflows/check.yml` runs the web checks. `.github/workflows/verify-lean.yml` checks changes to Lean, guide data, planner and loader sources, workspace dependencies, Python tools and the workflow itself. It also supports manual runs.
+On pull requests and pushes to `master`, `.github/workflows/check.yml` runs the web checks. `.github/workflows/verify-lean.yml` checks changes to Lean, verified guide and Steam data, `packages/core/`, the planner exporter and its dependencies, Python tools and the workflow itself. It also supports manual runs.
 
 ## Symbolic reachability & local explorer
 
@@ -85,7 +85,7 @@ Rerun the `explore` command with the same `--db` path to resume; on Linux, set `
 
 ## License
 
-- **Source code** (`web/`, `scripts/`, `e2e/`, `tools/`, `formal/`): [MIT License](LICENSE).
+- **Source code** (`packages/core/`, `packages/web/`, `scripts/`, `e2e/`, `tools/`, `formal/`): [MIT License](LICENSE).
 - Project-authored walkthrough data, localized guides, editorial pages, and documentation are licensed under [CC BY-NC-SA 4.0](LICENSE-CONTENT.md).
 - The content license excludes game excerpts and trademarks belonging to Visual Art's / Key and the historical files, logos, and original 2008 credits and copyright notice of the Researching Center of KamiKey / KeyFC.
 

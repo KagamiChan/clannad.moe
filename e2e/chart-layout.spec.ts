@@ -2,7 +2,7 @@ import { auditGeometry } from '../scripts/geometry.ts'
 import type { Page } from '@playwright/test'
 import { readFileSync } from 'node:fs'
 import { loadGuide } from '../scripts/guide-loader.ts'
-import { boundMenus } from '../web/src/menu-table.ts'
+import { boundMenus } from '@clannad/core/menu-table'
 import type { GuidePage } from './pages/guide.ts'
 import { test, expect } from './fixtures.ts'
 
@@ -95,7 +95,7 @@ async function inspectChapters(guide: GuidePage, lang: string, chapters: string[
 // Reading headings are checked against the stored graph and Markdown by
 // the HTTP suite. Compare compact badges to those same headings.
 async function checkSkipBadges(guide: GuidePage, lang: string) {
-  const ui = JSON.parse(readFileSync('web/messages/' + (lang === 'zh' ? 'zh-CN' : lang) + '.json', 'utf8'))
+  const ui = JSON.parse(readFileSync('packages/web/messages/' + (lang === 'zh' ? 'zh-CN' : lang) + '.json', 'utf8'))
   const labels: string[] = [ui.ui_includes_skipped, ui.ui_untrigger]
   const expected = await guide.reading.locator('li[id]').evaluateAll((cards, labels) => cards.flatMap(card => {
     const heading = card.querySelector('h2')!.textContent!

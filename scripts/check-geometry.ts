@@ -12,18 +12,18 @@
 //   - cards keep a symmetric 16px canvas inset on both sides
 //
 // Exits non-zero with a bounded list of failures.
-import { buildOptionAttribution } from '../web/src/option-events.ts'
+import { buildOptionAttribution } from '@clannad/core/option-events'
 import { auditGeometry } from './geometry.ts'
 import { generatePlanner } from './generate-planner.ts'
-import { cardSlots } from '../web/src/card-slots.ts'
-import { boundMenus } from '../web/src/menu-table.ts'
+import { cardSlots } from '../packages/web/src/card-slots.ts'
+import { boundMenus, isDrawnEdge } from '@clannad/core/menu-table'
 import fs from 'node:fs'
 import path from 'node:path'
-import { computeLayout, contractHiddenNodes, isDrawnEdge, measureCardHeight } from '../web/src/layout.ts'
-import type { CardContent, LayoutResult, PlacedNode, SlotBounds } from '../web/src/layout.ts'
-import type { GraphNode, Section } from '../web/src/types.ts'
+import { computeLayout, contractHiddenNodes, measureCardHeight } from '../packages/web/src/layout.ts'
+import type { CardContent, LayoutResult, PlacedNode, SlotBounds } from '../packages/web/src/layout.ts'
+import type { GraphNode, Section } from '@clannad/core/types'
 import { loadGuide } from './guide-loader.ts'
-import { liveChoiceNodes, localizeSection, routeTextResolver } from '../web/src/localize-guide.ts'
+import { liveChoiceNodes, localizeSection, routeTextResolver } from '../packages/web/src/localize-guide.ts'
 
 const ROOT = process.cwd()
 const LANGS = ['zh', 'en', 'ja']
@@ -228,7 +228,7 @@ for (const lang of LANGS) {
   const core = chunkValues(lang, 'core')
   const index = buildNodeIndex(lang)
   const context = { choices, core, nodeIndex: new Map(Object.entries(index)), routeText: routeTextResolver(core) }
-  const messages = readJson<Record<string, string>>('web/messages/' + (lang === 'zh' ? 'zh-CN' : lang) + '.json')
+  const messages = readJson<Record<string, string>>('packages/web/messages/' + (lang === 'zh' ? 'zh-CN' : lang) + '.json')
   for (const sectionId of ids) {
     const neutral = sections.get(sectionId)!
     const values = chunkValues(lang, 'sections/' + sectionId)

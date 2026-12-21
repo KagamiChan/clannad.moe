@@ -1,6 +1,6 @@
 import { test, expect, type APIRequestContext } from '@playwright/test'
 import { readFileSync } from 'node:fs'
-import { boundMenus } from '../web/src/menu-table.ts'
+import { boundMenus } from '@clannad/core/menu-table'
 import { loadGuide } from '../scripts/guide-loader.ts'
 import { crc32, inflateSync } from 'node:zlib'
 
@@ -391,7 +391,7 @@ async function checkChapterExport(request: APIRequestContext, prefix: (typeof pr
     expect(markdown).toMatch(/Ushio Ending/)
   }
   const section = sections.get(sectionId)!
-  const messages = JSON.parse(readFileSync('web/messages/' + (prefix === 'zh' ? 'zh-CN' : prefix) + '.json', 'utf8'))
+  const messages = JSON.parse(readFileSync('packages/web/messages/' + (prefix === 'zh' ? 'zh-CN' : prefix) + '.json', 'utf8'))
   const htmlCards = new Map(reading.split('<li id="').slice(1).map(card => [card.split('"')[0], card]))
   const exports = new Map(markdown.split('\n## ').slice(1).map(card => [card.split('<a id="')[1].split('"')[0], card]))
   const problems: string[] = []

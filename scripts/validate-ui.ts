@@ -1,4 +1,4 @@
-import type { NeutralComment } from '../web/src/types.ts'
+import type { NeutralComment } from '@clannad/core/types'
 import type { Check } from './validate-fields.ts'
 import { readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'

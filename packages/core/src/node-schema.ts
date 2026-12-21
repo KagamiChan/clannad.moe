@@ -1,0 +1,189 @@
+import type { z } from 'zod'
+import type { ChoiceRef, ConditionFormula, Edge } from './types.ts'
+
+// Only validation tools instantiate the schemas. The drawer needs the classifier alone.
+export function nodeSchemas(zod: typeof z) {
+  const z = zod
+  const id = z.string().min(1)
+  const int = z.int().nonnegative()
+  const ref = z.strictObject({ sectionId: id, nodeId: id })
+  const color = z.enum(['red', 'blue'])
+  const flags = z.array(z.boolean()).length(8)
+  const comment = z.strictObject({
+    titleId: id.optional(), summaryId: id, cautionId: id, eventNoteId: id,
+    selectId: id.optional(), events: flags,
+    selectRefs: z.array(z.discriminatedUnion('kind', [
+      ref.extend({ kind: z.literal('node'), color }),
+      z.strictObject({ kind: z.literal('route'), routeId: id, effect: z.literal('enter'), color }),
+    ])).optional(),
+    rules: z.array(z.strictObject({
+      kind: z.enum(['require', 'exclude', 'case', 'checklist', 'outcome']),
+      date: z.string().regex(/^\d{1,2}\/\d{1,2}(?:–\d{1,2})?$/).optional(), textId: id,
+    })).min(1).optional(),
+    optionGroups: z.array(z.strictObject({
+      choices: z.array(z.strictObject({ style: z.enum(['+', '-']), choiceRef: ref })).min(1),
+      events: flags, eventNoteId: id,
+    })),
+  })
+  const formula: z.ZodType<ConditionFormula> = z.lazy(() => z.discriminatedUnion('kind', [
+    z.strictObject({ kind: z.enum(['picked', 'observed']), ref }),
+    z.strictObject({ kind: z.literal('not'), expr: formula }),
+    z.strictObject({ kind: z.literal('all'), clauseId: id.optional(), routes: z.array(id).optional(), items: z.array(formula).min(1) }),
+    z.strictObject({
+      kind: z.literal('any'), clauseId: id.optional(), routes: z.array(id).optional(), items: z.array(formula).min(1), contextChoice: id.optional(),
+    }).refine(group => !group.contextChoice || group.items.some(item =>
+      item.kind === 'picked' && item.ref.nodeId === group.contextChoice), 'Context choice must be a direct alternative'),
+  ]))
+  const point = z.strictObject({ scene: id, line: int })
+  const scope = point.extend({ taken: z.boolean() })
+  const predicate = scope.extend({ disjunct: int.optional(), conjunct: int.optional() })
+  const scriptPoint = point.extend({
+    scope: predicate.optional(), predicate: predicate.optional(), additionalScope: z.array(predicate).optional(),
+    stage: int.optional(), conjunct: int.optional(), ifConjuncts: z.array(int).optional(), branch: z.boolean().optional(),
+  })
+  const orbs = z.literal('orbs')
+  const orbRequirement = z.union([
+    z.strictObject({ kind: orbs, minimum: int }), z.strictObject({ kind: orbs, maximum: int }),
+    z.strictObject({ kind: orbs, exact: int }),
+  ])
+  const eventRequirement = z.strictObject({ kind: z.literal('event'), key: id })
+  const common = {
+    id, textId: id, boardId: id.optional(), visibility: z.enum(['visible', 'hidden']).optional(),
+    clicks: z.strictObject({ box: int, line: int }), asideNoteIds: z.array(id), comment: comment.optional(),
+    routeBadges: z.array(z.strictObject({
+      side: z.enum(['left', 'right']), effect: z.enum(['enter', 'exit', 'untrigger']), key: id,
+    })),
+    jumps: z.array(z.strictObject({
+      kind: z.enum(['retry', 'menuReturn', 'transition']), target: ref, internal: z.boolean(),
+      line: int.optional(), clickLine: int.optional(),
+    })),
+    targetRule: z.discriminatedUnion('kind', [
+      z.strictObject({ kind: z.literal('skills'), rounds: z.array(z.array(id.nullable()).max(4)).length(8),
+        required: z.array(id).min(1) }),
+      z.strictObject({ kind: z.literal('choices'), groups: z.array(z.array(id).min(1)).min(1),
+        clear: int.optional(), exactlyOne: z.tuple([id, id]).optional(), exclude: z.array(id).min(1).optional() }),
+    ]).optional(),
+    eventMark: id.optional(), eventTarget: z.literal(true).optional(), sideTarget: z.literal(true).optional(),
+    scriptPoints: z.array(scriptPoint).optional(), scriptScopes: z.array(z.array(scope)).optional(),
+  }
+  const guard = { unlessChoice: z.union([ref, z.array(ref).min(1)]).optional() }
+  const ids = z.array(id).min(1)
+  const condition = {
+    conditionMatch: z.discriminatedUnion('kind', [
+      z.strictObject({ kind: z.literal('inverted') }),
+      z.strictObject({ kind: z.literal('stage'), matched: id }),
+    ]).optional(),
+    stageRule: z.discriminatedUnion('kind', [
+      z.strictObject({ kind: z.literal('reuse'), condition: id }),
+      z.strictObject({ kind: z.literal('anyObserved'), nodes: ids }),
+    ]).optional(),
+    persistentGuard: z.discriminatedUnion('kind', [
+      point.extend({ kind: z.literal('flag'), flag: int, absent: z.literal(true).optional() }),
+      z.strictObject({ kind: z.literal('spend'), requires: int, spent: int }),
+      z.strictObject({ kind: z.literal('same'), condition: id }),
+    ]).optional(),
+    threshold: z.strictObject({ minimum: int, points: z.array(ids).min(1) }).optional(),
+    repeatObservation: id.optional(), requiresVisit: id.optional(), priorRun: z.literal(true).optional(),
+    ...guard, conditionRef: ref.optional(), conditionFormula: formula.optional(),
+    conditionBasis: z.enum(['counter', 'aggregate', 'routeState', 'sourceGuard', 'retired']).optional(),
+  }
+  const branch = {
+    ...guard, choiceRef: ref.optional(), includesSkipped: z.literal(true).optional(), skippedOnly: z.literal(true).optional(),
+  }
+  const option = { requiresClause: id.optional(), retryAfter: ids.optional(), returnsToReducedMenu: z.literal(true).optional() }
+  const endingKind = z.enum(['good', 'true', 'bad', 'ending'])
+  const ending = { endingKind, presentation: id.optional(), terminal: z.boolean().optional() }
+  const persistent = { persistentPoints: z.array(point).optional() }
+  const dateRole = z.enum(['entry', 'exit', 'milestone'])
+  const canonicalGuard = (n: { persistentGuard?: { kind: string }; conditionMatch?: unknown }) =>
+    n.persistentGuard?.kind !== 'flag' || !n.conditionMatch
+  const node = z.strictObject({
+    ...common, ...condition, ...branch, ...option, ...ending, ...persistent, endingKind: endingKind.optional(), searchRooms: ids.optional(),
+    kind: z.enum(['selection', 'option', 'condition', 'quit', 'date']),
+    dateRole: dateRole.optional(), progressRequirement: z.union([orbRequirement, eventRequirement]).optional(),
+  }).refine(n => (n.kind === 'quit') === !!n.endingKind && (!n.presentation || n.endingKind === 'bad'),
+    'Expected endingKind only on endings and bad for presentation evidence')
+    .refine(canonicalGuard, 'Redundant branch mapping for flag guard')
+  const section = z.strictObject({
+    schemaVersion: z.literal(2), sectionId: id, route: id, subtitle: z.string(), scope: scope.optional(),
+    nodes: z.array(node), edges: z.array(z.strictObject({
+      id, from: id, to: id, kind: z.literal('flow').optional(),
+      source: z.enum(['direct', 'retry', 'wire_network', 'variant', 'continuation', 'restored']),
+      endingWitness: z.union([point.extend({ asset: id }), point.extend({ serial: id })]).optional(),
+    })),
+    subgraphs: z.array(z.strictObject({
+      boardId: id, labelId: id, members: z.array(id), entries: z.array(id), inlined: z.boolean(),
+    })),
+    externalJumps: z.array(z.strictObject({
+      from: id, kind: z.literal('transition'), target: ref, line: int, clickLine: int,
+    })),
+    clearAwards: z.array(point.extend({ flag: int, cardId: id })).optional(),
+    lightOutcomes: z.array(z.strictObject({ cardId: id, armId: id, scene: int })).optional(),
+  })
+  const base = { ...common, live: z.literal(false) }
+  const semantic = z.discriminatedUnion('semanticKind', [
+    z.strictObject({ ...common, searchRooms: ids.optional(), semanticKind: z.literal('choice-menu'), kind: z.literal('selection'), live: z.literal(true) }),
+    z.strictObject({ ...base, ...option, semanticKind: z.literal('choice-option'), kind: z.literal('option') })
+      .refine(n => !n.returnsToReducedMenu || !n.jumps.some(j => j.kind === 'menuReturn'), 'Duplicate menu return'),
+    z.strictObject({
+      ...base, ...condition, semanticKind: z.literal('condition'), kind: z.literal('condition'),
+      progressRequirement: orbRequirement.optional(),
+    }).refine(n => !!n.conditionRef !== !!n.conditionBasis, 'Expected exactly one condition reference or basis')
+      .refine(canonicalGuard, 'Redundant branch mapping for flag guard')
+      .refine(n => !n.conditionFormula || !n.comment?.rules, 'Formula and manual rules conflict'),
+    z.strictObject({ ...base, ...branch, semanticKind: z.literal('condition-branch'), kind: z.enum(['selection', 'option']) })
+      .refine(n => !n.includesSkipped || !!n.choiceRef, 'includesSkipped requires a choice reference')
+      .refine(n => !n.skippedOnly || !n.choiceRef, 'skippedOnly cannot name a choice'),
+    z.strictObject({ ...base, ...ending, ...persistent, semanticKind: z.literal('ending'), kind: z.literal('quit') }).refine(n => !n.presentation || n.endingKind === 'bad'),
+    z.strictObject({
+      ...base, ...persistent, semanticKind: z.literal('event'), kind: z.enum(['date', 'selection', 'option']),
+      dateRole: dateRole.optional(), progressRequirement: eventRequirement.optional(),
+    }).refine(n => (n.kind === 'date') === !!n.dateRole, 'dateRole belongs to date markers only'),
+  ])
+  // A skip is the negation of the union of all incoming paths.
+  const entrance = z.strictObject({ kind: z.enum(['picked', 'observed']), ref, parentId: id })
+  const skipCauses = z.strictObject({
+    causes: z.record(id, z.strictObject({
+      kind: z.literal('not'),
+      bypasses: z.array(z.strictObject({ parentId: id, nodeId: id, skipped: id.optional() })).min(1).optional(),
+      expr: z.strictObject({ kind: z.literal('any'), items: z.array(entrance).min(1) }),
+    })),
+  })
+  return { section, node, semantic, skipCauses, comment }
+}
+
+type Schemas = ReturnType<typeof nodeSchemas>
+export type SkipCauses = z.infer<Schemas['skipCauses']>
+export type StoredSection = z.infer<Schemas['section']>
+export type SemanticNode = z.infer<Schemas['semantic']>
+export type SemanticNodeKind = SemanticNode['semanticKind']
+
+type Input = { id: string; kind: string; conditionRef?: ChoiceRef; choiceRef?: ChoiceRef }
+export type DetailNodeModel<N extends Input> = {
+  [K in SemanticNodeKind]: { semanticKind: K } & (
+    K extends 'condition-branch' ? { parent: N; source?: ChoiceRef } :
+    K extends 'choice-option' ? { parent: N } :
+    K extends 'event' ? { context?: N; condition?: N } : object
+  )
+}[SemanticNodeKind]
+
+export function classifyDetailNode<N extends Input>(
+  node: N, section: { nodes: N[]; edges: Edge[] }, liveMenus: ReadonlySet<string>,
+): DetailNodeModel<N> {
+  function soleParent(id: string) {
+    const incoming = section.edges.filter(edge => edge.to === id)
+    return incoming.length === 1 ? section.nodes.find(n => n.id === incoming[0].from) : undefined
+  }
+  const parent = soleParent(node.id)
+  if (parent?.kind === 'condition')
+    return { semanticKind: 'condition-branch', parent, source: node.choiceRef ?? parent.conditionRef }
+  if (node.kind === 'condition') return { semanticKind: 'condition' }
+  if (node.kind === 'quit') return { semanticKind: 'ending' }
+  if (node.kind === 'selection' && liveMenus.has(node.id)) return { semanticKind: 'choice-menu' }
+  if (node.kind === 'option' && parent?.kind === 'selection') {
+    if (liveMenus.has(parent.id)) return { semanticKind: 'choice-option', parent }
+    const condition = soleParent(parent.id)
+    return { semanticKind: 'event', context: parent, condition: condition?.kind === 'condition' ? condition : undefined }
+  }
+  return { semanticKind: 'event' }
+}

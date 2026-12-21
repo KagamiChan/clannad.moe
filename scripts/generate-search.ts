@@ -1,15 +1,15 @@
 import type { Catalog } from './catalog-schema.ts'
-import { achievementVisibility, endingNote, maskedBadgeLabel, permitted } from '../web/src/visibility.ts'
-import { displayKinds, presentChapter } from '../web/src/presentation.ts'
-import type { SourcedDoc } from '../web/src/search-match.ts'
+import { achievementVisibility, endingNote, maskedBadgeLabel, permitted } from '../packages/web/src/visibility.ts'
+import { displayKinds, presentChapter } from '../packages/web/src/presentation.ts'
+import type { SourcedDoc } from '../packages/web/src/search-match.ts'
 import { loadGuide, isLabel, markup } from './guide-loader.ts'
 import { readFileSync } from 'node:fs'
-import { languageFromPrefix } from '../web/src/language.ts'
-import { selectSegmentText } from '../web/src/comment-template.ts'
-import { liveChoiceNodes, localizeMenus, localizeSection, routeTextResolver, type SteamMenu } from '../web/src/localize-guide.ts'
-import { boundMenus, choiceParents } from '../web/src/menu-table.ts'
-import { searchLocales, type SearchDoc, type SearchField, type SearchIndex, type SearchLocale, type SearchSection } from '../web/src/search-types.ts'
-import type { NeutralSection, NodeRef } from '../web/src/types.ts'
+import { languageFromPrefix } from '@clannad/core/language'
+import { selectSegmentText } from '../packages/web/src/comment-template.ts'
+import { liveChoiceNodes, localizeMenus, localizeSection, routeTextResolver, type SteamMenu } from '../packages/web/src/localize-guide.ts'
+import { boundMenus, choiceParents } from '@clannad/core/menu-table'
+import { searchLocales, type SearchDoc, type SearchField, type SearchIndex, type SearchLocale, type SearchSection } from '../packages/web/src/search-types.ts'
+import type { NeutralSection, NodeRef } from '@clannad/core/types'
 
 function check(condition: unknown, message: string): asserts condition {
   if (!condition) throw new Error('Search index: ' + message)
@@ -219,7 +219,7 @@ function addLegacyAliases(doc: SearchDoc, lang: SearchLocale) {
   }
 }
 
-export function generateSearchIndexes(guide = loadGuide(), messageRoot = new URL('../web/messages/', import.meta.url)): Record<SearchLocale, SearchIndex> {
+export function generateSearchIndexes(guide = loadGuide(), messageRoot = new URL('../packages/web/messages/', import.meta.url)): Record<SearchLocale, SearchIndex> {
   const { manifest, searchAliases: editorial, menuTable } = guide
   const neutralSections = [...guide.sections.values()]
   const liveMenuIds = boundMenus(menuTable).filter(binding => binding.role === 'live-choice').map(binding => binding.parentId)

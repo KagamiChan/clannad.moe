@@ -1,9 +1,9 @@
 import { readdirSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import ts from 'typescript'
-import { checkHistoryExports } from '../web/vite-client-plugin.ts'
+import { checkHistoryExports } from '../packages/web/vite-client-plugin.ts'
 
-const web = new URL('../web/', import.meta.url)
+const web = new URL('../packages/web/', import.meta.url)
 const assets = new URL('dist/client/assets/', web)
 const chunks = readdirSync(assets, { recursive: true, encoding: 'utf8' }).filter(file => file.endsWith('.js'))
 if (!chunks.length) throw Error('Expected built client JavaScript chunks')
@@ -18,6 +18,6 @@ for (const name of ['history-diagram', 'generate-planner', 'guide-loader']) {
     throw Error('Build-only dependency in web source graph: ' + name)
 }
 const checker = program.getTypeChecker()
-const history = program.getSourceFile(fileURLToPath(new URL('src/history-sets.ts', web)))!
+const history = program.getSourceFile(fileURLToPath(new URL('../core/src/history-sets.ts', web)))!
 checkHistoryExports(checker.getExportsOfModule(checker.getSymbolAtLocation(history)!).map(symbol => symbol.name))
 console.log('Verified ' + chunks.length + ' client chunks and the web history module boundary')

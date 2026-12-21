@@ -1,8 +1,8 @@
-import { classifyDetailNode, type SkipCauses } from '../web/src/node-schema.ts'
-import { skipBadgeKind, skipPaths, type SkipPaths, type SkipPath } from '../web/src/skip-causes.ts'
-import { guard } from '../web/src/planner-transition.ts'
-import type { NeutralNode, NeutralSection } from '../web/src/types.ts'
-import type { PlannerGraph } from '../web/src/planner-types.ts'
+import { classifyDetailNode, type SkipCauses } from '@clannad/core/node-schema'
+import { skipBadgeKind, skipPaths, type SkipPaths, type SkipPath } from '@clannad/core/skip-causes'
+import { guard } from '@clannad/core/planner-transition'
+import type { NeutralNode, NeutralSection } from '@clannad/core/types'
+import type { PlannerGraph } from '@clannad/core/planner-types'
 import type { Check } from './validate-fields.ts'
 import { historySets } from './generate-planner.ts'
 

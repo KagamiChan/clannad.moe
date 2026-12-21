@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { estimateMarkdownTokens, isBlockedAgent, prefersMarkdown, serializeJsonLd } from '../web/src/agent-http.ts'
+import { estimateMarkdownTokens, isBlockedAgent, prefersMarkdown, serializeJsonLd } from '../packages/web/src/agent-http.ts'
 
 test('only an explicit positive Markdown preference wins, including ties', () => {
   for (const accept of [

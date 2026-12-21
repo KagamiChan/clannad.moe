@@ -1,12 +1,12 @@
 import { historyDiagram } from './history-diagram.ts'
-import { flagBit, forward, initialState, type State, type Value } from '../web/src/planner-transition.ts'
-import { createPathPlanner } from '../web/src/path-planner.ts'
+import { flagBit, forward, initialState, type State, type Value } from '@clannad/core/planner-transition'
+import { createPathPlanner } from '@clannad/core/path-planner'
 import { liveQuestions, loadGuide } from './guide-loader.ts'
-import { achievementKey, countOrbs, MAX_ORBS, plannerClearKey, setOrbCount } from '../web/src/progress-keys.ts'
-import type { ChoiceRef, ConditionFormula } from '../web/src/types.ts'
-import type { ForkAlternative, Gate, HistoryGate, PersistentGate, SavePath, PlannerData, PlannerGraph, SavePoint, PlannerEdge, PlannerNode } from '../web/src/planner-types.ts'
+import { achievementKey, countOrbs, MAX_ORBS, plannerClearKey, setOrbCount } from '@clannad/core/progress-keys'
+import type { ChoiceRef, ConditionFormula } from '@clannad/core/types'
+import type { ForkAlternative, Gate, HistoryGate, PersistentGate, SavePath, PlannerData, PlannerGraph, SavePoint, PlannerEdge, PlannerNode } from '@clannad/core/planner-types'
 
-import type { StoredSection } from '../web/src/node-schema.ts'
+import type { StoredSection } from '@clannad/core/node-schema'
 
 type SourceNode = StoredSection['nodes'][number]
 

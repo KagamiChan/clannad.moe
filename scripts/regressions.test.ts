@@ -1,34 +1,35 @@
 import ts from 'typescript'
 import { pathToFileURL } from 'node:url'
 import { createPlannerCache, generateGuide, watchGuide } from './generate-guide.ts'
-import { createPathPlanner } from '../web/src/path-planner.ts'
-import { activeSavePoints } from '../web/src/save-points.ts'
-import { join } from 'node:path'
+import { createPathPlanner } from '@clannad/core/path-planner'
+import { activeSavePoints } from '../packages/web/src/save-points.ts'
+import { join, matchesGlob, posix, relative, resolve } from 'node:path'
 import { tmpdir } from 'node:os'
 import { validateUi, matchesMenuTitle, checkCommentTemplates } from './validate-ui.ts'
-import { registerCatalog } from '../web/src/catalog.ts'
+import { registerCatalog } from '../packages/web/src/catalog.ts'
 import { loadGuide, readGuideJson } from './guide-loader.ts'
 import { steamCatalogSchema } from './validate-fields.ts'
-import { STEAM_ACHIEVEMENTS, achievementKey, achievementTargetKey, isAchievementUnlocked, orbKeys, presentAchievement, unlockedAchievementCount } from '../web/src/steam-achievements.ts'
+import { STEAM_ACHIEVEMENTS, achievementKey, achievementTargetKey, isAchievementUnlocked, orbKeys, presentAchievement, unlockedAchievementCount } from '../packages/web/src/steam-achievements.ts'
 import { generateGraph, generatePlanner } from './generate-planner.ts'
 import { checkSkipCauses } from './validate-skip-causes.ts'
-import { detailStoryExamples, cardStoryExamples } from '../web/src/stories/node-examples.ts'
-import { cardKinds, classifyDetailNode, showChoiceDestination, visualKind } from '../web/src/node-schema.ts'
-import { formulaBranches, formatConditionFormula } from '../web/src/condition-formula.ts'
+import { detailStoryExamples, cardStoryExamples } from '../packages/web/src/stories/node-examples.ts'
+import { classifyDetailNode } from '@clannad/core/node-schema'
+import { cardKinds, showChoiceDestination, visualKind } from '../packages/web/src/node-schema.ts'
+import { formulaBranches, formatConditionFormula } from '@clannad/core/condition-formula'
 import { auditGeometry, crossing } from './geometry.ts'
-import { buildOptionAttribution, hasRemainingCommentBody } from '../web/src/option-events.ts'
-import { buildClientFixture, presentationServer, renderSurface } from '../web/presentation-test.ts'
-import { displayKinds, presentChapter, nodeFacts, sourceKind, uncardedExit } from '../web/src/presentation.ts'
-import { markdownLink, renderChapterMarkdown } from '../web/src/chapter-markdown.ts'
-import { getEndingMeta, maskedBadgeLabel, isSpoilerMaskedTitle, maskNodeTitle } from '../web/src/ending-meta.ts'
-import { languageFromPrefix } from '../web/src/language.ts'
-import type { ChapterContent } from '../web/src/chapter-types.ts'
-import { cardSlots } from '../web/src/card-slots.ts'
-import { computeLayout, prepareLayout, measureCardHeight, isDrawnEdge, MIN_CARD_W } from '../web/src/layout.ts'
-import { routeTextResolver, localizeComment, deduplicateVisibleMenus, liveChoiceNodes, localizeMenus, localizeSection, menuHasVisibleDetails, menusForNode, type SteamMenu } from '../web/src/localize-guide.ts'
-import { countSchoolClears, visitedCount } from '../web/src/progress.ts'
-import { boundMenus, choiceParents, type MenuTable } from '../web/src/menu-table.ts'
-import type { ConditionFormula, NeutralComment, NeutralNode, NeutralSection, Section } from '../web/src/types.ts'
+import { buildOptionAttribution, hasRemainingCommentBody } from '@clannad/core/option-events'
+import { buildClientFixture, presentationServer, renderSurface } from '../packages/web/presentation-test.ts'
+import { displayKinds, presentChapter, nodeFacts, sourceKind } from '../packages/web/src/presentation.ts'
+import { markdownLink, renderChapterMarkdown } from '../packages/web/src/chapter-markdown.ts'
+import { getEndingMeta, maskedBadgeLabel, isSpoilerMaskedTitle, maskNodeTitle } from '../packages/web/src/ending-meta.ts'
+import { languageFromPrefix } from '@clannad/core/language'
+import type { ChapterContent } from '../packages/web/src/chapter-types.ts'
+import { cardSlots } from '../packages/web/src/card-slots.ts'
+import { computeLayout, prepareLayout, measureCardHeight, MIN_CARD_W } from '../packages/web/src/layout.ts'
+import { routeTextResolver, localizeComment, deduplicateVisibleMenus, liveChoiceNodes, localizeMenus, localizeSection, menuHasVisibleDetails, menusForNode, type SteamMenu } from '../packages/web/src/localize-guide.ts'
+import { countSchoolClears, visitedCount } from '@clannad/core/progress'
+import { boundMenus, choiceParents, isDrawnEdge, uncardedExit, type MenuTable } from '@clannad/core/menu-table'
+import type { ConditionFormula, NeutralComment, NeutralNode, NeutralSection, Section } from '@clannad/core/types'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import test from 'node:test'
@@ -36,10 +37,10 @@ import {
   resolveChoiceLabel,
   resolveCommentTitle,
   resolveNodeLabel,
-} from '../web/src/choice-ref.ts'
-import { parseSelectTemplate, qualifyCommentLinks, selectSegmentText } from '../web/src/comment-template.ts'
-import { createSearcher, resultContext, visibleResults } from '../web/src/search-match.ts'
-import { searchLocales, type SearchDoc, type SearchIndex } from '../web/src/search-types.ts'
+} from '@clannad/core/choice-ref'
+import { parseSelectTemplate, qualifyCommentLinks, selectSegmentText } from '../packages/web/src/comment-template.ts'
+import { createSearcher, resultContext, visibleResults } from '../packages/web/src/search-match.ts'
+import { searchLocales, type SearchDoc, type SearchIndex } from '../packages/web/src/search-types.ts'
 import { generateSearchIndexes, serializeSearchIndex } from './generate-search.ts'
 import {
   validCommentTarget, checkConditionFormula,
@@ -53,11 +54,11 @@ import {
 
 test('minified client builds reject the history diagram by module identity and allow unrelated strings', async () => {
   await buildClientFixture(`
-    import { historyMasks } from './history-sets.ts'
+    import { historyMasks } from '@clannad/core/history-sets'
     console.log(historyMasks, 'unset', 'historyDiagram')
   `)
   await assert.rejects(buildClientFixture(`
-    import { historyDiagram as diagram } from '../../scripts/history-diagram.ts'
+    import { historyDiagram as diagram } from '../../../scripts/history-diagram.ts'
     console.log(diagram)
   `), /Build-only module in client chunk .*scripts\/history-diagram\.ts/)
 })
@@ -198,48 +199,120 @@ test('comment templates resolve node and route references', () => {
   assert.equal(selectSegmentText(segments), 'Choose 抱住她; or 渚线进入.')
 })
 
-const guide = loadGuide()
+const guideInputs = new Set<string>()
+const guide = loadGuide(file => {
+  guideInputs.add('data/' + file)
+  return readGuideJson(file)
+})
 const eventMarks = guide.manifest.assets!.eventMarks!
 for (const key of ['zh', 'en', 'ja'] as const) registerCatalog(key === 'zh' ? 'zh-CN' : key, guide.catalogs[key])
 const { menuTable, buildNodeIndex } = guide
 
 const numberedEndingPattern = /(?:bad ending|game over|バッドエンド)\s+\d+$/i
 
-test('web modules and scripts only import guide data at input boundaries', () => {
-  const root = new URL('../web/src/', import.meta.url)
-  const boundaries = new Set(['manifest-data.ts', 'save.ts', 'ending-meta.ts', 'steam-achievements.ts', 'data.ts', 'i18n.ts'])
-  const scripts = new URL('../scripts/', import.meta.url)
-  const wrappers = new Set([...boundaries, 'manifest.ts'].map(file => new URL(file, root).href.slice(0, -3)))
-  function check(file: string, source: string, directory = root) {
-    const ast = ts.createSourceFile(file, source, ts.ScriptTarget.Latest)
-    function visit(node: ts.Node) {
-      const specifier = ts.isImportDeclaration(node) || ts.isExportDeclaration(node) ? node.moduleSpecifier :
-        ts.isCallExpression(node) && (node.expression.kind === ts.SyntaxKind.ImportKeyword ||
-          ['require', 'import.meta.glob'].includes(node.expression.getText(ast))) ? node.arguments[0] : undefined
-      if (specifier) {
-        const path = ts.isTemplateExpression(specifier) ? specifier.head.text :
-          ts.isStringLiteralLike(specifier) ? specifier.text : ''
-        if (path.startsWith('.')) {
-          const url = new URL(path, new URL(file, directory)).href.split(/[?#]/)[0]
-          if (url.startsWith(new URL('../../data/', root).href)) {
-            assert.ok(directory === root ? boundaries.has(file) : file === 'guide-loader.ts', 'Raw guide import in ' + file)
-          }
-          if (directory === scripts) assert.ok(!wrappers.has(url.replace(/\.[jt]s$/, '')), 'Browser boundary in ' + file)
-        }
-      }
-      ts.forEachChild(node, visit)
+function sourceFiles(root: string) {
+  return fs.readdirSync(root, { recursive: true, encoding: 'utf8' })
+    .filter(file => /\.tsx?$/.test(file)).map(file => root + '/' + localeKey(file))
+}
+
+function imports(file: string, source = fs.readFileSync(file, 'utf8')) {
+  const tree = ts.createSourceFile(file, source, ts.ScriptTarget.Latest)
+  const paths: string[] = []
+  function visit(node: ts.Node) {
+    const specifier = ts.isImportDeclaration(node) || ts.isExportDeclaration(node) ? node.moduleSpecifier :
+      ts.isImportTypeNode(node) && ts.isLiteralTypeNode(node.argument) ? node.argument.literal :
+      ts.isExternalModuleReference(node) ? node.expression :
+      ts.isCallExpression(node) && (node.expression.kind === ts.SyntaxKind.ImportKeyword ||
+        ['require', 'import.meta.glob'].includes(node.expression.getText(tree))) ? node.arguments[0] : undefined
+    if (specifier && ts.isStringLiteralLike(specifier)) paths.push(specifier.text)
+    if (specifier && ts.isTemplateExpression(specifier)) paths.push(specifier.head.text)
+    if (file.startsWith('packages/') && !file.includes('/stories/') &&
+      (ts.isStringLiteralLike(node) || ts.isIdentifier(node))) {
+      assert.ok(!guide.nodeIndex.has(node.text), 'Hardcoded guide node in ' + file + ': ' + node.text)
     }
-    visit(ast)
+    ts.forEachChild(node, visit)
   }
-  for (const file of fs.readdirSync(root, { recursive: true, encoding: 'utf8' })) {
-    if (/\.tsx?$/.test(file)) check(localeKey(file), fs.readFileSync(new URL(localeKey(file), root), 'utf8'))
+  visit(tree)
+  return paths
+}
+
+test('web, core and scripts only import guide data at input boundaries', () => {
+  const boundaries = new Set([
+    'packages/core/src/manifest-data.ts', 'packages/core/src/save.ts', 'scripts/guide-loader.ts',
+    'packages/web/src/ending-meta.ts', 'packages/web/src/steam-achievements.ts',
+    'packages/web/src/data.ts', 'packages/web/src/i18n.ts',
+  ])
+  const wrappers = new Set([...boundaries, 'packages/web/src/manifest.ts'].filter(file => file.startsWith('packages/')))
+  function check(file: string, source?: string) {
+    for (const path of imports(file, source)) {
+      if (!path.startsWith('.') && !path.startsWith('@clannad/core/')) continue
+      const target = path.startsWith('.') ? posix.join(posix.dirname(file), path.split(/[?#]/)[0]) :
+        path.replace('@clannad/core/', 'packages/core/src/')
+      if (target.startsWith('data/')) assert.ok(boundaries.has(file), 'Raw guide import in ' + file)
+      if (file.startsWith('scripts/')) {
+        assert.ok(!wrappers.has(target.replace(/\.[jt]s$/, '') + '.ts'), 'Browser boundary in ' + file)
+      }
+    }
   }
-  for (const file of fs.readdirSync(scripts)) {
-    if (file.endsWith('.ts') && !file.endsWith('.test.ts')) check(file, fs.readFileSync(new URL(file, scripts), 'utf8'), scripts)
+  for (const file of [...sourceFiles('packages/web/src'), ...sourceFiles('packages/core/src'), ...sourceFiles('scripts')]) {
+    if (!file.endsWith('.test.ts')) check(file)
   }
-  assert.throws(() => check('build.ts', "import('../data/menus.json')", scripts), /Raw guide import/)
-  assert.throws(() => check('build.ts', "export * from '../web/src/manifest'", scripts), /Browser boundary/)
-  assert.throws(() => check('option-events.ts', "import manifest from '../../data/manifest.json'"), /Raw guide import/)
+  assert.throws(() => check('scripts/build.ts', "import('../data/menus.json')"), /Raw guide import/)
+  assert.throws(() => check('scripts/build.ts', "export * from '../packages/web/src/manifest'"), /Browser boundary/)
+  assert.throws(() => check('packages/core/src/option-events.ts', "import manifest from '../../../data/manifest.json'"), /Raw guide import/)
+  assert.throws(() => check('packages/core/src/example.ts', "const id = 'apr15_0020'"), /Hardcoded guide node/)
+})
+
+test('the planner exporter and core stay independent of web and covered by Lean verification', () => {
+  const options = { moduleResolution: ts.ModuleResolutionKind.Bundler, resolveJsonModule: true }
+  function dependencies(file: string) {
+    const local: string[] = []
+    for (const path of imports(file)) {
+      if (file.startsWith('packages/core/')) {
+        assert.ok(path === 'zod' || path.startsWith('.') || path.startsWith('@clannad/core/'),
+          'External core dependency: ' + path)
+      }
+      if (path.startsWith('node:')) continue
+      const resolved = ts.resolveModuleName(path, resolve(file), options, ts.sys).resolvedModule
+      assert.ok(resolved, 'Unresolved import in ' + file + ': ' + path)
+      const target = localeKey(relative('.', resolved.resolvedFileName))
+      if (target.startsWith('node_modules/')) continue
+      if (file.startsWith('packages/core/')) {
+        assert.match(target, /^(packages\/core\/src\/|data\/.*\.json$)/)
+      }
+      local.push(target)
+    }
+    return local
+  }
+  const core = new Map(sourceFiles('packages/core/src').map(file => [file, dependencies(file)]))
+  const closure = new Set(['scripts/export-planner-graph.ts'])
+  for (const file of closure) {
+    assert.doesNotMatch(file, /^(packages\/)?web\//)
+    if (file.endsWith('.json')) continue
+    for (const target of core.get(file) ?? dependencies(file)) closure.add(target)
+  }
+
+  const workflow = fs.readFileSync('.github/workflows/verify-lean.yml', 'utf8')
+  assert.match(workflow, /pull_request:\s+paths: \*verification-inputs/)
+  const block = workflow.match(/paths: &verification-inputs\n((?: +-[^\n]+\n)+)/)
+  assert.ok(block)
+  const paths = block[1].trimEnd().split('\n').map(line => line.trim().slice(2))
+  const covered = (file: string, patterns: string[]) => patterns.some(pattern => matchesGlob(file, pattern))
+  function checkCoverage(patterns: string[]) {
+    for (const file of [...closure, ...guideInputs]) assert.ok(covered(file, patterns), 'Missing Lean input: ' + file)
+    for (const path of patterns) {
+      if (path.startsWith('scripts/')) assert.ok(closure.has(path) && fs.existsSync(path), 'Unexpected script: ' + path)
+      assert.doesNotMatch(path, /^(packages\/)?web\//)
+    }
+  }
+  checkCoverage(paths)
+  assert.throws(() => checkCoverage(paths.filter(path => path !== 'scripts/guide-loader.ts')), /Missing Lean input/)
+  for (const file of [
+    'packages/web/src/layout.ts', 'packages/web/src/SiteShell.tsx', 'packages/web/src/worker.ts',
+    'packages/web/src/agent-http.ts', 'packages/web/vite.config.ts', 'scripts/regressions.test.ts',
+    'scripts/check-geometry.ts', 'eslint.config.mjs', 'package.json', 'pnpm-lock.yaml', 'pnpm-workspace.yaml',
+    'data/provenance/example.json', 'data/steam/README.md',
+  ]) assert.ok(!covered(file, paths), 'Unrelated Lean input: ' + file)
 })
 
 test('permuting event marks and their bit vectors preserves attribution and all search documents', () => {
@@ -266,14 +339,14 @@ test('permuting event marks and their bit vectors preserves attribution and all 
 test('watchers replay startup edits and track later UI message changes', async t => {
   const root = fs.mkdtempSync(join(tmpdir(), 'guide-watch-'))
   t.after(() => fs.rmSync(root, { recursive: true }))
-  for (const dir of ['data', 'web/messages']) fs.cpSync(dir, join(root, dir), { recursive: true })
-  const output = join(root, 'web/src/generated')
+  for (const dir of ['data', 'packages/web/messages']) fs.cpSync(dir, join(root, dir), { recursive: true })
+  const output = join(root, 'packages/web/src/generated')
   const extra = join(root, 'data/sections/extra.json')
   fs.writeFileSync(extra, '{}')
   assert.throws(() => loadGuide(pathToFileURL(join(root, 'data') + '/')), /unexpected section extra.json/)
   fs.unlinkSync(extra)
   const title = join(root, 'data/locales/en/sections/public/apr-23.json')
-  const messages = join(root, 'web/messages/en.json')
+  const messages = join(root, 'packages/web/messages/en.json')
   const read = (file: string) => JSON.parse(fs.readFileSync(file, 'utf8'))
   let initial = true
   const close = watchGuide(pathToFileURL(root + '/'), (snapshot, directory, compile, messageRoot) => {
@@ -562,7 +635,7 @@ test('planner exit labels match every uncarded live menu exit in each locale', (
   assert.ok(exits.length)
   for (const key of searchLocales) {
     const lang = languageFromPrefix(key)!
-    const ui = JSON.parse(fs.readFileSync('web/messages/' + lang + '.json', 'utf8'))
+    const ui = JSON.parse(fs.readFileSync('packages/web/messages/' + lang + '.json', 'utf8'))
     const { values } = readLocale(key, 'menus.json')
     for (const exit of exits) {
       assert.ok(exit.textId && values[exit.textId])
@@ -611,7 +684,7 @@ test('drawer, cached reading and full Markdown agree on node facts in every loca
   const repeated = /(\d{2})日の?\s*\[?4月\1日 · |April (\d+)\s*\[?April \2 · /i
   for (const key of searchLocales) {
     const lang = languageFromPrefix(key)!
-    const ui = JSON.parse(fs.readFileSync('web/messages/' + lang + '.json', 'utf8'))
+    const ui = JSON.parse(fs.readFileSync('packages/web/messages/' + lang + '.json', 'utf8'))
     const nodeIndex = await loadNodeIndex(lang)
     const steamMenus = await loadMenuTable(lang)
     let optionHints = 0
@@ -1562,7 +1635,7 @@ function checkGlossary(lang: keyof typeof forbiddenCopy, text: string, source: s
 }
 
 test('guide copy follows the trilingual glossary, including condition and masked titles', () => {
-  const content = new URL('../web/src/content/', import.meta.url)
+  const content = new URL('../packages/web/src/content/', import.meta.url)
   for (const lang of searchLocales) {
     const locale = languageFromPrefix(lang)!
     const checkValues = (file: string, values: Record<string, string>, conditions = new Set<string>()) => {
@@ -1570,7 +1643,7 @@ test('guide copy follows the trilingual glossary, including condition and masked
         checkGlossary(lang, typeof text === 'string' ? text : JSON.stringify(text), file + ' ' + key, conditions.has(key))
       }
     }
-    const messages = new URL(`../web/messages/${locale}.json`, import.meta.url)
+    const messages = new URL(`../packages/web/messages/${locale}.json`, import.meta.url)
     checkValues(messages.pathname, JSON.parse(fs.readFileSync(messages, 'utf8')))
     for (const file of fs.readdirSync(content)) {
       if (file.endsWith(`.${locale}.mdx`)) checkGlossary(lang, fs.readFileSync(new URL(file, content), 'utf8'), file)
@@ -1975,7 +2048,7 @@ test('the complete drawer catalog follows the six semantic contracts', () => {
     }
   }
   assert.deepEqual(counts, { 'choice-menu': 297, 'choice-option': 652, condition: 243, 'condition-branch': 467, ending: 49, event: 216 })
-  const story = (name: string) => fs.readFileSync('web/src/stories/' + name + '.stories.tsx', 'utf8')
+  const story = (name: string) => fs.readFileSync('packages/web/src/stories/' + name + '.stories.tsx', 'utf8')
   const catalog = story('node-detail-panel')
   const cards = story('flowchart-node-card')
   for (const source of [catalog, cards, story('side-sheet')]) {
@@ -2002,7 +2075,7 @@ test('the complete drawer catalog follows the six semantic contracts', () => {
   assert.ok(surfaces >= 20)
   console.log(`Storybook covers ${drawers} drawer capabilities and ${surfaces} card kinds and slots`)
   for (const file of ['node-detail-panel.tsx', 'node-schema.ts', 'game-menu.tsx', 'flowchart-node-card.tsx']) {
-    const source = fs.readFileSync(new URL('../web/src/' + file, import.meta.url), 'utf8')
+    const source = fs.readFileSync(new URL('../packages/web/src/' + file, import.meta.url), 'utf8')
     assert.doesNotMatch(source, /\b[a-z][a-z0-9_]*_\d{4}\b/i)
   }
   assert.ok(showChoiceDestination('current', 'a', 'b'))
@@ -2040,8 +2113,8 @@ test('strict Zod contracts reject unknown, missing, malformed and misplaced fiel
 })
 
 test('flowchart cards never accept or measure prose notes', () => {
-  for (const path of ['web/src/flowchart-node-card.tsx', 'web/src/chart.tsx', 'web/src/layout.ts',
-    'scripts/check-geometry.ts', 'web/src/card-slots.ts', 'web/src/stories/flowchart-node-card.stories.tsx']) {
+  for (const path of ['packages/web/src/flowchart-node-card.tsx', 'packages/web/src/chart.tsx', 'packages/web/src/layout.ts',
+    'scripts/check-geometry.ts', 'packages/web/src/card-slots.ts', 'packages/web/src/stories/flowchart-node-card.stories.tsx']) {
     assert.doesNotMatch(fs.readFileSync(path, 'utf8'), /asideNotes|asideNoteIds|\basides\b|comment\??\.(summary|caution|eventNote)/)
   }
 })
@@ -2175,8 +2248,8 @@ test('every skipped condition branch has verified incoming paths', () => {
 })
 
 test('brand dango mark and favicon stay lineless, flat, and geometrically synced', () => {
-  const favicon = fs.readFileSync('web/public/favicon.svg', 'utf8')
-  const brand = fs.readFileSync('web/src/brand.tsx', 'utf8')
+  const favicon = fs.readFileSync('packages/web/public/favicon.svg', 'utf8')
+  const brand = fs.readFileSync('packages/web/src/brand.tsx', 'utf8')
   const dangoBlock = brand.slice(brand.indexOf('export function DangoSvg'))
   for (const [name, src] of [['favicon.svg', favicon], ['DangoSvg', dangoBlock]]) {
     assert.doesNotMatch(src, /\bstroke\b|stroke-/i, `${name} must stay lineless`)

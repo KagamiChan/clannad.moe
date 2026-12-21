@@ -1,7 +1,7 @@
 import { writeFileSync } from 'node:fs'
-import { createPathPlanner } from '../web/src/path-planner.ts'
-import type { History } from '../web/src/planner-transition.ts'
-import { plannerClearKey, setOrbCount } from '../web/src/progress-keys.ts'
+import { createPathPlanner } from '@clannad/core/path-planner'
+import type { History } from '@clannad/core/planner-transition'
+import { plannerClearKey, setOrbCount } from '@clannad/core/progress-keys'
 import { generatePlanner } from './generate-planner.ts'
 import { loadGuide } from './guide-loader.ts'
 

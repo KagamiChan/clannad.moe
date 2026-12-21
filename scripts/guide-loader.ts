@@ -1,11 +1,10 @@
 import { readFileSync, readdirSync } from 'node:fs'
 import { z } from 'zod'
-import { uncardedExit } from '../web/src/presentation.ts'
-import { boundMenus, menuSchema, type MenuTable } from '../web/src/menu-table.ts'
-import type { StoredSection } from '../web/src/node-schema.ts'
-import type { PlannerTarget } from '../web/src/planner-types.ts'
-import type { Manifest } from '../web/src/types.ts'
-import { formulaRefs } from '../web/src/condition-formula.ts'
+import { uncardedExit, boundMenus, menuSchema, type MenuTable } from '@clannad/core/menu-table'
+import type { StoredSection } from '@clannad/core/node-schema'
+import type { PlannerTarget } from '@clannad/core/planner-types'
+import type { Manifest } from '@clannad/core/types'
+import { formulaRefs } from '@clannad/core/condition-formula'
 import { catalogSchema, endingMetaSchema, type Catalog } from './catalog-schema.ts'
 import { checkNodeSchema, resolveBranches, steamCatalogSchema, schemas } from './validate-fields.ts'
 
@@ -227,8 +226,8 @@ export function loadGuide(source: URL | typeof readGuideJson = root) {
 
   const branches = new Map<string, boolean>()
   for (const section of sections.values()) resolveBranches(section, branches)
-  const clauses = new Map<string, import('../web/src/types.ts').ConditionFormula>()
-  function collect(formula: import('../web/src/types.ts').ConditionFormula) {
+  const clauses = new Map<string, import('@clannad/core/types').ConditionFormula>()
+  function collect(formula: import('@clannad/core/types').ConditionFormula) {
     if (formula.kind === 'not') collect(formula.expr)
     if (!('items' in formula)) return
     if (formula.clauseId) {

@@ -9,7 +9,7 @@
 // docs/steam-script-audit.md. Exits non-zero when a label, chart card, node
 // index entry, search entry or linked quotation differs from the game text,
 // or when a source comparison is missing.
-import { boundMenus } from '../web/src/menu-table.ts'
+import { boundMenus } from '@clannad/core/menu-table'
 import { loadGuide } from './guide-loader.ts'
 import { generateSearchIndexes } from './generate-search.ts'
 import fs from 'node:fs'

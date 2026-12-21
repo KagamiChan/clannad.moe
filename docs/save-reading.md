@@ -189,7 +189,7 @@ mark never removes an edge or makes an unverified branch unreachable.
 Folder reports list all valid slots, newest first by the embedded timestamp.
 Single-file and folder reports use the same chapter links. For Siglus, the
 reader first looks up the scene name (case-insensitive, with an optional
-`.ss` suffix). The table in `web/src/save.ts` uses chapter script points
+`.ss` suffix). The table in `packages/core/src/save.ts` uses chapter script points
 and Steam scene calls. For example, `seen0415` calls `seen3415`, so both
 link to April 15 even though the latter has no chapter script point.
 The final two digits alone cannot identify the chapter. `seen5423` links

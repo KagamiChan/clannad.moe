@@ -6,12 +6,12 @@
 // Exits non-zero with a complete list of failures. Does not touch data.
 import { generatePlanner } from './generate-planner.ts'
 import { checkSkipCauses } from './validate-skip-causes.ts'
-import { boundMenus, choiceParents } from '../web/src/menu-table.ts'
+import { boundMenus, choiceParents } from '@clannad/core/menu-table'
 import fs from 'node:fs'
 import path from 'node:path'
 import { createHash } from 'node:crypto'
 import { CANONICAL, languages as LANGS, loadGuide } from './guide-loader.ts'
-import type { Manifest, NeutralComment, NeutralNode } from '../web/src/types.ts'
+import type { Manifest, NeutralComment, NeutralNode } from '@clannad/core/types'
 import { validateUi, matchesMenuTitle, checkCommentTemplates } from './validate-ui.ts'
 import { validCommentTarget, checkConditionFormula, checkMenuBranch, checkRouteRequiredFields, checkSectionRouteBadges } from './validate-fields.ts'
 
@@ -857,7 +857,7 @@ const MESSAGE_LOCALES = { zh: 'zh-CN', en: 'en', ja: 'ja' } as const
 const MESSAGE_FORMAT_SCHEMA = 'https://inlang.com/schema/inlang-message-format'
 const messageCatalogs = new Map<(typeof LANGS)[number], Record<string, unknown>>()
 for (const lang of LANGS) {
-  const relative = 'web/messages/' + MESSAGE_LOCALES[lang] + '.json'
+  const relative = 'packages/web/messages/' + MESSAGE_LOCALES[lang] + '.json'
   check(fs.existsSync(path.join(ROOT, relative)), `missing UI message catalog ${relative}`)
   if (!fs.existsSync(path.join(ROOT, relative))) continue
   const catalog = readJson<Record<string, unknown>>(relative)
@@ -949,12 +949,14 @@ if (messageCatalogs.size === LANGS.length) {
     for (const key of Object.keys(chunkValues(lang, 'core'))) {
       check(
         !key.startsWith('ui.'),
-        `UI chrome key ${key} still in data/locales/${lang}/core.json; move it to web/messages`,
+        `UI chrome key ${key} still in data/locales/${lang}/core.json; move it to packages/web/messages`,
       )
     }
   }
 
-  for (const error of validateUi(path.join(ROOT, 'web'), first)) check(false, error)
+  for (const pkg of ['packages/web', 'packages/core']) {
+    for (const error of validateUi(path.join(ROOT, pkg), first)) check(false, pkg + '/' + error)
+  }
 }
 
 // ---------------------------------------------------------------------------

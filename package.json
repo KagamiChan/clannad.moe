@@ -19,7 +19,8 @@
     "storybook:build": "pnpm --filter web storybook:build",
     "deploy": "pnpm --filter web run deploy",
     "deploy:dry-run": "pnpm --filter web run deploy:dry-run",
-    "typecheck": "pnpm typecheck:scripts && pnpm --filter web typecheck",
+    "typecheck": "pnpm typecheck:scripts && pnpm typecheck:core && pnpm --filter web typecheck",
+    "typecheck:core": "tsc -p packages/core/tsconfig.json --noEmit",
     "typecheck:scripts": "tsc -p tsconfig.scripts.json --noEmit",
     "lint": "eslint .",
     "i18n:compile": "pnpm --filter web i18n:compile",
@@ -32,9 +33,10 @@
     "check:http": "playwright test --project=http",
     "check:save": "node --test scripts/save.test.ts",
     "check:save:browser": "playwright test --project=save",
-    "check": "pnpm validate && pnpm test && pnpm check:geometry && pnpm typecheck:scripts && pnpm lint && pnpm build && node scripts/check-client-bundle.ts"
+    "check": "pnpm validate && pnpm test && pnpm check:geometry && pnpm typecheck:scripts && pnpm typecheck:core && pnpm lint && pnpm build && node scripts/check-client-bundle.ts"
   },
   "devDependencies": {
+    "@clannad/core": "workspace:*",
     "@eslint/js": "10.0.1",
     "@playwright/test": "1.65.2",
     "@types/node": "26.6.11",

@@ -1,7 +1,7 @@
-import { formulaBranches } from '../web/src/condition-formula.ts'
+import { formulaBranches } from '@clannad/core/condition-formula'
 import { z } from 'zod'
-import { classifyDetailNode, nodeSchemas } from '../web/src/node-schema.ts'
-import type { ConditionFormula, Edge, NeutralSection, NeutralNode } from '../web/src/types.ts'
+import { classifyDetailNode, nodeSchemas } from '@clannad/core/node-schema'
+import type { ConditionFormula, Edge, NeutralSection, NeutralNode } from '@clannad/core/types'
 
 export type Check = (condition: unknown, message: string) => void
 
@@ -148,7 +148,7 @@ export const steamCatalogSchema = z.array(z.discriminatedUnion('kind', [
 'Expected unique Steam achievements in flag order with official visibility and kinds')
 
 // Resolve the guide predicate independently of the wording of either answer.
-export function resolveBranches(section: import('../web/src/node-schema.ts').StoredSection, branches: Map<string, boolean>) {
+export function resolveBranches(section: import('@clannad/core/node-schema').StoredSection, branches: Map<string, boolean>) {
   for (const node of section.nodes) {
     if (node.kind !== 'condition') continue
     const ids = new Set(section.edges.filter(e => e.from === node.id).map(e => e.to))

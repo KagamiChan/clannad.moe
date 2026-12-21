@@ -1,7 +1,7 @@
-import { guard, updates, type Value } from '../web/src/planner-transition.ts'
-import { countOrbs, MAX_ORBS, plannerClearKey } from '../web/src/progress-keys.ts'
-import type { Gate, PlannerGraph, PlannerEdge } from '../web/src/planner-types.ts'
-import { historyMasks } from '../web/src/history-sets.ts'
+import { guard, updates, type Value } from '@clannad/core/planner-transition'
+import { countOrbs, MAX_ORBS, plannerClearKey } from '@clannad/core/progress-keys'
+import type { Gate, PlannerGraph, PlannerEdge } from '@clannad/core/planner-types'
+import { historyMasks } from '@clannad/core/history-sets'
 
 export function historyDiagram(graph: PlannerGraph) {
   const { bits, written } = historyMasks(graph)

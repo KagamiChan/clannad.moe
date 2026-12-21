@@ -2,7 +2,7 @@
 
 ## 1. Purpose and scope
 
-Use these terms in `data/locales/{zh,en,ja}/`, `web/messages/{zh-CN,en,ja}.json` and `web/src/content/*.mdx`. Localized ending tags, notes and masked titles live in `data/locales/{zh,en,ja}/catalog.json`. Steam menus and verbatim Steam achievement titles and descriptions are exempt from the glossary rules. The columns give Simplified Chinese, English and Japanese in that order.
+Use these terms in `data/locales/{zh,en,ja}/`, `packages/web/messages/{zh-CN,en,ja}.json` and `packages/web/src/content/*.mdx`. Localized ending tags, notes and masked titles live in `data/locales/{zh,en,ja}/catalog.json`. Steam menus and verbatim Steam achievement titles and descriptions are exempt from the glossary rules. The columns give Simplified Chinese, English and Japanese in that order.
 
 When quoting a Steam choice or its single-line prompt, preserve the exact wording in `data/locales/*/menus.json`. Reviewed outcome phrases in `formal/Clannad/Locale.lean` also take precedence over editorial conventions. Keep published titles in their official case, including the TV anime *CLANNAD ~After Story~*.
 

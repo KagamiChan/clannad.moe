@@ -7,12 +7,12 @@ import { languages, loadGuide } from './guide-loader.ts'
 import { generatePlanner } from './generate-planner.ts'
 import { generateSearchIndexes } from './generate-search.ts'
 import { checkSkipCauses } from './validate-skip-causes.ts'
-import { liveChoiceNodes } from '../web/src/localize-guide.ts'
-import { sourceKind } from '../web/src/presentation.ts'
-import { formulaRefs } from '../web/src/condition-formula.ts'
-import { boundMenus, choiceParents } from '../web/src/menu-table.ts'
+import { liveChoiceNodes } from '../packages/web/src/localize-guide.ts'
+import { sourceKind } from '../packages/web/src/presentation.ts'
+import { formulaRefs } from '@clannad/core/condition-formula'
+import { boundMenus, choiceParents } from '@clannad/core/menu-table'
 
-const output = fileURLToPath(new URL('../web/src/generated/', import.meta.url))
+const output = fileURLToPath(new URL('../packages/web/src/generated/', import.meta.url))
 
 type Guide = ReturnType<typeof loadGuide>
 
@@ -101,9 +101,9 @@ export function generateGuide(guide = loadGuide(), directory = output, compile =
 
 export function watchGuide(root = new URL('../', import.meta.url), generate = generateGuide) {
   const compile = createPlannerCache()
-  const messages = new URL('web/messages/', root)
+  const messages = new URL('packages/web/messages/', root)
   const data = new URL('data/', root)
-  const directory = fileURLToPath(new URL('web/src/generated', root))
+  const directory = fileURLToPath(new URL('packages/web/src/generated', root))
   const run = () => generate(loadGuide(data), directory, compile, messages)
   let timer: NodeJS.Timeout | undefined
   // Generation is synchronous. Events queued during any pass are delivered
@@ -148,7 +148,7 @@ async function serve(command: string) {
   const worker = new Worker(import.meta.filename, { argv: ['--watch'] })
   await once(worker, 'message')
   worker.unref()
-  const root = join(import.meta.dirname, '../web/node_modules', command)
+  const root = join(import.meta.dirname, '../packages/web/node_modules', command)
   const { bin } = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8'))
   const entry = join(root, typeof bin === 'string' ? bin : bin[command])
   process.argv.splice(1, 3, entry)

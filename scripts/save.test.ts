@@ -18,7 +18,7 @@ import {
   setOrbCount,
   summarizeSaveSync,
   toggleProgressMark,
-} from '../web/src/save.ts'
+} from '@clannad/core/save'
 import { loadGuide } from './guide-loader.ts'
 import {
   makeRealLiveGlobalSave,
