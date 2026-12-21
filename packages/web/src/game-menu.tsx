@@ -45,7 +45,7 @@ export function GameMenu({
         {count > 1 && (
           <h4 className="menu-alternative mt-3 border-t pt-2 text-sm font-semibold">
             {m.ui_alternative({ n: index + 1, total: count }, { locale: lang })}
-            {currentMenu && !active && menu.variantNote && ' · ' + menu.variantNote}
+            {!active && menu.variantNote && ' · ' + menu.variantNote}
           </h4>
         )}
         {active && (

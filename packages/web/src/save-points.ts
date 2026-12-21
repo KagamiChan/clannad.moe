@@ -24,7 +24,12 @@ export type ActiveSavePoints = ReadonlyMap<string, ActiveSavePoint> & { returns:
 type Requirements = ReturnType<ReturnType<typeof createPathPlanner>['requirements']>
 
 export function activeSavePoints(
-  { savePoints, saveChoices, saveDates }: Pick<PlannerData, 'savePoints' | 'saveChoices' | 'saveDates'>,
+  {
+    nodes,
+    savePoints,
+    saveChoices,
+    saveDates,
+  }: Pick<PlannerData, 'nodes' | 'savePoints' | 'saveChoices' | 'saveDates'>,
   completed: (id: string) => boolean,
   title: (id: string, route?: string) => string,
   requirementLabel: (gate: PersistentGate) => string,
@@ -49,7 +54,8 @@ export function activeSavePoints(
     menus.add(question)
     labels.set(label, menus)
   }
-  for (const [id, { pick }] of Object.entries(saveChoices)) register(id, pick[0])
+  // A same-day alternative can share a label without appearing in any save path.
+  for (const { id, pick } of nodes) if (pick) register(id, pick[0])
   for (const gates of requirements?.earlier.values() ?? []) {
     for (const { question, choices } of gates) for (const id of choices) register(id, question)
   }

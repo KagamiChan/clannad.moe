@@ -50,7 +50,7 @@ Keep chapter links as section and optional node IDs until rendering. Cache publi
 
 ## Flowchart cards and search
 
-Use the shared `CardKind` mapping for the chart, drawer pill and search result. The legend's jump example illustrates an action only. Use the same type icon, route effects and event badges across surfaces. A card shows its icon and title, compact state marks, badges and actions. **Never render or measure prose on the card face.** Aside notes, summaries, cautions, prompts, event explanations and script notes belong in details. Preserve them in chapter reading and search.
+Use the shared `CardKind` mapping for the chart, drawer pill and search result. For nodes with menu returns, the drawer pill uses the return icon and the same Return to menu label as chapter reading and Markdown. The semantic type and chart layout stay unchanged. The legend's jump example illustrates an action only. Use the same type icon, route effects and event badges across surfaces. A card shows its icon and title, compact state marks, badges and actions. **Never render or measure prose on the card face.** Aside notes, summaries, cautions, prompts, event explanations and script notes belong in details. Preserve them in chapter reading and search.
 
 | Kind | Surface and leading mark | Additional slots |
 | --- | --- | --- |

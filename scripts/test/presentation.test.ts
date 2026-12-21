@@ -191,7 +191,8 @@ test('drawer, cached reading and full Markdown agree on node facts in every loca
       const response: Response = await chapterMarkdown(key, sectionId)
       assert.equal(response.status, 200)
       const output = await response.text()
-      assert.doesNotMatch(output, /^\s*-\s+•/m)
+      assert.doesNotMatch(output, /^\s*(?:[-*]\s+)?[•●▪]\s+/m)
+      assert.doesNotMatch(full, /(?:<li[^>]*>|\n)\s*[•●▪]\s+/)
       const markdown = renderChapterMarkdown(content, [])
       assert.doesNotMatch(full.replace(/<[^>]+>/g, ''), repeated)
       assert.doesNotMatch(markdown, repeated)
@@ -315,6 +316,19 @@ test('drawer, cached reading and full Markdown agree on node facts in every loca
           spoilerShield: false,
         })
         assert.doesNotMatch(drawer.replace(/<[^>]+>/g, ''), repeated)
+        if (id === 'apr18_0310' || id === 'apr22_0540') {
+          const alternatives = menusForNode(parent!, steamMenus.menus).filter((menu) =>
+            menu.choices.some((choice) => choice.nodeId === id),
+          )
+          assert.ok(alternatives.length > 1)
+          for (const menu of alternatives) {
+            assert.ok(menu.variantNote)
+            assert.equal(count(drawer, menu.variantNote.replaceAll("'", '&#x27;')), 1, id)
+          }
+        }
+        if (node.jumps.some((jump) => jump.kind === 'menuReturn')) {
+          assert.ok(drawer.includes(ui.ui_chapter_return + '</span>'), id)
+        }
         const exported = output.split('<a id="' + id + '"></a>')[1].split('\n## ')[0]
         const title = node.comment?.title
         if (title && title !== node.text) {
@@ -438,7 +452,7 @@ test('drawer, cached reading and full Markdown agree on node facts in every loca
         )
         assert.equal(groups.filter((g) => g.kind === 'caution').length, Number(!!node.comment?.caution), id)
         assert.deepEqual(
-          groups.filter((g) => g.kind === 'select').flatMap((g) => g.items.map((i) => i.id)),
+          groups.filter((g) => g.kind === 'select').flatMap((g) => g.items.map((i) => i.id).filter(Boolean)),
           facts.hint ? [facts.hint.id] : [],
         )
         for (const rule of facts.rules ?? []) {

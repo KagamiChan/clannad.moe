@@ -30,7 +30,7 @@ export function ChartZoomControls({
 }) {
   const dateLabel = m.ui_date_jump({}, { locale: lang })
   return (
-    <div className="zoom absolute bottom-4 left-4 z-[2] flex items-center gap-0.5 rounded-xl border border-[var(--border-soft)] bg-white/92 px-1.5 py-1 text-[0.8rem] shadow-[var(--shadow-float)] backdrop-blur-md guide-mobile:bottom-2.5 guide-mobile:left-2.5 max-[420px]:px-1 max-[420px]:py-0.5 max-[420px]:text-[0.74rem]">
+    <div className="zoom absolute bottom-4 left-4 z-[2] flex items-center gap-0.5 rounded-xl border border-[var(--border-soft)] bg-white/92 px-1.5 py-1 text-[0.8rem] shadow-[var(--shadow-float)] backdrop-blur-md guide-compact:static guide-compact:m-2.5 guide-compact:shrink-0 guide-compact:self-start max-[420px]:px-1 max-[420px]:py-0.5 max-[420px]:text-[0.74rem]">
       <button
         type="button"
         className={zoomBtnClass}

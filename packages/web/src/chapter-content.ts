@@ -13,6 +13,25 @@ import type { CommentSelectSegment, GraphNode, Section } from '@clannad/core/typ
 const plain = (text: string) => [{ text }]
 const item = (text: string): ChapterItem => ({ parts: plain(text) })
 
+// Split only prose, keeping inline links intact and the source ID on the first item.
+function proseItems(parts: ChapterPart[], id?: string): ChapterItem[] {
+  const items: ChapterItem[] = [{ id, parts: [] }]
+  for (const part of parts) {
+    if (part.target) {
+      items.at(-1)!.parts.push(part)
+      continue
+    }
+    const lines = part.text.split(/\n[•●▪][ \t]+/)
+    for (const [index, line] of lines.entries()) {
+      if (index) items.push({ parts: [] })
+      const row = items.at(-1)!.parts
+      const text = row.length ? line : line.replace(/^[•●▪]\s+/, '')
+      if (text) row.push({ text })
+    }
+  }
+  return items
+}
+
 type Presented = ReturnType<typeof presentChapter>
 type Chapter = { section: Section; content: ChapterContent }
 const presentations = new Map<string, Promise<Presented>>()
@@ -215,7 +234,9 @@ export function buildChapter(
     const marks = (manifest.assets?.eventMarks ?? []).filter((_, i) => group.events[i])
     const items = marks.map((mark) => item(coreValue(lang, 'event.' + mark + '.label', mark)))
     if (group.eventNote)
-      items.push({ parts: group.eventNoteSegments ? commentParts(group.eventNoteSegments) : plain(group.eventNote) })
+      items.push(
+        ...proseItems(group.eventNoteSegments ? commentParts(group.eventNoteSegments) : plain(group.eventNote)),
+      )
     return items
   }
 
@@ -383,17 +404,17 @@ export function buildChapter(
         groups.push({
           kind: 'select',
           label: m.ui_choice_hint({}, locale),
-          items: [{ id: hint.id, parts: commentParts(hint.segments) }],
+          items: proseItems(commentParts(hint.segments), hint.id),
         })
       if (caution)
         groups.push({
           kind: 'caution',
           label: m.ui_caution({}, locale),
-          items: [{ parts: caution.segments ? commentParts(caution.segments) : plain(caution.text) }],
+          items: proseItems(caution.segments ? commentParts(caution.segments) : plain(caution.text)),
         })
       if (scriptNote)
-        groups.push({ kind: 'scriptNote', label: m.ui_script_note({}, locale), items: [item(scriptNote)] })
-      const kind = facts.returns.length ? m.ui_chapter_return({}, locale) : kindLabel(lang, kindById.get(node.id)!)
+        groups.push({ kind: 'scriptNote', label: m.ui_script_note({}, locale), items: proseItems(plain(scriptNote)) })
+      const kind = kindLabel(lang, kindById.get(node.id)!, facts.returns.length > 0)
       return {
         id: node.id,
         title: qualify(node.id, node.text),

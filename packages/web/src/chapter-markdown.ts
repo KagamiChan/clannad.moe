@@ -43,9 +43,7 @@ function renderGroup(group: ChapterGroup, lang: ChapterContent['lang'], indent =
   const items = group.items.flatMap(({ parts, groups }, index) => [
     indent +
       (group.ordered ? index + 1 + '. ' : '- ') +
-      renderParts(parts, lang)
-        .replace(/^[•●▪]\s+/, '')
-        .replaceAll('\n', '\n' + indent + (group.ordered ? '   ' : '  ')),
+      renderParts(parts, lang).replaceAll('\n', '\n' + indent + (group.ordered ? '   ' : '  ')),
     ...(groups ?? []).flatMap((child) => renderGroup(child, lang, indent + (group.ordered ? '   ' : '  '))),
   ])
   return [...prefix, ...items]

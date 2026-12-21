@@ -233,10 +233,9 @@ export function savePointsForGuide(
           : '= ' + req.exact
     return m.ui_light_orbs({}, locale) + ' ' + comparison
   }
-  const { savePoints, saveDates, saveChoices } = plannerData
   const selected = context && 'full' in context
   return activeSavePoints(
-    { savePoints, saveDates, saveChoices },
+    plannerData,
     (id) => completionKeys(targets.get(id)!).some((key) => progress.has(key)),
     title,
     requirementLabel,

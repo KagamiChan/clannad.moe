@@ -78,7 +78,8 @@ export function nodeFacts(section: Section, node: GraphNode, lang: Lang, context
                 menu.parentId === model.parent.id &&
                 menu.choices.some((choice) => choice.nodeId === node.id),
             )
-            .map(({ scriptMenuId, parentId, role, choices }) => ({
+            .map(({ scriptMenuId, parentId, role, choices, variantNote }) => ({
+              variantNote,
               scriptMenuId,
               parentId,
               role,

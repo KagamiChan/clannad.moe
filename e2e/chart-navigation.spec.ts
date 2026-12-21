@@ -13,11 +13,12 @@ async function assertCentered(page: Page, id: string, horizontal = false) {
       bounds.bottom,
       innerWidth <= 760 ? document.querySelector('.drawer')!.getBoundingClientRect().top : innerHeight,
     )
+    const right = innerWidth > 760 ? document.querySelector('.drawer')!.getBoundingClientRect().left : bounds.right
     const x = card.left + card.width / 2
     const y = card.top + card.height / 2
     return (
       Math.abs(y - (bounds.top + bottom) / 2) < 3 &&
-      (!horizontal || Math.abs(x - (bounds.left + bounds.right) / 2) < 2) &&
+      (!horizontal || Math.abs(x - (bounds.left + right) / 2) < 2) &&
       x > bounds.left &&
       x < bounds.right &&
       document.elementFromPoint(x, y)?.closest('.node.focused')
@@ -648,7 +649,7 @@ test('deep links center cards at saved zoom across locales and drawer widths', a
           const book = document.querySelector('.book')!.getBoundingClientRect()
           return (
             getComputedStyle(el).position !== 'fixed' &&
-            sheet.left === book.right &&
+            sheet.right === book.right &&
             sheet.top === book.top &&
             sheet.bottom === book.bottom
           )
@@ -858,18 +859,20 @@ for (const [section, opener, neighbor] of [
     await guide.gotoChapter('en', section)
     await page.evaluate(() => document.fonts.ready)
     const card = guide.chartCard(neighbor).locator('.node-main')
-    const center = () =>
-      card.evaluate((button) => {
-        const rect = button.getBoundingClientRect()
-        return { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 }
-      })
-    const before = await center()
+    const before = (await card.boundingBox())!
+    const x = before.x + 12
+    const y = before.y + before.height / 2
+    await page.mouse.move(x, y)
     await guide.openNode(opener)
+    await expect(guide.drawer).toBeFocused()
+    await page.mouse.move(x, y)
+    const open = await card.boundingBox()
+    expect(open).toEqual(before)
     await page.keyboard.press('Escape')
     await expect(guide.drawer).not.toBeAttached()
     await expect(guide.chartCard(opener).locator('.node-main')).toBeFocused()
-    expect(await center()).toEqual(before)
-    await page.mouse.click(before.x, before.y)
+    expect(await card.boundingBox()).toEqual(open)
+    await page.mouse.click(x, y)
     await expect(guide.chartCard(neighbor)).toHaveClass(/focused/)
   })
 }
@@ -898,7 +901,7 @@ test('Escape preserves manual scrolling with the drawer open', async ({ page, gu
   expect(await top()).toBe(500)
 })
 
-test.describe('docked tablet drawer', () => {
+test.describe('tablet overlay drawer', () => {
   test.use({ viewport: { width: 820, height: 1180 } })
 
   test('switching cards preserves scale and Escape restores the original pointer target', async ({ page, guide }) => {
@@ -914,9 +917,9 @@ test.describe('docked tablet drawer', () => {
       await guide.openNode(id)
       await expect(guide.chartCard(id)).toHaveClass(/focused/)
       await expect(zoom).toHaveText(initial)
-      expect((await neighbor.boundingBox())!.width).toBeCloseTo(before.width, 3)
+      expect(await neighbor.boundingBox()).toEqual(before)
     }
-    expect(await left()).not.toBe(originalLeft)
+    expect(await left()).toBe(originalLeft)
     await page.keyboard.press('Escape')
     await expect(guide.drawer).not.toBeAttached()
     expect(await neighbor.boundingBox()).toEqual(before)
@@ -970,4 +973,22 @@ test('Escape retains the Locate position after a chart selection', async ({ page
   await page.keyboard.press('Escape')
   await expect(guide.drawer).not.toBeAttached()
   expect(await top()).toBe(located)
+})
+
+test('answer drawers identify the histories for each applicable menu', async ({ guide }) => {
+  for (const [lang, date, answer, count] of [
+    ['en', '18', 'apr18_0310', 2],
+    ['ja', '22', 'apr22_0540', 2],
+    ['zh', '18', 'apr18_0320', 3],
+  ] as const) {
+    await guide.gotoChapter(lang, 'public/apr-' + date, answer)
+    const headings = guide.drawer.locator('.menu-alternative:has(+ ol [aria-current])')
+    await expect(headings).toHaveCount(count)
+    expect(new Set(await headings.allTextContents()).size).toBe(count)
+  }
+})
+
+test('gamebook retry prompts identify the menu return', async ({ guide }) => {
+  await guide.gotoChapter('en', 'public/apr-20', 'apr20_0410')
+  await expect(guide.drawer.locator('header [data-card-kind]')).toHaveText('Return to menu')
 })

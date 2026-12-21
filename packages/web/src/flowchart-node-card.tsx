@@ -90,7 +90,7 @@ const kindStyles = {
 }
 
 const nodeCardVariants = cva(
-  'node absolute flex select-none w-[224px] cursor-pointer flex-col justify-center gap-[5px] overflow-visible rounded-[10px] border px-3 py-[9px] text-left leading-[1.38] shadow-[var(--shadow-card)] z-[1] transition-[transform,box-shadow,border-color,opacity] duration-150 ease-out hover:-translate-y-px hover:shadow-[var(--shadow-card-hover)] hover:z-[2]',
+  'node absolute flex select-none w-[224px] cursor-pointer flex-col justify-center gap-[5px] overflow-visible rounded-[10px] border px-3 py-[9px] text-left leading-[1.38] shadow-[var(--shadow-card)] z-[1] transition-[transform,box-shadow,border-color,opacity] duration-150 ease-out hover:shadow-[var(--shadow-card-hover)] hover:z-[2]',
   {
     variants: {
       kind: kindStyles,
@@ -124,12 +124,14 @@ export function CardKindPill({
   lang,
   kind,
   semanticKind,
+  returnsToMenu,
   iconOnly,
   positiveEnding,
 }: {
   lang: Lang
   kind: CardKind
   title: string
+  returnsToMenu?: boolean
   semanticKind?: SemanticNodeKind
   iconOnly?: boolean
   positiveEnding?: boolean
@@ -144,8 +146,8 @@ export function CardKindPill({
       data-card-kind={kind}
       className={cn(kindStyles[kind], positive && positiveSurface, 'shrink-0 text-xs shadow-none [&>svg]:mt-0')}
     >
-      <NodeKindIcon kind={kind} positiveEnding={positive} />
-      {kindLabel(lang, kind)}
+      {returnsToMenu ? <RotateCcw aria-hidden /> : <NodeKindIcon kind={kind} positiveEnding={positive} />}
+      {kindLabel(lang, kind, returnsToMenu)}
     </Badge>
   )
 }

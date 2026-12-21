@@ -107,6 +107,13 @@ test('colliding greetings keep distinct menu context and orb destinations use th
       ['apr21_0080', 'tomoyo_0940'],
     ]) {
       assert.equal(destinations(menu).find((d) => d.id === id)?.label, index[id].text)
+      if (locale === 'en') {
+        const prior = destinations(menu).flatMap((dest) => dest.prior)
+        assert.ok(
+          prior.some((reason) => reason.label.includes('April 17 Follow him (Sunohara challenges Tomoyo (round 4))')),
+          menu,
+        )
+      }
     }
   }
 })

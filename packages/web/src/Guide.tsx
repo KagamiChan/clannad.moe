@@ -128,7 +128,7 @@ export function Guide({
   const [railPublicOpen, setRailPublicOpen] = useState(false)
   const isMediumDesktop = useMediaQuery('(min-width: 960px) and (max-width: 1120px)')
   const mobile = useMediaQuery('(max-width: 760px)')
-  const [bottomSheet, setBottomSheet] = useState<HTMLElement | null>(null)
+  const [sheet, setSheet] = useState<HTMLElement | null>(null)
   const [suppressedStep, setSuppressedStep] = useState<{ id: string; index: number } | null>(null)
   const [mobileBarOpen, setMobileBarOpen] = useState(false)
 
@@ -413,15 +413,15 @@ export function Guide({
         setRailPublicOpen(false)
         setSearchOpen(true)
       }
-      if (e.key === 'Escape') {
+      if (e.key === 'Escape' && panel === 'reading') {
         if (e.target instanceof HTMLSelectElement && CSS.supports('selector(:open)') && e.target.matches(':open'))
           return
-        if (!menu && !railPublicOpen && (panel || nodeDrawerOpen)) close()
+        if (!railPublicOpen) close()
       }
     }
     window.addEventListener('keydown', key)
     return () => window.removeEventListener('keydown', key)
-  }, [sectionId, searchOpen, close, guideOpen, panel, nodeDrawerOpen, menu, railPublicOpen])
+  }, [sectionId, searchOpen, close, guideOpen, panel, nodeDrawerOpen, railPublicOpen])
 
   const met = useMemo(() => metNodeIds(data?.nodes ?? [], value), [data, value])
   const orbCount = countOrbs(value)
@@ -479,7 +479,7 @@ export function Guide({
             focus,
             focusSeq: repeat.seq,
             locateSeq,
-            bottomSheet,
+            sheet,
             mode: repeat.mode && repeat.key === locationKey ? repeat.mode : guideSelect ? 'select' : 'jump',
             zoom,
             onZoomChange: setZoom,
@@ -500,7 +500,7 @@ export function Guide({
       focus,
       repeat,
       locateSeq,
-      bottomSheet,
+      sheet,
       locationKey,
       guideSelect,
       zoom,
@@ -519,8 +519,8 @@ export function Guide({
   return (
     <div
       className={cn(
-        'app grid h-dvh overflow-hidden grid-rows-[auto_44px_minmax(0,1fr)] guide-wide:grid-rows-[auto_44px_minmax(0,1fr)_auto] guide-compact:grid-cols-[minmax(0,1fr)_auto]',
-        effectiveSidebarCollapsed ? 'grid-cols-[52px_minmax(0,1fr)_auto]' : 'grid-cols-[272px_minmax(0,1fr)_auto]',
+        'app relative grid h-dvh overflow-hidden grid-rows-[auto_44px_minmax(0,1fr)] guide-wide:grid-rows-[auto_44px_minmax(0,1fr)_auto] guide-compact:grid-cols-[minmax(0,1fr)]',
+        effectiveSidebarCollapsed ? 'grid-cols-[52px_minmax(0,1fr)]' : 'grid-cols-[272px_minmax(0,1fr)]',
       )}
       data-sidebar-collapsed={effectiveSidebarCollapsed ? 'true' : 'false'}
     >
@@ -584,7 +584,7 @@ export function Guide({
           flush
           label={m.ui_companion_title({}, locale)}
           closeLabel={m.ui_close({}, locale)}
-          ref={mobile ? setBottomSheet : undefined}
+          ref={setSheet}
           onClose={close}
         >
           <GuideCompanion
@@ -615,7 +615,7 @@ export function Guide({
           }}
           label={m.ui_drawer_label({}, locale)}
           closeLabel={m.ui_close({}, locale)}
-          ref={mobile ? setBottomSheet : undefined}
+          ref={setSheet}
           onClose={close}
         >
           {target && (

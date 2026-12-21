@@ -633,10 +633,9 @@ test('checked section resolution rejects conflicting rule and ending declaration
 test('save markers require planner visit evidence and the physical options of one Steam menu', () => {
   const engine = createPathPlanner(data)
   const plan = engine.plan('fujibayashi_0680', [])
-  const { savePoints, saveDates, saveChoices } = data
-  const catalog = { savePoints, saveDates, saveChoices }
+  const { savePoints } = data
   const render = (label: (id: string) => string) =>
-    activeSavePoints(catalog, () => false, label, JSON.stringify, String, plan)
+    activeSavePoints(data, () => false, label, JSON.stringify, String, plan)
   const points = render((id) => id)
   const identity = (entries: typeof points) =>
     [...entries].map(([menu, point]) => [menu, point.arms.map((a) => [a.choice, a.destinations.map((d) => d.id)])])
