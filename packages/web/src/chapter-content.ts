@@ -287,11 +287,10 @@ export function buildChapter(
       if (destinations.every((target) => position(target) !== undefined))
         destinations.sort((a, b) => position(a)! - position(b)!)
     }
-    const branches: ChapterItem[] = destinations.map((target) => ({
-      parts: returnLabels
-        ? [{ text: returnLabels[1] + ' · ' }, nodeLink(target)]
-        : [nodeLink(target, branchLabels.get(target.nodeId))],
-    }))
+    const branches: ChapterItem[] = destinations.map((target) => {
+      const prefix = returnLabels?.[1] ?? branchLabels.get(target.nodeId)
+      return { parts: prefix ? [{ text: prefix + ' · ' }, nodeLink(target)] : [nodeLink(target)] }
+    })
     if (reduced)
       branches.unshift({
         id: reduced.id,

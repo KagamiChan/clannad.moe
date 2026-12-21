@@ -1075,7 +1075,8 @@ test('drawer, cached reading and full Markdown agree on node facts in every loca
           assert.ok(exported.includes('### ' + heading + '\n'), id)
           if (drawer.includes('data-note=')) assert.ok(drawer.includes(heading + '</h3>'), id)
         }
-        for (const menu of menusForNode(node, steamMenus.menus)) {
+        const menus = menusForNode(node, steamMenus.menus)
+        for (const menu of menus) {
           if (!menu.note || !menu.prompt) continue
           assert.ok(exported.includes('\n\n*' + menu.note.replaceAll('\n', '  \n') + '*\n\n'), id)
           assert.ok(html.includes('<em>' + menu.note.replaceAll("'", '&#x27;') + '</em>'), id)
@@ -1087,6 +1088,18 @@ test('drawer, cached reading and full Markdown agree on node facts in every loca
             assert.equal(count(exported, heading), 1, id)
             const list = exported.split(heading)[1].trimStart().split('\n\n')[0]
             for (const { to } of outgoing) assert.equal(count(list, '#' + to + ')'), 1, id + ' → ' + to)
+            for (const menu of menus) {
+              const choices = [...menu.choices].sort((a, b) => a.index - b.index).map((choice) => choice.nodeId)
+              if (outgoing.every(({ to }) => choices.includes(to))) continue
+              const label = menu.role === 'live-choice' ? ui.ui_game_menu_title : ui.ui_historical_menu_title
+              for (const { to } of outgoing) {
+                const position = choices.indexOf(to)
+                if (position < 0) continue
+                const prefix = label + ' · ' + (position + 1) + ' · '
+                const line = list.split('\n').find((row) => row.endsWith('#' + to + ')'))
+                assert.ok(line?.startsWith('- ' + prefix + '[' + byId.get(to)!.title + ']('), id + ' → ' + to)
+              }
+            }
           }
         }
         if (facts.explanation) {
