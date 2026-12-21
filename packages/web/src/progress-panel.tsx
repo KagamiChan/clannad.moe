@@ -334,13 +334,13 @@ function SaveSyncResult({ model, saveReport }: ReportProps) {
           )}
           <div className="flex flex-wrap gap-1.5">
             {sync?.schoolClearsCount === undefined && saveReport.import.orbs !== undefined && (
-              <Badge variant="leaf" className="rounded-md py-1 text-left whitespace-normal">
+              <Badge icon="leading" variant="leaf" className="rounded-md py-1 text-left whitespace-normal">
                 <CheckCircle2 size={12} strokeWidth={2.2} aria-hidden="true" />
                 <span>{m.ui_save_import_applied_orbs({ count: saveReport.import.orbs }, locale)}</span>
               </Badge>
             )}
             {saveReport.import.events.map((event) => (
-              <Badge variant="leaf" key={event} className="rounded-md py-1 text-left whitespace-normal">
+              <Badge icon="leading" variant="leaf" key={event} className="rounded-md py-1 text-left whitespace-normal">
                 <CheckCircle2 size={12} strokeWidth={2.2} aria-hidden="true" />
                 <span>
                   {m.ui_save_import_applied_event(

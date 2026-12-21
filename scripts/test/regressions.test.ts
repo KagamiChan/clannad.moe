@@ -1648,7 +1648,8 @@ test('shielded search matches only visible titles, badges, context and comment r
     const label = (id: string) => index.docs.find((doc) => doc.nodeId === id)!.text
     const hidden = hiddenTitle[lang]
     const protectedIds = Object.keys(entries).filter((id) => entries[id].spoiler)
-    assert.equal(protectedIds.length, 11)
+    assert.equal(protectedIds.length, 14)
+    for (const id of ['after_story_1650', 'after_story_1740', 'after_story_1770']) assert.ok(protectedIds.includes(id))
     const hits = masked(hidden)
     for (const id of protectedIds) {
       const title = label(id)
@@ -3227,6 +3228,7 @@ test('all Steam titles, minigame aliases and ending fields reach their declared 
     assert.equal(endings.length, 51)
     for (const [id, entry] of endings) {
       const { safeTag, guideNote, spoilerNote } = entry.endingMeta!
+      assert.equal(Boolean(spoilerNote), entry.sectionId === 'after-story', id)
       for (const text of [safeTag, guideNote, spoilerNote]) {
         if (!text) continue
         assert.ok(
@@ -3309,7 +3311,7 @@ test('regenerating with every protected field changed preserves complete shielde
     return data
   })
   assert.equal(protectedBadges.length, 22)
-  assert.equal(sentinels.size, 3 * (20 + 40 + 11 + 22))
+  assert.equal(sentinels.size, 3 * (4 + 40 + 14 + 22))
   const regenerated = generateSearchIndexes(changed)
   for (const lang of searchLocales) {
     const materialize = (index: (typeof searchIndexes)[typeof lang]) =>

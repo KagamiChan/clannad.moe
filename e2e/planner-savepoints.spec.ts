@@ -813,11 +813,13 @@ test('target picker loads once and shields ending recipes', async ({ page, guide
       await expect(summaryTag).toHaveText(safeTag)
       await expect(summaryTag).not.toHaveText(/Good Ending|dating Nagisa/i, { useInnerText: true })
     }
-    await expect(active).not.toContainText(recipe, { useInnerText: true })
+    if (safeTag) await expect(active).toContainText(recipe, { useInnerText: true })
+    else await expect(active).not.toContainText(recipe, { useInnerText: true })
     await guide.toggleSpoilerShield()
     await expect(active).toContainText(recipe, { useInnerText: true })
     await guide.toggleSpoilerShield()
-    await expect(active).not.toContainText(recipe, { useInnerText: true })
+    if (safeTag) await expect(active).toContainText(recipe, { useInnerText: true })
+    else await expect(active).not.toContainText(recipe, { useInnerText: true })
     await changeTarget.click()
   }
   expect(bundles.length, 'companion graph is requested exactly once on open').toBe(1)
