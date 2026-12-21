@@ -24,7 +24,7 @@ import {
   Plus,
 } from 'lucide-react'
 import type { GraphNode, RouteEffect } from '@clannad/core/types'
-import { Badge } from '@/components/ui/badge'
+import { Badge, badgeVariants } from '@/components/ui/badge'
 import { cn } from '@/lib/utils'
 import { LightOrbMark } from './brand'
 import { EventIcon } from './icons'
@@ -65,15 +65,14 @@ export const trapOutline = 'outline-2 outline-dashed outline-[#af5163] outline-o
 
 export function KeyChoiceBadge({ lang, className }: { lang: Lang; className?: string }) {
   return (
-    <span
-      className={cn(
-        'inline-flex shrink-0 items-center gap-1 rounded-full bg-[#1d6a49] px-2 py-0.5 text-[11px] font-semibold text-white shadow-xs',
-        className,
-      )}
+    <Badge
+      variant="plain"
+      icon="leading"
+      className={cn('shrink-0 border-0 bg-[#1d6a49] leading-normal font-semibold text-white shadow-xs', className)}
     >
       <KeyRound size={11} strokeWidth={2.2} aria-hidden="true" />
       {m.ui_plan_key_choice({}, { locale: lang })}
-    </span>
+    </Badge>
   )
 }
 
@@ -138,18 +137,16 @@ export function CardKindPill({
   const positive = positiveEnding
   if (iconOnly) return <NodeKindIcon kind={kind} positiveEnding={positive} />
   return (
-    <span
+    <Badge
+      variant="plain"
+      icon="leading"
       data-semantic-kind={semanticKind}
       data-card-kind={kind}
-      className={cn(
-        kindStyles[kind],
-        positive && positiveSurface,
-        'inline-flex shrink-0 items-center gap-1 rounded-full border px-2 py-0.5 text-xs font-medium shadow-none [&>svg]:mt-0',
-      )}
+      className={cn(kindStyles[kind], positive && positiveSurface, 'shrink-0 text-xs shadow-none [&>svg]:mt-0')}
     >
       <NodeKindIcon kind={kind} positiveEnding={positive} />
       {kindLabel(lang, kind)}
-    </span>
+    </Badge>
   )
 }
 
@@ -226,7 +223,9 @@ export function RouteEffectBadge({
   return (
     <Badge
       variant={variant}
-      className={cn('whitespace-normal', compact && 'max-w-full px-[7px] py-px [overflow-wrap:anywhere]')}
+      icon="leading"
+      size={compact ? 'compact' : 'default'}
+      className={cn('whitespace-normal', compact && 'max-w-full [overflow-wrap:anywhere]')}
       title={label && label !== description ? description + ' · ' + label : description}
     >
       <Icon size={variant === 'untrigger' ? 8 : 10} strokeWidth={variant === 'untrigger' ? 2.4 : 2.6} aria-hidden />
@@ -236,6 +235,7 @@ export function RouteEffectBadge({
 }
 
 function CardPill({
+  icon = 'leading',
   tabIndex,
   className,
   onClick,
@@ -245,13 +245,11 @@ function CardPill({
   className: string
   tabIndex?: number
   onClick?: () => void
+  icon?: 'leading' | 'trailing'
   accessibleLabel: string
   children: ReactNode
 }) {
-  const classes = cn(
-    'inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[11px] font-medium leading-[1.35] transition-colors',
-    className,
-  )
+  const classes = cn(badgeVariants({ variant: 'plain', icon }), 'whitespace-normal leading-[1.35]', className)
   return onClick ? (
     <button type="button" tabIndex={tabIndex} className={classes} aria-label={accessibleLabel} onClick={onClick}>
       {children}
@@ -309,6 +307,7 @@ function LinkPill({ tabIndex, lang, label, onJump, className }: LinkPillProps & 
     <CardPill
       tabIndex={tabIndex}
       className={className}
+      icon="trailing"
       onClick={onJump}
       accessibleLabel={m.ui_jump_to_page({ target: label }, { locale: lang })}
     >
@@ -389,9 +388,12 @@ export function EventBadge({
 }) {
   const label = compact?.fullLabel ?? coreValue(lang, 'event.' + mark + '.label', mark)
   return (
-    <span
+    <Badge
+      variant="plain"
+      icon="leading"
+      size="compact"
       className={cn(
-        'node-event inline-flex items-center gap-1 rounded-md border px-[7px] py-px text-[11px] font-medium leading-[1.35]',
+        'node-event rounded-md whitespace-normal leading-[1.35]',
         dark ? 'border-[#f2cc7b]/40 bg-[#f2cc7b]/18 text-[#fff6e0]' : 'border-[#e7d4a2] bg-[#fff9e8] text-[#634712]',
       )}
       title={label}
@@ -400,7 +402,7 @@ export function EventBadge({
     >
       <EventIcon mark={mark} active size={13} className="shrink-0" />
       <span>{compact ? compact.label : full ? label : label.split(' / ')[0]}</span>
-    </span>
+    </Badge>
   )
 }
 

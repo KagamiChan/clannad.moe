@@ -22,22 +22,41 @@ type Story = StoryObj<typeof meta>
 
 export const Playground: Story = {}
 
+export const IconPadding: Story = {
+  render: () => (
+    <div className="flex items-center gap-3">
+      <Badge>Note</Badge>
+      <Badge icon="leading">
+        <MessageSquareText size={12} />
+        Note
+      </Badge>
+      <Badge icon="trailing">
+        Note
+        <MessageSquareText size={12} />
+      </Badge>
+      <Badge aria-label="Note">
+        <MessageSquareText size={12} />
+      </Badge>
+    </div>
+  ),
+}
+
 export const RouteEffects: Story = {
   render: () => (
     <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, alignItems: 'center' }}>
-      <Badge variant="enter">
+      <Badge icon="leading" variant="enter">
         <Plus size={10} strokeWidth={2.6} aria-hidden="true" />
         Enter route
       </Badge>
-      <Badge variant="exit">
+      <Badge icon="leading" variant="exit">
         <Minus size={10} strokeWidth={2.6} aria-hidden="true" />
         Exit route
       </Badge>
-      <Badge variant="untrigger">
+      <Badge icon="leading" variant="untrigger">
         <Circle size={8} strokeWidth={2.4} aria-hidden="true" />
         Untrigger
       </Badge>
-      <Badge variant="note">
+      <Badge icon="leading" variant="note">
         <MessageSquareText size={10} strokeWidth={2.2} aria-hidden="true" />
         Note
       </Badge>

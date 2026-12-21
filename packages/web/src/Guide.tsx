@@ -352,6 +352,18 @@ export function Guide({
     jumpToNode(dest?.sectionId ?? sectionId, nodeId)
   }
 
+  const readingOpener = useRef<string | null>(null)
+  useLayoutEffect(() => {
+    if (readingOpener.current !== focus) readingOpener.current = null
+  }, [focus, sectionId])
+  const pendingReadingFocus = useRef<string | null>(null)
+  useLayoutEffect(() => {
+    if (panel !== 'reading' || !pendingReadingFocus.current) return
+    const link = document.getElementById(pendingReadingFocus.current)?.querySelector<HTMLAnchorElement>('a[data-chart]')
+    pendingReadingFocus.current = null
+    link?.focus()
+  }, [panel])
+
   const close = useCallback(() => {
     if (panel) {
       if (panel === 'reading')
@@ -359,7 +371,14 @@ export function Guide({
       switchPanel(null)
     } else if (focus) {
       setSuppressedStep(null)
-      void navigate({ ...sectionLink(sectionId, lang), search: {}, resetScroll: false })
+      const returnToReading = readingOpener.current === focus
+      readingOpener.current = null
+      void navigate({ ...sectionLink(sectionId, lang), search: {}, resetScroll: false }).then(() => {
+        if (returnToReading) {
+          pendingReadingFocus.current = focus
+          switchPanel('reading')
+        }
+      })
     }
   }, [panel, switchPanel, focus, sectionId, lang, navigate, setSuppressedStep])
 
@@ -535,7 +554,10 @@ export function Guide({
           sectionId={sectionId}
           chapter={data ? (chapter ?? null) : undefined}
           switchPanel={switchPanel}
-          jumpToNode={jumpToNode}
+          jumpToNode={(section, id) => {
+            readingOpener.current = id
+            jumpToNode(section, id)
+          }}
           overlayTitle={hasOverlay ? activeTargetTitle : undefined}
           onShowPlan={() => openCompanion('plan')}
         />

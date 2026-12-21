@@ -14,7 +14,7 @@ import { Badge } from '@/components/ui/badge'
 import { CardKindPill, EventBadge, RouteEffectBadge, SkipBadge } from './flowchart-node-card'
 import { ChoiceHint, CommentBody, ConditionRules, OptionEventSection } from './comment-body'
 import { GameMenu } from './game-menu'
-import { nodeFacts } from './presentation'
+import { distinctNoteTitle, nodeFacts } from './presentation'
 import { permitted, visibleText, visibleBadge } from './visibility'
 import { m, type Lang } from './i18n'
 import { jumpTargetTitle } from './manifest'
@@ -278,12 +278,13 @@ function NoteSection({
   parent?: boolean
 }) {
   const comment = node.comment
+  const title = distinctNoteTitle(node)
   if (!comment || !hasRemainingCommentBody(node, paths, parent)) return null
   return (
     <Card data-detail-card data-note className={card}>
       <h3 className="font-semibold text-[var(--accent-sky-deep)]">
         {m.ui_note_label({}, { locale: lang })}
-        {comment.title && comment.title !== node.text && ' · ' + comment.title}
+        {title && ' · ' + title}
       </h3>
       <CommentBody
         headerEvents={!parent}

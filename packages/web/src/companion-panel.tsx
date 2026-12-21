@@ -515,7 +515,7 @@ function AchievementSummary({ model, item }: AchievementProps) {
   return (
     <div className="space-y-1" data-achievement-summary>
       <div className="flex items-center justify-between gap-1">
-        <Badge variant="gold">
+        <Badge icon="leading" variant="gold">
           <Icon size={13} aria-hidden="true" />
           {m.ui_steam({}, locale)}
         </Badge>

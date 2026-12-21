@@ -312,3 +312,40 @@ test('Spoiler Shield masks and reveals chart, reading, drawer, search and progre
   await guide.toggleSpoilerShield()
   await expect(guide.drawer.locator('.ending-note-box')).toHaveCount(0)
 })
+
+test('the shield protects late conditions, endings and recaps only in AFTER STORY', async ({ guide, companion }) => {
+  await guide.gotoChapter('en', 'fujibayashi', 'fujibayashi_0490')
+  await expect(guide.drawer.locator('.ending-note-box')).toBeVisible()
+  const titles = [
+    ['after_story_1650', 'Previously reached Nagisa’s True Ending'],
+    ['after_story_1740', 'Nagisa’s True Ending'],
+    ['after_story_1770', 'School Life: spent a Light Orb for Fuko'],
+  ]
+  await guide.gotoChapter('en', 'after-story')
+  for (const protectedMode of [true, false]) {
+    if (!protectedMode) await guide.toggleSpoilerShield()
+    for (const [id, title] of titles) {
+      const expected = protectedMode ? 'Spoiler hidden' : title
+      await expect(guide.chartCard(id).locator('strong')).toHaveText(expected)
+      await guide.openNode(id)
+      await expect(guide.drawer.locator('.drawer-title')).toContainText(expected)
+      if (protectedMode) await expect(guide.drawer).not.toContainText(title)
+      await guide.closeDrawer()
+    }
+    for (const id of ['0590', '1180', '1740', '1860']) {
+      await guide.openNode('after_story_' + id)
+      await expect(guide.drawer.locator('.ending-note-box')).toHaveCount(protectedMode ? 0 : 1)
+      await guide.closeDrawer()
+    }
+    await guide.openChapterReading()
+    for (const [id, title] of titles) {
+      await expect(guide.reading.locator('#' + id + ' h2')).toHaveText(protectedMode ? 'Spoiler hidden' : title)
+      if (protectedMode) await expect(guide.reading).not.toContainText(title)
+    }
+    await guide.openChapterReading()
+    await companion.open('plan')
+    await expect(companion.target('after_story_1740')).toContainText(protectedMode ? 'Spoiler hidden' : titles[1][1])
+    if (protectedMode) for (const [, title] of titles) await expect(companion.panel).not.toContainText(title)
+    await guide.closeDrawer()
+  }
+})

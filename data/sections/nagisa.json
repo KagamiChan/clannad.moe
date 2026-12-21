@@ -2949,7 +2949,7 @@
       "endingKind": "bad",
       "endingMeta": {
         "safeTagId": "node.nagisa_1700.safeTag",
-        "spoilerNoteId": "node.nagisa_1700.spoilerNote"
+        "guideNoteId": "node.nagisa_1700.guideNote"
       }
     },
     {
@@ -2972,7 +2972,7 @@
       "endingKind": "good",
       "endingMeta": {
         "safeTagId": "node.nagisa_1710.safeTag",
-        "spoilerNoteId": "node.nagisa_1710.spoilerNote"
+        "guideNoteId": "node.nagisa_1710.guideNote"
       }
     },
     {
@@ -3467,7 +3467,7 @@
       "endingKind": "bad",
       "endingMeta": {
         "safeTagId": "node.nagisa_2000.safeTag",
-        "spoilerNoteId": "node.nagisa_2000.spoilerNote"
+        "guideNoteId": "node.nagisa_2000.guideNote"
       }
     },
     {
@@ -3506,7 +3506,7 @@
       "endingKind": "good",
       "endingMeta": {
         "safeTagId": "node.nagisa_2010.safeTag",
-        "spoilerNoteId": "node.nagisa_2010.spoilerNote"
+        "guideNoteId": "node.nagisa_2010.guideNote"
       }
     },
     {

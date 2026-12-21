@@ -89,23 +89,37 @@ function keyboardTarget({ nodes, paths }: ChartLayout, ids: string[], id: string
 const CANVAS_LEFT = 28
 const CANVAS_TOP = 18
 
-// Keep the entry and first automatic fork in horizontal view even when
-// the first playable menu is farther down a different column.
-function openingFrame({ layers, nodes, edges }: LayoutResult, kinds: ReadonlyMap<string, CardKind>) {
+const MIN_OPENING_ZOOM = 0.85
+
+// Grow the frame from the entry outwards. When a row is wider than
+// the readable viewport, keep complete cards and pan for the rest.
+function openingFrame({ layers, nodes }: LayoutResult, height: number, available = Infinity) {
   const entry = nodes[layers[0].ids[0]]
-  const fork = layers.find((layer) => layer.ids.length > 1)
-  const menus = Object.values(nodes).filter((node) => kinds.get(node.id) === 'selection')
-  const firstRow = Math.min(...menus.map((node) => node.y))
-  const prompts = menus.filter((node) => node.y === firstRow)
-  const options = edges.filter((edge) => prompts.some((menu) => menu.id === edge.from)).map((edge) => nodes[edge.to])
-  const cards = [entry, ...(fork?.ids ?? []).map((id) => nodes[id]), ...prompts, ...options]
-  const left = Math.min(...cards.map((card) => card.x))
-  const right = Math.max(...cards.map((card) => card.x + card.width))
-  const bottom = Math.max(...cards.map((card) => card.y + card.height))
-  return { width: right - left, x: (left + right) / 2, bottom }
+  let left = entry.x
+  let right = left + entry.width
+  for (const layer of layers) {
+    if (layer.component !== entry.component) break
+    const row = layer.ids.map((id) => nodes[id])
+    if (row[0].y * MIN_OPENING_ZOOM + CANVAS_TOP >= height) break
+    const center = (left + right) / 2
+    const distance = (node: PlacedNode) => Math.abs(node.x + node.width / 2 - center)
+    for (const card of row.sort((a, b) => distance(a) - distance(b) || b.x - a.x)) {
+      const start = Math.min(left, card.x)
+      const end = Math.max(right, card.x + card.width)
+      if ((end - start) * MIN_OPENING_ZOOM > available) continue
+      left = start
+      right = end
+    }
+  }
+  return { width: right - left, x: (left + right) / 2 }
 }
 
-function toChartLayout(layout: LayoutResult, kindById: ReadonlyMap<string, CardKind>): ChartLayout {
+function toChartLayout(
+  layout: LayoutResult,
+  kindById: ReadonlyMap<string, CardKind>,
+  height: number,
+  available?: number,
+): ChartLayout {
   const nodes: ChartLayout['nodes'] = {}
   for (const node of Object.values(layout.nodes) as PlacedNode[]) {
     nodes[node.id] = {
@@ -120,7 +134,7 @@ function toChartLayout(layout: LayoutResult, kindById: ReadonlyMap<string, CardK
     }
   }
   return {
-    opening: openingFrame(layout, kindById),
+    opening: openingFrame(layout, height, available),
     width: layout.width,
     height: layout.height,
     nodes,
@@ -210,14 +224,15 @@ export function Chart({
   const keyboardHintId = useId()
   const [fitMode, setFitMode] = useState<'full' | 'width'>('full')
   const [fitZoom, setFitZoom] = useState<number | null>(null)
+  const docked = useMediaQuery('(min-width: 761px)')
   const [autoFit, setAutoFit] = useState(!focus)
   useLayoutEffect(() => setFitZoom(null), [data.sectionId])
   useLayoutEffect(() => {
-    if (focus) {
+    if (focus && !docked) {
       setAutoFit(false)
       setFitZoom(null)
     }
-  }, [focus, focusSeq])
+  }, [focus, focusSeq, docked])
 
   const [hovered, setHovered] = useState('')
   const [view, setView] = useState({ x: 0, y: 0, width: 0, height: 0 })
@@ -262,7 +277,7 @@ export function Chart({
   }, [data, lang, textOf, badgeLabel, attribution, saveBadges])
 
   const wide = useMediaQuery('(min-width: 960px)')
-  const mobile = useMediaQuery('(max-width: 760px)')
+  const mobile = !wide
   const [paneWidth, setPaneWidth] = useState(0)
   const [paneHeight, setPaneHeight] = useState(0)
   const mobilePaneWidth = mobile && !embedded ? paneWidth : 0
@@ -274,23 +289,24 @@ export function Chart({
       return null
     }
   }, [data])
-  // Once measured, the observer owns geometry. A badge may fit an existing action row.
-  const sizing = cardHeights ?? contentOf
+  // Choose a stable width from estimated heights. Feeding narrower measured
+  // cards back into this decision can alternate between two column counts.
+  const cardWidth = useMemo(() => {
+    if (!place || !mobilePaneWidth) return CARD_W
+    const normal = place({ contentOf })
+    return fitCardWidth(mobilePaneWidth - 24, openingFrame(normal, paneHeight).width)
+  }, [place, mobilePaneWidth, contentOf, paneHeight])
   const layout = useMemo(() => {
     if (!place) return null
     try {
-      const options = typeof sizing === 'function' ? { contentOf: sizing } : { attribution, cardHeights: sizing }
-      const normal = place(options)
-      if (mobilePaneWidth) {
-        const cardWidth = fitCardWidth(mobilePaneWidth - 24, openingFrame(normal, kindById).width)
-        if (cardWidth < CARD_W) return toChartLayout(place({ ...options, cardWidth }), kindById)
-      }
-      return toChartLayout(normal, kindById)
+      const options = cardHeights ? { attribution, cardHeights } : { contentOf }
+      const placed = place({ ...options, cardWidth })
+      return toChartLayout(placed, kindById, paneHeight, mobilePaneWidth ? mobilePaneWidth - 24 : undefined)
     } catch (cause) {
       console.error('custom layout failed', cause)
       return null
     }
-  }, [place, sizing, attribution, kindById, mobilePaneWidth])
+  }, [place, cardWidth, cardHeights, contentOf, attribution, kindById, mobilePaneWidth, paneHeight])
 
   const [showMap, setShowMap] = useState(false)
   const lastLocate = useRef(locateSeq)
@@ -312,14 +328,9 @@ export function Chart({
     return readingOrder.filter((id) => cards.has(id)).map((id) => ({ id, label: cards.get(id)! }))
   }, [data, readingOrder, textOf])
   const firstNode = readingOrder[0]
-  // Reserve space for the floating zoom controls below the first choices.
   const initialZoom =
     layout && mobile && paneWidth && autoFit && zoom === 1
-      ? Math.min(
-          1,
-          (paneWidth - 24) / layout.opening.width,
-          Math.max(0.25, (paneHeight - CANVAS_TOP - 64) / layout.opening.bottom),
-        )
+      ? Math.max(MIN_OPENING_ZOOM, Math.min(1, (paneWidth - 24) / layout.opening.width))
       : zoom
   const effectiveZoom = embedded ? 1 : (fitZoom ?? initialZoom)
   const initialNode = layout?.nodes[focus] ? focus : firstNode
@@ -327,9 +338,21 @@ export function Chart({
   useLayoutEffect(() => {
     if (focus) setActiveNodeId(focus)
   }, [focus, focusSeq])
+  // A docked drawer narrows the scrollport and can force a selected
+  // card into view. Undo that pan when the original width returns.
+  const beforeSelection = useRef<Pt | null>(null)
+  useLayoutEffect(() => {
+    beforeSelection.current = null
+  }, [data])
+  function selectCard(node: GraphNode) {
+    const el = pane.current
+    if (el && !focus && docked) beforeSelection.current = { x: el.scrollLeft, y: el.scrollTop }
+    onSelect(node)
+  }
   const mounted = useRef(false)
   const zoomAnchor = useRef<Pt | null>(null)
   const cancelFocus = () => {
+    beforeSelection.current = null
     if (pendingFocus.current?.smooth) {
       const el = pane.current
       el?.scrollTo({ top: el.scrollTop, left: el.scrollLeft, behavior: 'instant' })
@@ -338,17 +361,27 @@ export function Chart({
   }
 
   // History state can change before the closing drawer releases its node.
-  // Read the mode with each focus request, without treating it as another jump.
-  const focusMode = useEffectEvent(() => mode)
+  // Read the mode and breakpoint with each focus request, without treating it as another jump.
+  const focusContext = useEffectEvent(() => ({ mode, docked }))
 
   // A closing sheet restores focus before the chart reflows to its new width.
   useLayoutEffect(() => {
-    const mode = focusMode()
+    const { mode, docked } = focusContext()
     const locate = locateSeq !== lastLocate.current
     lastLocate.current = locateSeq
     const initial = !mounted.current
     mounted.current = true
-    const restored = pane.current?.querySelector<HTMLElement>('[data-node]:focus-within')?.dataset.node
+    if (!focus && docked && beforeSelection.current) {
+      const { x, y } = beforeSelection.current
+      beforeSelection.current = null
+      pendingFocus.current = null
+      pane.current?.scrollTo({ left: x, top: y, behavior: 'instant' })
+      return
+    }
+    if (focus && (mode !== 'select' || locate)) beforeSelection.current = null
+    const restored = docked
+      ? undefined
+      : pane.current?.querySelector<HTMLElement>('[data-node]:focus-within')?.dataset.node
     const id = focus || (initial ? firstNode : restored)
     pendingFocus.current = id
       ? {
@@ -402,7 +435,7 @@ export function Chart({
       const width = el.clientWidth
       const height = visibleHeight(el)
       if (!width || !height) return
-      const opening = mobile && autoFit && !anchor && zoom === 1 ? layout.opening : undefined
+      const opening = !focus && mobile && autoFit && !anchor && zoom === 1 ? layout.opening : undefined
       const x = opening ? opening.x : anchor ? anchor.x : node!.x + node!.width / 2
       const y = anchor ? anchor.y : node!.y + node!.height / 2
       if (request?.locate) {
@@ -469,8 +502,12 @@ export function Chart({
     if (!element || !layout) return
     const update = () => {
       if (!pendingFocus.current && !drag.current) releaseCameraGutters(element)
-      setPaneWidth(element.clientWidth)
-      setPaneHeight(element.clientHeight)
+      // Compact layouts have no sidebar. A docked sheet takes a column
+      // and can wrap the chapter header, so size the grid independently
+      // of both changes, including when loading a deep link.
+      const tablet = docked && !wide
+      setPaneWidth(tablet ? document.documentElement.clientWidth : element.clientWidth)
+      setPaneHeight(tablet ? document.documentElement.clientHeight : element.clientHeight)
       const origin = canvasOrigin(element)
       const left = (element.scrollLeft - origin.x) / effectiveZoom
       const top = (element.scrollTop - origin.y) / effectiveZoom
@@ -504,7 +541,7 @@ export function Chart({
       element.removeEventListener('scroll', onScroll)
       observer.disconnect()
     }
-  }, [layout, effectiveZoom, embedded, focus, bottomSheet, visibleHeight])
+  }, [layout, effectiveZoom, embedded, focus, bottomSheet, visibleHeight, docked, wide])
 
   function fitChart() {
     const element = pane.current
@@ -534,7 +571,7 @@ export function Chart({
       className={
         embedded
           ? 'chart-shell motion-content relative w-full'
-          : 'chart-shell motion-content relative flex min-h-0 flex-1 flex-col'
+          : 'chart-shell motion-content relative flex min-h-0 flex-1 flex-col guide-compact:pb-16'
       }
       data-engine="custom"
     >
@@ -556,7 +593,8 @@ export function Chart({
         aria-describedby={keyboardHintId}
         tabIndex={embedded ? undefined : 0}
         onFocus={(event) => {
-          cancelFocus()
+          // The sheet also returns focus here during close, before scroll restoration.
+          if (!beforeSelection.current) cancelFocus()
           const id = event.target.closest<HTMLElement>('[data-node]')?.dataset.node
           if (id) setActiveNodeId(id)
         }}
@@ -597,9 +635,9 @@ export function Chart({
           })
         }}
         onPointerDown={(e) => {
+          if ((e.target as Element).closest('.node, button')) return
           cancelFocus()
-          if (embedded || e.pointerType !== 'mouse' || e.button !== 0 || (e.target as Element).closest('.node, button'))
-            return
+          if (embedded || e.pointerType !== 'mouse' || e.button !== 0) return
           const element = e.currentTarget
           drag.current = {
             x: e.clientX,
@@ -648,7 +686,7 @@ export function Chart({
               const primary = () => {
                 const jump = node.jumps?.find((link) => link.kind !== 'retry')
                 if (jump && isDateExit && node.jumps.length === 1) onJump(jump.target)
-                else onSelect(node)
+                else selectCard(node)
               }
               const isDateExit = node.kind === 'date' && node.dateRole === 'exit'
               const isVisited = visited.includes(node.id)
@@ -677,7 +715,7 @@ export function Chart({
                   }
                   onPrimary={primary}
                   onJump={onJump}
-                  onComment={() => onSelect(node)}
+                  onComment={() => selectCard(node)}
                   onMouseEnter={() => setHovered(node.id)}
                   onMouseLeave={() => setHovered((cur) => (cur === node.id ? '' : cur))}
                   style={{

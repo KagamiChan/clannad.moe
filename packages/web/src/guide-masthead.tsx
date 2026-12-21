@@ -119,8 +119,10 @@ export function GuideMasthead({
         onClick={openCompanion}
       >
         <Badge
+          icon="leading"
+          size="compact"
           variant="gold"
-          className="gap-0.5 px-1.5 font-semibold tabular-nums max-[359px]:border-0 max-[359px]:bg-transparent max-[359px]:px-0"
+          className="gap-0.5 font-semibold tabular-nums max-[359px]:border-0 max-[359px]:bg-transparent max-[359px]:px-0"
         >
           <Sparkles size={13} strokeWidth={2.2} aria-hidden="true" />
           <span>{orbCount}</span>

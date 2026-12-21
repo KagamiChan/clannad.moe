@@ -3771,7 +3771,7 @@
       "endingKind": "true",
       "endingMeta": {
         "safeTagId": "node.fuuko_1700.safeTag",
-        "spoilerNoteId": "node.fuuko_1700.spoilerNote"
+        "guideNoteId": "node.fuuko_1700.guideNote"
       }
     },
     {
@@ -4758,7 +4758,7 @@
       "endingKind": "good",
       "endingMeta": {
         "safeTagId": "node.fuuko_1860.safeTag",
-        "spoilerNoteId": "node.fuuko_1860.spoilerNote"
+        "guideNoteId": "node.fuuko_1860.guideNote"
       }
     },
     {
@@ -4793,7 +4793,7 @@
       "endingKind": "good",
       "endingMeta": {
         "safeTagId": "node.fuuko_1870.safeTag",
-        "spoilerNoteId": "node.fuuko_1870.spoilerNote"
+        "guideNoteId": "node.fuuko_1870.guideNote"
       }
     }
   ],

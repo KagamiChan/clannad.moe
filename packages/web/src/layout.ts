@@ -204,7 +204,7 @@ export function measureCardHeight(
   const titleLines = Math.max(1, measureLines(content.title ?? '', 14, titleInner, measure, 600).length)
   // Two borders, 9px vertical padding and a 14px title with line-height 1.38.
   let height = 20 + titleLines * 14 * 1.38
-  // Badge chrome includes the icon, gap, horizontal padding and borders.
+  // Compact badges keep 14px total optical padding (6 + 8), plus icon, gap and borders.
   const chrome = { enter: 30, exit: 30, untrigger: 28, event: 33, count: 14 }
   let rowWidth = 0
   let rowHeight = 0
@@ -229,7 +229,7 @@ export function measureCardHeight(
   }
   if (rowHeight) height += 5 + rowHeight
 
-  // Each action (including the save marker) has an 11px icon, 4px gap, 16px padding and two borders.
+  // Each action (including the save marker) has an 11px icon, 4px gap, 16px optical padding (6 + 10) and two borders.
   rowWidth = 0
   for (const action of content.actions) {
     const actionWidth = Math.min(inner, measure(action.label, 11, 500) + 33)
