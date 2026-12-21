@@ -1083,31 +1083,3 @@ export function roundedPath(points: Pt[], radius = CORNER_RADIUS): string {
   }
   return d
 }
-
-/** Convenience for debug overlays / tests. */
-export function layoutBounds(layout: LayoutResult): { left: number; top: number; right: number; bottom: number } {
-  let left = Infinity
-  let top = Infinity
-  let right = -Infinity
-  let bottom = -Infinity
-  for (const node of Object.values(layout.nodes)) {
-    left = Math.min(left, node.x)
-    top = Math.min(top, node.y)
-    right = Math.max(right, node.x + node.width)
-    bottom = Math.max(bottom, node.y + node.height)
-  }
-  for (const edge of layout.edges) {
-    for (const point of edge.points) {
-      left = Math.min(left, point.x)
-      top = Math.min(top, point.y)
-      right = Math.max(right, point.x)
-      bottom = Math.max(bottom, point.y)
-    }
-  }
-  return {
-    left: Number.isFinite(left) ? left : 0,
-    top: Number.isFinite(top) ? top : 0,
-    right: Number.isFinite(right) ? right : 0,
-    bottom: Number.isFinite(bottom) ? bottom : 0,
-  }
-}

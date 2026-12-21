@@ -14,4 +14,4 @@ The content license covers project-authored material in `data/`, `docs/`, and `p
 CC BY-NC-SA 4.0 does not cover the following materials. Their original rights and notices remain in effect.
 
 - **Visual Art's / Key** owns the *CLANNAD* trademarks and game text excerpts, including choice labels, short prompts, and achievement names and descriptions.
-- **Researching Center of KamiKey / KeyFC** retains the rights to the preserved 2008 *CLANNAD Visual Guidebook* materials in `guidebook/` and `archive/`, the original group logos in `packages/web/src/assets/guidebook/`, and the verbatim credits and copyright notice below `<hr />` in `packages/web/src/content/about.*.mdx`.
+- **Researching Center of KamiKey / KeyFC** retains the rights to the preserved 2008 *CLANNAD Visual Guidebook* materials in `guidebook/`, the original group logos in `packages/web/src/assets/guidebook/`, and the verbatim credits and copyright notice below `<hr />` in `packages/web/src/content/about.*.mdx`.

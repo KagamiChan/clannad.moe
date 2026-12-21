@@ -6,7 +6,7 @@
   "exports": {
     "./*": "./src/*.ts"
   },
-  "dependencies": {
+  "devDependencies": {
     "zod": "4.6.7"
   }
 }

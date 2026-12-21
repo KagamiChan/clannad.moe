@@ -22,7 +22,3 @@ export function Alert({ variant, className, ...props }: ComponentProps<'div'> & 
 export function AlertTitle({ className, ...props }: ComponentProps<'h3'>) {
   return <h3 className={cn('m-0 font-semibold', className)} {...props} />
 }
-
-export function AlertDescription({ className, ...props }: ComponentProps<'div'>) {
-  return <div className={cn('text-xs leading-relaxed', className)} {...props} />
-}
