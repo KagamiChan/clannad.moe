@@ -25,12 +25,12 @@
   },
   "devDependencies": {
     "@clannad/core": "workspace:*",
-    "@playwright/test": "1.65.2",
-    "@types/node": "26.6.11",
-    "oxc-parser": "0.163.0",
-    "oxfmt": "0.83.0",
-    "oxlint": "1.98.0",
-    "typescript": "7.0.2",
-    "zod": "4.6.7"
+    "@playwright/test": "catalog:",
+    "@types/node": "catalog:",
+    "oxc-parser": "catalog:",
+    "oxfmt": "catalog:",
+    "oxlint": "catalog:",
+    "typescript": "catalog:",
+    "zod": "catalog:"
   }
 }
