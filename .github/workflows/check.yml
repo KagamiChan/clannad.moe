@@ -13,7 +13,7 @@ permissions:
   contents: read
 
 jobs:
-  check:
+  lint-build:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7.0.1
@@ -24,16 +24,58 @@ jobs:
           cache: pnpm
 
       - run: pnpm install --frozen-lockfile
-      - run: pnpm exec playwright install --with-deps chromium
+      - run: node scripts/web/validate.ts
+      - run: node scripts/web/generate-guide.ts
+      - run: node scripts/web/check-geometry.ts
+      - run: pnpm lint
+      - run: pnpm build
+      - run: pnpm typecheck
 
-      - run: pnpm check
-      - run: pnpm test:e2e
+  unit-test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - uses: pnpm/action-setup@v6.1.1
+      - uses: actions/setup-node@v7.2.0
+        with:
+          node-version: 24
+          cache: pnpm
+
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm test
+
+  e2e:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: ['1/3', '2/3', '3/3']
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - uses: pnpm/action-setup@v6.1.1
+      - uses: actions/setup-node@v7.2.0
+        with:
+          node-version: 24
+          cache: pnpm
+
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm exec playwright install --with-deps chromium
+      - run: pnpm build
+      - run: pnpm test:e2e --shard=${{ matrix.shard }}
       - uses: actions/upload-artifact@v7.0.2
         if: failure()
         with:
-          name: playwright-results
+          name: playwright-results-${{ strategy.job-index }}
           path: |
             test-results/
             playwright-report/
           if-no-files-found: ignore
           retention-days: 7
+
+  check:
+    needs: [lint-build, unit-test, e2e]
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - name: Require all checks to succeed
+        run: test "${{ needs.lint-build.result }}" = success && test "${{ needs.unit-test.result }}" = success && test "${{ needs.e2e.result }}" = success

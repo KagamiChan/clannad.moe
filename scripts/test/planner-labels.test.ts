@@ -1,0 +1,110 @@
+import { activeSavePoints } from '../../packages/web/src/save-points.ts'
+import assert from 'node:assert/strict'
+import { loadGuide, readGuideJson } from '../planner/guide-loader.ts'
+import { test } from 'vitest'
+import { generatePlanner } from '../planner/generate-planner.ts'
+import { createPathPlanner } from '@clannad/core/path-planner'
+import type { NeutralSection } from '@clannad/core/types'
+import { guide } from './guide-fixture.ts'
+import { data } from './planner-snapshot.ts'
+import { planner } from './planner-fixture.ts'
+
+test('full regeneration ignores translated labels and unordered bindings', () => {
+  const partition = (graph: typeof data, label: (id: string) => string) =>
+    [
+      ...activeSavePoints(graph, () => false, label, JSON.stringify, String, createPathPlanner(graph).requirements([])),
+    ].map(([menu, point]) => [
+      menu,
+      point.arms.map((arm) => [
+        arm.choice,
+        arm.destinations.map((d) => [d.id, d.prior.map((r) => [r.outcome, r.alternatives])]),
+      ]),
+    ])
+  const expected = partition(data, (id) => id)
+  for (const collide of [false, true]) {
+    const changed = loadGuide((file) => {
+      const raw = readGuideJson(file)
+      if (file === 'menus.json') (raw as typeof guide.menuTable).bindings.reverse()
+      if (file.startsWith('sections/')) (raw as NeutralSection).clearAwards?.reverse()
+      if (file.startsWith('locales/en/sections/')) {
+        const { values } = raw as { values: Record<string, string> }
+        for (const [key, value] of Object.entries(values))
+          if (key.endsWith('.text'))
+            values[key] = collide ? 'same' : value === 'Yes' ? 'No' : value === 'No' ? 'Yes' : value
+      }
+      return raw
+    })
+    const regenerated = generatePlanner(changed)
+    assert.equal(JSON.stringify(regenerated), JSON.stringify(data))
+    const index = changed.buildNodeIndex('en')
+    assert.deepEqual(
+      partition(regenerated, (id) => index[id]?.text ?? id),
+      expected,
+    )
+  }
+})
+
+test('save examples supply the earlier room and lunch choices in play order', () => {
+  function check(graph: typeof data) {
+    const hints = activeSavePoints(
+      graph,
+      () => false,
+      (id) => id,
+      JSON.stringify,
+      String,
+      planner.requirements([]),
+    )
+    const rooms = new Set<string>()
+    for (const point of hints.values())
+      for (const arm of point.arms)
+        for (const dest of arm.destinations) {
+          const run = dest.prior
+            .filter((r) => r.alternatives.length === 1)
+            .flatMap((r) => r.alternatives[0].map(([, c]) => c))
+          function before(choice: string, ...keys: string[]) {
+            const at = run.indexOf(choice)
+            if (at < 0) return
+            assert.ok(
+              keys.some((key) => run.slice(0, at).includes(key)),
+              point.menu + ' missing access to ' + choice,
+            )
+          }
+          if (run.includes('apr18_0310')) rooms.add(point.menu)
+          before('apr18_0310', 'apr17_0440', 'apr17_0530')
+          before('apr17_0530', 'apr17_0490')
+          before('apr17_0490', 'apr17_0460')
+          before('apr17_0440', 'apr17_0400')
+          before('apr17_0400', 'apr17_0370')
+          before('apr18_0590', 'apr18_0560')
+          before('apr18_0600', 'apr18_0560')
+        }
+    for (const menu of ['apr18_0580', 'apr20_0210', 'apr23_1100', 'apr24_0380', 'apr24_0820'])
+      assert.ok(rooms.has(menu), menu)
+  }
+  check(data)
+  const changed = loadGuide()
+  const room = changed.sections.get('public/apr-18')!.nodes.find((n) => n.id === 'apr18_0310')!
+  assert.ok(room.kind === 'option')
+  room.requiresClause = 'library'
+  const regenerated = generatePlanner(changed)
+  assert.throws(() => check(regenerated), /missing access to apr18_0310/)
+})
+
+test('colliding greetings keep distinct menu context and orb destinations use the card title', () => {
+  for (const locale of ['zh', 'en', 'ja'] as const) {
+    const index = guide.buildNodeIndex(locale)
+    const label = (id: string, route?: string) =>
+      route ?? (['apr17_0440', 'apr17_0530'].includes(id) ? 'Greeting' : index[id].text)
+    const hints = activeSavePoints(data, () => false, label, JSON.stringify, String, planner.requirements([]))
+    const destinations = (menu: string) => hints.get(menu)!.arms.flatMap((a) => a.destinations)
+    const reasons = destinations('apr18_0290').find((d) => d.id === 'gunfight_0760')!.prior
+    const both = reasons.find((r) => r.alternatives.length === 2)!.label
+    for (const id of ['apr17_0420', 'apr17_0510']) assert.ok(both.includes(index[id].text), both)
+    for (const [menu, id] of [
+      ['apr20_0210', 'tomoyo_0930'],
+      ['apr21_0080', 'tomoyo_0940'],
+    ]) {
+      assert.equal(destinations(menu).find((d) => d.id === id)?.label, index[id].text)
+    }
+  }
+})

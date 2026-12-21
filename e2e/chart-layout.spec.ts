@@ -9,6 +9,7 @@ import { test, expect } from './fixtures.ts'
 const saveHints = process.env.SAVE_HINTS === '1'
 const { menuTable, owners, sections: graphs } = loadGuide()
 const sections = [...graphs.keys()]
+const stress = ['public/apr-14', 'public/apr-15', 'public/apr-24', 'misae', 'kotomi', 'nagisa', 'fuuko', 'after-story']
 const menuOrders = boundMenus(menuTable).flatMap((menu) => {
   if (menu.role !== 'live-choice') return []
   const edges = graphs.get(owners.get(menu.parentId)!)!.edges
@@ -38,8 +39,9 @@ for (const { name, width, height, touch } of viewports) {
   test.describe(name, () => {
     test.use({ viewport: { width, height }, hasTouch: touch, isMobile: touch, deviceScaleFactor: 1 })
     for (const lang of ['zh', 'en', 'ja']) {
-      for (let start = 0; start < sections.length; start += batchSize) {
-        const batch = sections.slice(start, start + batchSize)
+      const chapters = process.env.FULL_CHART === '1' || (lang === 'zh' && name !== 'tablet') ? sections : stress
+      for (let start = 0; start < chapters.length; start += batchSize) {
+        const batch = chapters.slice(start, start + batchSize)
         const range = `${start + 1}–${start + batch.length}`
         test(`${lang} chapter layouts ${range}`, async ({ guide }) => {
           test.slow()

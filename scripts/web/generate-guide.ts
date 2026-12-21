@@ -17,19 +17,21 @@ const output = fileURLToPath(new URL('../../packages/web/src/generated/', import
 
 type Guide = ReturnType<typeof loadGuide>
 
-export function createPlannerCache() {
-  let cached:
-    | { key: string; planner: ReturnType<typeof generatePlanner>; paths: ReturnType<typeof checkSkipCauses>['paths'] }
-    | undefined
+function compilePlanner(guide: Guide) {
+  const planner = generatePlanner(guide)
+  const { paths } = checkSkipCauses(guide.skipCauses, guide.sections.values(), planner, (ok, message) => {
+    if (!ok) throw Error(message)
+  })
+  return { planner, paths }
+}
+
+export function createPlannerCache(compile = compilePlanner) {
+  let cached: ({ key: string } & ReturnType<typeof compilePlanner>) | undefined
   return (guide: Guide) => {
     const { manifest, sections, menuTable, saves, achievements, preferences, skipCauses } = guide
     const key = JSON.stringify([manifest, [...sections], menuTable, saves, achievements, preferences, skipCauses])
     if (cached?.key === key) return cached
-    const planner = generatePlanner(guide)
-    const { paths } = checkSkipCauses(skipCauses, sections.values(), planner, (ok, message) => {
-      if (!ok) throw Error(message)
-    })
-    return (cached = { key, planner, paths })
+    return (cached = { key, ...compile(guide) })
   }
 }
 

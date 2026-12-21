@@ -12,7 +12,7 @@ Overview of the active components in `clannad-visual-guidebook`. For coding conv
 | `formal/` | Lean 4.16.0 compiler, game VM semantics, kernel proofs, and guidebook verifier. |
 | `scripts/planner/` | Checked guide loader, planner compiler, Lean graph export and negative controls. |
 | `scripts/web/` | Guide and search generation, validation, geometry checks and Steam wording audits. |
-| `scripts/test/` | Node test suites and fixtures shared with Playwright. |
+| `scripts/test/` | Vitest suites running in Node (`pnpm test`) and fixtures shared with Playwright. |
 | `e2e/` | Playwright Test specs, fixtures, and page objects for HTTP responses, reader interactions, offline access, save imports, and rendered chart layouts. |
 | `playwright.config.ts` | Configures the HTTP, browser, save, and chart projects and their shared local Workers preview. |
 | `tools/` | Offline Python exploration scripts (`quotient_explorer.py`, `symbolic_reachability.py`) and the headless CLANNAD walkthrough runner under `tools/siglus/` (cross-platform native runner + Windows x86 original-engine harness). |
@@ -107,6 +107,16 @@ validators check relationships across files. Apply shared invariants to the
 whole corpus, Storybook catalog, and rendered UI wherever possible. Keep
 negative controls that mutate valid inputs and prove rejection, and exercise
 real interactions such as drawer history and offline recovery in the browser.
+
+Run `pnpm test` to generate a fresh guide snapshot and run Vitest. The planner
+corpus suite partitions menus and targets across workers. Each entry is checked
+once per input state. Tests that mutate compiler inputs regenerate their own
+outputs.
+
+The chart project visits every chapter in Chinese on desktop and mobile and
+uses stress chapters for tablet and other languages. Run
+`FULL_CHART=1 pnpm test:e2e --project=chart` for every chapter, language and
+viewport combination. Set `SAVE_HINTS=1` to start each visit with hints enabled.
 
 Avoid copying a node's static prose into a test or repeating a rule already
 enforced universally. For example, compare a localized link with its canonical
