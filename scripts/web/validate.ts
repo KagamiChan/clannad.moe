@@ -9,7 +9,6 @@ import { checkSkipCauses } from './validate-skip-causes.ts'
 import { boundMenus, choiceParents } from '@clannad/core/menu-table'
 import fs from 'node:fs'
 import path from 'node:path'
-import { createHash } from 'node:crypto'
 import { CANONICAL, languages as LANGS, loadGuide } from '../planner/guide-loader.ts'
 import type { Manifest, NeutralComment, NeutralNode } from '@clannad/core/types'
 import { validateUi, matchesMenuTitle, checkCommentTemplates } from './validate-ui.ts'
@@ -31,7 +30,6 @@ type ValidateManifest = Manifest & {
 const ROOT = process.cwd()
 const readJson = <T = unknown>(file: string): T =>
   JSON.parse(fs.readFileSync(path.join(ROOT, file), 'utf8')) as T
-const sha256 = (file: string): string => createHash('sha256').update(fs.readFileSync(file)).digest('hex')
 const errors: string[] = []
 const check = (condition: unknown, message: string): void => {
   if (!condition) errors.push(message)
@@ -76,8 +74,7 @@ const EXPECTED_DATES: Record<string, string[]> = {
 const guide = loadGuide()
 const { sections, nodeIndex, menuTable, chunkValues, buildNodeIndex } = guide
 const manifest: ValidateManifest = guide.manifest
-const assets = manifest.assets
-const eventMarks: string[] = assets?.eventMarks ?? []
+const eventMarks: string[] = manifest.assets?.eventMarks ?? []
 
 check(manifest.routes?.length === 12, `expected 12 routes, got ${manifest.routes?.length}`)
 check(sections.size === 24, `expected 24 section files, got ${sections.size}`)
@@ -341,53 +338,10 @@ for (const entry of manualContents) {
 }
 
 // ---------------------------------------------------------------------------
-// Assets / credits
+// Event marks
 // ---------------------------------------------------------------------------
-check(!!assets && typeof assets.root === 'string', 'manifest.assets.root missing')
-if (assets) {
-  const assetRoot = path.join(ROOT, assets.root)
-  check(fs.existsSync(assetRoot), `asset root missing: ${assets.root}`)
-  check(
-    Array.isArray(assets.files) && assets.files.length > 0,
-    'manifest.assets.files must list the runtime artwork',
-  )
-  for (const asset of assets.files ?? []) {
-    const file = path.join(assetRoot, asset.path)
-    check(fs.existsSync(file), `missing asset ${asset.path}`)
-    if (!fs.existsSync(file)) continue
-    check(sha256(file) === asset.sha256, `asset hash changed ${asset.path}`)
-  }
-  check(eventMarks.length === 8, `expected 8 event marks, got ${eventMarks.length}`)
-  check(new Set(eventMarks).size === eventMarks.length, 'event marks must be unique')
-  for (const mark of eventMarks) {
-    for (const state of ['A', 'B']) {
-      const file = path.join(assetRoot, 'Comment', `Comment_Mark_${mark}[${state}].png`)
-      check(fs.existsSync(file), `missing event icon ${mark}[${state}]`)
-    }
-  }
-  const routeIcons = assets.routeIcons ?? {}
-  for (const route of manifest.routes) {
-    const icon = routeIcons[route.id]
-    check(typeof icon === 'string' && icon.length > 0, `route icon missing for ${route.id}`)
-    if (icon) check(fs.existsSync(path.join(assetRoot, icon)), `route icon file missing for ${route.id}: ${icon}`)
-  }
-  const creditKeys = new Set()
-  for (const logo of assets.creditLogos ?? []) {
-    check(typeof logo.key === 'string' && logo.key.length > 0, 'credit logo key missing')
-    check(!creditKeys.has(logo.key), `duplicate credit logo key ${logo.key}`)
-    creditKeys.add(logo.key)
-    check(fs.existsSync(path.join(assetRoot, logo.file)), `credit logo file missing: ${logo.file}`)
-    try {
-      new RegExp(logo.match, 'i')
-    } catch (error) {
-      check(
-        false,
-        `credit logo pattern invalid for ${logo.key}: ${error instanceof Error ? error.message : String(error)}`,
-      )
-    }
-  }
-  check(creditKeys.has('kami') && creditKeys.has('keyfc') && creditKeys.has('clannad'), 'credit logo keys')
-}
+check(eventMarks.length === 8, `expected 8 event marks, got ${eventMarks.length}`)
+check(new Set(eventMarks).size === eventMarks.length, 'event marks must be unique')
 
 // ---------------------------------------------------------------------------
 // Steam choices (frontend menu data)

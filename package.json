@@ -2,7 +2,7 @@
   "name": "clannad-visual-guidebook",
   "version": "1.0.0",
   "description": "A guidebook for Visual Novel game CLANNAD, originally created by Kamikey/KeyFC",
-  "repository": "git@github.com:KagamiChan/clannad-visual-guidebook.git",
+  "repository": "git@github.com:KagamiChan/clannad.moe.git",
   "author": "Kagami <moe.pascal@gmail.com>",
   "license": "MIT",
   "private": true,

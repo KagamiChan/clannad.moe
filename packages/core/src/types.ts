@@ -151,13 +151,7 @@ export type Manifest = {
     sections: { sectionId: string; title?: string }[]
   }[]
   assets?: {
-    root: string
-    eventIconPattern?: string
-    routeIconPattern?: string
     eventMarks?: string[]
-    routeIcons?: Record<string, string>
-    creditLogos?: { key: string; file: string; match: string }[]
-    files?: { path: string; sha256: string }[]
   }
   counts?: Record<string, number>
 }

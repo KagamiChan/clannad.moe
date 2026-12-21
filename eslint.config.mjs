@@ -11,7 +11,6 @@ export default defineConfig(
     'test-results/**',
     'playwright-report/**',
     'guidebook/**',
-    'archive/**',
     'packages/web/src/paraglide/**',
     'packages/web/src/generated/**',
     'packages/web/src/routeTree.gen.ts',
