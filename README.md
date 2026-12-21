@@ -4,7 +4,7 @@ An interactive edition of the CLANNAD walkthrough (based on the 2008 Kamikey / K
 
 ## Web app
 
-Requires Node `^22.18.0` or `>=24.0.0` and pnpm 12 (pinned in `package.json`).
+Requires Node `^22.19.0` or `>=24.0.0` and pnpm 12 (pinned in `package.json`).
 
 ```sh
 pnpm install --frozen-lockfile
