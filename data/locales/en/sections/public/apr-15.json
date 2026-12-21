@@ -77,6 +77,6 @@
     "node.apr15_0290.comment.select": "Choose {0} for the first of three hallway talks required for {3}. Talk to her again at {1} on April 17 and {2} on April 18.",
     "node.apr15_0290.comment.optionNote.0": "Misae can take part in {4}, 3-on-3 basketball and Graduation.",
     "node.apr15_0110.comment.rule.0": "{0} → {1}",
-    "node.apr15_0110.comment.rule.1": "These two choices are required for {8}. You can still enter it without choosing {13}. To keep {2} and {3} open and reach {9}, also choose {13}."
+    "node.apr15_0110.comment.rule.1": "Both {8} and {9} require these two choices. Neither requires {13}. To keep {2} and {3} open, also choose {13}."
   }
 }
