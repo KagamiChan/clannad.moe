@@ -924,6 +924,29 @@ test('Escape returns to the link that opened a chart card from reading', async (
   await expect(opener).toBeInViewport()
 })
 
+test('Escape preserves a pan into the overlay range until the chart scrolls back', async ({ page, guide }) => {
+  await guide.gotoChapter('en', 'public/apr-14')
+  await page.evaluate(() => document.fonts.ready)
+  const viewport = page.locator('.viewport')
+  const range = () => viewport.evaluate((el) => el.scrollWidth - el.clientWidth)
+  const left = () => viewport.evaluate((el) => el.scrollLeft)
+  const card = guide.chartCard('apr14_0020')
+  expect(await range()).toBe(0)
+  const original = await card.boundingBox()
+  await guide.openNode('apr14_0020')
+  await viewport.evaluate((el) => el.scrollTo(240, 0))
+  await expect.poll(left).toBe(240)
+  await expect(card).toBeInViewport({ ratio: 1 })
+  const panned = await card.boundingBox()
+  await page.keyboard.press('Escape')
+  await expect(guide.drawer).not.toBeAttached()
+  expect(await left()).toBe(240)
+  expect(await card.boundingBox()).toEqual(panned)
+  await viewport.evaluate((el) => el.scrollTo(0, 0))
+  await expect.poll(range).toBe(0)
+  expect(await card.boundingBox()).toEqual(original)
+})
+
 test('Escape preserves manual scrolling with the drawer open', async ({ page, guide }) => {
   await guide.gotoChapter('en', 'misae')
   await guide.openNode('misae_0020')
@@ -1025,6 +1048,12 @@ test('answer drawers identify the histories for each applicable menu', async ({ 
 })
 
 test('gamebook retry prompts identify the menu return', async ({ guide }) => {
+  const pill = guide.drawer.locator('header [data-card-kind="event"]')
+  await guide.gotoChapter('en', 'public/apr-20', 'apr20_0810')
+  await expect(pill).toHaveText('Story Event')
+  const eventHeight = (await pill.boundingBox())!.height
   await guide.gotoChapter('en', 'public/apr-20', 'apr20_0410')
-  await expect(guide.drawer.locator('header [data-card-kind]')).toHaveText('Return to menu')
+  await expect(pill).toHaveText('Return to menu')
+  expect(await pill.locator('svg.lucide-rotate-ccw').boundingBox()).toMatchObject({ width: 13, height: 13 })
+  expect((await pill.boundingBox())!.height).toBe(eventHeight)
 })

@@ -146,7 +146,7 @@ export function CardKindPill({
       data-card-kind={kind}
       className={cn(kindStyles[kind], positive && positiveSurface, 'shrink-0 text-xs shadow-none [&>svg]:mt-0')}
     >
-      {returnsToMenu ? <RotateCcw aria-hidden /> : <NodeKindIcon kind={kind} positiveEnding={positive} />}
+      <NodeKindIcon kind={kind} positiveEnding={positive} returnsToMenu={returnsToMenu} />
       {kindLabel(lang, kind, returnsToMenu)}
     </Badge>
   )
@@ -160,20 +160,29 @@ const KIND_ICON_COLOR: Partial<Record<CardKind, string>> = {
   quit: 'text-[#f2be72]',
 }
 
-function NodeKindIcon({ kind, positiveEnding }: { kind: CardKind; positiveEnding?: boolean }) {
+function NodeKindIcon({
+  kind,
+  positiveEnding,
+  returnsToMenu,
+}: {
+  kind: CardKind
+  positiveEnding?: boolean
+  returnsToMenu?: boolean
+}) {
   const props = {
-    className: cn('mt-[3px] shrink-0 opacity-90', KIND_ICON_COLOR[kind]),
+    className: cn('mt-[3px] shrink-0', kind === 'event' ? 'text-slate-500' : 'opacity-90', KIND_ICON_COLOR[kind]),
     size: 13,
     strokeWidth: 2,
     'aria-hidden': true as const,
   }
+  if (returnsToMenu) return <RotateCcw {...props} />
   switch (kind) {
     case 'option':
       return <ChevronRight {...props} strokeWidth={2.2} className="mt-[3px] shrink-0 text-[#307552]" />
     case 'jump':
       return <ArrowRight {...props} />
     case 'event':
-      return <Sparkles {...props} className="mt-[3px] shrink-0 text-slate-500" />
+      return <Sparkles {...props} />
     case 'orb':
       return <LightOrbMark size={16} className="mt-px" />
     case 'selection':

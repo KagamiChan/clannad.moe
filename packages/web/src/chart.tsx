@@ -228,7 +228,11 @@ export function Chart({
   const [fitZoom, setFitZoom] = useState<number | null>(null)
   const desktopSheet = useMediaQuery('(min-width: 761px)')
   const [autoFit, setAutoFit] = useState(!focus)
-  useLayoutEffect(() => setFitZoom(null), [data.sectionId])
+  const [overlaySpaceHeld, setOverlaySpaceHeld] = useState(false)
+  useLayoutEffect(() => {
+    setFitZoom(null)
+    setOverlaySpaceHeld(false)
+  }, [data.sectionId])
   useLayoutEffect(() => {
     if (focus && !desktopSheet) {
       setAutoFit(false)
@@ -495,6 +499,10 @@ export function Chart({
     if (!element || !layout) return
     const update = () => {
       if (!pendingFocus.current && !drag.current) releaseCameraGutters(element)
+      // Keep the spacer through the close render, even if Escape precedes the next scroll frame.
+      // The content width includes any Locate gutters still needed by the camera.
+      const naturalRight = Math.max(0, element.firstElementChild!.clientWidth - element.clientWidth)
+      setOverlaySpaceHeld(desktopSheet && (!!sheet || element.scrollLeft > naturalRight + 0.5))
       setPaneWidth(element.clientWidth)
       setPaneHeight(element.clientHeight)
       const origin = canvasOrigin(element)
@@ -530,7 +538,7 @@ export function Chart({
       element.removeEventListener('scroll', onScroll)
       observer.disconnect()
     }
-  }, [layout, effectiveZoom, embedded, focus, sheet, visibleHeight, visibleWidth])
+  }, [layout, effectiveZoom, embedded, focus, sheet, desktopSheet, visibleHeight, visibleWidth])
 
   function fitChart() {
     const element = pane.current
@@ -539,6 +547,7 @@ export function Chart({
     const heightFit = Math.min((element.clientHeight - 48) / layout.height, 1)
     const next = fitMode === 'full' ? Math.min(widthFit, heightFit) : Math.max(widthFit, 0.35)
     anchorZoom(next)
+    if (!sheet) setOverlaySpaceHeld(false)
     setFitZoom(next)
   }
 
@@ -725,7 +734,7 @@ export function Chart({
           </div>
         </div>
         {/* Give the rightmost column room to scroll past the overlay without moving the centered canvas. */}
-        {!embedded && desktopSheet && sheet && (
+        {!embedded && desktopSheet && (sheet || overlaySpaceHeld) && (
           <div
             aria-hidden
             style={{ width: `calc(max(100%, ${canvasWidth}px) + var(--sheet-width))`, height: 1, marginTop: -1 }}
