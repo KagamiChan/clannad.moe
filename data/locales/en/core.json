@@ -87,6 +87,7 @@
     "formula.or": " or ",
     "formula.skipped": " (another option or skipped menu)",
     "formula.exclude": "Did not choose ",
+    "formula.revisit": " was chosen earlier in this search. You returned without a teammate after taking the first-visit branch · ",
     "formula.observed": "Occurred: ",
     "formula.absent": "Did not occur: ",
     "formula.any": "If any condition above is met, follow “{yes}”; otherwise follow “{no}”.",

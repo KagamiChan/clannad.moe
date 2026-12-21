@@ -86,7 +86,7 @@ export function deduplicateVisibleMenus(menus: SteamMenu[]): SteamMenu[] {
       menu.role,
       menu.role === 'live-choice' ? (menu.prompt ?? '') : '',
       menu.note ?? '',
-      menu.variantNote ?? '',
+      menu.role === 'live-choice' || menu.variants?.length ? (menu.variantNote ?? '') : '',
       [...menu.choices]
         .sort(byIndex)
         .map((choice) => [
@@ -238,18 +238,21 @@ export function localizeSection(
         node.stageRule?.kind === 'reuse' ? nodes.get(node.stageRule.condition)!.conditionFormula : node.conditionFormula
       if (formula && context.lang && context.nodeIndex) {
         const { yes, no } = formulaBranches(section, node.id)
+        // A self-reference records the first visit, before returning to the search menu.
+        let previousVisit: CommentSelectSegment[] | undefined
+        if (formula.kind === 'observed' && parent(formula.ref.nodeId) === node) {
+          const option = parent(node.id)
+          const menu = option && parent(option.id)
+          if (option?.kind === 'option' && menu?.kind === 'selection')
+            previousVisit = [pathLink(menu), pathLink(option)]
+        }
         formulaRules = formatConditionFormula(formula, context.lang, context.nodeIndex, core, {
           trueBranch: label(yes),
           falseBranch: label(no),
+          previousVisit,
           contextFor(id) {
             const previous = parent(id)
             if (!previous) return []
-            // A repeat check observes its own earlier outcome. Identify the search choice.
-            if (previous === node) {
-              const option = parent(node.id)
-              const menu = option && parent(option.id)
-              if (option?.kind === 'option' && menu?.kind === 'selection') return [pathLink(menu), pathLink(option)]
-            }
             // A menu reached through one staged outcome identifies the relevant check.
             const check = parent(previous.id)
             return check?.stageRule?.kind === 'reuse' ? [pathLink(check), pathLink(previous)] : []

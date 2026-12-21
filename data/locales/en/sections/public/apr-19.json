@@ -65,8 +65,12 @@
     "node.apr19_0120.comment.optionNote.0": "Yukine can join {2}. If you chose {1} at {0} on April 18, this choice has no effect.",
     "node.apr19_0420.comment.optionNote.0": "Kotomi’s Affection rises by 1",
     "node.apr19_0450.comment.optionNote.0": "Kotomi’s Affection rises by 1",
-    "node.apr19_0230.comment.select": "• Choosing {9} at {8} on April 18 takes you off {10}. You get {4}, {3} and {5}. Otherwise {6} replaces {5}.\n• If you didn’t visit the reference room on April 18, choose {6} → {7}. This is your last chance to enter {10}.",
+    "node.apr19_0230.comment.select": "Choose from {3}, {4} and {5}. If you missed the reference room on April 18, {5} → {6} is your last chance to enter {7}.",
     "node.apr19_0230.comment.optionNote.0": "Yukine can join {2}. If you chose {1} at {0} on April 18, this choice has no effect.",
-    "node.apr19_0381.text": "April 17: Kotomi’s library books on the table"
+    "node.apr19_0381.text": "April 17: Kotomi’s library books on the table",
+    "node.apr19_0330.comment.summary": "",
+    "node.apr19_0330.comment.caution": "",
+    "node.apr19_0330.comment.eventNote": "",
+    "node.apr19_0330.comment.select": "Choosing {1} at {0} on April 18 closed {2}. Alongside {3} and {4}, you now get {5} in place of the reference room."
   }
 }

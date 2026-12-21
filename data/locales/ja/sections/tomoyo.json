@@ -82,7 +82,7 @@
     "node.tomoyo_0950.guideNote": "美佐枝の光の玉を入手しなくても智代ルートはクリアできる。",
     "node.tomoyo_0060.comment.optionNote.0": "{1}の条件を満たすと幸村が{0}に参加する。",
     "node.tomoyo_0380.comment.optionNote.0": "杏が{0}に参加",
-    "node.tomoyo_0490.comment.select": "{1}には、{2}で{0}を選ぶ必要がある。事前に幸村ルートをクリアし、それまでのコンボのアイコンが付いた選択肢も選んでおこう。",
+    "node.tomoyo_0490.comment.select": "{2}で{0}を選ぶとコンボが始まる。{1}を最後までつなげるには、幸村ルートをクリア済みで、それまでのコンボのアイコンが付いた選択肢も選んでいる必要がある。",
     "node.tomoyo_0490.comment.optionNote.0": "{1}に必須。",
     "node.tomoyo_0870.comment.select": "• 4月15日と17日は両日とも寮の廊下で美佐枝に話しかける。\n• 4月18日 {0} → {1}。\n• 4月20日は{11}、または{2}で{10}を選ぶ。{3}なら{4}で{5}を選ぶか、{6}の後に{7}で{8}を選ぶ。\n• {12}をクリア済みなら、ここで{9}を選ぶと{13}を入手できる。",
     "node.tomoyo_0530.text": "5月6日、智代に向かっていく杏を止めるか",
@@ -106,6 +106,9 @@
     "node.tomoyo_0860.text": "いいえ",
     "node.tomoyo_0931.text": "智代の光の玉が未取得か",
     "node.tomoyo_0932.text": "はい",
-    "node.tomoyo_0933.text": "いいえ"
+    "node.tomoyo_0933.text": "いいえ",
+    "node.tomoyo_0921.text": "美佐枝の光の玉が未取得か",
+    "node.tomoyo_0922.text": "はい",
+    "node.tomoyo_0923.text": "いいえ"
   }
 }

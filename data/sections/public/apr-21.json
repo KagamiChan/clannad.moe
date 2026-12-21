@@ -1695,7 +1695,13 @@
         "box": 1,
         "line": 0
       },
-      "routeBadges": [],
+      "routeBadges": [
+        {
+          "side": "right",
+          "effect": "enter",
+          "key": "misae"
+        }
+      ],
       "asideNoteIds": [],
       "scriptPoints": [
         {
@@ -1814,7 +1820,13 @@
         "box": 1,
         "line": 0
       },
-      "routeBadges": [],
+      "routeBadges": [
+        {
+          "side": "right",
+          "effect": "enter",
+          "key": "misae"
+        }
+      ],
       "asideNoteIds": [],
       "scriptPoints": [
         {

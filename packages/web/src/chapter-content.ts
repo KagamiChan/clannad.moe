@@ -235,7 +235,9 @@ export function buildChapter(
       alternatives.forEach((menu, i) => {
         const suffix =
           alternatives.length > 1 ? ' · ' + m.ui_alternative({ n: i + 1, total: alternatives.length }, locale) : ''
-        groups.push(...makeMenu(menu, label({}, locale) + suffix))
+        const condition =
+          suffix && !historical && !menu.variants?.length && menu.variantNote ? ' · ' + menu.variantNote : ''
+        groups.push(...makeMenu(menu, label({}, locale) + suffix + condition))
         for (const choice of [...menu.choices, ...(menu.variants ?? []).flatMap((v) => v.choices)]) {
           if (choice.nodeId) covered.add(choice.nodeId)
         }

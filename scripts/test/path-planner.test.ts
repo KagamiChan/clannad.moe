@@ -977,7 +977,7 @@ test('a later dependency invisible to the selected plan defeats a blanket recomm
 test('planner catalog is deterministic and distinguishes ending, award, and spend cards', () => {
   assert.deepEqual(generatePlanner(), data)
   assert.equal(data.sections.length, 24)
-  assert.equal(data.nodes.length, 1924)
+  assert.equal(data.nodes.length, 1927)
   assert.deepEqual(Object.keys(data.clears).map(Number), PLANNER_CLEAR_FLAGS)
   assert.equal(data.targets.filter((target) => target.kind === 'orb').length, 14)
   assert.equal(data.targets.filter((target) => ['good', 'true', 'bad', 'ending'].includes(target.kind)).length, 49)
@@ -1878,7 +1878,6 @@ test('every ending, light and special event has a plan with its prerequisites', 
 
 test('an uncharted first-clear test rejoins after the award on repeat', () => {
   for (const [start, award, next] of [
-    ['tomoyo_0910', 'tomoyo_0930', 'tomoyo_0931'],
     ['kotomi_0870', 'kotomi_0880', 'kotomi_0950'],
     ['kappei_0220', 'kappei_0240', 'kappei_0270'],
   ]) {
@@ -1893,6 +1892,7 @@ test('an uncharted first-clear test rejoins after the award on repeat', () => {
 
 test('first and repeat clears follow opposite arms at each light gate', () => {
   for (const [gate, award, next] of [
+    ['tomoyo_0921', 'tomoyo_0930', 'tomoyo_0931'],
     ['tomoyo_0931', 'tomoyo_0940', 'tomoyo_0950'],
     ['fujibayashi_0641', 'fujibayashi_0660', 'fujibayashi_0680'],
     ['yukine_0581', 'yukine_0590', 'yukine_0620'],
@@ -3053,6 +3053,7 @@ test('replay, orb, spend and event targets follow a replacement catalog', () => 
 test('negated flag guards preserve both VM destinations', () => {
   for (const [id, flag, yes, no] of [
     ['tomoyo_0900', 13, 'tomoyo_0910', 'tomoyo_0920'],
+    ['tomoyo_0921', 31, 'tomoyo_0923', 'tomoyo_0922'],
     ['tomoyo_0931', 3, 'tomoyo_0933', 'tomoyo_0932'],
     ['after_story_1770', 32, 'after_story_1780', 'after_story_1790'],
   ] as const) {
