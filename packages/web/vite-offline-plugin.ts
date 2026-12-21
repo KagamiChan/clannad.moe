@@ -27,16 +27,18 @@ export function guideOffline(): Plugin {
   return {
     name: 'guide-offline',
     apply: 'build',
-    applyToEnvironment: environment => environment.name === 'client',
+    applyToEnvironment: (environment) => environment.name === 'client',
     async generateBundle() {
-      const manifest = ['/offline.html', '/favicon.svg', '/favicon.ico'].map(url => ({
+      const manifest = ['/offline.html', '/favicon.svg', '/favicon.ico'].map((url) => ({
         url,
-        revision: createHash('sha256').update(readFileSync(new URL('.' + url, publicRoot))).digest('hex'),
+        revision: createHash('sha256')
+          .update(readFileSync(new URL('.' + url, publicRoot)))
+          .digest('hex'),
       }))
       this.emitFile({
         type: 'asset',
         fileName: 'sw.js',
-        source: 'self.__SW_MANIFEST = ' + JSON.stringify(manifest) + ';\n' + await bundleWorker(),
+        source: 'self.__SW_MANIFEST = ' + JSON.stringify(manifest) + ';\n' + (await bundleWorker()),
       })
     },
   }

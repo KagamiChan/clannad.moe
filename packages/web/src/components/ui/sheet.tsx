@@ -55,7 +55,9 @@ export function SideSheet({
     }
   }, [fallbackFocus])
   return (
-    <div ref={sheet} tabIndex={-1}
+    <div
+      ref={sheet}
+      tabIndex={-1}
       role="dialog"
       aria-modal="false"
       aria-label={label}
@@ -68,11 +70,17 @@ export function SideSheet({
       <div className="hidden justify-center pt-2 pb-0.5 guide-mobile:flex" aria-hidden="true">
         <span className="h-1 w-10 rounded-full bg-[#c5d3e0]" />
       </div>
-      <SheetHeader locateAction={locateAction} historyNav={historyNav} label={label} closeLabel={closeLabel} onClose={onClose} />
-      <div ref={bodyRef} className={cn(
-        'min-h-0 flex-1 overflow-auto overscroll-contain px-5 pb-8 guide-mobile:px-3',
-        !flush && 'pt-3',
-      )}>
+      <SheetHeader
+        locateAction={locateAction}
+        historyNav={historyNav}
+        label={label}
+        closeLabel={closeLabel}
+        onClose={onClose}
+      />
+      <div
+        ref={bodyRef}
+        className={cn('min-h-0 flex-1 overflow-auto overscroll-contain px-5 pb-8 guide-mobile:px-3', !flush && 'pt-3')}
+      >
         {children}
       </div>
     </div>
@@ -80,26 +88,46 @@ export function SideSheet({
 }
 
 function SheetHeader({ historyNav, locateAction, label, closeLabel, onClose }: SideSheetProps) {
-  const actionClass = 'shrink-0 h-7 w-7 rounded-lg bg-white/95 p-0 text-muted-foreground shadow-xs hover:text-foreground guide-mobile:h-9 guide-mobile:w-9'
+  const actionClass =
+    'shrink-0 h-7 w-7 rounded-lg bg-white/95 p-0 text-muted-foreground shadow-xs hover:text-foreground guide-mobile:h-9 guide-mobile:w-9'
   return (
     <div className="flex shrink-0 items-center justify-between gap-2 border-b border-border bg-white px-4 py-2">
       <h2 className="mr-auto text-base font-semibold text-[var(--accent-sky-deep)]">{label}</h2>
       {historyNav && (
-        <div role="group" className="flex divide-x divide-border overflow-hidden rounded-lg border border-border bg-white/95 shadow-xs">
-          {([
-            [ChevronLeft, historyNav.backLabel, historyNav.onBack],
-            [ChevronRight, historyNav.forwardLabel, historyNav.onForward],
-          ] as const).map(([Icon, title, move]) => (
-            <Button key={title} variant="ghost" size="icon" aria-label={title} title={title}
-              disabled={!move} onClick={move} className="-my-px h-7 w-7 rounded-none p-0 first:border-r text-[var(--accent-sky-deep)] focus-visible:-outline-offset-2 disabled:opacity-30 guide-mobile:h-9 guide-mobile:w-9">
+        <div
+          role="group"
+          className="flex divide-x divide-border overflow-hidden rounded-lg border border-border bg-white/95 shadow-xs"
+        >
+          {(
+            [
+              [ChevronLeft, historyNav.backLabel, historyNav.onBack],
+              [ChevronRight, historyNav.forwardLabel, historyNav.onForward],
+            ] as const
+          ).map(([Icon, title, move]) => (
+            <Button
+              key={title}
+              variant="ghost"
+              size="icon"
+              aria-label={title}
+              title={title}
+              disabled={!move}
+              onClick={move}
+              className="-my-px h-7 w-7 rounded-none p-0 first:border-r text-[var(--accent-sky-deep)] focus-visible:-outline-offset-2 disabled:opacity-30 guide-mobile:h-9 guide-mobile:w-9"
+            >
               <Icon size={15} aria-hidden />
             </Button>
           ))}
         </div>
       )}
       {locateAction && (
-        <Button variant="outline" size="icon" className={actionClass}
-          aria-label={locateAction.label} title={locateAction.label} onClick={locateAction.onLocate}>
+        <Button
+          variant="outline"
+          size="icon"
+          className={actionClass}
+          aria-label={locateAction.label}
+          title={locateAction.label}
+          onClick={locateAction.onLocate}
+        >
           <LocateFixed size={15} aria-hidden />
         </Button>
       )}

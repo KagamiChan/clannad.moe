@@ -7,7 +7,9 @@ import { introHead } from '../../../seo'
 import { GuideLoadErrorPage } from './-guide-page'
 
 export const Route = createFileRoute('/$lang/guide/intro')({
-  loader: async ({ context }) => { await loadCore(context.lang) },
+  loader: async ({ context }) => {
+    await loadCore(context.lang)
+  },
   head: introHead,
   errorComponent: GuideLoadErrorPage,
   headers: () => discoveryHeaders(llmsLink),

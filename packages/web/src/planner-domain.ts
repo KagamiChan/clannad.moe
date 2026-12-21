@@ -1,9 +1,18 @@
 import { createRecommendations } from './planner-recommendations'
 import {
-  achievementKey, achievementTargetKey, getSteamAchievement, isAchievementUnlocked,
-  orbKeys, type SteamAchievement,
+  achievementKey,
+  achievementTargetKey,
+  getSteamAchievement,
+  isAchievementUnlocked,
+  orbKeys,
+  type SteamAchievement,
 } from './steam-achievements'
-export { isAchievementUnlocked, unlockedAchievementCount, otherAchievementsProgress, orbKeys } from './steam-achievements'
+export {
+  isAchievementUnlocked,
+  unlockedAchievementCount,
+  otherAchievementsProgress,
+  orbKeys,
+} from './steam-achievements'
 import { activeSavePoints } from './save-points'
 import { maskedBadgeLabel, maskNodeTitle } from './ending-meta'
 import { m, routeLabel, type Lang } from './i18n'
@@ -11,7 +20,9 @@ import { createPathPlanner, type Plan, type RunHistory } from '@clannad/core/pat
 import type { PersistentGate, PlannerData, PlannerTarget } from '@clannad/core/planner-types'
 import {
   AFTER_STORY_CLEAR_FLAGS,
-  countOrbs, spend, tapeCounter,
+  countOrbs,
+  spend,
+  tapeCounter,
   MAX_ORBS,
   PLANNER_CLEAR_FLAGS,
   toggleProgressMark,
@@ -19,7 +30,8 @@ import {
 } from '@clannad/core/save'
 
 export const plannerData = import.meta.glob<PlannerData>('./generated/planner-data.json', {
-  eager: true, import: 'default',
+  eager: true,
+  import: 'default',
 })['./generated/planner-data.json']
 
 export const pathPlanner = createPathPlanner(plannerData)
@@ -38,8 +50,12 @@ export function resolveTargetId(id: string) {
 export const schoolOrder = plannerData.preferences.schoolOrder
 export const { completionKeys, isCompleted, feasibleOrb, nextOrbs, recommendations, orbTargets } =
   createRecommendations(plannerData, pathPlanner)
-export const milestones = PLANNER_CLEAR_FLAGS.filter(flag =>
-  flag !== tapeCounter.flag && flag !== spend.flag && !AFTER_STORY_CLEAR_SET.has(flag) && !orbKeys.has(plannerClearKey(flag)),
+export const milestones = PLANNER_CLEAR_FLAGS.filter(
+  (flag) =>
+    flag !== tapeCounter.flag &&
+    flag !== spend.flag &&
+    !AFTER_STORY_CLEAR_SET.has(flag) &&
+    !orbKeys.has(plannerClearKey(flag)),
 )
 
 export function toggleProgress(old: string[], key: string) {
@@ -50,7 +66,7 @@ export function toggleAchievement(old: string[], a: SteamAchievement) {
   const manual = achievementKey(a.id)
   if (a.kind !== 'target') return toggleProgress(old, manual)
   const key = achievementTargetKey(a)
-  const next = old.filter(k => k !== manual)
+  const next = old.filter((k) => k !== manual)
   if (old.includes(manual) && !next.includes(key)) return next
   return toggleProgress(next, key)
 }
@@ -69,12 +85,7 @@ function sameEra(id: string, target: string) {
   return Boolean(from && to && (from === 'after-story') === (to === 'after-story'))
 }
 
-export function buildActivePlan(
-  id: string,
-  progress: string[],
-  history: RunHistory,
-  replay: boolean,
-) {
+export function buildActivePlan(id: string, progress: string[], history: RunHistory, replay: boolean) {
   const achievement = getSteamAchievement(id)
   if (achievement && achievement.kind !== 'target') return
   id = resolveTargetId(id)
@@ -83,24 +94,41 @@ export function buildActivePlan(
   const normal: Plan = achieved
     ? { status: 'collected', missing: [], path: [], choices: [], conditions: [] }
     : pathPlanner.plan(id, progress, history)
-  const canReplay = Boolean(achieved || normal.missing.some(g => g.kind === 'clear' && !g.matches))
+  const canReplay = Boolean(achieved || normal.missing.some((g) => g.kind === 'clear' && !g.matches))
   const plan = replay && canReplay ? pathPlanner.plan(id, progress, history, true) : normal
   // The drawer can remount on a locale change. Keep its lazy recovery
   // analysis with this plan, independent of presentation and hint state.
   let details: ReturnType<typeof recoveryDetails> | undefined
-  return { ...plan, canReplay, recovery: () => details ??= recoveryDetails(plan, id, progress, history, replay && canReplay) }
+  return {
+    ...plan,
+    canReplay,
+    recovery: () => (details ??= recoveryDetails(plan, id, progress, history, replay && canReplay)),
+  }
 }
 
 function recoveryDetails(plan: Plan, id: string, progress: string[], history: RunHistory, replay: boolean) {
   const conflict = plan.status === 'unavailable' ? pathPlanner.rewind(id, progress, history, replay) : undefined
   const questions = pathPlanner.recoveryQuestions(plan, id, progress, history, replay)
   const held = countOrbs(progress)
-  const needsOrbs = plan.missing.some(g => g.kind === 'progress' && g.requirement.kind === 'orbs' &&
-    ('minimum' in g.requirement ? g.requirement.minimum : 'maximum' in g.requirement
-      ? g.requirement.maximum : g.requirement.exact) > held)
-  const nextOrb = needsOrbs ? orbTargets.find(item => item.id !== id && item.flag !== undefined &&
-    !progress.includes(plannerClearKey(item.flag)) && feasibleOrb(item, progress, history.school)) ??
-    pathPlanner.wishForFuko(progress) : undefined
+  const needsOrbs = plan.missing.some(
+    (g) =>
+      g.kind === 'progress' &&
+      g.requirement.kind === 'orbs' &&
+      ('minimum' in g.requirement
+        ? g.requirement.minimum
+        : 'maximum' in g.requirement
+          ? g.requirement.maximum
+          : g.requirement.exact) > held,
+  )
+  const nextOrb = needsOrbs
+    ? (orbTargets.find(
+        (item) =>
+          item.id !== id &&
+          item.flag !== undefined &&
+          !progress.includes(plannerClearKey(item.flag)) &&
+          feasibleOrb(item, progress, history.school),
+      ) ?? pathPlanner.wishForFuko(progress))
+    : undefined
   return { conflict, questions, nextOrb }
 }
 
@@ -108,20 +136,24 @@ export function groupOf(target: PlannerTarget): TargetGroup {
   return target.kind === 'orb' || target.kind === 'event' || target.kind === 'achievement' ? target.kind : 'ending'
 }
 
-export const endingTargets = plannerTargets.filter(item => groupOf(item) === 'ending')
-export const eventTargets = plannerTargets.filter(item => item.kind === 'event')
+export const endingTargets = plannerTargets.filter((item) => groupOf(item) === 'ending')
+export const eventTargets = plannerTargets.filter((item) => item.kind === 'event')
 
 export function slotEntry(section: string) {
-  return plannerData.nodes.find(node => node.date && pathPlanner.sectionOf(node.id) === section)
+  return plannerData.nodes.find((node) => node.date && pathPlanner.sectionOf(node.id) === section)
 }
 
 export function requirementKey(gate: PersistentGate) {
   if (gate.kind === 'clear') return 'clear:' + gate.flag + ':' + gate.matches
   const req = gate.requirement
-  const key = req.kind === 'event' ? 'event:' + req.key
-    : 'minimum' in req ? 'min:' + req.minimum
-    : 'maximum' in req ? 'max:' + req.maximum
-    : 'exact:' + req.exact
+  const key =
+    req.kind === 'event'
+      ? 'event:' + req.key
+      : 'minimum' in req
+        ? 'min:' + req.minimum
+        : 'maximum' in req
+          ? 'max:' + req.maximum
+          : 'exact:' + req.exact
   return key + ':' + gate.matches
 }
 
@@ -129,16 +161,17 @@ export function requirementKey(gate: PersistentGate) {
 // Orb, for example, has a separate prerequisite and a further award check.
 export function endingAfter(target: PlannerTarget) {
   if (target.kind !== 'orb') return
-  const edges = plannerData.nodes.find(node => node.id === target.id)?.edges
+  const edges = plannerData.nodes.find((node) => node.id === target.id)?.edges
   if (edges?.length !== 1) return
-  return endingTargets.find(item => item.id === edges[0].to && (item.kind === 'good' || item.kind === 'true'))
+  return endingTargets.find((item) => item.id === edges[0].to && (item.kind === 'good' || item.kind === 'true'))
 }
 
 export function chapterGoals(focus: string) {
   const section = pathPlanner.sectionOf(focus)
   if (!section || section.startsWith('public/') || section === 'after-story') return []
-  return [...endingTargets, ...orbTargets].filter(item =>
-    pathPlanner.sectionOf(item.id) === section && ['good', 'true', 'orb'].includes(item.kind))
+  return [...endingTargets, ...orbTargets].filter(
+    (item) => pathPlanner.sectionOf(item.id) === section && ['good', 'true', 'orb'].includes(item.kind),
+  )
 }
 
 export function routeNotes(plan: Plan) {
@@ -158,11 +191,12 @@ export function savePointsForGuide(
   shield: boolean,
   context?: { plan?: Plan; full: boolean } | { school?: RunHistory['school'] },
 ) {
-  const targets = new Map(plannerTargets.map(target => [target.id, target]))
+  const targets = new Map(plannerTargets.map((target) => [target.id, target]))
   const locale = { locale: lang }
   function title(id: string, route?: string) {
     const label = route
-      ? maskedBadgeLabel(route, shield, m.ui_spoiler_hidden_character({}, locale), pathPlanner.sectionOf(id)) ?? routeLabel(lang, route)
+      ? (maskedBadgeLabel(route, shield, m.ui_spoiler_hidden_character({}, locale), pathPlanner.sectionOf(id)) ??
+        routeLabel(lang, route))
       : index.get(id)!.text
     return maskNodeTitle(id, label, lang, shield)
   }
@@ -173,15 +207,24 @@ export function savePointsForGuide(
     }
     const req = gate.requirement
     if (req.kind === 'event') return m.ui_plan_event_need({ event: req.key }, locale)
-    const comparison = 'minimum' in req ? (req.minimum === MAX_ORBS ? '= ' : '≥ ') + req.minimum
-      : 'maximum' in req ? '≤ ' + req.maximum : '= ' + req.exact
+    const comparison =
+      'minimum' in req
+        ? (req.minimum === MAX_ORBS ? '= ' : '≥ ') + req.minimum
+        : 'maximum' in req
+          ? '≤ ' + req.maximum
+          : '= ' + req.exact
     return m.ui_light_orbs({}, locale) + ' ' + comparison
   }
   const { savePoints, saveDates, saveChoices } = plannerData
   const selected = context && 'full' in context
-  return activeSavePoints({ savePoints, saveDates, saveChoices },
-    id => completionKeys(targets.get(id)!).some(key => progress.has(key)), title, requirementLabel,
-    done => m.ui_plan_unlock_title({ done }, locale),
-    selected ? context.plan ?? { choices: [] } : pathPlanner.requirements([...progress], context?.school),
-    selected && context.full, m.ui_route_era_school({}, locale))
+  return activeSavePoints(
+    { savePoints, saveDates, saveChoices },
+    (id) => completionKeys(targets.get(id)!).some((key) => progress.has(key)),
+    title,
+    requirementLabel,
+    (done) => m.ui_plan_unlock_title({ done }, locale),
+    selected ? (context.plan ?? { choices: [] }) : pathPlanner.requirements([...progress], context?.school),
+    selected && context.full,
+    m.ui_route_era_school({}, locale),
+  )
 }

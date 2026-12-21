@@ -88,7 +88,7 @@ export function buildChapter(
     }
   }
 
-  const nodes = new Map(section.nodes.map(node => [node.id, node]))
+  const nodes = new Map(section.nodes.map((node) => [node.id, node]))
   // Keep the same qualifiers on reading headings and incoming branch links.
   const qualifiers = new Map<string, string>()
   const duplicates = new Map<string, GraphNode[]>()
@@ -106,17 +106,19 @@ export function buildChapter(
       if (node.kind === 'condition') {
         // Compare the destinations beyond the answers, which can themselves
         // have identical labels when the same past choice is checked twice.
-        const destinations = (id: string) => (outgoing.get(id) ?? [])
-          .flatMap(branch => outgoing.get(branch) ?? [])
-        const others = new Set(peers.filter(p => p !== node).flatMap(p => destinations(p.id)))
-        context = destinations(node.id).find(id => !others.has(id))
+        const destinations = (id: string) => (outgoing.get(id) ?? []).flatMap((branch) => outgoing.get(branch) ?? [])
+        const others = new Set(peers.filter((p) => p !== node).flatMap((p) => destinations(p.id)))
+        context = destinations(node.id).find((id) => !others.has(id))
       }
       // A compound title is masked by its owner. Never embed a protected
       // second title in that string.
       if (context && !isSpoilerMaskedTitle(context, true)) {
         const label = index.get(context)?.text
-        if (label) qualifiers.set(node.id, nodes.get(context)?.kind === 'date'
-          ? m.ui_branch_date({ date: label }, locale) : label)
+        if (label)
+          qualifiers.set(
+            node.id,
+            nodes.get(context)?.kind === 'date' ? m.ui_branch_date({ date: label }, locale) : label,
+          )
       }
     }
   }
@@ -135,7 +137,7 @@ export function buildChapter(
     return nodeLink({ sectionId, nodeId }, text)
   }
   function commentParts(segments: CommentSelectSegment[]): ChapterPart[] {
-    return qualifyCommentLinks(segments, id => sectionTitle(lang, id)).map(segment => {
+    return qualifyCommentLinks(segments, (id) => sectionTitle(lang, id)).map((segment) => {
       if (segment.kind !== 'ref') return { text: segment.text }
       if (segment.ref.kind === 'node') return nodeLink(segment.ref, segment.text)
       const target = routeEntry(segment.ref.routeId)
@@ -146,60 +148,74 @@ export function buildChapter(
     })
   }
   function makeMenu(menu: SteamMenu, label: string): ChapterGroup[] {
-    const choices = [...menu.choices].sort((a, b) => a.index - b.index).map(choice => {
-      const target = choice.nodeId ? index.get(choice.nodeId) : undefined
-      const parts = target && choice.nodeId
-        ? [nodeLink({ sectionId: target.sectionId, nodeId: choice.nodeId }, choice.text)]
-        : plain(choice.text)
-      if (choice.extra) parts.push({ text: ' · ' + m.ui_choice_extra({}, locale) })
-      if (target && target.sectionId !== sectionId) {
-        parts.push({ text: ' · ' + sectionTitle(lang, target.sectionId) })
-      }
-      const outcome = choice.outcome
-      if (outcome) {
-        parts.push({ text: ' — ' + outcome.text })
-        if (outcome.kind === 'retry' || outcome.kind === 'conditional-retry') {
-          const parent = index.get(menu.parentId)
-          if (parent) {
-            const label = outcome.kind === 'retry' ? m.ui_retry_menu : m.ui_conditional_retry
-            parts.push(
-              { text: ' (' },
-              nodeLink({ sectionId: parent.sectionId, nodeId: menu.parentId }, label({}, locale)),
-              { text: ')' },
-            )
+    const choices = [...menu.choices]
+      .sort((a, b) => a.index - b.index)
+      .map((choice) => {
+        const target = choice.nodeId ? index.get(choice.nodeId) : undefined
+        const parts =
+          target && choice.nodeId
+            ? [nodeLink({ sectionId: target.sectionId, nodeId: choice.nodeId }, choice.text)]
+            : plain(choice.text)
+        if (choice.extra) parts.push({ text: ' · ' + m.ui_choice_extra({}, locale) })
+        if (target && target.sectionId !== sectionId) {
+          parts.push({ text: ' · ' + sectionTitle(lang, target.sectionId) })
+        }
+        const outcome = choice.outcome
+        if (outcome) {
+          parts.push({ text: ' — ' + outcome.text })
+          if (outcome.kind === 'retry' || outcome.kind === 'conditional-retry') {
+            const parent = index.get(menu.parentId)
+            if (parent) {
+              const label = outcome.kind === 'retry' ? m.ui_retry_menu : m.ui_conditional_retry
+              parts.push(
+                { text: ' (' },
+                nodeLink({ sectionId: parent.sectionId, nodeId: menu.parentId }, label({}, locale)),
+                { text: ')' },
+              )
+            }
           }
         }
-      }
-      return { parts }
-    })
-    const active = menu.variants?.find(variant => variant.active)
+        return { parts }
+      })
+    const active = menu.variants?.find((variant) => variant.active)
     if (active) label += ' · ' + active.partner + ' · ' + m.ui_variant_active({}, locale)
-    const groups: ChapterGroup[] = [{ label, note: [menu.prompt, menu.note].filter(Boolean).join('\n') || undefined, ordered: true, items: choices }]
+    const groups: ChapterGroup[] = [
+      { label, note: [menu.prompt, menu.note].filter(Boolean).join('\n') || undefined, ordered: true, items: choices },
+    ]
     if (menu.variants?.length) {
       groups.push({
         label: m.ui_variants_title({}, locale),
         items: [
           item(menu.variantNote ?? m.ui_variant_reference({}, locale)),
-          ...menu.variants.filter(variant => !variant.active).map(variant => ({
-            parts: plain(variant.partner),
-            groups: [{
-              label: '',
-              note: variant.prompt,
-              ordered: true,
-              items: [...variant.choices].sort((a, b) => a.index - b.index).map(choice => ({
-                parts: choice.nodeId ? [localLink(choice.nodeId, choice.text)] : plain(choice.text),
-              })),
-            }],
-          })),
+          ...menu.variants
+            .filter((variant) => !variant.active)
+            .map((variant) => ({
+              parts: plain(variant.partner),
+              groups: [
+                {
+                  label: '',
+                  note: variant.prompt,
+                  ordered: true,
+                  items: [...variant.choices]
+                    .sort((a, b) => a.index - b.index)
+                    .map((choice) => ({
+                      parts: choice.nodeId ? [localLink(choice.nodeId, choice.text)] : plain(choice.text),
+                    })),
+                },
+              ],
+            })),
         ],
       })
     }
     return groups
   }
-  function events(group: Pick<NonNullable<GraphNode['comment']>, 'events' | 'eventNote' | 'eventNoteSegments'>): ChapterItem[] {
+  function events(
+    group: Pick<NonNullable<GraphNode['comment']>, 'events' | 'eventNote' | 'eventNoteSegments'>,
+  ): ChapterItem[] {
     const marks = (manifest.assets?.eventMarks ?? []).filter((_, i) => group.events[i])
-    const items = marks.map(mark => item(coreValue(lang, 'event.' + mark + '.label', mark)))
-    if (group.eventNote) items.push({ parts: group.eventNoteSegments ? commentParts(group.eventNoteSegments) : plain(group.eventNote) })
+    const items = marks.map((mark) => item(coreValue(lang, 'event.' + mark + '.label', mark)))
+    if (group.eventNote)
+      items.push({ parts: group.eventNoteSegments ? commentParts(group.eventNoteSegments) : plain(group.eventNote) })
     return items
   }
 
@@ -215,48 +231,56 @@ export function buildChapter(
     const { menus, explanation, returnLabels, continuations, returns } = facts
     for (const historical of [false, true]) {
       const label = historical ? m.ui_historical_menu_title : m.ui_game_menu_title
-      const alternatives = menus.filter(menu => (menu.role !== 'live-choice') === historical)
+      const alternatives = menus.filter((menu) => (menu.role !== 'live-choice') === historical)
       alternatives.forEach((menu, i) => {
-        const suffix = alternatives.length > 1
-          ? ' · ' + m.ui_alternative({ n: i + 1, total: alternatives.length }, locale) : ''
+        const suffix =
+          alternatives.length > 1 ? ' · ' + m.ui_alternative({ n: i + 1, total: alternatives.length }, locale) : ''
         groups.push(...makeMenu(menu, label({}, locale) + suffix))
-        for (const choice of [...menu.choices, ...(menu.variants ?? []).flatMap(v => v.choices)]) {
+        for (const choice of [...menu.choices, ...(menu.variants ?? []).flatMap((v) => v.choices)]) {
           if (choice.nodeId) covered.add(choice.nodeId)
         }
       })
     }
     const { source, reduced } = facts
-    if (source) groups.push({
-      label: m[source.kind]({}, locale), kind: 'source', items: [{ id: source.id, parts: [nodeLink(source.target)] }],
-    })
+    if (source)
+      groups.push({
+        label: m[source.kind]({}, locale),
+        kind: 'source',
+        items: [{ id: source.id, parts: [nodeLink(source.target)] }],
+      })
     if (explanation) {
       groups.push({
-        kind: 'skip', label: explanation.heading, note: explanation.lead + ' ' + explanation.description,
-        items: explanation.rules.map(rule => ({ parts: ruleParts(rule) })),
+        kind: 'skip',
+        label: explanation.heading,
+        note: explanation.lead + ' ' + explanation.description,
+        items: explanation.rules.map((rule) => ({ parts: ruleParts(rule) })),
       })
     }
-    const destinations = continuations.filter(target => !covered.has(target.nodeId))
+    const destinations = continuations.filter((target) => !covered.has(target.nodeId))
     // Follow the recalled menu's order even when chart edges were drawn in reverse.
     if (node.kind === 'condition' && menus.length === 1) {
-      const order = new Map(menus[0].choices.map(choice => [choice.nodeId, choice.index]))
+      const order = new Map(menus[0].choices.map((choice) => [choice.nodeId, choice.index]))
       const position = (target: { nodeId: string }) => {
         const ref = nodes.get(target.nodeId)?.choiceRef
         return ref && order.get(ref.nodeId)
       }
-      if (destinations.every(target => position(target) !== undefined)) destinations.sort((a, b) => position(a)! - position(b)!)
+      if (destinations.every((target) => position(target) !== undefined))
+        destinations.sort((a, b) => position(a)! - position(b)!)
     }
-    const branches: ChapterItem[] = destinations.map(target => ({
+    const branches: ChapterItem[] = destinations.map((target) => ({
       parts: returnLabels ? [{ text: returnLabels[1] + ' · ' }, nodeLink(target)] : [nodeLink(target)],
     }))
-    if (reduced) branches.unshift({
-      id: reduced.id, parts: [{ text: m.ui_reduced_return({}, locale) + ' · ' }, nodeLink(reduced.parent)],
-    })
+    if (reduced)
+      branches.unshift({
+        id: reduced.id,
+        parts: [{ text: m.ui_reduced_return({}, locale) + ' · ' }, nodeLink(reduced.parent)],
+      })
     for (const target of returns) {
       if (returnLabels) branches.unshift({ parts: [{ text: returnLabels[0] + ' · ' }, nodeLink(target)] })
       else branches.push({ parts: [{ text: m.ui_chapter_return({}, locale) + ' · ' }, nodeLink(target)] })
     }
     if (branches.length) groups.push({ label: m.ui_chapter_branches({}, locale), items: branches })
-    const jumps = facts.jumps.filter(jump => jump.kind !== 'menuReturn' && sectionExists(jump.target.sectionId))
+    const jumps = facts.jumps.filter((jump) => jump.kind !== 'menuReturn' && sectionExists(jump.target.sectionId))
     if (jumps.length) {
       const labels = {
         retry: m.ui_chapter_retry,
@@ -265,18 +289,22 @@ export function buildChapter(
       }
       groups.push({
         label: m.ui_chapter_jumps({}, locale),
-        items: jumps.map(jump => ({
+        items: jumps.map((jump) => ({
           parts: [{ text: labels[jump.kind]({}, locale) + ' · ' }, nodeLink(jump.target)],
         })),
       })
     }
 
-    const badgeLabels = { enter: m.ui_badge_enter_desc, exit: m.ui_badge_exit_desc, untrigger: m.ui_badge_untrigger_desc }
+    const badgeLabels = {
+      enter: m.ui_badge_enter_desc,
+      exit: m.ui_badge_exit_desc,
+      untrigger: m.ui_badge_untrigger_desc,
+    }
     const routes = node.routeBadges
     if (routes.length) {
       groups.push({
         label: m.ui_routes({}, locale),
-        items: routes.map(badge => {
+        items: routes.map((badge) => {
           const label = badgeLabels[badge.effect]
           const parts: ChapterPart[] = [{ text: badge.label, badgeKey: badge.key }]
           if (label) parts.push({ text: ' · ' + label({}, locale) })
@@ -297,7 +325,7 @@ export function buildChapter(
     const affected = facts.events.flatMap(events)
     if (affected.length) groups.push({ label: m.ui_affected_events({}, locale), items: affected })
     for (const menu of facts.referenced) groups.push(...makeMenu(menu, m.ui_referenced_menu_title({}, locale)))
-    return groups.filter(group => group.items.length > 0)
+    return groups.filter((group) => group.items.length > 0)
   }
 
   return {
@@ -305,27 +333,43 @@ export function buildChapter(
     sectionId,
     title: section.title,
     route: routeLabel(lang, section.route),
-    nodes: reading.map(node => {
-      const facts = nodeFacts(section, node, lang, { attribution, steamMenus: table, nodeIndex: index, skipExplanation })
+    nodes: reading.map((node) => {
+      const facts = nodeFacts(section, node, lang, {
+        attribution,
+        steamMenus: table,
+        nodeIndex: index,
+        skipExplanation,
+      })
       const { hint, readingNotes: notes, caution, scriptNote } = facts
       const groups = groupsFor(node, facts)
-      const rules = { require: m.ui_require, exclude: m.ui_exclude, case: m.ui_case, checklist: m.ui_checklist, outcome: m.ui_outcome }
+      const rules = {
+        require: m.ui_require,
+        exclude: m.ui_exclude,
+        case: m.ui_case,
+        checklist: m.ui_checklist,
+        outcome: m.ui_outcome,
+      }
       for (const rule of facts.rules ?? []) {
         const row = { id: rule.id, parts: ruleParts(rule) }
         const last = groups.at(-1)
         if (last?.kind === rule.kind) last.items.push(row)
         else groups.push({ kind: rule.kind, label: rules[rule.kind]({}, locale), items: [row] })
       }
-      if (hint) groups.push({
-        kind: 'select', label: m.ui_choice_hint({}, locale), items: [{ id: hint.id, parts: commentParts(hint.segments) }],
-      })
-      if (caution) groups.push({
-        kind: 'caution', label: m.ui_caution({}, locale),
-        items: [{ parts: caution.segments ? commentParts(caution.segments) : plain(caution.text) }],
-      })
-      if (scriptNote) groups.push({ kind: 'scriptNote', label: m.ui_script_note({}, locale), items: [item(scriptNote)] })
-      const kind = facts.returns.length ? m.ui_chapter_return({}, locale)
-        : kindLabel(lang, kindById.get(node.id)!)
+      if (hint)
+        groups.push({
+          kind: 'select',
+          label: m.ui_choice_hint({}, locale),
+          items: [{ id: hint.id, parts: commentParts(hint.segments) }],
+        })
+      if (caution)
+        groups.push({
+          kind: 'caution',
+          label: m.ui_caution({}, locale),
+          items: [{ parts: caution.segments ? commentParts(caution.segments) : plain(caution.text) }],
+        })
+      if (scriptNote)
+        groups.push({ kind: 'scriptNote', label: m.ui_script_note({}, locale), items: [item(scriptNote)] })
+      const kind = facts.returns.length ? m.ui_chapter_return({}, locale) : kindLabel(lang, kindById.get(node.id)!)
       return { id: node.id, title: qualify(node.id, node.text), kind, isOption: node.kind === 'option', notes, groups }
     }),
   }

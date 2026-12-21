@@ -1,0 +1,14 @@
+{
+  "semi": false,
+  "singleQuote": true,
+  "tabWidth": 2,
+  "trailingComma": "all",
+  "printWidth": 120,
+  "ignorePatterns": [
+    "data/**", "docs/**", "formal/**", "guidebook/**", "packages/web/messages/**",
+    "packages/web/project.inlang/**", "packages/web/src/content/**",
+    "*.md", "*.mdx", "*.json", "*.jsonc", "*.yml", "*.yaml", "*.html", "*.css", "pnpm-lock.yaml",
+    "**/dist/**", "**/storybook-static/**", "**/.wrangler/**", "test-results/**", "playwright-report/**",
+    "packages/web/src/paraglide/**", "packages/web/src/generated/**", "packages/web/src/routeTree.gen.ts"
+  ]
+}

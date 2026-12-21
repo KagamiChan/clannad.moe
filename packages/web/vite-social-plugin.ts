@@ -11,7 +11,9 @@ const moduleId = 'virtual:social-cards'
 function font(family: string, weight: string) {
   const suffix = family ? '-' + family.toLowerCase() : ''
   const path = 'node_modules/@ibm/plex-sans' + suffix + '/fonts/complete/woff/'
-  return readFileSync(new URL(path + (family ? 'hinted/' : '') + 'IBMPlexSans' + family + '-' + weight + '.woff', import.meta.url))
+  return readFileSync(
+    new URL(path + (family ? 'hinted/' : '') + 'IBMPlexSans' + family + '-' + weight + '.woff', import.meta.url),
+  )
 }
 
 export function socialCards(): Plugin {
@@ -56,7 +58,9 @@ export function socialCards(): Plugin {
         }
       }
     }
-    return 'export const brand = ' + JSON.stringify(brand) + '; export default new Map(' + JSON.stringify([...cards]) + ')'
+    return (
+      'export const brand = ' + JSON.stringify(brand) + '; export default new Map(' + JSON.stringify([...cards]) + ')'
+    )
   }
 
   let generated: Promise<string> | undefined
@@ -66,7 +70,7 @@ export function socialCards(): Plugin {
       if (id === moduleId) return '\0' + id
     },
     load(id) {
-      if (id === '\0' + moduleId) return generated ??= generate()
+      if (id === '\0' + moduleId) return (generated ??= generate())
     },
     async generateBundle() {
       if (this.environment.name !== 'client') return

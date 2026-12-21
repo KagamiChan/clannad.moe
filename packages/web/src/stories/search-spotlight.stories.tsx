@@ -13,8 +13,14 @@ export const LocalizedSearch: StoryObj = {
     const close = () => setOpen(false)
     return (
       <RouterContextProvider router={storyRouter}>
-        <SearchSpotlight lang={storyLocale(globals)} spoilerShield open={open}
-          onOpenChange={setOpen} onJump={close} onProgress={close} />
+        <SearchSpotlight
+          lang={storyLocale(globals)}
+          spoilerShield
+          open={open}
+          onOpenChange={setOpen}
+          onJump={close}
+          onProgress={close}
+        />
       </RouterContextProvider>
     )
   },

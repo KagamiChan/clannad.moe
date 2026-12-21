@@ -39,10 +39,14 @@ function RootMessage({ missing = false }: { missing?: boolean }) {
   const locale = lang ?? DEFAULT_LANG
   // The client entry preloads catalogs only for URLs with a language prefix.
   if (missing && !lang && typeof window !== 'undefined') use(loadUi(locale))
-  const copy = hasUiCatalog(locale) ? {
-    missing: m.ui_root_missing({}, { locale }), error: m.ui_root_error({}, { locale }),
-    home: m.ui_root_home({}, { locale }), guide: m.ui_root_guide({}, { locale }),
-  } : { missing: '404', error: 'CLANNAD.MOE', home: '/', guide: '/guide/' }
+  const copy = hasUiCatalog(locale)
+    ? {
+        missing: m.ui_root_missing({}, { locale }),
+        error: m.ui_root_error({}, { locale }),
+        home: m.ui_root_home({}, { locale }),
+        guide: m.ui_root_guide({}, { locale }),
+      }
+    : { missing: '404', error: 'CLANNAD.MOE', home: '/', guide: '/guide/' }
   const home = `/${LANG_KEY[locale]}/`
   const card = (
     <div className="flex flex-1 items-center justify-center px-4">
@@ -50,10 +54,16 @@ function RootMessage({ missing = false }: { missing?: boolean }) {
         {missing && <span className="tracking-widest text-[var(--ink-muted)]">404</span>}
         <h1 className="text-xl font-medium text-[var(--ink-primary)]">{missing ? copy.missing : copy.error}</h1>
         <div className="mt-2 flex flex-wrap justify-center gap-2 font-medium">
-          <a className="rounded-lg bg-[var(--accent-sky)] px-4 py-2 text-white hover:bg-[var(--accent-sky-deep)]" href={home}>
+          <a
+            className="rounded-lg bg-[var(--accent-sky)] px-4 py-2 text-white hover:bg-[var(--accent-sky-deep)]"
+            href={home}
+          >
             {copy.home}
           </a>
-          <a className="rounded-lg border border-[var(--accent-sky-border)] px-4 py-2 text-[var(--accent-sky-deep)] hover:bg-[var(--accent-sky-soft)]" href={home + 'guide/intro'}>
+          <a
+            className="rounded-lg border border-[var(--accent-sky-border)] px-4 py-2 text-[var(--accent-sky-deep)] hover:bg-[var(--accent-sky-soft)]"
+            href={home + 'guide/intro'}
+          >
             {copy.guide}
           </a>
         </div>
@@ -63,8 +73,14 @@ function RootMessage({ missing = false }: { missing?: boolean }) {
   if (!hasUiCatalog(locale)) {
     return (
       <div className="site-shell flex min-h-dvh flex-col">
-        <header className="border-b border-[var(--border-soft)] p-4"><a href={home}><BrandWordmark /></a></header>
-        <main id="main" className="flex flex-1">{card}</main>
+        <header className="border-b border-[var(--border-soft)] p-4">
+          <a href={home}>
+            <BrandWordmark />
+          </a>
+        </header>
+        <main id="main" className="flex flex-1">
+          {card}
+        </main>
       </div>
     )
   }

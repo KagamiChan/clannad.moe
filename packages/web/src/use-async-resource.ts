@@ -14,10 +14,16 @@ export function useAsyncResource<K, T>(load: (key: K) => Promise<T>, key: K | un
     if (key === undefined) return
     let current = true
     load(key).then(
-      value => { if (current) setResult({ key, load, value, failed: false }) },
-      () => { if (current) setResult({ key, load, failed: true }) },
+      (value) => {
+        if (current) setResult({ key, load, value, failed: false })
+      },
+      () => {
+        if (current) setResult({ key, load, failed: true })
+      },
     )
-    return () => { current = false }
+    return () => {
+      current = false
+    }
   }, [key, load, attempt])
 
   const match = result && result.key === key && result.load === load ? result : undefined
@@ -26,7 +32,7 @@ export function useAsyncResource<K, T>(load: (key: K) => Promise<T>, key: K | un
     failed: !!match?.failed,
     retry() {
       setResult(undefined)
-      setAttempt(n => n + 1)
+      setAttempt((n) => n + 1)
     },
   }
 }

@@ -9,7 +9,7 @@ import { canonicalUrl, chapterPath, localizedPath } from './public-pages'
 
 export async function chapterMarkdown(prefix: string, sectionId: string) {
   const lang = languageFromPrefix(prefix)
-  const chapter = lang && await loadChapter(sectionId, lang)
+  const chapter = lang && (await loadChapter(sectionId, lang))
   if (!chapter) return new Response('Chapter not found', { status: 404 })
   const edges = contractHiddenNodes(chapter.section).edges.filter(isDrawnEdge)
   const markdown = renderChapterMarkdown(chapter.content, edges)

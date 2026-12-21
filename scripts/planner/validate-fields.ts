@@ -16,19 +16,11 @@ export interface RouteFields {
   sections?: unknown
 }
 
-export function checkRouteRequiredFields(
-  routes: readonly RouteFields[] | undefined,
-  check: Check,
-): void {
+export function checkRouteRequiredFields(routes: readonly RouteFields[] | undefined, check: Check): void {
   for (const route of routes ?? []) {
-    const sections = Array.isArray(route.sections)
-      ? (route.sections as RouteSectionFields[])
-      : []
+    const sections = Array.isArray(route.sections) ? (route.sections as RouteSectionFields[]) : []
     for (const section of sections)
-      check(
-        section.titleId === undefined,
-        `route ${route.id} section ${section.sectionId} still carries titleId`,
-      )
+      check(section.titleId === undefined, `route ${route.id} section ${section.sectionId} still carries titleId`)
   }
 }
 
@@ -51,28 +43,31 @@ export function checkSectionRouteBadges(
   }
   for (const menu of section.nodes) {
     if (menu.kind !== 'selection') continue
-    const children = new Set(section.edges.filter(edge => edge.from === menu.id)
-      .map(edge => options.get(edge.to)).filter(child => child !== undefined))
+    const children = new Set(
+      section.edges
+        .filter((edge) => edge.from === menu.id)
+        .map((edge) => options.get(edge.to))
+        .filter((child) => child !== undefined),
+    )
     if (children.size < 2) continue
     const exits = new Set<string>()
     for (const child of children) {
       for (const [key, effect] of child) if (effect === 'exit') exits.add(key)
     }
     for (const key of exits)
-      check([...children].some(child => child.get(key) === 'enter'), `${menu.id}:missing-enter:${key}`)
+      check(
+        [...children].some((child) => child.get(key) === 'enter'),
+        `${menu.id}:missing-enter:${key}`,
+      )
     const [first, ...others] = children
     for (const [key, effect] of first)
-      check(!others.every(child => child.get(key) === effect),
-        `all options of ${menu.id} carry ${effect}:${key}`)
+      check(!others.every((child) => child.get(key) === effect), `all options of ${menu.id} carry ${effect}:${key}`)
   }
 }
 
 // A not-triggered badge can also qualify an actual answer. Only a branch
 // devoted entirely to the skipped menu can omit the option reference.
-export function checkMenuBranch(
-  child: Pick<NeutralNode, 'id' | 'choiceRef' | 'skippedOnly'>,
-  check: Check,
-) {
+export function checkMenuBranch(child: Pick<NeutralNode, 'id' | 'choiceRef' | 'skippedOnly'>, check: Check) {
   if (child.skippedOnly === true) {
     check(!child.choiceRef, `skippedOnly conflicts with choiceRef on ${child.id}`)
   } else {
@@ -98,7 +93,9 @@ export function checkConditionFormula(
         }
         break
       }
-      case 'not': visit(expr.expr); break
+      case 'not':
+        visit(expr.expr)
+        break
       case 'all':
       case 'any':
         if (expr.routes !== undefined) {
@@ -110,7 +107,8 @@ export function checkConditionFormula(
         check(Array.isArray(expr.items) && expr.items.length, `empty or invalid ${expr.kind} group`)
         if (Array.isArray(expr.items)) expr.items.forEach(visit)
         break
-      default: check(false, 'unknown condition formula')
+      default:
+        check(false, 'unknown condition formula')
     }
   }
   visit(formula)
@@ -132,52 +130,95 @@ export function checkNodeSchema(section: NeutralSection, liveMenus: ReadonlySet<
 }
 
 const steamBase = {
-  id: z.string().regex(/^ACH_[A-Z_]+$/), flag: z.int(), hidden: z.boolean(),
+  id: z.string().regex(/^ACH_[A-Z_]+$/),
+  flag: z.int(),
+  hidden: z.boolean(),
 }
-export const steamCatalogSchema = z.array(z.discriminatedUnion('kind', [
-  z.strictObject({ ...steamBase, kind: z.literal('target'), targetId: z.string().min(1), independent: z.literal(true).optional() }),
-  z.strictObject({ ...steamBase, kind: z.literal('orbs'), requiredOrbs: z.literal([1, 13]) }),
-  z.strictObject({ ...steamBase, kind: z.literal('prologue'), nodeId: z.string().min(1) }),
-  z.strictObject({ ...steamBase, kind: z.literal('all-achievements') }),
-])).length(22).refine(items => new Set(items.map(a => a.id)).size === 22 &&
-  items.every((a, i) => a.flag === 101 + i && a.hidden === (i >= 2) &&
-    (i === 0 ? a.kind === 'prologue' && a.id === 'ACH_PROLOGUE'
-      : i === 1 ? a.kind === 'all-achievements' && a.id === 'ACH_SCENARIO_CLEAR'
-      : i === 13 || i === 14 ? a.kind === 'orbs' && a.requiredOrbs === (i === 13 ? 1 : 13)
-      : a.kind === 'target' && !!a.independent === (a.id === 'ACH_GAMEBOOK' || a.id === 'ACH_JET_SAITOU'))),
-'Expected unique Steam achievements in flag order with official visibility and kinds')
+export const steamCatalogSchema = z
+  .array(
+    z.discriminatedUnion('kind', [
+      z.strictObject({
+        ...steamBase,
+        kind: z.literal('target'),
+        targetId: z.string().min(1),
+        independent: z.literal(true).optional(),
+      }),
+      z.strictObject({ ...steamBase, kind: z.literal('orbs'), requiredOrbs: z.literal([1, 13]) }),
+      z.strictObject({ ...steamBase, kind: z.literal('prologue'), nodeId: z.string().min(1) }),
+      z.strictObject({ ...steamBase, kind: z.literal('all-achievements') }),
+    ]),
+  )
+  .length(22)
+  .refine(
+    (items) =>
+      new Set(items.map((a) => a.id)).size === 22 &&
+      items.every(
+        (a, i) =>
+          a.flag === 101 + i &&
+          a.hidden === i >= 2 &&
+          (i === 0
+            ? a.kind === 'prologue' && a.id === 'ACH_PROLOGUE'
+            : i === 1
+              ? a.kind === 'all-achievements' && a.id === 'ACH_SCENARIO_CLEAR'
+              : i === 13 || i === 14
+                ? a.kind === 'orbs' && a.requiredOrbs === (i === 13 ? 1 : 13)
+                : a.kind === 'target' && !!a.independent === (a.id === 'ACH_GAMEBOOK' || a.id === 'ACH_JET_SAITOU')),
+      ),
+    'Expected unique Steam achievements in flag order with official visibility and kinds',
+  )
 
 // Resolve the guide predicate independently of the wording of either answer.
-export function resolveBranches(section: import('@clannad/core/node-schema').StoredSection, branches: Map<string, boolean>) {
+export function resolveBranches(
+  section: import('@clannad/core/node-schema').StoredSection,
+  branches: Map<string, boolean>,
+) {
   for (const node of section.nodes) {
     if (node.kind !== 'condition') continue
-    const ids = new Set(section.edges.filter(e => e.from === node.id).map(e => e.to))
-    const children = section.nodes.filter(child => ids.has(child.id))
+    const ids = new Set(section.edges.filter((e) => e.from === node.id).map((e) => e.to))
+    const children = section.nodes.filter((child) => ids.has(child.id))
     const match = node.conditionMatch
     const guard = node.persistentGuard
     if (guard?.kind === 'flag' && match) throw Error('Redundant branch mapping at ' + node.id)
-    if (guard?.kind === 'flag' && !node.scriptPoints?.some(p => {
-      const site = p.predicate ?? p
-      return site.scene === guard.scene && site.line === guard.line
-    })) throw Error('Persistent guard moved at ' + node.id)
-    if ([node.conditionFormula, node.stageRule, node.threshold, guard, node.progressRequirement].filter(Boolean).length > 1)
+    if (
+      guard?.kind === 'flag' &&
+      !node.scriptPoints?.some((p) => {
+        const site = p.predicate ?? p
+        return site.scene === guard.scene && site.line === guard.line
+      })
+    )
+      throw Error('Persistent guard moved at ' + node.id)
+    if (
+      [node.conditionFormula, node.stageRule, node.threshold, guard, node.progressRequirement].filter(Boolean).length >
+      1
+    )
       throw Error('Conflicting predicates at ' + node.id)
-    if (!node.conditionFormula && !children.some(c => !c.choiceRef && !c.skippedOnly)) {
+    if (!node.conditionFormula && !children.some((c) => !c.choiceRef && !c.skippedOnly)) {
       if (match) throw Error('Unexpected branch mapping at ' + node.id)
       continue
     }
     if (children.length !== 2) throw Error('Expected binary condition at ' + node.id)
-    const values = children.map(child => new Set(child.scriptPoints?.map(p => p.branch)))
-    const binary = values.every(set => set.size === 1 && !set.has(undefined)) && values[0].has(true) !== values[1].has(true)
+    const values = children.map((child) => new Set(child.scriptPoints?.map((p) => p.branch)))
+    const binary =
+      values.every((set) => set.size === 1 && !set.has(undefined)) && values[0].has(true) !== values[1].has(true)
     if (!binary) {
-      if (node.conditionFormula || match?.kind !== 'stage' || !node.stageRule || !ids.has(match.matched) ||
-          !node.scriptPoints?.every(p => p.stage !== undefined))
+      if (
+        node.conditionFormula ||
+        match?.kind !== 'stage' ||
+        !node.stageRule ||
+        !ids.has(match.matched) ||
+        !node.scriptPoints?.every((p) => p.stage !== undefined)
+      )
         throw Error('Missing or ambiguous stage outcome at ' + node.id)
       for (const child of children) branches.set(child.id, child.id === match.matched)
       continue
     }
-    if (node.stageRule || match && (match.kind !== 'inverted' || node.conditionFormula ||
-        !(node.conditionRef || node.threshold || node.progressRequirement)))
+    if (
+      node.stageRule ||
+      (match &&
+        (match.kind !== 'inverted' ||
+          node.conditionFormula ||
+          !(node.conditionRef || node.threshold || node.progressRequirement)))
+    )
       throw Error('Redundant branch mapping at ' + node.id)
     for (const [i, child] of children.entries()) branches.set(child.id, values[i].has(true) !== !!match)
   }

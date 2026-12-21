@@ -10,12 +10,7 @@ import { Chart } from '../../../chart'
 
 type NodeIndex = Record<string, { sectionId: string; text: string }>
 
-export async function loadGuideRoute(
-  lang: Lang,
-  routeId: string,
-  page: string | undefined,
-  nodeId: string,
-) {
+export async function loadGuideRoute(lang: Lang, routeId: string, page: string | undefined, nodeId: string) {
   const resolved = resolveGuideUrl(routeId, page)
   if (!resolved) throw notFound()
   if (resolved.redirect) {
@@ -43,10 +38,7 @@ export async function loadGuideRoute(
   if (nodeId) {
     const node = section.nodes.find((candidate) => candidate.id === nodeId)
     if (node && import.meta.env.SSR) {
-      const [steam, index] = await Promise.all([
-        loadSteamMenus(node, lang),
-        loadNodeIndex(lang),
-      ])
+      const [steam, index] = await Promise.all([loadSteamMenus(node, lang), loadNodeIndex(lang)])
       steamMenus = steam
       nodeIndex = Object.fromEntries(index)
     } else if (!node) {
@@ -75,8 +67,11 @@ export function GuideChapterPending() {
     m.ui_chapter_loading_hill,
   ][index]
   return (
-    <div role="status" aria-busy="true"
-      className="flex min-h-64 flex-1 items-center justify-center gap-2.5 px-6 py-12 text-sm text-[var(--ink-muted)]">
+    <div
+      role="status"
+      aria-busy="true"
+      className="flex min-h-64 flex-1 items-center justify-center gap-2.5 px-6 py-12 text-sm text-[var(--ink-muted)]"
+    >
       <LoaderCircle aria-hidden className="size-4 animate-spin text-[var(--accent-sky)] motion-reduce:animate-none" />
       {message({}, { locale: lang })}
     </div>

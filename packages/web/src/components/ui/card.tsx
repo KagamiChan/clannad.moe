@@ -10,7 +10,8 @@ const cardVariants = cva(
         default: '',
         muted: 'bg-[var(--bg-sidebar)]',
         warm: 'border-[var(--accent-gold-border)] bg-[var(--accent-gold-soft)]/55',
-        interactive: 'transition-shadow hover:border-[var(--accent-sky-border)] hover:shadow-[var(--shadow-card-hover)]',
+        interactive:
+          'transition-shadow hover:border-[var(--accent-sky-border)] hover:shadow-[var(--shadow-card-hover)]',
       },
     },
     defaultVariants: { variant: 'default' },

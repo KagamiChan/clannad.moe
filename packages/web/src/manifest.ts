@@ -5,7 +5,7 @@ export { manifest }
 export const eventMarks = manifest.assets?.eventMarks ?? []
 
 const routesBySection = new Map(
-  manifest.routes.flatMap(route => route.sections.map(({ sectionId }) => [sectionId, route] as const)),
+  manifest.routes.flatMap((route) => route.sections.map(({ sectionId }) => [sectionId, route] as const)),
 )
 
 export function routeOfSection(sectionId: string) {
@@ -33,10 +33,7 @@ export function sectionLink(sectionId: string, lang: Lang): SectionLinkTarget {
     : { to: '/$lang/guide/$route', params: { lang: LANG_KEY[lang], route } }
 }
 
-export function resolveGuideUrl(
-  routeId: string,
-  page?: string,
-): { sectionId: string; redirect: boolean } | null {
+export function resolveGuideUrl(routeId: string, page?: string): { sectionId: string; redirect: boolean } | null {
   const sectionId = page ? routeId + '/' + page : routeEntry(routeId)
   if (!sectionId || !sectionExists(sectionId)) return null
   return { sectionId, redirect: !page && routeId !== sectionId }

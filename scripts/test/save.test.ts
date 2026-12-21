@@ -42,7 +42,7 @@ test('runtime orb operations only recognize canonical slots', () => {
 const existing = migrateProgress(['apr26_0010', '光玉 5', '光玉 13', 'Master', 'FakeGF'])
 const fullOrbs = Array.from({ length: 13 }, (_, index) => 'orb:' + (index + 1))
 const ids = ['after_story_1860', 'gunfight_0760', 'fujibayashi_0490', 'apr23_0560']
-const off = ids.map(id => ({ id, cleared: false }))
+const off = ids.map((id) => ({ id, cleared: false }))
 const negative = {
   nagisa_1780: 'nagisa_1800',
   apr20_0210: null,
@@ -72,11 +72,15 @@ const steamKeys = [
   'ach:ACH_GAMEBOOK',
   'ach:ACH_JET_SAITOU',
 ]
-const locked = steamKeys.map(key => ({ key, unlocked: false }))
+const locked = steamKeys.map((key) => ({ key, unlocked: false }))
 
 test('rejects truncated or unsupported saves', () => {
   assert.throws(() => parseSaveBuffer(new Uint8Array([1, 2, 3])), SaveFormatError, 'invalid input')
-  assert.throws(() => parseSaveBuffer(new TextEncoder().encode('not a CLANNAD save')), SaveFormatError, 'unsupported input')
+  assert.throws(
+    () => parseSaveBuffer(new TextEncoder().encode('not a CLANNAD save')),
+    SaveFormatError,
+    'unsupported input',
+  )
 })
 
 test('recognizes save extensions without accepting disguised files', () => {
@@ -230,7 +234,7 @@ test('Gamebook and Jet Saito achievements remain distinct from visits', () => {
 
 const realImport = (g: Record<number, number>) => describeSave(parseSaveBuffer(makeRealLiveGlobalSave(g))).import
 const allFlags = Object.fromEntries(
-  [...PLANNER_CLEAR_FLAGS, 16, 17, 22, 23, 35, 52, 55, 56, 57, 58, 59, 60, 63].map(flag => [flag, 1]),
+  [...PLANNER_CLEAR_FLAGS, 16, 17, 22, 23, 35, 52, 55, 56, 57, 58, 59, 60, 63].map((flag) => [flag, 1]),
 )
 const realBytes = makeRealLiveGlobalSave({ ...allFlags, 0: 11, 1999: -42 })
 const english = makeRealLiveSlotSave()
@@ -240,7 +244,11 @@ const readBytes = english.slice(0, 160)
 new DataView(readBytes.buffer).setUint32(0, 152, true)
 
 test('RealLive masks do not grant Steam achievements or unverified progress', () => {
-  const masks = { ...Object.fromEntries(Array.from({ length: 22 }, (_, i) => [101 + i, 1])), 100: 0x481, 102: 0x21000404 }
+  const masks = {
+    ...Object.fromEntries(Array.from({ length: 22 }, (_, i) => [101 + i, 1])),
+    100: 0x481,
+    102: 0x21000404,
+  }
   const masked = realImport({ ...masks, 56: 1, 1010: 63 })
   assert.deepEqual(masked.events, [])
   assert.equal(masked.achievements, undefined)
@@ -264,13 +272,13 @@ test('RealLive global saves decode signed fields, awards and target flags', () =
   assert.equal(synced.orbs, 11)
   assert.deepEqual(
     synced.clears,
-    PLANNER_CLEAR_FLAGS.map(flag => ({ flag, cleared: true })),
+    PLANNER_CLEAR_FLAGS.map((flag) => ({ flag, cleared: true })),
   )
   assert.deepEqual(synced.schoolHistory, positive)
   assert.deepEqual(synced.events, ['Master', '64HIT'])
   assert.deepEqual(
     synced.targets,
-    ids.slice(0, 3).map(id => ({ id, cleared: true })),
+    ids.slice(0, 3).map((id) => ({ id, cleared: true })),
   )
   assert.deepEqual(realImport({ 1010: 64 }).events, ['64HIT'])
   assert.deepEqual(realImport({ 1010: 65 }).events, ['64HIT'])
@@ -294,7 +302,10 @@ test('RealLive slots decode English and Japanese titles and timestamps', () => {
     assert.equal(describeSave(slot).import.inspectOnly, true)
     assert.equal(describeSave(slot).slotSectionId, 'public/apr-16')
   }
-  assert.equal(describeSave(parseSaveBuffer(makeRealLiveSlotSave(Buffer.alloc(0)))).facts[1].value, 'CLANNAD [English HD Edition]')
+  assert.equal(
+    describeSave(parseSaveBuffer(makeRealLiveSlotSave(Buffer.alloc(0)))).facts[1].value,
+    'CLANNAD [English HD Edition]',
+  )
 })
 
 test('slot titles must identify a supported day or AFTER STORY', () => {
@@ -371,7 +382,7 @@ test('RealLive folders separate global progress, slots and system files', () => 
   assert.equal(realFolder.hasReadSav, true)
   assert.equal(realFolder.count, 6)
   assert.deepEqual(
-    realFolder.slots.map(s => [s.fileName, s.slotSectionId]),
+    realFolder.slots.map((s) => [s.fileName, s.slotSectionId]),
     [
       ['save001.sav', 'public/apr-16'],
       ['save000.sav', 'public/apr-16'],
@@ -403,8 +414,15 @@ test('scene aliases map to chapters and unknown scenes stay unresolved', () => {
     else unmapped.push(scene)
   }
   assert.deepEqual(unmapped.sort(), [
-    'seen0444.ss', 'seen1005.ss', 'seen4420.ss', 'seen6426.ss', 'seen6444.ss',
-    'seen7100.ss', 'seen7500.ss', 'seen7600.ss', 'seen9999.ss',
+    'seen0444.ss',
+    'seen1005.ss',
+    'seen4420.ss',
+    'seen6426.ss',
+    'seen6444.ss',
+    'seen7100.ss',
+    'seen7500.ss',
+    'seen7600.ss',
+    'seen9999.ss',
   ])
   for (const scene of unmapped) assert.equal(slotSectionId(scene.slice(0, -3)), undefined)
   assert.equal(slotSectionId('seen34150'), undefined)
@@ -453,7 +471,7 @@ test('Siglus folders order slots and distinguish global saves from unrelated fil
   assert.equal(folder.hasReadSav, true)
   assert.deepEqual(folder.global?.import, decode())
   assert.deepEqual(
-    folder.slots.map(slot => slot.fileName),
+    folder.slots.map((slot) => slot.fileName),
     ['b.SAV', 'a.sav'],
   )
   assert.equal(folder.slots[0].slotSectionId, 'public/apr-20')
@@ -479,7 +497,11 @@ function blankGlobal() {
 test('Siglus reports derive orb, clear and event facts from decoded fields', () => {
   const { syntheticG, syntheticSave, syntheticReport } = populatedGlobal()
   assert.equal(syntheticSave.kind, 'global')
-  assert.deepEqual(syntheticSave.G.slice(0, syntheticG.length), syntheticG, 'synthetic global bytes decode to exact G values')
+  assert.deepEqual(
+    syntheticSave.G.slice(0, syntheticG.length),
+    syntheticG,
+    'synthetic global bytes decode to exact G values',
+  )
   assert.deepEqual(
     syntheticReport.import,
     {
@@ -489,7 +511,7 @@ test('Siglus reports derive orb, clear and event facts from decoded fields', () 
       inspectOnly: false,
       orbs: 3,
       events: ['Master', '64HIT'],
-      clears: PLANNER_CLEAR_FLAGS.map(flag => ({ flag, cleared: flag === 13 })),
+      clears: PLANNER_CLEAR_FLAGS.map((flag) => ({ flag, cleared: flag === 13 })),
     },
     'positive flags are extracted from decoded G data',
   )
@@ -515,7 +537,7 @@ test('verified zero clears held orbs and prior route marks', () => {
       inspectOnly: false,
       orbs: 0,
       events: [],
-      clears: PLANNER_CLEAR_FLAGS.map(flag => ({ flag, cleared: false })),
+      clears: PLANNER_CLEAR_FLAGS.map((flag) => ({ flag, cleared: false })),
     },
     'a verified zero is reported as a count, not as unknown',
   )
@@ -547,7 +569,7 @@ test('partial global data leaves unverified flags unknown', () => {
     const report = describeSave(parseSaveBuffer(syntheticGlobal(values)))
     assert.equal(isFreshSave(report), false)
     assert.deepEqual(
-      report.facts.map(fact => fact.value),
+      report.facts.map((fact) => fact.value),
       [values[0] === 0 ? '0' : '—', '—', '—'],
     )
     const before = [...existing, 'clear:13']
@@ -563,7 +585,7 @@ test('global saves leave achievements from save999 intact', () => {
   const { syntheticReport } = populatedGlobal()
   const jet = 'ach:ACH_JET_SAITOU'
   assert.deepEqual(
-    applySaveImport([jet], syntheticReport.import).filter(key => key.startsWith('ach:')),
+    applySaveImport([jet], syntheticReport.import).filter((key) => key.startsWith('ach:')),
     [jet],
   )
 })
@@ -581,7 +603,11 @@ test('sync summaries distinguish blank saves from resets and new clears', () => 
   assert.equal(populatedSync.clearedTotal, 1, 'populated global.sav counts verified clears')
   assert.equal(populatedSync.clearsChanged, true, 'populated global.sav marks clears changed')
   assert.equal(populatedSync.orbsChanged, true, 'populated global.sav marks orbs changed')
-  const resetSync = summarizeSaveSync(populatedAfter, applySaveImport(populatedAfter, zeroReport.import), zeroReport.import)
+  const resetSync = summarizeSaveSync(
+    populatedAfter,
+    applySaveImport(populatedAfter, zeroReport.import),
+    zeroReport.import,
+  )
   assert.equal(resetSync.clearsChanged, true, 'zeroing prior clears marks clears changed')
   assert.equal(resetSync.clearedTotal, 0)
 })
@@ -614,7 +640,7 @@ test('slot inspection cannot infer progress from opaque bytes', () => {
 
 test('imported event keys match chart progress requirements', () => {
   const { syntheticReport } = populatedGlobal()
-  const rewardNodes = ['tomoyo', 'fuuko'].flatMap(section => {
+  const rewardNodes = ['tomoyo', 'fuuko'].flatMap((section) => {
     const data = guide.sections.get(section)!
     return data.nodes
   })
@@ -636,7 +662,9 @@ test(
     assert.equal(globalReport.kind, 'global')
     const progress = globalReport.import
     assert.equal(progress.inspectOnly, false)
-    assert.ok(progress.orbs !== undefined && Number.isInteger(progress.orbs) && progress.orbs >= 0 && progress.orbs <= 13)
+    assert.ok(
+      progress.orbs !== undefined && Number.isInteger(progress.orbs) && progress.orbs >= 0 && progress.orbs <= 13,
+    )
     assert.ok(progress.clears?.length)
     for (const { flag } of progress.clears) {
       assert.ok(PLANNER_CLEAR_FLAGS.includes(flag))
@@ -655,7 +683,7 @@ test(
     const slotReport = describeSave(slot)
     assert.equal(slotReport.import.inspectOnly, true)
     assert.deepEqual(
-      slotReport.facts.map(fact => fact.key),
+      slotReport.facts.map((fact) => fact.key),
       ['savedAt', 'title', 'scene'],
     )
     assert.match(slotReport.facts[0].value, /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}$/)

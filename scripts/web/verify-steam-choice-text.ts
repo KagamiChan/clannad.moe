@@ -72,14 +72,18 @@ if (!depot) {
   process.exit(2)
 }
 
-const readJson = <T>(file: string | URL): T =>
-  JSON.parse(fs.readFileSync(file, 'utf8')) as T
+const readJson = <T>(file: string | URL): T => JSON.parse(fs.readFileSync(file, 'utf8')) as T
 const readLines = (file: string): string[] =>
-  fs.readFileSync(file, 'utf8').replace(/^\uFEFF/, '').split(/\r?\n/)
+  fs
+    .readFileSync(file, 'utf8')
+    .replace(/^\uFEFF/, '')
+    .split(/\r?\n/)
 
-const { literal: englishSites, dynamic: dynamicSites, promptLines } = readJson<EnglishSites>(
-  new URL('./steam-audit/english-choice-sites.json', import.meta.url),
-)
+const {
+  literal: englishSites,
+  dynamic: dynamicSites,
+  promptLines,
+} = readJson<EnglishSites>(new URL('./steam-audit/english-choice-sites.json', import.meta.url))
 const englishScripts = new Map<string, string[]>()
 
 function englishScript(scene: string): string[] {
@@ -97,7 +101,11 @@ const quoted = /'((?:\\.|[^'\\])*)'/g
 const strings = (line: string | undefined): string[] =>
   [...(line ?? '').matchAll(quoted)].map((match) => match[1].replace(/\\(['\\])/g, '$1'))
 
-function englishChoice(scene: string, menuLine: number, { serial, index }: Pick<MenuChoice, 'serial' | 'index'>): string | undefined {
+function englishChoice(
+  scene: string,
+  menuLine: number,
+  { serial, index }: Pick<MenuChoice, 'serial' | 'index'>,
+): string | undefined {
   const dynamic = dynamicSites[scene]
   if (dynamic?.[0] === menuLine) {
     const [, englishMenuLine, choices] = dynamic
@@ -125,8 +133,9 @@ const tables = path.join(depot, 'tables')
 for (const file of fs.readdirSync(tables).filter((name) => /^text\d+\.dbs\.csv$/i.test(name))) {
   for (const line of readLines(path.join(tables, file))) {
     if (!/^\d+,/.test(line)) continue
-    const cells = [...line.matchAll(/(?:^|,)(?:"((?:[^"]|"")*)"|([^,]*))/g)]
-      .map((match) => match[1]?.replace(/""/g, '"') ?? match[2])
+    const cells = [...line.matchAll(/(?:^|,)(?:"((?:[^"]|"")*)"|([^,]*))/g)].map(
+      (match) => match[1]?.replace(/""/g, '"') ?? match[2],
+    )
     const serial = cells[4]?.trim()
     if (cells.length !== 5 || !serial || !/^\d{1,8}$/.test(serial) || !(cells[2] || cells[3])) continue
     messages.set(serial.padStart(8, '0'), { ja: cells[2] ?? '', zh: cells[3] ?? '' })
@@ -145,17 +154,15 @@ const choicesByNode: Record<Language, Map<string, Set<string>>> = {
   en: new Map(),
 }
 const guide = loadGuide()
-const nodeIndexes = Object.fromEntries(
-  languages.map((lang) => [
-    lang,
-    guide.buildNodeIndex(lang),
-  ]),
-) as Record<Language, Record<string, NodeIndexEntry>>
+const nodeIndexes = Object.fromEntries(languages.map((lang) => [lang, guide.buildNodeIndex(lang)])) as Record<
+  Language,
+  Record<string, NodeIndexEntry>
+>
 const menus = boundMenus(guide.menuTable)
-const catalog = Object.fromEntries(languages.map((lang) => [
-  lang,
-  guide.chunkValues(lang, 'menus'),
-])) as Record<Language, Record<string, string>>
+const catalog = Object.fromEntries(languages.map((lang) => [lang, guide.chunkValues(lang, 'menus')])) as Record<
+  Language,
+  Record<string, string>
+>
 
 // RealLive and Siglus usually share source line numbers. Resolve the English
 // kidoku (read marker) independently of the localized wording and menu label.
@@ -167,27 +174,37 @@ function englishPrompt(scene: string, line: number): string | undefined {
     const hit = marker.match(/^\s*\{- kidoku (\d+) line (\d+) -\}\s*$/)
     if (!hit || Number(hit[2]) !== sourceLine || (kidoku !== undefined && Number(hit[1]) !== kidoku)) continue
     const [text] = strings(script[i + 1])
-    if (text) matches.push(text.replace(/^\\\{(?:\\m\{.\}|[^}])*\}/, '')
-      .replaceAll('\\m{A}', 'Okazaki').replaceAll('\\m{B}', 'Tomoya').trim())
+    if (text)
+      matches.push(
+        text
+          .replace(/^\\\{(?:\\m\{.\}|[^}])*\}/, '')
+          .replaceAll('\\m{A}', 'Okazaki')
+          .replaceAll('\\m{B}', 'Tomoya')
+          .trim(),
+      )
   }
   return matches.length === 1 ? matches[0] : undefined
 }
 
 const promptCounts = { zh: 0, ja: 0, en: 0 }
 const siglus = path.join(depot, 'siglus')
-const directories = fs.readdirSync(siglus).filter(name => name.startsWith('output_'))
+const directories = fs.readdirSync(siglus).filter((name) => name.startsWith('output_'))
 if (directories.length !== 1) throw new Error('Expected one Siglus output directory')
 const [directory] = directories
 const scripts = new Map<string, string[]>()
 const { menus: physical, bindings } = guide.menuTable
-for (const item of [...Object.values(physical), ...bindings, ...Object.values(physical).flatMap(menu => menu.variants ?? [])]) {
+for (const item of [
+  ...Object.values(physical),
+  ...bindings,
+  ...Object.values(physical).flatMap((menu) => menu.variants ?? []),
+]) {
   const { promptId, promptSource } = item
   if (!promptId || !promptSource) continue
   const { scene, line, serial, trailingSilence } = promptSource
   if (trailingSilence) {
     const silence = messages.get(trailingSilence)
     if (!silence) gaps.push(promptId + ' silence ' + trailingSilence)
-    else if (![silence.zh, silence.ja].every(text => /^(?:「…+」|（…+）)$/.test(text))) {
+    else if (![silence.zh, silence.ja].every((text) => /^(?:「…+」|（…+）)$/.test(text))) {
       differences.push(promptId + ' unexpected dialogue at ' + trailingSilence)
     }
   }
@@ -244,7 +261,10 @@ for (const menu of menus) {
 
 // P52 shows one practice prompt for two branch-specific script occurrences.
 const sharedPracticeChecked: Record<Language, number> = { zh: 0, ja: 0, en: 0 }
-for (const [index, [first, second]] of [['18081970', '18082250'], ['18081980', '18082260']].entries()) {
+for (const [index, [first, second]] of [
+  ['18081970', '18082250'],
+  ['18081980', '18082260'],
+].entries()) {
   const firstMessage = messages.get(first)
   const secondMessage = messages.get(second)
   const firstLabel: Record<Language, string | undefined> = {
@@ -288,13 +308,10 @@ const searchIndexes = generateSearchIndexes(guide)
 
 for (const lang of languages) {
   const nodeIndex = guide.buildNodeIndex(lang)
-  const searchLabels = new Map(
-    searchIndexes[lang].docs.map((doc) => [doc.nodeId, doc.text]),
+  const searchLabels = new Map(searchIndexes[lang].docs.map((doc) => [doc.nodeId, doc.text]))
+  const catalogs = new Map(
+    sections.map(({ sectionId }) => [sectionId, guide.chunkValues(lang, 'sections/' + sectionId)]),
   )
-  const catalogs = new Map(sections.map(({ sectionId }) => [
-    sectionId,
-    guide.chunkValues(lang, 'sections/' + sectionId),
-  ]))
   const chartNodeIds = new Set(choicesByNode[lang].keys())
   for (const { node } of choiceRefNodes) chartNodeIds.add(node.id)
   for (const nodeId of chartNodeIds) {
@@ -320,11 +337,15 @@ for (const lang of languages) {
       const targetSection = sectionsById.get(choiceRef.sectionId)
       const target = targetSection?.nodes.find((item) => item.id === choiceRef.nodeId)
       if (!target) {
-        differences.push(`${lang} chart ${own.sectionId}/${nodeId} choiceRef target missing ${choiceRef.sectionId}/${choiceRef.nodeId}`)
+        differences.push(
+          `${lang} chart ${own.sectionId}/${nodeId} choiceRef target missing ${choiceRef.sectionId}/${choiceRef.nodeId}`,
+        )
       } else {
         text = catalogs.get(choiceRef.sectionId)?.[target.textId]
         if (!normalize(text)) {
-          differences.push(`${lang} chart ${own.sectionId}/${nodeId} choiceRef target has no ${lang} text ${choiceRef.sectionId}/${choiceRef.nodeId}`)
+          differences.push(
+            `${lang} chart ${own.sectionId}/${nodeId} choiceRef target has no ${lang} text ${choiceRef.sectionId}/${choiceRef.nodeId}`,
+          )
         }
       }
     } else {
@@ -334,8 +355,8 @@ for (const lang of languages) {
     if (normalize(text)) {
       // Menu rows are checked against their own script label; a linked card
       // that is not itself a menu row is checked against its canonical target.
-      const expected = choicesByNode[lang].get(nodeId)
-        ?? (choiceRef ? choicesByNode[lang].get(choiceRef.nodeId) : undefined)
+      const expected =
+        choicesByNode[lang].get(nodeId) ?? (choiceRef ? choicesByNode[lang].get(choiceRef.nodeId) : undefined)
       if (expected && !expected.has(normalize(text)!)) differences.push(`${lang} chart ${own.sectionId}/${nodeId}`)
       if (choiceRef) {
         // The renderer reads the canonical target's node-index entry directly.

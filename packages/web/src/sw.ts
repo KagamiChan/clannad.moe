@@ -14,11 +14,12 @@ const serwist = new Serwist({
       handler: new CacheFirst(),
     },
     {
-      matcher: ({ sameOrigin, request, url }) => sameOrigin && (
-        request.mode === 'navigate' || url.pathname.includes('/guide-markdown/') ||
-        ['/sitemap.xml', '/llms.txt', '/robots.txt', '/manifest.webmanifest'].includes(url.pathname) ||
-        request.destination === 'image'
-      ),
+      matcher: ({ sameOrigin, request, url }) =>
+        sameOrigin &&
+        (request.mode === 'navigate' ||
+          url.pathname.includes('/guide-markdown/') ||
+          ['/sitemap.xml', '/llms.txt', '/robots.txt', '/manifest.webmanifest'].includes(url.pathname) ||
+          request.destination === 'image'),
       handler: new NetworkFirst(),
     },
   ],
@@ -27,10 +28,14 @@ const serwist = new Serwist({
   },
 })
 
-self.addEventListener('activate', event => {
-  event.waitUntil(caches.keys().then(names =>
-    Promise.all(names.filter(name => name.startsWith('clannad-offline:')).map(name => caches.delete(name))),
-  ))
+self.addEventListener('activate', (event) => {
+  event.waitUntil(
+    caches
+      .keys()
+      .then((names) =>
+        Promise.all(names.filter((name) => name.startsWith('clannad-offline:')).map((name) => caches.delete(name))),
+      ),
+  )
 })
 
 serwist.addEventListeners()

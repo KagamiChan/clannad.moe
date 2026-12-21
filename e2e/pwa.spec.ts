@@ -24,7 +24,7 @@ test('the installed worker controls the page and the app is installable', async 
       '/apple-touch-icon.png',
     ]
     const sizes = await Promise.all(
-      names.map(async src => {
+      names.map(async (src) => {
         const image = new Image()
         image.src = src
         await image.decode()
@@ -53,7 +53,10 @@ test.describe('Offline browsing', () => {
   test.use({ expectedConsoleError: /^Failed to load resource: net::ERR_FAILED$/ })
 
   test('a visited chapter supports offline save imports and an unvisited page shows the fallback', async ({
-    page, context, guide, companion,
+    page,
+    context,
+    guide,
+    companion,
   }) => {
     await page.goto('/en/guide/intro')
     await page.waitForFunction(() => !!navigator.serviceWorker.controller)

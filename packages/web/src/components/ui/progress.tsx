@@ -8,7 +8,13 @@ const tones = {
   leaf: 'bg-[var(--accent-leaf)]',
 }
 
-export function Progress({ className, tone = 'sky', value, max = 100, ...props }: ComponentProps<typeof ProgressPrimitive.Root> & {
+export function Progress({
+  className,
+  tone = 'sky',
+  value,
+  max = 100,
+  ...props
+}: ComponentProps<typeof ProgressPrimitive.Root> & {
   tone?: keyof typeof tones
 }) {
   const ratio = Math.min(1, Math.max(0, max > 0 ? (value ?? 0) / max : 0))

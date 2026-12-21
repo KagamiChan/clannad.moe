@@ -10,10 +10,18 @@ const origin = 'https://clannad.moe'
 const signal = 'search=yes, ai-input=yes, ai-train=yes'
 const chapterIds = [...sections.keys()]
 const menus = boundMenus(menuTable)
-const live = new Set(menus.filter(menu => menu.role === 'live-choice').map(menu => menu.parentId))
+const live = new Set(menus.filter((menu) => menu.role === 'live-choice').map((menu) => menu.parentId))
 const languageTags = { zh: 'zh-Hans', en: 'en', ja: 'ja', 'x-default': 'zh-Hans' }
 const prefixes = ['zh', 'en', 'ja'] as const
-const pagePaths = ['/', '/about', '/buy', '/timeline', '/staff', '/guide/intro', ...chapterIds.map(id => '/guide/' + id)]
+const pagePaths = [
+  '/',
+  '/about',
+  '/buy',
+  '/timeline',
+  '/staff',
+  '/guide/intro',
+  ...chapterIds.map((id) => '/guide/' + id),
+]
 const unresolvedMarkup = /\{(?:\d+|route)\}|(?:<|&lt;)\/?(?:red|blue)(?:>|&gt;)/
 const types = {
   html: /^text\/html(?:;|$)/i,
@@ -22,7 +30,7 @@ const types = {
   text: /^text\/plain; charset=utf-8$/i,
 }
 
-const exportUrls = prefixes.flatMap(prefix => chapterIds.map(id => origin + '/' + prefix + '/guide-markdown/' + id))
+const exportUrls = prefixes.flatMap((prefix) => chapterIds.map((id) => origin + '/' + prefix + '/guide-markdown/' + id))
 const conflicting = { Cookie: 'clannad:lang=ja', 'Accept-Language': 'en-US' }
 const nodeQuery = '?node=apr20_0360'
 async function get(
@@ -36,9 +44,10 @@ async function get(
   expect(response.headers()['content-type'] ?? '', pathname).toMatch(types[type])
   expect(response.headers()['x-robots-tag'] ?? '', pathname).not.toMatch(/noindex|none/i)
   const fields = response.headers()
-  const localizedHtml = type === 'html' && prefixes.some(prefix => pathname.startsWith('/' + prefix + '/'))
+  const localizedHtml = type === 'html' && prefixes.some((prefix) => pathname.startsWith('/' + prefix + '/'))
   if (pathname === '/robots.txt') expect(fields['content-signal']).toBeUndefined()
-  else if (localizedHtml || type === 'markdown' || type === 'text') expect(fields['content-signal'], pathname).toBe(signal)
+  else if (localizedHtml || type === 'markdown' || type === 'text')
+    expect(fields['content-signal'], pathname).toBe(signal)
   if (type === 'markdown' || pathname === '/llms.txt') {
     expect(fields['x-markdown-tokens'], pathname).toMatch(/^[1-9]\d*$/)
   }
@@ -67,7 +76,7 @@ function expectedAlternates(path: string) {
 function checkHead(html: string, prefix: string, path: string) {
   const head = html.split('</head>')[0]
   const url = origin + '/' + prefix + path
-  expect([...head.matchAll(/<link rel="canonical" href="([^"]+)"/g)].map(match => match[1])).toEqual([url])
+  expect([...head.matchAll(/<link rel="canonical" href="([^"]+)"/g)].map((match) => match[1])).toEqual([url])
   const titles = [...head.matchAll(/<title>([^<]+)<\/title>/g)]
   expect(titles.length, url + ' title').toBe(1)
   if (path === '/') expect(titles[0][1]).toBe('CLANNAD.MOE')
@@ -81,7 +90,7 @@ function checkHead(html: string, prefix: string, path: string) {
   const descriptions = [...head.matchAll(/<meta name="description" content="([^"]+)"/g)]
   expect(descriptions.length, url + ' description').toBe(1)
   const og = Object.fromEntries(
-    [...head.matchAll(/<meta property="og:([^"]+)" content="([^"]+)"/g)].map(match => [match[1], match[2]]),
+    [...head.matchAll(/<meta property="og:([^"]+)" content="([^"]+)"/g)].map((match) => [match[1], match[2]]),
   )
   expect(og, url + ' OpenGraph metadata').toEqual({
     type: path.startsWith('/guide/') ? 'article' : 'website',
@@ -97,7 +106,7 @@ function checkHead(html: string, prefix: string, path: string) {
     'image:alt': titles[0][1],
   })
   const twitter = Object.fromEntries(
-    [...head.matchAll(/<meta name="twitter:([^"]+)" content="([^"]+)"/g)].map(match => [match[1], match[2]]),
+    [...head.matchAll(/<meta name="twitter:([^"]+)" content="([^"]+)"/g)].map((match) => [match[1], match[2]]),
   )
   expect(twitter, url + ' Twitter card').toEqual({
     card: 'summary_large_image',
@@ -114,7 +123,7 @@ function checkHead(html: string, prefix: string, path: string) {
   expect(head, url).not.toMatch(/<meta\b[^>]*(?:robots|googlebot)[^>]*(?:noindex|none)/i)
   const alternates = [...head.matchAll(/<link rel="alternate" hrefLang="([^"]+)" href="([^"]+)"/gi)]
   expect(
-    alternates.map(match => match.slice(1)),
+    alternates.map((match) => match.slice(1)),
     url + ' alternates',
   ).toEqual(expectedAlternates(path))
   const chapter = path.startsWith('/guide/') && path !== '/guide/intro'
@@ -123,7 +132,9 @@ function checkHead(html: string, prefix: string, path: string) {
     expect(markdown, url).toBe(url.replace('/guide/', '/guide-markdown/'))
   } else {
     expect(markdown, url).toBeUndefined()
-    expect(head, url).toContain('<link rel="describedby" type="text/plain" title="llms.txt" href="' + origin + '/llms.txt"')
+    expect(head, url).toContain(
+      '<link rel="describedby" type="text/plain" title="llms.txt" href="' + origin + '/llms.txt"',
+    )
   }
   expect(head, url).not.toMatch(/<link rel="alternate"[^>]*href="[^"]*\/llms\.txt"/)
   expect(html, url).toMatch(/<footer\b[^>]*>[\s\S]*?<a href="\/llms.txt">llms.txt<\/a>/)
@@ -134,7 +145,9 @@ function checkHead(html: string, prefix: string, path: string) {
   const [page, breadcrumbs] = data['@graph']
   expect(page).toMatchObject({
     '@type': chapter ? 'Article' : path === '/' ? 'WebSite' : 'WebPage',
-    url, inLanguage: prefix === 'zh' ? 'zh-CN' : prefix, description: decodeHtml(og.description),
+    url,
+    inLanguage: prefix === 'zh' ? 'zh-CN' : prefix,
+    description: decodeHtml(og.description),
   })
   if (path === '/') {
     expect(page.about).toMatchObject({ '@type': 'VideoGame', name: 'CLANNAD', author: { name: 'Key' } })
@@ -142,7 +155,7 @@ function checkHead(html: string, prefix: string, path: string) {
     expect(page.isPartOf.url).toBe(origin)
     expect(breadcrumbs['@type']).toBe('BreadcrumbList')
     const items: { item: string }[] = breadcrumbs.itemListElement
-    expect(new Set(items.map(crumb => crumb.item)).size, url).toBe(items.length)
+    expect(new Set(items.map((crumb) => crumb.item)).size, url).toBe(items.length)
     expect(items[0].item).toBe(origin + '/' + prefix + '/')
     expect(items.at(-1)?.item).toBe(url)
     if (chapter) {
@@ -167,10 +180,15 @@ function decodeHtml(text: string) {
 }
 
 function markdownLinks(markdown: string) {
-  return [...markdown.matchAll(/\]\((https:\/\/[^)]+)\)/g)].map(match => match[1])
+  return [...markdown.matchAll(/\]\((https:\/\/[^)]+)\)/g)].map((match) => match[1])
 }
 
-async function expectRedirect(request: APIRequestContext, pathname: string, target: string, headers?: Record<string, string>) {
+async function expectRedirect(
+  request: APIRequestContext,
+  pathname: string,
+  target: string,
+  headers?: Record<string, string>,
+) {
   const response = await request.get(pathname, { maxRedirects: 0, headers })
   expect(response.status(), pathname).toBe(307)
   expect(response.headers()['location'], pathname).toBe(target)
@@ -181,7 +199,9 @@ test('robots and discovery documents advertise every localized page and export',
   const robots = await get(request, '/robots.txt', undefined, 'text')
   const blockedBots = ['ClaudeBot', 'Claude-Web', 'Claude-User', 'Claude-SearchBot', 'anthropic-ai']
   const expectedRobots = [
-    ...blockedBots.map(bot => 'User-agent: ' + bot + '\nContent-Signal: search=no, ai-input=no, ai-train=no\nDisallow: /\n'),
+    ...blockedBots.map(
+      (bot) => 'User-agent: ' + bot + '\nContent-Signal: search=no, ai-input=no, ai-train=no\nDisallow: /\n',
+    ),
     'User-agent: *\nContent-Signal: ' + signal + '\nAllow: /\n',
     'Sitemap: ' + origin + '/sitemap.xml\n',
   ].join('\n')
@@ -191,8 +211,15 @@ test('robots and discovery documents advertise every localized page and export',
     [html.match(/(?:src|href)="(\/assets\/[^"]+\.js)"/)?.[1], /javascript/],
     [html.match(/href="(\/assets\/[^"]+\.css)"/)?.[1], /^text\/css\b/],
   ] as const
-  const paths = ['/en/', '/en/guide/intro', '/en/guide-markdown/public/apr-14', '/llms.txt', '/sitemap.xml',
-    '/manifest.webmanifest', '/sw.js']
+  const paths = [
+    '/en/',
+    '/en/guide/intro',
+    '/en/guide-markdown/public/apr-14',
+    '/llms.txt',
+    '/sitemap.xml',
+    '/manifest.webmanifest',
+    '/sw.js',
+  ]
   for (const [path, type] of assets) {
     expect(path, String(type)).toBeTruthy()
     const asset = await request.get(path!, { maxRedirects: 0 })
@@ -215,10 +242,10 @@ test('robots and discovery documents advertise every localized page and export',
     get(request, '/sitemap.xml', undefined, 'xml'),
     get(request, '/llms.txt', undefined, 'text'),
   ])
-  const entries = [...sitemap.matchAll(/<url>([\s\S]*?)<\/url>/g)].map(match => match[1])
-  const pageUrls = prefixes.flatMap(prefix => pagePaths.map(path => origin + '/' + prefix + path))
+  const entries = [...sitemap.matchAll(/<url>([\s\S]*?)<\/url>/g)].map((match) => match[1])
+  const pageUrls = prefixes.flatMap((prefix) => pagePaths.map((path) => origin + '/' + prefix + path))
   expect(chapterIds.length).toBe(24)
-  const locations = entries.map(entry => entry.match(/<loc>([^<]+)<\/loc>/)?.[1] ?? '')
+  const locations = entries.map((entry) => entry.match(/<loc>([^<]+)<\/loc>/)?.[1] ?? '')
   expect([...locations].sort()).toEqual([...pageUrls].sort())
   expect(sitemap).toMatch(/xmlns:xhtml="http:\/\/www.w3.org\/1999\/xhtml"/)
   expect(sitemap).not.toMatch(/\?node=|https:\/\/clannad\.moe\/(?:about|guide)(?:[/<]|$)/)
@@ -226,13 +253,15 @@ test('robots and discovery documents advertise every localized page and export',
     const { pathname } = new URL(locations[index])
     const alternates = [...entry.matchAll(/<xhtml:link rel="alternate" hreflang="([^"]+)" href="([^"]+)"/g)]
     expect(
-      alternates.map(match => match.slice(1)),
+      alternates.map((match) => match.slice(1)),
       pathname,
     ).toEqual(expectedAlternates(pathname.slice(3)))
   }
   expect(llms.split('## ')[0]).toContain('unmasked spoilers')
   expect(llms.split('## ')[0]).toContain('CC BY-NC-SA 4.0')
-  expect(llms.split('## ')[0]).toMatch(/Separate access policy: .*Anthropic, PBC, Claude models, and Claude Code\..*workspace tools/)
+  expect(llms.split('## ')[0]).toMatch(
+    /Separate access policy: .*Anthropic, PBC, Claude models, and Claude Code\..*workspace tools/,
+  )
   expect(llms).toContain('The Introduction and other editorial pages are HTML-only.')
   expect(markdownLinks(llms).sort(), 'llms.txt link set').toEqual([...pageUrls, ...exportUrls].sort())
 
@@ -251,7 +280,9 @@ function checkEditorialShell(html: string, prefix: string, section: string) {
   const footer = footers[0]!
   expect(footer).not.toMatch(/href="\/[^/]+\/(guide\/intro|timeline|staff|buy|about)"/)
   expect(footer).toContain('href="https://github.com/KagamiChan/clannad.moe">GitHub</a>')
-  expect(footer).toContain('rel="license" href="https://creativecommons.org/licenses/by-nc-sa/4.0/">CC BY-NC-SA 4.0</a>')
+  expect(footer).toContain(
+    'rel="license" href="https://creativecommons.org/licenses/by-nc-sa/4.0/">CC BY-NC-SA 4.0</a>',
+  )
   expect(footer).toContain('href="https://github.com/KagamiChan/clannad.moe/blob/master/LICENSE-CONTENT.md"')
   const sha = footer.match(/\/commit\/([a-f0-9]{40})"/i)?.[1]
   if (!sha) throw new Error('Missing sha in footer')
@@ -271,7 +302,9 @@ function checkEditorialShell(html: string, prefix: string, section: string) {
     expect(html, path + section + ' self-hosted IBM Plex Sans JP CSS').toMatch(/href="[^"]*plex-jp[^"]*\.css"/)
     expect(html, path + section + ' must not load SC font CSS').not.toMatch(/href="[^"]*plex-sc[^"]*\.css"/)
   } else {
-    expect(html, path + section + ' English must not load CJK font CSS').not.toMatch(/href="[^"]*plex-(sc|jp)[^"]*\.css"/)
+    expect(html, path + section + ' English must not load CJK font CSS').not.toMatch(
+      /href="[^"]*plex-(sc|jp)[^"]*\.css"/,
+    )
   }
   if (section === '/') {
     expect(html).toMatch(/class="home-hero-backdrop /)
@@ -317,7 +350,7 @@ function checkEditorialShell(html: string, prefix: string, section: string) {
 for (const path of pagePaths) {
   test('localized metadata and alternates for ' + path, async ({ request }) => {
     const descriptions = await Promise.all(
-      prefixes.map(async prefix => {
+      prefixes.map(async (prefix) => {
         const pathname = '/' + prefix + path
         const editorial = !path.startsWith('/guide/')
         const html = await get(request, pathname, editorial ? conflicting : undefined)
@@ -341,7 +374,9 @@ for (const prefix of prefixes) {
     const pathname = '/' + prefix + path
     const direct = await get(request, '/' + prefix + '/guide-markdown/nagisa', undefined, 'markdown')
     expect(direct).toContain('CC BY-NC-SA 4.0')
-    expect(direct).toMatch(/Separate access policy: .*Anthropic, PBC, Claude models, and Claude Code\..*workspace tools/)
+    expect(direct).toMatch(
+      /Separate access policy: .*Anthropic, PBC, Claude models, and Claude Code\..*workspace tools/,
+    )
     expect(await get(request, pathname, { Accept: 'text/markdown' }, 'markdown')).toBe(direct)
     for (const Accept of ['text/html', '*/*']) checkHead(await get(request, pathname, { Accept }), prefix, path)
   })
@@ -391,9 +426,21 @@ async function checkChapterExport(request: APIRequestContext, prefix: (typeof pr
     expect(markdown).toMatch(/Ushio Ending/)
   }
   const section = sections.get(sectionId)!
-  const messages = JSON.parse(readFileSync('packages/web/messages/' + (prefix === 'zh' ? 'zh-CN' : prefix) + '.json', 'utf8'))
-  const htmlCards = new Map(reading.split('<li id="').slice(1).map(card => [card.split('"')[0], card]))
-  const exports = new Map(markdown.split('\n## ').slice(1).map(card => [card.split('<a id="')[1].split('"')[0], card]))
+  const messages = JSON.parse(
+    readFileSync('packages/web/messages/' + (prefix === 'zh' ? 'zh-CN' : prefix) + '.json', 'utf8'),
+  )
+  const htmlCards = new Map(
+    reading
+      .split('<li id="')
+      .slice(1)
+      .map((card) => [card.split('"')[0], card]),
+  )
+  const exports = new Map(
+    markdown
+      .split('\n## ')
+      .slice(1)
+      .map((card) => [card.split('<a id="')[1].split('"')[0], card]),
+  )
   const problems: string[] = []
   for (const node of section.nodes) {
     const htmlCard = htmlCards.get(node.id)
@@ -403,8 +450,11 @@ async function checkChapterExport(request: APIRequestContext, prefix: (typeof pr
       problems.push(node.id + ' missing')
       continue
     }
-    const badge = node.includesSkipped ? messages.ui_includes_skipped
-      : node.skippedOnly || node.routeBadges.some(b => b.effect === 'untrigger') ? messages.ui_untrigger : undefined
+    const badge = node.includesSkipped
+      ? messages.ui_includes_skipped
+      : node.skippedOnly || node.routeBadges.some((b) => b.effect === 'untrigger')
+        ? messages.ui_untrigger
+        : undefined
     if (badge) skipped.push(prefix + '/' + node.id)
     for (const title of [htmlCard.split('</h2>')[0], card.split('<a id=')[0]]) {
       for (const label of [messages.ui_includes_skipped, messages.ui_untrigger]) {
@@ -415,13 +465,21 @@ async function checkChapterExport(request: APIRequestContext, prefix: (typeof pr
     if (htmlCard.includes('data-group="skip"') !== !!badge || card.includes(heading) !== !!badge)
       problems.push(node.id + ' causes')
     if (badge) {
-      const rows = card.split(heading)[1]?.split('\n**')[0].split('\n').filter(line => line.startsWith('- ')) ?? []
-      const labels = rows.map(row => row.replace(/\]\([^)]+\)/g, ']'))
-      if (!rows.length || new Set(labels).size !== rows.length || rows.some(row => markdownLinks(row).length !== 2))
+      const rows =
+        card
+          .split(heading)[1]
+          ?.split('\n**')[0]
+          .split('\n')
+          .filter((line) => line.startsWith('- ')) ?? []
+      const labels = rows.map((row) => row.replace(/\]\([^)]+\)/g, ']'))
+      if (!rows.length || new Set(labels).size !== rows.length || rows.some((row) => markdownLinks(row).length !== 2))
         problems.push(node.id + ' skip paths')
     }
     if (node.conditionRef && live.has(node.conditionRef.nodeId)) {
-      if (!htmlCard.includes(messages.ui_historical_menu_title) || !card.includes('**' + messages.ui_historical_menu_title))
+      if (
+        !htmlCard.includes(messages.ui_historical_menu_title) ||
+        !card.includes('**' + messages.ui_historical_menu_title)
+      )
         problems.push(node.id + ' history')
     }
   }
@@ -447,10 +505,10 @@ async function checkChapterExport(request: APIRequestContext, prefix: (typeof pr
     expect(card, id).toContain(exportPath + '#' + answer + ')')
   }
 
-  const ids = [...reading.matchAll(/<li id="([^"]+)"/g)].map(match => match[1])
-  const targets = [...markdown.matchAll(/<a id="([^"]+)"><\/a>/g)].map(match => match[1])
+  const ids = [...reading.matchAll(/<li id="([^"]+)"/g)].map((match) => match[1])
+  const targets = [...markdown.matchAll(/<a id="([^"]+)"><\/a>/g)].map((match) => match[1])
   expect(targets, exportPath + ' Markdown anchor coverage').toEqual(ids)
-  const nodes = [...markdown.matchAll(/^`([a-z0-9_]+)` · [^\n]+$/gm)].map(match => match[1])
+  const nodes = [...markdown.matchAll(/^`([a-z0-9_]+)` · [^\n]+$/gm)].map((match) => match[1])
   expect(ids.length).toBeGreaterThan(0)
   expect(new Set(ids).size, pathname + ' anchor uniqueness').toBe(ids.length)
   expect(nodes, pathname + ' Markdown node coverage and order').toEqual(ids)
@@ -464,7 +522,7 @@ test('chapter exports match SSR order and resolve every Markdown link and skippe
   const skipped = new Set<string>()
   for (const sectionId of chapterIds) {
     await test.step(sectionId, async () => {
-      const chapters = await Promise.all(prefixes.map(prefix => checkChapterExport(request, prefix, sectionId)))
+      const chapters = await Promise.all(prefixes.map((prefix) => checkChapterExport(request, prefix, sectionId)))
       for (const chapter of chapters) {
         anchors.set(chapter.exportPath, new Set(chapter.targets))
         for (const link of chapter.links) chapterLinks.add(link)
@@ -473,7 +531,7 @@ test('chapter exports match SSR order and resolve every Markdown link and skippe
     })
   }
   expect(skipped.size, 'All skipped answers are qualified in every locale').toBe(119 * prefixes.length)
-  const broken = [...chapterLinks].filter(link => {
+  const broken = [...chapterLinks].filter((link) => {
     const target = new URL(link)
     const ids = anchors.get(target.pathname)
     return target.origin !== origin || !ids || (target.hash && !ids.has(decodeURIComponent(target.hash.slice(1))))
@@ -560,7 +618,10 @@ test('service worker precaches the offline fallback and favicons', async ({ requ
   const manifest = source.match(/^self\.__SW_MANIFEST = (.+);$/m)
   expect(manifest).toBeTruthy()
   expect(JSON.parse(manifest![1])).toEqual(
-    ['/offline.html', '/favicon.svg', '/favicon.ico'].map(url => ({ url, revision: expect.stringMatching(/^[a-f0-9]{64}$/) })),
+    ['/offline.html', '/favicon.svg', '/favicon.ico'].map((url) => ({
+      url,
+      revision: expect.stringMatching(/^[a-f0-9]{64}$/),
+    })),
   )
   expect(source).toContain('addEventListener')
 })
@@ -575,7 +636,9 @@ test('unknown pages include the localized shell, alert and recovery links', asyn
     const response = await request.get('/' + lang + '/missing', { maxRedirects: 0 })
     expect(response.status()).toBe(404)
     const html = await response.text()
-    expect(html).toMatch(/class="site-shell [^"]*"[\s\S]*<header[\s\S]*<main id="main"[\s\S]*role="alert"[\s\S]*<footer/)
+    expect(html).toMatch(
+      /class="site-shell [^"]*"[\s\S]*<header[\s\S]*<main id="main"[\s\S]*role="alert"[\s\S]*<footer/,
+    )
     const alert = html.slice(html.indexOf('role="alert"'), html.indexOf('</main>'))
     expect(alert, lang + ' localized 404').toContain('>' + message + '</h1>')
     expect(alert).toContain('href="/' + lang + '/"')
@@ -673,7 +736,9 @@ for (const { prefix, lang, cookie, accepted, headline, choice, condition, varian
       expect(chapter, lang + ' node drawer SSR').toMatch(/class="drawer /)
       checkHead(chapter, prefix, '/guide/public/apr-20')
       expect(chapter, lang + ' link back to the site').toContain('href="' + path + '/"')
-      expect(chapter, lang + ' guide zero Google Fonts links').not.toMatch(/fonts\.googleapis\.com|fonts\.gstatic\.com/i)
+      expect(chapter, lang + ' guide zero Google Fonts links').not.toMatch(
+        /fonts\.googleapis\.com|fonts\.gstatic\.com/i,
+      )
       expect(chapter, lang + ' guide self-hosted IBM Plex Sans CSS').toMatch(/href="[^"]*plex-sans[^"]*\.css"/)
       if (prefix === 'zh') {
         expect(chapter, lang + ' guide self-hosted IBM Plex Sans SC CSS').toMatch(/href="[^"]*plex-sc[^"]*\.css"/)

@@ -9,11 +9,11 @@ test.describe(() => {
   test('Save-Data defers menus and indexes until requested', async ({ page, guide }) => {
     await page.addInitScript(() => Object.defineProperty(navigator, 'connection', { value: { saveData: true } }))
     let release = () => {}
-    const held = new Promise<void>(resolve => {
+    const held = new Promise<void>((resolve) => {
       release = resolve
     })
     const requests: string[] = []
-    await page.route(/\/assets\/(menus|node-index)-.*\.js$/, async route => {
+    await page.route(/\/assets\/(menus|node-index)-.*\.js$/, async (route) => {
       requests.push(route.request().url())
       await held
       await route.continue()
@@ -44,7 +44,7 @@ test.describe(() => {
 
 test('skip causes, referenced choices, variants and advice focus their destinations', async ({ page, guide }) => {
   async function focused(id: string) {
-    await expect(page).toHaveURL(url => url.searchParams.get('node') === id)
+    await expect(page).toHaveURL((url) => url.searchParams.get('node') === id)
     await expect(guide.chartCard(id)).toHaveClass(/focused/)
     await expect(guide.drawer).toBeFocused()
   }
@@ -89,15 +89,15 @@ test('drawer history follows a source option and discards stale forward entries'
   const source = detail.getByRole('button', { name: /来源选项/ })
   await expect(source).toHaveCount(1)
   await source.click()
-  await expect(page).toHaveURL(url => url.href.endsWith('/public/apr-20?node=apr20_0290'))
+  await expect(page).toHaveURL((url) => url.href.endsWith('/public/apr-20?node=apr20_0290'))
   await expect(detail.locator('[data-semantic-kind="choice-option"]')).toBeVisible()
   await expect(forward).toBeDisabled()
   await back.click()
-  await expect(page).toHaveURL(url => url.href.endsWith('/public/apr-21?node=apr21_0540'))
+  await expect(page).toHaveURL((url) => url.href.endsWith('/public/apr-21?node=apr21_0540'))
   await expect(source).toBeVisible()
   await expect(back).toBeDisabled()
   await forward.click()
-  await expect(page).toHaveURL(url => url.href.endsWith('/public/apr-20?node=apr20_0290'))
+  await expect(page).toHaveURL((url) => url.href.endsWith('/public/apr-20?node=apr20_0290'))
   await expect(detail.locator('[data-semantic-kind="choice-option"]')).toBeVisible()
   await back.click()
   await detail.getByRole('button', { name: /所属条件/ }).click()
@@ -128,7 +128,7 @@ test('a reused historical menu links back to its live choices', async ({ page, g
   const first = history.locator('.menu-choice').first()
   const label = await first.locator('.menu-choice-text > span').first().innerText()
   await first.getByRole('button').click()
-  await expect(page).toHaveURL(url => url.pathname.endsWith('/public/apr-23'))
+  await expect(page).toHaveURL((url) => url.pathname.endsWith('/public/apr-23'))
   await expect(guide.drawer.locator('.drawer-title')).toHaveText(label)
 })
 
@@ -138,8 +138,12 @@ test('retry and continue show resolved menu labels', async ({ page, guide }) => 
   await expect(page).toHaveURL(/node=apr20_0410/)
   await expect(guide.drawer.locator('.replay')).toBeVisible()
   await expect(guide.drawer.locator('[aria-busy="true"]')).not.toBeAttached()
-  await expect(guide.drawer.locator('.replay')).toHaveText(/^1 Retry · Waiting for Yukino at the gate$/, { useInnerText: true })
-  await expect(guide.drawer.locator('.continue')).toHaveText(/^2 Give up · Continue to.*April 21/, { useInnerText: true })
+  await expect(guide.drawer.locator('.replay')).toHaveText(/^1 Retry · Waiting for Yukino at the gate$/, {
+    useInnerText: true,
+  })
+  await expect(guide.drawer.locator('.continue')).toHaveText(/^2 Give up · Continue to.*April 21/, {
+    useInnerText: true,
+  })
   await guide.drawer.locator('.continue').click()
   await expect(page).toHaveURL(/node=apr20_0800/)
 
@@ -157,13 +161,13 @@ test.describe(() => {
   test('pending return actions fall back after menu failure', async ({ page, guide }) => {
     await page.addInitScript(() => Object.defineProperty(navigator, 'connection', { value: { saveData: true } }))
     let release = () => {}
-    const held = new Promise<void>(resolve => {
+    const held = new Promise<void>((resolve) => {
       release = resolve
     })
     try {
       await page.goto('/en/guide/public/apr-20')
       await waitForHydration(page)
-      await page.route(/\/assets\/menus-.*\.js$/, async route => {
+      await page.route(/\/assets\/menus-.*\.js$/, async (route) => {
         await held
         await route.abort('failed')
       })
@@ -190,7 +194,7 @@ test.describe(() => {
     await expect(page.locator('.node').first()).toBeVisible()
     let failed = false
     const nodeIndexChunk = /\/assets\/node-index-[^/]+\.js/
-    await page.route(nodeIndexChunk, async route => {
+    await page.route(nodeIndexChunk, async (route) => {
       if (failed) return route.continue()
       failed = true
       await route.abort('failed')
@@ -209,7 +213,12 @@ test.describe(() => {
   })
 })
 
-test('Spoiler Shield masks and reveals chart, reading, drawer, search and progress together', async ({ page, guide, search, companion }) => {
+test('Spoiler Shield masks and reveals chart, reading, drawer, search and progress together', async ({
+  page,
+  guide,
+  search,
+  companion,
+}) => {
   await guide.gotoChapter('en', 'after-story', 'after_story_0810')
   const badgeCard = guide.chartCard('after_story_0810')
   await expect(badgeCard).toBeVisible()

@@ -9,14 +9,18 @@ import { test, expect } from './fixtures.ts'
 const saveHints = process.env.SAVE_HINTS === '1'
 const { menuTable, owners, sections: graphs } = loadGuide()
 const sections = [...graphs.keys()]
-const menuOrders = boundMenus(menuTable).flatMap(menu => {
+const menuOrders = boundMenus(menuTable).flatMap((menu) => {
   if (menu.role !== 'live-choice') return []
   const edges = graphs.get(owners.get(menu.parentId)!)!.edges
-  const expected = [...menu.choices].sort((a, b) => a.index - b.index).flatMap(choice => {
-    if (choice.nodeId) return [choice.nodeId]
-    if (choice.outcome?.kind !== 'exit') return []
-    return edges.filter(edge => edge.from === menu.parentId && !menu.choiceNodes.includes(edge.to)).map(edge => edge.to)
-  })
+  const expected = [...menu.choices]
+    .sort((a, b) => a.index - b.index)
+    .flatMap((choice) => {
+      if (choice.nodeId) return [choice.nodeId]
+      if (choice.outcome?.kind !== 'exit') return []
+      return edges
+        .filter((edge) => edge.from === menu.parentId && !menu.choiceNodes.includes(edge.to))
+        .map((edge) => edge.to)
+    })
   if (expected.length < 2) return []
   return [{ parentId: menu.parentId, expected }]
 })
@@ -47,8 +51,16 @@ for (const { name, width, height, touch } of viewports) {
           await guide.toggleSaveHints()
           const markers = page.locator('.nav a:has([data-save-count])')
           await expect(markers.first()).toBeAttached()
-          const marked = await markers.evaluateAll(links => links.map(link => (link as HTMLAnchorElement).pathname.split('/guide/')[1]))
-          await inspectChapters(guide, lang, batch.filter(id => marked.includes(id)), true, !touch)
+          const marked = await markers.evaluateAll((links) =>
+            links.map((link) => (link as HTMLAnchorElement).pathname.split('/guide/')[1]),
+          )
+          await inspectChapters(
+            guide,
+            lang,
+            batch.filter((id) => marked.includes(id)),
+            true,
+            !touch,
+          )
         })
       }
     }
@@ -64,13 +76,15 @@ async function inspectChapters(guide: GuidePage, lang: string, chapters: string[
       await expect(page.locator('.chart-shell[data-engine="custom"] .node').first()).toBeAttached()
       if (hints) {
         await expect(page.locator('.nav [data-save-count]').first()).toBeAttached()
-        const count = await page.locator('.nav [aria-current=page] [data-save-count]').first()
-          .evaluateAll(markers => Number(markers[0]?.getAttribute('data-save-count') ?? 0))
+        const count = await page
+          .locator('.nav [aria-current=page] [data-save-count]')
+          .first()
+          .evaluateAll((markers) => Number(markers[0]?.getAttribute('data-save-count') ?? 0))
         await expect(page.locator('.node-actions .save-point-pill')).toHaveCount(count)
       }
       await page.evaluate(async () => {
         await document.fonts.ready
-        await new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve())))
+        await new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve())))
       })
       await expect.poll(() => inspectChart(page, desktop, section)).toEqual([])
       await guide.openChapterReading()
@@ -97,153 +111,188 @@ async function inspectChapters(guide: GuidePage, lang: string, chapters: string[
 async function checkSkipBadges(guide: GuidePage, lang: string) {
   const ui = JSON.parse(readFileSync('packages/web/messages/' + (lang === 'zh' ? 'zh-CN' : lang) + '.json', 'utf8'))
   const labels: string[] = [ui.ui_includes_skipped, ui.ui_untrigger]
-  const expected = await guide.reading.locator('li[id]').evaluateAll((cards, labels) => cards.flatMap(card => {
-    const heading = card.querySelector('h2')!.textContent!
-    return labels.filter(label => heading.endsWith(' · ' + label)).map(label => [card.id, label])
-  }), labels)
-  const actual = await guide.page.locator('.node span[title]').evaluateAll((spans, labels) => spans
-    .filter(span => labels.includes(span.getAttribute('title')!))
-    .map(span => [span.closest('[data-node]')!.getAttribute('data-node'), span.textContent]), labels)
+  const expected = await guide.reading.locator('li[id]').evaluateAll(
+    (cards, labels) =>
+      cards.flatMap((card) => {
+        const heading = card.querySelector('h2')!.textContent!
+        return labels.filter((label) => heading.endsWith(' · ' + label)).map((label) => [card.id, label])
+      }),
+    labels,
+  )
+  const actual = await guide.page
+    .locator('.node span[title]')
+    .evaluateAll(
+      (spans, labels) =>
+        spans
+          .filter((span) => labels.includes(span.getAttribute('title')!))
+          .map((span) => [span.closest('[data-node]')!.getAttribute('data-node'), span.textContent]),
+      labels,
+    )
   expect(actual.sort()).toEqual(expected.sort())
 }
 
 async function inspectChart(page: Page, desktop: boolean, section: string) {
-  const { cards, edges, issues } = await page.evaluate(
-    desktop => {
-      const canvas = document.querySelector('.canvas')
-      if (!canvas) throw new Error('Missing chart canvas')
-      const origin = canvas.getBoundingClientRect()
-      const scale = origin.width / (canvas as HTMLElement).offsetWidth
-      function geometry(element: HTMLElement) {
-        const rect = element.getBoundingClientRect()
-        const slots = [...element.querySelectorAll('.node-badges > *, .node-actions > *')].map(slot => {
-          const box = slot.getBoundingClientRect()
-          return {
-            kind: slot.parentElement!.classList.contains('node-badges') ? 'badge' as const : 'pill' as const,
-            x: (box.left - rect.left) / scale, y: (box.top - rect.top) / scale,
-            width: box.width / scale, height: box.height / scale,
-          }
-        })
+  const { cards, edges, issues } = await page.evaluate((desktop) => {
+    const canvas = document.querySelector('.canvas')
+    if (!canvas) throw new Error('Missing chart canvas')
+    const origin = canvas.getBoundingClientRect()
+    const scale = origin.width / (canvas as HTMLElement).offsetWidth
+    function geometry(element: HTMLElement) {
+      const rect = element.getBoundingClientRect()
+      const slots = [...element.querySelectorAll('.node-badges > *, .node-actions > *')].map((slot) => {
+        const box = slot.getBoundingClientRect()
         return {
-          top: rect.top, bottom: rect.bottom, left: rect.left, right: rect.right,
-          x: (rect.left - origin.left) / scale, y: (rect.top - origin.top) / scale,
-          width: rect.width / scale, height: rect.height / scale, slots,
+          kind: slot.parentElement!.classList.contains('node-badges') ? ('badge' as const) : ('pill' as const),
+          x: (box.left - rect.left) / scale,
+          y: (box.top - rect.top) / scale,
+          width: box.width / scale,
+          height: box.height / scale,
         }
+      })
+      return {
+        top: rect.top,
+        bottom: rect.bottom,
+        left: rect.left,
+        right: rect.right,
+        x: (rect.left - origin.left) / scale,
+        y: (rect.top - origin.top) / scale,
+        width: rect.width / scale,
+        height: rect.height / scale,
+        slots,
       }
-      function excessHeight(card: HTMLElement) {
-        const style = getComputedStyle(card)
-        const main = card.querySelector<HTMLElement>('.node-main')!
-        const actions = card.querySelector<HTMLElement>('.node-actions')
-        const padding = parseFloat(style.paddingTop) + parseFloat(style.paddingBottom)
-        const extra = actions
-          ? actions.offsetHeight + parseFloat(style.rowGap) + parseFloat(getComputedStyle(actions).marginTop)
-          : 0
-        return card.clientHeight - padding - main.offsetHeight - extra
-      }
-      const cards = [...document.querySelectorAll<HTMLElement>('.node')].map(element => ({
-        id: element.getAttribute('data-node') || '',
-        kind: element.dataset.cardKind,
-        ...geometry(element),
-        excess: excessHeight(element),
-        events: element.querySelectorAll('.node-event').length,
-        summary: !!element.querySelector('.event-count'),
-        layer: Number(element.getAttribute('data-layer')),
-        component: Number(element.getAttribute('data-component')),
-        scrollHeight: element.scrollHeight,
-        clientHeight: element.clientHeight,
-        scrollWidth: element.scrollWidth,
-        clientWidth: element.clientWidth,
-      }))
-      const edges = [...document.querySelectorAll('svg path[data-points]')].map(element => ({
-        id: element.getAttribute('data-edge') || '',
-        from: element.getAttribute('data-from') || '',
-        to: element.getAttribute('data-to') || '',
-        points: (element.getAttribute('data-points') || '')
-          .split(';')
-          .filter(Boolean)
-          .map(pair => {
-            const [x, y] = pair.split(',').map(Number)
-            return { x, y }
-          }),
-      }))
+    }
+    function excessHeight(card: HTMLElement) {
+      const style = getComputedStyle(card)
+      const main = card.querySelector<HTMLElement>('.node-main')!
+      const actions = card.querySelector<HTMLElement>('.node-actions')
+      const padding = parseFloat(style.paddingTop) + parseFloat(style.paddingBottom)
+      const extra = actions
+        ? actions.offsetHeight + parseFloat(style.rowGap) + parseFloat(getComputedStyle(actions).marginTop)
+        : 0
+      return card.clientHeight - padding - main.offsetHeight - extra
+    }
+    const cards = [...document.querySelectorAll<HTMLElement>('.node')].map((element) => ({
+      id: element.getAttribute('data-node') || '',
+      kind: element.dataset.cardKind,
+      ...geometry(element),
+      excess: excessHeight(element),
+      events: element.querySelectorAll('.node-event').length,
+      summary: !!element.querySelector('.event-count'),
+      layer: Number(element.getAttribute('data-layer')),
+      component: Number(element.getAttribute('data-component')),
+      scrollHeight: element.scrollHeight,
+      clientHeight: element.clientHeight,
+      scrollWidth: element.scrollWidth,
+      clientWidth: element.clientWidth,
+    }))
+    const edges = [...document.querySelectorAll('svg path[data-points]')].map((element) => ({
+      id: element.getAttribute('data-edge') || '',
+      from: element.getAttribute('data-from') || '',
+      to: element.getAttribute('data-to') || '',
+      points: (element.getAttribute('data-points') || '')
+        .split(';')
+        .filter(Boolean)
+        .map((pair) => {
+          const [x, y] = pair.split(',').map(Number)
+          return { x, y }
+        }),
+    }))
 
-      const issues = []
-      const viewport = canvas.closest('.viewport')!
-      const bounds = viewport.getBoundingClientRect()
-      const ordered = [...cards].sort((a, b) => a.y - b.y || a.x - b.x)
-      const entry = ordered[0]
-      const gate = ordered.find(card => card.kind === 'condition')
-      if (viewport.scrollTop !== 0 || entry.top < bounds.top || (gate && gate.top < bounds.top)) {
-        issues.push({ kind: 'opening-top', detail: { scrollTop: viewport.scrollTop, entry: entry.id, gate: gate?.id } })
+    const issues = []
+    const viewport = canvas.closest('.viewport')!
+    const bounds = viewport.getBoundingClientRect()
+    const ordered = [...cards].sort((a, b) => a.y - b.y || a.x - b.x)
+    const entry = ordered[0]
+    const gate = ordered.find((card) => card.kind === 'condition')
+    if (viewport.scrollTop !== 0 || entry.top < bounds.top || (gate && gate.top < bounds.top)) {
+      issues.push({ kind: 'opening-top', detail: { scrollTop: viewport.scrollTop, entry: entry.id, gate: gate?.id } })
+    }
+    if (desktop) {
+      const left = Math.min(...cards.map((card) => card.left)) + viewport.scrollLeft - bounds.left
+      if (left < 28) issues.push({ kind: 'left-clipping', detail: 'Leftmost card inset ' + left + 'px' })
+      if (
+        entry.left < bounds.left + 28 ||
+        entry.right > bounds.right ||
+        entry.top < bounds.top ||
+        entry.bottom > bounds.bottom
+      ) {
+        issues.push({ kind: 'entry-clipping', detail: entry })
       }
-      if (desktop) {
-        const left = Math.min(...cards.map(card => card.left)) + viewport.scrollLeft - bounds.left
-        if (left < 28) issues.push({ kind: 'left-clipping', detail: 'Leftmost card inset ' + left + 'px' })
-        if (entry.left < bounds.left + 28 || entry.right > bounds.right || entry.top < bounds.top || entry.bottom > bounds.bottom) {
-          issues.push({ kind: 'entry-clipping', detail: entry })
-        }
-      } else {
-        const menus = ordered.filter(card => card.kind === 'selection')
-        for (const menu of menus.filter(card => card.top === menus[0].top)) {
-          const children = edges.filter(edge => edge.from === menu.id).map(edge => edge.to)
-          for (const card of [menu, ...cards.filter(card => children.includes(card.id))]) {
-            if (card.left < bounds.left || card.right > bounds.right || card.top < bounds.top || card.bottom > bounds.bottom) {
-              issues.push({ kind: 'first-selection-clipping', detail: card })
-            }
+    } else {
+      const menus = ordered.filter((card) => card.kind === 'selection')
+      for (const menu of menus.filter((card) => card.top === menus[0].top)) {
+        const children = edges.filter((edge) => edge.from === menu.id).map((edge) => edge.to)
+        for (const card of [menu, ...cards.filter((card) => children.includes(card.id))]) {
+          if (
+            card.left < bounds.left ||
+            card.right > bounds.right ||
+            card.top < bounds.top ||
+            card.bottom > bounds.bottom
+          ) {
+            issues.push({ kind: 'first-selection-clipping', detail: card })
           }
         }
-        const fork = ordered.find(card => edges.filter(edge => edge.from === card.id).length > 1)
-        if (!fork) throw new Error('Missing first fork')
-        const options = edges.filter(edge => edge.from === fork.id).map(edge => edge.to)
-        for (const card of [ordered[0], fork, ...cards.filter(card => options.includes(card.id))]) {
-          if (card.left < bounds.left || card.right > bounds.right) {
-            issues.push({ kind: 'opening-clipping', detail: card.id + ' at ' + card.left + '–' + card.right })
-          }
+      }
+      const fork = ordered.find((card) => edges.filter((edge) => edge.from === card.id).length > 1)
+      if (!fork) throw new Error('Missing first fork')
+      const options = edges.filter((edge) => edge.from === fork.id).map((edge) => edge.to)
+      for (const card of [ordered[0], fork, ...cards.filter((card) => options.includes(card.id))]) {
+        if (card.left < bounds.left || card.right > bounds.right) {
+          issues.push({ kind: 'opening-clipping', detail: card.id + ' at ' + card.left + '–' + card.right })
         }
       }
-      for (const card of cards) {
-        if (
-          ![card.x, card.y, card.width, card.height, card.left, card.right, card.top, card.bottom, card.excess, card.layer, card.component].every(
-            Number.isFinite,
-          ) ||
-          card.width <= 0 ||
-          card.height <= 0
-        )
-          issues.push({ kind: 'invalid-bounds', detail: card.id })
-        if (card.events > 2 || (card.summary && (card.events !== 2 || card.height >= 260)))
-          issues.push({ kind: 'dense-events', detail: card.id + ' height ' + card.height })
+    }
+    for (const card of cards) {
+      if (
+        ![
+          card.x,
+          card.y,
+          card.width,
+          card.height,
+          card.left,
+          card.right,
+          card.top,
+          card.bottom,
+          card.excess,
+          card.layer,
+          card.component,
+        ].every(Number.isFinite) ||
+        card.width <= 0 ||
+        card.height <= 0
+      )
+        issues.push({ kind: 'invalid-bounds', detail: card.id })
+      if (card.events > 2 || (card.summary && (card.events !== 2 || card.height >= 260)))
+        issues.push({ kind: 'dense-events', detail: card.id + ' height ' + card.height })
 
-        // offsetHeight rounds each of the two child boxes to CSS pixels.
-        if (card.excess > 2) issues.push({ kind: 'card-bloat', detail: card.id + ' excess ' + card.excess + 'px' })
-        if (card.scrollHeight > card.clientHeight + 1)
-          issues.push({
-            kind: 'text-overflow-y',
-            detail: card.id + ' ' + card.scrollHeight + ' > ' + card.clientHeight,
-          })
-        if (card.scrollWidth > card.clientWidth + 1)
-          issues.push({
-            kind: 'text-overflow-x',
-            detail: card.id + ' ' + card.scrollWidth + ' > ' + card.clientWidth,
-          })
-      }
+      // offsetHeight rounds each of the two child boxes to CSS pixels.
+      if (card.excess > 2) issues.push({ kind: 'card-bloat', detail: card.id + ' excess ' + card.excess + 'px' })
+      if (card.scrollHeight > card.clientHeight + 1)
+        issues.push({
+          kind: 'text-overflow-y',
+          detail: card.id + ' ' + card.scrollHeight + ' > ' + card.clientHeight,
+        })
+      if (card.scrollWidth > card.clientWidth + 1)
+        issues.push({
+          kind: 'text-overflow-x',
+          detail: card.id + ' ' + card.scrollWidth + ' > ' + card.clientWidth,
+        })
+    }
 
-      return { issues, cards, edges }
-    },
-    desktop,
-  )
+    return { issues, cards, edges }
+  }, desktop)
   // The chart routes from offsetHeight, rounded to the nearest CSS pixel.
   return [...issues, ...auditGeometry(section, cards, edges, 0.51).issues]
 }
 
 async function inspectReadingOrder(page: Page) {
-  return page.evaluate(menuOrders => {
+  return page.evaluate((menuOrders) => {
     const issues = []
-    const ids = new Set([...document.querySelectorAll('.node')].map(node => node.getAttribute('data-node')))
+    const ids = new Set([...document.querySelectorAll('.node')].map((node) => node.getAttribute('data-node')))
     for (const { parentId, expected } of menuOrders) {
       if (!ids.has(parentId)) continue
       const lists = document.querySelectorAll('#' + parentId + ' > div > ol')
       if (
-        ![...lists].some(list => {
+        ![...lists].some((list) => {
           const links = [...list.querySelectorAll<HTMLAnchorElement>(':scope > li > a:first-child')]
           return links.length === expected.length && links.every((link, i) => link.hash === '#' + expected[i])
         })

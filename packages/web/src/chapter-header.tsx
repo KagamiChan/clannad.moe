@@ -15,7 +15,17 @@ import { guidePanelAtom, plannerOverlayAtom, spoilerShieldAtom, type Panel } fro
 const LAST_PUBLIC_KEY = 'clannad:lastPublicSection'
 
 export function ChapterHeader({
-  lang, heading, eyebrow, route, sectionId, chapter, switchPanel, jumpToNode, badgeLabel, overlayTitle, onShowPlan,
+  lang,
+  heading,
+  eyebrow,
+  route,
+  sectionId,
+  chapter,
+  switchPanel,
+  jumpToNode,
+  badgeLabel,
+  overlayTitle,
+  onShowPlan,
 }: {
   lang: Lang
   heading: string
@@ -55,10 +65,7 @@ export function ChapterHeader({
     route === 'after-story'
       ? m.ui_return_school({}, locale)
       : lastPublicSection
-        ? m.ui_return_public_day(
-            { day: sectionTitle(lang, lastPublicSection) },
-            locale,
-          )
+        ? m.ui_return_public_day({ day: sectionTitle(lang, lastPublicSection) }, locale)
         : m.ui_return_public({}, locale)
   return (
     <div className="chapter-header relative shrink-0">
@@ -79,11 +86,7 @@ export function ChapterHeader({
             {/* Permanent Return to Common Route / School Life link on personal routes */}
             {route !== 'public' && (
               <Button asChild variant="mast" size="sm" className="return-public-link no-underline">
-                <Link
-                  {...sectionLink(returnPublicSection, lang)}
-                  resetScroll={false}
-                  onClick={() => switchPanel(null)}
-                >
+                <Link {...sectionLink(returnPublicSection, lang)} resetScroll={false} onClick={() => switchPanel(null)}>
                   <ArrowLeft size={13} strokeWidth={2} aria-hidden="true" />
                   <span>{returnPublicLabel}</span>
                 </Link>
@@ -98,9 +101,7 @@ export function ChapterHeader({
               spoilerShield={spoilerShield}
               open={panel === 'reading'}
               badgeLabel={badgeLabel}
-              maskTitle={(id, title) =>
-                maskNodeTitle(id, title, lang, spoilerShield)
-              }
+              maskTitle={(id, title) => maskNodeTitle(id, title, lang, spoilerShield)}
               onJump={jumpToNode}
               onToggle={(open) => {
                 if (open) switchPanel('reading')
@@ -109,7 +110,10 @@ export function ChapterHeader({
             />
 
             {overlayTitle !== undefined && (
-              <Badge variant="leaf" className="planner-target-pill h-8 max-w-full gap-0 rounded-lg p-0 text-xs shadow-xs">
+              <Badge
+                variant="leaf"
+                className="planner-target-pill h-8 max-w-full gap-0 rounded-lg p-0 text-xs shadow-xs"
+              >
                 <button
                   type="button"
                   className="inline-flex h-full min-w-0 items-center gap-1.5 rounded-l-lg px-2.5 hover:bg-[var(--accent-leaf)]/10"
@@ -145,9 +149,7 @@ export function ChapterHeader({
               <Shield size={13} className="shrink-0 text-[var(--accent-sky)]" aria-hidden="true" />
               <span>{m.ui_spoiler_banner_after({}, locale)}</span>
             </span>
-            <Button size="xs" className="text-[var(--accent-sky-deep)]"
-              onClick={() => setSpoilerShield(false)}
-            >
+            <Button size="xs" className="text-[var(--accent-sky-deep)]" onClick={() => setSpoilerShield(false)}>
               {m.ui_spoiler_turn_off({}, locale)}
             </Button>
           </span>

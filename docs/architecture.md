@@ -11,7 +11,7 @@ Overview of the active components in `clannad-visual-guidebook`. For coding conv
 | `data/` | Canonical guidebook graph data (`sections/`, `menus.json`, locale strings, `manifest.json`) and read-only provenance records (`data/provenance/`). |
 | `formal/` | Lean 4.16.0 compiler, game VM semantics, kernel proofs, and guidebook verifier. |
 | `scripts/planner/` | Checked guide loader, planner compiler, Lean graph export and negative controls. |
-| `scripts/web/` | Guide and search generation, validation, geometry checks, client bundle checks and Steam wording audits. |
+| `scripts/web/` | Guide and search generation, validation, geometry checks and Steam wording audits. |
 | `scripts/test/` | Node test suites and fixtures shared with Playwright. |
 | `e2e/` | Playwright Test specs, fixtures, and page objects for HTTP responses, reader interactions, offline access, save imports, and rendered chart layouts. |
 | `playwright.config.ts` | Configures the HTTP, browser, save, and chart projects and their shared local Workers preview. |

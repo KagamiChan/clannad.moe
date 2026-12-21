@@ -7,7 +7,11 @@ import type { CommentSelectSegment, GraphNode } from '@clannad/core/types'
 
 const paths: Record<string, SkipPaths> = data
 
-export function skipExplanation(node: GraphNode, index: ReadonlyMap<string, { sectionId: string; text: string }>, lang: Lang) {
+export function skipExplanation(
+  node: GraphNode,
+  index: ReadonlyMap<string, { sectionId: string; text: string }>,
+  lang: Lang,
+) {
   const path = paths[node.id]
   if (!path) return
   const locale = { locale: lang }
@@ -21,14 +25,25 @@ export function skipExplanation(node: GraphNode, index: ReadonlyMap<string, { se
   }
   for (const { parentId, nodeId, skipped } of path.items) {
     const parent = index.get(parentId)!
-    const segments: CommentSelectSegment[] = [link(parentId, 'blue'), { kind: 'text', text: ' → ' }, link(nodeId, 'red')]
+    const segments: CommentSelectSegment[] = [
+      link(parentId, 'blue'),
+      { kind: 'text', text: ' → ' },
+      link(nodeId, 'red'),
+    ]
     if (skipped) segments.push({ kind: 'text', text: ' (' + m.ui_includes_skipped({}, locale) + ')' })
-    const date = parent.sectionId === source.sectionId ? undefined : ruleDate(jumpTargetTitle(parent.sectionId, lang), segments)
+    const date =
+      parent.sectionId === source.sectionId ? undefined : ruleDate(jumpTargetTitle(parent.sectionId, lang), segments)
     const key = [parentId, nodeId, skipped].join(':')
     if (seen.has(key)) continue
     seen.add(key)
     rules.push({ kind: path.excluded ? 'exclude' : 'case', date, segments })
   }
   const description = !path.excluded ? m.ui_skip_bypasses : rules.length === 1 ? m.ui_skip_path : m.ui_skip_paths
-  return { source, heading: m.ui_skip_heading({}, locale), lead: lead({}, locale), description: description({}, locale), rules }
+  return {
+    source,
+    heading: m.ui_skip_heading({}, locale),
+    lead: lead({}, locale),
+    description: description({}, locale),
+    rules,
+  }
 }

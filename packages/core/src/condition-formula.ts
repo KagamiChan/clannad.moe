@@ -2,20 +2,21 @@ import type { LangKey } from './language.ts'
 import type { ChoiceRef, CommentSelectSegment, ConditionFormula, GraphNode, NeutralSection } from './types.ts'
 
 export function formulaBranches(section: NeutralSection, id: string) {
-  const targets = new Set(section.edges.filter(edge => edge.from === id).map(edge => edge.to))
-  const children = section.nodes.filter(node => targets.has(node.id))
-  const owner = section.nodes.find(node => node.id === id)
+  const targets = new Set(section.edges.filter((edge) => edge.from === id).map((edge) => edge.to))
+  const children = section.nodes.filter((node) => targets.has(node.id))
+  const owner = section.nodes.find((node) => node.id === id)
   const match = owner?.stageRule?.kind === 'reuse' ? owner.conditionMatch : undefined
   if (match?.kind === 'stage' && children.length === 2) {
-    const yes = children.find(node => node.id === match.matched)
-    if (yes) return { yes, no: children.find(node => node !== yes)! }
+    const yes = children.find((node) => node.id === match.matched)
+    if (yes) return { yes, no: children.find((node) => node !== yes)! }
   }
   function branch(value: boolean) {
-    const matches = children.filter(node => node.scriptPoints?.some(point => point.branch === value))
+    const matches = children.filter((node) => node.scriptPoints?.some((point) => point.branch === value))
     if (matches.length !== 1) throw Error(`Expected one ${value} branch for ${id}`)
     return matches[0]
   }
-  const yes = branch(true), no = branch(false)
+  const yes = branch(true),
+    no = branch(false)
   if (yes === no) throw Error('Conflicting branches for ' + id)
   return { yes, no }
 }
@@ -36,10 +37,13 @@ function normalize(formula: ConditionFormula, negative = false): Normalized {
     // Keep the complete script predicate for replay and resumed histories.
     // The checklist names the alternative available on this approach.
     if (formula.kind === 'any' && formula.contextChoice) {
-      return normalize(formula.items.find(item => item.kind === 'picked' && item.ref.nodeId === formula.contextChoice)!, negative)
+      return normalize(
+        formula.items.find((item) => item.kind === 'picked' && item.ref.nodeId === formula.contextChoice)!,
+        negative,
+      )
     }
     const kind = negative ? (formula.kind === 'all' ? 'any' : 'all') : formula.kind
-    return { ...formula, kind, items: formula.items.map(item => normalize(item, negative)) }
+    return { ...formula, kind, items: formula.items.map((item) => normalize(item, negative)) }
   }
   return { ...formula, negative }
 }
@@ -53,11 +57,19 @@ export function formatConditionFormula(
   lang: LangKey,
   index: ReadonlyMap<string, { text: string; parentId?: string }>,
   core: Readonly<Record<string, string>>,
-  { trueBranch, falseBranch, contextFor }: { trueBranch: string; falseBranch: string; contextFor?: (id: string) => Segment[] },
+  {
+    trueBranch,
+    falseBranch,
+    contextFor,
+  }: { trueBranch: string; falseBranch: string; contextFor?: (id: string) => Segment[] },
 ): Rules {
   const labels = {
-    and: core['formula.and'], or: core['formula.or'], skipped: core['formula.skipped'],
-    exclude: core['formula.exclude'], observed: core['formula.observed'], absent: core['formula.absent'],
+    and: core['formula.and'],
+    or: core['formula.or'],
+    skipped: core['formula.skipped'],
+    exclude: core['formula.exclude'],
+    observed: core['formula.observed'],
+    absent: core['formula.absent'],
   }
   function link(ref: ChoiceRef, color: 'blue' | 'red'): Segment {
     const target = index.get(ref.nodeId)
@@ -71,7 +83,9 @@ export function formatConditionFormula(
         item.routes.forEach((routeId, i) => {
           if (i) segments.push(text(lang === 'ja' ? '／' : ' / '))
           segments.push({
-            kind: 'ref', color: 'blue', ref: { kind: 'route', routeId },
+            kind: 'ref',
+            color: 'blue',
+            ref: { kind: 'route', routeId },
             text: core['route.' + routeId + '.title'] ?? core['route.' + routeId + '.label'],
           })
         })
@@ -104,13 +118,14 @@ export function formatConditionFormula(
   }
   const root = normalize(formula)
   const items = 'items' in root && !root.routes?.length ? root.items : [root]
-  const rows: Rules = items.map(item => ({
+  const rows: Rules = items.map((item) => ({
     // The clause already expresses its polarity, including skipped choices.
     kind: root.kind === 'any' ? 'case' : 'require',
     segments: render(item),
   }))
-  const outcome = core[root.kind === 'any' ? 'formula.any' : 'formula.all']
-    .replace(/\{(yes|no)\}/g, (_, branch) => branch === 'yes' ? trueBranch : falseBranch)
+  const outcome = core[root.kind === 'any' ? 'formula.any' : 'formula.all'].replace(/\{(yes|no)\}/g, (_, branch) =>
+    branch === 'yes' ? trueBranch : falseBranch,
+  )
   rows.push({ kind: 'outcome', segments: [text(outcome)] })
   return rows
 }

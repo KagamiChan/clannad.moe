@@ -2,7 +2,11 @@ import { useId } from 'react'
 import type { ChartLayout } from './chart'
 import type { PathOverlay } from '@clannad/core/planner-types'
 
-export function ChartEdges({ layout, activeNode, overlay }: {
+export function ChartEdges({
+  layout,
+  activeNode,
+  overlay,
+}: {
   layout: ChartLayout
   activeNode: string
   overlay?: PathOverlay
@@ -23,21 +27,22 @@ export function ChartEdges({ layout, activeNode, overlay }: {
         <marker id={arrowId} markerWidth="7" markerHeight="7" refX="6" refY="3.5" orient="auto">
           <path d="M0.5 0.7 L6 3.5 L0.5 6.3 Z" fill="#89a0b6" />
         </marker>
-        {overlay && <>
-          <marker id={arrowPlanId} markerWidth="7" markerHeight="7" refX="6" refY="3.5" orient="auto">
-            <path d="M0.5 0.7 L6 3.5 L0.5 6.3 Z" fill="#31745b" />
-          </marker>
-          <marker id={arrowTrapId} markerWidth="7" markerHeight="7" refX="6" refY="3.5" orient="auto">
-            <path d="M0.5 0.7 L6 3.5 L0.5 6.3 Z" fill="#af5163" />
-          </marker>
-        </>}
+        {overlay && (
+          <>
+            <marker id={arrowPlanId} markerWidth="7" markerHeight="7" refX="6" refY="3.5" orient="auto">
+              <path d="M0.5 0.7 L6 3.5 L0.5 6.3 Z" fill="#31745b" />
+            </marker>
+            <marker id={arrowTrapId} markerWidth="7" markerHeight="7" refX="6" refY="3.5" orient="auto">
+              <path d="M0.5 0.7 L6 3.5 L0.5 6.3 Z" fill="#af5163" />
+            </marker>
+          </>
+        )}
         <marker id={arrowActiveId} markerWidth="7" markerHeight="7" refX="6" refY="3.5" orient="auto">
           <path d="M0.5 0.7 L6 3.5 L0.5 6.3 Z" fill="#c47f17" />
         </marker>
       </defs>
       {layout.paths.map((edge, index) => {
-        const highlighted =
-          !!activeNode && (edge.from === activeNode || edge.to === activeNode)
+        const highlighted = !!activeNode && (edge.from === activeNode || edge.to === activeNode)
         const onPath = overlay?.edges.has(edge.id)
         const trap = !onPath && overlay?.trapEdges.has(edge.id)
         return (
@@ -51,10 +56,7 @@ export function ChartEdges({ layout, activeNode, overlay }: {
             data-points={
               edge.points
                 ? edge.points
-                    .map(
-                      (point) =>
-                        Math.round(point.x * 10) / 10 + ',' + (Math.round(point.y * 10) / 10),
-                    )
+                    .map((point) => Math.round(point.x * 10) / 10 + ',' + Math.round(point.y * 10) / 10)
                     .join(';')
                 : undefined
             }

@@ -18,7 +18,16 @@ function minimapFill(kind: string): string {
   return KIND_FILL[kind] ?? '#e8f1f8'
 }
 
-export function ChartMinimap({ layout, focus, view, lang, showMap, pane, cancelFocus, onCenter }: {
+export function ChartMinimap({
+  layout,
+  focus,
+  view,
+  lang,
+  showMap,
+  pane,
+  cancelFocus,
+  onCenter,
+}: {
   layout: ChartLayout
   focus: string
   view: { x: number; y: number; width: number; height: number }
@@ -52,8 +61,7 @@ export function ChartMinimap({ layout, focus, view, lang, showMap, pane, cancelF
         focusMinimap(event.clientX, event.clientY)
       }}
       onPointerMove={(event) => {
-        if (event.currentTarget.hasPointerCapture(event.pointerId))
-          focusMinimap(event.clientX, event.clientY)
+        if (event.currentTarget.hasPointerCapture(event.pointerId)) focusMinimap(event.clientX, event.clientY)
       }}
       onPointerUp={(event) => {
         if (event.currentTarget.hasPointerCapture(event.pointerId))
@@ -122,9 +130,17 @@ export function ChartMinimap({ layout, focus, view, lang, showMap, pane, cancelF
           strokeWidth="1.6"
           vectorEffect="non-scaling-stroke"
         />
-        {marker && <circle cx={marker.x + marker.width / 2} cy={marker.y + marker.height / 2}
-          r={Math.max(layout.width / 160, layout.height / 118) * 5}
-          fill="#ffad00" stroke="#1b5386" strokeWidth="2" vectorEffect="non-scaling-stroke" />}
+        {marker && (
+          <circle
+            cx={marker.x + marker.width / 2}
+            cy={marker.y + marker.height / 2}
+            r={Math.max(layout.width / 160, layout.height / 118) * 5}
+            fill="#ffad00"
+            stroke="#1b5386"
+            strokeWidth="2"
+            vectorEffect="non-scaling-stroke"
+          />
+        )}
       </svg>
     </div>
   )

@@ -38,7 +38,7 @@ function columnPitch(width: number) {
 // the requested row back out of the viewport.
 export function fitCardWidth(available: number, right: number) {
   if (right <= available) return CARD_W
-  const pitch = Math.floor(columnPitch(CARD_W) * available / right / 16) * 16
+  const pitch = Math.floor((columnPitch(CARD_W) * available) / right / 16) * 16
   return Math.max(MIN_CARD_W, pitch - CARD_GAP_X)
 }
 
@@ -98,8 +98,7 @@ export interface LayoutResult {
  * Text measurement / card height
  * ------------------------------------------------------------------ */
 
-const WIDE_RE =
-  /[\u1100-\u115f\u2e80-\ua4cf\uac00-\ud7a3\uf900-\ufaff\ufe10-\ufe19\ufe30-\ufe6f\uff00-\uffef]/
+const WIDE_RE = /[\u1100-\u115f\u2e80-\ua4cf\uac00-\ud7a3\uf900-\ufaff\ufe10-\ufe19\ufe30-\ufe6f\uff00-\uffef]/
 
 function isWide(ch: string): boolean {
   return WIDE_RE.test(ch)
@@ -219,8 +218,11 @@ export function measureCardHeight(
     const lineHeight = kind === 'event' || kind === 'count' ? 1.35 : 1.25
     const badgeHeight = 4 + lines * 11 * lineHeight
     options.slots?.push({
-      kind: 'badge', x: CARD_PAD_X + rowWidth + (rowWidth ? 4 : 0), y: height - 10 + 5,
-      width: Math.min(inner, rawWidth), height: badgeHeight,
+      kind: 'badge',
+      x: CARD_PAD_X + rowWidth + (rowWidth ? 4 : 0),
+      y: height - 10 + 5,
+      width: Math.min(inner, rawWidth),
+      height: badgeHeight,
     })
     rowHeight = Math.max(rowHeight, badgeHeight)
     rowWidth += (rowWidth ? 4 : 0) + Math.min(inner, rawWidth)
@@ -236,8 +238,11 @@ export function measureCardHeight(
       rowWidth = actionWidth
     } else rowWidth += 5 + actionWidth
     options.slots?.push({
-      kind: 'pill', x: CARD_PAD_X + rowWidth - actionWidth, y: height - 10 - (6 + 11 * 1.35),
-      width: actionWidth, height: 6 + 11 * 1.35,
+      kind: 'pill',
+      x: CARD_PAD_X + rowWidth - actionWidth,
+      y: height - 10 - (6 + 11 * 1.35),
+      width: actionWidth,
+      height: 6 + 11 * 1.35,
     })
   }
   return Math.round(height)
@@ -316,9 +321,7 @@ function assignLayers(
   for (const list of children.values()) list.sort((a, b) => order.get(a)! - order.get(b)!)
 
   const layer = new Map<string, number>(ids.map((id) => [id, 0]))
-  const queue = ids
-    .filter((id) => (indegree.get(id) ?? 0) === 0)
-    .sort((a, b) => order.get(a)! - order.get(b)!)
+  const queue = ids.filter((id) => (indegree.get(id) ?? 0) === 0).sort((a, b) => order.get(a)! - order.get(b)!)
   const topo: string[] = []
   while (queue.length) {
     const id = queue.shift()!
@@ -369,15 +372,11 @@ function placeSlots(order: string[][], desiredOf: (id: string) => number, divisi
     for (const value of values) {
       means.push(value)
       counts.push(1)
-      while (
-        means.length > 1 &&
-        means[means.length - 2] > means[means.length - 1] + 1e-9
-      ) {
+      while (means.length > 1 && means[means.length - 2] > means[means.length - 1] + 1e-9) {
         const lastMean = means.pop()!
         const lastCount = counts.pop()!
         const prevCount = counts[counts.length - 1]
-        means[means.length - 1] =
-          (means[means.length - 1] * prevCount + lastMean * lastCount) / (prevCount + lastCount)
+        means[means.length - 1] = (means[means.length - 1] * prevCount + lastMean * lastCount) / (prevCount + lastCount)
         counts[counts.length - 1] = prevCount + lastCount
       }
     }
@@ -413,24 +412,26 @@ function orderComponent(
     if (!parentList.includes(edge.from)) parentList.push(edge.from)
   }
 
-
   // A leaf next to a merge can strand a bypass on the wrong side of
   // the leaf. End that branch in an earlier band of the same graph rank,
   // leaving the whole gap below it available for incoming merge wires.
   const ranked: string[][] = Array.from({ length: maxLayer + 1 }, () => [])
   for (const id of mainIds) ranked[ranks.get(id)!].push(id)
-  const mainByLayer = ranked.flatMap(row => {
-    const leaves = row.filter(id => !children.get(id)!.length && parents.get(id)!.length === 1)
-    if (!leaves.length || !row.some(id => children.get(id)!.length && parents.get(id)!.length > 1)) return [row]
-    return [leaves, row.filter(id => !leaves.includes(id))]
+  const mainByLayer = ranked.flatMap((row) => {
+    const leaves = row.filter((id) => !children.get(id)!.length && parents.get(id)!.length === 1)
+    if (!leaves.length || !row.some((id) => children.get(id)!.length && parents.get(id)!.length > 1)) return [row]
+    return [leaves, row.filter((id) => !leaves.includes(id))]
   })
-  mainByLayer.forEach((row, i) => row.forEach(id => layer.set(id, i)))
+  mainByLayer.forEach((row, i) => row.forEach((id) => layer.set(id, i)))
   maxLayer = mainByLayer.length - 1
 
   // Split bypasses into virtual vertices, one per intervening row. A rail can
   // then pass between any two cards, even when the gutter moves between rows.
-  const rows = mainByLayer.map(row => [...row])
-  const gaps = Array.from({ length: maxLayer }, () => [] as { top: string; bottom: string; edge: Section['edges'][number] }[])
+  const rows = mainByLayer.map((row) => [...row])
+  const gaps = Array.from(
+    { length: maxLayer },
+    () => [] as { top: string; bottom: string; edge: Section['edges'][number] }[],
+  )
   for (const edge of edges) {
     const start = layer.get(edge.from)!
     const end = layer.get(edge.to)!
@@ -441,8 +442,8 @@ function orderComponent(
   }
   // Menu prompts own ordered options. Condition branches and automatic
   // continuations may trade places when that removes inversions.
-  const locked = (a: string, b: string) => parents.get(a)?.some(p =>
-    nodeById.get(p)?.kind === 'selection' && parents.get(b)?.includes(p))
+  const locked = (a: string, b: string) =>
+    parents.get(a)?.some((p) => nodeById.get(p)?.kind === 'selection' && parents.get(b)?.includes(p))
   const cost = (g: number) => {
     const steps = gaps[g]
     if (!steps) return 0
@@ -451,18 +452,21 @@ function orderComponent(
       const a = steps[i]
       for (let j = 0; j < i; j++) {
         const b = steps[j]
-        if ((rows[g].indexOf(a.top) - rows[g].indexOf(b.top)) *
-            (rows[g + 1].indexOf(a.bottom) - rows[g + 1].indexOf(b.bottom)) < 0) {
+        if (
+          (rows[g].indexOf(a.top) - rows[g].indexOf(b.top)) *
+            (rows[g + 1].indexOf(a.bottom) - rows[g + 1].indexOf(b.bottom)) <
+          0
+        ) {
           count += a.edge.from === b.edge.from || a.edge.to === b.edge.to ? 1000 : 1
         }
       }
     }
     return count
   }
-  const best = rows.map(row => [...row])
+  const best = rows.map((row) => [...row])
   // A singleton row separates independent ordering problems. Keep the
   // best arrangement for each interval, including both tie directions.
-  const cuts = rows.flatMap((row, i) => row.length === 1 || !i || i === maxLayer ? [i] : [])
+  const cuts = rows.flatMap((row, i) => (row.length === 1 || !i || i === maxLayer ? [i] : []))
   const minima = cuts.map(() => Infinity)
   for (let pass = 0; pass < 12; pass++) {
     const down = pass % 2 === 0
@@ -471,15 +475,19 @@ function orderComponent(
       const row = rows[li]
       const adjacent = rows[down ? li - 1 : li + 1]
       const steps = gaps[down ? li - 1 : li]
-      const bary = new Map(row.map((id, pos) => {
-        const neighbours = steps.filter(s => (down ? s.bottom : s.top) === id)
-          .map(s => adjacent.indexOf(down ? s.top : s.bottom))
-        return [id, neighbours.length ? mean(neighbours) : pos]
-      }))
+      const bary = new Map(
+        row.map((id, pos) => {
+          const neighbours = steps
+            .filter((s) => (down ? s.bottom : s.top) === id)
+            .map((s) => adjacent.indexOf(down ? s.top : s.bottom))
+          return [id, neighbours.length ? mean(neighbours) : pos]
+        }),
+      )
       // Adjacent moves keep even partially overlapping menu groups ordered.
       for (let n = 1; n < row.length; n++) {
         for (let j = n; j > 0; j--) {
-          const a = row[j - 1], b = row[j]
+          const a = row[j - 1],
+            b = row[j]
           if (locked(a, b) || bary.get(a)! < bary.get(b)! || (bary.get(a) === bary.get(b) && !(pass & 2))) break
           row[j - 1] = b
           row[j] = a
@@ -490,7 +498,8 @@ function orderComponent(
       const row = rows[li]
       let score = cost(li - 1) + cost(li)
       for (let j = 1; score && j < row.length; j++) {
-        const a = row[j - 1], b = row[j]
+        const a = row[j - 1],
+          b = row[j]
         if (locked(a, b)) continue
         row[j - 1] = b
         row[j] = a
@@ -505,14 +514,15 @@ function orderComponent(
       }
     }
     for (let i = 1; i < cuts.length; i++) {
-      const start = cuts[i - 1], end = cuts[i]
+      const start = cuts[i - 1],
+        end = cuts[i]
       let score = 0
       for (let g = start; g < end; g++) score += cost(g)
       if (score >= minima[i]) continue
       minima[i] = score
       for (let li = start; li <= end; li++) best[li] = [...rows[li]]
     }
-    if (minima.slice(1).every(n => !n)) break
+    if (minima.slice(1).every((n) => !n)) break
   }
   // Move a bypass as one unit. Moving a single virtual vertex would add
   // two crossings with the next rail just to get past it. Dynamic programming
@@ -522,26 +532,35 @@ function orderComponent(
     let changed = false
     for (const edge of edges) {
       const parent = parents.get(edge.from)!
-      const extend = parent.length === 1 && children.get(edge.from)!.length === 1 &&
-        nodeById.get(parent[0])!.kind !== 'selection' && layer.get(parent[0]) === layer.get(edge.from)! - 1
+      const extend =
+        parent.length === 1 &&
+        children.get(edge.from)!.length === 1 &&
+        nodeById.get(parent[0])!.kind !== 'selection' &&
+        layer.get(parent[0]) === layer.get(edge.from)! - 1
       const start = layer.get(edge.from)! - Number(extend)
       const end = layer.get(edge.to)!
       if (end <= start + 1) continue
-      const key = (li: number) => li === layer.get(edge.from) ? edge.from : edge.id
+      const key = (li: number) => (li === layer.get(edge.from) ? edge.from : edge.id)
       let states = [{ score: 0, path: [] as number[] }]
       let original = 0
       for (let g = start; g < end; g++) {
-        const link = gaps[g].find(s => s.edge === edge || s.bottom === edge.from)!
-        const top = rows[g], bottom = rows[g + 1]
-        const x = top.indexOf(link.top), y = bottom.indexOf(link.bottom)
-        const pairs = gaps[g].filter(s => s !== link).map(s => ({
-          a: top.indexOf(s.top), b: bottom.indexOf(s.bottom),
-          weight: link.edge.from === s.edge.from || link.edge.to === s.edge.to ? 1000 : 1,
-        }))
+        const link = gaps[g].find((s) => s.edge === edge || s.bottom === edge.from)!
+        const top = rows[g],
+          bottom = rows[g + 1]
+        const x = top.indexOf(link.top),
+          y = bottom.indexOf(link.bottom)
+        const pairs = gaps[g]
+          .filter((s) => s !== link)
+          .map((s) => ({
+            a: top.indexOf(s.top),
+            b: bottom.indexOf(s.bottom),
+            weight: link.edge.from === s.edge.from || link.edge.to === s.edge.to ? 1000 : 1,
+          }))
         for (const { a, b, weight } of pairs) if ((x - a) * (y - b) < 0) original += weight
         const count = g + 1 === end ? 1 : bottom.length
         states = Array.from({ length: count }, (_, j) => {
-          let score = Infinity, path: number[] = []
+          let score = Infinity,
+            path: number[] = []
           for (const [i, prev] of states.entries()) {
             let total = prev.score
             for (const { a, b, weight } of pairs) {
@@ -561,17 +580,20 @@ function orderComponent(
       if (states[0].score >= original) continue
       changed = true
       for (let li = start + 1; li < end; li++) {
-        const row = rows[li], id = key(li)
+        const row = rows[li],
+          id = key(li)
         row.splice(row.indexOf(id), 1)
         row.splice(states[0].path[li - start - 1], 0, id)
       }
     }
     if (!changed) break
   }
-  const layerIds = best.map(row => row.filter(id => nodeById.has(id)))
+  const layerIds = best.map((row) => row.filter((id) => nodeById.has(id)))
   for (const kids of children.values()) {
-    kids.sort((a, b) => layer.get(a)! - layer.get(b)! ||
-      layerIds[layer.get(a)!].indexOf(a) - layerIds[layer.get(b)!].indexOf(b))
+    kids.sort(
+      (a, b) =>
+        layer.get(a)! - layer.get(b)! || layerIds[layer.get(a)!].indexOf(a) - layerIds[layer.get(b)!].indexOf(b),
+    )
   }
   const slots = new Map<string, number>()
   for (const idsInLayer of layerIds) {
@@ -586,18 +608,18 @@ function orderComponent(
     const neighbours = (useChildren ? children : parents).get(id)!
     if (!neighbours.length) return slots.get(id)!
     if (useChildren) {
-      const direct = neighbours.filter(n => layer.get(n) === li + 1)
-      const positions = (direct.length ? direct : neighbours).map(n => slots.get(n)!)
+      const direct = neighbours.filter((n) => layer.get(n) === li + 1)
+      const positions = (direct.length ? direct : neighbours).map((n) => slots.get(n)!)
       return (Math.min(...positions) + Math.max(...positions)) / 2
     }
     if (neighbours.length === 1) {
       // Fan siblings symmetrically around their parent.
       const p = neighbours[0]
-      const siblings = children.get(p)!.filter(c => layer.get(c) === li)
+      const siblings = children.get(p)!.filter((c) => layer.get(c) === li)
       return slots.get(p)! + siblings.indexOf(id) - (siblings.length - 1) / 2
     }
     // Recompute even forks from all incoming branches, including long edges.
-    return mean(neighbours.map(n => slots.get(n)!))
+    return mean(neighbours.map((n) => slots.get(n)!))
   }
 
   // Seed from parents, center roots over their subtrees, then propagate down.
@@ -652,8 +674,11 @@ function orderComponent(
   for (let li = 0; li < maxLayer; li++) {
     const row = layerIds[li]
     for (const [i, id] of row.entries()) {
-      if (children.get(id)!.length || !layerIds[li + 1].some(next =>
-        children.get(next)!.length && slots.get(next) === slots.get(id))) continue
+      if (
+        children.get(id)!.length ||
+        !layerIds[li + 1].some((next) => children.get(next)!.length && slots.get(next) === slots.get(id))
+      )
+        continue
       if (i === 0 || i === row.length - 1) slots.set(id, slots.get(id)! + (i === 0 ? -1 : 1))
     }
   }
@@ -673,29 +698,38 @@ function routeComponent(
     let left = -1
     for (const [i, id] of row.entries()) {
       if (!nodeById.has(id)) continue
-      if (left >= 0) slots.set(id, Math.max(slots.get(id)!, slots.get(row[left])! + Math.ceil((cardWidth + 8 + 5 * (i - left)) / pitch * 2) / 2))
+      if (left >= 0)
+        slots.set(
+          id,
+          Math.max(
+            slots.get(id)!,
+            slots.get(row[left])! + Math.ceil(((cardWidth + 8 + 5 * (i - left)) / pitch) * 2) / 2,
+          ),
+        )
       left = i
     }
   }
   const center = (id: string) => slots.get(id)! * pitch + cardWidth / 2
-  const bandHeight = layerIds.map(row => Math.max(0, ...row.map(id => heights.get(id)!)))
+  const bandHeight = layerIds.map((row) => Math.max(0, ...row.map((id) => heights.get(id)!)))
 
   // Intersect successive free intervals to keep each rail straight as long
   // as possible. The virtual order puts outer spans beyond nested departures.
   const rails = best.map(() => new Map<string, number>())
-  const spans = edges.filter(e => layer.get(e.to)! - layer.get(e.from)! > 1)
+  const spans = edges.filter((e) => layer.get(e.to)! - layer.get(e.from)! > 1)
   const span = (e: Section['edges'][number]) => layer.get(e.to)! - layer.get(e.from)!
   for (const edge of spans.sort((a, b) => span(b) - span(a))) {
     const end = layer.get(edge.to)!
     let start = layer.get(edge.from)! + 1
     let preferred = center(edge.from)
     while (start < end) {
-      let lo = -Infinity, hi = Infinity
+      let lo = -Infinity,
+        hi = Infinity
       let li = start
       for (; li < end; li++) {
         const row = best[li]
         const index = row.indexOf(edge.id)
-        let left = lo, right = hi
+        let left = lo,
+          right = hi
         for (const [j, id] of row.entries()) {
           const card = nodeById.has(id)
           const x = card ? center(id) : rails[li].get(id)
@@ -716,25 +750,25 @@ function routeComponent(
   }
 
   type Step = { edge: Section['edges'][number]; sx: number; tx: number; track: number }
-  const pathsById = new Map(edges.map(edge => [edge.id, [] as Pt[]]))
+  const pathsById = new Map(edges.map((edge) => [edge.id, [] as Pt[]]))
   const layerY = [0]
   let maxTracks = 0
   for (const [g, links] of gaps.entries()) {
-    const port = (link: typeof links[number], source: boolean) => {
+    const port = (link: (typeof links)[number], source: boolean) => {
       const id = source ? link.top : link.bottom
       const li = source ? g : g + 1
       if (!nodeById.has(id)) return rails[li].get(id)!
       const opposite = best[source ? g + 1 : g]
       const rank = (s: typeof link) => opposite.indexOf(source ? s.bottom : s.top)
-      const group = links.filter(s => (source ? s.top : s.bottom) === id)
-        .sort((a, b) => rank(a) - rank(b))
+      const group = links.filter((s) => (source ? s.top : s.bottom) === id).sort((a, b) => rank(a) - rank(b))
       // Reserve the 3px port offset and 2px of edge clearance on each side.
       const span = Math.min(140, cardWidth - 10)
       const step = Math.min(18, Math.floor(span / Math.max(1, group.length - 1)))
       return center(id) + (group.indexOf(link) - (group.length - 1) / 2) * step + (source ? 3 : -3)
     }
-    const steps: Step[] = links.map(link => {
-      let sx = port(link, true), tx = port(link, false)
+    const steps: Step[] = links.map((link) => {
+      let sx = port(link, true),
+        tx = port(link, false)
       if (Math.abs(sx - tx) < cardWidth / 3) {
         if (children.get(link.top)?.length === 1) sx = tx
         else if (parents.get(link.bottom)?.length === 1) tx = sx
@@ -743,17 +777,21 @@ function routeComponent(
     })
     // Turn the outermost stem first, mirroring the order for rightward
     // moves. Only disjoint horizontal runs can reuse a track.
-    const bars = steps.filter(s => s.sx !== s.tx).sort((a, b) => {
-      const left = a.sx > a.tx
-      if (left !== (b.sx > b.tx)) return left ? -1 : 1
-      return left ? a.sx - b.sx : b.sx - a.sx
-    })
+    const bars = steps
+      .filter((s) => s.sx !== s.tx)
+      .sort((a, b) => {
+        const left = a.sx > a.tx
+        if (left !== b.sx > b.tx) return left ? -1 : 1
+        return left ? a.sx - b.sx : b.sx - a.sx
+      })
     let tracks = 0
     for (const [i, bar] of bars.entries()) {
       for (let j = 0; j < i; j++) {
         const prior = bars[j]
-        if (Math.min(bar.sx, bar.tx) <= Math.max(prior.sx, prior.tx) &&
-            Math.max(bar.sx, bar.tx) >= Math.min(prior.sx, prior.tx)) {
+        if (
+          Math.min(bar.sx, bar.tx) <= Math.max(prior.sx, prior.tx) &&
+          Math.max(bar.sx, bar.tx) >= Math.min(prior.sx, prior.tx)
+        ) {
           bar.track = Math.max(bar.track, prior.track + 1)
         }
       }
@@ -774,15 +812,16 @@ function routeComponent(
   }
   const totalHeight = layerY[maxLayer] + bandHeight[maxLayer]
   const paths: RoutedEdge[] = edges.map(({ id, from, to }) => ({
-    id, from, to, kind: 'flow', points: pathsById.get(id)!,
+    id,
+    from,
+    to,
+    kind: 'flow',
+    points: pathsById.get(id)!,
   }))
 
   /* -------- card rects + paths -------- */
 
-  const rects = new Map<
-    string,
-    { x: number; y: number; width: number; height: number; layer: number; slot: number }
-  >()
+  const rects = new Map<string, { x: number; y: number; width: number; height: number; layer: number; slot: number }>()
   for (const id of mainIds) {
     if (!nodeById.has(id)) continue
     const li = layer.get(id) ?? 0
@@ -884,13 +923,7 @@ export function prepareLayout(input: Section) {
   const mainIds = ids
 
   const sectionEdges = (section.edges ?? []).filter((edge) => {
-    return (
-      edge &&
-      isDrawnEdge(edge) &&
-      edge.from !== edge.to &&
-      nodeById.has(edge.from) &&
-      nodeById.has(edge.to)
-    )
+    return edge && isDrawnEdge(edge) && edge.from !== edge.to && nodeById.has(edge.from) && nodeById.has(edge.to)
   })
 
   // Weakly connected components of the flow graph.
@@ -908,9 +941,7 @@ export function prepareLayout(input: Section) {
   for (const list of components) list.sort((a, b) => order.get(a)! - order.get(b)!)
   components.sort((a, b) => order.get(a[0])! - order.get(b[0])!)
 
-  const edgeByComponent = new Map<number, Section['edges']>(
-    components.map((_, index) => [index, []]),
-  )
+  const edgeByComponent = new Map<number, Section['edges']>(components.map((_, index) => [index, []]))
   const componentOf = new Map<string, number>()
   components.forEach((list, index) => {
     for (const id of list) componentOf.set(id, index)
@@ -934,16 +965,20 @@ function placeLayout(
 ): LayoutResult {
   const cardWidth = options.cardWidth ?? CARD_W
   const componentGap = options.componentGap ?? COMPONENT_GAP
-  const contentOf = 'contentOf' in options ? options.contentOf :
-    (node: GraphNode) => cardSlots(input, node, options.attribution)
+  const contentOf =
+    'contentOf' in options ? options.contentOf : (node: GraphNode) => cardSlots(input, node, options.attribution)
   const measureText = options.measureText ?? fallbackMeasure
 
   const heights = new Map<string, number>()
   for (const id of nodeById.keys()) {
-    heights.set(id, options.cardHeights?.get(id) ?? measureCardHeight(contentOf(nodeById.get(id)!), { width: cardWidth, measureText }))
+    heights.set(
+      id,
+      options.cardHeights?.get(id) ??
+        measureCardHeight(contentOf(nodeById.get(id)!), { width: cardWidth, measureText }),
+    )
   }
 
-  const laidOut = ordered.map(component => routeComponent(component, heights, cardWidth))
+  const laidOut = ordered.map((component) => routeComponent(component, heights, cardWidth))
 
   // Shelf-pack disconnected components in source order.
   let cursorX = 0
@@ -1024,12 +1059,7 @@ function placeLayout(
 
   return {
     width: Math.ceil(width),
-    height: Math.ceil(
-      placedComponents.reduce(
-        (max, placed) => Math.max(max, placed.y + placed.layout.height),
-        0,
-      ),
-    ),
+    height: Math.ceil(placedComponents.reduce((max, placed) => Math.max(max, placed.y + placed.layout.height), 0)),
     nodes,
     edges,
     layers,

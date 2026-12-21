@@ -10,7 +10,7 @@ export const Route = createFileRoute('/$lang/_site/timeline')({
   loader,
   component: TimelinePage,
   validateSearch: (search: Record<string, unknown>): { category?: TimelineFilter } => ({
-    category: timelineFilters.find(key => key !== 'all' && key === search.category),
+    category: timelineFilters.find((key) => key !== 'all' && key === search.category),
   }),
   head: editorialHead('timeline'),
 })
@@ -21,7 +21,7 @@ function TimelinePage() {
   function setFilter(category: TimelineFilter) {
     if (category === filter) return
     void navigate({
-      search: previous => ({ ...previous, category: category === 'all' ? undefined : category }),
+      search: (previous) => ({ ...previous, category: category === 'all' ? undefined : category }),
       hash: true,
       resetScroll: false,
     })

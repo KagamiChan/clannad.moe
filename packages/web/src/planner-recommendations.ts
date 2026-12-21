@@ -3,34 +3,39 @@ import type { PlannerData, PlannerTarget } from '@clannad/core/planner-types'
 import { MAX_ORBS, plannerClearKey } from '@clannad/core/progress-keys'
 
 export function createRecommendations(plannerData: PlannerData, pathPlanner: ReturnType<typeof createPathPlanner>) {
-  const { targets: plannerTargets, clears: plannerClears, replayClear, preferences: { schoolOrder } } = plannerData
-  const orbTargets = plannerTargets.filter(item => item.kind === 'orb')
+  const {
+    targets: plannerTargets,
+    clears: plannerClears,
+    replayClear,
+    preferences: { schoolOrder },
+  } = plannerData
+  const orbTargets = plannerTargets.filter((item) => item.kind === 'orb')
 
   function completionKeys(target: PlannerTarget) {
     return plannerData.completionKeys[target.id]
   }
 
   function isCompleted(target: PlannerTarget, progress: string[]) {
-    return completionKeys(target).some(key => progress.includes(key))
+    return completionKeys(target).some((key) => progress.includes(key))
   }
 
   function feasibleOrb(item: PlannerTarget, progress: string[], school: RunHistory['school']) {
     const plan = pathPlanner.plan(item.id, progress, { school })
-    return plan.status !== 'unavailable' && plan.missing.every(gate => gate.kind === 'history')
+    return plan.status !== 'unavailable' && plan.missing.every((gate) => gate.kind === 'history')
   }
 
   function nextOrbs(progress: string[], school: RunHistory['school']) {
     const remainingOrbs = orbTargets.filter(
       (item) => item.flag !== undefined && !progress.includes(plannerClearKey(item.flag)),
     )
-    const items = remainingOrbs.filter(item => feasibleOrb(item, progress, school)).slice(0, 3)
+    const items = remainingOrbs.filter((item) => feasibleOrb(item, progress, school)).slice(0, 3)
     const wish = pathPlanner.wishForFuko(progress)
     if (!items.length && wish) items.push(wish)
     return items
   }
 
   function recommendations(progress: string[], school: RunHistory['school'], orbCount: number) {
-    const missingFlags = schoolOrder.filter(flag => !progress.includes(plannerClearKey(flag)))
+    const missingFlags = schoolOrder.filter((flag) => !progress.includes(plannerClearKey(flag)))
     if (missingFlags.length) {
       const items = missingFlags
         .map((flag) => plannerTargets.find((t) => t.id === plannerClears[flag]))

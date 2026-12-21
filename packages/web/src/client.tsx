@@ -16,10 +16,7 @@ async function start() {
     try {
       // The initial SSR render already has the locale imports in memory.
       // Prepare the same catalogs before React hydrates the browser.
-      await Promise.all([
-        loadUi(lang),
-        /^\/[^/]+\/guide\//.test(pathname) ? loadCore(lang) : undefined,
-      ])
+      await Promise.all([loadUi(lang), /^\/[^/]+\/guide\//.test(pathname) ? loadCore(lang) : undefined])
     } catch (cause) {
       console.error(cause)
     }

@@ -18,12 +18,15 @@ export function historyDiagram(graph: PlannerGraph) {
   for (const node of graph.nodes) {
     const choices = node.menu ? graph.questions[node.id] : undefined
     if (!choices && !node.seen) continue
-    const domain = new Set<Value>([null, ...choices ?? []])
+    const domain = new Set<Value>([null, ...(choices ?? [])])
     if (node.seen) domain.add(node.id)
     domains.set(node.id, [...domain])
   }
   for (const flag of Object.keys(graph.clears)) domains.set(plannerClearKey(Number(flag)), [null, 'yes'])
-  domains.set('orbs', Array.from({ length: MAX_ORBS + 1 }, (_, n) => String(n)))
+  domains.set(
+    'orbs',
+    Array.from({ length: MAX_ORBS + 1 }, (_, n) => String(n)),
+  )
   function register(g: Gate) {
     if (g.kind === 'progress' && g.requirement.kind === 'event') domains.set(g.requirement.key, [null, 'yes'])
   }
@@ -42,7 +45,7 @@ export function historyDiagram(graph: PlannerGraph) {
   const memo = new Map<string, number>()
   // Terminals 0 and 1 mean no histories and all histories respectively.
   function branch(key: string, children: number[]) {
-    if (children.every(c => c === children[0])) return children[0]
+    if (children.every((c) => c === children[0])) return children[0]
     const signature = key + ':' + children.join(',')
     let id = ids.get(signature)
     if (id === undefined) {
@@ -59,10 +62,15 @@ export function historyDiagram(graph: PlannerGraph) {
     const signature = a + (union ? '+' : '*') + b
     const cached = memo.get(signature)
     if (cached !== undefined) return cached
-    const x = table[a - 2], y = table[b - 2]
+    const x = table[a - 2],
+      y = table[b - 2]
     const key = rank.get(x.key)! < rank.get(y.key)! ? x.key : y.key
-    const result = branch(key, domains.get(key)!.map((_, i) =>
-      combine(x.key === key ? x.children[i] : a, y.key === key ? y.children[i] : b, union)))
+    const result = branch(
+      key,
+      domains
+        .get(key)!
+        .map((_, i) => combine(x.key === key ? x.children[i] : a, y.key === key ? y.children[i] : b, union)),
+    )
     memo.set(signature, result)
     return result
   }
@@ -77,12 +85,19 @@ export function historyDiagram(graph: PlannerGraph) {
     memo.set('!' + id, result)
     return result
   }
-  const equals = (key: string, value: Value) => branch(key, domains.get(key)!.map(v => Number(v === value)))
-  const nodes = new Map(graph.nodes.map(n => [n.id, n]))
+  const equals = (key: string, value: Value) =>
+    branch(
+      key,
+      domains.get(key)!.map((v) => Number(v === value)),
+    )
+  const nodes = new Map(graph.nodes.map((n) => [n.id, n]))
 
   function gate(g: Gate) {
     const { key, accepts } = guard(g)
-    return branch(key, domains.get(key)!.map(v => Number(accepts.includes(v))))
+    return branch(
+      key,
+      domains.get(key)!.map((v) => Number(accepts.includes(v))),
+    )
   }
   const compiled = new Map<Gate[], number>()
   function guards(gates?: Gate[]) {
@@ -95,13 +110,20 @@ export function historyDiagram(graph: PlannerGraph) {
     if (id < 2) return id
     const node = table[id - 2]
     if (rank.get(node.key)! > rank.get(key)!) return id
-    if (node.key === key) return counts
-      ? branch(key, node.children.map((_, i) => node.children[counts[i]]))
-      : node.children[domains.get(key)!.indexOf(value)]
+    if (node.key === key)
+      return counts
+        ? branch(
+            key,
+            node.children.map((_, i) => node.children[counts[i]]),
+          )
+        : node.children[domains.get(key)!.indexOf(value)]
     const signature = id + ':' + key + ':' + value + ':' + counts
     const cached = memo.get(signature)
     if (cached !== undefined) return cached
-    const result = branch(node.key, node.children.map(c => before(c, key, value, counts)))
+    const result = branch(
+      node.key,
+      node.children.map((c) => before(c, key, value, counts)),
+    )
     memo.set(signature, result)
     return result
   }
@@ -110,11 +132,12 @@ export function historyDiagram(graph: PlannerGraph) {
   // cannot have written that key. Eliminate those variables at the join.
   const keys = [...domains.keys()]
   const parents = new Map<string, { from: string; edge: PlannerEdge; unset: string[] }[]>()
-  for (const n of graph.nodes) for (const edge of n.edges) {
-    if (edge.unresolved) continue
-    if (!parents.has(edge.to)) parents.set(edge.to, [])
-    parents.get(edge.to)!.push({ from: n.id, edge, unset: unset(n.id, edge.to) })
-  }
+  for (const n of graph.nodes)
+    for (const edge of n.edges) {
+      if (edge.unresolved) continue
+      if (!parents.has(edge.to)) parents.set(edge.to, [])
+      parents.get(edge.to)!.push({ from: n.id, edge, unset: unset(n.id, edge.to) })
+    }
   // Least fixed point: a retry succeeds only if some finite continuation wins.
   function backward(end: string, condition: number, stop?: string, fromRoot = false) {
     const wins = new Map<string, number>()
@@ -164,7 +187,9 @@ export function historyDiagram(graph: PlannerGraph) {
     return set === 1
   }
   function matches(set: number, progress: string[], current: Record<string, Value> = {}) {
-    return contains(set, key => key === 'orbs' ? String(countOrbs(progress)) : progress.includes(key) ? 'yes' : current[key] ?? null)
+    return contains(set, (key) =>
+      key === 'orbs' ? String(countOrbs(progress)) : progress.includes(key) ? 'yes' : (current[key] ?? null),
+    )
   }
   return { table, domains, keys, branch, nodes, equals, invert, before, contains, matches, guards, backward, and, or }
 }

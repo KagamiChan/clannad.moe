@@ -12,13 +12,7 @@ import {
 } from 'react'
 import { useAtom, useAtomValue } from 'jotai'
 import { ArrowLeft } from 'lucide-react'
-import {
-  useLocation,
-  useHydrated,
-  useNavigate,
-  useRouter,
-  useRouterState,
-} from '@tanstack/react-router'
+import { useLocation, useHydrated, useNavigate, useRouter, useRouterState } from '@tanstack/react-router'
 import { SideSheet } from '@/components/ui/sheet'
 import { cn, isImeKey } from '@/lib/utils'
 import { SiteFooter, SiteHeader, SkipLink } from './SiteShell'
@@ -80,8 +74,11 @@ export const GuideChartContext = createContext<ComponentProps<typeof Chart> | nu
 // Planner edits can change reminder details without changing any visible markers.
 function useStableMap<T extends number | boolean>(next: ReadonlyMap<string, T>) {
   const [previous, setPrevious] = useState(next)
-  if (previous === next || (previous.size === next.size &&
-    [...next].every(([key, value]) => previous.get(key) === value))) return previous
+  if (
+    previous === next ||
+    (previous.size === next.size && [...next].every(([key, value]) => previous.get(key) === value))
+  )
+    return previous
   setPrevious(next)
   return next
 }
@@ -101,12 +98,19 @@ export function Guide({
   node?: string
   steamMenus?: SteamMenus | null
   nodeIndex?: NodeIndex | null
-} & ({ chapter?: ChapterContent | null; section: Section; pendingSectionId?: never } |
-  { chapter?: never; section?: never; pendingSectionId?: string })) {
+} & (
+  | { chapter?: ChapterContent | null; section: Section; pendingSectionId?: never }
+  | { chapter?: never; section?: never; pendingSectionId?: string }
+)) {
   const navigate = useNavigate()
   const hydrated = useHydrated()
   const router = useRouter()
-  const { __TSR_index: locationIndex, __TSR_key: locationKey, guideSelect, guideCursor } = useLocation({ select: location => location.state })
+  const {
+    __TSR_index: locationIndex,
+    __TSR_key: locationKey,
+    guideSelect,
+    guideCursor,
+  } = useLocation({ select: (location) => location.state })
 
   const [zoom, setZoomAtom] = useAtom(zoomAtom)
   const value = useAtomValue(progressAtom)
@@ -139,9 +143,12 @@ export function Guide({
   const needsPlanner = Boolean(target) || companionOpen || saveHints
   const plannerResource = useAsyncResource(loadCompanion, needsPlanner ? 'companion' : undefined)
   const companion = plannerResource.value
-  const indexResource = useAsyncResource(loadNodeIndex, (needsPlanner || nodeDrawerOpen) && !nodeIndexData ? lang : undefined)
+  const indexResource = useAsyncResource(
+    loadNodeIndex,
+    (needsPlanner || nodeDrawerOpen) && !nodeIndexData ? lang : undefined,
+  )
   const nodeIndex = useMemo(
-    () => nodeIndexData ? new Map(Object.entries(nodeIndexData)) : indexResource.value,
+    () => (nodeIndexData ? new Map(Object.entries(nodeIndexData)) : indexResource.value),
     [nodeIndexData, indexResource.value],
   )
   function retryPlanner() {
@@ -180,8 +187,10 @@ export function Guide({
     return () => {
       setSuppressedStep(null)
       void navigate({
-        ...sectionLink(entry.sectionId, lang), search: { node: entry.nodeId },
-        state: { guideCursor: index }, resetScroll: false,
+        ...sectionLink(entry.sectionId, lang),
+        search: { node: entry.nodeId },
+        state: { guideCursor: index },
+        resetScroll: false,
       })
     }
   }
@@ -190,7 +199,8 @@ export function Guide({
     if (data && chapter) cacheChapter(data, chapter)
   }, [data, chapter])
   const changingChapter = useRouterState({
-    select: state => state.status === 'pending' &&
+    select: (state) =>
+      state.status === 'pending' &&
       state.location.pathname !== state.resolvedLocation?.pathname &&
       /^\/[^/]+\/guide\//.test(state.location.pathname),
   })
@@ -200,17 +210,29 @@ export function Guide({
     [companion, target, value, history, replayTarget],
   )
   const savePoints = useMemo(
-    () => saveHints && nodeIndex ? companion?.domain.savePointsForGuide(new Set(value), nodeIndex, lang, spoilerShield, target ? { plan, full: !history.start } : { school: history.school }) : undefined,
+    () =>
+      saveHints && nodeIndex
+        ? companion?.domain.savePointsForGuide(
+            new Set(value),
+            nodeIndex,
+            lang,
+            spoilerShield,
+            target ? { plan, full: !history.start } : { school: history.school },
+          )
+        : undefined,
     [saveHints, companion, value, nodeIndex, lang, spoilerShield, history, plan, target],
   )
   const saveCounts = useStableMap(useMemo(() => activeSavePointsBySection(savePoints), [savePoints]))
-  const saveBadges = useStableMap(useMemo(() => {
-    const badges = new Map<string, boolean>()
-    if (savePoints) for (const { id } of data?.nodes ?? []) {
-      if (savePoints.has(id)) badges.set(id, true)
-    }
-    return badges
-  }, [data, savePoints]))
+  const saveBadges = useStableMap(
+    useMemo(() => {
+      const badges = new Map<string, boolean>()
+      if (savePoints)
+        for (const { id } of data?.nodes ?? []) {
+          if (savePoints.has(id)) badges.set(id, true)
+        }
+      return badges
+    }, [data, savePoints]),
+  )
 
   const switchPanel = useCallback(
     (next: Panel) => {
@@ -225,51 +247,61 @@ export function Guide({
     [setMobileBarOpen, setPanel],
   )
 
-  const jumpToNode = useCallback((section: string, id: string, mode: 'jump' | 'select' = 'jump', replace = false) => {
-    setSuppressedStep(null)
-    switchPanel(null)
-    if (section === 'guide') {
-      setPanel('help')
-      return
-    }
-    if (section === sectionId && id === focus) {
-      setRepeat(previous => ({ seq: previous.seq + 1, key: locationKey, mode }))
-      if (!replace) return
-    }
-    void navigate({
-      ...sectionLink(section, lang),
-      search: { node: id || undefined },
-      hash: '',
-      replace,
-      state: { guideSelect: mode === 'select' },
-      resetScroll: false,
-    })
-  }, [focus, lang, locationKey, navigate, sectionId, setPanel, setSuppressedStep, switchPanel])
+  const jumpToNode = useCallback(
+    (section: string, id: string, mode: 'jump' | 'select' = 'jump', replace = false) => {
+      setSuppressedStep(null)
+      switchPanel(null)
+      if (section === 'guide') {
+        setPanel('help')
+        return
+      }
+      if (section === sectionId && id === focus) {
+        setRepeat((previous) => ({ seq: previous.seq + 1, key: locationKey, mode }))
+        if (!replace) return
+      }
+      void navigate({
+        ...sectionLink(section, lang),
+        search: { node: id || undefined },
+        hash: '',
+        replace,
+        state: { guideSelect: mode === 'select' },
+        resetScroll: false,
+      })
+    },
+    [focus, lang, locationKey, navigate, sectionId, setPanel, setSuppressedStep, switchPanel],
+  )
 
-  const hash = useRouterState({ select: state => state.status === 'idle' ? state.location.hash : '' })
+  const hash = useRouterState({ select: (state) => (state.status === 'idle' ? state.location.hash : '') })
   useEffect(() => {
     if (data && hash && hash !== 'main') jumpToNode(data.sectionId, hash, 'jump', true)
   }, [data, hash, jumpToNode])
 
-  useEffect(() => router.history.subscribe(({ action, location }) => {
-    if (action.type === 'REPLACE') return
-    // Switching languages keeps the current panel open in the new locale.
-    if (action.type === 'PUSH' && languageFromPath(location.pathname) !== lang) return
-    const { guideStep, __TSR_index: index } = location.state
-    if (action.type === 'PUSH' && guideStep) {
-      setSuppressedStep({ id: guideStep, index })
-      if (mobile) {
-        setPanel(null)
-        setMobileBarOpen(true)
-      }
-    } else {
-      switchPanel(null)
-    }
-  }), [lang, mobile, router, setPanel, switchPanel])
+  useEffect(
+    () =>
+      router.history.subscribe(({ action, location }) => {
+        if (action.type === 'REPLACE') return
+        // Switching languages keeps the current panel open in the new locale.
+        if (action.type === 'PUSH' && languageFromPath(location.pathname) !== lang) return
+        const { guideStep, __TSR_index: index } = location.state
+        if (action.type === 'PUSH' && guideStep) {
+          setSuppressedStep({ id: guideStep, index })
+          if (mobile) {
+            setPanel(null)
+            setMobileBarOpen(true)
+          }
+        } else {
+          switchPanel(null)
+        }
+      }),
+    [lang, mobile, router, setPanel, switchPanel],
+  )
 
-  useEffect(() => () => {
-    setPanel(old => old === 'reading' ? null : old)
-  }, [sectionId, setPanel])
+  useEffect(
+    () => () => {
+      setPanel((old) => (old === 'reading' ? null : old))
+    },
+    [sectionId, setPanel],
+  )
 
   const openCompanion = useCallback(
     (tab?: CompanionTab) => {
@@ -302,8 +334,7 @@ export function Guide({
   )
 
   const localizedText = useCallback(
-    (node: GraphNode) =>
-      maskNodeTitle(node.id, node.text, lang, spoilerShield),
+    (node: GraphNode) => maskNodeTitle(node.id, node.text, lang, spoilerShield),
     [lang, spoilerShield],
   )
 
@@ -323,7 +354,8 @@ export function Guide({
 
   const close = useCallback(() => {
     if (panel) {
-      if (panel === 'reading') document.querySelector<HTMLElement>('.chapter-reading summary')?.focus({ preventScroll: true })
+      if (panel === 'reading')
+        document.querySelector<HTMLElement>('.chapter-reading summary')?.focus({ preventScroll: true })
       switchPanel(null)
     } else if (focus) {
       setSuppressedStep(null)
@@ -334,8 +366,16 @@ export function Guide({
   useEffect(() => {
     const key = (e: globalThis.KeyboardEvent) => {
       if (isImeKey(e) || e.defaultPrevented || searchOpen || guideOpen) return
-      if (sectionId === 'intro' && !panel && !nodeDrawerOpen && !railPublicOpen &&
-        !e.metaKey && !e.ctrlKey && !e.altKey && ['PageDown', 'PageUp', 'Home', 'End'].includes(e.key)) {
+      if (
+        sectionId === 'intro' &&
+        !panel &&
+        !nodeDrawerOpen &&
+        !railPublicOpen &&
+        !e.metaKey &&
+        !e.ctrlKey &&
+        !e.altKey &&
+        ['PageDown', 'PageUp', 'Home', 'End'].includes(e.key)
+      ) {
         const intro = document.querySelector<HTMLElement>('.guide-intro')
         if (intro && (e.target === document.body || e.target === intro)) {
           e.preventDefault()
@@ -343,8 +383,8 @@ export function Guide({
           else intro.scrollBy(0, intro.clientHeight * (e.key === 'PageDown' ? 0.9 : -0.9))
         }
       }
-      const editing = e.target instanceof HTMLElement &&
-        (e.target.isContentEditable || e.target.matches('input, textarea, select'))
+      const editing =
+        e.target instanceof HTMLElement && (e.target.isContentEditable || e.target.matches('input, textarea, select'))
       const slash = e.key === '/' && !editing && !e.metaKey && !e.ctrlKey && !e.altKey
       if (slash || ((e.metaKey || e.ctrlKey) && !e.altKey && e.key.toLowerCase() === 'k')) {
         e.preventDefault()
@@ -352,22 +392,14 @@ export function Guide({
         setSearchOpen(true)
       }
       if (e.key === 'Escape') {
-        if (e.target instanceof HTMLSelectElement && CSS.supports('selector(:open)') && e.target.matches(':open')) return
+        if (e.target instanceof HTMLSelectElement && CSS.supports('selector(:open)') && e.target.matches(':open'))
+          return
         if (!menu && !railPublicOpen && (panel || nodeDrawerOpen)) close()
       }
     }
     window.addEventListener('keydown', key)
     return () => window.removeEventListener('keydown', key)
-  }, [
-    sectionId,
-    searchOpen,
-    close,
-    guideOpen,
-    panel,
-    nodeDrawerOpen,
-    menu,
-    railPublicOpen,
-  ])
+  }, [sectionId, searchOpen, close, guideOpen, panel, nodeDrawerOpen, menu, railPublicOpen])
 
   const met = useMemo(() => metNodeIds(data?.nodes ?? [], value), [data, value])
   const orbCount = countOrbs(value)
@@ -382,12 +414,11 @@ export function Guide({
   const locale = { locale: lang }
 
   const hasRightDrawer = companionOpen || nodeDrawerOpen
-  const effectiveSidebarCollapsed =
-    hydrated && (sidebarCollapsed || (isMediumDesktop && hasRightDrawer))
+  const effectiveSidebarCollapsed = hydrated && (sidebarCollapsed || (isMediumDesktop && hasRightDrawer))
 
   const wide = useMediaQuery('(min-width: 960px)')
   useEffect(() => {
-    if (wide) setPanel(old => old === 'menu' ? null : old)
+    if (wide) setPanel((old) => (old === 'menu' ? null : old))
     else setRailPublicOpen(false)
   }, [wide, setPanel])
 
@@ -404,9 +435,7 @@ export function Guide({
     if (!target) return ''
     const achievement = getSteamAchievement(target)
     if (achievement) return presentAchievement(achievement, lang, spoilerShield, value).title
-    const raw =
-      nodeIndex?.get(target)?.text ||
-      data?.nodes.find((node) => node.id === target)?.text
+    const raw = nodeIndex?.get(target)?.text || data?.nodes.find((node) => node.id === target)?.text
     if (!raw) return ''
     return maskNodeTitle(target, raw, lang, spoilerShield)
   }, [target, nodeIndex, data?.nodes, lang, spoilerShield, value])
@@ -414,37 +443,62 @@ export function Guide({
   const navigation = { lang, sectionId, saveCounts, route: branch?.id, switchPanel }
   const chartOverlay = overlay ? plan?.overlay : undefined
   const hasOverlay = Boolean(target && chartOverlay)
-  const rail = useMemo(() => effectiveSidebarCollapsed
-    ? { open: railPublicOpen, onOpenChange: setRailPublicOpen } : undefined, [effectiveSidebarCollapsed, railPublicOpen])
-  const chart = useMemo<ComponentProps<typeof Chart> | null>(() => data && attribution ? {
-    data, attribution, saveBadges,
-    focus,
-    focusSeq: repeat.seq,
-    locateSeq,
-    bottomSheet,
-    mode: repeat.mode && repeat.key === locationKey ? repeat.mode : guideSelect ? 'select' : 'jump',
-    zoom,
-    onZoomChange: setZoom,
-    onSelect: node => jumpToNode(sectionId, node.id, 'select'),
-    visited: value,
-    met,
-    onJump: ref => jumpToNode(ref.sectionId, ref.nodeId),
-    badgeLabel,
-    textOf: localizedText,
-    lang,
-    overlay: chartOverlay,
-  } : null, [
-    data, attribution, saveBadges, focus, repeat, locateSeq, bottomSheet, locationKey, guideSelect, zoom,
-    setZoom, jumpToNode, sectionId, value, met, badgeLabel, localizedText, lang, chartOverlay,
-  ])
+  const rail = useMemo(
+    () => (effectiveSidebarCollapsed ? { open: railPublicOpen, onOpenChange: setRailPublicOpen } : undefined),
+    [effectiveSidebarCollapsed, railPublicOpen],
+  )
+  const chart = useMemo<ComponentProps<typeof Chart> | null>(
+    () =>
+      data && attribution
+        ? {
+            data,
+            attribution,
+            saveBadges,
+            focus,
+            focusSeq: repeat.seq,
+            locateSeq,
+            bottomSheet,
+            mode: repeat.mode && repeat.key === locationKey ? repeat.mode : guideSelect ? 'select' : 'jump',
+            zoom,
+            onZoomChange: setZoom,
+            onSelect: (node) => jumpToNode(sectionId, node.id, 'select'),
+            visited: value,
+            met,
+            onJump: (ref) => jumpToNode(ref.sectionId, ref.nodeId),
+            badgeLabel,
+            textOf: localizedText,
+            lang,
+            overlay: chartOverlay,
+          }
+        : null,
+    [
+      data,
+      attribution,
+      saveBadges,
+      focus,
+      repeat,
+      locateSeq,
+      bottomSheet,
+      locationKey,
+      guideSelect,
+      zoom,
+      setZoom,
+      jumpToNode,
+      sectionId,
+      value,
+      met,
+      badgeLabel,
+      localizedText,
+      lang,
+      chartOverlay,
+    ],
+  )
 
   return (
     <div
       className={cn(
         'app grid h-dvh overflow-hidden grid-rows-[auto_44px_minmax(0,1fr)] guide-wide:grid-rows-[auto_44px_minmax(0,1fr)_auto] guide-compact:grid-cols-[minmax(0,1fr)_auto]',
-        effectiveSidebarCollapsed
-          ? 'grid-cols-[52px_minmax(0,1fr)_auto]'
-          : 'grid-cols-[272px_minmax(0,1fr)_auto]',
+        effectiveSidebarCollapsed ? 'grid-cols-[52px_minmax(0,1fr)_auto]' : 'grid-cols-[272px_minmax(0,1fr)_auto]',
       )}
       data-sidebar-collapsed={effectiveSidebarCollapsed ? 'true' : 'false'}
     >
@@ -455,7 +509,7 @@ export function Guide({
         panel={panel}
         switchPanel={switchPanel}
         searchOpen={searchOpen}
-        onSearchChange={open => {
+        onSearchChange={(open) => {
           setRailPublicOpen(false)
           setSearchOpen(open)
         }}
@@ -464,34 +518,29 @@ export function Guide({
         hasOverlay={hasOverlay}
         openCompanion={() => openCompanion()}
       />
-      {!menu && (
-        <RouteSidebar
-          {...navigation}
-          rail={rail}
-          onToggle={toggleSidebar}
-        />
-      )}
+      {!menu && <RouteSidebar {...navigation} rail={rail} onToggle={toggleSidebar} />}
 
-      <main className={cn(
-        'book row-start-3 flex min-h-0 min-w-0 flex-col [&_.chart-shell]:transition-opacity [&_.chart-shell]:duration-150 motion-reduce:[&_.chart-shell]:transition-none',
-        changingChapter && '[&_.chart-shell]:opacity-60',
-      )} id="main">
+      <main
+        className={cn(
+          'book row-start-3 flex min-h-0 min-w-0 flex-col [&_.chart-shell]:transition-opacity [&_.chart-shell]:duration-150 motion-reduce:[&_.chart-shell]:transition-none',
+          changingChapter && '[&_.chart-shell]:opacity-60',
+        )}
+        id="main"
+      >
         <ChapterHeader
           heading={chapterHeading ?? m.ui_intro({}, locale)}
           eyebrow={chapterEyebrow}
           route={branch?.id}
           lang={lang}
           sectionId={sectionId}
-          chapter={data ? chapter ?? null : undefined}
+          chapter={data ? (chapter ?? null) : undefined}
           switchPanel={switchPanel}
           jumpToNode={jumpToNode}
           badgeLabel={badgeLabel}
           overlayTitle={hasOverlay ? activeTargetTitle : undefined}
           onShowPlan={() => openCompanion('plan')}
         />
-        <GuideChartContext.Provider value={chart}>
-          {children}
-        </GuideChartContext.Provider>
+        <GuideChartContext.Provider value={chart}>{children}</GuideChartContext.Provider>
       </main>
 
       {mobileBarOpen && atStep && !panel && !nodeDrawerOpen && target && (
@@ -519,7 +568,7 @@ export function Guide({
             companion={companion}
             savePoints={savePoints}
             retry={plannerResource.failed || indexResource.failed ? retryPlanner : undefined}
-            focus={focus || data?.nodes.find(node => node.dateRole === 'entry')?.id || ''}
+            focus={focus || data?.nodes.find((node) => node.dateRole === 'entry')?.id || ''}
             plan={plan}
             onJumpStep={jumpToStep}
             nodeIndex={nodeIndex}
@@ -532,10 +581,12 @@ export function Guide({
         <SideSheet
           key={focus}
           fallbackFocus={`[data-node="${focus}"] .node-main`}
-          locateAction={{ label: m.ui_detail_locate({}, locale), onLocate: () => setLocateSeq(seq => seq + 1) }}
+          locateAction={{ label: m.ui_detail_locate({}, locale), onLocate: () => setLocateSeq((seq) => seq + 1) }}
           historyNav={{
-            backLabel: m.ui_detail_back({}, locale), forwardLabel: m.ui_detail_forward({}, locale),
-            onBack: historyAction(cursor - 1), onForward: historyAction(cursor + 1),
+            backLabel: m.ui_detail_back({}, locale),
+            forwardLabel: m.ui_detail_forward({}, locale),
+            onBack: historyAction(cursor - 1),
+            onForward: historyAction(cursor + 1),
           }}
           label={m.ui_drawer_label({}, locale)}
           closeLabel={m.ui_close({}, locale)}
@@ -559,7 +610,9 @@ export function Guide({
             data={data}
             chapterHeading={chapterHeading ?? data.title}
             node={n}
-            savePoint={activeSavePointForMenu(savePoints, n.id) ?? savePoints?.returns.find(entry => entry.menu === n.id)}
+            savePoint={
+              activeSavePointForMenu(savePoints, n.id) ?? savePoints?.returns.find((entry) => entry.menu === n.id)
+            }
             lang={lang}
             nodeIndex={nodeIndex}
             steamMenus={steamMenus ?? menuResource.value}
@@ -568,12 +621,14 @@ export function Guide({
             spoilerShield={spoilerShield}
             jumpToNode={jumpToNode}
             navigateNode={navigateNode}
-            planFromHere={target && companion?.domain.canContinue(n.id, target, history, plan)
-              ? () => {
-                  setHistory({ start: n.id, school: history.school })
-                  openCompanion('plan')
-                }
-              : undefined}
+            planFromHere={
+              target && companion?.domain.canContinue(n.id, target, history, plan)
+                ? () => {
+                    setHistory({ start: n.id, school: history.school })
+                    openCompanion('plan')
+                  }
+                : undefined
+            }
           />
         </SideSheet>
       )}

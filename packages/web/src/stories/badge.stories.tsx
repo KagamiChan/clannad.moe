@@ -48,13 +48,11 @@ export const RouteEffects: Story = {
 export const AllVariants: Story = {
   render: () => (
     <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
-      {(['default', 'secondary', 'outline', 'enter', 'exit', 'untrigger', 'note'] as const).map(
-        (variant) => (
-          <Badge key={variant} variant={variant}>
-            {variant}
-          </Badge>
-        ),
-      )}
+      {(['default', 'secondary', 'outline', 'enter', 'exit', 'untrigger', 'note'] as const).map((variant) => (
+        <Badge key={variant} variant={variant}>
+          {variant}
+        </Badge>
+      ))}
     </div>
   ),
 }

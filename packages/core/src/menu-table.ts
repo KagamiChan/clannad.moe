@@ -12,45 +12,78 @@ export function menuSchema(zod: typeof z) {
   const scope = coordinate.extend({ taken: z.boolean() })
   const choice = z.strictObject({ serial: id, index: line, line: line.nullish(), textId: id.optional() })
   const variant = z.strictObject({
-    id, partnerId: id, promptId: id.optional(), promptSource: promptSource.optional(), active: z.boolean(),
+    id,
+    partnerId: id,
+    promptId: id.optional(),
+    promptSource: promptSource.optional(),
+    active: z.boolean(),
     choices: z.array(choice.extend({ textId: id })).min(1),
   })
   const menu = z.strictObject({
-    scene, menuLine: line, promptId: id.optional(), promptSource: promptSource.optional(), sectionId: id.optional(),
-    visibility: z.literal('hidden').optional(), variants: z.array(variant).optional(),
-    choices: z.array(choice.extend({
-      extra: z.boolean().optional(),
-      outcome: z.strictObject({
-        kind: z.enum(['advance', 'retry', 'conditional-retry', 'exit']), textId: id,
-      }).optional(),
-    })).min(1),
+    scene,
+    menuLine: line,
+    promptId: id.optional(),
+    promptSource: promptSource.optional(),
+    sectionId: id.optional(),
+    visibility: z.literal('hidden').optional(),
+    variants: z.array(variant).optional(),
+    choices: z
+      .array(
+        choice.extend({
+          extra: z.boolean().optional(),
+          outcome: z
+            .strictObject({
+              kind: z.enum(['advance', 'retry', 'conditional-retry', 'exit']),
+              textId: id,
+            })
+            .optional(),
+        }),
+      )
+      .min(1),
   })
   const binding = z.strictObject({
-    scriptMenuId: id, parentId: id, promptId: id.optional(), promptSource: promptSource.optional(), role: z.enum(['live-choice', 'historical-choice', 'historical-reference']),
-    noteId: id.optional(), variantNoteId: id.optional(), choiceNodes: z.array(id.nullable()),
-    alternateScriptMenuIds: z.array(id).optional(), scope: scope.optional(),
-    additionalScope: z.array(scope).min(1).optional(), dateWrites: z.array(coordinate).min(1).optional(),
+    scriptMenuId: id,
+    parentId: id,
+    promptId: id.optional(),
+    promptSource: promptSource.optional(),
+    role: z.enum(['live-choice', 'historical-choice', 'historical-reference']),
+    noteId: id.optional(),
+    variantNoteId: id.optional(),
+    choiceNodes: z.array(id.nullable()),
+    alternateScriptMenuIds: z.array(id).optional(),
+    scope: scope.optional(),
+    additionalScope: z.array(scope).min(1).optional(),
+    dateWrites: z.array(coordinate).min(1).optional(),
     round: z.strictObject({ resetLine: line, count: line }).optional(),
   })
   return z.strictObject({
-    schemaVersion: z.literal(2), menus: z.record(id, menu), bindings: z.array(binding),
-    nodes: z.record(id, z.strictObject({
-      returnMenuId: id.optional(), scriptNoteId: id.optional(), menuRefs: z.array(id).optional(),
-    })),
+    schemaVersion: z.literal(2),
+    menus: z.record(id, menu),
+    bindings: z.array(binding),
+    nodes: z.record(
+      id,
+      z.strictObject({
+        returnMenuId: id.optional(),
+        scriptNoteId: id.optional(),
+        menuRefs: z.array(id).optional(),
+      }),
+    ),
   })
 }
 
 export type MenuTable = Omit<z.infer<ReturnType<typeof menuSchema>>, 'schemaVersion'>
 
 export function boundMenus(table: MenuTable) {
-  return table.bindings.flatMap(binding => {
+  return table.bindings.flatMap((binding) => {
     const menu = table.menus[binding.scriptMenuId]
     if (menu.visibility === 'hidden') return []
-    return [{
-      ...menu,
-      ...binding,
-      choices: menu.choices.map(choice => ({ ...choice, nodeId: binding.choiceNodes[choice.index] })),
-    }]
+    return [
+      {
+        ...menu,
+        ...binding,
+        choices: menu.choices.map((choice) => ({ ...choice, nodeId: binding.choiceNodes[choice.index] })),
+      },
+    ]
   })
 }
 
@@ -72,8 +105,10 @@ export function isDrawnEdge(edge: Edge): boolean {
 }
 
 export function uncardedExit(menu: BoundMenu, edges: Edge[]) {
-  if (!menu.choices.some(choice => !choice.nodeId && choice.outcome?.kind === 'exit')) return
-  const exits = edges.filter(edge => edge.from === menu.parentId && isDrawnEdge(edge) && !menu.choiceNodes.includes(edge.to))
+  if (!menu.choices.some((choice) => !choice.nodeId && choice.outcome?.kind === 'exit')) return
+  const exits = edges.filter(
+    (edge) => edge.from === menu.parentId && isDrawnEdge(edge) && !menu.choiceNodes.includes(edge.to),
+  )
   if (exits.length !== 1) throw Error('Expected one unbound exit for ' + menu.parentId)
   return exits[0].to
 }

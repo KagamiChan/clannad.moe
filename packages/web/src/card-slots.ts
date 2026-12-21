@@ -13,30 +13,60 @@ type Action = { label: string } & (
   | { kind: 'jump'; target: Jump['target'] }
 )
 
-export type CardSlots = { endingKind?: GraphNode['endingKind']; title: string; hasIcon: true; badges: Badge[]; actions: Action[] }
+export type CardSlots = {
+  endingKind?: GraphNode['endingKind']
+  title: string
+  hasIcon: true
+  badges: Badge[]
+  actions: Action[]
+}
 
 export function reducedParent(section: Section, node: GraphNode) {
   if (node.returnsToReducedMenu)
-    return { sectionId: section.sectionId, nodeId: section.edges.find(edge => edge.to === node.id)!.from }
+    return { sectionId: section.sectionId, nodeId: section.edges.find((edge) => edge.to === node.id)!.from }
 }
 
-export function cardSlots(section: Section, node: GraphNode, attribution: OptionAttribution, labels: {
-  title: string
-  save: boolean
-  ui: (key: 'ui_includes_skipped' | 'ui_enter' | 'ui_exit' | 'ui_untrigger' | 'ui_save_pill' | 'ui_note_short' | 'ui_reduced_return' | 'ui_chapter_return' | 'ui_condition_source_short') => string
-  badge: (key: string, text: string) => string
-  event: (mark: string) => string
-  count: (count: number) => string
-  sectionTitle: (sectionId: string) => string
-} = {
-  // Chapter ordering needs the same slots before UI translations are available.
-  title: node.text, save: false, ui: () => '', badge: (_, label) => label,
-  event: mark => mark, count: String, sectionTitle: id => id,
-}): CardSlots {
+export function cardSlots(
+  section: Section,
+  node: GraphNode,
+  attribution: OptionAttribution,
+  labels: {
+    title: string
+    save: boolean
+    ui: (
+      key:
+        | 'ui_includes_skipped'
+        | 'ui_enter'
+        | 'ui_exit'
+        | 'ui_untrigger'
+        | 'ui_save_pill'
+        | 'ui_note_short'
+        | 'ui_reduced_return'
+        | 'ui_chapter_return'
+        | 'ui_condition_source_short',
+    ) => string
+    badge: (key: string, text: string) => string
+    event: (mark: string) => string
+    count: (count: number) => string
+    sectionTitle: (sectionId: string) => string
+  } = {
+    // Chapter ordering needs the same slots before UI translations are available.
+    title: node.text,
+    save: false,
+    ui: () => '',
+    badge: (_, label) => label,
+    event: (mark) => mark,
+    count: String,
+    sectionTitle: (id) => id,
+  },
+): CardSlots {
   const badges: Badge[] = []
-  if (node.skipBadge) badges.push({
-    kind: 'untrigger', skipped: node.skipBadge === 'ui_includes_skipped', label: labels.ui(node.skipBadge),
-  })
+  if (node.skipBadge)
+    badges.push({
+      kind: 'untrigger',
+      skipped: node.skipBadge === 'ui_includes_skipped',
+      label: labels.ui(node.skipBadge),
+    })
   for (const { effect, key, label } of node.routeBadges) {
     badges.push({ kind: effect, label: labels.badge(key, label || labels.ui(`ui_${effect}`)) })
   }
@@ -59,8 +89,12 @@ export function cardSlots(section: Section, node: GraphNode, attribution: Option
   }
   if (node.dateRole !== 'exit') {
     for (const { kind, target } of node.jumps) {
-      const label = kind === 'menuReturn' ? labels.ui('ui_chapter_return')
-        : kind === 'retry' ? section.nodes.find(n => n.id === target.nodeId)!.text : labels.sectionTitle(target.sectionId)
+      const label =
+        kind === 'menuReturn'
+          ? labels.ui('ui_chapter_return')
+          : kind === 'retry'
+            ? section.nodes.find((n) => n.id === target.nodeId)!.text
+            : labels.sectionTitle(target.sectionId)
       actions.push({ kind: 'jump', target, label })
     }
     const parent = reducedParent(section, node)

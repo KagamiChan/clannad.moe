@@ -20,8 +20,15 @@ import { droppedSaves } from './save-files'
 import { AFTER_STORY_CLEAR_FLAGS, countOrbs, setOrbCount, setSchoolClears } from '@clannad/core/save'
 import { importSaveAtom, resetProgressAtom, saveBusyAtom, saveErrorAtom, saveReportAtom } from './save-actions'
 import {
-  companionTabAtom, lastSaveSyncAtom, plannerChecklistAtom, plannerHistoryAtom,
-  plannerOverlayAtom, plannerReplayAtom, plannerTargetAtom, progressAtom, spoilerShieldAtom,
+  companionTabAtom,
+  lastSaveSyncAtom,
+  plannerChecklistAtom,
+  plannerHistoryAtom,
+  plannerOverlayAtom,
+  plannerReplayAtom,
+  plannerTargetAtom,
+  progressAtom,
+  spoilerShieldAtom,
   type CompanionTab,
 } from './state'
 
@@ -58,15 +65,33 @@ export function GuideCompanion({ lang, companion, retry, ...navigation }: GuideC
       tracking={{ progress, update }}
       save={save}
       planner={{
-        ...navigation, target, onTarget, history, onHistory, overlay, onOverlay,
-        replayTarget, setReplayTarget, checked, setChecked, spoilerShield,
+        ...navigation,
+        target,
+        onTarget,
+        history,
+        onHistory,
+        overlay,
+        onOverlay,
+        replayTarget,
+        setReplayTarget,
+        checked,
+        setChecked,
+        spoilerShield,
       }}
     />
   )
 }
 
 export function CompanionTabs({
-  lang, tab, onTabChange, companion, planner, tracking, save, retry, initialGroup = 'ending',
+  lang,
+  tab,
+  onTabChange,
+  companion,
+  planner,
+  tracking,
+  save,
+  retry,
+  initialGroup = 'ending',
 }: {
   lang: Lang
   tab: CompanionTab
@@ -82,7 +107,7 @@ export function CompanionTabs({
   const { nodeIndex: index, target, onTarget, history, onHistory, onOverlay, spoilerShield } = planner
   const domain = companion?.domain
   const achievement = getSteamAchievement(target)
-  const chosen = achievement ?? domain?.plannerTargets.find(item => item.id === target)
+  const chosen = achievement ?? domain?.plannerTargets.find((item) => item.id === target)
   const orbCount = countOrbs(progress)
   const locale = { locale: lang }
   const [dragging, setDragging] = useState(false)
@@ -94,9 +119,7 @@ export function CompanionTabs({
   const rawText = (id: string) => index?.get(id)?.text || id
   const displayTitle = (id: string) => maskNodeTitle(id, rawText(id), lang, spoilerShield)
   const chapterTitle = (section: string) =>
-    section.includes('/')
-      ? sectionTitle(lang, section)
-      : routeLabel(lang, section)
+    section.includes('/') ? sectionTitle(lang, section) : routeLabel(lang, section)
   const schoolLabel = (id: string) => {
     if ([1, 31, 15, 30].some((flag) => domain?.plannerClears[flag] === id)) return displayTitle(id)
     return domain ? routeLabel(lang, domain.pathPlanner.sectionOf(id)) : displayTitle(id)
@@ -104,9 +127,10 @@ export function CompanionTabs({
 
   const choose = (id: string, group?: TargetGroup, start?: string) => {
     const next = getSteamAchievement(id)
-    const item = domain?.plannerTargets.find(entry => entry.id === (id || target))
-    setCategoryTab(group ?? (next || (!id && achievement) ? 'achievement'
-      : domain && item ? domain.groupOf(item) : categoryTab))
+    const item = domain?.plannerTargets.find((entry) => entry.id === (id || target))
+    setCategoryTab(
+      group ?? (next || (!id && achievement) ? 'achievement' : domain && item ? domain.groupOf(item) : categoryTab),
+    )
     setQuery('')
     setFilter('all')
     onHistory({ school: history.school, start })
@@ -117,24 +141,35 @@ export function CompanionTabs({
   }
 
   const model: CompanionModel = {
-    lang, domain, spoilerShield, progress, orbCount, schoolClearsCount, indexReady: Boolean(index),
-    displayTitle, chapterTitle, schoolLabel, choose, onJumpStep: planner.onJumpStep,
-    onToggle: key => update(old => {
-      const item = getSteamAchievement(key)
-      if (item && domain) return domain.toggleAchievement(old, item)
-      if (domain) return domain.toggleProgress(old, key)
-      return old.includes(key) ? old.filter(k => k !== key) : [...old, key]
-    }),
-    onOrbCountChange: next => update(old => setOrbCount(old, next)),
-    markSchool: marked => {
-      if (domain) update(old => setSchoolClears(old, marked, domain.orbKeys))
+    lang,
+    domain,
+    spoilerShield,
+    progress,
+    orbCount,
+    schoolClearsCount,
+    indexReady: Boolean(index),
+    displayTitle,
+    chapterTitle,
+    schoolLabel,
+    choose,
+    onJumpStep: planner.onJumpStep,
+    onToggle: (key) =>
+      update((old) => {
+        const item = getSteamAchievement(key)
+        if (item && domain) return domain.toggleAchievement(old, item)
+        if (domain) return domain.toggleProgress(old, key)
+        return old.includes(key) ? old.filter((k) => k !== key) : [...old, key]
+      }),
+    onOrbCountChange: (next) => update((old) => setOrbCount(old, next)),
+    markSchool: (marked) => {
+      if (domain) update((old) => setSchoolClears(old, marked, domain.orbKeys))
     },
   }
 
   return (
     <Tabs
       value={tab}
-      onValueChange={value => onTabChange(value as CompanionTab)}
+      onValueChange={(value) => onTabChange(value as CompanionTab)}
       className={cn(
         'companion-panel min-h-full gap-2 pt-2 text-[0.84rem] guide-mobile:gap-1 guide-mobile:pt-0 transition-colors',
         dragging && 'rounded-xl ring-2 ring-[var(--accent-gold)] ring-offset-2',
@@ -175,7 +210,9 @@ export function CompanionTabs({
               <span className="flex items-center gap-1">
                 <GraduationCap size={13} aria-hidden="true" />
                 {m.ui_route_era_school({}, locale)}
-                <strong className="ml-auto">{schoolClearsCount}/{AFTER_STORY_CLEAR_FLAGS.length}</strong>
+                <strong className="ml-auto">
+                  {schoolClearsCount}/{AFTER_STORY_CLEAR_FLAGS.length}
+                </strong>
               </span>
               <Progress
                 aria-label={m.ui_route_era_school({}, locale)}
@@ -203,15 +240,13 @@ export function CompanionTabs({
       {/* Two primary tabs */}
       <div className="sticky top-0 z-[2] -mx-5 bg-white px-5 py-1 guide-mobile:-mx-3 guide-mobile:px-3">
         <TabsList aria-label={m.ui_companion_title({}, locale)}>
-          {([
-            ['plan', Compass, m.ui_companion_tab_plan],
-            ['progress', ListChecks, m.ui_companion_tab_progress],
-          ] as const).map(([value, Icon, label]) => (
-            <TabsTrigger
-              key={value}
-              value={value}
-              data-companion-tab={value}
-            >
+          {(
+            [
+              ['plan', Compass, m.ui_companion_tab_plan],
+              ['progress', ListChecks, m.ui_companion_tab_progress],
+            ] as const
+          ).map(([value, Icon, label]) => (
+            <TabsTrigger key={value} value={value} data-companion-tab={value}>
               <Icon size={14} strokeWidth={2} aria-hidden="true" />
               <span>{label({}, locale)}</span>
             </TabsTrigger>
@@ -227,9 +262,7 @@ export function CompanionTabs({
       >
         {retry ? (
           <>
-            <Alert variant="destructive">
-              {m.ui_planner_offline({}, locale)}
-            </Alert>
+            <Alert variant="destructive">{m.ui_planner_offline({}, locale)}</Alert>
             <Button type="button" variant="outline" size="sm" onClick={retry}>
               {m.ui_planner_retry({}, locale)}
             </Button>

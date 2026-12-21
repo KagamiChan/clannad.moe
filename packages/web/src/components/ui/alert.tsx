@@ -16,7 +16,13 @@ const alertVariants = cva('rounded-lg border px-2.5 py-2 text-xs leading-relaxed
 })
 
 export function Alert({ variant, className, ...props }: ComponentProps<'div'> & VariantProps<typeof alertVariants>) {
-  return <div role={variant === 'destructive' ? 'alert' : 'status'} className={cn(alertVariants({ variant }), className)} {...props} />
+  return (
+    <div
+      role={variant === 'destructive' ? 'alert' : 'status'}
+      className={cn(alertVariants({ variant }), className)}
+      {...props}
+    />
+  )
 }
 
 export function AlertTitle({ className, ...props }: ComponentProps<'h3'>) {

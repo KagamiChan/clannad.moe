@@ -1,7 +1,12 @@
 import { ChevronUp, Target, X } from 'lucide-react'
 import { m, type Lang } from './i18n'
 
-export function MobileCompanionBar({ lang, title, onExpand, onClose }: {
+export function MobileCompanionBar({
+  lang,
+  title,
+  onExpand,
+  onClose,
+}: {
   lang: Lang
   title: string
   onExpand: () => void

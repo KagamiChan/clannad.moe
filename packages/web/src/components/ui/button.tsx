@@ -8,8 +8,7 @@ const buttonVariants = cva(
   {
     variants: {
       variant: {
-        default:
-          'bg-primary text-primary-foreground border border-primary shadow-xs hover:bg-[var(--accent-sky-deep)]',
+        default: 'bg-primary text-primary-foreground border border-primary shadow-xs hover:bg-[var(--accent-sky-deep)]',
         secondary:
           'bg-secondary text-secondary-foreground border border-border hover:bg-[var(--accent-sky-soft)] hover:border-[var(--accent-sky-border)]',
         outline:
@@ -32,27 +31,14 @@ const buttonVariants = cva(
   },
 )
 
-export interface ButtonProps
-  extends React.ComponentProps<'button'>,
-    VariantProps<typeof buttonVariants> {
+export interface ButtonProps extends React.ComponentProps<'button'>, VariantProps<typeof buttonVariants> {
   asChild?: boolean
 }
 
-export function Button({
-  className,
-  variant,
-  size,
-  asChild = false,
-  type = 'button',
-  ...props
-}: ButtonProps) {
+export function Button({ className, variant, size, asChild = false, type = 'button', ...props }: ButtonProps) {
   const Comp = asChild ? Slot : 'button'
   return (
-    <Comp
-      type={asChild ? undefined : type}
-      className={cn(buttonVariants({ variant, size }), className)}
-      {...props}
-    />
+    <Comp type={asChild ? undefined : type} className={cn(buttonVariants({ variant, size }), className)} {...props} />
   )
 }
 

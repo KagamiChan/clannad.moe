@@ -26,7 +26,8 @@ export function EventIcon({
   className = '',
   ...rest
 }: IconProps & { mark: string; active?: boolean }) {
-  const cls = `cvg-icon cvg-event-icon cvg-event-${mark.toLowerCase()} ${active ? 'is-active' : 'is-inactive'} ${className}`.trim()
+  const cls =
+    `cvg-icon cvg-event-icon cvg-event-${mark.toLowerCase()} ${active ? 'is-active' : 'is-inactive'} ${className}`.trim()
 
   switch (mark) {
     case '64HIT':
@@ -155,12 +156,7 @@ export function EventIcon({
  * 13 dedicated route emblem icons with cohesive duotone geometry and
  * subtle character-inspired accents harmonized with the rapeseed palette.
  */
-export function RouteIcon({
-  routeId,
-  size = 20,
-  className = '',
-  ...rest
-}: IconProps & { routeId: string }) {
+export function RouteIcon({ routeId, size = 20, className = '', ...rest }: IconProps & { routeId: string }) {
   const cls = `cvg-icon cvg-route-icon cvg-route-${routeId} ${className}`.trim()
 
   switch (routeId) {
@@ -239,8 +235,14 @@ export function RouteIcon({
       // Blooming lily / leaf emblem
       return (
         <svg {...baseProps(size)} className={cls} {...rest}>
-          <path className="ico-fill" d="M12 4.5c3.2 2.4 4.8 5.2 4.8 8.3A4.8 4.8 0 0 1 12 17.6a4.8 4.8 0 0 1-4.8-4.8c0-3.1 1.6-5.9 4.8-8.3z" />
-          <path className="ico-stroke" d="M12 4.5c3.2 2.4 4.8 5.2 4.8 8.3A4.8 4.8 0 0 1 12 17.6a4.8 4.8 0 0 1-4.8-4.8c0-3.1 1.6-5.9 4.8-8.3z" />
+          <path
+            className="ico-fill"
+            d="M12 4.5c3.2 2.4 4.8 5.2 4.8 8.3A4.8 4.8 0 0 1 12 17.6a4.8 4.8 0 0 1-4.8-4.8c0-3.1 1.6-5.9 4.8-8.3z"
+          />
+          <path
+            className="ico-stroke"
+            d="M12 4.5c3.2 2.4 4.8 5.2 4.8 8.3A4.8 4.8 0 0 1 12 17.6a4.8 4.8 0 0 1-4.8-4.8c0-3.1 1.6-5.9 4.8-8.3z"
+          />
           <path className="ico-stroke" d="M12 11.5v8.5M12 16l3.5-2.5M12 16l-3.5-2.5" />
         </svg>
       )
@@ -252,7 +254,10 @@ export function RouteIcon({
           <circle className="ico-fill" cx="12" cy="12" r="8.2" />
           <circle className="ico-stroke" cx="12" cy="12" r="8.2" />
           <polygon className="ico-stroke" points="12,8.4 15.2,10.7 14,14.4 10,14.4 8.8,10.7" />
-          <path className="ico-stroke" d="M12 8.4V4M15.2 10.7l4.1-1.3M14 14.4l2.5 3.6M10 14.4L7.5 18M8.8 10.7L4.7 9.4" />
+          <path
+            className="ico-stroke"
+            d="M12 8.4V4M15.2 10.7l4.1-1.3M14 14.4l2.5 3.6M10 14.4L7.5 18M8.8 10.7L4.7 9.4"
+          />
         </svg>
       )
 

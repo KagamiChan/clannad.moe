@@ -2,11 +2,26 @@ import { catalogFor } from './catalog.ts'
 import { serializeJsonLd } from './agent-http'
 import { routeEntry } from './manifest'
 import { m, routeLabel, type Lang } from './i18n'
-import { canonicalUrl, chapterMarkdownLink, chapterPath, editorialPages, languageAlternates, llmsLink, siteOrigin, type EditorialPage } from './public-pages'
+import {
+  canonicalUrl,
+  chapterMarkdownLink,
+  chapterPath,
+  editorialPages,
+  languageAlternates,
+  llmsLink,
+  siteOrigin,
+  type EditorialPage,
+} from './public-pages'
 import type { Section } from '@clannad/core/types'
 import { site } from './editorial'
 
-function metadata(lang: Lang, path: string, label: string, description: string, chapter?: { section: Section; route: string }) {
+function metadata(
+  lang: Lang,
+  path: string,
+  label: string,
+  description: string,
+  chapter?: { section: Section; route: string },
+) {
   const url = canonicalUrl(lang, path)
   const locale = { locale: lang }
   const social = new Intl.Locale(lang).maximize()
@@ -16,14 +31,23 @@ function metadata(lang: Lang, path: string, label: string, description: string, 
   const graph: object[] = []
   if (path === '/') {
     graph.push({
-      '@type': 'WebSite', name: site, ...page,
+      '@type': 'WebSite',
+      name: site,
+      ...page,
       about: { ...game, author: { '@type': 'Organization', name: 'Key' } },
     })
   } else {
-    const crumbs: { name: string; item: string }[] = [{ name: m.ui_site_home({}, locale), item: canonicalUrl(lang, '/') }]
+    const crumbs: { name: string; item: string }[] = [
+      { name: m.ui_site_home({}, locale), item: canonicalUrl(lang, '/') },
+    ]
     if (chapter) {
       graph.push({
-        '@type': 'Article', headline: label, ...page, mainEntityOfPage: url, isPartOf, about: game,
+        '@type': 'Article',
+        headline: label,
+        ...page,
+        mainEntityOfPage: url,
+        isPartOf,
+        about: game,
       })
       crumbs.push({ name: m.ui_site_guide({}, locale), item: canonicalUrl(lang, '/guide/intro') })
       const { section, route } = chapter
@@ -44,10 +68,12 @@ function metadata(lang: Lang, path: string, label: string, description: string, 
   const socialImage = canonicalUrl(lang, '/og' + (path === '/' ? '/home' : path) + '.png')
   const title = label === site ? site : label + ' · ' + site
   return {
-    scripts: [{
-      type: 'application/ld+json',
-      children: serializeJsonLd({ '@context': 'https://schema.org', '@graph': graph }),
-    }],
+    scripts: [
+      {
+        type: 'application/ld+json',
+        children: serializeJsonLd({ '@context': 'https://schema.org', '@graph': graph }),
+      },
+    ],
     meta: [
       { title },
       { name: 'description', content: description },
@@ -91,11 +117,16 @@ export function chapterHead({ loaderData }: { loaderData?: { lang: Lang; section
   const { lang, section } = loaderData
   const route = routeLabel(lang, section.route)
   const context = route === section.title ? route : route + ' · ' + section.title
-  return metadata(lang, chapterPath(section.sectionId), context, m.ui_chapter_description({ context }, { locale: lang }), { section, route })
+  return metadata(
+    lang,
+    chapterPath(section.sectionId),
+    context,
+    m.ui_chapter_description({ context }, { locale: lang }),
+    { section, route },
+  )
 }
 
 export function introHead({ match }: { match: { context: { lang: Lang } } }) {
   const locale = { locale: match.context.lang }
-  return metadata(locale.locale, '/guide/intro', m.ui_intro({}, locale),
-    m.ui_intro_description({}, locale))
+  return metadata(locale.locale, '/guide/intro', m.ui_intro({}, locale), m.ui_intro_description({}, locale))
 }

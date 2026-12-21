@@ -28,14 +28,20 @@ export function SiteHeader({ lang, menu }: { lang: Lang; menu?: ReactNode }) {
     <header className="site-header sticky top-0 z-(--z-header) col-span-full flex flex-wrap items-center gap-x-2 border-b border-[var(--border-soft)] bg-[var(--bg-mast)] px-2 shadow-[0_1px_8px_rgba(27,43,58,0.05)] backdrop-blur-md guide-wide:h-12 guide-wide:flex-nowrap guide-wide:gap-x-6 guide-wide:px-4">
       <div className="spring-hairline absolute inset-x-0 top-0 h-[2px]" aria-hidden="true" />
       <div className="w-8 guide-wide:hidden">{menu}</div>
-      <Link to="/$lang/" params={params} activeOptions={{ exact: true }}
+      <Link
+        to="/$lang/"
+        params={params}
+        activeOptions={{ exact: true }}
         aria-label={m.ui_site_home({}, locale)}
-        className="site-brand brand flex h-12 shrink-0 items-center text-[var(--ink-primary)] no-underline guide-wide:h-full">
+        className="site-brand brand flex h-12 shrink-0 items-center text-[var(--ink-primary)] no-underline guide-wide:h-full"
+      >
         <BrandWordmark className="hidden guide-wide:inline-flex" />
         <BrandWordmark compact className="guide-wide:hidden" />
       </Link>
-      <nav aria-label={m.ui_site_nav({}, locale)}
-        className="order-last flex h-8 w-full items-center justify-evenly whitespace-nowrap border-t border-[var(--border-soft)] guide-wide:order-none guide-wide:h-full guide-wide:w-auto guide-wide:gap-1.5 guide-wide:border-t-0">
+      <nav
+        aria-label={m.ui_site_nav({}, locale)}
+        className="order-last flex h-8 w-full items-center justify-evenly whitespace-nowrap border-t border-[var(--border-soft)] guide-wide:order-none guide-wide:h-full guide-wide:w-auto guide-wide:gap-1.5 guide-wide:border-t-0"
+      >
         <Link to="/$lang/guide/intro" params={params} className={navLink} aria-current={guide ? 'page' : undefined}>
           {m.ui_site_guide({}, locale)}
         </Link>
@@ -72,7 +78,11 @@ export function SiteShell({ lang, children }: { lang: Lang; children: ReactNode 
   )
 }
 
-export function SiteFooter({ lang, variant = 'default', className }: {
+export function SiteFooter({
+  lang,
+  variant = 'default',
+  className,
+}: {
   lang: Lang
   variant?: 'default' | 'compact' | 'drawer'
   className?: string
@@ -81,35 +91,50 @@ export function SiteFooter({ lang, variant = 'default', className }: {
   const alignment = variant === 'drawer' ? 'justify-start' : 'justify-center'
   const hash = <code className="font-mono tabular-nums">{shortSha}</code>
   return (
-    <footer className={cn(
-      'flex gap-2 border-t border-[var(--border-soft)]',
-      variant === 'default' && 'flex-col items-center justify-between bg-white/75 px-4 py-5 text-center text-sm text-muted-foreground sm:flex-row',
-      variant === 'compact' && 'col-span-full row-start-4 min-h-7 items-center justify-between bg-white/85 px-4 py-1 text-[11px] leading-tight text-[var(--ink-muted)]',
-      variant === 'drawer' && 'mt-auto shrink-0 flex-col px-2 pt-3 text-[11px] text-[var(--ink-muted)]',
-      className,
-    )}>
+    <footer
+      className={cn(
+        'flex gap-2 border-t border-[var(--border-soft)]',
+        variant === 'default' &&
+          'flex-col items-center justify-between bg-white/75 px-4 py-5 text-center text-sm text-muted-foreground sm:flex-row',
+        variant === 'compact' &&
+          'col-span-full row-start-4 min-h-7 items-center justify-between bg-white/85 px-4 py-1 text-[11px] leading-tight text-[var(--ink-muted)]',
+        variant === 'drawer' && 'mt-auto shrink-0 flex-col px-2 pt-3 text-[11px] text-[var(--ink-muted)]',
+        className,
+      )}
+    >
       <div className={cn('flex flex-wrap items-center gap-x-2 gap-y-1', alignment)}>
         <DangoMark size={variant === 'default' ? 17 : 15} />
         <span className="font-light tracking-[0.2em] text-[var(--ink-primary)]">CLANNAD.MOE</span>
         <span aria-hidden="true">·</span>
         <span>{m.ui_site_footer({}, locale)}</span>
       </div>
-      <div className={cn('flex flex-wrap items-center gap-x-1.5 gap-y-1 [&_a:hover]:underline', alignment,
-        variant === 'default' && 'text-xs text-[var(--ink-secondary)]')}>
+      <div
+        className={cn(
+          'flex flex-wrap items-center gap-x-1.5 gap-y-1 [&_a:hover]:underline',
+          alignment,
+          variant === 'default' && 'text-xs text-[var(--ink-secondary)]',
+        )}
+      >
         <a href="https://github.com/KagamiChan/clannad.moe">GitHub</a>
         <span aria-hidden="true">·</span>
         <a href="/llms.txt">llms.txt</a>
         <span aria-hidden="true">·</span>
         <span className="inline-flex gap-0.5 whitespace-nowrap">
-          <a rel="license" href="https://creativecommons.org/licenses/by-nc-sa/4.0/">CC BY-NC-SA 4.0</a>
-          <a href="https://github.com/KagamiChan/clannad.moe/blob/master/LICENSE-CONTENT.md">{m.ui_site_license_scope({}, locale)}</a>
+          <a rel="license" href="https://creativecommons.org/licenses/by-nc-sa/4.0/">
+            CC BY-NC-SA 4.0
+          </a>
+          <a href="https://github.com/KagamiChan/clannad.moe/blob/master/LICENSE-CONTENT.md">
+            {m.ui_site_license_scope({}, locale)}
+          </a>
         </span>
         <span aria-hidden="true">·</span>
         {commitUrl ? <a href={commitUrl}>{hash}</a> : hash}
         {displayTime && (
           <>
             <span aria-hidden="true">·</span>
-            <time className="font-mono tabular-nums" dateTime={isoTime}>{displayTime}</time>
+            <time className="font-mono tabular-nums" dateTime={isoTime}>
+              {displayTime}
+            </time>
           </>
         )}
       </div>

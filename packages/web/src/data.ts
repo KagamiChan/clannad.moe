@@ -11,22 +11,21 @@ const sectionLoaders = import.meta.glob<NeutralSection>('../../../data/sections/
   import: 'default',
 })
 type SectionLocale = LocaleChunk & {
-  references: Record<string, { sectionId: string; text: string; parentId?: string; sourceKind: Section['nodes'][number]['sourceKind'] }>
+  references: Record<
+    string,
+    { sectionId: string; text: string; parentId?: string; sourceKind: Section['nodes'][number]['sourceKind'] }
+  >
   externalLabels: Section['externalLabels']
   liveMenuIds: string[]
   choiceIds: string[]
 }
-const sectionLocaleLoaders = import.meta.glob<SectionLocale>(
-  './generated/locales/*/sections/**/*.json',
-  { import: 'default' },
-)
+const sectionLocaleLoaders = import.meta.glob<SectionLocale>('./generated/locales/*/sections/**/*.json', {
+  import: 'default',
+})
 const menuLoaders = import.meta.glob<MenuTable & { exits: Record<string, string> }>('./generated/menus.json', {
   import: 'default',
 })
-const menuLocaleLoaders = import.meta.glob<LocaleChunk>(
-  '../../../data/locales/*/menus.json',
-  { import: 'default' },
-)
+const menuLocaleLoaders = import.meta.glob<LocaleChunk>('../../../data/locales/*/menus.json', { import: 'default' })
 const nodeIndexLoaders = {
   zh: () => import('./generated/node-index-zh.json'),
   en: () => import('./generated/node-index-en.json'),
@@ -41,11 +40,7 @@ const nodeIndexCache = new Map<LangKey, Promise<Map<string, { sectionId: string;
  * network/parse error evicts its promise so the next navigation or render can
  * retry the same key.
  */
-export function cachedLoad<K, V>(
-  cache: Map<K, Promise<V>>,
-  key: K,
-  load: () => Promise<V> | V,
-): Promise<V> {
+export function cachedLoad<K, V>(cache: Map<K, Promise<V>>, key: K, load: () => Promise<V> | V): Promise<V> {
   const cached = cache.get(key)
   if (cached) return cached
   const promise = Promise.resolve().then(load)
@@ -70,11 +65,10 @@ export function loadSection(sectionId: string, lang: Lang): Promise<Section | un
   const localeLoader = sectionLocaleLoaders[localeKey(lang, sectionId)]
   if (!key || !localeLoader) return Promise.resolve(undefined)
   return cachedLoad(sectionCache, cacheKey, async () => {
-    const [section, locale, core] = await Promise.all([
-      sectionLoaders[key](), localeLoader(), loadCore(lang),
-    ])
+    const [section, locale, core] = await Promise.all([sectionLoaders[key](), localeLoader(), loadCore(lang)])
     return localizeSection({ ...section, externalLabels: locale.externalLabels }, locale.values, {
-      liveMenuIds: locale.liveMenuIds, choices: new Set(locale.choiceIds),
+      liveMenuIds: locale.liveMenuIds,
+      choices: new Set(locale.choiceIds),
       lang: LANG_KEY[lang],
       nodeIndex: new Map(Object.entries(locale.references)),
       core,
@@ -95,21 +89,25 @@ export function loadMenuTable(lang: Lang): Promise<SteamMenus> {
   })
 }
 
-export async function loadSteamMenus({ id: nodeId, conditionRef }: Section['nodes'][number], lang: Lang): Promise<SteamMenus> {
+export async function loadSteamMenus(
+  { id: nodeId, conditionRef }: Section['nodes'][number],
+  lang: Lang,
+): Promise<SteamMenus> {
   const table = await loadMenuTable(lang)
   const node = table.nodes[nodeId]
   return {
     nodes: node ? { [nodeId]: node } : {},
-    menus: table.menus.filter(menu => menu.parentId === nodeId
-      || menu.parentId === conditionRef?.nodeId
-      || menu.choices.some(choice => choice.nodeId === nodeId)
-      || (menu.role === 'live-choice' && node?.menuRefs?.includes(menu.scriptMenuId))),
+    menus: table.menus.filter(
+      (menu) =>
+        menu.parentId === nodeId ||
+        menu.parentId === conditionRef?.nodeId ||
+        menu.choices.some((choice) => choice.nodeId === nodeId) ||
+        (menu.role === 'live-choice' && node?.menuRefs?.includes(menu.scriptMenuId)),
+    ),
   }
 }
 
-export function loadNodeIndex(
-  lang: Lang,
-): Promise<Map<string, { sectionId: string; text: string }>> {
+export function loadNodeIndex(lang: Lang): Promise<Map<string, { sectionId: string; text: string }>> {
   const key = LANG_KEY[lang]
   return cachedLoad(nodeIndexCache, key, async () => {
     const { default: entries } = await nodeIndexLoaders[key]()

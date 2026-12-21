@@ -5,13 +5,7 @@ import { cn } from '@/lib/utils'
  * Delicate vector Light Orb (光の玉) emblem inspired by CLANNAD's iconic
  * floating orbs of light.
  */
-export function LightOrbMark({
-  size = 22,
-  className,
-}: {
-  size?: number
-  className?: string
-}) {
+export function LightOrbMark({ size = 22, className }: { size?: number; className?: string }) {
   const id = useId().replace(/:/g, '')
   return <LightOrbSvg id={id} size={size} className={className} />
 }
@@ -68,7 +62,11 @@ const dangoColors = {
 }
 
 export function DangoSvg({
-  id, size, className, tone = 'sakura', facing = 'right',
+  id,
+  size,
+  className,
+  tone = 'sakura',
+  facing = 'right',
 }: {
   id: string
   size: number
@@ -110,13 +108,7 @@ export function DangoSvg({
   )
 }
 
-export function BrandWordmark({
-  compact = false,
-  className,
-}: {
-  compact?: boolean
-  className?: string
-}) {
+export function BrandWordmark({ compact = false, className }: { compact?: boolean; className?: string }) {
   return (
     <span className={cn('inline-flex items-center gap-2 max-[380px]:gap-1.5', className)}>
       <DangoMark size={compact ? 21 : 25} />

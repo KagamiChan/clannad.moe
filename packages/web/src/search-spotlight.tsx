@@ -23,17 +23,18 @@ function highlight(text: string, query: string) {
     .trim()
     .split(/\s+/)
     .map((term) => term.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'))
-  return text
-    .split(new RegExp('(' + terms.join('|') + ')', 'gi'))
-    .map((part, i) =>
-      i % 2 ? (
-        <mark className="rounded-[2px] bg-[var(--accent-gold-soft)] px-0.5 font-semibold text-[var(--ink-primary)]" key={i}>
-          {part}
-        </mark>
-      ) : (
-        part
-      ),
-    )
+  return text.split(new RegExp('(' + terms.join('|') + ')', 'gi')).map((part, i) =>
+    i % 2 ? (
+      <mark
+        className="rounded-[2px] bg-[var(--accent-gold-soft)] px-0.5 font-semibold text-[var(--ink-primary)]"
+        key={i}
+      >
+        {part}
+      </mark>
+    ) : (
+      part
+    ),
+  )
 }
 
 type Props = {
@@ -112,11 +113,11 @@ function SearchPanel({ lang, spoilerShield, onJump, onProgress }: Omit<Props, 'o
       className="w-[min(680px,calc(100vw-1rem))] max-h-[min(76dvh,680px)] text-[var(--ink-primary)]"
       closeLabel={m.ui_search_close({}, locale)}
       aria-describedby={undefined}
-      onOpenAutoFocus={event => {
+      onOpenAutoFocus={(event) => {
         event.preventDefault()
         input.current?.focus()
       }}
-      onEscapeKeyDown={event => {
+      onEscapeKeyDown={(event) => {
         if (isImeKey(event)) {
           event.preventDefault()
         } else if (query) {
@@ -130,74 +131,132 @@ function SearchPanel({ lang, spoilerShield, onJump, onProgress }: Omit<Props, 'o
         <Search size={19} className="shrink-0 text-muted-foreground" aria-hidden />
         <div className="relative min-w-0 flex-1">
           <Input
-            ref={input} role="combobox" aria-label={label} aria-autocomplete="list" autoComplete="off"
-            aria-expanded={hasQuery} aria-controls={hasQuery ? list : undefined}
+            ref={input}
+            role="combobox"
+            aria-label={label}
+            aria-autocomplete="list"
+            autoComplete="off"
+            aria-expanded={hasQuery}
+            aria-controls={hasQuery ? list : undefined}
             aria-activedescendant={hits[active] ? list + '-' + active : undefined}
             className={query ? 'pr-16 sm:text-base' : 'sm:text-base'}
             placeholder={m.ui_search_placeholder({}, locale)}
             value={query}
-            onChange={event => { setQuery(event.target.value); setActive(-1) }}
+            onChange={(event) => {
+              setQuery(event.target.value)
+              setActive(-1)
+            }}
             onKeyDown={navigate}
           />
           {query && (
-            <Button size="xs" variant="ghost" aria-label={m.ui_clear_search({}, locale)} onClick={clear}
-              className="absolute top-1 right-1 w-14 bg-muted text-muted-foreground hover:text-foreground">
+            <Button
+              size="xs"
+              variant="ghost"
+              aria-label={m.ui_clear_search({}, locale)}
+              onClick={clear}
+              className="absolute top-1 right-1 w-14 bg-muted text-muted-foreground hover:text-foreground"
+            >
               {m.ui_clear({}, locale)}
             </Button>
           )}
         </div>
       </div>
       <div className="flex shrink-0 flex-wrap items-center gap-2 border-y border-[var(--border-soft)] bg-[var(--bg-sidebar)] px-3 py-2 text-xs">
-        <NativeSelect wrapperClassName="min-w-0" className="min-w-0" aria-label={m.ui_search_sort({}, locale)}
-          value={story ? 'story' : 'relevance'} onChange={e => { setStory(e.target.value === 'story'); resetSelection() }}>
+        <NativeSelect
+          wrapperClassName="min-w-0"
+          className="min-w-0"
+          aria-label={m.ui_search_sort({}, locale)}
+          value={story ? 'story' : 'relevance'}
+          onChange={(e) => {
+            setStory(e.target.value === 'story')
+            resetSelection()
+          }}
+        >
           <option value="relevance">{m.ui_search_relevance({}, locale)}</option>
           <option value="story">{m.ui_search_story({}, locale)}</option>
         </NativeSelect>
-        <NativeSelect wrapperClassName="min-w-0" className="min-w-0" aria-label={m.ui_search_kind({}, locale)}
-          value={kind} onChange={e => { setKind(e.target.value); resetSelection() }}>
+        <NativeSelect
+          wrapperClassName="min-w-0"
+          className="min-w-0"
+          aria-label={m.ui_search_kind({}, locale)}
+          value={kind}
+          onChange={(e) => {
+            setKind(e.target.value)
+            resetSelection()
+          }}
+        >
           <option value="">{m.ui_search_all({}, locale)}</option>
-          {['selection', 'option', 'condition', 'condition_branch', 'event', 'orb', 'quit', 'date'].map(value =>
-            <option key={value} value={value}>{kindLabel(lang, value)}</option>)}
+          {['selection', 'option', 'condition', 'condition_branch', 'event', 'orb', 'quit', 'date'].map((value) => (
+            <option key={value} value={value}>
+              {kindLabel(lang, value)}
+            </option>
+          ))}
         </NativeSelect>
-        <Toggle variant="chip" pressed={grouped} aria-label={m.ui_search_group({}, locale)}
+        <Toggle
+          variant="chip"
+          pressed={grouped}
+          aria-label={m.ui_search_group({}, locale)}
           className="ml-auto px-2.5"
-          onPressedChange={next => { setGrouped(next); resetSelection() }}>
-          <Layers size={14} aria-hidden /><span className="max-sm:hidden">{m.ui_search_group({}, locale)}</span>
+          onPressedChange={(next) => {
+            setGrouped(next)
+            resetSelection()
+          }}
+        >
+          <Layers size={14} aria-hidden />
+          <span className="max-sm:hidden">{m.ui_search_group({}, locale)}</span>
         </Toggle>
       </div>
       {!hasQuery && searcher ? (
         <p className="p-8 text-center text-sm text-muted-foreground">{m.ui_search_prompt({}, locale)}</p>
       ) : (
-        <div tabIndex={0} className="results min-h-0 overflow-y-auto overscroll-contain p-2" key={[query, kind, story, grouped].join('/')}>
-          {failed ? <Alert variant="destructive">{m.ui_search_index_error({}, locale)}</Alert> :
-            !searcher ? (
-              <div role="status" className="grid gap-3 p-2">
-                <span className="sr-only">{m.ui_search_index_loading({}, locale)}</span>
-                <Skeleton className="h-8 w-11/12" />
-                <Skeleton className="h-8 w-3/4" />
-                <Skeleton className="h-8 w-5/6" />
-              </div>
-            ) :
+        <div
+          tabIndex={0}
+          className="results min-h-0 overflow-y-auto overscroll-contain p-2"
+          key={[query, kind, story, grouped].join('/')}
+        >
+          {failed ? (
+            <Alert variant="destructive">{m.ui_search_index_error({}, locale)}</Alert>
+          ) : !searcher ? (
+            <div role="status" className="grid gap-3 p-2">
+              <span className="sr-only">{m.ui_search_index_loading({}, locale)}</span>
+              <Skeleton className="h-8 w-11/12" />
+              <Skeleton className="h-8 w-3/4" />
+              <Skeleton className="h-8 w-5/6" />
+            </div>
+          ) : (
             <small className={badgeVariants({ variant: 'sky', className: 'mx-2 my-1' })} role="status">
               {m.ui_results_count({ count: total }, locale)}
               {total > hits.length && m.ui_results_cap({ count: hits.length }, locale)}
-            </small>}
-          {searcher && !total && <p className="empty p-8 text-center text-sm text-muted-foreground">{m.ui_no_results({}, locale)}</p>}
+            </small>
+          )}
+          {searcher && !total && (
+            <p className="empty p-8 text-center text-sm text-muted-foreground">{m.ui_no_results({}, locale)}</p>
+          )}
           <div id={list} role="listbox" aria-label={label}>
             {hits.map((hit, index) => (
               <Fragment key={hit.achievementId || hit.nodeId || hit.routeId}>
-                {grouped && hit.kind !== 'achievement' && hit.kind !== 'route' && hit.routeId !== hits[index - 1]?.routeId && (
-                  <div className="result-group flex items-center gap-2 px-2 pt-3 pb-1 text-sm font-semibold text-[var(--accent-sky-deep)]">
-                    <RouteIcon routeId={hit.routeId} size={17} />{hit.routeLabel}
-                  </div>
-                )}
-                <button type="button" role="option" tabIndex={-1} aria-selected={active === index}
-                  ref={item => {
+                {grouped &&
+                  hit.kind !== 'achievement' &&
+                  hit.kind !== 'route' &&
+                  hit.routeId !== hits[index - 1]?.routeId && (
+                    <div className="result-group flex items-center gap-2 px-2 pt-3 pb-1 text-sm font-semibold text-[var(--accent-sky-deep)]">
+                      <RouteIcon routeId={hit.routeId} size={17} />
+                      {hit.routeLabel}
+                    </div>
+                  )}
+                <button
+                  type="button"
+                  role="option"
+                  tabIndex={-1}
+                  aria-selected={active === index}
+                  ref={(item) => {
                     if (item) items.current.set(index, item)
                     else items.current.delete(index)
                   }}
-                  id={list + '-' + index} onClick={() => openResult(hit)}
-                  className="block w-full rounded-lg border border-transparent p-2.5 text-left break-words hover:border-[var(--border-soft)] hover:bg-[var(--bg-sidebar)] aria-selected:border-[var(--accent-sky-border)] aria-selected:bg-[var(--accent-sky-soft)]">
+                  id={list + '-' + index}
+                  onClick={() => openResult(hit)}
+                  className="block w-full rounded-lg border border-transparent p-2.5 text-left break-words hover:border-[var(--border-soft)] hover:bg-[var(--bg-sidebar)] aria-selected:border-[var(--accent-sky-border)] aria-selected:bg-[var(--accent-sky-soft)]"
+                >
                   <ResultContent hit={hit} lang={lang} query={query} spoilerShield={spoilerShield} />
                 </button>
               </Fragment>
@@ -206,49 +265,65 @@ function SearchPanel({ lang, spoilerShield, onJump, onProgress }: Omit<Props, 'o
         </div>
       )}
       <div className="flex shrink-0 gap-4 border-t border-[var(--border-soft)] px-4 py-2 text-xs text-muted-foreground max-sm:hidden">
-        <span><Kbd>↑</Kbd> <Kbd>↓</Kbd> {m.ui_search_navigate({}, locale)}</span>
-        <span><Kbd>Enter</Kbd> {m.ui_search_open({}, locale)}</span>
-        <span className="ml-auto"><Kbd>Esc</Kbd> {query ? m.ui_clear_search({}, locale) : m.ui_search_close({}, locale)}</span>
+        <span>
+          <Kbd>↑</Kbd> <Kbd>↓</Kbd> {m.ui_search_navigate({}, locale)}
+        </span>
+        <span>
+          <Kbd>Enter</Kbd> {m.ui_search_open({}, locale)}
+        </span>
+        <span className="ml-auto">
+          <Kbd>Esc</Kbd> {query ? m.ui_clear_search({}, locale) : m.ui_search_close({}, locale)}
+        </span>
       </div>
     </DialogContent>
   )
 }
 
-function ResultContent({ hit, lang, query, spoilerShield }: Pick<Props, 'lang' | 'spoilerShield'> & {
+function ResultContent({
+  hit,
+  lang,
+  query,
+  spoilerShield,
+}: Pick<Props, 'lang' | 'spoilerShield'> & {
   hit: SearchResult
   query: string
 }) {
-  if (hit.kind === 'achievement') return (
-    <>
-      <span className="result-text text-sm font-semibold">{highlight(hit.text, query)}</span>
-      <span className="result-context block text-xs text-muted-foreground">
-        {hit.routeLabel} · {m.ui_companion_tab_progress({}, { locale: lang })}
+  if (hit.kind === 'achievement')
+    return (
+      <>
+        <span className="result-text text-sm font-semibold">{highlight(hit.text, query)}</span>
+        <span className="result-context block text-xs text-muted-foreground">
+          {hit.routeLabel} · {m.ui_companion_tab_progress({}, { locale: lang })}
+        </span>
+        {hit.snippet && <span className="block text-xs">{highlight(hit.snippet, query)}</span>}
+      </>
+    )
+  if (hit.kind === 'route')
+    return (
+      <span className="flex items-center gap-2 text-[var(--accent-sky-deep)]">
+        <RouteIcon routeId={hit.routeId} size={22} />
+        <span className="result-text text-sm font-semibold">{hit.routeLabel}</span>
+        {hit.sectionTitle !== hit.routeLabel && (
+          <span className="text-xs text-muted-foreground">{hit.sectionTitle}</span>
+        )}
       </span>
-      {hit.snippet && <span className="block text-xs">{highlight(hit.snippet, query)}</span>}
-    </>
-  )
-  if (hit.kind === 'route') return (
-    <span className="flex items-center gap-2 text-[var(--accent-sky-deep)]">
-      <RouteIcon routeId={hit.routeId} size={22} />
-      <span className="result-text text-sm font-semibold">{hit.routeLabel}</span>
-      {hit.sectionTitle !== hit.routeLabel && (
-        <span className="text-xs text-muted-foreground">{hit.sectionTitle}</span>
-      )}
-    </span>
-  )
+    )
   const { snippet } = hit
   return (
     <>
       <span className="flex flex-wrap items-center gap-1.5">
-        <CardKindPill positiveEnding={!!hit.endingKind && hit.endingKind !== 'bad'} lang={lang} kind={hit.kind} title={hit.text} />
-        {hit.eventMarks?.map(mark => (
+        <CardKindPill
+          positiveEnding={!!hit.endingKind && hit.endingKind !== 'bad'}
+          lang={lang}
+          kind={hit.kind}
+          title={hit.text}
+        />
+        {hit.eventMarks?.map((mark) => (
           <span key={mark} role="img" aria-label={coreValue(lang, 'event.' + mark + '.label', mark)}>
             <EventIcon mark={mark} size={17} />
           </span>
         ))}
-        <span className="result-text min-w-32 flex-1 text-sm font-semibold">
-          {highlight(hit.text, query)}
-        </span>
+        <span className="result-text min-w-32 flex-1 text-sm font-semibold">{highlight(hit.text, query)}</span>
       </span>
       <span className="result-context mt-1 flex items-center gap-1 text-xs text-muted-foreground">
         <RouteIcon routeId={hit.routeId} size={15} className="shrink-0" />

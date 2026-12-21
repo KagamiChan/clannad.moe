@@ -10,8 +10,12 @@ import type { Lang } from '@clannad/core/language'
 import type { Visibility } from './visibility.ts'
 import type { ChoiceRef, GraphNode, Section } from '@clannad/core/types'
 
-export function historyLabel(heading: string, parent: string | undefined, question: string,
-  confirmed?: { colon: string; answer: string }) {
+export function historyLabel(
+  heading: string,
+  parent: string | undefined,
+  question: string,
+  confirmed?: { colon: string; answer: string },
+) {
   const title = heading + ' · ' + (parent ? parent + ' → ' : '') + question
   return confirmed ? title + confirmed.colon + confirmed.answer + ' ×' : title
 }
@@ -26,18 +30,24 @@ type FactContext = {
   attribution: OptionAttribution
   steamMenus?: SteamMenus | null
   nodeIndex?: ReadonlyMap<string, { sectionId: string; text: string }>
-  skipExplanation: (node: GraphNode, index: NonNullable<FactContext['nodeIndex']>, lang: Lang) => {
-    source: ChoiceRef
-    heading: string
-    lead: string
-    description: string
-    rules: NonNullable<NonNullable<GraphNode['comment']>['rules']>
-  } | undefined
+  skipExplanation: (
+    node: GraphNode,
+    index: NonNullable<FactContext['nodeIndex']>,
+    lang: Lang,
+  ) =>
+    | {
+        source: ChoiceRef
+        heading: string
+        lead: string
+        description: string
+        rules: NonNullable<NonNullable<GraphNode['comment']>['rules']>
+      }
+    | undefined
 }
 
 function retryFor(node: GraphNode, menus: SteamMenus['menus']) {
   for (const menu of menus) {
-    const outcome = menu.choices.find(choice => choice.nodeId === node.id)?.outcome
+    const outcome = menu.choices.find((choice) => choice.nodeId === node.id)?.outcome
     if (outcome?.kind === 'retry' || outcome?.kind === 'conditional-retry')
       return { parentId: menu.parentId, kind: outcome.kind, trigger: outcome.text }
   }
@@ -51,58 +61,105 @@ export function nodeFacts(section: Section, node: GraphNode, lang: Lang, context
   const detail = steamMenus?.nodes[node.id]
   const menus = menusForNode(node, table)
   const refs = detail?.menuRefs
-  const referenced = refs?.length ? deduplicateVisibleMenus(table.filter(menu =>
-    menu.role === 'live-choice' && refs.includes(menu.scriptMenuId))) : []
-  const parentMenus = model.semanticKind === 'choice-option' ? deduplicateVisibleMenus(table
-    .filter(menu => menu.role === 'live-choice' && menu.parentId === model.parent.id &&
-      menu.choices.some(choice => choice.nodeId === node.id))
-    .map(({ scriptMenuId, parentId, role, choices }) => ({
-      scriptMenuId, parentId, role,
-      choices: choices.map(({ index, text, nodeId }) => ({ index, text, nodeId })),
-    }))) : []
+  const referenced = refs?.length
+    ? deduplicateVisibleMenus(table.filter((menu) => menu.role === 'live-choice' && refs.includes(menu.scriptMenuId)))
+    : []
+  const parentMenus =
+    model.semanticKind === 'choice-option'
+      ? deduplicateVisibleMenus(
+          table
+            .filter(
+              (menu) =>
+                menu.role === 'live-choice' &&
+                menu.parentId === model.parent.id &&
+                menu.choices.some((choice) => choice.nodeId === node.id),
+            )
+            .map(({ scriptMenuId, parentId, role, choices }) => ({
+              scriptMenuId,
+              parentId,
+              role,
+              choices: choices.map(({ index, text, nodeId }) => ({ index, text, nodeId })),
+            })),
+        )
+      : []
   const parentRetry = retryFor(node, table)
   const { jumps } = node
-  const returns = jumps.filter(jump => jump.kind === 'menuReturn').map(jump => jump.target)
+  const returns = jumps.filter((jump) => jump.kind === 'menuReturn').map((jump) => jump.target)
   const parent = reducedParent(section, node)
   const reduced = parent && { id: node.id + ':reduced', parent }
-  const continuations = section.edges.filter(edge => edge.from === node.id && isDrawnEdge(edge))
-    .map(edge => ({ sectionId: section.sectionId, nodeId: edge.to }))
+  const continuations = section.edges
+    .filter((edge) => edge.from === node.id && isDrawnEdge(edge))
+    .map((edge) => ({ sectionId: section.sectionId, nodeId: edge.to }))
   const paths = [...(attribution.pathGroupsByParent.get(node.id) ?? [])]
-  if (paths.length > 1 && paths.every(group => group.choices.length === 1)) {
-    const order = menus.flatMap(menu => menu.choices.map(choice => choice.nodeId))
+  if (paths.length > 1 && paths.every((group) => group.choices.length === 1)) {
+    const order = menus.flatMap((menu) => menu.choices.map((choice) => choice.nodeId))
     paths.sort((a, b) => order.indexOf(a.choices[0].ref?.nodeId) - order.indexOf(b.choices[0].ref?.nodeId))
   }
   const attributed = attribution.attributedGroupsByNode.get(node.id) ?? []
-  const eventMarks = paths.length ? [] : attribution.eventMarksByNode.get(node.id) ?? []
-  const borrowed = model.semanticKind === 'choice-option' && model.parent.comment
-    ? { node: model.parent, paths: attribution.pathGroupsByParent.get(model.parent.id) ?? [] } : undefined
+  const eventMarks = paths.length ? [] : (attribution.eventMarksByNode.get(node.id) ?? [])
+  const borrowed =
+    model.semanticKind === 'choice-option' && model.parent.comment
+      ? { node: model.parent, paths: attribution.pathGroupsByParent.get(model.parent.id) ?? [] }
+      : undefined
   const branch = model.semanticKind === 'condition-branch' ? model : undefined
   const target = node.conditionRef ?? branch?.source ?? explanation?.source
   // Formula skip sources are validated live menus. Direct references carry
   // the target classification even before the full index has loaded.
-  const source = target && {
-    id: node.id + ':source', target,
-    kind: node.sourceKind ?? branch?.parent.sourceKind ?? 'ui_condition_source',
-  } as const
+  const source =
+    target &&
+    ({
+      id: node.id + ':source',
+      target,
+      kind: node.sourceKind ?? branch?.parent.sourceKind ?? 'ui_condition_source',
+    } as const)
   const ending = getEndingMeta(node.id, lang)
   const notes: NoteFact[] = []
   if (ending?.guideNote) notes.push({ id: node.id + ':guideNote', visibility: 'public', text: ending.guideNote })
-  if (ending?.spoilerNote) notes.push({ id: node.id + ':spoilerNote', visibility: 'spoilerProtected', text: ending.spoilerNote })
+  if (ending?.spoilerNote)
+    notes.push({ id: node.id + ':spoilerNote', visibility: 'spoilerProtected', text: ending.spoilerNote })
   const comment = node.comment
-  const asideNotes: NoteFact[] = (node.asideNotes ?? []).map((text, i) =>
-    ({ id: node.id + ':aside:' + i, text, visibility: 'public' }))
+  const asideNotes: NoteFact[] = (node.asideNotes ?? []).map((text, i) => ({
+    id: node.id + ':aside:' + i,
+    text,
+    visibility: 'public',
+  }))
   const owned = comment && { id: node.id + ':comment', comment }
   const readingNotes = [...asideNotes, ...notes]
-  if (owned?.comment.summary) readingNotes.push({ id: owned.id + ':summary', text: owned.comment.summary, visibility: 'public' })
+  if (owned?.comment.summary)
+    readingNotes.push({ id: owned.id + ':summary', text: owned.comment.summary, visibility: 'public' })
   const caution = comment?.caution ? { text: comment.caution, segments: comment.cautionSegments } : undefined
-  const supplement = model.semanticKind === 'condition' && comment
-    ? { ...node, comment: { ...comment, rules: undefined, selectSegments: [] } } : node
+  const supplement =
+    model.semanticKind === 'condition' && comment
+      ? { ...node, comment: { ...comment, rules: undefined, selectSegments: [] } }
+      : node
   return {
-    model, source, explanation, menus, refs, referenced, parentMenus,
-    reduced, continuations, returnLabels: detail?.returnLabels, returns, jumps, parentRetry,
-    paths, attributed, eventMarks, borrowed, supplement, asideNotes, notes, readingNotes, caution, scriptNote: detail?.scriptNote,
+    model,
+    source,
+    explanation,
+    menus,
+    refs,
+    referenced,
+    parentMenus,
+    reduced,
+    continuations,
+    returnLabels: detail?.returnLabels,
+    returns,
+    jumps,
+    parentRetry,
+    paths,
+    attributed,
+    eventMarks,
+    borrowed,
+    supplement,
+    asideNotes,
+    notes,
+    readingNotes,
+    caution,
+    scriptNote: detail?.scriptNote,
     events: comment && !comment.optionGroups.length ? [...attributed, comment] : attributed,
-    hint: owned?.comment.selectSegments.length ? { id: owned.id + ':hint', segments: owned.comment.selectSegments } : undefined,
+    hint: owned?.comment.selectSegments.length
+      ? { id: owned.id + ':hint', segments: owned.comment.selectSegments }
+      : undefined,
     rules: (node.formulaRules ?? comment?.rules)?.map((rule, i) => ({ ...rule, id: node.id + ':rule:' + i })),
   }
 }
@@ -123,28 +180,32 @@ export function presentChapter(section: Section, eventMarks: readonly string[]) 
   const attribution = buildOptionAttribution(section, eventMarks)
   const { nodes: positions } = computeLayout(section, { attribution })
   const { nodes, edges } = contractHiddenNodes(section)
-  const children = new Map(nodes.map(node => [node.id, [] as GraphNode[]]))
-  const remaining = new Map(nodes.map(node => [node.id, 0]))
-  const byId = new Map(nodes.map(node => [node.id, node]))
+  const children = new Map(nodes.map((node) => [node.id, [] as GraphNode[]]))
+  const remaining = new Map(nodes.map((node) => [node.id, 0]))
+  const byId = new Map(nodes.map((node) => [node.id, node]))
   for (const { from, to } of edges.filter(isDrawnEdge)) {
     children.get(from)!.push(byId.get(to)!)
     remaining.set(to, remaining.get(to)! + 1)
   }
   const reading: GraphNode[] = []
   function compare(a: GraphNode, b: GraphNode) {
-    const x = positions[a.id], y = positions[b.id]
+    const x = positions[a.id],
+      y = positions[b.id]
     return x.y - y.y || x.x - y.x
   }
   function visit(node: GraphNode) {
-    const ready = children.get(node.id)!.filter(child => {
-      const count = remaining.get(child.id)! - 1
-      remaining.set(child.id, count)
-      return count === 0
-    }).sort(compare)
+    const ready = children
+      .get(node.id)!
+      .filter((child) => {
+        const count = remaining.get(child.id)! - 1
+        remaining.set(child.id, count)
+        return count === 0
+      })
+      .sort(compare)
     reading.push(...ready)
     ready.forEach(visit)
   }
-  for (const root of nodes.filter(node => !remaining.get(node.id)).sort(compare)) {
+  for (const root of nodes.filter((node) => !remaining.get(node.id)).sort(compare)) {
     reading.push(root)
     visit(root)
   }
