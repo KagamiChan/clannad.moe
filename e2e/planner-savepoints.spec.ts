@@ -1249,3 +1249,16 @@ for (const [locale, partner, label] of [
     await expect(panel.locator('[data-plan-node=nagisa_1640]')).toContainText(label)
   })
 }
+
+test('Companion resolves the last shot after a direct load at another node', async ({ page, guide, companion }) => {
+  await page.addInitScript(() => {
+    const current = { nagisa_0110: 'nagisa_0130', nagisa_0520: 'nagisa_0520', nagisa_1130: 'nagisa_1150' }
+    localStorage.setItem('clannad:plannerTarget', JSON.stringify('nagisa_1710'))
+    localStorage.setItem('clannad:plannerHistory', JSON.stringify({ start: 'nagisa_1630', current }))
+  })
+  await guide.gotoChapter('en', 'nagisa', 'nagisa_1710')
+  await companion.open('plan')
+  const shot = companion.panel.locator('[data-plan-node=nagisa_1640]')
+  await expect(shot).toContainText('Give Tomoyo the last shot')
+  await expect(shot).not.toContainText('Kyou')
+})

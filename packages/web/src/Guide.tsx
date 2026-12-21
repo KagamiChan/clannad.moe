@@ -141,7 +141,7 @@ export function Guide({
 
   const menuResource = useAsyncResource(
     loadMenuTable,
-    (nodeDrawerOpen || companionOpen) && !steamMenus ? lang : undefined,
+    companionOpen || (nodeDrawerOpen && !steamMenus) ? lang : undefined,
   )
   const saveHints = useAtomValue(saveHintsAtom)
   const needsPlanner = Boolean(target) || companionOpen || saveHints
@@ -596,7 +596,7 @@ export function Guide({
             plan={plan}
             onJumpStep={jumpToStep}
             nodeIndex={nodeIndex}
-            steamMenus={steamMenus ?? menuResource.value}
+            steamMenus={menuResource.value ?? steamMenus ?? undefined}
           />
         </SideSheet>
       )}
