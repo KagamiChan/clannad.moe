@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { estimateMarkdownTokens, prefersMarkdown, serializeJsonLd } from '../web/src/agent-http.ts'
+import { estimateMarkdownTokens, isBlockedAgent, prefersMarkdown, serializeJsonLd } from '../web/src/agent-http.ts'
 
 test('only an explicit positive Markdown preference wins, including ties', () => {
   for (const accept of [
@@ -47,4 +47,21 @@ test('JSON-LD round trips without exposing HTML script delimiters', () => {
   const json = serializeJsonLd(data)
   assert.ok(!json.includes('<'))
   assert.deepEqual(JSON.parse(json), data)
+})
+
+test('blocked agent matcher targets Anthropic and Claude user agents only', () => {
+  for (const ua of [
+    'Mozilla/5.0 AppleWebKit/537.36 (KHTML, like Gecko; compatible; ClaudeBot/1.0; +claudebot@anthropic.com)',
+    'Claude-Web/1.0',
+    'Mozilla/5.0 (compatible; Claude-User/1.0; +Claude-User@anthropic.com)',
+    'Claude-SearchBot/1.0',
+    'anthropic-ai',
+    'Claude-Code/1.0',
+    'claudecode/2.0',
+  ]) assert.equal(isBlockedAgent(ua), true, ua)
+  for (const ua of [
+    null, '', 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)',
+    'Googlebot/2.1 (+http://www.google.com/bot.html)',
+    'GPTBot/1.0', 'curl/8.7.1', 'ClaudetteBrowser/1.0',
+  ]) assert.equal(isBlockedAgent(ua), false, String(ua))
 })

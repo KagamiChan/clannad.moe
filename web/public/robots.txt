@@ -1,4 +1,25 @@
+User-agent: ClaudeBot
+Content-Signal: search=no, ai-input=no, ai-train=no
+Disallow: /
+
+User-agent: Claude-Web
+Content-Signal: search=no, ai-input=no, ai-train=no
+Disallow: /
+
+User-agent: Claude-User
+Content-Signal: search=no, ai-input=no, ai-train=no
+Disallow: /
+
+User-agent: Claude-SearchBot
+Content-Signal: search=no, ai-input=no, ai-train=no
+Disallow: /
+
+User-agent: anthropic-ai
+Content-Signal: search=no, ai-input=no, ai-train=no
+Disallow: /
+
 User-agent: *
 Content-Signal: search=yes, ai-input=yes, ai-train=yes
 Allow: /
+
 Sitemap: https://clannad.moe/sitemap.xml

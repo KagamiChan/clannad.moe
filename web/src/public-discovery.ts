@@ -2,7 +2,7 @@ import { catalogFor } from './catalog.ts'
 import { LANGS, LANGUAGE_LABELS, loadCore, loadUi } from './i18n'
 import { manifest } from './manifest'
 import { canonicalUrl, chapterIds, chapterPath, editorialPages, languageAlternates, markdownPath } from './public-pages'
-import { markdownLink } from './chapter-markdown'
+import { llmPolicyNotice, markdownLink } from './chapter-markdown'
 
 export function renderSitemap() {
   const escapeXml = (text: string) => text.replaceAll('&', '&amp;').replaceAll('<', '&lt;')
@@ -40,9 +40,11 @@ export async function renderLlms() {
   return [
     '# CLANNAD',
     '',
-    '> Public, localized chapters of the 2008 KamiKey/KeyFC guide, with Lean 4 verification for Steam build 6751983.',
+    '> Localized walkthroughs based on the 2008 KamiKey/KeyFC guide, with Lean 4 verification for Steam build 6751983.',
     '',
     '> Spoiler warning: Linked chapter Markdown exports contain unmasked spoilers.',
+    '',
+    '> ' + llmPolicyNotice,
     '',
     'The Introduction and other editorial pages are HTML-only.',
     '',

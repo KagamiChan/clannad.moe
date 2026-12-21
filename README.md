@@ -82,3 +82,15 @@ Rerun the `explore` command with the same `--db` path to resume; on Linux, set `
 - [Provenance data notes](data/provenance/README.md)
 - [Historical 2008 manuscript proofreading report](docs/archive/proofreading-report.md)
 - [Original 2008 guidebook](guidebook/index.html)
+
+## License
+
+- **Source code** (`web/`, `scripts/`, `e2e/`, `tools/`, `formal/`): [MIT License](LICENSE).
+- Project-authored walkthrough data, localized guides, editorial pages, and documentation are licensed under [CC BY-NC-SA 4.0](LICENSE-CONTENT.md).
+- The content license excludes game excerpts and trademarks belonging to Visual Art's / Key and the historical files, logos, and original 2008 credits and copyright notice of the Researching Center of KamiKey / KeyFC.
+
+## Site access and workspace tools
+
+This policy is separate from the MIT and CC BY-NC-SA 4.0 licenses. clannad.moe blocks automated crawling and retrieval by Anthropic, PBC, Claude models, and Claude Code. The Worker filters requests by User-Agent and keeps `/robots.txt` public. The site also publishes the policy in `/llms.txt` and chapter Markdown exports.
+
+The repository blocks workspace tool use by the same agents. See [CLAUDE.md](CLAUDE.md) and [the workspace settings](.claude/settings.json).

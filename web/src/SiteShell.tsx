@@ -100,6 +100,11 @@ export function SiteFooter({ lang, variant = 'default', className }: {
         <span aria-hidden="true">·</span>
         <a href="/llms.txt">llms.txt</a>
         <span aria-hidden="true">·</span>
+        <span className="inline-flex gap-0.5 whitespace-nowrap">
+          <a rel="license" href="https://creativecommons.org/licenses/by-nc-sa/4.0/">CC BY-NC-SA 4.0</a>
+          <a href="https://github.com/KagamiChan/clannad.moe/blob/master/LICENSE-CONTENT.md">{m.ui_site_license_scope({}, locale)}</a>
+        </span>
+        <span aria-hidden="true">·</span>
         {commitUrl ? <a href={commitUrl}>{hash}</a> : hash}
         {displayTime && (
           <>
