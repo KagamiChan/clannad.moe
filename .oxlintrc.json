@@ -1,0 +1,32 @@
+{
+  "plugins": ["typescript"],
+  "categories": { "correctness": "error" },
+  "rules": {
+    "no-empty": "error",
+    "typescript/no-explicit-any": "error"
+  },
+  "ignorePatterns": [
+    "**/dist/**", "**/storybook-static/**", "**/.wrangler/**", "test-results/**",
+    "playwright-report/**", "guidebook/**", "packages/web/src/paraglide/**",
+    "packages/web/src/generated/**", "packages/web/src/routeTree.gen.ts"
+  ],
+  "overrides": [
+    {
+      "files": ["packages/web/src/**/*.{ts,tsx}", "packages/web/.storybook/**/*.{ts,tsx}"],
+      "excludeFiles": ["packages/web/src/sw.ts"],
+      "plugins": ["typescript", "react"],
+      "rules": {
+        "react-hooks/rules-of-hooks": "error",
+        "react-hooks/exhaustive-deps": "warn"
+      }
+    },
+    {
+      "files": ["packages/web/src/**/*.{ts,tsx}", "packages/core/src/**/*.{ts,tsx}"],
+      "rules": {
+        "no-restricted-imports": ["error", {
+          "patterns": [{ "group": ["**/scripts/**"], "allowTypeImports": true }]
+        }]
+      }
+    }
+  ]
+}

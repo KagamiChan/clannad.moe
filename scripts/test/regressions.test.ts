@@ -1,9 +1,10 @@
-import ts from 'typescript'
+import { parseSync, Visitor, type Node } from 'oxc-parser'
+import { createRequire } from 'node:module'
 import { pathToFileURL } from 'node:url'
 import { createPlannerCache, generateGuide, watchGuide } from '../web/generate-guide.ts'
 import { createPathPlanner } from '@clannad/core/path-planner'
 import { activeSavePoints } from '../../packages/web/src/save-points.ts'
-import { join, matchesGlob, posix, relative, resolve } from 'node:path'
+import { join, matchesGlob, posix, resolve } from 'node:path'
 import { tmpdir } from 'node:os'
 import { validateUi, matchesMenuTitle, checkCommentTemplates } from '../web/validate-ui.ts'
 import { registerCatalog } from '../../packages/web/src/catalog.ts'
@@ -205,25 +206,44 @@ function sourceFiles(root: string) {
 }
 
 function imports(file: string, source = fs.readFileSync(file, 'utf8')) {
-  const tree = ts.createSourceFile(file, source, ts.ScriptTarget.Latest)
+  const { program, errors } = parseSync(file, source)
+  assert.equal(errors.length, 0, file + ': ' + errors[0]?.message)
   const paths: string[] = []
-  function visit(node: ts.Node) {
-    const specifier = ts.isImportDeclaration(node) || ts.isExportDeclaration(node) ? node.moduleSpecifier :
-      ts.isImportTypeNode(node) && ts.isLiteralTypeNode(node.argument) ? node.argument.literal :
-      ts.isExternalModuleReference(node) ? node.expression :
-      ts.isCallExpression(node) && (node.expression.kind === ts.SyntaxKind.ImportKeyword ||
-        ['require', 'import.meta.glob'].includes(node.expression.getText(tree))) ? node.arguments[0] : undefined
-    if (specifier && ts.isStringLiteralLike(specifier)) paths.push(specifier.text)
-    if (specifier && ts.isTemplateExpression(specifier)) paths.push(specifier.head.text)
-    if (file.startsWith('packages/') && !file.includes('/stories/') &&
-      (ts.isStringLiteralLike(node) || ts.isIdentifier(node))) {
-      assert.ok(!guide.nodeIndex.has(node.text), 'Hardcoded guide node in ' + file + ': ' + node.text)
-    }
-    ts.forEachChild(node, visit)
+  function add(node: Node | null | undefined) {
+    if (node?.type === 'Literal' && typeof node.value === 'string') paths.push(node.value)
+    if (node?.type === 'TemplateLiteral') paths.push(node.quasis[0].value.cooked ?? node.quasis[0].value.raw)
   }
-  visit(tree)
+  function checkId(id: string) {
+    if (file.startsWith('packages/') && !file.includes('/stories/'))
+      assert.ok(!guide.nodeIndex.has(id), 'Hardcoded guide node in ' + file + ': ' + id)
+  }
+  new Visitor({
+    ImportDeclaration: node => add(node.source),
+    ExportNamedDeclaration: node => add(node.source),
+    ExportAllDeclaration: node => add(node.source),
+    TSImportType: node => add(node.source),
+    TSExternalModuleReference: node => add(node.expression),
+    ImportExpression: node => add(node.source),
+    CallExpression(node) {
+      if (['require', 'import.meta.glob'].includes(source.slice(node.callee.start, node.callee.end))) add(node.arguments[0])
+    },
+    Identifier: node => checkId(node.name),
+    JSXIdentifier: node => checkId(node.name),
+    Literal(node) {
+      if (typeof node.value === 'string') checkId(node.value)
+    },
+    TemplateLiteral(node) {
+      if (!node.expressions.length) checkId(node.quasis[0].value.cooked ?? node.quasis[0].value.raw)
+    },
+  }).visit(program)
   return paths
 }
+
+test('client history exports only historyMasks', () => {
+  const file = 'packages/core/src/history-sets.ts'
+  const { staticExports } = parseSync(file, fs.readFileSync(file, 'utf8')).module
+  assert.deepEqual(staticExports.flatMap(item => item.entries.map(entry => entry.exportName.name)), ['historyMasks'])
+})
 
 test('web, core and scripts only import guide data at input boundaries', () => {
   const boundaries = new Set([
@@ -249,11 +269,18 @@ test('web, core and scripts only import guide data at input boundaries', () => {
   assert.throws(() => check('scripts/web/build.ts', "import('../../data/menus.json')"), /Raw guide import/)
   assert.throws(() => check('scripts/web/build.ts', "export * from '../../packages/web/src/manifest'"), /Browser boundary/)
   assert.throws(() => check('packages/core/src/option-events.ts', "import manifest from '../../../data/manifest.json'"), /Raw guide import/)
+  for (const source of [
+    "type T = import('../../data/menus.json').T",
+    "import data = require('../../data/menus.json')",
+    "require('../../data/menus.json')",
+    "import.meta.glob('../../data/*.json')",
+    'import(`../../data/${name}.json`)',
+  ]) assert.throws(() => check('scripts/web/build.ts', source), /Raw guide import/)
+  assert.throws(() => check('packages/core/src/example.ts', 'const apr15_0020 = 1'), /Hardcoded guide node/)
   assert.throws(() => check('packages/core/src/example.ts', "const id = 'apr15_0020'"), /Hardcoded guide node/)
 })
 
 test('Lean scripts and core stay independent of web and covered by Lean verification', () => {
-  const options = { moduleResolution: ts.ModuleResolutionKind.Bundler, resolveJsonModule: true }
   function dependencies(file: string) {
     const local: string[] = []
     for (const path of imports(file)) {
@@ -262,10 +289,16 @@ test('Lean scripts and core stay independent of web and covered by Lean verifica
           'External core dependency: ' + path)
       }
       if (path.startsWith('node:')) continue
-      const resolved = ts.resolveModuleName(path, resolve(file), options, ts.sys).resolvedModule
-      assert.ok(resolved, 'Unresolved import in ' + file + ': ' + path)
-      const target = localeKey(relative('.', resolved.resolvedFileName))
-      if (target.startsWith('node_modules/')) continue
+      if (!path.startsWith('.') && !path.startsWith('@clannad/core/')) {
+        const installed = createRequire(resolve(file)).resolve(path)
+        assert.match(localeKey(installed), /\/node_modules\//)
+        continue
+      }
+      const base = path.startsWith('.') ? posix.join(posix.dirname(file), path) :
+        path.replace('@clannad/core/', 'packages/core/src/')
+      const target = ['', '.ts', '.tsx', '.json', '/index.ts', '/index.tsx']
+        .map(suffix => base + suffix).find(name => fs.statSync(name, { throwIfNoEntry: false })?.isFile())
+      assert.ok(target, 'Unresolved import in ' + file + ': ' + path)
       if (file.startsWith('packages/core/')) {
         assert.match(target, /^(packages\/core\/src\/|data\/.*\.json$)/)
       }
@@ -314,7 +347,7 @@ test('Lean scripts and core stay independent of web and covered by Lean verifica
   for (const file of [
     'packages/web/src/layout.ts', 'packages/web/src/SiteShell.tsx', 'packages/web/src/worker.ts',
     'packages/web/src/agent-http.ts', 'packages/web/vite.config.ts', 'scripts/test/regressions.test.ts',
-    'scripts/web/generate-guide.ts', 'scripts/web/check-geometry.ts', 'eslint.config.mjs', 'package.json', 'pnpm-lock.yaml', 'pnpm-workspace.yaml',
+    'scripts/web/generate-guide.ts', 'scripts/web/check-geometry.ts', '.oxlintrc.json', '.oxfmtrc.json', 'package.json', 'pnpm-lock.yaml', 'pnpm-workspace.yaml',
     'data/provenance/example.json', 'data/steam/README.md',
   ]) assert.ok(!covered(file, paths), 'Unrelated Lean input: ' + file)
 })

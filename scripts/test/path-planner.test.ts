@@ -2467,10 +2467,10 @@ test('negated flag guards preserve both VM destinations', () => {
 // intentionally unsound caching policies are shipped to the browser.
 const sourceURL = new URL(import.meta.resolve('@clannad/core/path-planner'))
 const solverSource = readFileSync(sourceURL, 'utf8')
-async function variant(...edits: [string, string][]): Promise<typeof createPathPlanner> {
+async function variant(...edits: [string | RegExp, string][]): Promise<typeof createPathPlanner> {
   let source = solverSource
   for (const [from, to] of edits) {
-    assert.equal(source.split(from).length, 2, from)
+    assert.equal(source.split(from).length, 2, String(from))
     source = source.replace(from, to)
   }
   const js = stripTypeScriptTypes(source).replace(/from '(\.\/[^']+)'/g,
@@ -2632,7 +2632,7 @@ test('cached plans and recovery agree with uncached replay across the corpus and
       }
       const result = explore(id, previous, frame)`],
     ['const base = (reverse', 'const base = !replaying && (reverse'],
-    ['frame.reads |= mask\n            return', 'frame.reads |= mask; return uncachedVisit(id, previous)'],
+    [/frame\.reads \|= mask\s+return/, 'frame.reads |= mask; return uncachedVisit(id, previous)'],
     ['return prepend(cached, state, missing)', 'return uncachedVisit(id, previous)'],
     ['const workspace: Workspace = new Map()', 'const workspace = undefined'],
     ['school ? undefined : remember', 'undefined'],

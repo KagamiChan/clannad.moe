@@ -75,6 +75,7 @@ export default defineConfig({
     // Start always runs the router splitter. Keep loaders independent of the UI.
     tanstackStart({
       router: {
+        routeTreeFileHeader: ['// @ts-nocheck', '// noinspection JSUnusedGlobalSymbols'],
         codeSplittingOptions: {
           defaultBehavior: [['loader'], ['component', 'errorComponent'], ['pendingComponent', 'notFoundComponent']],
         },

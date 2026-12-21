@@ -52,8 +52,6 @@
     "storybook": "11.0.2",
     "subset-font": "^2.10.0",
     "tailwindcss": "^4.3.5",
-    "typescript": "npm:@typescript/typescript6@6.0.2",
-    "typescript-native": "npm:typescript@7.0.2",
     "vite": "8.4.1",
     "wrangler": "4.171.0"
   }

@@ -2,7 +2,7 @@ import type { NeutralComment } from '@clannad/core/types'
 import type { Check } from '../planner/validate-fields.ts'
 import { readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import ts from 'typescript'
+import { parseSync, Visitor } from 'oxc-parser'
 
 export function validateUi(root: string, messages: Record<string, unknown>) {
   const errors: string[] = []
@@ -14,25 +14,31 @@ export function validateUi(root: string, messages: Record<string, unknown>) {
     for (const [, id] of source.matchAll(/\bm\.([a-z0-9_]+)\s*\(/g)) {
       if (!messages[id]) errors.push(`missing UI message ${id} referenced by ${file}`)
     }
-    const tree = ts.createSourceFile(file, source, ts.ScriptTarget.Latest, true)
-    function visit(node: ts.Node) {
-      if (ts.isObjectLiteralExpression(node)) {
+    const { program, errors: diagnostics } = parseSync(file, source)
+    if (diagnostics.length) throw Error(file + ': ' + diagnostics[0].message)
+    let labels: number | undefined
+    new Visitor({
+      VariableDeclarator({ id, init }) {
+        if (file === 'src/i18n.ts' && id.type === 'Identifier' && id.name === 'LANGUAGE_LABELS') labels = init?.start
+      },
+      ObjectExpression(node) {
+        if (node.start === labels) return
         const keys = new Set(node.properties.flatMap(property => {
-          if (!ts.isPropertyAssignment(property)) return []
-          const key = ts.isComputedPropertyName(property.name) ? property.name.expression : property.name
-          return ts.isIdentifier(key) || ts.isStringLiteralLike(key) ? [key.text] : []
+          if (property.type !== 'Property') return []
+          const { key } = property
+          if (key.type === 'Identifier') return [key.name]
+          if (key.type === 'TemplateLiteral' && !key.expressions.length) return [key.quasis[0].value.cooked]
+          return key.type === 'Literal' && typeof key.value === 'string' ? [key.value] : []
         }))
-        const autonyms = file === 'src/i18n.ts' && ts.isVariableDeclaration(node.parent) &&
-          node.parent.name.getText(tree) === 'LANGUAGE_LABELS'
-        if (!autonyms && (keys.has('zh-CN') || keys.has('zh')) && keys.has('en') && keys.has('ja') &&
-          !node.properties.every(p => ts.isPropertyAssignment(p) &&
-            (ts.isArrowFunction(p.initializer) || ts.isCallExpression(p.initializer)) && p.initializer.getText(tree).includes('import('))) {
-          errors.push(`inline locale copy at ${file}:${tree.getLineAndCharacterOfPosition(node.getStart(tree)).line + 1}`)
+        if ((keys.has('zh-CN') || keys.has('zh')) && keys.has('en') && keys.has('ja') &&
+          !node.properties.every(p => p.type === 'Property' &&
+            ['ArrowFunctionExpression', 'CallExpression', 'ImportExpression'].includes(p.value.type) &&
+            source.slice(p.value.start, p.value.end).includes('import('))) {
+          const line = source.slice(0, node.start).split(/\r\n|[\n\r\u2028\u2029]/).length
+          errors.push(`inline locale copy at ${file}:${line}`)
         }
-      }
-      ts.forEachChild(node, visit)
-    }
-    visit(tree)
+      },
+    }).visit(program)
   }
   return errors
 }

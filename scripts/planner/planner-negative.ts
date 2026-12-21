@@ -12,8 +12,8 @@ const cases: Record<string, [string, string, string]> = {
   repeat: ['generate-planner.ts', 'else gates.push(clear(award.flag, false))',
     "else if (node.id !== 'tomoyo_0930') gates.push(clear(award.flag, false))"],
   // Use a flag still clear on the witnessed repeat, so the update really increments.
-  'repeat-orb': ['generate-planner.ts', 'const graph = { sections, roots,',
-    "byId.get('tomoyo_0931')!.award = { flag: replayClear, orbs: 1 }; const graph = { sections, roots,"],
+  'repeat-orb': ['generate-planner.ts', 'const graph = {',
+    "byId.get('tomoyo_0931')!.award = { flag: replayClear, orbs: 1 }; const graph = {"],
   scope: ['generate-planner.ts', 'choices.set(choice.nodeId, [first.parentId, option])',
     `const { menu: physical } = live.find(({ menu: m }) => m.scriptMenuId === menu.scriptMenuId)!
       choices.set(choice.nodeId, [physical.parentId, physical.choiceNodes[choice.index] ?? option])`],
