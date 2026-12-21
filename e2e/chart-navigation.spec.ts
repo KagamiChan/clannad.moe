@@ -897,3 +897,77 @@ test('Escape preserves manual scrolling with the drawer open', async ({ page, gu
   await expect(guide.drawer).not.toBeAttached()
   expect(await top()).toBe(500)
 })
+
+test.describe('docked tablet drawer', () => {
+  test.use({ viewport: { width: 820, height: 1180 } })
+
+  test('switching cards preserves scale and Escape restores the original pointer target', async ({ page, guide }) => {
+    await guide.gotoChapter('en', 'public/apr-24')
+    await page.evaluate(() => document.fonts.ready)
+    const neighbor = guide.chartCard('apr24_0020').locator('.node-main')
+    const before = (await neighbor.boundingBox())!
+    const zoom = page.locator('.zoom-reset')
+    const initial = await zoom.innerText()
+    const left = () => page.locator('.viewport').evaluate((el) => el.scrollLeft)
+    const originalLeft = await left()
+    for (const id of ['apr24_0030', 'apr24_0040']) {
+      await guide.openNode(id)
+      await expect(guide.chartCard(id)).toHaveClass(/focused/)
+      await expect(zoom).toHaveText(initial)
+      expect((await neighbor.boundingBox())!.width).toBeCloseTo(before.width, 3)
+    }
+    expect(await left()).not.toBe(originalLeft)
+    await page.keyboard.press('Escape')
+    await expect(guide.drawer).not.toBeAttached()
+    expect(await neighbor.boundingBox()).toEqual(before)
+    await page.mouse.click(before.x + before.width / 2, before.y + before.height / 2)
+    await expect(guide.chartCard('apr24_0020')).toHaveClass(/focused/)
+  })
+
+  test('closing a deep link keeps the same card grid', async ({ page, guide }) => {
+    const id = 'misae_0060'
+    await guide.gotoChapter('en', 'misae', id)
+    await expect(guide.drawer).toBeFocused()
+    await page.evaluate(() => document.fonts.ready)
+    const card = guide.chartCard(id)
+    await expect(card).toBeInViewport({ ratio: 1 })
+    const grid = () =>
+      card.evaluate((el: HTMLElement) => [el.offsetLeft, el.offsetTop, el.offsetWidth, el.offsetHeight])
+    const before = await grid()
+    await page.keyboard.press('Escape')
+    await expect(guide.drawer).not.toBeAttached()
+    expect(await grid()).toEqual(before)
+    await expect(card).toBeInViewport({ ratio: 1 })
+  })
+})
+
+test('Back discards the reading opener before the same card is selected again', async ({ page, guide }) => {
+  await guide.gotoChapter('en', 'public/apr-25')
+  await guide.openChapterReading()
+  await guide.reading.locator('a[data-chart][href="#apr25_0012"]').click()
+  await expect(guide.drawer).toBeFocused()
+  await page.goBack()
+  await expect(guide.drawer).not.toBeAttached()
+  await guide.openNode('apr25_0012')
+  await page.keyboard.press('Escape')
+  await expect(guide.drawer).not.toBeAttached()
+  await expect(guide.chartCard('apr25_0012').locator('.node-main')).toBeFocused()
+  await expect(guide.reading).toHaveJSProperty('open', false)
+})
+
+test('Escape retains the Locate position after a chart selection', async ({ page, guide }) => {
+  await guide.gotoChapter('en', 'nagisa')
+  const id = 'nagisa_0690'
+  const card = guide.chartCard(id)
+  await card.evaluate((el) => el.scrollIntoView({ block: 'start' }))
+  const top = () => page.locator('.viewport').evaluate((el) => el.scrollTop)
+  const before = await top()
+  await guide.openNode(id)
+  await guide.drawer.getByRole('button', { name: 'Scroll into view' }).click()
+  await assertCentered(page, id, true)
+  const located = await top()
+  expect(located).not.toBe(before)
+  await page.keyboard.press('Escape')
+  await expect(guide.drawer).not.toBeAttached()
+  expect(await top()).toBe(located)
+})

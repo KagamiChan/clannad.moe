@@ -354,9 +354,13 @@ export function Guide({
 
   const readingOpener = useRef<string | null>(null)
   useLayoutEffect(() => {
-    if (panel !== 'reading' || !readingOpener.current) return
-    const link = document.getElementById(readingOpener.current)?.querySelector<HTMLAnchorElement>('a[data-chart]')
-    readingOpener.current = null
+    if (readingOpener.current !== focus) readingOpener.current = null
+  }, [focus, sectionId])
+  const pendingReadingFocus = useRef<string | null>(null)
+  useLayoutEffect(() => {
+    if (panel !== 'reading' || !pendingReadingFocus.current) return
+    const link = document.getElementById(pendingReadingFocus.current)?.querySelector<HTMLAnchorElement>('a[data-chart]')
+    pendingReadingFocus.current = null
     link?.focus()
   }, [panel])
 
@@ -371,7 +375,7 @@ export function Guide({
       readingOpener.current = null
       void navigate({ ...sectionLink(sectionId, lang), search: {}, resetScroll: false }).then(() => {
         if (returnToReading) {
-          readingOpener.current = focus
+          pendingReadingFocus.current = focus
           switchPanel('reading')
         }
       })

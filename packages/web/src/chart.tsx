@@ -224,14 +224,15 @@ export function Chart({
   const keyboardHintId = useId()
   const [fitMode, setFitMode] = useState<'full' | 'width'>('full')
   const [fitZoom, setFitZoom] = useState<number | null>(null)
+  const docked = useMediaQuery('(min-width: 761px)')
   const [autoFit, setAutoFit] = useState(!focus)
   useLayoutEffect(() => setFitZoom(null), [data.sectionId])
   useLayoutEffect(() => {
-    if (focus) {
+    if (focus && !docked) {
       setAutoFit(false)
       setFitZoom(null)
     }
-  }, [focus, focusSeq])
+  }, [focus, focusSeq, docked])
 
   const [hovered, setHovered] = useState('')
   const [view, setView] = useState({ x: 0, y: 0, width: 0, height: 0 })
@@ -345,7 +346,7 @@ export function Chart({
   }, [data])
   function selectCard(node: GraphNode) {
     const el = pane.current
-    if (el && !focus && wide) beforeSelection.current = { x: el.scrollLeft, y: el.scrollTop }
+    if (el && !focus && docked) beforeSelection.current = { x: el.scrollLeft, y: el.scrollTop }
     onSelect(node)
   }
   const mounted = useRef(false)
@@ -361,25 +362,24 @@ export function Chart({
 
   // History state can change before the closing drawer releases its node.
   // Read the mode and breakpoint with each focus request, without treating it as another jump.
-  const focusContext = useEffectEvent(() => ({ mode, wide }))
+  const focusContext = useEffectEvent(() => ({ mode, docked }))
 
   // A closing sheet restores focus before the chart reflows to its new width.
   useLayoutEffect(() => {
-    const { mode, wide } = focusContext()
+    const { mode, docked } = focusContext()
     const locate = locateSeq !== lastLocate.current
     lastLocate.current = locateSeq
     const initial = !mounted.current
     mounted.current = true
-    if (!focus && beforeSelection.current) {
+    if (!focus && docked && beforeSelection.current) {
       const { x, y } = beforeSelection.current
       beforeSelection.current = null
       pendingFocus.current = null
       pane.current?.scrollTo({ left: x, top: y, behavior: 'instant' })
       return
     }
-    if (focus && mode !== 'select') beforeSelection.current = null
-    // Only compact layouts need to reframe a restored card after a width change.
-    const restored = wide
+    if (focus && (mode !== 'select' || locate)) beforeSelection.current = null
+    const restored = docked
       ? undefined
       : pane.current?.querySelector<HTMLElement>('[data-node]:focus-within')?.dataset.node
     const id = focus || (initial ? firstNode : restored)
@@ -435,7 +435,7 @@ export function Chart({
       const width = el.clientWidth
       const height = visibleHeight(el)
       if (!width || !height) return
-      const opening = mobile && autoFit && !anchor && zoom === 1 ? layout.opening : undefined
+      const opening = !focus && mobile && autoFit && !anchor && zoom === 1 ? layout.opening : undefined
       const x = opening ? opening.x : anchor ? anchor.x : node!.x + node!.width / 2
       const y = anchor ? anchor.y : node!.y + node!.height / 2
       if (request?.locate) {
@@ -502,8 +502,12 @@ export function Chart({
     if (!element || !layout) return
     const update = () => {
       if (!pendingFocus.current && !drag.current) releaseCameraGutters(element)
-      setPaneWidth(element.clientWidth)
-      setPaneHeight(element.clientHeight)
+      // Compact layouts have no sidebar. A docked sheet takes a column
+      // and can wrap the chapter header, so size the grid independently
+      // of both changes, including when loading a deep link.
+      const tablet = docked && !wide
+      setPaneWidth(tablet ? document.documentElement.clientWidth : element.clientWidth)
+      setPaneHeight(tablet ? document.documentElement.clientHeight : element.clientHeight)
       const origin = canvasOrigin(element)
       const left = (element.scrollLeft - origin.x) / effectiveZoom
       const top = (element.scrollTop - origin.y) / effectiveZoom
@@ -537,7 +541,7 @@ export function Chart({
       element.removeEventListener('scroll', onScroll)
       observer.disconnect()
     }
-  }, [layout, effectiveZoom, embedded, focus, bottomSheet, visibleHeight])
+  }, [layout, effectiveZoom, embedded, focus, bottomSheet, visibleHeight, docked, wide])
 
   function fitChart() {
     const element = pane.current
@@ -631,9 +635,9 @@ export function Chart({
           })
         }}
         onPointerDown={(e) => {
+          if ((e.target as Element).closest('.node, button')) return
           cancelFocus()
-          if (embedded || e.pointerType !== 'mouse' || e.button !== 0 || (e.target as Element).closest('.node, button'))
-            return
+          if (embedded || e.pointerType !== 'mouse' || e.button !== 0) return
           const element = e.currentTarget
           drag.current = {
             x: e.clientX,
