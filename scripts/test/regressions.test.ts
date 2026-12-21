@@ -18,7 +18,7 @@ import { cardKinds, showChoiceDestination, visualKind } from '../../packages/web
 import { formulaBranches, formatConditionFormula } from '@clannad/core/condition-formula'
 import { auditGeometry, crossing } from '../web/geometry.ts'
 import { buildOptionAttribution, hasRemainingCommentBody } from '@clannad/core/option-events'
-import { buildClientFixture, presentationServer, renderSurface } from '../../packages/web/presentation-test.ts'
+import { presentationServer, renderSurface } from '../../packages/web/presentation-test.ts'
 import { displayKinds, presentChapter, nodeFacts, sourceKind } from '../../packages/web/src/presentation.ts'
 import { markdownLink, renderChapterMarkdown } from '../../packages/web/src/chapter-markdown.ts'
 import { getEndingMeta, maskedBadgeLabel, isSpoilerMaskedTitle, maskNodeTitle } from '../../packages/web/src/ending-meta.ts'
@@ -51,17 +51,6 @@ import {
   type Check,
   type RouteFields,
 } from '../planner/validate-fields.ts'
-
-test('minified client builds reject the history diagram by module identity and allow unrelated strings', async () => {
-  await buildClientFixture(`
-    import { historyMasks } from '@clannad/core/history-sets'
-    console.log(historyMasks, 'unset', 'historyDiagram')
-  `)
-  await assert.rejects(buildClientFixture(`
-    import { historyDiagram as diagram } from '../../../scripts/planner/history-diagram.ts'
-    console.log(diagram)
-  `), /Build-only module in client chunk .*scripts\/planner\/history-diagram\.ts/)
-})
 
 test('shared physical menu outcomes do not replace occurrence-specific navigation', () => {
   const shared: MenuTable = {

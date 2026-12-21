@@ -1,7 +1,12 @@
 import { readdirSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import ts from 'typescript'
-import { checkHistoryExports } from '../../packages/web/vite-client-plugin.ts'
+
+function checkHistoryExports(names: string[]) {
+  for (const name of names) {
+    if (name !== 'historyMasks') throw Error('Unexpected client history export: ' + name)
+  }
+}
 
 const web = new URL('../../packages/web/', import.meta.url)
 const assets = new URL('dist/client/assets/', web)

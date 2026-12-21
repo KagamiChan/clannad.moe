@@ -30,7 +30,7 @@ Overview of the active components in `clannad-visual-guidebook`. For coding conv
 
 ### Guide generation
 
-`node scripts/web/generate-guide.ts` loads the checked guide once and writes derived JSON under the ignored `packages/web/src/generated/` directory. Tests, type checking, production builds and Storybook builds run generation automatically. Vite imports the enriched menu table, localized section references, node indexes, search indexes, planner and skip paths as ordinary JSON. Neutral sections, localized menu strings, the manifest and manual need no enrichment and stay in `data/`.
+`node scripts/web/generate-guide.ts` loads the checked guide once and writes derived JSON under the ignored `packages/web/src/generated/` directory. Tests, production builds and Storybook builds run generation automatically. Run `pnpm build` before `pnpm typecheck` to generate the guide data, translations and route tree. Vite imports the enriched menu table, localized section references, node indexes, search indexes, planner and skip paths as ordinary JSON. Neutral sections, localized menu strings, the manifest and manual need no enrichment and stay in `data/`.
 
 The dev and Storybook commands start the generator with `--watch` in a Node worker and wait for its initial snapshot before starting the server. Every burst of changes under `data/` triggers a complete, serialized recomputation. Validation errors leave the previous snapshot available. Only byte changes and stale file removals reach Vite's native watcher. Run `node scripts/web/generate-guide.ts --watch` to watch independently.
 

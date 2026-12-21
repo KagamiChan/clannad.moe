@@ -1,7 +1,6 @@
 import { execSync } from 'node:child_process'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { paraglideVitePlugin } from '@inlang/paraglide-js'
 import { cloudflare } from '@cloudflare/vite-plugin'
 import mdx from '@mdx-js/rollup'
 import remarkGfm from 'remark-gfm'
@@ -9,7 +8,7 @@ import tailwindcss from '@tailwindcss/vite'
 import { tanstackStart } from '@tanstack/react-start/plugin/vite'
 import react from '@vitejs/plugin-react'
 import { defineConfig } from 'vite'
-import { clientBoundary } from './vite-client-plugin.ts'
+import { guideParaglide } from './vite-paraglide-plugin.ts'
 import { ibmPlexFontDisplaySwap } from './vite-font-plugin.ts'
 import { socialCards } from './vite-social-plugin.ts'
 import { guideOffline } from './vite-offline-plugin.ts'
@@ -65,19 +64,12 @@ export default defineConfig({
   },
   plugins: [
     ibmPlexFontDisplaySwap(),
-    clientBoundary(),
     guideOffline(),
     socialCards(),
     { ...mdx({ remarkPlugins: [remarkGfm, disableGfmAutolinks] }), enforce: 'pre' },
     // UI chrome is compiled from packages/web/messages/*.json into one catalog module
     // per locale. Route loaders import the catalog for the active URL prefix.
-    paraglideVitePlugin({
-      project: './project.inlang',
-      outdir: './src/paraglide',
-      outputStructure: 'locale-modules',
-      strategy: ['baseLocale'],
-      emitTsDeclarations: true,
-    }),
+    guideParaglide(__dirname),
     tailwindcss(),
     cloudflare({ viteEnvironment: { name: 'ssr' } }),
     // Start always runs the router splitter. Keep loaders independent of the UI.

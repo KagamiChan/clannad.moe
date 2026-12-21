@@ -27,7 +27,7 @@ When a condition has a `conditionRef` to a live choice menu and no
 `conditionFormula`, repeat the entire localized menu title. An optional date,
 time or arc prefix can distinguish repeated scenes. For example, “April 23:
 Drowsy in afternoon class” refers to the menu above. Add nothing after the
-title. `pnpm validate` checks the suffix in all three languages and ignores
+title. `node scripts/web/validate.ts` checks the suffix in all three languages and ignores
 case only in English.
 
 For every other condition, describe the actual check. Read the VM
@@ -38,7 +38,7 @@ choice, a route commitment and a prior clear. Keep detailed rules in Condition
 basis.
 
 Update the section text in each locale. Check dependent titles,
-search results and the rendered cards with `pnpm check` and `pnpm check:chart`.
+search results and the rendered cards with `pnpm check` and `pnpm test:e2e --project=chart`.
 
 ## Skip causes
 
@@ -68,6 +68,6 @@ the promise cannot reach this check.
 Only missing the earlier decision to stay with Kotomi explains the skipped
 menu on the Nagisa outcome.
 
-Run `pnpm validate` for reference and incoming path checks. Keep the
+Run `node scripts/web/validate.ts` for reference and incoming path checks. Keep the
 corpus counts and negative cases in `scripts/test/regressions.test.ts` current
 and inspect both skip semantics in the ConditionBranch gallery.
