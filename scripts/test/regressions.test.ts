@@ -258,25 +258,41 @@ function sourceFiles(root: string) {
 function imports(file: string, source = fs.readFileSync(file, 'utf8')) {
   const { program, errors } = parseSync(file, source)
   assert.equal(errors.length, 0, file + ': ' + errors[0]?.message)
-  const paths: string[] = []
-  function add(node: Node | null | undefined) {
-    if (node?.type === 'Literal' && typeof node.value === 'string') paths.push(node.value)
-    if (node?.type === 'TemplateLiteral') paths.push(node.quasis[0].value.cooked ?? node.quasis[0].value.raw)
+  const paths: { path: string; typeOnly: boolean }[] = []
+  function add(node: Node | null | undefined, typeOnly = false) {
+    if (node?.type === 'Literal' && typeof node.value === 'string') paths.push({ path: node.value, typeOnly })
+    if (node?.type === 'TemplateLiteral') {
+      const { cooked, raw } = node.quasis[0].value
+      paths.push({ path: cooked ?? raw, typeOnly })
+    }
   }
   function checkId(id: string) {
     if (file.startsWith('packages/') && !file.includes('/stories/'))
       assert.ok(!guide.nodeIndex.has(id), 'Hardcoded guide node in ' + file + ': ' + id)
   }
   new Visitor({
-    ImportDeclaration: (node) => add(node.source),
-    ExportNamedDeclaration: (node) => add(node.source),
-    ExportAllDeclaration: (node) => add(node.source),
-    TSImportType: (node) => add(node.source),
-    TSExternalModuleReference: (node) => add(node.expression),
+    ImportDeclaration({ source, importKind, specifiers }) {
+      add(
+        source,
+        importKind === 'type' ||
+          (specifiers.length > 0 && specifiers.every((s) => s.type === 'ImportSpecifier' && s.importKind === 'type')),
+      )
+    },
+    ExportNamedDeclaration({ source, exportKind, specifiers }) {
+      add(source, exportKind === 'type' || (specifiers.length > 0 && specifiers.every((s) => s.exportKind === 'type')))
+    },
+    ExportAllDeclaration: (node) => add(node.source, node.exportKind === 'type'),
+    TSImportType: (node) => add(node.source, true),
+    TSImportEqualsDeclaration({ moduleReference, importKind }) {
+      if (moduleReference.type === 'TSExternalModuleReference') add(moduleReference.expression, importKind === 'type')
+    },
     ImportExpression: (node) => add(node.source),
     CallExpression(node) {
-      if (['require', 'import.meta.glob'].includes(source.slice(node.callee.start, node.callee.end)))
-        add(node.arguments[0])
+      const callee = source.slice(node.callee.start, node.callee.end)
+      const argument = node.arguments[0]
+      if (callee === 'import.meta.glob' && argument?.type === 'ArrayExpression') {
+        for (const pattern of argument.elements) add(pattern)
+      } else if (callee === 'require' || callee === 'import.meta.glob') add(argument)
     },
     Identifier: (node) => checkId(node.name),
     JSXIdentifier: (node) => checkId(node.name),
@@ -313,11 +329,17 @@ test('web, core and scripts only import guide data at input boundaries', () => {
     [...boundaries, 'packages/web/src/manifest.ts'].filter((file) => file.startsWith('packages/')),
   )
   function check(file: string, source?: string) {
-    for (const path of imports(file, source)) {
-      if (!path.startsWith('.') && !path.startsWith('@clannad/core/')) continue
-      const target = path.startsWith('.')
-        ? posix.join(posix.dirname(file), path.split(/[?#]/)[0])
-        : path.replace('@clannad/core/', 'packages/core/src/')
+    for (const { path, typeOnly } of imports(file, source)) {
+      const specifier = path.split(/[?#]/)[0]
+      let target: string
+      if (specifier.startsWith('.')) target = posix.join(posix.dirname(file), specifier)
+      else if (specifier.startsWith('@clannad/core/'))
+        target = posix.normalize(specifier.replace('@clannad/core/', 'packages/core/src/'))
+      else if (file.startsWith('packages/web/') && specifier.startsWith('@/'))
+        target = posix.join('packages/web/src', specifier.slice(2))
+      else continue
+      if (file.startsWith('packages/') && !typeOnly)
+        assert.ok(!target.startsWith('scripts/'), 'Build script import in ' + file)
       if (target.startsWith('data/')) assert.ok(boundaries.has(file), 'Raw guide import in ' + file)
       if (file.startsWith('scripts/')) {
         assert.ok(!wrappers.has(target.replace(/\.[jt]s$/, '') + '.ts'), 'Browser boundary in ' + file)
@@ -329,8 +351,33 @@ test('web, core and scripts only import guide data at input boundaries', () => {
     ...sourceFiles('packages/core/src'),
     ...sourceFiles('scripts'),
   ]) {
-    if (!file.endsWith('.test.ts')) check(file)
+    if (!file.startsWith('scripts/') || !file.endsWith('.test.ts')) check(file)
   }
+  const catalog = 'packages/web/src/catalog.ts'
+  const dynamic = "import('../../../scripts/planner/history-diagram.ts')"
+  for (const file of ['packages/web/src/sw.ts', 'packages/core/src/history-sets.ts'])
+    assert.throws(() => check(file, dynamic), /Build script import/)
+  for (const source of [
+    'import(`../../../scripts/planner/${name}.ts`)',
+    "import('@/../../../scripts/planner/history-diagram.ts')",
+    "import { historyDiagram } from '../../../scripts/planner/history-diagram.ts'",
+    "import { type Catalog, schema } from '../../../scripts/planner/catalog-schema.ts'",
+    "import '../../../scripts/planner/history-diagram.ts'",
+    "export * from '../../../scripts/planner/history-diagram.ts'",
+    "export { historyDiagram } from '../../../scripts/planner/history-diagram.ts'",
+    "require('../../../scripts/planner/history-diagram.ts')",
+    "import.meta.glob('../../../scripts/planner/*.ts')",
+    "import.meta.glob(['./*.ts', '../../../scripts/planner/*.ts'])",
+  ])
+    assert.throws(() => check(catalog, source), /Build script import/)
+  for (const source of [
+    "import type { Catalog } from '../../../scripts/planner/catalog-schema.ts'",
+    "import { type Catalog } from '../../../scripts/planner/catalog-schema.ts'",
+    "export type { Catalog } from '../../../scripts/planner/catalog-schema.ts'",
+    "export { type Catalog } from '../../../scripts/planner/catalog-schema.ts'",
+    "type Catalog = import('../../../scripts/planner/catalog-schema.ts').Catalog",
+  ])
+    check(catalog, source)
   assert.throws(() => check('scripts/web/build.ts', "import('../../data/menus.json')"), /Raw guide import/)
   assert.throws(
     () => check('scripts/web/build.ts', "export * from '../../packages/web/src/manifest'"),
@@ -355,7 +402,7 @@ test('web, core and scripts only import guide data at input boundaries', () => {
 test('Lean scripts and core stay independent of web and covered by Lean verification', () => {
   function dependencies(file: string) {
     const local: string[] = []
-    for (const path of imports(file)) {
+    for (const { path } of imports(file)) {
       if (file.startsWith('packages/core/')) {
         assert.ok(
           path === 'zod' || path.startsWith('.') || path.startsWith('@clannad/core/'),
