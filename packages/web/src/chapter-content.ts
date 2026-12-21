@@ -1,7 +1,7 @@
 import { isDrawnEdge } from '@clannad/core/menu-table'
 import { skipExplanation } from './skip-explanation'
 import { qualifyCommentLinks } from './comment-template'
-import { displayKinds, nodeFacts, presentChapter } from './presentation'
+import { distinctNoteTitle, displayKinds, nodeFacts, presentChapter } from './presentation'
 import type { ChapterContent, ChapterGroup, ChapterItem, ChapterPart } from './chapter-types'
 import { cachedLoad, loadMenuTable, loadNodeIndex, loadSection } from './data'
 import { coreValue, kindLabel, loadUi, m, routeLabel, sectionTitle, type Lang } from './i18n'
@@ -180,7 +180,7 @@ export function buildChapter(
     const active = menu.variants?.find((variant) => variant.active)
     if (active) label += ' · ' + active.partner + ' · ' + m.ui_variant_active({}, locale)
     const groups: ChapterGroup[] = [
-      { label, note: [menu.prompt, menu.note].filter(Boolean).join('\n') || undefined, ordered: true, items: choices },
+      { label, note: menu.prompt, annotation: menu.note ?? undefined, ordered: true, items: choices },
     ]
     if (menu.variants?.length) {
       groups.push({
@@ -228,6 +228,7 @@ export function buildChapter(
   function groupsFor(node: GraphNode, facts: ReturnType<typeof nodeFacts>): ChapterGroup[] {
     const groups: ChapterGroup[] = []
     const covered = new Set<string>()
+    const branchLabels = new Map<string, string>()
     const { menus, explanation, returnLabels, continuations, returns } = facts
     for (const historical of [false, true]) {
       const label = historical ? m.ui_historical_menu_title : m.ui_game_menu_title
@@ -235,7 +236,24 @@ export function buildChapter(
       alternatives.forEach((menu, i) => {
         const suffix =
           alternatives.length > 1 ? ' · ' + m.ui_alternative({ n: i + 1, total: alternatives.length }, locale) : ''
-        groups.push(...makeMenu(menu, label({}, locale) + suffix))
+        const menuGroups = makeMenu(menu, label({}, locale) + suffix)
+        // A recalled menu can list the condition's own branches directly.
+        if (node.kind === 'condition' && continuations.length) {
+          const list = menuGroups[0]
+          const targets = list.items.map((item) => item.parts[0].target?.nodeId)
+          if (
+            continuations.every((target) => targets.includes(target.nodeId)) &&
+            targets.length === continuations.length
+          )
+            list.itemsLabel = m.ui_chapter_branches({}, locale)
+          else {
+            // Mixed menus also have paths such as skipping the earlier choice.
+            targets.forEach((id, index) => {
+              if (id) branchLabels.set(id, list.label + ' · ' + (index + 1))
+            })
+          }
+        }
+        groups.push(...menuGroups)
         for (const choice of [...menu.choices, ...(menu.variants ?? []).flatMap((v) => v.choices)]) {
           if (choice.nodeId) covered.add(choice.nodeId)
         }
@@ -256,7 +274,9 @@ export function buildChapter(
         items: explanation.rules.map((rule) => ({ parts: ruleParts(rule) })),
       })
     }
-    const destinations = continuations.filter((target) => !covered.has(target.nodeId))
+    const destinations = continuations.filter(
+      (target) => !covered.has(target.nodeId) || branchLabels.has(target.nodeId),
+    )
     // Follow the recalled menu's order even when chart edges were drawn in reverse.
     if (node.kind === 'condition' && menus.length === 1) {
       const order = new Map(menus[0].choices.map((choice) => [choice.nodeId, choice.index]))
@@ -268,7 +288,9 @@ export function buildChapter(
         destinations.sort((a, b) => position(a)! - position(b)!)
     }
     const branches: ChapterItem[] = destinations.map((target) => ({
-      parts: returnLabels ? [{ text: returnLabels[1] + ' · ' }, nodeLink(target)] : [nodeLink(target)],
+      parts: returnLabels
+        ? [{ text: returnLabels[1] + ' · ' }, nodeLink(target)]
+        : [nodeLink(target, branchLabels.get(target.nodeId))],
     }))
     if (reduced)
       branches.unshift({
@@ -341,6 +363,7 @@ export function buildChapter(
         skipExplanation,
       })
       const { hint, readingNotes: notes, caution, scriptNote } = facts
+      const title = distinctNoteTitle(node)
       const groups = groupsFor(node, facts)
       const rules = {
         require: m.ui_require,
@@ -376,6 +399,7 @@ export function buildChapter(
         spoiler: node.spoiler,
         kind,
         isOption: node.kind === 'option',
+        noteHeading: title && m.ui_note_label({}, locale) + ' · ' + title,
         notes,
         groups,
       }

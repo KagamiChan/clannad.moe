@@ -38,10 +38,14 @@ function renderParts(parts: ChapterPart[], lang: ChapterContent['lang']) {
 function renderGroup(group: ChapterGroup, lang: ChapterContent['lang'], indent = ''): string[] {
   const prefix = group.label ? [indent + '**' + markdownText(group.label) + '**', ''] : []
   if (group.note) prefix.push(indent + markdownText(group.note), '')
+  if (group.annotation) prefix.push(indent + '*' + markdownText(group.annotation) + '*', '')
+  if (group.itemsLabel) prefix.push(indent + '**' + markdownText(group.itemsLabel) + '**', '')
   const items = group.items.flatMap(({ parts, groups }, index) => [
     indent +
       (group.ordered ? index + 1 + '. ' : '- ') +
-      renderParts(parts, lang).replaceAll('\n', '\n' + indent + (group.ordered ? '   ' : '  ')),
+      renderParts(parts, lang)
+        .replace(/^[•●▪]\s+/, '')
+        .replaceAll('\n', '\n' + indent + (group.ordered ? '   ' : '  ')),
     ...(groups ?? []).flatMap((child) => renderGroup(child, lang, indent + (group.ordered ? '   ' : '  '))),
   ])
   return [...prefix, ...items]
@@ -103,6 +107,7 @@ export function renderChapterMarkdown(chapter: ChapterContent, edges: Edge[]) {
       '',
       ...context(node.id),
       // Full walkthrough exports include both public guidance and protected recaps.
+      ...(node.noteHeading ? ['### ' + markdownText(node.noteHeading), ''] : []),
       ...node.notes.flatMap((note) => [markdownText(note.text), '']),
       ...node.groups.flatMap((group) => [...renderGroup(group, chapter.lang), '']),
     ]),

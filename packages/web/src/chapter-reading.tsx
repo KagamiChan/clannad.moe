@@ -21,6 +21,12 @@ function Group({ group, renderPart }: { group: ChapterGroup; renderPart: RenderP
     <div className="my-2" data-group={group.kind}>
       {group.label && <p className="font-medium">{group.label}</p>}
       {group.note && <p>{group.note}</p>}
+      {group.annotation && (
+        <p>
+          <em>{group.annotation}</em>
+        </p>
+      )}
+      {group.itemsLabel && <p className="font-medium">{group.itemsLabel}</p>}
       <List className={group.ordered ? 'list-decimal pl-6' : 'list-disc pl-6'}>
         {group.items.map(({ parts, groups }, index) => (
           <li key={index}>
@@ -226,6 +232,7 @@ export function ChapterReading({
                 <a data-chart href={'#' + node.id} className="text-xs font-normal underline">
                   {m.ui_view_card({}, { locale: lang })}
                 </a>
+                {node.noteHeading && <h3 className="mt-2 font-semibold">{node.noteHeading}</h3>}
                 {node.notes
                   .filter((note) => permitted(note.visibility, spoilerShield, 'display'))
                   .map((note) => (
