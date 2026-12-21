@@ -87,6 +87,7 @@
     "formula.or": " 或 ",
     "formula.skipped": "（选其他项或未触发均满足）",
     "formula.exclude": "未选 ",
+    "formula.revisit": "：本轮找队友时已选过此处，未招到队友就返回了。首次到访时走的是：",
     "formula.observed": "已发生 ",
     "formula.absent": "未发生 ",
     "formula.any": "满足以上任一条件 → 进入「{yes}」，均不满足 → 进入「{no}」。",

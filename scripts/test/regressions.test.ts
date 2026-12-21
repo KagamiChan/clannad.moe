@@ -1046,6 +1046,15 @@ test('drawer, cached reading and full Markdown agree on node facts in every loca
         const source = groups.filter((group) => group.kind === 'source')
         assert.equal(source.length, Number(!!expected), id)
         const card = markdown.split('<a id="' + id + '"></a>')[1].split('\n## ')[0]
+        if (['apr18_0290', 'apr21_0590', 'apr22_0530', 'apr22_0850', 'apr23_0900', 'apr23_0930'].includes(id)) {
+          const live = menusForNode(node, steamMenus.menus)
+          assert.equal(live.length, ['apr18_0290', 'apr22_0850'].includes(id) ? 3 : 2, id)
+          assert.ok(
+            live.every((menu) => menu.variantNote),
+            id,
+          )
+          assert.equal(new Set(live.map((menu) => menu.variantNote)).size, live.length, id)
+        }
         if (key === 'en' && id === 'apr23_0930') {
           const live = menusForNode(node, steamMenus.menus)
           assert.deepEqual(live.map((m) => m.scriptMenuId).sort(), ['0423:795', '6423:1113'])
@@ -2539,6 +2548,14 @@ test('every formula follows its two script branches in each locale', () => {
             segment.kind === 'ref' && segment.ref.kind === 'node' ? [segment.ref.nodeId] : [],
           ),
         )
+        const formula = node.conditionFormula
+        if (
+          formula?.kind === 'observed' &&
+          section.edges.some((edge) => edge.from === node.id && edge.to === formula.ref.nodeId)
+        ) {
+          const check = selectSegmentText(rows[0].segments)
+          assert.ok(check.includes(core['formula.revisit']) && !check.includes(core['formula.observed']), node.id)
+        }
         if (node.id === 'apr18_0770') assert.deepEqual(links, ['apr18_0520', 'apr18_0530'])
         if (node.id === 'apr23_0500') {
           assert.ok(links.includes('apr19_0310') && !links.includes('apr18_0590'))
@@ -2587,7 +2604,7 @@ test('the complete drawer catalog follows the six semantic contracts', () => {
   const owners = new Map(
     sections.flatMap((section) => section.nodes.map((node) => [node.id, section.sectionId] as const)),
   )
-  assert.equal(owners.size, 1924)
+  assert.equal(owners.size, 1927)
   const counts = { 'choice-menu': 0, 'choice-option': 0, condition: 0, 'condition-branch': 0, ending: 0, event: 0 }
   const menus = boundMenus(menuTable)
   const kinds = new Map<string, string>()
@@ -2744,8 +2761,8 @@ test('the complete drawer catalog follows the six semantic contracts', () => {
   assert.deepEqual(counts, {
     'choice-menu': 297,
     'choice-option': 652,
-    condition: 243,
-    'condition-branch': 467,
+    condition: 244,
+    'condition-branch': 469,
     ending: 49,
     event: 216,
   })

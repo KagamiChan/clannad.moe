@@ -1053,19 +1053,13 @@
           {
             "kind": "node",
             "sectionId": "public/apr-19",
-            "nodeId": "apr19_0350",
+            "nodeId": "apr19_0240",
             "color": "red"
           },
           {
             "kind": "node",
             "sectionId": "public/apr-19",
-            "nodeId": "apr19_0340",
-            "color": "red"
-          },
-          {
-            "kind": "node",
-            "sectionId": "public/apr-19",
-            "nodeId": "apr19_0360",
+            "nodeId": "apr19_0250",
             "color": "red"
           },
           {
@@ -1078,18 +1072,6 @@
             "kind": "node",
             "sectionId": "public/apr-19",
             "nodeId": "apr19_0320",
-            "color": "red"
-          },
-          {
-            "kind": "node",
-            "sectionId": "public/apr-18",
-            "nodeId": "apr18_0580",
-            "color": "blue"
-          },
-          {
-            "kind": "node",
-            "sectionId": "public/apr-18",
-            "nodeId": "apr18_0590",
             "color": "red"
           },
           {
@@ -1324,7 +1306,62 @@
         "line": 0
       },
       "routeBadges": [],
-      "asideNoteIds": []
+      "asideNoteIds": [],
+      "comment": {
+        "summaryId": "node.apr19_0330.comment.summary",
+        "cautionId": "node.apr19_0330.comment.caution",
+        "eventNoteId": "node.apr19_0330.comment.eventNote",
+        "selectId": "node.apr19_0330.comment.select",
+        "selectRefs": [
+          {
+            "kind": "node",
+            "sectionId": "public/apr-18",
+            "nodeId": "apr18_0580",
+            "color": "blue"
+          },
+          {
+            "kind": "node",
+            "sectionId": "public/apr-18",
+            "nodeId": "apr18_0590",
+            "color": "red"
+          },
+          {
+            "kind": "route",
+            "routeId": "yukine",
+            "effect": "enter",
+            "color": "blue"
+          },
+          {
+            "kind": "node",
+            "sectionId": "public/apr-19",
+            "nodeId": "apr19_0340",
+            "color": "red"
+          },
+          {
+            "kind": "node",
+            "sectionId": "public/apr-19",
+            "nodeId": "apr19_0350",
+            "color": "red"
+          },
+          {
+            "kind": "node",
+            "sectionId": "public/apr-19",
+            "nodeId": "apr19_0360",
+            "color": "red"
+          }
+        ],
+        "events": [
+          false,
+          false,
+          false,
+          false,
+          false,
+          false,
+          false,
+          false
+        ],
+        "optionGroups": []
+      }
     },
     {
       "id": "apr19_0340",

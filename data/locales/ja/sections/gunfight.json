@@ -40,7 +40,7 @@
     "node.gunfight_0420.text": "いいえ",
     "node.gunfight_0470.text": "共通バッドエンド 1",
     "node.gunfight_0470.safeTag": "4/24・弁当A",
-    "node.gunfight_0470.guideNote": "杏がまた弁当を作るという申し出を断っていなければ共通バッドエンド1へ。",
+    "node.gunfight_0470.guideNote": "杏がもう一度弁当を作ると申し出る場面はなかった。杏の回想は入らず、共通バッドエンド 1へ。",
     "node.gunfight_0450.text": "共通バッドエンド 2",
     "node.gunfight_0450.safeTag": "4/24・弁当B",
     "node.gunfight_0450.guideNote": "杏がまた弁当を作るという申し出を断ると、杏が登場する共通バッドエンド2へ。",

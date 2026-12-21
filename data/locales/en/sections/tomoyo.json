@@ -106,6 +106,9 @@
     "node.tomoyo_0860.text": "No",
     "node.tomoyo_0931.text": "Tomoyo’s Light Orb not yet collected",
     "node.tomoyo_0932.text": "Yes",
-    "node.tomoyo_0933.text": "No"
+    "node.tomoyo_0933.text": "No",
+    "node.tomoyo_0921.text": "Misae’s Light Orb not yet collected",
+    "node.tomoyo_0922.text": "Yes",
+    "node.tomoyo_0923.text": "No"
   }
 }

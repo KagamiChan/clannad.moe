@@ -6904,7 +6904,8 @@
       "choiceNodes": [
         "apr18_0300",
         "apr18_0320"
-      ]
+      ],
+      "variantNoteId": "menu.0418:371.note"
     },
     {
       "scriptMenuId": "0418:389",
@@ -6913,7 +6914,8 @@
       "choiceNodes": [
         "apr18_0310",
         "apr18_0320"
-      ]
+      ],
+      "variantNoteId": "menu.0418:389.note"
     },
     {
       "scriptMenuId": "0418:406",
@@ -6923,7 +6925,8 @@
         "apr18_0300",
         "apr18_0310",
         "apr18_0320"
-      ]
+      ],
+      "variantNoteId": "menu.0418:406.note"
     },
     {
       "scriptMenuId": "2418:512",
@@ -7325,7 +7328,8 @@
       "choiceNodes": [
         "apr21_0610",
         "apr21_0640"
-      ]
+      ],
+      "variantNoteId": "menu.0421:508.note"
     },
     {
       "scriptMenuId": "0421:530",
@@ -7334,7 +7338,8 @@
       "choiceNodes": [
         "apr21_0610",
         "apr21_0640"
-      ]
+      ],
+      "variantNoteId": "menu.0421:530.note"
     },
     {
       "scriptMenuId": "2422:57",
@@ -7461,7 +7466,8 @@
         "apr22_0540",
         "apr22_0550",
         "apr22_0560"
-      ]
+      ],
+      "variantNoteId": "menu.5422:406.note"
     },
     {
       "scriptMenuId": "0422:714",
@@ -7471,7 +7477,7 @@
         "apr22_0860",
         "apr22_0870"
       ],
-      "noteId": "menu.0422:714.note"
+      "variantNoteId": "menu.0422:714.note"
     },
     {
       "scriptMenuId": "5422:816",
@@ -7480,7 +7486,8 @@
       "choiceNodes": [
         "apr22_0540",
         "apr22_0550"
-      ]
+      ],
+      "variantNoteId": "menu.5422:816.note"
     },
     {
       "scriptMenuId": "0422:914",
@@ -7490,12 +7497,12 @@
         "apr22_0860",
         "apr22_0870"
       ],
-      "noteId": "menu.0422:914.note",
       "scope": {
         "scene": "seen0422.ss",
         "line": 608,
         "taken": false
-      }
+      },
+      "variantNoteId": "menu.0422:914.note"
     },
     {
       "scriptMenuId": "0422:914",
@@ -7505,7 +7512,6 @@
         "apr22_0860",
         "apr22_0870"
       ],
-      "noteId": "menu.0422:914.fuko.note",
       "scope": {
         "scene": "seen0422.ss",
         "line": 608,
@@ -7516,7 +7522,8 @@
         "scene": "seen0422.ss",
         "line": 622,
         "serial": "00041750"
-      }
+      },
+      "variantNoteId": "menu.0422:914.fuko.note"
     },
     {
       "scriptMenuId": "1423:258",
@@ -7580,7 +7587,8 @@
       "choiceNodes": [
         "apr23_0910",
         "apr23_0920"
-      ]
+      ],
+      "variantNoteId": "menu.0423:756.note"
     },
     {
       "scriptMenuId": "0423:795",
@@ -7589,7 +7597,8 @@
       "choiceNodes": [
         "apr23_0940",
         "apr23_0950"
-      ]
+      ],
+      "variantNoteId": "menu.0423:756.note"
     },
     {
       "scriptMenuId": "6423:1073",
@@ -7598,7 +7607,8 @@
       "choiceNodes": [
         "apr23_0910",
         "apr23_0920"
-      ]
+      ],
+      "variantNoteId": "menu.6423:1073.note"
     },
     {
       "scriptMenuId": "6423:1113",
@@ -7607,7 +7617,8 @@
       "choiceNodes": [
         "apr23_0940",
         "apr23_0950"
-      ]
+      ],
+      "variantNoteId": "menu.6423:1073.note"
     },
     {
       "scriptMenuId": "0423:1344",

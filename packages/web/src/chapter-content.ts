@@ -236,7 +236,9 @@ export function buildChapter(
       alternatives.forEach((menu, i) => {
         const suffix =
           alternatives.length > 1 ? ' · ' + m.ui_alternative({ n: i + 1, total: alternatives.length }, locale) : ''
-        const menuGroups = makeMenu(menu, label({}, locale) + suffix)
+        const condition =
+          suffix && !historical && !menu.variants?.length && menu.variantNote ? ' · ' + menu.variantNote : ''
+        const menuGroups = makeMenu(menu, label({}, locale) + suffix + condition)
         // A recalled menu can list the condition's own branches directly.
         if (node.kind === 'condition' && continuations.length) {
           const list = menuGroups[0]

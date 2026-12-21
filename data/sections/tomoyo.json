@@ -1304,6 +1304,70 @@
       ]
     },
     {
+      "id": "tomoyo_0921",
+      "kind": "condition",
+      "textId": "node.tomoyo_0921.text",
+      "jumps": [],
+      "clicks": {
+        "box": 0,
+        "line": 0
+      },
+      "routeBadges": [],
+      "asideNoteIds": [],
+      "scriptPoints": [
+        {
+          "scene": "seen2511.ss",
+          "line": 1771
+        }
+      ],
+      "conditionBasis": "sourceGuard",
+      "persistentGuard": {
+        "kind": "flag",
+        "flag": 31,
+        "scene": "seen2511.ss",
+        "line": 1771,
+        "absent": true
+      }
+    },
+    {
+      "id": "tomoyo_0922",
+      "kind": "selection",
+      "textId": "node.tomoyo_0922.text",
+      "jumps": [],
+      "clicks": {
+        "box": 0,
+        "line": 0
+      },
+      "routeBadges": [],
+      "asideNoteIds": [],
+      "scriptPoints": [
+        {
+          "scene": "seen2511.ss",
+          "line": 1771,
+          "branch": true
+        }
+      ]
+    },
+    {
+      "id": "tomoyo_0923",
+      "kind": "selection",
+      "textId": "node.tomoyo_0923.text",
+      "jumps": [],
+      "clicks": {
+        "box": 0,
+        "line": 0
+      },
+      "routeBadges": [],
+      "asideNoteIds": [],
+      "scriptPoints": [
+        {
+          "scene": "seen2511.ss",
+          "line": 1771,
+          "branch": false
+        }
+      ]
+    },
+    {
       "id": "tomoyo_0930",
       "kind": "option",
       "textId": "node.tomoyo_0930.text",
@@ -2520,9 +2584,33 @@
       "source": "direct"
     },
     {
-      "id": "tomoyo_0910--tomoyo_0930",
+      "id": "tomoyo_0910--tomoyo_0921",
       "from": "tomoyo_0910",
+      "to": "tomoyo_0921",
+      "source": "direct"
+    },
+    {
+      "id": "tomoyo_0921--tomoyo_0922",
+      "from": "tomoyo_0921",
+      "to": "tomoyo_0922",
+      "source": "direct"
+    },
+    {
+      "id": "tomoyo_0922--tomoyo_0930",
+      "from": "tomoyo_0922",
       "to": "tomoyo_0930",
+      "source": "direct"
+    },
+    {
+      "id": "tomoyo_0921--tomoyo_0923",
+      "from": "tomoyo_0921",
+      "to": "tomoyo_0923",
+      "source": "direct"
+    },
+    {
+      "id": "tomoyo_0923--tomoyo_0931",
+      "from": "tomoyo_0923",
+      "to": "tomoyo_0931",
       "source": "direct"
     },
     {

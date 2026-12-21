@@ -15,16 +15,12 @@ const cases: Record<string, [string, string, string]> = {
     'const paths = guide.branches.get(to) ?',
     "const paths = (node.id === 'tomoyo_0900' ? !guide.branches.get(to) : guide.branches.get(to)) ?",
   ],
-  repeat: [
-    'generate-planner.ts',
-    'else gates.push(clear(award.flag, false))',
-    "else if (node.id !== 'tomoyo_0930') gates.push(clear(award.flag, false))",
-  ],
+  repeat: ['generate-planner.ts', 'const graph = {', "byId.get('tomoyo_0923')!.edges = []; const graph = {"],
   // Use a flag still clear on the witnessed repeat, so the update really increments.
   'repeat-orb': [
     'generate-planner.ts',
     'const graph = {',
-    "byId.get('tomoyo_0931')!.award = { flag: replayClear, orbs: 1 }; const graph = {",
+    "byId.get('tomoyo_0923')!.award = { flag: replayClear, orbs: 1 }; const graph = {",
   ],
   scope: [
     'generate-planner.ts',

@@ -76,7 +76,7 @@
     "node.apr15_0260.comment.optionNote.0": "• Meeting Nagisa keeps {0} and {1} open and affects Fuko Master. Later choices determine the basketball team and Graduation guests.\n• This adds 8 hits to Tomoyo’s combo. Nagisa can appear in {2} only if Tomoyo is ineligible. Nagisa may also appear in the gym storage room and Fake Girlfriend events. Akio may also join the gym storage room event.",
     "node.apr15_0290.comment.select": "Choose {0} for the first of three hallway talks required for {3}. Talk to her again at {1} on April 17 and {2} on April 18.",
     "node.apr15_0290.comment.optionNote.0": "Misae can take part in {4}, 3-on-3 basketball and Graduation.",
-    "node.apr15_0110.comment.rule.0": "{0} → {1} → {13}",
-    "node.apr15_0110.comment.rule.1": "This keeps {2} and {3} open. It’s also required for {8} and {9}."
+    "node.apr15_0110.comment.rule.0": "{0} → {1}",
+    "node.apr15_0110.comment.rule.1": "Both {8} and {9} require these two choices. Neither requires {13}. To keep {2} and {3} open, also choose {13}."
   }
 }

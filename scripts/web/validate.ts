@@ -62,7 +62,7 @@ const EXPECTED_DATES: Record<string, string[]> = {
   'public/apr-26': ['4月26日'],
   misae: ['美佐枝线 4月21日'],
   tomoyo: ['智代线 4月25日', '4月26日', '5月2日', '5月3日', '5月4日', '5月5日', '5月6日', '5月11日'],
-  yukine: ['有纪宁线 4月24日', '有纪宁'],
+  yukine: ['有纪宁线 4月24日', '有纪宁线 4月25日'],
   fujibayashi: ['藤林姐妹线 4月25日', '4月26日', '4月28日', '5月1日', '5月3日', '5月4日', '5月5日', '5月7日'],
   kappei: ['胜平线 4月25日', '胜平'],
   sunohara: ['春原兄妹线 4月24日', '芽衣'],
@@ -289,8 +289,8 @@ for (const [sectionId, section] of sections) {
   }
 }
 
-check(totalNodes === 1924, `expected 1924 nodes, got ${totalNodes}`)
-check(totalEdges === 2457, `expected 2457 edges, got ${totalEdges}`)
+check(totalNodes === 1927, `expected 1927 nodes, got ${totalNodes}`)
+check(totalEdges === 2461, `expected 2461 edges, got ${totalEdges}`)
 check(manifest.counts?.sections === 24, 'manifest.counts.sections')
 check(manifest.counts?.nodes === totalNodes, 'manifest.counts.nodes')
 check(manifest.counts?.edges === totalEdges, 'manifest.counts.edges')

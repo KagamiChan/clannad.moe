@@ -3034,48 +3034,6 @@
         "selectRefs": [
           {
             "kind": "node",
-            "sectionId": "public/apr-24",
-            "nodeId": "apr24_0780",
-            "color": "blue"
-          },
-          {
-            "kind": "node",
-            "sectionId": "public/apr-24",
-            "nodeId": "apr24_0800",
-            "color": "red"
-          },
-          {
-            "kind": "node",
-            "sectionId": "public/apr-23",
-            "nodeId": "apr23_0930",
-            "color": "blue"
-          },
-          {
-            "kind": "node",
-            "sectionId": "public/apr-24",
-            "nodeId": "apr24_0200",
-            "color": "blue"
-          },
-          {
-            "kind": "node",
-            "sectionId": "public/apr-24",
-            "nodeId": "apr24_0790",
-            "color": "red"
-          },
-          {
-            "kind": "node",
-            "sectionId": "fuuko",
-            "nodeId": "fuuko_1450",
-            "color": "blue"
-          },
-          {
-            "kind": "node",
-            "sectionId": "fuuko",
-            "nodeId": "fuuko_1470",
-            "color": "red"
-          },
-          {
-            "kind": "node",
             "sectionId": "public/apr-23",
             "nodeId": "apr23_0940",
             "color": "red"
@@ -3095,56 +3053,14 @@
           {
             "kind": "node",
             "sectionId": "fuuko",
-            "nodeId": "fuuko_1370",
-            "color": "blue"
-          },
-          {
-            "kind": "node",
-            "sectionId": "fuuko",
-            "nodeId": "fuuko_1390",
-            "color": "red"
-          },
-          {
-            "kind": "node",
-            "sectionId": "fuuko",
-            "nodeId": "fuuko_1460",
-            "color": "blue"
-          },
-          {
-            "kind": "node",
-            "sectionId": "fuuko",
-            "nodeId": "fuuko_1490",
-            "color": "red"
-          },
-          {
-            "kind": "node",
-            "sectionId": "fuuko",
-            "nodeId": "fuuko_1850",
-            "color": "blue"
-          },
-          {
-            "kind": "node",
-            "sectionId": "fuuko",
             "nodeId": "fuuko_1700",
             "color": "blue"
           },
           {
             "kind": "node",
             "sectionId": "fuuko",
-            "nodeId": "fuuko_1860",
+            "nodeId": "fuuko_1850",
             "color": "blue"
-          },
-          {
-            "kind": "node",
-            "sectionId": "fuuko",
-            "nodeId": "fuuko_1870",
-            "color": "blue"
-          },
-          {
-            "kind": "node",
-            "sectionId": "fuuko",
-            "nodeId": "fuuko_1480",
-            "color": "red"
           }
         ],
         "events": [
@@ -3160,23 +3076,13 @@
         "optionGroups": [],
         "rules": [
           {
-            "kind": "case",
+            "kind": "require",
             "textId": "node.fuuko_1600.comment.rule.0",
-            "date": "4/24"
+            "date": "4/23–25"
           },
           {
-            "kind": "require",
-            "textId": "node.fuuko_1600.comment.rule.1",
-            "date": "4/23–24"
-          },
-          {
-            "kind": "case",
-            "textId": "node.fuuko_1600.comment.rule.2",
-            "date": "4/24"
-          },
-          {
-            "kind": "require",
-            "textId": "node.fuuko_1600.comment.rule.3"
+            "kind": "outcome",
+            "textId": "node.fuuko_1600.comment.rule.1"
           }
         ]
       },

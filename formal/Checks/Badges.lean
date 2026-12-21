@@ -37,7 +37,7 @@ def badgeTests (sections : Array Guide.Section) (table : Guide.Menus) (db : Corp
   let tasks := sections.flatMap (badgeTasks program c)
   let proved ← replayProofs program tasks db
   let rows := sections.flatMap (badgeFindings · proved)
-  unless rows.size == 323 && proved.contains ("badge","apr18_0340:exit:fuko") &&
+  unless rows.size == 325 && proved.contains ("badge","apr18_0340:exit:fuko") &&
       rows.all (·.status == "PASS") do
     throw (IO.userError s!"unexpected badge results: {(rows.filter (·.status != "PASS")).map (·.id)}")
   -- Reuse the choice witness to test a downstream condition badge at seen4420:485.

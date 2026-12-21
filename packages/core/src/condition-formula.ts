@@ -60,8 +60,9 @@ export function formatConditionFormula(
   {
     trueBranch,
     falseBranch,
+    previousVisit,
     contextFor,
-  }: { trueBranch: string; falseBranch: string; contextFor?: (id: string) => Segment[] },
+  }: { trueBranch: string; falseBranch: string; previousVisit?: Segment[]; contextFor?: (id: string) => Segment[] },
 ): Rules {
   const labels = {
     and: core['formula.and'],
@@ -105,6 +106,13 @@ export function formatConditionFormula(
     const observed = item.kind === 'observed'
     const source = observed ? ref.nodeId : index.get(ref.nodeId)?.parentId
     if (!source) throw Error('Missing formula menu for ' + ref.nodeId)
+    if (observed && !negative && previousVisit) {
+      return [
+        ...previousVisit.flatMap((step, i) => (i ? [text(' → '), step] : [step])),
+        text(core['formula.revisit']),
+        link(ref, 'blue'),
+      ]
+    }
     if (observed) segments.push(text(negative ? labels.absent : labels.observed))
     if (observed || !negative) {
       for (const step of contextFor?.(source) ?? []) segments.push(step, text(' → '))

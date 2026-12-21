@@ -65,8 +65,12 @@
     "node.apr19_0120.comment.optionNote.0": "有纪宁有条件参与{2}。若4月18日在{0}选过{1}，此处的选择没有影响。",
     "node.apr19_0420.comment.optionNote.0": "琴美好感度上升1点",
     "node.apr19_0450.comment.optionNote.0": "琴美好感度上升1点",
-    "node.apr19_0230.comment.select": "• 4月18日若在{8}选{9}，会退出{10}。此时有{4}、{3}、{5}三项，否则{5}换成{6}。\n• 若4月18日没去资料室，须选{6} → {7}。这是进入{10}的最后机会。",
+    "node.apr19_0230.comment.select": "这里可选{3}、{4}或{5}。若4月18日没去资料室，{5} → {6}是进入{7}的最后机会。",
     "node.apr19_0230.comment.optionNote.0": "有纪宁有条件参与{2}。若4月18日在{0}选过{1}，此处的选择没有影响。",
-    "node.apr19_0381.text": "17日，看到琴美摆在桌上的专业书"
+    "node.apr19_0381.text": "17日，看到琴美摆在桌上的专业书",
+    "node.apr19_0330.comment.summary": "",
+    "node.apr19_0330.comment.caution": "",
+    "node.apr19_0330.comment.eventNote": "",
+    "node.apr19_0330.comment.select": "4月18日在{0}选了{1}，就无法再进入{2}。这里除{3}和{4}外，第三项由去资料室变为{5}。"
   }
 }

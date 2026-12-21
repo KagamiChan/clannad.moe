@@ -58,7 +58,7 @@ def plannerTests (c : Catalog) (book : Array Guide.Section) (table : Guide.Menus
     {e with gates := e.gates.map fun gates => gates.map fun gate =>
       {gate with «matches» := gate.matches.map (!·)}}
   reject reversed "tomoyo_0900/tomoyo_0910"
-  reject (mutate "tomoyo_0910" (·.filter (·.to != "tomoyo_0931"))) "repeat/tomoyo_0930"
+  reject (mutate "tomoyo_0921" (·.filter (·.to != "tomoyo_0923"))) "repeat/tomoyo_0930"
   reject (mutate "apr22_0610" (·.filter (·.to != "apr22_0630"))) "apr22_0610/apr22_0630"
   let some r := g.resumes.find? (fun r =>
     r.current == #[("apr16_0080",some "apr16_0090"),("apr22_0600",none)])
