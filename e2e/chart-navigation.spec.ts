@@ -71,6 +71,7 @@ test.describe(() => {
     for (const section of ['public/apr-15', 'misae']) {
       await page.goto('/zh/guide/' + section)
       await waitForHydration(page)
+      if (section === 'misae') await expect(page.locator('.zoom-reset')).toHaveText('91%')
       const visible = await page.locator('.node[data-layer="2"]').evaluateAll(
         (cards) =>
           cards.filter((card) => {
@@ -121,8 +122,13 @@ test.describe(() => {
     await guide.gotoChapter('en', 'public/apr-24')
     const reset = page.getByRole('button', { name: /^\d+% — Reset zoom to 100%$/ })
     await waitForHydration(page)
-    // The opening menu and its choices need automatic scaling on a narrow screen.
-    await expect(reset).toHaveText(/^[1-9]\d%$/)
+    // At 320px the first fork fits at full size. The distant menu requires panning.
+    await expect(reset).toHaveText('100%')
+    for (const id of ['apr24_0030', 'apr24_0040']) {
+      const box = (await guide.chartCard(id).boundingBox())!
+      expect(box.x).toBeGreaterThanOrEqual(0)
+      expect(box.x + box.width).toBeLessThanOrEqual(320)
+    }
     const openingZoom = await reset.innerText()
     const checkZoomBar = async () =>
       expect(
@@ -842,3 +848,52 @@ for (const [width, height] of [
     await expect(guide.chartCard('fujibayashi_0040')).toHaveClass(/focused/)
   })
 }
+
+for (const [section, opener, neighbor] of [
+  ['misae', 'misae_0020', 'misae_0060'],
+  ['public/apr-14', 'apr14_0020', 'apr14_0040'],
+  ['kotomi', 'kotomi_0020', 'kotomi_0060'],
+]) {
+  test(`Escape restores the original pointer target in ${section}`, async ({ page, guide }) => {
+    await guide.gotoChapter('en', section)
+    await page.evaluate(() => document.fonts.ready)
+    const card = guide.chartCard(neighbor).locator('.node-main')
+    const center = () =>
+      card.evaluate((button) => {
+        const rect = button.getBoundingClientRect()
+        return { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 }
+      })
+    const before = await center()
+    await guide.openNode(opener)
+    await page.keyboard.press('Escape')
+    await expect(guide.drawer).not.toBeAttached()
+    await expect(guide.chartCard(opener).locator('.node-main')).toBeFocused()
+    expect(await center()).toEqual(before)
+    await page.mouse.click(before.x, before.y)
+    await expect(guide.chartCard(neighbor)).toHaveClass(/focused/)
+  })
+}
+
+test('Escape returns to the link that opened a chart card from reading', async ({ page, guide }) => {
+  await guide.gotoChapter('en', 'public/apr-25')
+  await guide.openChapterReading()
+  const opener = guide.reading.locator('a[data-chart][href="#apr25_0012"]')
+  await opener.click()
+  await expect(guide.drawer).toBeFocused()
+  await page.keyboard.press('Escape')
+  await expect(opener).toBeFocused()
+  await expect(opener).toBeInViewport()
+})
+
+test('Escape preserves manual scrolling with the drawer open', async ({ page, guide }) => {
+  await guide.gotoChapter('en', 'misae')
+  await guide.openNode('misae_0020')
+  const viewport = page.locator('.viewport')
+  const top = () => viewport.evaluate((el) => el.scrollTop)
+  await viewport.hover()
+  await page.mouse.wheel(0, 500)
+  await expect.poll(top).toBe(500)
+  await page.keyboard.press('Escape')
+  await expect(guide.drawer).not.toBeAttached()
+  expect(await top()).toBe(500)
+})

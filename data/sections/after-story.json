@@ -3821,6 +3821,7 @@
     },
     {
       "id": "after_story_1650",
+      "spoiler": true,
       "kind": "condition",
       "textId": "node.after_story_1650.text",
       "jumps": [],
@@ -3997,6 +3998,7 @@
     },
     {
       "id": "after_story_1740",
+      "spoiler": true,
       "kind": "quit",
       "textId": "node.after_story_1740.text",
       "jumps": [],
@@ -4142,6 +4144,7 @@
     },
     {
       "id": "after_story_1770",
+      "spoiler": true,
       "kind": "condition",
       "conditionBasis": "sourceGuard",
       "textId": "node.after_story_1770.text",

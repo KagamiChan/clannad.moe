@@ -229,7 +229,7 @@ export function CompanionTabs({
             </Button>
           )}
           {afterStoryUnlocked && (
-            <Badge variant="leaf" className="whitespace-normal">
+            <Badge icon="leading" variant="leaf" className="whitespace-normal">
               <Check size={11} aria-hidden="true" />
               {m.ui_companion_after_unlocked({}, locale)}
             </Badge>

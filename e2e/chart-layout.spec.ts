@@ -27,6 +27,7 @@ const menuOrders = boundMenus(menuTable).flatMap((menu) => {
 
 const viewports: Array<{ name: string; width: number; height: number; touch: boolean }> = [
   { name: 'desktop', width: 1440, height: 900, touch: false },
+  { name: 'tablet', width: 820, height: 1180, touch: true },
   { name: 'mobile', width: 390, height: 844, touch: true },
 ]
 
@@ -98,7 +99,6 @@ async function inspectChapters(guide: GuidePage, lang: string, chapters: string[
   await expect(guide.reading).toHaveJSProperty('open', false)
   // Hit-test the opening card in each viewport and locale at its rendered coordinates.
   const entry = page.locator('.node:has(.node-main[tabindex="0"])')
-  // Mobile frames the opening fork, which can leave the chapter entry above the viewport.
   await entry.scrollIntoViewIfNeeded()
   const box = (await entry.locator('.node-main').boundingBox())!
   await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2)
@@ -219,19 +219,28 @@ async function inspectChart(page: Page, desktop: boolean, section: string) {
         issues.push({ kind: 'entry-clipping', detail: entry })
       }
     } else {
-      const menus = ordered.filter((card) => card.kind === 'selection')
-      for (const menu of menus.filter((card) => card.top === menus[0].top)) {
-        const children = edges.filter((edge) => edge.from === menu.id).map((edge) => edge.to)
-        for (const card of [menu, ...cards.filter((card) => children.includes(card.id))]) {
-          if (
-            card.left < bounds.left ||
-            card.right > bounds.right ||
-            card.top < bounds.top ||
-            card.bottom > bounds.bottom
-          ) {
-            issues.push({ kind: 'first-selection-clipping', detail: card })
-          }
-        }
+      if (scale < 0.849) issues.push({ kind: 'unreadable-opening', detail: scale })
+      const toolbar = document.querySelector('.zoom')!.getBoundingClientRect()
+      if (toolbar.top < bounds.bottom) issues.push({ kind: 'toolbar-overlap', detail: toolbar.top - bounds.bottom })
+      // Later menus can require scrolling at a readable zoom. Every card
+      // must be reachable, including branches outside the initial frame.
+      for (const card of ordered) {
+        const x = card.left - bounds.left + viewport.scrollLeft
+        const y = card.top - bounds.top + viewport.scrollTop
+        if (
+          x < 0 ||
+          x + card.width * scale > viewport.scrollWidth ||
+          y < 0 ||
+          y + card.height * scale > viewport.scrollHeight
+        )
+          issues.push({ kind: 'unreachable-card', detail: card.id })
+        if (
+          card.top < bounds.bottom &&
+          card.left < bounds.right &&
+          card.right > bounds.left &&
+          (card.left < bounds.left - 1 || card.right > bounds.right + 1)
+        )
+          issues.push({ kind: 'partial-opening-card', detail: [card.id, card.left, card.right] })
       }
       const fork = ordered.find((card) => edges.filter((edge) => edge.from === card.id).length > 1)
       if (!fork) throw new Error('Missing first fork')

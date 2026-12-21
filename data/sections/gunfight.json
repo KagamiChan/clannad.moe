@@ -956,7 +956,7 @@
       "endingKind": "bad",
       "endingMeta": {
         "safeTagId": "node.gunfight_0450.safeTag",
-        "spoilerNoteId": "node.gunfight_0450.spoilerNote"
+        "guideNoteId": "node.gunfight_0450.guideNote"
       }
     },
     {
@@ -1636,7 +1636,7 @@
       "endingKind": "good",
       "endingMeta": {
         "safeTagId": "node.gunfight_0760.safeTag",
-        "spoilerNoteId": "node.gunfight_0760.spoilerNote"
+        "guideNoteId": "node.gunfight_0760.guideNote"
       }
     },
     {
@@ -1664,7 +1664,7 @@
       "endingKind": "bad",
       "endingMeta": {
         "safeTagId": "node.gunfight_0770.safeTag",
-        "spoilerNoteId": "node.gunfight_0770.spoilerNote"
+        "guideNoteId": "node.gunfight_0770.guideNote"
       }
     },
     {
@@ -1692,7 +1692,7 @@
       "endingKind": "bad",
       "endingMeta": {
         "safeTagId": "node.gunfight_0780.safeTag",
-        "spoilerNoteId": "node.gunfight_0780.spoilerNote"
+        "guideNoteId": "node.gunfight_0780.guideNote"
       }
     },
     {
@@ -1720,7 +1720,7 @@
       "endingKind": "bad",
       "endingMeta": {
         "safeTagId": "node.gunfight_0830.safeTag",
-        "spoilerNoteId": "node.gunfight_0830.spoilerNote"
+        "guideNoteId": "node.gunfight_0830.guideNote"
       }
     },
     {
@@ -1748,7 +1748,7 @@
       "endingKind": "bad",
       "endingMeta": {
         "safeTagId": "node.gunfight_0810.safeTag",
-        "spoilerNoteId": "node.gunfight_0810.spoilerNote"
+        "guideNoteId": "node.gunfight_0810.guideNote"
       }
     },
     {
