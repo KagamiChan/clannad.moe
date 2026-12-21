@@ -5,7 +5,7 @@ import { waitForHydration } from './helpers.ts'
 async function assertCentered(page: Page, id: string, horizontal = false) {
   await expect(page.locator('.node.focused[data-node="' + id + '"]')).toBeVisible()
   await page.evaluate(() => document.fonts.ready)
-  await page.waitForFunction(horizontal => {
+  await page.waitForFunction((horizontal) => {
     const pane = document.querySelector<HTMLElement>('.viewport')!
     const card = pane.querySelector('.node.focused')!.getBoundingClientRect()
     const bounds = pane.getBoundingClientRect()
@@ -38,7 +38,9 @@ test.describe(() => {
     await page.keyboard.press('Escape')
     await expect(page.locator('[data-node=apr15_0020] .node-main:focus[tabindex="0"]')).toBeVisible()
     await guide.gotoChapter('zh', 'public/apr-24')
-    await page.evaluate(() => { location.hash = 'apr24_0690' })
+    await page.evaluate(() => {
+      location.hash = 'apr24_0690'
+    })
     await expect(page).toHaveURL('/zh/guide/public/apr-24?node=apr24_0690')
     await expect(guide.drawer).toBeFocused()
     await page.keyboard.press('Escape')
@@ -70,8 +72,8 @@ test.describe(() => {
       await page.goto('/zh/guide/' + section)
       await waitForHydration(page)
       const visible = await page.locator('.node[data-layer="2"]').evaluateAll(
-        cards =>
-          cards.filter(card => {
+        (cards) =>
+          cards.filter((card) => {
             const bounds = card.getBoundingClientRect()
             return bounds.left >= 0 && bounds.right <= innerWidth
           }).length,
@@ -93,7 +95,7 @@ test.describe(() => {
       await page.evaluate(() => document.fonts.ready)
       if (prefix === 'en') await expect(title).toHaveText(/May 11$/, { useInnerText: true })
       expect(
-        await title.evaluate(el => {
+        await title.evaluate((el) => {
           const box = el.getBoundingClientRect()
           const close = el.parentElement!.querySelector('button')!.getBoundingClientRect()
           return (
@@ -124,13 +126,13 @@ test.describe(() => {
     const openingZoom = await reset.innerText()
     const checkZoomBar = async () =>
       expect(
-        await page.locator('.zoom').evaluate(bar => {
+        await page.locator('.zoom').evaluate((bar) => {
           const bounds = bar.getBoundingClientRect()
           return (
             bounds.left >= 0 &&
             bounds.right <= innerWidth &&
             bar.scrollWidth <= bar.clientWidth &&
-            [...bar.querySelectorAll('button, select')].every(button => {
+            [...bar.querySelectorAll('button, select')].every((button) => {
               const rect = button.getBoundingClientRect()
               return rect.height >= 36 && rect.width >= 36 && rect.top >= bounds.top && rect.bottom <= bounds.bottom
             })
@@ -155,7 +157,7 @@ test.describe(() => {
     await page.setViewportSize({ width: 1024, height: 768 })
     await page.locator('.zoom-fit').click()
     expect(
-      await page.locator('.viewport').evaluate(el => el.scrollWidth - el.clientWidth),
+      await page.locator('.viewport').evaluate((el) => el.scrollWidth - el.clientWidth),
       'Width-limited Fit includes both chart margins',
     ).toBe(0)
     await page.setViewportSize({ width: 320, height: 568 })
@@ -173,7 +175,7 @@ test('chart region, tab stops, keyboard pan and drawer focus', async ({ page, gu
   await expect(viewport).toHaveAttribute('role', 'region')
   await expect(viewport).toHaveAttribute('aria-label')
   expect(
-    await viewport.evaluate(element => {
+    await viewport.evaluate((element) => {
       const id = element.getAttribute('aria-describedby')
       return id && document.getElementById(id)?.textContent?.trim()
     }),
@@ -191,12 +193,12 @@ test('chart region, tab stops, keyboard pan and drawer focus', async ({ page, gu
   await expect(companion.panel).toBeVisible()
   await checkDrawer()
 
-  const tabStops = await viewport.locator('.node button').evaluateAll(buttons => {
-    const active = buttons.filter(button => button.tabIndex === 0)
+  const tabStops = await viewport.locator('.node button').evaluateAll((buttons) => {
+    const active = buttons.filter((button) => button.tabIndex === 0)
     return {
-      cards: new Set(active.map(button => button.closest('.node'))).size,
+      cards: new Set(active.map((button) => button.closest('.node'))).size,
       count: active.length,
-      skipped: buttons.filter(button => button.tabIndex === -1).length,
+      skipped: buttons.filter((button) => button.tabIndex === -1).length,
     }
   })
   expect(tabStops.cards).toBe(1)
@@ -211,7 +213,7 @@ test('chart region, tab stops, keyboard pan and drawer focus', async ({ page, gu
   await page.keyboard.press('Tab')
   await expect(firstCard).toBeFocused()
   expect(
-    await viewport.evaluate(element => {
+    await viewport.evaluate((element) => {
       const hint = document.getElementById(element.getAttribute('aria-describedby')!)!
       const rect = hint.getBoundingClientRect()
       const zoom = document.querySelector('.zoom')!.getBoundingClientRect()
@@ -242,9 +244,9 @@ test('chart region, tab stops, keyboard pan and drawer focus', async ({ page, gu
   for (const key of ['ArrowDown', 'Home', 'End']) {
     const previous = await activeCard.elementHandle()
     await page.keyboard.press(key)
-    expect(await previous.evaluate(button => button.tabIndex), key).toBe(-1)
+    expect(await previous.evaluate((button) => button.tabIndex), key).toBe(-1)
     expect(
-      await viewport.evaluate(element => {
+      await viewport.evaluate((element) => {
         const card = element.querySelector('.node:has(.node-main:focus)')!.getBoundingClientRect()
         const bounds = element.getBoundingClientRect()
         const sheet = document.querySelector('.drawer')!.getBoundingClientRect()
@@ -266,11 +268,12 @@ test('keyboard focus, drawers and panels leave every chart top unchanged', async
   const first = guide.chartCard('apr15_0010').locator('.node-main')
   const neighbor = guide.chartCard('apr15_0020').locator('.node-main')
   await expect(first).toBeInViewport()
-  const tops = () => page.locator('.viewport, .viewport .node').evaluateAll(async elements => {
-    await document.fonts.ready
-    await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))
-    return elements.map(element => element.getBoundingClientRect().top)
-  })
+  const tops = () =>
+    page.locator('.viewport, .viewport .node').evaluateAll(async (elements) => {
+      await document.fonts.ready
+      await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)))
+      return elements.map((element) => element.getBoundingClientRect().top)
+    })
   const initial = await tops()
   await viewport.focus()
   await page.keyboard.press('Tab')
@@ -278,16 +281,18 @@ test('keyboard focus, drawers and panels leave every chart top unchanged', async
   await expect(page.locator('.node-main:focus-visible')).toBeVisible()
   const hint = page.locator('.chart-keyboard-hint')
   await expect(hint).toHaveCSS('pointer-events', 'none')
-  expect(await hint.evaluate(element => element.getBoundingClientRect().bottom))
-    .toBeLessThanOrEqual(await guide.chartCard('apr15_0010').evaluate(element => element.getBoundingClientRect().top))
+  expect(await hint.evaluate((element) => element.getBoundingClientRect().bottom)).toBeLessThanOrEqual(
+    await guide.chartCard('apr15_0010').evaluate((element) => element.getBoundingClientRect().top),
+  )
   expect(await tops()).toEqual(initial)
   await page.keyboard.press('Enter')
   await expect(guide.drawer).toBeFocused()
   expect(await tops()).toEqual(initial)
   await page.keyboard.press('Escape')
   await expect(first).toBeFocused()
-  const afterEscape = await page.locator('.viewport, .viewport .node').evaluateAll(elements =>
-    elements.map(element => element.getBoundingClientRect().top))
+  const afterEscape = await page
+    .locator('.viewport, .viewport .node')
+    .evaluateAll((elements) => elements.map((element) => element.getBoundingClientRect().top))
   expect(afterEscape).toEqual(initial)
   const box = (await neighbor.boundingBox())!
   await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2)
@@ -321,7 +326,9 @@ test('warmed reading leaves graph fragments to the drawer and restores summary f
   const heading = guide.reading.locator('li:has(> a[data-chart][href="#apr18_0310"]) > h2')
   await expect(heading).toHaveText(/\S/)
   await expect(guide.reading.locator('li[id]')).toHaveCount(0)
-  await page.evaluate(() => { location.hash = 'apr18_0310' })
+  await page.evaluate(() => {
+    location.hash = 'apr18_0310'
+  })
   await expect(guide.drawer).toBeFocused()
   await expect(guide.reading).toHaveJSProperty('open', false)
   await expect(page).toHaveURL('/en/guide/public/apr-18?node=apr18_0310')
@@ -339,7 +346,10 @@ test('warmed reading leaves graph fragments to the drawer and restores summary f
 })
 
 test('vertical arrows never fall back to a sideways step', async ({ page, guide }) => {
-  for (const [section, id] of [['fuuko', 'fuuko_1700'], ['gunfight', 'gunfight_0830']]) {
+  for (const [section, id] of [
+    ['fuuko', 'fuuko_1700'],
+    ['gunfight', 'gunfight_0830'],
+  ]) {
     await guide.gotoChapter('en', section)
     const button = guide.chartCard(id).locator('.node-main')
     await button.focus()
@@ -352,16 +362,17 @@ test('desktop selection and Escape preserve chart coordinates', async ({ page, g
   await guide.gotoChapter('zh', 'nagisa')
   const targets = ['nagisa_0390', 'nagisa_0690', 'nagisa_0800']
   const ids = ['nagisa_0490', ...targets]
-  const geometry = () => page.locator('.canvas').evaluate(async (canvas, ids) => {
-    await document.fonts.ready
-    await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))
-    return ids.map(id => {
-      const card = canvas.querySelector<HTMLElement>(`[data-node="${id}"]`)!
-      return { id, x: card.offsetLeft, y: card.offsetTop, width: card.offsetWidth, height: card.offsetHeight }
-    })
-  }, ids)
+  const geometry = () =>
+    page.locator('.canvas').evaluate(async (canvas, ids) => {
+      await document.fonts.ready
+      await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)))
+      return ids.map((id) => {
+        const card = canvas.querySelector<HTMLElement>(`[data-node="${id}"]`)!
+        return { id, x: card.offsetLeft, y: card.offsetTop, width: card.offsetWidth, height: card.offsetHeight }
+      })
+    }, ids)
   const initial = await geometry()
-  expect(initial.map(card => card.width)).toEqual(ids.map(() => 224))
+  expect(initial.map((card) => card.width)).toEqual(ids.map(() => 224))
   for (const id of targets) {
     await guide.openNode(id)
     await expect(guide.chartCard(id)).toHaveClass(/focused/)
@@ -373,7 +384,10 @@ test('desktop selection and Escape preserve chart coordinates', async ({ page, g
   expect(await geometry()).toEqual(initial)
 })
 
-for (const [width, height] of [[1440, 900], [390, 844]]) {
+for (const [width, height] of [
+  [1440, 900],
+  [390, 844],
+]) {
   test(`locate centers the selected card in the visible chart at ${width}px`, async ({ page, guide }) => {
     await page.setViewportSize({ width, height })
     const id = 'nagisa_0690'
@@ -382,8 +396,8 @@ for (const [width, height] of [[1440, 900], [390, 844]]) {
     const card = guide.chartCard(id)
     const url = page.url()
     const historyLength = await page.evaluate(() => history.length)
-    const cardWidth = await card.evaluate(el => el.getBoundingClientRect().width)
-    await page.locator('.viewport').evaluate(el => el.scrollTo(0, 0))
+    const cardWidth = await card.evaluate((el) => el.getBoundingClientRect().width)
+    await page.locator('.viewport').evaluate((el) => el.scrollTo(0, 0))
     await expect(card).not.toBeInViewport()
     const locate = guide.drawer.getByRole('button', { name: '在流程图中定位' })
     const arrival = await card.locator('.arrival').elementHandle()
@@ -392,8 +406,8 @@ for (const [width, height] of [[1440, 900], [390, 844]]) {
     await expect(locate).toBeFocused()
     await expect(page).toHaveURL(url)
     expect(await page.evaluate(() => history.length)).toBe(historyLength)
-    expect(await card.evaluate(el => el.getBoundingClientRect().width)).toBe(cardWidth)
-    await expect.poll(() => arrival!.evaluate(el => el.isConnected)).toBe(false)
+    expect(await card.evaluate((el) => el.getBoundingClientRect().width)).toBe(cardWidth)
+    await expect.poll(() => arrival!.evaluate((el) => el.isConnected)).toBe(false)
     await expect(card.locator('.arrival')).toBeAttached()
     if (width < 760) return
 
@@ -409,15 +423,15 @@ for (const [width, height] of [[1440, 900], [390, 844]]) {
     await guide.gotoChapter('zh', 'nagisa', right)
     await assertCentered(page, right)
     const pane = page.locator('.viewport')
-    const scrollWidth = () => pane.evaluate(el => el.scrollWidth)
+    const scrollWidth = () => pane.evaluate((el) => el.scrollWidth)
     const originalWidth = await scrollWidth()
-    await pane.evaluate(el => el.scrollTo(0, 0))
+    await pane.evaluate((el) => el.scrollTo(0, 0))
     await locate.click()
     await assertCentered(page, right, true)
     expect(await scrollWidth()).toBeGreaterThan(originalWidth)
 
     const edge = guide.chartCard(right)
-    const left = () => edge.evaluate(el => el.getBoundingClientRect().left)
+    const left = () => edge.evaluate((el) => el.getBoundingClientRect().left)
     const centered = await left()
     await edge.hover()
     await page.mouse.wheel(-400, 0)
@@ -437,14 +451,20 @@ test('cards stay inside the rail and drawer bounds', async ({ page }) => {
     await waitForHydration(page)
     const viewport = page.locator('.viewport')
     if (chapter.startsWith('public'))
-      await viewport.evaluate(el => {
+      await viewport.evaluate((el) => {
         el.scrollTop = 1850
       })
-    await page.waitForFunction(ids => {
+    await page.waitForFunction((ids) => {
       const bounds = document.querySelector('.viewport')!.getBoundingClientRect()
-      return ids.every(id => {
+      return ids.every((id) => {
         const card = document.querySelector('[data-node="' + id + '"]')!.getBoundingClientRect()
-        return card.width === 224 && card.left >= bounds.left + 28 && card.right <= bounds.right && card.top >= bounds.top && card.bottom <= bounds.bottom
+        return (
+          card.width === 224 &&
+          card.left >= bounds.left + 28 &&
+          card.right <= bounds.right &&
+          card.top >= bounds.top &&
+          card.bottom <= bounds.bottom
+        )
       })
     }, ids)
   }
@@ -459,7 +479,7 @@ test('reading follows chapter fragments without the previous query', async ({ pa
   await page.locator('.chapter-reading a[href="/en/guide/kotomi#kotomi_0010"]').click()
   await expect(page).toHaveURL('/en/guide/kotomi?node=kotomi_0010')
   await expect(guide.drawer).toBeVisible()
-  expect(await chapterShell.evaluate(el => el.isConnected)).toBeTruthy()
+  expect(await chapterShell.evaluate((el) => el.isConnected)).toBeTruthy()
 
   await guide.gotoChapter('zh', 'public/apr-21', 'apr21_0600')
   await expect(guide.drawer.locator('.jump')).toHaveText('继续前往 · 美佐枝线 4月21日', { useInnerText: true })
@@ -501,13 +521,13 @@ test.describe(() => {
     for (const tab of await tabs.all()) {
       await tab.click()
       expect(
-        await dialog.getByRole('tabpanel').evaluate(el => {
+        await dialog.getByRole('tabpanel').evaluate((el) => {
           el.scrollTop = el.scrollHeight
           return (
             el.scrollWidth <= el.clientWidth &&
             el.scrollHeight <= el.clientHeight + el.scrollTop + 1 &&
             [...el.querySelectorAll('.node, dt, dd, li')].every(
-              item => item.scrollWidth <= item.clientWidth + 1 && item.scrollHeight <= item.clientHeight + 1,
+              (item) => item.scrollWidth <= item.clientWidth + 1 && item.scrollHeight <= item.clientHeight + 1,
             )
           )
         }),
@@ -566,7 +586,7 @@ test.describe(() => {
     const chapterReading = page.locator('details.chapter-reading')
     await chapterReading.evaluate(
       (panel: HTMLDetailsElement) =>
-        new Promise<void>(resolve => {
+        new Promise<void>((resolve) => {
           panel.addEventListener('toggle', () => resolve(), { once: true })
           panel.open = true
         }),
@@ -594,11 +614,11 @@ test('deep links center cards at saved zoom across locales and drawer widths', a
   await guide.switchLanguage('ja')
   await expect(guide.drawer.getByRole('button', { name: 'フローチャートで表示' })).toBeVisible()
   await assertCentered(page, 'apr20_0360')
-  const beforeClose = await page.locator('.viewport').evaluate(el => el.scrollTop)
+  const beforeClose = await page.locator('.viewport').evaluate((el) => el.scrollTop)
   expect(beforeClose > 300).toBeTruthy()
   await guide.closeDrawer()
   await expect(guide.drawer).not.toBeAttached()
-  expect(Math.abs((await page.locator('.viewport').evaluate(el => el.scrollTop)) - beforeClose) < 3).toBeTruthy()
+  expect(Math.abs((await page.locator('.viewport').evaluate((el) => el.scrollTop)) - beforeClose) < 3).toBeTruthy()
   await guide.gotoChapter('en', 'public/apr-14', 'fuuko_0800')
   await expect(page).toHaveURL('/en/guide/fuuko?node=fuuko_0800')
   await assertCentered(page, 'fuuko_0800')
@@ -612,10 +632,12 @@ test('deep links center cards at saved zoom across locales and drawer widths', a
   for (const width of [760, 761, 960, 1440]) {
     await page.setViewportSize({ width, height: 900 })
     await assertCentered(page, 'fuuko_0800')
-    expect(await guide.drawer.evaluate(el => el.clientWidth === innerWidth), 'Bottom sheet ends at 760px').toBe(width === 760)
+    expect(await guide.drawer.evaluate((el) => el.clientWidth === innerWidth), 'Bottom sheet ends at 760px').toBe(
+      width === 760,
+    )
     if (width > 760) {
       expect(
-        await guide.drawer.evaluate(el => {
+        await guide.drawer.evaluate((el) => {
           const sheet = el.getBoundingClientRect()
           const book = document.querySelector('.book')!.getBoundingClientRect()
           return (
@@ -671,11 +693,14 @@ test.describe(() => {
     const narrowResults = search.results
     await expect(narrowResults.getByRole('option').first()).toBeVisible()
     const resultsBox = await narrowResults.boundingBox()
-    expect(resultsBox && resultsBox.x >= 0 && resultsBox.x + resultsBox.width <= 320, 'Search results fit at 320px').toBeTruthy()
+    expect(
+      resultsBox && resultsBox.x >= 0 && resultsBox.x + resultsBox.width <= 320,
+      'Search results fit at 320px',
+    ).toBeTruthy()
     await narrowResults.getByRole('option').first().click()
     await expect(page).toHaveURL('/en/guide/fuuko?node=fuuko_0800')
     await assertCentered(page, 'fuuko_0800')
-    await page.locator('.viewport').evaluate(el => {
+    await page.locator('.viewport').evaluate((el) => {
       el.scrollTop = 0
     })
     await search.open()
@@ -693,7 +718,7 @@ test('horizontal arrows stay on the same row across branches', async ({ page, gu
   await guide.chartCard('after_story_0130').locator('.node-main').focus()
   await page.keyboard.press('ArrowRight')
   await expect(guide.chartCard('after_story_0130').locator('.node-main')).toBeFocused()
-  const violations = await page.locator('.node').evaluateAll(cards => {
+  const violations = await page.locator('.node').evaluateAll((cards) => {
     const errors = []
     for (const card of cards) {
       const button = card.querySelector<HTMLButtonElement>('.node-main')!
@@ -712,7 +737,11 @@ test('horizontal arrows stay on the same row across branches', async ({ page, gu
 })
 
 test('return links include the remembered date once at both widths', async ({ page, guide }) => {
-  for (const [lang, sectionId] of [['zh', 'nagisa'], ['en', 'misae'], ['ja', 'fuuko']]) {
+  for (const [lang, sectionId] of [
+    ['zh', 'nagisa'],
+    ['en', 'misae'],
+    ['ja', 'fuuko'],
+  ]) {
     await guide.gotoChapter(lang, 'public/apr-26')
     const date = await page.locator('.chapter-title h1').innerText()
     await guide.gotoChapter(lang, sectionId)
@@ -729,7 +758,11 @@ test('return links include the remembered date once at both widths', async ({ pa
 
 for (const touch of [false, true]) {
   test.describe(touch ? 'mobile minimap' : 'desktop minimap', () => {
-    test.use({ hasTouch: touch, isMobile: touch, viewport: touch ? { width: 390, height: 844 } : { width: 1440, height: 900 } })
+    test.use({
+      hasTouch: touch,
+      isMobile: touch,
+      viewport: touch ? { width: 390, height: 844 } : { width: 1440, height: 900 },
+    })
     test('pointer and keyboard move the viewport', async ({ page, guide }) => {
       await guide.gotoChapter('en', 'after-story')
       await checkMinimap(page, touch)
@@ -745,8 +778,11 @@ async function checkMinimap(page: Page, touch: boolean) {
   }
   await expect(minimap).toBeVisible()
   const viewport = page.locator('.viewport')
-  const scroll = () => viewport.evaluate(el => ({ left: el.scrollLeft, top: el.scrollTop }))
-  const room = await viewport.evaluate(el => ({ left: el.scrollWidth - el.clientWidth, top: el.scrollHeight - el.clientHeight }))
+  const scroll = () => viewport.evaluate((el) => ({ left: el.scrollLeft, top: el.scrollTop }))
+  const room = await viewport.evaluate((el) => ({
+    left: el.scrollWidth - el.clientWidth,
+    top: el.scrollHeight - el.clientHeight,
+  }))
   expect(room.top).toBeGreaterThan(1)
   const box = await minimap.boundingBox()
   if (!box) throw new Error('Missing minimap bounds')
@@ -783,7 +819,10 @@ async function checkMinimap(page: Page, touch: boolean) {
   }
 }
 
-for (const [width, height] of [[1440, 900], [390, 844]]) {
+for (const [width, height] of [
+  [1440, 900],
+  [390, 844],
+]) {
   test(`Escape keeps the next pointer target stationary at ${width}px`, async ({ page, guide }) => {
     await page.setViewportSize({ width, height })
     await guide.gotoChapter('en', 'fujibayashi')

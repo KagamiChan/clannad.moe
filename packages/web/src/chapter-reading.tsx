@@ -25,7 +25,9 @@ function Group({ group, renderPart }: { group: ChapterGroup; renderPart: RenderP
         {group.items.map(({ parts, groups }, index) => (
           <li key={index}>
             {parts.map(renderPart)}
-            {groups?.map((child, childIndex) => <Group key={childIndex} group={child} renderPart={renderPart} />)}
+            {groups?.map((child, childIndex) => (
+              <Group key={childIndex} group={child} renderPart={renderPart} />
+            ))}
           </li>
         ))}
       </List>
@@ -33,7 +35,17 @@ function Group({ group, renderPart }: { group: ChapterGroup; renderPart: RenderP
   )
 }
 
-export function ChapterReading({ chapter: initial, lang, sectionId, spoilerShield, open, maskTitle, badgeLabel, onToggle, onJump }: {
+export function ChapterReading({
+  chapter: initial,
+  lang,
+  sectionId,
+  spoilerShield,
+  open,
+  maskTitle,
+  badgeLabel,
+  onToggle,
+  onJump,
+}: {
   chapter: ChapterContent | null
   lang: Lang
   sectionId: string
@@ -48,15 +60,16 @@ export function ChapterReading({ chapter: initial, lang, sectionId, spoilerShiel
   const details = useRef<HTMLDetailsElement>(null)
   // A native fragment can expand the server-rendered disclosure before hydration.
   // Reconcile it before the queued toggle opens reading mode.
-  const hash = useLocation({ select: location => location.hash })
+  const hash = useLocation({ select: (location) => location.hash })
   useLayoutEffect(() => {
     if (details.current) details.current.open = open
   }, [open, hash])
 
   const [warmed, setWarmed] = useState<ChapterContent | null>(null)
-  const cached = initial ?? getCachedChapter(sectionId, lang) ?? (
-    warmed && warmed.sectionId === sectionId && warmed.lang === lang ? warmed : null
-  )
+  const cached =
+    initial ??
+    getCachedChapter(sectionId, lang) ??
+    (warmed && warmed.sectionId === sectionId && warmed.lang === lang ? warmed : null)
   const load = useCallback((id: string) => loadChapter(id, lang), [lang])
   const resource = useAsyncResource(load, open && !cached ? sectionId : undefined)
   const chapter = cached ?? resource.value?.content
@@ -68,7 +81,7 @@ export function ChapterReading({ chapter: initial, lang, sectionId, spoilerShiel
     // A failed speculative load is evicted and retried on demand.
     const warm = () => {
       void load(sectionId)
-        .then(result => {
+        .then((result) => {
           if (active && result) setWarmed(result.content)
         })
         .catch(() => {})
@@ -95,22 +108,35 @@ export function ChapterReading({ chapter: initial, lang, sectionId, spoilerShiel
 
     // Local fragments move focus inside the open reading panel without changing the URL.
     if (section === sectionId && nodeId) {
-      return <a key={index} className="underline" href={'#' + nodeId}>{label}</a>
+      return (
+        <a key={index} className="underline" href={'#' + nodeId}>
+          {label}
+        </a>
+      )
     }
     return (
-      <Link key={index} className="underline" {...sectionLink(section, lang)}
-        hash={nodeId} resetScroll={false} hashScrollIntoView={false}>
+      <Link
+        key={index}
+        className="underline"
+        {...sectionLink(section, lang)}
+        hash={nodeId}
+        resetScroll={false}
+        hashScrollIntoView={false}
+      >
         {label}
       </Link>
     )
   }
   return (
-    <details className="chapter-reading group" ref={details} open={open}
-      onToggle={event => {
+    <details
+      className="chapter-reading group"
+      ref={details}
+      open={open}
+      onToggle={(event) => {
         // Find in page can expand the panel without activating its summary.
         if (event.currentTarget.open !== open) onToggle(event.currentTarget.open)
       }}
-      onClick={event => {
+      onClick={(event) => {
         if (event.defaultPrevented || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
         const link = (event.target as Element).closest('a')
         if (!link?.hash || link.origin !== location.origin) return
@@ -124,59 +150,92 @@ export function ChapterReading({ chapter: initial, lang, sectionId, spoilerShiel
         } else onJump(sectionId, id)
       }}
     >
-      <summary title={m.ui_chapter_reading({}, { locale: lang })}
-        className={buttonVariants({ variant: 'mast', size: 'sm', className: 'list-none align-middle' })}>
+      <summary
+        title={m.ui_chapter_reading({}, { locale: lang })}
+        className={buttonVariants({ variant: 'mast', size: 'sm', className: 'list-none align-middle' })}
+      >
         <BookText size={16} aria-hidden="true" />
         <span className="reading-label">{m.ui_chapter_reading({}, { locale: lang })}</span>
       </summary>
-      {!chapter ? open && (
-        <section className="absolute inset-x-0 top-full z-[5] grid gap-4 bg-card p-5" aria-busy={!resource.failed}>
-          {resource.failed ? (
-            <div role="alert">
-              {m.ui_load_failed({}, { locale: lang })}{' '}
-              <Button variant="outline" size="sm" onClick={resource.retry}>{m.ui_planner_retry({}, { locale: lang })}</Button>
-            </div>
-          ) : (
-            <>
-              <Skeleton className="h-6 w-1/3" />
-              <Skeleton className="h-4 w-5/6" />
-              <Skeleton className="h-4 w-2/3" />
-            </>
-          )}
-        </section>
+      {!chapter ? (
+        open && (
+          <section className="absolute inset-x-0 top-full z-[5] grid gap-4 bg-card p-5" aria-busy={!resource.failed}>
+            {resource.failed ? (
+              <div role="alert">
+                {m.ui_load_failed({}, { locale: lang })}{' '}
+                <Button variant="outline" size="sm" onClick={resource.retry}>
+                  {m.ui_planner_retry({}, { locale: lang })}
+                </Button>
+              </div>
+            ) : (
+              <>
+                <Skeleton className="h-6 w-1/3" />
+                <Skeleton className="h-4 w-5/6" />
+                <Skeleton className="h-4 w-2/3" />
+              </>
+            )}
+          </section>
+        )
       ) : (
-        <section aria-label={chapter.title} className="absolute inset-x-0 top-full z-[5] overflow-auto select-text bg-card px-5 pb-4 whitespace-pre-line leading-relaxed text-[var(--ink-secondary)] [overflow-wrap:anywhere]">
+        <section
+          aria-label={chapter.title}
+          className="absolute inset-x-0 top-full z-[5] overflow-auto select-text bg-card px-5 pb-4 whitespace-pre-line leading-relaxed text-[var(--ink-secondary)] [overflow-wrap:anywhere]"
+        >
           <header className="sticky top-0 flex items-center justify-between gap-2 border-b border-[var(--border-soft)] bg-card py-2">
-            <strong className="min-w-0 leading-snug">{chapter.route === chapter.title ? chapter.title : chapter.route + ' · ' + chapter.title}</strong>
-            <Button size="icon" className="shrink-0" aria-label={m.ui_close({}, { locale: lang })}
+            <strong className="min-w-0 leading-snug">
+              {chapter.route === chapter.title ? chapter.title : chapter.route + ' · ' + chapter.title}
+            </strong>
+            <Button
+              size="icon"
+              className="shrink-0"
+              aria-label={m.ui_close({}, { locale: lang })}
               onClick={() => {
                 const panel = details.current!
                 panel.open = false
                 panel.querySelector('summary')?.focus()
-              }}>
+              }}
+            >
               <X size={18} />
             </Button>
           </header>
           <p className="mt-3 text-sm">
             <a href={localizedPath(lang, markdownPath(sectionId))} className="underline">
               {m.ui_chapter_markdown({}, { locale: lang })}
-              {spoilerShield && <small className={badgeVariants({ variant: 'gold', className: 'ml-1 whitespace-normal' })}> {m.ui_markdown_spoilers({}, { locale: lang })}</small>}
+              {spoilerShield && (
+                <small className={badgeVariants({ variant: 'gold', className: 'ml-1 whitespace-normal' })}>
+                  {' '}
+                  {m.ui_markdown_spoilers({}, { locale: lang })}
+                </small>
+              )}
             </a>
           </p>
           {/* Keep the text searchable while the chart owns fragment navigation. */}
           <ol className="mt-4 list-none">
-            {chapter.nodes.map(node => (
-              <li key={node.id} id={!hydrated || open ? node.id : undefined} tabIndex={-1} className="scroll-mt-14 pb-3">
+            {chapter.nodes.map((node) => (
+              <li
+                key={node.id}
+                id={!hydrated || open ? node.id : undefined}
+                tabIndex={-1}
+                className="scroll-mt-14 pb-3"
+              >
                 <Separator className="mb-3" />
-                <p className="mb-1"><Badge variant="sky">{node.kind}</Badge></p>
-                <h2 className="inline font-semibold text-[var(--accent-sky-deep)]">
-                  {maskTitle(node.id, node.title)}
-                </h2>{' '}
-                <a data-chart href={'#' + node.id} className="text-xs font-normal underline">{m.ui_view_card({}, { locale: lang })}</a>
-                {node.notes.filter(note => permitted(note.visibility, spoilerShield, 'display')).map(note => (
-                  <p key={note.id} className="my-2">{note.text}</p>
+                <p className="mb-1">
+                  <Badge variant="sky">{node.kind}</Badge>
+                </p>
+                <h2 className="inline font-semibold text-[var(--accent-sky-deep)]">{maskTitle(node.id, node.title)}</h2>{' '}
+                <a data-chart href={'#' + node.id} className="text-xs font-normal underline">
+                  {m.ui_view_card({}, { locale: lang })}
+                </a>
+                {node.notes
+                  .filter((note) => permitted(note.visibility, spoilerShield, 'display'))
+                  .map((note) => (
+                    <p key={note.id} className="my-2">
+                      {note.text}
+                    </p>
+                  ))}
+                {node.groups.map((group, index) => (
+                  <Group key={index} group={group} renderPart={renderPart} />
                 ))}
-                {node.groups.map((group, index) => <Group key={index} group={group} renderPart={renderPart} />)}
               </li>
             ))}
           </ol>

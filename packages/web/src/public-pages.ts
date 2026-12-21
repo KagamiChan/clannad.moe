@@ -9,10 +9,16 @@ export function chapterMarkdownLink(lang: Lang, sectionId: string) {
   return { rel: 'alternate', type: 'text/markdown', href: canonicalUrl(lang, markdownPath(sectionId)) }
 }
 
-export const editorialPages = { home: '/', timeline: '/timeline', staff: '/staff', buy: '/buy', about: '/about' } as const
+export const editorialPages = {
+  home: '/',
+  timeline: '/timeline',
+  staff: '/staff',
+  buy: '/buy',
+  about: '/about',
+} as const
 export type EditorialPage = keyof typeof editorialPages
 
-export const chapterIds = manifest.routes.flatMap(route => route.sections.map(section => section.sectionId))
+export const chapterIds = manifest.routes.flatMap((route) => route.sections.map((section) => section.sectionId))
 
 export function chapterPath(sectionId: string) {
   return '/guide/' + sectionId
@@ -32,7 +38,7 @@ export function canonicalUrl(lang: Lang, path: string) {
 
 export function languageAlternates(path: string) {
   return [
-    ...LANGS.map(lang => ({
+    ...LANGS.map((lang) => ({
       hreflang: lang === 'zh-CN' ? 'zh-Hans' : lang,
       href: canonicalUrl(lang, path),
     })),

@@ -33,7 +33,7 @@ test.describe(() => {
     const jet = STEAM_ACHIEVEMENTS[20]
     const shield = guide.shield
     const homeRequests: string[] = []
-    page.on('request', request => {
+    page.on('request', (request) => {
       if (/guide-planner-data|companion-panel-/.test(request.url())) homeRequests.push(request.url())
     })
     await page.addInitScript(() => {
@@ -139,18 +139,20 @@ test.describe(() => {
         await page
           .locator('.planner-panel')
           .evaluate(
-            el =>
+            (el) =>
               el.scrollWidth <= el.clientWidth &&
               document.documentElement.scrollWidth <= innerWidth &&
-              [...el.querySelectorAll('[data-category]')].every(button => button.scrollWidth <= button.clientWidth),
+              [...el.querySelectorAll('[data-category]')].every((button) => button.scrollWidth <= button.clientWidth),
           ),
       ).toBeTruthy()
-      await page.locator('.companion-panel [role=tablist]').evaluate(el => el.parentElement!.scrollIntoView({ block: 'start' }))
+      await page
+        .locator('.companion-panel [role=tablist]')
+        .evaluate((el) => el.parentElement!.scrollIntoView({ block: 'start' }))
       expect(
         await page
           .locator('[data-category=ending]')
           .evaluate(
-            el =>
+            (el) =>
               el.getBoundingClientRect().top >=
               document.querySelector('.companion-panel [role=tablist]')!.getBoundingClientRect().bottom,
           ),
@@ -167,7 +169,7 @@ for (const [current, answer] of [
   [{ apr16_0410: 'apr16_0420', apr18_0520: null }, 'apr21_0030'],
 ] as const) {
   test('observation permits only ' + answer + ' for the recorded run', async ({ page, guide, companion }) => {
-    await page.addInitScript(current => {
+    await page.addInitScript((current) => {
       localStorage.setItem('clannad:plannerTarget', JSON.stringify('sunohara_0560'))
       localStorage.setItem('clannad:plannerHistory', JSON.stringify({ start: 'apr21_0371', current }))
     }, current)
@@ -207,7 +209,9 @@ test('skipped choice history', async ({ page, guide, companion }) => {
   await expect(lunch.locator('option[value=skip]')).toHaveText('Didn’t encounter this choice', { useInnerText: true })
   await expect(panel.locator('[data-plan-history=apr15_0290] option[value=skip]')).toHaveCount(0)
   await lunch.selectOption('skip')
-  expect(await page.evaluate(() => JSON.parse(localStorage.getItem('clannad:plannerHistory')!).current.apr18_0550)).toBe(null)
+  expect(
+    await page.evaluate(() => JSON.parse(localStorage.getItem('clannad:plannerHistory')!).current.apr18_0550),
+  ).toBe(null)
   for (const [key, value] of Object.entries({
     apr15_0290: 'apr15_0300',
     apr17_0540: 'apr17_0550',
@@ -234,10 +238,12 @@ test('rewind clears conflicting history and recovers a route', async ({ page, gu
   await panel.locator('[data-plan-history=apr17_0230]').selectOption('skip')
   await expect(rewind.locator('[data-plan-node=apr17_0240]')).toBeVisible()
   await expect(book).toHaveCount(0)
-  expect(await page.evaluate(() => JSON.parse(localStorage.getItem('clannad:plannerHistory')!).current.apr17_0230)).toBe(null)
+  expect(
+    await page.evaluate(() => JSON.parse(localStorage.getItem('clannad:plannerHistory')!).current.apr17_0230),
+  ).toBe(null)
   await panel.locator('[data-plan-from-title]').click()
-  await page.evaluate(flags => {
-    localStorage.setItem('clannad:progress', JSON.stringify(flags.map(flag => 'clear:' + flag)))
+  await page.evaluate((flags) => {
+    localStorage.setItem('clannad:progress', JSON.stringify(flags.map((flag) => 'clear:' + flag)))
     localStorage.setItem('clannad:plannerTarget', JSON.stringify('after_story_0970'))
   }, AFTER_STORY_CLEAR_FLAGS)
   await guide.gotoChapter('zh', 'after-story', 'after_story_0430')
@@ -248,7 +254,7 @@ test('rewind clears conflicting history and recovers a route', async ({ page, gu
   await expect(rewind).toHaveText(/4月20日 帮忙/, { useInnerText: true })
   await expect(panel).toHaveText(/重新通关渚线/, { useInnerText: true })
   await rewind.locator('[data-plan-node=apr20_0220]').click()
-  await expect(page).toHaveURL(url => url.href.endsWith('/public/apr-20?node=apr20_0220'))
+  await expect(page).toHaveURL((url) => url.href.endsWith('/public/apr-20?node=apr20_0220'))
 })
 
 test('Save Hints toggle persists navigation markers across chapters', async ({ page, guide }) => {
@@ -342,8 +348,10 @@ test.describe(() => {
 
   test('an unshielded import warning stays masked until the node index arrives', async ({ page, guide, companion }) => {
     let release!: () => void
-    const pending = new Promise<void>(resolve => { release = resolve })
-    await page.route(/\/assets\/node-index-en-.*\.js/, async route => {
+    const pending = new Promise<void>((resolve) => {
+      release = resolve
+    })
+    await page.route(/\/assets\/node-index-en-.*\.js/, async (route) => {
       await pending
       await route.continue()
     })
@@ -369,26 +377,29 @@ test.describe(() => {
     ['en', 'Hidden Ending', 'Ushio Ending'],
     ['zh', 'AFTER STORY 隐藏结局', '汐 Ending'],
     ['ja', 'AFTER STORY 隠しエンド', '汐エンド'],
-  ] as const) test(`progress warnings respect the shield in ${lang}`, async ({ page, guide, companion }) => {
-    const locale = lang === 'zh' ? 'zh-CN' : lang
-    const messages = JSON.parse(readFileSync(`packages/web/messages/${locale}.json`, 'utf8'))
-    await guide.gotoChapter(lang, 'intro')
-    const shield = guide.shield
-    const panel = companion.panel
-    const warning = panel.locator('[data-save-warning]')
-    for (const enabled of [true, false]) {
-      if (!enabled) await shield.click()
-      await expect(shield).toHaveAttribute('aria-pressed', String(enabled))
-      await companion.open()
-      await companion.tab('progress').click()
-      await expect(warning).toBeVisible()
-      if (enabled) await expect(panel).not.toHaveText(/汐|Ushio|直幸|Naoyuki/, { useInnerText: true })
-      expect(messages.ui_save_import_merge_note).toContain('{ushio}')
-      await expect(warning).toHaveText(messages.ui_save_import_merge_note.replace('{ushio}', enabled ? hidden : title))
-      await page.keyboard.press('Escape')
-      await expect(panel).toBeHidden()
-    }
-  })
+  ] as const)
+    test(`progress warnings respect the shield in ${lang}`, async ({ page, guide, companion }) => {
+      const locale = lang === 'zh' ? 'zh-CN' : lang
+      const messages = JSON.parse(readFileSync(`packages/web/messages/${locale}.json`, 'utf8'))
+      await guide.gotoChapter(lang, 'intro')
+      const shield = guide.shield
+      const panel = companion.panel
+      const warning = panel.locator('[data-save-warning]')
+      for (const enabled of [true, false]) {
+        if (!enabled) await shield.click()
+        await expect(shield).toHaveAttribute('aria-pressed', String(enabled))
+        await companion.open()
+        await companion.tab('progress').click()
+        await expect(warning).toBeVisible()
+        if (enabled) await expect(panel).not.toHaveText(/汐|Ushio|直幸|Naoyuki/, { useInnerText: true })
+        expect(messages.ui_save_import_merge_note).toContain('{ushio}')
+        await expect(warning).toHaveText(
+          messages.ui_save_import_merge_note.replace('{ushio}', enabled ? hidden : title),
+        )
+        await page.keyboard.press('Escape')
+        await expect(panel).toBeHidden()
+      }
+    })
 })
 
 test.describe(() => {
@@ -422,14 +433,18 @@ test.describe(() => {
     await expect(drawer.locator('li[aria-current=true]')).toHaveText(/抱住她/, { useInnerText: true })
     await expect(drawer).toHaveText(/风子 True Ending/, { useInnerText: true })
     await drawer.getByRole('button', { name: /朋也面对哭泣的渚/ }).click()
-    await expect(page).toHaveURL(url => url.href.endsWith('/apr-24?node=apr24_0780'))
+    await expect(page).toHaveURL((url) => url.href.endsWith('/apr-24?node=apr24_0780'))
   })
 })
 
 test.describe(() => {
   test.use({ viewport: { width: 1360, height: 920 } })
 
-  test('School Life prerequisites and ending completions update event availability', async ({ page, guide, companion }) => {
+  test('School Life prerequisites and ending completions update event availability', async ({
+    page,
+    guide,
+    companion,
+  }) => {
     const panel = companion.panel
     const active = companion.active
     const progress = companion.tab('progress')
@@ -441,7 +456,7 @@ test.describe(() => {
     await guide.gotoChapter('zh', 'after-story', 'after_story_0010')
     await companion.open()
     expect(
-      await panel.evaluate(el => {
+      await panel.evaluate((el) => {
         const drag = new DataTransfer()
         drag.setData('text/plain', 'text')
         return el.dispatchEvent(new DragEvent('dragover', { bubbles: true, cancelable: true, dataTransfer: drag }))
@@ -450,7 +465,9 @@ test.describe(() => {
     const meters = panel.locator('.companion-summary').getByRole('progressbar')
     await panel.locator('[data-plan-target]').fill('公共路线')
     expect(
-      await meters.evaluateAll(bars => bars.map(bar => [bar.getAttribute('aria-valuenow'), bar.getAttribute('aria-valuemax')])),
+      await meters.evaluateAll((bars) =>
+        bars.map((bar) => [bar.getAttribute('aria-valuenow'), bar.getAttribute('aria-valuemax')]),
+      ),
     ).toEqual([
       ['0', '13'],
       ['0', '12'],
@@ -477,7 +494,7 @@ test.describe(() => {
     const chooser = page.waitForEvent('filechooser')
     await button('选择存档文件夹').click()
     expect(
-      await (await chooser).element().evaluate(input => input instanceof HTMLInputElement && input.webkitdirectory),
+      await (await chooser).element().evaluate((input) => input instanceof HTMLInputElement && input.webkitdirectory),
     ).toBeTruthy()
     await orbs.fill('1')
     await plan.click()
@@ -503,7 +520,9 @@ test.describe(() => {
         await expect(completion).toHaveAttribute('aria-pressed', String(!marked))
         await completion.click()
         await expect(completion).toHaveAttribute('aria-pressed', String(marked))
-        expect(await page.evaluate(() => JSON.parse(localStorage.getItem('clannad:progress')!).includes('clear:2'))).toBe(marked)
+        expect(
+          await page.evaluate(() => JSON.parse(localStorage.getItem('clannad:progress')!).includes('clear:2')),
+        ).toBe(marked)
         await change.click()
         await checkWishes(marked)
       }
@@ -519,8 +538,16 @@ test.describe(() => {
     await clear(15).check()
     await plan.click()
     const steps = active.locator('[data-plan-step] [data-plan-node]')
-    const combo = await steps.evaluateAll(items => items.map(item => item.getAttribute('data-plan-node')))
-    for (const id of ['apr15_0270', 'apr17_0550', 'apr18_0310', 'apr18_0350', 'tomoyo_0080', 'tomoyo_0400', 'tomoyo_0500']) {
+    const combo = await steps.evaluateAll((items) => items.map((item) => item.getAttribute('data-plan-node')))
+    for (const id of [
+      'apr15_0270',
+      'apr17_0550',
+      'apr18_0310',
+      'apr18_0350',
+      'tomoyo_0080',
+      'tomoyo_0400',
+      'tomoyo_0500',
+    ]) {
       expect(combo.includes(id), id).toBeTruthy()
     }
     expect(combo.includes('apr18_0560') || combo.includes('apr19_0260')).toBeTruthy()
@@ -568,10 +595,11 @@ test('manual orbs unlock AFTER STORY and replay restores step checks', async ({ 
   await expect(panel.locator('[data-plan-history], [data-plan-from-card]')).toHaveCount(0)
   await expect(page.locator('.companion-active-dot')).toBeVisible()
   await expect(active.locator('[data-plan-step]')).toHaveCount(3)
-  expect(await active.locator('[data-plan-step] [data-plan-node]').evaluateAll(items =>
-    items.map(item => item.getAttribute('data-plan-node')))).toEqual([
-    'after_story_0440', 'after_story_0810', 'after_story_0840',
-  ])
+  expect(
+    await active
+      .locator('[data-plan-step] [data-plan-node]')
+      .evaluateAll((items) => items.map((item) => item.getAttribute('data-plan-node'))),
+  ).toEqual(['after_story_0440', 'after_story_0810', 'after_story_0840'])
   await tick.check()
   await change.click()
   await companion.pickTarget('nagisa_1330')
@@ -594,10 +622,10 @@ test('manual orbs unlock AFTER STORY and replay restores step checks', async ({ 
   expect(
     await panel
       .locator('[data-plan-clear]:visible')
-      .evaluateAll(elements => elements.map(el => el.getAttribute('data-plan-clear'))),
+      .evaluateAll((elements) => elements.map((el) => el.getAttribute('data-plan-clear'))),
   ).toEqual(['32', '43'])
   const tabs = panel.locator('[role=tablist]').locator('..')
-  expect(await tabs.evaluate(el => el.clientWidth === el.parentElement!.parentElement!.clientWidth)).toBeTruthy()
+  expect(await tabs.evaluate((el) => el.clientWidth === el.parentElement!.parentElement!.clientWidth)).toBeTruthy()
   await panel.locator('summary').filter({ hasText: '学园篇通关' }).click()
   await button('清除全部 12 项').click()
   await button(/同步标记已解锁/).click()
@@ -674,7 +702,9 @@ test('import recommendations retain manual answers and flag orb discrepancies', 
   await expect(active).not.toHaveText(/必选 ·/, { useInnerText: true })
   await optional.selectOption('skip')
   await expect(active.locator('[data-answer=apr20_0210]')).toBeVisible()
-  expect((await panel.locator('[data-plan-status]').getAttribute('data-plan-status')) ?? '').toMatch(/^(reachable|conditional)$/)
+  expect((await panel.locator('[data-plan-status]').getAttribute('data-plan-status')) ?? '').toMatch(
+    /^(reachable|conditional)$/,
+  )
   await active.locator('[data-answer=apr20_0210]').click()
   await change.click()
   await button(/^特殊事件/).click()
@@ -735,7 +765,7 @@ test('route notes expand and navigate to the selected condition', async ({ page,
   await notes.locator('summary').click()
   await expect(notes).toHaveAttribute('open')
   const link = notes.locator('a').first()
-  const destination = new URL(await link.evaluate(anchor => (anchor as HTMLAnchorElement).href))
+  const destination = new URL(await link.evaluate((anchor) => (anchor as HTMLAnchorElement).href))
   await link.click()
   await expect(page).toHaveURL(destination.href)
   await expect(guide.chartCard(destination.searchParams.get('node')!)).toHaveClass(/focused/)
@@ -743,7 +773,7 @@ test('route notes expand and navigate to the selected condition', async ({ page,
 
 test('target picker loads once and shields ending recipes', async ({ page, guide, companion }) => {
   const bundles: string[] = []
-  page.on('request', request => {
+  page.on('request', (request) => {
     if (/\/assets\/companion-panel-[^/]+\.js/.test(request.url())) bundles.push(request.url())
     expect(!request.url().includes('reachability.bdd')).toBeTruthy()
   })
@@ -756,7 +786,7 @@ test('target picker loads once and shields ending recipes', async ({ page, guide
   const cards = page.locator('[data-pick-target]')
   const active = companion.active
   const changeTarget = companion.change
-  const targetLabels = await cards.evaluateAll(items => items.map(item => item.getAttribute('aria-label')))
+  const targetLabels = await cards.evaluateAll((items) => items.map((item) => item.getAttribute('aria-label')))
   expect(targetLabels.length).toBe(49)
   await expect(page.locator('[data-recommend-target]').first()).toHaveAttribute('data-recommend-target', 'misae_0140')
   await page.locator('[data-plan-filter=bad]').click()
@@ -810,7 +840,7 @@ test('chart overlay follows the target and can be hidden and restored', async ({
   await expect(page.locator('[data-planner-node=critical]:not([data-card-kind=option])')).toHaveCount(0)
   await active.locator('[data-plan-step]').last().scrollIntoViewIfNeeded()
   await pill.locator('button').first().click()
-  expect(await companion.panel.evaluate(el => el.parentElement?.scrollTop)).toBe(0)
+  expect(await companion.panel.evaluate((el) => el.parentElement?.scrollTop)).toBe(0)
   await expect(overlayToggle).toHaveAttribute('aria-pressed', 'true')
   await expect(overlayToggle).toHaveText('Shown on flowchart', { useInnerText: true })
   await overlayToggle.click()
@@ -895,7 +925,8 @@ test('blocked target pivots to a conditional plan with linked route notes', asyn
   await expect(trapEdge).toBeAttached()
   await expect(pathEdge).toHaveAttribute('stroke-width', '2.8')
   await expect(trapEdge).toHaveAttribute('stroke-dasharray', '5 4')
-  const trapLayout = () => trapCard.evaluate((el: HTMLElement) => [el.offsetLeft, el.offsetTop, el.offsetWidth, el.offsetHeight])
+  const trapLayout = () =>
+    trapCard.evaluate((el: HTMLElement) => [el.offsetLeft, el.offsetTop, el.offsetWidth, el.offsetHeight])
   const highlightedLayout = await trapLayout()
   await page.locator('.planner-clear-overlay').click()
   await expect(trapButton).toHaveCount(0)
@@ -939,7 +970,9 @@ test('event picker restores completed targets and supports mobile replay', async
   await page.getByRole('button', { name: /^Special Events/ }).click()
   await expect(cards.locator('.cvg-event-icon')).toHaveCount(13)
   await expect(cards.locator('.lucide-sparkles')).toHaveCount(1)
-  const branches = await page.locator('[data-pick-target=nagisa_1330], [data-pick-target=nagisa_1360]').allTextContents()
+  const branches = await page
+    .locator('[data-pick-target=nagisa_1330], [data-pick-target=nagisa_1360]')
+    .allTextContents()
   expect(new Set(branches).size).toBe(2)
   await companion.pickTarget('fuuko_0850')
   await expect(active.locator('.cvg-event-master')).toBeVisible()
@@ -1002,7 +1035,7 @@ test('starting at the current card persists steps until the target changes', asy
   await page.locator('[data-plan-from-card]').click()
   const recommended = page.locator('[data-plan-step=recommended]')
   expect(
-    await recommended.locator('a').evaluateAll(links => links.map(a => a.getAttribute('href'))),
+    await recommended.locator('a').evaluateAll((links) => links.map((a) => a.getAttribute('href'))),
     'Only the planned choice is a quick jump',
   ).toEqual(['/en/guide/misae?node=misae_0070', '/en/guide/misae?node=misae_0130'])
   await recommended.locator('[data-plan-node=misae_0130]').click()
@@ -1069,7 +1102,7 @@ test('conditional choices retain history and resume from home', async ({ page, g
   const labels = await unanswered.allTextContents()
   expect(labels.includes('4月18日 · 宿舍走廊遇见美佐枝')).toBeTruthy()
   expect(
-    labels.every(label => /^4月\d+日 · .+/.test(label)),
+    labels.every((label) => /^4月\d+日 · .+/.test(label)),
     labels.join(', '),
   ).toBeTruthy()
   await active.locator('[data-plan-history=apr18_0860]').selectOption('apr18_0870')
@@ -1111,7 +1144,6 @@ test.describe(() => {
   })
 })
 
-
 for (const [target, answer, sibling, mark] of [
   ['fujibayashi_0680', 'fujibayashi_0210', 'fujibayashi_0490', 'clear:4'],
   ['fujibayashi_0490', 'fujibayashi_0220', 'fujibayashi_0680', 'fujibayashi_0490'],
@@ -1124,7 +1156,9 @@ for (const [target, answer, sibling, mark] of [
     await expect(hint).toHaveCount(0)
     await guide.toggleSaveHints()
     await expect(hint).toHaveCount(1)
-    await expect(page.locator('[data-save-here=fujibayashi_0320], [data-node=apr18_0290] .save-point-pill')).toHaveCount(0)
+    await expect(
+      page.locator('[data-save-here=fujibayashi_0320], [data-node=apr18_0290] .save-point-pill'),
+    ).toHaveCount(0)
     const row = companion.steps.filter({ has: hint })
     await expect(row.locator('[data-save-here] + [data-plan-node=' + answer + ']')).toHaveCount(1)
     await expect(row.locator('details')).not.toHaveAttribute('open')
@@ -1145,8 +1179,12 @@ for (const [target, answer, sibling, mark] of [
     await expect(entry).toHaveAttribute('data-save-return', 'fujibayashi_0200')
     await expect(entry).toContainText('April 28')
     await companion.steps.first().locator('input').check()
-    const state = () => page.evaluate(() => ['plannerTarget', 'plannerHistory', 'plannerChecklist', 'progress']
-      .map(key => localStorage.getItem('clannad:' + key)))
+    const state = () =>
+      page.evaluate(() =>
+        ['plannerTarget', 'plannerHistory', 'plannerChecklist', 'progress'].map((key) =>
+          localStorage.getItem('clannad:' + key),
+        ),
+      )
     const before = await state()
     await entry.getByRole('button').press('Enter')
     await expect(companion.steps.filter({ hasText: 'Long or short hair' })).toBeFocused()

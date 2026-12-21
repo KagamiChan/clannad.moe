@@ -5,10 +5,7 @@ import { cn } from '@/lib/utils'
 const Popover = PopoverPrimitive.Root
 const PopoverTrigger = PopoverPrimitive.Trigger
 
-function PopoverContent({
-  className,
-  ...props
-}: ComponentPropsWithoutRef<typeof PopoverPrimitive.Content>) {
+function PopoverContent({ className, ...props }: ComponentPropsWithoutRef<typeof PopoverPrimitive.Content>) {
   return (
     <PopoverPrimitive.Portal>
       <PopoverPrimitive.Content

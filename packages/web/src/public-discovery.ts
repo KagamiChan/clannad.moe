@@ -5,14 +5,25 @@ import { canonicalUrl, chapterIds, chapterPath, editorialPages, languageAlternat
 import { llmPolicyNotice, markdownLink } from './chapter-markdown'
 
 export function renderSitemap() {
-  const escapeXml = (text: string) => text.replaceAll('&', '&amp;').replaceAll('<', '&lt;')
-    .replaceAll('>', '&gt;').replaceAll('"', '&quot;').replaceAll("'", '&apos;')
+  const escapeXml = (text: string) =>
+    text
+      .replaceAll('&', '&amp;')
+      .replaceAll('<', '&lt;')
+      .replaceAll('>', '&gt;')
+      .replaceAll('"', '&quot;')
+      .replaceAll("'", '&apos;')
   const paths = [...Object.values(editorialPages), '/guide/intro', ...chapterIds.map(chapterPath)]
-  const entries = LANGS.flatMap(lang => paths.map(path => {
-    const alternates = languageAlternates(path).map(({ hreflang, href }) =>
-      '    <xhtml:link rel="alternate" hreflang="' + hreflang + '" href="' + escapeXml(href) + '" />')
-    return ['  <url>', '    <loc>' + escapeXml(canonicalUrl(lang, path)) + '</loc>', ...alternates, '  </url>'].join('\n')
-  }))
+  const entries = LANGS.flatMap((lang) =>
+    paths.map((path) => {
+      const alternates = languageAlternates(path).map(
+        ({ hreflang, href }) =>
+          '    <xhtml:link rel="alternate" hreflang="' + hreflang + '" href="' + escapeXml(href) + '" />',
+      )
+      return ['  <url>', '    <loc>' + escapeXml(canonicalUrl(lang, path)) + '</loc>', ...alternates, '  </url>'].join(
+        '\n',
+      )
+    }),
+  )
   return [
     '<?xml version="1.0" encoding="UTF-8"?>',
     '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:xhtml="http://www.w3.org/1999/xhtml">',
@@ -23,20 +34,30 @@ export function renderSitemap() {
 }
 
 export async function renderLlms() {
-  const locales = await Promise.all(LANGS.map(async lang => {
-    const [core] = await Promise.all([loadCore(lang), loadUi(lang)])
-    const labels = catalogFor(lang).discovery
-    const pages = Object.entries(editorialPages).map(([key, path]) =>
-      markdownLink(labels[key as keyof typeof editorialPages], canonicalUrl(lang, path)))
-    pages.push(markdownLink(labels.intro, canonicalUrl(lang, '/guide/intro')))
-    const chapters = manifest.routes.flatMap(route => route.sections.map(({ sectionId }) => {
-      const name = [core[route.labelId ?? ''] ?? route.id, core['section.' + sectionId + '.title'] ?? sectionId]
-      const title = [...new Set(name)].join(' · ')
-      return '- ' + markdownLink(title, canonicalUrl(lang, markdownPath(sectionId))) +
-        ' (' + markdownLink('HTML', canonicalUrl(lang, chapterPath(sectionId))) + ')'
-    }))
-    return ['## ' + LANGUAGE_LABELS[lang], '', '- ' + pages.join(' · '), ...chapters, '']
-  }))
+  const locales = await Promise.all(
+    LANGS.map(async (lang) => {
+      const [core] = await Promise.all([loadCore(lang), loadUi(lang)])
+      const labels = catalogFor(lang).discovery
+      const pages = Object.entries(editorialPages).map(([key, path]) =>
+        markdownLink(labels[key as keyof typeof editorialPages], canonicalUrl(lang, path)),
+      )
+      pages.push(markdownLink(labels.intro, canonicalUrl(lang, '/guide/intro')))
+      const chapters = manifest.routes.flatMap((route) =>
+        route.sections.map(({ sectionId }) => {
+          const name = [core[route.labelId ?? ''] ?? route.id, core['section.' + sectionId + '.title'] ?? sectionId]
+          const title = [...new Set(name)].join(' · ')
+          return (
+            '- ' +
+            markdownLink(title, canonicalUrl(lang, markdownPath(sectionId))) +
+            ' (' +
+            markdownLink('HTML', canonicalUrl(lang, chapterPath(sectionId))) +
+            ')'
+          )
+        }),
+      )
+      return ['## ' + LANGUAGE_LABELS[lang], '', '- ' + pages.join(' · '), ...chapters, '']
+    }),
+  )
   return [
     '# CLANNAD',
     '',

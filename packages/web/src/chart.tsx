@@ -12,15 +12,7 @@ import { coreValue, m, type Lang } from './i18n'
 import { FlowchartNodeCard } from './flowchart-node-card'
 import type { OptionAttribution } from '@clannad/core/option-events'
 import { cardSlots } from './card-slots'
-import {
-  CARD_W,
-  fitCardWidth,
-  prepareLayout,
-  type LayoutResult,
-  roundedPath,
-  type PlacedNode,
-  type Pt,
-} from './layout'
+import { CARD_W, fitCardWidth, prepareLayout, type LayoutResult, roundedPath, type PlacedNode, type Pt } from './layout'
 
 type LayoutPath = {
   id: string
@@ -59,15 +51,18 @@ function keyboardTarget({ nodes, paths }: ChartLayout, ids: string[], id: string
   // Routed edges already contract hidden nodes and omit retries and menu variants.
   if (vertical) {
     const neighbors = paths.flatMap(({ from, to }) => {
-      const next = step > 0 ? (from === id && to) : (to === id && from)
+      const next = step > 0 ? from === id && to : to === id && from
       return next && step * (nodes[next].y - origin.y) > 0 ? [next] : []
     })
-    if (neighbors.length) return neighbors.sort((a, b) =>
-      step * (nodes[a].y - nodes[b].y) ||
-      Math.abs(nodes[a].x - origin.x) - Math.abs(nodes[b].x - origin.x) ||
-      nodes[a].x - nodes[b].x)[0]
+    if (neighbors.length)
+      return neighbors.sort(
+        (a, b) =>
+          step * (nodes[a].y - nodes[b].y) ||
+          Math.abs(nodes[a].x - origin.x) - Math.abs(nodes[b].x - origin.x) ||
+          nodes[a].x - nodes[b].x,
+      )[0]
   } else {
-    const row = ids.filter(next => nodes[next].y === origin.y && step * (nodes[next].x - origin.x) > 0)
+    const row = ids.filter((next) => nodes[next].y === origin.y && step * (nodes[next].x - origin.x) > 0)
     return row.sort((a, b) => step * (nodes[a].x - nodes[b].x))[0]
   }
 
@@ -98,22 +93,19 @@ const CANVAS_TOP = 18
 // the first playable menu is farther down a different column.
 function openingFrame({ layers, nodes, edges }: LayoutResult, kinds: ReadonlyMap<string, CardKind>) {
   const entry = nodes[layers[0].ids[0]]
-  const fork = layers.find(layer => layer.ids.length > 1)
-  const menus = Object.values(nodes).filter(node => kinds.get(node.id) === 'selection')
-  const firstRow = Math.min(...menus.map(node => node.y))
-  const prompts = menus.filter(node => node.y === firstRow)
-  const options = edges.filter(edge => prompts.some(menu => menu.id === edge.from)).map(edge => nodes[edge.to])
-  const cards = [entry, ...(fork?.ids ?? []).map(id => nodes[id]), ...prompts, ...options]
-  const left = Math.min(...cards.map(card => card.x))
-  const right = Math.max(...cards.map(card => card.x + card.width))
-  const bottom = Math.max(...cards.map(card => card.y + card.height))
+  const fork = layers.find((layer) => layer.ids.length > 1)
+  const menus = Object.values(nodes).filter((node) => kinds.get(node.id) === 'selection')
+  const firstRow = Math.min(...menus.map((node) => node.y))
+  const prompts = menus.filter((node) => node.y === firstRow)
+  const options = edges.filter((edge) => prompts.some((menu) => menu.id === edge.from)).map((edge) => nodes[edge.to])
+  const cards = [entry, ...(fork?.ids ?? []).map((id) => nodes[id]), ...prompts, ...options]
+  const left = Math.min(...cards.map((card) => card.x))
+  const right = Math.max(...cards.map((card) => card.x + card.width))
+  const bottom = Math.max(...cards.map((card) => card.y + card.height))
   return { width: right - left, x: (left + right) / 2, bottom }
 }
 
-function toChartLayout(
-  layout: LayoutResult,
-  kindById: ReadonlyMap<string, CardKind>,
-): ChartLayout {
+function toChartLayout(layout: LayoutResult, kindById: ReadonlyMap<string, CardKind>): ChartLayout {
   const nodes: ChartLayout['nodes'] = {}
   for (const node of Object.values(layout.nodes) as PlacedNode[]) {
     nodes[node.id] = {
@@ -239,9 +231,12 @@ export function Chart({
     const cards = pane.current?.querySelectorAll<HTMLElement>('.node[data-node]')
     if (!cards?.length) return
     const observer = new ResizeObserver(() => {
-      const measured = Array.from(cards, card => [card.dataset.node!, card.offsetHeight] as const)
-      setCardHeights(previous => previous?.size === measured.length &&
-        measured.every(([id, height]) => previous.get(id) === height) ? previous : new Map(measured))
+      const measured = Array.from(cards, (card) => [card.dataset.node!, card.offsetHeight] as const)
+      setCardHeights((previous) =>
+        previous?.size === measured.length && measured.every(([id, height]) => previous.get(id) === height)
+          ? previous
+          : new Map(measured),
+      )
     })
     for (const card of cards) observer.observe(card, { box: 'border-box' })
     return () => observer.disconnect()
@@ -249,15 +244,20 @@ export function Chart({
   const kindById = useMemo(() => displayKinds(data), [data])
 
   const contentOf = useMemo(() => {
-    const slots = new Map(data.nodes.map(node => [node.id, cardSlots(data, node, attribution, {
-      title: textOf(node),
-      save: saveBadges?.has(node.id) ?? false,
-      ui: key => m[key]({}, { locale: lang }),
-      badge: badgeLabel,
-      event: mark => coreValue(lang, 'event.' + mark + '.label', mark),
-      count: count => m.ui_event_count({ count }, { locale: lang }),
-      sectionTitle: id => jumpTargetTitle(id, lang),
-    })]))
+    const slots = new Map(
+      data.nodes.map((node) => [
+        node.id,
+        cardSlots(data, node, attribution, {
+          title: textOf(node),
+          save: saveBadges?.has(node.id) ?? false,
+          ui: (key) => m[key]({}, { locale: lang }),
+          badge: badgeLabel,
+          event: (mark) => coreValue(lang, 'event.' + mark + '.label', mark),
+          count: (count) => m.ui_event_count({ count }, { locale: lang }),
+          sectionTitle: (id) => jumpTargetTitle(id, lang),
+        }),
+      ]),
+    )
     return (node: GraphNode) => slots.get(node.id)!
   }, [data, lang, textOf, badgeLabel, attribution, saveBadges])
 
@@ -304,16 +304,23 @@ export function Chart({
     })
   }, [layout])
   const dates = useMemo(() => {
-    const cards = new Map(data.nodes.filter(node => node.kind === 'date' && node.dateRole !== 'exit')
-      .map(node => [node.id, textOf(node)]))
-    return readingOrder.filter(id => cards.has(id)).map(id => ({ id, label: cards.get(id)! }))
+    const cards = new Map(
+      data.nodes
+        .filter((node) => node.kind === 'date' && node.dateRole !== 'exit')
+        .map((node) => [node.id, textOf(node)]),
+    )
+    return readingOrder.filter((id) => cards.has(id)).map((id) => ({ id, label: cards.get(id)! }))
   }, [data, readingOrder, textOf])
   const firstNode = readingOrder[0]
   // Reserve space for the floating zoom controls below the first choices.
-  const initialZoom = layout && mobile && paneWidth && autoFit && zoom === 1
-    ? Math.min(1, (paneWidth - 24) / layout.opening.width,
-      Math.max(0.25, (paneHeight - CANVAS_TOP - 64) / layout.opening.bottom))
-    : zoom
+  const initialZoom =
+    layout && mobile && paneWidth && autoFit && zoom === 1
+      ? Math.min(
+          1,
+          (paneWidth - 24) / layout.opening.width,
+          Math.max(0.25, (paneHeight - CANVAS_TOP - 64) / layout.opening.bottom),
+        )
+      : zoom
   const effectiveZoom = embedded ? 1 : (fitZoom ?? initialZoom)
   const initialNode = layout?.nodes[focus] ? focus : firstNode
   const [activeNodeId, setActiveNodeId] = useState(initialNode)
@@ -343,18 +350,27 @@ export function Chart({
     mounted.current = true
     const restored = pane.current?.querySelector<HTMLElement>('[data-node]:focus-within')?.dataset.node
     const id = focus || (initial ? firstNode : restored)
-    pendingFocus.current = id ? {
-      id,
-      locate,
-      smooth: Boolean(focus) && !initial && (locate || mode === 'jump') && !matchMedia('(prefers-reduced-motion: reduce)').matches,
-      select: !locate && !initial && (!focus || mode === 'select'),
-    } : null
+    pendingFocus.current = id
+      ? {
+          id,
+          locate,
+          smooth:
+            Boolean(focus) &&
+            !initial &&
+            (locate || mode === 'jump') &&
+            !matchMedia('(prefers-reduced-motion: reduce)').matches,
+          select: !locate && !initial && (!focus || mode === 'select'),
+        }
+      : null
   }, [focus, focusSeq, locateSeq, lang, firstNode])
 
-  const visibleHeight = useCallback((element: HTMLElement) => {
-    if (!bottomSheet) return element.clientHeight
-    return Math.max(0, window.innerHeight - bottomSheet.offsetHeight - element.getBoundingClientRect().top)
-  }, [bottomSheet])
+  const visibleHeight = useCallback(
+    (element: HTMLElement) => {
+      if (!bottomSheet) return element.clientHeight
+      return Math.max(0, window.innerHeight - bottomSheet.offsetHeight - element.getBoundingClientRect().top)
+    },
+    [bottomSheet],
+  )
 
   function anchorZoom(next: number) {
     const el = pane.current
@@ -391,7 +407,8 @@ export function Chart({
       const y = anchor ? anchor.y : node!.y + node!.height / 2
       if (request?.locate) {
         const edge = Math.min(x, layout.width - x) * effectiveZoom
-        setCameraGutters(el,
+        setCameraGutters(
+          el,
           Math.max(0, width / 2 - edge - CANVAS_LEFT),
           Math.max(0, height / 2 - y * effectiveZoom - CANVAS_TOP),
         )
@@ -400,14 +417,25 @@ export function Chart({
       const centered = x * effectiveZoom + origin.x - width / 2
       // Keep the left inset when the target fits on the first screen.
       // Wide chapters can start several columns away from the origin.
-      const left = wide && !anchor && !request?.locate && effectiveZoom === 1 && node &&
-        origin.x + node.x + node.width + CANVAS_LEFT <= width ? 0 : Math.max(0, centered)
+      const left =
+        wide &&
+        !anchor &&
+        !request?.locate &&
+        effectiveZoom === 1 &&
+        node &&
+        origin.x + node.x + node.width + CANVAS_LEFT <= width
+          ? 0
+          : Math.max(0, centered)
       const top = opening ? 0 : y * effectiveZoom + origin.y - height / 2
       zoomAnchor.current = null
       const margin = focus ? 0 : 12
-      if (request?.select && node &&
-          Math.abs(centered - el.scrollLeft) + node.width * effectiveZoom / 2 <= width / 2 - margin &&
-          Math.abs(top - el.scrollTop) + node.height * effectiveZoom / 2 <= height / 2 - margin) return
+      if (
+        request?.select &&
+        node &&
+        Math.abs(centered - el.scrollLeft) + (node.width * effectiveZoom) / 2 <= width / 2 - margin &&
+        Math.abs(top - el.scrollTop) + (node.height * effectiveZoom) / 2 <= height / 2 - margin
+      )
+        return
       el.scrollTo({ left, top, behavior: request?.smooth ? 'smooth' : 'instant' })
     }
     center()
@@ -419,7 +447,21 @@ export function Chart({
       cancelAnimationFrame(frame)
       observer.disconnect()
     }
-  }, [layout, effectiveZoom, embedded, focus, focusSeq, locateSeq, lang, bottomSheet, visibleHeight, wide, mobile, autoFit, zoom])
+  }, [
+    layout,
+    effectiveZoom,
+    embedded,
+    focus,
+    focusSeq,
+    locateSeq,
+    lang,
+    bottomSheet,
+    visibleHeight,
+    wide,
+    mobile,
+    autoFit,
+    zoom,
+  ])
 
   useLayoutEffect(() => {
     if (embedded) return
@@ -441,8 +483,11 @@ export function Chart({
       const y1 = Math.min(layout.height, top + height)
       const w = Math.max(0, x1 - x0)
       const h = Math.max(0, y1 - y0)
-      setView(view => view.x === x0 && view.y === y0 && view.width === w && view.height === h
-        ? view : { x: x0, y: y0, width: w, height: h })
+      setView((view) =>
+        view.x === x0 && view.y === y0 && view.width === w && view.height === h
+          ? view
+          : { x: x0, y: y0, width: w, height: h },
+      )
     }
     update()
     let frame = 0
@@ -486,10 +531,17 @@ export function Chart({
   if (!layout) return <p role="alert">{m.ui_load_failed({}, { locale: lang })}</p>
   return (
     <div
-      className={embedded ? 'chart-shell motion-content relative w-full' : 'chart-shell motion-content relative flex min-h-0 flex-1 flex-col'}
+      className={
+        embedded
+          ? 'chart-shell motion-content relative w-full'
+          : 'chart-shell motion-content relative flex min-h-0 flex-1 flex-col'
+      }
       data-engine="custom"
     >
-      <span id={keyboardHintId} className={embedded ? 'sr-only top-0 left-0' : 'chart-keyboard-hint sr-only top-0 left-0'}>
+      <span
+        id={keyboardHintId}
+        className={embedded ? 'sr-only top-0 left-0' : 'chart-keyboard-hint sr-only top-0 left-0'}
+      >
         {m.ui_chart_keyboard_hint({}, { locale: lang })}
       </span>
       <div
@@ -503,17 +555,23 @@ export function Chart({
         aria-label={m.ui_chart_aria({}, { locale: lang })}
         aria-describedby={keyboardHintId}
         tabIndex={embedded ? undefined : 0}
-        onFocus={event => {
+        onFocus={(event) => {
           cancelFocus()
           const id = event.target.closest<HTMLElement>('[data-node]')?.dataset.node
           if (id) setActiveNodeId(id)
         }}
         onWheel={cancelFocus}
         onTouchMove={cancelFocus}
-        onKeyDown={event => {
+        onKeyDown={(event) => {
           if (/^(Arrow|Page|Home|End| )/.test(event.key)) cancelFocus()
-          if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey ||
-              !/^(Arrow(Down|Up|Left|Right)|Home|End)$/.test(event.key)) return
+          if (
+            event.altKey ||
+            event.ctrlKey ||
+            event.metaKey ||
+            event.shiftKey ||
+            !/^(Arrow(Down|Up|Left|Right)|Home|End)$/.test(event.key)
+          )
+            return
           const id = (event.target as Element).closest<HTMLElement>('[data-node]')?.dataset.node
           if (!id) return
           event.preventDefault()
@@ -540,12 +598,7 @@ export function Chart({
         }}
         onPointerDown={(e) => {
           cancelFocus()
-          if (
-            embedded ||
-            e.pointerType !== 'mouse' ||
-            e.button !== 0 ||
-            (e.target as Element).closest('.node, button')
-          )
+          if (embedded || e.pointerType !== 'mouse' || e.button !== 0 || (e.target as Element).closest('.node, button'))
             return
           const element = e.currentTarget
           drag.current = {
@@ -563,7 +616,7 @@ export function Chart({
             e.currentTarget.scrollTop = current.top + current.y - e.clientY
           }
         }}
-        onLostPointerCapture={event => {
+        onLostPointerCapture={(event) => {
           if (drag.current) releaseCameraGutters(event.currentTarget)
           drag.current = null
         }}
@@ -574,7 +627,9 @@ export function Chart({
             width: layout.width * effectiveZoom + 56,
             marginInline: 'auto',
             overflow: 'clip',
-            height: embedded ? layout.height + 40 : `calc(${layout.height * effectiveZoom + CANVAS_TOP}px + 50% + var(--sheet-space, 0px))`,
+            height: embedded
+              ? layout.height + 40
+              : `calc(${layout.height * effectiveZoom + CANVAS_TOP}px + 50% + var(--sheet-space, 0px))`,
             position: 'relative',
           }}
         >
@@ -606,13 +661,20 @@ export function Chart({
                   kind={point.kind}
                   lang={lang}
                   dateExit={isDateExit}
-                  replay={node.returnsToReducedMenu || node.jumps.some(jump => jump.kind === 'menuReturn')}
+                  replay={node.returnsToReducedMenu || node.jumps.some((jump) => jump.kind === 'menuReturn')}
                   visited={isVisited}
                   met={isMet}
                   focusSeq={focusSeq + locateSeq}
                   focused={focus === node.id}
-                  planner={point.kind === 'option' && overlay?.critical.has(node.id) ? 'critical'
-                    : overlay?.nodes.has(node.id) ? 'path' : overlay?.traps.has(node.id) ? 'trap' : undefined}
+                  planner={
+                    point.kind === 'option' && overlay?.critical.has(node.id)
+                      ? 'critical'
+                      : overlay?.nodes.has(node.id)
+                        ? 'path'
+                        : overlay?.traps.has(node.id)
+                          ? 'trap'
+                          : undefined
+                  }
                   onPrimary={primary}
                   onJump={onJump}
                   onComment={() => onSelect(node)}
@@ -638,16 +700,35 @@ export function Chart({
       </div>
       {!embedded && (
         <>
-          <ChartZoomControls lang={lang} zoom={effectiveZoom} changeZoom={changeZoom} onFit={fitChart}
-            fitMode={fitMode} dates={dates} onDate={id => {
+          <ChartZoomControls
+            lang={lang}
+            zoom={effectiveZoom}
+            changeZoom={changeZoom}
+            onFit={fitChart}
+            fitMode={fitMode}
+            dates={dates}
+            onDate={(id) => {
               const node = layout.nodes[id]
               setActiveNodeId(id)
-              centerChart(node.x + node.width / 2, node.y + node.height / 2,
-                matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth')
+              centerChart(
+                node.x + node.width / 2,
+                node.y + node.height / 2,
+                matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth',
+              )
             }}
-            showMap={showMap} setShowMap={setShowMap} />
-          <ChartMinimap lang={lang} layout={layout} focus={focus} view={view} showMap={showMap}
-            pane={pane} cancelFocus={cancelFocus} onCenter={centerChart} />
+            showMap={showMap}
+            setShowMap={setShowMap}
+          />
+          <ChartMinimap
+            lang={lang}
+            layout={layout}
+            focus={focus}
+            view={view}
+            showMap={showMap}
+            pane={pane}
+            cancelFocus={cancelFocus}
+            onCenter={centerChart}
+          />
         </>
       )}
     </div>

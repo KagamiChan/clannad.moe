@@ -8,7 +8,9 @@ import { createMemoryHistory, createRootRoute, createRouter, RouterContextProvid
 export function presentationServer() {
   const root = fileURLToPath(new URL('.', import.meta.url))
   return createServer({
-    root, configFile: false, appType: 'custom',
+    root,
+    configFile: false,
+    appType: 'custom',
     resolve: { alias: { '@': root + 'src' } },
     server: { middlewareMode: true, hmr: false, ws: false, watch: null },
     optimizeDeps: { noDiscovery: true },
@@ -19,5 +21,7 @@ export function presentationServer() {
 const router = createRouter({ routeTree: createRootRoute(), history: createMemoryHistory({ initialEntries: ['/'] }) })
 
 export function renderSurface<P extends object>(component: ComponentType<P>, props: P) {
-  return renderToStaticMarkup(createElement(RouterContextProvider, { router, children: createElement(component, props) }))
+  return renderToStaticMarkup(
+    createElement(RouterContextProvider, { router, children: createElement(component, props) }),
+  )
 }

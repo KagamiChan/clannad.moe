@@ -53,7 +53,7 @@ const BLANK_GLOBAL_REPORT: LoadedSaveReport = {
     inspectOnly: false,
     orbs: 0,
     events: [],
-    clears: PLANNER_CLEAR_FLAGS.map(flag => ({ flag, cleared: false })),
+    clears: PLANNER_CLEAR_FLAGS.map((flag) => ({ flag, cleared: false })),
   },
   sync: {
     orbsBefore: 0,
@@ -112,9 +112,7 @@ function CompanionSheetDemo({
   const { value: nodeIndex } = useAsyncResource(loadNodeIndex, lang)
   const [tab, setTab] = useState<CompanionTab>(initialTab)
   const [target, setTarget] = useState(initialTarget)
-  const [progress, setProgress] = useState<string[]>(() =>
-    setOrbCount(initialProgress, initialOrbs),
-  )
+  const [progress, setProgress] = useState<string[]>(() => setOrbCount(initialProgress, initialOrbs))
   const [history, setHistory] = useState<RunHistory>({})
   const [overlay, setOverlay] = useState(true)
   const [replayTarget, setReplayTarget] = useState('')
@@ -142,14 +140,37 @@ function CompanionSheetDemo({
           companion={companion}
           tracking={{ progress, update: setProgress }}
           planner={{
-            savePoints: hints && nodeIndex ? savePointsForGuide(new Set(progress), nodeIndex, lang, shield, target ? { plan, full: !history.start } : { school: history.school }) : undefined,
-            nodeIndex, focus: '', target, onTarget: setTarget, plan,
-            history, onHistory: setHistory, onJumpStep: () => {},
-            overlay, onOverlay: setOverlay, spoilerShield: shield,
-            replayTarget, setReplayTarget, checked, setChecked,
+            savePoints:
+              hints && nodeIndex
+                ? savePointsForGuide(
+                    new Set(progress),
+                    nodeIndex,
+                    lang,
+                    shield,
+                    target ? { plan, full: !history.start } : { school: history.school },
+                  )
+                : undefined,
+            nodeIndex,
+            focus: '',
+            target,
+            onTarget: setTarget,
+            plan,
+            history,
+            onHistory: setHistory,
+            onJumpStep: () => {},
+            overlay,
+            onOverlay: setOverlay,
+            spoilerShield: shield,
+            replayTarget,
+            setReplayTarget,
+            checked,
+            setChecked,
           }}
           save={{
-            lastSync: null, saveBusy: false, saveError, saveReport,
+            lastSync: null,
+            saveBusy: false,
+            saveError,
+            saveReport,
             onImportSave: () => {},
             onResetProgress: () => {
               setProgress([])
@@ -175,9 +196,7 @@ export default meta
 type Story = StoryObj<typeof meta>
 
 export const RoutePlanIdle: Story = {
-  render: (_args, { globals }) => (
-    <CompanionSheetDemo lang={storyLocale(globals)} initialTab="plan" />
-  ),
+  render: (_args, { globals }) => <CompanionSheetDemo lang={storyLocale(globals)} initialTab="plan" />,
 }
 
 export const NewGuide: Story = {
@@ -188,11 +207,7 @@ export const NewGuide: Story = {
 
 export const RoutePlanActive: Story = {
   render: (_args, { globals }) => (
-    <CompanionSheetDemo
-      lang={storyLocale(globals)}
-      initialTab="plan"
-      initialTarget="misae_0140"
-    />
+    <CompanionSheetDemo lang={storyLocale(globals)} initialTab="plan" initialTarget="misae_0140" />
   ),
 }
 
@@ -248,11 +263,15 @@ export const InvalidSaveError: Story = {
 }
 
 export const SteamAchievements: Story = {
-  render: (_, { globals }) => <CompanionSheetDemo lang={storyLocale(globals)} achievements initialProgress={['clear:2']} />,
+  render: (_, { globals }) => (
+    <CompanionSheetDemo lang={storyLocale(globals)} achievements initialProgress={['clear:2']} />
+  ),
 }
 
 export const JetSaito: Story = {
-  render: (_, { globals }) => <CompanionSheetDemo lang={storyLocale(globals)} initialTarget="ACH_JET_SAITOU" shield={false} />,
+  render: (_, { globals }) => (
+    <CompanionSheetDemo lang={storyLocale(globals)} initialTarget="ACH_JET_SAITOU" shield={false} />
+  ),
 }
 
 export const AllAchievements: Story = {
@@ -264,6 +283,12 @@ export const April28Save: Story = {
 }
 
 export const April28Return: Story = {
-  render: (_, { globals }) => <CompanionSheetDemo lang={storyLocale(globals)} initialTarget="fujibayashi_0680"
-    initialProgress={['fujibayashi_0490']} hints />,
+  render: (_, { globals }) => (
+    <CompanionSheetDemo
+      lang={storyLocale(globals)}
+      initialTarget="fujibayashi_0680"
+      initialProgress={['fujibayashi_0490']}
+      hints
+    />
+  ),
 }

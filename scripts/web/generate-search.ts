@@ -6,9 +6,22 @@ import { loadGuide, isLabel, markup } from '../planner/guide-loader.ts'
 import { readFileSync } from 'node:fs'
 import { languageFromPrefix } from '@clannad/core/language'
 import { selectSegmentText } from '../../packages/web/src/comment-template.ts'
-import { liveChoiceNodes, localizeMenus, localizeSection, routeTextResolver, type SteamMenu } from '../../packages/web/src/localize-guide.ts'
+import {
+  liveChoiceNodes,
+  localizeMenus,
+  localizeSection,
+  routeTextResolver,
+  type SteamMenu,
+} from '../../packages/web/src/localize-guide.ts'
 import { boundMenus, choiceParents } from '@clannad/core/menu-table'
-import { searchLocales, type SearchDoc, type SearchField, type SearchIndex, type SearchLocale, type SearchSection } from '../../packages/web/src/search-types.ts'
+import {
+  searchLocales,
+  type SearchDoc,
+  type SearchField,
+  type SearchIndex,
+  type SearchLocale,
+  type SearchSection,
+} from '../../packages/web/src/search-types.ts'
 import type { NeutralSection, NodeRef } from '@clannad/core/types'
 
 function check(condition: unknown, message: string): asserts condition {
@@ -23,17 +36,20 @@ type LocaleSource = {
 }
 
 function loadSource(guide: ReturnType<typeof loadGuide>, lang: SearchLocale, sections: NeutralSection[]): LocaleSource {
-  const values = new Map(sections.map(({ sectionId }) => [
-    sectionId, guide.chunkValues(lang, 'sections/' + sectionId),
-  ]))
+  const values = new Map(sections.map(({ sectionId }) => [sectionId, guide.chunkValues(lang, 'sections/' + sectionId)]))
   const nodeIndex = new Map(Object.entries(guide.buildNodeIndex(lang)))
   for (const { sectionId, nodes } of sections) {
     const texts = values.get(sectionId)!
     for (const node of nodes) {
       const comment = node.comment
       if (comment) {
-        const templates = [comment.selectId, comment.cautionId, comment.eventNoteId,
-          ...comment.optionGroups.map(group => group.eventNoteId), ...comment.rules?.map(rule => rule.textId) ?? []]
+        const templates = [
+          comment.selectId,
+          comment.cautionId,
+          comment.eventNoteId,
+          ...comment.optionGroups.map((group) => group.eventNoteId),
+          ...(comment.rules?.map((rule) => rule.textId) ?? []),
+        ]
         for (const key of [comment.titleId, comment.summaryId, ...templates]) {
           if (!key) continue
           const value = texts[key]
@@ -45,7 +61,10 @@ function loadSource(guide: ReturnType<typeof loadGuide>, lang: SearchLocale, sec
           }
         }
       }
-      check(isLabel(nodeIndex.get(node.id)?.text), `${lang} missing label or unresolved markup at ${sectionId}/${node.id}`)
+      check(
+        isLabel(nodeIndex.get(node.id)?.text),
+        `${lang} missing label or unresolved markup at ${sectionId}/${node.id}`,
+      )
     }
   }
   return { core: guide.chunkValues(lang, 'core'), menus: guide.chunkValues(lang, 'menus'), sections: values, nodeIndex }
@@ -67,7 +86,7 @@ function sectionAncestors(section: ReturnType<typeof localizeSection>) {
     while (layer.length) {
       yield layer
       for (const node of layer) seen.add(node)
-      layer = [...new Set(layer.flatMap(node => parents.get(node) ?? []))].filter(node => !seen.has(node))
+      layer = [...new Set(layer.flatMap((node) => parents.get(node) ?? []))].filter((node) => !seen.has(node))
     }
   }
 }
@@ -85,16 +104,22 @@ function groupBy<T>(items: T[], key: (item: T) => string) {
   return groups
 }
 
-function distinguishResults(docs: SourcedDoc[], ancestors: Ancestors, catalog: Catalog, branches: ReadonlyMap<string, boolean>) {
-  const byId = new Map(docs.map(doc => [doc.nodeId, doc]))
-  const groups = groupBy(docs, doc => JSON.stringify([doc.kind, doc.text, doc.date]))
+function distinguishResults(
+  docs: SourcedDoc[],
+  ancestors: Ancestors,
+  catalog: Catalog,
+  branches: ReadonlyMap<string, boolean>,
+) {
+  const byId = new Map(docs.map((doc) => [doc.nodeId, doc]))
+  const groups = groupBy(docs, (doc) => JSON.stringify([doc.kind, doc.text, doc.date]))
 
   function* contexts(doc: SourcedDoc) {
     const tag = catalog.endings[doc.nodeId]?.safeTag
     if (tag) yield { id: doc.nodeId, text: tag }
     for (const layer of ancestors(doc.nodeId)) {
-      const node = layer.map(id => byId.get(id)).find(node => node && node.kind !== 'date' &&
-        node.text !== doc.text && !branches.has(node.nodeId))
+      const node = layer
+        .map((id) => byId.get(id))
+        .find((node) => node && node.kind !== 'date' && node.text !== doc.text && !branches.has(node.nodeId))
       if (node) yield { id: node.nodeId, text: node.text }
     }
   }
@@ -103,12 +128,12 @@ function distinguishResults(docs: SourcedDoc[], ancestors: Ancestors, catalog: C
   // both the menu title and an earlier choice to identify the occurrence.
   for (const group of groups.values()) {
     if (group.length < 2) continue
-    const pending = [group.map(doc => ({ doc, path: contexts(doc) }))]
+    const pending = [group.map((doc) => ({ doc, path: contexts(doc) }))]
     while (pending.length) {
       const rows = pending.pop()!
-      const next = rows.map(row => ({ ...row, label: row.path.next().value }))
-      if (!next.some(row => row.label)) continue
-      const parts = groupBy(next, row => row.label?.text ?? '')
+      const next = rows.map((row) => ({ ...row, label: row.path.next().value }))
+      if (!next.some((row) => row.label)) continue
+      const parts = groupBy(next, (row) => row.label?.text ?? '')
       if (parts.size > 1) {
         for (const { doc, label } of next) {
           if (!label) continue
@@ -125,15 +150,19 @@ function distinguishResults(docs: SourcedDoc[], ancestors: Ancestors, catalog: C
 }
 
 function sectionDates(section: ReturnType<typeof localizeSection>, ancestors: Ancestors) {
-  const anchors = new Map(section.nodes.filter(node => node.kind === 'date')
-    .map(node => [node.id, node.text.match(/(?:\d{1,2}月\d{1,2}日|[A-Za-z]+ \d{1,2})$/)?.[0] ?? '']))
+  const anchors = new Map(
+    section.nodes
+      .filter((node) => node.kind === 'date')
+      .map((node) => [node.id, node.text.match(/(?:\d{1,2}月\d{1,2}日|[A-Za-z]+ \d{1,2})$/)?.[0] ?? '']),
+  )
   const result = new Map<string, { date: string; dateNodeId: string }>()
   for (const { id } of section.nodes) {
     for (const layer of ancestors(id)) {
-      const dates = new Set(layer.filter(node => anchors.has(node)).map(node => anchors.get(node)!))
+      const dates = new Set(layer.filter((node) => anchors.has(node)).map((node) => anchors.get(node)!))
       if (dates.size) {
         const date = dates.values().next().value
-        if (dates.size === 1 && date) result.set(id, { date, dateNodeId: layer.find(node => anchors.get(node) === date)! })
+        if (dates.size === 1 && date)
+          result.set(id, { date, dateNodeId: layer.find((node) => anchors.get(node) === date)! })
         break
       }
     }
@@ -144,8 +173,8 @@ function sectionDates(section: ReturnType<typeof localizeSection>, ancestors: An
 function addField(doc: SearchDoc, kind: SearchField['kind'], text: string | null | undefined, source?: string) {
   if (!text?.trim() || text === doc.text) return
   check(!markup.test(text), `unresolved text markup at ${doc.sectionId}/${doc.nodeId} (${kind})`)
-  const fields = doc.fields ??= []
-  if (!fields.some(field => field.kind === kind && field.text === text && field.source === source)) {
+  const fields = (doc.fields ??= [])
+  if (!fields.some((field) => field.kind === kind && field.text === text && field.source === source)) {
     fields.push({ kind, text, source })
   }
 }
@@ -173,8 +202,12 @@ function addMenuFields(doc: SearchDoc, menu: SteamMenu, direct: boolean) {
 }
 
 function addReadings(doc: SearchDoc, readings: ReadonlyMap<string, string>, used: Set<string>) {
-  const originals = unique([doc.text, ...(doc.fields ?? [])
-    .filter(field => field.kind === 'title' || field.kind === 'choice').map(field => field.text)])
+  const originals = unique([
+    doc.text,
+    ...(doc.fields ?? [])
+      .filter((field) => field.kind === 'title' || field.kind === 'choice')
+      .map((field) => field.text),
+  ])
   const forms = new Set<string>()
   for (const original of originals) {
     const substitutions = [...readings].filter(([term]) => original.includes(term))
@@ -183,10 +216,13 @@ function addReadings(doc: SearchDoc, readings: ReadonlyMap<string, string>, used
       used.add(term)
       combined = combined.replaceAll(term, reading)
     }
-    for (const text of unique([combined, ...substitutions.map(([term, reading]) => original.replaceAll(term, reading))])) {
+    for (const text of unique([
+      combined,
+      ...substitutions.map(([term, reading]) => original.replaceAll(term, reading)),
+    ])) {
       if (text === original || forms.has(text)) continue
       forms.add(text)
-      const docForms = doc.forms ??= []
+      const docForms = (doc.forms ??= [])
       docForms.push({ kind: 'reading', text, original: original === doc.text ? undefined : original })
     }
   }
@@ -214,26 +250,44 @@ function addLegacyAliases(doc: SearchDoc, lang: SearchLocale) {
   }
   for (const text of extra) {
     if (text === doc.text) continue
-    const forms = doc.forms ??= []
-    if (!forms.some(form => form.text === text)) forms.push({ kind: 'alias', text })
+    const forms = (doc.forms ??= [])
+    if (!forms.some((form) => form.text === text)) forms.push({ kind: 'alias', text })
   }
 }
 
-export function generateSearchIndexes(guide = loadGuide(), messageRoot = new URL('../../packages/web/messages/', import.meta.url)): Record<SearchLocale, SearchIndex> {
+export function generateSearchIndexes(
+  guide = loadGuide(),
+  messageRoot = new URL('../../packages/web/messages/', import.meta.url),
+): Record<SearchLocale, SearchIndex> {
   const { manifest, searchAliases: editorial, menuTable } = guide
   const neutralSections = [...guide.sections.values()]
-  const liveMenuIds = boundMenus(menuTable).filter(binding => binding.role === 'live-choice').map(binding => binding.parentId)
+  const liveMenuIds = boundMenus(menuTable)
+    .filter((binding) => binding.role === 'live-choice')
+    .map((binding) => binding.parentId)
   const choices = liveChoiceNodes(menuTable)
   const parents = choiceParents(menuTable)
-  const sources = { zh: loadSource(guide, 'zh', neutralSections), en: loadSource(guide, 'en', neutralSections), ja: loadSource(guide, 'ja', neutralSections) }
-  const routeTerms = new Map(manifest.routes.map(({ id, labelId }) => [id, unique([
-    id.replaceAll('-', ' '),
-    ...searchLocales.flatMap(lang => {
-      const values = sources[lang].core
-      return [values[`route.${id}.title`], ...(values[labelId ?? `route.${id}.label`] ?? '').split(/[/／]/)]
-    }),
-    ...(editorial.routeAliases.get(id) ?? []),
-  ].map(value => value?.trim()).filter(isLabel))]))
+  const sources = {
+    zh: loadSource(guide, 'zh', neutralSections),
+    en: loadSource(guide, 'en', neutralSections),
+    ja: loadSource(guide, 'ja', neutralSections),
+  }
+  const routeTerms = new Map(
+    manifest.routes.map(({ id, labelId }) => [
+      id,
+      unique(
+        [
+          id.replaceAll('-', ' '),
+          ...searchLocales.flatMap((lang) => {
+            const values = sources[lang].core
+            return [values[`route.${id}.title`], ...(values[labelId ?? `route.${id}.label`] ?? '').split(/[/／]/)]
+          }),
+          ...(editorial.routeAliases.get(id) ?? []),
+        ]
+          .map((value) => value?.trim())
+          .filter(isLabel),
+      ),
+    ]),
+  )
   const usedReadings = new Set<string>()
   const indexes = {} as Record<SearchLocale, SearchIndex>
 
@@ -260,10 +314,15 @@ export function generateSearchIndexes(guide = loadGuide(), messageRoot = new URL
       }
       const nodeIndex = new Map([...labels].map(([id, entry]) => [id, { ...entry, parentId: parents.get(id) }]))
       const docs = new Map<string, SourcedDoc>()
-      const sections = neutralSections.map(section => {
+      const sections = neutralSections.map((section) => {
         try {
           return localizeSection(section, values.get(section.sectionId)!, {
-            lang, liveMenuIds, choices, core: source.core, nodeIndex, routeText: routeTextResolver(source.core),
+            lang,
+            liveMenuIds,
+            choices,
+            core: source.core,
+            nodeIndex,
+            routeText: routeTextResolver(source.core),
           })
         } catch (error) {
           throw new Error(`Search index: unable to localize ${lang}/${section.sectionId}`, { cause: error })
@@ -273,8 +332,10 @@ export function generateSearchIndexes(guide = loadGuide(), messageRoot = new URL
       for (const section of sections) {
         const { sectionId, route, title } = section
         const routeLabel = source.core[`route.${route}.label`]
-        check(isLabel(routeLabel) && isLabel(source.core[`section.${sectionId}.title`]),
-          `${lang} missing route or section label in ${sectionId}`)
+        check(
+          isLabel(routeLabel) && isLabel(source.core[`section.${sectionId}.title`]),
+          `${lang} missing route or section label in ${sectionId}`,
+        )
         sectionInfo[sectionId] = { title, routeId: route, route: routeLabel, routeTerms: routeTerms.get(route)! }
         const ancestors = sectionAncestors(section)
         const dates = sectionDates(section, ancestors)
@@ -284,18 +345,32 @@ export function generateSearchIndexes(guide = loadGuide(), messageRoot = new URL
           if (node.visibility === 'hidden') continue
           const marks = attribution.eventMarksByNode.get(node.id)
           docs.set(node.id, {
-            sectionId, nodeId: node.id, text: node.text, kind: kinds.get(node.id)!, endingKind: node.endingKind,
-            eventMarks: marks?.length ? marks : undefined, ...dates.get(node.id),
+            sectionId,
+            nodeId: node.id,
+            text: node.text,
+            kind: kinds.get(node.id)!,
+            endingKind: node.endingKind,
+            eventMarks: marks?.length ? marks : undefined,
+            ...dates.get(node.id),
           })
         }
-        distinguishResults(reading.flatMap(node => docs.get(node.id) ?? []), ancestors, catalog, guide.branches)
+        distinguishResults(
+          reading.flatMap((node) => docs.get(node.id) ?? []),
+          ancestors,
+          catalog,
+          guide.branches,
+        )
       }
 
       for (const section of sections) {
         for (const node of section.nodes) {
           const doc = docs.get(node.id)
           if (!doc) continue
-          function addSegments(kind: SearchField['kind'], parts: Parameters<typeof selectSegmentText>[0], date?: string) {
+          function addSegments(
+            kind: SearchField['kind'],
+            parts: Parameters<typeof selectSegmentText>[0],
+            date?: string,
+          ) {
             const prefix = date ? date + ' ' : ''
             addField(doc!, kind, prefix + selectSegmentText(parts))
           }
@@ -304,11 +379,11 @@ export function generateSearchIndexes(guide = loadGuide(), messageRoot = new URL
           for (const row of rows ?? []) addSegments('comment', row.segments, row.date)
           if (comment || rows) {
             const segments = [
-              ...comment?.selectSegments ?? [],
-              ...comment?.cautionSegments ?? [],
-              ...comment?.eventNoteSegments ?? [],
-              ...comment?.optionGroups.flatMap(group => group.eventNoteSegments ?? []) ?? [],
-              ...rows?.flatMap(row => row.segments) ?? [],
+              ...(comment?.selectSegments ?? []),
+              ...(comment?.cautionSegments ?? []),
+              ...(comment?.eventNoteSegments ?? []),
+              ...(comment?.optionGroups.flatMap((group) => group.eventNoteSegments ?? []) ?? []),
+              ...(rows?.flatMap((row) => row.segments) ?? []),
             ]
             for (const segment of segments) {
               if (segment.kind !== 'ref') continue
@@ -346,7 +421,7 @@ export function generateSearchIndexes(guide = loadGuide(), messageRoot = new URL
           }
         }
         // Successor indexing follows graph semantics even when a choice displays as an event or orb.
-        const rawKinds = new Map(section.nodes.map(node => [node.id, node.kind]))
+        const rawKinds = new Map(section.nodes.map((node) => [node.id, node.kind]))
         for (const { from, to } of section.edges) {
           const parent = docs.get(from)
           const child = docs.get(to)
@@ -361,7 +436,12 @@ export function generateSearchIndexes(guide = loadGuide(), messageRoot = new URL
             // Keep Chinese successor labels from the public guide in every locale.
             if (lang !== 'zh') {
               const mask = guide.catalogs.zh.masks[to]
-              addField(parent, 'successor', mask && !allowSpoilers ? mask.maskedTitle : sources.zh.nodeIndex.get(to)?.text, key)
+              addField(
+                parent,
+                'successor',
+                mask && !allowSpoilers ? mask.maskedTitle : sources.zh.nodeIndex.get(to)?.text,
+                key,
+              )
             }
           }
           if (rawKinds.get(from) === 'condition') {
@@ -404,7 +484,10 @@ export function generateSearchIndexes(guide = loadGuide(), messageRoot = new URL
         if (mask && !allowSpoilers) continue
         if (lang === 'ja') addReadings(doc, editorial.readings, usedReadings)
         addLegacyAliases(doc, lang)
-        for (const text of [...editorial.cards.get(doc.nodeId) ?? [], ...searchLocales.map(key => guide.catalogs[key].eventAliases[doc.nodeId])]) {
+        for (const text of [
+          ...(editorial.cards.get(doc.nodeId) ?? []),
+          ...searchLocales.map((key) => guide.catalogs[key].eventAliases[doc.nodeId]),
+        ]) {
           if (text && text !== doc.text) (doc.forms ??= []).push({ kind: 'alias', text })
         }
       }
@@ -413,10 +496,15 @@ export function generateSearchIndexes(guide = loadGuide(), messageRoot = new URL
         const { title, description, safeAliases } = catalog.achievements[item.id]
         const visible = permitted(achievementVisibility(item.hidden), shield, 'search')
         if (item.kind === 'orbs' || item.kind === 'all-achievements') {
-          if (visible) aggregates.push({
-            kind: 'achievement', achievementId: item.id, sectionId: '', nodeId: '', text: title,
-            fields: [{ kind: 'note', text: description }],
-          })
+          if (visible)
+            aggregates.push({
+              kind: 'achievement',
+              achievementId: item.id,
+              sectionId: '',
+              nodeId: '',
+              text: title,
+              fields: [{ kind: 'note', text: description }],
+            })
           continue
         }
         const doc = docs.get(item.kind === 'target' ? item.targetId : item.nodeId)
@@ -427,7 +515,7 @@ export function generateSearchIndexes(guide = loadGuide(), messageRoot = new URL
           addField(doc, 'catalog', description, item.id)
           const alias = editorial.achievementAliases.get(item.id)
           if (alias) {
-            const forms = docs.get(alias)!.forms ??= []
+            const forms = (docs.get(alias)!.forms ??= [])
             for (const key of searchLocales) {
               forms.push({ kind: 'alias', text: guide.catalogs[key].achievements[item.id].title })
             }
@@ -439,8 +527,13 @@ export function generateSearchIndexes(guide = loadGuide(), messageRoot = new URL
     const { docs, aggregates } = compile(false)
     const safe = compile(true)
     indexes[lang] = {
-      schemaVersion: 4, lang, sections: sectionInfo, docs, aggregates, achievementLabel: ui.ui_steam,
-      publicDocs: safe.docs.map((doc, i) => JSON.stringify(doc) === JSON.stringify(docs[i]) ? i : doc),
+      schemaVersion: 4,
+      lang,
+      sections: sectionInfo,
+      docs,
+      aggregates,
+      achievementLabel: ui.ui_steam,
+      publicDocs: safe.docs.map((doc, i) => (JSON.stringify(doc) === JSON.stringify(docs[i]) ? i : doc)),
       publicAggregates: safe.aggregates,
     }
   }

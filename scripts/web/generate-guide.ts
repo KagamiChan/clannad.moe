@@ -17,7 +17,9 @@ const output = fileURLToPath(new URL('../../packages/web/src/generated/', import
 type Guide = ReturnType<typeof loadGuide>
 
 export function createPlannerCache() {
-  let cached: { key: string; planner: ReturnType<typeof generatePlanner>; paths: ReturnType<typeof checkSkipCauses>['paths'] } | undefined
+  let cached:
+    | { key: string; planner: ReturnType<typeof generatePlanner>; paths: ReturnType<typeof checkSkipCauses>['paths'] }
+    | undefined
   return (guide: Guide) => {
     const { manifest, sections, menuTable, saves, achievements, preferences, skipCauses } = guide
     const key = JSON.stringify([manifest, [...sections], menuTable, saves, achievements, preferences, skipCauses])
@@ -26,7 +28,7 @@ export function createPlannerCache() {
     const { paths } = checkSkipCauses(skipCauses, sections.values(), planner, (ok, message) => {
       if (!ok) throw Error(message)
     })
-    return cached = { key, planner, paths }
+    return (cached = { key, planner, paths })
   }
 }
 
@@ -44,7 +46,11 @@ export function generateGuide(guide = loadGuide(), directory = output, compile =
   emit('menus', { ...menuTable, exits: guide.exits })
 
   const search = generateSearchIndexes(guide, messages)
-  const live = new Set(boundMenus(menuTable).filter(menu => menu.role === 'live-choice').map(menu => menu.parentId))
+  const live = new Set(
+    boundMenus(menuTable)
+      .filter((menu) => menu.role === 'live-choice')
+      .map((menu) => menu.parentId),
+  )
   const choices = liveChoiceNodes(menuTable)
   const sources = new Set([...live, ...choices])
   const parents = choiceParents(menuTable)
@@ -57,7 +63,7 @@ export function generateGuide(guide = loadGuide(), directory = output, compile =
       const refs = new Set<string>()
       const choiceIds: string[] = []
       for (const { id, choiceRef, conditionRef, conditionFormula, jumps, comment } of section.nodes) {
-        for (const ref of [conditionRef, choiceRef, ...jumps.map(jump => jump.target)]) {
+        for (const ref of [conditionRef, choiceRef, ...jumps.map((jump) => jump.target)]) {
           if (ref && ref.sectionId !== section.sectionId && index[ref.nodeId]) {
             externalLabels[ref.nodeId] = index[ref.nodeId]
           }
@@ -77,10 +83,17 @@ export function generateGuide(guide = loadGuide(), directory = output, compile =
           for (const choice of group.choices) if (choice.choiceRef) refs.add(choice.choiceRef.nodeId)
         }
       }
-      const references = Object.fromEntries([...refs].map(key => [key, {
-        ...index[key], parentId: parents.get(key), sourceKind: sourceKind(guide.nodeIndex.get(key)!.node, sources.has(key)),
-      }]))
-      const liveMenuIds = section.nodes.filter(node => live.has(node.id)).map(node => node.id)
+      const references = Object.fromEntries(
+        [...refs].map((key) => [
+          key,
+          {
+            ...index[key],
+            parentId: parents.get(key),
+            sourceKind: sourceKind(guide.nodeIndex.get(key)!.node, sources.has(key)),
+          },
+        ]),
+      )
+      const liveMenuIds = section.nodes.filter((node) => live.has(node.id)).map((node) => node.id)
       const values = guide.chunkValues(lang, 'sections/' + sectionId)
       emit('locales/' + lang + '/sections/' + sectionId, { values, liveMenuIds, references, externalLabels, choiceIds })
     }
@@ -88,8 +101,11 @@ export function generateGuide(guide = loadGuide(), directory = output, compile =
 
   // Finish validation and serialization before touching the last good snapshot.
   mkdirSync(directory, { recursive: true })
-  const stale = new Set(readdirSync(directory, { recursive: true, withFileTypes: true })
-    .filter(entry => entry.isFile()).map(entry => join(entry.parentPath, entry.name)))
+  const stale = new Set(
+    readdirSync(directory, { recursive: true, withFileTypes: true })
+      .filter((entry) => entry.isFile())
+      .map((entry) => join(entry.parentPath, entry.name)),
+  )
   for (const [name, content] of files) {
     const file = join(directory, name)
     if (stale.delete(file) && readFileSync(file).equals(Buffer.from(content))) continue
@@ -108,16 +124,18 @@ export function watchGuide(root = new URL('../../', import.meta.url), generate =
   let timer: NodeJS.Timeout | undefined
   // Generation is synchronous. Events queued during any pass are delivered
   // after it returns, so only debounce pending callbacks, never discard them.
-  const watchers = [data, messages].map(dir => watch(dir, { recursive: true }, () => {
-    clearTimeout(timer)
-    timer = setTimeout(() => {
-      try {
-        run()
-      } catch (error) {
-        console.error('Guide generation failed', error)
-      }
-    }, 100)
-  }))
+  const watchers = [data, messages].map((dir) =>
+    watch(dir, { recursive: true }, () => {
+      clearTimeout(timer)
+      timer = setTimeout(() => {
+        try {
+          run()
+        } catch (error) {
+          console.error('Guide generation failed', error)
+        }
+      }, 100)
+    }),
+  )
   function close() {
     clearTimeout(timer)
     for (const watcher of watchers) watcher.close()

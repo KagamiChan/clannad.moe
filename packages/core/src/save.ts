@@ -11,13 +11,16 @@ import bindings from '../../../data/save-bindings.json' with { type: 'json' }
 import catalog from '../../../data/steam-achievements.json' with { type: 'json' }
 
 // Both supported runtimes provide the Encoding API. Keep its contract local to this parser.
-declare const TextDecoder: new (encoding?: string, options?: { fatal: boolean }) => {
+declare const TextDecoder: new (
+  encoding?: string,
+  options?: { fatal: boolean },
+) => {
   decode(bytes: Uint8Array): string
 }
 
 export const SIGLUS_ACHIEVEMENT_FLAG_KEYS = catalog
-  .filter(a => a.kind !== 'target' || a.independent)
-  .map(a => ({ flag: a.flag, key: 'ach:' + a.id }))
+  .filter((a) => a.kind !== 'target' || a.independent)
+  .map((a) => ({ flag: a.flag, key: 'ach:' + a.id }))
 
 export class SaveFormatError extends Error {
   constructor(message: string) {
@@ -29,28 +32,31 @@ export class SaveFormatError extends Error {
 // Guide-mapped Steam clear and first-award flags. The planner's catalog test
 // checks coverage against the section bindings, including the Fuko spend.
 // Title mode's promotion to After Story (seen0001.ss:859).
-export const AFTER_STORY_CLEAR_FLAGS = bindings.clears.filter(c => c.unlock).map(c => c.flag)
-export const PLANNER_CLEAR_FLAGS = bindings.clears.map(c => c.flag)
-export const orbKeys = new Set(bindings.clears.filter(c => c.kind === 'orb').map(c => plannerClearKey(c.flag)))
-export const endingFlags = new Map(bindings.clears.flatMap(c => c.endings?.map(id => [id, c.flag] as const) ?? []))
-export const eventKeys = new Map(bindings.events.map(e => [e.target, e.key]))
-export const replayClear = bindings.clears.find(c => c.replay)!.flag
-export const tapeCounter = bindings.clears.find(c => c.kind === 'counter')!
-export const spend = bindings.clears.find(c => c.kind === 'spend')!
+export const AFTER_STORY_CLEAR_FLAGS = bindings.clears.filter((c) => c.unlock).map((c) => c.flag)
+export const PLANNER_CLEAR_FLAGS = bindings.clears.map((c) => c.flag)
+export const orbKeys = new Set(bindings.clears.filter((c) => c.kind === 'orb').map((c) => plannerClearKey(c.flag)))
+export const endingFlags = new Map(bindings.clears.flatMap((c) => c.endings?.map((id) => [id, c.flag] as const) ?? []))
+export const eventKeys = new Map(bindings.events.map((e) => [e.target, e.key]))
+export const replayClear = bindings.clears.find((c) => c.replay)!.flag
+export const tapeCounter = bindings.clears.find((c) => c.kind === 'counter')!
+export const spend = bindings.clears.find((c) => c.kind === 'spend')!
 const spendKey = plannerClearKey(spend.flag)
 
 // A shared clear alone cannot identify the ending. Track manual derivations separately.
-const shared = bindings.clears.find(c => c.endings && c.endings.length > 1)!
+const shared = bindings.clears.find((c) => c.endings && c.endings.length > 1)!
 export const FUKO_ENDINGS = new Set(shared.endings!)
 const fukoClear = plannerClearKey(shared.flag)
 const derivedFukoClear = 'derived:' + fukoClear
-const steamFlag = (id: string) => catalog.find(a => a.targetId === id)!.flag
+const steamFlag = (id: string) => catalog.find((a) => a.targetId === id)!.flag
 
 // Nagisa's Good Ending writes these answers at seen6514.ss:725–738.
 function schoolAnswers(g: number[]) {
   const { requires, records } = bindings.school
-  if (g[requires] !== 1 || records.some(r => r.answers.some(a => a.flags.some(i => g[i] !== 0 && g[i] !== 1)))) return
-  return Object.fromEntries(records.map(r => [r.question, r.answers.find(a => a.flags.some(i => g[i]))?.value ?? r.fallback]))
+  if (g[requires] !== 1 || records.some((r) => r.answers.some((a) => a.flags.some((i) => g[i] !== 0 && g[i] !== 1))))
+    return
+  return Object.fromEntries(
+    records.map((r) => [r.question, r.answers.find((a) => a.flags.some((i) => g[i]))?.value ?? r.fallback]),
+  )
 }
 
 const MAX_UNPACKED = 64 * 1024 * 1024
@@ -174,7 +180,8 @@ class Reader {
   str(end = this.length): string {
     if (this.pos + 4 > end) throw new SaveFormatError('Truncated save string.')
     const length = this.i32()
-    if (length < 0 || length > 0x100000 || this.pos + length * 2 > end) throw new SaveFormatError('Invalid save string.')
+    if (length < 0 || length > 0x100000 || this.pos + length * 2 > end)
+      throw new SaveFormatError('Invalid save string.')
     this.require(length * 2)
     const value = this.decoder.decode(this.bytes.subarray(this.pos, this.pos + length * 2))
     this.pos += length * 2
@@ -280,13 +287,7 @@ function parseGlobal(blob: Uint8Array): GlobalSave {
     const first = candidate.getInt32(cgStart, true)
     const jump = candidate.getInt32(cgStart + 4, true)
     const count = candidate.getInt32(cgStart + 8, true)
-    if (
-      first === 0 &&
-      cgStart + 12 <= jump &&
-      jump <= reader.length &&
-      count >= 0 &&
-      count <= 200_000
-    ) {
+    if (first === 0 && cgStart + 12 <= jump && jump <= reader.length && count >= 0 && count <= 200_000) {
       reader.pos = cgStart + 4
     }
   }
@@ -444,13 +445,23 @@ function parseRealLive(blob: Uint8Array): ParsedSave {
   const header = u32(0)
   const magic = String.fromCharCode(...blob.subarray(24, 40))
   const global = magic === 'AVG_GLOBAL_SAVE\0'
-  if (magic.startsWith('AVG_SYSTEM') || (!global && magic.startsWith('AVG_GLOBAL_SAVE')) ||
-      header < (global ? 64 : 512) || header > (global ? 4096 : 8192) || header + 8 > blob.length) {
+  if (
+    magic.startsWith('AVG_SYSTEM') ||
+    (!global && magic.startsWith('AVG_GLOBAL_SAVE')) ||
+    header < (global ? 64 : 512) ||
+    header > (global ? 4096 : 8192) ||
+    header + 8 > blob.length
+  ) {
     throw new SaveFormatError('Unsupported save file.')
   }
   const size = u32(header + 4)
-  if (u32(header - 12) !== header || u32(header - 8) !== size || size === 0 ||
-      u32(header - 4) !== blob.length - header || u32(header) !== blob.length - header) {
+  if (
+    u32(header - 12) !== header ||
+    u32(header - 8) !== size ||
+    size === 0 ||
+    u32(header - 4) !== blob.length - header ||
+    u32(header) !== blob.length - header
+  ) {
     throw new SaveFormatError('Invalid RealLive save sizes.')
   }
   if (global) {
@@ -460,14 +471,26 @@ function parseRealLive(blob: Uint8Array): ParsedSave {
   }
 
   // SYSTEMTIME stores the weekday before the day of the month.
-  const [year, month, , day, hour, minute, second, millisecond] =
-    Array.from({ length: 8 }, (_, i) => view.getUint16(8 + 2 * i, true))
-  if (year < 1990 || year > 2200 || month < 1 || month > 12 || day < 1 || day > 31 ||
-      hour > 23 || minute > 59 || second > 59 || millisecond > 999) {
+  const [year, month, , day, hour, minute, second, millisecond] = Array.from({ length: 8 }, (_, i) =>
+    view.getUint16(8 + 2 * i, true),
+  )
+  if (
+    year < 1990 ||
+    year > 2200 ||
+    month < 1 ||
+    month > 12 ||
+    day < 1 ||
+    day > 31 ||
+    hour > 23 ||
+    minute > 59 ||
+    second > 59 ||
+    millisecond > 999
+  ) {
     throw new SaveFormatError('Invalid RealLive timestamp.')
   }
   return {
-    kind: 'slot', engine: 'reallive',
+    kind: 'slot',
+    engine: 'reallive',
     savedAt: { year, month, day, hour, minute, second, millisecond },
     title: realLiveString(blob.subarray(156, 412)) || realLiveString(blob.subarray(28, 156)),
     scene: '',
@@ -509,23 +532,25 @@ export function describeSave(save: ParsedSave): SaveReport {
   const orbValue = save.G[0]
   const orbs = Number.isInteger(orbValue) && orbValue >= 0 && orbValue <= MAX_ORBS ? orbValue : undefined
   const achievement = (...values: number[]) =>
-    values.includes(1) ? true : values.every(value => value === 0) ? false : undefined
+    values.includes(1) ? true : values.every((value) => value === 0) ? false : undefined
   // RealLive uses G[100..127] for CG and Dangopedia bitmasks.
   const realLive = save.engine === 'reallive'
-  const achievements = realLive ? undefined : SIGLUS_ACHIEVEMENT_FLAG_KEYS.flatMap(({ flag, key }) => {
-    const unlocked = achievement(save.G[flag])
-    return unlocked === undefined ? [] : [{ key, unlocked }]
-  })
+  const achievements = realLive
+    ? undefined
+    : SIGLUS_ACHIEVEMENT_FLAG_KEYS.flatMap(({ flag, key }) => {
+        const unlocked = achievement(save.G[flag])
+        return unlocked === undefined ? [] : [{ key, unlocked }]
+      })
   const targets = bindings.targets.flatMap(({ id, both, steam, realLive: pc, addOnly }) => {
-    const flags = [...both ?? [], ...realLive ? pc ?? [] : steam ? [steamFlag(id)] : []]
-    if (!flags.length || !flags.every(i => save.G[i] === 0 || save.G[i] === 1)) return []
-    const cleared = flags.some(i => save.G[i] === 1)
+    const flags = [...(both ?? []), ...(realLive ? (pc ?? []) : steam ? [steamFlag(id)] : [])]
+    if (!flags.length || !flags.every((i) => save.G[i] === 0 || save.G[i] === 1)) return []
+    const cleared = flags.some((i) => save.G[i] === 1)
     return realLive && addOnly && !cleared ? [] : [{ id, cleared }]
   })
   const events: string[] = []
   const facts = bindings.events.map(({ target, key, fact, both, realLive: pc, counter }) => {
-    const flags = [...both ?? [], ...realLive ? pc ?? [] : [steamFlag(target)]]
-    const evidence = flags.map(i => save.G[i])
+    const flags = [...(both ?? []), ...(realLive ? (pc ?? []) : [steamFlag(target)])]
+    const evidence = flags.map((i) => save.G[i])
     if (realLive && counter) evidence.push(Number(save.G[counter.flag] >= counter.minimum))
     const unlocked = achievement(...evidence)
     if (unlocked) events.push(key)
@@ -537,10 +562,7 @@ export function describeSave(save: ParsedSave): SaveReport {
   })
   return {
     kind: 'global',
-    facts: [
-      { key: 'orbs', value: orbs === undefined ? '—' : String(orbs) },
-      ...facts,
-    ],
+    facts: [{ key: 'orbs', value: orbs === undefined ? '—' : String(orbs) }, ...facts],
     import: { inspectOnly: false, orbs, events, clears, targets, achievements, schoolHistory: schoolAnswers(save.G) },
   }
 }
@@ -551,7 +573,7 @@ export function describeSave(save: ParsedSave): SaveReport {
  * as light < 11 at seen6800.ss:10667 and light == 13 at seen6801.ss:5055.
  */
 export function migrateProgress(progress: string[]): string[] {
-  return [...new Set(progress.map(key => key.replace(/^光玉 ([1-9]|1[0-3])$/, 'orb:$1')))]
+  return [...new Set(progress.map((key) => key.replace(/^光玉 ([1-9]|1[0-3])$/, 'orb:$1')))]
 }
 
 export function derivedOrbCount(progress: readonly string[], sources: ReadonlySet<string>): number {
@@ -562,18 +584,18 @@ export function derivedOrbCount(progress: readonly string[], sources: ReadonlySe
 
 export function setSchoolClears(old: string[], marked: boolean, sources: ReadonlySet<string>): string[] {
   const school = AFTER_STORY_CLEAR_FLAGS.map(plannerClearKey)
-  const next = old.filter(key => !school.includes(key) && key !== derivedFukoClear)
+  const next = old.filter((key) => !school.includes(key) && key !== derivedFukoClear)
   if (marked) next.push(...school)
   return countOrbs(old) === derivedOrbCount(old, sources) ? setOrbCount(next, derivedOrbCount(next, sources)) : next
 }
 
 export function toggleProgressMark(old: string[], key: string, sources: ReadonlySet<string>): string[] {
-  const next = old.includes(key) ? old.filter(item => item !== key) : [...old, key]
-  if (key === fukoClear) return next.filter(item => item !== derivedFukoClear)
+  const next = old.includes(key) ? old.filter((item) => item !== key) : [...old, key]
+  if (key === fukoClear) return next.filter((item) => item !== derivedFukoClear)
   if (FUKO_ENDINGS.has(key)) {
     if (next.includes(key) && !next.includes(fukoClear)) return [...next, fukoClear, derivedFukoClear]
-    if (next.includes(derivedFukoClear) && !next.some(item => FUKO_ENDINGS.has(item))) {
-      return next.filter(item => item !== fukoClear && item !== derivedFukoClear)
+    if (next.includes(derivedFukoClear) && !next.some((item) => FUKO_ENDINGS.has(item))) {
+      return next.filter((item) => item !== fukoClear && item !== derivedFukoClear)
     }
     return next
   }
@@ -613,16 +635,19 @@ export function summarizeSaveSync(
   const beforeClears = new Set(PLANNER_CLEAR_FLAGS.filter((flag) => before.includes(plannerClearKey(flag))))
   const afterClears = new Set(PLANNER_CLEAR_FLAGS.filter((flag) => after.includes(plannerClearKey(flag))))
   const clearsChanged =
-    beforeClears.size !== afterClears.size ||
-    [...beforeClears].some((flag) => !afterClears.has(flag))
+    beforeClears.size !== afterClears.size || [...beforeClears].some((flag) => !afterClears.has(flag))
   const verified = new Map(imported.clears?.map(({ flag, cleared }) => [flag, cleared]))
-  const total = (flags: number[]) => flags.every(flag => verified.has(flag))
-    ? flags.filter(flag => verified.get(flag)).length : undefined
+  const total = (flags: number[]) =>
+    flags.every((flag) => verified.has(flag)) ? flags.filter((flag) => verified.get(flag)).length : undefined
   const clearedTotal = total(PLANNER_CLEAR_FLAGS)
   const schoolClearsCount = total(AFTER_STORY_CLEAR_FLAGS)
-  const targetsChanged = Boolean(imported.targets?.some(({ id }) => before.includes(id) !== after.includes(id)) ||
-    imported.achievements?.some(({ key }) => before.includes(key) !== after.includes(key)))
-  const schoolChanged = Object.entries(imported.schoolHistory ?? {}).some(([id, answer]) => schoolBefore?.[id] !== answer)
+  const targetsChanged = Boolean(
+    imported.targets?.some(({ id }) => before.includes(id) !== after.includes(id)) ||
+    imported.achievements?.some(({ key }) => before.includes(key) !== after.includes(key)),
+  )
+  const schoolChanged = Object.entries(imported.schoolHistory ?? {}).some(
+    ([id, answer]) => schoolBefore?.[id] !== answer,
+  )
   const addedEvents = imported.events.filter((event) => !before.includes(event))
   return {
     orbsBefore,
@@ -634,33 +659,33 @@ export function summarizeSaveSync(
     addedEvents,
     targetsChanged,
     verifiedTargets: imported.targets?.length ?? 0,
-    clearedTargetIds: imported.targets?.filter(target => target.cleared).map(target => target.id) ?? [],
+    clearedTargetIds: imported.targets?.filter((target) => target.cleared).map((target) => target.id) ?? [],
     anyChange: targetsChanged || schoolChanged || orbsChanged || clearsChanged || addedEvents.length > 0,
   }
 }
 
 export function isFreshSave(report: SaveReport): boolean {
-  return report.kind === 'global' && report.import.orbs === 0 &&
+  return (
+    report.kind === 'global' &&
+    report.import.orbs === 0 &&
     report.import.clears?.length === PLANNER_CLEAR_FLAGS.length &&
-    !report.import.achievements?.some(entry => entry.unlocked) &&
-    !report.import.targets?.some(entry => entry.cleared) &&
-    report.import.clears.every(entry => !entry.cleared) &&
-    ['master', 'hit64'].every(key => report.facts.some(fact => fact.key === key && fact.value === 'false'))
+    !report.import.achievements?.some((entry) => entry.unlocked) &&
+    !report.import.targets?.some((entry) => entry.cleared) &&
+    report.import.clears.every((entry) => !entry.cleared) &&
+    ['master', 'hit64'].every((key) => report.facts.some((fact) => fact.key === key && fact.value === 'false'))
+  )
 }
 
-export function applySaveImport(
-  current: string[],
-  imported: SaveReport['import'],
-): string[] {
+export function applySaveImport(current: string[], imported: SaveReport['import']): string[] {
   // A verified G[0] is the current count, so it replaces the count exactly,
   // including a lower value after the game spends an orb. The extra
   // targets share their completion keys with the chart's visited marks.
   if (imported.inspectOnly) return [...current]
-  const knownClears = new Set(imported.clears?.map(entry => plannerClearKey(entry.flag)))
+  const knownClears = new Set(imported.clears?.map((entry) => plannerClearKey(entry.flag)))
   if (knownClears.has(fukoClear)) knownClears.add(derivedFukoClear)
   for (const { id } of imported.targets ?? []) knownClears.add(id)
   for (const { key } of imported.achievements ?? []) knownClears.add(key)
-  const retained = current.filter(key => !knownClears.has(key))
+  const retained = current.filter((key) => !knownClears.has(key))
   const next = imported.orbs === undefined ? retained : setOrbCount(retained, imported.orbs)
   for (const { flag, cleared } of imported.clears ?? []) {
     if (cleared) next.push(plannerClearKey(flag))
@@ -691,16 +716,23 @@ for (const [section, ids] of Object.entries({
   'public/apr-25': [425, 6425],
   'public/apr-26': [426],
   gunfight: [428, 429],
-  fuuko: [1006, 1008, 1009, 1426, 1427, 1428, 1429, 1430, 1501, 1502, 1503, 1504, 1505, 1506,
-    1507, 1508, 1511, 1512, 1513, 1514, 1515, 1516, 1517, 1518],
+  fuuko: [
+    1006, 1008, 1009, 1426, 1427, 1428, 1429, 1430, 1501, 1502, 1503, 1504, 1505, 1506, 1507, 1508, 1511, 1512, 1513,
+    1514, 1515, 1516, 1517, 1518,
+  ],
   tomoyo: [2425, 2426, 2428, 2430, 2501, 2502, 2503, 2504, 2505, 2506, 2507, 2508, 2509, 2510, 2511, 2513, 2514],
-  fujibayashi: [3425, 3426, 3428, 3429, 3430, 3501, 3502, 3503, 3504, 3505, 3506, 3507, 3508,
-    3509, 3510, 3511, 3512, 3513, 3514],
-  kotomi: [4421, 4422, 4423, 4424, 4425, 4426, 4427, 4428, 4429, 4430, 4501, 4502, 4503, 4504,
-    4505, 4506, 4507, 4508, 4509, 4510, 4511, 4512, 4513, 4800, 4904, 4999],
+  fujibayashi: [
+    3425, 3426, 3428, 3429, 3430, 3501, 3502, 3503, 3504, 3505, 3506, 3507, 3508, 3509, 3510, 3511, 3512, 3513, 3514,
+  ],
+  kotomi: [
+    4421, 4422, 4423, 4424, 4425, 4426, 4427, 4428, 4429, 4430, 4501, 4502, 4503, 4504, 4505, 4506, 4507, 4508, 4509,
+    4510, 4511, 4512, 4513, 4800, 4904, 4999,
+  ],
   yukine: [5424, 5425, 5426, 5428, 5430],
-  nagisa: [6427, 6428, 6429, 6430, 6445, 6501, 6502, 6503, 6504, 6505, 6506, 6507, 6508,
-    6510, 6511, 6512, 6513, 6514, 6726, 6727, 6728, 6729, 7300],
+  nagisa: [
+    6427, 6428, 6429, 6430, 6445, 6501, 6502, 6503, 6504, 6505, 6506, 6507, 6508, 6510, 6511, 6512, 6513, 6514, 6726,
+    6727, 6728, 6729, 7300,
+  ],
   sunohara: [7400],
   'after-story': [3001, 6800, 6801, 6802, 6803, 7000, 7200],
 })) {
@@ -709,7 +741,11 @@ for (const [section, ids] of Object.entries({
 
 // The same encounter can be deferred by one day (seen0416:470,
 // seen0419:388 and seen0422:301). Only a matching date disambiguates it.
-const deferredScenes = new Map([[4415, 'public/apr-16'], [5418, 'public/apr-19'], [5421, 'public/apr-22']])
+const deferredScenes = new Map([
+  [4415, 'public/apr-16'],
+  [5418, 'public/apr-19'],
+  [5421, 'public/apr-22'],
+])
 
 function slotChapter({ scene, title }: LocalSave) {
   const fallback = slotSectionId(title)
@@ -725,8 +761,7 @@ export function slotSectionId(scene: string, titleSection?: string) {
     if (titleSection && deferredScenes.get(number) === titleSection) return titleSection
     return slotScenes.get(number)
   }
-  const day = /^April\s+(1[4-9]|2[0-6])\b/i.exec(title)?.[1]
-    ?? /^4\s*月\s*(1[4-9]|2[0-6])\s*日/.exec(title)?.[1]
+  const day = /^April\s+(1[4-9]|2[0-6])\b/i.exec(title)?.[1] ?? /^4\s*月\s*(1[4-9]|2[0-6])\s*日/.exec(title)?.[1]
   return day ? 'public/apr-' + day : undefined
 }
 
@@ -751,15 +786,21 @@ export function parseSaveFolder(files: { name: string; bytes: Uint8Array }[]) {
       throw error
     }
     if (parsed.kind === 'global') {
-      if (!global || name.toLowerCase() === 'global.sav' ||
-          (name.toLowerCase() === 'save999.sav' && globalName?.toLowerCase() !== 'global.sav')) {
+      if (
+        !global ||
+        name.toLowerCase() === 'global.sav' ||
+        (name.toLowerCase() === 'save999.sav' && globalName?.toLowerCase() !== 'global.sav')
+      ) {
         global = describeSave(parsed)
         globalName = name
       }
     } else {
       const t = parsed.savedAt
       slots.push({
-        fileName: name, savedAt: formatSavedAt(parsed), title: parsed.title, scene: parsed.scene,
+        fileName: name,
+        savedAt: formatSavedAt(parsed),
+        title: parsed.title,
+        scene: parsed.scene,
         slotSectionId: slotChapter(parsed),
         timestamp: Date.UTC(t.year, t.month - 1, t.day, t.hour, t.minute, t.second, t.millisecond),
       })

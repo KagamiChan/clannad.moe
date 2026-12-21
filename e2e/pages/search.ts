@@ -25,6 +25,6 @@ export class SearchDialog {
 
   async pick(nodeId: string, name: RegExp) {
     await this.results.getByRole('option', { name }).first().click()
-    await expect(this.page).toHaveURL(url => url.searchParams.get('node') === nodeId)
+    await expect(this.page).toHaveURL((url) => url.searchParams.get('node') === nodeId)
   }
 }

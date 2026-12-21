@@ -20,12 +20,7 @@ export function isSpoilerMaskedTitle(nodeId: string, spoilerShield: boolean): bo
   return metadata.maskedNodes.includes(nodeId) && !permitted('spoilerProtected', spoilerShield, 'display')
 }
 
-export function maskNodeTitle(
-  nodeId: string,
-  originalTitle: string,
-  lang: Lang,
-  spoilerShield: boolean,
-): string {
+export function maskNodeTitle(nodeId: string, originalTitle: string, lang: Lang, spoilerShield: boolean): string {
   if (!isSpoilerMaskedTitle(nodeId, spoilerShield)) return originalTitle
   return catalogFor(lang).masks[nodeId].maskedTitle
 }

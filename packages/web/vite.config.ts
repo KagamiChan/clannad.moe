@@ -35,15 +35,19 @@ function disableGfmAutolinks(this: { data(): unknown }) {
   }
   for (const extension of fromMarkdownExtensions?.flat() ?? []) {
     if (extension.transforms) {
-      extension.transforms = extension.transforms.filter(fn => fn.name !== 'transformGfmAutolinkLiterals')
+      extension.transforms = extension.transforms.filter((fn) => fn.name !== 'transformGfmAutolinkLiterals')
     }
   }
 }
 
 function readBuildSha() {
   try {
-    return process.env.WORKERS_CI_COMMIT_SHA || process.env.CF_PAGES_COMMIT_SHA || process.env.GITHUB_SHA ||
+    return (
+      process.env.WORKERS_CI_COMMIT_SHA ||
+      process.env.CF_PAGES_COMMIT_SHA ||
+      process.env.GITHUB_SHA ||
       execSync('git rev-parse HEAD', { cwd: __dirname }).toString().trim()
+    )
   } catch {
     return ''
   }

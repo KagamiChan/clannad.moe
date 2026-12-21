@@ -42,14 +42,13 @@ export function hasUiCatalog(lang: Lang): boolean {
 export function loadUi(lang: Lang): Promise<UiCatalog> {
   const cached = uiResources.get(lang)
   if (cached) return cached
-  const promise = Promise.all([
-    uiLoaders[lang](),
-    import(`../../../data/locales/${LANG_KEY[lang]}/catalog.json`),
-  ]).then(([catalog, guide]) => {
-    registerCatalog(lang, guide.default)
-    uiCatalogs.set(lang, catalog)
-    return catalog
-  })
+  const promise = Promise.all([uiLoaders[lang](), import(`../../../data/locales/${LANG_KEY[lang]}/catalog.json`)]).then(
+    ([catalog, guide]) => {
+      registerCatalog(lang, guide.default)
+      uiCatalogs.set(lang, catalog)
+      return catalog
+    },
+  )
   uiResources.set(lang, promise)
   promise.catch(() => {
     if (uiResources.get(lang) === promise) uiResources.delete(lang)
@@ -100,9 +99,7 @@ export function loadCore(lang: Lang): Promise<Readonly<Record<string, string>>> 
   const cached = coreResources.get(lang)
   if (cached) return cached
   const loader = coreLoaders['../../../data/locales/' + LANG_KEY[lang] + '/core.json']
-  const promise = (
-    loader ? loader() : Promise.reject(Error('Missing locale core: ' + LANG_KEY[lang]))
-  ).then((core) => {
+  const promise = (loader ? loader() : Promise.reject(Error('Missing locale core: ' + LANG_KEY[lang]))).then((core) => {
     const values = Object.freeze({ ...core.values })
     coreValues.set(lang, values)
     return values

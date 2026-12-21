@@ -13,14 +13,16 @@ export function parseSelectTemplate(
     const at = match.index ?? 0
     if (at > last) segments.push({ kind: 'text', text: template.slice(last, at) })
     const ref = refs[Number(match[1])]
-    if (ref) segments.push({
-      kind: 'ref',
-      color: ref.color,
-      text: refText(ref),
-      ref: ref.kind === 'node'
-        ? { kind: 'node', sectionId: ref.sectionId, nodeId: ref.nodeId }
-        : { kind: 'route', routeId: ref.routeId },
-    })
+    if (ref)
+      segments.push({
+        kind: 'ref',
+        color: ref.color,
+        text: refText(ref),
+        ref:
+          ref.kind === 'node'
+            ? { kind: 'node', sectionId: ref.sectionId, nodeId: ref.nodeId }
+            : { kind: 'route', routeId: ref.routeId },
+      })
     last = at + match[0].length
   }
   if (last < template.length) segments.push({ kind: 'text', text: template.slice(last) })
@@ -43,7 +45,10 @@ function alreadyDated(text: string, title: string, sectionId: string) {
   if (text.includes(title)) return true
   const day = sectionId.match(/^public\/apr-(\d+)$/)?.[1]
   if (!day) return false
-  return new RegExp(String.raw`(?<![\d/月])(?:${day}日|4/\s*${day}\b|Apr(?:il|\.)?\s+${day}\b|${day}(?:st|nd|rd|th)\b)`, 'i').test(text)
+  return new RegExp(
+    String.raw`(?<![\d/月])(?:${day}日|4/\s*${day}\b|Apr(?:il|\.)?\s+${day}\b|${day}(?:st|nd|rd|th)\b)`,
+    'i',
+  ).test(text)
 }
 
 /** Distinguish identical reading links unless the prose already names their section. */
@@ -62,7 +67,7 @@ export function qualifyCommentLinks(
     const { sectionId } = segment.ref
     const title = sectionTitle(sectionId)
     const adjacent = [segments[i - 1], segments[i + 1]]
-    if (adjacent.some(part => part?.kind === 'text' && alreadyDated(part.text, title, sectionId))) return segment
+    if (adjacent.some((part) => part?.kind === 'text' && alreadyDated(part.text, title, sectionId))) return segment
     return { ...segment, text: title + ' · ' + segment.text }
   })
 }

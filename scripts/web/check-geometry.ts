@@ -30,8 +30,7 @@ const LANGS = ['zh', 'en', 'ja']
 const problems: Array<{ section: string; lang: string; kind: string; detail: string }> = []
 const fail = (section: string, lang: string, kind: string, detail: string): number =>
   problems.push({ section, lang, kind, detail })
-const readJson = <T = unknown>(file: string): T =>
-  JSON.parse(fs.readFileSync(path.join(ROOT, file), 'utf8')) as T
+const readJson = <T = unknown>(file: string): T => JSON.parse(fs.readFileSync(path.join(ROOT, file), 'utf8')) as T
 
 interface MenuOrder {
   parentId: string
@@ -58,7 +57,7 @@ let menuPairs = 0
 function verifyMenuOrder(label: string, lang: string, layout: LayoutResult): void {
   for (const menu of menuOrders) {
     if (!layout.nodes[menu.parentId]) continue
-    if (menu.choices.some(choice => !layout.nodes[choice.nodeId])) {
+    if (menu.choices.some((choice) => !layout.nodes[choice.nodeId])) {
       fail(label, lang, 'menu-order', menu.parentId + ' has a missing choice card')
       continue
     }
@@ -200,35 +199,49 @@ function verify(
 
 const choices = liveChoiceNodes(menuTable)
 // Match jumpTargetTitle: single-chapter routes use the route label.
-const targetKeys = new Map(manifest.routes.flatMap(route =>
-  route.sections.map(({ sectionId }) => [sectionId, route.sections.length === 1
-    ? 'route.' + route.id + '.label' : 'section.' + sectionId + '.title'] as const),
-))
+const targetKeys = new Map(
+  manifest.routes.flatMap((route) =>
+    route.sections.map(
+      ({ sectionId }) =>
+        [
+          sectionId,
+          route.sections.length === 1 ? 'route.' + route.id + '.label' : 'section.' + sectionId + '.title',
+        ] as const,
+    ),
+  ),
+)
 
-function cardContent(section: Section, values: Record<string, string>, hints: boolean): (node: GraphNode) => CardContent {
+function cardContent(
+  section: Section,
+  values: Record<string, string>,
+  hints: boolean,
+): (node: GraphNode) => CardContent {
   const attribution = buildOptionAttribution(section, manifest.assets?.eventMarks ?? [])
   const targetTitle = (id: string) => values[targetKeys.get(id)!] ?? id
-  return node => cardSlots(section, node, attribution, {
-    title: node.text,
-    save: hints && saveMenus.has(node.id),
-    ui: key => values[key],
-    badge: (_, label) => label,
-    event: mark => values['event.' + mark + '.label'] ?? mark,
-    count: count => values.ui_event_count.replace('{count}', String(count)),
-    sectionTitle: targetTitle,
-  })
+  return (node) =>
+    cardSlots(section, node, attribution, {
+      title: node.text,
+      save: hints && saveMenus.has(node.id),
+      ui: (key) => values[key],
+      badge: (_, label) => label,
+      event: (mark) => values['event.' + mark + '.label'] ?? mark,
+      count: (count) => values.ui_event_count.replace('{count}', String(count)),
+      sectionTitle: targetTitle,
+    })
 }
 
 const { savePoints } = generatePlanner(guide)
-const saveMenus = new Set(savePoints.map(point => point.menu))
-const saveSections = new Set(savePoints.map(point => point.section))
+const saveMenus = new Set(savePoints.map((point) => point.menu))
+const saveSections = new Set(savePoints.map((point) => point.section))
 const ids = [...sections.keys()]
 const timings: number[] = []
 for (const lang of LANGS) {
   const core = chunkValues(lang, 'core')
   const index = buildNodeIndex(lang)
   const context = { choices, core, nodeIndex: new Map(Object.entries(index)), routeText: routeTextResolver(core) }
-  const messages = readJson<Record<string, string>>('packages/web/messages/' + (lang === 'zh' ? 'zh-CN' : lang) + '.json')
+  const messages = readJson<Record<string, string>>(
+    'packages/web/messages/' + (lang === 'zh' ? 'zh-CN' : lang) + '.json',
+  )
   for (const sectionId of ids) {
     const neutral = sections.get(sectionId)!
     const values = chunkValues(lang, 'sections/' + sectionId)

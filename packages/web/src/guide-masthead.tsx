@@ -9,7 +9,15 @@ import { SearchSpotlight } from './search-spotlight'
 import { companionTabAtom, saveHintsAtom, spoilerShieldAtom, type Panel } from './state'
 
 export function GuideMasthead({
-  lang, panel, switchPanel, searchOpen, onSearchChange, jumpToNode, orbCount, hasOverlay, openCompanion,
+  lang,
+  panel,
+  switchPanel,
+  searchOpen,
+  onSearchChange,
+  jumpToNode,
+  orbCount,
+  hasOverlay,
+  openCompanion,
 }: {
   lang: Lang
   panel: Panel
@@ -48,17 +56,18 @@ export function GuideMasthead({
         size="sm"
         className={cn(
           'spoiler-btn mast-btn mast-icon-btn guide-compact:w-8 guide-compact:p-0',
-          spoilerShield && 'border-[#a7d7bc] bg-[var(--accent-leaf-soft)] text-[var(--accent-leaf)] hover:border-[#a7d7bc] hover:bg-[var(--accent-leaf-soft)] hover:text-[var(--accent-leaf)]',
+          spoilerShield &&
+            'border-[#a7d7bc] bg-[var(--accent-leaf-soft)] text-[var(--accent-leaf)] hover:border-[#a7d7bc] hover:bg-[var(--accent-leaf-soft)] hover:text-[var(--accent-leaf)]',
         )}
         title={
-          (spoilerShield
-            ? m.ui_spoiler_shield_on({}, locale)
-            : m.ui_spoiler_shield_off({}, locale)) + ' — ' + m.ui_quick_shield({}, locale)
+          (spoilerShield ? m.ui_spoiler_shield_on({}, locale) : m.ui_spoiler_shield_off({}, locale)) +
+          ' — ' +
+          m.ui_quick_shield({}, locale)
         }
         aria-description={m.ui_quick_shield({}, locale)}
         aria-pressed={spoilerShield}
         aria-label={m.ui_spoiler_shield({}, locale)}
-        onClick={() => setSpoilerShield(old => !old)}
+        onClick={() => setSpoilerShield((old) => !old)}
       >
         {spoilerShield ? (
           <Shield size={15} strokeWidth={2} aria-hidden="true" />
@@ -73,18 +82,19 @@ export function GuideMasthead({
         size="sm"
         className={cn(
           'save-hints-btn mast-btn mast-icon-btn guide-compact:w-8 guide-compact:p-0',
-          saveHints && 'border-amber-400 bg-amber-100 text-amber-900 hover:border-amber-500 hover:bg-amber-100 hover:text-amber-950',
+          saveHints &&
+            'border-amber-400 bg-amber-100 text-amber-900 hover:border-amber-500 hover:bg-amber-100 hover:text-amber-950',
         )}
         title={m.ui_save_description({}, locale)}
         aria-pressed={saveHints}
         aria-label={m.ui_save_points({}, locale)}
-        onClick={() => setSaveHints(old => !old)}
+        onClick={() => setSaveHints((old) => !old)}
       >
         <SaveIcon size={15} strokeWidth={2} aria-hidden />
         <span className="guide-compact:sr-only">{m.ui_save_points({}, locale)}</span>
       </Button>
 
-      <GuideDialog open={guideOpen} onOpenChange={open => switchPanel(open ? 'help' : null)} lang={lang}>
+      <GuideDialog open={guideOpen} onOpenChange={(open) => switchPanel(open ? 'help' : null)} lang={lang}>
         <Button
           variant="mast"
           size="sm"
@@ -108,15 +118,16 @@ export function GuideMasthead({
         aria-label={m.ui_companion_btn_aria({ count: orbCount }, locale)}
         onClick={openCompanion}
       >
-        <Badge variant="gold" className="gap-0.5 px-1.5 font-semibold tabular-nums max-[359px]:border-0 max-[359px]:bg-transparent max-[359px]:px-0">
+        <Badge
+          variant="gold"
+          className="gap-0.5 px-1.5 font-semibold tabular-nums max-[359px]:border-0 max-[359px]:bg-transparent max-[359px]:px-0"
+        >
           <Sparkles size={13} strokeWidth={2.2} aria-hidden="true" />
           <span>{orbCount}</span>
           <span className="companion-orb-cap">/13</span>
         </Badge>
         <span className="companion-short hidden">{m.ui_plan_short({}, locale)}</span>
-        <span className="companion-label guide-compact:sr-only">
-          {m.ui_companion_title({}, locale)}
-        </span>
+        <span className="companion-label guide-compact:sr-only">{m.ui_companion_title({}, locale)}</span>
         {hasOverlay && (
           <span
             className="companion-active-dot pointer-events-none absolute -top-0.5 -right-0.5 size-2 rounded-full bg-[var(--accent-leaf)] ring-2 ring-[var(--bg-surface)]"

@@ -9,10 +9,10 @@ export const DEFAULT_LANG: Lang = 'zh-CN'
 export const LANGUAGE_COOKIE = 'clannad:lang'
 
 export const LANGS: Lang[] = ['zh-CN', 'en', 'ja']
-export const LANG_KEY = Object.fromEntries(LANGS.map(lang => [lang, lang.split('-')[0]])) as Record<Lang, LangKey>
+export const LANG_KEY = Object.fromEntries(LANGS.map((lang) => [lang, lang.split('-')[0]])) as Record<Lang, LangKey>
 
 export function languageFromPrefix(prefix: string): Lang | undefined {
-  return LANGS.find(lang => LANG_KEY[lang] === prefix)
+  return LANGS.find((lang) => LANG_KEY[lang] === prefix)
 }
 
 export function languageFromPath(pathname: string): Lang | undefined {

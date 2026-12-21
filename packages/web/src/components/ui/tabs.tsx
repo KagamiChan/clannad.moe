@@ -6,7 +6,11 @@ export function Tabs({ className, ...props }: ComponentProps<typeof TabsPrimitiv
   return <TabsPrimitive.Root className={cn('flex min-w-0 flex-col', className)} {...props} />
 }
 
-export function TabsList({ className, variant = 'segmented', ...props }: ComponentProps<typeof TabsPrimitive.List> & {
+export function TabsList({
+  className,
+  variant = 'segmented',
+  ...props
+}: ComponentProps<typeof TabsPrimitive.List> & {
   variant?: 'segmented' | 'pills'
 }) {
   return (

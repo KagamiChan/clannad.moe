@@ -10,9 +10,11 @@ import { storyLocale } from './story-locale'
 
 export default {
   title: 'Primitives/SideSheet',
-  loaders: [async ({ globals }) => ({
-    visits: await loadExamples(['apr21_0540', 'apr20_0290', 'apr20_0270'], storyLocale(globals)),
-  })],
+  loaders: [
+    async ({ globals }) => ({
+      visits: await loadExamples(['apr21_0540', 'apr20_0290', 'apr20_0270'], storyLocale(globals)),
+    }),
+  ],
 } satisfies Meta
 
 function SheetDemo({ visits, initialOpen = true }: { visits: Example[]; initialOpen?: boolean }) {
@@ -23,12 +25,15 @@ function SheetDemo({ visits, initialOpen = true }: { visits: Example[]; initialO
   return (
     <RouterContextProvider router={storyRouter}>
       <div className="relative min-h-[580px] overflow-hidden rounded-xl border border-border bg-[var(--bg-canvas)]">
-        <Button className="m-6" onClick={() => setOpen(true)}>{current.node.text}</Button>
+        <Button className="m-6" onClick={() => setOpen(true)}>
+          {current.node.text}
+        </Button>
         {open && (
           <SideSheet
             locateAction={{ label: m.ui_detail_locate({}, locale), onLocate: () => {} }}
             historyNav={{
-              backLabel: m.ui_detail_back({}, locale), forwardLabel: m.ui_detail_forward({}, locale),
+              backLabel: m.ui_detail_back({}, locale),
+              forwardLabel: m.ui_detail_forward({}, locale),
               onBack: cursor > 0 ? () => setCursor(cursor - 1) : undefined,
               onForward: cursor + 1 < visits.length ? () => setCursor(cursor + 1) : undefined,
             }}
@@ -37,10 +42,15 @@ function SheetDemo({ visits, initialOpen = true }: { visits: Example[]; initialO
             onClose={() => setOpen(false)}
             style={{ position: 'absolute', inset: '0 0 0 auto', height: '100%' }}
           >
-            <NodeDetailPanel {...current} spoilerShield navigateNode={() => {}} jumpToNode={(_, id) => {
-              const next = visits.findIndex(entry => entry.node.id === id)
-              if (next >= 0) setCursor(next)
-            }} />
+            <NodeDetailPanel
+              {...current}
+              spoilerShield
+              navigateNode={() => {}}
+              jumpToNode={(_, id) => {
+                const next = visits.findIndex((entry) => entry.node.id === id)
+                if (next >= 0) setCursor(next)
+              }}
+            />
           </SideSheet>
         )}
       </div>

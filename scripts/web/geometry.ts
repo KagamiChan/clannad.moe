@@ -6,8 +6,15 @@ type Card = Box & { id: string; slots: SlotBounds[] }
 
 // Measured per chapter in all three locales. Unlisted chapters have zero crossings.
 const ceilings: Record<string, number> = {
-  'after-story': 1, fuuko: 12, nagisa: 1, sunohara: 1, yukine: 3,
-  'public/apr-20': 1, 'public/apr-22': 1, 'public/apr-24': 1, 'public/apr-25': 1,
+  'after-story': 1,
+  fuuko: 12,
+  nagisa: 1,
+  sunohara: 1,
+  yukine: 3,
+  'public/apr-20': 1,
+  'public/apr-22': 1,
+  'public/apr-24': 1,
+  'public/apr-25': 1,
 }
 
 type Segment = {
@@ -61,23 +68,30 @@ function intersectSegment(a: Pt, b: Pt, card: Box): boolean {
 }
 
 function overlaps(a: Box, b: Box) {
-  return a.x < b.x + b.width - 0.5 && a.x + a.width > b.x + 0.5 &&
-    a.y < b.y + b.height - 0.5 && a.y + a.height > b.y + 0.5
+  return (
+    a.x < b.x + b.width - 0.5 && a.x + a.width > b.x + 0.5 && a.y < b.y + b.height - 0.5 && a.y + a.height > b.y + 0.5
+  )
 }
 
 // Cards and wires use canvas coordinates. Slots are relative to their own card.
 export function auditGeometry(section: string, cards: Card[], edges: Edge[], endpointTolerance = 0.01) {
   const issues: { kind: string; detail: string }[] = []
   const fail = (kind: string, detail: string) => issues.push({ kind, detail })
-  const byId = new Map(cards.map(card => [card.id, card]))
+  const byId = new Map(cards.map((card) => [card.id, card]))
   for (const [index, card] of cards.entries()) {
     for (let j = 0; j < index; j++) {
       if (overlaps(card, cards[j])) fail('card-overlap', card.id + ' overlaps ' + cards[j].id)
     }
     for (const [i, slot] of card.slots.entries()) {
-      if (![slot.x, slot.y, slot.width, slot.height].every(Number.isFinite) ||
-          slot.width <= 0 || slot.height <= 0 || slot.x < -0.5 || slot.y < -0.5 ||
-          slot.x + slot.width > card.width + 0.5 || slot.y + slot.height > card.height + 0.5) {
+      if (
+        ![slot.x, slot.y, slot.width, slot.height].every(Number.isFinite) ||
+        slot.width <= 0 ||
+        slot.height <= 0 ||
+        slot.x < -0.5 ||
+        slot.y < -0.5 ||
+        slot.x + slot.width > card.width + 0.5 ||
+        slot.y + slot.height > card.height + 0.5
+      ) {
         fail('slot-bounds', card.id + ' ' + slot.kind + ' ' + i)
       }
       for (let j = 0; j < i; j++) {
@@ -89,7 +103,12 @@ export function auditGeometry(section: string, cards: Card[], edges: Edge[], end
   for (const route of edges) {
     const from = byId.get(route.from)
     const to = byId.get(route.to)
-    if (!from || !to || route.points.length < 2 || route.points.some(p => !Number.isFinite(p.x) || !Number.isFinite(p.y))) {
+    if (
+      !from ||
+      !to ||
+      route.points.length < 2 ||
+      route.points.some((p) => !Number.isFinite(p.x) || !Number.isFinite(p.y))
+    ) {
       fail('invalid-edge', route.id)
       continue
     }
@@ -102,8 +121,7 @@ export function auditGeometry(section: string, cards: Card[], edges: Edge[], end
         fail('edge-shape', `${route.id} has a diagonal segment`)
       for (const card of cards) {
         if (card.id === route.from || card.id === route.to) continue
-        if (intersectSegment(a, b, card))
-          fail('edge-through-card', `${route.id} segment ${index} crosses ${card.id}`)
+        if (intersectSegment(a, b, card)) fail('edge-through-card', `${route.id} segment ${index} crosses ${card.id}`)
       }
     }
     if (
@@ -112,11 +130,7 @@ export function auditGeometry(section: string, cards: Card[], edges: Edge[], end
       start.x > from.x + from.width - 1.5
     )
       fail('endpoint', `${route.id} does not start on ${route.from} bottom edge`)
-    if (
-      Math.abs(end.y - to.y) > endpointTolerance ||
-      end.x < to.x + 1.5 ||
-      end.x > to.x + to.width - 1.5
-    )
+    if (Math.abs(end.y - to.y) > endpointTolerance || end.x < to.x + 1.5 || end.x > to.x + to.width - 1.5)
       fail('endpoint', `${route.id} does not end on ${route.to} top edge`)
   }
 

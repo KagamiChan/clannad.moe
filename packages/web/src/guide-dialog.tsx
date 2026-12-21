@@ -9,8 +9,17 @@ import { guidePanelAtom } from './state'
 import { Link } from '@tanstack/react-router'
 import { useState, type ReactNode } from 'react'
 import {
-  EventBadge, FlowchartNodeCard, JumpPill, KeyChoiceBadge, NotePill, SavePointPill,
-  ProgressMark, ReplayMark, RouteEffectBadge, SourcePill, TrapBadge,
+  EventBadge,
+  FlowchartNodeCard,
+  JumpPill,
+  KeyChoiceBadge,
+  NotePill,
+  SavePointPill,
+  ProgressMark,
+  ReplayMark,
+  RouteEffectBadge,
+  SourcePill,
+  TrapBadge,
 } from './flowchart-node-card'
 import { Dialog, DialogTrigger, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { EventIcon } from './icons'
@@ -31,21 +40,40 @@ function CardExample({ lang }: { lang: Lang }) {
     <div className="grid items-center gap-6 sm:grid-cols-2 sm:gap-8">
       <div inert className="chart-canvas-bg rounded-2xl border border-[var(--border-soft)] px-3 py-7 sm:py-10">
         <div className="mx-auto max-w-[224px]">
-          <FlowchartNodeCard {...preview} lang={lang} kind="selection"
-            slots={{ ...emptySlots, title: m.ui_anatomy_sample_branch({}, locale),
+          <FlowchartNodeCard
+            {...preview}
+            lang={lang}
+            kind="selection"
+            slots={{
+              ...emptySlots,
+              title: m.ui_anatomy_sample_branch({}, locale),
               actions: [{ kind: 'note', label: m.ui_note_short({}, locale) }],
               badges: [{ kind: 'event', mark: 'Basketball', fullLabel, label: fullLabel.split(' / ')[0] }],
-            }} />
+            }}
+          />
         </div>
         <svg className="h-11 w-full" viewBox="0 0 300 44" preserveAspectRatio="none" aria-hidden>
-          <path d="M150 0V20 M72 40V26Q72 20 78 20H222Q228 20 228 26V40"
-            fill="none" stroke="var(--ink-muted)" strokeWidth="1.5" />
+          <path
+            d="M150 0V20 M72 40V26Q72 20 78 20H222Q228 20 228 26V40"
+            fill="none"
+            stroke="var(--ink-muted)"
+            strokeWidth="1.5"
+          />
           <path d="M68 37h8l-4 7z M224 37h8l-4 7z" fill="var(--ink-muted)" />
         </svg>
         <div className="grid grid-cols-2 gap-3">
           {[m.ui_anatomy_sample_opt1, m.ui_anatomy_sample_opt2].map((option, index) => (
-            <FlowchartNodeCard {...preview} key={option({}, locale)} lang={lang} kind="option"
-              slots={{ ...emptySlots, title: option({}, locale), badges: index === 1 ? [{ kind: 'enter', label: m.ui_anatomy_sample_badge({}, locale) }] : [] }} />
+            <FlowchartNodeCard
+              {...preview}
+              key={option({}, locale)}
+              lang={lang}
+              kind="option"
+              slots={{
+                ...emptySlots,
+                title: option({}, locale),
+                badges: index === 1 ? [{ kind: 'enter', label: m.ui_anatomy_sample_badge({}, locale) }] : [],
+              }}
+            />
           ))}
         </div>
       </div>
@@ -82,8 +110,13 @@ function CardTypes({ lang }: { lang: Lang }) {
           <dt>
             <span className="sr-only">{name({}, locale)}</span>
             <div inert>
-              <FlowchartNodeCard {...preview} lang={lang} kind={kind} slots={{ ...emptySlots, title: name({}, locale) }}
-                positiveEnding={positiveEnding} />
+              <FlowchartNodeCard
+                {...preview}
+                lang={lang}
+                kind={kind}
+                slots={{ ...emptySlots, title: name({}, locale) }}
+                positiveEnding={positiveEnding}
+              />
             </div>
           </dt>
           <dd className="mt-1 px-1 text-[13px] leading-5 text-muted-foreground">{description({}, locale)}</dd>
@@ -114,30 +147,41 @@ function BadgeLegend({ lang }: { lang: Lang }) {
   return (
     <div className="grid gap-4">
       <div className="grid gap-6 sm:grid-cols-2">
-        <BadgeGroup title={m.ui_guide_routes_title({}, locale)} rows={[
-          [<RouteEffectBadge lang={lang} effect="enter" />, m.ui_badge_enter_desc({}, locale)],
-          [<RouteEffectBadge lang={lang} effect="exit" />, m.ui_badge_exit_desc({}, locale)],
-          [<KeyChoiceBadge lang={lang} />, m.ui_key_choice_desc({}, locale)],
-          [<TrapBadge lang={lang} />, m.ui_avoid_desc({}, locale)],
-          [<RouteEffectBadge lang={lang} effect="untrigger" />, m.ui_badge_untrigger_desc({}, locale)],
-          [<RouteEffectBadge lang={lang} effect="skipped" />, m.ui_skipped_desc({}, locale)],
-        ]} />
-        <BadgeGroup title={m.ui_guide_status_title({}, locale)} rows={[
-          [<SourcePill lang={lang} label={m.ui_condition_source_short({}, locale)} />, m.ui_source_desc({}, locale)],
-          [<JumpPill lang={lang} label={m.ui_kinds_jump({}, locale)} />, m.ui_jump_desc({}, locale)],
-          [<SavePointPill lang={lang} />, m.ui_save_description({}, locale)],
-          [<NotePill lang={lang} />, m.ui_guide_note_desc({}, locale)],
-          [<EventBadge lang={lang} mark="Basketball" />, m.ui_guide_event_pill_desc({}, locale)],
-          [<ProgressMark lang={lang} />, m.ui_progress_met({}, locale)],
-          [<ReplayMark />, m.ui_chapter_return({}, locale)],
-        ]} />
+        <BadgeGroup
+          title={m.ui_guide_routes_title({}, locale)}
+          rows={[
+            [<RouteEffectBadge lang={lang} effect="enter" />, m.ui_badge_enter_desc({}, locale)],
+            [<RouteEffectBadge lang={lang} effect="exit" />, m.ui_badge_exit_desc({}, locale)],
+            [<KeyChoiceBadge lang={lang} />, m.ui_key_choice_desc({}, locale)],
+            [<TrapBadge lang={lang} />, m.ui_avoid_desc({}, locale)],
+            [<RouteEffectBadge lang={lang} effect="untrigger" />, m.ui_badge_untrigger_desc({}, locale)],
+            [<RouteEffectBadge lang={lang} effect="skipped" />, m.ui_skipped_desc({}, locale)],
+          ]}
+        />
+        <BadgeGroup
+          title={m.ui_guide_status_title({}, locale)}
+          rows={[
+            [<SourcePill lang={lang} label={m.ui_condition_source_short({}, locale)} />, m.ui_source_desc({}, locale)],
+            [<JumpPill lang={lang} label={m.ui_kinds_jump({}, locale)} />, m.ui_jump_desc({}, locale)],
+            [<SavePointPill lang={lang} />, m.ui_save_description({}, locale)],
+            [<NotePill lang={lang} />, m.ui_guide_note_desc({}, locale)],
+            [<EventBadge lang={lang} mark="Basketball" />, m.ui_guide_event_pill_desc({}, locale)],
+            [<ProgressMark lang={lang} />, m.ui_progress_met({}, locale)],
+            [<ReplayMark />, m.ui_chapter_return({}, locale)],
+          ]}
+        />
       </div>
       <Separator />
       <section>
-        <h3 className="mb-3 text-sm font-semibold text-[var(--accent-sky-deep)]">{m.ui_guide_events_title({}, locale)}</h3>
+        <h3 className="mb-3 text-sm font-semibold text-[var(--accent-sky-deep)]">
+          {m.ui_guide_events_title({}, locale)}
+        </h3>
         <ul className="event-legend grid gap-2 text-[13px] leading-snug sm:grid-cols-2">
-          {manifest.assets?.eventMarks?.map(mark => (
-            <li key={mark} className="flex items-center gap-2.5 rounded-lg border border-[var(--border-soft)] bg-[var(--bg-sidebar)] px-3 py-1.5">
+          {manifest.assets?.eventMarks?.map((mark) => (
+            <li
+              key={mark}
+              className="flex items-center gap-2.5 rounded-lg border border-[var(--border-soft)] bg-[var(--bg-sidebar)] px-3 py-1.5"
+            >
               <EventIcon mark={mark} active size={18} className="shrink-0" />
               {coreValue(lang, 'event.' + mark + '.legendLabel', mark)}
             </li>
@@ -182,7 +226,11 @@ export function GuideIntro({ lang }: { lang: Lang }) {
           <p>{m.ui_quick_plan({}, locale)}</p>
           <p className="mt-2">{m.ui_quick_save({}, locale)}</p>
         </IntroCard>
-        <Button asChild variant="default" className="min-h-10 h-auto max-w-full justify-self-start px-4 text-center font-semibold whitespace-normal">
+        <Button
+          asChild
+          variant="default"
+          className="min-h-10 h-auto max-w-full justify-self-start px-4 text-center font-semibold whitespace-normal"
+        >
           <Link {...sectionLink('public/apr-14', lang)}>{m.ui_intro_start({}, locale)} →</Link>
         </Button>
       </div>
@@ -191,7 +239,12 @@ export function GuideIntro({ lang }: { lang: Lang }) {
   )
 }
 
-export function GuideDialog({ children, open, onOpenChange, lang }: {
+export function GuideDialog({
+  children,
+  open,
+  onOpenChange,
+  lang,
+}: {
   children: React.ReactElement
   open: boolean
   onOpenChange: (open: boolean) => void
@@ -207,27 +260,41 @@ export function GuideDialog({ children, open, onOpenChange, lang }: {
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogTrigger asChild>{children}</DialogTrigger>
-      <DialogContent className="guide-dialog w-[min(780px,calc(100vw-2rem))]" aria-describedby={undefined} closeLabel={m.ui_guide_overlay_close({}, locale)}>
-        <DialogHeader><DialogTitle>{m.ui_manual_title({}, locale)}</DialogTitle></DialogHeader>
+      <DialogContent
+        className="guide-dialog w-[min(780px,calc(100vw-2rem))]"
+        aria-describedby={undefined}
+        closeLabel={m.ui_guide_overlay_close({}, locale)}
+      >
+        <DialogHeader>
+          <DialogTitle>{m.ui_manual_title({}, locale)}</DialogTitle>
+        </DialogHeader>
         <Tabs value={active} onValueChange={setActive} className="min-h-0">
           <TabsList aria-label={m.ui_manual_title({}, locale)} className="mx-4 mt-3">
             {tabs.map(([label], index) => (
-              <TabsTrigger key={index} value={String(index)}
-                className="px-1 py-2 text-xs sm:text-sm">
+              <TabsTrigger key={index} value={String(index)} className="px-1 py-2 text-xs sm:text-sm">
                 {label({}, locale)}
               </TabsTrigger>
             ))}
           </TabsList>
           {tabs.map(([, Panel], index) => (
-            <TabsContent key={index} value={String(index)}
-              className="h-[min(476px,65dvh)] min-h-0 overflow-auto overscroll-contain p-4 sm:px-6">
-              <div className="grid min-h-full content-center"><Panel lang={lang} /></div>
+            <TabsContent
+              key={index}
+              value={String(index)}
+              className="h-[min(476px,65dvh)] min-h-0 overflow-auto overscroll-contain p-4 sm:px-6"
+            >
+              <div className="grid min-h-full content-center">
+                <Panel lang={lang} />
+              </div>
             </TabsContent>
           ))}
         </Tabs>
         <Separator />
-        <Link to="/$lang/guide/intro" params={{ lang: LANG_KEY[lang] }} onClick={() => onOpenChange(false)}
-          className="px-5 py-3 text-center text-sm font-semibold text-[var(--accent-sky-deep)] hover:underline">
+        <Link
+          to="/$lang/guide/intro"
+          params={{ lang: LANG_KEY[lang] }}
+          onClick={() => onOpenChange(false)}
+          className="px-5 py-3 text-center text-sm font-semibold text-[var(--accent-sky-deep)] hover:underline"
+        >
           {m.ui_intro_link({}, locale)}
         </Link>
       </DialogContent>

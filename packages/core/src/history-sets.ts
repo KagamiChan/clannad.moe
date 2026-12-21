@@ -4,7 +4,7 @@ import type { PlannerGraph } from './planner-types.ts'
 // Propagate sets of possible history writes in parallel, including retries.
 // Forward projection and backward substitution must agree on skipped menus.
 export function historyMasks(graph: PlannerGraph) {
-  const nodes = new Map(graph.nodes.map(n => [n.id, n]))
+  const nodes = new Map(graph.nodes.map((n) => [n.id, n]))
   const bits = new Map<string, bigint>()
   const written = new Map<string, bigint>()
   const pending = new Set<string>()

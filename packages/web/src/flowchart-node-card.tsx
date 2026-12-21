@@ -65,7 +65,12 @@ export const trapOutline = 'outline-2 outline-dashed outline-[#af5163] outline-o
 
 export function KeyChoiceBadge({ lang, className }: { lang: Lang; className?: string }) {
   return (
-    <span className={cn('inline-flex shrink-0 items-center gap-1 rounded-full bg-[#1d6a49] px-2 py-0.5 text-[11px] font-semibold text-white shadow-xs', className)}>
+    <span
+      className={cn(
+        'inline-flex shrink-0 items-center gap-1 rounded-full bg-[#1d6a49] px-2 py-0.5 text-[11px] font-semibold text-white shadow-xs',
+        className,
+      )}
+    >
       <KeyRound size={11} strokeWidth={2.2} aria-hidden="true" />
       {m.ui_plan_key_choice({}, { locale: lang })}
     </span>
@@ -113,9 +118,16 @@ const nodeCardVariants = cva(
   },
 )
 
-const positiveSurface = 'border-[#1b5245] [--strip:#f2c85b] bg-[linear-gradient(135deg,#256b5b_0%,#1b5245_100%)] text-[#fffef8] shadow-[0_3px_12px_rgba(27,82,69,0.24)]'
+const positiveSurface =
+  'border-[#1b5245] [--strip:#f2c85b] bg-[linear-gradient(135deg,#256b5b_0%,#1b5245_100%)] text-[#fffef8] shadow-[0_3px_12px_rgba(27,82,69,0.24)]'
 
-export function CardKindPill({ lang, kind, semanticKind, iconOnly, positiveEnding }: {
+export function CardKindPill({
+  lang,
+  kind,
+  semanticKind,
+  iconOnly,
+  positiveEnding,
+}: {
   lang: Lang
   kind: CardKind
   title: string
@@ -126,8 +138,15 @@ export function CardKindPill({ lang, kind, semanticKind, iconOnly, positiveEndin
   const positive = positiveEnding
   if (iconOnly) return <NodeKindIcon kind={kind} positiveEnding={positive} />
   return (
-    <span data-semantic-kind={semanticKind} data-card-kind={kind} className={cn(kindStyles[kind], positive && positiveSurface,
-      'inline-flex shrink-0 items-center gap-1 rounded-full border px-2 py-0.5 text-xs font-medium shadow-none [&>svg]:mt-0')}>
+    <span
+      data-semantic-kind={semanticKind}
+      data-card-kind={kind}
+      className={cn(
+        kindStyles[kind],
+        positive && positiveSurface,
+        'inline-flex shrink-0 items-center gap-1 rounded-full border px-2 py-0.5 text-xs font-medium shadow-none [&>svg]:mt-0',
+      )}
+    >
       <NodeKindIcon kind={kind} positiveEnding={positive} />
       {kindLabel(lang, kind)}
     </span>
@@ -168,19 +187,18 @@ function NodeKindIcon({ kind, positiveEnding }: { kind: CardKind; positiveEnding
       return <Calendar {...props} />
     case 'quit':
       return positiveEnding ? (
-        <Award
-          className="mt-[2px] shrink-0 text-[#f5cd64]"
-          size={14}
-          strokeWidth={2.1}
-          aria-hidden="true"
-        />
+        <Award className="mt-[2px] shrink-0 text-[#f5cd64]" size={14} strokeWidth={2.1} aria-hidden="true" />
       ) : (
         <Flag {...props} />
       )
   }
 }
 
-export function SkipBadge({ lang, badge, compact }: {
+export function SkipBadge({
+  lang,
+  badge,
+  compact,
+}: {
   lang: Lang
   badge: NonNullable<GraphNode['skipBadge']>
   compact?: boolean
@@ -188,7 +206,12 @@ export function SkipBadge({ lang, badge, compact }: {
   return <RouteEffectBadge lang={lang} effect={badge === 'ui_untrigger' ? 'untrigger' : 'skipped'} compact={compact} />
 }
 
-export function RouteEffectBadge({ lang, effect, label, compact }: {
+export function RouteEffectBadge({
+  lang,
+  effect,
+  label,
+  compact,
+}: {
   lang: Lang
   effect: RouteEffect | 'skipped'
   label?: string
@@ -196,18 +219,29 @@ export function RouteEffectBadge({ lang, effect, label, compact }: {
 }) {
   const variant = effect === 'skipped' ? 'untrigger' : effect
   const Icon = { enter: Plus, exit: Minus, untrigger: Circle }[variant]
-  const describe = { enter: m.ui_enter, exit: m.ui_exit, untrigger: m.ui_untrigger, skipped: m.ui_includes_skipped }[effect]
+  const describe = { enter: m.ui_enter, exit: m.ui_exit, untrigger: m.ui_untrigger, skipped: m.ui_includes_skipped }[
+    effect
+  ]
   const description = describe({}, { locale: lang })
   return (
-    <Badge variant={variant} className={cn('whitespace-normal', compact && 'max-w-full px-[7px] py-px [overflow-wrap:anywhere]')}
-      title={label && label !== description ? description + ' · ' + label : description}>
+    <Badge
+      variant={variant}
+      className={cn('whitespace-normal', compact && 'max-w-full px-[7px] py-px [overflow-wrap:anywhere]')}
+      title={label && label !== description ? description + ' · ' + label : description}
+    >
       <Icon size={variant === 'untrigger' ? 8 : 10} strokeWidth={variant === 'untrigger' ? 2.4 : 2.6} aria-hidden />
       <span>{label || description}</span>
     </Badge>
   )
 }
 
-function CardPill({ tabIndex, className, onClick, accessibleLabel, children }: {
+function CardPill({
+  tabIndex,
+  className,
+  onClick,
+  accessibleLabel,
+  children,
+}: {
   className: string
   tabIndex?: number
   onClick?: () => void
@@ -219,14 +253,15 @@ function CardPill({ tabIndex, className, onClick, accessibleLabel, children }: {
     className,
   )
   return onClick ? (
-    <button type="button" tabIndex={tabIndex} className={classes} aria-label={accessibleLabel} onClick={onClick}>{children}</button>
-  ) : <span className={classes}>{children}</span>
+    <button type="button" tabIndex={tabIndex} className={classes} aria-label={accessibleLabel} onClick={onClick}>
+      {children}
+    </button>
+  ) : (
+    <span className={classes}>{children}</span>
+  )
 }
 
-export function SavePointPill({ lang, label: slot }: {
-  lang: Lang
-  label?: string
-}) {
+export function SavePointPill({ lang, label: slot }: { lang: Lang; label?: string }) {
   const label = slot ?? m.ui_save_pill({}, { locale: lang })
   return (
     <CardPill className="save-point-pill border-amber-300 bg-amber-100 text-amber-900" accessibleLabel={label}>
@@ -236,7 +271,13 @@ export function SavePointPill({ lang, label: slot }: {
   )
 }
 
-export function NotePill({ tabIndex, lang, dark, onComment, label }: {
+export function NotePill({
+  tabIndex,
+  lang,
+  dark,
+  onComment,
+  label,
+}: {
   label?: string
   tabIndex?: number
   lang: Lang
@@ -244,10 +285,17 @@ export function NotePill({ tabIndex, lang, dark, onComment, label }: {
   onComment?: () => void
 }) {
   return (
-    <CardPill tabIndex={tabIndex} className={cn('comment', dark
-      ? 'border-[#fff8e0]/32 bg-white/15 text-[#fffaf0] enabled:hover:bg-white/25'
-      : 'border-[#c2ddf4] bg-[#eaf4fc] text-[#1f5c96] enabled:hover:bg-[#dcecfb]')}
-      accessibleLabel={m.ui_open_comment({}, { locale: lang })} onClick={onComment}>
+    <CardPill
+      tabIndex={tabIndex}
+      className={cn(
+        'comment',
+        dark
+          ? 'border-[#fff8e0]/32 bg-white/15 text-[#fffaf0] enabled:hover:bg-white/25'
+          : 'border-[#c2ddf4] bg-[#eaf4fc] text-[#1f5c96] enabled:hover:bg-[#dcecfb]',
+      )}
+      accessibleLabel={m.ui_open_comment({}, { locale: lang })}
+      onClick={onComment}
+    >
       <MessageSquareText size={11} strokeWidth={2} aria-hidden />
       <span>{label ?? m.ui_note_short({}, { locale: lang })}</span>
     </CardPill>
@@ -258,8 +306,12 @@ type LinkPillProps = { tabIndex?: number; lang: Lang; label: string; onJump?: ()
 
 function LinkPill({ tabIndex, lang, label, onJump, className }: LinkPillProps & { className: string }) {
   return (
-    <CardPill tabIndex={tabIndex} className={className} onClick={onJump}
-      accessibleLabel={m.ui_jump_to_page({ target: label }, { locale: lang })}>
+    <CardPill
+      tabIndex={tabIndex}
+      className={className}
+      onClick={onJump}
+      accessibleLabel={m.ui_jump_to_page({ target: label }, { locale: lang })}
+    >
       <span>{label}</span>
       <ArrowUpRight size={11} strokeWidth={2.2} aria-hidden />
     </CardPill>
@@ -267,18 +319,36 @@ function LinkPill({ tabIndex, lang, label, onJump, className }: LinkPillProps & 
 }
 
 export function SourcePill(props: LinkPillProps) {
-  return <LinkPill {...props} className="node-source border-[#e5cd90] bg-[#fdf4db] text-[#7a5110] enabled:hover:bg-[#f9e8bc]" />
+  return (
+    <LinkPill
+      {...props}
+      className="node-source border-[#e5cd90] bg-[#fdf4db] text-[#7a5110] enabled:hover:bg-[#f9e8bc]"
+    />
+  )
 }
 
 export function JumpPill({ dark, ...props }: LinkPillProps & { dark?: boolean }) {
-  return <LinkPill {...props} className={cn('node-jump', dark
-    ? 'border-[#fff0d6]/34 bg-white/15 text-[#fff6e8] enabled:hover:bg-white/25'
-    : 'border-violet-200 bg-violet-50 text-violet-900 enabled:hover:bg-violet-100')} />
+  return (
+    <LinkPill
+      {...props}
+      className={cn(
+        'node-jump',
+        dark
+          ? 'border-[#fff0d6]/34 bg-white/15 text-[#fff6e8] enabled:hover:bg-white/25'
+          : 'border-violet-200 bg-violet-50 text-violet-900 enabled:hover:bg-violet-100',
+      )}
+    />
+  )
 }
 
 export function TrapBadge({ lang }: { lang: Lang }) {
   return (
-    <span className={cn('mx-1 min-w-16 rounded-md bg-white px-2 py-0.5 text-center text-xs font-medium text-[#91394b]', trapOutline)}>
+    <span
+      className={cn(
+        'mx-1 min-w-16 rounded-md bg-white px-2 py-0.5 text-center text-xs font-medium text-[#91394b]',
+        trapOutline,
+      )}
+    >
       {m.ui_plan_trap({}, { locale: lang })}
     </span>
   )
@@ -293,9 +363,7 @@ export function ProgressMark({ lang, dark }: { lang: Lang; dark?: boolean }) {
     <span
       className={cn(
         'node-met-mark inline-flex h-[17px] w-[17px] items-center justify-center rounded-full border',
-        dark
-          ? 'border-[#f2cc7b]/55 bg-[#f2cc7b]/22 text-[#fff7e2]'
-          : 'border-[#dfb155] bg-[#fdf0cc] text-[#8a580e]',
+        dark ? 'border-[#f2cc7b]/55 bg-[#f2cc7b]/22 text-[#fff7e2]' : 'border-[#dfb155] bg-[#fdf0cc] text-[#8a580e]',
       )}
       role="img"
       title={m.ui_progress_met({}, { locale: lang })}
@@ -306,7 +374,13 @@ export function ProgressMark({ lang, dark }: { lang: Lang; dark?: boolean }) {
   )
 }
 
-export function EventBadge({ lang, mark, dark, full, compact }: {
+export function EventBadge({
+  lang,
+  mark,
+  dark,
+  full,
+  compact,
+}: {
   lang: Lang
   mark: string
   dark?: boolean
@@ -318,11 +392,11 @@ export function EventBadge({ lang, mark, dark, full, compact }: {
     <span
       className={cn(
         'node-event inline-flex items-center gap-1 rounded-md border px-[7px] py-px text-[11px] font-medium leading-[1.35]',
-        dark
-          ? 'border-[#f2cc7b]/40 bg-[#f2cc7b]/18 text-[#fff6e0]'
-          : 'border-[#e7d4a2] bg-[#fff9e8] text-[#634712]',
+        dark ? 'border-[#f2cc7b]/40 bg-[#f2cc7b]/18 text-[#fff6e0]' : 'border-[#e7d4a2] bg-[#fff9e8] text-[#634712]',
       )}
-      title={label} aria-label={label} role="img"
+      title={label}
+      aria-label={label}
+      role="img"
     >
       <EventIcon mark={mark} active size={13} className="shrink-0" />
       <span>{compact ? compact.label : full ? label : label.split(' / ')[0]}</span>
@@ -379,8 +453,7 @@ export function FlowchartNodeCard({
           dateExit: kind === 'date' && dateExit,
           visited,
         }),
-        isPositiveEnding &&
-          positiveSurface,
+        isPositiveEnding && positiveSurface,
         kind,
         dateExit && 'date-exit',
         focused && 'focused !opacity-100',
@@ -399,11 +472,12 @@ export function FlowchartNodeCard({
         tabIndex={tabIndex}
         onClick={onPrimary}
       >
-        <span
-          className={cn('flex w-full gap-1.5', kind === 'date' ? 'items-center' : 'items-start')}
-        >
-          {replay ? <ReplayMark className="mt-1" />
-            : <CardKindPill iconOnly lang={lang} kind={kind} title={title} positiveEnding={isPositiveEnding} />}
+        <span className={cn('flex w-full gap-1.5', kind === 'date' ? 'items-center' : 'items-start')}>
+          {replay ? (
+            <ReplayMark className="mt-1" />
+          ) : (
+            <CardKindPill iconOnly lang={lang} kind={kind} title={title} positiveEnding={isPositiveEnding} />
+          )}
           <strong
             className={cn(
               'flex-1 text-[14px] leading-[1.38] tracking-[-0.005em] [overflow-wrap:anywhere]',
@@ -413,10 +487,7 @@ export function FlowchartNodeCard({
             {title}
           </strong>
           {dateExit && (
-            <span
-              className="ml-auto inline-flex shrink-0 items-center self-center text-[#f3ca6b]"
-              aria-hidden="true"
-            >
+            <span className="ml-auto inline-flex shrink-0 items-center self-center text-[#f3ca6b]" aria-hidden="true">
               <ArrowRight size={14} strokeWidth={2.2} />
             </span>
           )}
@@ -444,13 +515,26 @@ export function FlowchartNodeCard({
         {badges.length > 0 && (
           <span className="node-badges flex flex-wrap gap-1">
             {badges.map((badge, index) => {
-              if (badge.kind === 'event') return <EventBadge key={index} mark={badge.mark} compact={badge} lang={lang} dark={isDarkSurface} />
-              if (badge.kind === 'count') return (
-                <span key={index} className="event-count rounded-md border border-[#e7d4a2] bg-[#fff9e8] px-1.5 py-px text-[11px] font-medium leading-[1.35] text-[#634712]">
-                  {badge.label}
-                </span>
+              if (badge.kind === 'event')
+                return <EventBadge key={index} mark={badge.mark} compact={badge} lang={lang} dark={isDarkSurface} />
+              if (badge.kind === 'count')
+                return (
+                  <span
+                    key={index}
+                    className="event-count rounded-md border border-[#e7d4a2] bg-[#fff9e8] px-1.5 py-px text-[11px] font-medium leading-[1.35] text-[#634712]"
+                  >
+                    {badge.label}
+                  </span>
+                )
+              return (
+                <RouteEffectBadge
+                  key={index}
+                  lang={lang}
+                  effect={badge.skipped ? 'skipped' : badge.kind}
+                  label={badge.label}
+                  compact
+                />
               )
-              return <RouteEffectBadge key={index} lang={lang} effect={badge.skipped ? 'skipped' : badge.kind} label={badge.label} compact />
             })}
           </span>
         )}
@@ -460,10 +544,14 @@ export function FlowchartNodeCard({
           {actions.map((action, index) => {
             const props = { tabIndex, lang, label: action.label }
             switch (action.kind) {
-              case 'save': return <SavePointPill key={index} lang={lang} label={action.label} />
-              case 'note': return <NotePill key={index} {...props} dark={isDarkSurface} onComment={onComment} />
-              case 'source': return <SourcePill key={index} {...props} onJump={() => onJump?.(action.ref)} />
-              case 'jump': return <JumpPill key={index} {...props} dark={isDarkSurface} onJump={() => onJump?.(action.target)} />
+              case 'save':
+                return <SavePointPill key={index} lang={lang} label={action.label} />
+              case 'note':
+                return <NotePill key={index} {...props} dark={isDarkSurface} onComment={onComment} />
+              case 'source':
+                return <SourcePill key={index} {...props} onJump={() => onJump?.(action.ref)} />
+              case 'jump':
+                return <JumpPill key={index} {...props} dark={isDarkSurface} onJump={() => onJump?.(action.target)} />
             }
           })}
         </span>

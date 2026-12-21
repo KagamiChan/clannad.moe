@@ -2,9 +2,14 @@ import { test, expect } from './fixtures.ts'
 
 test.use({ viewport: { width: 1440, height: 900 } })
 
-test('first search loads only the active index and restores visited cards', async ({ page, guide, companion, search }) => {
+test('first search loads only the active index and restores visited cards', async ({
+  page,
+  guide,
+  companion,
+  search,
+}) => {
   const searchIndexRequests: string[] = []
-  page.on('request', request => {
+  page.on('request', (request) => {
     const reqUrl = request.url()
     const searchLocale = /guide-search-(en|ja|zh)[-.]/.exec(reqUrl)?.[1]
     if (searchLocale) searchIndexRequests.push(searchLocale)
@@ -27,7 +32,7 @@ test('first search loads only the active index and restores visited cards', asyn
   await expect(page.locator('.eventflags')).toHaveCount(2)
   const brokenIcons = await page.evaluate(async () => {
     const results = await Promise.all(
-      [...document.images].map(async img => {
+      [...document.images].map(async (img) => {
         try {
           await img.decode()
           return img.naturalWidth > 0 ? null : { src: img.src, reason: 'decoded with zero width' }
@@ -55,7 +60,11 @@ test('first search loads only the active index and restores visited cards', asyn
   await guide.closeDrawer()
 })
 
-test('keyboard search handles multiple terms, caps results and opens ordered paths', async ({ page, guide, search }) => {
+test('keyboard search handles multiple terms, caps results and opens ordered paths', async ({
+  page,
+  guide,
+  search,
+}) => {
   await guide.gotoChapter('zh', 'public/apr-20')
   await expect(page.locator('.node').first()).toBeVisible()
   await expect(page.locator('.tools > :not(.chapter-reading)')).toHaveCount(0)
@@ -85,7 +94,10 @@ test('keyboard search handles multiple terms, caps results and opens ordered pat
   await guide.closeDrawer()
   const pathParent = guide.chartCard('nagisa_0300')
   await expect(pathParent).toBeVisible()
-  await expect(pathParent.locator('.node-actions button.comment'), 'A multi-step path keeps its note on the parent').toHaveCount(1)
+  await expect(
+    pathParent.locator('.node-actions button.comment'),
+    'A multi-step path keeps its note on the parent',
+  ).toHaveCount(1)
   await expect(pathParent.locator('.node-event'), 'A multi-step event badge stays on the parent').toHaveCount(1)
 
   await guide.gotoChapter('zh', 'public/apr-15')
@@ -97,9 +109,13 @@ test('keyboard search handles multiple terms, caps results and opens ordered pat
   ).toHaveCount(0)
 })
 
-test('locale changes preserve progress, search ranking, IME and keyboard selection', async ({ page, guide, search }) => {
+test('locale changes preserve progress, search ranking, IME and keyboard selection', async ({
+  page,
+  guide,
+  search,
+}) => {
   const searchIndexRequests: string[] = []
-  page.on('request', request => {
+  page.on('request', (request) => {
     const reqUrl = request.url()
     const searchLocale = /guide-search-(en|ja|zh)[-.]/.exec(reqUrl)?.[1]
     if (searchLocale) searchIndexRequests.push(searchLocale)

@@ -35,7 +35,7 @@ const LANGS: Language[] = [
 const FULL_ORBS = Array.from({ length: 13 }, (_, index) => 'orb:' + (index + 1))
 
 function isSubset(required: readonly string[], actual: readonly string[]): boolean {
-  return required.every(key => actual.includes(key))
+  return required.every((key) => actual.includes(key))
 }
 
 async function gotoSection(
@@ -48,7 +48,10 @@ async function gotoSection(
 ): Promise<void> {
   await guide.gotoChapter(lang.prefix, sectionId, node)
   await companion.open('progress')
-  await expect(guide.page.getByLabel(lang.orbLabel, { exact: true }), `localized orb control in ${lang.prefix}`).toHaveCount(1)
+  await expect(
+    guide.page.getByLabel(lang.orbLabel, { exact: true }),
+    `localized orb control in ${lang.prefix}`,
+  ).toHaveCount(1)
   await expect(companion.orbInput()).toHaveValue(String(orbs))
   await guide.closeDrawer()
 }
@@ -59,7 +62,10 @@ async function assertNodeMet(page: Page, nodeId: string, expected: boolean, metL
   if (expected) await expect(node).toHaveAttribute('data-met', 'true')
   else await expect(node).not.toHaveAttribute('data-met')
   if (expected) {
-    await expect(node.locator('.node-met-mark'), `localized met indicator on ${nodeId}`).toHaveAttribute('aria-label', metLabel)
+    await expect(node.locator('.node-met-mark'), `localized met indicator on ${nodeId}`).toHaveAttribute(
+      'aria-label',
+      metLabel,
+    )
   } else {
     await expect(node.locator('.node-met-mark')).toHaveCount(0)
   }
@@ -99,9 +105,11 @@ test('Steam upload persists achievement progress', async ({ page, guide, compani
   await guide.gotoChapter('zh', 'public/apr-14')
   await expect(page.locator('.node').first()).toBeVisible()
   await companion.open('progress')
-  const flags = Array.from({ length: 123 }, (_, i) => [101, 102, 114, 115, 120, 121].includes(i) ? 1 : 0)
+  const flags = Array.from({ length: 123 }, (_, i) => ([101, 102, 114, 115, 120, 121].includes(i) ? 1 : 0))
   await companion.uploadSaves({
-    name: 'global.sav', mimeType: 'application/octet-stream', buffer: Buffer.from(syntheticGlobal(flags)),
+    name: 'global.sav',
+    mimeType: 'application/octet-stream',
+    buffer: Buffer.from(syntheticGlobal(flags)),
   })
   await expect(page.locator('.save-result[data-file="global.sav"]')).toBeVisible()
   expect((await companion.readProgress()).sort()).toEqual(keys.sort())
@@ -113,7 +121,7 @@ test.describe(() => {
   test('RealLive folder, system file rejection and slot navigation', async ({ page, guide, companion, tempDir }) => {
     const saves = path.join(tempDir, 'SAVEDATA')
     fs.mkdirSync(saves)
-    const unlocked = Object.fromEntries(AFTER_STORY_CLEAR_FLAGS.map(flag => [flag, 1]))
+    const unlocked = Object.fromEntries(AFTER_STORY_CLEAR_FLAGS.map((flag) => [flag, 1]))
     fs.writeFileSync(
       path.join(saves, 'save999.sav'),
       makeRealLiveGlobalSave({
@@ -150,7 +158,7 @@ test.describe(() => {
     const screens = process.env.CLANNAD_SAVE_SCREENSHOTS
     if (screens) {
       fs.mkdirSync(screens, { recursive: true })
-      await result.evaluate(element => element.scrollIntoView({ block: 'center' }))
+      await result.evaluate((element) => element.scrollIntoView({ block: 'center' }))
       await page.screenshot({ path: path.join(screens, 'reallive-folder-import.png') })
     }
     await companion.open('plan')
@@ -181,18 +189,26 @@ test.describe(() => {
     await companion.open('progress')
     await companion.orbInput().fill('7')
     const before = await companion.readProgress()
-    await companion.panel.evaluate((panel, { english, chinese }) => {
-      const dataTransfer = new DataTransfer()
-      dataTransfer.items.add(new File([new Uint8Array(english)], 'SAVE999.SAV'))
-      dataTransfer.items.add(new File([new Uint8Array(chinese)], 'global.sav'))
-      panel.dispatchEvent(new DragEvent('drop', { bubbles: true, dataTransfer }))
-    }, { english: Array.from(makeRealLiveGlobalSave({ 0: 3 })), chinese: Array.from(syntheticGlobal([11])) })
+    await companion.panel.evaluate(
+      (panel, { english, chinese }) => {
+        const dataTransfer = new DataTransfer()
+        dataTransfer.items.add(new File([new Uint8Array(english)], 'SAVE999.SAV'))
+        dataTransfer.items.add(new File([new Uint8Array(chinese)], 'global.sav'))
+        panel.dispatchEvent(new DragEvent('drop', { bubbles: true, dataTransfer }))
+      },
+      { english: Array.from(makeRealLiveGlobalSave({ 0: 3 })), chinese: Array.from(syntheticGlobal([11])) },
+    )
     await expect(page.locator('.save-error')).toContainText('请直接选择 savedata 或 savedata_zh 文件夹')
     await expect(companion.orbInput()).toHaveValue('7')
     expect(await companion.readProgress()).toEqual(before)
   })
 
-  test('a mixed parent requires an explicit edition before syncing progress', async ({ page, guide, companion, tempDir }) => {
+  test('a mixed parent requires an explicit edition before syncing progress', async ({
+    page,
+    guide,
+    companion,
+    tempDir,
+  }) => {
     const root = path.join(tempDir, 'CLANNAD')
     const english = path.join(root, 'savedata')
     const chinese = path.join(root, 'savedata_zh')
@@ -242,7 +258,9 @@ test.describe(() => {
       await page.screenshot({ path: path.join(screens, 'folder-import-idle.png') })
     }
     const before = await companion.readProgress()
-    await page.evaluate(() => Object.defineProperty(window, 'showDirectoryPicker', { value: undefined, configurable: true }))
+    await page.evaluate(() =>
+      Object.defineProperty(window, 'showDirectoryPicker', { value: undefined, configurable: true }),
+    )
     const chooser = page.waitForEvent('filechooser')
     await page.getByRole('button', { name: '选择存档文件夹' }).click()
     await (await chooser).setFiles(dir)
@@ -264,7 +282,7 @@ test.describe(() => {
     const progress = await companion.readProgress()
     expect(
       isSubset(
-        AFTER_STORY_CLEAR_FLAGS.map(flag => 'clear:' + flag),
+        AFTER_STORY_CLEAR_FLAGS.map((flag) => 'clear:' + flag),
         progress,
       ),
     ).toBeTruthy()
@@ -289,7 +307,7 @@ test.describe(() => {
     const april15 = slots.filter({ hasText: 'seen3415' }).locator('button')
     await expect(april15).toBeVisible()
     if (screens) {
-      await result.evaluate(element => element.scrollIntoView({ block: 'center' }))
+      await result.evaluate((element) => element.scrollIntoView({ block: 'center' }))
       await page.screenshot({ path: path.join(screens, 'folder-import-result.png') })
     }
     await companion.open('plan')
@@ -311,12 +329,14 @@ test.describe(() => {
     await expect(result.locator('[data-save-blank="true"]')).toBeVisible()
     await expect(result).toHaveAttribute('data-file', 'fresh.sav')
     await expect(companion.orbInput()).toHaveValue('0')
-    expect(await page.evaluate(() => JSON.parse(localStorage.getItem('clannad:plannerHistory')!).school)).toEqual(school)
+    expect(await page.evaluate(() => JSON.parse(localStorage.getItem('clannad:plannerHistory')!).school)).toEqual(
+      school,
+    )
     expect(!(await companion.readProgress()).includes('after_story_1860')).toBeTruthy()
 
     // A native read-only parent selection includes savedata, never unrelated subfolders.
     await page.evaluate(
-      bytes => {
+      (bytes) => {
         const file = new File([new Uint8Array(bytes)], 'global.sav')
         const entry = { kind: 'file', name: file.name, getFile: async () => file }
         Object.defineProperty(window, 'showDirectoryPicker', {
@@ -427,7 +447,7 @@ test.describe('Installed PWA', () => {
       fields[0] = 11
       fields[22] = 1
       const writes: string[] = []
-      app.on('request', request => {
+      app.on('request', (request) => {
         if (request.method() !== 'GET') writes.push(request.url())
       })
       await installed.uploadSaves({
@@ -497,7 +517,10 @@ test('invalid input and wrong extension leave progress intact', async ({ page, g
     buffer: Buffer.from('not a save extension'),
   })
   await expect(page.locator('.save-error')).toBeVisible()
-  expect(await page.evaluate(() => window.__arrayBufferCalls), 'wrong extension is rejected before File.arrayBuffer').toBe(0)
+  expect(
+    await page.evaluate(() => window.__arrayBufferCalls),
+    'wrong extension is rejected before File.arrayBuffer',
+  ).toBe(0)
   expect(await companion.readProgress(), 'wrong extension changes nothing').toEqual(fileTestManual)
 })
 
@@ -528,7 +551,7 @@ test('slot facts and chapter jumps leave progress intact', async ({ page, guide,
     buffer: Buffer.from(syntheticSlot(0, 0, 'seen0421')),
   })
   const slotJump = page.getByRole('button', { name: /Go to April 21/ })
-  expect(await slotJump.evaluate(el => el.previousSibling?.textContent?.endsWith(' '))).toBeTruthy()
+  expect(await slotJump.evaluate((el) => el.previousSibling?.textContent?.endsWith(' '))).toBeTruthy()
   await slotJump.click()
   await expect(page).toHaveURL('/en/guide/public/apr-21?node=apr21_0010')
   expect(await companion.readProgress()).toEqual(fileTestManual)
@@ -563,7 +586,7 @@ test('global import syncs tabs, orb thresholds and chart outcomes', async ({ pag
   await second
     .locator('[data-orb-source]')
     .first()
-    .evaluate(input => (input.closest('details')!.open = true))
+    .evaluate((input) => (input.closest('details')!.open = true))
   const syncCount = page.getByRole('button', { name: 'Sync count to checked sources (1)' })
   await second.locator('[data-orb-source]').first().check()
   await expect(syncCount).toBeVisible()
@@ -687,7 +710,7 @@ test('reset cancels pending imports and blank saves do not report updates', asyn
     const read = File.prototype.arrayBuffer
     File.prototype.arrayBuffer = async function () {
       const bytes = await read.call(this)
-      await new Promise<void>(resolve => {
+      await new Promise<void>((resolve) => {
         window.releaseSaveRead = resolve
       })
       File.prototype.arrayBuffer = read
@@ -747,7 +770,7 @@ test('copied global.sav preserves manual marks', async ({ page, guide, companion
   }
   expect(
     isSubset(
-      beforeGlobal.filter(key => !key.startsWith('orb:')),
+      beforeGlobal.filter((key) => !key.startsWith('orb:')),
       afterGlobal,
     ),
     'global import keeps visited and manual event marks',

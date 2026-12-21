@@ -8,12 +8,14 @@ import { manifest } from './manifest-data.ts'
 import { AFTER_STORY_CLEAR_FLAGS, countOrbs, plannerClearKey } from './save.ts'
 
 export function countSchoolClears(progress: readonly string[]) {
-  return AFTER_STORY_CLEAR_FLAGS.filter(flag => progress.includes(plannerClearKey(flag))).length
+  return AFTER_STORY_CLEAR_FLAGS.filter((flag) => progress.includes(plannerClearKey(flag))).length
 }
 
-const nodePrefixes = new Set(manifest.routes.flatMap((route) =>
-  route.sections.map(({ sectionId }) => sectionId.replace('public/apr-', 'apr').replaceAll('-', '_')),
-))
+const nodePrefixes = new Set(
+  manifest.routes.flatMap((route) =>
+    route.sections.map(({ sectionId }) => sectionId.replace('public/apr-', 'apr').replaceAll('-', '_')),
+  ),
+)
 
 export function visitedCount(progress: readonly string[], nodeIndex: ReadonlyMap<string, unknown>): number {
   let count = 0
@@ -34,21 +36,20 @@ export type ProgressRequirement =
   | { kind: 'orbs'; exact: number }
   | { kind: 'event'; key: string }
 
-export function requirementMet(
-  requirement: ProgressRequirement | undefined,
-  progress: readonly string[],
-): boolean {
+export function requirementMet(requirement: ProgressRequirement | undefined, progress: readonly string[]): boolean {
   if (!requirement) return false
   if (requirement.kind === 'event') return progress.includes(requirement.key)
   const orbs = countOrbs(progress)
-  return 'exact' in requirement ? orbs === requirement.exact : 'maximum' in requirement ? orbs <= requirement.maximum : orbs >= requirement.minimum
+  return 'exact' in requirement
+    ? orbs === requirement.exact
+    : 'maximum' in requirement
+      ? orbs <= requirement.maximum
+      : orbs >= requirement.minimum
 }
 
 export function metNodeIds(
   nodes: readonly { id: string; progressRequirement?: ProgressRequirement }[],
   progress: readonly string[],
 ): string[] {
-  return nodes
-    .filter((node) => requirementMet(node.progressRequirement, progress))
-    .map((node) => node.id)
+  return nodes.filter((node) => requirementMet(node.progressRequirement, progress)).map((node) => node.id)
 }

@@ -17,15 +17,19 @@ type Story = StoryObj<typeof meta>
 
 export const CommentBodyStory: Story = {
   name: 'CommentBody',
-  loaders: [async ({ globals }) => ({
-    example: (await loadExamples(['misae_0020'], storyLocale(globals)))[0],
-  })],
+  loaders: [
+    async ({ globals }) => ({
+      example: (await loadExamples(['misae_0020'], storyLocale(globals)))[0],
+    }),
+  ],
   render: (_, { loaded }) => {
     const { node, lang } = loaded.example
     return (
       <RouterContextProvider router={storyRouter}>
         <div className="drawer grid w-[min(420px,100%)] gap-3 rounded-xl border border-border bg-white p-5">
-          <h3>{m.ui_note_label({}, { locale: lang })} · {node.comment.title}</h3>
+          <h3>
+            {m.ui_note_label({}, { locale: lang })} · {node.comment.title}
+          </h3>
           <CommentBody comment={node.comment} lang={lang} />
         </div>
       </RouterContextProvider>

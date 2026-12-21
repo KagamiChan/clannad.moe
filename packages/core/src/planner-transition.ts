@@ -13,12 +13,23 @@ export function guard(gate: Gate): Guard {
   if (cached) return cached
   let result: Guard
   if (gate.kind === 'history') result = { gate, key: gate.key, accepts: gate.accepts }
-  else if (gate.kind === 'clear') result = { gate, key: plannerClearKey(gate.flag), accepts: [gate.matches ? 'yes' : null] }
+  else if (gate.kind === 'clear')
+    result = { gate, key: plannerClearKey(gate.flag), accepts: [gate.matches ? 'yes' : null] }
   else {
     const r = gate.requirement
-    result = r.kind === 'event' ? { gate, key: r.key, accepts: [gate.matches ? 'yes' : null] }
-      : { gate, key: 'orbs', accepts: allCounts.filter(n =>
-        ('exact' in r ? n === r.exact : 'minimum' in r ? n >= r.minimum : n <= r.maximum) === gate.matches).map(String) }
+    result =
+      r.kind === 'event'
+        ? { gate, key: r.key, accepts: [gate.matches ? 'yes' : null] }
+        : {
+            gate,
+            key: 'orbs',
+            accepts: allCounts
+              .filter(
+                (n) =>
+                  ('exact' in r ? n === r.exact : 'minimum' in r ? n >= r.minimum : n <= r.maximum) === gate.matches,
+              )
+              .map(String),
+          }
   }
   guards.set(gate, result)
   return result
@@ -39,8 +50,13 @@ export function updates(node: PlannerNode): Update[] {
   if (node.seen) result.push({ kind: 'seen', key: node.id, value: node.id })
   if (node.award) {
     const { flag, orbs } = node.award
-    result.push({ kind: 'award', key: plannerClearKey(flag), flag, value: 'yes',
-      counts: allCounts.map(n => Math.max(0, Math.min(MAX_ORBS, n + orbs))) })
+    result.push({
+      kind: 'award',
+      key: plannerClearKey(flag),
+      flag,
+      value: 'yes',
+      counts: allCounts.map((n) => Math.max(0, Math.min(MAX_ORBS, n + orbs))),
+    })
   }
   compiled.set(node, result)
   return result
@@ -61,8 +77,16 @@ export function initialState(orbs: number, clears: bigint, current: History = {}
   return { current, school, orbs, clears, checked: 0n, orbOptions: allCounts, evidence: {} }
 }
 
-export function forward(events: ReadonlySet<string>, read: (g: Extract<Gate, { kind: 'history' }>, s: State) => Value | undefined) {
-  function permits(gates: readonly Gate[] | undefined, previous: State, missing: Gate[], mode: Mode): State | undefined {
+export function forward(
+  events: ReadonlySet<string>,
+  read: (g: Extract<Gate, { kind: 'history' }>, s: State) => Value | undefined,
+) {
+  function permits(
+    gates: readonly Gate[] | undefined,
+    previous: State,
+    missing: Gate[],
+    mode: Mode,
+  ): State | undefined {
     let state = previous
     for (const gate of gates ?? []) {
       const { accepts, key } = guard(gate)
@@ -74,9 +98,9 @@ export function forward(events: ReadonlySet<string>, read: (g: Extract<Gate, { k
         }
         const name = (gate.school ? 's:' : 'r:') + key
         const prior = state.evidence[name]
-        if (prior?.every(v => accepts.includes(v))) continue
+        if (prior?.every((v) => accepts.includes(v))) continue
         if (mode === 'strict') return
-        const possible = prior ? prior.filter(v => accepts.includes(v)) : accepts
+        const possible = prior ? prior.filter((v) => accepts.includes(v)) : accepts
         if (!possible.length) return
         state = { ...state, evidence: { ...state.evidence, [name]: possible } }
         missing.push({ ...gate, accepts: possible })
@@ -94,8 +118,8 @@ export function forward(events: ReadonlySet<string>, read: (g: Extract<Gate, { k
           missing.push(gate)
         }
       } else if (mode === 'all') {
-        const orbOptions = state.orbOptions.map(n => accepts.includes(String(n)) ? n : -1)
-        if (orbOptions.every(n => n === -1)) return
+        const orbOptions = state.orbOptions.map((n) => (accepts.includes(String(n)) ? n : -1))
+        if (orbOptions.every((n) => n === -1)) return
         state = { ...state, orbOptions }
       } else if (!accepts.includes(String(state.orbs))) return
     }
@@ -108,8 +132,13 @@ export function forward(events: ReadonlySet<string>, read: (g: Extract<Gate, { k
     for (const op of updates(node)) {
       if (op.kind === 'award') {
         const bit = flagBit(op.flag)
-        if (!(state.clears & bit)) state = { ...state, clears: state.clears | bit,
-          orbs: op.counts[state.orbs], orbOptions: state.orbOptions.map(n => n < 0 ? n : op.counts[n]) }
+        if (!(state.clears & bit))
+          state = {
+            ...state,
+            clears: state.clears | bit,
+            orbs: op.counts[state.orbs],
+            orbOptions: state.orbOptions.map((n) => (n < 0 ? n : op.counts[n])),
+          }
         state = { ...state, checked: state.checked | bit }
       } else if (!live || live(op.key)) {
         state = { ...state, current: { ...state.current, [op.key]: op.value } }

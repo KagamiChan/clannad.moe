@@ -7,7 +7,17 @@ const ZOOM_STOPS = [0.25, 0.5, 0.75, 1, 1.25, 1.5, 2]
 const zoomBtnClass =
   'inline-flex items-center justify-center gap-1 rounded-lg border-0 bg-transparent px-2 py-[0.34rem] text-[var(--ink-secondary)] transition-colors hover:bg-[var(--accent-sky-soft)] hover:text-[var(--accent-sky-deep)] guide-mobile:min-h-9 guide-mobile:min-w-9 max-[420px]:px-1.5 max-[420px]:py-1'
 
-export function ChartZoomControls({ lang, zoom, changeZoom, onFit, fitMode, dates, onDate, showMap, setShowMap }: {
+export function ChartZoomControls({
+  lang,
+  zoom,
+  changeZoom,
+  onFit,
+  fitMode,
+  dates,
+  onDate,
+  showMap,
+  setShowMap,
+}: {
   lang: Lang
   zoom: number
   changeZoom: (next: number) => void
@@ -62,22 +72,34 @@ export function ChartZoomControls({ lang, zoom, changeZoom, onFit, fitMode, date
         <MapIcon size={14} aria-hidden="true" />
       </button>
       <span className="mx-0.5 h-4 w-px bg-[var(--border-soft)]" aria-hidden="true" />
-      <button
-        type="button"
-        className={'zoom-fit ' + zoomBtnClass}
-        onClick={onFit}
-      >
+      <button type="button" className={'zoom-fit ' + zoomBtnClass} onClick={onFit}>
         <Maximize2 className="max-[360px]:hidden" size={13} strokeWidth={2} aria-hidden="true" />
-        <span className="whitespace-nowrap">{(fitMode === 'width' ? m.ui_fit_width : m.ui_fit)({}, { locale: lang })}</span>
+        <span className="whitespace-nowrap">
+          {(fitMode === 'width' ? m.ui_fit_width : m.ui_fit)({}, { locale: lang })}
+        </span>
       </button>
       {dates.length > 1 && (
         <span className="relative inline-flex">
-          <CalendarDays size={15} aria-hidden className="pointer-events-none absolute top-1/2 left-2 z-10 -translate-y-1/2" />
-          <NativeSelect aria-label={dateLabel} title={dateLabel} value=""
-            onChange={event => onDate(event.target.value)}
-            className="h-9 w-36 cursor-pointer border-0 bg-transparent pl-7 shadow-none max-[540px]:w-10 max-[540px]:px-0 max-[540px]:text-transparent">
-            <option value="" disabled>{dateLabel}</option>
-            {dates.map(({ id, label }) => <option className="text-foreground" key={id} value={id}>{label}</option>)}
+          <CalendarDays
+            size={15}
+            aria-hidden
+            className="pointer-events-none absolute top-1/2 left-2 z-10 -translate-y-1/2"
+          />
+          <NativeSelect
+            aria-label={dateLabel}
+            title={dateLabel}
+            value=""
+            onChange={(event) => onDate(event.target.value)}
+            className="h-9 w-36 cursor-pointer border-0 bg-transparent pl-7 shadow-none max-[540px]:w-10 max-[540px]:px-0 max-[540px]:text-transparent"
+          >
+            <option value="" disabled>
+              {dateLabel}
+            </option>
+            {dates.map(({ id, label }) => (
+              <option className="text-foreground" key={id} value={id}>
+                {label}
+              </option>
+            ))}
           </NativeSelect>
         </span>
       )}

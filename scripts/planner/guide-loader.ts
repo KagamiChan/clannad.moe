@@ -9,7 +9,21 @@ import { catalogSchema, endingMetaSchema, type Catalog } from './catalog-schema.
 import { checkNodeSchema, resolveBranches, steamCatalogSchema, schemas } from './validate-fields.ts'
 
 export const CANONICAL = {
-  public: ['public/apr-14', 'public/apr-15', 'public/apr-16', 'public/apr-17', 'public/apr-18', 'public/apr-19', 'public/apr-20', 'public/apr-21', 'public/apr-22', 'public/apr-23', 'public/apr-24', 'public/apr-25', 'public/apr-26'],
+  public: [
+    'public/apr-14',
+    'public/apr-15',
+    'public/apr-16',
+    'public/apr-17',
+    'public/apr-18',
+    'public/apr-19',
+    'public/apr-20',
+    'public/apr-21',
+    'public/apr-22',
+    'public/apr-23',
+    'public/apr-24',
+    'public/apr-25',
+    'public/apr-26',
+  ],
   misae: ['misae'],
   tomoyo: ['tomoyo'],
   yukine: ['yukine'],
@@ -35,19 +49,28 @@ function check(ok: unknown, message: string): asserts ok {
 
 const tableSchema = menuSchema(z)
 const chunkSchema = z.looseObject({
-  schemaVersion: z.literal(2), lang: z.enum(languages), sectionId: z.string().optional(),
+  schemaVersion: z.literal(2),
+  lang: z.enum(languages),
+  sectionId: z.string().optional(),
   values: z.record(z.string(), z.string()),
 })
 type Entry = { sectionId: string; text: string }
 
 export function liveQuestions(table: MenuTable) {
-  const live = boundMenus(table).filter(menu => menu.role === 'live-choice')
+  const live = boundMenus(table)
+    .filter((menu) => menu.role === 'live-choice')
     .sort((a, b) => a.parentId.localeCompare(b.parentId) || a.scriptMenuId.localeCompare(b.scriptMenuId))
   const firstBySite = new Map<string, (typeof live)[number]>()
-  return live.map(menu => {
+  return live.map((menu) => {
     // The same instruction can host different days, conditional scenes, or
     // game rounds. Only bindings with the same occurrence scope share history.
-    const site = JSON.stringify([menu.scriptMenuId, menu.scope, menu.additionalScope?.slice().sort((a, b) => a.scene.localeCompare(b.scene) || a.line - b.line), menu.dateWrites, menu.round])
+    const site = JSON.stringify([
+      menu.scriptMenuId,
+      menu.scope,
+      menu.additionalScope?.slice().sort((a, b) => a.scene.localeCompare(b.scene) || a.line - b.line),
+      menu.dateWrites,
+      menu.round,
+    ])
     const first = firstBySite.get(site) ?? menu
     firstBySite.set(site, first)
     return { menu, first }
@@ -61,15 +84,17 @@ function checkMenus(table: MenuTable, owners: Map<string, string>, sections: Map
     check(!!item.promptId === !!item.promptSource, 'expected paired promptId and promptSource in ' + id)
   }
   function checkChoices(id: string, menu: { choices: { index: number }[]; promptId?: string }) {
-    check(menu.choices.every((choice, i) => choice.index === i), 'non-contiguous choice.index in ' + id)
+    check(
+      menu.choices.every((choice, i) => choice.index === i),
+      'non-contiguous choice.index in ' + id,
+    )
     if (menu.promptId !== undefined) {
       check(menu.promptId === 'menu.' + id + '.prompt', 'invalid promptId in ' + id)
       prompts.add(menu.promptId)
     }
   }
   for (const [id, menu] of Object.entries(menus)) {
-    check(id === menu.scene.slice(4, -3) + ':' + menu.menuLine,
-      'invalid physical menu ' + id)
+    check(id === menu.scene.slice(4, -3) + ':' + menu.menuLine, 'invalid physical menu ' + id)
     if (menu.sectionId) check(sections.has(menu.sectionId), 'unknown menu section ' + menu.sectionId)
     check(menu.visibility === 'hidden' || menu.promptId, 'missing promptId on visible menu ' + id)
     checkPromptSource(id, menu)
@@ -90,9 +115,9 @@ function checkMenus(table: MenuTable, owners: Map<string, string>, sections: Map
     if (binding.promptId) prompts.add(binding.promptId)
     check(owners.has(parentId), 'missing menu parent ' + parentId)
     check(!additionalScope || scope, 'additionalScope without scope at ' + parentId)
-    const guards = [...(scope ? [scope] : []), ...additionalScope ?? []]
-    check(new Set(guards.map(g => g.scene + ':' + g.line)).size === guards.length, 'duplicate scope at ' + parentId)
-    for (const id of [scriptMenuId, ...binding.alternateScriptMenuIds ?? []]) {
+    const guards = [...(scope ? [scope] : []), ...(additionalScope ?? [])]
+    check(new Set(guards.map((g) => g.scene + ':' + g.line)).size === guards.length, 'duplicate scope at ' + parentId)
+    for (const id of [scriptMenuId, ...(binding.alternateScriptMenuIds ?? [])]) {
       check(Object.hasOwn(menus, id), 'unknown physical menu ' + id)
       check(menus[id].choices.length === choiceNodes.length, 'choice binding arity mismatch at ' + parentId)
       const key = JSON.stringify([id, guards, dateWrites, round, parentId])
@@ -114,7 +139,7 @@ function checkMenus(table: MenuTable, owners: Map<string, string>, sections: Map
   }
   for (const [id, node] of Object.entries(table.nodes)) {
     check(owners.has(id), 'unknown menu node ' + id)
-    for (const ref of [node.returnMenuId, ...node.menuRefs ?? []])
+    for (const ref of [node.returnMenuId, ...(node.menuRefs ?? [])])
       if (ref) check(Object.hasOwn(menus, ref), 'unknown menu reference ' + ref)
   }
   return prompts
@@ -128,10 +153,16 @@ export function isLabel(value: unknown): value is string {
 }
 
 const label = z.string().refine(isLabel)
-const labels = z.array(label).min(1).refine(items => new Set(items).size === items.length)
+const labels = z
+  .array(label)
+  .min(1)
+  .refine((items) => new Set(items).size === items.length)
 const aliasSchema = z.strictObject({
   routes: z.record(id, labels),
-  readings: z.record(label.regex(/\p{Script=Han}/u), z.string().regex(/^[\p{Script=Hiragana}ー]+$/u, 'invalid reading')),
+  readings: z.record(
+    label.regex(/\p{Script=Han}/u),
+    z.string().regex(/^[\p{Script=Hiragana}ー]+$/u, 'invalid reading'),
+  ),
   cards: z.array(z.strictObject({ sectionId: id, nodeId: id, aliases: labels, achievementAlias: label.optional() })),
 })
 
@@ -156,22 +187,40 @@ const manualText = z.strictObject({ id, textId: id })
 const manualSchema = z.strictObject({
   schemaVersion: z.literal(2),
   header: z.strictObject({ route: id, routeC: id, routeE: id, dateId: id, dateE: id }),
-  contents: z.array(z.strictObject({
-    id, labelId: id, labelE: z.string().optional(), pageNumber: z.string().optional(),
-    jumps: z.array(z.strictObject({
-      kind: z.literal('gotopage'), line: z.int(), clickLine: z.int(), title: id,
-      target: z.strictObject({ sectionId: id, nodeId: z.string() }),
-    })),
-  })).min(1),
+  contents: z
+    .array(
+      z.strictObject({
+        id,
+        labelId: id,
+        labelE: z.string().optional(),
+        pageNumber: z.string().optional(),
+        jumps: z.array(
+          z.strictObject({
+            kind: z.literal('gotopage'),
+            line: z.int(),
+            clickLine: z.int(),
+            title: id,
+            target: z.strictObject({ sectionId: id, nodeId: z.string() }),
+          }),
+        ),
+      }),
+    )
+    .min(1),
   legendText: z.array(manualText).min(1),
-  legendComments: z.array(manualText.extend({
-    comment: schemas.comment.omit({ selectRefs: true, rules: true }).extend({
-      titleId: id,
-      optionGroups: z.array(schemas.comment.shape.optionGroups.element.extend({
-        choices: z.array(z.strictObject({ style: z.enum(['+', '-']), textId: id })).min(1),
-      })),
-    }),
-  })).min(1),
+  legendComments: z
+    .array(
+      manualText.extend({
+        comment: schemas.comment.omit({ selectRefs: true, rules: true }).extend({
+          titleId: id,
+          optionGroups: z.array(
+            schemas.comment.shape.optionGroups.element.extend({
+              choices: z.array(z.strictObject({ style: z.enum(['+', '-']), textId: id })).min(1),
+            }),
+          ),
+        }),
+      }),
+    )
+    .min(1),
   credits: manualText,
 })
 
@@ -184,19 +233,48 @@ const preferencesSchema = z.strictObject({
 const slots = z.array(flag).min(1)
 const clear = { flag, unlock: z.literal(true).optional() }
 const saveSchema = z.strictObject({
-  clears: z.array(z.discriminatedUnion('kind', [
-    z.strictObject({ ...clear, kind: z.literal('clear'), replay: z.literal(true).optional(), endings: z.array(id).min(1) }),
-    z.strictObject({ ...clear, kind: z.literal('orb'), endings: z.array(id).min(1).optional() }),
-    z.strictObject({ flag, kind: z.literal('counter'), guard: id, maximum: flag }),
-    z.strictObject({ flag, kind: z.literal('spend'), enables: slots }),
-  ])),
-  school: z.strictObject({ requires: flag, records: z.array(z.strictObject({
-    question: id, answers: z.array(z.strictObject({ flags: slots, value: id })).min(1), fallback: id.nullable(),
-  })) }),
-  targets: z.array(z.strictObject({ id, both: slots.optional(), realLive: slots.optional(),
-    steam: z.literal(true).optional(), addOnly: z.literal(true).optional() })),
-  events: z.array(z.strictObject({ target: id, key: id, fact: z.enum(['master', 'hit64']),
-    both: slots.optional(), realLive: slots.optional(), counter: z.strictObject({ flag, minimum: flag }).optional() })),
+  clears: z.array(
+    z.discriminatedUnion('kind', [
+      z.strictObject({
+        ...clear,
+        kind: z.literal('clear'),
+        replay: z.literal(true).optional(),
+        endings: z.array(id).min(1),
+      }),
+      z.strictObject({ ...clear, kind: z.literal('orb'), endings: z.array(id).min(1).optional() }),
+      z.strictObject({ flag, kind: z.literal('counter'), guard: id, maximum: flag }),
+      z.strictObject({ flag, kind: z.literal('spend'), enables: slots }),
+    ]),
+  ),
+  school: z.strictObject({
+    requires: flag,
+    records: z.array(
+      z.strictObject({
+        question: id,
+        answers: z.array(z.strictObject({ flags: slots, value: id })).min(1),
+        fallback: id.nullable(),
+      }),
+    ),
+  }),
+  targets: z.array(
+    z.strictObject({
+      id,
+      both: slots.optional(),
+      realLive: slots.optional(),
+      steam: z.literal(true).optional(),
+      addOnly: z.literal(true).optional(),
+    }),
+  ),
+  events: z.array(
+    z.strictObject({
+      target: id,
+      key: id,
+      fact: z.enum(['master', 'hit64']),
+      both: slots.optional(),
+      realLive: slots.optional(),
+      counter: z.strictObject({ flag, minimum: flag }).optional(),
+    }),
+  ),
 })
 
 export function loadGuide(source: URL | typeof readGuideJson = root) {
@@ -204,7 +282,7 @@ export function loadGuide(source: URL | typeof readGuideJson = root) {
   const read = typeof source === 'function' ? source : (file: string) => readGuideJson(file, directory)
   const manifest = read('manifest.json') as Manifest
   check(manifest.schemaVersion === 2 && Array.isArray(manifest.routes), 'invalid manifest schema')
-  const order = manifest.routes.map(route => [route.id, route.sections.map(s => s.sectionId)])
+  const order = manifest.routes.map((route) => [route.id, route.sections.map((s) => s.sectionId)])
   check(JSON.stringify(order) === JSON.stringify(Object.entries(CANONICAL)), 'invalid manifest section order')
   const sections = new Map<string, StoredSection>()
   const owners = new Map<string, string>()
@@ -222,7 +300,8 @@ export function loadGuide(source: URL | typeof readGuideJson = root) {
     }
   }
   for (const file of readdirSync(new URL('sections/', directory), { recursive: true, encoding: 'utf8' }))
-    if (file.endsWith('.json')) check(sections.has(file.slice(0, -5).replaceAll('\\', '/')), 'unexpected section ' + file)
+    if (file.endsWith('.json'))
+      check(sections.has(file.slice(0, -5).replaceAll('\\', '/')), 'unexpected section ' + file)
 
   const branches = new Map<string, boolean>()
   for (const section of sections.values()) resolveBranches(section, branches)
@@ -237,7 +316,7 @@ export function loadGuide(source: URL | typeof readGuideJson = root) {
     formula.items.forEach(collect)
   }
   for (const { node } of nodeIndex.values()) if (node.conditionFormula) collect(node.conditionFormula)
-  const routes = new Set(manifest.routes.map(route => route.id))
+  const routes = new Set(manifest.routes.map((route) => route.id))
   function resolve(ref: { sectionId: string; nodeId: string }, kind: string) {
     const target = nodeIndex.get(ref.nodeId)
     check(target?.sectionId === ref.sectionId, `dangling ${kind} at ${ref.sectionId}/${ref.nodeId}`)
@@ -247,17 +326,30 @@ export function loadGuide(source: URL | typeof readGuideJson = root) {
     check(node.textId === 'node.' + node.id + '.text', 'invalid textId at ' + node.id)
     for (const { target } of node.jumps) if (target.sectionId !== 'manual') resolve(target, 'jump')
     if (node.requiresClause) check(clauses.has(node.requiresClause), 'Unknown clause at ' + node.id)
-    for (const id of [node.repeatObservation, node.requiresVisit, ...node.searchRooms ?? [], ...node.retryAfter ?? [],
-      ...node.threshold?.points.flat() ?? [], ...node.stageRule?.kind === 'anyObserved' ? node.stageRule.nodes : []])
+    for (const id of [
+      node.repeatObservation,
+      node.requiresVisit,
+      ...(node.searchRooms ?? []),
+      ...(node.retryAfter ?? []),
+      ...(node.threshold?.points.flat() ?? []),
+      ...(node.stageRule?.kind === 'anyObserved' ? node.stageRule.nodes : []),
+    ])
       if (id) check(owners.has(id), 'Unknown rule operand ' + id)
-    if (node.stageRule?.kind === 'reuse') check(nodeIndex.get(node.stageRule.condition)?.node.conditionFormula, 'Invalid stage predicate')
+    if (node.stageRule?.kind === 'reuse')
+      check(nodeIndex.get(node.stageRule.condition)?.node.conditionFormula, 'Invalid stage predicate')
     if (node.persistentGuard?.kind === 'same')
-      check(nodeIndex.get(node.persistentGuard.condition)?.node.persistentGuard?.kind === 'spend', 'Invalid spend predicate')
+      check(
+        nodeIndex.get(node.persistentGuard.condition)?.node.persistentGuard?.kind === 'spend',
+        'Invalid spend predicate',
+      )
     if (node.conditionRef) resolve(node.conditionRef, 'conditionRef')
     if (node.conditionFormula) for (const ref of formulaRefs(node.conditionFormula)) resolve(ref, 'conditionFormula')
     if (node.choiceRef) {
       const target = resolve(node.choiceRef, 'choiceRef')
-      check((target.kind === 'option' || target.kind === 'selection') && !target.choiceRef, 'invalid choiceRef at ' + node.id)
+      check(
+        (target.kind === 'option' || target.kind === 'selection') && !target.choiceRef,
+        'invalid choiceRef at ' + node.id,
+      )
     }
     for (const group of node.comment?.optionGroups ?? []) {
       for (const { choiceRef } of group.choices) {
@@ -279,59 +371,82 @@ export function loadGuide(source: URL | typeof readGuideJson = root) {
   const metadata = endingMetaSchema.parse(read('ending-meta.json'))
   const endings = Object.keys(metadata.endings)
   for (const id of [...endings, ...metadata.maskedNodes]) check(owners.has(id), 'unknown ending or mask ' + id)
-  const catalogs = {} as Record<typeof languages[number], Catalog>
+  const catalogs = {} as Record<(typeof languages)[number], Catalog>
   const menuTable = tableSchema.parse(read('menus.json'))
   const prompts = checkMenus(menuTable, owners, sections)
-  const liveMenus = new Set(menuTable.bindings.filter(m => m.role === 'live-choice').map(m => m.parentId))
+  const liveMenus = new Set(menuTable.bindings.filter((m) => m.role === 'live-choice').map((m) => m.parentId))
   for (const section of sections.values()) checkNodeSchema(section, liveMenus, check)
   const saves = saveSchema.parse(read('save-bindings.json'))
-  const flags = new Map(saves.clears.map(c => [c.flag, c]))
+  const flags = new Map(saves.clears.map((c) => [c.flag, c]))
   check(flags.size === saves.clears.length, 'Duplicate clear flag')
-  const awards = [...sections.values()].flatMap(section => section.clearAwards ?? [])
-  const costs = new Set([...sections.values()].flatMap(s => s.lightOutcomes?.map(o => o.cardId) ?? []))
+  const awards = [...sections.values()].flatMap((section) => section.clearAwards ?? [])
+  const costs = new Set([...sections.values()].flatMap((s) => s.lightOutcomes?.map((o) => o.cardId) ?? []))
   for (const award of awards)
     check(flags.get(award.flag)?.kind === (costs.has(award.cardId) ? 'spend' : 'orb'), 'Invalid award ' + award.cardId)
   for (const role of ['spend', 'replay', 'shared']) {
-    const matches = saves.clears.filter(c => role === 'spend' ? c.kind === 'spend'
-      : role === 'replay' ? c.kind === 'clear' && c.replay : 'endings' in c && (c.endings?.length ?? 0) > 1)
+    const matches = saves.clears.filter((c) =>
+      role === 'spend'
+        ? c.kind === 'spend'
+        : role === 'replay'
+          ? c.kind === 'clear' && c.replay
+          : 'endings' in c && (c.endings?.length ?? 0) > 1,
+    )
     check(matches.length === 1, 'Expected one ' + role + ' binding')
   }
-  const endingIds = saves.clears.flatMap(c => 'endings' in c ? c.endings ?? [] : [])
+  const endingIds = saves.clears.flatMap((c) => ('endings' in c ? (c.endings ?? []) : []))
   check(new Set(endingIds).size === endingIds.length, 'Duplicate ending flag')
   for (const c of saves.clears) {
-    if (c.kind === 'spend') check(c.enables.every(f => flags.get(f)?.kind === 'orb'), 'Invalid spend awards')
-    if (c.kind === 'orb' || c.kind === 'spend') check(awards.some(a => a.flag === c.flag), 'Missing award ' + c.flag)
+    if (c.kind === 'spend')
+      check(
+        c.enables.every((f) => flags.get(f)?.kind === 'orb'),
+        'Invalid spend awards',
+      )
+    if (c.kind === 'orb' || c.kind === 'spend')
+      check(
+        awards.some((a) => a.flag === c.flag),
+        'Missing award ' + c.flag,
+      )
     if (c.kind === 'counter') check(owners.has(c.guard), 'Missing counter guard')
-    if ('endings' in c) for (const end of c.endings ?? [])
-      check(nodeIndex.get(end)?.node.kind === 'quit', 'Invalid ending flag ' + end)
+    if ('endings' in c)
+      for (const end of c.endings ?? []) check(nodeIndex.get(end)?.node.kind === 'quit', 'Invalid ending flag ' + end)
   }
-  const options = new Set(menuTable.bindings.flatMap(m => m.role === 'live-choice' ? m.choiceNodes : []))
-  const independent = new Set(achievements.flatMap(a => a.kind === 'target' && a.independent ? [a.targetId] : []))
+  const options = new Set(menuTable.bindings.flatMap((m) => (m.role === 'live-choice' ? m.choiceNodes : [])))
+  const independent = new Set(achievements.flatMap((a) => (a.kind === 'target' && a.independent ? [a.targetId] : [])))
   for (const { node } of nodeIndex.values()) {
     const rule = node.targetRule
     if (rule) {
       check(node.progressRequirement?.kind === 'event' || independent.has(node.id), 'Unbound target rule ' + node.id)
-      const operands = rule.kind === 'choices' ? [...rule.groups.flat(), ...rule.exactlyOne ?? [], ...rule.exclude ?? []]
-        : [...rule.rounds.flat().filter(Boolean), ...rule.required]
-      check(operands.every(id => id && options.has(id)), 'Invalid target choice at ' + node.id)
+      const operands =
+        rule.kind === 'choices'
+          ? [...rule.groups.flat(), ...(rule.exactlyOne ?? []), ...(rule.exclude ?? [])]
+          : [...rule.rounds.flat().filter(Boolean), ...rule.required]
+      check(
+        operands.every((id) => id && options.has(id)),
+        'Invalid target choice at ' + node.id,
+      )
       if (rule.kind === 'choices' && rule.clear) check(flags.has(rule.clear), 'Invalid target flag')
     }
-    if (node.eventMark) check(manifest.assets?.eventMarks?.includes(node.eventMark) &&
-      !node.eventTarget && !node.progressRequirement, 'Invalid event mark at ' + node.id)
+    if (node.eventMark)
+      check(
+        manifest.assets?.eventMarks?.includes(node.eventMark) && !node.eventTarget && !node.progressRequirement,
+        'Invalid event mark at ' + node.id,
+      )
     if (node.requiresVisit) check(options.has(node.requiresVisit), 'Invalid visit option')
-    if (node.repeatObservation) check(node.conditionFormula && branches.get(node.repeatObservation), 'Invalid repeated test')
+    if (node.repeatObservation)
+      check(node.conditionFormula && branches.get(node.repeatObservation), 'Invalid repeated test')
     const guard = node.persistentGuard
     if (guard?.kind === 'flag') check(flags.has(guard.flag), 'Unknown persistent flag')
-    if (guard?.kind === 'spend') check(flags.has(guard.requires) && flags.get(guard.spent)?.kind === 'spend', 'Invalid spend')
+    if (guard?.kind === 'spend')
+      check(flags.has(guard.requires) && flags.get(guard.spent)?.kind === 'spend', 'Invalid spend')
   }
-  const steam = new Set(achievements.flatMap(a => a.kind === 'target' ? [a.targetId] : []))
+  const steam = new Set(achievements.flatMap((a) => (a.kind === 'target' ? [a.targetId] : [])))
   for (const t of saves.targets) check(owners.has(t.id) && (!t.steam || steam.has(t.id)), 'Invalid save target')
   for (const event of saves.events) {
     const req = nodeIndex.get(event.target)?.node.progressRequirement
     check(steam.has(event.target) && req?.kind === 'event' && req.key === event.key, 'Invalid event flag')
   }
-  const eventKeys = new Map(saves.events.map(e => [e.target, e.key]))
-  const awardFlags = new Map(awards.map(a => [a.cardId, a.flag]))
+  const eventKeys = new Map(saves.events.map((e) => [e.target, e.key]))
+  const awardFlags = new Map(awards.map((a) => [a.cardId, a.flag]))
   const targets: PlannerTarget[] = []
   for (const { node } of nodeIndex.values()) {
     const { id, endingKind, progressRequirement: req } = node
@@ -344,28 +459,43 @@ export function loadGuide(source: URL | typeof readGuideJson = root) {
     else if (costs.has(id) || node.eventMark || node.eventTarget)
       targets.push({ id, kind: 'event', eventMark: node.eventMark })
   }
-  const writable = saves.targets.filter(t => !t.addOnly && (t.both || t.realLive) && metadata.maskedNodes.includes(t.id))
-  check(writable.length === 1 && endings.includes(writable[0].id) && nodeIndex.get(writable[0].id)?.node.endingKind,
-    'Expected one masked RealLive ending')
+  const writable = saves.targets.filter(
+    (t) => !t.addOnly && (t.both || t.realLive) && metadata.maskedNodes.includes(t.id),
+  )
+  check(
+    writable.length === 1 && endings.includes(writable[0].id) && nodeIndex.get(writable[0].id)?.node.endingKind,
+    'Expected one masked RealLive ending',
+  )
   const saveEnding = writable[0].id
   check(flags.has(saves.school.requires), 'Unknown transfer guard')
   for (const { question, answers, fallback } of saves.school.records) {
-    const menus = menuTable.bindings.filter(m => m.role === 'live-choice' && m.parentId === question)
-    for (const value of [...answers.map(a => a.value), fallback]) if (value)
-      check(menus.length ? menus.some(m => m.choiceNodes.includes(value)) : value === question && owners.has(value),
-        'Invalid school answer ' + value)
+    const menus = menuTable.bindings.filter((m) => m.role === 'live-choice' && m.parentId === question)
+    for (const value of [...answers.map((a) => a.value), fallback])
+      if (value)
+        check(
+          menus.length ? menus.some((m) => m.choiceNodes.includes(value)) : value === question && owners.has(value),
+          'Invalid school answer ' + value,
+        )
   }
   // A graph choice can override the canonical wording in just one locale.
-  const overrides = new Set(menuTable.bindings.flatMap(({ scriptMenuId, choiceNodes }) =>
-    menuTable.menus[scriptMenuId].choices.flatMap(c => c.textId && choiceNodes[c.index] ? [c.textId] : [])))
+  const overrides = new Set(
+    menuTable.bindings.flatMap(({ scriptMenuId, choiceNodes }) =>
+      menuTable.menus[scriptMenuId].choices.flatMap((c) => (c.textId && choiceNodes[c.index] ? [c.textId] : [])),
+    ),
+  )
   const chunks = new Map<string, Record<string, string>>()
   const signatures = new Map<string, string>()
   const live = liveQuestions(menuTable)
   const preferences = preferencesSchema.parse(read('planner-preferences.json'))
   for (const [name, values] of Object.entries(preferences))
     check(new Set<string | number>(values).size === values.length, 'Duplicate ' + name)
-  const parents = new Map(live.flatMap(({ menu, first }) => menu.choices.flatMap(choice =>
-    choice.nodeId && !choice.extra ? [[choice.nodeId, first.parentId] as const] : [])))
+  const parents = new Map(
+    live.flatMap(({ menu, first }) =>
+      menu.choices.flatMap((choice) =>
+        choice.nodeId && !choice.extra ? [[choice.nodeId, first.parentId] as const] : [],
+      ),
+    ),
+  )
   const preferredMenus = new Set<string>()
   for (const id of preferences.preferred) {
     const parent = parents.get(id)
@@ -373,9 +503,9 @@ export function loadGuide(source: URL | typeof readGuideJson = root) {
     check(!preferredMenus.has(parent), 'Conflicting preferences at ' + parent)
     preferredMenus.add(parent)
   }
-  const targetIds = new Set(targets.map(t => t.id))
+  const targetIds = new Set(targets.map((t) => t.id))
   for (const id of preferences.explore) check(targetIds.has(id), 'Invalid explore target ' + id)
-  const school = new Set(saves.clears.flatMap(c => 'unlock' in c && c.unlock ? [c.flag] : []))
+  const school = new Set(saves.clears.flatMap((c) => ('unlock' in c && c.unlock ? [c.flag] : [])))
   for (const flag of preferences.schoolOrder) check(school.delete(flag), 'Invalid school flag ' + flag)
   check(!school.size, 'Missing school flags')
   const exits = new Map<string, string>()
@@ -408,12 +538,18 @@ export function loadGuide(source: URL | typeof readGuideJson = root) {
       check(!signatures.has(name) || signatures.get(name) === signature, 'locale key mismatch in ' + lang + '/' + name)
       signatures.set(name, signature)
     }
-    const catalog = catalogs[lang] = catalogSchema.parse(read('locales/' + lang + '/catalog.json'))
+    const catalog = (catalogs[lang] = catalogSchema.parse(read('locales/' + lang + '/catalog.json')))
     function exactKeys(name: string, entries: object, ids: string[]) {
-      check(Object.keys(entries).length === ids.length && ids.every(id => Object.hasOwn(entries, id)),
-        'invalid ' + lang + ' catalog owners for ' + name)
+      check(
+        Object.keys(entries).length === ids.length && ids.every((id) => Object.hasOwn(entries, id)),
+        'invalid ' + lang + ' catalog owners for ' + name,
+      )
     }
-    exactKeys('achievements', catalog.achievements, achievements.map(a => a.id))
+    exactKeys(
+      'achievements',
+      catalog.achievements,
+      achievements.map((a) => a.id),
+    )
     exactKeys('masks', catalog.masks, metadata.maskedNodes)
     exactKeys('endings', catalog.endings, endings)
     for (const [id, entry] of Object.entries(catalog.endings)) {
@@ -442,10 +578,12 @@ export function loadGuide(source: URL | typeof readGuideJson = root) {
       parity(name, values)
     }
     // Emit in manifest order, retaining the display owner for references.
-    const index = Object.fromEntries([...nodeIndex].map(([id, { sectionId, node }]) => {
-      const text = direct.get(node.choiceRef?.nodeId ?? id)!
-      return [id, { sectionId, text }]
-    }))
+    const index = Object.fromEntries(
+      [...nodeIndex].map(([id, { sectionId, node }]) => {
+        const text = direct.get(node.choiceRef?.nodeId ?? id)!
+        return [id, { sectionId, text }]
+      }),
+    )
     indexes.set(lang, index)
   }
   function buildNodeIndex(lang: string) {
@@ -460,11 +598,37 @@ export function loadGuide(source: URL | typeof readGuideJson = root) {
   }
   const manual = manualSchema.parse(read('manual.json'))
   const skipCauses = schemas.skipCauses.parse(read('skip-causes.json'))
-  const searchAliases = validateSearchAliases(read('search-aliases.json'), new Set(manifest.routes.map(r => r.id)), owners)
+  const searchAliases = validateSearchAliases(
+    read('search-aliases.json'),
+    new Set(manifest.routes.map((r) => r.id)),
+    owners,
+  )
   for (const id of searchAliases.achievementAliases.keys())
-    check(achievements.some(item => item.id === id && item.kind === 'target'), 'unknown achievement alias ' + id)
+    check(
+      achievements.some((item) => item.id === id && item.kind === 'target'),
+      'unknown achievement alias ' + id,
+    )
   return {
-    preferences, targets, saveEnding, exits: Object.fromEntries(exits), saves, branches, clauses, manual, skipCauses, searchAliases, catalogs, metadata,
-    achievements, manifest, sections, owners, nodeIndex, menuTable, prompts, chunkValues, buildNodeIndex,
+    preferences,
+    targets,
+    saveEnding,
+    exits: Object.fromEntries(exits),
+    saves,
+    branches,
+    clauses,
+    manual,
+    skipCauses,
+    searchAliases,
+    catalogs,
+    metadata,
+    achievements,
+    manifest,
+    sections,
+    owners,
+    nodeIndex,
+    menuTable,
+    prompts,
+    chunkValues,
+    buildNodeIndex,
   }
 }

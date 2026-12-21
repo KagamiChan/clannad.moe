@@ -4,7 +4,18 @@ import { createPathPlanner } from '@clannad/core/path-planner'
 import { liveQuestions, loadGuide } from './guide-loader.ts'
 import { achievementKey, countOrbs, MAX_ORBS, plannerClearKey, setOrbCount } from '@clannad/core/progress-keys'
 import type { ChoiceRef, ConditionFormula } from '@clannad/core/types'
-import type { ForkAlternative, Gate, HistoryGate, PersistentGate, SavePath, PlannerData, PlannerGraph, SavePoint, PlannerEdge, PlannerNode } from '@clannad/core/planner-types'
+import type {
+  ForkAlternative,
+  Gate,
+  HistoryGate,
+  PersistentGate,
+  SavePath,
+  PlannerData,
+  PlannerGraph,
+  SavePoint,
+  PlannerEdge,
+  PlannerNode,
+} from '@clannad/core/planner-types'
 
 import type { StoredSection } from '@clannad/core/node-schema'
 
@@ -38,8 +49,8 @@ export function generatePlanner(guide = loadGuide()): PlannerData {
 export function generateGraph(guide = loadGuide()) {
   const sections = [...guide.sections.keys()]
   const source = [...guide.sections.values()]
-  const sourceNodes = new Map(source.flatMap(section => section.nodes.map(node => [node.id, node])))
-  const sectionOf = new Map(source.flatMap((section, index) => section.nodes.map(node => [node.id, index])))
+  const sourceNodes = new Map(source.flatMap((section) => section.nodes.map((node) => [node.id, node])))
+  const sectionOf = new Map(source.flatMap((section, index) => section.nodes.map((node) => [node.id, index])))
   const choices = new Map<string, [string, string]>()
   const questions: PlannerData['questions'] = {}
   const seenKeys = new Set<string>()
@@ -48,7 +59,7 @@ export function generateGraph(guide = loadGuide()) {
   const live = liveQuestions(guide.menuTable)
   for (const { menu, first } of live) {
     menuByParent.set(menu.parentId, first.parentId)
-    const options = questions[first.parentId] ??= []
+    const options = (questions[first.parentId] ??= [])
     for (const choice of menu.choices) {
       if (choice.outcome?.kind === 'exit') exits.set(menu.parentId, choice.nodeId)
       // A visit is the default answer for an uncarded exit. Entering
@@ -64,10 +75,10 @@ export function generateGraph(guide = loadGuide()) {
     }
   }
   const { clears: bindings } = guide.saves
-  const unlock = bindings.flatMap(c => 'unlock' in c && c.unlock ? [clear(c.flag)] : [])
-  const replayClear = bindings.find(c => c.kind === 'clear' && c.replay)!.flag
-  const spend = bindings.find(c => c.kind === 'spend')!
-  const awards = new Map(source.flatMap(section => (section.clearAwards ?? []).map(award => [award.cardId, award])))
+  const unlock = bindings.flatMap((c) => ('unlock' in c && c.unlock ? [clear(c.flag)] : []))
+  const replayClear = bindings.find((c) => c.kind === 'clear' && c.replay)!.flag
+  const spend = bindings.find((c) => c.kind === 'spend')!
+  const awards = new Map(source.flatMap((section) => (section.clearAwards ?? []).map((award) => [award.cardId, award])))
   const clears: Record<number, string> = {}
   const earned = new Map<string, number>()
   for (const c of bindings) {
@@ -75,14 +86,20 @@ export function generateGraph(guide = loadGuide()) {
       for (const id of c.endings) earned.set(id, c.flag)
       clears[c.flag] = c.endings[0]
     } else if (c.kind === 'counter') clears[c.flag] = c.guard
-    else clears[c.flag] = [...awards.values()].filter(a => a.flag === c.flag).map(a => a.cardId).sort()[0]
+    else
+      clears[c.flag] = [...awards.values()]
+        .filter((a) => a.flag === c.flag)
+        .map((a) => a.cardId)
+        .sort()[0]
   }
 
   const roots = {
-    school: source[0].nodes.find(node => node.dateRole === 'entry')!.id,
-    after: source.find(section => section.sectionId === 'after-story')!.nodes.find(node => node.dateRole === 'entry')!.id,
+    school: source[0].nodes.find((node) => node.dateRole === 'entry')!.id,
+    after: source
+      .find((section) => section.sectionId === 'after-story')!
+      .nodes.find((node) => node.dateRole === 'entry')!.id,
   }
-  const targets = guide.targets.map(target => ({ ...target }))
+  const targets = guide.targets.map((target) => ({ ...target }))
   const nodes: PlannerNode[] = []
   const links = new Map<string, string[]>()
   const retries = new Map<string, string>()
@@ -97,8 +114,10 @@ export function generateGraph(guide = loadGuide()) {
       }
       // A menu return's wire to the day exit only reconnects the chart.
       // Keep ordinary continuations when a menu return is optional.
-      if (sourceNodes.get(edge.to)?.dateRole === 'exit' &&
-          sourceNodes.get(edge.from)?.jumps.some(jump => jump.kind === 'menuReturn')) {
+      if (
+        sourceNodes.get(edge.to)?.dateRole === 'exit' &&
+        sourceNodes.get(edge.from)?.jumps.some((jump) => jump.kind === 'menuReturn')
+      ) {
         dayReturns.add(edge.from)
         continue
       }
@@ -109,11 +128,12 @@ export function generateGraph(guide = loadGuide()) {
   }
   // Wire order carries no ranking. Prefer broader route introductions,
   // then a continuation without a further route split.
-  const breadth = (id: string) => sourceNodes.get(id)!.routeBadges.filter(b => b.effect === 'enter').length
-  const nested = (id: string) => breadth(id) > 0 && links.get(id)?.some(to =>
-    menuByParent.has(to) && links.get(to)?.every(option => !breadth(option)))
-  for (const list of links.values()) list.sort((a, b) => breadth(b) - breadth(a) ||
-    Number(!!nested(b)) - Number(!!nested(a)) || a.localeCompare(b))
+  const breadth = (id: string) => sourceNodes.get(id)!.routeBadges.filter((b) => b.effect === 'enter').length
+  const nested = (id: string) =>
+    breadth(id) > 0 &&
+    links.get(id)?.some((to) => menuByParent.has(to) && links.get(to)?.every((option) => !breadth(option)))
+  for (const list of links.values())
+    list.sort((a, b) => breadth(b) - breadth(a) || Number(!!nested(b)) - Number(!!nested(a)) || a.localeCompare(b))
 
   function school(test: SourceNode, ref: string): boolean {
     return sections[sectionOf.get(test.id)!] === 'after-story' && sections[sectionOf.get(ref)!] !== 'after-story'
@@ -126,7 +146,12 @@ export function generateGraph(guide = loadGuide()) {
   function history(test: SourceNode, ref: string, skip: boolean): HistoryGate {
     const choice = choices.get(ref)
     if (!choice) throw Error('Planner cannot resolve choice ' + ref + ' at ' + test.id)
-    return { kind: 'history', key: choice[0], accepts: skip ? [choice[1], null] : [choice[1]], school: school(test, ref) || undefined }
+    return {
+      kind: 'history',
+      key: choice[0],
+      accepts: skip ? [choice[1], null] : [choice[1]],
+      school: school(test, ref) || undefined,
+    }
   }
   function observation(test: SourceNode, ref: string, matches: boolean): HistoryGate {
     seenKeys.add(ref)
@@ -137,28 +162,50 @@ export function generateGraph(guide = loadGuide()) {
   type Predicate = (matches: boolean) => HistoryGate[][]
   function picked(id: string): Predicate {
     const gate = history(sourceNodes.get(id)!, id, false)
-    return matches => [[matches ? gate : {
-      ...gate, accepts: [...questions[gate.key].filter(option => !gate.accepts.includes(option)), null],
-    }]]
+    return (matches) => [
+      [
+        matches
+          ? gate
+          : {
+              ...gate,
+              accepts: [...questions[gate.key].filter((option) => !gate.accepts.includes(option)), null],
+            },
+      ],
+    ]
   }
-  const not = (test: Predicate): Predicate => matches => test(!matches)
-  const all = (...tests: Predicate[]): Predicate => matches => matches
-    ? tests.reduce<HistoryGate[][]>((paths, test) =>
-        paths.flatMap(path => test(true).map(gates => [...path, ...gates])), [[]])
-    : tests.flatMap(test => test(false))
+  const not =
+    (test: Predicate): Predicate =>
+    (matches) =>
+      test(!matches)
+  const all =
+    (...tests: Predicate[]): Predicate =>
+    (matches) =>
+      matches
+        ? tests.reduce<HistoryGate[][]>(
+            (paths, test) => paths.flatMap((path) => test(true).map((gates) => [...path, ...gates])),
+            [[]],
+          )
+        : tests.flatMap((test) => test(false))
   const any = (...tests: Predicate[]) => not(all(...tests.map(not)))
 
   function compileFormula(node: SourceNode, formula: ConditionFormula): Predicate {
     switch (formula.kind) {
-      case 'picked': return picked(refId(formula.ref))
-      case 'observed': return matches => [[observation(node, refId(formula.ref), matches)]]
-      case 'not': return not(compileFormula(node, formula.expr))
-      case 'all': return all(...formula.items.map(item => compileFormula(node, item)))
-      case 'any': return any(...formula.items.map(item => compileFormula(node, item)))
+      case 'picked':
+        return picked(refId(formula.ref))
+      case 'observed':
+        return (matches) => [[observation(node, refId(formula.ref), matches)]]
+      case 'not':
+        return not(compileFormula(node, formula.expr))
+      case 'all':
+        return all(...formula.items.map((item) => compileFormula(node, item)))
+      case 'any':
+        return any(...formula.items.map((item) => compileFormula(node, item)))
     }
   }
 
-  const observed = (id: string): Predicate => matches => [[observation(sourceNodes.get(id)!, id, matches)]]
+  const observed =
+    (id: string): Predicate =>
+    (matches) => [[observation(sourceNodes.get(id)!, id, matches)]]
   function condition(node: SourceNode): Predicate | undefined {
     if (node.repeatObservation) return observed(node.repeatObservation)
     if (node.conditionFormula) return compileFormula(node, node.conditionFormula)
@@ -166,16 +213,17 @@ export function generateGraph(guide = loadGuide()) {
     if (stage?.kind === 'reuse') return compileFormula(node, sourceNodes.get(stage.condition)!.conditionFormula!)
     if (stage?.kind === 'anyObserved') return any(...stage.nodes.map(observed))
     if (node.threshold) {
-      const points = node.threshold.points.map(group => any(...group.map(picked)))
+      const points = node.threshold.points.map((group) => any(...group.map(picked)))
       if (node.threshold.minimum !== points.length - 1) throw Error('Expected all but one point')
-      return matches => matches
-        ? points.flatMap((_, i) => all(...points.filter((_, j) => j !== i))(true))
-        : points.flatMap((a, i) => points.slice(i + 1).flatMap(b => all(not(a), not(b))(true)))
+      return (matches) =>
+        matches
+          ? points.flatMap((_, i) => all(...points.filter((_, j) => j !== i))(true))
+          : points.flatMap((a, i) => points.slice(i + 1).flatMap((b) => all(not(a), not(b))(true)))
     }
   }
 
-  for (const a of guide.achievements) if (a.kind === 'target' && a.independent)
-    targets.push({ id: a.targetId, kind: 'achievement' })
+  for (const a of guide.achievements)
+    if (a.kind === 'target' && a.independent) targets.push({ id: a.targetId, kind: 'achievement' })
 
   // seen1001..1006, 1008 and 1009. Columns are F100, F101, F103 and F104.
   const maxed = new Map<string, Predicate>()
@@ -183,14 +231,14 @@ export function generateGraph(guide = loadGuide()) {
     const rule = sourceNodes.get(target.id)!.targetRule
     if (!rule) continue
     if (rule.kind === 'choices') {
-      const tests = rule.groups.map(group => any(...group.map(picked)))
+      const tests = rule.groups.map((group) => any(...group.map(picked)))
       if (rule.exactlyOne) {
         const [a, b] = rule.exactlyOne.map(picked)
         tests.push(any(all(a, not(b)), all(not(a), b)))
       }
       for (const id of rule.exclude ?? []) tests.push(not(picked(id)))
       const flag = rule.clear
-      target.routes = all(...tests)(true).map(path => flag ? [clear(flag), ...path] : path)
+      target.routes = all(...tests)(true).map((path) => (flag ? [clear(flag), ...path] : path))
       continue
     }
     const pranks = rule.rounds
@@ -199,12 +247,14 @@ export function generateGraph(guide = loadGuide()) {
     for (const [day, row] of pranks.entries()) {
       for (const [column, choice] of row.entries()) {
         if (!choice) continue
-        const earlier = pranks.slice(0, day).flatMap(row => row[column] ? [picked(row[column])] : [])
+        const earlier = pranks.slice(0, day).flatMap((row) => (row[column] ? [picked(row[column])] : []))
         if (earlier.length < 2) continue
         // At most one hit means every other day must have missed.
-        maxed.set(choice, matches => matches
-          ? earlier.flatMap((a, i) => earlier.slice(i + 1).flatMap(b => all(a, b)(true)))
-          : earlier.flatMap((_, i) => all(...earlier.filter((_, j) => i !== j).map(not))(true)))
+        maxed.set(choice, (matches) =>
+          matches
+            ? earlier.flatMap((a, i) => earlier.slice(i + 1).flatMap((b) => all(a, b)(true)))
+            : earlier.flatMap((_, i) => all(...earlier.filter((_, j) => i !== j).map(not))(true)),
+        )
       }
     }
     function schedules(levels: number[], day = 0): HistoryGate[][] {
@@ -214,24 +264,28 @@ export function generateGraph(guide = loadGuide()) {
         const next = [...levels]
         next[index]++
         const gate = history(sourceNodes.get(choice)!, choice, false)
-        return schedules(next, day + 1).map(rest => [gate, ...rest])
+        return schedules(next, day + 1).map((rest) => [gate, ...rest])
       })
     }
-    const required = rule.required.map(id => history(sourceNodes.get(id)!, id, false))
-    target.routes = schedules([0, 0, 0, 0]).map(schedule => [...required, ...schedule])
+    const required = rule.required.map((id) => history(sourceNodes.get(id)!, id, false))
+    target.routes = schedules([0, 0, 0, 0]).map((schedule) => [...required, ...schedule])
   }
 
   const searchReturns = new Map<string, string>()
-  for (const node of sourceNodes.values()) for (const jump of node.jumps)
-    if (jump.kind === 'menuReturn' && sourceNodes.get(jump.target.nodeId)?.searchRooms)
-      searchReturns.set(node.id, jump.target.nodeId)
+  for (const node of sourceNodes.values())
+    for (const jump of node.jumps)
+      if (jump.kind === 'menuReturn' && sourceNodes.get(jump.target.nodeId)?.searchRooms)
+        searchReturns.set(node.id, jump.target.nodeId)
 
   const spends = new Map<number, PersistentGate[]>()
   for (const node of sourceNodes.values()) {
     const guard = node.persistentGuard
-    if (guard?.kind === 'spend') spends.set(guard.spent, [
-      clear(guard.requires), clear(guard.spent, false), { kind: 'progress', requirement: { kind: 'orbs', minimum: 1 }, matches: true },
-    ])
+    if (guard?.kind === 'spend')
+      spends.set(guard.spent, [
+        clear(guard.requires),
+        clear(guard.spent, false),
+        { kind: 'progress', requirement: { kind: 'orbs', minimum: 1 }, matches: true },
+      ])
   }
 
   function persistent(node: SourceNode): PersistentGate[] | undefined {
@@ -269,9 +323,18 @@ export function generateGraph(guide = loadGuide()) {
   for (const section of source) {
     for (const node of section.nodes) {
       const endsRun = node.endingKind || node.terminal
-      const successors = endsRun ? [] : [...(links.get(node.id) ?? []),
-        ...node.jumps.filter(jump => jump.kind === 'transition' ||
-          (jump.kind === 'menuReturn' && !links.has(node.id) && !dayReturns.has(node.id))).map(jump => jump.target.nodeId)]
+      const successors = endsRun
+        ? []
+        : [
+            ...(links.get(node.id) ?? []),
+            ...node.jumps
+              .filter(
+                (jump) =>
+                  jump.kind === 'transition' ||
+                  (jump.kind === 'menuReturn' && !links.has(node.id) && !dayReturns.has(node.id)),
+              )
+              .map((jump) => jump.target.nodeId),
+          ]
       const retry = retries.get(node.id)
       const search = searchReturns.get(node.id)
       const back = search ?? retry
@@ -285,20 +348,23 @@ export function generateGraph(guide = loadGuide()) {
         if (!child) throw Error('Unknown planner successor ' + to)
         if (back) {
           // seen6428:2882 bypasses the old building submenu only after both rooms.
-          const test = search ? not(all(...sourceNodes.get(search)!.searchRooms!.map(observed)))
-            : node.retryAfter ? all(...node.retryAfter.map(observed))
-            : maxed.get(choices.get(node.id)![1])
+          const test = search
+            ? not(all(...sourceNodes.get(search)!.searchRooms!.map(observed)))
+            : node.retryAfter
+              ? all(...node.retryAfter.map(observed))
+              : maxed.get(choices.get(node.id)![1])
           if (!test) {
             if (links.has(node.id)) throw Error('Missing retry predicate at ' + node.id)
             return [{ to }]
           }
-          return test(to === back).map(gates => ({ to, gates }))
+          return test(to === back).map((gates) => ({ to, gates }))
         }
         if (guards) {
-          const paths = guide.branches.get(to) ? [guards] : guards.map(gate => [{ ...gate, matches: !gate.matches }])
-          return paths.map(gates => ({ to, gates, basis: node.conditionBasis ?? 'sourceGuard', modeled: true }))
+          const paths = guide.branches.get(to) ? [guards] : guards.map((gate) => [{ ...gate, matches: !gate.matches }])
+          return paths.map((gates) => ({ to, gates, basis: node.conditionBasis ?? 'sourceGuard', modeled: true }))
         }
-        const predicate = check ?? (child.requiresClause && compileFormula(node, guide.clauses.get(child.requiresClause)!))
+        const predicate =
+          check ?? (child.requiresClause && compileFormula(node, guide.clauses.get(child.requiresClause)!))
         if (predicate) {
           const branch = check ? guide.branches.get(to) : true
           if (branch === undefined) throw Error('Missing script branch at ' + to)
@@ -307,9 +373,9 @@ export function generateGraph(guide = loadGuide()) {
             const context = node.conditionFormula.kind === 'any' && node.conditionFormula.contextChoice
             if (!context) throw Error('Missing formula menu at ' + node.id)
             const absent = { ...history(child, context, false), accepts: [null] }
-            return paths.map(gates => ({ to, gates: [...gates, absent], basis: node.conditionBasis, modeled: true }))
+            return paths.map((gates) => ({ to, gates: [...gates, absent], basis: node.conditionBasis, modeled: true }))
           }
-          return paths.map(gates => ({ to, gates, basis: node.conditionBasis, modeled: true }))
+          return paths.map((gates) => ({ to, gates, basis: node.conditionBasis, modeled: true }))
         }
         const edge: PlannerEdge = { to }
         if (node.kind === 'condition') applyCondition(node, child, edge)
@@ -318,7 +384,7 @@ export function generateGraph(guide = loadGuide()) {
       // The first prank menu has an uncarded exit wired directly to the next day.
       if (exits.has(node.id)) {
         const exit = exits.get(node.id)
-        const edge = edges.find(e => exit ? e.to === exit : !choices.has(e.to))
+        const edge = edges.find((e) => (exit ? e.to === exit : !choices.has(e.to)))
         if (!edge) throw Error('Missing menu exit at ' + node.id)
         edges.splice(edges.indexOf(edge), 1)
         edges.unshift(edge)
@@ -329,11 +395,13 @@ export function generateGraph(guide = loadGuide()) {
       if (dayReturns.has(node.id) || node.sideTarget) out.sideTarget = true
       if (node.dateRole && node.dateRole !== 'exit') out.date = true
       if (node.visibility === 'hidden') out.hidden = true
-      if (retry || (choices.has(node.id) && successors.some(to => searchReturns.has(to)))) out.seen = true
+      if (retry || (choices.has(node.id) && successors.some((to) => searchReturns.has(to)))) out.seen = true
       if (choices.has(node.id)) out.pick = choices.get(node.id)
       if (menuByParent.has(node.id)) out.menu = true
-      const effects = node.routeBadges.filter(badge => badge.effect === 'enter' || badge.effect === 'exit')
-        .map(badge => badge.effect + ':' + badge.key).sort()
+      const effects = node.routeBadges
+        .filter((badge) => badge.effect === 'enter' || badge.effect === 'exit')
+        .map((badge) => badge.effect + ':' + badge.key)
+        .sort()
       if (effects.length) out.routeEffects = effects.join(',')
       const gates: Gate[] = []
       if (node.id === roots.after) gates.push(...unlock)
@@ -341,10 +409,14 @@ export function generateGraph(guide = loadGuide()) {
         gates.push({ kind: 'progress', requirement: node.progressRequirement, matches: true })
       }
       if (node.choiceRef) gates.push(history(node, refId(node.choiceRef), !!node.includesSkipped))
-      const exclusions = Array.isArray(node.unlessChoice) ? node.unlessChoice : node.unlessChoice ? [node.unlessChoice] : []
+      const exclusions = Array.isArray(node.unlessChoice)
+        ? node.unlessChoice
+        : node.unlessChoice
+          ? [node.unlessChoice]
+          : []
       for (const ref of exclusions) {
         const gate = history(node, refId(ref), false)
-        gate.accepts = [...questions[gate.key].filter(option => !gate.accepts.includes(option)), null]
+        gate.accepts = [...questions[gate.key].filter((option) => !gate.accepts.includes(option)), null]
         // These exclusions are in the current run even on a loaded branch.
         delete gate.school
         gates.push(gate)
@@ -366,43 +438,59 @@ export function generateGraph(guide = loadGuide()) {
   // Some routes go straight from an unrelated choice or condition to a
   // first-clear award. The VM still tests the flag immediately before the
   // write. Rejoin after the award unless the chart already splits on it.
-  const byId = new Map(nodes.map(n => [n.id, n]))
-  const tested = new Set(nodes.flatMap(n => n.edges.flatMap(e =>
-    (e.gates ?? []).flatMap(g => g.kind === 'clear' && !g.matches ? [e.to + ':' + g.flag] : []))))
+  const byId = new Map(nodes.map((n) => [n.id, n]))
+  const tested = new Set(
+    nodes.flatMap((n) =>
+      n.edges.flatMap((e) =>
+        (e.gates ?? []).flatMap((g) => (g.kind === 'clear' && !g.matches ? [e.to + ':' + g.flag] : [])),
+      ),
+    ),
+  )
   for (const node of nodes) {
     if (node.edges.length !== 1) continue
     const next = byId.get(node.edges[0].to)!
     if (next.award?.orbs !== 1 || tested.has(node.id + ':' + next.award.flag)) continue
     const flag = next.award.flag
-    node.edges.push(...next.edges.map(e => ({ ...e, gates: [clear(flag), ...e.gates ?? []] })))
+    node.edges.push(...next.edges.map((e) => ({ ...e, gates: [clear(flag), ...(e.gates ?? [])] })))
   }
-  const graph = { sections, roots, nodes, targets, questions, clears, schoolClear: guide.saves.school.requires, replayClear, spend }
+  const graph = {
+    sections,
+    roots,
+    nodes,
+    targets,
+    questions,
+    clears,
+    schoolClear: guide.saves.school.requires,
+    replayClear,
+    spend,
+  }
   return { graph, source }
 }
 
 function deriveSavePoints(graph: PlannerGraph) {
   const saveRequirements: PlannerData['saveRequirements'] = {}
-  const nodes = new Map(graph.nodes.map(n => [n.id, n]))
+  const nodes = new Map(graph.nodes.map((n) => [n.id, n]))
   // Use stable witnesses for candidate splits, independent of editorial ranking.
   // Avoid committing to a route at multi-way or transferred decisions. Keep
   // graph order for shared route introductions instead of skipping them.
   const preferred: string[] = []
   for (const menu of graph.nodes) {
     if (!menu.menu) continue
-    const arms = [...new Set(menu.edges.map(e => nodes.get(e.to)!))]
-    if (!arms.every(n => n.routeEffects)) continue
+    const arms = [...new Set(menu.edges.map((e) => nodes.get(e.to)!))]
+    if (!arms.every((n) => n.routeEffects)) continue
     if (arms.length > 2 || graph.transfers?.keys.includes(menu.id)) {
-      const skip = arms.find(n => !n.routeEffects!.includes('enter:'))
+      const skip = arms.find((n) => !n.routeEffects!.includes('enter:'))
       if (skip) preferred.push(skip.id)
-    } else if (arms.some(n => n.routeEffects!.split(',').filter(e => e.startsWith('enter:')).length > 1)) {
+    } else if (arms.some((n) => n.routeEffects!.split(',').filter((e) => e.startsWith('enter:')).length > 1)) {
       preferred.push(arms[0].id)
     }
   }
   const planner = createPathPlanner({ ...graph, preferences: { preferred } })
-  const unlocked = nodes.get(graph.roots.after)!.gates?.flatMap(g => g.kind === 'clear' ? [plannerClearKey(g.flag)] : []) ?? []
+  const unlocked =
+    nodes.get(graph.roots.after)!.gates?.flatMap((g) => (g.kind === 'clear' ? [plannerClearKey(g.flag)] : [])) ?? []
   const saveDates: Record<string, string> = {}
   // Branch subgraphs can be stored after later dates in the source array.
-  for (const date of graph.nodes.filter(n => n.date)) {
+  for (const date of graph.nodes.filter((n) => n.date)) {
     const pending = new Set([date.id])
     for (const id of pending) {
       const node = nodes.get(id)!
@@ -418,11 +506,17 @@ function deriveSavePoints(graph: PlannerGraph) {
   for (const target of [...graph.targets].sort((a, b) => a.id.localeCompare(b.id))) {
     const section = planner.sectionOf(target.id)
     // Untracked scene variants do not justify a separate route replay.
-    if (target.kind === 'bad' || target.kind === 'achievement' || section.startsWith('public/') ||
-        (target.kind === 'event' && !target.eventKey && section !== 'after-story')) continue
-    const starts = section === 'after-story'
-      ? [unlocked, setOrbCount([...unlocked, plannerClearKey(graph.replayClear)], MAX_ORBS)]
-      : [[]]
+    if (
+      target.kind === 'bad' ||
+      target.kind === 'achievement' ||
+      section.startsWith('public/') ||
+      (target.kind === 'event' && !target.eventKey && section !== 'after-story')
+    )
+      continue
+    const starts =
+      section === 'after-story'
+        ? [unlocked, setOrbCount([...unlocked, plannerClearKey(graph.replayClear)], MAX_ORBS)]
+        : [[]]
     for (let progress of starts) {
       let plan = planner.plan(target.id, progress)
       if (plan.status === 'blocked') {
@@ -440,14 +534,20 @@ function deriveSavePoints(graph: PlannerGraph) {
       }
       if (!plan.path.length) throw Error('Missing save-point path for ' + target.id)
       runs.set(target.id, { progress, plan })
-      const steps = plan.choices.filter(step => step.kind === 'critical')
+      const steps = plan.choices.filter((step) => step.kind === 'critical')
       for (const [index, step] of steps.entries()) {
         const choices = splits.get(step.menu) ?? new Map<string, Record<string, SavePath>>()
         const paths = choices.get(step.choice) ?? {}
         paths[target.id] = {
-          section, individual: target.kind === 'event' || target.kind === 'orb' &&
-            graph.targets.some(t => t.kind === 'orb' && t.id !== target.id && planner.sectionOf(t.id) === section),
-          prior: [], alternatives: [], outcome: [], implied: [],
+          section,
+          individual:
+            target.kind === 'event' ||
+            (target.kind === 'orb' &&
+              graph.targets.some((t) => t.kind === 'orb' && t.id !== target.id && planner.sectionOf(t.id) === section)),
+          prior: [],
+          alternatives: [],
+          outcome: [],
+          implied: [],
           followUp: index < steps.length - 1,
         }
         choices.set(step.choice, paths)
@@ -460,139 +560,164 @@ function deriveSavePoints(graph: PlannerGraph) {
   for (const [menu, choices] of splits) {
     if (choices.size < 2) continue
     const section = planner.sectionOf(menu)
-    const arms = graph.questions[menu].filter(choice => choices.has(choice))
-      .map(choice => ({ choice, targets: Object.keys(choices.get(choice)!).sort(), paths: choices.get(choice)! }))
-    const routes = new Set(arms.flatMap(arm => arm.targets.map(planner.sectionOf)))
+    const arms = graph.questions[menu]
+      .filter((choice) => choices.has(choice))
+      .map((choice) => ({ choice, targets: Object.keys(choices.get(choice)!).sort(), paths: choices.get(choice)! }))
+    const routes = new Set(arms.flatMap((arm) => arm.targets.map(planner.sectionOf)))
     const scope = routes.size > 1 ? 'cross-route' : 'in-route'
     // Identical partitions share a target path, so retaining the first
     // critical menu in traversal order preserves the earliest mandatory split.
-    const key = JSON.stringify([section, arms.map(arm => arm.targets).sort()])
+    const key = JSON.stringify([section, arms.map((arm) => arm.targets).sort()])
     if (!points.has(key)) points.set(key, { menu, section, scope, arms })
   }
   const savePoints = [...points.values()]
   const sets = historySets(graph)
   for (const point of savePoints) {
     if (point.section === 'after-story') continue
-    for (const arm of point.arms) for (const [id, path] of Object.entries(arm.paths)) {
-      const { progress, plan } = runs.get(id)!
-      const at = plan.choices.find(step => step.menu === point.menu && step.choice === arm.choice)!.visit
-      const prefix = plan.path.slice(0, at).filter(c => nodes.get(c)!.pick)
-      const checked = new Set(plan.checks?.filter(check => check.at >= at &&
-        planner.sectionOf(plan.path[check.at]) === planner.sectionOf(id)).map(check => check.gate.key))
-      for (const route of graph.targets.find(t => t.id === id)?.routes ?? []) {
-        for (const gate of route) if (gate.kind === 'history') checked.add(gate.key)
-      }
-      const { success, possible, witness } = sets.analyze(point.menu, arm.choice, id, progress)
-      const { picked, invert, and } = sets
-      // A choice common to every successful run matters only if some run
-      // can reach this very menu without it. Keep implied answers
-      // for the selected walkthrough’s earlier-choice check.
-      const missing = (c: string) => invert(picked(c))
-      for (const c of prefix) {
-        if (possible(and(success, missing(c)))) continue
-        if (possible(missing(c))) path.prior.push(c)
-        else path.implied.push(c)
-      }
-      if (point.section.startsWith('public/')) path.outcome = path.prior.filter(c => checked.has(nodes.get(c)!.pick![0]))
-      const clause = (choices: string[]) => choices.map(picked).reduce(and, 1)
-      const required = clause(path.prior)
-      const failure = and(required, invert(success))
-      if (!possible(failure)) continue
-      // Cover the remaining successful histories one witness at a time.
-      // A conjunction is safe only when no failing prefix satisfies it.
-      let remaining = success
-      let run = prefix
-      while (run.length) {
-        let example = run.filter(c => !path.prior.includes(c) && !path.implied.includes(c))
-        const priority = (c: string) => {
-          const key = nodes.get(c)!.pick![0]
-          if (checked.has(key)) return 2
-          return sets.depends(success, key) || nodes.get(c)!.edges.some(e => sets.depends(success, e.to)) ? 1 : 0
+    for (const arm of point.arms)
+      for (const [id, path] of Object.entries(arm.paths)) {
+        const { progress, plan } = runs.get(id)!
+        const at = plan.choices.find((step) => step.menu === point.menu && step.choice === arm.choice)!.visit
+        const prefix = plan.path.slice(0, at).filter((c) => nodes.get(c)!.pick)
+        const checked = new Set(
+          plan.checks
+            ?.filter((check) => check.at >= at && planner.sectionOf(plan.path[check.at]) === planner.sectionOf(id))
+            .map((check) => check.gate.key),
+        )
+        for (const route of graph.targets.find((t) => t.id === id)?.routes ?? []) {
+          for (const gate of route) if (gate.kind === 'history') checked.add(gate.key)
         }
-        const direct = example.filter(priority)
-        if (!possible(and(failure, clause(direct)))) example = direct
-        else if (possible(and(failure, clause(example)))) throw Error('Insufficient prefix for ' + id + ' at ' + point.menu)
-        // Drop unrelated blocks first, preserving direct guard inputs over
-        // incidental choices that happen to imply the same history.
-        function minimize(block: string[]) {
-          const trial = example.filter(x => !block.includes(x))
-          if (!possible(and(failure, clause(trial)))) example = trial
-          else if (block.length > 1) {
-            const mid = block.length >> 1
-            minimize(block.slice(0, mid))
-            minimize(block.slice(mid))
+        const { success, possible, witness } = sets.analyze(point.menu, arm.choice, id, progress)
+        const { picked, invert, and } = sets
+        // A choice common to every successful run matters only if some run
+        // can reach this very menu without it. Keep implied answers
+        // for the selected walkthrough’s earlier-choice check.
+        const missing = (c: string) => invert(picked(c))
+        for (const c of prefix) {
+          if (possible(and(success, missing(c)))) continue
+          if (possible(missing(c))) path.prior.push(c)
+          else path.implied.push(c)
+        }
+        if (point.section.startsWith('public/'))
+          path.outcome = path.prior.filter((c) => checked.has(nodes.get(c)!.pick![0]))
+        const clause = (choices: string[]) => choices.map(picked).reduce(and, 1)
+        const required = clause(path.prior)
+        const failure = and(required, invert(success))
+        if (!possible(failure)) continue
+        // Cover the remaining successful histories one witness at a time.
+        // A conjunction is safe only when no failing prefix satisfies it.
+        let remaining = success
+        let run = prefix
+        while (run.length) {
+          let example = run.filter((c) => !path.prior.includes(c) && !path.implied.includes(c))
+          const priority = (c: string) => {
+            const key = nodes.get(c)!.pick![0]
+            if (checked.has(key)) return 2
+            return sets.depends(success, key) || nodes.get(c)!.edges.some((e) => sets.depends(success, e.to)) ? 1 : 0
           }
+          const direct = example.filter(priority)
+          if (!possible(and(failure, clause(direct)))) example = direct
+          else if (possible(and(failure, clause(example))))
+            throw Error('Insufficient prefix for ' + id + ' at ' + point.menu)
+          // Drop unrelated blocks first, preserving direct guard inputs over
+          // incidental choices that happen to imply the same history.
+          function minimize(block: string[]) {
+            const trial = example.filter((x) => !block.includes(x))
+            if (!possible(and(failure, clause(trial)))) example = trial
+            else if (block.length > 1) {
+              const mid = block.length >> 1
+              minimize(block.slice(0, mid))
+              minimize(block.slice(mid))
+            }
+          }
+          minimize([...example].sort((a, b) => priority(a) - priority(b)))
+          path.alternatives.push(example)
+          remaining = and(remaining, invert(clause(example)))
+          run = witness(remaining).map((visit) => visit.choice)
         }
-        minimize([...example].sort((a, b) => priority(a) - priority(b)))
-        path.alternatives.push(example)
-        remaining = and(remaining, invert(clause(example)))
-        run = witness(remaining).map(visit => visit.choice)
+        if (path.alternatives.every((group) => group.length === 1)) path.alternatives.sort()
+        if (
+          point.section.startsWith('public/') &&
+          path.alternatives.every((group) =>
+            group.every((c) => checked.has(nodes.get(c)!.pick![0]) || sets.depends(success, nodes.get(c)!.pick![0])),
+          )
+        ) {
+          path.outcome.push(...path.alternatives.flat())
+        }
       }
-      if (path.alternatives.every(group => group.length === 1)) path.alternatives.sort()
-      if (point.section.startsWith('public/') && path.alternatives.every(group =>
-        group.every(c => checked.has(nodes.get(c)!.pick![0]) || sets.depends(success, nodes.get(c)!.pick![0])))) {
-        path.outcome.push(...path.alternatives.flat())
-      }
-    }
   }
   // A minimal winning condition at the save can omit the choices that
   // expose its own inputs. Close each displayed example over one real run.
   const access = new Map<string, Map<string, number>>()
-  for (const point of savePoints) for (const arm of point.arms) for (const [id, path] of Object.entries(arm.paths)) {
-    if (!path.prior.length && !path.alternatives.length) continue
-    const { progress } = runs.get(id)!
-    const { witness } = sets.analyze(point.menu, arm.choice, id, progress)
-    const canonical = (group: string[]) => [...group].sort().join(',')
-    const groups = [...path.alternatives].sort((a, b) => a.length - b.length || canonical(a).localeCompare(canonical(b)))
-    const group = groups[0] ?? []
-    function example(reverse: boolean) {
-      const needed = new Set([...path.prior, ...group])
-      const run = witness([...needed].map(sets.picked).reduce(sets.and, 1), reverse)
-      for (const choice of needed) {
-        if (!access.has(choice)) access.set(choice, sets.backward(choice, 1, undefined, true))
-        const wins = access.get(choice)!
-        for (const { choice: earlier, menu, matches } of run) {
-          if (earlier === choice) break
-          if (menu.edges.some(edge => matches(sets.guards(edge.gates)) &&
-            !matches(wins.get(edge.to) ?? 0))) needed.add(earlier)
+  for (const point of savePoints)
+    for (const arm of point.arms)
+      for (const [id, path] of Object.entries(arm.paths)) {
+        if (!path.prior.length && !path.alternatives.length) continue
+        const { progress } = runs.get(id)!
+        const { witness } = sets.analyze(point.menu, arm.choice, id, progress)
+        const canonical = (group: string[]) => [...group].sort().join(',')
+        const groups = [...path.alternatives].sort(
+          (a, b) => a.length - b.length || canonical(a).localeCompare(canonical(b)),
+        )
+        const group = groups[0] ?? []
+        function example(reverse: boolean) {
+          const needed = new Set([...path.prior, ...group])
+          const run = witness([...needed].map(sets.picked).reduce(sets.and, 1), reverse)
+          for (const choice of needed) {
+            if (!access.has(choice)) access.set(choice, sets.backward(choice, 1, undefined, true))
+            const wins = access.get(choice)!
+            for (const { choice: earlier, menu, matches } of run) {
+              if (earlier === choice) break
+              if (menu.edges.some((edge) => matches(sets.guards(edge.gates)) && !matches(wins.get(edge.to) ?? 0)))
+                needed.add(earlier)
+            }
+          }
+          return run.map((visit) => visit.choice).filter((c) => needed.has(c))
         }
+        // Different menu orders can avoid optional encounters entirely.
+        const first = example(false),
+          last = example(true)
+        path.example = first.length <= last.length ? first : last
       }
-      return run.map(visit => visit.choice).filter(c => needed.has(c))
-    }
-    // Different menu orders can avoid optional encounters entirely.
-    const first = example(false), last = example(true)
-    path.example = first.length <= last.length ? first : last
-  }
   // A repeat-only menu can require a prior clear even when its endings
   // are reachable by other paths. Probe the menu separately from its arms.
-  const menus = savePoints.filter(point => point.section === 'after-story')
+  const menus = savePoints.filter((point) => point.section === 'after-story')
   const menuPlanner = createPathPlanner({
-    ...graph, targets: menus.map(({ menu }) => ({ id: menu, kind: 'event' })),
+    ...graph,
+    targets: menus.map(({ menu }) => ({ id: menu, kind: 'event' })),
   })
   for (const point of menus) {
     const { menu } = point
-    const gates = menuPlanner.plan(menu, unlocked).missing.filter(g => g.kind !== 'history')
+    const gates = menuPlanner.plan(menu, unlocked).missing.filter((g) => g.kind !== 'history')
     if (!gates.length) continue
     saveRequirements[menu] = gates
-    point.replay = gates.some(g => g.kind === 'clear' && g.matches) &&
-      gates.some(g => g.kind === 'progress' && 'minimum' in g.requirement && g.requirement.minimum === MAX_ORBS)
+    point.replay =
+      gates.some((g) => g.kind === 'clear' && g.matches) &&
+      gates.some((g) => g.kind === 'progress' && 'minimum' in g.requirement && g.requirement.minimum === MAX_ORBS)
     if (!point.replay) continue
     // At the full-orb replay fork only ending variants remain to replay.
-    const repeat = setOrbCount([...unlocked, ...gates.flatMap(g =>
-      g.kind === 'clear' && g.matches ? [plannerClearKey(g.flag)] : []),
-    ...graph.targets.flatMap(t => t.kind === 'orb' && t.flag !== undefined ? [plannerClearKey(t.flag)] : [])], MAX_ORBS)
+    const repeat = setOrbCount(
+      [
+        ...unlocked,
+        ...gates.flatMap((g) => (g.kind === 'clear' && g.matches ? [plannerClearKey(g.flag)] : [])),
+        ...graph.targets.flatMap((t) => (t.kind === 'orb' && t.flag !== undefined ? [plannerClearKey(t.flag)] : [])),
+      ],
+      MAX_ORBS,
+    )
     for (const arm of point.arms) {
-      arm.targets = arm.targets.filter(id => planner.plan(id, repeat, { start: arm.choice }).path.length > 0)
-      arm.paths = Object.fromEntries(arm.targets.map(id => [id, arm.paths[id]]))
+      arm.targets = arm.targets.filter((id) => planner.plan(id, repeat, { start: arm.choice }).path.length > 0)
+      arm.paths = Object.fromEntries(arm.targets.map((id) => [id, arm.paths[id]]))
     }
   }
   const order = planner.playOrder()
   const saveChoices: PlannerData['saveChoices'] = {}
-  for (const point of savePoints) for (const arm of point.arms) for (const path of Object.values(arm.paths)) {
-    for (const id of [...path.prior, ...path.alternatives.flat(), ...path.example ?? [], ...path.implied]) {
-      saveChoices[id] = { pick: nodes.get(id)!.pick!, order: order.get(id)! }
-    }
-  }
+  for (const point of savePoints)
+    for (const arm of point.arms)
+      for (const path of Object.values(arm.paths)) {
+        for (const id of [...path.prior, ...path.alternatives.flat(), ...(path.example ?? []), ...path.implied]) {
+          saveChoices[id] = { pick: nodes.get(id)!.pick!, order: order.get(id)! }
+        }
+      }
   const forks = verifyForks(graph, savePoints, sets)
   return { savePoints, saveRequirements, saveDates, saveChoices, forks }
 }
@@ -603,10 +728,10 @@ function deriveSavePoints(graph: PlannerGraph) {
 export function verifyForks(graph: PlannerGraph, points: SavePoint[], sets = historySets(graph)) {
   const { analyze, reachable, and, invert } = sets
   const forks: NonNullable<PlannerGraph['forks']> = {}
-  const nodes = new Map(graph.nodes.map(node => [node.id, node]))
+  const nodes = new Map(graph.nodes.map((node) => [node.id, node]))
   for (const { menu, arms } of points) {
     // A catalog binding has no round number. Never promote a cyclic menu.
-    const later = new Set(nodes.get(menu)!.edges.map(e => e.to))
+    const later = new Set(nodes.get(menu)!.edges.map((e) => e.to))
     for (const id of later) for (const edge of nodes.get(id)!.edges) later.add(edge.to)
     if (later.has(menu)) continue
     const results = new Map<number, boolean>()
@@ -614,19 +739,22 @@ export function verifyForks(graph: PlannerGraph, points: SavePoint[], sets = his
       if (!results.has(set)) results.set(set, reachable(menu, set))
       return results.get(set)!
     }
-    const candidates = arms.flatMap(({ choice, targets }) => targets.map(target =>
-      ({ choice, target, ...analyze(menu, choice, target, []) })))
+    const candidates = arms.flatMap(({ choice, targets }) =>
+      targets.map((target) => ({ choice, target, ...analyze(menu, choice, target, []) })),
+    )
     for (const a of candidates) {
       const approved: ForkAlternative[] = []
-      const goals = forks[a.choice] ??= {}
+      const goals = (forks[a.choice] ??= {})
       goals[a.target] = approved
       for (const arm of arms) {
         if (arm.choice === a.choice) continue
-        const targets = candidates.filter(b => {
-          if (b.choice !== arm.choice || b.target === a.target) return false
-          const scope = and(a.success, b.visible)
-          return possible(scope) && !possible(and(scope, invert(b.success)))
-        }).map(b => b.target)
+        const targets = candidates
+          .filter((b) => {
+            if (b.choice !== arm.choice || b.target === a.target) return false
+            const scope = and(a.success, b.visible)
+            return possible(scope) && !possible(and(scope, invert(b.success)))
+          })
+          .map((b) => b.target)
         if (targets.length) approved.push({ choice: arm.choice, targets })
       }
     }
@@ -643,12 +771,21 @@ export function historySets(graph: PlannerGraph) {
     historyDiagram(graph)
   const picked = (id: string) => equals(...nodes.get(id)!.pick!)
   const reach = new Map<string, number>()
-  function analyze(menu: string, choice: string, target: string, progress: string[], school: Record<string, Value> = {}) {
+  function analyze(
+    menu: string,
+    choice: string,
+    target: string,
+    progress: string[],
+    school: Record<string, Value> = {},
+  ) {
     const root = planner.sectionOf(menu) === 'after-story' ? graph.roots.after : graph.roots.school
-    const routes = graph.targets.find(t => t.id === target)!.routes
+    const routes = graph.targets.find((t) => t.id === target)!.routes
     const wins = backward(target, routes?.map(guards).reduce(or, 0) ?? 1, menu, true)
-    const visible = nodes.get(menu)!.edges.filter(e => e.to === choice && !e.unresolved)
-      .map(e => guards(e.gates)).reduce(or, 0)
+    const visible = nodes
+      .get(menu)!
+      .edges.filter((e) => e.to === choice && !e.unresolved)
+      .map((e) => guards(e.gates))
+      .reduce(or, 0)
     const success = and(wins.get(choice) ?? 0, visible)
     function possible(condition: number) {
       const key = menu + ':' + condition
@@ -659,8 +796,10 @@ export function historySets(graph: PlannerGraph) {
       const prefix = backward(menu, condition, undefined, true)
       if (!matches(prefix.get(root) ?? 0, progress, school)) return []
       const events = new Set(progress)
-      const clears = Object.keys(graph.clears).reduce((bits, flag) =>
-        events.has(plannerClearKey(+flag)) ? bits | flagBit(+flag) : bits, 0n)
+      const clears = Object.keys(graph.clears).reduce(
+        (bits, flag) => (events.has(plannerClearKey(+flag)) ? bits | flagBit(+flag) : bits),
+        0n,
+      )
       const { enter, leave } = forward(events, (g, state) => (g.school ? state.school : state.current)[g.key] ?? null)
       const choices: { choice: string; menu: PlannerNode; matches: (set: number) => boolean }[] = []
       const visited = new Set<string>()
@@ -674,9 +813,18 @@ export function historySets(graph: PlannerGraph) {
         visited.add(key)
         // Retain the exact forward state before each option, including
         // observations, retries and any intervening first-clear awards.
-        const matches = (set: number) => contains(set, key => key === 'orbs' ? String(state.orbs) : key.startsWith('clear:')
-          ? state.clears & flagBit(Number(key.slice(6))) ? 'yes' : null
-          : events.has(key) ? 'yes' : state.current[key] ?? state.school[key] ?? null)
+        const matches = (set: number) =>
+          contains(set, (key) =>
+            key === 'orbs'
+              ? String(state.orbs)
+              : key.startsWith('clear:')
+                ? state.clears & flagBit(Number(key.slice(6)))
+                  ? 'yes'
+                  : null
+                : events.has(key)
+                  ? 'yes'
+                  : (state.current[key] ?? state.school[key] ?? null),
+          )
         for (const e of reverse ? [...n.edges].reverse() : n.edges) {
           if (e.unresolved || !leave(e, state, [], 'strict') || !matches(prefix.get(e.to) ?? 0)) continue
           const pick = nodes.get(e.to)!.pick
@@ -737,7 +885,13 @@ export function historySets(graph: PlannerGraph) {
     for (const key of keys) {
       const values = domains.get(key)!
       domains.set('@' + key, values)
-      condition = and(condition, branch(key, values.map(value => equals('@' + key, value))))
+      condition = and(
+        condition,
+        branch(
+          key,
+          values.map((value) => equals('@' + key, value)),
+        ),
+      )
     }
     const root = backward(graph.clears[graph.schoolClear], condition, undefined, true).get(graph.roots.school) ?? 0
     const runs: HistoryGate[][] = []
@@ -746,8 +900,11 @@ export function historySets(graph: PlannerGraph) {
       if (id === 1) {
         // A reduced branch can omit an unconstrained key. Keep its domain
         // so an invalid answer or empty intersection still has no witness.
-        runs.push([...keys].map(key => gates.find(g => g.key === key) ??
-          { kind: 'history', key, accepts: domains.get(key)! }))
+        runs.push(
+          [...keys].map(
+            (key) => gates.find((g) => g.key === key) ?? { kind: 'history', key, accepts: domains.get(key)! },
+          ),
+        )
         return
       }
       const { key, children } = table[id - 2]
@@ -774,5 +931,19 @@ export function historySets(graph: PlannerGraph) {
     }
     return history
   }
-  return { schoolTransfers, reachable, witness, equals, analyze, picked, invert, and, or, backward, matches, guards, depends }
+  return {
+    schoolTransfers,
+    reachable,
+    witness,
+    equals,
+    analyze,
+    picked,
+    invert,
+    and,
+    or,
+    backward,
+    matches,
+    guards,
+    depends,
+  }
 }

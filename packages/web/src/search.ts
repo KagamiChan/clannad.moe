@@ -23,7 +23,7 @@ export function loadSearch(lang: Lang) {
     let masked: Searcher | undefined
     let original: Searcher | undefined
     return (query: string, shield: boolean) => {
-      const search = shield ? masked ??= createSearcher(index, true) : original ??= createSearcher(index)
+      const search = shield ? (masked ??= createSearcher(index, true)) : (original ??= createSearcher(index))
       return search(query)
     }
   })

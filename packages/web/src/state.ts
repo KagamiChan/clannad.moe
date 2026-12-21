@@ -59,13 +59,14 @@ function storage<T>(decode: (value: unknown, fallback: T) => T) {
 }
 
 const zoomStorage = storage<number>((v, fallback) =>
-  typeof v === 'number' && v >= ZOOM_MIN && v <= ZOOM_MAX ? v : fallback)
-const booleanStorage = storage<boolean>((v, fallback) => typeof v === 'boolean' ? v : fallback)
-const stringListStorage = storage<string[]>((v, fallback) => Array.isArray(v)
-  ? [...new Set(v.filter((item): item is string => typeof item === 'string'))] : fallback)
+  typeof v === 'number' && v >= ZOOM_MIN && v <= ZOOM_MAX ? v : fallback,
+)
+const booleanStorage = storage<boolean>((v, fallback) => (typeof v === 'boolean' ? v : fallback))
+const stringListStorage = storage<string[]>((v, fallback) =>
+  Array.isArray(v) ? [...new Set(v.filter((item): item is string => typeof item === 'string'))] : fallback,
+)
 
-const record = (v: unknown): v is Record<string, unknown> =>
-  typeof v === 'object' && v !== null && !Array.isArray(v)
+const record = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v)
 const nodeId = (v: unknown): v is string => typeof v === 'string' && /^[a-z0-9_]+_\d{4}$/.test(v)
 const historyStorage = storage<RunHistory>((v, fallback) => {
   if (!record(v)) return fallback
@@ -90,13 +91,15 @@ const syncStorage = storage<SaveSync | null>((v) => {
   const count = (n: unknown, max: number): n is number =>
     typeof n === 'number' && Number.isInteger(n) && n >= 0 && n <= max
   return typeof fileName === 'string' && count(syncedAt, 8.64e15) && count(orbs, 13) && count(schoolClears, 12)
-    ? { fileName, syncedAt, orbs, schoolClears } : null
+    ? { fileName, syncedAt, orbs, schoolClears }
+    : null
 })
 
 // Read after mount so SSR and hydration start from the same defaults.
 export const zoomAtom = atomWithStorage('clannad:zoom', 1, zoomStorage)
-const progressStorage = storage<string[]>((v, fallback) => Array.isArray(v)
-  ? migrateProgress(v.filter((item): item is string => typeof item === 'string')) : fallback)
+const progressStorage = storage<string[]>((v, fallback) =>
+  Array.isArray(v) ? migrateProgress(v.filter((item): item is string => typeof item === 'string')) : fallback,
+)
 const storedProgress = atomWithStorage<string[]>('clannad:progress', [], progressStorage)
 // Another tab's storage event may still be queued when a write starts.
 export function latestProgress(current: string[]) {
@@ -104,10 +107,9 @@ export function latestProgress(current: string[]) {
 }
 
 export const progressAtom = atom(
-  get => get(storedProgress),
+  (get) => get(storedProgress),
   (get, set, update: string[] | ((current: string[]) => string[])) => {
-    set(storedProgress, typeof update === 'function'
-      ? update(latestProgress(get(storedProgress))) : update)
+    set(storedProgress, typeof update === 'function' ? update(latestProgress(get(storedProgress))) : update)
   },
 )
 export const saveHintsAtom = atomWithStorage<boolean>('clannad:saveHints', false, booleanStorage)
@@ -119,8 +121,11 @@ export const companionTabAtom = atom<CompanionTab>('plan')
 export const plannerReplayAtom = atom('')
 export type Panel = 'menu' | 'companion' | 'help' | 'reading' | null
 export const guidePanelAtom = atom<Panel>(null)
-export const plannerTargetAtom = atomWithStorage<string>('clannad:plannerTarget', '',
-  storage<string>(v => nodeId(v) || isSteamAchievementId(v) ? v : ''))
+export const plannerTargetAtom = atomWithStorage<string>(
+  'clannad:plannerTarget',
+  '',
+  storage<string>((v) => (nodeId(v) || isSteamAchievementId(v) ? v : '')),
+)
 export const plannerOverlayAtom = atomWithStorage<boolean>('clannad:plannerOverlay', true, booleanStorage)
 export const plannerHistoryAtom = atomWithStorage<RunHistory>('clannad:plannerHistory', {}, historyStorage)
 export const plannerChecklistAtom = atomWithStorage<string[]>('clannad:plannerChecklist', [], stringListStorage)

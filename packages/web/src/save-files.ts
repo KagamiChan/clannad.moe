@@ -69,9 +69,9 @@ export async function inputFolder(selection: File[]): Promise<Folder> {
 
 export function droppedSaves(data: DataTransfer): SaveSource {
   // Capture entries synchronously while the drag data store is accessible.
-  const entries = Array.from(data.items, item => item.webkitGetAsEntry?.()).filter(entry => entry != null)
+  const entries = Array.from(data.items, (item) => item.webkitGetAsEntry?.()).filter((entry) => entry != null)
   const files = Array.from(data.files)
-  if (!entries.some(entry => entry.isDirectory)) return files.length === 1 ? files[0] : inputFolder(files)
+  if (!entries.some((entry) => entry.isDirectory)) return files.length === 1 ? files[0] : inputFolder(files)
   return readEntries(entries)
 }
 

@@ -12,7 +12,13 @@ import path from 'node:path'
 import { CANONICAL, languages as LANGS, loadGuide } from '../planner/guide-loader.ts'
 import type { Manifest, NeutralComment, NeutralNode } from '@clannad/core/types'
 import { validateUi, matchesMenuTitle, checkCommentTemplates } from './validate-ui.ts'
-import { validCommentTarget, checkConditionFormula, checkMenuBranch, checkRouteRequiredFields, checkSectionRouteBadges } from '../planner/validate-fields.ts'
+import {
+  validCommentTarget,
+  checkConditionFormula,
+  checkMenuBranch,
+  checkRouteRequiredFields,
+  checkSectionRouteBadges,
+} from '../planner/validate-fields.ts'
 
 interface MenuChoice {
   nodeId?: string | null
@@ -28,8 +34,7 @@ type ValidateManifest = Manifest & {
 }
 
 const ROOT = process.cwd()
-const readJson = <T = unknown>(file: string): T =>
-  JSON.parse(fs.readFileSync(path.join(ROOT, file), 'utf8')) as T
+const readJson = <T = unknown>(file: string): T => JSON.parse(fs.readFileSync(path.join(ROOT, file), 'utf8')) as T
 const errors: string[] = []
 const check = (condition: unknown, message: string): void => {
   if (!condition) errors.push(message)
@@ -55,16 +60,51 @@ const EXPECTED_DATES: Record<string, string[]> = {
   'public/apr-24': ['4月24日', '4月25日'],
   'public/apr-25': ['4月25日', '4月26日'],
   'public/apr-26': ['4月26日'],
-  'misae': ['美佐枝线 4月21日'],
-  'tomoyo': ['智代线 4月25日', '4月26日', '5月2日', '5月3日', '5月4日', '5月5日', '5月6日', '5月11日'],
-  'yukine': ['有纪宁线 4月24日', '有纪宁'],
-  'fujibayashi': ['藤林姐妹线 4月25日', '4月26日', '4月28日', '5月1日', '5月3日', '5月4日', '5月5日', '5月7日'],
-  'kappei': ['胜平线 4月25日', '胜平'],
-  'sunohara': ['春原兄妹线 4月24日', '芽衣'],
-  'kotomi': ['琴美线 4月20日', '4月21日', '4月23日', '4月25日', '4月29日', '4月30日', '5月3日', '5月4日', '5月5日', '5月8日', '庭院'],
-  'fuuko': ['风子线 4月26日', '4月27日', '4月28日', '4月29日', '4月30日', '5月2日', '5月3日', '5月11日', '风子', '风子 · 回顾此前的选择'],
-  'nagisa': ['渚线 4月26日', '4月27日', '4月28日', '4月29日', '4月30日', '5月1日', '5月2日', '5月5日', '5月6日', '5月10日', '5月11日'],
-  'gunfight': ['枪战游戏 / 业余棒球线 4月25日', '4月26日', '4月27日', '4月28日', '4月29日'],
+  misae: ['美佐枝线 4月21日'],
+  tomoyo: ['智代线 4月25日', '4月26日', '5月2日', '5月3日', '5月4日', '5月5日', '5月6日', '5月11日'],
+  yukine: ['有纪宁线 4月24日', '有纪宁'],
+  fujibayashi: ['藤林姐妹线 4月25日', '4月26日', '4月28日', '5月1日', '5月3日', '5月4日', '5月5日', '5月7日'],
+  kappei: ['胜平线 4月25日', '胜平'],
+  sunohara: ['春原兄妹线 4月24日', '芽衣'],
+  kotomi: [
+    '琴美线 4月20日',
+    '4月21日',
+    '4月23日',
+    '4月25日',
+    '4月29日',
+    '4月30日',
+    '5月3日',
+    '5月4日',
+    '5月5日',
+    '5月8日',
+    '庭院',
+  ],
+  fuuko: [
+    '风子线 4月26日',
+    '4月27日',
+    '4月28日',
+    '4月29日',
+    '4月30日',
+    '5月2日',
+    '5月3日',
+    '5月11日',
+    '风子',
+    '风子 · 回顾此前的选择',
+  ],
+  nagisa: [
+    '渚线 4月26日',
+    '4月27日',
+    '4月28日',
+    '4月29日',
+    '4月30日',
+    '5月1日',
+    '5月2日',
+    '5月5日',
+    '5月6日',
+    '5月10日',
+    '5月11日',
+  ],
+  gunfight: ['枪战游戏 / 业余棒球线 4月25日', '4月26日', '4月27日', '4月28日', '4月29日'],
   'after-story': ['渚·后日', '5月5日', '5月6日', '5月9日', '5月12日', '5月13日', '5月16日', '同栖篇', '诞生篇', '汐'],
 }
 
@@ -88,10 +128,7 @@ for (const [route, ids] of Object.entries(CANONICAL)) {
   )
   check(entry.labelId && typeof entry.labelId === 'string', 'route labelId missing: ' + route)
   for (const section of entry.sections as unknown as Array<{ titleId?: unknown }>)
-    check(
-      section.titleId === undefined,
-      `route ${route} section keeps titleId; section titles live only in core.json`,
-    )
+    check(section.titleId === undefined, `route ${route} section keeps titleId; section titles live only in core.json`)
   for (const sectionId of ids) check(sections.has(sectionId), 'missing canonical section ' + sectionId)
 }
 checkRouteRequiredFields(manifest.routes, check)
@@ -128,7 +165,7 @@ for (const [sectionId, section] of sections) {
     check(new RegExp(`^${prefix}_[0-9]{4}$`).test(node.id), `invalid node id ${node.id}`)
     local.set(node.id, node)
     if (node.kind === 'quit')
-      check(!section.edges.some(edge => edge.from === node.id), `ending has outgoing edges: ${node.id}`)
+      check(!section.edges.some((edge) => edge.from === node.id), `ending has outgoing edges: ${node.id}`)
   }
 
   // Edges and jumps.
@@ -146,8 +183,9 @@ for (const [sectionId, section] of sections) {
         continue
       }
       check(
-        (jump.target.sectionId === sectionId ? ['retry', 'menuReturn'].includes(jump.kind) : jump.kind === 'transition') &&
-          jump.internal === (jump.target.sectionId === sectionId),
+        (jump.target.sectionId === sectionId
+          ? ['retry', 'menuReturn'].includes(jump.kind)
+          : jump.kind === 'transition') && jump.internal === (jump.target.sectionId === sectionId),
         `jump kind or scope wrong ${node.id}`,
       )
     }
@@ -162,10 +200,16 @@ for (const [sectionId, section] of sections) {
   for (const node of section.nodes) children.set(node.id, [])
   for (const edge of section.edges) {
     if (edge.source === 'retry') {
-      check(local.get(edge.from)?.jumps.some(j => j.kind === 'retry' && j.target.sectionId === sectionId &&
-        j.target.nodeId === edge.to), `retry has no visible return link: ${edge.id}`)
-      check(section.edges.some(e => e.from === edge.to && e.to === edge.from),
-        `retry does not return to the option's menu: ${edge.id}`)
+      check(
+        local
+          .get(edge.from)
+          ?.jumps.some((j) => j.kind === 'retry' && j.target.sectionId === sectionId && j.target.nodeId === edge.to),
+        `retry has no visible return link: ${edge.id}`,
+      )
+      check(
+        section.edges.some((e) => e.from === edge.to && e.to === edge.from),
+        `retry does not return to the option's menu: ${edge.id}`,
+      )
     } else children.get(edge.from)?.push(edge.to)
   }
   const active = new Set<string>()
@@ -213,7 +257,8 @@ for (const [sectionId, section] of sections) {
     )
   }
   for (const node of section.nodes) {
-    if (node.boardId) check(boards.get(node.boardId)?.members.includes(node.id), `node ${node.id} has unknown boardId ${node.boardId}`)
+    if (node.boardId)
+      check(boards.get(node.boardId)?.members.includes(node.id), `node ${node.id} has unknown boardId ${node.boardId}`)
   }
 }
 
@@ -267,7 +312,7 @@ for (const id of TERMINAL_ROUTE_EXITS) {
 // ---------------------------------------------------------------------------
 // Date transitions
 // ---------------------------------------------------------------------------
-const zhValues = Object.fromEntries(CANONICAL_IDS.map(id => [id, chunkValues('zh', 'sections/' + id)]))
+const zhValues = Object.fromEntries(CANONICAL_IDS.map((id) => [id, chunkValues('zh', 'sections/' + id)]))
 for (const [sectionId, section] of sections) {
   const dates = section.nodes.filter((node) => node.kind === 'date')
   const milestones = dates.map((node) => node.id)
@@ -351,33 +396,38 @@ let choiceOccurrences = 0
 const serials = new Set()
 const choiceNodeIds = new Set()
 const menus = boundMenus(menuTable)
-const liveMenus = new Set(menus.filter(menu => menu.role === 'live-choice').map(menu => menu.parentId))
+const liveMenus = new Set(menus.filter((menu) => menu.role === 'live-choice').map((menu) => menu.parentId))
 const parents = choiceParents(menuTable)
 const skips = guide.skipCauses
 const planner = generatePlanner(guide)
 const { coverage, branches } = checkSkipCauses(skips, sections.values(), planner, check)
 const { achievements } = guide
 for (const a of achievements) {
-  if (a.kind === 'target') check(planner.targets.some(t => t.id === a.targetId), 'Missing planner target for ' + a.id)
+  if (a.kind === 'target')
+    check(
+      planner.targets.some((t) => t.id === a.targetId),
+      'Missing planner target for ' + a.id,
+    )
   if (a.kind === 'prologue') check(nodeIndex.has(a.nodeId), 'Missing prologue node for ' + a.id)
 }
 for (const { node } of nodeIndex.values()) {
   if (node.conditionFormula === undefined) continue
-  checkConditionFormula(node.conditionFormula, nodeIndex, parents, routeIds,
-    (ok, message) => check(ok, `${node.id}: ${message}`))
+  checkConditionFormula(node.conditionFormula, nodeIndex, parents, routeIds, (ok, message) =>
+    check(ok, `${node.id}: ${message}`),
+  )
 }
 for (const menu of menus) {
   menuCount++
   const menuSectionId = nodeIndex.get(menu.parentId ?? '')?.sectionId
   const section = menuSectionId ? sections.get(menuSectionId) : undefined
   if (section) {
-    const children = new Set(section.edges.filter(edge => edge.from === menu.parentId).map(edge => edge.to))
+    const children = new Set(section.edges.filter((edge) => edge.from === menu.parentId).map((edge) => edge.to))
     const expected = menu.choices
       .filter((choice) => choice.nodeId != null && children.has(choice.nodeId))
       .sort((a, b) => a.index - b.index)
-      .map(choice => choice.nodeId as string)
+      .map((choice) => choice.nodeId as string)
     if (expected.length > 1) {
-      const actual = section.nodes.filter(node => expected.includes(node.id)).map(node => node.id)
+      const actual = section.nodes.filter((node) => expected.includes(node.id)).map((node) => node.id)
       check(JSON.stringify(expected) === JSON.stringify(actual), `game choice order mismatch in ${menu.scriptMenuId}`)
     }
   }
@@ -390,7 +440,7 @@ for (const menu of menus) {
     }
   }
 }
-const visibleMenus = Object.values(menuTable.menus).filter(menu => menu.visibility !== 'hidden')
+const visibleMenus = Object.values(menuTable.menus).filter((menu) => menu.visibility !== 'hidden')
 check(visibleMenus.length === 289, `expected 289 visible physical menus, got ${visibleMenus.length}`)
 check(menuCount === 401, `expected 401 guide menus, got ${menuCount}`)
 check(choiceOccurrences === 865, `expected 865 choice occurrences, got ${choiceOccurrences}`)
@@ -457,17 +507,13 @@ check(manifest.steam?.choiceNodeIds === choiceNodeIds.size, 'manifest.steam.choi
   // duplicated comment titles may not survive in section chunks.
   const commentTitleKeys = new Set<string>()
   for (const section of sections.values())
-    for (const node of section.nodes)
-      if (node.comment?.titleId) commentTitleKeys.add(node.comment.titleId)
+    for (const node of section.nodes) if (node.comment?.titleId) commentTitleKeys.add(node.comment.titleId)
   for (const lang of LANGS) {
     for (const key of Object.keys(chunkValues(lang, 'core'))) {
       const title = /^section\.(.+)\.title$/.exec(key)
       if (!key.startsWith('section.')) continue
       check(!!title, `core ${lang} has a non-title section key ${key}`)
-      check(
-        !!title && CANONICAL_SET.has(title[1]),
-        `core ${lang} keeps a dead section title ${key}`,
-      )
+      check(!!title && CANONICAL_SET.has(title[1]), `core ${lang} keeps a dead section title ${key}`)
     }
     for (const id of CANONICAL_IDS) {
       for (const key of Object.keys(chunkValues(lang, 'sections/' + id))) {
@@ -475,10 +521,7 @@ check(manifest.steam?.choiceNodeIds === choiceNodeIds.size, 'manifest.steam.choi
           !/^section\..+\.title$/.test(key),
           `locale ${lang}/${id} duplicates the section title in the chunk: ${key}`,
         )
-        check(
-          !/^node\..+\.badge\.\d+\.label$/.test(key),
-          `locale ${lang}/${id} keeps a per-node badge label: ${key}`,
-        )
+        check(!/^node\..+\.badge\.\d+\.label$/.test(key), `locale ${lang}/${id} keeps a per-node badge label: ${key}`)
         check(
           !/^node\..+\.comment\.title$/.test(key) || commentTitleKeys.has(key),
           `locale ${lang}/${id} keeps an orphan comment title: ${key}`,
@@ -492,7 +535,7 @@ check(manifest.steam?.choiceNodeIds === choiceNodeIds.size, 'manifest.steam.choi
         typeof values[lang][`section.${section.sectionId}.title`] === 'string',
         `core ${lang} missing section.${section.sectionId}.title`,
       )
-  const nodeIndices = Object.fromEntries(LANGS.map(lang => [lang, buildNodeIndex(lang)]))
+  const nodeIndices = Object.fromEntries(LANGS.map((lang) => [lang, buildNodeIndex(lang)]))
   for (const { node } of nodeIndex.values()) {
     if (node.kind !== 'condition' || !node.conditionRef || node.conditionFormula) continue
     const source = nodeIndex.get(node.conditionRef.nodeId)?.node
@@ -519,17 +562,13 @@ check(manifest.steam?.choiceNodeIds === choiceNodeIds.size, 'manifest.steam.choi
     for (const node of section.nodes) {
       const comment = node.comment
       if (!comment) continue
-      const nodeTexts = LANGS.map(lang => nodeIndices[lang][node.id].text)
+      const nodeTexts = LANGS.map((lang) => nodeIndices[lang][node.id].text)
       if (comment.titleId) {
         const differs = LANGS.some(
           (lang, index) =>
-            typeof values[lang][comment.titleId!] === 'string' &&
-            values[lang][comment.titleId!] !== nodeTexts[index],
+            typeof values[lang][comment.titleId!] === 'string' && values[lang][comment.titleId!] !== nodeTexts[index],
         )
-        check(
-          differs,
-          `comment title ${comment.titleId} duplicates ${node.id} in every locale; omit titleId`,
-        )
+        check(differs, `comment title ${comment.titleId} duplicates ${node.id} in every locale; omit titleId`)
       } else {
         for (const lang of LANGS)
           check(
@@ -551,14 +590,9 @@ check(manifest.steam?.choiceNodeIds === choiceNodeIds.size, 'manifest.steam.choi
         `choiceRef target ${node.choiceRef?.sectionId}/${node.choiceRef?.nodeId} has no ${lang} text`,
       )
       const indexed = nodeIndices[lang][node.id]
-      const targetIndexed = node.choiceRef
-        ? nodeIndices[lang][node.choiceRef.nodeId]
-        : undefined
+      const targetIndexed = node.choiceRef ? nodeIndices[lang][node.choiceRef.nodeId] : undefined
       check(!!indexed, `node index ${lang} missing choiceRef node ${node.id}`)
-      check(
-        !!targetIndexed,
-        `node index ${lang} missing choiceRef target ${node.choiceRef?.nodeId}`,
-      )
+      check(!!targetIndexed, `node index ${lang} missing choiceRef target ${node.choiceRef?.nodeId}`)
       if (indexed && targetIndexed)
         check(
           indexed.text === targetIndexed.text,
@@ -608,24 +642,23 @@ check(manifest.steam?.choiceNodeIds === choiceNodeIds.size, 'manifest.steam.choi
       }
     }
     for (const lang of LANGS) {
-      checkCommentTemplates(comment, values[lang],
-        (ok, message) => check(ok, `locale ${lang} comment ${node.id} ${message}`))
+      checkCommentTemplates(comment, values[lang], (ok, message) =>
+        check(ok, `locale ${lang} comment ${node.id} ${message}`),
+      )
     }
   }
   // PR 5a hard gate: no legacy positional token / option keys survive.
   for (const lang of LANGS) {
     for (const id of CANONICAL_IDS) {
       for (const key of Object.keys(chunkValues(lang, 'sections/' + id)))
-        check(
-          !/\.comment\.(?:token|option)\./.test(key),
-          `legacy comment key survives in ${lang}/${id}: ${key}`,
-        )
+        check(!/\.comment\.(?:token|option)\./.test(key), `legacy comment key survives in ${lang}/${id}: ${key}`)
     }
   }
   for (const key of referenced) {
     for (const lang of LANGS) {
       check(localeKeys[lang].has(key), `locale ${lang} missing key ${key}`)
-      if (values[lang][key] !== undefined) check(typeof values[lang][key] === 'string', `locale ${lang} non-string ${key}`)
+      if (values[lang][key] !== undefined)
+        check(typeof values[lang][key] === 'string', `locale ${lang} non-string ${key}`)
     }
     if (key.endsWith('.text'))
       for (const lang of LANGS) check((values[lang][key] || '').length > 0, `locale ${lang} empty node text ${key}`)
@@ -700,8 +733,10 @@ check(manifest.steam?.choiceNodeIds === choiceNodeIds.size, 'manifest.steam.choi
     for (const key of manualKeys) check(manualValues[key] !== undefined, `manual locale ${lang} missing ${key}`)
     for (const entry of manualLegendComments) {
       const comment = entry.comment
-      if (comment) checkCommentTemplates(comment, manualValues,
-        (ok, message) => check(ok, `manual ${lang} comment ${entry.id} ${message}`))
+      if (comment)
+        checkCommentTemplates(comment, manualValues, (ok, message) =>
+          check(ok, `manual ${lang} comment ${entry.id} ${message}`),
+        )
     }
   }
 
@@ -746,17 +781,24 @@ check(manifest.steam?.choiceNodeIds === choiceNodeIds.size, 'manifest.steam.choi
     if (!metadata.returnMenuId) continue
     const menu = menuTable.menus[metadata.returnMenuId]
     const owner = nodeIndex.get(id)
-    const edges = owner && sections.get(owner.sectionId)?.edges.filter(e => e.from === id && e.source !== 'retry')
-    check(owner?.node.jumps.length === 1 && owner.node.jumps[0].kind === 'menuReturn' && edges?.length === 1,
-      `expected a return and a continuation for ${id}`)
-    if (menu?.visibility !== 'hidden' || menu.choices.length !== 2 ||
-      !owner?.node.scriptPoints?.some(point => point.scene === menu.scene)) {
+    const edges = owner && sections.get(owner.sectionId)?.edges.filter((e) => e.from === id && e.source !== 'retry')
+    check(
+      owner?.node.jumps.length === 1 && owner.node.jumps[0].kind === 'menuReturn' && edges?.length === 1,
+      `expected a return and a continuation for ${id}`,
+    )
+    if (
+      menu?.visibility !== 'hidden' ||
+      menu.choices.length !== 2 ||
+      !owner?.node.scriptPoints?.some((point) => point.scene === menu.scene)
+    ) {
       errors.push(`invalid return menu for ${id}`)
       continue
     }
     for (const [index, choice] of menu.choices.entries()) {
-      check(choice.index === index && choice.textId === `menu.${metadata.returnMenuId}.choice.${choice.serial}.text`,
-        `invalid return label for ${id} at ${index}`)
+      check(
+        choice.index === index && choice.textId === `menu.${metadata.returnMenuId}.choice.${choice.serial}.text`,
+        `invalid return label for ${id} at ${index}`,
+      )
       if (choice.textId) for (const lang of LANGS) menuTextKeys[lang].add(choice.textId)
     }
   }
@@ -792,14 +834,10 @@ check(manifest.steam?.choiceNodeIds === choiceNodeIds.size, 'manifest.steam.choi
       check(menuValues[lang][key] !== undefined, `menu locale ${lang} missing ${key}`)
     for (const [key, value] of Object.entries(menuValues[lang])) {
       if (/^menu\..*\.text$/.test(key))
-        check(
-          menuTextKeys[lang].has(key),
-          `menu locale ${lang} keeps a stale choice text ${key}`,
-        )
+        check(menuTextKeys[lang].has(key), `menu locale ${lang} keeps a stale choice text ${key}`)
       if (key.endsWith('.prompt'))
         check(menuKeys.has(key) && !!value.trim() && !/[\r\n�]/.test(value), `invalid menu prompt ${lang} ${key}`)
-      if (key.endsWith('.text') || key.endsWith('.outcome'))
-        check(value.length > 0, `menu locale ${lang} empty ${key}`)
+      if (key.endsWith('.text') || key.endsWith('.outcome')) check(value.length > 0, `menu locale ${lang} empty ${key}`)
     }
   }
 }
@@ -822,9 +860,7 @@ for (const lang of LANGS) {
 function messageTexts(value: unknown): unknown[] {
   if (typeof value === 'string') return [value]
   if (!Array.isArray(value)) return []
-  return value.flatMap((variant) =>
-    Object.values((variant as { match?: Record<string, unknown> } | null)?.match || {}),
-  )
+  return value.flatMap((variant) => Object.values((variant as { match?: Record<string, unknown> } | null)?.match || {}))
 }
 function messagePlaceholders(value: unknown): string[] {
   const found = new Set<string>()
@@ -858,10 +894,7 @@ if (messageCatalogs.size === LANGS.length) {
       referenceSignature = signature
       referenceLang = lang
     } else {
-      check(
-        signature === referenceSignature,
-        `UI message key mismatch between ${referenceLang} and ${lang}`,
-      )
+      check(signature === referenceSignature, `UI message key mismatch between ${referenceLang} and ${lang}`)
     }
     for (const key of keys) {
       const texts = messageTexts(catalog[key])
@@ -872,8 +905,7 @@ if (messageCatalogs.size === LANGS.length) {
       )
       const plural = messagePluralCategories(catalog[key])
       if (plural) {
-        const required = new Intl.PluralRules(MESSAGE_LOCALES[lang]).resolvedOptions()
-          .pluralCategories
+        const required = new Intl.PluralRules(MESSAGE_LOCALES[lang]).resolvedOptions().pluralCategories
         for (const category of required)
           check(
             plural.has(category) || plural.has('*'),
@@ -928,5 +960,5 @@ console.log(
 )
 console.log(
   `Checked ${coverage.conditions} deterministic conditions (${coverage.formulas} formulas), ${coverage.outcomes} outcomes, ` +
-  `${coverage.directMenus} historical menu checks, ${coverage.reachableAnswers} reachable answers including skips, ${branches} skip badges.`,
+    `${coverage.directMenus} historical menu checks, ${coverage.reachableAnswers} reachable answers including skips, ${branches} skip badges.`,
 )

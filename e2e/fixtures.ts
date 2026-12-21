@@ -38,12 +38,12 @@ export const test = base.extend<Fixtures>({
   runtimeErrors: [
     async ({ context, expectedConsoleError }, use) => {
       const errors: string[] = []
-      context.on('weberror', error => errors.push(error.error().message))
-      context.on('console', message => {
+      context.on('weberror', (error) => errors.push(error.error().message))
+      context.on('console', (message) => {
         if (message.type() === 'warning' && /hydrat/i.test(message.text())) errors.push(message.text())
         if (message.type() === 'error' && !expectedConsoleError?.test(message.text())) errors.push(message.text())
       })
-      context.on('request', request => {
+      context.on('request', (request) => {
         if (/fonts\.googleapis\.com|fonts\.gstatic\.com/i.test(request.url())) errors.push(request.url())
       })
       await use()

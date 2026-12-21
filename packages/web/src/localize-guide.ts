@@ -2,8 +2,20 @@ import { skipBadgeKind } from '@clannad/core/skip-causes'
 import type { LangKey } from '@clannad/core/language'
 import { formulaBranches, formatConditionFormula } from '@clannad/core/condition-formula'
 import { boundMenus, type BoundMenu, type MenuTable } from '@clannad/core/menu-table'
-import type { CommentSelectRef, CommentSelectSegment, GraphNode, NeutralComment, NeutralSection, Section } from '@clannad/core/types'
-import { resolveChoiceLabel, resolveChoiceRefText, resolveCommentTitle, resolveNodeLabel } from '@clannad/core/choice-ref'
+import type {
+  CommentSelectRef,
+  CommentSelectSegment,
+  GraphNode,
+  NeutralComment,
+  NeutralSection,
+  Section,
+} from '@clannad/core/types'
+import {
+  resolveChoiceLabel,
+  resolveChoiceRefText,
+  resolveCommentTitle,
+  resolveNodeLabel,
+} from '@clannad/core/choice-ref'
 import { parseSelectTemplate, ruleDate } from './comment-template.ts'
 
 export type SteamOutcome = {
@@ -49,12 +61,14 @@ export type SteamMenus = {
 }
 
 export function menusForNode(node: GraphNode, menus: SteamMenu[]): SteamMenu[] {
-  const own = menus.filter(menu => menu.parentId === node.id && menuHasVisibleDetails(menu))
+  const own = menus.filter((menu) => menu.parentId === node.id && menuHasVisibleDetails(menu))
   if (own.length || node.kind !== 'condition' || !node.conditionRef) return deduplicateVisibleMenus(own)
   const source = node.conditionRef.nodeId
-  return deduplicateVisibleMenus(menus.filter(menu =>
-    menu.parentId === source && menu.role === 'live-choice' && menuHasVisibleDetails(menu),
-  ).map(menu => ({ ...menu, role: 'historical-choice' })))
+  return deduplicateVisibleMenus(
+    menus
+      .filter((menu) => menu.parentId === source && menu.role === 'live-choice' && menuHasVisibleDetails(menu))
+      .map((menu) => ({ ...menu, role: 'historical-choice' })),
+  )
 }
 
 export function menuHasVisibleDetails(menu: SteamMenu): boolean {
@@ -65,16 +79,28 @@ export function deduplicateVisibleMenus(menus: SteamMenu[]): SteamMenu[] {
   if (menus.length < 2) return menus
   const seen = new Set<string>()
   const byIndex = (a: SteamChoice, b: SteamChoice) => a.index - b.index
-  return menus.filter(menu => {
+  return menus.filter((menu) => {
     const signature = JSON.stringify([
-      menu.parentId, menu.role, menu.role === 'live-choice' ? menu.prompt ?? '' : '', menu.note ?? '', menu.variantNote ?? '',
-      [...menu.choices].sort(byIndex).map(choice => [
-        choice.index, choice.text, choice.nodeId ?? '', Boolean(choice.extra),
-        choice.outcome?.kind ?? '', choice.outcome?.text ?? '',
-      ]),
-      (menu.variants ?? []).map(variant => [
-        Boolean(variant.active), variant.partner, variant.prompt ?? '',
-        [...variant.choices].sort(byIndex).map(choice => [choice.index, choice.text, choice.nodeId ?? '']),
+      menu.parentId,
+      menu.role,
+      menu.role === 'live-choice' ? (menu.prompt ?? '') : '',
+      menu.note ?? '',
+      menu.variantNote ?? '',
+      [...menu.choices]
+        .sort(byIndex)
+        .map((choice) => [
+          choice.index,
+          choice.text,
+          choice.nodeId ?? '',
+          Boolean(choice.extra),
+          choice.outcome?.kind ?? '',
+          choice.outcome?.text ?? '',
+        ]),
+      (menu.variants ?? []).map((variant) => [
+        Boolean(variant.active),
+        variant.partner,
+        variant.prompt ?? '',
+        [...variant.choices].sort(byIndex).map((choice) => [choice.index, choice.text, choice.nodeId ?? '']),
       ]),
     ])
     if (seen.has(signature)) return false
@@ -88,14 +114,19 @@ function text(values: Record<string, string>, id: string, fallback = ''): string
 }
 
 export function liveChoiceNodes(table: MenuTable) {
-  return new Set(boundMenus(table).filter(binding => binding.role === 'live-choice')
-    .flatMap(binding => binding.choiceNodes))
+  return new Set(
+    boundMenus(table)
+      .filter((binding) => binding.role === 'live-choice')
+      .flatMap((binding) => binding.choiceNodes),
+  )
 }
 
 export function optionStyle(section: NeutralSection, id: string, choices: ReadonlySet<string | null>) {
   if (choices.has(id)) return undefined
-  return section.clearAwards?.some(award => award.cardId === id) &&
-    !section.lightOutcomes?.some(cost => cost.cardId === id) ? 'orb' : 'event'
+  return section.clearAwards?.some((award) => award.cardId === id) &&
+    !section.lightOutcomes?.some((cost) => cost.cardId === id)
+    ? 'orb'
+    : 'event'
 }
 
 export type CommentContext = {
@@ -160,17 +191,24 @@ export function localizeSection(
   context: CommentContext & { liveMenuIds?: string[]; choices?: ReadonlySet<string | null> } = {},
 ): Section {
   const core = context.core ?? {}
-  const label = (node: NeutralSection['nodes'][number]) => node.choiceRef
-    ? (context.nodeIndex ? (resolveChoiceRefText(context.nodeIndex, node) ?? '') : '')
-    : text(values, node.textId)
-  const nodes = new Map(section.nodes.map(n => [n.id, n]))
+  const label = (node: NeutralSection['nodes'][number]) =>
+    node.choiceRef
+      ? context.nodeIndex
+        ? (resolveChoiceRefText(context.nodeIndex, node) ?? '')
+        : ''
+      : text(values, node.textId)
+  const nodes = new Map(section.nodes.map((n) => [n.id, n]))
   function parent(id: string) {
-    const incoming = section.edges.filter(edge => edge.to === id)
+    const incoming = section.edges.filter((edge) => edge.to === id)
     return incoming.length === 1 ? nodes.get(incoming[0].from) : undefined
   }
   function pathLink(node: NeutralSection['nodes'][number]): CommentSelectSegment {
-    return { kind: 'ref', ref: { kind: 'node', sectionId: section.sectionId, nodeId: node.id },
-      color: 'blue', text: label(node) }
+    return {
+      kind: 'ref',
+      ref: { kind: 'node', sectionId: section.sectionId, nodeId: node.id },
+      color: 'blue',
+      text: label(node),
+    }
   }
   return {
     liveMenuIds: context.liveMenuIds,
@@ -182,12 +220,13 @@ export function localizeSection(
     nodes: section.nodes.map((node) => {
       const nodeText = label(node)
       let formulaRules: GraphNode['formulaRules']
-      const formula = node.stageRule?.kind === 'reuse'
-        ? nodes.get(node.stageRule.condition)!.conditionFormula : node.conditionFormula
+      const formula =
+        node.stageRule?.kind === 'reuse' ? nodes.get(node.stageRule.condition)!.conditionFormula : node.conditionFormula
       if (formula && context.lang && context.nodeIndex) {
         const { yes, no } = formulaBranches(section, node.id)
         formulaRules = formatConditionFormula(formula, context.lang, context.nodeIndex, core, {
-          trueBranch: label(yes), falseBranch: label(no),
+          trueBranch: label(yes),
+          falseBranch: label(no),
           contextFor(id) {
             const previous = parent(id)
             if (!previous) return []
@@ -207,17 +246,19 @@ export function localizeSection(
         ...node,
         formulaRules,
         sourceKind: context.nodeIndex?.get((node.choiceRef ?? node.conditionRef)?.nodeId ?? '')?.sourceKind,
-        optionStyle: node.kind === 'option' && context.choices
-          ? optionStyle(section, node.id, context.choices) : undefined,
+        optionStyle:
+          node.kind === 'option' && context.choices ? optionStyle(section, node.id, context.choices) : undefined,
         text: nodeText,
         asideNotes: node.asideNoteIds.map((id) => text(values, id)).filter(Boolean),
         skipBadge: skipBadgeKind(node),
-        routeBadges: node.routeBadges.filter(badge => badge.effect !== 'untrigger').map((badge) => ({
-          side: badge.side,
-          effect: badge.effect,
-          key: badge.key,
-          label: text(core, 'badge.' + badge.key + '.label'),
-        })),
+        routeBadges: node.routeBadges
+          .filter((badge) => badge.effect !== 'untrigger')
+          .map((badge) => ({
+            side: badge.side,
+            effect: badge.effect,
+            key: badge.key,
+            label: text(core, 'badge.' + badge.key + '.label'),
+          })),
         comment: localizeComment(node.comment, values, context, nodeText),
       }
     }),
@@ -235,7 +276,7 @@ export function routeTextResolver(core: Readonly<Record<string, string>>): (rout
   return (routeId) => {
     const key = 'route.' + routeId
     const title = core[key + '.title']
-    return title ? pattern.replace('{route}', title) : core[key + '.name'] ?? core[key + '.label'] ?? routeId
+    return title ? pattern.replace('{route}', title) : (core[key + '.name'] ?? core[key + '.label'] ?? routeId)
   }
 }
 
@@ -298,12 +339,14 @@ export function localizeMenus(
         {
           ...node,
           returnLabels: node.returnMenuId
-            ? table.menus[node.returnMenuId].choices.map(choice => `${choice.index + 1} ${text(values, choice.textId!)}`)
+            ? table.menus[node.returnMenuId].choices.map(
+                (choice) => `${choice.index + 1} ${text(values, choice.textId!)}`,
+              )
             : undefined,
           scriptNote: node.scriptNoteId ? text(values, node.scriptNoteId) : null,
         },
       ]),
     ),
-    menus: boundMenus(table).map(menu => localizeMenu(menu, values, nodeIndex, exits)),
+    menus: boundMenus(table).map((menu) => localizeMenu(menu, values, nodeIndex, exits)),
   }
 }

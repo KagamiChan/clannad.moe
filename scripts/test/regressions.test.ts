@@ -10,7 +10,15 @@ import { validateUi, matchesMenuTitle, checkCommentTemplates } from '../web/vali
 import { registerCatalog } from '../../packages/web/src/catalog.ts'
 import { loadGuide, readGuideJson } from '../planner/guide-loader.ts'
 import { steamCatalogSchema } from '../planner/validate-fields.ts'
-import { STEAM_ACHIEVEMENTS, achievementKey, achievementTargetKey, isAchievementUnlocked, orbKeys, presentAchievement, unlockedAchievementCount } from '../../packages/web/src/steam-achievements.ts'
+import {
+  STEAM_ACHIEVEMENTS,
+  achievementKey,
+  achievementTargetKey,
+  isAchievementUnlocked,
+  orbKeys,
+  presentAchievement,
+  unlockedAchievementCount,
+} from '../../packages/web/src/steam-achievements.ts'
 import { generateGraph, generatePlanner } from '../planner/generate-planner.ts'
 import { checkSkipCauses } from '../web/validate-skip-causes.ts'
 import { detailStoryExamples, cardStoryExamples } from '../../packages/web/src/stories/node-examples.ts'
@@ -22,30 +30,43 @@ import { buildOptionAttribution, hasRemainingCommentBody } from '@clannad/core/o
 import { presentationServer, renderSurface } from '../../packages/web/presentation-test.ts'
 import { displayKinds, presentChapter, nodeFacts, sourceKind } from '../../packages/web/src/presentation.ts'
 import { markdownLink, renderChapterMarkdown } from '../../packages/web/src/chapter-markdown.ts'
-import { getEndingMeta, maskedBadgeLabel, isSpoilerMaskedTitle, maskNodeTitle } from '../../packages/web/src/ending-meta.ts'
+import {
+  getEndingMeta,
+  maskedBadgeLabel,
+  isSpoilerMaskedTitle,
+  maskNodeTitle,
+} from '../../packages/web/src/ending-meta.ts'
 import { languageFromPrefix } from '@clannad/core/language'
 import type { ChapterContent } from '../../packages/web/src/chapter-types.ts'
 import { cardSlots } from '../../packages/web/src/card-slots.ts'
 import { computeLayout, prepareLayout, measureCardHeight, MIN_CARD_W } from '../../packages/web/src/layout.ts'
-import { routeTextResolver, localizeComment, deduplicateVisibleMenus, liveChoiceNodes, localizeMenus, localizeSection, menuHasVisibleDetails, menusForNode, type SteamMenu } from '../../packages/web/src/localize-guide.ts'
+import {
+  routeTextResolver,
+  localizeComment,
+  deduplicateVisibleMenus,
+  liveChoiceNodes,
+  localizeMenus,
+  localizeSection,
+  menuHasVisibleDetails,
+  menusForNode,
+  type SteamMenu,
+} from '../../packages/web/src/localize-guide.ts'
 import { countSchoolClears, visitedCount } from '@clannad/core/progress'
 import { boundMenus, choiceParents, isDrawnEdge, uncardedExit, type MenuTable } from '@clannad/core/menu-table'
 import type { ConditionFormula, NeutralComment, NeutralNode, NeutralSection, Section } from '@clannad/core/types'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import test from 'node:test'
-import {
-  resolveChoiceLabel,
-  resolveCommentTitle,
-  resolveNodeLabel,
-} from '@clannad/core/choice-ref'
+import { resolveChoiceLabel, resolveCommentTitle, resolveNodeLabel } from '@clannad/core/choice-ref'
 import { parseSelectTemplate, qualifyCommentLinks, selectSegmentText } from '../../packages/web/src/comment-template.ts'
 import { createSearcher, resultContext, visibleResults } from '../../packages/web/src/search-match.ts'
 import { searchLocales, type SearchDoc, type SearchIndex } from '../../packages/web/src/search-types.ts'
 import { generateSearchIndexes, serializeSearchIndex } from '../web/generate-search.ts'
 import {
-  validCommentTarget, checkConditionFormula,
-  schemas, checkNodeSchema,
+  validCommentTarget,
+  checkConditionFormula,
+  schemas,
+  checkNodeSchema,
   checkMenuBranch,
   checkRouteRequiredFields,
   checkSectionRouteBadges,
@@ -72,13 +93,22 @@ test('shared physical menu outcomes do not replace occurrence-specific navigatio
     nodes: {},
   }
   const [first, second] = boundMenus(shared)
-  assert.deepEqual(first.choices.map((choice) => choice.nodeId), ['a', 'b'])
-  assert.deepEqual(second.choices.map((choice) => choice.nodeId), ['c', 'd'])
+  assert.deepEqual(
+    first.choices.map((choice) => choice.nodeId),
+    ['a', 'b'],
+  )
+  assert.deepEqual(
+    second.choices.map((choice) => choice.nodeId),
+    ['c', 'd'],
+  )
   assert.deepEqual(first.choices[0].outcome, { kind: 'retry', textId: 'retry' })
   assert.deepEqual(second.choices[0].outcome, first.choices[0].outcome)
   shared.menus['1004:275'].promptId = 'physical'
   shared.bindings[1].promptId = 'other'
-  assert.deepEqual(boundMenus(shared).map(menu => menu.promptId), ['physical', 'other'])
+  assert.deepEqual(
+    boundMenus(shared).map((menu) => menu.promptId),
+    ['physical', 'other'],
+  )
   shared.bindings[1].choiceNodes[0] = null
   const [unchanged, changed] = boundMenus(shared)
   assert.equal(unchanged.choices[0].nodeId, 'a')
@@ -91,9 +121,21 @@ test('school clears count each qualifying flag once and exclude unrelated progre
 })
 
 test('visited count deduplicates guide cards and ignores stale and non-card progress', () => {
-  const progress = ['p1_box_0_0', '光玉 1', 'Master', 'unknown_0010', 'apr14_10',
-    'apr14_0010', 'apr14_0010', 'after_story_0010', 'apr14_0015']
-  const index = new Map([['apr14_0010', true], ['after_story_0010', true]])
+  const progress = [
+    'p1_box_0_0',
+    '光玉 1',
+    'Master',
+    'unknown_0010',
+    'apr14_10',
+    'apr14_0010',
+    'apr14_0010',
+    'after_story_0010',
+    'apr14_0015',
+  ]
+  const index = new Map([
+    ['apr14_0010', true],
+    ['after_story_0010', true],
+  ])
   assert.equal(visitedCount(progress, index), 2)
   assert.equal(visitedCount(progress, new Map()), 3)
 })
@@ -117,12 +159,18 @@ function validRoutes(): RouteFields[] {
 }
 
 test('required route fields accept complete synthetic data', () => {
-  assert.deepEqual(collect(check => checkRouteRequiredFields(validRoutes(), check)), [])
+  assert.deepEqual(
+    collect((check) => checkRouteRequiredFields(validRoutes(), check)),
+    [],
+  )
 })
 
 for (const [field, key] of [
-  ['contents', 'labelId'], ['contents', 'jumps'], ['legendText', 'textId'],
-  ['legendComments', 'comment'], ['legendComments', 'textId'],
+  ['contents', 'labelId'],
+  ['contents', 'jumps'],
+  ['legendText', 'textId'],
+  ['legendComments', 'comment'],
+  ['legendComments', 'textId'],
 ] as const) {
   test(`checked manual rejects missing ${field}.${key}`, () => {
     const manual = structuredClone(guide.manual)
@@ -142,8 +190,7 @@ const routeCases: Array<[string, (routes: RouteFields[]) => void]> = [
   [
     'section titleId still present',
     (routes) => {
-      ;(routes[0]!.sections as Array<Record<string, unknown>>)[0]!.titleId =
-        'section.public/apr-14.title'
+      ;(routes[0]!.sections as Array<Record<string, unknown>>)[0]!.titleId = 'section.public/apr-14.title'
     },
   ],
 ]
@@ -152,7 +199,10 @@ for (const [name, mutate] of routeCases)
   test(`required route fields reject ${name}`, () => {
     const routes = validRoutes()
     mutate(routes)
-    assert.notDeepEqual(collect((check) => checkRouteRequiredFields(routes, check)), [])
+    assert.notDeepEqual(
+      collect((check) => checkRouteRequiredFields(routes, check)),
+      [],
+    )
   })
 
 test('comment templates resolve node and route references', () => {
@@ -164,10 +214,8 @@ test('comment templates resolve node and route references', () => {
     { kind: 'node' as const, sectionId: 'public/apr-24', nodeId: 'apr24_0800', color: 'red' as const },
     { kind: 'route' as const, routeId: 'nagisa', effect: 'enter' as const, color: 'blue' as const },
   ]
-  const segments = parseSelectTemplate(
-    'Choose {0}; or {1}.',
-    refs,
-    (ref) => (ref.kind === 'node' ? resolveNodeLabel(index, ref)! : '渚线进入'),
+  const segments = parseSelectTemplate('Choose {0}; or {1}.', refs, (ref) =>
+    ref.kind === 'node' ? resolveNodeLabel(index, ref)! : '渚线进入',
   )
   assert.deepEqual(segments, [
     { kind: 'text', text: 'Choose ' },
@@ -190,7 +238,7 @@ test('comment templates resolve node and route references', () => {
 })
 
 const guideInputs = new Set<string>()
-const guide = loadGuide(file => {
+const guide = loadGuide((file) => {
   guideInputs.add('data/' + file)
   return readGuideJson(file)
 })
@@ -201,8 +249,10 @@ const { menuTable, buildNodeIndex } = guide
 const numberedEndingPattern = /(?:bad ending|game over|バッドエンド)\s+\d+$/i
 
 function sourceFiles(root: string) {
-  return fs.readdirSync(root, { recursive: true, encoding: 'utf8' })
-    .filter(file => /\.tsx?$/.test(file)).map(file => root + '/' + localeKey(file))
+  return fs
+    .readdirSync(root, { recursive: true, encoding: 'utf8' })
+    .filter((file) => /\.tsx?$/.test(file))
+    .map((file) => root + '/' + localeKey(file))
 }
 
 function imports(file: string, source = fs.readFileSync(file, 'utf8')) {
@@ -218,17 +268,18 @@ function imports(file: string, source = fs.readFileSync(file, 'utf8')) {
       assert.ok(!guide.nodeIndex.has(id), 'Hardcoded guide node in ' + file + ': ' + id)
   }
   new Visitor({
-    ImportDeclaration: node => add(node.source),
-    ExportNamedDeclaration: node => add(node.source),
-    ExportAllDeclaration: node => add(node.source),
-    TSImportType: node => add(node.source),
-    TSExternalModuleReference: node => add(node.expression),
-    ImportExpression: node => add(node.source),
+    ImportDeclaration: (node) => add(node.source),
+    ExportNamedDeclaration: (node) => add(node.source),
+    ExportAllDeclaration: (node) => add(node.source),
+    TSImportType: (node) => add(node.source),
+    TSExternalModuleReference: (node) => add(node.expression),
+    ImportExpression: (node) => add(node.source),
     CallExpression(node) {
-      if (['require', 'import.meta.glob'].includes(source.slice(node.callee.start, node.callee.end))) add(node.arguments[0])
+      if (['require', 'import.meta.glob'].includes(source.slice(node.callee.start, node.callee.end)))
+        add(node.arguments[0])
     },
-    Identifier: node => checkId(node.name),
-    JSXIdentifier: node => checkId(node.name),
+    Identifier: (node) => checkId(node.name),
+    JSXIdentifier: (node) => checkId(node.name),
     Literal(node) {
       if (typeof node.value === 'string') checkId(node.value)
     },
@@ -242,40 +293,61 @@ function imports(file: string, source = fs.readFileSync(file, 'utf8')) {
 test('client history exports only historyMasks', () => {
   const file = 'packages/core/src/history-sets.ts'
   const { staticExports } = parseSync(file, fs.readFileSync(file, 'utf8')).module
-  assert.deepEqual(staticExports.flatMap(item => item.entries.map(entry => entry.exportName.name)), ['historyMasks'])
+  assert.deepEqual(
+    staticExports.flatMap((item) => item.entries.map((entry) => entry.exportName.name)),
+    ['historyMasks'],
+  )
 })
 
 test('web, core and scripts only import guide data at input boundaries', () => {
   const boundaries = new Set([
-    'packages/core/src/manifest-data.ts', 'packages/core/src/save.ts', 'scripts/planner/guide-loader.ts',
-    'packages/web/src/ending-meta.ts', 'packages/web/src/steam-achievements.ts',
-    'packages/web/src/data.ts', 'packages/web/src/i18n.ts',
+    'packages/core/src/manifest-data.ts',
+    'packages/core/src/save.ts',
+    'scripts/planner/guide-loader.ts',
+    'packages/web/src/ending-meta.ts',
+    'packages/web/src/steam-achievements.ts',
+    'packages/web/src/data.ts',
+    'packages/web/src/i18n.ts',
   ])
-  const wrappers = new Set([...boundaries, 'packages/web/src/manifest.ts'].filter(file => file.startsWith('packages/')))
+  const wrappers = new Set(
+    [...boundaries, 'packages/web/src/manifest.ts'].filter((file) => file.startsWith('packages/')),
+  )
   function check(file: string, source?: string) {
     for (const path of imports(file, source)) {
       if (!path.startsWith('.') && !path.startsWith('@clannad/core/')) continue
-      const target = path.startsWith('.') ? posix.join(posix.dirname(file), path.split(/[?#]/)[0]) :
-        path.replace('@clannad/core/', 'packages/core/src/')
+      const target = path.startsWith('.')
+        ? posix.join(posix.dirname(file), path.split(/[?#]/)[0])
+        : path.replace('@clannad/core/', 'packages/core/src/')
       if (target.startsWith('data/')) assert.ok(boundaries.has(file), 'Raw guide import in ' + file)
       if (file.startsWith('scripts/')) {
         assert.ok(!wrappers.has(target.replace(/\.[jt]s$/, '') + '.ts'), 'Browser boundary in ' + file)
       }
     }
   }
-  for (const file of [...sourceFiles('packages/web/src'), ...sourceFiles('packages/core/src'), ...sourceFiles('scripts')]) {
+  for (const file of [
+    ...sourceFiles('packages/web/src'),
+    ...sourceFiles('packages/core/src'),
+    ...sourceFiles('scripts'),
+  ]) {
     if (!file.endsWith('.test.ts')) check(file)
   }
   assert.throws(() => check('scripts/web/build.ts', "import('../../data/menus.json')"), /Raw guide import/)
-  assert.throws(() => check('scripts/web/build.ts', "export * from '../../packages/web/src/manifest'"), /Browser boundary/)
-  assert.throws(() => check('packages/core/src/option-events.ts', "import manifest from '../../../data/manifest.json'"), /Raw guide import/)
+  assert.throws(
+    () => check('scripts/web/build.ts', "export * from '../../packages/web/src/manifest'"),
+    /Browser boundary/,
+  )
+  assert.throws(
+    () => check('packages/core/src/option-events.ts', "import manifest from '../../../data/manifest.json'"),
+    /Raw guide import/,
+  )
   for (const source of [
     "type T = import('../../data/menus.json').T",
     "import data = require('../../data/menus.json')",
     "require('../../data/menus.json')",
     "import.meta.glob('../../data/*.json')",
     'import(`../../data/${name}.json`)',
-  ]) assert.throws(() => check('scripts/web/build.ts', source), /Raw guide import/)
+  ])
+    assert.throws(() => check('scripts/web/build.ts', source), /Raw guide import/)
   assert.throws(() => check('packages/core/src/example.ts', 'const apr15_0020 = 1'), /Hardcoded guide node/)
   assert.throws(() => check('packages/core/src/example.ts', "const id = 'apr15_0020'"), /Hardcoded guide node/)
 })
@@ -285,8 +357,10 @@ test('Lean scripts and core stay independent of web and covered by Lean verifica
     const local: string[] = []
     for (const path of imports(file)) {
       if (file.startsWith('packages/core/')) {
-        assert.ok(path === 'zod' || path.startsWith('.') || path.startsWith('@clannad/core/'),
-          'External core dependency: ' + path)
+        assert.ok(
+          path === 'zod' || path.startsWith('.') || path.startsWith('@clannad/core/'),
+          'External core dependency: ' + path,
+        )
       }
       if (path.startsWith('node:')) continue
       if (!path.startsWith('.') && !path.startsWith('@clannad/core/')) {
@@ -294,10 +368,12 @@ test('Lean scripts and core stay independent of web and covered by Lean verifica
         assert.match(localeKey(installed), /\/node_modules\//)
         continue
       }
-      const base = path.startsWith('.') ? posix.join(posix.dirname(file), path) :
-        path.replace('@clannad/core/', 'packages/core/src/')
+      const base = path.startsWith('.')
+        ? posix.join(posix.dirname(file), path)
+        : path.replace('@clannad/core/', 'packages/core/src/')
       const target = ['', '.ts', '.tsx', '.json', '/index.ts', '/index.tsx']
-        .map(suffix => base + suffix).find(name => fs.statSync(name, { throwIfNoEntry: false })?.isFile())
+        .map((suffix) => base + suffix)
+        .find((name) => fs.statSync(name, { throwIfNoEntry: false })?.isFile())
       assert.ok(target, 'Unresolved import in ' + file + ': ' + path)
       if (file.startsWith('packages/core/')) {
         assert.match(target, /^(packages\/core\/src\/|data\/.*\.json$)/)
@@ -306,7 +382,7 @@ test('Lean scripts and core stay independent of web and covered by Lean verifica
     }
     return local
   }
-  const core = new Map(sourceFiles('packages/core/src').map(file => [file, dependencies(file)]))
+  const core = new Map(sourceFiles('packages/core/src').map((file) => [file, dependencies(file)]))
   const workflow = fs.readFileSync('.github/workflows/verify-lean.yml', 'utf8')
   assert.match(workflow, /pull_request:\s+paths: \*verification-inputs/)
   const block = workflow.match(/paths: &verification-inputs\n((?: +-[^\n]+\n)+)/)
@@ -332,8 +408,11 @@ test('Lean scripts and core stay independent of web and covered by Lean verifica
     if (fs.statSync(file).isFile()) assert.ok(closure.has(file), 'Unused planner file: ' + file)
   }
 
-  const paths = block[1].trimEnd().split('\n').map(line => line.trim().slice(2))
-  const covered = (file: string, patterns: string[]) => patterns.some(pattern => matchesGlob(file, pattern))
+  const paths = block[1]
+    .trimEnd()
+    .split('\n')
+    .map((line) => line.trim().slice(2))
+  const covered = (file: string, patterns: string[]) => patterns.some((pattern) => matchesGlob(file, pattern))
   function checkCoverage(patterns: string[]) {
     for (const file of [...closure, ...dataInputs]) assert.ok(covered(file, patterns), 'Missing Lean input: ' + file)
     for (const path of patterns) {
@@ -342,25 +421,40 @@ test('Lean scripts and core stay independent of web and covered by Lean verifica
     }
   }
   checkCoverage(paths)
-  assert.throws(() => checkCoverage(paths.filter(path => path !== 'scripts/planner/**')),
-    /Missing Lean input: scripts\/planner\//)
+  assert.throws(
+    () => checkCoverage(paths.filter((path) => path !== 'scripts/planner/**')),
+    /Missing Lean input: scripts\/planner\//,
+  )
   for (const file of [
-    'packages/web/src/layout.ts', 'packages/web/src/SiteShell.tsx', 'packages/web/src/worker.ts',
-    'packages/web/src/agent-http.ts', 'packages/web/vite.config.ts', 'scripts/test/regressions.test.ts',
-    'scripts/web/generate-guide.ts', 'scripts/web/check-geometry.ts', '.oxlintrc.json', '.oxfmtrc.json', 'package.json', 'pnpm-lock.yaml', 'pnpm-workspace.yaml',
-    'data/provenance/example.json', 'data/steam/README.md',
-  ]) assert.ok(!covered(file, paths), 'Unrelated Lean input: ' + file)
+    'packages/web/src/layout.ts',
+    'packages/web/src/SiteShell.tsx',
+    'packages/web/src/worker.ts',
+    'packages/web/src/agent-http.ts',
+    'packages/web/vite.config.ts',
+    'scripts/test/regressions.test.ts',
+    'scripts/web/generate-guide.ts',
+    'scripts/web/check-geometry.ts',
+    '.oxlintrc.json',
+    '.oxfmtrc.json',
+    'package.json',
+    'pnpm-lock.yaml',
+    'pnpm-workspace.yaml',
+    'data/provenance/example.json',
+    'data/steam/README.md',
+  ])
+    assert.ok(!covered(file, paths), 'Unrelated Lean input: ' + file)
 })
 
 test('permuting event marks and their bit vectors preserves attribution and all search documents', () => {
-  const reversed = loadGuide(file => {
+  const reversed = loadGuide((file) => {
     const raw = readGuideJson(file)
     if (file === 'manifest.json') (raw as typeof guide.manifest).assets!.eventMarks!.reverse()
-    if (file.startsWith('sections/')) for (const { comment } of (raw as NeutralSection).nodes) {
-      if (!comment) continue
-      comment.events.reverse()
-      for (const group of comment.optionGroups) group.events.reverse()
-    }
+    if (file.startsWith('sections/'))
+      for (const { comment } of (raw as NeutralSection).nodes) {
+        if (!comment) continue
+        comment.events.reverse()
+        for (const group of comment.optionGroups) group.events.reverse()
+      }
     return raw
   })
   const marks = (source: typeof guide) => {
@@ -373,7 +467,7 @@ test('permuting event marks and their bit vectors preserves attribution and all 
   assert.deepEqual(generateSearchIndexes(reversed), generateSearchIndexes(guide))
 })
 
-test('watchers replay startup edits and track later UI message changes', async t => {
+test('watchers replay startup edits and track later UI message changes', async (t) => {
   const root = fs.mkdtempSync(join(tmpdir(), 'guide-watch-'))
   t.after(() => fs.rmSync(root, { recursive: true }))
   for (const dir of ['data', 'packages/web/messages']) fs.cpSync(dir, join(root, dir), { recursive: true })
@@ -401,10 +495,12 @@ test('watchers replay startup edits and track later UI message changes', async t
   assert.notEqual(label(), 'Startup edit')
   await t.waitFor(() => assert.equal(label(), 'Startup edit'), { timeout: 30000 })
   fs.writeFileSync(messages, JSON.stringify({ ...read(messages), ui_steam: 'Later edit' }))
-  await t.waitFor(() => assert.equal(read(join(output, 'guide-search-en.json')).achievementLabel, 'Later edit'), { timeout: 30000 })
+  await t.waitFor(() => assert.equal(read(join(output, 'guide-search-en.json')).achievementLabel, 'Later edit'), {
+    timeout: 30000,
+  })
 })
 
-test('guide generation updates cross-section labels, preserves unchanged files and prunes stale files', t => {
+test('guide generation updates cross-section labels, preserves unchanged files and prunes stale files', (t) => {
   const root = fs.mkdtempSync(join(tmpdir(), 'guide-generated-'))
   t.after(() => fs.rmSync(root, { recursive: true }))
   const compile = createPlannerCache()
@@ -418,10 +514,10 @@ test('guide generation updates cross-section labels, preserves unchanged files a
   fs.utimesSync(changed, 1, 1)
   const before = fs.statSync(unchanged)
   const previous = fs.statSync(changed)
-  const edited = loadGuide(file => {
+  const edited = loadGuide((file) => {
     const data = readGuideJson(file)
     if (file === 'locales/en/sections/public/apr-23.json') {
-      (data as { values: Record<string, string> }).values['node.apr23_1100.text'] = 'Edited label'
+      ;(data as { values: Record<string, string> }).values['node.apr23_1100.text'] = 'Edited label'
     }
     return data
   })
@@ -430,10 +526,14 @@ test('guide generation updates cross-section labels, preserves unchanged files a
   const clean = fs.mkdtempSync(join(tmpdir(), 'guide-clean-'))
   t.after(() => fs.rmSync(clean, { recursive: true }))
   generateGuide(edited, clean)
-  const files = (dir: string) => fs.readdirSync(dir, { recursive: true, encoding: 'utf8' })
-    .filter(name => fs.statSync(join(dir, name)).isFile()).sort()
+  const files = (dir: string) =>
+    fs
+      .readdirSync(dir, { recursive: true, encoding: 'utf8' })
+      .filter((name) => fs.statSync(join(dir, name)).isFile())
+      .sort()
   assert.deepEqual(files(root), files(clean))
-  for (const name of files(clean)) assert.deepEqual(fs.readFileSync(join(root, name)), fs.readFileSync(join(clean, name)), name)
+  for (const name of files(clean))
+    assert.deepEqual(fs.readFileSync(join(root, name)), fs.readFileSync(join(clean, name)), name)
   assert.equal(fs.statSync(unchanged).mtimeMs, before.mtimeMs)
   assert.equal(fs.statSync(unchanged).ino, before.ino)
   assert.notEqual(fs.statSync(changed).mtimeMs, previous.mtimeMs)
@@ -446,12 +546,22 @@ test('every structural planner input invalidates the cached planner and skip pat
   const source = loadGuide()
   let previous = compile(source)
   for (const [name, change] of [
-    ['sections', () => { source.sections.get('public/apr-15')!.subtitle += '!' }],
+    [
+      'sections',
+      () => {
+        source.sections.get('public/apr-15')!.subtitle += '!'
+      },
+    ],
     ['menus', () => source.menuTable.bindings.reverse()],
     ['save-bindings', () => source.saves.targets.reverse()],
     ['steam-achievements', () => source.achievements.reverse()],
     ['planner-preferences', () => source.preferences.explore.reverse()],
-    ['skipCauses', () => { source.skipCauses.causes = Object.fromEntries(Object.entries(source.skipCauses.causes).reverse()) }],
+    [
+      'skipCauses',
+      () => {
+        source.skipCauses.causes = Object.fromEntries(Object.entries(source.skipCauses.causes).reverse())
+      },
+    ],
     ['manifest', () => source.manifest.assets!.eventMarks!.reverse()],
   ] as const) {
     change()
@@ -476,11 +586,15 @@ function readLocale(lang: string, file: string) {
   return { values: guide.chunkValues(lang, file.slice(0, -5)) }
 }
 
-const liveChoices = new Set(boundMenus(menuTable).filter(menu => menu.role === 'live-choice').map(menu => menu.parentId))
+const liveChoices = new Set(
+  boundMenus(menuTable)
+    .filter((menu) => menu.role === 'live-choice')
+    .map((menu) => menu.parentId),
+)
 
 let plannerData: ReturnType<typeof generatePlanner> | undefined
 function getPlannerData() {
-  return plannerData ??= generatePlanner(guide)
+  return (plannerData ??= generatePlanner(guide))
 }
 
 const sections = [...guide.sections.values()]
@@ -492,11 +606,11 @@ const searchers = {
 }
 
 function searchableCopy(doc: SearchDoc): string {
-  return [doc.text, ...(doc.fields ?? []).map(field => field.text)].join('\n')
+  return [doc.text, ...(doc.fields ?? []).map((field) => field.text)].join('\n')
 }
 
 function rejectGuide(file: string, replacement: unknown, reason: RegExp) {
-  assert.throws(() => loadGuide(path => path === file ? replacement : readGuideJson(path)), reason)
+  assert.throws(() => loadGuide((path) => (path === file ? replacement : readGuideJson(path))), reason)
 }
 
 test('planner preferences require distinct live choices, targets and all School Life clears', () => {
@@ -512,11 +626,9 @@ test('planner preferences require distinct live choices, targets and all School 
   reject({ preferred: ['apr26_0240', 'gunfight_0320'] }, /Conflicting preferences/)
   reject({ preferred: ['apr25_0220', 'kappei_0130'] }, /Conflicting preferences/)
   reject({ preferred: ['apr26_0240', 'gunfight_0310'] }, /Conflicting preferences/)
-  for (const id of ['missing', 'apr14_0040', 'apr20_0780'])
-    reject({ explore: [id] }, /Invalid explore target/)
+  for (const id of ['missing', 'apr14_0040', 'apr20_0780']) reject({ explore: [id] }, /Invalid explore target/)
   reject({ explore: [...explore, explore[0]] }, /Duplicate explore/)
-  for (const flag of [999, 7, 20, 32, 43])
-    reject({ schoolOrder: [...schoolOrder, flag] }, /Invalid school flag/)
+  for (const flag of [999, 7, 20, 32, 43]) reject({ schoolOrder: [...schoolOrder, flag] }, /Invalid school flag/)
   reject({ schoolOrder: [...schoolOrder, schoolOrder[0]] }, /Duplicate schoolOrder/)
   reject({ schoolOrder: schoolOrder.slice(1) }, /Missing school flags/)
 })
@@ -527,13 +639,16 @@ test('event requirements and the masked RealLive ending require save bindings', 
   Object.assign(section.edges[0], { progressRequirement: { kind: 'event', key: 'unbound' } })
   rejectGuide('sections/fuuko.json', section, /progressRequirement/)
   rejectGuide('save-bindings.json', { ...guide.saves, events: events.slice(1) }, /Unbound event requirement/)
-  rejectGuide('save-bindings.json', { ...guide.saves, targets: targets.filter(t => t.id !== guide.saveEnding) },
-    /Expected one masked RealLive ending/)
+  rejectGuide(
+    'save-bindings.json',
+    { ...guide.saves, targets: targets.filter((t) => t.id !== guide.saveEnding) },
+    /Expected one masked RealLive ending/,
+  )
 })
 
 test('a binding prompt cannot replace the required visible physical menu prompt', () => {
   const table = structuredClone(menuTable)
-  const binding = table.bindings.find(b => b.promptId)!
+  const binding = table.bindings.find((b) => b.promptId)!
   delete table.menus[binding.scriptMenuId].promptId
   rejectGuide('menus.json', table, /missing promptId on visible menu/)
 })
@@ -541,7 +656,7 @@ test('a binding prompt cannot replace the required visible physical menu prompt'
 test('physical and scoped prompts require their own script coordinates', () => {
   for (const override of [false, true]) {
     const table = structuredClone(menuTable)
-    const binding = table.bindings.find(b => b.promptId)!
+    const binding = table.bindings.find((b) => b.promptId)!
     const target = override ? binding : table.menus[binding.scriptMenuId]
     delete target.promptSource
     rejectGuide('menus.json', table, /expected paired promptId and promptSource/)
@@ -549,8 +664,9 @@ test('physical and scoped prompts require their own script coordinates', () => {
 })
 
 test('node indexes follow the manifest and retain displayed owners across localized references', () => {
-  const ids = guide.manifest.routes.flatMap(route => route.sections.flatMap(({ sectionId }) =>
-    guide.sections.get(sectionId)!.nodes.map(n => n.id)))
+  const ids = guide.manifest.routes.flatMap((route) =>
+    route.sections.flatMap(({ sectionId }) => guide.sections.get(sectionId)!.nodes.map((n) => n.id)),
+  )
   for (const lang of searchLocales) {
     const index = buildNodeIndex(lang)
     assert.deepEqual(Object.keys(index), ids)
@@ -565,8 +681,8 @@ test('node indexes follow the manifest and retain displayed owners across locali
 })
 
 test('checked loader rejects a dangling choiceRef', () => {
-  const section = structuredClone(sections.find(s => s.nodes.some(n => n.choiceRef))!)
-  section.nodes.find(n => n.choiceRef)!.choiceRef!.nodeId = 'missing'
+  const section = structuredClone(sections.find((s) => s.nodes.some((n) => n.choiceRef))!)
+  section.nodes.find((n) => n.choiceRef)!.choiceRef!.nodeId = 'missing'
   rejectGuide('sections/' + section.sectionId + '.json', section, /dangling choiceRef/)
 })
 
@@ -623,7 +739,7 @@ test('route entries qualify dates and chapter transitions distinguish destinatio
         if (!sectionId.startsWith('public/')) assert.doesNotMatch(title, bareDate, lang + ' ' + node.id)
         destinations.set(title, sectionId)
       }
-      for (const { kind, target } of nodes.flatMap(node => node.jumps)) {
+      for (const { kind, target } of nodes.flatMap((node) => node.jumps)) {
         if (kind !== 'transition') continue
         const label = index[target.nodeId].text
         const previous = destinations.get(label)
@@ -634,7 +750,7 @@ test('route entries qualify dates and chapter transitions distinguish destinatio
   }
 })
 
-function commentContext(lang: typeof searchLocales[number]) {
+function commentContext(lang: (typeof searchLocales)[number]) {
   const parents = choiceParents(menuTable)
   const index = buildNodeIndex(lang)
   const nodeIndex = new Map(Object.entries(index).map(([id, entry]) => [id, { ...entry, parentId: parents.get(id) }]))
@@ -643,32 +759,49 @@ function commentContext(lang: typeof searchLocales[number]) {
 }
 
 test('reading links qualify ambiguous labels unless adjacent text names the section', () => {
-  const refs = ['a', 'b', 'c'].map(sectionId => ({
-    kind: 'node' as const, sectionId, nodeId: sectionId + '_0010', color: 'red' as const,
+  const refs = ['a', 'b', 'c'].map((sectionId) => ({
+    kind: 'node' as const,
+    sectionId,
+    nodeId: sectionId + '_0010',
+    color: 'red' as const,
   }))
   const segments = parseSelectTemplate('April 20: {0}, {1}, {2} on April 22.', refs, () => 'Stay')
-  const titles = new Map([['a', 'April 20'], ['b', 'April 21'], ['c', 'April 22']])
-  const reading = qualifyCommentLinks(segments, id => titles.get(id)!)
+  const titles = new Map([
+    ['a', 'April 20'],
+    ['b', 'April 21'],
+    ['c', 'April 22'],
+  ])
+  const reading = qualifyCommentLinks(segments, (id) => titles.get(id)!)
   assert.equal(selectSegmentText(reading), 'April 20: Stay, April 21 · Stay, Stay on April 22.')
   assert.equal(selectSegmentText(segments), 'April 20: Stay, Stay, Stay on April 22.')
   const sameSection = parseSelectTemplate('{0} or {0}', refs, () => 'Stay')
-  assert.deepEqual(qualifyCommentLinks(sameSection, id => titles.get(id)!), sameSection)
+  assert.deepEqual(
+    qualifyCommentLinks(sameSection, (id) => titles.get(id)!),
+    sameSection,
+  )
 })
 
 test('short dates qualify only the matching day of an ambiguous pair', () => {
-  const refs = [23, 24].map(day => ({
-    kind: 'node' as const, sectionId: 'public/apr-' + day, nodeId: 'day' + day, color: 'blue' as const,
+  const refs = [23, 24].map((day) => ({
+    kind: 'node' as const,
+    sectionId: 'public/apr-' + day,
+    nodeId: 'day' + day,
+    color: 'blue' as const,
   }))
   for (const date of ['24日', '24日の', '4/24', 'Apr 24', 'April 24', '24th']) {
     const segments = parseSelectTemplate('{0} or ' + date + ' {1}', refs, () => 'X')
-    const parts = qualifyCommentLinks(segments, id => '4月' + id.slice(-2) + '日')
-    assert.deepEqual(parts.filter(p => p.kind === 'ref').map(p => p.text), ['4月23日 · X', 'X'])
+    const parts = qualifyCommentLinks(segments, (id) => '4月' + id.slice(-2) + '日')
+    assert.deepEqual(
+      parts.filter((p) => p.kind === 'ref').map((p) => p.text),
+      ['4月23日 · X', 'X'],
+    )
   }
 })
 
 test('planner exit labels match every uncarded live menu exit in each locale', () => {
-  const exits = boundMenus(menuTable).filter(menu => menu.role === 'live-choice')
-    .flatMap(menu => menu.choices.filter(choice => !choice.nodeId && choice.outcome?.kind === 'exit'))
+  const exits = boundMenus(menuTable)
+    .filter((menu) => menu.role === 'live-choice')
+    .flatMap((menu) => menu.choices.filter((choice) => !choice.nodeId && choice.outcome?.kind === 'exit'))
   assert.ok(exits.length)
   for (const key of searchLocales) {
     const lang = languageFromPrefix(key)!
@@ -682,18 +815,22 @@ test('planner exit labels match every uncarded live menu exit in each locale', (
 })
 
 test('hidden physical menus cannot contribute live choices', () => {
-  const binding = menuTable.bindings.find(menu => menu.role === 'live-choice')!
+  const binding = menuTable.bindings.find((menu) => menu.role === 'live-choice')!
   const { scriptMenuId } = binding
-  const table = { ...menuTable, bindings: [binding], menus: {
-    [scriptMenuId]: { ...menuTable.menus[scriptMenuId] },
-  } }
+  const table = {
+    ...menuTable,
+    bindings: [binding],
+    menus: {
+      [scriptMenuId]: { ...menuTable.menus[scriptMenuId] },
+    },
+  }
   assert.ok(liveChoiceNodes(table).size > 0)
   table.menus[scriptMenuId].visibility = 'hidden'
   assert.equal(liveChoiceNodes(table).size, 0)
 })
 
 test('uncarded exits use the unique unbound successor and reject ambiguity', () => {
-  const menu = boundMenus(menuTable).find(menu => menu.parentId === 'fuuko_0190')!
+  const menu = boundMenus(menuTable).find((menu) => menu.parentId === 'fuuko_0190')!
   const edges = guide.sections.get('fuuko')!.edges
   assert.equal(guide.exits[menu.parentId], 'fuuko_0220')
   assert.throws(() => uncardedExit(menu, [...edges, { ...edges[0], from: menu.parentId, to: 'other' }]), /unbound exit/)
@@ -701,7 +838,7 @@ test('uncarded exits use the unique unbound successor and reject ambiguity', () 
   assert.equal(uncardedExit(renamed, [{ ...edges[0], from: renamed.parentId, to: 'next' }]), 'next')
 })
 
-test('drawer, cached reading and full Markdown agree on node facts in every locale', async t => {
+test('drawer, cached reading and full Markdown agree on node facts in every locale', async (t) => {
   const server = await presentationServer()
   t.after(() => server.close())
   const { loadChapter, getCachedChapter, buildChapter } = await server.ssrLoadModule('/src/chapter-content.ts')
@@ -713,10 +850,13 @@ test('drawer, cached reading and full Markdown agree on node facts in every loca
   const choices = liveChoiceNodes(menuTable)
   for (const { node } of guide.nodeIndex.values()) {
     const live = liveChoices.has(node.id) || choices.has(node.id)
-    assert.equal(sourceKind(node, live), node.kind === 'quit' ? 'ui_source_ending'
-      : live ? 'ui_condition_source' : 'ui_source_event', node.id)
+    assert.equal(
+      sourceKind(node, live),
+      node.kind === 'quit' ? 'ui_source_ending' : live ? 'ui_condition_source' : 'ui_source_event',
+      node.id,
+    )
   }
-  const liveMenus = menuTable.bindings.filter(binding => binding.role === 'live-choice')
+  const liveMenus = menuTable.bindings.filter((binding) => binding.role === 'live-choice')
   const count = (text: string, token: string) => text.split(token).length - 1
   const repeated = /(\d{2})日の?\s*\[?4月\1日 · |April (\d+)\s*\[?April \2 · /i
   for (const key of searchLocales) {
@@ -728,10 +868,16 @@ test('drawer, cached reading and full Markdown agree on node facts in every loca
     for (const { sectionId } of sections) {
       const { section, content }: { section: Section; content: ChapterContent } = await loadChapter(sectionId, lang)
       const attribution = buildOptionAttribution(section, eventMarks)
-      const reading = (spoilerShield: boolean, chapter = content) => renderSurface(ChapterReading, {
-        chapter, lang, sectionId, spoilerShield, open: true,
-        maskTitle: (_: string, title: string) => title, badgeLabel: (_: string, title: string) => title,
-      })
+      const reading = (spoilerShield: boolean, chapter = content) =>
+        renderSurface(ChapterReading, {
+          chapter,
+          lang,
+          sectionId,
+          spoilerShield,
+          open: true,
+          maskTitle: (_: string, title: string) => title,
+          badgeLabel: (_: string, title: string) => title,
+        })
       const protectedHtml = reading(true)
       const full = reading(false)
       assert.equal(getCachedChapter(sectionId, lang), content)
@@ -742,88 +888,133 @@ test('drawer, cached reading and full Markdown agree on node facts in every loca
       if (key === 'en') {
         const copy = structuredClone(section)
         for (const node of copy.nodes) node.text = 'Collision'
-        const index = new Map(Object.entries(buildNodeIndex(key)).map(([id, target]) => [id, { ...target, text: 'Collision' }]))
+        const index = new Map(
+          Object.entries(buildNodeIndex(key)).map(([id, target]) => [id, { ...target, text: 'Collision' }]),
+        )
         const { reading: order, attribution: events } = presentChapter(copy, eventMarks)
         const changed: ChapterContent = buildChapter(copy, order, events, lang, steamMenus, index)
-        const identities = (chapter: ChapterContent) => chapter.nodes.map(entry => ({
-          id: entry.id, notes: entry.notes.map(n => n.id),
-          groups: entry.groups.map(g => [g.kind, g.kind === 'source' && g.label,
-            g.items.map(item => [item.id, item.parts.flatMap(p => p.target ?? [])])]),
-        }))
+        const identities = (chapter: ChapterContent) =>
+          chapter.nodes.map((entry) => ({
+            id: entry.id,
+            notes: entry.notes.map((n) => n.id),
+            groups: entry.groups.map((g) => [
+              g.kind,
+              g.kind === 'source' && g.label,
+              g.items.map((item) => [item.id, item.parts.flatMap((p) => p.target ?? [])]),
+            ]),
+          }))
         assert.deepEqual(identities(changed), identities(content), sectionId)
-        const links = (text: string) => [...text.matchAll(/\]\((https:[^)]+)\)/g)].map(match => match[1])
+        const links = (text: string) => [...text.matchAll(/\]\((https:[^)]+)\)/g)].map((match) => match[1])
         assert.deepEqual(links(renderChapterMarkdown(changed, [])), links(markdown))
         const hrefs = (html: string) => html.match(/href="[^"]+"/g)
         assert.deepEqual(hrefs(reading(false, changed)), hrefs(full))
         for (const node of copy.nodes) {
-          const source = changed.nodes.find(entry => entry.id === node.id)?.groups.find(group => group.kind === 'source')
+          const source = changed.nodes
+            .find((entry) => entry.id === node.id)
+            ?.groups.find((group) => group.kind === 'source')
           if (!source) continue
           const drawer = renderSurface(NodeDetailPanel, {
-            data: copy, node, attribution: events, nodeIndex: index, lang, steamMenus, chapterHeading: copy.title, spoilerShield: false,
+            data: copy,
+            node,
+            attribution: events,
+            nodeIndex: index,
+            lang,
+            steamMenus,
+            chapterHeading: copy.title,
+            spoilerShield: false,
           })
-          assert.ok(drawer.includes('data-target="' + source.items[0].parts[0].target!.nodeId + '"') && drawer.includes(source.label), node.id)
+          assert.ok(
+            drawer.includes('data-target="' + source.items[0].parts[0].target!.nodeId + '"') &&
+              drawer.includes(source.label),
+            node.id,
+          )
         }
       }
-      const byId = new Map(content.nodes.map(entry => [entry.id, entry]))
-      const targets = (id: string, label: string) => byId.get(id)!.groups.find(g => g.label === label)!
-        .items.flatMap(item => item.parts.flatMap(part => part.target?.nodeId ?? []))
+      const byId = new Map(content.nodes.map((entry) => [entry.id, entry]))
+      const targets = (id: string, label: string) =>
+        byId
+          .get(id)!
+          .groups.find((g) => g.label === label)!
+          .items.flatMap((item) => item.parts.flatMap((part) => part.target?.nodeId ?? []))
       if (sectionId === 'sunohara') {
-        for (const [a, b] of [['sunohara_0280', 'sunohara_0290'], ['sunohara_0380', 'sunohara_0390']]) {
+        for (const [a, b] of [
+          ['sunohara_0280', 'sunohara_0290'],
+          ['sunohara_0380', 'sunohara_0390'],
+        ]) {
           assert.notEqual(byId.get(a)!.title, byId.get(b)!.title)
-          const answers = (id: string, label: string) => targets(id, label).map(to => guide.nodeIndex.get(to)!.node.choiceRef!.nodeId)
+          const answers = (id: string, label: string) =>
+            targets(id, label).map((to) => guide.nodeIndex.get(to)!.node.choiceRef!.nodeId)
           assert.deepEqual(answers(a, ui.ui_historical_menu_title), answers(b, ui.ui_chapter_branches))
         }
       }
       if (sectionId === 'public/apr-24') assert.notEqual(byId.get('apr24_0230')!.title, byId.get('apr24_0620')!.title)
       if (sectionId === 'nagisa') {
-        const recruits = ['0520', '0600', '0670', '0780', '0860', '0930'].map(n => 'nagisa_' + n)
+        const recruits = ['0520', '0600', '0670', '0780', '0860', '0930'].map((n) => 'nagisa_' + n)
         for (const id of ['nagisa_0980', 'nagisa_1100', 'nagisa_1420'])
           assert.deepEqual(targets(id, ui.ui_require).sort(), recruits)
-        const second = byId.get('nagisa_1660')!.groups.find(g => g.kind === 'case')!.items[1]
-        const links = second.parts.map(part => part.target?.nodeId)
+        const second = byId.get('nagisa_1660')!.groups.find((g) => g.kind === 'case')!.items[1]
+        const links = second.parts.map((part) => part.target?.nodeId)
         assert.ok(links.includes('nagisa_1100') && !links.includes('nagisa_0980'))
         assert.deepEqual(targets('nagisa_0540', ui.ui_require), ['nagisa_0330', 'nagisa_0360', 'nagisa_0550'])
       }
-      const cards = new Map(section.nodes.map(node => [node.id, node]))
+      const cards = new Map(section.nodes.map((node) => [node.id, node]))
       for (const entry of content.nodes) {
         const { id, groups } = entry
         const node = cards.get(id)!
         const raw = guide.nodeIndex.get(id)!.node
-        const parent = cards.get(section.edges.find(edge => edge.to === id)?.from ?? '')
+        const parent = cards.get(section.edges.find((edge) => edge.to === id)?.from ?? '')
         const formula = parent?.conditionFormula
         const context = node.skipBadge && formula?.kind === 'any' && formula.contextChoice
-        const fallback = context && liveMenus.find(menu => menu.choiceNodes.includes(context))?.parentId
+        const fallback = context && liveMenus.find((menu) => menu.choiceNodes.includes(context))?.parentId
         const skip = fallback ? { sectionId: guide.owners.get(fallback)!, nodeId: fallback } : undefined
-        const expected = raw.choiceRef ?? raw.conditionRef ?? (parent?.kind === 'condition' ? parent.conditionRef : undefined) ?? skip
+        const expected =
+          raw.choiceRef ?? raw.conditionRef ?? (parent?.kind === 'condition' ? parent.conditionRef : undefined) ?? skip
         const facts = nodeFacts(section, node, lang, { attribution, steamMenus, nodeIndex, skipExplanation })
-        const rows = groups.flatMap(group => group.items)
-        const source = groups.filter(group => group.kind === 'source')
+        const rows = groups.flatMap((group) => group.items)
+        const source = groups.filter((group) => group.kind === 'source')
         assert.equal(source.length, Number(!!expected), id)
         const card = markdown.split('<a id="' + id + '"></a>')[1].split('\n## ')[0]
         if (key === 'en' && id === 'apr23_0930') {
           const live = menusForNode(node, steamMenus.menus)
-          assert.deepEqual(live.map(m => m.scriptMenuId).sort(), ['0423:795', '6423:1113'])
-          assert.equal(new Set(live.map(m => m.prompt)).size, 2)
+          assert.deepEqual(live.map((m) => m.scriptMenuId).sort(), ['0423:795', '6423:1113'])
+          assert.equal(new Set(live.map((m) => m.prompt)).size, 2)
         }
         if (id === 'fuuko_1690' || id === 'fuuko_1710') {
           assert.equal(count(card, ui.ui_historical_menu_title), 1)
-          assert.equal(groups.filter(g => g.label === ui.ui_historical_menu_title).length, 1)
+          assert.equal(groups.filter((g) => g.label === ui.ui_historical_menu_title).length, 1)
         }
         const html = full.split('<li id="' + id + '"')[1].split('<li id="')[0]
         const drawer = renderSurface(NodeDetailPanel, {
-          data: section, node, attribution, nodeIndex, lang, steamMenus, chapterHeading: section.title, spoilerShield: false,
+          data: section,
+          node,
+          attribution,
+          nodeIndex,
+          lang,
+          steamMenus,
+          chapterHeading: section.title,
+          spoilerShield: false,
         })
         assert.doesNotMatch(drawer.replace(/<[^>]+>/g, ''), repeated)
         if (expected) {
           const target = guide.nodeIndex.get(expected.nodeId)!.node
-          const label = target.kind === 'quit' ? ui.ui_source_ending
-            : liveChoices.has(target.id) || choices.has(target.id) ? ui.ui_condition_source : ui.ui_source_event
+          const label =
+            target.kind === 'quit'
+              ? ui.ui_source_ending
+              : liveChoices.has(target.id) || choices.has(target.id)
+                ? ui.ui_condition_source
+                : ui.ui_source_event
           assert.deepEqual(facts.source?.target, expected)
           assert.equal(source[0].label, label, id)
-          assert.deepEqual(source[0].items.map(row => [row.id, row.parts[0].target]), [[facts.source!.id, expected]])
+          assert.deepEqual(
+            source[0].items.map((row) => [row.id, row.parts[0].target]),
+            [[facts.source!.id, expected]],
+          )
           assert.ok(drawer.includes('data-target="' + target.id + '"') && drawer.includes(label), id)
           assert.ok(html.includes('#' + target.id + '"') && html.includes(label), id)
-          assert.ok(card.includes('/guide-markdown/' + expected.sectionId + '#' + target.id + ')') && card.includes(label), id)
+          assert.ok(
+            card.includes('/guide-markdown/' + expected.sectionId + '#' + target.id + ')') && card.includes(label),
+            id,
+          )
         }
         if (raw.skippedOnly) {
           assert.equal(source[0].items[0].parts[0].target?.nodeId, parent!.conditionRef?.nodeId)
@@ -839,40 +1030,61 @@ test('drawer, cached reading and full Markdown agree on node facts in every loca
           assert.equal(count(html, '#' + to + '"'), 1, id)
           assert.equal(count(card, '#' + to + ')'), 1, id)
           assert.equal(count(drawer, 'data-retry-target="' + to + '"'), 1, id)
-          for (const edge of section.edges.filter(e => e.from === id && isDrawnEdge(e))) {
+          for (const edge of section.edges.filter((e) => e.from === id && isDrawnEdge(e))) {
             assert.ok(drawer.includes('data-target="' + edge.to + '"'), id + ' → ' + edge.to)
           }
         }
         if (node.returnsToReducedMenu) {
-          const destinations = [parent!.id, ...section.edges.filter(e => e.from === id).map(e => e.to)]
-          const returns = groups.find(g => g.items.some(item => item.id === facts.reduced!.id))!
-          assert.deepEqual(returns.items.map(row => row.parts.at(-1)?.target?.nodeId), destinations)
+          const destinations = [parent!.id, ...section.edges.filter((e) => e.from === id).map((e) => e.to)]
+          const returns = groups.find((g) => g.items.some((item) => item.id === facts.reduced!.id))!
+          assert.deepEqual(
+            returns.items.map((row) => row.parts.at(-1)?.target?.nodeId),
+            destinations,
+          )
           for (const to of destinations) {
-            assert.ok(drawer.includes('data-target="' + to + '"') && html.includes('#' + to + '"') && card.includes('#' + to + ')'))
+            assert.ok(
+              drawer.includes('data-target="' + to + '"') &&
+                html.includes('#' + to + '"') &&
+                card.includes('#' + to + ')'),
+            )
           }
         }
         const hint = Number(!!raw.comment?.selectId)
         if (raw.kind === 'option') optionHints += hint
         assert.equal(count(html, ui.ui_choice_hint), hint, id)
         assert.equal(count(card, '**' + ui.ui_choice_hint + '**'), hint, id)
-        const borrowed = raw.kind === 'option' && parent && liveChoices.has(parent.id) && guide.nodeIndex.get(parent.id)!.node.comment?.selectId
+        const borrowed =
+          raw.kind === 'option' &&
+          parent &&
+          liveChoices.has(parent.id) &&
+          guide.nodeIndex.get(parent.id)!.node.comment?.selectId
         assert.equal(count(drawer, ui.ui_choice_hint), hint + Number(!!borrowed), id)
         const ownedNotes = [...(node.asideNotes ?? []), ...(node.comment?.summary ? [node.comment.summary] : [])]
-        assert.deepEqual(entry.notes.filter(n => n.visibility === 'public' && !n.id.endsWith(':guideNote')).map(n => n.text), ownedNotes, id)
-        assert.equal(groups.filter(g => g.kind === 'caution').length, Number(!!node.comment?.caution), id)
-        assert.deepEqual(groups.filter(g => g.kind === 'select').flatMap(g => g.items.map(i => i.id)), facts.hint ? [facts.hint.id] : [])
+        assert.deepEqual(
+          entry.notes.filter((n) => n.visibility === 'public' && !n.id.endsWith(':guideNote')).map((n) => n.text),
+          ownedNotes,
+          id,
+        )
+        assert.equal(groups.filter((g) => g.kind === 'caution').length, Number(!!node.comment?.caution), id)
+        assert.deepEqual(
+          groups.filter((g) => g.kind === 'select').flatMap((g) => g.items.map((i) => i.id)),
+          facts.hint ? [facts.hint.id] : [],
+        )
         for (const rule of facts.rules ?? []) {
-          assert.equal(rows.filter(row => row.id === rule.id).length, 1)
+          assert.equal(rows.filter((row) => row.id === rule.id).length, 1)
           if (raw.conditionFormula) assert.notEqual(rule.kind, 'exclude')
         }
         if (raw.conditionFormula) {
-          assert.ok(!groups.some(g => g.kind === 'exclude') && !card.includes('**' + ui.ui_exclude + '**'))
+          assert.ok(!groups.some((g) => g.kind === 'exclude') && !card.includes('**' + ui.ui_exclude + '**'))
           for (const rule of facts.rules!) {
             assert.equal(count(drawer, 'data-rule="' + rule.id + '"'), 1, id)
             for (const segment of rule.segments) {
               if (segment.kind !== 'ref' || segment.ref.kind !== 'node') continue
               const to = segment.ref.nodeId
-              assert.ok(html.includes('#' + to + '"') && card.includes('#' + to + ')') && drawer.includes('node=' + to), id)
+              assert.ok(
+                html.includes('#' + to + '"') && card.includes('#' + to + ')') && drawer.includes('node=' + to),
+                id,
+              )
             }
           }
         }
@@ -882,11 +1094,15 @@ test('drawer, cached reading and full Markdown agree on node facts in every loca
           const protectedNote = !!meta.spoilerNote
           assert.equal(note.text, meta.spoilerNote ?? meta.guideNote)
           assert.equal(note.visibility, protectedNote ? 'spoilerProtected' : 'public')
-          assert.equal(entry.notes.filter(n => n.id === note.id).length, 1)
+          assert.equal(entry.notes.filter((n) => n.id === note.id).length, 1)
           const escaped = note.text.replaceAll('&', '&amp;').replaceAll("'", '&#x27;').replaceAll('"', '&quot;')
           assert.equal(count(drawer, escaped), 1, id)
           assert.equal(count(html, escaped), 1, id)
-          assert.equal(count(protectedHtml.split('<li id="' + id + '"')[1].split('<li id="')[0], escaped), Number(!protectedNote), id)
+          assert.equal(
+            count(protectedHtml.split('<li id="' + id + '"')[1].split('<li id="')[0], escaped),
+            Number(!protectedNote),
+            id,
+          )
           assert.equal(count(card.replace(/\\([_*])/g, '$1'), note.text), 1, id)
         }
       }
@@ -896,28 +1112,55 @@ test('drawer, cached reading and full Markdown agree on node facts in every loca
 })
 
 test('localized exits fall back only for missing destinations and variants follow choice indices', () => {
-  const choices = [0, 1].map(index => ({
-    index, serial: String(index), textId: 'option', outcome: { kind: 'exit' as const, textId: 'exit' },
+  const choices = [0, 1].map((index) => ({
+    index,
+    serial: String(index),
+    textId: 'option',
+    outcome: { kind: 'exit' as const, textId: 'exit' },
   }))
-  const { menus: [menu] } = localizeMenus({
-    menus: { m: {
-      scene: 'scene', menuLine: 1, choices,
-      variants: [{ id: 'v', partnerId: 'partner', active: true, choices: [...choices].reverse() }],
-    } },
-    bindings: [{ scriptMenuId: 'm', parentId: 'menu', role: 'live-choice', choiceNodes: [null, 'bound'] }],
-    nodes: {},
-  }, { option: 'Leave', exit: 'Next day', partner: 'Partner' }, undefined, { menu: 'next' })
-  assert.deepEqual(menu.choices.map(c => c.nodeId), ['next', 'bound'])
-  assert.deepEqual(menu.variants![0].choices.map(c => c.nodeId), ['bound', undefined])
+  const {
+    menus: [menu],
+  } = localizeMenus(
+    {
+      menus: {
+        m: {
+          scene: 'scene',
+          menuLine: 1,
+          choices,
+          variants: [{ id: 'v', partnerId: 'partner', active: true, choices: [...choices].reverse() }],
+        },
+      },
+      bindings: [{ scriptMenuId: 'm', parentId: 'menu', role: 'live-choice', choiceNodes: [null, 'bound'] }],
+      nodes: {},
+    },
+    { option: 'Leave', exit: 'Next day', partner: 'Partner' },
+    undefined,
+    { menu: 'next' },
+  )
+  assert.deepEqual(
+    menu.choices.map((c) => c.nodeId),
+    ['next', 'bound'],
+  )
+  assert.deepEqual(
+    menu.variants![0].choices.map((c) => c.nodeId),
+    ['bound', undefined],
+  )
 })
 
 test('conditions borrow a live menu as history only when no own menu is visible', () => {
   const node = {
-    id: 'check', kind: 'condition', text: '', routeBadges: [], jumps: [],
+    id: 'check',
+    kind: 'condition',
+    text: '',
+    routeBadges: [],
+    jumps: [],
     conditionRef: { sectionId: 'earlier', nodeId: 'source' },
   }
   const live: SteamMenu = {
-    scriptMenuId: 'm', parentId: 'source', role: 'live-choice', choices: [{ index: 0, text: 'Go' }],
+    scriptMenuId: 'm',
+    parentId: 'source',
+    role: 'live-choice',
+    choices: [{ index: 0, text: 'Go' }],
   }
   const own = { ...live, parentId: node.id, role: 'historical-choice' }
   assert.deepEqual(menusForNode(node, [live, { ...own, choices: [] }]), [{ ...live, role: 'historical-choice' }])
@@ -928,7 +1171,8 @@ test('conditions borrow a live menu as history only when no own menu is visible'
 test('bound menus preserve localized prompts and conditions show the matching choice history', () => {
   const bindings = boundMenus(menuTable)
   const contents = ({ prompt, choices }: SteamMenu) => ({
-    prompt, choices: choices.map(({ text, nodeId }) => ({ text, nodeId })),
+    prompt,
+    choices: choices.map(({ text, nodeId }) => ({ text, nodeId })),
   })
   for (const lang of searchLocales) {
     const context = commentContext(lang)
@@ -947,7 +1191,7 @@ test('bound menus preserve localized prompts and conditions show the matching ch
       const script = menuTable.menus[menu.scriptMenuId]
       checkPrompt(menu.prompt, bindings[menus.indexOf(menu)].promptId, source)
       for (const variant of script.variants ?? []) {
-        const localized = menu.variants?.find(item => item.id === variant.id)
+        const localized = menu.variants?.find((item) => item.id === variant.id)
         assert.ok(localized, source + ' ' + variant.id)
         checkPrompt(localized.prompt, variant.promptId, source + ' ' + variant.id)
       }
@@ -959,10 +1203,13 @@ test('bound menus preserve localized prompts and conditions show the matching ch
       const copy = readLocale(lang, 'sections/' + section.sectionId + '.json')
       for (const node of localizeSection(section, copy.values, context).nodes) {
         if (node.kind !== 'condition') continue
-        const own = visible.filter(menu => menu.parentId === node.id)
-        const source = visible.filter(menu => menu.parentId === node.conditionRef?.nodeId && menu.role === 'live-choice')
-        const expected = deduplicateVisibleMenus(own.length ? own :
-          source.map(menu => ({ ...menu, role: 'historical-choice' }))).map(contents)
+        const own = visible.filter((menu) => menu.parentId === node.id)
+        const source = visible.filter(
+          (menu) => menu.parentId === node.conditionRef?.nodeId && menu.role === 'live-choice',
+        )
+        const expected = deduplicateVisibleMenus(
+          own.length ? own : source.map((menu) => ({ ...menu, role: 'historical-choice' })),
+        ).map(contents)
         const history = menusForNode(node, menus)
         const label = lang + '/' + node.id
         if (own.length || source.length) assert.ok(history.length, label)
@@ -978,11 +1225,17 @@ test('menu deduplication ignores source metadata and preserves every visible dif
   const other = { index: 1, text: 'Stay', nodeId: 'b' }
   const variant = { id: 'v', active: false, partner: 'A', choices: [choice, other] }
   const menu: SteamMenu = {
-    scriptMenuId: 'first', parentId: 'parent', role: 'live-choice',
-    choices: [choice, other], variants: [variant],
+    scriptMenuId: 'first',
+    parentId: 'parent',
+    role: 'live-choice',
+    choices: [choice, other],
+    variants: [variant],
   }
   const duplicate = {
-    ...menu, scriptMenuId: 'second', note: '', choices: [other, choice],
+    ...menu,
+    scriptMenuId: 'second',
+    note: '',
+    choices: [other, choice],
     variants: [{ ...variant, id: 'other', choices: [other, choice] }],
   }
   const kept = deduplicateVisibleMenus([menu, duplicate])
@@ -1028,15 +1281,12 @@ test('search indexes comment templates and their reference targets in every chap
           `${lang} search doc ${section.sectionId}/${node.id} keeps template markup`,
         )
         for (const ref of comment.selectRefs ?? []) {
-          const expected =
-            ref.kind === 'node' ? nodeIndex[ref.nodeId]?.text : routeText(ref.routeId)
-          assert.ok(
-            expected,
-            `${lang} ${section.sectionId}/${node.id} cannot resolve ${ref.kind} ref`,
-          )
+          const expected = ref.kind === 'node' ? nodeIndex[ref.nodeId]?.text : routeText(ref.routeId)
+          assert.ok(expected, `${lang} ${section.sectionId}/${node.id} cannot resolve ${ref.kind} ref`)
           const source = ref.kind === 'node' ? ref.sectionId + '/' + ref.nodeId : 'route.' + ref.routeId
           assert.ok(
-            doc.text === expected || doc.fields?.some(f => f.kind === 'reference' && f.source === source && f.text === expected),
+            doc.text === expected ||
+              doc.fields?.some((f) => f.kind === 'reference' && f.source === source && f.text === expected),
             `${lang} search doc ${section.sectionId}/${node.id} misses resolved text ${expected}`,
           )
         }
@@ -1049,15 +1299,21 @@ test('chapter search follows reading order and indexes events, formulas and loca
   const choices = liveChoiceNodes(menuTable)
   for (const lang of searchLocales) {
     const context = commentContext(lang)
-    const docs = new Map(searchIndexes[lang].docs.map(doc => [doc.nodeId, doc]))
+    const docs = new Map(searchIndexes[lang].docs.map((doc) => [doc.nodeId, doc]))
     for (const section of sections) {
       const { values } = readLocale(lang, 'sections/' + section.sectionId + '.json')
       const localized = localizeSection(section, values, {
-        ...context, choices, liveMenuIds: [...liveChoices],
+        ...context,
+        choices,
+        liveMenuIds: [...liveChoices],
       })
       const { reading, attribution } = presentChapter(localized, eventMarks)
-      const chapter = searchIndexes[lang].docs.filter(doc => doc.sectionId === section.sectionId)
-      assert.deepEqual(chapter.map(doc => doc.nodeId), reading.map(node => node.id), section.sectionId)
+      const chapter = searchIndexes[lang].docs.filter((doc) => doc.sectionId === section.sectionId)
+      assert.deepEqual(
+        chapter.map((doc) => doc.nodeId),
+        reading.map((node) => node.id),
+        section.sectionId,
+      )
       for (const node of localized.nodes) {
         const doc = docs.get(node.id)!
         if (doc) assert.deepEqual(doc.eventMarks ?? [], attribution.eventMarksByNode.get(node.id) ?? [], node.id)
@@ -1073,7 +1329,10 @@ test('chapter search follows reading order and indexes events, formulas and loca
         }
         function indexed(kind: 'comment' | 'caution' | 'note', text: string) {
           if (!text.trim() || text === doc.text) return
-          assert.ok(doc.fields?.some(field => field.kind === kind && field.text === text), lang + '/' + node.id + ' ' + kind)
+          assert.ok(
+            doc.fields?.some((field) => field.kind === kind && field.text === text),
+            lang + '/' + node.id + ' ' + kind,
+          )
         }
         const comment = node.comment
         if (comment) {
@@ -1096,7 +1355,7 @@ test('search preserves chapter ownership and localized and Chinese option labels
     const index = searchIndexes[lang]
     assert.equal(index.schemaVersion, 4)
     assert.equal(index.lang, lang)
-    const docs = new Map(index.docs.map(doc => [doc.nodeId, doc]))
+    const docs = new Map(index.docs.map((doc) => [doc.nodeId, doc]))
     assert.equal(docs.size, index.docs.length)
     for (const section of sections) {
       const options = new Set<string>()
@@ -1111,8 +1370,10 @@ test('search preserves chapter ownership and localized and Chinese option labels
         const source = section.sectionId + '/' + to
         for (const text of new Set([child.text, zh[to].text])) {
           if (text === parent.text) continue
-          assert.ok(parent.fields?.some(f => f.kind === 'successor' && f.source === source && f.text === text),
-            `${lang} ${from} missing successor ${source} (${text})`)
+          assert.ok(
+            parent.fields?.some((f) => f.kind === 'successor' && f.source === source && f.text === text),
+            `${lang} ${from} missing successor ${source} (${text})`,
+          )
         }
       }
     }
@@ -1124,16 +1385,9 @@ test('menu labels resolve canonical nodes except for a retained occurrence overr
     ['apr22_0860', { text: '帮忙' }],
     ['apr24_0030', { text: '看窗外' }],
   ])
+  assert.equal(resolveChoiceLabel({}, index, { nodeId: 'apr22_0860', textId: 'menu.override' }), '帮忙')
   assert.equal(
-    resolveChoiceLabel({}, index, { nodeId: 'apr22_0860', textId: 'menu.override' }),
-    '帮忙',
-  )
-  assert.equal(
-    resolveChoiceLabel(
-      { 'menu.override': '帮他' },
-      index,
-      { nodeId: 'apr22_0860', textId: 'menu.override' },
-    ),
+    resolveChoiceLabel({ 'menu.override': '帮他' }, index, { nodeId: 'apr22_0860', textId: 'menu.override' }),
     '帮他',
   )
   assert.equal(resolveChoiceLabel({ 'menu.shared': '去' }, index, { textId: 'menu.shared' }), '去')
@@ -1142,15 +1396,16 @@ test('menu labels resolve canonical nodes except for a retained occurrence overr
 
 test('comment titles fall back to the node label only when omitted', () => {
   assert.equal(resolveCommentTitle({}, {}, '帮忙'), '帮忙')
-  assert.equal(resolveCommentTitle({ 'node.x.comment.title': '帮他' }, { titleId: 'node.x.comment.title' }, '帮忙'), '帮他')
+  assert.equal(
+    resolveCommentTitle({ 'node.x.comment.title': '帮他' }, { titleId: 'node.x.comment.title' }, '帮忙'),
+    '帮他',
+  )
 })
 
 test('numbered ending full names resolve through the search index', () => {
   for (const lang of searchLocales) {
     const nodeIndex = buildNodeIndex(lang)
-    const numbered = Object.entries(nodeIndex).filter(([, entry]) =>
-      numberedEndingPattern.test(entry.text),
-    )
+    const numbered = Object.entries(nodeIndex).filter(([, entry]) => numberedEndingPattern.test(entry.text))
     assert.ok(numbered.length > 0, `${lang} has numbered ending records`)
     for (const [nodeId, entry] of numbered) {
       const results = searchers[lang](entry.text)
@@ -1164,14 +1419,14 @@ test('numbered ending full names resolve through the search index', () => {
 
 test('neutral search finds both Fuko truth choices and favors the affirmative choice', () => {
   const hits = searchers.en('truth')
-  const affirmative = hits.findIndex(doc => doc.sectionId === 'fuuko' && doc.nodeId === 'fuuko_0240')
-  const negative = hits.findIndex(doc => doc.sectionId === 'fuuko' && doc.nodeId === 'fuuko_0250')
+  const affirmative = hits.findIndex((doc) => doc.sectionId === 'fuuko' && doc.nodeId === 'fuuko_0240')
+  const negative = hits.findIndex((doc) => doc.sectionId === 'fuuko' && doc.nodeId === 'fuuko_0250')
   assert.ok(affirmative >= 0, 'truth should find Tell her the truth')
   assert.ok(negative > affirmative, "truth should find Don't tell her the truth below the affirmative choice")
 
   const explicitNegation = searchers.en("Don't tell her the truth")
   assert.equal(explicitNegation[0]?.nodeId, 'fuuko_0250')
-  assert.ok(!explicitNegation.some(doc => doc.nodeId === 'fuuko_0240'))
+  assert.ok(!explicitNegation.some((doc) => doc.nodeId === 'fuuko_0240'))
 })
 
 test('Spotlight ranks the playable choice before downstream checks', () => {
@@ -1179,11 +1434,15 @@ test('Spotlight ranks the playable choice before downstream checks', () => {
   assert.equal(hits[0].kind, 'option')
   assert.equal(hits[0].nodeId, 'apr24_0800')
   assert.equal(hits[1].nodeId, 'apr24_0780')
-  assert.ok(hits.some(hit => hit.kind === 'condition_branch'))
+  assert.ok(hits.some((hit) => hit.kind === 'condition_branch'))
 })
 
 test('Spotlight pins route queries above cards and demotes condition branches', () => {
-  for (const [lang, query] of [['zh', '智代线'], ['en', 'Tomoyo route'], ['ja', '智代ルート']] as const) {
+  for (const [lang, query] of [
+    ['zh', '智代线'],
+    ['en', 'Tomoyo route'],
+    ['ja', '智代ルート'],
+  ] as const) {
     const matches = searchers[lang](query)
     const { hits } = visibleResults(matches, '', false, false)
     assert.equal(hits[0].kind, 'route')
@@ -1201,13 +1460,15 @@ test('Spotlight sorts and filters before capping and groups without losing relev
   assert.deepEqual(visibleResults(matches, '', false, false).hits, ranked)
   const story = visibleResults(matches, '', true, false)
   assert.deepEqual(story.hits, [...matches].sort((a, b) => a.order - b.order).slice(0, 60))
-  const events = matches.filter(hit => hit.kind === 'event')
-  assert.ok(events.some(hit => !ranked.includes(hit)))
+  const events = matches.filter((hit) => hit.kind === 'event')
+  assert.ok(events.some((hit) => !ranked.includes(hit)))
   assert.deepEqual(visibleResults(matches, 'event', false, false), { total: events.length, hits: events.slice(0, 60) })
-  const routes = [...new Set(ranked.map(hit => hit.routeId))]
+  const routes = [...new Set(ranked.map((hit) => hit.routeId))]
   assert.ok(routes.length > 1)
-  assert.deepEqual(visibleResults(matches, '', false, true).hits,
-    routes.flatMap(route => ranked.filter(hit => hit.routeId === route)))
+  assert.deepEqual(
+    visibleResults(matches, '', false, true).hits,
+    routes.flatMap((route) => ranked.filter((hit) => hit.routeId === route)),
+  )
 })
 
 test('Spotlight distinguishes repeated cards within every section in all locales', () => {
@@ -1224,15 +1485,18 @@ test('Spotlight distinguishes repeated cards within every section in all locales
         seen.add(key)
       }
     }
-    for (const ids of [['apr26_0140', 'apr26_0220'], ['apr26_0120', 'apr26_0200']]) {
-      const query = docs.find(doc => doc.nodeId === ids[0])!.text
-      const hits = searchers[lang](query).filter(hit => ids.includes(hit.nodeId))
+    for (const ids of [
+      ['apr26_0140', 'apr26_0220'],
+      ['apr26_0120', 'apr26_0200'],
+    ]) {
+      const query = docs.find((doc) => doc.nodeId === ids[0])!.text
+      const hits = searchers[lang](query).filter((hit) => ids.includes(hit.nodeId))
       assert.equal(hits.length, 2)
       for (const hit of hits) {
         assert.ok(hit.parent && hit.parentNodeId)
         assert.ok(resultContext(hit, locale, true).includes(hit.parent))
       }
-      assert.equal(new Set(hits.map(hit => resultContext(hit, locale, true))).size, 2)
+      assert.equal(new Set(hits.map((hit) => resultContext(hit, locale, true))).size, 2)
     }
   }
 })
@@ -1243,12 +1507,19 @@ test('shielded search matches only visible titles, badges, context and comment r
     const locale = languageFromPrefix(lang)!
     const masked = createSearcher(index, true)
     const raw = searchers[lang]
-    const label = (id: string) => index.docs.find(doc => doc.nodeId === id)!.text
-    for (const id of ['after_story_1610', 'after_story_1750', 'after_story_1760', 'after_story_1830', 'after_story_1840', 'after_story_1860']) {
+    const label = (id: string) => index.docs.find((doc) => doc.nodeId === id)!.text
+    for (const id of [
+      'after_story_1610',
+      'after_story_1750',
+      'after_story_1760',
+      'after_story_1830',
+      'after_story_1840',
+      'after_story_1860',
+    ]) {
       const title = label(id)
       const safe = maskNodeTitle(id, title, locale, true)
       assert.equal(masked(safe)[0]?.nodeId, id, safe)
-      assert.ok(!masked(title).some(hit => hit.nodeId === id), title)
+      assert.ok(!masked(title).some((hit) => hit.nodeId === id), title)
       assert.equal(raw(title)[0]?.nodeId, id, title)
     }
     for (const term of [label('after_story_1750'), lang === 'en' ? 'Naoyuki' : '直幸']) {
@@ -1257,20 +1528,20 @@ test('shielded search matches only visible titles, badges, context and comment r
     }
     const ending = maskNodeTitle('after_story_1860', '', locale, true)
     for (const id of ['after_story_0640', 'apr20_0120']) {
-      const hit = masked(ending).find(hit => hit.nodeId === id)!
+      const hit = masked(ending).find((hit) => hit.nodeId === id)!
       assert.ok(hit.snippet?.includes(ending))
       assert.ok(!searchableCopy(hit).includes(label('after_story_1860')))
     }
     for (const id of ['nagisa_1330', 'nagisa_1360']) {
-      const caution = (doc: SearchDoc) => doc.fields!.find(field => field.kind === 'caution')!.text
+      const caution = (doc: SearchDoc) => doc.fields!.find((field) => field.kind === 'caution')!.text
       for (const orb of ['after_story_1830', 'after_story_1840']) {
         const safe = maskNodeTitle(orb, '', locale, true)
-        const hit = masked(safe).find(hit => hit.nodeId === id)!
+        const hit = masked(safe).find((hit) => hit.nodeId === id)!
         assert.ok(caution(hit).includes(safe))
         assert.doesNotMatch(searchableCopy(hit), /wedding|婚礼|結婚式/)
         assert.ok(!searchableCopy(hit).includes(label(orb)))
-        assert.ok(!masked(label(orb)).some(hit => hit.nodeId === id))
-        assert.ok(caution(raw(label(orb)).find(hit => hit.nodeId === id)!).includes(label(orb)))
+        assert.ok(!masked(label(orb)).some((hit) => hit.nodeId === id))
+        assert.ok(caution(raw(label(orb)).find((hit) => hit.nodeId === id)!).includes(label(orb)))
       }
     }
   }
@@ -1280,8 +1551,8 @@ test('shielded search matches only visible titles, badges, context and comment r
 test('Spotlight masks protected parent titles in repeated branch contexts', () => {
   for (const lang of searchLocales) {
     const locale = languageFromPrefix(lang)!
-    const query = searchIndexes[lang].docs.find(doc => doc.nodeId === 'after_story_1812')!.text
-    const hit = searchers[lang](query).find(hit => hit.nodeId === 'after_story_1812')!
+    const query = searchIndexes[lang].docs.find((doc) => doc.nodeId === 'after_story_1812')!.text
+    const hit = searchers[lang](query).find((hit) => hit.nodeId === 'after_story_1812')!
     assert.ok(hit.parent && hit.parentNodeId && isSpoilerMaskedTitle(hit.parentNodeId, true))
     assert.ok(resultContext(hit, locale, false).includes(hit.parent))
     assert.ok(!resultContext(hit, locale, true).includes(hit.parent))
@@ -1293,21 +1564,28 @@ test('generated search preserves public card labels and is byte-for-byte determi
   const generatedAgain = generateSearchIndexes()
   for (const lang of searchLocales) {
     const prior = buildNodeIndex(lang)
-    const actual = Object.fromEntries(searchIndexes[lang].docs.map(({ sectionId, nodeId, text }) =>
-      [nodeId, { sectionId, text }],
-    ))
+    const actual = Object.fromEntries(
+      searchIndexes[lang].docs.map(({ sectionId, nodeId, text }) => [nodeId, { sectionId, text }]),
+    )
     assert.deepEqual(actual, prior, lang)
     assert.equal(serializeSearchIndex(generatedAgain[lang]), serializeSearchIndex(searchIndexes[lang]), lang)
   }
 })
 
 test('search alias validation rejects stale or malformed targets', () => {
-  const validate = (value: unknown) => loadGuide(file => file === 'search-aliases.json' ? value : readGuideJson(file))
+  const validate = (value: unknown) =>
+    loadGuide((file) => (file === 'search-aliases.json' ? value : readGuideJson(file)))
   assert.throws(() => validate({ routes: { misspelled: ['ふうこ'] }, readings: {}, cards: [] }), /alias route/)
-  assert.throws(() => validate({ routes: {}, readings: { '鼻': 'nose' }, cards: [] }), /invalid reading/)
-  assert.throws(() => validate({ routes: {}, readings: {}, cards: [
-    { sectionId: 'kappei', nodeId: 'fuuko_0800', aliases: ['はなをもむ'] },
-  ] }), /alias target/)
+  assert.throws(() => validate({ routes: {}, readings: { 鼻: 'nose' }, cards: [] }), /invalid reading/)
+  assert.throws(
+    () =>
+      validate({
+        routes: {},
+        readings: {},
+        cards: [{ sectionId: 'kappei', nodeId: 'fuuko_0800', aliases: ['はなをもむ'] }],
+      }),
+    /alias target/,
+  )
 })
 
 type SearchBenchmarkCase = {
@@ -1321,7 +1599,7 @@ type SearchBenchmarkCase = {
 
 test('search keeps calendar context compact without shortening route entry titles', () => {
   for (const lang of searchLocales) {
-    const docs = new Map(searchIndexes[lang].docs.map(doc => [doc.nodeId, doc]))
+    const docs = new Map(searchIndexes[lang].docs.map((doc) => [doc.nodeId, doc]))
     for (const { nodes } of sections) {
       for (const node of nodes) {
         if (node.kind !== 'date') continue
@@ -1333,29 +1611,42 @@ test('search keeps calendar context compact without shortening route entry title
     assert.equal(docs.get('misae_0020')!.date, lang === 'en' ? 'April 21' : '4月21日')
   }
   for (const query of ['4月21日', '美佐枝线']) {
-    assert.ok(searchers.zh(query).some(hit => hit.nodeId === 'misae_0010'), query)
+    assert.ok(
+      searchers.zh(query).some((hit) => hit.nodeId === 'misae_0010'),
+      query,
+    )
   }
 })
 
 test('labeled multilingual search benchmark', (t) => {
-  const cases = JSON.parse(fs.readFileSync(new URL('./fixtures/search-benchmark.json', import.meta.url), 'utf8')) as SearchBenchmarkCase[]
-  const releasedSearchers = Object.fromEntries(searchLocales.map(lang => [
-    lang, createSearcher(JSON.parse(serializeSearchIndex(searchIndexes[lang])) as SearchIndex),
-  ]))
+  const cases = JSON.parse(
+    fs.readFileSync(new URL('./fixtures/search-benchmark.json', import.meta.url), 'utf8'),
+  ) as SearchBenchmarkCase[]
+  const releasedSearchers = Object.fromEntries(
+    searchLocales.map((lang) => [
+      lang,
+      createSearcher(JSON.parse(serializeSearchIndex(searchIndexes[lang])) as SearchIndex),
+    ]),
+  )
   const totals = new Map<string, { count: number; top1: number; top3: number }>()
   for (const { category, lang, query, expected, top, reject } of cases) {
     const hits = releasedSearchers[lang](query)
     const rank = expected.length
-      ? hits.findIndex(hit => expected.some(([section, node]) => hit.sectionId === section && hit.nodeId === node))
-      : hits.length ? -1 : 0
+      ? hits.findIndex((hit) => expected.some(([section, node]) => hit.sectionId === section && hit.nodeId === node))
+      : hits.length
+        ? -1
+        : 0
     const row = totals.get(category) ?? { count: 0, top1: 0, top3: 0 }
     row.count++
     if (rank === 0) row.top1++
     if (rank >= 0 && rank < 3) row.top3++
     totals.set(category, row)
-    const summary = `${category} ${lang} "${query}" returned ${hits.slice(0, 3).map(hit => hit.nodeId).join(', ')}`
+    const summary = `${category} ${lang} "${query}" returned ${hits
+      .slice(0, 3)
+      .map((hit) => hit.nodeId)
+      .join(', ')}`
     assert.ok(rank >= 0 && rank < (top ?? 1), summary)
-    assert.ok(!hits.some(hit => reject?.includes(hit.nodeId)), summary + ' with a rejected near-neighbor')
+    assert.ok(!hits.some((hit) => reject?.includes(hit.nodeId)), summary + ' with a rejected near-neighbor')
   }
   for (const [category, { count, top1, top3 }] of totals) {
     t.diagnostic(`${category}: top-1 ${top1}/${count}, top-3 ${top3}/${count}`)
@@ -1363,7 +1654,7 @@ test('labeled multilingual search benchmark', (t) => {
 })
 
 function assertExplicitDecisions(section: NeutralSection) {
-  const decisions = new Set(section.nodes.filter(node => node.kind === 'condition').map(node => node.id))
+  const decisions = new Set(section.nodes.filter((node) => node.kind === 'condition').map((node) => node.id))
   const seen = new Set<string>()
   for (const edge of section.edges) {
     if (!isDrawnEdge(edge) || decisions.has(edge.from) || liveChoices.has(edge.from)) continue
@@ -1386,20 +1677,36 @@ test('geometry rejects escaped or overlapping slots, detached endpoints and unre
   const badge = { kind: 'badge' as const, x: 1, y: 1, width: 8, height: 5 }
   const card = { id: 'a', x: 0, y: 0, width: 20, height: 10, slots: [badge] }
   const target = { ...card, id: 'b', y: 40 }
-  const wire = { id: 'ab', from: 'a', to: 'b', points: [{ x: 10, y: 10 }, { x: 10, y: 40 }] }
+  const wire = {
+    id: 'ab',
+    from: 'a',
+    to: 'b',
+    points: [
+      { x: 10, y: 10 },
+      { x: 10, y: 40 },
+    ],
+  }
   const other = { ...card, id: 'c', y: 15 }
   const kinds = (cards: Parameters<typeof auditGeometry>[1], edges = [wire]) =>
-    auditGeometry('test', cards, edges).issues.map(issue => issue.kind)
+    auditGeometry('test', cards, edges).issues.map((issue) => issue.kind)
   assert.deepEqual(kinds([card, target]), [])
-  assert.deepEqual(kinds([{ ...card, slots: [badge, { ...badge, kind: 'pill', x: 7, width: 14 }] }, target]),
-    ['slot-bounds', 'slot-overlap'])
+  assert.deepEqual(kinds([{ ...card, slots: [badge, { ...badge, kind: 'pill', x: 7, width: 14 }] }, target]), [
+    'slot-bounds',
+    'slot-overlap',
+  ])
   assert.deepEqual(kinds([card, other, target]), ['edge-through-card'])
   assert.deepEqual(kinds([card, { ...target, y: 41 }]), ['endpoint'])
   const second = { ...wire, id: 'cd', from: 'c', to: 'd' }
   const errors = kinds([card, target, other, { ...target, id: 'd' }], [wire, second])
   assert.ok(errors.includes('false-merge'))
   assert.ok(errors.includes('card-overlap'))
-  const across = { ...second, points: [{ x: 0, y: 20 }, { x: 20, y: 20 }] }
+  const across = {
+    ...second,
+    points: [
+      { x: 0, y: 20 },
+      { x: 20, y: 20 },
+    ],
+  }
   assert.ok(kinds([card, target, other, { ...target, id: 'd' }], [wire, across]).includes('crossing-count'))
 })
 
@@ -1420,7 +1727,7 @@ test('condition results retain branch styling unless they award a Light Orb', ()
   const section = localizeSection(neutral, values, { choices: liveChoiceNodes(menuTable) })
   const kinds = displayKinds(section)
   for (const id of ['apr14_0060', 'apr14_0070']) assert.equal(kinds.get(id), 'condition_branch')
-  section.nodes.find(node => node.id === 'apr14_0060')!.optionStyle = 'orb'
+  section.nodes.find((node) => node.id === 'apr14_0060')!.optionStyle = 'orb'
   assert.equal(displayKinds(section).get('apr14_0060'), 'orb')
 })
 
@@ -1432,7 +1739,7 @@ test('card measurement reserves wrapping space for title icons', () => {
   const { nodes } = localized
   const kinds = displayKinds(localized)
   for (const id of ['tomoyo_0760', 'tomoyo_0720']) {
-    const node = nodes.find(node => node.id === id)!
+    const node = nodes.find((node) => node.id === id)!
     assert.equal(kinds.get(id), 'event')
     const content = cardSlots(localized, node, buildOptionAttribution(localized, eventMarks))
     assert.equal(content.hasIcon, true)
@@ -1447,7 +1754,7 @@ test('orb spending is an automatic event and never an award or a player choice',
   const { values } = readLocale('zh', 'sections/nagisa.json')
   const { nodes } = localizeSection(section, values, { choices: liveChoiceNodes(menuTable) })
   for (const id of ['nagisa_1330', 'nagisa_1360']) {
-    assert.equal(nodes.find(node => node.id === id)?.optionStyle, 'event')
+    assert.equal(nodes.find((node) => node.id === id)?.optionStyle, 'event')
   }
 })
 
@@ -1457,19 +1764,21 @@ test('chapter reading keeps menus together, respects joins and includes every no
     const { values } = readLocale('zh', 'sections/' + file)
     const { section, reading, attribution } = presentChapter(localizeSection(neutral, values), eventMarks)
     const { nodes } = computeLayout(section, { attribution })
-    const notes = section.nodes.filter(n =>
-      nodes[n.id] && hasRemainingCommentBody(n, attribution.pathGroupsByParent.get(n.id) ?? []),
+    const notes = section.nodes.filter(
+      (n) => nodes[n.id] && hasRemainingCommentBody(n, attribution.pathGroupsByParent.get(n.id) ?? []),
     )
-    const ordered = reading.filter(n => hasRemainingCommentBody(n, attribution.pathGroupsByParent.get(n.id) ?? []))
-    assert.deepEqual(ordered.map(n => n.id).sort(), notes.map(n => n.id).sort(), file)
-    const ids = reading.map(node => node.id)
+    const ordered = reading.filter((n) => hasRemainingCommentBody(n, attribution.pathGroupsByParent.get(n.id) ?? []))
+    assert.deepEqual(ordered.map((n) => n.id).sort(), notes.map((n) => n.id).sort(), file)
+    const ids = reading.map((node) => node.id)
     assert.deepEqual([...ids].sort(), Object.keys(nodes).sort(), file)
     for (const { from, to } of section.edges.filter(isDrawnEdge)) {
       if (nodes[from] && nodes[to]) assert.ok(ids.indexOf(from) < ids.indexOf(to), from + ' before ' + to)
     }
-    for (const id of ids.filter(id => liveChoices.has(id))) {
-      const options = section.edges.filter(e => e.from === id && isDrawnEdge(e))
-        .map(e => e.to).filter(to => nodes[to] && section.nodes.find(n => n.id === to)?.kind === 'option')
+    for (const id of ids.filter((id) => liveChoices.has(id))) {
+      const options = section.edges
+        .filter((e) => e.from === id && isDrawnEdge(e))
+        .map((e) => e.to)
+        .filter((to) => nodes[to] && section.nodes.find((n) => n.id === to)?.kind === 'option')
         .sort((a, b) => nodes[a].x - nodes[b].x)
       const start = ids.indexOf(id) + 1
       assert.deepEqual(ids.slice(start, start + options.length), options, id)
@@ -1478,15 +1787,27 @@ test('chapter reading keeps menus together, respects joins and includes every no
 })
 
 test('single-choice events move to children without leaving paths or empty notes', () => {
-  for (const [day, parent, child] of [['19', 'apr19_0120', 'apr19_0150'], ['24', 'apr24_0780', 'apr24_0790']]) {
+  for (const [day, parent, child] of [
+    ['19', 'apr19_0120', 'apr19_0150'],
+    ['24', 'apr24_0780', 'apr24_0790'],
+  ]) {
     const file = 'sections/public/apr-' + day + '.json'
     const neutral = guide.sections.get(file.slice('sections/'.length, -5))!
     const { values } = readLocale('zh', file)
     const { reading, attribution } = presentChapter(localizeSection(neutral, values), eventMarks)
     assert.equal(attribution.pathGroupsByParent.has(parent), false)
     assert.ok(attribution.eventMarksByNode.get(child)?.length)
-    assert.equal(attribution.attributedGroupsByNode.get(child)?.[0].eventNote, values['node.' + parent + '.comment.optionNote.0'])
-    assert.equal(hasRemainingCommentBody(reading.find(n => n.id === parent)!, []), day === '24')
+    assert.equal(
+      attribution.attributedGroupsByNode.get(child)?.[0].eventNote,
+      values['node.' + parent + '.comment.optionNote.0'],
+    )
+    assert.equal(
+      hasRemainingCommentBody(
+        reading.find((n) => n.id === parent)!,
+        [],
+      ),
+      day === '24',
+    )
   }
 })
 
@@ -1504,14 +1825,14 @@ test('reusing chart order preserves all card and edge coordinates across save ma
   const place = prepareLayout(section)
   const initial = place({ attribution })
   const menu = 'fuuko_1450'
-  const cardHeights = new Map(Object.values(initial.nodes).map(node => [node.id, node.height]))
+  const cardHeights = new Map(Object.values(initial.nodes).map((node) => [node.id, node.height]))
   const original = cardHeights.get(menu)!
   cardHeights.set(menu, original + 27)
   for (const cardWidth of [undefined, MIN_CARD_W, undefined]) {
     const options = { attribution, cardWidth, cardHeights }
     const updated = place(options)
     assert.deepEqual(updated, computeLayout(section, options))
-    const outgoing = updated.edges.find(edge => edge.from === menu)!
+    const outgoing = updated.edges.find((edge) => edge.from === menu)!
     assert.equal(outgoing.points[0].y, updated.nodes[menu].y + original + 27)
   }
   cardHeights.set(menu, original)
@@ -1522,7 +1843,10 @@ test('compact card ports stay inside both endpoints even at wide joins', () => {
   for (const section of sections) {
     const { values } = readLocale('zh', 'sections/' + section.sectionId + '.json')
     const localized = localizeSection(section, values)
-    const { nodes, edges } = computeLayout(localized, { cardWidth: MIN_CARD_W, attribution: buildOptionAttribution(localized, eventMarks) })
+    const { nodes, edges } = computeLayout(localized, {
+      cardWidth: MIN_CARD_W,
+      attribution: buildOptionAttribution(localized, eventMarks),
+    })
     for (const { id, from, to, points } of edges) {
       const start = points[0].x - nodes[from].x
       const end = points.at(-1)!.x - nodes[to].x
@@ -1535,15 +1859,17 @@ test('compact card ports stay inside both endpoints even at wide joins', () => {
 test('After Story merges stay between their parents when they fork again', () => {
   const { nodes, edges } = chapterLayout('after-story')
   for (const id of ['after_story_1330', 'after_story_1770', 'after_story_1831']) {
-    const parents = edges.filter(e => e.to === id).map(e => nodes[e.from].x)
+    const parents = edges.filter((e) => e.to === id).map((e) => nodes[e.from].x)
     assert.ok(nodes[id].x >= Math.min(...parents) && nodes[id].x <= Math.max(...parents), id)
   }
 })
 
 test('Fuko singleton rows without bypasses share a vertical spine', () => {
   const { nodes, edges, layers } = chapterLayout('fuuko')
-  const cuts = layers.filter(({ layer, ids }) => ids.length === 1 &&
-    !edges.some(e => nodes[e.from].layer < layer && nodes[e.to].layer > layer))
+  const cuts = layers.filter(
+    ({ layer, ids }) =>
+      ids.length === 1 && !edges.some((e) => nodes[e.from].layer < layer && nodes[e.to].layer > layer),
+  )
   assert.ok(cuts.length > 1)
   assert.equal(new Set(cuts.map(({ ids }) => nodes[ids[0]].x)).size, 1)
 })
@@ -1551,14 +1877,30 @@ test('Fuko singleton rows without bypasses share a vertical spine', () => {
 test('layout contracts a hidden chain and preserves visible branches', () => {
   const ids = ['start', 'hidden1', 'hidden2', 'left', 'right']
   const section: Section = {
-    sectionId: 'test', route: 'test', title: '', subtitle: '', subgraphs: [],
+    sectionId: 'test',
+    route: 'test',
+    title: '',
+    subtitle: '',
+    subgraphs: [],
     nodes: ids.map((id) => ({
-      id, kind: 'option', text: id, jumps: [], routeBadges: [],
+      id,
+      kind: 'option',
+      text: id,
+      jumps: [],
+      routeBadges: [],
       visibility: id.startsWith('hidden') ? 'hidden' : undefined,
     })),
-    edges: [['start', 'hidden1'], ['hidden1', 'hidden2'], ['hidden2', 'left'],
-      ['hidden1', 'right'], ['start', 'right']].map(([from, to]) => ({
-      id: from + '--' + to, from, to, source: 'direct',
+    edges: [
+      ['start', 'hidden1'],
+      ['hidden1', 'hidden2'],
+      ['hidden2', 'left'],
+      ['hidden1', 'right'],
+      ['start', 'right'],
+    ].map(([from, to]) => ({
+      id: from + '--' + to,
+      from,
+      to,
+      source: 'direct',
     })),
   }
   const layout = computeLayout(section, { attribution: buildOptionAttribution(section, []) })
@@ -1566,11 +1908,15 @@ test('layout contracts a hidden chain and preserves visible branches', () => {
   assert.deepEqual(layout.edges.map((edge) => edge.id).sort(), ['start--left', 'start--right'])
 })
 
-test('Markdown pairs local answers with their fork in each language', async t => {
+test('Markdown pairs local answers with their fork in each language', async (t) => {
   const server = await presentationServer()
   t.after(() => server.close())
   const { chapterMarkdown } = await server.ssrLoadModule('/src/chapter-http.server.ts')
-  for (const [prefix, warning] of [['zh', '剧透警告'], ['en', 'Spoiler warning'], ['ja', 'ネタバレ注意']] as const) {
+  for (const [prefix, warning] of [
+    ['zh', '剧透警告'],
+    ['en', 'Spoiler warning'],
+    ['ja', 'ネタバレ注意'],
+  ] as const) {
     for (const [id, question, answer] of [
       ['fuuko_0230', 'fuuko_0180', 'fuuko_0220'],
       ['fuuko_0850', 'fuuko_0820', 'fuuko_0830'],
@@ -1598,40 +1944,55 @@ test('chapter Markdown keeps variants nested and retries attached to their choic
     title: 'Example [April 20]',
     route: 'Common Route',
     sectionId: 'example',
-    nodes: [{
-      id: 'example_0010',
-      title: 'Decide',
-      kind: 'Choice',
-      isOption: false,
-      notes: [{ id: 'example', visibility: 'public', text: 'Returns only when the condition is met.' }],
-      groups: [
-        {
-          label: 'Game choices',
-          ordered: true,
-          items: [
-            { parts: [{ text: 'Take a chance' }, { text: ' — Conditional retry', target: { sectionId: 'example', nodeId: 'example_0010' } }] },
-            { parts: [{ text: 'Leave' }] },
-          ],
-        },
-        {
-          label: 'Other teammate variants',
-          items: [{
-            parts: [{ text: 'Teammate A' }],
-            groups: [{ label: '', ordered: true, items: [{ parts: [{ text: 'Pass to A & B' }] }] }],
-          }],
-        },
-      ],
-    }],
+    nodes: [
+      {
+        id: 'example_0010',
+        title: 'Decide',
+        kind: 'Choice',
+        isOption: false,
+        notes: [{ id: 'example', visibility: 'public', text: 'Returns only when the condition is met.' }],
+        groups: [
+          {
+            label: 'Game choices',
+            ordered: true,
+            items: [
+              {
+                parts: [
+                  { text: 'Take a chance' },
+                  { text: ' — Conditional retry', target: { sectionId: 'example', nodeId: 'example_0010' } },
+                ],
+              },
+              { parts: [{ text: 'Leave' }] },
+            ],
+          },
+          {
+            label: 'Other teammate variants',
+            items: [
+              {
+                parts: [{ text: 'Teammate A' }],
+                groups: [{ label: '', ordered: true, items: [{ parts: [{ text: 'Pass to A & B' }] }] }],
+              },
+            ],
+          },
+        ],
+      },
+    ],
   }
   const markdown = renderChapterMarkdown(chapter, [])
   assert.equal(markdown, renderChapterMarkdown(structuredClone(chapter), []))
   assert.ok(markdown.startsWith('# Example \\[April 20\\]\n'))
-  assert.ok(markdown.includes('1. Take a chance[ — Conditional retry](https://clannad.moe/en/guide-markdown/example#example_0010)\n2. Leave\n'))
+  assert.ok(
+    markdown.includes(
+      '1. Take a chance[ — Conditional retry](https://clannad.moe/en/guide-markdown/example#example_0010)\n2. Leave\n',
+    ),
+  )
   assert.ok(markdown.includes('- Teammate A\n  1. Pass to A &amp; B\n'))
 })
 
 test('all 49 endings use uniform casing and script across zh, en, and ja', () => {
-  const quitIds = sections.flatMap(section => section.nodes.filter(node => node.kind === 'quit').map(node => node.id))
+  const quitIds = sections.flatMap((section) =>
+    section.nodes.filter((node) => node.kind === 'quit').map((node) => node.id),
+  )
   assert.equal(quitIds.length, 49)
   const indexes = {
     zh: buildNodeIndex('zh'),
@@ -1645,7 +2006,11 @@ test('all 49 endings use uniform casing and script across zh, en, and ja', () =>
     const jaText = indexes.ja[id].text
     assert.doesNotMatch(zhText, /\b(?:GOOD|BAD|TRUE)?\s*ENDING\b/, `zh ${id}: ${zhText}`)
     assert.match(zhText, /(?:Good|Bad|True) Ending|汐 Ending/, `zh ${id}: ${zhText}`)
-    assert.doesNotMatch(enText, /\b(?:GOOD|BAD|TRUE)?\s*ENDING\b|\b(?:Nagisa|Fuko|Akio|Kappei|Tomoyo|Yukine|Kotomi|Misae|Kyou|Ryou|Koumura) (?:Good|Bad|True) Ending|Common Route Bad Ending|Sandlot Baseball|amateur baseball/, `en ${id}: ${enText}`)
+    assert.doesNotMatch(
+      enText,
+      /\b(?:GOOD|BAD|TRUE)?\s*ENDING\b|\b(?:Nagisa|Fuko|Akio|Kappei|Tomoyo|Yukine|Kotomi|Misae|Kyou|Ryou|Koumura) (?:Good|Bad|True) Ending|Common Route Bad Ending|Sandlot Baseball|amateur baseball/,
+      `en ${id}: ${enText}`,
+    )
     assert.match(enText, /(?:Good|Bad|True) Ending|Ushio Ending/, `en ${id}: ${enText}`)
     assert.doesNotMatch(jaText, /ending|共通ルート/i, `ja ${id}: ${jaText}`)
     assert.match(jaText, /(?:グッド|バッド|トゥルー)エンド|汐エンド/, `ja ${id}: ${jaText}`)
@@ -1664,7 +2029,8 @@ function checkGlossary(lang: keyof typeof forbiddenCopy, text: string, source: s
   const editorial = text.replaceAll('TBS official site (After Story)', '').replaceAll('CLANNAD ~After Story~', '')
   assert.doesNotMatch(editorial, /\bAfter Story\b/, source)
   // Compact status badges use single uppercase words. Prose spells out the ending class.
-  if (!source.endsWith(' ui_companion_badge_true') && !source.endsWith(' ui_companion_badge_good')) assert.doesNotMatch(text, /\b(?:TRUE|GOOD)\b/, source)
+  if (!source.endsWith(' ui_companion_badge_true') && !source.endsWith(' ui_companion_badge_good'))
+    assert.doesNotMatch(text, /\b(?:TRUE|GOOD)\b/, source)
   if (!condition) return
   if (lang === 'zh') assert.doesNotMatch(text, /是否|线(?:完全)?进入$/, source)
   if (lang === 'en') assert.doesNotMatch(text, /'/, source)
@@ -1677,7 +2043,12 @@ test('guide copy follows the trilingual glossary, including condition and masked
     const locale = languageFromPrefix(lang)!
     const checkValues = (file: string, values: Record<string, string>, conditions = new Set<string>()) => {
       for (const [key, text] of Object.entries(values)) {
-        checkGlossary(lang, typeof text === 'string' ? text : JSON.stringify(text), file + ' ' + key, conditions.has(key))
+        checkGlossary(
+          lang,
+          typeof text === 'string' ? text : JSON.stringify(text),
+          file + ' ' + key,
+          conditions.has(key),
+        )
       }
     }
     const messages = new URL(`../../packages/web/messages/${locale}.json`, import.meta.url)
@@ -1692,7 +2063,14 @@ test('guide copy follows the trilingual glossary, including condition and masked
       if (file === 'catalog.json') {
         // Preserve the published Steam strings verbatim, like the official menu labels.
         const { editorial, introCard, discovery, markdown, hiddenAchievement, eventAliases } = guide.catalogs[lang]
-        for (const [key, entry] of Object.entries({ editorial, introCard, discovery, markdown, hiddenAchievement, eventAliases })) {
+        for (const [key, entry] of Object.entries({
+          editorial,
+          introCard,
+          discovery,
+          markdown,
+          hiddenAchievement,
+          eventAliases,
+        })) {
           checkGlossary(lang, JSON.stringify(entry), file + '/' + key)
         }
         continue
@@ -1715,31 +2093,35 @@ test('guide copy follows the trilingual glossary, including condition and masked
 })
 
 test('legacy ending and Light Orb queries remain searchable after terminology normalization', () => {
-  assert.ok(searchers.en("Nagisa's True Ending").some(d => d.nodeId === 'after_story_1740'))
-  assert.ok(searchers.en('orb of light').some(d => d.nodeId === 'tomoyo_0940'))
-  assert.ok(searchers.ja('BAD ENDING').some(d => d.nodeId === 'tomoyo_0470'))
-  assert.ok(searchers.ja('共通 BAD ENDING').some(d => d.nodeId === 'misae_0150'))
-  assert.ok(searchers.zh('光').some(d => d.nodeId === 'tomoyo_0940'))
-  assert.ok(searchers.ja('「光」').some(d => d.nodeId === 'tomoyo_0940'))
+  assert.ok(searchers.en("Nagisa's True Ending").some((d) => d.nodeId === 'after_story_1740'))
+  assert.ok(searchers.en('orb of light').some((d) => d.nodeId === 'tomoyo_0940'))
+  assert.ok(searchers.ja('BAD ENDING').some((d) => d.nodeId === 'tomoyo_0470'))
+  assert.ok(searchers.ja('共通 BAD ENDING').some((d) => d.nodeId === 'misae_0150'))
+  assert.ok(searchers.zh('光').some((d) => d.nodeId === 'tomoyo_0940'))
+  assert.ok(searchers.ja('「光」').some((d) => d.nodeId === 'tomoyo_0940'))
 })
 
 test('released indexes rank route spellings and the Master achievement in every locale', () => {
   for (const lang of searchLocales) {
     const find = createSearcher(JSON.parse(serializeSearchIndex(searchIndexes[lang])))
-    for (const [query, section] of [['AFTERSTORY', 'after-story'], ['Fūko', 'fuuko'], ['Ryo', 'fujibayashi']]) {
+    for (const [query, section] of [
+      ['AFTERSTORY', 'after-story'],
+      ['Fūko', 'fuuko'],
+      ['Ryo', 'fujibayashi'],
+    ]) {
       assert.equal(find(query)[0]?.sectionId, section, lang + ': ' + query)
     }
     assert.equal(find('Master')[0]?.nodeId, 'fuuko_0850')
     const orb = find({ zh: '光玉', ja: '光の玉', en: 'light orb' }[lang])
-    assert.equal(orb.slice(0, 60).find(hit => hit.nodeId === 'after_story_1812')?.sourceNodeId, 'after_story_1830')
-    assert.equal(find('光玉').find(hit => hit.nodeId === 'after_story_1812')?.sourceNodeId, 'after_story_1830')
-    const badge = find(lang === 'en' ? 'Ushio' : '汐').find(hit => hit.nodeId === 'after_story_0800')
+    assert.equal(orb.slice(0, 60).find((hit) => hit.nodeId === 'after_story_1812')?.sourceNodeId, 'after_story_1830')
+    assert.equal(find('光玉').find((hit) => hit.nodeId === 'after_story_1812')?.sourceNodeId, 'after_story_1830')
+    const badge = find(lang === 'en' ? 'Ushio' : '汐').find((hit) => hit.nodeId === 'after_story_0800')
     assert.equal(badge?.sourceBadgeKey, 'ushio')
     assert.equal(maskedBadgeLabel(badge?.sourceBadgeKey, true, 'Character', 'after-story'), 'Character B')
     assert.equal(maskedBadgeLabel(badge?.sourceBadgeKey, false, 'Character', 'after-story'), undefined)
     assert.equal(maskedBadgeLabel('nagisa', true, 'Character', 'after-story'), undefined)
-    assert.ok(find('AFTERSTORY').some(hit => hit.parent && hit.parentNodeId))
-    assert.ok(find('4/20').some(hit => hit.date && hit.dateNodeId))
+    assert.ok(find('AFTERSTORY').some((hit) => hit.parent && hit.parentNodeId))
+    assert.ok(find('4/20').some((hit) => hit.date && hit.dateNodeId))
   }
 })
 
@@ -1748,14 +2130,22 @@ test('route badges distinguish direct options and assign each key only once per 
   const exit = { side: 'right', effect: 'exit', key: 'misae' } as const
   type Badge = typeof enter | typeof exit
   function failures(left: Badge[], right: Badge[]) {
-    return collect(check => checkSectionRouteBadges({
-      nodes: [
-        { id: 'menu', kind: 'selection', routeBadges: [] },
-        { id: 'a', kind: 'option', routeBadges: left },
-        { id: 'b', kind: 'option', routeBadges: right },
-      ],
-      edges: [{ from: 'menu', to: 'a' }, { from: 'menu', to: 'b' }],
-    }, check))
+    return collect((check) =>
+      checkSectionRouteBadges(
+        {
+          nodes: [
+            { id: 'menu', kind: 'selection', routeBadges: [] },
+            { id: 'a', kind: 'option', routeBadges: left },
+            { id: 'b', kind: 'option', routeBadges: right },
+          ],
+          edges: [
+            { from: 'menu', to: 'a' },
+            { from: 'menu', to: 'b' },
+          ],
+        },
+        check,
+      ),
+    )
   }
   assert.deepEqual(failures([enter], [exit]), [])
   assert.deepEqual(failures([enter], []), [])
@@ -1772,17 +2162,20 @@ test('route badges distinguish direct options and assign each key only once per 
 })
 
 test('a regenerated three-option menu rejects exits without a matching sibling entry', () => {
-  const changed = loadGuide(file => {
+  const changed = loadGuide((file) => {
     const data = readGuideJson(file)
     if (file === 'sections/public/apr-18.json') {
-      const option = (data as NeutralSection).nodes.find(n => n.id === 'apr18_0310')!
-      option.routeBadges = option.routeBadges.filter(b => b.key !== 'fuko' || b.effect !== 'enter')
+      const option = (data as NeutralSection).nodes.find((n) => n.id === 'apr18_0310')!
+      option.routeBadges = option.routeBadges.filter((b) => b.key !== 'fuko' || b.effect !== 'enter')
     }
     return data
   })
   const section = changed.sections.get('public/apr-18')!
-  assert.equal(section.edges.filter(edge => edge.from === 'apr18_0290').length, 3)
-  assert.deepEqual(collect(check => checkSectionRouteBadges(section, check)), ['apr18_0290:missing-enter:fuko'])
+  assert.equal(section.edges.filter((edge) => edge.from === 'apr18_0290').length, 3)
+  assert.deepEqual(
+    collect((check) => checkSectionRouteBadges(section, check)),
+    ['apr18_0290:missing-enter:fuko'],
+  )
 })
 
 test('menu conditions reject stale titles in every locale', () => {
@@ -1800,25 +2193,36 @@ test('menu conditions reject stale titles in every locale', () => {
 
 test('a menu condition answer still requires choiceRef when skipping is also allowed', () => {
   const section: NeutralSection = structuredClone(guide.sections.get('public/apr-16')!)
-  const child = section.nodes.find(node => node.id === 'apr16_0130')!
+  const child = section.nodes.find((node) => node.id === 'apr16_0130')!
   assert.equal(child.includesSkipped, true)
-  assert.deepEqual(collect(check => checkMenuBranch(child, check)), [])
+  assert.deepEqual(
+    collect((check) => checkMenuBranch(child, check)),
+    [],
+  )
   delete child.choiceRef
-  assert.deepEqual(collect(check => checkMenuBranch(child, check)), [
-    'missing choiceRef on menu condition branch apr16_0130',
-  ])
+  assert.deepEqual(
+    collect((check) => checkMenuBranch(child, check)),
+    ['missing choiceRef on menu condition branch apr16_0130'],
+  )
 })
 
 test('condition formulas reject invalid operands, routes and dead options', () => {
-  const nodes = new Map(['picked', 'other', 'scene'].map(id => [id, {
-    sectionId: 's', node: { kind: id === 'scene' ? 'selection' : 'option' },
-  }]))
-  const validate = (formula: ConditionFormula) => collect(check =>
-    checkConditionFormula(formula, nodes, new Map([['picked', 'scene']]), new Set(['r']), check))
+  const nodes = new Map(
+    ['picked', 'other', 'scene'].map((id) => [
+      id,
+      {
+        sectionId: 's',
+        node: { kind: id === 'scene' ? 'selection' : 'option' },
+      },
+    ]),
+  )
+  const validate = (formula: ConditionFormula) =>
+    collect((check) => checkConditionFormula(formula, nodes, new Map([['picked', 'scene']]), new Set(['r']), check))
   const picked = { kind: 'picked', ref: { sectionId: 's', nodeId: 'picked' } } as const
   assert.deepEqual(validate({ kind: 'all', routes: ['r'], items: [picked] }), [])
   const invalid: ConditionFormula[] = [
-    { kind: 'any', items: [] }, { kind: 'all', items: [] },
+    { kind: 'any', items: [] },
+    { kind: 'all', items: [] },
     { kind: 'any', routes: [], items: [picked] },
     { kind: 'any', routes: ['missing'], items: [picked] },
     { kind: 'observed', ref: { sectionId: 's', nodeId: 'missing' } },
@@ -1830,8 +2234,12 @@ test('condition formulas reject invalid operands, routes and dead options', () =
 })
 
 const noteFixture: NeutralComment = {
-  summaryId: 'summary', cautionId: 'caution', selectId: 'select', eventNoteId: 'note',
-  rules: [{ kind: 'case', textId: 'rule' }], events: [],
+  summaryId: 'summary',
+  cautionId: 'caution',
+  selectId: 'select',
+  eventNoteId: 'note',
+  rules: [{ kind: 'case', textId: 'rule' }],
+  events: [],
   optionGroups: [{ choices: [], events: [], eventNoteId: 'option' }],
   selectRefs: [
     { kind: 'node', sectionId: 's', nodeId: 'choice', color: 'red' },
@@ -1840,7 +2248,7 @@ const noteFixture: NeutralComment = {
 }
 const noteTexts = { select: '', caution: '', rule: 'A', note: 'See {0}', option: 'See {1}' }
 function templateErrors(changes: Record<string, string>) {
-  return collect(check => checkCommentTemplates(noteFixture, { ...noteTexts, ...changes }, check))
+  return collect((check) => checkCommentTemplates(noteFixture, { ...noteTexts, ...changes }, check))
 }
 
 test('ending references are blue and cannot turn dates into comment targets', () => {
@@ -1852,8 +2260,11 @@ test('ending references are blue and cannot turn dates into comment targets', ()
 
 test('route references use an explicit name, a formatted title or the route label', () => {
   const resolve = routeTextResolver({
-    ui_route_name: '{route} route', 'route.a.label': 'Common', 'route.b.title': 'B',
-    'route.c.label': 'C', 'route.c.name': 'Sisters',
+    ui_route_name: '{route} route',
+    'route.a.label': 'Common',
+    'route.b.title': 'B',
+    'route.c.label': 'C',
+    'route.c.name': 'Sisters',
   })
   assert.deepEqual(['a', 'b', 'c'].map(resolve), ['Common', 'B route', 'Sisters'])
 })
@@ -1861,7 +2272,9 @@ test('route references use an explicit name, a formatted title or the route labe
 test('comment templates reject raw tags and unlinked guide references', () => {
   for (const field of Object.keys(noteTexts)) {
     for (const tag of ['red', 'blue', 'b']) {
-      assert.ok(templateErrors({ [field]: '<' + tag + '>{0}{1}</' + tag + '>' }).some(error => error.includes('markup')))
+      assert.ok(
+        templateErrors({ [field]: '<' + tag + '>{0}{1}</' + tag + '>' }).some((error) => error.includes('markup')),
+      )
     }
   }
   for (const field of ['select', 'caution', 'rule']) {
@@ -1876,11 +2289,12 @@ test('comment templates reject raw tags and unlinked guide references', () => {
 test('event notes and option notes own validated and localized references', () => {
   assert.deepEqual(templateErrors({}), [])
   for (const field of ['note', 'option']) {
-    assert.ok(templateErrors({ [field]: '{2}' }).some(error => error.includes('out of range')))
-    assert.ok(templateErrors({ [field]: '' }).some(error => error.includes('drops')))
+    assert.ok(templateErrors({ [field]: '{2}' }).some((error) => error.includes('out of range')))
+    assert.ok(templateErrors({ [field]: '' }).some((error) => error.includes('drops')))
   }
   const comment = localizeComment(noteFixture, noteTexts, {
-    nodeIndex: new Map([['choice', { text: 'Choice' }]]), routeText: () => 'Route',
+    nodeIndex: new Map([['choice', { text: 'Choice' }]]),
+    routeText: () => 'Route',
   })!
   assert.equal(selectSegmentText(comment.eventNoteSegments!), 'See Choice')
   assert.equal(selectSegmentText(comment.optionGroups[0].eventNoteSegments!), 'See Route')
@@ -1888,24 +2302,50 @@ test('event notes and option notes own validated and localized references', () =
 
 test('formula rows preserve alternatives, route links, observations and De Morgan negation in every locale', () => {
   const leaf = (nodeId: string): ConditionFormula => ({ kind: 'picked', ref: { sectionId: 'public/apr-21', nodeId } })
-  const index = new Map([['menu', { text: 'M' }], ['a', { text: 'A', parentId: 'menu' }],
-    ['b', { text: 'B', parentId: 'menu' }], ['scene', { text: 'S' }]])
+  const index = new Map([
+    ['menu', { text: 'M' }],
+    ['a', { text: 'A', parentId: 'menu' }],
+    ['b', { text: 'B', parentId: 'menu' }],
+    ['scene', { text: 'S' }],
+  ])
   for (const lang of searchLocales) {
-    const format = (formula: ConditionFormula) => formatConditionFormula(formula, lang, index, { ...guide.chunkValues(lang, 'core'), 'route.r.label': 'R' }, { trueBranch: 'Y', falseBranch: 'N' })
-    const rows = format({ kind: 'any', items: [
-      { kind: 'all', routes: ['r'], items: [leaf('a'), leaf('b')] },
-      { kind: 'observed', ref: { sectionId: 'public/apr-23', nodeId: 'scene' } },
-    ] })
-    assert.deepEqual(rows.map(row => row.kind), ['case', 'case', 'outcome'])
-    assert.deepEqual(rows[0].segments.filter(s => s.kind === 'ref').map(s => s.text), ['R', 'M', 'A', 'M', 'B'])
+    const format = (formula: ConditionFormula) =>
+      formatConditionFormula(
+        formula,
+        lang,
+        index,
+        { ...guide.chunkValues(lang, 'core'), 'route.r.label': 'R' },
+        { trueBranch: 'Y', falseBranch: 'N' },
+      )
+    const rows = format({
+      kind: 'any',
+      items: [
+        { kind: 'all', routes: ['r'], items: [leaf('a'), leaf('b')] },
+        { kind: 'observed', ref: { sectionId: 'public/apr-23', nodeId: 'scene' } },
+      ],
+    })
+    assert.deepEqual(
+      rows.map((row) => row.kind),
+      ['case', 'case', 'outcome'],
+    )
+    assert.deepEqual(
+      rows[0].segments.filter((s) => s.kind === 'ref').map((s) => s.text),
+      ['R', 'M', 'A', 'M', 'B'],
+    )
     assert.match(selectSegmentText(rows[1].segments), /4\/23.*S/)
     assert.match(selectSegmentText(rows[2].segments), { zh: /任一/, en: /any/, ja: /いずれか/ }[lang])
-    const all = format({ kind: 'all', items: [
-      { kind: 'not', expr: { kind: 'all', items: [leaf('a'), { kind: 'not', expr: leaf('b') }] } },
-      { kind: 'not', expr: leaf('b') },
-    ] })
-    assert.deepEqual(all.map(row => row.kind), ['require', 'require', 'outcome'])
-    const [first, second, outcome] = all.map(row => selectSegmentText(row.segments))
+    const all = format({
+      kind: 'all',
+      items: [
+        { kind: 'not', expr: { kind: 'all', items: [leaf('a'), { kind: 'not', expr: leaf('b') }] } },
+        { kind: 'not', expr: leaf('b') },
+      ],
+    })
+    assert.deepEqual(
+      all.map((row) => row.kind),
+      ['require', 'require', 'outcome'],
+    )
+    const [first, second, outcome] = all.map((row) => selectSegmentText(row.segments))
     const skipped = { zh: '未触发', en: 'skipped menu', ja: '未発生' }[lang]
     assert.ok(first.includes(skipped) && second.includes(skipped))
     assert.ok(first.endsWith({ zh: ' 或 ', en: ' or ', ja: ' または ' }[lang] + '4/21 · M → B'))
@@ -1920,28 +2360,51 @@ test('every formula follows its two script branches in each locale', () => {
     for (const section of sections) {
       const { values } = readLocale(lang, 'sections/' + section.sectionId + '.json')
       const data = localizeSection(section, values, { lang, nodeIndex, core })
-      for (const node of data.nodes.filter(n => n.conditionFormula)) {
+      for (const node of data.nodes.filter((n) => n.conditionFormula)) {
         count++
         const rows = node.formulaRules!
-        const links = rows.flatMap(row => row.segments.flatMap(segment =>
-          segment.kind === 'ref' && segment.ref.kind === 'node' ? [segment.ref.nodeId] : []))
+        const links = rows.flatMap((row) =>
+          row.segments.flatMap((segment) =>
+            segment.kind === 'ref' && segment.ref.kind === 'node' ? [segment.ref.nodeId] : [],
+          ),
+        )
         if (node.id === 'apr18_0770') assert.deepEqual(links, ['apr18_0520', 'apr18_0530'])
         if (node.id === 'apr23_0500') {
           assert.ok(links.includes('apr19_0310') && !links.includes('apr18_0590'))
-          assert.ok(links.includes('apr15_0310') && !selectSegmentText(rows[1].segments).includes(core['formula.skipped']))
+          assert.ok(
+            links.includes('apr15_0310') && !selectSegmentText(rows[1].segments).includes(core['formula.skipped']),
+          )
         }
         assert.equal(rows.at(-1)?.kind, 'outcome')
         const result = selectSegmentText(rows.at(-1)!.segments)
         const { yes, no } = formulaBranches(section, node.id)
         const [left, right] = [nodeIndex.get(yes.id)!.text, nodeIndex.get(no.id)!.text]
-        assert.ok(result.includes({
-          zh: '进入「' + left + '」', en: 'follow “' + left + '”', ja: '「' + left + '」、',
-        }[lang]) && result.endsWith({
-          zh: '进入「' + right + '」。', en: 'otherwise follow “' + right + '”.', ja: '「' + right + '」へ進みます。',
-        }[lang]), result)
-        assert.throws(() => formulaBranches({ ...section, edges: section.edges.filter(e => e.to !== yes.id) }, node.id))
-        assert.throws(() => formulaBranches({ ...section, nodes: section.nodes.map(n => n === no
-          ? { ...n, scriptPoints: yes.scriptPoints } : n) }, node.id))
+        assert.ok(
+          result.includes(
+            {
+              zh: '进入「' + left + '」',
+              en: 'follow “' + left + '”',
+              ja: '「' + left + '」、',
+            }[lang],
+          ) &&
+            result.endsWith(
+              {
+                zh: '进入「' + right + '」。',
+                en: 'otherwise follow “' + right + '”.',
+                ja: '「' + right + '」へ進みます。',
+              }[lang],
+            ),
+          result,
+        )
+        assert.throws(() =>
+          formulaBranches({ ...section, edges: section.edges.filter((e) => e.to !== yes.id) }, node.id),
+        )
+        assert.throws(() =>
+          formulaBranches(
+            { ...section, nodes: section.nodes.map((n) => (n === no ? { ...n, scriptPoints: yes.scriptPoints } : n)) },
+            node.id,
+          ),
+        )
       }
     }
     assert.equal(count, 32)
@@ -1950,18 +2413,23 @@ test('every formula follows its two script branches in each locale', () => {
 
 test('the complete drawer catalog follows the six semantic contracts', () => {
   assert.equal(sections.length, 24)
-  const owners = new Map(sections.flatMap(section => section.nodes.map(node => [node.id, section.sectionId] as const)))
+  const owners = new Map(
+    sections.flatMap((section) => section.nodes.map((node) => [node.id, section.sectionId] as const)),
+  )
   assert.equal(owners.size, 1924)
   const counts = { 'choice-menu': 0, 'choice-option': 0, condition: 0, 'condition-branch': 0, ending: 0, event: 0 }
   const menus = boundMenus(menuTable)
   const kinds = new Map<string, string>()
-  const saveMenus = new Map(getPlannerData().savePoints.map(point => [point.menu, point.scope]))
+  const saveMenus = new Map(getPlannerData().savePoints.map((point) => [point.menu, point.scope]))
   const drawerFeatures = new Map<string, Set<string>>()
   const cardFeatures = new Map<string, Set<string>>()
-  const search = new Map(searchIndexes.zh.docs.map(doc => [doc.nodeId, doc]))
+  const search = new Map(searchIndexes.zh.docs.map((doc) => [doc.nodeId, doc]))
   for (const section of sections) {
     const { values } = readLocale('zh', 'sections/' + section.sectionId + '.json')
-    const localized = localizeSection(section, values, { choices: liveChoiceNodes(menuTable), liveMenuIds: [...liveChoices] })
+    const localized = localizeSection(section, values, {
+      choices: liveChoiceNodes(menuTable),
+      liveMenuIds: [...liveChoices],
+    })
     const attribution = buildOptionAttribution(localized, eventMarks)
     const chart = displayKinds(localized)
     for (const node of localized.nodes) {
@@ -1969,7 +2437,10 @@ test('the complete drawer catalog follows the six semantic contracts', () => {
       assert.equal(chart.get(node.id), visualKind(model, node))
       assert.equal(search.get(node.id)?.kind, chart.get(node.id), node.id)
       for (const note of node.asideNotes ?? []) {
-        assert.ok(search.get(node.id)?.fields?.some(field => field.text === note), node.id)
+        assert.ok(
+          search.get(node.id)?.fields?.some((field) => field.text === note),
+          node.id,
+        )
         assert.ok(!JSON.stringify(cardSlots(localized, node, attribution)).includes(note))
       }
       const id = node.id
@@ -1980,7 +2451,7 @@ test('the complete drawer catalog follows the six semantic contracts', () => {
       for (const group of comment?.optionGroups ?? []) {
         if (group.choices.length > 1) assert.ok(paths.includes(group), id + ' missing multi-step path')
       }
-      const bindings = menus.filter(menu => menu.parentId === id)
+      const bindings = menus.filter((menu) => menu.parentId === id)
       const metadata = menuTable.nodes[id]
       const features = new Set<string>()
       function feature(name: string, present: unknown) {
@@ -1999,21 +2470,30 @@ test('the complete drawer catalog follows the six semantic contracts', () => {
       feature('rules', comment?.rules?.length)
       feature('event-note', comment?.eventNote && !comment.optionGroups.length)
       feature('option-groups', comment?.optionGroups.length)
-      feature('path', paths.some(group => group.choices.length > 1))
+      feature(
+        'path',
+        paths.some((group) => group.choices.length > 1),
+      )
       feature('return-menu', metadata?.returnMenuId)
       for (const jump of node.jumps) feature(jump.kind, true)
       switch (model.semanticKind) {
         case 'choice-menu':
           feature('plain', !comment && !node.asideNotes?.length && bindings.length === 1)
           feature('alternatives', bindings.length > 1)
-          feature('variants', bindings.some(menu => menu.variants?.length))
-          for (const choice of bindings.flatMap(menu => menu.choices)) {
+          feature(
+            'variants',
+            bindings.some((menu) => menu.variants?.length),
+          )
+          for (const choice of bindings.flatMap((menu) => menu.choices)) {
             if (choice.outcome) feature(choice.outcome.kind, true)
             feature('extra', choice.extra)
           }
           break
         case 'choice-option':
-          feature('parent-note', hasRemainingCommentBody(model.parent, attribution.pathGroupsByParent.get(model.parent.id) ?? []))
+          feature(
+            'parent-note',
+            hasRemainingCommentBody(model.parent, attribution.pathGroupsByParent.get(model.parent.id) ?? []),
+          )
           feature('attributed', attribution.attributedGroupsByNode.has(id))
           feature('parent-caution', model.parent.comment?.caution)
           feature('referenced-menus', metadata?.menuRefs?.length)
@@ -2031,7 +2511,12 @@ test('the complete drawer catalog follows the six semantic contracts', () => {
             feature('orbs-minimum', 'minimum' in requirement)
             feature('orbs-exact', 'exact' in requirement)
             feature('orbs-maximum', 'maximum' in requirement)
-          } else if (node.conditionBasis && !node.conditionFormula && !comment?.rules && !comment?.selectSegments.length)
+          } else if (
+            node.conditionBasis &&
+            !node.conditionFormula &&
+            !comment?.rules &&
+            !comment?.selectSegments.length
+          )
             feature(node.conditionBasis, true)
           break
         case 'condition-branch':
@@ -2041,7 +2526,7 @@ test('the complete drawer catalog follows the six semantic contracts', () => {
           feature('no-source', !model.source)
           feature('includes-skipped', node.includesSkipped)
           feature('formula-skip', model.parent.conditionFormula && node.skipBadge)
-          feature('skipped-only', section.nodes.find(n => n.id === id)?.skippedOnly)
+          feature('skipped-only', section.nodes.find((n) => n.id === id)?.skippedOnly)
           break
         case 'ending':
           feature('masked', isSpoilerMaskedTitle(id, true))
@@ -2073,34 +2558,49 @@ test('the complete drawer catalog follows the six semantic contracts', () => {
         if (model.source) assert.equal(owners.get(model.source.nodeId), model.source.sectionId)
       }
       if (model.semanticKind === 'choice-menu') {
-        const live = bindings.filter(menu => menu.role === 'live-choice')
+        const live = bindings.filter((menu) => menu.role === 'live-choice')
         assert.ok(live.length)
-        for (const { choices } of live) for (const { nodeId } of choices) {
-          if (!nodeId) continue
-          const dest = owners.get(nodeId)
-          assert.ok(dest)
-          assert.equal(showChoiceDestination('current', section.sectionId, dest), dest !== section.sectionId)
-        }
+        for (const { choices } of live)
+          for (const { nodeId } of choices) {
+            if (!nodeId) continue
+            const dest = owners.get(nodeId)
+            assert.ok(dest)
+            assert.equal(showChoiceDestination('current', section.sectionId, dest), dest !== section.sectionId)
+          }
       }
     }
   }
-  assert.deepEqual(counts, { 'choice-menu': 297, 'choice-option': 652, condition: 243, 'condition-branch': 467, ending: 49, event: 216 })
+  assert.deepEqual(counts, {
+    'choice-menu': 297,
+    'choice-option': 652,
+    condition: 243,
+    'condition-branch': 467,
+    ending: 49,
+    event: 216,
+  })
   const story = (name: string) => fs.readFileSync('packages/web/src/stories/' + name + '.stories.tsx', 'utf8')
   const catalog = story('node-detail-panel')
   const cards = story('flowchart-node-card')
   for (const source of [catalog, cards, story('side-sheet')]) {
-    assert.doesNotMatch(source, /Card state|Sample node|Tell Kyou you were worried|Mark as walked|Approach the school|label:\s*['"]['"]/)
+    assert.doesNotMatch(
+      source,
+      /Card state|Sample node|Tell Kyou you were worried|Mark as walked|Approach the school|label:\s*['"]['"]/,
+    )
     assert.ok(source.includes('loadExamples(') && source.includes('storyLocale(globals)'))
   }
   for (const kind of Object.keys(cardKinds) as (keyof typeof cardKinds)[]) {
-    const name = kind.split('-').map(part => part[0].toUpperCase() + part.slice(1)).join('')
+    const name = kind
+      .split('-')
+      .map((part) => part[0].toUpperCase() + part.slice(1))
+      .join('')
     assert.ok(catalog.includes(`export const ${name} = gallery('${kind}')`))
     for (const id of detailStoryExamples[kind]) assert.equal(kinds.get(id), kind, id)
   }
-  for (const name of Object.keys(cardStoryExamples)) assert.ok(cards.includes(`export const ${name} = cards('${name}')`))
+  for (const name of Object.keys(cardStoryExamples))
+    assert.ok(cards.includes(`export const ${name} = cards('${name}')`))
   function checkCoverage(examples: string[], features: Map<string, Set<string>>) {
-    const all = new Set([...features.values()].flatMap(set => [...set]))
-    const shown = new Set(examples.flatMap(id => [...features.get(id)!]))
+    const all = new Set([...features.values()].flatMap((set) => [...set]))
+    const shown = new Set(examples.flatMap((id) => [...features.get(id)!]))
     assert.deepEqual(shown, all)
     return shown.size
   }
@@ -2122,48 +2622,81 @@ test('the complete drawer catalog follows the six semantic contracts', () => {
 
 test('strict Zod contracts reject unknown, missing, malformed and misplaced fields', () => {
   const section = guide.sections.get('public/apr-21')!
-  const condition = section.nodes.find(n => n.id === 'apr21_0530')!
-  const branch = section.nodes.find(n => n.id === 'apr21_0540')!
+  const condition = section.nodes.find((n) => n.id === 'apr21_0530')!
+  const branch = section.nodes.find((n) => n.id === 'apr21_0540')!
   assert.ok(!schemas.section.safeParse({ ...section, unknown: true }).success)
-  const annotated = section.nodes.find(node => node.comment)!
+  const annotated = section.nodes.find((node) => node.comment)!
   assert.ok(!schemas.node.safeParse({ ...annotated, comment: { ...annotated.comment, number: '1' } }).success)
   for (const patch of [
-    { text: 'raw' }, { clicks: undefined }, { conditionRef: { ...condition.conditionRef, unknown: true } },
+    { text: 'raw' },
+    { clicks: undefined },
+    { conditionRef: { ...condition.conditionRef, unknown: true } },
     { conditionFormula: { kind: 'not', expr: { kind: 'picked', ref: {} } } },
     { conditionFormula: { kind: 'any', contextChoice: 'absent', items: [{ kind: 'picked', ref: branch.choiceRef }] } },
     { routeBadges: [{ side: 'middle', key: 'key', effect: 'enter' }] },
     { jumps: [{ kind: 'retry', internal: true, target: {} }] },
-  ]) assert.ok(!schemas.node.safeParse({ ...condition, ...patch }).success)
+  ])
+    assert.ok(!schemas.node.safeParse({ ...condition, ...patch }).success)
   for (const patch of [
-    { choiceRef: branch.choiceRef }, { includesSkipped: false }, { dateRole: 'entry' },
-    { conditionRef: undefined }, { conditionBasis: 'counter' }, { live: true },
-  ]) assert.ok(!schemas.semantic.safeParse({ ...condition, semanticKind: 'condition', live: false, ...patch }).success)
+    { choiceRef: branch.choiceRef },
+    { includesSkipped: false },
+    { dateRole: 'entry' },
+    { conditionRef: undefined },
+    { conditionBasis: 'counter' },
+    { live: true },
+  ])
+    assert.ok(!schemas.semantic.safeParse({ ...condition, semanticKind: 'condition', live: false, ...patch }).success)
   for (const patch of [
-    { conditionRef: condition.conditionRef }, { conditionFormula: { kind: 'picked', ref: branch.choiceRef } },
-    { returnsToReducedMenu: true }, { terminal: true }, { live: true },
-    { choiceRef: undefined, includesSkipped: true }, { skippedOnly: true },
-  ]) assert.ok(!schemas.semantic.safeParse({ ...branch, semanticKind: 'condition-branch', live: false, ...patch }).success)
+    { conditionRef: condition.conditionRef },
+    { conditionFormula: { kind: 'picked', ref: branch.choiceRef } },
+    { returnsToReducedMenu: true },
+    { terminal: true },
+    { live: true },
+    { choiceRef: undefined, includesSkipped: true },
+    { skippedOnly: true },
+  ])
+    assert.ok(
+      !schemas.semantic.safeParse({ ...branch, semanticKind: 'condition-branch', live: false, ...patch }).success,
+    )
   const failures: string[] = []
-  checkNodeSchema(section, new Set([...liveChoices, branch.id]), (ok, msg) => { if (!ok) failures.push(msg) })
+  checkNodeSchema(section, new Set([...liveChoices, branch.id]), (ok, msg) => {
+    if (!ok) failures.push(msg)
+  })
   assert.equal(failures.length, 1)
   assert.match(failures[0], /apr21_0540/)
 })
 
 test('flowchart cards never accept or measure prose notes', () => {
-  for (const path of ['packages/web/src/flowchart-node-card.tsx', 'packages/web/src/chart.tsx', 'packages/web/src/layout.ts',
-    'scripts/web/check-geometry.ts', 'packages/web/src/card-slots.ts', 'packages/web/src/stories/flowchart-node-card.stories.tsx']) {
-    assert.doesNotMatch(fs.readFileSync(path, 'utf8'), /asideNotes|asideNoteIds|\basides\b|comment\??\.(summary|caution|eventNote)/)
+  for (const path of [
+    'packages/web/src/flowchart-node-card.tsx',
+    'packages/web/src/chart.tsx',
+    'packages/web/src/layout.ts',
+    'scripts/web/check-geometry.ts',
+    'packages/web/src/card-slots.ts',
+    'packages/web/src/stories/flowchart-node-card.stories.tsx',
+  ]) {
+    assert.doesNotMatch(
+      fs.readFileSync(path, 'utf8'),
+      /asideNotes|asideNoteIds|\basides\b|comment\??\.(summary|caution|eventNote)/,
+    )
   }
 })
 
 test('compact badges reserve their icon exactly once and wrap into two rows', () => {
-  const height = measureCardHeight({
-    title: 'Choice', hasIcon: true, actions: [],
-    badges: [
-      { kind: 'exit', label: 'A' }, { kind: 'exit', label: 'B' },
-      { kind: 'event', label: 'Event' }, { kind: 'event', label: 'Other' },
-    ],
-  }, { measureText: label => label.length === 1 ? 11 : 66 })
+  const height = measureCardHeight(
+    {
+      title: 'Choice',
+      hasIcon: true,
+      actions: [],
+      badges: [
+        { kind: 'exit', label: 'A' },
+        { kind: 'exit', label: 'B' },
+        { kind: 'event', label: 'Event' },
+        { kind: 'event', label: 'Other' },
+      ],
+    },
+    { measureText: (label) => (label.length === 1 ? 11 : 66) },
+  )
   assert.equal(height, 86)
 })
 
@@ -2175,36 +2708,60 @@ test('deterministic outcomes partition reachable parent histories after regenera
   function errors(mutate: (section: NeutralSection, child: NeutralNode) => void, day: string, id: string) {
     const input = loadGuide()
     const section = input.sections.get('public/apr-' + day)!
-    mutate(section, section.nodes.find(n => n.id === id)!)
+    mutate(
+      section,
+      section.nodes.find((n) => n.id === id)!,
+    )
     const { graph, source } = generateGraph(input)
     const failures: string[] = []
-    checkSkipCauses(input.skipCauses, source, graph, (ok, message) => { if (!ok) failures.push(message) })
+    checkSkipCauses(input.skipCauses, source, graph, (ok, message) => {
+      if (!ok) failures.push(message)
+    })
     return failures.join('\n')
   }
-  const narrow = errors((_, child) => {
-    delete child.choiceRef
-    delete child.includesSkipped
-    child.skippedOnly = true
-  }, '18', 'apr18_0780')
+  const narrow = errors(
+    (_, child) => {
+      delete child.choiceRef
+      delete child.includesSkipped
+      child.skippedOnly = true
+    },
+    '18',
+    'apr18_0780',
+  )
   assert.match(narrow, /uncovered parent history .*apr18_0770.*apr18_0780.*witness.*"apr18_0520":"apr18_0540"/)
-  const deleted = errors((section, child) => {
-    section.edges = section.edges.filter(e => e.to !== child.id)
-  }, '15', 'apr15_0240')
-  assert.match(deleted, /uncovered parent history .*apr15_0230.*detachedOutcomes.*apr15_0240.*witness.*"apr15_0140":"apr15_0160"/)
-  const overlap = errors((_, child) => {
-    child.choiceRef = { sectionId: 'public/apr-15', nodeId: 'apr15_0150' }
-  }, '15', 'apr15_0240')
+  const deleted = errors(
+    (section, child) => {
+      section.edges = section.edges.filter((e) => e.to !== child.id)
+    },
+    '15',
+    'apr15_0240',
+  )
+  assert.match(
+    deleted,
+    /uncovered parent history .*apr15_0230.*detachedOutcomes.*apr15_0240.*witness.*"apr15_0140":"apr15_0160"/,
+  )
+  const overlap = errors(
+    (_, child) => {
+      child.choiceRef = { sectionId: 'public/apr-15', nodeId: 'apr15_0150' }
+    },
+    '15',
+    'apr15_0240',
+  )
   assert.match(overlap, /conflicting outcomes .*apr15_0230.*apr15_0240.*apr15_0250.*witness.*"apr15_0140":"apr15_0150"/)
-  const plain = errors((_, child) => {
-    delete child.choiceRef
-    delete child.includesSkipped
-  }, '18', 'apr18_0780')
+  const plain = errors(
+    (_, child) => {
+      delete child.choiceRef
+      delete child.includesSkipped
+    },
+    '18',
+    'apr18_0780',
+  )
   assert.match(plain, /absent-only badge accepts an answer .*apr18_0770.*apr18_0780.*witness.*apr18_0540/)
 })
 
 test('every skipped condition branch has verified incoming paths', () => {
   const { graph: planner } = generateGraph(guide)
-  assert.deepEqual(new Set(planner.sections), new Set(sections.map(section => section.sectionId)))
+  assert.deepEqual(new Set(planner.sections), new Set(sections.map((section) => section.sectionId)))
   assert.equal(planner.sections.length, 24)
   const data = structuredClone(guide.skipCauses)
   const verify = (rendered?: ReturnType<typeof checkSkipCauses>['paths']) =>
@@ -2212,17 +2769,28 @@ test('every skipped condition branch has verified incoming paths', () => {
   const { paths, ...counts } = verify()
   assert.equal(counts.branches, Object.keys(paths).length)
   assert.equal(counts.sources, Object.keys(data.causes).length)
-  const conditions = sections.flatMap(s => s.nodes).filter(n => n.kind === 'condition')
-  assert.equal(counts.coverage.formulas, conditions.filter(n => n.conditionFormula).length)
-  assert.equal(counts.coverage.directMenus, conditions.filter(n => n.conditionRef && planner.questions[n.conditionRef.nodeId]).length)
-  assert.deepEqual(paths.kappei_0110.items.map(row => row.nodeId).sort(), ['apr23_0950', 'apr23_0990', 'apr24_0610', 'apr24_0650'])
+  const conditions = sections.flatMap((s) => s.nodes).filter((n) => n.kind === 'condition')
+  assert.equal(counts.coverage.formulas, conditions.filter((n) => n.conditionFormula).length)
+  assert.equal(
+    counts.coverage.directMenus,
+    conditions.filter((n) => n.conditionRef && planner.questions[n.conditionRef.nodeId]).length,
+  )
+  assert.deepEqual(paths.kappei_0110.items.map((row) => row.nodeId).sort(), [
+    'apr23_0950',
+    'apr23_0990',
+    'apr24_0610',
+    'apr24_0650',
+  ])
   const nested = paths.apr24_0650
   const [first, ...rest] = nested.items
   const project = (items: typeof rest) => verify({ ...paths, apr24_0650: { ...nested, items } })
-  assert.throws(() => project([{ ...first, parentId: rest[0].parentId }, ...rest]), /apr24_0650: incompatible skip path/)
+  assert.throws(
+    () => project([{ ...first, parentId: rest[0].parentId }, ...rest]),
+    /apr24_0650: incompatible skip path/,
+  )
   assert.throws(() => project([first, first, ...rest]), /apr24_0650: duplicate skip path/)
   assert.throws(() => project(rest), /apr24_0650: missing skip path /)
-  const node = (id: string) => sections.flatMap(s => s.nodes).find(n => n.id === id)!
+  const node = (id: string) => sections.flatMap((s) => s.nodes).find((n) => n.id === id)!
   assert.equal(paths.gunfight_0460.source, 'apr24_0380')
   assert.equal(node('gunfight_0440').choiceRef?.nodeId, 'apr24_0400')
   const trigger = node('gunfight_0370')
@@ -2238,12 +2806,13 @@ test('every skipped condition branch has verified incoming paths', () => {
   delete absentOnly.includesSkipped
   for (const lang of searchLocales) {
     const index = buildNodeIndex(lang)
-    for (const { expr } of Object.values(data.causes)) for (const { ref, parentId } of expr.items) {
-      for (const id of [parentId, ref.nodeId]) {
-        assert.equal(index[id].sectionId, ref.sectionId)
-        assert.ok(index[id].text.trim(), lang + ' skip link ' + id)
+    for (const { expr } of Object.values(data.causes))
+      for (const { ref, parentId } of expr.items) {
+        for (const id of [parentId, ref.nodeId]) {
+          assert.equal(index[id].sectionId, ref.sectionId)
+          assert.ok(index[id].text.trim(), lang + ' skip link ' + id)
+        }
       }
-    }
   }
   const impossible = node('tomoyo_0750')
   impossible.routeBadges.push({ side: 'right', effect: 'untrigger', key: 'not-triggered' })
@@ -2253,10 +2822,12 @@ test('every skipped condition branch has verified incoming paths', () => {
   assert.throws(verify, /tomoyo_0750: unreachable skipped menu/)
   delete impossible.includesSkipped
   impossible.routeBadges.pop()
-  const incompatible = data.causes.apr22_0730.bypasses!.find(b => b.nodeId === 'apr22_0710')!
+  const incompatible = data.causes.apr22_0730.bypasses!.find((b) => b.nodeId === 'apr22_0710')!
   const branch = paths.apr23_0990
-  assert.throws(() => verify({ ...paths, apr23_0990: { ...branch, items: [...branch.items, incompatible] } }),
-    /apr23_0990: incompatible skip path apr22_0710/)
+  assert.throws(
+    () => verify({ ...paths, apr23_0990: { ...branch, items: [...branch.items, incompatible] } }),
+    /apr23_0990: incompatible skip path apr22_0710/,
+  )
   assert.throws(() => verify({ ...paths, apr23_0990: { ...branch, items: [] } }), /missing skip paths/)
   for (const [source, cause] of Object.entries(data.causes)) {
     if (!cause.bypasses) continue
@@ -2288,62 +2859,80 @@ test('brand dango mark and favicon stay lineless, flat, and geometrically synced
   const favicon = fs.readFileSync('packages/web/public/favicon.svg', 'utf8')
   const brand = fs.readFileSync('packages/web/src/brand.tsx', 'utf8')
   const dangoBlock = brand.slice(brand.indexOf('export function DangoSvg'))
-  for (const [name, src] of [['favicon.svg', favicon], ['DangoSvg', dangoBlock]]) {
+  for (const [name, src] of [
+    ['favicon.svg', favicon],
+    ['DangoSvg', dangoBlock],
+  ]) {
     assert.doesNotMatch(src, /\bstroke\b|stroke-/i, `${name} must stay lineless`)
     assert.doesNotMatch(src, /Gradient|clipPath/i, `${name} must stay flat without gradients or clip paths`)
   }
-  const paths = (src: string) => [...src.matchAll(/\bd="([^"]+)"/g)].map(match => match[1])
+  const paths = (src: string) => [...src.matchAll(/\bd="([^"]+)"/g)].map((match) => match[1])
   const ellipses = (src: string) =>
-    [...src.matchAll(/<ellipse\s+cx="([^"]+)"\s+cy="([^"]+)"\s+rx="([^"]+)"\s+ry="([^"]+)"/g)].map(m => m.slice(1, 5))
+    [...src.matchAll(/<ellipse\s+cx="([^"]+)"\s+cy="([^"]+)"\s+rx="([^"]+)"\s+ry="([^"]+)"/g)].map((m) => m.slice(1, 5))
   assert.deepEqual(paths(favicon), paths(dangoBlock))
   assert.equal(paths(favicon).length, 4)
   assert.deepEqual(ellipses(favicon), ellipses(dangoBlock))
   assert.equal(ellipses(favicon).length, 2)
   const sakura = brand.match(/sakura:\s*\{([^}]+)\}/)?.[1] ?? ''
-  const sakuraHexes = [...sakura.matchAll(/#[0-9a-f]{6}/gi)].map(m => m[0].toLowerCase())
-  const faviconDangoHexes = [...favicon.slice(favicon.indexOf('<g ')).matchAll(/fill="(#[0-9a-f]{6})"/gi)]
-    .map(m => m[1].toLowerCase())
+  const sakuraHexes = [...sakura.matchAll(/#[0-9a-f]{6}/gi)].map((m) => m[0].toLowerCase())
+  const faviconDangoHexes = [...favicon.slice(favicon.indexOf('<g ')).matchAll(/fill="(#[0-9a-f]{6})"/gi)].map((m) =>
+    m[1].toLowerCase(),
+  )
   assert.equal(sakuraHexes.length, 4)
   assert.deepEqual([...new Set(faviconDangoHexes)], sakuraHexes)
 })
 
 test('Steam catalog rejects broken order, duplicate names, invalid fields and missing translations', () => {
   assert.ok(steamCatalogSchema.safeParse(STEAM_ACHIEVEMENTS).success)
-  for (const patch of [{ flag: 102 }, { id: 'ACH_FUKO' }, { targetId: 'wrong' }, { ja: { title: '', description: 'x' } }]) {
-    assert.equal(steamCatalogSchema.safeParse([{ ...STEAM_ACHIEVEMENTS[0], ...patch }, ...STEAM_ACHIEVEMENTS.slice(1)]).success, false)
+  for (const patch of [
+    { flag: 102 },
+    { id: 'ACH_FUKO' },
+    { targetId: 'wrong' },
+    { ja: { title: '', description: 'x' } },
+  ]) {
+    assert.equal(
+      steamCatalogSchema.safeParse([{ ...STEAM_ACHIEVEMENTS[0], ...patch }, ...STEAM_ACHIEVEMENTS.slice(1)]).success,
+      false,
+    )
   }
 })
 
 test('Steam progress and hidden slots agree with the graph without loading it on the home page', () => {
   const data = getPlannerData()
-  assert.deepEqual(orbKeys, new Set(data.targets.filter(t => t.kind === 'orb').map(t => 'clear:' + t.flag)))
+  assert.deepEqual(orbKeys, new Set(data.targets.filter((t) => t.kind === 'orb').map((t) => 'clear:' + t.flag)))
   const all: string[] = []
   for (const a of STEAM_ACHIEVEMENTS) {
     if (a.kind === 'all-achievements') continue
     if (a.kind === 'target') {
-      const t = data.targets.find(item => item.id === a.targetId)!
+      const t = data.targets.find((item) => item.id === a.targetId)!
       const key = achievementTargetKey(a)
       if (key.startsWith('clear:')) {
         const source = data.clears[Number(key.slice(6))]
         assert.equal(source.split('_')[0], t.id.split('_')[0])
         assert.ok(isAchievementUnlocked(a, [key]))
-      } else assert.equal(key, t.kind === 'achievement' ? achievementKey(a.id) : t.eventKey ?? t.id)
+      } else assert.equal(key, t.kind === 'achievement' ? achievementKey(a.id) : (t.eventKey ?? t.id))
       all.push(key)
     } else all.push(achievementKey(a.id))
   }
   assert.equal(unlockedAchievementCount(all), 22)
-  const marks = STEAM_ACHIEVEMENTS.filter(a => a.kind !== 'all-achievements').map(a => achievementKey(a.id))
-  for (const key of marks) assert.equal(unlockedAchievementCount(marks.filter(k => k !== key)), 20)
+  const marks = STEAM_ACHIEVEMENTS.filter((a) => a.kind !== 'all-achievements').map((a) => achievementKey(a.id))
+  for (const key of marks) assert.equal(unlockedAchievementCount(marks.filter((k) => k !== key)), 20)
   for (const lang of ['zh-CN', 'en', 'ja'] as const) {
     for (const [i, a] of STEAM_ACHIEVEMENTS.entries()) {
       const locked = presentAchievement(a, lang, true, [])
       assert.equal(locked.masked, i >= 2)
       if (locked.masked) {
         assert.ok(locked.title.endsWith('#' + (i - 1)))
-        assert.notEqual(locked.description, guide.catalogs[lang === 'zh-CN' ? 'zh' : lang].achievements[a.id].description)
+        assert.notEqual(
+          locked.description,
+          guide.catalogs[lang === 'zh-CN' ? 'zh' : lang].achievements[a.id].description,
+        )
         if (i > 2) assert.deepEqual(presentAchievement(a, lang, true, ['clear:1']), locked)
       }
-      for (const view of [presentAchievement(a, lang, false, []), presentAchievement(a, lang, true, [achievementKey(a.id)])]) {
+      for (const view of [
+        presentAchievement(a, lang, false, []),
+        presentAchievement(a, lang, true, [achievementKey(a.id)]),
+      ]) {
         assert.equal(view.title, guide.catalogs[lang === 'zh-CN' ? 'zh' : lang].achievements[a.id].title)
         assert.equal(view.description, guide.catalogs[lang === 'zh-CN' ? 'zh' : lang].achievements[a.id].description)
       }
@@ -2352,17 +2941,20 @@ test('Steam progress and hidden slots agree with the graph without loading it on
 })
 
 test('visiting cards alone does not unlock gamebook or Jet Saito achievements', () => {
-  const book = STEAM_ACHIEVEMENTS.find(a => a.id === 'ACH_GAMEBOOK')!
+  const book = STEAM_ACHIEVEMENTS.find((a) => a.id === 'ACH_GAMEBOOK')!
   assert.equal(isAchievementUnlocked(book, ['apr20_0360', 'apr20_0690', 'apr20_0780']), false)
   assert.equal(isAchievementUnlocked(book, ['ach:ACH_GAMEBOOK']), true)
-  const jet = STEAM_ACHIEVEMENTS.find(a => a.id === 'ACH_JET_SAITOU')!
+  const jet = STEAM_ACHIEVEMENTS.find((a) => a.id === 'ACH_JET_SAITOU')!
   assert.equal(isAchievementUnlocked(jet, ['apr22_0870']), false)
   assert.equal(isAchievementUnlocked(jet, ['ach:ACH_JET_SAITOU']), true)
 })
 
 test('Steam unlocks distinguish spent Light Orbs, held totals and shared Fuko clears', () => {
   const unlocked = (id: string, ...keys: string[]) =>
-    isAchievementUnlocked(STEAM_ACHIEVEMENTS.find(a => a.id === id)!, keys)
+    isAchievementUnlocked(
+      STEAM_ACHIEVEMENTS.find((a) => a.id === id)!,
+      keys,
+    )
   for (const key of ['clear:2', 'fuuko_1700', 'fuuko_1860', 'fuuko_1870']) assert.ok(unlocked('ACH_FUKO', key))
   assert.ok(unlocked('ACH_FIRST_LIGHT', 'clear:3', 'clear:32'))
   assert.ok(!unlocked('ACH_FIRST_LIGHT', 'clear:1'))
@@ -2372,7 +2964,7 @@ test('Steam unlocks distinguish spent Light Orbs, held totals and shared Fuko cl
   assert.ok(unlocked('ACH_ALL_LIGHTS', ...slots))
 })
 
-test('recursive UI validation rejects nested locale literals, including in i18n.ts', t => {
+test('recursive UI validation rejects nested locale literals, including in i18n.ts', (t) => {
   const root = fs.mkdtempSync(join(tmpdir(), 'guide-ui-'))
   t.after(() => fs.rmSync(root, { recursive: true }))
   fs.mkdirSync(join(root, 'src', 'nested', 'deep'), { recursive: true })
@@ -2382,7 +2974,8 @@ test('recursive UI validation rejects nested locale literals, including in i18n.
   fs.writeFileSync(join(root, 'src/nested/deep/new.test.ts'), 'const ignored = ' + literal)
   fs.writeFileSync(join(root, 'vite-new-plugin.ts'), 'export const copy = ' + literal)
   assert.deepEqual(validateUi(root, {}).sort(), [
-    'inline locale copy at src/i18n.ts:2', 'inline locale copy at src/nested/deep/new.tsx:1',
+    'inline locale copy at src/i18n.ts:2',
+    'inline locale copy at src/nested/deep/new.tsx:1',
     'inline locale copy at vite-new-plugin.ts:1',
   ])
 })
@@ -2395,7 +2988,7 @@ test('catalog owners and translations must match the checked guide', () => {
   rejectGuide('locales/en/catalog.json', { ...guide.catalogs.en, endings: {} }, /catalog owners for endings/)
 })
 
-test('all Steam titles, minigame aliases and ending fields reach their declared destinations', t => {
+test('all Steam titles, minigame aliases and ending fields reach their declared destinations', (t) => {
   for (const lang of searchLocales) {
     const catalog = guide.catalogs[lang]
     const raw = searchers[lang]
@@ -2406,15 +2999,20 @@ test('all Steam titles, minigame aliases and ending fields reach their declared 
     for (const item of guide.achievements) {
       const { title, description } = catalog.achievements[item.id]
       const destination = item.kind === 'target' ? item.targetId : item.kind === 'prologue' ? item.nodeId : undefined
-      const owns = (hit: SearchDoc) => destination ? hit.nodeId === destination :
-        hit.kind === 'achievement' && hit.achievementId === item.id && !hit.nodeId && !hit.sectionId
+      const owns = (hit: SearchDoc) =>
+        destination
+          ? hit.nodeId === destination
+          : hit.kind === 'achievement' && hit.achievementId === item.id && !hit.nodeId && !hit.sectionId
       for (const query of [title, description]) {
         assert.ok(raw(query).some(owns), lang + ' ' + query)
         // Some public scenes share a title with a hidden achievement.
         // Only the independently public fields may remain in those results.
         const hits = safe(query)
-        if (item.hidden) assert.ok(!hits.some(hit => hit.achievementId === item.id ||
-          hit.fields?.some(field => field.source === item.id)), query)
+        if (item.hidden)
+          assert.ok(
+            !hits.some((hit) => hit.achievementId === item.id || hit.fields?.some((field) => field.source === item.id)),
+            query,
+          )
         else assert.ok(hits.some(owns), query)
       }
     }
@@ -2422,22 +3020,29 @@ test('all Steam titles, minigame aliases and ending fields reach their declared 
     for (const [id, { safeTag, guideNote, spoilerNote }] of Object.entries(catalog.endings)) {
       for (const text of [safeTag, guideNote, spoilerNote]) {
         if (!text) continue
-        assert.ok(raw(text).some(hit => hit.nodeId === id), lang + '/' + id + ' ' + text)
-        if (text !== spoilerNote) assert.ok(safe(text).some(hit => hit.nodeId === id), text)
+        assert.ok(
+          raw(text).some((hit) => hit.nodeId === id),
+          lang + '/' + id + ' ' + text,
+        )
+        if (text !== spoilerNote)
+          assert.ok(
+            safe(text).some((hit) => hit.nodeId === id),
+            text,
+          )
       }
     }
     t.diagnostic(lang + ': 22 achievements, ' + Object.keys(catalog.endings).length + ' ending owners')
   }
 })
 
-test('regenerating with every protected field changed preserves complete shielded results', t => {
+test('regenerating with every protected field changed preserves complete shielded results', (t) => {
   const sentinels = new Set<string>()
   function sentinel() {
     const value = 'ProtectedSentinel' + sentinels.size
     sentinels.add(value)
     return value
   }
-  const changed = loadGuide(file => {
+  const changed = loadGuide((file) => {
     const data = readGuideJson(file)
     // Both uses of this reading are protected titles. Removing those titles
     // also removes its only witnesses for the stale-reading validator.
@@ -2468,22 +3073,34 @@ test('regenerating with every protected field changed preserves complete shielde
   assert.equal(sentinels.size, 3 * (20 + 40 + 11 + 2))
   const regenerated = generateSearchIndexes(changed)
   for (const lang of searchLocales) {
-    const materialize = (index: typeof searchIndexes[typeof lang]) =>
-      index.publicDocs.map(doc => typeof doc === 'number' ? index.docs[doc] : doc)
+    const materialize = (index: (typeof searchIndexes)[typeof lang]) =>
+      index.publicDocs.map((doc) => (typeof doc === 'number' ? index.docs[doc] : doc))
     assert.deepEqual(materialize(regenerated[lang]), materialize(searchIndexes[lang]))
     assert.deepEqual(regenerated[lang].publicAggregates, searchIndexes[lang].publicAggregates)
     const before = createSearcher(searchIndexes[lang], true)
     const after = createSearcher(regenerated[lang], true)
     const { endings, masks, achievements, eventAliases } = guide.catalogs[lang]
-    const queries = new Set(['4/20', 'Fuko', '光', 'Tomoyo route', 'endign', 'ProtectedSentinel',
-      ...sentinels, ...Object.values(eventAliases), ...Object.values(endings).flatMap(entry => Object.values(entry)),
-      ...Object.values(achievements).flatMap(a => [a.title, a.description, ...a.safeAliases ?? []])])
+    const queries = new Set([
+      '4/20',
+      'Fuko',
+      '光',
+      'Tomoyo route',
+      'endign',
+      'ProtectedSentinel',
+      ...sentinels,
+      ...Object.values(eventAliases),
+      ...Object.values(endings).flatMap((entry) => Object.values(entry)),
+      ...Object.values(achievements).flatMap((a) => [a.title, a.description, ...(a.safeAliases ?? [])]),
+    ])
     for (const [id, mask] of Object.entries(masks)) {
       queries.add(guide.buildNodeIndex(lang)[id].text)
       queries.add(mask.maskedTitle)
       for (const alias of mask.safeAliases) {
         queries.add(alias)
-        assert.ok(before(alias).some(hit => hit.nodeId === id), alias)
+        assert.ok(
+          before(alias).some((hit) => hit.nodeId === id),
+          alias,
+        )
       }
     }
     for (const query of queries) assert.deepEqual(after(query), before(query), lang + ' ' + query)
@@ -2496,12 +3113,19 @@ test('checked section resolution rejects conflicting rule and ending declaration
     const section = guide.owners.get(id)!
     const file = 'sections/' + section + '.json'
     const raw = readGuideJson(file) as NeutralSection
-    Object.assign(raw.nodes.find(n => n.id === id)!, patch)
+    Object.assign(
+      raw.nodes.find((n) => n.id === id)!,
+      patch,
+    )
     rejectGuide(file, raw, pattern)
   }
   reject('nagisa_0390', { conditionMatch: { kind: 'inverted' } }, /Redundant/)
   const guard = guide.nodeIndex.get('tomoyo_0900')!.node.persistentGuard!
-  reject('tomoyo_0900', { persistentGuard: { ...guard, absent: undefined }, conditionMatch: { kind: 'inverted' } }, /Redundant/)
+  reject(
+    'tomoyo_0900',
+    { persistentGuard: { ...guard, absent: undefined }, conditionMatch: { kind: 'inverted' } },
+    /Redundant/,
+  )
   reject('nagisa_1671', { conditionMatch: { kind: 'inverted' } }, /Redundant/)
   for (const id of ['nagisa_0980', 'nagisa_1100', 'nagisa_1600'])
     reject(id, { conditionMatch: undefined }, /stage outcome/)
@@ -2512,7 +3136,6 @@ test('checked section resolution rejects conflicting rule and ending declaration
   reject('apr18_0300', { requiresClause: 'missing' }, /Unknown clause/)
 })
 
-
 test('save markers require planner visit evidence and the physical options of one Steam menu', () => {
   const data = getPlannerData()
   const engine = createPathPlanner(data)
@@ -2521,22 +3144,32 @@ test('save markers require planner visit evidence and the physical options of on
   const catalog = { savePoints, saveDates, saveChoices }
   const render = (label: (id: string) => string) =>
     activeSavePoints(catalog, () => false, label, JSON.stringify, String, plan)
-  const points = render(id => id)
-  const identity = (entries: typeof points) => [...entries].map(([menu, point]) =>
-    [menu, point.arms.map(a => [a.choice, a.destinations.map(d => d.id)])])
+  const points = render((id) => id)
+  const identity = (entries: typeof points) =>
+    [...entries].map(([menu, point]) => [menu, point.arms.map((a) => [a.choice, a.destinations.map((d) => d.id)])])
   for (const locale of ['zh', 'en', 'ja'] as const) {
     const index = guide.buildNodeIndex(locale)
-    assert.deepEqual(identity(render(id => index[id].text)), identity(points))
+    assert.deepEqual(identity(render((id) => index[id].text)), identity(points))
   }
   assert.deepEqual(identity(render(() => 'same')), identity(points))
   assert.ok(points.has('fujibayashi_0200'))
   assert.ok(!points.has('apr18_0290'))
-  for (const point of savePoints) for (const arm of point.arms) for (const id of arm.targets) {
-    for (const alternative of data.forks?.[arm.choice]?.[id] ?? []) {
-      assert.ok(guide.menuTable.bindings.some(b => b.parentId === point.menu && b.role === 'live-choice' &&
-        b.choiceNodes.includes(arm.choice) && b.choiceNodes.includes(alternative.choice)), point.menu)
-    }
-  }
+  for (const point of savePoints)
+    for (const arm of point.arms)
+      for (const id of arm.targets) {
+        for (const alternative of data.forks?.[arm.choice]?.[id] ?? []) {
+          assert.ok(
+            guide.menuTable.bindings.some(
+              (b) =>
+                b.parentId === point.menu &&
+                b.role === 'live-choice' &&
+                b.choiceNodes.includes(arm.choice) &&
+                b.choiceNodes.includes(alternative.choice),
+            ),
+            point.menu,
+          )
+        }
+      }
   for (const step of plan.choices) delete step.fork
-  assert.equal(render(id => id).size, 0)
+  assert.equal(render((id) => id).size, 0)
 })

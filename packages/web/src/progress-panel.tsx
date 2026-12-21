@@ -6,8 +6,18 @@ import { Separator } from '@/components/ui/separator'
 import { useHydrated } from '@tanstack/react-router'
 import { useId, useRef, useState } from 'react'
 import {
-  AlertCircle, ArrowRight, CheckCircle2, FileUp, FolderOpen, LockKeyhole,
-  Minus, Plus, RotateCcw, Sparkles, Target, Trash2,
+  AlertCircle,
+  ArrowRight,
+  CheckCircle2,
+  FileUp,
+  FolderOpen,
+  LockKeyhole,
+  Minus,
+  Plus,
+  RotateCcw,
+  Sparkles,
+  Target,
+  Trash2,
 } from 'lucide-react'
 import { DisclosureCard } from '@/components/ui/disclosure'
 import { Badge } from '@/components/ui/badge'
@@ -20,7 +30,15 @@ import { EventIcon } from './icons'
 import { linkClass, pivotClass, type CompanionModel, type SaveControls } from './companion-model'
 import { manifest } from './manifest'
 import { inputFolder, pickFolder } from './save-files'
-import { eventKeys, derivedOrbCount, plannerClearKey, spend, tapeCounter, isFreshSave, type SaveFactKey } from '@clannad/core/save'
+import {
+  eventKeys,
+  derivedOrbCount,
+  plannerClearKey,
+  spend,
+  tapeCounter,
+  isFreshSave,
+  type SaveFactKey,
+} from '@clannad/core/save'
 import type { LoadedSaveReport } from './save-actions'
 
 const marks = manifest.assets?.eventMarks ?? []
@@ -37,9 +55,7 @@ function saveFactLabel(lang: Lang, key: SaveFactKey): string {
 
 function saveFactValue(lang: Lang, key: SaveFactKey, value: string): string {
   if ((key === 'master' || key === 'hit64') && (value === 'true' || value === 'false')) {
-    return value === 'true'
-      ? m.ui_save_yes({}, { locale: lang })
-      : m.ui_save_no({}, { locale: lang })
+    return value === 'true' ? m.ui_save_yes({}, { locale: lang }) : m.ui_save_no({}, { locale: lang })
   }
   return value
 }
@@ -79,7 +95,8 @@ function SaveImportCard({ model, save, dragging }: ProgressProps) {
   const { lang } = model
   const locale = { locale: lang }
   const { lastSync, saveReport, saveBusy, saveError, onImportSave } = save
-  const canPickFolder = useHydrated() &&
+  const canPickFolder =
+    useHydrated() &&
     (typeof window.showDirectoryPicker === 'function' || 'webkitdirectory' in HTMLInputElement.prototype)
   const folderInput = useRef<HTMLInputElement>(null)
 
@@ -115,10 +132,7 @@ function SaveImportCard({ model, save, dragging }: ProgressProps) {
               locale,
             )}
             <br />
-            {m.ui_companion_save_summary(
-              { orbs: lastSync.orbs, school: lastSync.schoolClears },
-              locale,
-            )}
+            {m.ui_companion_save_summary({ orbs: lastSync.orbs, school: lastSync.schoolClears }, locale)}
           </Alert>
         )}
         {canPickFolder && (
@@ -144,7 +158,7 @@ function SaveImportCard({ model, save, dragging }: ProgressProps) {
               type="file"
               multiple
               {...{ webkitdirectory: '' }}
-              onChange={event => {
+              onChange={(event) => {
                 const files = Array.from(event.target.files ?? [])
                 event.target.value = ''
                 if (files.length) void onImportSave(inputFolder(files))
@@ -152,10 +166,14 @@ function SaveImportCard({ model, save, dragging }: ProgressProps) {
             />
           </>
         )}
-        <Button asChild variant="outline" className={cn(
-          'relative w-full focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-ring',
-          saveBusy && 'pointer-events-none opacity-55',
-        )}>
+        <Button
+          asChild
+          variant="outline"
+          className={cn(
+            'relative w-full focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-ring',
+            saveBusy && 'pointer-events-none opacity-55',
+          )}
+        >
           <label>
             <FileUp size={15} strokeWidth={2} aria-hidden="true" />
             <span>{m.ui_save_import_button({}, locale)}</span>
@@ -185,13 +203,12 @@ function SaveImportCard({ model, save, dragging }: ProgressProps) {
         )}
         {saveError && (
           <Alert variant="destructive" className="save-error mt-2.5 flex items-start gap-1.5">
-            <AlertCircle
-              size={14}
-              strokeWidth={2}
-              className="mt-0.5 shrink-0"
-              aria-hidden="true"
-            />
-            <span>{saveError === 'multipleEditions' ? m.ui_save_multiple_editions({}, locale) : m.ui_save_import_error({}, locale)}</span>
+            <AlertCircle size={14} strokeWidth={2} className="mt-0.5 shrink-0" aria-hidden="true" />
+            <span>
+              {saveError === 'multipleEditions'
+                ? m.ui_save_multiple_editions({}, locale)
+                : m.ui_save_import_error({}, locale)}
+            </span>
           </Alert>
         )}
         {saveReport && <SaveReportView model={model} saveReport={saveReport} />}
@@ -224,9 +241,7 @@ function SaveReportView({ model, saveReport }: ReportProps) {
       data-file={saveReport.fileName}
     >
       <div className="flex items-center justify-between gap-2">
-        <h4 className="m-0 text-[0.84rem] font-semibold text-foreground">
-          {m.ui_save_import_result({}, locale)}
-        </h4>
+        <h4 className="m-0 text-[0.84rem] font-semibold text-foreground">{m.ui_save_import_result({}, locale)}</h4>
         <Badge variant={saveReport.kind === 'global' ? 'leaf' : 'sky'}>
           {saveReport.kind === 'global'
             ? m.ui_save_import_kind_global({}, locale)
@@ -242,15 +257,8 @@ function SaveReportView({ model, saveReport }: ReportProps) {
       </p>
       <dl className="save-facts empty:hidden my-2.5 grid grid-cols-2 gap-x-2.5 gap-y-1.5 rounded-lg border border-[var(--border-soft)] bg-[var(--bg-sidebar)] px-2.5 py-2 text-xs">
         {saveReport.facts.map((fact) => (
-          <div
-            key={fact.key}
-            data-fact={fact.key}
-            data-value={fact.value}
-            className="flex flex-col gap-0.5"
-          >
-            <dt className="text-[0.7rem] font-medium text-muted-foreground">
-              {saveFactLabel(lang, fact.key)}
-            </dt>
+          <div key={fact.key} data-fact={fact.key} data-value={fact.value} className="flex flex-col gap-0.5">
+            <dt className="text-[0.7rem] font-medium text-muted-foreground">{saveFactLabel(lang, fact.key)}</dt>
             <dd className="m-0 break-words font-semibold text-foreground">
               {saveFactValue(lang, fact.key, fact.value)}
             </dd>
@@ -273,10 +281,16 @@ function SaveReportView({ model, saveReport }: ReportProps) {
       {folder && folder.slots.length > 0 && (
         <section className="mt-3 max-h-64 overflow-y-auto text-xs">
           <h5 className="mb-1 font-semibold">{m.ui_save_recent({}, locale)}</h5>
-          {folder.slots.map(slot => (
-            <div key={slot.fileName + ':' + slot.timestamp} data-save-slot={slot.fileName} className="border-t border-border py-2 [overflow-wrap:anywhere]">
+          {folder.slots.map((slot) => (
+            <div
+              key={slot.fileName + ':' + slot.timestamp}
+              data-save-slot={slot.fileName}
+              className="border-t border-border py-2 [overflow-wrap:anywhere]"
+            >
               <div className="flex flex-wrap justify-between gap-1 font-medium tabular-nums">
-                <span>{slot.savedAt} · {slot.fileName}</span>
+                <span>
+                  {slot.savedAt} · {slot.fileName}
+                </span>
                 <SlotJump model={model} section={slot.slotSectionId} />
               </div>
               <div className="mt-1 text-muted-foreground">{[slot.title, slot.scene].filter(Boolean).join(' · ')}</div>
@@ -301,19 +315,13 @@ function SaveSyncResult({ model, saveReport }: ReportProps) {
         </Alert>
       ) : (
         <>
-          {sync?.orbsAfter === undefined ||
-          sync.schoolClearsCount === undefined ||
-          sync.clearedTotal === undefined ? (
+          {sync?.orbsAfter === undefined || sync.schoolClearsCount === undefined || sync.clearedTotal === undefined ? (
             <Alert variant="warm" className="mb-2">
               {m.ui_save_partial({}, locale)}
             </Alert>
           ) : (
             <Alert variant="success" className="mb-2 flex items-start gap-1.5 font-medium">
-              <CheckCircle2
-                size={14}
-                className="mt-0.5 shrink-0"
-                aria-hidden="true"
-              />
+              <CheckCircle2 size={14} className="mt-0.5 shrink-0" aria-hidden="true" />
               <span>
                 {m.ui_companion_save_summary(
                   {
@@ -327,25 +335,13 @@ function SaveSyncResult({ model, saveReport }: ReportProps) {
           )}
           <div className="flex flex-wrap gap-1.5">
             {sync?.schoolClearsCount === undefined && saveReport.import.orbs !== undefined && (
-              <Badge
-                variant="leaf"
-                className="rounded-md py-1 text-left whitespace-normal"
-              >
+              <Badge variant="leaf" className="rounded-md py-1 text-left whitespace-normal">
                 <CheckCircle2 size={12} strokeWidth={2.2} aria-hidden="true" />
-                <span>
-                  {m.ui_save_import_applied_orbs(
-                    { count: saveReport.import.orbs },
-                    locale,
-                  )}
-                </span>
+                <span>{m.ui_save_import_applied_orbs({ count: saveReport.import.orbs }, locale)}</span>
               </Badge>
             )}
             {saveReport.import.events.map((event) => (
-              <Badge
-                variant="leaf"
-                key={event}
-                className="rounded-md py-1 text-left whitespace-normal"
-              >
+              <Badge variant="leaf" key={event} className="rounded-md py-1 text-left whitespace-normal">
                 <CheckCircle2 size={12} strokeWidth={2.2} aria-hidden="true" />
                 <span>
                   {m.ui_save_import_applied_event(
@@ -357,9 +353,7 @@ function SaveSyncResult({ model, saveReport }: ReportProps) {
             ))}
           </div>
           {sync?.clearsChanged && (
-            <p className="mt-2 mb-0 text-xs text-muted-foreground">
-              {m.ui_plan_save_clears({}, locale)}
-            </p>
+            <p className="mt-2 mb-0 text-xs text-muted-foreground">{m.ui_plan_save_clears({}, locale)}</p>
           )}
         </>
       )}
@@ -367,8 +361,10 @@ function SaveSyncResult({ model, saveReport }: ReportProps) {
         <div className="mt-2 text-xs leading-relaxed">
           {m.ui_save_targets({ count: sync.clearedTargetIds.length }, locale)}
           <div className="mt-1 flex flex-wrap gap-1">
-            {sync.clearedTargetIds.map(id => (
-              <Badge key={id} variant="leaf" className="whitespace-normal" data-save-target={id}>{displayTitle(id)}</Badge>
+            {sync.clearedTargetIds.map((id) => (
+              <Badge key={id} variant="leaf" className="whitespace-normal" data-save-target={id}>
+                {displayTitle(id)}
+              </Badge>
             ))}
           </div>
         </div>
@@ -404,18 +400,10 @@ function LightOrbTracker({ model }: { model: CompanionModel }) {
     <section>
       <div className="mb-2 flex items-center justify-between gap-2">
         <h3 className="m-0 inline-flex items-center gap-1.5 text-[0.84rem] font-semibold text-[var(--ink-primary)]">
-          <Sparkles
-            size={14}
-            strokeWidth={2}
-            className="text-[var(--accent-gold)]"
-            aria-hidden="true"
-          />
+          <Sparkles size={14} strokeWidth={2} className="text-[var(--accent-gold)]" aria-hidden="true" />
           <span>{m.ui_light_orbs({}, locale)}</span>
         </h3>
-        <span
-          className="text-xs font-semibold tabular-nums text-[#9c6510]"
-          aria-hidden="true"
-        >
+        <span className="text-xs font-semibold tabular-nums text-[#9c6510]" aria-hidden="true">
           {orbCount} / 13
         </span>
       </div>
@@ -468,10 +456,7 @@ function LightOrbTracker({ model }: { model: CompanionModel }) {
         </span>
       </div>
       <Progress aria-label={m.ui_light_orbs({}, locale)} tone="gold" className="my-2.5" value={orbCount} max={13} />
-      <p
-        className="m-0 text-[0.74rem] leading-relaxed text-muted-foreground"
-        id="orb-count-hint"
-      >
+      <p className="m-0 text-[0.74rem] leading-relaxed text-muted-foreground" id="orb-count-hint">
         {m.ui_light_orbs_count_hint({}, locale)}
       </p>
       {domain && <OrbSources model={model} domain={domain} />}
@@ -485,8 +470,19 @@ type PlannerProgressProps = {
 }
 
 function OrbSources({ model, domain }: PlannerProgressProps) {
-  const { lang, orbCount, progress, schoolClearsCount, markSchool, onOrbCountChange,
-    onToggle, indexReady, displayTitle, chapterTitle, choose } = model
+  const {
+    lang,
+    orbCount,
+    progress,
+    schoolClearsCount,
+    markSchool,
+    onOrbCountChange,
+    onToggle,
+    indexReady,
+    displayTitle,
+    chapterTitle,
+    choose,
+  } = model
   const { schoolOrder, orbTargets, pathPlanner, orbKeys } = domain
   const locale = { locale: lang }
   const derivedCount = derivedOrbCount(progress, orbKeys)
@@ -524,24 +520,18 @@ function OrbSources({ model, domain }: PlannerProgressProps) {
       {indexReady && (
         <DisclosureCard className="mt-2.5" summary={m.ui_companion_orb_list_toggle({}, locale)}>
           {[false, true].map((after) => {
-            const sources = orbTargets.filter(
-              (item) => (pathPlanner.sectionOf(item.id) === 'after-story') === after,
-            )
+            const sources = orbTargets.filter((item) => (pathPlanner.sectionOf(item.id) === 'after-story') === after)
             return (
               <div key={String(after)} className="mt-3 text-xs">
                 <h4 className="font-semibold text-[var(--accent-sky-deep)]">
-                  {after ? 'AFTER STORY' : m.ui_route_era_school({}, locale)} (
-                  {sources.length})
+                  {after ? 'AFTER STORY' : m.ui_route_era_school({}, locale)} ({sources.length})
                 </h4>
                 <ul className="divide-y divide-border">
                   {sources.map((item) => {
                     const key = item.flag !== undefined ? plannerClearKey(item.flag) : ''
                     const obtained = Boolean(key && progress.includes(key))
                     return (
-                      <li
-                        key={item.id}
-                        className="flex items-center justify-between gap-2 py-1.5"
-                      >
+                      <li key={item.id} className="flex items-center justify-between gap-2 py-1.5">
                         <label className="flex min-w-0 flex-1 cursor-pointer items-center gap-2">
                           {key && (
                             <input
@@ -553,10 +543,7 @@ function OrbSources({ model, domain }: PlannerProgressProps) {
                             />
                           )}
                           <span
-                            className={cn(
-                              'min-w-0 [overflow-wrap:anywhere]',
-                              obtained && 'text-[var(--accent-leaf)]',
-                            )}
+                            className={cn('min-w-0 [overflow-wrap:anywhere]', obtained && 'text-[var(--accent-leaf)]')}
                           >
                             {displayTitle(item.id)}
                             <small className="mt-0.5 block text-[11px] text-muted-foreground">
@@ -567,10 +554,7 @@ function OrbSources({ model, domain }: PlannerProgressProps) {
                         {!obtained && (
                           <button
                             type="button"
-                            aria-label={m.ui_companion_get_orb_aria(
-                              { target: displayTitle(item.id) },
-                              locale,
-                            )}
+                            aria-label={m.ui_companion_get_orb_aria({ target: displayTitle(item.id) }, locale)}
                             className={pivotClass}
                             onClick={() => choose(item.id)}
                           >
@@ -616,7 +600,9 @@ function Milestones({ model, domain }: PlannerProgressProps) {
           className="size-3.5 shrink-0 accent-[var(--accent-sky)]"
           onChange={() => onToggle(key)}
         />
-        <span className="min-w-0 [overflow-wrap:anywhere]">{AFTER_STORY_CLEAR_SET.has(flag) ? schoolLabel(id) : displayTitle(id)}</span>
+        <span className="min-w-0 [overflow-wrap:anywhere]">
+          {AFTER_STORY_CLEAR_SET.has(flag) ? schoolLabel(id) : displayTitle(id)}
+        </span>
       </label>
     )
   }
@@ -625,8 +611,11 @@ function Milestones({ model, domain }: PlannerProgressProps) {
     <section className="space-y-3">
       <DisclosureCard summary={m.ui_companion_school_clears_title({ count: schoolClearsCount }, locale)}>
         <div className="mt-2 grid gap-1 text-xs">
-          <button type="button" className={cn(linkClass, 'justify-self-start py-1')}
-            onClick={() => markSchool(schoolClearsCount < schoolOrder.length)}>
+          <button
+            type="button"
+            className={cn(linkClass, 'justify-self-start py-1')}
+            onClick={() => markSchool(schoolClearsCount < schoolOrder.length)}
+          >
             {(schoolClearsCount < schoolOrder.length ? m.ui_plan_mark_school : m.ui_plan_clear_school)({}, locale)}
           </button>
           {schoolOrder.map(clearCheckbox)}
@@ -638,9 +627,7 @@ function Milestones({ model, domain }: PlannerProgressProps) {
       </DisclosureCard>
 
       <DisclosureCard summary={m.ui_companion_after_clears_title({}, locale)}>
-        <div className="mt-2 grid gap-1 text-xs">
-          {milestones.map(clearCheckbox)}
-        </div>
+        <div className="mt-2 grid gap-1 text-xs">{milestones.map(clearCheckbox)}</div>
       </DisclosureCard>
     </section>
   )
@@ -655,10 +642,7 @@ function SpecialEventsList({ model }: { model: CompanionModel }) {
         <h3 className="m-0 text-[0.84rem] font-semibold text-[var(--ink-primary)]">
           {m.ui_special_events({}, locale)}
         </h3>
-        <span
-          className="text-xs font-semibold tabular-nums text-muted-foreground"
-          aria-hidden="true"
-        >
+        <span className="text-xs font-semibold tabular-nums text-muted-foreground" aria-hidden="true">
           {marks.filter((mark) => progress.includes(mark)).length} / {marks.length}
         </span>
       </div>
@@ -683,9 +667,7 @@ function SpecialEventsList({ model }: { model: CompanionModel }) {
                 onChange={() => onToggle(mark)}
               />
               <EventIcon mark={mark} active={active} size={19} />
-              <span className="min-w-0 flex-1">
-                {coreValue(lang, 'event.' + mark + '.label', mark)}
-              </span>
+              <span className="min-w-0 flex-1">{coreValue(lang, 'event.' + mark + '.label', mark)}</span>
               {synced && (
                 <Badge variant="sky" className="shrink-0 text-[10px]">
                   {m.ui_companion_save_synced_badge({}, locale)}
@@ -720,9 +702,7 @@ function ResetProgressControl({ lang, onResetProgress }: { lang: Lang; onResetPr
       </div>
       {confirmReset && (
         <Alert variant="destructive">
-          <p className="mt-0 mb-2 font-medium">
-            {m.ui_companion_reset_confirm_msg({}, locale)}
-          </p>
+          <p className="mt-0 mb-2 font-medium">{m.ui_companion_reset_confirm_msg({}, locale)}</p>
           <div className="flex flex-wrap gap-2">
             <Button
               type="button"

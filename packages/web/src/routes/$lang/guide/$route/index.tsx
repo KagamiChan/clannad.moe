@@ -2,12 +2,7 @@ import { createFileRoute } from '@tanstack/react-router'
 import { negotiateChapter } from '../../../../chapter-http.server'
 import { chapterHeaders, varyByAccept } from '../../../../chapter-headers'
 import { chapterHead } from '../../../../seo'
-import {
-  GuideLoadErrorPage,
-  loadGuideRoute,
-  GuideChapter,
-  GuideChapterPending,
-} from '../-guide-page'
+import { GuideLoadErrorPage, loadGuideRoute, GuideChapter, GuideChapterPending } from '../-guide-page'
 import { validateGuideSearch } from '../-guide-search'
 
 export const Route = createFileRoute('/$lang/guide/$route/')({

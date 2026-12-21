@@ -6,13 +6,20 @@ export type SaveReason = { alternatives: [question: string, choice: string][][];
 export type RecoveryArm = {
   choice: string
   label: string
-  destinations: { id: string; section: string; label: string; missing: string[]; prior: SaveReason[]; followUp: boolean }[]
+  destinations: {
+    id: string
+    section: string
+    label: string
+    missing: string[]
+    prior: SaveReason[]
+    followUp: boolean
+  }[]
 }
 export type ActiveSavePoint = Omit<SavePoint, 'arms'> & { arms: RecoveryArm[]; missing: string[] } & (
-  | { kind: 'reference' }
-  | { kind: 'reminder'; step: ChoiceStep }
-  | { kind: 'return'; step: ChoiceStep }
-)
+    | { kind: 'reference' }
+    | { kind: 'reminder'; step: ChoiceStep }
+    | { kind: 'return'; step: ChoiceStep }
+  )
 export type ActiveSavePoints = ReadonlyMap<string, ActiveSavePoint> & { returns: ActiveSavePoint[] }
 type Requirements = ReturnType<ReturnType<typeof createPathPlanner>['requirements']>
 
@@ -31,7 +38,11 @@ export function activeSavePoints(
   const returns: ActiveSavePoint[] = []
   const active = Object.assign(new Map<string, ActiveSavePoint>(), { returns })
   const labels = new Map<string, Set<string>>()
-  const base = (id: string) => [saveDates[id], id].filter(Boolean).map(key => title(key)).join(' ')
+  const base = (id: string) =>
+    [saveDates[id], id]
+      .filter(Boolean)
+      .map((key) => title(key))
+      .join(' ')
   function register(id: string, question: string) {
     const label = base(id)
     const menus = labels.get(label) ?? new Set()
@@ -56,8 +67,11 @@ export function activeSavePoints(
     const arms: RecoveryArm[] = []
     for (const { choice, targets, paths } of point.arms) {
       const selected = choice === step?.choice
-      const ids = !fork ? targets : selected ? [fork.target] :
-        fork.alternatives.find(arm => arm.choice === choice)?.targets ?? []
+      const ids = !fork
+        ? targets
+        : selected
+          ? [fork.target]
+          : (fork.alternatives.find((arm) => arm.choice === choice)?.targets ?? [])
       const grouped = new Map<string, RecoveryArm['destinations'][number]>()
       for (const id of ids) {
         if (!point.replay && completed(id)) continue
@@ -69,37 +83,45 @@ export function activeSavePoints(
         const needs = step ? [] : persistent(id)
         const existing = grouped.get(key)
         if (existing && existing.missing.length <= needs.length) continue
-        const reasons = (example ?? prior).map(c => [[c]])
+        const reasons = (example ?? prior).map((c) => [[c]])
         if (selected) {
           for (const c of path.implied) if (!example?.includes(c)) reasons.push([[c]])
           // A resumed plan can omit the prefix, or follow another example.
           // Never compare path offsets and graph ranks on the same scale.
           const complete = reasons.every(([[id]]) => visits.has(id))
-          const order = (id: string) => complete ? visits.get(id)! : saveChoices[id].order
+          const order = (id: string) => (complete ? visits.get(id)! : saveChoices[id].order)
           reasons.sort((a, b) => order(a[0][0]) - order(b[0][0]))
         }
         // Keep alternate ways to satisfy a later check separate from the
         // ordered example. Do not mix their upstream decisions into it.
-        const showAlternatives = alternatives.length > 1 &&
-          (point.scope === 'in-route' || alternatives.flat().every(c => outcome.includes(c)))
+        const showAlternatives =
+          alternatives.length > 1 &&
+          (point.scope === 'in-route' || alternatives.flat().every((c) => outcome.includes(c)))
         if (showAlternatives) reasons.push(alternatives)
-        const earlier: SaveReason[] = reasons.map(groups => ({
-          alternatives: groups.map(group => group.map(c => saveChoices[c].pick)),
-          outcome: groups === alternatives || groups.every(group => group.every(c =>
-            outcome.includes(c) && !(showAlternatives && alternatives.flat().includes(c)))),
-          label: groups.map(group => group.map(c => dated(c, saveChoices[c].pick[0])).join(' + ')).join(' / '),
+        const earlier: SaveReason[] = reasons.map((groups) => ({
+          alternatives: groups.map((group) => group.map((c) => saveChoices[c].pick)),
+          outcome:
+            groups === alternatives ||
+            groups.every((group) =>
+              group.every((c) => outcome.includes(c) && !(showAlternatives && alternatives.flat().includes(c))),
+            ),
+          label: groups.map((group) => group.map((c) => dated(c, saveChoices[c].pick[0])).join(' + ')).join(' / '),
         }))
-        if (!step) for (const { question, choices, school } of requirements?.earlier.get(id) ?? []) {
-          const label = choices.map(c => dated(c, question)).join(' / ')
-          earlier.push({ alternatives: choices.map(c => [[question, c]]), outcome: false,
-            label: school ? schoolLabel + ' · ' + label : label })
-        }
+        if (!step)
+          for (const { question, choices, school } of requirements?.earlier.get(id) ?? []) {
+            const label = choices.map((c) => dated(c, question)).join(' / ')
+            earlier.push({
+              alternatives: choices.map((c) => [[question, c]]),
+              outcome: false,
+              label: school ? schoolLabel + ' · ' + label : label,
+            })
+          }
         grouped.set(key, { id, section, label: title(id, route), missing: needs, followUp, prior: earlier })
       }
       if (grouped.size) arms.push({ choice, label: title(choice), destinations: [...grouped.values()] })
     }
     if (step) {
-      const current = arms.find(arm => arm.choice === step.choice)
+      const current = arms.find((arm) => arm.choice === step.choice)
       if (!current) return
       if (full) returns.unshift({ ...point, arms: [current], missing, kind: 'return', step })
       if (arms.length >= 2) active.set(point.menu, { ...point, arms, missing, kind: 'reminder', step })
@@ -110,7 +132,7 @@ export function activeSavePoints(
       visits.set(step.choice, step.visit)
       const fork = step.fork
       if (!fork) continue
-      const point = savePoints.find(p => p.menu === step.menu)
+      const point = savePoints.find((p) => p.menu === step.menu)
       if (point) project(point, step, fork)
     }
   } else for (const point of savePoints) project(point)
@@ -129,5 +151,5 @@ export function activeSavePointForMenu(points: ActiveSavePoints | undefined, men
 
 export function alternativeRecoveryForStep(points: ActiveSavePoints | undefined, step: ChoiceStep) {
   const point = points?.get(step.menu)
-  return point?.kind === 'reminder' && point.step === step ? point.arms.filter(a => a.choice !== step.choice) : []
+  return point?.kind === 'reminder' && point.step === step ? point.arms.filter((a) => a.choice !== step.choice) : []
 }

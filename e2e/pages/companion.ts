@@ -70,7 +70,7 @@ export class CompanionPanel {
   }
 
   async seedProgress(keys: string[]) {
-    await this.page.evaluate(value => localStorage.setItem('clannad:progress', JSON.stringify(value)), keys)
+    await this.page.evaluate((value) => localStorage.setItem('clannad:progress', JSON.stringify(value)), keys)
     await this.page.reload()
     await expect.poll(() => this.readProgress()).toEqual(keys)
   }
