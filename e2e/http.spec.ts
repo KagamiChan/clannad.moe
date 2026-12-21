@@ -252,6 +252,7 @@ function checkEditorialShell(html: string, prefix: string, section: string) {
   expect(footer).not.toMatch(/href="\/[^/]+\/(guide\/intro|timeline|staff|buy|about)"/)
   expect(footer).toContain('href="https://github.com/KagamiChan/clannad.moe">GitHub</a>')
   expect(footer).toContain('rel="license" href="https://creativecommons.org/licenses/by-nc-sa/4.0/">CC BY-NC-SA 4.0</a>')
+  expect(footer).toContain('href="https://github.com/KagamiChan/clannad.moe/blob/master/LICENSE-CONTENT.md"')
   const sha = footer.match(/\/commit\/([a-f0-9]{40})"/i)?.[1]
   if (!sha) throw new Error('Missing sha in footer')
   expect(footer).toMatch(new RegExp('<code[^>]*>' + sha.slice(0, 7) + '</code>'))
