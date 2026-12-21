@@ -1982,7 +1982,11 @@
           "line": 414
         }
       ],
-      "eventMark": "Master"
+      "eventMark": "Master",
+      "endingMeta": {
+        "safeTagId": "node.nagisa_1330.safeTag",
+        "guideNoteId": "node.nagisa_1330.guideNote"
+      }
     },
     {
       "id": "nagisa_1340",
@@ -2086,7 +2090,11 @@
           "line": 322
         }
       ],
-      "eventMark": "Master"
+      "eventMark": "Master",
+      "endingMeta": {
+        "safeTagId": "node.nagisa_1360.safeTag",
+        "guideNoteId": "node.nagisa_1360.guideNote"
+      }
     },
     {
       "id": "nagisa_1361",
@@ -2938,7 +2946,11 @@
           }
         }
       ],
-      "endingKind": "bad"
+      "endingKind": "bad",
+      "endingMeta": {
+        "safeTagId": "node.nagisa_1700.safeTag",
+        "spoilerNoteId": "node.nagisa_1700.spoilerNote"
+      }
     },
     {
       "id": "nagisa_1710",
@@ -2957,7 +2969,11 @@
           "line": 666
         }
       ],
-      "endingKind": "good"
+      "endingKind": "good",
+      "endingMeta": {
+        "safeTagId": "node.nagisa_1710.safeTag",
+        "spoilerNoteId": "node.nagisa_1710.spoilerNote"
+      }
     },
     {
       "id": "nagisa_1720",
@@ -3425,7 +3441,11 @@
           "line": 750
         }
       ],
-      "endingKind": "bad"
+      "endingKind": "bad",
+      "endingMeta": {
+        "safeTagId": "node.nagisa_1990.safeTag",
+        "guideNoteId": "node.nagisa_1990.guideNote"
+      }
     },
     {
       "id": "nagisa_2000",
@@ -3444,7 +3464,11 @@
           "line": 932
         }
       ],
-      "endingKind": "bad"
+      "endingKind": "bad",
+      "endingMeta": {
+        "safeTagId": "node.nagisa_2000.safeTag",
+        "spoilerNoteId": "node.nagisa_2000.spoilerNote"
+      }
     },
     {
       "id": "nagisa_2010",
@@ -3479,7 +3503,11 @@
           "line": 713
         }
       ],
-      "endingKind": "good"
+      "endingKind": "good",
+      "endingMeta": {
+        "safeTagId": "node.nagisa_2010.safeTag",
+        "spoilerNoteId": "node.nagisa_2010.spoilerNote"
+      }
     },
     {
       "id": "nagisa_0300",

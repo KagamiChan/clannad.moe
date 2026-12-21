@@ -45,7 +45,7 @@ export function cardSlots(
         | 'ui_chapter_return'
         | 'ui_condition_source_short',
     ) => string
-    badge: (key: string, text: string) => string
+    badge: (badge: GraphNode['routeBadges'][number]) => string
     event: (mark: string) => string
     count: (count: number) => string
     sectionTitle: (sectionId: string) => string
@@ -54,7 +54,7 @@ export function cardSlots(
     title: node.text,
     save: false,
     ui: () => '',
-    badge: (_, label) => label,
+    badge: ({ label }) => label,
     event: (mark) => mark,
     count: String,
     sectionTitle: (id) => id,
@@ -67,8 +67,8 @@ export function cardSlots(
       skipped: node.skipBadge === 'ui_includes_skipped',
       label: labels.ui(node.skipBadge),
     })
-  for (const { effect, key, label } of node.routeBadges) {
-    badges.push({ kind: effect, label: labels.badge(key, label || labels.ui(`ui_${effect}`)) })
+  for (const badge of node.routeBadges) {
+    badges.push({ kind: badge.effect, label: labels.badge(badge) || labels.ui(`ui_${badge.effect}`) })
   }
   const events = attribution.eventMarksByNode.get(node.id) ?? []
   for (const mark of events.slice(0, 2)) {

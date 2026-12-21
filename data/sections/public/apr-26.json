@@ -670,7 +670,11 @@
           ]
         }
       ],
-      "endingKind": "bad"
+      "endingKind": "bad",
+      "endingMeta": {
+        "safeTagId": "node.apr26_0140.safeTag",
+        "guideNoteId": "node.apr26_0140.guideNote"
+      }
     },
     {
       "id": "apr26_0150",
@@ -889,7 +893,11 @@
           ]
         }
       ],
-      "endingKind": "bad"
+      "endingKind": "bad",
+      "endingMeta": {
+        "safeTagId": "node.apr26_0220.safeTag",
+        "guideNoteId": "node.apr26_0220.guideNote"
+      }
     },
     {
       "id": "apr26_0230",
@@ -1020,7 +1028,11 @@
           ]
         }
       ],
-      "endingKind": "bad"
+      "endingKind": "bad",
+      "endingMeta": {
+        "safeTagId": "node.apr26_0260.safeTag",
+        "guideNoteId": "node.apr26_0260.guideNote"
+      }
     }
   ],
   "edges": [

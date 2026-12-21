@@ -362,7 +362,11 @@
       "routeBadges": [],
       "asideNoteIds": [],
       "presentation": "bg010-kappei",
-      "endingKind": "bad"
+      "endingKind": "bad",
+      "endingMeta": {
+        "safeTagId": "node.kappei_0250.safeTag",
+        "guideNoteId": "node.kappei_0250.guideNote"
+      }
     },
     {
       "id": "kappei_0260",
@@ -376,7 +380,11 @@
       "routeBadges": [],
       "asideNoteIds": [],
       "presentation": "bg010y",
-      "endingKind": "bad"
+      "endingKind": "bad",
+      "endingMeta": {
+        "safeTagId": "node.kappei_0260.safeTag",
+        "guideNoteId": "node.kappei_0260.guideNote"
+      }
     },
     {
       "id": "kappei_0270",
@@ -395,7 +403,11 @@
           "line": 9707
         }
       ],
-      "endingKind": "good"
+      "endingKind": "good",
+      "endingMeta": {
+        "safeTagId": "node.kappei_0270.safeTag",
+        "guideNoteId": "node.kappei_0270.guideNote"
+      }
     },
     {
       "id": "kappei_0090",

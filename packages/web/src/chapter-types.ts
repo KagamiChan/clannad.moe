@@ -3,7 +3,7 @@ import type { CommentRule } from '@clannad/core/types'
 import type { Lang } from '@clannad/core/language'
 
 export type ChapterTarget = { sectionId: string; nodeId?: string }
-export type ChapterPart = { text: string; target?: ChapterTarget; badgeKey?: string }
+export type ChapterPart = { text: string; target?: ChapterTarget; spoiler?: true }
 export type ChapterItem = { id?: string; parts: ChapterPart[]; groups?: ChapterGroup[] }
 export type ChapterGroup = {
   label: string
@@ -17,5 +17,13 @@ export type ChapterContent = {
   sectionId: string
   title: string
   route: string
-  nodes: { id: string; kind: string; isOption: boolean; title: string; notes: NoteFact[]; groups: ChapterGroup[] }[]
+  nodes: {
+    id: string
+    kind: string
+    isOption: boolean
+    spoiler?: true
+    title: string
+    notes: NoteFact[]
+    groups: ChapterGroup[]
+  }[]
 }

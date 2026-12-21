@@ -25,7 +25,6 @@ import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
 import { coreValue, m, type Lang } from './i18n'
 import saveEnding from './generated/save-ending.json'
-import { maskNodeTitle } from './ending-meta'
 import { EventIcon } from './icons'
 import { linkClass, pivotClass, type CompanionModel, type SaveControls } from './companion-model'
 import { manifest } from './manifest'
@@ -72,7 +71,7 @@ export function ProgressTab({ model, save, dragging }: ProgressProps) {
       <SaveImportCard model={model} save={save} dragging={dragging} />
       <Separator />
       <LightOrbTracker model={model} />
-      {model.domain && model.indexReady && <Milestones model={model} domain={model.domain} />}
+      {model.domain && model.nodeIndex && <Milestones model={model} domain={model.domain} />}
       <Separator />
       <SpecialEventsList model={model} />
       <Separator />
@@ -85,9 +84,9 @@ export function ProgressTab({ model, save, dragging }: ProgressProps) {
   )
 }
 
-export function saveImportNote({ lang, displayTitle, indexReady, spoilerShield }: CompanionModel) {
+export function saveImportNote({ lang, displayTitle, nodeIndex }: CompanionModel) {
   const { id } = saveEnding
-  const ushio = indexReady && !spoilerShield ? displayTitle(id) : maskNodeTitle(id, '', lang, true)
+  const ushio = nodeIndex ? displayTitle(id) : m.ui_spoiler_hidden({}, { locale: lang })
   return m.ui_save_import_merge_note({ ushio }, { locale: lang })
 }
 
@@ -478,7 +477,7 @@ function OrbSources({ model, domain }: PlannerProgressProps) {
     markSchool,
     onOrbCountChange,
     onToggle,
-    indexReady,
+    nodeIndex,
     displayTitle,
     chapterTitle,
     choose,
@@ -517,7 +516,7 @@ function OrbSources({ model, domain }: PlannerProgressProps) {
         />
         {m.ui_plan_spent({}, locale)}
       </label>
-      {indexReady && (
+      {nodeIndex && (
         <DisclosureCard className="mt-2.5" summary={m.ui_companion_orb_list_toggle({}, locale)}>
           {[false, true].map((after) => {
             const sources = orbTargets.filter((item) => (pathPlanner.sectionOf(item.id) === 'after-story') === after)

@@ -2,7 +2,7 @@
 
 ## 1. Purpose and scope
 
-Use these terms in `data/locales/{zh,en,ja}/`, `packages/web/messages/{zh-CN,en,ja}.json` and `packages/web/src/content/*.mdx`. Localized ending tags, notes and masked titles live in `data/locales/{zh,en,ja}/catalog.json`. Steam menus and verbatim Steam achievement titles and descriptions are exempt from the glossary rules. The columns give Simplified Chinese, English and Japanese in that order.
+Use these terms in `data/locales/{zh,en,ja}/`, `packages/web/messages/{zh-CN,en,ja}.json` and `packages/web/src/content/*.mdx`. Localized `endingMeta` tags and notes live in `data/locales/{zh,en,ja}/sections/*.json`. Nodes and route badges marked `spoiler: true` share the localized `ui_spoiler_hidden` message. Steam menus and verbatim Steam achievement titles and descriptions are exempt from the glossary rules. The columns give Simplified Chinese, English and Japanese in that order.
 
 When quoting a Steam choice or its single-line prompt, preserve the exact wording in `data/locales/*/menus.json`. Reviewed outcome phrases in `formal/Clannad/Locale.lean` also take precedence over editorial conventions. Keep published titles in their official case, including the TV anime *CLANNAD ~After Story~*.
 
@@ -145,7 +145,7 @@ Use verb-first Chinese for route state and transitions. Avoid `是否`, `正在�
 | Common Route | 继续公共路线 | Continue on the Common Route | 共通ルートを続行 |
 | Aside prefix | {路线}：… | {Route} — … | {ルート}：… |
 | Uncollected | 尚未获得{角色}的光玉 | {Character}’s Light Orb not yet collected | {キャラ}の光の玉が未取得か |
-| Masked (A, B or C) | 尚未获得后段光玉 A | Late Orb A not yet collected | 後半の光の玉 A が未取得か |
+| Hidden title or badge | 剧透已隐藏 | Spoiler hidden | ネタバレ非表示 |
 | Prior clear | 完成过{路线} | Cleared {Route} | {ルート}をクリア済みか |
 | First clear | 首次通关春原兄妹线 | First clear of the Sunohara siblings’ route | 春原兄妹ルート初回クリアか |
 | Past fact | 4月20日，找到了美佐枝的猫 | April 20: found Misae’s cat | 4月20日に美佐枝の猫を見つけたか |
@@ -168,7 +168,7 @@ Use verb-first Chinese for route state and transitions. Avoid `是否`, `正在�
 
 ## 9. Automated enforcement
 
-`pnpm test` runs the glossary checks in `scripts/test/regressions.test.ts`. They scan locale values, UI messages, localized MDX, ending tags and notes, and spoiler-masked titles. The scan excludes Steam menus and verbatim Steam achievement titles and descriptions. It still checks the generic labels shown for hidden achievements. `formal/Clannad/Locale.lean` checks menu outcomes against seven reviewed variants. A separate search regression compares the generated card labels with each node index.
+`pnpm test` runs the glossary checks in `scripts/test/regressions.test.ts`. They scan locale values, UI messages, localized MDX, ending tags and notes, and the shared spoiler placeholder. The scan excludes Steam menus and verbatim Steam achievement titles and descriptions. It still checks the generic labels shown for hidden achievements. `formal/Clannad/Locale.lean` checks menu outcomes against seven reviewed variants. A separate search regression compares the generated card labels with each node index.
 
 - Chinese checks reject `正在走`, route names followed by `分支` (ordinary, common, 渚, 风子, 胜平, 智代, 美佐枝, 有纪宁, 琴美, 春原, 幸村, 杏 or 椋), `线路`, `光玉获得`, the orb variants above, quoted `光`, `春园`, `学院篇`, `草野球`, `后日谈` and uppercase ending classes. Conditions also reject `是否`, `线进入` and `线完全进入` at the end of a label.
 - English checks reject the three misspellings, character or common branches (including possessives), short ending classes, `Kotomi's Affection`, `sandlot baseball`, `orb of light` and incorrectly capitalized Light Orbs. Route possessives and condition titles reject straight apostrophes.

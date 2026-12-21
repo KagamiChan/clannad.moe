@@ -12,7 +12,7 @@ import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
 import { sectionTitle, m, routeLabel, type Lang } from './i18n'
 import { countSchoolClears } from '@clannad/core/progress'
-import { maskNodeTitle } from './ending-meta'
+import { visibleText } from './visibility'
 import { ProgressTab, saveImportNote } from './progress-panel'
 import type { CompanionModel, PlannerControls, ProgressControls, SaveControls } from './companion-model'
 import type { TargetGroup } from './planner-domain'
@@ -116,8 +116,8 @@ export function CompanionTabs({
   const [query, setQuery] = useState('')
   const [filter, setFilter] = useState<'all' | 'good' | 'bad' | 'incomplete'>('all')
   const [categoryTab, setCategoryTab] = useState<TargetGroup>(initialGroup)
-  const rawText = (id: string) => index?.get(id)?.text || id
-  const displayTitle = (id: string) => maskNodeTitle(id, rawText(id), lang, spoilerShield)
+  const displayTitle = (id: string) =>
+    visibleText(index?.get(id) ?? { text: id }, spoilerShield, m.ui_spoiler_hidden({}, { locale: lang }))
   const chapterTitle = (section: string) =>
     section.includes('/') ? sectionTitle(lang, section) : routeLabel(lang, section)
   const schoolLabel = (id: string) => {
@@ -147,7 +147,7 @@ export function CompanionTabs({
     progress,
     orbCount,
     schoolClearsCount,
-    indexReady: Boolean(index),
+    nodeIndex: index,
     displayTitle,
     chapterTitle,
     schoolLabel,

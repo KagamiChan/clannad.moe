@@ -388,7 +388,11 @@
       "routeBadges": [],
       "asideNoteIds": [],
       "presentation": "bg010-yukine-28",
-      "endingKind": "bad"
+      "endingKind": "bad",
+      "endingMeta": {
+        "safeTagId": "node.yukine_0600.safeTag",
+        "guideNoteId": "node.yukine_0600.guideNote"
+      }
     },
     {
       "id": "yukine_0610",
@@ -402,7 +406,11 @@
       "routeBadges": [],
       "asideNoteIds": [],
       "presentation": "bg010-yukine-33",
-      "endingKind": "bad"
+      "endingKind": "bad",
+      "endingMeta": {
+        "safeTagId": "node.yukine_0610.safeTag",
+        "guideNoteId": "node.yukine_0610.guideNote"
+      }
     },
     {
       "id": "yukine_0620",
@@ -421,7 +429,11 @@
           "line": 6686
         }
       ],
-      "endingKind": "good"
+      "endingKind": "good",
+      "endingMeta": {
+        "safeTagId": "node.yukine_0620.safeTag",
+        "guideNoteId": "node.yukine_0620.guideNote"
+      }
     },
     {
       "id": "yukine_0060",

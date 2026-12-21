@@ -1,5 +1,5 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
-import { maskedBadgeLabel } from '../ending-meta'
+import { visibleBadge, visibleText } from '../visibility'
 import { FlowchartNodeCard, type FlowchartNodeCardProps } from '../flowchart-node-card'
 import { m, coreValue } from '../i18n'
 import { jumpTargetTitle } from '../manifest'
@@ -23,16 +23,26 @@ const states: State[] = [
   { focused: true },
 ]
 
-function SampleCard({ example, state }: { example: Example; state: State }) {
+function SampleCard({
+  example,
+  state,
+  shield,
+  compare,
+}: {
+  example: Example
+  state: State
+  shield: boolean
+  compare: boolean
+}) {
   const { node, data, lang, attribution } = example
   const locale = { locale: lang }
   const onJump = () => {}
+  const hidden = m.ui_spoiler_hidden({}, { locale: lang })
   const slots = cardSlots(data, node, attribution, {
-    title: node.text,
+    title: visibleText(node, shield, hidden),
     save: Boolean(state.savePoint),
     ui: (key) => m[key]({}, locale),
-    badge: (key, label) =>
-      maskedBadgeLabel(key, true, m.ui_spoiler_hidden_character({}, locale), data.sectionId) ?? label,
+    badge: (badge) => visibleBadge(badge, shield, hidden),
     event: (mark) => coreValue(lang, 'event.' + mark + '.label', mark),
     count: (count) => m.ui_event_count({ count }, locale),
     sectionTitle: (id) => jumpTargetTitle(id, lang),
@@ -40,7 +50,8 @@ function SampleCard({ example, state }: { example: Example; state: State }) {
   return (
     <div className="grid gap-4 rounded-xl border border-border bg-[var(--bg-canvas)] p-4">
       <code className="text-xs text-muted-foreground">
-        {node.id}{' '}
+        {node.id}
+        {compare && ' · ' + (shield ? m.ui_spoiler_shield_on : m.ui_spoiler_shield_off)({}, locale)}{' '}
         {Object.values(state).length > 0 &&
           Object.entries(state)
             .map(([key, value]) => (value === true ? key : value))
@@ -71,11 +82,22 @@ function cards(name: keyof typeof cardStoryExamples): StoryObj {
     ],
     render: (_, { loaded }) => (
       <div className="flex flex-wrap items-start gap-3">
-        {(loaded.examples as Example[]).flatMap((example) =>
-          (name === 'States' ? states : [{ savePoint: name === 'SavePoints' }]).map((state, i) => (
-            <SampleCard key={example.node.id + i} example={example} state={state} />
-          )),
-        )}
+        {(loaded.examples as Example[]).flatMap((example) => {
+          const { node } = example
+          const compare = Boolean(node.spoiler || node.routeBadges.some((badge) => badge.spoiler))
+          const variants = name === 'States' ? states : [{ savePoint: name === 'SavePoints' }]
+          return variants.flatMap((state, i) =>
+            (compare ? [true, false] : [true]).map((shield) => (
+              <SampleCard
+                key={node.id + i + shield}
+                example={example}
+                state={state}
+                shield={shield}
+                compare={compare}
+              />
+            )),
+          )
+        })}
       </div>
     ),
   }

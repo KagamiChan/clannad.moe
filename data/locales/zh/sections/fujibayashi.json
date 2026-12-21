@@ -9,6 +9,8 @@
     "node.fujibayashi_0040.text": "直接走向校门",
     "node.fujibayashi_0050.text": "占卜时填写和椋的关系（一）",
     "node.fujibayashi_0060.text": "公共 Bad Ending 3",
+    "node.fujibayashi_0060.safeTag": "4/25 · 校门口等着的椋",
+    "node.fujibayashi_0060.guideNote": "放学后找地方消磨时间，进入公共 Bad Ending 3。",
     "node.fujibayashi_0070.text": "朋友",
     "node.fujibayashi_0080.text": "恋人",
     "node.fujibayashi_0090.text": "夫妻",
@@ -17,6 +19,8 @@
     "node.fujibayashi_0120.text": "如果这样都没问题的话…",
     "node.fujibayashi_0130.text": "所以恐怕我不能答应你…",
     "node.fujibayashi_0140.text": "公共 Bad Ending 2",
+    "node.fujibayashi_0140.safeTag": "4/26 · 椋的提问",
+    "node.fujibayashi_0140.spoilerNote": "拒绝椋的告白，进入公共 Bad Ending 2。",
     "node.fujibayashi_0150.text": "4月28日",
     "node.fujibayashi_0160.text": "通学路上碰见牡丹",
     "node.fujibayashi_0170.text": "直接走掉",
@@ -48,6 +52,8 @@
     "node.fujibayashi_0430.text": "4月28日，喜欢长发还是短发",
     "node.fujibayashi_0460.text": "5月4日，椋选的是哪种宝石吊坠",
     "node.fujibayashi_0490.text": "椋 Good Ending",
+    "node.fujibayashi_0490.safeTag": "5/5 · 椋的分支",
+    "node.fujibayashi_0490.spoilerNote": "选短发、坦桑石和亲吻椋，可在5月7日前达成椋 Good Ending。",
     "node.fujibayashi_0500.text": "5月7日",
     "node.fujibayashi_0510.text": "杏向春原告白",
     "node.fujibayashi_0510.comment.summary": "感觉奇怪的朋也在放学后前去中庭看看情况，发现杏正在向春原告白。",
@@ -64,7 +70,11 @@
     "node.fujibayashi_0643.text": "否",
     "node.fujibayashi_0660.text": "杏的光玉",
     "node.fujibayashi_0670.text": "公共 Bad Ending 1",
+    "node.fujibayashi_0670.safeTag": "5/7 · 中庭",
+    "node.fujibayashi_0670.spoilerNote": "若走到5月7日，选「转身离开」，或选「冲出去」但未通过4月28日的发型偏好、5月3日的建议、4日的宝石或5日的吻中任一判定，5月13日进入公共 Bad Ending 1。",
     "node.fujibayashi_0680.text": "杏 Good Ending",
+    "node.fujibayashi_0680.safeTag": "5/7 · 杏的分支",
+    "node.fujibayashi_0680.guideNote": "选「冲出去」并通过此前四项判定，获得杏的光玉。",
     "node.fujibayashi_0510.comment.select": "• 5月7日选{0}，并通过4月28日及5月3日至5日的全部判定，进入{2}。\n• 选{1}或任一判定未通过，5月13日进入{3}。"
   }
 }

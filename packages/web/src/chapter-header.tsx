@@ -6,7 +6,6 @@ import { useAtom, useSetAtom } from 'jotai'
 import { ArrowLeft, Shield, Target, X } from 'lucide-react'
 import { ChapterReading } from './chapter-reading'
 import type { ChapterContent } from './chapter-types'
-import { maskNodeTitle } from './ending-meta'
 import { sectionTitle, m, type Lang } from './i18n'
 import { RouteIcon } from './icons'
 import { sectionExists, sectionLink } from './manifest'
@@ -23,7 +22,6 @@ export function ChapterHeader({
   chapter,
   switchPanel,
   jumpToNode,
-  badgeLabel,
   overlayTitle,
   onShowPlan,
 }: {
@@ -35,7 +33,6 @@ export function ChapterHeader({
   chapter?: ChapterContent | null
   switchPanel: (next: Panel) => void
   jumpToNode: (section: string, id: string) => void
-  badgeLabel: (key: string, text: string) => string
   overlayTitle?: string
   onShowPlan: () => void
 }) {
@@ -100,8 +97,6 @@ export function ChapterHeader({
               chapter={chapter}
               spoilerShield={spoilerShield}
               open={panel === 'reading'}
-              badgeLabel={badgeLabel}
-              maskTitle={(id, title) => maskNodeTitle(id, title, lang, spoilerShield)}
               onJump={jumpToNode}
               onToggle={(open) => {
                 if (open) switchPanel('reading')

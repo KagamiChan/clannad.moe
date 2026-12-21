@@ -1,7 +1,6 @@
 import { isDrawnEdge } from '@clannad/core/menu-table'
 import { skipExplanation } from './skip-explanation'
 import { qualifyCommentLinks } from './comment-template'
-import { isSpoilerMaskedTitle } from './ending-meta'
 import { displayKinds, nodeFacts, presentChapter } from './presentation'
 import type { ChapterContent, ChapterGroup, ChapterItem, ChapterPart } from './chapter-types'
 import { cachedLoad, loadMenuTable, loadNodeIndex, loadSection } from './data'
@@ -112,7 +111,7 @@ export function buildChapter(
       }
       // A compound title is masked by its owner. Never embed a protected
       // second title in that string.
-      if (context && !isSpoilerMaskedTitle(context, true)) {
+      if (context && !index.get(context)?.spoiler) {
         const label = index.get(context)?.text
         if (label)
           qualifiers.set(
@@ -130,6 +129,7 @@ export function buildChapter(
   function nodeLink(target: { sectionId: string; nodeId: string }, text?: string): ChapterPart {
     return {
       target: { sectionId: target.sectionId, nodeId: target.nodeId },
+      spoiler: index.get(target.nodeId)?.spoiler,
       text: text ?? qualify(target.nodeId, index.get(target.nodeId)?.text ?? target.nodeId),
     }
   }
@@ -306,7 +306,7 @@ export function buildChapter(
         label: m.ui_routes({}, locale),
         items: routes.map((badge) => {
           const label = badgeLabels[badge.effect]
-          const parts: ChapterPart[] = [{ text: badge.label, badgeKey: badge.key }]
+          const parts: ChapterPart[] = [{ text: badge.label, spoiler: badge.spoiler }]
           if (label) parts.push({ text: ' · ' + label({}, locale) })
           return { parts }
         }),
@@ -370,7 +370,15 @@ export function buildChapter(
       if (scriptNote)
         groups.push({ kind: 'scriptNote', label: m.ui_script_note({}, locale), items: [item(scriptNote)] })
       const kind = facts.returns.length ? m.ui_chapter_return({}, locale) : kindLabel(lang, kindById.get(node.id)!)
-      return { id: node.id, title: qualify(node.id, node.text), kind, isOption: node.kind === 'option', notes, groups }
+      return {
+        id: node.id,
+        title: qualify(node.id, node.text),
+        spoiler: node.spoiler,
+        kind,
+        isOption: node.kind === 'option',
+        notes,
+        groups,
+      }
     }),
   }
 }

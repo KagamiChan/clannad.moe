@@ -190,7 +190,7 @@ test.describe(() => {
   test.use({ serviceWorkers: 'block', expectedConsoleError: /ERR_FAILED|Failed to fetch dynamically imported module/ })
 
   test('retrying a failed index preserves the node URL', async ({ page, guide }) => {
-    await page.goto('/zh/guide/public/apr-20')
+    await guide.gotoChapter('zh', 'public/apr-20')
     await expect(page.locator('.node').first()).toBeVisible()
     let failed = false
     const nodeIndexChunk = /\/assets\/node-index-[^/]+\.js/
@@ -225,13 +225,14 @@ test('Spoiler Shield masks and reveals chart, reading, drawer, search and progre
   await expect(guide.drawer).toBeVisible()
   await expect(guide.shield).toHaveAttribute('aria-pressed', 'true')
   for (const area of [badgeCard, guide.drawer]) {
-    for (const code of ['A', 'B']) expect((await area.textContent())?.includes('Character ' + code)).toBeTruthy()
+    expect((await area.textContent())?.match(/Spoiler hidden/g)?.length).toBeGreaterThanOrEqual(2)
+    await expect(area).not.toContainText(/Naoyuki|Ushio|直幸|汐/)
   }
   const shielded = page.locator('.node, .drawer')
   expect((await shielded.allTextContents()).join(' ')).not.toMatch(/Ushio|汐/)
-  await expect(shielded.locator('[title*="Ushio"]')).toHaveCount(0)
+  await expect(shielded.locator('[title*="Ushio"], [title*="Naoyuki"], [title*="Birth arc"]')).toHaveCount(0)
   const birth = page.locator('[data-node="after_story_1610"] .node-main strong')
-  await expect(birth).toHaveText('Late Arc', { useInnerText: true })
+  await expect(birth).toHaveText('Spoiler hidden', { useInnerText: true })
   expect((await shielded.allTextContents()).join(' ')).not.toMatch(/Birth arc/)
   const branchLink = page.locator('.chapter-reading #after_story_1720 a[href$="#after_story_1750"]')
   await guide.closeDrawer()
@@ -240,33 +241,44 @@ test('Spoiler Shield masks and reveals chart, reading, drawer, search and progre
   for (const revealed of [false, true]) {
     if (revealed) await page.locator('.spoiler-banner button').click()
     await expect(guide.shield).toHaveAttribute('aria-pressed', String(!revealed))
-    const title = revealed ? 'Birth arc' : 'Late Arc'
+    const title = revealed ? 'Birth arc' : 'Spoiler hidden'
     await expect(birth).toHaveText(title)
     await guide.openChapterReading()
     await expect(guide.reading.locator('#after_story_1610 h2')).toHaveText(title)
-    await expect(branchLink).toHaveText(revealed ? 'Ushio' : 'Late Branch')
+    await expect(branchLink).toHaveText(revealed ? 'Ushio' : 'Spoiler hidden')
     if (!revealed) {
-      for (const code of ['A', 'B']) await expect(guide.reading).toContainText('Character ' + code)
-      await expect(guide.reading).not.toContainText(/Ushio|汐|Birth arc/)
-      await expect(guide.reading.locator('[title*="Ushio"]')).toHaveCount(0)
+      await expect(guide.reading).toContainText('Spoiler hidden')
+      await expect(guide.reading).not.toContainText(/Ushio|汐|Birth arc|Naoyuki|直幸/)
+      await expect(guide.reading.locator('[title*="Ushio"], [title*="Naoyuki"], [title*="Birth arc"]')).toHaveCount(0)
     }
     await page.keyboard.press('Escape')
-    await expect(badgeCard).toContainText(revealed ? 'Ushio' : 'Character B')
+    await expect(badgeCard).toContainText(revealed ? 'Ushio' : 'Spoiler hidden')
+    if (revealed) {
+      await guide.openNode('after_story_0810')
+      for (const area of [badgeCard, guide.drawer]) {
+        await expect(area).toContainText('Naoyuki')
+        await expect(area).toContainText('Ushio')
+      }
+      await guide.closeDrawer()
+    }
     await guide.openNode('after_story_0640')
-    const ending = revealed ? 'Ushio Ending' : 'Hidden Ending'
+    const ending = revealed ? 'Ushio Ending' : 'Spoiler hidden'
     await expect(guide.drawer.locator('a[href*="after_story_1860"]')).toHaveText(ending)
     await guide.closeDrawer()
     await search.open()
     await field.fill(ending)
     await expect(options.locator('.result-text').filter({ hasText: ending }).first()).toBeVisible()
     if (!revealed) {
-      await field.fill('Late Orb B')
-      await expect(options.locator('.result-snippet').filter({ hasText: 'Late Orb B' }).first()).toBeVisible()
+      await expect(options.locator('.result-snippet').filter({ hasText: 'Spoiler hidden' }).first()).toBeVisible()
+      await field.fill('Late game · Orb check')
+      await expect(options.first().locator('.result-text')).toHaveText('Spoiler hidden')
       expect((await options.allTextContents()).join(' ')).not.toMatch(/(?:Naoyuki|Fuko|Kouko)’s Light Orb|Ushio/)
       await page.getByRole('button', { name: 'Group by route' }).click()
       await page.getByLabel('Sort results').selectOption('story')
-      await field.fill('Ushio')
-      await expect(options.first()).not.toBeAttached()
+      for (const term of ['Ushio', 'Naoyuki', 'Birth arc', '汐', '直幸']) {
+        await field.fill(term)
+        await expect(options.first()).not.toBeAttached()
+      }
     }
     await field.press('Escape')
     await field.press('Escape')
@@ -276,6 +288,7 @@ test('Spoiler Shield masks and reveals chart, reading, drawer, search and progre
   await companion.open('progress')
   const orbList = companion.panel.locator('details').filter({ has: page.locator('[data-orb-source]') })
   await orbList.locator('summary').click()
+  await expect(orbList).toContainText('Spoiler hidden')
   await expect(orbList).not.toContainText('Fuko’s Light Orb')
   await guide.toggleSpoilerShield()
   await expect(orbList).toContainText('Fuko’s Light Orb')
@@ -287,15 +300,15 @@ test('Spoiler Shield masks and reveals chart, reading, drawer, search and progre
   for (const area of [guide.chartCard('fuuko_0120'), guide.drawer, readingCard]) {
     if (area === readingCard) await guide.openChapterReading()
     await expect(area).toContainText('Fuko')
-    await expect(area).not.toContainText('Character C')
+    await expect(area).not.toContainText('Spoiler hidden')
   }
   await guide.gotoChapter('en', 'misae', 'misae_0140')
-  await expect(guide.drawer.locator('.ending-meta-box')).toBeVisible()
+  await expect(guide.drawer.locator('.ending-note-box')).toBeVisible()
   await guide.gotoChapter('en', 'after-story', 'after_story_1740')
   await expect(guide.drawer).toBeVisible()
-  await expect(guide.drawer.locator('.ending-meta-box')).toHaveCount(0)
+  await expect(guide.drawer.locator('.ending-note-box')).toHaveCount(0)
   await guide.toggleSpoilerShield()
-  await expect(guide.drawer.locator('.ending-meta-box')).toBeVisible()
+  await expect(guide.drawer.locator('.ending-note-box')).toBeVisible()
   await guide.toggleSpoilerShield()
-  await expect(guide.drawer.locator('.ending-meta-box')).toHaveCount(0)
+  await expect(guide.drawer.locator('.ending-note-box')).toHaveCount(0)
 })

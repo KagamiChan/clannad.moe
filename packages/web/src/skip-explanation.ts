@@ -3,15 +3,11 @@ import type { SkipPaths } from '@clannad/core/skip-causes'
 import { ruleDate } from './comment-template'
 import { m, type Lang } from './i18n'
 import { jumpTargetTitle } from './manifest'
-import type { CommentSelectSegment, GraphNode } from '@clannad/core/types'
+import type { CommentSelectSegment, GraphNode, NodeIndexEntry } from '@clannad/core/types'
 
 const paths: Record<string, SkipPaths> = data
 
-export function skipExplanation(
-  node: GraphNode,
-  index: ReadonlyMap<string, { sectionId: string; text: string }>,
-  lang: Lang,
-) {
+export function skipExplanation(node: GraphNode, index: ReadonlyMap<string, NodeIndexEntry>, lang: Lang) {
   const path = paths[node.id]
   if (!path) return
   const locale = { locale: lang }
@@ -20,8 +16,8 @@ export function skipExplanation(
   const seen = new Set<string>()
   const rules: NonNullable<NonNullable<GraphNode['comment']>['rules']> = []
   function link(nodeId: string, color: 'blue' | 'red'): CommentSelectSegment {
-    const { sectionId, text } = index.get(nodeId)!
-    return { kind: 'ref', color, text, ref: { kind: 'node', sectionId, nodeId } }
+    const { sectionId, text, spoiler } = index.get(nodeId)!
+    return { kind: 'ref', color, text, spoiler, ref: { kind: 'node', sectionId, nodeId } }
   }
   for (const { parentId, nodeId, skipped } of path.items) {
     const parent = index.get(parentId)!

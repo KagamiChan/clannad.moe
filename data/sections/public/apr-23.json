@@ -1148,7 +1148,11 @@
           "line": 568
         }
       ],
-      "endingKind": "ending"
+      "endingKind": "ending",
+      "endingMeta": {
+        "safeTagId": "node.apr23_0560.safeTag",
+        "guideNoteId": "node.apr23_0560.guideNote"
+      }
     },
     {
       "id": "apr23_0570",

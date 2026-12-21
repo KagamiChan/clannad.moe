@@ -303,7 +303,11 @@
           "line": 15136
         }
       ],
-      "endingKind": "good"
+      "endingKind": "good",
+      "endingMeta": {
+        "safeTagId": "node.sunohara_0560.safeTag",
+        "guideNoteId": "node.sunohara_0560.guideNote"
+      }
     },
     {
       "id": "sunohara_0570",
@@ -327,7 +331,11 @@
           }
         }
       ],
-      "endingKind": "good"
+      "endingKind": "good",
+      "endingMeta": {
+        "safeTagId": "node.sunohara_0570.safeTag",
+        "guideNoteId": "node.sunohara_0570.guideNote"
+      }
     },
     {
       "id": "sunohara_0030",

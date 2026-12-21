@@ -17,18 +17,10 @@ export function endingNote(
   return meta?.guideNote ?? (permitted('spoilerProtected', shield, purpose) ? meta?.spoilerNote : undefined)
 }
 
-export function maskedBadgeLabel(
-  key: string | undefined,
-  shield: boolean,
-  character: string,
-  sectionId: string,
-  purpose: Purpose = 'display',
-) {
-  if (permitted('spoilerProtected', shield, purpose)) return
-  if (key === 'naoyuki') return character + ' A'
-  if (key === 'ushio') return character + ' B'
-  if (sectionId === 'after-story') {
-    if (key === 'fuko') return character + ' C'
-    if (key === 'kouko') return character + ' D'
-  }
+export function visibleText(item: { text: string; spoiler?: boolean }, shield: boolean, hidden: string) {
+  return shield && item.spoiler ? hidden : item.text
+}
+
+export function visibleBadge(badge: { label: string; spoiler?: boolean }, shield: boolean, hidden: string) {
+  return shield && badge.spoiler ? hidden : badge.label
 }

@@ -19,7 +19,9 @@ These counts cover 1,924 nodes in 24 chapters. The 120 event options include 45 
 
 ## Field contract
 
-Every node requires `id`, `kind`, `textId`, `clicks` (box and line), `jumps`, `routeBadges` and `asideNoteIds`. Empty arrays are valid. Common optional fields are `boardId`, `visibility`, `comment`, `scriptPoints` `scriptScopes`, and planner target metadata (`eventMark`, `eventTarget`, `sideTarget`, `targetRule`). The table lists **all additional fields**. Every unlisted field is forbidden, including raw localized strings. The classifier supplies `semanticKind` and the validator supplies the live binding flag. Neither belongs in JSON.
+Every node requires `id`, `kind`, `textId`, `clicks` (box and line), `jumps`, `routeBadges` and `asideNoteIds`. Empty arrays are valid. Common optional fields are `spoiler`, `endingMeta`, `boardId`, `visibility`, `comment`, `scriptPoints` `scriptScopes`, and planner target metadata (`eventMark`, `eventTarget`, `sideTarget`, `targetRule`). The table lists **all additional fields**. Every unlisted field is forbidden, including raw localized strings. The classifier supplies `semanticKind` and the validator supplies the live binding flag. Neither belongs in JSON.
+
+Set `spoiler: true` on a node or individual route badge to replace its title or label with the shared localized `ui_spoiler_hidden` message while Spoiler Shield is on. Omit the flag for public text. The node index carries these flags for references and planning. Bind `endingMeta` to the owning section's localized `node.<id>.*` strings. Each entry pairs `safeTagId` with exactly one of `guideNoteId` (always visible) or `spoilerNoteId` (hidden while protected). Metadata does not determine semantic kind.
 
 | Kind | Required in addition to common fields | Optional | Forbidden |
 | --- | --- | --- | --- |

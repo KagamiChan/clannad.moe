@@ -3,9 +3,10 @@ import { z } from 'zod'
 import { uncardedExit, boundMenus, menuSchema, type MenuTable } from '@clannad/core/menu-table'
 import type { StoredSection } from '@clannad/core/node-schema'
 import type { PlannerTarget } from '@clannad/core/planner-types'
-import type { Manifest } from '@clannad/core/types'
+import { nodeLabels } from '@clannad/core/node-labels'
+import type { Manifest, NodeIndexEntry } from '@clannad/core/types'
 import { formulaRefs } from '@clannad/core/condition-formula'
-import { catalogSchema, endingMetaSchema, type Catalog } from './catalog-schema.ts'
+import { catalogSchema, type Catalog } from './catalog-schema.ts'
 import { checkNodeSchema, resolveBranches, steamCatalogSchema, schemas } from './validate-fields.ts'
 
 export const CANONICAL = {
@@ -54,7 +55,6 @@ const chunkSchema = z.looseObject({
   sectionId: z.string().optional(),
   values: z.record(z.string(), z.string()),
 })
-type Entry = { sectionId: string; text: string }
 
 export function liveQuestions(table: MenuTable) {
   const live = boundMenus(table)
@@ -159,10 +159,6 @@ const labels = z
   .refine((items) => new Set(items).size === items.length)
 const aliasSchema = z.strictObject({
   routes: z.record(id, labels),
-  readings: z.record(
-    label.regex(/\p{Script=Han}/u),
-    z.string().regex(/^[\p{Script=Hiragana}ー]+$/u, 'invalid reading'),
-  ),
   cards: z.array(z.strictObject({ sectionId: id, nodeId: id, aliases: labels, achievementAlias: label.optional() })),
 })
 
@@ -180,7 +176,7 @@ function validateSearchAliases(value: unknown, routes: ReadonlySet<string>, targ
     }
     cards.set(nodeId, terms)
   }
-  return { routeAliases, readings: new Map(Object.entries(aliases.readings)), cards, achievementAliases }
+  return { routeAliases, cards, achievementAliases }
 }
 
 const manualText = z.strictObject({ id, textId: id })
@@ -368,9 +364,6 @@ export function loadGuide(source: URL | typeof readGuideJson = root) {
   }
 
   const achievements = steamCatalogSchema.parse(read('steam-achievements.json'))
-  const metadata = endingMetaSchema.parse(read('ending-meta.json'))
-  const endings = Object.keys(metadata.endings)
-  for (const id of [...endings, ...metadata.maskedNodes]) check(owners.has(id), 'unknown ending or mask ' + id)
   const catalogs = {} as Record<(typeof languages)[number], Catalog>
   const menuTable = tableSchema.parse(read('menus.json'))
   const prompts = checkMenus(menuTable, owners, sections)
@@ -460,10 +453,12 @@ export function loadGuide(source: URL | typeof readGuideJson = root) {
       targets.push({ id, kind: 'event', eventMark: node.eventMark })
   }
   const writable = saves.targets.filter(
-    (t) => !t.addOnly && (t.both || t.realLive) && metadata.maskedNodes.includes(t.id),
+    (t) => !t.addOnly && (t.both || t.realLive) && Boolean(nodeIndex.get(t.id)?.node.spoiler),
   )
   check(
-    writable.length === 1 && endings.includes(writable[0].id) && nodeIndex.get(writable[0].id)?.node.endingKind,
+    writable.length === 1 &&
+      nodeIndex.get(writable[0].id)?.node.endingMeta &&
+      nodeIndex.get(writable[0].id)?.node.endingKind,
     'Expected one masked RealLive ending',
   )
   const saveEnding = writable[0].id
@@ -513,7 +508,7 @@ export function loadGuide(source: URL | typeof readGuideJson = root) {
     const exit = uncardedExit(menu, sections.get(owners.get(menu.parentId)!)!.edges)
     if (exit) exits.set(menu.parentId, exit)
   }
-  const indexes = new Map<string, Record<string, Entry>>()
+  const indexes = new Map<string, Record<string, NodeIndexEntry>>()
   for (const lang of languages) {
     function loadChunk(name: string, sectionId?: string) {
       const key = lang + '/' + name
@@ -550,11 +545,6 @@ export function loadGuide(source: URL | typeof readGuideJson = root) {
       catalog.achievements,
       achievements.map((a) => a.id),
     )
-    exactKeys('masks', catalog.masks, metadata.maskedNodes)
-    exactKeys('endings', catalog.endings, endings)
-    for (const [id, entry] of Object.entries(catalog.endings)) {
-      check(entry[metadata.endings[id]] && Object.keys(entry).length === 2, 'invalid ending note at ' + lang + '/' + id)
-    }
     for (const id of Object.keys(catalog.eventAliases)) check(owners.has(id), 'unknown alias owner ' + id)
     parity('eventAliases', catalog.eventAliases)
     parity('core', loadChunk('core'))
@@ -566,7 +556,17 @@ export function loadGuide(source: URL | typeof readGuideJson = root) {
     for (const [sectionId, section] of sections) {
       const name = 'sections/' + sectionId
       const values = loadChunk(name, sectionId)
+      const owned = new Set<string>()
       for (const node of section.nodes) {
+        const prefix = 'node.' + node.id + '.'
+        const meta = node.endingMeta
+        for (const [field, key] of Object.entries(meta ?? {})) {
+          check(
+            key === prefix + field.slice(0, -2) && isLabel(values[key]),
+            'invalid ' + lang + ' ' + field + ' at ' + node.id,
+          )
+          owned.add(key)
+        }
         if (node.choiceRef) {
           check(!Object.hasOwn(values, node.textId), 'duplicate choiceRef text at ' + node.id)
           continue
@@ -575,13 +575,24 @@ export function loadGuide(source: URL | typeof readGuideJson = root) {
         check(text?.trim(), 'missing or blank ' + lang + ' textId ' + node.textId)
         direct.set(node.id, text)
       }
+      for (const key of Object.keys(values)) {
+        if (/\.(safeTag|guideNote|spoilerNote)$/.test(key)) check(owned.has(key), 'unowned node label ' + key)
+      }
       parity(name, values)
     }
     // Emit in manifest order, retaining the display owner for references.
     const index = Object.fromEntries(
       [...nodeIndex].map(([id, { sectionId, node }]) => {
         const text = direct.get(node.choiceRef?.nodeId ?? id)!
-        return [id, { sectionId, text }]
+        const entry: NodeIndexEntry = {
+          sectionId,
+          text,
+          ...nodeLabels(node, chunkValues(lang, 'sections/' + sectionId)),
+        }
+        for (const { key, spoiler } of node.routeBadges) {
+          if (spoiler) (entry.spoilerBadges ??= []).push(key)
+        }
+        return [id, entry]
       }),
     )
     indexes.set(lang, index)
@@ -620,7 +631,6 @@ export function loadGuide(source: URL | typeof readGuideJson = root) {
     skipCauses,
     searchAliases,
     catalogs,
-    metadata,
     achievements,
     manifest,
     sections,

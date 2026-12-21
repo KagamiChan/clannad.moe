@@ -7,7 +7,7 @@ import { useAsyncResource } from '../use-async-resource'
 import { loadNodeIndex } from '../data'
 import { LANG_KEY, sectionTitle, loadCore, m, type Lang } from '../i18n'
 import { sectionLink } from '../manifest'
-import { maskNodeTitle } from '../ending-meta'
+import { visibleText } from '../visibility'
 import { companionTabAtom, guidePanelAtom, lastSaveSyncAtom, plannerTargetAtom, progressAtom, spoilerShieldAtom } from '../state'
 
 const homeAction =
@@ -35,7 +35,7 @@ function useResume(lang: Lang) {
   const achievement = getSteamAchievement(target)
   if (achievement || planned) {
     const title = achievement ? presentAchievement(achievement, lang, shield, progress).title
-      : maskNodeTitle(target, planned!.text, lang, shield)
+      : visibleText(planned!, shield, m.ui_spoiler_hidden({}, {locale:lang}))
     return {
       sectionId,
       openPlan: true,

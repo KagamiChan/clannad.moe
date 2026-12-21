@@ -35,7 +35,7 @@ import {
 import { Button } from '@/components/ui/button'
 import { NativeSelect } from '@/components/ui/native-select'
 import { cn } from '@/lib/utils'
-import { endingNote, getEndingMeta } from './ending-meta'
+import { endingNote } from './visibility'
 import { coreValue, m, routeLabel, type Lang } from './i18n'
 import { LightOrbMark } from './brand'
 import { EventIcon, RouteIcon } from './icons'
@@ -156,14 +156,15 @@ function TargetPicker({ model, picker, school, focus }: PickerProps) {
       displayTitle(item.id),
       routeLabel(lang, routeOf(item.id)),
       chapterTitle(pathPlanner.sectionOf(item.id)),
-      getEndingMeta(item.id, lang)?.safeTag,
+      model.nodeIndex?.get(item.id)?.endingMeta?.safeTag,
     ].some((label) => label?.toLocaleLowerCase(lang).includes(query.trim().toLocaleLowerCase(lang)))
   })
   function pickerLabel(id: string) {
-    const tag = getEndingMeta(id, lang)?.safeTag
+    const tag = model.nodeIndex?.get(id)?.endingMeta?.safeTag
     const label = displayTitle(id) + (tag ? ' · ' + tag : '')
     const duplicates = targetsInGroup.filter(
-      (item) => displayTitle(item.id) === displayTitle(id) && getEndingMeta(item.id, lang)?.safeTag === tag,
+      (item) =>
+        displayTitle(item.id) === displayTitle(id) && model.nodeIndex?.get(item.id)?.endingMeta?.safeTag === tag,
     )
     return duplicates.length < 2
       ? label
@@ -294,7 +295,7 @@ function TargetPicker({ model, picker, school, focus }: PickerProps) {
               <div className="grid gap-1">
                 {items.map((item) => {
                   const done = isTargetCompleted(item)
-                  const meta = getEndingMeta(item.id, lang)
+                  const meta = model.nodeIndex?.get(item.id)?.endingMeta
                   return (
                     <button
                       key={item.id}
@@ -729,7 +730,7 @@ function ActivePlanView({ model, planner, chosen, activePlan, onTabChange }: Act
       site: pathPlanner.activeSite(key, history.start ?? chosen.id),
     })),
   )
-  const targetMeta = achievement ? undefined : getEndingMeta(chosen.id, lang)
+  const targetMeta = achievement ? undefined : model.nodeIndex?.get(chosen.id)?.endingMeta
   const note = endingNote(targetMeta, spoilerShield)
   const startLabel = history.start
     ? displayTitle(history.start)

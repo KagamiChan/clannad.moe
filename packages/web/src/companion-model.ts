@@ -1,3 +1,4 @@
+import type { NodeIndexEntry } from '@clannad/core/types'
 import type { ActiveSavePoints } from './save-points'
 import type { Lang } from './i18n'
 import type { RunHistory } from '@clannad/core/path-planner'
@@ -27,7 +28,7 @@ export type PlannerControls = {
   overlay: boolean
   onOverlay: (show: boolean) => void
   spoilerShield: boolean
-  nodeIndex: ReadonlyMap<string, { sectionId: string; text: string }> | undefined
+  nodeIndex: ReadonlyMap<string, NodeIndexEntry> | undefined
   replayTarget: string
   setReplayTarget: (id: string) => void
   checked: string[]
@@ -45,7 +46,7 @@ export type CompanionModel = {
   progress: string[]
   orbCount: number
   schoolClearsCount: number
-  indexReady: boolean
+  nodeIndex: PlannerControls['nodeIndex']
   displayTitle: (id: string) => string
   chapterTitle: (section: string) => string
   schoolLabel: (id: string) => string

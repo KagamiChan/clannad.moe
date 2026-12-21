@@ -14,8 +14,9 @@ test('a localized page only requests its own guide catalog', async ({ page }) =>
   await waitForHydration(page)
   expect(catalogs.map((request) => request.url())).toHaveLength(1)
   const body = await (await catalogs[0].response())!.text()
-  const { endings } = loadGuide().catalogs.en
-  expect(body).toContain(Object.values(endings)[0].safeTag)
+  const guide = loadGuide()
+  expect(body).toContain(guide.catalogs.en.hiddenAchievement.title)
+  expect(body).not.toContain(guide.buildNodeIndex('en')[guide.saveEnding].endingMeta!.safeTag)
 })
 
 test.describe(() => {

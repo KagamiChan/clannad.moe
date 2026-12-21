@@ -5,7 +5,6 @@ import { deduplicateVisibleMenus, menusForNode, type SteamMenus } from './locali
 import { reducedParent } from './card-slots.ts'
 import { buildOptionAttribution, type OptionAttribution } from '@clannad/core/option-events'
 import { computeLayout, contractHiddenNodes } from './layout.ts'
-import { getEndingMeta } from './ending-meta.ts'
 import type { Lang } from '@clannad/core/language'
 import type { Visibility } from './visibility.ts'
 import type { ChoiceRef, GraphNode, Section } from '@clannad/core/types'
@@ -112,7 +111,7 @@ export function nodeFacts(section: Section, node: GraphNode, lang: Lang, context
       target,
       kind: node.sourceKind ?? branch?.parent.sourceKind ?? 'ui_condition_source',
     } as const)
-  const ending = getEndingMeta(node.id, lang)
+  const ending = node.endingMeta
   const notes: NoteFact[] = []
   if (ending?.guideNote) notes.push({ id: node.id + ':guideNote', visibility: 'public', text: ending.guideNote })
   if (ending?.spoilerNote)

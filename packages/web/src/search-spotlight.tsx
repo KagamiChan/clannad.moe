@@ -327,7 +327,7 @@ function ResultContent({
       </span>
       <span className="result-context mt-1 flex items-center gap-1 text-xs text-muted-foreground">
         <RouteIcon routeId={hit.routeId} size={15} className="shrink-0" />
-        {resultContext(hit, lang, spoilerShield)}
+        {resultContext(hit, m.ui_spoiler_hidden({}, { locale: lang }), spoilerShield)}
       </span>
       {snippet && (
         <span className="result-snippet mt-1 line-clamp-2 text-xs text-[var(--ink-secondary)]">

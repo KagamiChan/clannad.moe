@@ -1,3 +1,4 @@
+import type { NodeIndexEntry } from '@clannad/core/types'
 import { LoaderCircle } from 'lucide-react'
 import { getRouteApi, notFound, redirect } from '@tanstack/react-router'
 import { loadNodeIndex, loadSteamMenus } from '../../../data'
@@ -8,7 +9,7 @@ import { resolveGuideUrl, sectionLink } from '../../../manifest'
 import { GuideChartContext } from '../../../Guide'
 import { Chart } from '../../../chart'
 
-type NodeIndex = Record<string, { sectionId: string; text: string }>
+type NodeIndex = Record<string, NodeIndexEntry>
 
 export async function loadGuideRoute(lang: Lang, routeId: string, page: string | undefined, nodeId: string) {
   const resolved = resolveGuideUrl(routeId, page)
