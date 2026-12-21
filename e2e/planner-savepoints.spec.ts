@@ -168,16 +168,15 @@ for (const [current, answer] of [
   [{ apr16_0410: 'apr16_0430' }, 'skip'],
   [{ apr16_0410: 'apr16_0420', apr18_0520: null }, 'apr21_0030'],
 ] as const) {
-  test('observation permits only ' + answer + ' for the recorded run', async ({ page, guide, companion }) => {
+  test('forced observation auto-binds ' + answer + ' for the recorded run', async ({ page, guide, companion }) => {
     await page.addInitScript((current) => {
       localStorage.setItem('clannad:plannerTarget', JSON.stringify('sunohara_0560'))
       localStorage.setItem('clannad:plannerHistory', JSON.stringify({ start: 'apr21_0371', current }))
     }, current)
     await guide.gotoChapter('en', 'public/apr-21', 'apr21_0371')
     await companion.open()
-    const options = companion.panel.locator('[data-plan-history=apr21_0030] option')
-    await expect(options).toHaveCount(2)
-    await expect(options.last()).toHaveAttribute('value', answer)
+    await expect(companion.panel.locator('[data-plan-history=apr20_0210]')).toBeVisible()
+    await expect(companion.panel.locator('[data-plan-history=apr21_0030]')).toHaveCount(0)
   })
 }
 
@@ -205,13 +204,12 @@ test('skipped choice history', async ({ page, guide, companion }) => {
   const panel = companion.panel
   await companion.pickTarget('kotomi_0950')
   await panel.locator('[data-plan-from-card]').click()
-  const lunch = panel.locator('[data-plan-history=apr18_0550]')
-  await expect(lunch.locator('option[value=skip]')).toHaveText('Didn’t encounter this choice', { useInnerText: true })
+  await expect(panel.locator('[data-plan-history=apr18_0550]')).toHaveCount(0)
   await expect(panel.locator('[data-plan-history=apr15_0290] option[value=skip]')).toHaveCount(0)
-  await lunch.selectOption('skip')
-  expect(
-    await page.evaluate(() => JSON.parse(localStorage.getItem('clannad:plannerHistory')!).current.apr18_0550),
-  ).toBe(null)
+  await expect(panel.locator('[data-plan-history=apr16_0410] option[value=skip]')).toHaveText(
+    'Didn’t encounter this choice',
+    { useInnerText: true },
+  )
   for (const [key, value] of Object.entries({
     apr15_0290: 'apr15_0300',
     apr17_0540: 'apr17_0550',
@@ -221,6 +219,9 @@ test('skipped choice history', async ({ page, guide, companion }) => {
     apr17_0260: 'apr17_0270',
   }))
     await companion.selectHistory(key, value)
+  expect(
+    await page.evaluate(() => JSON.parse(localStorage.getItem('clannad:plannerHistory')!).current.apr16_0410),
+  ).toBe(null)
   await expect(panel.locator('[data-plan-status=conditional] [data-plan-step]').first()).toBeVisible()
 })
 
@@ -346,7 +347,11 @@ test.describe(() => {
 
   test.use({ serviceWorkers: 'block' })
 
-  test('an unshielded import warning stays masked until the node index arrives', async ({ page, guide, companion }) => {
+  test('the import warning is independent of the node index and never reveals an ending', async ({
+    page,
+    guide,
+    companion,
+  }) => {
     let release!: () => void
     const pending = new Promise<void>((resolve) => {
       release = resolve
@@ -361,24 +366,20 @@ test.describe(() => {
     const warning = companion.panel.locator('[data-save-warning]')
     try {
       await companion.open('progress')
-      await expect(warning).toContainText('Spoiler hidden')
+      await expect(warning).toContainText('Light Orbs')
       await expect(warning).not.toContainText(/Ushio|after_story_/)
     } finally {
       release()
     }
-    await expect(warning).toContainText('Ushio Ending')
+    await expect(warning).not.toContainText(/Ushio|after_story_/)
   })
 })
 
 test.describe(() => {
   test.use({ viewport: { width: 390, height: 844 } })
 
-  for (const [lang, hidden, title] of [
-    ['en', 'Spoiler hidden', 'Ushio Ending'],
-    ['zh', '剧透已隐藏', '汐 Ending'],
-    ['ja', 'ネタバレ非表示', '汐エンド'],
-  ] as const)
-    test(`progress warnings respect the shield in ${lang}`, async ({ page, guide, companion }) => {
+  for (const lang of ['en', 'zh', 'ja'] as const)
+    test(`save import help stays concise in ${lang}`, async ({ page, guide, companion }) => {
       const locale = lang === 'zh' ? 'zh-CN' : lang
       const messages = JSON.parse(readFileSync(`packages/web/messages/${locale}.json`, 'utf8'))
       await guide.gotoChapter(lang, 'intro')
@@ -392,10 +393,8 @@ test.describe(() => {
         await companion.tab('progress').click()
         await expect(warning).toBeVisible()
         if (enabled) await expect(panel).not.toHaveText(/汐|Ushio|直幸|Naoyuki/, { useInnerText: true })
-        expect(messages.ui_save_import_merge_note).toContain('{ushio}')
-        await expect(warning).toHaveText(
-          messages.ui_save_import_merge_note.replace('{ushio}', enabled ? hidden : title),
-        )
+        await expect(warning).toHaveText(messages.ui_save_import_merge_note)
+        await expect(warning).not.toContainText(/global\.sav|save999\.sav/)
         await page.keyboard.press('Escape')
         await expect(panel).toBeHidden()
       }
@@ -529,6 +528,7 @@ test.describe(() => {
     }
     await companion.pickTarget('tomoyo_0520')
     await expect(panel.locator('[data-plan-status=blocked]')).toBeVisible()
+    await expect(active.getByRole('listitem')).toContainText(nodeIndex('zh').tomoyo_0800.text)
     await expect(active.locator('[data-plan-pivot=nagisa_1690]')).toBeVisible()
     await progress.click()
     const schoolSummary = panel.locator('summary').filter({ hasText: '学园篇通关' })
@@ -638,6 +638,7 @@ test('manual orbs unlock AFTER STORY and replay restores step checks', async ({ 
   await button(/^结局/).click()
   await expect(panel.locator('[data-recommend-target=nagisa_1330]')).toBeVisible()
   await companion.pickTarget('after_story_1740')
+  await expect(active).toContainText('正好持有 13 颗光玉')
   await expect(active.locator('[data-plan-pivot=nagisa_1330]')).toBeVisible()
   await change.click()
   await button(/^光玉（/).click()
@@ -1201,5 +1202,50 @@ for (const [target, answer, sibling, mark] of [
     await companion.seedProgress(['clear:4', 'fujibayashi_0490'])
     await companion.open()
     await expect(returns).toHaveCount(0)
+  })
+}
+
+test('Tomoyo continuation accepts the recorded cat without combo history', async ({ guide, companion }) => {
+  await guide.gotoChapter('en', 'tomoyo')
+  await companion.open()
+  await companion.pickTarget('tomoyo_0950')
+  const panel = companion.panel
+  await panel.locator('[data-plan-from-card]').click()
+  await expect(panel.locator('[data-plan-history]')).toHaveCount(1)
+  await companion.selectHistory('apr20_0810', 'apr20_0810')
+  await expect(panel.locator('[data-plan-status=reachable]')).toBeVisible()
+  await expect(panel.locator('[data-plan-history]')).toHaveCount(0)
+})
+
+test('a skipped courtyard conversation rewinds to entering the courtyard first', async ({ guide, companion }) => {
+  await guide.gotoChapter('en', 'public/apr-18', 'apr18_0260')
+  await companion.open()
+  await companion.pickTarget('tomoyo_0950')
+  const panel = companion.panel
+  await panel.locator('[data-plan-from-card]').click()
+  await companion.selectHistory('apr15_0140', 'skip')
+  const rewind = panel.locator('[data-plan-rewind]')
+  await expect(rewind.locator('[data-plan-node]').first()).toHaveAttribute('data-plan-node', 'apr15_0120')
+  await expect(rewind.locator('[data-plan-node=apr15_0160]')).toBeVisible()
+})
+
+for (const [locale, partner, label] of [
+  ['en', 'nagisa_0520', 'Give Tomoyo the last shot'],
+  ['zh', 'nagisa_0930', '最后就交给美佐枝小姐'],
+  ['ja', 'nagisa_0600', '最後は杏に'],
+] as const) {
+  test('last shot uses the recorded teammate in ' + locale, async ({ guide, companion }) => {
+    await guide.gotoChapter(locale, 'nagisa', 'nagisa_1630')
+    await companion.open()
+    await companion.pickTarget('nagisa_1710')
+    const panel = companion.panel
+    await panel.locator('[data-plan-from-card]').click()
+    await companion.selectHistory('nagisa_0110', 'nagisa_0130')
+    for (const candidate of ['nagisa_0520', 'nagisa_0600', 'nagisa_0930']) {
+      await companion.selectHistory(candidate, candidate === partner ? partner : 'skip')
+      if (candidate === partner) break
+    }
+    await companion.selectHistory('nagisa_1130', 'nagisa_1150')
+    await expect(panel.locator('[data-plan-node=nagisa_1640]')).toContainText(label)
   })
 }

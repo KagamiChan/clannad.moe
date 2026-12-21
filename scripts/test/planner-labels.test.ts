@@ -1,3 +1,5 @@
+import { boundMenus } from '@clannad/core/menu-table'
+import { localizeMenus, variantChoiceLabels } from '../../packages/web/src/localize-guide.ts'
 import { activeSavePoints } from '../../packages/web/src/save-points.ts'
 import assert from 'node:assert/strict'
 import { loadGuide, readGuideJson } from '../planner/guide-loader.ts'
@@ -106,5 +108,44 @@ test('colliding greetings keep distinct menu context and orb destinations use th
     ]) {
       assert.equal(destinations(menu).find((d) => d.id === id)?.label, index[id].text)
     }
+  }
+})
+
+const partners = [
+  ['tomoyo', 'nagisa_0520', 'Give Tomoyo the last shot', '最后就交给智代', '最後は智代に'],
+  ['kyou', 'nagisa_0600', 'Let Kyou take the last shot', '最后就交给杏', '最後は杏に'],
+  ['misae', 'nagisa_0930', 'Give Misae-san the last shot', '最后就交给美佐枝小姐', '最後は美佐枝さんに'],
+  ['yoshino', 'nagisa_1510', 'Give Yoshino Yusuke the last shot', '最后就交给芳野祐介', '最後は芳野祐介に'],
+  ['akio', 'nagisa_1580', 'Give him the last shot', '最后交给大叔来', '最後はオッサンに'],
+] as const
+
+test('partner variant bindings point to real teammate nodes and localize each partner choice', () => {
+  const raw = guide.menuTable.menus['6430:4376']
+  assert.ok(raw)
+  const binding = boundMenus(guide.menuTable).find((menu) => menu.scriptMenuId === '6430:4376')
+  assert.ok(binding)
+  const nodeIds = new Set([...guide.sections.values()].flatMap((section) => section.nodes.map(({ id }) => id)))
+  const boundById = new Map(raw.variants?.map((variant) => [variant.id, variant.partnerNodeId]))
+  for (const [id, nodeId] of partners) {
+    assert.deepEqual(boundById.get(id), nodeId)
+    assert.ok(nodeIds.has(nodeId), 'Unknown partner history node ' + nodeId)
+  }
+  assert.deepEqual(binding.choiceNodes, ['nagisa_1640', 'nagisa_1650'])
+
+  for (const locale of ['en', 'zh', 'ja'] as const) {
+    const localized = localizeMenus(
+      guide.menuTable,
+      guide.chunkValues(locale, 'menus'),
+      new Map(Object.entries(guide.buildNodeIndex(locale))),
+      {},
+    )
+    const menu = localized.menus.find((item) => item.parentId === 'nagisa_1630' && item.role === 'live-choice')
+    assert.ok(menu)
+    for (const [, nodeId, en, zh, ja] of partners) {
+      const expected = locale === 'en' ? en : locale === 'zh' ? zh : ja
+      assert.equal(variantChoiceLabels([menu], [nodeId]).get('nagisa_1640'), expected)
+    }
+    const tomoyo = locale === 'en' ? partners[0][2] : locale === 'zh' ? partners[0][3] : partners[0][4]
+    assert.equal(variantChoiceLabels([menu], [], { nagisa_0520: 'nagisa_0520' }).get('nagisa_1640'), tomoyo)
   }
 })

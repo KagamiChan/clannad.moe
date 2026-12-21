@@ -100,9 +100,12 @@ function checkMenus(table: MenuTable, owners: Map<string, string>, sections: Map
     checkPromptSource(id, menu)
     checkChoices(id, menu)
     const variants = new Set<string>()
+    const partners = new Set<string>()
     for (const variant of menu.variants ?? []) {
       check(!variants.has(variant.id), 'duplicate variant in ' + id)
       variants.add(variant.id)
+      check(owners.has(variant.partnerNodeId) && !partners.has(variant.partnerNodeId), 'invalid partner in ' + id)
+      partners.add(variant.partnerNodeId)
       checkPromptSource(variant.id, variant)
       checkChoices(id + '.variant.' + variant.id, variant)
     }

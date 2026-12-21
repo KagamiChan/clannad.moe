@@ -1,6 +1,6 @@
 import { historyDiagram } from './history-diagram.ts'
 import { flagBit, forward, initialState, type State, type Value } from '@clannad/core/planner-transition'
-import { createPathPlanner } from '@clannad/core/path-planner'
+import { createPathPlanner, matchesSavePrefix } from '@clannad/core/path-planner'
 import { liveQuestions, loadGuide } from './guide-loader.ts'
 import { achievementKey, countOrbs, MAX_ORBS, plannerClearKey, setOrbCount } from '@clannad/core/progress-keys'
 import type { ChoiceRef, ConditionFormula } from '@clannad/core/types'
@@ -390,6 +390,7 @@ export function generateGraph(guide = loadGuide()) {
         edges.unshift(edge)
       }
       const out: PlannerNode = { id: node.id, section: sectionOf.get(node.id)!, edges }
+      if (node.returnsToReducedMenu) out.returnsToReducedMenu = true
       if (node.priorRun) for (const edge of edges) edge.prior = true
       // Direct scene requests do not add endings to the public catalog.
       if (dayReturns.has(node.id) || node.sideTarget) out.sideTarget = true
@@ -718,18 +719,24 @@ function deriveSavePoints(graph: PlannerGraph) {
           saveChoices[id] = { pick: nodes.get(id)!.pick!, order: order.get(id)! }
         }
       }
-  const forks = verifyForks(graph, savePoints, sets)
+  const forks = verifyForks(graph, savePoints, sets, runs)
   return { savePoints, saveRequirements, saveDates, saveChoices, forks }
 }
 
 // A strict plan witnesses the selected arm. Quantify over *all* states
 // admitting that continuation and the other visible option, before either
-// write. The witness used for ranking does not constrain this implication.
-export function verifyForks(graph: PlannerGraph, points: SavePoint[], sets = historySets(graph)) {
+// write. Conditional alternatives also require the displayed prefix. The
+// canonical run checks applicability, never the implication itself.
+export function verifyForks(
+  graph: PlannerGraph,
+  points: SavePoint[],
+  sets = historySets(graph),
+  runs?: ReadonlyMap<string, { plan: { path: string[] } }>,
+) {
   const { analyze, reachable, and, invert } = sets
   const forks: NonNullable<PlannerGraph['forks']> = {}
   const nodes = new Map(graph.nodes.map((node) => [node.id, node]))
-  for (const { menu, arms } of points) {
+  for (const { menu, arms, scope: kind } of points) {
     // A catalog binding has no round number. Never promote a cyclic menu.
     const later = new Set(nodes.get(menu)!.edges.map((e) => e.to))
     for (const id of later) for (const edge of nodes.get(id)!.edges) later.add(edge.to)
@@ -748,14 +755,33 @@ export function verifyForks(graph: PlannerGraph, points: SavePoint[], sets = his
       goals[a.target] = approved
       for (const arm of arms) {
         if (arm.choice === a.choice) continue
+        const conditional: string[] = []
         const targets = candidates
           .filter((b) => {
             if (b.choice !== arm.choice || b.target === a.target) return false
             const scope = and(a.success, b.visible)
-            return possible(scope) && !possible(and(scope, invert(b.success)))
+            if (!possible(scope)) return false
+            const failure = invert(b.success)
+            if (!possible(and(scope, failure))) return true
+            // A route may need earlier choices that the selected goal leaves
+            // open. Prove the implication under its displayed save conditions.
+            const path = arm.paths[b.target]
+            if (kind !== 'cross-route' || path.individual) return false
+            const run = runs?.get(a.target)?.plan.path
+            if (!run) return false
+            const index = run.indexOf(menu)
+            if (index < 0 || !matchesSavePrefix(path, new Set(run.slice(0, index)))) return false
+            const groups = path.alternatives.length ? path.alternatives : [[]]
+            const prefix = groups
+              .map((group) => [...path.prior, ...group].map(sets.picked).reduce(and, 1))
+              .reduce(sets.or, 0)
+            const shared = and(scope, prefix)
+            if (!possible(shared) || possible(and(shared, failure))) return false
+            conditional.push(b.target)
+            return true
           })
           .map((b) => b.target)
-        if (targets.length) approved.push({ choice: arm.choice, targets })
+        if (targets.length) approved.push({ choice: arm.choice, targets, ...(conditional.length && { conditional }) })
       }
     }
   }

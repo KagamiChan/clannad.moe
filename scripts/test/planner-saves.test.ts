@@ -26,8 +26,10 @@ test('both observation answers require a single compatible prefix', () => {
   ]
   for (const [current, answer] of cases) {
     const history = { start, current }
-    const gate = planner.plan('sunohara_0560', [], history).missing.find((g) => g.kind === 'history' && g.key === key)
-    assert.ok(gate?.kind === 'history')
+    const gate: Gate = { kind: 'history', key, accepts: [answer] }
+    const result = planner.resume('sunohara_0560', [], history)
+    assert.ok(!result.missing.some((g) => g.kind === 'history' && g.key === key))
+    assert.deepEqual(result, planner.resume('sunohara_0560', [], { start, current: { ...current, [key]: answer } }))
     assert.equal(planner.canRecordHistory(gate, key, start, [], history), answer === key)
     assert.equal(planner.canSkipHistory(gate, start, [], history), answer === null)
   }
@@ -348,14 +350,10 @@ test('resume history can bypass the lunch scene while preserving the Kotomi resu
   assert.equal(planner.canSkipHistory(lunch, start, []), true)
   const target = 'kotomi_0950'
   const questions = planner.plan(target, [], { start }).missing
-  for (const [key, expected] of [
-    ['apr18_0550', true],
-    ['apr15_0290', false],
-  ] as const) {
-    const gate = questions.find((g) => g.kind === 'history' && g.key === key)
-    assert.ok(gate?.kind === 'history')
-    assert.equal(planner.canSkipHistory(gate, start, []), expected)
-  }
+  assert.ok(!questions.some((g) => g.kind === 'history' && g.key === 'apr18_0550'))
+  assert.ok(planner.canSkipHistory({ kind: 'history', key: 'apr18_0550', accepts: [null] }, start, []))
+  const gate = questions.find((g) => g.kind === 'history' && g.key === 'apr15_0290')
+  assert.ok(gate?.kind === 'history' && !planner.canSkipHistory(gate, start, []))
   const current = {
     apr15_0290: 'apr15_0300',
     apr17_0540: 'apr17_0550',
@@ -492,6 +490,37 @@ test('in-route saves distinguish earlier requirements and later critical choices
   assert.ok(called({ apr24_0200: 'apr24_0210' }))
   assert.ok(!called({ fuuko_1370: 'fuuko_1380' }))
   assert.ok(!called({ apr23_0930: null, apr24_0200: null, apr25_0110: null }))
+})
+
+test('returning from Nagisa’s save point keeps all goals on the shared prefix', () => {
+  const plan = planner.plan('nagisa_2010', [])
+  assert.ok(plan.path.includes('nagisa_1810'))
+  const points = activeSavePoints(
+    data,
+    () => false,
+    (id) => id,
+    JSON.stringify,
+    String,
+    plan,
+  )
+  const point = points.get('apr16_0410')!
+  const alternatives = point.arms
+    .find((arm) => arm.choice === 'apr16_0430')
+    ?.destinations.map((destination) => destination.id)
+  assert.ok(alternatives?.some((id) => id.startsWith('kappei_')))
+  assert.ok(alternatives?.includes('misae_0140'))
+  assert.ok(alternatives?.includes('tomoyo_0950'))
+  const alternate = createPathPlanner({
+    ...data,
+    preferences: { ...data.preferences, preferred: [...data.preferences.preferred, 'apr15_0310'] },
+  }).plan('nagisa_2010', [])
+  assert.ok(alternate.path.includes('apr15_0310'))
+  const step = alternate.choices.find((s) => s.menu === point.menu)!
+  const other = alternativeRecoveryForStep(
+    activeSavePoints(data, () => false, String, JSON.stringify, String, alternate),
+    step,
+  )
+  assert.ok(other.length && !other.some((a) => a.destinations.some((d) => d.id === 'misae_0140')))
 })
 
 test('browse uses imported answers only for inherited prerequisites', () => {

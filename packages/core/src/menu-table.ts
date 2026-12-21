@@ -14,6 +14,7 @@ export function menuSchema(zod: typeof z) {
   const variant = z.strictObject({
     id,
     partnerId: id,
+    partnerNodeId: id,
     promptId: id.optional(),
     promptSource: promptSource.optional(),
     active: z.boolean(),

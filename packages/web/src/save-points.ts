@@ -1,4 +1,4 @@
-import type { ChoiceStep, Plan, createPathPlanner } from '@clannad/core/path-planner'
+import { matchesSavePrefix, type ChoiceStep, type Plan, type createPathPlanner } from '@clannad/core/path-planner'
 import type { PersistentGate, PlannerData, SavePoint } from '@clannad/core/planner-types'
 
 export type SaveReason = { alternatives: [question: string, choice: string][][]; label: string; outcome: boolean }
@@ -67,17 +67,15 @@ export function activeSavePoints(
     const arms: RecoveryArm[] = []
     for (const { choice, targets, paths } of point.arms) {
       const selected = choice === step?.choice
-      const ids = !fork
-        ? targets
-        : selected
-          ? [fork.target]
-          : (fork.alternatives.find((arm) => arm.choice === choice)?.targets ?? [])
+      const alternative = fork?.alternatives.find((arm) => arm.choice === choice)
+      const ids = !fork ? targets : selected ? [fork.target] : (alternative?.targets ?? [])
       const grouped = new Map<string, RecoveryArm['destinations'][number]>()
       for (const id of ids) {
         if (!point.replay && completed(id)) continue
         if (!step && requirements?.excluded.has(id)) continue
         const path = paths[id]
         const { section, individual, prior, alternatives, outcome, followUp, example } = path
+        if (alternative?.conditional?.includes(id) && !matchesSavePrefix(path, visits)) continue
         const route = point.scope === 'cross-route' && !individual ? section : undefined
         const key = route ?? id
         const needs = step ? [] : persistent(id)

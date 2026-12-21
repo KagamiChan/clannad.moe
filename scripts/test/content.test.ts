@@ -82,7 +82,12 @@ const forbiddenCopy = {
 }
 
 function checkGlossary(lang: keyof typeof forbiddenCopy, text: string, source: string, condition = false) {
-  assert.doesNotMatch(text, forbiddenCopy[lang], source)
+  // A dated safe tag distinguishes local branches within an ending group.
+  const wording =
+    lang === 'en' && source.endsWith('.safeTag')
+      ? text.replace(/^(?:Apr|May) \d{1,2} · ((?!Common\b)[A-Z][a-z]+)’s branch$/, '$1')
+      : text
+  assert.doesNotMatch(wording, forbiddenCopy[lang], source)
   if (lang === 'en') assert.doesNotMatch(text, /\b(?:sandlot baseball|Fuuko|Yukimura)\b|'s route\b/i, source)
   const editorial = text.replaceAll('TBS official site (After Story)', '').replaceAll('CLANNAD ~After Story~', '')
   assert.doesNotMatch(editorial, /\bAfter Story\b/, source)

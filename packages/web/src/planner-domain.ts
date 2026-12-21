@@ -18,7 +18,7 @@ import { activeSavePoints } from './save-points'
 import { visibleText, visibleBadge } from './visibility'
 import { m, routeLabel, type Lang } from './i18n'
 import { createPathPlanner, type Plan, type RunHistory } from '@clannad/core/path-planner'
-import type { PersistentGate, PlannerData, PlannerTarget } from '@clannad/core/planner-types'
+import type { Gate, PersistentGate, PlannerData, PlannerTarget } from '@clannad/core/planner-types'
 import {
   AFTER_STORY_CLEAR_FLAGS,
   countOrbs,
@@ -38,6 +38,20 @@ export const plannerData = import.meta.glob<PlannerData>('./generated/planner-da
 export const pathPlanner = createPathPlanner(plannerData)
 export const plannerTargets = plannerData.targets
 export const plannerClears = plannerData.clears
+
+// Composite goals may name a route clear separately from its award.
+// Use the corresponding condition for the label, keeping the award as the link.
+export function clearLabelTarget(flag: number, target: PlannerTarget) {
+  const required = (gate: Gate) => gate.kind === 'clear' && gate.flag === flag && gate.matches
+  if (target.routes?.every((route) => route.some(required))) {
+    const section = pathPlanner.sectionOf(target.id)
+    const condition = plannerData.nodes.find(
+      (node) => pathPlanner.sectionOf(node.id) === section && node.edges.some((edge) => edge.gates?.some(required)),
+    )
+    if (condition) return condition.id
+  }
+  return plannerClears[flag]
+}
 
 export const targetGroups = ['ending', 'orb', 'event', 'achievement'] as const
 export type TargetGroup = (typeof targetGroups)[number]

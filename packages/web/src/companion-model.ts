@@ -5,6 +5,7 @@ import type { RunHistory } from '@clannad/core/path-planner'
 import type { buildActivePlan, TargetGroup } from './planner-domain'
 import type { LoadedSaveReport, SaveImportError } from './save-actions'
 import type { SaveSource } from './save-files'
+import type { SteamMenus } from './data'
 import type { CompanionTab, SaveSync } from './state'
 
 export type SaveControls = {
@@ -29,6 +30,7 @@ export type PlannerControls = {
   onOverlay: (show: boolean) => void
   spoilerShield: boolean
   nodeIndex: ReadonlyMap<string, NodeIndexEntry> | undefined
+  steamMenus?: SteamMenus
   replayTarget: string
   setReplayTarget: (id: string) => void
   checked: string[]

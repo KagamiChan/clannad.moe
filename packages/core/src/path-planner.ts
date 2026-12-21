@@ -21,12 +21,18 @@ import type {
   PlannerGraph,
   PlannerEdge,
   PlannerNode,
+  SavePath,
 } from './planner-types.ts'
 
 export type RunHistory = {
   start?: string
   current?: History
   school?: History
+}
+
+export function matchesSavePrefix(path: SavePath, visits: { has(choice: string): boolean }) {
+  const seen = (choice: string) => visits.has(choice)
+  return path.prior.every(seen) && (!path.alternatives.length || path.alternatives.some((group) => group.every(seen)))
 }
 
 export type ChoiceStep = {
@@ -298,12 +304,48 @@ export function createPathPlanner(data: PlannerGraph, ranking: Ranking = 'normal
   }
 
   function plan(targetId: string, progress: readonly string[], history: RunHistory = {}, replay = false): Plan {
-    return search(targetId, progress, history, replay)
+    return resolve(targetId, progress, history, replay, false)
   }
 
   // Feasibility queries omit checklist and overlay construction.
   function resume(target: string, progress: string[], history: RunHistory): Pick<Plan, 'status' | 'missing'> {
-    return search(target, progress, history, false, { feasibilityOnly: true })
+    return resolve(target, progress, history, false, true)
+  }
+
+  // Infer only facts forced by the prefix, never by the desired outcome.
+  // Keep inferred answers local so changing the start cannot carry them over.
+  function resolve(
+    target: string,
+    progress: readonly string[],
+    history: RunHistory,
+    replay: boolean,
+    feasibilityOnly: boolean,
+  ) {
+    const workspace = new Map<string, ReturnType<typeof prepare>>()
+    for (;;) {
+      const result = search(target, progress, history, replay, { workspace, feasibilityOnly })
+      if (!history.start || result.status !== 'blocked' || !result.missing.every((g) => g.kind === 'history'))
+        return result
+      let changed = false
+      for (const gate of result.missing) {
+        if (gate.kind !== 'history') continue
+        const scope = gate.school ? 'school' : 'current'
+        if (history[scope]?.[gate.key] !== undefined) continue
+        let only: string | null | undefined
+        for (const answer of [...(data.questions[gate.key] ?? [gate.key]), null]) {
+          if (!canRecordHistory(gate, answer, history.start, progress, history, workspace)) continue
+          if (only !== undefined) {
+            only = undefined
+            break
+          }
+          only = answer
+        }
+        if (only === undefined) continue
+        history = { ...history, [scope]: { ...history[scope], [gate.key]: only } }
+        changed = true
+      }
+      if (!changed) return result
+    }
   }
 
   const transfers = new Map<string, boolean>()
@@ -820,7 +862,12 @@ export function createPathPlanner(data: PlannerGraph, ranking: Ranking = 'normal
             // Different counter arms can jointly cover an entire interval.
             result.allowed = [...new Set([...result.allowed, ...branch.allowed])].sort((a, b) => a - b)
           }
-          if (join || (!question && (!cost(result) || mode === 'history'))) break
+          // A later menu option may bypass history used only by an optional detour.
+          if (join || (!question && !cost(result))) break
+          if (!question && mode === 'history') {
+            const needed = gateMask(result.missing)
+            if (!node.menu || !edges.some((e) => relevant.has(e.to) && (relevant.get(e.to)! & needed) !== needed)) break
+          }
           // Stop once the solution meets the necessary conditions' lower
           // bound and covers every initial count that can still succeed.
           if (!question && mode === 'all' && edges.length > 1 && edge !== edges.at(-1)) {
@@ -1176,6 +1223,7 @@ export function createPathPlanner(data: PlannerGraph, ranking: Ranking = 'normal
         for (let visit = next.next; visit && !suffix.has(visit.node.id); visit = visit.next) {
           if (visit.node.menu) bypassed.add(visit.node.id)
         }
+        if (alternative.node.returnsToReducedMenu || next.node.returnsToReducedMenu) continue
         if (after) {
           // Optional scenes can change the run state without changing the
           // remaining decisions. Keep a route diversion or a new trap visible.
@@ -1410,8 +1458,45 @@ export function createPathPlanner(data: PlannerGraph, ranking: Ranking = 'normal
               feasibilityOnly: true,
             }).status !== 'unavailable',
         )
-        if (accepts.length) return { kind: 'history' as const, key, school: scope === 'school', accepts }
-        return
+        if (!accepts.length) return
+        const conflict: HistoryGate & { before?: string[] } = {
+          kind: 'history' as const,
+          key,
+          school: scope === 'school',
+          accepts,
+        }
+        if (history[scope]?.[key] !== null || !data.questions[key] || accepts.includes(null)) return conflict
+
+        // Walk back to a fork the player actually encountered. Both arms
+        // may reach the resume point, but only one leads to the missed menu.
+        const stop = scope === 'school' ? data.clears[data.schoolClear] : history.start
+        if (!stop) return conflict
+        const root = sectionOf(stop) === sectionOf(data.roots.after) ? data.roots.after : data.roots.school
+        const upstream = ancestorsOf(activeSite(key, stop))
+        for (const site of upstream) {
+          const options = aliases.get(site)
+          if (!options || site === key || !dominates(root, site, stop)) continue
+          const paths = [...options].filter(([, choice]) => upstream.has(choice))
+          if (!paths.length || paths.length === options.size) continue
+          const enabled = paths.filter(([value, choice]) => {
+            const parent = nodes.get(choice)!.pick![0]
+            return accepts.some(
+              (answer) =>
+                search(
+                  target,
+                  progress,
+                  {
+                    ...trial,
+                    [scope]: { ...trial[scope], [parent]: value, [key]: answer },
+                  },
+                  replay,
+                  { feasibilityOnly: true },
+                ).status !== 'unavailable',
+            )
+          })
+          if (enabled.length) return { ...conflict, before: enabled.map(([, choice]) => choice) }
+        }
+        return conflict
       }
     }
   }

@@ -24,7 +24,6 @@ import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
 import { coreValue, m, type Lang } from './i18n'
-import saveEnding from './generated/save-ending.json'
 import { EventIcon } from './icons'
 import { linkClass, pivotClass, type CompanionModel, type SaveControls } from './companion-model'
 import { manifest } from './manifest'
@@ -84,10 +83,8 @@ export function ProgressTab({ model, save, dragging }: ProgressProps) {
   )
 }
 
-export function saveImportNote({ lang, displayTitle, nodeIndex }: CompanionModel) {
-  const { id } = saveEnding
-  const ushio = nodeIndex ? displayTitle(id) : m.ui_spoiler_hidden({}, { locale: lang })
-  return m.ui_save_import_merge_note({ ushio }, { locale: lang })
+export function saveImportNote({ lang }: CompanionModel) {
+  return m.ui_save_import_merge_note({}, { locale: lang })
 }
 
 function SaveImportCard({ model, save, dragging }: ProgressProps) {
@@ -114,10 +111,13 @@ function SaveImportCard({ model, save, dragging }: ProgressProps) {
             {m.ui_save_location({}, locale)}
           </summary>
           <code className="block py-1 [overflow-wrap:anywhere]">
-            {m.ui_save_en_ja({}, locale)} · steamapps/common/CLANNAD/savedata/save999.sav
+            {m.ui_save_en({}, locale)} · steamapps/common/CLANNAD/SAVEDATA/save999.sav
           </code>
           <code className="block pb-1 [overflow-wrap:anywhere]">
             {m.ui_save_zh({}, locale)} · steamapps/common/CLANNAD/savedata_zh/global.sav
+          </code>
+          <code className="block pb-1 [overflow-wrap:anywhere]">
+            {m.ui_save_japanese_pc({}, locale)} · SAVEDATA/save999.sav · SAVEDATA/global.sav
           </code>
           {m.ui_save_deck({}, locale)}
         </details>
