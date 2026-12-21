@@ -19,7 +19,7 @@ export default defineConfig({
     experimental: { viteModuleRunner: false },
     testTimeout: 120_000,
     projects: [
-      // Vitest queues projects by name. Start the expensive full builds and corpus scans first.
+      // Alphabetical queuing starts the expensive compiler and corpus-0 through corpus-4 projects before unit.
       { extends: true, test: { name: 'compiler', include: [compiler] } },
       { extends: true, test: { name: 'unit', include: ['scripts/test/**/*.test.ts'], exclude: [compiler, corpus] } },
       // Vitest parallelizes files. Distribute independent sites and goals across the same worker pool.
