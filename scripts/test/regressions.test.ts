@@ -901,6 +901,7 @@ test('uncarded exits use the unique unbound successor and reject ambiguity', () 
 test('drawer, cached reading and full Markdown agree on node facts in every locale', async (t) => {
   const server = await presentationServer()
   t.after(() => server.close())
+  const { chapterMarkdown } = await server.ssrLoadModule('/src/chapter-http.server.ts')
   const { loadChapter, getCachedChapter, buildChapter } = await server.ssrLoadModule('/src/chapter-content.ts')
   const { loadNodeIndex, loadMenuTable } = await server.ssrLoadModule('/src/data.ts')
   const { skipExplanation } = await server.ssrLoadModule('/src/skip-explanation.ts')
@@ -948,6 +949,10 @@ test('drawer, cached reading and full Markdown agree on node facts in every loca
       const protectedHtml = reading(true)
       const full = reading(false)
       assert.equal(getCachedChapter(sectionId, lang), content)
+      const response: Response = await chapterMarkdown(key, sectionId)
+      assert.equal(response.status, 200)
+      const output = await response.text()
+      assert.doesNotMatch(output, /^\s*-\s+•/m)
       const markdown = renderChapterMarkdown(content, [])
       assert.doesNotMatch(full.replace(/<[^>]+>/g, ''), repeated)
       assert.doesNotMatch(markdown, repeated)
@@ -1062,6 +1067,57 @@ test('drawer, cached reading and full Markdown agree on node facts in every loca
           spoilerShield: false,
         })
         assert.doesNotMatch(drawer.replace(/<[^>]+>/g, ''), repeated)
+        const exported = output.split('<a id="' + id + '"></a>')[1].split('\n## ')[0]
+        const title = node.comment?.title
+        if (title && title !== node.text) {
+          const heading = ui.ui_note_label + ' · ' + title
+          assert.ok(html.includes(heading + '</h3>'), id)
+          assert.ok(exported.includes('### ' + heading + '\n'), id)
+          if (drawer.includes('data-note=')) assert.ok(drawer.includes(heading + '</h3>'), id)
+        }
+        const menus = menusForNode(node, steamMenus.menus)
+        for (const menu of menus) {
+          if (!menu.note || !menu.prompt) continue
+          assert.ok(exported.includes('\n\n*' + menu.note.replaceAll('\n', '  \n') + '*\n\n'), id)
+          assert.ok(html.includes('<em>' + menu.note.replaceAll("'", '&#x27;') + '</em>'), id)
+        }
+        if (node.kind === 'condition') {
+          const outgoing = section.edges.filter((edge) => edge.from === id && isDrawnEdge(edge))
+          if (outgoing.length) {
+            const heading = '**' + ui.ui_chapter_branches + '**'
+            assert.equal(count(exported, heading), 1, id)
+            const list = exported.split(heading)[1].trimStart().split('\n\n')[0]
+            for (const { to } of outgoing) assert.equal(count(list, '#' + to + ')'), 1, id + ' → ' + to)
+            for (const menu of menus) {
+              const choices = [...menu.choices].sort((a, b) => a.index - b.index).map((choice) => choice.nodeId)
+              if (outgoing.every(({ to }) => choices.includes(to))) continue
+              const label = menu.role === 'live-choice' ? ui.ui_game_menu_title : ui.ui_historical_menu_title
+              for (const { to } of outgoing) {
+                const position = choices.indexOf(to)
+                if (position < 0) continue
+                const prefix = label + ' · ' + (position + 1) + ' · '
+                const line = list.split('\n').find((row) => row.endsWith('#' + to + ')'))
+                assert.ok(line?.startsWith('- ' + prefix + '[' + byId.get(to)!.title + ']('), id + ' → ' + to)
+              }
+            }
+          }
+        }
+        if (facts.explanation) {
+          const description = facts.explanation.description
+          assert.ok(description.endsWith(key === 'en' ? ':' : '：'), id)
+          assert.ok(exported.includes(description + '\n\n- '), id)
+          for (const surface of [drawer, html]) assert.ok(surface.includes(description), id)
+        }
+        if (id === 'apr15_0320') {
+          const caution = exported.split('**' + ui.ui_caution + '**')[1].split('\n\n')[1]
+          assert.deepEqual(
+            caution
+              .trim()
+              .split('\n')
+              .map((line) => count(line, '](')),
+            [0, 1, 0],
+          )
+        }
         if (expected) {
           const target = guide.nodeIndex.get(expected.nodeId)!.node
           const label =

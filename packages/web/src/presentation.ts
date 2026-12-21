@@ -9,6 +9,11 @@ import type { Lang } from '@clannad/core/language'
 import type { Visibility } from './visibility.ts'
 import type { ChoiceRef, GraphNode, Section } from '@clannad/core/types'
 
+export function distinctNoteTitle(node: GraphNode) {
+  const title = node.comment?.title
+  return title && title !== node.text ? title : undefined
+}
+
 export function historyLabel(
   heading: string,
   parent: string | undefined,

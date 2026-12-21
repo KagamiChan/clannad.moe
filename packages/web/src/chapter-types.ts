@@ -9,6 +9,8 @@ export type ChapterGroup = {
   label: string
   kind?: CommentRule['kind'] | 'select' | 'caution' | 'scriptNote' | 'source' | 'skip'
   note?: string
+  annotation?: string
+  itemsLabel?: string
   ordered?: boolean
   items: ChapterItem[]
 }
@@ -23,6 +25,7 @@ export type ChapterContent = {
     isOption: boolean
     spoiler?: true
     title: string
+    noteHeading?: string
     notes: NoteFact[]
     groups: ChapterGroup[]
   }[]
