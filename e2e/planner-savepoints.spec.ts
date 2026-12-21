@@ -361,7 +361,7 @@ test.describe(() => {
     const warning = companion.panel.locator('[data-save-warning]')
     try {
       await companion.open('progress')
-      await expect(warning).toContainText('Hidden Ending')
+      await expect(warning).toContainText('Spoiler hidden')
       await expect(warning).not.toContainText(/Ushio|after_story_/)
     } finally {
       release()
@@ -374,9 +374,9 @@ test.describe(() => {
   test.use({ viewport: { width: 390, height: 844 } })
 
   for (const [lang, hidden, title] of [
-    ['en', 'Hidden Ending', 'Ushio Ending'],
-    ['zh', 'AFTER STORY 隐藏结局', '汐 Ending'],
-    ['ja', 'AFTER STORY 隠しエンド', '汐エンド'],
+    ['en', 'Spoiler hidden', 'Ushio Ending'],
+    ['zh', '剧透已隐藏', '汐 Ending'],
+    ['ja', 'ネタバレ非表示', '汐エンド'],
   ] as const)
     test(`progress warnings respect the shield in ${lang}`, async ({ page, guide, companion }) => {
       const locale = lang === 'zh' ? 'zh-CN' : lang
@@ -777,7 +777,7 @@ test('target picker loads once and shields ending recipes', async ({ page, guide
     if (/\/assets\/companion-panel-[^/]+\.js/.test(request.url())) bundles.push(request.url())
     expect(!request.url().includes('reachability.bdd')).toBeTruthy()
   })
-  await page.goto('/en/guide/public/apr-14')
+  await guide.gotoChapter('en', 'public/apr-14')
   await expect(page.locator('.node').first()).toBeVisible()
   expect(bundles, 'companion graph is absent from initial guide requests').toEqual([])
   await companion.open()
@@ -964,6 +964,11 @@ test('event picker restores completed targets and supports mobile replay', async
   const pathEdge = page.locator('[data-planner-edge=path]').first()
   await page.getByRole('button', { name: /^Light Orbs/ }).click()
   await expect(cards.locator('svg [id^=orb-halo-]')).toHaveCount(14)
+  const hiddenOrbs = cards.filter({ hasText: 'Spoiler hidden' })
+  await expect(hiddenOrbs).toHaveCount(3)
+  const names = await hiddenOrbs.evaluateAll((rows) => rows.map((row) => row.getAttribute('aria-label')))
+  expect(new Set(names).size).toBe(3)
+  for (const name of names) expect(name).toMatch(/^Spoiler hidden · .* \([123]\)/)
   for (const name of ['Misae’s Light Orb', 'Koumura’s Light Orb']) {
     await expect(cards.getByText(name, { exact: true })).toHaveCount(1)
   }

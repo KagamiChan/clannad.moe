@@ -1,3 +1,4 @@
+import type { NodeIndexEntry } from '@clannad/core/types'
 import { activeSavePointForMenu, activeSavePointsBySection } from './save-points'
 import {
   createContext,
@@ -34,7 +35,7 @@ import { buildOptionAttribution } from '@clannad/core/option-events'
 import { cachedLoad, loadNodeIndex, loadMenuTable, type SteamMenus } from './data'
 import { getSteamAchievement, presentAchievement } from './steam-achievements'
 import { eventMarks, routeOfSection, sectionLink } from './manifest'
-import { maskedBadgeLabel, maskNodeTitle } from './ending-meta'
+import { visibleText, visibleBadge } from './visibility'
 import { GuideCompanion } from './companion-tabs'
 import { countOrbs } from '@clannad/core/save'
 import { metNodeIds } from '@clannad/core/progress'
@@ -56,7 +57,7 @@ import {
   type CompanionTab,
 } from './state'
 
-type NodeIndex = Record<string, { sectionId: string; text: string }>
+type NodeIndex = Record<string, NodeIndexEntry>
 
 const companionModules = new Map<string, Promise<typeof import('./companion-panel')>>()
 const loadCompanion = (key: string) => cachedLoad(companionModules, key, () => import('./companion-panel'))
@@ -327,15 +328,14 @@ export function Guide({
     [setZoomAtom],
   )
 
-  const badgeLabel = useCallback(
-    (key: string, text: string) =>
-      maskedBadgeLabel(key, spoilerShield, m.ui_spoiler_hidden_character({}, { locale: lang }), sectionId) ?? text,
-    [spoilerShield, lang, sectionId],
+  const hidden = m.ui_spoiler_hidden({}, { locale: lang })
+  const localizedBadge = useCallback(
+    (badge: GraphNode['routeBadges'][number]) => visibleBadge(badge, spoilerShield, hidden),
+    [spoilerShield, hidden],
   )
-
   const localizedText = useCallback(
-    (node: GraphNode) => maskNodeTitle(node.id, node.text, lang, spoilerShield),
-    [lang, spoilerShield],
+    (node: GraphNode) => visibleText(node, spoilerShield, hidden),
+    [spoilerShield, hidden],
   )
 
   function jumpToStep(section: string, id: string) {
@@ -435,10 +435,10 @@ export function Guide({
     if (!target) return ''
     const achievement = getSteamAchievement(target)
     if (achievement) return presentAchievement(achievement, lang, spoilerShield, value).title
-    const raw = nodeIndex?.get(target)?.text || data?.nodes.find((node) => node.id === target)?.text
+    const raw = nodeIndex?.get(target) ?? data?.nodes.find((node) => node.id === target)
     if (!raw) return ''
-    return maskNodeTitle(target, raw, lang, spoilerShield)
-  }, [target, nodeIndex, data?.nodes, lang, spoilerShield, value])
+    return visibleText(raw, spoilerShield, hidden)
+  }, [target, nodeIndex, data?.nodes, lang, spoilerShield, value, hidden])
 
   const navigation = { lang, sectionId, saveCounts, route: branch?.id, switchPanel }
   const chartOverlay = overlay ? plan?.overlay : undefined
@@ -465,7 +465,7 @@ export function Guide({
             visited: value,
             met,
             onJump: (ref) => jumpToNode(ref.sectionId, ref.nodeId),
-            badgeLabel,
+            badgeLabel: localizedBadge,
             textOf: localizedText,
             lang,
             overlay: chartOverlay,
@@ -487,7 +487,7 @@ export function Guide({
       sectionId,
       value,
       met,
-      badgeLabel,
+      localizedBadge,
       localizedText,
       lang,
       chartOverlay,
@@ -536,7 +536,6 @@ export function Guide({
           chapter={data ? (chapter ?? null) : undefined}
           switchPanel={switchPanel}
           jumpToNode={jumpToNode}
-          badgeLabel={badgeLabel}
           overlayTitle={hasOverlay ? activeTargetTitle : undefined}
           onShowPlan={() => openCompanion('plan')}
         />

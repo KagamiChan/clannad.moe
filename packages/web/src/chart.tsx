@@ -200,7 +200,7 @@ export function Chart({
   onJump: (target: { sectionId: string; nodeId: string }) => void
   visited: string[]
   met: string[]
-  badgeLabel: (key: string, text: string) => string
+  badgeLabel: (badge: GraphNode['routeBadges'][number]) => string
   textOf: (node: GraphNode) => string
   lang: Lang
   embedded?: boolean

@@ -337,7 +337,11 @@
           "line": 7985
         }
       ],
-      "endingKind": "good"
+      "endingKind": "good",
+      "endingMeta": {
+        "safeTagId": "node.misae_0140.safeTag",
+        "guideNoteId": "node.misae_0140.guideNote"
+      }
     },
     {
       "id": "misae_0150",
@@ -356,7 +360,11 @@
           "line": 4351
         }
       ],
-      "endingKind": "bad"
+      "endingKind": "bad",
+      "endingMeta": {
+        "safeTagId": "node.misae_0150.safeTag",
+        "guideNoteId": "node.misae_0150.guideNote"
+      }
     }
   ],
   "edges": [

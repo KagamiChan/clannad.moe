@@ -55,7 +55,7 @@ const text = (text: string): Segment => ({ kind: 'text', text })
 export function formatConditionFormula(
   formula: ConditionFormula,
   lang: LangKey,
-  index: ReadonlyMap<string, { text: string; parentId?: string }>,
+  index: ReadonlyMap<string, { text: string; spoiler?: true; parentId?: string }>,
   core: Readonly<Record<string, string>>,
   {
     trueBranch,
@@ -74,7 +74,7 @@ export function formatConditionFormula(
   function link(ref: ChoiceRef, color: 'blue' | 'red'): Segment {
     const target = index.get(ref.nodeId)
     if (!target) throw Error('Missing formula reference ' + ref.nodeId)
-    return { kind: 'ref', ref: { kind: 'node', ...ref }, text: target.text, color }
+    return { kind: 'ref', ref: { kind: 'node', ...ref }, text: target.text, spoiler: target.spoiler, color }
   }
   function render(item: Normalized, nested = false): Segment[] {
     if ('items' in item) {

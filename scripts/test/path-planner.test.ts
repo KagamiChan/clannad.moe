@@ -12,7 +12,7 @@ import {
   activeSavePointsBySection,
   alternativeRecoveryForStep,
 } from '../../packages/web/src/save-points.ts'
-import { maskNodeTitle } from '../../packages/web/src/ending-meta.ts'
+import { visibleText } from '../../packages/web/src/visibility.ts'
 import assert from 'node:assert/strict'
 import { registerCatalog } from '../../packages/web/src/catalog.ts'
 import { loadGuide, readGuideJson } from '../planner/guide-loader.ts'
@@ -328,13 +328,13 @@ test('save points keep the first positive split and reject gag, bad and duplicat
 
 test('save hints filter completed arms before grouping and mask every late outcome', () => {
   for (const locale of ['zh', 'en', 'ja'] as const) {
-    const lang = locale === 'zh' ? 'zh-CN' : locale
     const index = guide.buildNodeIndex(locale)
+    const hidden = { zh: '剧透已隐藏', en: 'Spoiler hidden', ja: 'ネタバレ非表示' }[locale]
     const hints = (progress: string[]) =>
       activeSavePoints(
         data,
         (id) => progress.includes(id),
-        (id) => maskNodeTitle(id, index[id].text, lang, true),
+        (id) => visibleText(index[id], true, hidden),
         (gate) => JSON.stringify(gate),
         String,
         planner.requirements(progress),
@@ -342,6 +342,7 @@ test('save hints filter completed arms before grouping and mask every late outco
     const active = hints([])
     const late = active.get('after_story_1680')!
     assert.ok(late.arms.some((arm) => arm.destinations.some((dest) => dest.id === 'after_story_1860')))
+    assert.ok(JSON.stringify(late).includes(hidden))
     assert.doesNotMatch(JSON.stringify(late), /汐|Ushio/)
     const point = active.get('fujibayashi_0200')!
     const arm = point.arms.find((arm) => arm.destinations.length === 2)!
@@ -789,7 +790,7 @@ test('the full-orb fork offers only replay endings with either shield setting', 
     const point = activeSavePoints(
       data,
       () => true,
-      (id) => maskNodeTitle(id, id === ids[1] ? '汐 Ending' : id, 'zh-CN', shield),
+      (id) => visibleText(guide.buildNodeIndex('zh')[id], shield, '剧透已隐藏'),
       JSON.stringify,
       String,
       planner.requirements([...progress]),
@@ -800,7 +801,7 @@ test('the full-orb fork offers only replay endings with either shield setting', 
       point.arms.flatMap((a) => a.destinations.map((d) => d.id)),
       ids,
     )
-    assert.match(point.arms[1].destinations[0].label, shield ? /隐藏结局/ : /汐/)
+    assert.match(point.arms[1].destinations[0].label, shield ? /剧透已隐藏/ : /汐/)
   }
 })
 

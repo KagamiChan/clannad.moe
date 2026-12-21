@@ -9,12 +9,6 @@ export type SearchField = {
   source?: string
 }
 
-export type SearchForm = {
-  kind: 'reading' | 'alias'
-  text: string
-  original?: string
-}
-
 type SearchDestination =
   | { kind: CardKind | 'route'; sectionId: string; nodeId: string; achievementId?: never }
   | { kind: 'achievement'; achievementId: string; sectionId: ''; nodeId: '' }
@@ -26,7 +20,7 @@ export type SearchDoc = SearchDestination & {
   date?: string
   parent?: string
   fields?: SearchField[]
-  forms?: SearchForm[]
+  aliases?: string[]
 }
 
 export type SearchSection = {
@@ -37,7 +31,7 @@ export type SearchSection = {
 }
 
 export type SearchIndex = {
-  schemaVersion: 4
+  schemaVersion: 5
   lang: SearchLocale
   sections: Record<string, SearchSection>
   docs: SearchDoc[]

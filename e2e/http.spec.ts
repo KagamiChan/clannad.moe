@@ -422,7 +422,7 @@ async function checkChapterExport(request: APIRequestContext, prefix: (typeof pr
   }
   if (sectionId === 'after-story' && prefix === 'en') {
     expect(decodeHtml(reading)).not.toMatch(/Ushio/)
-    expect(reading).toMatch(/#after_story_1750">Late Branch<\/a>/)
+    expect(reading).toMatch(/#after_story_1750">Spoiler hidden<\/a>/)
     expect(markdown).toMatch(/Ushio Ending/)
   }
   const section = sections.get(sectionId)!
@@ -710,7 +710,7 @@ for (const { prefix, lang, cookie, accepted, headline, choice, condition, varian
   const headers = { Cookie: 'clannad:lang=' + cookie, 'Accept-Language': accepted }
   const htmlLang = '<html lang="' + lang + '">'
   test.describe(prefix, () => {
-    test('chapter prefix wins over conflicting preferences in SSR readings', async ({ request }) => {
+    test('chapter prefix wins over conflicting preferences in server-rendered chapter text', async ({ request }) => {
       for (const requestHeaders of [undefined, headers]) {
         const chapterPath = '/guide/public/apr-20'
         const chapterHtml = await get(request, path + chapterPath, requestHeaders)

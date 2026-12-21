@@ -223,7 +223,7 @@ function cardContent(
       title: node.text,
       save: hints && saveMenus.has(node.id),
       ui: (key) => values[key],
-      badge: (_, label) => label,
+      badge: ({ label }) => label,
       event: (mark) => values['event.' + mark + '.label'] ?? mark,
       count: (count) => values.ui_event_count.replace('{count}', String(count)),
       sectionTitle: targetTitle,

@@ -1,12 +1,15 @@
-import { maskNodeTitle } from './ending-meta.ts'
-import type { Lang } from '@clannad/core/language'
+import { visibleText } from './visibility.ts'
 import type { SearchDoc, SearchIndex } from './search-types.ts'
 
 export const resultLimit = 60
 
 export type SourcedDoc = SearchDoc & {
+  spoiler?: true
+  shieldOrdinal?: number
   parentNodeId?: string
-  ancestors?: { id: string; text: string }[]
+  parentSpoiler?: true
+  dateSpoiler?: true
+  ancestors?: { id: string; text: string; spoiler?: true }[]
   dateNodeId?: string
 }
 
@@ -22,15 +25,19 @@ export type SearchResult = SourcedDoc & {
   snippet?: string
 }
 
-export function resultContext(hit: SearchResult, lang: Lang, shield: boolean) {
-  const safe = (id: string | undefined, text?: string) => (id && text ? maskNodeTitle(id, text, lang, shield) : text)
+export function resultContext(
+  hit: SourcedDoc & { routeLabel: string; sectionTitle: string },
+  hidden: string,
+  shield: boolean,
+) {
   const parts = [
     hit.routeLabel,
-    safe(hit.dateNodeId, hit.date ?? hit.sectionTitle),
-    safe(hit.parentNodeId, hit.parent),
-    ...(hit.ancestors?.map(({ id, text }) => safe(id, text)) ?? []),
+    visibleText({ text: hit.date ?? hit.sectionTitle, spoiler: hit.dateSpoiler }, shield, hidden),
+    hit.parent && visibleText({ text: hit.parent, spoiler: hit.parentSpoiler }, shield, hidden),
+    ...(hit.ancestors?.map((node) => visibleText(node, shield, hidden)) ?? []),
   ]
-  return [...new Set(parts.filter(Boolean))].join(' · ')
+  const context = [...new Set(parts.filter(Boolean))].join(' · ')
+  return shield && hit.shieldOrdinal ? context + ' (' + hit.shieldOrdinal + ')' : context
 }
 
 const cjk = '[\\p{Script=Han}\\p{Script=Hiragana}ー]'
@@ -93,7 +100,7 @@ type PreparedDoc = {
   doc: SourcedDoc
   catalog: Field[]
   primary: Field[]
-  forms: Field[]
+  aliases: Field[]
   body: Field[]
   dateKeys: string[]
 }
@@ -196,7 +203,7 @@ function matchFields(fields: Field[], query: Query, tier: number, option = false
 function searchCard(item: PreparedDoc, query: Query): Match | undefined {
   const primary = matchFields(item.primary, query, 0, item.doc.kind === 'option')
   if (primary?.rank === 0) return primary
-  if (item.doc.forms?.some((form, i) => form.kind === 'alias' && item.forms[i].normalized === query.text)) {
+  if (item.aliases.some((alias) => alias.normalized === query.text)) {
     return { rank: 1, score: 0 }
   }
   // Catalog entries match as phrases. Combining fragments from unrelated
@@ -204,7 +211,7 @@ function searchCard(item: PreparedDoc, query: Query): Match | undefined {
   const catalog = matchFields(item.catalog, query, 1)
   if (catalog?.rank === 1) return catalog
   if (primary) return primary
-  const form = matchFields(item.forms, query, 2, item.doc.kind === 'option')
+  const form = matchFields(item.aliases, query, 2, item.doc.kind === 'option')
   if (form) return form
   if (catalog) return catalog
   if (query.negative && item.doc.kind === 'option' && !item.primary.some((field) => negated(field.normalized))) return
@@ -222,7 +229,7 @@ function searchCard(item: PreparedDoc, query: Query): Match | undefined {
   // Space-separated fragments can describe a card across multiple fields.
   // Keep numbered labels and negated phrases together in a single field.
   if (query.parts.length < 2 || query.containsNumber || query.negative) return
-  const fields = [...item.primary, ...item.forms, ...item.body]
+  const fields = [...item.primary, ...item.aliases, ...item.body]
   if (query.parts.every((part) => fields.some((field) => phraseAt(field.normalized, part) >= 0))) {
     const field = fields.find((field) => query.parts.some((part) => phraseAt(field.normalized, part) >= 0))!
     return { rank: 8, score: 0, original: field.original, source: field.source, term: query.parts[0] }
@@ -295,7 +302,7 @@ export function createSearcher(index: SearchIndex, spoilerShield = false): (quer
       primary,
       body,
       catalog,
-      forms: (doc.forms ?? []).map((form) => field(form.original ?? doc.text, form.text)),
+      aliases: (doc.aliases ?? []).map((alias) => field(doc.text, alias)),
       dateKeys: section ? dates(doc.date ?? section.title) : [],
     }
   })
@@ -350,7 +357,7 @@ export function createSearcher(index: SearchIndex, spoilerShield = false): (quer
     }
     if (ranked.length < 3) {
       for (const { item, query, context } of fuzzy) {
-        const match = [...item.primary, ...item.forms].find((field) => typoMatch(query, field.normalized))
+        const match = [...item.primary, ...item.aliases].find((field) => typoMatch(query, field.normalized))
         if (match)
           ranked.push({
             item,

@@ -1,3 +1,4 @@
+import type { NodeIndexEntry } from '@clannad/core/types'
 import type { MenuTable } from '@clannad/core/menu-table'
 import type { NeutralSection, Section } from '@clannad/core/types'
 import type { Lang, LangKey } from './i18n'
@@ -11,10 +12,7 @@ const sectionLoaders = import.meta.glob<NeutralSection>('../../../data/sections/
   import: 'default',
 })
 type SectionLocale = LocaleChunk & {
-  references: Record<
-    string,
-    { sectionId: string; text: string; parentId?: string; sourceKind: Section['nodes'][number]['sourceKind'] }
-  >
+  references: Record<string, NodeIndexEntry & { parentId?: string; sourceKind: Section['nodes'][number]['sourceKind'] }>
   externalLabels: Section['externalLabels']
   liveMenuIds: string[]
   choiceIds: string[]
@@ -26,14 +24,12 @@ const menuLoaders = import.meta.glob<MenuTable & { exits: Record<string, string>
   import: 'default',
 })
 const menuLocaleLoaders = import.meta.glob<LocaleChunk>('../../../data/locales/*/menus.json', { import: 'default' })
-const nodeIndexLoaders = {
-  zh: () => import('./generated/node-index-zh.json'),
-  en: () => import('./generated/node-index-en.json'),
-  ja: () => import('./generated/node-index-ja.json'),
-}
+const nodeIndexLoaders = import.meta.glob<Record<string, NodeIndexEntry>>('./generated/node-index-*.json', {
+  import: 'default',
+})
 const sectionCache = new Map<string, Promise<Section | undefined>>()
 const menusCache = new Map<string, Promise<SteamMenus>>()
-const nodeIndexCache = new Map<LangKey, Promise<Map<string, { sectionId: string; text: string }>>>()
+const nodeIndexCache = new Map<LangKey, Promise<Map<string, NodeIndexEntry>>>()
 
 /**
  * Deduplicate an in-flight load but never memoise a failure. A transient
@@ -107,10 +103,10 @@ export async function loadSteamMenus(
   }
 }
 
-export function loadNodeIndex(lang: Lang): Promise<Map<string, { sectionId: string; text: string }>> {
+export function loadNodeIndex(lang: Lang): Promise<Map<string, NodeIndexEntry>> {
   const key = LANG_KEY[lang]
   return cachedLoad(nodeIndexCache, key, async () => {
-    const { default: entries } = await nodeIndexLoaders[key]()
+    const entries = await nodeIndexLoaders['./generated/node-index-' + key + '.json']()
     return new Map(Object.entries(entries))
   })
 }

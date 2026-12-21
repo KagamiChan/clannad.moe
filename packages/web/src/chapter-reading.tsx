@@ -11,7 +11,7 @@ import { m, type Lang } from './i18n'
 import { Link, useHydrated, useLocation } from '@tanstack/react-router'
 import { sectionLink } from './manifest'
 import { localizedPath, markdownPath } from './public-pages'
-import { permitted } from './visibility'
+import { permitted, visibleText } from './visibility'
 
 type RenderPart = (part: ChapterPart, index: number) => React.ReactNode
 
@@ -41,8 +41,6 @@ export function ChapterReading({
   sectionId,
   spoilerShield,
   open,
-  maskTitle,
-  badgeLabel,
   onToggle,
   onJump,
 }: {
@@ -51,8 +49,6 @@ export function ChapterReading({
   sectionId: string
   spoilerShield: boolean
   open: boolean
-  badgeLabel: (key: string, text: string) => string
-  maskTitle: (nodeId: string, title: string) => string
   onToggle: (open: boolean) => void
   onJump: (section: string, nodeId: string) => void
 }) {
@@ -100,9 +96,11 @@ export function ChapterReading({
     }
   }, [initial, lang, load, sectionId])
 
-  const renderPart: RenderPart = ({ target, badgeKey, text }, index) => {
+  const hidden = m.ui_spoiler_hidden({}, { locale: lang })
+  const renderPart: RenderPart = (part, index) => {
+    const { target } = part
     const nodeId = target?.nodeId
-    const label = nodeId ? maskTitle(nodeId, text) : badgeKey ? badgeLabel(badgeKey, text) : text
+    const label = visibleText(part, spoilerShield, hidden)
     if (!target) return label
     const section = target.sectionId
 
@@ -222,7 +220,9 @@ export function ChapterReading({
                 <p className="mb-1">
                   <Badge variant="sky">{node.kind}</Badge>
                 </p>
-                <h2 className="inline font-semibold text-[var(--accent-sky-deep)]">{maskTitle(node.id, node.title)}</h2>{' '}
+                <h2 className="inline font-semibold text-[var(--accent-sky-deep)]">
+                  {visibleText({ text: node.title, spoiler: node.spoiler }, spoilerShield, hidden)}
+                </h2>{' '}
                 <a data-chart href={'#' + node.id} className="text-xs font-normal underline">
                   {m.ui_view_card({}, { locale: lang })}
                 </a>

@@ -1,3 +1,4 @@
+import { nodeLabels } from '@clannad/core/node-labels'
 import { skipBadgeKind } from '@clannad/core/skip-causes'
 import type { LangKey } from '@clannad/core/language'
 import { formulaBranches, formatConditionFormula } from '@clannad/core/condition-formula'
@@ -130,7 +131,10 @@ export function optionStyle(section: NeutralSection, id: string, choices: Readon
 }
 
 export type CommentContext = {
-  nodeIndex?: ReadonlyMap<string, { text: string; parentId?: string; sourceKind?: GraphNode['sourceKind'] }>
+  nodeIndex?: ReadonlyMap<
+    string,
+    { text: string; spoiler?: true; parentId?: string; sourceKind?: GraphNode['sourceKind'] }
+  >
   routeText?: (routeId: string) => string
   core?: Readonly<Record<string, string>>
   lang?: LangKey
@@ -150,8 +154,16 @@ export function localizeComment(
   if (!comment) return undefined
   const refs = comment.selectRefs ?? []
   const resolve = (ref: CommentSelectRef) => selectRefText(ref, context)
-  const optionalSegments = (value: string) =>
-    /\{\d+\}/.test(value) ? parseSelectTemplate(value, refs, resolve) : undefined
+  function segmentsFor(template: string) {
+    const segments = parseSelectTemplate(template, refs, resolve)
+    for (const segment of segments) {
+      if (segment.kind === 'ref' && segment.ref.kind === 'node') {
+        if (context.nodeIndex?.get(segment.ref.nodeId)?.spoiler) segment.spoiler = true
+      }
+    }
+    return segments
+  }
+  const optionalSegments = (value: string) => (/\{\d+\}/.test(value) ? segmentsFor(value) : undefined)
   function eventNote(id: string) {
     const eventNote = text(values, id)
     return { eventNote, eventNoteSegments: optionalSegments(eventNote) }
@@ -162,9 +174,9 @@ export function localizeComment(
     summary: text(values, comment.summaryId),
     caution,
     cautionSegments: optionalSegments(caution),
-    selectSegments: comment.selectId ? parseSelectTemplate(text(values, comment.selectId), refs, resolve) : [],
+    selectSegments: comment.selectId ? segmentsFor(text(values, comment.selectId)) : [],
     rules: comment.rules?.map(({ kind, date, textId }) => {
-      const segments = parseSelectTemplate(text(values, textId), refs, resolve)
+      const segments = segmentsFor(text(values, textId))
       return { kind, date: ruleDate(date, segments), segments }
     }),
     events: comment.events,
@@ -176,6 +188,7 @@ export function localizeComment(
         text: choice.choiceRef
           ? (resolveNodeLabel(context.nodeIndex, choice.choiceRef) ?? '')
           : text(values, choice.textId ?? ''),
+        spoiler: choice.choiceRef && context.nodeIndex?.get(choice.choiceRef.nodeId)?.spoiler,
         style: choice.style,
         ref: choice.choiceRef,
       })),
@@ -208,6 +221,7 @@ export function localizeSection(
       ref: { kind: 'node', sectionId: section.sectionId, nodeId: node.id },
       color: 'blue',
       text: label(node),
+      spoiler: context.nodeIndex?.get(node.id)?.spoiler ?? node.spoiler,
     }
   }
   return {
@@ -242,8 +256,10 @@ export function localizeSection(
           },
         })
       }
+      const { endingMeta, spoiler, ...base } = node
       return {
-        ...node,
+        ...base,
+        ...nodeLabels({ endingMeta, spoiler }, values),
         formulaRules,
         sourceKind: context.nodeIndex?.get((node.choiceRef ?? node.conditionRef)?.nodeId ?? '')?.sourceKind,
         optionStyle:
@@ -258,6 +274,7 @@ export function localizeSection(
             effect: badge.effect,
             key: badge.key,
             label: text(core, 'badge.' + badge.key + '.label'),
+            spoiler: badge.spoiler,
           })),
         comment: localizeComment(node.comment, values, context, nodeText),
       }

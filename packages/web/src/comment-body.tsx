@@ -1,7 +1,7 @@
 import { Link } from '@tanstack/react-router'
 import { cn } from '@/lib/utils'
 import { qualifyCommentLinks } from './comment-template'
-import { maskNodeTitle } from './ending-meta'
+import { visibleText } from './visibility'
 import { EventBadge } from './flowchart-node-card'
 import { m, sectionTitle, type Lang } from './i18n'
 import { manifest, routeEntry, sectionLink } from './manifest'
@@ -93,8 +93,7 @@ function CommentSegments({
     if (segment.kind === 'text') return <span key={i}>{segment.text}</span>
     const toneClass = segment.color === 'blue' ? 'blue text-[#1f5c96]' : 'red text-[#a53352]'
     const target = segmentTarget(segment.ref)
-    const text =
-      segment.ref.kind === 'node' ? maskNodeTitle(segment.ref.nodeId, segment.text, lang, spoilerShield) : segment.text
+    const text = visibleText(segment, spoilerShield, m.ui_spoiler_hidden({}, { locale: lang }))
     return target ? (
       <Link
         key={i}
@@ -253,7 +252,7 @@ export function CommentBody({
                           search={{ node: target.node }}
                           className={className}
                         >
-                          {maskNodeTitle(target.node, choice.text, lang, spoilerShield)}
+                          {visibleText(choice, spoilerShield, m.ui_spoiler_hidden({}, { locale: lang }))}
                         </Link>
                       ) : (
                         <span className={className}>{choice.text}</span>

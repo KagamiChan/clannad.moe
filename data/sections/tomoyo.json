@@ -827,7 +827,11 @@
           "line": 350
         }
       ],
-      "endingKind": "bad"
+      "endingKind": "bad",
+      "endingMeta": {
+        "safeTagId": "node.tomoyo_0470.safeTag",
+        "guideNoteId": "node.tomoyo_0470.guideNote"
+      }
     },
     {
       "id": "tomoyo_0480",
@@ -1416,7 +1420,11 @@
           "line": 2684
         }
       ],
-      "endingKind": "good"
+      "endingKind": "good",
+      "endingMeta": {
+        "safeTagId": "node.tomoyo_0950.safeTag",
+        "guideNoteId": "node.tomoyo_0950.guideNote"
+      }
     },
     {
       "id": "tomoyo_0530",

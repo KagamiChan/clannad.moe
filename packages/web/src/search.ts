@@ -19,7 +19,7 @@ export function loadSearch(lang: Lang) {
   return cachedLoad(cache, key, async () => {
     const { default: data } = await indexLoaders[key]()
     const index = data as SearchIndex
-    if (index.schemaVersion !== 4 || index.lang !== key) throw new Error('Invalid search index: ' + key)
+    if (index.schemaVersion !== 5 || index.lang !== key) throw new Error('Invalid search index: ' + key)
     let masked: Searcher | undefined
     let original: Searcher | undefined
     return (query: string, shield: boolean) => {

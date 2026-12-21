@@ -1,7 +1,12 @@
-import type { Catalog } from '../planner/catalog-schema.ts'
-import { achievementVisibility, endingNote, maskedBadgeLabel, permitted } from '../../packages/web/src/visibility.ts'
+import {
+  achievementVisibility,
+  endingNote,
+  visibleBadge,
+  visibleText,
+  permitted,
+} from '../../packages/web/src/visibility.ts'
 import { displayKinds, presentChapter } from '../../packages/web/src/presentation.ts'
-import type { SourcedDoc } from '../../packages/web/src/search-match.ts'
+import { resultContext, type SourcedDoc } from '../../packages/web/src/search-match.ts'
 import { loadGuide, isLabel, markup } from '../planner/guide-loader.ts'
 import { readFileSync } from 'node:fs'
 import { languageFromPrefix } from '@clannad/core/language'
@@ -22,7 +27,7 @@ import {
   type SearchLocale,
   type SearchSection,
 } from '../../packages/web/src/search-types.ts'
-import type { NeutralSection, NodeRef } from '@clannad/core/types'
+import type { NeutralSection, NodeRef, NodeIndexEntry } from '@clannad/core/types'
 
 function check(condition: unknown, message: string): asserts condition {
   if (!condition) throw new Error('Search index: ' + message)
@@ -32,7 +37,7 @@ type LocaleSource = {
   core: Record<string, string>
   menus: Record<string, string>
   sections: Map<string, Record<string, string>>
-  nodeIndex: Map<string, { sectionId: string; text: string }>
+  nodeIndex: Map<string, NodeIndexEntry>
 }
 
 function loadSource(guide: ReturnType<typeof loadGuide>, lang: SearchLocale, sections: NeutralSection[]): LocaleSource {
@@ -107,14 +112,14 @@ function groupBy<T>(items: T[], key: (item: T) => string) {
 function distinguishResults(
   docs: SourcedDoc[],
   ancestors: Ancestors,
-  catalog: Catalog,
+  labels: ReadonlyMap<string, NodeIndexEntry>,
   branches: ReadonlyMap<string, boolean>,
 ) {
   const byId = new Map(docs.map((doc) => [doc.nodeId, doc]))
   const groups = groupBy(docs, (doc) => JSON.stringify([doc.kind, doc.text, doc.date]))
 
   function* contexts(doc: SourcedDoc) {
-    const tag = catalog.endings[doc.nodeId]?.safeTag
+    const tag = labels.get(doc.nodeId)?.endingMeta?.safeTag
     if (tag) yield { id: doc.nodeId, text: tag }
     for (const layer of ancestors(doc.nodeId)) {
       const node = layer
@@ -201,60 +206,6 @@ function addMenuFields(doc: SearchDoc, menu: SteamMenu, direct: boolean) {
   addField(doc, 'note', menu.variantNote)
 }
 
-function addReadings(doc: SearchDoc, readings: ReadonlyMap<string, string>, used: Set<string>) {
-  const originals = unique([
-    doc.text,
-    ...(doc.fields ?? [])
-      .filter((field) => field.kind === 'title' || field.kind === 'choice')
-      .map((field) => field.text),
-  ])
-  const forms = new Set<string>()
-  for (const original of originals) {
-    const substitutions = [...readings].filter(([term]) => original.includes(term))
-    let combined = original
-    for (const [term, reading] of substitutions) {
-      used.add(term)
-      combined = combined.replaceAll(term, reading)
-    }
-    for (const text of unique([
-      combined,
-      ...substitutions.map(([term, reading]) => original.replaceAll(term, reading)),
-    ])) {
-      if (text === original || forms.has(text)) continue
-      forms.add(text)
-      const docForms = (doc.forms ??= [])
-      docForms.push({ kind: 'reading', text, original: original === doc.text ? undefined : original })
-    }
-  }
-}
-
-function addLegacyAliases(doc: SearchDoc, lang: SearchLocale) {
-  const extra: string[] = []
-  if (lang === 'ja') {
-    const mapped = doc.text
-      .replaceAll('グッドエンド', ' good ending')
-      .replaceAll('バッドエンド', ' bad ending')
-      .replaceAll('トゥルーエンド', ' true ending')
-      .replace(/エンド$/, ' ending')
-      .replace(/\s+/g, ' ')
-      .trim()
-    if (mapped !== doc.text) extra.push(mapped)
-  } else if (lang === 'en') {
-    if (doc.kind === 'quit') {
-      const possessive = doc.text.replace(/^([A-Z][a-z]+) (Good|True|Bad) Ending\b/, "$1's $2 Ending")
-      if (possessive !== doc.text) extra.push(possessive)
-    }
-    if (/\bLight Orbs?\b/.test(doc.text)) {
-      extra.push(doc.text.replace(/\bLight Orbs\b/g, 'orbs of light').replace(/\bLight Orb\b/g, 'orb of light'))
-    }
-  }
-  for (const text of extra) {
-    if (text === doc.text) continue
-    const forms = (doc.forms ??= [])
-    if (!forms.some((form) => form.text === text)) forms.push({ kind: 'alias', text })
-  }
-}
-
 export function generateSearchIndexes(
   guide = loadGuide(),
   messageRoot = new URL('../../packages/web/messages/', import.meta.url),
@@ -288,7 +239,6 @@ export function generateSearchIndexes(
       ),
     ]),
   )
-  const usedReadings = new Set<string>()
   const indexes = {} as Record<SearchLocale, SearchIndex>
 
   for (const lang of searchLocales) {
@@ -299,17 +249,22 @@ export function generateSearchIndexes(
     const sectionInfo: Record<string, SearchSection> = {}
 
     // Project source labels before resolving references, grouping repeated titles,
-    // extracting dates or deriving readings. Each pass sees only permitted inputs.
+    // extracting dates. Each pass sees only permitted inputs.
     function compile(shield: boolean) {
       const source = sources[lang]
       const values = new Map(source.sections)
       const labels = new Map(source.nodeIndex)
       const allowSpoilers = permitted('spoilerProtected', shield, 'search')
       if (!allowSpoilers) {
-        for (const [id, mask] of Object.entries(catalog.masks)) {
-          const { sectionId, node } = guide.nodeIndex.get(id)!
-          labels.set(id, { sectionId, text: mask.maskedTitle })
-          values.set(sectionId, { ...values.get(sectionId), [node.textId]: mask.maskedTitle })
+        for (const section of neutralSections) {
+          const projected = { ...values.get(section.sectionId) }
+          for (const node of section.nodes) {
+            const entry = labels.get(node.id)!
+            if (!entry.spoiler) continue
+            labels.set(node.id, { ...entry, text: ui.ui_spoiler_hidden })
+            projected[node.textId] = ui.ui_spoiler_hidden
+          }
+          values.set(section.sectionId, projected)
         }
       }
       const nodeIndex = new Map([...labels].map(([id, entry]) => [id, { ...entry, parentId: parents.get(id) }]))
@@ -348,6 +303,7 @@ export function generateSearchIndexes(
             sectionId,
             nodeId: node.id,
             text: node.text,
+            spoiler: node.spoiler,
             kind: kinds.get(node.id)!,
             endingKind: node.endingKind,
             eventMarks: marks?.length ? marks : undefined,
@@ -357,7 +313,7 @@ export function generateSearchIndexes(
         distinguishResults(
           reading.flatMap((node) => docs.get(node.id) ?? []),
           ancestors,
-          catalog,
+          labels,
           guide.branches,
         )
       }
@@ -409,8 +365,12 @@ export function generateSearchIndexes(
           }
           for (const note of node.asideNotes ?? []) addField(doc, 'note', note)
           for (const badge of node.routeBadges) {
-            const safe = maskedBadgeLabel(badge.key, shield, ui.ui_spoiler_hidden_character, doc.sectionId, 'search')
-            addField(doc, 'reference', safe ?? badge.label, 'badge.' + badge.key)
+            addField(
+              doc,
+              'reference',
+              visibleBadge(badge, shield, ui.ui_spoiler_hidden),
+              shield && badge.spoiler ? undefined : 'badge.' + badge.key,
+            )
           }
           if (node.conditionRef) {
             const ref = node.conditionRef
@@ -435,11 +395,10 @@ export function generateSearchIndexes(
             addField(parent, 'successor', child.text, key)
             // Keep Chinese successor labels from the public guide in every locale.
             if (lang !== 'zh') {
-              const mask = guide.catalogs.zh.masks[to]
               addField(
                 parent,
                 'successor',
-                mask && !allowSpoilers ? mask.maskedTitle : sources.zh.nodeIndex.get(to)?.text,
+                visibleText(sources.zh.nodeIndex.get(to)!, shield, ui.ui_spoiler_hidden),
                 key,
               )
             }
@@ -474,22 +433,33 @@ export function generateSearchIndexes(
         }
       }
       for (const doc of docs.values()) {
-        const ending = catalog.endings[doc.nodeId]
+        if (doc.parentNodeId) doc.parentSpoiler = labels.get(doc.parentNodeId)?.spoiler
+        if (doc.dateNodeId) doc.dateSpoiler = labels.get(doc.dateNodeId)?.spoiler
+        for (const ancestor of doc.ancestors ?? []) ancestor.spoiler = labels.get(ancestor.id)?.spoiler
+        const { endingMeta: ending } = labels.get(doc.nodeId)!
         if (ending) {
           addField(doc, 'catalog', ending.safeTag)
           addField(doc, 'catalog', endingNote(ending, shield, 'search'))
         }
-        const mask = catalog.masks[doc.nodeId]
-        for (const text of mask?.safeAliases ?? []) (doc.forms ??= []).push({ kind: 'alias', text })
-        if (mask && !allowSpoilers) continue
-        if (lang === 'ja') addReadings(doc, editorial.readings, usedReadings)
-        addLegacyAliases(doc, lang)
+        if (doc.spoiler && !allowSpoilers) continue
         for (const text of [
           ...(editorial.cards.get(doc.nodeId) ?? []),
           ...searchLocales.map((key) => guide.catalogs[key].eventAliases[doc.nodeId]),
         ]) {
-          if (text && text !== doc.text) (doc.forms ??= []).push({ kind: 'alias', text })
+          if (text && text !== doc.text) (doc.aliases ??= []).push(text)
         }
+      }
+      // Number only results that still coincide after the shield hides their distinguishing context.
+      const collisions = groupBy([...docs.values()], (doc) => {
+        const { route, title } = sectionInfo[doc.sectionId]
+        const context = resultContext({ ...doc, routeLabel: route, sectionTitle: title }, ui.ui_spoiler_hidden, true)
+        return JSON.stringify([doc.sectionId, doc.kind, visibleText(doc, true, ui.ui_spoiler_hidden), context])
+      })
+      for (const group of collisions.values()) {
+        if (group.length > 1)
+          group.forEach((doc, i) => {
+            doc.shieldOrdinal = i + 1
+          })
       }
       const aggregates: SearchDoc[] = []
       for (const item of guide.achievements) {
@@ -509,15 +479,15 @@ export function generateSearchIndexes(
         }
         const doc = docs.get(item.kind === 'target' ? item.targetId : item.nodeId)
         check(doc, 'missing achievement destination ' + item.id)
-        for (const text of safeAliases ?? []) (doc.forms ??= []).push({ kind: 'alias', text })
+        for (const text of safeAliases ?? []) (doc.aliases ??= []).push(text)
         if (visible) {
           addField(doc, 'catalog', title, item.id)
           addField(doc, 'catalog', description, item.id)
           const alias = editorial.achievementAliases.get(item.id)
           if (alias) {
-            const forms = (docs.get(alias)!.forms ??= [])
+            const aliases = (docs.get(alias)!.aliases ??= [])
             for (const key of searchLocales) {
-              forms.push({ kind: 'alias', text: guide.catalogs[key].achievements[item.id].title })
+              aliases.push(guide.catalogs[key].achievements[item.id].title)
             }
           }
         }
@@ -527,7 +497,7 @@ export function generateSearchIndexes(
     const { docs, aggregates } = compile(false)
     const safe = compile(true)
     indexes[lang] = {
-      schemaVersion: 4,
+      schemaVersion: 5,
       lang,
       sections: sectionInfo,
       docs,
@@ -536,9 +506,6 @@ export function generateSearchIndexes(
       publicDocs: safe.docs.map((doc, i) => (JSON.stringify(doc) === JSON.stringify(docs[i]) ? i : doc)),
       publicAggregates: safe.aggregates,
     }
-  }
-  for (const term of editorial.readings.keys()) {
-    check(usedReadings.has(term), `reading "${term}" has no Japanese title or choice in data/search-aliases.json`)
   }
   return indexes
 }

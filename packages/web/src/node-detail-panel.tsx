@@ -1,3 +1,4 @@
+import type { NodeIndexEntry } from '@clannad/core/types'
 import type { ActiveSavePoint, SaveReason } from './save-points'
 import { skipExplanation } from './skip-explanation'
 import { Alert } from '@/components/ui/alert'
@@ -14,8 +15,7 @@ import { CardKindPill, EventBadge, RouteEffectBadge, SkipBadge } from './flowcha
 import { ChoiceHint, CommentBody, ConditionRules, OptionEventSection } from './comment-body'
 import { GameMenu } from './game-menu'
 import { nodeFacts } from './presentation'
-import { permitted } from './visibility'
-import { getEndingMeta, maskedBadgeLabel, maskNodeTitle } from './ending-meta'
+import { permitted, visibleText, visibleBadge } from './visibility'
 import { m, type Lang } from './i18n'
 import { jumpTargetTitle } from './manifest'
 import type { GraphNode, Section } from '@clannad/core/types'
@@ -34,7 +34,7 @@ type PanelProps = {
   node: GraphNode
   lang: Lang
   steamMenus?: SteamMenus | null
-  nodeIndex?: ReadonlyMap<string, { sectionId: string; text: string }>
+  nodeIndex?: ReadonlyMap<string, NodeIndexEntry>
   spoilerShield: boolean
   jumpToNode: (section: string, id: string) => void
   navigateNode: (id: string) => void
@@ -46,7 +46,6 @@ const action = 'h-auto justify-start py-2 text-left whitespace-normal text-[var(
 const card = 'grid gap-3 p-3 text-sm leading-relaxed text-[var(--ink-secondary)] [&>*]:my-0'
 
 function NodeDetailHeader({
-  data,
   facts,
   chapterHeading,
   node: n,
@@ -54,9 +53,8 @@ function NodeDetailHeader({
   spoilerShield,
   kind,
 }: Props & { kind: SemanticNodeKind }) {
-  const locale = { locale: lang }
-  const title = maskNodeTitle(n.id, n.text, lang, spoilerShield)
-  const ending = getEndingMeta(n.id, lang)
+  const title = visibleText(n, spoilerShield, m.ui_spoiler_hidden({}, { locale: lang }))
+  const ending = n.endingMeta
   const events = facts.eventMarks
   return (
     <header>
@@ -79,10 +77,7 @@ function NodeDetailHeader({
               key={index}
               lang={lang}
               effect={badge.effect}
-              label={
-                maskedBadgeLabel(badge.key, spoilerShield, m.ui_spoiler_hidden_character({}, locale), data.sectionId) ??
-                badge.label
-              }
+              label={visibleBadge(badge, spoilerShield, m.ui_spoiler_hidden({}, { locale: lang }))}
             />
           ))}
           {events.map((mark) => (
@@ -142,7 +137,7 @@ function NodeDetailShell({ kind, children, ...props }: Props & { kind: SemanticN
       {notes
         .filter((note) => permitted(note.visibility, spoilerShield, 'display'))
         .map((note) => (
-          <Alert key={note.id} variant="info" className="ending-meta-box text-sm">
+          <Alert key={note.id} variant="info" className="ending-note-box text-sm">
             {note.text}
           </Alert>
         ))}
@@ -152,7 +147,11 @@ function NodeDetailShell({ kind, children, ...props }: Props & { kind: SemanticN
           <Separator className="mb-1" />
           {visibleJumps.map(({ kind, target }) => {
             const section = jumpTargetTitle(target.sectionId, lang)
-            const text = maskNodeTitle(target.nodeId, lookup(props, target.nodeId)?.text || '', lang, spoilerShield)
+            const text = visibleText(
+              lookup(props, target.nodeId) ?? { text: '' },
+              spoilerShield,
+              m.ui_spoiler_hidden({}, { locale: lang }),
+            )
             const label = kind === 'retry' && text && text !== section ? text + ' · ' + section : text || section
             return (
               <Button
@@ -177,7 +176,11 @@ function NodeDetailShell({ kind, children, ...props }: Props & { kind: SemanticN
               onClick={() => navigateNode(reduced.parent.nodeId)}
             >
               {m.ui_reduced_return({}, locale)} ·{' '}
-              {maskNodeTitle(reduced.parent.nodeId, lookup(props, reduced.parent.nodeId)!.text, lang, spoilerShield)}
+              {visibleText(
+                lookup(props, reduced.parent.nodeId)!,
+                spoilerShield,
+                m.ui_spoiler_hidden({}, { locale: lang }),
+              )}
             </Button>
           )}
           {parentRetry && (
@@ -216,7 +219,7 @@ function lookup({ nodeIndex, data }: Props, id: string) {
   const indexed = nodeIndex?.get(id)
   if (indexed) return indexed
   const local = data.nodes.find((node) => node.id === id)
-  return local ? { sectionId, text: local.text } : data.externalLabels?.[id]
+  return local ? { sectionId, text: local.text, spoiler: local.spoiler } : data.externalLabels?.[id]
 }
 
 function destination(props: Props, id: string, exit: boolean) {
@@ -228,7 +231,7 @@ function destination(props: Props, id: string, exit: boolean) {
   const locale = { locale: lang }
   const dest = lookup(props, id)
   if (!dest) return m.ui_choice_target({}, locale)
-  const title = maskNodeTitle(id, dest.text, lang, spoilerShield)
+  const title = visibleText(dest, spoilerShield, m.ui_spoiler_hidden({}, { locale: lang }))
   if (exit) return m.ui_continue_to({}, locale) + ' · ' + title
   return dest.sectionId === sectionId
     ? m.ui_choice_target({}, locale)
@@ -236,7 +239,7 @@ function destination(props: Props, id: string, exit: boolean) {
 }
 
 function sourceLink(props: Props, label: string, ref: NodeRef, condition?: GraphNode) {
-  const text = lookup(props, ref.nodeId)?.text || ref.nodeId
+  const text = lookup(props, ref.nodeId) ?? { text: ref.nodeId }
   const { lang, spoilerShield, jumpToNode } = props
   return (
     <Button
@@ -250,8 +253,8 @@ function sourceLink(props: Props, label: string, ref: NodeRef, condition?: Graph
           {label} · {jumpTargetTitle(ref.sectionId, lang)}
         </span>
         <span className="block text-sm font-medium">
-          {condition && maskNodeTitle(condition.id, condition.text, lang, spoilerShield) + ' → '}
-          {maskNodeTitle(ref.nodeId, text, lang, spoilerShield)}
+          {condition && visibleText(condition, spoilerShield, m.ui_spoiler_hidden({}, { locale: lang })) + ' → '}
+          {visibleText(text, spoilerShield, m.ui_spoiler_hidden({}, { locale: lang }))}
         </span>
       </span>
       <ArrowUpRight size={15} className="shrink-0 text-[var(--accent-sky-deep)]" aria-hidden />

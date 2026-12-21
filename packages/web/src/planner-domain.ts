@@ -1,3 +1,4 @@
+import type { NodeIndexEntry } from '@clannad/core/types'
 import { createRecommendations } from './planner-recommendations'
 import {
   achievementKey,
@@ -14,7 +15,7 @@ export {
   orbKeys,
 } from './steam-achievements'
 import { activeSavePoints } from './save-points'
-import { maskedBadgeLabel, maskNodeTitle } from './ending-meta'
+import { visibleText, visibleBadge } from './visibility'
 import { m, routeLabel, type Lang } from './i18n'
 import { createPathPlanner, type Plan, type RunHistory } from '@clannad/core/path-planner'
 import type { PersistentGate, PlannerData, PlannerTarget } from '@clannad/core/planner-types'
@@ -186,19 +187,22 @@ export function routeNotes(plan: Plan) {
 
 export function savePointsForGuide(
   progress: ReadonlySet<string>,
-  index: ReadonlyMap<string, { text: string }>,
+  index: ReadonlyMap<string, NodeIndexEntry>,
   lang: Lang,
   shield: boolean,
   context?: { plan?: Plan; full: boolean } | { school?: RunHistory['school'] },
 ) {
   const targets = new Map(plannerTargets.map((target) => [target.id, target]))
   const locale = { locale: lang }
+  const hidden = m.ui_spoiler_hidden({}, locale)
   function title(id: string, route?: string) {
-    const label = route
-      ? (maskedBadgeLabel(route, shield, m.ui_spoiler_hidden_character({}, locale), pathPlanner.sectionOf(id)) ??
-        routeLabel(lang, route))
-      : index.get(id)!.text
-    return maskNodeTitle(id, label, lang, shield)
+    const entry = index.get(id)!
+    if (!route || (shield && entry.spoiler)) return visibleText(entry, shield, hidden)
+    return visibleBadge(
+      { label: routeLabel(lang, route), spoiler: entry.spoilerBadges?.includes(route) },
+      shield,
+      hidden,
+    )
   }
   function requirementLabel(gate: PersistentGate) {
     if (gate.kind === 'clear') {

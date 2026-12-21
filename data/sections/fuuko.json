@@ -235,7 +235,11 @@
           "line": 1396
         }
       ],
-      "endingKind": "bad"
+      "endingKind": "bad",
+      "endingMeta": {
+        "safeTagId": "node.fuuko_0140.safeTag",
+        "guideNoteId": "node.fuuko_0140.guideNote"
+      }
     },
     {
       "id": "fuuko_0150",
@@ -3858,7 +3862,11 @@
           }
         }
       ],
-      "endingKind": "true"
+      "endingKind": "true",
+      "endingMeta": {
+        "safeTagId": "node.fuuko_1700.safeTag",
+        "spoilerNoteId": "node.fuuko_1700.spoilerNote"
+      }
     },
     {
       "id": "fuuko_1710",
@@ -4806,7 +4814,11 @@
           "line": 261
         }
       ],
-      "endingKind": "bad"
+      "endingKind": "bad",
+      "endingMeta": {
+        "safeTagId": "node.fuuko_1850.safeTag",
+        "guideNoteId": "node.fuuko_1850.guideNote"
+      }
     },
     {
       "id": "fuuko_1860",
@@ -4837,7 +4849,11 @@
           ]
         }
       ],
-      "endingKind": "good"
+      "endingKind": "good",
+      "endingMeta": {
+        "safeTagId": "node.fuuko_1860.safeTag",
+        "spoilerNoteId": "node.fuuko_1860.spoilerNote"
+      }
     },
     {
       "id": "fuuko_1870",
@@ -4868,7 +4884,11 @@
           ]
         }
       ],
-      "endingKind": "good"
+      "endingKind": "good",
+      "endingMeta": {
+        "safeTagId": "node.fuuko_1870.safeTag",
+        "spoilerNoteId": "node.fuuko_1870.spoilerNote"
+      }
     }
   ],
   "edges": [

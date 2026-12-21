@@ -1,3 +1,4 @@
+import type { NodeIndexEntry } from '@clannad/core/types'
 import { mkdirSync, readFileSync, readdirSync, realpathSync, unlinkSync, watch, writeFileSync } from 'node:fs'
 import { once } from 'node:events'
 import { Worker, parentPort } from 'node:worker_threads'
@@ -59,7 +60,7 @@ export function generateGuide(guide = loadGuide(), directory = output, compile =
     emit('node-index-' + lang, index)
     emit('guide-search-' + lang, search[lang])
     for (const [sectionId, section] of sections) {
-      const externalLabels: Record<string, { sectionId: string; text: string }> = {}
+      const externalLabels: Record<string, NodeIndexEntry> = {}
       const refs = new Set<string>()
       const choiceIds: string[] = []
       for (const { id, choiceRef, conditionRef, conditionFormula, jumps, comment } of section.nodes) {

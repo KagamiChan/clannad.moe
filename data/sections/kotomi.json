@@ -1936,7 +1936,11 @@
           "line": 62
         }
       ],
-      "endingKind": "bad"
+      "endingKind": "bad",
+      "endingMeta": {
+        "safeTagId": "node.kotomi_0890.safeTag",
+        "guideNoteId": "node.kotomi_0890.guideNote"
+      }
     },
     {
       "id": "kotomi_0900",
@@ -1955,7 +1959,11 @@
           "line": 176
         }
       ],
-      "endingKind": "bad"
+      "endingKind": "bad",
+      "endingMeta": {
+        "safeTagId": "node.kotomi_0900.safeTag",
+        "guideNoteId": "node.kotomi_0900.guideNote"
+      }
     },
     {
       "id": "kotomi_0910",
@@ -1974,7 +1982,11 @@
           "line": 711
         }
       ],
-      "endingKind": "bad"
+      "endingKind": "bad",
+      "endingMeta": {
+        "safeTagId": "node.kotomi_0910.safeTag",
+        "guideNoteId": "node.kotomi_0910.guideNote"
+      }
     },
     {
       "id": "kotomi_0920",
@@ -1993,7 +2005,11 @@
           "line": 836
         }
       ],
-      "endingKind": "bad"
+      "endingKind": "bad",
+      "endingMeta": {
+        "safeTagId": "node.kotomi_0920.safeTag",
+        "guideNoteId": "node.kotomi_0920.guideNote"
+      }
     },
     {
       "id": "kotomi_0930",
@@ -2012,7 +2028,11 @@
           "line": 268
         }
       ],
-      "endingKind": "bad"
+      "endingKind": "bad",
+      "endingMeta": {
+        "safeTagId": "node.kotomi_0930.safeTag",
+        "guideNoteId": "node.kotomi_0930.guideNote"
+      }
     },
     {
       "id": "kotomi_0940",
@@ -2031,7 +2051,11 @@
           "line": 899
         }
       ],
-      "endingKind": "bad"
+      "endingKind": "bad",
+      "endingMeta": {
+        "safeTagId": "node.kotomi_0940.safeTag",
+        "guideNoteId": "node.kotomi_0940.guideNote"
+      }
     },
     {
       "id": "kotomi_0950",
@@ -2050,7 +2074,11 @@
           "line": 377
         }
       ],
-      "endingKind": "good"
+      "endingKind": "good",
+      "endingMeta": {
+        "safeTagId": "node.kotomi_0950.safeTag",
+        "guideNoteId": "node.kotomi_0950.guideNote"
+      }
     }
   ],
   "edges": [
