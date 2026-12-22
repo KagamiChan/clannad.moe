@@ -145,5 +145,62 @@ where
     let b ← evaluate s r
     return ⟨combine t s a.val b.val, by simp only [eval, a.property, b.property]⟩
 
+abbrev Cert (P : Store → Prop) := { f : Formula // ∀ s, eval s f = true → P s }
+
+structure Memo (Key : Type) [BEq Key] [Hashable Key] (P : Key → Store → Prop) where
+  formulas : Cache := {}
+  states : Std.DHashMap Key (fun q => Cert (P q)) := {}
+
+def liftF {Key : Type} [BEq Key] [Hashable Key] {P : Key → Store → Prop}
+    (action : StateM Cache α) : StateM (Memo Key P) α :=
+  fun m => let (a, c) := action m.formulas; (a, {m with formulas := c})
+
+def reject {P : Store → Prop} : Cert P :=
+  ⟨.lit false, by simp [eval]⟩
+
+def memoSolve {Key : Type} [BEq Key] [LawfulBEq Key] [Hashable Key]
+    {P : Key → Store → Prop}
+    (step : (∀ q, StateM (Memo Key P) (Cert (P q))) → ∀ q, StateM (Memo Key P) (Cert (P q)))
+    (fuel : Nat) (q : Key) : StateM (Memo Key P) (Cert (P q)) := do
+  match fuel with
+  | 0 => return reject
+  | n + 1 =>
+    if let some r := (← get).states.get? q then return r
+    let r ← step (memoSolve step n) q
+    modify fun m => {m with states := m.states.insert q r}
+    return r
+
+theorem eval_congr {x y : Store} (e : ∀ r, x.read r = y.read r) (f : Formula) :
+    f.eval x = f.eval y := by
+  have ev : ∀ t : Expr, t.eval x = t.eval y := by
+    intro t; induction t <;> simp [Expr.eval, e, *]
+  induction f with
+  | lit => rfl
+  | fork _ test l r ih il =>
+    cases test <;> simp [eval, combine, ih, il, ev]
+
+private def projectExpr (keep : Slot → Bool) : Expr → Expr
+  | .lit n => .lit n
+  | .read r => if keep r then .read r else .lit 0
+  | .bin op l r => .bin op (projectExpr keep l) (projectExpr keep r)
+
+def project (keep : Slot → Bool) : Formula → Formula
+  | .lit b => .lit b
+  | .fork d t l r => .fork d (t.map (projectExpr keep)) (project keep l) (project keep r)
+
+theorem project_eval (keep : Slot → Bool) (s t : Store)
+    (agree : ∀ r, t.read r = if keep r then s.read r else 0) (f : Formula) :
+    (project keep f).eval s = f.eval t := by
+  have ev : ∀ e : Expr, (projectExpr keep e).eval s = e.eval t := by
+    intro e
+    induction e with
+    | lit => rfl
+    | read r => cases h : keep r <;> simp [projectExpr, h, Expr.eval, agree]
+    | bin op a b ia ib => simp [projectExpr, Expr.eval, ia, ib]
+  induction f with
+  | lit => rfl
+  | fork _ test l r ih il =>
+    cases test <;> simp [project, eval, combine, ih, il, ev]
+
 end Formula
 end Steam.Reduction
