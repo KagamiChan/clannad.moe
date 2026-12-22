@@ -83,6 +83,8 @@ static bool placeholder(const char *rel,char *output) {
         strcpy(output,":silent.nwa");
     else if (!strcasecmp(rel,"mov/op00.wmv"))
         strcpy(output,":op00.wmv");
+    else if (!strcasecmp(rel,"mov/szzc.omv"))
+        strcpy(output,":szzc.omv");
     else return false;
     return true;
 }

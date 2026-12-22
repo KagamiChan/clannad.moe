@@ -45,7 +45,7 @@ Use the same build and campaign commands as for the full installation.
 When all six media directories (`g00/`, `gan/`, `bgm/`, `koe/`, `mov/`, `wav/`)
 are absent, the native runner creates temporary images, animation data and
 silent audio outside the game directory. It preserves title button hit boxes
-and the opening movie timeline. Snapshots can be resumed in a fresh process
+and the opening and ending movie timelines. Snapshots can be resumed in a fresh process
 with the same installation mode. The runner removes temporary media on exit.
 
 ```sh
@@ -79,6 +79,8 @@ python -B tools/siglus/probe.py "$game" --reference --guide tomoyo_0950 --until 
 
 The refusal campaign keeps the April 20 refusal in School Life and replays
 Nagisa's route with the invitation accepted to unlock the remaining Light Orb.
+The replay ends with `+dialog-left` to confirm replacing the saved School Life
+choices. An unexpected confirmation still stops the guide.
 
 Use `--flow` (optionally with `--json`) for a concise walkthrough audit stream
 (scene names, live prompts, menus, picks, progression variable changes, and

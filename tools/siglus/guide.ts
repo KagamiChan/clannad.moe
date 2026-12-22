@@ -73,6 +73,8 @@ function actions(course: string, until?: string) {
   const current: Record<string, string> = {}
   const choices: string[] = []
   const waypoints = course.split('+')
+  // A replay can ask whether to replace the stored School Life choices.
+  const confirmation = waypoints.at(-1) === 'dialog-left' ? waypoints.pop() : undefined
   const targets = waypoints.filter((id) => !model.get(id)?.pick || data.targets.some((t) => t.id === id))
   if (!targets.length || targets.at(-1) !== waypoints.at(-1)) throw new Error('Missing goal in ' + course)
   let stopped = false
@@ -151,11 +153,13 @@ function actions(course: string, until?: string) {
   if (until && !stopped) throw new Error(`Stop target ${until} is not a planned menu on ${course}`)
   if (!after) school = current
   if (!until && !choices.length) throw new Error('No player actions for ' + course)
-  return choices.map((choice) => ({
+  const inputs = choices.map((choice) => ({
     choice,
     labels: zh.labels(choice),
     ...(lang === 'zh' ? {} : { displayLabels: display.labels(choice) }),
   }))
+  if (confirmation && !stopped) inputs.push({ choice: confirmation, labels: [confirmation] })
+  return inputs
 }
 
 if (args[0] === '--targets') {
