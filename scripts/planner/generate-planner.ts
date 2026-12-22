@@ -574,8 +574,19 @@ function deriveSavePoints(graph: PlannerGraph) {
   }
   const savePoints = [...points.values()]
   const sets = historySets(graph)
+  const analyses = new Map<string, ReturnType<typeof sets.analyze>>()
   for (const point of savePoints) {
     if (point.section === 'after-story') continue
+    const entries: {
+      arm: SavePoint['arms'][number]
+      id: string
+      path: SavePath
+      prefix: string[]
+      candidates: string[]
+      checked: Set<string>
+      analysis: ReturnType<typeof sets.analyze>
+    }[] = []
+    const menuKeys = new Set<string>()
     for (const arm of point.arms)
       for (const [id, path] of Object.entries(arm.paths)) {
         const { progress, plan } = runs.get(id)!
@@ -589,64 +600,83 @@ function deriveSavePoints(graph: PlannerGraph) {
         for (const route of graph.targets.find((t) => t.id === id)?.routes ?? []) {
           for (const gate of route) if (gate.kind === 'history') checked.add(gate.key)
         }
-        const { success, possible, witness } = sets.analyze(point.menu, arm.choice, id, progress)
-        const { picked, invert, and } = sets
-        // A choice common to every successful run matters only if some run
-        // can reach this very menu without it. Keep implied answers
-        // for the selected walkthrough’s earlier-choice check.
-        const missing = (c: string) => invert(picked(c))
+        const analysis = sets.analyze(point.menu, arm.choice, id, progress)
+        analyses.set(point.menu + '\0' + arm.choice + '\0' + id, analysis)
+        // Any choice absent from a reverse-order winning witness is already
+        // proven optional for this target, shrinking the projected key set.
+        const rev = new Set(analysis.witness(analysis.success, true).map((visit) => visit.choice))
+        const candidates = prefix.filter((c) => rev.has(nodes.get(c)!.pick![1]))
+        sets.collectKeys(analysis.success, menuKeys)
+        sets.collectKeys(analysis.visible, menuKeys)
+        for (const c of candidates) menuKeys.add(nodes.get(c)!.pick![0])
         for (const c of prefix) {
-          if (possible(and(success, missing(c)))) continue
-          if (possible(missing(c))) path.prior.push(c)
-          else path.implied.push(c)
-        }
-        if (point.section.startsWith('public/'))
-          path.outcome = path.prior.filter((c) => checked.has(nodes.get(c)!.pick![0]))
-        const clause = (choices: string[]) => choices.map(picked).reduce(and, 1)
-        const required = clause(path.prior)
-        const failure = and(required, invert(success))
-        if (!possible(failure)) continue
-        // Cover the remaining successful histories one witness at a time.
-        // A conjunction is safe only when no failing prefix satisfies it.
-        let remaining = success
-        let run = prefix
-        while (run.length) {
-          let example = run.filter((c) => !path.prior.includes(c) && !path.implied.includes(c))
-          const priority = (c: string) => {
-            const key = nodes.get(c)!.pick![0]
-            if (checked.has(key)) return 2
-            return sets.depends(success, key) || nodes.get(c)!.edges.some((e) => sets.depends(success, e.to)) ? 1 : 0
+          const key = nodes.get(c)!.pick![0]
+          if (checked.has(key) || nodes.get(c)!.edges.some((e) => sets.depends(analysis.success, e.to))) {
+            menuKeys.add(key)
           }
-          const direct = example.filter(priority)
-          if (!possible(and(failure, clause(direct)))) example = direct
-          else if (possible(and(failure, clause(example))))
-            throw Error('Insufficient prefix for ' + id + ' at ' + point.menu)
-          // Drop unrelated blocks first, preserving direct guard inputs over
-          // incidental choices that happen to imply the same history.
-          function minimize(block: string[]) {
-            const trial = example.filter((x) => !block.includes(x))
-            if (!possible(and(failure, clause(trial)))) example = trial
-            else if (block.length > 1) {
-              const mid = block.length >> 1
-              minimize(block.slice(0, mid))
-              minimize(block.slice(mid))
-            }
-          }
-          minimize([...example].sort((a, b) => priority(a) - priority(b)))
-          path.alternatives.push(example)
-          remaining = and(remaining, invert(clause(example)))
-          run = witness(remaining).map((visit) => visit.choice)
         }
-        if (path.alternatives.every((group) => group.length === 1)) path.alternatives.sort()
-        if (
-          point.section.startsWith('public/') &&
-          path.alternatives.every((group) =>
-            group.every((c) => checked.has(nodes.get(c)!.pick![0]) || sets.depends(success, nodes.get(c)!.pick![0])),
-          )
-        ) {
-          path.outcome.push(...path.alternatives.flat())
-        }
+        entries.push({ arm, id, path, prefix, candidates, checked, analysis })
       }
+    sets.project(point.menu, menuKeys)
+    for (const { id, path, prefix, candidates, checked, analysis } of entries) {
+      const { success, possible, witness } = analysis
+      const { picked, invert, and } = sets
+      // A choice common to every successful run matters only if some run
+      // can reach this very menu without it. Keep implied answers
+      // for the selected walkthrough’s earlier-choice check.
+      const missing = (c: string) => invert(picked(c))
+      for (const c of candidates) {
+        if (possible(and(success, missing(c)))) continue
+        if (possible(missing(c))) path.prior.push(c)
+        else path.implied.push(c)
+      }
+      if (point.section.startsWith('public/'))
+        path.outcome = path.prior.filter((c) => checked.has(nodes.get(c)!.pick![0]))
+      const clause = (choices: string[]) => choices.map(picked).reduce(and, 1)
+      const required = clause(path.prior)
+      const failure = and(required, invert(success))
+      if (!possible(failure)) continue
+      // Cover the remaining successful histories one witness at a time.
+      // A conjunction is safe only when no failing prefix satisfies it.
+      let remaining = success
+      let run = prefix
+      while (run.length) {
+        let example = run.filter((c) => !path.prior.includes(c) && !path.implied.includes(c))
+        const priority = (c: string) => {
+          const key = nodes.get(c)!.pick![0]
+          if (checked.has(key)) return 2
+          return sets.depends(success, key) || nodes.get(c)!.edges.some((e) => sets.depends(success, e.to)) ? 1 : 0
+        }
+        const direct = example.filter(priority)
+        if (!possible(and(failure, clause(direct)))) example = direct
+        else if (possible(and(failure, clause(example))))
+          throw Error('Insufficient prefix for ' + id + ' at ' + point.menu)
+        // Drop unrelated blocks first, preserving direct guard inputs over
+        // incidental choices that happen to imply the same history.
+        function minimize(block: string[]) {
+          const trial = example.filter((x) => !block.includes(x))
+          if (!possible(and(failure, clause(trial)))) example = trial
+          else if (block.length > 1) {
+            const mid = block.length >> 1
+            minimize(block.slice(0, mid))
+            minimize(block.slice(mid))
+          }
+        }
+        minimize([...example].sort((a, b) => priority(a) - priority(b)))
+        path.alternatives.push(example)
+        remaining = and(remaining, invert(clause(example)))
+        run = witness(remaining).map((visit) => visit.choice)
+      }
+      if (path.alternatives.every((group) => group.length === 1)) path.alternatives.sort()
+      if (
+        point.section.startsWith('public/') &&
+        path.alternatives.every((group) =>
+          group.every((c) => checked.has(nodes.get(c)!.pick![0]) || sets.depends(success, nodes.get(c)!.pick![0])),
+        )
+      ) {
+        path.outcome.push(...path.alternatives.flat())
+      }
+    }
   }
   // A minimal winning condition at the save can omit the choices that
   // expose its own inputs. Close each displayed example over one real run.
@@ -656,7 +686,8 @@ function deriveSavePoints(graph: PlannerGraph) {
       for (const [id, path] of Object.entries(arm.paths)) {
         if (!path.prior.length && !path.alternatives.length) continue
         const { progress } = runs.get(id)!
-        const { witness } = sets.analyze(point.menu, arm.choice, id, progress)
+        const { witness } =
+          analyses.get(point.menu + '\0' + arm.choice + '\0' + id) ?? sets.analyze(point.menu, arm.choice, id, progress)
         const canonical = (group: string[]) => [...group].sort().join(',')
         const groups = [...path.alternatives].sort(
           (a, b) => a.length - b.length || canonical(a).localeCompare(canonical(b)),
@@ -740,7 +771,7 @@ export function verifyForks(
   sets = historySets(graph),
   runs?: ReadonlyMap<string, { plan: { path: string[] } }>,
 ) {
-  const { analyze, reachable, and, invert } = sets
+  const { analyze, and, invert, collectKeys, project } = sets
   const forks: NonNullable<PlannerGraph['forks']> = {}
   const nodes = new Map(graph.nodes.map((node) => [node.id, node]))
   for (const { menu, arms, scope: kind } of points) {
@@ -748,14 +779,23 @@ export function verifyForks(
     const later = new Set(nodes.get(menu)!.edges.map((e) => e.to))
     for (const id of later) for (const edge of nodes.get(id)!.edges) later.add(edge.to)
     if (later.has(menu)) continue
-    const results = new Map<number, boolean>()
-    function possible(set: number) {
-      if (!results.has(set)) results.set(set, reachable(menu, set))
-      return results.get(set)!
-    }
     const candidates = arms.flatMap(({ choice, targets }) =>
       targets.map((target) => ({ choice, target, ...analyze(menu, choice, target, []) })),
     )
+    const forkKeys = new Set<string>()
+    for (const c of candidates) {
+      collectKeys(c.success, forkKeys)
+      collectKeys(c.visible, forkKeys)
+    }
+    for (const arm of arms)
+      for (const path of Object.values(arm.paths))
+        for (const id of [...path.prior, ...path.alternatives.flat()]) forkKeys.add(nodes.get(id)!.pick![0])
+    const projected = project(menu, forkKeys)
+    const results = new Map<number, boolean>()
+    function possible(set: number) {
+      if (!results.has(set)) results.set(set, projected.reachable(set))
+      return results.get(set)!
+    }
     for (const a of candidates) {
       const approved: ForkAlternative[] = []
       const goals = (forks[a.choice] ??= {})
@@ -800,10 +840,186 @@ export function verifyForks(
 // keeps independent menus from multiplying the number of runs.
 export function historySets(graph: PlannerGraph) {
   const planner = createPathPlanner(graph)
-  const { table, domains, keys, branch, nodes, equals, invert, before, contains, matches, guards, backward, and, or } =
-    historyDiagram(graph)
+  const {
+    table,
+    domains,
+    keys,
+    branch,
+    nodes,
+    equals,
+    invert,
+    before,
+    contains,
+    matches,
+    guards,
+    backward,
+    and,
+    or,
+    collectKeys,
+    supportedBy,
+    project: projectRaw,
+    restrictShadow,
+    quantifyShadow,
+    stats,
+  } = historyDiagram(graph)
   const picked = (id: string) => equals(...nodes.get(id)!.pick!)
   const reach = new Map<string, number>()
+  const analyzedWins = new Map<string, Map<string, number>>()
+  const analyzedTargets = new Map<string, { visible: number; success: number }>()
+  type Projection = {
+    keys: ReadonlySet<string>
+    failed(): boolean
+    reachable(condition: number): boolean
+    possible(condition: number, progress: string[], school?: Record<string, Value>): boolean
+    reachableSet(): number | undefined
+  }
+  const projections = new Map<string, Projection[]>()
+  let schoolEndReachable: boolean | undefined
+  let schoolTransferKeyList: string[] | undefined
+  function getSchoolTransferKeys(): string[] {
+    if (schoolTransferKeyList) return schoolTransferKeyList
+    if (graph.transfers?.keys.length) return (schoolTransferKeyList = [...graph.transfers.keys])
+    const found = new Set<string>()
+    function collect(g: Gate) {
+      if (g.kind === 'history' && g.school) found.add(g.key)
+    }
+    for (const node of graph.nodes) {
+      node.gates?.forEach(collect)
+      for (const edge of node.edges) edge.gates?.forEach(collect)
+    }
+    for (const target of graph.targets) target.routes?.flat().forEach(collect)
+    return (schoolTransferKeyList = [...found])
+  }
+
+  function project(
+    end: string,
+    queryKeys: Iterable<string>,
+    limits?: { maxKeys?: number; maxNodes?: number },
+  ): Projection {
+    const keySet = new Set<string>()
+    for (const key of queryKeys) {
+      if (!key.startsWith('@') && domains.has(key)) keySet.add(key)
+    }
+    const existingList = projections.get(end)
+    if (!limits && existingList) {
+      const covering = existingList.find((p) => !p.failed() && [...keySet].every((k) => p.keys.has(k)))
+      if (covering) return covering
+      // If a smaller or equal projection on this same end already exceeded the
+      // guardrail, avoid retrying a doomed projection on the same node.
+      const doomed = existingList.find((p) => p.failed() && p.keys.size <= keySet.size)
+      if (doomed) return doomed
+    }
+
+    const after = planner.sectionOf(end) === 'after-story'
+    const root = after ? graph.roots.after : graph.roots.school
+    let computed = false
+    let raw: number | undefined
+    let computedReachable = false
+    let cachedReachable: number | undefined
+    const restrictedCache = new Map<string, number>()
+
+    function ensureRaw(): number | undefined {
+      if (!computed) {
+        computed = true
+        raw = projectRaw(end, keySet, root, limits)
+      }
+      return raw
+    }
+
+    function reachableSet(): number | undefined {
+      if (computedReachable) return cachedReachable
+      computedReachable = true
+      const base = ensureRaw()
+      if (base === undefined) return undefined
+      if (base === 0) return (cachedReachable = 0)
+      if (!after) {
+        cachedReachable = quantifyShadow(
+          base,
+          (key) => (nodes.has(key) && planner.sectionOf(key) !== 'after-story' ? 'null' : 'any'),
+          true,
+        )
+        return cachedReachable
+      }
+      // Persistent state can change between runs. Retain school history and @-keys.
+      const transferred = quantifyShadow(
+        base,
+        (key) => (nodes.has(key) ? (planner.sectionOf(key) === 'after-story' ? 'null' : 'keep') : 'any'),
+        false,
+      )
+      if (transferred === 0) return (cachedReachable = 0)
+      const schoolKeys = new Set<string>()
+      collectKeys(transferred, schoolKeys, (key) => !key.startsWith('@'))
+      const schoolEnd = graph.clears[graph.schoolClear]
+      if (!schoolKeys.size) {
+        if (schoolEndReachable === undefined) schoolEndReachable = reachable(schoolEnd, 1)
+        cachedReachable = schoolEndReachable ? quantifyShadow(transferred, () => 'any', true) : 0
+        return cachedReachable
+      }
+      // Project schoolEnd once onto all school-transfer keys when covered, or
+      // onto just `schoolKeys` if an extra key (e.g. an observed bypass) appears.
+      const transferKeyList = getSchoolTransferKeys()
+      const coveredByTransfers = [...schoolKeys].every((k) => transferKeyList.includes(k))
+      const targetSchoolKeys = coveredByTransfers ? transferKeyList : schoolKeys
+      const schoolLimits = limits ?? { maxKeys: Math.max(32, [...targetSchoolKeys].length), maxNodes: 100_000 }
+      let schoolProj = projections
+        .get(schoolEnd)
+        ?.find((p) => !p.failed() && [...schoolKeys].every((k) => p.keys.has(k)))
+      if (!schoolProj) {
+        schoolProj = project(schoolEnd, targetSchoolKeys, schoolLimits)
+        if (!limits) {
+          const list = projections.get(schoolEnd) ?? []
+          list.push(schoolProj)
+          projections.set(schoolEnd, list)
+        }
+      }
+      const schoolValid = schoolProj.reachableSet()
+      if (schoolValid === undefined) return undefined
+      cachedReachable = quantifyShadow(and(transferred, schoolValid), () => 'any', true)
+      return cachedReachable
+    }
+
+    function fallbackPossible(condition: number, progress: string[], school: Record<string, Value>) {
+      const key = end + ':' + condition
+      if (!reach.has(key)) reach.set(key, backward(end, condition, undefined, true).get(root) ?? 0)
+      return matches(reach.get(key)!, progress, school)
+    }
+
+    const projection: Projection = {
+      keys: keySet,
+      failed: () => computed && raw === undefined,
+      reachableSet,
+      reachable(condition: number) {
+        if (condition === 0) return false
+        if (!supportedBy(condition, keySet)) return reachable(end, condition)
+        const set = reachableSet()
+        if (set === undefined) return reachable(end, condition)
+        return and(set, condition) !== 0
+      },
+      possible(condition: number, progress: string[], school: Record<string, Value> = {}) {
+        if (condition === 0) return false
+        if (!supportedBy(condition, keySet)) return fallbackPossible(condition, progress, school)
+        const base = ensureRaw()
+        if (base === undefined) return fallbackPossible(condition, progress, school)
+        if (base === 0) return false
+        const cacheKey = Object.keys(school).length ? JSON.stringify([progress, school]) : progress.join('\0')
+        let restricted = restrictedCache.get(cacheKey)
+        if (restricted === undefined) {
+          restricted = restrictShadow(base, (key) =>
+            key === 'orbs' ? String(countOrbs(progress)) : progress.includes(key) ? 'yes' : (school[key] ?? null),
+          )
+          restrictedCache.set(cacheKey, restricted)
+        }
+        return and(restricted, condition) !== 0
+      },
+    }
+    if (!limits) {
+      const list = existingList ?? []
+      list.push(projection)
+      projections.set(end, list)
+    }
+    return projection
+  }
+
   function analyze(
     menu: string,
     choice: string,
@@ -812,21 +1028,45 @@ export function historySets(graph: PlannerGraph) {
     school: Record<string, Value> = {},
   ) {
     const root = planner.sectionOf(menu) === 'after-story' ? graph.roots.after : graph.roots.school
-    const routes = graph.targets.find((t) => t.id === target)!.routes
-    const wins = backward(target, routes?.map(guards).reduce(or, 0) ?? 1, menu, true)
-    const visible = nodes
-      .get(menu)!
-      .edges.filter((e) => e.to === choice && !e.unresolved)
-      .map((e) => guards(e.gates))
-      .reduce(or, 0)
-    const success = and(wins.get(choice) ?? 0, visible)
+    const targetKey = menu + '\0' + choice + '\0' + target
+    let cached = analyzedTargets.get(targetKey)
+    if (!cached) {
+      const winsKey = menu + '\0' + target
+      let wins = analyzedWins.get(winsKey)
+      if (!wins) {
+        const routes = graph.targets.find((t) => t.id === target)!.routes
+        wins = backward(target, routes?.map(guards).reduce(or, 0) ?? 1, menu, true)
+        analyzedWins.set(winsKey, wins)
+      }
+      const visible = nodes
+        .get(menu)!
+        .edges.filter((e) => e.to === choice && !e.unresolved)
+        .map((e) => guards(e.gates))
+        .reduce(or, 0)
+      const success = and(wins.get(choice) ?? 0, visible)
+      cached = { visible, success }
+      analyzedTargets.set(targetKey, cached)
+    }
+    const { visible, success } = cached
     function possible(condition: number) {
+      if (condition === 0) return false
+      const list = projections.get(menu)
+      if (list) {
+        for (const proj of list) {
+          if (!proj.failed() && supportedBy(condition, proj.keys)) return proj.possible(condition, progress, school)
+        }
+      }
       const key = menu + ':' + condition
       if (!reach.has(key)) reach.set(key, backward(menu, condition, undefined, true).get(root) ?? 0)
       return matches(reach.get(key)!, progress, school)
     }
+    let lastWitnessCondition: number | undefined
+    let lastWitnessPrefix: Map<string, number> | undefined
     function witness(condition: number, reverse = false) {
-      const prefix = backward(menu, condition, undefined, true)
+      const prefix =
+        lastWitnessCondition === condition && lastWitnessPrefix
+          ? lastWitnessPrefix
+          : (lastWitnessPrefix = backward(menu, (lastWitnessCondition = condition), undefined, true))
       if (!matches(prefix.get(root) ?? 0, progress, school)) return []
       const events = new Set(progress)
       const clears = Object.keys(graph.clears).reduce(
@@ -978,5 +1218,9 @@ export function historySets(graph: PlannerGraph) {
     matches,
     guards,
     depends,
+    collectKeys,
+    supportedBy,
+    project,
+    stats,
   }
 }
