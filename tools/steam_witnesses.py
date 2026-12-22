@@ -70,7 +70,7 @@ def run_tests():
     tools_dir = str(Path(__file__).resolve().parent)
     loader = unittest.TestLoader()
     suite = unittest.TestSuite()
-    for pattern in ("test_steam*.py", "test_pak_search.py", "test_air_graph.py"):
+    for pattern in ("test_steam*.py", "test_pak_search.py", "test_air_graph.py", "test_kanon_graph.py"):
         suite.addTests(loader.discover(tools_dir, pattern=pattern))
     result = unittest.TextTestRunner(stream=sys.stderr, verbosity=1).run(suite)
     if not result.wasSuccessful():
