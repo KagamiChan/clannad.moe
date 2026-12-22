@@ -439,8 +439,8 @@ test('mid-game resume keeps join caches bounded, canonicalizes join keys, and re
       'const workspace = new Map<string, ReturnType<typeof prepare>>(); let maxCaches = 0',
     ],
     [
-      'const result = search(target, progress, history, replay, { workspace, feasibilityOnly })',
-      'const result = search(target, progress, history, replay, { workspace, feasibilityOnly }); for (const a of workspace.values()) maxCaches = Math.max(maxCaches, a.caches.size)',
+      'const result = search(target, progress, history, replay, { workspace, feasibilityOnly, historyOnly })',
+      'const result = search(target, progress, history, replay, { workspace, feasibilityOnly, historyOnly }); for (const a of workspace.values()) maxCaches = Math.max(maxCaches, a.caches.size)',
     ],
     ['if (!changed) return result', 'if (!changed) return { ...result, maxCaches } as Plan'],
   )

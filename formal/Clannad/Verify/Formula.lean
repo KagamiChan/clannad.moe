@@ -45,7 +45,7 @@ def checkFormulaWitness (p : Program) (c : Catalog) (n : Guide.Node) (expected :
       (formulaGuards c n expected).any (fun g => g.matches s .advance m) &&
       (formulaHistory p c f cert.names cert.history).any fun events => evalFormula events f == expected
 
-private theorem anySome {o : Option α} {q : α → Bool} :
+private theorem anySome {α : Type} {o : Option α} {q : α → Bool} :
     o.any q = true ↔ ∃ x, o = some x ∧ q x = true := by
   cases o <;> simp
 

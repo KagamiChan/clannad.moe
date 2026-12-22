@@ -6,7 +6,7 @@ def relevant (r : Slot) := r.bank == .f && [305,306,307,314,320,321,512,513].con
 
 def signature (s : Store) : Store := s.filter (relevant ·.1)
 
-theorem read_sig {r : Slot} (keep : relevant r = true) :
+theorem read_sig {r : Slot} {s : Store} (keep : relevant r = true) :
     (signature s).read r = s.read r := by
   simp only [Store.read, signature, Store.lookupFilter s relevant r, keep, if_true]
 
@@ -38,7 +38,7 @@ theorem eval_eq_on_reads {e : Expr} {allow : Slot → Bool} {s t : Store}
 
 def known : Expr → Bool := readsOnly relevant
 
-theorem known_eval {e : Expr} (h : known e = true) : e.eval (signature r) = e.eval r :=
+theorem known_eval {e : Expr} {r : Store} (h : known e = true) : e.eval (signature r) = e.eval r :=
   eval_eq_on_reads (allow := relevant) (s := signature r) (t := r)
     (fun _ keep => read_sig keep) h
 
@@ -50,7 +50,8 @@ def keep (marked : Nat → Bool) (pos : Cursor) (stack : Control) :=
 
 def frames (marked : Nat → Bool) (stack : List Cursor) := stack.filter (marked ·.scene)
 
-theorem frames_cons : frames marked (c::cs) = keep marked c (frames marked cs) := by
+theorem frames_cons {marked : Nat → Bool} {c : Cursor} {cs : List Cursor} :
+    frames marked (c::cs) = keep marked c (frames marked cs) := by
   simp [frames, keep, List.filter_cons]
 
 /-- Overapproximate one real instruction. A transfer into an entirely unobserved
@@ -78,6 +79,7 @@ def successors (marked : Nat → Bool) (c : Cursor) (stk : Control) (sig : Store
   | _ => advance
 
 theorem successors_sound {marked : Nat → Bool} {p : Program} {s t : State}
+    {c : Cursor} {op : Op} {a : Action} {d : Cursor} {out : List AbstractState}
     (realStep : execute p s c op a = some t) (active : t.cursor = some d)
     (computed : successors marked c (frames marked s.stack) (signature s.regs) op = some out) :
     (keep marked d (frames marked t.stack),signature t.regs) ∈ out := by

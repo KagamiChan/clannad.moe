@@ -211,19 +211,35 @@ const targetKeys = new Map(
   ),
 )
 
+type MessageEntry = string | ReadonlyArray<{ match?: Record<string, string> }>
+
+function formatCountMessage(entry: MessageEntry | undefined, count: number): string {
+  const template =
+    typeof entry === 'string'
+      ? entry
+      : (entry?.find((variant) => variant.match)?.match?.[count === 1 ? 'countPlural=one' : 'countPlural=other'] ??
+        entry?.find((variant) => variant.match)?.match?.['countPlural=other'] ??
+        '')
+  return template.replace('{count}', String(count))
+}
+
 function cardContent(
   section: Section,
-  values: Record<string, string>,
+  values: Record<string, MessageEntry>,
   hints: boolean,
 ): (node: GraphNode) => CardContent {
   const attribution = buildOptionAttribution(section, manifest.assets?.eventMarks ?? [])
-  const targetTitle = (id: string) => values[targetKeys.get(id)!] ?? id
+  const text = (key: string): string | undefined => {
+    const value = values[key]
+    return typeof value === 'string' ? value : undefined
+  }
+  const targetTitle = (id: string) => text(targetKeys.get(id)!) ?? id
   return (node) =>
     cardSlots(section, node, attribution, {
       save: hints && saveMenus.has(node.id),
-      ui: (key) => values[key],
-      event: (mark) => values['event.' + mark + '.label'] ?? mark,
-      count: (count) => values.ui_event_count.replace('{count}', String(count)),
+      ui: (key) => text(key) ?? '',
+      event: (mark) => text('event.' + mark + '.label') ?? mark,
+      count: (count) => formatCountMessage(values.ui_event_count, count),
       sectionTitle: targetTitle,
     })
 }
@@ -237,7 +253,7 @@ for (const lang of LANGS) {
   const core = chunkValues(lang, 'core')
   const index = buildNodeIndex(lang)
   const context = { choices, core, nodeIndex: new Map(Object.entries(index)), routeText: routeTextResolver(core) }
-  const messages = readJson<Record<string, string>>(
+  const messages = readJson<Record<string, MessageEntry>>(
     'packages/web/messages/' + (lang === 'zh' ? 'zh-CN' : lang) + '.json',
   )
   for (const sectionId of ids) {

@@ -401,16 +401,41 @@ test('released indexes rank route spellings and the Master achievement in every 
       ['AFTERSTORY', 'after-story'],
       ['Fūko', 'fuuko'],
       ['Ryo', 'fujibayashi'],
+      ['Yohei', 'sunohara'],
+      ['じゅうげきせん', 'gunfight'],
     ]) {
       assert.equal(find(query)[0]?.sectionId, section, lang + ': ' + query)
     }
-    assert.equal(find('Master')[0]?.nodeId, 'fuuko_0850')
+    for (const query of ['Master', '大师', 'マスター']) {
+      assert.equal(find(query)[0]?.nodeId, 'fuuko_0850', lang + ': ' + query)
+    }
     const orb = find({ zh: '光玉', ja: '光の玉', en: 'light orb' }[lang])
     assert.ok(orb.slice(0, 60).some((hit) => hit.nodeId === 'after_story_1812'))
     assert.ok(find('光玉').some((hit) => hit.nodeId === 'after_story_1812'))
     assert.ok(find(lang === 'en' ? 'Ushio' : '汐').some((hit) => hit.nodeId === 'after_story_0800'))
     assert.ok(find('AFTERSTORY').some((hit) => hit.parent))
     assert.ok(find('4/20').some((hit) => hit.date))
+  }
+})
+
+test('glossary alternate spellings resolve to their target routes in released search indexes', () => {
+  // Alternate spellings listed in docs/glossary.md (arc aliases on line 19 and character spellings on line 80).
+  const glossaryAliases = [
+    ['After Story', 'after-story'],
+    ['后日谈', 'after-story'],
+    ['後日談', 'after-story'],
+    ['アフターストーリー', 'after-story'],
+    ['Kyo', 'fujibayashi'],
+    ['Fuuko', 'fuuko'],
+    ['Yukimura', 'nagisa'],
+  ] as const
+  for (const lang of searchLocales) {
+    const find = createSearcher(JSON.parse(serializeSearchIndex(searchIndexes[lang])) as SearchIndex)
+    for (const [query, section] of glossaryAliases) {
+      const top = find(query)[0]
+      assert.equal(top?.kind, 'route', `${lang}: ${query} should rank a route result first`)
+      assert.equal(top?.sectionId, section, `${lang}: ${query} should resolve to ${section}`)
+    }
   }
 })
 
