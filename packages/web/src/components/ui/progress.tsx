@@ -4,7 +4,7 @@ import { cn } from '@/lib/utils'
 
 const tones = {
   sky: 'bg-[var(--accent-sky)]',
-  gold: 'bg-[var(--accent-gold)]',
+  gold: 'bg-[var(--progress-gold)]',
   leaf: 'bg-[var(--accent-leaf)]',
 }
 
