@@ -1,4 +1,5 @@
 import { BLOCKED_CONTENT_SIGNAL, isBlockedAgent, prefersMarkdown } from './agent-http.ts'
+import { timelineFilters } from './content/timeline-filters.ts'
 import { withSecurityHeaders } from './security-headers.ts'
 import { getDefaultCache, type SocialCardCacheStore } from './social-card-cache.ts'
 
@@ -18,6 +19,7 @@ export interface WorkerHandlerOptions {
 }
 
 const LOCALIZED_GUIDE_PATH_RE = /^\/[^/]+\/guide\//
+const LOCALIZED_TIMELINE_PATH_RE = /^\/[^/]+\/timeline\/?$/
 const SOCIAL_CARD_PATH_RE = /^\/[^/]+\/og\//
 const UNCACHEABLE_DIRECTIVE_RE = /(?:^|,)\s*(?:private|no-store)\b/i
 
@@ -75,6 +77,10 @@ export function buildWorkerCacheKey(request: Request, buildVersion: string): Req
   if (LOCALIZED_GUIDE_PATH_RE.test(url.pathname) && !url.pathname.endsWith('/intro')) {
     const node = url.searchParams.get('node')
     if (node) cacheUrl.searchParams.set('node', node)
+  } else if (LOCALIZED_TIMELINE_PATH_RE.test(url.pathname)) {
+    const category = url.searchParams.get('category')
+    const validCategory = timelineFilters.find((key) => key !== 'all' && key === category)
+    if (validCategory) cacheUrl.searchParams.set('category', validCategory)
   }
 
   return new Request(cacheUrl.toString(), { method: 'GET' })

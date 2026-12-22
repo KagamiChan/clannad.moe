@@ -235,6 +235,48 @@ test('guide node query uses a distinct cache key while arbitrary marketing param
   assert.equal(seenUrls.length, 2)
 })
 
+test('timeline category query uses distinct cache keys for valid filters while unknown, all, and marketing params coalesce', async () => {
+  const { cache } = makeFakeCache()
+  const { ctx, flush } = makeContext()
+  const seenUrls: string[] = []
+
+  const handler = createWorkerHandler({
+    fetchAsset: notFoundAsset,
+    getCache: () => cache,
+    buildVersion: 'build-sha-1',
+    async fetchStart(request) {
+      seenUrls.push(request.url)
+      const category = new URL(request.url).searchParams.get('category') ?? 'all'
+      return new Response('category=' + category, {
+        headers: { 'Content-Type': 'text/html; charset=utf-8' },
+      })
+    },
+  })
+
+  const base = await handler(new Request('https://clannad.moe/en/timeline'), ctx)
+  await flush()
+  const unknown = await handler(new Request('https://clannad.moe/en/timeline?category=unknown'), ctx)
+  const explicitAll = await handler(new Request('https://clannad.moe/en/timeline?category=all'), ctx)
+  const withUtm = await handler(new Request('https://clannad.moe/en/timeline?utm_source=twitter'), ctx)
+  const games = await handler(new Request('https://clannad.moe/en/timeline?category=games'), ctx)
+  await flush()
+  const gamesWithUtm = await handler(
+    new Request('https://clannad.moe/en/timeline?category=games&utm_medium=social'),
+    ctx,
+  )
+  const anime = await handler(new Request('https://clannad.moe/en/timeline?category=anime'), ctx)
+  await flush()
+
+  assert.equal(await base.text(), 'category=all')
+  assert.equal(await unknown.text(), 'category=all')
+  assert.equal(await explicitAll.text(), 'category=all')
+  assert.equal(await withUtm.text(), 'category=all')
+  assert.equal(await games.text(), 'category=games')
+  assert.equal(await gamesWithUtm.text(), 'category=games')
+  assert.equal(await anime.text(), 'category=anime')
+  assert.equal(seenUrls.length, 3)
+})
+
 test('new __BUILD_SHA__ rotates cache keys automatically without manual purge', async () => {
   const { cache } = makeFakeCache()
   const { ctx, flush } = makeContext()
