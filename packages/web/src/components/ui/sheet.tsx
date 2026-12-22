@@ -1,6 +1,7 @@
+import * as Dialog from '@radix-ui/react-dialog'
 import * as React from 'react'
 import { ChevronLeft, ChevronRight, LocateFixed, X } from 'lucide-react'
-import { cn } from '@/lib/utils'
+import { cn, isImeKey } from '@/lib/utils'
 import { Button } from './button'
 
 export interface SideSheetProps extends React.HTMLAttributes<HTMLDivElement> {
@@ -21,7 +22,7 @@ export interface SideSheetProps extends React.HTMLAttributes<HTMLDivElement> {
 }
 
 /**
- * SSR-friendly non-modal side sheet docked to the right edge so readers can
+ * SSR-friendly non-modal side sheet overlaid at the right edge so readers can
  * inspect node details or progress while still panning and clicking the chart.
  */
 export function SideSheet({
@@ -40,6 +41,28 @@ export function SideSheet({
 }: SideSheetProps) {
   const sheet = React.useRef<HTMLDivElement>(null)
   React.useImperativeHandle(ref, () => sheet.current!, [])
+  React.useEffect(() => {
+    // Run before Radix's document capture listener without canceling the native Escape action.
+    function guardNativeEscape(event: KeyboardEvent) {
+      if (event.key !== 'Escape') return
+      if (isImeKey(event)) {
+        event.stopPropagation()
+        return
+      }
+      const { target } = event
+      if (!(target instanceof HTMLSelectElement && CSS.supports('selector(:open)') && target.matches(':open'))) return
+      event.stopPropagation()
+      // Chromium can deliver Escape to the page without dismissing the native popup.
+      requestAnimationFrame(() => {
+        if (document.activeElement === target && target.matches(':open')) {
+          target.blur()
+          target.focus({ preventScroll: true })
+        }
+      })
+    }
+    window.addEventListener('keydown', guardNativeEscape, { capture: true })
+    return () => window.removeEventListener('keydown', guardNativeEscape, { capture: true })
+  }, [])
   React.useLayoutEffect(() => {
     const opener = document.activeElement
     const element = sheet.current!
@@ -55,35 +78,46 @@ export function SideSheet({
     }
   }, [fallbackFocus])
   return (
-    <div
-      ref={sheet}
-      tabIndex={-1}
-      role="dialog"
-      aria-modal="false"
-      aria-label={label}
-      className={cn(
-        'drawer motion-sheet row-start-3 col-start-[-2] z-(--z-sheet) flex min-h-0 flex-col border-l border-[var(--border-soft)] bg-white/98 leading-[1.65] shadow-[-10px_0_32px_rgba(27,43,58,0.09)] backdrop-blur-md guide-desktop:w-[min(372px,34vw)] guide-mobile:fixed guide-mobile:inset-x-0 guide-mobile:bottom-0 guide-mobile:max-h-[58dvh] guide-mobile:w-full guide-mobile:rounded-t-2xl guide-mobile:border-t guide-mobile:border-l-0 guide-mobile:border-t-[var(--border-strong)] guide-mobile:shadow-[0_-10px_30px_rgba(27,43,58,0.14)]',
-        className,
-      )}
-      {...props}
-    >
-      <div className="hidden justify-center pt-2 pb-0.5 guide-mobile:flex" aria-hidden="true">
-        <span className="h-1 w-10 rounded-full bg-[#c5d3e0]" />
-      </div>
-      <SheetHeader
-        locateAction={locateAction}
-        historyNav={historyNav}
-        label={label}
-        closeLabel={closeLabel}
-        onClose={onClose}
-      />
-      <div
-        ref={bodyRef}
-        className={cn('min-h-0 flex-1 overflow-auto overscroll-contain px-5 pb-8 guide-mobile:px-3', !flush && 'pt-3')}
+    <Dialog.Root open modal={false}>
+      <Dialog.Content
+        ref={sheet}
+        aria-modal="false"
+        aria-describedby={undefined}
+        onInteractOutside={(event) => event.preventDefault()}
+        onPointerDownOutside={(event) => event.preventDefault()}
+        onOpenAutoFocus={(event) => event.preventDefault()}
+        onCloseAutoFocus={(event) => event.preventDefault()}
+        onEscapeKeyDown={(event) => {
+          event.preventDefault()
+          onClose()
+        }}
+        className={cn(
+          'drawer motion-sheet guide-desktop:absolute guide-desktop:inset-y-0 guide-desktop:right-0 guide-desktop:row-start-3 guide-desktop:row-end-4 z-(--z-sheet) flex min-h-0 flex-col border-l border-[var(--border-soft)] bg-white/98 leading-[1.65] shadow-[-10px_0_32px_rgba(27,43,58,0.09)] backdrop-blur-md guide-desktop:w-[var(--sheet-width)] guide-mobile:fixed guide-mobile:inset-x-0 guide-mobile:bottom-0 guide-mobile:max-h-[58dvh] guide-mobile:w-full guide-mobile:rounded-t-2xl guide-mobile:border-t guide-mobile:border-l-0 guide-mobile:border-t-[var(--border-strong)] guide-mobile:shadow-[0_-10px_30px_rgba(27,43,58,0.14)]',
+          className,
+        )}
+        {...props}
       >
-        {children}
-      </div>
-    </div>
+        <div className="hidden justify-center pt-2 pb-0.5 guide-mobile:flex" aria-hidden="true">
+          <span className="h-1 w-10 rounded-full bg-[#c5d3e0]" />
+        </div>
+        <SheetHeader
+          locateAction={locateAction}
+          historyNav={historyNav}
+          label={label}
+          closeLabel={closeLabel}
+          onClose={onClose}
+        />
+        <div
+          ref={bodyRef}
+          className={cn(
+            'min-h-0 flex-1 overflow-auto overscroll-contain px-5 pb-8 guide-mobile:px-3',
+            !flush && 'pt-3',
+          )}
+        >
+          {children}
+        </div>
+      </Dialog.Content>
+    </Dialog.Root>
   )
 }
 
@@ -92,7 +126,7 @@ function SheetHeader({ historyNav, locateAction, label, closeLabel, onClose }: S
     'shrink-0 h-7 w-7 rounded-lg bg-white/95 p-0 text-muted-foreground shadow-xs hover:text-foreground guide-mobile:h-9 guide-mobile:w-9'
   return (
     <div className="flex shrink-0 items-center justify-between gap-2 border-b border-border bg-white px-4 py-2">
-      <h2 className="mr-auto text-base font-semibold text-[var(--accent-sky-deep)]">{label}</h2>
+      <Dialog.Title className="mr-auto text-base font-semibold text-[var(--accent-sky-deep)]">{label}</Dialog.Title>
       {historyNav && (
         <div
           role="group"

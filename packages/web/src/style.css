@@ -11,6 +11,7 @@
 :root {
   --z-header: 4;
   --z-sheet: 10;
+  --sheet-width: min(372px, 34vw);
   --motion-ease: cubic-bezier(0.22, 1, 0.36, 1);
 }
 
@@ -594,6 +595,10 @@
   color: var(--ink-secondary);
 }
 .app .viewport { overflow-anchor: none; }
+@media (width > 760px) {
+  .app .chapter { justify-content: flex-start; }
+  .app:has(.drawer) .minimap { right: calc(var(--sheet-width) + 1rem); }
+}
 .app .tools { min-width: 0; max-width: 100%; }
 @container (max-width: 900px) {
   .app .tools { gap: 4px; }
@@ -632,10 +637,10 @@
   .app .chapter { flex-wrap: wrap; padding: 6px 12px; gap: 6px; }
 }
 @media (max-width: 760px) {
-  .app:has(.drawer) .zoom,
+  .app:has(.drawer) .zoom { visibility: hidden; }
   .app:has(.mobile-companion-bar) .planner-target-pill { display: none; }
   .app .viewport { --sheet-space: 29dvh; }
-  .app:has(.mobile-companion-bar) .zoom { bottom: 52px; }
+  .app:has(.mobile-companion-bar) .zoom { margin-bottom: 52px; }
   .app:has(.mobile-companion-bar) .minimap { bottom: 100px; }
   .app .chapter-title { display: flex; flex-direction: column; gap: 1px; }
   .app .chapter-title h1 { font-size: 1.04rem; }

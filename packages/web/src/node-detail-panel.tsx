@@ -52,6 +52,7 @@ function NodeDetailHeader({ facts, chapterHeading, node: n, lang, kind }: Props 
       <div className="flex flex-wrap items-center gap-2">
         <CardKindPill
           positiveEnding={!!n.endingKind && n.endingKind !== 'bad'}
+          returnsToMenu={facts.returns.length > 0}
           semanticKind={kind}
           kind={visualKind({ semanticKind: kind }, n)}
           lang={lang}
@@ -411,17 +412,22 @@ function ChoiceOptionDetail({ parent: selection, ...props }: Props & { parent: G
       <Card data-detail-card className={card}>
         {sourceLink(props, m.ui_detail_menu({}, locale), { sectionId, nodeId: selection.id })}
         {props.facts.parentMenus.map((menu) => (
-          <ol key={menu.scriptMenuId} className="grid gap-1">
-            {menu.choices.map((choice) => (
-              <li
-                key={choice.index}
-                aria-current={choice.nodeId === n.id || undefined}
-                className="rounded-md px-2 py-1 aria-current:bg-[var(--accent-sky-soft)] aria-current:font-semibold"
-              >
-                {choice.index + 1}. {choice.text}
-              </li>
-            ))}
-          </ol>
+          <div key={menu.scriptMenuId}>
+            {props.facts.parentMenus.length > 1 && menu.variantNote && (
+              <h4 className="menu-alternative mb-1 font-semibold">{menu.variantNote}</h4>
+            )}
+            <ol className="grid gap-1">
+              {menu.choices.map((choice) => (
+                <li
+                  key={choice.index}
+                  aria-current={choice.nodeId === n.id || undefined}
+                  className="rounded-md px-2 py-1 aria-current:bg-[var(--accent-sky-soft)] aria-current:font-semibold"
+                >
+                  {choice.index + 1}. {choice.text}
+                </li>
+              ))}
+            </ol>
+          </div>
         ))}
       </Card>
       {borrowed && <NoteSection {...borrowed} parent lang={lang} />}

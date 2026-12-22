@@ -176,8 +176,10 @@ function releaseCameraGutters(element: HTMLElement) {
   if (!content.style.padding) return
   const x = parseFloat(content.style.paddingLeft)
   const y = parseFloat(content.style.paddingTop)
-  const right = element.scrollWidth - element.clientWidth - element.scrollLeft
-  if (element.scrollLeft >= x && right >= x && element.scrollTop >= y) setCameraGutters(element, 0, 0)
+  // The overlay spacer already spans the full scroll range without Locate padding.
+  const width = content.nextElementSibling?.clientWidth ?? content.clientWidth - 2 * x
+  const left = element.scrollLeft - x
+  if (left >= 0 && left + element.clientWidth <= width && element.scrollTop >= y) setCameraGutters(element, 0, 0)
 }
 
 export function Chart({
@@ -186,7 +188,7 @@ export function Chart({
   focus,
   focusSeq = 0,
   locateSeq = 0,
-  bottomSheet,
+  sheet,
   mode = 'jump',
   zoom,
   onZoomChange,
@@ -204,7 +206,7 @@ export function Chart({
   focus: string
   focusSeq?: number
   locateSeq?: number
-  bottomSheet?: HTMLElement | null
+  sheet?: HTMLElement | null
   mode?: 'jump' | 'select'
   zoom: number
   onZoomChange: (next: number) => void
@@ -220,15 +222,19 @@ export function Chart({
   const keyboardHintId = useId()
   const [fitMode, setFitMode] = useState<'full' | 'width'>('full')
   const [fitZoom, setFitZoom] = useState<number | null>(null)
-  const docked = useMediaQuery('(min-width: 761px)')
+  const desktopSheet = useMediaQuery('(min-width: 761px)')
   const [autoFit, setAutoFit] = useState(!focus)
-  useLayoutEffect(() => setFitZoom(null), [data.sectionId])
+  const [overlaySpaceHeld, setOverlaySpaceHeld] = useState(false)
   useLayoutEffect(() => {
-    if (focus && !docked) {
+    setFitZoom(null)
+    setOverlaySpaceHeld(false)
+  }, [data.sectionId])
+  useLayoutEffect(() => {
+    if (focus && !desktopSheet) {
       setAutoFit(false)
       setFitZoom(null)
     }
-  }, [focus, focusSeq, docked])
+  }, [focus, focusSeq, desktopSheet])
 
   const [hovered, setHovered] = useState('')
   const [view, setView] = useState({ x: 0, y: 0, width: 0, height: 0 })
@@ -330,21 +336,9 @@ export function Chart({
   useLayoutEffect(() => {
     if (focus) setActiveNodeId(focus)
   }, [focus, focusSeq])
-  // A docked drawer narrows the scrollport and can force a selected
-  // card into view. Undo that pan when the original width returns.
-  const beforeSelection = useRef<Pt | null>(null)
-  useLayoutEffect(() => {
-    beforeSelection.current = null
-  }, [data])
-  function selectCard(node: GraphNode) {
-    const el = pane.current
-    if (el && !focus && docked) beforeSelection.current = { x: el.scrollLeft, y: el.scrollTop }
-    onSelect(node)
-  }
   const mounted = useRef(false)
   const zoomAnchor = useRef<Pt | null>(null)
   const cancelFocus = () => {
-    beforeSelection.current = null
     if (pendingFocus.current?.smooth) {
       const el = pane.current
       el?.scrollTo({ top: el.scrollTop, left: el.scrollLeft, behavior: 'instant' })
@@ -354,24 +348,15 @@ export function Chart({
 
   // History state can change before the closing drawer releases its node.
   // Read the mode and breakpoint with each focus request, without treating it as another jump.
-  const focusContext = useEffectEvent(() => ({ mode, docked }))
+  const focusContext = useEffectEvent(() => ({ mode, desktopSheet }))
 
-  // A closing sheet restores focus before the chart reflows to its new width.
   useLayoutEffect(() => {
-    const { mode, docked } = focusContext()
+    const { mode, desktopSheet } = focusContext()
     const locate = locateSeq !== lastLocate.current
     lastLocate.current = locateSeq
     const initial = !mounted.current
     mounted.current = true
-    if (!focus && docked && beforeSelection.current) {
-      const { x, y } = beforeSelection.current
-      beforeSelection.current = null
-      pendingFocus.current = null
-      pane.current?.scrollTo({ left: x, top: y, behavior: 'instant' })
-      return
-    }
-    if (focus && (mode !== 'select' || locate)) beforeSelection.current = null
-    const restored = docked
+    const restored = desktopSheet
       ? undefined
       : pane.current?.querySelector<HTMLElement>('[data-node]:focus-within')?.dataset.node
     const id = focus || (initial ? firstNode : restored)
@@ -389,12 +374,18 @@ export function Chart({
       : null
   }, [focus, focusSeq, locateSeq, lang, firstNode])
 
+  const visibleWidth = useCallback(
+    (element: HTMLElement) =>
+      desktopSheet && sheet ? Math.max(0, element.clientWidth - sheet.offsetWidth) : element.clientWidth,
+    [sheet, desktopSheet],
+  )
+
   const visibleHeight = useCallback(
     (element: HTMLElement) => {
-      if (!bottomSheet) return element.clientHeight
-      return Math.max(0, window.innerHeight - bottomSheet.offsetHeight - element.getBoundingClientRect().top)
+      if (desktopSheet || !sheet) return element.clientHeight
+      return Math.max(0, window.innerHeight - sheet.offsetHeight - element.getBoundingClientRect().top)
     },
-    [bottomSheet],
+    [sheet, desktopSheet],
   )
 
   function anchorZoom(next: number) {
@@ -403,7 +394,7 @@ export function Chart({
     cancelFocus()
     const origin = canvasOrigin(el)
     zoomAnchor.current = {
-      x: (el.scrollLeft + el.clientWidth / 2 - origin.x) / effectiveZoom,
+      x: (el.scrollLeft + visibleWidth(el) / 2 - origin.x) / effectiveZoom,
       y: (el.scrollTop + visibleHeight(el) / 2 - origin.y) / effectiveZoom,
     }
   }
@@ -422,19 +413,23 @@ export function Chart({
       const request = pendingFocus.current
       const node = request && layout.nodes[request.id]
       const anchor = zoomAnchor.current
-      if (!request?.locate) setCameraGutters(el, 0, 0)
       if (!anchor && !node) return
-      const width = el.clientWidth
+      // Pointer selection leaves the canvas fixed. Locate and navigation
+      // center within the uncovered part of the chart.
+      if (request?.select && desktopSheet) return
+      if (!request?.locate) setCameraGutters(el, 0, 0)
+      const width = visibleWidth(el)
       const height = visibleHeight(el)
       if (!width || !height) return
       const opening = !focus && mobile && autoFit && !anchor && zoom === 1 ? layout.opening : undefined
       const x = opening ? opening.x : anchor ? anchor.x : node!.x + node!.width / 2
       const y = anchor ? anchor.y : node!.y + node!.height / 2
       if (request?.locate) {
+        const overlay = el.clientWidth - width
         const edge = Math.min(x, layout.width - x) * effectiveZoom
         setCameraGutters(
           el,
-          Math.max(0, width / 2 - edge - CANVAS_LEFT),
+          Math.max(0, width / 2 + overlay - edge - CANVAS_LEFT),
           Math.max(0, height / 2 - y * effectiveZoom - CANVAS_TOP),
         )
       }
@@ -467,7 +462,7 @@ export function Chart({
     const frame = requestAnimationFrame(center)
     const observer = new ResizeObserver(center)
     observer.observe(el)
-    if (bottomSheet) observer.observe(bottomSheet)
+    if (sheet) observer.observe(sheet)
     return () => {
       cancelAnimationFrame(frame)
       observer.disconnect()
@@ -480,8 +475,10 @@ export function Chart({
     focusSeq,
     locateSeq,
     lang,
-    bottomSheet,
+    sheet,
     visibleHeight,
+    visibleWidth,
+    desktopSheet,
     wide,
     mobile,
     autoFit,
@@ -494,16 +491,16 @@ export function Chart({
     if (!element || !layout) return
     const update = () => {
       if (!pendingFocus.current && !drag.current) releaseCameraGutters(element)
-      // Compact layouts have no sidebar. A docked sheet takes a column
-      // and can wrap the chapter header, so size the grid independently
-      // of both changes, including when loading a deep link.
-      const tablet = docked && !wide
-      setPaneWidth(tablet ? document.documentElement.clientWidth : element.clientWidth)
-      setPaneHeight(tablet ? document.documentElement.clientHeight : element.clientHeight)
+      // Keep the spacer through the close render, even if Escape precedes the next scroll frame.
+      // The content width includes any Locate gutters still needed by the camera.
+      const naturalRight = Math.max(0, element.firstElementChild!.clientWidth - element.clientWidth)
+      setOverlaySpaceHeld(desktopSheet && (!!sheet || element.scrollLeft > naturalRight + 0.5))
+      setPaneWidth(element.clientWidth)
+      setPaneHeight(element.clientHeight)
       const origin = canvasOrigin(element)
       const left = (element.scrollLeft - origin.x) / effectiveZoom
       const top = (element.scrollTop - origin.y) / effectiveZoom
-      const width = element.clientWidth / effectiveZoom
+      const width = visibleWidth(element) / effectiveZoom
       const height = visibleHeight(element) / effectiveZoom
       setFitMode((element.clientHeight - 48) / layout.height >= 0.45 ? 'full' : 'width')
       const x0 = Math.max(0, left)
@@ -527,13 +524,13 @@ export function Chart({
     element.addEventListener('scroll', onScroll, { passive: true })
     const observer = new ResizeObserver(onScroll)
     observer.observe(element)
-    if (bottomSheet) observer.observe(bottomSheet)
+    if (sheet) observer.observe(sheet)
     return () => {
       cancelAnimationFrame(frame)
       element.removeEventListener('scroll', onScroll)
       observer.disconnect()
     }
-  }, [layout, effectiveZoom, embedded, focus, bottomSheet, visibleHeight, docked, wide])
+  }, [layout, effectiveZoom, embedded, focus, sheet, desktopSheet, visibleHeight, visibleWidth])
 
   function fitChart() {
     const element = pane.current
@@ -542,6 +539,7 @@ export function Chart({
     const heightFit = Math.min((element.clientHeight - 48) / layout.height, 1)
     const next = fitMode === 'full' ? Math.min(widthFit, heightFit) : Math.max(widthFit, 0.35)
     anchorZoom(next)
+    if (!sheet) setOverlaySpaceHeld(false)
     setFitZoom(next)
   }
 
@@ -551,19 +549,20 @@ export function Chart({
     cancelFocus()
     const origin = canvasOrigin(element)
     element.scrollTo({
-      left: graphX * effectiveZoom + origin.x - element.clientWidth / 2,
+      left: graphX * effectiveZoom + origin.x - visibleWidth(element) / 2,
       top: graphY * effectiveZoom + origin.y - visibleHeight(element) / 2,
       behavior,
     })
   }
 
   if (!layout) return <p role="alert">{m.ui_load_failed({}, { locale: lang })}</p>
+  const canvasWidth = layout.width * effectiveZoom + 2 * CANVAS_LEFT
   return (
     <div
       className={
         embedded
           ? 'chart-shell motion-content relative w-full'
-          : 'chart-shell motion-content relative flex min-h-0 flex-1 flex-col guide-compact:pb-16'
+          : 'chart-shell motion-content relative flex min-h-0 flex-1 flex-col'
       }
       data-engine="custom"
     >
@@ -577,7 +576,7 @@ export function Chart({
         className={
           embedded
             ? 'viewport chart-canvas-bg w-full overflow-x-auto'
-            : 'viewport chart-canvas-bg size-full select-none cursor-grab overflow-auto overscroll-contain active:cursor-grabbing'
+            : 'viewport chart-canvas-bg min-h-0 flex-1 select-none cursor-grab overflow-auto overscroll-contain active:cursor-grabbing'
         }
         ref={pane}
         role="region"
@@ -585,8 +584,7 @@ export function Chart({
         aria-describedby={keyboardHintId}
         tabIndex={embedded ? undefined : 0}
         onFocus={(event) => {
-          // The sheet also returns focus here during close, before scroll restoration.
-          if (!beforeSelection.current) cancelFocus()
+          cancelFocus()
           const id = event.target.closest<HTMLElement>('[data-node]')?.dataset.node
           if (id) setActiveNodeId(id)
         }}
@@ -621,7 +619,7 @@ export function Chart({
           if (zoomRect && zoomRect.height > 0) height = Math.min(height, zoomRect.top - bounds.top)
           const rect = button.getBoundingClientRect()
           viewport.scrollBy({
-            left: rect.left + rect.width / 2 - bounds.left - viewport.clientWidth / 2,
+            left: rect.left + rect.width / 2 - bounds.left - visibleWidth(viewport) / 2,
             top: rect.top + rect.height / 2 - bounds.top - height / 2,
             behavior: 'instant',
           })
@@ -654,7 +652,7 @@ export function Chart({
         <div
           style={{
             boxSizing: 'content-box',
-            width: layout.width * effectiveZoom + 56,
+            width: canvasWidth,
             marginInline: 'auto',
             overflow: 'clip',
             height: embedded
@@ -678,7 +676,7 @@ export function Chart({
               const primary = () => {
                 const jump = node.jumps?.find((link) => link.kind !== 'retry')
                 if (jump && isDateExit && node.jumps.length === 1) onJump(jump.target)
-                else selectCard(node)
+                else onSelect(node)
               }
               const isDateExit = node.kind === 'date' && node.dateRole === 'exit'
               const isVisited = visited.includes(node.id)
@@ -707,7 +705,7 @@ export function Chart({
                   }
                   onPrimary={primary}
                   onJump={onJump}
-                  onComment={() => selectCard(node)}
+                  onComment={() => onSelect(node)}
                   onMouseEnter={() => setHovered(node.id)}
                   onMouseLeave={() => setHovered((cur) => (cur === node.id ? '' : cur))}
                   style={{
@@ -727,6 +725,13 @@ export function Chart({
             })}
           </div>
         </div>
+        {/* Give the rightmost column room to scroll past the overlay without moving the centered canvas. */}
+        {!embedded && desktopSheet && (sheet || overlaySpaceHeld) && (
+          <div
+            aria-hidden
+            style={{ width: `calc(max(100%, ${canvasWidth}px) + var(--sheet-width))`, height: 1, marginTop: -1 }}
+          />
+        )}
       </div>
       {!embedded && (
         <>

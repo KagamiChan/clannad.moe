@@ -13,11 +13,12 @@ async function assertCentered(page: Page, id: string, horizontal = false) {
       bounds.bottom,
       innerWidth <= 760 ? document.querySelector('.drawer')!.getBoundingClientRect().top : innerHeight,
     )
+    const right = innerWidth > 760 ? document.querySelector('.drawer')!.getBoundingClientRect().left : bounds.right
     const x = card.left + card.width / 2
     const y = card.top + card.height / 2
     return (
       Math.abs(y - (bounds.top + bottom) / 2) < 3 &&
-      (!horizontal || Math.abs(x - (bounds.left + bounds.right) / 2) < 2) &&
+      (!horizontal || Math.abs(x - (bounds.left + right) / 2) < 2) &&
       x > bounds.left &&
       x < bounds.right &&
       document.elementFromPoint(x, y)?.closest('.node.focused')
@@ -364,6 +365,41 @@ test('vertical arrows never fall back to a sideways step', async ({ page, guide 
   }
 })
 
+test('the desktop drawer leaves chart cards stationary at 960px', async ({ page, guide }) => {
+  await page.setViewportSize({ width: 960, height: 768 })
+  await guide.gotoChapter('en', 'public/apr-14')
+  await page.evaluate(() => document.fonts.ready)
+  const card = guide.chartCard('apr14_0020')
+  const before = await card.boundingBox()
+  await guide.openNode('apr14_0020')
+  expect(await card.boundingBox()).toEqual(before)
+  await page.keyboard.press('Escape')
+  await expect(guide.drawer).not.toBeAttached()
+  expect(await card.boundingBox()).toEqual(before)
+})
+
+test('minimap and zoom keep the chart center in the uncovered desktop area', async ({ page, guide }) => {
+  await guide.gotoChapter('en', 'nagisa', 'nagisa_0690')
+  await expect(guide.drawer).toBeFocused()
+  await page.locator('.minimap').click()
+  const centerError = () =>
+    page.evaluate(() => {
+      const chart = document.querySelector('.canvas')!.getBoundingClientRect()
+      const left = document.querySelector('.viewport')!.getBoundingClientRect().left
+      const right = document.querySelector('.drawer')!.getBoundingClientRect().left
+      return Math.abs(chart.left + chart.width / 2 - (left + right) / 2)
+    })
+  await expect.poll(centerError).toBeLessThan(1)
+  for (const [name, scale] of [
+    ['Zoom in', '125%'],
+    ['Zoom out', '100%'],
+  ]) {
+    await page.getByRole('button', { name, exact: true }).click()
+    await expect(page.locator('.zoom-reset')).toHaveText(scale)
+    await expect.poll(centerError).toBeLessThan(1)
+  }
+})
+
 test('desktop selection and Escape preserve chart coordinates', async ({ page, guide }) => {
   await guide.gotoChapter('zh', 'nagisa')
   const targets = ['nagisa_0390', 'nagisa_0690', 'nagisa_0800']
@@ -572,9 +608,10 @@ test.describe(() => {
     await page.setViewportSize({ width: 960, height: 768 })
     await companion.trigger.press('Enter')
     await expect(page.locator('.drawer:focus-within .companion-panel')).toBeVisible()
+    await expect(page.locator('.app')).toHaveAttribute('data-sidebar-collapsed', 'false')
     await page.locator('.sidebar-collapse-btn').click()
-    await expect(page.locator('.app[data-sidebar-collapsed=false]')).toBeVisible()
-    await expect(guide.drawer).toHaveCount(0)
+    await expect(page.locator('.app')).toHaveAttribute('data-sidebar-collapsed', 'true')
+    await expect(companion.panel).toBeVisible()
     await guide.openChapterReading()
     await page.locator('.return-public-link').click()
     await expect(page.locator('.chapter-reading:not([open])')).toBeVisible()
@@ -648,7 +685,7 @@ test('deep links center cards at saved zoom across locales and drawer widths', a
           const book = document.querySelector('.book')!.getBoundingClientRect()
           return (
             getComputedStyle(el).position !== 'fixed' &&
-            sheet.left === book.right &&
+            sheet.right === book.right &&
             sheet.top === book.top &&
             sheet.bottom === book.bottom
           )
@@ -858,18 +895,20 @@ for (const [section, opener, neighbor] of [
     await guide.gotoChapter('en', section)
     await page.evaluate(() => document.fonts.ready)
     const card = guide.chartCard(neighbor).locator('.node-main')
-    const center = () =>
-      card.evaluate((button) => {
-        const rect = button.getBoundingClientRect()
-        return { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 }
-      })
-    const before = await center()
+    const before = (await card.boundingBox())!
+    const x = before.x + 12
+    const y = before.y + before.height / 2
+    await page.mouse.move(x, y)
     await guide.openNode(opener)
+    await expect(guide.drawer).toBeFocused()
+    await page.mouse.move(x, y)
+    const open = await card.boundingBox()
+    expect(open).toEqual(before)
     await page.keyboard.press('Escape')
     await expect(guide.drawer).not.toBeAttached()
     await expect(guide.chartCard(opener).locator('.node-main')).toBeFocused()
-    expect(await center()).toEqual(before)
-    await page.mouse.click(before.x, before.y)
+    expect(await card.boundingBox()).toEqual(open)
+    await page.mouse.click(x, y)
     await expect(guide.chartCard(neighbor)).toHaveClass(/focused/)
   })
 }
@@ -885,6 +924,43 @@ test('Escape returns to the link that opened a chart card from reading', async (
   await expect(opener).toBeInViewport()
 })
 
+test('Escape closes the native date picker before the desktop drawer', async ({ page, guide }) => {
+  await guide.gotoChapter('en', 'tomoyo', 'tomoyo_0950')
+  await expect(guide.drawer).toBeFocused()
+  const picker = page.locator('.zoom select')
+  await picker.click()
+  await expect(page.locator('.zoom select:open')).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(page.locator('.zoom select:not(:open)')).toBeVisible()
+  await expect(picker).toBeFocused()
+  await expect(guide.drawer).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(guide.drawer).not.toBeAttached()
+})
+
+test('Escape preserves a pan into the overlay range until the chart scrolls back', async ({ page, guide }) => {
+  await guide.gotoChapter('en', 'public/apr-14')
+  await page.evaluate(() => document.fonts.ready)
+  const viewport = page.locator('.viewport')
+  const range = () => viewport.evaluate((el) => el.scrollWidth - el.clientWidth)
+  const left = () => viewport.evaluate((el) => el.scrollLeft)
+  const card = guide.chartCard('apr14_0020')
+  expect(await range()).toBe(0)
+  const original = await card.boundingBox()
+  await guide.openNode('apr14_0020')
+  await viewport.evaluate((el) => el.scrollTo(240, 0))
+  await expect.poll(left).toBe(240)
+  await expect(card).toBeInViewport({ ratio: 1 })
+  const panned = await card.boundingBox()
+  await page.keyboard.press('Escape')
+  await expect(guide.drawer).not.toBeAttached()
+  expect(await left()).toBe(240)
+  expect(await card.boundingBox()).toEqual(panned)
+  await viewport.evaluate((el) => el.scrollTo(0, 0))
+  await expect.poll(range).toBe(0)
+  expect(await card.boundingBox()).toEqual(original)
+})
+
 test('Escape preserves manual scrolling with the drawer open', async ({ page, guide }) => {
   await guide.gotoChapter('en', 'misae')
   await guide.openNode('misae_0020')
@@ -898,7 +974,7 @@ test('Escape preserves manual scrolling with the drawer open', async ({ page, gu
   expect(await top()).toBe(500)
 })
 
-test.describe('docked tablet drawer', () => {
+test.describe('tablet overlay drawer', () => {
   test.use({ viewport: { width: 820, height: 1180 } })
 
   test('switching cards preserves scale and Escape restores the original pointer target', async ({ page, guide }) => {
@@ -914,9 +990,9 @@ test.describe('docked tablet drawer', () => {
       await guide.openNode(id)
       await expect(guide.chartCard(id)).toHaveClass(/focused/)
       await expect(zoom).toHaveText(initial)
-      expect((await neighbor.boundingBox())!.width).toBeCloseTo(before.width, 3)
+      expect(await neighbor.boundingBox()).toEqual(before)
     }
-    expect(await left()).not.toBe(originalLeft)
+    expect(await left()).toBe(originalLeft)
     await page.keyboard.press('Escape')
     await expect(guide.drawer).not.toBeAttached()
     expect(await neighbor.boundingBox()).toEqual(before)
@@ -970,4 +1046,28 @@ test('Escape retains the Locate position after a chart selection', async ({ page
   await page.keyboard.press('Escape')
   await expect(guide.drawer).not.toBeAttached()
   expect(await top()).toBe(located)
+})
+
+test('answer drawers identify the histories for each applicable menu', async ({ guide }) => {
+  for (const [lang, date, answer, count] of [
+    ['en', '18', 'apr18_0310', 2],
+    ['ja', '22', 'apr22_0540', 2],
+    ['zh', '18', 'apr18_0320', 3],
+  ] as const) {
+    await guide.gotoChapter(lang, 'public/apr-' + date, answer)
+    const headings = guide.drawer.locator('.menu-alternative:has(+ ol [aria-current])')
+    await expect(headings).toHaveCount(count)
+    expect(new Set(await headings.allTextContents()).size).toBe(count)
+  }
+})
+
+test('gamebook retry prompts identify the menu return', async ({ guide }) => {
+  const pill = guide.drawer.locator('header [data-card-kind="event"]')
+  await guide.gotoChapter('en', 'public/apr-20', 'apr20_0810')
+  await expect(pill).toHaveText('Story Event')
+  const eventHeight = (await pill.boundingBox())!.height
+  await guide.gotoChapter('en', 'public/apr-20', 'apr20_0410')
+  await expect(pill).toHaveText('Return to menu')
+  expect(await pill.locator('svg.lucide-rotate-ccw').boundingBox()).toMatchObject({ width: 13, height: 13 })
+  expect((await pill.boundingBox())!.height).toBe(eventHeight)
 })

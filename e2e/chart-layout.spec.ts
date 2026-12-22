@@ -224,6 +224,16 @@ async function inspectChart(page: Page, desktop: boolean, section: string) {
       if (scale < 0.849) issues.push({ kind: 'unreadable-opening', detail: scale })
       const toolbar = document.querySelector('.zoom')!.getBoundingClientRect()
       if (toolbar.top < bounds.bottom) issues.push({ kind: 'toolbar-overlap', detail: toolbar.top - bounds.bottom })
+      for (const card of cards) {
+        const visibleBottom = Math.min(card.bottom, bounds.bottom)
+        if (
+          card.top < bounds.bottom &&
+          visibleBottom > toolbar.top &&
+          card.left < toolbar.right &&
+          card.right > toolbar.left
+        )
+          issues.push({ kind: 'toolbar-occlusion', detail: card.id })
+      }
       // Later menus can require scrolling at a readable zoom. Every card
       // must be reachable, including branches outside the initial frame.
       for (const card of ordered) {

@@ -90,7 +90,7 @@ const kindStyles = {
 }
 
 const nodeCardVariants = cva(
-  'node absolute flex select-none w-[224px] cursor-pointer flex-col justify-center gap-[5px] overflow-visible rounded-[10px] border px-3 py-[9px] text-left leading-[1.38] shadow-[var(--shadow-card)] z-[1] transition-[transform,box-shadow,border-color,opacity] duration-150 ease-out hover:-translate-y-px hover:shadow-[var(--shadow-card-hover)] hover:z-[2]',
+  'node absolute flex select-none w-[224px] cursor-pointer flex-col justify-center gap-[5px] overflow-visible rounded-[10px] border px-3 py-[9px] text-left leading-[1.38] shadow-[var(--shadow-card)] z-[1] transition-[transform,box-shadow,border-color,opacity] duration-150 ease-out hover:shadow-[var(--shadow-card-hover)] hover:z-[2]',
   {
     variants: {
       kind: kindStyles,
@@ -124,12 +124,14 @@ export function CardKindPill({
   lang,
   kind,
   semanticKind,
+  returnsToMenu,
   iconOnly,
   positiveEnding,
 }: {
   lang: Lang
   kind: CardKind
   title: string
+  returnsToMenu?: boolean
   semanticKind?: SemanticNodeKind
   iconOnly?: boolean
   positiveEnding?: boolean
@@ -144,8 +146,8 @@ export function CardKindPill({
       data-card-kind={kind}
       className={cn(kindStyles[kind], positive && positiveSurface, 'shrink-0 text-xs shadow-none [&>svg]:mt-0')}
     >
-      <NodeKindIcon kind={kind} positiveEnding={positive} />
-      {kindLabel(lang, kind)}
+      <NodeKindIcon kind={kind} positiveEnding={positive} returnsToMenu={returnsToMenu} />
+      {kindLabel(lang, kind, returnsToMenu)}
     </Badge>
   )
 }
@@ -158,20 +160,29 @@ const KIND_ICON_COLOR: Partial<Record<CardKind, string>> = {
   quit: 'text-[#f2be72]',
 }
 
-function NodeKindIcon({ kind, positiveEnding }: { kind: CardKind; positiveEnding?: boolean }) {
+function NodeKindIcon({
+  kind,
+  positiveEnding,
+  returnsToMenu,
+}: {
+  kind: CardKind
+  positiveEnding?: boolean
+  returnsToMenu?: boolean
+}) {
   const props = {
-    className: cn('mt-[3px] shrink-0 opacity-90', KIND_ICON_COLOR[kind]),
+    className: cn('mt-[3px] shrink-0', kind === 'event' ? 'text-slate-500' : 'opacity-90', KIND_ICON_COLOR[kind]),
     size: 13,
     strokeWidth: 2,
     'aria-hidden': true as const,
   }
+  if (returnsToMenu) return <RotateCcw {...props} />
   switch (kind) {
     case 'option':
       return <ChevronRight {...props} strokeWidth={2.2} className="mt-[3px] shrink-0 text-[#307552]" />
     case 'jump':
       return <ArrowRight {...props} />
     case 'event':
-      return <Sparkles {...props} className="mt-[3px] shrink-0 text-slate-500" />
+      return <Sparkles {...props} />
     case 'orb':
       return <LightOrbMark size={16} className="mt-px" />
     case 'selection':

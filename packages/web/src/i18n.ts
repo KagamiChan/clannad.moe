@@ -141,7 +141,8 @@ const KIND_MESSAGES = {
 }
 
 /** Node-kind label used by the chart meta line and the search index. */
-export function kindLabel(lang: Lang, kind: string): string {
+export function kindLabel(lang: Lang, kind: string, returnsToMenu = false): string {
+  if (returnsToMenu) return m.ui_chapter_return({}, { locale: lang })
   const message = KIND_MESSAGES[kind as keyof typeof KIND_MESSAGES]
   return message ? message({}, { locale: lang }) : kind
 }

@@ -1211,3 +1211,11 @@ test('Companion resolves the last shot after a direct load at another node', asy
   await expect(shot).toContainText('Give Tomoyo the last shot')
   await expect(shot).not.toContainText('Kyou')
 })
+
+test('Save Points identify which April 17 challenge to follow', async ({ guide }) => {
+  await guide.gotoChapter('en', 'public/apr-21', 'apr21_0080')
+  await guide.toggleSaveHints()
+  await expect(guide.drawer.locator('[data-save-point]')).toContainText(
+    'April 17 Follow him (Sunohara challenges Tomoyo (round 4))',
+  )
+})
