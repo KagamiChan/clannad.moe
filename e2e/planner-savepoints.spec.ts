@@ -122,18 +122,11 @@ test.describe(() => {
               [...el.querySelectorAll('[data-category]')].every((button) => button.scrollWidth <= button.clientWidth),
           ),
       ).toBeTruthy()
-      await page
-        .locator('.companion-panel [role=tablist]')
-        .evaluate((el) => el.parentElement!.scrollIntoView({ block: 'start' }))
-      expect(
-        await page
-          .locator('[data-category=ending]')
-          .evaluate(
-            (el) =>
-              el.getBoundingClientRect().top >=
-              document.querySelector('.companion-panel [role=tablist]')!.getBoundingClientRect().bottom,
-          ),
-      ).toBeTruthy()
+      const ending = companion.body.locator('[data-category=ending]')
+      await ending.evaluate((el) => el.scrollIntoView({ block: 'start' }))
+      expect(await companion.body.evaluate((el) => el.scrollTop)).toBeGreaterThan(0)
+      const tabsBottom = await companion.panel.getByRole('tablist').evaluate((el) => el.getBoundingClientRect().bottom)
+      expect(await ending.evaluate((el) => el.getBoundingClientRect().top)).toBeGreaterThanOrEqual(tabsBottom)
       const screens = process.env.CLANNAD_ACHIEVEMENT_SCREENSHOTS
       if (prefix === 'zh' && screens)
         await page.screenshot({ path: path.join(screens, 'picker-mobile-375.png'), animations: 'disabled' })
@@ -466,7 +459,7 @@ test.describe(() => {
     await orbs.fill('1')
     await plan.click()
     async function checkWishes(unlocked: boolean) {
-      await button(/^特殊事件/).click()
+      await button(/^特殊事件（/).click()
       for (const id of ['nagisa_1330', 'nagisa_1360']) {
         await companion.pickTarget(id)
         if (unlocked) await expect(tick).toBeVisible()
@@ -753,7 +746,7 @@ test('target picker loads once and shows ending recipes', async ({ page, guide, 
   const cards = page.locator('[data-pick-target]')
   const active = companion.active
   const changeTarget = companion.change
-  const targetLabels = await cards.evaluateAll((items) => items.map((item) => item.getAttribute('aria-label')))
+  const targetLabels = await cards.evaluateAll((items) => items.map((item) => item.textContent?.trim() ?? ''))
   expect(targetLabels.length).toBe(49)
   await expect(page.locator('[data-recommend-target]').first()).toHaveAttribute('data-recommend-target', 'misae_0140')
   await page.locator('[data-plan-filter=bad]').click()
@@ -769,7 +762,8 @@ test('target picker loads once and shows ending recipes', async ({ page, guide, 
   ] as const) {
     const card = companion.target(id)
     await expect(card.getByText(safeTag, { exact: true })).toHaveCount(1)
-    expect((await card.getAttribute('aria-label'))?.endsWith(' · ' + safeTag)).toBeTruthy()
+    expect(await card.getAttribute('aria-label')).toBeNull()
+    expect((await card.textContent())?.includes(safeTag)).toBeTruthy()
     await companion.pickTarget(id)
     const summaryTag = active.locator('div:has(> strong) + p')
     await expect(summaryTag).toHaveText(safeTag)
@@ -793,11 +787,15 @@ test('chart overlay follows the target and can be hidden and restored', async ({
   await active.locator('[data-plan-step] [data-plan-node=apr18_0350]').click()
   const keyCard = page.locator('.node.focused[data-node=apr18_0350][data-planner-node=critical]')
   await expect(keyCard.getByText('Key choice', { exact: true })).toBeVisible()
-  await expect(page.locator('[data-node=apr18_0330][data-planner-node=path]')).toBeVisible()
+  const pathCard = page.locator('[data-node=apr18_0330][data-planner-node=path]')
+  await expect(pathCard).toBeVisible()
+  await expect(pathCard.getByText('On path', { exact: true })).toBeVisible()
+  await expect(pathCard).toHaveCSS('outline-style', 'dotted')
   await expect(page.locator('[data-planner-node=critical]:not([data-card-kind=option])')).toHaveCount(0)
-  await active.locator('[data-plan-step]').last().scrollIntoViewIfNeeded()
+  await companion.body.evaluate((el) => el.scrollTo(0, el.scrollHeight))
+  expect(await companion.body.evaluate((el) => el.scrollTop)).toBeGreaterThan(0)
   await pill.locator('button').first().click()
-  expect(await companion.panel.evaluate((el) => el.parentElement?.scrollTop)).toBe(0)
+  await expect(companion.body).toHaveJSProperty('scrollTop', 0)
   await expect(overlayToggle).toHaveAttribute('aria-pressed', 'true')
   await expect(overlayToggle).toHaveText('Shown on flowchart', { useInnerText: true })
   await overlayToggle.click()
@@ -1027,10 +1025,9 @@ test.describe(() => {
         { useInnerText: true },
       )
       expect(
-        await page.evaluate(() => {
-          const contents = document.querySelector<HTMLElement>('.companion-panel')!.parentElement!
-          return document.documentElement.scrollWidth <= 320 && contents.scrollWidth <= contents.clientWidth
-        }),
+        await companion.body.evaluate(
+          (el) => document.documentElement.scrollWidth <= 320 && el.scrollWidth <= el.clientWidth,
+        ),
         'companion fits at 320px in ' + locale,
       ).toBeTruthy()
     }
@@ -1269,4 +1266,26 @@ test('replaying Kappei retains save reminders and earlier saves', async ({ page,
   await companion.panel.getByRole('button', { name: 'View replay route' }).click()
   await expect(companion.panel.locator('[data-save-here]').first()).toBeVisible()
   await expect(companion.panel.locator('[data-save-returns]')).toBeVisible()
+})
+
+test('choice positions follow path order even when successive choices share a style', async ({ guide }) => {
+  await guide.gotoChapter('en', 'after-story', 'after_story_0670')
+  const choices = guide.drawer.locator('a.choice')
+  await expect(choices).toHaveCount(3)
+  for (const [index, position] of ['A', 'B', 'C'].entries()) {
+    const choice = choices.nth(index)
+    await expect(choice.getByText(position, { exact: true })).toBeVisible()
+    await expect(choice).toHaveAccessibleName(
+      new RegExp('^Choice ' + position + ' ' + ['Answer honestly', 'Sing', "Ask if there's more"][index]),
+    )
+    await expect(choice).toHaveCSS('text-decoration-line', 'underline')
+  }
+})
+
+test('a single choice carries its event note without a position marker', async ({ guide }) => {
+  // Single-choice groups are attributed to the corresponding option card.
+  await guide.gotoChapter('en', 'nagisa', 'nagisa_0030')
+  await expect(guide.drawer.locator('li[aria-current=true]')).toContainText('Look around')
+  await expect(guide.drawer.locator('.eventflags')).toContainText('Opens the option to ask Koumura to join')
+  await expect(guide.drawer.getByText(/^(?:Choice )?[A-Z]$/)).toHaveCount(0)
 })

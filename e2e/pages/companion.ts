@@ -13,6 +13,9 @@ export class CompanionPanel {
   get panel() {
     return this.page.locator('.companion-panel')
   }
+  get body() {
+    return this.panel.locator('[data-sheet-body]')
+  }
   get active() {
     return this.panel.locator('[data-active-target]')
   }

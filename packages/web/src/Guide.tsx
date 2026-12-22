@@ -462,6 +462,7 @@ export function Guide({
             focusSeq: repeat.seq,
             locateSeq,
             sheet,
+            detailOpen: nodeDrawerOpen,
             mode: repeat.mode && repeat.key === locationKey ? repeat.mode : guideSelect ? 'select' : 'jump',
             zoom,
             onZoomChange: setZoom,
@@ -481,6 +482,7 @@ export function Guide({
       repeat,
       locateSeq,
       sheet,
+      nodeDrawerOpen,
       locationKey,
       guideSelect,
       zoom,
@@ -558,7 +560,7 @@ export function Guide({
         <SideSheet
           key="companion"
           bodyRef={companionBody}
-          flush
+          scrollable={false}
           label={m.ui_companion_title({}, locale)}
           closeLabel={m.ui_close({}, locale)}
           ref={setSheet}

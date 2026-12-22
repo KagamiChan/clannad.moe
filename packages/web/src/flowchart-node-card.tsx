@@ -22,6 +22,7 @@ import {
   MessageSquareText,
   Minus,
   Plus,
+  Route,
 } from 'lucide-react'
 import type { GraphNode, RouteEffect } from '@clannad/core/types'
 import { Badge, badgeVariants } from '@/components/ui/badge'
@@ -49,6 +50,7 @@ export type FlowchartNodeCardProps = {
   visited?: boolean
   met?: boolean
   focused?: boolean
+  expanded?: boolean
   tabIndex?: number
   focusSeq?: number
   planner?: 'path' | 'critical' | 'trap'
@@ -72,6 +74,23 @@ export function KeyChoiceBadge({ lang, className }: { lang: Lang; className?: st
     >
       <KeyRound size={11} strokeWidth={2.2} aria-hidden="true" />
       {m.ui_plan_key_choice({}, { locale: lang })}
+    </Badge>
+  )
+}
+
+export function PathBadge({ lang, className }: { lang: Lang; className?: string }) {
+  return (
+    <Badge
+      variant="leaf"
+      size="compact"
+      icon="leading"
+      className={cn(
+        'shrink-0 border-[#31745b] bg-[#eefaf3] leading-normal font-medium text-[#1d5a3b] shadow-xs',
+        className,
+      )}
+    >
+      <Route size={10} strokeWidth={2.2} aria-hidden="true" />
+      {m.ui_plan_path({}, { locale: lang })}
     </Badge>
   )
 }
@@ -431,6 +450,7 @@ export function FlowchartNodeCard({
   visited = false,
   met = false,
   focused = false,
+  expanded,
   tabIndex,
   focusSeq,
   planner,
@@ -471,7 +491,7 @@ export function FlowchartNodeCard({
         dateExit && 'date-exit',
         focused && 'focused opacity-100!',
         planner === 'critical' && 'border-[#1f6b4b] bg-[#eefaf3] ring-2 ring-[#257a55]/40',
-        planner === 'path' && 'outline-2 outline-[#31745b] outline-offset-1',
+        planner === 'path' && 'outline-2 outline-dotted outline-[#31745b] outline-offset-1',
         planner === 'trap' && trapOutline,
         visited && 'visited',
         met && 'met',
@@ -481,8 +501,10 @@ export function FlowchartNodeCard({
       {focused && <span key={focusSeq} className="arrival motion-reduce:hidden" aria-hidden="true" />}
       <button
         type="button"
-        className="node-main flex w-full cursor-pointer flex-col justify-center gap-[5px] border-0 bg-transparent p-0 text-left text-inherit hover:bg-transparent"
+        className="node-main flex w-full cursor-pointer flex-col justify-center gap-[5px] border-0 bg-transparent p-0 text-left text-inherit hover:bg-transparent focus-visible:rounded-[6px] focus-visible:outline-[2.5px] focus-visible:outline-offset-2 focus-visible:outline-[var(--focus-ring)] focus-visible:shadow-[0_0_0_2px_var(--focus-halo)]"
         tabIndex={tabIndex}
+        aria-current={focused ? 'true' : undefined}
+        aria-expanded={expanded}
         onClick={onPrimary}
       >
         <span className={cn('flex w-full gap-1.5', kind === 'date' ? 'items-center' : 'items-start')}>
@@ -524,6 +546,7 @@ export function FlowchartNodeCard({
           )}
         </span>
         {planner === 'critical' && <KeyChoiceBadge lang={lang} className="absolute -top-2.5 right-2" />}
+        {planner === 'path' && <PathBadge lang={lang} className="absolute -top-2.5 right-2" />}
         {planner === 'trap' && <span className="sr-only">{m.ui_plan_trap({}, { locale: lang })}</span>}
         {badges.length > 0 && (
           <span className="node-badges flex flex-wrap gap-1">

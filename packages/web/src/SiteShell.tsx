@@ -110,7 +110,7 @@ export function SiteFooter({
       </div>
       <div
         className={cn(
-          'flex flex-wrap items-center gap-x-1.5 gap-y-1 [&_a:hover]:underline',
+          'flex flex-wrap items-center gap-x-1.5 gap-y-1 [&_a]:underline [&_a]:underline-offset-2 [&_a]:decoration-current/60 [&_a:hover]:decoration-current',
           alignment,
           variant === 'default' && 'text-xs text-[var(--ink-secondary)]',
         )}
