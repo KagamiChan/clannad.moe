@@ -91,9 +91,7 @@ function checkGlossary(lang: keyof typeof forbiddenCopy, text: string, source: s
   if (lang === 'en') assert.doesNotMatch(text, /\b(?:sandlot baseball|Fuuko|Yukimura)\b|'s route\b/i, source)
   const editorial = text.replaceAll('TBS official site (After Story)', '').replaceAll('CLANNAD ~After Story~', '')
   assert.doesNotMatch(editorial, /\bAfter Story\b/, source)
-  // Compact status badges use single uppercase words. Prose spells out the ending class.
-  if (!source.endsWith(' ui_companion_badge_true') && !source.endsWith(' ui_companion_badge_good'))
-    assert.doesNotMatch(text, /\b(?:TRUE|GOOD)\b/, source)
+  assert.doesNotMatch(text, /\b(?:TRUE|GOOD)\b/, source)
   if (!condition) return
   if (lang === 'zh') assert.doesNotMatch(text, /是否|线(?:完全)?进入$/, source)
   if (lang === 'en') assert.doesNotMatch(text, /'/, source)

@@ -428,167 +428,516 @@ function orderComponent(
 
   // Split bypasses into virtual vertices, one per intervening row. A rail can
   // then pass between any two cards, even when the gutter moves between rows.
-  const rows = mainByLayer.map((row) => [...row])
+  const initialRows = mainByLayer.map((row) => [...row])
   const gaps = Array.from(
     { length: maxLayer },
     () => [] as { top: string; bottom: string; edge: Section['edges'][number] }[],
   )
+  const edgeStepIndices = new Map<Section['edges'][number], number[]>()
   for (const edge of edges) {
     const start = layer.get(edge.from)!
     const end = layer.get(edge.to)!
+    const indices: number[] = []
     for (let g = start; g < end; g++) {
-      if (g !== start) rows[g].push(edge.id)
+      if (g !== start) initialRows[g].push(edge.id)
+      indices.push(gaps[g].length)
       gaps[g].push({ top: g === start ? edge.from : edge.id, bottom: g + 1 === end ? edge.to : edge.id, edge })
     }
+    edgeStepIndices.set(edge, indices)
   }
+
+  // Dense integer indexing per layer: each vertex keeps its initial index as a
+  // fixed local ID, while orderRow/posRow track its live column in O(1).
+  const numLayers = maxLayer + 1
+  const idToLocal = Array.from({ length: numLayers }, (_, li) => {
+    const map = new Map<string, number>()
+    const row = initialRows[li]
+    for (let u = 0; u < row.length; u++) map.set(row[u], u)
+    return map
+  })
+  const orderRow = initialRows.map((row) => {
+    const arr = new Int32Array(row.length)
+    for (let u = 0; u < row.length; u++) arr[u] = u
+    return arr
+  })
+  const posRow = initialRows.map((row) => {
+    const arr = new Int32Array(row.length)
+    for (let u = 0; u < row.length; u++) arr[u] = u
+    return arr
+  })
+  let maxW = 0
+  for (let li = 0; li < numLayers; li++) {
+    if (initialRows[li].length > maxW) maxW = initialRows[li].length
+  }
+
+  // Dense integer IDs for real graph nodes to compare edge endpoints without strings.
+  const nodeIntId = new Map<string, number>()
+  for (let i = 0; i < mainIds.length; i++) nodeIntId.set(mainIds[i], i)
+
+  // Flat typed-array view of each gap plus per-vertex incident step lists.
+  const gapTop = new Array<Int32Array>(maxLayer)
+  const gapBot = new Array<Int32Array>(maxLayer)
+  const gapFrom = new Array<Int32Array>(maxLayer)
+  const gapTo = new Array<Int32Array>(maxLayer)
+  const upSteps: number[][][] = initialRows.map((row) => Array.from({ length: row.length }, () => []))
+  const downSteps: number[][][] = initialRows.map((row) => Array.from({ length: row.length }, () => []))
+  for (let g = 0; g < maxLayer; g++) {
+    const steps = gaps[g]
+    const len = steps.length
+    const topArr = new Int32Array(len)
+    const botArr = new Int32Array(len)
+    const fromArr = new Int32Array(len)
+    const toArr = new Int32Array(len)
+    const topMap = idToLocal[g]
+    const botMap = idToLocal[g + 1]
+    for (let s = 0; s < len; s++) {
+      const step = steps[s]
+      const u = topMap.get(step.top)!
+      const v = botMap.get(step.bottom)!
+      topArr[s] = u
+      botArr[s] = v
+      fromArr[s] = nodeIntId.get(step.edge.from)!
+      toArr[s] = nodeIntId.get(step.edge.to)!
+      downSteps[g][u].push(s)
+      upSteps[g + 1][v].push(s)
+    }
+    gapTop[g] = topArr
+    gapBot[g] = botArr
+    gapFrom[g] = fromArr
+    gapTo[g] = toArr
+  }
+
   // Menu prompts own ordered options. Condition branches and automatic
   // continuations may trade places when that removes inversions.
-  const locked = (a: string, b: string) =>
-    parents.get(a)?.some((p) => nodeById.get(p)?.kind === 'selection' && parents.get(b)?.includes(p))
-  const cost = (g: number) => {
-    const steps = gaps[g]
-    if (!steps) return 0
+  // Precompute selection parents per (layer, local vertex) for O(1) lock checks.
+  const selParent = initialRows.map((row) => new Int32Array(row.length).fill(-1))
+  const multiSelParents: (number[] | null)[][] = initialRows.map((row) =>
+    Array.from({ length: row.length }, () => null),
+  )
+  for (let li = 0; li < numLayers; li++) {
+    const row = initialRows[li]
+    const sp = selParent[li]
+    const msp = multiSelParents[li]
+    for (let u = 0; u < row.length; u++) {
+      const ps = parents.get(row[u])
+      if (!ps || !ps.length) continue
+      let first = -1
+      let multi: number[] | null = null
+      for (let k = 0; k < ps.length; k++) {
+        const p = ps[k]
+        if (nodeById.get(p)?.kind !== 'selection') continue
+        const pid = nodeIntId.get(p)!
+        if (first === -1) {
+          first = pid
+        } else {
+          if (!multi) multi = [first]
+          multi.push(pid)
+        }
+      }
+      if (multi) {
+        sp[u] = -2
+        msp[u] = multi
+      } else if (first !== -1) {
+        sp[u] = first
+      }
+    }
+  }
+  const isLocked = (li: number, u: number, v: number): boolean => {
+    const sp = selParent[li]
+    const a = sp[u]
+    if (a === -1) return false
+    const b = sp[v]
+    if (b === -1) return false
+    if (a >= 0 && b >= 0) return a === b
+    const msp = multiSelParents[li]
+    if (a >= 0) return msp[v]!.includes(a)
+    if (b >= 0) return msp[u]!.includes(b)
+    const listA = msp[u]!
+    const listB = msp[v]!
+    for (let k = 0; k < listA.length; k++) {
+      if (listB.includes(listA[k])) return true
+    }
+    return false
+  }
+
+  const cost = (g: number): number => {
+    if (g < 0 || g >= maxLayer) return 0
+    const top = gapTop[g]
+    const len = top.length
+    if (len <= 1) return 0
+    const bot = gapBot[g]
+    const from = gapFrom[g]
+    const to = gapTo[g]
+    const posTop = posRow[g]
+    const posBot = posRow[g + 1]
     let count = 0
-    for (let i = 0; i < steps.length; i++) {
-      const a = steps[i]
+    for (let i = 1; i < len; i++) {
+      const ti = posTop[top[i]]
+      const bi = posBot[bot[i]]
+      const fi = from[i]
+      const oi = to[i]
       for (let j = 0; j < i; j++) {
-        const b = steps[j]
-        if (
-          (rows[g].indexOf(a.top) - rows[g].indexOf(b.top)) *
-            (rows[g + 1].indexOf(a.bottom) - rows[g + 1].indexOf(b.bottom)) <
-          0
-        ) {
-          count += a.edge.from === b.edge.from || a.edge.to === b.edge.to ? 1000 : 1
+        if ((ti - posTop[top[j]]) * (bi - posBot[bot[j]]) < 0) {
+          count += fi === from[j] || oi === to[j] ? 1000 : 1
         }
       }
     }
     return count
   }
-  const best = rows.map((row) => [...row])
+
+  const bestRow = orderRow.map((row) => row.slice())
   // A singleton row separates independent ordering problems. Keep the
   // best arrangement for each interval, including both tie directions.
-  const cuts = rows.flatMap((row, i) => (row.length === 1 || !i || i === maxLayer ? [i] : []))
+  const cuts = initialRows.flatMap((row, i) => (row.length === 1 || !i || i === maxLayer ? [i] : []))
   const minima = cuts.map(() => Infinity)
+  const bary = new Float64Array(maxW)
+  const gapCost = new Int32Array(maxLayer)
+
   for (let pass = 0; pass < 12; pass++) {
     const down = pass % 2 === 0
+    const breakOnTie = !(pass & 2)
     for (let i = 1; i <= maxLayer; i++) {
       const li = down ? i : maxLayer - i
-      const row = rows[li]
-      const adjacent = rows[down ? li - 1 : li + 1]
-      const steps = gaps[down ? li - 1 : li]
-      const bary = new Map(
-        row.map((id, pos) => {
-          const neighbours = steps
-            .filter((s) => (down ? s.bottom : s.top) === id)
-            .map((s) => adjacent.indexOf(down ? s.top : s.bottom))
-          return [id, neighbours.length ? mean(neighbours) : pos]
-        }),
-      )
-      // Adjacent moves keep even partially overlapping menu groups ordered.
-      for (let n = 1; n < row.length; n++) {
-        for (let j = n; j > 0; j--) {
-          const a = row[j - 1],
-            b = row[j]
-          if (locked(a, b) || bary.get(a)! < bary.get(b)! || (bary.get(a) === bary.get(b) && !(pass & 2))) break
-          row[j - 1] = b
-          row[j] = a
-        }
-      }
-    }
-    for (let li = 0; li <= maxLayer; li++) {
-      const row = rows[li]
-      let score = cost(li - 1) + cost(li)
-      for (let j = 1; score && j < row.length; j++) {
-        const a = row[j - 1],
-          b = row[j]
-        if (locked(a, b)) continue
-        row[j - 1] = b
-        row[j] = a
-        const next = cost(li - 1) + cost(li)
-        if (next < score) {
-          score = next
-          j = 0
+      const row = orderRow[li]
+      const pos = posRow[li]
+      const rowLen = row.length
+      if (rowLen <= 1) continue
+      const adjPos = posRow[down ? li - 1 : li + 1]
+      const adjEnd = down ? gapTop[li - 1] : gapBot[li]
+      const inc = down ? upSteps[li] : downSteps[li]
+      for (let p = 0; p < rowLen; p++) {
+        const u = row[p]
+        const steps = inc[u]
+        const deg = steps.length
+        if (!deg) {
+          bary[u] = p
         } else {
-          row[j - 1] = a
-          row[j] = b
+          let sum = 0
+          for (let k = 0; k < deg; k++) sum += adjPos[adjEnd[steps[k]]]
+          bary[u] = sum / deg
+        }
+      }
+      // Adjacent moves keep even partially overlapping menu groups ordered.
+      for (let n = 1; n < rowLen; n++) {
+        for (let j = n; j > 0; j--) {
+          const u = row[j - 1]
+          const v = row[j]
+          const bu = bary[u]
+          const bv = bary[v]
+          if (isLocked(li, u, v) || bu < bv || (bu === bv && breakOnTie)) break
+          row[j - 1] = v
+          row[j] = u
+          pos[v] = j - 1
+          pos[u] = j
         }
       }
     }
+
+    for (let g = 0; g < maxLayer; g++) gapCost[g] = cost(g)
+
+    for (let li = 0; li <= maxLayer; li++) {
+      const row = orderRow[li]
+      const pos = posRow[li]
+      const rowLen = row.length
+      let score = (li > 0 ? gapCost[li - 1] : 0) + (li < maxLayer ? gapCost[li] : 0)
+      if (!score || rowLen <= 1) continue
+      const hasUp = li > 0
+      const hasDown = li < maxLayer
+      const upInc = hasUp ? upSteps[li] : null
+      const downInc = hasDown ? downSteps[li] : null
+      const upPos = hasUp ? posRow[li - 1] : null
+      const downPos = hasDown ? posRow[li + 1] : null
+      const upTop = hasUp ? gapTop[li - 1] : null
+      const upFrom = hasUp ? gapFrom[li - 1] : null
+      const upTo = hasUp ? gapTo[li - 1] : null
+      const downBot = hasDown ? gapBot[li] : null
+      const downFrom = hasDown ? gapFrom[li] : null
+      const downTo = hasDown ? gapTo[li] : null
+
+      for (let j = 1; score && j < rowLen; j++) {
+        const u = row[j - 1]
+        const v = row[j]
+        if (isLocked(li, u, v)) continue
+        let deltaUp = 0
+        if (hasUp) {
+          const su = upInc![u]
+          const sv = upInc![v]
+          if (su.length && sv.length) {
+            for (let a = 0; a < su.length; a++) {
+              const s1 = su[a]
+              const t1 = upPos![upTop![s1]]
+              const f1 = upFrom![s1]
+              const o1 = upTo![s1]
+              for (let b = 0; b < sv.length; b++) {
+                const s2 = sv[b]
+                const t2 = upPos![upTop![s2]]
+                if (t1 === t2) continue
+                const w = f1 === upFrom![s2] || o1 === upTo![s2] ? 1000 : 1
+                deltaUp += t1 > t2 ? -w : w
+              }
+            }
+          }
+        }
+        let deltaDown = 0
+        if (hasDown) {
+          const su = downInc![u]
+          const sv = downInc![v]
+          if (su.length && sv.length) {
+            for (let a = 0; a < su.length; a++) {
+              const s1 = su[a]
+              const b1 = downPos![downBot![s1]]
+              const f1 = downFrom![s1]
+              const o1 = downTo![s1]
+              for (let b = 0; b < sv.length; b++) {
+                const s2 = sv[b]
+                const b2 = downPos![downBot![s2]]
+                if (b1 === b2) continue
+                const w = f1 === downFrom![s2] || o1 === downTo![s2] ? 1000 : 1
+                deltaDown += b1 > b2 ? -w : w
+              }
+            }
+          }
+        }
+        const delta = deltaUp + deltaDown
+        if (delta < 0) {
+          row[j - 1] = v
+          row[j] = u
+          pos[v] = j - 1
+          pos[u] = j
+          if (hasUp) gapCost[li - 1] += deltaUp
+          if (hasDown) gapCost[li] += deltaDown
+          score += delta
+          j = 0
+        }
+      }
+    }
+
     for (let i = 1; i < cuts.length; i++) {
       const start = cuts[i - 1],
         end = cuts[i]
       let score = 0
-      for (let g = start; g < end; g++) score += cost(g)
+      for (let g = start; g < end; g++) score += gapCost[g]
       if (score >= minima[i]) continue
       minima[i] = score
-      for (let li = start; li <= end; li++) best[li] = [...rows[li]]
+      for (let li = start; li <= end; li++) bestRow[li].set(orderRow[li])
     }
     if (minima.slice(1).every((n) => !n)) break
   }
+
   // Move a bypass as one unit. Moving a single virtual vertex would add
   // two crossings with the next rail just to get past it. Dynamic programming
   // finds the cheapest insertion in each successive row of the span.
-  for (let li = 0; li <= maxLayer; li++) rows[li] = best[li]
-  for (let pass = 0; pass < 3; pass++) {
-    let changed = false
-    for (const edge of edges) {
-      const parent = parents.get(edge.from)!
-      const extend =
-        parent.length === 1 &&
-        children.get(edge.from)!.length === 1 &&
-        nodeById.get(parent[0])!.kind !== 'selection' &&
-        layer.get(parent[0]) === layer.get(edge.from)! - 1
-      const start = layer.get(edge.from)! - Number(extend)
-      const end = layer.get(edge.to)!
-      if (end <= start + 1) continue
-      const key = (li: number) => (li === layer.get(edge.from) ? edge.from : edge.id)
-      let states = [{ score: 0, path: [] as number[] }]
-      let original = 0
-      for (let g = start; g < end; g++) {
-        const link = gaps[g].find((s) => s.edge === edge || s.bottom === edge.from)!
-        const top = rows[g],
-          bottom = rows[g + 1]
-        const x = top.indexOf(link.top),
-          y = bottom.indexOf(link.bottom)
-        const pairs = gaps[g]
-          .filter((s) => s !== link)
-          .map((s) => ({
-            a: top.indexOf(s.top),
-            b: bottom.indexOf(s.bottom),
-            weight: link.edge.from === s.edge.from || link.edge.to === s.edge.to ? 1000 : 1,
-          }))
-        for (const { a, b, weight } of pairs) if ((x - a) * (y - b) < 0) original += weight
-        const count = g + 1 === end ? 1 : bottom.length
-        states = Array.from({ length: count }, (_, j) => {
-          let score = Infinity,
-            path: number[] = []
-          for (const [i, prev] of states.entries()) {
-            let total = prev.score
-            for (const { a, b, weight } of pairs) {
-              // Compare insertion positions in the row with this vertex removed.
-              const dx = g === start ? x - a : i - a + (a > x ? 0.5 : -0.5)
-              const dy = g + 1 === end ? y - b : j - b + (b > y ? 0.5 : -0.5)
-              if (dx * dy < 0) total += weight
+  for (let li = 0; li <= maxLayer; li++) {
+    const src = bestRow[li]
+    const dst = orderRow[li]
+    const pos = posRow[li]
+    for (let p = 0; p < src.length; p++) {
+      const u = src[p]
+      dst[p] = u
+      pos[u] = p
+    }
+  }
+
+  // Precompute multi-gap bypass spans, their step indices, and movable vertex IDs.
+  const bypasses: { start: number; end: number; linkSteps: Int32Array; moveVerts: Int32Array }[] = []
+  for (const edge of edges) {
+    const fromLayer = layer.get(edge.from)!
+    const parent = parents.get(edge.from)!
+    const extend =
+      parent.length === 1 &&
+      children.get(edge.from)!.length === 1 &&
+      nodeById.get(parent[0])!.kind !== 'selection' &&
+      layer.get(parent[0]) === fromLayer - 1
+    const start = fromLayer - Number(extend)
+    const end = layer.get(edge.to)!
+    if (end <= start + 1) continue
+    const spanLen = end - start
+    const linkSteps = new Int32Array(spanLen)
+    const ownSteps = edgeStepIndices.get(edge)!
+    let offset = 0
+    if (extend) {
+      linkSteps[0] = upSteps[fromLayer][idToLocal[fromLayer].get(edge.from)!][0]
+      offset = 1
+    }
+    for (let k = 0; k < ownSteps.length; k++) linkSteps[offset + k] = ownSteps[k]
+    const moveVerts = new Int32Array(spanLen - 1)
+    for (let li = start + 1; li < end; li++) {
+      moveVerts[li - start - 1] = idToLocal[li].get(li === fromLayer ? edge.from : edge.id)!
+    }
+    bypasses.push({ start, end, linkSteps, moveVerts })
+  }
+
+  if (bypasses.length) {
+    const diff = new Int32Array(maxW + 1)
+    const prefix = new Int32Array((maxW + 1) * (maxW + 1))
+    let prevScore = new Float64Array(maxW)
+    let currScore = new Float64Array(maxW)
+    const back = new Int32Array(Math.max(1, maxLayer) * Math.max(1, maxW))
+    const chosen = new Int32Array(Math.max(1, maxLayer))
+
+    for (let pass = 0; pass < 3; pass++) {
+      let changed = false
+      for (let bi = 0; bi < bypasses.length; bi++) {
+        const { start, end, linkSteps, moveVerts } = bypasses[bi]
+        const spanLen = end - start
+        let original = 0
+        let finalScore = Infinity
+        let finalBestI = 0
+
+        for (let g = start; g < end; g++) {
+          const linkIdx = linkSteps[g - start]
+          const topArr = gapTop[g]
+          const botArr = gapBot[g]
+          const fromArr = gapFrom[g]
+          const toArr = gapTo[g]
+          const stepCount = topArr.length
+          const posTop = posRow[g]
+          const posBot = posRow[g + 1]
+          const wt = posTop.length
+          const wb = posBot.length
+          const x = posTop[topArr[linkIdx]]
+          const y = posBot[botArr[linkIdx]]
+          const linkFrom = fromArr[linkIdx]
+          const linkTo = toArr[linkIdx]
+
+          if (g === start) {
+            // First gap: top vertex stays at x; 1D difference array over bottom positions.
+            diff.fill(0, 0, wb + 1)
+            for (let s = 0; s < stepCount; s++) {
+              if (s === linkIdx) continue
+              const a = posTop[topArr[s]]
+              const b = posBot[botArr[s]]
+              const w = fromArr[s] === linkFrom || toArr[s] === linkTo ? 1000 : 1
+              if ((x - a) * (y - b) < 0) original += w
+              if (a === x) continue
+              const bp = b > y ? b - 1 : b
+              if (a < x) {
+                diff[0] += w
+                diff[bp + 1] -= w
+              } else {
+                diff[bp + 1] += w
+              }
             }
-            if (total < score) {
-              score = total
-              path = prev.path
+            let running = 0
+            for (let j = 0; j < wb; j++) {
+              running += diff[j]
+              prevScore[j] = running
+            }
+          } else if (g + 1 === end) {
+            // Last gap: bottom vertex stays at y; 1D difference array over top positions.
+            diff.fill(0, 0, wt + 1)
+            for (let s = 0; s < stepCount; s++) {
+              if (s === linkIdx) continue
+              const a = posTop[topArr[s]]
+              const b = posBot[botArr[s]]
+              const w = fromArr[s] === linkFrom || toArr[s] === linkTo ? 1000 : 1
+              if ((x - a) * (y - b) < 0) original += w
+              if (b === y) continue
+              const ap = a > x ? a - 1 : a
+              if (b < y) {
+                diff[0] += w
+                diff[ap + 1] -= w
+              } else {
+                diff[ap + 1] += w
+              }
+            }
+            let running = 0
+            finalScore = Infinity
+            finalBestI = 0
+            for (let i = 0; i < wt; i++) {
+              running += diff[i]
+              const total = prevScore[i] + running
+              if (total < finalScore) {
+                finalScore = total
+                finalBestI = i
+              }
+            }
+          } else {
+            // Middle gap: 2D prefix sums over removed-row coordinates (a', b').
+            const stride = wb + 1
+            prefix.fill(0, 0, (wt + 1) * stride)
+            for (let s = 0; s < stepCount; s++) {
+              if (s === linkIdx) continue
+              const a = posTop[topArr[s]]
+              const b = posBot[botArr[s]]
+              const w = fromArr[s] === linkFrom || toArr[s] === linkTo ? 1000 : 1
+              if ((x - a) * (y - b) < 0) original += w
+              const ap = a > x ? a - 1 : a
+              const bp = b > y ? b - 1 : b
+              prefix[(ap + 1) * stride + (bp + 1)] += w
+            }
+            for (let r = 1; r <= wt; r++) {
+              let rowSum = 0
+              const rowOff = r * stride
+              const prevOff = rowOff - stride
+              for (let c = 1; c <= wb; c++) {
+                rowSum += prefix[rowOff + c]
+                prefix[rowOff + c] = prefix[prevOff + c] + rowSum
+              }
+            }
+            const colOff = wt * stride
+            const backOff = (g - start - 1) * maxW
+            for (let j = 0; j < wb; j++) {
+              const colSum = prefix[colOff + j]
+              let bestScore = Infinity
+              let bestI = 0
+              for (let i = 0; i < wt; i++) {
+                const rowOff = i * stride
+                const total = prevScore[i] + prefix[rowOff + wb] + colSum - 2 * prefix[rowOff + j]
+                if (total < bestScore) {
+                  bestScore = total
+                  bestI = i
+                }
+              }
+              currScore[j] = bestScore
+              back[backOff + j] = bestI
+            }
+            const tmp = prevScore
+            prevScore = currScore
+            currScore = tmp
+          }
+        }
+
+        if (finalScore >= original) continue
+        changed = true
+        chosen[spanLen - 2] = finalBestI
+        for (let k = spanLen - 2; k > 0; k--) {
+          chosen[k - 1] = back[(k - 1) * maxW + chosen[k]]
+        }
+        for (let k = 0; k < spanLen - 1; k++) {
+          const li = start + 1 + k
+          const row = orderRow[li]
+          const pos = posRow[li]
+          const u = moveVerts[k]
+          const oldPos = pos[u]
+          const newPos = chosen[k]
+          if (oldPos === newPos) continue
+          if (oldPos < newPos) {
+            for (let p = oldPos + 1; p <= newPos; p++) {
+              const w = row[p]
+              row[p - 1] = w
+              pos[w] = p - 1
+            }
+          } else {
+            for (let p = oldPos - 1; p >= newPos; p--) {
+              const w = row[p]
+              row[p + 1] = w
+              pos[w] = p + 1
             }
           }
-          return { score, path: [...path, j] }
-        })
+          row[newPos] = u
+          pos[u] = newPos
+        }
       }
-      if (states[0].score >= original) continue
-      changed = true
-      for (let li = start + 1; li < end; li++) {
-        const row = rows[li],
-          id = key(li)
-        row.splice(row.indexOf(id), 1)
-        row.splice(states[0].path[li - start - 1], 0, id)
-      }
+      if (!changed) break
     }
-    if (!changed) break
   }
+
+  const best = orderRow.map((row, li) => {
+    const names = initialRows[li]
+    return Array.from(row, (u) => names[u])
+  })
+  const rows = best
   const layerIds = best.map((row) => row.filter((id) => nodeById.has(id)))
   for (const kids of children.values()) {
     kids.sort(
