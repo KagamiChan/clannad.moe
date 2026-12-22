@@ -1,6 +1,6 @@
 import type { SearchDoc, SearchIndex } from './search-types.ts'
 
-export const resultLimit = 60
+const resultLimit = 60
 
 export type SearchResult = SearchDoc & {
   rank: number
@@ -24,7 +24,7 @@ const cjkEnd = new RegExp(cjk + '$', 'u')
 const cjkStart = new RegExp('^' + cjk, 'u')
 const digitBoundary = /(?<=\p{L})(?=\d)|(?<=\d)(?=\p{L})/gu
 
-export function normalizeSearch(text: string): string {
+function normalizeSearch(text: string): string {
   return text
     .normalize('NFKC')
     .toLowerCase()
@@ -213,18 +213,38 @@ function searchCard(item: PreparedDoc, query: Query): Match | undefined {
   }
 }
 
+const routeSuffixPattern = '(?: ?(?:路?线|るーと)| ?s? route)'
+const leadingRouteSuffix = new RegExp('^' + routeSuffixPattern)
+const trailingRouteSuffix = new RegExp(routeSuffixPattern + '$')
+
+function stripRouteSuffix(text: string): string {
+  return text.replace(trailingRouteSuffix, '').trim()
+}
+
+function stripQualifiedTerm(text: string, term: string): string | undefined {
+  if (text.startsWith(term)) {
+    const afterTerm = text.slice(term.length)
+    const suffix = afterTerm.match(leadingRouteSuffix)?.[0]
+    if (suffix) {
+      const rest = afterTerm.slice(suffix.length)
+      if (!rest || rest.startsWith(' ') || cjkEnd.test(suffix)) return rest
+    }
+    if (!afterTerm || afterTerm.startsWith(' ') || cjkEnd.test(term)) return afterTerm
+  }
+  for (const candidate of [text, stripRouteSuffix(text)]) {
+    if (candidate === term) return ''
+    if (candidate.endsWith(' ' + term) || (cjkStart.test(term) && candidate.endsWith(term))) {
+      return candidate.slice(0, -term.length)
+    }
+  }
+}
+
 function qualifiedQuery(query: Query, section: PreparedSection): Query {
-  const term = section.terms.find(
-    (term) =>
-      query.text === term ||
-      query.text.startsWith(term + ' ') ||
-      query.text.endsWith(' ' + term) ||
-      (cjkEnd.test(term) && query.text.startsWith(term)) ||
-      (cjkStart.test(term) && query.text.endsWith(term)),
-  )
-  if (!term) return query
-  const rest = query.text.startsWith(term) ? query.text.slice(term.length) : query.text.slice(0, -term.length)
-  return asQuery(rest, true)
+  for (const term of section.terms) {
+    const rest = stripQualifiedTerm(query.text, term)
+    if (rest !== undefined) return asQuery(rest, true)
+  }
+  return query
 }
 
 function preview(text: string, term: string): string {
@@ -283,7 +303,7 @@ export function createSearcher(index: SearchIndex): (query: string) => SearchRes
   return (rawQuery) => {
     const full = asQuery(rawQuery)
     if (!full.text) return []
-    const routeName = full.text.replace(/(?:路?线|るーと|s? route)$/, '').trim()
+    const routeName = stripRouteSuffix(full.text)
     const jumps = new Map<string, SearchResult>()
     for (const [sectionId, section] of sections) {
       if (!section.terms.includes(full.text) && !section.terms.includes(routeName)) continue
