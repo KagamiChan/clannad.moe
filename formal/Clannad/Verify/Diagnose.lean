@@ -170,7 +170,7 @@ def diagnose (kind id : String) (opts : VerifyOptions)
   let graph := idx.graph p
   let db ← match opts.corpus with
     | some file => Corpus.read p idx file
-    | none => initialCorpus idx
+    | none => initialCorpus p idx
   let source := match opts.corpus with
     | some file => file.toString
     | none => "certified segment corpus"

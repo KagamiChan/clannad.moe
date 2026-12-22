@@ -192,8 +192,8 @@ def main (args : List String) : IO Unit :=
   | ["diagnose",kind,id] => withGuide fun sections table => diagnose kind id {} sections table
   | ["diagnose",kind,id,"--corpus",file] => withGuide fun sections table =>
     diagnose kind id {corpus := some file} sections table
-  | ["query","--from",n] => withGuide (query [n])
-  | ["query","--from",n,"--to",m] => withGuide (query [n,m])
+  | ["query","--from",n] => withGuide (query program [n])
+  | ["query","--from",n,"--to",m] => withGuide (query program [n,m])
   | _ => do
     let opts ← IO.ofExcept (parseOptions args)
     withGuide (verifyAll opts)

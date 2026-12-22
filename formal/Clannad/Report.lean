@@ -1,3 +1,4 @@
+import Clannad.Generated.Program
 import Clannad.Verify.Planner
 import Clannad.Verify.Worklist
 
@@ -389,7 +390,7 @@ private def verifyBookImpl (book : Array Guide.Section) (table : Guide.Menus) (o
     let (proved,indexed) ← replayProofsDetailed p tasks db
     return finish db (← check ⟨db,proved,indexedDiags indexed,0⟩)
   | none, none =>
-    let initial ← initialCorpus idx
+    let initial ← initialCorpus p idx
     let global := opts.only.isNone && opts.sectionId.isNone
     let exploreInputs := global || (opts.sectionId.isNone && (opts.only == some .menus || opts.only == some .badges))
     let explored ← if exploreInputs then inputCorpus p idx graph initial else pure initial
