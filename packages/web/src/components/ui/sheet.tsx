@@ -41,6 +41,28 @@ export function SideSheet({
 }: SideSheetProps) {
   const sheet = React.useRef<HTMLDivElement>(null)
   React.useImperativeHandle(ref, () => sheet.current!, [])
+  React.useEffect(() => {
+    // Run before Radix's document capture listener without canceling the native Escape action.
+    function guardNativeEscape(event: KeyboardEvent) {
+      if (event.key !== 'Escape') return
+      if (isImeKey(event)) {
+        event.stopPropagation()
+        return
+      }
+      const { target } = event
+      if (!(target instanceof HTMLSelectElement && CSS.supports('selector(:open)') && target.matches(':open'))) return
+      event.stopPropagation()
+      // Chromium can deliver Escape to the page without dismissing the native popup.
+      requestAnimationFrame(() => {
+        if (document.activeElement === target && target.matches(':open')) {
+          target.blur()
+          target.focus({ preventScroll: true })
+        }
+      })
+    }
+    window.addEventListener('keydown', guardNativeEscape, { capture: true })
+    return () => window.removeEventListener('keydown', guardNativeEscape, { capture: true })
+  }, [])
   React.useLayoutEffect(() => {
     const opener = document.activeElement
     const element = sheet.current!
@@ -67,13 +89,6 @@ export function SideSheet({
         onCloseAutoFocus={(event) => event.preventDefault()}
         onEscapeKeyDown={(event) => {
           event.preventDefault()
-          if (
-            isImeKey(event) ||
-            (event.target instanceof HTMLSelectElement &&
-              CSS.supports('selector(:open)') &&
-              event.target.matches(':open'))
-          )
-            return
           onClose()
         }}
         className={cn(

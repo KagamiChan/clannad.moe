@@ -924,6 +924,20 @@ test('Escape returns to the link that opened a chart card from reading', async (
   await expect(opener).toBeInViewport()
 })
 
+test('Escape closes the native date picker before the desktop drawer', async ({ page, guide }) => {
+  await guide.gotoChapter('en', 'tomoyo', 'tomoyo_0950')
+  await expect(guide.drawer).toBeFocused()
+  const picker = page.locator('.zoom select')
+  await picker.click()
+  await expect(page.locator('.zoom select:open')).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(page.locator('.zoom select:not(:open)')).toBeVisible()
+  await expect(picker).toBeFocused()
+  await expect(guide.drawer).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(guide.drawer).not.toBeAttached()
+})
+
 test('Escape preserves a pan into the overlay range until the chart scrolls back', async ({ page, guide }) => {
   await guide.gotoChapter('en', 'public/apr-14')
   await page.evaluate(() => document.fonts.ready)
