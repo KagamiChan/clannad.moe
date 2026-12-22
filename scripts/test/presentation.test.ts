@@ -138,6 +138,20 @@ test('uncarded exits use the unique unbound successor and reject ambiguity', () 
   assert.equal(uncardedExit(renamed, [{ ...edges[0], from: renamed.parentId, to: 'next' }]), 'next')
 })
 
+test('a standalone single-choice path renders only the linked choice text', async () => {
+  // The drawer normally moves single-choice events to the option card before rendering CommentBody.
+  const server = await presentationServer()
+  onTestFinished(() => server.close())
+  const { loadUi } = await server.ssrLoadModule('/src/i18n.ts')
+  const { loadChapter } = await server.ssrLoadModule('/src/chapter-content.ts')
+  const { CommentBody } = await server.ssrLoadModule('/src/comment-body.tsx')
+  await loadUi('en')
+  const { section }: { section: Section } = await loadChapter('nagisa', 'en')
+  const comment = section.nodes.find((node) => node.id === 'nagisa_0020')!.comment!
+  const html = renderSurface(CommentBody, { comment, lang: 'en' })
+  assert.match(html, /<a [^>]*>Look around<\/a>/)
+})
+
 test('drawer, cached reading and full Markdown agree on node facts in every locale', async () => {
   const server = await presentationServer()
   onTestFinished(() => server.close())

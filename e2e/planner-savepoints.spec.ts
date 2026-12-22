@@ -1274,13 +1274,24 @@ test('replaying Kappei retains save reminders and earlier saves', async ({ page,
   await expect(companion.panel.locator('[data-save-returns]')).toBeVisible()
 })
 
-test('CommentBody choice links show neutral positions and announce them to screen readers', async ({ guide }) => {
-  await guide.gotoChapter('en', 'nagisa', 'nagisa_0300')
+test('choice positions follow path order even when successive choices share a style', async ({ guide }) => {
+  await guide.gotoChapter('en', 'after-story', 'after_story_0670')
   const choices = guide.drawer.locator('a.choice')
-  for (const [index, position] of ['A', 'B'].entries()) {
+  await expect(choices).toHaveCount(3)
+  for (const [index, position] of ['A', 'B', 'C'].entries()) {
     const choice = choices.nth(index)
     await expect(choice.getByText(position, { exact: true })).toBeVisible()
-    await expect(choice).toHaveAccessibleName(new RegExp('^Choice ' + position))
+    await expect(choice).toHaveAccessibleName(
+      new RegExp('^Choice ' + position + ' ' + ['Answer honestly', 'Sing', "Ask if there's more"][index]),
+    )
     await expect(choice).toHaveCSS('text-decoration-line', 'underline')
   }
+})
+
+test('a single choice carries its event note without a position marker', async ({ guide }) => {
+  // Single-choice groups are attributed to the corresponding option card.
+  await guide.gotoChapter('en', 'nagisa', 'nagisa_0030')
+  await expect(guide.drawer.locator('li[aria-current=true]')).toContainText('Look around')
+  await expect(guide.drawer.locator('.eventflags')).toContainText('Opens the option to ask Koumura to join')
+  await expect(guide.drawer.getByText(/^(?:Choice )?[A-Z]$/)).toHaveCount(0)
 })

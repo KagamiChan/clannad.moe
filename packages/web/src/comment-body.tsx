@@ -189,13 +189,13 @@ export function CommentBody({
                   // A linked path chip navigates to the canonical option card.
                   // Unlinked chips are the manual legend's plain sample text.
                   const target = choice.ref ? { sectionId: choice.ref.sectionId, node: choice.ref.nodeId } : null
-                  const position = choice.style === '+' ? 'A' : choice.style === '-' ? 'B' : null
+                  const position = g.choices.length > 1 ? String.fromCharCode(65 + j) : null
                   const marker = position && (
                     <>
                       <span aria-hidden="true" className="text-xs font-bold">
                         {position}
                       </span>
-                      <span className="sr-only">{m.ui_choice_position({ position }, { locale: lang })}</span>
+                      <span className="sr-only">{m.ui_choice_position({ position }, { locale: lang })} </span>
                     </>
                   )
                   const className = cn(
