@@ -40,10 +40,10 @@
     "node.gunfight_0420.text": "No",
     "node.gunfight_0470.text": "Common Bad Ending 1",
     "node.gunfight_0470.safeTag": "Apr 24 · Lunch A",
-    "node.gunfight_0470.guideNote": "Kyou never offered to make another lunch, so the game skips her flashback and goes to Common Bad Ending 1.",
+    "node.gunfight_0470.guideNote": "If Tomoya misses out on Amateur Baseball on April 26 and Kyou never offered to make another lunch on April 24, you get Common Bad Ending 1 without Kyou’s flashback.",
     "node.gunfight_0450.text": "Common Bad Ending 2",
     "node.gunfight_0450.safeTag": "Apr 24 · Lunch B",
-    "node.gunfight_0450.guideNote": "Decline Kyou’s offer to make another lunch to see her scene in Common Bad Ending 2.",
+    "node.gunfight_0450.guideNote": "If Tomoya misses out on Amateur Baseball on April 26, turning down Kyou’s offer to make another lunch on April 24 leads to Common Bad Ending 2, with a flashback to Kyou.",
     "node.gunfight_0430.text": "April 24: Kyou offers to cook again",
     "node.gunfight_0460.text": "Kyou never made the offer",
     "node.gunfight_0480.text": "April 27",
@@ -81,6 +81,6 @@
     "node.gunfight_0810.safeTag": "Apr 15 · Visited courtyard",
     "node.gunfight_0810.guideNote": "If you went to the courtyard on April 15 and neither April 28 check passes, the April 29 game is called off (version 2). On April 28 the Sunohara choice is skipped if you chose “Leave” on April 18 or declined Fuko. “Refuse” on April 20 skips Yoshino’s invitation.",
     "node.gunfight_0790.text": "April 15: A girl in the courtyard at noon",
-    "node.gunfight_0300.aside.0": "When Tomoya is alone, neither choice starts Fuko’s route. If he asks, hearing the ghost rumor earlier changes the dialogue and knowing Fuko adds a scene with her. Both choices lead to Amateur Baseball if Mei isn’t coming and Tomoya and Tomoyo both played the Gunfight game to a draw. Otherwise both return you to the title screen."
+    "node.gunfight_0300.aside.0": "When Tomoya is alone, neither choice starts Fuko’s route. If he asks, hearing the ghost rumor earlier changes the dialogue and knowing Fuko adds a scene with her. This menu still appears if Mei is coming to visit. Neither answer changes what happens next. To reach Amateur Baseball, Mei must have no plans to visit, and Tomoya and Tomoyo must both have played the Gunfight game to a draw. Otherwise you get a Common Bad Ending."
   }
 }
