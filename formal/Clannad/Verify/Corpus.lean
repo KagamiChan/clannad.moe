@@ -653,7 +653,7 @@ def extract (db : Corpus) (p : Program) (h : Hit) : R Certificate := do
   let some target := replay p {names := run.names} (history ++ actions) | throw "invalid trace interval"
   return ⟨run.names,history,actions,target⟩
 
-private def keepFirst [BEq α] [Hashable α] (old incoming : Std.HashMap α β) :=
+private def keepFirst {α β : Type} [BEq α] [Hashable α] (old incoming : Std.HashMap α β) :=
   incoming.fold (fun out k v => if out.contains k then out else out.insert k v) old
 
 /-- Each local trace already uses its final trace number. Append observations in
