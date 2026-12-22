@@ -392,12 +392,64 @@ function placeSlots(order: string[][], desiredOf: (id: string) => number, divisi
   return slots
 }
 
-function orderComponent(
+const SHARED_ENDPOINT_CROSSING_WEIGHT = 1000
+const STANDARD_CROSSING_WEIGHT = 1
+
+type GapLink = { top: string; bottom: string; edge: Section['edges'][number] }
+
+interface OrderingState {
+  mainIds: string[]
+  nodeById: Map<string, GraphNode>
+  edges: Section['edges']
+  ranks: Map<string, number>
+  layer: Map<string, number>
+  maxLayer: number
+  children: Map<string, string[]>
+  parents: Map<string, string[]>
+  ranked: string[][]
+  initialRows: string[][]
+  gaps: GapLink[][]
+  edgeStepIndices: Map<Section['edges'][number], number[]>
+  idToLocal: Map<string, number>[]
+  orderRow: Int32Array[]
+  posRow: Int32Array[]
+  maxW: number
+  gapTop: Int32Array[]
+  gapBot: Int32Array[]
+  gapFrom: Int32Array[]
+  gapTo: Int32Array[]
+  upSteps: number[][][]
+  downSteps: number[][][]
+  selParent: Int32Array[]
+  multiSelParents: (number[] | null)[][]
+}
+
+interface OrderedComponent {
+  mainIds: string[]
+  nodeById: Map<string, GraphNode>
+  edges: Section['edges']
+  ranks: Map<string, number>
+  layer: Map<string, number>
+  maxLayer: number
+  children: Map<string, string[]>
+  parents: Map<string, string[]>
+  ranked: string[][]
+  gaps: GapLink[][]
+  best: string[][]
+  layerIds: string[][]
+  slots: Map<string, number>
+}
+
+function crossingWeight(fromA: number, toA: number, fromB: number, toB: number): number {
+  return fromA === fromB || toA === toB ? SHARED_ENDPOINT_CROSSING_WEIGHT : STANDARD_CROSSING_WEIGHT
+}
+
+function buildOrderingState(
   ids: string[],
   nodeById: Map<string, GraphNode>,
   order: Map<string, number>,
   edges: Section['edges'],
-) {
+): OrderingState {
   const mainIds = ids
   const ranks = assignLayers(mainIds, edges, order)
   const layer = new Map(ranks)
@@ -429,10 +481,7 @@ function orderComponent(
   // Split bypasses into virtual vertices, one per intervening row. A rail can
   // then pass between any two cards, even when the gutter moves between rows.
   const initialRows = mainByLayer.map((row) => [...row])
-  const gaps = Array.from(
-    { length: maxLayer },
-    () => [] as { top: string; bottom: string; edge: Section['edges'][number] }[],
-  )
+  const gaps = Array.from({ length: maxLayer }, () => [] as GapLink[])
   const edgeStepIndices = new Map<Section['edges'][number], number[]>()
   for (const edge of edges) {
     const start = layer.get(edge.from)!
@@ -542,49 +591,107 @@ function orderComponent(
       }
     }
   }
-  const isLocked = (li: number, u: number, v: number): boolean => {
-    const sp = selParent[li]
-    const a = sp[u]
-    if (a === -1) return false
-    const b = sp[v]
-    if (b === -1) return false
-    if (a >= 0 && b >= 0) return a === b
-    const msp = multiSelParents[li]
-    if (a >= 0) return msp[v]!.includes(a)
-    if (b >= 0) return msp[u]!.includes(b)
-    const listA = msp[u]!
-    const listB = msp[v]!
-    for (let k = 0; k < listA.length; k++) {
-      if (listB.includes(listA[k])) return true
-    }
-    return false
-  }
 
-  const cost = (g: number): number => {
-    if (g < 0 || g >= maxLayer) return 0
-    const top = gapTop[g]
-    const len = top.length
-    if (len <= 1) return 0
-    const bot = gapBot[g]
-    const from = gapFrom[g]
-    const to = gapTo[g]
-    const posTop = posRow[g]
-    const posBot = posRow[g + 1]
-    let count = 0
-    for (let i = 1; i < len; i++) {
-      const ti = posTop[top[i]]
-      const bi = posBot[bot[i]]
-      const fi = from[i]
-      const oi = to[i]
-      for (let j = 0; j < i; j++) {
-        if ((ti - posTop[top[j]]) * (bi - posBot[bot[j]]) < 0) {
-          count += fi === from[j] || oi === to[j] ? 1000 : 1
-        }
+  return {
+    mainIds,
+    nodeById,
+    edges,
+    ranks,
+    layer,
+    maxLayer,
+    children,
+    parents,
+    ranked,
+    initialRows,
+    gaps,
+    edgeStepIndices,
+    idToLocal,
+    orderRow,
+    posRow,
+    maxW,
+    gapTop,
+    gapBot,
+    gapFrom,
+    gapTo,
+    upSteps,
+    downSteps,
+    selParent,
+    multiSelParents,
+  }
+}
+
+function isLockedPair(state: OrderingState, li: number, u: number, v: number): boolean {
+  const sp = state.selParent[li]
+  const a = sp[u]
+  if (a === -1) return false
+  const b = sp[v]
+  if (b === -1) return false
+  if (a >= 0 && b >= 0) return a === b
+  const msp = state.multiSelParents[li]
+  if (a >= 0) return msp[v]!.includes(a)
+  if (b >= 0) return msp[u]!.includes(b)
+  const listA = msp[u]!
+  const listB = msp[v]!
+  for (let k = 0; k < listA.length; k++) {
+    if (listB.includes(listA[k])) return true
+  }
+  return false
+}
+
+function gapCrossingCost(state: OrderingState, g: number): number {
+  if (g < 0 || g >= state.maxLayer) return 0
+  const top = state.gapTop[g]
+  const len = top.length
+  if (len <= 1) return 0
+  const bot = state.gapBot[g]
+  const from = state.gapFrom[g]
+  const to = state.gapTo[g]
+  const posTop = state.posRow[g]
+  const posBot = state.posRow[g + 1]
+  let count = 0
+  for (let i = 1; i < len; i++) {
+    const ti = posTop[top[i]]
+    const bi = posBot[bot[i]]
+    const fi = from[i]
+    const oi = to[i]
+    for (let j = 0; j < i; j++) {
+      if ((ti - posTop[top[j]]) * (bi - posBot[bot[j]]) < 0) {
+        count += crossingWeight(fi, oi, from[j], to[j])
       }
     }
-    return count
   }
+  return count
+}
 
+function adjacentSwapDelta(state: OrderingState, li: number, u: number, v: number, up: boolean): number {
+  const inc = up ? state.upSteps[li] : state.downSteps[li]
+  const su = inc[u]
+  const sv = inc[v]
+  if (!su.length || !sv.length) return 0
+  const g = up ? li - 1 : li
+  const adjPos = state.posRow[up ? li - 1 : li + 1]
+  const adjEnd = up ? state.gapTop[g] : state.gapBot[g]
+  const from = state.gapFrom[g]
+  const to = state.gapTo[g]
+  let delta = 0
+  for (let a = 0; a < su.length; a++) {
+    const s1 = su[a]
+    const p1 = adjPos[adjEnd[s1]]
+    const f1 = from[s1]
+    const o1 = to[s1]
+    for (let b = 0; b < sv.length; b++) {
+      const s2 = sv[b]
+      const p2 = adjPos[adjEnd[s2]]
+      if (p1 === p2) continue
+      const w = crossingWeight(f1, o1, from[s2], to[s2])
+      delta += p1 > p2 ? -w : w
+    }
+  }
+  return delta
+}
+
+function minimizeCrossings(state: OrderingState): Int32Array[] {
+  const { maxLayer, initialRows, orderRow, posRow, maxW, gapTop, gapBot, upSteps, downSteps } = state
   const bestRow = orderRow.map((row) => row.slice())
   // A singleton row separates independent ordering problems. Keep the
   // best arrangement for each interval, including both tie directions.
@@ -624,7 +731,7 @@ function orderComponent(
           const v = row[j]
           const bu = bary[u]
           const bv = bary[v]
-          if (isLocked(li, u, v) || bu < bv || (bu === bv && breakOnTie)) break
+          if (isLockedPair(state, li, u, v) || bu < bv || (bu === bv && breakOnTie)) break
           row[j - 1] = v
           row[j] = u
           pos[v] = j - 1
@@ -633,7 +740,7 @@ function orderComponent(
       }
     }
 
-    for (let g = 0; g < maxLayer; g++) gapCost[g] = cost(g)
+    for (let g = 0; g < maxLayer; g++) gapCost[g] = gapCrossingCost(state, g)
 
     for (let li = 0; li <= maxLayer; li++) {
       const row = orderRow[li]
@@ -643,61 +750,13 @@ function orderComponent(
       if (!score || rowLen <= 1) continue
       const hasUp = li > 0
       const hasDown = li < maxLayer
-      const upInc = hasUp ? upSteps[li] : null
-      const downInc = hasDown ? downSteps[li] : null
-      const upPos = hasUp ? posRow[li - 1] : null
-      const downPos = hasDown ? posRow[li + 1] : null
-      const upTop = hasUp ? gapTop[li - 1] : null
-      const upFrom = hasUp ? gapFrom[li - 1] : null
-      const upTo = hasUp ? gapTo[li - 1] : null
-      const downBot = hasDown ? gapBot[li] : null
-      const downFrom = hasDown ? gapFrom[li] : null
-      const downTo = hasDown ? gapTo[li] : null
 
       for (let j = 1; score && j < rowLen; j++) {
         const u = row[j - 1]
         const v = row[j]
-        if (isLocked(li, u, v)) continue
-        let deltaUp = 0
-        if (hasUp) {
-          const su = upInc![u]
-          const sv = upInc![v]
-          if (su.length && sv.length) {
-            for (let a = 0; a < su.length; a++) {
-              const s1 = su[a]
-              const t1 = upPos![upTop![s1]]
-              const f1 = upFrom![s1]
-              const o1 = upTo![s1]
-              for (let b = 0; b < sv.length; b++) {
-                const s2 = sv[b]
-                const t2 = upPos![upTop![s2]]
-                if (t1 === t2) continue
-                const w = f1 === upFrom![s2] || o1 === upTo![s2] ? 1000 : 1
-                deltaUp += t1 > t2 ? -w : w
-              }
-            }
-          }
-        }
-        let deltaDown = 0
-        if (hasDown) {
-          const su = downInc![u]
-          const sv = downInc![v]
-          if (su.length && sv.length) {
-            for (let a = 0; a < su.length; a++) {
-              const s1 = su[a]
-              const b1 = downPos![downBot![s1]]
-              const f1 = downFrom![s1]
-              const o1 = downTo![s1]
-              for (let b = 0; b < sv.length; b++) {
-                const s2 = sv[b]
-                const b2 = downPos![downBot![s2]]
-                if (b1 === b2) continue
-                const w = f1 === downFrom![s2] || o1 === downTo![s2] ? 1000 : 1
-                deltaDown += b1 > b2 ? -w : w
-              }
-            }
-          }
-        }
+        if (isLockedPair(state, li, u, v)) continue
+        const deltaUp = hasUp ? adjacentSwapDelta(state, li, u, v, true) : 0
+        const deltaDown = hasDown ? adjacentSwapDelta(state, li, u, v, false) : 0
         const delta = deltaUp + deltaDown
         if (delta < 0) {
           row[j - 1] = v
@@ -723,6 +782,79 @@ function orderComponent(
     }
     if (minima.slice(1).every((n) => !n)) break
   }
+
+  return bestRow
+}
+
+function accumulateBypassGapCrossings(
+  state: OrderingState,
+  g: number,
+  linkIdx: number,
+  mode: 'start' | 'end' | 'middle',
+  diff: Int32Array,
+  prefix: Int32Array,
+  stride: number,
+): number {
+  const topArr = state.gapTop[g]
+  const botArr = state.gapBot[g]
+  const fromArr = state.gapFrom[g]
+  const toArr = state.gapTo[g]
+  const posTop = state.posRow[g]
+  const posBot = state.posRow[g + 1]
+  const x = posTop[topArr[linkIdx]]
+  const y = posBot[botArr[linkIdx]]
+  const linkFrom = fromArr[linkIdx]
+  const linkTo = toArr[linkIdx]
+  let original = 0
+
+  for (let s = 0; s < topArr.length; s++) {
+    if (s === linkIdx) continue
+    const a = posTop[topArr[s]]
+    const b = posBot[botArr[s]]
+    const w = crossingWeight(fromArr[s], toArr[s], linkFrom, linkTo)
+    if ((x - a) * (y - b) < 0) original += w
+    if (mode === 'start') {
+      if (a === x) continue
+      const bp = b > y ? b - 1 : b
+      if (a < x) {
+        diff[0] += w
+        diff[bp + 1] -= w
+      } else {
+        diff[bp + 1] += w
+      }
+    } else if (mode === 'end') {
+      if (b === y) continue
+      const ap = a > x ? a - 1 : a
+      if (b < y) {
+        diff[0] += w
+        diff[ap + 1] -= w
+      } else {
+        diff[ap + 1] += w
+      }
+    } else {
+      const ap = a > x ? a - 1 : a
+      const bp = b > y ? b - 1 : b
+      prefix[(ap + 1) * stride + (bp + 1)] += w
+    }
+  }
+  return original
+}
+
+function optimizeBypassPlacements(state: OrderingState, bestRow: Int32Array[]): void {
+  const {
+    edges,
+    nodeById,
+    layer,
+    maxLayer,
+    children,
+    parents,
+    edgeStepIndices,
+    idToLocal,
+    orderRow,
+    posRow,
+    maxW,
+    upSteps,
+  } = state
 
   // Move a bypass as one unit. Moving a single virtual vertex would add
   // two crossings with the next rail just to get past it. Dynamic programming
@@ -767,172 +899,131 @@ function orderComponent(
     bypasses.push({ start, end, linkSteps, moveVerts })
   }
 
-  if (bypasses.length) {
-    const diff = new Int32Array(maxW + 1)
-    const prefix = new Int32Array((maxW + 1) * (maxW + 1))
-    let prevScore = new Float64Array(maxW)
-    let currScore = new Float64Array(maxW)
-    const back = new Int32Array(Math.max(1, maxLayer) * Math.max(1, maxW))
-    const chosen = new Int32Array(Math.max(1, maxLayer))
+  if (!bypasses.length) return
 
-    for (let pass = 0; pass < 3; pass++) {
-      let changed = false
-      for (let bi = 0; bi < bypasses.length; bi++) {
-        const { start, end, linkSteps, moveVerts } = bypasses[bi]
-        const spanLen = end - start
-        let original = 0
-        let finalScore = Infinity
-        let finalBestI = 0
+  const diff = new Int32Array(maxW + 1)
+  const prefix = new Int32Array((maxW + 1) * (maxW + 1))
+  let prevScore = new Float64Array(maxW)
+  let currScore = new Float64Array(maxW)
+  const back = new Int32Array(Math.max(1, maxLayer) * Math.max(1, maxW))
+  const chosen = new Int32Array(Math.max(1, maxLayer))
 
-        for (let g = start; g < end; g++) {
-          const linkIdx = linkSteps[g - start]
-          const topArr = gapTop[g]
-          const botArr = gapBot[g]
-          const fromArr = gapFrom[g]
-          const toArr = gapTo[g]
-          const stepCount = topArr.length
-          const posTop = posRow[g]
-          const posBot = posRow[g + 1]
-          const wt = posTop.length
-          const wb = posBot.length
-          const x = posTop[topArr[linkIdx]]
-          const y = posBot[botArr[linkIdx]]
-          const linkFrom = fromArr[linkIdx]
-          const linkTo = toArr[linkIdx]
+  for (let pass = 0; pass < 3; pass++) {
+    let changed = false
+    for (let bi = 0; bi < bypasses.length; bi++) {
+      const { start, end, linkSteps, moveVerts } = bypasses[bi]
+      const spanLen = end - start
+      let original = 0
+      let finalScore = Infinity
+      let finalBestI = 0
 
-          if (g === start) {
-            // First gap: top vertex stays at x; 1D difference array over bottom positions.
-            diff.fill(0, 0, wb + 1)
-            for (let s = 0; s < stepCount; s++) {
-              if (s === linkIdx) continue
-              const a = posTop[topArr[s]]
-              const b = posBot[botArr[s]]
-              const w = fromArr[s] === linkFrom || toArr[s] === linkTo ? 1000 : 1
-              if ((x - a) * (y - b) < 0) original += w
-              if (a === x) continue
-              const bp = b > y ? b - 1 : b
-              if (a < x) {
-                diff[0] += w
-                diff[bp + 1] -= w
-              } else {
-                diff[bp + 1] += w
-              }
+      for (let g = start; g < end; g++) {
+        const linkIdx = linkSteps[g - start]
+        const wt = posRow[g].length
+        const wb = posRow[g + 1].length
+
+        if (g === start) {
+          // First gap: top vertex stays at x; 1D difference array over bottom positions.
+          diff.fill(0, 0, wb + 1)
+          original += accumulateBypassGapCrossings(state, g, linkIdx, 'start', diff, prefix, 0)
+          let running = 0
+          for (let j = 0; j < wb; j++) {
+            running += diff[j]
+            prevScore[j] = running
+          }
+        } else if (g + 1 === end) {
+          // Last gap: bottom vertex stays at y; 1D difference array over top positions.
+          diff.fill(0, 0, wt + 1)
+          original += accumulateBypassGapCrossings(state, g, linkIdx, 'end', diff, prefix, 0)
+          let running = 0
+          finalScore = Infinity
+          finalBestI = 0
+          for (let i = 0; i < wt; i++) {
+            running += diff[i]
+            const total = prevScore[i] + running
+            if (total < finalScore) {
+              finalScore = total
+              finalBestI = i
             }
-            let running = 0
-            for (let j = 0; j < wb; j++) {
-              running += diff[j]
-              prevScore[j] = running
+          }
+        } else {
+          // Middle gap: 2D prefix sums over removed-row coordinates (a', b').
+          const stride = wb + 1
+          prefix.fill(0, 0, (wt + 1) * stride)
+          original += accumulateBypassGapCrossings(state, g, linkIdx, 'middle', diff, prefix, stride)
+          for (let r = 1; r <= wt; r++) {
+            let rowSum = 0
+            const rowOff = r * stride
+            const prevOff = rowOff - stride
+            for (let c = 1; c <= wb; c++) {
+              rowSum += prefix[rowOff + c]
+              prefix[rowOff + c] = prefix[prevOff + c] + rowSum
             }
-          } else if (g + 1 === end) {
-            // Last gap: bottom vertex stays at y; 1D difference array over top positions.
-            diff.fill(0, 0, wt + 1)
-            for (let s = 0; s < stepCount; s++) {
-              if (s === linkIdx) continue
-              const a = posTop[topArr[s]]
-              const b = posBot[botArr[s]]
-              const w = fromArr[s] === linkFrom || toArr[s] === linkTo ? 1000 : 1
-              if ((x - a) * (y - b) < 0) original += w
-              if (b === y) continue
-              const ap = a > x ? a - 1 : a
-              if (b < y) {
-                diff[0] += w
-                diff[ap + 1] -= w
-              } else {
-                diff[ap + 1] += w
-              }
-            }
-            let running = 0
-            finalScore = Infinity
-            finalBestI = 0
+          }
+          const colOff = wt * stride
+          const backOff = (g - start - 1) * maxW
+          for (let j = 0; j < wb; j++) {
+            const colSum = prefix[colOff + j]
+            let bestScore = Infinity
+            let bestI = 0
             for (let i = 0; i < wt; i++) {
-              running += diff[i]
-              const total = prevScore[i] + running
-              if (total < finalScore) {
-                finalScore = total
-                finalBestI = i
+              const rowOff = i * stride
+              const total = prevScore[i] + prefix[rowOff + wb] + colSum - 2 * prefix[rowOff + j]
+              if (total < bestScore) {
+                bestScore = total
+                bestI = i
               }
             }
-          } else {
-            // Middle gap: 2D prefix sums over removed-row coordinates (a', b').
-            const stride = wb + 1
-            prefix.fill(0, 0, (wt + 1) * stride)
-            for (let s = 0; s < stepCount; s++) {
-              if (s === linkIdx) continue
-              const a = posTop[topArr[s]]
-              const b = posBot[botArr[s]]
-              const w = fromArr[s] === linkFrom || toArr[s] === linkTo ? 1000 : 1
-              if ((x - a) * (y - b) < 0) original += w
-              const ap = a > x ? a - 1 : a
-              const bp = b > y ? b - 1 : b
-              prefix[(ap + 1) * stride + (bp + 1)] += w
-            }
-            for (let r = 1; r <= wt; r++) {
-              let rowSum = 0
-              const rowOff = r * stride
-              const prevOff = rowOff - stride
-              for (let c = 1; c <= wb; c++) {
-                rowSum += prefix[rowOff + c]
-                prefix[rowOff + c] = prefix[prevOff + c] + rowSum
-              }
-            }
-            const colOff = wt * stride
-            const backOff = (g - start - 1) * maxW
-            for (let j = 0; j < wb; j++) {
-              const colSum = prefix[colOff + j]
-              let bestScore = Infinity
-              let bestI = 0
-              for (let i = 0; i < wt; i++) {
-                const rowOff = i * stride
-                const total = prevScore[i] + prefix[rowOff + wb] + colSum - 2 * prefix[rowOff + j]
-                if (total < bestScore) {
-                  bestScore = total
-                  bestI = i
-                }
-              }
-              currScore[j] = bestScore
-              back[backOff + j] = bestI
-            }
-            const tmp = prevScore
-            prevScore = currScore
-            currScore = tmp
+            currScore[j] = bestScore
+            back[backOff + j] = bestI
           }
-        }
-
-        if (finalScore >= original) continue
-        changed = true
-        chosen[spanLen - 2] = finalBestI
-        for (let k = spanLen - 2; k > 0; k--) {
-          chosen[k - 1] = back[(k - 1) * maxW + chosen[k]]
-        }
-        for (let k = 0; k < spanLen - 1; k++) {
-          const li = start + 1 + k
-          const row = orderRow[li]
-          const pos = posRow[li]
-          const u = moveVerts[k]
-          const oldPos = pos[u]
-          const newPos = chosen[k]
-          if (oldPos === newPos) continue
-          if (oldPos < newPos) {
-            for (let p = oldPos + 1; p <= newPos; p++) {
-              const w = row[p]
-              row[p - 1] = w
-              pos[w] = p - 1
-            }
-          } else {
-            for (let p = oldPos - 1; p >= newPos; p--) {
-              const w = row[p]
-              row[p + 1] = w
-              pos[w] = p + 1
-            }
-          }
-          row[newPos] = u
-          pos[u] = newPos
+          const tmp = prevScore
+          prevScore = currScore
+          currScore = tmp
         }
       }
-      if (!changed) break
-    }
-  }
 
+      if (finalScore >= original) continue
+      changed = true
+      chosen[spanLen - 2] = finalBestI
+      for (let k = spanLen - 2; k > 0; k--) {
+        chosen[k - 1] = back[(k - 1) * maxW + chosen[k]]
+      }
+      for (let k = 0; k < spanLen - 1; k++) {
+        const li = start + 1 + k
+        const row = orderRow[li]
+        const pos = posRow[li]
+        const u = moveVerts[k]
+        const oldPos = pos[u]
+        const newPos = chosen[k]
+        if (oldPos === newPos) continue
+        if (oldPos < newPos) {
+          for (let p = oldPos + 1; p <= newPos; p++) {
+            const w = row[p]
+            row[p - 1] = w
+            pos[w] = p - 1
+          }
+        } else {
+          for (let p = oldPos - 1; p >= newPos; p--) {
+            const w = row[p]
+            row[p + 1] = w
+            pos[w] = p + 1
+          }
+        }
+        row[newPos] = u
+        pos[u] = newPos
+      }
+    }
+    if (!changed) break
+  }
+}
+
+function placeOrderedSlots(state: OrderingState): {
+  best: string[][]
+  layerIds: string[][]
+  slots: Map<string, number>
+} {
+  const { nodeById, layer, maxLayer, children, parents, initialRows, orderRow } = state
   const best = orderRow.map((row, li) => {
     const names = initialRows[li]
     return Array.from(row, (u) => names[u])
@@ -1032,22 +1123,48 @@ function orderComponent(
       if (i === 0 || i === row.length - 1) slots.set(id, slots.get(id)! + (i === 0 ? -1 : 1))
     }
   }
-  return { mainIds, nodeById, edges, ranks, layer, maxLayer, children, parents, ranked, gaps, best, layerIds, slots }
+  return { best, layerIds, slots }
 }
 
-function routeComponent(
-  ordered: ReturnType<typeof orderComponent>,
-  heights: Map<string, number>,
+function orderComponent(
+  ids: string[],
+  nodeById: Map<string, GraphNode>,
+  order: Map<string, number>,
+  edges: Section['edges'],
+): OrderedComponent {
+  const state = buildOrderingState(ids, nodeById, order, edges)
+  const bestRow = minimizeCrossings(state)
+  optimizeBypassPlacements(state, bestRow)
+  const { best, layerIds, slots } = placeOrderedSlots(state)
+  return {
+    mainIds: state.mainIds,
+    nodeById: state.nodeById,
+    edges: state.edges,
+    ranks: state.ranks,
+    layer: state.layer,
+    maxLayer: state.maxLayer,
+    children: state.children,
+    parents: state.parents,
+    ranked: state.ranked,
+    gaps: state.gaps,
+    best,
+    layerIds,
+    slots,
+  }
+}
+
+function adjustRowClearance(
+  ordered: OrderedComponent,
+  bandHeight: number[],
   cardWidth: number,
-  compactHeight = 0,
-): ComponentLayout {
-  const { mainIds, nodeById, edges, ranks, layer, maxLayer, children, parents, ranked, gaps, best, layerIds } = ordered
-  const pitch = columnPitch(cardWidth)
+  pitch: number,
+  compactHeight: number,
+): Map<string, number> {
+  const { nodeById, best, layerIds } = ordered
   // Width-dependent clearance must not change the order reused for another viewport.
   const slots = new Map(ordered.slots)
   // Anchor successive wide rows to the same leading column on narrow screens.
   // Half-column offsets at the edge would leave a sliver of the next card visible.
-  const bandHeight = layerIds.map((row) => Math.max(0, ...row.map((id) => heights.get(id)!)))
   let top = 0
   let leading: number | undefined
   for (const [index, row] of best.entries()) {
@@ -1071,8 +1188,15 @@ function routeComponent(
       left = i
     }
   }
-  const center = (id: string) => slots.get(id)! * pitch + cardWidth / 2
+  return slots
+}
 
+function placeBypassRails(
+  ordered: OrderedComponent,
+  center: (id: string) => number,
+  cardWidth: number,
+): Map<string, number>[] {
+  const { nodeById, edges, layer, best } = ordered
   // Intersect successive free intervals to keep each rail straight as long
   // as possible. The virtual order puts outer spans beyond nested departures.
   const rails = best.map(() => new Map<string, number>())
@@ -1109,7 +1233,19 @@ function routeComponent(
       preferred = x
     }
   }
+  return rails
+}
 
+function routeGapPaths(
+  ordered: OrderedComponent,
+  rails: Map<string, number>[],
+  heights: Map<string, number>,
+  bandHeight: number[],
+  center: (id: string) => number,
+  cardWidth: number,
+  compactHeight: number,
+): { edges: RoutedEdge[]; layerY: number[]; maxTracks: number } {
+  const { nodeById, edges, layer, children, parents, gaps, best } = ordered
   type Step = { edge: Section['edges'][number]; sx: number; tx: number; track: number }
   const pathsById = new Map(edges.map((edge) => [edge.id, [] as Pt[]]))
   const layerY = [0]
@@ -1172,33 +1308,17 @@ function routeComponent(
       if (g + 1 === layer.get(edge.to)) points.push({ x: tx, y: layerY[g + 1] })
     }
   }
-  const totalHeight = layerY[maxLayer] + bandHeight[maxLayer]
-  const paths: RoutedEdge[] = edges.map(({ id, from, to }) => ({
+  const routedEdges: RoutedEdge[] = edges.map(({ id, from, to }) => ({
     id,
     from,
     to,
     kind: 'flow',
     points: pathsById.get(id)!,
   }))
+  return { edges: routedEdges, layerY, maxTracks }
+}
 
-  /* -------- card rects + paths -------- */
-
-  const rects = new Map<string, { x: number; y: number; width: number; height: number; layer: number; slot: number }>()
-  for (const id of mainIds) {
-    if (!nodeById.has(id)) continue
-    const li = layer.get(id) ?? 0
-    rects.set(id, {
-      x: (slots.get(id) ?? 0) * pitch,
-      y: layerY[li],
-      width: cardWidth,
-      height: heights.get(id) ?? 56,
-      layer: ranks.get(id)!,
-      slot: slots.get(id) ?? 0,
-    })
-  }
-
-  /* -------- component bounds -------- */
-
+function normalizeComponentBounds(rects: ComponentLayout['rects'], paths: RoutedEdge[]): number {
   let minX = Infinity
   let maxX = -Infinity
   for (const rect of rects.values()) {
@@ -1221,7 +1341,43 @@ function routeComponent(
   const shiftX = 16 - minX
   for (const rect of rects.values()) rect.x += shiftX
   for (const path of paths) for (const point of path.points) point.x += shiftX
-  const width = maxX + shiftX + 16
+  return maxX + shiftX + 16
+}
+
+function routeComponent(
+  ordered: OrderedComponent,
+  heights: Map<string, number>,
+  cardWidth: number,
+  compactHeight = 0,
+): ComponentLayout {
+  const { mainIds, nodeById, ranks, layer, maxLayer, ranked, layerIds } = ordered
+  const pitch = columnPitch(cardWidth)
+  const bandHeight = layerIds.map((row) => Math.max(0, ...row.map((id) => heights.get(id)!)))
+  const slots = adjustRowClearance(ordered, bandHeight, cardWidth, pitch, compactHeight)
+  const center = (id: string) => slots.get(id)! * pitch + cardWidth / 2
+  const rails = placeBypassRails(ordered, center, cardWidth)
+  const {
+    edges: paths,
+    layerY,
+    maxTracks,
+  } = routeGapPaths(ordered, rails, heights, bandHeight, center, cardWidth, compactHeight)
+  const totalHeight = layerY[maxLayer] + bandHeight[maxLayer]
+
+  const rects: ComponentLayout['rects'] = new Map()
+  for (const id of mainIds) {
+    if (!nodeById.has(id)) continue
+    const li = layer.get(id) ?? 0
+    rects.set(id, {
+      x: (slots.get(id) ?? 0) * pitch,
+      y: layerY[li],
+      width: cardWidth,
+      height: heights.get(id) ?? 56,
+      layer: ranks.get(id)!,
+      slot: slots.get(id) ?? 0,
+    })
+  }
+
+  const width = normalizeComponentBounds(rects, paths)
 
   return {
     ids: mainIds,
