@@ -525,5 +525,25 @@
   "ui_store_steam": "View on Steam",
   "ui_store_google": "View on Google Play",
   "ui_store_ps5": "PS5 compatible",
-  "ui_chapter_description": "CLANNAD walkthrough for {context}: choices, branch conditions, and endings."
+  "ui_chapter_description": "CLANNAD walkthrough for {context}: choices, branch conditions, and endings.",
+  "ui_plan_results_count": [
+    {
+      "declarations": [
+        "input count",
+        "local countPlural = count: plural"
+      ],
+      "selectors": [
+        "countPlural"
+      ],
+      "match": {
+        "countPlural=other": "{count} matching targets",
+        "countPlural=one": "{count} matching target"
+      }
+    }
+  ],
+  "ui_companion_reset_done": "Progress cleared",
+  "ui_date_jumped": "Jumped to {date}",
+  "ui_zoom_status": "Zoom {percent}%",
+  "ui_zoom_fit_status": "Chart fit to view, {percent}%",
+  "ui_zoom_fit_width_status": "Chart fit to width, {percent}%"
 }

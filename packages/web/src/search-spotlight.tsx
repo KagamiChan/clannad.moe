@@ -7,9 +7,10 @@ import { Input } from '@/components/ui/input'
 import { Kbd } from '@/components/ui/kbd'
 import { Toggle } from '@/components/ui/toggle'
 import { NativeSelect } from '@/components/ui/native-select'
-import { useId, useMemo, useRef, useState, type KeyboardEvent } from 'react'
+import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent } from 'react'
 import { Layers, Search } from 'lucide-react'
 import { Dialog, DialogContent, DialogTitle, DialogTrigger } from '@/components/ui/dialog'
+import { useAnnounce } from '@/components/ui/live-announcer'
 import { isImeKey } from '@/lib/utils'
 import { CardKindPill } from './flowchart-node-card'
 import { EventIcon, RouteIcon } from './icons'
@@ -78,6 +79,7 @@ function SearchPanel({ lang, onJump, onProgress }: Omit<Props, 'open' | 'onOpenC
   const [active, setActive] = useState(-1)
   const items = useRef(new Map<number, HTMLButtonElement>())
   const { value: searcher, failed } = useAsyncResource(loadSearch, lang)
+  const announce = useAnnounce()
 
   const matches = useMemo(() => searcher?.(query) ?? [], [searcher, query])
   const { hits, total } = useMemo(() => visibleResults(matches, kind, story, grouped), [matches, kind, story, grouped])
@@ -101,6 +103,25 @@ function SearchPanel({ lang, onJump, onProgress }: Omit<Props, 'open' | 'onOpenC
     return result
   }, [hits, grouped])
   const hasQuery = !!query.trim()
+
+  useEffect(() => {
+    if (failed) {
+      announce(m.ui_search_index_error({}, { locale: lang }), { politeness: 'assertive' })
+    } else if (!searcher) {
+      announce(m.ui_search_index_loading({}, { locale: lang }))
+    }
+  }, [announce, failed, lang, searcher])
+
+  useEffect(() => {
+    if (!searcher || failed) return
+    if (!hasQuery) return
+    const loc = { locale: lang }
+    const message = total
+      ? m.ui_results_count({ count: total }, loc) +
+        (total > hits.length ? m.ui_results_cap({ count: hits.length }, loc) : '')
+      : m.ui_no_results({}, loc)
+    return announce(message, { politeness: 'polite', debounceMs: 300 })
+  }, [announce, failed, grouped, hasQuery, hits.length, kind, lang, query, searcher, story, total])
   const resetSelection = () => {
     setActive(-1)
     input.current?.focus()
@@ -238,14 +259,14 @@ function SearchPanel({ lang, onJump, onProgress }: Omit<Props, 'open' | 'onOpenC
           {failed ? (
             <Alert variant="destructive">{m.ui_search_index_error({}, locale)}</Alert>
           ) : !searcher ? (
-            <div role="status" className="grid gap-3 p-2">
+            <div className="grid gap-3 p-2">
               <span className="sr-only">{m.ui_search_index_loading({}, locale)}</span>
               <Skeleton className="h-8 w-11/12" />
               <Skeleton className="h-8 w-3/4" />
               <Skeleton className="h-8 w-5/6" />
             </div>
           ) : (
-            <small className={badgeVariants({ variant: 'sky', className: 'mx-2 my-1' })} role="status">
+            <small className={badgeVariants({ variant: 'sky', className: 'mx-2 my-1' })}>
               {m.ui_results_count({ count: total }, locale)}
               {total > hits.length && m.ui_results_cap({ count: hits.length }, locale)}
             </small>

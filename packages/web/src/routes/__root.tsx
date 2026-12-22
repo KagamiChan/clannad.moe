@@ -5,6 +5,7 @@ import { LANG_KEY, m, hasUiCatalog, loadUi } from '../i18n'
 import { DEFAULT_LANG, languageFromPath } from '@clannad/core/language'
 import { plexSansUrl } from '../fonts'
 import { NavigationProgress } from '../navigation-progress'
+import { LiveAnnouncer } from '@/components/ui/live-announcer'
 import { SiteShell } from '../SiteShell'
 import { BrandWordmark } from '../brand'
 import { site } from '../editorial'
@@ -108,8 +109,10 @@ function RootComponent() {
   }, [])
   return (
     <Provider>
-      <NavigationProgress />
-      <Outlet />
+      <LiveAnnouncer>
+        <NavigationProgress />
+        <Outlet />
+      </LiveAnnouncer>
     </Provider>
   )
 }

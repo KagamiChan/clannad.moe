@@ -453,5 +453,24 @@
   "ui_store_steam": "Steam で見る",
   "ui_store_google": "Google Play で見る",
   "ui_store_ps5": "PS5 互換対応",
-  "ui_chapter_description": "『CLANNAD』{context}の攻略チャート。選択肢・分岐条件・エンディングを確認できます。"
+  "ui_chapter_description": "『CLANNAD』{context}の攻略チャート。選択肢・分岐条件・エンディングを確認できます。",
+  "ui_plan_results_count": [
+    {
+      "declarations": [
+        "input count",
+        "local countPlural = count: plural"
+      ],
+      "selectors": [
+        "countPlural"
+      ],
+      "match": {
+        "countPlural=other": "{count} 件の目標"
+      }
+    }
+  ],
+  "ui_companion_reset_done": "進捗をリセットしました",
+  "ui_date_jumped": "{date} に移動しました",
+  "ui_zoom_status": "ズーム {percent}%",
+  "ui_zoom_fit_status": "全体表示、ズーム {percent}%",
+  "ui_zoom_fit_width_status": "幅に合わせました、ズーム {percent}%"
 }

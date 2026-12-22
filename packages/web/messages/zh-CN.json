@@ -453,5 +453,24 @@
   "ui_store_steam": "前往 Steam",
   "ui_store_google": "前往 Google Play",
   "ui_store_ps5": "兼容 PS5",
-  "ui_chapter_description": "《CLANNAD》{context} 攻略流程：查看关键选项、分支条件与结局路线。"
+  "ui_chapter_description": "《CLANNAD》{context} 攻略流程：查看关键选项、分支条件与结局路线。",
+  "ui_plan_results_count": [
+    {
+      "declarations": [
+        "input count",
+        "local countPlural = count: plural"
+      ],
+      "selectors": [
+        "countPlural"
+      ],
+      "match": {
+        "countPlural=other": "{count} 个符合条件的目标"
+      }
+    }
+  ],
+  "ui_companion_reset_done": "已重置进度",
+  "ui_date_jumped": "已跳转到 {date}",
+  "ui_zoom_status": "缩放 {percent}%",
+  "ui_zoom_fit_status": "已适应全图，缩放 {percent}%",
+  "ui_zoom_fit_width_status": "已适应宽度，缩放 {percent}%"
 }

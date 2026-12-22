@@ -1,5 +1,6 @@
 import { historyLabel } from './presentation'
-import { useMemo } from 'react'
+import { useEffect, useMemo, useRef } from 'react'
+import { useAnnounce } from '@/components/ui/live-announcer'
 import { Progress } from '@/components/ui/progress'
 import {
   STEAM_ACHIEVEMENTS,
@@ -172,6 +173,22 @@ function TargetPicker({ model, picker, school, focus }: PickerProps) {
 
   const idle = !query && filter === 'all' && group === 'ending'
   const goals = idle ? chapterGoals(focus) : []
+  const announce = useAnnounce()
+  const filteredCount =
+    group === 'achievement' ? filterAchievements(model, query, filter === 'incomplete').length : visibleTargets.length
+  const filterMounted = useRef(false)
+
+  useEffect(() => {
+    if (!filterMounted.current) {
+      filterMounted.current = true
+      return
+    }
+    const loc = { locale: lang }
+    const message = filteredCount
+      ? m.ui_plan_results_count({ count: filteredCount }, loc)
+      : m.ui_plan_no_results({}, loc)
+    return announce(message, { politeness: 'polite', debounceMs: 300 })
+  }, [announce, filter, filteredCount, group, lang, query])
   const categoryTitles: Record<TargetGroup, string> = {
     ending: m.ui_companion_endings_tab_count({ count: endingTargets.length }, locale),
     orb: m.ui_companion_orbs_tab_count({ count: orbTargets.length }, locale),
@@ -268,7 +285,7 @@ function TargetPicker({ model, picker, school, focus }: PickerProps) {
           )}
         </ToggleGroup>
       </div>
-      {group !== 'achievement' && !visibleTargets.length && <p role="status">{m.ui_plan_no_results({}, locale)}</p>}
+      {group !== 'achievement' && !visibleTargets.length && <p>{m.ui_plan_no_results({}, locale)}</p>}
       {idle && model.orbCount < 13 && orbTargets.every(isTargetCompleted) && (
         <Alert variant="warm">{m.ui_plan_mismatch({}, locale)}</Alert>
       )}
@@ -414,6 +431,25 @@ function AchievementMeter({ value, max, label }: { value: number; max: number; l
   )
 }
 
+function filterAchievements(
+  model: Pick<AchievementProps['model'], 'progress' | 'lang' | 'displayTitle'>,
+  query: string,
+  incomplete: boolean,
+  remaining = false,
+) {
+  const { progress, lang, displayTitle } = model
+  const items = STEAM_ACHIEVEMENTS.map((item) => ({ item, ...presentAchievement(item, lang, progress) }))
+  const needle = query.trim().toLocaleLowerCase(lang)
+  return items.filter(({ item, unlocked, title, description }) => {
+    if (remaining && item.kind === 'all-achievements') return false
+    if ((remaining || incomplete) && unlocked) return false
+    const labels = [title, description]
+    labels.push(item.id)
+    if (item.kind === 'target') labels.push(displayTitle(item.targetId), routeLabel(lang, routeOf(item.targetId)))
+    return labels.some((label) => label.toLocaleLowerCase(lang).includes(needle))
+  })
+}
+
 function AchievementList({
   model,
   query = '',
@@ -425,28 +461,19 @@ function AchievementList({
   incomplete?: boolean
   remaining?: boolean
 }) {
-  const { progress, lang, displayTitle, choose } = model
+  const { progress, lang, choose } = model
   const locale = { locale: lang }
-  const items = STEAM_ACHIEVEMENTS.map((item) => ({ item, ...presentAchievement(item, lang, progress) }))
-  const needle = query.trim().toLocaleLowerCase(lang)
-  const visible = items.filter(({ item, unlocked, title, description }) => {
-    if (remaining && item.kind === 'all-achievements') return false
-    if ((remaining || incomplete) && unlocked) return false
-    const labels = [title, description]
-    labels.push(item.id)
-    if (item.kind === 'target') labels.push(displayTitle(item.targetId), routeLabel(lang, routeOf(item.targetId)))
-    return labels.some((label) => label.toLocaleLowerCase(lang).includes(needle))
-  })
+  const visible = filterAchievements(model, query, incomplete, remaining)
   return (
     <div className="grid gap-1.5">
       {!remaining && (
         <>
           <AchievementMeter
             value={unlockedAchievementCount(progress)}
-            max={items.length}
+            max={STEAM_ACHIEVEMENTS.length}
             label={m.ui_steam({}, locale)}
           />
-          {!visible.length && <p role="status">{m.ui_plan_no_results({}, locale)}</p>}
+          {!visible.length && <p>{m.ui_plan_no_results({}, locale)}</p>}
         </>
       )}
       {visible.map(({ item, unlocked, title, description }) => {
@@ -545,7 +572,7 @@ function AchievementOverviewView({ model, item, school }: AchievementProps & Pic
       <Card variant="muted" className="p-2.5">
         <AchievementSummary model={model} item={item} />
       </Card>
-      <Alert variant={unlocked ? 'success' : 'info'} className="space-y-2 text-xs">
+      <Alert live="polite" variant={unlocked ? 'success' : 'info'} className="space-y-2 text-xs">
         <strong>{(unlocked ? m.ui_plan_collected : m.ui_plan_incomplete)({}, locale)}</strong>
         {meter && <AchievementMeter value={meter[0]} max={meter[1]} label={title} />}
         {item.kind === 'prologue' && <div>{m.ui_steam_prologue({}, locale)}</div>}
@@ -593,6 +620,20 @@ function ActivePlanView({ model, planner, chosen, activePlan, onTabChange }: Act
   const { canReplay } = activePlan
   const { questions, conflict, nextOrb } = activePlan.recovery()
   const conflictSite = conflict && pathPlanner.activeSite(conflict.key, history.start ?? chosen.id)
+  const announce = useAnnounce()
+  const rewindSummary =
+    conflict && conflictSite
+      ? [
+          m.ui_plan_rewind({}, locale),
+          ...(conflict.before
+            ? [conflict.before.map(displayTitle).join(' / '), m.ui_plan_rewind_then({}, locale)]
+            : []),
+          conflict.accepts.map((id) => answerLabel(model, conflict.key, id, conflictSite)).join(' / '),
+        ].join(' ')
+      : null
+  useEffect(() => {
+    if (rewindSummary) return announce(rewindSummary, { politeness: 'polite' })
+  }, [announce, conflictSite, rewindSummary])
   const achievement = getSteamAchievement(target)
   const showReplay = canReplay && replayTarget === target
   const jump = (id: string, dated = false) => {
@@ -784,6 +825,7 @@ function ActivePlanView({ model, planner, chosen, activePlan, onTabChange }: Act
 
       <Alert
         variant={effectiveAchieved ? 'success' : ready || conditional || confirming ? 'info' : 'warm'}
+        live="polite"
         className="flex items-center gap-2 text-[0.82rem] font-semibold guide-mobile:py-1 guide-mobile:text-xs"
       >
         <StatusIcon size={16} className="shrink-0" aria-hidden="true" />

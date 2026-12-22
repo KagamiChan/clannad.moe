@@ -217,7 +217,7 @@ test.describe(() => {
       await page.goto('/en/guide/intro')
       await waitForHydration(page)
       await page.locator('.nav a[href="/en/guide/public/apr-14"]').click()
-      await expect(page.getByRole('alert')).toContainText('Could not load the chapter')
+      await expect(page.getByRole('main').getByRole('alert')).toContainText('Could not load the chapter')
       await expect(page).toHaveTitle('Could not load the chapter · CLANNAD.MOE')
     })
   })

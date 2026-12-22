@@ -268,7 +268,9 @@ export function CompanionTabs({
         >
           {retry ? (
             <>
-              <Alert variant="destructive">{m.ui_planner_offline({}, locale)}</Alert>
+              <Alert variant="destructive" live="assertive">
+                {m.ui_planner_offline({}, locale)}
+              </Alert>
               <Button type="button" variant="outline" size="sm" onClick={retry}>
                 {m.ui_planner_retry({}, locale)}
               </Button>
