@@ -39,21 +39,25 @@ def plannerTests (c : Catalog) (book : Array Guide.Section) (table : Guide.Menus
   unless failures.isEmpty do
     for f in failures do IO.println s!"{f.status} {f.id}: {f.message}"
     throw (IO.userError "planner baseline failed")
-  -- Missing guide edges prevent a repeat check, but the VM still
-  -- contradicts a missing first-clear effect.
+  -- The VM contradicts the missing first-clear effect in every case.
+  -- A missing prior or fork prevents a repeat check, while a missing
+  -- continuation contradicts the witnessed bypass.
   let card := "tomoyo_0930"
   let some ch := book.find? (fun ch => (ch.clearAwards.getD #[]).any (·.cardId == card))
     | throw (IO.userError s!"missing award {card}")
   let broken := {g with hints := #[], forks := {}, nodes := g.nodes.map fun n =>
     if n.id == card then {n with award := none} else n}
-  for target in #[card, "tomoyo_0922", "tomoyo_0931"] do
+  let checkMissingEdge := fun target repeatStatus => do
     let partialChapter := {ch with edges := ch.edges.filter (·.to != target)}
     let sample := Planner.prepareWithSuggestions Generated.program c #[partialChapter] table
       {db with observations := #[]} prep.baseSuggestions
     let results := Planner.evaluatePure sample broken
     unless results.any (fun f => f.id == "award/" ++ card && f.status == "ERROR") &&
-        results.any (fun f => f.id == "repeat/" ++ card && f.status == "EVIDENCE_GAP") do
+        results.any (fun f => f.id == "repeat/" ++ card && f.status == repeatStatus) do
       throw (IO.userError s!"incorrect award verdicts without edge to {target}")
+  for target in #[card, "tomoyo_0922"] do
+    checkMissingEdge target "EVIDENCE_GAP"
+  checkMissingEdge "tomoyo_0931" "ERROR"
   let lateTask ← IO.asTask (lateContradiction c table db g prep.baseSuggestions)
   -- A matching After Story history cannot witness a probe that supplies
   -- zero orbs or no clears. Neither default is a wildcard.
