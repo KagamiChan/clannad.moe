@@ -29,7 +29,7 @@ const cases: Record<string, [string, string, string]> = {
       choices.set(choice.nodeId, [physical.parentId, physical.choiceNodes[choice.index] ?? option])`,
   ],
   resume: [
-    'path-planner.ts',
+    'planner-solver.ts',
     '.filter(([key]) => !after || sectionOf(key) === sectionOf(start))',
     '.filter(([key, value]) => value !== null && (!after || sectionOf(key) === sectionOf(start)))',
   ],

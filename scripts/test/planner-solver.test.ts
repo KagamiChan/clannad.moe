@@ -452,11 +452,14 @@ test('mid-game resume keeps join caches bounded, canonicalizes join keys, and re
 
   // Verify canonical joins key reuse when equivalent evidence is accumulated in different orders.
   const joinsInstrumented = await variant(
-    ['const joins = new Map<string, boolean>()', 'const joins = new Map<string, boolean>(); let joinMisses = 0'],
-    ['if (!joins.has(key)) {', 'if (!joins.has(key)) { joinMisses++'],
+    [
+      'const joins = new Map<string, boolean>()',
+      'const joins = Object.assign(new Map<string, boolean>(), { misses: 0 })',
+    ],
+    ['if (!joins.has(key)) {', 'if (!joins.has(key)) { joins.misses++'],
     [
       "return blank('blocked', blockers)",
-      "return { ...blank('blocked', blockers), joinMisses, joinsSize: joins.size } as Plan",
+      "return { ...blank('blocked', blockers), joinMisses: (joinValidator.joins as Map<string, boolean> & { misses: number }).misses, joinsSize: joinValidator.joins.size } as Plan",
     ],
   )
   const reordered = joinsInstrumented(graph).plan('end', [], { start: 'R' }) as Plan & {

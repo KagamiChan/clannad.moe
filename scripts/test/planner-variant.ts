@@ -8,21 +8,57 @@ import type { Gate } from '@clannad/core/planner-types'
 import { data } from './planner-snapshot.ts'
 
 const sourceURL = new URL(import.meta.resolve('@clannad/core/path-planner'))
-const solverSource = readFileSync(sourceURL, 'utf8')
+const plannerModules = [
+  './planner-index.ts',
+  './planner-analysis.ts',
+  './planner-join.ts',
+  './planner-inspection.ts',
+  './planner-solver.ts',
+  './planner-queries.ts',
+  './path-planner.ts',
+] as const
+const moduleSources = new Map(
+  plannerModules.map((file) => [file, readFileSync(new URL(file, sourceURL), 'utf8')] as const),
+)
+let variantId = 0
+
 export async function variant(...edits: [string | RegExp, string][]): Promise<typeof createPathPlanner> {
-  let source = solverSource
+  const sources = new Map(moduleSources)
+  const modified = new Set<string>()
   for (const [from, to] of edits) {
-    assert.equal(source.split(from).length, 2, String(from))
-    source = source.replace(from, to)
+    const matches = plannerModules.filter((file) => sources.get(file)!.split(from).length > 1)
+    assert.equal(matches.length, 1, String(from))
+    const target = matches[0]
+    const current = sources.get(target)!
+    assert.equal(current.split(from).length, 2, String(from))
+    sources.set(target, current.replace(from, to))
+    modified.add(target)
   }
-  const js = stripTypeScriptTypes(source).replace(
-    /from '(\.\/[^']+)'/g,
-    (_, file) => "from '" + new URL(file, sourceURL).href + "'",
-  )
-  const code = js + '\nexport let unreachable; export function configure(fn) { unreachable = fn }'
-  const module = await import('data:text/javascript;base64,' + Buffer.from(code).toString('base64'))
-  if (js.includes('unreachable(')) module.configure(unreachableFactory())
-  return module.createPathPlanner
+  const rebuilt = new Map<string, string>()
+  const toConfigure: string[] = []
+  const runId = ++variantId
+  for (const file of plannerModules) {
+    const source = sources.get(file)!
+    const importsRebuilt = [...source.matchAll(/from '(\.\/[^']+)'/g)].some(([, dep]) => rebuilt.has(dep))
+    if (!modified.has(file) && !importsRebuilt) continue
+    let js = stripTypeScriptTypes(source).replace(
+      /from '(\.\/[^']+)'/g,
+      (_, dep) => "from '" + (rebuilt.get(dep) ?? new URL(dep, sourceURL).href) + "'",
+    )
+    const needsOracle = js.includes('unreachable(')
+    if (needsOracle) {
+      js += `\nexport let unreachable; export function configure(fn) { unreachable = fn }\n/* variant:${runId} */`
+    }
+    const url = 'data:text/javascript;base64,' + Buffer.from(js).toString('base64')
+    rebuilt.set(file, url)
+    if (needsOracle) toConfigure.push(url)
+  }
+  for (const url of toConfigure) {
+    const mod = await import(url)
+    mod.configure(unreachableFactory())
+  }
+  const entry = await import(rebuilt.get('./path-planner.ts') ?? sourceURL.href)
+  return entry.createPathPlanner
 }
 
 export const withoutPruning: [string, string] = ['if (forbidden?.has(id)) return', 'return new Map()']
