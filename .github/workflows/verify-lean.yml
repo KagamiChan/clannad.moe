@@ -25,23 +25,67 @@ permissions:
   contents: read
 
 jobs:
-  verify-lean:
+  build-lean:
     runs-on: ubuntu-latest
+    outputs:
+      run-steam: ${{ steps.scope.outputs.run-steam }}
+      run-clannad: ${{ steps.scope.outputs.run-clannad }}
+      cache-key: ${{ steps.lean-cache.outputs.cache-primary-key }}
     defaults:
       run:
         working-directory: formal
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          node-version: 24
-          cache: pnpm
-      - name: Export compiled planner transitions
+          fetch-depth: ${{ github.event_name == 'pull_request' && 2 || 1 }}
+      - name: Classify verification scope
+        id: scope
         working-directory: .
+        env:
+          EVENT_NAME: ${{ github.event_name }}
         run: |
-          pnpm install --frozen-lockfile
-          node scripts/planner/export-planner-graph.ts formal/planner-graph.json
+          if [ "$EVENT_NAME" != "pull_request" ]; then
+            echo "run-steam=true" >> "$GITHUB_OUTPUT"
+            echo "run-clannad=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          if ! git rev-parse --verify -q HEAD^1 >/dev/null || ! git rev-parse --verify -q HEAD^2 >/dev/null; then
+            echo "::warning::PR merge parents unavailable; running both Steam and CLANNAD verification."
+            echo "run-steam=true" >> "$GITHUB_OUTPUT"
+            echo "run-clannad=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          mapfile -t changed < <(git diff --name-only HEAD^1 HEAD)
+          run_steam=false
+          run_clannad=false
+
+          for file in "${changed[@]}"; do
+            if [[ "$file" =~ ^data/steam/.*\.json$ ]] \
+              || [[ "$file" =~ ^tools/.*\.py$ ]]; then
+              run_steam=true
+            elif [[ "$file" == "package.json" || "$file" == "pnpm-lock.yaml" || "$file" == "pnpm-workspace.yaml" ]] \
+              || [[ "$file" =~ ^packages/core/ ]] \
+              || [[ "$file" =~ ^scripts/planner/ ]] \
+              || [[ "$file" =~ ^data/sections/.*\.json$ ]]; then
+              run_clannad=true
+            else
+              # Shared and unrecognized paths require both domains.
+              run_steam=true
+              run_clannad=true
+              break
+            fi
+          done
+
+          if [ "$run_steam" = "false" ] && [ "$run_clannad" = "false" ]; then
+            echo "::warning::No domain-specific verification path matched; running both Steam and CLANNAD verification."
+            run_steam=true
+            run_clannad=true
+          fi
+
+          echo "run-steam=$run_steam" >> "$GITHUB_OUTPUT"
+          echo "run-clannad=$run_clannad" >> "$GITHUB_OUTPUT"
       - uses: leanprover/lean-action@841eaf6e2f0625d0822542fb7d8c2ebde453927c # v1.8.0
         with:
           lake-package-directory: formal
@@ -76,20 +120,172 @@ jobs:
         with:
           path: formal/.lake/build
           key: ${{ steps.lean-cache.outputs.cache-primary-key }}
+      - run: lake env lean -DautoImplicit=false -DrelaxedAutoImplicit=false -DwarningAsError=true -Dlinter.unusedVariables=true Axioms.lean
+      - run: lake exe test-engine
+
+  steam-verify:
+    needs: [build-lean]
+    if: ${{ needs.build-lean.outputs.run-steam == 'true' }}
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: formal
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Restore Lean build
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: formal/.lake/build
+          key: ${{ needs.build-lean.outputs.cache-key }}
+          fail-on-cache-miss: true
       - name: Verify public Steam models without game archives
         run: |
           python3 -B ../tools/steam_witnesses.py --test --output "${{ runner.temp }}/steam-paths.json"
           .lake/build/bin/steam-verify "${{ runner.temp }}/steam-paths.json" > "${{ runner.temp }}/steam.jsonl"
           jq -sS . ../data/steam/{Kanon,AIR}/verification.json > "${{ runner.temp }}/expected.json"
           jq -sS . "${{ runner.temp }}/steam.jsonl" | diff -u "${{ runner.temp }}/expected.json" -
-      - run: lake env lean -DautoImplicit=false -DrelaxedAutoImplicit=false -DwarningAsError=true -Dlinter.unusedVariables=true Axioms.lean
-      - run: lake exe test-engine
+
+  clannad-strict-gaps:
+    needs: [build-lean]
+    if: ${{ needs.build-lean.outputs.run-clannad == 'true' }}
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: formal
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: pnpm
+      - name: Export compiled planner transitions
+        working-directory: .
+        run: |
+          pnpm install --frozen-lockfile
+          node scripts/planner/export-planner-graph.ts formal/planner-graph.json
+      - name: Restore Lean build
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: formal/.lake/build
+          key: ${{ needs.build-lean.outputs.cache-key }}
+          fail-on-cache-miss: true
       - id: strict
-        run: lake exe clannad-verify --strict-gaps --save-corpus "${{ runner.temp }}/corpus.json" --json verification.json
-      - run: lake exe clannad-verify --test --corpus "${{ runner.temp }}/corpus.json"
+        run: |
+          mkdir -p "${{ runner.temp }}/clannad-test-inputs"
+          .lake/build/bin/clannad-verify --strict-gaps --save-corpus "${{ runner.temp }}/clannad-test-inputs/corpus.json" --json verification.json
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: ${{ !cancelled() && (steps.strict.outcome == 'success' || steps.strict.outcome == 'failure') }}
         with:
           name: lean-guide-verification
           path: formal/verification.json
           if-no-files-found: error
+      - name: Stage test shard inputs
+        run: cp planner-graph.json "${{ runner.temp }}/clannad-test-inputs/planner-graph.json"
+      - name: Upload test shard inputs
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: clannad-test-inputs
+          path: ${{ runner.temp }}/clannad-test-inputs
+          if-no-files-found: error
+          retention-days: 1
+
+  clannad-tests:
+    needs: [build-lean, clannad-strict-gaps]
+    if: ${{ needs.build-lean.outputs.run-clannad == 'true' }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: ['1/4', '2/4', '3/4', '4/4']
+    defaults:
+      run:
+        working-directory: formal
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+        # Only plannerTests invokes Node. The eighth suite maps to shard 4/4 in VerifyMain.lean.
+        if: &planner-shard ${{ matrix.shard == '4/4' }}
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        if: *planner-shard
+        with:
+          node-version: 24
+          cache: pnpm
+      - name: Install workspace dependencies
+        if: *planner-shard
+        working-directory: .
+        run: pnpm install --frozen-lockfile
+      - name: Restore Lean build
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: formal/.lake/build
+          key: ${{ needs.build-lean.outputs.cache-key }}
+          fail-on-cache-miss: true
+      - name: Download test shard inputs
+        uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
+        with:
+          name: clannad-test-inputs
+          path: ${{ runner.temp }}/clannad-test-inputs
+      - name: Run sharded CLANNAD regression tests
+        run: |
+          cp "${{ runner.temp }}/clannad-test-inputs/planner-graph.json" planner-graph.json
+          .lake/build/bin/clannad-verify --test --corpus "${{ runner.temp }}/clannad-test-inputs/corpus.json" --shard "${{ matrix.shard }}"
+
+  verify-lean:
+    needs: [build-lean, steam-verify, clannad-strict-gaps, clannad-tests]
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - name: Require all scheduled verification jobs to succeed
+        env:
+          BUILD_RESULT: ${{ needs.build-lean.result }}
+          RUN_STEAM: ${{ needs.build-lean.outputs.run-steam }}
+          RUN_CLANNAD: ${{ needs.build-lean.outputs.run-clannad }}
+          STEAM_RESULT: ${{ needs.steam-verify.result }}
+          STRICT_GAPS_RESULT: ${{ needs.clannad-strict-gaps.result }}
+          TESTS_RESULT: ${{ needs.clannad-tests.result }}
+        run: |
+          if [ "$BUILD_RESULT" != "success" ]; then
+            echo "build-lean did not succeed: $BUILD_RESULT" >&2
+            exit 1
+          fi
+          if [ "$RUN_STEAM" != "true" ] && [ "$RUN_STEAM" != "false" ]; then
+            echo "Unexpected run-steam output: '$RUN_STEAM'" >&2
+            exit 1
+          fi
+          if [ "$RUN_CLANNAD" != "true" ] && [ "$RUN_CLANNAD" != "false" ]; then
+            echo "Unexpected run-clannad output: '$RUN_CLANNAD'" >&2
+            exit 1
+          fi
+          if [ "$RUN_STEAM" = "false" ] && [ "$RUN_CLANNAD" = "false" ]; then
+            echo "Neither Steam nor CLANNAD verification was scheduled" >&2
+            exit 1
+          fi
+          if [ "$RUN_STEAM" = "true" ]; then
+            if [ "$STEAM_RESULT" != "success" ]; then
+              echo "steam-verify did not succeed: $STEAM_RESULT" >&2
+              exit 1
+            fi
+          elif [ "$STEAM_RESULT" != "skipped" ]; then
+            echo "steam-verify was expected to be skipped, got: $STEAM_RESULT" >&2
+            exit 1
+          fi
+          if [ "$RUN_CLANNAD" = "true" ]; then
+            if [ "$STRICT_GAPS_RESULT" != "success" ]; then
+              echo "clannad-strict-gaps did not succeed: $STRICT_GAPS_RESULT" >&2
+              exit 1
+            fi
+            if [ "$TESTS_RESULT" != "success" ]; then
+              echo "clannad-tests did not succeed: $TESTS_RESULT" >&2
+              exit 1
+            fi
+          else
+            if [ "$STRICT_GAPS_RESULT" != "skipped" ]; then
+              echo "clannad-strict-gaps was expected to be skipped, got: $STRICT_GAPS_RESULT" >&2
+              exit 1
+            fi
+            if [ "$TESTS_RESULT" != "skipped" ]; then
+              echo "clannad-tests was expected to be skipped, got: $TESTS_RESULT" >&2
+              exit 1
+            fi
+          fi
