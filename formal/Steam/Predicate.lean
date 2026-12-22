@@ -5,9 +5,6 @@ accelerate construction. Every cached result carries its logical specification. 
 namespace Steam.Reduction
 open Clannad
 
-deriving instance Hashable for Clannad.Bin
-deriving instance Hashable for Clannad.Expr
-
 inductive Formula where
   | lit (value : Bool)
   | fork (digest : UInt64) (test : Option Expr) (yes no : Formula)

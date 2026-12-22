@@ -34,7 +34,7 @@ def Expr.eval (s : Store) : Expr → Int
 inductive NameMode where
   | steamDefault
   | custom (profile : Nat)
-  deriving DecidableEq, Repr, Inhabited
+  deriving DecidableEq, Repr, Inhabited, Hashable
 
 structure State where
   cursor : Option Cursor := none
@@ -42,14 +42,14 @@ structure State where
   regs : Store := []
   syscomEnabled : Bool := true
   names : NameMode := .steamDefault
-  deriving DecidableEq, Repr, Inhabited
+  deriving DecidableEq, Repr, Inhabited, Hashable
 
 inductive Action where
   | advance | interrupt
   | enter (index : Nat)
   | choose (index : Nat)
   | answer (yes : Bool)
-  deriving Repr, Inhabited, DecidableEq
+  deriving Repr, Inhabited, DecidableEq, Hashable
 
 /-- Each successful promotion redraws the title and rechecks the next threshold. -/
 def titleUpdate (p : Program) (regs : Store) : Store :=
