@@ -211,6 +211,35 @@ def savedProfileTest : IO Unit := do
   unless restored.contains 0 && restored.contains 1 do
     throw (IO.userError "profile extraction conflated two saved school histories")
 
+private def hasNovelFeature (coverage delta : InputCoverage) : Bool := Id.run do
+  for f in delta do
+    unless coverage.contains f do return true
+  return false
+
+private def mergeNovel (coverage delta : InputCoverage) : Bool × InputCoverage := Id.run do
+  unless hasNovelFeature coverage delta do return (false,coverage)
+  let mut acc := coverage
+  for f in delta do
+    unless acc.contains f do acc := acc.insert f
+  return (true,acc)
+
+private def indexPathBatch (p : Program) (idx : Tags) (done_ : Corpus → Bool)
+    (db : Corpus) (paths : Array Path) : IO (Corpus × Bool) := do
+  let mut db := db
+  for base in [:paths.size:16] do
+    let stop := min paths.size (base + 16)
+    let mut jobs := #[]
+    for j in [base:stop] do
+      let path := paths[j]!
+      let traceIdx := db.traces.size + (j - base)
+      jobs := jobs.push (← IO.asTask do
+        let result ← IO.lazyPure fun _ => ({} : Corpus).indexTrace p idx (.ofPath path) (some path.state) traceIdx
+        IO.ofExcept result)
+    for job in jobs do
+      db := db.mergeTrace (← IO.wait job >>= IO.ofExcept)
+      if done_ db then return (db,true)
+  return (db,false)
+
 /-- Process one queued profile. The outer loop below only pops the next head and
 tail-calls itself, so no per-entry closure drives the growing queue. -/
 private def expandEntry (p : Program) (idx : Tags) (graph : Graph) (done_ : Corpus → Bool)
@@ -219,31 +248,50 @@ private def expandEntry (p : Program) (idx : Tags) (graph : Graph) (done_ : Corp
   let (run,start) := entry
   let (_,_,forks) := scanInputs p graph idx run coverage true
   let trials ← forks.mapM fun fork => IO.asTask (IO.lazyPure fun _ => scanInputs p graph idx fork {} false true)
+  let mut trialResults := Array.mkEmpty forks.size
+  for trial in trials do
+    trialResults := trialResults.push (← IO.wait trial >>= IO.ofExcept)
+  -- Forks with no novel feature against the initial coverage will always need
+  -- their unrecorded candidates evaluated; launch all of them in parallel.
+  let mut preJobs : Std.HashMap Nat (Array (_root_.Task (Except IO.Error (InputPrefix × InputCoverage × Array InputRun)))) := {}
+  for i in [:forks.size] do
+    let (_,features,unrecorded) := trialResults[i]!
+    if !unrecorded.isEmpty && !hasNovelFeature coverage features then
+      let jobs ← unrecorded.mapM fun cand => IO.asTask (IO.lazyPure fun _ => scanInputs p graph idx cand {} false)
+      preJobs := preJobs.insert i jobs
   let mut coverage := coverage
-  let mut db := db
+  let mut pendingPaths : Array Path := #[]
   let mut added : Array (InputRun × InputPrefix) := #[]
-  let mut stopped := false
-  for (fork,trial) in forks.zip trials do
-    if stopped then break
+  let recordProductive := fun (endPath : InputPrefix) (candidate : InputRun)
+      (pendingPaths : Array Path) (added : Array (InputRun × InputPrefix)) =>
+    let tape := endPath.played.fold (fun tape pos used =>
+      let prior := tape[pos]?.getD #[]
+      tape.insert pos (used ++ prior.extract used.size prior.size)) candidate.tape
+    (pendingPaths.push endPath.path, added.push ({start := start,tape},start))
+  for i in [:forks.size] do
+    let fork := forks[i]!
     -- Changing an input can expose a decision absent from the original run.
     -- Try its legal arms before discarding an otherwise familiar continuation.
-    let (stop,features,unrecorded) ← IO.wait trial >>= IO.ofExcept
-    let (productive,next) := features.fold (fun (productive,acc) feature =>
-      if acc.contains feature then (productive,acc) else (true,acc.insert feature)) (false,coverage)
-    let candidates := if productive then #[fork] else unrecorded
-    for candidate in candidates do
-      if stopped then break
-      let (endPath,seen,_) := if productive then (stop,next,#[]) else
-        scanInputs p graph idx candidate coverage false
-      if seen.size > coverage.size then
-        db ← IO.ofExcept (db.add p idx endPath.path)
-        if done_ db then stopped := true
-        else
-          let tape := endPath.played.fold (fun tape pos used =>
-            let prior := tape[pos]?.getD #[]
-            tape.insert pos (used ++ prior.extract used.size prior.size)) candidate.tape
-          added := added.push ({start := start,tape},start)
+    let (stop,features,unrecorded) := trialResults[i]!
+    let (productive,next) := mergeNovel coverage features
+    if productive then
+      coverage := next
+      let (p',a') := recordProductive stop fork pendingPaths added
+      pendingPaths := p'
+      added := a'
+    else if !unrecorded.isEmpty then
+      let jobs ← match preJobs[i]? with
+        | some jobs => pure jobs
+        | none => unrecorded.mapM fun cand => IO.asTask (IO.lazyPure fun _ => scanInputs p graph idx cand {} false)
+      for (candidate,job) in unrecorded.zip jobs do
+        let (endPath,candFeatures,_) ← IO.wait job >>= IO.ofExcept
+        let (novel,seen) := mergeNovel coverage candFeatures
+        if novel then
           coverage := seen
+          let (p',a') := recordProductive endPath candidate pendingPaths added
+          pendingPaths := p'
+          added := a'
+  let (db,stopped) ← indexPathBatch p idx done_ db pendingPaths
   return (coverage,db,added,stopped)
 
 @[noinline] private def expandStep (p : Program) (idx : Tags) (graph : Graph) (done_ : Corpus → Bool)

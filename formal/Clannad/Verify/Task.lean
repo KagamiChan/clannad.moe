@@ -12,6 +12,9 @@ structure Task where
   plans : List (List Observation)
   covered : Corpus → Bool
   accepts : Certificate → Bool
+  /-- Optional checker taking a precomputed interval start (`EdgeStart`),
+  interval actions, and target state to avoid replaying `cert.history`. -/
+  acceptsFrom : Option (NameMode → EdgeStart → List Action → State → Bool) := none
   extend : Bool := false
   historySites : Std.HashSet Cursor := {}
   indexed : Option (Corpus → Array Hit) := none
