@@ -124,9 +124,18 @@ test('ResetProgressControl preserves focus across open, cancel, Escape, and conf
   await page.keyboard.press('Enter')
   await expect(resetBtn).toBeFocused()
 
-  // Escape returns focus to Reset progress without closing the companion panel
+  // Escape dismisses only the topmost layer.
   await page.keyboard.press('Enter')
   await expect(cancelBtn).toBeFocused()
+  await cancelBtn.dispatchEvent('keydown', { key: 'Escape', isComposing: true })
+  await expect(cancelBtn).toBeFocused()
+  await page.keyboard.press('Control+k')
+  const search = page.getByRole('combobox', { name: 'Search the guide' })
+  await expect(search).toBeFocused()
+  await page.keyboard.press('Escape')
+  await expect(search).toBeHidden()
+  await expect(cancelBtn).toBeVisible()
+  await cancelBtn.focus()
   await page.keyboard.press('Escape')
   await expect(resetBtn).toBeFocused()
 
