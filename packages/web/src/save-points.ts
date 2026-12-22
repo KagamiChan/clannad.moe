@@ -1,4 +1,10 @@
-import { matchesSavePrefix, type ChoiceStep, type Plan, type createPathPlanner } from '@clannad/core/path-planner'
+import {
+  matchesSavePrefix,
+  type ChoiceStep,
+  type Plan,
+  type RunHistory,
+  type createPathPlanner,
+} from '@clannad/core/path-planner'
 import type { PersistentGate, PlannerData, SavePoint } from '@clannad/core/planner-types'
 
 export type SaveReason = { alternatives: [question: string, choice: string][][]; label: string; outcome: boolean }
@@ -34,12 +40,21 @@ export function activeSavePoints(
   title: (id: string, route?: string) => string,
   requirementLabel: (gate: PersistentGate) => string,
   unlockLabel: (done: number) => string,
-  source: Requirements | (Pick<Plan, 'choices'> & { replay?: boolean }),
+  source: Requirements | (Pick<Plan, 'choices'> & { replay?: boolean; current?: RunHistory['current'] }),
   full = true,
   schoolLabel = 'School Life',
 ): ActiveSavePoints {
   const requirements = 'choices' in source ? undefined : source
+  const current = 'choices' in source ? source.current : undefined
   const visits = new Map<string, number>()
+  const prefix = {
+    has(choice: string) {
+      if (visits.has(choice)) return true
+      if (!current) return false
+      const pick = saveChoices[choice]?.pick
+      return Boolean(pick && current[pick[0]] === pick[1])
+    },
+  }
   const returns: ActiveSavePoint[] = []
   const active = Object.assign(new Map<string, ActiveSavePoint>(), { returns })
   const labels = new Map<string, Set<string>>()
@@ -82,7 +97,7 @@ export function activeSavePoints(
         if (!step && requirements?.excluded.has(id)) continue
         const path = paths[id]
         const { section, individual, prior, alternatives, outcome, followUp, example } = path
-        if (alternative?.conditional?.includes(id) && !matchesSavePrefix(path, visits)) continue
+        if (alternative?.conditional?.includes(id) && !matchesSavePrefix(path, prefix)) continue
         const route = point.scope === 'cross-route' && !individual ? section : undefined
         const key = route ?? id
         const needs = persistent(id)

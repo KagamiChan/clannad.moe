@@ -219,7 +219,9 @@ export function Guide({
             new Set(value),
             fullNodeIndex,
             lang,
-            target ? { plan, full: !history.start, replay: replayTarget === target } : { school: history.school },
+            target
+              ? { plan, full: !history.start, replay: replayTarget === target, current: history.current }
+              : { school: history.school },
           )
         : undefined,
     [saveHints, companion, value, fullNodeIndex, lang, history, plan, target, replayTarget],
