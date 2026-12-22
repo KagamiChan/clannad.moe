@@ -37,6 +37,8 @@ test('home redirect, timeline filters, locale cookie and canonical links', async
   await expect(page.locator('.home-continue-link'), 'No continue link before visiting a node').toHaveCount(0)
   const cta = page.locator('.home-actions a[href="/en/guide/intro"]')
   await expect(cta).toBeVisible()
+  await expect(page.locator('.site-shell footer a').first()).toHaveCSS('text-decoration-line', 'underline')
+  await expect(page.locator('.site-shell footer time')).toHaveCSS('text-decoration-line', 'none')
   expect(await cta.evaluate((el) => el.getBoundingClientRect().bottom <= innerHeight)).toBeTruthy()
   expect(await page.evaluate(() => document.documentElement.scrollHeight <= innerHeight)).toBeTruthy()
   await page.locator('header').getByRole('link', { name: 'Timeline', exact: true }).click()
@@ -79,6 +81,8 @@ test('home redirect, timeline filters, locale cookie and canonical links', async
   await expect(guide.drawer).toBeVisible()
   const statusBar = page.locator('.app > footer')
   await expect(page.locator('footer:visible')).toHaveCount(1)
+  await expect(statusBar.locator('a').first()).toHaveCSS('text-decoration-line', 'underline')
+  await expect(statusBar.locator('time')).toHaveCSS('text-decoration-line', 'none')
   expect(
     await statusBar.evaluate((el) => {
       const rect = el.getBoundingClientRect()

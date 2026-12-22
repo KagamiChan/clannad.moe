@@ -793,7 +793,10 @@ test('chart overlay follows the target and can be hidden and restored', async ({
   await active.locator('[data-plan-step] [data-plan-node=apr18_0350]').click()
   const keyCard = page.locator('.node.focused[data-node=apr18_0350][data-planner-node=critical]')
   await expect(keyCard.getByText('Key choice', { exact: true })).toBeVisible()
-  await expect(page.locator('[data-node=apr18_0330][data-planner-node=path]')).toBeVisible()
+  const pathCard = page.locator('[data-node=apr18_0330][data-planner-node=path]')
+  await expect(pathCard).toBeVisible()
+  await expect(pathCard.getByText('On path', { exact: true })).toBeVisible()
+  await expect(pathCard).toHaveCSS('outline-style', 'dotted')
   await expect(page.locator('[data-planner-node=critical]:not([data-card-kind=option])')).toHaveCount(0)
   await active.locator('[data-plan-step]').last().scrollIntoViewIfNeeded()
   await pill.locator('button').first().click()
@@ -1218,4 +1221,18 @@ test('Save Points identify which April 17 challenge to follow', async ({ guide }
   await expect(guide.drawer.locator('[data-save-point]')).toContainText(
     'April 17 Follow him (Sunohara challenges Tomoyo (round 4))',
   )
+})
+
+test('CommentBody choice chips expose non-color polarity markers and accessible text', async ({ guide }) => {
+  await guide.gotoChapter('en', 'nagisa', 'nagisa_0300')
+  const positive = guide.drawer.locator('.choice.a').first()
+  const negative = guide.drawer.locator('.choice.b').first()
+  await expect(positive).toBeVisible()
+  await expect(negative).toBeVisible()
+  await expect(positive.locator('[data-choice-polarity="+"] svg')).toBeVisible()
+  await expect(positive.locator('[data-choice-polarity="+"] .sr-only')).toHaveText('Positive')
+  await expect(positive).toHaveCSS('text-decoration-line', 'underline')
+  await expect(negative.locator('[data-choice-polarity="-"] svg')).toBeVisible()
+  await expect(negative.locator('[data-choice-polarity="-"] .sr-only')).toHaveText('Negative')
+  await expect(negative).toHaveCSS('text-decoration-line', 'underline')
 })

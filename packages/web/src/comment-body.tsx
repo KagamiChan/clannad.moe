@@ -1,4 +1,5 @@
 import { Link } from '@tanstack/react-router'
+import { Minus, Plus } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { qualifyCommentLinks } from './comment-template'
 import { EventBadge } from './flowchart-node-card'
@@ -189,12 +190,30 @@ export function CommentBody({
                   // A linked path chip navigates to the canonical option card.
                   // Unlinked chips are the manual legend's plain sample text.
                   const target = choice.ref ? { sectionId: choice.ref.sectionId, node: choice.ref.nodeId } : null
+                  const polarity =
+                    choice.style === '+' ? (
+                      <span
+                        className="choice-polarity inline-flex shrink-0 items-center text-[#1f623f]"
+                        data-choice-polarity="+"
+                      >
+                        <Plus size={11} strokeWidth={2.6} aria-hidden="true" />
+                        <span className="sr-only">{m.ui_choice_positive({}, { locale: lang })}</span>
+                      </span>
+                    ) : choice.style === '-' ? (
+                      <span
+                        className="choice-polarity inline-flex shrink-0 items-center text-[#8a580e]"
+                        data-choice-polarity="-"
+                      >
+                        <Minus size={11} strokeWidth={2.6} aria-hidden="true" />
+                        <span className="sr-only">{m.ui_choice_negative({}, { locale: lang })}</span>
+                      </span>
+                    ) : null
                   const className = cn(
                     'choice inline-flex items-center gap-1 rounded-md border bg-[#f8fbfe] px-2 py-0.5 text-[0.84rem] text-[var(--ink-primary)]',
                     choice.style === '+'
-                      ? 'a border-[#b6dbc4]'
+                      ? 'a border-[#6fb38e]'
                       : choice.style === '-'
-                        ? 'b border-[#dfc9a4]'
+                        ? 'b border-[#cca362]'
                         : 'border-[var(--border-soft)]',
                     target &&
                       'token-ref rounded bg-white/80 px-1 font-medium after:ml-0.5 after:text-xs after:content-["↗"] underline decoration-current/45 underline-offset-2 transition-colors hover:bg-[var(--accent-sky-soft)] hover:decoration-current',
@@ -209,10 +228,14 @@ export function CommentBody({
                           search={{ node: target.node }}
                           className={className}
                         >
+                          {polarity}
                           {choice.text}
                         </Link>
                       ) : (
-                        <span className={className}>{choice.text}</span>
+                        <span className={className}>
+                          {polarity}
+                          {choice.text}
+                        </span>
                       )}
                     </span>
                   )
