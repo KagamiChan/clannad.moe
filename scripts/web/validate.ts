@@ -33,11 +33,15 @@ type ValidateManifest = Manifest & {
   steam?: { choices: number; menus: number; choiceOccurrences: number; choiceNodeIds: number }
 }
 
-const ROOT = process.cwd()
-const readJson = <T = unknown>(file: string): T => JSON.parse(fs.readFileSync(path.join(ROOT, file), 'utf8')) as T
-const errors: string[] = []
-const check = (condition: unknown, message: string): void => {
-  if (!condition) errors.push(message)
+type Guide = ReturnType<typeof loadGuide>
+
+const readJson = <T = unknown>(root: string, file: string): T =>
+  JSON.parse(fs.readFileSync(path.join(root, file), 'utf8')) as T
+
+function createCheck(errors: string[]) {
+  return (condition: unknown, message: string): void => {
+    if (!condition) errors.push(message)
+  }
 }
 
 const CANONICAL_IDS = Object.values(CANONICAL).flat()
@@ -109,357 +113,405 @@ const EXPECTED_DATES: Record<string, string[]> = {
 }
 
 // ---------------------------------------------------------------------------
-// Load
+// Manifest
 // ---------------------------------------------------------------------------
-const guide = loadGuide()
-const { sections, nodeIndex, menuTable, chunkValues, buildNodeIndex } = guide
-const manifest: ValidateManifest = guide.manifest
-const eventMarks: string[] = manifest.assets?.eventMarks ?? []
+export function validateManifest(guide: Guide, errors: string[]): void {
+  const check = createCheck(errors)
+  const { sections } = guide
+  const manifest: ValidateManifest = guide.manifest
 
-check(manifest.routes?.length === 12, `expected 12 routes, got ${manifest.routes?.length}`)
-check(sections.size === 24, `expected 24 section files, got ${sections.size}`)
-for (const [route, ids] of Object.entries(CANONICAL)) {
-  const entry = manifest.routes?.find((item) => item.id === route)
-  check(!!entry, 'missing route ' + route)
-  if (!entry) continue
-  check(
-    JSON.stringify(entry.sections?.map((s) => s.sectionId)) === JSON.stringify(ids),
-    `route ${route} section list mismatch`,
-  )
-  check(entry.labelId && typeof entry.labelId === 'string', 'route labelId missing: ' + route)
-  for (const section of entry.sections as unknown as Array<{ titleId?: unknown }>)
-    check(section.titleId === undefined, `route ${route} section keeps titleId; section titles live only in core.json`)
-  for (const sectionId of ids) check(sections.has(sectionId), 'missing canonical section ' + sectionId)
+  check(manifest.routes?.length === 12, `expected 12 routes, got ${manifest.routes?.length}`)
+  check(sections.size === 24, `expected 24 section files, got ${sections.size}`)
+  for (const [route, ids] of Object.entries(CANONICAL)) {
+    const entry = manifest.routes?.find((item) => item.id === route)
+    check(!!entry, 'missing route ' + route)
+    if (!entry) continue
+    check(
+      JSON.stringify(entry.sections?.map((s) => s.sectionId)) === JSON.stringify(ids),
+      `route ${route} section list mismatch`,
+    )
+    check(entry.labelId && typeof entry.labelId === 'string', 'route labelId missing: ' + route)
+    for (const section of entry.sections as unknown as Array<{ titleId?: unknown }>)
+      check(
+        section.titleId === undefined,
+        `route ${route} section keeps titleId; section titles live only in core.json`,
+      )
+    for (const sectionId of ids) check(sections.has(sectionId), 'missing canonical section ' + sectionId)
+  }
+  checkRouteRequiredFields(manifest.routes, check)
+  for (const id of sections.keys()) check(CANONICAL_SET.has(id), 'unexpected section file ' + id)
 }
-checkRouteRequiredFields(manifest.routes, check)
-for (const id of sections.keys()) check(CANONICAL_SET.has(id), 'unexpected section file ' + id)
 
 // ---------------------------------------------------------------------------
 // Per-section structure
 // ---------------------------------------------------------------------------
-const { manual } = guide
-const { contents: manualContents, legendText: manualLegendText, legendComments: manualLegendComments } = manual
-const manualEntryIds = new Set(
-  [
-    'manual',
-    ...manualContents.map((entry) => entry.id),
-    ...manualLegendText.map((entry) => entry.id),
-    ...manualLegendComments.map((entry) => entry.id),
-    manual.credits?.id,
-  ].filter(Boolean),
-)
-let totalNodes = 0
-let totalEdges = 0
-let totalCommentRefs = 0
-let totalNodeRefs = 0
-let totalRouteRefs = 0
-const routeIds = new Set(manifest.routes.map((route) => route.id))
-for (const [sectionId, section] of sections) {
-  check(section.route === sectionId.split('/')[0], 'route/section mismatch ' + sectionId)
-  checkSectionRouteBadges(section, check)
+export function validateSections(guide: Guide, errors: string[]) {
+  const check = createCheck(errors)
+  const { sections, nodeIndex, manual } = guide
+  const manifest: ValidateManifest = guide.manifest
+  const { contents: manualContents, legendText: manualLegendText, legendComments: manualLegendComments } = manual
+  const manualEntryIds = new Set(
+    [
+      'manual',
+      ...manualContents.map((entry) => entry.id),
+      ...manualLegendText.map((entry) => entry.id),
+      ...manualLegendComments.map((entry) => entry.id),
+      manual.credits?.id,
+    ].filter((id): id is string => Boolean(id)),
+  )
+  let totalNodes = 0
+  let totalEdges = 0
+  let totalCommentRefs = 0
+  let totalNodeRefs = 0
+  let totalRouteRefs = 0
+  const routeIds = new Set(manifest.routes.map((route) => route.id))
+  for (const [sectionId, section] of sections) {
+    check(section.route === sectionId.split('/')[0], 'route/section mismatch ' + sectionId)
+    checkSectionRouteBadges(section, check)
 
-  const local = new Map<string, NeutralNode>()
-  for (const node of section.nodes) {
-    totalNodes++
-    const prefix = sectionId.replace('public/apr-', 'apr').replaceAll('-', '_')
-    check(new RegExp(`^${prefix}_[0-9]{4}$`).test(node.id), `invalid node id ${node.id}`)
-    local.set(node.id, node)
-    if (node.kind === 'quit')
-      check(!section.edges.some((edge) => edge.from === node.id), `ending has outgoing edges: ${node.id}`)
-  }
+    const local = new Map<string, NeutralNode>()
+    for (const node of section.nodes) {
+      totalNodes++
+      const prefix = sectionId.replace('public/apr-', 'apr').replaceAll('-', '_')
+      check(new RegExp(`^${prefix}_[0-9]{4}$`).test(node.id), `invalid node id ${node.id}`)
+      local.set(node.id, node)
+      if (node.kind === 'quit')
+        check(!section.edges.some((edge) => edge.from === node.id), `ending has outgoing edges: ${node.id}`)
+    }
 
-  // Edges and jumps.
-  totalEdges += section.edges.length
-  for (const edge of section.edges) {
-    check(edge.id === edge.from + '--' + edge.to, `invalid edge id ${edge.id}`)
-  }
-  for (const node of section.nodes) {
-    for (const jump of node.jumps) {
-      if (jump.target.sectionId === 'manual') {
+    // Edges and jumps.
+    totalEdges += section.edges.length
+    for (const edge of section.edges) {
+      check(edge.id === edge.from + '--' + edge.to, `invalid edge id ${edge.id}`)
+    }
+    for (const node of section.nodes) {
+      for (const jump of node.jumps) {
+        if (jump.target.sectionId === 'manual') {
+          check(
+            jump.target.nodeId === '' || manualEntryIds.has(jump.target.nodeId),
+            `jump to unknown manual entry ${jump.target.nodeId} from ${node.id}`,
+          )
+          continue
+        }
         check(
-          jump.target.nodeId === '' || manualEntryIds.has(jump.target.nodeId),
-          `jump to unknown manual entry ${jump.target.nodeId} from ${node.id}`,
-        )
-        continue
-      }
-      check(
-        (jump.target.sectionId === sectionId
-          ? ['retry', 'menuReturn'].includes(jump.kind)
-          : jump.kind === 'transition') && jump.internal === (jump.target.sectionId === sectionId),
-        `jump kind or scope wrong ${node.id}`,
-      )
-    }
-  }
-  for (const jump of section.externalJumps) {
-    check(local.has(jump.from), `externalJump from missing node ${jump.from} in ${sectionId}`)
-    check(sections.has(jump.target.sectionId), `externalJump target section missing in ${sectionId}`)
-  }
-
-  // No structural cycles.
-  const children = new Map<string, string[]>()
-  for (const node of section.nodes) children.set(node.id, [])
-  for (const edge of section.edges) {
-    if (edge.source === 'retry') {
-      check(
-        local
-          .get(edge.from)
-          ?.jumps.some((j) => j.kind === 'retry' && j.target.sectionId === sectionId && j.target.nodeId === edge.to),
-        `retry has no visible return link: ${edge.id}`,
-      )
-      check(
-        section.edges.some((e) => e.from === edge.to && e.to === edge.from),
-        `retry does not return to the option's menu: ${edge.id}`,
-      )
-    } else children.get(edge.from)?.push(edge.to)
-  }
-  const active = new Set<string>()
-  const done = new Set<string>()
-  const visit = (id: string): void => {
-    if (done.has(id)) return
-    if (active.has(id)) {
-      check(false, `cycle at ${id} in ${sectionId}`)
-      return
-    }
-    active.add(id)
-    for (const child of children.get(id) || []) visit(child)
-    active.delete(id)
-    done.add(id)
-  }
-  for (const id of children.keys()) visit(id)
-
-  // Inlined block groups: reachability.
-  const boards = new Map(section.subgraphs.map((board) => [board.boardId, board]))
-  for (const board of section.subgraphs) {
-    check(board.members.length > 0, `subgraph members ${board.boardId}`)
-    check(board.entries.length > 0, `subgraph entries ${board.boardId}`)
-    check(board.inlined, `subgraph not marked inlined: ${board.boardId}`)
-    for (const member of board.members) check(local.has(member), `subgraph member missing ${member}`)
-    for (const entry of board.entries) {
-      check(board.members.includes(entry), `subgraph entry not a member ${board.boardId}/${entry}`)
-    }
-    const members = new Set(board.members)
-    const reachable = new Set<string>()
-    const stack = [...board.entries]
-    while (stack.length) {
-      const id = stack.pop()
-      if (id == null) continue
-      if (reachable.has(id)) continue
-      if (!members.has(id)) {
-        check(false, `subgraph reachability escaped ${board.boardId} at ${id}`)
-        continue
-      }
-      reachable.add(id)
-      for (const edge of section.edges) if (edge.from === id && members.has(edge.to)) stack.push(edge.to)
-    }
-    check(
-      reachable.size === members.size,
-      `subgraph ${board.boardId} has unreachable members: ${[...members].filter((id) => !reachable.has(id)).join(',')}`,
-    )
-  }
-  for (const node of section.nodes) {
-    if (node.boardId)
-      check(boards.get(node.boardId)?.members.includes(node.id), `node ${node.id} has unknown boardId ${node.boardId}`)
-  }
-}
-
-// Commentary token references. Targets are checked only after every section has
-// been indexed, so a token may point forward to a section loaded later.
-// Branch labels are occasionally modelled as `option` nodes in the canonical
-// graph; commentary blue text may point at those labels as well as selections.
-for (const [sectionId, section] of sections) {
-  for (const node of section.nodes) {
-    for (const [index, ref] of (node.comment?.selectRefs ?? []).entries()) {
-      totalCommentRefs++
-      if (ref.kind === 'node') {
-        totalNodeRefs++
-        const target = nodeIndex.get(ref.nodeId)!
-        check(
-          validCommentTarget(ref.color, target.node.kind),
-          `${ref.color} comment ref cannot target ${target.node.kind} ${ref.nodeId}`,
-        )
-      } else {
-        totalRouteRefs++
-        check(ref.color === 'blue', `route comment ref must be blue ${sectionId}/${node.id}[${index}]`)
-        check(
-          routeIds.has(ref.routeId),
-          `comment ref unknown route ${ref.routeId} from ${sectionId}/${node.id}[${index}]`,
+          (jump.target.sectionId === sectionId
+            ? ['retry', 'menuReturn'].includes(jump.kind)
+            : jump.kind === 'transition') && jump.internal === (jump.target.sectionId === sectionId),
+          `jump kind or scope wrong ${node.id}`,
         )
       }
     }
+    for (const jump of section.externalJumps) {
+      check(local.has(jump.from), `externalJump from missing node ${jump.from} in ${sectionId}`)
+      check(sections.has(jump.target.sectionId), `externalJump target section missing in ${sectionId}`)
+    }
+
+    // No structural cycles.
+    const children = new Map<string, string[]>()
+    for (const node of section.nodes) children.set(node.id, [])
+    for (const edge of section.edges) {
+      if (edge.source === 'retry') {
+        check(
+          local
+            .get(edge.from)
+            ?.jumps.some((j) => j.kind === 'retry' && j.target.sectionId === sectionId && j.target.nodeId === edge.to),
+          `retry has no visible return link: ${edge.id}`,
+        )
+        check(
+          section.edges.some((e) => e.from === edge.to && e.to === edge.from),
+          `retry does not return to the option's menu: ${edge.id}`,
+        )
+      } else children.get(edge.from)?.push(edge.to)
+    }
+    const active = new Set<string>()
+    const done = new Set<string>()
+    const visit = (id: string): void => {
+      if (done.has(id)) return
+      if (active.has(id)) {
+        check(false, `cycle at ${id} in ${sectionId}`)
+        return
+      }
+      active.add(id)
+      for (const child of children.get(id) || []) visit(child)
+      active.delete(id)
+      done.add(id)
+    }
+    for (const id of children.keys()) visit(id)
+
+    // Inlined block groups: reachability.
+    const boards = new Map(section.subgraphs.map((board) => [board.boardId, board]))
+    for (const board of section.subgraphs) {
+      check(board.members.length > 0, `subgraph members ${board.boardId}`)
+      check(board.entries.length > 0, `subgraph entries ${board.boardId}`)
+      check(board.inlined, `subgraph not marked inlined: ${board.boardId}`)
+      for (const member of board.members) check(local.has(member), `subgraph member missing ${member}`)
+      for (const entry of board.entries) {
+        check(board.members.includes(entry), `subgraph entry not a member ${board.boardId}/${entry}`)
+      }
+      const members = new Set(board.members)
+      const reachable = new Set<string>()
+      const stack = [...board.entries]
+      while (stack.length) {
+        const id = stack.pop()
+        if (id == null) continue
+        if (reachable.has(id)) continue
+        if (!members.has(id)) {
+          check(false, `subgraph reachability escaped ${board.boardId} at ${id}`)
+          continue
+        }
+        reachable.add(id)
+        for (const edge of section.edges) if (edge.from === id && members.has(edge.to)) stack.push(edge.to)
+      }
+      check(
+        reachable.size === members.size,
+        `subgraph ${board.boardId} has unreachable members: ${[...members].filter((id) => !reachable.has(id)).join(',')}`,
+      )
+    }
+    for (const node of section.nodes) {
+      if (node.boardId)
+        check(
+          boards.get(node.boardId)?.members.includes(node.id),
+          `node ${node.id} has unknown boardId ${node.boardId}`,
+        )
+    }
   }
-}
 
-check(totalNodes === 1927, `expected 1927 nodes, got ${totalNodes}`)
-check(totalEdges === 2461, `expected 2461 edges, got ${totalEdges}`)
-check(manifest.counts?.sections === 24, 'manifest.counts.sections')
-check(manifest.counts?.nodes === totalNodes, 'manifest.counts.nodes')
-check(manifest.counts?.edges === totalEdges, 'manifest.counts.edges')
-check(manifest.counts?.blocks === undefined || manifest.counts.blocks === 0, 'manifest.counts.blocks')
+  // Commentary token references. Targets are checked only after every section has
+  // been indexed, so a token may point forward to a section loaded later.
+  // Branch labels are occasionally modelled as `option` nodes in the canonical
+  // graph; commentary blue text may point at those labels as well as selections.
+  for (const [sectionId, section] of sections) {
+    for (const node of section.nodes) {
+      for (const [index, ref] of (node.comment?.selectRefs ?? []).entries()) {
+        totalCommentRefs++
+        if (ref.kind === 'node') {
+          totalNodeRefs++
+          const target = nodeIndex.get(ref.nodeId)!
+          check(
+            validCommentTarget(ref.color, target.node.kind),
+            `${ref.color} comment ref cannot target ${target.node.kind} ${ref.nodeId}`,
+          )
+        } else {
+          totalRouteRefs++
+          check(ref.color === 'blue', `route comment ref must be blue ${sectionId}/${node.id}[${index}]`)
+          check(
+            routeIds.has(ref.routeId),
+            `comment ref unknown route ${ref.routeId} from ${sectionId}/${node.id}[${index}]`,
+          )
+        }
+      }
+    }
+  }
 
-// Terminal route exits.
-for (const id of TERMINAL_ROUTE_EXITS) {
-  const entry = nodeIndex.get(id)
-  check(!!entry, 'terminal route exit missing: ' + id)
-  if (!entry) continue
-  const section = sections.get(entry.sectionId)
-  if (!section) continue
-  const out = section.edges.filter((edge) => edge.from === id).length
-  check(out === 0, `terminal route exit ${id} has ${out} outgoing edges`)
-  const terminal: NeutralNode = entry.node
-  check(terminal.kind !== 'block', `terminal route exit ${id} is a block`)
+  check(totalNodes === 1927, `expected 1927 nodes, got ${totalNodes}`)
+  check(totalEdges === 2461, `expected 2461 edges, got ${totalEdges}`)
+  check(manifest.counts?.sections === 24, 'manifest.counts.sections')
+  check(manifest.counts?.nodes === totalNodes, 'manifest.counts.nodes')
+  check(manifest.counts?.edges === totalEdges, 'manifest.counts.edges')
+  check(manifest.counts?.blocks === undefined || manifest.counts.blocks === 0, 'manifest.counts.blocks')
+
+  // Terminal route exits.
+  for (const id of TERMINAL_ROUTE_EXITS) {
+    const entry = nodeIndex.get(id)
+    check(!!entry, 'terminal route exit missing: ' + id)
+    if (!entry) continue
+    const section = sections.get(entry.sectionId)
+    if (!section) continue
+    const out = section.edges.filter((edge) => edge.from === id).length
+    check(out === 0, `terminal route exit ${id} has ${out} outgoing edges`)
+    const terminal: NeutralNode = entry.node
+    check(terminal.kind !== 'block', `terminal route exit ${id} is a block`)
+  }
+  return {
+    manualEntryIds,
+    routeIds,
+    totalNodes,
+    totalEdges,
+    totalCommentRefs,
+    totalNodeRefs,
+    totalRouteRefs,
+  }
 }
 
 // ---------------------------------------------------------------------------
 // Date transitions
 // ---------------------------------------------------------------------------
-const zhValues = Object.fromEntries(CANONICAL_IDS.map((id) => [id, chunkValues('zh', 'sections/' + id)]))
-for (const [sectionId, section] of sections) {
-  const dates = section.nodes.filter((node) => node.kind === 'date')
-  const milestones = dates.map((node) => node.id)
-  const texts = dates.map((node) => zhValues[sectionId]?.[node.textId])
-  check(
-    JSON.stringify(texts) === JSON.stringify(EXPECTED_DATES[sectionId]),
-    `date sequence for ${sectionId}: expected ${JSON.stringify(EXPECTED_DATES[sectionId])}, got ${JSON.stringify(texts)}`,
-  )
-  const inDegree = new Map()
-  const outDegree = new Map()
-  for (const edge of section.edges) {
-    outDegree.set(edge.from, (outDegree.get(edge.from) || 0) + 1)
-    inDegree.set(edge.to, (inDegree.get(edge.to) || 0) + 1)
-  }
-  for (const [index, id] of milestones.entries()) {
-    check(!!nodeIndex.get(id), `date milestone node missing ${id}`)
-    check((inDegree.get(id) || 0) === (index === 0 ? 0 : inDegree.get(id) || 0), `entry date has incoming edges ${id}`)
-    if (index > 0) check((inDegree.get(id) || 0) > 0, `date milestone has no incoming path ${id}`)
-  }
-  // Consecutive milestones must be connected by a forward path.
-  const children = new Map()
-  for (const node of section.nodes) children.set(node.id, [])
-  for (const edge of section.edges) children.get(edge.from)?.push(edge.to)
-  for (let i = 0; i < milestones.length - 1; i++) {
-    const from = milestones[i]
-    const to = milestones[i + 1]
-    const seen = new Set([from])
-    const queue = [from]
-    while (queue.length) {
-      const id = queue.shift()
-      for (const child of children.get(id) || []) {
-        if (seen.has(child)) continue
-        seen.add(child)
-        queue.push(child)
-      }
-    }
-    check(seen.has(to), `no structural path from date ${from} to ${to} in ${sectionId}`)
-  }
-}
-const nagisa = sections.get('nagisa')
-check(
-  !!nagisa?.edges.find((edge) => edge.from === EXPLICIT_DATE_EDGE[0] && edge.to === EXPLICIT_DATE_EDGE[1]),
-  'explicit nagisa date edge (5月6日 → 5月10日) missing',
-)
-
-// ---------------------------------------------------------------------------
-// Canonical jump targets
-// ---------------------------------------------------------------------------
-for (const entry of manualContents) {
-  for (const jump of entry.jumps || []) {
-    const target = jump.target
-    check(!!target, `manual contents ${entry.id} jump has no target`)
-    if (!target) continue
-    if (target.sectionId === 'manual') {
-      check(
-        target.nodeId === '' || manualEntryIds.has(target.nodeId),
-        `manual contents ${entry.id} -> unknown manual entry ${target.nodeId}`,
-      )
-      continue
-    }
-    const section = sections.get(target.sectionId)
-    check(!!section, `manual contents ${entry.id} -> unknown section ${target.sectionId}`)
+export function validateDateTransitions(guide: Guide, errors: string[]): void {
+  const check = createCheck(errors)
+  const { sections, nodeIndex, chunkValues } = guide
+  const zhValues = Object.fromEntries(CANONICAL_IDS.map((id) => [id, chunkValues('zh', 'sections/' + id)]))
+  for (const [sectionId, section] of sections) {
+    const dates = section.nodes.filter((node) => node.kind === 'date')
+    const milestones = dates.map((node) => node.id)
+    const texts = dates.map((node) => zhValues[sectionId]?.[node.textId])
     check(
-      !!section?.nodes.find((node) => node.id === target.nodeId),
-      `manual contents ${entry.id} -> missing node ${target.nodeId}`,
+      JSON.stringify(texts) === JSON.stringify(EXPECTED_DATES[sectionId]),
+      `date sequence for ${sectionId}: expected ${JSON.stringify(EXPECTED_DATES[sectionId])}, got ${JSON.stringify(texts)}`,
     )
+    const inDegree = new Map()
+    const outDegree = new Map()
+    for (const edge of section.edges) {
+      outDegree.set(edge.from, (outDegree.get(edge.from) || 0) + 1)
+      inDegree.set(edge.to, (inDegree.get(edge.to) || 0) + 1)
+    }
+    for (const [index, id] of milestones.entries()) {
+      check(!!nodeIndex.get(id), `date milestone node missing ${id}`)
+      check(
+        (inDegree.get(id) || 0) === (index === 0 ? 0 : inDegree.get(id) || 0),
+        `entry date has incoming edges ${id}`,
+      )
+      if (index > 0) check((inDegree.get(id) || 0) > 0, `date milestone has no incoming path ${id}`)
+    }
+    // Consecutive milestones must be connected by a forward path.
+    const children = new Map()
+    for (const node of section.nodes) children.set(node.id, [])
+    for (const edge of section.edges) children.get(edge.from)?.push(edge.to)
+    for (let i = 0; i < milestones.length - 1; i++) {
+      const from = milestones[i]
+      const to = milestones[i + 1]
+      const seen = new Set([from])
+      const queue = [from]
+      while (queue.length) {
+        const id = queue.shift()
+        for (const child of children.get(id) || []) {
+          if (seen.has(child)) continue
+          seen.add(child)
+          queue.push(child)
+        }
+      }
+      check(seen.has(to), `no structural path from date ${from} to ${to} in ${sectionId}`)
+    }
   }
+  const nagisa = sections.get('nagisa')
+  check(
+    !!nagisa?.edges.find((edge) => edge.from === EXPLICIT_DATE_EDGE[0] && edge.to === EXPLICIT_DATE_EDGE[1]),
+    'explicit nagisa date edge (5月6日 → 5月10日) missing',
+  )
 }
 
 // ---------------------------------------------------------------------------
-// Event marks
+// Canonical jump targets & event marks
 // ---------------------------------------------------------------------------
-check(eventMarks.length === 8, `expected 8 event marks, got ${eventMarks.length}`)
-check(new Set(eventMarks).size === eventMarks.length, 'event marks must be unique')
+export function validateManualAndEventMarks(guide: Guide, manualEntryIds: ReadonlySet<string>, errors: string[]): void {
+  const check = createCheck(errors)
+  const { sections, manual } = guide
+  const { contents: manualContents } = manual
+  const eventMarks: string[] = guide.manifest.assets?.eventMarks ?? []
+  for (const entry of manualContents) {
+    for (const jump of entry.jumps || []) {
+      const target = jump.target
+      check(!!target, `manual contents ${entry.id} jump has no target`)
+      if (!target) continue
+      if (target.sectionId === 'manual') {
+        check(
+          target.nodeId === '' || manualEntryIds.has(target.nodeId),
+          `manual contents ${entry.id} -> unknown manual entry ${target.nodeId}`,
+        )
+        continue
+      }
+      const section = sections.get(target.sectionId)
+      check(!!section, `manual contents ${entry.id} -> unknown section ${target.sectionId}`)
+      check(
+        !!section?.nodes.find((node) => node.id === target.nodeId),
+        `manual contents ${entry.id} -> missing node ${target.nodeId}`,
+      )
+    }
+  }
+
+  // ---------------------------------------------------------------------------
+  // Event marks
+  // ---------------------------------------------------------------------------
+  check(eventMarks.length === 8, `expected 8 event marks, got ${eventMarks.length}`)
+  check(new Set(eventMarks).size === eventMarks.length, 'event marks must be unique')
+}
 
 // ---------------------------------------------------------------------------
 // Steam choices (frontend menu data)
 // ---------------------------------------------------------------------------
-let menuCount = 0
-let choiceOccurrences = 0
-const serials = new Set()
-const choiceNodeIds = new Set()
-const menus = boundMenus(menuTable)
-const liveMenus = new Set(menus.filter((menu) => menu.role === 'live-choice').map((menu) => menu.parentId))
-const parents = choiceParents(menuTable)
-const skips = guide.skipCauses
-const planner = generatePlanner(guide)
-const { coverage, branches } = checkSkipCauses(skips, sections.values(), planner, check)
-const { achievements } = guide
-for (const a of achievements) {
-  if (a.kind === 'target')
-    check(
-      planner.targets.some((t) => t.id === a.targetId),
-      'Missing planner target for ' + a.id,
+export function validateSteamChoices(guide: Guide, routeIds: ReadonlySet<string>, errors: string[]) {
+  const check = createCheck(errors)
+  const { sections, nodeIndex, menuTable } = guide
+  const manifest: ValidateManifest = guide.manifest
+  let menuCount = 0
+  let choiceOccurrences = 0
+  const serials = new Set()
+  const choiceNodeIds = new Set()
+  const menus = boundMenus(menuTable)
+  const liveMenus = new Set(menus.filter((menu) => menu.role === 'live-choice').map((menu) => menu.parentId))
+  const parents = choiceParents(menuTable)
+  const skips = guide.skipCauses
+  const planner = generatePlanner(guide)
+  const { coverage, branches } = checkSkipCauses(skips, sections.values(), planner, check)
+  const { achievements } = guide
+  for (const a of achievements) {
+    if (a.kind === 'target')
+      check(
+        planner.targets.some((t) => t.id === a.targetId),
+        'Missing planner target for ' + a.id,
+      )
+    if (a.kind === 'prologue') check(nodeIndex.has(a.nodeId), 'Missing prologue node for ' + a.id)
+  }
+  for (const { node } of nodeIndex.values()) {
+    if (node.conditionFormula === undefined) continue
+    checkConditionFormula(node.conditionFormula, nodeIndex, parents, routeIds, (ok, message) =>
+      check(ok, `${node.id}: ${message}`),
     )
-  if (a.kind === 'prologue') check(nodeIndex.has(a.nodeId), 'Missing prologue node for ' + a.id)
-}
-for (const { node } of nodeIndex.values()) {
-  if (node.conditionFormula === undefined) continue
-  checkConditionFormula(node.conditionFormula, nodeIndex, parents, routeIds, (ok, message) =>
-    check(ok, `${node.id}: ${message}`),
+  }
+  for (const menu of menus) {
+    menuCount++
+    const menuSectionId = nodeIndex.get(menu.parentId ?? '')?.sectionId
+    const section = menuSectionId ? sections.get(menuSectionId) : undefined
+    if (section) {
+      const children = new Set(section.edges.filter((edge) => edge.from === menu.parentId).map((edge) => edge.to))
+      const expected = menu.choices
+        .filter((choice) => choice.nodeId != null && children.has(choice.nodeId))
+        .sort((a, b) => a.index - b.index)
+        .map((choice) => choice.nodeId as string)
+      if (expected.length > 1) {
+        const actual = section.nodes.filter((node) => expected.includes(node.id)).map((node) => node.id)
+        check(JSON.stringify(expected) === JSON.stringify(actual), `game choice order mismatch in ${menu.scriptMenuId}`)
+      }
+    }
+    for (const choice of menu.choices) {
+      choiceOccurrences++
+      if (choice.serial) serials.add(choice.serial)
+      if (choice.nodeId) {
+        choiceNodeIds.add(choice.nodeId)
+        check(!!nodeIndex.get(choice.nodeId), `Steam choice node missing from topology: ${choice.nodeId}`)
+      }
+    }
+  }
+  const visibleMenus = Object.values(menuTable.menus).filter((menu) => menu.visibility !== 'hidden')
+  check(visibleMenus.length === 289, `expected 289 visible physical menus, got ${visibleMenus.length}`)
+  check(menuCount === 401, `expected 401 guide menus, got ${menuCount}`)
+  check(choiceOccurrences === 865, `expected 865 choice occurrences, got ${choiceOccurrences}`)
+  check(serials.size === 609, `expected 609 unique Steam choice serials, got ${serials.size}`)
+  check(choiceNodeIds.size === 845, `expected 845 Steam choice nodes, got ${choiceNodeIds.size}`)
+  check(manifest.build?.buildId === '6751983', 'manifest.build.buildId must be 6751983')
+  check(
+    (manifest.build?.coverage?.choices as { total?: number } | undefined)?.total === 606,
+    'manifest build coverage choices',
   )
-}
-for (const menu of menus) {
-  menuCount++
-  const menuSectionId = nodeIndex.get(menu.parentId ?? '')?.sectionId
-  const section = menuSectionId ? sections.get(menuSectionId) : undefined
-  if (section) {
-    const children = new Set(section.edges.filter((edge) => edge.from === menu.parentId).map((edge) => edge.to))
-    const expected = menu.choices
-      .filter((choice) => choice.nodeId != null && children.has(choice.nodeId))
-      .sort((a, b) => a.index - b.index)
-      .map((choice) => choice.nodeId as string)
-    if (expected.length > 1) {
-      const actual = section.nodes.filter((node) => expected.includes(node.id)).map((node) => node.id)
-      check(JSON.stringify(expected) === JSON.stringify(actual), `game choice order mismatch in ${menu.scriptMenuId}`)
-    }
-  }
-  for (const choice of menu.choices) {
-    choiceOccurrences++
-    if (choice.serial) serials.add(choice.serial)
-    if (choice.nodeId) {
-      choiceNodeIds.add(choice.nodeId)
-      check(!!nodeIndex.get(choice.nodeId), `Steam choice node missing from topology: ${choice.nodeId}`)
-    }
+  check(manifest.steam?.menus === menuCount, 'manifest.steam.menus')
+  check(manifest.steam?.choices === serials.size, 'manifest.steam.choices')
+  check(manifest.steam?.choiceOccurrences === choiceOccurrences, 'manifest.steam.choiceOccurrences')
+  check(manifest.steam?.choiceNodeIds === choiceNodeIds.size, 'manifest.steam.choiceNodeIds')
+  return {
+    liveMenus,
+    serialCount: serials.size,
+    coverage,
+    branches,
   }
 }
-const visibleMenus = Object.values(menuTable.menus).filter((menu) => menu.visibility !== 'hidden')
-check(visibleMenus.length === 289, `expected 289 visible physical menus, got ${visibleMenus.length}`)
-check(menuCount === 401, `expected 401 guide menus, got ${menuCount}`)
-check(choiceOccurrences === 865, `expected 865 choice occurrences, got ${choiceOccurrences}`)
-check(serials.size === 609, `expected 609 unique Steam choice serials, got ${serials.size}`)
-check(choiceNodeIds.size === 845, `expected 845 Steam choice nodes, got ${choiceNodeIds.size}`)
-check(manifest.build?.buildId === '6751983', 'manifest.build.buildId must be 6751983')
-check(
-  (manifest.build?.coverage?.choices as { total?: number } | undefined)?.total === 606,
-  'manifest build coverage choices',
-)
-check(manifest.steam?.menus === menuCount, 'manifest.steam.menus')
-check(manifest.steam?.choices === serials.size, 'manifest.steam.choices')
-check(manifest.steam?.choiceOccurrences === choiceOccurrences, 'manifest.steam.choiceOccurrences')
-check(manifest.steam?.choiceNodeIds === choiceNodeIds.size, 'manifest.steam.choiceNodeIds')
 
 // ---------------------------------------------------------------------------
 // Locale key parity
 // ---------------------------------------------------------------------------
-{
+export function validateLocaleParity(guide: Guide, liveMenus: ReadonlySet<string>, errors: string[]): void {
+  const check = createCheck(errors)
+  const { sections, nodeIndex, menuTable, chunkValues, buildNodeIndex, manifest, manual } = guide
+  const { contents: manualContents, legendText: manualLegendText, legendComments: manualLegendComments } = manual
+  const menus = boundMenus(menuTable)
   const referenced = new Set<string>()
   const choiceRefNodes: Array<{ node: NeutralNode; target: NeutralNode | undefined }> = []
   const selectComments: Array<{ node: NeutralNode; comment: NeutralComment }> = []
@@ -847,15 +899,6 @@ check(manifest.steam?.choiceNodeIds === choiceNodeIds.size, 'manifest.steam.choi
 // ---------------------------------------------------------------------------
 const MESSAGE_LOCALES = { zh: 'zh-CN', en: 'en', ja: 'ja' } as const
 const MESSAGE_FORMAT_SCHEMA = 'https://inlang.com/schema/inlang-message-format'
-const messageCatalogs = new Map<(typeof LANGS)[number], Record<string, unknown>>()
-for (const lang of LANGS) {
-  const relative = 'packages/web/messages/' + MESSAGE_LOCALES[lang] + '.json'
-  check(fs.existsSync(path.join(ROOT, relative)), `missing UI message catalog ${relative}`)
-  if (!fs.existsSync(path.join(ROOT, relative))) continue
-  const catalog = readJson<Record<string, unknown>>(relative)
-  check(catalog.$schema === MESSAGE_FORMAT_SCHEMA, `message catalog schema ${relative}`)
-  messageCatalogs.set(lang, catalog)
-}
 
 function messageTexts(value: unknown): unknown[] {
   if (typeof value === 'string') return [value]
@@ -884,84 +927,125 @@ function messagePluralCategories(value: unknown): Set<string> | null {
   return null
 }
 
-if (messageCatalogs.size === LANGS.length) {
-  let referenceSignature: string | undefined
-  let referenceLang: string | undefined
-  for (const [lang, catalog] of messageCatalogs) {
-    const keys = Object.keys(catalog).filter((key) => key !== '$schema')
-    const signature = JSON.stringify([...keys].sort())
-    if (referenceSignature === undefined) {
-      referenceSignature = signature
-      referenceLang = lang
-    } else {
-      check(signature === referenceSignature, `UI message key mismatch between ${referenceLang} and ${lang}`)
-    }
-    for (const key of keys) {
-      const texts = messageTexts(catalog[key])
-      check(texts.length > 0, `empty UI message ${lang}/${key}`)
-      check(
-        texts.every((text) => typeof text === 'string' && text.length > 0),
-        `empty UI message text ${lang}/${key}`,
-      )
-      const plural = messagePluralCategories(catalog[key])
-      if (plural) {
-        const required = new Intl.PluralRules(MESSAGE_LOCALES[lang]).resolvedOptions().pluralCategories
-        for (const category of required)
-          check(
-            plural.has(category) || plural.has('*'),
-            `UI message ${lang}/${key} missing plural category ${category}`,
-          )
+export function validateUiMessages(guide: Guide, errors: string[], root = process.cwd()): void {
+  const check = createCheck(errors)
+  const { chunkValues } = guide
+  const messageCatalogs = new Map<(typeof LANGS)[number], Record<string, unknown>>()
+  for (const lang of LANGS) {
+    const relative = 'packages/web/messages/' + MESSAGE_LOCALES[lang] + '.json'
+    check(fs.existsSync(path.join(root, relative)), `missing UI message catalog ${relative}`)
+    if (!fs.existsSync(path.join(root, relative))) continue
+    const catalog = readJson<Record<string, unknown>>(root, relative)
+    check(catalog.$schema === MESSAGE_FORMAT_SCHEMA, `message catalog schema ${relative}`)
+    messageCatalogs.set(lang, catalog)
+  }
+
+  if (messageCatalogs.size === LANGS.length) {
+    let referenceSignature: string | undefined
+    let referenceLang: string | undefined
+    for (const [lang, catalog] of messageCatalogs) {
+      const keys = Object.keys(catalog).filter((key) => key !== '$schema')
+      const signature = JSON.stringify([...keys].sort())
+      if (referenceSignature === undefined) {
+        referenceSignature = signature
+        referenceLang = lang
+      } else {
+        check(signature === referenceSignature, `UI message key mismatch between ${referenceLang} and ${lang}`)
+      }
+      for (const key of keys) {
+        const texts = messageTexts(catalog[key])
+        check(texts.length > 0, `empty UI message ${lang}/${key}`)
+        check(
+          texts.every((text) => typeof text === 'string' && text.length > 0),
+          `empty UI message text ${lang}/${key}`,
+        )
+        const plural = messagePluralCategories(catalog[key])
+        if (plural) {
+          const required = new Intl.PluralRules(MESSAGE_LOCALES[lang]).resolvedOptions().pluralCategories
+          for (const category of required)
+            check(
+              plural.has(category) || plural.has('*'),
+              `UI message ${lang}/${key} missing plural category ${category}`,
+            )
+        }
       }
     }
-  }
-  const first = messageCatalogs.get(LANGS[0])
-  if (!first) throw new Error('missing reference message catalog')
-  for (const key of Object.keys(first).filter((key) => key !== '$schema')) {
-    const expected = messagePlaceholders(first[key])
-    for (const lang of LANGS.slice(1)) {
-      const catalog = messageCatalogs.get(lang)
-      if (!catalog) continue
-      const actual = messagePlaceholders(catalog[key])
-      check(
-        JSON.stringify(actual) === JSON.stringify(expected),
-        `UI message placeholders differ for ${lang}/${key}: ${expected} vs ${actual}`,
-      )
+    const first = messageCatalogs.get(LANGS[0])
+    if (!first) throw new Error('missing reference message catalog')
+    for (const key of Object.keys(first).filter((key) => key !== '$schema')) {
+      const expected = messagePlaceholders(first[key])
+      for (const lang of LANGS.slice(1)) {
+        const catalog = messageCatalogs.get(lang)
+        if (!catalog) continue
+        const actual = messagePlaceholders(catalog[key])
+        check(
+          JSON.stringify(actual) === JSON.stringify(expected),
+          `UI message placeholders differ for ${lang}/${key}: ${expected} vs ${actual}`,
+        )
+      }
     }
-  }
 
-  // UI chrome must have exactly one home: the message catalogs. The domain
-  // core carries route/section/event identities only.
-  for (const lang of LANGS) {
-    for (const key of Object.keys(chunkValues(lang, 'core'))) {
-      check(
-        !key.startsWith('ui.'),
-        `UI chrome key ${key} still in data/locales/${lang}/core.json; move it to packages/web/messages`,
-      )
+    // UI chrome must have exactly one home: the message catalogs. The domain
+    // core carries route/section/event identities only.
+    for (const lang of LANGS) {
+      for (const key of Object.keys(chunkValues(lang, 'core'))) {
+        check(
+          !key.startsWith('ui.'),
+          `UI chrome key ${key} still in data/locales/${lang}/core.json; move it to packages/web/messages`,
+        )
+      }
     }
-  }
 
-  for (const error of validateUi(
-    ['packages/web', 'packages/core'].map((pkg) => path.join(ROOT, pkg)),
-    first,
-  )) {
-    check(false, error)
+    for (const error of validateUi(
+      ['packages/web', 'packages/core'].map((pkg) => path.join(root, pkg)),
+      first,
+    )) {
+      check(false, error)
+    }
   }
 }
 
 // ---------------------------------------------------------------------------
-// Report
+// Entry point
 // ---------------------------------------------------------------------------
-if (errors.length) {
-  console.error(`\n${errors.length} validation failure(s):`)
-  for (const error of errors) console.error('  - ' + error)
-  process.exit(1)
+export function main(): void {
+  const errors: string[] = []
+  const guide = loadGuide()
+  validateManifest(guide, errors)
+  const { manualEntryIds, routeIds, totalNodes, totalEdges, totalCommentRefs, totalNodeRefs, totalRouteRefs } =
+    validateSections(guide, errors)
+  validateDateTransitions(guide, errors)
+  validateManualAndEventMarks(guide, manualEntryIds, errors)
+  const { liveMenus, serialCount, coverage, branches } = validateSteamChoices(guide, routeIds, errors)
+  validateLocaleParity(guide, liveMenus, errors)
+  validateUiMessages(guide, errors)
+
+  if (errors.length) {
+    console.error(`\n${errors.length} validation failure(s):`)
+    for (const error of errors) console.error('  - ' + error)
+    process.exit(1)
+  }
+  console.log(
+    `OK: ${guide.manifest.routes.length} routes, ${guide.sections.size} sections, ${totalNodes} nodes, ${totalEdges} edges, ` +
+      `${serialCount} Steam choices, ${totalCommentRefs} comment refs ` +
+      `(${totalNodeRefs} node, ${totalRouteRefs} route).`,
+  )
+  console.log(
+    `Checked ${coverage.conditions} deterministic conditions (${coverage.formulas} formulas), ${coverage.outcomes} outcomes, ` +
+      `${coverage.directMenus} historical menu checks, ${coverage.reachableAnswers} reachable answers including skips, ${branches} skip badges.`,
+  )
 }
-console.log(
-  `OK: ${manifest.routes.length} routes, ${sections.size} sections, ${totalNodes} nodes, ${totalEdges} edges, ` +
-    `${serials.size} Steam choices, ${totalCommentRefs} comment refs ` +
-    `(${totalNodeRefs} node, ${totalRouteRefs} route).`,
-)
-console.log(
-  `Checked ${coverage.conditions} deterministic conditions (${coverage.formulas} formulas), ${coverage.outcomes} outcomes, ` +
-    `${coverage.directMenus} historical menu checks, ${coverage.reachableAnswers} reachable answers including skips, ${branches} skip badges.`,
-)
+
+function isEntry(): boolean {
+  const arg = process.argv[1]
+  if (!arg) return false
+  try {
+    return fs.realpathSync(arg) === fs.realpathSync(import.meta.filename)
+  } catch {
+    return false
+  }
+}
+
+if (isEntry()) {
+  main()
+}

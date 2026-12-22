@@ -3,6 +3,15 @@ import { activeSavePoints } from '../../packages/web/src/save-points.ts'
 import { join } from 'node:path'
 import { tmpdir } from 'node:os'
 import { validateUi } from '../web/validate-ui.ts'
+import {
+  validateDateTransitions,
+  validateLocaleParity,
+  validateManifest,
+  validateManualAndEventMarks,
+  validateSections,
+  validateSteamChoices,
+  validateUiMessages,
+} from '../web/validate.ts'
 import { loadGuide, readGuideJson } from '../planner/guide-loader.ts'
 import { steamCatalogSchema } from '../planner/validate-fields.ts'
 import {
@@ -672,4 +681,116 @@ test('save markers require planner visit evidence and the physical options of on
       }
   for (const step of plan.choices) delete step.fork
   assert.equal(render((id) => id).size, 0)
+})
+
+test('extracted validation phases collect failures into isolated error arrays without import side effects', () => {
+  const manifestOk: string[] = []
+  validateManifest(guide, manifestOk)
+  assert.deepEqual(manifestOk, [])
+
+  const manifestBad: string[] = []
+  validateManifest({ ...guide, manifest: { ...guide.manifest, routes: guide.manifest.routes.slice(1) } }, manifestBad)
+  assert.ok(manifestBad.some((msg) => /expected 12 routes/.test(msg)))
+  assert.deepEqual(manifestOk, [])
+
+  const sectionsOk: string[] = []
+  const sectionSummary = validateSections(guide, sectionsOk)
+  assert.deepEqual(sectionsOk, [])
+  assert.equal(sectionSummary.totalNodes, 1927)
+  assert.equal(sectionSummary.totalEdges, 2461)
+
+  const sectionsBad: string[] = []
+  validateSections(
+    {
+      ...guide,
+      manifest: { ...guide.manifest, counts: { ...guide.manifest.counts!, nodes: 0 } },
+    },
+    sectionsBad,
+  )
+  assert.deepEqual(sectionsBad, ['manifest.counts.nodes'])
+
+  const datesOk: string[] = []
+  validateDateTransitions(guide, datesOk)
+  assert.deepEqual(datesOk, [])
+
+  const datesBad: string[] = []
+  const nagisa = structuredClone(guide.sections.get('nagisa')!)
+  nagisa.edges = nagisa.edges.filter((edge) => !(edge.from === 'nagisa_1850' && edge.to === 'nagisa_1860'))
+  const sectionsWithoutNagisaEdge = new Map(guide.sections)
+  sectionsWithoutNagisaEdge.set('nagisa', nagisa)
+  validateDateTransitions({ ...guide, sections: sectionsWithoutNagisaEdge }, datesBad)
+  assert.ok(datesBad.some((msg) => /explicit nagisa date edge/.test(msg)))
+
+  const manualOk: string[] = []
+  validateManualAndEventMarks(guide, sectionSummary.manualEntryIds, manualOk)
+  assert.deepEqual(manualOk, [])
+
+  const manualBad: string[] = []
+  validateManualAndEventMarks(
+    {
+      ...guide,
+      manifest: { ...guide.manifest, assets: { ...guide.manifest.assets, eventMarks: ['dup', 'dup'] } },
+    },
+    sectionSummary.manualEntryIds,
+    manualBad,
+  )
+  assert.ok(manualBad.some((msg) => /expected 8 event marks/.test(msg)))
+  assert.ok(manualBad.some((msg) => /event marks must be unique/.test(msg)))
+
+  const steamBad: string[] = []
+  const steamSummary = validateSteamChoices(
+    {
+      ...guide,
+      manifest: {
+        ...guide.manifest,
+        build: { ...guide.manifest.build!, buildId: '0000000' },
+      },
+    },
+    sectionSummary.routeIds,
+    steamBad,
+  )
+  assert.deepEqual(steamBad, ['manifest.build.buildId must be 6751983'])
+  assert.equal(steamSummary.serialCount, 609)
+  assert.ok(steamSummary.liveMenus.size > 0)
+
+  const localeOk: string[] = []
+  validateLocaleParity(guide, steamSummary.liveMenus, localeOk)
+  assert.deepEqual(localeOk, [])
+
+  const localeBad: string[] = []
+  const brokenMenuTable = structuredClone(guide.menuTable)
+  const returnOwner = Object.entries(brokenMenuTable.nodes).find(([, meta]) => meta.returnMenuId)![0]
+  brokenMenuTable.nodes[returnOwner] = { ...brokenMenuTable.nodes[returnOwner], returnMenuId: 'missing-return-menu' }
+  validateLocaleParity({ ...guide, menuTable: brokenMenuTable }, steamSummary.liveMenus, localeBad)
+  assert.ok(localeBad.includes(`invalid return menu for ${returnOwner}`))
+})
+
+test('validateUiMessages reads catalogs relative to the provided root directory', () => {
+  const emptyRoot = fs.mkdtempSync(join(tmpdir(), 'guide-ui-empty-'))
+  const validRoot = fs.mkdtempSync(join(tmpdir(), 'guide-ui-valid-'))
+  onTestFinished(() => {
+    fs.rmSync(emptyRoot, { recursive: true })
+    fs.rmSync(validRoot, { recursive: true })
+  })
+
+  const missingErrors: string[] = []
+  validateUiMessages(guide, missingErrors, emptyRoot)
+  assert.equal(missingErrors.length, 3)
+  assert.ok(missingErrors.every((msg) => msg.startsWith('missing UI message catalog ')))
+
+  fs.mkdirSync(join(validRoot, 'packages/web/messages'), { recursive: true })
+  fs.mkdirSync(join(validRoot, 'packages/web/src'), { recursive: true })
+  fs.mkdirSync(join(validRoot, 'packages/core/src'), { recursive: true })
+  const catalog = JSON.stringify({
+    $schema: 'https://inlang.com/schema/inlang-message-format',
+    ui_sample: 'Hello {name}',
+  })
+  for (const file of ['zh-CN.json', 'en.json', 'ja.json']) {
+    fs.writeFileSync(join(validRoot, 'packages/web/messages', file), catalog)
+  }
+  fs.writeFileSync(join(validRoot, 'packages/web/src/app.ts'), 'export const text = m.ui_sample({ name: "CLANNAD" })')
+
+  const validErrors: string[] = []
+  validateUiMessages(guide, validErrors, validRoot)
+  assert.deepEqual(validErrors, [])
 })
