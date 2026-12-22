@@ -245,7 +245,7 @@ function TargetPicker({ model, picker, school, focus }: PickerProps) {
         </div>
         <ToggleGroup
           type="multiple"
-          aria-label={m.ui_plan_search({}, locale)}
+          aria-label={m.ui_plan_filter({}, locale)}
           value={[filter]}
           onValueChange={(values) => {
             const next = filters.find((key) => key !== filter && values.includes(key))
@@ -466,7 +466,7 @@ function AchievementList({
             </span>
             {unlocked ? (
               <Badge variant="leaf" aria-label={m.ui_plan_collected({}, locale)}>
-                <Check size={13} />
+                <Check size={13} aria-hidden="true" />
               </Badge>
             ) : (
               meter && <Badge className="tabular-nums">{meter.join('/')}</Badge>

@@ -127,7 +127,8 @@ function NodeDetailShell({ kind, children, ...props }: Props & { kind: SemanticN
         </div>
       ) : (
         steamMenusLoading && (
-          <div className="grid gap-2 py-1" aria-busy="true" aria-label={m.ui_game_menu_title({}, locale)}>
+          <div role="status" aria-busy="true" className="grid gap-2 py-1">
+            <span className="sr-only">{m.ui_game_menu_loading({}, locale)}</span>
             <Skeleton className="h-3 w-1/3" />
             <Skeleton className="h-8" />
           </div>
