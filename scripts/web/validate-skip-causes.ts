@@ -176,20 +176,16 @@ export function checkSkipCauses(
     ...planner,
     nodes: planner.nodes.map((n) => (observed.has(n.id) ? { ...n, seen: true } : n)),
   })
-  const { equals, reachable, and, or, invert, guards, witness } = sets
+  const { equals, reachable, and, or, invert, guards, witness, project } = sets
   const coverage = { conditions: 0, outcomes: 0, directMenus: 0, reachableAnswers: 0, formulas: 0 }
   const paths: Record<string, SkipPaths> = {}
   for (const [conditionId, { parent, section }] of conditions) {
     const { edges } = nodes.get(conditionId)!
     if (edges.some((e) => e.unresolved || (e.basis && !e.modeled))) continue
     const ref = parent.conditionRef?.nodeId
+    const hasDirectMenu = !!(ref && planner.questions[ref])
     const inputs = new Set<string>()
-    if (ref && planner.questions[ref]) {
-      inputs.add(ref)
-      coverage.directMenus++
-      for (const answer of [null, ...planner.questions[ref]])
-        if (reachable(conditionId, equals(ref, answer))) coverage.reachableAnswers++
-    }
+    if (hasDirectMenu) inputs.add(ref)
     const outcomes = new Map<string, number>()
     // Query membership in P at the parent. Only A includes the child's
     // entry guards. Parallel edges are alternatives for the same outcome.
@@ -199,11 +195,47 @@ export function checkSkipCauses(
       const accepts = and(guards(gates), guards(child.gates))
       outcomes.set(to, or(outcomes.get(to) ?? 0, accepts))
     }
+    const queryKeys = new Set(inputs)
+    const seenCauses = new Set<string>()
+    let hasBranch = false
+    function collectCauseKeys(sourceKey: string) {
+      if (seenCauses.has(sourceKey)) return
+      seenCauses.add(sourceKey)
+      queryKeys.add(sourceKey)
+      const cause = data.causes[sourceKey]
+      if (!cause) return
+      if (!cause.bypasses) {
+        for (const item of cause.expr.items) queryKeys.add(item.ref.nodeId)
+      } else {
+        for (const { nodeId, skipped } of cause.bypasses) {
+          queryKeys.add(nodeId)
+          if (skipped) collectCauseKeys(skipped)
+        }
+      }
+    }
+    for (const id of outcomes.keys()) {
+      const branch = branches.get(id)
+      if (branch) {
+        hasBranch = true
+        collectCauseKeys(branch.source)
+      }
+    }
+    // Conditions with neither a direct menu nor a skip badge only run
+    // unsatisfiable partition checks (uncovered / conflicting), which prune
+    // to 0 immediately under direct backward(). Project when satisfiable
+    // answer or skip-path queries will run at this conditionId.
+    const projected = hasDirectMenu || hasBranch ? project(conditionId, queryKeys) : undefined
+    const reachableAt = (query: number) => (projected ? projected.reachable(query) : reachable(conditionId, query))
+    if (hasDirectMenu) {
+      coverage.directMenus++
+      for (const answer of [null, ...planner.questions[ref]])
+        if (reachableAt(equals(ref, answer))) coverage.reachableAnswers++
+    }
     if (parent.conditionFormula) coverage.formulas++
     coverage.conditions++
     coverage.outcomes += outcomes.size
     function reject(reason: string, ids: string[], query: number) {
-      if (!query || !reachable(conditionId, query)) return
+      if (!query || !reachableAt(query)) return
       // A deleted edge may leave its branch card at the same script point.
       const detached = section.nodes.filter(
         (n) =>
@@ -238,14 +270,14 @@ export function checkSkipCauses(
       const { source, mixed } = branch
       const absent = and(accepts, equals(source, null))
       const answered = and(accepts, invert(equals(source, null)))
-      check(reachable(conditionId, absent), id + ': unreachable skipped menu ' + source)
-      if (mixed) check(reachable(conditionId, answered), id + ': mixed badge lacks an answer for ' + source)
+      check(reachableAt(absent), id + ': unreachable skipped menu ' + source)
+      if (mixed) check(reachableAt(answered), id + ': mixed badge lacks an answer for ' + source)
       else reject('absent-only badge accepts an answer', [id], answered)
       const cause = data.causes[source]
       const excluded = !cause.bypasses
       const witnesses = new Map<number, boolean>()
       function possible(query: number) {
-        if (!witnesses.has(query)) witnesses.set(query, reachable(conditionId, query))
+        if (!witnesses.has(query)) witnesses.set(query, reachableAt(query))
         return witnesses.get(query)!
       }
       const compatible = (path: SkipPath[]) =>
