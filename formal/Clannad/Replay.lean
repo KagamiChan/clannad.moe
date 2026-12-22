@@ -17,7 +17,7 @@ def Code.narrations : Code → Nat → Nat
   | .narration n .., pc => n-pc
   | .branch k l r, pc => if pc < k then min (k-pc) (l.narrations pc) else r.narrations (pc-k)
 
-theorem Code.narrations_fetch {code : Code} (h : i < code.narrations pc) :
+theorem Code.narrations_fetch {code : Code} {i pc : Nat} (h : i < code.narrations pc) :
     ∃ line serial, code.fetch (pc+i) = some ⟨line,.nar (some serial)⟩ := by
   induction code generalizing pc with
   | flat => contradiction
@@ -38,7 +38,8 @@ theorem replay_append (p : Program) (s : State) (left right : List Action) :
   | cons a tl ih =>
     cases e : transition p s a <;> simp [replay,e,ih]
 
-theorem narration_steps {p : Program} {code : Code} (loc : ∀ pc, p.fetch ⟨sid,pc⟩ = code.fetch pc)
+theorem narration_steps {p : Program} {code : Code} {sid : Nat} {s : State} {pc n : Nat}
+    (loc : ∀ pc, p.fetch ⟨sid,pc⟩ = code.fetch pc)
     (cur : s.cursor = some ⟨sid,pc⟩) (room : n ≤ code.narrations pc) :
     replay p s (List.replicate n .advance) = some {s with cursor := some ⟨sid,pc+n⟩} := by
   induction n with
@@ -61,7 +62,8 @@ def State.afterNarrations (s : State) (pos : Cursor) (n : Nat) : State :=
   simp only [State.afterNarrations, Nat.add_zero, State.mk.injEq, and_true, true_and]
   exact cur.symm
 
-theorem replay_narrations (cur : s.cursor = some pos) (room : n ≤ p.narrationRoom pos) :
+theorem replay_narrations {s : State} {pos : Cursor} {n : Nat} {p : Program}
+    (cur : s.cursor = some pos) (room : n ≤ p.narrationRoom pos) :
     replay p s (List.replicate n .advance) = some (s.afterNarrations pos n) := by
   cases h : p.findScene? pos.scene with
   | none =>
@@ -152,7 +154,8 @@ def replayTrace (p : Program) (s : State) : List Action → Option (List (Cursor
 def checkWitness (p : Program) (w : Witness) : Bool :=
   decide (replay p w.start w.actions = some w.target)
 
-theorem replay_sound (h : replay p s actions = some t) : Reachable p s t := by
+theorem replay_sound {p : Program} {s : State} {actions : List Action} {t : State}
+    (h : replay p s actions = some t) : Reachable p s t := by
   induction actions generalizing s with
   | nil =>
     cases Option.some.inj h
@@ -166,13 +169,16 @@ theorem replay_sound (h : replay p s actions = some t) : Reachable p s t := by
 Every scene action contributes its fetched instruction, including an interrupt
 at a narration or menu. -/
 inductive ExecutesTrace (p : Program) : State → List Action → List (Cursor × Instr) → State → Prop where
-  | nil : ExecutesTrace p s [] [] s
-  | title : s.cursor = none → transition p s a = some u → ExecutesTrace p u as rows t →
+  | nil {s : State} : ExecutesTrace p s [] [] s
+  | title {s : State} {a : Action} {u : State} {as : List Action} {rows : List (Cursor × Instr)} {t : State} :
+      s.cursor = none → transition p s a = some u → ExecutesTrace p u as rows t →
       ExecutesTrace p s (a::as) rows t
-  | scene : s.cursor = some c → p.fetch c = some ins → transition p s a = some u →
+  | scene {s : State} {c : Cursor} {ins : Instr} {a : Action} {u : State} {as : List Action} {rows : List (Cursor × Instr)} {t : State} :
+      s.cursor = some c → p.fetch c = some ins → transition p s a = some u →
       ExecutesTrace p u as rows t → ExecutesTrace p s (a::as) ((c,ins)::rows) t
 
-theorem replayTrace_sound (h : replayTrace p s actions = some rows) :
+theorem replayTrace_sound {p : Program} {s : State} {actions : List Action} {rows : List (Cursor × Instr)}
+    (h : replayTrace p s actions = some rows) :
     ∃ t, replay p s actions = some t ∧ Reachable p s t ∧ ExecutesTrace p s actions rows t := by
   induction actions generalizing s rows with
   | nil =>
