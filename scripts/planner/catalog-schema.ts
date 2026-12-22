@@ -19,7 +19,16 @@ export const catalogSchema = z.strictObject({
     }),
   ),
   discovery: z.record(pages.or(z.literal('intro')), label),
-  markdown: z.strictObject({ warning: label, upstream: label }),
+  markdown: z.strictObject({
+    warning: label,
+    upstream: label,
+    credit: label,
+    llmPolicyNotice: label,
+    locale: label,
+    sectionId: label,
+    route: label,
+    canonicalSource: label,
+  }),
 })
 
 export type Catalog = z.infer<typeof catalogSchema>
