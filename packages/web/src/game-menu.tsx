@@ -4,7 +4,7 @@ import type { SteamMenu, SteamOutcome } from './data'
 import { m, type Lang } from './i18n'
 import { menuHasVisibleDetails } from './localize-guide'
 
-export function outcomeKind(choice: { outcome?: SteamOutcome | null }) {
+function outcomeKind(choice: { outcome?: SteamOutcome | null }) {
   return choice.outcome?.kind ?? ''
 }
 

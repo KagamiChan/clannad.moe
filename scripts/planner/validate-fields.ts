@@ -5,7 +5,7 @@ import type { ConditionFormula, Edge, NeutralSection, NeutralNode } from '@clann
 
 export type Check = (condition: unknown, message: string) => void
 
-export interface RouteSectionFields {
+interface RouteSectionFields {
   sectionId?: string
   titleId?: unknown
 }

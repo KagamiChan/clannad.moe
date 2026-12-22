@@ -28,7 +28,7 @@ function ScrollableTable(props: ComponentProps<'table'>) {
   )
 }
 
-export const mdxComponents = {
+const mdxComponents = {
   table: ScrollableTable,
   img({ src, className, ...props }: ComponentProps<'img'>) {
     const logo = src ? logos[src] : undefined

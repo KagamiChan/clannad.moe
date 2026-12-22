@@ -1,6 +1,6 @@
 import type { GraphNode, Section } from './types.ts'
 
-export type CommentOptionGroup = NonNullable<GraphNode['comment']>['optionGroups'][number]
+type CommentOptionGroup = NonNullable<GraphNode['comment']>['optionGroups'][number]
 
 export type OptionAttribution = {
   eventMarksByNode: Map<string, string[]>
