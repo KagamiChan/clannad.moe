@@ -783,3 +783,74 @@ test('copied global.sav preserves manual marks', async ({ page, guide, companion
     'visited/event progress survives imports',
   ).toBeTruthy()
 })
+
+test('light orb input shows explicit range validation feedback and recovers cleanly', async ({
+  page,
+  guide,
+  companion,
+}) => {
+  await guide.gotoChapter('en', 'public/apr-14')
+  await companion.open('progress')
+
+  const orbInput = companion.orbInput()
+  const alert = companion.panel.getByRole('alert')
+
+  await expect(orbInput).toHaveValue('0')
+  await expect(orbInput).not.toHaveAttribute('aria-invalid')
+  await expect(orbInput).toHaveAttribute('aria-describedby', 'orb-count-hint')
+  await expect(alert).toHaveCount(0)
+
+  for (const invalid of ['99', '-1', '1.5']) {
+    await orbInput.fill(invalid)
+    await expect(orbInput).toHaveValue(invalid)
+    await expect(orbInput).toHaveAttribute('aria-invalid', 'true')
+    await expect(alert).toBeVisible()
+    await expect(alert).toHaveText('Enter a whole number from 0 to 13.')
+    const errorId = await alert.getAttribute('id')
+    expect(errorId).toBeTruthy()
+    await expect(orbInput).toHaveAttribute('aria-describedby', `${errorId} orb-count-hint`)
+
+    // Blurring retains the invalid draft and validation alert without silently reverting.
+    await orbInput.blur()
+    await expect(orbInput).toHaveValue(invalid)
+    await expect(orbInput).toHaveAttribute('aria-invalid', 'true')
+    await expect(alert).toBeVisible()
+    expect(countOrbs(await companion.readProgress())).toBe(0)
+  }
+
+  // Typing a valid value clears the error and updates progress.
+  await orbInput.fill('7')
+  await expect(orbInput).toHaveValue('7')
+  await expect(orbInput).not.toHaveAttribute('aria-invalid')
+  await expect(orbInput).toHaveAttribute('aria-describedby', 'orb-count-hint')
+  await expect(alert).toHaveCount(0)
+  expect(countOrbs(await companion.readProgress())).toBe(7)
+
+  // Step buttons clear an invalid draft and update from the saved count.
+  await orbInput.fill('99')
+  await expect(orbInput).toHaveAttribute('aria-invalid', 'true')
+  await expect(alert).toBeVisible()
+  await page.getByRole('button', { name: 'Decrease Light Orbs by 1' }).click()
+  await expect(orbInput).toHaveValue('6')
+  await expect(orbInput).not.toHaveAttribute('aria-invalid')
+  await expect(alert).toHaveCount(0)
+  expect(countOrbs(await companion.readProgress())).toBe(6)
+
+  await orbInput.fill('99')
+  await expect(orbInput).toHaveAttribute('aria-invalid', 'true')
+  await page.getByRole('button', { name: 'Increase Light Orbs by 1' }).click()
+  await expect(orbInput).toHaveValue('7')
+  await expect(orbInput).not.toHaveAttribute('aria-invalid')
+  await expect(alert).toHaveCount(0)
+  expect(countOrbs(await companion.readProgress())).toBe(7)
+
+  // Clearing the input does not flash an error and restores the saved count on blur.
+  await orbInput.clear()
+  await expect(orbInput).toHaveValue('')
+  await expect(orbInput).not.toHaveAttribute('aria-invalid')
+  await expect(alert).toHaveCount(0)
+  await orbInput.blur()
+  await expect(orbInput).toHaveValue('7')
+  await expect(orbInput).not.toHaveAttribute('aria-invalid')
+  await expect(alert).toHaveCount(0)
+})
