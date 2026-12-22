@@ -80,7 +80,7 @@
   "ui_detail_aggregate": "複合条件",
   "ui_detail_guard": "物語の進行状況",
   "ui_game_menu_title": "ゲーム内選択肢",
-  "ui_go_to": "{target} へ →",
+  "ui_go_to": "{target} →",
   "ui_historical_menu_title": "過去の条件選択肢",
   "ui_includes_skipped": "未発生を含む",
   "ui_jump_to_page": "{target}へ移動",

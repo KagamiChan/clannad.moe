@@ -29,41 +29,30 @@ inductive Matches (c : Catalog) (rows : Rows) (post : Post) : Position → Store
       (next : Matches c rows post (if t.eval s != 0 then yes else no,i) s) :
       Matches c rows post (id,i) s
 
-private abbrev Cert (P : Store → Prop) := { f : Formula // ∀ s, f.eval s = true → P s }
-
-private structure Memo (c : Catalog) (rows : Rows) (post : Post) where
-  formulas : Formula.Cache := {}
-  states : Std.DHashMap Position (fun p => Cert (Matches c rows post p)) := {}
-
 variable {c : Catalog} {rows : Rows} {post : Post}
 
-private abbrev Compute (c : Catalog) (rows : Rows) (post : Post) := StateM (Memo c rows post)
-
-private def liftF (a : StateM Formula.Cache α) : Compute c rows post α :=
-  fun m => let (x,f) := a m.formulas; (x,{m with formulas := f})
-
-private def reject {P : Store → Prop} : Cert P :=
-  ⟨.lit false, by simp [Formula.eval]⟩
+private abbrev Compute (c : Catalog) (rows : Rows) (post : Post) :=
+  StateM (Formula.Memo Position (Matches c rows post))
 
 private def adjust (n : Int) (f : Formula) : Compute c rows post
     (Formula.Certified fun s => f.eval (addPoints s n)) := do
   if h : n = 0 then
     return ⟨f, by simp [addPoints,h]⟩
   else
-    let a ← liftF (Formula.rewrite score (.bin .add (.read score) (.lit n)) f)
+    let a ← Formula.liftF (Formula.rewrite score (.bin .add (.read score) (.lit n)) f)
     return ⟨a.val, by simp [a.property,addPoints,h,Expr.eval]⟩
 
 private def choices {n : Nat} (k : Slot) (points : Fin n → Int) (P : Fin n → Store → Prop)
-    (child : ∀ j : Fin n, Compute c rows post (Cert (P j))) (js : List (Fin n)) :
-    Compute c rows post (Cert fun s => ∀ j ∈ js, P j (select s k j.val (points j))) := do
+    (child : ∀ j : Fin n, Compute c rows post (Formula.Cert (P j))) (js : List (Fin n)) :
+    Compute c rows post (Formula.Cert fun s => ∀ j ∈ js, P j (select s k j.val (points j))) := do
   match js with
   | [] => return ⟨.lit true, by simp⟩
   | j :: rest =>
     let a ← child j
     let b ← adjust (points j) a.val
-    let d ← liftF (Formula.rewrite k (.lit (j.val + 1)) b.val)
+    let d ← Formula.liftF (Formula.rewrite k (.lit (j.val + 1)) b.val)
     let tail ← choices k points P child rest
-    let out ← liftF (Formula.join none d.val tail.val)
+    let out ← Formula.liftF (Formula.join none d.val tail.val)
     return ⟨out.val, by
       intro s h i hi
       simp only [out.property, Formula.combine, Bool.and_eq_true, d.property, b.property, Expr.eval] at h
@@ -71,19 +60,19 @@ private def choices {n : Nat} (k : Slot) (points : Fin n → Int) (P : Fin n →
         (fun mem => tail.property s h.2 _ mem)⟩
 
 private abbrev Result (c : Catalog) (rows : Rows) (post : Post) (p : Position) :=
-  Cert (Matches c rows post p)
+  Formula.Cert (Matches c rows post p)
 
 private def calculate (c : Catalog) (rows : Rows) (post : Post)
     (recall : ∀ p, Compute c rows post (Result c rows post p)) (p : Position) :
     Compute c rows post (Result c rows post p) := do
   let (id,i) := p
   match card : c.nodes[id]? with
-  | none => return reject
+  | none => return Formula.reject
   | some .terminal =>
     if b : i < rows.size then
       if ok : rows[i].site = id ∧ rows[i].children.size = 0 then
         return ⟨post i id, fun _ pass => .exit card b ok.1 ok.2 pass⟩
-    return reject
+    return Formula.reject
   | some (.menu k opts points) =>
     if b : i < rows.size then
       if ok : rows[i].site = id ∧ rows[i].children.size = opts.size ∧ points.size = opts.size ∧ 0 < opts.size then
@@ -95,11 +84,11 @@ private def calculate (c : Catalog) (rows : Rows) (post : Post)
         return ⟨r.val, fun s pass => .menu card b ok.1 ok.2.1 ok.2.2.1 ok.2.2.2
           (fun j => r.property s pass j
             (List.mem_iff_getElem.mpr ⟨j.val, by simp, by simp [Fin.ext_iff]⟩))⟩
-    return reject
+    return Formula.reject
   | some (.gate t yes no) =>
     let a ← recall (yes,i)
     let b ← recall (no,i)
-    let out ← liftF (Formula.join (some t) a.val b.val)
+    let out ← Formula.liftF (Formula.join (some t) a.val b.val)
     return ⟨out.val, by
       intro s pass
       apply Matches.gate card
@@ -107,25 +96,15 @@ private def calculate (c : Catalog) (rows : Rows) (post : Post)
       · exact a.property s pass
       · exact b.property s (by simpa using pass)⟩
 
-private def solve (c : Catalog) (rows : Rows) (post : Post) (fuel : Nat) (p : Position) :
-    Compute c rows post (Result c rows post p) := do
-  match fuel with
-  | 0 => return reject
-  | fuel + 1 =>
-    if let some r := (← get).states.get? p then return r
-    let r ← calculate c rows post (solve c rows post fuel) p
-    modify fun m => {m with states := m.states.insert p r}
-    return r
-
 def Covers (c : Catalog) (rows : Rows) (post : Post) (entry : String) (root : Nat) (s : Store) :=
   ∃ id, c.entries[entry]? = some id ∧ Matches c rows post (id,root) s
 
 def prerequisite (c : Catalog) (rows : Rows) (post : Post) (entry : String) (root : Nat) :
     { f : Formula // ∀ s, f.eval s = true → Covers c rows post entry root s } :=
   match h : c.entries[entry]? with
-  | none => reject
+  | none => Formula.reject
   | some id =>
-    let r := (solve c rows post (c.nodes.size + 1) (id,root)).run' {}
+    let r := (Formula.memoSolve (calculate c rows post) (c.nodes.size + 1) (id,root)).run' {}
     ⟨r.val, fun s pass => ⟨id, h, r.property s pass⟩⟩
 
 def checkReduction (c : Catalog) (rows : Rows) (entry : String) (root : Nat) (s : Store)

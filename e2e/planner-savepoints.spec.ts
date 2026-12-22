@@ -832,8 +832,8 @@ test('blocked target pivots to a conditional plan with linked route notes', asyn
   await expect(active).toHaveAttribute('data-active-target', 'misae_0140')
   await expect(page.locator('.planner-panel[data-plan-status=conditional]')).toBeVisible()
   const decisions = companion.steps
-  await expect(decisions).toHaveCount(32)
-  const conditionalLabel = 'Follow these 32 choices (additional route conditions apply)'
+  await expect(decisions).toHaveCount(31)
+  const conditionalLabel = 'Follow these 31 choices (additional route conditions apply)'
   await expect(banner).toHaveText(conditionalLabel, { useInnerText: true })
   const freeNote = page.getByText('Other choices may change which menus appear later', { exact: false })
   await expect(freeNote).toHaveCount(0)
@@ -1009,7 +1009,7 @@ test.describe(() => {
   test('conditional plan fits 320px across locales', async ({ page, guide, companion }) => {
     const changeTarget = companion.change
     const banner = companion.status
-    const conditionalLabel = 'Follow these 32 choices (additional route conditions apply)'
+    const conditionalLabel = 'Follow these 31 choices (additional route conditions apply)'
     for (const [locale, title] of [
       ['en', 'My Guide'],
       ['zh', '我的攻略'],
@@ -1025,8 +1025,8 @@ test.describe(() => {
         locale === 'en'
           ? conditionalLabel
           : locale === 'zh'
-            ? '按以下 32 个关键选项推进（需留意附加条件）'
-            : '以下の32個の選択で進行（追加条件あり）',
+            ? '按以下 31 个关键选项推进（需留意附加条件）'
+            : '以下の31個の選択で進行（追加条件あり）',
         { useInnerText: true },
       )
       expect(
@@ -1221,6 +1221,57 @@ test('Save Points identify which April 17 challenge to follow', async ({ guide }
   await expect(guide.drawer.locator('[data-save-point]')).toContainText(
     'April 17 Follow him (Sunohara challenges Tomoyo (round 4))',
   )
+})
+
+test('a missed Tomoyo invitation rewinds to round four first', async ({ guide, companion }) => {
+  await guide.gotoChapter('en', 'public/apr-18', 'apr18_0290')
+  await companion.open()
+  await companion.pickTarget('tomoyo_0950')
+  await companion.panel.locator('[data-plan-from-card]').click()
+  await companion.selectHistory('apr18_0050', 'skip')
+  const steps = companion.panel.locator('[data-plan-rewind] [data-plan-node]')
+  await expect(steps.first()).toHaveAttribute('data-plan-node', 'apr17_0120')
+  await expect(steps.last()).toHaveAttribute('data-plan-node', 'apr18_0060')
+})
+
+test('resuming at the prank shows the verified hallway call for Fuko', async ({ guide, companion }) => {
+  await guide.gotoChapter('en', 'fuuko', 'fuuko_0190')
+  await companion.open()
+  await companion.pickTarget('fuuko_1870')
+  await companion.panel.locator('[data-plan-from-card]').click()
+  await companion.selectHistory('apr24_0780', 'apr24_0800')
+  await expect(companion.panel.locator('[data-plan-inferred=apr23_0930]')).toContainText('Call out to it')
+})
+
+test('full-orb bakery save identifies the clear needed for Ushio', async ({ page, guide, companion }) => {
+  await page.addInitScript((flags) => {
+    localStorage.setItem(
+      'clannad:progress',
+      JSON.stringify([
+        ...flags.map((flag) => 'clear:' + flag),
+        ...Array.from({ length: 13 }, (_, i) => 'orb:' + (i + 1)),
+      ]),
+    )
+  }, AFTER_STORY_CLEAR_FLAGS)
+  await guide.gotoChapter('en', 'after-story', 'after_story_0430')
+  await guide.toggleSaveHints()
+  const ushio = guide.drawer.getByRole('button', { name: 'Ushio Ending' })
+  await expect(ushio.locator('..').locator('[data-save-requires]')).toContainText('Nagisa’s True Ending')
+  await companion.open()
+  await expect(companion.panel.locator('[data-chapter-goals] [data-entry-target=after_story_1740]')).toBeVisible()
+})
+
+test('replaying Kappei retains save reminders and earlier saves', async ({ page, guide, companion }) => {
+  await page.addInitScript(() => {
+    localStorage.setItem('clannad:progress', JSON.stringify(['clear:12']))
+    localStorage.setItem('clannad:plannerTarget', JSON.stringify('kappei_0270'))
+  })
+  await guide.gotoChapter('en', 'kappei')
+  await guide.toggleSaveHints()
+  await companion.open()
+  await companion.panel.getByRole('button', { name: 'View replay route' }).click()
+  await expect(companion.panel.locator('[data-save-here]').first()).toBeVisible()
+  await expect(companion.panel.locator('[data-save-returns]')).toBeVisible()
 })
 
 test('CommentBody choice chips expose non-color polarity markers and accessible text', async ({ guide }) => {

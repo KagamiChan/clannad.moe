@@ -8,11 +8,11 @@ namespace Steam
 structure Loc where
   scene : String
   pc : Nat
-  deriving Repr, DecidableEq, BEq
+  deriving Repr, DecidableEq
 
 inductive Cmp where
   | eq | ne | le
-  deriving Repr, DecidableEq, BEq
+  deriving Repr, DecidableEq
 
 inductive Op where
   | jump (target : Loc)
@@ -26,13 +26,13 @@ inductive Op where
   | copy (dst src : Nat)
   | exit
   | stop
-  deriving Repr, DecidableEq, BEq
+  deriving Repr, DecidableEq
 
 structure Row where
   loc : Loc
   op : Op
   after : Nat
-  deriving Repr, DecidableEq, BEq
+  deriving Repr, DecidableEq
 
 abbrev Program := Loc → Option Row
 

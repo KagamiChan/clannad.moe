@@ -90,7 +90,7 @@ private theorem replayVisits_replay (h : replayVisits p s os actions = some (t,[
       simpa [replay, e] using tail
 
 /-- An empty observation list stays empty, so it cannot constrain the replay. -/
-private theorem replayVisits_nil (p : Program) (s : State) (actions : List Action) :
+theorem replayVisits_nil (p : Program) (s : State) (actions : List Action) :
     replayVisits p s [] actions = (replay p s actions).map (fun t => (t,[])) := by
   induction actions generalizing s with
   | nil => rfl
@@ -178,103 +178,6 @@ def untilCard (p : Program) (cards : List Observation) (dst : Observation) (s : 
     guard (!cards.any (·.matches s a))
     untilCard p cards dst (← transition p s a) (b :: more)
 
-private def cursorLE (a b : Cursor) : Bool :=
-  a.scene < b.scene || (a.scene == b.scene && a.pc ≤ b.pc)
-
-/-- First cursor at or after the current instruction, in (scene, PC) order. -/
-private def lookupPC (xs : Array Cursor) (pos : Cursor) (lo hi : Nat) : Nat :=
-  if lo < hi then
-    let mid := (lo+hi)/2
-    if cursorLE pos xs[mid]! then lookupPC xs pos lo mid else lookupPC xs pos (mid+1) hi
-  else lo
-termination_by hi-lo
-
-private theorem lookupPC_spec (xs : Array Cursor) (pos : Cursor)
-    (sorted : ∀ i j : Fin xs.size, i ≤ j → cursorLE xs[i] xs[j] = true)
-    (lo hi : Nat) (bound : hi ≤ xs.size)
-    (left : ∀ j : Fin xs.size, j.val < lo → cursorLE pos xs[j] = false)
-    (right : ∀ j : Fin xs.size, hi ≤ j.val → cursorLE pos xs[j] = true) :
-    ∀ j : Fin xs.size, cursorLE pos xs[j] = true ↔ lookupPC xs pos lo hi ≤ j.val := by
-  rw [lookupPC]
-  split
-  · rename_i h
-    let mid : Fin xs.size := ⟨(lo+hi)/2, by omega⟩
-    have midVal : xs[(lo+hi)/2]! = xs[mid] := by simp [mid, getElem!_pos, show (lo+hi)/2 < xs.size by omega]
-    dsimp only
-    split
-    · rename_i hit
-      apply lookupPC_spec xs pos sorted lo mid.val (by omega) left
-      intro j ge
-      have le := sorted mid j ge
-      rw [midVal] at hit
-      simp [cursorLE] at *; omega
-    · rename_i miss
-      apply lookupPC_spec xs pos sorted (mid.val+1) hi bound _ right
-      intro j lt
-      have le := sorted j mid (show j.val ≤ mid.val by omega)
-      rw [midVal] at miss
-      simp [cursorLE] at *; omega
-  · intro j
-    constructor
-    · intro found
-      by_cases lt : j.val < lo
-      · cases found.symm.trans (left j lt)
-      · omega
-    · intro ge
-      apply right; omega
-termination_by hi-lo
-
-private def orderedPCs (cards : List Observation) :=
-  ((cards.map (·.cursor)).mergeSort cursorLE).toArray
-
-private theorem orderedPCs_sorted (cards : List Observation) :
-    ∀ i j : Fin (orderedPCs cards).size, i ≤ j →
-      cursorLE (orderedPCs cards)[i] (orderedPCs cards)[j] = true := by
-  have sorted := List.sorted_mergeSort (le := cursorLE)
-    (by intros; simp [cursorLE] at *; omega)
-    (by intros; simp [cursorLE]; omega) (cards.map (·.cursor))
-  intro i j le
-  by_cases same : i = j
-  · subst j; simp [cursorLE]
-  · have lt : i.val < j.val := by have ne : i.val ≠ j.val := fun h => same (Fin.ext h); change i.val ≤ j.val at le; omega
-    exact List.pairwise_iff_getElem.mp sorted i j (by simpa [orderedPCs] using i.isLt)
-      (by simpa [orderedPCs] using j.isLt) lt
-
-private def indexedRoom (xs : Array Cursor) (pos : Cursor) (room : Nat) :=
-  match xs[lookupPC xs pos 0 xs.size]? with
-  | none => room
-  | some site => PackedReplay.before pos site room
-
-private theorem indexedRoom_clear (h : i < indexedRoom (orderedPCs cards) pos room) :
-    i < room ∧ ∀ o ∈ cards, PackedReplay.offset pos i ≠ o.cursor := by
-  let xs := orderedPCs cards
-  let k := lookupPC xs pos 0 xs.size
-  have spec := lookupPC_spec xs pos (orderedPCs_sorted cards) 0 xs.size (by omega)
-    (by intro j lt; omega) (by intro j ge; have := j.isLt; omega)
-  change i < (match xs[k]? with | none => room | some site => PackedReplay.before pos site room) at h
-  constructor
-  · split at h
-    · exact h
-    · exact Nat.lt_of_lt_of_le h PackedReplay.before_le
-  intro o mem eq
-  have member : o.cursor ∈ xs := by simp [xs,orderedPCs,List.mem_mergeSort]; exact ⟨o,mem,rfl⟩
-  obtain ⟨j,hj,site⟩ := Array.mem_iff_getElem.mp member
-  have target : cursorLE pos xs[j] = true := by rw [site,← eq]; simp [cursorLE,PackedReplay.offset]
-  have kj := (spec ⟨j,hj⟩).mp target
-  have hk : k < xs.size := by omega
-  have first := (spec ⟨k,hk⟩).mpr (Nat.le_refl _)
-  have last := orderedPCs_sorted cards ⟨k,hk⟩ ⟨j,hj⟩ kj
-  simp only [getElem?_pos xs k hk] at h
-  change cursorLE xs[k] xs[j] = true at last
-  rw [site,← eq] at last
-  change cursorLE pos xs[k] = true at first
-  simp [cursorLE,PackedReplay.offset] at first last
-
-  have sc : pos.scene = xs[k].scene := by omega
-  have pc : pos.pc ≤ xs[k].pc := by omega
-  simp [sc] at last
-  have close := Nat.lt_of_lt_of_le h (show PackedReplay.before pos xs[k] room ≤ xs[k].pc-pos.pc by simpa [PackedReplay.before,sc,pc] using Nat.min_le_right room (xs[k].pc-pos.pc))
-  omega
 private abbrev Buckets := Std.HashMap Cursor (Array Observation)
 private def addCard (m : Buckets) (o : Observation) :=
   m.insert o.cursor ((m[o.cursor]?.getD #[]).push o)
@@ -319,9 +222,9 @@ private theorem matchesAt_eq (cards : List Observation) (s : State) (a : Action)
 
 
 private def untilCardPacked (p : Program) (cards : List Observation) (dst : Observation) (s : State) :=
-  let pcs := orderedPCs cards
+  let pcs := PackedReplay.orderedCursors (cards.map (·.cursor))
   let buckets := cards.foldl addCard {}
-  PackedReplay.run p true (fun pos _ room => indexedRoom pcs pos room)
+  PackedReplay.run p true (fun pos _ room => PackedReplay.indexedRoom pcs pos room)
     (fun s _ a => do
       guard (!matchesAt buckets s a (fun _ => true))
       return (← transition p s a,()))
@@ -337,11 +240,11 @@ private def untilCardPacked (p : Program) (cards : List Observation) (dst : Obse
   · intro s _ a b rest
     by_cases hit : cards.any (·.matches s a) <;> cases st : transition p s a <;> simp [untilCard,hit,st,guard] <;> rfl
   · intro s _ pos i h tail terminal
-    obtain ⟨room,clear⟩ := indexedRoom_clear h
+    obtain ⟨room,clear⟩ := PackedReplay.indexedRoom_clear h
     have miss : cards.any (·.matches (s.afterNarrations pos i) .advance) = false := by
       apply List.any_eq_false.mpr
       intro o mem
-      have ne : (⟨pos.scene,pos.pc+i⟩ : Cursor) ≠ o.cursor := clear o mem
+      have ne : (⟨pos.scene,pos.pc+i⟩ : Cursor) ≠ o.cursor := clear o.cursor (List.mem_map.mpr ⟨o, mem, rfl⟩)
       simp [Observation.matches,State.afterNarrations,ne]
     cases tail with
     | nil => exact (terminal rfl rfl).elim
@@ -468,10 +371,21 @@ private theorem directRun_replay (h : directRun p cards src dst s actions = some
             rw [replay, step]
             exact tail
 
-private theorem directRun_replayVisits_empty (h : directRun p cards src dst s actions = some t) :
-    replayVisits p s [] actions = some (t,[]) := by
-  rw [replayVisits_nil, directRun_replay h]
-  rfl
+/-- Any specialized checker that already replays the certificate history and
+actions to the target eliminates the redundant `checkCertificate p []` pass. -/
+theorem checkCertificate_and_eq (p : Program) (cert : Certificate) (epoch : Epoch)
+    (run : Option State)
+    (replays : run = some cert.target →
+      ∃ s, replay p {names := cert.names} cert.history = some s ∧
+        replay p s cert.actions = some cert.target) :
+    (checkCertificate p [] cert epoch && (run == some cert.target)) =
+      (validProfile p cert.names && epoch.permits cert.actions && (run == some cert.target)) := by
+  by_cases hit : run = some cert.target
+  · obtain ⟨s, hist, step⟩ := replays hit
+    have vis : replayVisits p s [] cert.actions = some (cert.target, []) := by
+      rw [replayVisits_nil, step]; rfl
+    simp [checkCertificate, hist, checkWitness, step, vis, hit]
+  · simp [beq_eq_false_iff_ne.mpr hit]
 
 /-- The direct run already replays the actions to the target, so the generic
 certificate replay does not need a second traversal. -/
@@ -484,18 +398,18 @@ private def checkDirectOnce (p : Program) (cards : List Observation) (src dst : 
 
 @[csimp] theorem checkDirect_eq_once : @checkDirect = @checkDirectOnce := by
   funext p cards src dst cert epoch
-  cases hist : replay p {names := cert.names} cert.history with
-  | none => simp [checkDirect, checkDirectOnce, hist]
-  | some s =>
-    cases run : directRun p cards src dst s cert.actions with
-    | none => simp [checkDirect, checkDirectOnce, hist, run]
-    | some t =>
-      by_cases eq : t = cert.target
-      · subst eq
-        have reach := directRun_replay run
-        have vis := directRun_replayVisits_empty run
-        simp [checkDirect, checkDirectOnce, hist, run, checkCertificate, checkWitness, reach, vis]
-      · simp [checkDirect, checkDirectOnce, hist, run, eq, checkCertificate, checkWitness]
+  unfold checkDirect checkDirectOnce
+  rw [checkCertificate_and_eq]
+  · cases hist : replay p {names := cert.names} cert.history with
+    | none => simp
+    | some s =>
+      by_cases h : directRun p cards src dst s cert.actions = some cert.target
+      · simp [h]
+      · simp [beq_eq_false_iff_ne.mpr h, h]
+  · intro hit
+    cases hist : replay p {names := cert.names} cert.history with
+    | none => simp [hist] at hit
+    | some s => exact ⟨s, rfl, directRun_replay (by simpa [hist] using hit)⟩
 
 theorem checkDirect_sound {p : Program} {cards : List Observation} {src dst : Observation}
     (h : checkDirect p cards src dst cert epoch = true) :

@@ -922,6 +922,17 @@ function ActivePlanView({ model, planner, chosen, activePlan, onTabChange }: Act
         </ul>
       )}
 
+      {!effectiveAchieved &&
+        activePlan.inferred?.map(([key, answer]) => {
+          const site = pathPlanner.activeSite(key, history.start)
+          return (
+            <p className="text-xs" key={key} data-plan-inferred={key}>
+              <strong>{m.ui_plan_critical({}, locale)}</strong> · {historyTitle(site, displayTitle, chapterTitle)}
+              {colon}
+              {answerLabel(model, key, answer, site)}
+            </p>
+          )
+        })}
       {!effectiveAchieved && answers.length > 0 && (
         <div className="flex flex-wrap gap-1">
           <h4 className="w-full text-xs font-semibold">{m.ui_plan_confirmed({}, locale)}</h4>

@@ -21,13 +21,13 @@ private def runTests (corpus : Option System.FilePath) : IO Unit :=
   withGuide fun sections table => do
     let graph ← Planner.load
     criteriaTests sections table
-    auditTests sections table
     conditionRetirementTest
     diagnosticsTest
-    historyTest sections table
     let c ← IO.ofExcept (catalog Generated.program sections table)
     tomoyoCatTest Generated.program c
     let db ← guideRegressionCorpus sections table corpus
+    auditTests sections table db corpus
+    historyTest sections table db
     promptTests table db
     plannerTests c sections table db graph
     formulaTests sections table db

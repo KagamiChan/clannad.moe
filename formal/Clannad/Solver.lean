@@ -4,8 +4,6 @@ import Std
 namespace Clannad.Solver
 open Clannad
 
-deriving instance Hashable for NameMode, Action
-
 structure Node where
   pos : Cursor
   ins : Instr
