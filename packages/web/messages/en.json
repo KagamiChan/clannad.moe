@@ -138,6 +138,7 @@
   "ui_minimap_role": "Minimap",
   "ui_minimap_keyboard_hint": "Use the arrow keys to pan the flowchart, hold Shift for larger steps, PageUp and PageDown to scroll vertically, and Home to return to the top left.",
   "ui_no_results": "No matching scenes, choices or notes",
+  "ui_not_found": "Chapter not found",
   "ui_note_label": "Note",
   "ui_note_short": "Note",
   "ui_open_comment": "Open note",
