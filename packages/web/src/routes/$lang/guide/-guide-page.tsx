@@ -13,6 +13,18 @@ import { Chart } from '../../../chart'
 
 type NodeIndex = Record<string, NodeIndexEntry>
 
+export function loadGuideChapter({
+  params,
+  context,
+  deps,
+}: {
+  params: { route: string; page?: string }
+  context: { lang: Lang }
+  deps: { node: string }
+}) {
+  return loadGuideRoute(context.lang, params.route, params.page, deps.node)
+}
+
 export async function loadGuideRoute(lang: Lang, routeId: string, page: string | undefined, nodeId: string) {
   const resolved = resolveGuideUrl(routeId, page)
   if (!resolved) throw notFound()
