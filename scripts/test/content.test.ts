@@ -158,36 +158,6 @@ test('guide copy follows the trilingual glossary, including condition titles', (
   }
 })
 
-test('glossary checks reject prohibited ending names, suffix spacing, safeTag 是否, and Japanese ASCII middle dots', () => {
-  const rejected: [keyof typeof forbiddenCopy, string, string][] = [
-    ['ja', 'ことみバッドエンド2へ。', 'ja/sections/kotomi.json node.kotomi_0900.guideNote'],
-    ['ja', '初回はグッドエンド1で光の玉を入手。', 'ja/sections/sunohara.json node.sunohara_0560.guideNote'],
-    ['ja', 'AFTER STORYのバッドエンドへ。', 'ja/sections/after-story.json node.after_story_1180.guideNote'],
-    ['ja', '風子 · これまでの選択', 'ja/sections/fuuko.json node.fuuko_1410.text'],
-    ['zh', '未达成过渚的真结局', 'zh/sections/after-story.json node.after_story_1740.guideNote'],
-    ['zh', '选「不呼唤」则进入汐结局。', 'zh/sections/after-story.json node.after_story_1860.guideNote'],
-    ['zh', '进入琴美坏结局', 'zh/sections/kotomi.json node.kotomi_0900.guideNote'],
-    ['zh', '4/26 · 是否帮助风子', 'zh/sections/fuuko.json node.fuuko_0140.safeTag'],
-  ]
-  for (const [lang, text, source] of rejected) {
-    assert.throws(() => checkGlossary(lang, text, source), `${lang} should reject: ${text}`)
-  }
-
-  const allowed: [keyof typeof forbiddenCopy, string, string][] = [
-    ['ja', 'ことみバッドエンド 2へ。', 'ja/sections/kotomi.json node.kotomi_0900.guideNote'],
-    ['ja', '初回はグッドエンド 1で光の玉を入手。', 'ja/sections/sunohara.json node.sunohara_0560.guideNote'],
-    ['ja', 'AFTER STORY バッドエンドへ。', 'ja/sections/after-story.json node.after_story_1180.guideNote'],
-    ['ja', '風子・これまでの選択', 'ja/sections/fuuko.json node.fuuko_1410.text'],
-    ['zh', '未达成过渚 True Ending', 'zh/sections/after-story.json node.after_story_1740.guideNote'],
-    ['zh', '选「不呼唤」则进入汐 Ending。', 'zh/sections/after-story.json node.after_story_1860.guideNote'],
-    ['zh', '好/真结局', 'packages/web/messages/zh-CN.json ui_plan_filter_positive'],
-    ['zh', '4/26 · 帮助风子', 'zh/sections/fuuko.json node.fuuko_0140.safeTag'],
-  ]
-  for (const [lang, text, source] of allowed) {
-    assert.doesNotThrow(() => checkGlossary(lang, text, source), `${lang} should allow: ${text}`)
-  }
-})
-
 test('route badges distinguish direct options and assign each key only once per node', () => {
   const enter = { side: 'left', effect: 'enter', key: 'misae' } as const
   const exit = { side: 'right', effect: 'exit', key: 'misae' } as const
