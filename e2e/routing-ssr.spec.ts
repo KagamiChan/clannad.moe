@@ -510,7 +510,7 @@ for (const [lang, guideLabel, events] of [
     }
     const reading = guide.reading
     await reading.locator('summary').click()
-    await expect(reading.locator('section > p a[href*="/guide-markdown/"]')).toBeVisible()
+    await expect(reading.locator('section .chapter-reading-body > p a[href*="/guide-markdown/"]')).toBeVisible()
     await reading.locator('header button').click()
     await page.evaluate(() =>
       localStorage.setItem('clannad:progress', JSON.stringify(['sunohara_0130', 'fuuko_0850', '64HIT', 'nagisa_1330'])),
