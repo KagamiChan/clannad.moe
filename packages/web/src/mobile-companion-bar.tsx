@@ -29,7 +29,7 @@ export function MobileCompanionBar({
       </button>
       <button
         type="button"
-        aria-label={m.ui_close({}, locale)}
+        aria-label={m.ui_companion_bar_close({}, locale)}
         className="shrink-0 rounded-md p-1 text-muted-foreground hover:bg-muted"
         onClick={onClose}
       >
