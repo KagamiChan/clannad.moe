@@ -11,6 +11,7 @@ import { MAX_ORBS, plannerClearKey, setOrbCount, countOrbs } from '@clannad/core
 import { guide } from './guide-fixture.ts'
 import { data } from './planner-snapshot.ts'
 import { planner, unlocked, prerequisites, planWithPrerequisites } from './planner-fixture.ts'
+import { variant } from './planner-variant.ts'
 
 test('completion follows checked replay guards and isolates shared endings', () => {
   const changed = loadGuide((file) => {
@@ -220,4 +221,85 @@ test('rewind and save points follow play order under node and edge permutations'
     'yukine_0590',
     'yukine_0620',
   ])
+})
+
+test('feasibleOrb and nextOrbs match full plan() feasibility across progress states', () => {
+  const { feasibleOrb, nextOrbs, orbTargets } = createRecommendations(data, planner)
+  const expectedFeasible = (id: string, progress: string[]) => {
+    const plan = planner.plan(id, progress, { school: {} })
+    return plan.status !== 'unavailable' && plan.missing.every((gate) => gate.kind === 'history')
+  }
+  const allExceptTwo = orbTargets
+    .filter(
+      (item) =>
+        item.flag !== undefined && !['after_story_0630', 'after_story_1830', 'after_story_1840'].includes(item.id),
+    )
+    .map((item) => plannerClearKey(item.flag!))
+  const states = [
+    [],
+    unlocked,
+    setOrbCount(unlocked, 6),
+    setOrbCount(unlocked, MAX_ORBS - 1),
+    [...new Set([...unlocked, ...allExceptTwo])],
+  ]
+  for (const progress of states) {
+    for (const item of orbTargets) {
+      assert.equal(feasibleOrb(item, progress, {}), expectedFeasible(item.id, progress), item.id)
+    }
+    const expected = orbTargets
+      .filter((item) => item.flag !== undefined && !progress.includes(plannerClearKey(item.flag)))
+      .filter((item) => expectedFeasible(item.id, progress))
+      .slice(0, 3)
+    const wish = planner.wishForFuko(progress)
+    if (!expected.length && wish) expected.push(wish)
+    assert.deepEqual(
+      nextOrbs(progress, {}).map((item) => item.id),
+      expected.map((item) => item.id),
+    )
+  }
+})
+
+test('nextOrbs stops checking orbs after finding 3 matches and skips trailing blocked orbs', () => {
+  const checked: string[] = []
+  const trackedPlanner = {
+    ...planner,
+    feasible: (...args: Parameters<typeof planner.feasible>) => {
+      checked.push(args[0])
+      return planner.feasible(...args)
+    },
+  }
+  const { nextOrbs, orbTargets } = createRecommendations(data, trackedPlanner)
+  const items = nextOrbs(unlocked, {})
+  assert.deepEqual(
+    items.map((item) => item.id),
+    ['after_story_0630', 'after_story_0970', 'after_story_1760'],
+  )
+  assert.equal(checked.at(-1), 'after_story_1760')
+  assert.ok(!checked.includes('after_story_1830'))
+  assert.ok(!checked.includes('after_story_1840'))
+  assert.ok(checked.length < orbTargets.length)
+})
+
+test("feasibleOrb rejects clear-blocked orbs without invoking run('all') while plan() and resume() still report full blockers", async () => {
+  const withoutAll = (
+    await variant([
+      "const attempt = mode === 'strict' ? solve : mode === 'history' ? withHistory : solver(mode)",
+      "if (mode === 'all') throw new Error('unexpected run(all)'); const attempt = mode === 'strict' ? solve : mode === 'history' ? withHistory : solver(mode)",
+    ])
+  )(data)
+  const { feasibleOrb, orbTargets } = createRecommendations(data, withoutAll)
+  for (const id of ['after_story_1830', 'after_story_1840']) {
+    const item = orbTargets.find((target) => target.id === id)!
+    assert.equal(feasibleOrb(item, unlocked, {}), false, id)
+    assert.equal(withoutAll.feasible(id, unlocked, {}), false, id)
+    const full = planner.plan(id, unlocked, {})
+    const resumed = planner.resume(id, unlocked, {})
+    assert.equal(full.status, 'blocked', id)
+    assert.equal(resumed.status, 'blocked', id)
+    assert.ok(
+      full.missing.some((gate) => gate.kind === 'clear' && gate.flag === 32),
+      id,
+    )
+    assert.deepEqual(resumed.missing, full.missing, id)
+  }
 })

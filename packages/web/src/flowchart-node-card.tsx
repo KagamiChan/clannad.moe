@@ -1,6 +1,6 @@
 import type { SemanticNodeKind } from '@clannad/core/node-schema'
 import type { CardKind } from './node-schema'
-import type { CSSProperties, ReactNode } from 'react'
+import { memo, type CSSProperties, type ReactNode } from 'react'
 import { cva } from 'class-variance-authority'
 import {
   Bookmark,
@@ -441,7 +441,7 @@ export function EventBadge({
  * decisions stay in `chart.tsx`; this component only renders the supplied
  * view model and calls back for interaction.
  */
-export function FlowchartNodeCard({
+export const FlowchartNodeCard = memo(function FlowchartNodeCard({
   slots: { title, badges, actions, endingKind },
   kind,
   lang,
@@ -594,4 +594,4 @@ export function FlowchartNodeCard({
       )}
     </div>
   )
-}
+})

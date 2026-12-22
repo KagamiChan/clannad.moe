@@ -6,18 +6,18 @@
     "yukine": ["ゆきね", "みやざわゆきね"],
     "fujibayashi": ["きょう", "りょう", "ふじばやしきょう", "ふじばやしりょう", "杏", "椋", "藤林", "Kyou", "Ryou", "Kyo", "Ryo"],
     "kappei": ["かっぺい", "ひいらぎかっぺい", "胜平", "勝平"],
-    "sunohara": ["すのはら", "春原", "阳平", "陽平", "芽衣", "Mei", "Youhei", "ようへい", "めい", "すのはらようへい", "すのはらめい"],
+    "sunohara": ["すのはら", "春原", "阳平", "陽平", "芽衣", "Mei", "Youhei", "Yohei", "ようへい", "めい", "すのはらようへい", "すのはらめい"],
     "kotomi": ["ことみ", "いちのせことみ"],
     "fuuko": ["ふうこ", "いぶきふうこ", "Fuuko", "Fuko"],
-    "nagisa": ["なぎさ", "ふるかわなぎさ", "こうむら", "こうむらとしお", "幸村", "Koumura"],
-    "gunfight": ["くさやきゅう"],
-    "after-story": ["あふたーすとーりー", "AFTERSTORY"]
+    "nagisa": ["なぎさ", "ふるかわなぎさ", "こうむら", "こうむらとしお", "幸村", "Koumura", "Yukimura"],
+    "gunfight": ["くさやきゅう", "じゅうげきせん"],
+    "after-story": ["あふたーすとーりー", "AFTERSTORY", "後日談", "后日谈"]
   },
   "cards": [
     {
       "sectionId": "fuuko",
       "nodeId": "fuuko_0850",
-      "aliases": ["Master", "Fuko Master"]
+      "aliases": ["Master", "Fuko Master", "大师", "风子大师", "マスター", "風子マスター"]
     },
     {
       "sectionId": "public/apr-20",
