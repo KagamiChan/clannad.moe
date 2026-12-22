@@ -597,6 +597,7 @@
 .app .viewport { overflow-anchor: none; }
 @media (width > 760px) {
   .app .chapter { justify-content: flex-start; }
+  .app .chapter:has(.planner-target-pill) { padding-right: calc(var(--sheet-width) + 1rem); }
   .app:has(.drawer) .minimap { right: calc(var(--sheet-width) + 1rem); }
 }
 .app .tools { min-width: 0; max-width: 100%; }
