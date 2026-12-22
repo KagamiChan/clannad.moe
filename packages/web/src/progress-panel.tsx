@@ -1,10 +1,11 @@
 import { Alert } from '@/components/ui/alert'
+import { useAnnounce } from '@/components/ui/live-announcer'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
 import { Progress } from '@/components/ui/progress'
 import { Separator } from '@/components/ui/separator'
 import { useHydrated } from '@tanstack/react-router'
-import { useId, useRef, useState } from 'react'
+import { useEffect, useId, useRef, useState } from 'react'
 import {
   AlertCircle,
   ArrowRight,
@@ -95,6 +96,44 @@ function SaveImportCard({ model, save, dragging }: ProgressProps) {
     useHydrated() &&
     (typeof window.showDirectoryPicker === 'function' || 'webkitdirectory' in HTMLInputElement.prototype)
   const folderInput = useRef<HTMLInputElement>(null)
+  const announce = useAnnounce()
+  const prevBusyRef = useRef(false)
+  const prevErrorRef = useRef(saveError)
+  const prevReportRef = useRef(saveReport)
+
+  useEffect(() => {
+    if (saveBusy && !prevBusyRef.current) {
+      announce(m.ui_save_import_reading({}, { locale: lang }))
+    }
+    prevBusyRef.current = saveBusy
+  }, [announce, lang, saveBusy])
+
+  useEffect(() => {
+    if (saveError && saveError !== prevErrorRef.current) {
+      const loc = { locale: lang }
+      announce(
+        saveError === 'multipleEditions' ? m.ui_save_multiple_editions({}, loc) : m.ui_save_import_error({}, loc),
+        { politeness: 'assertive' },
+      )
+    }
+    prevErrorRef.current = saveError
+  }, [announce, lang, saveError])
+
+  useEffect(() => {
+    if (saveReport && saveReport !== prevReportRef.current) {
+      const loc = { locale: lang }
+      const { sync } = saveReport
+      const summary = saveReport.import.inspectOnly
+        ? m.ui_save_import_inspect_only({}, loc)
+        : isFreshSave(saveReport)
+          ? m.ui_companion_save_blank({}, loc)
+          : sync?.orbsAfter !== undefined && sync.schoolClearsCount !== undefined && sync.clearedTotal !== undefined
+            ? m.ui_companion_save_summary({ orbs: sync.orbsAfter, school: sync.schoolClearsCount }, loc)
+            : m.ui_save_partial({}, loc)
+      announce(summary)
+    }
+    prevReportRef.current = saveReport
+  }, [announce, lang, saveReport])
 
   return (
     <Card variant={dragging ? 'warm' : 'muted'} className="save-import transition-colors">
@@ -681,6 +720,7 @@ function SpecialEventsList({ model }: { model: CompanionModel }) {
 function ResetProgressControl({ lang, onResetProgress }: { lang: Lang; onResetProgress: () => void }) {
   const locale = { locale: lang }
   const [confirmReset, setConfirmReset] = useState(false)
+  const announce = useAnnounce()
   return (
     <section className="space-y-2">
       <div className="flex flex-wrap items-center justify-between gap-2">
@@ -709,6 +749,7 @@ function ResetProgressControl({ lang, onResetProgress }: { lang: Lang; onResetPr
               onClick={() => {
                 onResetProgress()
                 setConfirmReset(false)
+                announce(m.ui_companion_reset_done({}, locale))
               }}
             >
               <Trash2 size={12} aria-hidden="true" />

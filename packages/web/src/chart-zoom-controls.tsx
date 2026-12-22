@@ -1,4 +1,5 @@
 import { NativeSelect } from '@/components/ui/native-select'
+import { useAnnounce } from '@/components/ui/live-announcer'
 import { CalendarDays, MapIcon, Maximize2, Minus, Plus } from 'lucide-react'
 import { m, type Lang } from './i18n'
 
@@ -29,6 +30,11 @@ export function ChartZoomControls({
   setShowMap: (show: boolean) => void
 }) {
   const dateLabel = m.ui_date_jump({}, { locale: lang })
+  const announce = useAnnounce()
+  const applyZoom = (next: number) => {
+    changeZoom(next)
+    announce(m.ui_zoom_status({ percent: Math.round(next * 100) }, { locale: lang }))
+  }
   return (
     <div className="zoom absolute bottom-4 left-4 z-[2] flex items-center gap-0.5 rounded-xl border border-[var(--border-soft)] bg-white/92 px-1.5 py-1 text-[0.8rem] shadow-[var(--shadow-float)] backdrop-blur-md guide-compact:static guide-compact:m-2.5 guide-compact:shrink-0 guide-compact:self-start max-[420px]:px-1 max-[420px]:py-0.5 max-[420px]:text-[0.74rem]">
       <button
@@ -37,7 +43,7 @@ export function ChartZoomControls({
         aria-label={m.ui_zoom_out({}, { locale: lang })}
         onClick={() => {
           const prev = [...ZOOM_STOPS].reverse().find((s) => s < zoom - 0.01)
-          changeZoom(prev ?? ZOOM_STOPS[0])
+          applyZoom(prev ?? ZOOM_STOPS[0])
         }}
       >
         <Minus size={14} strokeWidth={2.2} aria-hidden="true" />
@@ -47,7 +53,7 @@ export function ChartZoomControls({
         className={'zoom-reset tabular-nums ' + zoomBtnClass}
         aria-label={Math.round(zoom * 100) + '% — ' + m.ui_zoom_reset({}, { locale: lang })}
         title={m.ui_zoom_reset({}, { locale: lang })}
-        onClick={() => changeZoom(1)}
+        onClick={() => applyZoom(1)}
       >
         {Math.round(zoom * 100)}%
       </button>
@@ -57,7 +63,7 @@ export function ChartZoomControls({
         aria-label={m.ui_zoom_in({}, { locale: lang })}
         onClick={() => {
           const next = ZOOM_STOPS.find((s) => s > zoom + 0.01)
-          changeZoom(next ?? ZOOM_STOPS[ZOOM_STOPS.length - 1])
+          applyZoom(next ?? ZOOM_STOPS[ZOOM_STOPS.length - 1])
         }}
       >
         <Plus size={14} strokeWidth={2.2} aria-hidden="true" />

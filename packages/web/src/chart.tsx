@@ -6,6 +6,7 @@ import { useMediaQuery } from './use-media-query'
 import { ChartEdges } from './chart-edges'
 import { ChartMinimap } from './chart-minimap'
 import { ChartZoomControls } from './chart-zoom-controls'
+import { useAnnounce } from '@/components/ui/live-announcer'
 import type { PathOverlay } from '@clannad/core/planner-types'
 import type { GraphNode, Section } from '@clannad/core/types'
 import { coreValue, m, type Lang } from './i18n'
@@ -240,6 +241,7 @@ export function Chart({
   const [view, setView] = useState({ x: 0, y: 0, width: 0, height: 0 })
   const pane = useRef<HTMLDivElement>(null)
   const drag = useRef<{ x: number; y: number; left: number; top: number } | null>(null)
+  const announce = useAnnounce()
 
   // The server estimates sizes. Once mounted, use unscaled border boxes so
   // font loading, localized wrapping and progress marks also move the edges.
@@ -541,6 +543,8 @@ export function Chart({
     anchorZoom(next)
     if (!sheet) setOverlaySpaceHeld(false)
     setFitZoom(next)
+    const percent = Math.round(next * 100)
+    announce((fitMode === 'width' ? m.ui_zoom_fit_width_status : m.ui_zoom_fit_status)({ percent }, { locale: lang }))
   }
 
   function centerChart(graphX: number, graphY: number, behavior: ScrollBehavior = 'auto') {
@@ -750,6 +754,8 @@ export function Chart({
                 node.y + node.height / 2,
                 matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth',
               )
+              const label = dates.find((d) => d.id === id)?.label
+              if (label) announce(m.ui_date_jumped({ date: label }, { locale: lang }))
             }}
             showMap={showMap}
             setShowMap={setShowMap}
