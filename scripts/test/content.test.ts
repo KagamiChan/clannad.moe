@@ -1,5 +1,10 @@
 import { generateSearchIndexes } from '../web/generate-search.ts'
-import { matchesMenuTitle, checkCommentTemplates } from '../web/validate-ui.ts'
+import {
+  matchesMenuTitle,
+  checkCommonRouteConditionTitle,
+  hasJapaneseCornerBrackets,
+  checkCommentTemplates,
+} from '../web/validate-ui.ts'
 import { loadGuide, readGuideJson } from '../planner/guide-loader.ts'
 import { detailStoryExamples, cardStoryExamples } from '../../packages/web/src/stories/node-examples.ts'
 import { classifyDetailNode } from '@clannad/core/node-schema'
@@ -100,6 +105,14 @@ function checkGlossary(lang: keyof typeof forbiddenCopy, text: string, source: s
   assert.doesNotMatch(text, /[?？]\s*$/, source)
 }
 
+const japanesePoliteRegister = /(?:です|ます|でした|ました|ません|でしょう|ください|ましょう)(?=[。、がけど\s]|$)/
+const japaneseProseKey = /(?:\.comment\.|\.aside\.|^aside\.|\.guideNote$)/
+
+function checkCommonRouteStyle(lang: keyof typeof forbiddenCopy, key: string, text: string, source: string) {
+  if (lang === 'zh') assert.equal(hasJapaneseCornerBrackets(text), false, source)
+  if (lang === 'ja' && japaneseProseKey.test(key)) assert.doesNotMatch(text, japanesePoliteRegister, source)
+}
+
 test('guide copy follows the trilingual glossary, including condition titles', () => {
   const content = new URL('../../packages/web/src/content/', import.meta.url)
   for (const lang of searchLocales) {
@@ -147,6 +160,11 @@ test('guide copy follows the trilingual glossary, including condition titles', (
         }
       }
       checkValues(lang + '/' + file, values, conditions)
+      if (file.startsWith('sections/public/')) {
+        for (const [key, text] of Object.entries(values)) {
+          if (typeof text === 'string') checkCommonRouteStyle(lang, key, text, `${lang}/${file} ${key}`)
+        }
+      }
     }
   }
 })
@@ -215,6 +233,56 @@ test('menu conditions reject stale titles in every locale', () => {
     assert.equal(matchesMenuTitle(lang, prefix + stale, source), false)
     assert.equal(matchesMenuTitle(lang, prefix + source + '…', source), false)
   }
+})
+
+test('Common Route condition prefixes enforce canonical format and casing across zh, en, and ja', () => {
+  const errors = (lang: string, title: string, source?: string) =>
+    collect((check) => checkCommonRouteConditionTitle(lang, title, check, source))
+  assert.deepEqual(errors('en', 'April 23: Drowsy in afternoon class', 'Drowsy in afternoon class'), [])
+  assert.deepEqual(errors('en', 'April 15 or 16: Met Kotomi while skipping class'), [])
+  assert.deepEqual(errors('en', 'April 15 and 17: Spoke to Misae'), [])
+  assert.deepEqual(errors('en', 'Morning: Sunohara asks how to woo Tomoyo', 'Sunohara asks how to woo Tomoyo'), [])
+  assert.deepEqual(errors('en', 'Did not help Yoshino on April 20'), [])
+  assert.ok(errors('en', '23rd: Drowsy in afternoon class', 'Drowsy in afternoon class').length)
+  assert.ok(errors('en', 'April 15: remembering the girl', 'Remembering the girl').length)
+  assert.ok(errors('en', 'April 17: spoke with Fuko').length)
+  assert.ok(errors('en', 'Morning: sunohara asks').length)
+
+  assert.deepEqual(errors('zh', '17日，春原挑战智代（第四次）'), [])
+  assert.deepEqual(errors('zh', '21日或22日，春原认识有纪宁'), [])
+  assert.deepEqual(errors('zh', '上午，智代担心自己惹人烦'), [])
+  assert.ok(errors('zh', '4月17日，春原挑战智代（第四次）').length)
+  assert.ok(errors('zh', '17日：春原挑战智代（第四次）').length)
+  assert.ok(errors('zh', '上午：智代担心自己惹人烦').length)
+
+  assert.deepEqual(errors('ja', '17日、春原が智代に挑む（4回目）'), [])
+  assert.deepEqual(errors('ja', '21日または22日、春原が有紀寧と知り合ったか'), [])
+  assert.deepEqual(errors('ja', '午前、迷惑かと尋ねる智代'), [])
+  assert.deepEqual(errors('ja', '20日に芳野を手伝わなかったか'), [])
+  assert.ok(errors('ja', '17日：春原が智代に挑む（4回目）').length)
+  assert.ok(errors('ja', '4月21日か22日：春原が有紀寧と知り合ったか').length)
+  assert.ok(errors('ja', '21日か22日、春原が有紀寧と知り合ったか').length)
+  assert.ok(errors('ja', '午前：迷惑かと尋ねる智代').length)
+})
+
+test('Common Route copy rejects Chinese corner brackets and Japanese polite register', () => {
+  assert.doesNotThrow(() => checkCommonRouteStyle('zh', 'node.x.aside.0', '“用鼻子喝饮料”升级/达成', 'zh ok'))
+  assert.throws(() => checkCommonRouteStyle('zh', 'node.x.aside.0', '「用鼻子喝饮料」升级/达成', 'zh bad'))
+  assert.doesNotThrow(() =>
+    checkCommonRouteStyle('ja', 'node.x.comment.select', '引き続き渚と昼食をとる。', 'ja plain'),
+  )
+  assert.doesNotThrow(() =>
+    checkCommonRouteStyle('ja', 'node.x.comment.summary', 'そろそろおいとまする時間だが……。', 'ja oitoma'),
+  )
+  assert.doesNotThrow(() =>
+    checkCommonRouteStyle('ja', 'node.x.text', '古河の提案「うちに住んでください」', 'ja quoted title'),
+  )
+  assert.throws(() =>
+    checkCommonRouteStyle('ja', 'node.x.comment.select', '引き続き渚と昼食をとります。', 'ja polite masu'),
+  )
+  assert.throws(() =>
+    checkCommonRouteStyle('ja', 'aside.kappeiGoodEnding', '勝平グッドエンドには到達できません。', 'ja polite masen'),
+  )
 })
 
 test('a menu condition answer still requires choiceRef when skipping is also allowed', () => {
@@ -309,6 +377,15 @@ test('comment templates reject raw tags and unlinked guide references', () => {
       assert.ok(templateErrors({ [field]: phrase.replace('X', '{0}') }).length)
       assert.deepEqual(templateErrors({ [field]: phrase.replace('X', '{1}') }), [])
     }
+  }
+  const commonRouteErrors = (changes: Record<string, string>) =>
+    collect((check) =>
+      checkCommentTemplates(noteFixture, { ...noteTexts, ...changes }, check, { forbidQuotedNodeChips: true }),
+    )
+  assert.deepEqual(commonRouteErrors({ select: 'Choose at {0}' }), [])
+  assert.deepEqual(commonRouteErrors({ select: '请参见「{1}」路线攻略' }), [])
+  for (const quoted of ['"{0}"', '“{0}”', "'{0}'", '‘{0}’', '「{0}」', '『{0}』']) {
+    assert.ok(commonRouteErrors({ select: `At ${quoted}` }).some((error) => error.includes('quotation marks')))
   }
 })
 

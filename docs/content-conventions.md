@@ -27,8 +27,24 @@ When a condition has a `conditionRef` to a live choice menu and no
 `conditionFormula`, repeat the entire localized menu title. An optional date,
 time or arc prefix can distinguish repeated scenes. For example, “April 23:
 Drowsy in afternoon class” refers to the menu above. Add nothing after the
-title. `node scripts/web/validate.ts` checks the suffix in all three languages and ignores
-case only in English.
+title. `node scripts/web/validate.ts` checks the suffix in all three languages
+and ignores case only in English outside the Common Route.
+
+In the Common Route (`data/locales/*/sections/public/`), dated and time-of-day
+condition cards follow one prefix format per language:
+
+- **Simplified Chinese (`zh`)**: day-only prefix with a fullwidth comma (`17日，`,
+  `15日或16日，`, `15日和17日，`, `上午，`, `中午，`). Do not prepend `4月` or use
+  a colon after the prefix on Common Route cards; cross-month personal routes
+  still use `M月D日，`.
+- **English (`en`)**: full month-day or time-of-day prefix with a colon and
+  space (`April 17: `, `April 15 or 16: `, `April 15 and 17: `, `Morning: `,
+  `Noon: `, `Lunch: `), followed by a capitalized title matching the source menu
+  title’s casing. Never use ordinal-only prefixes (`15th:`, `21st:`).
+- **Japanese (`ja`)**: day-only or time-of-day prefix with a Japanese comma
+  (`17日、`, `15日または16日、`, `15日と17日、`, `朝、`, `午前、`, `正午、`,
+  `昼休み、`). Do not prepend `4月`, join dates with `か`, or use a fullwidth
+  colon `：` after the prefix on Common Route cards.
 
 For every other condition, describe the actual check. Read the VM
 `scriptPoints` in context, including the selected predicate and its scope.
@@ -36,6 +52,18 @@ Follow the alternatives and negations in `conditionFormula` and preserve
 exact versus minimum counts in `progressRequirement`. Distinguish an earlier
 choice, a route commitment and a prior clear. Keep detailed rules in Condition
 basis.
+
+## Notes, quotes and inline chips
+
+- **Simplified Chinese quotation marks**: Use Simplified Chinese double
+  quotation marks (`“...”`) rather than Japanese corner brackets (`「...」`) in
+  Simplified Chinese Common Route copy.
+- **Inline `{N}` reference chips**: Comment templates render `{N}` node
+  placeholders as inline chips. Do not wrap `{N}` node placeholders in
+  quotation marks (`"..."`, `“...”`, `「...」`, `'...'`, `‘...’`, or `『...』`).
+- **Japanese prose register**: Write Japanese guide notes, summaries and asides
+  in plain dictionary style (`だ/である/する`) rather than polite `です/ます`
+  style. Verbatim Steam choices and quoted in-game dialogue remain exempt.
 
 Update the section text in each locale. Check dependent titles,
 search results and the rendered cards with `pnpm check` and `pnpm test:e2e --project=chart`.

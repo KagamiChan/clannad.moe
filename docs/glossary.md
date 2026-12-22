@@ -130,7 +130,7 @@ The planner offers fourteen individual event targets. Use the corresponding loca
 
 ## 7. Condition cards and flowchart labels
 
-Use verb-first Chinese for route state and transitions. Avoid `是否`, `正在走` and reversed forms such as `琴美线完全进入`. English checks are declarative and use curly apostrophes. A question mark belongs only to a verbatim prompt. End Japanese Yes/No checks in `か` without punctuation and route commitments in `確定`. Follow the [content conventions](content-conventions.md) for cards that reference an earlier menu.
+Use verb-first Chinese for route state and transitions. Avoid `是否`, `正在走` and reversed forms such as `琴美线完全进入`. English checks are declarative and use curly apostrophes. A question mark belongs only to a verbatim prompt. End Japanese Yes/No checks in `か` without punctuation and route commitments in `確定`. Follow the [content conventions](content-conventions.md) for cards that reference an earlier menu, including Common Route date-prefix syntax (`D日，` in zh, `April D: ` with capitalized post-colon casing in en, and `D日、` in ja), Simplified Chinese `“...”` quotation marks, unquoted `{N}` inline reference chips, and plain-style (`だ/である/する`) Japanese prose.
 
 | Meaning | zh | en | ja |
 | --- | --- | --- | --- |
@@ -147,8 +147,8 @@ Use verb-first Chinese for route state and transitions. Avoid `是否`, `正在�
 | Uncollected | 尚未获得{角色}的光玉 | {Character}’s Light Orb not yet collected | {キャラ}の光の玉が未取得か |
 | Prior clear | 完成过{路线} | Cleared {Route} | {ルート}をクリア済みか |
 | First clear | 首次通关春原兄妹线 | First clear of the Sunohara siblings’ route | 春原兄妹ルート初回クリアか |
-| Past fact | 4月20日，找到了美佐枝的猫 | April 20: found Misae’s cat | 4月20日に美佐枝の猫を見つけたか |
-| Past choice | 4月20日，没有帮芳野的忙 | Did not help Yoshino on April 20 | 20日に芳野を手伝わなかったか |
+| Past fact (cross-month) | 4月20日，找到了美佐枝的猫 | April 20: found Misae’s cat | 4月20日に美佐枝の猫を見つけたか |
+| Past choice (Common Route) | 20日，没有帮芳野的忙 | Did not help Yoshino on April 20 | 20日に芳野を手伝わなかったか |
 
 ## 8. Guide UI
 
@@ -172,3 +172,4 @@ Use verb-first Chinese for route state and transitions. Avoid `是否`, `正在�
 - English checks reject the three misspellings, character or common branches (including possessives) as route names, with dated local character branches allowed in short tags, short ending classes, `Kotomi's Affection`, `sandlot baseball`, `orb of light` and incorrectly capitalized Light Orbs. Route possessives and condition titles reject straight apostrophes.
 - Japanese checks reject `琴美`, `「光」`, `光玉`, `渚の分岐`, `共通の分岐`, `通常の分岐`, `Ending`, `ガンゲーム`, `後日談`, `略去` and `アフターストーリー`.
 - All three reject mixed-case `After Story` outside the published title and TBS credit, standalone uppercase `TRUE` and `GOOD` in prose and trailing question marks on conditions. Negative fixtures exercise the prohibited forms.
+- Common Route (`sections/public/*`) checks in `scripts/web/validate.ts`, `scripts/web/validate-ui.ts` and `scripts/test/content.test.ts` additionally enforce canonical date/time condition prefixes and English post-colon capitalization, reject quoted `{N}` node chips in comment templates, reject Japanese corner brackets (`「...」`) in Simplified Chinese copy, and reject polite `です/ます` register in Japanese notes and asides.

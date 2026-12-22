@@ -11,7 +11,13 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { CANONICAL, languages as LANGS, loadGuide } from '../planner/guide-loader.ts'
 import type { Manifest, NeutralComment, NeutralNode } from '@clannad/core/types'
-import { validateUi, matchesMenuTitle, checkCommentTemplates } from './validate-ui.ts'
+import {
+  validateUi,
+  matchesMenuTitle,
+  checkCommonRouteConditionTitle,
+  hasJapaneseCornerBrackets,
+  checkCommentTemplates,
+} from './validate-ui.ts'
 import {
   validCommentTarget,
   checkConditionFormula,
@@ -462,7 +468,7 @@ check(manifest.steam?.choiceNodeIds === choiceNodeIds.size, 'manifest.steam.choi
 {
   const referenced = new Set<string>()
   const choiceRefNodes: Array<{ node: NeutralNode; target: NeutralNode | undefined }> = []
-  const selectComments: Array<{ node: NeutralNode; comment: NeutralComment }> = []
+  const selectComments: Array<{ sectionId: string; node: NeutralNode; comment: NeutralComment }> = []
   const optionChips: Array<{
     node: NeutralNode
     ref: NonNullable<NeutralNode['choiceRef']>
@@ -483,7 +489,7 @@ check(manifest.steam?.choiceNodeIds === choiceNodeIds.size, 'manifest.steam.choi
         referenced.add(node.comment.cautionId)
         referenced.add(node.comment.eventNoteId)
         if (node.comment.selectId) referenced.add(node.comment.selectId)
-        selectComments.push({ node, comment: node.comment })
+        selectComments.push({ sectionId: section.sectionId, node, comment: node.comment })
         for (const group of node.comment.optionGroups) {
           referenced.add(group.eventNoteId)
           for (const choice of group.choices) optionChips.push({ node, ref: choice.choiceRef })
@@ -516,7 +522,8 @@ check(manifest.steam?.choiceNodeIds === choiceNodeIds.size, 'manifest.steam.choi
       check(!!title && CANONICAL_SET.has(title[1]), `core ${lang} keeps a dead section title ${key}`)
     }
     for (const id of CANONICAL_IDS) {
-      for (const key of Object.keys(chunkValues(lang, 'sections/' + id))) {
+      const chunk = chunkValues(lang, 'sections/' + id)
+      for (const [key, val] of Object.entries(chunk)) {
         check(
           !/^section\..+\.title$/.test(key),
           `locale ${lang}/${id} duplicates the section title in the chunk: ${key}`,
@@ -526,6 +533,12 @@ check(manifest.steam?.choiceNodeIds === choiceNodeIds.size, 'manifest.steam.choi
           !/^node\..+\.comment\.title$/.test(key) || commentTitleKeys.has(key),
           `locale ${lang}/${id} keeps an orphan comment title: ${key}`,
         )
+        if (lang === 'zh' && id.startsWith('public/') && typeof val === 'string') {
+          check(
+            !hasJapaneseCornerBrackets(val),
+            `locale ${lang}/${id} uses Japanese corner brackets in Simplified Chinese: ${key}`,
+          )
+        }
       }
     }
   }
@@ -536,15 +549,26 @@ check(manifest.steam?.choiceNodeIds === choiceNodeIds.size, 'manifest.steam.choi
         `core ${lang} missing section.${section.sectionId}.title`,
       )
   const nodeIndices = Object.fromEntries(LANGS.map((lang) => [lang, buildNodeIndex(lang)]))
-  for (const { node } of nodeIndex.values()) {
-    if (node.kind !== 'condition' || !node.conditionRef || node.conditionFormula) continue
-    const source = nodeIndex.get(node.conditionRef.nodeId)?.node
-    if (!source || !liveMenus.has(source.id)) continue
+  for (const { sectionId, node } of nodeIndex.values()) {
+    if (node.kind !== 'condition') continue
+    const source =
+      node.conditionRef && !node.conditionFormula ? nodeIndex.get(node.conditionRef.nodeId)?.node : undefined
+    const isLiveMenuRef = !!source && liveMenus.has(source.id)
     for (const lang of LANGS) {
-      check(
-        matchesMenuTitle(lang, values[lang][node.textId], values[lang][source.textId]),
-        `condition ${node.id} must end with the ${lang} title of menu ${source.id}`,
-      )
+      if (isLiveMenuRef) {
+        check(
+          matchesMenuTitle(lang, values[lang][node.textId], values[lang][source.textId]),
+          `condition ${node.id} must end with the ${lang} title of menu ${source.id}`,
+        )
+      }
+      if (sectionId.startsWith('public/')) {
+        checkCommonRouteConditionTitle(
+          lang,
+          values[lang][node.textId],
+          (ok, message) => check(ok, `condition ${node.id} (${lang}) ${message}`),
+          isLiveMenuRef ? values[lang][source.textId] : undefined,
+        )
+      }
     }
   }
   for (const section of sections.values()) {
@@ -624,7 +648,7 @@ check(manifest.steam?.choiceNodeIds === choiceNodeIds.size, 'manifest.steam.choi
         )
     }
   }
-  for (const { node, comment } of selectComments) {
+  for (const { sectionId, node, comment } of selectComments) {
     const refs = comment.selectRefs ?? []
     for (const ref of refs) {
       if (ref.kind === 'route') continue
@@ -642,8 +666,11 @@ check(manifest.steam?.choiceNodeIds === choiceNodeIds.size, 'manifest.steam.choi
       }
     }
     for (const lang of LANGS) {
-      checkCommentTemplates(comment, values[lang], (ok, message) =>
-        check(ok, `locale ${lang} comment ${node.id} ${message}`),
+      checkCommentTemplates(
+        comment,
+        values[lang],
+        (ok, message) => check(ok, `locale ${lang} comment ${node.id} ${message}`),
+        { forbidQuotedNodeChips: sectionId.startsWith('public/') },
       )
     }
   }
