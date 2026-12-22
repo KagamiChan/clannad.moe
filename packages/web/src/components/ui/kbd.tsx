@@ -1,7 +1,7 @@
 import type { ComponentProps } from 'react'
 import { cn } from '@/lib/utils'
 
-export interface KbdProps extends ComponentProps<'kbd'> {
+interface KbdProps extends ComponentProps<'kbd'> {
   decorative?: boolean
 }
 

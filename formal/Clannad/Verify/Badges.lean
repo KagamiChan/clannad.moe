@@ -12,11 +12,16 @@ condition is discharged only by a matching transition, never by an empty
 set of sites or by the parent choice itself. -/
 inductive BadgeRun (p : Program) (sites : Array CardSite) (tape : InputTape) (want : Bool) :
     Option (Array CardSite) → VisitCounts → State → Choices → Prop where
-  | title : want = false → s.cursor = none → BadgeRun p sites tape want none counts s m
-  | hit : want = true → s.cursor = some pos → inputAt p tape counts pos = some (a,next) →
+  | title {counts : VisitCounts} {s : State} {m : Choices} :
+      want = false → s.cursor = none → BadgeRun p sites tape want none counts s m
+  | hit {pos : Cursor} {counts : VisitCounts} {a : Action} {next : VisitCounts} {s t : State}
+      {m : Choices} :
+      want = true → s.cursor = some pos → inputAt p tape counts pos = some (a,next) →
       transition p s a = some t → sites.any (·.matches s a m) = true →
       BadgeRun p sites tape want none counts s m
-  | step : s.cursor = some pos → inputAt p tape counts pos = some (a,next) →
+  | step {pending : Option (Array CardSite)} {pos : Cursor} {counts : VisitCounts} {a : Action}
+      {next : VisitCounts} {s t : State} {m : Choices} :
+      s.cursor = some pos → inputAt p tape counts pos = some (a,next) →
       transition p s a = some t → sites.any (·.matches s a m) = false →
       BadgeRun p sites tape want (pending.filter fun cards => !cards.any (·.matches s a m))
         next t (recordChoice p m s a) →
@@ -132,7 +137,9 @@ def checkBadgeExit (p : Program) (c : Catalog) (badge opt : String) (sources tar
   (exitProof p c badge opt targets cert).isSome &&
     sources.any fun src => targets.any fun dst => checkEndpoints p c src dst cert
 
-theorem checkBadgeExit_sound (h : checkBadgeExit p c badge opt sources targets cert = true) :
+theorem checkBadgeExit_sound {p : Program} {c : Catalog} {badge opt : String}
+    {sources targets : Array String} {cert : Certificate}
+    (h : checkBadgeExit p c badge opt sources targets cert = true) :
     BadgeExit p c badge opt targets cert ∧
     (sources.any fun src => targets.any fun dst => checkEndpoints p c src dst cert) = true :=
   ⟨((exitProof p c badge opt targets cert).get (Bool.and_eq_true_iff.mp h).1).down,
@@ -179,7 +186,8 @@ private def enterProof (p : Program) (c : Catalog) (src : String) (targets : Arr
 def checkBadgeEnter (p : Program) (c : Catalog) (src : String) (targets : Array String)
     (cert : Certificate) := (enterProof p c src targets cert).isSome
 
-theorem checkBadgeEnter_sound (h : checkBadgeEnter p c src targets cert = true) :
+theorem checkBadgeEnter_sound {p : Program} {c : Catalog} {src : String} {targets : Array String}
+    {cert : Certificate} (h : checkBadgeEnter p c src targets cert = true) :
     BadgeEnter p c src targets cert :=
   ((enterProof p c src targets cert).get h).down
 

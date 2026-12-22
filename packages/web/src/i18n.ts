@@ -56,7 +56,7 @@ export function loadUi(lang: Lang): Promise<UiCatalog> {
   return promise
 }
 
-export type UiMessages = {
+type UiMessages = {
   [K in keyof UiCatalog]: UiCatalog[K] extends (inputs: infer I) => infer R
     ? (inputs: I, options?: { locale?: Lang }) => R
     : never
@@ -77,7 +77,7 @@ export const m = new Proxy({} as UiMessages, {
   },
 })
 
-export type LocaleCore = {
+type LocaleCore = {
   schemaVersion: number
   lang: LangKey
   functions?: string[]
