@@ -124,7 +124,6 @@ function CompanionSheetDemo({
   return (
     <div style={{ position: 'relative', minHeight, background: 'var(--bg-page)' }}>
       <SideSheet
-        className="guide-desktop:max-w-[340px]"
         flush
         label={m.ui_companion_title({}, { locale: lang })}
         closeLabel={m.ui_close({}, { locale: lang })}

@@ -554,7 +554,6 @@ export function Guide({
       {companionOpen && (
         <SideSheet
           key="companion"
-          className="guide-desktop:max-w-[340px]"
           bodyRef={companionBody}
           flush
           label={m.ui_companion_title({}, locale)}
