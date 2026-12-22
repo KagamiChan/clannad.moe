@@ -329,6 +329,11 @@ export function createPathPlanner(data: PlannerGraph, ranking: Ranking = 'normal
     return resolve(target, progress, history, false, true)
   }
 
+  function feasible(targetId: string, progress: readonly string[], history: RunHistory = {}, replay = false): boolean {
+    const result = resolve(targetId, progress, history, replay, true, true)
+    return result.status !== 'unavailable' && result.missing.every((gate) => gate.kind === 'history')
+  }
+
   // Infer only facts forced by the prefix, never by the desired outcome.
   // Keep inferred answers local so changing the start cannot carry them over.
   function resolve(
@@ -337,11 +342,12 @@ export function createPathPlanner(data: PlannerGraph, ranking: Ranking = 'normal
     history: RunHistory,
     replay: boolean,
     feasibilityOnly: boolean,
+    historyOnly = false,
   ) {
     const workspace = new Map<string, ReturnType<typeof prepare>>()
     const inferred: NonNullable<Plan['inferred']> = []
     for (;;) {
-      const result = search(target, progress, history, replay, { workspace, feasibilityOnly })
+      const result = search(target, progress, history, replay, { workspace, feasibilityOnly, historyOnly })
       if (inferred.length && !feasibilityOnly && result.status !== 'unavailable') result.inferred = inferred
       if (!history.start || result.status !== 'blocked' || !result.missing.every((g) => g.kind === 'history'))
         return result
@@ -484,6 +490,7 @@ export function createPathPlanner(data: PlannerGraph, ranking: Ranking = 'normal
       forbidden,
       resumeRoutes,
       feasibilityOnly,
+      historyOnly,
       join,
       workspace = new Map(),
       witness,
@@ -494,6 +501,7 @@ export function createPathPlanner(data: PlannerGraph, ranking: Ranking = 'normal
       forbidden?: ReadonlySet<string>
       resumeRoutes?: Gate[][]
       feasibilityOnly?: boolean
+      historyOnly?: boolean
     } = {},
   ): Plan {
     const target = forbidden ? undefined : targets.get(targetId)
@@ -1338,7 +1346,7 @@ export function createPathPlanner(data: PlannerGraph, ranking: Ranking = 'normal
         })
       )
         return blank('unavailable')
-      const candidate = run('history') ?? run('all')
+      const candidate = run('history') ?? (historyOnly ? undefined : run('all'))
       if (!candidate) return blank('unavailable')
       const blockers = [
         ...new Map(
@@ -1809,6 +1817,7 @@ export function createPathPlanner(data: PlannerGraph, ranking: Ranking = 'normal
     siteChoice,
     plan,
     resume,
+    feasible,
     recoveryQuestions,
     playOrder,
     dominates,

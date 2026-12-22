@@ -137,7 +137,7 @@ private def selectTestSuites (opts : TestOptions) : Array TestSuite :=
           selected := selected.push suites[i]
       selected
 
-private def requireLoaded (name : String) : Option α → IO α
+private def requireLoaded {α : Type} (name : String) : Option α → IO α
   | some value => pure value
   | none => throw (IO.userError s!"internal error: {name} was not loaded")
 

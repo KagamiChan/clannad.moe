@@ -120,7 +120,7 @@ jobs:
         with:
           path: formal/.lake/build
           key: ${{ steps.lean-cache.outputs.cache-primary-key }}
-      - run: lake env lean Axioms.lean
+      - run: lake env lean -DautoImplicit=false -DrelaxedAutoImplicit=false -DwarningAsError=true -Dlinter.unusedVariables=true Axioms.lean
       - run: lake exe test-engine
 
   steam-verify:
