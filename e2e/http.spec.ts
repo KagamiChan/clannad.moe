@@ -568,6 +568,29 @@ test('unknown social cards return 404', async ({ request }) => {
   }
 })
 
+test('social cards redirect query strings to canonical pathname and serve repeated PNG hits from cache', async ({
+  request,
+}) => {
+  for (const query of ['?cachebust=1', '?cachebust=2&foo=bar']) {
+    const redirect = await request.get('/zh/og/home.png' + query, { maxRedirects: 0 })
+    expect(redirect.status(), query).toBe(308)
+    expect(redirect.headers()['location'], query).toBe('/zh/og/home.png')
+    expect(redirect.headers()['cache-control'], query).toBe('public, max-age=86400, s-maxage=604800')
+  }
+
+  const first = await request.get('/zh/og/home.png', { maxRedirects: 0 })
+  const second = await request.get('/zh/og/home.png', { maxRedirects: 0 })
+  for (const response of [first, second]) {
+    expect(response.status()).toBe(200)
+    expect(response.headers()['content-type']).toBe('image/png')
+    expect(response.headers()['cache-control']).toBe('public, max-age=86400, s-maxage=604800')
+  }
+  const firstPng = await first.body()
+  const secondPng = await second.body()
+  expect(firstPng.toString('hex', 0, 8)).toBe('89504e470d0a1a0a')
+  expect(secondPng.equals(firstPng)).toBe(true)
+})
+
 test('install manifest references correctly sized icons', async ({ request }) => {
   const manifest = await request.get('/manifest.webmanifest', { maxRedirects: 0 })
   expect(manifest.status()).toBe(200)
