@@ -817,6 +817,7 @@ function ActivePlanView({ model, planner, chosen, activePlan, onTabChange }: Act
 
       <Alert
         variant={effectiveAchieved ? 'success' : ready || conditional || confirming ? 'info' : 'warm'}
+        live="polite"
         className="flex items-center gap-2 text-[0.82rem] font-semibold guide-mobile:py-1 guide-mobile:text-xs"
       >
         <StatusIcon size={16} className="shrink-0" aria-hidden="true" />
