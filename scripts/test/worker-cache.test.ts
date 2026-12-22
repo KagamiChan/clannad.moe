@@ -277,6 +277,26 @@ test('timeline category query uses distinct cache keys for valid filters while u
   assert.equal(seenUrls.length, 3)
 })
 
+test('cache keys follow router decoding for quoted and repeated search parameters', () => {
+  function key(path: string) {
+    const request = buildWorkerCacheKey(new Request('https://clannad.moe' + path), 'build')
+    assert.ok(request)
+    return request.url
+  }
+
+  const timeline = key('/en/timeline')
+  const games = key('/en/timeline?category=games')
+  assert.notEqual(games, timeline)
+  assert.equal(key('/en/timeline?category=%22games%22'), games)
+  assert.equal(key('/en/timeline?category=games&category=anime'), timeline)
+
+  const guide = key('/en/guide/nagisa')
+  const node = key('/en/guide/nagisa?node=apr14_0010')
+  assert.notEqual(node, guide)
+  assert.equal(key('/en/guide/nagisa?node=%22apr14_0010%22'), node)
+  assert.equal(key('/en/guide/nagisa?node=a&node=b'), guide)
+})
+
 test('new __BUILD_SHA__ rotates cache keys automatically without manual purge', async () => {
   const { cache } = makeFakeCache()
   const { ctx, flush } = makeContext()

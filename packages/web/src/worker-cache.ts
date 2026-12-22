@@ -1,5 +1,7 @@
+import { defaultParseSearch } from '@tanstack/react-router'
 import { BLOCKED_CONTENT_SIGNAL, isBlockedAgent, prefersMarkdown } from './agent-http.ts'
-import { timelineFilters } from './content/timeline-filters.ts'
+import { validateTimelineSearch } from './content/timeline-filters.ts'
+import { validateGuideSearch } from './routes/$lang/guide/-guide-search.ts'
 import { withSecurityHeaders } from './security-headers.ts'
 import { getDefaultCache, type SocialCardCacheStore } from './social-card-cache.ts'
 
@@ -75,12 +77,11 @@ export function buildWorkerCacheKey(request: Request, buildVersion: string): Req
   cacheUrl.pathname = '/__worker_cache__/' + encodeURIComponent(version) + '/' + format + url.pathname
 
   if (LOCALIZED_GUIDE_PATH_RE.test(url.pathname) && !url.pathname.endsWith('/intro')) {
-    const node = url.searchParams.get('node')
+    const { node } = validateGuideSearch(defaultParseSearch(url.search))
     if (node) cacheUrl.searchParams.set('node', node)
   } else if (LOCALIZED_TIMELINE_PATH_RE.test(url.pathname)) {
-    const category = url.searchParams.get('category')
-    const validCategory = timelineFilters.find((key) => key !== 'all' && key === category)
-    if (validCategory) cacheUrl.searchParams.set('category', validCategory)
+    const { category } = validateTimelineSearch(defaultParseSearch(url.search))
+    if (category) cacheUrl.searchParams.set('category', category)
   }
 
   return new Request(cacheUrl.toString(), { method: 'GET' })
