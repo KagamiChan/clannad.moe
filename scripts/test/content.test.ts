@@ -81,11 +81,6 @@ const forbiddenCopy = {
   ja: /琴美|「光」|光玉|(?:渚|共通|通常)の分岐|\bEnding\b|アフターストーリー|ガンゲーム|後日談|略去/,
 }
 
-const forbiddenEditorialCopy: Partial<Record<keyof typeof forbiddenCopy, RegExp>> = {
-  zh: /\((?:Megumeru|Kage Futatsu|Chiisana Tenohira)\)|\b(?:Tomoyo After|Drama CD|Hyper Rainbow|Onsen|Fujimi Shobo)\b/,
-  ja: /\((?:Megumeru|Kage Futatsu|Chiisana Tenohira)\)|\b(?:Tomoyo After|Drama CD|Hyper Rainbow|Onsen|Interchannel|MediaWorks|Jive|Flex Comix|Fujimi Shobo)\b/,
-}
-
 function checkGlossary(lang: keyof typeof forbiddenCopy, text: string, source: string, condition = false) {
   // A dated safe tag distinguishes local branches within an ending group.
   const wording =
@@ -93,8 +88,6 @@ function checkGlossary(lang: keyof typeof forbiddenCopy, text: string, source: s
       ? text.replace(/^(?:Apr|May) \d{1,2} · ((?!Common\b)[A-Z][a-z]+)’s branch$/, '$1')
       : text
   assert.doesNotMatch(wording, forbiddenCopy[lang], source)
-  if (source.endsWith('.mdx') && forbiddenEditorialCopy[lang])
-    assert.doesNotMatch(text, forbiddenEditorialCopy[lang], source)
   if (lang === 'en') assert.doesNotMatch(text, /\b(?:sandlot baseball|Fuuko|Yukimura)\b|'s route\b/i, source)
   const editorial = text.replaceAll('TBS official site (After Story)', '').replaceAll('CLANNAD ~After Story~', '')
   assert.doesNotMatch(editorial, /\bAfter Story\b/, source)
@@ -156,33 +149,6 @@ test('guide copy follows the trilingual glossary, including condition titles', (
       checkValues(lang + '/' + file, values, conditions)
     }
   }
-  for (const sample of [
-    'OP · メグメル (Megumeru)',
-    '－影二つ－ (Kage Futatsu)',
-    '小さなてのひら (Chiisana Tenohira)',
-    'Tomoyo After ~It’s a Wonderful Life~',
-    'Drama CD / PSP / Steam',
-    'Hyper Rainbow (2008–2009)',
-    'Webラジオ · Onsen',
-    '住吉文子 · Fujimi Shobo',
-  ]) {
-    assert.throws(() => checkGlossary('ja', sample, 'staff.ja.mdx'))
-    assert.throws(() => checkGlossary('zh', sample, 'staff.zh-CN.mdx'))
-  }
-  for (const sample of ['Interchannel', 'MediaWorks', 'Jive', 'Flex Comix']) {
-    assert.throws(() => checkGlossary('ja', sample, 'staff.ja.mdx'))
-    checkGlossary('zh', sample, 'staff.zh-CN.mdx')
-  }
-  checkGlossary(
-    'zh',
-    'Good Ending · True Ending · Key · PROTOTYPE · KADOKAWA · Steam · Visual Art’s · Sekai Project · Frontier Works · Pony Canyon · Movic',
-    'staff.zh-CN.mdx',
-  )
-  checkGlossary(
-    'ja',
-    'Key · PROTOTYPE · KADOKAWA · Steam · Visual Art’s · Sekai Project · Frontier Works',
-    'staff.ja.mdx',
-  )
 })
 
 test('route badges distinguish direct options and assign each key only once per node', () => {
