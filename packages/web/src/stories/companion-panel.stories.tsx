@@ -143,7 +143,7 @@ function CompanionSheetDemo({
                     new Set(progress),
                     nodeIndex,
                     lang,
-                    target ? { plan, full: !history.start, replay } : { school: history.school },
+                    plan ? { plan, full: !history.start, replay } : { school: history.school },
                   )
                 : undefined,
             nodeIndex,

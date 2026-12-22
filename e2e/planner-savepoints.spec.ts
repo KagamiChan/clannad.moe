@@ -1289,3 +1289,33 @@ test('a single choice carries its event note without a position marker', async (
   await expect(guide.drawer.locator('.eventflags')).toContainText('Opens the option to ask Koumura to join')
   await expect(guide.drawer.getByText(/^(?:Choice )?[A-Z]$/)).toHaveCount(0)
 })
+
+test('overview Steam achievements keep browse-mode save badges and sidebar counts', async ({
+  page,
+  guide,
+  companion,
+}) => {
+  const pill = page.locator('[data-node="apr16_0410"] .node-actions .save-point-pill')
+  const navCount = page.locator('.nav [aria-current=page] [data-save-count]')
+  const markers = page.locator('.nav [data-save-count]')
+  await page.addInitScript(() => {
+    localStorage.setItem('clannad:progress', JSON.stringify(['clear:2']))
+  })
+  await guide.gotoChapter('en', 'public/apr-16')
+  await guide.toggleSaveHints()
+  await expect(pill).toBeVisible()
+  await expect(navCount).toHaveAttribute('data-save-count', '1')
+  const browseCount = await markers.count()
+  expect(browseCount).toBeGreaterThan(1)
+  await companion.openAchievements()
+  await companion.target('ACH_ALL_LIGHTS').click()
+  await expect(companion.panel.locator('[data-active-target="ACH_ALL_LIGHTS"]')).toBeVisible()
+  await expect(pill).toBeVisible()
+  await expect(navCount).toHaveAttribute('data-save-count', '1')
+  await expect(markers).toHaveCount(browseCount)
+  await companion.change.click()
+  await companion.target('ACH_FUKO').click()
+  await expect(companion.panel.locator('[data-plan-status=collected]')).toBeVisible()
+  await expect(pill).toHaveCount(0)
+  await expect(markers).toHaveCount(0)
+})

@@ -208,9 +208,10 @@ export function Guide({
       /^\/[^/]+\/guide\//.test(state.location.pathname),
   })
 
+  const replay = Boolean(target) && replayTarget === target
   const plan = useMemo(
-    () => (target ? companion?.domain.buildActivePlan(target, value, history, replayTarget === target) : undefined),
-    [companion, target, value, history, replayTarget],
+    () => (target ? companion?.domain.buildActivePlan(target, value, history, replay) : undefined),
+    [companion, target, value, history, replay],
   )
   const savePoints = useMemo(
     () =>
@@ -219,10 +220,10 @@ export function Guide({
             new Set(value),
             fullNodeIndex,
             lang,
-            target ? { plan, full: !history.start, replay: replayTarget === target } : { school: history.school },
+            plan ? { plan, full: !history.start, replay } : { school: history.school },
           )
         : undefined,
-    [saveHints, companion, value, fullNodeIndex, lang, history, plan, target, replayTarget],
+    [saveHints, companion, value, fullNodeIndex, lang, history, plan, replay],
   )
   const saveCounts = useStableMap(useMemo(() => activeSavePointsBySection(savePoints), [savePoints]))
   const saveBadges = useStableMap(
