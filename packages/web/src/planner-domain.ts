@@ -182,7 +182,7 @@ export function endingAfter(target: PlannerTarget) {
 
 export function chapterGoals(focus: string) {
   const section = pathPlanner.sectionOf(focus)
-  if (!section || section.startsWith('public/') || section === 'after-story') return []
+  if (!section || section.startsWith('public/')) return []
   return [...endingTargets, ...orbTargets].filter(
     (item) => pathPlanner.sectionOf(item.id) === section && ['good', 'true', 'orb'].includes(item.kind),
   )
@@ -202,7 +202,7 @@ export function savePointsForGuide(
   progress: ReadonlySet<string>,
   index: ReadonlyMap<string, NodeIndexEntry>,
   lang: Lang,
-  context?: { plan?: Plan; full: boolean } | { school?: RunHistory['school'] },
+  context?: { plan?: Plan; full: boolean; replay: boolean } | { school?: RunHistory['school'] },
 ) {
   const targets = new Map(plannerTargets.map((target) => [target.id, target]))
   const locale = { locale: lang }
@@ -231,7 +231,9 @@ export function savePointsForGuide(
     title,
     requirementLabel,
     (done) => m.ui_plan_unlock_title({ done }, locale),
-    selected ? (context.plan ?? { choices: [] }) : pathPlanner.requirements([...progress], context?.school),
+    selected
+      ? { choices: context.plan?.choices ?? [], replay: context.replay }
+      : pathPlanner.requirements([...progress], context?.school),
     selected && context.full,
     m.ui_route_era_school({}, locale),
   )

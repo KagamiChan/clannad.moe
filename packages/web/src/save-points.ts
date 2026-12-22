@@ -34,7 +34,7 @@ export function activeSavePoints(
   title: (id: string, route?: string) => string,
   requirementLabel: (gate: PersistentGate) => string,
   unlockLabel: (done: number) => string,
-  source: Requirements | Pick<Plan, 'choices'>,
+  source: Requirements | (Pick<Plan, 'choices'> & { replay?: boolean }),
   full = true,
   schoolLabel = 'School Life',
 ): ActiveSavePoints {
@@ -63,10 +63,11 @@ export function activeSavePoints(
     const label = base(option)
     return (labels.get(label)?.size ?? 0) > 1 ? label + ' (' + title(question) + ')' : label
   }
-  const persistent = (id: string) => requirements?.missing.get(id)?.map(requirementLabel) ?? []
+  const persistent = (id: string) => requirements?.missing.get(id) ?? []
 
   function project(point: SavePoint, step?: ChoiceStep, fork?: ChoiceStep['fork']) {
-    const missing = step ? [] : persistent(point.menu)
+    const menuGates = persistent(point.menu)
+    const missing = menuGates.map(requirementLabel)
     if (!step && point.section === 'after-story' && requirements?.locked !== undefined) {
       missing.unshift(unlockLabel(requirements.locked))
     }
@@ -77,14 +78,20 @@ export function activeSavePoints(
       const ids = !fork ? targets : selected ? [fork.target] : (alternative?.targets ?? [])
       const grouped = new Map<string, RecoveryArm['destinations'][number]>()
       for (const id of ids) {
-        if (!point.replay && completed(id)) continue
+        if (!point.replay && !(selected && 'replay' in source && source.replay) && completed(id)) continue
         if (!step && requirements?.excluded.has(id)) continue
         const path = paths[id]
         const { section, individual, prior, alternatives, outcome, followUp, example } = path
         if (alternative?.conditional?.includes(id) && !matchesSavePrefix(path, visits)) continue
         const route = point.scope === 'cross-route' && !individual ? section : undefined
         const key = route ?? id
-        const needs = step ? [] : persistent(id)
+        const needs = persistent(id)
+          .filter(
+            (gate) =>
+              gate.kind !== 'clear' ||
+              !menuGates.some((g) => g.kind === 'clear' && g.flag === gate.flag && g.matches === gate.matches),
+          )
+          .map(requirementLabel)
         const existing = grouped.get(key)
         if (existing && existing.missing.length <= needs.length) continue
         const reasons = (example ?? prior).map((c) => [[c]])

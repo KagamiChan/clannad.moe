@@ -1,8 +1,9 @@
-import type { NodeIndexEntry } from '@clannad/core/types'
+import type { NodeIndexEntry, Section } from '@clannad/core/types'
+import type { ChapterContent } from '../../../chapter-types'
 import { LoaderCircle } from 'lucide-react'
 import { getRouteApi, notFound, redirect } from '@tanstack/react-router'
 import { loadNodeIndex, loadSteamMenus, sliceNodeIndex } from '../../../data'
-import { getCachedChapter, loadChapter, loadPresentedSection } from '../../../chapter-content'
+import { getCachedChapter, loadChapter, loadGuideSection } from '../../../chapter-content'
 import { useContext, useState } from 'react'
 import { m, type Lang } from '../../../i18n'
 import { resolveGuideUrl, sectionLink } from '../../../manifest'
@@ -25,16 +26,20 @@ export async function loadGuideRoute(lang: Lang, routeId: string, page: string |
   }
 
   const { sectionId } = resolved
-  const chapter = import.meta.env.SSR
-    ? await loadChapter(sectionId, lang)
-    : {
-        section: await loadPresentedSection(sectionId, lang),
-        content: getCachedChapter(sectionId, lang) ?? null,
-      }
-  if (!chapter) throw notFound()
-  const section = chapter.section
-  // SSR warms the server cache for ChapterReading without serializing chapter JSON into loaderData.
-  const content = import.meta.env.SSR ? null : chapter.content
+  let section: Section
+  let content: ChapterContent | null
+  if (import.meta.env.SSR) {
+    const chapter = await loadChapter(sectionId, lang)
+    if (!chapter) throw notFound()
+    section = chapter.section
+    // SSR warms the server cache for ChapterReading without serializing chapter JSON into loaderData.
+    content = null
+  } else {
+    const loaded = await loadGuideSection(sectionId, lang)
+    if (!loaded) throw notFound()
+    section = loaded
+    content = getCachedChapter(sectionId, lang) ?? null
+  }
 
   let steamMenus = null
   let nodeIndex: NodeIndex | null = null

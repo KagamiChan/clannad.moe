@@ -97,6 +97,7 @@
   "ui_light_orbs_dec": "Decrease Light Orbs by 1",
   "ui_light_orbs_inc": "Increase Light Orbs by 1",
   "ui_light_orbs_count_hint": "There are 14 Light Orb sources. The wish for Fuko on Nagisa’s route uses any one Light Orb you hold, so you can hold at most 13.",
+  "ui_light_orbs_count_error": "Enter a whole number from 0 to 13.",
   "ui_chapter_loading_orbs": "Gathering Light Orbs…",
   "ui_chapter_loading_wish": "Making a wish…",
   "ui_chapter_loading_dango": "Dango lining up…",

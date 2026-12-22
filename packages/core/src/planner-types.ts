@@ -60,6 +60,7 @@ export type PlannerGraph = {
   preferences?: Pick<PlannerPreferences, 'preferred'>
   transfers?: { keys: string[]; runs: HistoryGate[][] }
   forks?: Record<string, Record<string, ForkAlternative[]>>
+  fullOrbRequirements?: Record<string, Gate[]>
   saveRequirements?: Record<string, Gate[]>
   sections: string[]
   roots: { school: string; after: string }

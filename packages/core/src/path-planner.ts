@@ -72,6 +72,7 @@ export function isKeyChoice(step: ChoiceStep) {
 export type Plan = {
   status: 'reachable' | 'conditional' | 'blocked' | 'unavailable' | 'collected'
   missing: Gate[]
+  inferred?: [question: string, answer: string][]
   path: string[]
   choices: ChoiceStep[]
   conditions: {
@@ -275,7 +276,9 @@ export function createPathPlanner(data: PlannerGraph, ranking: Ranking = 'normal
     const missing = new Map<string, PersistentGate[]>()
     const earlier = new Map<string, { question: string; choices: string[]; school?: boolean }[]>()
     const excluded = new Set<string>()
-    for (const [id, gates] of Object.entries(data.saveRequirements ?? {})) {
+    const full = countOrbs(progress) === MAX_ORBS
+    const requirements = full ? { ...data.saveRequirements, ...data.fullOrbRequirements } : data.saveRequirements
+    for (const [id, gates] of Object.entries(requirements ?? {})) {
       missing.set(
         id,
         gates.filter((g): g is PersistentGate => {
@@ -322,8 +325,10 @@ export function createPathPlanner(data: PlannerGraph, ranking: Ranking = 'normal
     feasibilityOnly: boolean,
   ) {
     const workspace = new Map<string, ReturnType<typeof prepare>>()
+    const inferred: NonNullable<Plan['inferred']> = []
     for (;;) {
       const result = search(target, progress, history, replay, { workspace, feasibilityOnly })
+      if (inferred.length && !feasibilityOnly && result.status !== 'unavailable') result.inferred = inferred
       if (!history.start || result.status !== 'blocked' || !result.missing.every((g) => g.kind === 'history'))
         return result
       let changed = false
@@ -341,6 +346,9 @@ export function createPathPlanner(data: PlannerGraph, ranking: Ranking = 'normal
           only = answer
         }
         if (only === undefined) continue
+        // A unique prefix can prove a choice without asking the player.
+        // Keep that prerequisite visible separately from recorded answers.
+        if (!gate.school && only !== null && data.questions[gate.key]) inferred.push([gate.key, only])
         history = { ...history, [scope]: { ...history[scope], [gate.key]: only } }
         changed = true
       }
@@ -1155,6 +1163,11 @@ export function createPathPlanner(data: PlannerGraph, ranking: Ranking = 'normal
       if (node.menu) inspect(item, date)
     }
 
+    function pathHasMenu(path: Visit) {
+      for (let visit = path.next; visit; visit = visit.next) if (visit.node.menu) return true
+      return false
+    }
+
     function inspect(item: Visit, date: string | undefined) {
       const { node, next } = item
       if (!next) return
@@ -1228,6 +1241,16 @@ export function createPathPlanner(data: PlannerGraph, ranking: Ranking = 'normal
           // Optional scenes can change the run state without changing the
           // remaining decisions. Keep a route diversion or a new trap visible.
           if (solve.criticalChoices(alternative) === solve.criticalChoices(next)) free.push(option.to)
+          continue
+        }
+        // A route badge can describe a different goal. If both arms rejoin
+        // in the same live state, or finish without another menu, it is optional.
+        const shared =
+          next.next &&
+          alternative.next?.node === next.next.node &&
+          signature(next.next.node.id, next.next.state) === signature(next.next.node.id, alternative.next.state)
+        if (shared || (!pathHasMenu(next) && !pathHasMenu(alternative))) {
+          free.push(option.to)
           continue
         }
         if (alternative.node.routeEffects !== next.node.routeEffects) {
@@ -1474,10 +1497,23 @@ export function createPathPlanner(data: PlannerGraph, ranking: Ranking = 'normal
         const root = sectionOf(stop) === sectionOf(data.roots.after) ? data.roots.after : data.roots.school
         const upstream = ancestorsOf(activeSite(key, stop))
         for (const site of upstream) {
-          const options = aliases.get(site)
-          if (!options || site === key || !dominates(root, site, stop)) continue
-          const paths = [...options].filter(([, choice]) => upstream.has(choice))
-          if (!paths.length || paths.length === options.size) continue
+          const node = nodes.get(site)!
+          const paths: [string, string][] = []
+          if (site === key || !node.edges.some((edge) => !upstream.has(edge.to))) continue
+          if (node.menu) {
+            if (!dominates(root, site, stop)) continue
+            for (const pair of aliases.get(site) ?? []) if (upstream.has(pair[1])) paths.push(pair)
+          } else {
+            // A later condition can test a choice whose arms already rejoined.
+            for (const edge of node.edges) {
+              if (!upstream.has(edge.to)) continue
+              for (const gate of branchHistory(edge)) {
+                if (gate.school || gate.accepts.includes(null) || !data.questions[gate.key]) continue
+                const menu = activeSite(gate.key, site)
+                for (const value of gate.accepts) if (value !== null) paths.push([value, siteChoice(menu, value)])
+              }
+            }
+          }
           const enabled = paths.filter(([value, choice]) => {
             const parent = nodes.get(choice)!.pick![0]
             return accepts.some(

@@ -77,6 +77,46 @@ def SceneView.ofFind {p : Program} (id : Nat) (sc : Scene)
     (found : p.sceneList.find? (·.id == id) = some sc) : SceneView p :=
   ⟨id,sc.stream,fun pc => by simp [Program.fetch,found]⟩
 
+def sortedSceneIds : List Scene → Bool
+  | [] | [_] => true
+  | a :: b :: rest => a.id < b.id && sortedSceneIds (b :: rest)
+
+private theorem sortedSceneIds_head_lt {a : Scene} {rest : List Scene}
+    (h : sortedSceneIds (a :: rest) = true) : ∀ b ∈ rest, a.id < b.id := by
+  induction rest generalizing a with
+  | nil => simp
+  | cons x xs ih =>
+    simp only [sortedSceneIds, Bool.and_eq_true, decide_eq_true_eq] at h
+    intro b hb
+    rcases List.mem_cons.mp hb with rfl | hmem
+    · exact h.1
+    · exact Nat.lt_trans h.1 (ih h.2 b hmem)
+
+theorem find?_eq_of_mem_of_sorted {scenes : List Scene}
+    (sorted : sortedSceneIds scenes = true) (hmem : sc ∈ scenes) :
+    scenes.find? (·.id == sc.id) = some sc := by
+  induction scenes with
+  | nil => cases hmem
+  | cons a rest ih =>
+    rcases List.mem_cons.mp hmem with rfl | hrest
+    · simp [List.find?]
+    · have hlt : a.id < sc.id := sortedSceneIds_head_lt sorted sc hrest
+      have hne : (a.id == sc.id) = false := beq_false_of_ne (Nat.ne_of_lt hlt)
+      have htail : sortedSceneIds rest = true := by
+        cases rest with
+        | nil => rfl
+        | cons b bs => simp only [sortedSceneIds, Bool.and_eq_true] at sorted; exact sorted.2
+      simp [List.find?, hne, ih htail hrest]
+
+theorem scene_eq_of_id_eq_of_sorted {scenes : List Scene}
+    (sorted : sortedSceneIds scenes = true)
+    (h1 : sc1 ∈ scenes) (h2 : sc2 ∈ scenes) (hid : sc1.id = sc2.id) :
+    sc1 = sc2 := by
+  have f1 := find?_eq_of_mem_of_sorted sorted h1
+  have f2 := find?_eq_of_mem_of_sorted sorted h2
+  rw [hid] at f1
+  exact Option.some.inj (f1.symm.trans f2)
+
 inductive Block (p : Program) where
   | single (a : Action)
   | scene (view : SceneView p) (bs : List BatchAction)
