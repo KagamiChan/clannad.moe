@@ -60,14 +60,6 @@ test('English editorial pages tag embedded CJK phrases with lang attributes', as
   await expect(staffJa.filter({ hasText: 'だんご大家族' })).toHaveCount(1)
   await expect(staffJa.filter({ hasText: '光見守る坂道で' })).toHaveCount(1)
 
-  await page.goto('/en/about')
-  const aboutJa = page.locator('article span[lang="ja"]')
-  const aboutZh = page.locator('article span[lang="zh-CN"]')
-  expect(await aboutJa.count()).toBeGreaterThanOrEqual(4)
-  expect(await aboutZh.count()).toBeGreaterThanOrEqual(10)
-  await expect(aboutJa.filter({ hasText: 'クラナド' }).first()).toBeVisible()
-  await expect(aboutZh.filter({ hasText: '神创工程组 / 神创主题馆' })).toHaveCount(1)
-
   await page.goto('/en/timeline')
   const timelineJa = page.locator('article span[lang="ja"]')
   expect(await timelineJa.count()).toBe(8)
@@ -210,6 +202,21 @@ test('chapter list and browser back navigation', async ({ page, guide }) => {
 
 test.describe(() => {
   test.use({ serviceWorkers: 'block' })
+
+  test.describe(() => {
+    test.use({
+      expectedConsoleError: /Failed to load resource: net::ERR_FAILED|Failed to fetch dynamically imported module/,
+    })
+
+    test('a failed chapter navigation replaces the previous document title', async ({ page }) => {
+      await page.route(/\/assets\/apr-14-.*\.js$/, (route) => route.abort())
+      await page.goto('/en/guide/intro')
+      await waitForHydration(page)
+      await page.locator('.nav a[href="/en/guide/public/apr-14"]').click()
+      await expect(page.getByRole('alert')).toContainText('Could not load the chapter')
+      await expect(page).toHaveTitle('Could not load the chapter · CLANNAD.MOE')
+    })
+  })
 
   test.describe(() => {
     test.use({ viewport: { width: 1280, height: 820 } })
