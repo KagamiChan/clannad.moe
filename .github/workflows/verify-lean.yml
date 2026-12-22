@@ -57,7 +57,18 @@ jobs:
             lean-build-${{ runner.os }}-${{ hashFiles('formal/lean-toolchain', 'formal/lakefile.toml') }}-
       - name: Invalidate embedded-JSON checks on cache miss
         if: steps.lean-cache.outputs.cache-hit != 'true'
-        run: rm -f .lake/build/lib/Checks/Kanon.* .lake/build/lib/Checks/AirCarry.*
+        run: |
+          if [ -d .lake/build ]; then
+            # Lake does not track include_str JSON inputs. Search the whole build tree
+            # for lib/Checks (Lean 4.16), lib/lean/Checks (4.17+), and ir/Checks.
+            artifacts=( -type f \( -path '*/Checks/Kanon.*' -o -path '*/Checks/AirCarry.*' \) )
+            find .lake/build "${artifacts[@]}" -print -delete
+            remaining=$(find .lake/build "${artifacts[@]}" -print)
+            if [ -n "$remaining" ]; then
+              echo "Embedded-JSON check artifacts remain: $remaining" >&2
+              exit 1
+            fi
+          fi
       - run: lake build
       - name: Save Lean build
         if: steps.lean-cache.outputs.cache-hit != 'true'
