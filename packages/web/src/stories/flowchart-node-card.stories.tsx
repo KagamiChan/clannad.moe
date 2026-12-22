@@ -58,7 +58,9 @@ function SampleCard({ example, state }: { example: Example; state: State }) {
   )
 }
 
-function cards(name: keyof typeof cardStoryExamples): StoryObj {
+const plannerStates: State[] = [{ planner: 'path' }, { planner: 'critical' }, { planner: 'trap' }]
+
+function cards(name: keyof typeof cardStoryExamples, variantsOverride?: State[]): StoryObj {
   return {
     loaders: [
       async ({ globals }) => ({
@@ -69,7 +71,7 @@ function cards(name: keyof typeof cardStoryExamples): StoryObj {
       <div className="flex flex-wrap items-start gap-3">
         {(loaded.examples as Example[]).flatMap((example) => {
           const { node } = example
-          const variants = name === 'States' ? states : [{ savePoint: name === 'SavePoints' }]
+          const variants = variantsOverride ?? (name === 'States' ? states : [{ savePoint: name === 'SavePoints' }])
           return variants.map((state, i) => <SampleCard key={node.id + i} example={example} state={state} />)
         })}
       </div>
@@ -80,6 +82,7 @@ function cards(name: keyof typeof cardStoryExamples): StoryObj {
 export const AllKinds = cards('AllKinds')
 export const SavePoints = cards('SavePoints')
 export const States = cards('States')
+export const PlannerStates = cards('States', plannerStates)
 export const BadgesAndActions = cards('BadgesAndActions')
 export const DateExit = cards('DateExit')
 export const LongTitle = cards('LongTitle')
