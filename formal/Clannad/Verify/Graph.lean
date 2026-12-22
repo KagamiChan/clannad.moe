@@ -93,13 +93,13 @@ private def validateEndingFrom (p : Program) (c : Catalog) (e : Guide.Edge) (cer
           replayVisits p start.state [cue] cert.actions == some (cert.target,[])) do
       throw "ending cue missing in this interval"
     return
-  let some xs := key.bind Ending.templateFor | throw "missing full ending presentation"
+  let some xs := key.bind (Ending.templateFor p) | throw "missing full ending presentation"
   let some ins := p.fetch cue.cursor | throw "unknown ending cue"
   let some start := startFor true | throw "illegal ending path"
   let some (s,entry) := PackedReplay.track p (fun pos _ => PackedReplay.before pos ⟨444,0⟩)
     endingEntry start.state start.entry cert.actions | throw "illegal ending path"
   let some entry := entry | throw "no common ending entry in this run"
-  unless s == cert.target && s.cursor.isNone && Ending.checkEndingCard entry xs ins do
+  unless s == cert.target && s.cursor.isNone && Ending.checkEndingCardFor p entry xs ins do
     throw "full presentation at the actual ending entry differs"
 
 def validateEnding (p : Program) (c : Catalog) (e : Guide.Edge) (cert : Certificate) : R Unit :=

@@ -3,7 +3,7 @@ import Clannad.Verify.Graph
 import Clannad.Verify.Task
 
 namespace Clannad.Verify
-open Generated Solver Lean
+open Solver Lean
 
 /-- Check a changing write jointly with its guide card, including the scoped
 card on the far side of a declared first-clear award. -/
