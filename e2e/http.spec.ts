@@ -310,9 +310,29 @@ function checkEditorialShell(html: string, prefix: string, section: string) {
   if (prefix === 'zh') {
     expect(html, path + section + ' self-hosted IBM Plex Sans SC CSS').toMatch(/href="[^"]*plex-sc[^"]*\.css"/)
     expect(html, path + section + ' must not load JP font CSS').not.toMatch(/href="[^"]*plex-jp[^"]*\.css"/)
+    const withoutNoscript = html.replace(/<noscript\b[^>]*>[\s\S]*?<\/noscript>/gi, '')
+    expect(
+      withoutNoscript,
+      path + section + ' must not emit render-blocking SC font stylesheet outside <noscript>',
+    ).not.toMatch(
+      /<link\b[^>]*rel="stylesheet"[^>]*plex-sc[^"]*\.css|<link\b[^>]*plex-sc[^"]*\.css[^>]*rel="stylesheet"/i,
+    )
+    expect(html, path + section + ' must emit <noscript> fallback for SC font CSS').toMatch(
+      /<noscript\b[^>]*>\s*<link\b[^>]*rel="stylesheet"[^>]*plex-sc[^"]*\.css/i,
+    )
   } else if (prefix === 'ja') {
     expect(html, path + section + ' self-hosted IBM Plex Sans JP CSS').toMatch(/href="[^"]*plex-jp[^"]*\.css"/)
     expect(html, path + section + ' must not load SC font CSS').not.toMatch(/href="[^"]*plex-sc[^"]*\.css"/)
+    const withoutNoscript = html.replace(/<noscript\b[^>]*>[\s\S]*?<\/noscript>/gi, '')
+    expect(
+      withoutNoscript,
+      path + section + ' must not emit render-blocking JP font stylesheet outside <noscript>',
+    ).not.toMatch(
+      /<link\b[^>]*rel="stylesheet"[^>]*plex-jp[^"]*\.css|<link\b[^>]*plex-jp[^"]*\.css[^>]*rel="stylesheet"/i,
+    )
+    expect(html, path + section + ' must emit <noscript> fallback for JP font CSS').toMatch(
+      /<noscript\b[^>]*>\s*<link\b[^>]*rel="stylesheet"[^>]*plex-jp[^"]*\.css/i,
+    )
   } else {
     expect(html, path + section + ' English must not load CJK font CSS').not.toMatch(
       /href="[^"]*plex-(sc|jp)[^"]*\.css"/,

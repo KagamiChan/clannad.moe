@@ -3,7 +3,7 @@ import { Provider } from 'jotai'
 import { use, useEffect, type ReactNode } from 'react'
 import { LANG_KEY, m, hasUiCatalog, loadUi } from '../i18n'
 import { DEFAULT_LANG, languageFromPath } from '@clannad/core/language'
-import { plexSansUrl } from '../fonts'
+import { localeFontStylesheet, plexSansUrl } from '../fonts'
 import { NavigationProgress } from '../navigation-progress'
 import { LiveAnnouncer } from '@/components/ui/live-announcer'
 import { SiteShell } from '../SiteShell'
@@ -101,7 +101,36 @@ function RootMessage({ missing = false }: { missing?: boolean }) {
   )
 }
 
+function syncLocaleFontStylesheet(href: string | null) {
+  const existing = document.head.querySelector<HTMLLinkElement>('link[data-locale-font]')
+  if (!href) {
+    existing?.remove()
+    return
+  }
+  if (existing && existing.getAttribute('href') === href) return
+  existing?.remove()
+  const link = document.createElement('link')
+  link.rel = 'stylesheet'
+  link.href = href
+  link.dataset.localeFont = ''
+  document.head.appendChild(link)
+}
+
+if (typeof document !== 'undefined') {
+  const initialLang = languageFromPath(window.location.pathname)
+  syncLocaleFontStylesheet(initialLang ? localeFontStylesheet(initialLang) : null)
+}
+
 function RootComponent() {
+  const localeFontHref = useLocation({
+    select: ({ pathname }) => {
+      const lang = languageFromPath(pathname)
+      return lang ? localeFontStylesheet(lang) : null
+    },
+  })
+  useEffect(() => {
+    syncLocaleFontStylesheet(localeFontHref)
+  }, [localeFontHref])
   useEffect(() => {
     if (import.meta.env.PROD && 'serviceWorker' in navigator) {
       void navigator.serviceWorker.register('/sw.js').catch(console.error)
@@ -118,11 +147,18 @@ function RootComponent() {
 }
 
 function RootDocument({ children }: Readonly<{ children: ReactNode }>) {
-  const lang = useLocation({ select: ({ pathname }) => languageFromPath(pathname) ?? DEFAULT_LANG })
+  const pathLang = useLocation({ select: ({ pathname }) => languageFromPath(pathname) })
+  const lang = pathLang ?? DEFAULT_LANG
+  const localeFontHref = pathLang ? localeFontStylesheet(pathLang) : null
   return (
     <html lang={lang}>
       <head>
         <HeadContent />
+        {localeFontHref && (
+          <noscript>
+            <link rel="stylesheet" href={localeFontHref} />
+          </noscript>
+        )}
       </head>
       <body>
         {children}

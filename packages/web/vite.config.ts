@@ -66,7 +66,7 @@ export default defineConfig({
     },
   },
   plugins: [
-    ibmPlexFontDisplaySwap(),
+    ibmPlexFontDisplaySwap({ pruneCjk: true }),
     guideOffline(),
     socialCards(),
     { ...mdx({ remarkPlugins: [remarkGfm, disableGfmAutolinks] }), enforce: 'pre' },

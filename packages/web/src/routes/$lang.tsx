@@ -12,6 +12,6 @@ export const Route = createFileRoute('/$lang')({
   },
   head: ({ match }) => {
     const href = localeFontStylesheet(match.context.lang)
-    return href ? { links: [{ rel: 'stylesheet', href }] } : {}
+    return href ? { links: [{ rel: 'preload', as: 'style', href }] } : {}
   },
 })
