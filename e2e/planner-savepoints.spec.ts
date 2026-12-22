@@ -122,18 +122,11 @@ test.describe(() => {
               [...el.querySelectorAll('[data-category]')].every((button) => button.scrollWidth <= button.clientWidth),
           ),
       ).toBeTruthy()
-      await page
-        .locator('.companion-panel [role=tablist]')
-        .evaluate((el) => el.parentElement!.scrollIntoView({ block: 'start' }))
-      expect(
-        await page
-          .locator('[data-category=ending]')
-          .evaluate(
-            (el) =>
-              el.getBoundingClientRect().top >=
-              document.querySelector('.companion-panel [role=tablist]')!.getBoundingClientRect().bottom,
-          ),
-      ).toBeTruthy()
+      const ending = companion.body.locator('[data-category=ending]')
+      await ending.evaluate((el) => el.scrollIntoView({ block: 'start' }))
+      expect(await companion.body.evaluate((el) => el.scrollTop)).toBeGreaterThan(0)
+      const tabsBottom = await companion.panel.getByRole('tablist').evaluate((el) => el.getBoundingClientRect().bottom)
+      expect(await ending.evaluate((el) => el.getBoundingClientRect().top)).toBeGreaterThanOrEqual(tabsBottom)
       const screens = process.env.CLANNAD_ACHIEVEMENT_SCREENSHOTS
       if (prefix === 'zh' && screens)
         await page.screenshot({ path: path.join(screens, 'picker-mobile-375.png'), animations: 'disabled' })
@@ -466,7 +459,7 @@ test.describe(() => {
     await orbs.fill('1')
     await plan.click()
     async function checkWishes(unlocked: boolean) {
-      await button(/^特殊事件/).click()
+      await button(/^特殊事件（/).click()
       for (const id of ['nagisa_1330', 'nagisa_1360']) {
         await companion.pickTarget(id)
         if (unlocked) await expect(tick).toBeVisible()
@@ -753,7 +746,7 @@ test('target picker loads once and shows ending recipes', async ({ page, guide, 
   const cards = page.locator('[data-pick-target]')
   const active = companion.active
   const changeTarget = companion.change
-  const targetLabels = await cards.evaluateAll((items) => items.map((item) => item.getAttribute('aria-label')))
+  const targetLabels = await cards.evaluateAll((items) => items.map((item) => item.textContent?.trim() ?? ''))
   expect(targetLabels.length).toBe(49)
   await expect(page.locator('[data-recommend-target]').first()).toHaveAttribute('data-recommend-target', 'misae_0140')
   await page.locator('[data-plan-filter=bad]').click()
@@ -769,7 +762,8 @@ test('target picker loads once and shows ending recipes', async ({ page, guide, 
   ] as const) {
     const card = companion.target(id)
     await expect(card.getByText(safeTag, { exact: true })).toHaveCount(1)
-    expect((await card.getAttribute('aria-label'))?.endsWith(' · ' + safeTag)).toBeTruthy()
+    expect(await card.getAttribute('aria-label')).toBeNull()
+    expect((await card.textContent())?.includes(safeTag)).toBeTruthy()
     await companion.pickTarget(id)
     const summaryTag = active.locator('div:has(> strong) + p')
     await expect(summaryTag).toHaveText(safeTag)
@@ -795,9 +789,10 @@ test('chart overlay follows the target and can be hidden and restored', async ({
   await expect(keyCard.getByText('Key choice', { exact: true })).toBeVisible()
   await expect(page.locator('[data-node=apr18_0330][data-planner-node=path]')).toBeVisible()
   await expect(page.locator('[data-planner-node=critical]:not([data-card-kind=option])')).toHaveCount(0)
-  await active.locator('[data-plan-step]').last().scrollIntoViewIfNeeded()
+  await companion.body.evaluate((el) => el.scrollTo(0, el.scrollHeight))
+  expect(await companion.body.evaluate((el) => el.scrollTop)).toBeGreaterThan(0)
   await pill.locator('button').first().click()
-  expect(await companion.panel.evaluate((el) => el.parentElement?.scrollTop)).toBe(0)
+  await expect(companion.body).toHaveJSProperty('scrollTop', 0)
   await expect(overlayToggle).toHaveAttribute('aria-pressed', 'true')
   await expect(overlayToggle).toHaveText('Shown on flowchart', { useInnerText: true })
   await overlayToggle.click()
@@ -829,8 +824,8 @@ test('blocked target pivots to a conditional plan with linked route notes', asyn
   await expect(active).toHaveAttribute('data-active-target', 'misae_0140')
   await expect(page.locator('.planner-panel[data-plan-status=conditional]')).toBeVisible()
   const decisions = companion.steps
-  await expect(decisions).toHaveCount(32)
-  const conditionalLabel = 'Follow these 32 choices (additional route conditions apply)'
+  await expect(decisions).toHaveCount(31)
+  const conditionalLabel = 'Follow these 31 choices (additional route conditions apply)'
   await expect(banner).toHaveText(conditionalLabel, { useInnerText: true })
   const freeNote = page.getByText('Other choices may change which menus appear later', { exact: false })
   await expect(freeNote).toHaveCount(0)
@@ -1006,7 +1001,7 @@ test.describe(() => {
   test('conditional plan fits 320px across locales', async ({ page, guide, companion }) => {
     const changeTarget = companion.change
     const banner = companion.status
-    const conditionalLabel = 'Follow these 32 choices (additional route conditions apply)'
+    const conditionalLabel = 'Follow these 31 choices (additional route conditions apply)'
     for (const [locale, title] of [
       ['en', 'My Guide'],
       ['zh', '我的攻略'],
@@ -1022,15 +1017,14 @@ test.describe(() => {
         locale === 'en'
           ? conditionalLabel
           : locale === 'zh'
-            ? '按以下 32 个关键选项推进（需留意附加条件）'
-            : '以下の32個の選択で進行（追加条件あり）',
+            ? '按以下 31 个关键选项推进（需留意附加条件）'
+            : '以下の31個の選択で進行（追加条件あり）',
         { useInnerText: true },
       )
       expect(
-        await page.evaluate(() => {
-          const contents = document.querySelector<HTMLElement>('.companion-panel')!.parentElement!
-          return document.documentElement.scrollWidth <= 320 && contents.scrollWidth <= contents.clientWidth
-        }),
+        await companion.body.evaluate(
+          (el) => document.documentElement.scrollWidth <= 320 && el.scrollWidth <= el.clientWidth,
+        ),
         'companion fits at 320px in ' + locale,
       ).toBeTruthy()
     }
@@ -1218,4 +1212,55 @@ test('Save Points identify which April 17 challenge to follow', async ({ guide }
   await expect(guide.drawer.locator('[data-save-point]')).toContainText(
     'April 17 Follow him (Sunohara challenges Tomoyo (round 4))',
   )
+})
+
+test('a missed Tomoyo invitation rewinds to round four first', async ({ guide, companion }) => {
+  await guide.gotoChapter('en', 'public/apr-18', 'apr18_0290')
+  await companion.open()
+  await companion.pickTarget('tomoyo_0950')
+  await companion.panel.locator('[data-plan-from-card]').click()
+  await companion.selectHistory('apr18_0050', 'skip')
+  const steps = companion.panel.locator('[data-plan-rewind] [data-plan-node]')
+  await expect(steps.first()).toHaveAttribute('data-plan-node', 'apr17_0120')
+  await expect(steps.last()).toHaveAttribute('data-plan-node', 'apr18_0060')
+})
+
+test('resuming at the prank shows the verified hallway call for Fuko', async ({ guide, companion }) => {
+  await guide.gotoChapter('en', 'fuuko', 'fuuko_0190')
+  await companion.open()
+  await companion.pickTarget('fuuko_1870')
+  await companion.panel.locator('[data-plan-from-card]').click()
+  await companion.selectHistory('apr24_0780', 'apr24_0800')
+  await expect(companion.panel.locator('[data-plan-inferred=apr23_0930]')).toContainText('Call out to it')
+})
+
+test('full-orb bakery save identifies the clear needed for Ushio', async ({ page, guide, companion }) => {
+  await page.addInitScript((flags) => {
+    localStorage.setItem(
+      'clannad:progress',
+      JSON.stringify([
+        ...flags.map((flag) => 'clear:' + flag),
+        ...Array.from({ length: 13 }, (_, i) => 'orb:' + (i + 1)),
+      ]),
+    )
+  }, AFTER_STORY_CLEAR_FLAGS)
+  await guide.gotoChapter('en', 'after-story', 'after_story_0430')
+  await guide.toggleSaveHints()
+  const ushio = guide.drawer.getByRole('button', { name: 'Ushio Ending' })
+  await expect(ushio.locator('..').locator('[data-save-requires]')).toContainText('Nagisa’s True Ending')
+  await companion.open()
+  await expect(companion.panel.locator('[data-chapter-goals] [data-entry-target=after_story_1740]')).toBeVisible()
+})
+
+test('replaying Kappei retains save reminders and earlier saves', async ({ page, guide, companion }) => {
+  await page.addInitScript(() => {
+    localStorage.setItem('clannad:progress', JSON.stringify(['clear:12']))
+    localStorage.setItem('clannad:plannerTarget', JSON.stringify('kappei_0270'))
+  })
+  await guide.gotoChapter('en', 'kappei')
+  await guide.toggleSaveHints()
+  await companion.open()
+  await companion.panel.getByRole('button', { name: 'View replay route' }).click()
+  await expect(companion.panel.locator('[data-save-here]').first()).toBeVisible()
+  await expect(companion.panel.locator('[data-save-returns]')).toBeVisible()
 })

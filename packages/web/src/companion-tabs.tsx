@@ -5,6 +5,7 @@ import { Alert } from '@/components/ui/alert'
 import { Badge } from '@/components/ui/badge'
 import { Card } from '@/components/ui/card'
 import { Progress } from '@/components/ui/progress'
+import { SideSheetBody } from '@/components/ui/sheet'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { useState } from 'react'
 import { useAtom, useAtomValue, useSetAtom } from 'jotai'
@@ -172,8 +173,8 @@ export function CompanionTabs({
       value={tab}
       onValueChange={(value) => onTabChange(value as CompanionTab)}
       className={cn(
-        'companion-panel min-h-full gap-2 pt-2 text-[0.84rem] guide-mobile:gap-1 guide-mobile:pt-0 transition-colors',
-        dragging && 'rounded-xl ring-2 ring-[var(--accent-gold)] ring-offset-2',
+        'companion-panel min-h-0 flex-1 text-[0.84rem] transition-colors',
+        dragging && 'ring-2 ring-inset ring-[var(--accent-gold)]',
       )}
       onDragOver={(event) => {
         if (!event.dataTransfer.types.includes('Files')) return
@@ -191,55 +192,8 @@ export function CompanionTabs({
         void save.onImportSave(droppedSaves(event.dataTransfer))
       }}
     >
-      {dragging && tab === 'plan' && (
-        <Alert variant="warm" className="sticky top-0 z-10">
-          {m.ui_save_import_hint({}, locale)} {saveImportNote(model)}
-        </Alert>
-      )}
-      {!(chosen && tab === 'plan') && (
-        <Card variant="warm" className="companion-summary flex flex-wrap items-center gap-2.5 p-3">
-          <div className="grid min-w-0 flex-1 basis-36 gap-2 text-xs font-medium tabular-nums">
-            <div className="grid gap-1">
-              <span className="flex items-center gap-1 text-[#754911]" data-summary-orbs={orbCount}>
-                <Sparkles size={13} aria-hidden="true" />
-                {m.ui_light_orbs({}, locale)}
-                <strong className="ml-auto">{orbCount}/13</strong>
-              </span>
-              <Progress tone="gold" aria-label={m.ui_light_orbs({}, locale)} value={orbCount} max={13} />
-            </div>
-            <div className="grid gap-1 text-[var(--accent-sky-deep)]">
-              <span className="flex items-center gap-1">
-                <GraduationCap size={13} aria-hidden="true" />
-                {m.ui_route_era_school({}, locale)}
-                <strong className="ml-auto">
-                  {schoolClearsCount}/{AFTER_STORY_CLEAR_FLAGS.length}
-                </strong>
-              </span>
-              <Progress
-                aria-label={m.ui_route_era_school({}, locale)}
-                aria-valuetext={m.ui_companion_school_progress({ count: schoolClearsCount }, locale)}
-                value={schoolClearsCount}
-                max={AFTER_STORY_CLEAR_FLAGS.length}
-              />
-            </div>
-          </div>
-          {tab === 'plan' && (
-            <Button size="sm" variant="mast" onClick={() => onTabChange('progress')}>
-              <FileUp size={13} aria-hidden="true" />
-              {m.ui_companion_import_save({}, locale)}
-            </Button>
-          )}
-          {afterStoryUnlocked && (
-            <Badge icon="leading" variant="leaf" className="whitespace-normal">
-              <Check size={11} aria-hidden="true" />
-              {m.ui_companion_after_unlocked({}, locale)}
-            </Badge>
-          )}
-        </Card>
-      )}
-
-      {/* Two primary tabs */}
-      <div className="sticky top-0 z-[2] -mx-5 bg-white px-5 py-1 guide-mobile:-mx-3 guide-mobile:px-3">
+      {/* Two primary tabs in a fixed flex slot above the scrollable body */}
+      <div className="shrink-0 border-b border-[var(--border-soft)] bg-white px-5 py-2 guide-mobile:px-3 guide-mobile:py-1.5">
         <TabsList aria-label={m.ui_companion_title({}, locale)}>
           {(
             [
@@ -255,38 +209,90 @@ export function CompanionTabs({
         </TabsList>
       </div>
 
-      <TabsContent
-        value="plan"
-        className="planner-panel min-w-0 space-y-2 guide-mobile:space-y-1"
-        data-active-target={chosen?.id}
-        data-plan-status={planner.plan?.status ?? 'idle'}
-      >
-        {retry ? (
-          <>
-            <Alert variant="destructive">{m.ui_planner_offline({}, locale)}</Alert>
-            <Button type="button" variant="outline" size="sm" onClick={retry}>
-              {m.ui_planner_retry({}, locale)}
-            </Button>
-          </>
-        ) : !companion || !index ? (
-          <div role="status" className="grid gap-3 py-2">
-            <span className="sr-only">{m.ui_plan_loading({}, locale)}</span>
-            <Skeleton className="h-4 w-2/3" />
-            <Skeleton className="h-9" />
-            <Skeleton className="h-16" />
-          </div>
-        ) : (
-          <companion.PlannerTab
-            model={model}
-            planner={planner}
-            picker={{ group: categoryTab, query, setQuery, filter, setFilter }}
-            onTabChange={onTabChange}
-          />
+      {dragging && tab === 'plan' && (
+        <div className="shrink-0 px-5 pt-2 guide-mobile:px-3">
+          <Alert variant="warm">
+            {m.ui_save_import_hint({}, locale)} {saveImportNote(model)}
+          </Alert>
+        </div>
+      )}
+
+      <SideSheetBody flush className="flex flex-col gap-2 pt-2 guide-mobile:gap-1 guide-mobile:pt-1.5">
+        {!(chosen && tab === 'plan') && (
+          <Card variant="warm" className="companion-summary flex flex-wrap items-center gap-2.5 p-3">
+            <div className="grid min-w-0 flex-1 basis-36 gap-2 text-xs font-medium tabular-nums">
+              <div className="grid gap-1">
+                <span className="flex items-center gap-1 text-[#754911]" data-summary-orbs={orbCount}>
+                  <Sparkles size={13} aria-hidden="true" />
+                  {m.ui_light_orbs({}, locale)}
+                  <strong className="ml-auto">{orbCount}/13</strong>
+                </span>
+                <Progress tone="gold" aria-label={m.ui_light_orbs({}, locale)} value={orbCount} max={13} />
+              </div>
+              <div className="grid gap-1 text-[var(--accent-sky-deep)]">
+                <span className="flex items-center gap-1">
+                  <GraduationCap size={13} aria-hidden="true" />
+                  {m.ui_route_era_school({}, locale)}
+                  <strong className="ml-auto">
+                    {schoolClearsCount}/{AFTER_STORY_CLEAR_FLAGS.length}
+                  </strong>
+                </span>
+                <Progress
+                  aria-label={m.ui_route_era_school({}, locale)}
+                  aria-valuetext={m.ui_companion_school_progress({ count: schoolClearsCount }, locale)}
+                  value={schoolClearsCount}
+                  max={AFTER_STORY_CLEAR_FLAGS.length}
+                />
+              </div>
+            </div>
+            {tab === 'plan' && (
+              <Button size="sm" variant="mast" onClick={() => onTabChange('progress')}>
+                <FileUp size={13} aria-hidden="true" />
+                {m.ui_companion_import_save({}, locale)}
+              </Button>
+            )}
+            {afterStoryUnlocked && (
+              <Badge icon="leading" variant="leaf" className="whitespace-normal">
+                <Check size={11} aria-hidden="true" />
+                {m.ui_companion_after_unlocked({}, locale)}
+              </Badge>
+            )}
+          </Card>
         )}
-      </TabsContent>
-      <TabsContent value="progress" className="progress-panel flex min-w-0 flex-col gap-4">
-        <ProgressTab model={model} save={save} dragging={dragging} />
-      </TabsContent>
+
+        <TabsContent
+          value="plan"
+          className="planner-panel min-w-0 space-y-2 guide-mobile:space-y-1"
+          data-active-target={chosen?.id}
+          data-plan-status={planner.plan?.status ?? 'idle'}
+        >
+          {retry ? (
+            <>
+              <Alert variant="destructive">{m.ui_planner_offline({}, locale)}</Alert>
+              <Button type="button" variant="outline" size="sm" onClick={retry}>
+                {m.ui_planner_retry({}, locale)}
+              </Button>
+            </>
+          ) : !companion || !index ? (
+            <div role="status" className="grid gap-3 py-2">
+              <span className="sr-only">{m.ui_plan_loading({}, locale)}</span>
+              <Skeleton className="h-4 w-2/3" />
+              <Skeleton className="h-9" />
+              <Skeleton className="h-16" />
+            </div>
+          ) : (
+            <companion.PlannerTab
+              model={model}
+              planner={planner}
+              picker={{ group: categoryTab, query, setQuery, filter, setFilter }}
+              onTabChange={onTabChange}
+            />
+          )}
+        </TabsContent>
+        <TabsContent value="progress" className="progress-panel flex min-w-0 flex-col gap-4">
+          <ProgressTab model={model} save={save} dragging={dragging} />
+        </TabsContent>
+      </SideSheetBody>
     </Tabs>
   )
 }

@@ -159,21 +159,15 @@ function TargetPicker({ model, picker, school, focus }: PickerProps) {
       model.nodeIndex?.get(item.id)?.endingMeta?.safeTag,
     ].some((label) => label?.toLocaleLowerCase(lang).includes(query.trim().toLocaleLowerCase(lang)))
   })
-  function pickerLabel(id: string) {
+  function pickerDisambiguation(id: string) {
     const tag = model.nodeIndex?.get(id)?.endingMeta?.safeTag
-    const label = displayTitle(id) + (tag ? ' · ' + tag : '')
     const duplicates = targetsInGroup.filter(
       (item) =>
         displayTitle(item.id) === displayTitle(id) && model.nodeIndex?.get(item.id)?.endingMeta?.safeTag === tag,
     )
     return duplicates.length < 2
-      ? label
-      : label +
-          ' · ' +
-          chapterTitle(pathPlanner.sectionOf(id)) +
-          ' (' +
-          (duplicates.findIndex((item) => item.id === id) + 1) +
-          ')'
+      ? ''
+      : chapterTitle(pathPlanner.sectionOf(id)) + ' (' + (duplicates.findIndex((item) => item.id === id) + 1) + ')'
   }
 
   const idle = !query && filter === 'all' && group === 'ending'
@@ -251,7 +245,7 @@ function TargetPicker({ model, picker, school, focus }: PickerProps) {
         </div>
         <ToggleGroup
           type="multiple"
-          aria-label={m.ui_plan_search({}, locale)}
+          aria-label={m.ui_plan_filter({}, locale)}
           value={[filter]}
           onValueChange={(values) => {
             const next = filters.find((key) => key !== filter && values.includes(key))
@@ -296,19 +290,19 @@ function TargetPicker({ model, picker, school, focus }: PickerProps) {
                 {items.map((item) => {
                   const done = isTargetCompleted(item)
                   const meta = model.nodeIndex?.get(item.id)?.endingMeta
+                  const disambiguation = pickerDisambiguation(item.id)
                   return (
-                    <button
+                    <Button
                       key={item.id}
-                      type="button"
-                      aria-label={pickerLabel(item.id) + (done ? ' · ' + m.ui_plan_collected({}, locale) : '')}
+                      variant="outline"
                       data-pick-target={item.id}
                       onClick={() => choose(item.id)}
-                      className={targetRow}
+                      className={cn(targetRow, 'h-auto whitespace-normal font-normal shadow-none')}
                     >
                       <span className="min-w-0 flex-1">
                         <span className="flex items-center gap-1.5">
-                          <TargetBadge target={item} lang={lang} />
-                          <span className="min-w-0 text-[0.82rem] font-medium text-[var(--ink-primary)] [overflow-wrap:anywhere]">
+                          <TargetBadge target={item} lang={lang} />{' '}
+                          <span className="min-w-0 text-[0.82rem] font-medium text-[var(--ink-primary)] wrap-anywhere">
                             {displayTitle(item.id)}
                           </span>
                         </span>
@@ -318,13 +312,15 @@ function TargetPicker({ model, picker, school, focus }: PickerProps) {
                             {meta.safeTag}
                           </span>
                         )}
+                        {disambiguation && <span className="sr-only"> · {disambiguation}</span>}
                       </span>
                       {done && (
                         <Badge variant="leaf" className="p-1">
-                          <Check size={13} role="img" aria-label={m.ui_plan_collected({}, locale)} />
+                          <Check size={13} aria-hidden="true" />
+                          <span className="sr-only"> · {m.ui_plan_collected({}, locale)}</span>
                         </Badge>
                       )}
-                    </button>
+                    </Button>
                   )
                 })}
               </div>
@@ -464,13 +460,13 @@ function AchievementList({
             onClick={() => choose(item.id, 'achievement')}
           >
             <Trophy size={16} aria-hidden="true" className="shrink-0 text-[#946617]" />
-            <span className="min-w-0 flex-1 [overflow-wrap:anywhere]">
+            <span className="min-w-0 flex-1 wrap-anywhere">
               <strong className="block text-sm">{title}</strong>
               <span className="block text-xs text-[var(--ink-muted)]">{description}</span>
             </span>
             {unlocked ? (
               <Badge variant="leaf" aria-label={m.ui_plan_collected({}, locale)}>
-                <Check size={13} />
+                <Check size={13} aria-hidden="true" />
               </Badge>
             ) : (
               meter && <Badge className="tabular-nums">{meter.join('/')}</Badge>
@@ -618,14 +614,12 @@ function ActivePlanView({ model, planner, chosen, activePlan, onTabChange }: Act
   }
 
   const pivot = (id: string, isOrb = false) => (
-    <button
-      type="button"
-      aria-label={m.ui_plan_pivot({ target: displayTitle(id) }, locale)}
-      className={pivotClass}
-      onClick={() => choose(id)}
-      data-plan-pivot={id}
-    >
-      {(isOrb ? m.ui_companion_get_orb : m.ui_plan_action)({}, locale)} →
+    <button type="button" className={pivotClass} onClick={() => choose(id)} data-plan-pivot={id}>
+      {(isOrb ? m.ui_companion_get_orb : m.ui_plan_action)({}, locale)}
+      <span className="sr-only">{m.ui_companion_get_orb_target({ target: displayTitle(id) }, locale)}</span>
+      <span aria-hidden="true" className="ml-1">
+        →
+      </span>
     </button>
   )
 
@@ -636,7 +630,7 @@ function ActivePlanView({ model, planner, chosen, activePlan, onTabChange }: Act
       const targetItem = plannerTargets.find((item) => item.id === pivotId)
       return (
         <>
-          <span className="min-w-0 [overflow-wrap:anywhere]">
+          <span className="min-w-0 wrap-anywhere">
             {gate.matches ? displayTitle(id) : m.ui_plan_clear_absent({ target: displayTitle(id) }, locale)}
           </span>
           {gate.matches && pivotId !== chosen.id && targetItem && pivot(pivotId, targetItem.kind === 'orb')}
@@ -737,7 +731,7 @@ function ActivePlanView({ model, planner, chosen, activePlan, onTabChange }: Act
               <div className="min-w-0 flex-1">
                 <div className="flex flex-wrap items-center gap-1.5">
                   <TargetBadge target={chosen} lang={lang} />
-                  <strong className="text-[0.88rem] text-[var(--ink-primary)] [overflow-wrap:anywhere]">
+                  <strong className="text-[0.88rem] text-[var(--ink-primary)] wrap-anywhere">
                     {displayTitle(chosen.id)}
                   </strong>
                 </div>
@@ -922,6 +916,17 @@ function ActivePlanView({ model, planner, chosen, activePlan, onTabChange }: Act
         </ul>
       )}
 
+      {!effectiveAchieved &&
+        activePlan.inferred?.map(([key, answer]) => {
+          const site = pathPlanner.activeSite(key, history.start)
+          return (
+            <p className="text-xs" key={key} data-plan-inferred={key}>
+              <strong>{m.ui_plan_critical({}, locale)}</strong> · {historyTitle(site, displayTitle, chapterTitle)}
+              {colon}
+              {answerLabel(model, key, answer, site)}
+            </p>
+          )
+        })}
       {!effectiveAchieved && answers.length > 0 && (
         <div className="flex flex-wrap gap-1">
           <h4 className="w-full text-xs font-semibold">{m.ui_plan_confirmed({}, locale)}</h4>
@@ -1029,9 +1034,7 @@ function HistoryQuestions({
     const needed = accepts.map(label)
     return (
       <label className="block space-y-1" key={scope + ':' + key}>
-        <span className="block font-semibold [overflow-wrap:anywhere]">
-          {historyTitle(site, displayTitle, chapterTitle)}
-        </span>
+        <span className="block font-semibold wrap-anywhere">{historyTitle(site, displayTitle, chapterTitle)}</span>
         {required && (
           <small className="block text-[var(--accent-leaf)]">
             {m.ui_plan_critical({}, locale)} · {needed.join(' / ')}
@@ -1144,7 +1147,7 @@ function PlanChecklist({
   return (
     <>
       {entries.length > 0 && (
-        <details className="min-w-0 rounded-lg border p-2 text-xs [overflow-wrap:anywhere]" data-save-returns>
+        <details className="min-w-0 rounded-lg border p-2 text-xs wrap-anywhere" data-save-returns>
           <summary className="cursor-pointer font-semibold">{m.ui_save_return({}, locale)}</summary>
           {entry(entries[0])}
           {entries.length > 1 && (

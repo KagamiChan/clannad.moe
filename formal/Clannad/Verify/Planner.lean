@@ -289,8 +289,6 @@ private def awardResults (p : Program) (c : Catalog) (nodes : Nodes) (idx : Tags
         enabled nodes frame arm == [edge.to])
   return record out again ok s!"VM G[{a.flag}] bypass at {origin}, delta {delta repeated next}, compiled delta {compiledDelta}, enabled {enabledAgain}"
 
-deriving instance DecidableEq for Guide.ScriptGuard, Guide.SourceLine, Guide.Round
-
 /-- Resolve a physical answer independently of the compiled pick update.
 A chapter alias may share the answer only within the same occurrence. -/
 private def answers (table : Guide.Menus) : Std.HashMap String (String × String) := Id.run do

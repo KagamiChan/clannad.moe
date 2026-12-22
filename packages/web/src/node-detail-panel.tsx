@@ -5,7 +5,7 @@ import { Alert } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
 import { Separator } from '@/components/ui/separator'
-import type { ReactNode } from 'react'
+import { useMemo, type ReactNode } from 'react'
 import type { SemanticNodeKind } from '@clannad/core/node-schema'
 import { visualKind } from './node-schema'
 import { hasRemainingCommentBody, type OptionAttribution } from '@clannad/core/option-events'
@@ -14,7 +14,7 @@ import { Badge } from '@/components/ui/badge'
 import { CardKindPill, EventBadge, RouteEffectBadge, SkipBadge } from './flowchart-node-card'
 import { ChoiceHint, CommentBody, ConditionRules, OptionEventSection } from './comment-body'
 import { GameMenu } from './game-menu'
-import { distinctNoteTitle, nodeFacts } from './presentation'
+import { chapterTitles, distinctNoteTitle, nodeFacts } from './presentation'
 import { m, type Lang } from './i18n'
 import { jumpTargetTitle } from './manifest'
 import type { GraphNode, Section } from '@clannad/core/types'
@@ -43,8 +43,21 @@ const action = 'h-auto justify-start py-2 text-left whitespace-normal text-[var(
 
 const card = 'grid gap-3 p-3 text-sm leading-relaxed text-[var(--ink-secondary)] [&>*]:my-0'
 
-function NodeDetailHeader({ facts, chapterHeading, node: n, lang, kind }: Props & { kind: SemanticNodeKind }) {
-  const title = n.text
+function NodeDetailHeader({
+  data,
+  steamMenus,
+  facts,
+  chapterHeading,
+  node: n,
+  lang,
+  kind,
+}: Props & { kind: SemanticNodeKind }) {
+  // Skip context already has its own badge below the heading.
+  const { qualify } = useMemo(
+    () => chapterTitles(data, steamMenus, (date) => m.ui_branch_date({ date }, { locale: lang })),
+    [data, steamMenus, lang],
+  )
+  const title = qualify(n.id, n.text)
   const ending = n.endingMeta
   const events = facts.eventMarks
   return (
@@ -95,7 +108,7 @@ function NodeDetailShell({ kind, children, ...props }: Props & { kind: SemanticN
   const showContinuations = Boolean(reduced || jumps.some((jump) => jump.kind !== 'transition'))
 
   return (
-    <section className="grid min-w-0 gap-3 [overflow-wrap:anywhere]">
+    <section className="grid min-w-0 gap-3 wrap-anywhere">
       <NodeDetailHeader {...props} kind={kind} />
       {asideNotes.map(({ id, text }) => (
         <p
@@ -114,7 +127,8 @@ function NodeDetailShell({ kind, children, ...props }: Props & { kind: SemanticN
         </div>
       ) : (
         steamMenusLoading && (
-          <div className="grid gap-2 py-1" aria-busy="true" aria-label={m.ui_game_menu_title({}, locale)}>
+          <div role="status" aria-busy="true" className="grid gap-2 py-1">
+            <span className="sr-only">{m.ui_game_menu_loading({}, locale)}</span>
             <Skeleton className="h-3 w-1/3" />
             <Skeleton className="h-8" />
           </div>

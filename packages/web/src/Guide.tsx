@@ -216,10 +216,10 @@ export function Guide({
             new Set(value),
             nodeIndex,
             lang,
-            target ? { plan, full: !history.start } : { school: history.school },
+            target ? { plan, full: !history.start, replay: replayTarget === target } : { school: history.school },
           )
         : undefined,
-    [saveHints, companion, value, nodeIndex, lang, history, plan, target],
+    [saveHints, companion, value, nodeIndex, lang, history, plan, target, replayTarget],
   )
   const saveCounts = useStableMap(useMemo(() => activeSavePointsBySection(savePoints), [savePoints]))
   const saveBadges = useStableMap(
@@ -459,6 +459,7 @@ export function Guide({
             focusSeq: repeat.seq,
             locateSeq,
             sheet,
+            detailOpen: nodeDrawerOpen,
             mode: repeat.mode && repeat.key === locationKey ? repeat.mode : guideSelect ? 'select' : 'jump',
             zoom,
             onZoomChange: setZoom,
@@ -478,6 +479,7 @@ export function Guide({
       repeat,
       locateSeq,
       sheet,
+      nodeDrawerOpen,
       locationKey,
       guideSelect,
       zoom,
@@ -539,7 +541,7 @@ export function Guide({
           overlayTitle={hasOverlay ? activeTargetTitle : undefined}
           onShowPlan={() => openCompanion('plan')}
         />
-        <GuideChartContext.Provider value={chart}>{children}</GuideChartContext.Provider>
+        <GuideChartContext value={chart}>{children}</GuideChartContext>
       </main>
 
       {mobileBarOpen && atStep && !panel && !nodeDrawerOpen && target && (
@@ -555,7 +557,7 @@ export function Guide({
         <SideSheet
           key="companion"
           bodyRef={companionBody}
-          flush
+          scrollable={false}
           label={m.ui_companion_title({}, locale)}
           closeLabel={m.ui_close({}, locale)}
           ref={setSheet}
@@ -599,7 +601,7 @@ export function Guide({
               onClick={() => openCompanion('plan')}
             >
               <ArrowLeft size={13} strokeWidth={2.2} className="shrink-0" aria-hidden="true" />
-              <span className="min-w-0 [overflow-wrap:anywhere]">
+              <span className="min-w-0 wrap-anywhere">
                 {m.ui_companion_back_to_plan({ target: activeTargetTitle }, locale)}
               </span>
             </button>

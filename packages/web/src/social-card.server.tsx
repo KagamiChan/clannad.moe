@@ -9,6 +9,9 @@ import cards, { brand } from 'virtual:social-cards'
 import { DangoSvg } from './brand'
 import { site } from './editorial'
 import { RouteIcon } from './icons'
+import { createSocialCardHandler } from './social-card-cache'
+
+type SocialCardEntry = NonNullable<ReturnType<typeof cards.get>>
 
 const fonts = new Map<string, ArrayBuffer>()
 let ready: Promise<unknown> | undefined
@@ -39,11 +42,7 @@ function compactPng(bytes: Uint8Array) {
   return result
 }
 
-export async function socialCard(request: Request) {
-  const url = new URL(request.url)
-  const card = cards.get(url.pathname)
-  if (!card) return new Response('Not found', { status: 404 })
-
+async function renderSocialCard(card: SocialCardEntry, url: URL) {
   const { category, title, subtitle, route, body, caption } = card
   ready ??= Promise.all([init(layout), initWasm(raster)])
   const [light, semibold, regular] = await Promise.all([
@@ -136,12 +135,7 @@ export async function socialCard(request: Request) {
   try {
     const image = renderer.render()
     try {
-      return new Response(compactPng(image.asPng()), {
-        headers: {
-          'Content-Type': 'image/png',
-          'Cache-Control': 'public, max-age=86400, s-maxage=604800',
-        },
-      })
+      return compactPng(image.asPng())
     } finally {
       image.free()
     }
@@ -149,3 +143,8 @@ export async function socialCard(request: Request) {
     renderer.free()
   }
 }
+
+export const socialCard = createSocialCardHandler({
+  cards,
+  render: renderSocialCard,
+})

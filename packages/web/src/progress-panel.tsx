@@ -110,13 +110,13 @@ function SaveImportCard({ model, save, dragging }: ProgressProps) {
           <summary className="cursor-pointer font-semibold text-[var(--accent-sky-deep)]">
             {m.ui_save_location({}, locale)}
           </summary>
-          <code className="block py-1 [overflow-wrap:anywhere]">
+          <code className="block py-1 wrap-anywhere">
             {m.ui_save_en({}, locale)} · steamapps/common/CLANNAD/SAVEDATA/save999.sav
           </code>
-          <code className="block pb-1 [overflow-wrap:anywhere]">
+          <code className="block pb-1 wrap-anywhere">
             {m.ui_save_zh({}, locale)} · steamapps/common/CLANNAD/savedata_zh/global.sav
           </code>
-          <code className="block pb-1 [overflow-wrap:anywhere]">
+          <code className="block pb-1 wrap-anywhere">
             {m.ui_save_japanese_pc({}, locale)} · SAVEDATA/save999.sav · SAVEDATA/global.sav
           </code>
           {m.ui_save_deck({}, locale)}
@@ -247,7 +247,7 @@ function SaveReportView({ model, saveReport }: ReportProps) {
             : m.ui_save_import_kind_slot({}, locale)}
         </Badge>
       </div>
-      <p className="mt-1.5 mb-0 break-words text-xs text-muted-foreground">
+      <p className="mt-1.5 mb-0 wrap-break-word text-xs text-muted-foreground">
         {folder ? m.ui_save_scanned({ count: folder.count }, locale) : m.ui_save_import_file({}, locale)}
         {colon}
         <code className="rounded bg-muted px-1.5 py-px text-[0.74rem] text-foreground">
@@ -258,7 +258,7 @@ function SaveReportView({ model, saveReport }: ReportProps) {
         {saveReport.facts.map((fact) => (
           <div key={fact.key} data-fact={fact.key} data-value={fact.value} className="flex flex-col gap-0.5">
             <dt className="text-[0.7rem] font-medium text-muted-foreground">{saveFactLabel(lang, fact.key)}</dt>
-            <dd className="m-0 break-words font-semibold text-foreground">
+            <dd className="m-0 wrap-break-word font-semibold text-foreground">
               {saveFactValue(lang, fact.key, fact.value)}
             </dd>
           </div>
@@ -284,7 +284,7 @@ function SaveReportView({ model, saveReport }: ReportProps) {
             <div
               key={slot.fileName + ':' + slot.timestamp}
               data-save-slot={slot.fileName}
-              className="border-t border-border py-2 [overflow-wrap:anywhere]"
+              className="border-t border-border py-2 wrap-anywhere"
             >
               <div className="flex flex-wrap justify-between gap-1 font-medium tabular-nums">
                 <span>
@@ -394,7 +394,16 @@ function LightOrbTracker({ model }: { model: CompanionModel }) {
   const { lang, orbCount, onOrbCountChange, domain } = model
   const locale = { locale: lang }
   const [draft, setDraft] = useState<string>()
+  const [badInput, setBadInput] = useState(false)
+  const [prevOrbCount, setPrevOrbCount] = useState(orbCount)
+  if (orbCount !== prevOrbCount) {
+    setPrevOrbCount(orbCount)
+    setDraft(undefined)
+    setBadInput(false)
+  }
   const orbInputId = useId()
+  const orbErrorId = useId()
+  const isInvalid = badInput || (draft !== undefined && draft !== '')
   return (
     <section>
       <div className="mb-2 flex items-center justify-between gap-2">
@@ -416,7 +425,11 @@ function LightOrbTracker({ model }: { model: CompanionModel }) {
             className="h-7 w-7 rounded-md p-0"
             disabled={orbCount <= 0}
             aria-label={m.ui_light_orbs_dec({}, locale)}
-            onClick={() => onOrbCountChange(Math.max(0, orbCount - 1))}
+            onClick={() => {
+              setBadInput(false)
+              setDraft(undefined)
+              onOrbCountChange(Math.max(0, orbCount - 1))
+            }}
           >
             <Minus size={13} strokeWidth={2.2} aria-hidden="true" />
           </Button>
@@ -428,17 +441,25 @@ function LightOrbTracker({ model }: { model: CompanionModel }) {
             max={13}
             step={1}
             value={draft ?? String(orbCount)}
-            onBlur={() => setDraft(undefined)}
+            onBlur={() => {
+              if (draft === '' && !badInput) setDraft(undefined)
+            }}
             className="h-7 w-14 rounded-md px-1.5 text-center font-semibold tabular-nums text-foreground [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
             aria-label={m.ui_light_orbs_count_label({}, locale)}
-            aria-describedby="orb-count-hint"
+            aria-invalid={isInvalid || undefined}
+            aria-describedby={isInvalid ? `${orbErrorId} orb-count-hint` : 'orb-count-hint'}
             onChange={(event) => {
               const value = event.currentTarget.value
+              const isBadInput = event.currentTarget.validity.badInput
               const next = Number(value)
-              if (value && Number.isInteger(next) && next >= 0 && next <= 13) {
+              if (value && !isBadInput && Number.isInteger(next) && next >= 0 && next <= 13) {
+                setBadInput(false)
                 setDraft(undefined)
                 onOrbCountChange(next)
-              } else setDraft(value)
+              } else {
+                setBadInput(isBadInput)
+                setDraft(value)
+              }
             }}
           />
           <Button
@@ -448,12 +469,21 @@ function LightOrbTracker({ model }: { model: CompanionModel }) {
             className="h-7 w-7 rounded-md p-0"
             disabled={orbCount >= 13}
             aria-label={m.ui_light_orbs_inc({}, locale)}
-            onClick={() => onOrbCountChange(Math.min(13, orbCount + 1))}
+            onClick={() => {
+              setBadInput(false)
+              setDraft(undefined)
+              onOrbCountChange(Math.min(13, orbCount + 1))
+            }}
           >
             <Plus size={13} strokeWidth={2.2} aria-hidden="true" />
           </Button>
         </span>
       </div>
+      {isInvalid && (
+        <Alert id={orbErrorId} variant="destructive" className="mt-2">
+          {m.ui_light_orbs_count_error({}, locale)}
+        </Alert>
+      )}
       <Progress aria-label={m.ui_light_orbs({}, locale)} tone="gold" className="my-2.5" value={orbCount} max={13} />
       <p className="m-0 text-[0.74rem] leading-relaxed text-muted-foreground" id="orb-count-hint">
         {m.ui_light_orbs_count_hint({}, locale)}
@@ -541,9 +571,7 @@ function OrbSources({ model, domain }: PlannerProgressProps) {
                               onChange={() => onToggle(key)}
                             />
                           )}
-                          <span
-                            className={cn('min-w-0 [overflow-wrap:anywhere]', obtained && 'text-[var(--accent-leaf)]')}
-                          >
+                          <span className={cn('min-w-0 wrap-anywhere', obtained && 'text-[var(--accent-leaf)]')}>
                             {displayTitle(item.id)}
                             <small className="mt-0.5 block text-[11px] text-muted-foreground">
                               {chapterTitle(pathPlanner.sectionOf(item.id))}
@@ -551,13 +579,14 @@ function OrbSources({ model, domain }: PlannerProgressProps) {
                           </span>
                         </label>
                         {!obtained && (
-                          <button
-                            type="button"
-                            aria-label={m.ui_companion_get_orb_aria({ target: displayTitle(item.id) }, locale)}
-                            className={pivotClass}
-                            onClick={() => choose(item.id)}
-                          >
-                            {m.ui_companion_get_orb({}, locale)} →
+                          <button type="button" className={pivotClass} onClick={() => choose(item.id)}>
+                            {m.ui_companion_get_orb({}, locale)}
+                            <span className="sr-only">
+                              {m.ui_companion_get_orb_target({ target: displayTitle(item.id) }, locale)}
+                            </span>
+                            <span aria-hidden="true" className="ml-1">
+                              →
+                            </span>
                           </button>
                         )}
                       </li>
@@ -599,7 +628,7 @@ function Milestones({ model, domain }: PlannerProgressProps) {
           className="size-3.5 shrink-0 accent-[var(--accent-sky)]"
           onChange={() => onToggle(key)}
         />
-        <span className="min-w-0 [overflow-wrap:anywhere]">
+        <span className="min-w-0 wrap-anywhere">
           {AFTER_STORY_CLEAR_SET.has(flag) ? schoolLabel(id) : displayTitle(id)}
         </span>
       </label>

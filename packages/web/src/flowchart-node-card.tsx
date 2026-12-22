@@ -49,6 +49,7 @@ export type FlowchartNodeCardProps = {
   visited?: boolean
   met?: boolean
   focused?: boolean
+  expanded?: boolean
   tabIndex?: number
   focusSeq?: number
   planner?: 'path' | 'critical' | 'trap'
@@ -236,7 +237,7 @@ export function RouteEffectBadge({
       variant={variant}
       icon="leading"
       size={compact ? 'compact' : 'default'}
-      className={cn('whitespace-normal', compact && 'max-w-full [overflow-wrap:anywhere]')}
+      className={cn('whitespace-normal', compact && 'max-w-full wrap-anywhere')}
       title={label && label !== description ? description + ' · ' + label : description}
     >
       <Icon size={variant === 'untrigger' ? 8 : 10} strokeWidth={variant === 'untrigger' ? 2.4 : 2.6} aria-hidden />
@@ -431,6 +432,7 @@ export function FlowchartNodeCard({
   visited = false,
   met = false,
   focused = false,
+  expanded,
   tabIndex,
   focusSeq,
   planner,
@@ -469,7 +471,7 @@ export function FlowchartNodeCard({
         isPositiveEnding && positiveSurface,
         kind,
         dateExit && 'date-exit',
-        focused && 'focused !opacity-100',
+        focused && 'focused opacity-100!',
         planner === 'critical' && 'border-[#1f6b4b] bg-[#eefaf3] ring-2 ring-[#257a55]/40',
         planner === 'path' && 'outline-2 outline-[#31745b] outline-offset-1',
         planner === 'trap' && trapOutline,
@@ -481,8 +483,10 @@ export function FlowchartNodeCard({
       {focused && <span key={focusSeq} className="arrival motion-reduce:hidden" aria-hidden="true" />}
       <button
         type="button"
-        className="node-main flex w-full cursor-pointer flex-col justify-center gap-[5px] border-0 bg-transparent p-0 text-left text-inherit hover:bg-transparent"
+        className="node-main flex w-full cursor-pointer flex-col justify-center gap-[5px] border-0 bg-transparent p-0 text-left text-inherit hover:bg-transparent focus-visible:rounded-[6px] focus-visible:outline-[2.5px] focus-visible:outline-offset-2 focus-visible:outline-[var(--focus-ring)] focus-visible:shadow-[0_0_0_2px_var(--focus-halo)]"
         tabIndex={tabIndex}
+        aria-current={focused ? 'true' : undefined}
+        aria-expanded={expanded}
         onClick={onPrimary}
       >
         <span className={cn('flex w-full gap-1.5', kind === 'date' ? 'items-center' : 'items-start')}>
@@ -493,7 +497,7 @@ export function FlowchartNodeCard({
           )}
           <strong
             className={cn(
-              'flex-1 text-[14px] leading-[1.38] tracking-[-0.005em] [overflow-wrap:anywhere]',
+              'flex-1 text-[14px] leading-[1.38] tracking-[-0.005em] wrap-anywhere',
               kind === 'condition_branch' ? 'font-medium' : 'font-semibold',
             )}
           >

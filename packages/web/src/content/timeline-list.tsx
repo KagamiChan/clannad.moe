@@ -1,4 +1,4 @@
-import { createContext, useContext, useState } from 'react'
+import { createContext, useContext, useState, type ReactNode } from 'react'
 import { ExternalLink } from 'lucide-react'
 import { Badge, type BadgeProps } from '../components/ui/badge'
 import { Card } from '../components/ui/card'
@@ -18,8 +18,8 @@ const categoryBadges: Record<TimelineCategory, BadgeProps['variant']> = {
 }
 
 type TimelineItemCopy = {
-  title: string
-  summary: string
+  title: ReactNode
+  summary: ReactNode
   sourceLabel?: string
 }
 
@@ -115,7 +115,7 @@ export function TimelineList({
                         href={source}
                         target="_blank"
                         rel="noopener noreferrer"
-                        className="inline-flex items-center gap-1 text-[0.82rem] font-medium text-[var(--accent-sky)] !no-underline transition-colors hover:text-[var(--accent-sky-deep)]"
+                        className="inline-flex items-center gap-1 text-[0.82rem] font-medium text-[var(--accent-sky)] no-underline! transition-colors hover:text-[var(--accent-sky-deep)]"
                       >
                         <span>{copy.sourceLabel ?? m.ui_timeline_source({}, locale)}</span>
                         <ExternalLink size={12} strokeWidth={2} aria-hidden="true" />

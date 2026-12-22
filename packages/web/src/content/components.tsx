@@ -1,6 +1,6 @@
 import type { MDXComponents, MDXContent } from 'mdx/types'
-import type { ComponentPropsWithoutRef } from 'react'
-import type { Lang } from '../i18n'
+import type { ComponentProps, ReactNode } from 'react'
+import type { Lang as Locale } from '../i18n'
 import { Alert } from '../components/ui/alert'
 import { EditorialHeader } from './editorial-header'
 import { EditionCard, RelatedReleases } from './edition-card'
@@ -13,7 +13,11 @@ const logos = import.meta.glob<string>('../assets/guidebook/Ori/Misc/Misc_Logo_*
   eager: true,
 })
 
-function ScrollableTable(props: ComponentPropsWithoutRef<'table'>) {
+export function Lang({ code, children }: { code: 'ja' | 'zh-CN'; children: ReactNode }) {
+  return <span lang={code}>{children}</span>
+}
+
+function ScrollableTable(props: ComponentProps<'table'>) {
   return (
     <div className="editorial-table my-6 overflow-x-auto rounded-xl border border-[var(--border-soft)] bg-white shadow-[var(--shadow-card)]">
       <table {...props} className="max-sm:has-[th:nth-child(3)]:min-w-[520px] sm:min-w-0" />
@@ -23,7 +27,7 @@ function ScrollableTable(props: ComponentPropsWithoutRef<'table'>) {
 
 export const mdxComponents = {
   table: ScrollableTable,
-  img({ src, className, ...props }: ComponentPropsWithoutRef<'img'>) {
+  img({ src, className, ...props }: ComponentProps<'img'>) {
     const logo = src ? logos[src] : undefined
     return (
       <img
@@ -36,6 +40,7 @@ export const mdxComponents = {
   Alert,
   EditorialHeader,
   EditionCard,
+  Lang,
   RelatedReleases,
   TimelineList,
 } satisfies MDXComponents
@@ -46,7 +51,7 @@ export function ContentProse({
   variant = 'folio',
 }: {
   Content: MDXContent
-  lang: Lang
+  lang: Locale
   variant?: 'home' | 'folio'
 }) {
   const content = <Content lang={lang} components={mdxComponents} />

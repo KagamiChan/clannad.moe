@@ -1,4 +1,4 @@
-import { useRef, type RefObject } from 'react'
+import { useId, useRef, type RefObject } from 'react'
 import { m, type Lang } from './i18n'
 import type { ChartLayout } from './chart'
 
@@ -38,6 +38,7 @@ export function ChartMinimap({
   onCenter: (x: number, y: number) => void
 }) {
   const minimap = useRef<SVGSVGElement>(null)
+  const keyboardHintId = useId()
   const marker = layout.nodes[focus]
   const focusMinimap = (clientX: number, clientY: number) => {
     const svg = minimap.current
@@ -50,10 +51,12 @@ export function ChartMinimap({
 
   return (
     <div
-      className="minimap absolute right-4 bottom-4 z-[2] h-[138px] w-[182px] cursor-crosshair touch-none rounded-xl border border-[var(--border-soft)] bg-white/92 p-1 shadow-[var(--shadow-float)] backdrop-blur-md focus-visible:outline-[2.5px] focus-visible:outline-offset-2 focus-visible:outline-[var(--accent-gold)] guide-mobile:right-2.5 guide-mobile:bottom-2.5 guide-mobile:h-[96px] guide-mobile:w-[126px] max-[420px]:h-[78px] max-[420px]:w-[100px]"
+      className="minimap absolute right-4 bottom-4 z-[2] h-[138px] w-[182px] cursor-crosshair touch-none rounded-xl border border-[var(--border-interactive)] bg-white/92 p-1 shadow-[var(--shadow-float)] backdrop-blur-md focus-visible:outline-[2.5px] focus-visible:outline-offset-2 focus-visible:outline-[var(--focus-ring)] focus-visible:shadow-[0_0_0_2px_var(--focus-halo),var(--shadow-float)] guide-mobile:right-2.5 guide-mobile:bottom-2.5 guide-mobile:h-[96px] guide-mobile:w-[126px] max-[420px]:h-[78px] max-[420px]:w-[100px]"
       data-mobile-open={showMap}
-      role="group"
+      role="region"
       aria-label={m.ui_minimap_label({}, { locale: lang })}
+      aria-roledescription={m.ui_minimap_role({}, { locale: lang })}
+      aria-describedby={keyboardHintId}
       tabIndex={0}
       onPointerDown={(event) => {
         if (event.pointerType === 'mouse' && event.button !== 0) return
@@ -87,6 +90,9 @@ export function ChartMinimap({
         element.scrollBy({ left: move[0], top: move[1], behavior: 'auto' })
       }}
     >
+      <span id={keyboardHintId} className="sr-only">
+        {m.ui_minimap_keyboard_hint({}, { locale: lang })}
+      </span>
       <svg
         ref={minimap}
         className="block size-full rounded-lg"
@@ -99,10 +105,10 @@ export function ChartMinimap({
             key={'mini-' + edge.id + '-' + index}
             d={edge.d}
             fill="none"
-            stroke="#9fb4c8"
+            stroke="var(--chart-edge)"
             strokeWidth="1"
             vectorEffect="non-scaling-stroke"
-            opacity="0.58"
+            opacity="1"
           />
         ))}
         {Object.values(layout.nodes).map((node) => (
@@ -126,7 +132,7 @@ export function ChartMinimap({
           width={view.width}
           height={view.height}
           fill="#c47f1722"
-          stroke="#c47f17"
+          stroke="var(--chart-edge-active)"
           strokeWidth="1.6"
           vectorEffect="non-scaling-stroke"
         />
