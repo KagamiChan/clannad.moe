@@ -312,20 +312,17 @@ private def prepareAward (p : Program) (c : Catalog) (idx : Tags) (db : Corpus)
   if cost then return firstOnly
   let some prior := ch.edges.find? (·.to == a.cardId) | return firstOnly
   let some fork := ch.edges.find? (·.to == prior.fromId) | return firstOnly
-  let some join := ch.edges.find? (·.fromId == a.cardId) | return firstOnly
   let explicit := (c.goals[fork.fromId]?.getD #[]).any (·.cursor == gate) ||
     c.nodes[fork.fromId]?.any fun n => (n.scriptPoints.getD #[]).any fun pt =>
       pt.predicate.any fun guard => (sceneId guard.scene).toOption == some gate.scene &&
         (p.fetch gate).any (·.line == guard.line)
-  let origin := if explicit then fork.fromId else prior.fromId
+  let origin := fork.fromId
   let repeatCheck : Option RepeatAwardWitness := do
     let path ← repeatState p db gate a.flag history
     let (repeated,repeatEvents) ← traceFrameEvents p idx path.state.names (Solver.expand path.moves)
     let next ← transition p repeated .advance
     let some ⟨_,.test _ exitPC⟩ := p.fetch gate | none
-    let bypass := if explicit then
-        (ch.edges.find? fun e => e.fromId == origin && e.to != prior.fromId).map (·.to)
-      else some join.to
+    let bypass := (ch.edges.find? fun e => e.fromId == origin && e.to != prior.fromId).map (·.to)
     return ⟨repeated.regs,repeatEvents,delta repeated next,
       next.cursor == some ⟨gate.scene,exitPC⟩,bypass⟩
   let firstCheck := some (FirstAwardWitness.mk prior.fromId explicit origin repeatCheck)
@@ -346,8 +343,8 @@ private def evalAward (nodes : Nodes) (picks : Picks) (pa : PreparedAward) (out 
   let some fc := aw.firstCheck | return out
   let firstFrame := replayFrame nodes picks aw.startRegs aw.firstEvents
   let steps := enabled nodes firstFrame fc.origin
-  let out := record out first (enabled nodes firstFrame fc.priorFrom == [a.cardId] &&
-    (!fc.explicit || steps == [fc.priorFrom])) s!"first award blocked at {fc.origin}: {steps}"
+  let out := record out first (fc.explicit && enabled nodes firstFrame fc.priorFrom == [a.cardId] &&
+    steps == [fc.priorFrom]) s!"first award blocked at {fc.origin}: {steps}"
   let some rc := fc.repeatCheck | return out
   let frame := replayFrame nodes picks rc.repeatRegs rc.repeatEvents
   let enabledAgain := enabled nodes frame fc.origin
@@ -357,10 +354,10 @@ private def evalAward (nodes : Nodes) (picks : Picks) (pa : PreparedAward) (out 
       | some effect => if frame.g effect.flag == 0 then effect.orbs else 0
       | none => 0
     | _ => 0
-  let ok := compiledDelta == rc.repeatDelta && rc.nextMatchesExit && rc.repeatDelta == 0 &&
-    enabledAgain == rc.bypass.toList && (!fc.explicit || rc.bypass.any fun arm =>
+  let ok := fc.explicit && compiledDelta == rc.repeatDelta && rc.nextMatchesExit && rc.repeatDelta == 0 &&
+    enabledAgain == rc.bypass.toList && rc.bypass.any fun arm =>
       (pa.ch.edges.find? (·.fromId == arm)).any fun edge =>
-        enabled nodes frame arm == [edge.to])
+        enabled nodes frame arm == [edge.to]
   return record out again ok s!"VM G[{a.flag}] bypass at {fc.origin}, delta {rc.repeatDelta}, compiled delta {compiledDelta}, enabled {enabledAgain}"
 
 /-- Resolve a physical answer independently of the compiled pick update.

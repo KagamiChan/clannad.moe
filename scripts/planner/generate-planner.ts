@@ -437,24 +437,6 @@ export function generateGraph(guide = loadGuide()) {
     }
   }
   for (const node of nodes) if (seenKeys.has(node.id)) node.seen = true
-  // Some routes go straight from an unrelated choice or condition to a
-  // first-clear award. The VM still tests the flag immediately before the
-  // write. Rejoin after the award unless the chart already splits on it.
-  const byId = new Map(nodes.map((n) => [n.id, n]))
-  const tested = new Set(
-    nodes.flatMap((n) =>
-      n.edges.flatMap((e) =>
-        (e.gates ?? []).flatMap((g) => (g.kind === 'clear' && !g.matches ? [e.to + ':' + g.flag] : [])),
-      ),
-    ),
-  )
-  for (const node of nodes) {
-    if (node.edges.length !== 1) continue
-    const next = byId.get(node.edges[0].to)!
-    if (next.award?.orbs !== 1 || tested.has(node.id + ':' + next.award.flag)) continue
-    const flag = next.award.flag
-    node.edges.push(...next.edges.map((e) => ({ ...e, gates: [clear(flag), ...(e.gates ?? [])] })))
-  }
   const graph = {
     sections,
     roots,

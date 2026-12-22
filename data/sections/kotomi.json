@@ -1902,6 +1902,70 @@
       "asideNoteIds": []
     },
     {
+      "id": "kotomi_0871",
+      "kind": "condition",
+      "textId": "node.kotomi_0871.text",
+      "jumps": [],
+      "clicks": {
+        "box": 0,
+        "line": 0
+      },
+      "routeBadges": [],
+      "asideNoteIds": [],
+      "scriptPoints": [
+        {
+          "scene": "seen4800.ss",
+          "line": 359
+        }
+      ],
+      "conditionBasis": "sourceGuard",
+      "persistentGuard": {
+        "kind": "flag",
+        "flag": 5,
+        "scene": "seen4800.ss",
+        "line": 359,
+        "absent": true
+      }
+    },
+    {
+      "id": "kotomi_0872",
+      "kind": "selection",
+      "textId": "node.kotomi_0872.text",
+      "jumps": [],
+      "clicks": {
+        "box": 0,
+        "line": 0
+      },
+      "routeBadges": [],
+      "asideNoteIds": [],
+      "scriptPoints": [
+        {
+          "scene": "seen4800.ss",
+          "line": 359,
+          "branch": true
+        }
+      ]
+    },
+    {
+      "id": "kotomi_0873",
+      "kind": "selection",
+      "textId": "node.kotomi_0873.text",
+      "jumps": [],
+      "clicks": {
+        "box": 0,
+        "line": 0
+      },
+      "routeBadges": [],
+      "asideNoteIds": [],
+      "scriptPoints": [
+        {
+          "scene": "seen4800.ss",
+          "line": 359,
+          "branch": false
+        }
+      ]
+    },
+    {
       "id": "kotomi_0880",
       "kind": "option",
       "textId": "node.kotomi_0880.text",
@@ -2533,9 +2597,33 @@
       "source": "direct"
     },
     {
-      "id": "kotomi_0870--kotomi_0880",
+      "id": "kotomi_0870--kotomi_0871",
       "from": "kotomi_0870",
+      "to": "kotomi_0871",
+      "source": "direct"
+    },
+    {
+      "id": "kotomi_0871--kotomi_0872",
+      "from": "kotomi_0871",
+      "to": "kotomi_0872",
+      "source": "direct"
+    },
+    {
+      "id": "kotomi_0872--kotomi_0880",
+      "from": "kotomi_0872",
       "to": "kotomi_0880",
+      "source": "direct"
+    },
+    {
+      "id": "kotomi_0871--kotomi_0873",
+      "from": "kotomi_0871",
+      "to": "kotomi_0873",
+      "source": "direct"
+    },
+    {
+      "id": "kotomi_0873--kotomi_0950",
+      "from": "kotomi_0873",
+      "to": "kotomi_0950",
       "source": "direct"
     },
     {
