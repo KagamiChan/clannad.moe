@@ -245,12 +245,24 @@ theorem enter_sound (a : Accepts input base) (h : Represents base x s)
         Option.pure_def, persistent]
   · simp only [bound, ↓reduceIte] at ok; contradiction
 
-def localStep (input : Store) (v : SceneView p) (x : Snapshot) (b : BatchAction) : Option Snapshot := do
-  let c ← x.state.cursor
-  guard (c.scene == v.id)
+def localAdvances (input : Store) (v : SceneView p) : Nat → Snapshot → Option Snapshot
+  | 0, x => some x
+  | n + 1, x => do
+    let c ← x.state.cursor
+    guard (c.scene == v.id)
+    let next ← instruction input p x c (← v.code.fetch c.pc).op .advance
+    localAdvances input v n next
+
+def localStep (input : Store) (v : SceneView p) (x : Snapshot) (b : BatchAction) : Option Snapshot :=
   match b with
-  | .act action => instruction input p x c (← v.code.fetch c.pc).op action
-  | .narration n =>
+  | .advances n => localAdvances input v n x
+  | .act action => do
+    let c ← x.state.cursor
+    guard (c.scene == v.id)
+    instruction input p x c (← v.code.fetch c.pc).op action
+  | .narration n => do
+    let c ← x.state.cursor
+    guard (c.scene == v.id)
     guard (n ≤ v.code.narrations c.pc)
     return {x with state := x.state.afterNarrations c n}
 
@@ -262,17 +274,53 @@ theorem Lifts.trans (l : Lifts p base x y) (r : Lifts p base y z) : Lifts p base
               let ⟨u,tu,hu⟩ := r t ht
               ⟨u,st.trans tu,hu⟩
 
+private theorem localAdvances_sound {v : SceneView p} (a : Accepts input base)
+    (ok : localAdvances input v n x = some y) : Lifts p base x y := by
+  induction n generalizing x with
+  | zero => cases ok; exact fun s hs => ⟨s,.refl _,hs⟩
+  | succ n ih =>
+    cases cur : x.state.cursor with
+    | none => simp only [localAdvances, cur, Option.bind_eq_bind, Option.bind_none] at ok; contradiction
+    | some c =>
+      obtain ⟨sc,pc⟩ := c
+      by_cases eq : sc = v.id
+      · subst sc
+        cases ins : v.code.fetch pc with
+        | none =>
+          simp only [localAdvances, cur, Option.bind_eq_bind, Option.some_bind, beq_self_eq_true,
+            guard, ↓reduceIte, Option.pure_def, ins, Option.none_bind] at ok
+          contradiction
+        | some i =>
+          cases step : instruction input p x ⟨v.id,pc⟩ i.op .advance with
+          | none =>
+            simp only [localAdvances, cur, Option.bind_eq_bind, Option.some_bind, beq_self_eq_true,
+              guard, ↓reduceIte, Option.pure_def, ins, step, Option.none_bind] at ok
+            contradiction
+          | some z =>
+            have rest : localAdvances input v n z = some y := by
+              simpa only [localAdvances, cur, Option.bind_eq_bind, Option.some_bind, beq_self_eq_true,
+                guard, ↓reduceIte, Option.pure_def, ins, step] using ok
+            have first : Lifts p base x z := fun s hs => by
+              obtain ⟨t,st,ht⟩ := instruction_sound a hs cur ((v.lookup pc).trans ins) step
+              exact ⟨t,.cons st (.refl _),ht⟩
+            exact first.trans (ih rest)
+      · simp only [localAdvances, cur, Option.bind_eq_bind, Option.some_bind,
+          beq_eq_false_iff_ne.mpr eq, Bool.false_eq_true, guard, ↓reduceIte, failure,
+          Option.none_bind] at ok
+        contradiction
+
 theorem localStep_sound {v : SceneView p} (a : Accepts input base) (ok : localStep input v x b = some y) :
     Lifts p base x y := by
-  intro s h
-  cases cur : x.state.cursor with
-  | none => simp only [localStep, cur, Option.bind_eq_bind, Option.bind_none] at ok; contradiction
-  | some c =>
-    obtain ⟨sc,pc⟩ := c
-    by_cases eq : sc = v.id
-    · subst sc
-      cases b with
-      | act action =>
+  cases b with
+  | advances n => exact localAdvances_sound a ok
+  | act action =>
+    intro s h
+    cases cur : x.state.cursor with
+    | none => simp only [localStep, cur, Option.bind_eq_bind, Option.bind_none] at ok; contradiction
+    | some c =>
+      obtain ⟨sc,pc⟩ := c
+      by_cases eq : sc = v.id
+      · subst sc
         cases ins : v.code.fetch pc with
         | none =>
           simp only [localStep, cur, Option.bind_eq_bind, Option.some_bind, beq_self_eq_true,
@@ -283,7 +331,17 @@ theorem localStep_sound {v : SceneView p} (a : Accepts input base) (ok : localSt
             (by simpa only [localStep, cur, Option.bind_eq_bind, Option.some_bind, beq_self_eq_true,
               guard, ↓reduceIte, Option.pure_def, ins] using ok)
           exact ⟨t,.cons step (.refl _),ht⟩
-      | narration n =>
+      · simp only [localStep, cur, Option.bind_eq_bind, Option.some_bind, beq_eq_false_iff_ne.mpr eq,
+          Bool.false_eq_true, guard, ↓reduceIte, failure, Option.none_bind] at ok
+        contradiction
+  | narration n =>
+    intro s h
+    cases cur : x.state.cursor with
+    | none => simp only [localStep, cur, Option.bind_eq_bind, Option.bind_none] at ok; contradiction
+    | some c =>
+      obtain ⟨sc,pc⟩ := c
+      by_cases eq : sc = v.id
+      · subst sc
         by_cases room : n ≤ v.code.narrations pc
         · simp only [localStep, cur, Option.bind_eq_bind, Option.some_bind, beq_self_eq_true,
             guard, room, ↓reduceIte, Option.pure_def, Option.some.injEq] at ok
@@ -295,9 +353,9 @@ theorem localStep_sound {v : SceneView p} (a : Accepts input base) (ok : localSt
         · simp only [localStep, cur, Option.bind_eq_bind, Option.some_bind, beq_self_eq_true,
             guard, room, ↓reduceIte, Option.pure_def, failure, Option.none_bind] at ok
           contradiction
-    · simp only [localStep, cur, Option.bind_eq_bind, Option.some_bind, beq_eq_false_iff_ne.mpr eq,
-        Bool.false_eq_true, guard, ↓reduceIte, failure, Option.none_bind] at ok
-      contradiction
+      · simp only [localStep, cur, Option.bind_eq_bind, Option.some_bind, beq_eq_false_iff_ne.mpr eq,
+          Bool.false_eq_true, guard, ↓reduceIte, failure, Option.none_bind] at ok
+        contradiction
 
 def walk (step : α → Snapshot → Option Snapshot) : List α → Snapshot → Option Snapshot
   | [], x => some x
@@ -316,6 +374,12 @@ theorem walk_sound {step : α → Snapshot → Option Snapshot}
 inductive Part (p : Program) where
   | enter (i : Nat)
   | scene (v : SceneView p) (steps : List BatchAction)
+
+/-- Pair proof-free witness steps with their scene views for kernel certification. -/
+def attachViews : List (SceneView p) → List WitnessPart → List (Part p)
+  | vs, .enter i :: rest => .enter i :: attachViews vs rest
+  | v :: vs, .scene steps :: rest => .scene v steps :: attachViews vs rest
+  | _, _ => []
 
 def Part.run (input : Store) : Part p → Snapshot → Option Snapshot
   | .enter i, x => Segment.enter input p x i
