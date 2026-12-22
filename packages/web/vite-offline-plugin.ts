@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto'
 import { readFileSync } from 'node:fs'
-import { fileURLToPath } from 'node:url'
+import path from 'node:path'
 import { build, type Plugin } from 'vite'
 
 async function bundleWorker() {
@@ -11,7 +11,7 @@ async function bundleWorker() {
     define: { 'process.env.NODE_ENV': '"production"' },
     build: {
       write: false,
-      lib: { entry: fileURLToPath(new URL('./src/sw.ts', import.meta.url)), formats: ['iife'], name: 'GuideWorker' },
+      lib: { entry: path.join(import.meta.dirname, 'src/sw.ts'), formats: ['iife'], name: 'GuideWorker' },
     },
   })
   const bundle = Array.isArray(result) ? result[0] : result

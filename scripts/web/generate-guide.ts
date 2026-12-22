@@ -13,7 +13,7 @@ import { sourceKind } from '../../packages/web/src/presentation.ts'
 import { formulaRefs } from '@clannad/core/condition-formula'
 import { boundMenus, choiceParents } from '@clannad/core/menu-table'
 
-const output = fileURLToPath(new URL('../../packages/web/src/generated/', import.meta.url))
+const output = join(import.meta.dirname, '../../packages/web/src/generated')
 
 type Guide = ReturnType<typeof loadGuide>
 
