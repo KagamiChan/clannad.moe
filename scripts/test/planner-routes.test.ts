@@ -680,6 +680,33 @@ test('Fuko Master upgrades each prank twice on successful days before both title
       menu,
     )
   }
+  const full = planner.plan(id, [])
+  const nagisaChoice = full.choices.find((step) => step.menu === 'apr23_0180')
+  assert.ok(nagisaChoice)
+  assert.notEqual(nagisaChoice.kind, 'critical')
+  const beforeApr23 = Object.fromEntries(
+    full.choices.filter((step) => step.visit < nagisaChoice.visit).map((step) => [step.menu, step.choice]),
+  )
+  const fromSkip = planner.plan(id, [], { start: 'apr23_0190', current: beforeApr23 })
+  assert.equal(fromSkip.status, 'conditional')
+  assert.equal(fromSkip.path.at(-1), id)
+  assert.ok(!fromSkip.choices.some((step) => step.menu === 'apr24_0780'))
+  const at780 = full.path.indexOf('fuuko_0780')
+  const before780 = Object.fromEntries(
+    full.choices.filter((step) => step.visit < at780).map((step) => [step.menu, step.choice]),
+  )
+  const { apr24_0780: _skipped, ...withoutApr24 } = before780
+  for (const current of [
+    { ...withoutApr24, apr23_0180: 'apr23_0190' },
+    { ...withoutApr24, apr23_0180: 'apr23_0190', apr24_0780: null },
+  ]) {
+    const resumed = planner.plan(id, [], { start: 'fuuko_0780', current })
+    assert.equal(resumed.status, 'conditional')
+    assert.equal(resumed.path.at(-1), id)
+  }
+  const rejected = { start: 'fuuko_0780', current: { ...before780, apr24_0780: 'apr24_0800' } }
+  assert.equal(planner.plan(id, [], rejected).status, 'unavailable')
+  assert.equal(planner.rewind(id, [], rejected)?.key, 'apr24_0780')
 })
 
 test('achievement targets guide an unchecked run and recognize manual or imported completion', () => {

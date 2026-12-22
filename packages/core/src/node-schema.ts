@@ -121,6 +121,7 @@ export function nodeSchemas(zod: typeof z) {
           kind: z.literal('skills'),
           rounds: z.array(z.array(id.nullable()).max(4)).length(8),
           required: z.array(id).min(1),
+          exclude: z.array(id).min(1).optional(),
         }),
         z.strictObject({
           kind: z.literal('choices'),

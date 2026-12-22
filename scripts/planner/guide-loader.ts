@@ -415,7 +415,7 @@ export function loadGuide(source: URL | typeof readGuideJson = root) {
       const operands =
         rule.kind === 'choices'
           ? [...rule.groups.flat(), ...(rule.exactlyOne ?? []), ...(rule.exclude ?? [])]
-          : [...rule.rounds.flat().filter(Boolean), ...rule.required]
+          : [...rule.rounds.flat().filter(Boolean), ...rule.required, ...(rule.exclude ?? [])]
       check(
         operands.every((id) => id && options.has(id)),
         'Invalid target choice at ' + node.id,

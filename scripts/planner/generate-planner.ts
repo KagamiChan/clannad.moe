@@ -268,7 +268,8 @@ export function generateGraph(guide = loadGuide()) {
       })
     }
     const required = rule.required.map((id) => history(sourceNodes.get(id)!, id, false))
-    target.routes = schedules([0, 0, 0, 0]).map((schedule) => [...required, ...schedule])
+    const excluded = (rule.exclude ?? []).flatMap((id) => not(picked(id))(true)[0])
+    target.routes = schedules([0, 0, 0, 0]).map((schedule) => [...required, ...schedule, ...excluded])
   }
 
   const searchReturns = new Map<string, string>()
