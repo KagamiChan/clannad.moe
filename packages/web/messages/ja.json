@@ -138,6 +138,7 @@
   "ui_minimap_role": "ミニマップ",
   "ui_minimap_keyboard_hint": "矢印キーでフローチャートを移動し、Shift キー併用で大きく移動できます。PageUp・PageDown で上下にスクロールし、Home で左上に戻ります。",
   "ui_no_results": "一致する場面・選択肢・注釈はありません",
+  "ui_not_found": "この章が見つかりません",
   "ui_note_label": "注釈",
   "ui_note_short": "注",
   "ui_open_comment": "注釈を開く",
