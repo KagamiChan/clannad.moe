@@ -368,62 +368,44 @@ structure EdgeStart where
   choices : Choices
   entry : Option State := none
 
-/-- Replay a trace once over `FastState`, materializing `EdgeStart` only at the
-requested sorted step offsets, menu choices, and common-ending entry points. -/
+def endingEntry (s : State) (entry : Option State) (a : Action) : Option State :=
+  if a matches .enter _ | .interrupt then none
+  else if s.cursor == some ⟨444,0⟩ then some s else entry
+
+/-- Replay sorted prefix boundaries in one pass with the ordinary VM.
+Only skip narration up to the next requested offset or common-ending entry. -/
 def replayTraceStarts (p : Program) (tape : Trace) (offsets : Array Nat) :
     Std.HashMap Nat EdgeStart := Id.run do
-  if offsets.isEmpty then return {}
-  let maxOffset := offsets[offsets.size - 1]!
   let mut out : Std.HashMap Nat EdgeStart := {}
-  let mut idx := 0
-  let mut s : FastState := {names := tape.names}
+  let mut s : State := {names := tape.names}
   let mut mem : Choices := {}
   let mut entry : Option State := none
-  let mut step := 0
-  if idx < offsets.size && offsets[idx]! == step then
-    let st := s.toState
-    while idx < offsets.size && offsets[idx]! == step do
-      out := out.insert step ⟨st, mem, entry⟩
-      idx := idx + 1
-  if idx >= offsets.size then return out
-  for (a, count) in tape.moves do
-    if step >= maxOffset || idx >= offsets.size then break
-    let mut remaining := count
-    while remaining > 0 && idx < offsets.size do
-      let nextTarget := offsets[idx]!
+  let mut offset := 0
+  let mut run := 0
+  let mut used := 0
+  for target in offsets do
+    while offset < target do
+      let some (a,count) := tape.moves[run]? | return out
+      if used == count then
+        run := run + 1
+        used := 0
+        continue
       if a == .advance then
         if let some pos := s.cursor then
-          let room := min remaining (min (nextTarget - step) (PackedReplay.before pos ⟨444,0⟩ (p.narrationRoom pos)))
-          if room > 0 then
-            s := {s with cursor := some ⟨pos.scene, pos.pc + room⟩}
-            step := step + room
-            remaining := remaining - room
-            if idx < offsets.size && offsets[idx]! == step then
-              let st := s.toState
-              while idx < offsets.size && offsets[idx]! == step do
-                out := out.insert step ⟨st, mem, entry⟩
-                idx := idx + 1
+          let room := PackedReplay.before pos ⟨444,0⟩ (p.narrationRoom pos)
+          let n := min room (min (count - used) (target - offset))
+          if n > 0 then
+            s := s.afterNarrations pos n
+            used := used + n
+            offset := offset + n
             continue
-      let next : Option FastState := match s.cursor with
-        | some pos => (p.fetch pos).bind fun ins => s.execute p pos ins.op a
-        | none => match a with | .enter k => s.enter p k | _ => none
-      let some nextState := next | return out
-      let state := Thunk.mk fun _ => s.toState
-      if a matches .enter _ | .interrupt then
-        entry := none
-      else if s.cursor == some ⟨444,0⟩ then
-        entry := some state.get
-      let historyState : State :=
-        if a matches .choose _ then state.get else {cursor := s.cursor}
-      mem := recordChoice p mem historyState a
-      s := nextState
-      step := step + 1
-      remaining := remaining - 1
-      if idx < offsets.size && offsets[idx]! == step then
-        let st := s.toState
-        while idx < offsets.size && offsets[idx]! == step do
-          out := out.insert step ⟨st, mem, entry⟩
-          idx := idx + 1
+      let some next := transition p s a | return out
+      entry := endingEntry s entry a
+      mem := recordChoice p mem s a
+      s := next
+      used := used + 1
+      offset := offset + 1
+    out := out.insert target ⟨s,mem,entry⟩
   return out
 
 /-- Index the actual ordered observations of a replay. Title entry starts a new

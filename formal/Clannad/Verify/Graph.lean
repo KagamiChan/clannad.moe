@@ -4,10 +4,6 @@ import Clannad.Verify.Task
 namespace Clannad.Verify
 open Solver
 
-private def endingEntry (s : State) (entry : Option State) (a : Action) : Option State :=
-  if a matches .enter _ | .interrupt then none
-  else if s.cursor == some ⟨444,0⟩ then some s else entry
-
 def replayStart (p : Program) (names : NameMode) (history : List Action)
     (presentation : Bool) : Option EdgeStart := do
   unless presentation do

@@ -42,6 +42,31 @@ def inventoryProfileTest (sections : Array Guide.Section) (table : Guide.Menus) 
       return
   throw (IO.userError "no checked opposite 64-hit outcomes for the same tape")
 
+private def traceStartTests : IO Unit := do
+  let code := Code.branch 5 (.narration 5 0 0) (.flat #[
+    ⟨6,.menu ⟨.f,1⟩ #[⟨7,none⟩,⟨8,none⟩]⟩,⟨9,.returnmenu⟩])
+  let p : Program := ⟨[Scene.mk 444 #[] code],#[⟨1,444,.lit 1⟩],⟨.g,0⟩,#[],#[1]⟩
+  let tape : Trace := ⟨.custom 0, #[(.enter 0,1),(.advance,5),(.choose 1,1),(.advance,1),
+    (.enter 0,1),(.advance,2),(.interrupt,1),
+    (.enter 0,1),(.advance,6),(.interrupt,1)]⟩
+  let offsets := #[0,0,1,2,4,4,6,7,8,9,11,12,13,16,18,19,20]
+  let starts := replayTraceStarts p tape offsets
+  let snapshot := fun (x : EdgeStart) =>
+    (x.state,x.choices.current,x.choices.saved,x.choices.loaded,x.entry)
+  for offset in offsets do
+    let history := tape.slice 0 offset
+    let expected := replayStart p tape.names history true
+    let actual := starts[offset]?
+    unless actual.map snapshot == expected.map snapshot &&
+      actual.map (·.state) == replay p {names := tape.names} history do
+      throw (IO.userError s!"cached trace start differs from ordinary replay at offset {offset}")
+  let hasEntry := fun i => (starts[i]?.bind (·.entry)).isSome
+  unless hasEntry 8 && !hasEntry 9 && hasEntry 11 && !hasEntry 12 do
+    throw (IO.userError "common-ending entry did not reset on title entry or interrupt")
+  -- The sixth advance of the final run hits a menu. No subsequent start is legal.
+  unless starts.contains 18 && !starts.contains 19 && !starts.contains 20 do
+    throw (IO.userError "cached trace starts crossed an invalid action")
+
 set_option compiler.extract_closed false in
 /-- Both source histories reach exactly the same menu state. Searching that
 state from the first history cannot discharge a claim about the other one. -/
@@ -122,6 +147,7 @@ private def fukoMasterExitsTest (sections : Array Guide.Section) (table : Guide.
 
 def worklistHistoryTest (sections : Array Guide.Section) (table : Guide.Menus) (db : Corpus) : IO Unit := do
   fukoMasterExitsTest sections table db
+  traceStartTests
   slicedHistoryTest
   savedProfileTest
   bridgeRunTest
