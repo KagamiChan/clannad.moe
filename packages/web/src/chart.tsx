@@ -189,6 +189,7 @@ export function Chart({
   focusSeq = 0,
   locateSeq = 0,
   sheet,
+  detailOpen = false,
   mode = 'jump',
   zoom,
   onZoomChange,
@@ -207,6 +208,7 @@ export function Chart({
   focusSeq?: number
   locateSeq?: number
   sheet?: HTMLElement | null
+  detailOpen?: boolean
   mode?: 'jump' | 'select'
   zoom: number
   onZoomChange: (next: number) => void
@@ -673,12 +675,13 @@ export function Chart({
             {data.nodes.map((node) => {
               const point = layout.nodes[node.id]
               if (!point) return null
+              const isDateExit = node.kind === 'date' && node.dateRole === 'exit'
+              const jump = node.jumps?.find((link) => link.kind !== 'retry')
+              const jumpsDirectly = Boolean(jump && isDateExit && node.jumps.length === 1)
               const primary = () => {
-                const jump = node.jumps?.find((link) => link.kind !== 'retry')
-                if (jump && isDateExit && node.jumps.length === 1) onJump(jump.target)
+                if (jumpsDirectly && jump) onJump(jump.target)
                 else onSelect(node)
               }
-              const isDateExit = node.kind === 'date' && node.dateRole === 'exit'
               const isVisited = visited.includes(node.id)
               const isMet = met.includes(node.id)
               return (
@@ -694,6 +697,7 @@ export function Chart({
                   met={isMet}
                   focusSeq={focusSeq + locateSeq}
                   focused={focus === node.id}
+                  expanded={jumpsDirectly ? undefined : Boolean(detailOpen && focus === node.id)}
                   planner={
                     point.kind === 'option' && overlay?.critical.has(node.id)
                       ? 'critical'
