@@ -6,24 +6,24 @@ import { readFileSync } from 'node:fs'
 
 const cases: Record<string, [string, string, string]> = {
   fork: [
-    'generate-planner.ts',
+    'save-points.ts',
     'if (targets.length) approved.push',
     "if (a.choice === 'after_story_1700') targets.push('after_story_1760'); if (targets.length) approved.push",
   ],
   polarity: [
-    'generate-planner.ts',
+    'graph-compiler.ts',
     'const paths = guide.branches.get(to) ?',
     "const paths = (node.id === 'tomoyo_0900' ? !guide.branches.get(to) : guide.branches.get(to)) ?",
   ],
-  repeat: ['generate-planner.ts', 'const graph = {', "byId.get('tomoyo_0923')!.edges = []; const graph = {"],
+  repeat: ['graph-compiler.ts', 'const graph = {', "byId.get('tomoyo_0923')!.edges = []; const graph = {"],
   // Use a flag still clear on the witnessed repeat, so the update really increments.
   'repeat-orb': [
-    'generate-planner.ts',
+    'graph-compiler.ts',
     'const graph = {',
     "byId.get('tomoyo_0923')!.award = { flag: replayClear, orbs: 1 }; const graph = {",
   ],
   scope: [
-    'generate-planner.ts',
+    'graph-compiler.ts',
     'choices.set(choice.nodeId, [first.parentId, option])',
     `const { menu: physical } = live.find(({ menu: m }) => m.scriptMenuId === menu.scriptMenuId)!
       choices.set(choice.nodeId, [physical.parentId, physical.choiceNodes[choice.index] ?? option])`,
