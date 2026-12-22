@@ -1,3 +1,4 @@
+import Clannad.Generated.Program
 import Clannad.Generated.UnlockData
 import Clannad.Generated.EndingSegmentsData
 import Clannad.Verify.Menus
