@@ -1,5 +1,4 @@
 import Clannad.Syntax
-import Lean
 
 namespace Clannad
 open Lean

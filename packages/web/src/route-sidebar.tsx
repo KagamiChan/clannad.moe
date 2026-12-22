@@ -39,7 +39,7 @@ export function MobileRouteMenu({ menu, ...navigation }: RouteNavigation & { men
         className="nav open inset-y-0 left-0 max-h-none w-[min(82vw,286px)] translate-x-0 translate-y-0 gap-0.5 overflow-y-auto rounded-none bg-[var(--bg-sidebar)] px-2.5 py-3.5 shadow-[8px_0_32px_rgba(23,38,53,0.22)]"
         aria-modal="true"
         aria-describedby={undefined}
-        closeLabel={m.ui_close({}, locale)}
+        closeLabel={m.ui_routes_close({}, locale)}
         onOpenAutoFocus={(event) => {
           const active = (event.currentTarget as HTMLElement).querySelector<HTMLElement>('[aria-current="page"]')
           if (active) {
@@ -232,7 +232,7 @@ const RouteLinks = memo(function RouteLinks({
                     </span>
                     <button
                       type="button"
-                      aria-label={m.ui_close({}, locale)}
+                      aria-label={m.ui_route_popover_close({ route: lookup(r.labelId, r.label) }, locale)}
                       className="rounded p-0.5 text-muted-foreground hover:bg-muted"
                       onClick={() => rail.onOpenChange(false)}
                     >

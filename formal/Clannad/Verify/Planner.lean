@@ -477,13 +477,13 @@ private def forkResults (p : Program) (idx : Tags) (c : Catalog) (g : Export) (b
       if pending.isEmpty then break
   return out
 
-def compare (c : Catalog) (g : Export) (book : Array Guide.Section) (table : Guide.Menus)
+def compare (p : Program) (c : Catalog) (g : Export) (book : Array Guide.Section) (table : Guide.Menus)
     (db : Corpus) : Array Finding := Id.run do
   let nodes : Nodes := Std.HashMap.ofList (g.nodes.toList.map fun n => (n.id,n))
   let mut out : Results := {}
   let flags := g.clears.toList.filterMap fun (key,_) => key.toNat?
   let picks := answers table
-  let idx := tags Generated.program book c
+  let idx := tags p book c
   let mut forks : Std.HashMap String (Array String) := {}
   let mut boundary : Std.HashSet String := {}
   let mut shared : Std.HashSet String := {}
@@ -499,7 +499,7 @@ def compare (c : Catalog) (g : Export) (book : Array Guide.Section) (table : Gui
     for opt in m.choices do
       if let some id := opt.nodeId then shared := shared.insert id
   for ch in book do
-    for a in ch.clearAwards.getD #[] do out := awardResults Generated.program c nodes idx picks ch db a out
+    for a in ch.clearAwards.getD #[] do out := awardResults p c nodes idx picks ch db a out
     for n in ch.nodes do
       if exits.contains n.id then
         forks := forks.insert n.id ((ch.edges.filter (·.fromId == n.id)).map (·.to))
@@ -588,7 +588,7 @@ def compare (c : Catalog) (g : Export) (book : Array Guide.Section) (table : Gui
           let op := nodes[id]?.bind (·.award)
           out := record out ("clear/" ++ id) (op.any fun a => a.flag == flag && a.orbs == 0)
             s!"VM trace {trace} wrote G[{flag}] in the ending run"
-  out := forkResults Generated.program idx c g book table db out
+  out := forkResults p idx c g book table db out
   return out.toList.map Prod.snd |>.toArray.qsort (·.id < ·.id)
 
 end Clannad.Verify.Planner

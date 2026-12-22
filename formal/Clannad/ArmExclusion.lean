@@ -1,5 +1,5 @@
 import Clannad.ReadFlow
-import Clannad.AfterStory
+import Clannad.Semantics
 
 namespace Clannad.ArmExclusion
 
