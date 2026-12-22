@@ -6,6 +6,9 @@ on:
     paths: &verification-inputs
       - formal/**
       - tools/*.py
+      - package.json
+      - pnpm-lock.yaml
+      - pnpm-workspace.yaml
       - packages/core/**
       - scripts/planner/**
       - data/*.json
@@ -62,19 +65,19 @@ jobs:
           run_clannad=false
 
           for file in "${changed[@]}"; do
-            if [[ "$file" =~ ^formal/ ]] \
-              || [[ "$file" =~ ^data/[^/]+\.json$ ]] \
-              || [[ "$file" =~ ^data/locales/.*\.json$ ]] \
-              || [[ "$file" == ".github/workflows/verify-lean.yml" ]]; then
-              run_steam=true
-              run_clannad=true
-            elif [[ "$file" =~ ^data/steam/.*\.json$ ]] \
+            if [[ "$file" =~ ^data/steam/.*\.json$ ]] \
               || [[ "$file" =~ ^tools/.*\.py$ ]]; then
               run_steam=true
-            elif [[ "$file" =~ ^packages/core/ ]] \
+            elif [[ "$file" == "package.json" || "$file" == "pnpm-lock.yaml" || "$file" == "pnpm-workspace.yaml" ]] \
+              || [[ "$file" =~ ^packages/core/ ]] \
               || [[ "$file" =~ ^scripts/planner/ ]] \
               || [[ "$file" =~ ^data/sections/.*\.json$ ]]; then
               run_clannad=true
+            else
+              # Shared and unrecognized paths require both domains.
+              run_steam=true
+              run_clannad=true
+              break
             fi
           done
 
