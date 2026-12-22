@@ -3,7 +3,7 @@ import Clannad.Verify.Corpus
 import Clannad.Verify.Task
 
 namespace Clannad.Verify
-open Generated Solver Lean
+open Solver Lean
 
 /-- A skipped menu has no selected arm. Two historical answers can therefore
 describe the same bypass, but only within the same question, guard and history. -/

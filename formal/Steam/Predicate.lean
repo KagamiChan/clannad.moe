@@ -1,4 +1,4 @@
-import Clannad.AfterStory
+import Clannad.Semantics
 
 /-! Shared preconditions for choice graph verification. The hash and cache only
 accelerate construction. Every cached result carries its logical specification. -/

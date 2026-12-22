@@ -5,6 +5,8 @@ import Checks.Corpus
 namespace Clannad.Verify
 open Generated Solver Lean
 
+private def programBaseGraph := buildGraph program #[]
+
 def promptTests (table : Guide.Menus) (db : Corpus) : IO Unit := do
   let bindings := table.bindings.filter (·.scriptMenuId == "0422:914")
   let pair := {table with bindings}
@@ -84,7 +86,7 @@ def affectionTest (p : Program) (c : Catalog) (db : Corpus) : R Unit := do
     | throw "expected the confession or affection test"
   for i in [0,1] do
     let some chosen := root.step p (.choose i) | throw "invalid confession choice"
-    let (cert,_) ← search p [⟨loc,some .advance,none,none,0⟩] chosen
+    let (cert,_) ← search p [⟨loc,some .advance,none,none,0⟩] chosen (base := some programBaseGraph)
     let some (state,mem) := withHistory p {} {} cert.history | throw "illegal confession history"
     let hit := fun id => (sitesFor c id).any (fun card => card.matches state .advance mem)
     let low := threshold.eval state.regs != 0
@@ -462,7 +464,7 @@ def referenceTests (sections : Array Guide.Section) (table : Guide.Menus) (db : 
   let p := program
   let c ← IO.ofExcept (catalog p sections table)
   skipOwnerTest p c
-  aprilHistoryTest p c
+  aprilHistoryTest p c (base := some programBaseGraph)
   p60ScopedTest sections table
   p60ScopeCutTest
   p60OtherArmReportTest
@@ -588,7 +590,7 @@ def savedSchoolTest (sections : Array Guide.Section) (table : Guide.Menus)
     let some answer := root.step p (.answer overwrite) | throw (IO.userError "illegal school dialog answer")
     let school := continueFork p answer
     let some entered := school.step p (.enter 1) | throw (IO.userError "After Story entry unavailable")
-    let (cert,path) ← IO.ofExcept (search p [⟨pos,some .advance,none,none,0⟩] entered)
+    let (cert,path) ← IO.ofExcept (search p [⟨pos,some .advance,none,none,0⟩] entered (base := some programBaseGraph))
     let id := if overwrite then "after_story_0580" else "after_story_0570"
     let wrong := if overwrite then "after_story_0570" else "after_story_0580"
     unless school.state.regs.read ⟨.g,56⟩ == (if overwrite then 0 else 1) do
@@ -794,7 +796,7 @@ private def directEdge (p : Program) (c : Catalog) (chapter : Guide.Section) (sr
   unless sources.any (fun a => targets.any fun b => directCoverage c chapter a b) do
     throw s!"incomplete intermediate card coverage in {chapter.sectionId}"
   for goals in candidates do
-    if let .ok (cert,_) := search p goals then
+    if let .ok (cert,_) := search p goals (base := some programBaseGraph) then
       if acceptsEdge p c chapter src dst idx cert then return cert
   throw s!"no direct successor witness for {src} → {dst}"
 
@@ -866,14 +868,14 @@ def historyTest (sections : Array Guide.Section) (table : Guide.Menus) (db : Cor
   let first := opts.head!
   let some start := db.titles.find? (fun path => path.state.regs.read ⟨.g,20⟩ == 1)
     | throw (IO.userError "missing repeat title for the April choices")
-  let (cert,_) ← IO.ofExcept (search p first start)
+  let (cert,_) ← IO.ofExcept (search p first start (base := some programBaseGraph))
   let crossed := {cert with history := [], actions := cert.history ++ cert.actions}
   unless !checkCertificate p first crossed do throw (IO.userError "same-run checker accepted a restart")
-  let (choiceA,_) ← IO.ofExcept (search p [first[0]!])
+  let (choiceA,_) ← IO.ofExcept (search p [first[0]!] (base := some programBaseGraph))
   let aEnd : Path := ⟨choiceA.target, (choiceA.history ++ choiceA.actions).foldl (fun ms a => push ms a) []⟩
   let again ← IO.ofExcept (returnToTitle p aEnd)
   let alternative := { first[0]! with action := some (.choose 1) }
-  let (_,bEnd) ← IO.ofExcept (search p [alternative] again)
+  let (_,bEnd) ← IO.ofExcept (search p [alternative] again (base := some programBaseGraph))
   let ab := expand bEnd.moves
   let spanning := Certificate.mk .steamDefault choiceA.history (ab.drop choiceA.history.length) bEnd.state
   unless checkCertificate p [first[0]!,alternative] spanning .acrossRuns &&

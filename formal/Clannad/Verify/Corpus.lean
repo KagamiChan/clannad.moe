@@ -1,9 +1,10 @@
 import Clannad.Verify.BadgeClaims
 import Clannad.GuideHistory
+import Lean.Data.Json.Parser
 import Lean.Data.Json.Printer
 
 namespace Clannad.Verify
-open Generated Solver Lean
+open Solver Lean
 
 structure Finding where
   kind : String

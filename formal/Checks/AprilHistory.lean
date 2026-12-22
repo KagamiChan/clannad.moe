@@ -1,7 +1,7 @@
 import Clannad.Verify.Corpus
 
 namespace Clannad.Verify
-open Generated Lean
+open Lean
 
 /-- Test-only actions leading to the live menu and the later guard. The two
 alternative inputs at the menu are supplied independently by the test. -/
@@ -34,7 +34,7 @@ private def untilReturn (p : Program) (s : State) : Nat → Option (Nat × State
 /-- Both April declarations observe the same guard before the two executions
 merge. Freeze that observation at its event, then transport the two receipts
 through one common continuation after the merge. -/
-def aprilHistoryTest (p : Program) (c : Catalog) : IO Unit := do
+def aprilHistoryTest (p : Program) (c : Catalog) (base : Option Solver.Graph := none) : IO Unit := do
   let plain := c.nodes["apr24_0110"]!
   let owner := c.nodes["apr24_0120"]!
   let menu ← IO.ofExcept (atLine p 2423 1927)
@@ -82,7 +82,7 @@ def aprilHistoryTest (p : Program) (c : Catalog) : IO Unit := do
       (checkChoiceGuardHistory rightRecord a plainSkip).isNone &&
       (checkChoiceGuardHistory leftRecord b ownerSkip).isNone do
     throw (IO.userError "April merged histories misclassified a selected arm")
-  let (cert,_) ← IO.ofExcept (search p [g])
+  let (cert,_) ← IO.ofExcept (search p [g] (base := base))
   let some (t,[skipped]) := GuardHistory.run p g {names := cert.names} [initial] (cert.history ++ cert.actions)
     | throw (IO.userError "April skip replay failed")
   unless t == cert.target && (checkChoiceGuardHistory skipped a plainSkip).isNone do

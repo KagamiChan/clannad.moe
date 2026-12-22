@@ -169,7 +169,7 @@ private def verifyBookImpl (book : Array Guide.Section) (table : Guide.Menus) (o
   let finish := fun (db : Corpus) (report : Report) =>
     match planner with
     | none => report
-    | some g => Report.mk (report.results ++ Planner.compare c g book table db)
+    | some g => Report.mk (report.results ++ Planner.compare p c g book table db)
   let nodeIds := Std.HashSet.ofList ((chapters.flatMap (·.nodes)).toList.map (·.id))
   let refs := table.refs.fold (fun acc node ids =>
     if nodeIds.contains node then ids.foldl (·.insert ·) acc else acc) ({} : Std.HashSet String)
