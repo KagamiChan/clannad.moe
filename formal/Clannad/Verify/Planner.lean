@@ -307,14 +307,12 @@ private def prepareAward (p : Program) (c : Catalog) (idx : Tags) (db : Corpus)
   if start.cursor != some gate then return ⟨ch,a,cost,none⟩
   let some post := replay p start (List.replicate bs[0]!.span .advance) | return ⟨ch,a,cost,none⟩
   let delta := fun (s t : State) => t.regs.read ⟨.g,0⟩ - s.regs.read ⟨.g,0⟩
-  let firstDelta := delta start post
-  if cost then return ⟨ch,a,cost,some ⟨start.regs,post.regs,firstEvents,firstDelta,none⟩⟩
-  let some prior := ch.edges.find? (·.to == a.cardId)
-    | return ⟨ch,a,cost,some ⟨start.regs,post.regs,firstEvents,firstDelta,none⟩⟩
-  let some fork := ch.edges.find? (·.to == prior.fromId)
-    | return ⟨ch,a,cost,some ⟨start.regs,post.regs,firstEvents,firstDelta,none⟩⟩
-  let some join := ch.edges.find? (·.fromId == a.cardId)
-    | return ⟨ch,a,cost,some ⟨start.regs,post.regs,firstEvents,firstDelta,none⟩⟩
+  let witness : AwardWitness := ⟨start.regs,post.regs,firstEvents,delta start post,none⟩
+  let firstOnly : PreparedAward := ⟨ch,a,cost,some witness⟩
+  if cost then return firstOnly
+  let some prior := ch.edges.find? (·.to == a.cardId) | return firstOnly
+  let some fork := ch.edges.find? (·.to == prior.fromId) | return firstOnly
+  let some join := ch.edges.find? (·.fromId == a.cardId) | return firstOnly
   let explicit := (c.goals[fork.fromId]?.getD #[]).any (·.cursor == gate) ||
     c.nodes[fork.fromId]?.any fun n => (n.scriptPoints.getD #[]).any fun pt =>
       pt.predicate.any fun guard => (sceneId guard.scene).toOption == some gate.scene &&
@@ -330,8 +328,8 @@ private def prepareAward (p : Program) (c : Catalog) (idx : Tags) (db : Corpus)
       else some join.to
     return ⟨repeated.regs,repeatEvents,delta repeated next,
       next.cursor == some ⟨gate.scene,exitPC⟩,bypass⟩
-  return ⟨ch,a,cost,some ⟨start.regs,post.regs,firstEvents,firstDelta,
-    some ⟨prior.fromId,explicit,origin,repeatCheck⟩⟩⟩
+  let firstCheck := some (FirstAwardWitness.mk prior.fromId explicit origin repeatCheck)
+  return ⟨ch,a,cost,some {witness with firstCheck}⟩
 
 private def evalAward (nodes : Nodes) (picks : Picks) (pa : PreparedAward) (out : Results) : Results := Id.run do
   let a := pa.award

@@ -1,3 +1,4 @@
+import Checks.Parallel
 import Clannad.Verify.Planner
 
 namespace Clannad.Verify
@@ -37,6 +38,21 @@ def plannerTests (c : Catalog) (book : Array Guide.Section) (table : Guide.Menus
   unless failures.isEmpty do
     for f in failures do IO.println s!"{f.status} {f.id}: {f.message}"
     throw (IO.userError "planner baseline failed")
+  -- Missing guide edges prevent a repeat check, but the VM still
+  -- contradicts a missing first-clear effect.
+  let card := "tomoyo_0930"
+  let some ch := book.find? (fun ch => (ch.clearAwards.getD #[]).any (·.cardId == card))
+    | throw (IO.userError s!"missing award {card}")
+  let broken := {g with hints := #[], forks := {}, nodes := g.nodes.map fun n =>
+    if n.id == card then {n with award := none} else n}
+  for target in #[card, "tomoyo_0922", "tomoyo_0931"] do
+    let partialChapter := {ch with edges := ch.edges.filter (·.to != target)}
+    let sample := Planner.prepareWithSuggestions c #[partialChapter] table
+      {db with observations := #[]} prep.baseSuggestions
+    let results := Planner.evaluatePure sample broken
+    unless results.any (fun f => f.id == "award/" ++ card && f.status == "ERROR") &&
+        results.any (fun f => f.id == "repeat/" ++ card && f.status == "EVIDENCE_GAP") do
+      throw (IO.userError s!"incorrect award verdicts without edge to {target}")
   let lateTask ← IO.asTask (lateContradiction c table db g prep.baseSuggestions)
   -- A matching After Story history cannot witness a probe that supplies
   -- zero orbs or no clears. Neither default is a wildcard.
@@ -85,33 +101,19 @@ def plannerTests (c : Catalog) (book : Array Guide.Section) (table : Guide.Menus
     ("resume","resume/tomoyo_0330/tomoyo_0170=tomoyo_0180,tomoyo_0300=-/orbs/0/clears/-")
   ]
   IO.FS.withTempDir fun dir => do
-    -- Run concurrent Node regenerations through a bounded worker pool to cap
-    -- peak memory without batch barriers, then print results in fixed order.
-    let next ← IO.mkRef 0
-    let outputs ← IO.mkRef (Array.mkArray faults.size (none : Option String))
-    let worker := do
-      while true do
-        let i ← next.modifyGet fun idx => (idx, idx + 1)
-        if h : i < faults.size then
-          let (fault,id) := faults[i]
-          let file := dir / s!"candidate-{fault}.json"
-          let result ← IO.Process.output {
-            cmd := "node"
-            args := #["../scripts/planner/planner-negative.ts",file.toString,fault,"planner-graph.json"]
-          }
-          unless result.exitCode == 0 do throw (IO.userError s!"{fault} regeneration failed: {result.stderr}")
-          let candidate ← Planner.load file
-          if ← file.pathExists then IO.FS.removeFile file
-          let some f := (← Planner.evaluate prep candidate).find? (fun f => f.id == id && f.status == "ERROR")
-            | throw (IO.userError s!"missing planner contradiction: {id}")
-          outputs.modify fun arr => arr.set! i (some s!"Regenerated {fault}: Rejected {id}: {f.message}")
-        else
-          break
-    let workers ← (Array.range (min 3 faults.size)).mapM fun _ =>
-      IO.asTask (prio := .dedicated) worker
-    for w in workers do
-      IO.wait w >>= IO.ofExcept
-    for entry in (← outputs.get) do
-      if let some line := entry then IO.println line
+    let outputs ← runIndexed faults.size (Array.range faults.size) 3 fun i => do
+      let (fault,id) := faults[i]!
+      let file := dir / s!"candidate-{i}.json"
+      let result ← IO.Process.output {
+        cmd := "node"
+        args := #["../scripts/planner/planner-negative.ts",file.toString,fault,"planner-graph.json"]
+      }
+      unless result.exitCode == 0 do throw (IO.userError s!"{fault} regeneration failed: {result.stderr}")
+      let candidate ← Planner.load file
+      if ← file.pathExists then IO.FS.removeFile file
+      let some f := (← Planner.evaluate prep candidate).find? (fun f => f.id == id && f.status == "ERROR")
+        | throw (IO.userError s!"missing planner contradiction: {id}")
+      return s!"Regenerated {fault}: Rejected {id}: {f.message}"
+    for line in outputs do IO.println line
 
 end Clannad.Verify

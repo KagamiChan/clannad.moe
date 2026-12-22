@@ -27,34 +27,20 @@ private def runSuiteIsolated (action : IO Unit) : IO (String × Except IO.Error 
 
 private def runSuitesParallel (suites : Array (IO Unit)) (schedule : Array Nat)
     (maxConcurrency : Nat := 4) : IO Unit := do
-  let next ← IO.mkRef 0
-  let results ← IO.mkRef (Array.mkArray suites.size (none : Option (String × Except IO.Error Unit)))
-  let worker := do
-    while true do
-      let i ← next.modifyGet fun idx => (idx, idx + 1)
-      if h : i < schedule.size then
-        let slot := schedule[i]
-        let res ← runSuiteIsolated suites[slot]!
-        results.modify fun arr => arr.set! slot (some res)
-      else
-        break
-  let workers ← (Array.range (min maxConcurrency schedule.size)).mapM fun _ =>
-    IO.asTask (prio := .dedicated) worker
-  for w in workers do
-    IO.wait w >>= IO.ofExcept
-  let entries ← results.get
+  let entries ← runIndexed suites.size schedule maxConcurrency fun i =>
+    runSuiteIsolated suites[i]!
   let mut firstError : Option IO.Error := none
-  for entry in entries do
-    if let some (out, res) := entry then
-      unless out.isEmpty do IO.print out
-      if firstError.isNone then
-        if let .error e := res then firstError := some e
+  for (out, res) in entries do
+    unless out.isEmpty do IO.print out
+    if firstError.isNone then
+      if let .error e := res then firstError := some e
   (← IO.getStdout).flush
   if let some e := firstError then throw e
 
 private def runTests (corpus : Option System.FilePath) : IO Unit :=
   withGuide fun sections table => do
     let graph ← Planner.load
+    indexedWorkerTests
     criteriaTests sections table
     conditionRetirementTest
     diagnosticsTest
