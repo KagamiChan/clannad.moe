@@ -17,6 +17,130 @@ private def withGuide (run : Array Guide.Section → Guide.Menus → IO Unit) : 
   let (sections, table) ← loadGuide "../data"
   run sections table
 
+private structure TestShard where
+  index : Nat
+  total : Nat
+  deriving BEq, Repr
+
+private inductive TestScope where
+  | all
+  | corpusFree
+  | corpusOnly
+  deriving BEq, Repr
+
+private structure TestOptions where
+  corpus : Option System.FilePath := none
+  shard : Option TestShard := none
+  scope : TestScope := .all
+  deriving BEq, Repr
+
+private inductive TestSuite where
+  | criteria
+  | conditionRetirement
+  | diagnostics
+  | tomoyoCat
+  | audit
+  | history
+  | prompt
+  | planner
+  | formula
+  | badges
+  | worklistHistory
+  | basketball
+  | reference
+  | endingCard
+  | kappeiSkipped
+  | hidden
+  | savedSchool
+  | successor
+  deriving BEq, Repr, Inhabited
+
+private def TestSuite.needsCorpus : TestSuite → Bool
+  | .criteria | .conditionRetirement | .diagnostics | .tomoyoCat => false
+  | _ => true
+
+private def TestSuite.needsCatalog : TestSuite → Bool
+  | .tomoyoCat | .planner => true
+  | _ => false
+
+private def TestSuite.needsPlanner : TestSuite → Bool
+  | .planner => true
+  | _ => false
+
+private def allTestSuites : Array TestSuite := #[
+  .criteria,
+  .conditionRetirement,
+  .diagnostics,
+  .tomoyoCat,
+  .audit,
+  .history,
+  .prompt,
+  .planner,
+  .formula,
+  .badges,
+  .worklistHistory,
+  .basketball,
+  .reference,
+  .endingCard,
+  .kappeiSkipped,
+  .hidden,
+  .savedSchool,
+  .successor
+]
+
+private def parseShard (value : String) : Except String TestShard := do
+  match value.splitOn "/" with
+  | [idxStr, totalStr] =>
+    let some index := idxStr.toNat? | throw s!"invalid shard index in {value}"
+    let some total := totalStr.toNat? | throw s!"invalid shard total in {value}"
+    if total == 0 || index == 0 || index > total then
+      throw s!"shard {value} must satisfy 1 <= index <= total"
+    pure { index, total }
+  | _ => throw s!"invalid shard format {value}, expected <index>/<total>"
+
+private def parseTestOptions (args : List String) : Except String TestOptions := do
+  let rec parse (opts : TestOptions) : List String → Except String TestOptions
+    | [] => do
+      if opts.scope == .corpusFree && opts.corpus.isSome then
+        throw "--corpus and --corpus-free are mutually exclusive"
+      pure opts
+    | "--corpus" :: file :: rest => do
+      if opts.corpus.isSome then throw "choose one corpus file"
+      parse { opts with corpus := some (System.FilePath.mk file) } rest
+    | "--shard" :: spec :: rest => do
+      if opts.shard.isSome then throw "choose one --shard specification"
+      let shard ← parseShard spec
+      parse { opts with shard := some shard } rest
+    | "--corpus-free" :: rest => do
+      if opts.scope == .corpusOnly then
+        throw "--corpus-free and --corpus-only are mutually exclusive"
+      parse { opts with scope := .corpusFree } rest
+    | "--corpus-only" :: rest => do
+      if opts.scope == .corpusFree then
+        throw "--corpus-free and --corpus-only are mutually exclusive"
+      parse { opts with scope := .corpusOnly } rest
+    | flag :: _ => throw s!"unknown or incomplete --test option {flag}"
+  parse {} args
+
+private def selectTestSuites (opts : TestOptions) : Array TestSuite :=
+  let suites := match opts.scope with
+    | .all => allTestSuites
+    | .corpusFree => allTestSuites.filter (!·.needsCorpus)
+    | .corpusOnly => allTestSuites.filter (·.needsCorpus)
+  match opts.shard with
+  | none => suites
+  | some shard =>
+    Id.run do
+      let mut selected := #[]
+      for h : i in [0:suites.size] do
+        if i % shard.total + 1 == shard.index then
+          selected := selected.push suites[i]
+      selected
+
+private def requireLoaded {α : Type} (name : String) : Option α → IO α
+  | some value => pure value
+  | none => throw (IO.userError s!"internal error: {name} was not loaded")
+
 private def runSuiteIsolated (action : IO Unit) : IO (String × Except IO.Error Unit) := do
   IO.FS.withIsolatedStreams (isolateStderr := false) do
     try
@@ -37,43 +161,74 @@ private def runSuitesParallel (suites : Array (IO Unit)) (schedule : Array Nat)
   (← IO.getStdout).flush
   if let some e := firstError then throw e
 
-private def runTests (corpus : Option System.FilePath) : IO Unit :=
+private def runTests (opts : TestOptions) : IO Unit :=
   withGuide fun sections table => do
-    let graph ← Planner.load
-    indexedWorkerTests
-    criteriaTests sections table
-    conditionRetirementTest
-    diagnosticsTest
-    let c ← IO.ofExcept (catalog Generated.program sections table)
-    tomoyoCatTest Generated.program c
-    let db ← guideRegressionCorpus sections table corpus
-    let sharedRunsTask ← IO.asTask (IO.lazyPure fun _ =>
-      (inputRuns Generated.program (tags Generated.program #[] c) db.traces).runs)
-    let suites : Array (IO Unit) := #[
-      auditTests sections table db corpus,
-      historyTest sections table db,
-      promptTests table db,
-      plannerTests c sections table db graph,
-      formulaTests sections table db,
-      badgeTests sections table db,
-      do worklistHistoryTest sections table db (some (← IO.wait sharedRunsTask >>= IO.ofExcept)),
-      do basketballTest sections table db (some (← IO.wait sharedRunsTask >>= IO.ofExcept)),
-      referenceTests sections table db,
-      endingCardTests sections table db,
-      kappeiSkippedTest sections table db,
-      testHidden sections table db,
-      savedSchoolTest sections table db,
-      successorTest sections table db
-    ]
-    -- Schedule heavier suites first to avoid tail stragglers while printing logs in fixed suite order.
-    let schedule : Array Nat := #[3, 0, 7, 6, 12, 13, 11, 8, 1, 4, 5, 2, 9, 10]
-    runSuitesParallel suites schedule 4
+    let suites := selectTestSuites opts
+    let shareRuns := suites.contains .worklistHistory && suites.contains .basketball
+    let c ←
+      if shareRuns || suites.any (·.needsCatalog) then
+        some <$> IO.ofExcept (catalog Generated.program sections table)
+      else
+        pure none
+    let graph ←
+      if suites.any (·.needsPlanner) then
+        some <$> Planner.load
+      else
+        pure none
+    let db ←
+      if suites.any (·.needsCorpus) then
+        some <$> guideRegressionCorpus sections table opts.corpus
+      else
+        pure none
+    let sharedRuns ←
+      if shareRuns then do
+        let cat ← requireLoaded "catalog" c
+        let corpus ← requireLoaded "corpus" db
+        some <$> IO.asTask (IO.lazyPure fun _ =>
+          (inputRuns Generated.program (tags Generated.program #[] cat) corpus.traces).runs)
+      else
+        pure none
+    let runs : IO (Option (Array InputRun)) := do
+      let some task := sharedRuns | return none
+      return some (← IO.wait task >>= IO.ofExcept)
+    let actions : Array (IO Unit) := suites.map fun suite => do
+      match suite with
+      | .criteria =>
+        indexedWorkerTests
+        criteriaTests sections table
+      | .conditionRetirement => conditionRetirementTest
+      | .diagnostics => diagnosticsTest
+      | .tomoyoCat => tomoyoCatTest Generated.program (← requireLoaded "catalog" c)
+      | .audit => auditTests sections table (← requireLoaded "corpus" db) opts.corpus
+      | .history => historyTest sections table (← requireLoaded "corpus" db)
+      | .prompt => promptTests table (← requireLoaded "corpus" db)
+      | .planner =>
+        plannerTests (← requireLoaded "catalog" c) sections table
+          (← requireLoaded "corpus" db) (← requireLoaded "planner graph" graph)
+      | .formula => formulaTests sections table (← requireLoaded "corpus" db)
+      | .badges => badgeTests sections table (← requireLoaded "corpus" db)
+      | .worklistHistory => worklistHistoryTest sections table (← requireLoaded "corpus" db) (← runs)
+      | .basketball => basketballTest sections table (← requireLoaded "corpus" db) (← runs)
+      | .reference => referenceTests sections table (← requireLoaded "corpus" db)
+      | .endingCard => endingCardTests sections table (← requireLoaded "corpus" db)
+      | .kappeiSkipped => kappeiSkippedTest sections table (← requireLoaded "corpus" db)
+      | .hidden => testHidden sections table (← requireLoaded "corpus" db)
+      | .savedSchool => savedSchoolTest sections table (← requireLoaded "corpus" db)
+      | .successor => successorTest sections table (← requireLoaded "corpus" db)
+
+    -- Prioritize heavy suites only after sharding. Logs retain the selected suite order.
+    let (heavy, rest) := (Array.range suites.size).partition fun i =>
+      match suites[i]! with
+      | .planner | .audit | .worklistHistory | .basketball => true
+      | _ => false
+    runSuitesParallel actions (heavy ++ rest)
 
 set_option compiler.extract_closed false in
 def main (args : List String) : IO Unit :=
   match args with
-  | ["--test"] => runTests none
-  | ["--test","--corpus",file] => runTests (some (System.FilePath.mk file))
+  | "--test" :: rest => do
+    let opts ← IO.ofExcept (parseTestOptions rest)
+    runTests opts
   | ["diff",left,right] => diffReports left right
   | ["diagnose",kind,id] => withGuide fun sections table => diagnose kind id {} sections table
   | ["diagnose",kind,id,"--corpus",file] => withGuide fun sections table =>
