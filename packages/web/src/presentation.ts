@@ -210,34 +210,69 @@ export function chapterTitles(
     peers.push(node)
     duplicates.set(key, peers)
   }
+  const targetLabel = (id: string) => {
+    const target = nodes.get(id)
+    return target && (target.kind === 'date' ? branchDate(target.text) : target.text)
+  }
+  const twoHop = (links: Map<string, string[]>) => (id: string) =>
+    (links.get(id) ?? []).flatMap((branch) => links.get(branch) ?? [])
+  const oneHop = (links: Map<string, string[]>) => (id: string) => links.get(id) ?? []
+  const neighborSearches = [twoHop(outgoing), twoHop(incoming), oneHop(outgoing), oneHop(incoming)]
+  function uniqueNeighbor(node: GraphNode, peers: GraphNode[], candidates: (id: string) => string[]) {
+    const others = new Set(
+      peers
+        .filter((peer) => peer !== node)
+        .flatMap((peer) => candidates(peer.id))
+        .map(targetLabel),
+    )
+    const match = candidates(node.id).find((id) => {
+      const label = targetLabel(id)
+      return Boolean(label) && !others.has(label)
+    })
+    return match ? targetLabel(match) : undefined
+  }
+
+  const menuChildren: GraphNode[] = []
   for (const peers of duplicates.values()) {
     for (const node of peers) {
       if (node.skipBadge) {
         if (skipLabel) qualifiers.set(node.id, skipLabel(node.skipBadge))
         continue
       }
-      if (peers.length < 2) continue
-      let context = menuParents.get(node.id)
+      if (peers.length < 2 || kindById.get(node.id) === 'condition_branch') continue
+      const safeTag = node.endingMeta?.safeTag
+      if (safeTag && peers.every((peer) => peer === node || peer.endingMeta?.safeTag !== safeTag)) {
+        qualifiers.set(node.id, safeTag)
+        continue
+      }
+      if (menuParents.has(node.id)) {
+        menuChildren.push(node)
+        continue
+      }
+      let qualifier: string | undefined
       if (node.kind === 'condition') {
         // Different nodes can still have identical labels. Terminal transitions
         // have no answers of their own, so use the preceding question instead.
         const links = outgoing.has(node.id) ? outgoing : incoming
-        const contexts = (id: string) => (links.get(id) ?? []).flatMap((branch) => links.get(branch) ?? [])
-        const others = new Set(
-          peers
-            .filter((p) => p !== node)
-            .flatMap((p) => contexts(p.id))
-            .map((id) => nodes.get(id)?.text),
-        )
-        context = contexts(node.id).find((id) => !others.has(nodes.get(id)?.text))
+        qualifier = uniqueNeighbor(node, peers, twoHop(links))
+      } else {
+        for (const candidates of neighborSearches) {
+          qualifier = uniqueNeighbor(node, peers, candidates)
+          if (qualifier) break
+        }
       }
-      const target = context && nodes.get(context)
-      if (target) qualifiers.set(node.id, target.kind === 'date' ? branchDate(target.text) : target.text)
+      if (qualifier) qualifiers.set(node.id, qualifier)
     }
   }
   function qualify(id: string, title: string) {
     const context = qualifiers.get(id)
     return context ? title + ' · ' + context : title
+  }
+  for (const node of menuChildren) {
+    const target = nodes.get(menuParents.get(node.id)!)
+    if (target) {
+      qualifiers.set(node.id, target.kind === 'date' ? branchDate(target.text) : qualify(target.id, target.text))
+    }
   }
 
   return { nodes, kindById, qualify }

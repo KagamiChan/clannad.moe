@@ -67,6 +67,20 @@ def nodeChoiceEvidence (p : Program) (c : Catalog) (ch : Guide.Section)
           else precedingChoice p c n false lookup arms
     else precedingChoice p c n false lookup
 
+def nodeSkipEvidence (p : Program) (c : Catalog) (ch : Guide.Section)
+    (lookup : Cursor → Array Path) (proved : Proved) (n : Guide.Node) : R Evidence :=
+  match proved[("includesSkipped",n.id)]? with
+  | some hit => .ok ⟨hit.stop⟩
+  | none =>
+    if siblingDeclared p c ch n && !usesSchoolSave c n then
+      match siblingSkipEvidence? p c ch n lookup with
+      | some evidence => .ok evidence
+      | none =>
+        match siblingDeclarationError? p c ch n with
+        | some message => .error message
+        | none => precedingChoice p c n true lookup
+    else precedingChoice p c n true lookup
+
 /-- Choice evidence for the explicit children of one condition node only. -/
 def childChoiceEvidence (p : Program) (c : Catalog) (ch : Guide.Section) (n : Guide.Node)
     (lookup : Cursor → Array Path) (proved : Proved) :
@@ -108,17 +122,7 @@ private def chapterHistory (p : Program) (c : Catalog) (ch : Guide.Section) (cor
       rows := rows.push (result "choiceRef" n.id (evidence.map (·.steps))
         (if usesSchoolSave c n then "replayed both school choices through the accepted save, load and current test"
          else "replayed the current-run choice and checked the alternate guard outcome"))
-      let skipped : R Evidence := match proved[("includesSkipped",n.id)]? with
-        | some hit => .ok ⟨hit.stop⟩
-        | none =>
-          if siblingDeclared p c ch n && !usesSchoolSave c n then
-            match siblingSkipEvidence? p c ch n lookup with
-            | some evidence => .ok evidence
-            | none =>
-              match siblingDeclarationError? p c ch n with
-              | some message => .error message
-              | none => precedingChoice p c n true lookup
-          else precedingChoice p c n true lookup
+      let skipped := nodeSkipEvidence p c ch lookup proved n
       let skippedSteps := skipped.map (·.steps)
       if let some row := skipFinding p c ch n (evidence.map (·.steps)) skippedSteps then
         rows := rows.push row
@@ -153,6 +157,47 @@ def historyFindings (p : Program) (c : Catalog) (book : Array Guide.Section) (co
   let mut rows := #[]
   for job in jobs do rows := rows ++ (← IO.wait job >>= IO.ofExcept)
   return rows
+
+private def chapterHistoryOpenGaps (p : Program) (c : Catalog) (ch : Guide.Section) (corpus : Corpus)
+    (proved : Proved) (choices : ChoiceResults) : Array (String × String) := Id.run do
+  let lookup := historyLookup corpus
+  let mut gaps := #[]
+  for n in ch.nodes do
+    let declaration := siblingDeclarationError? p c ch n
+    if n.choiceRef.isSome && declaration.isSome then
+      pure ()
+    else if let some evidence := choices[n.id]? then
+      if !evidence.isOk then
+        gaps := gaps.push ("choiceRef", n.id)
+      if n.includesSkipped == some true then
+        let skipped := nodeSkipEvidence p c ch lookup proved n
+        if (skipFinding p c ch n (evidence.map (·.steps)) (skipped.map (·.steps))).any (·.status == "EVIDENCE_GAP") then
+          gaps := gaps.push ("includesSkipped", n.id)
+    if n.conditionBasis.isSome && (n.kind != "condition" || n.conditionRef.isSome) then
+      pure ()
+    else if n.kind == "condition" && n.conditionRef.isNone && n.conditionBasis.isNone then
+      pure ()
+    else if let some ref := n.conditionRef then
+      let children := (ch.edges.filter (·.fromId == n.id)).filterMap fun e => c.nodes[e.to]?
+      let invalid := children.findSome? fun child =>
+        if child.choiceRef.isSome then siblingDeclarationError? p c ch child else none
+      if invalid.isNone then
+        if !(conditionEvidence p c ch n ref choices lookup).isOk then
+          gaps := gaps.push ("conditionRef", n.id)
+  return gaps
+
+/-- Lightweight history gap scan: identical to `historyFindings` for `EVIDENCE_GAP`
+rows, skipping `precedingChoice` skip scans on nodes without `includesSkipped = true`. -/
+def historyOpenGaps (p : Program) (c : Catalog) (book : Array Guide.Section) (corpus : Corpus)
+    (proved : Proved) : IO (Array (String × String)) := do
+  let jobs ← book.mapM fun ch => IO.asTask (IO.lazyPure fun _ => chapterChoices p c ch corpus proved)
+  let mut choices : ChoiceResults := {}
+  for job in jobs do
+    choices := (← IO.wait job >>= IO.ofExcept).fold (fun m k v => m.insert k v) choices
+  let jobs ← book.mapM fun ch => IO.asTask (IO.lazyPure fun _ => chapterHistoryOpenGaps p c ch corpus proved choices)
+  let mut gaps := #[]
+  for job in jobs do gaps := gaps ++ (← IO.wait job >>= IO.ofExcept)
+  return gaps
 
 /-- One bounded witness task per event writer and guard polarity. The positive
 task plans through the write; the negative task only needs the guard. -/

@@ -6,7 +6,8 @@ import Clannad.Unlock
 namespace Clannad.Ending
 open Clannad.Generated
 
-theorem all_presentations (reachable : Reachable program {names} s) (atStart : s.cursor = some ⟨444,0⟩)
+theorem all_presentations {names : NameMode} {s : State} {xs : List Instr}
+    (reachable : Reachable program {names} s) (atStart : s.cursor = some ⟨444,0⟩)
     (played : Presentation program s xs) : xs ∈ templates := by
   obtain ⟨ys,member,matching⟩ := complete_template atStart (GeneratedCertificate.partition names reachable atStart)
   rwa [Presentation.unique played matching]
@@ -23,7 +24,7 @@ private theorem checked_renderings :
     (endings.map (fun seg => render scene444.stream seg.exit.state.regs 0 100) == templates.map some) = true := by
   decide +kernel
 
-theorem every_presentation_reachable (mem : xs ∈ templates) :
+theorem every_presentation_reachable {xs : List Instr} (mem : xs ∈ templates) :
     ∃ s, Reachable program ({} : State) s ∧ s.cursor = some ⟨444,0⟩ ∧ Presentation program s xs := by
   have m := List.mem_map_of_mem (f := some) mem
   rw [← eq_of_beq checked_renderings] at m

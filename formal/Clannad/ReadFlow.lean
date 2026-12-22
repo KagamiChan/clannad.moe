@@ -13,7 +13,7 @@ def specialize (k : Slot) (v : Int) : Expr → Expr
     | .lit a,.lit b => .lit ((Expr.bin op (.lit a) (.lit b)).eval [])
     | a,b => .bin op a b
 
-theorem specialize_eval (h : s.read k = v) (e : Expr) : (specialize k v e).eval s = e.eval s := by
+theorem specialize_eval {s : Store} {k : Slot} {v : Int} (h : s.read k = v) (e : Expr) : (specialize k v e).eval s = e.eval s := by
   induction e with
   | lit => rfl
   | read r =>
@@ -61,7 +61,7 @@ structure Summary where
   deriving BEq, Inhabited
 
 /-- The same effect over cursor targets or over graph vertex IDs. -/
-def effect (tab : τ → Summary) : Flow τ → Summary
+def effect {τ : Type} (tab : τ → Summary) : Flow τ → Summary
   | .stop => {}
   | .hazard => ⟨true,false⟩
   | .ret => ⟨false,true⟩
@@ -75,7 +75,7 @@ def effect (tab : τ → Summary) : Flow τ → Summary
     let sb := tab b
     ⟨sa.hazard || (sa.returns && sb.hazard),sa.returns && sb.returns⟩
 
-def Flow.map (f : α → β) : Flow α → Flow β
+def Flow.map {α β : Type} (f : α → β) : Flow α → Flow β
   | .stop => .stop
   | .hazard => .hazard
   | .ret => .ret
@@ -92,14 +92,14 @@ def safeStack (tab : Cursor → Summary) : List Cursor → Prop
   | c :: stack => (tab c).hazard = false ∧ ((tab c).returns → safeStack tab stack)
 
 inductive Exposed (f : Cursor → Flow Cursor) : List Cursor → Prop where
-  | hazard : f c = .hazard → Exposed f (c::stack)
-  | ret : f c = .ret → Exposed f stack → Exposed f (c::stack)
-  | go : f c = .go a → Exposed f (a::stack) → Exposed f (c::stack)
-  | left : f c = .fork a b → Exposed f (a::stack) → Exposed f (c::stack)
-  | right : f c = .fork a b → Exposed f (b::stack) → Exposed f (c::stack)
-  | call : f c = .call a b → Exposed f (a::b::stack) → Exposed f (c::stack)
+  | hazard {c : Cursor} {stack : List Cursor} : f c = .hazard → Exposed f (c::stack)
+  | ret {c : Cursor} {stack : List Cursor} : f c = .ret → Exposed f stack → Exposed f (c::stack)
+  | go {c a : Cursor} {stack : List Cursor} : f c = .go a → Exposed f (a::stack) → Exposed f (c::stack)
+  | left {c a b : Cursor} {stack : List Cursor} : f c = .fork a b → Exposed f (a::stack) → Exposed f (c::stack)
+  | right {c a b : Cursor} {stack : List Cursor} : f c = .fork a b → Exposed f (b::stack) → Exposed f (c::stack)
+  | call {c a b : Cursor} {stack : List Cursor} : f c = .call a b → Exposed f (a::b::stack) → Exposed f (c::stack)
 
-theorem no_exposure {f tab} (closed : ∀ c, within (effect tab (f c)) (tab c))
+theorem no_exposure {f tab} {stk : List Cursor} (closed : ∀ c, within (effect tab (f c)) (tab c))
     (initial : safeStack tab stk) : ¬ Exposed f stk := by
   have bound {c op} (atPC : f c = op) : within (effect tab op) (tab c) := atPC ▸ closed c
   intro path
@@ -150,7 +150,7 @@ def limit : Code → Nat
   | .narration n .. => n
   | .branch split _ r => split + limit r
 
-theorem below_limit {code : Code} (hit : code.fetch pc = some i) : pc < limit code := by
+theorem below_limit {code : Code} {pc : Nat} {i : Instr} (hit : code.fetch pc = some i) : pc < limit code := by
   induction code generalizing pc with
   | flat xs =>
     exact (Array.getElem?_eq_some_iff.mp hit).1
@@ -224,7 +224,7 @@ theorem allCode_iff {point packed}
 
 def bounded (a b : Summary) := (!a.hazard || b.hazard) && (!a.returns || b.returns)
 
-theorem bounded_sound (h : bounded a b = true) : within a b := by
+theorem bounded_sound {a b : Summary} (h : bounded a b = true) : within a b := by
   simp only [bounded, Bool.and_eq_true, Bool.or_eq_true, Bool.not_eq_true'] at h
   exact ⟨fun ha => h.1.resolve_left (ha ▸ Bool.noConfusion),
          fun hr => h.2.resolve_left (hr ▸ Bool.noConfusion)⟩
@@ -262,15 +262,15 @@ theorem closedCheck_sound {p obs k x y tab} (h : closedCheck p obs k x y tab = t
 /-- Quiet leaves store one summary and certify that no observer is present.
 Detailed positions take their individual candidates from the graph. -/
 inductive CodeSummary (obs : Observers) (scene : Nat) : Nat → Type where
-  | detail : CodeSummary obs scene base
-  | quiet (n : Nat) (row : Summary)
+  | detail {base : Nat} : CodeSummary obs scene base
+  | quiet {base : Nat} (n : Nat) (row : Summary)
       (free : ∀ i < n, obs[Cursor.mk scene (base+i)]? = none) : CodeSummary obs scene base
-  | branch (split : Nat) (left : CodeSummary obs scene base)
+  | branch {base : Nat} (split : Nat) (left : CodeSummary obs scene base)
       (right : CodeSummary obs scene (base+split)) : CodeSummary obs scene base
 
 /-- A candidate applies to the entire requested interval only if one quiet
 leaf contains it. This also handles repeated scene IDs with different trees. -/
-def CodeSummary.cover : CodeSummary obs sc base → Nat → Nat → Option Summary
+def CodeSummary.cover {obs : Observers} {sc base : Nat} : CodeSummary obs sc base → Nat → Nat → Option Summary
   | .detail, _, _ => none
   | .quiet n row _, pc, len => if pc+len ≤ n then some row else none
   | .branch split l r, pc, len =>
@@ -278,7 +278,8 @@ def CodeSummary.cover : CodeSummary obs sc base → Nat → Nat → Option Summa
       if pc+len ≤ split then l.cover pc len else none
     else r.cover (pc-split) len
 
-private theorem CodeSummary.cover_spec {tree : CodeSummary obs sc base}
+private theorem CodeSummary.cover_spec {obs : Observers} {sc base : Nat} {tree : CodeSummary obs sc base}
+    {pc len : Nat} {row : Summary} {j : Nat}
     (h : tree.cover pc len = some row) (hj : j < len) :
     tree.cover (pc+j) 1 = some row ∧ obs[Cursor.mk sc (base+(pc+j))]? = none := by
   induction tree generalizing pc with
@@ -342,7 +343,7 @@ def summaryTable (p : Program) (obs : Observers) (src : Cursor → Summary) : Su
           ⟨Std.HashMap.mem_keys.mpr mem, beq_self_eq_true sc.id⟩, (Nat.zero_add i).symm⟩))
   ⟨src,fun id => (trees.get? id).getD .detail⟩
 
-def tabOf (ctab : SummaryTable obs) (c : Cursor) : Summary :=
+def tabOf {obs : Observers} (ctab : SummaryTable obs) (c : Cursor) : Summary :=
   match (ctab.scene c.scene).cover c.pc 1 with
   | some s => s
   | none => ctab.source c
@@ -350,7 +351,8 @@ def tabOf (ctab : SummaryTable obs) (c : Cursor) : Summary :=
 theorem bounded_refl (s : Summary) : bounded s s = true := by
   simp only [bounded, Bool.not_or_self, Bool.and_self]
 
-private theorem quiet_narration {ctab : SummaryTable obs}
+private theorem quiet_narration {obs : Observers} {ctab : SummaryTable obs}
+    {sc base n : Nat} {row : Summary} {j : Nat} {k : Slot} {x y : Int} {serial : Option Nat}
     (h : (ctab.scene sc).cover base n = some row) (hj : j < n) :
     flow obs k x y ⟨sc,base+j⟩ (.nar serial) = .go ⟨sc,base+j+1⟩ ∧
     tabOf ctab ⟨sc,base+j⟩ = row := by
@@ -363,10 +365,10 @@ private theorem quiet_narration {ctab : SummaryTable obs}
     rfl
   · simp only [tabOf, one]
 
-private def checkAt (ctab : SummaryTable obs) (k : Slot) (x y : Int) (pos : Cursor) (op : Op) :=
+private def checkAt {obs : Observers} (ctab : SummaryTable obs) (k : Slot) (x y : Int) (pos : Cursor) (op : Op) :=
   bounded (effect (tabOf ctab) (flow obs k x y pos op)) (tabOf ctab pos)
 
-private def checkPacked (ctab : SummaryTable obs) (k : Slot) (x y : Int) (sc base : Nat) :
+private def checkPacked {obs : Observers} (ctab : SummaryTable obs) (k : Slot) (x y : Int) (sc base : Nat) :
     Nat → Bool
   | 0 => true
   | len+1 =>
@@ -374,7 +376,7 @@ private def checkPacked (ctab : SummaryTable obs) (k : Slot) (x y : Int) (sc bas
     | some row => bounded (tabOf ctab ⟨sc,base+len+1⟩) row
     | none => (List.range (len+1)).all fun j => checkAt ctab k x y ⟨sc,base+j⟩ (.nar none)
 
-private theorem checkPacked_iff (ctab : SummaryTable obs) (k : Slot) (x y : Int)
+private theorem checkPacked_iff {obs : Observers} (ctab : SummaryTable obs) (k : Slot) (x y : Int)
     (sc base n _lines serials : Nat) :
     checkPacked ctab k x y sc base n = true ↔ ∀ j < n,
       checkAt ctab k x y ⟨sc,base+j⟩ (.nar (some ((serials >>> (32*j)) % 2^32))) = true := by
@@ -435,7 +437,7 @@ def safeB (tab : Cursor → Summary) : List Cursor → Bool
   | [] => true
   | c :: stk => !(tab c).hazard && (!(tab c).returns || safeB tab stk)
 
-theorem safeB_sound (yes : safeB tab stk = true) : safeStack tab stk := by
+theorem safeB_sound {tab : Cursor → Summary} {stk : List Cursor} (yes : safeB tab stk = true) : safeStack tab stk := by
   induction stk with
   | nil => trivial
   | cons c stk ih =>

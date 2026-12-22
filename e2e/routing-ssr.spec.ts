@@ -62,9 +62,10 @@ test('English editorial pages tag embedded CJK phrases with lang attributes', as
 
   await page.goto('/en/timeline')
   const timelineJa = page.locator('article span[lang="ja"]')
-  expect(await timelineJa.count()).toBe(8)
+  expect(await timelineJa.count()).toBe(9)
   await expect(timelineJa.filter({ hasText: '光見守る坂道で' }).first()).toBeVisible()
   await expect(timelineJa.filter({ hasText: '渚と早苗のおまえにレインボー' })).toHaveCount(1)
+  await expect(timelineJa.filter({ hasText: '渚と早苗と秋生のおまえにハイパーレインボー' })).toHaveCount(1)
 })
 
 test('home redirect, timeline filters, locale cookie and canonical links', async ({ page, guide }) => {

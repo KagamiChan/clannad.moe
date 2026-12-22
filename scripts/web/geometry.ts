@@ -27,7 +27,7 @@ type Segment = {
   hi: number
 }
 
-export function segmentsOf(layout: { edges: Edge[] }): Segment[] {
+function segmentsOf(layout: { edges: Edge[] }): Segment[] {
   const out: Segment[] = []
   for (const route of layout.edges) {
     for (let index = 1; index < route.points.length; index += 1) {

@@ -82,7 +82,7 @@ jobs:
           .lake/build/bin/steam-verify "${{ runner.temp }}/steam-paths.json" > "${{ runner.temp }}/steam.jsonl"
           jq -sS . ../data/steam/{Kanon,AIR}/verification.json > "${{ runner.temp }}/expected.json"
           jq -sS . "${{ runner.temp }}/steam.jsonl" | diff -u "${{ runner.temp }}/expected.json" -
-      - run: lake env lean Axioms.lean
+      - run: lake env lean -DautoImplicit=false -DrelaxedAutoImplicit=false -DwarningAsError=true -Dlinter.unusedVariables=true Axioms.lean
       - run: lake exe test-engine
       - id: strict
         run: lake exe clannad-verify --strict-gaps --save-corpus "${{ runner.temp }}/corpus.json" --json verification.json
