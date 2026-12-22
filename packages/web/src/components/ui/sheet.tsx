@@ -47,6 +47,7 @@ export function SideSheetBody({ ref, flush, className, ...props }: SideSheetBody
   return (
     <div
       ref={setBodyRef}
+      data-sheet-body=""
       className={cn(
         'min-h-0 flex-1 overflow-auto overscroll-contain scroll-py-2 px-5 pb-8 guide-mobile:px-3',
         !flush && 'pt-3',
