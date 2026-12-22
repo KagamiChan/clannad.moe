@@ -33,20 +33,25 @@ private def pick (atMenu : Loc) (i : Nat) :=
 #guard !checkEvidence first
 
 -- Use the complete source to distinguish a changed guard from a missing row.
-private def source : Except String (Array Row) := do
+-- Parse the embedded JSON once and verify both the baseline and negative mutations.
+private def checkSourceEvidence : Except String Unit := do
   let json ← Lean.Json.parse (include_str "../Steam/Kanon.json")
-  let rows ← (← json.getObjVal? "program").getArr?
-  rows.mapM decodeRow
+  let rawRows ← (← json.getObjVal? "program").getArr?
+  let rows ← rawRows.mapM decodeRow
+  unless checkEvidence (buildProgram rows) do
+    throw "Kanon baseline evidence check failed"
+  let mutations : List (String × Loc × Op) := [
+    ("seen160+177434 (.branch 6005 .le 15)", ⟨"seen160", 177434⟩, .branch 6005 .le 15 ⟨"seen160", 177466⟩),
+    ("seen166+86952 (.branch 12001 .eq 1)", ⟨"seen166", 86952⟩, .branch 12001 .eq 1 ⟨"seen166", 86984⟩),
+    ("seen180+144314 (.set 44 0)", ⟨"seen180", 144314⟩, .set 44 0),
+    ("seen180+184062 (.transfer \"seen410\")", ⟨"seen180", 184062⟩, .transfer "seen410")
+  ]
+  for (label, pc, op) in mutations do
+    let mutated := rows.map fun row => if row.loc == pc then { row with op } else row
+    if checkEvidence (buildProgram mutated) then
+      throw s!"Kanon negative mutation check unexpectedly accepted: {label}"
 
-private def acceptsMutation (pc : Loc) (op : Op) :=
-  checkEvidence (buildProgram (source.toOption.get!.map fun row =>
-    if row.loc == pc then { row with op } else row))
-
-#guard checkEvidence (buildProgram source.toOption.get!)
-#guard !acceptsMutation ⟨"seen160", 177434⟩ (.branch 6005 .le 15 ⟨"seen160", 177466⟩)
-#guard !acceptsMutation ⟨"seen166", 86952⟩ (.branch 12001 .eq 1 ⟨"seen166", 86984⟩)
-#guard !acceptsMutation ⟨"seen180", 144314⟩ (.set 44 0)
-#guard !acceptsMutation ⟨"seen180", 184062⟩ (.transfer "seen410")
+#eval show IO Unit from IO.ofExcept checkSourceEvidence
 
 -- An incorrect point gain can leave every subsequent menu and exit unchanged.
 private def earned (a b : Int) :=
