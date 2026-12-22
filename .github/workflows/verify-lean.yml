@@ -31,9 +31,9 @@ jobs:
       run:
         working-directory: formal
     steps:
-      - uses: actions/checkout@v7.0.1
-      - uses: pnpm/action-setup@v6.1.1
-      - uses: actions/setup-node@v7.2.0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 24
           cache: pnpm
@@ -42,14 +42,14 @@ jobs:
         run: |
           pnpm install --frozen-lockfile
           node scripts/planner/export-planner-graph.ts formal/planner-graph.json
-      - uses: leanprover/lean-action@v1
+      - uses: leanprover/lean-action@841eaf6e2f0625d0822542fb7d8c2ebde453927c # v1.8.0
         with:
           lake-package-directory: formal
           auto-config: false
           use-github-cache: false
       - name: Restore Lean build
         id: lean-cache
-        uses: actions/cache/restore@v6.1.0
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: formal/.lake/build
           key: lean-build-${{ runner.os }}-${{ hashFiles('formal/lean-toolchain', 'formal/lakefile.toml') }}-${{ hashFiles('formal/**/*.lean') }}
@@ -58,7 +58,7 @@ jobs:
       - run: lake build
       - name: Save Lean build
         if: steps.lean-cache.outputs.cache-hit != 'true'
-        uses: actions/cache/save@v6.1.0
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: formal/.lake/build
           key: ${{ steps.lean-cache.outputs.cache-primary-key }}
@@ -77,7 +77,7 @@ jobs:
       - id: strict
         run: lake exe clannad-verify --strict-gaps --save-corpus "${{ runner.temp }}/corpus.json" --json verification.json
       - run: lake exe clannad-verify --test --corpus "${{ runner.temp }}/corpus.json"
-      - uses: actions/upload-artifact@v7.0.2
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: ${{ !cancelled() && (steps.strict.outcome == 'success' || steps.strict.outcome == 'failure') }}
         with:
           name: lean-guide-verification
