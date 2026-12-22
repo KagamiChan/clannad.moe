@@ -10,6 +10,39 @@ def Store.write (s : Store) (r : Slot) (n : Int) : Store :=
   let rest := s.filter (·.1 != r)
   if n == 0 then rest else (r, n) :: rest
 
+theorem Store.lookupFilter (s : Store) (p : Slot → Bool) (k : Slot) :
+    (s.filter (p ·.1)).lookup k = if p k then s.lookup k else none := by
+  induction s with
+  | nil => simp only [List.filter_nil, List.lookup_nil, ite_self]
+  | cons pair tail ih =>
+    obtain ⟨r,v⟩ := pair
+    by_cases eq : k = r
+    · subst r; cases h : p k <;>
+        simp only [List.filter, h, List.lookup_cons, beq_self_eq_true, ↓reduceIte, Bool.false_eq_true, ih]
+    · cases h : p r <;>
+        simp only [List.filter, h, List.lookup_cons, beq_false_of_ne eq, Bool.false_eq_true, ↓reduceIte, ih]
+
+theorem Store.read_write (s : Store) (r k : Slot) (v : Int) :
+    (s.write r v).read k = if k = r then v else s.read k := by
+  have f := Store.lookupFilter s (· != r) k
+  unfold Store.read Store.write
+  split
+  · rename_i z
+    rw [f]
+    have zv : v = 0 := eq_of_beq z
+    by_cases e : k = r
+    · simp only [e, bne_self_eq_false, Bool.false_eq_true, ↓reduceIte, Option.getD_none, zv]
+    · simp only [e, ↓reduceIte, bne_iff_ne, ne_eq, not_false_eq_true]
+  · simp only [List.lookup_cons, f]
+    by_cases e : k = r
+    · simp only [e, beq_self_eq_true, ↓reduceIte, Option.getD_some]
+    · simp only [e, beq_false_of_ne e, Bool.false_eq_true, ↓reduceIte, bne_iff_ne, ne_eq, not_false_eq_true]
+
+theorem Store.read_persistent (s : Store) (i : Nat) :
+    Store.read (s.filter (·.1.bank == .g)) ⟨.g,i⟩ = s.read ⟨.g,i⟩ := by
+  simpa only [Store.read, beq_self_eq_true, ↓reduceIte] using
+    congrArg (·.getD 0) (Store.lookupFilter s (·.bank == .g) ⟨.g,i⟩)
+
 def truth (p : Bool) : Int := if p then 1 else 0
 
 def Expr.eval (s : Store) : Expr → Int
@@ -70,6 +103,46 @@ private def Program.fetchIndexed (p : Program) (c : Cursor) : Option Instr := do
 @[csimp] theorem Program.fetch_eq_fetchIndexed : Program.fetch = Program.fetchIndexed := by
   funext p c
   simp only [Program.fetch, Program.fetchIndexed, Program.findScene?, SceneTable.lookup_eq_find, Program.sceneList]
+
+/-- All explicit instructions satisfy the predicate. Packed leaves contain only narration. -/
+def Code.checkExplicit (test : Instr → Bool) : Code → Bool
+  | .flat rows => rows.all test
+  | .narration .. => true
+  | .branch _ l r => l.checkExplicit test && r.checkExplicit test
+
+theorem Code.checkExplicit_sound {code : Code} {test : Instr → Bool} {pc : Nat} {ins : Instr}
+    (passed : code.checkExplicit test = true)
+    (nar : ∀ line serial, test ⟨line,.nar (some serial)⟩ = true)
+    (fetched : code.fetch pc = some ins) : test ins = true := by
+  induction code generalizing pc with
+  | flat rows =>
+    exact Array.all_eq_true_iff_forall_mem.mp passed ins (Array.mem_of_getElem? fetched)
+  | narration n lines serials =>
+    simp only [Code.fetch] at fetched
+    split at fetched
+    · cases fetched; apply nar
+    · contradiction
+  | branch k l r il ir =>
+    simp only [Code.checkExplicit, Bool.and_eq_true] at passed
+    obtain ⟨hl,hr⟩ := passed
+    simp only [Code.fetch] at fetched
+    split at fetched
+    · exact il hl fetched
+    · exact ir hr fetched
+
+def Program.checkExplicit (p : Program) (test : Instr → Bool) : Bool :=
+  p.sceneList.all fun sc => sc.stream.checkExplicit test
+
+theorem Program.checkExplicit_sound {p : Program} {test : Instr → Bool} {c : Cursor} {i : Instr}
+    (passed : p.checkExplicit test = true)
+    (nar : ∀ line serial, test ⟨line,.nar (some serial)⟩ = true)
+    (fetched : p.fetch c = some i) : test i = true := by
+  unfold Program.fetch at fetched
+  cases hs : p.sceneList.find? (·.id == c.scene) with
+  | none => simp [hs] at fetched
+  | some sc =>
+    apply Code.checkExplicit_sound (List.all_eq_true.mp passed sc (List.mem_of_find?_eq_some hs)) nar
+    simpa [hs] using fetched
 
 def enterTitle (p : Program) (s : State) (action : Action) : Option State := do
   let .enter i := action | none

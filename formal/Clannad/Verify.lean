@@ -1,11 +1,10 @@
 import Clannad.CardReplay
 import Clannad.ChoiceEffect
 import Clannad.EndingCard
-import Clannad.Generated.Program
 import Clannad.Guide
 
 namespace Clannad.Verify
-open Generated Solver
+open Solver
 abbrev R := Except String
 
 def atLine (p : Program) (scene line : Nat) : R Cursor := do
@@ -197,10 +196,10 @@ def catalog (p : Program) (book : Array Guide.Section) (table : Guide.Menus) : R
       if c.nodes.contains n.id then throw s!"duplicate node {n.id}"
       c := {c with nodes := c.nodes.insert n.id n, sectionsByNode := c.sectionsByNode.insert n.id chapter.sectionId}
       if let some key := n.presentation then
-        let some xs := Ending.templateFor key | throw s!"{n.id}: unknown ending presentation {key}"
+        let some xs := Ending.templateFor p key | throw s!"{n.id}: unknown ending presentation {key}"
         let terminal ← atLine p 444 164
         unless (p.fetch terminal).map Instr.op == some .returnmenu do throw "expected common ending return"
-        c := c.add n.id ⟨terminal,some .advance,none,some (Ending.entryGuard xs,true),0⟩
+        c := c.add n.id ⟨terminal,some .advance,none,some (Ending.entryGuard p xs,true),0⟩
       for point in n.scriptPoints.getD #[] do
         let cursor ← atLine p (← sceneId point.scene) point.line
         let expr ← match point.predicate with
@@ -325,14 +324,14 @@ def objectives (c : Catalog) (ids : List String) : R (List (List Observation)) :
       return [combined :: rest,separate]
   return paths.map List.reverse
 
-private def baseGraph := buildGraph program #[]
-
-/-- Checked search reuses the plain-program graph when it contains every goal. -/
-def search (p : Program) (goals : List Observation) (start : Path := {}) (budget := 500000) :
-    R (Certificate × Path) := do
-  let shared := sameView id p.sceneList program.sceneList && goals.all fun o =>
-    (baseGraph.nodes[baseGraph.vertex o.cursor]?).any (·.pos == o.cursor)
-  let graph := if shared then baseGraph else buildGraph p goals.toArray
+/-- Checked search reuses a supplied base graph when it contains every goal. -/
+def search (p : Program) (goals : List Observation) (start : Path := {}) (budget := 500000)
+    (base : Option Solver.Graph := none) : R (Certificate × Path) := do
+  let graph := match base with
+    | some g =>
+      if goals.all fun o => (g.nodes[g.vertex o.cursor]?).any (·.pos == o.cursor) then g
+      else buildGraph p goals.toArray
+    | none => buildGraph p goals.toArray
   match findPath p graph start goals.toArray budget with
   | .found path cut =>
     let actions := expand path.moves
@@ -439,12 +438,12 @@ def checkLightArm (shared joined : Path) (index : Nat) : R Unit := do
       endRegs.read ⟨.g,32⟩ == debit && endRegs.read ⟨.g,0⟩ == orbs - debit do
     throw s!"6428:4542 option {index} lost its event or light outcome at the next-day join"
 
-def lightArmsAt (p : Program) (shared : Path) : R (Array Path) := do
+def lightArmsAt (p : Program) (shared : Path) (base : Option Solver.Graph := none) : R (Array Path) := do
   let joinPoint ← atLine p 6429 569
   let mut results := #[]
   for index in [0,1] do
     let some chosen := shared.step p (.choose index) | throw "illegal hidden choice"
-    let (_,joined) ← search p [⟨joinPoint,none,none,none,0⟩] chosen
+    let (_,joined) ← search p [⟨joinPoint,none,none,none,0⟩] chosen (base := base)
     checkLightArm shared joined index
     results := results.push joined
   return results

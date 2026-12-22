@@ -1,4 +1,4 @@
-import Clannad.AfterStory
+import Clannad.Semantics
 
 namespace Clannad.Ending
 

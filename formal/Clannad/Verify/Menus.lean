@@ -4,7 +4,7 @@ import Clannad.Verify.Persistent
 import Clannad.Verify.Task
 
 namespace Clannad.Verify
-open Generated Solver Lean
+open Solver Lean
 
 private structure BranchVisit where
   prefixMoves : List Action
@@ -313,7 +313,7 @@ def downstream (p : Program) (graph : Graph) (c : Catalog) (book : Array Guide.S
       unless regs.read ⟨.g,2⟩ == 1 && regs.read ⟨.g,32⟩ == 0 &&
           (regs.read ⟨.g,0⟩ == 0) == empty do continue
       candidates := candidates + 1
-      match (if discoverArms then lightArmsAt p path
+      match (if discoverArms then lightArmsAt p path (base := some graph)
         else savedLightArms p initial path) with
       | .error err => strategyError := some err
       | .ok arms =>
