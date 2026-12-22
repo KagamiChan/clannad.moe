@@ -53,7 +53,7 @@ private inductive TestSuite where
   | hidden
   | savedSchool
   | successor
-  deriving BEq, Repr
+  deriving BEq, Repr, Inhabited
 
 private def TestSuite.needsCorpus : TestSuite → Bool
   | .criteria | .conditionRetirement | .diagnostics | .tomoyoCat => false
@@ -141,11 +141,32 @@ private def requireLoaded {α : Type} (name : String) : Option α → IO α
   | some value => pure value
   | none => throw (IO.userError s!"internal error: {name} was not loaded")
 
+private def runSuiteIsolated (action : IO Unit) : IO (String × Except IO.Error Unit) := do
+  IO.FS.withIsolatedStreams (isolateStderr := false) do
+    try
+      action
+      return .ok ()
+    catch e =>
+      return .error e
+
+private def runSuitesParallel (suites : Array (IO Unit)) (schedule : Array Nat)
+    (maxConcurrency : Nat := 4) : IO Unit := do
+  let entries ← runIndexed suites.size schedule maxConcurrency fun i =>
+    runSuiteIsolated suites[i]!
+  let mut firstError : Option IO.Error := none
+  for (out, res) in entries do
+    unless out.isEmpty do IO.print out
+    if firstError.isNone then
+      if let .error e := res then firstError := some e
+  (← IO.getStdout).flush
+  if let some e := firstError then throw e
+
 private def runTests (opts : TestOptions) : IO Unit :=
   withGuide fun sections table => do
     let suites := selectTestSuites opts
+    let shareRuns := suites.contains .worklistHistory && suites.contains .basketball
     let c ←
-      if suites.any (·.needsCatalog) then
+      if shareRuns || suites.any (·.needsCatalog) then
         some <$> IO.ofExcept (catalog Generated.program sections table)
       else
         pure none
@@ -159,9 +180,22 @@ private def runTests (opts : TestOptions) : IO Unit :=
         some <$> guideRegressionCorpus sections table opts.corpus
       else
         pure none
-    for suite in suites do
+    let sharedRuns ←
+      if shareRuns then do
+        let cat ← requireLoaded "catalog" c
+        let corpus ← requireLoaded "corpus" db
+        some <$> IO.asTask (IO.lazyPure fun _ =>
+          (inputRuns Generated.program (tags Generated.program #[] cat) corpus.traces).runs)
+      else
+        pure none
+    let runs : IO (Option (Array InputRun)) := do
+      let some task := sharedRuns | return none
+      return some (← IO.wait task >>= IO.ofExcept)
+    let actions : Array (IO Unit) := suites.map fun suite => do
       match suite with
-      | .criteria => criteriaTests sections table
+      | .criteria =>
+        indexedWorkerTests
+        criteriaTests sections table
       | .conditionRetirement => conditionRetirementTest
       | .diagnostics => diagnosticsTest
       | .tomoyoCat => tomoyoCatTest Generated.program (← requireLoaded "catalog" c)
@@ -173,14 +207,21 @@ private def runTests (opts : TestOptions) : IO Unit :=
           (← requireLoaded "corpus" db) (← requireLoaded "planner graph" graph)
       | .formula => formulaTests sections table (← requireLoaded "corpus" db)
       | .badges => badgeTests sections table (← requireLoaded "corpus" db)
-      | .worklistHistory => worklistHistoryTest sections table (← requireLoaded "corpus" db)
-      | .basketball => basketballTest sections table (← requireLoaded "corpus" db)
+      | .worklistHistory => worklistHistoryTest sections table (← requireLoaded "corpus" db) (← runs)
+      | .basketball => basketballTest sections table (← requireLoaded "corpus" db) (← runs)
       | .reference => referenceTests sections table (← requireLoaded "corpus" db)
       | .endingCard => endingCardTests sections table (← requireLoaded "corpus" db)
       | .kappeiSkipped => kappeiSkippedTest sections table (← requireLoaded "corpus" db)
       | .hidden => testHidden sections table (← requireLoaded "corpus" db)
       | .savedSchool => savedSchoolTest sections table (← requireLoaded "corpus" db)
       | .successor => successorTest sections table (← requireLoaded "corpus" db)
+
+    -- Prioritize heavy suites only after sharding. Logs retain the selected suite order.
+    let (heavy, rest) := (Array.range suites.size).partition fun i =>
+      match suites[i]! with
+      | .planner | .audit | .worklistHistory | .basketball => true
+      | _ => false
+    runSuitesParallel actions (heavy ++ rest)
 
 set_option compiler.extract_closed false in
 def main (args : List String) : IO Unit :=
@@ -189,11 +230,11 @@ def main (args : List String) : IO Unit :=
     let opts ← IO.ofExcept (parseTestOptions rest)
     runTests opts
   | ["diff",left,right] => diffReports left right
-  | ["diagnose",kind,id] => withGuide fun sections table => diagnose kind id {} sections table
+  | ["diagnose",kind,id] => withGuide fun sections table => diagnose Generated.program kind id {} sections table
   | ["diagnose",kind,id,"--corpus",file] => withGuide fun sections table =>
-    diagnose kind id {corpus := some file} sections table
-  | ["query","--from",n] => withGuide (query [n])
-  | ["query","--from",n,"--to",m] => withGuide (query [n,m])
+    diagnose Generated.program kind id {corpus := some file} sections table
+  | ["query","--from",n] => withGuide (query Generated.program [n])
+  | ["query","--from",n,"--to",m] => withGuide (query Generated.program [n,m])
   | _ => do
     let opts ← IO.ofExcept (parseOptions args)
-    withGuide (verifyAll opts)
+    withGuide (verifyAll Generated.program opts)
