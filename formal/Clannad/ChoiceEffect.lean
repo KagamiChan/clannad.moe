@@ -49,7 +49,7 @@ private theorem runInputs_span (cur : s.cursor = some pos) (enough : steps ≤ f
       runInputs p tape site (fuel-i) counts (s.afterNarrations pos i) from chain _ (Nat.le_refl _)
   intro i hi
   induction i with
-  | zero => cases s; simp_all [State.afterNarrations]
+  | zero => simp only [Nat.sub_zero, State.afterNarrations_zero cur]
   | succ i ih =>
     apply (ih (by omega)).trans
     have inside : i < PackedReplay.before pos site (p.narrationRoom pos) := by omega

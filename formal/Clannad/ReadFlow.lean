@@ -16,10 +16,13 @@ def specialize (k : Slot) (v : Int) : Expr → Expr
 theorem specialize_eval (h : s.read k = v) (e : Expr) : (specialize k v e).eval s = e.eval s := by
   induction e with
   | lit => rfl
-  | read r => by_cases same : r = k <;> simp [specialize,Expr.eval,same,h]
+  | read r =>
+    by_cases same : r = k
+    · simp only [specialize, same, beq_self_eq_true, ↓reduceIte, Expr.eval, h]
+    · simp only [specialize, beq_eq_false_iff_ne.mpr same, Bool.false_eq_true, ↓reduceIte, Expr.eval]
   | bin op a b ha hb =>
     cases x : specialize k v a <;> cases y : specialize k v b <;>
-      simp [specialize,x,y,Expr.eval] at ha hb ⊢ <;> rw [← ha,← hb]
+      simp only [specialize, x, y, Expr.eval] at ha hb ⊢ <;> rw [← ha, ← hb]
 
 inductive Flow (τ : Type) where
   | stop | hazard | ret
@@ -117,17 +120,17 @@ theorem no_exposure {f tab} (closed : ∀ c, within (effect tab (f c)) (tab c))
   | @left c a b stk src _ ih =>
     have h := bound src
     simp only [effect] at h
-    apply ih ⟨?_,fun r => initial.2 (h.2 (by simp [r]))⟩
+    apply ih ⟨?_,fun r => initial.2 (h.2 (by simp only [r, Bool.true_or]))⟩
     cases bad : (tab a).hazard
     · rfl
-    · exact Bool.noConfusion ((h.1 (by simp [bad])).symm.trans initial.1)
+    · exact Bool.noConfusion ((h.1 (by simp only [bad, Bool.true_or])).symm.trans initial.1)
   | @right c a b stk src _ ih =>
     have h := bound src
     simp only [effect] at h
-    apply ih ⟨?_,fun r => initial.2 (h.2 (by simp [r]))⟩
+    apply ih ⟨?_,fun r => initial.2 (h.2 (by simp only [r, Bool.or_true]))⟩
     cases bad : (tab b).hazard
     · rfl
-    · exact Bool.noConfusion ((h.1 (by simp [bad])).symm.trans initial.1)
+    · exact Bool.noConfusion ((h.1 (by simp only [bad, Bool.or_true])).symm.trans initial.1)
   | @call c a b stk src _ ih =>
     have h := bound src
     simp only [effect] at h
@@ -135,12 +138,12 @@ theorem no_exposure {f tab} (closed : ∀ c, within (effect tab (f c)) (tab c))
     constructor
     · cases bad : (tab a).hazard
       · rfl
-      · exact Bool.noConfusion ((h.1 (by simp [bad])).symm.trans initial.1)
+      · exact Bool.noConfusion ((h.1 (by simp only [bad, Bool.true_or])).symm.trans initial.1)
     · intro r
-      refine ⟨?_, fun t => initial.2 (h.2 (by simp [r,t]))⟩
+      refine ⟨?_, fun t => initial.2 (h.2 (by simp only [r, t, Bool.and_self]))⟩
       cases bad : (tab b).hazard
       · rfl
-      · exact Bool.noConfusion ((h.1 (by simp [r,bad])).symm.trans initial.1)
+      · exact Bool.noConfusion ((h.1 (by simp only [r, bad, Bool.and_self, Bool.or_true])).symm.trans initial.1)
 
 def limit : Code → Nat
   | .flat xs => xs.size
@@ -187,7 +190,7 @@ theorem allCode_iff {point packed}
     constructor
     · intro h j hj i hit
       have hr := (Array.getElem?_eq_some_iff.mp hit).1
-      simpa [hit] using h j (Nat.lt_min.mpr ⟨hr,hj⟩)
+      simpa only [hit, Option.all_some] using h j (Nat.lt_min.mpr ⟨hr,hj⟩)
     · intro h j hj
       cases hit : rows[j]? with
       | none => rfl
@@ -213,18 +216,18 @@ theorem allCode_iff {point packed}
     · intro h
       constructor
       · intro j hj i hit
-        exact h j (by omega) i (by simpa [show j < split by omega] using hit)
+        exact h j (by omega) i (by simpa only [show j < split by omega, ↓reduceIte] using hit)
       · intro j hj i hit
         have eqn := h (split+j) (by omega) i (by
-          simpa [show ¬ split+j < split by omega, show split+j-split = j by omega] using hit)
+          simpa only [show ¬ split+j < split by omega, ↓reduceIte, show split+j-split = j by omega] using hit)
         simpa only [Nat.add_assoc] using eqn
 
 def bounded (a b : Summary) := (!a.hazard || b.hazard) && (!a.returns || b.returns)
 
 theorem bounded_sound (h : bounded a b = true) : within a b := by
-  cases a with | mk ah ar =>
-    cases b with | mk bh br =>
-      cases ah <;> cases ar <;> cases bh <;> cases br <;> simp_all [bounded,within]
+  simp only [bounded, Bool.and_eq_true, Bool.or_eq_true, Bool.not_eq_true'] at h
+  exact ⟨fun ha => h.1.resolve_left (ha ▸ Bool.noConfusion),
+         fun hr => h.2.resolve_left (hr ▸ Bool.noConfusion)⟩
 
 def programFlow (p : Program) (obs : Observers) (k : Slot) (x y : Int) (c : Cursor) : Flow Cursor :=
   ((p.fetch c).map (fun i => flow obs k x y c i.op)).getD .stop
@@ -240,16 +243,21 @@ theorem closedCheck_sound {p obs k x y tab} (h : closedCheck p obs k x y tab = t
   obtain ⟨id,pc⟩ := c
   unfold programFlow Program.fetch
   cases found : p.sceneList.find? (·.id == id) with
-  | none => simp [effect,within]
+  | none =>
+    simp only [Option.bind_eq_bind, Option.none_bind, Option.map_none', Option.getD_none, effect, within]
+    exact ⟨Bool.noConfusion, Bool.noConfusion⟩
   | some sc =>
     have sid : sc.id = id := eq_of_beq (List.find?_some (p := fun x : Scene => x.id == id) found)
     cases ins : sc.stream.fetch pc with
-    | none => simp [ins,effect,within]
+    | none =>
+      simp only [Option.bind_eq_bind, Option.some_bind, ins, Option.map_none', Option.getD_none, effect, within]
+      exact ⟨Bool.noConfusion, Bool.noConfusion⟩
     | some i =>
       have hs := List.all_eq_true.mp h sc (List.mem_of_find?_eq_some found)
       have hc := List.all_eq_true.mp hs pc (List.mem_range.mpr (below_limit ins))
-      simpa [ins,sid] using bounded_sound (by simpa [ins,sid] using hc :
-        bounded (effect tab (flow obs k x y ⟨id,pc⟩ i.op)) (tab ⟨id,pc⟩) = true)
+      simpa only [Option.bind_eq_bind, Option.some_bind, ins, Option.map_some', Option.getD_some] using
+        bounded_sound (by simpa only [ins, Option.all_some, sid] using hc :
+          bounded (effect tab (flow obs k x y ⟨id,pc⟩ i.op)) (tab ⟨id,pc⟩) = true)
 
 /-- Quiet leaves store one summary and certify that no observer is present.
 Detailed positions take their individual candidates from the graph. -/
@@ -283,9 +291,9 @@ private theorem CodeSummary.cover_spec {tree : CodeSummary obs sc base}
     simp only [cover] at h ⊢
     split at h
     · split at h <;> try contradiction
-      simpa [show pc+j < split by omega, show pc+j+1 ≤ split by omega] using hl h
+      simpa only [show pc+j < split by omega, show pc+j+1 ≤ split by omega, ↓reduceIte] using hl h
     · have ih := hr h
-      simpa [show ¬pc+j < split by omega, show pc+j-split = pc-split+j by omega,
+      simpa only [show ¬pc+j < split by omega, ↓reduceIte, show pc+j-split = pc-split+j by omega,
         Nat.add_assoc, show split+(pc-split+j) = pc+j by omega] using ih
 
 /-- The sparse observer positions travel down only the appropriate branches.
@@ -303,16 +311,17 @@ private def codeSummaries (obs : Observers) (sc : Nat) (src : Cursor → Summary
       intro hit
       apply h
       apply List.any_eq_true.mpr
-      exact ⟨base+j,covers j (by omega) hit,by simp [show j < len from hj]⟩)
+      exact ⟨base+j, covers j (by omega) hit,
+        by simp only [Bool.and_eq_true, decide_eq_true_eq]; omega⟩)
   | .branch split l r, base, cap, sites, covers =>
     .branch split
       (codeSummaries obs sc src l base (min split cap) (sites.filter (· < base+split)) (by
         intro i hi hit
-        exact List.mem_filter.mpr ⟨covers i (by omega) hit,by simp; omega⟩))
+        exact List.mem_filter.mpr ⟨covers i (by omega) hit, by simp only [decide_eq_true_eq]; omega⟩))
       (codeSummaries obs sc src r (base+split) (cap-split) (sites.filter (base+split ≤ ·)) (by
         intro i hi hit
         have mem := covers (split+i) (by omega) (by simpa only [Nat.add_assoc] using hit)
-        exact List.mem_filter.mpr ⟨by simpa only [Nat.add_assoc] using mem,by simp⟩))
+        exact List.mem_filter.mpr ⟨by simpa only [Nat.add_assoc] using mem, by simp only [decide_eq_true_eq]; omega⟩))
 
 structure SummaryTable (obs : Observers) where
   source : Cursor → Summary
@@ -328,9 +337,9 @@ def summaryTable (p : Program) (obs : Observers) (src : Cursor → Summary) : Su
         have mem : Cursor.mk sc.id i ∈ obs := by
           apply Classical.byContradiction
           intro absent
-          exact hit (by simpa using Std.HashMap.getElem?_eq_none absent)
-        exact List.mem_map.mpr ⟨⟨sc.id,i⟩,List.mem_filter.mpr
-          ⟨Std.HashMap.mem_keys.mpr mem,by simp⟩,by simp⟩))
+          exact hit (by simpa only [Nat.zero_add] using Std.HashMap.getElem?_eq_none absent)
+        exact List.mem_map.mpr ⟨⟨sc.id,i⟩, List.mem_filter.mpr
+          ⟨Std.HashMap.mem_keys.mpr mem, beq_self_eq_true sc.id⟩, (Nat.zero_add i).symm⟩))
   ⟨src,fun id => (trees.get? id).getD .detail⟩
 
 def tabOf (ctab : SummaryTable obs) (c : Cursor) : Summary :=
@@ -339,7 +348,7 @@ def tabOf (ctab : SummaryTable obs) (c : Cursor) : Summary :=
   | none => ctab.source c
 
 theorem bounded_refl (s : Summary) : bounded s s = true := by
-  simp [bounded]
+  simp only [bounded, Bool.not_or_self, Bool.and_self]
 
 private theorem quiet_narration {ctab : SummaryTable obs}
     (h : (ctab.scene sc).cover base n = some row) (hj : j < n) :
@@ -352,7 +361,7 @@ private theorem quiet_narration {ctab : SummaryTable obs}
     dsimp only
     rw [free]
     rfl
-  · simp [tabOf,one]
+  · simp only [tabOf, one]
 
 private def checkAt (ctab : SummaryTable obs) (k : Slot) (x y : Int) (pos : Cursor) (op : Op) :=
   bounded (effect (tabOf ctab) (flow obs k x y pos op)) (tabOf ctab pos)
@@ -370,7 +379,8 @@ private theorem checkPacked_iff (ctab : SummaryTable obs) (k : Slot) (x y : Int)
     checkPacked ctab k x y sc base n = true ↔ ∀ j < n,
       checkAt ctab k x y ⟨sc,base+j⟩ (.nar (some ((serials >>> (32*j)) % 2^32))) = true := by
   cases n with
-  | zero => simp [checkPacked]
+  | zero =>
+    simp only [checkPacked, Nat.not_lt_zero, false_implies, implies_true]
   | succ len =>
     cases h : (ctab.scene sc).cover base (len+1) with
     | none =>
@@ -413,7 +423,9 @@ theorem closedCheckCode_eq (p : Program) (obs : Observers) (k : Slot) (x y : Int
   simp only [Nat.zero_add]
   apply forall_congr'
   intro pc
-  cases h : sc.stream.fetch pc <;> simp [checkAt]
+  cases h : sc.stream.fetch pc
+  · simp only [Option.all_none, forall_const, reduceCtorEq, false_implies]
+  · simp only [Option.all_some, Option.some.injEq, forall_eq', checkAt]
 
 theorem closedCheckCode_sound {p obs k x y ctab} (h : closedCheckCode p obs k x y ctab = true) :
     ∀ c, within (effect (tabOf ctab) (programFlow p obs k x y c)) (tabOf ctab c) :=
@@ -428,7 +440,7 @@ theorem safeB_sound (yes : safeB tab stk = true) : safeStack tab stk := by
   | nil => trivial
   | cons c stk ih =>
     simp only [safeB,Bool.and_eq_true,Bool.not_eq_true'] at yes
-    exact ⟨yes.1,fun r => ih (by simpa [r] using yes.2)⟩
+    exact ⟨yes.1, fun r => ih (by simpa only [r, Bool.not_true, Bool.false_or] using yes.2)⟩
 
 /-- Produce summaries on the compressed graph. Check closure again at the
 original instruction positions, including the cues compressed out of the graph. -/
