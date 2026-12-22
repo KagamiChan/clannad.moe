@@ -8,14 +8,9 @@ import {
   orbKeys,
   type SteamAchievement,
 } from './steam-achievements'
-export {
-  isAchievementUnlocked,
-  unlockedAchievementCount,
-  otherAchievementsProgress,
-  orbKeys,
-} from './steam-achievements'
+export { orbKeys } from './steam-achievements'
 import { activeSavePoints } from './save-points'
-import { m, routeLabel, type Lang } from './i18n'
+import { coreValue, m, routeLabel, type Lang } from './i18n'
 import { createPathPlanner, type Plan, type RunHistory } from '@clannad/core/path-planner'
 import type { Gate, PersistentGate, PlannerData, PlannerTarget } from '@clannad/core/planner-types'
 import {
@@ -217,7 +212,9 @@ export function savePointsForGuide(
       return gate.matches ? target : m.ui_plan_clear_absent({ target }, locale)
     }
     const req = gate.requirement
-    if (req.kind === 'event') return m.ui_plan_event_need({ event: req.key }, locale)
+    if (req.kind === 'event') {
+      return m.ui_plan_event_need({ event: coreValue(lang, 'event.' + req.key + '.label', req.key) }, locale)
+    }
     const comparison =
       'minimum' in req
         ? (req.minimum === MAX_ORBS ? '= ' : '≥ ') + req.minimum

@@ -2,7 +2,7 @@ import type { NoteFact } from './presentation'
 import type { CommentRule } from '@clannad/core/types'
 import type { Lang } from '@clannad/core/language'
 
-export type ChapterTarget = { sectionId: string; nodeId?: string }
+type ChapterTarget = { sectionId: string; nodeId?: string }
 export type ChapterPart = { text: string; target?: ChapterTarget }
 export type ChapterItem = { id?: string; parts: ChapterPart[]; groups?: ChapterGroup[] }
 export type ChapterGroup = {

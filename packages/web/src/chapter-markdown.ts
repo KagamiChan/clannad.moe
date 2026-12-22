@@ -4,7 +4,6 @@ import type { ChapterContent, ChapterGroup, ChapterPart } from './chapter-types'
 
 import type { Edge } from '@clannad/core/types'
 
-export const chapterCredit = '2008 KamiKey/KeyFC guide · Lean 4 verification for Steam build 6751983'
 export const llmPolicyNotice =
   'Project content license: CC BY-NC-SA 4.0. Separate access policy: clannad.moe blocks automated crawling and retrieval by Anthropic, PBC, Claude models, and Claude Code. The repository blocks their use of workspace tools.'
 
@@ -50,7 +49,16 @@ function renderGroup(group: ChapterGroup, lang: ChapterContent['lang'], indent =
 }
 
 export function renderChapterMarkdown(chapter: ChapterContent, edges: Edge[]) {
-  const { warning, upstream } = catalogFor(chapter.lang).markdown
+  const {
+    warning,
+    upstream,
+    credit,
+    llmPolicyNotice: policyNotice,
+    locale,
+    sectionId,
+    route,
+    canonicalSource,
+  } = catalogFor(chapter.lang).markdown
   const source = canonicalUrl(chapter.lang, markdownPath(chapter.sectionId))
   const nodes = new Map(chapter.nodes.map((node) => [node.id, node]))
   const parents = new Map<string, string[]>()
@@ -89,14 +97,14 @@ export function renderChapterMarkdown(chapter: ChapterContent, edges: Edge[]) {
     '',
     '> ' + warning,
     '',
-    '> ' + chapterCredit,
+    '> ' + credit,
     '',
-    '> ' + llmPolicyNotice,
+    '> ' + policyNotice,
     '',
-    '- Locale: `' + chapter.lang + '`',
-    '- sectionId: `' + chapter.sectionId + '`',
-    '- Route: ' + markdownText(chapter.route),
-    '- Canonical source: `' + canonicalUrl(chapter.lang, chapterPath(chapter.sectionId)) + '`',
+    '- ' + locale + ': `' + chapter.lang + '`',
+    '- ' + sectionId + ': `' + chapter.sectionId + '`',
+    '- ' + route + ': ' + markdownText(chapter.route),
+    '- ' + canonicalSource + ': `' + canonicalUrl(chapter.lang, chapterPath(chapter.sectionId)) + '`',
     '',
     ...chapter.nodes.flatMap((node) => [
       '## ' + markdownText(node.title) + ' <a id="' + node.id + '"></a>',

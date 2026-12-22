@@ -4,9 +4,7 @@ import catalog from '../../../data/steam-achievements.json' with { type: 'json' 
 import type { Lang } from '@clannad/core/language'
 import { countOrbs, endingFlags, eventKeys, FUKO_ENDINGS, orbKeys, plannerClearKey } from '@clannad/core/save'
 
-export { SIGLUS_ACHIEVEMENT_FLAG_KEYS } from '@clannad/core/save'
-
-export type SteamAchievementId = `ACH_${string}`
+type SteamAchievementId = `ACH_${string}`
 export type SteamAchievement = {
   id: SteamAchievementId
   flag: number
@@ -25,8 +23,7 @@ export const isSteamAchievementId = (v: unknown): v is SteamAchievementId =>
   typeof v === 'string' && Boolean(getSteamAchievement(v))
 export { achievementKey }
 export const steamAchievementTitle = (a: SteamAchievement, lang: Lang) => catalogFor(lang).achievements[a.id].title
-export const steamAchievementDescription = (a: SteamAchievement, lang: Lang) =>
-  catalogFor(lang).achievements[a.id].description
+const steamAchievementDescription = (a: SteamAchievement, lang: Lang) => catalogFor(lang).achievements[a.id].description
 
 export { orbKeys }
 

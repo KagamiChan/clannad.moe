@@ -4,7 +4,7 @@ import { ChevronLeft, ChevronRight, LocateFixed, X } from 'lucide-react'
 import { cn, isImeKey } from '@/lib/utils'
 import { Button } from './button'
 
-export interface SideSheetProps extends React.HTMLAttributes<HTMLDivElement> {
+interface SideSheetProps extends React.HTMLAttributes<HTMLDivElement> {
   ref?: React.Ref<HTMLDivElement>
   bodyRef?: React.Ref<HTMLDivElement>
   historyNav?: {
@@ -23,7 +23,7 @@ export interface SideSheetProps extends React.HTMLAttributes<HTMLDivElement> {
   onClose: () => void
 }
 
-export interface SideSheetBodyProps extends React.HTMLAttributes<HTMLDivElement> {
+interface SideSheetBodyProps extends React.HTMLAttributes<HTMLDivElement> {
   ref?: React.Ref<HTMLDivElement>
   flush?: boolean
 }
