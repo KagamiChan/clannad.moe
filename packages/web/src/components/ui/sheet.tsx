@@ -16,9 +16,46 @@ export interface SideSheetProps extends React.HTMLAttributes<HTMLDivElement> {
   locateAction?: { label: string; onLocate: () => void }
   fallbackFocus?: string
   flush?: boolean
+  /** When false, children manage their own flex layout and scroll region (e.g. via SideSheetBody). */
+  scrollable?: boolean
   label: string
   closeLabel: string
   onClose: () => void
+}
+
+export interface SideSheetBodyProps extends React.HTMLAttributes<HTMLDivElement> {
+  ref?: React.Ref<HTMLDivElement>
+  flush?: boolean
+}
+
+const SideSheetBodyRefContext = React.createContext<React.Ref<HTMLDivElement> | undefined>(undefined)
+
+function assignRef<T>(ref: React.Ref<T> | undefined, value: T | null) {
+  if (typeof ref === 'function') ref(value)
+  else if (ref) ref.current = value
+}
+
+export function SideSheetBody({ ref, flush, className, ...props }: SideSheetBodyProps) {
+  const sheetBodyRef = React.useContext(SideSheetBodyRefContext)
+  const setBodyRef = React.useCallback(
+    (node: HTMLDivElement | null) => {
+      assignRef(ref, node)
+      if (sheetBodyRef && sheetBodyRef !== ref) assignRef(sheetBodyRef, node)
+    },
+    [ref, sheetBodyRef],
+  )
+  return (
+    <div
+      ref={setBodyRef}
+      data-sheet-body=""
+      className={cn(
+        'min-h-0 flex-1 overflow-auto overscroll-contain scroll-py-2 px-5 pb-8 guide-mobile:px-3',
+        !flush && 'pt-3',
+        className,
+      )}
+      {...props}
+    />
+  )
 }
 
 /**
@@ -32,6 +69,7 @@ export function SideSheet({
   locateAction,
   fallbackFocus,
   flush,
+  scrollable = true,
   label,
   closeLabel,
   onClose,
@@ -107,15 +145,15 @@ export function SideSheet({
           closeLabel={closeLabel}
           onClose={onClose}
         />
-        <div
-          ref={bodyRef}
-          className={cn(
-            'min-h-0 flex-1 overflow-auto overscroll-contain px-5 pb-8 guide-mobile:px-3',
-            !flush && 'pt-3',
-          )}
-        >
-          {children}
-        </div>
+        {scrollable ? (
+          <SideSheetBody ref={bodyRef} flush={flush}>
+            {children}
+          </SideSheetBody>
+        ) : (
+          <SideSheetBodyRefContext value={bodyRef}>
+            <div className="flex min-h-0 flex-1 flex-col overflow-hidden">{children}</div>
+          </SideSheetBodyRefContext>
+        )}
       </Dialog.Content>
     </Dialog.Root>
   )

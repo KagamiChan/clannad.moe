@@ -1,6 +1,6 @@
 import type { MDXComponents, MDXContent } from 'mdx/types'
-import type { ComponentProps } from 'react'
-import type { Lang } from '../i18n'
+import type { ComponentProps, ReactNode } from 'react'
+import type { Lang as Locale } from '../i18n'
 import { Alert } from '../components/ui/alert'
 import { EditorialHeader } from './editorial-header'
 import { EditionCard, RelatedReleases } from './edition-card'
@@ -12,6 +12,10 @@ const logos = import.meta.glob<string>('../assets/guidebook/Ori/Misc/Misc_Logo_*
   import: 'default',
   eager: true,
 })
+
+export function Lang({ code, children }: { code: 'ja' | 'zh-CN'; children: ReactNode }) {
+  return <span lang={code}>{children}</span>
+}
 
 function ScrollableTable(props: ComponentProps<'table'>) {
   return (
@@ -39,6 +43,7 @@ export const mdxComponents = {
   Alert,
   EditorialHeader,
   EditionCard,
+  Lang,
   RelatedReleases,
   TimelineList,
 } satisfies MDXComponents
@@ -49,7 +54,7 @@ export function ContentProse({
   variant = 'folio',
 }: {
   Content: MDXContent
-  lang: Lang
+  lang: Locale
   variant?: 'home' | 'folio'
 }) {
   const content = <Content lang={lang} components={mdxComponents} />

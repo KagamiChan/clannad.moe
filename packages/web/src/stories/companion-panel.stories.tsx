@@ -124,7 +124,7 @@ function CompanionSheetDemo({
   return (
     <div style={{ position: 'relative', minHeight, background: 'var(--bg-page)' }}>
       <SideSheet
-        flush
+        scrollable={false}
         label={m.ui_companion_title({}, { locale: lang })}
         closeLabel={m.ui_close({}, { locale: lang })}
         onClose={() => {}}
@@ -143,7 +143,7 @@ function CompanionSheetDemo({
                     new Set(progress),
                     nodeIndex,
                     lang,
-                    target ? { plan, full: !history.start } : { school: history.school },
+                    target ? { plan, full: !history.start, replay } : { school: history.school },
                   )
                 : undefined,
             nodeIndex,

@@ -1,11 +1,13 @@
-import type { NodeIndexEntry } from '@clannad/core/types'
+import type { NodeIndexEntry, Section } from '@clannad/core/types'
+import type { ChapterContent } from '../../../chapter-types'
 import { LoaderCircle } from 'lucide-react'
 import { getRouteApi, notFound, redirect } from '@tanstack/react-router'
 import { loadNodeIndex, loadSteamMenus } from '../../../data'
-import { getCachedChapter, loadChapter, loadPresentedSection } from '../../../chapter-content'
+import { getCachedChapter, loadChapter, loadGuideSection } from '../../../chapter-content'
 import { useContext, useState } from 'react'
 import { m, type Lang } from '../../../i18n'
 import { resolveGuideUrl, sectionLink } from '../../../manifest'
+import { site } from '../../../editorial'
 import { GuideChartContext } from '../../../Guide'
 import { Chart } from '../../../chart'
 
@@ -25,14 +27,19 @@ export async function loadGuideRoute(lang: Lang, routeId: string, page: string |
   }
 
   const { sectionId } = resolved
-  const chapter = import.meta.env.SSR
-    ? await loadChapter(sectionId, lang)
-    : {
-        section: await loadPresentedSection(sectionId, lang),
-        content: getCachedChapter(sectionId, lang) ?? null,
-      }
-  if (!chapter) throw notFound()
-  const { section, content } = chapter
+  let section: Section
+  let content: ChapterContent | null
+  if (import.meta.env.SSR) {
+    const chapter = await loadChapter(sectionId, lang)
+    if (!chapter) throw notFound()
+    section = chapter.section
+    content = chapter.content
+  } else {
+    const loaded = await loadGuideSection(sectionId, lang)
+    if (!loaded) throw notFound()
+    section = loaded
+    content = getCachedChapter(sectionId, lang) ?? null
+  }
 
   let steamMenus = null
   let nodeIndex: NodeIndex | null = null
@@ -81,10 +88,12 @@ export function GuideChapterPending() {
 
 export function GuideLoadErrorPage() {
   const { lang } = getRouteApi('/$lang').useRouteContext()
+  const message = m.ui_load_failed({}, { locale: lang })
   return (
     <main className="book">
+      <title>{`${message} · ${site}`}</title>
       <div className="load-error" role="alert">
-        <span>{m.ui_load_failed({}, { locale: lang })}</span>
+        <span>{message}</span>
         <button type="button" onClick={() => location.reload()}>
           {m.ui_reload_page({}, { locale: lang })}
         </button>

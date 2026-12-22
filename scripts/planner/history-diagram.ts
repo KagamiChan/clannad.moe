@@ -138,22 +138,47 @@ export function historyDiagram(graph: PlannerGraph) {
       if (!parents.has(edge.to)) parents.set(edge.to, [])
       parents.get(edge.to)!.push({ from: n.id, edge, unset: unset(n.id, edge.to) })
     }
-  // Least fixed point: a retry succeeds only if some finite continuation wins.
-  function backward(end: string, condition: number, stop?: string, fromRoot = false) {
-    const wins = new Map<string, number>()
-    const visited = new Set<string>()
-    const order: string[] = []
-    function visit(id: string) {
-      if (id === stop || visited.has(id)) return
-      visited.add(id)
-      for (const { from } of parents.get(id) ?? []) visit(from)
-      order.push(id)
+  // Cache ancestor traversal order per (end, stop) within this diagram instance.
+  const orders = new Map<string, string[]>()
+  function ancestorOrder(end: string, stop?: string) {
+    const key = stop === undefined ? end : end + '\0' + stop
+    let order = orders.get(key)
+    if (!order) {
+      const visited = new Set<string>()
+      order = []
+      function visit(id: string) {
+        if (id === stop || visited.has(id)) return
+        visited.add(id)
+        for (const { from } of parents.get(id) ?? []) visit(from)
+        order!.push(id)
+      }
+      visit(end)
+      order.reverse()
+      orders.set(key, order)
     }
-    visit(end)
-    const queue = new Set(order.reverse())
+    return order
+  }
+
+  const reversedUpdates = new Map(graph.nodes.map((n) => [n.id, [...updates(n)].reverse()]))
+  const stats = { backward: 0, unstopped: 0 }
+
+  // Least fixed point: a retry succeeds only if some finite continuation wins.
+  function backwardCore(
+    end: string,
+    condition: number,
+    stop?: string,
+    fromRoot = false,
+    maxTableSize?: number,
+  ): Map<string, number> | undefined {
+    stats.backward++
+    if (stop === undefined) stats.unstopped++
+    const wins = new Map<string, number>()
+    const queue = new Set(ancestorOrder(end, stop))
+    let exceeded = false
     function add(id: string, value: number) {
+      if (exceeded || !value) return
       const node = nodes.get(id)!
-      for (const op of [...updates(node)].reverse()) {
+      for (const op of reversedUpdates.get(id)!) {
         value = before(value, op.key, op.value)
         if (op.kind === 'award') {
           const fresh = before(value, 'orbs', null, op.counts)
@@ -162,22 +187,131 @@ export function historyDiagram(graph: PlannerGraph) {
       }
       const old = wins.get(id) ?? 0
       const next = or(old, and(guards(node.gates), value))
+      if (maxTableSize !== undefined && table.length > maxTableSize) {
+        exceeded = true
+        return
+      }
       if (next === old) return
       wins.set(id, next)
       if (id !== stop) queue.add(id)
     }
     add(end, condition)
     for (const id of queue) {
+      if (exceeded) return
       queue.delete(id)
-      if (!wins.has(id)) continue
+      const win = wins.get(id)
+      if (!win) continue
       for (const { from, edge, unset } of parents.get(id) ?? []) {
         if (from === end) continue
-        let value = and(guards(edge.gates), wins.get(id)!)
+        let value = and(guards(edge.gates), win)
+        if (!value) continue
         if (fromRoot) for (const key of unset) value = before(value, key, null)
         add(from, value)
+        if (exceeded) return
       }
     }
     return wins
+  }
+  function backward(end: string, condition: number, stop?: string, fromRoot = false) {
+    return backwardCore(end, condition, stop, fromRoot)!
+  }
+  function collectKeys(id: number, out: Set<string>, filter?: (key: string) => boolean) {
+    const visited = new Set<number>()
+    function walk(nodeId: number) {
+      if (nodeId < 2 || visited.has(nodeId)) return
+      visited.add(nodeId)
+      const { key, children } = table[nodeId - 2]
+      if (!filter || filter(key)) out.add(key)
+      for (const child of children) walk(child)
+    }
+    walk(id)
+  }
+  function supportedBy(id: number, allowed: ReadonlySet<string>): boolean {
+    const visited = new Set<number>()
+    function walk(nodeId: number): boolean {
+      if (nodeId < 2 || visited.has(nodeId)) return true
+      visited.add(nodeId)
+      const { key, children } = table[nodeId - 2]
+      return allowed.has(key) && children.every(walk)
+    }
+    return walk(id)
+  }
+  // Project reachable histories at `end` onto `queryKeys` using @key shadow
+  // variables. Returns undefined if key-count or MDD-node guardrails trigger.
+  function project(
+    end: string,
+    queryKeys: Iterable<string>,
+    root: string,
+    limits: { maxKeys?: number; maxNodes?: number } = {},
+  ): number | undefined {
+    const maxKeys = limits.maxKeys ?? 48
+    const maxNodes = limits.maxNodes ?? 50_000
+    const unique: string[] = []
+    const seen = new Set<string>()
+    for (const key of queryKeys) {
+      if (key.startsWith('@') || seen.has(key) || !domains.has(key)) continue
+      seen.add(key)
+      unique.push(key)
+      if (unique.length > maxKeys) return
+    }
+    const maxTableSize = table.length + maxNodes
+    let condition = 1
+    for (const key of unique) {
+      const values = domains.get(key)!
+      const shadowKey = '@' + key
+      if (!domains.has(shadowKey)) domains.set(shadowKey, values)
+      condition = and(
+        condition,
+        branch(
+          key,
+          values.map((value) => equals(shadowKey, value)),
+        ),
+      )
+      if (table.length > maxTableSize) return
+    }
+    const wins = backwardCore(end, condition, undefined, true, maxTableSize)
+    if (!wins) return
+    return wins.get(root) ?? 0
+  }
+  // Restrict non-@ variables to concrete initial values and unshadow @k -> k.
+  function restrictShadow(id: number, read: (key: string) => Value): number {
+    const seen = new Map<number, number>()
+    function walk(nodeId: number): number {
+      if (nodeId < 2) return nodeId
+      const cached = seen.get(nodeId)
+      if (cached !== undefined) return cached
+      const { key, children } = table[nodeId - 2]
+      const result = key.startsWith('@')
+        ? branch(key.slice(1), children.map(walk))
+        : walk(children[domains.get(key)!.indexOf(read(key))])
+      seen.set(nodeId, result)
+      return result
+    }
+    return walk(id)
+  }
+  // Eliminate non-@ variables by fixing to null, keeping, or existential union.
+  // When `unshadow` is true, all non-@ keys must be eliminated ('null' or 'any')
+  // so unshadowed @k -> k preserves canonical MDD variable rank order.
+  function quantifyShadow(id: number, classify: (key: string) => 'null' | 'keep' | 'any', unshadow: boolean): number {
+    const seen = new Map<number, number>()
+    function walk(nodeId: number): number {
+      if (nodeId < 2) return nodeId
+      const cached = seen.get(nodeId)
+      if (cached !== undefined) return cached
+      const { key, children } = table[nodeId - 2]
+      let result: number
+      if (key.startsWith('@')) {
+        result = branch(unshadow ? key.slice(1) : key, children.map(walk))
+      } else {
+        const action = classify(key)
+        if (action === 'keep') result = branch(key, children.map(walk))
+        else if (action === 'null') result = walk(children[domains.get(key)!.indexOf(null)])
+        else result = children.map(walk).reduce(or, 0)
+      }
+      seen.set(nodeId, result)
+      return result
+    }
+    return walk(id)
   }
   function contains(set: number, read: (key: string) => Value) {
     while (set >= 2) {
@@ -191,5 +325,26 @@ export function historyDiagram(graph: PlannerGraph) {
       key === 'orbs' ? String(countOrbs(progress)) : progress.includes(key) ? 'yes' : (current[key] ?? null),
     )
   }
-  return { table, domains, keys, branch, nodes, equals, invert, before, contains, matches, guards, backward, and, or }
+  return {
+    table,
+    domains,
+    keys,
+    branch,
+    nodes,
+    equals,
+    invert,
+    before,
+    contains,
+    matches,
+    guards,
+    backward,
+    and,
+    or,
+    collectKeys,
+    supportedBy,
+    project,
+    restrictShadow,
+    quantifyShadow,
+    stats,
+  }
 }

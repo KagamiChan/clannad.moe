@@ -41,8 +41,9 @@ const badgeVariants = cva(
 
 export interface BadgeProps extends React.HTMLAttributes<HTMLSpanElement>, VariantProps<typeof badgeVariants> {}
 
-export function Badge({ className, variant, size, icon, ...props }: BadgeProps) {
-  return <span className={cn(badgeVariants({ variant, size, icon }), className)} {...props} />
+export function Badge({ className, variant, size, icon, role, ...props }: BadgeProps) {
+  const effectiveRole = role ?? (props['aria-label'] || props['aria-labelledby'] ? 'img' : undefined)
+  return <span role={effectiveRole} className={cn(badgeVariants({ variant, size, icon }), className)} {...props} />
 }
 
 export { badgeVariants }

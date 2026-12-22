@@ -34,7 +34,7 @@ def Expr.eval (s : Store) : Expr → Int
 inductive NameMode where
   | steamDefault
   | custom (profile : Nat)
-  deriving DecidableEq, Repr, Inhabited
+  deriving DecidableEq, Repr, Inhabited, Hashable
 
 structure State where
   cursor : Option Cursor := none
@@ -42,14 +42,14 @@ structure State where
   regs : Store := []
   syscomEnabled : Bool := true
   names : NameMode := .steamDefault
-  deriving DecidableEq, Repr, Inhabited
+  deriving DecidableEq, Repr, Inhabited, Hashable
 
 inductive Action where
   | advance | interrupt
   | enter (index : Nat)
   | choose (index : Nat)
   | answer (yes : Bool)
-  deriving Repr, Inhabited, DecidableEq
+  deriving Repr, Inhabited, DecidableEq, Hashable
 
 /-- Each successful promotion redraws the title and rechecks the next threshold. -/
 def titleUpdate (p : Program) (regs : Store) : Store :=
@@ -108,6 +108,100 @@ def execute (p : Program) (s : State) (c : Cursor) (op : Op) (action : Action) :
       let bits ← p.nameProfiles[index]?
       return write r (truth (bits.testBit i))
   | _, _ => none
+
+/-- Inversion lemma exposing only the 15 reachable `(Op, Action)` pairs of `execute`. -/
+theorem execute_cases {p : Program} {s t : State} {c : Cursor} {op : Op} {action : Action}
+    {motive : Op → Action → State → Prop}
+    (ok : execute p s c op action = some t)
+    (set : ∀ (r : Slot) (e : Expr),
+      motive (.set r e) .advance
+        { s with cursor := some { c with pc := c.pc + 1 }, regs := s.regs.write r (e.eval s.regs) })
+    (test : ∀ (e : Expr) (pc : Nat),
+      motive (.test e pc) .advance
+        (if e.eval s.regs != 0 then { s with cursor := some { c with pc := c.pc + 1 } }
+         else { s with cursor := some { c with pc } }))
+    (go : ∀ (pc : Nat),
+      motive (.go pc) .advance { s with cursor := some { c with pc } })
+    (jump : ∀ (id pc : Nat),
+      motive (.jump id pc) .advance { s with cursor := some ⟨id, pc⟩ })
+    (call : ∀ (id pc : Nat),
+      motive (.call id pc) .advance
+        { s with cursor := some ⟨id, pc⟩, stack := { c with pc := c.pc + 1 } :: s.stack })
+    (ret :
+      motive .ret .advance
+        (match s.stack with
+         | [] => title p s
+         | dest :: rest => { s with cursor := some dest, stack := rest }))
+    (returnmenu :
+      motive .returnmenu .advance (title p s))
+    (narInterrupt : ∀ (serial : Option Nat), s.syscomEnabled = true →
+      motive (.nar serial) .interrupt (title p s))
+    (menuInterrupt : ∀ (r : Slot) (options : Array Choice), s.syscomEnabled = true →
+      motive (.menu r options) .interrupt (title p s))
+    (menuChoose : ∀ (r : Slot) (options : Array Choice) (i : Nat), i < options.size →
+      motive (.menu r options) (.choose i)
+        { s with cursor := some { c with pc := c.pc + 1 }, regs := s.regs.write r i })
+    (syscom : ∀ (on : Bool),
+      motive (.syscom on) .advance
+        { s with cursor := some { c with pc := c.pc + 1 }, syscomEnabled := on })
+    (narAdvance : ∀ (serial : Option Nat),
+      motive (.nar serial) .advance { s with cursor := some { c with pc := c.pc + 1 } })
+    (event : ∀ (cue : Cue),
+      motive (.event cue) .advance { s with cursor := some { c with pc := c.pc + 1 } })
+    (dialog : ∀ (r : Slot) (b : Bool),
+      motive (.dialog r) (.answer b)
+        { s with cursor := some { c with pc := c.pc + 1 }, regs := s.regs.write r (truth b) })
+    (nameCheck : ∀ (r : Slot) (i : Nat) (d : Bool) (b : Bool),
+      (s.names = .steamDefault ∧ b = d ∨
+       ∃ index bits, s.names = .custom index ∧ p.nameProfiles[index]? = some bits ∧ b = bits.testBit i) →
+      motive (.nameCheck r i d) .advance
+        { s with cursor := some { c with pc := c.pc + 1 }, regs := s.regs.write r (truth b) }) :
+    motive op action t := by
+  cases op <;> cases action <;>
+    simp only [execute, Option.pure_def, Option.bind_eq_bind, Option.bind, guard] at ok <;>
+    try contradiction
+  · cases ok; exact set _ _
+  · cases ok; exact test _ _
+  · cases ok; exact go _
+  · cases ok; exact jump _ _
+  · cases ok; exact call _ _
+  · cases hstk : s.stack with
+    | nil =>
+      rw [hstk] at ok
+      cases ok
+      simpa only [hstk] using ret
+    | cons dest rest =>
+      rw [hstk] at ok
+      cases ok
+      simpa only [hstk] using ret
+  · cases ok; exact returnmenu
+  · cases ok; exact narAdvance _
+  · cases hsys : s.syscomEnabled
+    · simp only [hsys, Bool.false_eq_true, ↓reduceIte, failure] at ok; contradiction
+    · simp only [hsys, ↓reduceIte] at ok; cases ok; exact narInterrupt _ hsys
+  · cases hsys : s.syscomEnabled
+    · simp only [hsys, Bool.false_eq_true, ↓reduceIte, failure] at ok; contradiction
+    · simp only [hsys, ↓reduceIte] at ok; cases ok; exact menuInterrupt _ _ hsys
+  · rename_i r options i
+    by_cases hlt : i < options.size
+    · simp only [hlt, ↓reduceIte] at ok; cases ok; exact menuChoose r options i hlt
+    · simp only [hlt, ↓reduceIte, failure] at ok; contradiction
+  · cases ok; exact syscom _
+  · cases ok; exact event _
+  · cases ok; exact dialog _ _
+  · cases hnames : s.names with
+    | steamDefault =>
+      simp only [hnames] at ok
+      cases ok
+      simpa only [hnames] using nameCheck _ _ _ _ (Or.inl ⟨hnames, rfl⟩)
+    | custom index =>
+      simp only [hnames] at ok
+      cases hbits : p.nameProfiles[index]? with
+      | none => simp only [hbits] at ok; contradiction
+      | some bits =>
+        simp only [hbits] at ok
+        cases ok
+        simpa only [hnames] using nameCheck _ _ _ _ (Or.inr ⟨index, bits, hnames, hbits, rfl⟩)
 
 /-- Partial one-step semantics. An action is legal precisely when this returns a state. -/
 def transition (p : Program) (s : State) (action : Action) : Option State := do

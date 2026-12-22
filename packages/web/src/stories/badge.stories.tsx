@@ -35,7 +35,7 @@ export const IconPadding: Story = {
         <MessageSquareText size={12} />
       </Badge>
       <Badge aria-label="Note">
-        <MessageSquareText size={12} />
+        <MessageSquareText size={12} aria-hidden="true" />
       </Badge>
     </div>
   ),

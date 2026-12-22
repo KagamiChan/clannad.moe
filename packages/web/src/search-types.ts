@@ -6,7 +6,6 @@ export type SearchLocale = (typeof searchLocales)[number]
 export type SearchField = {
   kind: 'catalog' | 'title' | 'choice' | 'condition' | 'comment' | 'caution' | 'note' | 'successor' | 'reference'
   text: string
-  source?: string
 }
 
 type SearchDestination =
@@ -19,6 +18,7 @@ export type SearchDoc = SearchDestination & {
   eventMarks?: string[]
   date?: string
   parent?: string
+  ancestors?: string[]
   fields?: SearchField[]
   aliases?: string[]
 }
@@ -31,7 +31,7 @@ export type SearchSection = {
 }
 
 export type SearchIndex = {
-  schemaVersion: 6
+  schemaVersion: 7
   lang: SearchLocale
   sections: Record<string, SearchSection>
   docs: SearchDoc[]
