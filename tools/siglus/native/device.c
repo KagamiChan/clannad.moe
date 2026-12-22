@@ -76,6 +76,8 @@ static bool placeholder(const char *rel,char *output) {
         if (!strncasecmp(rel,"g00/___syseve_",14)) return false;
         if (!strncasecmp(rel,"g00/stt_mi",10) && rel[10]>='0' && rel[10]<='7' && !strcasecmp(rel+11,"0.g00"))
             sprintf(output,":stt_mi%c0.g00",rel[10]);
+        else if (!strcasecmp(rel,"g00/_system_button_yes_zh.g00") || !strcasecmp(rel,"g00/_system_button_no_zh.g00"))
+            strcpy(output,":dialog.g00");
         else strcpy(output,":blank.g00");
     } else if (!strncasecmp(rel,"gan/",4) && !strcasecmp(ext,".gan"))
         strcpy(output,":blank.gan");

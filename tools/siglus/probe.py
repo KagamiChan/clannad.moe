@@ -159,6 +159,8 @@ def write_placeholders(media):
     # Cursors must be 32x32. Title hit testing uses the trimmed cut bounds
     # of STT_MI00 through STT_MI70, including the locked/unlocked third slot.
     (media / "blank.g00").write_bytes(blank_image(32, 32, 1, 0, 32))
+    # A one-cut button loses its hit box when the dialog enters the hover state.
+    (media / "dialog.g00").write_bytes(blank_image(140, 40, 5, 0, 140))
     buttons = [(56, 224), (112, 120), (24, 296), (72, 192), (40, 264), (88, 160), (96, 144), (112, 112)]
     for index, (left, span) in enumerate(buttons):
         (media / f"stt_mi{index}0.g00").write_bytes(blank_image(342, 46, 5, left, span))
