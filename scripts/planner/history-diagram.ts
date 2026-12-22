@@ -105,6 +105,7 @@ export function historyDiagram(graph: PlannerGraph) {
   const beforeValueMemo: (Map<number, number>[] | undefined)[] = new Array(numVars)
   const beforeCountsMemo: (Map<string, Map<number, number>> | undefined)[] = new Array(numVars)
 
+  // Recursive calls can replace scratch. Compute each child before indexing the buffer.
   let scratch = new Int32Array(1024)
   let scratchTop = 0
   function allocScratch(len: number): number {
@@ -262,13 +263,22 @@ export function historyDiagram(graph: PlannerGraph) {
     if (rx === ry) {
       const xc = nodeChildren[a - 2]
       const yc = nodeChildren[b - 2]
-      for (let i = 0; i < len; i++) scratch[base + i] = combine(xc[i], yc[i], union)
+      for (let i = 0; i < len; i++) {
+        const child = combine(xc[i], yc[i], union)
+        scratch[base + i] = child
+      }
     } else if (rx < ry) {
       const xc = nodeChildren[a - 2]
-      for (let i = 0; i < len; i++) scratch[base + i] = combine(xc[i], b, union)
+      for (let i = 0; i < len; i++) {
+        const child = combine(xc[i], b, union)
+        scratch[base + i] = child
+      }
     } else {
       const yc = nodeChildren[b - 2]
-      for (let i = 0; i < len; i++) scratch[base + i] = combine(a, yc[i], union)
+      for (let i = 0; i < len; i++) {
+        const child = combine(a, yc[i], union)
+        scratch[base + i] = child
+      }
     }
     const result = branchRankScratch(r, base, len)
     scratchTop = base
@@ -296,7 +306,10 @@ export function historyDiagram(graph: PlannerGraph) {
     const src = nodeChildren[id - 2]
     const len = src.length
     const base = allocScratch(len)
-    for (let i = 0; i < len; i++) scratch[base + i] = invert(src[i])
+    for (let i = 0; i < len; i++) {
+      const child = invert(src[i])
+      scratch[base + i] = child
+    }
     const result = branchRankScratch(r, base, len)
     scratchTop = base
     invertMemo.set(id, result)
@@ -384,7 +397,10 @@ export function historyDiagram(graph: PlannerGraph) {
     const src = nodeChildren[id - 2]
     const len = src.length
     const base = allocScratch(len)
-    for (let i = 0; i < len; i++) scratch[base + i] = beforeValue(src[i], targetRank, valIdx, cache)
+    for (let i = 0; i < len; i++) {
+      const child = beforeValue(src[i], targetRank, valIdx, cache)
+      scratch[base + i] = child
+    }
     const result = branchRankScratch(r, base, len)
     scratchTop = base
     cache.set(id, result)
@@ -409,7 +425,10 @@ export function historyDiagram(graph: PlannerGraph) {
     const src = nodeChildren[id - 2]
     const len = src.length
     const base = allocScratch(len)
-    for (let i = 0; i < len; i++) scratch[base + i] = beforeCounts(src[i], targetRank, counts, cache)
+    for (let i = 0; i < len; i++) {
+      const child = beforeCounts(src[i], targetRank, counts, cache)
+      scratch[base + i] = child
+    }
     const result = branchRankScratch(r, base, len)
     scratchTop = base
     cache.set(id, result)

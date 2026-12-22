@@ -629,6 +629,24 @@ test('dynamic @ transfer keys work across branch, equals, before, invert, and sc
   assert.deepEqual(pairs.sort(), ['SA:SC', 'SA:SD', 'SB:null'])
 })
 
+test('inverting a chain preserves both branches when scratch grows', () => {
+  // Each binary variable needs two slots, so the 513th frame exceeds 1024.
+  const nodes: PlannerNode[] = Array.from({ length: 513 }, (_, i) => ({
+    id: `v${i}`,
+    section: 0,
+    seen: true,
+    edges: [],
+  }))
+  const d = historyDiagram(fixture(nodes))
+  let allSeen = 1
+  let anyUnseen = 0
+  for (const { id } of nodes) {
+    allSeen = d.branch(id, [0, allSeen])
+    anyUnseen = d.branch(id, [1, anyUnseen])
+  }
+  assert.equal(d.invert(allSeen), anyUnseen)
+})
+
 test('before() orb-count substitutions skip null value lookup and clamp shifts', () => {
   const graph = fixture([
     { id: 'X', section: 0, menu: true, edges: [{ to: 'A' }] },
