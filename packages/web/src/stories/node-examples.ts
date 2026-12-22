@@ -39,6 +39,8 @@ export const detailStoryExamples = {
     'sunohara_0590',
   ],
   condition: [
+    'gunfight_0700',
+    'gunfight_0710',
     'fuuko_1690',
     'apr21_0371',
     'apr21_0530',

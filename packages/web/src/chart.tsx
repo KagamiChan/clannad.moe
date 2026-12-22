@@ -12,7 +12,16 @@ import { coreValue, m, type Lang } from './i18n'
 import { FlowchartNodeCard } from './flowchart-node-card'
 import type { OptionAttribution } from '@clannad/core/option-events'
 import { cardSlots } from './card-slots'
-import { CARD_W, fitCardWidth, prepareLayout, type LayoutResult, roundedPath, type PlacedNode, type Pt } from './layout'
+import {
+  CARD_W,
+  MIN_CARD_W,
+  fitCardWidth,
+  prepareLayout,
+  type LayoutResult,
+  roundedPath,
+  type PlacedNode,
+  type Pt,
+} from './layout'
 
 type LayoutPath = {
   id: string
@@ -93,25 +102,43 @@ const MIN_OPENING_ZOOM = 0.85
 
 // Grow the frame from the entry outwards. When a row is wider than
 // the readable viewport, keep complete cards and pan for the rest.
-function openingFrame({ layers, nodes }: LayoutResult, height: number, available = Infinity) {
+function openingFrame(
+  { layers, nodes }: LayoutResult,
+  height: number,
+  available = Infinity,
+  kinds?: ReadonlyMap<string, CardKind>,
+) {
   const entry = nodes[layers[0].ids[0]]
+  const compact = entry.width === MIN_CARD_W
+  const availableHeight = (height - CANVAS_TOP) / MIN_OPENING_ZOOM
+  let bottom = entry.y + entry.height
+  let reachedOptions = false
   let left = entry.x
   let right = left + entry.width
   for (const layer of layers) {
     if (layer.component !== entry.component) break
     const row = layer.ids.map((id) => nodes[id])
-    if (row[0].y * MIN_OPENING_ZOOM + CANVAS_TOP >= height) break
+    if (row[0].y >= availableHeight) break
+    // Keep the leftmost path when a wide row needs horizontal scrolling.
     const center = (left + right) / 2
     const distance = (node: PlacedNode) => Math.abs(node.x + node.width / 2 - center)
-    for (const card of row.sort((a, b) => distance(a) - distance(b) || b.x - a.x)) {
+    row.sort(compact ? (a, b) => a.x - b.x : (a, b) => distance(a) - distance(b) || b.x - a.x)
+    const wideRow = (row.at(-1)!.x + entry.width - row[0].x) * MIN_OPENING_ZOOM > available
+    const fitRow = compact && (!reachedOptions || wideRow)
+    for (const card of row) {
       const start = Math.min(left, card.x)
       const end = Math.max(right, card.x + card.width)
       if ((end - start) * MIN_OPENING_ZOOM > available) continue
+      // Fit the leading card and playable answers, without shrinking for a
+      // shorter secondary branch when the main path still needs scrolling.
+      if (fitRow && (card === row[0] || kinds?.get(card.id) === 'option') && card.y + card.height <= availableHeight)
+        bottom = Math.max(bottom, card.y + card.height)
       left = start
       right = end
     }
+    if (row.some((card) => kinds?.get(card.id) === 'option')) reachedOptions = true
   }
-  return { width: right - left, x: (left + right) / 2 }
+  return { width: right - left, x: (left + right) / 2, bottom }
 }
 
 function toChartLayout(
@@ -134,7 +161,7 @@ function toChartLayout(
     }
   }
   return {
-    opening: openingFrame(layout, height, available),
+    opening: openingFrame(layout, height, available, kindById),
     width: layout.width,
     height: layout.height,
     nodes,
@@ -302,7 +329,11 @@ export function Chart({
     if (!place) return null
     try {
       const options = cardHeights ? { attribution, cardHeights } : { contentOf }
-      const placed = place({ ...options, cardWidth })
+      const placed = place({
+        ...options,
+        cardWidth,
+        compactHeight: cardWidth === MIN_CARD_W ? (paneHeight - CANVAS_TOP) / MIN_OPENING_ZOOM : 0,
+      })
       return toChartLayout(placed, kindById, paneHeight, mobilePaneWidth ? mobilePaneWidth - 24 : undefined)
     } catch (cause) {
       console.error('custom layout failed', cause)
@@ -330,7 +361,10 @@ export function Chart({
   const firstNode = readingOrder[0]
   const initialZoom =
     layout && mobile && paneWidth && autoFit && zoom === 1
-      ? Math.max(MIN_OPENING_ZOOM, Math.min(1, (paneWidth - 24) / layout.opening.width))
+      ? Math.max(
+          MIN_OPENING_ZOOM,
+          Math.min(1, (paneWidth - 24) / layout.opening.width, (paneHeight - CANVAS_TOP) / layout.opening.bottom),
+        )
       : zoom
   const effectiveZoom = embedded ? 1 : (fitZoom ?? initialZoom)
   const initialNode = layout?.nodes[focus] ? focus : firstNode

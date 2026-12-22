@@ -254,6 +254,26 @@ async function inspectChart(page: Page, desktop: boolean, section: string) {
         )
           issues.push({ kind: 'partial-opening-card', detail: [card.id, card.left, card.right] })
       }
+      // The first playable menu can follow several automatic checks. Keep its
+      // first option in view even when the rest of the row requires panning.
+      const menu = ordered.find((card) => card.kind === 'selection')
+      const firstChoice = ordered.find((card) => card.kind === 'option')
+      const wideRow =
+        matchMedia('(max-width: 760px)').matches &&
+        ordered.find((card) =>
+          cards.some(
+            (peer) =>
+              peer.component === card.component && peer.layer === card.layer && peer.right - card.left > bounds.width,
+          ),
+        )
+      for (const card of [menu, firstChoice, wideRow]) {
+        if (!card) continue
+        const bottom = Math.min(bounds.bottom, toolbar.top)
+        const fits = origin.top + (card.y + card.height) * 0.85 <= bottom
+        if (fits && (card.left < bounds.left || card.right > bounds.right || card.bottom > bottom + 0.5)) {
+          issues.push({ kind: 'first-choice-clipping', detail: [card.id, card.left, card.right, card.bottom] })
+        }
+      }
       const fork = ordered.find((card) => edges.filter((edge) => edge.from === card.id).length > 1)
       if (!fork) throw new Error('Missing first fork')
       const options = edges.filter((edge) => edge.from === fork.id).map((edge) => edge.to)

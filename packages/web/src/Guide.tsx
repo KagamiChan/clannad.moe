@@ -216,10 +216,10 @@ export function Guide({
             new Set(value),
             nodeIndex,
             lang,
-            target ? { plan, full: !history.start } : { school: history.school },
+            target ? { plan, full: !history.start, replay: replayTarget === target } : { school: history.school },
           )
         : undefined,
-    [saveHints, companion, value, nodeIndex, lang, history, plan, target],
+    [saveHints, companion, value, nodeIndex, lang, history, plan, target, replayTarget],
   )
   const saveCounts = useStableMap(useMemo(() => activeSavePointsBySection(savePoints), [savePoints]))
   const saveBadges = useStableMap(

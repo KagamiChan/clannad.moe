@@ -352,3 +352,23 @@ test('the April 21 orb resume infers the skipped late lunch', () => {
   assert.ok(!result.missing.some((g) => g.kind === 'history' && g.key === 'apr21_0050'))
   assert.deepEqual(result, planner.resume(target, [], { ...history, current: { apr21_0050: null } }))
 })
+
+test('a skipped conditional menu rewinds past the merge to the enabling answer', () => {
+  const run = { start: 'apr18_0290', current: { apr18_0050: null } }
+  const gate = planner.rewind('tomoyo_0950', [], run)
+  assert.deepEqual(gate?.before, ['apr17_0120'])
+  assert.deepEqual(gate?.accepts, ['apr18_0060'])
+})
+
+test('Fuko’s second good ending verifies the hallway call even when the prank proves it', () => {
+  const target = 'fuuko_1870'
+  const current = { apr24_0780: 'apr24_0800' }
+  const plan = planner.plan(target, [], { start: 'fuuko_0190', current })
+  assert.ok(plan.inferred?.some(([key, value]) => key === 'apr23_0930' && value === 'apr23_0940'))
+  const later = { start: 'fuuko_0220', current: { ...current, apr23_0930: 'apr23_0950' } }
+  assert.deepEqual(planner.resume(target, [], later).missing, [accepts('apr24_0200', 'apr24_0210')])
+  assert.equal(
+    planner.resume(target, [], { ...later, current: { ...later.current, apr24_0200: 'apr24_0220' } }).status,
+    'unavailable',
+  )
+})

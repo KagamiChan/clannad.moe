@@ -40,10 +40,10 @@
     "node.gunfight_0420.text": "否",
     "node.gunfight_0470.text": "公共 Bad Ending 1",
     "node.gunfight_0470.safeTag": "4/24 · 便当 A",
-    "node.gunfight_0470.guideNote": "杏没有提出再做一次便当。跳过杏的回忆，进入公共 Bad Ending 1。",
+    "node.gunfight_0470.guideNote": "4月26日没能进入业余棒球时，若4月24日杏没有提出再做一次便当，就会跳过杏的回忆，进入公共 Bad Ending 1。",
     "node.gunfight_0450.text": "公共 Bad Ending 2",
     "node.gunfight_0450.safeTag": "4/24 · 便当 B",
-    "node.gunfight_0450.guideNote": "拒绝杏下次再做便当的提议，进入有杏出场的公共 Bad Ending 2。",
+    "node.gunfight_0450.guideNote": "4月26日没能进入业余棒球时，若4月24日拒绝了杏再做一次便当的提议，就会看到杏的回忆，进入公共 Bad Ending 2。",
     "node.gunfight_0430.text": "4月24日，杏提出再帮忙做饭",
     "node.gunfight_0460.text": "杏没有提出再做便当",
     "node.gunfight_0480.text": "4月27日",
@@ -81,6 +81,6 @@
     "node.gunfight_0810.safeTag": "4/15 · 去了中庭",
     "node.gunfight_0810.guideNote": "4月15日去了中庭，4月28日两项条件均未满足，4月29日比赛中断（版本 2）。4月18日转身离开或不邀请风子，4月28日就不会出现阻止春原的选项。4月20日拒绝帮忙则无法邀请芳野。",
     "node.gunfight_0790.text": "4月15日中午，中庭里的少女",
-    "node.gunfight_0300.aside.0": "朋也独自一人时，两项都不会进入风子线。去问时，听过幽灵传闻会改变对话，已结识风子会多一段她的剧情。若芽衣没有来访计划，且朋也和智代参加的枪战游戏打成平手，选哪项都能继续业余棒球。否则两项都会返回标题画面。"
+    "node.gunfight_0300.aside.0": "朋也独自一人时，两项都不会进入风子线。去问时，听过幽灵传闻会改变对话，已结识风子会多一段她的剧情。即使芽衣已有来访计划，这里的选项仍会出现。选哪项都一样，只有芽衣没有来访计划、朋也和智代都参加了枪战游戏且打成平手，才能进入业余棒球。否则会进入公共 Bad Ending。"
   }
 }

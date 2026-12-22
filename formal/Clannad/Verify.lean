@@ -139,8 +139,6 @@ private def prepareCards (c : Catalog) (ch : Guide.Section) : SectionCards := Id
 def sameView {α β : Type} [DecidableEq β] (view : α → β) (a b : α) : Bool :=
   withPtrEq a b (fun _ => decide (view a = view b)) (by rintro rfl; simp)
 
-deriving instance DecidableEq for Guide.Ref, Guide.ChoiceExclusions
-
 /-- The node fields read by prepareCards and mappedSite. -/
 private structure CardInput where
   id : String
@@ -326,8 +324,6 @@ def objectives (c : Catalog) (ids : List String) : R (List (List Observation)) :
         scope := if prerequisites.isEmpty then none else some (guardExpr,true)}
       return [combined :: rest,separate]
   return paths.map List.reverse
-
-deriving instance DecidableEq for Code, SceneEntry, Scene
 
 private def baseGraph := buildGraph program #[]
 
