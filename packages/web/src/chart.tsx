@@ -1,7 +1,7 @@
 import { jumpTargetTitle } from './manifest'
 import type { CardKind } from './node-schema'
 import { displayKinds } from './presentation'
-import { useCallback, useEffectEvent, useId, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { memo, useCallback, useEffectEvent, useId, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { useMediaQuery } from './use-media-query'
 import { ChartEdges } from './chart-edges'
 import { ChartMinimap } from './chart-minimap'
@@ -12,7 +12,7 @@ import type { GraphNode, Section } from '@clannad/core/types'
 import { coreValue, m, type Lang } from './i18n'
 import { FlowchartNodeCard } from './flowchart-node-card'
 import type { OptionAttribution } from '@clannad/core/option-events'
-import { cardSlots } from './card-slots'
+import { cardSlots, type CardSlots } from './card-slots'
 import {
   CARD_W,
   MIN_CARD_W,
@@ -31,6 +31,7 @@ type LayoutPath = {
   from?: string
   to?: string
   points?: Pt[]
+  dataPoints?: string
 }
 
 export type ChartLayout = {
@@ -173,11 +174,14 @@ function toChartLayout(
       from: edge.from,
       to: edge.to,
       points: edge.points,
+      dataPoints: edge.points
+        ? edge.points.map((point) => Math.round(point.x * 10) / 10 + ',' + Math.round(point.y * 10) / 10).join(';')
+        : undefined,
     })),
   }
 }
 
-function canvasOrigin(element: HTMLElement) {
+export function canvasOrigin(element: HTMLElement) {
   const bounds = element.getBoundingClientRect()
   const canvas = element.querySelector('.canvas')!.getBoundingClientRect()
   return { x: canvas.left - bounds.left + element.scrollLeft, y: canvas.top - bounds.top + element.scrollTop }
@@ -267,7 +271,6 @@ export function Chart({
   }, [focus, focusSeq, desktopSheet])
 
   const [hovered, setHovered] = useState('')
-  const [view, setView] = useState({ x: 0, y: 0, width: 0, height: 0 })
   const pane = useRef<HTMLDivElement>(null)
   const drag = useRef<{ x: number; y: number; left: number; top: number } | null>(null)
   const announce = useAnnounce()
@@ -374,15 +377,30 @@ export function Chart({
   useLayoutEffect(() => {
     if (focus) setActiveNodeId(focus)
   }, [focus, focusSeq])
+  const visitedSet = useMemo(() => new Set(visited), [visited])
+  const metSet = useMemo(() => new Set(met), [met])
+
+  const onSelectRef = useRef(onSelect)
+  const onJumpRef = useRef(onJump)
+  useLayoutEffect(() => {
+    onSelectRef.current = onSelect
+    onJumpRef.current = onJump
+  }, [onSelect, onJump])
+
+  const handleSelect = useCallback((node: GraphNode) => onSelectRef.current(node), [])
+  const handleJump = useCallback((target: { sectionId: string; nodeId: string }) => onJumpRef.current(target), [])
+  const handleHoverStart = useCallback((id: string) => setHovered(id), [])
+  const handleHoverEnd = useCallback((id: string) => setHovered((cur) => (cur === id ? '' : cur)), [])
+
   const mounted = useRef(false)
   const zoomAnchor = useRef<Pt | null>(null)
-  const cancelFocus = () => {
+  const cancelFocus = useCallback(() => {
     if (pendingFocus.current?.smooth) {
       const el = pane.current
       el?.scrollTo({ top: el.scrollTop, left: el.scrollLeft, behavior: 'instant' })
     }
     pendingFocus.current = null
-  }
+  }, [])
 
   // History state can change before the closing drawer releases its node.
   // Read the mode and breakpoint with each focus request, without treating it as another jump.
@@ -426,23 +444,29 @@ export function Chart({
     [sheet, desktopSheet],
   )
 
-  function anchorZoom(next: number) {
-    const el = pane.current
-    if (!el || !layout || next === effectiveZoom) return
-    cancelFocus()
-    const origin = canvasOrigin(el)
-    zoomAnchor.current = {
-      x: (el.scrollLeft + visibleWidth(el) / 2 - origin.x) / effectiveZoom,
-      y: (el.scrollTop + visibleHeight(el) / 2 - origin.y) / effectiveZoom,
-    }
-  }
+  const anchorZoom = useCallback(
+    (next: number) => {
+      const el = pane.current
+      if (!el || !layout || next === effectiveZoom) return
+      cancelFocus()
+      const origin = canvasOrigin(el)
+      zoomAnchor.current = {
+        x: (el.scrollLeft + visibleWidth(el) / 2 - origin.x) / effectiveZoom,
+        y: (el.scrollTop + visibleHeight(el) / 2 - origin.y) / effectiveZoom,
+      }
+    },
+    [layout, effectiveZoom, cancelFocus, visibleWidth, visibleHeight],
+  )
 
-  function changeZoom(next: number) {
-    anchorZoom(next)
-    setFitZoom(null)
-    setAutoFit(false)
-    onZoomChange(next)
-  }
+  const changeZoom = useCallback(
+    (next: number) => {
+      anchorZoom(next)
+      setFitZoom(null)
+      setAutoFit(false)
+      onZoomChange(next)
+    },
+    [anchorZoom, onZoomChange],
+  )
 
   useLayoutEffect(() => {
     const el = pane.current
@@ -527,50 +551,43 @@ export function Chart({
     if (embedded) return
     const element = pane.current
     if (!element || !layout) return
-    const update = () => {
+    const updateScroll = () => {
       if (!pendingFocus.current && !drag.current) releaseCameraGutters(element)
       // Keep the spacer through the close render, even if Escape precedes the next scroll frame.
       // The content width includes any Locate gutters still needed by the camera.
       const naturalRight = Math.max(0, element.firstElementChild!.clientWidth - element.clientWidth)
       setOverlaySpaceHeld(desktopSheet && (!!sheet || element.scrollLeft > naturalRight + 0.5))
+    }
+    const updateResize = () => {
       setPaneWidth(element.clientWidth)
       setPaneHeight(element.clientHeight)
-      const origin = canvasOrigin(element)
-      const left = (element.scrollLeft - origin.x) / effectiveZoom
-      const top = (element.scrollTop - origin.y) / effectiveZoom
-      const width = visibleWidth(element) / effectiveZoom
-      const height = visibleHeight(element) / effectiveZoom
       setFitMode((element.clientHeight - 48) / layout.height >= 0.45 ? 'full' : 'width')
-      const x0 = Math.max(0, left)
-      const y0 = Math.max(0, top)
-      const x1 = Math.min(layout.width, left + width)
-      const y1 = Math.min(layout.height, top + height)
-      const w = Math.max(0, x1 - x0)
-      const h = Math.max(0, y1 - y0)
-      setView((view) =>
-        view.x === x0 && view.y === y0 && view.width === w && view.height === h
-          ? view
-          : { x: x0, y: y0, width: w, height: h },
-      )
+      updateScroll()
     }
-    update()
-    let frame = 0
+    updateResize()
+    let scrollFrame = 0
+    let resizeFrame = 0
     const onScroll = () => {
-      cancelAnimationFrame(frame)
-      frame = requestAnimationFrame(update)
+      cancelAnimationFrame(scrollFrame)
+      scrollFrame = requestAnimationFrame(updateScroll)
+    }
+    const onResize = () => {
+      cancelAnimationFrame(resizeFrame)
+      resizeFrame = requestAnimationFrame(updateResize)
     }
     element.addEventListener('scroll', onScroll, { passive: true })
-    const observer = new ResizeObserver(onScroll)
+    const observer = new ResizeObserver(onResize)
     observer.observe(element)
     if (sheet) observer.observe(sheet)
     return () => {
-      cancelAnimationFrame(frame)
+      cancelAnimationFrame(scrollFrame)
+      cancelAnimationFrame(resizeFrame)
       element.removeEventListener('scroll', onScroll)
       observer.disconnect()
     }
-  }, [layout, effectiveZoom, embedded, focus, sheet, desktopSheet, visibleHeight, visibleWidth])
+  }, [layout, effectiveZoom, embedded, focus, sheet, desktopSheet])
 
-  function fitChart() {
+  const fitChart = useCallback(() => {
     const element = pane.current
     if (!element || !layout) return
     const widthFit = Math.min((element.clientWidth - 56) / layout.width, 1)
@@ -581,19 +598,38 @@ export function Chart({
     setFitZoom(next)
     const percent = Math.round(next * 100)
     announce((fitMode === 'width' ? m.ui_zoom_fit_width_status : m.ui_zoom_fit_status)({ percent }, { locale: lang }))
-  }
+  }, [layout, fitMode, anchorZoom, sheet, announce, lang])
 
-  function centerChart(graphX: number, graphY: number, behavior: ScrollBehavior = 'auto') {
-    const element = pane.current
-    if (!element || !layout) return
-    cancelFocus()
-    const origin = canvasOrigin(element)
-    element.scrollTo({
-      left: graphX * effectiveZoom + origin.x - visibleWidth(element) / 2,
-      top: graphY * effectiveZoom + origin.y - visibleHeight(element) / 2,
-      behavior,
-    })
-  }
+  const centerChart = useCallback(
+    (graphX: number, graphY: number, behavior: ScrollBehavior = 'auto') => {
+      const element = pane.current
+      if (!element || !layout) return
+      cancelFocus()
+      const origin = canvasOrigin(element)
+      element.scrollTo({
+        left: graphX * effectiveZoom + origin.x - visibleWidth(element) / 2,
+        top: graphY * effectiveZoom + origin.y - visibleHeight(element) / 2,
+        behavior,
+      })
+    },
+    [layout, cancelFocus, effectiveZoom, visibleWidth, visibleHeight],
+  )
+
+  const handleDate = useCallback(
+    (id: string) => {
+      if (!layout) return
+      const node = layout.nodes[id]
+      setActiveNodeId(id)
+      centerChart(
+        node.x + node.width / 2,
+        node.y + node.height / 2,
+        matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth',
+      )
+      const label = dates.find((d) => d.id === id)?.label
+      if (label) announce(m.ui_date_jumped({ date: label }, { locale: lang }))
+    },
+    [layout, centerChart, dates, announce, lang],
+  )
 
   if (!layout) return <p role="alert">{m.ui_load_failed({}, { locale: lang })}</p>
   const canvasWidth = layout.width * effectiveZoom + 2 * CANVAS_LEFT
@@ -713,29 +749,20 @@ export function Chart({
             {data.nodes.map((node) => {
               const point = layout.nodes[node.id]
               if (!point) return null
-              const isDateExit = node.kind === 'date' && node.dateRole === 'exit'
-              const jump = node.jumps?.find((link) => link.kind !== 'retry')
-              const jumpsDirectly = Boolean(jump && isDateExit && node.jumps.length === 1)
-              const primary = () => {
-                if (jumpsDirectly && jump) onJump(jump.target)
-                else onSelect(node)
-              }
-              const isVisited = visited.includes(node.id)
-              const isMet = met.includes(node.id)
+              const isFocused = focus === node.id
               return (
-                <FlowchartNodeCard
-                  slots={contentOf(node)}
+                <ChartNodeItem
                   key={node.id}
-                  tabIndex={node.id === activeNodeId ? 0 : -1}
-                  kind={point.kind}
+                  node={node}
+                  point={point}
+                  slots={contentOf(node)}
                   lang={lang}
-                  dateExit={isDateExit}
-                  replay={node.returnsToReducedMenu || node.jumps.some((jump) => jump.kind === 'menuReturn')}
-                  visited={isVisited}
-                  met={isMet}
-                  focusSeq={focusSeq + locateSeq}
-                  focused={focus === node.id}
-                  expanded={jumpsDirectly ? undefined : Boolean(detailOpen && focus === node.id)}
+                  tabIndex={node.id === activeNodeId ? 0 : -1}
+                  visited={visitedSet.has(node.id)}
+                  met={metSet.has(node.id)}
+                  focused={isFocused}
+                  focusSeq={isFocused ? focusSeq + locateSeq : undefined}
+                  detailOpen={isFocused && detailOpen}
                   planner={
                     point.kind === 'option' && overlay?.critical.has(node.id)
                       ? 'critical'
@@ -745,23 +772,10 @@ export function Chart({
                           ? 'trap'
                           : undefined
                   }
-                  onPrimary={primary}
-                  onJump={onJump}
-                  onComment={() => onSelect(node)}
-                  onMouseEnter={() => setHovered(node.id)}
-                  onMouseLeave={() => setHovered((cur) => (cur === node.id ? '' : cur))}
-                  style={{
-                    left: point.x,
-                    top: point.y,
-                    width: point.width,
-                  }}
-                  data={{
-                    node: node.id,
-                    layer: point.layer,
-                    order: point.order,
-                    component: point.component,
-                    met: isMet,
-                  }}
+                  onSelect={handleSelect}
+                  onJump={handleJump}
+                  onHoverStart={handleHoverStart}
+                  onHoverEnd={handleHoverEnd}
                 />
               )
             })}
@@ -784,17 +798,7 @@ export function Chart({
             onFit={fitChart}
             fitMode={fitMode}
             dates={dates}
-            onDate={(id) => {
-              const node = layout.nodes[id]
-              setActiveNodeId(id)
-              centerChart(
-                node.x + node.width / 2,
-                node.y + node.height / 2,
-                matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth',
-              )
-              const label = dates.find((d) => d.id === id)?.label
-              if (label) announce(m.ui_date_jumped({ date: label }, { locale: lang }))
-            }}
+            onDate={handleDate}
             showMap={showMap}
             setShowMap={setShowMap}
           />
@@ -802,7 +806,10 @@ export function Chart({
             lang={lang}
             layout={layout}
             focus={focus}
-            view={view}
+            effectiveZoom={effectiveZoom}
+            sheet={sheet}
+            visibleWidth={visibleWidth}
+            visibleHeight={visibleHeight}
             showMap={showMap}
             pane={pane}
             cancelFocus={cancelFocus}
@@ -813,3 +820,95 @@ export function Chart({
     </div>
   )
 }
+
+const ChartNodeItem = memo(function ChartNodeItem({
+  node,
+  point,
+  slots,
+  lang,
+  tabIndex,
+  visited,
+  met,
+  focused,
+  focusSeq,
+  detailOpen,
+  planner,
+  onSelect,
+  onJump,
+  onHoverStart,
+  onHoverEnd,
+}: {
+  node: GraphNode
+  point: ChartLayout['nodes'][string]
+  slots: CardSlots
+  lang: Lang
+  tabIndex: number
+  visited: boolean
+  met: boolean
+  focused: boolean
+  focusSeq?: number
+  detailOpen: boolean
+  planner?: 'path' | 'critical' | 'trap'
+  onSelect: (n: GraphNode) => void
+  onJump: (target: { sectionId: string; nodeId: string }) => void
+  onHoverStart: (id: string) => void
+  onHoverEnd: (id: string) => void
+}) {
+  const isDateExit = node.kind === 'date' && node.dateRole === 'exit'
+  const jump = node.jumps?.find((link) => link.kind !== 'retry')
+  const jumpsDirectly = Boolean(jump && isDateExit && node.jumps.length === 1)
+  const replay = node.returnsToReducedMenu || node.jumps.some((link) => link.kind === 'menuReturn')
+
+  const onPrimary = useCallback(() => {
+    if (jumpsDirectly && jump) onJump(jump.target)
+    else onSelect(node)
+  }, [jumpsDirectly, jump, onJump, onSelect, node])
+
+  const onComment = useCallback(() => onSelect(node), [onSelect, node])
+  const onMouseEnter = useCallback(() => onHoverStart(node.id), [onHoverStart, node.id])
+  const onMouseLeave = useCallback(() => onHoverEnd(node.id), [onHoverEnd, node.id])
+
+  const style = useMemo(
+    () => ({
+      left: point.x,
+      top: point.y,
+      width: point.width,
+    }),
+    [point.x, point.y, point.width],
+  )
+
+  const data = useMemo(
+    () => ({
+      node: node.id,
+      layer: point.layer,
+      order: point.order,
+      component: point.component,
+      met,
+    }),
+    [node.id, point.layer, point.order, point.component, met],
+  )
+
+  return (
+    <FlowchartNodeCard
+      slots={slots}
+      tabIndex={tabIndex}
+      kind={point.kind}
+      lang={lang}
+      dateExit={isDateExit}
+      replay={replay}
+      visited={visited}
+      met={met}
+      focusSeq={focusSeq}
+      focused={focused}
+      expanded={jumpsDirectly ? undefined : detailOpen}
+      planner={planner}
+      onPrimary={onPrimary}
+      onJump={onJump}
+      onComment={onComment}
+      onMouseEnter={onMouseEnter}
+      onMouseLeave={onMouseLeave}
+      style={style}
+      data={data}
+    />
+  )
+})

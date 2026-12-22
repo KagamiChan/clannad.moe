@@ -58,7 +58,7 @@ export type CompanionModel = {
   onJumpStep: PlannerControls['onJumpStep']
 }
 
-export type PickerState = {
+type PickerState = {
   group: TargetGroup
   query: string
   setQuery: (value: string) => void

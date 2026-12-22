@@ -15,7 +15,7 @@ def entered (s : State) : State :=
 
 /-- The original entry guard suffices for either name mode and every value
 of G51. The first instruction copies that value to F29. -/
-theorem entry (atTitle : s.cursor = none) (unlocked : 2 ≤ s.regs.read ⟨.g,1007⟩) :
+theorem entry {s : State} (atTitle : s.cursor = none) (unlocked : 2 ≤ s.regs.read ⟨.g,1007⟩) :
     Reachable program s (entered s) := by
   let start : State := { cursor := some ⟨6800,0⟩, names := s.names, regs := persistent s.regs }
   refine .cons (.act (.enter 1) (t := start) ?_) (.cons (.act .advance ?_) (.refl _))

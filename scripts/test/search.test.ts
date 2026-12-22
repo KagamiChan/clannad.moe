@@ -207,7 +207,9 @@ test('Spotlight ranks the playable choice before downstream checks', () => {
 test('Spotlight pins route queries above cards and demotes condition branches', () => {
   for (const [lang, query] of [
     ['zh', '智代线'],
+    ['zh', '智代路线'],
     ['en', 'Tomoyo route'],
+    ['en', 'Tomoyo’s route'],
     ['ja', '智代ルート'],
   ] as const) {
     const matches = searchers[lang](query)
@@ -218,6 +220,31 @@ test('Spotlight pins route queries above cards and demotes condition branches', 
     assert.doesNotMatch(hits[1].kind, /^condition/)
     assert.equal(visibleResults(matches, 'condition_branch', false, false).hits[0].kind, 'condition_branch')
   }
+})
+
+test('route-suffixed queries strip qualifiers at query boundaries without breaking literal matches', () => {
+  for (const [lang, query, nodeId] of [
+    ['en', 'Fuko route massage her nose', 'fuuko_0800'],
+    ['en', 'Fuko’s route April 30 massage her nose', 'fuuko_0800'],
+    ['en', 'massage her nose Fuko route', 'fuuko_0800'],
+    ['en', 'Tomoyo route good ending', 'tomoyo_0950'],
+    ['en', 'Tomoyo’s route good ending', 'tomoyo_0950'],
+    ['en', 'good ending Tomoyo’s route', 'tomoyo_0950'],
+    ['en', 'Kyou route bad ending', 'fujibayashi_0060'],
+    ['zh', '智代线 Good Ending', 'tomoyo_0950'],
+    ['zh', '智代路线 Good Ending', 'tomoyo_0950'],
+    ['zh', 'Good Ending 智代线', 'tomoyo_0950'],
+    ['ja', '風子ルート 鼻を揉む', 'fuuko_0800'],
+    ['ja', '鼻を揉む 風子ルート', 'fuuko_0800'],
+    ['ja', '智代ルート グッドエンド', 'tomoyo_0950'],
+    ['ja', '渚ルート グッドエンド', 'nagisa_2010'],
+    ['en', 'Cleared Misae’s route', 'tomoyo_0900'],
+    ['en', 'Nagisa’s True Ending', 'after_story_1740'],
+  ] as const) {
+    assert.equal(searchers[lang](query)[0]?.nodeId, nodeId, `${lang}: ${query}`)
+  }
+  assert.deepEqual(searchers.en('Fuko routes massage her nose'), [])
+  assert.deepEqual(searchers.en('notfuko route massage her nose'), [])
 })
 
 test('Spotlight sorts and filters before capping and groups without losing relevance within routes', () => {
@@ -374,16 +401,41 @@ test('released indexes rank route spellings and the Master achievement in every 
       ['AFTERSTORY', 'after-story'],
       ['Fūko', 'fuuko'],
       ['Ryo', 'fujibayashi'],
+      ['Yohei', 'sunohara'],
+      ['じゅうげきせん', 'gunfight'],
     ]) {
       assert.equal(find(query)[0]?.sectionId, section, lang + ': ' + query)
     }
-    assert.equal(find('Master')[0]?.nodeId, 'fuuko_0850')
+    for (const query of ['Master', '大师', 'マスター']) {
+      assert.equal(find(query)[0]?.nodeId, 'fuuko_0850', lang + ': ' + query)
+    }
     const orb = find({ zh: '光玉', ja: '光の玉', en: 'light orb' }[lang])
     assert.ok(orb.slice(0, 60).some((hit) => hit.nodeId === 'after_story_1812'))
     assert.ok(find('光玉').some((hit) => hit.nodeId === 'after_story_1812'))
     assert.ok(find(lang === 'en' ? 'Ushio' : '汐').some((hit) => hit.nodeId === 'after_story_0800'))
     assert.ok(find('AFTERSTORY').some((hit) => hit.parent))
     assert.ok(find('4/20').some((hit) => hit.date))
+  }
+})
+
+test('glossary alternate spellings resolve to their target routes in released search indexes', () => {
+  // Alternate spellings listed in docs/glossary.md (arc aliases on line 19 and character spellings on line 80).
+  const glossaryAliases = [
+    ['After Story', 'after-story'],
+    ['后日谈', 'after-story'],
+    ['後日談', 'after-story'],
+    ['アフターストーリー', 'after-story'],
+    ['Kyo', 'fujibayashi'],
+    ['Fuuko', 'fuuko'],
+    ['Yukimura', 'nagisa'],
+  ] as const
+  for (const lang of searchLocales) {
+    const find = createSearcher(JSON.parse(serializeSearchIndex(searchIndexes[lang])) as SearchIndex)
+    for (const [query, section] of glossaryAliases) {
+      const top = find(query)[0]
+      assert.equal(top?.kind, 'route', `${lang}: ${query} should rank a route result first`)
+      assert.equal(top?.sectionId, section, `${lang}: ${query} should resolve to ${section}`)
+    }
   }
 })
 
