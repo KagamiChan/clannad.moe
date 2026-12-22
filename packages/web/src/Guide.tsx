@@ -621,7 +621,7 @@ export function Guide({
             nodeIndex={nodeIndex}
             steamMenus={steamMenus ?? menuResource.value}
             steamMenusLoading={!steamMenus && !menuResource.value && !menuResource.failed}
-            steamMenusFailed={menuResource.failed || indexResource.failed}
+            detailLoadFailed={menuResource.failed || indexResource.failed}
             jumpToNode={jumpToNode}
             navigateNode={navigateNode}
             planFromHere={

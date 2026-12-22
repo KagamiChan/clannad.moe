@@ -238,7 +238,7 @@ test.describe(() => {
     expect(failed, 'The node index chunk must fail once').toBeTruthy()
     const failedUrl = page.url()
     expect(failedUrl).toMatch(/node=apr20_0360/)
-    await expect(page.locator('.load-error')).toHaveText(/无法加载游戏内选项/, { useInnerText: true })
+    await expect(page.locator('.load-error')).toHaveText(/无法加载节点详情/, { useInnerText: true })
     await page.unroute(nodeIndexChunk)
     await page.locator('.load-error button').click()
     await expect(page.getByRole('heading', { name: '心跳☆高中' })).toBeVisible()

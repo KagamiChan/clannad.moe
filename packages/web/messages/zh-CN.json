@@ -81,7 +81,7 @@
   "ui_detail_guard": "剧情进度",
   "ui_game_menu_title": "游戏内选项",
   "ui_game_menu_loading": "正在加载游戏内选项…",
-  "ui_game_menu_load_failed": "无法加载游戏内选项",
+  "ui_detail_load_failed": "无法加载节点详情",
   "ui_go_to": "前往 {target} →",
   "ui_historical_menu_title": "历史条件选项",
   "ui_includes_skipped": "含未触发",

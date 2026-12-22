@@ -81,7 +81,7 @@
   "ui_detail_guard": "Story progress",
   "ui_game_menu_title": "Game choices",
   "ui_game_menu_loading": "Loading game choices…",
-  "ui_game_menu_load_failed": "Could not load game choices",
+  "ui_detail_load_failed": "Could not load node details",
   "ui_go_to": "Go to {target} →",
   "ui_historical_menu_title": "Earlier choices",
   "ui_includes_skipped": "including skipped choices",
