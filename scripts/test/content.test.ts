@@ -76,9 +76,9 @@ test('all 49 endings use uniform casing and script across zh, en, and ja', () =>
 })
 
 const forbiddenCopy = {
-  zh: /正在走|(?:普通|公共|渚|风子|胜平|智代|美佐枝|有纪宁|琴美|春原|幸村|杏|椋)分支|线路|光玉获得|光之玉|光的玉|“光”|「光」|春园|学院篇|草野球|后日谈|(?:BAD|GOOD|TRUE) ENDING/,
+  zh: /正在走|(?:普通|公共|渚|风子|胜平|智代|美佐枝|有纪宁|琴美|春原|幸村|杏|椋)分支|线路|光玉获得|光之玉|光的玉|“光”|「光」|春园|学院篇|草野球|后日谈|(?:BAD|GOOD|TRUE) ENDING|(?:渚|风子|胜平|智代|美佐枝|有纪宁|琴美|春原|幸村|杏|椋|秋生|公共|AFTER STORY)的?(?:真|好|坏)结局|汐的?结局/,
   en: /\b(?:Kyo|(?:Nagisa|Fuko|Kappei|Tomoyo|Yukine|Kotomi|Misae|Kyou|Ryou|Sunohara|Koumura|[Cc]ommon)(?:’s|'s)? branch|(?:Good|Bad|True) End|orbs? of light|Light orbs?|light orbs?|Kotomi's Affection)\b/,
-  ja: /琴美|「光」|光玉|(?:渚|共通|通常)の分岐|\bEnding\b|アフターストーリー|ガンゲーム|後日談|略去/,
+  ja: /琴美|「光」|光玉|(?:渚|共通|通常)の分岐|\bEnding\b|アフターストーリー|ガンゲーム|後日談|略去|(?:グッド|バッド|トゥルー)エンド\d|AFTER STORYのバッドエンド/,
 }
 
 function checkGlossary(lang: keyof typeof forbiddenCopy, text: string, source: string, condition = false) {
@@ -89,6 +89,8 @@ function checkGlossary(lang: keyof typeof forbiddenCopy, text: string, source: s
       : text
   assert.doesNotMatch(wording, forbiddenCopy[lang], source)
   if (lang === 'en') assert.doesNotMatch(text, /\b(?:sandlot baseball|Fuuko|Yukimura)\b|'s route\b/i, source)
+  if (lang === 'zh' && source.endsWith('.safeTag')) assert.doesNotMatch(text, /是否/, source)
+  if (lang === 'ja' && source.startsWith('ja/sections/')) assert.doesNotMatch(text, /·/, source)
   const editorial = text.replaceAll('TBS official site (After Story)', '').replaceAll('CLANNAD ~After Story~', '')
   assert.doesNotMatch(editorial, /\bAfter Story\b/, source)
   // Compact status badges use single uppercase words. Prose spells out the ending class.
@@ -148,6 +150,36 @@ test('guide copy follows the trilingual glossary, including condition titles', (
       }
       checkValues(lang + '/' + file, values, conditions)
     }
+  }
+})
+
+test('glossary checks reject prohibited ending names, suffix spacing, safeTag 是否, and Japanese ASCII middle dots', () => {
+  const rejected: [keyof typeof forbiddenCopy, string, string][] = [
+    ['ja', 'ことみバッドエンド2へ。', 'ja/sections/kotomi.json node.kotomi_0900.guideNote'],
+    ['ja', '初回はグッドエンド1で光の玉を入手。', 'ja/sections/sunohara.json node.sunohara_0560.guideNote'],
+    ['ja', 'AFTER STORYのバッドエンドへ。', 'ja/sections/after-story.json node.after_story_1180.guideNote'],
+    ['ja', '風子 · これまでの選択', 'ja/sections/fuuko.json node.fuuko_1410.text'],
+    ['zh', '未达成过渚的真结局', 'zh/sections/after-story.json node.after_story_1740.guideNote'],
+    ['zh', '选「不呼唤」则进入汐结局。', 'zh/sections/after-story.json node.after_story_1860.guideNote'],
+    ['zh', '进入琴美坏结局', 'zh/sections/kotomi.json node.kotomi_0900.guideNote'],
+    ['zh', '4/26 · 是否帮助风子', 'zh/sections/fuuko.json node.fuuko_0140.safeTag'],
+  ]
+  for (const [lang, text, source] of rejected) {
+    assert.throws(() => checkGlossary(lang, text, source), `${lang} should reject: ${text}`)
+  }
+
+  const allowed: [keyof typeof forbiddenCopy, string, string][] = [
+    ['ja', 'ことみバッドエンド 2へ。', 'ja/sections/kotomi.json node.kotomi_0900.guideNote'],
+    ['ja', '初回はグッドエンド 1で光の玉を入手。', 'ja/sections/sunohara.json node.sunohara_0560.guideNote'],
+    ['ja', 'AFTER STORY バッドエンドへ。', 'ja/sections/after-story.json node.after_story_1180.guideNote'],
+    ['ja', '風子・これまでの選択', 'ja/sections/fuuko.json node.fuuko_1410.text'],
+    ['zh', '未达成过渚 True Ending', 'zh/sections/after-story.json node.after_story_1740.guideNote'],
+    ['zh', '选「不呼唤」则进入汐 Ending。', 'zh/sections/after-story.json node.after_story_1860.guideNote'],
+    ['zh', '好/真结局', 'packages/web/messages/zh-CN.json ui_plan_filter_positive'],
+    ['zh', '4/26 · 帮助风子', 'zh/sections/fuuko.json node.fuuko_0140.safeTag'],
+  ]
+  for (const [lang, text, source] of allowed) {
+    assert.doesNotThrow(() => checkGlossary(lang, text, source), `${lang} should allow: ${text}`)
   }
 })
 
