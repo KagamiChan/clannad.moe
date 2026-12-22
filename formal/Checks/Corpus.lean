@@ -105,8 +105,9 @@ def checkTitleFrontier : IO Unit := do
   let found ← discover p (Solver.buildGraph p #[goal]) #[task] {} db
   unless db.newPoints.size == 193 && found.proved.contains key do
     throw (IO.userError "pending title successors were lost at the worklist batch boundary")
-  -- These runs reach the same checkpoint. Reusing its interrupt suffix must
-  -- keep the earlier playthrough in the second run's certificate.
+  -- These runs reach the same checkpoint state with distinct move prefixes.
+  -- State-deduplicated title expansion preserves the first prefix and skips
+  -- re-attaching later move prefixes for the same state.
   let start : Solver.Path := {}
   let some entered := start.step p (.enter 0) | throw (IO.userError "missing fixture entry")
   let some back := entered.step p .interrupt | throw (IO.userError "missing fixture interrupt")
@@ -114,10 +115,16 @@ def checkTitleFrontier : IO Unit := do
   let points : Array (Cursor × Checkpoint) := #[entered,again].map fun path =>
     (Cursor.mk 1 0, {path := path, memory := {}, hit := default, origins := []})
   let atMenu : Observation := ⟨⟨1,0⟩,some (.choose 0),none,none,0⟩
-  let task := {task with plans := [[atMenu]], accepts := fun cert =>
+  let firstTask := {task with plans := [[atMenu]], accepts := fun cert =>
+    cert.history == [.enter 0,.interrupt,.enter 0] && checkCertificate p [atMenu] cert}
+  let foundFirst ← discover p (Solver.buildGraph p #[atMenu]) #[firstTask] {} {newPoints := points}
+  unless foundFirst.proved.contains key do
+    throw (IO.userError "lost the first checkpoint prefix on title expansion")
+  let dupTask := {task with plans := [[atMenu]], accepts := fun cert =>
     cert.history == [.enter 0,.interrupt,.enter 0,.interrupt,.enter 0] && checkCertificate p [atMenu] cert}
-  let found ← discover p (Solver.buildGraph p #[atMenu]) #[task] {} {newPoints := points}
-  unless found.proved.contains key do throw (IO.userError "discarded a distinct title history")
+  let foundDup ← discover p (Solver.buildGraph p #[atMenu]) #[dupTask] {} {newPoints := points}
+  if foundDup.proved.contains key then
+    throw (IO.userError "re-emitted a duplicate title state for an already-expanded checkpoint state")
 
 private def prologueChoice (p : Program) (c : Catalog) : IO Trace := do
   let some #[goal] := c.goals["apr14_0030"]? | throw (IO.userError "missing prologue option mapping")

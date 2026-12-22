@@ -389,38 +389,42 @@ def diagnoseTask (p : Program) (graph : Graph) (task : Task) (db : Corpus) :
   return (diag,found)
 
 
-/-- The frontier reads only the starting machine state. Run its full bound
-once per state, then join every returned suffix to the actual witness prefix. -/
+/-- The frontier reads only the starting machine state. Expand each unique
+checkpoint state at most once and emit each reachable title state at most once,
+attaching the first witness prefix that reached it. -/
 private structure TitleRoots where
   queue : Array Path := #[]
   head : Nat := 0
-  seen : Std.HashSet (NameMode × Moves) := {}
-  suffixes : Std.HashMap State (Array Path × Bool) := {}
+  seen : Std.HashSet State := {}
+  emitted : Std.HashSet State := {}
   limited : Bool := false
 
 private def TitleRoots.advance (roots : TitleRoots) (p : Program) (starts : Array Path)
     (budget : Nat) : TitleRoots × Array Path := Id.run do
   let mut r := roots
   for path in starts do
-    let key := (path.state.names,path.moves)
-    unless r.seen.contains key do
-      r := {r with seen := r.seen.insert key, queue := r.queue.push path}
+    if path.state.cursor.isNone then
+      r := {r with emitted := r.emitted.insert path.state}
+    unless r.seen.contains path.state do
+      r := {r with seen := r.seen.insert path.state, queue := r.queue.push path}
   let mut titles := #[]
   let stop := min r.queue.size (r.head + budget)
   for i in [r.head:stop] do
     let root := r.queue[i]!
-    let cached := r.suffixes[root.state]?
-    let (suffixes,limited) := match cached with
-      | some result => result
-      | none => titlePrefixes p #[{state := root.state}] budget
-    if cached.isNone then r := {r with suffixes := r.suffixes.insert root.state (suffixes,limited)}
+    let (suffixes,limited) := titlePrefixes p #[{state := root.state}] budget
     for suffix in suffixes do
-      let moves := suffix.moves.reverse.foldl (fun ms (a,n) => push ms a n) root.moves
-      titles := titles.push {suffix with moves}
+      unless r.emitted.contains suffix.state do
+        r := {r with emitted := r.emitted.insert suffix.state}
+        let moves := suffix.moves.reverse.foldl (fun ms (a,n) => push ms a n) root.moves
+        titles := titles.push {suffix with moves}
     r := {r with limited := r.limited || limited}
   if stop == r.queue.size then r := {r with queue := #[], head := 0}
   else r := {r with head := stop}
   return (r,titles)
+
+/-- Maximum consecutive zero-yield rounds (no task solved and no corpus growth)
+before exiting the worklist and handing remaining open rows to `discoverEntries`. -/
+private def maxZeroYieldRounds : Nat := 2
 
 /-- Each round reads one snapshot. Unresolved plans keep their slices and
 receive only the checkpoints and title states admitted since their last round. -/
@@ -435,6 +439,7 @@ def discover (p : Program) (graph : Graph) (tasks : Array Task) (idx : Tags) (in
   let mut frontier : TitleRoots := {}
   let mut checkedSize : Option Nat := none
   let mut round := 0
+  let mut zeroYield := 0
   let mut dispatched := 0
   let mut advanceNanos := 0
   let mut solveNanos := 0
@@ -461,6 +466,8 @@ def discover (p : Program) (graph : Graph) (tasks : Array Task) (idx : Tags) (in
     if round > 1 then advanceNanos := advanceNanos + (advanceEnd-advanceStart)
     frontier := nextFrontier
     let roots := titles ++ evolved
+    let beforeTraces := d.db.traces.size
+    let mut added := false
     if !(roots.isEmpty && points.isEmpty && (frontier.head < frontier.queue.size)) then
       let changed := checkedSize != some db.traces.size
       checkedSize := some db.traces.size
@@ -498,7 +505,6 @@ def discover (p : Program) (graph : Graph) (tasks : Array Task) (idx : Tags) (in
           continue
         workers := workers.push (← IO.asTask (IO.lazyPure fun _ =>
           if changed && entry.task.covered db then none else some (solvePending p graph ret entry points starts)))
-      let mut added := false
       for worker in workers do
         let some (entry,found,diag) ← IO.wait worker >>= IO.ofExcept | continue
         let key := entry.task.reportKey
@@ -515,8 +521,12 @@ def discover (p : Program) (graph : Graph) (tasks : Array Task) (idx : Tags) (in
       let solveEnd ← IO.monoNanosNow
       if round > 1 then solveNanos := solveNanos + (solveEnd-solveStart)
       dispatched := dispatched + workers.size
-      unless added || (frontier.head < frontier.queue.size) do break
       pending := retry
+    if added || d.db.traces.size > beforeTraces then
+      zeroYield := 0
+    else
+      zeroYield := zeroYield + 1
+    unless added || (frontier.head < frontier.queue.size && zeroYield < maxZeroYieldRounds) do break
   IO.println s!"Worklist finished after {round} rounds with {d.db.traces.size} replays, {d.withdrawn} unproved derived tasks withdrawn before dispatch after their condition passed, steady advance {advanceNanos/1000000} ms, steady solve {solveNanos/1000000} ms."
   (← IO.getStdout).flush
   return d
@@ -892,6 +902,74 @@ def conditionRetirementTest : IO Unit := do
   conditionWitnessRetirementTest
   conditionChoiceRetirementTest
   conditionExplicitChoiceTest
+
+/-- `TitleRoots.advance` deduplicates queued checkpoints by machine `State` and
+emits each evolved title `State` at most once across rounds. -/
+def checkTitleFrontierDedup : IO Unit := do
+  let flag : Slot := ⟨.g,1⟩
+  let menu := Op.menu ⟨.f,0⟩ #[⟨1,none⟩]
+  let first := Scene.mk 1 #[] (.flat #[⟨1,menu⟩,⟨2,menu⟩,⟨3,.returnmenu⟩])
+  let second := Scene.mk 2 #[] (.flat #[⟨1,.set flag (.lit 1)⟩,⟨2,.returnmenu⟩])
+  let p := Program.mk [first,second] #[⟨1,1,.lit 1⟩,⟨2,2,.read flag⟩] ⟨.g,0⟩ #[] #[]
+  let start : Path := {}
+  let some entered := start.step p (.enter 0) | throw (IO.userError "missing dedup fixture entry")
+  let some back := entered.step p .interrupt | throw (IO.userError "missing dedup fixture interrupt")
+  let some again := back.step p (.enter 0) | throw (IO.userError "missing dedup repeated entry")
+  unless entered.state == again.state && entered.moves != again.moves do
+    throw (IO.userError "dedup fixture did not produce identical states with distinct moves")
+  let (r1,t1) := ({} : TitleRoots).advance p #[entered,again] 192
+  unless r1.seen.size == 1 && t1.size == 1 do
+    throw (IO.userError "TitleRoots queued or emitted duplicate checkpoint states")
+  unless expand t1[0]!.moves == [.enter 0,.interrupt] do
+    throw (IO.userError "TitleRoots did not preserve the first checkpoint prefix")
+  -- Re-submitting an already-seen checkpoint state on a later round emits nothing.
+  let (r2,t2) := r1.advance p #[again] 192
+  unless t2.isEmpty && r2.queue.isEmpty do
+    throw (IO.userError "TitleRoots re-emitted a duplicate title state on a later round")
+  -- A distinct checkpoint state that interrupts to the same title state must not
+  -- re-emit that title state, while a checkpoint reaching a new title state must emit it.
+  let some atSecondMenu := entered.step p (.choose 0) | throw (IO.userError "missing second menu step")
+  let atFlagged : Path := {state := {cursor := some ⟨2,0⟩}, moves := [(.enter 1,1)]}
+  unless atSecondMenu.state != entered.state && atFlagged.state != atSecondMenu.state do
+    throw (IO.userError "dedup fixture did not produce distinct checkpoint states")
+  let (r3,t3) := r2.advance p #[atSecondMenu,atFlagged] 192
+  unless r3.seen.size == 3 && t3.size == 1 && t3[0]!.state.regs.read flag == 1 do
+    throw (IO.userError "TitleRoots either re-emitted a duplicate title state or missed a new title state")
+
+/-- `Worklist.discover` still solves a witness reached within `maxZeroYieldRounds`,
+and exits deterministically once consecutive zero-yield rounds reach the cap. -/
+def checkWorklistZeroYieldCap : IO Unit := do
+  let flag : Slot := ⟨.g,1⟩
+  let menu := Op.menu ⟨.f,0⟩ #[⟨1,none⟩]
+  let makeProgram := fun (prefixMenus : Nat) =>
+    let code := (Array.range prefixMenus).map fun i => Instr.mk i menu
+    let first := Scene.mk 1 #[] (.flat (code ++ #[⟨prefixMenus+1,.set flag (.lit 1)⟩,
+      ⟨prefixMenus+2,.nar none⟩,⟨prefixMenus+3,.set flag (.lit 0)⟩,⟨prefixMenus+4,.returnmenu⟩]))
+    let second := Scene.mk 2 #[] (.flat #[⟨1,.returnmenu⟩])
+    Program.mk [first,second] #[⟨1,1,.lit 1⟩,⟨2,2,.read flag⟩] ⟨.g,0⟩ #[] #[]
+  let goal : Observation := ⟨⟨2,0⟩,some .advance,none,none,0⟩
+  let key := ("fixture","zeroYieldCap")
+  let runFixture := fun (prefixMenus : Nat) => do
+    let p := makeProgram prefixMenus
+    let db ← IO.ofExcept (({} : Corpus).indexTrace p {} ⟨.steamDefault,#[(.enter 0,1),(.choose 0,prefixMenus)]⟩)
+    let task : Task := {
+      key := key
+      plans := [[goal]]
+      covered := fun _ => false
+      accepts := fun cert => checkCertificate p [goal] cert }
+    discover p (buildGraph p #[goal]) #[task] {} db
+  -- Each menu has 2 BFS branches (interrupt, choose 0), so a 192-pop titlePrefixes
+  -- search advances fewer than 100 menus from any checkpoint. 300 menus place the
+  -- flagged suffix out of reach of round 1 (indices 0..191) but within round 2.
+  let withinCap ← runFixture 300
+  unless withinCap.proved.contains key do
+    throw (IO.userError "Worklist.discover exited before draining a witness within the zero-yield cap")
+  -- 192 * (maxZeroYieldRounds + 1) menus place the flagged suffix beyond the
+  -- checkpoints drained in the first maxZeroYieldRounds rounds, so discover must
+  -- stop at the stagnation cap.
+  let pastCap ← runFixture (192 * (maxZeroYieldRounds + 1))
+  if pastCap.proved.contains key then
+    throw (IO.userError "Worklist.discover did not exit at the zero-yield stagnation cap")
 
 
 end Clannad.Verify

@@ -263,6 +263,8 @@ def main (_args : List String) : IO Unit := do
   Checks.checkGraphDuplicateEdgeId program sections table
   Checks.checkTitleFrontier
   Verify.checkTitleBudgetCache
+  Verify.checkTitleFrontierDedup
+  Verify.checkWorklistZeroYieldCap
   let (occurrences, physical) ← IO.ofExcept do
     sceneIndexTests
     narrationReplayTests
