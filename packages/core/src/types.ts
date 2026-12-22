@@ -1,6 +1,6 @@
 import type { ProgressRequirement } from './progress.ts'
 
-export type GuideJump = {
+type GuideJump = {
   kind: 'transition' | 'retry' | 'menuReturn'
   line?: number
   clickLine?: number

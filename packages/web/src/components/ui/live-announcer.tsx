@@ -1,13 +1,13 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react'
 
-export type LivePoliteness = 'polite' | 'assertive'
+type LivePoliteness = 'polite' | 'assertive'
 
-export type AnnounceOptions = {
+type AnnounceOptions = {
   politeness?: LivePoliteness
   debounceMs?: number
 }
 
-export type AnnounceFn = (message: string, options?: AnnounceOptions) => () => void
+type AnnounceFn = (message: string, options?: AnnounceOptions) => () => void
 
 const noop = () => {}
 

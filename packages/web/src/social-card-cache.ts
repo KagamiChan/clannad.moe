@@ -12,7 +12,7 @@ interface DefaultCacheStorage {
   default?: SocialCardCacheStore
 }
 
-export interface SocialCardHandlerOptions<TCard> {
+interface SocialCardHandlerOptions<TCard> {
   cards: ReadonlyMap<string, TCard>
   render: (card: TCard, url: URL) => Promise<Uint8Array<ArrayBuffer>>
   getCache?: () => SocialCardCacheStore | undefined

@@ -309,11 +309,11 @@ export function nodeSchemas(zod: typeof z) {
 type Schemas = ReturnType<typeof nodeSchemas>
 export type SkipCauses = z.infer<Schemas['skipCauses']>
 export type StoredSection = z.infer<Schemas['section']>
-export type SemanticNode = z.infer<Schemas['semantic']>
+type SemanticNode = z.infer<Schemas['semantic']>
 export type SemanticNodeKind = SemanticNode['semanticKind']
 
 type Input = { id: string; kind: string; conditionRef?: ChoiceRef; choiceRef?: ChoiceRef }
-export type DetailNodeModel<N extends Input> = {
+type DetailNodeModel<N extends Input> = {
   [K in SemanticNodeKind]: { semanticKind: K } & (K extends 'condition-branch'
     ? { parent: N; source?: ChoiceRef }
     : K extends 'choice-option'

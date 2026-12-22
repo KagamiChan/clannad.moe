@@ -8,12 +8,7 @@ import {
   orbKeys,
   type SteamAchievement,
 } from './steam-achievements'
-export {
-  isAchievementUnlocked,
-  unlockedAchievementCount,
-  otherAchievementsProgress,
-  orbKeys,
-} from './steam-achievements'
+export { orbKeys } from './steam-achievements'
 import { activeSavePoints } from './save-points'
 import { coreValue, m, routeLabel, type Lang } from './i18n'
 import { createPathPlanner, type Plan, type RunHistory } from '@clannad/core/path-planner'
@@ -202,7 +197,9 @@ export function savePointsForGuide(
   progress: ReadonlySet<string>,
   index: ReadonlyMap<string, NodeIndexEntry>,
   lang: Lang,
-  context?: { plan?: Plan; full: boolean; replay: boolean } | { school?: RunHistory['school'] },
+  context?:
+    | { plan: Plan; full: boolean; replay: boolean; current?: RunHistory['current'] }
+    | { school?: RunHistory['school'] },
 ) {
   const targets = new Map(plannerTargets.map((target) => [target.id, target]))
   const locale = { locale: lang }
@@ -234,7 +231,7 @@ export function savePointsForGuide(
     requirementLabel,
     (done) => m.ui_plan_unlock_title({ done }, locale),
     selected
-      ? { choices: context.plan?.choices ?? [], replay: context.replay }
+      ? { choices: context.plan.choices, replay: context.replay, current: context.current }
       : pathPlanner.requirements([...progress], context?.school),
     selected && context.full,
     m.ui_route_era_school({}, locale),

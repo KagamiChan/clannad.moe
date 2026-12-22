@@ -207,7 +207,9 @@ test('Spotlight ranks the playable choice before downstream checks', () => {
 test('Spotlight pins route queries above cards and demotes condition branches', () => {
   for (const [lang, query] of [
     ['zh', '智代线'],
+    ['zh', '智代路线'],
     ['en', 'Tomoyo route'],
+    ['en', 'Tomoyo’s route'],
     ['ja', '智代ルート'],
   ] as const) {
     const matches = searchers[lang](query)
@@ -257,6 +259,31 @@ test('short character route aliases pin route jump cards and qualify route endin
       `${lang} "${query}" ranked cross-route card at ${crossRouteRank} before sunohara_0560 at ${targetRank}`,
     )
   }
+})
+
+test('route-suffixed queries strip qualifiers at query boundaries without breaking literal matches', () => {
+  for (const [lang, query, nodeId] of [
+    ['en', 'Fuko route massage her nose', 'fuuko_0800'],
+    ['en', 'Fuko’s route April 30 massage her nose', 'fuuko_0800'],
+    ['en', 'massage her nose Fuko route', 'fuuko_0800'],
+    ['en', 'Tomoyo route good ending', 'tomoyo_0950'],
+    ['en', 'Tomoyo’s route good ending', 'tomoyo_0950'],
+    ['en', 'good ending Tomoyo’s route', 'tomoyo_0950'],
+    ['en', 'Kyou route bad ending', 'fujibayashi_0060'],
+    ['zh', '智代线 Good Ending', 'tomoyo_0950'],
+    ['zh', '智代路线 Good Ending', 'tomoyo_0950'],
+    ['zh', 'Good Ending 智代线', 'tomoyo_0950'],
+    ['ja', '風子ルート 鼻を揉む', 'fuuko_0800'],
+    ['ja', '鼻を揉む 風子ルート', 'fuuko_0800'],
+    ['ja', '智代ルート グッドエンド', 'tomoyo_0950'],
+    ['ja', '渚ルート グッドエンド', 'nagisa_2010'],
+    ['en', 'Cleared Misae’s route', 'tomoyo_0900'],
+    ['en', 'Nagisa’s True Ending', 'after_story_1740'],
+  ] as const) {
+    assert.equal(searchers[lang](query)[0]?.nodeId, nodeId, `${lang}: ${query}`)
+  }
+  assert.deepEqual(searchers.en('Fuko routes massage her nose'), [])
+  assert.deepEqual(searchers.en('notfuko route massage her nose'), [])
 })
 
 test('Spotlight sorts and filters before capping and groups without losing relevance within routes', () => {
