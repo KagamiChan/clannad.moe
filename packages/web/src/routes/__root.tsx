@@ -7,6 +7,7 @@ import { plexSansUrl } from '../fonts'
 import { NavigationProgress } from '../navigation-progress'
 import { SiteShell } from '../SiteShell'
 import { BrandWordmark } from '../brand'
+import { site } from '../editorial'
 import '../style.css'
 
 export const Route = createRootRoute({
@@ -18,7 +19,6 @@ export const Route = createRootRoute({
     meta: [
       { charSet: 'utf-8' },
       { name: 'viewport', content: 'width=device-width, initial-scale=1' },
-      { title: 'CLANNAD.MOE' },
       { name: 'theme-color', content: '#fbfcfa' },
     ],
     links: [
@@ -46,13 +46,18 @@ function RootMessage({ missing = false }: { missing?: boolean }) {
         home: m.ui_root_home({}, { locale }),
         guide: m.ui_root_guide({}, { locale }),
       }
-    : { missing: '404', error: 'CLANNAD.MOE', home: '/', guide: '/guide/' }
+    : { missing: '404', error: 'Error', home: '/', guide: '/guide/' }
+  const heading = missing ? copy.missing : copy.error
+  const title = `${heading} · ${site}`
+  useEffect(() => {
+    document.title = title
+  }, [title])
   const home = `/${LANG_KEY[locale]}/`
   const card = (
     <div className="flex flex-1 items-center justify-center px-4">
       <div className="load-error w-full max-w-md" role="alert">
         {missing && <span className="tracking-widest text-[var(--ink-muted)]">404</span>}
-        <h1 className="text-xl font-medium text-[var(--ink-primary)]">{missing ? copy.missing : copy.error}</h1>
+        <h1 className="text-xl font-medium text-[var(--ink-primary)]">{heading}</h1>
         <div className="mt-2 flex flex-wrap justify-center gap-2 font-medium">
           <a
             className="rounded-lg bg-[var(--accent-sky)] px-4 py-2 text-white hover:bg-[var(--accent-sky-deep)]"
@@ -72,19 +77,27 @@ function RootMessage({ missing = false }: { missing?: boolean }) {
   )
   if (!hasUiCatalog(locale)) {
     return (
-      <div className="site-shell flex min-h-dvh flex-col">
-        <header className="border-b border-[var(--border-soft)] p-4">
-          <a href={home}>
-            <BrandWordmark />
-          </a>
-        </header>
-        <main id="main" className="flex flex-1">
-          {card}
-        </main>
-      </div>
+      <>
+        <title>{title}</title>
+        <div className="site-shell flex min-h-dvh flex-col">
+          <header className="border-b border-[var(--border-soft)] p-4">
+            <a href={home}>
+              <BrandWordmark />
+            </a>
+          </header>
+          <main id="main" className="flex flex-1">
+            {card}
+          </main>
+        </div>
+      </>
     )
   }
-  return <SiteShell lang={locale}>{card}</SiteShell>
+  return (
+    <>
+      <title>{title}</title>
+      <SiteShell lang={locale}>{card}</SiteShell>
+    </>
+  )
 }
 
 function RootComponent() {

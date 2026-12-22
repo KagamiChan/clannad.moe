@@ -7,6 +7,7 @@ import { getCachedChapter, loadChapter, loadGuideSection } from '../../../chapte
 import { useContext, useState } from 'react'
 import { m, type Lang } from '../../../i18n'
 import { resolveGuideUrl, sectionLink } from '../../../manifest'
+import { site } from '../../../editorial'
 import { GuideChartContext } from '../../../Guide'
 import { Chart } from '../../../chart'
 
@@ -87,10 +88,12 @@ export function GuideChapterPending() {
 
 export function GuideLoadErrorPage() {
   const { lang } = getRouteApi('/$lang').useRouteContext()
+  const message = m.ui_load_failed({}, { locale: lang })
   return (
     <main className="book">
+      <title>{`${message} · ${site}`}</title>
       <div className="load-error" role="alert">
-        <span>{m.ui_load_failed({}, { locale: lang })}</span>
+        <span>{message}</span>
         <button type="button" onClick={() => location.reload()}>
           {m.ui_reload_page({}, { locale: lang })}
         </button>
