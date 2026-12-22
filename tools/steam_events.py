@@ -1,13 +1,108 @@
 """Plan visits to indexed events, including prior decisions across chapters."""
-from collections import deque
+from bisect import bisect_left
+from collections import defaultdict, deque
+from concurrent.futures import ProcessPoolExecutor
 import json
+import os
 from pathlib import Path
 
-from pak_search import EXIT, MENU, search, update
+from pak_search import ADD, COPY, EXIT, JUMPS, MENU, SET, SUB, TEST, TRANSFER, search, update
 from steam_catalog import location
 from steam_paths import contexts
 
 ROOT = Path(__file__).resolve().parents[1] / "data" / "steam"
+_WORKER_STATE = ()
+
+
+def air_dead_registers(code):
+    """Exact backward register liveness over the uncollapsed AIR control-flow graph.
+
+    Unlike air_graph.compile_flow, this never eliminates reconverging tests so
+    every event guard operand, COPY source, and SAVE-to-BIRD carried register
+    (12001..12069) remains live.
+    """
+    if not code:
+        return {}
+    from air_graph import BIRD, SAVE
+
+    offsets = defaultdict(list)
+    for s, i in sorted(code):
+        offsets[s].append(i)
+
+    def at(s, i=0):
+        return s, offsets[s][bisect_left(offsets[s], i)]
+
+    edges = {}
+    all_regs = set()
+    for k, (op, arg, after) in code.items():
+        s, _ = k
+        if op in JUMPS:
+            targets = (at(s, arg),)
+        elif op == TRANSFER:
+            targets = (at(arg),) if arg in offsets else ()
+        elif op == EXIT:
+            targets = (at(BIRD),) if k == SAVE and BIRD in offsets else ()
+        elif op == TEST:
+            targets = (at(s, after), at(s, arg[3]))
+            all_regs.add(arg[0])
+        elif op in (MENU, 1, SET, ADD, SUB):
+            targets = (at(s, after),)
+            all_regs.add(arg[0])
+        elif op == COPY:
+            targets = (at(s, after),)
+            all_regs.update(arg)
+        else:
+            targets = ()
+        edges[k] = targets
+
+    pred = defaultdict(list)
+    for k, targets in edges.items():
+        for t in targets:
+            pred[t].append(k)
+
+    live = {k: set() for k in edges}
+    todo = deque(edges)
+    in_todo = set(edges)
+    while todo:
+        k = todo.pop()
+        in_todo.remove(k)
+        op, arg, _ = code[k]
+        regs = set().union(*(live[t] for t in edges[k])) if edges[k] else set()
+        if op in (TEST, ADD, SUB):
+            regs.add(arg[0])
+        elif op in (MENU, 1, SET):
+            regs.discard(arg[0])
+        elif op == COPY:
+            regs.discard(arg[0])
+            regs.add(arg[1])
+        elif k == SAVE:
+            regs.intersection_update(range(12001, 12070))
+        if regs != live[k]:
+            live[k] = regs
+            for p in pred[k]:
+                if p not in in_todo:
+                    todo.append(p)
+                    in_todo.add(p)
+
+    return {
+        k: tuple(sorted(all_regs - live[k]))
+        for k, (op, _, _) in code.items()
+        if op == MENU
+    }
+
+
+def _init_worker(game, code, dead):
+    global _WORKER_STATE
+    _WORKER_STATE = (game, code, dead)
+
+
+def _verify_one(item):
+    name, event = item
+    game, code, dead = _WORKER_STATE
+    observer = EventObserver(name, event, dead)
+    search(game, code, observer=observer)
+    if not observer.reached:
+        raise ValueError(f"{name}: no guard witness")
 
 
 def steps_for(event):
@@ -57,6 +152,9 @@ class EventObserver:
 
 
 def verify_bindings(game, code, events):
+    for name, event in events.items():
+        if not event.get("guard"):
+            raise ValueError(f"Missing guard for {name}")
     dead = {}
     if game == "Kanon":
         from kanon_graph import compile_graph
@@ -65,13 +163,25 @@ def verify_bindings(game, code, events):
             if op == MENU:
                 dead.setdefault((scene, pc), set(shifts)).difference_update(
                     k for k, bit in shifts.items() if live & (255 << bit))
-    for name, event in events.items():
-        if not event.get("guard"):
-            raise ValueError(f"Missing guard for {name}")
-        observer = EventObserver(name, event, dead)
-        search(game, code, observer=observer)
-        if not observer.reached:
-            raise ValueError(f"{name}: no guard witness")
+        dead = {loc: tuple(sorted(regs)) for loc, regs in dead.items()}
+    elif game == "AIR":
+        dead = air_dead_registers(code)
+    items = list(events.items())
+    workers = min(os.cpu_count() or 1, len(items))
+    if len(items) < 4 or workers <= 1:
+        for name, event in items:
+            observer = EventObserver(name, event, dead)
+            search(game, code, observer=observer)
+            if not observer.reached:
+                raise ValueError(f"{name}: no guard witness")
+        return
+    with ProcessPoolExecutor(
+        max_workers=workers,
+        initializer=_init_worker,
+        initargs=(game, code, dead),
+    ) as pool:
+        for _ in pool.map(_verify_one, items):
+            pass
 
 
 def plan(code, rows, root, event, bird=None):

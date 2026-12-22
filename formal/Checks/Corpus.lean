@@ -176,7 +176,7 @@ def checkSavedSuccessor (p : Program) (book : Array Guide.Section) (table : Guid
       throw (IO.userError "independent --corpus replay lost the nonzero missingSuccessor trace")
     -- Independent verification reads the file through verifyBook, not the live corpus.
     let removedBook := book.map fun chapter => if chapter.sectionId == "public/apr-14" then removed else chapter
-    let report ← verifyBook removedBook table
+    let report ← verifyBook p removedBook table
       {corpus := some file, sectionId := some "public/apr-14", only := some .graph}
     unless report.results.any isMissing do
       throw (IO.userError "verifyBook --corpus replay did not reproduce the missingSuccessor finding")
