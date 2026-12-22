@@ -108,6 +108,20 @@ function addFact(facts: Facts, gate: Gate) {
   restrict(facts, gate.kind === 'history' ? (gate.school ? 's:' : 'r:') + key : key, accepts)
 }
 
+function compareValue(a: string | null, b: string | null) {
+  return a === b ? 0 : a === null ? -1 : b === null ? 1 : a < b ? -1 : 1
+}
+
+function canonicalValues(values: readonly (string | null)[]) {
+  return [...new Set(values)].sort(compareValue)
+}
+
+function canonicalEvidence(evidence: State['evidence']) {
+  return Object.keys(evidence)
+    .sort()
+    .map((name) => [name, canonicalValues(evidence[name])] as const)
+}
+
 export function createPathPlanner(data: PlannerGraph, ranking: Ranking = 'normal') {
   const nodes = new Map(data.nodes.map((node) => [node.id, node]))
   const reverse = new Map<string, string[]>()
@@ -550,9 +564,20 @@ export function createPathPlanner(data: PlannerGraph, ranking: Ranking = 'normal
       }
       return keys
     }
-    const query = join ? JSON.stringify([routes, [...forbidden!]]) : ''
-    const factCache = caches.get(query) ?? new Map<string, Facts | undefined>()
-    caches.set(query, factCache)
+    // Scope join fact caches to the current prefix query so distinct suffix
+    // evidence combinations do not accumulate unbounded maps in analysis.caches.
+    let factCache: Map<string, Facts | undefined>
+    if (join) {
+      factCache = new Map<string, Facts | undefined>()
+    } else {
+      const existing = caches.get('')
+      if (existing) {
+        factCache = existing
+      } else {
+        factCache = new Map<string, Facts | undefined>()
+        caches.set('', factCache)
+      }
+    }
     // Backward necessary conditions let the forward search reject an
     // incompatible choice before replaying days of otherwise identical flow.
     // Keep small disjunctions intact through prefix joins. Once widened,
@@ -641,10 +666,12 @@ export function createPathPlanner(data: PlannerGraph, ranking: Ranking = 'normal
       for (const [key, values] of facts) {
         if (key.startsWith('r:') || key.startsWith('s:')) {
           const school = key.startsWith('s:')
-          const value = valueOf({ key: key.slice(2), kind: 'history', accepts: [], school }, state)
+          const name = key.slice(2)
+          const recorded = (school ? state.school : state.current)[name]
+          const value = recorded === undefined && !school && !(available & bit(name)) ? null : recorded
           if (value === undefined && (school || mode !== 'strict')) continue
           if (value === undefined || !values.has(value)) {
-            if (!school) frame.reads |= bit(key.slice(2))
+            if (!school) frame.reads |= bit(name)
             return false
           }
         } else if (mode !== 'all') {
@@ -667,10 +694,19 @@ export function createPathPlanner(data: PlannerGraph, ranking: Ranking = 'normal
     const { enter, leave, permits } = forward(keys, valueOf)
 
     // School answers and progress keys are fixed for this solver instance.
+    const evidenceKeys = new WeakMap<State['evidence'], string>()
+    const evidenceKey = (evidence: State['evidence']) => {
+      let cached = evidenceKeys.get(evidence)
+      if (cached === undefined) {
+        cached = JSON.stringify(canonicalEvidence(evidence))
+        evidenceKeys.set(evidence, cached)
+      }
+      return cached
+    }
     const baseKey = (id: string, state: State) => {
       let result = id + '|' + state.orbs + '|' + state.clears + '|' + state.checked
       if (!knownStart) result += '|' + initial.orbs + '|' + initial.clears
-      if (!knownStart || after) result += JSON.stringify(state.evidence)
+      if (!knownStart || after) result += evidenceKey(state.evidence)
       if (state.orbOptions !== allCounts) result += ':' + state.orbOptions.join(',')
       return result
     }
@@ -700,6 +736,7 @@ export function createPathPlanner(data: PlannerGraph, ranking: Ranking = 'normal
       const failures = new Map<string, Map<bigint, { keys: string[]; values: Set<string> }>>()
       let inStack = new Map<string, SearchFrame>()
       let budget = Infinity
+      let lastJoinCheck = 0
       let active: SearchFrame | undefined
       const { enter, leave, permits } = forward(keys, (gate, state) => {
         if (active && !gate.school) active.reads |= bit(gate.key)
@@ -752,6 +789,7 @@ export function createPathPlanner(data: PlannerGraph, ranking: Ranking = 'normal
         return result
       }
       function explore(id: string, previous: State, frame: SearchFrame): Visit | undefined {
+        searchSteps++
         const missing: Gate[] = []
         const node = nodes.get(id)!
         if (id === targetId && join) {
@@ -779,7 +817,16 @@ export function createPathPlanner(data: PlannerGraph, ranking: Ranking = 'normal
           }
         }
         if (!state || ((node.pick || id === start || mode !== 'strict') && !compatible(id, state, mode, frame))) return
-        if ((id === targetId || (!knownStart && !after && missing.length)) && !connected(state)) return
+        if (
+          id === targetId
+            ? !connected(state)
+            : !knownStart &&
+              !after &&
+              missing.length &&
+              (!plausible(state) ||
+                (searchSteps - lastJoinCheck >= 8192 && ((lastJoinCheck = searchSteps), !connected(state))))
+        )
+          return
         if (id === targetId)
           return {
             node,
@@ -835,7 +882,15 @@ export function createPathPlanner(data: PlannerGraph, ranking: Ranking = 'normal
           const gate = question && branchHistory(edge).find((g) => g.school && g.key === question.key)
           const before = gate ? { ...state, evidence: { ...state.evidence, ['s:' + gate.key]: gate.accepts } } : state
           const nextState = leave(edge, before, edgeMissing, mode)
-          if (!nextState || (!knownStart && !after && edgeMissing.length && !connected(nextState))) continue
+          if (
+            !nextState ||
+            (!knownStart &&
+              !after &&
+              edgeMissing.length &&
+              (!plausible(nextState) ||
+                (searchSteps - lastJoinCheck >= 8192 && ((lastJoinCheck = searchSteps), !connected(nextState)))))
+          )
+            continue
           const next = solve(edge.to, nextState)
           if (!next) continue
           const branch = {
@@ -961,6 +1016,213 @@ export function createPathPlanner(data: PlannerGraph, ranking: Ranking = 'normal
     // Validate the whole conjunction, including facts no longer live in
     // the suffix. The join is immediately before the resume node's entry.
     const joins = new Map<string, boolean>()
+    const failedJoins = new Map<string, [string, Set<string | null>][][]>()
+    const quickCompatCache = new WeakMap<State['evidence'], boolean>()
+    let searchSteps = 0
+    let startFacts: Facts | undefined
+    let baseObservations: string[] | undefined
+    let baseObservationsValid = true
+    function initStartFacts() {
+      if (startFacts) return startFacts
+      startFacts = new Map()
+      const startWrites = new Set(updates(nodes.get(start)!).map((op) => 'r:' + op.key))
+      for (const [key, values] of futureFacts(start) ?? []) {
+        if (key.startsWith('r:') && !startWrites.has(key)) startFacts.set(key, values)
+      }
+      baseObservations = []
+      const seenObs = new Set<string>()
+      const addBase = (key: string) => {
+        if (seenObs.has(key)) return true
+        const node = nodes.get(key)
+        if (!node?.seen || node.menu) return true
+        for (const other of baseObservations!) {
+          if (!canHaveHistory(key, other) && !canHaveHistory(other, key)) return false
+        }
+        seenObs.add(key)
+        baseObservations!.push(key)
+        return true
+      }
+      for (const [key, value] of Object.entries(current)) {
+        if (value !== null && !addBase(key)) {
+          baseObservationsValid = false
+          break
+        }
+      }
+      if (baseObservationsValid) {
+        for (const [name, values] of startFacts) {
+          if (!values.has(null) && !addBase(name.slice(2))) {
+            baseObservationsValid = false
+            break
+          }
+        }
+      }
+      return startFacts
+    }
+    function entryKey() {
+      return initial.orbs + '|' + initial.clears
+    }
+    function hasFailedSubset(state: State) {
+      const group = failedJoins.get(entryKey())
+      if (!group) return false
+      for (const failed of group) {
+        let subsumed = true
+        for (const [name, allowed] of failed) {
+          const actual = state.evidence[name]
+          if (!actual || !actual.every((v) => allowed.has(v))) {
+            subsumed = false
+            break
+          }
+        }
+        if (subsumed) return true
+      }
+      return false
+    }
+    function recordFailedJoin(state: State) {
+      const key = entryKey()
+      let group = failedJoins.get(key)
+      if (!group) {
+        group = []
+        failedJoins.set(key, group)
+      }
+      if (group.length >= 256) return
+      let entries: [string, (string | null)[]][] = Object.entries(state.evidence).filter(
+        ([name]) => after || name.startsWith('r:'),
+      )
+      // Shrink a confirmed conflict to a minimal unsatisfiable core so
+      // intermediate plausible() checks prune sibling branches in O(1).
+      if (searchSteps >= 512 && entries.length > 1 && entries.length <= 24) {
+        let i = 0
+        while (i < entries.length && entries.length > 1) {
+          const reduced = entries.filter((_, index) => index !== i)
+          const trialEvidence: State['evidence'] = Object.fromEntries(reduced)
+          const trialState: State = { ...state, evidence: trialEvidence }
+          if (!probeConnected(trialState)) {
+            entries = reduced
+          } else {
+            i++
+          }
+        }
+      }
+      const core: [string, Set<string | null>][] = entries.map(([name, accepts]) => [name, new Set(accepts)])
+      // Remove any existing nogood that is a superset of the new smaller core.
+      for (let i = group.length - 1; i >= 0; i--) {
+        const existing = group[i]
+        if (
+          core.every(([name, allowed]) => {
+            const match = existing.find(([n]) => n === name)
+            return match !== undefined && [...match[1]].every((v) => allowed.has(v))
+          })
+        ) {
+          group.splice(i, 1)
+        }
+      }
+      group.push(core)
+    }
+    function canonicalJoin(required: Gate[], evidence: State['evidence']) {
+      const byKey = new Map<string, { school?: boolean; key: string; accepts: (string | null)[] }>()
+      const other: Gate[] = []
+      for (const gate of required) {
+        if (gate.kind !== 'history') {
+          other.push(gate)
+          continue
+        }
+        const name = (gate.school ? 's:' : 'r:') + gate.key
+        const values = canonicalValues(gate.accepts)
+        const existing = byKey.get(name)
+        if (!existing) {
+          byKey.set(name, { school: gate.school, key: gate.key, accepts: values })
+        } else {
+          const next = existing.accepts.filter((v) => values.includes(v))
+          if (!next.length) return
+          existing.accepts = next
+        }
+      }
+      const normalized: Gate[] = [...byKey.entries()]
+        .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
+        .map(([, g]) =>
+          g.school
+            ? { kind: 'history', key: g.key, school: true, accepts: g.accepts }
+            : { kind: 'history', key: g.key, accepts: g.accepts },
+        )
+      if (other.length) {
+        other.sort((a, b) => {
+          const sa = JSON.stringify(a)
+          const sb = JSON.stringify(b)
+          return sa < sb ? -1 : sa > sb ? 1 : 0
+        })
+        normalized.push(...other)
+      }
+      const key = JSON.stringify([
+        normalized,
+        prefixSchool ? canonicalEvidence(evidence) : null,
+        initial.orbs,
+        String(initial.clears),
+      ])
+      return { key, required: normalized }
+    }
+    function quickCompatible(state: State) {
+      const cached = quickCompatCache.get(state.evidence)
+      if (cached !== undefined) return cached
+      const facts = initStartFacts()
+      let ok = baseObservationsValid
+      if (ok) {
+        const extraObs: string[] = []
+        for (const [name, accepts] of Object.entries(state.evidence)) {
+          if (!name.startsWith('r:')) continue
+          const key = name.slice(2)
+          if (!accepts.includes(null)) {
+            if (!(available & bit(key))) {
+              ok = false
+              break
+            }
+            const node = nodes.get(key)
+            if (node?.seen && !node.menu) {
+              for (const other of baseObservations!) {
+                if (other !== key && !canHaveHistory(key, other) && !canHaveHistory(other, key)) {
+                  ok = false
+                  break
+                }
+              }
+              if (!ok) break
+              for (const other of extraObs) {
+                if (other !== key && !canHaveHistory(key, other) && !canHaveHistory(other, key)) {
+                  ok = false
+                  break
+                }
+              }
+              if (!ok) break
+              extraObs.push(key)
+            }
+          }
+          if (current[key] !== undefined && !accepts.includes(current[key])) {
+            ok = false
+            break
+          }
+          const requiredValues = facts.get(name)
+          if (requiredValues && !accepts.some((v) => requiredValues.has(v))) {
+            ok = false
+            break
+          }
+        }
+      }
+      quickCompatCache.set(state.evidence, ok)
+      return ok
+    }
+    function buildRequired(state: State): Gate[] {
+      const required = recordedGates(current)
+      for (const [name, values] of initStartFacts()) {
+        required.push({ kind: 'history', key: name.slice(2), accepts: [...values] })
+      }
+      for (const [name, accepts] of Object.entries(state.evidence)) {
+        if (name.startsWith('r:')) required.push({ kind: 'history', key: name.slice(2), accepts })
+      }
+      return required
+    }
+    function plausible(state: State) {
+      if (after && !schoolRun(state.school, state.evidence)) return false
+      if (knownStart) return true
+      return quickCompatible(state) && !hasFailedSubset(state)
+    }
     // Suffix evidence is already checked above the join. Only a prefix
     // with school gates can further constrain the transferred answers.
     let prefixSchool = false
@@ -974,19 +1236,13 @@ export function createPathPlanner(data: PlannerGraph, ranking: Ranking = 'normal
           }
         }
     }
-    function connected(state: State) {
+    function probeConnected(state: State) {
       if (after && !schoolRun(state.school, state.evidence)) return false
       if (knownStart) return true
-      const required = recordedGates(current)
-      for (const [key, values] of futureFacts(start) ?? []) {
-        if (key.startsWith('r:') && !updates(nodes.get(start)!).some((op) => 'r:' + op.key === key)) {
-          required.push({ kind: 'history', key: key.slice(2), accepts: [...values] })
-        }
-      }
-      for (const [name, accepts] of Object.entries(state.evidence)) {
-        if (name.startsWith('r:')) required.push({ kind: 'history', key: name.slice(2), accepts })
-      }
-      const key = JSON.stringify([required, prefixSchool ? state.evidence : null, initial.orbs, String(initial.clears)])
+      if (!quickCompatible(state) || hasFailedSubset(state)) return false
+      const normalized = canonicalJoin(buildRequired(state), state.evidence)
+      if (!normalized) return false
+      const { key, required } = normalized
       if (!joins.has(key)) {
         const prefix = search(start, [...keys], { school: state.school }, false, {
           forbidden: absences(current),
@@ -1005,6 +1261,11 @@ export function createPathPlanner(data: PlannerGraph, ranking: Ranking = 'normal
         joins.set(key, prefix.status === 'reachable')
       }
       return joins.get(key)!
+    }
+    function connected(state: State) {
+      const ok = probeConnected(state)
+      if (!ok && !knownStart && !hasFailedSubset(state)) recordFailedJoin(state)
+      return ok
     }
 
     // Propagate persistent progress through the prefix without branching on
