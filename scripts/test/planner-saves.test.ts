@@ -767,3 +767,152 @@ test('replay retains the selected completed arm and filters other completed goal
   assert.ok(points.returns.some((point) => point.menu === fork.menu))
   assert.ok(!fork.arms.some((arm) => arm.destinations.some((dest) => dest.id === 'misae_0140')))
 })
+
+test('resumed plans restore conditional save reminders from confirmed run history', () => {
+  const menus = new Set<string>()
+  const restored: string[] = []
+  let hiddenWithoutCurrent = 0
+  const destinations = (
+    point: ReturnType<typeof activeSavePoints> extends ReadonlyMap<string, infer T> ? T | undefined : never,
+  ) => (point ? point.arms.flatMap((arm) => arm.destinations.map((dest) => arm.choice + ':' + dest.id)).sort() : [])
+
+  for (const target of data.targets) {
+    const full = planner.plan(target.id, [], {})
+    if (!full.choices.length) continue
+    const unresumed = activeSavePoints(
+      data,
+      () => false,
+      (id) => id,
+      JSON.stringify,
+      String,
+      full,
+    )
+    for (const step of full.choices) {
+      if (!step.fork?.alternatives.some((arm) => arm.conditional?.length)) continue
+      const expected = unresumed.get(step.menu)
+      if (!expected) continue
+      const index = full.path.indexOf(step.menu)
+      const current: Record<string, string | null> = Object.fromEntries(
+        full.path.slice(0, index).flatMap((id) => {
+          const pick = data.nodes.find((node) => node.id === id)?.pick
+          return pick ? [pick] : []
+        }),
+      )
+      for (const key of Object.keys(data.questions)) {
+        if (planner.canHaveHistory(key, step.menu)) current[key] ??= null
+      }
+      const resumed = planner.plan(target.id, [], { start: step.menu, current })
+      const withoutCurrent = activeSavePoints(
+        data,
+        () => false,
+        (id) => id,
+        JSON.stringify,
+        String,
+        resumed,
+        false,
+      )
+      const withCurrent = activeSavePoints(
+        data,
+        () => false,
+        (id) => id,
+        JSON.stringify,
+        String,
+        { choices: resumed.choices, current },
+        false,
+      )
+      if (JSON.stringify(destinations(expected)) === JSON.stringify(destinations(withoutCurrent.get(step.menu)))) {
+        continue
+      }
+      menus.add(step.menu)
+      if (!withoutCurrent.has(step.menu)) hiddenWithoutCurrent++
+      restored.push(target.id + '@' + step.menu)
+      assert.deepEqual(destinations(withCurrent.get(step.menu)), destinations(expected), target.id + '@' + step.menu)
+    }
+  }
+
+  assert.deepEqual([...menus].sort(), ['apr16_0410', 'apr18_0580', 'apr20_0210', 'apr21_0080', 'apr24_0380'])
+  assert.equal(restored.length, 15)
+  assert.equal(hiddenWithoutCurrent, 8)
+})
+
+test('resumed plans exclude conditional destinations when prior history is missing, null or conflicting', () => {
+  const full = planner.plan('nagisa_2010', [], {})
+  const menu = 'apr16_0410'
+  const index = full.path.indexOf(menu)
+  const confirmed: Record<string, string | null> = Object.fromEntries(
+    full.path.slice(0, index).flatMap((id) => {
+      const pick = data.nodes.find((node) => node.id === id)?.pick
+      return pick ? [pick] : []
+    }),
+  )
+  for (const key of Object.keys(data.questions)) {
+    if (planner.canHaveHistory(key, menu)) confirmed[key] ??= null
+  }
+  const project = (current: History) => {
+    const resumed = planner.plan('nagisa_2010', [], { start: menu, current })
+    return activeSavePoints(
+      data,
+      () => false,
+      (id) => id,
+      JSON.stringify,
+      String,
+      { choices: resumed.choices, current },
+      false,
+    )
+      .get(menu)
+      ?.arms.find((arm) => arm.choice === 'apr16_0430')
+      ?.destinations.map((dest) => dest.id)
+  }
+
+  const complete = project(confirmed)
+  assert.ok(complete?.includes('misae_0140'))
+  assert.ok(complete?.includes('tomoyo_0950'))
+
+  // Omitting, nulling, or contradicting apr15_0290 (misae_0140 prerequisite) excludes misae_0140.
+  const { apr15_0290: _, ...omitted } = confirmed
+  assert.ok(!project(omitted)?.includes('misae_0140'))
+  assert.ok(!project({ ...confirmed, apr15_0290: null })?.includes('misae_0140'))
+  assert.ok(!project({ ...confirmed, apr15_0290: 'apr15_0310' })?.includes('misae_0140'))
+
+  // Omitting, nulling, or contradicting apr15_0200 (tomoyo_0950 prerequisite) excludes tomoyo_0950.
+  const { apr15_0200: __, ...omittedTomoyo } = confirmed
+  assert.ok(!project(omittedTomoyo)?.includes('tomoyo_0950'))
+  assert.ok(!project({ ...confirmed, apr15_0200: null })?.includes('tomoyo_0950'))
+  assert.ok(!project({ ...confirmed, apr15_0200: 'apr15_0220' })?.includes('tomoyo_0950'))
+})
+
+test('resumed plans fall back to saveChoices order for selected-arm reasons absent from visits', () => {
+  const full = planner.plan('misae_0140', [], {})
+  const menu = 'apr20_0210'
+  const index = full.path.indexOf(menu)
+  const current: Record<string, string | null> = Object.fromEntries(
+    full.path.slice(0, index).flatMap((id) => {
+      const pick = data.nodes.find((node) => node.id === id)?.pick
+      return pick ? [pick] : []
+    }),
+  )
+  for (const key of Object.keys(data.questions)) {
+    if (planner.canHaveHistory(key, menu)) current[key] ??= null
+  }
+  const resumed = planner.plan('misae_0140', [], { start: menu, current })
+  const point = activeSavePoints(
+    data,
+    () => false,
+    (id) => id,
+    JSON.stringify,
+    String,
+    { choices: resumed.choices, current },
+    false,
+  ).get(menu)!
+  const selected = point.arms.find((arm) => arm.choice === 'apr20_0230')!.destinations[0]
+  const path = data.savePoints.find((p) => p.menu === menu)!.arms.find((a) => a.choice === 'apr20_0230')!
+    .paths.misae_0140
+  const expectedIds = [...(path.example ?? path.prior)]
+  for (const c of path.implied) if (!path.example?.includes(c)) expectedIds.push(c)
+  expectedIds.sort((a, b) => data.saveChoices[a].order - data.saveChoices[b].order)
+  assert.ok(expectedIds.length >= 2)
+  assert.deepEqual(
+    selected.prior.map((reason) => reason.alternatives[0][0][1]),
+    expectedIds.map((id) => data.saveChoices[id].pick[1]),
+  )
+})

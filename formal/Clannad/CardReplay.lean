@@ -94,7 +94,8 @@ def withHistory (p : Program) (s : State) (mem : Choices) : List Action → Opti
 private def withHistoryPacked (p : Program) :=
   PackedReplay.track p (fun _ _ room => room) (fun s m a => recordChoice p m s a)
 
-private theorem recordChoice_narration {s : State} (h : i < p.narrationRoom pos) :
+private theorem recordChoice_narration {s : State} {i : Nat} {p : Program} {pos : Cursor} {m : Choices}
+    (h : i < p.narrationRoom pos) :
     recordChoice p m (s.afterNarrations pos i) .advance = m := by
   obtain ⟨line,serial,ins⟩ := PackedReplay.fetch p h
   simp only [PackedReplay.offset] at ins
@@ -114,7 +115,8 @@ private theorem recordChoice_narration {s : State} (h : i < p.narrationRoom pos)
 def withHistoryMoves (p : Program) (s : State) (m : Choices) (moves : Solver.Moves) :=
   PackedReplay.scanMoves p (fun u k a => recordChoice p k u a) (fun k _ => k) s m moves
 
-private theorem history_span (pos : Cursor) (cur : s.cursor = some pos)
+private theorem history_span {s : State} {n : Nat} {p : Program} {m : Choices}
+    (pos : Cursor) (cur : s.cursor = some pos)
     (bound : n ≤ p.narrationRoom pos) (rest : List Action) :
     withHistory p s m (List.replicate n .advance ++ rest) =
       withHistory p (s.afterNarrations pos n) m rest := by
@@ -126,7 +128,7 @@ private theorem history_span (pos : Cursor) (cur : s.cursor = some pos)
       PackedReplay.advance p s (by omega : n < p.narrationRoom pos), Option.some_bind,
       recordChoice_narration (by omega : n < p.narrationRoom pos)]
 
-private theorem scanRun_history (s : State) (m : Choices) (a : Action) (n : Nat) (rest : List Action) :
+private theorem scanRun_history {p : Program} (s : State) (m : Choices) (a : Action) (n : Nat) (rest : List Action) :
     (PackedReplay.scanRun p (fun u k a => recordChoice p k u a) (fun k _ => k) a s m n).bind
       (fun x => withHistory p x.1 x.2 rest) = withHistory p s m (List.replicate n a ++ rest) := by
   induction n using Nat.strongRecOn generalizing s m with
@@ -179,10 +181,12 @@ theorem withHistoryMoves_eq (p : Program) (s : State) (m : Choices) (moves : Sol
     exact ih u k
 
 inductive Recorded (p : Program) : State → Choices → State → Choices → Prop where
-  | nil : Recorded p s m s m
-  | cons : transition p s a = some u → Recorded p u (recordChoice p m s a) t last → Recorded p s m t last
+  | nil {s : State} {m : Choices} : Recorded p s m s m
+  | cons {s : State} {a : Action} {u : State} {m : Choices} {t : State} {last : Choices} :
+      transition p s a = some u → Recorded p u (recordChoice p m s a) t last → Recorded p s m t last
 
-theorem withHistory_sound (h : withHistory p s m actions = some (t,last)) : Recorded p s m t last := by
+theorem withHistory_sound {p : Program} {s : State} {m : Choices} {actions : List Action}
+    {t : State} {last : Choices} (h : withHistory p s m actions = some (t,last)) : Recorded p s m t last := by
   induction actions generalizing s m with
   | nil => cases Option.some.inj h; exact .nil
   | cons a rest ih =>
@@ -196,8 +200,10 @@ def sameStepEdge (src dst : String) : List (List String) → Bool
   | _ => false
 
 inductive NextMapped (p : Program) (idx : CardIndex) (dst : String) : State → Choices → State → Prop where
-  | hit : (layers idx s a mem).head? = some [dst] → transition p s a = some u → NextMapped p idx dst s mem u
-  | skip : layers idx s a mem = [] → transition p s a = some u →
+  | hit {s : State} {a : Action} {mem : Choices} {u : State} :
+      (layers idx s a mem).head? = some [dst] → transition p s a = some u → NextMapped p idx dst s mem u
+  | skip {s : State} {a : Action} {mem : Choices} {u t : State} :
+      layers idx s a mem = [] → transition p s a = some u →
       NextMapped p idx dst u (recordChoice p mem s a) t → NextMapped p idx dst s mem t
 
 def nextMapped (p : Program) (idx : CardIndex) (dst : String) (s : State) (mem : Choices) :
@@ -240,7 +246,9 @@ private def nextMappedPacked (p : Program) (idx : CardIndex) (dst : String) :=
     | cons b rest =>
       simp only [nextMapped.eq_3,noLayers,PackedReplay.advance p s room,recordChoice_narration room]; rfl
 
-theorem nextMapped_sound (h : nextMapped p idx dst s mem acts = some t) : NextMapped p idx dst s mem t := by
+theorem nextMapped_sound {p : Program} {idx : CardIndex} {dst : String} {s : State}
+    {mem : Choices} {acts : List Action} {t : State}
+    (h : nextMapped p idx dst s mem acts = some t) : NextMapped p idx dst s mem t := by
   induction acts generalizing s mem with
   | nil => contradiction
   | cons a tail ih =>
@@ -268,9 +276,11 @@ theorem nextMapped_sound (h : nextMapped p idx dst s mem acts = some t) : NextMa
         contradiction
 
 inductive DirectMapped (p : Program) (idx : CardIndex) (src dst : String) : State → Choices → State → Prop where
-  | together : sameStepEdge src dst (layers idx s a mem) = true → transition p s a = some t →
+  | together {s : State} {a : Action} {mem : Choices} {t : State} :
+      sameStepEdge src dst (layers idx s a mem) = true → transition p s a = some t →
       DirectMapped p idx src dst s mem t
-  | apart : (layers idx s a mem).getLast? = some [src] → transition p s a = some u →
+  | apart {s : State} {a : Action} {mem : Choices} {u t : State} :
+      (layers idx s a mem).getLast? = some [src] → transition p s a = some u →
       NextMapped p idx dst u (recordChoice p mem s a) t → DirectMapped p idx src dst s mem t
 
 def mappedSegment (p : Program) (idx : CardIndex) (src dst : String) (s : State) (mem : Choices) :
@@ -281,7 +291,9 @@ def mappedSegment (p : Program) (idx : CardIndex) (src dst : String) (s : State)
     guard ((layers idx s a mem).getLast? == some [src])
     nextMapped p idx dst (← transition p s a) (recordChoice p mem s a) (b::rest)
 
-theorem mappedSegment_sound (h : mappedSegment p idx src dst s mem acts = some t) :
+theorem mappedSegment_sound {p : Program} {idx : CardIndex} {src dst : String} {s : State}
+    {mem : Choices} {acts : List Action} {t : State}
+    (h : mappedSegment p idx src dst s mem acts = some t) :
     DirectMapped p idx src dst s mem t := by
   cases acts with
   | nil => contradiction
@@ -318,7 +330,8 @@ private def checkMappedOnce (p : Program) (idx : CardIndex) (src dst : String) (
     ((withHistory p {names := cert.names} {} cert.history).bind
     (fun (s,m) => mappedSegment p idx src dst s m cert.actions)) == some cert.target
 
-theorem withHistory_replay (h : withHistory p s m acts = some (t,last)) :
+theorem withHistory_replay {p : Program} {s : State} {m : Choices} {acts : List Action}
+    {t : State} {last : Choices} (h : withHistory p s m acts = some (t,last)) :
     replay p s acts = some t := by
   induction acts generalizing s m with
   | nil => cases Option.some.inj h; rfl
@@ -329,7 +342,8 @@ theorem withHistory_replay (h : withHistory p s m acts = some (t,last)) :
       simpa only [replay, step, Option.some_bind] using
         ih (by simpa only [withHistory, step, Option.bind_eq_bind, Option.some_bind] using h)
 
-private theorem nextMapped_replay (h : nextMapped p idx dst s mem acts = some t) :
+private theorem nextMapped_replay {p : Program} {idx : CardIndex} {dst : String} {s : State}
+    {mem : Choices} {acts : List Action} {t : State} (h : nextMapped p idx dst s mem acts = some t) :
     replay p s acts = some t := by
   induction acts generalizing s mem with
   | nil => contradiction
@@ -345,7 +359,8 @@ private theorem nextMapped_replay (h : nextMapped p idx dst s mem acts = some t)
       obtain ⟨_, hguard, u, step, tail⟩ := h
       rw [replay, step]; exact ih tail
 
-private theorem mappedSegment_replay (h : mappedSegment p idx src dst s mem acts = some t) :
+private theorem mappedSegment_replay {p : Program} {idx : CardIndex} {src dst : String} {s : State}
+    {mem : Choices} {acts : List Action} {t : State} (h : mappedSegment p idx src dst s mem acts = some t) :
     replay p s acts = some t := by
   cases acts with
   | nil => contradiction
@@ -373,7 +388,8 @@ private theorem mappedSegment_replay (h : mappedSegment p idx src dst s mem acts
     exact ⟨pair.1, withHistory_replay hist,
       mappedSegment_replay (by simpa only [hist, Option.some_bind] using hit)⟩
 
-theorem checkMapped_sound (ok : checkMapped p idx src dst cert = true) :
+theorem checkMapped_sound {p : Program} {idx : CardIndex} {src dst : String} {cert : Certificate}
+    (ok : checkMapped p idx src dst cert = true) :
     validProfile p cert.names = true ∧ Epoch.sameRun.permits cert.actions = true ∧
     Reachable p {names := cert.names} cert.target ∧ ∃ s m,
     Recorded p {names := cert.names} {} s m ∧ DirectMapped p idx src dst s m cert.target := by

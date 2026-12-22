@@ -14,7 +14,7 @@ private structure SchoolHistory (α : Type) where
   loaded : Option α := none
   deriving Inhabited
 
-private def SchoolHistory.record (p : Program) (options : Array Observation)
+private def SchoolHistory.record {α : Type} (p : Program) (options : Array Observation)
     (capture : State → SchoolHistory α → α) (s : State) (h : SchoolHistory α) (a : Action) : SchoolHistory α :=
   let next := {h with offset := h.offset+1, memory := recordChoice p h.memory s a}
   match a,s.cursor with
@@ -126,7 +126,8 @@ def savedVisit (p : Program) (options : Array Observation) (choice current : Obs
       archiveMatches options choice skipped m && current.matches s .advance &&
       transition p s .advance == some cert.target
 
-theorem savedVisit_sound (ok : savedVisit p options choice current cert skipped = true) :
+theorem savedVisit_sound {p : Program} {options : Array Observation} {choice current : Observation}
+    {cert : Certificate} {skipped : Bool} (ok : savedVisit p options choice current cert skipped = true) :
     Reachable p {names := cert.names} cert.target ∧ ∃ s m,
       Recorded p {names := cert.names} {} s m ∧ archiveMatches options choice skipped m = true ∧
       current.matches s .advance = true ∧ transition p s .advance = some cert.target := by

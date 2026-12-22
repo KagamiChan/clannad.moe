@@ -9,11 +9,13 @@ def visible (i : Instr) : List Instr := match i.op with
   | _ => []
 
 inductive Presentation (p : Program) : State → List Instr → Prop where
-  | title : s.cursor = none → Presentation p s []
-  | showStep : s.cursor = some c → p.fetch c = some i → transition p s .advance = some t →
+  | title {s : State} : s.cursor = none → Presentation p s []
+  | showStep {s : State} {c : Cursor} {i : Instr} {t : State} {tail : List Instr} :
+      s.cursor = some c → p.fetch c = some i → transition p s .advance = some t →
       Presentation p t tail → Presentation p s (visible i ++ tail)
 
-theorem Presentation.unique (a : Presentation p s xs) (b : Presentation p s ys) : xs = ys := by
+theorem Presentation.unique {p : Program} {s : State} {xs ys : List Instr}
+    (a : Presentation p s xs) (b : Presentation p s ys) : xs = ys := by
   induction a generalizing ys with
   | title none =>
     cases b with
@@ -34,7 +36,7 @@ def agrees (r model : Store) := ∀ k ∈ flags, r.read k = model.read k
 
 def observedExpr : Expr → Bool := readsOnly (fun k => flags.contains k)
 
-private theorem observed_eval (h : agrees r model) (bound : observedExpr e = true) :
+private theorem observed_eval {r model : Store} {e : Expr} (h : agrees r model) (bound : observedExpr e = true) :
     e.eval r = e.eval model :=
   eval_eq_on_reads (allow := fun k => flags.contains k) (s := r) (t := model)
     (fun k member => h k (List.contains_iff_mem.mp member)) bound
@@ -54,7 +56,9 @@ def render (code : Code) (model : Store) (pc : Nat) : Nat → Option (List Instr
     | .go target => render code model target n
     | _ => none
 
-theorem render_sound {p : Program} {code : Code} (lookup : ∀ pc, p.fetch ⟨sc,pc⟩ = code.fetch pc)
+theorem render_sound {p : Program} {code : Code} {sc : Nat} {s : State} {pc : Nat}
+    {model : Store} {fuel : Nat} {xs : List Instr}
+    (lookup : ∀ pc, p.fetch ⟨sc,pc⟩ = code.fetch pc)
     (cur : s.cursor = some ⟨sc,pc⟩) (h : agrees s.regs model)
     (ok : render code model pc fuel = some xs) : Presentation p s xs := by
   induction fuel generalizing s pc xs with

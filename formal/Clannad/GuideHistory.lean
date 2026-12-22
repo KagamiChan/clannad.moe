@@ -860,16 +860,19 @@ def carryClean (p : Program) (slots : List Slot) (s : State) (a : Action) (t : S
 
 /-- Exact action sequence between the earlier test and the later observation. -/
 inductive CleanSteps (p : Program) (slots : List Slot) : State → List Action → State → Prop where
-  | nil : CleanSteps p slots s [] s
-  | cons : transition p s a = some t → carryClean p slots s a t = true →
+  | nil {s : State} : CleanSteps p slots s [] s
+  | cons {s : State} {a : Action} {t : State} {rest : List Action} {u : State} :
+      transition p s a = some t → carryClean p slots s a t = true →
       CleanSteps p slots t rest u → CleanSteps p slots s (a :: rest) u
 
 /-- The reference is an executed advance in the prefix preceding the guard. -/
 inductive Carried (p : Program) (slots : List Slot) (r : Observation) :
     State → List Action → State → Prop where
-  | hit : r.matches s .advance = true → transition p s .advance = some t →
+  | hit {s t : State} {rest : List Action} {u : State} :
+      r.matches s .advance = true → transition p s .advance = some t →
       CleanSteps p slots t rest u → Carried p slots r s (.advance :: rest) u
-  | later : transition p s a = some t → Carried p slots r t rest u →
+  | later {s : State} {a : Action} {t : State} {rest : List Action} {u : State} :
+      transition p s a = some t → Carried p slots r t rest u →
       Carried p slots r s (a :: rest) u
 
 private def carryScan (p : Program) (slots : List Slot) (r : Observation) (endState : State)
@@ -1375,7 +1378,7 @@ def carryCheck (p : Program) (c : Catalog) (n : Guide.Node) (ref : Guide.Ref)
             carryPrefix p (readSlots e) r {g with branch := some (e,taken)}
               cert.names moves.dropLast u
 
-private theorem anyOption {x : Option α} {f : α → Bool} :
+private theorem anyOption {α : Type} {x : Option α} {f : α → Bool} :
     x.any f = true ↔ ∃ a, x = some a ∧ f a = true := by
   cases x <;> simp
 

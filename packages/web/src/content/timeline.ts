@@ -4,7 +4,7 @@ export { timelineFilters } from './timeline-filters'
 
 export type TimelineCategory = 'pc' | 'console' | 'mobile' | 'anime' | 'update' | 'audio' | 'print'
 
-export type TimelineMilestone = {
+type TimelineMilestone = {
   id: string
   date: string
   category: TimelineCategory

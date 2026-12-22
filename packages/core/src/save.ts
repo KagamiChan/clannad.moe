@@ -18,7 +18,7 @@ declare const TextDecoder: new (
   decode(bytes: Uint8Array): string
 }
 
-export const SIGLUS_ACHIEVEMENT_FLAG_KEYS = catalog
+const SIGLUS_ACHIEVEMENT_FLAG_KEYS = catalog
   .filter((a) => a.kind !== 'target' || a.independent)
   .map((a) => ({ flag: a.flag, key: 'ach:' + a.id }))
 
@@ -218,13 +218,13 @@ class Reader {
 
 type SaveEngine = 'siglus' | 'reallive'
 
-export type GlobalSave = {
+type GlobalSave = {
   engine: SaveEngine
   kind: 'global'
   G: number[]
 }
 
-export type LocalSave = {
+type LocalSave = {
   engine: SaveEngine
   kind: 'slot'
   savedAt: {
@@ -240,7 +240,7 @@ export type LocalSave = {
   scene: string
 }
 
-export type ParsedSave = GlobalSave | LocalSave
+type ParsedSave = GlobalSave | LocalSave
 
 export type SaveFactKey = 'orbs' | 'master' | 'hit64' | 'savedAt' | 'title' | 'scene'
 

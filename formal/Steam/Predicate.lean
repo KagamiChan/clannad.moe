@@ -148,7 +148,7 @@ structure Memo (Key : Type) [BEq Key] [Hashable Key] (P : Key → Store → Prop
   formulas : Cache := {}
   states : Std.DHashMap Key (fun q => Cert (P q)) := {}
 
-def liftF {Key : Type} [BEq Key] [Hashable Key] {P : Key → Store → Prop}
+def liftF {Key : Type} [BEq Key] [Hashable Key] {P : Key → Store → Prop} {α : Type}
     (action : StateM Cache α) : StateM (Memo Key P) α :=
   fun m => let (a, c) := action m.formulas; (a, {m with formulas := c})
 

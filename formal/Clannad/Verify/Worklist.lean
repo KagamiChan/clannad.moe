@@ -526,6 +526,14 @@ inductive EntryPass where
   | title | checkpoint | inventory | transfer | neighbors | finish
   deriving BEq
 
+def EntryPass.label : EntryPass → String
+  | .title => "title"
+  | .checkpoint => "checkpoint"
+  | .inventory => "inventory"
+  | .transfer => "transfer"
+  | .neighbors => "neighbors"
+  | .finish => "finish"
+
 /-- Share title preconditions across open declarations. Search guard inventories
 first so a school save can use an entry unlocked by one of those searches. -/
 private def entryInventories (p : Program) (graph : Graph) (cg : CallGraph)

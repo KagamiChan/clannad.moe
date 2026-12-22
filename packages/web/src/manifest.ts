@@ -22,7 +22,7 @@ export function jumpTargetTitle(sectionId: string, lang: Lang) {
   return route.sections.length === 1 ? routeLabel(lang, route.id) : sectionTitle(lang, sectionId)
 }
 
-export type SectionLinkTarget =
+type SectionLinkTarget =
   | { to: '/$lang/guide/$route'; params: { lang: LangKey; route: string } }
   | { to: '/$lang/guide/$route/$page'; params: { lang: LangKey; route: string; page: string } }
 

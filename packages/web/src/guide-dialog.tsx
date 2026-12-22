@@ -22,6 +22,7 @@ import {
   TrapBadge,
 } from './flowchart-node-card'
 import { Dialog, DialogTrigger, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog'
+import { shortEventLabel } from './card-slots'
 import { EventIcon } from './icons'
 import { coreValue, LANG_KEY, m, type Lang } from './i18n'
 import { manifest, sectionLink } from './manifest'
@@ -48,7 +49,7 @@ function CardExample({ lang }: { lang: Lang }) {
               ...emptySlots,
               title: m.ui_anatomy_sample_branch({}, locale),
               actions: [{ kind: 'note', label: m.ui_note_short({}, locale) }],
-              badges: [{ kind: 'event', mark: 'Basketball', fullLabel, label: fullLabel.split(' / ')[0] }],
+              badges: [{ kind: 'event', mark: 'Basketball', fullLabel, label: shortEventLabel(fullLabel) }],
             }}
           />
         </div>
