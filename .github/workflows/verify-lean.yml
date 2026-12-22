@@ -52,9 +52,23 @@ jobs:
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: formal/.lake/build
-          key: lean-build-${{ runner.os }}-${{ hashFiles('formal/lean-toolchain', 'formal/lakefile.toml') }}-${{ hashFiles('formal/**/*.lean') }}
+          key: lean-build-${{ runner.os }}-${{ hashFiles('formal/lean-toolchain', 'formal/lakefile.toml') }}-${{ hashFiles('formal/**/*.lean', 'formal/Steam/*.json') }}
           restore-keys: |
             lean-build-${{ runner.os }}-${{ hashFiles('formal/lean-toolchain', 'formal/lakefile.toml') }}-
+      - name: Invalidate embedded-JSON checks on cache miss
+        if: steps.lean-cache.outputs.cache-hit != 'true'
+        run: |
+          if [ -d .lake/build ]; then
+            # Lake does not track include_str JSON inputs. Search the whole build tree
+            # for lib/Checks (Lean 4.16), lib/lean/Checks (4.17+), and ir/Checks.
+            artifacts=( -type f \( -path '*/Checks/Kanon.*' -o -path '*/Checks/AirCarry.*' \) )
+            find .lake/build "${artifacts[@]}" -print -delete
+            remaining=$(find .lake/build "${artifacts[@]}" -print)
+            if [ -n "$remaining" ]; then
+              echo "Embedded-JSON check artifacts remain: $remaining" >&2
+              exit 1
+            fi
+          fi
       - run: lake build
       - name: Save Lean build
         if: steps.lean-cache.outputs.cache-hit != 'true'
@@ -68,7 +82,6 @@ jobs:
           python3 -B ../tools/test_pak_search.py
           python3 -B -m unittest discover -s ../tools -p 'test_air_graph.py'
           python3 -B ../tools/steam_witnesses.py > "${{ runner.temp }}/steam-paths.json"
-          lake build Checks.Steam Checks.SteamTerminal Checks.SteamCatalog Checks.Required Checks.Reduction Checks.SteamCatalogReduction Checks.AirCatalog Checks.Kanon Checks.AirCarry Checks.Diagram Checks.Opportunities
           .lake/build/bin/steam-verify "${{ runner.temp }}/steam-paths.json" > "${{ runner.temp }}/steam.jsonl"
           jq -sS . ../data/steam/{Kanon,AIR}/verification.json > "${{ runner.temp }}/expected.json"
           jq -sS . "${{ runner.temp }}/steam.jsonl" | diff -u "${{ runner.temp }}/expected.json" -

@@ -28,17 +28,23 @@ example : birdEntry (some true) none = .admitted none := by rfl
 
 open Steam
 
-private def source : Except String (Array Row) := do
+private def checkSourceEvidence : Except String Unit := do
   let json ← Lean.Json.parse (include_str "../Steam/AIR.json")
-  (← (← json.getObjVal? "program").getArr?).mapM decodeRow
+  let rawRows ← (← json.getObjVal? "program").getArr?
+  let rows ← rawRows.mapM decodeRow
+  unless Air.checkEvidence rows do
+    throw "AIR baseline evidence check failed"
+  let mutations : List (String × Loc × Op) := [
+    ("seen163+1112 (.copy 61 12060)", ⟨"seen163", 1112⟩, .copy 61 12060),
+    ("seen203+71548 (.branch 19 .eq 1)", ⟨"seen203", 71548⟩, .branch 19 .eq 1 ⟨"seen203", 71578⟩),
+    ("seen190+192216 (.set 19 0)", ⟨"seen190", 192216⟩, .set 19 0)
+  ]
+  for (label, loc, op) in mutations do
+    let mutated := rows.map fun r => if r.loc == loc then { r with op } else r
+    if Air.checkEvidence mutated then
+      throw s!"AIR negative mutation check unexpectedly accepted: {label}"
 
-private def mutated (loc : Loc) (op : Op) :=
-  Air.checkEvidence (source.toOption.get!.map fun r => if r.loc == loc then {r with op} else r)
-
-#guard Air.checkEvidence source.toOption.get!
-#guard !mutated ⟨"seen163", 1112⟩ (.copy 61 12060)
-#guard !mutated ⟨"seen203", 71548⟩ (.branch 19 .eq 1 ⟨"seen203", 71578⟩)
-#guard !mutated ⟨"seen190", 192216⟩ (.set 19 0)
+#eval show IO Unit from IO.ofExcept checkSourceEvidence
 
 open Steam.Reduction
 #guard (Air.completion "seen241+415282").eval [(slot 12073, 1)]
