@@ -120,7 +120,7 @@ function NodeDetailShell({ kind, children, ...props }: Props & { kind: SemanticN
       ))}
       {steamMenusFailed ? (
         <div className="load-error" role="alert">
-          {m.ui_load_failed({}, locale)}
+          {m.ui_game_menu_load_failed({}, locale)}
           <button type="button" onClick={() => location.reload()}>
             {m.ui_reload_page({}, locale)}
           </button>

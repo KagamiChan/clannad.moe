@@ -76,9 +76,9 @@ test('all 49 endings use uniform casing and script across zh, en, and ja', () =>
 })
 
 const forbiddenCopy = {
-  zh: /正在走|(?:普通|公共|渚|风子|胜平|智代|美佐枝|有纪宁|琴美|春原|幸村|杏|椋)分支|线路|光玉获得|光之玉|光的玉|“光”|「光」|春园|学院篇|草野球|后日谈|(?:BAD|GOOD|TRUE) ENDING/,
+  zh: /正在走|(?:普通|公共|渚|风子|胜平|智代|美佐枝|有纪宁|琴美|春原|幸村|杏|椋)分支|线路|光玉获得|光之玉|光的玉|“光”|「光」|春园|学院篇|草野球|后日谈|(?:BAD|GOOD|TRUE) ENDING|真结局|Bad\s*结局|指南进度/,
   en: /\b(?:Kyo|(?:Nagisa|Fuko|Kappei|Tomoyo|Yukine|Kotomi|Misae|Kyou|Ryou|Sunohara|Koumura|[Cc]ommon)(?:’s|'s)? branch|(?:Good|Bad|True) End|orbs? of light|Light orbs?|light orbs?|Kotomi's Affection)\b/,
-  ja: /琴美|「光」|光玉|(?:渚|共通|通常)の分岐|\bEnding\b|アフターストーリー|ガンゲーム|後日談|略去/,
+  ja: /琴美|「光」|光玉|(?:渚|共通|通常)の分岐|\bEnding\b|アフターストーリー|ガンゲーム|後日談|略去|ルートプランナー|ルート案内|(?<!攻略)プラン/,
 }
 
 function checkGlossary(lang: keyof typeof forbiddenCopy, text: string, source: string, condition = false) {
@@ -94,6 +94,11 @@ function checkGlossary(lang: keyof typeof forbiddenCopy, text: string, source: s
   // Compact status badges use single uppercase words. Prose spells out the ending class.
   if (!source.endsWith(' ui_companion_badge_true') && !source.endsWith(' ui_companion_badge_good'))
     assert.doesNotMatch(text, /\b(?:TRUE|GOOD)\b/, source)
+  if (lang === 'ja' && source.endsWith(' ui_planner_offline')) {
+    assert.match(text, /攻略ナビ/, source)
+    assert.match(text, /「進行状況」/, source)
+    assert.doesNotMatch(text, /進捗/, source)
+  }
   if (!condition) return
   if (lang === 'zh') assert.doesNotMatch(text, /是否|线(?:完全)?进入$/, source)
   if (lang === 'en') assert.doesNotMatch(text, /'/, source)
@@ -148,6 +153,25 @@ test('guide copy follows the trilingual glossary, including condition titles', (
       }
       checkValues(lang + '/' + file, values, conditions)
     }
+  }
+})
+
+test('glossary checks reject Chinese ending drift, 指南进度, and drifted Japanese surface terms', () => {
+  for (const [lang, sample, source] of [
+    ['zh', '前往渚的真结局', 'zh-CN.json ui_companion_go_true'],
+    ['zh', '好/真结局', 'zh-CN.json ui_plan_filter_positive'],
+    ['zh', 'Bad 结局', 'zh-CN.json ui_plan_filter_bad'],
+    ['zh', '此槽位仅供查看，未更改指南进度。', 'zh-CN.json ui_save_import_inspect_only'],
+    ['ja', 'ルートプランナーを読み込み中…', 'ja.json ui_plan_loading'],
+    ['ja', 'ルート案内を閉じる', 'ja.json ui_plan_clear_overlay'],
+    ['ja', '複数の攻略に共通する選択肢を示し、プランで役立つ場合にセーブを促します。', 'ja.json ui_save_description'],
+    [
+      'ja',
+      '攻略ナビを読み込めません。再接続して再試行してください。進捗はオフラインでも使えます。',
+      'ja.json ui_planner_offline',
+    ],
+  ] as const) {
+    assert.throws(() => checkGlossary(lang, sample, source), `${lang} should reject ${sample}`)
   }
 })
 

@@ -126,7 +126,7 @@ function CompanionSheetDemo({
       <SideSheet
         scrollable={false}
         label={m.ui_companion_title({}, { locale: lang })}
-        closeLabel={m.ui_close({}, { locale: lang })}
+        closeLabel={m.ui_companion_close({}, { locale: lang })}
         onClose={() => {}}
       >
         <CompanionTabs
