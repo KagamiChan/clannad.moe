@@ -76,9 +76,9 @@ test('all 49 endings use uniform casing and script across zh, en, and ja', () =>
 })
 
 const forbiddenCopy = {
-  zh: /正在走|(?:普通|公共|渚|风子|胜平|智代|美佐枝|有纪宁|琴美|春原|幸村|杏|椋)分支|线路|光玉获得|光之玉|光的玉|“光”|「光」|春园|学院篇|草野球|后日谈|(?:BAD|GOOD|TRUE) ENDING|(?:渚|风子|胜平|智代|美佐枝|有纪宁|琴美|春原|幸村|杏|椋|秋生|公共|AFTER STORY)的?(?:真|好|坏)结局|汐的?结局/,
+  zh: /正在走|(?:普通|公共|渚|风子|胜平|智代|美佐枝|有纪宁|琴美|春原|幸村|杏|椋)分支|线路|光玉获得|光之玉|光的玉|“光”|「光」|春园|学院篇|草野球|后日谈|(?:BAD|GOOD|TRUE) ENDING|真结局|Bad\s*结局|指南进度|(?:渚|风子|胜平|智代|美佐枝|有纪宁|琴美|春原|幸村|杏|椋|秋生|公共|AFTER STORY)的?[好坏]结局|汐的?结局/,
   en: /\b(?:Kyo|(?:Nagisa|Fuko|Kappei|Tomoyo|Yukine|Kotomi|Misae|Kyou|Ryou|Sunohara|Koumura|[Cc]ommon)(?:’s|'s)? branch|(?:Good|Bad|True) End|orbs? of light|Light orbs?|light orbs?|Kotomi's Affection)\b/,
-  ja: /琴美|「光」|光玉|(?:渚|共通|通常)の分岐|\bEnding\b|アフターストーリー|ガンゲーム|後日談|略去|(?:グッド|バッド|トゥルー)エンド\d|AFTER STORYのバッドエンド/,
+  ja: /琴美|「光」|光玉|(?:渚|共通|通常)の分岐|\bEnding\b|アフターストーリー|ガンゲーム|後日談|略去|ルートプランナー|ルート案内|(?<!攻略)プラン|(?:グッド|バッド|トゥルー)エンド\d|AFTER STORYのバッドエンド/,
 }
 
 function checkGlossary(lang: keyof typeof forbiddenCopy, text: string, source: string, condition = false) {

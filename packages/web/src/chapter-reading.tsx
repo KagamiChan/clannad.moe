@@ -188,7 +188,7 @@ export function ChapterReading({
             <Button
               size="icon"
               className="shrink-0"
-              aria-label={m.ui_close({}, { locale: lang })}
+              aria-label={m.ui_chapter_reading_close({}, { locale: lang })}
               onClick={() => {
                 const panel = details.current!
                 panel.open = false
