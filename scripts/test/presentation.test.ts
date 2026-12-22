@@ -267,6 +267,13 @@ test('drawer, cached reading and full Markdown agree on node facts in every loca
         assert.deepEqual(targets('nagisa_0540', ui.ui_require), ['nagisa_0330', 'nagisa_0360', 'nagisa_0550'])
       }
       const cards = new Map(section.nodes.map((node) => [node.id, node]))
+      const markdownTitles = new Map(
+        [...output.matchAll(/^## (.+) <a id="([^"]+)"><\/a>$/gm)].map(([, title, id]) => [
+          id,
+          title.replace(/\\(.)/g, '$1'),
+        ]),
+      )
+      const conditionHeaders = new Set<string>()
       for (const entry of content.nodes) {
         const { id, groups } = entry
         const node = cards.get(id)!
@@ -325,6 +332,18 @@ test('drawer, cached reading and full Markdown agree on node facts in every loca
             chapterHeading: section.title,
           })
           assert.equal(slicedDrawer, drawer, id + ' sliced SSR drawer matches full index')
+        }
+        if (node.kind === 'condition') {
+          const header = drawer.split('</header>')[0]
+          const title = header.match(/<h2[^>]*>(.*?)<\/h2>/s)![1]
+          const badge = node.skipBadge && ui[node.skipBadge]
+          if (badge) assert.equal(count(header, badge), 1, id)
+          const qualified = badge ? title + ' · ' + badge : title
+          assert.equal(qualified, html.match(/<h2[^>]*>(.*?)<\/h2>/s)![1], id)
+          assert.equal(markdownTitles.get(id), entry.title, id)
+          const normalized = qualified.replace(/[?？](?= · |$)/, '')
+          assert.ok(!conditionHeaders.has(normalized), lang + ' ' + id + ' ' + normalized)
+          conditionHeaders.add(normalized)
         }
         assert.doesNotMatch(drawer.replace(/<[^>]+>/g, ''), repeated)
         if (id === 'apr18_0310' || id === 'apr22_0540') {
