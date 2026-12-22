@@ -33,16 +33,16 @@ private def segmentTapes : Array Trace :=
 
 /-- Replay the certified segments from the fresh title, including the composed
 unlock run. Open every legal title entry for subsequent input exploration. -/
-def initialCorpus (idx : Tags) : IO Corpus := do
-  let mut db ← Corpus.indexTapes program idx segmentTapes 0
+def initialCorpus (p : Program) (idx : Tags) : IO Corpus := do
+  let mut db ← Corpus.indexTapes p idx segmentTapes 0
   let mut opened : Std.HashSet Nat := {}
   let titles := db.titles
   for title in titles do
-    for i in [:program.entries.size] do
+    for i in [:p.entries.size] do
       if opened.contains i then continue
-      if let some start := title.step program (.enter i) then
+      if let some start := title.step p (.enter i) then
         opened := opened.insert i
-        db ← IO.ofExcept (db.add program idx (continueFork program start))
+        db ← IO.ofExcept (db.add p idx (continueFork p start))
   return db
 
 /-- Prefix state for trying another external input while keeping the decisions

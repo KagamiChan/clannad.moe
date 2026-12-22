@@ -599,23 +599,23 @@ def discoverEntries (p : Program) (graph : Graph) (cg : CallGraph) (tasks : Arra
         result ← IO.ofExcept (result.add p idx (continueFork p path))
   return result
 
-def query (ids : List String) (sections : Array Guide.Section) (table : Guide.Menus) : IO Unit := do
-  let c ← IO.ofExcept (catalog program sections table)
+def query (p : Program) (ids : List String) (sections : Array Guide.Section) (table : Guide.Menus) : IO Unit := do
+  let c ← IO.ofExcept (catalog p sections table)
   let some src := ids.head? | throw (IO.userError "missing starting card")
   let dst := ids.getLast!
   let plans ← IO.ofExcept (objectives c ids)
-  let base := tags program sections c
+  let base := tags p sections c
   let idx := base.withSites <| base.sites.map fun _ xs => xs.map fun t =>
     if t.card.id == src && !t.destinations.contains dst then {t with destinations := t.destinations.push dst}
     else t
-  let corpus ← initialCorpus idx
+  let corpus ← initialCorpus p idx
   let key := ("query",String.intercalate " → " ids)
   let sites := (ids.flatMap fun id => (sitesFor c id).toList.flatMap fun s =>
     ((s.prior.getD #[] ++ s.excludedChoices.flatten).map (·.cursor)).toList)
-  let accepts := checkEndpoints program c src dst
+  let accepts := checkEndpoints p c src dst
   let existing := fun (db : Corpus) => (db.edgeHits c.sectionsByNode[src]! src dst ++
       (db.jumps[(src,dst)]?.getD #[])).findSome? fun hit => do
-    let cert ← (extract db program hit).toOption
+    let cert ← (extract db p hit).toOption
     guard (accepts cert)
     return hit.stop
   let task : Task := {
@@ -626,17 +626,17 @@ def query (ids : List String) (sections : Array Guide.Section) (table : Guide.Me
     historySites := Std.HashSet.ofList sites }
   let showResult := fun (steps : Nat) => IO.println s!"{key.2}: {steps} checked steps from the title"
   if let some steps := existing corpus then return ← showResult steps
-  let graph := idx.graph program
-  let fast ← discover program graph #[task] idx corpus
+  let graph := idx.graph p
+  let fast ← discover p graph #[task] idx corpus
   if let some hit := fast.proved[key]? then return ← showResult hit.stop
-  let expanded ← expandInputs program idx graph corpus (inputRuns program idx corpus.traces) (fun db => (existing db).isSome)
+  let expanded ← expandInputs p idx graph corpus (inputRuns p idx corpus.traces) (fun db => (existing db).isSome)
   if let some steps := existing expanded then return ← showResult steps
-  let finalSearch ← discover program graph #[task] idx expanded
+  let finalSearch ← discover p graph #[task] idx expanded
   if let some hit := finalSearch.proved[key]? then return ← showResult hit.stop
-  let cg := callGraph program graph
+  let cg := callGraph p graph
   let mut db := finalSearch.db
   for pass in [EntryPass.title,.checkpoint,.inventory,.finish] do
-    db ← discoverEntries program graph cg #[task] idx db (.ofList [key]) pass
+    db ← discoverEntries p graph cg #[task] idx db (.ofList [key]) pass
     if let some steps := existing db then return ← showResult steps
   throw (IO.userError "no checked witness within the search budget")
 
