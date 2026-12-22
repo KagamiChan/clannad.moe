@@ -141,6 +141,12 @@
   },
   "markdown": {
     "warning": "剧透警告：本章全文包含剧透。",
-    "upstream": "前置路径"
+    "upstream": "前置路径",
+    "credit": "2008 年 KamiKey/KeyFC 攻略本 · 基于 Steam build 6751983 的 Lean 4 验证",
+    "llmPolicyNotice": "项目内容许可协议：CC BY-NC-SA 4.0。独立访问政策：clannad.moe 禁止 Anthropic, PBC、Claude 模型与 Claude Code 进行自动化抓取与检索；本代码仓库禁止其使用工作区工具。",
+    "locale": "语言",
+    "sectionId": "章节 ID",
+    "route": "路线",
+    "canonicalSource": "规范来源"
   }
 }

@@ -140,6 +140,12 @@
   },
   "markdown": {
     "warning": "ネタバレ注意：この章の全文にはネタバレが含まれます。",
-    "upstream": "直前の分岐"
+    "upstream": "直前の分岐",
+    "credit": "2008年 KamiKey/KeyFC 攻略本 · Steam build 6751983 に対する Lean 4 検証",
+    "llmPolicyNotice": "プロジェクトのコンテンツライセンス：CC BY-NC-SA 4.0。個別のアクセスポリシー：clannad.moe は Anthropic, PBC、Claude モデル、および Claude Code による自動クロールと取得を禁止しています。本リポジトリではこれらによるワークスペースツールの利用も禁止しています。",
+    "locale": "ロケール",
+    "sectionId": "セクション ID",
+    "route": "ルート",
+    "canonicalSource": "正規ソース"
   }
 }
