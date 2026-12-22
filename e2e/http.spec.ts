@@ -53,6 +53,9 @@ async function get(
     expect(fields['content-security-policy'], pathname).toContain("frame-ancestors 'none'")
   }
   const localizedHtml = type === 'html' && prefixes.some((prefix) => pathname.startsWith('/' + prefix + '/'))
+  if (localizedHtml || type === 'markdown' || pathname === '/sitemap.xml' || pathname === '/llms.txt') {
+    expect(fields['cache-control'], pathname).toBe('public, max-age=300, s-maxage=86400, stale-while-revalidate=604800')
+  }
   if (pathname === '/robots.txt') expect(fields['content-signal']).toBeUndefined()
   else if (localizedHtml || type === 'markdown' || type === 'text')
     expect(fields['content-signal'], pathname).toBe(signal)
@@ -201,6 +204,7 @@ async function expectRedirect(
   expect(response.status(), pathname).toBe(307)
   expect(response.headers()['location'], pathname).toBe(target)
   expect(response.headers()['vary'] ?? '', pathname).toMatch(/Cookie, Accept-Language/i)
+  expect(response.headers()['cache-control'], pathname).toBe('private, no-store')
 }
 
 test('robots and discovery documents advertise every localized page and export', async ({ request }) => {

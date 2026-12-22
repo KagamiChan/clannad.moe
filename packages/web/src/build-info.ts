@@ -1,4 +1,5 @@
 const fullSha = typeof __BUILD_SHA__ !== 'undefined' ? __BUILD_SHA__.trim() : ''
+export const buildCacheVersion = fullSha || 'dev'
 export const shortSha = fullSha ? fullSha.slice(0, 7) : 'dev'
 export const commitUrl = /^[0-9a-f]{40}$/i.test(fullSha)
   ? 'https://github.com/KagamiChan/clannad.moe/commit/' + fullSha
