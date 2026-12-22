@@ -153,6 +153,15 @@ private def checkCertificateOnce (p : Program) (os : List Observation) (c : Cert
       simp [checkCertificate, checkCertificateOnce, hist, vis, checkWitness, run]
     · simp [checkCertificate, checkCertificateOnce, hist, vis]
 
+theorem checkCertificate_of_once {p : Program} {os : List Observation} {c : Certificate}
+    {epoch : Epoch} {start : State}
+    (hist : replay p {names := c.names} c.history = some start)
+    (prof : validProfile p c.names = true) (ep : epoch.permits c.actions = true)
+    (vis : replayVisits p start os c.actions = some (c.target,[])) :
+    checkCertificate p os c epoch = true := by
+  rw [checkCertificate_eq_once]
+  simp [checkCertificateOnce, hist, prof, ep, vis]
+
 /-- At a selection or test, the guide first presents the question, then its outcome. -/
 def Observation.order (o : Observation) : Nat :=
   2 * o.stage + (if o.branch.isSome || (o.action matches some (.choose _)) then 1 else 0)

@@ -11,8 +11,6 @@ theorem all_presentations (reachable : Reachable program {names} s) (atStart : s
   obtain ⟨ys,member,matching⟩ := complete_template atStart (GeneratedCertificate.partition names reachable atStart)
   rwa [Presentation.unique played matching]
 
-set_option maxRecDepth 20000
-
 open Segment EndingSegments
 
 private theorem checked_inputs :
@@ -22,17 +20,18 @@ private theorem checked_starts :
     endings.all (fun seg => seg.exit.state.cursor == some ⟨444,0⟩) = true := by decide +kernel
 
 private theorem checked_renderings :
-    endings.map (fun seg => render scene444.stream seg.exit.state.regs 0 100) = templates.map some := by decide +kernel
+    (endings.map (fun seg => render scene444.stream seg.exit.state.regs 0 100) == templates.map some) = true := by
+  decide +kernel
 
 theorem every_presentation_reachable (mem : xs ∈ templates) :
     ∃ s, Reachable program ({} : State) s ∧ s.cursor = some ⟨444,0⟩ ∧ Presentation program s xs := by
   have m := List.mem_map_of_mem (f := some) mem
-  rw [← checked_renderings] at m
+  rw [← eq_of_beq checked_renderings] at m
   obtain ⟨seg,hs,rendered⟩ := List.mem_map.mp m
   obtain ⟨s,reach,ctrl,frame⟩ := seg.sound [] (accepts_of_all (List.all_eq_true.mp checked_inputs _ hs))
     {} (title_start [] seg.input)
   have start := (congrArg State.cursor ctrl).trans (eq_of_beq (List.all_eq_true.mp checked_starts _ hs))
-  refine ⟨s,reach,start,render_sound (p := program) (fun _ => rfl) start ?_ rendered⟩
+  refine ⟨s,reach,start,render_sound (p := program) view444.lookup start ?_ rendered⟩
   intro k hk
   have localFlag : localSlot k = true := List.all_eq_true.mp (show flags.all localSlot = true by decide) k hk
   simp [frame k,covered,localFlag]
