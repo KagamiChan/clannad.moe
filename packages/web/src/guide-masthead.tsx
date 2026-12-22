@@ -87,13 +87,13 @@ export function GuideMasthead({
         title={m.ui_companion_title({}, locale)}
         aria-expanded={companionOpen}
         aria-haspopup="dialog"
-        aria-label={m.ui_companion_btn_aria({ count: orbCount }, locale)}
         onClick={openCompanion}
       >
         <Badge
           icon="leading"
           size="compact"
           variant="gold"
+          aria-hidden="true"
           className="gap-0.5 font-semibold tabular-nums max-[359px]:border-0 max-[359px]:bg-transparent max-[359px]:px-0"
         >
           <Sparkles size={13} strokeWidth={2.2} aria-hidden="true" />
@@ -101,7 +101,8 @@ export function GuideMasthead({
           <span className="companion-orb-cap">/13</span>
         </Badge>
         <span className="companion-short hidden">{m.ui_plan_short({}, locale)}</span>
-        <span className="companion-label guide-compact:sr-only">{m.ui_companion_title({}, locale)}</span>
+        <span className="companion-label max-[359px]:sr-only">{m.ui_companion_title({}, locale)}</span>
+        <span className="sr-only">{` (${m.ui_light_orbs({}, locale)} ${orbCount}/13)`}</span>
         {hasOverlay && (
           <span
             className="companion-active-dot pointer-events-none absolute -top-0.5 -right-0.5 size-2 rounded-full bg-[var(--accent-leaf)] ring-2 ring-[var(--bg-surface)]"

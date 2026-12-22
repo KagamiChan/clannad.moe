@@ -466,7 +466,7 @@ test.describe(() => {
     await orbs.fill('1')
     await plan.click()
     async function checkWishes(unlocked: boolean) {
-      await button(/^特殊事件/).click()
+      await button(/^特殊事件（/).click()
       for (const id of ['nagisa_1330', 'nagisa_1360']) {
         await companion.pickTarget(id)
         if (unlocked) await expect(tick).toBeVisible()
@@ -753,7 +753,7 @@ test('target picker loads once and shows ending recipes', async ({ page, guide, 
   const cards = page.locator('[data-pick-target]')
   const active = companion.active
   const changeTarget = companion.change
-  const targetLabels = await cards.evaluateAll((items) => items.map((item) => item.getAttribute('aria-label')))
+  const targetLabels = await cards.evaluateAll((items) => items.map((item) => item.textContent?.trim() ?? ''))
   expect(targetLabels.length).toBe(49)
   await expect(page.locator('[data-recommend-target]').first()).toHaveAttribute('data-recommend-target', 'misae_0140')
   await page.locator('[data-plan-filter=bad]').click()
@@ -769,7 +769,8 @@ test('target picker loads once and shows ending recipes', async ({ page, guide, 
   ] as const) {
     const card = companion.target(id)
     await expect(card.getByText(safeTag, { exact: true })).toHaveCount(1)
-    expect((await card.getAttribute('aria-label'))?.endsWith(' · ' + safeTag)).toBeTruthy()
+    expect(await card.getAttribute('aria-label')).toBeNull()
+    expect((await card.textContent())?.includes(safeTag)).toBeTruthy()
     await companion.pickTarget(id)
     const summaryTag = active.locator('div:has(> strong) + p')
     await expect(summaryTag).toHaveText(safeTag)

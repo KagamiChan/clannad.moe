@@ -345,7 +345,7 @@
   "ui_companion_next_explore": "おすすめの未達成ルート",
   "ui_companion_go_true": "渚トゥルーエンドへ進む",
   "ui_companion_get_orb": "取りに行く",
-  "ui_companion_get_orb_aria": "{target} を取りに行く",
+  "ui_companion_get_orb_target": "：{target}",
   "ui_companion_orb_list_toggle": "全14か所の光の玉入手リストを見る",
   "ui_companion_school_clears_title": "学園編クリア（AFTER STORY 解放：{count} / 12）",
   "ui_companion_after_clears_title": "AFTER STORY 重要マイルストーン",

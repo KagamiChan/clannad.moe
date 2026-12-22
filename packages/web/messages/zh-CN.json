@@ -345,7 +345,7 @@
   "ui_companion_next_explore": "推荐继续探索的路线",
   "ui_companion_go_true": "前往渚的真结局",
   "ui_companion_get_orb": "去拿",
-  "ui_companion_get_orb_aria": "去拿 {target}",
+  "ui_companion_get_orb_target": "：{target}",
   "ui_companion_orb_list_toggle": "查看 14 处光玉获取清单",
   "ui_companion_school_clears_title": "学园篇通关（解锁 AFTER STORY：{count} / 12）",
   "ui_companion_after_clears_title": "AFTER STORY 关键里程碑",

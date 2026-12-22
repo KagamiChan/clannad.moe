@@ -549,13 +549,14 @@ function OrbSources({ model, domain }: PlannerProgressProps) {
                           </span>
                         </label>
                         {!obtained && (
-                          <button
-                            type="button"
-                            aria-label={m.ui_companion_get_orb_aria({ target: displayTitle(item.id) }, locale)}
-                            className={pivotClass}
-                            onClick={() => choose(item.id)}
-                          >
-                            {m.ui_companion_get_orb({}, locale)} →
+                          <button type="button" className={pivotClass} onClick={() => choose(item.id)}>
+                            {m.ui_companion_get_orb({}, locale)}
+                            <span className="sr-only">
+                              {m.ui_companion_get_orb_target({ target: displayTitle(item.id) }, locale)}
+                            </span>
+                            <span aria-hidden="true" className="ml-1">
+                              →
+                            </span>
                           </button>
                         )}
                       </li>

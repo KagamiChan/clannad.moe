@@ -417,7 +417,7 @@
   "ui_companion_next_explore": "Suggested routes to explore",
   "ui_companion_go_true": "Go to Nagisa’s True Ending",
   "ui_companion_get_orb": "Get Light Orb",
-  "ui_companion_get_orb_aria": "Plan route for {target}",
+  "ui_companion_get_orb_target": ": {target}",
   "ui_companion_orb_list_toggle": "View all 14 Light Orb sources",
   "ui_companion_school_clears_title": "School Life clears (unlocks AFTER STORY: {count} / 12)",
   "ui_companion_after_clears_title": "AFTER STORY key milestones",

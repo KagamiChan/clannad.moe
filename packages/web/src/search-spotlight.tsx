@@ -53,12 +53,13 @@ export function SearchSpotlight({ open, onOpenChange, ...props }: Props) {
       <DialogTrigger
         disabled={!hydrated}
         className="search mr-auto flex h-8 min-w-0 max-w-[440px] flex-1 items-center gap-2 rounded-lg border border-[var(--border-soft)] bg-card px-2.5 text-[0.83rem] text-muted-foreground shadow-xs transition-colors hover:border-[var(--accent-sky-border)] hover:bg-[var(--accent-sky-soft)]"
-        aria-label={m.ui_search_label({}, locale)}
         aria-keyshortcuts="/ Control+K Meta+K"
       >
         <Search size={15} className="shrink-0" aria-hidden />
         <span className="truncate">{m.ui_search_placeholder({}, locale)}</span>
-        <Kbd className="ml-auto max-sm:hidden">/</Kbd>
+        <Kbd decorative className="ml-auto max-sm:hidden">
+          /
+        </Kbd>
       </DialogTrigger>
       {open && <SearchPanel {...props} />}
     </Dialog>
