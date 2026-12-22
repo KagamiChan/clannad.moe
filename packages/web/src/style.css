@@ -567,9 +567,13 @@
 }
 .chapter-reading > section {
   height: calc(100cqh - 100%);
-  padding-inline: max(1.25rem, (100% - 44rem) / 2);
   overscroll-behavior: contain;
   background-color: white;
+}
+.chapter-reading > section > header,
+.chapter-reading > section > .chapter-reading-body,
+.chapter-reading > section[aria-busy] {
+  padding-inline: max(1.25rem, (100% - 44rem) / 2);
 }
 .chapter-reading > section a { color: var(--accent-sky-deep); text-underline-offset: 3px; }
 .chapter-reading li:target { background: var(--accent-gold-soft); }

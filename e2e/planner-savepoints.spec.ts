@@ -122,18 +122,11 @@ test.describe(() => {
               [...el.querySelectorAll('[data-category]')].every((button) => button.scrollWidth <= button.clientWidth),
           ),
       ).toBeTruthy()
-      await page
-        .locator('.companion-panel [role=tablist]')
-        .evaluate((el) => el.parentElement!.scrollIntoView({ block: 'start' }))
-      expect(
-        await page
-          .locator('[data-category=ending]')
-          .evaluate(
-            (el) =>
-              el.getBoundingClientRect().top >=
-              document.querySelector('.companion-panel [role=tablist]')!.getBoundingClientRect().bottom,
-          ),
-      ).toBeTruthy()
+      const ending = companion.body.locator('[data-category=ending]')
+      await ending.evaluate((el) => el.scrollIntoView({ block: 'start' }))
+      expect(await companion.body.evaluate((el) => el.scrollTop)).toBeGreaterThan(0)
+      const tabsBottom = await companion.panel.getByRole('tablist').evaluate((el) => el.getBoundingClientRect().bottom)
+      expect(await ending.evaluate((el) => el.getBoundingClientRect().top)).toBeGreaterThanOrEqual(tabsBottom)
       const screens = process.env.CLANNAD_ACHIEVEMENT_SCREENSHOTS
       if (prefix === 'zh' && screens)
         await page.screenshot({ path: path.join(screens, 'picker-mobile-375.png'), animations: 'disabled' })
@@ -796,9 +789,10 @@ test('chart overlay follows the target and can be hidden and restored', async ({
   await expect(keyCard.getByText('Key choice', { exact: true })).toBeVisible()
   await expect(page.locator('[data-node=apr18_0330][data-planner-node=path]')).toBeVisible()
   await expect(page.locator('[data-planner-node=critical]:not([data-card-kind=option])')).toHaveCount(0)
-  await active.locator('[data-plan-step]').last().scrollIntoViewIfNeeded()
+  await companion.body.evaluate((el) => el.scrollTo(0, el.scrollHeight))
+  expect(await companion.body.evaluate((el) => el.scrollTop)).toBeGreaterThan(0)
   await pill.locator('button').first().click()
-  expect(await companion.panel.evaluate((el) => el.parentElement?.scrollTop)).toBe(0)
+  await expect(companion.body).toHaveJSProperty('scrollTop', 0)
   await expect(overlayToggle).toHaveAttribute('aria-pressed', 'true')
   await expect(overlayToggle).toHaveText('Shown on flowchart', { useInnerText: true })
   await overlayToggle.click()
@@ -1028,10 +1022,9 @@ test.describe(() => {
         { useInnerText: true },
       )
       expect(
-        await page.evaluate(() => {
-          const contents = document.querySelector<HTMLElement>('.companion-panel')!.parentElement!
-          return document.documentElement.scrollWidth <= 320 && contents.scrollWidth <= contents.clientWidth
-        }),
+        await companion.body.evaluate(
+          (el) => document.documentElement.scrollWidth <= 320 && el.scrollWidth <= el.clientWidth,
+        ),
         'companion fits at 320px in ' + locale,
       ).toBeTruthy()
     }

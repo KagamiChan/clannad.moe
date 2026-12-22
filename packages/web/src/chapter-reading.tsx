@@ -179,9 +179,9 @@ export function ChapterReading({
       ) : (
         <section
           aria-label={chapter.title}
-          className="absolute inset-x-0 top-full z-[5] overflow-auto select-text bg-card px-5 pb-4 whitespace-pre-line leading-relaxed text-[var(--ink-secondary)] wrap-anywhere"
+          className="absolute inset-x-0 top-full z-[5] flex flex-col overflow-hidden select-text bg-card whitespace-pre-line leading-relaxed text-[var(--ink-secondary)] wrap-anywhere"
         >
-          <header className="sticky top-0 flex items-center justify-between gap-2 border-b border-[var(--border-soft)] bg-card py-2">
+          <header className="flex shrink-0 items-center justify-between gap-2 border-b border-[var(--border-soft)] bg-card py-2">
             <strong className="min-w-0 leading-snug">
               {chapter.route === chapter.title ? chapter.title : chapter.route + ' · ' + chapter.title}
             </strong>
@@ -198,40 +198,42 @@ export function ChapterReading({
               <X size={18} />
             </Button>
           </header>
-          <p className="mt-3 text-sm">
-            <a href={localizedPath(lang, markdownPath(sectionId))} className="underline">
-              {m.ui_chapter_markdown({}, { locale: lang })}
-            </a>
-          </p>
-          {/* Keep the text searchable while the chart owns fragment navigation. */}
-          <ol className="mt-4 list-none">
-            {chapter.nodes.map((node) => (
-              <li
-                key={node.id}
-                id={!hydrated || open ? node.id : undefined}
-                tabIndex={-1}
-                className="scroll-mt-14 pb-3"
-              >
-                <Separator className="mb-3" />
-                <p className="mb-1">
-                  <Badge variant="sky">{node.kind}</Badge>
-                </p>
-                <h2 className="inline font-semibold text-[var(--accent-sky-deep)]">{node.title}</h2>{' '}
-                <a data-chart href={'#' + node.id} className="text-xs font-normal underline">
-                  {m.ui_view_card({}, { locale: lang })}
-                </a>
-                {node.noteHeading && <h3 className="mt-2 font-semibold">{node.noteHeading}</h3>}
-                {node.notes.map((note) => (
-                  <p key={note.id} className="my-2">
-                    {note.text}
+          <div className="chapter-reading-body min-h-0 flex-1 overflow-auto overscroll-contain scroll-py-2 pb-4">
+            <p className="mt-3 text-sm">
+              <a href={localizedPath(lang, markdownPath(sectionId))} className="underline">
+                {m.ui_chapter_markdown({}, { locale: lang })}
+              </a>
+            </p>
+            {/* Keep the text searchable while the chart owns fragment navigation. */}
+            <ol className="mt-4 list-none">
+              {chapter.nodes.map((node) => (
+                <li
+                  key={node.id}
+                  id={!hydrated || open ? node.id : undefined}
+                  tabIndex={-1}
+                  className="scroll-mt-2 pb-3"
+                >
+                  <Separator className="mb-3" />
+                  <p className="mb-1">
+                    <Badge variant="sky">{node.kind}</Badge>
                   </p>
-                ))}
-                {node.groups.map((group, index) => (
-                  <Group key={index} group={group} renderPart={renderPart} />
-                ))}
-              </li>
-            ))}
-          </ol>
+                  <h2 className="inline font-semibold text-[var(--accent-sky-deep)]">{node.title}</h2>{' '}
+                  <a data-chart href={'#' + node.id} className="text-xs font-normal underline">
+                    {m.ui_view_card({}, { locale: lang })}
+                  </a>
+                  {node.noteHeading && <h3 className="mt-2 font-semibold">{node.noteHeading}</h3>}
+                  {node.notes.map((note) => (
+                    <p key={note.id} className="my-2">
+                      {note.text}
+                    </p>
+                  ))}
+                  {node.groups.map((group, index) => (
+                    <Group key={index} group={group} renderPart={renderPart} />
+                  ))}
+                </li>
+              ))}
+            </ol>
+          </div>
         </section>
       )}
     </details>

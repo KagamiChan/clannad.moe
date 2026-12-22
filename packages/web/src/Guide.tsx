@@ -557,7 +557,7 @@ export function Guide({
         <SideSheet
           key="companion"
           bodyRef={companionBody}
-          flush
+          scrollable={false}
           label={m.ui_companion_title({}, locale)}
           closeLabel={m.ui_close({}, locale)}
           ref={setSheet}
