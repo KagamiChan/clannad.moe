@@ -1,3 +1,4 @@
+import Clannad.Generated.Program
 import Clannad.Verify.Menus
 
 namespace Checks.GraphEvidence
@@ -44,7 +45,7 @@ private def commonEndingTests : R Unit := do
   let p := Program.mk [sc,⟨2,#[],.flat #[⟨1,.returnmenu⟩]⟩]
     #[⟨0,444,.lit 1⟩,⟨0,2,.lit 1⟩] ⟨.g,0⟩ #[] #[]
   let some xs := Ending.render sc.stream [] 0 100 | throw "fixture ending"
-  let some key := Ending.presentationKeys.find? (fun k => Ending.templateFor k == some xs)
+  let some key := Ending.presentationKeys.find? (fun k => Ending.templateFor p k == some xs)
     | throw "fixture presentation"
   let some ins := xs.find? (fun i => i.op matches .nar (some _)) | throw "fixture narration"
   let .nar (some serial) := ins.op | throw "fixture serial"

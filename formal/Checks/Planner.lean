@@ -1,3 +1,4 @@
+import Clannad.Generated.Program
 import Clannad.Verify.Planner
 
 namespace Clannad.Verify
@@ -20,7 +21,7 @@ private def lateContradiction (c : Catalog) (table : Guide.Menus) (db : Corpus) 
   let check := fun visits status => do
     let sample : Corpus := {pool := ({} : Std.HashMap Cursor (Array Checkpoint)).insert pos visits,
                             observations := db.observations}
-    let results := Planner.compare restricted {g with hints := #[]} #[] table sample
+    let results := Planner.compare Generated.program restricted {g with hints := #[]} #[] table sample
     unless results.any (fun f => f.id == id && f.status == status) do
       throw (IO.userError s!"expected {status} for {id}")
   check #[first] "PASS"
@@ -30,7 +31,7 @@ private def lateContradiction (c : Catalog) (table : Guide.Menus) (db : Corpus) 
 own executed witness, even if unrelated findings would also reject a run. -/
 def plannerTests (c : Catalog) (book : Array Guide.Section) (table : Guide.Menus)
     (db : Corpus) (g : Export) : IO Unit := do
-  let check := fun candidate => Planner.compare c candidate book table db
+  let check := fun candidate => Planner.compare Generated.program c candidate book table db
   let failures := (check g).filter (·.status != "PASS")
   unless failures.isEmpty do
     for f in failures do IO.println s!"{f.status} {f.id}: {f.message}"
@@ -41,7 +42,7 @@ def plannerTests (c : Catalog) (book : Array Guide.Section) (table : Guide.Menus
   let some after := g.resumes.find? (·.start == "after_story_0430")
     | throw (IO.userError "missing After Story progress probe")
   let probes := #[{after with orbs := 0}, {after with clears := #[]}]
-  let progress := Planner.compare c {g with resumes := probes, hints := #[]} #[] table
+  let progress := Planner.compare Generated.program c {g with resumes := probes, hints := #[]} #[] table
     {observations := db.observations}
   for probe in probes do
     unless progress.any (fun f => f.id == resumeId probe && f.status == "EVIDENCE_GAP") do

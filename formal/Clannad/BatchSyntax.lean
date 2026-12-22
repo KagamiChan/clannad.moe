@@ -1,5 +1,4 @@
 import Clannad.BatchReplay
-import Lean
 
 namespace Clannad
 open Lean

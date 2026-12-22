@@ -2,39 +2,6 @@ import Clannad.Mutation
 
 namespace Clannad
 
-theorem Store.lookupFilter (s : Store) (p : Slot → Bool) (k : Slot) :
-    (s.filter (p ·.1)).lookup k = if p k then s.lookup k else none := by
-  induction s with
-  | nil => simp only [List.filter_nil, List.lookup_nil, ite_self]
-  | cons pair tail ih =>
-    obtain ⟨r,v⟩ := pair
-    by_cases eq : k = r
-    · subst r; cases h : p k <;>
-        simp only [List.filter, h, List.lookup_cons, beq_self_eq_true, ↓reduceIte, Bool.false_eq_true, ih]
-    · cases h : p r <;>
-        simp only [List.filter, h, List.lookup_cons, beq_false_of_ne eq, Bool.false_eq_true, ↓reduceIte, ih]
-
-theorem Store.read_write (s : Store) (r k : Slot) (v : Int) :
-    (s.write r v).read k = if k = r then v else s.read k := by
-  have f := Store.lookupFilter s (· != r) k
-  unfold Store.read Store.write
-  split
-  · rename_i z
-    rw [f]
-    have zv : v = 0 := eq_of_beq z
-    by_cases e : k = r
-    · simp only [e, bne_self_eq_false, Bool.false_eq_true, ↓reduceIte, Option.getD_none, zv]
-    · simp only [e, ↓reduceIte, bne_iff_ne, ne_eq, not_false_eq_true]
-  · simp only [List.lookup_cons, f]
-    by_cases e : k = r
-    · simp only [e, beq_self_eq_true, ↓reduceIte, Option.getD_some]
-    · simp only [e, beq_false_of_ne e, Bool.false_eq_true, ↓reduceIte, bne_iff_ne, ne_eq, not_false_eq_true]
-
-theorem Store.read_persistent (s : Store) (i : Nat) :
-    Store.read (s.filter (·.1.bank == .g)) ⟨.g,i⟩ = s.read ⟨.g,i⟩ := by
-  simpa only [Store.read, beq_self_eq_true, ↓reduceIte] using
-    congrArg (·.getD 0) (Store.lookupFilter s (·.bank == .g) ⟨.g,i⟩)
-
 namespace Mutation
 
 def Locked (r : Store) := r.read clearFlag = 0 ∧ r.read mode < 2
