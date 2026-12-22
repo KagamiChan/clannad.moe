@@ -540,6 +540,40 @@ test('recursive UI validation rejects nested locale literals, including in i18n.
   ])
 })
 
+test('UI validation rejects unused message keys while allowing static, property, and dynamic references', () => {
+  const web = fs.mkdtempSync(join(tmpdir(), 'guide-ui-web-'))
+  const core = fs.mkdtempSync(join(tmpdir(), 'guide-ui-core-'))
+  onTestFinished(() => {
+    fs.rmSync(web, { recursive: true })
+    fs.rmSync(core, { recursive: true })
+  })
+  fs.mkdirSync(join(web, 'src'), { recursive: true })
+  fs.mkdirSync(join(core, 'src'), { recursive: true })
+  fs.writeFileSync(
+    join(web, 'src/view.tsx'),
+    [
+      'const kinds = { a: m.ui_prop_ref }',
+      'const text = m.ui_called({}, { locale: "en" })',
+      '// m.ui_commented_out()',
+      'type DynamicKey = "ui_dynamic_web"',
+    ].join('\n'),
+  )
+  fs.writeFileSync(join(core, 'src/skip.ts'), 'export const badge = () => "ui_dynamic_core"')
+  const messages = {
+    $schema: 'https://inlang.com/schema/inlang-message-format',
+    ui_prop_ref: 'Prop',
+    ui_called: 'Called',
+    ui_dynamic_web: 'Dynamic web',
+    ui_dynamic_core: 'Dynamic core',
+    ui_commented_out: 'Commented',
+    ui_unused_key: 'Unused',
+  }
+  assert.deepEqual(validateUi([web, core], messages).sort(), [
+    'unused UI message ui_commented_out',
+    'unused UI message ui_unused_key',
+  ])
+})
+
 test('catalog owners and translations must match the checked guide', () => {
   const catalog = structuredClone(guide.catalogs.en)
   delete catalog.achievements.ACH_PROLOGUE
