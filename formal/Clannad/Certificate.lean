@@ -19,9 +19,11 @@ def Observation.matches (o : Observation) (s : State) (a : Action) : Bool :=
 
 /-- Positive claims are about ordered observations on one execution from a fresh title. -/
 inductive Visits (p : Program) : State → List Observation → State → Prop where
-  | done : Visits p s [] s
-  | skip : transition p s a = some t → Visits p t os u → Visits p s os u
-  | hit : o.matches s a = true → transition p s a = some t →
+  | done {s : State} : Visits p s [] s
+  | skip {s : State} {a : Action} {t : State} {os : List Observation} {u : State} :
+      transition p s a = some t → Visits p t os u → Visits p s os u
+  | hit {o : Observation} {s : State} {a : Action} {t : State} {os : List Observation} {u : State} :
+      o.matches s a = true → transition p s a = some t →
       Visits p t os u → Visits p s (o :: os) u
 
 def observe (s : State) (a : Action) : List Observation → List Observation
@@ -59,7 +61,8 @@ private def replayVisitsPacked (p : Program) :=
       simp only [observe, Observation.matches, State.afterNarrations, hne,
         Bool.false_and, Bool.false_eq_true, ↓reduceIte]
 
-theorem replayVisits_sound (h : replayVisits p s os actions = some (t,[])) :
+theorem replayVisits_sound {p : Program} {s : State} {os : List Observation}
+    {actions : List Action} {t : State} (h : replayVisits p s os actions = some (t,[])) :
     Visits p s os t := by
   induction actions generalizing s os with
   | nil =>
@@ -80,7 +83,8 @@ theorem replayVisits_sound (h : replayVisits p s os actions = some (t,[])) :
         · exact .skip e (by simpa only [observe, hit, ↓reduceIte] using tail)
 
 /-- The observed replay also determines the ordinary replay endpoint. -/
-private theorem replayVisits_replay (h : replayVisits p s os actions = some (t,[])) :
+private theorem replayVisits_replay {p : Program} {s : State} {os : List Observation}
+    {actions : List Action} {t : State} (h : replayVisits p s os actions = some (t,[])) :
     replay p s actions = some t := by
   induction actions generalizing s os with
   | nil =>
@@ -128,7 +132,8 @@ def checkCertificate (p : Program) (os : List Observation) (c : Certificate) (ep
   | some start => validProfile p c.names && epoch.permits c.actions &&
     checkWitness p ⟨start,c.actions,c.target⟩ && decide (replayVisits p start os c.actions = some (c.target,[]))
 
-theorem checkCertificate_sound (ok : checkCertificate p os c epoch = true) :
+theorem checkCertificate_sound {p : Program} {os : List Observation} {c : Certificate} {epoch : Epoch}
+    (ok : checkCertificate p os c epoch = true) :
     validProfile p c.names = true ∧ epoch.permits c.actions = true ∧
     ∃ start, Reachable p {names := c.names} start ∧ Reachable p start c.target ∧
       Visits p start os c.target ∧ replayVisits p start os c.actions = some (c.target,[]) := by
@@ -180,9 +185,11 @@ def clearLayer (cards : List Observation) (s : State) (a : Action)
 instructions may intervene. The endpoints can share one transition (menu/option). -/
 inductive NextCard (p : Program) (cards : List Observation) (dst : Observation) :
     State → State → Prop where
-  | hit : dst.matches s a = true → clearLayer cards s a (· < dst.order) = true →
+  | hit {s : State} {a : Action} {t : State} :
+      dst.matches s a = true → clearLayer cards s a (· < dst.order) = true →
       transition p s a = some t → NextCard p cards dst s t
-  | skip : (∀ o ∈ cards, o.matches s a = false) → transition p s a = some t →
+  | skip {s : State} {a : Action} {t u : State} :
+      (∀ o ∈ cards, o.matches s a = false) → transition p s a = some t →
       NextCard p cards dst t u → NextCard p cards dst s u
 
 def untilCard (p : Program) (cards : List Observation) (dst : Observation) (s : State) :
@@ -290,6 +297,7 @@ private def untilCardPacked (p : Program) (cards : List Observation) (dst : Obse
     | cons b rest => simp only [untilCard.eq_3,miss,PackedReplay.advance p s room]; rfl
 
 theorem untilCard_sound {p : Program} {cards : List Observation} {dst : Observation}
+    {s : State} {actions : List Action} {t : State}
     (ok : untilCard p cards dst s actions = some t) : NextCard p cards dst s t := by
   induction actions generalizing s with
   | nil => contradiction
@@ -317,10 +325,12 @@ theorem untilCard_sound {p : Program} {cards : List Observation} {dst : Observat
 
 inductive Direct (p : Program) (cards : List Observation) (src dst : Observation) :
     State → State → Prop where
-  | together : src.matches s a = true → dst.matches s a = true → src.order < dst.order →
+  | together {s : State} {a : Action} {t : State} :
+      src.matches s a = true → dst.matches s a = true → src.order < dst.order →
       clearLayer cards s a (fun n => src.order < n && n < dst.order) = true →
       transition p s a = some t → Direct p cards src dst s t
-  | separate : src.matches s a = true → clearLayer cards s a (src.order < ·) = true →
+  | separate {s : State} {a : Action} {u t : State} :
+      src.matches s a = true → clearLayer cards s a (src.order < ·) = true →
       transition p s a = some u →
       NextCard p cards dst u t → Direct p cards src dst s t
 
@@ -338,6 +348,7 @@ def directRun (p : Program) (cards : List Observation) (src dst : Observation)
     untilCard p cards dst next rest
 
 theorem directRun_sound {p : Program} {cards : List Observation} {src dst : Observation}
+    {s : State} {actions : List Action} {t : State}
     (ok : directRun p cards src dst s actions = some t) : Direct p cards src dst s t := by
   cases actions with
   | nil => contradiction
@@ -383,7 +394,9 @@ def checkDirect (p : Program) (cards : List Observation) (src dst : Observation)
   checkCertificate p [] c epoch && ((replay p {names := c.names} c.history).bind
     (fun s => directRun p cards src dst s c.actions)) == some c.target
 
-private theorem untilCard_replay (h : untilCard p cards dst s actions = some t) :
+private theorem untilCard_replay {p : Program} {cards : List Observation} {dst : Observation}
+    {s : State} {actions : List Action} {t : State}
+    (h : untilCard p cards dst s actions = some t) :
     replay p s actions = some t := by
   induction actions generalizing s with
   | nil => contradiction
@@ -407,7 +420,9 @@ private theorem untilCard_replay (h : untilCard p cards dst s actions = some t) 
           failure, Option.bind_eq_bind, Option.none_bind] at h
         contradiction
 
-private theorem directRun_replay (h : directRun p cards src dst s actions = some t) :
+private theorem directRun_replay {p : Program} {cards : List Observation} {src dst : Observation}
+    {s : State} {actions : List Action} {t : State}
+    (h : directRun p cards src dst s actions = some t) :
     replay p s actions = some t := by
   cases actions with
   | nil => contradiction
@@ -495,6 +510,7 @@ private def checkDirectOnce (p : Program) (cards : List Observation) (src dst : 
       exact ⟨s, rfl, directRun_replay (by simpa only [hist, Option.some_bind] using hit)⟩
 
 theorem checkDirect_sound {p : Program} {cards : List Observation} {src dst : Observation}
+    {cert : Certificate} {epoch : Epoch}
     (h : checkDirect p cards src dst cert epoch = true) :
     validProfile p cert.names = true ∧ epoch.permits cert.actions = true ∧
     ∃ s, Reachable p {names := cert.names} s ∧ Reachable p s cert.target ∧ Direct p cards src dst s cert.target := by

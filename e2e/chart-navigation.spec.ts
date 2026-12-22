@@ -1074,3 +1074,173 @@ test('gamebook retry prompts identify the menu return', async ({ guide }) => {
   expect(await pill.locator('svg.lucide-rotate-ccw').boundingBox()).toMatchObject({ width: 13, height: 13 })
   expect((await pill.boundingBox())!.height).toBe(eventHeight)
 })
+
+test('scroll updates only minimap viewport and hover re-renders only edges', async ({ page, guide }) => {
+  type Fiber = {
+    stateNode?: unknown
+    child?: Fiber | null
+    sibling?: Fiber | null
+  }
+  type FiberRoot = { current?: Fiber | null }
+  type RenderCounts = {
+    cards: number
+    edges: number
+    zoom: number
+    minimap: number
+    minimapStaticPaths: number
+    minimapStaticRects: number
+    minimapView: number
+  }
+  type BenchWindow = Window & {
+    __REACT_DEVTOOLS_GLOBAL_HOOK__?: {
+      supportsFiber: boolean
+      inject: () => number
+      onCommitFiberRoot: (_id: number, root: FiberRoot) => void
+      onCommitFiberUnmount: () => void
+      onPostCommitFiberRoot: () => void
+    }
+    __lastFiberRoot?: FiberRoot
+    __chartRenderTracker?: {
+      counts: RenderCounts
+      reset: () => void
+      onCommit: (root: FiberRoot) => void
+    }
+  }
+
+  await page.addInitScript(() => {
+    const win = window as BenchWindow
+    win.__REACT_DEVTOOLS_GLOBAL_HOOK__ = {
+      supportsFiber: true,
+      inject: () => 1,
+      onCommitFiberRoot: (_id, root) => {
+        win.__lastFiberRoot = root
+        win.__chartRenderTracker?.onCommit(root)
+      },
+      onCommitFiberUnmount: () => {},
+      onPostCommitFiberRoot: () => {},
+    }
+  })
+
+  await guide.gotoChapter('en', 'nagisa')
+  await expect(page.locator('.minimap .minimap-view')).toBeVisible()
+  await page.evaluate(() => document.fonts.ready)
+  await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))))
+
+  await page.evaluate(() => {
+    const win = window as BenchWindow
+    const edgesSvg = document.querySelector('.canvas > svg')
+    const zoom = document.querySelector('.zoom')
+    const minimap = document.querySelector('.minimap')
+    const minimapView = document.querySelector('.minimap .minimap-view')
+    const nodes = new Set(document.querySelectorAll('.canvas .node'))
+    const miniPaths = new Set(document.querySelectorAll('.minimap svg path'))
+    const miniRects = new Set(document.querySelectorAll('.minimap svg rect:not(.minimap-view)'))
+    const prevByNode = new WeakMap<Element, Fiber>()
+
+    function snapshot(rootFiber: Fiber | null | undefined) {
+      const stack: Fiber[] = rootFiber ? [rootFiber] : []
+      while (stack.length) {
+        const fiber = stack.pop()!
+        if (fiber.stateNode instanceof Element) prevByNode.set(fiber.stateNode, fiber)
+        if (fiber.sibling) stack.push(fiber.sibling)
+        if (fiber.child) stack.push(fiber.child)
+      }
+    }
+
+    const counts: RenderCounts = {
+      cards: 0,
+      edges: 0,
+      zoom: 0,
+      minimap: 0,
+      minimapStaticPaths: 0,
+      minimapStaticRects: 0,
+      minimapView: 0,
+    }
+
+    function reset() {
+      counts.cards = 0
+      counts.edges = 0
+      counts.zoom = 0
+      counts.minimap = 0
+      counts.minimapStaticPaths = 0
+      counts.minimapStaticRects = 0
+      counts.minimapView = 0
+      snapshot(win.__lastFiberRoot?.current)
+    }
+
+    function onCommit(root: FiberRoot) {
+      const stack: Fiber[] = root.current ? [root.current] : []
+      while (stack.length) {
+        const fiber = stack.pop()!
+        const el = fiber.stateNode
+        if (el instanceof Element && prevByNode.get(el) !== fiber) {
+          prevByNode.set(el, fiber)
+          if (el === edgesSvg) counts.edges++
+          else if (el === zoom) counts.zoom++
+          else if (el === minimap) counts.minimap++
+          else if (el === minimapView) counts.minimapView++
+          else if (nodes.has(el)) counts.cards++
+          else if (miniPaths.has(el)) counts.minimapStaticPaths++
+          else if (miniRects.has(el)) counts.minimapStaticRects++
+        }
+        if (fiber.sibling) stack.push(fiber.sibling)
+        if (fiber.child) stack.push(fiber.child)
+      }
+    }
+
+    win.__chartRenderTracker = { counts, reset, onCommit }
+    snapshot(win.__lastFiberRoot?.current)
+  })
+
+  const scroll = await page.evaluate(async () => {
+    const win = window as BenchWindow
+    const viewport = document.querySelector<HTMLElement>('.viewport')!
+    const minimapView = document.querySelector('.minimap .minimap-view')!
+    const yBefore = Number(minimapView.getAttribute('y'))
+    win.__chartRenderTracker!.reset()
+    for (let step = 1; step <= 4; step++) {
+      viewport.scrollTop = step * 200
+      await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)))
+    }
+    return {
+      yBefore,
+      yAfter: Number(minimapView.getAttribute('y')),
+      counts: { ...win.__chartRenderTracker!.counts },
+    }
+  })
+
+  expect(scroll.yAfter).toBeGreaterThan(scroll.yBefore)
+  expect(scroll.counts.minimapView).toBeGreaterThan(0)
+  expect(scroll.counts.cards).toBe(0)
+  expect(scroll.counts.edges).toBe(0)
+  expect(scroll.counts.zoom).toBe(0)
+  expect(scroll.counts.minimapStaticPaths).toBe(0)
+  expect(scroll.counts.minimapStaticRects).toBe(0)
+
+  const hover = await page.evaluate(async () => {
+    const win = window as BenchWindow
+    const card = document.querySelector<HTMLElement>('.canvas .node')!
+    win.__chartRenderTracker!.reset()
+    card.dispatchEvent(new MouseEvent('mouseover', { bubbles: true }))
+    await new Promise((resolve) => requestAnimationFrame(resolve))
+    const highlightedOnEnter = document.querySelectorAll('.edge-path.is-highlighted').length
+    card.dispatchEvent(new MouseEvent('mouseout', { bubbles: true }))
+    await new Promise((resolve) => requestAnimationFrame(resolve))
+    const highlightedOnLeave = document.querySelectorAll('.edge-path.is-highlighted').length
+    return {
+      highlightedOnEnter,
+      highlightedOnLeave,
+      counts: { ...win.__chartRenderTracker!.counts },
+    }
+  })
+
+  expect(hover.highlightedOnEnter).toBeGreaterThan(0)
+  expect(hover.highlightedOnLeave).toBe(0)
+  expect(hover.counts.edges).toBeGreaterThan(0)
+  expect(hover.counts.cards).toBe(0)
+  expect(hover.counts.zoom).toBe(0)
+  expect(hover.counts.minimap).toBe(0)
+  expect(hover.counts.minimapStaticPaths).toBe(0)
+  expect(hover.counts.minimapStaticRects).toBe(0)
+  expect(hover.counts.minimapView).toBe(0)
+})
