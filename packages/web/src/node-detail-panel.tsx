@@ -59,6 +59,7 @@ function NodeDetailHeader({
   )
   const title = qualify(n.id, n.text)
   const ending = n.endingMeta
+  const showSafeTag = Boolean(ending?.safeTag && !title.includes(ending.safeTag))
   const events = facts.eventMarks
   return (
     <header>
@@ -74,7 +75,7 @@ function NodeDetailHeader({
         <small className="drawer-eyebrow text-xs font-medium text-[var(--ink-muted)]">{chapterHeading}</small>
       </div>
       <h2 className="drawer-title mt-1 text-xl leading-snug font-semibold text-[var(--ink-primary)]">{title}</h2>
-      {(n.skipBadge || n.routeBadges.length > 0 || events.length > 0 || ending?.safeTag) && (
+      {(n.skipBadge || n.routeBadges.length > 0 || events.length > 0 || showSafeTag) && (
         <div className="mt-2 flex flex-wrap gap-1.5">
           {n.skipBadge && <SkipBadge lang={lang} badge={n.skipBadge} />}
           {n.routeBadges.map((badge, index) => (
@@ -83,9 +84,9 @@ function NodeDetailHeader({
           {events.map((mark) => (
             <EventBadge full key={mark} lang={lang} mark={mark} />
           ))}
-          {ending?.safeTag && (
+          {showSafeTag && (
             <Badge variant="gold" className="whitespace-normal">
-              {ending.safeTag}
+              {ending!.safeTag}
             </Badge>
           )}
         </div>

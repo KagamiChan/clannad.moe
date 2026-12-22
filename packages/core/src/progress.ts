@@ -36,7 +36,7 @@ export type ProgressRequirement =
   | { kind: 'orbs'; exact: number }
   | { kind: 'event'; key: string }
 
-export function requirementMet(requirement: ProgressRequirement | undefined, progress: readonly string[]): boolean {
+function requirementMet(requirement: ProgressRequirement | undefined, progress: readonly string[]): boolean {
   if (!requirement) return false
   if (requirement.kind === 'event') return progress.includes(requirement.key)
   const orbs = countOrbs(progress)

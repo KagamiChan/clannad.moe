@@ -21,6 +21,10 @@ export type CardSlots = {
   actions: Action[]
 }
 
+export function shortEventLabel(label: string) {
+  return label.split(/\s*[/／]\s*/)[0]
+}
+
 export function reducedParent(section: Section, node: GraphNode) {
   if (node.returnsToReducedMenu)
     return { sectionId: section.sectionId, nodeId: section.edges.find((edge) => edge.to === node.id)!.from }
@@ -69,7 +73,7 @@ export function cardSlots(
   const events = attribution.eventMarksByNode.get(node.id) ?? []
   for (const mark of events.slice(0, 2)) {
     const fullLabel = labels.event(mark)
-    badges.push({ kind: 'event', mark, fullLabel, label: fullLabel.split(' / ')[0] })
+    badges.push({ kind: 'event', mark, fullLabel, label: shortEventLabel(fullLabel) })
   }
   if (events.length > 2) badges.push({ kind: 'count', label: labels.count(events.length - 2) })
 

@@ -384,11 +384,10 @@ for (const prefix of prefixes) {
   test('negotiates chapter representations in ' + prefix, async ({ request }) => {
     const path = '/guide/nagisa'
     const pathname = '/' + prefix + path
+    const { markdown: labels } = JSON.parse(readFileSync('data/locales/' + prefix + '/catalog.json', 'utf8'))
     const direct = await get(request, '/' + prefix + '/guide-markdown/nagisa', undefined, 'markdown')
     expect(direct).toContain('CC BY-NC-SA 4.0')
-    expect(direct).toMatch(
-      /Separate access policy: .*Anthropic, PBC, Claude models, and Claude Code\..*workspace tools/,
-    )
+    expect(direct).toContain('> ' + labels.llmPolicyNotice)
     expect(await get(request, pathname, { Accept: 'text/markdown' }, 'markdown')).toBe(direct)
     for (const Accept of ['text/html', '*/*']) checkHead(await get(request, pathname, { Accept }), prefix, path)
   })
@@ -399,8 +398,15 @@ test('Markdown requests respect chapter aliases and missing paths', async ({ req
   const redirect = await request.get('/en/guide/public' + nodeQuery, options)
   expect(redirect.status()).toBe(307)
   expect(redirect.headers().location).toBe('/en/guide/public/apr-14' + nodeQuery)
-  for (const path of ['/en/guide/public/unknown', '/fr/guide/nagisa']) {
-    expect((await request.get(path, options)).status()).toBe(404)
+  for (const [path, body] of [
+    ['/en/guide/public/unknown', 'Chapter not found'],
+    ['/zh/guide/public/unknown', '找不到这个章节'],
+    ['/ja/guide/public/unknown', 'この章が見つかりません'],
+    ['/fr/guide/nagisa', 'Chapter not found'],
+  ] as const) {
+    const response = await request.get(path, options)
+    expect(response.status()).toBe(404)
+    expect(await response.text()).toBe(body)
   }
 })
 
@@ -499,12 +505,14 @@ async function checkChapterExport(request: APIRequestContext, prefix: (typeof pr
   expect(markdown).not.toMatch(/\\!(?!\\\[)/)
   expect(markdown, exportPath + ' deterministic response').toBe(repeat)
   expect(markdown, exportPath).not.toMatch(unresolvedMarkup)
-  expect(markdown).toMatch(/2008 KamiKey\/KeyFC.*Lean 4.*Steam build 6751983/)
-  expect(markdown, exportPath).toContain('- sectionId: `' + sectionId + '`')
-  expect(markdown, exportPath).toContain('- Locale: `' + (prefix === 'zh' ? 'zh-CN' : prefix) + '`')
-  expect(markdown, exportPath + ' canonical source').toContain('- Canonical source: `' + origin + pathname + '`')
-  const warnings = { zh: '剧透警告', en: 'Spoiler warning', ja: 'ネタバレ注意' }
-  expect(markdown.split('\n')[2].startsWith('> ' + warnings[prefix]), exportPath).toBeTruthy()
+  const { markdown: labels } = JSON.parse(readFileSync('data/locales/' + prefix + '/catalog.json', 'utf8'))
+  expect(markdown, exportPath).toContain('> ' + labels.credit)
+  expect(markdown, exportPath).toContain('- ' + labels.sectionId + ': `' + sectionId + '`')
+  expect(markdown, exportPath).toContain('- ' + labels.locale + ': `' + (prefix === 'zh' ? 'zh-CN' : prefix) + '`')
+  expect(markdown, exportPath + ' canonical source').toContain(
+    '- ' + labels.canonicalSource + ': `' + origin + pathname + '`',
+  )
+  expect(markdown.split('\n')[2], exportPath).toBe('> ' + labels.warning)
   expect(markdown).not.toMatch(/\]\([^)]*\/(zh|en|ja)\/guide\//)
   for (const [id, question, answer] of [
     ['fuuko_0850', 'fuuko_0820', 'fuuko_0830'],

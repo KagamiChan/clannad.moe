@@ -23,11 +23,8 @@
   "ui_save_follow_up": "Further key choices are needed after reloading.",
   "ui_save_reload": "For {goals}, choose “{choice}” if the earlier choices still match.",
   "ui_affected_events": "Affected special events",
-  "ui_badge_enter": "Enter",
   "ui_badge_enter_desc": "Keeps route open / needed to enter",
-  "ui_badge_exit": "Route goal lost",
   "ui_badge_exit_desc": "Lose access to the route’s goal. You may still enter its chapter.",
-  "ui_badge_untrigger": "Not triggered",
   "ui_badge_untrigger_desc": "Earlier menu did not occur",
   "ui_caution": "Caution",
   "ui_chart_aria": "Chapter flowchart",
@@ -51,8 +48,6 @@
   "ui_clear_search": "Clear search",
   "ui_close": "Close details",
   "ui_conditional_retry": "Conditional retry: return to this menu",
-  "ui_continue_chapter": "Close the menu and continue",
-  "ui_credits": "Credits & Copyright",
   "ui_drawer_label": "Card details",
   "ui_enter": "Enter",
   "ui_event_flags_label": "Special event flags",
@@ -86,12 +81,9 @@
   "ui_includes_skipped": "including skipped choices",
   "ui_jump_to_page": "Jump to {target}",
   "ui_kinds_block": "Block",
-  "ui_kinds_condition": "Condition",
   "ui_kinds_date": "Date",
   "ui_kinds_jump": "Jump",
   "ui_kinds_option": "Choice",
-  "ui_kinds_quit": "End",
-  "ui_kinds_selection": "Branch",
   "ui_language": "Language",
   "ui_light_orbs": "Light Orbs",
   "ui_light_orbs_count_label": "Current Light Orbs",
@@ -113,7 +105,6 @@
   "ui_site_footer": "Unofficial fan site",
   "ui_site_license_scope": "(unless noted)",
   "ui_site_nav": "Site navigation",
-  "ui_about_title": "About",
   "ui_anatomy_call_badge": "＋ keeps a route open or advances a condition. “Committed to …” locks it in. − means you can no longer reach the route’s goal, even if you can still enter its chapter. Icons mark related special events.",
   "ui_anatomy_sample_badge": "Nagisa",
   "ui_guide_routes_title": "Routes and planning",
@@ -151,22 +142,6 @@
   "ui_note_label": "Note",
   "ui_note_short": "Note",
   "ui_open_comment": "Open note",
-  "ui_progress": "Progress",
-  "ui_progress_count": [
-    {
-      "declarations": [
-        "input count",
-        "local countPlural = count: plural"
-      ],
-      "selectors": [
-        "countPlural"
-      ],
-      "match": {
-        "countPlural=other": "{count} cards visited",
-        "countPlural=one": "{count} card visited"
-      }
-    }
-  ],
   "ui_referenced_menu_missing": "This menu couldn’t be loaded. Reload the chapter.",
   "ui_referenced_menu_title": "Related condition choices",
   "ui_reload_page": "Reload page",
@@ -211,7 +186,6 @@
   "ui_variants_title": "Other teammate variants",
   "ui_visited": "✓ Visited",
   "ui_progress_met": "Confirmed by your progress",
-  "ui_walked_node": "Visited this card",
   "ui_zoom_in": "Zoom in",
   "ui_zoom_reset": "Reset zoom to 100%",
   "ui_zoom_out": "Zoom out",
@@ -228,7 +202,21 @@
   "ui_plan_incomplete": "Incomplete",
   "ui_plan_mismatch": "All 14 sources are marked. Check the count and the orb spent for Fuko in My Progress.",
   "ui_plan_no_orb": "Check your orb count and earlier choices before collecting the remaining orbs.",
-  "ui_plan_need_orbs_max": "Requires at most {count} Light Orbs (currently {held})",
+  "ui_plan_need_orbs_max": [
+    {
+      "declarations": [
+        "input count",
+        "local countPlural = count: plural"
+      ],
+      "selectors": [
+        "countPlural"
+      ],
+      "match": {
+        "countPlural=one": "Requires at most {count} Light Orb (currently {held})",
+        "countPlural=other": "Requires at most {count} Light Orbs (currently {held})"
+      }
+    }
+  ],
   "ui_plan_unlock_title": "Unlock AFTER STORY first (School Life clears {done}/12)",
   "ui_plan_unlock_after_story": "I’ve unlocked AFTER STORY (mark all 12)",
   "ui_plan_remaining": "Show remaining routes",
@@ -255,8 +243,36 @@
   "ui_save_import_hint": "Choose a folder or .sav file from Steam in Simplified Chinese (SiglusEngine 2.0) or English (RealLive v10002), or a compatible Japanese PC release such as Memorial Edition (RealLive v10002).",
   "ui_save_folder": "Select save folder",
   "ui_save_selection": "Selected files",
-  "ui_save_scanned": "Scanned {count} .sav files",
-  "ui_save_targets": "Synced {count} ending and event records",
+  "ui_save_scanned": [
+    {
+      "declarations": [
+        "input count",
+        "local countPlural = count: plural"
+      ],
+      "selectors": [
+        "countPlural"
+      ],
+      "match": {
+        "countPlural=one": "Scanned {count} .sav file",
+        "countPlural=other": "Scanned {count} .sav files"
+      }
+    }
+  ],
+  "ui_save_targets": [
+    {
+      "declarations": [
+        "input count",
+        "local countPlural = count: plural"
+      ],
+      "selectors": [
+        "countPlural"
+      ],
+      "match": {
+        "countPlural=one": "Synced {count} ending and event record",
+        "countPlural=other": "Synced {count} ending and event records"
+      }
+    }
+  ],
   "ui_save_school": "All 8 School Life choices carried into AFTER STORY synced automatically.",
   "ui_save_recent": "Recent slots",
   "ui_save_read": "Found read.sav. Read text does not change clear marks.",
@@ -296,7 +312,6 @@
   "ui_save_yes": "Yes",
   "ui_save_no": "No",
   "ui_plan_pick": "Choose a target",
-  "ui_plan_orb": "Light Orbs",
   "ui_plan_event": "Special Event",
   "ui_plan_loading": "Loading planner…",
   "ui_plan_overlay": "Show on flowchart",
@@ -385,7 +400,6 @@
   ],
   "ui_plan_clear_absent": "Load a save from before you reached “{target}”.",
   "ui_plan_event_need": "Confirm “{event}” in My Progress.",
-  "ui_plan_pivot": "Plan {target}",
   "ui_plan_from_title": "Restart plan from Apr 14",
   "ui_plan_from_after": "Restart AFTER STORY",
   "ui_plan_from_card": "Continue from current card",
@@ -405,7 +419,6 @@
   "ui_plan_save_clears": "Route clears and awards updated",
   "ui_plan_conditional_none": "Keep playing (additional route conditions apply)",
   "ui_companion_title": "My Guide",
-  "ui_companion_btn_aria": "My Guide (Light Orbs {count}/13)",
   "ui_companion_tab_plan": "Route Plan",
   "ui_companion_tab_progress": "My Progress",
   "ui_companion_school_progress": "School Life {count}/12",
@@ -438,10 +451,6 @@
   "ui_companion_reset_confirm_msg": "Clear all visited marks, Light Orbs, clears, and events?",
   "ui_companion_reset_confirm_btn": "Confirm reset",
   "ui_companion_reset_cancel": "Cancel",
-  "ui_companion_badge_true": "TRUE",
-  "ui_companion_badge_good": "GOOD",
-  "ui_companion_badge_bad": "BAD",
-  "ui_companion_badge_ending": "END",
   "ui_companion_orbs_tab_count": "Light Orbs ({count})",
   "ui_companion_endings_tab_count": "Endings ({count})",
   "ui_steam": "Steam Achievements",
@@ -469,7 +478,21 @@
   "ui_view_card": "View chart card",
   "ui_replay_from": "Replay from",
   "ui_continue_to": "Continue to",
-  "ui_event_count": "+{count} events",
+  "ui_event_count": [
+    {
+      "declarations": [
+        "input count",
+        "local countPlural = count: plural"
+      ],
+      "selectors": [
+        "countPlural"
+      ],
+      "match": {
+        "countPlural=one": "+{count} event",
+        "countPlural=other": "+{count} events"
+      }
+    }
+  ],
   "ui_source_event": "Source event",
   "ui_source_ending": "Source ending",
   "ui_plan_short": "Plan",

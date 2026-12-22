@@ -8,7 +8,7 @@ open _root_.Compiler _root_.Clannad
 private def expect (ok : Bool) (message : String) : IO Unit :=
   unless ok do throw (IO.userError message)
 
-private def expectError (result : Except String α) (message : String) : IO Unit :=
+private def expectError {α : Type} (result : Except String α) (message : String) : IO Unit :=
   match result with
   | .error _ => pure ()
   | .ok _ => throw (IO.userError message)
