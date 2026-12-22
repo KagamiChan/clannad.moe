@@ -46,10 +46,10 @@ structure Safe (s : State) : Prop where
   cursor : ∀ c ∈ s.cursor, Outside c
   stack : ∀ c ∈ s.stack, Outside c
 
-private theorem locked_filter (h : Locked r) : Locked (r.filter (·.1.bank == .g)) := by
+private theorem locked_filter {r : Store} (h : Locked r) : Locked (r.filter (·.1.bank == .g)) := by
   simpa only [Locked, mode, clearFlag, Store.read_persistent] using h
 
-private theorem locked_write (h : Locked r) (hm : dst ≠ mode)
+private theorem locked_write {r : Store} {dst : Slot} {value : Int} (h : Locked r) (hm : dst ≠ mode)
     (hc : dst ≠ clearFlag ∨ value = 0) : Locked (r.write dst value) := by
   obtain ⟨h1,h2⟩ := h
   simp only [Locked, Store.read_write, Ne.symm hm, if_false, h2, and_true]
@@ -57,7 +57,7 @@ private theorem locked_write (h : Locked r) (hm : dst ≠ mode)
   · rename_i eq; exact hc.resolve_left (not_not_intro eq.symm)
   · exact h1
 
-private theorem locked_one (h : Locked r) : Locked (r.write mode 1) := by
+private theorem locked_one {r : Store} (h : Locked r) : Locked (r.write mode 1) := by
   have hne : clearFlag ≠ mode := by decide
   simp only [Locked, Store.read_write, hne, ↓reduceIte, h.1, true_and]
   decide
@@ -66,7 +66,7 @@ private def firstGuard := (Generated.program.promotions[0]!).guard
 private def secondGuard := (Generated.program.promotions[1]!).guard
 private def thirdGuard := (Generated.program.promotions[2]!).guard
 
-private theorem second_off (h : Locked r) : secondGuard.eval r = 0 := by
+private theorem second_off {r : Store} (h : Locked r) : secondGuard.eval r = 0 := by
   have hz : r.read ⟨.g, 1⟩ = 0 := h.1
   have h01 : ((0 : Int) == 1) = false := by decide
   rw [show secondGuard = (Generated.program.promotions[1]'(by decide)).guard from rfl]
@@ -74,14 +74,14 @@ private theorem second_off (h : Locked r) : secondGuard.eval r = 0 := by
     Expr.eval, truth, hz, h01, Bool.false_eq_true, ↓reduceIte, bne_self_eq_false,
     Bool.and_false, Bool.false_and]
 
-private theorem third_off (h : Locked r) : thirdGuard.eval r = 0 := by
+private theorem third_off {r : Store} (h : Locked r) : thirdGuard.eval r = 0 := by
   have hlt : ¬ (2 ≤ r.read ⟨.g, 1007⟩) := Int.not_le.mpr h.2
   rw [show thirdGuard = (Generated.program.promotions[2]'(by decide)).guard from rfl]
   simp only [Generated.program, List.getElem_toArray, List.getElem_cons_succ, List.getElem_cons_zero,
     Expr.eval, truth, ge_iff_le, hlt, decide_false, Bool.false_eq_true, ↓reduceIte,
     bne_self_eq_false, Bool.false_and]
 
-private theorem locked_titleUpdate (h : Locked r) : Locked (titleUpdate mutant r) := by
+private theorem locked_titleUpdate {r : Store} (h : Locked r) : Locked (titleUpdate mutant r) := by
   let r₁ := if firstGuard.eval r != 0 then r.write mode 1 else r
   have h₁ : Locked r₁ := by dsimp [r₁]; split <;> first | exact locked_one h | exact h
   change Locked (if thirdGuard.eval (if secondGuard.eval r₁ != 0 then r₁.write mode 2 else r₁) != 0
@@ -89,12 +89,12 @@ private theorem locked_titleUpdate (h : Locked r) : Locked (titleUpdate mutant r
     else (if secondGuard.eval r₁ != 0 then r₁.write mode 2 else r₁))
   simpa only [second_off h₁, third_off h₁, bne_self_eq_false, Bool.false_eq_true, ↓reduceIte] using h₁
 
-private theorem safe_title (h : Safe s) : Safe (title mutant s) :=
+private theorem safe_title {s : State} (h : Safe s) : Safe (title mutant s) :=
   { regs := locked_titleUpdate (r := s.regs.filter (·.1.bank == .g)) (locked_filter h.regs)
     cursor := by intro c hc; cases hc
     stack := by intro c hc; cases hc }
 
-private theorem safe_enter (h : Safe s) (ok : enterTitle mutant s a = some t) : Safe t := by
+private theorem safe_enter {s : State} {a : Action} {t : State} (h : Safe s) (ok : enterTitle mutant s a = some t) : Safe t := by
   cases a <;> simp only [enterTitle, Option.bind_eq_bind] at ok
   all_goals try contradiction
   rename_i i
@@ -122,7 +122,8 @@ private theorem safe_enter (h : Safe s) (ok : enterTitle mutant s a = some t) : 
       simp only [noEntry, Option.bind_none] at ok
       contradiction
 
-private theorem safe_execute {p : Program} (pt : Safe (title p s)) (h : Safe s) (hc : Outside c) (permit : allowed op = true)
+private theorem safe_execute {p : Program} {s : State} {c : Cursor} {op : Op} {a : Action} {t : State}
+    (pt : Safe (title p s)) (h : Safe s) (hc : Outside c) (permit : allowed op = true)
     (ok : execute p s c op a = some t) : Safe t := by
   have hs := h.stack
   have mkSafe : ∀ {r : Store} {cur : Cursor} {stk : List Cursor} {sys : Bool},
@@ -174,7 +175,7 @@ private theorem safe_execute {p : Program} (pt : Safe (title p s)) (h : Safe s) 
       exact mkSafe (locked_write h.regs hperm.1 (Or.inl hperm.2)) hc hs)
     permit
 
-private theorem safe_step (h : Safe s) (step : Step mutant s t) : Safe t := by
+private theorem safe_step {s t : State} (h : Safe s) (step : Step mutant s t) : Safe t := by
   obtain ⟨a,ok⟩ := step
   cases cur : s.cursor with
   | none => exact safe_enter h (by simpa only [transition, cur] using ok)
@@ -186,12 +187,12 @@ private theorem safe_step (h : Safe s) (step : Step mutant s t) : Safe t := by
         (Program.checkExplicit_sound audited (fun _ _ => rfl) ins)
         (by simpa only [transition, cur, ins, Option.bind_eq_bind, Option.bind_some] using ok)
 
-private theorem safe_reachable (reach : Reachable mutant s t) (h : Safe s) : Safe t :=
+private theorem safe_reachable {s t : State} (reach : Reachable mutant s t) (h : Safe s) : Safe t :=
   reach.invariant (fun _ _ step safe => safe_step safe step) h
 
 /-- No play history, including a legal early title return or a custom name,
 can enter After Story after suppressing the original Nagisa clear write. -/
-theorem blocked_afterStory (names : NameMode) (reach : Reachable mutant { names } t) :
+theorem blocked_afterStory {t : State} (names : NameMode) (reach : Reachable mutant { names } t) :
     t.regs.read clearFlag = 0 ∧ t.regs.read mode < 2 ∧ ∀ c ∈ t.cursor, c.scene ≠ 6800 := by
   have start : Safe {names} := ⟨(by change (0 : Int) = 0 ∧ (0 : Int) < 2; decide),
     (by intro c hc; cases hc), (by intro c hc; cases hc)⟩

@@ -23,7 +23,7 @@ export type SteamOutcome = {
   text: string
   kind: 'advance' | 'retry' | 'conditional-retry' | 'exit'
 }
-export type SteamChoice = {
+type SteamChoice = {
   text: string
   nodeId?: string | null
   serial?: string | null
@@ -31,7 +31,7 @@ export type SteamChoice = {
   extra?: boolean
   outcome?: SteamOutcome | null
 }
-export type SteamMenuVariant = {
+type SteamMenuVariant = {
   id: string
   partner: string
   partnerNodeId: string
@@ -146,7 +146,7 @@ export function optionStyle(section: NeutralSection, id: string, choices: Readon
     : 'event'
 }
 
-export type CommentContext = {
+type CommentContext = {
   nodeIndex?: ReadonlyMap<string, { text: string; parentId?: string; sourceKind?: GraphNode['sourceKind'] }>
   routeText?: (routeId: string) => string
   core?: Readonly<Record<string, string>>

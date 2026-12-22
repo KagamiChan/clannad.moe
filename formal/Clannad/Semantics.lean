@@ -213,7 +213,7 @@ inductive Step (p : Program) (s t : State) : Prop where
 
 inductive Reachable (p : Program) : State → State → Prop where
   | refl (s) : Reachable p s s
-  | cons : Step p s t → Reachable p t u → Reachable p s u
+  | cons {s t u : State} : Step p s t → Reachable p t u → Reachable p s u
 
 /-- A property preserved by every step holds at the end of a reachable path. -/
 theorem Reachable.invariant {p : Program} {s t : State} {P : State → Prop}
