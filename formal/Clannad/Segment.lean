@@ -391,11 +391,18 @@ inductive Part (p : Program) where
   | enter (i : Nat)
   | scene (v : SceneView p) (steps : List BatchAction)
 
-/-- Pair proof-free witness steps with their scene views for kernel certification. -/
-def attachViews {p : Program} : List (SceneView p) → List WitnessPart → List (Part p)
-  | vs, .enter i :: rest => .enter i :: attachViews vs rest
-  | v :: vs, .scene steps :: rest => .scene v steps :: attachViews vs rest
-  | _, _ => []
+/-- Each scene consumes exactly one view. Entry steps do not consume views. -/
+def attachViews {p : Program} : List (SceneView p) → List WitnessPart → Option (List (Part p))
+  | [], [] => some []
+  | vs, .enter i :: rest => (attachViews vs rest).map (.enter i :: ·)
+  | v :: vs, .scene steps :: rest => (attachViews vs rest).map (.scene v steps :: ·)
+  | _, _ => none
+
+example {p : Program} (v : SceneView p) :
+    attachViews [v] ([.enter 0, .scene []] ++ [.scene [.advances 1]]) = none := rfl
+
+example {p : Program} (v : SceneView p) :
+    attachViews [v, v] [.enter 0, .scene []] = none := rfl
 
 def Part.run {p : Program} (input : Store) : Part p → Snapshot → Option Snapshot
   | .enter i, x => Segment.enter input p x i

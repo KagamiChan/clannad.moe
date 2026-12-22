@@ -218,14 +218,6 @@ def synthesize(model, rooms):
             raise ValueError("no path to the remaining promotion writes")
 
 
-def scene_parts(trace, enter):
-    parts = [".enter 0"] if enter else []
-    for scene, words in trace:
-        batch = " ".join(words)
-        parts.append(f'.scene view{scene} (batch! "{batch}")')
-    return parts
-
-
 def witness_parts(trace, enter):
     parts = [".enter 0"] if enter else []
     for _, words in trace:
@@ -292,7 +284,7 @@ def generate(path, target):
                        "open Segment",
                        "set_option maxRecDepth 100000",
                        f"private def {name}Input : Store := {lean_store(m, required)}",
-                       f"private def {name}Parts : List (Part program) := attachViews {views} UnlockData.{name}",
+                       f"private def {name}Parts : List (Part program) := (attachViews {views} UnlockData.{name}).get rfl",
                        f"private def {name}Exit : Snapshot := ⟨{{regs := {regs}}},[{writes}]⟩",
                        f"private theorem {name}Proof : walk (Part.run {name}Input) ({name}Parts) (initial {name}Input) = some {name}Exit := by decide +kernel",
                        f"def {name} : Certified program := .ofParts {name}Input {name}Exit ({name}Parts) {name}Proof",

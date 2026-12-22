@@ -123,7 +123,7 @@ def generate(path, goals, target):
         stack = ",".join(cursor(pc) for pc in reversed(run.stack))
         state = f"{{cursor := {pos}, stack := [{stack}], syscomEnabled := {str(bool(run.enabled)).lower()}, regs := {regs}}}"
         public = "" if name in ("display", "epilogue") else "private "
-        part_def = f"{public}def {name}Parts : List (Part program) := attachViews {views} EndingSegmentsData.{data_name}"
+        part_def = f"{public}def {name}Parts : List (Part program) := (attachViews {views} EndingSegmentsData.{data_name}).get rfl"
         exit_def = f"{public}def {name}Exit : Snapshot := ⟨{state},[{writes}]⟩"
         if name == "display":
             display_lines = [part_def, exit_def]
