@@ -1,6 +1,6 @@
 import type { SemanticNodeKind } from '@clannad/core/node-schema'
 import type { CardKind } from './node-schema'
-import type { CSSProperties, ReactNode } from 'react'
+import { memo, type CSSProperties, type ReactNode } from 'react'
 import { cva } from 'class-variance-authority'
 import {
   Bookmark,
@@ -32,7 +32,7 @@ import { EventIcon } from './icons'
 import { coreValue, kindLabel, m, type Lang } from './i18n'
 import { shortEventLabel, type CardSlots } from './card-slots'
 
-export type FlowchartNodeCardData = {
+type FlowchartNodeCardData = {
   node?: string
   layer?: number
   order?: number
@@ -63,7 +63,7 @@ export type FlowchartNodeCardProps = {
   data?: FlowchartNodeCardData
 }
 
-export const trapOutline = 'outline-2 outline-dashed outline-[#af5163] outline-offset-1'
+const trapOutline = 'outline-2 outline-dashed outline-[#af5163] outline-offset-1'
 
 export function KeyChoiceBadge({ lang, className }: { lang: Lang; className?: string }) {
   return (
@@ -78,7 +78,7 @@ export function KeyChoiceBadge({ lang, className }: { lang: Lang; className?: st
   )
 }
 
-export function PathBadge({ lang, className }: { lang: Lang; className?: string }) {
+function PathBadge({ lang, className }: { lang: Lang; className?: string }) {
   return (
     <Badge
       variant="leaf"
@@ -441,7 +441,7 @@ export function EventBadge({
  * decisions stay in `chart.tsx`; this component only renders the supplied
  * view model and calls back for interaction.
  */
-export function FlowchartNodeCard({
+export const FlowchartNodeCard = memo(function FlowchartNodeCard({
   slots: { title, badges, actions, endingKind },
   kind,
   lang,
@@ -594,4 +594,4 @@ export function FlowchartNodeCard({
       )}
     </div>
   )
-}
+})

@@ -1,4 +1,4 @@
-export interface ChoiceRefNode {
+interface ChoiceRefNode {
   choiceRef?: { sectionId: string; nodeId: string } | null
 }
 

@@ -139,6 +139,18 @@ def mappingFindings (c : Catalog) (ch : Guide.Section) : Array Finding :=
     finding "cardMapping" id "EVIDENCE_GAP"
       s!"missing source mapping in {ch.sectionId} ({c.nodes[id]!.kind})" none
 
+def edgeEvidence (p : Program) (c : Catalog) (ch : Guide.Section) (corpus : Corpus)
+    (proved : Proved) (e : Guide.Edge) : R Evidence := do
+  let key := ch.sectionId ++ "/" ++ e.id
+  if let some hit := proved[("edge",key)]? then return ⟨hit.stop⟩
+  let some src := c.goals[e.fromId]? | throw s!"missing source anchor {e.fromId}"
+  let some dst := c.goals[e.to]? | throw s!"missing target anchor {e.to}"
+  unless src.any (fun a => dst.any (directCoverage c ch a ·)) do
+    throw s!"incomplete intermediate card coverage in {ch.sectionId}"
+  let (cert,start,_hit) ← acceptedTrace p c ch corpus e.fromId e.to (needsEntry c e)
+  validateEndingFrom p c e cert (fun _ => some start)
+  return ⟨cert.history.length+cert.actions.length⟩
+
 def graphFindings (p : Program) (c : Catalog) (ch : Guide.Section) (corpus : Corpus)
     (proved : Proved) : Array Finding := Id.run do
   let mut rows := mappingFindings c ch
@@ -160,17 +172,24 @@ def graphFindings (p : Program) (c : Catalog) (ch : Guide.Section) (corpus : Cor
       rows := rows.push (finding "edge" key "ERROR"
         s!"duplicate edge id {e.id} in {ch.sectionId}: {e.fromId} → {e.to} conflicts with {detail}" none)
       continue
-    let evidence : R Evidence := do
-      if let some hit := proved[("edge",key)]? then return ⟨hit.stop⟩
-      let some src := c.goals[e.fromId]? | throw s!"missing source anchor {e.fromId}"
-      let some dst := c.goals[e.to]? | throw s!"missing target anchor {e.to}"
-      unless src.any (fun a => dst.any (directCoverage c ch a ·)) do
-        throw s!"incomplete intermediate card coverage in {ch.sectionId}"
-      let (cert,start,_hit) ← acceptedTrace p c ch corpus e.fromId e.to (needsEntry c e)
-      validateEndingFrom p c e cert (fun _ => some start)
-      return ⟨cert.history.length+cert.actions.length⟩
+    let evidence := edgeEvidence p c ch corpus proved e
     rows := rows.push (result "edge" key (evidence.map (·.steps)))
   return rows ++ missingObserved p c #[ch] corpus
+
+/-- Lightweight graph gap scan: identical to `graphFindings` for `EVIDENCE_GAP`
+rows and passed edges, but skips `missingObserved` (which only emits `ERROR`). -/
+def graphOpenGaps (p : Program) (c : Catalog) (ch : Guide.Section) (corpus : Corpus)
+    (proved : Proved) : Array (String × String) × Array String := Id.run do
+  let mut gaps := (mappingFindings c ch).map fun f => (f.kind, f.id)
+  let mut passedEdges := #[]
+  let duplicates := duplicateEdgeIds ch
+  for e in ch.edges do
+    if duplicates.contains e.id then continue
+    let key := ch.sectionId ++ "/" ++ e.id
+    match edgeEvidence p c ch corpus proved e with
+    | .ok _ => passedEdges := passedEdges.push key
+    | .error _ => gaps := gaps.push ("edge", key)
+  return (gaps, passedEdges)
 
 def presentationFindings (c : Catalog) (book : Array Guide.Section) (edges : Array Finding)
     (localOnly : Bool) : Array Finding := Id.run do
@@ -187,6 +206,17 @@ def presentationFindings (c : Catalog) (book : Array Guide.Section) (edges : Arr
       else if declared.isEmpty then "missing guide mapping for this distinct source presentation"
       else "no checked incoming edge for the full presentation") none)
   return rows
+
+def presentationOpenGaps (c : Catalog) (book : Array Guide.Section) (passedEdges : Std.HashSet String)
+    (localOnly : Bool) : Array (String × String) := Id.run do
+  let mut gaps := #[]
+  for key in Ending.presentationKeys do
+    let declared := book.toList.flatMap fun ch => ch.edges.toList.filterMap fun e =>
+      if c.nodes[e.to]?.bind (·.presentation) == some key then some (ch.sectionId ++ "/" ++ e.id) else none
+    if localOnly && declared.isEmpty then continue
+    unless declared.any passedEdges.contains do
+      gaps := gaps.push ("endingPresentation", key)
+  return gaps
 
 /-- Graph tasks for one chapter: each declared edge whose endpoints are mapped. -/
 def graphTasks (p : Program) (c : Catalog) (ch : Guide.Section) (histories : Std.HashSet Cursor)

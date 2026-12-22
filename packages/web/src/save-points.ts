@@ -3,7 +3,7 @@ import type { PersistentGate, PlannerData, SavePoint } from '@clannad/core/plann
 
 export type SaveReason = { alternatives: [question: string, choice: string][][]; label: string; outcome: boolean }
 
-export type RecoveryArm = {
+type RecoveryArm = {
   choice: string
   label: string
   destinations: {

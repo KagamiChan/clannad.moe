@@ -13,7 +13,7 @@ export interface WorkerExecutionContext {
   waitUntil(promise: Promise<unknown>): void
 }
 
-export interface WorkerHandlerOptions {
+interface WorkerHandlerOptions {
   fetchAsset: (request: Request) => Promise<Response> | Response
   fetchStart: (request: Request) => Promise<Response> | Response
   getCache?: () => WorkerCacheStore | undefined
@@ -48,7 +48,7 @@ export function isCacheableResponse(response: Response): boolean {
   return true
 }
 
-export function withDefaultCacheControl(response: Response): Response {
+function withDefaultCacheControl(response: Response): Response {
   if (response.headers.has('cache-control')) return response
   const headers = new Headers(response.headers)
   headers.set('Cache-Control', DEFAULT_PUBLIC_CACHE_CONTROL)

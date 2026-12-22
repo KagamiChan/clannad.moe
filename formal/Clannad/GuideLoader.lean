@@ -80,7 +80,7 @@ private def decodeMenus (doc : Json) : Except String Menus := do
       result := {result with refs := result.refs.insert node refs}
   return result
 
-private def loadFiles (dir : System.FilePath) (decode : Json → Except String α) : IO (Array α) := do
+private def loadFiles {α : Type} (dir : System.FilePath) (decode : Json → Except String α) : IO (Array α) := do
   let files ← dir.walkDir
   let paths := (files.filter (·.extension == some "json")).qsort (·.toString < ·.toString)
   paths.mapM fun path => do

@@ -138,6 +138,7 @@
   "ui_minimap_role": "Minimap",
   "ui_minimap_keyboard_hint": "Use the arrow keys to pan the flowchart, hold Shift for larger steps, PageUp and PageDown to scroll vertically, and Home to return to the top left.",
   "ui_no_results": "No matching scenes, choices or notes",
+  "ui_not_found": "Chapter not found",
   "ui_note_label": "Note",
   "ui_note_short": "Note",
   "ui_open_comment": "Open note",
@@ -201,7 +202,21 @@
   "ui_plan_incomplete": "Incomplete",
   "ui_plan_mismatch": "All 14 sources are marked. Check the count and the orb spent for Fuko in My Progress.",
   "ui_plan_no_orb": "Check your orb count and earlier choices before collecting the remaining orbs.",
-  "ui_plan_need_orbs_max": "Requires at most {count} Light Orbs (currently {held})",
+  "ui_plan_need_orbs_max": [
+    {
+      "declarations": [
+        "input count",
+        "local countPlural = count: plural"
+      ],
+      "selectors": [
+        "countPlural"
+      ],
+      "match": {
+        "countPlural=one": "Requires at most {count} Light Orb (currently {held})",
+        "countPlural=other": "Requires at most {count} Light Orbs (currently {held})"
+      }
+    }
+  ],
   "ui_plan_unlock_title": "Unlock AFTER STORY first (School Life clears {done}/12)",
   "ui_plan_unlock_after_story": "I’ve unlocked AFTER STORY (mark all 12)",
   "ui_plan_remaining": "Show remaining routes",
@@ -228,8 +243,36 @@
   "ui_save_import_hint": "Choose a folder or .sav file from Steam in Simplified Chinese (SiglusEngine 2.0) or English (RealLive v10002), or a compatible Japanese PC release such as Memorial Edition (RealLive v10002).",
   "ui_save_folder": "Select save folder",
   "ui_save_selection": "Selected files",
-  "ui_save_scanned": "Scanned {count} .sav files",
-  "ui_save_targets": "Synced {count} ending and event records",
+  "ui_save_scanned": [
+    {
+      "declarations": [
+        "input count",
+        "local countPlural = count: plural"
+      ],
+      "selectors": [
+        "countPlural"
+      ],
+      "match": {
+        "countPlural=one": "Scanned {count} .sav file",
+        "countPlural=other": "Scanned {count} .sav files"
+      }
+    }
+  ],
+  "ui_save_targets": [
+    {
+      "declarations": [
+        "input count",
+        "local countPlural = count: plural"
+      ],
+      "selectors": [
+        "countPlural"
+      ],
+      "match": {
+        "countPlural=one": "Synced {count} ending and event record",
+        "countPlural=other": "Synced {count} ending and event records"
+      }
+    }
+  ],
   "ui_save_school": "All 8 School Life choices carried into AFTER STORY synced automatically.",
   "ui_save_recent": "Recent slots",
   "ui_save_read": "Found read.sav. Read text does not change clear marks.",
@@ -435,7 +478,21 @@
   "ui_view_card": "View chart card",
   "ui_replay_from": "Replay from",
   "ui_continue_to": "Continue to",
-  "ui_event_count": "+{count} events",
+  "ui_event_count": [
+    {
+      "declarations": [
+        "input count",
+        "local countPlural = count: plural"
+      ],
+      "selectors": [
+        "countPlural"
+      ],
+      "match": {
+        "countPlural=one": "+{count} event",
+        "countPlural=other": "+{count} events"
+      }
+    }
+  ],
   "ui_source_event": "Source event",
   "ui_source_ending": "Source ending",
   "ui_plan_short": "Plan",
