@@ -17,7 +17,7 @@ Two headless backends share the same `probe.py` CLI and event format:
 
 Use Python 3.12+, Zig 0.14.1 (included in the requirements), and the project's
 Node version and dependencies for guide inputs. Set `$game` to the installation
-directory in your shell. Keep the original media, font and configuration intact.
+directory in your shell.
 
 ```sh
 python -m pip install -r tools/siglus/requirements.txt
@@ -34,6 +34,28 @@ install MSVC x86 tools and the Windows SDK.
 ```powershell
 python -B tools/siglus/build.py "$game" --reference --fetch-freetype
 ```
+
+## Minimal native installation
+
+For walkthroughs, point `$game` at a directory containing just
+`SiglusEngine_Steam.exe`, `GameexeZH.dat`, `SceneZH.pck` and the complete
+`dat/` directory, including the DBS tables and `NotoSansMonoCJKsc-Regular.otf`.
+Use the same build and campaign commands as for the full installation.
+
+When all six media directories (`g00/`, `gan/`, `bgm/`, `koe/`, `mov/`, `wav/`)
+are absent, the native runner creates temporary images, animation data and
+silent audio outside the game directory. It preserves title button hit boxes
+and the opening and ending movie timelines. Snapshots can be resumed in a fresh process
+with the same installation mode. The runner removes temporary media on exit.
+
+```sh
+python -B tools/siglus/probe.py "$game" --interactive --history 5 --lang ja
+python -B tools/siglus/probe.py "$game" --save-state first-menu.sigsnap --summary
+python -B tools/siglus/probe.py "$game" --load-state first-menu.sigsnap 1 --summary
+```
+
+If any media directory is present, the runner uses real resources throughout.
+Use the full installation for `--media-check`, `--reference` and `--compare`.
 
 ## Check targets and campaigns
 
@@ -54,6 +76,11 @@ python -B tools/siglus/probe.py "$game" --reference --guide misae_0140 --expect 
 python -B tools/siglus/probe.py "$game" --reference --interactive --checkpoints --flow
 python -B tools/siglus/probe.py "$game" --reference --guide tomoyo_0950 --until tomoyo_0020 --interactive --checkpoints --flow
 ```
+
+The refusal campaign keeps the April 20 refusal in School Life and replays
+Nagisa's route with the invitation accepted to unlock the remaining Light Orb.
+The replay ends with `+dialog-left` to confirm replacing the saved School Life
+choices. An unexpected confirmation still stops the guide.
 
 Use `--flow` (optionally with `--json`) for a concise walkthrough audit stream
 (scene names, live prompts, menus, picks, progression variable changes, and

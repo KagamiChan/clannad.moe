@@ -5,6 +5,7 @@
 #include <strings.h>
 #include <sys/stat.h>
 #include <time.h>
+#include <wchar.h>
 
 extern U32 next_mix,width,height;
 static U64 start_epoch_ms;
@@ -51,6 +52,45 @@ static void resource_error(const char *operation,const char *path) {
                 operation,path,tick_ms,strerror(code),code);
 }
 
+// Keep the logical name in snapshots. A new process owns a new backing file.
+static FILE *open_resource(const char *path) {
+    if (*path!=':') return fopen(path,"rb");
+#ifdef _WIN32
+    const wchar_t *dir=_wgetenv(L"SIGLUS_MEDIA_DIR");
+    wchar_t file[4096];
+    if (!dir || swprintf(file,4096,L"%ls/%hs",dir,path+1)<0) return NULL;
+    return _wfopen(file,L"rb");
+#else
+    const char *dir=getenv("SIGLUS_MEDIA_DIR");
+    char file[4096];
+    if (!dir || snprintf(file,sizeof file,"%s/%s",dir,path+1)>=sizeof file) return NULL;
+    return fopen(file,"rb");
+#endif
+}
+
+static bool placeholder(const char *rel,char *output) {
+    const char *ext=strrchr(rel,'.');
+    if (!ext || !getenv("SIGLUS_MEDIA_DIR")) return false;
+    if (!strncasecmp(rel,"g00/",4) && !strcasecmp(ext,".g00")) {
+        // System event probes must remain absent (otherwise startup changes).
+        if (!strncasecmp(rel,"g00/___syseve_",14)) return false;
+        if (!strncasecmp(rel,"g00/stt_mi",10) && rel[10]>='0' && rel[10]<='7' && !strcasecmp(rel+11,"0.g00"))
+            sprintf(output,":stt_mi%c0.g00",rel[10]);
+        else if (!strcasecmp(rel,"g00/_system_button_yes_zh.g00") || !strcasecmp(rel,"g00/_system_button_no_zh.g00"))
+            strcpy(output,":dialog.g00");
+        else strcpy(output,":blank.g00");
+    } else if (!strncasecmp(rel,"gan/",4) && !strcasecmp(ext,".gan"))
+        strcpy(output,":blank.gan");
+    else if ((!strncasecmp(rel,"bgm/",4) || !strncasecmp(rel,"wav/",4)) && !strcasecmp(ext,".nwa"))
+        strcpy(output,":silent.nwa");
+    else if (!strcasecmp(rel,"mov/op00.wmv"))
+        strcpy(output,":op00.wmv");
+    else if (!strcasecmp(rel,"mov/szzc.omv"))
+        strcpy(output,":szzc.omv");
+    else return false;
+    return true;
+}
+
 bool resource(U32 name,char output[4096]) {
     char path[4096];
     text(name,path,sizeof path);
@@ -64,6 +104,7 @@ bool resource(U32 name,char output[4096]) {
     if (!strncmp(rel,"./",2)) rel+=2;
     if (*rel=='/' || strchr(rel,':') || strstr(rel,"..") ||
         !strncasecmp(rel,"savedata",8) || !strncasecmp(rel,"siglus-session",14)) return false;
+    if (placeholder(rel,output)) return true;
     int n=snprintf(output,4096,"%s/%s",directory,rel);
     if (n<0 || n>=4096) fail(name,"Resource path too long");
 #if !defined(_WIN32)
@@ -114,6 +155,7 @@ bool resource(U32 name,char output[4096]) {
 // Remember only successful probes, after resource() has resolved the name
 // and excluded saves and session files. An open still consults the OS.
 static U32 resource_attributes(const char *path) {
+    if (*path==':') return 32;
     enum { SLOTS=2048 };
     static struct { char *path; U32 value; } cache[SLOTS];
     U32 hash=0;
@@ -132,7 +174,7 @@ static U32 resource_attributes(const char *path) {
 static U32 open_file(U32 path) {
     char s[4096];
     if (!resource(path,s)) { last_error=2; return UINT32_MAX; }
-    FILE *f=fopen(s,"rb");
+    FILE *f=open_resource(s);
     if (!f) { resource_error("fopen",s); last_error=2; return UINT32_MAX; }
     for (U32 i=0;i<MAX_OPEN;i++) if (!files[i]) {
         files[i]=f;
@@ -595,7 +637,7 @@ void checkpoint_device(Checkpoint *p) {
     for (U32 i=0;i<MAX_OPEN;i++) if (offsets[i]>=0) {
         PRESERVE(p,opened_paths[i]);
         if (p->restoring) {
-            files[i]=fopen(opened_paths[i],"rb");
+            files[i]=open_resource(opened_paths[i]);
             if (!files[i] || fseek(files[i],offsets[i],SEEK_SET)) {
                 int code=errno;
                 fprintf(stderr,"Checkpoint depth=%u slot=%u %s offset=%ld path='%.*s' error=%d (%s)\n",

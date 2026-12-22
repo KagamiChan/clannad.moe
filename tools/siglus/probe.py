@@ -144,6 +144,38 @@ FLOW_WATCH = (
 )
 
 
+def blank_image(width, height, count, left, span):
+    # Type 2 G00. All cuts share one opaque tile. Flag bytes mark literal runs.
+    tile = struct.pack("<5H82x", left, 0, 1, span, height) + b"\xff" * (4 * span * height)
+    cut = struct.pack("<HH8I80x", 1, 1, left, 0, span, height, 0, 0, width, height) + tile
+    raw = struct.pack("<I", count) + struct.pack("<II", 4 + 8 * count, len(cut)) * count + cut
+    packed = b"".join(b"\xff" + raw[i:i+8] for i in range(0, len(raw), 8))
+    header = struct.pack("<BHHI", 2, width, height, count)
+    bounds = struct.pack("<6I", 0, 0, width-1, height-1, 0, 0)
+    return header + bounds * count + struct.pack("<II", len(packed)+8, len(raw)) + packed
+
+
+def write_placeholders(media):
+    # Cursors must be 32x32. Title hit testing uses the trimmed cut bounds
+    # of STT_MI00 through STT_MI70, including the locked/unlocked third slot.
+    (media / "blank.g00").write_bytes(blank_image(32, 32, 1, 0, 32))
+    # A one-cut button loses its hit box when the dialog enters the hover state.
+    (media / "dialog.g00").write_bytes(blank_image(140, 40, 5, 0, 140))
+    buttons = [(56, 224), (112, 120), (24, 296), (72, 192), (40, 264), (88, 160), (96, 144), (112, 112)]
+    for index, (left, span) in enumerate(buttons):
+        (media / f"stt_mi{index}0.g00").write_bytes(blank_image(342, 46, 5, left, span))
+
+    header = struct.pack("<4I6s4I", 10000, 10000, 10100, 6, b"blank", 20000, 1, 30000, 1)
+    frame = struct.pack("<13I", 30100, 0, 30101, 0, 30102, 0, 30103, 16, 30104, 255, 30105, 0, 999999)
+    (media / "blank.gan").write_bytes(header + frame)
+
+    # Uncompressed stereo NWA. Leave room for the script's BGM loop offsets.
+    with (media / "silent.nwa").open("wb") as sound:
+        size = 44100 * 4 * 504
+        sound.write(struct.pack("<hh10i", 2, 16, 44100, -1, 0, 0, size, 0, size//2, 0, 0, 0))
+        sound.truncate(44 + size)
+
+
 @contextmanager
 def engine(root, reference, trace, media_check=False, *, epoch, prompt=False, watch=(), instructions=None, dispatch=False,
            census=False, checkpoints=False, scene_names=False, load_state=None, history=False):
@@ -164,6 +196,13 @@ def engine(root, reference, trace, media_check=False, *, epoch, prompt=False, wa
             # fopen cannot represent all characters in a Steam library path.
             params = [EXE, "."]
         env = dict(os.environ, SIGLUS_EPOCH=str(epoch), SIGLUS_WATCH=",".join(watch))
+        env.pop("SIGLUS_MEDIA_DIR", None)
+        if not reference and not media_check and not any(
+            entry.name.lower() in {"g00", "gan", "bgm", "koe", "mov", "wav"} for entry in root.iterdir()
+        ):
+            media = Path(stack.enter_context(tempfile.TemporaryDirectory(prefix="siglus-media-")))
+            write_placeholders(media)
+            env["SIGLUS_MEDIA_DIR"] = str(media)
         if instructions:
             env["SIGLUS_INSTRUCTIONS"] = instructions
         else:

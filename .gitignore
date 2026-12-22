@@ -2,6 +2,7 @@
 node_modules/
 .pnpm-store/
 dist/
+/out/native-probe/
 *.tsbuildinfo
 .cache/
 coverage/

@@ -762,6 +762,8 @@ def emit_function(p, address, functions, region=None, *, lift=True):
         lift_loops(address, output)
     symbol = f"section_{entry:x}" if region else name(address)
     lines = [f"void {symbol}(Abi *r) {{"]
+    if address in (0x6e2930, 0x6e3790):
+        lines.append(f"extern bool silent_omv(Abi *,U32); if (silent_omv(r,0x{address:x})) return;")
     if address==0x6dfb80:
         lines.append("if (r->ebp.u) goto L6dfc9a;")
     if min(code) != entry:

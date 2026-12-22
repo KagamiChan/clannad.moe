@@ -63,13 +63,42 @@ static U32 acquire(U32 id) {
     return interfaces[id];
 }
 
+// SZZC is a texture movie. Keep the engine's playback clock and completion
+// flag (0x5f4617), but expose no frames for upload without a Theora stream.
+bool silent_omv(Abi *r,U32 va) {
+    if (!getenv("SIGLUS_MEDIA_DIR")) return false;
+    U32 decoder=r->ecx.u;
+    if (va==0x6e2930) {
+        char path[4096];
+        if (!resource(string_data(ARG(1)),path) || strcmp(path,":szzc.omv")) return false;
+        D(decoder+0xc0)=1;
+        D(decoder+0xc4)=2;
+        D(decoder+0xc8)=640;
+        D(decoder+0xcc)=480;
+        D(decoder+0xd8)=7200;
+        D(decoder+0xdc)=240000;
+        r->eax.u=1;
+        r->esp.u+=16;
+    } else {
+        if (!D(decoder+0xc0) || D(decoder+0x308)) return false;
+        r->eax.u=0;
+        r->esp.u+=4;
+    }
+    return true;
+}
+
 static void open_media(U32 name) {
     char path[4096];
     if (media.open || !resource(name,path)) fail(name,"Invalid movie path");
-    FILE *f=fopen(path,"rb");
-    if (!f) fail(name,"Cannot read movie file");
-    media.duration=media_length(f);
-    fclose(f);
+    if (!strcmp(path,":op00.wmv")) {
+        // Preserve the Steam opening's timeline and normal skip handling.
+        media.duration=152818;
+    } else {
+        FILE *f=fopen(path,"rb");
+        if (!f) fail(name,"Cannot read movie file");
+        media.duration=media_length(f);
+        fclose(f);
+    }
     media.open=true;
 }
 

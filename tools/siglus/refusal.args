@@ -1,6 +1,7 @@
 # Keep the unmodified School Life plan. Its tenth playthrough declines on April 20.
-# With the current planner this exposes a missing menu in the third After Story run.
+# Replay Nagisa with the invitation accepted to unlock the missing Light Orb.
 @tools/siglus/school.args
+--title 1 --guide apr20_0220+nagisa_2010+dialog-left --expect ach_nagisa+G:55=1
 --title 3 --guide after_story_1860 --expect G:35=1
 --title 3 --guide after_story_0590 --expect G:7=1
 --title 3 --guide after_story_1740 --expect ach_true_end
