@@ -138,6 +138,7 @@
   "ui_minimap_role": "缩略图",
   "ui_minimap_keyboard_hint": "用方向键平移流程图，按住 Shift 加快移动，按 PageUp 和 PageDown 上下翻页，按 Home 返回左上角。",
   "ui_no_results": "没有找到匹配的剧情、选项或注释",
+  "ui_not_found": "找不到这个章节",
   "ui_note_label": "注释",
   "ui_note_short": "注",
   "ui_open_comment": "打开注释",
