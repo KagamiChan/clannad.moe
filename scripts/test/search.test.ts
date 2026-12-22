@@ -220,6 +220,45 @@ test('Spotlight pins route queries above cards and demotes condition branches', 
   }
 })
 
+test('short character route aliases pin route jump cards and qualify route endings', () => {
+  for (const [lang, query, route] of [
+    ['zh', '杏线', 'fujibayashi'],
+    ['ja', '杏ルート', 'fujibayashi'],
+    ['zh', '椋线', 'fujibayashi'],
+    ['ja', '椋ルート', 'fujibayashi'],
+    ['zh', '藤林线', 'fujibayashi'],
+    ['zh', '美佐枝线', 'misae'],
+    ['ja', '美佐枝ルート', 'misae'],
+    ['zh', '胜平线', 'kappei'],
+    ['ja', '勝平ルート', 'kappei'],
+    ['zh', '春原线', 'sunohara'],
+    ['ja', '春原ルート', 'sunohara'],
+    ['en', 'Koumura route', 'nagisa'],
+    ['zh', '幸村线', 'nagisa'],
+    ['ja', '幸村ルート', 'nagisa'],
+  ] as const) {
+    const matches = searchers[lang](query)
+    const { hits } = visibleResults(matches, '', false, false)
+    assert.equal(hits[0]?.kind, 'route', `${lang} "${query}" should return a route jump card at index 0`)
+    assert.equal(hits[0]?.sectionId, route, `${lang} "${query}" should target ${route}`)
+    assert.equal(hits[0]?.routeLabel, searchIndexes[lang].sections[route].route)
+  }
+
+  for (const [lang, query] of [
+    ['zh', '春原 Good Ending'],
+    ['ja', '春原 グッドエンド'],
+  ] as const) {
+    const hits = searchers[lang](query)
+    const targetRank = hits.findIndex((hit) => hit.sectionId === 'sunohara' && hit.nodeId === 'sunohara_0560')
+    const crossRouteRank = hits.findIndex((hit) => hit.routeId !== 'sunohara')
+    assert.ok(targetRank >= 0 && targetRank < 3, `${lang} "${query}" ranked sunohara_0560 at ${targetRank}`)
+    assert.ok(
+      crossRouteRank === -1 || targetRank < crossRouteRank,
+      `${lang} "${query}" ranked cross-route card at ${crossRouteRank} before sunohara_0560 at ${targetRank}`,
+    )
+  }
+})
+
 test('Spotlight sorts and filters before capping and groups without losing relevance within routes', () => {
   const matches = searchers.en('Fuko')
   assert.ok(matches.length > 60)
