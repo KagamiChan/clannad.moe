@@ -15,7 +15,10 @@ const logos = import.meta.glob<string>('../assets/guidebook/Ori/Misc/Misc_Logo_*
 
 function ScrollableTable(props: ComponentProps<'table'>) {
   return (
-    <div className="editorial-table my-6 overflow-x-auto rounded-xl border border-[var(--border-soft)] bg-white shadow-[var(--shadow-card)]">
+    <div
+      tabIndex={0}
+      className="editorial-table my-6 overflow-x-auto rounded-xl border border-[var(--border-soft)] bg-white shadow-[var(--shadow-card)]"
+    >
       <table {...props} className="max-sm:has-[th:nth-child(3)]:min-w-[520px] sm:min-w-0" />
     </div>
   )

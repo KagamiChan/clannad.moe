@@ -40,5 +40,13 @@ export function TabsTrigger({ className, ...props }: ComponentProps<typeof TabsP
 }
 
 export function TabsContent({ className, ...props }: ComponentProps<typeof TabsPrimitive.Content>) {
-  return <TabsPrimitive.Content className={cn('min-w-0 focus-visible:outline-ring', className)} {...props} />
+  return (
+    <TabsPrimitive.Content
+      className={cn(
+        'min-w-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring',
+        className,
+      )}
+      {...props}
+    />
+  )
 }

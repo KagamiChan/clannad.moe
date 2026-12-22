@@ -4,7 +4,7 @@ import { Input } from '@/components/ui/input'
 import { Progress } from '@/components/ui/progress'
 import { Separator } from '@/components/ui/separator'
 import { useHydrated } from '@tanstack/react-router'
-import { useId, useRef, useState } from 'react'
+import { useEffect, useId, useRef, useState } from 'react'
 import {
   AlertCircle,
   ArrowRight,
@@ -681,11 +681,38 @@ function SpecialEventsList({ model }: { model: CompanionModel }) {
 function ResetProgressControl({ lang, onResetProgress }: { lang: Lang; onResetProgress: () => void }) {
   const locale = { locale: lang }
   const [confirmReset, setConfirmReset] = useState(false)
+  const triggerRef = useRef<HTMLButtonElement>(null)
+  const cancelRef = useRef<HTMLButtonElement>(null)
+  const wasConfirmingRef = useRef(false)
+
+  useEffect(() => {
+    if (confirmReset) {
+      wasConfirmingRef.current = true
+      cancelRef.current?.focus()
+    } else if (wasConfirmingRef.current) {
+      wasConfirmingRef.current = false
+      triggerRef.current?.focus()
+    }
+  }, [confirmReset])
+
+  useEffect(() => {
+    if (!confirmReset) return
+    function onKeyDown(event: KeyboardEvent) {
+      if (event.key !== 'Escape') return
+      event.preventDefault()
+      event.stopPropagation()
+      setConfirmReset(false)
+    }
+    window.addEventListener('keydown', onKeyDown, { capture: true })
+    return () => window.removeEventListener('keydown', onKeyDown, { capture: true })
+  }, [confirmReset])
+
   return (
     <section className="space-y-2">
       <div className="flex flex-wrap items-center justify-between gap-2">
         {!confirmReset && (
           <Button
+            ref={triggerRef}
             type="button"
             variant="ghost"
             size="sm"
@@ -715,6 +742,7 @@ function ResetProgressControl({ lang, onResetProgress }: { lang: Lang; onResetPr
               <span>{m.ui_companion_reset_confirm_btn({}, locale)}</span>
             </Button>
             <Button
+              ref={cancelRef}
               type="button"
               size="sm"
               variant="ghost"
