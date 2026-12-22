@@ -1,7 +1,7 @@
 import type { NodeIndexEntry } from '@clannad/core/types'
 import { LoaderCircle } from 'lucide-react'
 import { getRouteApi, notFound, redirect } from '@tanstack/react-router'
-import { loadNodeIndex, loadSteamMenus } from '../../../data'
+import { loadNodeIndex, loadSteamMenus, sliceNodeIndex } from '../../../data'
 import { getCachedChapter, loadChapter, loadPresentedSection } from '../../../chapter-content'
 import { useContext, useState } from 'react'
 import { m, type Lang } from '../../../i18n'
@@ -32,7 +32,9 @@ export async function loadGuideRoute(lang: Lang, routeId: string, page: string |
         content: getCachedChapter(sectionId, lang) ?? null,
       }
   if (!chapter) throw notFound()
-  const { section, content } = chapter
+  const section = chapter.section
+  // SSR warms the server cache for ChapterReading without serializing chapter JSON into loaderData.
+  const content = import.meta.env.SSR ? null : chapter.content
 
   let steamMenus = null
   let nodeIndex: NodeIndex | null = null
@@ -41,7 +43,7 @@ export async function loadGuideRoute(lang: Lang, routeId: string, page: string |
     if (node && import.meta.env.SSR) {
       const [steam, index] = await Promise.all([loadSteamMenus(node, lang), loadNodeIndex(lang)])
       steamMenus = steam
-      nodeIndex = Object.fromEntries(index)
+      nodeIndex = sliceNodeIndex(section, node, steam, index)
     } else if (!node) {
       const owner = (await loadNodeIndex(lang)).get(nodeId)
       if (!owner || owner.sectionId !== section.sectionId) {

@@ -143,7 +143,7 @@ test('drawer, cached reading and full Markdown agree on node facts in every loca
   onTestFinished(() => server.close())
   const { chapterMarkdown } = await server.ssrLoadModule('/src/chapter-http.server.ts')
   const { loadChapter, getCachedChapter, buildChapter } = await server.ssrLoadModule('/src/chapter-content.ts')
-  const { loadNodeIndex, loadMenuTable } = await server.ssrLoadModule('/src/data.ts')
+  const { loadNodeIndex, loadMenuTable, loadSteamMenus, sliceNodeIndex } = await server.ssrLoadModule('/src/data.ts')
   const { skipExplanation } = await server.ssrLoadModule('/src/skip-explanation.ts')
   const { FlowchartNodeCard } = await server.ssrLoadModule('/src/flowchart-node-card.tsx')
   const { NodeDetailPanel } = await server.ssrLoadModule('/src/node-detail-panel.tsx')
@@ -311,6 +311,21 @@ test('drawer, cached reading and full Markdown agree on node facts in every loca
           steamMenus,
           chapterHeading: section.title,
         })
+        if (key === 'en') {
+          const slicedMenus = await loadSteamMenus(node, lang)
+          const slicedIndex = sliceNodeIndex(section, node, slicedMenus, nodeIndex)
+          assert.ok(Object.keys(slicedIndex).length < 50, id + ' nodeIndex slice stayed small')
+          const slicedDrawer = renderSurface(NodeDetailPanel, {
+            data: section,
+            node,
+            attribution,
+            nodeIndex: new Map(Object.entries(slicedIndex)),
+            lang,
+            steamMenus: slicedMenus,
+            chapterHeading: section.title,
+          })
+          assert.equal(slicedDrawer, drawer, id + ' sliced SSR drawer matches full index')
+        }
         assert.doesNotMatch(drawer.replace(/<[^>]+>/g, ''), repeated)
         if (id === 'apr18_0310' || id === 'apr22_0540') {
           const alternatives = menusForNode(parent!, steamMenus.menus).filter((menu) =>
@@ -999,4 +1014,40 @@ test('brand dango mark and favicon stay lineless, flat, and geometrically synced
   )
   assert.equal(sakuraHexes.length, 4)
   assert.deepEqual([...new Set(faviconDangoHexes)], sakuraHexes)
+})
+
+test('SSR guide loader omits chapter JSON, slices deep-link nodeIndex, and ChapterReading skips idle preloads', async () => {
+  const server = await presentationServer()
+  onTestFinished(() => server.close())
+  const { loadGuideRoute } = await server.ssrLoadModule('/src/routes/$lang/guide/-guide-page.tsx')
+  const { getCachedChapter } = await server.ssrLoadModule('/src/chapter-content.ts')
+  const { loadNodeIndex } = await server.ssrLoadModule('/src/data.ts')
+  const { ChapterReading } = await server.ssrLoadModule('/src/chapter-reading.tsx')
+
+  const fullIndex = await loadNodeIndex('en')
+  assert.ok(fullIndex.size > 1500)
+
+  const chapterOnly = await loadGuideRoute('en', 'nagisa', undefined, '')
+  assert.equal(chapterOnly.content, null)
+  assert.equal(chapterOnly.nodeIndex, null)
+  const warmed = getCachedChapter('nagisa', 'en')
+  assert.ok(warmed)
+  const ssrReading = renderSurface(ChapterReading, {
+    chapter: null,
+    lang: 'en',
+    sectionId: 'nagisa',
+    open: false,
+  })
+  assert.ok(ssrReading.includes('<details class="chapter-reading '))
+  assert.ok(ssrReading.includes('id="nagisa_0010"'))
+
+  const deepLink = await loadGuideRoute('en', 'nagisa', undefined, 'nagisa_0010')
+  assert.equal(deepLink.content, null)
+  assert.ok(deepLink.nodeIndex)
+  const sliceKeys = Object.keys(deepLink.nodeIndex)
+  assert.ok(sliceKeys.includes('nagisa_0010'))
+  assert.ok(sliceKeys.length < 50, `Expected sliced nodeIndex, got ${sliceKeys.length} entries`)
+
+  const readingSource = fs.readFileSync('packages/web/src/chapter-reading.tsx', 'utf8')
+  assert.doesNotMatch(readingSource, /\brequestIdleCallback\b|\bsetTimeout\b/)
 })

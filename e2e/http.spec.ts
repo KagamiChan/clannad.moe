@@ -841,3 +841,22 @@ test('SSR starts without browser progress', async ({ request }) => {
   expect(ssr.includes('data-node="after_story_0460"'), 'SSR renders the orb condition').toBeTruthy()
   expect(!ssr.includes('data-met="true"'), 'SSR starts without browser progress').toBeTruthy()
 })
+
+test('SSR guide HTML omits serialized chapter content and full node index while keeping reading markup', async ({
+  request,
+}) => {
+  const chapterHtml = await get(request, '/en/guide/nagisa')
+  const reading = chapterReading(chapterHtml)
+  expect(reading).toContain('id="nagisa_0010"')
+  const chapterScripts = [...chapterHtml.matchAll(/<script\b[^>]*>([\s\S]*?)<\/script>/g)].map((m) => m[1]).join('\n')
+  expect(chapterScripts).toContain('content:null')
+  expect(chapterScripts).not.toContain('after_story_1750')
+
+  const deepLinkHtml = await get(request, '/en/guide/nagisa?node=nagisa_0010')
+  expect(chapterReading(deepLinkHtml)).toBe(reading)
+  const deepLinkScripts = [...deepLinkHtml.matchAll(/<script\b[^>]*>([\s\S]*?)<\/script>/g)].map((m) => m[1]).join('\n')
+  expect(deepLinkScripts).toContain('content:null')
+  expect(deepLinkScripts).toContain('nagisa_0010')
+  expect(deepLinkScripts).not.toContain('after_story_1750')
+  expect(deepLinkScripts).not.toContain('kotomi_0010')
+})

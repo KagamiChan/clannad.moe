@@ -1,13 +1,13 @@
 import { Button, buttonVariants } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
 import { Separator } from '@/components/ui/separator'
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { useCallback, useLayoutEffect, useRef, useState } from 'react'
 import { Skeleton } from '@/components/ui/skeleton'
 import { getCachedChapter, loadChapter } from './chapter-content'
 import { useAsyncResource } from './use-async-resource'
 import type { ChapterContent, ChapterGroup, ChapterPart } from './chapter-types'
 import { BookText, X } from 'lucide-react'
-import { m, type Lang } from './i18n'
+import { m, sectionTitle, type Lang } from './i18n'
 import { Link, useHydrated, useLocation } from '@tanstack/react-router'
 import { sectionLink } from './manifest'
 import { localizedPath, markdownPath } from './public-pages'
@@ -64,40 +64,12 @@ export function ChapterReading({
     if (details.current) details.current.open = open
   }, [open, hash])
 
-  const [warmed, setWarmed] = useState<ChapterContent | null>(null)
-  const cached =
-    initial ??
-    getCachedChapter(sectionId, lang) ??
-    (warmed && warmed.sectionId === sectionId && warmed.lang === lang ? warmed : null)
+  const cached = initial ?? getCachedChapter(sectionId, lang) ?? null
+  // Preserve the server-rendered reading body during hydration when chapter JSON is omitted from loaderData.
+  const [preserved] = useState(() => !hydrated && !cached)
   const load = useCallback((id: string) => loadChapter(id, lang), [lang])
   const resource = useAsyncResource(load, open && !cached ? sectionId : undefined)
   const chapter = cached ?? resource.value?.content
-
-  useEffect(() => {
-    const { connection } = navigator as Navigator & { connection?: { saveData?: boolean } }
-    if (initial || connection?.saveData || getCachedChapter(sectionId, lang)) return
-    let active = true
-    // A failed speculative load is evicted and retried on demand.
-    const warm = () => {
-      void load(sectionId)
-        .then((result) => {
-          if (active && result) setWarmed(result.content)
-        })
-        .catch(() => {})
-    }
-    if (window.requestIdleCallback) {
-      const id = window.requestIdleCallback(warm)
-      return () => {
-        active = false
-        window.cancelIdleCallback(id)
-      }
-    }
-    const timer = window.setTimeout(warm, 800)
-    return () => {
-      active = false
-      window.clearTimeout(timer)
-    }
-  }, [initial, lang, load, sectionId])
 
   const renderPart: RenderPart = (part, index) => {
     const { target } = part
@@ -158,8 +130,12 @@ export function ChapterReading({
         <span className="reading-label">{m.ui_chapter_reading({}, { locale: lang })}</span>
       </summary>
       {!chapter ? (
-        open && (
-          <section className="absolute inset-x-0 top-full z-[5] grid gap-4 bg-card p-5" aria-busy={!resource.failed}>
+        open ? (
+          <section
+            key="loading"
+            className="absolute inset-x-0 top-full z-[5] grid gap-4 bg-card p-5"
+            aria-busy={!resource.failed}
+          >
             {resource.failed ? (
               <div role="alert">
                 {m.ui_load_failed({}, { locale: lang })}{' '}
@@ -175,9 +151,20 @@ export function ChapterReading({
               </>
             )}
           </section>
+        ) : (
+          preserved && (
+            <section
+              key="ssr"
+              aria-label={sectionTitle(lang, sectionId)}
+              className="absolute inset-x-0 top-full z-[5] overflow-auto select-text bg-card px-5 pb-4 whitespace-pre-line leading-relaxed text-[var(--ink-secondary)] wrap-anywhere"
+              suppressHydrationWarning
+              dangerouslySetInnerHTML={{ __html: '' }}
+            />
+          )
         )
       ) : (
         <section
+          key="chapter"
           aria-label={chapter.title}
           className="absolute inset-x-0 top-full z-[5] overflow-auto select-text bg-card px-5 pb-4 whitespace-pre-line leading-relaxed text-[var(--ink-secondary)] wrap-anywhere"
         >
