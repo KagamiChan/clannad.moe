@@ -179,23 +179,52 @@ private def observe (nodes : Nodes) (picks : Picks) (s : Frame) (id : String) : 
   if nodes[id]?.any (·.seen == some true) then h := h.insert id id
   return {s with current := h}
 
-/-- Reconstruct both histories on the actual path to the award guard,
-including any earlier School Life save on a repeat title path. -/
-private def frameAt (p : Program) (idx : Tags) (nodes : Nodes) (picks : Picks)
-    (names : NameMode) (history : List Action) : Option (State × Frame) := Id.run do
+private def mergeFinding (prev next : Finding) : Finding :=
+  if prev.status == "ERROR" then prev
+  else if next.status == "ERROR" then next
+  else if prev.status == "PASS" then prev
+  else if next.status == "PASS" then next
+  else prev
+
+private def mergeResults (left right : Results) : Results :=
+  right.fold (fun acc id f =>
+    match acc[id]? with
+    | some prev => acc.insert id (mergeFinding prev f)
+    | none => acc.insert id f) left
+
+private inductive FrameEvent where
+  | enter
+  | card (id : String)
+  | transfer
+  deriving Inhabited
+
+/-- Replay a path on the VM once without consulting candidate `nodes`, recording
+only the corpus-level frame events needed to rebuild `Frame` for any candidate. -/
+private def traceFrameEvents (p : Program) (idx : Tags) (names : NameMode)
+    (history : List Action) : Option (State × Array FrameEvent) := Id.run do
   let mut s : State := {names}
-  let mut frame : Frame := {}
+  let mut events : Array FrameEvent := #[]
   let mut mem : Choices := {}
   for a in history do
-    if a matches .enter _ then frame := {school := frame.school}
+    if a matches .enter _ then events := events.push .enter
     if let some pos := s.cursor then
       for tag in idx.ordered[pos]?.getD #[] do
-        if tag.card.matches s a mem then frame := observe nodes picks frame tag.card.id
-      if a == .advance && schoolTransfer p pos true then frame := {frame with school := frame.current}
+        if tag.card.matches s a mem then events := events.push (.card tag.card.id)
+      if a == .advance && schoolTransfer p pos true then events := events.push .transfer
     mem := idx.record p mem s a
     let some t := transition p s a | return none
     s := t
-  return some (s,{frame with regs := s.regs})
+  return some (s, events)
+
+private def replayFrame (nodes : Nodes) (picks : Picks) (regs : Store)
+    (events : Array FrameEvent) : Frame := Id.run do
+  let mut frame : Frame := {}
+  for ev in events do
+    match ev with
+    | .enter => frame := {school := frame.school}
+    | .card id => frame := observe nodes picks frame id
+    | .transfer => frame := {frame with school := frame.current}
+  return {frame with regs}
 
 /-- Repeat a witnessed run from a reachable title. Timing can change after
 a clear, so consume inputs only when the VM actually asks for them. -/
@@ -236,58 +265,105 @@ private def repeatState (p : Program) (db : Corpus) (gate : Cursor) (flag : Nat)
       if cleared s.state then return some s
   return none
 
-private def awardResults (p : Program) (c : Catalog) (nodes : Nodes) (idx : Tags) (picks : Picks)
-    (ch : Guide.Section)
-    (db : Corpus) (a : Guide.ClearAward) (out : Results) : Results := Id.run do
-  let first := "award/" ++ a.cardId
-  let again := "repeat/" ++ a.cardId
+private structure RepeatAwardWitness where
+  repeatRegs : Store
+  repeatEvents : Array FrameEvent
+  repeatDelta : Int
+  nextMatchesExit : Bool
+  bypass : Option String
+  deriving Inhabited
+
+private structure FirstAwardWitness where
+  priorFrom : String
+  explicit : Bool
+  origin : String
+  repeatCheck : Option RepeatAwardWitness
+  deriving Inhabited
+
+private structure AwardWitness where
+  startRegs : Store
+  postRegs : Store
+  firstEvents : Array FrameEvent
+  firstDelta : Int
+  firstCheck : Option FirstAwardWitness
+  deriving Inhabited
+
+private structure PreparedAward where
+  ch : Guide.Section
+  award : Guide.ClearAward
+  cost : Bool
+  witness : Option AwardWitness
+  deriving Inhabited
+
+private def prepareAward (p : Program) (c : Catalog) (idx : Tags) (db : Corpus)
+    (ch : Guide.Section) (a : Guide.ClearAward) : PreparedAward := Id.run do
   let cost := (ch.lightOutcomes.getD #[]).any (·.cardId == a.cardId)
-  let out := expect out first
-  let out := if cost then out else expect out again
-  let .ok (w,bs) := clearAwardBindings p c ch a | return out
-  let some hit := db.writes[w]? | return out
+  let .ok (w,bs) := clearAwardBindings p c ch a | return ⟨ch,a,cost,none⟩
+  let some hit := db.writes[w]? | return ⟨ch,a,cost,none⟩
   let tape := db.traces[hit.trace]!
   let history := tape.slice 0 (hit.start-1)
-  let some (start,firstFrame) := frameAt p idx nodes picks tape.names history | return out
+  let some (start,firstEvents) := traceFrameEvents p idx tape.names history | return ⟨ch,a,cost,none⟩
   let gate := Cursor.mk w.scene (w.pc-1)
-  if start.cursor != some gate then return out
-  let some post := replay p start (List.replicate bs[0]!.span .advance) | return out
+  if start.cursor != some gate then return ⟨ch,a,cost,none⟩
+  let some post := replay p start (List.replicate bs[0]!.span .advance) | return ⟨ch,a,cost,none⟩
   let delta := fun (s t : State) => t.regs.read ⟨.g,0⟩ - s.regs.read ⟨.g,0⟩
-  let op := nodes[a.cardId]?.bind (·.award)
-  let valid := op.any fun effect => effect.flag == a.flag && effect.orbs == delta start post &&
-    post.regs.read ⟨.g,effect.flag⟩ == 1 && start.regs.read ⟨.g,effect.flag⟩ == 0
-  let out := record out first valid s!"VM G[{a.flag}] set, orb delta {delta start post}"
-  if cost then return out
-  let some prior := ch.edges.find? (·.to == a.cardId) | return out
-  let some fork := ch.edges.find? (·.to == prior.fromId) | return out
-  let some join := ch.edges.find? (·.fromId == a.cardId) | return out
+  let firstDelta := delta start post
+  if cost then return ⟨ch,a,cost,some ⟨start.regs,post.regs,firstEvents,firstDelta,none⟩⟩
+  let some prior := ch.edges.find? (·.to == a.cardId)
+    | return ⟨ch,a,cost,some ⟨start.regs,post.regs,firstEvents,firstDelta,none⟩⟩
+  let some fork := ch.edges.find? (·.to == prior.fromId)
+    | return ⟨ch,a,cost,some ⟨start.regs,post.regs,firstEvents,firstDelta,none⟩⟩
+  let some join := ch.edges.find? (·.fromId == a.cardId)
+    | return ⟨ch,a,cost,some ⟨start.regs,post.regs,firstEvents,firstDelta,none⟩⟩
   let explicit := (c.goals[fork.fromId]?.getD #[]).any (·.cursor == gate) ||
     c.nodes[fork.fromId]?.any fun n => (n.scriptPoints.getD #[]).any fun pt =>
       pt.predicate.any fun guard => (sceneId guard.scene).toOption == some gate.scene &&
         (p.fetch gate).any (·.line == guard.line)
   let origin := if explicit then fork.fromId else prior.fromId
-  let steps := enabled nodes firstFrame origin
-  let out := record out first (enabled nodes firstFrame prior.fromId == [a.cardId] &&
-    (!explicit || steps == [prior.fromId])) s!"first award blocked at {origin}: {steps}"
-  let some path := repeatState p db gate a.flag history | return out
-  let some (repeated,frame) := frameAt p idx nodes picks path.state.names (Solver.expand path.moves) | return out
-  let enabledAgain := enabled nodes frame origin
-  let some next := transition p repeated .advance | return out
-  let some ⟨_,.test _ exitPC⟩ := p.fetch gate | return out
-  let bypass := if explicit then
-      (ch.edges.find? fun e => e.fromId == origin && e.to != prior.fromId).map (·.to)
-    else some join.to
+  let repeatCheck : Option RepeatAwardWitness := do
+    let path ← repeatState p db gate a.flag history
+    let (repeated,repeatEvents) ← traceFrameEvents p idx path.state.names (Solver.expand path.moves)
+    let next ← transition p repeated .advance
+    let some ⟨_,.test _ exitPC⟩ := p.fetch gate | none
+    let bypass := if explicit then
+        (ch.edges.find? fun e => e.fromId == origin && e.to != prior.fromId).map (·.to)
+      else some join.to
+    return ⟨repeated.regs,repeatEvents,delta repeated next,
+      next.cursor == some ⟨gate.scene,exitPC⟩,bypass⟩
+  return ⟨ch,a,cost,some ⟨start.regs,post.regs,firstEvents,firstDelta,
+    some ⟨prior.fromId,explicit,origin,repeatCheck⟩⟩⟩
+
+private def evalAward (nodes : Nodes) (picks : Picks) (pa : PreparedAward) (out : Results) : Results := Id.run do
+  let a := pa.award
+  let first := "award/" ++ a.cardId
+  let again := "repeat/" ++ a.cardId
+  let out := expect out first
+  let out := if pa.cost then out else expect out again
+  let some aw := pa.witness | return out
+  let op := nodes[a.cardId]?.bind (·.award)
+  let valid := op.any fun effect => effect.flag == a.flag && effect.orbs == aw.firstDelta &&
+    aw.postRegs.read ⟨.g,effect.flag⟩ == 1 && aw.startRegs.read ⟨.g,effect.flag⟩ == 0
+  let out := record out first valid s!"VM G[{a.flag}] set, orb delta {aw.firstDelta}"
+  if pa.cost then return out
+  let some fc := aw.firstCheck | return out
+  let firstFrame := replayFrame nodes picks aw.startRegs aw.firstEvents
+  let steps := enabled nodes firstFrame fc.origin
+  let out := record out first (enabled nodes firstFrame fc.priorFrom == [a.cardId] &&
+    (!fc.explicit || steps == [fc.priorFrom])) s!"first award blocked at {fc.origin}: {steps}"
+  let some rc := fc.repeatCheck | return out
+  let frame := replayFrame nodes picks rc.repeatRegs rc.repeatEvents
+  let enabledAgain := enabled nodes frame fc.origin
   -- Entering a bypass card still runs its compiled first-clear update.
   let compiledDelta := match enabledAgain with
     | [id] => match nodes[id]?.bind (·.award) with
       | some effect => if frame.g effect.flag == 0 then effect.orbs else 0
       | none => 0
     | _ => 0
-  let ok := compiledDelta == delta repeated next && next.cursor == some ⟨gate.scene,exitPC⟩ && delta repeated next == 0 &&
-    enabledAgain == bypass.toList && (!explicit || bypass.any fun arm =>
-      (ch.edges.find? (·.fromId == arm)).any fun edge =>
+  let ok := compiledDelta == rc.repeatDelta && rc.nextMatchesExit && rc.repeatDelta == 0 &&
+    enabledAgain == rc.bypass.toList && (!fc.explicit || rc.bypass.any fun arm =>
+      (pa.ch.edges.find? (·.fromId == arm)).any fun edge =>
         enabled nodes frame arm == [edge.to])
-  return record out again ok s!"VM G[{a.flag}] bypass at {origin}, delta {delta repeated next}, compiled delta {compiledDelta}, enabled {enabledAgain}"
+  return record out again ok s!"VM G[{a.flag}] bypass at {fc.origin}, delta {rc.repeatDelta}, compiled delta {compiledDelta}, enabled {enabledAgain}"
 
 /-- Resolve a physical answer independently of the compiled pick update.
 A chapter alias may share the answer only within the same occurrence. -/
@@ -325,13 +401,37 @@ private def associations (g : Export) : Array Fork := Id.run do
           result := result.push ⟨menu.getD "?",choice,goal,alt.choice,target⟩
   return result
 
-/-- A tape is only a search hint. Reuse inputs by physical position, never
-the donor's registers, history, reachability or terminal state. -/
-private def suggestions (db : Corpus) (goals : Std.HashSet String) :
+abbrev BaseSuggestions := Std.HashMap String (Array (List (Cursor × Action) × InputTape))
+
+/-- Precompute deduplicated corpus input tapes once per card ID. Reuse inputs
+only by physical position, never the donor's registers, history or reachability. -/
+private def prepareSuggestions (db : Corpus) : BaseSuggestions := Id.run do
+  let mut result : BaseSuggestions := {}
+  let mut seen : Std.HashSet (String × List (Cursor × Action)) := {}
+  for rows in db.observations do
+    let mut tape : InputTape := {}
+    let mut inputs := []
+    for row in rows do
+      match row with
+      | .enter _ => tape := {}; inputs := []
+      | .input pos a =>
+        tape := tape.insert pos ((tape[pos]?.getD #[]).push a)
+        inputs := (pos,a)::inputs
+      | .cards _ ids _ =>
+        for id in ids do
+          if seen.contains (id,inputs) then continue
+          seen := seen.insert (id,inputs)
+          result := result.insert id ((result[id]?.getD #[]).push (inputs,tape))
+      | _ => pure ()
+  return result
+
+/-- Merge candidate guided observations ahead of precomputed corpus suggestions,
+preserving the exact ordering and deduplication of `extra.observations ++ db.observations`. -/
+private def mergeSuggestions (extra : Corpus) (base : BaseSuggestions) (goals : Std.HashSet String) :
     Std.HashMap String (Array InputTape) := Id.run do
   let mut result : Std.HashMap String (Array InputTape) := {}
   let mut seen : Std.HashSet (String × List (Cursor × Action)) := {}
-  for rows in db.observations do
+  for rows in extra.observations do
     let mut tape : InputTape := {}
     let mut inputs := []
     for row in rows do
@@ -346,6 +446,11 @@ private def suggestions (db : Corpus) (goals : Std.HashSet String) :
           seen := seen.insert (id,inputs)
           result := result.insert id ((result[id]?.getD #[]).push tape)
       | _ => pure ()
+  for id in goals do
+    for (inputs,tape) in base[id]?.getD #[] do
+      if seen.contains (id,inputs) then continue
+      seen := seen.insert (id,inputs)
+      result := result.insert id ((result[id]?.getD #[]).push tape)
   return result
 
 private inductive Reached where
@@ -413,23 +518,24 @@ private def guided (p : Program) (c : Catalog) (choices : Array String) : Solver
     counts := next
   return path
 
-private def forkResults (p : Program) (idx : Tags) (c : Catalog) (g : Export) (book : Array Guide.Section)
-    (table : Guide.Menus) (db : Corpus) (out : Results) : Results := Id.run do
-  let claims := associations g
-  let goals := Std.HashSet.ofList (claims.toList.flatMap fun f => [f.goal,f.target])
-  let mut extra : Corpus := {}
-  for choices in g.hints do
-    if choices.isEmpty then continue
-    if let .ok next := extra.add p idx (guided p c choices) then extra := next
-  let tapes := suggestions {db with observations := extra.observations ++ db.observations} goals
-  let awards := book.flatMap fun ch => ch.clearAwards.getD #[]
-  let mut out := out
-  for f in claims do out := expect out f.id
-  for m in table.bindings do
-    if m.role != "live-choice" then continue
-    let mut pending := claims.filter fun f => f.menu == m.parentId &&
-      [f.choice,f.other].all fun id => m.choices.any (·.nodeId == some id)
-    if pending.isEmpty then continue
+/-- Evaluate all live-choice bindings that share one `parentId` sequentially so
+any shared menu claims preserve exact sequential precedence. -/
+private def evalForkGroup (p : Program) (c : Catalog) (g : Export) (awards : Array Guide.ClearAward)
+    (extra db : Corpus) (tapes : Std.HashMap String (Array InputTape))
+    (entries : Array (Guide.Menu × Array Fork)) : Results := Id.run do
+  let mut out : Results := {}
+  let mut sitesByCard : Std.HashMap String (Array CardSite) := {}
+  let mut awardByCard : Std.HashMap String Guide.ClearAward := {}
+  for a in awards do
+    unless awardByCard.contains a.cardId do awardByCard := awardByCard.insert a.cardId a
+  let cacheSites := fun (m : Std.HashMap String (Array CardSite)) (id : String) =>
+    if m.contains id then m else m.insert id (sitesFor c id)
+  for (_,claims) in entries do
+    for f in claims do
+      out := expect out f.id
+      sitesByCard := cacheSites (cacheSites (cacheSites (cacheSites sitesByCard f.choice) f.other) f.goal) f.target
+  for (m,initPending) in entries do
+    let mut pending := initPending
     let binding := g.menus.find? (fun b => b.parentId == m.parentId && b.scriptMenuId == m.scriptMenuId)
     unless binding.any (fun b => b.scriptMenuId == m.scriptMenuId && b.scope == m.scope &&
         b.additionalScope == m.additionalScope && b.dateWrites == m.dateWrites && b.round == m.round &&
@@ -442,7 +548,7 @@ private def forkResults (p : Program) (idx : Tags) (c : Catalog) (g : Export) (b
     let points := guidedPoints ++ (db.pool[pos]?.getD #[])
     for pt in points, n in [:points.size] do
       let s := pt.path.state
-      let visible := fun id i => (sitesFor c id).any (·.matches s (.choose i) pt.memory) &&
+      let visible := fun id i => (sitesByCard[id]?.getD #[]).any (·.matches s (.choose i) pt.memory) &&
         (transition p s (.choose i)).isSome
       let mut cache : Std.HashMap (String × String) Reached := {}
       for f in pending do
@@ -454,8 +560,8 @@ private def forkResults (p : Program) (idx : Tags) (c : Catalog) (g : Export) (b
         if out[f.id]!.status == "PASS" then
           let key := (f.other,f.target)
           if !cache.contains key then
-            let result := runArm p pt (.choose j) (sitesFor c f.target)
-              (awards.find? (·.cardId == f.target)) {} true
+            let result := runArm p pt (.choose j) (sitesByCard[f.target]?.getD #[])
+              awardByCard[f.target]? {} true
             unless result matches .excluded _ do continue
             cache := cache.insert key result
           unless cache[key]! matches .excluded _ do continue
@@ -463,8 +569,8 @@ private def forkResults (p : Program) (idx : Tags) (c : Catalog) (g : Export) (b
         let origin := s!"{m.scriptMenuId} {source} trace {pt.hit.trace} step {pt.hit.start}, orbs {s.regs.read ⟨.g,0⟩}"
         for (opt,id,k) in [(f.choice,f.goal,i),(f.other,f.target,j)] do
           if !cache.contains (opt,id) then
-            let sites := sitesFor c id
-            let award := awards.find? (·.cardId == id)
+            let sites := sitesByCard[id]?.getD #[]
+            let award := awardByCard[id]?
             let mut result := Reached.unknown
             for tape in tapes[id]?.getD #[{}] do
               result := runArm p pt (.choose k) sites award tape
@@ -480,29 +586,65 @@ private def forkResults (p : Program) (idx : Tags) (c : Catalog) (g : Export) (b
       if pending.isEmpty then break
   return out
 
-def compare (c : Catalog) (g : Export) (book : Array Guide.Section) (table : Guide.Menus)
-    (db : Corpus) : Array Finding := Id.run do
-  let nodes : Nodes := Std.HashMap.ofList (g.nodes.toList.map fun n => (n.id,n))
-  let mut out : Results := {}
-  let flags := g.clears.toList.filterMap fun (key,_) => key.toNat?
+private def groupForkMenus (table : Guide.Menus) (claims : Array Fork) :
+    Array (Array (Guide.Menu × Array Fork)) := Id.run do
+  let mut order : Array String := #[]
+  let mut grouped : Std.HashMap String (Array (Guide.Menu × Array Fork)) := {}
+  for m in table.bindings do
+    if m.role != "live-choice" then continue
+    let pending := claims.filter fun f => f.menu == m.parentId &&
+      [f.choice,f.other].all fun id => m.choices.any (·.nodeId == some id)
+    if pending.isEmpty then continue
+    unless grouped.contains m.parentId do order := order.push m.parentId
+    grouped := grouped.insert m.parentId ((grouped[m.parentId]?.getD #[]).push (m,pending))
+  return order.map fun parentId => grouped[parentId]!
+
+/-- Immutable, corpus-only planner facts shared across candidate evaluations.
+Contains no candidate-dependent verdicts (`nodes`, `edges`, `gates`, `resumes`,
+`hints`, `forks`, or `awards` effects). -/
+structure PreparedCorpus where
+  catalog : Catalog
+  book : Array Guide.Section
+  table : Guide.Menus
+  db : Corpus
+  picks : Picks
+  idx : Tags
+  forks : Std.HashMap String (Array String)
+  boundary : Std.HashSet String
+  shared : Std.HashSet String
+  exits : Std.HashSet String
+  baseExpected : Results
+  awards : Array PreparedAward
+  clearAwards : Array Guide.ClearAward
+  baseSuggestions : BaseSuggestions
+  deriving Inhabited
+
+private def prepareSkeleton (c : Catalog) (book : Array Guide.Section) (table : Guide.Menus) :
+    Picks × Tags × Std.HashMap String (Array String) × Std.HashSet String × Std.HashSet String ×
+      Std.HashSet String × Results × Array (Guide.Section × Guide.ClearAward) × Array Guide.ClearAward := Id.run do
   let picks := answers table
   let idx := tags Generated.program book c
   let mut forks : Std.HashMap String (Array String) := {}
   let mut boundary : Std.HashSet String := {}
   let mut shared : Std.HashSet String := {}
   let mut exits : Std.HashSet String := {}
+  let mut baseExpected : Results := {}
   for m in table.bindings do
     if m.role == "live-choice" && m.choices.any (fun opt =>
         opt.nodeId.isNone && opt.outcome.any (·.kind == "exit")) then
       exits := exits.insert m.parentId
-      out := expect out ("exit/" ++ m.parentId)
+      baseExpected := expect baseExpected ("exit/" ++ m.parentId)
     if m.role != "live-choice" || !(table.bindings.any fun other =>
         other.scriptMenuId == m.scriptMenuId && other.additionalScope.isSome) then continue
     shared := shared.insert m.parentId
     for opt in m.choices do
       if let some id := opt.nodeId then shared := shared.insert id
+  let mut awardPairs := #[]
+  let mut clearAwards := #[]
   for ch in book do
-    for a in ch.clearAwards.getD #[] do out := awardResults Generated.program c nodes idx picks ch db a out
+    for a in ch.clearAwards.getD #[] do
+      awardPairs := awardPairs.push (ch,a)
+      clearAwards := clearAwards.push a
     for n in ch.nodes do
       if exits.contains n.id then
         forks := forks.insert n.id ((ch.edges.filter (·.fromId == n.id)).map (·.to))
@@ -514,14 +656,45 @@ def compare (c : Catalog) (g : Export) (book : Array Guide.Section) (table : Gui
       if n.priorRun == some true || (n.conditionBasis == some .aggregate &&
           n.conditionFormula.isNone && n.stageRule.isNone && n.persistentGuard.isNone) then
         boundary := boundary.insert n.id
-      for arm in arms do out := expect out (n.id ++ "/" ++ arm)
-  let endings := Std.HashMap.ofList g.endings.toList
-  for (id,_) in g.endings do out := expect out ("clear/" ++ id)
-  for r in g.resumes do out := expect out (resumeId r)
-  for key in g.transfers.keys do out := expect out ("school/" ++ key)
-  out := expect out "school/runs"
-  for r in g.school.records do out := expect out ("school/" ++ r.question)
-  for rows in db.observations, trace in [:db.observations.size] do
+      for arm in arms do baseExpected := expect baseExpected (n.id ++ "/" ++ arm)
+  return (picks,idx,forks,boundary,shared,exits,baseExpected,awardPairs,clearAwards)
+
+def prepareWithSuggestions (c : Catalog) (book : Array Guide.Section) (table : Guide.Menus)
+    (db : Corpus) (baseSuggestions : BaseSuggestions) : PreparedCorpus :=
+  let (picks,idx,forks,boundary,shared,exits,baseExpected,awardPairs,clearAwards) :=
+    prepareSkeleton c book table
+  let awards := awardPairs.map fun (ch,a) => prepareAward Generated.program c idx db ch a
+  ⟨c,book,table,db,picks,idx,forks,boundary,shared,exits,baseExpected,awards,clearAwards,baseSuggestions⟩
+
+def preparePure (c : Catalog) (book : Array Guide.Section) (table : Guide.Menus)
+    (db : Corpus) : PreparedCorpus :=
+  prepareWithSuggestions c book table db (prepareSuggestions db)
+
+def prepare (c : Catalog) (book : Array Guide.Section) (table : Guide.Menus)
+    (db : Corpus) : IO PreparedCorpus := do
+  let (picks,idx,forks,boundary,shared,exits,baseExpected,awardPairs,clearAwards) :=
+    prepareSkeleton c book table
+  let suggestionsTask ← IO.asTask (IO.lazyPure fun _ => prepareSuggestions db)
+  let awardTasks ← awardPairs.mapM fun (ch,a) =>
+    IO.asTask (IO.lazyPure fun _ => prepareAward Generated.program c idx db ch a)
+  let mut awards := Array.mkEmpty awardTasks.size
+  for task in awardTasks do
+    awards := awards.push (← IO.wait task >>= IO.ofExcept)
+  let baseSuggestions ← IO.wait suggestionsTask >>= IO.ofExcept
+  return ⟨c,book,table,db,picks,idx,forks,boundary,shared,exits,baseExpected,awards,clearAwards,baseSuggestions⟩
+
+private def evalObservationRange (prep : PreparedCorpus) (g : Export) (nodes : Nodes)
+    (flags : List Nat) (endings : Std.HashMap String Nat)
+    (resumesByStart : Std.HashMap String (Array Resume)) (start stop : Nat) : Results := Id.run do
+  let c := prep.catalog
+  let picks := prep.picks
+  let forks := prep.forks
+  let boundary := prep.boundary
+  let shared := prep.shared
+  let exits := prep.exits
+  let mut out : Results := {}
+  for trace in [start:stop] do
+    let rows := prep.db.observations[trace]!
     let mut s : Frame := {}
     let mut written : Std.HashSet Nat := {}
     let mut reached : Std.HashSet String := {}
@@ -565,8 +738,7 @@ def compare (c : Catalog) (g : Export) (book : Array Guide.Section) (table : Gui
         for id in ids do
           if forks.contains id then last := last.insert ch (id,s)
           if endings.contains id then reached := reached.insert id
-          for r in g.resumes do
-            if r.start != id then continue
+          for r in resumesByStart[id]?.getD #[] do
             if !r.school.all (fun (k,v) => s.school[k]? == v) ||
                 s.g 0 != r.orbs || flags.any (fun flag => r.clears.contains flag != (s.g flag != 0)) then continue
             let differences := r.current.filter fun (k,v) => s.current[k]? != v
@@ -591,7 +763,87 @@ def compare (c : Catalog) (g : Export) (book : Array Guide.Section) (table : Gui
           let op := nodes[id]?.bind (·.award)
           out := record out ("clear/" ++ id) (op.any fun a => a.flag == flag && a.orbs == 0)
             s!"VM trace {trace} wrote G[{flag}] in the ending run"
-  out := forkResults Generated.program idx c g book table db out
+  return out
+
+private def candidateContext (prep : PreparedCorpus) (g : Export) :
+    Nodes × List Nat × Std.HashMap String Nat × Std.HashMap String (Array Resume) ×
+      Array Fork × Results := Id.run do
+  let nodes : Nodes := Std.HashMap.ofList (g.nodes.toList.map fun n => (n.id,n))
+  let flags := g.clears.toList.filterMap fun (key,_) => key.toNat?
+  let endings := Std.HashMap.ofList g.endings.toList
+  let mut resumesByStart : Std.HashMap String (Array Resume) := {}
+  for r in g.resumes do
+    resumesByStart := resumesByStart.insert r.start ((resumesByStart[r.start]?.getD #[]).push r)
+  let claims := associations g
+  let mut out := prep.baseExpected
+  for (id,_) in g.endings do out := expect out ("clear/" ++ id)
+  for r in g.resumes do out := expect out (resumeId r)
+  for key in g.transfers.keys do out := expect out ("school/" ++ key)
+  out := expect out "school/runs"
+  for r in g.school.records do out := expect out ("school/" ++ r.question)
+  for f in claims do out := expect out f.id
+  return (nodes,flags,endings,resumesByStart,claims,out)
+
+def evaluatePure (prep : PreparedCorpus) (g : Export) : Array Finding := Id.run do
+  let (nodes,flags,endings,resumesByStart,claims,baseOut) := candidateContext prep g
+  let mut out := baseOut
+  for pa in prep.awards do
+    out := evalAward nodes prep.picks pa out
+  out := mergeResults out (evalObservationRange prep g nodes flags endings resumesByStart 0 prep.db.observations.size)
+  let goals := Std.HashSet.ofList (claims.toList.flatMap fun f => [f.goal,f.target])
+  let mut extra : Corpus := {}
+  for choices in g.hints do
+    if choices.isEmpty then continue
+    if let .ok next := extra.add Generated.program prep.idx (guided Generated.program prep.catalog choices) then
+      extra := next
+  let tapes := mergeSuggestions extra prep.baseSuggestions goals
+  for group in groupForkMenus prep.table claims do
+    out := mergeResults out (evalForkGroup Generated.program prep.catalog g prep.clearAwards extra prep.db tapes group)
   return out.toList.map Prod.snd |>.toArray.qsort (·.id < ·.id)
+
+def evaluate (prep : PreparedCorpus) (g : Export) (parallel := true) : IO (Array Finding) := do
+  unless parallel do return evaluatePure prep g
+  let (nodes,flags,endings,resumesByStart,claims,baseOut) := candidateContext prep g
+  let awardTask ← IO.asTask (IO.lazyPure fun _ => Id.run do
+    let mut acc : Results := {}
+    for pa in prep.awards do acc := evalAward nodes prep.picks pa acc
+    return acc)
+  let n := prep.db.observations.size
+  let chunkSize := max 1 ((n + 7) / 8)
+  let mut obsTasks := #[]
+  let mut pos := 0
+  while pos < n do
+    let start := pos
+    let stop := min n (pos + chunkSize)
+    obsTasks := obsTasks.push (← IO.asTask (IO.lazyPure fun _ =>
+      evalObservationRange prep g nodes flags endings resumesByStart start stop))
+    pos := stop
+  let nonEmptyHints := g.hints.filter (!·.isEmpty)
+  let hintTasks ← nonEmptyHints.mapM fun choices =>
+    IO.asTask (IO.lazyPure fun _ => guided Generated.program prep.catalog choices)
+  let mut extra : Corpus := {}
+  for task in hintTasks do
+    let path ← IO.wait task >>= IO.ofExcept
+    if let .ok next := extra.add Generated.program prep.idx path then extra := next
+  let goals := Std.HashSet.ofList (claims.toList.flatMap fun f => [f.goal,f.target])
+  let tapes := mergeSuggestions extra prep.baseSuggestions goals
+  let forkTasks ← (groupForkMenus prep.table claims).mapM fun group =>
+    IO.asTask (IO.lazyPure fun _ =>
+      evalForkGroup Generated.program prep.catalog g prep.clearAwards extra prep.db tapes group)
+  let mut out := mergeResults baseOut (← IO.wait awardTask >>= IO.ofExcept)
+  for task in obsTasks do
+    out := mergeResults out (← IO.wait task >>= IO.ofExcept)
+  for task in forkTasks do
+    out := mergeResults out (← IO.wait task >>= IO.ofExcept)
+  return out.toList.map Prod.snd |>.toArray.qsort (·.id < ·.id)
+
+def compareIO (c : Catalog) (g : Export) (book : Array Guide.Section) (table : Guide.Menus)
+    (db : Corpus) : IO (Array Finding) := do
+  let prep ← prepare c book table db
+  evaluate prep g
+
+def compare (c : Catalog) (g : Export) (book : Array Guide.Section) (table : Guide.Menus)
+    (db : Corpus) : Array Finding :=
+  evaluatePure (preparePure c book table db) g
 
 end Clannad.Verify.Planner

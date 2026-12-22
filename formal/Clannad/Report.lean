@@ -166,10 +166,10 @@ private def verifyBookImpl (book : Array Guide.Section) (table : Guide.Menus) (o
   let c ← match catalog p book table with
     | .ok c => pure c
     | .error msg => return ⟨#[finding "menu" "source-inventory" "ERROR" msg none]⟩
-  let finish := fun (db : Corpus) (report : Report) =>
+  let finish := fun (db : Corpus) (report : Report) => do
     match planner with
-    | none => report
-    | some g => Report.mk (report.results ++ Planner.compare c g book table db)
+    | none => return report
+    | some g => return Report.mk (report.results ++ (← Planner.compareIO c g book table db))
   let nodeIds := Std.HashSet.ofList ((chapters.flatMap (·.nodes)).toList.map (·.id))
   let refs := table.refs.fold (fun acc node ids =>
     if nodeIds.contains node then ids.foldl (·.insert ·) acc else acc) ({} : Std.HashSet String)
@@ -196,11 +196,11 @@ private def verifyBookImpl (book : Array Guide.Section) (table : Guide.Menus) (o
   match preloaded, opts.corpus with
   | some db, _ =>
     let (proved,indexed) ← replayProofsDetailed p tasks db
-    return finish db (← check ⟨db,proved,indexedDiags indexed,0⟩)
+    finish db (← check ⟨db,proved,indexedDiags indexed,0⟩)
   | none, some file =>
     let db ← Corpus.read p idx file
     let (proved,indexed) ← replayProofsDetailed p tasks db
-    return finish db (← check ⟨db,proved,indexedDiags indexed,0⟩)
+    finish db (← check ⟨db,proved,indexedDiags indexed,0⟩)
   | none, none =>
     let initial ← initialCorpus idx
     let global := opts.only.isNone && opts.sectionId.isNone
@@ -242,7 +242,7 @@ private def verifyBookImpl (book : Array Guide.Section) (table : Guide.Menus) (o
     if let some file := opts.saveCorpus then
       if let some dir := file.parent then IO.FS.createDirAll dir
       writeTapes final.traces file
-    return finish final report
+    finish final report
 
 /-- Evaluate a report against a pre-indexed in-memory corpus without re-reading disk. -/
 def verifyBookWithCorpus (book : Array Guide.Section) (table : Guide.Menus) (opts : VerifyOptions)

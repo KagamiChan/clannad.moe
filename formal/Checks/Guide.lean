@@ -729,7 +729,8 @@ private def basketballFormationTest (p : Program) (db : Corpus) : IO Unit := do
   unless db.titles.any (fun t => t.state.regs.read ⟨.g,15⟩ == 1 &&
       t.state.regs.read ⟨.g,0⟩ > 0) do throw (IO.userError "missing reachable Yukimura award")
 
-private def coachHistoryTest (p : Program) (c : Catalog) (idx : Tags) (pool : Corpus) : IO Unit := do
+private def coachHistoryTest (p : Program) (c : Catalog) (idx : Tags) (pool : Corpus)
+    (sharedRuns : Option (Array InputRun) := none) : IO Unit := do
   let card := c.nodes["nagisa_1500"]!
   let (options,guards) ← IO.ofExcept (historyAnchors p c card)
   let pos ← IO.ofExcept (atLine p 6430 959)
@@ -742,7 +743,7 @@ private def coachHistoryTest (p : Program) (c : Catalog) (idx : Tags) (pool : Co
   let refuse ← IO.ofExcept (atLine p 6426 1216)
   let graph := idx.graph p
   let stopAt : Observation := ⟨pos,none,none,none,0⟩
-  let runs := (inputRuns p idx pool.traces).runs
+  let runs := sharedRuns.getD (inputRuns p idx pool.traces).runs
   let some (refused,skipped) := runs.findSome? (fun run => do
     guard (run.tape.contains invite)
     let branch := fun i =>
@@ -766,13 +767,14 @@ private def coachHistoryTest (p : Program) (c : Catalog) (idx : Tags) (pool : Co
       discard <| IO.ofExcept (precedingChoice p c card skip (db.atSite))
 
 set_option compiler.extract_closed false in
-def basketballTest (sections : Array Guide.Section) (table : Guide.Menus) (db : Corpus) : IO Unit := do
+def basketballTest (sections : Array Guide.Section) (table : Guide.Menus) (db : Corpus)
+    (runs : Option (Array InputRun) := none) : IO Unit := do
   let p := program
   let c ← IO.ofExcept (catalog p sections table)
   let chapters := sections.filter fun ch => ch.sectionId == "nagisa"
   let idx := tags p chapters c
   basketballFormationTest p db
-  coachHistoryTest p c idx db
+  coachHistoryTest p c idx db runs
   for ch in chapters do
     for e in ch.edges do
       let (cert,_) ← IO.ofExcept ((edgeFromTrace p c ch db e.fromId e.to).mapError (fun why => s!"{e.id}: {why}"))

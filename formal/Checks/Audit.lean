@@ -619,7 +619,17 @@ private def addedClaimTest (sections : Array Guide.Section) (table : Guide.Menus
   let opts : VerifyOptions := {sectionId := some sectionId, only := some .graph}
   let baseCh : Guide.Section := {sectionId, route := "", subgraphs := #[], nodes := #[src,dst], edges := #[]}
   let c ← IO.ofExcept (catalog program (sections.push baseCh) table)
-  let indexed ← Corpus.indexTapes program (tags program #[baseCh] c) db.traces
+  let srcPos ← IO.ofExcept (atLine program 414 28)
+  let dstPos ← IO.ofExcept (atLine program 414 697)
+  let afterPos ← IO.ofExcept (atLine program 414 720)
+  let relevant := match db.pool[afterPos]? with
+    | some pts =>
+      if pts.isEmpty then db.traces
+      else #[Trace.ofPath pts[0]!.path]
+    | none => db.traces
+  let indexed ← Corpus.indexTapes program (tags program #[baseCh] c) relevant
+  unless indexed.pool.contains srcPos && indexed.pool.contains dstPos do
+    throw (IO.userError "scoped trace did not reach both synthetic maintenance cards")
   for reverse in [false,true] do
     let edge : Guide.Edge := {
       id := "new-edge", fromId := if reverse then dst.id else src.id
