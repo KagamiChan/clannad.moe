@@ -53,10 +53,8 @@ test('search indexes comment templates and their reference targets in every chap
         for (const ref of comment.selectRefs ?? []) {
           const expected = ref.kind === 'node' ? nodeIndex[ref.nodeId]?.text : routeText(ref.routeId)
           assert.ok(expected, `${lang} ${section.sectionId}/${node.id} cannot resolve ${ref.kind} ref`)
-          const source = ref.kind === 'node' ? ref.sectionId + '/' + ref.nodeId : 'route.' + ref.routeId
           assert.ok(
-            doc.text === expected ||
-              doc.fields?.some((f) => f.kind === 'reference' && f.source === source && f.text === expected),
+            doc.text === expected || doc.fields?.some((f) => f.text === expected),
             `${lang} search doc ${section.sectionId}/${node.id} misses resolved text ${expected}`,
           )
         }
@@ -100,7 +98,7 @@ test('chapter search follows reading order and indexes events, formulas and loca
         function indexed(kind: 'comment' | 'caution' | 'note', text: string) {
           if (!text.trim() || text === doc.text) return
           assert.ok(
-            doc.fields?.some((field) => field.kind === kind && field.text === text),
+            doc.fields?.some((field) => field.text === text),
             lang + '/' + node.id + ' ' + kind,
           )
         }
@@ -119,11 +117,11 @@ test('chapter search follows reading order and indexes events, formulas and loca
   }
 })
 
-test('search preserves chapter ownership and localized and Chinese option labels with provenance', () => {
+test('search preserves chapter ownership and localized and Chinese option labels', () => {
   const zh = buildNodeIndex('zh')
   for (const lang of searchLocales) {
     const index = searchIndexes[lang]
-    assert.equal(index.schemaVersion, 6)
+    assert.equal(index.schemaVersion, 7)
     assert.equal(index.lang, lang)
     const docs = new Map(index.docs.map((doc) => [doc.nodeId, doc]))
     assert.equal(docs.size, index.docs.length)
@@ -137,12 +135,11 @@ test('search preserves chapter ownership and localized and Chinese option labels
         const parent = docs.get(from)
         const child = docs.get(to)
         if (!parent || !child || !options.has(to)) continue
-        const source = section.sectionId + '/' + to
         for (const text of new Set([child.text, zh[to].text])) {
           if (text === parent.text) continue
           assert.ok(
-            parent.fields?.some((f) => f.kind === 'successor' && f.source === source && f.text === text),
-            `${lang} ${from} missing successor ${source} (${text})`,
+            parent.fields?.some((f) => f.kind === 'successor' && f.text === text),
+            `${lang} ${from} missing successor ${section.sectionId}/${to} (${text})`,
           )
         }
       }
@@ -260,7 +257,7 @@ test('Spotlight distinguishes repeated cards within every section in all locales
       const hits = searchers[lang](query).filter((hit) => ids.includes(hit.nodeId))
       assert.equal(hits.length, 2)
       for (const hit of hits) {
-        assert.ok(hit.parent && hit.parentNodeId)
+        assert.ok(hit.parent)
         assert.ok(resultContext(hit).includes(hit.parent))
       }
       assert.equal(new Set(hits.map((hit) => resultContext(hit))).size, 2)
@@ -382,12 +379,39 @@ test('released indexes rank route spellings and the Master achievement in every 
     }
     assert.equal(find('Master')[0]?.nodeId, 'fuuko_0850')
     const orb = find({ zh: '光玉', ja: '光の玉', en: 'light orb' }[lang])
-    assert.equal(orb.slice(0, 60).find((hit) => hit.nodeId === 'after_story_1812')?.sourceNodeId, 'after_story_1830')
-    assert.equal(find('光玉').find((hit) => hit.nodeId === 'after_story_1812')?.sourceNodeId, 'after_story_1830')
-    const badge = find(lang === 'en' ? 'Ushio' : '汐').find((hit) => hit.nodeId === 'after_story_0800')
-    assert.equal(badge?.sourceBadgeKey, 'ushio')
-    assert.ok(find('AFTERSTORY').some((hit) => hit.parent && hit.parentNodeId))
-    assert.ok(find('4/20').some((hit) => hit.date && hit.dateNodeId))
+    assert.ok(orb.slice(0, 60).some((hit) => hit.nodeId === 'after_story_1812'))
+    assert.ok(find('光玉').some((hit) => hit.nodeId === 'after_story_1812'))
+    assert.ok(find(lang === 'en' ? 'Ushio' : '汐').some((hit) => hit.nodeId === 'after_story_0800'))
+    assert.ok(find('AFTERSTORY').some((hit) => hit.parent))
+    assert.ok(find('4/20').some((hit) => hit.date))
+  }
+})
+
+test('serialized search indexes omit unread provenance keys and duplicate body texts', () => {
+  const bodyKinds = new Set(['condition', 'comment', 'caution', 'note', 'successor', 'reference'])
+  for (const lang of searchLocales) {
+    const parsed = JSON.parse(serializeSearchIndex(searchIndexes[lang])) as SearchIndex
+    assert.equal(parsed.schemaVersion, 7)
+    for (const doc of [...parsed.docs, ...parsed.aggregates]) {
+      assert.ok(!('parentNodeId' in doc), `${lang}/${doc.nodeId} unexpectedly contains parentNodeId`)
+      assert.ok(!('dateNodeId' in doc), `${lang}/${doc.nodeId} unexpectedly contains dateNodeId`)
+      if (doc.ancestors) {
+        for (const entry of doc.ancestors) {
+          assert.equal(typeof entry, 'string', `${lang}/${doc.nodeId} ancestor must be a string`)
+        }
+      }
+      const seenBodyTexts = new Set<string>()
+      for (const field of doc.fields ?? []) {
+        assert.ok(!('source' in field), `${lang}/${doc.nodeId} field unexpectedly contains source`)
+        if (bodyKinds.has(field.kind)) {
+          assert.ok(
+            !seenBodyTexts.has(field.text),
+            `${lang}/${doc.nodeId} repeats body text (${field.kind}): ${field.text}`,
+          )
+          seenBodyTexts.add(field.text)
+        }
+      }
+    }
   }
 })
 
