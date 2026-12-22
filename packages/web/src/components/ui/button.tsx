@@ -4,17 +4,17 @@ import { cva, type VariantProps } from 'class-variance-authority'
 import { cn } from '@/lib/utils'
 
 const buttonVariants = cva(
-  'inline-flex items-center justify-center gap-1.5 whitespace-nowrap rounded-lg text-sm font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring disabled:pointer-events-none disabled:opacity-50 [&_svg]:pointer-events-none [&_svg]:shrink-0 cursor-pointer',
+  'inline-flex items-center justify-center gap-1.5 whitespace-nowrap rounded-lg text-sm font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring focus-visible:shadow-[0_0_0_2px_var(--focus-halo)] disabled:pointer-events-none disabled:opacity-50 [&_svg]:pointer-events-none [&_svg]:shrink-0 cursor-pointer',
   {
     variants: {
       variant: {
         default: 'bg-primary text-primary-foreground border border-primary shadow-xs hover:bg-[var(--accent-sky-deep)]',
         secondary:
-          'bg-secondary text-secondary-foreground border border-border hover:bg-[var(--accent-sky-soft)] hover:border-[var(--accent-sky-border)]',
+          'bg-secondary text-secondary-foreground border border-[var(--border-interactive)] hover:bg-[var(--accent-sky-soft)] hover:border-[var(--accent-sky-border)]',
         outline:
-          'bg-card text-foreground border border-border shadow-xs hover:bg-[var(--accent-sky-soft)]/70 hover:border-[var(--accent-sky-border)]',
+          'bg-card text-foreground border border-[var(--border-interactive)] shadow-xs hover:bg-[var(--accent-sky-soft)]/70 hover:border-[var(--accent-sky-border)]',
         ghost: 'border-0 bg-transparent text-foreground hover:bg-muted',
-        mast: 'bg-white/85 text-[var(--ink-primary)] border border-[var(--border-soft)] shadow-[0_1px_2px_rgba(27,43,58,0.04)] hover:bg-[var(--accent-sky-soft)] hover:border-[var(--accent-sky-border)] hover:text-[var(--accent-sky-deep)]',
+        mast: 'bg-white/85 text-[var(--ink-primary)] border border-[var(--border-interactive)] shadow-[0_1px_2px_rgba(27,43,58,0.04)] hover:bg-[var(--accent-sky-soft)] hover:border-[var(--accent-sky-border)] hover:text-[var(--accent-sky-deep)]',
         link: 'border-0 bg-transparent text-primary underline-offset-4 hover:underline p-0',
       },
       size: {

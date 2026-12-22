@@ -1,6 +1,6 @@
 import { expect, test } from './fixtures'
 
-const GOLD_RGB = 'rgb(196, 127, 23)'
+const FOCUS_RING_RGB = 'rgb(154, 95, 10)'
 
 test('mobile comparison table is keyboard-focusable, scrollable, and shows a focus-visible ring', async ({ page }) => {
   await page.setViewportSize({ width: 375, height: 812 })
@@ -57,7 +57,7 @@ test('mobile comparison table is keyboard-focusable, scrollable, and shows a foc
   expect(kbState.matchesFocusVisible).toBe(true)
   expect(kbState.outlineStyle).toBe('solid')
   expect(kbState.outlineWidth).toBeGreaterThanOrEqual(2)
-  expect(kbState.outlineColor).toBe(GOLD_RGB)
+  expect(kbState.outlineColor).toBe(FOCUS_RING_RGB)
 
   await page.keyboard.press('ArrowRight')
   await expect.poll(() => tableWrapper.evaluate((el) => el.scrollLeft)).toBeGreaterThan(kbState.scrollLeft)
@@ -169,7 +169,7 @@ test('TabsContent, DialogContent, and .viewport show unclipped focus-visible rin
   expect(vpStyle.outlineStyle).toBe('solid')
   expect(vpStyle.outlineWidth).toBeGreaterThanOrEqual(2)
   expect(vpStyle.outlineOffset).toBeLessThan(0)
-  expect(vpStyle.outlineColor).toBe(GOLD_RGB)
+  expect(vpStyle.outlineColor).toBe(FOCUS_RING_RGB)
 
   // 2. TabsContent focus-visible ring
   await companion.open()
@@ -191,7 +191,7 @@ test('TabsContent, DialogContent, and .viewport show unclipped focus-visible rin
   expect(tabPanelStyle.matchesFocusVisible).toBe(true)
   expect(tabPanelStyle.outlineStyle).toBe('solid')
   expect(tabPanelStyle.outlineWidth).toBeGreaterThanOrEqual(2)
-  expect(tabPanelStyle.outlineColor).toBe(GOLD_RGB)
+  expect(tabPanelStyle.outlineColor).toBe(FOCUS_RING_RGB)
 
   // 3. DialogContent focus-visible ring on keyboard open, none on mouse click
   const helpBtn = page.locator('.guide-help-btn')
@@ -221,7 +221,7 @@ test('TabsContent, DialogContent, and .viewport show unclipped focus-visible rin
     .toMatchObject({
       matchesFocusVisible: true,
       outlineStyle: 'solid',
-      outlineColor: GOLD_RGB,
+      outlineColor: FOCUS_RING_RGB,
     })
   const dialogOutlineWidth = await dialog.evaluate((el) => parseFloat(getComputedStyle(el).outlineWidth))
   expect(dialogOutlineWidth).toBeGreaterThanOrEqual(2)

@@ -176,6 +176,17 @@ test('save hints separate persistent menu and destination gates and filter check
     [{ kind: 'clear', flag: 43, matches: true }],
   )
   assert.deepEqual(repeat.get(late)!.missing, [])
+  const ushio = (points: typeof nine) =>
+    points
+      .get(menu)!
+      .arms.flatMap((arm) => arm.destinations)
+      .find((dest) => dest.id === 'after_story_1860')!
+  assert.deepEqual(
+    ushio(hints(full)).missing.map((label) => JSON.parse(label)),
+    [{ kind: 'clear', flag: 43, matches: true }],
+  )
+  assert.deepEqual(ushio(repeat).missing, [])
+  assert.deepEqual(ushio(nine).missing, [])
   const school = hints([]).get('apr16_0410')!
   const gated = school.arms.flatMap((arm) => arm.destinations).filter((dest) => dest.missing.length)
   assert.deepEqual(
@@ -739,4 +750,20 @@ test('a later dependency invisible to the selected plan defeats a blanket recomm
   graph.nodes.find((n) => n.id === 'a')!.gates = []
   graph.nodes.find((n) => n.id === 'b')!.edges.push({ to: 'menu' })
   assert.deepEqual(verifyForks(graph, points), {})
+})
+
+test('replay retains the selected completed arm and filters other completed goals', () => {
+  const plan = planner.plan('kappei_0270', ['clear:12'], {}, true)
+  const points = activeSavePoints(
+    data,
+    (id) => id === 'kappei_0270' || id === 'misae_0140',
+    String,
+    JSON.stringify,
+    String,
+    { choices: plan.choices, replay: true },
+  )
+  const fork = points.get('apr16_0410')!
+  assert.equal(fork.kind, 'reminder')
+  assert.ok(points.returns.some((point) => point.menu === fork.menu))
+  assert.ok(!fork.arms.some((arm) => arm.destinations.some((dest) => dest.id === 'misae_0140')))
 })
