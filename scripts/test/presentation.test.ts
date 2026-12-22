@@ -6,7 +6,7 @@ import { displayKinds, presentChapter, nodeFacts, sourceKind } from '../../packa
 import { renderChapterMarkdown } from '../../packages/web/src/chapter-markdown.ts'
 import { languageFromPrefix } from '@clannad/core/language'
 import type { ChapterContent } from '../../packages/web/src/chapter-types.ts'
-import { cardSlots } from '../../packages/web/src/card-slots.ts'
+import { cardSlots, shortEventLabel } from '../../packages/web/src/card-slots.ts'
 import { computeLayout, prepareLayout, measureCardHeight, MIN_CARD_W } from '../../packages/web/src/layout.ts'
 import {
   deduplicateVisibleMenus,
@@ -1163,6 +1163,96 @@ test('client loadGuideRoute skips presentChapter and reuses cached chapters whil
   assert.ok(ssrResult.content && ssrResult.content.nodes.length > 0)
   assert.equal(calls.presentChapter, 1)
   assert.equal(calls.computeLayout, 1)
+})
+
+test('shortEventLabel, cardSlots, and EventBadge shorten compound event labels across locales', async () => {
+  const expectedShort = {
+    zh: { Spell: '有纪宁的咒语', Baseball: '枪战游戏' },
+    en: { Spell: 'Yukine’s spells', Baseball: 'Gunfight' },
+    ja: { Spell: '有紀寧のおまじない', Baseball: '銃撃戦ゲーム' },
+  } as const
+  const singleMarks = ['64HIT', 'Basketball', 'FakeGF', 'Master', 'Impression', 'Graduation'] as const
+  const node: Section['nodes'][number] = {
+    id: 'test_0010',
+    kind: 'option',
+    text: 'Choice',
+    jumps: [],
+    routeBadges: [],
+  }
+  const section: Section = {
+    sectionId: 'test',
+    route: 'test',
+    title: '',
+    subtitle: '',
+    subgraphs: [],
+    nodes: [node],
+    edges: [],
+  }
+  const attribution = (marks: string[]) => ({
+    eventMarksByNode: new Map([[node.id, marks]]),
+    attributedGroupsByNode: new Map(),
+    pathGroupsByParent: new Map(),
+  })
+
+  for (const key of searchLocales) {
+    const { values } = readLocale(key, 'core.json')
+    const event = (mark: string) => values['event.' + mark + '.label']
+    const compoundSlots = cardSlots(section, node, attribution(['Spell', 'Baseball']), {
+      save: false,
+      ui: () => '',
+      event,
+      count: String,
+      sectionTitle: (id) => id,
+    })
+    assert.deepEqual(
+      compoundSlots.badges,
+      (['Spell', 'Baseball'] as const).map((mark) => ({
+        kind: 'event',
+        mark,
+        fullLabel: event(mark),
+        label: expectedShort[key][mark],
+      })),
+      key,
+    )
+    for (const mark of ['Spell', 'Baseball'] as const) {
+      assert.equal(shortEventLabel(event(mark)), expectedShort[key][mark], `${key} ${mark}`)
+    }
+    for (const mark of singleMarks) {
+      const fullLabel = event(mark)
+      assert.equal(shortEventLabel(fullLabel), fullLabel, `${key} ${mark}`)
+      const singleSlots = cardSlots(section, node, attribution([mark]), {
+        save: false,
+        ui: () => '',
+        event,
+        count: String,
+        sectionTitle: (id) => id,
+      })
+      assert.deepEqual(singleSlots.badges, [{ kind: 'event', mark, fullLabel, label: fullLabel }], `${key} ${mark}`)
+    }
+  }
+
+  const server = await presentationServer()
+  onTestFinished(() => server.close())
+  const { loadCore } = await server.ssrLoadModule('/src/i18n.ts')
+  const { EventBadge } = await server.ssrLoadModule('/src/flowchart-node-card.tsx')
+  for (const key of searchLocales) {
+    const lang = languageFromPrefix(key)!
+    await loadCore(lang)
+    const { values } = readLocale(key, 'core.json')
+    for (const mark of ['Spell', 'Baseball'] as const) {
+      const fullLabel = values['event.' + mark + '.label']
+      const shortLabel = expectedShort[key][mark]
+      const defaultHtml = renderSurface(EventBadge, { lang, mark })
+      assert.ok(defaultHtml.includes(`title="${fullLabel}"`), `${key} ${mark} default title`)
+      assert.ok(defaultHtml.includes(`aria-label="${fullLabel}"`), `${key} ${mark} default aria-label`)
+      assert.ok(defaultHtml.includes(`<span>${shortLabel}</span>`), `${key} ${mark} default span`)
+
+      const fullHtml = renderSurface(EventBadge, { lang, mark, full: true })
+      assert.ok(fullHtml.includes(`title="${fullLabel}"`), `${key} ${mark} full title`)
+      assert.ok(fullHtml.includes(`aria-label="${fullLabel}"`), `${key} ${mark} full aria-label`)
+      assert.ok(fullHtml.includes(`<span>${fullLabel}</span>`), `${key} ${mark} full span`)
+    }
+  }
 })
 
 test('English count messages use singular and plural MF2 forms', async () => {
