@@ -971,6 +971,80 @@ test('Markdown pairs local answers with their fork in each language', async () =
   }
 })
 
+test('chapter Markdown headers and 404 responses are localized per locale', async () => {
+  const server = await presentationServer()
+  onTestFinished(() => server.close())
+  const { chapterMarkdown, negotiateChapter } = await server.ssrLoadModule('/src/chapter-http.server.ts')
+  const englishHeaderTokens = [
+    'Spoiler warning:',
+    '2008 KamiKey/KeyFC guide',
+    'Project content license:',
+    'Separate access policy:',
+    '- Locale: ',
+    '- sectionId: ',
+    '- Route: ',
+    '- Canonical source: ',
+  ]
+  for (const prefix of ['zh', 'ja', 'en'] as const) {
+    const lang = languageFromPrefix(prefix)!
+    const catalog = guide.catalogs[prefix].markdown
+    const response: Response = await chapterMarkdown(prefix, 'nagisa')
+    assert.equal(response.status, 200)
+    const header = (await response.text()).split('\n## ')[0]
+    assert.ok(header.includes('> ' + catalog.warning), prefix + ' warning')
+    assert.ok(header.includes('> ' + catalog.credit), prefix + ' credit')
+    assert.ok(header.includes('> ' + catalog.llmPolicyNotice), prefix + ' llmPolicyNotice')
+    assert.ok(header.includes('- ' + catalog.locale + ': `' + lang + '`'), prefix + ' locale')
+    assert.ok(header.includes('- ' + catalog.sectionId + ': `nagisa`'), prefix + ' sectionId')
+    assert.ok(header.includes('- ' + catalog.route + ': '), prefix + ' route')
+    assert.ok(
+      header.includes('- ' + catalog.canonicalSource + ': `https://clannad.moe/' + prefix + '/guide/nagisa`'),
+      prefix + ' canonicalSource',
+    )
+    if (prefix !== 'en') {
+      for (const token of englishHeaderTokens) {
+        assert.ok(!header.includes(token), prefix + ' should not include English header token: ' + token)
+      }
+    }
+
+    const ui = JSON.parse(fs.readFileSync('packages/web/messages/' + lang + '.json', 'utf8'))
+    const direct404: Response = await chapterMarkdown(prefix, 'nonexistent-section')
+    assert.equal(direct404.status, 404)
+    assert.equal(direct404.headers.get('content-type'), 'text/plain; charset=utf-8')
+    assert.equal(await direct404.text(), ui.ui_not_found)
+
+    const negotiated404: Response = await negotiateChapter(
+      new Request('https://clannad.moe/' + prefix + '/guide/nonexistent-section', {
+        headers: { Accept: 'text/markdown' },
+      }),
+      { lang: prefix, route: 'nonexistent-section' },
+    )
+    assert.equal(negotiated404.status, 404)
+    assert.equal(negotiated404.headers.get('content-type'), 'text/plain; charset=utf-8')
+    assert.equal(await negotiated404.text(), ui.ui_not_found)
+  }
+
+  for (const invalidResponse of [
+    await chapterMarkdown('fr', 'nagisa'),
+    await negotiateChapter(
+      new Request('https://clannad.moe/fr/guide/nagisa', { headers: { Accept: 'text/markdown' } }),
+      { lang: 'fr', route: 'nagisa' },
+    ),
+  ]) {
+    assert.equal(invalidResponse.status, 404)
+    assert.equal(invalidResponse.headers.get('content-type'), 'text/plain; charset=utf-8')
+    assert.equal(await invalidResponse.text(), 'Chapter not found')
+  }
+
+  assert.equal(
+    negotiateChapter(new Request('https://clannad.moe/zh/guide/nagisa', { headers: { Accept: 'text/html' } }), {
+      lang: 'zh',
+      route: 'nagisa',
+    }),
+    undefined,
+  )
+})
+
 test('chapter Markdown keeps variants nested and retries attached to their choice', () => {
   const chapter: ChapterContent = {
     lang: 'en',
