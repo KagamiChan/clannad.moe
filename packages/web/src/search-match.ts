@@ -1,6 +1,6 @@
 import type { SearchDoc, SearchIndex } from './search-types.ts'
 
-export const resultLimit = 60
+const resultLimit = 60
 
 export type SearchResult = SearchDoc & {
   rank: number
@@ -24,7 +24,7 @@ const cjkEnd = new RegExp(cjk + '$', 'u')
 const cjkStart = new RegExp('^' + cjk, 'u')
 const digitBoundary = /(?<=\p{L})(?=\d)|(?<=\d)(?=\p{L})/gu
 
-export function normalizeSearch(text: string): string {
+function normalizeSearch(text: string): string {
   return text
     .normalize('NFKC')
     .toLowerCase()

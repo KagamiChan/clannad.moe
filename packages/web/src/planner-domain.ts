@@ -8,12 +8,7 @@ import {
   orbKeys,
   type SteamAchievement,
 } from './steam-achievements'
-export {
-  isAchievementUnlocked,
-  unlockedAchievementCount,
-  otherAchievementsProgress,
-  orbKeys,
-} from './steam-achievements'
+export { orbKeys } from './steam-achievements'
 import { activeSavePoints } from './save-points'
 import { coreValue, m, routeLabel, type Lang } from './i18n'
 import { createPathPlanner, type Plan, type RunHistory } from '@clannad/core/path-planner'

@@ -1,4 +1,4 @@
-export type GuideSearch = { node?: string }
+type GuideSearch = { node?: string }
 
 export function validateGuideSearch(search: Record<string, unknown>): GuideSearch {
   return {

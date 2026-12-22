@@ -1,6 +1,6 @@
 import type { CommentSelectRef, CommentSelectSegment } from '@clannad/core/types'
 
-export type CommentSelectRefText = (ref: CommentSelectRef) => string
+type CommentSelectRefText = (ref: CommentSelectRef) => string
 
 export function parseSelectTemplate(
   template: string,

@@ -21,14 +21,14 @@ export type Pt = { x: number; y: number }
 
 export const CARD_W = 224
 export const MIN_CARD_W = 116
-export const CARD_PAD_X = 13
-export const CARD_GAP_X = 28
-export const MIN_LAYER_GAP = 56
-export const TRACK_PAD = 14
-export const TRACK_STEP = 9
-export const COMPONENT_GAP = 72
-export const CORNER_RADIUS = 6
-export const SHELF_WIDTH = 2200
+const CARD_PAD_X = 13
+const CARD_GAP_X = 28
+const MIN_LAYER_GAP = 56
+const TRACK_PAD = 14
+const TRACK_STEP = 9
+const COMPONENT_GAP = 72
+const CORNER_RADIUS = 6
+const SHELF_WIDTH = 2200
 
 function columnPitch(width: number) {
   return Math.ceil((width + CARD_GAP_X) / 16) * 16
@@ -42,7 +42,7 @@ export function fitCardWidth(available: number, right: number) {
   return Math.max(MIN_CARD_W, pitch - CARD_GAP_X)
 }
 
-export type TextMeasure = (text: string, fontPx: number, weight: number) => number
+type TextMeasure = (text: string, fontPx: number, weight: number) => number
 
 export interface CardContent {
   hasIcon?: boolean
@@ -51,7 +51,7 @@ export interface CardContent {
   actions: { label: string }[]
 }
 
-export type LayoutOptions = {
+type LayoutOptions = {
   cardWidth?: number
   componentGap?: number
   compactHeight?: number
@@ -117,7 +117,7 @@ function charWidth(ch: string, fontPx: number, weight: number): number {
 }
 
 /** Deterministic estimate for SSR and geometry checks before the browser measures each card. */
-export function fallbackMeasure(text: string, fontPx: number, weight = 400): number {
+function fallbackMeasure(text: string, fontPx: number, weight = 400): number {
   let width = 0
   for (const ch of text) width += charWidth(ch, fontPx, weight)
   return width
@@ -139,7 +139,7 @@ function tokenize(text: string): string[] {
   return tokens
 }
 
-export function measureLines(
+function measureLines(
   text: string,
   fontPx: number,
   maxWidth: number,
