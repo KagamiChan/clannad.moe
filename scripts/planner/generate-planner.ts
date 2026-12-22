@@ -470,6 +470,7 @@ export function generateGraph(guide = loadGuide()) {
 
 function deriveSavePoints(graph: PlannerGraph) {
   const saveRequirements: PlannerData['saveRequirements'] = {}
+  const fullOrbRequirements: Record<string, Gate[]> = {}
   const nodes = new Map(graph.nodes.map((n) => [n.id, n]))
   // Use stable witnesses for candidate splits, independent of editorial ranking.
   // Avoid committing to a route at multi-way or transferred decisions. Keep
@@ -708,6 +709,12 @@ function deriveSavePoints(graph: PlannerGraph) {
     for (const arm of point.arms) {
       arm.targets = arm.targets.filter((id) => planner.plan(id, repeat, { start: arm.choice }).path.length > 0)
       arm.paths = Object.fromEntries(arm.targets.map((id) => [id, arm.paths[id]]))
+      // A first full-orb run can force an ending before the replay menu.
+      // Probe from the root so paths that bypass this fork remain available.
+      for (const id of arm.targets) {
+        const first = planner.resume(id, setOrbCount(unlocked, MAX_ORBS), {})
+        fullOrbRequirements[id] = first.missing
+      }
     }
   }
   const order = planner.playOrder()
@@ -720,7 +727,7 @@ function deriveSavePoints(graph: PlannerGraph) {
         }
       }
   const forks = verifyForks(graph, savePoints, sets, runs)
-  return { savePoints, saveRequirements, saveDates, saveChoices, forks }
+  return { savePoints, saveRequirements, fullOrbRequirements, saveDates, saveChoices, forks }
 }
 
 // A strict plan witnesses the selected arm. Quantify over *all* states

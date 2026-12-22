@@ -9,7 +9,16 @@ private structure AprilRoute where
   names : NameMode
   beforeMenu : Array (Action × Nat)
   afterReturn : Array (Action × Nat)
-  deriving FromJson
+
+private instance : FromJson AprilRoute where
+  fromJson? j := do
+    letI : FromJson NameMode := ⟨nameModeFromJson⟩
+    letI : FromJson Action := ⟨actionFromJson⟩
+    return {
+      names := ← j.getObjValAs? NameMode "names"
+      beforeMenu := ← j.getObjValAs? (Array (Action × Nat)) "beforeMenu"
+      afterReturn := ← j.getObjValAs? (Array (Action × Nat)) "afterReturn"
+    }
 
 private def actionsOf (runs : Array (Action × Nat)) :=
   runs.toList.flatMap fun (a,n) => List.replicate n a

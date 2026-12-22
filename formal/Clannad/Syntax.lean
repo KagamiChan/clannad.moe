@@ -13,13 +13,13 @@ structure Slot where
 
 inductive Bin where
   | add | sub | mul | eq | ne | lt | le | gt | ge | and | or
-  deriving Repr, Inhabited, DecidableEq
+  deriving Repr, Inhabited, DecidableEq, Hashable
 
 inductive Expr where
   | lit (n : Int)
   | read (slot : Slot)
   | bin (op : Bin) (lhs rhs : Expr)
-  deriving Repr, Inhabited, DecidableEq
+  deriving Repr, Inhabited, DecidableEq, Hashable
 
 inductive Cue where
   | credits | movie | epilogue | creditArt (asset : Nat) | background (asset : Nat)
@@ -60,7 +60,7 @@ structure SceneEntry where
   number : Nat
   line : Nat
   pc : Nat
-  deriving Inhabited, Repr
+  deriving Inhabited, Repr, DecidableEq
 
 /-- Indexed scene code. Consecutive numbered narration is packed into 32-bit
 source-line and serial lanes. Branch offsets are relative to their subtree. -/
@@ -68,7 +68,7 @@ inductive Code where
   | flat (rows : Array Instr)
   | narration (count lines serials : Nat)
   | branch (split : Nat) (left right : Code)
-  deriving Inhabited
+  deriving Inhabited, DecidableEq
 
 def Code.fetch : Code → Nat → Option Instr
   | .flat rows, pc => rows[pc]?
@@ -87,7 +87,7 @@ structure Scene where
   id : Nat
   entries : Array SceneEntry
   stream : Code
-  deriving Inhabited
+  deriving Inhabited, DecidableEq
 
 def Scene.code (s : Scene) := s.stream.collect #[]
 

@@ -141,8 +141,8 @@ private def removeMenu (table : Guide.Menus) (scriptMenuId : String) :
   updateMenu table scriptMenuId fun _ => #[]
 
 /-- Locale evidence survives deletion or renaming of its physical declaration. -/
-private def menuOutcomeTest (sections : Array Guide.Section) (table : Guide.Menus) :
-    IO Unit := do
+private def menuOutcomeTest (sections : Array Guide.Section) (table : Guide.Menus)
+    (db : Corpus) (_corpus : Option System.FilePath := none) : IO Unit := do
   let locale ← loadLocaleOutcomes "../data/locales"
   let languages ← loadLocaleLanguages "../data/locales"
   let opts : VerifyOptions := {only := some .menus}
@@ -280,27 +280,31 @@ private def menuOutcomeTest (sections : Array Guide.Section) (table : Guide.Menu
         throw (IO.userError s!"bread/advance swap: {id} expected ERROR, got {row.status}")
     | none => throw (IO.userError s!"bread/advance swap: {id} disappeared")
   let status := fun (r : Report) => (r.results.find? keyOf).map (·.status)
+  let menuCursor ← IO.ofExcept (atLine program 1006 52)
+  let some witness := (optionContinuations db menuCursor 4)[0]?.bind (fun o => db.traces[o.trace]?)
+    | throw (IO.userError "the shared corpus has no recorded continue exit trace")
+  let expectReportError (name : String) (changed : Guide.Menus) : IO Unit := do
+    let report ← verifyBookWithCorpus sections changed opts db
+    unless report.results.any (fun f => f.status == "ERROR" &&
+        (keyOf f || (f.id == "source-inventory" && has f.message "1006:52"))) do
+      throw (IO.userError s!"{name} was accepted")
+  let live ← verifyBookWithCorpus sections table opts db
+  unless status live == some "PASS" do
+    throw (IO.userError "the continue option has no recorded exit witness")
   IO.FS.withTempDir fun dir => do
     let file := dir / "corpus.json"
-    let expectReportError (name : String) (changed : Guide.Menus) : IO Unit := do
-      let report ← verifyBook sections changed {opts with corpus := some file}
-      unless report.results.any (fun f => f.status == "ERROR" &&
-          (keyOf f || (f.id == "source-inventory" && has f.message "1006:52"))) do
-        throw (IO.userError s!"{name} was accepted")
-    let live ← verifyBook sections table {opts with saveCorpus := some file}
-    unless status live == some "PASS" do
-      throw (IO.userError "the continue option has no recorded exit witness")
+    writeTapes #[witness] file
     let saved ← verifyBook sections table {opts with corpus := some file}
     unless status saved == some "PASS" do
       throw (IO.userError "the saved-corpus replay lost the continue exit")
-    let retry ← verifyBook sections retryOutcome {opts with corpus := some file}
-    match retry.results.find? keyOf with
-    | some row => unless row.status == "ERROR" do
-        throw (IO.userError "changing the continue outcome to retry was accepted")
-    | none => throw (IO.userError "changing the continue outcome erased the finding")
-    expectReportError "deleting the continue outcome" deletedOutcome
-    expectReportError "renaming the continue menu" (renameMenu table "1006:52")
-    expectReportError "removing the continue menu" (removeMenu table "1006:52")
+  let retry ← verifyBookWithCorpus sections retryOutcome opts db
+  match retry.results.find? keyOf with
+  | some row => unless row.status == "ERROR" do
+      throw (IO.userError "changing the continue outcome to retry was accepted")
+  | none => throw (IO.userError "changing the continue outcome erased the finding")
+  expectReportError "deleting the continue outcome" deletedOutcome
+  expectReportError "renaming the continue menu" (renameMenu table "1006:52")
+  expectReportError "removing the continue menu" (removeMenu table "1006:52")
 
 private def auditMenus : Guide.Menus :=
   let out := fun kind => some ⟨kind,some "audit.outcome"⟩
@@ -604,7 +608,8 @@ private def scopedHistoryTest (sections : Array Guide.Section) (table : Guide.Me
 
 /-- Declare a new direct edge in its own two-card section. Reversing the edge
 must lose its witness even though both source mappings remain reachable. -/
-private def addedClaimTest (sections : Array Guide.Section) (table : Guide.Menus) : IO Unit := do
+private def addedClaimTest (sections : Array Guide.Section) (table : Guide.Menus)
+    (db : Corpus) : IO Unit := do
   let card := fun id line =>
     ({id, kind := "option", jumps := #[], routeBadges := #[],
       scriptPoints := some #[{scene := "seen0414.ss",line}]} : Guide.Node)
@@ -612,12 +617,15 @@ private def addedClaimTest (sections : Array Guide.Section) (table : Guide.Menus
   let src := card "maintenance-start" 28
   let dst := card "maintenance-next" 697
   let opts : VerifyOptions := {sectionId := some sectionId, only := some .graph}
+  let baseCh : Guide.Section := {sectionId, route := "", subgraphs := #[], nodes := #[src,dst], edges := #[]}
+  let c ← IO.ofExcept (catalog program (sections.push baseCh) table)
+  let indexed ← Corpus.indexTapes program (tags program #[baseCh] c) db.traces
   for reverse in [false,true] do
     let edge : Guide.Edge := {
       id := "new-edge", fromId := if reverse then dst.id else src.id
       to := if reverse then src.id else dst.id}
-    let ch : Guide.Section := {sectionId, route := "", subgraphs := #[], nodes := #[src,dst], edges := #[edge]}
-    let report ← verifyBook (sections.push ch) table opts
+    let ch : Guide.Section := {baseCh with edges := #[edge]}
+    let report ← verifyBookWithCorpus (sections.push ch) table opts indexed
     let some row := report.results.find? (fun f => f.kind == "edge" && f.id == "maintenance/new-edge")
       | throw (IO.userError "newly declared edge missing from the production report")
     unless (if reverse then ["ERROR","EVIDENCE_GAP"].contains row.status else
@@ -679,12 +687,13 @@ private def conditionRefDeletionTest (sections : Array Guide.Section) (table : G
     unless (← run {original with conditionBasis := some .retired}) == (true, #["ERROR"]) do
       throw (IO.userError "condition basis masked an existing historical obligation")
 
-def auditTests (sections : Array Guide.Section) (table : Guide.Menus) : IO Unit := do
+def auditTests (sections : Array Guide.Section) (table : Guide.Menus) (db : Corpus)
+    (corpus : Option System.FilePath := none) : IO Unit := do
   localAgreementTest
   hiddenArmsTest
   menuEvidenceTest
   menuRetryThenExitTest
-  menuOutcomeTest sections table
+  menuOutcomeTest sections table db corpus
   menuLoopTest
   menuCrossCallScanTest
   menuActualScanTest
@@ -695,7 +704,7 @@ def auditTests (sections : Array Guide.Section) (table : Guide.Menus) : IO Unit 
   completedAwardTest
   scopedHistoryTest sections table
   conditionRefDeletionTest sections table
-  addedClaimTest sections table
+  addedClaimTest sections table db
   reportRoundTripTest sections table
   IO.println "Checked the audit negatives for local agreement, hidden arms, menu evidence, menu outcomes, report replay and explicit corpus scope."
 
