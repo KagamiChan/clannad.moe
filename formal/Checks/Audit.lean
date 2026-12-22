@@ -147,6 +147,8 @@ private def menuOutcomeTest (sections : Array Guide.Section) (table : Guide.Menu
   let languages ← loadLocaleLanguages "../data/locales"
   let opts : VerifyOptions := {only := some .menus}
   let keyOf := fun (f : Finding) =>
+    f.kind == "menuOutcome" && f.id == "1006:52/fuuko_0190/04013310"
+  let orphanKeyOf := fun (f : Finding) =>
     f.kind == "menuOutcome" && f.id == "1006:52/04013310"
   let has := fun (text part : String) => (text.splitOn part).length > 1
   let rows := menuOutcomeFindings program table {} locale languages
@@ -157,9 +159,9 @@ private def menuOutcomeTest (sections : Array Guide.Section) (table : Guide.Menu
     throw (IO.userError "menu outcome occurrence ids are not distinct")
   unless rows.all (fun r => r.status != "ERROR") do
     throw (IO.userError "the current reviewed locale vocabulary produced a menu outcome error")
-  let expectDirect (name expected : String) (changed : Guide.Menus) :
-      IO Unit := do
-    match (menuOutcomeFindings program changed {} locale languages).find? keyOf with
+  let expectDirect (name expected : String) (changed : Guide.Menus)
+      (matcher : Finding → Bool := keyOf) : IO Unit := do
+    match (menuOutcomeFindings program changed {} locale languages).find? matcher with
     | some row => unless row.status == expected do
         throw (IO.userError s!"{name}: expected {expected}, got {row.status}")
     | none => throw (IO.userError s!"{name} erased the finding")
@@ -168,10 +170,10 @@ private def menuOutcomeTest (sections : Array Guide.Section) (table : Guide.Menu
   let noText := mutateOutcome table "1006:52" fun o => some {o with textId := none}
   expectDirect "valid declaration without a corpus" "EVIDENCE_GAP" table
   expectDirect "changing the continue outcome to retry" "ERROR" retryOutcome
-  expectDirect "deleting the continue outcome" "ERROR" deletedOutcome
+  expectDirect "deleting the continue outcome" "ERROR" deletedOutcome orphanKeyOf
   expectDirect "deleting the textId binding" "ERROR" noText
-  expectDirect "renaming the continue menu" "ERROR" (renameMenu table "1006:52")
-  expectDirect "removing the continue menu" "ERROR" (removeMenu table "1006:52")
+  expectDirect "renaming the continue menu" "ERROR" (renameMenu table "1006:52") orphanKeyOf
+  expectDirect "removing the continue menu" "ERROR" (removeMenu table "1006:52") orphanKeyOf
   let blankEn := locale.map fun row =>
     if row.scriptMenuId == "1006:52" && row.lang == "en" && row.serial == "04013310" then
       {row with rendered := "   "} else row
@@ -247,7 +249,7 @@ private def menuOutcomeTest (sections : Array Guide.Section) (table : Guide.Menu
       else row
   let expectConditionalSwap := fun (name : String) (langs : Array String) => do
     let swapped := menuOutcomeFindings program table {} (swapConditional langs) languages
-    for id in ["1006:52/17001020","1006:52/17001030"] do
+    for id in ["1006:52/fuuko_0190/17001020","1006:52/fuuko_0190/17001030"] do
       match swapped.find? (fun f => f.id == id) with
       | some row => unless row.status == "ERROR" do
           throw (IO.userError s!"{name}: {id} expected ERROR, got {row.status}")
@@ -262,7 +264,7 @@ private def menuOutcomeTest (sections : Array Guide.Section) (table : Guide.Menu
       else row
     else row
   let afterSceneRows := menuOutcomeFindings program table {} swapAfterSceneFailure languages
-  for id in ["1008:21/17001030","1008:21/17001040"] do
+  for id in ["1008:21/fuuko_0490/17001030","1008:21/fuuko_0490/17001040"] do
     match afterSceneRows.find? (fun f => f.id == id) with
     | some row => unless row.status == "ERROR" do
         throw (IO.userError s!"after-scene/failure swap: {id} expected ERROR, got {row.status}")
@@ -274,7 +276,7 @@ private def menuOutcomeTest (sections : Array Guide.Section) (table : Guide.Menu
       else row
     else row
   let breadRows := menuOutcomeFindings program table {} swapBreadAdvance languages
-  for id in ["1009:54/17001030","1009:54/04016300"] do
+  for id in ["1009:54/fuuko_0660/17001030","1009:54/fuuko_0660/04016300"] do
     match breadRows.find? (fun f => f.id == id) with
     | some row => unless row.status == "ERROR" do
         throw (IO.userError s!"bread/advance swap: {id} expected ERROR, got {row.status}")
@@ -286,7 +288,7 @@ private def menuOutcomeTest (sections : Array Guide.Section) (table : Guide.Menu
   let expectReportError (name : String) (changed : Guide.Menus) : IO Unit := do
     let report ← verifyBookWithCorpus sections changed opts db
     unless report.results.any (fun f => f.status == "ERROR" &&
-        (keyOf f || (f.id == "source-inventory" && has f.message "1006:52"))) do
+        (keyOf f || orphanKeyOf f || (f.id == "source-inventory" && has f.message "1006:52"))) do
       throw (IO.userError s!"{name} was accepted")
   let live ← verifyBookWithCorpus sections table opts db
   unless status live == some "PASS" do
@@ -405,7 +407,7 @@ private def menuActualScanTest : IO Unit := do
 to agree: a declared retry against an exit realization is a contradiction. -/
 private def menuVMContradictionTest : IO Unit := do
   let hit : Hit := ⟨0,1,0⟩
-  let exitRow : MenuOutcome := ⟨.exit,1,0,hit,⟨2,0⟩,#[]⟩
+  let exitRow : MenuOutcome := ⟨.exit,1,0,hit,⟨2,0⟩,#[],{}⟩
   let (status,message,_) := judgeOutcome "retry" #[exitRow]
   unless status == "ERROR" && (message.splitOn "declared retry").length > 1 do
     throw (IO.userError "the VM exit contradiction was not reported")
@@ -426,12 +428,86 @@ private def menuTraceOrderTest : IO Unit := do
   let fullFirst ← Corpus.indexTapes p {} #[complete,truncated,retryThenExit]
   let truncatedOnly ← Corpus.indexTapes p {} #[truncated]
   for (name,db) in [("short-first",shortFirst),("full-first",fullFirst)] do
-    unless statusOf db "0002:1/2" == some "PASS" do
+    unless statusOf db "0002:1/pmenu/2" == some "PASS" do
       throw (IO.userError s!"{name}: a complete trace after a truncated first choice was not used")
-    unless statusOf db "0002:1/1" == some "PASS" do
+    unless statusOf db "0002:1/pmenu/1" == some "PASS" do
       throw (IO.userError s!"{name}: a later exit was accepted as the retry outcome")
-  unless statusOf truncatedOnly "0002:1/2" == some "EVIDENCE_GAP" do
+  unless statusOf truncatedOnly "0002:1/pmenu/2" == some "EVIDENCE_GAP" do
     throw (IO.userError "a truncated continuation was accepted as a complete outcome")
+
+/-- #148: two guide bindings sharing one physical scriptMenuId and option serial
+under distinct scopes must keep declarations, finding IDs, and choice-time VM
+continuation evidence isolated. -/
+private def menuSharedScopeTest : IO Unit := do
+  let callerA := Scene.mk 1 #[] (.flat #[
+    ⟨1,.set ⟨.f,1⟩ (.lit 0)⟩,
+    ⟨2,.test (.bin .ne (.read ⟨.f,1⟩) (.lit 0)) 2⟩,
+    ⟨3,.call 2 0⟩,
+    ⟨4,.returnmenu⟩])
+  let callerB := Scene.mk 3 #[] (.flat #[
+    ⟨1,.set ⟨.f,1⟩ (.lit 1)⟩,
+    ⟨2,.call 2 0⟩,
+    ⟨3,.returnmenu⟩])
+  let menuScene := Scene.mk 2 #[] (.flat #[
+    ⟨1,.menu ⟨.f,0⟩ #[⟨2,some 1⟩,⟨3,some 2⟩]⟩,
+    ⟨4,.test (.bin .eq (.read ⟨.f,0⟩) (.lit 0)) 5⟩,
+    ⟨5,.test (.bin .eq (.read ⟨.f,1⟩) (.lit 0)) 4⟩,
+    ⟨6,.go 0⟩,
+    ⟨7,.ret⟩,
+    ⟨8,.test (.bin .eq (.read ⟨.f,0⟩) (.lit 1)) 7⟩,
+    ⟨9,.ret⟩,
+    ⟨10,.ret⟩])
+  let p := Program.mk [callerA,menuScene,callerB] #[⟨1,1,.lit 1⟩,⟨1,3,.lit 1⟩] ⟨.g,0⟩ #[] #[]
+  let guardA : Guide.ScriptGuard := { scene := "seen0001.ss", line := 2, taken := false }
+  let guardB : Guide.ScriptGuard := { scene := "seen0001.ss", line := 2, taken := true }
+  let mkMenu (parentId : String) (scope : Option Guide.ScriptGuard) (kind0 : String) : Guide.Menu :=
+    { scriptMenuId := "0002:1", parentId := parentId,
+      scene := "seen0002.ss", menuLine := 1, role := "live-choice",
+      scope := scope,
+      choices := #[
+        ⟨some (parentId ++ "_0"),some "1",0,none,false,some ⟨kind0,some "audit.outcome"⟩⟩,
+        ⟨some (parentId ++ "_1"),some "2",1,none,false,none⟩] }
+  let scopedTable : Guide.Menus :=
+    {bindings := #[mkMenu "pmenuA" (some guardA) "retry", mkMenu "pmenuB" (some guardB) "exit"]}
+  let traceA : Trace := ⟨.steamDefault,#[
+    (.enter 0,1),(.advance,1),(.advance,1),(.advance,1),
+    (.choose 0,1),(.advance,1),(.advance,1),(.advance,1)]⟩
+  let traceB : Trace := ⟨.steamDefault,#[
+    (.enter 1,1),(.advance,1),(.advance,1),
+    (.choose 0,1),(.advance,1),(.advance,1),(.advance,1)]⟩
+  let bothDb ← Corpus.indexTapes p {} #[traceA,traceB]
+  let onlyADb ← Corpus.indexTapes p {} #[traceA]
+  let idA := "0002:1/pmenuA/seen0001.ss:2/false/1"
+  let idB := "0002:1/pmenuB/seen0001.ss:2/true/1"
+  let statusOf := fun (table : Guide.Menus) (db : Corpus) id =>
+    (menuOutcomeFindings p table db #[]).find? (fun f => f.id == id) |>.map (·.status)
+  unless statusOf scopedTable bothDb idA == some "PASS" &&
+      statusOf scopedTable bothDb idB == some "PASS" do
+    throw (IO.userError "shared-menu scoped bindings did not both pass with scoped traces")
+  -- Mutating only the second binding must fail the second while the first still passes.
+  let mutatedSecond : Guide.Menus :=
+    {bindings := #[mkMenu "pmenuA" (some guardA) "retry", mkMenu "pmenuB" (some guardB) "retry"]}
+  unless statusOf mutatedSecond bothDb idA == some "PASS" &&
+      statusOf mutatedSecond bothDb idB == some "ERROR" do
+    throw (IO.userError "mutating only the second shared-menu binding did not isolate the failure")
+  -- Starving only the second binding's scope must leave it EVIDENCE_GAP while the first passes.
+  unless statusOf scopedTable onlyADb idA == some "PASS" &&
+      statusOf scopedTable onlyADb idB == some "EVIDENCE_GAP" do
+    throw (IO.userError "unscoped VM evidence leaked from the first binding into the second")
+  -- An invalid scope on the second binding must fail only the second binding.
+  let badGuard : Guide.ScriptGuard := { scene := "seen0001.ss", line := 1, taken := true }
+  let badSecond : Guide.Menus :=
+    {bindings := #[mkMenu "pmenuA" (some guardA) "retry", mkMenu "pmenuB" (some badGuard) "exit"]}
+  let badIdB := "0002:1/pmenuB/seen0001.ss:1/true/1"
+  unless statusOf badSecond bothDb idA == some "PASS" &&
+      statusOf badSecond bothDb badIdB == some "ERROR" do
+    throw (IO.userError "invalid menuScope on the second binding was not reported as ERROR")
+  -- Unscoped duplicate bindings still get distinct finding IDs and independent checks.
+  let unscopedTable : Guide.Menus :=
+    {bindings := #[mkMenu "pmenuA" none "retry", mkMenu "pmenuB" none "exit"]}
+  unless statusOf unscopedTable onlyADb "0002:1/pmenuA/1" == some "PASS" &&
+      statusOf unscopedTable onlyADb "0002:1/pmenuB/1" == some "ERROR" do
+    throw (IO.userError "unscoped duplicate bindings did not evaluate independently")
 
 /-- A persistent write and the mapped card can share one cursor. The write must
 still prove the register change there; two unchanged visits must not pass, while
@@ -699,6 +775,7 @@ def auditTests (sections : Array Guide.Section) (table : Guide.Menus) (db : Corp
   menuActualScanTest
   menuVMContradictionTest
   menuTraceOrderTest
+  menuSharedScopeTest
   persistentOrderTest
   savedExclusionTest
   completedAwardTest

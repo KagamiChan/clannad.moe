@@ -296,6 +296,7 @@ structure MenuOutcome where
   continuation. It is used only to bind a chapter retry edge to the same
   physical menu, never as a substitute for the boundary replay. -/
   recent : Array (Nat × Nat) := #[]
+  regs : Store := {}
   deriving Inhabited
 
 private structure PendingOutcome where
@@ -309,6 +310,7 @@ private structure PendingOutcome where
   steps : Nat
   hit : Hit
   recent : Array (Nat × Nat) := #[]
+  regs : Store := {}
   deriving Inhabited
 
 private def pushRecent (recent : Array (Nat × Nat)) (pos : Nat × Nat) : Array (Nat × Nat) :=
@@ -377,8 +379,8 @@ structure Corpus where
 private def addMenuOutcome (db : Corpus) (pend : PendingOutcome) (shape : MenuOutcomeShape)
     (steps : Nat) (recent : Array (Nat × Nat)) (trace : Nat) : Corpus :=
   {db with menuOutcomes := db.menuOutcomes.alter (pend.menu,pend.index) fun
-    | some rows => some (rows.push ⟨shape,steps,trace,pend.hit,pend.menu,recent⟩)
-    | none => some #[⟨shape,steps,trace,pend.hit,pend.menu,recent⟩]}
+    | some rows => some (rows.push ⟨shape,steps,trace,pend.hit,pend.menu,recent,pend.regs⟩)
+    | none => some #[⟨shape,steps,trace,pend.hit,pend.menu,recent,pend.regs⟩]}
 
 def Corpus.edgeHits (db : Corpus) (ch src dst : String) : Array Hit :=
   (db.edges[ch]?.bind (·[(src,dst)]?)).getD #[]
@@ -610,7 +612,7 @@ def Corpus.indexTrace (db : Corpus) (p : Program) (byPC : Tags) (tape : Trace)
         if let some pos := s.cursor then
           menuPending := some
             ⟨pos,n,menuDispatchEnd? p pos,s.stack.length,s.stack.head?,s.stack.tail,
-              false,0,⟨i,i+1,trace⟩,#[]⟩
+              false,0,⟨i,i+1,trace⟩,#[],state.get.regs⟩
       let t : FastPath := ⟨nextState,push current.moves a⟩
       if let some pos := s.cursor then
         let feature := ins.bind fun i => traceFeatureAt i.op s.regs.eval a

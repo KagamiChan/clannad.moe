@@ -554,19 +554,22 @@ private structure ExpectedOutcome where
   scriptMenuId : String
   serial : String
   textId : String
-  declaration : Option (Guide.Menu × Guide.Choice × Guide.Outcome) := none
   langs : Std.HashMap String String := {}
   deriving Inhabited
 
 private def expectedKey (scriptMenuId serial : String) :=
   s!"{scriptMenuId}/{serial}"
 
+private def outcomeBindingId (menu : Guide.Menu) (serial : String) : String :=
+  let suffix := menu.scope.map (fun g => s!"/{g.scene}:{g.line}/{g.taken}") |>.getD ""
+  s!"{menu.scriptMenuId}/{menu.parentId}{suffix}/{serial}"
+
 private def expectedFromLocale (locale : Array LocaleOutcome) : Std.HashMap String ExpectedOutcome := Id.run do
   let mut rows : Std.HashMap String ExpectedOutcome := {}
   for row in locale do
     let key := expectedKey row.scriptMenuId row.serial
     let current := rows[key]?.getD
-      ⟨row.scriptMenuId,row.serial,row.textId,none,{}⟩
+      ⟨row.scriptMenuId,row.serial,row.textId,{}⟩
     rows := rows.insert key {current with langs := current.langs.insert row.lang row.rendered}
   return rows
 
@@ -620,61 +623,65 @@ def menuOutcomeFindings (p : Program) (table : Guide.Menus) (db : Corpus)
   let allLangs :=
     if languages.isEmpty then locale.foldl (fun s row => s.insert row.lang) ({} : Std.HashSet String)
     else languages.foldl (fun s lang => s.insert lang) ({} : Std.HashSet String)
-  let expected := Id.run do
-    let mut map := expectedFromLocale locale
-    for menu in table.bindings do
-      for choice in menu.choices do
-        let some outcome := choice.outcome | continue
-        let some serial := choice.serial | continue
-        let key := expectedKey menu.scriptMenuId serial
-        let row := map[key]?.getD ⟨menu.scriptMenuId,serial,outcome.textId.getD "",none,{}⟩
-        map := map.insert key {row with declaration := some (menu,choice,outcome)}
-    return map
-  for (id,want) in expected.toList do
-    let some (menu,choice,outcome) := want.declaration | do
-      rows := rows.push (finding "menuOutcome" id "ERROR" s!"missing outcome declaration for {id}" none)
-      continue
-    let some declaredText := outcome.textId | do
-      rows := rows.push (finding "menuOutcome" id "ERROR" "missing outcome textId" none)
-      continue
-    if declaredText != want.textId then
-      rows := rows.push (finding "menuOutcome" id "ERROR"
-        s!"outcome textId {declaredText} does not match locale binding {want.textId}" none)
-      continue
-    let missing := localeMissing allLangs want
-    unless missing.isEmpty do
-      rows := rows.push (finding "menuOutcome" id "ERROR"
-        s!"locale outcome binding missing in {String.intercalate ", " missing.toList}" none)
-      continue
-    let blank := localeBlank allLangs want
-    unless blank.isEmpty do
-      rows := rows.push (finding "menuOutcome" id "ERROR"
-        s!"locale outcome text is blank in {String.intercalate ", " blank.toList}" none)
-      continue
-    match optionFromDeclared p menu choice with
-    | .error message =>
-      rows := rows.push (finding "menuOutcome" id "ERROR" message none)
-    | .ok (cursor,index) =>
-      let rowsForOption := optionContinuations db cursor index
-      let (status,message,steps) := judgeOutcome outcome.kind rowsForOption
-      let semanticError := fun text =>
-        let text := if status == "ERROR" then s!"{text}; VM: {message}" else text
-        finding "menuOutcome" id "ERROR" text none
-      if allLangs.isEmpty then
-        rows := rows.push (finding "menuOutcome" id status message steps)
-      else
-        match localeSemantics allLangs want outcome.kind with
-        | .error text => rows := rows.push (semanticError text)
-        | .ok semantics =>
-          let kinds := (semantics.toList.map (·.2)).eraseDups
-          let detail := String.intercalate ", " (semantics.toList.map fun (lang,kind) => s!"{lang}={kind}")
-          if kinds.length != 1 then
-            rows := rows.push (semanticError s!"locale outcome texts disagree: {detail}")
-          else if kinds[0]! != outcome.kind then
-            rows := rows.push (semanticError
-              s!"rendered outcome text means {kinds[0]!} but declaration says {outcome.kind} ({detail})")
-          else
+  let localeMap := expectedFromLocale locale
+  let mut matchedLocale : Std.HashSet String := {}
+  for menu in table.bindings do
+    for choice in menu.choices do
+      let some outcome := choice.outcome | continue
+      let some serial := choice.serial | continue
+      let localeKey := expectedKey menu.scriptMenuId serial
+      matchedLocale := matchedLocale.insert localeKey
+      let id := outcomeBindingId menu serial
+      let want := localeMap[localeKey]?.getD ⟨menu.scriptMenuId,serial,outcome.textId.getD "",{}⟩
+      let some declaredText := outcome.textId | do
+        rows := rows.push (finding "menuOutcome" id "ERROR" "missing outcome textId" none)
+        continue
+      if declaredText != want.textId then
+        rows := rows.push (finding "menuOutcome" id "ERROR"
+          s!"outcome textId {declaredText} does not match locale binding {want.textId}" none)
+        continue
+      let missing := localeMissing allLangs want
+      unless missing.isEmpty do
+        rows := rows.push (finding "menuOutcome" id "ERROR"
+          s!"locale outcome binding missing in {String.intercalate ", " missing.toList}" none)
+        continue
+      let blank := localeBlank allLangs want
+      unless blank.isEmpty do
+        rows := rows.push (finding "menuOutcome" id "ERROR"
+          s!"locale outcome text is blank in {String.intercalate ", " blank.toList}" none)
+        continue
+      match optionFromDeclared p menu choice with
+      | .error message =>
+        rows := rows.push (finding "menuOutcome" id "ERROR" message none)
+      | .ok (cursor,index) =>
+        match menuScope p menu cursor with
+        | .error message =>
+          rows := rows.push (finding "menuOutcome" id "ERROR" message none)
+        | .ok scope =>
+          let rowsForOption := (optionContinuations db cursor index).filter fun row =>
+            scope.all fun (e,taken) => (e.eval row.regs != 0) == taken
+          let (status,message,steps) := judgeOutcome outcome.kind rowsForOption
+          let semanticError := fun text =>
+            let text := if status == "ERROR" then s!"{text}; VM: {message}" else text
+            finding "menuOutcome" id "ERROR" text none
+          if allLangs.isEmpty then
             rows := rows.push (finding "menuOutcome" id status message steps)
+          else
+            match localeSemantics allLangs want outcome.kind with
+            | .error text => rows := rows.push (semanticError text)
+            | .ok semantics =>
+              let kinds := (semantics.toList.map (·.2)).eraseDups
+              let detail := String.intercalate ", " (semantics.toList.map fun (lang,kind) => s!"{lang}={kind}")
+              if kinds.length != 1 then
+                rows := rows.push (semanticError s!"locale outcome texts disagree: {detail}")
+              else if kinds[0]! != outcome.kind then
+                rows := rows.push (semanticError
+                  s!"rendered outcome text means {kinds[0]!} but declaration says {outcome.kind} ({detail})")
+              else
+                rows := rows.push (finding "menuOutcome" id status message steps)
+  for (localeKey,_) in localeMap.toList do
+    unless matchedLocale.contains localeKey do
+      rows := rows.push (finding "menuOutcome" localeKey "ERROR" s!"missing outcome declaration for {localeKey}" none)
   return rows.qsort fun a b => a.id < b.id
 
 /-- Map a physical menu option to the guide nodes that display it. -/
