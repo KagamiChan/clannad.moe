@@ -749,6 +749,11 @@ function ResetProgressControl({ lang, save }: { lang: Lang; save: SaveControls }
   const locale = { locale: lang }
   const [confirmReset, setConfirmReset] = useState(false)
   const announce = useAnnounce()
+  const prompt = m.ui_companion_reset_confirm_msg({}, locale)
+  useEffect(() => {
+    if (confirmReset) return announce(prompt)
+  }, [announce, confirmReset, prompt])
+
   const triggerRef = useRef<HTMLButtonElement>(null)
   const cancelRef = useRef<HTMLButtonElement>(null)
   const wasConfirmingRef = useRef(false)
@@ -801,7 +806,7 @@ function ResetProgressControl({ lang, save }: { lang: Lang; save: SaveControls }
       </div>
       {confirmReset && (
         <Alert variant="destructive">
-          <p className="mt-0 mb-2 font-medium">{m.ui_companion_reset_confirm_msg({}, locale)}</p>
+          <p className="mt-0 mb-2 font-medium">{prompt}</p>
           <div className="flex flex-wrap gap-2">
             <Button
               type="button"

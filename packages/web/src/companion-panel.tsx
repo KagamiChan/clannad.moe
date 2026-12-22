@@ -187,7 +187,7 @@ function TargetPicker({ model, picker, school, focus }: PickerProps) {
     const message = filteredCount
       ? m.ui_plan_results_count({ count: filteredCount }, loc)
       : m.ui_plan_no_results({}, loc)
-    announce(message, { politeness: 'polite', debounceMs: 300 })
+    return announce(message, { politeness: 'polite', debounceMs: 300 })
   }, [announce, filter, filteredCount, group, lang, query])
   const categoryTitles: Record<TargetGroup, string> = {
     ending: m.ui_companion_endings_tab_count({ count: endingTargets.length }, locale),
@@ -572,7 +572,7 @@ function AchievementOverviewView({ model, item, school }: AchievementProps & Pic
       <Card variant="muted" className="p-2.5">
         <AchievementSummary model={model} item={item} />
       </Card>
-      <Alert variant={unlocked ? 'success' : 'info'} className="space-y-2 text-xs">
+      <Alert live="polite" variant={unlocked ? 'success' : 'info'} className="space-y-2 text-xs">
         <strong>{(unlocked ? m.ui_plan_collected : m.ui_plan_incomplete)({}, locale)}</strong>
         {meter && <AchievementMeter value={meter[0]} max={meter[1]} label={title} />}
         {item.kind === 'prologue' && <div>{m.ui_steam_prologue({}, locale)}</div>}
@@ -620,6 +620,20 @@ function ActivePlanView({ model, planner, chosen, activePlan, onTabChange }: Act
   const { canReplay } = activePlan
   const { questions, conflict, nextOrb } = activePlan.recovery()
   const conflictSite = conflict && pathPlanner.activeSite(conflict.key, history.start ?? chosen.id)
+  const announce = useAnnounce()
+  const rewindSummary =
+    conflict && conflictSite
+      ? [
+          m.ui_plan_rewind({}, locale),
+          ...(conflict.before
+            ? [conflict.before.map(displayTitle).join(' / '), m.ui_plan_rewind_then({}, locale)]
+            : []),
+          conflict.accepts.map((id) => answerLabel(model, conflict.key, id, conflictSite)).join(' / '),
+        ].join(' ')
+      : null
+  useEffect(() => {
+    if (rewindSummary) return announce(rewindSummary, { politeness: 'polite' })
+  }, [announce, conflictSite, rewindSummary])
   const achievement = getSteamAchievement(target)
   const showReplay = canReplay && replayTarget === target
   const jump = (id: string, dated = false) => {

@@ -114,16 +114,13 @@ function SearchPanel({ lang, onJump, onProgress }: Omit<Props, 'open' | 'onOpenC
 
   useEffect(() => {
     if (!searcher || failed) return
-    if (!hasQuery) {
-      announce('')
-      return
-    }
+    if (!hasQuery) return
     const loc = { locale: lang }
     const message = total
       ? m.ui_results_count({ count: total }, loc) +
         (total > hits.length ? m.ui_results_cap({ count: hits.length }, loc) : '')
       : m.ui_no_results({}, loc)
-    announce(message, { politeness: 'polite', debounceMs: 300 })
+    return announce(message, { politeness: 'polite', debounceMs: 300 })
   }, [announce, failed, grouped, hasQuery, hits.length, kind, lang, query, searcher, story, total])
   const resetSelection = () => {
     setActive(-1)

@@ -7,11 +7,11 @@ export type AnnounceOptions = {
   debounceMs?: number
 }
 
-export type AnnounceFn = (message: string, options?: AnnounceOptions) => void
+export type AnnounceFn = (message: string, options?: AnnounceOptions) => () => void
 
-const noopAnnounce: AnnounceFn = () => {}
+const noop = () => {}
 
-const LiveAnnouncerContext = createContext<AnnounceFn>(noopAnnounce)
+const LiveAnnouncerContext = createContext<AnnounceFn>(() => noop)
 
 const REPEAT_DELAY_MS = 30
 
@@ -23,73 +23,49 @@ export function LiveAnnouncer({ children }: { children?: ReactNode }) {
     polite: '',
     assertive: '',
   })
-  const debounceTimerRef = useRef<Record<LivePoliteness, number | undefined>>({
-    polite: undefined,
-    assertive: undefined,
-  })
-  const repeatTimerRef = useRef<Record<LivePoliteness, number | undefined>>({
-    polite: undefined,
-    assertive: undefined,
-  })
+  const pending = useRef<Record<LivePoliteness, () => void>>({ polite: noop, assertive: noop })
 
-  const clearTimers = useCallback((politeness: LivePoliteness) => {
-    if (debounceTimerRef.current[politeness] !== undefined) {
-      window.clearTimeout(debounceTimerRef.current[politeness])
-      debounceTimerRef.current[politeness] = undefined
+  const announce = useCallback<AnnounceFn>((message, options) => {
+    const politeness = options?.politeness ?? 'polite'
+    const setRegion = politeness === 'assertive' ? setAssertiveMessage : setPoliteMessage
+    const text = message.trim()
+    pending.current[politeness]()
+    if (!text) return noop
+
+    let timer: number
+    const cancel = () => {
+      if (pending.current[politeness] !== cancel) return
+      window.clearTimeout(timer)
+      pending.current[politeness] = noop
     }
-    if (repeatTimerRef.current[politeness] !== undefined) {
-      window.clearTimeout(repeatTimerRef.current[politeness])
-      repeatTimerRef.current[politeness] = undefined
-    }
-  }, [])
-
-  const setRegion = useCallback((politeness: LivePoliteness, value: string) => {
-    if (politeness === 'assertive') setAssertiveMessage(value)
-    else setPoliteMessage(value)
-  }, [])
-
-  const commit = useCallback(
-    (politeness: LivePoliteness, text: string) => {
-      if (lastMessageRef.current[politeness] === text) {
-        setRegion(politeness, '')
-        repeatTimerRef.current[politeness] = window.setTimeout(() => {
-          repeatTimerRef.current[politeness] = undefined
-          lastMessageRef.current[politeness] = text
-          setRegion(politeness, text)
-        }, REPEAT_DELAY_MS)
-        return
-      }
+    const publish = () => {
+      pending.current[politeness] = noop
       lastMessageRef.current[politeness] = text
-      setRegion(politeness, text)
-    },
-    [setRegion],
-  )
-
-  const announce = useCallback<AnnounceFn>(
-    (message, options) => {
-      const politeness: LivePoliteness = options?.politeness ?? 'polite'
-      const text = message.trim()
-      clearTimers(politeness)
-      if (!text) return
-      const debounceMs = politeness === 'polite' ? (options?.debounceMs ?? 0) : 0
-      if (debounceMs > 0) {
-        debounceTimerRef.current[politeness] = window.setTimeout(() => {
-          debounceTimerRef.current[politeness] = undefined
-          commit(politeness, text)
-        }, debounceMs)
-        return
+      setRegion(text)
+    }
+    const commit = () => {
+      if (lastMessageRef.current[politeness] === text) {
+        setRegion('')
+        timer = window.setTimeout(publish, REPEAT_DELAY_MS)
+      } else {
+        publish()
       }
-      commit(politeness, text)
-    },
-    [clearTimers, commit],
-  )
+    }
+
+    pending.current[politeness] = cancel
+    const delay = politeness === 'polite' ? (options?.debounceMs ?? 0) : 0
+    if (delay > 0) timer = window.setTimeout(commit, delay)
+    else commit()
+    return cancel
+  }, [])
 
   useEffect(() => {
+    const timers = pending.current
     return () => {
-      clearTimers('polite')
-      clearTimers('assertive')
+      timers.polite()
+      timers.assertive()
     }
-  }, [clearTimers])
+  }, [])
 
   return (
     <LiveAnnouncerContext value={announce}>

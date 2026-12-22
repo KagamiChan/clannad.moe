@@ -37,11 +37,11 @@ export const resetProgressAtom = atom(null, (get, set) => {
 export const importSaveAtom = atom(null, async (get, set, source: SaveSource) => {
   const seq = get(saveRequestSeqAtom) + 1
   set(saveRequestSeqAtom, seq)
+  set(saveErrorAtom, null)
   set(saveBusyAtom, true)
   try {
     const { report, fileName, folder } = await readSaves(source)
     if (get(saveRequestSeqAtom) !== seq) return
-    set(saveErrorAtom, null)
     if (report.import.inspectOnly) {
       set(saveReportAtom, { ...report, fileName, folder })
       return

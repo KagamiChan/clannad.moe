@@ -34,22 +34,40 @@ test('static Alert notices and interactive reset banner omit live roles while Li
   // Interactive reset confirmation banner has no live role; confirming announces politely.
   await page.getByRole('button', { name: 'Reset progress' }).click()
   const confirmButton = page.getByRole('button', { name: 'Confirm reset' })
-  await expect(confirmButton).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Cancel', exact: true })).toBeFocused()
+  await expect(polite).toHaveText('Clear all visited marks, Light Orbs, clears, and events?')
   const confirmBanner = page.locator('p', { hasText: 'Clear all visited marks' }).locator('..')
   await expect(confirmBanner).not.toHaveAttribute('role')
+  await expect(confirmBanner).not.toHaveAttribute('aria-live')
   await confirmButton.click()
   await expect(polite).toHaveText('Progress cleared')
 
   // Invalid save import announces assertively without role="alert" on the mounted error box.
   const fileInput = page.locator('input[type="file"][accept=".sav"]')
-  await fileInput.setInputFiles({
+  const broken = {
     name: 'broken.sav',
     mimeType: 'application/octet-stream',
     buffer: Buffer.from('not a valid save'),
-  })
+  }
+  await fileInput.setInputFiles(broken)
   const saveError = page.locator('.save-error')
   await expect(saveError).toBeVisible()
   await expect(saveError).not.toHaveAttribute('role')
+  await expect(assertive).toContainText('No readable saves found')
+
+  // The same error must be published again, even when its final text is unchanged.
+  await assertive.evaluate((region) => {
+    const observer = new MutationObserver(() => {
+      if (region.textContent) {
+        region.setAttribute('data-repeated', 'true')
+        observer.disconnect()
+      }
+    })
+    observer.observe(region, { childList: true, characterData: true, subtree: true })
+  })
+  await fileInput.setInputFiles(broken)
+  await expect(polite).toHaveText('Reading save…')
+  await expect(assertive).toHaveAttribute('data-repeated', 'true')
   await expect(assertive).toContainText('No readable saves found')
 
   // Valid save import announces completion summary politely.
@@ -153,4 +171,52 @@ test('Flowchart zoom, fit, and date jump announce politely without moving focus'
   await dateSelect.selectOption(firstDateValue!)
   await expect(polite).toHaveText(`Jumped to ${firstDateLabel}`)
   await expect(dateSelect).toBeFocused()
+})
+
+test('closing search cancels its pending result count', async ({ page, guide, search }) => {
+  const start = new Date()
+  await page.clock.install({ time: start })
+  await guide.gotoChapter('en', 'public/apr-14')
+  await search.open()
+  await search.query('zzzzz-no-match-xyz')
+  const polite = page.locator('[data-live-announcer="polite"]')
+  await expect(polite).toHaveText(/No matching|No results/i)
+  await page.clock.pauseAt(new Date(start.getTime() + 60_000))
+  await search.query('Nagisa')
+  await expect(search.options.first()).toBeVisible()
+  await page.getByRole('button', { name: 'Close search' }).click()
+  await expect(search.input).toBeHidden()
+  await page.clock.runFor(400)
+  await expect(polite).toHaveText(/No matching|No results/i)
+})
+
+test('achievement status updates politely', async ({ guide, companion }) => {
+  await guide.gotoChapter('en', 'public/apr-16')
+  await companion.openAchievements()
+  await companion.pickTarget('ACH_PROLOGUE')
+  await expect(companion.status).toContainText('Incomplete')
+  await companion.panel.locator('[data-plan-completion]').click()
+  await expect(companion.status).toContainText('Achieved')
+})
+
+test('rewind guidance announces the choices without making the links live', async ({ page, guide, companion }) => {
+  await guide.gotoChapter('en', 'public/apr-18', 'apr18_0260')
+  await companion.open()
+  await companion.pickTarget('tomoyo_0950')
+  await companion.panel.locator('[data-plan-from-card]').click()
+  await companion.selectHistory('apr15_0140', 'skip')
+  const rewind = companion.panel.locator('[data-plan-rewind]')
+  await expect(rewind.getByRole('link').first()).toBeVisible()
+  await expect(rewind).not.toHaveAttribute('role')
+  await expect(page.locator('[data-live-announcer="polite"]')).toContainText('Load a save before this choice and pick')
+})
+
+test.describe('offline planner', () => {
+  test.use({ serviceWorkers: 'block', expectedConsoleError: /^Failed to load resource: net::ERR_FAILED$/ })
+  test('planner load failures are assertive', async ({ page, guide, companion }) => {
+    await page.route(/companion-panel-.*\.js$/, (route) => route.abort())
+    await guide.gotoChapter('en', 'public/apr-14')
+    await companion.open('plan')
+    await expect(companion.panel.getByRole('alert')).toContainText('Planner unavailable')
+  })
 })
