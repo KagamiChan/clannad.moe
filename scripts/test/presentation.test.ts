@@ -1164,3 +1164,20 @@ test('client loadGuideRoute skips presentChapter and reuses cached chapters whil
   assert.equal(calls.presentChapter, 1)
   assert.equal(calls.computeLayout, 1)
 })
+
+test('English count messages use singular and plural MF2 forms', async () => {
+  const server = await presentationServer()
+  onTestFinished(() => server.close())
+  const { loadUi, m } = await server.ssrLoadModule('/src/i18n.ts')
+  await loadUi('en')
+  const locale = { locale: 'en' as const }
+
+  assert.equal(m.ui_plan_need_orbs_max({ count: 1, held: 2 }, locale), 'Requires at most 1 Light Orb (currently 2)')
+  assert.equal(m.ui_plan_need_orbs_max({ count: 2, held: 3 }, locale), 'Requires at most 2 Light Orbs (currently 3)')
+  assert.equal(m.ui_save_scanned({ count: 1 }, locale), 'Scanned 1 .sav file')
+  assert.equal(m.ui_save_scanned({ count: 2 }, locale), 'Scanned 2 .sav files')
+  assert.equal(m.ui_save_targets({ count: 1 }, locale), 'Synced 1 ending and event record')
+  assert.equal(m.ui_save_targets({ count: 2 }, locale), 'Synced 2 ending and event records')
+  assert.equal(m.ui_event_count({ count: 1 }, locale), '+1 event')
+  assert.equal(m.ui_event_count({ count: 2 }, locale), '+2 events')
+})
