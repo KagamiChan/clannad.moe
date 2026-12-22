@@ -95,7 +95,7 @@ function NodeDetailShell({ kind, children, ...props }: Props & { kind: SemanticN
   const showContinuations = Boolean(reduced || jumps.some((jump) => jump.kind !== 'transition'))
 
   return (
-    <section className="grid min-w-0 gap-3 [overflow-wrap:anywhere]">
+    <section className="grid min-w-0 gap-3 wrap-anywhere">
       <NodeDetailHeader {...props} kind={kind} />
       {asideNotes.map(({ id, text }) => (
         <p

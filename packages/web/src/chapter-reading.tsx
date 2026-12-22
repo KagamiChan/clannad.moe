@@ -179,7 +179,7 @@ export function ChapterReading({
       ) : (
         <section
           aria-label={chapter.title}
-          className="absolute inset-x-0 top-full z-[5] overflow-auto select-text bg-card px-5 pb-4 whitespace-pre-line leading-relaxed text-[var(--ink-secondary)] [overflow-wrap:anywhere]"
+          className="absolute inset-x-0 top-full z-[5] overflow-auto select-text bg-card px-5 pb-4 whitespace-pre-line leading-relaxed text-[var(--ink-secondary)] wrap-anywhere"
         >
           <header className="sticky top-0 flex items-center justify-between gap-2 border-b border-[var(--border-soft)] bg-card py-2">
             <strong className="min-w-0 leading-snug">

@@ -14,7 +14,7 @@ export function RelatedReleases({ lang }: { lang: Lang }) {
       <Card className="divide-y divide-[var(--border-soft)] px-4">
         {companions.map(({ title, url }) => (
           <a key={url} href={url} target="_blank" rel="noopener noreferrer"
-            className="flex items-center justify-between gap-3 py-3 text-sm font-medium !no-underline">
+            className="flex items-center justify-between gap-3 py-3 text-sm font-medium no-underline!">
             {title}<ExternalLink size={14} className="shrink-0" aria-hidden="true" />
           </a>
         ))}
@@ -63,7 +63,7 @@ export function EditionCard({ id, lang, children }: { id: EditionId; lang: Lang;
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex min-w-0 flex-wrap gap-1.5">
           {edition.stores.map(({ region, url, label }) => (
-            <Button key={region} asChild variant="outline" size="sm" className="rounded-full !no-underline">
+            <Button key={region} asChild variant="outline" size="sm" className="rounded-full no-underline!">
               <a href={url} target="_blank" rel="noopener noreferrer">
                 {label?.({}, { locale: lang }) ?? regions.of(region)} {label && <ExternalLink size={12} aria-hidden="true" />}
               </a>
@@ -75,7 +75,7 @@ export function EditionCard({ id, lang, children }: { id: EditionId; lang: Lang;
             href={edition.officialUrl}
             target="_blank"
             rel="noopener noreferrer"
-            className="inline-flex items-center gap-1 text-[0.8rem] !text-[var(--ink-muted)] !no-underline hover:!text-[var(--accent-sky-deep)]"
+            className="inline-flex items-center gap-1 text-[0.8rem] text-[var(--ink-muted)]! no-underline! hover:text-[var(--accent-sky-deep)]!"
           >
             {m.ui_edition_official({}, locale)}
             <ExternalLink size={12} aria-hidden="true" />

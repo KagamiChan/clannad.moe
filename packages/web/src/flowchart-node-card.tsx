@@ -236,7 +236,7 @@ export function RouteEffectBadge({
       variant={variant}
       icon="leading"
       size={compact ? 'compact' : 'default'}
-      className={cn('whitespace-normal', compact && 'max-w-full [overflow-wrap:anywhere]')}
+      className={cn('whitespace-normal', compact && 'max-w-full wrap-anywhere')}
       title={label && label !== description ? description + ' · ' + label : description}
     >
       <Icon size={variant === 'untrigger' ? 8 : 10} strokeWidth={variant === 'untrigger' ? 2.4 : 2.6} aria-hidden />
@@ -469,7 +469,7 @@ export function FlowchartNodeCard({
         isPositiveEnding && positiveSurface,
         kind,
         dateExit && 'date-exit',
-        focused && 'focused !opacity-100',
+        focused && 'focused opacity-100!',
         planner === 'critical' && 'border-[#1f6b4b] bg-[#eefaf3] ring-2 ring-[#257a55]/40',
         planner === 'path' && 'outline-2 outline-[#31745b] outline-offset-1',
         planner === 'trap' && trapOutline,
@@ -493,7 +493,7 @@ export function FlowchartNodeCard({
           )}
           <strong
             className={cn(
-              'flex-1 text-[14px] leading-[1.38] tracking-[-0.005em] [overflow-wrap:anywhere]',
+              'flex-1 text-[14px] leading-[1.38] tracking-[-0.005em] wrap-anywhere',
               kind === 'condition_branch' ? 'font-medium' : 'font-semibold',
             )}
           >
