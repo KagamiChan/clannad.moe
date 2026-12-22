@@ -189,7 +189,8 @@
   select:focus-visible,
   input:focus-visible,
   summary:focus-visible,
-  a:focus-visible {
+  a:focus-visible,
+  [tabindex="0"]:focus-visible {
     outline: 2.5px solid var(--focus-ring);
     outline-offset: 2px;
     box-shadow: 0 0 0 2px var(--focus-halo);
@@ -491,6 +492,10 @@
     mask-image: linear-gradient(to right, black calc(100% - 1.25rem), transparent);
   }
 
+  .comparison-hint + .editorial-table:focus-visible {
+    mask-image: none;
+  }
+
   .comparison-hint + .editorial-table :is(td, th):last-child {
     padding-right: 1.5rem;
   }
@@ -609,6 +614,11 @@
   color: var(--ink-secondary);
 }
 .app .viewport { overflow-anchor: none; }
+.viewport:focus-visible {
+  outline: 2.5px solid var(--focus-ring);
+  outline-offset: -4.5px;
+  box-shadow: inset 0 0 0 2px var(--focus-halo);
+}
 @media (width > 760px) {
   .app .chapter { justify-content: flex-start; }
   .app .chapter:has(.planner-target-pill) { padding-right: calc(var(--sheet-width) + 1rem); }

@@ -456,8 +456,8 @@ for (const [lang, guideLabel, events] of [
       }
       const home = await geometry()
       expect(home.length).toBe(7)
-      expect(home[1][0]).toBe(guideLabel)
-      expect(home[1][1]).toBe('/' + lang + '/guide/intro')
+      expect(home[2][0]).toBe(guideLabel)
+      expect(home[2][1]).toBe('/' + lang + '/guide/intro')
       if (width === 320) {
         await expect(page.locator('.home-actions a').first()).toBeInViewport({ ratio: 1 })
         expect(await header.evaluate((el) => el.clientHeight)).toBeLessThanOrEqual(100)
