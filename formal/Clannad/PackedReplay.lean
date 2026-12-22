@@ -144,7 +144,7 @@ theorem run_eq (spec : State → α → List Action → Option β)
   | none => simp [cur] at bound; omega
   | some pos =>
     simp [cur] at bound ⊢
-    have start : s.afterNarrations pos 0 = s := by cases s; simp_all [State.afterNarrations]
+    have start : s.afterNarrations pos 0 = s := State.afterNarrations_zero cur
     simpa only [start] using span (fun t => spec t m) (s.afterNarrations pos)
       (fun i h => transparent s m pos i (by omega)) terminal
 

@@ -29,19 +29,34 @@ theorem eval_agrees (a : Accepts input base) (h : Frame base x.writes x.state.re
   Ending.eval_eq_on_reads (fun r hr => by
     rw [h r]
     by_cases hc : covered x.writes r = true
-    · simp [hc]
-    · simpa [hc] using a r _ (by simpa [valid, hc] using hr)) ok
+    · simp only [hc, ↓reduceIte]
+    · simp only [hc, ↓reduceIte]
+      simp only [valid, hc, Bool.false_or, beq_iff_eq] at hr
+      exact a r _ hr) ok
 
 def mark (w : Writes) (r : Slot) :=
   if localSlot r || w.contains r then w else r :: w
 
 theorem covered_mark : covered (mark w d) r = (r == d || covered w r) := by
-  by_cases eq : r = d <;> by_cases loc : localSlot d <;> by_cases mem : d ∈ w <;>
-    simp_all [mark, covered, List.contains_iff_mem, List.contains_cons, Bool.or_left_comm]
+  by_cases eq : r = d
+  · subst eq
+    by_cases loc : localSlot r = true
+    · simp only [mark, covered, loc, Bool.true_or, ↓reduceIte, beq_self_eq_true]
+    · by_cases mem : w.contains r = true
+      · simp only [mark, covered, loc, mem, Bool.false_or, ↓reduceIte, beq_self_eq_true, Bool.or_true]
+      · simp only [mark, covered, loc, mem, Bool.false_or, Bool.or_false, Bool.false_eq_true,
+          ↓reduceIte, List.contains_cons, beq_self_eq_true, Bool.true_or]
+  · have hne : (r == d) = false := beq_eq_false_iff_ne.mpr eq
+    simp only [hne, Bool.false_or, mark, covered]
+    split
+    · rfl
+    · simp only [List.contains_cons, hne, Bool.false_or]
 
 theorem frame_write (h : Frame base w ref regs) :
     Frame base (mark w d) (ref.write d v) (regs.write d v) := fun r => by
-  by_cases e : r = d <;> simp [Store.read_write, covered_mark, e, h r]
+  by_cases e : r = d
+  · simp only [Store.read_write, covered_mark, e, beq_self_eq_true, Bool.true_or, ↓reduceIte]
+  · simp only [Store.read_write, covered_mark, e, beq_eq_false_iff_ne.mpr e, Bool.false_or, ↓reduceIte, h r]
 
 def persistent (s : Store) : Store := s.filter (·.1.bank == .g)
 
@@ -55,7 +70,12 @@ theorem frame_persistent (h : Frame base w ref regs) :
     Frame base w (persistent ref) (persistent regs) := fun r => by
   rw [persistent_read, persistent_read]
   cases r with
-  | mk b i => cases b <;> first | exact h _ | simp [covered, localSlot]
+  | mk b i =>
+    cases b
+    · rfl
+    · exact h _
+    · rfl
+    · rfl
 
 def promote (input : Store) (mode : Slot) : List Promotion → Snapshot → Option Snapshot
   | [], x => some x
@@ -101,8 +121,8 @@ theorem redraw_sound (a : Accepts input base) (h : Represents base x s)
   have names := congrArg State.names h.1
   constructor
   · rw [ctrl]
-    simp [title, names]
-  · simpa [title, titleUpdate, Array.foldl_toList] using
+    simp only [title, names]
+  · simpa only [title, titleUpdate, Array.foldl_toList] using
       promote_sound (x := ⟨_,x.writes⟩) a (frame_persistent h.2) ok
 
 def permitted (input : Store) (x : Snapshot) : Op → Bool
@@ -119,16 +139,56 @@ private theorem execute_lift (a : Accepts input base) (h : Frame base x.writes x
     ∃ u, execute p { x.state with regs } c op action = some u ∧
       (if t.cursor.isNone then u = title p { x.state with regs }
        else Represents base ⟨t, afterWrites x.writes op⟩ u) := by
-  cases op <;> cases action <;>
-    simp only [execute, Option.pure_def, Option.bind_eq_bind, guard] at ok ⊢ <;> try contradiction
-  all_goals try rw [eval_agrees a h bound]
-  all_goals repeat' first | split at ok | contradiction
-  all_goals simp_all only [Option.bind, Option.some.injEq, if_true, if_false]
-  all_goals repeat' first | split at ok | contradiction
-  all_goals try simp_all only [Option.some.injEq]
-  all_goals subst t
-  all_goals refine ⟨_, rfl, ?_⟩
-  all_goals first | rfl | exact ⟨rfl,h⟩ | exact ⟨rfl,frame_write h⟩
+  refine execute_cases (motive := fun op action t =>
+      permitted input x op = true →
+      ∃ u, execute p { x.state with regs } c op action = some u ∧
+        (if t.cursor.isNone then u = title p { x.state with regs }
+         else Represents base ⟨t, afterWrites x.writes op⟩ u)) ok
+    (set := fun r e hbound => by
+      refine ⟨_, rfl, ?_⟩
+      simp only [Option.isNone_some, Bool.false_eq_true, ↓reduceIte, afterWrites, Op.destination,
+        eval_agrees a h hbound]
+      exact ⟨rfl, frame_write h⟩)
+    (test := fun e pc hbound => by
+      refine ⟨_, rfl, ?_⟩
+      simp only [eval_agrees a h hbound]
+      split <;> exact ⟨rfl, h⟩)
+    (go := fun _ _ => ⟨_, rfl, ⟨rfl, h⟩⟩)
+    (jump := fun _ _ _ => ⟨_, rfl, ⟨rfl, h⟩⟩)
+    (call := fun _ _ _ => ⟨_, rfl, ⟨rfl, h⟩⟩)
+    (ret := fun _ => by
+      cases hstk : x.state.stack with
+      | nil =>
+        refine ⟨title p { x.state with regs }, ?_, ?_⟩
+        · simp only [execute, hstk, Option.pure_def]
+        · simp only [title, Option.isNone_none, ↓reduceIte]
+      | cons dest rest =>
+        refine ⟨{ x.state with cursor := some dest, stack := rest, regs }, ?_, ⟨rfl, h⟩⟩
+        simp only [execute, hstk, Option.pure_def])
+    (returnmenu := fun _ => ⟨title p { x.state with regs }, rfl, rfl⟩)
+    (narInterrupt := fun _ hsys _ => by
+      refine ⟨title p { x.state with regs }, ?_, rfl⟩
+      simp only [execute, hsys, guard, ↓reduceIte, Option.pure_def, Option.bind_eq_bind, Option.some_bind])
+    (menuInterrupt := fun _ _ hsys _ => by
+      refine ⟨title p { x.state with regs }, ?_, rfl⟩
+      simp only [execute, hsys, guard, ↓reduceIte, Option.pure_def, Option.bind_eq_bind, Option.some_bind])
+    (menuChoose := fun r _ i hlt _ => by
+      refine ⟨{ x.state with cursor := some { c with pc := c.pc + 1 }, regs := regs.write r i },
+        ?_, ⟨rfl, frame_write h⟩⟩
+      simp only [execute, hlt, guard, ↓reduceIte, Option.pure_def, Option.bind_eq_bind, Option.some_bind])
+    (syscom := fun _ _ => ⟨_, rfl, ⟨rfl, h⟩⟩)
+    (narAdvance := fun _ _ => ⟨_, rfl, ⟨rfl, h⟩⟩)
+    (event := fun _ _ => ⟨_, rfl, ⟨rfl, h⟩⟩)
+    (dialog := fun _ _ _ => ⟨_, rfl, ⟨rfl, frame_write h⟩⟩)
+    (nameCheck := fun r i d b hnames _ => by
+      rcases hnames with ⟨hn, rfl⟩ | ⟨index, bits, hn, hbits, rfl⟩
+      · refine ⟨{ x.state with cursor := some { c with pc := c.pc + 1 }, regs := regs.write r (truth b) },
+          ?_, ⟨rfl, frame_write h⟩⟩
+        simp only [execute, hn, Option.pure_def]
+      · refine ⟨{ x.state with cursor := some { c with pc := c.pc + 1 }, regs := regs.write r (truth (bits.testBit i)) },
+          ?_, ⟨rfl, frame_write h⟩⟩
+        simp only [execute, hn, hbits, Option.bind_eq_bind, Option.some_bind, Option.pure_def])
+    bound
 
 def instruction (input : Store) (p : Program) (x : Snapshot) (c : Cursor) (op : Op)
     (action : Action) : Option Snapshot := do
@@ -144,13 +204,14 @@ theorem instruction_sound (a : Accepts input base) (h : Represents base x s)
     simp only [instruction, permitted_eq, guard, Option.bind_eq_bind, Option.pure_def, Option.bind] at ok
   · contradiction
   cases ex : execute p x.state c ins.op act with
-  | none => simp [ex] at ok
+  | none => simp only [ex] at ok; contradiction
   | some result =>
     obtain ⟨t, real, relation⟩ := execute_lift a h.2 permitted_eq ex
     refine ⟨t, .act act ?_, ?_⟩
     · rw [h.1]
-      simpa [transition,cur,fetch] using real
-    · cases atTitle : result.cursor <;> simp [ex,atTitle] at ok relation
+      simpa only [transition, cur, fetch, Option.bind_eq_bind, Option.bind_some] using real
+    · cases atTitle : result.cursor <;>
+        simp only [ex, atTitle, Option.isNone_none, Option.isNone_some, Bool.false_eq_true, ↓reduceIte] at ok relation
       · rw [relation]
         exact redraw_sound a ⟨rfl,h.2⟩ ok
       · cases ok; exact relation
@@ -164,17 +225,25 @@ def enter (input : Store) (p : Program) (x : Snapshot) (i : Nat) : Option Snapsh
 
 theorem enter_sound (a : Accepts input base) (h : Represents base x s)
     (ok : enter input p x i = some y) : ∃ t, Step p s t ∧ Represents base y t := by
-
   cases cur : x.state.cursor <;> cases entry : p.entries[i]? <;>
-    simp [enter,cur,entry,guard,Option.bind, failure] at ok
+    simp only [enter, cur, entry, Option.isNone_none, Option.isNone_some, Bool.false_eq_true,
+      ↓reduceIte, guard, Option.bind_eq_bind, Option.pure_def, Option.bind, failure] at ok
+  all_goals try contradiction
   rename_i e
-  by_cases bound : Ending.readsOnly (valid input x) e.guard = true <;>
-    simp [bound,enterTitle,entry,guard,Option.bind,failure] at ok
-  by_cases enabled : e.guard.eval x.state.regs = 0 <;> simp [enabled,Option.bind,failure] at ok
-  subst y
-  refine ⟨{ cursor := some ⟨e.scene,0⟩, names := x.state.names, regs := persistent s.regs }, .act (.enter i) ?_, ⟨rfl,frame_persistent h.2⟩⟩
-  rw [h.1]
-  simp [transition,cur,enterTitle,entry,guard,eval_agrees a h.2 bound,enabled,persistent]
+  by_cases bound : Ending.readsOnly (valid input x) e.guard = true
+  · simp only [bound, ↓reduceIte, enterTitle, entry, guard, Option.bind_eq_bind, Option.pure_def,
+      Option.bind, failure] at ok
+    by_cases enabled : e.guard.eval x.state.regs = 0
+    · simp only [enabled, bne_self_eq_false, Bool.false_eq_true, ↓reduceIte] at ok; contradiction
+    · simp only [bne_iff_ne, ne_eq, enabled, not_false_eq_true, ↓reduceIte, Option.some.injEq] at ok
+      subst y
+      refine ⟨{ cursor := some ⟨e.scene,0⟩, names := x.state.names, regs := persistent s.regs },
+        .act (.enter i) ?_, ⟨rfl,frame_persistent h.2⟩⟩
+      rw [h.1]
+      simp only [transition, cur, enterTitle, entry, guard, Option.bind_eq_bind, Option.some_bind,
+        eval_agrees a h.2 bound, bne_iff_ne, ne_eq, enabled, not_false_eq_true, ↓reduceIte,
+        Option.pure_def, persistent]
+  · simp only [bound, ↓reduceIte] at ok; contradiction
 
 def localStep (input : Store) (v : SceneView p) (x : Snapshot) (b : BatchAction) : Option Snapshot := do
   let c ← x.state.cursor
@@ -197,7 +266,7 @@ theorem localStep_sound {v : SceneView p} (a : Accepts input base) (ok : localSt
     Lifts p base x y := by
   intro s h
   cases cur : x.state.cursor with
-  | none => simp [localStep,cur] at ok
+  | none => simp only [localStep, cur, Option.bind_eq_bind, Option.bind_none] at ok; contradiction
   | some c =>
     obtain ⟨sc,pc⟩ := c
     by_cases eq : sc = v.id
@@ -205,19 +274,30 @@ theorem localStep_sound {v : SceneView p} (a : Accepts input base) (ok : localSt
       cases b with
       | act action =>
         cases ins : v.code.fetch pc with
-        | none => simp [localStep,cur,ins,guard] at ok
+        | none =>
+          simp only [localStep, cur, Option.bind_eq_bind, Option.some_bind, beq_self_eq_true,
+            guard, ↓reduceIte, Option.pure_def, ins, Option.none_bind] at ok
+          contradiction
         | some i =>
           obtain ⟨t,step,ht⟩ := instruction_sound a h cur ((v.lookup pc).trans ins)
-            (by simpa [localStep,cur,ins,guard] using ok)
+            (by simpa only [localStep, cur, Option.bind_eq_bind, Option.some_bind, beq_self_eq_true,
+              guard, ↓reduceIte, Option.pure_def, ins] using ok)
           exact ⟨t,.cons step (.refl _),ht⟩
       | narration n =>
-        by_cases room : n ≤ v.code.narrations pc <;> simp [localStep,cur,guard,room,failure] at ok
-        subst y
-        have cs : s.cursor = some ⟨v.id,pc⟩ := (congrArg State.cursor h.1).trans cur
-        exact ⟨s.afterNarrations ⟨v.id,pc⟩ n,
-          replay_sound (narration_steps v.lookup cs room), by
-            exact ⟨congrArg (fun z => z.afterNarrations ⟨v.id,pc⟩ n) h.1,h.2⟩⟩
-    · simp [localStep,cur,eq,guard,failure] at ok
+        by_cases room : n ≤ v.code.narrations pc
+        · simp only [localStep, cur, Option.bind_eq_bind, Option.some_bind, beq_self_eq_true,
+            guard, room, ↓reduceIte, Option.pure_def, Option.some.injEq] at ok
+          subst y
+          have cs : s.cursor = some ⟨v.id,pc⟩ := (congrArg State.cursor h.1).trans cur
+          exact ⟨s.afterNarrations ⟨v.id,pc⟩ n,
+            replay_sound (narration_steps v.lookup cs room), by
+              exact ⟨congrArg (fun z => z.afterNarrations ⟨v.id,pc⟩ n) h.1,h.2⟩⟩
+        · simp only [localStep, cur, Option.bind_eq_bind, Option.some_bind, beq_self_eq_true,
+            guard, room, ↓reduceIte, Option.pure_def, failure, Option.none_bind] at ok
+          contradiction
+    · simp only [localStep, cur, Option.bind_eq_bind, Option.some_bind, beq_eq_false_iff_ne.mpr eq,
+        Bool.false_eq_true, guard, ↓reduceIte, failure, Option.none_bind] at ok
+      contradiction
 
 def walk (step : α → Snapshot → Option Snapshot) : List α → Snapshot → Option Snapshot
   | [], x => some x
@@ -230,8 +310,8 @@ theorem walk_sound {step : α → Snapshot → Option Snapshot}
   | nil => cases ok; exact fun s hs => ⟨s,.refl _,hs⟩
   | cons b tail ih =>
     cases one : step b x with
-    | none => simp [walk,one] at ok
-    | some z => exact (sound b x z one).trans (ih (by simpa [walk,one] using ok))
+    | none => simp only [walk, one, Option.bind_none] at ok; contradiction
+    | some z => exact (sound b x z one).trans (ih (by simpa only [walk, one, Option.bind_some] using ok))
 
 inductive Part (p : Program) where
   | enter (i : Nat)
@@ -273,7 +353,9 @@ theorem overlay_read : (overlay w after before).read r =
     if covered w r then after.read r else before.read r := by
   unfold overlay Store.read
   rw [List.lookup_append, Store.lookupFilter, Store.lookupFilter before (fun k => !covered w k)]
-  cases covered w r <;> simp
+  cases covered w r
+  · simp only [Bool.false_eq_true, ↓reduceIte, Bool.not_false, Option.none_or]
+  · simp only [↓reduceIte, Bool.not_true, Bool.false_eq_true, Option.or_none]
 
 def combine (before after : Snapshot) : Snapshot :=
   ⟨{after.state with regs := overlay after.writes after.state.regs before.state.regs},
@@ -283,8 +365,12 @@ theorem frame_chain (ab : Frame base x.writes x.state.regs mid)
     (bc : Frame mid y.writes y.state.regs last) :
     Frame base (combine x y).writes (combine x y).state.regs last := fun r => by
   rw [bc r, ab r]
-  by_cases loc : localSlot r <;> by_cases b : r ∈ x.writes <;> by_cases c : r ∈ y.writes <;>
-    simp [combine,overlay_read,covered,loc,b,c]
+  by_cases loc : localSlot r = true
+  · simp only [combine, overlay_read, covered, loc, Bool.true_or, ↓reduceIte]
+  · by_cases b : r ∈ x.writes <;> by_cases c : r ∈ y.writes <;>
+      simp only [combine, overlay_read, covered, loc, Bool.false_or, List.contains_iff_mem,
+        List.mem_append, b, c, decide_true, decide_false, or_true, true_or, or_false,
+        Bool.false_eq_true, ↓reduceIte]
 
 def attach (input : Store) (seg : Certified p) (x : Snapshot) : Option Snapshot := do
   guard (x.state == {regs := persistent x.state.regs})
@@ -306,7 +392,7 @@ theorem attach_sound (a : Accepts input base) (seg : Certified p)
   have fits : Accepts seg.input s.regs := by
     intro r v found
     obtain ⟨l₁,l₂,eq,_⟩ := List.lookup_eq_some_iff.mp found
-    have mem : (r,v) ∈ seg.input := by simp [eq]
+    have mem : (r,v) ∈ seg.input := by rw [eq]; exact List.mem_append_right _ (List.mem_cons_self _ _)
     have pair := List.all_eq_true.mp (by assumption : seg.input.all (fun (r,v) => valid input x r && x.state.regs.read r == v) = true) _ mem
     simp only [Bool.and_eq_true,beq_iff_eq] at pair
     exact (eval_agrees (e := .read r) a hs.2 pair.1).trans pair.2
@@ -315,10 +401,12 @@ theorem attach_sound (a : Accepts input base) (seg : Certified p)
     · exact hs.1.trans (congrArg (fun z : State => {z with regs := s.regs}) ctrl)
     · intro r
       cases loc : localSlot r
-      · simp [initial,covered,loc]
-      · have ng : (r.bank == .g) = false := by simpa [localSlot] using loc
+      · simp only [initial, covered, loc, List.contains_nil, Bool.or_self, Bool.false_eq_true, ↓reduceIte]
+      · have ng : (r.bank == .g) = false := by
+          simpa only [localSlot, bne_iff_ne, ne_eq, beq_eq_false_iff_ne] using loc
         have eq := congrArg (fun z : State => z.regs.read r) ctrl
-        simpa [hs.2 r,initial,covered,loc,persistent_read,ng] using eq
+        simpa only [hs.2 r, initial, covered, loc, Bool.true_or, ↓reduceIte, persistent_read, ng,
+          Bool.false_eq_true] using eq
   obtain ⟨t,reach,ht⟩ := seg.sound s.regs fits s start
   exact ⟨t,reach,ht.1,frame_chain hs.2 ht.2⟩
 
@@ -330,11 +418,15 @@ theorem compose {segments : List (Certified p)} (a : Accepts input base) (ok : w
 theorem accepts_of_all (h : input.all (fun (r,v) => base.read r == v) = true) : Accepts input base := by
   intro r v found
   obtain ⟨l₁,l₂,eq,_⟩ := List.lookup_eq_some_iff.mp found
-  exact eq_of_beq (List.all_eq_true.mp h (r,v) (by simp [eq]))
+  exact eq_of_beq (List.all_eq_true.mp h (r,v) (by rw [eq]; exact List.mem_append_right _ (List.mem_cons_self _ _)))
 
 theorem title_start (base input : Store) :
     Represents (persistent base) (initial input) {regs := persistent base} := by
   refine ⟨rfl, fun r => ?_⟩
-  by_cases g : r.bank = .g <;> simp [initial,covered,localSlot,persistent_read,g]
+  by_cases g : r.bank = .g
+  · simp only [initial, covered, localSlot, g, bne_self_eq_false, List.contains_nil,
+      Bool.or_self, Bool.false_eq_true, ↓reduceIte]
+  · simp only [initial, covered, localSlot, persistent_read, beq_eq_false_iff_ne.mpr g,
+      Bool.false_eq_true, ↓reduceIte, ite_self]
 
 end Clannad.Segment
