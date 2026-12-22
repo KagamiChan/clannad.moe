@@ -7,13 +7,12 @@ open Generated Solver Lean
 set_option compiler.extract_closed false in
 /-- The same cafeteria and combo inputs reach both outcomes of the real
 Koumura clear test. Extract both entries again from their checked histories. -/
-def inventoryProfileTest (sections : Array Guide.Section) (table : Guide.Menus) : IO Unit := do
+def inventoryProfileTest (sections : Array Guide.Section) (table : Guide.Menus) (db : Corpus) : IO Unit := do
   let p := program
   let catalog ← IO.ofExcept (catalog p sections table)
   let ch := (sections.find? (·.sectionId == "tomoyo")).get!
   let idx := tags p #[ch] catalog
-  let initial ← initialCorpus idx
-  let some clear := initial.titles.find? (fun path => path.state.regs.read ⟨.g,15⟩ == 1)
+  let some clear := db.titles.find? (fun path => path.state.regs.read ⟨.g,15⟩ == 1)
     | throw (IO.userError "no reachable G15 title in the certified segments")
   let lunch ← IO.ofExcept (atLine p 2426 155)
   let graph := buildGraph p ((idx.sites.toList.map fun (pc,_) => Observation.mk pc none none none 0).toArray)
@@ -27,7 +26,7 @@ def inventoryProfileTest (sections : Array Guide.Section) (table : Guide.Menus) 
   unless entries.size == 2 do throw (IO.userError "profile extraction lost a reachable title inventory")
   let src := "tomoyo_0800"
   let dests := #["tomoyo_0820","tomoyo_0810"]
-  for run in (inputRuns p idx initial.traces).runs do
+  for run in (inputRuns p idx db.traces).runs do
     if !run.tape.contains lunch then continue
     let tape := run.tape.insert lunch #[.choose 1]
     let mut steps := #[0,0]
@@ -125,6 +124,6 @@ def worklistHistoryTest (sections : Array Guide.Section) (table : Guide.Menus) (
   slicedHistoryTest
   savedProfileTest
   bridgeRunTest
-  inventoryProfileTest sections table
+  inventoryProfileTest sections table db
 
 end Clannad.Verify

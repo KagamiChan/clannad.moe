@@ -2,15 +2,7 @@ import type { SearchDoc, SearchIndex } from './search-types.ts'
 
 export const resultLimit = 60
 
-export type SourcedDoc = SearchDoc & {
-  parentNodeId?: string
-  ancestors?: { id: string; text: string }[]
-  dateNodeId?: string
-}
-
-export type SearchResult = SourcedDoc & {
-  sourceNodeId?: string
-  sourceBadgeKey?: string
+export type SearchResult = SearchDoc & {
   rank: number
   score: number
   order: number
@@ -20,13 +12,8 @@ export type SearchResult = SourcedDoc & {
   snippet?: string
 }
 
-export function resultContext(hit: SourcedDoc & { routeLabel: string; sectionTitle: string }) {
-  const parts = [
-    hit.routeLabel,
-    hit.date ?? hit.sectionTitle,
-    hit.parent,
-    ...(hit.ancestors?.map((node) => node.text) ?? []),
-  ]
+export function resultContext(hit: SearchDoc & { routeLabel: string; sectionTitle: string }) {
+  const parts = [hit.routeLabel, hit.date ?? hit.sectionTitle, hit.parent, ...(hit.ancestors ?? [])]
   return [...new Set(parts.filter(Boolean))].join(' · ')
 }
 
@@ -84,10 +71,10 @@ function phraseAt(text: string, query: string): number {
   return -1
 }
 
-type Field = { normalized: string; original: string; source?: string }
+type Field = { normalized: string; original: string }
 type PreparedDoc = {
   order: number
-  doc: SourcedDoc
+  doc: SearchDoc
   catalog: Field[]
   primary: Field[]
   aliases: Field[]
@@ -109,7 +96,7 @@ type Query = {
   qualified: boolean
   fuzzy: boolean
 }
-type Match = { rank: number; score: number; original?: string; source?: string; term?: string }
+type Match = { rank: number; score: number; original?: string; term?: string }
 
 function asQuery(text: string, qualified = false): Query {
   const normalized = normalizeSearch(text)
@@ -174,7 +161,7 @@ function typoMatch(query: Query, text: string): boolean {
 
 function matchFields(fields: Field[], query: Query, tier: number, option = false): Match | undefined {
   let best: Match | undefined
-  for (const { normalized, original, source } of fields) {
+  for (const { normalized, original } of fields) {
     const at = phraseAt(normalized, query.text)
     if (at < 0) continue
     const quality = normalized === query.text ? 0 : at === 0 ? 1 : 2
@@ -184,7 +171,7 @@ function matchFields(fields: Field[], query: Query, tier: number, option = false
       if (query.negative && !negative) continue
       if (!query.negative && negative) rank += 2
     }
-    const match = { rank, score: at * 2 + normalized.length - query.text.length, original, source, term: query.text }
+    const match = { rank, score: at * 2 + normalized.length - query.text.length, original, term: query.text }
     if (!best || match.rank < best.rank || (match.rank === best.rank && match.score < best.score)) best = match
   }
   return best
@@ -222,7 +209,7 @@ function searchCard(item: PreparedDoc, query: Query): Match | undefined {
   const fields = [...item.primary, ...item.aliases, ...item.body]
   if (query.parts.every((part) => fields.some((field) => phraseAt(field.normalized, part) >= 0))) {
     const field = fields.find((field) => query.parts.some((part) => phraseAt(field.normalized, part) >= 0))!
-    return { rank: 8, score: 0, original: field.original, source: field.source, term: query.parts[0] }
+    return { rank: 8, score: 0, original: field.original, term: query.parts[0] }
   }
 }
 
@@ -269,16 +256,16 @@ export function createSearcher(index: SearchIndex): (query: string) => SearchRes
     ]),
   )
   const field = (original: string, form = original): Field => ({ original, normalized: normalizeSearch(form) })
-  const prepared = [...index.docs, ...index.aggregates].map((doc: SourcedDoc, order): PreparedDoc => {
+  const prepared = [...index.docs, ...index.aggregates].map((doc: SearchDoc, order): PreparedDoc => {
     const primary = [field(doc.text)]
     const body: Field[] = []
     const catalog: Field[] = []
     for (const item of doc.fields ?? []) {
       const target =
         item.kind === 'catalog' ? catalog : item.kind === 'choice' || item.kind === 'title' ? primary : body
-      target.push({ ...field(item.text), source: item.source })
+      target.push(field(item.text))
     }
-    for (const context of [doc.parent, doc.date, ...(doc.ancestors?.map((a) => a.text) ?? [])]) {
+    for (const context of [doc.parent, doc.date, ...(doc.ancestors ?? [])]) {
       if (context) body.push(field(context))
     }
     const section = doc.kind === 'achievement' ? undefined : sections.get(doc.sectionId)!
@@ -348,7 +335,7 @@ export function createSearcher(index: SearchIndex): (query: string) => SearchRes
           ranked.push({
             item,
             context,
-            match: { rank: 10, score: match.normalized.length, original: match.original, source: match.source },
+            match: { rank: 10, score: match.normalized.length, original: match.original },
           })
       }
     }
@@ -377,9 +364,6 @@ export function createSearcher(index: SearchIndex): (query: string) => SearchRes
           routeId,
           sectionTitle: title,
           routeLabel: route,
-          sourceNodeId:
-            match.source?.includes('/') && !match.source.includes('@') ? match.source.split('/').at(-1) : doc.nodeId,
-          sourceBadgeKey: match.source?.startsWith('badge.') ? match.source.slice(6) : undefined,
           snippet:
             match.original && match.original !== doc.text ? preview(match.original, match.term ?? '') : undefined,
         }

@@ -6,7 +6,7 @@ open Lean
 structure Ref where
   sectionId : String
   nodeId : String
-  deriving FromJson, Repr, Inhabited
+  deriving FromJson, Repr, Inhabited, DecidableEq
 
 inductive ConditionFormula where
   | picked (ref : Ref)
@@ -76,7 +76,7 @@ structure ScriptGuard where
   scene : String
   line : Nat
   taken : Bool
-  deriving FromJson, Repr, Inhabited
+  deriving FromJson, Repr, Inhabited, DecidableEq
 
 structure ScriptPoint where
   additionalScope : Option (Array ScriptGuard) := none
@@ -94,7 +94,7 @@ structure ScriptPoint where
     single-reference form is used by existing chapters. -/
 structure ChoiceExclusions where
   refs : Array Ref
-  deriving Repr, Inhabited
+  deriving Repr, Inhabited, DecidableEq
 
 instance : FromJson ChoiceExclusions where
   fromJson? j := do
@@ -228,12 +228,12 @@ structure Variant where
 structure Round where
   resetLine : Nat
   count : Nat
-  deriving FromJson, Repr, Inhabited
+  deriving FromJson, Repr, Inhabited, DecidableEq
 
 structure SourceLine where
   scene : String
   line : Nat
-  deriving FromJson, Repr, Inhabited
+  deriving FromJson, Repr, Inhabited, DecidableEq
 
 structure Menu where
   promptSource : Option PromptSource := none
