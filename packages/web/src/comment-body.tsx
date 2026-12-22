@@ -189,13 +189,17 @@ export function CommentBody({
                   // A linked path chip navigates to the canonical option card.
                   // Unlinked chips are the manual legend's plain sample text.
                   const target = choice.ref ? { sectionId: choice.ref.sectionId, node: choice.ref.nodeId } : null
+                  const position = g.choices.length > 1 ? String.fromCharCode(65 + j) : null
+                  const marker = position && (
+                    <>
+                      <span aria-hidden="true" className="text-xs font-bold">
+                        {position}
+                      </span>
+                      <span className="sr-only">{m.ui_choice_position({ position }, { locale: lang })} </span>
+                    </>
+                  )
                   const className = cn(
-                    'choice inline-flex items-center gap-1 rounded-md border bg-[#f8fbfe] px-2 py-0.5 text-[0.84rem] text-[var(--ink-primary)]',
-                    choice.style === '+'
-                      ? 'a border-[#b6dbc4]'
-                      : choice.style === '-'
-                        ? 'b border-[#dfc9a4]'
-                        : 'border-[var(--border-soft)]',
+                    'choice inline-flex items-center gap-1 rounded-md border border-[var(--border-soft)] bg-[#f8fbfe] px-2 py-0.5 text-[0.84rem] text-[var(--ink-primary)]',
                     target &&
                       'token-ref rounded bg-white/80 px-1 font-medium after:ml-0.5 after:text-xs after:content-["↗"] underline decoration-current/45 underline-offset-2 transition-colors hover:bg-[var(--accent-sky-soft)] hover:decoration-current',
                   )
@@ -209,10 +213,14 @@ export function CommentBody({
                           search={{ node: target.node }}
                           className={className}
                         >
+                          {marker}
                           {choice.text}
                         </Link>
                       ) : (
-                        <span className={className}>{choice.text}</span>
+                        <span className={className}>
+                          {marker}
+                          {choice.text}
+                        </span>
                       )}
                     </span>
                   )

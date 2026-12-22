@@ -38,9 +38,12 @@ export function SiteHeader({ lang, menu }: { lang: Lang; menu?: ReactNode }) {
         <BrandWordmark className="hidden guide-wide:inline-flex" />
         <BrandWordmark compact className="guide-wide:hidden" />
       </Link>
+      <div className="ml-auto">
+        <LocaleSwitcher lang={lang} />
+      </div>
       <nav
         aria-label={m.ui_site_nav({}, locale)}
-        className="order-last flex h-8 w-full items-center justify-evenly whitespace-nowrap border-t border-[var(--border-soft)] guide-wide:order-none guide-wide:h-full guide-wide:w-auto guide-wide:gap-1.5 guide-wide:border-t-0"
+        className="flex h-8 w-full items-center justify-evenly whitespace-nowrap border-t border-[var(--border-soft)] guide-wide:h-full guide-wide:w-auto guide-wide:gap-1.5 guide-wide:border-t-0"
       >
         <Link to="/$lang/guide/intro" params={params} className={navLink} aria-current={guide ? 'page' : undefined}>
           {m.ui_site_guide({}, locale)}
@@ -58,9 +61,6 @@ export function SiteHeader({ lang, menu }: { lang: Lang; menu?: ReactNode }) {
           {m.ui_site_about_nav({}, locale)}
         </Link>
       </nav>
-      <div className="ml-auto">
-        <LocaleSwitcher lang={lang} />
-      </div>
     </header>
   )
 }
@@ -110,7 +110,7 @@ export function SiteFooter({
       </div>
       <div
         className={cn(
-          'flex flex-wrap items-center gap-x-1.5 gap-y-1 [&_a:hover]:underline',
+          'flex flex-wrap items-center gap-x-1.5 gap-y-1 [&_a]:underline [&_a]:underline-offset-2 [&_a]:decoration-current/60 [&_a:hover]:decoration-current',
           alignment,
           variant === 'default' && 'text-xs text-[var(--ink-secondary)]',
         )}

@@ -93,14 +93,44 @@ private theorem staysOutside {m w c : Cursor} {p : Program} {s t : State}
     (old : Safe m w s) (cur : s.cursor = some c) (diff : c ≠ m)
     (check : closedAt m w c op = true) (step : execute p s c op a = some t) : Safe m w t := by
   obtain ⟨hc,hs⟩ := old
-  simp [cur] at hc
-  simp only [closedAt,hc,beq_eq_false_iff_ne.mpr diff,Bool.not_true,Bool.false_or,if_false] at check
-  cases op <;> cases a <;> simp only [execute,Option.pure_def] at step <;> try contradiction
-  all_goals repeat' first | split at step | contradiction
-  all_goals try simp only [Option.bind_eq_bind,Option.bind,guard] at step
-  all_goals repeat' first | split at step | contradiction
-  all_goals cases step
-  all_goals simp_all [Safe,title]
+  simp only [cur, Option.all_some] at hc
+  simp only [closedAt, hc, beq_eq_false_iff_ne.mpr diff, Bool.not_true, Bool.false_or, if_false] at check
+  have titleSafe : Safe m w (title p s) := ⟨rfl, rfl⟩
+  refine execute_cases (motive := fun op _ t =>
+      (match op with
+       | .test _ pc => outside m w ⟨c.scene, c.pc + 1⟩ && outside m w ⟨c.scene, pc⟩
+       | .go pc => outside m w ⟨c.scene, pc⟩
+       | .jump sc pc => outside m w ⟨sc, pc⟩
+       | .call sc pc => outside m w ⟨sc, pc⟩ && outside m w ⟨c.scene, c.pc + 1⟩
+       | .ret | .returnmenu => true
+       | _ => outside m w ⟨c.scene, c.pc + 1⟩) = true → Safe m w t) step
+    (set := fun _ _ h => ⟨h, hs⟩)
+    (test := fun _ _ h => by
+      simp only [Bool.and_eq_true] at h
+      split
+      · exact ⟨h.1, hs⟩
+      · exact ⟨h.2, hs⟩)
+    (go := fun _ h => ⟨h, hs⟩)
+    (jump := fun _ _ h => ⟨h, hs⟩)
+    (call := fun _ _ h => by
+      simp only [Bool.and_eq_true] at h
+      exact ⟨h.1, by simp only [List.all_cons, h.2, hs, Bool.and_self]⟩)
+    (ret := fun _ => by
+      cases hstk : s.stack with
+      | nil => exact titleSafe
+      | cons dest rest =>
+        simp only [hstk, List.all_cons, Bool.and_eq_true] at hs
+        exact ⟨hs.1, hs.2⟩)
+    (returnmenu := fun _ => titleSafe)
+    (narInterrupt := fun _ _ _ => titleSafe)
+    (menuInterrupt := fun _ _ _ _ => titleSafe)
+    (menuChoose := fun _ _ _ _ h => ⟨h, hs⟩)
+    (syscom := fun _ h => ⟨h, hs⟩)
+    (narAdvance := fun _ h => ⟨h, hs⟩)
+    (event := fun _ h => ⟨h, hs⟩)
+    (dialog := fun _ _ h => ⟨h, hs⟩)
+    (nameCheck := fun _ _ _ _ _ h => ⟨h, hs⟩)
+    check
 
 private theorem noWriteOutside (bounds : menu.pc < writer.pc)
     (cut : closed p menu writer = true) (safe : Safe menu writer s) :
@@ -125,18 +155,50 @@ private theorem dispatch_sound {p : Program} {s t : State} {slot : Slot}
     (val : s.regs.read slot = v) (h : dispatchNext slot v c op = some dest)
     (step : execute p s c op a = some t) (active : t.cursor = some d) :
     d = dest ∧ t.stack = s.stack ∧ t.regs.read slot = v := by
-  cases op <;> cases a <;> simp only [execute,Option.pure_def] at step <;> try contradiction
-  all_goals simp only [dispatchNext] at h <;> try contradiction
-  all_goals try (split at h <;> try contradiction)
-  all_goals repeat' first | split at step | contradiction
-  all_goals try simp only [Option.bind_eq_bind,Option.bind,guard] at step
-  all_goals repeat' first | split at step | contradiction
-  all_goals cases step
-  all_goals try simp_all [title,Expr.eval,ReadFlow.specialize_eval val]
-  all_goals rename_i e alt unused lit spec _
-  all_goals have eqn := ReadFlow.specialize_eval val e
-  all_goals rw [spec] at eqn
-  all_goals simp_all [Expr.eval]
+  refine execute_cases (motive := fun op _ t =>
+      dispatchNext slot v c op = some dest → t.cursor = some d →
+      d = dest ∧ t.stack = s.stack ∧ t.regs.read slot = v) step
+    (set := fun _ _ h _ => by simp only [dispatchNext] at h; contradiction)
+    (test := fun e alt h act => by
+      simp only [dispatchNext] at h
+      cases spec : ReadFlow.specialize slot v e with
+      | lit lit =>
+        simp only [spec, Option.pure_def, Option.some.injEq] at h
+        have eqn := ReadFlow.specialize_eval val e
+        rw [spec] at eqn
+        simp only [Expr.eval] at eqn
+        rw [← eqn] at act ⊢
+        by_cases hne : (lit != 0) = true
+        · rw [if_pos hne] at h act ⊢
+          exact ⟨(Option.some.inj act).symm.trans h, rfl, val⟩
+        · rw [if_neg hne] at h act ⊢
+          exact ⟨(Option.some.inj act).symm.trans h, rfl, val⟩
+      | read _ => simp only [spec] at h; contradiction
+      | bin _ _ _ => simp only [spec] at h; contradiction)
+    (go := fun _ h act => by
+      simp only [dispatchNext, Option.some.injEq] at h
+      exact ⟨(Option.some.inj act).symm.trans h, rfl, val⟩)
+    (jump := fun _ _ h act => by
+      simp only [dispatchNext, Option.some.injEq] at h
+      exact ⟨(Option.some.inj act).symm.trans h, rfl, val⟩)
+    (call := fun _ _ h _ => by simp only [dispatchNext] at h; contradiction)
+    (ret := fun h _ => by simp only [dispatchNext] at h; contradiction)
+    (returnmenu := fun h _ => by simp only [dispatchNext] at h; contradiction)
+    (narInterrupt := fun _ _ _ act => by simp only [title] at act; contradiction)
+    (menuInterrupt := fun _ _ _ h _ => by simp only [dispatchNext] at h; contradiction)
+    (menuChoose := fun _ _ _ _ h _ => by simp only [dispatchNext] at h; contradiction)
+    (syscom := fun _ h act => by
+      simp only [dispatchNext, Option.some.injEq] at h
+      exact ⟨(Option.some.inj act).symm.trans h, rfl, val⟩)
+    (narAdvance := fun _ h act => by
+      simp only [dispatchNext, Option.some.injEq] at h
+      exact ⟨(Option.some.inj act).symm.trans h, rfl, val⟩)
+    (event := fun _ h act => by
+      simp only [dispatchNext, Option.some.injEq] at h
+      exact ⟨(Option.some.inj act).symm.trans h, rfl, val⟩)
+    (dialog := fun _ _ h _ => by simp only [dispatchNext] at h; contradiction)
+    (nameCheck := fun _ _ _ _ _ h _ => by simp only [dispatchNext] at h; contradiction)
+    h active
 
 private def exits (p : Program) (m w : Cursor) (slot : Slot) (v : Int) (c : Cursor) : Nat → Bool
   | 0 => outside m w c

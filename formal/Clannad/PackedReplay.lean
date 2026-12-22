@@ -144,7 +144,7 @@ theorem run_eq (spec : State → α → List Action → Option β)
   | none => simp [cur] at bound; omega
   | some pos =>
     simp [cur] at bound ⊢
-    have start : s.afterNarrations pos 0 = s := by cases s; simp_all [State.afterNarrations]
+    have start : s.afterNarrations pos 0 = s := State.afterNarrations_zero cur
     simpa only [start] using span (fun t => spec t m) (s.afterNarrations pos)
       (fun i h => transparent s m pos i (by omega)) terminal
 
@@ -220,7 +220,7 @@ theorem lookupPC_spec (xs : Array Cursor) (pos : Cursor)
   split
   · rename_i h
     let mid : Fin xs.size := ⟨(lo+hi)/2, by omega⟩
-    have midVal : xs[(lo+hi)/2]! = xs[mid] := by simp [mid, getElem!_pos, show (lo+hi)/2 < xs.size by omega]
+    have midVal : xs[(lo+hi)/2]! = xs[mid] := getElem!_pos xs ((lo+hi)/2) (by omega)
     dsimp only
     split
     · rename_i hit
@@ -228,13 +228,17 @@ theorem lookupPC_spec (xs : Array Cursor) (pos : Cursor)
       intro j ge
       have le := sorted mid j ge
       rw [midVal] at hit
-      simp [cursorLE] at *; omega
+      simp only [cursorLE, Bool.or_eq_true, Bool.and_eq_true, decide_eq_true_eq, beq_iff_eq] at hit le ⊢
+      omega
     · rename_i miss
       apply lookupPC_spec xs pos sorted (mid.val+1) hi bound _ right
       intro j lt
       have le := sorted j mid (show j.val ≤ mid.val by omega)
       rw [midVal] at miss
-      simp [cursorLE] at *; omega
+      simp only [cursorLE, Bool.or_eq_true, Bool.and_eq_true, Bool.or_eq_false_iff,
+        Bool.and_eq_false_iff, decide_eq_true_eq, decide_eq_false_iff_not, beq_iff_eq,
+        beq_eq_false_iff_ne] at miss le ⊢
+      omega
   · intro j
     constructor
     · intro found
@@ -252,14 +256,21 @@ theorem orderedCursors_sorted (cursors : List Cursor) :
     ∀ i j : Fin (orderedCursors cursors).size, i ≤ j →
       cursorLE (orderedCursors cursors)[i] (orderedCursors cursors)[j] = true := by
   have sorted := List.sorted_mergeSort (le := cursorLE)
-    (by intros; simp [cursorLE] at *; omega)
-    (by intros; simp [cursorLE]; omega) cursors
+    (by
+      intro a b c hab hbc
+      simp only [cursorLE, Bool.or_eq_true, Bool.and_eq_true, decide_eq_true_eq, beq_iff_eq] at hab hbc ⊢
+      omega)
+    (by
+      intro a b
+      simp only [cursorLE, Bool.or_eq_true, Bool.and_eq_true, decide_eq_true_eq, beq_iff_eq]
+      omega) cursors
   intro i j le
   by_cases same : i = j
-  · subst j; simp [cursorLE]
+  · subst j
+    simp only [cursorLE, beq_self_eq_true, Nat.le_refl, decide_true, Bool.and_self, Bool.or_true]
   · have lt : i.val < j.val := by have ne : i.val ≠ j.val := fun h => same (Fin.ext h); change i.val ≤ j.val at le; omega
-    exact List.pairwise_iff_getElem.mp sorted i j (by simpa [orderedCursors] using i.isLt)
-      (by simpa [orderedCursors] using j.isLt) lt
+    exact List.pairwise_iff_getElem.mp sorted i j (by simpa only [orderedCursors, Array.size_toArray] using i.isLt)
+      (by simpa only [orderedCursors, Array.size_toArray] using j.isLt) lt
 
 def indexedRoom (xs : Array Cursor) (pos : Cursor) (room : Nat) : Nat :=
   match xs[lookupPC xs pos 0 xs.size]? with
@@ -279,9 +290,14 @@ theorem indexedRoom_clear {cursors : List Cursor}
     · exact h
     · exact Nat.lt_of_lt_of_le h before_le
   intro c mem eq
-  have member : c ∈ xs := by simp [xs, orderedCursors, List.mem_mergeSort, mem]
+  have member : c ∈ xs := by
+    simp only [xs, orderedCursors, Array.mem_toArray, List.mem_mergeSort]
+    exact mem
   obtain ⟨j, hj, site⟩ := Array.mem_iff_getElem.mp member
-  have target : cursorLE pos xs[j] = true := by rw [site, ← eq]; simp [cursorLE, offset]
+  have target : cursorLE pos xs[j] = true := by
+    rw [site, ← eq]
+    simp only [cursorLE, offset, beq_self_eq_true, Nat.le_add_right, decide_true,
+      Bool.and_self, Bool.or_true]
   have kj := (spec ⟨j, hj⟩).mp target
   have hk : k < xs.size := by omega
   have first := (spec ⟨k, hk⟩).mpr (Nat.le_refl _)
@@ -290,13 +306,14 @@ theorem indexedRoom_clear {cursors : List Cursor}
   change cursorLE xs[k] xs[j] = true at last
   rw [site, ← eq] at last
   change cursorLE pos xs[k] = true at first
-  simp [cursorLE, offset] at first last
+  simp only [cursorLE, offset, Bool.or_eq_true, Bool.and_eq_true,
+    decide_eq_true_eq, beq_iff_eq] at first last
   have sc : pos.scene = xs[k].scene := by omega
   have pc : pos.pc ≤ xs[k].pc := by omega
-  simp [sc] at last
   have close := Nat.lt_of_lt_of_le h
     (show before pos xs[k] room ≤ xs[k].pc - pos.pc by
-      simpa [before, sc, pc] using Nat.min_le_right room (xs[k].pc - pos.pc))
+      simpa only [before, sc, beq_self_eq_true, pc, decide_true, Bool.and_self, ↓reduceIte]
+        using Nat.min_le_right room (xs[k].pc - pos.pc))
   omega
 
 end Clannad.PackedReplay

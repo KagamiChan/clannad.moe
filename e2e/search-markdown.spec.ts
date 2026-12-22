@@ -88,7 +88,7 @@ test('keyboard search handles multiple terms, caps results and opens ordered pat
   await search.options.first().click()
   await expect(page.locator('.choice').first()).toBeVisible()
   await expect(guide.drawer.locator('.choice')).toHaveCount(4)
-  expect(await guide.drawer.locator('.choices [aria-hidden]').allInnerTexts()).toEqual(['→', '→'])
+  expect(await guide.drawer.locator('.choices > span > [aria-hidden]').allInnerTexts()).toEqual(['→', '→'])
   await expect(guide.drawer.locator('.eventflags')).toHaveCount(2)
   await expect(guide.drawer.locator('[title*="原版箭头"], .choice[title]')).toHaveCount(0)
   await guide.closeDrawer()

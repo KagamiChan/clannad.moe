@@ -13,7 +13,10 @@ export function legacyLocaleRedirect(location: ParsedLocation, pathname?: string
   const href = pathname ? location.href.replace(/^[^?#]*/, pathname) : location.href
   return redirect({
     href: '/' + LANG_KEY[requestLanguage()] + href,
-    headers: { Vary: 'Cookie, Accept-Language' },
+    headers: {
+      Vary: 'Cookie, Accept-Language',
+      'Cache-Control': 'private, no-store',
+    },
     replace: true,
   })
 }

@@ -23,7 +23,7 @@ import {
 import { DisclosureCard } from '@/components/ui/disclosure'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
-import { cn } from '@/lib/utils'
+import { cn, isImeKey } from '@/lib/utils'
 import { coreValue, m, type Lang } from './i18n'
 import { EventIcon } from './icons'
 import { linkClass, pivotClass, type CompanionModel, type SaveControls } from './companion-model'
@@ -75,11 +75,7 @@ export function ProgressTab({ model, save, dragging }: ProgressProps) {
       <Separator />
       <SpecialEventsList model={model} />
       <Separator />
-      <ResetProgressControl
-        key={save.saveBusy ? 'reading' : 'idle'}
-        lang={model.lang}
-        onResetProgress={save.onResetProgress}
-      />
+      <ResetProgressControl lang={model.lang} save={save} />
     </>
   )
 }
@@ -748,15 +744,50 @@ function SpecialEventsList({ model }: { model: CompanionModel }) {
   )
 }
 
-function ResetProgressControl({ lang, onResetProgress }: { lang: Lang; onResetProgress: () => void }) {
+function ResetProgressControl({ lang, save }: { lang: Lang; save: SaveControls }) {
+  const { saveBusy, onResetProgress } = save
   const locale = { locale: lang }
   const [confirmReset, setConfirmReset] = useState(false)
   const announce = useAnnounce()
+  const triggerRef = useRef<HTMLButtonElement>(null)
+  const cancelRef = useRef<HTMLButtonElement>(null)
+  const wasConfirmingRef = useRef(false)
+
+  useEffect(() => {
+    setConfirmReset(false)
+  }, [saveBusy])
+
+  useEffect(() => {
+    if (confirmReset) {
+      wasConfirmingRef.current = true
+      cancelRef.current?.focus()
+    } else if (wasConfirmingRef.current) {
+      wasConfirmingRef.current = false
+      triggerRef.current?.focus()
+    }
+  }, [confirmReset])
+
+  useEffect(() => {
+    if (!confirmReset) return
+    const sheet = cancelRef.current?.closest('[role="dialog"]')
+    if (!sheet) return
+    function onKeyDown(event: KeyboardEvent) {
+      if (event.key !== 'Escape' || isImeKey(event) || event.cancelBubble) return
+      if (!(event.target instanceof Element) || event.target.closest('[role="dialog"]') !== sheet) return
+      event.preventDefault()
+      event.stopPropagation()
+      setConfirmReset(false)
+    }
+    window.addEventListener('keydown', onKeyDown, { capture: true })
+    return () => window.removeEventListener('keydown', onKeyDown, { capture: true })
+  }, [confirmReset])
+
   return (
     <section className="space-y-2">
       <div className="flex flex-wrap items-center justify-between gap-2">
         {!confirmReset && (
           <Button
+            ref={triggerRef}
             type="button"
             variant="ghost"
             size="sm"
@@ -787,6 +818,7 @@ function ResetProgressControl({ lang, onResetProgress }: { lang: Lang; onResetPr
               <span>{m.ui_companion_reset_confirm_btn({}, locale)}</span>
             </Button>
             <Button
+              ref={cancelRef}
               type="button"
               size="sm"
               variant="ghost"

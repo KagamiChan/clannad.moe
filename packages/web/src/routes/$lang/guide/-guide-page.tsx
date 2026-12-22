@@ -7,10 +7,23 @@ import { getCachedChapter, loadChapter, loadGuideSection } from '../../../chapte
 import { useContext, useState } from 'react'
 import { m, type Lang } from '../../../i18n'
 import { resolveGuideUrl, sectionLink } from '../../../manifest'
+import { site } from '../../../editorial'
 import { GuideChartContext } from '../../../Guide'
 import { Chart } from '../../../chart'
 
 type NodeIndex = Record<string, NodeIndexEntry>
+
+export function loadGuideChapter({
+  params,
+  context,
+  deps,
+}: {
+  params: { route: string; page?: string }
+  context: { lang: Lang }
+  deps: { node: string }
+}) {
+  return loadGuideRoute(context.lang, params.route, params.page, deps.node)
+}
 
 export async function loadGuideRoute(lang: Lang, routeId: string, page: string | undefined, nodeId: string) {
   const resolved = resolveGuideUrl(routeId, page)
@@ -87,10 +100,12 @@ export function GuideChapterPending() {
 
 export function GuideLoadErrorPage() {
   const { lang } = getRouteApi('/$lang').useRouteContext()
+  const message = m.ui_load_failed({}, { locale: lang })
   return (
     <main className="book">
+      <title>{`${message} · ${site}`}</title>
       <div className="load-error" role="alert">
-        <span>{m.ui_load_failed({}, { locale: lang })}</span>
+        <span>{message}</span>
         <button type="button" onClick={() => location.reload()}>
           {m.ui_reload_page({}, { locale: lang })}
         </button>

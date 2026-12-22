@@ -5,3 +5,7 @@ export function validateGuideSearch(search: Record<string, unknown>): GuideSearc
     node: typeof search.node === 'string' && search.node ? search.node : undefined,
   }
 }
+
+export function guideChapterLoaderDeps({ search }: { search: GuideSearch }) {
+  return { node: search.node ?? '' }
+}

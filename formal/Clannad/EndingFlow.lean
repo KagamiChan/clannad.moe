@@ -81,17 +81,119 @@ theorem successors_sound {marked : Nat → Bool} {p : Program} {s t : State}
     (realStep : execute p s c op a = some t) (active : t.cursor = some d)
     (computed : successors marked c (frames marked s.stack) (signature s.regs) op = some out) :
     (keep marked d (frames marked t.stack),signature t.regs) ∈ out := by
-  cases op <;> cases a <;> simp only [execute, Option.pure_def] at realStep <;> try contradiction
-  all_goals repeat' first | split at realStep | contradiction
-  all_goals try simp only [Option.bind_eq_bind, Option.bind, guard] at realStep
-  all_goals repeat' first | split at realStep | contradiction
-  all_goals cases realStep
-  all_goals try contradiction
-  all_goals simp only [State.cursor, Option.some.injEq] at active
-  all_goals try subst d
-  all_goals simp only [successors] at computed
-  all_goals repeat' first | split at computed | contradiction
-  all_goals cases computed
-  all_goals simp_all [write_sig, known_eval, frames_cons, List.mem_cons, title, keep]
+  refine execute_cases (motive := fun op _ t =>
+      t.cursor = some d →
+      successors marked c (frames marked s.stack) (signature s.regs) op = some out →
+      (keep marked d (frames marked t.stack), signature t.regs) ∈ out) realStep
+    (set := fun r e act comp => by
+      cases Option.some.inj act
+      simp only [successors] at comp
+      cases hrel : relevant r with
+      | false =>
+        simp only [hrel, Bool.false_eq_true, ↓reduceIte, Option.some.injEq] at comp
+        subst out
+        simp only [write_sig, hrel, Bool.false_eq_true, ↓reduceIte, List.mem_singleton]
+      | true =>
+        simp only [hrel, ↓reduceIte] at comp
+        cases hkn : known e with
+        | false => simp only [hkn, Bool.false_eq_true, ↓reduceIte] at comp; contradiction
+        | true =>
+          simp only [hkn, ↓reduceIte, Option.some.injEq] at comp
+          subst out
+          simp only [write_sig, hrel, ↓reduceIte, known_eval hkn, List.mem_singleton])
+    (test := fun e pc act comp => by
+      simp only [successors] at comp
+      cases hkn : known e with
+      | true =>
+        simp only [hkn, ↓reduceIte, Option.some.injEq] at comp
+        subst out
+        rw [known_eval hkn]
+        cases hcond : (e.eval s.regs != 0)
+        · simp only [hcond, Bool.false_eq_true, ↓reduceIte, Option.some.injEq] at act ⊢
+          subst d
+          exact List.mem_singleton_self _
+        · simp only [hcond, ↓reduceIte, Option.some.injEq] at act ⊢
+          subst d
+          exact List.mem_singleton_self _
+      | false =>
+        simp only [hkn, Bool.false_eq_true, ↓reduceIte, Option.some.injEq] at comp
+        subst out
+        cases hcond : (e.eval s.regs != 0)
+        · simp only [hcond, Bool.false_eq_true, ↓reduceIte, Option.some.injEq] at act ⊢
+          subst d
+          exact List.mem_cons_of_mem _ (List.mem_singleton_self _)
+        · simp only [hcond, ↓reduceIte, Option.some.injEq] at act ⊢
+          subst d
+          exact List.mem_cons_self _ _)
+    (go := fun _ act comp => by
+      cases Option.some.inj act
+      simp only [successors, Option.some.injEq] at comp
+      subst out
+      exact List.mem_singleton_self _)
+    (jump := fun _ _ act comp => by
+      cases Option.some.inj act
+      simp only [successors, Option.some.injEq] at comp
+      subst out
+      exact List.mem_singleton_self _)
+    (call := fun _ _ act comp => by
+      cases Option.some.inj act
+      simp only [successors, Option.some.injEq] at comp
+      subst out
+      simp only [frames_cons, List.mem_singleton])
+    (ret := fun act comp => by
+      simp only [successors, Option.some.injEq] at comp
+      subst out
+      cases hstk : s.stack with
+      | nil => simp only [hstk, title] at act; contradiction
+      | cons dest rest =>
+        simp only [hstk, Option.some.injEq] at act
+        subst d
+        simp only [hstk, frames_cons, List.mem_singleton])
+    (returnmenu := fun act _ => by simp only [title] at act; contradiction)
+    (narInterrupt := fun _ _ act _ => by simp only [title] at act; contradiction)
+    (menuInterrupt := fun _ _ _ act _ => by simp only [title] at act; contradiction)
+    (menuChoose := fun r _ _ _ act comp => by
+      cases Option.some.inj act
+      simp only [successors] at comp
+      cases hrel : relevant r with
+      | true => simp only [hrel, ↓reduceIte] at comp; contradiction
+      | false =>
+        simp only [hrel, Bool.false_eq_true, ↓reduceIte, Option.some.injEq] at comp
+        subst out
+        simp only [write_sig, hrel, Bool.false_eq_true, ↓reduceIte, List.mem_singleton])
+    (syscom := fun _ act comp => by
+      cases Option.some.inj act
+      simp only [successors, Option.some.injEq] at comp
+      subst out
+      exact List.mem_singleton_self _)
+    (narAdvance := fun _ act comp => by
+      cases Option.some.inj act
+      simp only [successors, Option.some.injEq] at comp
+      subst out
+      exact List.mem_singleton_self _)
+    (event := fun _ act comp => by
+      cases Option.some.inj act
+      simp only [successors, Option.some.injEq] at comp
+      subst out
+      exact List.mem_singleton_self _)
+    (dialog := fun r _ act comp => by
+      cases Option.some.inj act
+      simp only [successors] at comp
+      cases hrel : relevant r with
+      | true => simp only [hrel, ↓reduceIte] at comp; contradiction
+      | false =>
+        simp only [hrel, Bool.false_eq_true, ↓reduceIte, Option.some.injEq] at comp
+        subst out
+        simp only [write_sig, hrel, Bool.false_eq_true, ↓reduceIte, List.mem_singleton])
+    (nameCheck := fun r _ _ _ _ act comp => by
+      cases Option.some.inj act
+      simp only [successors] at comp
+      cases hrel : relevant r with
+      | true => simp only [hrel, ↓reduceIte] at comp; contradiction
+      | false =>
+        simp only [hrel, Bool.false_eq_true, ↓reduceIte, Option.some.injEq] at comp
+        subst out
+        simp only [write_sig, hrel, Bool.false_eq_true, ↓reduceIte, List.mem_singleton])
+    active computed
 
 end Clannad.Ending

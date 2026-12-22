@@ -19,18 +19,25 @@ export const CommentBodyStory: Story = {
   name: 'CommentBody',
   loaders: [
     async ({ globals }) => ({
-      example: (await loadExamples(['misae_0020'], storyLocale(globals)))[0],
+      examples: await loadExamples(['misae_0020', 'nagisa_0300'], storyLocale(globals)),
     }),
   ],
   render: (_, { loaded }) => {
-    const { node, lang } = loaded.example
+    const examples = loaded.examples as Awaited<ReturnType<typeof loadExamples>>
     return (
       <RouterContextProvider router={storyRouter}>
-        <div className="drawer grid w-[min(420px,100%)] gap-3 rounded-xl border border-border bg-white p-5">
-          <h3>
-            {m.ui_note_label({}, { locale: lang })} · {node.comment.title}
-          </h3>
-          <CommentBody comment={node.comment} lang={lang} />
+        <div className="flex flex-wrap items-start gap-4">
+          {examples.map(({ node, lang }) => (
+            <div
+              key={node.id}
+              className="drawer grid w-[min(420px,100%)] gap-3 rounded-xl border border-border bg-white p-5"
+            >
+              <h3>
+                {m.ui_note_label({}, { locale: lang })} · {node.comment!.title}
+              </h3>
+              <CommentBody comment={node.comment!} lang={lang} />
+            </div>
+          ))}
         </div>
       </RouterContextProvider>
     )

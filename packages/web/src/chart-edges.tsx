@@ -25,7 +25,7 @@ export function ChartEdges({
     >
       <defs>
         <marker id={arrowId} markerWidth="7" markerHeight="7" refX="6" refY="3.5" orient="auto">
-          <path d="M0.5 0.7 L6 3.5 L0.5 6.3 Z" fill="#89a0b6" />
+          <path d="M0.5 0.7 L6 3.5 L0.5 6.3 Z" fill="var(--chart-edge)" />
         </marker>
         {overlay && (
           <>
@@ -38,7 +38,7 @@ export function ChartEdges({
           </>
         )}
         <marker id={arrowActiveId} markerWidth="7" markerHeight="7" refX="6" refY="3.5" orient="auto">
-          <path d="M0.5 0.7 L6 3.5 L0.5 6.3 Z" fill="#c47f17" />
+          <path d="M0.5 0.7 L6 3.5 L0.5 6.3 Z" fill="var(--chart-edge-active)" />
         </marker>
       </defs>
       {layout.paths.map((edge, index) => {
@@ -66,7 +66,9 @@ export function ChartEdges({
               ' transition-[stroke,stroke-width] duration-150'
             }
             shapeRendering="geometricPrecision"
-            stroke={onPath ? '#31745b' : trap ? '#af5163' : highlighted ? '#c47f17' : '#89a0b6'}
+            stroke={
+              onPath ? '#31745b' : trap ? '#af5163' : highlighted ? 'var(--chart-edge-active)' : 'var(--chart-edge)'
+            }
             strokeWidth={onPath || trap ? '2.8' : highlighted ? '2.2' : '1.6'}
             strokeDasharray={trap ? '5 4' : undefined}
             fill="none"

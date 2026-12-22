@@ -55,14 +55,19 @@ def Program.narrationRoom (p : Program) (pos : Cursor) : Nat :=
 def State.afterNarrations (s : State) (pos : Cursor) (n : Nat) : State :=
   {s with cursor := some {pos with pc := pos.pc+n}}
 
+@[simp] theorem State.afterNarrations_zero {s : State} {pos : Cursor}
+    (cur : s.cursor = some pos) : s.afterNarrations pos 0 = s := by
+  cases s
+  simp only [State.afterNarrations, Nat.add_zero, State.mk.injEq, and_true, true_and]
+  exact cur.symm
+
 theorem replay_narrations (cur : s.cursor = some pos) (room : n ≤ p.narrationRoom pos) :
     replay p s (List.replicate n .advance) = some (s.afterNarrations pos n) := by
   cases h : p.findScene? pos.scene with
   | none =>
-    simp [Program.narrationRoom,h] at room
+    simp only [Program.narrationRoom, h, Option.map_none', Option.getD_none, Nat.le_zero] at room
     subst n
-    cases s
-    simp_all [replay,State.afterNarrations]
+    simp only [List.replicate_zero, replay, State.afterNarrations_zero cur]
   | some sc =>
     have found := p.sceneTable.lookup_eq_find pos.scene
     change p.findScene? pos.scene = _ at found

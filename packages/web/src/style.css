@@ -107,6 +107,7 @@
   --ink-primary: #1b2b3a;
   --ink-secondary: #374c60;
   --ink-muted: #586e82;
+  --ink-placeholder: var(--ink-muted);
 
   --accent-sky: #256aa8;
   --accent-sky-deep: #1b5386;
@@ -122,6 +123,13 @@
 
   --border-soft: #dce5ee;
   --border-strong: #b8cadb;
+  --border-interactive: #6e859b;
+
+  --focus-ring: #9a5f0a;
+  --focus-halo: #ffffff;
+  --progress-gold: #9a5f0a;
+  --chart-edge: #6b8298;
+  --chart-edge-active: #9a5f0a;
 
   --shadow-card: 0 1px 3px rgba(27, 43, 58, 0.05), 0 1px 2px rgba(27, 43, 58, 0.03);
   --shadow-card-hover: 0 8px 20px rgba(37, 106, 168, 0.1), 0 2px 6px rgba(27, 43, 58, 0.05);
@@ -145,8 +153,8 @@
   --accent-foreground: var(--ink-primary);
   --destructive: #b4364a;
   --border: var(--border-soft);
-  --input: var(--border-soft);
-  --ring: var(--accent-gold);
+  --input: var(--border-interactive);
+  --ring: var(--focus-ring);
 
   font-family:
     'IBM Plex Sans', 'IBM Plex Sans SC', 'IBM Plex Sans JP', system-ui, -apple-system, 'PingFang SC',
@@ -181,9 +189,11 @@
   select:focus-visible,
   input:focus-visible,
   summary:focus-visible,
-  a:focus-visible {
-    outline: 2.5px solid var(--accent-gold);
+  a:focus-visible,
+  [tabindex="0"]:focus-visible {
+    outline: 2.5px solid var(--focus-ring);
     outline-offset: 2px;
+    box-shadow: 0 0 0 2px var(--focus-halo);
   }
 }
 
@@ -482,6 +492,10 @@
     mask-image: linear-gradient(to right, black calc(100% - 1.25rem), transparent);
   }
 
+  .comparison-hint + .editorial-table:focus-visible {
+    mask-image: none;
+  }
+
   .comparison-hint + .editorial-table :is(td, th):last-child {
     padding-right: 1.5rem;
   }
@@ -558,9 +572,13 @@
 }
 .chapter-reading > section {
   height: calc(100cqh - 100%);
-  padding-inline: max(1.25rem, (100% - 44rem) / 2);
   overscroll-behavior: contain;
   background-color: white;
+}
+.chapter-reading > section > header,
+.chapter-reading > section > .chapter-reading-body,
+.chapter-reading > section[aria-busy] {
+  padding-inline: max(1.25rem, (100% - 44rem) / 2);
 }
 .chapter-reading > section a { color: var(--accent-sky-deep); text-underline-offset: 3px; }
 .chapter-reading li:target { background: var(--accent-gold-soft); }
@@ -596,6 +614,11 @@
   color: var(--ink-secondary);
 }
 .app .viewport { overflow-anchor: none; }
+.viewport:focus-visible {
+  outline: 2.5px solid var(--focus-ring);
+  outline-offset: -4.5px;
+  box-shadow: inset 0 0 0 2px var(--focus-halo);
+}
 @media (width > 760px) {
   .app .chapter { justify-content: flex-start; }
   .app .chapter:has(.planner-target-pill) { padding-right: calc(var(--sheet-width) + 1rem); }

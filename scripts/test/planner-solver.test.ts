@@ -3,7 +3,7 @@ import { historyDiagram } from '../planner/history-diagram.ts'
 import type { History } from '@clannad/core/planner-transition'
 import assert from 'node:assert/strict'
 import { test } from 'vitest'
-import { createPathPlanner } from '@clannad/core/path-planner'
+import { createPathPlanner, type Plan } from '@clannad/core/path-planner'
 import type { PlannerNode } from '@clannad/core/planner-types'
 import { plannerClearKey, setOrbCount } from '@clannad/core/save'
 import { data } from './planner-snapshot.ts'
@@ -371,4 +371,109 @@ test('Fuko’s second good ending verifies the hallway call even when the prank 
     planner.resume(target, [], { ...later, current: { ...later.current, apr24_0200: 'apr24_0220' } }).status,
     'unavailable',
   )
+})
+
+test('mid-game resume keeps join caches bounded, canonicalizes join keys, and rejects invalid deferred paths', async () => {
+  // Prefix forces (M1=A => M2=C) and (M1=B => M2=D) before resume node R.
+  // Suffix branch 1 requires incompatible (M1=A, M2=D) in fewer gates (must be rejected at targetId).
+  // Suffix branches 2 & 3 require equivalent (M1=B, M2=D) accumulated in opposite gate orders.
+  const graph = fixture([
+    { id: 'X', section: 0, menu: true, edges: [{ to: 'A' }, { to: 'B' }] },
+    { id: 'A', section: 0, pick: ['M1', 'A'], edges: [{ to: 'C' }] },
+    { id: 'B', section: 0, pick: ['M1', 'B'], edges: [{ to: 'D' }] },
+    { id: 'C', section: 0, pick: ['M2', 'C'], edges: [{ to: 'R' }] },
+    { id: 'D', section: 0, pick: ['M2', 'D'], edges: [{ to: 'R' }] },
+    {
+      id: 'R',
+      section: 0,
+      menu: true,
+      edges: [{ to: 'bad1' }, { to: 'ok1' }, { to: 'ok2' }],
+    },
+    { id: 'bad1', section: 0, gates: [accepts('M1', 'A')], edges: [{ to: 'bad2', gates: [accepts('M2', 'D')] }] },
+    { id: 'bad2', section: 0, edges: [{ to: 'end' }] },
+    {
+      id: 'ok1',
+      section: 0,
+      gates: [accepts('M1', 'B')],
+      edges: [{ to: 'ok1b', gates: [accepts('M2', 'D')] }],
+    },
+    { id: 'ok1b', section: 0, edges: [{ to: 'end', gates: [accepts('M1', 'B')] }] },
+    {
+      id: 'ok2',
+      section: 0,
+      gates: [accepts('M2', 'D')],
+      edges: [{ to: 'ok2b', gates: [accepts('M1', 'B')] }],
+    },
+    { id: 'ok2b', section: 0, edges: [{ to: 'end' }] },
+    endNode,
+  ])
+  graph.questions = { M1: ['A', 'B'], M2: ['C', 'D'] }
+
+  const actual = createPathPlanner(graph).plan('end', [], { start: 'R' })
+  const expected = uncached(graph).plan('end', [], { start: 'R' })
+  assert.deepEqual(actual, expected)
+  assert.equal(actual.status, 'blocked')
+  assert.deepEqual(
+    actual.missing.map((g) => (g.kind === 'history' ? [g.key, g.accepts] : g)),
+    [
+      ['M1', ['B']],
+      ['M2', ['D']],
+    ],
+  )
+
+  // Negative control: when only the incompatible (M1=A, M2=D) suffix branch exists,
+  // deferred intermediate checks must still reject the path at targetId.
+  const impossible = fixture(
+    graph.nodes
+      .filter((n) => !n.id.startsWith('ok'))
+      .map((n) => ({ ...n, edges: n.edges.filter((e) => !e.to.startsWith('ok')) })),
+  )
+  impossible.questions = graph.questions
+  assert.equal(createPathPlanner(impossible).plan('end', [], { start: 'R' }).status, 'unavailable')
+  assert.equal(uncached(impossible).plan('end', [], { start: 'R' }).status, 'unavailable')
+
+  // Verify bounded analysis.caches growth and canonical joins cache reuse.
+  const instrumented = await variant(
+    [
+      'const workspace = new Map<string, ReturnType<typeof prepare>>()',
+      'const workspace = new Map<string, ReturnType<typeof prepare>>(); let maxCaches = 0',
+    ],
+    [
+      'const result = search(target, progress, history, replay, { workspace, feasibilityOnly })',
+      'const result = search(target, progress, history, replay, { workspace, feasibilityOnly }); for (const a of workspace.values()) maxCaches = Math.max(maxCaches, a.caches.size)',
+    ],
+    ['if (!changed) return result', 'if (!changed) return { ...result, maxCaches } as Plan'],
+  )
+  const syntheticChecked = instrumented(graph).plan('end', [], { start: 'R' }) as Plan & { maxCaches?: number }
+  assert.ok(
+    (syntheticChecked.maxCaches ?? 0) <= 1,
+    `expected bounded analysis.caches, got ${syntheticChecked.maxCaches}`,
+  )
+
+  // Verify canonical joins key reuse when equivalent evidence is accumulated in different orders.
+  const joinsInstrumented = await variant(
+    ['const joins = new Map<string, boolean>()', 'const joins = new Map<string, boolean>(); let joinMisses = 0'],
+    ['if (!joins.has(key)) {', 'if (!joins.has(key)) { joinMisses++'],
+    [
+      "return blank('blocked', blockers)",
+      "return { ...blank('blocked', blockers), joinMisses, joinsSize: joins.size } as Plan",
+    ],
+  )
+  const reordered = joinsInstrumented(graph).plan('end', [], { start: 'R' }) as Plan & {
+    joinMisses?: number
+    joinsSize?: number
+  }
+  assert.equal(reordered.joinMisses, reordered.joinsSize)
+  assert.ok((reordered.joinsSize ?? 99) <= 3, `expected canonical joins reuse, got ${reordered.joinsSize}`)
+
+  const corpusChecked = instrumented(data).plan('apr23_0560', [], { start: 'apr19_0010' }) as Plan & {
+    maxCaches?: number
+  }
+  assert.equal(corpusChecked.status, 'blocked')
+  assert.ok((corpusChecked.maxCaches ?? 0) <= 1, `expected bounded analysis.caches, got ${corpusChecked.maxCaches}`)
+
+  const midGame = planner.plan('apr26_0260', [], { start: 'apr23_0010' })
+  assert.equal(midGame.status, 'blocked')
+  assert.ok(midGame.missing.length > 0 && midGame.missing.every((g) => g.kind === 'history'))
+  assert.deepEqual(midGame, planner.resume('apr26_0260', [], { start: 'apr23_0010' }))
 })
