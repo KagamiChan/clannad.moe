@@ -174,6 +174,75 @@ export function displayKinds(data: Section) {
   return result
 }
 
+export function chapterTitles(
+  section: Section,
+  table: SteamMenus | null | undefined,
+  branchDate: (date: string) => string,
+  skipLabel?: (badge: NonNullable<GraphNode['skipBadge']>) => string,
+) {
+  const nodes = new Map(section.nodes.map((node) => [node.id, node]))
+  const kindById = displayKinds(section)
+  // The VM's variant wires record the successor after a shot. All lineups
+  // reach it through the same choice and consequence cards in the guide.
+  const outgoing = new Map<string, string[]>()
+  const incoming = new Map<string, string[]>()
+  for (const { from, to } of section.edges.filter(isDrawnEdge)) {
+    const targets = outgoing.get(from) ?? []
+    targets.push(to)
+    outgoing.set(from, targets)
+    incoming.set(to, [...(incoming.get(to) ?? []), from])
+  }
+  const menuParents = new Map<string, string>()
+  for (const menu of table?.menus ?? []) {
+    if (!nodes.has(menu.parentId)) continue
+    if (menu.role === 'live-choice') {
+      for (const choice of menu.choices) if (choice.nodeId) menuParents.set(choice.nodeId, menu.parentId)
+    }
+  }
+
+  // Keep the same qualifiers on reading headings and incoming branch links.
+  const qualifiers = new Map<string, string>()
+  const duplicates = new Map<string, GraphNode[]>()
+  for (const node of section.nodes) {
+    if (node.visibility === 'hidden') continue
+    const key = kindById.get(node.id) + ':' + node.text.replace(/[?？]$/, '')
+    const peers = duplicates.get(key) ?? []
+    peers.push(node)
+    duplicates.set(key, peers)
+  }
+  for (const peers of duplicates.values()) {
+    for (const node of peers) {
+      if (node.skipBadge) {
+        if (skipLabel) qualifiers.set(node.id, skipLabel(node.skipBadge))
+        continue
+      }
+      if (peers.length < 2) continue
+      let context = menuParents.get(node.id)
+      if (node.kind === 'condition') {
+        // Different nodes can still have identical labels. Terminal transitions
+        // have no answers of their own, so use the preceding question instead.
+        const links = outgoing.has(node.id) ? outgoing : incoming
+        const contexts = (id: string) => (links.get(id) ?? []).flatMap((branch) => links.get(branch) ?? [])
+        const others = new Set(
+          peers
+            .filter((p) => p !== node)
+            .flatMap((p) => contexts(p.id))
+            .map((id) => nodes.get(id)?.text),
+        )
+        context = contexts(node.id).find((id) => !others.has(nodes.get(id)?.text))
+      }
+      const target = context && nodes.get(context)
+      if (target) qualifiers.set(node.id, target.kind === 'date' ? branchDate(target.text) : target.text)
+    }
+  }
+  function qualify(id: string, title: string) {
+    const context = qualifiers.get(id)
+    return context ? title + ' · ' + context : title
+  }
+
+  return { nodes, kindById, qualify }
+}
+
 // Read each fork with its immediate answers, then follow their paths in
 // chart order. A shared destination waits for the last incoming path.
 export function presentChapter(section: Section, eventMarks: readonly string[]) {

@@ -246,6 +246,7 @@ const RouteLinks = memo(function RouteLinks({
                         <Link
                           key={s.sectionId}
                           {...sectionLink(s.sectionId, lang)}
+                          aria-current={isCurrent ? 'page' : undefined}
                           className={cn(
                             navItem,
                             'block px-2.5 py-1.5 text-xs text-[var(--ink-secondary)]',

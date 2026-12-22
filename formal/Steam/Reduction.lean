@@ -65,31 +65,24 @@ inductive Matches (p : Compiled) (rows : Rows) (post : Post) : Key → Store →
       (next : Matches p rows post (d,rest,i) t) : Matches p rows post (c,stack,i) s
 
 abbrev Result (p : Compiled) (rows : Rows) (post : Post) (q : Key) :=
-  { f : Formula // ∀ s, f.eval s = true → Matches p rows post q s }
+  Formula.Cert (Matches p rows post q)
 
-structure Memo (p : Compiled) (rows : Rows) (post : Post) where
-  formulas : Formula.Cache := {}
-  states : Std.DHashMap Key (Result p rows post) := {}
+abbrev Memo (p : Compiled) (rows : Rows) (post : Post) :=
+  Formula.Memo Key (Matches p rows post)
 
 variable {p : Compiled} {rows : Rows} {post : Post}
 
-private def liftF (action : StateM Formula.Cache α) : StateM (Memo p rows post) α :=
-  fun m => let (a,c) := action m.formulas; (a,{m with formulas := c})
-
-private def reject (q : Key) : Result p rows post q :=
-  ⟨.lit false, by simp [Formula.eval]⟩
-
 private def choices (k : Slot) (n : Nat) (P : Fin n → Store → Prop)
-    (child : ∀ j : Fin n, StateM (Memo p rows post) {f : Formula // ∀ s, f.eval s = true → P j s})
+    (child : ∀ j : Fin n, StateM (Memo p rows post) (Formula.Cert (P j)))
     (js : List (Fin n)) : StateM (Memo p rows post)
-      {f : Formula // ∀ s, f.eval s = true → ∀ j ∈ js, P j (s.write k j.val)} := do
+      (Formula.Cert fun s => ∀ j ∈ js, P j (s.write k j.val)) := do
   match js with
   | [] => return ⟨.lit true, by simp⟩
   | i :: rest =>
     let a ← child i
-    let b ← liftF (Formula.rewrite k (.lit i.val) a.val)
+    let b ← Formula.liftF (Formula.rewrite k (.lit i.val) a.val)
     let tail ← choices k n P child rest
-    let out ← liftF (Formula.join none b.val tail.val)
+    let out ← Formula.liftF (Formula.join none b.val tail.val)
     return ⟨out.val, by
       intro s h j hj
       simp only [out.property, Formula.combine, Bool.and_eq_true] at h
@@ -109,7 +102,7 @@ private def calculate (p : Compiled) (rows : Rows) (post : Post)
     let r ← recall (d,rest,i)
     pure (⟨r.val, fun s h => .advance (step s) (seen s) (r.property s h)⟩ : Result p rows post (c,stack,i))
   match h : p.program.fetch c with
-  | none => return reject _
+  | none => return Formula.reject
   | some ⟨line, op⟩ =>
     match op with
     | .returnmenu =>
@@ -117,14 +110,14 @@ private def calculate (p : Compiled) (rows : Rows) (post : Post)
         if b : i < rows.size then
           if ok : rows[i].site = site p c line ∧ rows[i].children.size = 0 then
             return ⟨post i rows[i].site, fun _ pass => .exit h e b ok.1 ok.2 pass⟩
-      return reject _
+      return Formula.reject
     | .menu k opts =>
       if b : i < rows.size then
         if ok : rows[i].site = site p c line ∧ rows[i].children.size = opts.size ∧ 0 < opts.size then
           let kids := rows[i].children
           let r ← choices k kids.size (fun j => Matches p rows post (next,stack,kids[j]))
             (fun j => recall (next,stack,kids[j])) (List.finRange kids.size)
-          let out ← liftF (Formula.join none (post i rows[i].site) r.val)
+          let out ← Formula.liftF (Formula.join none (post i rows[i].site) r.val)
           return ⟨out.val, by
             intro s pass
             simp only [out.property, Formula.combine, Bool.and_eq_true] at pass
@@ -133,10 +126,10 @@ private def calculate (p : Compiled) (rows : Rows) (post : Post)
             have mem : (⟨j,hj⟩ : Fin kids.size) ∈ List.finRange kids.size :=
               List.mem_iff_getElem.mpr ⟨j, by simpa using hj, by simp [Fin.ext_iff]⟩
             simpa [kids,hj] using r.property s pass.2 _ mem⟩
-      return reject _
+      return Formula.reject
     | .set k e =>
       let r ← recall (next,stack,i)
-      let a ← liftF (Formula.rewrite k e r.val)
+      let a ← Formula.liftF (Formula.rewrite k e r.val)
       return ⟨a.val, by
         intro s pass
         rw [a.property] at pass
@@ -144,9 +137,9 @@ private def calculate (p : Compiled) (rows : Rows) (post : Post)
     | .test e pc =>
       let a ← recall (next,stack,i)
       let b ← recall (⟨c.scene,pc⟩,stack,i)
-      let yes ← liftF (Formula.join none (post i (arm (site p c line) true)) a.val)
-      let no ← liftF (Formula.join none (post i (arm (site p c line) false)) b.val)
-      let out ← liftF (Formula.join (some e) yes.val no.val)
+      let yes ← Formula.liftF (Formula.join none (post i (arm (site p c line) true)) a.val)
+      let no ← Formula.liftF (Formula.join none (post i (arm (site p c line) false)) b.val)
+      let out ← Formula.liftF (Formula.join (some e) yes.val no.val)
       return ⟨out.val, by
         intro s pass
         simp only [out.property, yes.property, no.property, Formula.combine, Bool.and_eq_true] at pass
@@ -158,24 +151,14 @@ private def calculate (p : Compiled) (rows : Rows) (post : Post)
     | .call sc pc => follow ⟨sc,pc⟩ (next :: stack) (by simp [transition,state,h,execute,next]) (by simp [observed,h])
     | .ret =>
       match stack with
-      | [] => return reject _
+      | [] => return Formula.reject
       | d :: rest =>
         let r ← recall (d,rest,i)
         return ⟨r.val, fun s pass => .advance (by simp [transition,state,h,execute]) (by simp [observed,h]) (r.property s pass)⟩
-    | _ => return reject _
-
-private def solve (p : Compiled) (rows : Rows) (post : Post) (fuel : Nat) (q : Key) :
-    StateM (Memo p rows post) (Result p rows post q) := do
-  match fuel with
-  | 0 => return reject _
-  | n + 1 =>
-    if let some r := (← get).states.get? q then return r
-    let r ← calculate p rows post (solve p rows post n) q
-    modify fun m => {m with states := m.states.insert q r}
-    return r
+    | _ => return Formula.reject
 
 def precondition (p : Compiled) (rows : Rows) (post : Post) (entry root : Nat) :=
-  (solve p rows post 10000 (⟨entry,0⟩,[],root)).run' {}
+  (Formula.memoSolve (calculate p rows post) 10000 (⟨entry,0⟩,[],root)).run' {}
 
 def check (p : Compiled) (rows : Rows) (entry root : Nat) (s : Store) (post : Post := unrestricted) :=
   ((Formula.evaluate s (precondition p rows post entry root).val).run' {}).val

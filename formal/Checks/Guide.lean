@@ -858,13 +858,12 @@ private def rapUnlockTest (p : Program) (c : Catalog) : IO Unit := do
   IO.println "Checked the April 14 rap unlock, early restart and all seven versions."
 
 set_option compiler.extract_closed false in
-def historyTest (sections : Array Guide.Section) (table : Guide.Menus) : IO Unit := do
+def historyTest (sections : Array Guide.Section) (table : Guide.Menus) (db : Corpus) : IO Unit := do
   let p := program
   let c ← IO.ofExcept (catalog p sections table)
   rapUnlockTest p c
   let opts ← IO.ofExcept (objectives c ["apr14_0030","apr14_0100"])
   let first := opts.head!
-  let db ← initialCorpus (tags p sections c)
   let some start := db.titles.find? (fun path => path.state.regs.read ⟨.g,20⟩ == 1)
     | throw (IO.userError "missing repeat title for the April choices")
   let (cert,_) ← IO.ofExcept (search p first start)

@@ -49,6 +49,7 @@ export type FlowchartNodeCardProps = {
   visited?: boolean
   met?: boolean
   focused?: boolean
+  expanded?: boolean
   tabIndex?: number
   focusSeq?: number
   planner?: 'path' | 'critical' | 'trap'
@@ -431,6 +432,7 @@ export function FlowchartNodeCard({
   visited = false,
   met = false,
   focused = false,
+  expanded,
   tabIndex,
   focusSeq,
   planner,
@@ -483,6 +485,8 @@ export function FlowchartNodeCard({
         type="button"
         className="node-main flex w-full cursor-pointer flex-col justify-center gap-[5px] border-0 bg-transparent p-0 text-left text-inherit hover:bg-transparent"
         tabIndex={tabIndex}
+        aria-current={focused ? 'true' : undefined}
+        aria-expanded={expanded}
         onClick={onPrimary}
       >
         <span className={cn('flex w-full gap-1.5', kind === 'date' ? 'items-center' : 'items-start')}>

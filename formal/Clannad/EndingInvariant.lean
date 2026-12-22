@@ -1,3 +1,4 @@
+import Clannad.BatchReplay
 import Clannad.EndingFlow
 
 namespace Clannad.Ending
@@ -50,17 +51,106 @@ private theorem local_sound (hr : row ∈ table) (hb : band ∈ row.bands) (hs :
       exact ⟨row,hr,⟨id.symm,stk.symm⟩,band,hb,by simp [Band.accept,inside,hs]⟩
     · exact yes
 
-def checkAt (marked : Nat → Bool) (table : List Context) (row : Context)
-    (code : Code) (band : Band) (pc : Nat) : Bool :=
-  match code.fetch pc with
-  | none => true
-  | some ins => band.signatures.all fun sig =>
-    (successors marked ⟨row.scene,pc⟩ row.stack sig ins.op).any (·.all (localAccept table row band sig))
+private def checkFlat (marked : Nat → Bool) (table : List Context) (row : Context)
+    (band : Band) (base : Nat) (rows : Array Instr) (i hi : Nat) : Bool :=
+  if _ : i < hi then
+    (match rows[i]? with
+     | none => true
+     | some ins => band.signatures.all fun sig =>
+       (successors marked ⟨row.scene, base + i⟩ row.stack sig ins.op).any
+         (·.all (localAccept table row band sig))) &&
+    checkFlat marked table row band base rows (i + 1) hi
+  else true
+termination_by hi - i
 
-def checkRow (p : Program) (marked : Nat → Bool) (table : List Context) (row : Context) : Bool :=
-  (p.sceneList.find? (·.id == row.scene)).any fun sc => row.bands.all fun band =>
+private theorem checkFlat_sound {rows : Array Instr}
+    (h : checkFlat marked table row band base rows i hi = true)
+    (inRange : i ≤ pc ∧ pc < hi) (fetched : rows[pc]? = some ins) :
+    band.signatures.all (fun sig =>
+      (successors marked ⟨row.scene, base + pc⟩ row.stack sig ins.op).any
+        (·.all (localAccept table row band sig))) = true := by
+  unfold checkFlat at h
+  split at h
+  · simp only [Bool.and_eq_true] at h
+    by_cases eq : pc = i
+    · subst eq
+      simpa [fetched] using h.1
+    · exact checkFlat_sound h.2 ⟨by omega, inRange.2⟩ fetched
+  · omega
+termination_by hi - i
+
+def checkCode (marked : Nat → Bool) (table : List Context) (row : Context) (band : Band)
+    (base : Nat) : Code → Nat → Nat → Bool
+  | .flat rows, lo, hi =>
+    let hi' := min hi rows.size
+    if hi' ≤ lo then true else checkFlat marked table row band base rows lo hi'
+  | .narration count _ _, lo, hi =>
+    let hi' := min hi count
+    if hi' ≤ lo then true
+    else if marked row.scene then
+      if base + hi' < band.hi then true
+      else band.signatures.all fun sig =>
+        localAccept table row band sig (⟨row.scene, base + hi'⟩ :: row.stack, sig)
+    else
+      band.signatures.all fun sig => localAccept table row band sig (row.stack, sig)
+  | .branch split l r, lo, hi =>
+    if hi ≤ lo then true
+    else checkCode marked table row band base l lo (min hi split) &&
+         checkCode marked table row band (base + split) r (lo - split) (hi - split)
+
+private theorem checkCode_sound {code : Code}
+    (h : checkCode marked table row band base code lo hi = true)
+    (hlo : band.lo ≤ base + lo) (hhi : base + hi ≤ band.hi)
+    (inRange : lo ≤ pc ∧ pc < hi) (fetched : code.fetch pc = some ins) :
+    band.signatures.all (fun sig =>
+      (successors marked ⟨row.scene, base + pc⟩ row.stack sig ins.op).any
+        (·.all (localAccept table row band sig))) = true := by
+  induction code generalizing base lo hi pc with
+  | flat rows =>
+    simp only [Code.fetch] at fetched
+    have hlt : pc < rows.size := Nat.lt_of_not_le fun hge => by
+      rw [Array.getElem?_eq_none hge] at fetched
+      contradiction
+    simp only [checkCode] at h
+    split at h
+    · omega
+    · exact checkFlat_sound h ⟨inRange.1, by omega⟩ fetched
+  | narration count lines serials =>
+    simp only [Code.fetch] at fetched
+    split at fetched
+    · rename_i hlt
+      cases fetched
+      simp only [checkCode] at h
+      split at h
+      · omega
+      · simp only [successors, Option.any_some, List.all_cons, List.all_nil, Bool.and_true]
+        cases hm : marked row.scene with
+        | false =>
+          simp only [hm, Bool.false_eq_true, ↓reduceIte, keep] at h ⊢
+          exact h
+        | true =>
+          simp only [hm, ↓reduceIte, keep] at h ⊢
+          by_cases hinside : base + pc + 1 < band.hi
+          · apply List.all_eq_true.mpr
+            intro sig _
+            simp [localAccept, Band.inside, show band.lo ≤ base + pc + 1 by omega, hinside]
+          · have heq : base + min hi count = base + pc + 1 := by omega
+            have hnot : ¬(base + min hi count < band.hi) := by omega
+            simp only [hnot, ↓reduceIte] at h
+            simpa [heq] using h
+    · contradiction
+  | branch split l r il ir =>
+    simp only [checkCode, show ¬(hi ≤ lo) by omega, ↓reduceIte, Bool.and_eq_true] at h
+    simp only [Code.fetch] at fetched
+    split at fetched
+    · exact il h.1 hlo (by omega) ⟨inRange.1, by omega⟩ fetched
+    · have hadd : base + split + (pc - split) = base + pc := by omega
+      simpa [hadd] using ir h.2 (by omega) (by omega) ⟨by omega, by omega⟩ fetched
+
+def checkRow {p : Program} (v : SceneView p) (marked : Nat → Bool) (table : List Context) (row : Context) : Bool :=
+  v.id == row.scene && row.bands.all fun band =>
     (row.scene != 444 || band.signatures.all seven) &&
-    (List.range' band.lo (band.hi-band.lo)).all (checkAt marked table row sc.stream band)
+    checkCode marked table row band 0 v.code band.lo band.hi
 
 def harmless (marked : Nat → Bool) : Op → Bool
   | .set r _ | .menu r _ | .nameCheck r .. | .dialog r => !relevant r
@@ -76,44 +166,46 @@ private theorem harmless_successors (quiet : marked c.scene = false) (h : harmle
   split <;> simp
 
 private theorem preserved {p : Program} (purity : clean p marked = true)
-    (closed : ∀ row ∈ table, checkRow p marked table row = true)
+    (closed : ∀ row ∈ table, ∃ v : SceneView p, checkRow v marked table row = true)
     (old : admits table (keep marked c (frames marked s.stack),signature s.regs) = true)
     (ins : p.fetch c = some i) (ok : execute p s c i.op a = some t) (active : t.cursor = some d) :
     admits table (keep marked d (frames marked t.stack),signature t.regs) = true := by
-  unfold Program.fetch at ins
-  cases findScene : p.sceneList.find? (·.id == c.scene) with
-  | none => simp [findScene] at ins
-  | some sc =>
-    have sid : sc.id = c.scene := eq_of_beq (List.find?_some (p := fun x : Scene => x.id == c.scene) findScene)
-    have instr : sc.stream.fetch c.pc = some i := by simpa [findScene] using ins
-    cases watched : marked c.scene with
-    | false =>
+  cases watched : marked c.scene with
+  | false =>
+    unfold Program.fetch at ins
+    cases findScene : p.sceneList.find? (·.id == c.scene) with
+    | none => simp [findScene] at ins
+    | some sc =>
+      have sid : sc.id = c.scene := eq_of_beq (List.find?_some (p := fun x : Scene => x.id == c.scene) findScene)
+      have instr : sc.stream.fetch c.pc = some i := by simpa [findScene] using ins
       have checked := List.all_eq_true.mp purity sc (List.mem_of_find?_eq_some findScene)
       simp only [sid,watched,Bool.false_or] at checked
       obtain ⟨out,computed,neutral⟩ := harmless_successors (stack := frames marked s.stack)
         (sig := signature s.regs) watched (Code.checkExplicit_sound checked (fun _ _ => rfl) instr)
       rw [neutral _ (successors_sound ok active computed)]
       simpa [keep,watched] using old
-    | true =>
-      simp only [keep,watched,if_true,admits,List.any_eq_true,Bool.and_eq_true,beq_iff_eq] at old
-      obtain ⟨row,mem,⟨id,stk⟩,band,bmem,hit⟩ := old
-      have checked := closed row mem
-      simp only [checkRow,id,findScene,Option.any_some,List.all_eq_true,Bool.and_eq_true] at checked
-      obtain ⟨_,pcs⟩ := checked band bmem
-      simp only [Band.accept,Band.inside,Bool.and_eq_true,decide_eq_true_eq,List.contains_iff_mem] at hit
-      have inRange : c.pc ∈ List.range' band.lo (band.hi-band.lo) := by
-        apply List.mem_range'.mpr
-        exact ⟨c.pc-band.lo,by omega,by simp; omega⟩
-      have test := pcs c.pc inRange
-      simp only [checkAt,instr,List.all_eq_true] at test
-      have run := test (signature s.regs) hit.2
-      simp only [id,stk] at run
-      cases result : successors marked ⟨c.scene,c.pc⟩ (frames marked s.stack) (signature s.regs) i.op with
-      | none => simp [result] at run
-      | some out =>
-        simp only [result,Option.any_some,List.all_eq_true] at run
-        apply local_sound mem bmem hit.2
-        simpa only [id,stk] using run _ (successors_sound ok active result)
+  | true =>
+    simp only [keep,watched,if_true,admits,List.any_eq_true,Bool.and_eq_true,beq_iff_eq] at old
+    obtain ⟨row,mem,⟨id,stk⟩,band,bmem,hit⟩ := old
+    obtain ⟨v,checked⟩ := closed row mem
+    simp only [checkRow,Bool.and_eq_true,beq_iff_eq,List.all_eq_true] at checked
+    have vid : v.id = c.scene := checked.1.trans id
+    have instr : v.code.fetch c.pc = some i := by
+      have hfetch := v.lookup c.pc
+      rw [vid] at hfetch
+      exact hfetch.symm.trans ins
+    obtain ⟨_,pcs⟩ := checked.2 band bmem
+    simp only [Band.accept,Band.inside,Bool.and_eq_true,decide_eq_true_eq,List.contains_iff_mem] at hit
+    have test := checkCode_sound pcs (by omega) (by omega) hit.1 instr
+    simp only [Nat.zero_add,List.all_eq_true] at test
+    have run := test (signature s.regs) hit.2
+    simp only [id,stk] at run
+    cases result : successors marked ⟨c.scene,c.pc⟩ (frames marked s.stack) (signature s.regs) i.op with
+    | none => simp [result] at run
+    | some out =>
+      simp only [result,Option.any_some,List.all_eq_true] at run
+      apply local_sound mem bmem hit.2
+      simpa only [id,stk] using run _ (successors_sound ok active result)
 
 def holds (table : List Context) (marked : Nat → Bool) (s : State) : Prop :=
   ∀ c ∈ s.cursor, admits table (keep marked c (frames marked s.stack),signature s.regs) = true
@@ -124,7 +216,7 @@ private theorem entry_signature (regs : Store) : signature (regs.filter (·.1.ba
   cases r with | mk bank i => cases bank <;> simp [relevant]
 
 theorem stays {p : Program} (purity : clean p marked = true)
-    (closed : ∀ row ∈ table, checkRow p marked table row = true)
+    (closed : ∀ row ∈ table, ∃ v : SceneView p, checkRow v marked table row = true)
     (starts : ∀ e ∈ p.entries, admits table (keep marked ⟨e.scene,0⟩ [],[]) = true)
     (h : holds table marked s) (step : Step p s t) : holds table marked t := by
   obtain ⟨a,ok⟩ := step
@@ -149,22 +241,22 @@ theorem stays {p : Program} (purity : clean p marked = true)
       exact preserved purity closed (h c cur) ins (by simpa [transition,cur,ins] using ok) active
 
 theorem reachable_holds {p : Program} (purity : clean p marked = true)
-    (closed : ∀ row ∈ table, checkRow p marked table row = true)
+    (closed : ∀ row ∈ table, ∃ v : SceneView p, checkRow v marked table row = true)
     (starts : ∀ e ∈ p.entries, admits table (keep marked ⟨e.scene,0⟩ [],[]) = true)
     (reach : Reachable p s t) (h : holds table marked s) : holds table marked t :=
   reach.invariant (fun _ _ step held => stays purity closed starts held step) h
 
 theorem ending_seven {p : Program} (purity : clean p marked = true)
-    (closed : ∀ row ∈ table, checkRow p marked table row = true)
+    (closed : ∀ row ∈ table, ∃ v : SceneView p, checkRow v marked table row = true)
     (starts : ∀ e ∈ p.entries, admits table (keep marked ⟨e.scene,0⟩ [],[]) = true)
     (mark : marked 444 = true) (reach : Reachable p { names } t)
     (atEnd : t.cursor = some ⟨444,pc⟩) : seven (signature t.regs) = true := by
   have h := reachable_holds purity closed starts reach (by intro c hc; contradiction) _ atEnd
   simp only [keep,mark,if_true,admits,List.any_eq_true,Bool.and_eq_true,beq_iff_eq] at h
   obtain ⟨row,mem,⟨id,_⟩,band,bmem,hit⟩ := h
-  have ch := closed row mem
-  cases found : p.sceneList.find? (·.id == row.scene) <;> simp [checkRow, found] at ch
-  have part := (ch band bmem).1
+  obtain ⟨v,ch⟩ := closed row mem
+  simp only [checkRow,Bool.and_eq_true,List.all_eq_true] at ch
+  have part := (ch.2 band bmem).1
   simp [id] at part
   have memSig : signature t.regs ∈ band.signatures := by simpa [Band.accept, Bool.and_eq_true] using (Bool.and_eq_true_iff.mp hit).2
   exact part _ memSig

@@ -113,12 +113,24 @@ def templateModels : List Store := [
 
 def templates : List (List Instr) := templateModels.map (fun m => (render scene444.stream m 0 100).getD [])
 
-set_option maxRecDepth 20000 in
-theorem distinct_templates : templates.length = 7 ∧ templates.Pairwise (· ≠ ·) := by decide +kernel
+private def checkDistinctTemplates : Bool :=
+  let ts := templates
+  ts.length == 7 && ts.Pairwise (· != ·)
 
-set_option maxRecDepth 20000 in
-private theorem models_covered : models.all (fun m => (render scene444.stream m 0 100).any
-    (fun xs => templates.contains xs)) = true := by decide +kernel
+private theorem distinct_templates_bool : checkDistinctTemplates = true := by decide +kernel
+
+theorem distinct_templates : templates.length = 7 ∧ templates.Pairwise (· ≠ ·) := by
+  have h := distinct_templates_bool
+  simp only [checkDistinctTemplates, Bool.and_eq_true, beq_iff_eq, decide_eq_true_eq,
+    List.pairwise_iff_getElem] at h ⊢
+  refine ⟨h.1, fun i j hi hj hlt => ?_⟩
+  have := h.2 i j hi hj hlt
+  simpa using this
+
+private theorem models_covered :
+    let ts := templates
+    models.all (fun m => (render scene444.stream m 0 100).any (fun xs => ts.contains xs)) = true := by
+  decide +kernel
 
 private theorem agree_on {r m : Store} (xs : List Slot) (h : xs.map r.read = xs.map m.read) :
     ∀ k ∈ xs, r.read k = m.read k := by
@@ -128,8 +140,8 @@ private theorem agree_on {r m : Store} (xs : List Slot) (h : xs.map r.read = xs.
     simp only [List.map_cons,List.cons.injEq] at h
     simpa using And.intro h.1 (ih h.2)
 
-set_option maxRecDepth 20000 in
-private theorem source444 (pc : Nat) : program.fetch ⟨444,pc⟩ = scene444.stream.fetch pc := rfl
+private theorem source444 (pc : Nat) : program.fetch ⟨444,pc⟩ = scene444.stream.fetch pc :=
+  view444.lookup pc
 
 theorem render_at_entry (cur : s.cursor = some ⟨444,0⟩)
     (ok : render scene444.stream s.regs 0 100 = some xs) : Presentation program s xs :=

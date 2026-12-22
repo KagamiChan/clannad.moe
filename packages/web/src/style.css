@@ -554,6 +554,7 @@
 }
 @media (min-width: 360px) and (width < 960px) {
   .mast .companion-short { display: inline; }
+  .mast .companion-label { display: none; }
 }
 .chapter-reading > section {
   height: calc(100cqh - 100%);

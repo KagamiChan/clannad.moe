@@ -7,7 +7,7 @@ import { Input } from '@/components/ui/input'
 import { Kbd } from '@/components/ui/kbd'
 import { Toggle } from '@/components/ui/toggle'
 import { NativeSelect } from '@/components/ui/native-select'
-import { Fragment, useEffect, useId, useMemo, useRef, useState, type KeyboardEvent } from 'react'
+import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent } from 'react'
 import { Layers, Search } from 'lucide-react'
 import { Dialog, DialogContent, DialogTitle, DialogTrigger } from '@/components/ui/dialog'
 import { useAnnounce } from '@/components/ui/live-announcer'
@@ -54,12 +54,13 @@ export function SearchSpotlight({ open, onOpenChange, ...props }: Props) {
       <DialogTrigger
         disabled={!hydrated}
         className="search mr-auto flex h-8 min-w-0 max-w-[440px] flex-1 items-center gap-2 rounded-lg border border-[var(--border-soft)] bg-card px-2.5 text-[0.83rem] text-muted-foreground shadow-xs transition-colors hover:border-[var(--accent-sky-border)] hover:bg-[var(--accent-sky-soft)]"
-        aria-label={m.ui_search_label({}, locale)}
         aria-keyshortcuts="/ Control+K Meta+K"
       >
         <Search size={15} className="shrink-0" aria-hidden />
         <span className="truncate">{m.ui_search_placeholder({}, locale)}</span>
-        <Kbd className="ml-auto max-sm:hidden">/</Kbd>
+        <Kbd decorative className="ml-auto max-sm:hidden">
+          /
+        </Kbd>
       </DialogTrigger>
       {open && <SearchPanel {...props} />}
     </Dialog>
@@ -82,6 +83,25 @@ function SearchPanel({ lang, onJump, onProgress }: Omit<Props, 'open' | 'onOpenC
 
   const matches = useMemo(() => searcher?.(query) ?? [], [searcher, query])
   const { hits, total } = useMemo(() => visibleResults(matches, kind, story, grouped), [matches, kind, story, grouped])
+  const segments = useMemo(() => {
+    type Segment =
+      | { type: 'option'; hit: SearchResult; index: number }
+      | { type: 'group'; routeId: string; routeLabel: string; items: { hit: SearchResult; index: number }[] }
+    const result: Segment[] = []
+    for (const [index, hit] of hits.entries()) {
+      if (!grouped || hit.kind === 'achievement' || hit.kind === 'route') {
+        result.push({ type: 'option', hit, index })
+        continue
+      }
+      const last = result.at(-1)
+      if (last?.type === 'group' && last.routeId === hit.routeId) {
+        last.items.push({ hit, index })
+      } else {
+        result.push({ type: 'group', routeId: hit.routeId, routeLabel: hit.routeLabel, items: [{ hit, index }] })
+      }
+    }
+    return result
+  }, [hits, grouped])
   const hasQuery = !!query.trim()
 
   useEffect(() => {
@@ -234,6 +254,8 @@ function SearchPanel({ lang, onJump, onProgress }: Omit<Props, 'open' | 'onOpenC
       ) : (
         <div
           tabIndex={0}
+          role="region"
+          aria-label={m.ui_search_results({}, locale)}
           className="results min-h-0 overflow-y-auto overscroll-contain p-2"
           key={[query, kind, story, grouped].join('/')}
         >
@@ -256,18 +278,10 @@ function SearchPanel({ lang, onJump, onProgress }: Omit<Props, 'open' | 'onOpenC
             <p className="empty p-8 text-center text-sm text-muted-foreground">{m.ui_no_results({}, locale)}</p>
           )}
           <div id={list} role="listbox" aria-label={label}>
-            {hits.map((hit, index) => (
-              <Fragment key={hit.achievementId || hit.nodeId || hit.routeId}>
-                {grouped &&
-                  hit.kind !== 'achievement' &&
-                  hit.kind !== 'route' &&
-                  hit.routeId !== hits[index - 1]?.routeId && (
-                    <div className="result-group flex items-center gap-2 px-2 pt-3 pb-1 text-sm font-semibold text-[var(--accent-sky-deep)]">
-                      <RouteIcon routeId={hit.routeId} size={17} />
-                      {hit.routeLabel}
-                    </div>
-                  )}
+            {segments.map((segment, segmentIndex) => {
+              const renderOption = (hit: SearchResult, index: number) => (
                 <button
+                  key={hit.achievementId || hit.nodeId || hit.routeId}
                   type="button"
                   role="option"
                   tabIndex={-1}
@@ -282,8 +296,23 @@ function SearchPanel({ lang, onJump, onProgress }: Omit<Props, 'open' | 'onOpenC
                 >
                   <ResultContent hit={hit} lang={lang} query={query} />
                 </button>
-              </Fragment>
-            ))}
+              )
+              if (segment.type === 'option') return renderOption(segment.hit, segment.index)
+              const groupId = list + '-group-' + segmentIndex
+              return (
+                <div key={groupId} role="group" aria-labelledby={groupId}>
+                  <div
+                    id={groupId}
+                    role="presentation"
+                    className="result-group flex items-center gap-2 px-2 pt-3 pb-1 text-sm font-semibold text-[var(--accent-sky-deep)]"
+                  >
+                    <RouteIcon routeId={segment.routeId} size={17} />
+                    {segment.routeLabel}
+                  </div>
+                  {segment.items.map(({ hit, index }) => renderOption(hit, index))}
+                </div>
+              )
+            })}
           </div>
         </div>
       )}

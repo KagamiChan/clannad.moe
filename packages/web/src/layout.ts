@@ -54,6 +54,7 @@ export interface CardContent {
 export type LayoutOptions = {
   cardWidth?: number
   componentGap?: number
+  compactHeight?: number
   cardHeights?: ReadonlyMap<string, number>
   measureText?: TextMeasure
 } & ({ attribution: OptionAttribution } | { contentOf: (node: GraphNode) => CardContent })
@@ -689,12 +690,24 @@ function routeComponent(
   ordered: ReturnType<typeof orderComponent>,
   heights: Map<string, number>,
   cardWidth: number,
+  compactHeight = 0,
 ): ComponentLayout {
   const { mainIds, nodeById, edges, ranks, layer, maxLayer, children, parents, ranked, gaps, best, layerIds } = ordered
   const pitch = columnPitch(cardWidth)
   // Width-dependent clearance must not change the order reused for another viewport.
   const slots = new Map(ordered.slots)
-  for (const row of best) {
+  // Anchor successive wide rows to the same leading column on narrow screens.
+  // Half-column offsets at the edge would leave a sliver of the next card visible.
+  const bandHeight = layerIds.map((row) => Math.max(0, ...row.map((id) => heights.get(id)!)))
+  let top = 0
+  let leading: number | undefined
+  for (const [index, row] of best.entries()) {
+    const cards = layerIds[index]
+    if (top < compactHeight && cards.length >= 3) {
+      leading ??= slots.get(cards[0])!
+      for (const id of cards) slots.set(id, leading + Math.max(0, Math.round(slots.get(id)! - leading)))
+    }
+    top += bandHeight[index] + TRACK_PAD * 2
     let left = -1
     for (const [i, id] of row.entries()) {
       if (!nodeById.has(id)) continue
@@ -710,7 +723,6 @@ function routeComponent(
     }
   }
   const center = (id: string) => slots.get(id)! * pitch + cardWidth / 2
-  const bandHeight = layerIds.map((row) => Math.max(0, ...row.map((id) => heights.get(id)!)))
 
   // Intersect successive free intervals to keep each rail straight as long
   // as possible. The virtual order puts outer spans beyond nested departures.
@@ -799,7 +811,8 @@ function routeComponent(
     }
     maxTracks = Math.max(maxTracks, tracks)
     const bottom = layerY[g] + bandHeight[g]
-    layerY.push(bottom + Math.max(MIN_LAYER_GAP, TRACK_PAD * 2 + (tracks - 1) * TRACK_STEP))
+    const minGap = bottom < compactHeight ? TRACK_PAD * 2 : MIN_LAYER_GAP
+    layerY.push(bottom + Math.max(minGap, TRACK_PAD * 2 + (tracks - 1) * TRACK_STEP))
     for (const { edge, sx, tx, track } of steps) {
       const points = pathsById.get(edge.id)!
       if (!points.length) points.push({ x: sx, y: layerY[g] + heights.get(edge.from)! })
@@ -978,7 +991,7 @@ function placeLayout(
     )
   }
 
-  const laidOut = ordered.map((component) => routeComponent(component, heights, cardWidth))
+  const laidOut = ordered.map((component) => routeComponent(component, heights, cardWidth, options.compactHeight))
 
   // Shelf-pack disconnected components in source order.
   let cursorX = 0

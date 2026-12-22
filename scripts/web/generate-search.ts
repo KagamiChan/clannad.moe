@@ -1,5 +1,4 @@
 import { displayKinds, presentChapter } from '../../packages/web/src/presentation.ts'
-import { type SourcedDoc } from '../../packages/web/src/search-match.ts'
 import { loadGuide, isLabel, markup } from '../planner/guide-loader.ts'
 import { readFileSync } from 'node:fs'
 import { languageFromPrefix } from '@clannad/core/language'
@@ -20,7 +19,7 @@ import {
   type SearchLocale,
   type SearchSection,
 } from '../../packages/web/src/search-types.ts'
-import type { NeutralSection, NodeRef, NodeIndexEntry } from '@clannad/core/types'
+import type { NeutralSection, NodeIndexEntry } from '@clannad/core/types'
 
 function check(condition: unknown, message: string): asserts condition {
   if (!condition) throw new Error('Search index: ' + message)
@@ -69,7 +68,6 @@ function loadSource(guide: ReturnType<typeof loadGuide>, lang: SearchLocale, sec
 }
 
 const unique = (values: string[]) => [...new Set(values)]
-const refKey = (ref: Omit<NodeRef, 'kind'>) => ref.sectionId + '/' + ref.nodeId
 
 function sectionAncestors(section: ReturnType<typeof localizeSection>) {
   const parents = new Map<string, string[]>()
@@ -103,7 +101,7 @@ function groupBy<T>(items: T[], key: (item: T) => string) {
 }
 
 function distinguishResults(
-  docs: SourcedDoc[],
+  docs: SearchDoc[],
   ancestors: Ancestors,
   labels: ReadonlyMap<string, NodeIndexEntry>,
   branches: ReadonlyMap<string, boolean>,
@@ -111,14 +109,14 @@ function distinguishResults(
   const byId = new Map(docs.map((doc) => [doc.nodeId, doc]))
   const groups = groupBy(docs, (doc) => JSON.stringify([doc.kind, doc.text, doc.date]))
 
-  function* contexts(doc: SourcedDoc) {
+  function* contexts(doc: SearchDoc) {
     const tag = labels.get(doc.nodeId)?.endingMeta?.safeTag
-    if (tag) yield { id: doc.nodeId, text: tag }
+    if (tag) yield tag
     for (const layer of ancestors(doc.nodeId)) {
       const node = layer
         .map((id) => byId.get(id))
         .find((node) => node && node.kind !== 'date' && node.text !== doc.text && !branches.has(node.nodeId))
-      if (node) yield { id: node.nodeId, text: node.text }
+      if (node) yield node.text
     }
   }
 
@@ -131,15 +129,12 @@ function distinguishResults(
       const rows = pending.pop()!
       const next = rows.map((row) => ({ ...row, label: row.path.next().value }))
       if (!next.some((row) => row.label)) continue
-      const parts = groupBy(next, (row) => row.label?.text ?? '')
+      const parts = groupBy(next, (row) => row.label ?? '')
       if (parts.size > 1) {
         for (const { doc, label } of next) {
           if (!label) continue
           if (doc.parent) (doc.ancestors ??= []).push(label)
-          else {
-            doc.parent = label.text
-            doc.parentNodeId = label.id
-          }
+          else doc.parent = label
         }
       }
       for (const part of parts.values()) if (part.length > 1) pending.push(part)
@@ -153,14 +148,13 @@ function sectionDates(section: ReturnType<typeof localizeSection>, ancestors: An
       .filter((node) => node.kind === 'date')
       .map((node) => [node.id, node.text.match(/(?:\d{1,2}月\d{1,2}日|[A-Za-z]+ \d{1,2})$/)?.[0] ?? '']),
   )
-  const result = new Map<string, { date: string; dateNodeId: string }>()
+  const result = new Map<string, string>()
   for (const { id } of section.nodes) {
     for (const layer of ancestors(id)) {
       const dates = new Set(layer.filter((node) => anchors.has(node)).map((node) => anchors.get(node)!))
       if (dates.size) {
         const date = dates.values().next().value
-        if (dates.size === 1 && date)
-          result.set(id, { date, dateNodeId: layer.find((node) => anchors.get(node) === date)! })
+        if (dates.size === 1 && date) result.set(id, date)
         break
       }
     }
@@ -168,12 +162,25 @@ function sectionDates(section: ReturnType<typeof localizeSection>, ancestors: An
   return result
 }
 
-function addField(doc: SearchDoc, kind: SearchField['kind'], text: string | null | undefined, source?: string) {
+function isBodyFieldKind(kind: SearchField['kind']): boolean {
+  return kind !== 'catalog' && kind !== 'choice' && kind !== 'title'
+}
+
+function addField(doc: SearchDoc, kind: SearchField['kind'], text: string | null | undefined) {
   if (!text?.trim() || text === doc.text) return
   check(!markup.test(text), `unresolved text markup at ${doc.sectionId}/${doc.nodeId} (${kind})`)
   const fields = (doc.fields ??= [])
-  if (!fields.some((field) => field.kind === kind && field.text === text && field.source === source)) {
-    fields.push({ kind, text, source })
+  if (isBodyFieldKind(kind)) {
+    const existing = fields.find((field) => isBodyFieldKind(field.kind) && field.text === text)
+    if (existing) {
+      if (kind === 'successor') existing.kind = 'successor'
+      return
+    }
+    fields.push({ kind, text })
+    return
+  }
+  if (!fields.some((field) => field.kind === kind && field.text === text)) {
+    fields.push({ kind, text })
   }
 }
 
@@ -183,13 +190,13 @@ function addMenuFields(doc: SearchDoc, menu: SteamMenu, direct: boolean) {
     check(isLabel(choice.text), `unresolved menu choice in ${source}, option ${choice.index + 1}`)
     // A linked option gets its own occurrence wording. Its callers carry the
     // same wording as a related label so that the option itself ranks first.
-    addField(doc, direct && !choice.nodeId ? 'choice' : 'reference', choice.text, source)
+    addField(doc, direct && !choice.nodeId ? 'choice' : 'reference', choice.text)
     addField(doc, 'note', choice.outcome?.text)
   }
   for (const variant of menu.variants ?? []) {
     for (const choice of variant.choices) {
       check(isLabel(choice.text), `unresolved variant ${variant.id} choice in ${source}`)
-      addField(doc, direct ? 'choice' : 'reference', choice.text, source + '/' + variant.id)
+      addField(doc, direct ? 'choice' : 'reference', choice.text)
     }
     addField(doc, 'note', variant.partner)
     addField(doc, 'note', variant.prompt)
@@ -244,7 +251,7 @@ export function generateSearchIndexes(
     const source = sources[lang]
     const { sections: values, nodeIndex: labels } = source
     const nodeIndex = new Map([...labels].map(([id, entry]) => [id, { ...entry, parentId: parents.get(id) }]))
-    const docs = new Map<string, SourcedDoc>()
+    const docs = new Map<string, SearchDoc>()
     const sections = neutralSections.map((section) => {
       try {
         return localizeSection(section, values.get(section.sectionId)!, {
@@ -282,7 +289,7 @@ export function generateSearchIndexes(
           kind: kinds.get(node.id)!,
           endingKind: node.endingKind,
           eventMarks: marks?.length ? marks : undefined,
-          ...dates.get(node.id),
+          date: dates.get(node.id),
         })
       }
       distinguishResults(
@@ -314,8 +321,7 @@ export function generateSearchIndexes(
           ]
           for (const segment of segments) {
             if (segment.kind !== 'ref') continue
-            const ref = segment.ref
-            addField(doc, 'reference', segment.text, ref.kind === 'node' ? refKey(ref) : 'route.' + ref.routeId)
+            addField(doc, 'reference', segment.text)
           }
         }
         if (comment) {
@@ -328,7 +334,7 @@ export function generateSearchIndexes(
           else addField(doc, 'note', comment.eventNote)
           for (const group of comment.optionGroups) {
             for (const choice of group.choices) {
-              addField(doc, 'reference', choice.text, choice.ref && refKey(choice.ref))
+              addField(doc, 'reference', choice.text)
             }
             if (group.eventNoteSegments) addSegments('note', group.eventNoteSegments)
             else addField(doc, 'note', group.eventNote)
@@ -336,14 +342,13 @@ export function generateSearchIndexes(
         }
         for (const note of node.asideNotes ?? []) addField(doc, 'note', note)
         for (const badge of node.routeBadges) {
-          addField(doc, 'reference', badge.label, 'badge.' + badge.key)
+          addField(doc, 'reference', badge.label)
         }
         if (node.conditionRef) {
-          const ref = node.conditionRef
-          addField(doc, 'condition', labels.get(ref.nodeId)?.text, refKey(ref))
+          addField(doc, 'condition', labels.get(node.conditionRef.nodeId)?.text)
         }
         for (const { target } of node.jumps) {
-          addField(doc, 'reference', labels.get(target.nodeId)?.text, refKey(target))
+          addField(doc, 'reference', labels.get(target.nodeId)?.text)
         }
       }
       // Successor indexing follows graph semantics even when a choice displays as an event or orb.
@@ -355,17 +360,15 @@ export function generateSearchIndexes(
         if (rawKinds.get(to) === 'option') {
           if (!child.parent && (rawKinds.get(from) === 'selection' || rawKinds.get(from) === 'condition')) {
             child.parent = parent.text
-            child.parentNodeId = parent.nodeId
           }
-          const key = child.sectionId + '/' + child.nodeId
-          addField(parent, 'successor', child.text, key)
+          addField(parent, 'successor', child.text)
           // Keep Chinese successor labels from the public guide in every locale.
           if (lang !== 'zh') {
-            addField(parent, 'successor', sources.zh.nodeIndex.get(to)!.text, key)
+            addField(parent, 'successor', sources.zh.nodeIndex.get(to)!.text)
           }
         }
         if (rawKinds.get(from) === 'condition') {
-          addField(child, 'condition', parent.text, parent.sectionId + '/' + parent.nodeId)
+          addField(child, 'condition', parent.text)
         }
       }
     }
@@ -382,7 +385,7 @@ export function generateSearchIndexes(
       }
       for (const choice of menu.choices) {
         const target = choice.nodeId ? docs.get(choice.nodeId) : undefined
-        if (target) addField(target, 'choice', choice.text, menu.scriptMenuId + '@' + menu.parentId)
+        if (target) addField(target, 'choice', choice.text)
       }
     }
     for (const [nodeId, node] of Object.entries(menus.nodes)) {
@@ -423,8 +426,8 @@ export function generateSearchIndexes(
       const doc = docs.get(item.kind === 'target' ? item.targetId : item.nodeId)
       check(doc, 'missing achievement destination ' + item.id)
       for (const text of safeAliases ?? []) (doc.aliases ??= []).push(text)
-      addField(doc, 'catalog', title, item.id)
-      addField(doc, 'catalog', description, item.id)
+      addField(doc, 'catalog', title)
+      addField(doc, 'catalog', description)
       const alias = editorial.achievementAliases.get(item.id)
       if (alias) {
         const aliases = (docs.get(alias)!.aliases ??= [])
@@ -434,7 +437,7 @@ export function generateSearchIndexes(
       }
     }
     indexes[lang] = {
-      schemaVersion: 6,
+      schemaVersion: 7,
       lang,
       sections: sectionInfo,
       docs: [...docs.values()],

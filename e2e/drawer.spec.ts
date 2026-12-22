@@ -3,6 +3,18 @@ import { waitForHydration } from './helpers.ts'
 
 test.use({ viewport: { width: 1440, height: 900 } })
 
+test('reused conditions identify their distinct destinations in the drawer', async ({ guide }) => {
+  await guide.gotoChapter('en', 'gunfight')
+  for (const [id, destination] of [
+    ['gunfight_0700', 'Amateur Baseball Good Ending'],
+    ['gunfight_0710', 'Loss by 2 runs'],
+  ]) {
+    await guide.openNode(id)
+    await expect(guide.drawer.locator('.drawer-title')).toContainText(' · ' + destination)
+    await guide.closeDrawer()
+  }
+})
+
 test.describe(() => {
   test.use({ serviceWorkers: 'block' })
 

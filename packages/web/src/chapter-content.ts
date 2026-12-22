@@ -1,11 +1,10 @@
-import { isDrawnEdge } from '@clannad/core/menu-table'
 import { skipExplanation } from './skip-explanation'
 import { qualifyCommentLinks } from './comment-template'
-import { distinctNoteTitle, displayKinds, nodeFacts, presentChapter } from './presentation'
+import { distinctNoteTitle, chapterTitles, nodeFacts, presentChapter } from './presentation'
 import type { ChapterContent, ChapterGroup, ChapterItem, ChapterPart } from './chapter-types'
 import { cachedLoad, loadMenuTable, loadNodeIndex, loadSection } from './data'
 import { coreValue, kindLabel, loadUi, m, routeLabel, sectionTitle, type Lang } from './i18n'
-import { menuHasVisibleDetails, type SteamMenu } from './localize-guide'
+import type { SteamMenu } from './localize-guide'
 import { eventMarks, manifest, routeEntry, sectionExists } from './manifest'
 import type { OptionAttribution } from '@clannad/core/option-events'
 import type { CommentSelectSegment, GraphNode, Section } from '@clannad/core/types'
@@ -53,9 +52,9 @@ export function cacheChapter(section: Section, content: ChapterContent) {
   return chapter
 }
 
-export async function loadPresentedSection(sectionId: string, lang: Lang) {
+export function loadGuideSection(sectionId: string, lang: Lang) {
   const cached = ready.get(lang + ':' + sectionId)
-  return cached?.section ?? (await loadPresentation(sectionId, lang)).section
+  return cached ? Promise.resolve(cached.section) : loadSection(sectionId, lang)
 }
 
 export function getCachedChapter(sectionId: string, lang: Lang) {
@@ -89,59 +88,12 @@ export function buildChapter(
 ): ChapterContent {
   const locale = { locale: lang }
   const { sectionId } = section
-  const kindById = displayKinds(section)
-  // The VM's variant wires record the successor after a shot. All lineups
-  // reach it through the same choice and consequence cards in the guide.
-  const outgoing = new Map<string, string[]>()
-  for (const { from, to } of section.edges.filter(isDrawnEdge)) {
-    const targets = outgoing.get(from) ?? []
-    targets.push(to)
-    outgoing.set(from, targets)
-  }
-  const menuParents = new Map<string, string>()
-  for (const menu of table.menus) {
-    if (index.get(menu.parentId)?.sectionId !== sectionId || !menuHasVisibleDetails(menu)) continue
-    if (menu.role === 'live-choice') {
-      for (const choice of menu.choices) if (choice.nodeId) menuParents.set(choice.nodeId, menu.parentId)
-    }
-  }
-
-  const nodes = new Map(section.nodes.map((node) => [node.id, node]))
-  // Keep the same qualifiers on reading headings and incoming branch links.
-  const qualifiers = new Map<string, string>()
-  const duplicates = new Map<string, GraphNode[]>()
-  for (const node of reading) {
-    const key = kindById.get(node.id) + ':' + node.text.replace(/[?？]$/, '')
-    const peers = duplicates.get(key) ?? []
-    peers.push(node)
-    duplicates.set(key, peers)
-  }
-  for (const peers of duplicates.values()) {
-    for (const node of peers) {
-      if (node.skipBadge) qualifiers.set(node.id, m[node.skipBadge]({}, locale))
-      if (peers.length < 2 || qualifiers.has(node.id)) continue
-      let context = menuParents.get(node.id)
-      if (node.kind === 'condition') {
-        // Compare the destinations beyond the answers, which can themselves
-        // have identical labels when the same past choice is checked twice.
-        const destinations = (id: string) => (outgoing.get(id) ?? []).flatMap((branch) => outgoing.get(branch) ?? [])
-        const others = new Set(peers.filter((p) => p !== node).flatMap((p) => destinations(p.id)))
-        context = destinations(node.id).find((id) => !others.has(id))
-      }
-      if (context) {
-        const label = index.get(context)?.text
-        if (label)
-          qualifiers.set(
-            node.id,
-            nodes.get(context)?.kind === 'date' ? m.ui_branch_date({ date: label }, locale) : label,
-          )
-      }
-    }
-  }
-  function qualify(id: string, title: string) {
-    const context = qualifiers.get(id)
-    return context ? title + ' · ' + context : title
-  }
+  const { nodes, kindById, qualify } = chapterTitles(
+    section,
+    table,
+    (date) => m.ui_branch_date({ date }, locale),
+    (badge) => m[badge]({}, locale),
+  )
 
   function nodeLink(target: { sectionId: string; nodeId: string }, text?: string): ChapterPart {
     return {

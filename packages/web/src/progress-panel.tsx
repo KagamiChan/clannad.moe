@@ -433,7 +433,16 @@ function LightOrbTracker({ model }: { model: CompanionModel }) {
   const { lang, orbCount, onOrbCountChange, domain } = model
   const locale = { locale: lang }
   const [draft, setDraft] = useState<string>()
+  const [badInput, setBadInput] = useState(false)
+  const [prevOrbCount, setPrevOrbCount] = useState(orbCount)
+  if (orbCount !== prevOrbCount) {
+    setPrevOrbCount(orbCount)
+    setDraft(undefined)
+    setBadInput(false)
+  }
   const orbInputId = useId()
+  const orbErrorId = useId()
+  const isInvalid = badInput || (draft !== undefined && draft !== '')
   return (
     <section>
       <div className="mb-2 flex items-center justify-between gap-2">
@@ -455,7 +464,11 @@ function LightOrbTracker({ model }: { model: CompanionModel }) {
             className="h-7 w-7 rounded-md p-0"
             disabled={orbCount <= 0}
             aria-label={m.ui_light_orbs_dec({}, locale)}
-            onClick={() => onOrbCountChange(Math.max(0, orbCount - 1))}
+            onClick={() => {
+              setBadInput(false)
+              setDraft(undefined)
+              onOrbCountChange(Math.max(0, orbCount - 1))
+            }}
           >
             <Minus size={13} strokeWidth={2.2} aria-hidden="true" />
           </Button>
@@ -467,17 +480,25 @@ function LightOrbTracker({ model }: { model: CompanionModel }) {
             max={13}
             step={1}
             value={draft ?? String(orbCount)}
-            onBlur={() => setDraft(undefined)}
+            onBlur={() => {
+              if (draft === '' && !badInput) setDraft(undefined)
+            }}
             className="h-7 w-14 rounded-md px-1.5 text-center font-semibold tabular-nums text-foreground [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
             aria-label={m.ui_light_orbs_count_label({}, locale)}
-            aria-describedby="orb-count-hint"
+            aria-invalid={isInvalid || undefined}
+            aria-describedby={isInvalid ? `${orbErrorId} orb-count-hint` : 'orb-count-hint'}
             onChange={(event) => {
               const value = event.currentTarget.value
+              const isBadInput = event.currentTarget.validity.badInput
               const next = Number(value)
-              if (value && Number.isInteger(next) && next >= 0 && next <= 13) {
+              if (value && !isBadInput && Number.isInteger(next) && next >= 0 && next <= 13) {
+                setBadInput(false)
                 setDraft(undefined)
                 onOrbCountChange(next)
-              } else setDraft(value)
+              } else {
+                setBadInput(isBadInput)
+                setDraft(value)
+              }
             }}
           />
           <Button
@@ -487,12 +508,21 @@ function LightOrbTracker({ model }: { model: CompanionModel }) {
             className="h-7 w-7 rounded-md p-0"
             disabled={orbCount >= 13}
             aria-label={m.ui_light_orbs_inc({}, locale)}
-            onClick={() => onOrbCountChange(Math.min(13, orbCount + 1))}
+            onClick={() => {
+              setBadInput(false)
+              setDraft(undefined)
+              onOrbCountChange(Math.min(13, orbCount + 1))
+            }}
           >
             <Plus size={13} strokeWidth={2.2} aria-hidden="true" />
           </Button>
         </span>
       </div>
+      {isInvalid && (
+        <Alert id={orbErrorId} variant="destructive" live="assertive" className="mt-2">
+          {m.ui_light_orbs_count_error({}, locale)}
+        </Alert>
+      )}
       <Progress aria-label={m.ui_light_orbs({}, locale)} tone="gold" className="my-2.5" value={orbCount} max={13} />
       <p className="m-0 text-[0.74rem] leading-relaxed text-muted-foreground" id="orb-count-hint">
         {m.ui_light_orbs_count_hint({}, locale)}
@@ -588,13 +618,14 @@ function OrbSources({ model, domain }: PlannerProgressProps) {
                           </span>
                         </label>
                         {!obtained && (
-                          <button
-                            type="button"
-                            aria-label={m.ui_companion_get_orb_aria({ target: displayTitle(item.id) }, locale)}
-                            className={pivotClass}
-                            onClick={() => choose(item.id)}
-                          >
-                            {m.ui_companion_get_orb({}, locale)} →
+                          <button type="button" className={pivotClass} onClick={() => choose(item.id)}>
+                            {m.ui_companion_get_orb({}, locale)}
+                            <span className="sr-only">
+                              {m.ui_companion_get_orb_target({ target: displayTitle(item.id) }, locale)}
+                            </span>
+                            <span aria-hidden="true" className="ml-1">
+                              →
+                            </span>
                           </button>
                         )}
                       </li>

@@ -677,3 +677,15 @@ test('Jet Saito requires the exact F805 count and the TV scene', () => {
     'unavailable',
   )
 })
+
+test('choices affecting only a different route or orb are optional for the ending', () => {
+  for (const [target, start, menu, other] of [
+    ['fujibayashi_0490', 'fujibayashi_0010', 'fujibayashi_0280', 'fujibayashi_0300'],
+    ['tomoyo_0950', 'tomoyo_0870', 'tomoyo_0870', 'tomoyo_0890'],
+  ]) {
+    const step = planner.plan(target, [], { start }).choices.find((c) => c.menu === menu)!
+    assert.ok(!isKeyChoice(step))
+    assert.deepEqual(step.free, [other])
+  }
+  assert.ok(checklist('tomoyo_0930').has('tomoyo_0880'))
+})
