@@ -2,6 +2,12 @@ name = "clannad"
 version = "0.1.0"
 defaultTargets = ["Clannad", "Checks", "compile-source", "test-engine", "clannad-verify", "steam-verify"]
 
+[leanOptions]
+autoImplicit = false
+relaxedAutoImplicit = false
+warningAsError = true
+linter.unusedVariables = true
+
 [[lean_lib]]
 name = "Clannad"
 

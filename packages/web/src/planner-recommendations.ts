@@ -20,15 +20,18 @@ export function createRecommendations(plannerData: PlannerData, pathPlanner: Ret
   }
 
   function feasibleOrb(item: PlannerTarget, progress: string[], school: RunHistory['school']) {
-    const plan = pathPlanner.plan(item.id, progress, { school })
-    return plan.status !== 'unavailable' && plan.missing.every((gate) => gate.kind === 'history')
+    return pathPlanner.feasible(item.id, progress, { school })
   }
 
   function nextOrbs(progress: string[], school: RunHistory['school']) {
-    const remainingOrbs = orbTargets.filter(
-      (item) => item.flag !== undefined && !progress.includes(plannerClearKey(item.flag)),
-    )
-    const items = remainingOrbs.filter((item) => feasibleOrb(item, progress, school)).slice(0, 3)
+    const items: PlannerTarget[] = []
+    for (const item of orbTargets) {
+      if (item.flag === undefined || progress.includes(plannerClearKey(item.flag))) continue
+      if (feasibleOrb(item, progress, school)) {
+        items.push(item)
+        if (items.length === 3) break
+      }
+    }
     const wish = pathPlanner.wishForFuko(progress)
     if (!items.length && wish) items.push(wish)
     return items

@@ -4,7 +4,7 @@ namespace Clannad.PackedReplay
 
 def offset (pos : Cursor) (i : Nat) : Cursor := {pos with pc := pos.pc+i}
 
-theorem fetch (p : Program) (h : i < p.narrationRoom pos) :
+theorem fetch {i : Nat} {pos : Cursor} (p : Program) (h : i < p.narrationRoom pos) :
     ∃ line serial, p.fetch (offset pos i) = some ⟨line,.nar (some serial)⟩ := by
   cases sc : p.findScene? pos.scene with
   | none => simp [Program.narrationRoom,sc] at h
@@ -15,7 +15,7 @@ theorem fetch (p : Program) (h : i < p.narrationRoom pos) :
       Code.narrations_fetch (by simpa [Program.narrationRoom,sc] using h :
         i < scene.stream.narrations pos.pc)
 
-theorem advance (p : Program) (s : State) (h : i < p.narrationRoom pos) :
+theorem advance {i : Nat} {pos : Cursor} (p : Program) (s : State) (h : i < p.narrationRoom pos) :
     transition p (s.afterNarrations pos i) .advance = some (s.afterNarrations pos (i+1)) := by
   obtain ⟨line,serial,ins⟩ := fetch p h
   change p.fetch ⟨pos.scene,pos.pc+i⟩ = _ at ins
@@ -25,10 +25,10 @@ theorem advance (p : Program) (s : State) (h : i < p.narrationRoom pos) :
 def before (pos site : Cursor) (room : Nat) : Nat :=
   if pos.scene == site.scene && pos.pc ≤ site.pc then min room (site.pc-pos.pc) else room
 
-theorem before_le : before pos site room ≤ room := by
+theorem before_le {pos site : Cursor} {room : Nat} : before pos site room ≤ room := by
   unfold before; split <;> omega
 
-theorem before_ne (h : i < before pos site room) : offset pos i ≠ site := by
+theorem before_ne {i : Nat} {pos site : Cursor} {room : Nat} (h : i < before pos site room) : offset pos i ≠ site := by
   rintro rfl
   simp [before,offset] at h; omega
 
@@ -54,7 +54,7 @@ where
 
 /-- Replay an action list in source order. A checker supplies the safe extent
 at its current state. Only consecutive advances can consume that extent. -/
-@[specialize] private def fold (keepLast : Bool) (room : σ → Nat) (jump : σ → Nat → σ)
+@[specialize] private def fold {σ β : Type} (keepLast : Bool) (room : σ → Nat) (jump : σ → Nat → σ)
     (step : σ → Action → Option σ) (empty : σ → Option β) (last : σ → Action → Option β)
     (s : σ) (xs : List Action) : Option β :=
   match xs with
@@ -71,7 +71,9 @@ decreasing_by
     omega
   · simp
 
-private theorem fold_eq (spec : σ → List Action → Option β)
+private theorem fold_eq {σ β : Type} {keepLast : Bool} {room : σ → Nat} {jump : σ → Nat → σ}
+    {step : σ → Action → Option σ} {empty : σ → Option β} {last : σ → Action → Option β}
+    (spec : σ → List Action → Option β)
     (nil_ok : ∀ s, spec s [] = empty s)
     (last_ok : ∀ s a, spec s [a] = last s a)
     (step_ok : ∀ s a b tail, spec s (a::b::tail) = (step s a).bind (spec · (b::tail)))
@@ -106,7 +108,8 @@ private theorem fold_eq (spec : σ → List Action → Option β)
 
 /-- Chain the individual transparent advances in a certified span. The
 terminal-sensitive checkers require another action after its last advance. -/
-private theorem span (run : σ → List Action → Option β) (atPC : Nat → σ)
+private theorem span {σ β : Type} {n : Nat} {keep : Bool} {rest : List Action}
+    (run : σ → List Action → Option β) (atPC : Nat → σ)
     (single : ∀ i < n, ∀ tail, (keep = true → tail ≠ []) →
       run (atPC i) (.advance :: tail) = run (atPC (i+1)) tail)
     (terminal : keep = true → rest ≠ []) :
@@ -119,14 +122,16 @@ private theorem span (run : σ → List Action → Option β) (atPC : Nat → σ
 
 /-- The checker may narrow a packed leaf at a watched cursor. Memory is held
 fixed only over the span for which its checker proves transparency. -/
-@[inline] def run (p : Program) (keep : Bool) (limit : Cursor → α → Nat → Nat)
+@[inline] def run {α β : Type} (p : Program) (keep : Bool) (limit : Cursor → α → Nat → Nat)
     (step : State → α → Action → Option (State × α)) (empty : State → α → Option β)
     (last : State → α → Action → Option β) (s : State) (m : α) :=
   fold keep (fun (s,m) => (s.cursor.map fun pos => limit pos m (p.narrationRoom pos)).getD 0)
     (fun (s,m) n => (s.afterNarrations s.cursor.get! n,m))
     (fun (s,m) => step s m) (fun (s,m) => empty s m) (fun (s,m) => last s m) (s,m)
 
-theorem run_eq (spec : State → α → List Action → Option β)
+theorem run_eq {α β : Type} {p : Program} {keep : Bool} {limit : Cursor → α → Nat → Nat}
+    {step : State → α → Action → Option (State × α)} {empty : State → α → Option β}
+    {last : State → α → Action → Option β} (spec : State → α → List Action → Option β)
     (nil_ok : ∀ s m, spec s m [] = empty s m)
     (last_ok : ∀ s m a, spec s m [a] = last s m a)
     (step_ok : ∀ s m a b tail, spec s m (a::b::tail) =
@@ -148,12 +153,13 @@ theorem run_eq (spec : State → α → List Action → Option β)
     simpa only [start] using span (fun t => spec t m) (s.afterNarrations pos)
       (fun i h => transparent s m pos i (by omega)) terminal
 
-@[inline] def track (p : Program) (limit : Cursor → α → Nat → Nat)
+@[inline] def track {α : Type} (p : Program) (limit : Cursor → α → Nat → Nat)
     (update : State → α → Action → α) :=
   let step := fun s m a => (transition p s a).map (·,update s m a)
   run p false limit step (fun s m => some (s,m)) step
 
-theorem track_eq (spec : State → α → List Action → Option (State × α))
+theorem track_eq {α : Type} {p : Program} {limit : Cursor → α → Nat → Nat}
+    {update : State → α → Action → α} (spec : State → α → List Action → Option (State × α))
     (nil_ok : ∀ s m, spec s m [] = some (s,m))
     (cons_ok : ∀ s m a tail, spec s m (a::tail) =
       (transition p s a).bind fun u => spec u (update s m a) tail)
@@ -171,7 +177,7 @@ theorem track_eq (spec : State → α → List Action → Option (State × α))
 
 /-- Replay a supplied history, letting its consumer count a whole narration
 span (for example, to retain an exact action offset or a run-length path). -/
-@[inline] def scan (p : Program) (update : State → α → Action → α) (advance : α → Nat → α)
+@[inline] def scan {α : Type} (p : Program) (update : State → α → Action → α) (advance : α → Nat → α)
     (s : State) (initial : α) :=
   let step := fun (s,m) a => (transition p s a).map (·,update s m a)
   fold false (fun (s,_) => (s.cursor.map p.narrationRoom).getD 0)
@@ -181,7 +187,7 @@ span (for example, to retain an exact action offset or a run-length path). -/
 def runRoom (p : Program) (s : State) (a : Action) : Nat :=
   if a == .advance then (s.cursor.map p.narrationRoom).getD 0 else 0
 
-@[specialize] def scanRun (p : Program) (update : State → α → Action → α)
+@[specialize] def scanRun {α : Type} (p : Program) (update : State → α → Action → α)
     (batch : α → Nat → α) (a : Action) (s : State) (m : α) : (count : Nat) → Option (State × α)
   | 0 => some (s,m)
   | left+1 =>
@@ -195,7 +201,7 @@ decreasing_by all_goals omega
 
 /-- Solver paths store newest runs first. Reverse the runs once and consume their
 counts directly, retaining the checker's update at every ordinary action. -/
-@[inline] def scanMoves (p : Program) (update : State → α → Action → α)
+@[inline] def scanMoves {α : Type} (p : Program) (update : State → α → Action → α)
     (batch : α → Nat → α) (s : State) (m : α) (moves : List (Action × Nat)) :=
   moves.reverse.foldlM (fun (u,k) (a,n) => scanRun p update batch a u k n) (s,m)
 
@@ -277,7 +283,7 @@ def indexedRoom (xs : Array Cursor) (pos : Cursor) (room : Nat) : Nat :=
   | none => room
   | some site => before pos site room
 
-theorem indexedRoom_clear {cursors : List Cursor}
+theorem indexedRoom_clear {cursors : List Cursor} {i : Nat} {pos : Cursor} {room : Nat}
     (h : i < indexedRoom (orderedCursors cursors) pos room) :
     i < room ∧ ∀ c ∈ cursors, offset pos i ≠ c := by
   let xs := orderedCursors cursors

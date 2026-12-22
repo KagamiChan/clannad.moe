@@ -6,7 +6,7 @@ import { displayKinds, presentChapter, nodeFacts, sourceKind } from '../../packa
 import { renderChapterMarkdown } from '../../packages/web/src/chapter-markdown.ts'
 import { languageFromPrefix } from '@clannad/core/language'
 import type { ChapterContent } from '../../packages/web/src/chapter-types.ts'
-import { cardSlots } from '../../packages/web/src/card-slots.ts'
+import { cardSlots, shortEventLabel } from '../../packages/web/src/card-slots.ts'
 import { computeLayout, prepareLayout, measureCardHeight, MIN_CARD_W } from '../../packages/web/src/layout.ts'
 import {
   deduplicateVisibleMenus,
@@ -971,6 +971,80 @@ test('Markdown pairs local answers with their fork in each language', async () =
   }
 })
 
+test('chapter Markdown headers and 404 responses are localized per locale', async () => {
+  const server = await presentationServer()
+  onTestFinished(() => server.close())
+  const { chapterMarkdown, negotiateChapter } = await server.ssrLoadModule('/src/chapter-http.server.ts')
+  const englishHeaderTokens = [
+    'Spoiler warning:',
+    '2008 KamiKey/KeyFC guide',
+    'Project content license:',
+    'Separate access policy:',
+    '- Locale: ',
+    '- sectionId: ',
+    '- Route: ',
+    '- Canonical source: ',
+  ]
+  for (const prefix of ['zh', 'ja', 'en'] as const) {
+    const lang = languageFromPrefix(prefix)!
+    const catalog = guide.catalogs[prefix].markdown
+    const response: Response = await chapterMarkdown(prefix, 'nagisa')
+    assert.equal(response.status, 200)
+    const header = (await response.text()).split('\n## ')[0]
+    assert.ok(header.includes('> ' + catalog.warning), prefix + ' warning')
+    assert.ok(header.includes('> ' + catalog.credit), prefix + ' credit')
+    assert.ok(header.includes('> ' + catalog.llmPolicyNotice), prefix + ' llmPolicyNotice')
+    assert.ok(header.includes('- ' + catalog.locale + ': `' + lang + '`'), prefix + ' locale')
+    assert.ok(header.includes('- ' + catalog.sectionId + ': `nagisa`'), prefix + ' sectionId')
+    assert.ok(header.includes('- ' + catalog.route + ': '), prefix + ' route')
+    assert.ok(
+      header.includes('- ' + catalog.canonicalSource + ': `https://clannad.moe/' + prefix + '/guide/nagisa`'),
+      prefix + ' canonicalSource',
+    )
+    if (prefix !== 'en') {
+      for (const token of englishHeaderTokens) {
+        assert.ok(!header.includes(token), prefix + ' should not include English header token: ' + token)
+      }
+    }
+
+    const ui = JSON.parse(fs.readFileSync('packages/web/messages/' + lang + '.json', 'utf8'))
+    const direct404: Response = await chapterMarkdown(prefix, 'nonexistent-section')
+    assert.equal(direct404.status, 404)
+    assert.equal(direct404.headers.get('content-type'), 'text/plain; charset=utf-8')
+    assert.equal(await direct404.text(), ui.ui_not_found)
+
+    const negotiated404: Response = await negotiateChapter(
+      new Request('https://clannad.moe/' + prefix + '/guide/nonexistent-section', {
+        headers: { Accept: 'text/markdown' },
+      }),
+      { lang: prefix, route: 'nonexistent-section' },
+    )
+    assert.equal(negotiated404.status, 404)
+    assert.equal(negotiated404.headers.get('content-type'), 'text/plain; charset=utf-8')
+    assert.equal(await negotiated404.text(), ui.ui_not_found)
+  }
+
+  for (const invalidResponse of [
+    await chapterMarkdown('fr', 'nagisa'),
+    await negotiateChapter(
+      new Request('https://clannad.moe/fr/guide/nagisa', { headers: { Accept: 'text/markdown' } }),
+      { lang: 'fr', route: 'nagisa' },
+    ),
+  ]) {
+    assert.equal(invalidResponse.status, 404)
+    assert.equal(invalidResponse.headers.get('content-type'), 'text/plain; charset=utf-8')
+    assert.equal(await invalidResponse.text(), 'Chapter not found')
+  }
+
+  assert.equal(
+    negotiateChapter(new Request('https://clannad.moe/zh/guide/nagisa', { headers: { Accept: 'text/html' } }), {
+      lang: 'zh',
+      route: 'nagisa',
+    }),
+    undefined,
+  )
+})
+
 test('chapter Markdown keeps variants nested and retries attached to their choice', () => {
   const chapter: ChapterContent = {
     lang: 'en',
@@ -1163,4 +1237,167 @@ test('client loadGuideRoute skips presentChapter and reuses cached chapters whil
   assert.ok(ssrResult.content && ssrResult.content.nodes.length > 0)
   assert.equal(calls.presentChapter, 1)
   assert.equal(calls.computeLayout, 1)
+})
+
+test('shortEventLabel, cardSlots, and EventBadge shorten compound event labels across locales', async () => {
+  const expectedShort = {
+    zh: { Spell: '有纪宁的咒语', Baseball: '枪战游戏' },
+    en: { Spell: 'Yukine’s spells', Baseball: 'Gunfight' },
+    ja: { Spell: '有紀寧のおまじない', Baseball: '銃撃戦ゲーム' },
+  } as const
+  const singleMarks = ['64HIT', 'Basketball', 'FakeGF', 'Master', 'Impression', 'Graduation'] as const
+  const node: Section['nodes'][number] = {
+    id: 'test_0010',
+    kind: 'option',
+    text: 'Choice',
+    jumps: [],
+    routeBadges: [],
+  }
+  const section: Section = {
+    sectionId: 'test',
+    route: 'test',
+    title: '',
+    subtitle: '',
+    subgraphs: [],
+    nodes: [node],
+    edges: [],
+  }
+  const attribution = (marks: string[]) => ({
+    eventMarksByNode: new Map([[node.id, marks]]),
+    attributedGroupsByNode: new Map(),
+    pathGroupsByParent: new Map(),
+  })
+
+  for (const key of searchLocales) {
+    const { values } = readLocale(key, 'core.json')
+    const event = (mark: string) => values['event.' + mark + '.label']
+    const compoundSlots = cardSlots(section, node, attribution(['Spell', 'Baseball']), {
+      save: false,
+      ui: () => '',
+      event,
+      count: String,
+      sectionTitle: (id) => id,
+    })
+    assert.deepEqual(
+      compoundSlots.badges,
+      (['Spell', 'Baseball'] as const).map((mark) => ({
+        kind: 'event',
+        mark,
+        fullLabel: event(mark),
+        label: expectedShort[key][mark],
+      })),
+      key,
+    )
+    for (const mark of ['Spell', 'Baseball'] as const) {
+      assert.equal(shortEventLabel(event(mark)), expectedShort[key][mark], `${key} ${mark}`)
+    }
+    for (const mark of singleMarks) {
+      const fullLabel = event(mark)
+      assert.equal(shortEventLabel(fullLabel), fullLabel, `${key} ${mark}`)
+      const singleSlots = cardSlots(section, node, attribution([mark]), {
+        save: false,
+        ui: () => '',
+        event,
+        count: String,
+        sectionTitle: (id) => id,
+      })
+      assert.deepEqual(singleSlots.badges, [{ kind: 'event', mark, fullLabel, label: fullLabel }], `${key} ${mark}`)
+    }
+  }
+
+  const server = await presentationServer()
+  onTestFinished(() => server.close())
+  const { loadCore } = await server.ssrLoadModule('/src/i18n.ts')
+  const { EventBadge } = await server.ssrLoadModule('/src/flowchart-node-card.tsx')
+  for (const key of searchLocales) {
+    const lang = languageFromPrefix(key)!
+    await loadCore(lang)
+    const { values } = readLocale(key, 'core.json')
+    for (const mark of ['Spell', 'Baseball'] as const) {
+      const fullLabel = values['event.' + mark + '.label']
+      const shortLabel = expectedShort[key][mark]
+      const defaultHtml = renderSurface(EventBadge, { lang, mark })
+      assert.ok(defaultHtml.includes(`title="${fullLabel}"`), `${key} ${mark} default title`)
+      assert.ok(defaultHtml.includes(`aria-label="${fullLabel}"`), `${key} ${mark} default aria-label`)
+      assert.ok(defaultHtml.includes(`<span>${shortLabel}</span>`), `${key} ${mark} default span`)
+
+      const fullHtml = renderSurface(EventBadge, { lang, mark, full: true })
+      assert.ok(fullHtml.includes(`title="${fullLabel}"`), `${key} ${mark} full title`)
+      assert.ok(fullHtml.includes(`aria-label="${fullLabel}"`), `${key} ${mark} full aria-label`)
+      assert.ok(fullHtml.includes(`<span>${fullLabel}</span>`), `${key} ${mark} full span`)
+    }
+  }
+})
+
+test('English count messages use singular and plural MF2 forms', async () => {
+  const server = await presentationServer()
+  onTestFinished(() => server.close())
+  const { loadUi, m } = await server.ssrLoadModule('/src/i18n.ts')
+  await loadUi('en')
+  const locale = { locale: 'en' as const }
+
+  assert.equal(m.ui_plan_need_orbs_max({ count: 1, held: 2 }, locale), 'Requires at most 1 Light Orb (currently 2)')
+  assert.equal(m.ui_plan_need_orbs_max({ count: 2, held: 3 }, locale), 'Requires at most 2 Light Orbs (currently 3)')
+  assert.equal(m.ui_save_scanned({ count: 1 }, locale), 'Scanned 1 .sav file')
+  assert.equal(m.ui_save_scanned({ count: 2 }, locale), 'Scanned 2 .sav files')
+  assert.equal(m.ui_save_targets({ count: 1 }, locale), 'Synced 1 ending and event record')
+  assert.equal(m.ui_save_targets({ count: 2 }, locale), 'Synced 2 ending and event records')
+  assert.equal(m.ui_event_count({ count: 1 }, locale), '+1 event')
+  assert.equal(m.ui_event_count({ count: 2 }, locale), '+2 events')
+})
+
+test('savePointsForGuide localizes event requirement keys and falls back when absent', async () => {
+  const server = await presentationServer()
+  onTestFinished(() => server.close())
+  const { loadUi, loadCore } = await server.ssrLoadModule('/src/i18n.ts')
+  const { pathPlanner, plannerData, savePointsForGuide } = await server.ssrLoadModule('/src/planner-domain.ts')
+
+  const saveMenu = plannerData.savePoints[0].menu
+  const origRequirements = pathPlanner.requirements
+  onTestFinished(() => {
+    pathPlanner.requirements = origRequirements
+  })
+  pathPlanner.requirements = (progress: string[], school?: unknown) => {
+    const base = origRequirements(progress, school)
+    const missing = new Map(base.missing)
+    const existing = (missing.get(saveMenu) ?? []) as unknown[]
+    missing.set(saveMenu, [
+      ...existing,
+      ...(['Master', '64HIT', 'UnknownEvent'] as const).map((key) => ({
+        kind: 'progress' as const,
+        matches: true,
+        requirement: { kind: 'event' as const, key },
+      })),
+    ])
+    return { ...base, missing }
+  }
+
+  for (const key of searchLocales) {
+    const lang = languageFromPrefix(key)!
+    const ui = JSON.parse(fs.readFileSync('packages/web/messages/' + lang + '.json', 'utf8'))
+    const core = readLocale(key, 'core.json').values
+    const index = new Map(Object.entries(buildNodeIndex(key)))
+
+    await loadUi(lang)
+    // Before core.json is loaded, event keys fall back safely to their raw key.
+    const beforeMissing = savePointsForGuide(new Set(), index, lang).get(saveMenu)!.missing
+    for (const eventKey of ['Master', '64HIT', 'UnknownEvent']) {
+      const raw = ui.ui_plan_event_need.replace('{event}', eventKey)
+      assert.ok(beforeMissing.includes(raw), `${lang} fallback before loadCore should include ${raw}`)
+    }
+
+    await loadCore(lang)
+    const afterMissing = savePointsForGuide(new Set(), index, lang).get(saveMenu)!.missing
+    for (const eventKey of ['Master', '64HIT']) {
+      const label = core['event.' + eventKey + '.label']
+      assert.ok(label, `missing core label for ${lang} ${eventKey}`)
+      const expected = ui.ui_plan_event_need.replace('{event}', label)
+      const raw = ui.ui_plan_event_need.replace('{event}', eventKey)
+      assert.ok(afterMissing.includes(expected), `${lang} should include localized ${expected}`)
+      assert.ok(!afterMissing.includes(raw), `${lang} should not leak raw ${raw}`)
+    }
+    // Unknown event keys fall back to the raw key even after core.json is loaded.
+    const unknownFallback = ui.ui_plan_event_need.replace('{event}', 'UnknownEvent')
+    assert.ok(afterMissing.includes(unknownFallback), `${lang} should fall back for absent key`)
+  }
 })

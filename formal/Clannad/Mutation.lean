@@ -9,7 +9,8 @@ def Code.checkExplicit (test : Instr → Bool) : Code → Bool
   | .narration .. => true
   | .branch _ l r => l.checkExplicit test && r.checkExplicit test
 
-theorem Code.checkExplicit_sound {code : Code} (passed : code.checkExplicit test = true)
+theorem Code.checkExplicit_sound {code : Code} {test : Instr → Bool} {pc : Nat} {ins : Instr}
+    (passed : code.checkExplicit test = true)
     (nar : ∀ line serial, test ⟨line,.nar (some serial)⟩ = true)
     (fetched : code.fetch pc = some ins) : test ins = true := by
   induction code generalizing pc with
@@ -31,7 +32,8 @@ theorem Code.checkExplicit_sound {code : Code} (passed : code.checkExplicit test
 def Program.checkExplicit (p : Program) (test : Instr → Bool) : Bool :=
   p.sceneList.all fun sc => sc.stream.checkExplicit test
 
-theorem Program.checkExplicit_sound {p : Program} {test : Instr → Bool} (passed : p.checkExplicit test = true)
+theorem Program.checkExplicit_sound {p : Program} {test : Instr → Bool} {c : Cursor} {i : Instr}
+    (passed : p.checkExplicit test = true)
     (nar : ∀ line serial, test ⟨line,.nar (some serial)⟩ = true)
     (fetched : p.fetch c = some i) : test i = true := by
   unfold Program.fetch at fetched
@@ -69,7 +71,7 @@ def allowed : Op → Bool
 private def auditScene (sc : Scene) : Bool :=
   sc.id == 6514 || sc.stream.checkExplicit (fun i => allowed i.op)
 
-private theorem list_all_split {l : List α} {p : α → Bool} (n : Nat)
+private theorem list_all_split {α : Type} {l : List α} {p : α → Bool} (n : Nat)
     (h1 : (l.take n).all p = true) (h2 : (l.drop n).all p = true) : l.all p = true := by
   rw [← List.take_append_drop n l, List.all_append, h1, h2]
   rfl
