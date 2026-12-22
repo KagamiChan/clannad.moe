@@ -2,7 +2,7 @@ import type { ComponentProps } from 'react'
 import { cva, type VariantProps } from 'class-variance-authority'
 import { cn } from '@/lib/utils'
 
-const alertVariants = cva('rounded-lg border px-2.5 py-2 text-xs leading-relaxed [overflow-wrap:anywhere]', {
+const alertVariants = cva('rounded-lg border px-2.5 py-2 text-xs leading-relaxed wrap-anywhere', {
   variants: {
     variant: {
       default: 'bg-[var(--bg-sidebar)] border-[var(--border-soft)]',

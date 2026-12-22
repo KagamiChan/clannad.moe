@@ -308,7 +308,7 @@ function TargetPicker({ model, picker, school, focus }: PickerProps) {
                       <span className="min-w-0 flex-1">
                         <span className="flex items-center gap-1.5">
                           <TargetBadge target={item} lang={lang} />
-                          <span className="min-w-0 text-[0.82rem] font-medium text-[var(--ink-primary)] [overflow-wrap:anywhere]">
+                          <span className="min-w-0 text-[0.82rem] font-medium text-[var(--ink-primary)] wrap-anywhere">
                             {displayTitle(item.id)}
                           </span>
                         </span>
@@ -464,7 +464,7 @@ function AchievementList({
             onClick={() => choose(item.id, 'achievement')}
           >
             <Trophy size={16} aria-hidden="true" className="shrink-0 text-[#946617]" />
-            <span className="min-w-0 flex-1 [overflow-wrap:anywhere]">
+            <span className="min-w-0 flex-1 wrap-anywhere">
               <strong className="block text-sm">{title}</strong>
               <span className="block text-xs text-[var(--ink-muted)]">{description}</span>
             </span>
@@ -636,7 +636,7 @@ function ActivePlanView({ model, planner, chosen, activePlan, onTabChange }: Act
       const targetItem = plannerTargets.find((item) => item.id === pivotId)
       return (
         <>
-          <span className="min-w-0 [overflow-wrap:anywhere]">
+          <span className="min-w-0 wrap-anywhere">
             {gate.matches ? displayTitle(id) : m.ui_plan_clear_absent({ target: displayTitle(id) }, locale)}
           </span>
           {gate.matches && pivotId !== chosen.id && targetItem && pivot(pivotId, targetItem.kind === 'orb')}
@@ -737,7 +737,7 @@ function ActivePlanView({ model, planner, chosen, activePlan, onTabChange }: Act
               <div className="min-w-0 flex-1">
                 <div className="flex flex-wrap items-center gap-1.5">
                   <TargetBadge target={chosen} lang={lang} />
-                  <strong className="text-[0.88rem] text-[var(--ink-primary)] [overflow-wrap:anywhere]">
+                  <strong className="text-[0.88rem] text-[var(--ink-primary)] wrap-anywhere">
                     {displayTitle(chosen.id)}
                   </strong>
                 </div>
@@ -1029,9 +1029,7 @@ function HistoryQuestions({
     const needed = accepts.map(label)
     return (
       <label className="block space-y-1" key={scope + ':' + key}>
-        <span className="block font-semibold [overflow-wrap:anywhere]">
-          {historyTitle(site, displayTitle, chapterTitle)}
-        </span>
+        <span className="block font-semibold wrap-anywhere">{historyTitle(site, displayTitle, chapterTitle)}</span>
         {required && (
           <small className="block text-[var(--accent-leaf)]">
             {m.ui_plan_critical({}, locale)} · {needed.join(' / ')}
@@ -1144,7 +1142,7 @@ function PlanChecklist({
   return (
     <>
       {entries.length > 0 && (
-        <details className="min-w-0 rounded-lg border p-2 text-xs [overflow-wrap:anywhere]" data-save-returns>
+        <details className="min-w-0 rounded-lg border p-2 text-xs wrap-anywhere" data-save-returns>
           <summary className="cursor-pointer font-semibold">{m.ui_save_return({}, locale)}</summary>
           {entry(entries[0])}
           {entries.length > 1 && (

@@ -110,13 +110,13 @@ function SaveImportCard({ model, save, dragging }: ProgressProps) {
           <summary className="cursor-pointer font-semibold text-[var(--accent-sky-deep)]">
             {m.ui_save_location({}, locale)}
           </summary>
-          <code className="block py-1 [overflow-wrap:anywhere]">
+          <code className="block py-1 wrap-anywhere">
             {m.ui_save_en({}, locale)} · steamapps/common/CLANNAD/SAVEDATA/save999.sav
           </code>
-          <code className="block pb-1 [overflow-wrap:anywhere]">
+          <code className="block pb-1 wrap-anywhere">
             {m.ui_save_zh({}, locale)} · steamapps/common/CLANNAD/savedata_zh/global.sav
           </code>
-          <code className="block pb-1 [overflow-wrap:anywhere]">
+          <code className="block pb-1 wrap-anywhere">
             {m.ui_save_japanese_pc({}, locale)} · SAVEDATA/save999.sav · SAVEDATA/global.sav
           </code>
           {m.ui_save_deck({}, locale)}
@@ -247,7 +247,7 @@ function SaveReportView({ model, saveReport }: ReportProps) {
             : m.ui_save_import_kind_slot({}, locale)}
         </Badge>
       </div>
-      <p className="mt-1.5 mb-0 break-words text-xs text-muted-foreground">
+      <p className="mt-1.5 mb-0 wrap-break-word text-xs text-muted-foreground">
         {folder ? m.ui_save_scanned({ count: folder.count }, locale) : m.ui_save_import_file({}, locale)}
         {colon}
         <code className="rounded bg-muted px-1.5 py-px text-[0.74rem] text-foreground">
@@ -258,7 +258,7 @@ function SaveReportView({ model, saveReport }: ReportProps) {
         {saveReport.facts.map((fact) => (
           <div key={fact.key} data-fact={fact.key} data-value={fact.value} className="flex flex-col gap-0.5">
             <dt className="text-[0.7rem] font-medium text-muted-foreground">{saveFactLabel(lang, fact.key)}</dt>
-            <dd className="m-0 break-words font-semibold text-foreground">
+            <dd className="m-0 wrap-break-word font-semibold text-foreground">
               {saveFactValue(lang, fact.key, fact.value)}
             </dd>
           </div>
@@ -284,7 +284,7 @@ function SaveReportView({ model, saveReport }: ReportProps) {
             <div
               key={slot.fileName + ':' + slot.timestamp}
               data-save-slot={slot.fileName}
-              className="border-t border-border py-2 [overflow-wrap:anywhere]"
+              className="border-t border-border py-2 wrap-anywhere"
             >
               <div className="flex flex-wrap justify-between gap-1 font-medium tabular-nums">
                 <span>
@@ -541,9 +541,7 @@ function OrbSources({ model, domain }: PlannerProgressProps) {
                               onChange={() => onToggle(key)}
                             />
                           )}
-                          <span
-                            className={cn('min-w-0 [overflow-wrap:anywhere]', obtained && 'text-[var(--accent-leaf)]')}
-                          >
+                          <span className={cn('min-w-0 wrap-anywhere', obtained && 'text-[var(--accent-leaf)]')}>
                             {displayTitle(item.id)}
                             <small className="mt-0.5 block text-[11px] text-muted-foreground">
                               {chapterTitle(pathPlanner.sectionOf(item.id))}
@@ -599,7 +597,7 @@ function Milestones({ model, domain }: PlannerProgressProps) {
           className="size-3.5 shrink-0 accent-[var(--accent-sky)]"
           onChange={() => onToggle(key)}
         />
-        <span className="min-w-0 [overflow-wrap:anywhere]">
+        <span className="min-w-0 wrap-anywhere">
           {AFTER_STORY_CLEAR_SET.has(flag) ? schoolLabel(id) : displayTitle(id)}
         </span>
       </label>

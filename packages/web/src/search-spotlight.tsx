@@ -254,7 +254,7 @@ function SearchPanel({ lang, onJump, onProgress }: Omit<Props, 'open' | 'onOpenC
                   }}
                   id={list + '-' + index}
                   onClick={() => openResult(hit)}
-                  className="block w-full rounded-lg border border-transparent p-2.5 text-left break-words hover:border-[var(--border-soft)] hover:bg-[var(--bg-sidebar)] aria-selected:border-[var(--accent-sky-border)] aria-selected:bg-[var(--accent-sky-soft)]"
+                  className="block w-full rounded-lg border border-transparent p-2.5 text-left wrap-break-word hover:border-[var(--border-soft)] hover:bg-[var(--bg-sidebar)] aria-selected:border-[var(--accent-sky-border)] aria-selected:bg-[var(--accent-sky-soft)]"
                 >
                   <ResultContent hit={hit} lang={lang} query={query} />
                 </button>
