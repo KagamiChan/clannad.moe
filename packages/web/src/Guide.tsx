@@ -539,7 +539,7 @@ export function Guide({
           overlayTitle={hasOverlay ? activeTargetTitle : undefined}
           onShowPlan={() => openCompanion('plan')}
         />
-        <GuideChartContext.Provider value={chart}>{children}</GuideChartContext.Provider>
+        <GuideChartContext value={chart}>{children}</GuideChartContext>
       </main>
 
       {mobileBarOpen && atStep && !panel && !nodeDrawerOpen && target && (

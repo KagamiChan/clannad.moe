@@ -1,4 +1,4 @@
-import type { ComponentPropsWithoutRef, ReactNode } from 'react'
+import type { ComponentProps, ReactNode } from 'react'
 import { ChevronRight } from 'lucide-react'
 import { cn } from '@/lib/utils'
 
@@ -7,7 +7,7 @@ export function DisclosureCard({
   className,
   children,
   ...props
-}: ComponentPropsWithoutRef<'details'> & { summary: ReactNode }) {
+}: ComponentProps<'details'> & { summary: ReactNode }) {
   return (
     <details
       className={cn('group rounded-xl border border-[var(--border-soft)] bg-[#f8fbfe] p-3', className)}
