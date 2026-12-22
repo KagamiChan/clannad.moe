@@ -346,8 +346,7 @@
   "ui_plan_key_choice": "Key choice",
   "ui_plan_path": "On path",
   "ui_plan_trap": "Avoid",
-  "ui_choice_positive": "Positive",
-  "ui_choice_negative": "Negative",
+  "ui_choice_position": "Choice {position}",
   "ui_plan_orbs_min": [
     {
       "declarations": [

@@ -1274,16 +1274,13 @@ test('replaying Kappei retains save reminders and earlier saves', async ({ page,
   await expect(companion.panel.locator('[data-save-returns]')).toBeVisible()
 })
 
-test('CommentBody choice chips expose non-color polarity markers and accessible text', async ({ guide }) => {
+test('CommentBody choice links show neutral positions and announce them to screen readers', async ({ guide }) => {
   await guide.gotoChapter('en', 'nagisa', 'nagisa_0300')
-  const positive = guide.drawer.locator('.choice.a').first()
-  const negative = guide.drawer.locator('.choice.b').first()
-  await expect(positive).toBeVisible()
-  await expect(negative).toBeVisible()
-  await expect(positive.locator('[data-choice-polarity="+"] svg')).toBeVisible()
-  await expect(positive.locator('[data-choice-polarity="+"] .sr-only')).toHaveText('Positive')
-  await expect(positive).toHaveCSS('text-decoration-line', 'underline')
-  await expect(negative.locator('[data-choice-polarity="-"] svg')).toBeVisible()
-  await expect(negative.locator('[data-choice-polarity="-"] .sr-only')).toHaveText('Negative')
-  await expect(negative).toHaveCSS('text-decoration-line', 'underline')
+  const choices = guide.drawer.locator('a.choice')
+  for (const [index, position] of ['A', 'B'].entries()) {
+    const choice = choices.nth(index)
+    await expect(choice.getByText(position, { exact: true })).toBeVisible()
+    await expect(choice).toHaveAccessibleName(new RegExp('^Choice ' + position))
+    await expect(choice).toHaveCSS('text-decoration-line', 'underline')
+  }
 })
