@@ -22,11 +22,57 @@ test('a localized page only requests its own guide catalog', async ({ page }) =>
 test.describe(() => {
   test.use({ expectedConsoleError: /404/ })
   test('unprefixed 404 hydrates with the default catalog', async ({ page }) => {
-    expect((await page.goto('/nonexistent-page'))?.status()).toBe(404)
+    const response = await page.goto('/nonexistent-page')
+    expect(response?.status()).toBe(404)
+    const html = await response!.text()
+    expect([...html.split('</head>')[0].matchAll(/<title>([^<]+)<\/title>/g)].map((m) => m[1])).toEqual([
+      '找不到这个页面 · CLANNAD.MOE',
+    ])
     await expect(page.locator('.site-header select:enabled')).toBeVisible()
     await expect(page.locator('main [role="alert"] h1')).toHaveText('找不到这个页面', { useInnerText: true })
+    await expect(page).toHaveTitle('找不到这个页面 · CLANNAD.MOE')
     await expect(page.locator('.site-shell footer')).toHaveCount(1)
   })
+
+  test('localized 404 routes render a single descriptive title', async ({ page }) => {
+    for (const [path, expectedTitle] of [
+      ['/en/nonexistent-page', 'Page not found · CLANNAD.MOE'],
+      ['/ja/nonexistent-page', 'ページが見つかりません · CLANNAD.MOE'],
+      ['/zh/nonexistent-page', '找不到这个页面 · CLANNAD.MOE'],
+    ]) {
+      const response = await page.goto(path)
+      expect(response?.status()).toBe(404)
+      const html = await response!.text()
+      expect(
+        [...html.split('</head>')[0].matchAll(/<title>([^<]+)<\/title>/g)].map((m) => m[1]),
+        path,
+      ).toEqual([expectedTitle])
+      await expect(page).toHaveTitle(expectedTitle)
+    }
+  })
+})
+
+test('English editorial pages tag embedded CJK phrases with lang attributes', async ({ page }) => {
+  await page.goto('/en/staff')
+  const staffJa = page.locator('article span[lang="ja"]')
+  expect(await staffJa.count()).toBeGreaterThanOrEqual(13)
+  await expect(staffJa.filter({ hasText: 'メグメル' }).first()).toBeVisible()
+  await expect(staffJa.filter({ hasText: 'だんご大家族' })).toHaveCount(1)
+  await expect(staffJa.filter({ hasText: '光見守る坂道で' })).toHaveCount(1)
+
+  await page.goto('/en/about')
+  const aboutJa = page.locator('article span[lang="ja"]')
+  const aboutZh = page.locator('article span[lang="zh-CN"]')
+  expect(await aboutJa.count()).toBeGreaterThanOrEqual(4)
+  expect(await aboutZh.count()).toBeGreaterThanOrEqual(10)
+  await expect(aboutJa.filter({ hasText: 'クラナド' }).first()).toBeVisible()
+  await expect(aboutZh.filter({ hasText: '神创工程组 / 神创主题馆' })).toHaveCount(1)
+
+  await page.goto('/en/timeline')
+  const timelineJa = page.locator('article span[lang="ja"]')
+  expect(await timelineJa.count()).toBe(8)
+  await expect(timelineJa.filter({ hasText: '光見守る坂道で' }).first()).toBeVisible()
+  await expect(timelineJa.filter({ hasText: '渚と早苗のおまえにレインボー' })).toHaveCount(1)
 })
 
 test('home redirect, timeline filters, locale cookie and canonical links', async ({ page, guide }) => {

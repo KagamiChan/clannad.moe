@@ -1,4 +1,4 @@
-import { createContext, useContext, useState } from 'react'
+import { createContext, useContext, useState, type ReactNode } from 'react'
 import { ExternalLink } from 'lucide-react'
 import { Badge, type BadgeProps } from '../components/ui/badge'
 import { Card } from '../components/ui/card'
@@ -18,8 +18,8 @@ const categoryBadges: Record<TimelineCategory, BadgeProps['variant']> = {
 }
 
 type TimelineItemCopy = {
-  title: string
-  summary: string
+  title: ReactNode
+  summary: ReactNode
   sourceLabel?: string
 }
 
