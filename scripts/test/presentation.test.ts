@@ -1164,3 +1164,59 @@ test('client loadGuideRoute skips presentChapter and reuses cached chapters whil
   assert.equal(calls.presentChapter, 1)
   assert.equal(calls.computeLayout, 1)
 })
+
+test('savePointsForGuide localizes event requirement keys and falls back when absent', async () => {
+  const server = await presentationServer()
+  onTestFinished(() => server.close())
+  const { loadUi, loadCore } = await server.ssrLoadModule('/src/i18n.ts')
+  const { pathPlanner, plannerData, savePointsForGuide } = await server.ssrLoadModule('/src/planner-domain.ts')
+
+  const saveMenu = plannerData.savePoints[0].menu
+  const origRequirements = pathPlanner.requirements
+  onTestFinished(() => {
+    pathPlanner.requirements = origRequirements
+  })
+  pathPlanner.requirements = (progress: string[], school?: unknown) => {
+    const base = origRequirements(progress, school)
+    const missing = new Map(base.missing)
+    const existing = (missing.get(saveMenu) ?? []) as unknown[]
+    missing.set(saveMenu, [
+      ...existing,
+      ...(['Master', '64HIT', 'UnknownEvent'] as const).map((key) => ({
+        kind: 'progress' as const,
+        matches: true,
+        requirement: { kind: 'event' as const, key },
+      })),
+    ])
+    return { ...base, missing }
+  }
+
+  for (const key of searchLocales) {
+    const lang = languageFromPrefix(key)!
+    const ui = JSON.parse(fs.readFileSync('packages/web/messages/' + lang + '.json', 'utf8'))
+    const core = readLocale(key, 'core.json').values
+    const index = new Map(Object.entries(buildNodeIndex(key)))
+
+    await loadUi(lang)
+    // Before core.json is loaded, event keys fall back safely to their raw key.
+    const beforeMissing = savePointsForGuide(new Set(), index, lang).get(saveMenu)!.missing
+    for (const eventKey of ['Master', '64HIT', 'UnknownEvent']) {
+      const raw = ui.ui_plan_event_need.replace('{event}', eventKey)
+      assert.ok(beforeMissing.includes(raw), `${lang} fallback before loadCore should include ${raw}`)
+    }
+
+    await loadCore(lang)
+    const afterMissing = savePointsForGuide(new Set(), index, lang).get(saveMenu)!.missing
+    for (const eventKey of ['Master', '64HIT']) {
+      const label = core['event.' + eventKey + '.label']
+      assert.ok(label, `missing core label for ${lang} ${eventKey}`)
+      const expected = ui.ui_plan_event_need.replace('{event}', label)
+      const raw = ui.ui_plan_event_need.replace('{event}', eventKey)
+      assert.ok(afterMissing.includes(expected), `${lang} should include localized ${expected}`)
+      assert.ok(!afterMissing.includes(raw), `${lang} should not leak raw ${raw}`)
+    }
+    // Unknown event keys fall back to the raw key even after core.json is loaded.
+    const unknownFallback = ui.ui_plan_event_need.replace('{event}', 'UnknownEvent')
+    assert.ok(afterMissing.includes(unknownFallback), `${lang} should fall back for absent key`)
+  }
+})
