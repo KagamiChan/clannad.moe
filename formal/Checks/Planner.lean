@@ -1,4 +1,5 @@
 import Checks.Parallel
+import Clannad.Generated.Program
 import Clannad.Verify.Planner
 
 namespace Clannad.Verify
@@ -22,7 +23,7 @@ private def lateContradiction (c : Catalog) (table : Guide.Menus) (db : Corpus) 
   let check := fun visits status => do
     let sample : Corpus := {pool := ({} : Std.HashMap Cursor (Array Checkpoint)).insert pos visits,
                             observations := db.observations}
-    let samplePrep := Planner.prepareWithSuggestions restricted #[] table sample baseSuggestions
+    let samplePrep := Planner.prepareWithSuggestions Generated.program restricted #[] table sample baseSuggestions
     let results := Planner.evaluatePure samplePrep {g with hints := #[]}
     unless results.any (fun f => f.id == id && f.status == status) do
       throw (IO.userError s!"expected {status} for {id}")
@@ -33,7 +34,7 @@ private def lateContradiction (c : Catalog) (table : Guide.Menus) (db : Corpus) 
 own executed witness, even if unrelated findings would also reject a run. -/
 def plannerTests (c : Catalog) (book : Array Guide.Section) (table : Guide.Menus)
     (db : Corpus) (g : Export) : IO Unit := do
-  let prep ← Planner.prepare c book table db
+  let prep ← Planner.prepare Generated.program c book table db
   let failures := (← Planner.evaluate prep g).filter (·.status != "PASS")
   unless failures.isEmpty do
     for f in failures do IO.println s!"{f.status} {f.id}: {f.message}"
@@ -47,7 +48,7 @@ def plannerTests (c : Catalog) (book : Array Guide.Section) (table : Guide.Menus
     if n.id == card then {n with award := none} else n}
   for target in #[card, "tomoyo_0922", "tomoyo_0931"] do
     let partialChapter := {ch with edges := ch.edges.filter (·.to != target)}
-    let sample := Planner.prepareWithSuggestions c #[partialChapter] table
+    let sample := Planner.prepareWithSuggestions Generated.program c #[partialChapter] table
       {db with observations := #[]} prep.baseSuggestions
     let results := Planner.evaluatePure sample broken
     unless results.any (fun f => f.id == "award/" ++ card && f.status == "ERROR") &&
@@ -60,7 +61,8 @@ def plannerTests (c : Catalog) (book : Array Guide.Section) (table : Guide.Menus
     | throw (IO.userError "missing After Story progress probe")
   let probes := #[{after with orbs := 0}, {after with clears := #[]}]
   let progressTask ← IO.asTask do
-    let probePrep := Planner.prepareWithSuggestions c #[] table {observations := db.observations} prep.baseSuggestions
+    let probePrep := Planner.prepareWithSuggestions Generated.program c #[] table
+      {observations := db.observations} prep.baseSuggestions
     let progress := Planner.evaluatePure probePrep {g with resumes := probes, hints := #[]}
     for probe in probes do
       unless progress.any (fun f => f.id == resumeId probe && f.status == "EVIDENCE_GAP") do

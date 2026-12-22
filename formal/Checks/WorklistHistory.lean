@@ -1,3 +1,4 @@
+import Clannad.Generated.Program
 import Clannad.Verify.Explore
 import Clannad.Verify.Worklist
 

@@ -230,11 +230,11 @@ def main (args : List String) : IO Unit :=
     let opts ← IO.ofExcept (parseTestOptions rest)
     runTests opts
   | ["diff",left,right] => diffReports left right
-  | ["diagnose",kind,id] => withGuide fun sections table => diagnose kind id {} sections table
+  | ["diagnose",kind,id] => withGuide fun sections table => diagnose Generated.program kind id {} sections table
   | ["diagnose",kind,id,"--corpus",file] => withGuide fun sections table =>
-    diagnose kind id {corpus := some file} sections table
-  | ["query","--from",n] => withGuide (query [n])
-  | ["query","--from",n,"--to",m] => withGuide (query [n,m])
+    diagnose Generated.program kind id {corpus := some file} sections table
+  | ["query","--from",n] => withGuide (query Generated.program [n])
+  | ["query","--from",n,"--to",m] => withGuide (query Generated.program [n,m])
   | _ => do
     let opts ← IO.ofExcept (parseOptions args)
-    withGuide (verifyAll opts)
+    withGuide (verifyAll Generated.program opts)

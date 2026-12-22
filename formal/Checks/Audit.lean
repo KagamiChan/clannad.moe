@@ -1,3 +1,4 @@
+import Clannad.Generated.Program
 import Clannad.Verify.Diagnose
 
 namespace Clannad.Verify
@@ -284,20 +285,20 @@ private def menuOutcomeTest (sections : Array Guide.Section) (table : Guide.Menu
   let some witness := (optionContinuations db menuCursor 4)[0]?.bind (fun o => db.traces[o.trace]?)
     | throw (IO.userError "the shared corpus has no recorded continue exit trace")
   let expectReportError (name : String) (changed : Guide.Menus) : IO Unit := do
-    let report ← verifyBookWithCorpus sections changed opts db
+    let report ← verifyBookWithCorpus program sections changed opts db
     unless report.results.any (fun f => f.status == "ERROR" &&
         (keyOf f || (f.id == "source-inventory" && has f.message "1006:52"))) do
       throw (IO.userError s!"{name} was accepted")
-  let live ← verifyBookWithCorpus sections table opts db
+  let live ← verifyBookWithCorpus program sections table opts db
   unless status live == some "PASS" do
     throw (IO.userError "the continue option has no recorded exit witness")
   IO.FS.withTempDir fun dir => do
     let file := dir / "corpus.json"
     writeTapes #[witness] file
-    let saved ← verifyBook sections table {opts with corpus := some file}
+    let saved ← verifyBook program sections table {opts with corpus := some file}
     unless status saved == some "PASS" do
       throw (IO.userError "the saved-corpus replay lost the continue exit")
-  let retry ← verifyBookWithCorpus sections retryOutcome opts db
+  let retry ← verifyBookWithCorpus program sections retryOutcome opts db
   match retry.results.find? keyOf with
   | some row => unless row.status == "ERROR" do
       throw (IO.userError "changing the continue outcome to retry was accepted")
@@ -584,11 +585,11 @@ private def reportRoundTripTest (sections : Array Guide.Section) (table : Guide.
   let opts : VerifyOptions := {sectionId := some "nagisa", only := some .persistent}
   IO.FS.withTempDir fun dir => do
     let file := dir / "corpus.json"
-    let live ← verifyBook sections table {opts with saveCorpus := some file}
+    let live ← verifyBook program sections table {opts with saveCorpus := some file}
     let json ← IO.ofExcept (Json.parse (← IO.FS.readFile file))
     let saved ← IO.ofExcept (fromJson? (α := Array Trace) json)
     if saved.isEmpty then throw (IO.userError "scoped discovery saved no traces")
-    let read ← verifyBook sections table {opts with corpus := some file}
+    let read ← verifyBook program sections table {opts with corpus := some file}
     let rows := fun (r : Report) => r.results.toList.map fun f => (f.kind,f.id,f.status)
     unless rows live == rows read do
       throw (IO.userError "live and raw-cache reports disagree on the final corpus")
@@ -596,13 +597,13 @@ private def reportRoundTripTest (sections : Array Guide.Section) (table : Guide.
     if hidden.isEmpty || hidden.any (·.status != "PASS") then
       throw (IO.userError "scoped discovery did not prove the hidden outcomes")
     writeTapes #[] file
-    let empty ← verifyBook sections table {opts with corpus := some file}
+    let empty ← verifyBook program sections table {opts with corpus := some file}
     unless empty.results.any (fun f => f.status == "EVIDENCE_GAP" &&
         live.results.any (fun g => g.kind == f.kind && g.id == f.id && g.status == "PASS")) do
       throw (IO.userError "an empty explicit corpus inherited live evidence")
 
 private def scopedHistoryTest (sections : Array Guide.Section) (table : Guide.Menus) : IO Unit := do
-  let report ← verifyBook sections table {sectionId := some "gunfight", only := some .history}
+  let report ← verifyBook program sections table {sectionId := some "gunfight", only := some .history}
   unless report.results.any (·.kind == "choiceRef") && report.results.all (·.status == "PASS") do
     throw (IO.userError "scoped gunfight history did not prove every declared claim")
 
@@ -635,7 +636,7 @@ private def addedClaimTest (sections : Array Guide.Section) (table : Guide.Menus
       id := "new-edge", fromId := if reverse then dst.id else src.id
       to := if reverse then src.id else dst.id}
     let ch : Guide.Section := {baseCh with edges := #[edge]}
-    let report ← verifyBookWithCorpus (sections.push ch) table opts indexed
+    let report ← verifyBookWithCorpus program (sections.push ch) table opts indexed
     let some row := report.results.find? (fun f => f.kind == "edge" && f.id == "maintenance/new-edge")
       | throw (IO.userError "newly declared edge missing from the production report")
     unless (if reverse then ["ERROR","EVIDENCE_GAP"].contains row.status else
@@ -669,7 +670,7 @@ private def conditionRefDeletionTest (sections : Array Guide.Section) (table : G
         if ch.sectionId == sectionId then {ch with nodes := ch.nodes.map fun card =>
           if card.id == nodeId then n else card} else ch
       let rejected ← try
-        verifyAll opts book table
+        verifyAll program opts book table
         pure false
       catch e =>
         unless e.toString.endsWith "guide verification failed" do throw e
@@ -729,7 +730,7 @@ private def incrementalGapsEquivalenceTest (sections : Array Guide.Section) (tab
   let (partialProved, _) ← replayProofsDetailed p tasks partialDb
   let initialGaps ← openGaps p c sections chapters scopedTable menus claims locale languages
     partialDb partialProved partialDownstream opts
-  let partialFull ← verifyBookWithCorpus sections table opts partialDb
+  let partialFull ← verifyBookWithCorpus program sections table opts partialDb
   let expectedInitial := Std.HashSet.ofList (partialFull.results.toList.filterMap fun f =>
     if f.status == "EVIDENCE_GAP" then some (f.kind, f.id) else none)
   let actualInitial := Std.HashSet.ofList initialGaps.toList
@@ -742,7 +743,7 @@ private def incrementalGapsEquivalenceTest (sections : Array Guide.Section) (tab
   let (fullProved, _) ← replayProofsDetailed p tasks expandedDb
   let refreshedGaps ← refreshOpenGaps p c sections chapters scopedTable menus claims locale languages
     expandedDb fullProved fullDownstream opts initialGaps
-  let fullReport ← verifyBookWithCorpus sections table opts expandedDb
+  let fullReport ← verifyBookWithCorpus program sections table opts expandedDb
   let expectedRefreshed := Std.HashSet.ofList (fullReport.results.toList.filterMap fun f =>
     if f.status == "EVIDENCE_GAP" then some (f.kind, f.id) else none)
   let actualRefreshed := Std.HashSet.ofList refreshedGaps.toList

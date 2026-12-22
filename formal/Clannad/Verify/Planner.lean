@@ -601,6 +601,7 @@ private def groupForkMenus (table : Guide.Menus) (claims : Array Fork) :
 Contains no candidate-dependent verdicts (`nodes`, `edges`, `gates`, `resumes`,
 `hints`, `forks`, or `awards` effects). -/
 structure PreparedCorpus where
+  program : Program
   catalog : Catalog
   book : Array Guide.Section
   table : Guide.Menus
@@ -617,11 +618,11 @@ structure PreparedCorpus where
   baseSuggestions : BaseSuggestions
   deriving Inhabited
 
-private def prepareSkeleton (c : Catalog) (book : Array Guide.Section) (table : Guide.Menus) :
+private def prepareSkeleton (p : Program) (c : Catalog) (book : Array Guide.Section) (table : Guide.Menus) :
     Picks × Tags × Std.HashMap String (Array String) × Std.HashSet String × Std.HashSet String ×
       Std.HashSet String × Results × Array (Guide.Section × Guide.ClearAward) × Array Guide.ClearAward := Id.run do
   let picks := answers table
-  let idx := tags Generated.program book c
+  let idx := tags p book c
   let mut forks : Std.HashMap String (Array String) := {}
   let mut boundary : Std.HashSet String := {}
   let mut shared : Std.HashSet String := {}
@@ -657,29 +658,29 @@ private def prepareSkeleton (c : Catalog) (book : Array Guide.Section) (table : 
       for arm in arms do baseExpected := expect baseExpected (n.id ++ "/" ++ arm)
   return (picks,idx,forks,boundary,shared,exits,baseExpected,awardPairs,clearAwards)
 
-def prepareWithSuggestions (c : Catalog) (book : Array Guide.Section) (table : Guide.Menus)
+def prepareWithSuggestions (p : Program) (c : Catalog) (book : Array Guide.Section) (table : Guide.Menus)
     (db : Corpus) (baseSuggestions : BaseSuggestions) : PreparedCorpus :=
   let (picks,idx,forks,boundary,shared,exits,baseExpected,awardPairs,clearAwards) :=
-    prepareSkeleton c book table
-  let awards := awardPairs.map fun (ch,a) => prepareAward Generated.program c idx db ch a
-  ⟨c,book,table,db,picks,idx,forks,boundary,shared,exits,baseExpected,awards,clearAwards,baseSuggestions⟩
+    prepareSkeleton p c book table
+  let awards := awardPairs.map fun (ch,a) => prepareAward p c idx db ch a
+  ⟨p,c,book,table,db,picks,idx,forks,boundary,shared,exits,baseExpected,awards,clearAwards,baseSuggestions⟩
 
-def preparePure (c : Catalog) (book : Array Guide.Section) (table : Guide.Menus)
+def preparePure (p : Program) (c : Catalog) (book : Array Guide.Section) (table : Guide.Menus)
     (db : Corpus) : PreparedCorpus :=
-  prepareWithSuggestions c book table db (prepareSuggestions db)
+  prepareWithSuggestions p c book table db (prepareSuggestions db)
 
-def prepare (c : Catalog) (book : Array Guide.Section) (table : Guide.Menus)
+def prepare (p : Program) (c : Catalog) (book : Array Guide.Section) (table : Guide.Menus)
     (db : Corpus) : IO PreparedCorpus := do
   let (picks,idx,forks,boundary,shared,exits,baseExpected,awardPairs,clearAwards) :=
-    prepareSkeleton c book table
+    prepareSkeleton p c book table
   let suggestionsTask ← IO.asTask (IO.lazyPure fun _ => prepareSuggestions db)
   let awardTasks ← awardPairs.mapM fun (ch,a) =>
-    IO.asTask (IO.lazyPure fun _ => prepareAward Generated.program c idx db ch a)
+    IO.asTask (IO.lazyPure fun _ => prepareAward p c idx db ch a)
   let mut awards := Array.mkEmpty awardTasks.size
   for task in awardTasks do
     awards := awards.push (← IO.wait task >>= IO.ofExcept)
   let baseSuggestions ← IO.wait suggestionsTask >>= IO.ofExcept
-  return ⟨c,book,table,db,picks,idx,forks,boundary,shared,exits,baseExpected,awards,clearAwards,baseSuggestions⟩
+  return ⟨p,c,book,table,db,picks,idx,forks,boundary,shared,exits,baseExpected,awards,clearAwards,baseSuggestions⟩
 
 private def evalObservationRange (prep : PreparedCorpus) (g : Export) (nodes : Nodes)
     (flags : List Nat) (endings : Std.HashMap String Nat)
@@ -792,11 +793,11 @@ def evaluatePure (prep : PreparedCorpus) (g : Export) : Array Finding := Id.run 
   let mut extra : Corpus := {}
   for choices in g.hints do
     if choices.isEmpty then continue
-    if let .ok next := extra.add Generated.program prep.idx (guided Generated.program prep.catalog choices) then
+    if let .ok next := extra.add prep.program prep.idx (guided prep.program prep.catalog choices) then
       extra := next
   let tapes := mergeSuggestions extra prep.baseSuggestions goals
   for group in groupForkMenus prep.table claims do
-    out := mergeResults out (evalForkGroup Generated.program prep.catalog g prep.clearAwards extra prep.db tapes group)
+    out := mergeResults out (evalForkGroup prep.program prep.catalog g prep.clearAwards extra prep.db tapes group)
   return out.toList.map Prod.snd |>.toArray.qsort (·.id < ·.id)
 
 def evaluate (prep : PreparedCorpus) (g : Export) (parallel := true) : IO (Array Finding) := do
@@ -818,16 +819,16 @@ def evaluate (prep : PreparedCorpus) (g : Export) (parallel := true) : IO (Array
     pos := stop
   let nonEmptyHints := g.hints.filter (!·.isEmpty)
   let hintTasks ← nonEmptyHints.mapM fun choices =>
-    IO.asTask (IO.lazyPure fun _ => guided Generated.program prep.catalog choices)
+    IO.asTask (IO.lazyPure fun _ => guided prep.program prep.catalog choices)
   let mut extra : Corpus := {}
   for task in hintTasks do
     let path ← IO.wait task >>= IO.ofExcept
-    if let .ok next := extra.add Generated.program prep.idx path then extra := next
+    if let .ok next := extra.add prep.program prep.idx path then extra := next
   let goals := Std.HashSet.ofList (claims.toList.flatMap fun f => [f.goal,f.target])
   let tapes := mergeSuggestions extra prep.baseSuggestions goals
   let forkTasks ← (groupForkMenus prep.table claims).mapM fun group =>
     IO.asTask (IO.lazyPure fun _ =>
-      evalForkGroup Generated.program prep.catalog g prep.clearAwards extra prep.db tapes group)
+      evalForkGroup prep.program prep.catalog g prep.clearAwards extra prep.db tapes group)
   let mut out := mergeResults baseOut (← IO.wait awardTask >>= IO.ofExcept)
   for task in obsTasks do
     out := mergeResults out (← IO.wait task >>= IO.ofExcept)
@@ -835,13 +836,13 @@ def evaluate (prep : PreparedCorpus) (g : Export) (parallel := true) : IO (Array
     out := mergeResults out (← IO.wait task >>= IO.ofExcept)
   return out.toList.map Prod.snd |>.toArray.qsort (·.id < ·.id)
 
-def compareIO (c : Catalog) (g : Export) (book : Array Guide.Section) (table : Guide.Menus)
+def compareIO (p : Program) (c : Catalog) (g : Export) (book : Array Guide.Section) (table : Guide.Menus)
     (db : Corpus) : IO (Array Finding) := do
-  let prep ← prepare c book table db
+  let prep ← prepare p c book table db
   evaluate prep g
 
-def compare (c : Catalog) (g : Export) (book : Array Guide.Section) (table : Guide.Menus)
+def compare (p : Program) (c : Catalog) (g : Export) (book : Array Guide.Section) (table : Guide.Menus)
     (db : Corpus) : Array Finding :=
-  evaluatePure (preparePure c book table db) g
+  evaluatePure (preparePure p c book table db) g
 
 end Clannad.Verify.Planner

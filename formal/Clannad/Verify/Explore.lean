@@ -1,5 +1,5 @@
-import Clannad.Generated.Unlock
-import Clannad.Generated.EndingSegments
+import Clannad.Generated.UnlockData
+import Clannad.Generated.EndingSegmentsData
 import Clannad.Verify.Menus
 import Clannad.Verify.EntrySearch
 
@@ -18,30 +18,31 @@ private def exploreStats (label : String) (before after : Corpus) : IO Unit := d
   IO.println s!"{label}: {after.traces.size - before.traces.size} new traces, {fresh.size} new covered features."
   (← IO.getStdout).flush
 
-private def segmentMoves (moves : Moves) (seg : Segment.Certified program) : Moves :=
-  seg.parts.foldl (fun ms part => match part with
+private def segmentMoves (moves : Moves) (parts : List WitnessPart) : Moves :=
+  parts.foldl (fun ms part => match part with
     | .enter i => push ms (.enter i)
-    | .scene _ steps => steps.foldl (fun acc step => match step with
+    | .scene steps => steps.foldl (fun acc step => match step with
       | .act a => push acc a
+      | .advances n => push acc .advance n
       | .narration n => push acc .advance n) ms) moves
 
 private def segmentTapes : Array Trace :=
-  let unlock := Generated.Unlock.segments.foldl segmentMoves []
-  let paths := unlock :: (EndingSegments.epilogue :: EndingSegments.endings).map (segmentMoves [])
+  let unlock := Generated.UnlockData.segments.foldl segmentMoves []
+  let paths := unlock :: (EndingSegmentsData.epilogue :: EndingSegmentsData.endings).map (segmentMoves [])
   paths.toArray.map fun ms => Trace.mk .steamDefault ms.reverse.toArray
 
 /-- Replay the certified segments from the fresh title, including the composed
 unlock run. Open every legal title entry for subsequent input exploration. -/
-def initialCorpus (idx : Tags) : IO Corpus := do
-  let mut db ← Corpus.indexTapes program idx segmentTapes 0
+def initialCorpus (p : Program) (idx : Tags) : IO Corpus := do
+  let mut db ← Corpus.indexTapes p idx segmentTapes 0
   let mut opened : Std.HashSet Nat := {}
   let titles := db.titles
   for title in titles do
-    for i in [:program.entries.size] do
+    for i in [:p.entries.size] do
       if opened.contains i then continue
-      if let some start := title.step program (.enter i) then
+      if let some start := title.step p (.enter i) then
         opened := opened.insert i
-        db ← IO.ofExcept (db.add program idx (continueFork program start))
+        db ← IO.ofExcept (db.add p idx (continueFork p start))
   return db
 
 /-- Prefix state for trying another external input while keeping the decisions
