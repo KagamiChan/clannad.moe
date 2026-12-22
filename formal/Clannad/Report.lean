@@ -346,18 +346,17 @@ def refreshOpenGaps (p : Program) (c : Catalog) (book chapters : Array Guide.Sec
     | _ => true
   return previous.filter fun (kind, id) => isStillOpen kind id
 
-private def verifyBookImpl (book : Array Guide.Section) (table : Guide.Menus) (opts : VerifyOptions)
+private def verifyBookImpl (p : Program) (book : Array Guide.Section) (table : Guide.Menus) (opts : VerifyOptions)
     (preloaded : Option Corpus) (planner : Option Planner.Export) : IO Report := do
-  let p := program
   let chapters := book.filter fun ch => opts.sectionMatches ch.sectionId
   if chapters.isEmpty && opts.sectionId.isSome then throw (IO.userError s!"unknown section {opts.sectionId.get!}")
   let c ← match catalog p book table with
     | .ok c => pure c
     | .error msg => return ⟨#[finding "menu" "source-inventory" "ERROR" msg none]⟩
-  let finish := fun (db : Corpus) (report : Report) =>
+  let finish := fun (db : Corpus) (report : Report) => do
     match planner with
-    | none => report
-    | some g => Report.mk (report.results ++ Planner.compare p c g book table db)
+    | none => return report
+    | some g => return Report.mk (report.results ++ (← Planner.compareIO p c g book table db))
   let nodeIds := Std.HashSet.ofList ((chapters.flatMap (·.nodes)).toList.map (·.id))
   let refs := table.refs.fold (fun acc node ids =>
     if nodeIds.contains node then ids.foldl (·.insert ·) acc else acc) ({} : Std.HashSet String)
@@ -383,13 +382,13 @@ private def verifyBookImpl (book : Array Guide.Section) (table : Guide.Menus) (o
   match preloaded, opts.corpus with
   | some db, _ =>
     let (proved,indexed) ← replayProofsDetailed p tasks db
-    return finish db (← check ⟨db,proved,indexedDiags indexed,0⟩)
+    finish db (← check ⟨db,proved,indexedDiags indexed,0⟩)
   | none, some file =>
     let db ← Corpus.read p idx file
     let (proved,indexed) ← replayProofsDetailed p tasks db
-    return finish db (← check ⟨db,proved,indexedDiags indexed,0⟩)
+    finish db (← check ⟨db,proved,indexedDiags indexed,0⟩)
   | none, none =>
-    let initial ← initialCorpus idx
+    let initial ← initialCorpus p idx
     let global := opts.only.isNone && opts.sectionId.isNone
     let exploreInputs := global || (opts.sectionId.isNone && (opts.only == some .menus || opts.only == some .badges))
     let explored ← if exploreInputs then inputCorpus p idx graph initial else pure initial
@@ -458,7 +457,7 @@ private def verifyBookImpl (book : Array Guide.Section) (table : Guide.Menus) (o
     let (finalReport, plannerMs) ← match planner with
       | none => pure (report, none)
       | some g =>
-        let (rows, ms) ← timeIO (IO.lazyPure fun _ => Planner.compare p c g book table final)
+        let (rows, ms) ← timeIO (Planner.compareIO p c g book table final)
         pure (Report.mk (report.results ++ rows), some ms)
     let writePart := match writeMs with | some ms => s!", writeTapes {ms} ms" | none => ""
     let plannerPart := match plannerMs with | some ms => s!", Planner.compare {ms} ms" | none => ""
@@ -467,23 +466,23 @@ private def verifyBookImpl (book : Array Guide.Section) (table : Guide.Menus) (o
     return finalReport
 
 /-- Evaluate a report against a pre-indexed in-memory corpus without re-reading disk. -/
-def verifyBookWithCorpus (book : Array Guide.Section) (table : Guide.Menus) (opts : VerifyOptions)
+def verifyBookWithCorpus (p : Program) (book : Array Guide.Section) (table : Guide.Menus) (opts : VerifyOptions)
     (db : Corpus) (planner : Option Planner.Export := none) : IO Report :=
-  verifyBookImpl book table opts (some db) planner
+  verifyBookImpl p book table opts (some db) planner
 
-def verifyBook (book : Array Guide.Section) (table : Guide.Menus) (opts : VerifyOptions)
+def verifyBook (p : Program) (book : Array Guide.Section) (table : Guide.Menus) (opts : VerifyOptions)
     (planner : Option Planner.Export := none) : IO Report :=
-  verifyBookImpl book table opts none planner
+  verifyBookImpl p book table opts none planner
 
 def writeReport (file : System.FilePath) (r : Report) : IO Unit := do
   if let some parent := file.parent then IO.FS.createDirAll parent
   IO.FS.writeFile file ((toJson r).pretty ++ "\n")
 
-def verifyAll (opts : VerifyOptions)
+def verifyAll (p : Program) (opts : VerifyOptions)
     (sections : Array Guide.Section) (table : Guide.Menus) : IO Unit := do
   validateOutputPaths opts
   let planner ← if opts.only.isNone && opts.sectionId.isNone then some <$> Planner.load else pure none
-  let report ← verifyBook sections table opts planner
+  let report ← verifyBook p sections table opts planner
   for f in report.results do
     if (f.kind == "planner" || f.kind == "prompt") && f.status != "PASS" then IO.println s!"{f.status} {f.id}: {f.message}"
   if let some name := opts.output then writeReport name report

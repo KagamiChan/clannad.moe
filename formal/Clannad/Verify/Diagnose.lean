@@ -159,9 +159,8 @@ private def printDirect (p : Program) (c : Catalog) (book : Array Guide.Section)
     unless found do IO.println s!"  no jump key {id} in the guide"
   | _ => pure ()
 
-def diagnose (kind id : String) (opts : VerifyOptions)
+def diagnose (p : Program) (kind id : String) (opts : VerifyOptions)
     (book : Array Guide.Section) (table : Guide.Menus) : IO Unit := do
-  let p := program
   let c ← IO.ofExcept (catalog p book table)
   let claims ← IO.ofExcept (persistentClaims p book c)
   let menus := gameMenus p
@@ -170,7 +169,7 @@ def diagnose (kind id : String) (opts : VerifyOptions)
   let graph := idx.graph p
   let db ← match opts.corpus with
     | some file => Corpus.read p idx file
-    | none => initialCorpus idx
+    | none => initialCorpus p idx
   let source := match opts.corpus with
     | some file => file.toString
     | none => "certified segment corpus"

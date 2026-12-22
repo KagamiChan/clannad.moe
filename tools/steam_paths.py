@@ -15,9 +15,7 @@ def contexts(game):
     model = json.loads(path.read_bytes())
     code = {(s, i): (op, arg, after) for s, i, op, arg, after in model["program"]}
     if game == "Kanon":
-        roots, graph, _, points = kanon_graph.explore(code)
-        roots, rows = kanon_graph.minimize(roots, graph)
-        del graph
+        roots, rows, points = kanon_graph.graph(code)
         starts = [("seen050", h) for h in range(4)]
     else:
         points = {}

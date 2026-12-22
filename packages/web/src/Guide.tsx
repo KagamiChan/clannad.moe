@@ -563,7 +563,7 @@ export function Guide({
           bodyRef={companionBody}
           scrollable={false}
           label={m.ui_companion_title({}, locale)}
-          closeLabel={m.ui_close({}, locale)}
+          closeLabel={m.ui_companion_close({}, locale)}
           ref={setSheet}
           onClose={close}
         >
@@ -622,7 +622,7 @@ export function Guide({
             nodeIndex={nodeIndex}
             steamMenus={steamMenus ?? menuResource.value}
             steamMenusLoading={!steamMenus && !menuResource.value && !menuResource.failed}
-            steamMenusFailed={menuResource.failed || indexResource.failed}
+            detailLoadFailed={menuResource.failed || indexResource.failed}
             jumpToNode={jumpToNode}
             navigateNode={navigateNode}
             planFromHere={

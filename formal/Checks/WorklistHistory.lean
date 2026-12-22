@@ -1,3 +1,4 @@
+import Clannad.Generated.Program
 import Clannad.Verify.Explore
 import Clannad.Verify.Worklist
 
@@ -7,7 +8,8 @@ open Generated Solver Lean
 set_option compiler.extract_closed false in
 /-- The same cafeteria and combo inputs reach both outcomes of the real
 Koumura clear test. Extract both entries again from their checked histories. -/
-def inventoryProfileTest (sections : Array Guide.Section) (table : Guide.Menus) (db : Corpus) : IO Unit := do
+def inventoryProfileTest (sections : Array Guide.Section) (table : Guide.Menus) (db : Corpus)
+    (runs : Option (Array InputRun) := none) : IO Unit := do
   let p := program
   let catalog ← IO.ofExcept (catalog p sections table)
   let ch := (sections.find? (·.sectionId == "tomoyo")).get!
@@ -26,7 +28,8 @@ def inventoryProfileTest (sections : Array Guide.Section) (table : Guide.Menus) 
   unless entries.size == 2 do throw (IO.userError "profile extraction lost a reachable title inventory")
   let src := "tomoyo_0800"
   let dests := #["tomoyo_0820","tomoyo_0810"]
-  for run in (inputRuns p idx db.traces).runs do
+  let corpusRuns := runs.getD (inputRuns p idx db.traces).runs
+  for run in corpusRuns do
     if !run.tape.contains lunch then continue
     let tape := run.tape.insert lunch #[.choose 1]
     let mut steps := #[0,0]
@@ -144,12 +147,13 @@ private def fukoMasterExitsTest (sections : Array Guide.Section) (table : Guide.
         r.id == arm ++ " → " ++ dst && r.status == "ERROR") do
       throw (IO.userError s!"miswired Fuko Master exit {arm} → {wrong} passed")
 
-def worklistHistoryTest (sections : Array Guide.Section) (table : Guide.Menus) (db : Corpus) : IO Unit := do
+def worklistHistoryTest (sections : Array Guide.Section) (table : Guide.Menus) (db : Corpus)
+    (runs : Option (Array InputRun) := none) : IO Unit := do
   fukoMasterExitsTest sections table db
   traceStartTests
   slicedHistoryTest
   savedProfileTest
   bridgeRunTest
-  inventoryProfileTest sections table db
+  inventoryProfileTest sections table db runs
 
 end Clannad.Verify

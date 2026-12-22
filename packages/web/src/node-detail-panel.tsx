@@ -28,7 +28,7 @@ type PanelProps = {
   data: Section
   savePoint?: ActiveSavePoint
   steamMenusLoading?: boolean
-  steamMenusFailed?: boolean
+  detailLoadFailed?: boolean
   chapterHeading: string
   node: GraphNode
   lang: Lang
@@ -96,7 +96,7 @@ function NodeDetailHeader({
 }
 
 function NodeDetailShell({ kind, children, ...props }: Props & { kind: SemanticNodeKind; children: ReactNode }) {
-  const { lang, data, steamMenusFailed, steamMenusLoading, planFromHere, jumpToNode, navigateNode } = props
+  const { lang, data, detailLoadFailed, steamMenusLoading, planFromHere, jumpToNode, navigateNode } = props
   const locale = { locale: lang }
   const { sectionId } = data
   const { reduced, notes, asideNotes, parentRetry, returnLabels, jumps, returns, continuations } = props.facts
@@ -119,9 +119,9 @@ function NodeDetailShell({ kind, children, ...props }: Props & { kind: SemanticN
           {text}
         </p>
       ))}
-      {steamMenusFailed ? (
+      {detailLoadFailed ? (
         <div className="load-error" role="alert">
-          {m.ui_load_failed({}, locale)}
+          {m.ui_detail_load_failed({}, locale)}
           <button type="button" onClick={() => location.reload()}>
             {m.ui_reload_page({}, locale)}
           </button>
