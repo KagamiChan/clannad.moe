@@ -1035,43 +1035,24 @@ test('brand dango mark and favicon stay lineless, flat, and geometrically synced
   assert.deepEqual([...new Set(faviconDangoHexes)], sakuraHexes)
 })
 
-test('SSR guide loader omits chapter JSON, slices deep-link nodeIndex, and ChapterReading skips idle preloads', async () => {
+test('SSR guide loader includes chapter content and slices the node index only for deep links', async () => {
   const server = await presentationServer()
   onTestFinished(() => server.close())
   const { loadGuideRoute } = await server.ssrLoadModule('/src/routes/$lang/guide/-guide-page.tsx')
-  const { getCachedChapter } = await server.ssrLoadModule('/src/chapter-content.ts')
-  const { loadNodeIndex } = await server.ssrLoadModule('/src/data.ts')
-  const { ChapterReading } = await server.ssrLoadModule('/src/chapter-reading.tsx')
-
-  const fullIndex = await loadNodeIndex('en')
-  assert.ok(fullIndex.size > 1500)
 
   const chapterOnly = await loadGuideRoute('en', 'nagisa', undefined, '')
-  assert.equal(chapterOnly.content, null)
+  assert.ok(chapterOnly.content && chapterOnly.content.nodes.length > 0)
   assert.equal(chapterOnly.nodeIndex, null)
-  const warmed = getCachedChapter('nagisa', 'en')
-  assert.ok(warmed)
-  const ssrReading = renderSurface(ChapterReading, {
-    chapter: null,
-    lang: 'en',
-    sectionId: 'nagisa',
-    open: false,
-  })
-  assert.ok(ssrReading.includes('<details class="chapter-reading '))
-  assert.ok(ssrReading.includes('id="nagisa_0010"'))
 
   const deepLink = await loadGuideRoute('en', 'nagisa', undefined, 'nagisa_0010')
-  assert.equal(deepLink.content, null)
+  assert.ok(deepLink.content && deepLink.content.nodes.length > 0)
   assert.ok(deepLink.nodeIndex)
   const sliceKeys = Object.keys(deepLink.nodeIndex)
   assert.ok(sliceKeys.includes('nagisa_0010'))
-  assert.ok(sliceKeys.length < 50, `Expected sliced nodeIndex, got ${sliceKeys.length} entries`)
-
-  const readingSource = fs.readFileSync('packages/web/src/chapter-reading.tsx', 'utf8')
-  assert.doesNotMatch(readingSource, /\brequestIdleCallback\b|\bsetTimeout\b/)
+  assert.ok(sliceKeys.length < 50)
 })
 
-test('client loadGuideRoute skips presentChapter and reuses cached chapters while SSR warms chapter cache', async () => {
+test('client loadGuideRoute skips presentChapter and reuses cached chapters while SSR populates content', async () => {
   const calls = { presentChapter: 0, computeLayout: 0 }
   const instrumented = { presentation: false, layout: false, clientEnv: false }
   const key = '__clannadLoaderTestCalls'
@@ -1157,18 +1138,15 @@ test('client loadGuideRoute skips presentChapter and reuses cached chapters whil
   assert.equal(calls.presentChapter, 1)
   assert.equal(calls.computeLayout, 1)
 
-  // SSR loadGuideRoute still invokes loadChapter to warm the server cache while omitting content from loaderData.
+  // SSR loadGuideRoute still invokes loadChapter and populates both section and content.
   const ssrServer = await presentationServer([instrumentPlugin])
   onTestFinished(() => ssrServer.close())
   const { loadGuideRoute: loadSsrGuideRoute } = await ssrServer.ssrLoadModule('/src/routes/$lang/guide/-guide-page.tsx')
-  const { getCachedChapter: getSsrCachedChapter } = await ssrServer.ssrLoadModule('/src/chapter-content.ts')
   calls.presentChapter = 0
   calls.computeLayout = 0
   const ssrResult = await loadSsrGuideRoute('en', 'fuuko', undefined, '')
   assert.equal(ssrResult.section.sectionId, 'fuuko')
-  assert.equal(ssrResult.content, null)
-  const ssrCached = getSsrCachedChapter('fuuko', 'en')
-  assert.ok(ssrCached && ssrCached.nodes.length > 0)
+  assert.ok(ssrResult.content && ssrResult.content.nodes.length > 0)
   assert.equal(calls.presentChapter, 1)
   assert.equal(calls.computeLayout, 1)
 })

@@ -32,8 +32,7 @@ export async function loadGuideRoute(lang: Lang, routeId: string, page: string |
     const chapter = await loadChapter(sectionId, lang)
     if (!chapter) throw notFound()
     section = chapter.section
-    // SSR warms the server cache for ChapterReading without serializing chapter JSON into loaderData.
-    content = null
+    content = chapter.content
   } else {
     const loaded = await loadGuideSection(sectionId, lang)
     if (!loaded) throw notFound()

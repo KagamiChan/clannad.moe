@@ -53,44 +53,20 @@ test.describe(() => {
     }
   })
 
-  test('client navigation skips idle menu/index preloads and SSR deep-link planner loads full index', async ({
-    page,
-    guide,
-    companion,
-  }) => {
-    const dataRequests: string[] = []
+  test('SSR deep links load the full node index only when save hints open', async ({ page, guide, companion }) => {
+    const indexRequests: string[] = []
     page.on('request', (request) => {
-      if (/\/assets\/(menus|node-index)-.*\.js$/.test(new URL(request.url()).pathname)) {
-        dataRequests.push(request.url())
-      }
+      if (/\/assets\/node-index-.*\.js$/.test(new URL(request.url()).pathname)) indexRequests.push(request.url())
     })
 
-    await page.goto('/en/guide/intro')
-    await waitForHydration(page)
-    await page.locator('.nav a[href="/en/guide/public/apr-14"]').click()
-    await expect(page.locator('[data-node=apr14_0020] .node-main')).toBeVisible()
-    // Wait past the former 800 ms idle timer to ensure no speculative fetches fire.
-    await page.waitForTimeout(1000)
-    expect(dataRequests, 'Reading closed must not preload menus or node index').toEqual([])
-
-    await guide.openChapterReading()
-    await expect(page.locator('.chapter-reading #apr14_0020 h2')).toBeVisible()
-    await page.locator('.chapter-reading header button').click()
-    await expect(page.locator('.chapter-reading:not([open])')).toBeVisible()
-    expect(dataRequests.length).toBeGreaterThan(0)
-
-    // Direct SSR deep link starts with a sliced nodeIndex and fetches the full index when planner/save hints open.
-    dataRequests.length = 0
     await page.goto('/en/guide/nagisa?node=nagisa_0010')
     await waitForHydration(page)
     await expect(guide.drawer).toBeVisible()
-    expect(dataRequests, 'SSR deep link renders drawer from sliced data without full fetch').toEqual([])
+    expect(indexRequests).toEqual([])
 
     await page.locator('.save-hints-btn').click()
     await expect(page.locator('.save-hints-btn')).toHaveAttribute('aria-pressed', 'true')
-    await expect
-      .poll(() => dataRequests.some((url) => /\/assets\/node-index-en-.*\.js$/.test(new URL(url).pathname)))
-      .toBe(true)
+    await expect.poll(() => indexRequests.length).toBeGreaterThan(0)
     await expect(page.locator('.nav [data-save-count]').first()).toBeVisible()
 
     await companion.open()

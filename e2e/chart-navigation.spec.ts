@@ -326,19 +326,14 @@ test('keyboard focus, drawers and panels leave every chart top unchanged', async
   expect(await tops()).toEqual(initial)
 })
 
-test('loaded reading leaves graph fragments to the drawer and restores summary focus', async ({ page, guide }) => {
-  // Client navigation defers chapter reading until explicitly opened.
+test('warmed reading leaves graph fragments to the drawer and restores summary focus', async ({ page, guide }) => {
+  // Client navigation starts without SSR chapter content and warms it on idle.
   await guide.gotoChapter('en', 'intro')
   await page.locator('.nav a[href="/en/guide/public/apr-18"]').click()
   await expect(guide.chartCard('apr18_0310')).toBeAttached()
+  await page.waitForTimeout(900)
   const target = guide.reading.locator('#apr18_0310')
   const heading = guide.reading.locator('li:has(> a[data-chart][href="#apr18_0310"]) > h2')
-  await page.waitForTimeout(900)
-  await expect(heading).toHaveCount(0)
-  await guide.openChapterReading()
-  await expect(target).toBeVisible()
-  await page.keyboard.press('Escape')
-  await expect(guide.reading).toHaveJSProperty('open', false)
   await expect(heading).toHaveText(/\S/)
   await expect(guide.reading.locator('li[id]')).toHaveCount(0)
   await page.evaluate(() => {

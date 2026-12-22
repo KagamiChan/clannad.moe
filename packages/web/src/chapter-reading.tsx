@@ -1,13 +1,13 @@
 import { Button, buttonVariants } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
 import { Separator } from '@/components/ui/separator'
-import { useCallback, useLayoutEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { Skeleton } from '@/components/ui/skeleton'
 import { getCachedChapter, loadChapter } from './chapter-content'
 import { useAsyncResource } from './use-async-resource'
 import type { ChapterContent, ChapterGroup, ChapterPart } from './chapter-types'
 import { BookText, X } from 'lucide-react'
-import { m, sectionTitle, type Lang } from './i18n'
+import { m, type Lang } from './i18n'
 import { Link, useHydrated, useLocation } from '@tanstack/react-router'
 import { sectionLink } from './manifest'
 import { localizedPath, markdownPath } from './public-pages'
@@ -64,12 +64,40 @@ export function ChapterReading({
     if (details.current) details.current.open = open
   }, [open, hash])
 
-  const cached = initial ?? getCachedChapter(sectionId, lang) ?? null
-  // Preserve the server-rendered reading body during hydration when chapter JSON is omitted from loaderData.
-  const [preserved] = useState(() => !hydrated && !cached)
+  const [warmed, setWarmed] = useState<ChapterContent | null>(null)
+  const cached =
+    initial ??
+    getCachedChapter(sectionId, lang) ??
+    (warmed && warmed.sectionId === sectionId && warmed.lang === lang ? warmed : null)
   const load = useCallback((id: string) => loadChapter(id, lang), [lang])
   const resource = useAsyncResource(load, open && !cached ? sectionId : undefined)
   const chapter = cached ?? resource.value?.content
+
+  useEffect(() => {
+    const { connection } = navigator as Navigator & { connection?: { saveData?: boolean } }
+    if (initial || connection?.saveData || getCachedChapter(sectionId, lang)) return
+    let active = true
+    // A failed speculative load is evicted and retried on demand.
+    const warm = () => {
+      void load(sectionId)
+        .then((result) => {
+          if (active && result) setWarmed(result.content)
+        })
+        .catch(() => {})
+    }
+    if (window.requestIdleCallback) {
+      const id = window.requestIdleCallback(warm)
+      return () => {
+        active = false
+        window.cancelIdleCallback(id)
+      }
+    }
+    const timer = window.setTimeout(warm, 800)
+    return () => {
+      active = false
+      window.clearTimeout(timer)
+    }
+  }, [initial, lang, load, sectionId])
 
   const renderPart: RenderPart = (part, index) => {
     const { target } = part
@@ -130,12 +158,8 @@ export function ChapterReading({
         <span className="reading-label">{m.ui_chapter_reading({}, { locale: lang })}</span>
       </summary>
       {!chapter ? (
-        open ? (
-          <section
-            key="loading"
-            className="absolute inset-x-0 top-full z-[5] grid gap-4 bg-card p-5"
-            aria-busy={!resource.failed}
-          >
+        open && (
+          <section className="absolute inset-x-0 top-full z-[5] grid gap-4 bg-card p-5" aria-busy={!resource.failed}>
             {resource.failed ? (
               <div role="alert">
                 {m.ui_load_failed({}, { locale: lang })}{' '}
@@ -151,24 +175,13 @@ export function ChapterReading({
               </>
             )}
           </section>
-        ) : (
-          preserved && (
-            <section
-              key="ssr"
-              aria-label={sectionTitle(lang, sectionId)}
-              className="absolute inset-x-0 top-full z-[5] overflow-auto select-text bg-card px-5 pb-4 whitespace-pre-line leading-relaxed text-[var(--ink-secondary)] wrap-anywhere"
-              suppressHydrationWarning
-              dangerouslySetInnerHTML={{ __html: '' }}
-            />
-          )
         )
       ) : (
         <section
-          key="chapter"
           aria-label={chapter.title}
-          className="absolute inset-x-0 top-full z-[5] overflow-auto select-text bg-card px-5 pb-4 whitespace-pre-line leading-relaxed text-[var(--ink-secondary)] wrap-anywhere"
+          className="absolute inset-x-0 top-full z-[5] flex flex-col overflow-hidden select-text bg-card whitespace-pre-line leading-relaxed text-[var(--ink-secondary)] wrap-anywhere"
         >
-          <header className="sticky top-0 flex items-center justify-between gap-2 border-b border-[var(--border-soft)] bg-card py-2">
+          <header className="flex shrink-0 items-center justify-between gap-2 border-b border-[var(--border-soft)] bg-card py-2">
             <strong className="min-w-0 leading-snug">
               {chapter.route === chapter.title ? chapter.title : chapter.route + ' · ' + chapter.title}
             </strong>
@@ -185,40 +198,42 @@ export function ChapterReading({
               <X size={18} />
             </Button>
           </header>
-          <p className="mt-3 text-sm">
-            <a href={localizedPath(lang, markdownPath(sectionId))} className="underline">
-              {m.ui_chapter_markdown({}, { locale: lang })}
-            </a>
-          </p>
-          {/* Keep the text searchable while the chart owns fragment navigation. */}
-          <ol className="mt-4 list-none">
-            {chapter.nodes.map((node) => (
-              <li
-                key={node.id}
-                id={!hydrated || open ? node.id : undefined}
-                tabIndex={-1}
-                className="scroll-mt-14 pb-3"
-              >
-                <Separator className="mb-3" />
-                <p className="mb-1">
-                  <Badge variant="sky">{node.kind}</Badge>
-                </p>
-                <h2 className="inline font-semibold text-[var(--accent-sky-deep)]">{node.title}</h2>{' '}
-                <a data-chart href={'#' + node.id} className="text-xs font-normal underline">
-                  {m.ui_view_card({}, { locale: lang })}
-                </a>
-                {node.noteHeading && <h3 className="mt-2 font-semibold">{node.noteHeading}</h3>}
-                {node.notes.map((note) => (
-                  <p key={note.id} className="my-2">
-                    {note.text}
+          <div className="chapter-reading-body min-h-0 flex-1 overflow-auto overscroll-contain scroll-py-2 pb-4">
+            <p className="mt-3 text-sm">
+              <a href={localizedPath(lang, markdownPath(sectionId))} className="underline">
+                {m.ui_chapter_markdown({}, { locale: lang })}
+              </a>
+            </p>
+            {/* Keep the text searchable while the chart owns fragment navigation. */}
+            <ol className="mt-4 list-none">
+              {chapter.nodes.map((node) => (
+                <li
+                  key={node.id}
+                  id={!hydrated || open ? node.id : undefined}
+                  tabIndex={-1}
+                  className="scroll-mt-2 pb-3"
+                >
+                  <Separator className="mb-3" />
+                  <p className="mb-1">
+                    <Badge variant="sky">{node.kind}</Badge>
                   </p>
-                ))}
-                {node.groups.map((group, index) => (
-                  <Group key={index} group={group} renderPart={renderPart} />
-                ))}
-              </li>
-            ))}
-          </ol>
+                  <h2 className="inline font-semibold text-[var(--accent-sky-deep)]">{node.title}</h2>{' '}
+                  <a data-chart href={'#' + node.id} className="text-xs font-normal underline">
+                    {m.ui_view_card({}, { locale: lang })}
+                  </a>
+                  {node.noteHeading && <h3 className="mt-2 font-semibold">{node.noteHeading}</h3>}
+                  {node.notes.map((note) => (
+                    <p key={note.id} className="my-2">
+                      {note.text}
+                    </p>
+                  ))}
+                  {node.groups.map((group, index) => (
+                    <Group key={index} group={group} renderPart={renderPart} />
+                  ))}
+                </li>
+              ))}
+            </ol>
+          </div>
         </section>
       )}
     </details>
