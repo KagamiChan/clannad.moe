@@ -4,19 +4,65 @@ namespace Clannad
 
 inductive BatchAction where
   | act (a : Action)
+  | advances (n : Nat)
   | narration (n : Nat)
+  deriving Repr, Inhabited
+
+/-- Proof-free witness segment part shared between explorer data and certified shards. -/
+inductive WitnessPart where
+  | enter (i : Nat)
+  | scene (steps : List BatchAction)
   deriving Repr, Inhabited
 
 def BatchAction.actions : BatchAction → List Action
   | .act a => [a]
+  | .advances n => List.replicate n .advance
   | .narration n => List.replicate n .advance
 
-def localAction (p : Program) (id : Nat) (code : Code) (s : State) (b : BatchAction) : Option State := do
-  let c ← s.cursor
-  guard (c.scene == id)
+private def localAdvances (p : Program) (id : Nat) (code : Code) : Nat → State → Option State
+  | 0, s => some s
+  | n + 1, s => do
+    let c ← s.cursor
+    guard (c.scene == id)
+    let next ← execute p s c (← code.fetch c.pc).op .advance
+    localAdvances p id code n next
+
+private theorem localAdvances_sound {p : Program} {code : Code} {id : Nat}
+    {n : Nat} {s t : State}
+    (loc : ∀ pc, p.fetch ⟨id,pc⟩ = code.fetch pc) (h : localAdvances p id code n s = some t) :
+    replay p s (List.replicate n .advance) = some t := by
+  induction n generalizing s with
+  | zero => exact h
+  | succ n ih =>
+    cases cur : s.cursor with
+    | none => simp [localAdvances,cur] at h
+    | some c =>
+      obtain ⟨sc,pc⟩ := c
+      by_cases eq : sc = id
+      · subst sc
+        cases ins : code.fetch pc with
+        | none => simp [localAdvances,cur,ins,guard] at h
+        | some i =>
+          cases ex : execute p s ⟨id,pc⟩ i.op .advance with
+          | none => simp [localAdvances,cur,ins,ex,guard] at h
+          | some u =>
+            simp only [localAdvances,cur,ins,ex,guard,beq_self_eq_true,↓reduceIte,
+              Option.bind_eq_bind,Option.some_bind,Option.pure_def] at h
+            simp only [List.replicate_succ,replay,transition,cur,loc,ins,ex,
+              Option.bind_eq_bind,Option.some_bind]
+            exact ih h
+      · simp [localAdvances,cur,guard,eq] at h; contradiction
+
+def localAction (p : Program) (id : Nat) (code : Code) (s : State) (b : BatchAction) : Option State :=
   match b with
-  | .act a => execute p s c (← code.fetch c.pc).op a
-  | .narration n =>
+  | .advances n => localAdvances p id code n s
+  | .act a => do
+    let c ← s.cursor
+    guard (c.scene == id)
+    execute p s c (← code.fetch c.pc).op a
+  | .narration n => do
+    let c ← s.cursor
+    guard (c.scene == id)
     guard (n ≤ code.narrations c.pc)
     return s.afterNarrations c n
 
@@ -24,26 +70,34 @@ private theorem localAction_sound {p : Program} {code : Code} {id : Nat}
     {s : State} {b : BatchAction} {t : State}
     (loc : ∀ pc, p.fetch ⟨id,pc⟩ = code.fetch pc) (h : localAction p id code s b = some t) :
     replay p s b.actions = some t := by
-  cases cur : s.cursor with
-  | none => simp [localAction,cur] at h
-  | some c =>
-    obtain ⟨sc,pc⟩ := c
-    by_cases eq : sc = id
-    · subst sc
-      cases b with
-      | act a =>
+  cases b with
+  | advances n => exact localAdvances_sound loc h
+  | act a =>
+    cases cur : s.cursor with
+    | none => simp [localAction,cur] at h
+    | some c =>
+      obtain ⟨sc,pc⟩ := c
+      by_cases eq : sc = id
+      · subst sc
         cases ins : code.fetch pc with
         | none => simp [localAction,cur,ins,guard] at h
         | some i =>
           simp [localAction,cur,ins,guard] at h
           simp [BatchAction.actions,replay,transition,cur,loc,ins,h]
-      | narration n =>
+      · simp [localAction,cur,guard,eq] at h; contradiction
+  | narration n =>
+    cases cur : s.cursor with
+    | none => simp [localAction,cur] at h
+    | some c =>
+      obtain ⟨sc,pc⟩ := c
+      by_cases eq : sc = id
+      · subst sc
         by_cases room : n ≤ code.narrations pc
         · simp [localAction,cur,guard,room] at h
           cases h
           exact narration_steps loc cur room
         · simp [localAction,cur,guard,room] at h; contradiction
-    · simp [localAction,cur,guard,eq] at h; contradiction
+      · simp [localAction,cur,guard,eq] at h; contradiction
 
 def localReplay (p : Program) (id : Nat) (code : Code) (s : State) : List BatchAction → Option State
   | [] => some s
