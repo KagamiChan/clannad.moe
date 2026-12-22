@@ -24,7 +24,8 @@ def Represents (base : Store) (x : Snapshot) (s : State) :=
 def valid (input : Store) (x : Snapshot) (r : Slot) :=
   covered x.writes r || input.lookup r == some (x.state.regs.read r)
 
-theorem eval_agrees (a : Accepts input base) (h : Frame base x.writes x.state.regs regs)
+theorem eval_agrees {input base : Store} {x : Snapshot} {regs : Store} {e : Expr}
+    (a : Accepts input base) (h : Frame base x.writes x.state.regs regs)
     (ok : Ending.readsOnly (valid input x) e = true) : e.eval regs = e.eval x.state.regs :=
   Ending.eval_eq_on_reads (fun r hr => by
     rw [h r]
@@ -37,7 +38,7 @@ theorem eval_agrees (a : Accepts input base) (h : Frame base x.writes x.state.re
 def mark (w : Writes) (r : Slot) :=
   if localSlot r || w.contains r then w else r :: w
 
-theorem covered_mark : covered (mark w d) r = (r == d || covered w r) := by
+theorem covered_mark {w : Writes} {d r : Slot} : covered (mark w d) r = (r == d || covered w r) := by
   by_cases eq : r = d
   · subst eq
     by_cases loc : localSlot r = true
@@ -52,7 +53,8 @@ theorem covered_mark : covered (mark w d) r = (r == d || covered w r) := by
     · rfl
     · simp only [List.contains_cons, hne, Bool.false_or]
 
-theorem frame_write (h : Frame base w ref regs) :
+theorem frame_write {base : Store} {w : Writes} {ref regs : Store} {d : Slot} {v : Int}
+    (h : Frame base w ref regs) :
     Frame base (mark w d) (ref.write d v) (regs.write d v) := fun r => by
   by_cases e : r = d
   · simp only [Store.read_write, covered_mark, e, beq_self_eq_true, Bool.true_or, ↓reduceIte]
@@ -66,7 +68,8 @@ theorem persistent_read (s : Store) (r : Slot) :
   rw [Store.lookupFilter s (fun k => k.bank == .g)]
   split <;> rfl
 
-theorem frame_persistent (h : Frame base w ref regs) :
+theorem frame_persistent {base : Store} {w : Writes} {ref regs : Store}
+    (h : Frame base w ref regs) :
     Frame base w (persistent ref) (persistent regs) := fun r => by
   rw [persistent_read, persistent_read]
   cases r with
@@ -86,7 +89,9 @@ def promote (input : Store) (mode : Slot) : List Promotion → Snapshot → Opti
       else x
     promote input mode tail y
 
-theorem promote_sound (a : Accepts input base) (h : Frame base x.writes x.state.regs regs)
+theorem promote_sound {input base : Store} {x : Snapshot} {regs : Store} {mode : Slot}
+    {rules : List Promotion} {y : Snapshot}
+    (a : Accepts input base) (h : Frame base x.writes x.state.regs regs)
     (ok : promote input mode rules x = some y) :
     Frame base y.writes y.state.regs (rules.foldl (fun s rule =>
       if rule.guard.eval s != 0 then s.write mode rule.mode else s) regs) := by
@@ -105,7 +110,8 @@ theorem promote_sound (a : Accepts input base) (h : Frame base x.writes x.state.
 def redraw (input : Store) (p : Program) (x : Snapshot) :=
   promote input p.mode p.promotions.toList ⟨{ names := x.state.names, regs := persistent x.state.regs }, x.writes⟩
 
-theorem promote_control (ok : promote input mode rules x = some y) :
+theorem promote_control {input : Store} {mode : Slot} {rules : List Promotion} {x y : Snapshot}
+    {r : Store} (ok : promote input mode rules x = some y) :
     { y.state with regs := r } = { x.state with regs := r } := by
   induction rules generalizing x with
   | nil => cases ok; rfl
@@ -115,7 +121,8 @@ theorem promote_control (ok : promote input mode rules x = some y) :
     simp only [Option.pure_def, Option.bind] at ok
     split at ok <;> have step := ih ok <;> exact step
 
-theorem redraw_sound (a : Accepts input base) (h : Represents base x s)
+theorem redraw_sound {input base : Store} {x : Snapshot} {s : State} {p : Program} {y : Snapshot}
+    (a : Accepts input base) (h : Represents base x s)
     (ok : redraw input p x = some y) : Represents base y (title p s) := by
   have ctrl := promote_control (r := (title p s).regs) ok
   have names := congrArg State.names h.1
@@ -134,7 +141,9 @@ def afterWrites (w : Writes) (op : Op) :=
   | some d => mark w d
   | none => w
 
-private theorem execute_lift (a : Accepts input base) (h : Frame base x.writes x.state.regs regs)
+private theorem execute_lift {input base : Store} {x : Snapshot} {regs : Store} {op : Op}
+    {p : Program} {c : Cursor} {action : Action} {t : State}
+    (a : Accepts input base) (h : Frame base x.writes x.state.regs regs)
     (bound : permitted input x op = true) (ok : execute p x.state c op action = some t) :
     ∃ u, execute p { x.state with regs } c op action = some u ∧
       (if t.cursor.isNone then u = title p { x.state with regs }
@@ -196,7 +205,9 @@ def instruction (input : Store) (p : Program) (x : Snapshot) (c : Cursor) (op : 
   let t ← execute p x.state c op action
   if t.cursor.isNone then redraw input p x else return ⟨t, afterWrites x.writes op⟩
 
-theorem instruction_sound (a : Accepts input base) (h : Represents base x s)
+theorem instruction_sound {input base : Store} {x : Snapshot} {s : State} {c : Cursor}
+    {p : Program} {ins : Instr} {act : Action} {y : Snapshot}
+    (a : Accepts input base) (h : Represents base x s)
     (cur : x.state.cursor = some c) (fetch : p.fetch c = some ins)
     (ok : instruction input p x c ins.op act = some y) :
     ∃ t, Step p s t ∧ Represents base y t := by
@@ -223,7 +234,8 @@ def enter (input : Store) (p : Program) (x : Snapshot) (i : Nat) : Option Snapsh
   let t ← enterTitle p x.state (.enter i)
   return ⟨t,x.writes⟩
 
-theorem enter_sound (a : Accepts input base) (h : Represents base x s)
+theorem enter_sound {input base : Store} {x : Snapshot} {s : State} {p : Program} {i : Nat} {y : Snapshot}
+    (a : Accepts input base) (h : Represents base x s)
     (ok : enter input p x i = some y) : ∃ t, Step p s t ∧ Represents base y t := by
   cases cur : x.state.cursor <;> cases entry : p.entries[i]? <;>
     simp only [enter, cur, entry, Option.isNone_none, Option.isNone_some, Bool.false_eq_true,
@@ -245,7 +257,7 @@ theorem enter_sound (a : Accepts input base) (h : Represents base x s)
         Option.pure_def, persistent]
   · simp only [bound, ↓reduceIte] at ok; contradiction
 
-def localAdvances (input : Store) (v : SceneView p) : Nat → Snapshot → Option Snapshot
+def localAdvances {p : Program} (input : Store) (v : SceneView p) : Nat → Snapshot → Option Snapshot
   | 0, x => some x
   | n + 1, x => do
     let c ← x.state.cursor
@@ -253,7 +265,7 @@ def localAdvances (input : Store) (v : SceneView p) : Nat → Snapshot → Optio
     let next ← instruction input p x c (← v.code.fetch c.pc).op .advance
     localAdvances input v n next
 
-def localStep (input : Store) (v : SceneView p) (x : Snapshot) (b : BatchAction) : Option Snapshot :=
+def localStep {p : Program} (input : Store) (v : SceneView p) (x : Snapshot) (b : BatchAction) : Option Snapshot :=
   match b with
   | .advances n => localAdvances input v n x
   | .act action => do
@@ -269,12 +281,14 @@ def localStep (input : Store) (v : SceneView p) (x : Snapshot) (b : BatchAction)
 abbrev Lifts (p : Program) (base : Store) (x y : Snapshot) :=
   ∀ s, Represents base x s → ∃ t, Reachable p s t ∧ Represents base y t
 
-theorem Lifts.trans (l : Lifts p base x y) (r : Lifts p base y z) : Lifts p base x z :=
+theorem Lifts.trans {p : Program} {base : Store} {x y z : Snapshot}
+    (l : Lifts p base x y) (r : Lifts p base y z) : Lifts p base x z :=
   fun s hs => let ⟨t,st,ht⟩ := l s hs
               let ⟨u,tu,hu⟩ := r t ht
               ⟨u,st.trans tu,hu⟩
 
-private theorem localAdvances_sound {v : SceneView p} (a : Accepts input base)
+private theorem localAdvances_sound {p : Program} {v : SceneView p} {input base : Store}
+    {n : Nat} {x y : Snapshot} (a : Accepts input base)
     (ok : localAdvances input v n x = some y) : Lifts p base x y := by
   induction n generalizing x with
   | zero => cases ok; exact fun s hs => ⟨s,.refl _,hs⟩
@@ -309,7 +323,8 @@ private theorem localAdvances_sound {v : SceneView p} (a : Accepts input base)
           Option.none_bind] at ok
         contradiction
 
-theorem localStep_sound {v : SceneView p} (a : Accepts input base) (ok : localStep input v x b = some y) :
+theorem localStep_sound {p : Program} {v : SceneView p} {input base : Store} {x : Snapshot}
+    {b : BatchAction} {y : Snapshot} (a : Accepts input base) (ok : localStep input v x b = some y) :
     Lifts p base x y := by
   cases b with
   | advances n => exact localAdvances_sound a ok
@@ -357,11 +372,12 @@ theorem localStep_sound {v : SceneView p} (a : Accepts input base) (ok : localSt
           Bool.false_eq_true, guard, ↓reduceIte, failure, Option.none_bind] at ok
         contradiction
 
-def walk (step : α → Snapshot → Option Snapshot) : List α → Snapshot → Option Snapshot
+def walk {α : Type} (step : α → Snapshot → Option Snapshot) : List α → Snapshot → Option Snapshot
   | [], x => some x
   | b :: tail, x => (step b x).bind (walk step tail)
 
-theorem walk_sound {step : α → Snapshot → Option Snapshot}
+theorem walk_sound {α : Type} {step : α → Snapshot → Option Snapshot} {p : Program} {base : Store}
+    {bs : List α} {x y : Snapshot}
     (sound : ∀ b x y, step b x = some y → Lifts p base x y)
     (ok : walk step bs x = some y) : Lifts p base x y := by
   induction bs generalizing x with
@@ -376,16 +392,17 @@ inductive Part (p : Program) where
   | scene (v : SceneView p) (steps : List BatchAction)
 
 /-- Pair proof-free witness steps with their scene views for kernel certification. -/
-def attachViews : List (SceneView p) → List WitnessPart → List (Part p)
+def attachViews {p : Program} : List (SceneView p) → List WitnessPart → List (Part p)
   | vs, .enter i :: rest => .enter i :: attachViews vs rest
   | v :: vs, .scene steps :: rest => .scene v steps :: attachViews vs rest
   | _, _ => []
 
-def Part.run (input : Store) : Part p → Snapshot → Option Snapshot
+def Part.run {p : Program} (input : Store) : Part p → Snapshot → Option Snapshot
   | .enter i, x => Segment.enter input p x i
   | .scene v steps, x => walk (fun b z => localStep input v z b) steps x
 
-theorem checked {parts : List (Part p)} (a : Accepts input base) (ok : walk (Part.run input) parts x = some y) :
+theorem checked {p : Program} {parts : List (Part p)} {input base : Store} {x y : Snapshot}
+    (a : Accepts input base) (ok : walk (Part.run input) parts x = some y) :
     Lifts p base x y := by
   apply walk_sound (bs := parts) _ ok
   intro b z u h
@@ -406,14 +423,14 @@ structure Certified (p : Program) where
   parts : List (Part p)
   sound : ∀ base, Accepts input base → Lifts p base (initial input) exit
 
-def Certified.ofParts (input : Store) (exit : Snapshot) (parts : List (Part p))
+def Certified.ofParts {p : Program} (input : Store) (exit : Snapshot) (parts : List (Part p))
     (ok : walk (Part.run input) parts (initial input) = some exit) : Certified p :=
   ⟨input,exit,parts,fun _ a => checked a ok⟩
 
 def overlay (w : Writes) (after before : Store) : Store :=
   after.filter (covered w ·.1) ++ before.filter (!covered w ·.1)
 
-theorem overlay_read : (overlay w after before).read r =
+theorem overlay_read {w : Writes} {after before : Store} {r : Slot} : (overlay w after before).read r =
     if covered w r then after.read r else before.read r := by
   unfold overlay Store.read
   rw [List.lookup_append, Store.lookupFilter, Store.lookupFilter before (fun k => !covered w k)]
@@ -425,7 +442,8 @@ def combine (before after : Snapshot) : Snapshot :=
   ⟨{after.state with regs := overlay after.writes after.state.regs before.state.regs},
     after.writes ++ before.writes⟩
 
-theorem frame_chain (ab : Frame base x.writes x.state.regs mid)
+theorem frame_chain {base : Store} {x : Snapshot} {mid : Store} {y : Snapshot} {last : Store}
+    (ab : Frame base x.writes x.state.regs mid)
     (bc : Frame mid y.writes y.state.regs last) :
     Frame base (combine x y).writes (combine x y).state.regs last := fun r => by
   rw [bc r, ab r]
@@ -436,12 +454,13 @@ theorem frame_chain (ab : Frame base x.writes x.state.regs mid)
         List.mem_append, b, c, decide_true, decide_false, or_true, true_or, or_false,
         Bool.false_eq_true, ↓reduceIte]
 
-def attach (input : Store) (seg : Certified p) (x : Snapshot) : Option Snapshot := do
+def attach {p : Program} (input : Store) (seg : Certified p) (x : Snapshot) : Option Snapshot := do
   guard (x.state == {regs := persistent x.state.regs})
   guard (seg.input.all fun (r,v) => valid input x r && x.state.regs.read r == v)
   return combine x seg.exit
 
-theorem attach_sound (a : Accepts input base) (seg : Certified p)
+theorem attach_sound {input base : Store} {p : Program} {x y : Snapshot}
+    (a : Accepts input base) (seg : Certified p)
     (ok : attach input seg x = some y) : Lifts p base x y := by
   intro s hs
   simp only [attach,guard,Option.bind_eq_bind,Option.pure_def,Option.bind] at ok
@@ -475,11 +494,12 @@ theorem attach_sound (a : Accepts input base) (seg : Certified p)
   exact ⟨t,reach,ht.1,frame_chain hs.2 ht.2⟩
 
 /-- Compose certified exits without inspecting either segment's instructions. -/
-theorem compose {segments : List (Certified p)} (a : Accepts input base) (ok : walk (attach input) segments x = some y) :
+theorem compose {p : Program} {segments : List (Certified p)} {input base : Store} {x y : Snapshot}
+    (a : Accepts input base) (ok : walk (attach input) segments x = some y) :
     Lifts p base x y :=
   walk_sound (fun seg _ _ h => attach_sound a seg h) ok
 
-theorem accepts_of_all (h : input.all (fun (r,v) => base.read r == v) = true) : Accepts input base := by
+theorem accepts_of_all {input base : Store} (h : input.all (fun (r,v) => base.read r == v) = true) : Accepts input base := by
   intro r v found
   obtain ⟨l₁,l₂,eq,_⟩ := List.lookup_eq_some_iff.mp found
   exact eq_of_beq (List.all_eq_true.mp h (r,v) (by rw [eq]; exact List.mem_append_right _ (List.mem_cons_self _ _)))

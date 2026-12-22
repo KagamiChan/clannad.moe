@@ -1,8 +1,8 @@
-import { useId } from 'react'
+import { memo, useId } from 'react'
 import type { ChartLayout } from './chart'
 import type { PathOverlay } from '@clannad/core/planner-types'
 
-export function ChartEdges({
+export const ChartEdges = memo(function ChartEdges({
   layout,
   activeNode,
   overlay,
@@ -53,13 +53,7 @@ export function ChartEdges({
             data-kind="flow"
             data-from={edge.from}
             data-to={edge.to}
-            data-points={
-              edge.points
-                ? edge.points
-                    .map((point) => Math.round(point.x * 10) / 10 + ',' + Math.round(point.y * 10) / 10)
-                    .join(';')
-                : undefined
-            }
+            data-points={edge.dataPoints}
             d={edge.d}
             className={
               (highlighted ? 'edge-path is-highlighted' : 'edge-path') +
@@ -78,4 +72,4 @@ export function ChartEdges({
       })}
     </svg>
   )
-}
+})

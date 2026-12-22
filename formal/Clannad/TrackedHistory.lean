@@ -23,7 +23,7 @@ def VisitQuery.step (q : VisitQuery) (s : State) (a : Action) : VisitQuery :=
 def VisitQuery.selected (q : VisitQuery) :=
   q.visit.any fun (s,i) => q.options.any fun o => o.matches s (.choose i)
 
-private theorem VisitQuery.step_project (opts : Array Observation) (m : Choices)
+private theorem VisitQuery.step_project {p : Program} (opts : Array Observation) (m : Choices)
     (s : State) (a : Action) :
     (project opts m).step s a = project opts (recordChoice p m s a) := by
   cases a with
@@ -67,7 +67,7 @@ theorem TrackedHistory.allowed_project (opts excluded m) :
   simp only [project, allowed, allowsHistory, VisitQuery.selected, VisitQuery.project,
     List.all_map, Array.all_toList, Function.comp_def]
 
-private theorem TrackedHistory.step_project (opts excluded m s a) :
+private theorem TrackedHistory.step_project {p : Program} (opts excluded m s a) :
     step s (project opts excluded m) a = project opts excluded (recordChoice p m s a) := by
   have allSteps : (project opts excluded (recordChoice p m s a)) =
       ⟨(VisitQuery.project opts m).step s a,

@@ -360,7 +360,7 @@ private def fromTitle (p : Program) (title : Path) (mem : Choices) (donor : Inpu
 
 /-- Retain the observed entry that actually reached each requested checkpoint.
 A trace may contain several entries with different input tapes. -/
-private def planInputs [BEq α] [Hashable α] (p : Program) (idx : Tags) (db : Corpus)
+private def planInputs {α : Type} [BEq α] [Hashable α] (p : Program) (idx : Tags) (db : Corpus)
     (sites : List Cursor) (keyOf : Nat → InputRun → α) : Array InputRun := Id.run do
   let mut donors := #[]
   let mut known : Std.HashSet α := {}

@@ -28,6 +28,7 @@ private def localAdvances (p : Program) (id : Nat) (code : Code) : Nat → State
     localAdvances p id code n next
 
 private theorem localAdvances_sound {p : Program} {code : Code} {id : Nat}
+    {n : Nat} {s t : State}
     (loc : ∀ pc, p.fetch ⟨id,pc⟩ = code.fetch pc) (h : localAdvances p id code n s = some t) :
     replay p s (List.replicate n .advance) = some t := by
   induction n generalizing s with
@@ -66,6 +67,7 @@ def localAction (p : Program) (id : Nat) (code : Code) (s : State) (b : BatchAct
     return s.afterNarrations c n
 
 private theorem localAction_sound {p : Program} {code : Code} {id : Nat}
+    {s : State} {b : BatchAction} {t : State}
     (loc : ∀ pc, p.fetch ⟨id,pc⟩ = code.fetch pc) (h : localAction p id code s b = some t) :
     replay p s b.actions = some t := by
   cases b with
@@ -101,7 +103,8 @@ def localReplay (p : Program) (id : Nat) (code : Code) (s : State) : List BatchA
   | [] => some s
   | b::rest => (localAction p id code s b).bind (fun t => localReplay p id code t rest)
 
-theorem localReplay_sound {p : Program} {code : Code} {id : Nat} (loc : ∀ pc, p.fetch ⟨id,pc⟩ = code.fetch pc)
+theorem localReplay_sound {p : Program} {code : Code} {id : Nat}
+    {s : State} {bs : List BatchAction} {t : State} (loc : ∀ pc, p.fetch ⟨id,pc⟩ = code.fetch pc)
     (h : localReplay p id code s bs = some t) : replay p s (bs.flatMap BatchAction.actions) = some t := by
   induction bs generalizing s with
   | nil => exact h
@@ -112,11 +115,12 @@ theorem localReplay_sound {p : Program} {code : Code} {id : Nat} (loc : ∀ pc, 
       simp only [List.flatMap_cons,replay_append,localAction_sound loc step,Option.bind_some]
       exact ih (by simpa [localReplay,step] using h)
 
-theorem batch_reachable {p : Program} {code : Code} {id : Nat} (loc : ∀ pc, p.fetch ⟨id,pc⟩ = code.fetch pc)
+theorem batch_reachable {p : Program} {code : Code} {id : Nat}
+    {s : State} {bs : List BatchAction} {t : State} (loc : ∀ pc, p.fetch ⟨id,pc⟩ = code.fetch pc)
     (h : localReplay p id code s bs = some t) : Reachable p s t :=
   checkWitness_sound p ⟨s,bs.flatMap BatchAction.actions,t⟩ (decide_eq_true (localReplay_sound loc h))
 
-theorem Reachable.trans (a : Reachable p s u) (b : Reachable p u t) : Reachable p s t := by
+theorem Reachable.trans {p : Program} {s u t : State} (a : Reachable p s u) (b : Reachable p u t) : Reachable p s t := by
   induction a with
   | refl => exact b
   | cons step _ ih => exact .cons step (ih b)
@@ -145,7 +149,7 @@ private theorem sortedSceneIds_head_lt {a : Scene} {rest : List Scene}
     · exact h.1
     · exact Nat.lt_trans h.1 (ih h.2 b hmem)
 
-theorem find?_eq_of_mem_of_sorted {scenes : List Scene}
+theorem find?_eq_of_mem_of_sorted {scenes : List Scene} {sc : Scene}
     (sorted : sortedSceneIds scenes = true) (hmem : sc ∈ scenes) :
     scenes.find? (·.id == sc.id) = some sc := by
   induction scenes with
@@ -161,7 +165,7 @@ theorem find?_eq_of_mem_of_sorted {scenes : List Scene}
         | cons b bs => simp only [sortedSceneIds, Bool.and_eq_true] at sorted; exact sorted.2
       simp [List.find?, hne, ih htail hrest]
 
-theorem scene_eq_of_id_eq_of_sorted {scenes : List Scene}
+theorem scene_eq_of_id_eq_of_sorted {scenes : List Scene} {sc1 sc2 : Scene}
     (sorted : sortedSceneIds scenes = true)
     (h1 : sc1 ∈ scenes) (h2 : sc2 ∈ scenes) (hid : sc1.id = sc2.id) :
     sc1 = sc2 := by
@@ -182,7 +186,7 @@ def Block.actions {p : Program} : Block p → List Action
   | .single a => [a]
   | .scene _ bs => bs.flatMap BatchAction.actions
 
-private theorem block_sound {p : Program} {b : Block p} (h : b.run p s = some t) :
+private theorem block_sound {p : Program} {b : Block p} {s t : State} (h : b.run p s = some t) :
     replay p s b.actions = some t := by
   cases b with
   | single a => change transition p s a = some t at h; simp [Block.actions,replay,h]
@@ -192,7 +196,7 @@ def scriptRun (p : Program) (s : State) : List (Block p) → Option State
   | [] => some s
   | b::tail => (b.run p s).bind (fun u => scriptRun p u tail)
 
-theorem script_replay {p : Program} {bs : List (Block p)} (ok : scriptRun p s bs = some t) :
+theorem script_replay {p : Program} {bs : List (Block p)} {s t : State} (ok : scriptRun p s bs = some t) :
     replay p s (bs.flatMap Block.actions) = some t := by
   induction bs generalizing s with
   | nil => exact ok
@@ -203,7 +207,7 @@ theorem script_replay {p : Program} {bs : List (Block p)} (ok : scriptRun p s bs
       simp only [List.flatMap_cons,replay_append,block_sound h,Option.bind_some]
       exact ih (by simpa [scriptRun,h] using ok)
 
-theorem script_reachable {p : Program} {bs : List (Block p)} (ok : scriptRun p s bs = some t) : Reachable p s t :=
+theorem script_reachable {p : Program} {bs : List (Block p)} {s t : State} (ok : scriptRun p s bs = some t) : Reachable p s t :=
   checkWitness_sound p ⟨s,bs.flatMap Block.actions,t⟩ (decide_eq_true (script_replay ok))
 
 end Clannad

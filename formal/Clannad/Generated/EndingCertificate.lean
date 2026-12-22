@@ -78,6 +78,6 @@ theorem closed : ∀ row ∈ table, ∃ v : SceneView program, checkRow v marked
 theorem starts : ∀ e ∈ program.entries, admits table (keep marked ⟨e.scene,0⟩ [],[]) = true := by
   apply Array.all_eq_true_iff_forall_mem.mp
   decide +kernel
-theorem partition (names : NameMode) (h : Reachable program {names} s) (atEnd : s.cursor = some ⟨444,pc⟩) :
+theorem partition {s : State} {pc : Nat} (names : NameMode) (h : Reachable program {names} s) (atEnd : s.cursor = some ⟨444,pc⟩) :
     seven (signature s.regs) = true := ending_seven pureScenes closed starts (by decide +kernel) h atEnd
 end Clannad.Ending.GeneratedCertificate
