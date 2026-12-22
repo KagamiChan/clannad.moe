@@ -161,7 +161,7 @@ private def indexedDiags (counts : Std.HashMap (String × String) SearchDiag)
 private def elapsedMs (startNanos endNanos : Nat) : Nat :=
   (endNanos - startNanos) / 1000000
 
-private def timeIO (act : IO α) : IO (α × Nat) := do
+private def timeIO {α : Type} (act : IO α) : IO (α × Nat) := do
   let t0 ← IO.monoNanosNow
   let result ← act
   let t1 ← IO.monoNanosNow

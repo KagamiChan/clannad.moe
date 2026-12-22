@@ -768,6 +768,16 @@ test('replay retains the selected completed arm and filters other completed goal
   assert.ok(!fork.arms.some((arm) => arm.destinations.some((dest) => dest.id === 'misae_0140')))
 })
 
+test('browse requirements keep all reference save points while a collected plan has none', () => {
+  const browse = activeSavePoints(data, () => false, String, JSON.stringify, String, planner.requirements([]))
+  const collected = activeSavePoints(data, () => false, String, JSON.stringify, String, { choices: [] })
+  assert.equal(browse.size, data.savePoints.length)
+  assert.ok([...browse.values()].every((point) => point.kind === 'reference'))
+  assert.equal(browse.returns.length, 0)
+  assert.equal(collected.size, 0)
+  assert.equal(collected.returns.length, 0)
+})
+
 test('resumed plans restore conditional save reminders from confirmed run history', () => {
   const menus = new Set<string>()
   const restored: string[] = []

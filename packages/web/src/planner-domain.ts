@@ -198,7 +198,7 @@ export function savePointsForGuide(
   index: ReadonlyMap<string, NodeIndexEntry>,
   lang: Lang,
   context?:
-    | { plan?: Plan; full: boolean; replay: boolean; current?: RunHistory['current'] }
+    | { plan: Plan; full: boolean; replay: boolean; current?: RunHistory['current'] }
     | { school?: RunHistory['school'] },
 ) {
   const targets = new Map(plannerTargets.map((target) => [target.id, target]))
@@ -231,7 +231,7 @@ export function savePointsForGuide(
     requirementLabel,
     (done) => m.ui_plan_unlock_title({ done }, locale),
     selected
-      ? { choices: context.plan?.choices ?? [], replay: context.replay, current: context.current }
+      ? { choices: context.plan.choices, replay: context.replay, current: context.current }
       : pathPlanner.requirements([...progress], context?.school),
     selected && context.full,
     m.ui_route_era_school({}, locale),
