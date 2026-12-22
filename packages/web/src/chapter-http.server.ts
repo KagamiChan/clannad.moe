@@ -6,6 +6,7 @@ import { contractHiddenNodes } from './layout'
 import { languageFromPrefix } from '@clannad/core/language'
 import { resolveGuideUrl } from './manifest'
 import { canonicalUrl, chapterPath, localizedPath } from './public-pages'
+import { varyByAccept } from './chapter-headers'
 
 export async function chapterMarkdown(prefix: string, sectionId: string) {
   const lang = languageFromPrefix(prefix)
@@ -33,4 +34,19 @@ export function negotiateChapter(request: Request, params: { lang: string; route
     return new Response(null, { status: 307, headers: { Location: target + new URL(request.url).search } })
   }
   return chapterMarkdown(params.lang, resolved.sectionId)
+}
+
+export const chapterServer = {
+  middleware: [varyByAccept],
+  handlers: {
+    GET: <T>({
+      request,
+      params,
+      next,
+    }: {
+      request: Request
+      params: { lang: string; route: string; page?: string }
+      next: () => T
+    }) => negotiateChapter(request, params) ?? next(),
+  },
 }

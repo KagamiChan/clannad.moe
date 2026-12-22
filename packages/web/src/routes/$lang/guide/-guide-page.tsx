@@ -8,10 +8,12 @@ import { m, type Lang } from '../../../i18n'
 import { resolveGuideUrl, sectionLink } from '../../../manifest'
 import { GuideChartContext } from '../../../Guide'
 import { Chart } from '../../../chart'
+import { chapterHead } from '../../../seo'
+import { validateGuideSearch, type GuideSearch } from './-guide-search'
 
 type NodeIndex = Record<string, NodeIndexEntry>
 
-export async function loadGuideRoute(lang: Lang, routeId: string, page: string | undefined, nodeId: string) {
+async function loadGuideRoute(lang: Lang, routeId: string, page: string | undefined, nodeId: string) {
   const resolved = resolveGuideUrl(routeId, page)
   if (!resolved) throw notFound()
   if (resolved.redirect) {
@@ -58,7 +60,7 @@ export async function loadGuideRoute(lang: Lang, routeId: string, page: string |
   return { lang, section, content, steamMenus, nodeIndex }
 }
 
-export function GuideChapterPending() {
+function GuideChapterPending() {
   const { lang } = getRouteApi('/$lang').useRouteContext()
   const [index] = useState(() => Math.floor(Math.random() * 4))
   const message = [
@@ -93,7 +95,27 @@ export function GuideLoadErrorPage() {
   )
 }
 
-export function GuideChapter() {
+function GuideChapter() {
   const props = useContext(GuideChartContext)!
   return <Chart key={props.data.sectionId} {...props} />
+}
+
+export function guideChapterRouteOptions() {
+  return {
+    validateSearch: validateGuideSearch,
+    loaderDeps: ({ search }: { search: GuideSearch }) => ({ node: search.node ?? '' }),
+    loader: ({
+      params,
+      context,
+      deps,
+    }: {
+      params: { route: string; page?: string }
+      context: { lang: Lang }
+      deps: { node: string }
+    }) => loadGuideRoute(context.lang, params.route, params.page, deps.node),
+    head: chapterHead,
+    errorComponent: GuideLoadErrorPage,
+    pendingComponent: GuideChapterPending,
+    component: GuideChapter,
+  }
 }
