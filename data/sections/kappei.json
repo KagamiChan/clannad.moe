@@ -333,6 +333,70 @@
       "includesSkipped": true
     },
     {
+      "id": "kappei_0231",
+      "kind": "condition",
+      "textId": "node.kappei_0231.text",
+      "jumps": [],
+      "clicks": {
+        "box": 0,
+        "line": 0
+      },
+      "routeBadges": [],
+      "asideNoteIds": [],
+      "scriptPoints": [
+        {
+          "scene": "seen7600.ss",
+          "line": 9689
+        }
+      ],
+      "conditionBasis": "sourceGuard",
+      "persistentGuard": {
+        "kind": "flag",
+        "flag": 12,
+        "scene": "seen7600.ss",
+        "line": 9689,
+        "absent": true
+      }
+    },
+    {
+      "id": "kappei_0232",
+      "kind": "selection",
+      "textId": "node.kappei_0232.text",
+      "jumps": [],
+      "clicks": {
+        "box": 0,
+        "line": 0
+      },
+      "routeBadges": [],
+      "asideNoteIds": [],
+      "scriptPoints": [
+        {
+          "scene": "seen7600.ss",
+          "line": 9689,
+          "branch": true
+        }
+      ]
+    },
+    {
+      "id": "kappei_0233",
+      "kind": "selection",
+      "textId": "node.kappei_0233.text",
+      "jumps": [],
+      "clicks": {
+        "box": 0,
+        "line": 0
+      },
+      "routeBadges": [],
+      "asideNoteIds": [],
+      "scriptPoints": [
+        {
+          "scene": "seen7600.ss",
+          "line": 9689,
+          "branch": false
+        }
+      ]
+    },
+    {
       "id": "kappei_0240",
       "kind": "option",
       "textId": "node.kappei_0240.text",
@@ -800,9 +864,33 @@
       "source": "direct"
     },
     {
-      "id": "kappei_0220--kappei_0240",
+      "id": "kappei_0220--kappei_0231",
       "from": "kappei_0220",
+      "to": "kappei_0231",
+      "source": "direct"
+    },
+    {
+      "id": "kappei_0231--kappei_0232",
+      "from": "kappei_0231",
+      "to": "kappei_0232",
+      "source": "direct"
+    },
+    {
+      "id": "kappei_0232--kappei_0240",
+      "from": "kappei_0232",
       "to": "kappei_0240",
+      "source": "direct"
+    },
+    {
+      "id": "kappei_0231--kappei_0233",
+      "from": "kappei_0231",
+      "to": "kappei_0233",
+      "source": "direct"
+    },
+    {
+      "id": "kappei_0233--kappei_0270",
+      "from": "kappei_0233",
+      "to": "kappei_0270",
       "source": "direct"
     },
     {

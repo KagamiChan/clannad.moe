@@ -23,7 +23,7 @@ import { planner, unlocked, prerequisites, checklist, fragment, withTarget } fro
 
 test('planner catalog distinguishes ending, award, and spend cards', () => {
   assert.equal(data.sections.length, 24)
-  assert.equal(data.nodes.length, 1927)
+  assert.equal(data.nodes.length, 1933)
   assert.deepEqual(Object.keys(data.clears).map(Number), PLANNER_CLEAR_FLAGS)
   assert.equal(data.targets.filter((target) => target.kind === 'orb').length, 14)
   assert.equal(data.targets.filter((target) => ['good', 'true', 'bad', 'ending'].includes(target.kind)).length, 49)

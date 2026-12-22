@@ -260,33 +260,30 @@ private def awardResults (p : Program) (c : Catalog) (nodes : Nodes) (idx : Tags
   if cost then return out
   let some prior := ch.edges.find? (·.to == a.cardId) | return out
   let some fork := ch.edges.find? (·.to == prior.fromId) | return out
-  let some join := ch.edges.find? (·.fromId == a.cardId) | return out
   let explicit := (c.goals[fork.fromId]?.getD #[]).any (·.cursor == gate) ||
     c.nodes[fork.fromId]?.any fun n => (n.scriptPoints.getD #[]).any fun pt =>
       pt.predicate.any fun guard => (sceneId guard.scene).toOption == some gate.scene &&
         (p.fetch gate).any (·.line == guard.line)
-  let origin := if explicit then fork.fromId else prior.fromId
+  let origin := fork.fromId
   let steps := enabled nodes firstFrame origin
-  let out := record out first (enabled nodes firstFrame prior.fromId == [a.cardId] &&
-    (!explicit || steps == [prior.fromId])) s!"first award blocked at {origin}: {steps}"
+  let out := record out first (explicit && enabled nodes firstFrame prior.fromId == [a.cardId] &&
+    steps == [prior.fromId]) s!"first award blocked at {origin}: {steps}"
   let some path := repeatState p db gate a.flag history | return out
   let some (repeated,frame) := frameAt p idx nodes picks path.state.names (Solver.expand path.moves) | return out
   let enabledAgain := enabled nodes frame origin
   let some next := transition p repeated .advance | return out
   let some ⟨_,.test _ exitPC⟩ := p.fetch gate | return out
-  let bypass := if explicit then
-      (ch.edges.find? fun e => e.fromId == origin && e.to != prior.fromId).map (·.to)
-    else some join.to
+  let bypass := (ch.edges.find? fun e => e.fromId == origin && e.to != prior.fromId).map (·.to)
   -- Entering a bypass card still runs its compiled first-clear update.
   let compiledDelta := match enabledAgain with
     | [id] => match nodes[id]?.bind (·.award) with
       | some effect => if frame.g effect.flag == 0 then effect.orbs else 0
       | none => 0
     | _ => 0
-  let ok := compiledDelta == delta repeated next && next.cursor == some ⟨gate.scene,exitPC⟩ && delta repeated next == 0 &&
-    enabledAgain == bypass.toList && (!explicit || bypass.any fun arm =>
+  let ok := explicit && compiledDelta == delta repeated next && next.cursor == some ⟨gate.scene,exitPC⟩ && delta repeated next == 0 &&
+    enabledAgain == bypass.toList && bypass.any fun arm =>
       (ch.edges.find? (·.fromId == arm)).any fun edge =>
-        enabled nodes frame arm == [edge.to])
+        enabled nodes frame arm == [edge.to]
   return record out again ok s!"VM G[{a.flag}] bypass at {origin}, delta {delta repeated next}, compiled delta {compiledDelta}, enabled {enabledAgain}"
 
 /-- Resolve a physical answer independently of the compiled pick update.

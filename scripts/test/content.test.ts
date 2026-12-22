@@ -476,7 +476,7 @@ test('the complete drawer catalog follows the six semantic contracts', () => {
   const owners = new Map(
     sections.flatMap((section) => section.nodes.map((node) => [node.id, section.sectionId] as const)),
   )
-  assert.equal(owners.size, 1927)
+  assert.equal(owners.size, 1933)
   const counts = { 'choice-menu': 0, 'choice-option': 0, condition: 0, 'condition-branch': 0, ending: 0, event: 0 }
   const menus = boundMenus(menuTable)
   const kinds = new Map<string, string>()
@@ -633,8 +633,8 @@ test('the complete drawer catalog follows the six semantic contracts', () => {
   assert.deepEqual(counts, {
     'choice-menu': 297,
     'choice-option': 652,
-    condition: 244,
-    'condition-branch': 469,
+    condition: 246,
+    'condition-branch': 473,
     ending: 49,
     event: 216,
   })
