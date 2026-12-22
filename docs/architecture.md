@@ -140,14 +140,14 @@ hardcoded examples of prose.
 The Lean 4 codebase is organized into four layers:
 
 ### 1. Script Compiler (`formal/Compiler/`, `formal/Compile.lean`)
-Compiles extracted Siglus script sources (`SceneZH.pck` from Steam build `6751983`) into `formal/Clannad/Generated/Program.lean`. Running `lake exe compile-source <extracted-dir> --check` verifies byte-for-byte reproducibility across all 212 scenes.
+The compiler reads extracted Siglus scripts (`SceneZH.pck` from Steam build `6751983`) and writes the 212 compiled scene definitions to `formal/Clannad/Generated/Scenes/Shard00.lean` through `Shard15.lean`. It also generates `formal/Clannad/Generated/Program.lean` as a thin aggregator. Running `lake exe compile-source <extracted-dir> --check` compares the aggregator and shards with freshly generated output after normalizing CRLF to LF. It rejects a missing or stale aggregator, a missing `Scenes/` directory, and missing, stale, or extraneous shard entries.
 
 ### 2. Core Game VM & Kernel Theorems (`formal/Clannad/`)
 Independent of guidebook presentation layout:
 - `Syntax.lean`, `Semantics.lean`: VM registers (`F`/`G`/`A`/`address`), instructions, `transition`, `titleUpdate`, and `Reachable`.
 - `ReadFlow.lean`, `ArmExclusion.lean`, `ChoiceEffect.lean`: Interprocedural register-exposure analysis, arm exclusion, and counterfactual fork soundness.
 - `EndingFlow.lean`, `EndingInvariant.lean`, `EndingCard.lean`, `Presentation.lean`, `Endings.lean`, `AfterStory.lean`: Ending classification, presentation coverage, and After Story safety/unlock theorems.
-- `Generated/Program.lean` contains the compiled 212-scene program. `Segment.lean` checks scene-local execution. `Unlock.lean` composes the unlock segments from the fresh title, and `Generated/EndingSegments.lean` supplies checked ending paths.
+- `Generated/Program.lean` is a thin aggregator that imports `Generated/Scenes/Shard00.lean` through `Shard15.lean` and assembles their 212 compiled scene definitions into `program`. `Segment.lean` checks scene-local execution. `Unlock.lean` composes the unlock segments from the fresh title, and `Generated/EndingSegments.lean` supplies checked ending paths.
 
 ### 3. Guidebook Verification Engine (`formal/Clannad/Verify/`, `Report.lean`)
 Checks guidebook declarations in `data/` against the Lean VM:

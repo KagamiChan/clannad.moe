@@ -6,10 +6,10 @@ def main (args : List String) : IO Unit := do
   unless rest == [] || rest == ["--check"] do throw (IO.userError "compile-source DIR [--check]")
   let p ← Compiler.compile dir
   Compiler.audit dir p
-  let path := "Clannad/Generated/Program.lean"
+  let root : System.FilePath := "Clannad/Generated"
   let output := Compiler.emitProgram p
   if rest.isEmpty then
-    IO.FS.createDirAll "Clannad/Generated"
-    IO.FS.writeFile path output
-  else unless (← IO.FS.readFile path).crlfToLf == output do throw (IO.userError "stale Program.lean")
-  IO.println s!"{p.scenes.size} scenes, {p.nameProfiles.size} realizable name profiles"
+    Compiler.writeEmitted root output
+  else
+    Compiler.checkEmitted root output
+  IO.println s!"{p.scenes.size} scenes ({output.shards.size} shards), {p.nameProfiles.size} realizable name profiles"

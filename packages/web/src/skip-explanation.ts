@@ -7,6 +7,14 @@ import type { CommentSelectSegment, GraphNode, NodeIndexEntry } from '@clannad/c
 
 const paths: Record<string, SkipPaths> = data
 
+export function skipExplanationNodeIds(nodeId: string): string[] {
+  const path = paths[nodeId]
+  if (!path) return []
+  const ids = [path.source]
+  for (const { parentId, nodeId: itemNodeId } of path.items) ids.push(parentId, itemNodeId)
+  return ids
+}
+
 export function skipExplanation(node: GraphNode, index: ReadonlyMap<string, NodeIndexEntry>, lang: Lang) {
   const path = paths[node.id]
   if (!path) return

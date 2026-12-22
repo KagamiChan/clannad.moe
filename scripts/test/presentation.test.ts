@@ -157,7 +157,7 @@ test('drawer, cached reading and full Markdown agree on node facts in every loca
   onTestFinished(() => server.close())
   const { chapterMarkdown } = await server.ssrLoadModule('/src/chapter-http.server.ts')
   const { loadChapter, getCachedChapter, buildChapter } = await server.ssrLoadModule('/src/chapter-content.ts')
-  const { loadNodeIndex, loadMenuTable } = await server.ssrLoadModule('/src/data.ts')
+  const { loadNodeIndex, loadMenuTable, loadSteamMenus, sliceNodeIndex } = await server.ssrLoadModule('/src/data.ts')
   const { skipExplanation } = await server.ssrLoadModule('/src/skip-explanation.ts')
   const { FlowchartNodeCard } = await server.ssrLoadModule('/src/flowchart-node-card.tsx')
   const { NodeDetailPanel } = await server.ssrLoadModule('/src/node-detail-panel.tsx')
@@ -332,6 +332,21 @@ test('drawer, cached reading and full Markdown agree on node facts in every loca
           steamMenus,
           chapterHeading: section.title,
         })
+        if (key === 'en') {
+          const slicedMenus = await loadSteamMenus(node, lang)
+          const slicedIndex = sliceNodeIndex(section, node, slicedMenus, nodeIndex)
+          assert.ok(Object.keys(slicedIndex).length < 50, id + ' nodeIndex slice stayed small')
+          const slicedDrawer = renderSurface(NodeDetailPanel, {
+            data: section,
+            node,
+            attribution,
+            nodeIndex: new Map(Object.entries(slicedIndex)),
+            lang,
+            steamMenus: slicedMenus,
+            chapterHeading: section.title,
+          })
+          assert.equal(slicedDrawer, drawer, id + ' sliced SSR drawer matches full index')
+        }
         if (node.kind === 'condition') {
           const header = drawer.split('</header>')[0]
           const title = header.match(/<h2[^>]*>(.*?)<\/h2>/s)![1]
@@ -1032,6 +1047,23 @@ test('brand dango mark and favicon stay lineless, flat, and geometrically synced
   )
   assert.equal(sakuraHexes.length, 4)
   assert.deepEqual([...new Set(faviconDangoHexes)], sakuraHexes)
+})
+
+test('SSR guide loader includes chapter content and slices the node index only for deep links', async () => {
+  const server = await presentationServer()
+  onTestFinished(() => server.close())
+  const { loadGuideRoute } = await server.ssrLoadModule('/src/routes/$lang/guide/-guide-page.tsx')
+
+  const chapterOnly = await loadGuideRoute('en', 'nagisa', undefined, '')
+  assert.ok(chapterOnly.content && chapterOnly.content.nodes.length > 0)
+  assert.equal(chapterOnly.nodeIndex, null)
+
+  const deepLink = await loadGuideRoute('en', 'nagisa', undefined, 'nagisa_0010')
+  assert.ok(deepLink.content && deepLink.content.nodes.length > 0)
+  assert.ok(deepLink.nodeIndex)
+  const sliceKeys = Object.keys(deepLink.nodeIndex)
+  assert.ok(sliceKeys.includes('nagisa_0010'))
+  assert.ok(sliceKeys.length < 50)
 })
 
 test('client loadGuideRoute skips presentChapter and reuses cached chapters while SSR populates content', async () => {

@@ -1,3 +1,4 @@
+import Compiler.Emit
 import Compiler.Program
 import Clannad.Semantics
 
@@ -235,12 +236,68 @@ private def centeredDisplayTest : IO Unit := do
   expectError (statement (context {}) ⟨1,display 11030050 ++ " BOGUS()"⟩)
     "centered display silently dropped an unsupported trailing statement"
 
+private def expectIOError (action : IO Unit) (message : String) : IO Unit := do
+  try
+    action
+  catch _ =>
+    return ()
+  throw (IO.userError message)
+
+private def shardEmitTest : IO Unit := do
+  let mkScene (id count : Nat) : Scene :=
+    let code := (Array.range count).map fun i => Instr.mk (i + 1) (.nar (some (i + 10)))
+    ⟨id, #[⟨0, 1, 0⟩], .flat code⟩
+  let scenes := [mkScene 10 2, mkScene 20 80, mkScene 30 10, mkScene 40 12, mkScene 50 11]
+  let p : Program := ⟨scenes, #[⟨1, 10, .lit 1⟩], ⟨.g, 0⟩, #[], #[1]⟩
+  let out := emitProgram p 3
+  expect (out.shards.size == 3) "expected 3 non-empty shards"
+  expect (out == emitProgram p 3) "sharding was not deterministic"
+  -- The outlier scene (scene20) must be isolated in Shard00 rather than grouped with others.
+  let shard0 := out.shards[0]!
+  expect (shard0.fileName == "Shard00.lean" && has shard0.content "def scene20 :=" &&
+    !has shard0.content "def scene30 :=" && !has shard0.content "def scene40 :=")
+    "outlier scene was not isolated in its own shard"
+  for shard in out.shards do
+    expect (has out.program s!"import {shard.moduleName}") s!"Program.lean missing import for {shard.moduleName}"
+  expect (has out.program "[scene10,scene20,scene30,scene40,scene50]")
+    "Program.lean did not preserve original scene order"
+  let tmp : System.FilePath := ".lake/tmp-shard-check"
+  if ← tmp.pathExists then IO.FS.removeDirAll tmp
+  try
+    -- Pre-populate a stale shard to ensure writeEmitted removes it.
+    IO.FS.createDirAll (tmp / "Scenes")
+    IO.FS.writeFile (tmp / "Scenes" / "Shard99.lean") "-- stale\n"
+    writeEmitted tmp out
+    expect (!(← (tmp / "Scenes" / "Shard99.lean").pathExists))
+      "writeEmitted did not remove stale shard file"
+    checkEmitted tmp out
+    -- Extraneous shard file must fail --check.
+    IO.FS.writeFile (tmp / "Scenes" / "Extra.lean") "-- extra\n"
+    expectIOError (checkEmitted tmp out) "checkEmitted accepted an extraneous shard file"
+    IO.FS.removeFile (tmp / "Scenes" / "Extra.lean")
+    -- Modified shard file must fail --check.
+    let shard0Path := tmp / "Scenes" / "Shard00.lean"
+    let origShard0 ← IO.FS.readFile shard0Path
+    IO.FS.writeFile shard0Path (origShard0 ++ "-- drift\n")
+    expectIOError (checkEmitted tmp out) "checkEmitted accepted a modified shard file"
+    IO.FS.writeFile shard0Path origShard0
+    -- Missing shard file must fail --check.
+    IO.FS.removeFile shard0Path
+    expectIOError (checkEmitted tmp out) "checkEmitted accepted a missing shard file"
+    IO.FS.writeFile shard0Path origShard0
+    -- Modified Program.lean must fail --check.
+    IO.FS.writeFile (tmp / "Program.lean") (out.program ++ "-- drift\n")
+    expectIOError (checkEmitted tmp out) "checkEmitted accepted a modified Program.lean"
+  finally
+    if ← tmp.pathExists then IO.FS.removeDirAll tmp
+
 def run : IO Unit := do
   ifLabelsTest
   commentTest
   mesTest
   macroTest
   centeredDisplayTest
-  IO.println "Checked compiler if/else labels, comment scanning, mixed-case @MES, merged macro bodies, automatic Fuko skill calls and centered displays."
+  shardEmitTest
+  IO.println "Checked compiler if/else labels, comment scanning, mixed-case @MES, merged macro bodies, automatic Fuko skill calls, centered displays and sharded emission."
 
 end Checks.Compiler

@@ -143,14 +143,17 @@ export function Guide({
   const needsPlanner = Boolean(target) || companionOpen || saveHints
   const plannerResource = useAsyncResource(loadCompanion, needsPlanner ? 'companion' : undefined)
   const companion = plannerResource.value
+  const hasNodeIndexForFocus = Boolean(nodeIndexData && focus && focus in nodeIndexData)
   const indexResource = useAsyncResource(
     loadNodeIndex,
-    (needsPlanner || nodeDrawerOpen) && !nodeIndexData ? lang : undefined,
+    needsPlanner || (nodeDrawerOpen && !hasNodeIndexForFocus) ? lang : undefined,
   )
-  const nodeIndex = useMemo(
-    () => (nodeIndexData ? new Map(Object.entries(nodeIndexData)) : indexResource.value),
-    [nodeIndexData, indexResource.value],
+  const fullNodeIndex = indexResource.value
+  const sliceNodeIndex = useMemo(
+    () => (nodeIndexData ? new Map(Object.entries(nodeIndexData)) : undefined),
+    [nodeIndexData],
   )
+  const nodeIndex = fullNodeIndex ?? sliceNodeIndex
   function retryPlanner() {
     if (plannerResource.failed) plannerResource.retry()
     if (indexResource.failed) indexResource.retry()
@@ -211,15 +214,15 @@ export function Guide({
   )
   const savePoints = useMemo(
     () =>
-      saveHints && nodeIndex
+      saveHints && fullNodeIndex
         ? companion?.domain.savePointsForGuide(
             new Set(value),
-            nodeIndex,
+            fullNodeIndex,
             lang,
             target ? { plan, full: !history.start, replay: replayTarget === target } : { school: history.school },
           )
         : undefined,
-    [saveHints, companion, value, nodeIndex, lang, history, plan, target, replayTarget],
+    [saveHints, companion, value, fullNodeIndex, lang, history, plan, target, replayTarget],
   )
   const saveCounts = useStableMap(useMemo(() => activeSavePointsBySection(savePoints), [savePoints]))
   const saveBadges = useStableMap(
@@ -571,7 +574,7 @@ export function Guide({
             focus={focus || data?.nodes.find((node) => node.dateRole === 'entry')?.id || ''}
             plan={plan}
             onJumpStep={jumpToStep}
-            nodeIndex={nodeIndex}
+            nodeIndex={fullNodeIndex}
             steamMenus={menuResource.value ?? steamMenus ?? undefined}
           />
         </SideSheet>
