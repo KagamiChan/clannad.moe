@@ -2,7 +2,13 @@ import { visualKind } from '../../packages/web/src/node-schema.ts'
 import { auditGeometry, crossing } from '../web/geometry.ts'
 import { buildOptionAttribution, hasRemainingCommentBody } from '@clannad/core/option-events'
 import { presentationServer, renderSurface } from '../../packages/web/presentation-test.ts'
-import { displayKinds, presentChapter, nodeFacts, sourceKind } from '../../packages/web/src/presentation.ts'
+import {
+  chapterTitles,
+  displayKinds,
+  presentChapter,
+  nodeFacts,
+  sourceKind,
+} from '../../packages/web/src/presentation.ts'
 import { renderChapterMarkdown } from '../../packages/web/src/chapter-markdown.ts'
 import { languageFromPrefix } from '@clannad/core/language'
 import type { ChapterContent } from '../../packages/web/src/chapter-types.ts'
@@ -287,7 +293,8 @@ test('drawer, cached reading and full Markdown agree on node facts in every loca
           title.replace(/\\(.)/g, '$1'),
         ]),
       )
-      const conditionHeaders = new Set<string>()
+      const cardHeaders = new Set<string>()
+      const kinds = displayKinds(section)
       for (const entry of content.nodes) {
         const { id, groups } = entry
         const node = cards.get(id)!
@@ -347,17 +354,30 @@ test('drawer, cached reading and full Markdown agree on node facts in every loca
           })
           assert.equal(slicedDrawer, drawer, id + ' sliced SSR drawer matches full index')
         }
-        if (node.kind === 'condition') {
-          const header = drawer.split('</header>')[0]
-          const title = header.match(/<h2[^>]*>(.*?)<\/h2>/s)![1]
-          const badge = node.skipBadge && ui[node.skipBadge]
-          if (badge) assert.equal(count(header, badge), 1, id)
-          const qualified = badge ? title + ' · ' + badge : title
-          assert.equal(qualified, html.match(/<h2[^>]*>(.*?)<\/h2>/s)![1], id)
-          assert.equal(markdownTitles.get(id), entry.title, id)
-          const normalized = qualified.replace(/[?？](?= · |$)/, '')
-          assert.ok(!conditionHeaders.has(normalized), lang + ' ' + id + ' ' + normalized)
-          conditionHeaders.add(normalized)
+        const header = drawer.split('</header>')[0]
+        const headerText = header.replace(/<[^>]+>/g, '')
+        const badgesText = header.split('</h2>')[1].replace(/<[^>]+>/g, '')
+        const drawerTitle = header.match(/<h2[^>]*>(.*?)<\/h2>/s)![1]
+        const badge = node.skipBadge && ui[node.skipBadge]
+        if (badge) {
+          assert.ok(!drawerTitle.endsWith(' · ' + badge), id)
+          assert.equal(count(badgesText, badge), 1, id)
+        }
+        if (node.endingMeta?.safeTag) {
+          const escapedTag = node.endingMeta.safeTag
+            .replaceAll('&', '&amp;')
+            .replaceAll("'", '&#x27;')
+            .replaceAll('"', '&quot;')
+          assert.equal(count(headerText, escapedTag), 1, id)
+        }
+        const qualified = badge ? drawerTitle + ' · ' + badge : drawerTitle
+        assert.equal(qualified, html.match(/<h2[^>]*>(.*?)<\/h2>/s)![1], id)
+        assert.equal(markdownTitles.get(id), entry.title, id)
+        const displayKind = kinds.get(id)!
+        if (displayKind !== 'condition_branch') {
+          const normalized = displayKind + ':' + qualified.replace(/[?？](?= · |$)/, '')
+          assert.ok(!cardHeaders.has(normalized), lang + ' ' + id + ' ' + normalized)
+          cardHeaders.add(normalized)
         }
         assert.doesNotMatch(drawer.replace(/<[^>]+>/g, ''), repeated)
         if (id === 'apr18_0310' || id === 'apr22_0540') {
@@ -1329,6 +1349,82 @@ test('shortEventLabel, cardSlots, and EventBadge shorten compound event labels a
   }
 })
 
+test('chapterTitles skips condition branches, falls back on duplicate safeTag, and propagates parent qualifiers', () => {
+  const baseNode = (id: string, kind: Section['nodes'][number]['kind'], text: string) => ({
+    id,
+    kind,
+    text,
+    routeBadges: [],
+    jumps: [],
+  })
+  const section: Section = {
+    sectionId: 'test',
+    title: 'Test',
+    subtitle: '',
+    route: 'Test',
+    subgraphs: [],
+    liveMenuIds: ['m1', 'm2'],
+    nodes: [
+      baseNode('cond1', 'condition', 'Check A'),
+      baseNode('cond2', 'condition', 'Check B'),
+      baseNode('yes1', 'selection', 'Yes'),
+      baseNode('yes2', 'selection', 'Yes'),
+      baseNode('m1', 'selection', 'Botan menu'),
+      baseNode('m2', 'selection', 'Botan menu'),
+      baseNode('c1', 'option', 'Throw Botan'),
+      baseNode('c2', 'option', 'Throw Botan'),
+      baseNode('after1', 'condition', 'Tomoyo branch'),
+      baseNode('after2', 'condition', 'Fuko branch'),
+      baseNode('d1', 'date', 'April 28'),
+      baseNode('d2', 'date', 'April 29'),
+      {
+        ...baseNode('e1', 'quit', 'Bad Ending'),
+        endingMeta: { safeTag: 'Shared tag', guideNote: 'Note 1' },
+      },
+      {
+        ...baseNode('e2', 'quit', 'Bad Ending'),
+        endingMeta: { safeTag: 'Shared tag', guideNote: 'Note 2' },
+      },
+    ],
+    edges: [
+      { id: '1', from: 'cond1', to: 'yes1', source: 'guidebook' },
+      { id: '2', from: 'cond2', to: 'yes2', source: 'guidebook' },
+      { id: '3', from: 'm1', to: 'c1', source: 'guidebook' },
+      { id: '4', from: 'm2', to: 'c2', source: 'guidebook' },
+      { id: '5', from: 'c1', to: 'after1', source: 'guidebook' },
+      { id: '6', from: 'c2', to: 'after2', source: 'guidebook' },
+      { id: '7', from: 'd1', to: 'e1', source: 'guidebook' },
+      { id: '8', from: 'd2', to: 'e2', source: 'guidebook' },
+    ],
+  }
+  const table = {
+    nodes: {},
+    menus: [
+      {
+        scriptMenuId: 's1',
+        parentId: 'm1',
+        role: 'live-choice' as const,
+        choices: [{ index: 0, text: 'Throw Botan', nodeId: 'c1' }],
+      },
+      {
+        scriptMenuId: 's2',
+        parentId: 'm2',
+        role: 'live-choice' as const,
+        choices: [{ index: 0, text: 'Throw Botan', nodeId: 'c2' }],
+      },
+    ],
+  }
+  const { qualify } = chapterTitles(section, table, (date) => `Next branch on ${date}`)
+  assert.equal(qualify('yes1', 'Yes'), 'Yes')
+  assert.equal(qualify('yes2', 'Yes'), 'Yes')
+  assert.equal(qualify('m1', 'Botan menu'), 'Botan menu · Tomoyo branch')
+  assert.equal(qualify('m2', 'Botan menu'), 'Botan menu · Fuko branch')
+  assert.equal(qualify('c1', 'Throw Botan'), 'Throw Botan · Botan menu · Tomoyo branch')
+  assert.equal(qualify('c2', 'Throw Botan'), 'Throw Botan · Botan menu · Fuko branch')
+  assert.equal(qualify('e1', 'Bad Ending'), 'Bad Ending · Next branch on April 28')
+  assert.equal(qualify('e2', 'Bad Ending'), 'Bad Ending · Next branch on April 29')
+})
+
 test('English count messages use singular and plural MF2 forms', async () => {
   const server = await presentationServer()
   onTestFinished(() => server.close())
@@ -1344,4 +1440,60 @@ test('English count messages use singular and plural MF2 forms', async () => {
   assert.equal(m.ui_save_targets({ count: 2 }, locale), 'Synced 2 ending and event records')
   assert.equal(m.ui_event_count({ count: 1 }, locale), '+1 event')
   assert.equal(m.ui_event_count({ count: 2 }, locale), '+2 events')
+})
+
+test('savePointsForGuide localizes event requirement keys and falls back when absent', async () => {
+  const server = await presentationServer()
+  onTestFinished(() => server.close())
+  const { loadUi, loadCore } = await server.ssrLoadModule('/src/i18n.ts')
+  const { pathPlanner, plannerData, savePointsForGuide } = await server.ssrLoadModule('/src/planner-domain.ts')
+
+  const saveMenu = plannerData.savePoints[0].menu
+  const origRequirements = pathPlanner.requirements
+  onTestFinished(() => {
+    pathPlanner.requirements = origRequirements
+  })
+  pathPlanner.requirements = (progress: string[], school?: unknown) => {
+    const base = origRequirements(progress, school)
+    const missing = new Map(base.missing)
+    const existing = (missing.get(saveMenu) ?? []) as unknown[]
+    missing.set(saveMenu, [
+      ...existing,
+      ...(['Master', '64HIT', 'UnknownEvent'] as const).map((key) => ({
+        kind: 'progress' as const,
+        matches: true,
+        requirement: { kind: 'event' as const, key },
+      })),
+    ])
+    return { ...base, missing }
+  }
+
+  for (const key of searchLocales) {
+    const lang = languageFromPrefix(key)!
+    const ui = JSON.parse(fs.readFileSync('packages/web/messages/' + lang + '.json', 'utf8'))
+    const core = readLocale(key, 'core.json').values
+    const index = new Map(Object.entries(buildNodeIndex(key)))
+
+    await loadUi(lang)
+    // Before core.json is loaded, event keys fall back safely to their raw key.
+    const beforeMissing = savePointsForGuide(new Set(), index, lang).get(saveMenu)!.missing
+    for (const eventKey of ['Master', '64HIT', 'UnknownEvent']) {
+      const raw = ui.ui_plan_event_need.replace('{event}', eventKey)
+      assert.ok(beforeMissing.includes(raw), `${lang} fallback before loadCore should include ${raw}`)
+    }
+
+    await loadCore(lang)
+    const afterMissing = savePointsForGuide(new Set(), index, lang).get(saveMenu)!.missing
+    for (const eventKey of ['Master', '64HIT']) {
+      const label = core['event.' + eventKey + '.label']
+      assert.ok(label, `missing core label for ${lang} ${eventKey}`)
+      const expected = ui.ui_plan_event_need.replace('{event}', label)
+      const raw = ui.ui_plan_event_need.replace('{event}', eventKey)
+      assert.ok(afterMissing.includes(expected), `${lang} should include localized ${expected}`)
+      assert.ok(!afterMissing.includes(raw), `${lang} should not leak raw ${raw}`)
+    }
+    // Unknown event keys fall back to the raw key even after core.json is loaded.
+    const unknownFallback = ui.ui_plan_event_need.replace('{event}', 'UnknownEvent')
+    assert.ok(afterMissing.includes(unknownFallback), `${lang} should fall back for absent key`)
+  }
 })

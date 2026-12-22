@@ -10,7 +10,7 @@ export function LightOrbMark({ size = 22, className }: { size?: number; classNam
   return <LightOrbSvg id={id} size={size} className={className} />
 }
 
-export function LightOrbSvg({ id, size, className }: { id: string; size: number; className?: string }) {
+function LightOrbSvg({ id, size, className }: { id: string; size: number; className?: string }) {
   const haloId = `orb-halo-${id}`
   const coreId = `orb-core-${id}`
 

@@ -14,13 +14,13 @@ export const HTML_CONTENT_SECURITY_POLICY = [
   "worker-src 'self'",
 ].join('; ')
 
-export const COMMON_SECURITY_HEADERS: readonly (readonly [string, string])[] = [
+const COMMON_SECURITY_HEADERS: readonly (readonly [string, string])[] = [
   ['X-Content-Type-Options', 'nosniff'],
   ['Referrer-Policy', REFERRER_POLICY],
   ['Permissions-Policy', PERMISSIONS_POLICY],
 ]
 
-export const HTML_SECURITY_HEADERS: readonly (readonly [string, string])[] = [
+const HTML_SECURITY_HEADERS: readonly (readonly [string, string])[] = [
   ['X-Frame-Options', 'DENY'],
   ['Content-Security-Policy', HTML_CONTENT_SECURITY_POLICY],
 ]

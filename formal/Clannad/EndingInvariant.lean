@@ -39,7 +39,8 @@ def localAccept (table : List Context) (row : Context) (band : Band) (sig : Stor
       admits table (pos :: stack,next)
   | ([],_) => true
 
-private theorem local_sound (hr : row ∈ table) (hb : band ∈ row.bands) (hs : sig ∈ band.signatures)
+private theorem local_sound {row : Context} {table : List Context} {band : Band} {sig : Store}
+    {x : AbstractState} (hr : row ∈ table) (hb : band ∈ row.bands) (hs : sig ∈ band.signatures)
     (ok : localAccept table row band sig x = true) : admits table x = true := by
   obtain ⟨ctl,st⟩ := x
   cases ctl with
@@ -63,7 +64,8 @@ private def checkFlat (marked : Nat → Bool) (table : List Context) (row : Cont
   else true
 termination_by hi - i
 
-private theorem checkFlat_sound {rows : Array Instr}
+private theorem checkFlat_sound {rows : Array Instr} {marked : Nat → Bool} {table : List Context}
+    {row : Context} {band : Band} {base i hi pc : Nat} {ins : Instr}
     (h : checkFlat marked table row band base rows i hi = true)
     (inRange : i ≤ pc ∧ pc < hi) (fetched : rows[pc]? = some ins) :
     band.signatures.all (fun sig =>
@@ -98,7 +100,8 @@ def checkCode (marked : Nat → Bool) (table : List Context) (row : Context) (ba
     else checkCode marked table row band base l lo (min hi split) &&
          checkCode marked table row band (base + split) r (lo - split) (hi - split)
 
-private theorem checkCode_sound {code : Code}
+private theorem checkCode_sound {code : Code} {marked : Nat → Bool} {table : List Context}
+    {row : Context} {band : Band} {base lo hi pc : Nat} {ins : Instr}
     (h : checkCode marked table row band base code lo hi = true)
     (hlo : band.lo ≤ base + lo) (hhi : base + hi ≤ band.hi)
     (inRange : lo ≤ pc ∧ pc < hi) (fetched : code.fetch pc = some ins) :
@@ -160,12 +163,15 @@ def harmless (marked : Nat → Bool) : Op → Bool
 def clean (p : Program) (marked : Nat → Bool) := p.sceneList.all fun sc =>
   marked sc.id || sc.stream.checkExplicit (fun i => harmless marked i.op)
 
-private theorem harmless_successors (quiet : marked c.scene = false) (h : harmless marked op = true) :
+private theorem harmless_successors {marked : Nat → Bool} {c : Cursor} {op : Op}
+    {stack : Control} {sig : Store} (quiet : marked c.scene = false) (h : harmless marked op = true) :
     ∃ out, successors marked c stack sig op = some out ∧ ∀ x ∈ out, x = (stack,sig) := by
   cases op <;> simp_all [harmless, successors, keep]
   split <;> simp
 
-private theorem preserved {p : Program} (purity : clean p marked = true)
+private theorem preserved {p : Program} {marked : Nat → Bool} {table : List Context}
+    {c : Cursor} {s : State} {i : Instr} {a : Action} {t : State} {d : Cursor}
+    (purity : clean p marked = true)
     (closed : ∀ row ∈ table, ∃ v : SceneView p, checkRow v marked table row = true)
     (old : admits table (keep marked c (frames marked s.stack),signature s.regs) = true)
     (ins : p.fetch c = some i) (ok : execute p s c i.op a = some t) (active : t.cursor = some d) :
@@ -215,7 +221,8 @@ private theorem entry_signature (regs : Store) : signature (regs.filter (·.1.ba
   intro ⟨r,v⟩ _
   cases r with | mk bank i => cases bank <;> simp [relevant]
 
-theorem stays {p : Program} (purity : clean p marked = true)
+theorem stays {p : Program} {marked : Nat → Bool} {table : List Context} {s t : State}
+    (purity : clean p marked = true)
     (closed : ∀ row ∈ table, ∃ v : SceneView p, checkRow v marked table row = true)
     (starts : ∀ e ∈ p.entries, admits table (keep marked ⟨e.scene,0⟩ [],[]) = true)
     (h : holds table marked s) (step : Step p s t) : holds table marked t := by
@@ -240,13 +247,15 @@ theorem stays {p : Program} (purity : clean p marked = true)
     | some i =>
       exact preserved purity closed (h c cur) ins (by simpa [transition,cur,ins] using ok) active
 
-theorem reachable_holds {p : Program} (purity : clean p marked = true)
+theorem reachable_holds {p : Program} {marked : Nat → Bool} {table : List Context} {s t : State}
+    (purity : clean p marked = true)
     (closed : ∀ row ∈ table, ∃ v : SceneView p, checkRow v marked table row = true)
     (starts : ∀ e ∈ p.entries, admits table (keep marked ⟨e.scene,0⟩ [],[]) = true)
     (reach : Reachable p s t) (h : holds table marked s) : holds table marked t :=
   reach.invariant (fun _ _ step held => stays purity closed starts held step) h
 
-theorem ending_seven {p : Program} (purity : clean p marked = true)
+theorem ending_seven {p : Program} {marked : Nat → Bool} {table : List Context}
+    {names : NameMode} {t : State} {pc : Nat} (purity : clean p marked = true)
     (closed : ∀ row ∈ table, ∃ v : SceneView p, checkRow v marked table row = true)
     (starts : ∀ e ∈ p.entries, admits table (keep marked ⟨e.scene,0⟩ [],[]) = true)
     (mark : marked 444 = true) (reach : Reachable p { names } t)

@@ -697,6 +697,60 @@ private def conditionRefDeletionTest (sections : Array Guide.Section) (table : G
     unless (← run {original with conditionBasis := some .retired}) == (true, #["ERROR"]) do
       throw (IO.userError "condition basis masked an existing historical obligation")
 
+/-- `openGaps` and `refreshOpenGaps` must produce the exact same `EVIDENCE_GAP`
+key set as a full from-scratch `checkDomains` pass on both a partial corpus and
+an expanded corpus. -/
+private def incrementalGapsEquivalenceTest (sections : Array Guide.Section) (table : Guide.Menus)
+    (db : Corpus) : IO Unit := do
+  let p := program
+  let opts : VerifyOptions := {sectionId := some "nagisa"}
+  let chapters := sections.filter fun ch => opts.sectionMatches ch.sectionId
+  let c ← IO.ofExcept (catalog p sections table)
+  let nodeIds := Std.HashSet.ofList ((chapters.flatMap (·.nodes)).toList.map (·.id))
+  let refs := table.refs.fold (fun acc node ids =>
+    if nodeIds.contains node then ids.foldl (·.insert ·) acc else acc) ({} : Std.HashSet String)
+  let scopedTable := {table with
+    bindings := table.bindings.filter fun m => nodeIds.contains m.parentId || refs.contains m.scriptMenuId
+    hidden := table.hidden.filter fun m => m.sectionId == opts.sectionId || m.parentId.any nodeIds.contains}
+  let menus := scopedMenus p scopedTable true
+  let claims ← IO.ofExcept (persistentClaims p chapters c)
+  let claims := claims.filter fun claim => !claim.bindings.isEmpty
+  let idx := watchLight p (tags p sections c)
+  let tasks := workItems p sections c claims menus opts
+  let graph := idx.graph p
+  let locale ← loadLocaleOutcomes "../data/locales"
+  let locale := locale.filter fun row =>
+    refs.contains row.scriptMenuId || scopedTable.bindings.any (·.scriptMenuId == row.scriptMenuId)
+  let languages ← loadLocaleLanguages "../data/locales"
+  let lights := opts.lights sections
+  let partialBase ← Corpus.indexTapes p idx (db.traces.extract 0 (min 20 db.traces.size))
+  let (partialDb, cache, partialDownstream) ←
+    downstream p graph c sections scopedTable idx partialBase true true lights {}
+  let (partialProved, _) ← replayProofsDetailed p tasks partialDb
+  let initialGaps ← openGaps p c sections chapters scopedTable menus claims locale languages
+    partialDb partialProved partialDownstream opts
+  let partialFull ← verifyBookWithCorpus sections table opts partialDb
+  let expectedInitial := Std.HashSet.ofList (partialFull.results.toList.filterMap fun f =>
+    if f.status == "EVIDENCE_GAP" then some (f.kind, f.id) else none)
+  let actualInitial := Std.HashSet.ofList initialGaps.toList
+  if expectedInitial.isEmpty then
+    throw (IO.userError "partial nagisa corpus unexpectedly had zero EVIDENCE_GAP rows")
+  unless actualInitial.size == expectedInitial.size && actualInitial.toList.all expectedInitial.contains do
+    throw (IO.userError s!"openGaps disagreed with checkDomains on partial corpus ({actualInitial.size} vs {expectedInitial.size})")
+  let (expandedDb, _, fullDownstream) ←
+    downstream p graph c sections scopedTable idx db true true lights cache
+  let (fullProved, _) ← replayProofsDetailed p tasks expandedDb
+  let refreshedGaps ← refreshOpenGaps p c sections chapters scopedTable menus claims locale languages
+    expandedDb fullProved fullDownstream opts initialGaps
+  let fullReport ← verifyBookWithCorpus sections table opts expandedDb
+  let expectedRefreshed := Std.HashSet.ofList (fullReport.results.toList.filterMap fun f =>
+    if f.status == "EVIDENCE_GAP" then some (f.kind, f.id) else none)
+  let actualRefreshed := Std.HashSet.ofList refreshedGaps.toList
+  unless actualRefreshed.size == expectedRefreshed.size && actualRefreshed.toList.all expectedRefreshed.contains do
+    throw (IO.userError s!"refreshOpenGaps disagreed with checkDomains on expanded corpus ({actualRefreshed.size} vs {expectedRefreshed.size})")
+  unless actualRefreshed.size < actualInitial.size do
+    throw (IO.userError "refreshOpenGaps did not close any open gaps on the expanded corpus")
+
 def auditTests (sections : Array Guide.Section) (table : Guide.Menus) (db : Corpus)
     (corpus : Option System.FilePath := none) : IO Unit := do
   localAgreementTest
@@ -716,6 +770,7 @@ def auditTests (sections : Array Guide.Section) (table : Guide.Menus) (db : Corp
   conditionRefDeletionTest sections table
   addedClaimTest sections table db
   reportRoundTripTest sections table
-  IO.println "Checked the audit negatives for local agreement, hidden arms, menu evidence, menu outcomes, report replay and explicit corpus scope."
+  incrementalGapsEquivalenceTest sections table db
+  IO.println "Checked the audit negatives for local agreement, hidden arms, menu evidence, menu outcomes, report replay, incremental gaps and explicit corpus scope."
 
 end Clannad.Verify

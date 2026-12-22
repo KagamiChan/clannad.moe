@@ -9,7 +9,7 @@ private def collectRows (jobs : Array (_root_.Task (Except IO.Error (Array Findi
   for job in jobs do rows := rows ++ (← IO.wait job >>= IO.ofExcept)
   return rows
 
-private def scopedMenus (p : Program) (table : Guide.Menus) (localOnly : Bool) : Array GameMenu := Id.run do
+def scopedMenus (p : Program) (table : Guide.Menus) (localOnly : Bool) : Array GameMenu := Id.run do
   let physical := gameMenus p
   unless localOnly do return physical
   let mut keys : Std.HashSet String := {}
@@ -158,6 +158,194 @@ private def indexedDiags (counts : Std.HashMap (String × String) SearchDiag)
   counts.fold (fun diags key count =>
     diags.insert key ((diags[key]?.getD {}).merge count)) base
 
+private def elapsedMs (startNanos endNanos : Nat) : Nat :=
+  (endNanos - startNanos) / 1000000
+
+private def timeIO {α : Type} (act : IO α) : IO (α × Nat) := do
+  let t0 ← IO.monoNanosNow
+  let result ← act
+  let t1 ← IO.monoNanosNow
+  return (result, elapsedMs t0 t1)
+
+/-- Compute the open `(kind, id)` `EVIDENCE_GAP` rows on a live snapshot from
+`proved`, `expand`'s `Downstream` rows, and lightweight domain checks. Never
+used to construct the final `Report`. -/
+def openGaps (p : Program) (c : Catalog) (book chapters : Array Guide.Section)
+    (table : Guide.Menus) (menus : Array GameMenu) (claims : Array PersistentClaim)
+    (locale : Array LocaleOutcome) (languages : Array String) (db : Corpus)
+    (proved : Proved) (downstreamRows : Array Finding) (opts : VerifyOptions) :
+    IO (Array (String × String)) := do
+  let mut jobs : Array (_root_.Task (Except IO.Error (Array (String × String)))) := #[]
+  if opts.includes .badges then
+    jobs := jobs.push (← IO.asTask (IO.lazyPure fun _ =>
+      (chapters.flatMap (badgeFindings · proved)).filterMap fun f =>
+        if f.status == "EVIDENCE_GAP" then some (f.kind, f.id) else none))
+  if opts.includes .graph then
+    jobs := jobs.push (← IO.asTask do
+      let workers ← chapters.mapM fun ch => IO.asTask (IO.lazyPure fun _ => graphOpenGaps p c ch db proved)
+      let mut gaps := #[]
+      let mut passedEdges : Std.HashSet String := {}
+      for worker in workers do
+        let (chGaps, chPassed) ← IO.wait worker >>= IO.ofExcept
+        gaps := gaps ++ chGaps
+        for id in chPassed do passedEdges := passedEdges.insert id
+      return gaps ++ presentationOpenGaps c chapters passedEdges opts.sectionId.isSome)
+  if opts.includes .history then
+    jobs := jobs.push (← IO.asTask (historyOpenGaps p c chapters db proved))
+    jobs := jobs.push (← IO.asTask (IO.lazyPure fun _ =>
+      (chapters.flatMap fun ch => ch.nodes.flatMap fun n => formulaFindings p c n db).filterMap fun f =>
+        if f.status == "EVIDENCE_GAP" then some (f.kind, f.id) else none))
+  let lights := opts.lights book
+  if opts.includes .persistent then
+    jobs := jobs.push (← IO.asTask (IO.lazyPure fun _ => Id.run do
+      let mut gaps := (persistentFindings p c claims db proved).filterMap fun f =>
+        if f.status == "EVIDENCE_GAP" then some (f.kind, f.id) else none
+      if lights then
+        for f in downstreamRows do
+          if f.kind == "hiddenOutcome" && f.status == "EVIDENCE_GAP" then
+            gaps := gaps.push (f.kind, f.id)
+      return gaps))
+  if opts.includes .menus then
+    jobs := jobs.push (← IO.asTask (IO.lazyPure fun _ => Id.run do
+      let mut gaps := #[]
+      for f in promptFindings p table db do
+        if f.status == "EVIDENCE_GAP" then gaps := gaps.push (f.kind, f.id)
+      for m in menus do
+        for i in [:m.choices.size] do
+          unless db.choiceHits.contains (m.cursor, i) do
+            gaps := gaps.push ("menuOption", s!"{scriptKey m.cursor.scene m.line}/{i}")
+      for f in menuOutcomeFindings p table db locale languages do
+        if f.status == "EVIDENCE_GAP" then gaps := gaps.push (f.kind, f.id)
+      for f in menuLoopFindings p book table db opts.sectionId.isSome do
+        if f.status == "EVIDENCE_GAP" then gaps := gaps.push (f.kind, f.id)
+      for f in downstreamRows do
+        if f.kind != "hiddenOutcome" && f.status == "EVIDENCE_GAP" then
+          gaps := gaps.push (f.kind, f.id)
+      return gaps))
+  if opts.includes .jumps then
+    jobs := jobs.push (← IO.asTask do
+      let workers ← chapters.mapM fun ch => IO.asTask (IO.lazyPure fun _ => Id.run do
+        let mut gaps := (jumpFindings p c ch db proved).filterMap fun f =>
+          if f.status == "EVIDENCE_GAP" then some (f.kind, f.id) else none
+        for n in ch.nodes do
+          for (gi, g) in (n.comment.bind (·.optionGroups) |>.getD #[]).toList.enum do
+            for (ci, choice) in g.choices.toList.enum do
+              if (liveOptions p c choice.choiceRef).isOk && !db.optionCards.contains choice.choiceRef.nodeId then
+                gaps := gaps.push ("comment.choiceRef", s!"{n.id}/{gi}/{ci}")
+        return gaps)
+      let mut gaps := #[]
+      for worker in workers do gaps := gaps ++ (← IO.wait worker >>= IO.ofExcept)
+      return gaps)
+  let mut gaps := #[]
+  for job in jobs do gaps := gaps ++ (← IO.wait job >>= IO.ofExcept)
+  return gaps
+
+/-- Incrementally re-evaluate only previously open `EVIDENCE_GAP` rows after an
+`EntryPass` adds traces. Uses `expand`'s `Downstream` rows only to filter open
+`hiddenOutcome`, `hiddenMenu`, and `partner` gaps, never for the final `Report`. -/
+def refreshOpenGaps (p : Program) (c : Catalog) (book chapters : Array Guide.Section)
+    (table : Guide.Menus) (menus : Array GameMenu) (claims : Array PersistentClaim)
+    (locale : Array LocaleOutcome) (languages : Array String) (db : Corpus)
+    (proved : Proved) (downstreamRows : Array Finding) (opts : VerifyOptions)
+    (previous : Array (String × String)) : IO (Array (String × String)) := do
+  if previous.isEmpty then return #[]
+  let downstreamGaps : Std.HashSet (String × String) :=
+    Std.HashSet.ofList (downstreamRows.toList.filterMap fun f =>
+      if f.status == "EVIDENCE_GAP" then some (f.kind, f.id) else none)
+  let promptGaps := Thunk.mk fun _ =>
+    Std.HashSet.ofList ((promptFindings p table db).toList.filterMap fun f =>
+      if f.status == "EVIDENCE_GAP" then some f.id else none)
+  let menuOutcomeGaps := Thunk.mk fun _ =>
+    Std.HashSet.ofList ((menuOutcomeFindings p table db locale languages).toList.filterMap fun f =>
+      if f.status == "EVIDENCE_GAP" then some f.id else none)
+  let menuLoopGaps := Thunk.mk fun _ =>
+    Std.HashSet.ofList ((menuLoopFindings p book table db opts.sectionId.isSome).toList.filterMap fun f =>
+      if f.status == "EVIDENCE_GAP" then some f.id else none)
+  let lookup := historyLookup db
+  let findChapter := fun (sectionId : String) => chapters.find? (·.sectionId == sectionId)
+  let findNodeChapter := fun (nodeId : String) => do
+    let sectionId ← c.sectionsByNode[nodeId]?
+    let ch ← findChapter sectionId
+    let n ← c.nodes[nodeId]?
+    return (ch, n)
+  let isStillOpen := fun (kind id : String) => Id.run do
+    match kind with
+    | "badge" => !proved.contains ("badge", id)
+    | "cardMapping" => true
+    | "edge" =>
+      if proved.contains ("edge", id) then false
+      else
+        match chapters.findSome? fun ch =>
+          (ch.edges.find? fun e => ch.sectionId ++ "/" ++ e.id == id).map (ch, ·) with
+        | some (ch, e) => !(edgeEvidence p c ch db proved e).isOk
+        | none => true
+    | "endingPresentation" =>
+      let declared := chapters.toList.flatMap fun ch => ch.edges.toList.filterMap fun e =>
+        if c.nodes[e.to]?.bind (·.presentation) == some id then some (ch, e) else none
+      !declared.any fun (ch, e) => (edgeEvidence p c ch db proved e).isOk
+    | "choiceRef" =>
+      if proved.contains ("choiceRef", id) then false
+      else
+        match findNodeChapter id with
+        | some (ch, n) => !(nodeChoiceEvidence p c ch lookup proved n).isOk
+        | none => true
+    | "includesSkipped" =>
+      match findNodeChapter id with
+      | some (ch, n) =>
+        let explicit := nodeChoiceEvidence p c ch lookup proved n
+        let skipped := nodeSkipEvidence p c ch lookup proved n
+        (skipFinding p c ch n (explicit.map (·.steps)) (skipped.map (·.steps))).any (·.status == "EVIDENCE_GAP")
+      | none => true
+    | "conditionRef" =>
+      match findNodeChapter id with
+      | some (ch, n) =>
+        match n.conditionRef with
+        | some ref =>
+          let choices := childChoiceEvidence p c ch n lookup proved
+          !(conditionEvidence p c ch n ref choices lookup).isOk
+        | none => false
+      | none => true
+    | "conditionFormula" =>
+      match c.nodes[id]? with
+      | some n => (formulaFindings p c n db).any (·.status == "EVIDENCE_GAP")
+      | none => true
+    | "persistentOutcome" =>
+      if proved.contains ("persistentOutcome", id) then false
+      else
+        match claims.find? (·.key == id) with
+        | some claim => !(persistentEvidence p c db claim).isOk
+        | none => true
+    | "hiddenOutcome" | "hiddenMenu" | "partner" =>
+      downstreamGaps.contains (kind, id)
+    | "menuOption" =>
+      match menus.findSome? fun m =>
+        (Array.range m.choices.size).findSome? fun i =>
+          if s!"{scriptKey m.cursor.scene m.line}/{i}" == id then some (m.cursor, i) else none with
+      | some (cursor, i) => (menuChoiceWitness? p db cursor i).isNone
+      | none => true
+    | "prompt" => promptGaps.get.contains id
+    | "menuOutcome" => menuOutcomeGaps.get.contains id
+    | "menuLoop" => menuLoopGaps.get.contains id
+    | "jump" =>
+      if proved.contains ("jump", id) then false
+      else
+        match chapters.findSome? fun ch =>
+          ch.nodes.findSome? fun n =>
+            (n.jumps.toList.enum.find? fun (idx, _) => jumpKey n idx == id).map fun (_, j) => (ch, n, j) with
+        | some (ch, n, j) =>
+          !(c.goals.contains n.id && c.goals.contains j.target.nodeId && (jumpClaim p c db ch n j).isOk)
+        | none => true
+    | "comment.choiceRef" =>
+      match chapters.findSome? fun ch =>
+        ch.nodes.findSome? fun n =>
+          ((n.comment.bind (·.optionGroups) |>.getD #[]).toList.enum.findSome? fun (gi, g) =>
+            g.choices.toList.enum.findSome? fun (ci, choice) =>
+              if s!"{n.id}/{gi}/{ci}" == id then some choice.choiceRef else none) with
+      | some ref => (commentOptionFinding p c db id ref).status == "EVIDENCE_GAP"
+      | none => true
+    | _ => true
+  return previous.filter fun (kind, id) => isStillOpen kind id
+
 private def verifyBookImpl (book : Array Guide.Section) (table : Guide.Menus) (opts : VerifyOptions)
     (preloaded : Option Corpus) (planner : Option Planner.Export) : IO Report := do
   let p := program
@@ -190,9 +378,8 @@ private def verifyBookImpl (book : Array Guide.Section) (table : Guide.Menus) (o
   let check := fun d => checkDomains p graph c book chapters table menus claims idx locale languages d opts
   let lights := opts.lights book
   let expand := fun (db : Corpus) (cache : Downstream) => do
-    unless opts.includes .menus || lights do return (db,cache)
-    let (next,cache,_) ← downstream p graph c book table idx db true (opts.includes .menus) lights cache
-    return (next,cache)
+    unless opts.includes .menus || lights do return (db,cache,#[])
+    downstream p graph c book table idx db true (opts.includes .menus) lights cache
   match preloaded, opts.corpus with
   | some db, _ =>
     let (proved,indexed) ← replayProofsDetailed p tasks db
@@ -206,20 +393,29 @@ private def verifyBookImpl (book : Array Guide.Section) (table : Guide.Menus) (o
     let global := opts.only.isNone && opts.sectionId.isNone
     let exploreInputs := global || (opts.sectionId.isNone && (opts.only == some .menus || opts.only == some .badges))
     let explored ← if exploreInputs then inputCorpus p idx graph initial else pure initial
-    let (db,cache) ← expand explored {}
+    let (db,cache,initialDownstreamRows) ← expand explored {}
     let replay ← newProofReplay p tasks
     let beforeDiscover := db.traces.size
     let (initialProofs,initialIndexed) ← replay db
     let d ← discover p graph tasks idx db initialProofs (c := c) (book := book)
-    let (db,cache) ← if d.db.traces.size == beforeDiscover then pure (d.db,cache) else expand d.db cache
+    let ((db,cache,downstreamRows), postExpandMs) ← timeIO do
+      if d.db.traces.size == beforeDiscover then pure (d.db,cache,initialDownstreamRows)
+      else expand d.db cache
     -- Reuse the pre-discover replay when the corpus did not grow. After growth,
     -- re-run the same replay pass on the final snapshot: both the report and a
     -- later `--corpus` replay then pick their Hit from the same final indexes.
-    let (proved,indexed) ← if db.traces.size == beforeDiscover then pure (initialProofs,initialIndexed)
+    let ((proved,indexed), postReplayMs) ← timeIO do
+      if db.traces.size == beforeDiscover then pure (initialProofs,initialIndexed)
       else replay db
-    let mut report ← check {d with db,proved,diags := indexedDiags indexed d.diags}
+    let (initialGaps, openGapsMs) ← timeIO (openGaps p c book chapters table menus claims locale languages db proved downstreamRows opts)
+    IO.println s!"Post-worklist: expand {postExpandMs} ms, replay {postReplayMs} ms, openGaps {openGapsMs} ms ({initialGaps.size} open rows, {db.traces.size} checked replays)."
+    (← IO.getStdout).flush
     let mut final := db
+    let mut finalProved := proved
+    let mut finalCounts := indexed
     let mut cache := cache
+    let mut downstreamRows := downstreamRows
+    let mut gaps := initialGaps
     let cg := Thunk.mk fun _ => callGraph p graph
     let strategyMenus := strategyHiddenKeys table
     let passes := [EntryPass.title,.checkpoint,.inventory]
@@ -228,21 +424,47 @@ private def verifyBookImpl (book : Array Guide.Section) (table : Guide.Menus) (o
     let passes := if exploreInputs then passes ++ [.finish]
       else passes ++ [.transfer,.neighbors,.checkpoint,.inventory,.finish]
     for pass in passes do
-      let gaps := report.results.filter (·.status == "EVIDENCE_GAP")
       if gaps.isEmpty then break
-      let missing := Std.HashSet.ofList (gaps.toList.flatMap fun f =>
-        (f.kind,f.id) :: supportingTaskKeys strategyMenus f.kind f.id)
-      IO.println s!"Entry exploration: {gaps.size} open rows, {final.traces.size} checked replays."
+      let missing := Std.HashSet.ofList (gaps.toList.flatMap fun (kind, id) =>
+        (kind, id) :: supportingTaskKeys strategyMenus kind id)
+      IO.println s!"Entry exploration ({pass.label}): {gaps.size} open rows, {final.traces.size} checked replays."
       (← IO.getStdout).flush
-      let refined ← discoverEntries p graph cg.get tasks idx final missing pass
-      if refined.traces.size == final.traces.size then continue
-      (final,cache) ← expand refined cache
-      let (proofs,counts) ← replay final
-      report ← check {d with db := final, proved := proofs, diags := indexedDiags counts d.diags}
-    if let some file := opts.saveCorpus then
-      if let some dir := file.parent then IO.FS.createDirAll dir
-      writeTapes final.traces file
-    finish final report
+      let (refined, searchMs) ← timeIO (discoverEntries p graph cg.get tasks idx final missing pass)
+      if refined.traces.size == final.traces.size then
+        IO.println s!"Entry pass {pass.label}: discoverEntries {searchMs} ms (no new traces)."
+        (← IO.getStdout).flush
+        continue
+      let ((nextFinal, nextCache, nextDownstream), passExpandMs) ← timeIO (expand refined cache)
+      final := nextFinal
+      cache := nextCache
+      downstreamRows := nextDownstream
+      let ((proofs, counts), passReplayMs) ← timeIO (replay final)
+      finalProved := proofs
+      finalCounts := counts
+      let (nextGaps, refreshMs) ← timeIO (refreshOpenGaps p c book chapters table menus claims locale languages final finalProved downstreamRows opts gaps)
+      gaps := nextGaps
+      IO.println s!"Entry pass {pass.label}: discoverEntries {searchMs} ms, expand {passExpandMs} ms, replay {passReplayMs} ms, refreshGaps {refreshMs} ms ({gaps.size} open rows, {final.traces.size} checked replays)."
+      (← IO.getStdout).flush
+    -- Always compute the returned Report from one full from-scratch checkDomains
+    -- pass on the final corpus (with an empty `{}` Downstream cache).
+    let (report, checkMs) ← timeIO (check {d with db := final, proved := finalProved, diags := indexedDiags finalCounts d.diags})
+    let writeMs ← match opts.saveCorpus with
+      | some file =>
+        let (_, ms) ← timeIO do
+          if let some dir := file.parent then IO.FS.createDirAll dir
+          writeTapes final.traces file
+        pure (some ms)
+      | none => pure none
+    let (finalReport, plannerMs) ← match planner with
+      | none => pure (report, none)
+      | some g =>
+        let (rows, ms) ← timeIO (Planner.compareIO c g book table final)
+        pure (Report.mk (report.results ++ rows), some ms)
+    let writePart := match writeMs with | some ms => s!", writeTapes {ms} ms" | none => ""
+    let plannerPart := match plannerMs with | some ms => s!", Planner.compare {ms} ms" | none => ""
+    IO.println s!"Final report: checkDomains {checkMs} ms{writePart}{plannerPart}."
+    (← IO.getStdout).flush
+    return finalReport
 
 /-- Evaluate a report against a pre-indexed in-memory corpus without re-reading disk. -/
 def verifyBookWithCorpus (book : Array Guide.Section) (table : Guide.Menus) (opts : VerifyOptions)
