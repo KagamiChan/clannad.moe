@@ -30,7 +30,7 @@ import { cn } from '@/lib/utils'
 import { LightOrbMark } from './brand'
 import { EventIcon } from './icons'
 import { coreValue, kindLabel, m, type Lang } from './i18n'
-import type { CardSlots } from './card-slots'
+import { shortEventLabel, type CardSlots } from './card-slots'
 
 export type FlowchartNodeCardData = {
   node?: string
@@ -431,7 +431,7 @@ export function EventBadge({
       role="img"
     >
       <EventIcon mark={mark} active size={13} className="shrink-0" />
-      <span>{compact ? compact.label : full ? label : label.split(' / ')[0]}</span>
+      <span>{compact ? compact.label : full ? label : shortEventLabel(label)}</span>
     </Badge>
   )
 }
