@@ -78,10 +78,7 @@ jobs:
           key: ${{ steps.lean-cache.outputs.cache-primary-key }}
       - name: Verify public Steam models without game archives
         run: |
-          python3 -B -m unittest discover -s ../tools -p 'test_steam*.py'
-          python3 -B ../tools/test_pak_search.py
-          python3 -B -m unittest discover -s ../tools -p 'test_air_graph.py'
-          python3 -B ../tools/steam_witnesses.py > "${{ runner.temp }}/steam-paths.json"
+          python3 -B ../tools/steam_witnesses.py --test --output "${{ runner.temp }}/steam-paths.json"
           .lake/build/bin/steam-verify "${{ runner.temp }}/steam-paths.json" > "${{ runner.temp }}/steam.jsonl"
           jq -sS . ../data/steam/{Kanon,AIR}/verification.json > "${{ runner.temp }}/expected.json"
           jq -sS . "${{ runner.temp }}/steam.jsonl" | diff -u "${{ runner.temp }}/expected.json" -

@@ -1,6 +1,9 @@
 """Emit model contexts and replay inputs for the Lean catalog checker."""
+import argparse
 import json
 from pathlib import Path
+import sys
+import unittest
 
 from pak_search import EXIT
 from steam_catalog import location
@@ -63,5 +66,32 @@ def bundle(game):
     return result
 
 
+def run_tests():
+    tools_dir = str(Path(__file__).resolve().parent)
+    loader = unittest.TestLoader()
+    suite = unittest.TestSuite()
+    for pattern in ("test_steam*.py", "test_pak_search.py", "test_air_graph.py"):
+        suite.addTests(loader.discover(tools_dir, pattern=pattern))
+    result = unittest.TextTestRunner(stream=sys.stderr, verbosity=1).run(suite)
+    if not result.wasSuccessful():
+        sys.exit(1)
+
+
+def main(argv=None):
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--test", action="store_true",
+                        help="Run Steam Python unit tests before emitting witnesses in the same process.")
+    parser.add_argument("--output", type=Path,
+                        help="Write the witness JSON bundle to a file instead of stdout.")
+    args = parser.parse_args(argv)
+    if args.test:
+        run_tests()
+    payload = json.dumps({game: bundle(game) for game in ("Kanon", "AIR")})
+    if args.output:
+        args.output.write_text(payload + "\n", encoding="utf-8")
+    else:
+        print(payload)
+
+
 if __name__ == "__main__":
-    print(json.dumps({game: bundle(game) for game in ("Kanon", "AIR")}))
+    main()
