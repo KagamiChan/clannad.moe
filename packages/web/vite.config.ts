@@ -1,6 +1,5 @@
 import { execSync } from 'node:child_process'
 import path from 'node:path'
-import { fileURLToPath } from 'node:url'
 import { cloudflare } from '@cloudflare/vite-plugin'
 import mdx from '@mdx-js/rollup'
 import remarkGfm from 'remark-gfm'
@@ -12,8 +11,6 @@ import { guideParaglide } from './vite-paraglide-plugin.ts'
 import { ibmPlexFontDisplaySwap } from './vite-font-plugin.ts'
 import { socialCards } from './vite-social-plugin.ts'
 import { guideOffline } from './vite-offline-plugin.ts'
-
-const __dirname = path.dirname(fileURLToPath(import.meta.url))
 
 type MarkdownExtension = { transforms?: { name: string }[] }
 type RemarkData = {
@@ -46,7 +43,9 @@ function readBuildSha() {
       process.env.WORKERS_CI_COMMIT_SHA ||
       process.env.CF_PAGES_COMMIT_SHA ||
       process.env.GITHUB_SHA ||
-      execSync('git rev-parse HEAD', { cwd: __dirname }).toString().trim()
+      execSync('git rev-parse HEAD', { cwd: import.meta.dirname })
+        .toString()
+        .trim()
     )
   } catch {
     return ''
@@ -63,7 +62,7 @@ export default defineConfig({
   },
   resolve: {
     alias: {
-      '@': path.resolve(__dirname, 'src'),
+      '@': path.resolve(import.meta.dirname, 'src'),
     },
   },
   plugins: [
@@ -73,7 +72,7 @@ export default defineConfig({
     { ...mdx({ remarkPlugins: [remarkGfm, disableGfmAutolinks] }), enforce: 'pre' },
     // UI chrome is compiled from packages/web/messages/*.json into one catalog module
     // per locale. Route loaders import the catalog for the active URL prefix.
-    guideParaglide(__dirname),
+    guideParaglide(import.meta.dirname),
     tailwindcss(),
     cloudflare({ viteEnvironment: { name: 'ssr' } }),
     // Start always runs the router splitter. Keep loaders independent of the UI.

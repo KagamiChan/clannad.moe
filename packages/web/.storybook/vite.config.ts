@@ -1,5 +1,4 @@
 import path from 'node:path'
-import { fileURLToPath } from 'node:url'
 import mdx from '@mdx-js/rollup'
 import remarkGfm from 'remark-gfm'
 import tailwindcss from '@tailwindcss/vite'
@@ -7,7 +6,7 @@ import { defineConfig } from 'vite'
 import { guideParaglide } from '../vite-paraglide-plugin.ts'
 import { ibmPlexFontDisplaySwap } from '../vite-font-plugin.ts'
 
-const webRoot = path.dirname(path.dirname(fileURLToPath(import.meta.url)))
+const webRoot = path.dirname(import.meta.dirname)
 const repoRoot = path.dirname(path.dirname(webRoot))
 
 // Storybook-only Vite config: Tailwind v4, the app's `@/*` alias and read

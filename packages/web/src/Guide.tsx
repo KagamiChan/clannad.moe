@@ -539,7 +539,7 @@ export function Guide({
           overlayTitle={hasOverlay ? activeTargetTitle : undefined}
           onShowPlan={() => openCompanion('plan')}
         />
-        <GuideChartContext.Provider value={chart}>{children}</GuideChartContext.Provider>
+        <GuideChartContext value={chart}>{children}</GuideChartContext>
       </main>
 
       {mobileBarOpen && atStep && !panel && !nodeDrawerOpen && target && (
@@ -599,7 +599,7 @@ export function Guide({
               onClick={() => openCompanion('plan')}
             >
               <ArrowLeft size={13} strokeWidth={2.2} className="shrink-0" aria-hidden="true" />
-              <span className="min-w-0 [overflow-wrap:anywhere]">
+              <span className="min-w-0 wrap-anywhere">
                 {m.ui_companion_back_to_plan({ target: activeTargetTitle }, locale)}
               </span>
             </button>

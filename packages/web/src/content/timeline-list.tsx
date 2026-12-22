@@ -115,7 +115,7 @@ export function TimelineList({
                         href={source}
                         target="_blank"
                         rel="noopener noreferrer"
-                        className="inline-flex items-center gap-1 text-[0.82rem] font-medium text-[var(--accent-sky)] !no-underline transition-colors hover:text-[var(--accent-sky-deep)]"
+                        className="inline-flex items-center gap-1 text-[0.82rem] font-medium text-[var(--accent-sky)] no-underline! transition-colors hover:text-[var(--accent-sky-deep)]"
                       >
                         <span>{copy.sourceLabel ?? m.ui_timeline_source({}, locale)}</span>
                         <ExternalLink size={12} strokeWidth={2} aria-hidden="true" />

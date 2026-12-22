@@ -44,6 +44,14 @@ async function get(
   expect(response.headers()['content-type'] ?? '', pathname).toMatch(types[type])
   expect(response.headers()['x-robots-tag'] ?? '', pathname).not.toMatch(/noindex|none/i)
   const fields = response.headers()
+  expect(fields['x-content-type-options'], pathname).toBe('nosniff')
+  expect(fields['referrer-policy'], pathname).toBe('strict-origin-when-cross-origin')
+  expect(fields['permissions-policy'], pathname).toContain('camera=()')
+  if (type === 'html') {
+    expect(fields['x-frame-options'], pathname).toBe('DENY')
+    expect(fields['content-security-policy'], pathname).toContain("default-src 'self'")
+    expect(fields['content-security-policy'], pathname).toContain("frame-ancestors 'none'")
+  }
   const localizedHtml = type === 'html' && prefixes.some((prefix) => pathname.startsWith('/' + prefix + '/'))
   if (pathname === '/robots.txt') expect(fields['content-signal']).toBeUndefined()
   else if (localizedHtml || type === 'markdown' || type === 'text')
@@ -566,6 +574,29 @@ test('unknown social cards return 404', async ({ request }) => {
     const response = await request.get(path, { maxRedirects: 0 })
     expect(response.status(), path).toBe(404)
   }
+})
+
+test('social cards redirect query strings to canonical pathname and serve repeated PNG hits from cache', async ({
+  request,
+}) => {
+  for (const query of ['?cachebust=1', '?cachebust=2&foo=bar']) {
+    const redirect = await request.get('/zh/og/home.png' + query, { maxRedirects: 0 })
+    expect(redirect.status(), query).toBe(308)
+    expect(redirect.headers()['location'], query).toBe('/zh/og/home.png')
+    expect(redirect.headers()['cache-control'], query).toBe('public, max-age=86400, s-maxage=604800')
+  }
+
+  const first = await request.get('/zh/og/home.png', { maxRedirects: 0 })
+  const second = await request.get('/zh/og/home.png', { maxRedirects: 0 })
+  for (const response of [first, second]) {
+    expect(response.status()).toBe(200)
+    expect(response.headers()['content-type']).toBe('image/png')
+    expect(response.headers()['cache-control']).toBe('public, max-age=86400, s-maxage=604800')
+  }
+  const firstPng = await first.body()
+  const secondPng = await second.body()
+  expect(firstPng.toString('hex', 0, 8)).toBe('89504e470d0a1a0a')
+  expect(secondPng.equals(firstPng)).toBe(true)
 })
 
 test('install manifest references correctly sized icons', async ({ request }) => {

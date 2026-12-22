@@ -22,7 +22,7 @@ export function ToggleGroup({
       )}
       {...props}
     >
-      <Variant.Provider value={variant}>{children}</Variant.Provider>
+      <Variant value={variant}>{children}</Variant>
     </Group.Root>
   )
 }

@@ -143,8 +143,40 @@ def originsAt (cards : Array Tag) (mem : Choices) := cards.toList.flatMap fun t 
   (t.card.prior.toList.map (origin · visits)) ++
     (t.card.excludedChoices.toList.map (origin · mem.current))
 
-deriving instance ToJson, FromJson for NameMode, Action
-deriving instance Hashable for State
+def nameModeToJson : NameMode → Json
+  | .steamDefault => Json.str "steamDefault"
+  | .custom profile => Json.mkObj [("custom", Json.mkObj [("profile", toJson profile)])]
+
+def nameModeFromJson : Json → Except String NameMode
+  | .str "steamDefault" => pure .steamDefault
+  | j => do
+    let obj ← j.getObjVal? "custom"
+    return .custom (← obj.getObjValAs? Nat "profile")
+
+def actionToJson : Action → Json
+  | .advance => Json.str "advance"
+  | .interrupt => Json.str "interrupt"
+  | .enter index => Json.mkObj [("enter", Json.mkObj [("index", toJson index)])]
+  | .choose index => Json.mkObj [("choose", Json.mkObj [("index", toJson index)])]
+  | .answer yes => Json.mkObj [("answer", Json.mkObj [("yes", toJson yes)])]
+
+def actionFromJson : Json → Except String Action
+  | .str "advance" => pure .advance
+  | .str "interrupt" => pure .interrupt
+  | j =>
+    if let .ok obj := j.getObjVal? "enter" then
+      return .enter (← obj.getObjValAs? Nat "index")
+    else if let .ok obj := j.getObjVal? "choose" then
+      return .choose (← obj.getObjValAs? Nat "index")
+    else if let .ok obj := j.getObjVal? "answer" then
+      return .answer (← obj.getObjValAs? Bool "yes")
+    else
+      throw s!"expected Action JSON, got {j.compress}"
+
+local instance : ToJson NameMode := ⟨nameModeToJson⟩
+local instance : FromJson NameMode := ⟨nameModeFromJson⟩
+local instance : ToJson Action := ⟨actionToJson⟩
+local instance : FromJson Action := ⟨actionFromJson⟩
 
 /-- Chronological runs, starting at a fresh title with the recorded name profile. -/
 structure Trace where

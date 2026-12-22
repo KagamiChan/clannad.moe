@@ -111,27 +111,6 @@ private theorem recordChoice_narration {s : State} (h : i < p.narrationRoom pos)
   intro s m pos i h
   exact recordChoice_narration h
 
-private def runRoom (p : Program) (s : State) (a : Action) : Nat :=
-  if a == .advance then (s.cursor.map p.narrationRoom).getD 0 else 0
-
-@[specialize] private def scanRun (p : Program) (update : State → α → Action → α)
-    (batch : α → Nat → α) (a : Action) (s : State) (m : α) : (count : Nat) → Option (State × α)
-  | 0 => some (s,m)
-  | left+1 =>
-    let n := min (left+1) (runRoom p s a)
-    if h : 0 < n then
-      scanRun p update batch a (s.afterNarrations s.cursor.get! n) (batch m n) (left+1-n)
-    else do
-      scanRun p update batch a (← transition p s a) (update s m a) left
-termination_by count => count
-decreasing_by all_goals omega
-
-/-- Solver paths store newest runs first. Reverse the runs once and consume their
-counts directly, retaining the checker's update at every ordinary action. -/
-@[inline] def PackedReplay.scanMoves (p : Program) (update : State → α → Action → α)
-    (batch : α → Nat → α) (s : State) (m : α) (moves : Solver.Moves) :=
-  moves.reverse.foldlM (fun (u,k) (a,n) => scanRun p update batch a u k n) (s,m)
-
 def withHistoryMoves (p : Program) (s : State) (m : Choices) (moves : Solver.Moves) :=
   PackedReplay.scanMoves p (fun u k a => recordChoice p k u a) (fun k _ => k) s m moves
 
@@ -148,35 +127,36 @@ private theorem history_span (pos : Cursor) (cur : s.cursor = some pos)
       recordChoice_narration (by omega : n < p.narrationRoom pos)]
 
 private theorem scanRun_history (s : State) (m : Choices) (a : Action) (n : Nat) (rest : List Action) :
-    (scanRun p (fun u k a => recordChoice p k u a) (fun k _ => k) a s m n).bind
+    (PackedReplay.scanRun p (fun u k a => recordChoice p k u a) (fun k _ => k) a s m n).bind
       (fun x => withHistory p x.1 x.2 rest) = withHistory p s m (List.replicate n a ++ rest) := by
   induction n using Nat.strongRecOn generalizing s m with
   | ind n ih =>
     cases n with
-    | zero => simp only [scanRun, Option.some_bind, List.replicate_zero, List.nil_append]
+    | zero => simp only [PackedReplay.scanRun, Option.some_bind, List.replicate_zero, List.nil_append]
     | succ n =>
-      rw [scanRun]
+      rw [PackedReplay.scanRun]
       split
       next posSteps =>
         cases a
         · cases cur : s.cursor with
           | none =>
-            simp only [runRoom, beq_self_eq_true, ↓reduceIte, cur, Option.map_none',
+            simp only [PackedReplay.runRoom, beq_self_eq_true, ↓reduceIte, cur, Option.map_none',
               Option.getD_none, Nat.min_zero, Nat.lt_irrefl] at posSteps
           | some pos =>
             let k := min (n+1) (p.narrationRoom pos)
             have hk : 0 < k := by
-              simpa only [k, runRoom, beq_self_eq_true, ↓reduceIte, cur, Option.map_some',
-                Option.getD_some] using posSteps
+              simpa only [k, PackedReplay.runRoom, beq_self_eq_true, ↓reduceIte, cur,
+                Option.map_some', Option.getD_some] using posSteps
             have le : k ≤ n+1 := Nat.min_le_left ..
-            simp only [runRoom, beq_self_eq_true, ↓reduceIte, cur, Option.map_some', Option.getD_some,
-              Option.get!_some]
+            simp only [PackedReplay.runRoom, beq_self_eq_true, ↓reduceIte, cur, Option.map_some',
+              Option.getD_some, Option.get!_some]
             refine (ih (n+1-k) (by omega) (s.afterNarrations pos k) m).trans ?_
             have splitCount : n+1 = k + (n+1-k) := by omega
             conv => rhs; rw [splitCount,← List.append_replicate_replicate,List.append_assoc]
             exact (history_span pos cur (Nat.min_le_right ..) _).symm
         all_goals
-          simp only [runRoom, beq_iff_eq, reduceCtorEq, ↓reduceIte, Nat.min_zero, Nat.lt_irrefl] at posSteps
+          simp only [PackedReplay.runRoom, beq_iff_eq, reduceCtorEq, ↓reduceIte, Nat.min_zero,
+            Nat.lt_irrefl] at posSteps
       next =>
         rw [List.replicate_succ,List.cons_append,withHistory]
         cases step : transition p s a with
@@ -228,29 +208,9 @@ def nextMapped (p : Program) (idx : CardIndex) (dst : String) (s : State) (mem :
     guard ((layers idx s a mem).isEmpty)
     nextMapped p idx dst (← transition p s a) (recordChoice p mem s a) (b::rest)
 
-private def unmappedRoom (idx : CardIndex) (pos : Cursor) : Nat → Nat
-  | 0 => 0
-  | n+1 => if idx[pos]?.isSome then 0 else unmappedRoom idx (PackedReplay.offset pos 1) n + 1
-
-private theorem unmappedRoom_clear (h : i < unmappedRoom idx pos n) :
-    i < n ∧ idx[PackedReplay.offset pos i]? = none := by
-  induction n generalizing pos i with
-  | zero => contradiction
-  | succ n ih =>
-    cases entry : idx[pos]? with
-    | some =>
-      simp only [unmappedRoom, entry, Option.isSome_some, ↓reduceIte, Nat.not_lt_zero] at h
-    | none =>
-      simp only [unmappedRoom,entry,Option.isSome_none,Bool.false_eq_true,↓reduceIte] at h
-      cases i with
-      | zero =>
-        exact ⟨Nat.zero_lt_succ _, by simpa only [PackedReplay.offset, Nat.add_zero] using entry⟩
-      | succ i =>
-        obtain ⟨bound,miss⟩ := ih (Nat.lt_of_succ_lt_succ h)
-        exact ⟨by omega, by simpa only [PackedReplay.offset, Nat.add_assoc, Nat.add_comm 1] using miss⟩
-
 private def nextMappedPacked (p : Program) (idx : CardIndex) (dst : String) :=
-  PackedReplay.run p true (fun pos _ room => unmappedRoom idx pos room)
+  let pcs := PackedReplay.orderedCursors idx.keys
+  PackedReplay.run p true (fun pos _ room => PackedReplay.indexedRoom pcs pos room)
     (fun s m a => do
       guard (layers idx s a m).isEmpty
       return (← transition p s a,recordChoice p m s a))
@@ -259,6 +219,7 @@ private def nextMappedPacked (p : Program) (idx : CardIndex) (dst : String) :=
 
 @[csimp] theorem nextMapped_eq_packed : nextMapped = nextMappedPacked := by
   funext p idx dst s m xs
+  unfold nextMappedPacked
   apply Eq.symm
   apply PackedReplay.run_eq (nextMapped p idx dst) (fun _ _ => rfl) (fun _ _ _ => rfl)
   · intro s m a b rest
@@ -267,7 +228,10 @@ private def nextMappedPacked (p : Program) (idx : CardIndex) (dst : String) :=
         Bool.false_eq_true, ↓reduceIte, Option.bind_eq_bind, Option.some_bind,
         Option.none_bind, Option.pure_def, failure]
   · intro s m pos i h tail terminal
-    obtain ⟨room,miss⟩ := unmappedRoom_clear h
+    obtain ⟨room,clear⟩ := PackedReplay.indexedRoom_clear h
+    have miss : idx[PackedReplay.offset pos i]? = none :=
+      Std.HashMap.getElem?_eq_none fun hmem =>
+        clear _ (Std.HashMap.mem_keys.mpr hmem) rfl
     have noLayers : layers idx (s.afterNarrations pos i) .advance m = [] := by
       change idx[(⟨pos.scene,pos.pc+i⟩ : Cursor)]? = none at miss
       simp only [layers, State.afterNarrations, miss, Id.run]; rfl
@@ -397,33 +361,17 @@ private theorem mappedSegment_replay (h : mappedSegment p idx src dst s mem acts
       obtain ⟨_, hguard, u, step, tail⟩ := h
       rw [replay, step]; exact nextMapped_replay tail
 
-private theorem replayVisits_empty (h : replay p s acts = some t) :
-    replayVisits p s [] acts = some (t,[]) := by
-  induction acts generalizing s with
-  | nil => cases Option.some.inj h; rfl
-  | cons a rest ih =>
-    cases step : transition p s a with
-    | none => simp only [replay, step, Option.none_bind] at h; contradiction
-    | some u =>
-      simpa only [replayVisits, step, Option.bind_eq_bind, Option.some_bind, observe] using
-        ih (by simpa only [replay, step, Option.some_bind] using h)
-
 @[csimp] theorem checkMapped_eq_once : checkMapped = checkMappedOnce := by
   funext p idx src dst cert
+  apply checkCertificate_and_eq
+  intro hit
   cases hist : withHistory p {names := cert.names} {} cert.history with
   | none =>
-    have hne : (none == some cert.target) = false := rfl
-    simp only [checkMapped, checkMappedOnce, hist, Option.none_bind, hne,
-      Bool.and_false]
+    simp only [hist, Option.none_bind] at hit
+    exact Option.noConfusion hit
   | some pair =>
-    obtain ⟨s,m⟩ := pair
-    by_cases hit : mappedSegment p idx src dst s m cert.actions = some cert.target
-    · have run := mappedSegment_replay hit
-      simp only [checkMapped, checkMappedOnce, hist, Option.some_bind, hit, beq_self_eq_true,
-        checkCertificate, withHistory_replay hist, checkWitness, run, replayVisits_empty run,
-        decide_true, Bool.and_true]
-    · simp only [checkMapped, checkMappedOnce, hist, Option.some_bind,
-        beq_eq_false_iff_ne.mpr hit, Bool.and_false]
+    exact ⟨pair.1, withHistory_replay hist,
+      mappedSegment_replay (by simpa only [hist, Option.some_bind] using hit)⟩
 
 theorem checkMapped_sound (ok : checkMapped p idx src dst cert = true) :
     validProfile p cert.names = true ∧ Epoch.sameRun.permits cert.actions = true ∧

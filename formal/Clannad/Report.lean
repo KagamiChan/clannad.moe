@@ -158,8 +158,8 @@ private def indexedDiags (counts : Std.HashMap (String × String) SearchDiag)
   counts.fold (fun diags key count =>
     diags.insert key ((diags[key]?.getD {}).merge count)) base
 
-def verifyBook (book : Array Guide.Section) (table : Guide.Menus) (opts : VerifyOptions)
-    (planner : Option Planner.Export := none) : IO Report := do
+private def verifyBookImpl (book : Array Guide.Section) (table : Guide.Menus) (opts : VerifyOptions)
+    (preloaded : Option Corpus) (planner : Option Planner.Export) : IO Report := do
   let p := program
   let chapters := book.filter fun ch => opts.sectionMatches ch.sectionId
   if chapters.isEmpty && opts.sectionId.isSome then throw (IO.userError s!"unknown section {opts.sectionId.get!}")
@@ -193,12 +193,15 @@ def verifyBook (book : Array Guide.Section) (table : Guide.Menus) (opts : Verify
     unless opts.includes .menus || lights do return (db,cache)
     let (next,cache,_) ← downstream p graph c book table idx db true (opts.includes .menus) lights cache
     return (next,cache)
-  match opts.corpus with
-  | some file =>
+  match preloaded, opts.corpus with
+  | some db, _ =>
+    let (proved,indexed) ← replayProofsDetailed p tasks db
+    return finish db (← check ⟨db,proved,indexedDiags indexed,0⟩)
+  | none, some file =>
     let db ← Corpus.read p idx file
     let (proved,indexed) ← replayProofsDetailed p tasks db
     return finish db (← check ⟨db,proved,indexedDiags indexed,0⟩)
-  | none =>
+  | none, none =>
     let initial ← initialCorpus idx
     let global := opts.only.isNone && opts.sectionId.isNone
     let exploreInputs := global || (opts.sectionId.isNone && (opts.only == some .menus || opts.only == some .badges))
@@ -240,6 +243,15 @@ def verifyBook (book : Array Guide.Section) (table : Guide.Menus) (opts : Verify
       if let some dir := file.parent then IO.FS.createDirAll dir
       writeTapes final.traces file
     return finish final report
+
+/-- Evaluate a report against a pre-indexed in-memory corpus without re-reading disk. -/
+def verifyBookWithCorpus (book : Array Guide.Section) (table : Guide.Menus) (opts : VerifyOptions)
+    (db : Corpus) (planner : Option Planner.Export := none) : IO Report :=
+  verifyBookImpl book table opts (some db) planner
+
+def verifyBook (book : Array Guide.Section) (table : Guide.Menus) (opts : VerifyOptions)
+    (planner : Option Planner.Export := none) : IO Report :=
+  verifyBookImpl book table opts none planner
 
 def writeReport (file : System.FilePath) (r : Report) : IO Unit := do
   if let some parent := file.parent then IO.FS.createDirAll parent

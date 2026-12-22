@@ -10,9 +10,9 @@ import { sectionLink } from '../manifest'
 import { companionTabAtom, guidePanelAtom, lastSaveSyncAtom, plannerTargetAtom, progressAtom } from '../state'
 
 const homeAction =
-  'inline-flex h-12 min-w-0 items-center justify-center gap-2 rounded-xl border px-4 py-2.5 text-[0.9rem] font-medium !no-underline transition-colors'
+  'inline-flex h-12 min-w-0 items-center justify-center gap-2 rounded-xl border px-4 py-2.5 text-[0.9rem] font-medium no-underline! transition-colors'
 const secondaryAction =
-  homeAction + ' border-[var(--accent-sky-border)] bg-[var(--accent-sky-soft)]/70 !text-[var(--accent-sky-deep)] hover:border-[var(--accent-sky)]'
+  homeAction + ' border-[var(--accent-sky-border)] bg-[var(--accent-sky-soft)]/70 text-[var(--accent-sky-deep)]! hover:border-[var(--accent-sky)]'
 
 async function loadResumeIndex(lang: Lang) {
   const [index] = await Promise.all([loadNodeIndex(lang), loadCore(lang)])
@@ -59,7 +59,7 @@ export function HomeHero({ lang, children }: { lang: Lang; children: ReactNode }
         <div className="home-actions mt-4 flex flex-col gap-2 border-t border-[#e8eff6]/90 pt-4 sm:flex-row sm:gap-3">
           <Link
             to="/$lang/guide/intro" params={{ lang: LANG_KEY[lang] }}
-            className={homeAction + ' border-[var(--accent-sky)] bg-[var(--accent-sky)] !text-white shadow-xs hover:bg-[var(--accent-sky-deep)]'}
+            className={homeAction + ' border-[var(--accent-sky)] bg-[var(--accent-sky)] text-white! shadow-xs hover:bg-[var(--accent-sky-deep)]'}
           >
             <BookOpen size={16} strokeWidth={2} aria-hidden="true" />
             <span>{m.ui_home_guide({}, locale)}</span>

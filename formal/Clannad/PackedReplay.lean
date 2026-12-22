@@ -178,4 +178,142 @@ span (for example, to retain an exact action offset or a run-length path). -/
     (fun (s,m) n => (s.afterNarrations s.cursor.get! n,advance m n))
     step some step (s,initial)
 
+def runRoom (p : Program) (s : State) (a : Action) : Nat :=
+  if a == .advance then (s.cursor.map p.narrationRoom).getD 0 else 0
+
+@[specialize] def scanRun (p : Program) (update : State → α → Action → α)
+    (batch : α → Nat → α) (a : Action) (s : State) (m : α) : (count : Nat) → Option (State × α)
+  | 0 => some (s,m)
+  | left+1 =>
+    let n := min (left+1) (runRoom p s a)
+    if h : 0 < n then
+      scanRun p update batch a (s.afterNarrations s.cursor.get! n) (batch m n) (left+1-n)
+    else do
+      scanRun p update batch a (← transition p s a) (update s m a) left
+termination_by count => count
+decreasing_by all_goals omega
+
+/-- Solver paths store newest runs first. Reverse the runs once and consume their
+counts directly, retaining the checker's update at every ordinary action. -/
+@[inline] def scanMoves (p : Program) (update : State → α → Action → α)
+    (batch : α → Nat → α) (s : State) (m : α) (moves : List (Action × Nat)) :=
+  moves.reverse.foldlM (fun (u,k) (a,n) => scanRun p update batch a u k n) (s,m)
+
+def cursorLE (a b : Cursor) : Bool :=
+  a.scene < b.scene || (a.scene == b.scene && a.pc ≤ b.pc)
+
+/-- First cursor at or after the current instruction, in (scene, PC) order. -/
+def lookupPC (xs : Array Cursor) (pos : Cursor) (lo hi : Nat) : Nat :=
+  if lo < hi then
+    let mid := (lo+hi)/2
+    if cursorLE pos xs[mid]! then lookupPC xs pos lo mid else lookupPC xs pos (mid+1) hi
+  else lo
+termination_by hi-lo
+
+theorem lookupPC_spec (xs : Array Cursor) (pos : Cursor)
+    (sorted : ∀ i j : Fin xs.size, i ≤ j → cursorLE xs[i] xs[j] = true)
+    (lo hi : Nat) (bound : hi ≤ xs.size)
+    (left : ∀ j : Fin xs.size, j.val < lo → cursorLE pos xs[j] = false)
+    (right : ∀ j : Fin xs.size, hi ≤ j.val → cursorLE pos xs[j] = true) :
+    ∀ j : Fin xs.size, cursorLE pos xs[j] = true ↔ lookupPC xs pos lo hi ≤ j.val := by
+  rw [lookupPC]
+  split
+  · rename_i h
+    let mid : Fin xs.size := ⟨(lo+hi)/2, by omega⟩
+    have midVal : xs[(lo+hi)/2]! = xs[mid] := getElem!_pos xs ((lo+hi)/2) (by omega)
+    dsimp only
+    split
+    · rename_i hit
+      apply lookupPC_spec xs pos sorted lo mid.val (by omega) left
+      intro j ge
+      have le := sorted mid j ge
+      rw [midVal] at hit
+      simp only [cursorLE, Bool.or_eq_true, Bool.and_eq_true, decide_eq_true_eq, beq_iff_eq] at hit le ⊢
+      omega
+    · rename_i miss
+      apply lookupPC_spec xs pos sorted (mid.val+1) hi bound _ right
+      intro j lt
+      have le := sorted j mid (show j.val ≤ mid.val by omega)
+      rw [midVal] at miss
+      simp only [cursorLE, Bool.or_eq_true, Bool.and_eq_true, Bool.or_eq_false_iff,
+        Bool.and_eq_false_iff, decide_eq_true_eq, decide_eq_false_iff_not, beq_iff_eq,
+        beq_eq_false_iff_ne] at miss le ⊢
+      omega
+  · intro j
+    constructor
+    · intro found
+      by_cases lt : j.val < lo
+      · cases found.symm.trans (left j lt)
+      · omega
+    · intro ge
+      apply right; omega
+termination_by hi-lo
+
+def orderedCursors (cursors : List Cursor) : Array Cursor :=
+  (cursors.mergeSort cursorLE).toArray
+
+theorem orderedCursors_sorted (cursors : List Cursor) :
+    ∀ i j : Fin (orderedCursors cursors).size, i ≤ j →
+      cursorLE (orderedCursors cursors)[i] (orderedCursors cursors)[j] = true := by
+  have sorted := List.sorted_mergeSort (le := cursorLE)
+    (by
+      intro a b c hab hbc
+      simp only [cursorLE, Bool.or_eq_true, Bool.and_eq_true, decide_eq_true_eq, beq_iff_eq] at hab hbc ⊢
+      omega)
+    (by
+      intro a b
+      simp only [cursorLE, Bool.or_eq_true, Bool.and_eq_true, decide_eq_true_eq, beq_iff_eq]
+      omega) cursors
+  intro i j le
+  by_cases same : i = j
+  · subst j
+    simp only [cursorLE, beq_self_eq_true, Nat.le_refl, decide_true, Bool.and_self, Bool.or_true]
+  · have lt : i.val < j.val := by have ne : i.val ≠ j.val := fun h => same (Fin.ext h); change i.val ≤ j.val at le; omega
+    exact List.pairwise_iff_getElem.mp sorted i j (by simpa only [orderedCursors, Array.size_toArray] using i.isLt)
+      (by simpa only [orderedCursors, Array.size_toArray] using j.isLt) lt
+
+def indexedRoom (xs : Array Cursor) (pos : Cursor) (room : Nat) : Nat :=
+  match xs[lookupPC xs pos 0 xs.size]? with
+  | none => room
+  | some site => before pos site room
+
+theorem indexedRoom_clear {cursors : List Cursor}
+    (h : i < indexedRoom (orderedCursors cursors) pos room) :
+    i < room ∧ ∀ c ∈ cursors, offset pos i ≠ c := by
+  let xs := orderedCursors cursors
+  let k := lookupPC xs pos 0 xs.size
+  have spec := lookupPC_spec xs pos (orderedCursors_sorted cursors) 0 xs.size (by omega)
+    (by intro j lt; omega) (by intro j ge; have := j.isLt; omega)
+  change i < (match xs[k]? with | none => room | some site => before pos site room) at h
+  constructor
+  · split at h
+    · exact h
+    · exact Nat.lt_of_lt_of_le h before_le
+  intro c mem eq
+  have member : c ∈ xs := by
+    simp only [xs, orderedCursors, Array.mem_toArray, List.mem_mergeSort]
+    exact mem
+  obtain ⟨j, hj, site⟩ := Array.mem_iff_getElem.mp member
+  have target : cursorLE pos xs[j] = true := by
+    rw [site, ← eq]
+    simp only [cursorLE, offset, beq_self_eq_true, Nat.le_add_right, decide_true,
+      Bool.and_self, Bool.or_true]
+  have kj := (spec ⟨j, hj⟩).mp target
+  have hk : k < xs.size := by omega
+  have first := (spec ⟨k, hk⟩).mpr (Nat.le_refl _)
+  have last := orderedCursors_sorted cursors ⟨k, hk⟩ ⟨j, hj⟩ kj
+  simp only [getElem?_pos xs k hk] at h
+  change cursorLE xs[k] xs[j] = true at last
+  rw [site, ← eq] at last
+  change cursorLE pos xs[k] = true at first
+  simp only [cursorLE, offset, Bool.or_eq_true, Bool.and_eq_true,
+    decide_eq_true_eq, beq_iff_eq] at first last
+  have sc : pos.scene = xs[k].scene := by omega
+  have pc : pos.pc ≤ xs[k].pc := by omega
+  have close := Nat.lt_of_lt_of_le h
+    (show before pos xs[k] room ≤ xs[k].pc - pos.pc by
+      simpa only [before, sc, beq_self_eq_true, pc, decide_true, Bool.and_self, ↓reduceIte]
+        using Nat.min_le_right room (xs[k].pc - pos.pc))
+  omega
+
 end Clannad.PackedReplay
