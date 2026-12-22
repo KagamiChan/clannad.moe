@@ -8,14 +8,7 @@ private def endingEntry (s : State) (entry : Option State) (a : Action) : Option
   if a matches .enter _ | .interrupt then none
   else if s.cursor == some ⟨444,0⟩ then some s else entry
 
-/-- Keep the most recent uninterrupted common-ending entry only for a
-presentation check. Both modes produce the same starting state and choices. -/
-structure EdgeStart where
-  state : State
-  choices : Choices
-  entry : Option State := none
-
-private def replayStart (p : Program) (names : NameMode) (history : List Action)
+def replayStart (p : Program) (names : NameMode) (history : List Action)
     (presentation : Bool) : Option EdgeStart := do
   unless presentation do
     let (s,m) ← withHistory p {names} {} history
@@ -223,6 +216,8 @@ def graphTasks (p : Program) (c : Catalog) (ch : Guide.Section) (histories : Std
       plans := plans
       covered := covered
       accepts := check
+      acceptsFrom := some fun names start actions target =>
+        validEndingEdgeFrom p c ch e idx ⟨names,[],actions,target⟩ start
       historySites := histories
       indexed := some hits
       titleStateOnly := localHistory }
@@ -272,6 +267,22 @@ def jumpFindings (p : Program) (c : Catalog) (ch : Guide.Section) (corpus : Corp
       rows := rows.push (result "jump" key (evidence.map (·.steps)))
   return rows
 
+/-- Interval-start variant of `checkEndpoints` when `(s, m)` is already the
+result of `withHistory` on the certificate's history prefix. -/
+private def checkEndpointsFrom (p : Program) (c : Catalog) (src dst : String)
+    (names : NameMode) (s : State) (m : Choices) (actions : List Action) (target : State) : Bool := Id.run do
+  unless validProfile p names && Epoch.sameRun.permits actions do return false
+  let a :: _ := actions | return false
+  let first := (sitesFor c src).filter (fun o => o.matches s a m)
+  if first.isEmpty then return false
+  let some (t,n) := withHistory p s m actions.dropLast | return false
+  let some last := actions.getLast? | return false
+  unless transition p t last == some target do return false
+  let final := (sitesFor c dst).filter (fun o => o.matches t last n)
+  if actions.length == 1 && src != dst && c.sectionsByNode[src]? == c.sectionsByNode[dst]? then
+    return first.any fun x => final.any fun y => x.site.order < y.site.order
+  return !final.isEmpty
+
 /-- Jump tasks for cross-section transitions and retry edges. -/
 def jumpTasks (p : Program) (c : Catalog) (ch : Guide.Section)
     (n : Guide.Node) (histories : Std.HashSet Cursor) (localHistory : Bool)
@@ -284,8 +295,16 @@ def jumpTasks (p : Program) (c : Catalog) (ch : Guide.Section)
     let key := ("jump",jumpKey n index)
     let covered : Corpus → Bool := fun db => (jumpClaim p c db ch n j).isOk
     let .ok goalPlans := objectives c [n.id,dst] | continue
-    let check := if j.kind != .transition then acceptsEdge p c ch n.id dst (sectionIndex c ch)
+    let idx := sectionIndex c ch
+    let check := if j.kind != .transition then acceptsEdge p c ch n.id dst idx
       else checkEndpoints p c n.id dst
+    let checkFrom : NameMode → EdgeStart → List Action → State → Bool :=
+      if j.kind != .transition then
+        fun names start actions target =>
+          edgeTarget p c ch n.id dst idx names start.state start.choices actions == some target
+      else
+        fun names start actions target =>
+          checkEndpointsFrom p c n.id dst names start.state start.choices actions target
     let indexed : Option (Corpus → Array Hit) := if j.kind != .transition then
       some (fun db => db.edgeHits ch.sectionId n.id dst)
       else some (fun db => db.jumps[(n.id,dst)]?.getD #[])
@@ -296,6 +315,7 @@ def jumpTasks (p : Program) (c : Catalog) (ch : Guide.Section)
       plans := goalPlans
       covered := covered
       accepts := check
+      acceptsFrom := some checkFrom
       historySites := histories
       indexed := indexed
       titleStateOnly := localJump }
