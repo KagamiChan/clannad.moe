@@ -44,6 +44,14 @@ async function get(
   expect(response.headers()['content-type'] ?? '', pathname).toMatch(types[type])
   expect(response.headers()['x-robots-tag'] ?? '', pathname).not.toMatch(/noindex|none/i)
   const fields = response.headers()
+  expect(fields['x-content-type-options'], pathname).toBe('nosniff')
+  expect(fields['referrer-policy'], pathname).toBe('strict-origin-when-cross-origin')
+  expect(fields['permissions-policy'], pathname).toContain('camera=()')
+  if (type === 'html') {
+    expect(fields['x-frame-options'], pathname).toBe('DENY')
+    expect(fields['content-security-policy'], pathname).toContain("default-src 'self'")
+    expect(fields['content-security-policy'], pathname).toContain("frame-ancestors 'none'")
+  }
   const localizedHtml = type === 'html' && prefixes.some((prefix) => pathname.startsWith('/' + prefix + '/'))
   if (pathname === '/robots.txt') expect(fields['content-signal']).toBeUndefined()
   else if (localizedHtml || type === 'markdown' || type === 'text')
