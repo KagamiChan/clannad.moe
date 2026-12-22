@@ -22,8 +22,11 @@ def inputAt (p : Program) (tape : InputTape) (counts : VisitCounts) (pos : Curso
 
 inductive UnderInputs (p : Program) (tape : InputTape) (guardSite : Cursor) :
     VisitCounts → State → State → Prop where
-  | stop : s.cursor = some guardSite → UnderInputs p tape guardSite counts s s
-  | step : s.cursor = some pos → pos ≠ guardSite → inputAt p tape counts pos = some (a,next) →
+  | stop {s : State} {counts : VisitCounts} :
+      s.cursor = some guardSite → UnderInputs p tape guardSite counts s s
+  | step {s : State} {pos : Cursor} {counts : VisitCounts} {a : Action}
+      {next : VisitCounts} {t u : State} :
+      s.cursor = some pos → pos ≠ guardSite → inputAt p tape counts pos = some (a,next) →
       transition p s a = some t → UnderInputs p tape guardSite next t u →
       UnderInputs p tape guardSite counts s u
 
@@ -41,7 +44,9 @@ def runInputs (p : Program) (tape : InputTape) (site : Cursor) : Nat → VisitCo
           | none => none
           | some t => runInputs p tape site n next t
 
-private theorem runInputs_span (cur : s.cursor = some pos) (enough : steps ≤ fuel)
+private theorem runInputs_span {s : State} {pos : Cursor} {steps fuel : Nat} {site : Cursor}
+    {p : Program} {tape : InputTape} {counts : VisitCounts}
+    (cur : s.cursor = some pos) (enough : steps ≤ fuel)
     (clear : steps ≤ PackedReplay.before pos site (p.narrationRoom pos)) :
     runInputs p tape site fuel counts s =
       runInputs p tape site (fuel-steps) counts (s.afterNarrations pos steps) := by

@@ -1,6 +1,6 @@
-import { useId, useRef, type RefObject } from 'react'
+import { memo, useId, useLayoutEffect, useRef, useState, type RefObject } from 'react'
 import { m, type Lang } from './i18n'
-import type { ChartLayout } from './chart'
+import { canvasOrigin, type ChartLayout } from './chart'
 
 const KIND_FILL: Record<string, string> = {
   date: '#254d73',
@@ -18,10 +18,131 @@ function minimapFill(kind: string): string {
   return KIND_FILL[kind] ?? '#e8f1f8'
 }
 
-export function ChartMinimap({
+const MinimapStaticLayer = memo(function MinimapStaticLayer({ layout }: { layout: ChartLayout }) {
+  return (
+    <>
+      {layout.paths.map((edge, index) => (
+        <path
+          key={'mini-' + edge.id + '-' + index}
+          d={edge.d}
+          fill="none"
+          stroke="var(--chart-edge)"
+          strokeWidth="1"
+          vectorEffect="non-scaling-stroke"
+          opacity="1"
+        />
+      ))}
+      {Object.values(layout.nodes).map((node) => (
+        <rect
+          key={'mini-' + node.x + '-' + node.y}
+          x={node.x}
+          y={node.y}
+          width={node.width}
+          height={node.height}
+          rx="4"
+          fill={minimapFill(node.kind ?? '')}
+          stroke="#7f97ad"
+          strokeWidth="0.6"
+          vectorEffect="non-scaling-stroke"
+        />
+      ))}
+    </>
+  )
+})
+
+const MinimapDynamicLayer = memo(function MinimapDynamicLayer({
   layout,
   focus,
-  view,
+  pane,
+  effectiveZoom,
+  sheet,
+  visibleWidth,
+  visibleHeight,
+}: {
+  layout: ChartLayout
+  focus: string
+  pane: RefObject<HTMLDivElement | null>
+  effectiveZoom: number
+  sheet?: HTMLElement | null
+  visibleWidth: (element: HTMLElement) => number
+  visibleHeight: (element: HTMLElement) => number
+}) {
+  const [view, setView] = useState({ x: 0, y: 0, width: 0, height: 0 })
+
+  useLayoutEffect(() => {
+    const element = pane.current
+    if (!element) return
+    const update = () => {
+      const origin = canvasOrigin(element)
+      const left = (element.scrollLeft - origin.x) / effectiveZoom
+      const top = (element.scrollTop - origin.y) / effectiveZoom
+      const width = visibleWidth(element) / effectiveZoom
+      const height = visibleHeight(element) / effectiveZoom
+      const x0 = Math.max(0, left)
+      const y0 = Math.max(0, top)
+      const x1 = Math.min(layout.width, left + width)
+      const y1 = Math.min(layout.height, top + height)
+      const w = Math.max(0, x1 - x0)
+      const h = Math.max(0, y1 - y0)
+      setView((previous) =>
+        previous.x === x0 && previous.y === y0 && previous.width === w && previous.height === h
+          ? previous
+          : { x: x0, y: y0, width: w, height: h },
+      )
+    }
+    update()
+    let frame = 0
+    const schedule = () => {
+      cancelAnimationFrame(frame)
+      frame = requestAnimationFrame(update)
+    }
+    element.addEventListener('scroll', schedule, { passive: true })
+    const observer = new ResizeObserver(schedule)
+    observer.observe(element)
+    if (sheet) observer.observe(sheet)
+    return () => {
+      cancelAnimationFrame(frame)
+      element.removeEventListener('scroll', schedule)
+      observer.disconnect()
+    }
+  }, [pane, layout, effectiveZoom, focus, sheet, visibleWidth, visibleHeight])
+
+  const marker = layout.nodes[focus]
+  return (
+    <>
+      <rect
+        className="minimap-view"
+        x={view.x}
+        y={view.y}
+        width={view.width}
+        height={view.height}
+        fill="#c47f1722"
+        stroke="var(--chart-edge-active)"
+        strokeWidth="1.6"
+        vectorEffect="non-scaling-stroke"
+      />
+      {marker && (
+        <circle
+          cx={marker.x + marker.width / 2}
+          cy={marker.y + marker.height / 2}
+          r={Math.max(layout.width / 160, layout.height / 118) * 5}
+          fill="#ffad00"
+          stroke="#1b5386"
+          strokeWidth="2"
+          vectorEffect="non-scaling-stroke"
+        />
+      )}
+    </>
+  )
+})
+
+export const ChartMinimap = memo(function ChartMinimap({
+  layout,
+  focus,
+  effectiveZoom,
+  sheet,
+  visibleWidth,
+  visibleHeight,
   lang,
   showMap,
   pane,
@@ -30,7 +151,10 @@ export function ChartMinimap({
 }: {
   layout: ChartLayout
   focus: string
-  view: { x: number; y: number; width: number; height: number }
+  effectiveZoom: number
+  sheet?: HTMLElement | null
+  visibleWidth: (element: HTMLElement) => number
+  visibleHeight: (element: HTMLElement) => number
   lang: Lang
   showMap: boolean
   pane: RefObject<HTMLDivElement | null>
@@ -39,7 +163,6 @@ export function ChartMinimap({
 }) {
   const minimap = useRef<SVGSVGElement>(null)
   const keyboardHintId = useId()
-  const marker = layout.nodes[focus]
   const focusMinimap = (clientX: number, clientY: number) => {
     const svg = minimap.current
     if (!svg) return
@@ -100,54 +223,17 @@ export function ChartMinimap({
         preserveAspectRatio="xMidYMid meet"
         aria-hidden="true"
       >
-        {layout.paths.map((edge, index) => (
-          <path
-            key={'mini-' + edge.id + '-' + index}
-            d={edge.d}
-            fill="none"
-            stroke="var(--chart-edge)"
-            strokeWidth="1"
-            vectorEffect="non-scaling-stroke"
-            opacity="1"
-          />
-        ))}
-        {Object.values(layout.nodes).map((node) => (
-          <rect
-            key={'mini-' + node.x + '-' + node.y}
-            x={node.x}
-            y={node.y}
-            width={node.width}
-            height={node.height}
-            rx="4"
-            fill={minimapFill(node.kind ?? '')}
-            stroke="#7f97ad"
-            strokeWidth="0.6"
-            vectorEffect="non-scaling-stroke"
-          />
-        ))}
-        <rect
-          className="minimap-view"
-          x={view.x}
-          y={view.y}
-          width={view.width}
-          height={view.height}
-          fill="#c47f1722"
-          stroke="var(--chart-edge-active)"
-          strokeWidth="1.6"
-          vectorEffect="non-scaling-stroke"
+        <MinimapStaticLayer layout={layout} />
+        <MinimapDynamicLayer
+          layout={layout}
+          focus={focus}
+          pane={pane}
+          effectiveZoom={effectiveZoom}
+          sheet={sheet}
+          visibleWidth={visibleWidth}
+          visibleHeight={visibleHeight}
         />
-        {marker && (
-          <circle
-            cx={marker.x + marker.width / 2}
-            cy={marker.y + marker.height / 2}
-            r={Math.max(layout.width / 160, layout.height / 118) * 5}
-            fill="#ffad00"
-            stroke="#1b5386"
-            strokeWidth="2"
-            vectorEffect="non-scaling-stroke"
-          />
-        )}
       </svg>
     </div>
   )
-}
+})

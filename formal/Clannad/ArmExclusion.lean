@@ -6,8 +6,9 @@ namespace Clannad.ArmExclusion
 /-- A write before the next visit to the controlling menu in this playthrough.
 Returning to the title terminates the path. Other inputs are unrestricted. -/
 inductive CanWrite (p : Program) (menu writer : Cursor) : State → Prop where
-  | hit : s.cursor = some writer → CanWrite p menu writer s
-  | step : s.cursor = some c → c ≠ menu → p.fetch c = some ins →
+  | hit {s : State} : s.cursor = some writer → CanWrite p menu writer s
+  | step {s : State} {c : Cursor} {ins : Instr} {a : Action} {t : State} :
+      s.cursor = some c → c ≠ menu → p.fetch c = some ins →
       execute p s c ins.op a = some t → CanWrite p menu writer t → CanWrite p menu writer s
 
 private def outside (menu writer c : Cursor) : Bool :=
@@ -74,7 +75,8 @@ def closedCode (p : Program) (m w : Cursor) : Bool :=
   intro pc
   cases h : sc.stream.fetch pc <;> simp
 
-private theorem checkedAt (h : closed p menu writer = true) (f : p.fetch c = some i) :
+private theorem checkedAt {p : Program} {menu writer c : Cursor} {i : Instr}
+    (h : closed p menu writer = true) (f : p.fetch c = some i) :
     closedAt menu writer c i.op = true := by
   unfold Program.fetch at f
   cases found : p.sceneList.find? (·.id == c.scene) with
@@ -89,7 +91,7 @@ private theorem checkedAt (h : closed p menu writer = true) (f : p.fetch c = som
 private def Safe (m w : Cursor) (s : State) : Prop :=
   s.cursor.all (outside m w) = true ∧ s.stack.all (outside m w) = true
 
-private theorem staysOutside {m w c : Cursor} {p : Program} {s t : State}
+private theorem staysOutside {m w c : Cursor} {p : Program} {s t : State} {op : Op} {a : Action}
     (old : Safe m w s) (cur : s.cursor = some c) (diff : c ≠ m)
     (check : closedAt m w c op = true) (step : execute p s c op a = some t) : Safe m w t := by
   obtain ⟨hc,hs⟩ := old
@@ -132,7 +134,8 @@ private theorem staysOutside {m w c : Cursor} {p : Program} {s t : State}
     (nameCheck := fun _ _ _ _ _ h => ⟨h, hs⟩)
     check
 
-private theorem noWriteOutside (bounds : menu.pc < writer.pc)
+private theorem noWriteOutside {menu writer : Cursor} {p : Program} {s : State}
+    (bounds : menu.pc < writer.pc)
     (cut : closed p menu writer = true) (safe : Safe menu writer s) :
     ¬ CanWrite p menu writer s := by
   intro path
@@ -151,7 +154,8 @@ private def dispatchNext (slot : Slot) (value : Int) (c : Cursor) : Op → Optio
   | .nar _ | .syscom _ | .event _ => some ⟨c.scene,c.pc+1⟩
   | _ => none
 
-private theorem dispatch_sound {p : Program} {s t : State} {slot : Slot}
+private theorem dispatch_sound {p : Program} {s t : State} {slot : Slot} {v : Int}
+    {c : Cursor} {op : Op} {dest : Cursor} {a : Action} {d : Cursor}
     (val : s.regs.read slot = v) (h : dispatchNext slot v c op = some dest)
     (step : execute p s c op a = some t) (active : t.cursor = some d) :
     d = dest ∧ t.stack = s.stack ∧ t.regs.read slot = v := by
@@ -205,7 +209,9 @@ private def exits (p : Program) (m w : Cursor) (slot : Slot) (v : Int) (c : Curs
   | fuel+1 => outside m w c || (c != w && ((p.fetch c).bind fun i =>
       dispatchNext slot v c i.op).any fun next => exits p m w slot v next fuel)
 
-private theorem exits_sound (bound : m.pc < w.pc) (cut : closed p m w = true)
+private theorem exits_sound {m w : Cursor} {p : Program} {s : State} {slot : Slot}
+    {v : Int} {c : Cursor} {fuel : Nat}
+    (bound : m.pc < w.pc) (cut : closed p m w = true)
     (hs : s.stack.all (outside m w) = true) (val : s.regs.read slot = v)
     (cur : s.cursor = some c) (ok : exits p m w slot v c fuel = true) : ¬ CanWrite p m w s := by
   induction fuel generalizing s c with

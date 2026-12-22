@@ -31,7 +31,7 @@ def allowed : Op → Bool
 private def auditScene (sc : Scene) : Bool :=
   sc.id == 6514 || sc.stream.checkExplicit (fun i => allowed i.op)
 
-private theorem list_all_split {l : List α} {p : α → Bool} (n : Nat)
+private theorem list_all_split {α : Type} {l : List α} {p : α → Bool} (n : Nat)
     (h1 : (l.take n).all p = true) (h2 : (l.drop n).all p = true) : l.all p = true := by
   rw [← List.take_append_drop n l, List.all_append, h1, h2]
   rfl

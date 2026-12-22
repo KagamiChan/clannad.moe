@@ -940,8 +940,11 @@ if (messageCatalogs.size === LANGS.length) {
     }
   }
 
-  for (const pkg of ['packages/web', 'packages/core']) {
-    for (const error of validateUi(path.join(ROOT, pkg), first)) check(false, pkg + '/' + error)
+  for (const error of validateUi(
+    ['packages/web', 'packages/core'].map((pkg) => path.join(ROOT, pkg)),
+    first,
+  )) {
+    check(false, error)
   }
 }
 

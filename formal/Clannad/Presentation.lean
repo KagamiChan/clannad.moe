@@ -36,19 +36,20 @@ private theorem agree_on {r m : Store} (xs : List Slot) (h : xs.map r.read = xs.
 private theorem source444 (pc : Nat) : program.fetch ⟨444,pc⟩ = scene444.stream.fetch pc :=
   view444.lookup pc
 
-theorem render_at_entry (cur : s.cursor = some ⟨444,0⟩)
+theorem render_at_entry {s : State} {xs : List Instr} (cur : s.cursor = some ⟨444,0⟩)
     (ok : render scene444.stream s.regs 0 100 = some xs) : Presentation program s xs :=
   render_sound source444 cur (fun _ _ => rfl) ok
 
 def checkEndingCard (s : State) (xs : List Instr) (source : Instr) :=
   checkEndingCardCode scene444.stream s xs source
 
-theorem checkEndingCard_sound {s xs source} (h : checkEndingCard s xs source = true) :
+theorem checkEndingCard_sound {s : State} {xs : List Instr} {source : Instr}
+    (h : checkEndingCard s xs source = true) :
     source ∈ xs ∧ Presentation program s xs := by
   simp only [checkEndingCard,checkEndingCardCode,Bool.and_eq_true,beq_iff_eq,List.contains_iff_mem] at h
   exact ⟨h.1.2,render_at_entry h.1.1 h.2⟩
 
-theorem complete_template (cur : s.cursor = some ⟨444,0⟩) (legal : seven (signature s.regs) = true) :
+theorem complete_template {s : State} (cur : s.cursor = some ⟨444,0⟩) (legal : seven (signature s.regs) = true) :
     ∃ xs ∈ templates, Presentation program s xs := by
   have covered : flags.map (signature s.regs).read ∈ models.map (fun m => flags.map m.read) :=
     List.contains_iff_mem.mp legal

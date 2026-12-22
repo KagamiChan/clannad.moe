@@ -110,7 +110,8 @@ def Code.checkExplicit (test : Instr → Bool) : Code → Bool
   | .narration .. => true
   | .branch _ l r => l.checkExplicit test && r.checkExplicit test
 
-theorem Code.checkExplicit_sound {code : Code} (passed : code.checkExplicit test = true)
+theorem Code.checkExplicit_sound {code : Code} {test : Instr → Bool} {pc : Nat} {ins : Instr}
+    (passed : code.checkExplicit test = true)
     (nar : ∀ line serial, test ⟨line,.nar (some serial)⟩ = true)
     (fetched : code.fetch pc = some ins) : test ins = true := by
   induction code generalizing pc with
@@ -132,7 +133,8 @@ theorem Code.checkExplicit_sound {code : Code} (passed : code.checkExplicit test
 def Program.checkExplicit (p : Program) (test : Instr → Bool) : Bool :=
   p.sceneList.all fun sc => sc.stream.checkExplicit test
 
-theorem Program.checkExplicit_sound {p : Program} {test : Instr → Bool} (passed : p.checkExplicit test = true)
+theorem Program.checkExplicit_sound {p : Program} {test : Instr → Bool} {c : Cursor} {i : Instr}
+    (passed : p.checkExplicit test = true)
     (nar : ∀ line serial, test ⟨line,.nar (some serial)⟩ = true)
     (fetched : p.fetch c = some i) : test i = true := by
   unfold Program.fetch at fetched
@@ -284,7 +286,7 @@ inductive Step (p : Program) (s t : State) : Prop where
 
 inductive Reachable (p : Program) : State → State → Prop where
   | refl (s) : Reachable p s s
-  | cons : Step p s t → Reachable p t u → Reachable p s u
+  | cons {s t u : State} : Step p s t → Reachable p t u → Reachable p s u
 
 /-- A property preserved by every step holds at the end of a reachable path. -/
 theorem Reachable.invariant {p : Program} {s t : State} {P : State → Prop}
