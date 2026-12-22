@@ -52,9 +52,9 @@ export function cacheChapter(section: Section, content: ChapterContent) {
   return chapter
 }
 
-export async function loadPresentedSection(sectionId: string, lang: Lang) {
+export function loadGuideSection(sectionId: string, lang: Lang) {
   const cached = ready.get(lang + ':' + sectionId)
-  return cached?.section ?? (await loadPresentation(sectionId, lang)).section
+  return cached ? Promise.resolve(cached.section) : loadSection(sectionId, lang)
 }
 
 export function getCachedChapter(sectionId: string, lang: Lang) {
