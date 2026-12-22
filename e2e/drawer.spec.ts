@@ -52,6 +52,28 @@ test.describe(() => {
       release()
     }
   })
+
+  test('SSR deep links load the full node index only when save hints open', async ({ page, guide, companion }) => {
+    const indexRequests: string[] = []
+    page.on('request', (request) => {
+      if (/\/assets\/node-index-.*\.js$/.test(new URL(request.url()).pathname)) indexRequests.push(request.url())
+    })
+
+    await page.goto('/en/guide/nagisa?node=nagisa_0010')
+    await waitForHydration(page)
+    await expect(guide.drawer).toBeVisible()
+    expect(indexRequests).toEqual([])
+
+    await page.locator('.save-hints-btn').click()
+    await expect(page.locator('.save-hints-btn')).toHaveAttribute('aria-pressed', 'true')
+    await expect.poll(() => indexRequests.length).toBeGreaterThan(0)
+    await expect(page.locator('.nav [data-save-count]').first()).toBeVisible()
+
+    await companion.open()
+    await expect(companion.panel).toBeVisible()
+    await page.getByRole('button', { name: 'Special Events (14)', exact: true }).click()
+    await expect(page.locator('[data-pick-target]')).toHaveCount(14)
+  })
 })
 
 test('skip causes, referenced choices, variants and advice focus their destinations', async ({ page, guide }) => {

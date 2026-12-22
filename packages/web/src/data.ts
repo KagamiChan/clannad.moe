@@ -1,9 +1,11 @@
-import type { NodeIndexEntry } from '@clannad/core/types'
-import type { MenuTable } from '@clannad/core/menu-table'
-import type { NeutralSection, Section } from '@clannad/core/types'
+import type { GraphNode, NeutralSection, NodeIndexEntry, Section } from '@clannad/core/types'
+import { isDrawnEdge, type MenuTable } from '@clannad/core/menu-table'
+import { classifyDetailNode } from '@clannad/core/node-schema'
 import type { Lang, LangKey } from './i18n'
 import { LANG_KEY, loadCore } from './i18n'
+import { reducedParent } from './card-slots'
 import { localizeMenus, localizeSection, routeTextResolver, type SteamMenus } from './localize-guide'
+import { skipExplanationNodeIds } from './skip-explanation'
 
 export type { SteamMenu, SteamMenus, SteamOutcome } from './localize-guide'
 
@@ -109,4 +111,52 @@ export function loadNodeIndex(lang: Lang): Promise<Map<string, NodeIndexEntry>> 
     const entries = await nodeIndexLoaders['./generated/node-index-' + key + '.json']()
     return new Map(Object.entries(entries))
   })
+}
+
+export function sliceNodeIndex(
+  section: Section,
+  node: GraphNode,
+  steamMenus: SteamMenus,
+  index: ReadonlyMap<string, NodeIndexEntry>,
+): Record<string, NodeIndexEntry> {
+  const ids = new Set<string>([node.id])
+  const add = (id?: string | null) => {
+    if (id) ids.add(id)
+  }
+
+  add(node.conditionRef?.nodeId)
+  add(node.choiceRef?.nodeId)
+  const model = classifyDetailNode(node, section, new Set(section.liveMenuIds))
+  if (model.semanticKind === 'condition-branch') {
+    add(model.parent.id)
+    add(model.source?.nodeId)
+  } else if (model.semanticKind === 'choice-option') {
+    add(model.parent.id)
+  } else if (model.semanticKind === 'event') {
+    add(model.context?.id)
+    add(model.condition?.id)
+  }
+
+  for (const jump of node.jumps) add(jump.target.nodeId)
+  add(reducedParent(section, node)?.nodeId)
+  for (const edge of section.edges) {
+    if (edge.from === node.id && isDrawnEdge(edge)) add(edge.to)
+  }
+
+  for (const menu of steamMenus.menus) {
+    add(menu.parentId)
+    for (const choice of menu.choices) add(choice.nodeId)
+    for (const variant of menu.variants ?? []) {
+      for (const choice of variant.choices) add(choice.nodeId)
+    }
+  }
+
+  for (const id of skipExplanationNodeIds(node.id)) add(id)
+
+  const slice: Record<string, NodeIndexEntry> = {}
+  for (const id of ids) {
+    const entry = index.get(id)
+    if (entry) slice[id] = entry
+  }
+  return slice
 }
