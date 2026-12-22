@@ -141,36 +141,241 @@ type PickerProps = Pick<PlannerTabProps, 'model' | 'picker'> & {
 
 const filters = ['all', 'good', 'bad', 'incomplete'] as const
 
-function TargetPicker({ model, picker, school, focus }: PickerProps) {
-  const { lang, choose, displayTitle, chapterTitle, progress } = model
-  const { group, query, setQuery, filter, setFilter } = picker
-  const locale = { locale: lang }
-  const isTargetCompleted = (item: PlannerTarget) => isCompleted(item, progress)
-  const targetsInGroup =
-    group === 'achievement' ? [] : group === 'orb' ? orbTargets : group === 'event' ? eventTargets : endingTargets
+function targetsForGroup(group: TargetGroup): PlannerTarget[] {
+  if (group === 'achievement') return []
+  if (group === 'orb') return orbTargets
+  if (group === 'event') return eventTargets
+  return endingTargets
+}
 
-  const visibleTargets = targetsInGroup.filter((item) => {
+function filterTargets(
+  targetsInGroup: PlannerTarget[],
+  model: PlannerTabProps['model'],
+  query: string,
+  filter: PickerProps['picker']['filter'],
+) {
+  const { lang, displayTitle, chapterTitle, progress } = model
+  const needle = query.trim().toLocaleLowerCase(lang)
+  return targetsInGroup.filter((item) => {
     if (filter === 'good' && item.kind !== 'good' && item.kind !== 'true') return false
     if (filter === 'bad' && item.kind !== 'bad') return false
-    if (filter === 'incomplete' && isTargetCompleted(item)) return false
+    if (filter === 'incomplete' && isCompleted(item, progress)) return false
     return [
       displayTitle(item.id),
       routeLabel(lang, routeOf(item.id)),
       chapterTitle(pathPlanner.sectionOf(item.id)),
       model.nodeIndex?.get(item.id)?.endingMeta?.safeTag,
-    ].some((label) => label?.toLocaleLowerCase(lang).includes(query.trim().toLocaleLowerCase(lang)))
+    ].some((label) => label?.toLocaleLowerCase(lang).includes(needle))
   })
-  function pickerDisambiguation(id: string) {
-    const tag = model.nodeIndex?.get(id)?.endingMeta?.safeTag
-    const duplicates = targetsInGroup.filter(
-      (item) =>
-        displayTitle(item.id) === displayTitle(id) && model.nodeIndex?.get(item.id)?.endingMeta?.safeTag === tag,
-    )
-    return duplicates.length < 2
-      ? ''
-      : chapterTitle(pathPlanner.sectionOf(id)) + ' (' + (duplicates.findIndex((item) => item.id === id) + 1) + ')'
+}
+
+function pickerDisambiguation(id: string, targetsInGroup: PlannerTarget[], model: PlannerTabProps['model']) {
+  const { displayTitle, chapterTitle } = model
+  const tag = model.nodeIndex?.get(id)?.endingMeta?.safeTag
+  const duplicates = targetsInGroup.filter(
+    (item) => displayTitle(item.id) === displayTitle(id) && model.nodeIndex?.get(item.id)?.endingMeta?.safeTag === tag,
+  )
+  return duplicates.length < 2
+    ? ''
+    : chapterTitle(pathPlanner.sectionOf(id)) + ' (' + (duplicates.findIndex((item) => item.id === id) + 1) + ')'
+}
+
+function ChapterGoalsCard({
+  goals,
+  focus,
+  model,
+}: {
+  goals: PlannerTarget[]
+  focus: string
+  model: PlannerTabProps['model']
+}) {
+  if (!goals.length) return null
+  const { lang, choose, displayTitle } = model
+  const locale = { locale: lang }
+  return (
+    <Card variant="muted" className="grid gap-2 p-2.5 text-xs" data-chapter-goals>
+      <strong>{m.ui_plan_current({ route: routeLabel(lang, routeOf(focus)) }, locale)}</strong>
+      {goals.map((item) => (
+        <div key={item.id} className="grid gap-1 rounded-lg bg-white p-2">
+          <div className="flex items-center gap-1.5 font-medium">
+            <TargetBadge target={item} lang={lang} />
+            {displayTitle(item.id)}
+          </div>
+          <EndingNote item={item} model={model} />
+          <div className="flex flex-wrap gap-x-3 gap-y-1">
+            <button type="button" className={linkClass} data-entry-target={item.id} onClick={() => choose(item.id)}>
+              {m.ui_plan_entry({}, locale)}
+            </button>
+            <button
+              type="button"
+              className={linkClass}
+              data-here-target={item.id}
+              onClick={() => choose(item.id, undefined, focus)}
+            >
+              {m.ui_plan_here({ card: displayTitle(focus) }, locale)}
+            </button>
+          </div>
+        </div>
+      ))}
+    </Card>
+  )
+}
+
+function PickerControls({ model, picker }: Pick<PlannerTabProps, 'model' | 'picker'>) {
+  const { lang, choose } = model
+  const { group, query, setQuery, filter, setFilter } = picker
+  const locale = { locale: lang }
+  const categoryTitles: Record<TargetGroup, string> = {
+    ending: m.ui_companion_endings_tab_count({ count: endingTargets.length }, locale),
+    orb: m.ui_companion_orbs_tab_count({ count: orbTargets.length }, locale),
+    achievement: m.ui_steam_count({ count: STEAM_ACHIEVEMENTS.length }, locale),
+    event: m.ui_companion_events_tab_count({ count: eventTargets.length }, locale),
   }
 
+  return (
+    <div className="space-y-2">
+      {/* Multiple mode keeps button semantics. The controlled value always contains one selection. */}
+      <ToggleGroup
+        type="multiple"
+        variant="segmented"
+        className="grid grid-cols-2"
+        aria-label={m.ui_plan_pick({}, locale)}
+        value={[group]}
+        onValueChange={(values) => {
+          const next = targetGroups.find((key) => key !== group && values.includes(key))
+          if (next) choose('', next)
+        }}
+      >
+        {targetGroups.map((key) => (
+          <ToggleGroupItem key={key} value={key} data-category={key}>
+            {categoryTitles[key]}
+          </ToggleGroupItem>
+        ))}
+      </ToggleGroup>
+      <div className="relative">
+        <Search
+          size={15}
+          aria-hidden="true"
+          className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-muted-foreground"
+        />
+        <Input
+          type="search"
+          data-plan-target
+          value={query}
+          aria-label={m.ui_plan_search({}, locale)}
+          placeholder={m.ui_plan_search({}, locale)}
+          className="pl-9"
+          onChange={(event) => setQuery(event.target.value)}
+        />
+      </div>
+      <ToggleGroup
+        type="multiple"
+        aria-label={m.ui_plan_filter({}, locale)}
+        value={[filter]}
+        onValueChange={(values) => {
+          const next = filters.find((key) => key !== filter && values.includes(key))
+          if (next) setFilter(next)
+        }}
+      >
+        {filters.map(
+          (key) =>
+            (group === 'ending' || key === 'all' || key === 'incomplete') && (
+              <ToggleGroupItem key={key} value={key} data-plan-filter={key}>
+                {key === 'all'
+                  ? m.ui_plan_all({}, locale)
+                  : key === 'incomplete'
+                    ? m.ui_plan_incomplete({}, locale)
+                    : key === 'good'
+                      ? m.ui_plan_filter_positive({}, locale)
+                      : m.ui_plan_filter_bad({}, locale)}
+              </ToggleGroupItem>
+            ),
+        )}
+      </ToggleGroup>
+    </div>
+  )
+}
+
+function TargetRouteList({
+  model,
+  group,
+  query,
+  filter,
+  targetsInGroup,
+  visibleTargets,
+}: {
+  model: PlannerTabProps['model']
+  group: TargetGroup
+  query: string
+  filter: PickerProps['picker']['filter']
+  targetsInGroup: PlannerTarget[]
+  visibleTargets: PlannerTarget[]
+}) {
+  const { lang, choose, displayTitle, progress } = model
+  const locale = { locale: lang }
+  return (
+    <div className="space-y-3" data-target-picker={group}>
+      {group === 'achievement' && <AchievementList model={model} query={query} incomplete={filter === 'incomplete'} />}
+      {manifest.routes.map((route) => {
+        const items = visibleTargets.filter((item) => routeOfSection(pathPlanner.sectionOf(item.id)) === route)
+        if (!items.length) return null
+        return (
+          <section key={route.id} className="space-y-1">
+            <h3 className="m-0 flex items-center gap-1.5 px-1 text-[0.74rem] font-semibold text-[var(--ink-muted)]">
+              <RouteIcon routeId={route.id} size={14} className="shrink-0" />
+              <span>{routeLabel(lang, route.id)}</span>
+            </h3>
+            <div className="grid gap-1">
+              {items.map((item) => {
+                const done = isCompleted(item, progress)
+                const meta = model.nodeIndex?.get(item.id)?.endingMeta
+                const disambiguation = pickerDisambiguation(item.id, targetsInGroup, model)
+                return (
+                  <Button
+                    key={item.id}
+                    variant="outline"
+                    data-pick-target={item.id}
+                    onClick={() => choose(item.id)}
+                    className={cn(targetRow, 'h-auto whitespace-normal font-normal shadow-none')}
+                  >
+                    <span className="min-w-0 flex-1">
+                      <span className="flex items-center gap-1.5">
+                        <TargetBadge target={item} lang={lang} />{' '}
+                        <span className="min-w-0 text-[0.82rem] font-medium text-[var(--ink-primary)] wrap-anywhere">
+                          {displayTitle(item.id)}
+                        </span>
+                      </span>
+                      <EndingNote item={item} model={model} />
+                      {meta?.safeTag && (
+                        <span className="mt-0.5 block text-[0.72rem] leading-snug text-[var(--ink-muted)]">
+                          {meta.safeTag}
+                        </span>
+                      )}
+                      {disambiguation && <span className="sr-only"> · {disambiguation}</span>}
+                    </span>
+                    {done && (
+                      <Badge variant="leaf" className="p-1">
+                        <Check size={13} aria-hidden="true" />
+                        <span className="sr-only"> · {m.ui_plan_collected({}, locale)}</span>
+                      </Badge>
+                    )}
+                  </Button>
+                )
+              })}
+            </div>
+          </section>
+        )
+      })}
+    </div>
+  )
+}
+
+function TargetPicker({ model, picker, school, focus }: PickerProps) {
+  const { lang, progress } = model
+  const { group, query, filter } = picker
+  const locale = { locale: lang }
+  const targetsInGroup = targetsForGroup(group)
+  const visibleTargets = filterTargets(targetsInGroup, model, query, filter)
   const idle = !query && filter === 'all' && group === 'ending'
   const goals = idle ? chapterGoals(focus) : []
   const announce = useAnnounce()
@@ -189,162 +394,24 @@ function TargetPicker({ model, picker, school, focus }: PickerProps) {
       : m.ui_plan_no_results({}, loc)
     return announce(message, { politeness: 'polite', debounceMs: 300 })
   }, [announce, filter, filteredCount, group, lang, query])
-  const categoryTitles: Record<TargetGroup, string> = {
-    ending: m.ui_companion_endings_tab_count({ count: endingTargets.length }, locale),
-    orb: m.ui_companion_orbs_tab_count({ count: orbTargets.length }, locale),
-    achievement: m.ui_steam_count({ count: STEAM_ACHIEVEMENTS.length }, locale),
-    event: m.ui_companion_events_tab_count({ count: eventTargets.length }, locale),
-  }
 
   return (
     <>
-      {goals.length > 0 && (
-        <Card variant="muted" className="grid gap-2 p-2.5 text-xs" data-chapter-goals>
-          <strong>{m.ui_plan_current({ route: routeLabel(lang, routeOf(focus)) }, locale)}</strong>
-          {goals.map((item) => (
-            <div key={item.id} className="grid gap-1 rounded-lg bg-white p-2">
-              <div className="flex items-center gap-1.5 font-medium">
-                <TargetBadge target={item} lang={lang} />
-                {displayTitle(item.id)}
-              </div>
-              <EndingNote item={item} model={model} />
-              <div className="flex flex-wrap gap-x-3 gap-y-1">
-                <button type="button" className={linkClass} data-entry-target={item.id} onClick={() => choose(item.id)}>
-                  {m.ui_plan_entry({}, locale)}
-                </button>
-                <button
-                  type="button"
-                  className={linkClass}
-                  data-here-target={item.id}
-                  onClick={() => choose(item.id, undefined, focus)}
-                >
-                  {m.ui_plan_here({ card: displayTitle(focus) }, locale)}
-                </button>
-              </div>
-            </div>
-          ))}
-        </Card>
-      )}
-      <div className="space-y-2">
-        {/* Multiple mode keeps button semantics. The controlled value always contains one selection. */}
-        <ToggleGroup
-          type="multiple"
-          variant="segmented"
-          className="grid grid-cols-2"
-          aria-label={m.ui_plan_pick({}, locale)}
-          value={[group]}
-          onValueChange={(values) => {
-            const next = targetGroups.find((key) => key !== group && values.includes(key))
-            if (next) choose('', next)
-          }}
-        >
-          {targetGroups.map((key) => (
-            <ToggleGroupItem key={key} value={key} data-category={key}>
-              {categoryTitles[key]}
-            </ToggleGroupItem>
-          ))}
-        </ToggleGroup>
-        <div className="relative">
-          <Search
-            size={15}
-            aria-hidden="true"
-            className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-muted-foreground"
-          />
-          <Input
-            type="search"
-            data-plan-target
-            value={query}
-            aria-label={m.ui_plan_search({}, locale)}
-            placeholder={m.ui_plan_search({}, locale)}
-            className="pl-9"
-            onChange={(event) => setQuery(event.target.value)}
-          />
-        </div>
-        <ToggleGroup
-          type="multiple"
-          aria-label={m.ui_plan_filter({}, locale)}
-          value={[filter]}
-          onValueChange={(values) => {
-            const next = filters.find((key) => key !== filter && values.includes(key))
-            if (next) setFilter(next)
-          }}
-        >
-          {filters.map(
-            (key) =>
-              (group === 'ending' || key === 'all' || key === 'incomplete') && (
-                <ToggleGroupItem key={key} value={key} data-plan-filter={key}>
-                  {key === 'all'
-                    ? m.ui_plan_all({}, locale)
-                    : key === 'incomplete'
-                      ? m.ui_plan_incomplete({}, locale)
-                      : key === 'good'
-                        ? m.ui_plan_filter_positive({}, locale)
-                        : m.ui_plan_filter_bad({}, locale)}
-                </ToggleGroupItem>
-              ),
-          )}
-        </ToggleGroup>
-      </div>
+      <ChapterGoalsCard goals={goals} focus={focus} model={model} />
+      <PickerControls model={model} picker={picker} />
       {group !== 'achievement' && !visibleTargets.length && <p>{m.ui_plan_no_results({}, locale)}</p>}
-      {idle && model.orbCount < 13 && orbTargets.every(isTargetCompleted) && (
+      {idle && model.orbCount < 13 && orbTargets.every((item) => isCompleted(item, progress)) && (
         <Alert variant="warm">{m.ui_plan_mismatch({}, locale)}</Alert>
       )}
       {idle && <SmartRecommendations model={model} school={school} />}
-      <div className="space-y-3" data-target-picker={group}>
-        {group === 'achievement' && (
-          <AchievementList model={model} query={query} incomplete={filter === 'incomplete'} />
-        )}
-        {manifest.routes.map((route) => {
-          const items = visibleTargets.filter((item) => routeOfSection(pathPlanner.sectionOf(item.id)) === route)
-          if (!items.length) return null
-          return (
-            <section key={route.id} className="space-y-1">
-              <h3 className="m-0 flex items-center gap-1.5 px-1 text-[0.74rem] font-semibold text-[var(--ink-muted)]">
-                <RouteIcon routeId={route.id} size={14} className="shrink-0" />
-                <span>{routeLabel(lang, route.id)}</span>
-              </h3>
-              <div className="grid gap-1">
-                {items.map((item) => {
-                  const done = isTargetCompleted(item)
-                  const meta = model.nodeIndex?.get(item.id)?.endingMeta
-                  const disambiguation = pickerDisambiguation(item.id)
-                  return (
-                    <Button
-                      key={item.id}
-                      variant="outline"
-                      data-pick-target={item.id}
-                      onClick={() => choose(item.id)}
-                      className={cn(targetRow, 'h-auto whitespace-normal font-normal shadow-none')}
-                    >
-                      <span className="min-w-0 flex-1">
-                        <span className="flex items-center gap-1.5">
-                          <TargetBadge target={item} lang={lang} />{' '}
-                          <span className="min-w-0 text-[0.82rem] font-medium text-[var(--ink-primary)] wrap-anywhere">
-                            {displayTitle(item.id)}
-                          </span>
-                        </span>
-                        <EndingNote item={item} model={model} />
-                        {meta?.safeTag && (
-                          <span className="mt-0.5 block text-[0.72rem] leading-snug text-[var(--ink-muted)]">
-                            {meta.safeTag}
-                          </span>
-                        )}
-                        {disambiguation && <span className="sr-only"> · {disambiguation}</span>}
-                      </span>
-                      {done && (
-                        <Badge variant="leaf" className="p-1">
-                          <Check size={13} aria-hidden="true" />
-                          <span className="sr-only"> · {m.ui_plan_collected({}, locale)}</span>
-                        </Badge>
-                      )}
-                    </Button>
-                  )
-                })}
-              </div>
-            </section>
-          )
-        })}
-      </div>
+      <TargetRouteList
+        model={model}
+        group={group}
+        query={query}
+        filter={filter}
+        targetsInGroup={targetsInGroup}
+        visibleTargets={visibleTargets}
+      />
     </>
   )
 }
@@ -611,48 +678,151 @@ type ActiveProps = Pick<PlannerTabProps, 'model' | 'planner' | 'onTabChange'> & 
   activePlan: NonNullable<PlannerControls['plan']>
 }
 
-function ActivePlanView({ model, planner, chosen, activePlan, onTabChange }: ActiveProps) {
-  const { lang, progress, choose, displayTitle, chapterTitle, schoolLabel, schoolClearsCount, markSchool, onToggle } =
-    model
-  const { focus, target, history, onHistory, overlay, onOverlay, replayTarget, setReplayTarget } = planner
+export type PlanStatusTextInput = {
+  status: Plan['status']
+  effectiveAchieved: boolean
+  confirming: boolean
+  decisionCount: number
+  schoolConflict: boolean
+  lang: Lang
+}
+
+export function resolvePlanStatusText({
+  status,
+  effectiveAchieved,
+  confirming,
+  decisionCount,
+  schoolConflict,
+  lang,
+}: PlanStatusTextInput): string {
   const locale = { locale: lang }
-  const colon = lang === 'en' ? ': ' : '：'
-  const { canReplay } = activePlan
-  const { questions, conflict, nextOrb } = activePlan.recovery()
-  const conflictSite = conflict && pathPlanner.activeSite(conflict.key, history.start ?? chosen.id)
-  const announce = useAnnounce()
-  const rewindSummary =
-    conflict && conflictSite
-      ? [
-          m.ui_plan_rewind({}, locale),
-          ...(conflict.before
-            ? [conflict.before.map(displayTitle).join(' / '), m.ui_plan_rewind_then({}, locale)]
-            : []),
-          conflict.accepts.map((id) => answerLabel(model, conflict.key, id, conflictSite)).join(' / '),
-        ].join(' ')
-      : null
-  useEffect(() => {
-    if (rewindSummary) return announce(rewindSummary, { politeness: 'polite' })
-  }, [announce, conflictSite, rewindSummary])
-  const achievement = getSteamAchievement(target)
-  const showReplay = canReplay && replayTarget === target
-  const jump = (id: string, dated = false) => {
-    const section = pathPlanner.sectionOf(id)
-    if (!section) return null
-    return (
-      <Link
-        {...sectionLink(section, lang)}
-        search={{ node: id }}
-        state={{ guideStep: id }}
-        resetScroll={false}
-        className={linkClass}
-        data-plan-node={id}
-      >
-        {dated && plannerData.saveDates[id] && displayTitle(plannerData.saveDates[id]) + ' '}
-        {displayTitle(id)} <ArrowUpRight size={12} className="inline" aria-hidden="true" />
-      </Link>
-    )
+  if (effectiveAchieved) return m.ui_plan_collected({}, locale)
+  if (status === 'conditional') {
+    return decisionCount === 0
+      ? m.ui_plan_conditional_none({}, locale)
+      : m.ui_plan_conditional({ count: decisionCount }, locale)
   }
+  if (status === 'unavailable') {
+    return (schoolConflict ? m.ui_plan_school_conflict : m.ui_plan_restart)({}, locale)
+  }
+  if (status !== 'reachable') {
+    return (confirming ? m.ui_plan_confirm : m.ui_plan_blocked)({}, locale)
+  }
+  return decisionCount === 0 ? m.ui_plan_none({}, locale) : m.ui_plan_ready({ count: decisionCount }, locale)
+}
+
+function ActiveTargetSummary({
+  model,
+  chosen,
+  achievement,
+  achieved,
+  effectiveAchieved,
+  hasOverlay,
+  overlay,
+  onOverlay,
+}: {
+  model: PlannerTabProps['model']
+  chosen: PlannerTarget
+  achievement: SteamAchievement | undefined
+  achieved: boolean
+  effectiveAchieved: boolean
+  hasOverlay: boolean
+  overlay: boolean
+  onOverlay: (show: boolean) => void
+}) {
+  const { lang, choose, displayTitle, onToggle } = model
+  const locale = { locale: lang }
+  const targetMeta = achievement ? undefined : model.nodeIndex?.get(chosen.id)?.endingMeta
+  const note = targetMeta?.guideNote
+
+  return (
+    <Card variant="muted" className="p-2.5 guide-mobile:py-1">
+      {achievement ? (
+        <AchievementSummary item={achievement} model={model} />
+      ) : (
+        <>
+          <div className="flex items-start justify-between gap-2">
+            <div className="min-w-0 flex-1">
+              <div className="flex flex-wrap items-center gap-1.5">
+                <TargetBadge target={chosen} lang={lang} />
+                <strong className="text-[0.88rem] text-[var(--ink-primary)] wrap-anywhere">
+                  {displayTitle(chosen.id)}
+                </strong>
+              </div>
+              <EndingNote item={chosen} model={model} />
+              {targetMeta?.safeTag && (
+                <p className="mt-1 mb-0 text-[0.74rem] text-[var(--ink-muted)]">{targetMeta.safeTag}</p>
+              )}
+            </div>
+            <Button
+              data-change-target
+              type="button"
+              variant="ghost"
+              size="sm"
+              className="h-7 shrink-0 px-2 text-xs text-[var(--ink-secondary)]"
+              onClick={() => choose('')}
+            >
+              {m.ui_companion_change_target({}, locale)}
+            </Button>
+          </div>
+          {completionKeys(chosen).includes(chosen.id) && (
+            <button
+              type="button"
+              data-plan-completion
+              aria-pressed={achieved}
+              className={cn(linkClass, 'mt-2 text-xs')}
+              onClick={() => onToggle(chosen.id)}
+            >
+              {(achieved ? m.ui_plan_undo_done : m.ui_plan_mark_done)({}, locale)}
+            </button>
+          )}
+        </>
+      )}
+      {!effectiveAchieved && hasOverlay && (
+        <Toggle
+          data-planner-overlay-toggle
+          pressed={overlay}
+          className="mt-2 w-full rounded-lg font-semibold"
+          onPressedChange={onOverlay}
+        >
+          {overlay ? <Eye size={15} aria-hidden="true" /> : <EyeOff size={15} aria-hidden="true" />}
+          {(overlay ? m.ui_plan_overlay_shown : m.ui_plan_overlay)({}, locale)}
+        </Toggle>
+      )}
+      {note && (
+        <p className="mt-1.5 mb-0 rounded-lg border border-[var(--border-soft)] bg-white px-2.5 py-1.5 text-[0.76rem] leading-relaxed text-[var(--ink-secondary)]">
+          {note}
+        </p>
+      )}
+    </Card>
+  )
+}
+
+function PlanRecoveryAlerts({
+  model,
+  chosen,
+  conflict,
+  conflictSite,
+  nextOrb,
+  unlock,
+  otherRequirements,
+  effectiveAchieved,
+  onTabChange,
+  jump,
+}: {
+  model: PlannerTabProps['model']
+  chosen: PlannerTarget
+  conflict: ReturnType<ActiveProps['activePlan']['recovery']>['conflict']
+  conflictSite: string | undefined
+  nextOrb: ReturnType<ActiveProps['activePlan']['recovery']>['nextOrb']
+  unlock: boolean
+  otherRequirements: PersistentGate[]
+  effectiveAchieved: boolean
+  onTabChange: PlannerTabProps['onTabChange']
+  jump: (id: string, dated?: boolean) => React.ReactNode
+}) {
+  const { lang, progress, choose, displayTitle, schoolLabel, schoolClearsCount, markSchool } = model
+  const locale = { locale: lang }
 
   const pivot = (id: string, isOrb = false) => (
     <button type="button" className={pivotClass} onClick={() => choose(id)} data-plan-pivot={id}>
@@ -709,178 +879,8 @@ function ActivePlanView({ model, planner, chosen, activePlan, onTabChange }: Act
     )
   }
 
-  const decisions = activePlan.choices.filter(isKeyChoice)
-  const isAfterTarget = pathPlanner.sectionOf(chosen.id) === 'after-story'
-  const achieved = activePlan.status === 'collected' || isCompleted(chosen, progress)
-  const effectiveAchieved = achieved && !showReplay
-  const ready = activePlan.status === 'reachable'
-  const conditional = activePlan.status === 'conditional'
-  const confirming =
-    activePlan.status === 'blocked' &&
-    activePlan.missing.length > 0 &&
-    activePlan.missing.every((gate) => gate.kind === 'history' && !gate.school)
-  const StatusIcon = effectiveAchieved ? CheckCircle2 : ready || conditional || confirming ? ListChecks : LockKeyhole
-  const count = decisions.length
-  const statusText = effectiveAchieved
-    ? m.ui_plan_collected({}, locale)
-    : conditional
-      ? count === 0
-        ? m.ui_plan_conditional_none({}, locale)
-        : m.ui_plan_conditional({ count }, locale)
-      : !ready
-        ? activePlan.status === 'unavailable'
-          ? (conflict?.school ? m.ui_plan_school_conflict : m.ui_plan_restart)({}, locale)
-          : (confirming ? m.ui_plan_confirm : m.ui_plan_blocked)({}, locale)
-        : count === 0
-          ? m.ui_plan_none({}, locale)
-          : m.ui_plan_ready({ count }, locale)
-
-  const persistent = activePlan.missing.filter((g) => g.kind !== 'history')
-  const otherRequirements = isAfterTarget
-    ? persistent.filter((g) => g.kind !== 'clear' || !g.matches || !AFTER_STORY_CLEAR_SET.has(g.flag))
-    : persistent
-  const unlock = otherRequirements.length < persistent.length
-  const notes = activePlan.conditions
-  const { prior, automatic } = routeNotes(activePlan)
-  const continueHere = canContinue(focus, chosen.id, history, activePlan)
-  const scopes: ('current' | 'school')[] = isAfterTarget ? ['current', 'school'] : ['current']
-  const answers = scopes.flatMap((scope) =>
-    Object.entries(history[scope] ?? {}).map(([key, answer]) => ({
-      scope,
-      key,
-      answer,
-      site: pathPlanner.activeSite(key, history.start ?? chosen.id),
-    })),
-  )
-  const targetMeta = achievement ? undefined : model.nodeIndex?.get(chosen.id)?.endingMeta
-  const note = targetMeta?.guideNote
-  const startLabel = history.start
-    ? displayTitle(history.start)
-    : isAfterTarget
-      ? m.ui_companion_start_after({}, locale)
-      : m.ui_companion_start_school({}, locale)
-
   return (
     <>
-      {/* Target summary strip */}
-      <Card variant="muted" className="p-2.5 guide-mobile:py-1">
-        {achievement ? (
-          <AchievementSummary item={achievement} model={model} />
-        ) : (
-          <>
-            <div className="flex items-start justify-between gap-2">
-              <div className="min-w-0 flex-1">
-                <div className="flex flex-wrap items-center gap-1.5">
-                  <TargetBadge target={chosen} lang={lang} />
-                  <strong className="text-[0.88rem] text-[var(--ink-primary)] wrap-anywhere">
-                    {displayTitle(chosen.id)}
-                  </strong>
-                </div>
-                <EndingNote item={chosen} model={model} />
-                {targetMeta?.safeTag && (
-                  <p className="mt-1 mb-0 text-[0.74rem] text-[var(--ink-muted)]">{targetMeta.safeTag}</p>
-                )}
-              </div>
-              <Button
-                data-change-target
-                type="button"
-                variant="ghost"
-                size="sm"
-                className="h-7 shrink-0 px-2 text-xs text-[var(--ink-secondary)]"
-                onClick={() => choose('')}
-              >
-                {m.ui_companion_change_target({}, locale)}
-              </Button>
-            </div>
-            {completionKeys(chosen).includes(chosen.id) && (
-              <button
-                type="button"
-                data-plan-completion
-                aria-pressed={achieved}
-                className={cn(linkClass, 'mt-2 text-xs')}
-                onClick={() => onToggle(chosen.id)}
-              >
-                {(achieved ? m.ui_plan_undo_done : m.ui_plan_mark_done)({}, locale)}
-              </button>
-            )}
-          </>
-        )}
-        {!effectiveAchieved && activePlan.overlay && (
-          <Toggle
-            data-planner-overlay-toggle
-            pressed={overlay}
-            className="mt-2 w-full rounded-lg font-semibold"
-            onPressedChange={onOverlay}
-          >
-            {overlay ? <Eye size={15} aria-hidden="true" /> : <EyeOff size={15} aria-hidden="true" />}
-            {(overlay ? m.ui_plan_overlay_shown : m.ui_plan_overlay)({}, locale)}
-          </Toggle>
-        )}
-        {note && (
-          <p className="mt-1.5 mb-0 rounded-lg border border-[var(--border-soft)] bg-white px-2.5 py-1.5 text-[0.76rem] leading-relaxed text-[var(--ink-secondary)]">
-            {note}
-          </p>
-        )}
-      </Card>
-
-      <Alert
-        variant={effectiveAchieved ? 'success' : ready || conditional || confirming ? 'info' : 'warm'}
-        live="polite"
-        className="flex items-center gap-2 text-[0.82rem] font-semibold guide-mobile:py-1 guide-mobile:text-xs"
-      >
-        <StatusIcon size={16} className="shrink-0" aria-hidden="true" />
-        <span className="min-w-0 flex-1">{statusText}</span>
-        {canReplay && (
-          <button
-            type="button"
-            className="shrink-0 rounded-md border border-current/25 bg-white px-2 py-0.5 text-[0.72rem] font-medium text-inherit hover:underline"
-            onClick={() => setReplayTarget(showReplay ? '' : target)}
-          >
-            {(showReplay ? m.ui_companion_hide_replay : m.ui_companion_view_replay)({}, locale)}
-          </button>
-        )}
-      </Alert>
-
-      {!effectiveAchieved &&
-        (activePlan.status !== 'blocked' || continueHere || history.start || answers.length > 0) && (
-          <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 rounded-lg border border-[var(--border-soft)] bg-white px-2.5 py-1.5 text-xs text-[var(--ink-secondary)] guide-mobile:py-1">
-            <span className="font-medium">
-              {m.ui_companion_start_label({}, locale)}
-              {colon}
-              {startLabel}
-            </span>
-            {continueHere && (
-              <button
-                type="button"
-                data-plan-from-card
-                className={linkClass}
-                onClick={() => onHistory({ school: history.school, start: focus })}
-              >
-                {m.ui_plan_from_card({}, locale)}
-              </button>
-            )}
-            {history.start && (
-              <button
-                type="button"
-                data-plan-from-title
-                className={linkClass}
-                onClick={() => onHistory({ school: history.school })}
-              >
-                {(isAfterTarget ? m.ui_plan_from_after : m.ui_plan_from_title)({}, locale)}
-              </button>
-            )}
-            {answers.length > 0 && (
-              <button
-                type="button"
-                className={linkClass}
-                onClick={() => onHistory({ start: history.start, school: isAfterTarget ? undefined : history.school })}
-              >
-                {m.ui_plan_history_reset({}, locale)}
-              </button>
-            )}
-          </div>
-        )}
-
       {conflict && conflictSite && (
         <Alert variant="warm" data-plan-rewind className="space-y-1 text-sm">
           <strong>{m.ui_plan_rewind({}, locale)}</strong>
@@ -957,6 +957,91 @@ function ActivePlanView({ model, planner, chosen, activePlan, onTabChange }: Act
           ))}
         </ul>
       )}
+    </>
+  )
+}
+
+function PlanHistorySummary({
+  model,
+  planner,
+  chosen,
+  activePlan,
+  isAfterTarget,
+  effectiveAchieved,
+  colon,
+  children,
+}: {
+  model: PlannerTabProps['model']
+  planner: PlannerTabProps['planner']
+  chosen: PlannerTarget
+  activePlan: ActiveProps['activePlan']
+  isAfterTarget: boolean
+  effectiveAchieved: boolean
+  colon: string
+  children?: React.ReactNode
+}) {
+  const { lang, displayTitle, chapterTitle } = model
+  const { focus, history, onHistory } = planner
+  const locale = { locale: lang }
+  const continueHere = canContinue(focus, chosen.id, history, activePlan)
+  const scopes: ('current' | 'school')[] = isAfterTarget ? ['current', 'school'] : ['current']
+  const answers = scopes.flatMap((scope) =>
+    Object.entries(history[scope] ?? {}).map(([key, answer]) => ({
+      scope,
+      key,
+      answer,
+      site: pathPlanner.activeSite(key, history.start ?? chosen.id),
+    })),
+  )
+  const startLabel = history.start
+    ? displayTitle(history.start)
+    : isAfterTarget
+      ? m.ui_companion_start_after({}, locale)
+      : m.ui_companion_start_school({}, locale)
+
+  return (
+    <>
+      {!effectiveAchieved &&
+        (activePlan.status !== 'blocked' || continueHere || history.start || answers.length > 0) && (
+          <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 rounded-lg border border-[var(--border-soft)] bg-white px-2.5 py-1.5 text-xs text-[var(--ink-secondary)] guide-mobile:py-1">
+            <span className="font-medium">
+              {m.ui_companion_start_label({}, locale)}
+              {colon}
+              {startLabel}
+            </span>
+            {continueHere && (
+              <button
+                type="button"
+                data-plan-from-card
+                className={linkClass}
+                onClick={() => onHistory({ school: history.school, start: focus })}
+              >
+                {m.ui_plan_from_card({}, locale)}
+              </button>
+            )}
+            {history.start && (
+              <button
+                type="button"
+                data-plan-from-title
+                className={linkClass}
+                onClick={() => onHistory({ school: history.school })}
+              >
+                {(isAfterTarget ? m.ui_plan_from_after : m.ui_plan_from_title)({}, locale)}
+              </button>
+            )}
+            {answers.length > 0 && (
+              <button
+                type="button"
+                className={linkClass}
+                onClick={() => onHistory({ start: history.start, school: isAfterTarget ? undefined : history.school })}
+              >
+                {m.ui_plan_history_reset({}, locale)}
+              </button>
+            )}
+          </div>
+        )}
+
+      {children}
 
       {!effectiveAchieved &&
         activePlan.inferred?.map(([key, answer]) => {
@@ -989,6 +1074,189 @@ function ActivePlanView({ model, planner, chosen, activePlan, onTabChange }: Act
           ))}
         </div>
       )}
+    </>
+  )
+}
+
+function PlanNotesDisclosure({
+  model,
+  target,
+  chosenId,
+  historyStart,
+  notes,
+  prior,
+  automatic,
+  jump,
+}: {
+  model: PlannerTabProps['model']
+  target: string
+  chosenId: string
+  historyStart: string | undefined
+  notes: ActiveProps['activePlan']['conditions']
+  prior: ReturnType<typeof routeNotes>['prior']
+  automatic: ReturnType<typeof routeNotes>['automatic']
+  jump: (id: string, dated?: boolean) => React.ReactNode
+}) {
+  const { lang, displayTitle, chapterTitle } = model
+  const locale = { locale: lang }
+  const noteGroups = [
+    { key: 'prior', title: m.ui_plan_prior({}, locale), items: prior },
+    { key: 'automatic', title: m.ui_plan_automatic({}, locale), items: automatic },
+  ].filter((group) => group.items.length > 0)
+
+  return (
+    <DisclosureCard key={target} data-plan-notes summary={m.ui_plan_notes({ count: notes.length }, locale)}>
+      {noteGroups.map(({ key, title, items }) => (
+        <section key={key} className="mt-3 text-xs">
+          <h4 className="font-semibold">{title}</h4>
+          <ul className="mt-2 grid gap-1.5">
+            {items.map(({ node, branch, date, skipped }) => (
+              <li key={node}>
+                <span className="text-[var(--ink-secondary)]">
+                  {date ? displayTitle(date) : chapterTitle(pathPlanner.sectionOf(node))} ·{' '}
+                </span>
+                {jump(node)}
+                {branch !== node && <> → {jump(branch)}</>}
+                {skipped?.map((skipKey) => (
+                  <span key={skipKey} className="block">
+                    {displayTitle(pathPlanner.activeSite(skipKey, historyStart ?? chosenId))} ·{' '}
+                    {m.ui_plan_history_skip({}, locale)}
+                  </span>
+                ))}
+              </li>
+            ))}
+          </ul>
+        </section>
+      ))}
+    </DisclosureCard>
+  )
+}
+
+function ActivePlanView({ model, planner, chosen, activePlan, onTabChange }: ActiveProps) {
+  const { lang, progress, displayTitle } = model
+  const { target, history, overlay, onOverlay, replayTarget, setReplayTarget } = planner
+  const locale = { locale: lang }
+  const colon = lang === 'en' ? ': ' : '：'
+  const { canReplay } = activePlan
+  const { questions, conflict, nextOrb } = activePlan.recovery()
+  const conflictSite = conflict && pathPlanner.activeSite(conflict.key, history.start ?? chosen.id)
+  const announce = useAnnounce()
+  const rewindSummary =
+    conflict && conflictSite
+      ? [
+          m.ui_plan_rewind({}, locale),
+          ...(conflict.before
+            ? [conflict.before.map(displayTitle).join(' / '), m.ui_plan_rewind_then({}, locale)]
+            : []),
+          conflict.accepts.map((id) => answerLabel(model, conflict.key, id, conflictSite)).join(' / '),
+        ].join(' ')
+      : null
+  useEffect(() => {
+    if (rewindSummary) return announce(rewindSummary, { politeness: 'polite' })
+  }, [announce, conflictSite, rewindSummary])
+  const achievement = getSteamAchievement(target)
+  const showReplay = canReplay && replayTarget === target
+  const jump = (id: string, dated = false) => {
+    const section = pathPlanner.sectionOf(id)
+    if (!section) return null
+    return (
+      <Link
+        {...sectionLink(section, lang)}
+        search={{ node: id }}
+        state={{ guideStep: id }}
+        resetScroll={false}
+        className={linkClass}
+        data-plan-node={id}
+      >
+        {dated && plannerData.saveDates[id] && displayTitle(plannerData.saveDates[id]) + ' '}
+        {displayTitle(id)} <ArrowUpRight size={12} className="inline" aria-hidden="true" />
+      </Link>
+    )
+  }
+
+  const decisions = activePlan.choices.filter(isKeyChoice)
+  const isAfterTarget = pathPlanner.sectionOf(chosen.id) === 'after-story'
+  const achieved = activePlan.status === 'collected' || isCompleted(chosen, progress)
+  const effectiveAchieved = achieved && !showReplay
+  const ready = activePlan.status === 'reachable'
+  const conditional = activePlan.status === 'conditional'
+  const confirming =
+    activePlan.status === 'blocked' &&
+    activePlan.missing.length > 0 &&
+    activePlan.missing.every((gate) => gate.kind === 'history' && !gate.school)
+  const StatusIcon = effectiveAchieved ? CheckCircle2 : ready || conditional || confirming ? ListChecks : LockKeyhole
+  const count = decisions.length
+  const statusText = resolvePlanStatusText({
+    status: activePlan.status,
+    effectiveAchieved,
+    confirming,
+    decisionCount: count,
+    schoolConflict: Boolean(conflict?.school),
+    lang,
+  })
+
+  const persistent = activePlan.missing.filter((g) => g.kind !== 'history')
+  const otherRequirements = isAfterTarget
+    ? persistent.filter((g) => g.kind !== 'clear' || !g.matches || !AFTER_STORY_CLEAR_SET.has(g.flag))
+    : persistent
+  const unlock = otherRequirements.length < persistent.length
+  const notes = activePlan.conditions
+  const { prior, automatic } = routeNotes(activePlan)
+
+  return (
+    <>
+      {/* Target summary strip */}
+      <ActiveTargetSummary
+        model={model}
+        chosen={chosen}
+        achievement={achievement}
+        achieved={achieved}
+        effectiveAchieved={effectiveAchieved}
+        hasOverlay={Boolean(activePlan.overlay)}
+        overlay={overlay}
+        onOverlay={onOverlay}
+      />
+
+      <Alert
+        variant={effectiveAchieved ? 'success' : ready || conditional || confirming ? 'info' : 'warm'}
+        live="polite"
+        className="flex items-center gap-2 text-[0.82rem] font-semibold guide-mobile:py-1 guide-mobile:text-xs"
+      >
+        <StatusIcon size={16} className="shrink-0" aria-hidden="true" />
+        <span className="min-w-0 flex-1">{statusText}</span>
+        {canReplay && (
+          <button
+            type="button"
+            className="shrink-0 rounded-md border border-current/25 bg-white px-2 py-0.5 text-[0.72rem] font-medium text-inherit hover:underline"
+            onClick={() => setReplayTarget(showReplay ? '' : target)}
+          >
+            {(showReplay ? m.ui_companion_hide_replay : m.ui_companion_view_replay)({}, locale)}
+          </button>
+        )}
+      </Alert>
+
+      <PlanHistorySummary
+        model={model}
+        planner={planner}
+        chosen={chosen}
+        activePlan={activePlan}
+        isAfterTarget={isAfterTarget}
+        effectiveAchieved={effectiveAchieved}
+        colon={colon}
+      >
+        <PlanRecoveryAlerts
+          model={model}
+          chosen={chosen}
+          conflict={conflict}
+          conflictSite={conflictSite}
+          nextOrb={nextOrb}
+          unlock={unlock}
+          otherRequirements={otherRequirements}
+          effectiveAchieved={effectiveAchieved}
+          onTabChange={onTabChange}
+          jump={jump}
+        />
+      </PlanHistorySummary>
 
       {effectiveAchieved && chosen.kind === 'good' && <p className="text-sm">{m.ui_save_finished({}, locale)}</p>}
       {!effectiveAchieved && questions.length > 0 && (
@@ -1005,35 +1273,16 @@ function ActivePlanView({ model, planner, chosen, activePlan, onTabChange }: Act
       )}
 
       {!effectiveAchieved && notes.length > 0 && (
-        <DisclosureCard key={target} data-plan-notes summary={m.ui_plan_notes({ count: notes.length }, locale)}>
-          {[prior, automatic].map(
-            (group) =>
-              group.length > 0 && (
-                <section key={group === prior ? 'prior' : 'automatic'} className="mt-3 text-xs">
-                  <h4 className="font-semibold">
-                    {(group === prior ? m.ui_plan_prior : m.ui_plan_automatic)({}, locale)}
-                  </h4>
-                  <ul className="mt-2 grid gap-1.5">
-                    {group.map(({ node, branch, date, skipped }) => (
-                      <li key={node}>
-                        <span className="text-[var(--ink-secondary)]">
-                          {date ? displayTitle(date) : chapterTitle(pathPlanner.sectionOf(node))} ·{' '}
-                        </span>
-                        {jump(node)}
-                        {branch !== node && <> → {jump(branch)}</>}
-                        {skipped?.map((key) => (
-                          <span key={key} className="block">
-                            {displayTitle(pathPlanner.activeSite(key, history.start ?? chosen.id))} ·{' '}
-                            {m.ui_plan_history_skip({}, locale)}
-                          </span>
-                        ))}
-                      </li>
-                    ))}
-                  </ul>
-                </section>
-              ),
-          )}
-        </DisclosureCard>
+        <PlanNotesDisclosure
+          model={model}
+          target={target}
+          chosenId={chosen.id}
+          historyStart={history.start}
+          notes={notes}
+          prior={prior}
+          automatic={automatic}
+          jump={jump}
+        />
       )}
     </>
   )
