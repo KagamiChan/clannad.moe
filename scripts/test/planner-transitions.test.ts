@@ -529,3 +529,134 @@ test('After Story projection preserves school-history transfer and persistent-st
     assert.equal(projected[i], sets.reachable('AS2', q))
   }
 })
+
+test('repeated backward calls preserve ancestor orders across undefined and explicit stops', () => {
+  const graph = fixture([
+    { id: 'root', section: 0, edges: [{ to: 'X' }] },
+    { id: 'X', section: 0, menu: true, edges: [{ to: 'A' }, { to: 'B' }] },
+    { id: 'A', section: 0, pick: ['X', 'A'], edges: [{ to: 'Y' }] },
+    { id: 'B', section: 0, pick: ['X', 'B'], edges: [{ to: 'end' }] },
+    { id: 'Y', section: 0, menu: true, edges: [{ to: 'C' }, { to: 'D' }] },
+    { id: 'C', section: 0, pick: ['Y', 'C'], edges: [{ to: 'end' }] },
+    { id: 'D', section: 0, pick: ['Y', 'D'], edges: [{ to: 'Y' }] },
+    { id: 'end', section: 0, edges: [] },
+  ])
+  graph.questions.Y = ['C', 'D']
+  const d = historyDiagram(graph)
+
+  // Mix unstopped (stop === undefined) and stopped calls repeatedly on the same end node.
+  const condA = d.and(d.equals('X', 'A'), d.equals('Y', 'C'))
+  const condB = d.and(d.equals('X', 'B'), d.equals('Y', null))
+  for (let i = 0; i < 3; i++) {
+    const unstoppedA = d.backward('end', condA, undefined, true)
+    assert.ok(d.matches(unstoppedA.get('root') ?? 0, []))
+    assert.ok(d.matches(unstoppedA.get('Y') ?? 0, [], { X: 'A' }))
+
+    const stoppedAtY = d.backward('end', condA, 'Y', true)
+    assert.equal(stoppedAtY.has('root'), false)
+    assert.equal(stoppedAtY.has('X'), false)
+    assert.ok(d.matches(stoppedAtY.get('Y') ?? 0, [], { X: 'A' }))
+    assert.ok(!d.matches(stoppedAtY.get('Y') ?? 0, [], { X: 'B' }))
+
+    const unstoppedB = d.backward('end', condB, undefined, true)
+    assert.ok(d.matches(unstoppedB.get('root') ?? 0, []))
+    assert.equal(unstoppedB.get('A') ?? 0, 0)
+
+    const stoppedAtX = d.backward('end', condB, 'X', true)
+    assert.equal(stoppedAtX.has('root'), false)
+    assert.ok(d.matches(stoppedAtX.get('X') ?? 0, []))
+  }
+})
+
+test('dynamic @ transfer keys work across branch, equals, before, invert, and schoolTransfers', () => {
+  const graph: PlannerGraph = {
+    sections: ['school', 'after-story'],
+    roots: { school: 'S1', after: 'AS1' },
+    nodes: [
+      { id: 'S1', section: 0, menu: true, edges: [{ to: 'SA' }, { to: 'SB' }] },
+      { id: 'SA', section: 0, pick: ['S1', 'SA'], edges: [{ to: 'S2' }] },
+      { id: 'SB', section: 0, pick: ['S1', 'SB'], edges: [{ to: 'clear' }] },
+      { id: 'S2', section: 0, menu: true, edges: [{ to: 'SC' }, { to: 'SD' }] },
+      { id: 'SC', section: 0, pick: ['S2', 'SC'], edges: [{ to: 'clear' }] },
+      { id: 'SD', section: 0, pick: ['S2', 'SD'], edges: [{ to: 'clear' }] },
+      { id: 'clear', section: 0, award: { flag: 1, orbs: 0 }, edges: [] },
+      {
+        id: 'AS1',
+        section: 1,
+        edges: [
+          {
+            to: 'AS2',
+            gates: [
+              { kind: 'history', key: 'S1', accepts: ['SA'], school: true },
+              { kind: 'history', key: 'S2', accepts: ['SC'], school: true },
+            ],
+          },
+        ],
+      },
+      { id: 'AS2', section: 1, edges: [] },
+    ],
+    targets: [{ id: 'AS2', kind: 'ending' }],
+    questions: { S1: ['SA', 'SB'], S2: ['SC', 'SD'] },
+    clears: { 1: 'clear' },
+    schoolClear: 1,
+    replayClear: 1,
+    spend: { flag: 1, enables: [] },
+  }
+
+  // Direct @ shadow key operations after setup (mirrors schoolTransfers dynamic domains.set).
+  const d = historyDiagram(graph)
+  assert.equal(d.domains.has('@S1'), false)
+  const s1Values = d.domains.get('S1')!
+  d.domains.set('@S1', s1Values)
+  const mirror = d.branch(
+    'S1',
+    s1Values.map((v) => d.equals('@S1', v)),
+  )
+  const afterPickA = d.before(mirror, 'S1', 'SA')
+  assert.equal(afterPickA, d.equals('@S1', 'SA'))
+  assert.equal(d.invert(d.invert(afterPickA)), afterPickA)
+  assert.ok(d.contains(afterPickA, (k) => (k === '@S1' ? 'SA' : null)))
+  assert.ok(!d.contains(afterPickA, (k) => (k === '@S1' ? 'SB' : null)))
+
+  // End-to-end schoolTransfers preserves correlated (S1, S2) runs.
+  const { keys, runs } = historySets(graph).schoolTransfers()
+  assert.deepEqual(keys.sort(), ['S1', 'S2'])
+  const pairs = runs.flatMap((run) => {
+    const s1 = run.find((g) => g.key === 'S1')!.accepts
+    const s2 = run.find((g) => g.key === 'S2')!.accepts
+    return s1.flatMap((a) => s2.map((b) => `${a}:${b}`))
+  })
+  assert.deepEqual(pairs.sort(), ['SA:SC', 'SA:SD', 'SB:null'])
+})
+
+test('before() orb-count substitutions skip null value lookup and clamp shifts', () => {
+  const graph = fixture([
+    { id: 'X', section: 0, menu: true, edges: [{ to: 'A' }] },
+    { id: 'A', section: 0, pick: ['X', 'A'], edges: [{ to: 'end' }] },
+    { id: 'end', section: 0, edges: [] },
+  ])
+  const d = historyDiagram(graph)
+  const inc = allCounts.map((n) => Math.min(MAX_ORBS, n + 1))
+  const dec = allCounts.map((n) => Math.max(0, n - 2))
+  const atMax = d.and(d.equals('X', 'A'), d.equals('orbs', String(MAX_ORBS)))
+  const atZero = d.and(d.equals('X', 'A'), d.equals('orbs', '0'))
+
+  // Positive shift clamps at MAX_ORBS: both MAX_ORBS - 1 and MAX_ORBS map to MAX_ORBS.
+  const preInc1 = d.before(atMax, 'orbs', null, inc)
+  const preInc2 = d.before(atMax, 'orbs', null, [...inc])
+  assert.equal(preInc1, preInc2)
+  for (const n of allCounts) {
+    assert.equal(d.matches(preInc1, setOrbCount([], n), { X: 'A' }), n >= MAX_ORBS - 1, `inc at orbs=${n}`)
+    assert.equal(d.matches(preInc1, setOrbCount([], n), { X: 'B' }), false)
+  }
+
+  // Negative shift clamps at 0: 0, 1, and 2 all map to 0.
+  const preDec = d.before(atZero, 'orbs', null, dec)
+  for (const n of allCounts) {
+    assert.equal(d.matches(preDec, setOrbCount([], n), { X: 'A' }), n <= 2, `dec at orbs=${n}`)
+  }
+
+  // Terminal inputs short-circuit cleanly.
+  assert.equal(d.before(0, 'orbs', null, inc), 0)
+  assert.equal(d.before(1, 'orbs', null, inc), 1)
+})
