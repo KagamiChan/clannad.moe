@@ -66,10 +66,15 @@ static U32 acquire(U32 id) {
 static void open_media(U32 name) {
     char path[4096];
     if (media.open || !resource(name,path)) fail(name,"Invalid movie path");
-    FILE *f=fopen(path,"rb");
-    if (!f) fail(name,"Cannot read movie file");
-    media.duration=media_length(f);
-    fclose(f);
+    if (!strcmp(path,":op00.wmv")) {
+        // Preserve the Steam opening's timeline and normal skip handling.
+        media.duration=152818;
+    } else {
+        FILE *f=fopen(path,"rb");
+        if (!f) fail(name,"Cannot read movie file");
+        media.duration=media_length(f);
+        fclose(f);
+    }
     media.open=true;
 }
 

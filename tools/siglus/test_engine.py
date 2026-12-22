@@ -5,6 +5,7 @@ from contextlib import ExitStack
 import json
 import os
 from pathlib import Path
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -30,8 +31,8 @@ class EngineTests(unittest.TestCase):
         if GAME is None:
             self.skipTest("Run test_engine.py with the local CLANNAD directory to exercise the engine")
 
-    def launch(self, *options, text="", success=True):
-        command = [sys.executable, "-B", HERE / "probe.py", GAME, "--epoch", "1797420000", "--json", *options]
+    def launch(self, *options, text="", success=True, game=None):
+        command = [sys.executable, "-B", HERE / "probe.py", game or GAME, "--epoch", "1797420000", "--json", *options]
         result = subprocess.run(command, input=text, text=True, encoding="utf-8", capture_output=True, timeout=240)
         rows = [json.loads(line) for line in result.stdout.splitlines()]
         self.assertTrue(rows, result.stderr)
@@ -258,6 +259,32 @@ class EngineTests(unittest.TestCase):
                 self.assertEqual((menu(reentry)["scene"], menu(reentry)["line"]), (17, 697))
                 clean = self.replay([*prefix, timed, entry], checkpoints=False)
                 self.assertEqual(clean[-2:], [returned, reentry])
+
+    def test_minimal_assets(self):
+        def menus(rows):
+            return [row for row in rows if row["event"] == "menu"]
+
+        with tempfile.TemporaryDirectory(dir=OUT) as folder:
+            root = Path(folder)
+            game = root / "game"
+            shutil.copytree(GAME / "dat", game / "dat")
+            for name in (EXE, "SceneZH.pck", "GameexeZH.dat"):
+                shutil.copyfile(GAME / name, game / name)
+
+            snap = root / "menu.sigsnap"
+            saved = self.launch("--save-state", snap, game=game)
+            resumed = self.launch("--load-state", snap, "1", game=game)
+            full = menus(self.launch("1"))
+            self.assertEqual(len(full), 2)
+            self.assertEqual([menus(saved)[0], menus(resumed)[-1]], full)
+
+            # Neither explicit media checks nor a partial installation may use placeholders.
+            self.launch("--media-check", game=game, success=False)
+            (game / "g00").mkdir()
+            self.launch(game=game, success=False)
+            (game / "g00").rmdir()
+            (game / "dat/config_table.dbs").unlink()
+            self.launch(game=game, success=False)
 
     def test_media(self):
         result = self.launch(*COMPARE, "--media-check")
