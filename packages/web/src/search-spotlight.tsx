@@ -7,7 +7,7 @@ import { Input } from '@/components/ui/input'
 import { Kbd } from '@/components/ui/kbd'
 import { Toggle } from '@/components/ui/toggle'
 import { NativeSelect } from '@/components/ui/native-select'
-import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent } from 'react'
+import { memo, useDeferredValue, useEffect, useId, useMemo, useRef, useState, type KeyboardEvent } from 'react'
 import { Layers, Search } from 'lucide-react'
 import { Dialog, DialogContent, DialogTitle, DialogTrigger } from '@/components/ui/dialog'
 import { useAnnounce } from '@/components/ui/live-announcer'
@@ -19,12 +19,16 @@ import { useAsyncResource } from './use-async-resource'
 import { resultContext } from './search-match'
 import { loadSearch, visibleResults, type SearchResult } from './search'
 
-function highlight(text: string, query: string) {
-  const terms = query
-    .trim()
-    .split(/\s+/)
-    .map((term) => term.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'))
-  return text.split(new RegExp('(' + terms.join('|') + ')', 'gi')).map((part, i) =>
+function compileHighlightPattern(query: string): RegExp | null {
+  const trimmed = query.trim()
+  if (!trimmed) return null
+  const terms = trimmed.split(/\s+/).map((term) => term.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'))
+  return new RegExp('(' + terms.join('|') + ')', 'gi')
+}
+
+function highlight(text: string, pattern: RegExp | null) {
+  if (!pattern) return text
+  return text.split(pattern).map((part, i) =>
     i % 2 ? (
       <mark
         className="rounded-[2px] bg-[var(--accent-gold-soft)] px-0.5 font-semibold text-[var(--ink-primary)]"
@@ -71,8 +75,10 @@ function SearchPanel({ lang, onJump, onProgress }: Omit<Props, 'open' | 'onOpenC
   const locale = { locale: lang }
   const label = m.ui_search_label({}, locale)
   const input = useRef<HTMLInputElement>(null)
+  const resultsRef = useRef<HTMLDivElement>(null)
   const list = useId()
   const [query, setQuery] = useState('')
+  const deferredQuery = useDeferredValue(query)
   const [kind, setKind] = useState('')
   const [story, setStory] = useState(false)
   const [grouped, setGrouped] = useState(false)
@@ -81,8 +87,9 @@ function SearchPanel({ lang, onJump, onProgress }: Omit<Props, 'open' | 'onOpenC
   const { value: searcher, failed } = useAsyncResource(loadSearch, lang)
   const announce = useAnnounce()
 
-  const matches = useMemo(() => searcher?.(query) ?? [], [searcher, query])
+  const matches = useMemo(() => searcher?.(deferredQuery) ?? [], [searcher, deferredQuery])
   const { hits, total } = useMemo(() => visibleResults(matches, kind, story, grouped), [matches, kind, story, grouped])
+  const highlightPattern = useMemo(() => compileHighlightPattern(deferredQuery), [deferredQuery])
   const segments = useMemo(() => {
     type Segment =
       | { type: 'option'; hit: SearchResult; index: number }
@@ -102,7 +109,11 @@ function SearchPanel({ lang, onJump, onProgress }: Omit<Props, 'open' | 'onOpenC
     }
     return result
   }, [hits, grouped])
-  const hasQuery = !!query.trim()
+  const hasQuery = !!deferredQuery.trim()
+
+  useEffect(() => {
+    if (resultsRef.current) resultsRef.current.scrollTop = 0
+  }, [deferredQuery, kind, story, grouped])
 
   useEffect(() => {
     if (failed) {
@@ -121,7 +132,7 @@ function SearchPanel({ lang, onJump, onProgress }: Omit<Props, 'open' | 'onOpenC
         (total > hits.length ? m.ui_results_cap({ count: hits.length }, loc) : '')
       : m.ui_no_results({}, loc)
     return announce(message, { politeness: 'polite', debounceMs: 300 })
-  }, [announce, failed, grouped, hasQuery, hits.length, kind, lang, query, searcher, story, total])
+  }, [announce, deferredQuery, failed, grouped, hasQuery, hits.length, kind, lang, searcher, story, total])
   const resetSelection = () => {
     setActive(-1)
     input.current?.focus()
@@ -250,11 +261,11 @@ function SearchPanel({ lang, onJump, onProgress }: Omit<Props, 'open' | 'onOpenC
         <p className="p-8 text-center text-sm text-muted-foreground">{m.ui_search_prompt({}, locale)}</p>
       ) : (
         <div
+          ref={resultsRef}
           tabIndex={0}
           role="region"
           aria-label={m.ui_search_results({}, locale)}
           className="results min-h-0 overflow-y-auto overscroll-contain p-2"
-          key={[query, kind, story, grouped].join('/')}
         >
           {failed ? (
             <Alert variant="destructive">{m.ui_search_index_error({}, locale)}</Alert>
@@ -291,7 +302,7 @@ function SearchPanel({ lang, onJump, onProgress }: Omit<Props, 'open' | 'onOpenC
                   onClick={() => openResult(hit)}
                   className="block w-full rounded-lg border border-transparent p-2.5 text-left wrap-break-word hover:border-[var(--border-soft)] hover:bg-[var(--bg-sidebar)] aria-selected:border-[var(--accent-sky-border)] aria-selected:bg-[var(--accent-sky-soft)]"
                 >
-                  <ResultContent hit={hit} lang={lang} query={query} />
+                  <ResultContent hit={hit} lang={lang} highlightPattern={highlightPattern} />
                 </button>
               )
               if (segment.type === 'option') return renderOption(segment.hit, segment.index)
@@ -328,24 +339,24 @@ function SearchPanel({ lang, onJump, onProgress }: Omit<Props, 'open' | 'onOpenC
   )
 }
 
-function ResultContent({
+const ResultContent = memo(function ResultContent({
   hit,
   lang,
-  query,
+  highlightPattern,
 }: Pick<Props, 'lang'> & {
   hit: SearchResult
-  query: string
+  highlightPattern: RegExp | null
 }) {
   if (hit.kind === 'achievement')
     return (
       <>
-        <span className="result-text text-sm font-semibold">{highlight(hit.text, query)}</span>
+        <span className="result-text text-sm font-semibold">{highlight(hit.text, highlightPattern)}</span>
         <span className="result-context block text-xs text-muted-foreground">
           {hit.routeLabel}
           {localeSeparator(lang)}
           {m.ui_companion_tab_progress({}, { locale: lang })}
         </span>
-        {hit.snippet && <span className="block text-xs">{highlight(hit.snippet, query)}</span>}
+        {hit.snippet && <span className="block text-xs">{highlight(hit.snippet, highlightPattern)}</span>}
       </>
     )
   if (hit.kind === 'route')
@@ -373,7 +384,9 @@ function ResultContent({
             <EventIcon mark={mark} size={17} />
           </span>
         ))}
-        <span className="result-text min-w-32 flex-1 text-sm font-semibold">{highlight(hit.text, query)}</span>
+        <span className="result-text min-w-32 flex-1 text-sm font-semibold">
+          {highlight(hit.text, highlightPattern)}
+        </span>
       </span>
       <span className="result-context mt-1 flex items-center gap-1 text-xs text-muted-foreground">
         <RouteIcon routeId={hit.routeId} size={15} className="shrink-0" />
@@ -381,9 +394,9 @@ function ResultContent({
       </span>
       {snippet && (
         <span className="result-snippet mt-1 line-clamp-2 text-xs text-[var(--ink-secondary)]">
-          {highlight(snippet, query)}
+          {highlight(snippet, highlightPattern)}
         </span>
       )}
     </>
   )
-}
+})

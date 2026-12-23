@@ -630,3 +630,63 @@ test('all Steam titles, minigame aliases and ending fields reach their declared 
     console.info(lang + ': 22 achievements, ' + endings.length + ' ending owners')
   }
 })
+
+test('deferred snippet generation only computes previews for visible results', () => {
+  const matches = searchers.en('a')
+  assert.ok(matches.length > 60)
+  assert.equal(
+    matches.filter((hit) => hit.snippet !== undefined).length,
+    0,
+    'createSearcher must not eagerly compute snippets',
+  )
+
+  const visible = visibleResults(matches, '', false, false)
+  assert.equal(visible.total, matches.length)
+  assert.equal(visible.hits.length, 60)
+  assert.ok(
+    matches.filter((hit) => hit.snippet !== undefined).length <= 60,
+    'visibleResults must materialize snippets for at most 60 results',
+  )
+
+  // Verify a query with > 60 matches and snippet-bearing visible hits ("the")
+  // only materializes snippets for the visible slice and leaves non-visible hits uncomputed.
+  const theMatches = searchers.en('the')
+  assert.ok(theMatches.length > 60)
+  assert.equal(theMatches.filter((hit) => hit.snippet !== undefined).length, 0)
+  const theVisible = visibleResults(theMatches, '', false, false)
+  const materializedDefault = theMatches.filter((hit) => hit.snippet !== undefined)
+  assert.ok(materializedDefault.length > 0 && materializedDefault.length <= 60)
+  const visibleSet = new Set(theVisible.hits)
+  for (const hit of theMatches) {
+    if (!visibleSet.has(hit)) {
+      assert.equal(hit.snippet, undefined, `non-visible hit ${hit.nodeId} must not compute a snippet`)
+    }
+  }
+
+  // Verify switching to story order, kind filter, or grouped view produces identical snippets
+  // and keeps long clause previews intact.
+  const routeMatches = searchers.en('route')
+  assert.equal(routeMatches.filter((hit) => hit.snippet !== undefined).length, 0)
+  const routeVisible = visibleResults(routeMatches, '', false, false)
+  assert.ok(
+    routeVisible.hits.some((hit) => hit.snippet?.includes('…')),
+    'long snippets must still be truncated',
+  )
+
+  for (const [kind, story, grouped] of [
+    ['', true, false],
+    ['', false, true],
+    ['event', false, false],
+  ] as const) {
+    const fresh = searchers.en('a')
+    const slice = visibleResults(fresh, kind, story, grouped)
+    const reused = visibleResults(matches, kind, story, grouped)
+    assert.equal(reused.total, slice.total, `${kind}/${story}/${grouped} total`)
+    assert.deepEqual(
+      reused.hits.map((hit) => ({ id: hit.achievementId || hit.nodeId || hit.routeId, snippet: hit.snippet })),
+      slice.hits.map((hit) => ({ id: hit.achievementId || hit.nodeId || hit.routeId, snippet: hit.snippet })),
+      `${kind}/${story}/${grouped} hits and snippets`,
+    )
+    assert.ok(fresh.filter((hit) => hit.snippet !== undefined).length <= 60)
+  }
+})
