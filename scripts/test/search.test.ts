@@ -286,6 +286,67 @@ test('route-suffixed queries strip qualifiers at query boundaries without breaki
   assert.deepEqual(searchers.en('notfuko route massage her nose'), [])
 })
 
+test('non-possessive English queries rank possessive endings and Light Orbs first', () => {
+  for (const [query, nodeId] of [
+    ['Nagisa True Ending', 'after_story_1740'],
+    ['Akio Good Ending', 'after_story_0590'],
+    ['Kyou Good Ending', 'fujibayashi_0680'],
+    ['Koumura Good Ending', 'nagisa_1710'],
+    ['Kyou route Good Ending', 'fujibayashi_0680'],
+    ['Koumura route Good Ending', 'nagisa_1710'],
+    ['Ryou Good Ending', 'fujibayashi_0490'],
+    ['Ryou route Good Ending', 'fujibayashi_0490'],
+    ['Nagisa Good Ending', 'nagisa_2010'],
+    ['Nagisa route Good Ending', 'nagisa_2010'],
+    ['Tomoyo Light Orb', 'tomoyo_0940'],
+    ['Misae Light Orb', 'tomoyo_0930'],
+    ['Fuko Light Orb', 'after_story_1830'],
+    ['Sanae Light Orb', 'after_story_0630'],
+    ['Yoshino Light Orb', 'after_story_0970'],
+    ['Kouko Light Orb', 'after_story_1840'],
+    ['Sunohara siblings’ Good Ending 1', 'sunohara_0560'],
+    ['Sunohara siblings Good Ending 1', 'sunohara_0560'],
+  ] as const) {
+    assert.equal(searchers.en(query)[0]?.nodeId, nodeId, `en: ${query}`)
+  }
+})
+
+test('multi-character route ending queries prefer the requested character across locales', () => {
+  for (const [lang, query, nodeId] of [
+    ['en', 'Kyou Good Ending', 'fujibayashi_0680'],
+    ['en', 'Kyou route Good Ending', 'fujibayashi_0680'],
+    ['en', 'Ryou route Good Ending', 'fujibayashi_0490'],
+    ['en', 'Koumura Good Ending', 'nagisa_1710'],
+    ['en', 'Koumura route Good Ending', 'nagisa_1710'],
+    ['en', 'Nagisa route Good Ending', 'nagisa_2010'],
+    ['zh', '幸村线 Good Ending', 'nagisa_1710'],
+    ['zh', '渚线 Good Ending', 'nagisa_2010'],
+    ['zh', '杏线 Good Ending', 'fujibayashi_0680'],
+    ['zh', '椋线 Good Ending', 'fujibayashi_0490'],
+    ['ja', '幸村ルート グッドエンド', 'nagisa_1710'],
+    ['ja', '渚ルート グッドエンド', 'nagisa_2010'],
+    ['ja', '杏ルート グッドエンド', 'fujibayashi_0680'],
+    ['ja', '椋ルート グッドエンド', 'fujibayashi_0490'],
+  ] as const) {
+    assert.equal(searchers[lang](query)[0]?.nodeId, nodeId, `${lang}: ${query}`)
+  }
+})
+
+test('possessive normalization preserves contractions and negation filtering', () => {
+  for (const query of ["Don't tell her the truth", 'Dont tell her the truth']) {
+    const hits = searchers.en(query)
+    assert.equal(hits[0]?.nodeId, 'fuuko_0250', query)
+    assert.ok(!hits.some((doc) => doc.nodeId === 'fuuko_0240'), query)
+  }
+  for (const query of ["Don't help", 'Dont help']) {
+    const hits = searchers.en(query)
+    assert.equal(hits[0]?.nodeId, 'apr22_0870', query)
+    assert.ok(!hits.some((doc) => doc.nodeId === 'apr22_0860'), query)
+  }
+  assert.ok(searchers.en("It's").length > 0)
+  assert.ok(searchers.en("Let's").length > 0)
+})
+
 test('Spotlight sorts and filters before capping and groups without losing relevance within routes', () => {
   const matches = searchers.en('Fuko')
   assert.ok(matches.length > 60)

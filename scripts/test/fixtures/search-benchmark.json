@@ -101,7 +101,7 @@
   {"category":"route/date","lang":"ja","query":"勝平 共通バッドエンド 2","expected":[["kappei","kappei_0260"]],"top":3},
   {"category":"route/date","lang":"zh","query":"春原 Good Ending","expected":[["sunohara","sunohara_0560"]],"top":3},
   {"category":"route/date","lang":"ja","query":"春原 グッドエンド","expected":[["sunohara","sunohara_0560"]],"top":3},
-  {"category":"route/date","lang":"en","query":"Koumura Good Ending","expected":[["nagisa","nagisa_1710"]],"top":3},
+  {"category":"route/date","lang":"en","query":"Koumura Good Ending","expected":[["nagisa","nagisa_1710"]],"top":1},
   {"category":"route/date","lang":"zh","query":"幸村 Good Ending","expected":[["nagisa","nagisa_1710"]],"top":3},
   {"category":"route/date","lang":"ja","query":"幸村 グッドエンド","expected":[["nagisa","nagisa_1710"]],"top":3},
   {"category":"shared","lang":"en","query":"Make her drink juice with her nose","expected":[["public/apr-22","apr22_0770"],["public/apr-23","apr23_1040"],["public/apr-24","apr24_0700"],["public/apr-25","apr25_0220"],["fuuko","fuuko_0200"],["fuuko","fuuko_0500"],["fuuko","fuuko_0680"],["kappei","kappei_0130"]],"top":1},

@@ -23,6 +23,22 @@ const scriptBoundary = new RegExp(`(?<=${cjk})(?=[a-z])|(?<=[a-z])(?=${cjk})`, '
 const cjkEnd = new RegExp(cjk + '$', 'u')
 const cjkStart = new RegExp('^' + cjk, 'u')
 const digitBoundary = /(?<=\p{L})(?=\d)|(?<=\d)(?=\p{L})/gu
+const sContractions = new Set([
+  'all',
+  'he',
+  'here',
+  'how',
+  'it',
+  'let',
+  'she',
+  'that',
+  'there',
+  'what',
+  'when',
+  'where',
+  'who',
+  'why',
+])
 
 function normalizeSearch(text: string): string {
   return text
@@ -30,6 +46,7 @@ function normalizeSearch(text: string): string {
     .toLowerCase()
     .replaceAll('ū', 'u')
     .replaceAll('ō', 'o')
+    .replace(/\b([a-z]+)[’‘']s\b/g, (_, stem: string) => (sContractions.has(stem) ? `${stem}s` : stem))
     .replace(/[’‘']/g, '')
     .replace(/[ァ-ヶ]/g, (kana) => String.fromCharCode(kana.charCodeAt(0) - 0x60))
     .replace(/[^\p{L}\p{N}ー]+/gu, ' ')
@@ -94,11 +111,12 @@ type Query = {
   containsNumber: boolean
   numberedEnding: boolean
   qualified: boolean
+  qualifier?: string
   fuzzy: boolean
 }
 type Match = { rank: number; score: number; original?: string; term?: string }
 
-function asQuery(text: string, qualified = false): Query {
+function asQuery(text: string, qualified = false, qualifier?: string): Query {
   const normalized = normalizeSearch(text)
   const parts = text.normalize('NFKC').trim().split(/\s+/).map(normalizeSearch).filter(Boolean)
   const words = normalized.split(' ')
@@ -112,6 +130,7 @@ function asQuery(text: string, qualified = false): Query {
     containsNumber,
     numberedEnding: /(?:ending|えんど) \d/.test(normalized),
     qualified,
+    qualifier,
     fuzzy: !negative && !containsNumber && words.some(typoEligible),
   }
 }
@@ -242,9 +261,29 @@ function stripQualifiedTerm(text: string, term: string): string | undefined {
 function qualifiedQuery(query: Query, section: PreparedSection): Query {
   for (const term of section.terms) {
     const rest = stripQualifiedTerm(query.text, term)
-    if (rest !== undefined) return asQuery(rest, true)
+    if (rest !== undefined) return asQuery(rest, true, term)
   }
   return query
+}
+
+function containsQualifier(text: string, qualifier: string): boolean {
+  const asciiWord = /^[a-z]/.test(qualifier)
+  let from = 0
+  while (from <= text.length) {
+    const at = text.indexOf(qualifier, from)
+    if (at < 0) return false
+    if (!asciiWord || at === 0 || text[at - 1] === ' ') return true
+    from = at + 1
+  }
+  return false
+}
+
+function matchQualifier(item: PreparedDoc, qualifier: string): number {
+  return [...item.primary, ...item.aliases, ...item.body, ...item.catalog].some((field) =>
+    containsQualifier(field.normalized, qualifier),
+  )
+    ? 1
+    : 0
 }
 
 function preview(text: string, term: string): string {
@@ -335,7 +374,7 @@ export function createSearcher(index: SearchIndex): (query: string) => SearchRes
         },
       ]),
     )
-    const ranked: { item: PreparedDoc; match: Match; context: number }[] = []
+    const ranked: { item: PreparedDoc; match: Match; context: number; qualifierMatch: number }[] = []
     const fuzzy: { item: PreparedDoc; query: Query; context: number }[] = []
     for (const item of prepared) {
       const entry = item.doc.kind === 'achievement' ? { regular: full, dated: full } : queries.get(item.doc.sectionId)!
@@ -345,8 +384,10 @@ export function createSearcher(index: SearchIndex): (query: string) => SearchRes
       const direct = searchCard(item, full)
       const qualified = query === full ? direct : query.text ? searchCard(item, query) : { rank: 9, score: 0 }
       const match = direct && (!qualified || direct.rank <= qualified.rank) ? direct : qualified
-      if (match) ranked.push({ item, match, context })
-      else if (query.fuzzy && (!requestedDates.length || dateMatches)) fuzzy.push({ item, query, context })
+      if (match) {
+        const qualifierMatch = query.qualifier ? matchQualifier(item, query.qualifier) : 0
+        ranked.push({ item, match, context, qualifierMatch })
+      } else if (query.fuzzy && (!requestedDates.length || dateMatches)) fuzzy.push({ item, query, context })
     }
     if (ranked.length < 3) {
       for (const { item, query, context } of fuzzy) {
@@ -355,6 +396,7 @@ export function createSearcher(index: SearchIndex): (query: string) => SearchRes
           ranked.push({
             item,
             context,
+            qualifierMatch: query.qualifier ? matchQualifier(item, query.qualifier) : 0,
             match: { rank: 10, score: match.normalized.length, original: match.original },
           })
       }
@@ -368,6 +410,7 @@ export function createSearcher(index: SearchIndex): (query: string) => SearchRes
           a.match.rank - b.match.rank ||
           b.context - a.context ||
           conditionPenalty(a.item) - conditionPenalty(b.item) ||
+          b.qualifierMatch - a.qualifierMatch ||
           a.match.score - b.match.score ||
           a.item.order - b.item.order,
       )
