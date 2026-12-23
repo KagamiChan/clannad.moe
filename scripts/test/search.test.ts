@@ -7,7 +7,13 @@ import { test } from 'vitest'
 import { resolveChoiceLabel, resolveCommentTitle } from '@clannad/core/choice-ref'
 import { selectSegmentText } from '../../packages/web/src/comment-template.ts'
 import { createSearcher, resultContext, visibleResults } from '../../packages/web/src/search-match.ts'
-import { searchLocales, type SearchDoc, type SearchIndex } from '../../packages/web/src/search-types.ts'
+import {
+  hydrateSearchIndex,
+  searchLocales,
+  type CompactSearchIndex,
+  type SearchDoc,
+  type SearchIndex,
+} from '../../packages/web/src/search-types.ts'
 import { generateSearchIndexes, serializeSearchIndex } from '../web/generate-search.ts'
 import {
   guide,
@@ -121,7 +127,7 @@ test('search preserves chapter ownership and localized and Chinese option labels
   const zh = buildNodeIndex('zh')
   for (const lang of searchLocales) {
     const index = searchIndexes[lang]
-    assert.equal(index.schemaVersion, 7)
+    assert.equal(index.schemaVersion, 8)
     assert.equal(index.lang, lang)
     const docs = new Map(index.docs.map((doc) => [doc.nodeId, doc]))
     assert.equal(docs.size, index.docs.length)
@@ -487,7 +493,7 @@ test('labeled multilingual search benchmark', () => {
   const releasedSearchers = Object.fromEntries(
     searchLocales.map((lang) => [
       lang,
-      createSearcher(JSON.parse(serializeSearchIndex(searchIndexes[lang])) as SearchIndex),
+      createSearcher(hydrateSearchIndex(JSON.parse(serializeSearchIndex(searchIndexes[lang])) as CompactSearchIndex)),
     ]),
   )
   const totals = new Map<string, { count: number; top1: number; top3: number }>()
@@ -526,7 +532,9 @@ test('localized ending and Light Orb titles are searchable', () => {
 
 test('released indexes rank route spellings and the Master achievement in every locale', () => {
   for (const lang of searchLocales) {
-    const find = createSearcher(JSON.parse(serializeSearchIndex(searchIndexes[lang])))
+    const find = createSearcher(
+      hydrateSearchIndex(JSON.parse(serializeSearchIndex(searchIndexes[lang])) as CompactSearchIndex),
+    )
     for (const [query, section] of [
       ['AFTERSTORY', 'after-story'],
       ['Fūko', 'fuuko'],
@@ -560,7 +568,9 @@ test('glossary alternate spellings resolve to their target routes in released se
     ['Yukimura', 'nagisa'],
   ] as const
   for (const lang of searchLocales) {
-    const find = createSearcher(JSON.parse(serializeSearchIndex(searchIndexes[lang])) as SearchIndex)
+    const find = createSearcher(
+      hydrateSearchIndex(JSON.parse(serializeSearchIndex(searchIndexes[lang])) as CompactSearchIndex),
+    )
     for (const [query, section] of glossaryAliases) {
       const top = find(query)[0]
       assert.equal(top?.kind, 'route', `${lang}: ${query} should rank a route result first`)
@@ -572,8 +582,10 @@ test('glossary alternate spellings resolve to their target routes in released se
 test('serialized search indexes omit unread provenance keys and duplicate body texts', () => {
   const bodyKinds = new Set(['condition', 'comment', 'caution', 'note', 'successor', 'reference'])
   for (const lang of searchLocales) {
-    const parsed = JSON.parse(serializeSearchIndex(searchIndexes[lang])) as SearchIndex
-    assert.equal(parsed.schemaVersion, 7)
+    const compact = JSON.parse(serializeSearchIndex(searchIndexes[lang])) as CompactSearchIndex
+    assert.equal(compact.schemaVersion, 8)
+    const parsed = hydrateSearchIndex(compact)
+    assert.equal(parsed.schemaVersion, 8)
     for (const doc of [...parsed.docs, ...parsed.aggregates]) {
       assert.ok(!('parentNodeId' in doc), `${lang}/${doc.nodeId} unexpectedly contains parentNodeId`)
       assert.ok(!('dateNodeId' in doc), `${lang}/${doc.nodeId} unexpectedly contains dateNodeId`)

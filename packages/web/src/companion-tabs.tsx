@@ -17,7 +17,12 @@ import { schoolClearLabel } from './school-label'
 import { countSchoolClears } from '@clannad/core/progress'
 import { ProgressTab, saveImportNote } from './progress-panel'
 import type { CompanionModel, PlannerControls, ProgressControls, SaveControls } from './companion-model'
-import type { TargetGroup } from './planner-domain'
+import type { PlannerDomain, TargetGroup } from './planner-domain'
+
+export type CompanionBundle = {
+  PlannerTab: typeof import('./companion-panel').PlannerTab
+  domain: PlannerDomain
+}
 import { droppedSaves } from './save-files'
 import { AFTER_STORY_CLEAR_FLAGS, countOrbs, setOrbCount, setSchoolClears } from '@clannad/core/save'
 import { importSaveAtom, resetProgressAtom, saveBusyAtom, saveErrorAtom, saveReportAtom } from './save-actions'
@@ -38,7 +43,7 @@ type GuideCompanionProps = Pick<
   'focus' | 'plan' | 'onJumpStep' | 'nodeIndex' | 'savePoints' | 'steamMenus'
 > & {
   lang: Lang
-  companion?: typeof import('./companion-panel')
+  companion?: CompanionBundle
   retry?: () => void
 }
 
@@ -98,7 +103,7 @@ export function CompanionTabs({
   lang: Lang
   tab: CompanionTab
   onTabChange: (next: CompanionTab) => void
-  companion?: typeof import('./companion-panel')
+  companion?: CompanionBundle
   planner: PlannerControls
   tracking: ProgressControls
   save: SaveControls

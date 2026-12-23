@@ -35,7 +35,8 @@ import { buildOptionAttribution } from '@clannad/core/option-events'
 import { cachedLoad, loadNodeIndex, loadMenuTable, type SteamMenus } from './data'
 import { getSteamAchievement, steamAchievementTitle } from './steam-achievements'
 import { eventMarks, routeOfSection, sectionLink } from './manifest'
-import { GuideCompanion } from './companion-tabs'
+import { GuideCompanion, type CompanionBundle } from './companion-tabs'
+import { loadPlannerDomain } from './planner-domain'
 import { countOrbs } from '@clannad/core/save'
 import { metNodeIds } from '@clannad/core/progress'
 import {
@@ -57,8 +58,12 @@ import {
 
 type NodeIndex = Record<string, NodeIndexEntry>
 
-const companionModules = new Map<string, Promise<typeof import('./companion-panel')>>()
-const loadCompanion = (key: string) => cachedLoad(companionModules, key, () => import('./companion-panel'))
+const companionModules = new Map<string, Promise<CompanionBundle>>()
+const loadCompanion = (key: string) =>
+  cachedLoad(companionModules, key, async () => {
+    const [{ PlannerTab }, domain] = await Promise.all([import('./companion-panel'), loadPlannerDomain()])
+    return { PlannerTab, domain }
+  })
 
 declare module '@tanstack/react-router' {
   interface HistoryState {

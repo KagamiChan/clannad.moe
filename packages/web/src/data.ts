@@ -1,6 +1,8 @@
 import type { GraphNode, NeutralSection, NodeIndexEntry, Section } from '@clannad/core/types'
+import type { PlannerData } from '@clannad/core/planner-types'
 import { isDrawnEdge, type MenuTable } from '@clannad/core/menu-table'
 import { classifyDetailNode } from '@clannad/core/node-schema'
+import { hydrateNodeIndex, type CompactNodeIndex, type ResumeIndex } from './data-codec'
 import type { Lang, LangKey } from './i18n'
 import { LANG_KEY, loadCore } from './i18n'
 import { reducedParent } from './card-slots'
@@ -8,8 +10,10 @@ import { localizeMenus, localizeSection, routeTextResolver, type SteamMenus } fr
 import { skipExplanationNodeIds } from './skip-explanation'
 
 export type { SteamMenu, SteamMenus, SteamOutcome } from './localize-guide'
+export type { ResumeIndex } from './data-codec'
 
 type LocaleChunk = { values: Record<string, string> }
+type MenuAsset = MenuTable & { exits: Record<string, string> }
 const sectionLoaders = import.meta.glob<NeutralSection>('../../../data/sections/**/*.json', {
   import: 'default',
 })
@@ -22,16 +26,68 @@ type SectionLocale = LocaleChunk & {
 const sectionLocaleLoaders = import.meta.glob<SectionLocale>('./generated/locales/*/sections/**/*.json', {
   import: 'default',
 })
-const menuLoaders = import.meta.glob<MenuTable & { exits: Record<string, string> }>('./generated/menus.json', {
-  import: 'default',
-})
 const menuLocaleLoaders = import.meta.glob<LocaleChunk>('../../../data/locales/*/menus.json', { import: 'default' })
-const nodeIndexLoaders = import.meta.glob<Record<string, NodeIndexEntry>>('./generated/node-index-*.json', {
-  import: 'default',
-})
+
+// Large generated datasets are served as Vite-hashed static JSON assets under
+// /assets/ on the client (parsed natively via response.json()) and imported
+// directly as modules during SSR.
+const menuModules = import.meta.env.SSR
+  ? import.meta.glob<MenuAsset>('./generated/menus.json', { import: 'default' })
+  : null
+const menuUrls = !import.meta.env.SSR
+  ? import.meta.glob<string>('./generated/menus.json', { query: '?url&no-inline', import: 'default', eager: true })
+  : null
+const nodeIndexModules = import.meta.env.SSR
+  ? import.meta.glob<CompactNodeIndex>('./generated/node-index-*.json', { import: 'default' })
+  : null
+const nodeIndexUrls = !import.meta.env.SSR
+  ? import.meta.glob<string>('./generated/node-index-*.json', {
+      query: '?url&no-inline',
+      import: 'default',
+      eager: true,
+    })
+  : null
+const plannerDataModules = import.meta.env.SSR
+  ? import.meta.glob<PlannerData>('./generated/planner-data.json', { import: 'default' })
+  : null
+const plannerDataUrls = !import.meta.env.SSR
+  ? import.meta.glob<string>('./generated/planner-data.json', {
+      query: '?url&no-inline',
+      import: 'default',
+      eager: true,
+    })
+  : null
+const resumeIndexModules = import.meta.env.SSR
+  ? import.meta.glob<ResumeIndex>('./generated/resume-index-*.json', { import: 'default' })
+  : null
+const resumeIndexUrls = !import.meta.env.SSR
+  ? import.meta.glob<string>('./generated/resume-index-*.json', {
+      query: '?url&no-inline',
+      import: 'default',
+      eager: true,
+    })
+  : null
+
 const sectionCache = new Map<string, Promise<Section | undefined>>()
 const menusCache = new Map<string, Promise<SteamMenus>>()
 const nodeIndexCache = new Map<LangKey, Promise<Map<string, NodeIndexEntry>>>()
+const plannerDataCache = new Map<string, Promise<PlannerData>>()
+const resumeIndexCache = new Map<LangKey, Promise<ResumeIndex>>()
+
+export async function fetchJsonAsset<T>(url: string): Promise<T> {
+  const response = await fetch(url)
+  if (!response.ok) throw new Error(`Failed to fetch ${url}: ${response.status}`)
+  return (await response.json()) as T
+}
+
+function loadJsonAsset<T>(
+  modules: Record<string, () => Promise<T>> | null,
+  urls: Record<string, string> | null,
+  key: string,
+): Promise<T> {
+  if (import.meta.env.SSR) return modules![key]()
+  return fetchJsonAsset<T>(urls![key])
+}
 
 /**
  * Deduplicate an in-flight load but never memoise a failure. A transient
@@ -79,7 +135,7 @@ export function loadMenuTable(lang: Lang): Promise<SteamMenus> {
   const key = LANG_KEY[lang]
   return cachedLoad(menusCache, key, async () => {
     const [table, locale, nodeIndex] = await Promise.all([
-      menuLoaders['./generated/menus.json'](),
+      loadJsonAsset(menuModules, menuUrls, './generated/menus.json'),
       menuLocaleLoaders['../../../data/locales/' + key + '/menus.json'](),
       loadNodeIndex(lang),
     ])
@@ -108,9 +164,22 @@ export async function loadSteamMenus(
 export function loadNodeIndex(lang: Lang): Promise<Map<string, NodeIndexEntry>> {
   const key = LANG_KEY[lang]
   return cachedLoad(nodeIndexCache, key, async () => {
-    const entries = await nodeIndexLoaders['./generated/node-index-' + key + '.json']()
-    return new Map(Object.entries(entries))
+    const compact = await loadJsonAsset(nodeIndexModules, nodeIndexUrls, './generated/node-index-' + key + '.json')
+    return hydrateNodeIndex(compact)
   })
+}
+
+export function loadPlannerData(): Promise<PlannerData> {
+  return cachedLoad(plannerDataCache, 'planner', () =>
+    loadJsonAsset(plannerDataModules, plannerDataUrls, './generated/planner-data.json'),
+  )
+}
+
+export function loadResumeIndex(lang: Lang): Promise<ResumeIndex> {
+  const key = LANG_KEY[lang]
+  return cachedLoad(resumeIndexCache, key, () =>
+    loadJsonAsset(resumeIndexModules, resumeIndexUrls, './generated/resume-index-' + key + '.json'),
+  )
 }
 
 export function sliceNodeIndex(

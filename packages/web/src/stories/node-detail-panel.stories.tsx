@@ -1,4 +1,4 @@
-import { savePointsForGuide } from '../planner-domain'
+import { loadPlannerDomain, type PlannerDomain } from '../planner-domain'
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { RouterContextProvider } from '@tanstack/react-router'
 import { NodeDetailPanel } from '../node-detail-panel'
@@ -15,9 +15,10 @@ export default {
 function gallery(kind: keyof typeof detailStoryExamples, ids = detailStoryExamples[kind]): StoryObj {
   return {
     loaders: [
-      async ({ globals }) => ({
-        panels: await loadExamples(ids, storyLocale(globals)),
-      }),
+      async ({ globals }) => {
+        const [panels, domain] = await Promise.all([loadExamples(ids, storyLocale(globals)), loadPlannerDomain()])
+        return { panels, domain }
+      },
     ],
     render: (_, { loaded }) => (
       <RouterContextProvider router={storyRouter}>
@@ -32,7 +33,9 @@ function gallery(kind: keyof typeof detailStoryExamples, ids = detailStoryExampl
                     {...props}
                     navigateNode={() => {}}
                     jumpToNode={() => {}}
-                    savePoint={savePointsForGuide(new Set(), props.nodeIndex, lang).get(node.id)}
+                    savePoint={(loaded.domain as PlannerDomain)
+                      .savePointsForGuide(new Set(), props.nodeIndex, lang)
+                      .get(node.id)}
                     planFromHere={node.id === 'apr24_0780' ? () => {} : undefined}
                   />
                 </div>

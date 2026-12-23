@@ -46,37 +46,20 @@ import { FUKO_ENDINGS, MAX_ORBS, plannerClearKey, spend } from '@clannad/core/sa
 import { linkClass, pivotClass, type PlannerTabProps, type PlannerControls } from './companion-model'
 import {
   AFTER_STORY_CLEAR_SET,
-  canContinue,
-  chapterGoals,
-  endingAfter,
-  routeNotes,
-  completionKeys,
-  endingTargets,
-  eventTargets,
-  isCompleted,
-  nextOrbs,
-  resolveTargetId,
-  orbTargets,
-  pathPlanner,
-  plannerClears,
-  clearRequirementLabel,
-  plannerTargets,
-  recommendations,
   requirementKey,
-  schoolOrder,
+  resolveTargetId,
+  routeNotes,
   targetGroups,
+  type PlannerDomain,
   type TargetGroup,
-  plannerData,
 } from './planner-domain'
-
-export * as domain from './planner-domain'
 
 const targetRow =
   'flex w-full items-center justify-between gap-2 rounded-xl border border-[var(--border-soft)] bg-white px-2.5 py-2 text-left transition-colors hover:border-[var(--accent-sky-border)] hover:bg-[var(--accent-sky-soft)]/30 hover:shadow-xs'
 
 const selectClass = 'w-full min-w-0'
 
-const routeOf = (id: string) => routeOfSection(pathPlanner.sectionOf(id))?.id ?? 'public'
+const routeOf = (domain: PlannerDomain, id: string) => routeOfSection(domain.pathPlanner.sectionOf(id))?.id ?? 'public'
 
 function TargetBadge({ target: { kind, eventMark }, lang }: { target: PlannerTarget; lang: Lang }) {
   const locale = { locale: lang }
@@ -105,7 +88,7 @@ function TargetBadge({ target: { kind, eventMark }, lang }: { target: PlannerTar
 }
 
 function EndingNote({ item, model }: { item: PlannerTarget; model: PlannerTabProps['model'] }) {
-  const ending = endingAfter(item)
+  const ending = model.domain!.endingAfter(item)
   return ending ? (
     <span className="block text-xs text-[var(--ink-secondary)]">
       {m.ui_plan_includes({ ending: model.displayTitle(ending.id) }, { locale: model.lang })}
@@ -114,12 +97,13 @@ function EndingNote({ item, model }: { item: PlannerTarget; model: PlannerTabPro
 }
 
 export function PlannerTab({ model, planner, picker, onTabChange }: PlannerTabProps) {
+  const domain = model.domain!
   const achievement = getSteamAchievement(planner.target)
   if (achievement && achievement.kind !== 'target') {
     return <AchievementOverviewView model={model} item={achievement} school={planner.history.school} />
   }
   const resolvedTargetId = resolveTargetId(planner.target)
-  const chosen = plannerTargets.find((item) => item.id === resolvedTargetId)
+  const chosen = domain.plannerTargets.find((item) => item.id === resolvedTargetId)
   if (!chosen)
     return <TargetPicker focus={planner.focus} model={model} picker={picker} school={planner.history.school} />
   if (!planner.plan) return null
@@ -142,6 +126,8 @@ type PickerProps = Pick<PlannerTabProps, 'model' | 'picker'> & {
 const filters = ['all', 'good', 'bad', 'incomplete'] as const
 
 function TargetPicker({ model, picker, school, focus }: PickerProps) {
+  const domain = model.domain!
+  const { pathPlanner, orbTargets, eventTargets, endingTargets, isCompleted, chapterGoals } = domain
   const { lang, choose, displayTitle, chapterTitle, progress } = model
   const { group, query, setQuery, filter, setFilter } = picker
   const locale = { locale: lang }
@@ -155,7 +141,7 @@ function TargetPicker({ model, picker, school, focus }: PickerProps) {
     if (filter === 'incomplete' && isTargetCompleted(item)) return false
     return [
       displayTitle(item.id),
-      routeLabel(lang, routeOf(item.id)),
+      routeLabel(lang, routeOf(domain, item.id)),
       chapterTitle(pathPlanner.sectionOf(item.id)),
       model.nodeIndex?.get(item.id)?.endingMeta?.safeTag,
     ].some((label) => label?.toLocaleLowerCase(lang).includes(query.trim().toLocaleLowerCase(lang)))
@@ -200,7 +186,7 @@ function TargetPicker({ model, picker, school, focus }: PickerProps) {
     <>
       {goals.length > 0 && (
         <Card variant="muted" className="grid gap-2 p-2.5 text-xs" data-chapter-goals>
-          <strong>{m.ui_plan_current({ route: routeLabel(lang, routeOf(focus)) }, locale)}</strong>
+          <strong>{m.ui_plan_current({ route: routeLabel(lang, routeOf(domain, focus)) }, locale)}</strong>
           {goals.map((item) => (
             <div key={item.id} className="grid gap-1 rounded-lg bg-white p-2">
               <div className="flex items-center gap-1.5 font-medium">
@@ -350,9 +336,14 @@ function TargetPicker({ model, picker, school, focus }: PickerProps) {
 }
 
 function SmartRecommendations({ model, school }: Omit<PickerProps, 'picker' | 'focus'>) {
+  const domain = model.domain!
+  const { recommendations, orbTargets, isCompleted, plannerClears, endingAfter } = domain
   const { lang, progress, orbCount, choose, displayTitle } = model
   const locale = { locale: lang }
-  const smartRecommendations = useMemo(() => recommendations(progress, school, orbCount), [progress, school, orbCount])
+  const smartRecommendations = useMemo(
+    () => recommendations(progress, school, orbCount),
+    [recommendations, progress, school, orbCount],
+  )
   if (!smartRecommendations.items.length) {
     return smartRecommendations.mode === 'orbs' && !orbTargets.every((item) => isCompleted(item, progress)) ? (
       <p role="status">{m.ui_plan_no_orb({}, locale)}</p>
@@ -432,12 +423,12 @@ function AchievementMeter({ value, max, label }: { value: number; max: number; l
 }
 
 function filterAchievements(
-  model: Pick<AchievementProps['model'], 'progress' | 'lang' | 'displayTitle'>,
+  model: Pick<AchievementProps['model'], 'progress' | 'lang' | 'displayTitle' | 'domain'>,
   query: string,
   incomplete: boolean,
   remaining = false,
 ) {
-  const { progress, lang, displayTitle } = model
+  const { progress, lang, displayTitle, domain } = model
   const items = STEAM_ACHIEVEMENTS.map((item) => ({ item, ...presentAchievement(item, lang, progress) }))
   const needle = query.trim().toLocaleLowerCase(lang)
   return items.filter(({ item, unlocked, title, description }) => {
@@ -445,7 +436,8 @@ function filterAchievements(
     if ((remaining || incomplete) && unlocked) return false
     const labels = [title, description]
     labels.push(item.id)
-    if (item.kind === 'target') labels.push(displayTitle(item.targetId), routeLabel(lang, routeOf(item.targetId)))
+    if (item.kind === 'target')
+      labels.push(displayTitle(item.targetId), routeLabel(lang, routeOf(domain!, item.targetId)))
     return labels.some((label) => label.toLocaleLowerCase(lang).includes(needle))
   })
 }
@@ -506,6 +498,7 @@ function AchievementList({
 }
 
 function AchievementSummary({ model, item }: AchievementProps) {
+  const { plannerTargets } = model.domain!
   const { lang, progress, displayTitle, choose, onToggle } = model
   const locale = { locale: lang }
   const { unlocked, title, description } = presentAchievement(item, lang, progress)
@@ -559,13 +552,14 @@ function AchievementSummary({ model, item }: AchievementProps) {
 }
 
 function AchievementOverviewView({ model, item, school }: AchievementProps & Pick<PickerProps, 'school'>) {
+  const { nextOrbs, pathPlanner } = model.domain!
   const { lang, progress, displayTitle, choose } = model
   const locale = { locale: lang }
   const { unlocked, title } = presentAchievement(item, lang, progress)
   const meter = achievementProgress(item, model)
   const orbs = useMemo(
     () => (item.kind === 'orbs' && !unlocked ? nextOrbs(progress, school) : []),
-    [item.kind, unlocked, progress, school],
+    [item.kind, unlocked, nextOrbs, progress, school],
   )
   return (
     <>
@@ -612,6 +606,18 @@ type ActiveProps = Pick<PlannerTabProps, 'model' | 'planner' | 'onTabChange'> & 
 }
 
 function ActivePlanView({ model, planner, chosen, activePlan, onTabChange }: ActiveProps) {
+  const domain = model.domain!
+  const {
+    pathPlanner,
+    plannerData,
+    plannerClears,
+    clearRequirementLabel,
+    plannerTargets,
+    isCompleted,
+    canContinue,
+    completionKeys,
+    schoolOrder,
+  } = domain
   const { lang, progress, choose, displayTitle, chapterTitle, schoolLabel, schoolClearsCount, markSchool, onToggle } =
     model
   const { focus, target, history, onHistory, overlay, onOverlay, replayTarget, setReplayTarget } = planner
@@ -963,7 +969,8 @@ function ActivePlanView({ model, planner, chosen, activePlan, onTabChange }: Act
           const site = pathPlanner.activeSite(key, history.start)
           return (
             <p className="text-xs" key={key} data-plan-inferred={key}>
-              <strong>{m.ui_plan_critical({}, locale)}</strong> · {historyTitle(site, displayTitle, chapterTitle)}
+              <strong>{m.ui_plan_critical({}, locale)}</strong> ·{' '}
+              {historyTitle(domain, site, displayTitle, chapterTitle)}
               {colon}
               {answerLabel(model, key, answer, site)}
             </p>
@@ -984,7 +991,10 @@ function ActivePlanView({ model, planner, chosen, activePlan, onTabChange }: Act
                 onHistory({ ...history, [scope]: remaining })
               }}
             >
-              {historyTitle(site, displayTitle, chapterTitle, { colon, answer: answerLabel(model, key, answer, site) })}
+              {historyTitle(domain, site, displayTitle, chapterTitle, {
+                colon,
+                answer: answerLabel(model, key, answer, site),
+              })}
             </button>
           ))}
         </div>
@@ -1041,7 +1051,13 @@ function ActivePlanView({ model, planner, chosen, activePlan, onTabChange }: Act
 
 type PlanDetails = Pick<PlannerTabProps, 'model' | 'planner'> & { showReplay: boolean }
 
-function answerLabel({ lang, displayTitle }: PlanDetails['model'], key: string, answer: string | null, site = key) {
+function answerLabel(
+  { lang, displayTitle, domain }: PlanDetails['model'],
+  key: string,
+  answer: string | null,
+  site = key,
+) {
+  const { plannerData, pathPlanner } = domain!
   const locale = { locale: lang }
   if (!plannerData.questions[key]) return (answer === null ? m.ui_plan_history_no : m.ui_plan_history_yes)({}, locale)
   if (answer === null) return m.ui_plan_history_skip({}, locale)
@@ -1049,11 +1065,13 @@ function answerLabel({ lang, displayTitle }: PlanDetails['model'], key: string, 
 }
 
 function historyTitle(
+  domain: PlannerDomain,
   key: string,
   displayTitle: (id: string) => string,
   chapterTitle: (id: string) => string,
   confirmed?: { colon: string; answer: string },
 ) {
+  const { pathPlanner, plannerData } = domain
   const parent = pathPlanner.observationParent(key)
   const date = plannerData.saveDates[key]
   const heading = date ? displayTitle(date) : chapterTitle(pathPlanner.sectionOf(key))
@@ -1067,6 +1085,8 @@ function HistoryQuestions({
 }: Pick<PlanDetails, 'model' | 'planner'> & {
   inputs: ReturnType<ActiveProps['activePlan']['recovery']>['questions']
 }) {
+  const domain = model.domain!
+  const { pathPlanner } = domain
   const { lang, chapterTitle, displayTitle } = model
   const { history, onHistory } = planner
   const locale = { locale: lang }
@@ -1076,7 +1096,9 @@ function HistoryQuestions({
     const needed = accepts.map(label)
     return (
       <label className="block space-y-1" key={scope + ':' + key}>
-        <span className="block font-semibold wrap-anywhere">{historyTitle(site, displayTitle, chapterTitle)}</span>
+        <span className="block font-semibold wrap-anywhere">
+          {historyTitle(domain, site, displayTitle, chapterTitle)}
+        </span>
         {required && (
           <small className="block text-[var(--accent-leaf)]">
             {m.ui_plan_critical({}, locale)} · {needed.join(' / ')}
@@ -1135,6 +1157,8 @@ function PlanChecklist({
   decisions: Plan['choices']
   jump: (id: string) => React.ReactNode
 }) {
+  const domain = model.domain!
+  const { pathPlanner } = domain
   const { lang, chapterTitle, displayTitle } = model
   const { target, checked, setChecked } = planner
   const locale = { locale: lang }
@@ -1164,7 +1188,7 @@ function PlanChecklist({
     const destination = point.arms[0].destinations[0]
     return (
       <div key={step.visit} data-save-return={step.menu} className="grid min-w-0 gap-1 py-2">
-        <strong>{historyTitle(step.menu, displayTitle, chapterTitle)}</strong>
+        <strong>{historyTitle(domain, step.menu, displayTitle, chapterTitle)}</strong>
         {step.conditional === true && <p>{m.ui_plan_if_shown({}, locale)}</p>}
         {step.variable && destination.prior.map((reason, i) => <p key={i}>{reason.label}</p>)}
         <p>{m.ui_save_if({ choice: answerLabel(model, step.menu, step.choice) }, locale)}</p>
