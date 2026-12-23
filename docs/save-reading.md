@@ -34,8 +34,8 @@ progress fields from the game's own `_CL_sys01.inc`:
 | Field | Source | Guide result |
 | --- | --- | --- |
 | Current Light Orbs | `G[0]` (line 302) | Sets the current count exactly, from 0 to 13. A lower verified count replaces a higher manual count. |
-| Fuko Master | `G[22]` (line 321), or achievement `G[117]` (line 371) | Adds the **Fuko Master** event mark. |
-| Tomoyo's 64-hit combo | Achievement `G[118]` (line 372) | Adds the **64HIT** event mark. |
+| Fuko Master | `G[22]` (line 321), or achievement `G[117]` (line 371) | Sets the **Fuko Master** event mark to the verified save value. |
+| Tomoyo's 64-hit combo | Achievement `G[118]` (line 372) | Sets the **64HIT** event mark to the verified save value. |
 | April 14 tape menu | `G[20]` (`seen0414.ss:720`) | Zero skips the menu. Values 1 through 7 unlock it after the April 15 morning scene (`seen0415.ss:313–370`). |
 | Planner clears and first awards | Mapped flags in `G[1]` through `G[15]`, `G[30]` through `G[33]`, and `G[43]` | Replaces each mapped state with its verified value when it is 0 or 1. |
 
@@ -47,7 +47,7 @@ number.
 
 The report shows the orb count and the two event marks. If `G[0]` is absent or outside 0–13,
 the orb count is treated as unknown and the reader's current count is left
-alone. Verified events are still added.
+alone. Verified event marks are still updated.
 
 The planner maps the AFTER STORY unlock flags from the title promotion at
 `seen0001.ss:859` and the first-award flags from the sections' `clearAwards`.
@@ -122,8 +122,8 @@ the `G[1] === 1` requirement for carryover.
 
 | RealLive source | Effect |
 | --- | --- |
-| `G[22] === 1` | Add Fuko Master (`seen1430`). |
-| `G[23] === 1` or high score `G[1010] >= 64` | Add Tomoyo’s 64-hit combo (`seen2511`, `seen9071`). |
+| `G[22]` | Set the Fuko Master mark (`seen1430`) to the verified save value. |
+| `G[23]` or high score `G[1010] >= 64` | Set the 64HIT mark for Tomoyo’s 64-hit combo (`seen2511`, `seen9071`) to the verified save value. |
 | `G[35]` | Replace Ushio’s mark (`after_story_1860`). |
 | `G[42]` or `G[17]` | Replace the Amateur Baseball mark (`gunfight_0760`) when both inputs are binary. |
 | `G[16] === 1` | Add Ryou’s Good Ending (`fujibayashi_0490`). Steam English sets this at `seen3505:1457`. Memorial Edition never writes it, so zero preserves the manual mark. |
@@ -236,13 +236,16 @@ same localized unsupported-format message as any other unsupported save.
 
 - Both engines replace verified values for 20 clears and first awards and
   track the tape counter separately from the 12 School Life clears.
+- Both engines set Fuko Master (`Master`) and `64HIT` to the save’s verified values.
+  True adds the mark. Verified false clears even a manual mark and can re-lock
+  dependent outcomes or achievements. Unknown or nonbinary event states leave
+  the corresponding marks unchanged.
 - Siglus can replace four additional ending and event marks together with
   their visited ticks. It also syncs six independent Steam achievement keys.
 - RealLive can replace the Ushio and Amateur Baseball marks and can add Ryou.
   It leaves every `ach:*` mark untouched. Both engines preserve other manual marks.
 - A valid saved orb count replaces the current count exactly, including a lower
   count after the game spends an orb. An unknown count leaves the count alone.
-- Verified event marks are added only when they are not already checked.
 - Unavailable flag values leave the corresponding marks alone.
 - A single malformed, unsupported or non-`.sav` file shows a concise localized error
   and makes no progress change.
