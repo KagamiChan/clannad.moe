@@ -116,11 +116,16 @@ guide graph. The offline reachability model stays with the formal tooling.
 ## Verification Boundaries
 
 CI checks the guide against independent evidence such as Steam menus and save
-files. Strict Zod schemas enforce stored data contracts. Graph and locale
-validators check relationships across files. Apply shared invariants to the
-whole corpus, Storybook catalog, and rendered UI wherever possible. Keep
-negative controls that mutate valid inputs and prove rejection, and exercise
-real interactions such as drawer history and offline recovery in the browser.
+files. The web checks in `pnpm check` include `scripts/web/validate.ts` and
+Vitest suites such as `guide-validation.test.ts`, `boundaries.test.ts` and
+`presentation.test.ts`. Strict Zod schemas enforce stored data contracts.
+Graph and locale validators check relationships across files. Separate CI
+jobs run Playwright E2E checks and Lean verification.
+
+The [offline node audit](../baseline/node-schema-and-ui.md) compares search
+and chart identity across the full corpus, measures Storybook coverage and
+runs additional negative probes against validators. Keep focused regression
+tests for soundness fixes in CI.
 
 Run `pnpm test` to generate a fresh guide snapshot and run Vitest. The planner
 corpus suite partitions menus and targets across workers. Each entry is checked
