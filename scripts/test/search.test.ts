@@ -118,6 +118,66 @@ test('context removes repeated labels and uses the locale separator', () => {
   }
   expect(resultContext(hit, 'en')).toBe('A · B · C')
   expect(resultContext(hit, 'ja')).toBe('A・B・C')
+
+  const distinctDate = {
+    ...hit,
+    sectionTitle: 'April 25–May 11',
+    date: 'May 2',
+    parent: undefined,
+    ancestors: undefined,
+  }
+  expect(resultContext(distinctDate, 'en')).toBe('A · April 25–May 11 · May 2')
+  const sameDate = { ...distinctDate, sectionTitle: 'April 15', date: 'April 15' }
+  expect(resultContext(sameDate, 'en')).toBe('A · April 15')
+})
+
+test('date formats match the same note without expanding ordinary prefixes to dates', () => {
+  const text = 'Meet on April 15'
+  const search = createSearcher({
+    ...indexes.en,
+    sections: { example: { title: 'Chapter', routeId: 'example', route: 'Route', routeTerms: [] } },
+    docs: [
+      { kind: 'event', sectionId: 'example', nodeId: 'note', text: 'Meeting', fields: [{ kind: 'note', text }] },
+      { kind: 'event', sectionId: 'example', nodeId: 'word', text: 'Dates' },
+      { kind: 'event', sectionId: 'example', nodeId: 'other', text: 'April 1' },
+    ],
+    aggregates: [],
+  })
+
+  for (const query of ['date', 'dat']) {
+    expect(search(query).map((hit) => hit.nodeId)).toEqual(['word'])
+  }
+  for (const query of ['4/15', '０４／１５', '4-15', '4.15', '4月15日', 'Apr. 15', 'April 15']) {
+    expect(search(query)).toMatchObject([{ nodeId: 'note', snippet: text }])
+  }
+  expect(search('4/1')).toMatchObject([{ nodeId: 'other' }])
+  expect(search('4/15 meeting', 'and')).toMatchObject([{ nodeId: 'note' }])
+  expect(search('4/15 dates', 'and')).toEqual([])
+})
+
+test('invalid calendar dates do not match and ordinary numbers remain searchable', () => {
+  expect(en('4/31', 'and')).toEqual([])
+  expect(en('round 4', 'and').every((hit) => hit.kind !== 'date')).toBe(true)
+})
+
+test('search indexes exclude previous-day transition stubs', () => {
+  const stubIds = new Set([
+    'apr14_0110',
+    'apr15_0330',
+    'apr16_0470',
+    'apr17_0580',
+    'apr18_0890',
+    'apr19_0490',
+    'apr20_0800',
+    'apr21_0630',
+    'apr22_0880',
+    'apr23_1210',
+    'apr24_0900',
+    'apr25_0270',
+  ])
+  for (const localeIndex of [indexes.en, indexes.zh, indexes.ja]) {
+    expect(localeIndex.docs.some((doc) => stubIds.has(doc.nodeId))).toBe(false)
+  }
 })
 
 test('blank and unmatched queries yield no hits', () => {
