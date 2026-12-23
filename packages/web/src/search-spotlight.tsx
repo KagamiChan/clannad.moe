@@ -5,6 +5,7 @@ import { badgeVariants } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Kbd } from '@/components/ui/kbd'
+import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import { Toggle } from '@/components/ui/toggle'
 import { NativeSelect } from '@/components/ui/native-select'
 import { memo, useDeferredValue, useEffect, useId, useMemo, useRef, useState, type KeyboardEvent } from 'react'
@@ -17,12 +18,17 @@ import { EventIcon, RouteIcon } from './icons'
 import { coreValue, kindLabel, localeSeparator, m, type Lang } from './i18n'
 import { useAsyncResource } from './use-async-resource'
 import { resultContext } from './search-match'
-import { loadSearch, visibleResults, type SearchResult } from './search'
+import { loadSearch, visibleResults, type SearchMatchMode, type SearchResult } from './search'
 
-function compileHighlightPattern(query: string): RegExp | null {
+function compileHighlightPattern(query: string, lang: Lang): RegExp | null {
   const trimmed = query.trim()
   if (!trimmed) return null
-  const terms = trimmed.split(/\s+/).map((term) => term.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'))
+  const phrases = new Set(trimmed.split(/\s+/))
+  const segmenter = new Intl.Segmenter(lang, { granularity: 'word' })
+  for (const { segment, isWordLike } of segmenter.segment(trimmed)) {
+    if (isWordLike) phrases.add(segment)
+  }
+  const terms = [...phrases].map((term) => term.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'))
   return new RegExp('(' + terms.join('|') + ')', 'gi')
 }
 
@@ -79,6 +85,7 @@ function SearchPanel({ lang, onJump, onProgress, onOpenChange }: Omit<Props, 'op
   const list = useId()
   const [query, setQuery] = useState('')
   const deferredQuery = useDeferredValue(query)
+  const [mode, setMode] = useState<SearchMatchMode>('or')
   const [kind, setKind] = useState('')
   const [story, setStory] = useState(false)
   const [grouped, setGrouped] = useState(false)
@@ -87,9 +94,9 @@ function SearchPanel({ lang, onJump, onProgress, onOpenChange }: Omit<Props, 'op
   const { value: searcher, failed } = useAsyncResource(loadSearch, lang)
   const announce = useAnnounce()
 
-  const matches = useMemo(() => searcher?.(deferredQuery) ?? [], [searcher, deferredQuery])
+  const matches = useMemo(() => searcher?.(deferredQuery, mode) ?? [], [searcher, deferredQuery, mode])
   const { hits, total } = useMemo(() => visibleResults(matches, kind, story, grouped), [matches, kind, story, grouped])
-  const highlightPattern = useMemo(() => compileHighlightPattern(deferredQuery), [deferredQuery])
+  const highlightPattern = useMemo(() => compileHighlightPattern(deferredQuery, lang), [deferredQuery, lang])
   const segments = useMemo(() => {
     type Segment =
       | { type: 'option'; hit: SearchResult; index: number }
@@ -113,7 +120,7 @@ function SearchPanel({ lang, onJump, onProgress, onOpenChange }: Omit<Props, 'op
 
   useEffect(() => {
     if (resultsRef.current) resultsRef.current.scrollTop = 0
-  }, [deferredQuery, kind, story, grouped])
+  }, [deferredQuery, mode, kind, story, grouped])
 
   useEffect(() => {
     if (failed) {
@@ -132,7 +139,7 @@ function SearchPanel({ lang, onJump, onProgress, onOpenChange }: Omit<Props, 'op
         (total > hits.length ? m.ui_results_cap({ count: hits.length }, loc) : '')
       : m.ui_no_results({}, loc)
     return announce(message, { politeness: 'polite', debounceMs: 300 })
-  }, [announce, deferredQuery, failed, grouped, hasQuery, hits.length, kind, lang, searcher, story, total])
+  }, [announce, deferredQuery, mode, failed, grouped, hasQuery, hits.length, kind, lang, searcher, story, total])
   const resetSelection = () => {
     setActive(-1)
     input.current?.focus()
@@ -214,6 +221,20 @@ function SearchPanel({ lang, onJump, onProgress, onOpenChange }: Omit<Props, 'op
         </div>
       </div>
       <div className="flex shrink-0 flex-wrap items-center gap-2 border-y border-[var(--border-soft)] bg-[var(--bg-sidebar)] px-3 py-2 text-xs">
+        <ToggleGroup
+          type="single"
+          value={mode}
+          aria-label={m.ui_search_mode({}, locale)}
+          onValueChange={(value) => {
+            if (value === 'or' || value === 'and') {
+              setMode(value)
+              resetSelection()
+            }
+          }}
+        >
+          <ToggleGroupItem value="or">{m.ui_search_mode_or({}, locale)}</ToggleGroupItem>
+          <ToggleGroupItem value="and">{m.ui_search_mode_and({}, locale)}</ToggleGroupItem>
+        </ToggleGroup>
         <NativeSelect
           wrapperClassName="min-w-0"
           className="min-w-0"
@@ -259,7 +280,13 @@ function SearchPanel({ lang, onJump, onProgress, onOpenChange }: Omit<Props, 'op
         </Toggle>
       </div>
       {!hasQuery && searcher ? (
-        <p className="p-8 text-center text-sm text-muted-foreground">{m.ui_search_prompt({}, locale)}</p>
+        <div className="min-h-0 overflow-y-auto p-4 text-muted-foreground">
+          <p className="mb-3 text-center text-sm">{m.ui_search_prompt({}, locale)}</p>
+          <div className="mx-auto max-w-lg space-y-2 rounded-lg bg-[var(--bg-sidebar)] p-3 text-xs leading-relaxed">
+            <p>{m.ui_search_mode_hint({}, locale)}</p>
+            <p>{m.ui_search_external_hint({}, locale)}</p>
+          </div>
+        </div>
       ) : (
         <div
           ref={resultsRef}
@@ -284,7 +311,24 @@ function SearchPanel({ lang, onJump, onProgress, onOpenChange }: Omit<Props, 'op
             </small>
           )}
           {searcher && !total && (
-            <p className="empty p-8 text-center text-sm text-muted-foreground">{m.ui_no_results({}, locale)}</p>
+            <div className="text-center">
+              <p className="empty p-8 text-center text-sm text-muted-foreground">{m.ui_no_results({}, locale)}</p>
+              {mode === 'and' && (
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={() => {
+                    setMode('or')
+                    resetSelection()
+                  }}
+                >
+                  {m.ui_search_try_or({}, locale)}
+                </Button>
+              )}
+              <p className="mx-auto max-w-lg p-3 text-xs leading-relaxed text-muted-foreground">
+                {m.ui_search_external_hint({}, locale)}
+              </p>
+            </div>
           )}
           <div id={list} role="listbox" aria-label={label}>
             {segments.map((segment, segmentIndex) => {

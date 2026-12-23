@@ -21,9 +21,9 @@ The browser and HTTP checks run the built app in the local Cloudflare Workers ru
 
 ### Guide search
 
-The [guide generator](docs/architecture.md#guide-generation) builds a separate search index for each locale before tests and builds. Development and Storybook servers watch `data/` and regenerate changed files automatically. The guide loads its index on the first search. `pnpm test` checks deterministic output, public labels, and the labeled retrieval benchmark.
+The [guide generator](docs/architecture.md#guide-generation) builds a separate search index for each locale before tests and builds. Development and Storybook servers watch `data/` and regenerate changed files automatically. The guide loads its index on the first search. MiniSearch uses Intl.Segmenter to split queries into words. Search matches any word by default. Select AND to require every word across the card’s fields.
 
-Use a manifest route ID for an alternate route name or a `sectionId` and `nodeId` pair for a card alias. Add a labeled query when the alias covers new behavior. Titles and choice wording come from the localized guide data. [Editorial search aliases](data/search-aliases.json) · [Search benchmark](scripts/test/fixtures/search-benchmark.json)
+Use a manifest route ID for an alternate route name or a `sectionId` and `nodeId` pair for a card alias. Titles and choice wording come from the localized guide data. [Editorial search aliases](data/search-aliases.json) · [Search tests](scripts/test/search.test.ts)
 
 ### Public chapter URLs and exports
 
