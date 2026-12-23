@@ -855,6 +855,14 @@
         "summaryId": "node.apr15_0230.comment.summary",
         "cautionId": "node.apr15_0230.comment.caution",
         "eventNoteId": "node.apr15_0230.comment.eventNote",
+        "selectRefs": [
+          {
+            "kind": "node",
+            "sectionId": "public/apr-15",
+            "nodeId": "apr15_0250",
+            "color": "blue"
+          }
+        ],
         "events": [
           false,
           false,

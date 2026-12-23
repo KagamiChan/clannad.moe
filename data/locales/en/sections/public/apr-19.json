@@ -71,6 +71,6 @@
     "node.apr19_0330.comment.summary": "",
     "node.apr19_0330.comment.caution": "",
     "node.apr19_0330.comment.eventNote": "",
-    "node.apr19_0330.comment.select": "Choosing {1} at {0} on April 18 closed {2}. Alongside {3} and {4}, you now get {5} in place of the reference room."
+    "node.apr19_0330.comment.select": "Choosing {1} at {0} on April 18 closed {2}. Alongside {3} and {4}, {5} appears in place of {6}."
   }
 }
