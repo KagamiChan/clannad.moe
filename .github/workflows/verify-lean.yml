@@ -190,6 +190,24 @@ jobs:
           if-no-files-found: error
           retention-days: 1
 
+  clannad-tests-corpus-free:
+    needs: [build-lean]
+    if: ${{ needs.build-lean.outputs.run-clannad == 'true' }}
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: formal
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Restore Lean build
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: formal/.lake/build
+          key: ${{ needs.build-lean.outputs.cache-key }}
+          fail-on-cache-miss: true
+      - name: Run corpus-free CLANNAD regression tests
+        run: .lake/build/bin/clannad-verify --test --corpus-free
+
   clannad-tests:
     needs: [build-lean, clannad-strict-gaps]
     if: ${{ needs.build-lean.outputs.run-clannad == 'true' }}
@@ -204,7 +222,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
-        # Only plannerTests invokes Node. The eighth suite maps to shard 4/4 in VerifyMain.lean.
+        # Only plannerTests invokes Node. Cost-weighted sharding pins planner to shard 4/4 in VerifyMain.lean.
         if: &planner-shard ${{ matrix.shard == '4/4' }}
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         if: *planner-shard
@@ -229,10 +247,10 @@ jobs:
       - name: Run sharded CLANNAD regression tests
         run: |
           cp "${{ runner.temp }}/clannad-test-inputs/planner-graph.json" planner-graph.json
-          .lake/build/bin/clannad-verify --test --corpus "${{ runner.temp }}/clannad-test-inputs/corpus.json" --shard "${{ matrix.shard }}"
+          .lake/build/bin/clannad-verify --test --corpus-only --corpus "${{ runner.temp }}/clannad-test-inputs/corpus.json" --shard "${{ matrix.shard }}"
 
   verify-lean:
-    needs: [build-lean, steam-verify, clannad-strict-gaps, clannad-tests]
+    needs: [build-lean, steam-verify, clannad-strict-gaps, clannad-tests-corpus-free, clannad-tests]
     if: always()
     runs-on: ubuntu-latest
     steps:
@@ -243,6 +261,7 @@ jobs:
           RUN_CLANNAD: ${{ needs.build-lean.outputs.run-clannad }}
           STEAM_RESULT: ${{ needs.steam-verify.result }}
           STRICT_GAPS_RESULT: ${{ needs.clannad-strict-gaps.result }}
+          CORPUS_FREE_TESTS_RESULT: ${{ needs.clannad-tests-corpus-free.result }}
           TESTS_RESULT: ${{ needs.clannad-tests.result }}
         run: |
           if [ "$BUILD_RESULT" != "success" ]; then
@@ -275,6 +294,10 @@ jobs:
               echo "clannad-strict-gaps did not succeed: $STRICT_GAPS_RESULT" >&2
               exit 1
             fi
+            if [ "$CORPUS_FREE_TESTS_RESULT" != "success" ]; then
+              echo "clannad-tests-corpus-free did not succeed: $CORPUS_FREE_TESTS_RESULT" >&2
+              exit 1
+            fi
             if [ "$TESTS_RESULT" != "success" ]; then
               echo "clannad-tests did not succeed: $TESTS_RESULT" >&2
               exit 1
@@ -282,6 +305,10 @@ jobs:
           else
             if [ "$STRICT_GAPS_RESULT" != "skipped" ]; then
               echo "clannad-strict-gaps was expected to be skipped, got: $STRICT_GAPS_RESULT" >&2
+              exit 1
+            fi
+            if [ "$CORPUS_FREE_TESTS_RESULT" != "skipped" ]; then
+              echo "clannad-tests-corpus-free was expected to be skipped, got: $CORPUS_FREE_TESTS_RESULT" >&2
               exit 1
             fi
             if [ "$TESTS_RESULT" != "skipped" ]; then
