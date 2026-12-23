@@ -76,12 +76,72 @@ function findDateSpanIndex(normalized: string, targetToken: string): number {
   return -1
 }
 
+const katakanaRunPattern = /[ァ-ヶー]{2,}/g
+const katakanaTokenPattern = /^[ァ-ヶー]{2,}$/
+const katakanaCharPattern = /[ァ-ヶ]/
+const hiraganaRunPattern = /[ぁ-ゖー]+/g
+const standaloneHiraganaRunPattern = /^[ぁ-ゖー]+$/
+
+let jaWordSegmenter: Intl.Segmenter | undefined
+
+function getJaSegmenter() {
+  return (jaWordSegmenter ??= new Intl.Segmenter('ja', { granularity: 'word' }))
+}
+
+function toKatakana(text: string) {
+  return text.replace(/[ぁ-ゖ]/g, (h) => String.fromCharCode(h.charCodeAt(0) + 0x60))
+}
+
+function toHiragana(text: string) {
+  return text.replace(/[ァ-ヶ]/g, (k) => String.fromCharCode(k.charCodeAt(0) - 0x60))
+}
+
+function normalizeJaIndexEntry(text: string) {
+  const normalized = text.normalize('NFKC')
+  const trimmed = normalized.trim()
+  return standaloneHiraganaRunPattern.test(trimmed) && trimmed.includes('ー') ? toKatakana(normalized) : normalized
+}
+
+function collectKatakanaTerms(text: string | undefined, lexicon: Set<string>, segmenter: Intl.Segmenter) {
+  if (!text) return
+  const normalized = normalizeJaIndexEntry(text)
+  for (const match of normalized.matchAll(katakanaRunPattern)) {
+    const run = match[0]
+    if (!katakanaCharPattern.test(run)) continue
+    const folded = toHiragana(run)
+    if (lexicon.has(folded)) continue
+    lexicon.add(folded)
+    for (const { segment, isWordLike } of segmenter.segment(run)) {
+      if (isWordLike && katakanaTokenPattern.test(segment) && katakanaCharPattern.test(segment)) {
+        lexicon.add(toHiragana(segment))
+      }
+    }
+  }
+}
+
+export function buildKatakanaLexicon(index: SearchIndex): Set<string> {
+  const lexicon = new Set<string>()
+  if (index.lang !== 'ja') return lexicon
+  const segmenter = getJaSegmenter()
+  for (const { route, title, routeTerms } of Object.values(index.sections)) {
+    collectKatakanaTerms(route, lexicon, segmenter)
+    collectKatakanaTerms(title, lexicon, segmenter)
+    for (const term of routeTerms) collectKatakanaTerms(term, lexicon, segmenter)
+  }
+  collectKatakanaTerms(index.achievementLabel, lexicon, segmenter)
+  for (const doc of [...index.docs, ...index.aggregates]) {
+    collectKatakanaTerms(doc.text, lexicon, segmenter)
+    for (const alias of doc.aliases ?? []) collectKatakanaTerms(alias, lexicon, segmenter)
+    for (const field of doc.fields ?? []) collectKatakanaTerms(field.text, lexicon, segmenter)
+    collectKatakanaTerms(doc.date, lexicon, segmenter)
+    collectKatakanaTerms(doc.parent, lexicon, segmenter)
+    for (const ancestor of doc.ancestors ?? []) collectKatakanaTerms(ancestor, lexicon, segmenter)
+  }
+  return lexicon
+}
+
 function processTerm(term: string) {
-  return term
-    .normalize('NFKC')
-    .toLowerCase()
-    .replace(/[’‘']/g, "'")
-    .replace(/[ァ-ヶ]/g, (k) => String.fromCharCode(k.charCodeAt(0) - 0x60))
+  return toHiragana(term.normalize('NFKC').toLowerCase().replace(/[’‘']/g, "'"))
 }
 
 function preview(text: string, at: number) {
@@ -113,30 +173,57 @@ function fieldName(kind: SearchField['kind']) {
   return kind === 'catalog' ? 'catalog' : 'notes'
 }
 
-export function normalizeForSegment(text: string, lang: LangKey) {
+export function normalizeForSegment(text: string, lang: LangKey, katakanaLexicon?: ReadonlySet<string>) {
   const normalized = text.normalize('NFKC')
-  if (lang !== 'ja') return normalized
-  return normalized.replace(/[ぁ-ゖ]+ー[ぁ-ゖー]*/g, (run) =>
-    run.replace(/[ぁ-ゖ]/g, (h) => String.fromCharCode(h.charCodeAt(0) + 0x60)),
-  )
+  if (lang !== 'ja' || !katakanaLexicon?.size) return normalized
+  const segmenter = getJaSegmenter()
+  return normalized.replace(hiraganaRunPattern, (run) => {
+    const segments = Array.from(segmenter.segment(run), (part) => part.segment)
+    let promoted = ''
+    for (let i = 0; i < segments.length;) {
+      let bestEnd = -1
+      let bestMatch = ''
+      let candidate = ''
+      for (let j = i; j < segments.length; j++) {
+        candidate += segments[j]
+        if (katakanaLexicon.has(candidate)) {
+          bestEnd = j
+          bestMatch = candidate
+        }
+      }
+      if (bestEnd >= i) {
+        promoted += toKatakana(bestMatch)
+        i = bestEnd + 1
+      } else {
+        promoted += segments[i]
+        i += 1
+      }
+    }
+    return promoted
+  })
 }
 
 export function createSearcher(index: SearchIndex) {
-  const segmenter = new Intl.Segmenter(index.lang === 'zh' ? 'zh-CN' : index.lang, { granularity: 'word' })
+  const segmenter =
+    index.lang === 'ja'
+      ? getJaSegmenter()
+      : new Intl.Segmenter(index.lang === 'zh' ? 'zh-CN' : index.lang, { granularity: 'word' })
+  const katakanaLexicon = index.lang === 'ja' ? buildKatakanaLexicon(index) : undefined
   const segmentWords = (text: string) =>
     Array.from(segmenter.segment(text))
       .filter((s) => s.isWordLike)
       .map((s) => s.segment)
   const search = new MiniSearch({
     fields: Object.keys(boost),
-    stringifyField: (values: string[]) => values.join(' '),
+    stringifyField: (values: string[]) => (index.lang === 'ja' ? values.map(normalizeJaIndexEntry) : values).join(' '),
     // Segment NFKC text before folding kana so katakana loanwords keep their word boundaries.
     tokenize: (text, field) => {
-      const normalized = normalizeForSegment(text, index.lang)
       if (!field) {
+        const normalized = normalizeForSegment(text, index.lang, katakanaLexicon)
         const { tokens, remainder } = normalizeDateSpans(normalized)
         return [...tokens, ...segmentWords(remainder)]
       }
+      const normalized = text.normalize('NFKC')
       const words = segmentWords(normalized)
       if (!dateIndexedFields.has(field)) return words
       const { tokens } = normalizeDateSpans(normalized)
