@@ -119,6 +119,38 @@ def checkTitleFrontier : IO Unit := do
   let found ← discover p (Solver.buildGraph p #[atMenu]) #[task] {} {newPoints := points}
   unless found.proved.contains key do throw (IO.userError "discarded a distinct title history")
 
+  -- Every checkpoint took option zero, so only a fresh title can satisfy the
+  -- second menu's guard. The last interrupt reproduces that title in round two.
+  let slot : Slot := ⟨.f,0⟩
+  let choices := #[Choice.mk 1 none,⟨2,none⟩]
+  let scene := Scene.mk 1 #[] (.flat #[⟨1,.menu slot choices⟩,
+    ⟨2,.menu ⟨.f,1⟩ choices⟩,⟨3,.returnmenu⟩])
+  let p := Program.mk [scene] #[⟨1,1,.lit 1⟩] ⟨.g,0⟩ #[] #[]
+  let goal : Observation := ⟨⟨1,1⟩,some (.choose 0),some (.read slot,true),none,0⟩
+  let task : Verify.Task := {
+    key := ("fixture","checkpoint-starved title")
+    plans := [[goal]]
+    covered := fun _ => false
+    accepts := fun cert => checkCertificate p [goal] cert
+    titleStateOnly := true }
+  let mut title : Solver.Path := {}
+  let mut checkpoints : Array (Cursor × Checkpoint) := #[]
+  for _ in [:193] do
+    let some path := (title.step p (.enter 0)).bind (·.step p (.choose 0))
+      | throw (IO.userError "missing second menu")
+    checkpoints := checkpoints.push (goal.cursor, {path, memory := {}, hit := default, origins := []})
+    let some back := path.step p .interrupt | throw (IO.userError "missing return to title")
+    title := back
+  let graph := Solver.buildGraph p #[goal]
+  let found ← discover p graph #[task] {} {newPoints := checkpoints}
+  unless found.diags[task.reportKey]?.any (·.hitExpandedLimit) && found.proved.contains task.key do
+    throw (IO.userError "checkpoint search permanently suppressed a recurring title state")
+
+  -- Repeated seeds spend the same budget but leave no queued prefix for round two.
+  let found ← discover p graph #[task] {} {newPoints := Array.mkArray 193 checkpoints[0]!}
+  unless found.proved.contains task.key do
+    throw (IO.userError "discovery terminated with a budget-starved title")
+
 private def prologueChoice (p : Program) (c : Catalog) : IO Trace := do
   let some #[goal] := c.goals["apr14_0030"]? | throw (IO.userError "missing prologue option mapping")
   let (_,path) ← IO.ofExcept (search p [goal])

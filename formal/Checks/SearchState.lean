@@ -76,6 +76,75 @@ def searchStateTests : IO Unit := do
     let .found path cut := findPrepared p graph ret goals slices #[start] 12 accept
       (({} : Std.HashSet Cursor).insert (pc 0)) | throw (IO.userError s!"lost accepted arm {arm}")
     require (accept path cut && path.state.regs.read mode == 2) "search lost promotion order or the witness cut"
-  IO.println "Checked indexed registers, ordered states, title promotions, live keys and trusted acceptance of both arms."
+  -- Verify FastPath-backed titlePrefixes matches reference list-backed Path.step BFS.
+  let refTitlePrefixes (prog : Program) (starts : Array Path) (budget : Nat) : Array Path × Bool := Id.run do
+    let mut roots : Std.HashSet (NameMode × Moves) := {}
+    let mut queue : Array (Nat × Path) := #[]
+    for path in starts do
+      let key := (path.state.names, path.moves)
+      if roots.contains key then continue
+      roots := roots.insert key
+      queue := queue.push (queue.size, path)
+    let initial := queue.size
+    let mut seen : Std.HashSet (Nat × Option Cursor × List Cursor × Store × Bool × NameMode) := {}
+    let mut titles := #[]
+    let mut head := 0
+    while head < queue.size && head < budget do
+      let (root, path) := queue[head]!
+      head := head + 1
+      let s := path.state
+      let key := (root, s.cursor, s.stack, s.regs, s.syscomEnabled, s.names)
+      if seen.contains key then continue
+      seen := seen.insert key
+      if s.cursor.isNone && head > initial then titles := titles.push path
+      if let some pos := s.cursor then
+        let room := prog.narrationRoom pos
+        if room > 0 then
+          if let some back := path.step prog .interrupt then queue := queue.push (root, back)
+          queue := queue.push (root, path.afterNarrations pos room)
+          continue
+      let actions := match s.cursor with
+        | none => (List.range prog.entries.size).map Action.enter
+        | some pos => match (prog.fetch pos).map Instr.op with
+          | some (.menu _ opts) => .interrupt :: (List.range opts.size).map Action.choose
+          | some (.nar _) => [.interrupt, .advance]
+          | some (.dialog _) => [.answer false, .answer true]
+          | _ => [.advance]
+      for a in actions do
+        if let some next := path.step prog a then queue := queue.push (root, next)
+    return (titles, head < queue.size)
+  let bfsCode1 := Code.branch 2 (.narration 2 0 0) (.flat #[
+    ⟨10, .menu flag opts⟩,
+    ⟨11, .dialog other⟩,
+    ⟨12, .set saved (.bin .add (.read saved) (.read flag))⟩,
+    ⟨13, .syscom false⟩,
+    ⟨14, .nar none⟩,
+    ⟨15, .returnmenu⟩])
+  let bfsCode2 := Code.flat #[
+    ⟨20, .set saved (.lit 3)⟩,
+    ⟨21, .nar none⟩,
+    ⟨22, .returnmenu⟩]
+  let bfsProg : Program := ⟨[Scene.mk 1 #[] bfsCode1, Scene.mk 2 #[] bfsCode2],
+    #[⟨0, 1, .lit 1⟩, ⟨1, 2, .read saved⟩], mode,
+    #[⟨0, .read saved, 1⟩, ⟨1, .read mode, 2⟩], #[2]⟩
+  let bfsStarts : Array Path := #[
+    { state := { regs := seed, names := .custom 0 } },
+    { state := { cursor := some ⟨1, 0⟩, regs := [(flag, 1), (saved, 2)], names := .steamDefault }, moves := [(.enter 0, 1)] },
+    { state := { regs := seed, names := .custom 0 } } -- duplicate start
+  ]
+  for budget in [1, 4, 12, 64, 192] do
+    let (actual, actLim) := titlePrefixes bfsProg bfsStarts budget
+    let (expected, expLim) := refTitlePrefixes bfsProg bfsStarts budget
+    require (actLim == expLim && actual.size == expected.size)
+      s!"titlePrefixes limited/count mismatch at budget {budget}: actual=({actual.size},{actLim}), expected=({expected.size},{expLim})"
+    for (a, e) in actual.zip expected do
+      require (a.state == e.state && a.moves == e.moves)
+        s!"titlePrefixes path mismatch at budget {budget}"
+  -- Verify titleKeyStateWithMask agrees with titleKeyState on both title and non-title states.
+  let mask := titleGuardMask bfsProg
+  for st in [initial, { cursor := some ⟨1, 2⟩, regs := seed, stack := [⟨1, 3⟩], syscomEnabled := false, names := .custom 0 }] do
+    require (titleKeyStateWithMask mask st == titleKeyState bfsProg st)
+      "titleKeyStateWithMask disagreed with titleKeyState"
+  IO.println "Checked indexed registers, ordered states, title promotions, live keys, FastPath titlePrefixes parity and trusted acceptance of both arms."
 
 end Checks

@@ -267,6 +267,8 @@ def main (_args : List String) : IO Unit := do
   Checks.checkTitleFrontier
   Verify.checkSuffixSearchCache
   Verify.checkTitleMenuBypass
+  Verify.checkTitleStatePerPlanRetirement
+  Verify.checkSharedSuffixCacheAcrossTasks
   Verify.checkTaskTitleStateFlags program sections table
   let (occurrences, physical) ← IO.ofExcept do
     sceneIndexTests
