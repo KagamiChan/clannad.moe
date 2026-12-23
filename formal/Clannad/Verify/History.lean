@@ -42,9 +42,46 @@ def skipFinding (p : Program) (c : Catalog) (ch : Guide.Section) (n : Guide.Node
       else "the guard also matches with no visit to the referenced menu in this run")
   return none
 
-private abbrev ChoiceResults := Std.HashMap String (R Evidence)
+abbrev ChoiceResults := Std.HashMap String (R Evidence)
 
 def historyLookup (corpus : Corpus) : Cursor → Array Path := corpus.atSite
+
+private def cachedHistoryLookup (corpus : Corpus) (cache : TracePrefixCache) (pos : Cursor) :
+    Array (Path × Option (State × Choices × List (Cursor × Action))) :=
+  (corpus.atSiteHits pos).map fun (path, hit) =>
+    (path, (cache[hit.trace]?.bind (·[hit.start]?)).map fun es => (es.state, es.choices, es.inputs))
+
+private def cachedSiblingLookup (corpus : Corpus) (cache : TracePrefixCache) (pos : Cursor) :
+    Array (Path × Option (State × Choices)) :=
+  (corpus.atSiteHits pos).map fun (path, hit) =>
+    (path, (cache[hit.trace]?.bind (·[hit.start]?)).map fun es => (es.state, es.choices))
+
+/-- Collect `(trace, start)` prefix offsets needed by `nodeSkipEvidence` for
+`choiceRef` skip scans so `TracePrefixCache` can serve them without re-replaying. -/
+def historySkipOffsets (p : Program) (c : Catalog) (chapters : Array Guide.Section)
+    (corpus : Corpus) (proved : Proved) (needed : Std.HashMap Nat (Std.HashSet Nat)) :
+    Std.HashMap Nat (Std.HashSet Nat) := Id.run do
+  let mut acc := needed
+  let addHit := fun (m : Std.HashMap Nat (Std.HashSet Nat)) (hit : Hit) =>
+    if hit.trace < corpus.traces.size then
+      m.alter hit.trace fun s => some ((s.getD {}).insert hit.start)
+    else m
+  for ch in chapters do
+    for n in ch.nodes do
+      unless n.choiceRef.isSome do continue
+      if (siblingDeclarationError? p c ch n).isSome then continue
+      if proved.contains ("includesSkipped", n.id) then continue
+      if siblingDeclared p c ch n && !usesSchoolSave c n then
+        for g in siblingSkipGuards p c ch n do
+          for (path, hit) in corpus.atSiteHits g.cursor do
+            if g.matches path.state .advance then
+              acc := addHit acc hit
+      if let .ok (_, guards) := historyAnchors p c n then
+        for g in guards do
+          for (path, hit) in corpus.atSiteHits g.cursor do
+            if g.matches path.state .advance then
+              acc := addHit acc hit
+  return acc
 
 /-- The final report's choice evidence for one menu node: a proved witness on the
 exact branch, otherwise the original preceding-choice search. A structurally
@@ -68,18 +105,40 @@ def nodeChoiceEvidence (p : Program) (c : Catalog) (ch : Guide.Section)
     else precedingChoice p c n false lookup
 
 def nodeSkipEvidence (p : Program) (c : Catalog) (ch : Guide.Section)
-    (lookup : Cursor → Array Path) (proved : Proved) (n : Guide.Node) : R Evidence :=
+    (lookup : Cursor → Array Path) (proved : Proved) (n : Guide.Node)
+    (corpus : Option Corpus := none) (cache : TracePrefixCache := #[]) : R Evidence :=
   match proved[("includesSkipped",n.id)]? with
   | some hit => .ok ⟨hit.stop⟩
   | none =>
-    if siblingDeclared p c ch n && !usesSchoolSave c n then
-      match siblingSkipEvidence? p c ch n lookup with
-      | some evidence => .ok evidence
-      | none =>
-        match siblingDeclarationError? p c ch n with
-        | some message => .error message
-        | none => precedingChoice p c n true lookup
-    else precedingChoice p c n true lookup
+    match corpus with
+    | some db =>
+      if cache.isEmpty then
+        if siblingDeclared p c ch n && !usesSchoolSave c n then
+          match siblingSkipEvidence? p c ch n lookup with
+          | some evidence => .ok evidence
+          | none =>
+            match siblingDeclarationError? p c ch n with
+            | some message => .error message
+            | none => precedingChoice p c n true lookup
+        else precedingChoice p c n true lookup
+      else
+        if siblingDeclared p c ch n && !usesSchoolSave c n then
+          match siblingSkipEvidenceCached? p c ch n (cachedSiblingLookup db cache) with
+          | some evidence => .ok evidence
+          | none =>
+            match siblingDeclarationError? p c ch n with
+            | some message => .error message
+            | none => precedingSkipCached p c n (cachedHistoryLookup db cache)
+        else precedingSkipCached p c n (cachedHistoryLookup db cache)
+    | none =>
+      if siblingDeclared p c ch n && !usesSchoolSave c n then
+        match siblingSkipEvidence? p c ch n lookup with
+        | some evidence => .ok evidence
+        | none =>
+          match siblingDeclarationError? p c ch n with
+          | some message => .error message
+          | none => precedingChoice p c n true lookup
+      else precedingChoice p c n true lookup
 
 /-- Choice evidence for the explicit children of one condition node only. -/
 def childChoiceEvidence (p : Program) (c : Catalog) (ch : Guide.Section) (n : Guide.Node)
@@ -104,7 +163,7 @@ private def chapterChoices (p : Program) (c : Catalog) (ch : Guide.Section) (cor
   return choices
 
 private def chapterHistory (p : Program) (c : Catalog) (ch : Guide.Section) (corpus : Corpus)
-    (proved : Proved) (choices : ChoiceResults) : Array Finding := Id.run do
+    (proved : Proved) (choices : ChoiceResults) (cache : TracePrefixCache := #[]) : Array Finding := Id.run do
   let lookup := historyLookup corpus
   let mut rows := #[]
   for n in ch.nodes do
@@ -122,7 +181,7 @@ private def chapterHistory (p : Program) (c : Catalog) (ch : Guide.Section) (cor
       rows := rows.push (result "choiceRef" n.id (evidence.map (·.steps))
         (if usesSchoolSave c n then "replayed both school choices through the accepted save, load and current test"
          else "replayed the current-run choice and checked the alternate guard outcome"))
-      let skipped := nodeSkipEvidence p c ch lookup proved n
+      let skipped := nodeSkipEvidence p c ch lookup proved n (some corpus) cache
       let skippedSteps := skipped.map (·.steps)
       if let some row := skipFinding p c ch n (evidence.map (·.steps)) skippedSteps then
         rows := rows.push row
@@ -147,16 +206,32 @@ private def chapterHistory (p : Program) (c : Catalog) (ch : Guide.Section) (cor
         rows := rows.push (result "conditionRef" n.id (evidence.map (·.steps)))
   return rows
 
-def historyFindings (p : Program) (c : Catalog) (book : Array Guide.Section) (corpus : Corpus)
-    (proved : Proved) : IO (Array Finding) := do
-  let jobs ← book.mapM fun ch => IO.asTask (IO.lazyPure fun _ => chapterChoices p c ch corpus proved)
+def launchChapterChoices (p : Program) (c : Catalog) (book : Array Guide.Section) (corpus : Corpus)
+    (proved : Proved) : IO (Array (_root_.Task (Except IO.Error ChoiceResults))) :=
+  book.mapM fun ch => IO.asTask (IO.lazyPure fun _ => chapterChoices p c ch corpus proved)
+
+def joinChapterChoices (jobs : Array (_root_.Task (Except IO.Error ChoiceResults))) : IO ChoiceResults := do
   let mut choices : ChoiceResults := {}
   for job in jobs do
     choices := (← IO.wait job >>= IO.ofExcept).fold (fun m k v => m.insert k v) choices
-  let jobs ← book.mapM fun ch => IO.asTask (IO.lazyPure fun _ => chapterHistory p c ch corpus proved choices)
+  return choices
+
+def launchChapterHistory (p : Program) (c : Catalog) (book : Array Guide.Section) (corpus : Corpus)
+    (proved : Proved) (choices : ChoiceResults) (cache : TracePrefixCache := #[]) :
+    IO (Array (_root_.Task (Except IO.Error (Array Finding)))) :=
+  book.mapM fun ch => IO.asTask (IO.lazyPure fun _ => chapterHistory p c ch corpus proved choices cache)
+
+def joinChapterHistory (jobs : Array (_root_.Task (Except IO.Error (Array Finding)))) : IO (Array Finding) := do
   let mut rows := #[]
   for job in jobs do rows := rows ++ (← IO.wait job >>= IO.ofExcept)
   return rows
+
+def historyFindings (p : Program) (c : Catalog) (book : Array Guide.Section) (corpus : Corpus)
+    (proved : Proved) (cache : TracePrefixCache := #[]) : IO (Array Finding) := do
+  let choiceJobs ← launchChapterChoices p c book corpus proved
+  let choices ← joinChapterChoices choiceJobs
+  let histJobs ← launchChapterHistory p c book corpus proved choices cache
+  joinChapterHistory histJobs
 
 private def chapterHistoryOpenGaps (p : Program) (c : Catalog) (ch : Guide.Section) (corpus : Corpus)
     (proved : Proved) (choices : ChoiceResults) : Array (String × String) := Id.run do
