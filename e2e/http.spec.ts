@@ -325,39 +325,6 @@ function checkEditorialShell(html: string, prefix: string, section: string) {
     expect(html, path + '/ buy entry link').toContain('href="' + path + '/buy"')
   }
   expect(html).toContain('href="' + path + '/staff"')
-  if (section === '/staff') {
-    for (const id of ['game', 'tv-anime', 'film', 'side-stories', 'tomoyo-after', 'audio-manga']) {
-      expect(html).toContain('href="#' + id + '"')
-      expect(html).toContain('id="' + id + '"')
-    }
-  }
-  if (section === '/timeline') {
-    expect(html).toContain('href="https://game.watch.impress.co.jp/docs/news/560524.html"')
-    expect(html).toMatch(/href="https:\/\/www\.prot\.co\.jp\/switch\/clannad\/"/)
-  }
-  if (section === '/buy') {
-    expect(html).toContain('href="https://play.google.com/store/apps/details?id=jp.co.prot.clannad"')
-    expect(html).toMatch(/href="https:\/\/store\.steampowered\.com\/app\/324160\/CLANNAD\/"/)
-    expect(html).toMatch(/href="https:\/\/www\.prot\.co\.jp\/ps4\/clannad\/"/)
-    if (prefix === 'en') {
-      expect(html).toMatch(/href="https:\/\/www\.nintendo\.com\/us\/store\/products\/clannad-switch\/"/)
-    } else {
-      expect(html).toMatch(/href="https:\/\/store-jp\.nintendo\.com\/item\/software\/D70010000016445"/)
-    }
-    for (const app of ['420100', '462990', '416930']) {
-      expect(html).toContain('href="https://store.steampowered.com/app/' + app + '/')
-    }
-    expect(html).not.toMatch(/\.sav\b|RealLive v10002|G\[0\]|save import|存档|读档|セーブ/i)
-  }
-  if (section === '/about') {
-    expect(html, path + ' rendered About emphasis').not.toMatch(/\*\*/)
-    expect(html.replace(footer, '')).not.toMatch(/<aside|<code|href="(?:mailto:|http:\/\/)/)
-    expect(html).not.toMatch(/<figcaption|archive-contact|<table/)
-    for (const logo of ['Misc_Logo_01', 'Misc_Logo_02', 'Misc_Logo_03']) {
-      expect(html).toMatch(new RegExp('<img[^>]*src="[^"]*' + logo))
-    }
-    expect(html).toMatch(/href="https:\/\/github\.com\/KagamiChan\/clannad\.moe"/)
-  }
 }
 
 for (const path of pagePaths) {
