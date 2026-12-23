@@ -66,12 +66,12 @@ export function SearchSpotlight({ open, onOpenChange, ...props }: Props) {
           /
         </Kbd>
       </DialogTrigger>
-      {open && <SearchPanel {...props} />}
+      {open && <SearchPanel {...props} onOpenChange={onOpenChange} />}
     </Dialog>
   )
 }
 
-function SearchPanel({ lang, onJump, onProgress }: Omit<Props, 'open' | 'onOpenChange'>) {
+function SearchPanel({ lang, onJump, onProgress, onOpenChange }: Omit<Props, 'open'>) {
   const locale = { locale: lang }
   const label = m.ui_search_label({}, locale)
   const input = useRef<HTMLInputElement>(null)
@@ -168,13 +168,14 @@ function SearchPanel({ lang, onJump, onProgress }: Omit<Props, 'open' | 'onOpenC
         event.preventDefault()
         input.current?.focus()
       }}
-      onEscapeKeyDown={(event) => {
-        if (isImeKey(event)) {
-          event.preventDefault()
-        } else if (query) {
-          event.preventDefault()
-          clear()
-        }
+      aria-modal="true"
+      // Handle Escape locally from first focus, even before Radix registers this layer.
+      onEscapeKeyDown={(event) => event.preventDefault()}
+      onKeyDown={(event) => {
+        if (event.key !== 'Escape' || isImeKey(event.nativeEvent)) return
+        event.preventDefault()
+        if (query) clear()
+        else onOpenChange(false)
       }}
     >
       <DialogTitle className="sr-only">{label}</DialogTitle>

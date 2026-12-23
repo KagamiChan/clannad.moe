@@ -370,7 +370,7 @@ export function JumpPill(props: LinkPillProps & { dark?: boolean }) {
 
 export function TrapBadge({ lang }: { lang: Lang }) {
   return (
-    <Badge variant="plain" size="compact" className={cn('rounded-md bg-white text-[#91394b]', trapOutline)}>
+    <Badge variant="trap" size="compact">
       {m.ui_plan_trap({}, { locale: lang })}
     </Badge>
   )

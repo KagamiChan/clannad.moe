@@ -314,10 +314,17 @@ test('keyboard quick reference links to the scrollable preface', async ({ page, 
   await expect(dialog.getByRole('tabpanel').locator('button')).toHaveCount(0)
   await expect(dialog.locator('.event-legend li')).toHaveCount(8)
   const samples = dialog.getByRole('tabpanel').locator('dt > span')
-  const heights = await samples.evaluateAll((badges) =>
-    badges.filter((badge) => badge.textContent).map((badge) => badge.getBoundingClientRect().height),
+  const styles = await samples.evaluateAll((badges) =>
+    badges
+      .filter((badge) => badge.textContent)
+      .map((badge) => ({
+        height: badge.getBoundingClientRect().height,
+        // Chromium can report the default medium width even when no outline is painted.
+        outlineStyle: getComputedStyle(badge).outlineStyle,
+      })),
   )
-  expect(new Set(heights).size).toBe(1)
+  expect(new Set(styles.map(({ height }) => height)).size).toBe(1)
+  expect(new Set(styles.map(({ outlineStyle }) => outlineStyle))).toEqual(new Set(['none']))
   expect(await dialog.evaluate((el) => el.clientHeight)).toBe(dialogHeight)
   await page.keyboard.press('Home')
   await expect(tabs.first().and(dialog.locator('[aria-selected=true]:focus'))).toBeVisible()
