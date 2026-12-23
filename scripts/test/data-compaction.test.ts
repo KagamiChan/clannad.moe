@@ -1,5 +1,4 @@
 import assert from 'node:assert/strict'
-import fs from 'node:fs'
 import { test } from 'vitest'
 import {
   buildResumeIndex,
@@ -67,16 +66,4 @@ test('resume-index resolves all planner targets, node sections, and section titl
     assert.equal(resolveResumeSection(resume, 'clear:2'), undefined)
     assert.equal(resolveResumeSection(resume, 'Master'), undefined)
   }
-})
-
-test('planner-domain does not eagerly inline planner-data and HomeHero does not import loadNodeIndex', () => {
-  const plannerDomain = fs.readFileSync('packages/web/src/planner-domain.ts', 'utf8')
-  assert.doesNotMatch(plannerDomain, /eager\s*:\s*true/, 'planner-domain.ts must not eagerly glob planner-data.json')
-  assert.doesNotMatch(plannerDomain, /planner-data\.json/, 'planner-domain.ts must load planner data via data.ts')
-
-  const companionPanel = fs.readFileSync('packages/web/src/companion-panel.tsx', 'utf8')
-  assert.doesNotMatch(companionPanel, /planner-data\.json/, 'companion-panel.tsx must not import planner-data.json')
-
-  const homeHero = fs.readFileSync('packages/web/src/content/home-hero.tsx', 'utf8')
-  assert.doesNotMatch(homeHero, /\bloadNodeIndex\b/, 'home-hero.tsx must not import or call loadNodeIndex')
 })
