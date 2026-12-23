@@ -1694,7 +1694,11 @@ export function createPathPlanner(data: PlannerGraph, ranking: Ranking = 'normal
             return trial.status !== 'unavailable' && trial.missing.every((g) => g.kind === 'history')
           }
           const skip = record(null)
+          const filteredAccepts = accepts.filter(
+            (answer) => (answer === null ? skip : options.includes(answer)) && possible(answer),
+          )
           const required =
+            filteredAccepts.length > 0 &&
             !options.some((id) => !accepts.includes(id) && possible(id)) &&
             (!skip || accepts.includes(null) || !possible(null))
           return {
@@ -1703,7 +1707,7 @@ export function createPathPlanner(data: PlannerGraph, ranking: Ranking = 'normal
             options,
             skip,
             required,
-            accepts: accepts.filter((answer) => (answer === null ? skip : options.includes(answer))),
+            accepts: filteredAccepts,
           }
         })
   }
