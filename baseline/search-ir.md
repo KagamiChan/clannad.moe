@@ -17,7 +17,7 @@ Judge against the guide independently of result order. Use 3 for a direct destin
 
 ## 2. Replay the same queries
 
-Run this read-only probe at each repository root with dependencies present. Set `QUERIES` to the absolute path of a JSON array with `id`, `locale` and `query` on each row. The probe emits one measured pass. Keep output outside the checkout.
+Run this read-only probe at each repository root with dependencies present. Export `QUERIES` as the absolute path of a JSON array with `id`, `locale`, `query` and optional `mode` (`"or"` or `"and"`) on each row. Include paired rows for both modes on multiword queries. The probe emits one measured pass. Keep output outside the checkout.
 
 ```sh
 node --input-type=module <<'JS'
@@ -34,28 +34,28 @@ for (const locale of ['zh', 'en', 'ja']) {
   const before = performance.now()
   const search = createSearcher(indexes[locale])
   console.log(JSON.stringify({ locale, prepareMs: performance.now() - before }))
-  const run = query => visibleResults(search(query), '', false, false)
-  for (const row of inputs) run(row.query)
-  for (const { id, query } of inputs) {
+  const run = (query, mode) => visibleResults(search(query, mode), '', false, false)
+  for (const row of inputs) run(row.query, row.mode)
+  for (const { id, query, mode = 'or' } of inputs) {
     const t = performance.now()
-    const { total, hits } = run(query)
+    const { total, hits } = run(query, mode)
     const ms = performance.now() - t
     const ids = hits.map(h => h.kind === 'route' ? 'route:' + h.routeId
       : h.kind === 'achievement' ? 'achievement:' + h.achievementId
       : 'card:' + h.sectionId + '/' + h.nodeId)
-    console.log(JSON.stringify({ locale, id, ms, total, ids }))
+    console.log(JSON.stringify({ locale, id, mode, ms, total, ids }))
   }
 }
 JS
 ```
 
-Alternate A and B over five paired trials with identical query order. Measure full index build time separately from per-locale searcher preparation. Pool warmed query times per locale. Check that repeated runs return consistent IDs. Score each query once per revision.
+Alternate A and B over five paired trials with identical query order. Measure full index build time separately from per-locale searcher preparation. Pool warmed query times by locale and mode. Check that repeated runs return consistent IDs. Score each query and mode pair once per revision.
 
-The current matcher takes a single string. Evaluate OR and AND intent separately against its default behavior. If both builds expose explicit modes, replay each supported mode and report it separately. Do not invent operator syntax. Inspect `hits` in memory for pinned route jumps and snippets containing the matched passage with enough context. Cite destination and field without dumping note text.
+The function returned by `createSearcher(indexes[locale])` accepts `(query, mode)`. MiniSearch uses `Intl.Segmenter` to split the query into words. The default `"or"` matches any word. Pass `"and"` to require every word across the card’s fields. Report the two modes separately. Inspect `hits` in memory for pinned route jumps and snippets containing the matched passage with enough context. Cite destination and field without dumping note text.
 
 ## 3. Score and report
 
-Use the visible list (up to 60 results), one-based ranks and positive grades for relevance. Count a destination once, giving duplicates no additional gain. Average query scores within each locale and category. Keep known misses in zero-hit and timing statistics only. Report missing judgments separately.
+Use the visible list (up to 60 results), one-based ranks and positive grades for relevance. Count a destination once, giving duplicates no additional gain. Average query scores within each locale, mode and category. Keep known misses in zero-hit and timing statistics only. Report missing judgments separately.
 
 | Metric | Calculation |
 | --- | --- |

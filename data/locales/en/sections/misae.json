@@ -22,7 +22,7 @@
     "node.misae_0130.text": "How you have a high power level",
     "node.misae_0140.text": "Misae’s Good Ending",
     "node.misae_0140.safeTag": "Apr 21 · Three answers",
-    "node.misae_0140.guideNote": "Get all three answers right to clear Misae’s route. Collect her Light Orb later on Tomoyo’s route.",
+    "node.misae_0140.guideNote": "Get all three answers right to clear Misae’s route. Collect her Light Orb later on {0}.",
     "node.misae_0150.text": "Common Bad Ending",
     "node.misae_0150.safeTag": "Apr 21 · After answer three",
     "node.misae_0150.guideNote": "Any wrong answer leads to the Common Bad Ending after the third response on Misae’s route.",

@@ -975,6 +975,12 @@
             "sectionId": "public/apr-16",
             "nodeId": "apr16_0400",
             "color": "red"
+          },
+          {
+            "kind": "route",
+            "routeId": "kotomi",
+            "effect": "enter",
+            "color": "blue"
           }
         ],
         "events": [

@@ -42,7 +42,7 @@ export function EditionCard({ id, lang, children }: { id: EditionId; lang: Lang;
         <h2 className="m-0 border-0 p-0 text-[1.14rem] font-semibold tracking-[-0.01em] text-[var(--ink-primary)]">
           {edition.platform}
         </h2>
-        <Badge variant="sky">{edition.publisher}</Badge>
+        <Badge variant="sky">{typeof edition.publisher === 'string' ? edition.publisher : edition.publisher({}, locale)}</Badge>
         {edition.compatNote && (
           <span className="text-xs text-[var(--ink-muted)]">
             {edition.compatNote({}, { locale: lang })}

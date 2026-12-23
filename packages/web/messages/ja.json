@@ -113,7 +113,7 @@
   "ui_anatomy_call_badge": "＋ はルートの残存や条件の進行を示し、「確定」カードでルートが決まります。− は、その章に進めてもルートの目標を達成できないことを示します。アイコン付きバッジは関連する特殊イベントを示します。",
   "ui_anatomy_sample_badge": "渚",
   "ui_guide_routes_title": "ルートと攻略プラン",
-  "ui_guide_status_title": "カード注釈・状態",
+  "ui_guide_status_title": "カードマーク・状態",
   "ui_script_note": "補足説明",
   "ui_anatomy_sample_opt1": "そのままでいる",
   "ui_anatomy_sample_opt2": "抱きしめる",
@@ -129,7 +129,7 @@
   "ui_kinds_orb": "光の玉",
   "ui_guide_node_orb": "光の玉を獲得します。",
   "ui_guide_node_quit": "ルートの終点",
-  "ui_guide_node_selection": "ストーリー分岐",
+  "ui_guide_node_selection": "選択が必要な場面",
   "ui_guide_nodes_title": "カードの種類",
   "ui_guide_save_desc": "複数目標の分岐点（セーブ推奨）",
   "ui_guide_return_desc": "選択後に同じ選択肢へ戻る",
@@ -137,7 +137,7 @@
   "ui_condition_branch_of": "条件分岐",
   "ui_condition_source": "参照元の選択肢",
   "ui_condition_source_short": "参照元",
-  "ui_guide_overlay_btn": "見方",
+  "ui_guide_overlay_btn": "ヘルプ",
   "ui_guide_overlay_close": "ヘルプを閉じる",
   "ui_manual_title": "見方・ヘルプ",
   "ui_menu": "目次",
@@ -152,7 +152,7 @@
   "ui_referenced_menu_missing": "選択肢を読み込めませんでした。この章を再読み込みしてください。",
   "ui_referenced_menu_title": "関連する条件選択肢",
   "ui_reload_page": "ページを再読み込み",
-  "ui_results_cap": "（先頭 {count} 件を表示。入力を続けて絞り込んでください）",
+  "ui_results_cap": "（先頭{count}件を表示。入力を続けて絞り込んでください）",
   "ui_results_count": [
     {
       "declarations": [
@@ -163,7 +163,7 @@
         "countPlural"
       ],
       "match": {
-        "countPlural=other": "{count} 件"
+        "countPlural=other": "{count}件"
       }
     }
   ],
@@ -178,6 +178,12 @@
   "ui_search_group": "ルート別",
   "ui_search_kind": "カードの種類",
   "ui_search_all": "すべて",
+  "ui_search_mode": "一致条件",
+  "ui_search_mode_or": "いずれか (OR)",
+  "ui_search_mode_and": "すべて (AND)",
+  "ui_search_mode_hint": "既定の OR はいずれかの語に一致し、一致が多いほど上位に表示されます。すべての語を含む結果に絞るには AND に切り替えてください。",
+  "ui_search_external_hint": "検索エンジン（例：site:clannad.moe）や AI アシスタントでの検索・質問も利用できます。",
+  "ui_search_try_or": "OR（いずれか一致）で探す",
   "ui_search_prompt": "キーワードを入力して攻略を検索",
   "ui_search_navigate": "移動",
   "ui_search_open": "開く",
@@ -208,7 +214,7 @@
   "ui_plan_incomplete": "未達成",
   "ui_plan_mismatch": "全14か所が取得済みです。「進行状況」で所持数と風子のために使った光の玉を確認してください。",
   "ui_plan_no_orb": "残りの光の玉を集める前に、所持数とこれまでの選択を確認してください。",
-  "ui_plan_need_orbs_max": "光の玉は {count} 個以下である必要があります（現在 {held} 個）",
+  "ui_plan_need_orbs_max": "光の玉が{count}個以下必要（現在{held}個）",
   "ui_plan_unlock_title": "先に AFTER STORY を解放してください（学園編クリア {done}/12）",
   "ui_plan_unlock_after_story": "AFTER STORY 解放済み（全12項目にチェック）",
   "ui_plan_remaining": "未クリアのルートを見る",
@@ -216,7 +222,7 @@
   "ui_plan_clear_school": "全12項目のチェックを外す",
   "ui_plan_school_tip": "学園編で入手できる光の玉は最大8個です。",
   "ui_plan_sync_school": "AFTER STORY の解放に必要な12項目を同期",
-  "ui_plan_manual": "手動設定中（チェック済み {derived} 個）",
+  "ui_plan_manual": "手動設定中（チェック済み{derived}個）",
   "ui_plan_wish": "渚ルートで風子のために光の玉を1個使うと、残り2個を入手できます。",
   "ui_plan_mark_done": "達成済みにする",
   "ui_plan_undo_done": "達成済み（クリックで解除）",
@@ -251,7 +257,7 @@
   "ui_save_import_applied": "このセーブの進捗",
   "ui_save_import_applied_orbs": "現在の光の玉の数：{count}個。",
   "ui_save_import_applied_event": "検証済みイベント：{event}",
-  "ui_save_import_inspect_only": "このスロットは参照用です。ガイドの進捗は変更されていません。",
+  "ui_save_import_inspect_only": "このスロットは参照用です。攻略ガイドの進捗は変更されていません。",
   "ui_save_import_merge_note": "光の玉の数とセーブに含まれる進捗を、手動で付けたチェックも含めて更新します。その他の記録は変わりません。個別のセーブスロットは閲覧専用です。",
   "ui_save_fact_orbs": "現在の光の玉の数",
   "ui_save_fact_master": "風子マスター",
@@ -270,7 +276,7 @@
   "ui_plan_none": "この先に重要な選択肢はありません。そのまま進めてください。",
   "ui_plan_restart": "現在の位置からはこの目標に到達できません。",
   "ui_plan_history_reset": "回答をすべて消去",
-  "ui_plan_conditional": "以下の{count}個の選択で進行（追加条件あり）",
+  "ui_plan_conditional": "以下の{count}個の重要選択肢で進行（追加条件あり）",
   "ui_plan_prior": "周回の前提",
   "ui_plan_automatic": "この経路の前提",
   "ui_plan_confirmed": "確認済みの選択",
@@ -305,7 +311,7 @@
   "ui_plan_history_yes": "発生した",
   "ui_plan_history_no": "発生しなかった",
   "ui_plan_clear_overlay": "攻略プランの表示を解除",
-  "ui_plan_choices": "重要な選択肢",
+  "ui_plan_choices": "重要選択",
   "ui_plan_unlisted": "ほかの選択によって、その後に出る選択肢が変わることがあります。",
   "ui_plan_action": "ルートを見る",
   "ui_positive_ending": "グッド／トゥルーエンド",
@@ -326,7 +332,7 @@
   "ui_companion_start_label": "開始地点",
   "ui_companion_start_school": "4月14日",
   "ui_companion_start_after": "AFTER STORY 開始",
-  "ui_companion_next_school": "次のおすすめ（AFTER STORY 解放まであと {left} 件）",
+  "ui_companion_next_school": "次のおすすめ（AFTER STORY 解放まであと{left}件）",
   "ui_companion_next_orbs": "次のおすすめ（残りの光の玉を集める）",
   "ui_companion_next_true": "光の玉13個コンプリート！",
   "ui_companion_next_explore": "おすすめの未達成ルート",
@@ -410,6 +416,7 @@
   "ui_timeline_source": "公式ページ",
   "ui_edition_related": "Steam の外伝・スピンオフ・サウンドトラック",
   "ui_edition_official": "プロトタイプ公式ページ",
+  "ui_edition_publisher_prototype": "プロトタイプ",
   "ui_edition_languages": "テキスト言語",
   "ui_edition_separator": "・",
   "ui_edition_zh": "簡体字中国語",
@@ -439,7 +446,7 @@
         "countPlural"
       ],
       "match": {
-        "countPlural=other": "{count} 件の目標"
+        "countPlural=other": "{count}件の目標"
       }
     }
   ],
