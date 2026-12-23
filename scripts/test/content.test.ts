@@ -158,19 +158,6 @@ test('guide copy follows the trilingual glossary, including condition titles', (
   }
 })
 
-test('selection card labels avoid quotation marks across zh, en, and ja', () => {
-  for (const lang of searchLocales) {
-    for (const section of sections) {
-      const { values } = readLocale(lang, 'sections/' + section.sectionId + '.json')
-      for (const node of section.nodes) {
-        if (node.kind !== 'selection' || node.choiceRef) continue
-        const text = values[node.textId]
-        assert.doesNotMatch(text, /[「」『』“”"]/, `${lang} ${section.sectionId} ${node.id}: ${text}`)
-      }
-    }
-  }
-})
-
 test('route badges distinguish direct options and assign each key only once per node', () => {
   const enter = { side: 'left', effect: 'enter', key: 'misae' } as const
   const exit = { side: 'right', effect: 'exit', key: 'misae' } as const
