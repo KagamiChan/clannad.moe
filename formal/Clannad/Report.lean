@@ -416,6 +416,7 @@ private def verifyBookImpl (p : Program) (book : Array Guide.Section) (table : G
     let mut downstreamRows := downstreamRows
     let mut gaps := initialGaps
     let cg := Thunk.mk fun _ => callGraph p graph
+    let mut phaseCache : PhaseCache := {}
     let strategyMenus := strategyHiddenKeys table
     let passes := [EntryPass.title,.checkpoint,.inventory]
     -- Only a scoped report still missing evidence reaches the input fallback.
@@ -428,7 +429,8 @@ private def verifyBookImpl (p : Program) (book : Array Guide.Section) (table : G
         (kind, id) :: supportingTaskKeys strategyMenus kind id)
       IO.println s!"Entry exploration ({pass.label}): {gaps.size} open rows, {final.traces.size} checked replays."
       (← IO.getStdout).flush
-      let (refined, searchMs) ← timeIO (discoverEntries p graph cg.get tasks idx final missing pass)
+      let ((refined, nextPhaseCache), searchMs) ← timeIO (discoverEntriesCached p graph cg.get tasks idx final missing pass phaseCache)
+      phaseCache := nextPhaseCache
       if refined.traces.size == final.traces.size then
         IO.println s!"Entry pass {pass.label}: discoverEntries {searchMs} ms (no new traces)."
         (← IO.getStdout).flush
