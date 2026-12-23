@@ -3,6 +3,7 @@ import { activeSavePoints } from '../../packages/web/src/save-points.ts'
 import { join } from 'node:path'
 import { tmpdir } from 'node:os'
 import { validateUi } from '../web/validate-ui.ts'
+import { checkProperTitles, verifyProperTitleSources } from '../web/proper-titles.ts'
 import { loadGuide, readGuideJson } from '../planner/guide-loader.ts'
 import { steamCatalogSchema } from '../planner/validate-fields.ts'
 import {
@@ -672,4 +673,110 @@ test('save markers require planner visit evidence and the physical options of on
       }
   for (const step of plan.choices) delete step.fork
   assert.equal(render((id) => id).size, 0)
+})
+
+test('proper-title validation passes on canonical guide and rejects legacy paraphrases on every covered target', () => {
+  assert.deepEqual(
+    collect((check) => checkProperTitles(guide, check)),
+    [],
+  )
+
+  const mutations: Array<{
+    label: string
+    file: string
+    mutate: (raw: Record<string, unknown>) => void
+    expected: RegExp
+  }> = [
+    {
+      label: 'apr20_0360 event card',
+      file: 'locales/zh/sections/public/apr-20.json',
+      mutate: (raw) => {
+        ;(raw.values as Record<string, string>)['node.apr20_0360.text'] = '心跳☆高中'
+      },
+      expected: /apr20_0360/,
+    },
+    {
+      label: 'group_apr20_0370 subgraph label',
+      file: 'locales/ja/sections/public/apr-20.json',
+      mutate: (raw) => {
+        ;(raw.values as Record<string, string>)['subgraph.group_apr20_0370.label'] = 'ときめき☆ハイスクール'
+      },
+      expected: /group_apr20_0370/,
+    },
+    {
+      label: 'apr20_0280 condition card',
+      file: 'locales/en/sections/public/apr-20.json',
+      mutate: (raw) => {
+        ;(raw.values as Record<string, string>)['node.apr20_0280.text'] = 'Heartbeat ☆ High School conditions met'
+      },
+      expected: /apr20_0280/,
+    },
+    {
+      label: 'apr18_0140 comment select',
+      file: 'locales/en/sections/public/apr-18.json',
+      mutate: (raw) => {
+        ;(raw.values as Record<string, string>)['node.apr18_0140.comment.select'] =
+          'For Heartbeat ☆ High School, choose {0}.'
+      },
+      expected: /apr18_0140/,
+    },
+    {
+      label: 'manual_0030 locale label',
+      file: 'locales/zh/manual.json',
+      mutate: (raw) => {
+        ;(raw.values as Record<string, string>)['manual.contents.manual_0030.label'] = '心跳☆高中'
+      },
+      expected: /manual_0030/,
+    },
+    {
+      label: 'manual_0030 labelE',
+      file: 'manual.json',
+      mutate: (raw) => {
+        const contents = raw.contents as Array<{ id: string; labelE?: string }>
+        contents.find((entry) => entry.id === 'manual_0030')!.labelE = 'Heartbeat ☆ High School'
+      },
+      expected: /manual_0030\.labelE/,
+    },
+  ]
+
+  for (const { label, file, mutate, expected } of mutations) {
+    const mutated = loadGuide((candidate) => {
+      const raw = readGuideJson(candidate) as Record<string, unknown>
+      if (candidate === file) mutate(raw)
+      return raw
+    })
+    const failures = collect((check) => checkProperTitles(mutated, check))
+    assert.ok(
+      failures.some((message) => expected.test(message)),
+      `expected proper-title failure for ${label}, got ${JSON.stringify(failures)}`,
+    )
+  }
+})
+
+test('Steam proper-title audit verifies seen0555:13 and ACH_GAMEBOOK and flags source drift', () => {
+  const siglusLines = Array.from({ length: 13 }, (_, index) => (index === 12 ? '  @mes(15000020, 0)' : ''))
+  const messages = new Map([
+    [
+      '15000020',
+      {
+        zh: '游戏书『这里是心跳☆学园』 ※本书含有暴力场景及可能引起不适的内容。',
+        ja: 'ゲームブック『こちらときめき☆学園』 ※本書には暴力シーンやグロテスクな表現が含まれています',
+      },
+    ],
+  ])
+  const ok = verifyProperTitleSources(guide, (scene) => (scene === 'seen0555.ss' ? siglusLines : undefined), messages)
+  assert.deepEqual(ok.gaps, [])
+  assert.deepEqual(ok.differences, [])
+  assert.deepEqual(ok.checked, { zh: 2, ja: 2, en: 1 })
+
+  const drifted = verifyProperTitleSources(
+    guide,
+    (scene) => (scene === 'seen0555.ss' ? siglusLines : undefined),
+    new Map([['15000020', { zh: '游戏书『心跳☆高中』', ja: 'ゲームブック『ときめき☆ハイスクール』' }]]),
+  )
+  assert.equal(drifted.gaps.length, 0)
+  assert.equal(drifted.differences.length, 2)
+
+  const missing = verifyProperTitleSources(guide, () => undefined, messages)
+  assert.equal(missing.gaps.length, 2)
 })

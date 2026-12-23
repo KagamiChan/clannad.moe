@@ -113,7 +113,7 @@ The planner offers fourteen individual event targets. Use the corresponding loca
 
 | zh | en | ja |
 | --- | --- | --- |
-| 心跳☆高中 | Heartbeat ☆ High School | ときめき☆ハイスクール |
+| 这里是心跳☆学园 | Welcome to the Heartbeat☆Academy | こちらときめき☆学園 |
 | 有纪宁的咒语 | Yukine’s Spell | 有紀寧のおまじない |
 | 智代 64 连击 | Tomoyo’s 64-hit combo | 智代の64ヒットコンボ |
 | 体育仓库事件 | Gym storage room event | 体育倉庫イベント |

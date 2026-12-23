@@ -1,0 +1,52 @@
+{
+  "schemaVersion": 1,
+  "entries": [
+    {
+      "id": "gamebook",
+      "titles": {
+        "zh": "这里是心跳☆学园",
+        "ja": "こちらときめき☆学園",
+        "en": "Welcome to the Heartbeat☆Academy"
+      },
+      "sources": {
+        "siglus": {
+          "scene": "seen0555.ss",
+          "line": 13,
+          "serial": "15000020"
+        },
+        "achievementId": "ACH_GAMEBOOK"
+      },
+      "targets": [
+        {
+          "kind": "nodeText",
+          "sectionId": "public/apr-20",
+          "nodeId": "apr20_0360",
+          "match": "exact"
+        },
+        {
+          "kind": "subgraphLabel",
+          "sectionId": "public/apr-20",
+          "boardId": "group_apr20_0370",
+          "match": "exact"
+        },
+        {
+          "kind": "nodeText",
+          "sectionId": "public/apr-20",
+          "nodeId": "apr20_0280",
+          "match": "contains"
+        },
+        {
+          "kind": "commentSelect",
+          "sectionId": "public/apr-18",
+          "nodeId": "apr18_0140",
+          "match": "contains"
+        },
+        {
+          "kind": "manualContent",
+          "entryId": "manual_0030",
+          "match": "exact"
+        }
+      ]
+    }
+  ]
+}

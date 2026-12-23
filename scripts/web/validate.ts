@@ -5,6 +5,7 @@
 //
 // Exits non-zero with a complete list of failures. Does not touch data.
 import { generatePlanner } from '../planner/generate-planner.ts'
+import { checkProperTitles } from './proper-titles.ts'
 import { checkSkipCauses } from './validate-skip-causes.ts'
 import { boundMenus, choiceParents } from '@clannad/core/menu-table'
 import fs from 'node:fs'
@@ -840,6 +841,8 @@ check(manifest.steam?.choiceNodeIds === choiceNodeIds.size, 'manifest.steam.choi
       if (key.endsWith('.text') || key.endsWith('.outcome')) check(value.length > 0, `menu locale ${lang} empty ${key}`)
     }
   }
+  // Verified in-game proper titles (CI check independent of local Steam depots).
+  checkProperTitles(guide, check)
 }
 
 // ---------------------------------------------------------------------------

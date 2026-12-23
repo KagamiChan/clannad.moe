@@ -241,7 +241,7 @@ test.describe(() => {
     await expect(page.locator('.load-error')).toHaveText(/无法加载节点详情/, { useInnerText: true })
     await page.unroute(nodeIndexChunk)
     await page.locator('.load-error button').click()
-    await expect(page.getByRole('heading', { name: '心跳☆高中' })).toBeVisible()
+    await expect(page.getByRole('heading', { name: '这里是心跳☆学园' })).toBeVisible()
     await expect(page).toHaveURL(failedUrl)
     await expect(page.locator('.load-error')).toHaveCount(0)
   })
