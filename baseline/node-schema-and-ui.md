@@ -1,10 +1,10 @@
 # Node schema and UI audit
 
-Follow the [suite protocol](README.md). Run `node scripts/web/validate.ts` and record diagnostics. For the following probes use `node --input-type=module` from the root with imports from `scripts/test/guide-fixture.ts`. Use `collect` for validator callbacks and `structuredClone` for in-memory changes. Start with an accepted example, change one property, and require rejection for the intended reason. Never save mutations.
+Follow the [suite protocol](README.md). Run the repository validator and record diagnostics. Run the following probes read-only from the repository root through the checked guide fixtures in `scripts/test/guide-fixture.ts`, copying data in memory before mutating it. Start with an accepted example, change one property, and require rejection for the intended reason. Never save mutations.
 
 ## 1. Validate stored and semantic contracts
 
-Read [the field matrix](../docs/node-schema.md) and `packages/core/src/node-schema.ts`. Use `schemas.section`, `schemas.node` and `schemas.semantic` from `scripts/planner/validate-fields.ts` with `safeParse`.
+Read [the field matrix](../docs/node-schema.md) and `packages/core/src/node-schema.ts`. Validate candidate objects against the section, node and semantic schemas from `scripts/planner/validate-fields.ts`.
 
 - Try an unknown section field, raw node text, missing clicks, numbered comment, unknown nested reference field, malformed formula, invalid badge side and incomplete retry target.
 - On a condition, try both or neither of `conditionRef` and `conditionBasis`, then branch-only or date fields. On a branch, try a formula, reduced return, terminal flag and incompatible skip flags. Add a branch to the live menu set and require `checkNodeSchema` to identify it.
@@ -44,5 +44,5 @@ Resolve `detailStoryExamples` and `cardStoryExamples` in `packages/web/src/stori
 
 - Inspect `node-detail-panel.tsx`, `node-schema.ts`, `game-menu.tsx` and `flowchart-node-card.tsx` under `packages/web/src/`. Flag hardcoded guide node IDs or decisions based on translated text.
 - Trace card props, `card-slots.ts`, `chart.tsx`, `layout.ts`, card stories and `scripts/web/check-geometry.ts`. Never pass, render or measure aside prose (`asideNotes`, `asideNoteIds`) or `comment.summary`, `caution` or `eventNote` on cards. Confirm notes remain searchable and readable in drawers. Vary prose length with the indicator unchanged and compare slots and height.
-- Call `measureCardHeight` with title `Choice`, `hasIcon: true`, no actions, exit badges `A`, `B` and event badges `Event`, `Other`. Supply `measureText: label => label.length === 1 ? 11 : 66`. Check two rows and one icon reservation against rendered layout. The reference height is 86 px. Investigate differences against current geometry.
-- Call `markdownLink('Hello! ![alt](url)', '/')` in `chapter-markdown.ts`. Expect `[Hello! \!\[alt\](url)](/)`. Confirm one ordinary link with punctuation intact and no embedded image.
+- Check card-height measurement for a card titled `Choice` with an icon, no actions, exit badges `A` and `B` and event badges `Event` and `Other`, measuring single-character labels as 11 px and longer labels as 66 px. It must reserve two rows and one icon; the reference height is 86 px. Investigate differences against current geometry.
+- In `chapter-markdown.ts`, a link labelled `Hello! ![alt](url)` must render as `[Hello! \!\[alt\](url)](/)`: one ordinary link with punctuation intact and no embedded image.

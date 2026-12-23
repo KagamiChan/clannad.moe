@@ -17,50 +17,16 @@ Judge against the guide independently of result order. Use 3 for a direct destin
 
 ## 2. Replay the same queries
 
-Run this read-only probe at each repository root with dependencies present. Export `QUERIES` as the absolute path of a JSON array with `id`, `locale`, `query` and optional `mode` (`"or"` or `"and"`) on each row. Include paired rows for both modes on multiword queries. The probe emits one measured pass. Keep output outside the checkout.
+Run a read-only probe at each repository root with dependencies present, using the query set as its input. Include paired rows for both modes on multiword queries. Keep output outside the checkout. One measured pass must:
 
-```sh
-node --input-type=module <<'JS'
-import { readFileSync } from 'node:fs'
-import { generateSearchIndexes } from './scripts/web/generate-search.ts'
-import { createSearcher, visibleResults } from './packages/web/src/search-match.ts'
-
-const rows = JSON.parse(readFileSync(process.env.QUERIES, 'utf8'))
-const destinationIds = hits => hits.map(h => h.kind === 'route' ? 'route:' + h.routeId
-  : h.kind === 'achievement' ? 'achievement:' + h.achievementId
-  : 'card:' + h.sectionId + '/' + h.nodeId)
-const start = performance.now()
-const indexes = generateSearchIndexes()
-console.log(JSON.stringify({ buildMs: performance.now() - start }))
-for (const locale of ['zh', 'en', 'ja']) {
-  const inputs = rows.filter(row => row.locale === locale)
-  const before = performance.now()
-  const search = createSearcher(indexes[locale])
-  const prepareMs = performance.now() - before
-  const run = (query, mode) => visibleResults(search(query, mode), '', false, false)
-  const sample = indexes[locale].docs.find(doc => doc.text.trim())?.text.trim()
-  const sentinel = 'zzqxzzqxzz'
-  const supportsModes = Boolean(sample)
-    && destinationIds(run(sample + ' ' + sentinel, 'or').hits).length > 0
-    && destinationIds(run(sample + ' ' + sentinel, 'and').hits).length === 0
-  const modes = supportsModes ? 'or-and' : 'legacy-default'
-  console.log(JSON.stringify({ locale, prepareMs, modes }))
-  const rowMode = row => supportsModes ? (row.mode ?? 'or') : 'legacy-default'
-  for (const row of inputs) run(row.query, rowMode(row))
-  for (const row of inputs) {
-    const mode = rowMode(row)
-    const t = performance.now()
-    const { total, hits } = run(row.query, mode)
-    const ms = performance.now() - t
-    console.log(JSON.stringify({ locale, id: row.id, mode, ms, total, ids: destinationIds(hits) }))
-  }
-}
-JS
-```
+- Build the search indexes once and report the full build time. For each locale, report searcher preparation time and whether mode selection is supported.
+- Warm each locale's searcher by running every query once before timing, then time one measured run per query row.
+- Report for each row the locale, query ID, effective mode, elapsed milliseconds, total hit count and ordered visible destination IDs (up to 60). Prefix routes with `route:`, achievements with `achievement:` and cards with `card:` followed by section and node IDs.
+- Detect mode support with a two-term capability query: a matching document text plus a term absent from the index must return hits in `"or"` and none in `"and"`. If the locale has no usable document sample or either expectation fails, label every row `"legacy-default"`.
 
 Alternate A and B over five paired trials with identical query order. Measure full index build time separately from per-locale searcher preparation. Pool warmed query times by locale and mode. Check that repeated runs return consistent IDs. Score each query and mode pair once per revision.
 
-The current function returned by `createSearcher(indexes[locale])` accepts `(query, mode)`. MiniSearch uses `Intl.Segmenter` to split the query into words. The default `"or"` matches any word. Pass `"and"` to require every word across the card’s fields. Report the two modes separately. Older query-only searchers accept one argument and silently ignore the mode. The probe confirms mode support with a two-term capability query: a matching card text plus a term absent from the index must return hits in `"or"` and none in `"and"`. Otherwise it labels every row `"legacy-default"`. Report that legacy default as its own column and mark OR/AND comparisons blocked; do not score the same legacy results as both modes. Inspect `hits` in memory for pinned route jumps and snippets containing the matched passage with enough context. Cite destination and field without dumping note text.
+The current searcher accepts a query and an optional match mode. MiniSearch splits the query into words with `Intl.Segmenter`. The default `"or"` matches any word; `"and"` requires every word across the card’s fields. Report the two modes separately. Older query-only searchers accept one argument and silently ignore the mode, so the capability check labels their rows `"legacy-default"`. Report that legacy default as its own column and mark OR/AND comparisons blocked; do not score the same legacy results as both modes. Inspect hits in memory for pinned route jumps and snippets containing the matched passage with enough context. Cite destination and field without dumping note text.
 
 ## 3. Score and report
 
