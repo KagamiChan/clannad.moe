@@ -771,7 +771,7 @@ private def ensureEdgeStarts (p : Program)
   return out
 
 /-- Each round reads one snapshot. Unresolved plans keep their slices and
-receive only the checkpoints and title states admitted since their last round. -/
+retry unfinished title searches alongside newly admitted roots and checkpoints. -/
 def discover (p : Program) (graph : Graph) (tasks : Array Task) (idx : Tags) (initial : Corpus)
     (proved : Proved := {}) (c : Catalog := {}) (book : Array Guide.Section := #[])
     (diags : Std.HashMap (String × String) SearchDiag := {}) : IO Discovery := do
@@ -790,7 +790,7 @@ def discover (p : Program) (graph : Graph) (tasks : Array Task) (idx : Tags) (in
   let mut solveNanos := 0
   let mut sliceCache : SliceCache := {}
   let mut edgeStarts : Std.HashMap (NameMode × Moves) (Option EdgeStart) := {}
-  let mut seenTitleStates : Std.HashSet State := {}
+  let mut deferredTitles : Array Path := #[]
   let mut sharedSuffixCache : SharedSuffixCache := {}
   while !pending.isEmpty do
     round := round+1
@@ -815,7 +815,7 @@ def discover (p : Program) (graph : Graph) (tasks : Array Task) (idx : Tags) (in
     if round > 1 then advanceNanos := advanceNanos + (advanceEnd-advanceStart)
     frontier := nextFrontier
     let roots := titles ++ evolved
-    if !(roots.isEmpty && points.isEmpty && (frontier.head < frontier.queue.size)) then
+    if !(roots.isEmpty && deferredTitles.isEmpty && points.isEmpty && (frontier.head < frontier.queue.size)) then
       let changed := checkedSize != some db.traces.size
       checkedSize := some db.traces.size
       -- A condition parent verified by the final report makes every remaining
@@ -825,10 +825,11 @@ def discover (p : Program) (graph : Graph) (tasks : Array Task) (idx : Tags) (in
         let (next,withdrawn) := retireSatisfied p c book db d.proved pending
         pending := next
         if withdrawn > 0 then d := {d with withdrawn := d.withdrawn + withdrawn}
-      -- State-only tasks see each canonical title state at most once across
-      -- rounds; rounds producing only duplicate canonical states do not wake them.
+      -- Deduplicate within this round. Only each task's retirement records
+      -- can rule out a canonical state across rounds.
+      let mut seenTitleStates : Std.HashSet State := {}
       let mut stateRoots := #[]
-      for title in roots do
+      for title in deferredTitles ++ roots do
         let key := stateKey title.state
         if seenTitleStates.contains key then continue
         seenTitleStates := seenTitleStates.insert key
@@ -974,7 +975,13 @@ def discover (p : Program) (graph : Graph) (tasks : Array Task) (idx : Tags) (in
       let solveEnd ← IO.monoNanosNow
       if round > 1 then solveNanos := solveNanos + (solveEnd-solveStart)
       dispatched := dispatched + candidates.size
-      unless added || (frontier.head < frontier.queue.size) do break
+      -- Checkpoints or earlier roots may have spent a plan's budget. Keep
+      -- its first prefix even if the frontier never produces it again.
+      deferredTitles := stateRoots.filter fun title =>
+        let key := stateKey title.state
+        retry.any fun entry => entry.task.titleStateOnly &&
+          entry.plans.any (fun plans => !plans.isEmpty) && !entry.searchedStates.contains key
+      unless added || !deferredTitles.isEmpty || (frontier.head < frontier.queue.size) do break
       pending := retry
   IO.println s!"Worklist finished after {round} rounds with {d.db.traces.size} replays, {d.withdrawn} unproved derived tasks withdrawn before dispatch after their condition passed, steady advance {advanceNanos/1000000} ms, steady solve {solveNanos/1000000} ms."
   (← IO.getStdout).flush
