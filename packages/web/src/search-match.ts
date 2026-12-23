@@ -111,12 +111,12 @@ type Query = {
   containsNumber: boolean
   numberedEnding: boolean
   qualified: boolean
-  qualifier?: string
+  qualifiers?: string[]
   fuzzy: boolean
 }
 type Match = { rank: number; score: number; original?: string; term?: string }
 
-function asQuery(text: string, qualified = false, qualifier?: string): Query {
+function asQuery(text: string, qualified = false, qualifiers?: string[]): Query {
   const normalized = normalizeSearch(text)
   const parts = text.normalize('NFKC').trim().split(/\s+/).map(normalizeSearch).filter(Boolean)
   const words = normalized.split(' ')
@@ -130,7 +130,7 @@ function asQuery(text: string, qualified = false, qualifier?: string): Query {
     containsNumber,
     numberedEnding: /(?:ending|えんど) \d/.test(normalized),
     qualified,
-    qualifier,
+    qualifiers,
     fuzzy: !negative && !containsNumber && words.some(typoEligible),
   }
 }
@@ -261,7 +261,10 @@ function stripQualifiedTerm(text: string, term: string): string | undefined {
 function qualifiedQuery(query: Query, section: PreparedSection): Query {
   for (const term of section.terms) {
     const rest = stripQualifiedTerm(query.text, term)
-    if (rest !== undefined) return asQuery(rest, true, term)
+    if (rest !== undefined) {
+      const qualifiers = section.terms.filter((alias) => containsQualifier(term, alias))
+      return asQuery(rest, true, qualifiers)
+    }
   }
   return query
 }
@@ -278,12 +281,14 @@ function containsQualifier(text: string, qualifier: string): boolean {
   return false
 }
 
-function matchQualifier(item: PreparedDoc, qualifier: string): number {
-  return [...item.primary, ...item.aliases, ...item.body, ...item.catalog].some((field) =>
-    containsQualifier(field.normalized, qualifier),
-  )
-    ? 1
-    : 0
+function matchQualifier(item: PreparedDoc, qualifiers?: string[]): number {
+  if (!qualifiers) return 0
+  const fields = [...item.primary, ...item.aliases, ...item.body, ...item.catalog]
+  // Terms are longest first, so prefer the full qualifier over a contained alias.
+  for (const term of qualifiers) {
+    if (fields.some((field) => containsQualifier(field.normalized, term))) return term === qualifiers[0] ? 2 : 1
+  }
+  return 0
 }
 
 function preview(text: string, term: string): string {
@@ -314,18 +319,26 @@ export function createSearcher(index: SearchIndex): (query: string) => SearchRes
       },
     ]),
   )
-  const field = (original: string, form = original): Field => ({ original, normalized: normalizeSearch(form) })
+  function fields(original: string, form = original): Field[] {
+    const normalized = normalizeSearch(form)
+    const variants = [{ original, normalized }]
+    if (/[’‘']s\b/i.test(form)) {
+      const joined = normalizeSearch(form.replace(/[’‘']/g, ''))
+      if (joined !== normalized) variants.push({ original, normalized: joined })
+    }
+    return variants
+  }
   const prepared = [...index.docs, ...index.aggregates].map((doc: SearchDoc, order): PreparedDoc => {
-    const primary = [field(doc.text)]
+    const primary = fields(doc.text)
     const body: Field[] = []
     const catalog: Field[] = []
     for (const item of doc.fields ?? []) {
       const target =
         item.kind === 'catalog' ? catalog : item.kind === 'choice' || item.kind === 'title' ? primary : body
-      target.push(field(item.text))
+      target.push(...fields(item.text))
     }
     for (const context of [doc.parent, doc.date, ...(doc.ancestors ?? [])]) {
-      if (context) body.push(field(context))
+      if (context) body.push(...fields(context))
     }
     const section = doc.kind === 'achievement' ? undefined : sections.get(doc.sectionId)!
     return {
@@ -334,7 +347,7 @@ export function createSearcher(index: SearchIndex): (query: string) => SearchRes
       primary,
       body,
       catalog,
-      aliases: (doc.aliases ?? []).map((alias) => field(doc.text, alias)),
+      aliases: (doc.aliases ?? []).flatMap((alias) => fields(doc.text, alias)),
       dateKeys: section ? dates(doc.date ?? section.title) : [],
     }
   })
@@ -385,7 +398,7 @@ export function createSearcher(index: SearchIndex): (query: string) => SearchRes
       const qualified = query === full ? direct : query.text ? searchCard(item, query) : { rank: 9, score: 0 }
       const match = direct && (!qualified || direct.rank <= qualified.rank) ? direct : qualified
       if (match) {
-        const qualifierMatch = query.qualifier ? matchQualifier(item, query.qualifier) : 0
+        const qualifierMatch = matchQualifier(item, query.qualifiers)
         ranked.push({ item, match, context, qualifierMatch })
       } else if (query.fuzzy && (!requestedDates.length || dateMatches)) fuzzy.push({ item, query, context })
     }
@@ -396,7 +409,7 @@ export function createSearcher(index: SearchIndex): (query: string) => SearchRes
           ranked.push({
             item,
             context,
-            qualifierMatch: query.qualifier ? matchQualifier(item, query.qualifier) : 0,
+            qualifierMatch: matchQualifier(item, query.qualifiers),
             match: { rank: 10, score: match.normalized.length, original: match.original },
           })
       }

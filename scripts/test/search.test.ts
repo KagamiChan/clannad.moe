@@ -311,6 +311,27 @@ test('non-possessive English queries rank possessive endings and Light Orbs firs
   }
 })
 
+test('full route names disambiguate short ending titles without catalog entries', () => {
+  const find = (index: SearchIndex) =>
+    createSearcher({
+      ...index,
+      docs: index.docs.filter((doc) => doc.kind === 'quit').map((doc) => ({ ...doc, fields: [] })),
+      aggregates: [],
+    })
+  const endings = { en: find(searchIndexes.en), zh: find(searchIndexes.zh), ja: find(searchIndexes.ja) }
+  for (const [lang, query, nodeId] of [
+    ['en', 'Kyou Fujibayashi Good Ending', 'fujibayashi_0680'],
+    ['en', 'Kyou Fujibayashi route Good Ending', 'fujibayashi_0680'],
+    ['en', 'Toshio Koumura Good Ending', 'nagisa_1710'],
+    ['zh', '藤林杏 Good Ending', 'fujibayashi_0680'],
+    ['zh', '幸村俊夫 Good Ending', 'nagisa_1710'],
+    ['ja', '藤林杏ルート グッドエンド', 'fujibayashi_0680'],
+    ['ja', '幸村俊夫ルート グッドエンド', 'nagisa_1710'],
+  ] as const) {
+    assert.equal(endings[lang](query)[0]?.nodeId, nodeId, `${lang}: ${query}`)
+  }
+})
+
 test('multi-character route ending queries prefer the requested character across locales', () => {
   for (const [lang, query, nodeId] of [
     ['en', 'Kyou Good Ending', 'fujibayashi_0680'],
@@ -329,6 +350,15 @@ test('multi-character route ending queries prefer the requested character across
     ['ja', '椋ルート グッドエンド', 'fujibayashi_0490'],
   ] as const) {
     assert.equal(searchers[lang](query)[0]?.nodeId, nodeId, `${lang}: ${query}`)
+  }
+})
+
+test('numbered titles match possessives with or without the apostrophe or suffix', () => {
+  for (const query of ["Tomoyo's 64-hit combo", 'Tomoyo 64-hit combo', 'Tomoyos 64-hit combo']) {
+    assert.ok(
+      searchers.en(query).some((hit) => hit.nodeId === 'tomoyo_0520' && hit.rank === 0),
+      query,
+    )
   }
 })
 
