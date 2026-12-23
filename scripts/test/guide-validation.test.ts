@@ -659,7 +659,7 @@ test('ending metadata require complete bindings and valid localized labels', () 
       }
     }
     const outOfRange = readGuideJson(path) as { values: Record<string, string> }
-    outOfRange.values[ending.endingMeta!.guideNoteId] = 'Use {0} and {1}.'
+    outOfRange.values[ending.endingMeta!.guideNoteId] = `Use {0} and {${ending.endingMeta!.guideNoteRefs!.length}}.`
     rejectGuide(path, outOfRange, /out-of-range guideNote placeholder/)
     const unused = readGuideJson(path) as { values: Record<string, string> }
     unused.values[ending.endingMeta!.guideNoteId] = 'Plain text without placeholder.'

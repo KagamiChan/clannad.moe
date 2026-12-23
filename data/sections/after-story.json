@@ -897,6 +897,12 @@
             "sectionId": "nagisa",
             "nodeId": "nagisa_2010",
             "color": "blue"
+          },
+          {
+            "kind": "route",
+            "routeId": "nagisa",
+            "effect": "enter",
+            "color": "blue"
           }
         ]
       },
@@ -1192,6 +1198,12 @@
             "kind": "node",
             "sectionId": "public/apr-20",
             "nodeId": "apr20_0210",
+            "color": "blue"
+          },
+          {
+            "kind": "route",
+            "routeId": "nagisa",
+            "effect": "enter",
             "color": "blue"
           }
         ]
@@ -3516,6 +3528,12 @@
             "sectionId": "nagisa",
             "nodeId": "nagisa_1660",
             "color": "blue"
+          },
+          {
+            "kind": "route",
+            "routeId": "nagisa",
+            "effect": "enter",
+            "color": "blue"
           }
         ],
         "selectId": "node.after_story_1540.comment.select"
@@ -4053,6 +4071,12 @@
             "sectionId": "after-story",
             "nodeId": "after_story_1700",
             "color": "red"
+          },
+          {
+            "kind": "node",
+            "sectionId": "after-story",
+            "nodeId": "after_story_1860",
+            "color": "blue"
           }
         ]
       }
@@ -4499,6 +4523,12 @@
             "sectionId": "after-story",
             "nodeId": "after_story_1700",
             "color": "red"
+          },
+          {
+            "kind": "node",
+            "sectionId": "after-story",
+            "nodeId": "after_story_1740",
+            "color": "blue"
           }
         ]
       }

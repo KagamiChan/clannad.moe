@@ -22,7 +22,7 @@
     "node.misae_0130.text": "戦闘力が高いところ",
     "node.misae_0140.text": "美佐枝グッドエンド",
     "node.misae_0140.safeTag": "4/21・三つの答え",
-    "node.misae_0140.guideNote": "三つとも正しく答えると美佐枝ルートクリア。光の玉は後で智代ルートで入手する。",
+    "node.misae_0140.guideNote": "三つとも正しく答えると美佐枝ルートクリア。光の玉は後で{0}で入手する。",
     "node.misae_0150.text": "共通バッドエンド",
     "node.misae_0150.safeTag": "4/21・三つ目の回答後",
     "node.misae_0150.guideNote": "美佐枝への答えを一つでも間違えると、三つ目の回答後に共通バッドエンドへ。",

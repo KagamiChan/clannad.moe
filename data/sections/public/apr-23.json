@@ -3199,6 +3199,18 @@
             "sectionId": "public/apr-21",
             "nodeId": "apr21_0070",
             "color": "red"
+          },
+          {
+            "kind": "route",
+            "routeId": "nagisa",
+            "effect": "enter",
+            "color": "blue"
+          },
+          {
+            "kind": "route",
+            "routeId": "fuuko",
+            "effect": "enter",
+            "color": "blue"
           }
         ],
         "selectId": "node.apr23_1061.comment.select"
