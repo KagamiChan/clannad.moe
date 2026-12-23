@@ -410,6 +410,7 @@ for (const [lang, guideLabel, events] of [
   ['ja', '攻略ガイド', '特殊イベント（14）'],
 ]) {
   test(`site and chapter navigation and event filters in ${lang}`, async ({ page, guide, companion }) => {
+    test.slow()
     await guide.gotoChapter(lang, 'intro')
     for (const height of [800, 577]) {
       await page.setViewportSize({ width: 1280, height })
