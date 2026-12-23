@@ -145,7 +145,7 @@
     "credit": "2008 KamiKey/KeyFC guide · Lean 4 verification for Steam build 6751983",
     "llmPolicyNotice": "Project content license: CC BY-NC-SA 4.0. Separate access policy: clannad.moe blocks automated crawling and retrieval by Anthropic, PBC, Claude models, and Claude Code. The repository blocks their use of workspace tools.",
     "locale": "Locale",
-    "sectionId": "sectionId",
+    "sectionId": "Section ID",
     "route": "Route",
     "canonicalSource": "Canonical source"
   }
