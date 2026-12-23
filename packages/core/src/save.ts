@@ -742,26 +742,36 @@ for (const [section, ids] of Object.entries({
     3425, 3426, 3428, 3429, 3430, 3501, 3502, 3503, 3504, 3505, 3506, 3507, 3508, 3509, 3510, 3511, 3512, 3513, 3514,
   ],
   kotomi: [
-    4421, 4422, 4423, 4424, 4425, 4426, 4427, 4428, 4429, 4430, 4501, 4502, 4503, 4504, 4505, 4506, 4507, 4508, 4509,
-    4510, 4511, 4512, 4513, 4800, 4904, 4999,
+    4420, 4421, 4422, 4423, 4424, 4425, 4426, 4427, 4428, 4429, 4430, 4501, 4502, 4503, 4504, 4505, 4506, 4507, 4508,
+    4509, 4510, 4511, 4512, 4513, 4800, 4904, 4999,
   ],
   yukine: [5424, 5425, 5426, 5428, 5430],
   nagisa: [
-    6427, 6428, 6429, 6430, 6445, 6501, 6502, 6503, 6504, 6505, 6506, 6507, 6508, 6510, 6511, 6512, 6513, 6514, 6726,
-    6727, 6728, 6729, 7300,
+    6426, 6427, 6428, 6429, 6430, 6444, 6445, 6501, 6502, 6503, 6504, 6505, 6506, 6507, 6508, 6510, 6511, 6512, 6513,
+    6514, 6726, 6727, 6728, 6729, 7300,
   ],
   sunohara: [7400],
-  'after-story': [3001, 6800, 6801, 6802, 6803, 7000, 7200],
+  misae: [7500],
+  kappei: [1005, 7600],
+  'after-story': [3001, 6800, 6801, 6802, 6803, 7000, 7100, 7200],
 })) {
   for (const id of ids) slotScenes.set(id, section)
 }
 
-// The same encounter can be deferred by one day (seen0416:470,
-// seen0419:388 and seen0422:301). Only a matching date disambiguates it.
-const deferredScenes = new Map([
-  [4415, 'public/apr-16'],
-  [5418, 'public/apr-19'],
-  [5421, 'public/apr-22'],
+// Encounters that can occur a day late (seen0416:470, seen0419:388 and
+// seen0422:301) or route scenes also visited during common-route April days.
+// Only a matching date title disambiguates them to the alternate day.
+const deferredScenes = new Map<number, readonly string[]>([
+  [1005, ['public/apr-25']],
+  [4415, ['public/apr-16']],
+  [4420, ['public/apr-20']],
+  [5418, ['public/apr-19']],
+  [5421, ['public/apr-22']],
+  [6426, ['public/apr-25', 'public/apr-26']],
+  [6444, ['public/apr-26']],
+  [7100, ['public/apr-20', 'public/apr-21']],
+  [7500, ['public/apr-20']],
+  [7600, ['public/apr-21', 'public/apr-22', 'public/apr-23', 'public/apr-24']],
 ])
 
 function slotChapter({ scene, title }: LocalSave) {
@@ -775,7 +785,7 @@ export function slotSectionId(scene: string, titleSection?: string) {
   const id = /^seen(\d{4})(?:\.ss)?$/i.exec(title)
   if (id) {
     const number = Number(id[1])
-    if (titleSection && deferredScenes.get(number) === titleSection) return titleSection
+    if (titleSection && deferredScenes.get(number)?.includes(titleSection)) return titleSection
     return slotScenes.get(number)
   }
   const day = /^April\s+(1[4-9]|2[0-6])\b/i.exec(title)?.[1] ?? /^4\s*月\s*(1[4-9]|2[0-6])\s*日/.exec(title)?.[1]

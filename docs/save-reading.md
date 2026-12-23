@@ -200,14 +200,18 @@ The final two digits alone cannot identify the chapter. `seen5423` links
 to April 23, while `seen5424` links to Yukine’s route. `seen6800` through
 `seen6803` link to AFTER STORY.
 
-Three encounters can occur a day late. For `seen4415`, `seen5418` and
-`seen5421`, a title dated April 16, 19 or 22 respectively selects that
-later day. Otherwise the link uses the scene’s original day.
+Three common-route encounters can occur a day late. For `seen4415`, `seen5418`
+and `seen5421`, a title dated April 16, 19 or 22 respectively selects that later
+day; otherwise the link uses the scene’s original day. Shared route scenes that
+also appear during April common-route encounters (`seen1005`, `seen4420`,
+`seen6426`, `seen6444`, `seen7100`, `seen7500` and `seen7600`) resolve to their
+route chapter by default and select the matching common-route day when the slot
+title carries that April date.
 
-For an absent, unknown or shared scene without a direct mapping, such as
-`seen6426`, `seen7500` or `seen7600`, the reader checks the normalized slot
-title for the same dates and AFTER STORY titles as RealLive. If neither
-field resolves, the report omits the jump.
+For an absent, unknown or unmapped transition scene (such as `seen0444` or
+`seen9999`), the reader checks the normalized slot title for the same dates and
+AFTER STORY titles as RealLive. If neither field resolves, the report omits the
+jump.
 
 The report shows the save date, title and, for Siglus slots such as
 `0000.sav`, scene name. This is reference information only. The 256 local

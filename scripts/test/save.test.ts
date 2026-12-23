@@ -440,19 +440,26 @@ test('scene aliases map to chapters and unknown scenes stay unresolved', () => {
     if (section) assert.ok(chapters.has(section), scene + ' mapped to ' + section)
     else unmapped.push(scene)
   }
-  assert.deepEqual(unmapped.sort(), [
-    'seen0444.ss',
-    'seen1005.ss',
-    'seen4420.ss',
-    'seen6426.ss',
-    'seen6444.ss',
-    'seen7100.ss',
-    'seen7500.ss',
-    'seen7600.ss',
-    'seen9999.ss',
-  ])
+  assert.deepEqual(unmapped.sort(), ['seen0444.ss', 'seen9999.ss'])
   for (const scene of unmapped) assert.equal(slotSectionId(scene.slice(0, -3)), undefined)
   assert.equal(slotSectionId('seen34150'), undefined)
+
+  // Every active player-menu scene must resolve to an owning section.
+  for (const binding of guide.menuTable.bindings) {
+    const menu = guide.menuTable.menus[binding.scriptMenuId]
+    const sectionId = guide.owners.get(binding.parentId)
+    if (menu && sectionId) {
+      const chapters = owners.get(menu.scene) ?? new Set<string>()
+      chapters.add(sectionId)
+      owners.set(menu.scene, chapters)
+    }
+  }
+  const menuScenes = new Set(Object.values(guide.menuTable.menus).map((menu) => menu.scene))
+  for (const scene of menuScenes) {
+    const section = slotSectionId(scene)
+    assert.ok(section, 'active menu scene ' + scene + ' did not resolve')
+    assert.ok(owners.get(scene)?.has(section), scene + ' mapped to non-owning section ' + section)
+  }
 })
 
 test('slot dates disambiguate scene aliases in reports and folder imports', () => {
@@ -469,13 +476,43 @@ test('slot dates disambiguate scene aliases in reports and folder imports', () =
     assert.equal(slot.slotSectionId, 'public/apr-15')
   }
 
+  for (const [scene, title, expected] of [
+    ['seen1005', 'Kappei route', 'kappei'],
+    ['seen1005', 'April 24', 'kappei'],
+    ['seen4420', 'Kotomi route', 'kotomi'],
+    ['seen6426', 'Nagisa route', 'nagisa'],
+    ['seen6444', 'Nagisa route', 'nagisa'],
+    ['seen7100', 'Town', 'after-story'],
+    ['seen7500', 'Misae route', 'misae'],
+    ['seen7600', 'Kappei route', 'kappei'],
+  ] as const) {
+    const bytes = syntheticSlot(0, 0, scene, title)
+    assert.equal(describeSave(parseSaveBuffer(bytes)).slotSectionId, expected)
+    const [slot] = parseSaveFolder([{ name: '0000.sav', bytes }]).slots
+    assert.equal(slot.slotSectionId, expected)
+  }
+
   for (const [scene, day] of [
+    ['seen1005', 25],
     ['seen4415', 16],
+    ['seen4420', 20],
     ['seen5418', 19],
     ['seen5421', 22],
+    ['seen6426', 25],
+    ['seen6426', 26],
+    ['seen6444', 26],
+    ['seen7100', 20],
+    ['seen7100', 21],
+    ['seen7500', 20],
+    ['seen7600', 21],
+    ['seen7600', 22],
+    ['seen7600', 23],
+    ['seen7600', 24],
   ] as const) {
     const bytes = syntheticSlot(0, 0, scene, 'April ' + day)
     assert.equal(describeSave(parseSaveBuffer(bytes)).slotSectionId, 'public/apr-' + day)
+    const [slot] = parseSaveFolder([{ name: '0000.sav', bytes }]).slots
+    assert.equal(slot.slotSectionId, 'public/apr-' + day)
   }
 })
 
