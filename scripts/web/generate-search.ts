@@ -12,6 +12,7 @@ import {
 } from '../../packages/web/src/localize-guide.ts'
 import { boundMenus, choiceParents } from '@clannad/core/menu-table'
 import {
+  compactSearchIndex,
   searchLocales,
   type SearchDoc,
   type SearchField,
@@ -437,7 +438,7 @@ export function generateSearchIndexes(
       }
     }
     indexes[lang] = {
-      schemaVersion: 7,
+      schemaVersion: 8,
       lang,
       sections: sectionInfo,
       docs: [...docs.values()],
@@ -449,5 +450,5 @@ export function generateSearchIndexes(
 }
 
 export function serializeSearchIndex(index: SearchIndex): string {
-  return JSON.stringify(index)
+  return JSON.stringify(compactSearchIndex(index))
 }

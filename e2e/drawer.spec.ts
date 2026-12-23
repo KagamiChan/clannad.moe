@@ -3,6 +3,17 @@ import { waitForHydration } from './helpers.ts'
 
 test.use({ viewport: { width: 1440, height: 900 } })
 
+test('date and selection pills have the same height in the drawer', async ({ guide }) => {
+  await guide.gotoChapter('en', 'public/apr-14', 'apr14_0010')
+  const date = await guide.drawer.locator('[data-card-kind="date"]').evaluate((el) => el.getBoundingClientRect().height)
+  await guide.closeDrawer()
+  await guide.openNode('apr14_0020')
+  const selection = await guide.drawer
+    .locator('[data-card-kind="selection"]')
+    .evaluate((el) => el.getBoundingClientRect().height)
+  expect(Math.abs(date - selection)).toBeLessThanOrEqual(1)
+})
+
 test('reused conditions identify their distinct destinations in the drawer', async ({ guide }) => {
   await guide.gotoChapter('en', 'gunfight')
   for (const [id, destination] of [
@@ -25,7 +36,7 @@ test.describe(() => {
       release = resolve
     })
     const requests: string[] = []
-    await page.route(/\/assets\/(menus|node-index)-.*\.js$/, async (route) => {
+    await page.route(/\/assets\/(menus|node-index)-.*\.(?:js|json)$/, async (route) => {
       requests.push(route.request().url())
       await held
       await route.continue()
@@ -56,7 +67,8 @@ test.describe(() => {
   test('SSR deep links load the full node index only when save hints open', async ({ page, guide, companion }) => {
     const indexRequests: string[] = []
     page.on('request', (request) => {
-      if (/\/assets\/node-index-.*\.js$/.test(new URL(request.url()).pathname)) indexRequests.push(request.url())
+      if (/\/assets\/node-index-.*\.(?:js|json)$/.test(new URL(request.url()).pathname))
+        indexRequests.push(request.url())
     })
 
     await page.goto('/en/guide/nagisa?node=nagisa_0010')
@@ -221,13 +233,13 @@ test.describe(() => {
 })
 
 test.describe(() => {
-  test.use({ serviceWorkers: 'block', expectedConsoleError: /ERR_FAILED|Failed to fetch dynamically imported module/ })
+  test.use({ serviceWorkers: 'block', expectedConsoleError: /ERR_FAILED|Failed to fetch/ })
 
   test('retrying a failed index preserves the node URL', async ({ page, guide }) => {
     await guide.gotoChapter('zh', 'public/apr-20')
     await expect(page.locator('.node').first()).toBeVisible()
     let failed = false
-    const nodeIndexChunk = /\/assets\/node-index-[^/]+\.js/
+    const nodeIndexChunk = /\/assets\/node-index-[^/]+\.(?:js|json)/
     await page.route(nodeIndexChunk, async (route) => {
       if (failed) return route.continue()
       failed = true

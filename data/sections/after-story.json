@@ -1187,6 +1187,12 @@
             "sectionId": "nagisa",
             "nodeId": "nagisa_2010",
             "color": "blue"
+          },
+          {
+            "kind": "node",
+            "sectionId": "public/apr-20",
+            "nodeId": "apr20_0210",
+            "color": "blue"
           }
         ]
       }

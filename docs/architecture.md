@@ -30,7 +30,13 @@ Overview of the active components in `clannad-visual-guidebook`. For coding conv
 
 ### Guide generation
 
-`node scripts/web/generate-guide.ts` loads the checked guide once and writes derived JSON under the ignored `packages/web/src/generated/` directory. Tests, production builds and Storybook builds run generation automatically. Run `pnpm build` before `pnpm typecheck` to generate the guide data, translations and route tree. Vite imports the enriched menu table, localized section references, node indexes, search indexes, planner and skip paths as ordinary JSON. Neutral sections, localized menu strings, the manifest and manual need no enrichment and stay in `data/`.
+`node scripts/web/generate-guide.ts` loads the checked guide once and writes derived JSON under the ignored `packages/web/src/generated/` directory. Tests, production builds and Storybook builds run generation automatically. Run `pnpm build` before `pnpm typecheck` to generate the guide data, translations and route tree.
+
+Neutral sections, localized menu strings, the manifest and the manual stay in `data/` as ordinary JSON modules. Generated localized section references and `skip-paths.json` also use ordinary module imports.
+
+The generator compacts each locale's `node-index-<lang>.json` and `guide-search-<lang>.json`. The loaders restore their in-memory representations with `hydrateNodeIndex` and `hydrateSearchIndex`, respectively. The home page uses a separate `resume-index-<lang>.json` under 5 KiB for node progress and planner targets. A synced save or Steam achievement alone requires no index.
+
+For these three indexes, the enriched `menus.json` and the planner graph in `planner-data.json`, Vite's `?url&no-inline` emits static JSON files under `/assets/`. The client fetches them on demand and parses them with `response.json()`. During SSR the loaders import the JSON modules directly.
 
 The dev and Storybook commands start the generator with `--watch` in a Node worker and wait for its initial snapshot before starting the server. Every burst of changes under `data/` triggers a complete, serialized recomputation. Validation errors leave the previous snapshot available. Only byte changes and stale file removals reach Vite's native watcher. Run `node scripts/web/generate-guide.ts --watch` to watch independently.
 

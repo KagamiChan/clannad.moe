@@ -1,5 +1,6 @@
 import { pathToFileURL } from 'node:url'
 import { createPlannerCache, generateGuide, watchGuide } from '../web/generate-guide.ts'
+import { hydrateNodeIndex } from '../../packages/web/src/data-codec.ts'
 import { join } from 'node:path'
 import { tmpdir } from 'node:os'
 import { loadGuide, readGuideJson } from '../planner/guide-loader.ts'
@@ -39,7 +40,7 @@ test('watchers replay startup edits and track later UI message changes', async (
     generateGuide(input, directory, compile, messageRoot)
   })
   onTestFinished(close)
-  const label = () => read(join(output, 'node-index-en.json')).apr23_1100.text
+  const label = () => hydrateNodeIndex(read(join(output, 'node-index-en.json'))).get('apr23_1100')?.text
   assert.notEqual(label(), 'Startup edit')
   await vi.waitFor(() => assert.equal(label(), 'Startup edit'), { timeout: 30000 })
   fs.writeFileSync(messages, JSON.stringify({ ...read(messages), ui_steam: 'Later edit' }))

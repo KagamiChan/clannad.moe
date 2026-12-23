@@ -630,6 +630,68 @@ def precedingChoice (p : Program) (c : Catalog) (n : Guide.Node) (skipped : Bool
   throw (failure (if skipped then "no current-run witness skipping the referenced menu" else
     "no current-run choice witness with a different guard outcome under the same subsequent inputs"))
 
+/-- Cached-prefix variant of `precedingChoice p c n true` that reuses
+`(state, choices, inputs)` from `TracePrefixCache` when available, falling back
+to full prefix replay otherwise. -/
+def precedingSkipCached (p : Program) (c : Catalog) (n : Guide.Node)
+    (atGuard : Cursor → Array (Path × Option (State × Choices × List (Cursor × Action))))
+    (onlyOther : Array (Cursor × Nat) := #[]) : R Evidence := do
+  let (opts,guards) ← historyAnchors p c n
+  let excluded := excludedOptions c n
+  let guardCandidates := guards.foldl (fun n g => n + (atGuard g.cursor).size) 0
+  let failure := fun (message : String) =>
+    if guardCandidates == 0 then s!"{message} (no guard checkpoints seen)"
+    else s!"{message} ({guardCandidates} guard checkpoints seen; none accepted by the choice checker)"
+  if usesSchoolSave c n then
+    for chosen in opts do
+      for g in guards do
+        for (path, cached?) in atGuard g.cursor do
+          unless g.matches path.state .advance do continue
+          let some next := path.step p .advance | continue
+          match cached? with
+          | some (st, mem, _) =>
+            if st == path.state then
+              unless allowsHistory excluded mem do continue
+              if g.branch.isSome && validProfile p path.state.names &&
+                  archiveMatches opts chosen true mem && g.matches st .advance &&
+                  transition p st .advance == some next.state then
+                return ⟨moveCount path.moves+1⟩
+            else
+              let cert := Certificate.mk path.state.names (expand path.moves) [.advance] next.state
+              let some (_,mem) := withHistory p {names := cert.names} {} cert.history | continue
+              unless allowsHistory excluded mem do continue
+              if savedVisit p opts chosen g cert true then
+                return ⟨cert.history.length+1⟩
+          | none =>
+            let cert := Certificate.mk path.state.names (expand path.moves) [.advance] next.state
+            let some (_,mem) := withHistory p {names := cert.names} {} cert.history | continue
+            unless allowsHistory excluded mem do continue
+            if savedVisit p opts chosen g cert true then
+              return ⟨cert.history.length+1⟩
+    throw (failure "no verified choice evidence from the school run restored by After Story")
+  for chosen in opts do
+    let menu := chosen.cursor
+    if !onlyOther.isEmpty && !onlyOther.any (fun (namedMenu,_) => menu == namedMenu) then continue
+    let some (.choose _) := chosen.action | continue
+    for g in guards do
+      for (path, cached?) in atGuard g.cursor do
+        unless g.matches path.state .advance do continue
+        let some next := path.step p .advance | continue
+        let ok := match cached? with
+          | some (st, mem, inputs) =>
+            if st == path.state then
+              checkChoiceHistoryFrom p opts chosen g path.state.names st mem inputs .advance next.state
+                true excluded onlyOther
+            else
+              checkChoiceHistory p opts chosen g path.state.names (expand path.moves) .advance next.state
+                true excluded onlyOther
+          | none =>
+            checkChoiceHistory p opts chosen g path.state.names (expand path.moves) .advance next.state
+              true excluded onlyOther
+        if ok then
+          return ⟨moveCount path.moves+1⟩
+  throw (failure "no current-run witness skipping the referenced menu")
+
 def testAt (p : Program) (o : Observation) : Option Expr := do
   let i ← p.fetch o.cursor
   match i.op with
@@ -1242,6 +1304,13 @@ def siblingChoiceEvidence? (p : Program) (c : Catalog) (ch : Guide.Section)
           return evidence
   none
 
+def siblingSkipGuards (p : Program) (c : Catalog) (ch : Guide.Section)
+    (n : Guide.Node) : Array Observation :=
+  match siblingInfo p c ch n with
+  | some info => (siblingSites info).toArray.map fun site =>
+      (⟨site,none,some (info.test,info.taken),info.scope,0⟩ : Observation)
+  | none => #[]
+
 def siblingSkipEvidence? (p : Program) (c : Catalog) (ch : Guide.Section)
     (n : Guide.Node) (lookup : Cursor → Array Path) : Option Evidence := do
   let info ← siblingInfo p c ch n
@@ -1257,6 +1326,27 @@ def siblingSkipEvidence? (p : Program) (c : Catalog) (ch : Guide.Section)
       let g : Observation := ⟨site,none,some (info.test,info.taken),info.scope,0⟩
       if g.matches path.state .advance then
         return ⟨moveCount path.moves+1⟩
+  none
+
+def siblingSkipEvidenceCached? (p : Program) (c : Catalog) (ch : Guide.Section)
+    (n : Guide.Node) (lookup : Cursor → Array (Path × Option (State × Choices))) : Option Evidence := do
+  let info ← siblingInfo p c ch n
+  let opts := (referencedOptions c n).getD #[]
+  for site in siblingSites info do
+    let g : Observation := ⟨site,none,some (info.test,info.taken),info.scope,0⟩
+    for (path, cached?) in lookup site do
+      unless g.matches path.state .advance do continue
+      guard (validProfile p path.state.names)
+      let some mem := (match cached? with
+        | some (st, mem) => if st == path.state then some mem else none
+        | none =>
+          (replay p {names := path.state.names} (expand path.moves)).bind fun endState =>
+            if endState == path.state then
+              (withHistoryMoves p {names := path.state.names} {} path.moves).map Prod.snd
+            else none) | none
+      if (lastVisit opts mem.current).isSome then continue
+      unless allowsHistory (excludedOptions c n) mem do continue
+      return ⟨moveCount path.moves+1⟩
   none
 
 /-- A checked sibling fork. The proof field is exactly the existing fork

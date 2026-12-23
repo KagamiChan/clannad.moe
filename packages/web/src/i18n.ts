@@ -10,7 +10,7 @@ import type * as UiCatalogModule from './paraglide/messages/en.js'
 
 import { registerCatalog } from './catalog'
 import { LANG_KEY, type Lang, type LangKey } from '@clannad/core/language'
-export { isLang, type Lang, type LangKey } from '@clannad/core/language'
+export { isLang, localeSeparator, type Lang, type LangKey } from '@clannad/core/language'
 
 export { LANGS } from '@clannad/core/language'
 export const LANGUAGE_LABELS: Record<Lang, string> = {

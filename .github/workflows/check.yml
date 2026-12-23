@@ -29,6 +29,7 @@ jobs:
       - run: node scripts/web/check-geometry.ts
       - run: pnpm lint
       - run: pnpm build
+      - run: node scripts/web/check-bundle.ts
       - run: pnpm typecheck
 
   unit-test:

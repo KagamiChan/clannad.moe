@@ -1665,6 +1665,72 @@
       "endingMeta": {
         "safeTagId": "node.gunfight_0770.safeTag",
         "guideNoteId": "node.gunfight_0770.guideNote"
+      },
+      "comment": {
+        "summaryId": "node.gunfight_0770.comment.summary",
+        "cautionId": "node.gunfight_0770.comment.caution",
+        "eventNoteId": "node.gunfight_0770.comment.eventNote",
+        "events": [
+          false,
+          false,
+          false,
+          false,
+          false,
+          false,
+          false,
+          false
+        ],
+        "optionGroups": [],
+        "selectRefs": [
+          {
+            "kind": "node",
+            "sectionId": "public/apr-18",
+            "nodeId": "apr18_0330",
+            "color": "blue"
+          },
+          {
+            "kind": "node",
+            "sectionId": "public/apr-18",
+            "nodeId": "apr18_0340",
+            "color": "red"
+          },
+          {
+            "kind": "node",
+            "sectionId": "gunfight",
+            "nodeId": "gunfight_0540",
+            "color": "blue"
+          },
+          {
+            "kind": "node",
+            "sectionId": "gunfight",
+            "nodeId": "gunfight_0560",
+            "color": "red"
+          },
+          {
+            "kind": "node",
+            "sectionId": "gunfight",
+            "nodeId": "gunfight_0570",
+            "color": "blue"
+          },
+          {
+            "kind": "node",
+            "sectionId": "public/apr-20",
+            "nodeId": "apr20_0210",
+            "color": "blue"
+          },
+          {
+            "kind": "node",
+            "sectionId": "public/apr-20",
+            "nodeId": "apr20_0230",
+            "color": "red"
+          },
+          {
+            "kind": "node",
+            "sectionId": "gunfight",
+            "nodeId": "gunfight_0630",
+            "color": "blue"
+          }
+        ]
       }
     },
     {
@@ -1693,6 +1759,72 @@
       "endingMeta": {
         "safeTagId": "node.gunfight_0780.safeTag",
         "guideNoteId": "node.gunfight_0780.guideNote"
+      },
+      "comment": {
+        "summaryId": "node.gunfight_0780.comment.summary",
+        "cautionId": "node.gunfight_0780.comment.caution",
+        "eventNoteId": "node.gunfight_0780.comment.eventNote",
+        "events": [
+          false,
+          false,
+          false,
+          false,
+          false,
+          false,
+          false,
+          false
+        ],
+        "optionGroups": [],
+        "selectRefs": [
+          {
+            "kind": "node",
+            "sectionId": "public/apr-18",
+            "nodeId": "apr18_0330",
+            "color": "blue"
+          },
+          {
+            "kind": "node",
+            "sectionId": "public/apr-18",
+            "nodeId": "apr18_0340",
+            "color": "red"
+          },
+          {
+            "kind": "node",
+            "sectionId": "gunfight",
+            "nodeId": "gunfight_0540",
+            "color": "blue"
+          },
+          {
+            "kind": "node",
+            "sectionId": "gunfight",
+            "nodeId": "gunfight_0560",
+            "color": "red"
+          },
+          {
+            "kind": "node",
+            "sectionId": "gunfight",
+            "nodeId": "gunfight_0570",
+            "color": "blue"
+          },
+          {
+            "kind": "node",
+            "sectionId": "public/apr-20",
+            "nodeId": "apr20_0210",
+            "color": "blue"
+          },
+          {
+            "kind": "node",
+            "sectionId": "public/apr-20",
+            "nodeId": "apr20_0230",
+            "color": "red"
+          },
+          {
+            "kind": "node",
+            "sectionId": "gunfight",
+            "nodeId": "gunfight_0630",
+            "color": "blue"
+          }
+        ]
       }
     },
     {
@@ -1721,6 +1853,72 @@
       "endingMeta": {
         "safeTagId": "node.gunfight_0830.safeTag",
         "guideNoteId": "node.gunfight_0830.guideNote"
+      },
+      "comment": {
+        "summaryId": "node.gunfight_0830.comment.summary",
+        "cautionId": "node.gunfight_0830.comment.caution",
+        "eventNoteId": "node.gunfight_0830.comment.eventNote",
+        "events": [
+          false,
+          false,
+          false,
+          false,
+          false,
+          false,
+          false,
+          false
+        ],
+        "optionGroups": [],
+        "selectRefs": [
+          {
+            "kind": "node",
+            "sectionId": "public/apr-18",
+            "nodeId": "apr18_0330",
+            "color": "blue"
+          },
+          {
+            "kind": "node",
+            "sectionId": "public/apr-18",
+            "nodeId": "apr18_0340",
+            "color": "red"
+          },
+          {
+            "kind": "node",
+            "sectionId": "gunfight",
+            "nodeId": "gunfight_0540",
+            "color": "blue"
+          },
+          {
+            "kind": "node",
+            "sectionId": "gunfight",
+            "nodeId": "gunfight_0560",
+            "color": "red"
+          },
+          {
+            "kind": "node",
+            "sectionId": "gunfight",
+            "nodeId": "gunfight_0570",
+            "color": "blue"
+          },
+          {
+            "kind": "node",
+            "sectionId": "public/apr-20",
+            "nodeId": "apr20_0210",
+            "color": "blue"
+          },
+          {
+            "kind": "node",
+            "sectionId": "public/apr-20",
+            "nodeId": "apr20_0230",
+            "color": "red"
+          },
+          {
+            "kind": "node",
+            "sectionId": "gunfight",
+            "nodeId": "gunfight_0630",
+            "color": "blue"
+          }
+        ]
       }
     },
     {
@@ -1749,6 +1947,72 @@
       "endingMeta": {
         "safeTagId": "node.gunfight_0810.safeTag",
         "guideNoteId": "node.gunfight_0810.guideNote"
+      },
+      "comment": {
+        "summaryId": "node.gunfight_0810.comment.summary",
+        "cautionId": "node.gunfight_0810.comment.caution",
+        "eventNoteId": "node.gunfight_0810.comment.eventNote",
+        "events": [
+          false,
+          false,
+          false,
+          false,
+          false,
+          false,
+          false,
+          false
+        ],
+        "optionGroups": [],
+        "selectRefs": [
+          {
+            "kind": "node",
+            "sectionId": "public/apr-18",
+            "nodeId": "apr18_0330",
+            "color": "blue"
+          },
+          {
+            "kind": "node",
+            "sectionId": "public/apr-18",
+            "nodeId": "apr18_0340",
+            "color": "red"
+          },
+          {
+            "kind": "node",
+            "sectionId": "gunfight",
+            "nodeId": "gunfight_0540",
+            "color": "blue"
+          },
+          {
+            "kind": "node",
+            "sectionId": "gunfight",
+            "nodeId": "gunfight_0560",
+            "color": "red"
+          },
+          {
+            "kind": "node",
+            "sectionId": "gunfight",
+            "nodeId": "gunfight_0570",
+            "color": "blue"
+          },
+          {
+            "kind": "node",
+            "sectionId": "public/apr-20",
+            "nodeId": "apr20_0210",
+            "color": "blue"
+          },
+          {
+            "kind": "node",
+            "sectionId": "public/apr-20",
+            "nodeId": "apr20_0230",
+            "color": "red"
+          },
+          {
+            "kind": "node",
+            "sectionId": "gunfight",
+            "nodeId": "gunfight_0630",
+            "color": "blue"
+          }
+        ]
       }
     },
     {

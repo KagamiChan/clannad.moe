@@ -113,13 +113,14 @@ async function inspectChapters(guide: GuidePage, lang: string, chapters: string[
 async function checkSkipBadges(guide: GuidePage, lang: string) {
   const ui = JSON.parse(readFileSync('packages/web/messages/' + (lang === 'zh' ? 'zh-CN' : lang) + '.json', 'utf8'))
   const labels: string[] = [ui.ui_includes_skipped, ui.ui_untrigger]
+  const sep = lang === 'ja' ? '・' : ' · '
   const expected = await guide.reading.locator('li[id]').evaluateAll(
-    (cards, labels) =>
+    (cards, { labels, sep }) =>
       cards.flatMap((card) => {
         const heading = card.querySelector('h2')!.textContent!
-        return labels.filter((label) => heading.endsWith(' · ' + label)).map((label) => [card.id, label])
+        return labels.filter((label) => heading.endsWith(sep + label)).map((label) => [card.id, label])
       }),
-    labels,
+    { labels, sep },
   )
   const actual = await guide.page
     .locator('.node span[title]')

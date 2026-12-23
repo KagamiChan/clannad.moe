@@ -15,7 +15,7 @@ import { CardKindPill, EventBadge, RouteEffectBadge, SkipBadge } from './flowcha
 import { ChoiceHint, CommentBody, ConditionRules, OptionEventSection } from './comment-body'
 import { GameMenu } from './game-menu'
 import { chapterTitles, distinctNoteTitle, nodeFacts } from './presentation'
-import { m, type Lang } from './i18n'
+import { localeSeparator, m, type Lang } from './i18n'
 import { jumpTargetTitle } from './manifest'
 import type { GraphNode, Section } from '@clannad/core/types'
 import { Skeleton } from '@/components/ui/skeleton'
@@ -54,7 +54,7 @@ function NodeDetailHeader({
 }: Props & { kind: SemanticNodeKind }) {
   // Skip context already has its own badge below the heading.
   const { qualify } = useMemo(
-    () => chapterTitles(data, steamMenus, (date) => m.ui_branch_date({ date }, { locale: lang })),
+    () => chapterTitles(data, steamMenus, (date) => m.ui_branch_date({ date }, { locale: lang }), undefined, lang),
     [data, steamMenus, lang],
   )
   const title = qualify(n.id, n.text)
@@ -145,9 +145,10 @@ function NodeDetailShell({ kind, children, ...props }: Props & { kind: SemanticN
         <div className="grid gap-2">
           <Separator className="mb-1" />
           {visibleJumps.map(({ kind, target }) => {
+            const sep = localeSeparator(lang)
             const section = jumpTargetTitle(target.sectionId, lang)
             const text = lookup(props, target.nodeId)?.text ?? ''
-            const label = kind === 'retry' && text && text !== section ? text + ' · ' + section : text || section
+            const label = kind === 'retry' && text && text !== section ? text + sep + section : text || section
             return (
               <Button
                 key={kind + target.nodeId}
@@ -159,8 +160,9 @@ function NodeDetailShell({ kind, children, ...props }: Props & { kind: SemanticN
                   ? returnLabels[0]
                   : kind === 'transition'
                     ? m.ui_continue_to({}, locale)
-                    : m.ui_replay_from({}, locale)}{' '}
-                · {label}
+                    : m.ui_replay_from({}, locale)}
+                {sep}
+                {label}
               </Button>
             )
           })}
@@ -170,7 +172,9 @@ function NodeDetailShell({ kind, children, ...props }: Props & { kind: SemanticN
               className={'replay ' + action}
               onClick={() => navigateNode(reduced.parent.nodeId)}
             >
-              {m.ui_reduced_return({}, locale)} · {lookup(props, reduced.parent.nodeId)!.text}
+              {m.ui_reduced_return({}, locale)}
+              {localeSeparator(lang)}
+              {lookup(props, reduced.parent.nodeId)!.text}
             </Button>
           )}
           {parentRetry && (
@@ -181,15 +185,16 @@ function NodeDetailShell({ kind, children, ...props }: Props & { kind: SemanticN
             >
               {parentRetry.kind === 'conditional-retry'
                 ? m.ui_conditional_retry({}, locale)
-                : m.ui_retry_menu({}, locale)}{' '}
-              · {parentRetry.trigger}
+                : m.ui_retry_menu({}, locale)}
+              {localeSeparator(lang)}
+              {parentRetry.trigger}
             </Button>
           )}
           {!waitingReturnLabels &&
             showContinuations &&
             continuations.map(({ nodeId: to }) => (
               <Button key={to} data-target={to} className={'continue ' + action} onClick={() => navigateNode(to)}>
-                {returnLabels && returnLabels[1] + ' · '}
+                {returnLabels && returnLabels[1] + localeSeparator(lang)}
                 {destination(props, to, true)}
               </Button>
             ))}
@@ -220,11 +225,12 @@ function destination(props: Props, id: string, exit: boolean) {
   const locale = { locale: lang }
   const dest = lookup(props, id)
   if (!dest) return m.ui_choice_target({}, locale)
+  const sep = localeSeparator(lang)
   const title = dest.text
-  if (exit) return m.ui_continue_to({}, locale) + ' · ' + title
+  if (exit) return m.ui_continue_to({}, locale) + sep + title
   return dest.sectionId === sectionId
     ? m.ui_choice_target({}, locale)
-    : m.ui_go_to({ target: jumpTargetTitle(dest.sectionId, lang) + ' · ' + title }, locale)
+    : m.ui_go_to({ target: jumpTargetTitle(dest.sectionId, lang) + sep + title }, locale)
 }
 
 function sourceLink(props: Props, label: string, ref: NodeRef, condition?: GraphNode) {
@@ -239,7 +245,9 @@ function sourceLink(props: Props, label: string, ref: NodeRef, condition?: Graph
     >
       <span className="min-w-0">
         <span className="block text-xs text-[var(--ink-secondary)]">
-          {label} · {jumpTargetTitle(ref.sectionId, lang)}
+          {label}
+          {localeSeparator(lang)}
+          {jumpTargetTitle(ref.sectionId, lang)}
         </span>
         <span className="block text-sm font-medium">
           {condition && condition.text + ' → '}
@@ -272,7 +280,7 @@ function NoteSection({
     <Card data-detail-card data-note className={card}>
       <h3 className="font-semibold text-[var(--accent-sky-deep)]">
         {m.ui_note_label({}, { locale: lang })}
-        {title && ' · ' + title}
+        {title && localeSeparator(lang) + title}
       </h3>
       <CommentBody headerEvents={!parent} comment={comment} lang={lang} optionGroups={paths} />
     </Card>
@@ -358,6 +366,7 @@ function SavePrior({ lang, earlier, outcome }: { lang: Lang; earlier: SaveReason
 function ChoiceMenuDetail(props: Props) {
   const { savePoint, lang, jumpToNode } = props
   const locale = { locale: lang }
+  const sep = localeSeparator(lang)
   return (
     <>
       <MenuList {...props} />
@@ -373,7 +382,9 @@ function ChoiceMenuDetail(props: Props) {
           </p>
           {savePoint.missing.length > 0 && (
             <p data-save-requires className="text-xs leading-relaxed text-amber-900">
-              <strong>{m.ui_require({}, locale)}</strong> · {savePoint.missing.join(' · ')}
+              <strong>{m.ui_require({}, locale)}</strong>
+              {sep}
+              {savePoint.missing.join(sep)}
             </p>
           )}
           {savePoint.arms.map((arm) => (
@@ -390,7 +401,7 @@ function ChoiceMenuDetail(props: Props) {
                   </button>
                   {missing.length > 0 && (
                     <span data-save-requires className="ml-1 text-amber-900">
-                      ({missing.join(' · ')})
+                      ({missing.join(sep)})
                     </span>
                   )}
                   <SavePrior

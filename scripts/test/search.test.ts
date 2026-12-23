@@ -7,7 +7,13 @@ import { test } from 'vitest'
 import { resolveChoiceLabel, resolveCommentTitle } from '@clannad/core/choice-ref'
 import { selectSegmentText } from '../../packages/web/src/comment-template.ts'
 import { createSearcher, resultContext, visibleResults } from '../../packages/web/src/search-match.ts'
-import { searchLocales, type SearchDoc, type SearchIndex } from '../../packages/web/src/search-types.ts'
+import {
+  hydrateSearchIndex,
+  searchLocales,
+  type CompactSearchIndex,
+  type SearchDoc,
+  type SearchIndex,
+} from '../../packages/web/src/search-types.ts'
 import { generateSearchIndexes, serializeSearchIndex } from '../web/generate-search.ts'
 import {
   guide,
@@ -121,7 +127,7 @@ test('search preserves chapter ownership and localized and Chinese option labels
   const zh = buildNodeIndex('zh')
   for (const lang of searchLocales) {
     const index = searchIndexes[lang]
-    assert.equal(index.schemaVersion, 7)
+    assert.equal(index.schemaVersion, 8)
     assert.equal(index.lang, lang)
     const docs = new Map(index.docs.map((doc) => [doc.nodeId, doc]))
     assert.equal(docs.size, index.docs.length)
@@ -487,7 +493,7 @@ test('labeled multilingual search benchmark', () => {
   const releasedSearchers = Object.fromEntries(
     searchLocales.map((lang) => [
       lang,
-      createSearcher(JSON.parse(serializeSearchIndex(searchIndexes[lang])) as SearchIndex),
+      createSearcher(hydrateSearchIndex(JSON.parse(serializeSearchIndex(searchIndexes[lang])) as CompactSearchIndex)),
     ]),
   )
   const totals = new Map<string, { count: number; top1: number; top3: number }>()
@@ -526,7 +532,9 @@ test('localized ending and Light Orb titles are searchable', () => {
 
 test('released indexes rank route spellings and the Master achievement in every locale', () => {
   for (const lang of searchLocales) {
-    const find = createSearcher(JSON.parse(serializeSearchIndex(searchIndexes[lang])))
+    const find = createSearcher(
+      hydrateSearchIndex(JSON.parse(serializeSearchIndex(searchIndexes[lang])) as CompactSearchIndex),
+    )
     for (const [query, section] of [
       ['AFTERSTORY', 'after-story'],
       ['Fūko', 'fuuko'],
@@ -560,7 +568,9 @@ test('glossary alternate spellings resolve to their target routes in released se
     ['Yukimura', 'nagisa'],
   ] as const
   for (const lang of searchLocales) {
-    const find = createSearcher(JSON.parse(serializeSearchIndex(searchIndexes[lang])) as SearchIndex)
+    const find = createSearcher(
+      hydrateSearchIndex(JSON.parse(serializeSearchIndex(searchIndexes[lang])) as CompactSearchIndex),
+    )
     for (const [query, section] of glossaryAliases) {
       const top = find(query)[0]
       assert.equal(top?.kind, 'route', `${lang}: ${query} should rank a route result first`)
@@ -572,8 +582,10 @@ test('glossary alternate spellings resolve to their target routes in released se
 test('serialized search indexes omit unread provenance keys and duplicate body texts', () => {
   const bodyKinds = new Set(['condition', 'comment', 'caution', 'note', 'successor', 'reference'])
   for (const lang of searchLocales) {
-    const parsed = JSON.parse(serializeSearchIndex(searchIndexes[lang])) as SearchIndex
-    assert.equal(parsed.schemaVersion, 7)
+    const compact = JSON.parse(serializeSearchIndex(searchIndexes[lang])) as CompactSearchIndex
+    assert.equal(compact.schemaVersion, 8)
+    const parsed = hydrateSearchIndex(compact)
+    assert.equal(parsed.schemaVersion, 8)
     for (const doc of [...parsed.docs, ...parsed.aggregates]) {
       assert.ok(!('parentNodeId' in doc), `${lang}/${doc.nodeId} unexpectedly contains parentNodeId`)
       assert.ok(!('dateNodeId' in doc), `${lang}/${doc.nodeId} unexpectedly contains dateNodeId`)
@@ -628,5 +640,65 @@ test('all Steam titles, minigame aliases and ending fields reach their declared 
       }
     }
     console.info(lang + ': 22 achievements, ' + endings.length + ' ending owners')
+  }
+})
+
+test('deferred snippet generation only computes previews for visible results', () => {
+  const matches = searchers.en('a')
+  assert.ok(matches.length > 60)
+  assert.equal(
+    matches.filter((hit) => hit.snippet !== undefined).length,
+    0,
+    'createSearcher must not eagerly compute snippets',
+  )
+
+  const visible = visibleResults(matches, '', false, false)
+  assert.equal(visible.total, matches.length)
+  assert.equal(visible.hits.length, 60)
+  assert.ok(
+    matches.filter((hit) => hit.snippet !== undefined).length <= 60,
+    'visibleResults must materialize snippets for at most 60 results',
+  )
+
+  // Verify a query with > 60 matches and snippet-bearing visible hits ("the")
+  // only materializes snippets for the visible slice and leaves non-visible hits uncomputed.
+  const theMatches = searchers.en('the')
+  assert.ok(theMatches.length > 60)
+  assert.equal(theMatches.filter((hit) => hit.snippet !== undefined).length, 0)
+  const theVisible = visibleResults(theMatches, '', false, false)
+  const materializedDefault = theMatches.filter((hit) => hit.snippet !== undefined)
+  assert.ok(materializedDefault.length > 0 && materializedDefault.length <= 60)
+  const visibleSet = new Set(theVisible.hits)
+  for (const hit of theMatches) {
+    if (!visibleSet.has(hit)) {
+      assert.equal(hit.snippet, undefined, `non-visible hit ${hit.nodeId} must not compute a snippet`)
+    }
+  }
+
+  // Verify switching to story order, kind filter, or grouped view produces identical snippets
+  // and keeps long clause previews intact.
+  const routeMatches = searchers.en('route')
+  assert.equal(routeMatches.filter((hit) => hit.snippet !== undefined).length, 0)
+  const routeVisible = visibleResults(routeMatches, '', false, false)
+  assert.ok(
+    routeVisible.hits.some((hit) => hit.snippet?.includes('…')),
+    'long snippets must still be truncated',
+  )
+
+  for (const [kind, story, grouped] of [
+    ['', true, false],
+    ['', false, true],
+    ['event', false, false],
+  ] as const) {
+    const fresh = searchers.en('a')
+    const slice = visibleResults(fresh, kind, story, grouped)
+    const reused = visibleResults(matches, kind, story, grouped)
+    assert.equal(reused.total, slice.total, `${kind}/${story}/${grouped} total`)
+    assert.deepEqual(
+      reused.hits.map((hit) => ({ id: hit.achievementId || hit.nodeId || hit.routeId, snippet: hit.snippet })),
+      slice.hits.map((hit) => ({ id: hit.achievementId || hit.nodeId || hit.routeId, snippet: hit.snippet })),
+      `${kind}/${story}/${grouped} hits and snippets`,
+    )
+    assert.ok(fresh.filter((hit) => hit.snippet !== undefined).length <= 60)
   }
 })

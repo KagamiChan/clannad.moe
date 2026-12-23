@@ -6,7 +6,14 @@
 // build's own SceneZH.pck sources (_CL_sys01.inc).
 
 import { countOrbs, MAX_ORBS, plannerClearKey, setOrbCount } from './progress-keys.ts'
-export { countOrbs, MAX_ORBS, ORB_PROGRESS_PREFIX, plannerClearKey, setOrbCount } from './progress-keys.ts'
+export {
+  countOrbs,
+  MAX_ORBS,
+  migrateProgress,
+  ORB_PROGRESS_PREFIX,
+  plannerClearKey,
+  setOrbCount,
+} from './progress-keys.ts'
 import bindings from '../../../data/save-bindings.json' with { type: 'json' }
 import catalog from '../../../data/steam-achievements.json' with { type: 'json' }
 
@@ -572,10 +579,6 @@ export function describeSave(save: ParsedSave): SaveReport {
  * decremented when an orb is spent (seen6429.ss:414, seen6729.ss:322), tested
  * as light < 11 at seen6800.ss:10667 and light == 13 at seen6801.ss:5055.
  */
-export function migrateProgress(progress: string[]): string[] {
-  return [...new Set(progress.map((key) => key.replace(/^光玉 ([1-9]|1[0-3])$/, 'orb:$1')))]
-}
-
 export function derivedOrbCount(progress: readonly string[], sources: ReadonlySet<string>): number {
   let count = progress.includes(spendKey) ? -1 : 0
   for (const key of sources) if (progress.includes(key)) count++

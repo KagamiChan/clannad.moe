@@ -1,3 +1,4 @@
+import { localeSeparator, type Lang, type LangKey } from '@clannad/core/language'
 import {
   matchesSavePrefix,
   type ChoiceStep,
@@ -43,7 +44,9 @@ export function activeSavePoints(
   source: Requirements | (Pick<Plan, 'choices'> & { replay?: boolean; current?: RunHistory['current'] }),
   full = true,
   schoolLabel = 'School Life',
+  lang: Lang | LangKey = 'en',
 ): ActiveSavePoints {
+  const sep = localeSeparator(lang)
   const requirements = 'choices' in source ? undefined : source
   const current = 'choices' in source ? source.current : undefined
   const visits = new Map<string, number>()
@@ -139,7 +142,7 @@ export function activeSavePoints(
             earlier.push({
               alternatives: choices.map((c) => [[question, c]]),
               outcome: false,
-              label: school ? schoolLabel + ' · ' + label : label,
+              label: school ? schoolLabel + sep + label : label,
             })
           }
         grouped.set(key, { id, section, label: title(id, route), missing: needs, followUp, prior: earlier })

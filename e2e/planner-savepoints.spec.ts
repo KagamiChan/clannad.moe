@@ -32,7 +32,7 @@ test.describe(() => {
     const jet = STEAM_ACHIEVEMENTS[20]
     const homeRequests: string[] = []
     page.on('request', (request) => {
-      if (/guide-planner-data|companion-panel-/.test(request.url())) homeRequests.push(request.url())
+      if (/planner-data-|companion-panel-/.test(request.url())) homeRequests.push(request.url())
     })
     await page.addInitScript(() => {
       if (!localStorage.getItem('clannad:progress')) localStorage.setItem('clannad:progress', '["clear:2"]')
@@ -325,7 +325,7 @@ test.describe(() => {
     const pending = new Promise<void>((resolve) => {
       release = resolve
     })
-    await page.route(/\/assets\/node-index-en-.*\.js/, async (route) => {
+    await page.route(/\/assets\/node-index-en-.*\.(?:js|json)/, async (route) => {
       await pending
       await route.continue()
     })

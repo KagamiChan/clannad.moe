@@ -1,25 +1,33 @@
-import type { SearchIndex } from './search-types'
-import { cachedLoad } from './data'
+import { hydrateSearchIndex, type CompactSearchIndex } from './search-types'
+import { cachedLoad, fetchJsonAsset } from './data'
 import { LANG_KEY, type Lang, type LangKey } from './i18n'
 import { createSearcher } from './search-match'
 
 export { visibleResults } from './search-match'
 export type { SearchResult } from './search-match'
 
-const indexLoaders = {
-  zh: () => import('./generated/guide-search-zh.json'),
-  en: () => import('./generated/guide-search-en.json'),
-  ja: () => import('./generated/guide-search-ja.json'),
-}
+const searchModules = import.meta.env.SSR
+  ? import.meta.glob<CompactSearchIndex>('./generated/guide-search-*.json', { import: 'default' })
+  : null
+const searchUrls = !import.meta.env.SSR
+  ? import.meta.glob<string>('./generated/guide-search-*.json', {
+      query: '?url&no-inline',
+      import: 'default',
+      eager: true,
+    })
+  : null
+
 type Searcher = ReturnType<typeof createSearcher>
 const cache = new Map<LangKey, Promise<Searcher>>()
 
 export function loadSearch(lang: Lang) {
   const key = LANG_KEY[lang]
   return cachedLoad(cache, key, async () => {
-    const { default: data } = await indexLoaders[key]()
-    const index = data as SearchIndex
-    if (index.schemaVersion !== 7 || index.lang !== key) throw new Error('Invalid search index: ' + key)
-    return createSearcher(index)
+    const path = './generated/guide-search-' + key + '.json'
+    const compact = import.meta.env.SSR
+      ? await searchModules![path]()
+      : await fetchJsonAsset<CompactSearchIndex>(searchUrls![path])
+    if (compact.schemaVersion !== 8 || compact.lang !== key) throw new Error('Invalid search index: ' + key)
+    return createSearcher(hydrateSearchIndex(compact))
   })
 }

@@ -1,6 +1,8 @@
+import { localeSeparator, type Lang, type LangKey } from '@clannad/core/language'
 import type { SearchDoc, SearchIndex } from './search-types.ts'
 
 const resultLimit = 60
+const pendingSnippets = new WeakMap<SearchResult, { original: string; term: string }>()
 
 export type SearchResult = SearchDoc & {
   rank: number
@@ -12,9 +14,12 @@ export type SearchResult = SearchDoc & {
   snippet?: string
 }
 
-export function resultContext(hit: SearchDoc & { routeLabel: string; sectionTitle: string }) {
+export function resultContext(
+  hit: SearchDoc & { routeLabel: string; sectionTitle: string },
+  lang: Lang | LangKey = 'en',
+) {
   const parts = [hit.routeLabel, hit.date ?? hit.sectionTitle, hit.parent, ...(hit.ancestors ?? [])]
-  return [...new Set(parts.filter(Boolean))].join(' · ')
+  return [...new Set(parts.filter(Boolean))].join(localeSeparator(lang))
 }
 
 const cjk = '[\\p{Script=Han}\\p{Script=Hiragana}ー]'
@@ -72,15 +77,22 @@ function negated(text: string): boolean {
   )
 }
 
+function isDigit(code: number): boolean {
+  return code >= 48 && code <= 57
+}
+
 function phraseAt(text: string, query: string): number {
+  const startsWithDigit = isDigit(query.charCodeAt(0))
+  const endsWithDigit = isDigit(query.charCodeAt(query.length - 1))
+  if (!startsWithDigit && !endsWithDigit) return text.indexOf(query)
   let from = 0
   while (from <= text.length) {
     const at = text.indexOf(query, from)
     if (at < 0) return -1
     // Numeric suffixes and dates are complete tokens, even in unspaced text.
     if (
-      (!/^\d/.test(query) || !/\d/.test(text[at - 1] ?? '')) &&
-      (!/\d$/.test(query) || !/\d/.test(text[at + query.length] ?? ''))
+      (!startsWithDigit || !isDigit(text.charCodeAt(at - 1))) &&
+      (!endsWithDigit || !isDigit(text.charCodeAt(at + query.length)))
     )
       return at
     from = at + 1
@@ -88,10 +100,14 @@ function phraseAt(text: string, query: string): number {
   return -1
 }
 
-type Field = { normalized: string; original: string }
+type Field = { normalized: string; original: string; words: string[]; negative: boolean }
 type PreparedDoc = {
   order: number
   doc: SearchDoc
+  routeId: string
+  routeLabel: string
+  sectionTitle: string
+  conditionPenalty: number
   catalog: Field[]
   primary: Field[]
   aliases: Field[]
@@ -153,7 +169,7 @@ function oneEdit(left: string, right: string): boolean {
 }
 
 function closeTerm(query: string, candidate: string): boolean {
-  if (!typoEligible(query) || Math.abs(query.length - candidate.length) > 1) return false
+  if (Math.abs(query.length - candidate.length) > 1 || !typoEligible(query)) return false
   // A single edit can disrupt several adjacent pairs, but a word of this
   // length must still share at least one pair with a plausible candidate.
   for (let i = 0; i < query.length - 1; i++) {
@@ -162,9 +178,9 @@ function closeTerm(query: string, candidate: string): boolean {
   return false
 }
 
-function typoMatch(query: Query, text: string): boolean {
-  if (negated(text)) return false
-  const words = text.split(' ')
+function typoMatch(query: Query, field: Field): boolean {
+  if (field.negative) return false
+  const { words } = field
   for (let start = 0; start <= words.length - query.words.length; start++) {
     let edits = 0
     let i = 0
@@ -180,18 +196,19 @@ function typoMatch(query: Query, text: string): boolean {
 
 function matchFields(fields: Field[], query: Query, tier: number, option = false): Match | undefined {
   let best: Match | undefined
-  for (const { normalized, original } of fields) {
+  for (const { normalized, original, negative } of fields) {
     const at = phraseAt(normalized, query.text)
     if (at < 0) continue
     const quality = normalized === query.text ? 0 : at === 0 ? 1 : 2
     let rank = tier + quality
     if (option && quality > 0) {
-      const negative = negated(normalized)
       if (query.negative && !negative) continue
       if (!query.negative && negative) rank += 2
     }
-    const match = { rank, score: at * 2 + normalized.length - query.text.length, original, term: query.text }
-    if (!best || match.rank < best.rank || (match.rank === best.rank && match.score < best.score)) best = match
+    const score = at * 2 + normalized.length - query.text.length
+    if (!best || rank < best.rank || (rank === best.rank && score < best.score)) {
+      best = { rank, score, original, term: query.text }
+    }
   }
   return best
 }
@@ -210,7 +227,7 @@ function searchCard(item: PreparedDoc, query: Query): Match | undefined {
   const form = matchFields(item.aliases, query, 2, item.doc.kind === 'option')
   if (form) return form
   if (catalog) return catalog
-  if (query.negative && item.doc.kind === 'option' && !item.primary.some((field) => negated(field.normalized))) return
+  if (query.negative && item.doc.kind === 'option' && !item.primary.some((field) => field.negative)) return
   if (query.numberedEnding && item.doc.kind === 'quit') return
   const body = matchFields(item.body, query, 5)
   // A menu containing the exact playable choice belongs beside that option.
@@ -294,8 +311,17 @@ function matchQualifier(item: PreparedDoc, qualifiers?: string[]): number {
 function preview(text: string, term: string): string {
   if (text.length <= 132) return text
   const clauses = text.split(/(?<=[。！？!?\n])|(?<=\.)\s+/)
-  const clause = clauses.find((clause) => phraseAt(normalizeSearch(clause), term) >= 0) ?? text
-  const at = phraseAt(normalizeSearch(clause), term)
+  let clause = text
+  let at = -1
+  for (const candidate of clauses) {
+    const found = phraseAt(normalizeSearch(candidate), term)
+    if (found >= 0) {
+      clause = candidate
+      at = found
+      break
+    }
+  }
+  if (at < 0 && clauses.length > 1) at = phraseAt(normalizeSearch(text), term)
   const start = Math.max(0, at - 28)
   return (
     (start || clause !== clauses[0] ? '…' : '') +
@@ -319,12 +345,20 @@ export function createSearcher(index: SearchIndex): (query: string) => SearchRes
       },
     ]),
   )
+  function makeField(original: string, normalized: string): Field {
+    return {
+      original,
+      normalized,
+      words: normalized ? normalized.split(' ') : [],
+      negative: negated(normalized),
+    }
+  }
   function fields(original: string, form = original): Field[] {
     const normalized = normalizeSearch(form)
-    const variants = [{ original, normalized }]
+    const variants = [makeField(original, normalized)]
     if (/[’‘']s\b/i.test(form)) {
       const joined = normalizeSearch(form.replace(/[’‘']/g, ''))
-      if (joined !== normalized) variants.push({ original, normalized: joined })
+      if (joined !== normalized) variants.push(makeField(original, joined))
     }
     return variants
   }
@@ -341,9 +375,17 @@ export function createSearcher(index: SearchIndex): (query: string) => SearchRes
       if (context) body.push(...fields(context))
     }
     const section = doc.kind === 'achievement' ? undefined : sections.get(doc.sectionId)!
+    const meta =
+      doc.kind === 'achievement'
+        ? { title: '', route: index.achievementLabel, routeId: 'achievements' }
+        : index.sections[doc.sectionId]
     return {
       order,
       doc,
+      routeId: meta.routeId,
+      routeLabel: meta.route,
+      sectionTitle: meta.title,
+      conditionPenalty: doc.kind === 'condition' || doc.kind === 'condition_branch' ? 1 : 0,
       primary,
       body,
       catalog,
@@ -379,13 +421,16 @@ export function createSearcher(index: SearchIndex): (query: string) => SearchRes
       ? asQuery(rawQuery.normalize('NFKC').replace(datePattern, ' '), true)
       : full
     const queries = new Map(
-      [...sections].map(([id, section]) => [
-        id,
-        {
-          regular: jumps.has(index.sections[id].routeId) ? asQuery('', true) : qualifiedQuery(full, section),
-          dated: qualifiedQuery(withoutDate, section),
-        },
-      ]),
+      [...sections].map(([id, section]) => {
+        const regular = jumps.has(index.sections[id].routeId) ? asQuery('', true) : qualifiedQuery(full, section)
+        return [
+          id,
+          {
+            regular,
+            dated: requestedDates.length ? qualifiedQuery(withoutDate, section) : regular,
+          },
+        ]
+      }),
     )
     const ranked: { item: PreparedDoc; match: Match; context: number; qualifierMatch: number }[] = []
     const fuzzy: { item: PreparedDoc; query: Query; context: number }[] = []
@@ -404,7 +449,8 @@ export function createSearcher(index: SearchIndex): (query: string) => SearchRes
     }
     if (ranked.length < 3) {
       for (const { item, query, context } of fuzzy) {
-        const match = [...item.primary, ...item.aliases].find((field) => typoMatch(query, field.normalized))
+        const match =
+          item.primary.find((field) => typoMatch(query, field)) ?? item.aliases.find((field) => typoMatch(query, field))
         if (match)
           ranked.push({
             item,
@@ -414,35 +460,32 @@ export function createSearcher(index: SearchIndex): (query: string) => SearchRes
           })
       }
     }
-    const conditionPenalty = ({ doc }: PreparedDoc) =>
-      doc.kind === 'condition' || doc.kind === 'condition_branch' ? 1 : 0
-    const cards = ranked
+    const cards: SearchResult[] = ranked
       .sort(
         (a, b) =>
-          (jumps.size && conditionPenalty(a.item) - conditionPenalty(b.item)) ||
+          (jumps.size && a.item.conditionPenalty - b.item.conditionPenalty) ||
           a.match.rank - b.match.rank ||
           b.context - a.context ||
-          conditionPenalty(a.item) - conditionPenalty(b.item) ||
+          a.item.conditionPenalty - b.item.conditionPenalty ||
           b.qualifierMatch - a.qualifierMatch ||
           a.match.score - b.match.score ||
           a.item.order - b.item.order,
       )
-      .map(({ item: { doc, order }, match }) => {
-        const { title, route, routeId } =
-          doc.kind === 'achievement'
-            ? { title: '', route: index.achievementLabel, routeId: 'achievements' }
-            : index.sections[doc.sectionId]
-        return {
+      .map(({ item: { doc, order, routeId, routeLabel, sectionTitle }, match }) => {
+        const result: SearchResult = {
           ...doc,
           order,
           rank: match.rank,
           score: match.score,
           routeId,
-          sectionTitle: title,
-          routeLabel: route,
-          snippet:
-            match.original && match.original !== doc.text ? preview(match.original, match.term ?? '') : undefined,
+          sectionTitle,
+          routeLabel,
+          snippet: undefined,
         }
+        if (match.original && match.original !== doc.text) {
+          pendingSnippets.set(result, { original: match.original, term: match.term ?? '' })
+        }
+        return result
       })
     return [...jumps.values(), ...cards]
   }
@@ -453,6 +496,13 @@ export function visibleResults(matches: SearchResult[], kind: string, story: boo
   const filtered = matches.filter((hit) => !kind || hit.kind === kind)
   if (story) filtered.sort((a, b) => a.order - b.order)
   const hits = filtered.slice(0, resultLimit)
+  for (const hit of hits) {
+    const pending = pendingSnippets.get(hit)
+    if (pending) {
+      hit.snippet = preview(pending.original, pending.term)
+      pendingSnippets.delete(hit)
+    }
+  }
   if (!grouped) return { total: filtered.length, hits }
   const pinned = hits.filter((hit) => hit.kind === 'route')
   const routes = new Map<string, SearchResult[]>()

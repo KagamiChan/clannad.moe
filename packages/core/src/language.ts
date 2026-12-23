@@ -19,6 +19,10 @@ export function languageFromPath(pathname: string): Lang | undefined {
   return languageFromPrefix(pathname.split('/')[1])
 }
 
+export function localeSeparator(lang: Lang | LangKey): string {
+  return lang === 'ja' ? '・' : ' · '
+}
+
 export function preferredLanguage(cookie?: string | null, acceptLanguage?: string | null): Lang {
   const stored = cookie
     ?.split(';')
