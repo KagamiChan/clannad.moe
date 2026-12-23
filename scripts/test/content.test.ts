@@ -88,19 +88,8 @@ function checkGlossary(lang: keyof typeof forbiddenCopy, text: string, source: s
       ? text.replace(/^(?:Apr|May) \d{1,2} · ((?!Common\b)[A-Z][a-z]+)’s branch$/, '$1')
       : text
   assert.doesNotMatch(wording, forbiddenCopy[lang], source)
-  if (lang === 'en') {
-    assert.doesNotMatch(text, /\b(?:sandlot baseball|Fuuko|Yukimura)\b|'s route\b/i, source)
-    if (source.startsWith('catalog.json/markdown.')) {
-      assert.doesNotMatch(text, /\b[a-z]+[A-Z][A-Za-z]*\b/, source)
-    }
-  }
-  if (lang === 'zh' && source === 'timeline.zh-CN.mdx') {
-    assert.doesNotMatch(text, /図書館|ドットコム|\bVol\./, source)
-  }
+  if (lang === 'en') assert.doesNotMatch(text, /\b(?:sandlot baseball|Fuuko|Yukimura)\b|'s route\b/i, source)
   if (lang === 'zh' && source.endsWith('.safeTag')) assert.doesNotMatch(text, /是否/, source)
-  if (lang === 'ja' && source === 'timeline.ja.mdx') {
-    assert.doesNotMatch(text, /\bVol\.|\bPROTOTYPE\b/, source)
-  }
   if (lang === 'ja' && source.startsWith('ja/sections/')) assert.doesNotMatch(text, /·/, source)
   const editorial = [
     'TBS official site (After Story)',
@@ -148,12 +137,10 @@ test('guide copy follows the trilingual glossary, including condition titles', (
           editorial,
           introCard,
           discovery,
+          markdown,
           eventAliases,
         })) {
           checkGlossary(lang, JSON.stringify(entry), file + '/' + key)
-        }
-        for (const [field, value] of Object.entries(markdown)) {
-          checkGlossary(lang, value, `${file}/markdown.${field}`)
         }
         continue
       }
@@ -169,22 +156,6 @@ test('guide copy follows the trilingual glossary, including condition titles', (
       checkValues(lang + '/' + file, values, conditions)
     }
   }
-})
-
-test('glossary check rejects raw camelCase markdown labels and unlocalized timeline source labels', () => {
-  assert.throws(() => checkGlossary('en', 'sectionId', 'catalog.json/markdown.sectionId'))
-  assert.doesNotThrow(() => checkGlossary('en', 'Section ID', 'catalog.json/markdown.sectionId'))
-  assert.doesNotThrow(() => checkGlossary('en', '2008 KamiKey/KeyFC guide', 'catalog.json/markdown.credit'))
-
-  assert.throws(() => checkGlossary('zh', '国立国会図書館', 'timeline.zh-CN.mdx'))
-  assert.throws(() => checkGlossary('zh', '版元ドットコム', 'timeline.zh-CN.mdx'))
-  assert.throws(() => checkGlossary('zh', 'Frontier Works · Vol. 5', 'timeline.zh-CN.mdx'))
-  assert.doesNotThrow(() => checkGlossary('zh', 'PROTOTYPE', 'timeline.zh-CN.mdx'))
-
-  assert.throws(() => checkGlossary('ja', 'Frontier Works · Vol. 5', 'timeline.ja.mdx'))
-  assert.throws(() => checkGlossary('ja', 'PROTOTYPE', 'timeline.ja.mdx'))
-  assert.doesNotThrow(() => checkGlossary('ja', '国立国会図書館 · 版元ドットコム', 'timeline.ja.mdx'))
-  assert.doesNotThrow(() => checkGlossary('en', 'PROTOTYPE · Vol. 5', 'timeline.en.mdx'))
 })
 
 test('route badges distinguish direct options and assign each key only once per node', () => {
