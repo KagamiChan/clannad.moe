@@ -495,10 +495,12 @@ test('cards stay inside the rail and drawer bounds', async ({ page }) => {
     await page.goto('/zh/guide/' + chapter)
     await waitForHydration(page)
     const viewport = page.locator('.viewport')
-    if (chapter.startsWith('public'))
+    if (chapter.startsWith('public')) {
+      await viewport.dispatchEvent('wheel')
       await viewport.evaluate((el) => {
         el.scrollTop = 1850
       })
+    }
     await page.waitForFunction((ids) => {
       const bounds = document.querySelector('.viewport')!.getBoundingClientRect()
       return ids.every((id) => {
