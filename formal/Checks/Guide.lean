@@ -2,6 +2,7 @@ import Clannad.Generated.Program
 import Clannad.Verify.Worklist
 import Checks.AprilHistory
 import Checks.Corpus
+import Checks.Parallel
 
 namespace Clannad.Verify
 open Generated Solver Lean
@@ -607,13 +608,19 @@ def savedSchoolTest (sections : Array Guide.Section) (table : Guide.Menus)
       throw (IO.userError "the other school choice matched the loaded run")
     IO.println s!"{id}: overwrite={overwrite}, G56={school.state.regs.read ⟨.g,56⟩}, {steps} steps"
   let lookup := db.atSite
-  let mut failed := #[]
+  let mut savedNodes : Array Guide.Node := #[]
   for ch in sections do
     for n in ch.nodes do
       if usesSchoolSave c n then
-        match precedingChoice p c n false (lookup) with
-        | .ok evidence => IO.println s!"{n.id}: saved choice, {evidence.steps} steps"
-        | .error why => failed := failed.push n.id; IO.println s!"{n.id}: {why}"
+        savedNodes := savedNodes.push n
+  let results ← runIndexed savedNodes.size (Array.range savedNodes.size) 4 fun i => do
+    let n := savedNodes[i]!
+    pure (n.id, precedingChoice p c n false lookup)
+  let mut failed := #[]
+  for (id, res) in results do
+    match res with
+    | .ok evidence => IO.println s!"{id}: saved choice, {evidence.steps} steps"
+    | .error why => failed := failed.push id; IO.println s!"{id}: {why}"
   unless failed.isEmpty do throw (IO.userError s!"missing school evidence: {failed}")
   for ch in sections.filter (·.sectionId == "after-story") do
     for n in ch.nodes do
@@ -637,16 +644,23 @@ def savedSchoolTest (sections : Array Guide.Section) (table : Guide.Menus)
   let missing := missingObserved p c chapters db
   unless missing.isEmpty do throw (IO.userError s!"missing school successors: {missing.map (·.id)}")
   let chapter := (chapters.find? (·.sectionId == "after-story")).get!
-  for (src,dst) in [("after_story_0610","after_story_0621"),("after_story_0621","after_story_0623"),
-      ("after_story_0623","after_story_0640"),("after_story_1750","after_story_1751"),
-      ("after_story_1751","after_story_1753"),("after_story_1753","after_story_1770"),
-      ("after_story_1810","after_story_1811"),("after_story_1811","after_story_1813"),
-      ("after_story_1813","after_story_1831"),("after_story_1831","after_story_1833"),
-      ("after_story_1833","after_story_1850"),("after_story_1250","after_story_1260")] do
+  let repeatEdges : List (String × String) := [
+    ("after_story_0610","after_story_0621"),("after_story_0621","after_story_0623"),
+    ("after_story_0623","after_story_0640"),("after_story_1750","after_story_1751"),
+    ("after_story_1751","after_story_1753"),("after_story_1753","after_story_1770"),
+    ("after_story_1810","after_story_1811"),("after_story_1811","after_story_1813"),
+    ("after_story_1813","after_story_1831"),("after_story_1831","after_story_1833"),
+    ("after_story_1833","after_story_1850"),("after_story_1250","after_story_1260")
+  ]
+  for (src,dst) in repeatEdges do
     discard <| IO.ofExcept (edgeFromTrace p c chapter db src dst)
-    let cut := {chapter with edges := chapter.edges.filter fun e => !(e.fromId == src && e.to == dst)}
-    unless (missingObserved p c #[cut] db).any (fun f => f.id == src ++ " → " ++ dst) do
-      throw (IO.userError s!"missing repeat-run successor {src} → {dst} went undetected")
+  let removed := Std.HashSet.ofList repeatEdges
+  let cut := {chapter with edges := chapter.edges.filter fun e => !removed.contains (e.fromId, e.to)}
+  let detected := Std.HashSet.ofList ((missingObserved p c #[cut] db).toList.map (·.id))
+  for (src,dst) in repeatEdges do
+    let edgeId := src ++ " → " ++ dst
+    unless detected.contains edgeId do
+      throw (IO.userError s!"missing repeat-run successor {edgeId} went undetected")
 
   yoshinoRepeatTest p c db idx
 
