@@ -46,6 +46,35 @@ def FastStore.toStore (regs : FastStore) : Store := Id.run do
     for row in extra do rows := (slot,row)::rows
   return (rows.mergeSort (fun x y => x.2.rank ≥ y.2.rank)).map fun (slot,row) => (slot,row.value)
 
+/-- Order-independent register hash that agrees with `Store.regHash` on `regs.toStore`
+without sorting the register map. -/
+def FastStore.regHash (regs : FastStore) : UInt64 := Id.run do
+  let mut h : UInt64 := 0
+  for (slot,row) in regs.values do
+    h := h + mixHash (hash slot) (hash row.value)
+  for (slot,extra) in regs.extraRows do
+    for row in extra do
+      h := h + mixHash (hash slot) (hash row.value)
+  return h
+
+def _root_.Clannad.Store.regHash (rows : Store) : UInt64 :=
+  rows.foldl (fun h (slot,value) => h + mixHash (hash slot) (hash value)) 0
+
+/-- Exact `regs.toStore == rows` check without sorting when `extraRows` is empty.
+Distinct write ranks ensure strictly descending ranks along `rows` uniquely match `toStore`. -/
+def FastStore.eqStore (regs : FastStore) (rows : Store) : Bool := Id.run do
+  unless regs.extraRows.isEmpty do
+    return regs.toStore == rows
+  if regs.values.size != rows.length then return false
+  let mut prevRank : Option Nat := none
+  for (slot,val) in rows do
+    let some rv := regs.values[slot]? | return false
+    if rv.value != val then return false
+    if let some prev := prevRank then
+      if !(prev > rv.rank) then return false
+    prevRank := some rv.rank
+  return true
+
 def slotCode (r : Slot) : Nat :=
   4*r.index + match r.bank with | .f => 0 | .g => 1 | .a => 2 | .address => 3
 
@@ -96,6 +125,19 @@ def FastState.ofState (s : State) : FastState :=
 
 def FastState.toState (s : FastState) : State :=
   ⟨s.cursor,s.stack,s.regs.toStore,s.syscomEnabled,s.names⟩
+
+def FastState.eqState (s : FastState) (st : State) : Bool :=
+  s.cursor == st.cursor && s.stack == st.stack &&
+    s.syscomEnabled == st.syscomEnabled && s.names == st.names &&
+    s.regs.eqStore st.regs
+
+def FastState.stateHash (s : FastState) : UInt64 :=
+  mixHash (hash s.cursor) <| mixHash (hash s.stack) <|
+    mixHash (hash s.syscomEnabled) <| mixHash (hash s.names) s.regs.regHash
+
+def _root_.Clannad.State.stateHash (s : State) : UInt64 :=
+  mixHash (hash s.cursor) <| mixHash (hash s.stack) <|
+    mixHash (hash s.syscomEnabled) <| mixHash (hash s.names) s.regs.regHash
 
 def FastState.matches (s : FastState) (o : Observation) (a : Action) : Bool :=
   s.cursor == some o.cursor && a != .interrupt && o.action.all (· == a) &&

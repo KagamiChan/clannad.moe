@@ -47,6 +47,29 @@ export function clearLabelTarget(flag: number, target: PlannerTarget) {
   return plannerClears[flag]
 }
 
+const disjunctionFormatters = new Map<Lang, Intl.ListFormat>()
+
+function formatDisjunction(lang: Lang, items: string[]) {
+  if (items.length <= 1) return items[0] ?? ''
+  let formatter = disjunctionFormatters.get(lang)
+  if (!formatter) {
+    formatter = new Intl.ListFormat(lang, { style: 'long', type: 'disjunction' })
+    disjunctionFormatters.set(lang, formatter)
+  }
+  return formatter.format(items)
+}
+
+export function clearRequirementLabel(flag: number, lang: Lang, title: (id: string) => string, target?: PlannerTarget) {
+  const fallback = plannerClears[flag]
+  const resolved = target ? clearLabelTarget(flag, target) : fallback
+  const ids =
+    resolved === fallback && plannerData.clearTargets?.[flag]?.length ? plannerData.clearTargets[flag] : [resolved]
+  return formatDisjunction(
+    lang,
+    ids.map((id) => title(id)),
+  )
+}
+
 export const targetGroups = ['ending', 'orb', 'event', 'achievement'] as const
 export type TargetGroup = (typeof targetGroups)[number]
 
@@ -208,7 +231,7 @@ export function savePointsForGuide(
   }
   function requirementLabel(gate: PersistentGate) {
     if (gate.kind === 'clear') {
-      const target = title(plannerClears[gate.flag])
+      const target = clearRequirementLabel(gate.flag, lang, title)
       return gate.matches ? target : m.ui_plan_clear_absent({ target }, locale)
     }
     const req = gate.requirement

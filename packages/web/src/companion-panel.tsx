@@ -59,7 +59,7 @@ import {
   orbTargets,
   pathPlanner,
   plannerClears,
-  clearLabelTarget,
+  clearRequirementLabel,
   plannerTargets,
   recommendations,
   requirementKey,
@@ -667,12 +667,12 @@ function ActivePlanView({ model, planner, chosen, activePlan, onTabChange }: Act
   function missingRequirement(gate: PersistentGate) {
     if (gate.kind === 'clear') {
       const pivotId = plannerClears[gate.flag]
-      const id = clearLabelTarget(gate.flag, chosen)
+      const label = clearRequirementLabel(gate.flag, lang, displayTitle, chosen)
       const targetItem = plannerTargets.find((item) => item.id === pivotId)
       return (
         <>
           <span className="min-w-0 wrap-anywhere">
-            {gate.matches ? displayTitle(id) : m.ui_plan_clear_absent({ target: displayTitle(id) }, locale)}
+            {gate.matches ? label : m.ui_plan_clear_absent({ target: label }, locale)}
           </span>
           {gate.matches && pivotId !== chosen.id && targetItem && pivot(pivotId, targetItem.kind === 'orb')}
         </>

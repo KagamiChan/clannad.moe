@@ -71,6 +71,7 @@ export type PlannerGraph = {
   replayClear: number
   spend: { flag: number; enables: number[] }
   clears: Record<number, string>
+  clearTargets?: Record<number, string[]>
 }
 
 export type PathOverlay = {
