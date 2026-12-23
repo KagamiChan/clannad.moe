@@ -15,7 +15,10 @@ function gotolink(name){
 function loadScript(url){
 	var f=document.createElement("script");
 	f.type="text/javascript";
-	f.defer = true;
+	f.onload = function(){
+		showall();
+		getObjectRef("loadingStatus").style.display="none";
+	};
 	f.src=url;
 	document.getElementsByTagName("head")[0].appendChild(f);
 }

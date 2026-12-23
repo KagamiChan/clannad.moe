@@ -1,6 +1,6 @@
 /* CVG HTML Data Main CSS Document */
 body,td,th {
-	font-family:"黑体";
+	font-family: SimHei, "黑体", "Microsoft YaHei", sans-serif;
 	line-height:105%;
 }
 body {
@@ -118,4 +118,12 @@ body {
 	font-family:"Arial";
 	margin-top:-10px;
 	line-height:100%;
+}
+
+/* Avoid seams and clipped arrows from tiled PDF patterns. */
+@media print {
+	td[background] {
+		background-repeat: no-repeat;
+		background-size: 100% 100%;
+	}
 }
