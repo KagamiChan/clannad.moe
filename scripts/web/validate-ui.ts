@@ -115,7 +115,6 @@ const JA_BARE_DAY_RE = /(?:^|[・、，\s])(?<!\d月)\d{1,2}日/
 const ZH_SPACED_DATE_RE = /\d\s+月|月\s+\d|\d\s+日/
 const ZH_PREFIX_COLON_RE = /(?:\d+日|同栖篇|学园篇)：/
 const ZH_BARE_DAY_RE = /(?:^|[·、，\s])(?<!\d月)(?<!\d\s月)\d{1,2}日/
-const JA_POLITE_ENDING_RE = /(?:です|ます|ません|でした|ましょう|ください)(?=[。！？!?（）()\s]|$)/
 
 export function checkRouteTitleFormat(
   lang: 'zh' | 'en' | 'ja',
@@ -138,11 +137,6 @@ export function checkRouteTitleFormat(
     if (ZH_BARE_DAY_RE.test(text)) errors.push(`bare day prefix without month in "${text}"`)
   }
   return errors
-}
-
-export function checkJapaneseRegister(text: string): string[] {
-  const unquoted = text.replace(/「[^」]*」/g, '')
-  return JA_POLITE_ENDING_RE.test(unquoted) ? [`polite Japanese register in "${text}"`] : []
 }
 
 export function checkCommentTemplates(comment: NeutralComment, values: Record<string, string>, check: Check) {

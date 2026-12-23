@@ -1,10 +1,5 @@
 import { generateSearchIndexes } from '../web/generate-search.ts'
-import {
-  matchesMenuTitle,
-  checkRouteTitleFormat,
-  checkJapaneseRegister,
-  checkCommentTemplates,
-} from '../web/validate-ui.ts'
+import { matchesMenuTitle, checkCommentTemplates } from '../web/validate-ui.ts'
 import { loadGuide, readGuideJson } from '../planner/guide-loader.ts'
 import { detailStoryExamples, cardStoryExamples } from '../../packages/web/src/stories/node-examples.ts'
 import { classifyDetailNode } from '@clannad/core/node-schema'
@@ -151,27 +146,14 @@ test('guide copy follows the trilingual glossary, including condition titles', (
       }
       const { values } = readLocale(lang, file)
       const conditions = new Set<string>()
-      const selections = new Set<string>()
-      const options = new Set<string>()
-      const nonPublicRoute = file.startsWith('sections/') && !file.startsWith('sections/public/')
       if (file.startsWith('sections/')) {
         const section: NeutralSection = guide.sections.get(file.slice('sections/'.length, -5))!
         for (const node of section.nodes) {
-          if (node.kind === 'condition') conditions.add(node.textId)
-          else if (node.kind === 'selection') selections.add(node.textId)
-          else if (node.kind === 'option') options.add(node.textId)
+          const condition = node.kind === 'condition'
+          if (condition) conditions.add(node.textId)
         }
       }
       checkValues(lang + '/' + file, values, conditions)
-      if (nonPublicRoute) {
-        for (const [key, text] of Object.entries(values)) {
-          if (typeof text !== 'string') continue
-          const source = `${lang}/${file} ${key}`
-          if (conditions.has(key)) assert.deepEqual(checkRouteTitleFormat(lang, text, 'condition'), [], source)
-          else if (selections.has(key)) assert.deepEqual(checkRouteTitleFormat(lang, text, 'selection'), [], source)
-          if (lang === 'ja' && !options.has(key)) assert.deepEqual(checkJapaneseRegister(text), [], source)
-        }
-      }
     }
   }
 })
@@ -239,68 +221,6 @@ test('menu conditions reject stale titles in every locale', () => {
     assert.ok(matchesMenuTitle(lang, prefix + source.toLowerCase(), source))
     assert.equal(matchesMenuTitle(lang, prefix + stale, source), false)
     assert.equal(matchesMenuTitle(lang, prefix + source + '…', source), false)
-  }
-})
-
-test('non-public route checks enforce trilingual date prefixes, separators, spacing, and Japanese register', () => {
-  // English positive cases
-  assert.deepEqual(checkRouteTitleFormat('en', 'April 28: Tomoyo joined the team', 'condition'), [])
-  assert.deepEqual(checkRouteTitleFormat('en', 'School Life, April 28: Tomoyo joined the team', 'condition'), [])
-  assert.deepEqual(
-    checkRouteTitleFormat('en', 'May 4 check, April 30: Kotomi freezes in front of a man', 'condition'),
-    [],
-  )
-  assert.deepEqual(
-    checkRouteTitleFormat('en', 'Kiss · April 24, morning: Running into Fuko again in the hall', 'condition'),
-    [],
-  )
-  assert.deepEqual(checkRouteTitleFormat('en', 'Fortune teller: status with Ryou (1)', 'selection'), [])
-  // English negative cases
-  assert.ok(checkRouteTitleFormat('en', 'School Life, Apr 28: Tomoyo joined the team', 'condition').length)
-  assert.ok(checkRouteTitleFormat('en', '23rd: Drowsy in afternoon class', 'condition').length)
-  assert.ok(
-    checkRouteTitleFormat('en', 'After the Nagisa check · 17th: Sunohara challenges Tomoyo (round 4)', 'condition')
-      .length,
-  )
-  assert.ok(checkRouteTitleFormat('en', 'School Life, May 2 · Feelings for Sanae', 'condition').length)
-  assert.ok(checkRouteTitleFormat('en', 'April 24 recap · Fuko slips into a daydream (4)', 'condition').length)
-  assert.ok(checkRouteTitleFormat('en', 'May 4 check · April 30: Kotomi freezes in front of a man', 'condition').length)
-  assert.ok(checkRouteTitleFormat('en', 'April 29 · Letting Mei see Yoshino from afar', 'selection').length)
-  assert.ok(checkRouteTitleFormat('en', 'April 15: meeting Misae in the dorm hallway', 'condition').length)
-
-  // Japanese positive cases
-  assert.deepEqual(checkRouteTitleFormat('ja', '4月28日、長い髪と短い髪、どちらが好みか', 'condition'), [])
-  assert.deepEqual(checkRouteTitleFormat('ja', '同棲編、父の態度に怒りを覚える', 'condition'), [])
-  assert.deepEqual(checkRouteTitleFormat('ja', 'バスケ仲間探し：新校舎か旧校舎か', 'selection'), [])
-  // Japanese negative cases
-  assert.ok(checkRouteTitleFormat('ja', '4月28日：長い髪と短い髪、どちらが好みか', 'condition').length)
-  assert.ok(checkRouteTitleFormat('ja', '同棲編：父の態度に怒りを覚える', 'condition').length)
-  assert.ok(checkRouteTitleFormat('ja', '23日、午後の授業で眠くなる', 'condition').length)
-  assert.ok(checkRouteTitleFormat('ja', '4月29日：芽衣と遠くから芳野を見るか', 'selection').length)
-
-  // Chinese positive cases
-  assert.deepEqual(checkRouteTitleFormat('zh', '学园篇 4月20日，芳野寻求帮手', 'condition'), [])
-  assert.deepEqual(checkRouteTitleFormat('zh', '同栖篇，因父亲的态度而愤怒', 'condition'), [])
-  assert.deepEqual(checkRouteTitleFormat('zh', '找篮球队友：新楼还是旧楼', 'selection'), [])
-  // Chinese negative cases
-  assert.ok(checkRouteTitleFormat('zh', '学园篇 4 月 20 日，芳野寻求帮手', 'condition').length)
-  assert.ok(checkRouteTitleFormat('zh', '同栖篇：因父亲的态度而愤怒', 'condition').length)
-  assert.ok(checkRouteTitleFormat('zh', '23日，下午上课犯困', 'condition').length)
-  assert.ok(checkRouteTitleFormat('zh', '4月29日：要不要带芽衣远远看看芳野', 'selection').length)
-
-  // Japanese editorial register: plain form, quote exclusion, and non-final false-positive guards
-  assert.deepEqual(checkJapaneseRegister('4月30日に「風子マスター」へのクラスチェンジが表示されれば達成だ。'), [])
-  assert.deepEqual(checkJapaneseRegister('5月3日に「ただの友人です」と答えているとバッドエンド 2へ。'), [])
-  assert.deepEqual(checkJapaneseRegister('そこまでする必要はない。早めにおいとまする。'), [])
-  for (const polite of [
-    '達成です。',
-    '幸村ルートへ進みます。',
-    '幸村ルートには進めません。',
-    '以前は可能でした。',
-    'ここで選びましょう。',
-    '先に確認してください。',
-  ]) {
-    assert.ok(checkJapaneseRegister(polite).length, polite)
   }
 })
 

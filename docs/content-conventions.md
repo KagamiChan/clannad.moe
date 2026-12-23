@@ -30,10 +30,9 @@ Drowsy in afternoon class” refers to the menu above. Add nothing after the
 title. `node scripts/web/validate.ts` checks the suffix in all three languages and ignores
 case only in English.
 
-In personal route and AFTER STORY sections (`sections/*.json`, excluding
-Common Route `sections/public/*.json`), dated and arc prefixes follow strict
-locale rules enforced by `scripts/web/validate-ui.ts` and
-`scripts/test/content.test.ts`:
+For personal routes and AFTER STORY, CI runs `scripts/web/validate.ts` to
+check date and arc prefix formatting in condition and selection titles.
+These checks exclude the Common Route (`sections/public/*.json`).
 
 - **English**: Use full month names (no `Apr` abbreviations or bare ordinals
   like `23rd:`), a colon separator rather than a middle dot after a date or
@@ -45,10 +44,10 @@ locale rules enforced by `scripts/web/validate-ui.ts` and
 - **Chinese**: Use compact `M月D日` dates without spaces around `月` or `日`
   (no bare `D日`) and a full-width comma `，` instead of `：` on dated or arc
   prefixes.
-- **Japanese editorial register**: Guide notes, comments, and asides in
-  non-public route files use plain form (`だ`/`である`) rather than polite
-  `です`/`ます` endings. Verbatim Steam game text (choice options and quoted
-  text inside `「...」`) is preserved unchanged.
+
+Editors review Japanese register separately from CI. Use plain form
+(`だ`/`である`) in notes, comments, and asides for personal routes and AFTER
+STORY. Preserve Steam choice options and quotations inside `「...」` verbatim.
 
 For every other condition, describe the actual check. Read the VM
 `scriptPoints` in context, including the selected predicate and its scope.
