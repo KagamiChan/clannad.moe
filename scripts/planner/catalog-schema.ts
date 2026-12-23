@@ -14,7 +14,6 @@ export const catalogSchema = z.strictObject({
     z.strictObject({
       title: label,
       description: label,
-      cardTitle: label.optional(),
       cardSubtitle: label,
     }),
   ),

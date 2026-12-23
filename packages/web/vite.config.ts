@@ -52,8 +52,17 @@ function readBuildSha() {
   }
 }
 
+function readBuildTime() {
+  if (process.env.BUILD_TIME) return process.env.BUILD_TIME
+  try {
+    return execSync('git show -s --format=%cI HEAD', { cwd: import.meta.dirname, encoding: 'utf8' }).trim()
+  } catch {
+    return new Date().toISOString()
+  }
+}
+
 const buildSha = readBuildSha()
-const buildTime = process.env.BUILD_TIME || new Date().toISOString()
+const buildTime = readBuildTime()
 
 export default defineConfig({
   define: {

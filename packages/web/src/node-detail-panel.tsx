@@ -85,7 +85,7 @@ function NodeDetailHeader({
             <EventBadge full key={mark} lang={lang} mark={mark} />
           ))}
           {showSafeTag && (
-            <Badge variant="gold" className="whitespace-normal">
+            <Badge variant="gold" size="compact" className="whitespace-normal">
               {ending!.safeTag}
             </Badge>
           )}

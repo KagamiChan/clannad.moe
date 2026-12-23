@@ -104,7 +104,6 @@
   "editorial": {
     "home": {
       "title": "CLANNAD.MOE",
-      "cardTitle": "CLANNAD",
       "cardSubtitle": "Walkthrough & archive",
       "description": "Play CLANNAD at your own pace with a walkthrough, local PC save checker, buying guide, release timeline, and credits."
     },
@@ -115,13 +114,11 @@
     },
     "staff": {
       "title": "Staff and cast",
-      "cardTitle": "Credits & cast",
       "cardSubtitle": "Creators, voice cast & theme songs",
       "description": "Creators, voice cast, and theme songs for the CLANNAD visual novel, TV anime, film, Side Stories, and Tomoyo After."
     },
     "buy": {
       "title": "Buy CLANNAD",
-      "cardTitle": "Where to buy",
       "cardSubtitle": "Steam, Switch, PS4 & Android editions compared",
       "description": "Compare official CLANNAD editions on Steam, Nintendo Switch, PS4, and Android—supported languages and official store links."
     },

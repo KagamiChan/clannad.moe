@@ -8,7 +8,7 @@ const badgeVariants = cva(
     variants: {
       size: {
         default: 'px-2 py-0.5',
-        compact: 'px-[7px] py-px',
+        compact: 'px-[7px] py-px leading-[1.35]',
       },
       icon: { leading: '', trailing: '' },
       variant: {

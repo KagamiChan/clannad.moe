@@ -206,6 +206,7 @@ export function measureCardHeight(
   // Two borders, 9px vertical padding and a 14px title with line-height 1.38.
   let height = 20 + titleLines * 14 * 1.38
   // Compact badges keep 14px total optical padding (6 + 8), plus icon, gap and borders.
+  const pillHeight = (lines: number) => 4 + lines * 11 * 1.35
   const chrome = { enter: 30, exit: 30, untrigger: 28, event: 33, count: 14 }
   let rowWidth = 0
   let rowHeight = 0
@@ -216,8 +217,7 @@ export function measureCardHeight(
       height += rowHeight + 4
       rowHeight = rowWidth = 0
     }
-    const lineHeight = kind === 'event' || kind === 'count' ? 1.35 : 1.25
-    const badgeHeight = 4 + lines * 11 * lineHeight
+    const badgeHeight = pillHeight(lines)
     options.slots?.push({
       kind: 'badge',
       x: CARD_PAD_X + rowWidth + (rowWidth ? 4 : 0),
@@ -230,20 +230,20 @@ export function measureCardHeight(
   }
   if (rowHeight) height += 5 + rowHeight
 
-  // Each action (including the save marker) has an 11px icon, 4px gap, 16px optical padding (6 + 10) and two borders.
+  // Each action (including the save marker) has an 11px icon, 4px gap, 14px optical padding (6 + 8) and two borders.
   rowWidth = 0
   for (const action of content.actions) {
-    const actionWidth = Math.min(inner, measure(action.label, 11, 500) + 33)
+    const actionWidth = Math.min(inner, measure(action.label, 11, 500) + 31)
     if (!rowWidth || rowWidth + 5 + actionWidth > inner) {
-      height += (rowWidth ? 5 : 6) + 6 + 11 * 1.35
+      height += (rowWidth ? 5 : 6) + pillHeight(1)
       rowWidth = actionWidth
     } else rowWidth += 5 + actionWidth
     options.slots?.push({
       kind: 'pill',
       x: CARD_PAD_X + rowWidth - actionWidth,
-      y: height - 10 - (6 + 11 * 1.35),
+      y: height - 10 - pillHeight(1),
       width: actionWidth,
-      height: 6 + 11 * 1.35,
+      height: pillHeight(1),
     })
   }
   return Math.round(height)
