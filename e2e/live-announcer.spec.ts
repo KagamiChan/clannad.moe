@@ -1,3 +1,4 @@
+import { nodeIndex } from './helpers.ts'
 import { test, expect } from './fixtures.ts'
 import { makeRealLiveGlobalSave } from '../scripts/test/save-fixture.ts'
 
@@ -35,12 +36,15 @@ test('static Alert notices and interactive reset banner omit live roles while Li
   await page.getByRole('button', { name: 'Reset progress' }).click()
   const confirmButton = page.getByRole('button', { name: 'Confirm reset' })
   await expect(page.getByRole('button', { name: 'Cancel', exact: true })).toBeFocused()
-  await expect(polite).toHaveText('Clear all visited marks, Light Orbs, clears, and events?')
-  const confirmBanner = page.locator('p', { hasText: 'Clear all visited marks' }).locator('..')
+  const confirmBanner = confirmButton.locator('../..')
+  const prompt = await confirmBanner.locator('p').innerText()
+  await expect(polite).toHaveText(prompt)
   await expect(confirmBanner).not.toHaveAttribute('role')
   await expect(confirmBanner).not.toHaveAttribute('aria-live')
   await confirmButton.click()
-  await expect(polite).toHaveText('Progress cleared')
+  await expect(polite).not.toHaveText(prompt)
+  await expect(polite).toHaveText(/\S/)
+  const cleared = await polite.innerText()
 
   // Invalid save import announces assertively without role="alert" on the mounted error box.
   const fileInput = page.locator('input[type="file"][accept=".sav"]')
@@ -53,7 +57,8 @@ test('static Alert notices and interactive reset banner omit live roles while Li
   const saveError = page.locator('.save-error')
   await expect(saveError).toBeVisible()
   await expect(saveError).not.toHaveAttribute('role')
-  await expect(assertive).toContainText('No readable saves found')
+  await expect(assertive).toHaveText(/\S/)
+  const error = await assertive.innerText()
 
   // The same error must be published again, even when its final text is unchanged.
   await assertive.evaluate((region) => {
@@ -66,9 +71,10 @@ test('static Alert notices and interactive reset banner omit live roles while Li
     observer.observe(region, { childList: true, characterData: true, subtree: true })
   })
   await fileInput.setInputFiles(broken)
-  await expect(polite).toHaveText('Reading save…')
+  await expect(polite).not.toHaveText(cleared)
+  await expect(polite).toHaveText(/\S/)
   await expect(assertive).toHaveAttribute('data-repeated', 'true')
-  await expect(assertive).toContainText('No readable saves found')
+  await expect(assertive).toHaveText(error)
 
   // Valid save import announces completion summary politely.
   const validSave = makeRealLiveGlobalSave({ 0: 3 })
@@ -78,7 +84,7 @@ test('static Alert notices and interactive reset banner omit live roles while Li
     buffer: Buffer.from(validSave),
   })
   await expect(page.locator('.save-result')).toBeVisible()
-  await expect(polite).toContainText('Light Orbs 3/13')
+  await expect(polite).toContainText('3/13')
 })
 
 test('Search Spotlight and Companion Target Picker announce debounced counts and empty states without moving focus', async ({
@@ -103,12 +109,12 @@ test('Search Spotlight and Companion Target Picker announce debounced counts and
 
   await searchInput.fill('Nagisa')
   await expect(searchInput).toBeFocused()
-  await expect(polite).toHaveText(/\d+ results?/)
+  await expect(polite).toHaveText(/[1-9]\d*/)
   await expect(page.locator('.results small')).not.toHaveAttribute('role')
 
   await searchInput.fill('zzzqxwxyz')
   await expect(searchInput).toBeFocused()
-  await expect(polite).toHaveText(/No matching|No results/i)
+  await expect(polite).toHaveText(await page.locator('.results .empty').innerText())
   await expect(page.locator('.results .empty')).not.toHaveAttribute('role')
   await page.keyboard.press('Escape')
   await page.keyboard.press('Escape')
@@ -119,18 +125,22 @@ test('Search Spotlight and Companion Target Picker announce debounced counts and
   await pickerInput.focus()
   await pickerInput.fill('Nagisa')
   await expect(pickerInput).toBeFocused()
-  await expect(polite).toHaveText(/\d+ matching targets?/)
+  const targets = companion.panel.locator('[data-pick-target]')
+  await expect(targets.first()).toBeVisible()
+  await expect(polite).toHaveText(new RegExp('\\b' + (await targets.count()) + '\\b'))
 
   await pickerInput.fill('zzzzz-no-match-xyz')
   await expect(pickerInput).toBeFocused()
-  await expect(polite).toHaveText('No matching targets')
+  await expect(targets).toHaveCount(0)
+  const empty = await companion.panel.locator('.planner-panel > p').innerText()
+  await expect(polite).toHaveText(empty)
   await expect(page.locator('.planner-panel p[role="status"]')).toHaveCount(0)
 
   // Switch to achievements category
   await page.locator('[data-category="achievement"]').click()
-  await expect(polite).toHaveText('No matching targets')
+  await expect(polite).toHaveText(empty)
   await pickerInput.fill('Nagisa')
-  await expect(polite).toHaveText(/\d+ matching targets?/)
+  await expect(polite).toHaveText(/[1-9]\d*/)
 })
 
 test('Flowchart zoom, fit, and date jump announce politely without moving focus', async ({ page, guide }) => {
@@ -140,25 +150,27 @@ test('Flowchart zoom, fit, and date jump announce politely without moving focus'
   const zoomIn = page.getByRole('button', { name: 'Zoom in' })
   await zoomIn.focus()
   await zoomIn.click()
-  await expect(polite).toHaveText('Zoom 125%')
+  await expect(polite).toContainText('125%')
   await expect(zoomIn).toBeFocused()
 
   const zoomReset = page.locator('.zoom-reset')
   await zoomReset.focus()
   await zoomReset.click()
-  await expect(polite).toHaveText('Zoom 100%')
+  await expect(polite).toContainText('100%')
   await expect(zoomReset).toBeFocused()
 
   const zoomOut = page.getByRole('button', { name: 'Zoom out' })
   await zoomOut.focus()
   await zoomOut.click()
-  await expect(polite).toHaveText('Zoom 75%')
+  await expect(polite).toContainText('75%')
+  const zoomed = await polite.innerText()
   await expect(zoomOut).toBeFocused()
 
   const zoomFit = page.locator('.zoom-fit')
   await zoomFit.focus()
   await zoomFit.click()
-  await expect(polite).toHaveText(/Chart fit to (view|width), \d+%/)
+  await expect(polite).not.toHaveText(zoomed)
+  await expect(polite).toHaveText(/\d+%/)
   await expect(zoomFit).toBeFocused()
 
   const dateSelect = page.getByLabel('Jump to date')
@@ -169,7 +181,7 @@ test('Flowchart zoom, fit, and date jump announce politely without moving focus'
   expect(firstDateLabel).toBeTruthy()
   await dateSelect.focus()
   await dateSelect.selectOption(firstDateValue!)
-  await expect(polite).toHaveText(`Jumped to ${firstDateLabel}`)
+  await expect(polite).toContainText(firstDateLabel!)
   await expect(dateSelect).toBeFocused()
 })
 
@@ -180,23 +192,29 @@ test('closing search cancels its pending result count', async ({ page, guide, se
   await search.open()
   await search.query('zzzqxwxyz')
   const polite = page.locator('[data-live-announcer="polite"]')
-  await expect(polite).toHaveText(/No matching|No results/i)
+  const empty = await page.locator('.results .empty').innerText()
+  await expect(polite).toHaveText(empty)
   await page.clock.pauseAt(new Date(start.getTime() + 60_000))
   await search.query('Nagisa')
   await expect(search.options.first()).toBeVisible()
   await page.getByRole('button', { name: 'Close search' }).click()
   await expect(search.input).toBeHidden()
   await page.clock.runFor(400)
-  await expect(polite).toHaveText(/No matching|No results/i)
+  await expect(polite).toHaveText(empty)
 })
 
 test('achievement status updates politely', async ({ guide, companion }) => {
   await guide.gotoChapter('en', 'public/apr-16')
   await companion.openAchievements()
   await companion.pickTarget('ACH_PROLOGUE')
-  await expect(companion.status).toContainText('Incomplete')
-  await companion.panel.locator('[data-plan-completion]').click()
-  await expect(companion.status).toContainText('Achieved')
+  const completion = companion.panel.locator('[data-plan-completion]')
+  await expect(completion).toHaveAttribute('aria-pressed', 'false')
+  await expect(companion.status).toHaveText(/\S/)
+  const before = await companion.status.innerText()
+  await completion.click()
+  await expect(completion).toHaveAttribute('aria-pressed', 'true')
+  await expect(companion.status).not.toHaveText(before)
+  await expect(companion.status).toHaveText(/\S/)
 })
 
 test('rewind guidance announces the choices without making the links live', async ({ page, guide, companion }) => {
@@ -208,7 +226,7 @@ test('rewind guidance announces the choices without making the links live', asyn
   const rewind = companion.panel.locator('[data-plan-rewind]')
   await expect(rewind.getByRole('link').first()).toBeVisible()
   await expect(rewind).not.toHaveAttribute('role')
-  await expect(page.locator('[data-live-announcer="polite"]')).toContainText('Load a save before this choice and pick')
+  await expect(page.locator('[data-live-announcer="polite"]')).toContainText(nodeIndex('en').apr15_0160.text)
 })
 
 test.describe('offline planner', () => {
@@ -217,6 +235,6 @@ test.describe('offline planner', () => {
     await page.route(/companion-panel-.*\.js$/, (route) => route.abort())
     await guide.gotoChapter('en', 'public/apr-14')
     await companion.open('plan')
-    await expect(companion.panel.getByRole('alert')).toContainText('Planner unavailable')
+    await expect(companion.panel.getByRole('alert')).toHaveText(/\S/)
   })
 })

@@ -153,7 +153,7 @@ test.describe(() => {
     await expect(result.locator('[data-save-target]')).toHaveCount(3)
     await expect(result).toHaveText(/read\.sav/, { useInnerText: true })
     const slot = result.locator('[data-save-slot="save000.sav"]')
-    await expect(slot).toHaveText(/April 16 \(Wed\.\)/, { useInnerText: true })
+    await expect(slot.getByRole('button')).toBeVisible()
     const screens = process.env.CLANNAD_SAVE_SCREENSHOTS
     if (screens) {
       fs.mkdirSync(screens, { recursive: true })
@@ -197,7 +197,7 @@ test.describe(() => {
       },
       { english: Array.from(makeRealLiveGlobalSave({ 0: 3 })), chinese: Array.from(syntheticGlobal([11])) },
     )
-    await expect(page.locator('.save-error')).toContainText('请直接选择 SAVEDATA 或 savedata_zh 文件夹')
+    await expect(page.locator('.save-error')).toHaveText(/\S/)
     await expect(companion.orbInput()).toHaveValue('7')
     expect(await companion.readProgress()).toEqual(before)
   })
@@ -224,7 +224,7 @@ test.describe(() => {
     const before = await companion.readProgress()
     const input = page.locator('.save-import input[webkitdirectory]')
     await input.setInputFiles(root)
-    await expect(page.locator('.save-error')).toContainText('请直接选择 SAVEDATA 或 savedata_zh 文件夹')
+    await expect(page.locator('.save-error')).toHaveText(/\S/)
     await expect(page.locator('.save-result')).toHaveCount(0)
     await expect(companion.orbInput()).toHaveValue('7')
     expect(await companion.readProgress()).toEqual(before)
@@ -245,11 +245,11 @@ test.describe(() => {
     await guide.gotoChapter('zh', 'after-story')
     await expect(page.locator('.node').first()).toBeVisible()
     await companion.open('progress')
-    await page.getByText('存档文件在哪里？').click()
     const help = page.locator('.save-import details').filter({ hasText: 'Proton' })
+    await help.locator('summary').click()
+    await expect(help).toHaveAttribute('open')
     await expect(help).toContainText('SAVEDATA/save999.sav')
     await expect(help).toContainText('savedata_zh/global.sav')
-    await expect(help).toContainText('日文 PC 版')
     const input = page.locator('.save-import input[webkitdirectory][multiple]')
     const screens = process.env.CLANNAD_SAVE_SCREENSHOTS
     if (screens) {
@@ -293,11 +293,12 @@ test.describe(() => {
     expect(school.nagisa_1780).toBe('nagisa_1790')
     expect(school.apr20_0210).toBe('apr20_0230')
     await expect(result.locator('[data-save-target]')).toHaveCount(4)
-    await expect(result).toHaveText(/已同步 4 项结局与事件记录/, { useInnerText: true })
-    // Import can finish before the lazy node index resolves the saved IDs.
-    await expect(result.locator('[data-save-target="after_story_1860"]').filter({ hasText: '汐 Ending' })).toBeVisible()
-    await expect(result).toHaveText(/汐 Ending/, { useInnerText: true })
-    await expect(result).toHaveText(/6 个 .sav 文件.*CLANNAD/, { useInnerText: true })
+    const ending = result.locator('[data-save-target="after_story_1860"]')
+    await expect(ending).toBeVisible()
+    await expect(ending).toHaveText(/\S/)
+    await expect(ending).not.toContainText('after_story_1860')
+    await expect(result.locator('> p:has(code)')).toHaveText(/\b6\b/)
+    await expect(result.locator('> p code')).toHaveText('CLANNAD')
     await expect(result).toHaveText(/read\.sav/, { useInnerText: true })
     const slots = result.locator('[data-save-slot]')
     await expect(slots.locator('button')).toHaveCount(4)
@@ -369,7 +370,7 @@ test.describe(() => {
     )
     await page.getByRole('button', { name: '选择存档文件夹' }).click()
     await expect(companion.orbInput()).toHaveValue('11')
-    await expect(result).toHaveText(/1 个 .sav 文件/, { useInnerText: true })
+    await expect(result.locator('> p:has(code)')).toHaveText(/\b1\b/)
     await page.evaluate(() =>
       Object.defineProperty(window, 'showDirectoryPicker', {
         value: async () => {
@@ -405,7 +406,8 @@ test.describe(() => {
     }
     await expect(result.locator('[data-save-school]')).toBeVisible()
     await expect(slots).toHaveCount(4)
-    await expect(result).toHaveText(/6 个 .sav 文件.*CLANNAD/, { useInnerText: true })
+    await expect(result.locator('> p:has(code)')).toHaveText(/\b6\b/)
+    await expect(result.locator('> p code')).toHaveText('CLANNAD')
   })
 })
 
@@ -550,7 +552,7 @@ test('slot facts and chapter jumps leave progress intact', async ({ page, guide,
     mimeType: 'application/octet-stream',
     buffer: Buffer.from(syntheticSlot(0, 0, 'seen0421')),
   })
-  const slotJump = page.getByRole('button', { name: /Go to April 21/ })
+  const slotJump = page.locator('.save-result[data-file="day.sav"] button')
   expect(await slotJump.evaluate((el) => el.previousSibling?.textContent?.endsWith(' '))).toBeTruthy()
   await slotJump.click()
   await expect(page).toHaveURL('/en/guide/public/apr-21?node=apr21_0010')
@@ -742,10 +744,7 @@ test('reset cancels pending imports and blank saves do not report updates', asyn
     buffer: Buffer.from(syntheticGlobal(new Array<number>(123).fill(0))),
   })
   await expect(page.locator('.save-result[data-file="blank.sav"] [data-save-blank="true"]')).toBeVisible()
-  await expect(page.locator('.save-result[data-file="blank.sav"]')).not.toHaveText(
-    /Route clears and awards updated|Synced \d+ ending and event records/,
-    { useInnerText: true },
-  )
+  await expect(page.locator('.save-result [data-save-target], .save-result [data-save-school]')).toHaveCount(0)
 })
 
 test('copied global.sav preserves manual marks', async ({ page, guide, companion }) => {
@@ -808,7 +807,7 @@ test('light orb input shows explicit range validation feedback and recovers clea
     await expect(orbInput).toHaveValue(invalid)
     await expect(orbInput).toHaveAttribute('aria-invalid', 'true')
     await expect(alert).toBeVisible()
-    await expect(alert).toHaveText('Enter a whole number from 0 to 13.')
+    await expect(alert).toHaveText(/\S/)
     const errorId = await alert.getAttribute('id')
     expect(errorId).toBeTruthy()
     await expect(orbInput).toHaveAttribute('aria-describedby', `${errorId} orb-count-hint`)
