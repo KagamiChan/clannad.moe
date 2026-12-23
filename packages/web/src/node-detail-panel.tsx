@@ -12,7 +12,7 @@ import { hasRemainingCommentBody, type OptionAttribution } from '@clannad/core/o
 import { ArrowUpRight } from 'lucide-react'
 import { Badge } from '@/components/ui/badge'
 import { CardKindPill, EventBadge, RouteEffectBadge, SkipBadge } from './flowchart-node-card'
-import { ChoiceHint, CommentBody, ConditionRules, OptionEventSection } from './comment-body'
+import { ChoiceHint, CommentBody, CommentSegments, ConditionRules, OptionEventSection } from './comment-body'
 import { GameMenu } from './game-menu'
 import { chapterTitles, distinctNoteTitle, nodeFacts } from './presentation'
 import { localeSeparator, m, type Lang } from './i18n'
@@ -111,12 +111,12 @@ function NodeDetailShell({ kind, children, ...props }: Props & { kind: SemanticN
   return (
     <section className="grid min-w-0 gap-3 wrap-anywhere">
       <NodeDetailHeader {...props} kind={kind} />
-      {asideNotes.map(({ id, text }) => (
+      {asideNotes.map(({ id, text, segments }) => (
         <p
           key={id}
           className="detail-aside rounded-lg bg-[var(--accent-sky-soft)] px-3 py-2 text-sm leading-relaxed whitespace-pre-line text-[var(--accent-sky-deep)]"
         >
-          {text}
+          {segments ? <CommentSegments segments={segments} lang={lang} /> : text}
         </p>
       ))}
       {detailLoadFailed ? (

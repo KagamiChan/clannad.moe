@@ -108,10 +108,10 @@
     "node.apr22_0760.comment.eventNote": "",
     "node.apr22_0760.comment.select": "通常のいたずらは原則2回成功でMaster。\n• 4月21日から {0}\n• 4月22日から {1}\n• 4月23日から {2}\n• 4月24日から {3}\n4月29日には特別な{4}が登場。ほかに隠しイベントもある。Masterなら通常は選び直し。例外は各日の選択肢で確認。",
     "node.apr22_0770.text": "鼻からジュースを飲ませる",
-    "node.apr22_0770.aside.0": "「鼻からジュースを飲ませる」レベルアップ／達成",
     "node.apr22_0780.text": "どこかに置いてくる",
-    "node.apr22_0780.aside.0": "「どこかに置いてくる」がレベルアップ",
     "subgraph.group_apr22_0400.label": "春原の冗談（1）",
-    "subgraph.group_apr22_0730.label": "風子マスター（2）"
+    "subgraph.group_apr22_0730.label": "風子マスター（2）",
+    "aside.prankLevelOrMaster": "レベルアップまたは Master 達成",
+    "aside.prankLevelUp": "レベルアップ"
   }
 }

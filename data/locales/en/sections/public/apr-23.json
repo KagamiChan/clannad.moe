@@ -120,11 +120,8 @@
     "node.apr23_1030.comment.eventNote": "",
     "node.apr23_1030.comment.select": "April 23–26 · Level 2 of {0} depends on April 18.\n• {1} → {2} → {3} · Reference room\n• Otherwise · Principal’s office\nChoosing Master returns you to this menu. Pick Lv1 or Lv2 to continue.",
     "node.apr23_1040.text": "Make her drink juice with her nose",
-    "node.apr23_1040.aside.0": "“Make her drink juice with her nose” gains a level or reaches Master",
     "node.apr23_1050.text": "Put her around somewhere",
-    "node.apr23_1050.aside.0": "“Put her around somewhere” gains a level or reaches Master",
     "node.apr23_1060.text": "Switch the person she's talking to",
-    "node.apr23_1060.aside.0": "“Switch the person she's talking to” levels up",
     "subgraph.group_apr23_0280.label": "Sunohara’s joke (2)",
     "subgraph.group_apr23_0670.label": "Yukine’s Spell",
     "subgraph.group_apr23_0970.label": "Fuko Master (3)",
@@ -142,6 +139,8 @@
     "node.apr23_1061.comment.summary": "",
     "node.apr23_1061.comment.caution": "",
     "node.apr23_1061.comment.eventNote": "",
-    "node.apr23_1061.comment.select": "Choosing {1} at {0} on April 21 keeps you on Nagisa’s or Fuko’s route."
+    "node.apr23_1061.comment.select": "Choosing {1} at {0} on April 21 keeps you on Nagisa’s or Fuko’s route.",
+    "aside.prankLevelOrMaster": "Gains a level or reaches Master",
+    "aside.prankLevelUp": "Gains a level"
   }
 }

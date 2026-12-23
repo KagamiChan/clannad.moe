@@ -360,6 +360,10 @@ export function loadGuide(source: URL | typeof readGuideJson = root) {
       if (ref.kind === 'node') resolve(ref, 'comment reference')
       else check(routes.has(ref.routeId), 'unknown route in ' + sectionId + '/' + node.id)
     }
+    for (const ref of node.asideRefs ?? []) {
+      if (ref.kind === 'node') resolve(ref, 'aside reference')
+      else check(routes.has(ref.routeId), 'unknown route in ' + sectionId + '/' + node.id)
+    }
   }
   for (const { sectionId, edges } of sections.values()) {
     for (const { from, to } of edges)

@@ -16,8 +16,8 @@
     "node.apr25_0140.text": "飲み物を買った帰りに風子と会う",
     "node.apr25_0150.text": "呼びとめる",
     "node.apr25_0160.text": "放っておく",
-    "node.apr25_0020.aside.route": "渚ルート：4月21日に朋也が渚の涙のしみたパンを食べた場合。",
-    "node.apr25_0050.aside.route": "共通ルート：4月21日に朋也が渚の涙のしみたパンを食べる場面がなかった場合。",
+    "node.apr25_0020.aside.route": "{0}：4月21日に朋也が渚の涙のしみたパンを食べた場合。",
+    "node.apr25_0050.aside.route": "{0}：4月21日に朋也が渚の涙のしみたパンを食べる場面がなかった場合。",
     "node.apr25_0180.text": "24日：風子が夢の世界へ（4）",
     "node.apr25_0210.text": "風子へのいたずら（4）",
     "node.apr25_0210.comment.summary": "",
@@ -25,16 +25,13 @@
     "node.apr25_0210.comment.eventNote": "",
     "node.apr25_0210.comment.select": "Master を選ぶとこのメニューに戻る。Lv1 か Lv2 を選ぶと先に進む。",
     "node.apr25_0220.text": "鼻からジュースを飲ませる",
-    "node.apr25_0220.aside.0": "「鼻からジュースを飲ませる」レベルアップ／達成",
     "node.apr25_0230.text": "どこかに置いてくる",
-    "node.apr25_0230.aside.0": "「どこかに置いてくる」レベルアップ／達成",
     "node.apr25_0240.text": "話している相手をすり替える",
-    "node.apr25_0240.aside.0": "「話している相手をすり替える」レベルアップ／達成",
     "node.apr25_0250.text": "抱いている彫刻をすり替える",
-    "node.apr25_0250.aside.0": "「抱いている彫刻をすり替える」レベルアップ／達成",
     "subgraph.group_kappei_0090.label": "風子マスター（5）",
     "node.apr25_0011.text": "渚ルートに入っているか",
     "node.apr25_0012.text": "はい",
-    "node.apr25_0013.text": "いいえ"
+    "node.apr25_0013.text": "いいえ",
+    "aside.prankLevelOrMaster": "レベルアップまたは Master 達成"
   }
 }

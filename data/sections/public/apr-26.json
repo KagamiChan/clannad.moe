@@ -930,6 +930,14 @@
             "taken": false
           }
         ]
+      ],
+      "asideRefs": [
+        {
+          "kind": "node",
+          "sectionId": "public/apr-26",
+          "nodeId": "apr26_0260",
+          "color": "blue"
+        }
       ]
     },
     {

@@ -224,7 +224,7 @@ export function ChapterReading({
                   {node.noteHeading && <h3 className="mt-2 font-semibold">{node.noteHeading}</h3>}
                   {node.notes.map((note) => (
                     <p key={note.id} className="my-2">
-                      {note.text}
+                      {note.parts ? note.parts.map(renderPart) : note.text}
                     </p>
                   ))}
                   {node.groups.map((group, index) => (

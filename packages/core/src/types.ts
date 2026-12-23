@@ -53,6 +53,7 @@ export type GraphNode = {
   dateRole?: string
   boardId?: string
   asideNotes?: string[]
+  asideNoteSegments?: (CommentSelectSegment[] | undefined)[]
   routeBadges: { side: string; key: string; label: string; effect: RouteEffect }[]
   jumps: (GuideJump & { target: { sectionId: string; nodeId: string } })[]
   conditionFormula?: ConditionFormula
@@ -117,7 +118,7 @@ export type NeutralComment = {
 }
 export type NeutralNode = Omit<
   GraphNode,
-  'endingMeta' | 'text' | 'asideNotes' | 'routeBadges' | 'comment' | 'skipBadge'
+  'endingMeta' | 'text' | 'asideNotes' | 'asideNoteSegments' | 'routeBadges' | 'comment' | 'skipBadge'
 > & {
   textId: string
   endingMeta?: { safeTagId: string; guideNoteId: string }
@@ -132,6 +133,7 @@ export type NeutralNode = Omit<
   }[]
   routeBadges: { side: string; effect: RouteEffect; key: string }[]
   asideNoteIds: string[]
+  asideRefs?: CommentSelectRef[]
   comment?: NeutralComment
 }
 export type NeutralSection = Omit<Section, 'title' | 'nodes' | 'subgraphs'> & {
