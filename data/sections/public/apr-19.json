@@ -1348,6 +1348,12 @@
             "sectionId": "public/apr-19",
             "nodeId": "apr19_0360",
             "color": "red"
+          },
+          {
+            "kind": "node",
+            "sectionId": "public/apr-19",
+            "nodeId": "apr19_0260",
+            "color": "red"
           }
         ],
         "events": [

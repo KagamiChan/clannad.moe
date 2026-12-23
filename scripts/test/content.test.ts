@@ -334,6 +334,11 @@ test('comment templates reject raw tags and unlinked guide references', () => {
       assert.deepEqual(templateErrors({ [field]: phrase.replace('X', '{1}') }), [])
     }
   }
+  for (const field of Object.keys(noteTexts)) {
+    for (const phrase of ['选第1项', '选第三项', 'Choose Option 2', '2番目を選ぶ']) {
+      assert.ok(templateErrors({ [field]: `${phrase} {0} {1}` }).some((error) => error.includes('ordinal')))
+    }
+  }
 })
 
 test('event notes and option notes own validated and localized references', () => {
