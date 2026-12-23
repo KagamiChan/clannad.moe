@@ -3794,6 +3794,18 @@
             "sectionId": "fuuko",
             "nodeId": "fuuko_1390",
             "color": "red"
+          },
+          {
+            "kind": "node",
+            "sectionId": "fuuko",
+            "nodeId": "fuuko_1450",
+            "color": "blue"
+          },
+          {
+            "kind": "node",
+            "sectionId": "fuuko",
+            "nodeId": "fuuko_1470",
+            "color": "red"
           }
         ]
       }
