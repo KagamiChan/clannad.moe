@@ -52,10 +52,11 @@ function metadata(
       crumbs.push({ name: m.ui_site_guide({}, locale), item: canonicalUrl(lang, '/guide/intro') })
       const { section, route } = chapter
       const entry = routeEntry(section.route)
-      if (entry && entry !== section.sectionId && route !== section.title) {
+      const hasParentCrumb = Boolean(entry && entry !== section.sectionId && route !== section.title)
+      if (hasParentCrumb && entry) {
         crumbs.push({ name: route, item: canonicalUrl(lang, chapterPath(entry)) })
       }
-      crumbs.push({ name: section.title, item: url })
+      crumbs.push({ name: hasParentCrumb ? section.title : label, item: url })
     } else {
       graph.push({ '@type': 'WebPage', name: label, ...page, isPartOf })
       crumbs.push({ name: label, item: url })
