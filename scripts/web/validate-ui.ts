@@ -1,4 +1,4 @@
-import type { NeutralComment } from '@clannad/core/types'
+import type { NeutralComment, NeutralNode } from '@clannad/core/types'
 import type { Check } from '../planner/validate-fields.ts'
 import { readdirSync, readFileSync } from 'node:fs'
 import { basename, join } from 'node:path'
@@ -169,4 +169,25 @@ export function checkCommentTemplates(comment: NeutralComment, values: Record<st
     }
   }
   for (let i = 0; i < refs.length; i++) check(used.has(i), `drops selectRefs[${i}]`)
+}
+
+export function checkAsideTemplates(
+  node: Pick<NeutralNode, 'asideNoteIds' | 'asideRefs'>,
+  values: Record<string, string>,
+  check: Check,
+) {
+  const refs = node.asideRefs ?? []
+  const used = new Set<number>()
+  for (const id of node.asideNoteIds) {
+    const template = values[id]
+    check(typeof template === 'string', `missing aside template ${id}`)
+    if (typeof template !== 'string') continue
+    for (const match of template.matchAll(/\{(\d+)\}/g)) {
+      const index = Number(match[1])
+      used.add(index)
+      check(index < refs.length, `${id} placeholder {${index}} out of range`)
+    }
+    check(!/[<>{}]/.test(template.replace(/\{\d+\}/g, '')), `${id} contains stray markup`)
+  }
+  for (let i = 0; i < refs.length; i++) check(used.has(i), `drops asideRefs[${i}]`)
 }

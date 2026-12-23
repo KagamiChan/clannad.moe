@@ -597,6 +597,26 @@
       "routeBadges": [],
       "asideNoteIds": [
         "node.gunfight_0300.aside.0"
+      ],
+      "asideRefs": [
+        {
+          "kind": "route",
+          "routeId": "fuuko",
+          "effect": "enter",
+          "color": "blue"
+        },
+        {
+          "kind": "node",
+          "sectionId": "gunfight",
+          "nodeId": "gunfight_0470",
+          "color": "blue"
+        },
+        {
+          "kind": "node",
+          "sectionId": "gunfight",
+          "nodeId": "gunfight_0450",
+          "color": "blue"
+        }
       ]
     },
     {

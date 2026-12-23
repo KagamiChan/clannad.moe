@@ -335,7 +335,7 @@ export function buildChapter(
         nodeIndex: index,
         skipExplanation,
       })
-      const { hint, readingNotes: notes, caution, scriptNote } = facts
+      const { hint, readingNotes, caution, scriptNote } = facts
       const title = distinctNoteTitle(node)
       const groups = groupsFor(node, facts)
       const rules = {
@@ -366,6 +366,11 @@ export function buildChapter(
       if (scriptNote)
         groups.push({ kind: 'scriptNote', label: m.ui_script_note({}, locale), items: proseItems(plain(scriptNote)) })
       const kind = kindLabel(lang, kindById.get(node.id)!, facts.returns.length > 0)
+      const notes = readingNotes.map((note) =>
+        note.segments
+          ? { id: note.id, text: note.text, parts: commentParts(note.segments) }
+          : { id: note.id, text: note.text },
+      )
       return {
         id: node.id,
         title: qualify(node.id, node.text),

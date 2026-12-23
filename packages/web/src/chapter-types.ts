@@ -1,9 +1,9 @@
-import type { NoteFact } from './presentation'
 import type { CommentRule } from '@clannad/core/types'
 import type { Lang } from '@clannad/core/language'
 
 type ChapterTarget = { sectionId: string; nodeId?: string }
 export type ChapterPart = { text: string; target?: ChapterTarget }
+export type ChapterNote = { id: string; text: string; parts?: ChapterPart[] }
 export type ChapterItem = { id?: string; parts: ChapterPart[]; groups?: ChapterGroup[] }
 export type ChapterGroup = {
   label: string
@@ -25,7 +25,7 @@ export type ChapterContent = {
     isOption: boolean
     title: string
     noteHeading?: string
-    notes: NoteFact[]
+    notes: ChapterNote[]
     groups: ChapterGroup[]
   }[]
 }

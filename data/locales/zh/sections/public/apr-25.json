@@ -16,8 +16,8 @@
     "node.apr25_0140.text": "买完饮料又遇见风子",
     "node.apr25_0150.text": "叫住她",
     "node.apr25_0160.text": "还是算了",
-    "node.apr25_0020.aside.route": "渚线：4月21日，朋也吃下了沾着渚眼泪的那块面包。",
-    "node.apr25_0050.aside.route": "公共路线：4月21日没有发生朋也吃下沾着渚眼泪的面包的情节。",
+    "node.apr25_0020.aside.route": "{0}：4月21日，朋也吃下了沾着渚眼泪的那块面包。",
+    "node.apr25_0050.aside.route": "{0}：4月21日没有发生朋也吃下沾着渚眼泪的面包的情节。",
     "node.apr25_0180.text": "24日，风子陷入幻想（四）",
     "node.apr25_0210.text": "捉弄风子（四）",
     "node.apr25_0210.comment.summary": "",
@@ -25,16 +25,13 @@
     "node.apr25_0210.comment.eventNote": "",
     "node.apr25_0210.comment.select": "选 Master 会回到本菜单，请改选 Lv1 或 Lv2 继续。",
     "node.apr25_0220.text": "用鼻子喝饮料",
-    "node.apr25_0220.aside.0": "「用鼻子喝饮料」升级/达成",
     "node.apr25_0230.text": "丢到别的地方",
-    "node.apr25_0230.aside.0": "「丢到别的地方」升级/达成",
     "node.apr25_0240.text": "替换聊天对象",
-    "node.apr25_0240.aside.0": "「替换聊天对象」升级/达成",
     "node.apr25_0250.text": "替换怀中雕刻",
-    "node.apr25_0250.aside.0": "「替换怀中雕刻」升级/达成",
     "subgraph.group_kappei_0090.label": "风子大师（五）",
     "node.apr25_0011.text": "已进入渚线",
     "node.apr25_0012.text": "是",
-    "node.apr25_0013.text": "否"
+    "node.apr25_0013.text": "否",
+    "aside.prankLevelOrMaster": "提升一级或达成 Master"
   }
 }

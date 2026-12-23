@@ -58,6 +58,13 @@ function loadSource(guide: ReturnType<typeof loadGuide>, lang: SearchLocale, sec
           }
         }
       }
+      for (const key of node.asideNoteIds) {
+        const value = texts[key]
+        check(typeof value === 'string', `${lang} missing aside value ${key} in ${sectionId}`)
+        for (const [, index] of value.matchAll(/\{(\d+)\}/g)) {
+          check(node.asideRefs?.[Number(index)], `${lang} unknown aside placeholder {${index}} in ${key}`)
+        }
+      }
       check(
         isLabel(nodeIndex.get(node.id)?.text),
         `${lang} missing label or unresolved markup at ${sectionId}/${node.id}`,
@@ -341,6 +348,11 @@ export function generateSearchIndexes(
           }
         }
         for (const note of node.asideNotes ?? []) addField(doc, 'note', note)
+        for (const segments of node.asideNoteSegments ?? []) {
+          for (const segment of segments ?? []) {
+            if (segment.kind === 'ref') addField(doc, 'reference', segment.text)
+          }
+        }
         for (const badge of node.routeBadges) {
           addField(doc, 'reference', badge.label)
         }
