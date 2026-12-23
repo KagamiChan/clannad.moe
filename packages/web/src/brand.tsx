@@ -108,20 +108,33 @@ export function DangoSvg({
   )
 }
 
-export function BrandWordmark({ compact = false, className }: { compact?: boolean; className?: string }) {
+export function BrandWordmark({
+  variant = 'default',
+  subtitle,
+}: {
+  variant?: 'default' | 'compact' | 'responsive'
+  subtitle?: string
+}) {
+  const responsive = variant === 'responsive'
   return (
-    <span className={cn('inline-flex items-center gap-2 max-[380px]:gap-1.5', className)}>
-      <DangoMark size={compact ? 21 : 25} />
+    <span className="inline-flex items-center gap-2 max-[380px]:gap-1.5">
+      <DangoMark size={variant === 'default' ? 25 : 21} className={responsive ? 'guide-wide:size-[25px]' : undefined} />
       <span
         className={cn(
           'font-sans font-light uppercase text-[var(--ink-primary)] select-none',
-          compact
-            ? 'text-[1.04rem] tracking-[0.2em] max-[380px]:text-[0.94rem] max-[380px]:tracking-[0.13em]'
-            : 'text-[1.18rem] tracking-[0.28em]',
+          variant === 'default'
+            ? 'text-[1.18rem] tracking-[0.28em]'
+            : 'text-[1.04rem] tracking-[0.2em] max-[380px]:text-[0.94rem] max-[380px]:tracking-[0.13em]',
+          responsive && 'guide-wide:text-[1.18rem] guide-wide:tracking-[0.28em]',
         )}
       >
         CLANNAD.MOE
       </span>
+      {subtitle && (
+        <span className="ml-1 hidden border-l border-[var(--border-strong)] pl-3 text-sm whitespace-nowrap text-[var(--ink-secondary)] xl:inline-flex">
+          {subtitle}
+        </span>
+      )}
     </span>
   )
 }

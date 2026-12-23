@@ -5,7 +5,7 @@ import { localeSeparator } from '@clannad/core/language'
 import { loadGuide } from '../scripts/planner/guide-loader.ts'
 import { crc32, inflateSync } from 'node:zlib'
 
-const { sections, menuTable } = loadGuide()
+const { sections, menuTable, catalogs } = loadGuide()
 
 const origin = 'https://clannad.moe'
 const signal = 'search=yes, ai-input=yes, ai-train=yes'
@@ -85,13 +85,13 @@ function expectedAlternates(path: string) {
   ])
 }
 
-function checkHead(html: string, prefix: string, path: string) {
+function checkHead(html: string, prefix: (typeof prefixes)[number], path: string) {
   const head = html.split('</head>')[0]
   const url = origin + '/' + prefix + path
   expect([...head.matchAll(/<link rel="canonical" href="([^"]+)"/g)].map((match) => match[1])).toEqual([url])
   const titles = [...head.matchAll(/<title>([^<]+)<\/title>/g)]
   expect(titles.length, url + ' title').toBe(1)
-  if (path === '/') expect(titles[0][1]).toBe('CLANNAD.MOE')
+  if (path === '/') expect(titles[0][1]).toBe('CLANNAD.MOE · ' + catalogs[prefix].editorial.home.cardSubtitle)
   else expect(titles[0][1]).toMatch(/ · CLANNAD\.MOE$/)
   if (path === '/buy') {
     const buy = { zh: '购买 CLANNAD', en: 'Buy CLANNAD', ja: 'CLANNAD を購入' }[prefix]
@@ -750,7 +750,7 @@ for (const { prefix, lang, cookie, accepted, headline, choice, condition, varian
     variant: '最後は智代に',
     headline: '4月20日',
   },
-]) {
+] as const) {
   const path = '/' + prefix
   const headers = { Cookie: 'clannad:lang=' + cookie, 'Accept-Language': accepted }
   const htmlLang = '<html lang="' + lang + '">'
