@@ -23,6 +23,6 @@
     "node.apr14_0100.text": "Just say whatever comes to mind",
     "node.apr14_0110.text": "April 15",
     "node.apr14_0020.comment.select": "Bonus gag only (no route impact). Choosing {0} skips the rap menu and moves straight to April 15 unless a previous playthrough recorded over the tape and finished Sunohara’s complaint before fourth-period English on April 15.",
-    "node.apr14_0080.comment.select": "Once unlocked, start a new game and choose {0} to see this menu. Choosing {1} shows the rap lyrics as text only, with no voice acting. Tomoya’s next thought sounds almost like {2}, even when you picked {1}. Either way, Sunohara complains just before fourth-period English on April 15."
+    "node.apr14_0080.comment.select": "Once unlocked, start a new game and choose {0} to see this menu. Choosing {1} shows the rap lyrics as text only, with no voice acting. Tomoya’s thought right afterward is almost the same as if you had chosen {2}, so don’t worry—you didn’t pick the wrong option. Either way, Sunohara complains just before fourth-period English on April 15."
   }
 }
