@@ -304,6 +304,7 @@ export function Chart({
           event: (mark) => coreValue(lang, 'event.' + mark + '.label', mark),
           count: (count) => m.ui_event_count({ count }, { locale: lang }),
           sectionTitle: (id) => jumpTargetTitle(id, lang),
+          lang,
         }),
       ]),
     )

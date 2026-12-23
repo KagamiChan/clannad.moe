@@ -1,4 +1,4 @@
-import type { LangKey } from './language.ts'
+import { localeSeparator, type LangKey } from './language.ts'
 import type { ChoiceRef, CommentSelectSegment, ConditionFormula, GraphNode, NeutralSection } from './types.ts'
 
 export function formulaBranches(section: NeutralSection, id: string) {
@@ -102,7 +102,7 @@ export function formatConditionFormula(
     }
     const { ref, negative } = item
     const date = ref.sectionId.match(/^public\/apr-(\d+)$/)
-    const segments = date ? [text('4/' + date[1] + ' · ')] : []
+    const segments = date ? [text('4/' + date[1] + localeSeparator(lang))] : []
     const observed = item.kind === 'observed'
     const source = observed ? ref.nodeId : index.get(ref.nodeId)?.parentId
     if (!source) throw Error('Missing formula menu for ' + ref.nodeId)

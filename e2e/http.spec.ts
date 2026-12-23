@@ -1,6 +1,7 @@
 import { test, expect, type APIRequestContext } from '@playwright/test'
 import { readFileSync } from 'node:fs'
 import { boundMenus } from '@clannad/core/menu-table'
+import { localeSeparator } from '@clannad/core/language'
 import { loadGuide } from '../scripts/planner/guide-loader.ts'
 import { crc32, inflateSync } from 'node:zlib'
 
@@ -476,7 +477,8 @@ async function checkChapterExport(request: APIRequestContext, prefix: (typeof pr
     if (badge) skipped.push(prefix + '/' + node.id)
     for (const title of [htmlCard.split('</h2>')[0], card.split('<a id=')[0]]) {
       for (const label of [messages.ui_includes_skipped, messages.ui_untrigger]) {
-        if (title.trimEnd().endsWith(' · ' + label) !== (badge === label)) problems.push(node.id + ' badge')
+        if (title.trimEnd().endsWith(localeSeparator(prefix) + label) !== (badge === label))
+          problems.push(node.id + ' badge')
       }
     }
     const heading = '**' + messages.ui_skip_heading + '**'

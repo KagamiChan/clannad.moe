@@ -32,6 +32,7 @@ function SampleCard({ example, state }: { example: Example; state: State }) {
     event: (mark) => coreValue(lang, 'event.' + mark + '.label', mark),
     count: (count) => m.ui_event_count({ count }, locale),
     sectionTitle: (id) => jumpTargetTitle(id, lang),
+    lang,
   })
   return (
     <div className="grid gap-4 rounded-xl border border-border bg-[var(--bg-canvas)] p-4">

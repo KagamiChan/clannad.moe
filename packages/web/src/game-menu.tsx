@@ -1,7 +1,7 @@
 import { showChoiceDestination } from './node-schema'
 import { cn } from '@/lib/utils'
 import type { SteamMenu, SteamOutcome } from './data'
-import { m, type Lang } from './i18n'
+import { localeSeparator, m, type Lang } from './i18n'
 import { menuHasVisibleDetails } from './localize-guide'
 
 function outcomeKind(choice: { outcome?: SteamOutcome | null }) {
@@ -35,6 +35,7 @@ export function GameMenu({
     mode === 'current' ? menus.filter((menu) => menu.role !== 'live-choice' && menuHasVisibleDetails(menu)) : []
   if (!menus.length || (mode === 'current' && !current.length && !historical.length)) return null
 
+  const sep = localeSeparator(lang)
   function renderMenu(menu: SteamMenu, kindOfMenu: 'current' | 'historical' | 'referenced', index = 0) {
     const count = kindOfMenu === 'current' ? current.length : kindOfMenu === 'historical' ? historical.length : 1
     const active = menu.variants?.find((variant) => variant.active)
@@ -45,12 +46,14 @@ export function GameMenu({
         {count > 1 && (
           <h4 className="menu-alternative mt-3 border-t pt-2 text-sm font-semibold">
             {m.ui_alternative({ n: index + 1, total: count }, { locale: lang })}
-            {!active && menu.variantNote && ' · ' + menu.variantNote}
+            {!active && menu.variantNote && sep + menu.variantNote}
           </h4>
         )}
         {active && (
           <strong className="text-sm text-emerald-800">
-            {active.partner} · {m.ui_variant_active({}, { locale: lang })}
+            {active.partner}
+            {sep}
+            {m.ui_variant_active({}, { locale: lang })}
           </strong>
         )}
         {menu.prompt && (
@@ -76,7 +79,7 @@ export function GameMenu({
               ])
             const accessible = [choice.text, ...tags.map(([label]) => label), choice.outcome?.text]
               .filter(Boolean)
-              .join(' · ')
+              .join(sep)
             const target =
               choice.nodeId && showChoiceDestination(kindOfMenu, sectionId, targetSection(choice.nodeId))
                 ? choice.nodeId

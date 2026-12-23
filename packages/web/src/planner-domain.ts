@@ -258,5 +258,6 @@ export function savePointsForGuide(
       : pathPlanner.requirements([...progress], context?.school),
     selected && context.full,
     m.ui_route_era_school({}, locale),
+    lang,
   )
 }
