@@ -1,8 +1,9 @@
-// Load one faulty compiler in an isolated Node process. Keep the checked
-// source tree intact and run the normal exporter, including fork discovery.
+// Load faulty compiler modules in-process via query-keyed registerHooks imports.
+// Keep the checked source tree intact and run full graph export per fault.
 import assert from 'node:assert/strict'
+import { readFileSync, writeFileSync } from 'node:fs'
 import { registerHooks } from 'node:module'
-import { readFileSync } from 'node:fs'
+import { loadGuide } from './guide-loader.ts'
 
 const cases: Record<string, [string, string, string]> = {
   fork: [
@@ -38,19 +39,75 @@ const cases: Record<string, [string, string, string]> = {
     '.filter(([key, value]) => value !== null && (!after || sectionOf(key) === sectionOf(start)))',
   ],
 }
-const [file, original, replacement] = cases[process.argv[3]]
+
 registerHooks({
+  resolve(specifier, context, next) {
+    const resolved = next(specifier, context)
+    const parentFault = context.parentURL ? new URL(context.parentURL).searchParams.get('fault') : null
+    if (!parentFault) return resolved
+    const entry = cases[parentFault]
+    if (!entry) throw Error('Unknown planner fault: ' + parentFault)
+    const [file] = entry
+    const url = new URL(resolved.url)
+    if (
+      url.protocol === 'file:' &&
+      (url.pathname.endsWith('/' + file) ||
+        url.pathname.endsWith('/export-planner-graph.ts') ||
+        url.pathname.endsWith('/generate-planner.ts'))
+    ) {
+      url.searchParams.set('fault', parentFault)
+      return { ...resolved, url: url.href }
+    }
+    return resolved
+  },
   load(url, context, next) {
-    if (!url.endsWith('/' + file)) return next(url, context)
-    const source = readFileSync(new URL(url), 'utf8')
+    const parsed = new URL(url)
+    const fault = parsed.searchParams.get('fault')
+    if (!fault) return next(url, context)
+    const entry = cases[fault]
+    if (!entry) throw Error('Unknown planner fault: ' + fault)
+    const [file, original, replacement] = entry
+    if (!parsed.pathname.endsWith('/' + file)) return next(url, context)
+    parsed.search = ''
+    const source = readFileSync(parsed, 'utf8')
     if (source.split(original).length !== 2) throw Error('Expected one mutation site in ' + file)
     return { format: 'module-typescript', shortCircuit: true, source: source.replace(original, replacement) }
   },
 })
-await import('./export-planner-graph.ts')
 
-function compiled(file: string) {
-  const { nodes, targets, questions, forks, resumes, clears } = JSON.parse(readFileSync(file, 'utf8'))
+function compiled(data: Record<string, unknown>) {
+  const { nodes, targets, questions, forks, resumes, clears } = data
   return { nodes, targets, questions, forks, resumes, clears }
 }
-assert.notDeepEqual(compiled(process.argv[2]), compiled(process.argv[4]), 'Compiler mutation had no effect')
+
+function parseJobs(argv: string[]): { baselineFile: string; jobs: [string, string][] } {
+  if (argv[2] === '--batch') {
+    const baselineFile = argv[3]
+    const rest = argv.slice(4)
+    if (!baselineFile || rest.length === 0 || rest.length % 2 !== 0) {
+      throw Error('Usage: node scripts/planner/planner-negative.ts --batch BASELINE FAULT OUTPUT [FAULT OUTPUT ...]')
+    }
+    const jobs: [string, string][] = []
+    for (let i = 0; i < rest.length; i += 2) jobs.push([rest[i], rest[i + 1]])
+    return { baselineFile, jobs }
+  }
+  const [, , output, fault, baselineFile] = argv
+  if (!output || !fault || !baselineFile) {
+    throw Error('Usage: node scripts/planner/planner-negative.ts OUTPUT FAULT BASELINE')
+  }
+  return { baselineFile, jobs: [[fault, output]] }
+}
+
+const { baselineFile, jobs } = parseJobs(process.argv)
+const guide = loadGuide()
+const baseline = compiled(JSON.parse(readFileSync(baselineFile, 'utf8')))
+
+for (const [fault, output] of jobs) {
+  if (!cases[fault]) throw Error('Unknown planner fault: ' + fault)
+  const exporterUrl = new URL('./export-planner-graph.ts', import.meta.url)
+  exporterUrl.searchParams.set('fault', fault)
+  const { buildPlannerExport } = (await import(exporterUrl.href)) as typeof import('./export-planner-graph.ts')
+  const json = JSON.stringify(buildPlannerExport(guide)) + '\n'
+  assert.notDeepEqual(compiled(JSON.parse(json)), baseline, `Compiler mutation (${fault}) had no effect`)
+  writeFileSync(output, json)
+}
