@@ -1073,6 +1073,58 @@ test('SEO head builders use the locale separator in document and social titles',
   }
 })
 
+test('chapterHead BreadcrumbList preserves localized route names without duplicating them', async () => {
+  const server = await presentationServer()
+  onTestFinished(() => server.close())
+  const { chapterHead } = await server.ssrLoadModule('/src/seo.ts')
+  const { loadCore, loadUi, routeLabel } = await server.ssrLoadModule('/src/i18n.ts')
+  const { loadChapter } = await server.ssrLoadModule('/src/chapter-content.ts')
+  const breadcrumbsOf = (head: { scripts?: Array<{ children?: string }> }) => {
+    const jsonLd = JSON.parse(head.scripts?.[0]?.children ?? '{}')
+    const list = jsonLd['@graph']?.find((node: { '@type'?: string }) => node['@type'] === 'BreadcrumbList')
+    assert.ok(list, 'missing BreadcrumbList')
+    return list.itemListElement as Array<{ position: number; name: string; item: string }>
+  }
+  for (const lang of ['zh-CN', 'en', 'ja'] as const) {
+    await Promise.all([loadUi(lang), loadCore(lang)])
+    const sep = lang === 'ja' ? '・' : ' · '
+    const load = async (sectionId: string) => {
+      const chapter = await loadChapter(sectionId, lang)
+      assert.ok(chapter, lang + ' ' + sectionId)
+      const items = breadcrumbsOf(chapterHead({ loaderData: { lang, section: chapter.section } }))
+      assert.equal(
+        new Set(items.map((crumb) => crumb.item)).size,
+        items.length,
+        lang + ' ' + sectionId + ' unique URLs',
+      )
+      return { section: chapter.section, route: routeLabel(lang, chapter.section.route), items }
+    }
+
+    const apr14 = await load('public/apr-14')
+    assert.equal(apr14.items.length, 3, lang + ' public/apr-14 crumb count')
+    assert.equal(apr14.items[2].name, apr14.route + sep + apr14.section.title, lang + ' public/apr-14 final crumb')
+
+    const apr15 = await load('public/apr-15')
+    assert.equal(apr15.items.length, 4, lang + ' public/apr-15 crumb count')
+    assert.equal(apr15.items[2].name, apr15.route, lang + ' public/apr-15 parent crumb')
+    assert.equal(apr15.items[3].name, apr15.section.title, lang + ' public/apr-15 final crumb')
+
+    const yukine = await load('yukine')
+    const sunohara = await load('sunohara')
+    assert.equal(yukine.items.length, 3, lang + ' yukine crumb count')
+    assert.equal(sunohara.items.length, 3, lang + ' sunohara crumb count')
+    assert.equal(yukine.items[2].name, yukine.route + sep + yukine.section.title, lang + ' yukine final crumb')
+    assert.equal(sunohara.items[2].name, sunohara.route + sep + sunohara.section.title, lang + ' sunohara final crumb')
+    assert.notEqual(yukine.items[2].name, sunohara.items[2].name, lang + ' yukine vs sunohara distinct')
+
+    for (const id of ['fuuko', 'after-story'] as const) {
+      const single = await load(id)
+      assert.equal(single.items.length, 3, lang + ' ' + id + ' crumb count')
+      assert.equal(single.items[2].name, single.route, lang + ' ' + id + ' avoids duplicate route name')
+    }
+  }
+})
+
 test('chapter Markdown headers and 404 responses are localized per locale', async () => {
   const server = await presentationServer()
   onTestFinished(() => server.close())

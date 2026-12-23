@@ -5,7 +5,7 @@ import { localeSeparator } from '@clannad/core/language'
 import { loadGuide } from '../scripts/planner/guide-loader.ts'
 import { crc32, inflateSync } from 'node:zlib'
 
-const { sections, menuTable, catalogs } = loadGuide()
+const { sections, menuTable, catalogs, chunkValues } = loadGuide()
 
 const origin = 'https://clannad.moe'
 const signal = 'search=yes, ai-input=yes, ai-train=yes'
@@ -167,14 +167,22 @@ function checkHead(html: string, prefix: (typeof prefixes)[number], path: string
   } else {
     expect(page.isPartOf.url).toBe(origin)
     expect(breadcrumbs['@type']).toBe('BreadcrumbList')
-    const items: { item: string }[] = breadcrumbs.itemListElement
+    const items: { name: string; item: string }[] = breadcrumbs.itemListElement
     expect(new Set(items.map((crumb) => crumb.item)).size, url).toBe(items.length)
+    for (const crumb of items) expect(crumb.name.trim(), url).toBeTruthy()
     expect(items[0].item).toBe(origin + '/' + prefix + '/')
     expect(items.at(-1)?.item).toBe(url)
     if (chapter) {
       expect(page.mainEntityOfPage).toBe(url)
       expect(items[1].item).toBe(origin + '/' + prefix + '/guide/intro')
       if (path.startsWith('/guide/public/')) expect(items[2].item).toBe(origin + '/' + prefix + '/guide/public/apr-14')
+      const section = sections.get(path.slice('/guide/'.length))!
+      const routeName = chunkValues(prefix, 'core')['route.' + section.route + '.label']
+      expect(routeName, url + ' route label').toBeTruthy()
+      expect(
+        items.slice(2).some((crumb) => crumb.name.includes(routeName)),
+        url + ' breadcrumb route context',
+      ).toBe(true)
     }
   }
   return descriptions[0][1]
