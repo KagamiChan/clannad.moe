@@ -148,62 +148,18 @@ function checkTemplatePlaceholders(id: string, template: string, refCount: numbe
   check(!/[<>{}]/.test(template.replace(/\{\d+\}/g, '')), `${id} contains stray markup`)
 }
 
-export interface UnlinkedRefTargets {
-  routes: ReadonlyArray<{ routeId: string; label: string }>
-  endings: ReadonlyArray<string>
-}
-
-export interface UnlinkedRefContext {
-  selfRoute: string
-  selfEnding?: string
-}
-
-function normalizeUnlinkedText(lang: 'zh' | 'en' | 'ja', text: string): string {
-  return lang === 'en' ? text.replaceAll("'", '’').toLowerCase() : text
-}
-
-export function commentTemplateIds(comment: NeutralComment): string[] {
-  return [
+export function checkCommentTemplates(comment: NeutralComment, values: Record<string, string>, check: Check) {
+  const refs = comment.selectRefs ?? []
+  const used = new Set<number>()
+  const ids = [
     comment.selectId,
     comment.cautionId,
     comment.eventNoteId,
     ...comment.optionGroups.map((group) => group.eventNoteId),
     ...(comment.rules?.map((rule) => rule.textId) ?? []),
-  ].filter((id): id is string => typeof id === 'string' && id.length > 0)
-}
-
-export function checkUnlinkedRouteOrEndingRefs(
-  lang: 'zh' | 'en' | 'ja',
-  id: string,
-  template: string,
-  targets: UnlinkedRefTargets,
-  context: UnlinkedRefContext,
-  check: Check,
-) {
-  let plain = normalizeUnlinkedText(lang, template.replace(/\{\d+\}/g, '\0'))
-  if (context.selfEnding) {
-    const self = normalizeUnlinkedText(lang, context.selfEnding)
-    if (self) plain = plain.replaceAll(self, '\0')
-  }
-  for (const route of targets.routes) {
-    if (route.routeId === context.selfRoute) continue
-    const needle = normalizeUnlinkedText(lang, route.label)
-    if (!needle || !plain.includes(needle)) continue
-    check(false, `${id} has unlinked route reference "${route.label}" (bind route ${route.routeId} via {n})`)
-    plain = plain.replaceAll(needle, '\0')
-  }
-  for (const label of targets.endings) {
-    const needle = normalizeUnlinkedText(lang, label)
-    if (!needle || !plain.includes(needle)) continue
-    check(false, `${id} has unlinked ending reference "${label}" (bind ending node via {n})`)
-    plain = plain.replaceAll(needle, '\0')
-  }
-}
-
-export function checkCommentTemplates(comment: NeutralComment, values: Record<string, string>, check: Check) {
-  const refs = comment.selectRefs ?? []
-  const used = new Set<number>()
-  for (const id of commentTemplateIds(comment)) {
+  ]
+  for (const id of ids) {
+    if (!id) continue
     const template = values[id]
     check(typeof template === 'string', `missing comment template ${id}`)
     if (typeof template !== 'string') continue

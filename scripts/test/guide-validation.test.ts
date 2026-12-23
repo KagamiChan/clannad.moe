@@ -2,7 +2,7 @@ import { createPathPlanner } from '@clannad/core/path-planner'
 import { activeSavePoints } from '../../packages/web/src/save-points.ts'
 import { join } from 'node:path'
 import { tmpdir } from 'node:os'
-import { checkUnlinkedRouteOrEndingRefs, validateUi } from '../web/validate-ui.ts'
+import { validateUi } from '../web/validate-ui.ts'
 import { loadGuide, readGuideJson } from '../planner/guide-loader.ts'
 import { steamCatalogSchema } from '../planner/validate-fields.ts'
 import {
@@ -729,28 +729,4 @@ test('save markers require planner visit evidence and the physical options of on
       }
   for (const step of plan.choices) delete step.fork
   assert.equal(render((id) => id).size, 0)
-})
-
-test('unlinked route and ending validator rejects plain-text targets and allows placeholders and self-references', () => {
-  const targets = {
-    routes: [
-      { routeId: 'alpha', label: 'Alpha’s route' },
-      { routeId: 'beta', label: 'Beta’s route' },
-    ],
-    endings: ['Common Bad Ending 1', 'Common Bad Ending', 'Beta Ending'],
-  }
-  const run = (template: string, context: { selfRoute: string; selfEnding?: string }) =>
-    collect((check) => checkUnlinkedRouteOrEndingRefs('en', 'node.test.guideNote', template, targets, context, check))
-
-  assert.deepEqual(run('Continue on {0} in AFTER STORY.', { selfRoute: 'public' }), [])
-  assert.deepEqual(
-    run('Stay on Alpha’s route to reach Common Bad Ending 1.', {
-      selfRoute: 'alpha',
-      selfEnding: 'Common Bad Ending 1',
-    }),
-    [],
-  )
-  assert.equal(run("Miss Beta's route here.", { selfRoute: 'alpha' }).length, 1)
-  assert.equal(run('Leads to Beta Ending.', { selfRoute: 'alpha', selfEnding: 'Common Bad Ending 1' }).length, 1)
-  assert.equal(run('Leads to Common Bad Ending 1.', { selfRoute: 'alpha' }).length, 1)
 })

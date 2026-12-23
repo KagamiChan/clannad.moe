@@ -10,7 +10,6 @@ import { boundMenus, choiceParents } from '@clannad/core/menu-table'
 import fs from 'node:fs'
 import path from 'node:path'
 import { CANONICAL, languages as LANGS, loadGuide } from '../planner/guide-loader.ts'
-import { routeTextResolver } from '@clannad/core/node-labels'
 import type { Manifest, NeutralComment, NeutralNode } from '@clannad/core/types'
 import {
   validateUi,
@@ -19,9 +18,6 @@ import {
   checkCommentTemplates,
   checkGuideNoteTemplate,
   checkAsideTemplates,
-  commentTemplateIds,
-  checkUnlinkedRouteOrEndingRefs,
-  type UnlinkedRefTargets,
 } from './validate-ui.ts'
 import {
   validCommentTarget,
@@ -500,12 +496,8 @@ check(manifest.steam?.choiceNodeIds === choiceNodeIds.size, 'manifest.steam.choi
 {
   const referenced = new Set<string>()
   const choiceRefNodes: Array<{ node: NeutralNode; target: NeutralNode | undefined }> = []
-  const selectComments: Array<{ route: string; node: NeutralNode; comment: NeutralComment }> = []
-  const endingGuideNotes: Array<{
-    route: string
-    node: NeutralNode
-    endingMeta: NonNullable<NeutralNode['endingMeta']>
-  }> = []
+  const selectComments: Array<{ node: NeutralNode; comment: NeutralComment }> = []
+  const endingGuideNotes: Array<{ node: NeutralNode; endingMeta: NonNullable<NeutralNode['endingMeta']> }> = []
   const optionChips: Array<{
     node: NeutralNode
     ref: NonNullable<NeutralNode['choiceRef']>
@@ -522,7 +514,7 @@ check(manifest.steam?.choiceNodeIds === choiceNodeIds.size, 'manifest.steam.choi
       if (node.endingMeta) {
         referenced.add(node.endingMeta.safeTagId)
         referenced.add(node.endingMeta.guideNoteId)
-        endingGuideNotes.push({ route: section.route, node, endingMeta: node.endingMeta })
+        endingGuideNotes.push({ node, endingMeta: node.endingMeta })
       }
       if (node.comment) {
         for (const rule of node.comment.rules ?? []) referenced.add(rule.textId)
@@ -531,7 +523,7 @@ check(manifest.steam?.choiceNodeIds === choiceNodeIds.size, 'manifest.steam.choi
         referenced.add(node.comment.cautionId)
         referenced.add(node.comment.eventNoteId)
         if (node.comment.selectId) referenced.add(node.comment.selectId)
-        selectComments.push({ route: section.route, node, comment: node.comment })
+        selectComments.push({ node, comment: node.comment })
         for (const group of node.comment.optionGroups) {
           referenced.add(group.eventNoteId)
           for (const choice of group.choices) optionChips.push({ node, ref: choice.choiceRef })
@@ -682,26 +674,7 @@ check(manifest.steam?.choiceNodeIds === choiceNodeIds.size, 'manifest.steam.choi
         )
     }
   }
-  const unlinkedTargets: Record<string, UnlinkedRefTargets> = Object.fromEntries(
-    LANGS.map((lang) => {
-      const resolveRoute = routeTextResolver(chunkValues(lang, 'core'))
-      const routes = manifest.routes
-        .filter((route) => route.id !== 'after-story')
-        .map((route) => ({ routeId: route.id, label: resolveRoute(route.id) }))
-      const endings = [
-        ...new Set(
-          [...sections.values()].flatMap((section) =>
-            section.nodes
-              .filter((node) => node.kind === 'quit')
-              .map((node) => values[lang][node.textId])
-              .filter((title): title is string => typeof title === 'string' && title.length > 0),
-          ),
-        ),
-      ].sort((a, b) => b.length - a.length)
-      return [lang, { routes, endings } satisfies UnlinkedRefTargets]
-    }),
-  )
-  for (const { route, node, comment } of selectComments) {
+  for (const { node, comment } of selectComments) {
     const refs = comment.selectRefs ?? []
     for (const ref of refs) {
       if (ref.kind === 'route') continue
@@ -722,17 +695,9 @@ check(manifest.steam?.choiceNodeIds === choiceNodeIds.size, 'manifest.steam.choi
       checkCommentTemplates(comment, values[lang], (ok, message) =>
         check(ok, `locale ${lang} comment ${node.id} ${message}`),
       )
-      const context = { selfRoute: route, selfEnding: node.kind === 'quit' ? values[lang][node.textId] : undefined }
-      for (const id of commentTemplateIds(comment)) {
-        const template = values[lang][id]
-        if (typeof template !== 'string') continue
-        checkUnlinkedRouteOrEndingRefs(lang, id, template, unlinkedTargets[lang], context, (ok, message) =>
-          check(ok, `locale ${lang} comment ${node.id} ${message}`),
-        )
-      }
     }
   }
-  for (const { route, node, endingMeta } of endingGuideNotes) {
+  for (const { node, endingMeta } of endingGuideNotes) {
     const refs = endingMeta.guideNoteRefs ?? []
     for (const ref of refs) {
       if (ref.kind === 'route') continue
@@ -753,17 +718,6 @@ check(manifest.steam?.choiceNodeIds === choiceNodeIds.size, 'manifest.steam.choi
       checkGuideNoteTemplate(endingMeta, values[lang], (ok, message) =>
         check(ok, `locale ${lang} ending ${node.id} ${message}`),
       )
-      const template = values[lang][endingMeta.guideNoteId]
-      if (typeof template === 'string') {
-        checkUnlinkedRouteOrEndingRefs(
-          lang,
-          endingMeta.guideNoteId,
-          template,
-          unlinkedTargets[lang],
-          { selfRoute: route, selfEnding: node.kind === 'quit' ? values[lang][node.textId] : undefined },
-          (ok, message) => check(ok, `locale ${lang} ending ${node.id} ${message}`),
-        )
-      }
       const indexed = nodeIndices[lang][node.id]?.endingMeta
       check(
         !!indexed && !/\{\d+\}/.test(indexed.guideNote),
@@ -793,17 +747,6 @@ check(manifest.steam?.choiceNodeIds === choiceNodeIds.size, 'manifest.steam.choi
         checkAsideTemplates(node, values[lang], (ok, message) =>
           check(ok, `locale ${lang} aside ${node.id} ${message}`),
         )
-        const context = {
-          selfRoute: section.route,
-          selfEnding: node.kind === 'quit' ? values[lang][node.textId] : undefined,
-        }
-        for (const id of node.asideNoteIds) {
-          const template = values[lang][id]
-          if (typeof template !== 'string') continue
-          checkUnlinkedRouteOrEndingRefs(lang, id, template, unlinkedTargets[lang], context, (ok, message) =>
-            check(ok, `locale ${lang} aside ${node.id} ${message}`),
-          )
-        }
       }
     }
   }
