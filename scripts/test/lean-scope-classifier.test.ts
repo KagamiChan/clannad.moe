@@ -206,7 +206,7 @@ test('pure copy PR #551 diff does not match verification-inputs', () => {
     'data/skip-causes.json',
     'docs/content-conventions.md',
     'e2e/chart.spec.ts',
-    'scripts/test/content.test.ts',
+    'scripts/test/guide-validation.test.ts',
     'scripts/web/validate.ts',
   ]
   for (const file of pr551Files) {
