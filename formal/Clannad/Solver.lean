@@ -221,20 +221,34 @@ def expand (moves : Moves) : List Action :=
 def graftMoves (prefixMoves suffixMoves : Moves) : Moves :=
   suffixMoves.reverse.foldl (fun ms (a, n) => push ms a n) prefixMoves
 
-/-- Canonical title-entry key for a machine state. When `s.cursor = none`,
-`enterTitle` reads only `s.names`, registers tested by entry guards, and `.g`
-registers (retaining their list order), while resetting `stack` and
-`syscomEnabled`. Two title states with the same `titleKeyState` therefore
-produce bit-for-bit identical forward VM transitions from every title entry. -/
-def titleKeyState (p : Program) (s : State) : State :=
+/-- Dense guard bits are meaningful only with the slot table that indexed them. -/
+structure TitleGuardMask where
+  table : SlotTable
+  bits : RegMask
+
+def titleGuardMask (p : Program) : TitleGuardMask :=
+  let table := p.sceneTable.slotTable
+  ⟨table, p.entries.foldl (fun m e => m.or (readsMask table e.guard)) RegMask.empty⟩
+
+/-- Canonical title-entry key for a machine state using a precomputed
+`titleGuardMask`. When `s.cursor = none`, `enterTitle` reads only `s.names`,
+registers tested by entry guards, and `.g` registers (retaining their list
+order), while resetting `stack` and `syscomEnabled`. Two title states with the
+same canonical key therefore produce bit-for-bit identical forward VM
+transitions from every title entry. Non-title (`cursor = some _`) states are
+returned unchanged. -/
+def titleKeyStateWithMask (guardMask : TitleGuardMask) (s : State) : State :=
   if s.cursor.isNone then
-    let table := p.sceneTable.slotTable
-    let guardMask := p.entries.foldl (fun m e => m.or (readsMask table e.guard)) RegMask.empty
     { s with
       stack := []
       syscomEnabled := true
-      regs := s.regs.filter fun (r, _) => r.bank == .g || guardMask.testBit (table.bitIndex r) }
+      regs := s.regs.filter fun (r, _) => r.bank == .g || guardMask.bits.testBit (guardMask.table.bitIndex r) }
   else s
+
+/-- Canonical title-entry key for a machine state. Thin wrapper over
+`titleKeyStateWithMask`. -/
+def titleKeyState (p : Program) (s : State) : State :=
+  titleKeyStateWithMask (titleGuardMask p) s
 
 structure Path where
   state : State := {}
@@ -689,40 +703,49 @@ def collectTitleSuffixes (p : Program) (g : Graph) (ret : Array Nat) (goals : Ar
 The bound counts popped queue entries. A nonempty tail records a budget cut. -/
 def titlePrefixes (p : Program) (starts : Array Path) (budget : Nat) : Array Path × Bool := Id.run do
   let mut roots : Std.HashSet (NameMode × Moves) := {}
-  let mut queue : Array (Nat × Path) := #[]
+  let mut queue : Array (Nat × FastPath) := #[]
   for path in starts do
     let key := (path.state.names,path.moves)
     if roots.contains key then continue
     roots := roots.insert key
-    queue := queue.push (queue.size,path)
+    queue := queue.push (queue.size, FastPath.ofPath path p.sceneTable.slotTable)
   let initial := queue.size
-  let mut seen : Std.HashSet (Nat × Option Cursor × List Cursor × Store × Bool × NameMode) := {}
+  let mut seen : Std.HashMap UInt64 (Array (Nat × Thunk State)) := {}
   let mut titles := #[]
   let mut head := 0
   while head < queue.size && head < budget do
     let (root,path) := queue[head]!
     head := head+1
     let s := path.state
-    let key := (root,s.cursor,s.stack,s.regs,s.syscomEnabled,s.names)
-    if seen.contains key then continue
-    seen := seen.insert key
-    if s.cursor.isNone && head > initial then titles := titles.push path
-    if let some pos := s.cursor then
+    let h := mixHash (hash root) s.stateHash
+    let bucket := seen[h]?.getD #[]
+    if bucket.any (fun (r, st) => r == root && s.eqState st.get) then continue
+    let st := Thunk.mk fun _ => s.toState
+    seen := seen.insert h (bucket.push (root, st))
+    if s.cursor.isNone && head > initial then titles := titles.push ⟨st.get, path.moves⟩
+    match s.cursor with
+    | none =>
+      for i in [:p.entries.size] do
+        if let some next := s.enter p i then
+          queue := queue.push (root, ⟨next, push path.moves (.enter i)⟩)
+    | some pos =>
       let room := p.narrationRoom pos
       if room > 0 then
-        if let some back := path.step p .interrupt then queue := queue.push (root,back)
-        queue := queue.push (root,path.afterNarrations pos room)
+        if s.syscomEnabled then
+          if let some back := s.execute p pos (.nar none) .interrupt then
+            queue := queue.push (root, ⟨back, push path.moves .interrupt⟩)
+        queue := queue.push (root, ⟨{s with cursor := some {pos with pc := pos.pc + room}}, push path.moves .advance room⟩)
         continue
-    let actions := match s.cursor with
-      | none => (List.range p.entries.size).map Action.enter
-      | some pos => match (p.fetch pos).map Instr.op with
-        | some (.menu _ opts) => .interrupt :: (List.range opts.size).map Action.choose
-        | some (.nar _) => [.interrupt,.advance]
-        | some (.dialog _) => [.answer false,.answer true]
+      let some ins := p.fetch pos | continue
+      let actions : List Action := match ins.op with
+        | .menu _ opts => .interrupt :: (List.range opts.size).map Action.choose
+        | .nar _ => [.interrupt, .advance]
+        | .dialog _ => [.answer false, .answer true]
         | _ => [.advance]
-    for a in actions do
-      if let some next := path.step p a then queue := queue.push (root,next)
-  return (titles,head < queue.size)
+      for a in actions do
+        if let some next := s.execute p pos ins.op a then
+          queue := queue.push (root, ⟨next, push path.moves a⟩)
+  return (titles, head < queue.size)
 
 def findPrepared (p : Program) (g : Graph) (ret : Array Nat) (goals : Array Observation)
     (slices : Array Slice) (starts : Array Path) (budget : Nat)
