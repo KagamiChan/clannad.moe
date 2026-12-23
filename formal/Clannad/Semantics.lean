@@ -96,13 +96,21 @@ def Program.fetch (p : Program) (c : Cursor) : Option Instr := do
   let scene ← p.sceneList.find? (·.id == c.scene)
   scene.stream.fetch c.pc
 
-private def Program.fetchIndexed (p : Program) (c : Cursor) : Option Instr := do
-  let scene ← p.findScene? c.scene
-  scene.stream.fetch c.pc
+private def Program.fetchFlat (p : Program) (c : Cursor) : Option Instr := do
+  let fs ← p.sceneTable.findFlat? c.scene
+  fs.fetch c.pc
 
-@[csimp] theorem Program.fetch_eq_fetchIndexed : Program.fetch = Program.fetchIndexed := by
+@[csimp] theorem Program.fetch_eq_fetchFlat : Program.fetch = Program.fetchFlat := by
   funext p c
-  simp only [Program.fetch, Program.fetchIndexed, Program.findScene?, SceneTable.lookup_eq_find, Program.sceneList]
+  unfold Program.fetch Program.fetchFlat
+  have hfind := p.sceneTable.findFlat?_eq_find c.scene
+  change (p.sceneTable.findFlat? c.scene).map (·.scene) = p.sceneList.find? (·.id == c.scene) at hfind
+  rw [← hfind]
+  cases h : p.sceneTable.findFlat? c.scene with
+  | none => rfl
+  | some fs =>
+    simp only [Option.map_some', Option.bind_some, FlatScene.fetch]
+    exact (fs.fetch_eq c.pc).symm
 
 /-- All explicit instructions satisfy the predicate. Packed leaves contain only narration. -/
 def Code.checkExplicit (test : Instr → Bool) : Code → Bool

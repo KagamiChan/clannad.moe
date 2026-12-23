@@ -575,7 +575,7 @@ private def runArm (p : Program) (pt : Checkpoint) (a : Action) (targetSites : P
     (award : Option Guide.ClearAward) (tape : InputTape) (fixedOnly := false) : Reached := Id.run do
   if targetSites.sites.isEmpty then return .unknown
   let start := pt.path.state
-  let startFast := Solver.FastState.ofState start
+  let startFast := Solver.FastState.ofState start p.sceneTable.slotTable
   let some chosen := fastTransition p startFast a | return .unknown
   let mut s := chosen
   let mut mem := if targetSites.hasHistory then recordChoice p pt.memory start a else pt.memory
@@ -615,7 +615,7 @@ private def guided (p : Program) (c : Catalog) (choices : Array String) : Solver
   for id in choices do
     for o in c.goals[id]?.getD #[] do
       if o.action.isSome then options := options.insert o.cursor ((options[o.cursor]?.getD #[]).push o)
-  let some startState := ({} : Solver.FastState).enter p 0 | return {}
+  let some startState := (Solver.FastState.empty p.sceneTable.slotTable).enter p 0 | return {}
   let mut path : Solver.FastPath := ⟨startState, Solver.push [] (.enter 0)⟩
   let mut counts : VisitCounts := {}
   for _ in [:30000] do

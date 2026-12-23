@@ -51,6 +51,20 @@ def recordChoice (p : Program) (mem : Choices) (s : State) (a : Action) : Choice
     else mem
   | _,_ => mem
 
+@[inline] def recordChoiceArr (p : Program) (mem : Choices) (as : ArrState) (a : Action) : Choices :=
+  match a, as.cursor with
+  | .enter _, _ => { saved := mem.saved }
+  | .choose i, some _ => { mem with current := (as.toState, i) :: mem.current }
+  | .advance, some pos =>
+    if schoolTransfer p pos true then { mem with saved := some mem.current }
+    else if schoolTransfer p pos false then { mem with loaded := mem.saved }
+    else mem
+  | _, _ => mem
+
+theorem recordChoiceArr_eq (p : Program) (mem : Choices) (as : ArrState) (a : Action) :
+    recordChoiceArr p mem as a = recordChoice p mem as.toState a := by
+  cases a <;> cases hcur : as.cursor <;> simp [recordChoiceArr, recordChoice, ArrState.toState, hcur]
+
 structure CardSite where
   id : String
   site : Observation
@@ -83,6 +97,17 @@ def CardSite.matchesFast (card : CardSite) (s : Solver.FastState) (a : Action) (
     | some (prev,i) => opts.any fun o => o.matches prev (.choose i)
     | none => !opts.isEmpty && card.skipped
 
+def CardSite.matchesArr (card : CardSite) (as : ArrState) (a : Action) (mem : Choices) : Bool :=
+  card.site.matchesArr as a && allowsHistory card.excludedChoices mem && card.prior.all fun opts =>
+    let visits := if card.fromSave then mem.loaded else some mem.current
+    visits.any fun history => match lastVisit opts history with
+    | some (prev,i) => opts.any fun o => o.matches prev (.choose i)
+    | none => !opts.isEmpty && card.skipped
+
+theorem CardSite.matchesArr_eq (card : CardSite) {as : ArrState} (h : as.Inv) (a : Action) (mem : Choices) :
+    card.matchesArr as a mem = card.matches as.toState a mem := by
+  simp only [CardSite.matchesArr, CardSite.matches, Observation.matchesArr_eq card.site h a]
+
 abbrev CardIndex := Std.HashMap Cursor (Array CardSite)
 
 /-- Simultaneous cards at the same display level stay grouped. An endpoint only
@@ -94,12 +119,28 @@ def layers (idx : CardIndex) (s : State) (a : Action) (mem : Choices) : List (Li
   let ranks := (hits.map (·.site.order)).eraseDups.mergeSort (· ≤ ·)
   return ranks.map fun i => ((hits.filter (·.site.order == i)).map (·.id)).eraseDups
 
+def layersArr (idx : CardIndex) (as : ArrState) (a : Action) (mem : Choices) : List (List String) := Id.run do
+  let some pos := as.cursor | return []
+  let some cards := idx[pos]? | return []
+  let hits := cards.toList.filter (fun card => card.matchesArr as a mem)
+  let ranks := (hits.map (·.site.order)).eraseDups.mergeSort (· ≤ ·)
+  return ranks.map fun i => ((hits.filter (·.site.order == i)).map (·.id)).eraseDups
+
+theorem layersArr_eq (idx : CardIndex) {as : ArrState} (h : as.Inv) (a : Action) (mem : Choices) :
+    layersArr idx as a mem = layers idx as.toState a mem := by
+  have hfn : (fun card : CardSite => card.matchesArr as a mem) =
+      (fun card : CardSite => card.matches as.toState a mem) := by
+    funext card; exact card.matchesArr_eq h a mem
+  unfold layersArr layers
+  rw [hfn]
+  rfl
+
 def withHistory (p : Program) (s : State) (mem : Choices) : List Action → Option (State × Choices)
   | [] => some (s,mem)
   | a::rest => do withHistory p (← transition p s a) (recordChoice p mem s a) rest
 
 private def withHistoryPacked (p : Program) :=
-  PackedReplay.track p (fun _ _ room => room) (fun s m a => recordChoice p m s a)
+  PackedReplay.trackArr p (fun _ _ room => room) (fun as m a => recordChoiceArr p m as a)
 
 private theorem recordChoice_narration {s : State} {i : Nat} {p : Program} {pos : Cursor} {m : Choices}
     (h : i < p.narrationRoom pos) :
@@ -114,13 +155,24 @@ private theorem recordChoice_narration {s : State} {i : Nat} {p : Program} {pos 
 @[csimp] theorem withHistory_eq_packed : withHistory = withHistoryPacked := by
   funext p s m xs
   apply Eq.symm
-  apply PackedReplay.track_eq (withHistory p) (fun _ _ => rfl) (fun _ _ _ _ => rfl)
+  apply PackedReplay.trackArr_eq (update := fun s m a => recordChoice p m s a)
+    (withHistory p) (fun _ _ => rfl) (fun _ _ _ _ => rfl)
+    (fun as m a _ => recordChoiceArr_eq p m as a)
     (fun _ _ _ => Nat.le_refl _)
   intro s m pos i h
   exact recordChoice_narration h
 
 def withHistoryMoves (p : Program) (s : State) (m : Choices) (moves : Solver.Moves) :=
   PackedReplay.scanMoves p (fun u k a => recordChoice p k u a) (fun k _ => k) s m moves
+
+private def withHistoryMovesArr (p : Program) (s : State) (m : Choices) (moves : Solver.Moves) :=
+  PackedReplay.scanMovesArr p (fun u k a => recordChoiceArr p k u a) (fun k _ => k) s m moves
+
+@[csimp] theorem withHistoryMoves_eq_arr : withHistoryMoves = withHistoryMovesArr := by
+  funext p s m moves
+  exact (PackedReplay.scanMovesArr_eq p
+    (fun u k a => recordChoiceArr p k u a) (fun u k a => recordChoice p k u a)
+    (fun k _ => k) (fun as k a _ => recordChoiceArr_eq p k as a) s m moves).symm
 
 private theorem history_span {s : State} {n : Nat} {p : Program} {m : Choices}
     (pos : Cursor) (cur : s.cursor = some pos)
@@ -223,23 +275,51 @@ def nextMapped (p : Program) (idx : CardIndex) (dst : String) (s : State) (mem :
 
 private def nextMappedPacked (p : Program) (idx : CardIndex) (dst : String) :=
   let pcs := PackedReplay.orderedCursors idx.keys
-  PackedReplay.run p true (fun pos _ room => PackedReplay.indexedRoom pcs pos room)
-    (fun s m a => do
-      guard (layers idx s a m).isEmpty
-      return (← transition p s a,recordChoice p m s a))
-    (fun _ _ => none) (fun s m a =>
-      if (layers idx s a m).head? == some [dst] then transition p s a else none)
+  PackedReplay.runArr p true (fun pos _ room => PackedReplay.indexedRoom pcs pos room)
+    (fun as m a => do
+      guard (layersArr idx as a m).isEmpty
+      return (← transitionArr p as a, recordChoiceArr p m as a))
+    (fun _ _ => none) (fun as m a =>
+      if (layersArr idx as a m).head? == some [dst] then
+        (transitionArr p as a).map ArrState.toState
+      else none)
 
 @[csimp] theorem nextMapped_eq_packed : nextMapped = nextMappedPacked := by
   funext p idx dst s m xs
   unfold nextMappedPacked
   apply Eq.symm
-  apply PackedReplay.run_eq (nextMapped p idx dst) (fun _ _ => rfl) (fun _ _ _ => rfl)
+  apply PackedReplay.runArr_eq
+    (step := fun s m a => do
+      guard (layers idx s a m).isEmpty
+      return (← transition p s a, recordChoice p m s a))
+    (empty := fun _ _ => none)
+    (last := fun s m a =>
+      if (layers idx s a m).head? == some [dst] then transition p s a else none)
+    (nextMapped p idx dst) (fun _ _ => rfl) (fun _ _ _ => rfl)
   · intro s m a b rest
     cases ls : layers idx s a m <;> cases st : transition p s a <;>
       simp only [nextMapped, ls, st, guard, List.isEmpty_nil, List.isEmpty_cons,
         Bool.false_eq_true, ↓reduceIte, Option.bind_eq_bind, Option.some_bind,
         Option.none_bind, Option.pure_def, failure]
+  · intro _ _ _; rfl
+  · intro as m a hinv
+    rw [layersArr_eq idx hinv a m]
+    have ht := transitionArr_spec p hinv a
+    split
+    · cases hta : transitionArr p as a with
+      | none => rw [hta] at ht; simp [ht]
+      | some u => rw [hta] at ht; simp [ht.2]
+    · rfl
+  · intro as m a hinv
+    rw [layersArr_eq idx hinv a m, recordChoiceArr_eq p m as a]
+    simp only [guard, Option.bind_eq_bind, Option.pure_def]
+    cases hls : (layers idx as.toState a m).isEmpty
+    · simp [failure]
+    · simp only [↓reduceIte, Option.some_bind]
+      have ht := transitionArr_spec p hinv a
+      cases hta : transitionArr p as a with
+      | none => rw [hta] at ht; simp [ht]
+      | some u => rw [hta] at ht; exact ⟨ht.1, by simp [ht.2]⟩
   · intro s m pos i h tail terminal
     obtain ⟨room,clear⟩ := PackedReplay.indexedRoom_clear h
     have miss : idx[PackedReplay.offset pos i]? = none :=

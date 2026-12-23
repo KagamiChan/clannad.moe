@@ -52,12 +52,12 @@ def callGraph (p : Program) (g : Graph) : CallGraph := Id.run do
 
 structure Phase where
   reprs : Array Nat
-  live : Array Nat
+  live : Array RegMask
   distance : Array Nat
   deriving Inhabited
 
 structure PhaseKey where
-  goals : List (Cursor × Nat)
+  goals : List (Cursor × RegMask)
   history : List Cursor
   deriving BEq, Hashable
 
@@ -65,8 +65,8 @@ structure PhaseCache where
   entries : Std.HashMap PhaseKey Phase := {}
   deriving Inhabited
 
-private def phaseGoal (goal : Observation) : Cursor × Nat :=
-  let mask := (goal.scope.toList ++ goal.branch.toList).foldl (fun bits (e,_) => bits ||| reads e) 0
+private def phaseGoal (table : SlotTable) (goal : Observation) : Cursor × RegMask :=
+  let mask := (goal.scope.toList ++ goal.branch.toList).foldl (fun bits (e,_) => bits.or (readsMask table e)) RegMask.empty
   (goal.cursor, mask)
 
 private def historyKey (history : Std.HashSet Cursor) : List Cursor :=
@@ -78,8 +78,9 @@ private def historyKey (history : Std.HashSet Cursor) : List Cursor :=
 A nonzero representative denotes a forward continuation to a goal. -/
 private def phase (g : Graph) (cg : CallGraph) (goal : Observation) (later : Option Phase)
     (history : Std.HashSet Cursor) : Phase := Id.run do
+  let table := g.slots
   let mut reps := Array.mkArray cg.keys.size 0
-  let mut live := Array.mkArray cg.keys.size 0
+  let mut live := Array.mkArray cg.keys.size RegMask.empty
   let mut distance := Array.mkArray cg.keys.size cg.keys.size
   -- The second backward sweep admits a continuation across a retry edge.
   for _ in [:2] do
@@ -88,24 +89,25 @@ private def phase (g : Graph) (cg : CallGraph) (goal : Observation) (later : Opt
       let edges := cg.succ[i]!
       let first := edges.head?.map (reps[·]!) |>.getD 0
       let mut label := first
-      let mut mask := edges.foldl (fun bits j => bits ||| live[j]!) 0
+      let mut mask := edges.foldl (fun bits j => bits.or live[j]!) RegMask.empty
       let hit := n.pos == goal.cursor && later.all (fun next => edges.any (next.reprs[·]! != 0))
       if hit then
         label := i+1
         if let some next := later then
-          mask := edges.foldl (fun bits j => bits ||| next.live[j]!) mask
+          mask := edges.foldl (fun bits j => bits.or next.live[j]!) mask
       if let .test e _ := n.ins.op then
         if edges.any (fun j => reps[j]! != first) then
           label := i+1
-          mask := mask ||| reads e
+          mask := mask.or (readsMask table e)
       if label == 0 then continue
       if let some slot := n.ins.op.destination then
-        if mask &&& bit slot != 0 then
+        let idx := table.bitIndex slot
+        if mask.testBit idx then
           label := i+1
-          mask := mask ^^^ bit slot
-          if let .set _ e := n.ins.op then mask := mask ||| reads e
+          mask := mask.clearBit idx
+          if let .set _ e := n.ins.op then mask := mask.or (readsMask table e)
       if hit then
-        for (e,_) in goal.scope.toList ++ goal.branch.toList do mask := mask ||| reads e
+        for (e,_) in goal.scope.toList ++ goal.branch.toList do mask := mask.or (readsMask table e)
       if history.contains n.pos then label := i+1
       let d := edges.foldl (fun d j => min d (distance[j]!+1)) cg.keys.size
       distance := distance.set! i (if hit then 0 else d)
@@ -117,12 +119,13 @@ private def phase (g : Graph) (cg : CallGraph) (goal : Observation) (later : Opt
 def PhaseCache.addGoals (cache : PhaseCache) (g : Graph) (cg : CallGraph)
     (goals : List Observation) (history : Std.HashSet Cursor) : PhaseCache := Id.run do
   if goals.isEmpty then return cache
+  let table := g.slots
   let hkey := historyKey history
   let mut entries := cache.entries
-  let mut suffix : List (Cursor × Nat) := []
+  let mut suffix : List (Cursor × RegMask) := []
   let mut later : Option Phase := none
   for goal in goals.reverse do
-    suffix := phaseGoal goal :: suffix
+    suffix := phaseGoal table goal :: suffix
     let key : PhaseKey := ⟨suffix, hkey⟩
     match entries[key]? with
     | some cached => later := some cached
@@ -136,12 +139,13 @@ def PhaseCache.addGoals (cache : PhaseCache) (g : Graph) (cg : CallGraph)
 in parallel waves ordered by suffix length. -/
 def PhaseCache.precomputeIO (cache : PhaseCache) (g : Graph) (cg : CallGraph)
     (requests : Array (List Observation × Std.HashSet Cursor)) : IO PhaseCache := do
+  let table := g.slots
   let mut maxLen := 0
-  let mut prepared : Array (Array (Observation × (Cursor × Nat)) × List Cursor × Std.HashSet Cursor) := #[]
+  let mut prepared : Array (Array (Observation × (Cursor × RegMask)) × List Cursor × Std.HashSet Cursor) := #[]
   for (goals, history) in requests do
     if goals.isEmpty then continue
     maxLen := max maxLen goals.length
-    let rev := goals.reverse.toArray.map fun goal => (goal, phaseGoal goal)
+    let rev := goals.reverse.toArray.map fun goal => (goal, phaseGoal table goal)
     prepared := prepared.push (rev, historyKey history, history)
   let mut entries := cache.entries
   for len in [1:maxLen+1] do
@@ -149,7 +153,7 @@ def PhaseCache.precomputeIO (cache : PhaseCache) (g : Graph) (cg : CallGraph)
     let mut queued : Std.HashSet PhaseKey := {}
     for (rev, hkey, history) in prepared do
       if rev.size < len then continue
-      let mut suffix : List (Cursor × Nat) := []
+      let mut suffix : List (Cursor × RegMask) := []
       for idx in [:len] do
         suffix := rev[idx]!.2 :: suffix
       let key : PhaseKey := ⟨suffix, hkey⟩
@@ -177,11 +181,12 @@ def PhaseCache.precomputeIO (cache : PhaseCache) (g : Graph) (cg : CallGraph)
 
 private def resolvePhases (g : Graph) (cg : CallGraph) (goals : List Observation)
     (history : Std.HashSet Cursor) (cache : PhaseCache) : Array Phase := Id.run do
+  let table := g.slots
   let hkey := historyKey history
   let mut layers := []
-  let mut suffix : List (Cursor × Nat) := []
+  let mut suffix : List (Cursor × RegMask) := []
   for goal in goals.reverse do
-    suffix := phaseGoal goal :: suffix
+    suffix := phaseGoal table goal :: suffix
     let key : PhaseKey := ⟨suffix, hkey⟩
     let layer := match cache.entries[key]? with
       | some cached => cached
@@ -199,14 +204,14 @@ private structure SearchItem where
   cut : Nat
   visits : List (Cursor × Nat)
   projValid : Bool
-  projMask : Nat
+  projMask : RegMask
   proj : List (Nat × Int)
   deriving Inhabited
 
-private def regsChangedForMask (op : Op) (emptyStack : Bool) (mask : Nat) : Bool :=
+private def regsChangedForMask (table : SlotTable) (op : Op) (emptyStack : Bool) (mask : RegMask) : Bool :=
   match op with
   | .set slot _ | .menu slot _ | .dialog slot | .nameCheck slot _ _ =>
-    mask.testBit (slotCode slot)
+    mask.testBit (table.bitIndex slot)
   | .ret => emptyStack
   | .returnmenu => true
   | _ => false
@@ -321,14 +326,15 @@ private def searchChunk (p : Program) (g : Graph) (cg : CallGraph)
     let mut curProjValid := item.projValid
     let mut curProjMask := item.projMask
     let mut curProj := item.proj
+    let table := g.slots
     if actions.length > 1 || (n.ins.op matches .test ..) then
       let mask := sl.live[i]!
       let proj :=
-        if mask == 0 then []
+        if mask.isZero then []
         else if curProjValid && curProjMask == mask then curProj
-        else if curProjValid && (mask &&& curProjMask) == mask then
-          curProj.filter fun (code, _) => mask.testBit code
-        else path.state.regs.project mask
+        else if curProjValid && (mask.and curProjMask) == mask then
+          curProj.filter fun (code, _) => mask.testBit (table.bitIndexOfCode code)
+        else path.state.regs.projectMask mask
       curProjValid := true
       curProjMask := mask
       curProj := proj
@@ -337,8 +343,8 @@ private def searchChunk (p : Program) (g : Graph) (cg : CallGraph)
       seen := seen.insert key
     let edges := cg.succ[i]!
     let singleAction := actions.length == 1
-    let keepProj := curProjValid && !regsChangedForMask n.ins.op path.state.stack.isEmpty curProjMask
-    let childProjMask := if keepProj then curProjMask else 0
+    let keepProj := curProjValid && !regsChangedForMask table n.ins.op path.state.stack.isEmpty curProjMask
+    let childProjMask := if keepProj then curProjMask else RegMask.empty
     let childProj := if keepProj then curProj else []
     for a in actions do
       let hit := path.state.matches goal a
@@ -415,9 +421,9 @@ def searchEntry (p : Program) (g : Graph) (cg : CallGraph) (goals : List Observa
       let id := g.vertex pos
       let some i := cg.ids[(id,start.state.stack.map g.vertex)]? | continue
       if phases[0]!.reprs[i]! != i+1 then continue
-      let path := FastPath.ofPath start
+      let path := FastPath.ofPath start g.slots
       let mask := phases[0]!.live[i]!
-      let proj := if mask == 0 then [] else path.state.regs.project mask
+      let proj := if mask.isZero then [] else path.state.regs.projectMask mask
       let key := (i,proj)
       if distinct.contains key then continue
       distinct := distinct.insert key
@@ -429,9 +435,9 @@ def searchEntry (p : Program) (g : Graph) (cg : CallGraph) (goals : List Observa
         let i := cg.entries[j]!
         if phases[0]!.reprs[i]! == 0 then continue
         let some start := title.step p (.enter j) | continue
-        let path := FastPath.ofPath start
+        let path := FastPath.ofPath start g.slots
         let mask := phases[0]!.live[i]!
-        let proj := if mask == 0 then [] else path.state.regs.project mask
+        let proj := if mask.isZero then [] else path.state.regs.projectMask mask
         let key := (i,proj)
         if initial.contains key then continue
         initial := initial.insert key

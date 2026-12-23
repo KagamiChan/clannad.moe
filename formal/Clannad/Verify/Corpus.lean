@@ -430,7 +430,7 @@ materializing `State` only when recording requested prefix offsets,
 def replayTraceStarts (p : Program) (tape : Trace) (offsets : Array Nat) :
     Std.HashMap Nat EdgeStart := Id.run do
   let mut out : Std.HashMap Nat EdgeStart := {}
-  let mut s : FastState := {names := tape.names}
+  let mut s : FastState := FastState.empty p.sceneTable.slotTable tape.names
   let mut mem : Choices := {}
   let mut entry : Option State := none
   let mut inputs : List (Cursor × Action) := []
@@ -513,7 +513,7 @@ def Corpus.indexTrace (db : Corpus) (p : Program) (byPC : Tags) (tape : Trace)
   let mut db : Corpus := {db with traces := db.traces.push tape}
   let mut departures : Std.HashMap String (List (String × Nat × Nat)) := {}
   let mut last : Std.HashMap String (Array String × Nat) := {}
-  let mut current : FastPath := {state := {names := tape.names}, moves := []}
+  let mut current : FastPath := {state := FastState.empty p.sceneTable.slotTable tape.names, moves := []}
   let mut rows : Array ReplayEvent := #[]
   let mut events : FormulaEvents := {}
   let mut mem : Choices := {}

@@ -20,6 +20,22 @@ def VisitQuery.step (q : VisitQuery) (s : State) (a : Action) : VisitQuery :=
     else q
   | _,_ => q
 
+@[inline] def VisitQuery.stepArr (q : VisitQuery) (as : ArrState) (a : Action) : VisitQuery :=
+  match a, as.cursor with
+  | .enter _, _ => { q with visit := none }
+  | .choose i, some _ =>
+    if q.options.any (fun o => ({ o with action := none } : Observation).matchesArr as a) then
+      { q with visit := some (as.toState, i) }
+    else q
+  | _, _ => q
+
+theorem VisitQuery.stepArr_eq (q : VisitQuery) {as : ArrState} (h : as.Inv) (a : Action) :
+    q.stepArr as a = q.step as.toState a := by
+  have hfn : (fun o : Observation => ({ o with action := none } : Observation).matchesArr as a) =
+      (fun o : Observation => ({ o with action := none } : Observation).matches as.toState a) := by
+    funext o; exact Observation.matchesArr_eq _ h a
+  cases a <;> cases hcur : as.cursor <;> simp [VisitQuery.stepArr, VisitQuery.step, ArrState.toState, hcur, hfn]
+
 def VisitQuery.selected (q : VisitQuery) :=
   q.visit.any fun (s,i) => q.options.any fun o => o.matches s (.choose i)
 
@@ -58,6 +74,15 @@ def TrackedHistory.step (s : State) (h : TrackedHistory) (a : Action) : TrackedH
   match a with
   | .enter _ | .choose _ => ⟨h.prior.step s a,h.excluded.map (·.step s a)⟩
   | _ => h
+
+@[inline] def TrackedHistory.stepArr (as : ArrState) (h : TrackedHistory) (a : Action) : TrackedHistory :=
+  match a with
+  | .enter _ | .choose _ => ⟨h.prior.stepArr as a, h.excluded.map (·.stepArr as a)⟩
+  | _ => h
+
+theorem TrackedHistory.stepArr_eq {as : ArrState} (hinv : as.Inv) (h : TrackedHistory) (a : Action) :
+    stepArr as h a = step as.toState h a := by
+  cases a <;> simp [stepArr, step, VisitQuery.stepArr_eq _ hinv]
 
 def TrackedHistory.allowed (h : TrackedHistory) :=
   h.excluded.all fun q => !q.options.isEmpty && !q.selected
@@ -199,19 +224,54 @@ theorem GuardHistory.run_sound (p g opts excluded s logs acts) :
         ih t (logs.map fun (m,last) => (recordChoice p m s a, if g.matches s a then some m else
           if s.cursor.isNone || t.cursor.isNone then none else last))
 
+private def guardFrameArr (p : Program) (g : Observation) (as : ArrState) (a : Action) :
+    Option (ArrState × (GuardHistory → GuardHistory)) := do
+  let t ← transitionArr p as a
+  let matchesGuard := g.matchesArr as a
+  return (t, fun h =>
+    let observed := if matchesGuard then
+        if h.choices.allowed && !h.choices.prior.options.isEmpty then
+          some ⟨h.choices.prior.visit⟩ else none
+      else if as.cursor.isNone || t.cursor.isNone then none else h.observed
+    ⟨TrackedHistory.stepArr as h.choices a, observed⟩)
+
+private def guardStepArr (p : Program) (g : Observation) (as : ArrState)
+    (hs : List GuardHistory) (a : Action) :=
+  (guardFrameArr p g as a).map fun (t, update) => (t, hs.map update)
+
 private def guardStep (p : Program) (g : Observation) (s : State)
     (hs : List GuardHistory) (a : Action) :=
   (guardFrame p g s a).map fun (t,update) => (t,hs.map update)
 
 private def packedGuardRun (p : Program) (g : Observation) :=
-  PackedReplay.run p false (fun pos _ room => PackedReplay.before pos g.cursor room)
-    (guardStep p g) (fun s hs => some (s,hs)) (guardStep p g)
+  PackedReplay.runArr p false (fun pos _ room => PackedReplay.before pos g.cursor room)
+    (guardStepArr p g) (fun as hs => some (as.toState, hs))
+    (fun as hs a => (guardStepArr p g as hs a).map fun (t, hs') => (t.toState, hs'))
 
 /-- Packed narration may skip only the span strictly before the watched guard. -/
 @[csimp] theorem GuardHistory.run_eq_packed : GuardHistory.run = packedGuardRun := by
   funext p g s hs acts
   apply Eq.symm
-  apply PackedReplay.run_eq (run p g) (fun _ _ => rfl)
+  have hstep : ∀ (as : ArrState) (records : List GuardHistory) (a : Action), as.Inv →
+      match guardStepArr p g as records a with
+      | none => guardStep p g as.toState records a = none
+      | some (t, records') => t.Inv ∧ guardStep p g as.toState records a = some (t.toState, records') := by
+    intro as records a hinv
+    unfold guardStepArr guardStep guardFrameArr guardFrame
+    have ht := transitionArr_spec p hinv a
+    cases hta : transitionArr p as a with
+    | none => rw [hta] at ht; simp [ht]
+    | some t =>
+      rw [hta] at ht
+      obtain ⟨htinv, hteq⟩ := ht
+      simp only [Option.bind_eq_bind, Option.some_bind, Option.pure_def, Option.map_some', hteq]
+      refine ⟨htinv, ?_⟩
+      congr 2
+      apply List.map_congr_left
+      intro h _
+      simp [Observation.matchesArr_eq g hinv a, TrackedHistory.stepArr_eq hinv, ArrState.toState]
+  apply PackedReplay.runArr_eq (step := guardStep p g) (empty := fun s hs => some (s, hs))
+    (last := guardStep p g) (run p g) (fun _ _ => rfl)
   · intro u records a
     cases frame : guardFrame p g u a
     · simp only [run, guardStep, frame, Option.bind_eq_bind, Option.none_bind, Option.map_none']
@@ -220,6 +280,17 @@ private def packedGuardRun (p : Program) (g : Observation) :=
     cases frame : guardFrame p g u a
     · simp only [run, guardStep, frame, Option.bind_eq_bind, Option.none_bind, Option.map_none']
     · simp only [run, guardStep, frame, Option.bind_eq_bind, Option.some_bind, Option.map_some']
+  · intro _ _ _; rfl
+  · intro as records a hinv
+    have hs := hstep as records a hinv
+    cases hga : guardStepArr p g as records a with
+    | none => rw [hga] at hs; simp [hs]
+    | some pair => rw [hga] at hs; simp [hs.2]
+  · intro as m a hinv
+    have hs := hstep as m a hinv
+    cases hga : guardStepArr p g as m a with
+    | none => rw [hga] at hs; exact hs
+    | some pair => rw [hga] at hs; exact hs
   · intro u records pos i bound tail _
     have ne : (⟨pos.scene,pos.pc+i⟩ : Cursor) ≠ g.cursor := PackedReplay.before_ne bound
     have move := PackedReplay.advance p u (Nat.lt_of_lt_of_le bound PackedReplay.before_le)
@@ -263,11 +334,13 @@ theorem checkChoiceGuardHistory_sound (opts excluded m last chosen includesSkipp
     · cases chosen.matches _ _ <;> rfl
 
 private def runPacked (p : Program) :=
-  PackedReplay.track p (fun _ _ room => room) TrackedHistory.step
+  PackedReplay.trackArr p (fun _ _ room => room) TrackedHistory.stepArr
 
 @[csimp] theorem TrackedHistory.run_eq_packed : TrackedHistory.run = runPacked := by
   funext p s h acts
-  exact (PackedReplay.track_eq (run p) (fun _ _ => rfl) (fun _ _ _ _ => rfl)
+  exact (PackedReplay.trackArr_eq (update := TrackedHistory.step) (run p)
+    (fun _ _ => rfl) (fun _ _ _ _ => rfl)
+    (fun _ h a hinv => TrackedHistory.stepArr_eq hinv h a)
     (fun _ _ _ => Nat.le_refl _) (fun _ _ _ _ _ => rfl) s h acts).symm
 
 end Clannad.Verify

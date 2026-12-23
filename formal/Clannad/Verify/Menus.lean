@@ -31,7 +31,7 @@ private def suffixAfterNarrations (suffix : Option (List Cursor)) (pos : Cursor)
 /-- Consume only the suffix actually recorded after this reachable prefix. -/
 private def savedArm (p : Program) (root : Path) (moves : Moves) (stop : ArmStop)
     (marker : Option Cursor) (throughStop : Bool) : Option (Arm × List BranchVisit) := Id.run do
-  let mut state := FastState.ofState root.state
+  let mut state := FastState.ofState root.state p.sceneTable.slotTable
   let mut pathMoves := root.moves
   let mut armDecisions : List (Cursor × Nat) := []
   let mut suffix : Option (List Cursor) := none

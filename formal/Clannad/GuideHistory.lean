@@ -92,6 +92,16 @@ private def ForkHistory.record (menu : Cursor) (s : State) (h : ForkHistory) (a 
       return {h with moves,tape := h.tape.insert pos ((h.tape[pos]?.getD #[]).push a)}
   return {h with moves}
 
+private def ForkHistory.recordArr (menu : Cursor) (as : ArrState) (h : ForkHistory) (a : Action) : ForkHistory := Id.run do
+  let moves := push h.moves a
+  if a matches .enter _ then return {moves}
+  if let some pos := as.cursor then
+    if let .choose i := a then
+      if pos == menu then return {moves,origin := some (⟨as.toState,h.moves⟩,i)}
+    if h.origin.isSome && (a matches .choose _ | .answer _) then
+      return {h with moves,tape := h.tape.insert pos ((h.tape[pos]?.getD #[]).push a)}
+  return {h with moves}
+
 def conditionMenuRefs (p : Program) (c : Catalog) (ref : Guide.Ref) : Array Guide.Ref :=
   if (liveOptions p c ref).isOk then #[ref] else
     (c.menuPairs.filter (·.1 == ref.nodeId)).map fun (_,id) => Guide.Ref.mk ref.sectionId id
@@ -106,7 +116,7 @@ private def readChoiceHistory (p : Program) (names : NameMode) (moves : List Act
   let (t,[h]) ← GuardHistory.run p g s [before] [a] | none
   guard (t == target)
   if skipped then return (h,{})
-  let (_,fork) ← PackedReplay.scan p (ForkHistory.record menu) ForkHistory.advance {names} {} moves
+  let (_,fork) ← PackedReplay.scanArr p (ForkHistory.recordArr menu) ForkHistory.advance {names} {} moves
   return (h,fork)
 
 private def checkChoiceHistory (p : Program) (choices : Array Observation) (chosen current : Observation)
@@ -609,7 +619,7 @@ def precedingChoice (p : Program) (c : Catalog) (n : Guide.Node) (skipped : Bool
         let some (.menu _ options) := (p.fetch menu).map Instr.op | continue
         for path in atGuard g.cursor do
           unless opposite.matches path.state .advance do continue
-          let some (_,fork) := PackedReplay.scanMoves p (ForkHistory.record menu) ForkHistory.advance
+          let some (_,fork) := PackedReplay.scanMovesArr p (ForkHistory.recordArr menu) ForkHistory.advance
             {names := path.state.names} {} path.moves | continue
           let some (origin,_) := fork.origin | continue
           for j in [:options.size] do
@@ -1294,7 +1304,7 @@ def siblingChoiceEvidence? (p : Program) (c : Catalog) (ch : Guide.Section)
         guard (validProfile p path.state.names)
         let some endState := replay p {names := path.state.names} (expand path.moves) | none
         guard (endState == path.state)
-        let some (_,fork) := PackedReplay.scanMoves p (ForkHistory.record menu) ForkHistory.advance
+        let some (_,fork) := PackedReplay.scanMovesArr p (ForkHistory.recordArr menu) ForkHistory.advance
           {names := path.state.names} {} path.moves | continue
         let some (origin,arm) := fork.origin | continue
         unless arm == index do continue

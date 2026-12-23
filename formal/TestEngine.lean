@@ -9,6 +9,7 @@ import Checks.StructuralClosure
 import Checks.GraphEvidence
 import Checks.Display
 import Checks.Segment
+import Checks.DenseVM
 import Lean.Data.Json.Elab
 
 open Clannad Clannad.Generated
@@ -255,6 +256,7 @@ def main (_args : List String) : IO Unit := do
   Checks.GraphEvidence.run
   Clannad.Verify.persistentTest
   Checks.checkBatchThreeCorrectness
+  Checks.DenseVM.run
   Clannad.Verify.diagnosticsTest
   let (sections, table) ← loadGuide "../data"
   Checks.checkPackedForks
