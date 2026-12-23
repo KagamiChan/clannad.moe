@@ -1,10 +1,8 @@
-import { getSteamAchievement, steamAchievementTitle } from '../steam-achievements'
 import { Link } from '@tanstack/react-router'
 import { useAtomValue, useSetAtom } from 'jotai'
 import { ArrowRight, BookOpen, CornerDownRight } from 'lucide-react'
 import type { ReactNode } from 'react'
 import { useAsyncResource } from '../use-async-resource'
-import { loadNodeIndex } from '../data'
 import { LANG_KEY, sectionTitle, loadCore, m, type Lang } from '../i18n'
 import { sectionLink } from '../manifest'
 import { companionTabAtom, guidePanelAtom, lastSaveSyncAtom, plannerTargetAtom, progressAtom } from '../state'
@@ -15,17 +13,22 @@ const secondaryAction =
   homeAction + ' border-[var(--accent-sky-border)] bg-[var(--accent-sky-soft)]/70 text-[var(--accent-sky-deep)]! hover:border-[var(--accent-sky)]'
 
 async function loadResumeIndex(lang: Lang) {
-  const [index] = await Promise.all([loadNodeIndex(lang), loadCore(lang)])
-  return index
+  const [index, { getSteamAchievement, steamAchievementTitle }] = await Promise.all([
+    import('../data').then(({ loadNodeIndex }) => loadNodeIndex(lang)),
+    import('../steam-achievements'),
+    loadCore(lang),
+  ])
+  return { index, getSteamAchievement, steamAchievementTitle }
 }
 
 function useResume(lang: Lang) {
   const progress = useAtomValue(progressAtom)
   const target = useAtomValue(plannerTargetAtom)
   const synced = useAtomValue(lastSaveSyncAtom)
-  const { value: index } = useAsyncResource(loadResumeIndex, progress.length || target || synced ? lang : undefined)
-  if (!index) return
+  const { value: resumeData } = useAsyncResource(loadResumeIndex, progress.length || target || synced ? lang : undefined)
+  if (!resumeData) return
 
+  const { index, getSteamAchievement, steamAchievementTitle } = resumeData
   const locale = { locale: lang }
   const planned = index.get(target)
   const last = [...progress].reverse().find(id => index.has(id))

@@ -18,3 +18,7 @@ export function setOrbCount(progress: readonly string[], count: number): string[
   for (let i = 1; i <= target; i++) next.push(ORB_PROGRESS_PREFIX + i)
   return next
 }
+
+export function migrateProgress(progress: string[]): string[] {
+  return [...new Set(progress.map((key) => key.replace(/^光玉 ([1-9]|1[0-3])$/, 'orb:$1')))]
+}

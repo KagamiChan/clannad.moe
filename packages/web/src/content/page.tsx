@@ -1,8 +1,7 @@
-import { getRouteApi, lazyRouteComponent } from '@tanstack/react-router'
+import { lazyRouteComponent } from '@tanstack/react-router'
 import { type Lang } from '../i18n'
-import { ContentProse } from './components'
 
-const pages = {
+export const contentPages = {
   home: {
     'zh-CN': lazyRouteComponent(() => import('./home.zh-CN.mdx')),
     en: lazyRouteComponent(() => import('./home.en.mdx')),
@@ -30,21 +29,11 @@ const pages = {
   },
 }
 
-export function contentRoute(page: keyof typeof pages) {
-  return {
-    loader: async ({ context }: { context: { lang: Lang } }) => {
-      // Preload the active MDX module before SSR renders the article.
-      await pages[page][context.lang].preload?.()
-    },
-    component: function ContentPage() {
-      const { lang } = getRouteApi('/$lang').useRouteContext()
-      return (
-        <ContentProse
-          Content={pages[page][lang]}
-          lang={lang}
-          variant={page === 'home' ? 'home' : 'folio'}
-        />
-      )
-    },
+export type ContentPage = keyof typeof contentPages
+
+export function contentLoader(page: ContentPage) {
+  return async ({ context }: { context: { lang: Lang } }) => {
+    // Preload the active MDX module before SSR renders the article.
+    await contentPages[page][context.lang].preload?.()
   }
 }

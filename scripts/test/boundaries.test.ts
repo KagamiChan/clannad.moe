@@ -297,3 +297,132 @@ test('Windows locale paths resolve nested section keys', () => {
   assert.equal(file, 'sections/public/apr-14.json')
   assert.equal(readLocale('en', file).values, guide.chunkValues('en', 'sections/public/apr-14'))
 })
+
+test('editorial routes split loader/component and keep guide and page-only modules decoupled', async () => {
+  function checkRouteSplit(file: string, source = fs.readFileSync(file, 'utf8')) {
+    const { program, errors } = parseSync(file, source)
+    assert.equal(errors.length, 0, file + ': ' + errors[0]?.message)
+    let matched = false
+    new Visitor({
+      CallExpression(node) {
+        if (
+          node.callee.type !== 'CallExpression' ||
+          node.callee.callee.type !== 'Identifier' ||
+          node.callee.callee.name !== 'createFileRoute'
+        )
+          return
+        const options = node.arguments[0]
+        assert.equal(options?.type, 'ObjectExpression', file + ': createFileRoute must receive an object literal')
+        const keys = new Set<string>()
+        for (const prop of options.properties) {
+          assert.notEqual(prop.type, 'SpreadElement', file + ': spread in createFileRoute defeats code-splitting')
+          if (prop.type === 'Property' && prop.key.type === 'Identifier') keys.add(prop.key.name)
+        }
+        assert.ok(keys.has('loader'), file + ': missing explicit loader property')
+        assert.ok(keys.has('component'), file + ': missing explicit component property')
+        matched = true
+      },
+    }).visit(program)
+    assert.ok(matched, file + ': missing createFileRoute(...)({...}) call')
+  }
+
+  for (const name of ['index', 'about', 'buy', 'staff', 'timeline']) {
+    checkRouteSplit(`packages/web/src/routes/$lang/_site/${name}.tsx`)
+  }
+  assert.throws(
+    () =>
+      checkRouteSplit(
+        'packages/web/src/routes/$lang/_site/about.tsx',
+        "export const Route = createFileRoute('/$lang/_site/about')({ ...contentRoute('about') })",
+      ),
+    /defeats code-splitting/,
+  )
+
+  function staticImports(file: string) {
+    const { program, errors } = parseSync(file, fs.readFileSync(file, 'utf8'))
+    assert.equal(errors.length, 0, file + ': ' + errors[0]?.message)
+    const specifiers: string[] = []
+    new Visitor({
+      ImportDeclaration({ source, importKind, specifiers: list }) {
+        const typeOnly =
+          importKind === 'type' ||
+          (list.length > 0 && list.every((s) => s.type === 'ImportSpecifier' && s.importKind === 'type'))
+        if (!typeOnly) specifiers.push(source.value)
+      },
+      CallExpression(node) {
+        const callee = fs.readFileSync(file, 'utf8').slice(node.callee.start, node.callee.end)
+        if (
+          callee === 'import.meta.glob' &&
+          node.arguments[0]?.type === 'Literal' &&
+          typeof node.arguments[0].value === 'string'
+        ) {
+          specifiers.push(node.arguments[0].value)
+        }
+      },
+    }).visit(program)
+    return specifiers
+  }
+
+  assert.ok(
+    !staticImports('packages/web/src/state.ts').some(
+      (s) => s === '@clannad/core/save' || s.includes('steam-achievements'),
+    ),
+    'state.ts must not statically import @clannad/core/save or steam-achievements',
+  )
+  assert.ok(
+    !staticImports('packages/web/src/content/page.tsx').some((s) =>
+      /^\.\/(components|home-hero|edition-card|timeline-list|about-image)$/.test(s),
+    ),
+    'content/page.tsx must stay decoupled from ContentProse and page-specific components',
+  )
+  assert.ok(
+    !staticImports('packages/web/src/content/components.tsx').some(
+      (s) => /^\.\/(home-hero|edition-card|timeline-list|about-image)$/.test(s) || s.includes('Misc_Logo_'),
+    ),
+    'content/components.tsx must not statically import page-specific widgets or logo globs',
+  )
+  assert.ok(
+    !staticImports('packages/web/src/content/home-hero.tsx').some(
+      (s) => s === '../data' || s === '../steam-achievements',
+    ),
+    'content/home-hero.tsx must dynamically import data and steam-achievements',
+  )
+
+  // When a production build is present, also verify the emitted TanStack Start manifest and root entry chunk.
+  const serverAssets = 'packages/web/dist/server/assets'
+  const clientAssets = 'packages/web/dist/client/assets'
+  if (fs.existsSync(serverAssets) && fs.existsSync(clientAssets)) {
+    const manifestFile = fs
+      .readdirSync(serverAssets)
+      .find((f) => f.startsWith('_tanstack-start-manifest_v-') && f.endsWith('.js'))
+    assert.ok(manifestFile, 'Missing TanStack Start manifest in built server assets')
+    const { tsrStartManifest } = (await import(resolve(serverAssets, manifestFile))) as {
+      tsrStartManifest: () => { routes: Record<string, { preloads?: string[] }> }
+    }
+    const { routes } = tsrStartManifest()
+    for (const id of [
+      '/$lang/_site/',
+      '/$lang/_site/about',
+      '/$lang/_site/buy',
+      '/$lang/_site/staff',
+      '/$lang/_site/timeline',
+    ]) {
+      assert.ok(routes[id]?.preloads?.length, `Expected split route chunks in manifest for ${id}`)
+    }
+    const rootPreloads = routes.__root__?.preloads ?? []
+    const entryAsset = rootPreloads.find((p) => /^\/assets\/index-[^.]+\.js$/.test(p))
+    assert.ok(entryAsset, 'Missing root index-*.js entry in manifest')
+    const entryCode = fs.readFileSync(posix.join('packages/web/dist/client', entryAsset.slice(1)), 'utf8')
+    for (const leaked of [
+      'home-hero-backdrop',
+      'EditionCard',
+      'TimelineList',
+      'Misc_Logo_',
+      'node-index-',
+      'clannad:progress',
+      'SaveFormatError',
+    ]) {
+      assert.ok(!entryCode.includes(leaked), `Root entry chunk ${entryAsset} must not contain ${leaked}`)
+    }
+  }
+})
