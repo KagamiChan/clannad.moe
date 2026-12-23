@@ -4,7 +4,7 @@
   "sectionId": "gunfight",
   "values": {
     "node.gunfight_0010.text": "銃撃戦ゲーム／草野球ルート 4月25日",
-    "node.gunfight_0020.text": "4月17日：春原が智代に挑む（4回目）",
+    "node.gunfight_0020.text": "4月17日、春原が智代に挑む（4回目）",
     "node.gunfight_0050.text": "4月22日、迷惑かと尋ねる智代",
     "node.gunfight_0080.text": "智代の攻撃への対策",
     "node.gunfight_0090.text": "引き金を引いていた",
@@ -33,7 +33,7 @@
     "node.gunfight_0310.text": "訊いてみる",
     "node.gunfight_0320.text": "興味ない",
     "node.gunfight_0330.text": "4月23日、春原の妹からの電話",
-    "node.gunfight_0360.text": "4月25日：智代の攻撃への対策",
+    "node.gunfight_0360.text": "4月25日、智代の攻撃への対策",
     "node.gunfight_0380.text": "智代は銃撃戦に参加しなかった",
     "node.gunfight_0400.text": "銃撃戦は引き分けか",
     "node.gunfight_0410.text": "はい",

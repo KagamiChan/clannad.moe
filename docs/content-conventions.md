@@ -30,6 +30,25 @@ Drowsy in afternoon class” refers to the menu above. Add nothing after the
 title. `node scripts/web/validate.ts` checks the suffix in all three languages and ignores
 case only in English.
 
+For personal routes and AFTER STORY, CI runs `scripts/web/validate.ts` to
+check date and arc prefix formatting in condition and selection titles.
+These checks exclude the Common Route (`sections/public/*.json`).
+
+- **English**: Use full month names (no `Apr` abbreviations or bare ordinals
+  like `23rd:`), a colon separator rather than a middle dot after a date or
+  recap/check label, and an uppercase letter immediately after the colon (for
+  example, “April 28: Tomoyo joined the team” and “School Life, April 28:
+  Tomoyo joined the team”).
+- **Japanese**: Use full `M月D日` dates (no bare `D日`) and a comma separator
+  `、` instead of a full-width colon `：` on dated or arc prefixes.
+- **Chinese**: Use compact `M月D日` dates without spaces around `月` or `日`
+  (no bare `D日`) and a full-width comma `，` instead of `：` on dated or arc
+  prefixes.
+
+Editors review Japanese register separately from CI. Use plain form
+(`だ`/`である`) in notes, comments, and asides for personal routes and AFTER
+STORY. Preserve Steam choice options and quotations inside `「...」` verbatim.
+
 For every other condition, describe the actual check. Read the VM
 `scriptPoints` in context, including the selected predicate and its scope.
 Follow the alternatives and negations in `conditionFormula` and preserve

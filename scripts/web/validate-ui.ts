@@ -105,6 +105,40 @@ export function matchesMenuTitle(lang: string, title: string, source: string): b
   return lang === 'en' ? title.toLowerCase().endsWith(source.toLowerCase()) : title.endsWith(source)
 }
 
+const EN_ABBREV_MONTH_RE = /\b(?:Jan|Feb|Mar|Apr|Jun|Jul|Aug|Sep|Oct|Nov|Dec)\s+\d{1,2}\b/
+const EN_BARE_ORDINAL_RE = /(?:^|[·,]\s*)\d{1,2}(?:st|nd|rd|th):/
+const EN_MIDDLE_DOT_DATE_RE =
+  /\b(?:January|February|March|April|May|June|July|August|September|October|November|December|Jan|Feb|Mar|Apr|Jun|Jul|Aug|Sep|Oct|Nov|Dec)\s+\d{1,2}(?:\s+(?:recap|check))?\s*·/
+const EN_LOWER_AFTER_COLON_RE = /:\s+[a-z]/
+const JA_PREFIX_COLON_RE = /(?:\d+日|同棲編|学園編)：/
+const JA_BARE_DAY_RE = /(?:^|[・、，\s])(?<!\d月)\d{1,2}日/
+const ZH_SPACED_DATE_RE = /\d\s+月|月\s+\d|\d\s+日/
+const ZH_PREFIX_COLON_RE = /(?:\d+日|同栖篇|学园篇)：/
+const ZH_BARE_DAY_RE = /(?:^|[·、，\s])(?<!\d月)(?<!\d\s月)\d{1,2}日/
+
+export function checkRouteTitleFormat(
+  lang: 'zh' | 'en' | 'ja',
+  text: string,
+  kind: 'condition' | 'selection',
+): string[] {
+  const errors: string[] = []
+  if (lang === 'en') {
+    if (EN_ABBREV_MONTH_RE.test(text)) errors.push(`abbreviated English month in "${text}"`)
+    if (EN_BARE_ORDINAL_RE.test(text)) errors.push(`bare ordinal date in "${text}"`)
+    if (EN_MIDDLE_DOT_DATE_RE.test(text)) errors.push(`middle-dot date or recap separator in "${text}"`)
+    if (kind === 'condition' && EN_LOWER_AFTER_COLON_RE.test(text))
+      errors.push(`lowercase post-colon condition label in "${text}"`)
+  } else if (lang === 'ja') {
+    if (JA_PREFIX_COLON_RE.test(text)) errors.push(`full-width colon on Japanese date or arc prefix in "${text}"`)
+    if (JA_BARE_DAY_RE.test(text)) errors.push(`bare day prefix without month in "${text}"`)
+  } else if (lang === 'zh') {
+    if (ZH_SPACED_DATE_RE.test(text)) errors.push(`spaces around 月 or 日 in "${text}"`)
+    if (ZH_PREFIX_COLON_RE.test(text)) errors.push(`full-width colon on Chinese date or arc prefix in "${text}"`)
+    if (ZH_BARE_DAY_RE.test(text)) errors.push(`bare day prefix without month in "${text}"`)
+  }
+  return errors
+}
+
 export function checkCommentTemplates(comment: NeutralComment, values: Record<string, string>, check: Check) {
   const refs = comment.selectRefs ?? []
   const used = new Set<number>()

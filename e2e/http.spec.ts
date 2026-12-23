@@ -723,7 +723,7 @@ for (const { prefix, lang, cookie, accepted, headline, choice, condition, varian
     lang: 'zh-CN',
     cookie: 'en',
     accepted: 'ja',
-    choice: '心跳☆高中',
+    choice: '这里是心跳☆学园',
     condition: '完全进入琴美线',
     variant: '最后就交给智代',
     headline: '4月20日',
@@ -733,7 +733,7 @@ for (const { prefix, lang, cookie, accepted, headline, choice, condition, varian
     lang: 'en',
     cookie: 'ja',
     accepted: 'zh-CN',
-    choice: 'Heartbeat ☆ High School',
+    choice: 'Welcome to the Heartbeat☆Academy',
     condition: 'Committed to Kotomi’s route',
     variant: 'Give Tomoyo the last shot',
     headline: 'April 20',
@@ -743,7 +743,7 @@ for (const { prefix, lang, cookie, accepted, headline, choice, condition, varian
     lang: 'ja',
     cookie: 'zh-CN',
     accepted: 'en',
-    choice: 'ときめき☆ハイスクール',
+    choice: 'こちらときめき☆学園',
     condition: 'ことみルート確定',
     variant: '最後は智代に',
     headline: '4月20日',
@@ -798,7 +798,7 @@ test('SSR contains chart entries, navigation and requested nodes', async ({ requ
   expect(prologue, 'Empty SPA shell').not.toMatch(/<div id="root">/)
 
   const node = await get(request, '/zh/guide/public/apr-20' + nodeQuery)
-  expect(node, 'Requested node heading').toMatch(/心跳☆高中/)
+  expect(node, 'Requested node heading').toMatch(/这里是心跳☆学园/)
 
   const basketball = await get(request, '/zh/guide/nagisa')
   for (const entry of ['nagisa_0300', 'nagisa_1420']) {

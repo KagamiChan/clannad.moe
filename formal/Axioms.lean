@@ -126,6 +126,7 @@ run_cmd do
     ``Steam.Diagram.check_sound,
     ``Steam.Opportunities.certified_iff,
     ``Steam.checkPlan_shortest,
+    ``Steam.Required.disconnects_sound,
     ``Steam.Required.check_sound,
     ``Steam.Required.optional_sound,
     ``Steam.Reduction.check_sound,

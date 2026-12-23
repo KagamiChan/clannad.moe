@@ -8,6 +8,9 @@ private def fork : Array Row := #[⟨"menu", #[1, 2]⟩, ⟨"goal", #[]⟩, ⟨"
 #guard !check fork 0 "goal" ("menu", 1)
 #guard !check (fork.set! 2 ⟨"other", #[1]⟩) 0 "goal" ("menu", 0)
 #guard !check fork 0 "unreachable" ("menu", 0)
+#guard disconnects fork 0 "goal" ("menu", 0)
+#guard !disconnects fork 0 "goal" ("menu", 1)
+#guard !disconnects (fork.set! 2 ⟨"other", #[1]⟩) 0 "goal" ("menu", 0)
 
 open Steam Lean in
 private def matchesExamples (start : Nat) (samples : Array Json) :=

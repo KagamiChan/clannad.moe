@@ -241,7 +241,7 @@ test.describe(() => {
     await expect(page.locator('.load-error')).toHaveText(/无法加载节点详情/, { useInnerText: true })
     await page.unroute(nodeIndexChunk)
     await page.locator('.load-error button').click()
-    await expect(page.getByRole('heading', { name: '心跳☆高中' })).toBeVisible()
+    await expect(page.getByRole('heading', { name: '这里是心跳☆学园' })).toBeVisible()
     await expect(page).toHaveURL(failedUrl)
     await expect(page.locator('.load-error')).toHaveCount(0)
   })
@@ -302,7 +302,7 @@ test('AFTER STORY shows late conditions, ending notes and recaps', async ({ guid
   const titles = [
     ['after_story_1650', 'Previously reached Nagisa’s True Ending'],
     ['after_story_1740', 'Nagisa’s True Ending'],
-    ['after_story_1770', 'School Life: spent a Light Orb for Fuko'],
+    ['after_story_1770', 'School Life: Spent a Light Orb for Fuko'],
   ]
   await guide.gotoChapter('en', 'after-story')
   for (const [id, title] of titles) {
