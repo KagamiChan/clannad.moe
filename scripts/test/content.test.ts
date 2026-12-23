@@ -81,6 +81,8 @@ const forbiddenCopy = {
   ja: /琴美|「光」|光玉|(?:渚|共通|通常)の分岐|\bEnding\b|アフターストーリー|ガンゲーム|後日談|略去|ルートプランナー|ルート案内|(?<!攻略)プラン|(?:グッド|バッド|トゥルー)エンド\d|AFTER STORYのバッドエンド|ときめき☆ハイスクール/,
 }
 
+const straightApostropheInWord = /[A-Za-z]\\?'[A-Za-z]/
+
 function checkGlossary(lang: keyof typeof forbiddenCopy, text: string, source: string, condition = false) {
   // A dated safe tag distinguishes local branches within an ending group.
   const wording =
@@ -92,12 +94,20 @@ function checkGlossary(lang: keyof typeof forbiddenCopy, text: string, source: s
   if (lang === 'zh' && source.endsWith('.safeTag')) assert.doesNotMatch(text, /是否/, source)
   const isJaMessages = lang === 'ja' && source.includes('/packages/web/messages/ja.json ')
   const isJaMdx = lang === 'ja' && source.endsWith('.ja.mdx')
+  const isMdx = source.endsWith('.mdx')
+  const editorialBody = /^about\..*\.mdx$/.test(source) ? text.split(/^\s*<hr\s*\/>\s*$/m, 1)[0] : text
   if (
     lang === 'ja' &&
     (source.startsWith('ja/sections/') || isJaMessages || source.startsWith('catalog.json/') || isJaMdx)
   ) {
-    const checked = source === 'about.ja.mdx' ? text.split(/^\s*<hr\s*\/>\s*$/m, 1)[0] : text
-    assert.doesNotMatch(checked, /·/, source)
+    assert.doesNotMatch(editorialBody, /·/, source)
+  }
+  if (isJaMessages || isJaMdx) {
+    assert.doesNotMatch(editorialBody, /\bPROTOTYPE\b/, source)
+  }
+  if (isMdx) {
+    assert.doesNotMatch(editorialBody, straightApostropheInWord, source)
+    assert.doesNotMatch(editorialBody, /〜[^\n〜]+〜/, source)
   }
   if (isJaMessages) {
     assert.doesNotMatch(text, /PC版|[\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Han}]PC\s*版/u, source)
@@ -114,7 +124,6 @@ function checkGlossary(lang: keyof typeof forbiddenCopy, text: string, source: s
     'TBS 公式サイト（After Story）',
     'CLANNAD ~After Story~',
     'CLANNAD ～After Story～',
-    'CLANNAD 〜After Story〜',
   ].reduce((value, allowed) => value.replaceAll(allowed, ''), text)
   assert.doesNotMatch(editorial, /\bAfter Story\b/, source)
   assert.doesNotMatch(text, /\b(?:TRUE|GOOD)\b/, source)
@@ -173,6 +182,7 @@ test('guide copy follows the trilingual glossary, including condition titles', (
       checkValues(lang + '/' + file, values, conditions)
     }
   }
+  assert.doesNotMatch(fs.readFileSync(new URL('editions.ts', content), 'utf8'), straightApostropheInWord, 'editions.ts')
 })
 
 test('route badges distinguish direct options and assign each key only once per node', () => {

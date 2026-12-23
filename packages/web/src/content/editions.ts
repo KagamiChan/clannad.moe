@@ -9,6 +9,7 @@ type StoreLink = {
 }
 
 const physical = m.ui_store_physical
+const prototypePublisher = m.ui_edition_publisher_prototype
 
 function playStationStores(product: string, locales: string[]): StoreLink[] {
   return locales.map(locale => ({
@@ -19,13 +20,13 @@ function playStationStores(product: string, locales: string[]): StoreLink[] {
 
 export const companions = [
   { title: 'CLANNAD Side Stories', url: 'https://store.steampowered.com/app/420100/CLANNAD_Side_Stories/' },
-  { title: "Tomoyo After ~It's a Wonderful Life~ English Edition", url: 'https://store.steampowered.com/app/462990/' },
+  { title: 'Tomoyo After ~It’s a Wonderful Life~ English Edition', url: 'https://store.steampowered.com/app/462990/' },
   { title: 'CLANNAD - Original Soundtrack', url: 'https://store.steampowered.com/app/416930/CLANNAD_Original_Soundtrack/' },
 ] as const
 
 export type Edition = {
   platform: string
-  publisher: string
+  publisher: string | typeof m.ui_store_physical
   releaseDate: string
   textLanguages: readonly TextLanguage[]
   voice: 'ja-full'
@@ -51,7 +52,7 @@ export const editions = {
   },
   android: {
     platform: 'Android',
-    publisher: 'PROTOTYPE',
+    publisher: prototypePublisher,
     releaseDate: '2012-09-18',
     textLanguages: ['ja'],
     voice: 'ja-full',
@@ -65,7 +66,7 @@ export const editions = {
   },
   switch: {
     platform: 'Nintendo Switch',
-    publisher: 'PROTOTYPE',
+    publisher: prototypePublisher,
     releaseDate: '2019-07-04',
     textLanguages: ['ja', 'en'],
     voice: 'ja-full',
@@ -92,7 +93,7 @@ export const editions = {
   },
   ps4: {
     platform: 'PlayStation 4',
-    publisher: 'PROTOTYPE',
+    publisher: prototypePublisher,
     releaseDate: '2018-06-14',
     textLanguages: ['ja', 'en'],
     voice: 'ja-full',
