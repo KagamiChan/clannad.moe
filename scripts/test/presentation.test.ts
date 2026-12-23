@@ -1497,3 +1497,69 @@ test('savePointsForGuide localizes event requirement keys and falls back when ab
     assert.ok(afterMissing.includes(unknownFallback), `${lang} should fall back for absent key`)
   }
 })
+
+test('clearRequirementLabel and savePointsForGuide format multi-ending clears across locales', async () => {
+  const server = await presentationServer()
+  onTestFinished(() => server.close())
+  const { loadUi } = await server.ssrLoadModule('/src/i18n.ts')
+  const { clearLabelTarget, clearRequirementLabel, pathPlanner, plannerData, plannerTargets, savePointsForGuide } =
+    await server.ssrLoadModule('/src/planner-domain.ts')
+
+  const saveMenu = plannerData.savePoints[0].menu
+  const origRequirements = pathPlanner.requirements
+  onTestFinished(() => {
+    pathPlanner.requirements = origRequirements
+  })
+  pathPlanner.requirements = (progress: string[], school?: unknown) => {
+    const base = origRequirements(progress, school)
+    const missing = new Map(base.missing)
+    const existing = (missing.get(saveMenu) ?? []) as unknown[]
+    missing.set(saveMenu, [
+      ...existing,
+      { kind: 'clear' as const, flag: 2, matches: true },
+      { kind: 'clear' as const, flag: 2, matches: false },
+    ])
+    return { ...base, missing }
+  }
+
+  const compositeTarget = plannerTargets.find((target: { routes?: unknown }) => Boolean(target.routes))
+  assert.ok(compositeTarget)
+  const compositeFlag = compositeTarget.routes[0].find(
+    (gate: { kind: string; matches?: boolean }) => gate.kind === 'clear' && gate.matches,
+  )?.flag
+  assert.equal(typeof compositeFlag, 'number')
+  const compositeOverride = clearLabelTarget(compositeFlag, compositeTarget)
+
+  const expectedByLocale: Record<string, string> = {
+    en: 'Fuko’s True Ending, Fuko’s Good Ending 1, or Fuko’s Good Ending 2',
+    zh: '风子 True Ending、风子 Good Ending 1或风子 Good Ending 2',
+    ja: '風子トゥルーエンド、風子グッドエンド 1、または風子グッドエンド 2',
+  }
+
+  for (const key of searchLocales) {
+    const lang = languageFromPrefix(key)!
+    const ui = JSON.parse(fs.readFileSync('packages/web/messages/' + lang + '.json', 'utf8'))
+    const index = new Map(Object.entries(buildNodeIndex(key)))
+    const title = (id: string) => index.get(id)!.text
+
+    await loadUi(lang)
+    const expected = expectedByLocale[key]
+    for (const wishId of ['nagisa_1330', 'nagisa_1360']) {
+      const wishTarget = plannerTargets.find((target: { id: string }) => target.id === wishId)
+      assert.ok(wishTarget)
+      assert.equal(clearRequirementLabel(2, lang, title, wishTarget), expected)
+    }
+
+    // Single-ending clear flags render their single title unchanged.
+    assert.equal(clearRequirementLabel(1, lang, title), title('nagisa_2010'))
+
+    // Composite route targets preserve clearLabelTarget condition overrides.
+    assert.equal(clearRequirementLabel(compositeFlag, lang, title, compositeTarget), title(compositeOverride))
+
+    // savePointsForGuide renders the same multi-ending label for both positive and negated clear gates.
+    const missing = savePointsForGuide(new Set(), index, lang).get(saveMenu)!.missing
+    assert.ok(missing.includes(expected), `${lang} save-point missing should include ${expected}`)
+    const absent = ui.ui_plan_clear_absent.replace('{target}', expected)
+    assert.ok(missing.includes(absent), `${lang} save-point missing should include ${absent}`)
+  }
+})
