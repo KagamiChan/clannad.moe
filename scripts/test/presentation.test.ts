@@ -1001,7 +1001,7 @@ test('chapter Markdown headers and 404 responses are localized per locale', asyn
     'Project content license:',
     'Separate access policy:',
     '- Locale: ',
-    '- sectionId: ',
+    '- Section ID: ',
     '- Route: ',
     '- Canonical source: ',
   ]
