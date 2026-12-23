@@ -11,24 +11,48 @@ private structure BranchVisit where
   action : Action
   arity : Nat
 
+private def matchesStopCursor (stop : ArmStop) (cursor : Option Cursor) : Bool :=
+  match stop with
+  | .title => cursor.isNone
+  | .cursors sites => cursor.any sites.contains
+  | .scenes ids => cursor.any fun pos => ids.contains pos.scene
+
+private def suffixAfterNarrations (suffix : Option (List Cursor)) (pos : Cursor) (count : Nat)
+    (endingMarker : Option Cursor) : Option (List Cursor) := Id.run do
+  let marker := endingMarker.filter fun m =>
+    m.scene == pos.scene && pos.pc ≤ m.pc && m.pc < pos.pc+count
+  let mut out := if marker.isSome then some [] else suffix
+  if let some tail := out then
+    let first := (marker.getD pos).pc
+    out := some <| (List.range (pos.pc+count-first)).foldl
+      (fun xs i => {pos with pc := first+i} :: xs) tail
+  return out
+
 /-- Consume only the suffix actually recorded after this reachable prefix. -/
 private def savedArm (p : Program) (root : Path) (moves : Moves) (stop : ArmStop)
     (marker : Option Cursor) (throughStop : Bool) : Option (Arm × List BranchVisit) := Id.run do
-  let mut arm : Arm := ⟨root,[],none⟩
+  let mut state := FastState.ofState root.state
+  let mut pathMoves := root.moves
+  let mut armDecisions : List (Cursor × Nat) := []
+  let mut suffix : Option (List Cursor) := none
   let mut visits := []
   let mut decisions := []
   for (a,n) in moves do
     let mut left := n
     while left > 0 do
-      let reached := stop.matches arm.path.state
-      if reached && !throughStop then return some (arm,visits)
-      let some pos := arm.path.state.cursor | return none
+      let reached := matchesStopCursor stop state.cursor
+      if reached && !throughStop then
+        return some (⟨⟨state.toState,pathMoves⟩,armDecisions,suffix⟩,visits)
+      let some pos := state.cursor | return none
       if a == .advance then
         let boundary := if reached then 1 else stop.room pos left
         let skip := min boundary (p.narrationRoom pos)
         if skip > 0 then
-          arm := arm.afterNarrations pos skip marker
-          if reached then return some (arm,visits)
+          suffix := suffixAfterNarrations suffix pos skip marker
+          state := {state with cursor := some ⟨pos.scene,pos.pc+skip⟩}
+          pathMoves := push pathMoves .advance skip
+          if reached then
+            return some (⟨⟨state.toState,pathMoves⟩,armDecisions,suffix⟩,visits)
           left := left-skip
           continue
       let some ins := p.fetch pos | return none
@@ -40,22 +64,107 @@ private def savedArm (p : Program) (root : Path) (moves : Moves) (stop : ArmStop
       if arity > 0 then
         visits := ⟨decisions,a,arity⟩ :: visits
         decisions := a :: decisions
-      let some path := arm.path.step p a | return none
-      let choices := match a with | .choose i => (pos,i)::arm.decisions | _ => arm.decisions
-      let suffix := if marker == some pos then some [pos] else arm.suffix.map (pos :: ·)
-      arm := ⟨path,choices,suffix⟩
+      let some nextState := state.execute p pos ins.op a | return none
+      pathMoves := push pathMoves a
+      if let .choose i := a then armDecisions := (pos,i)::armDecisions
+      suffix := if marker == some pos then some [pos] else suffix.map (pos :: ·)
+      state := nextState
       left := left-1
-      if reached then return some (arm,visits)
-  if !throughStop && stop.matches arm.path.state then return some (arm,visits)
+      if reached then
+        return some (⟨⟨state.toState,pathMoves⟩,armDecisions,suffix⟩,visits)
+  if !throughStop && matchesStopCursor stop state.cursor then
+    return some (⟨⟨state.toState,pathMoves⟩,armDecisions,suffix⟩,visits)
   return none
 
+private def cmpNameMode (a b : NameMode) : Ordering :=
+  match a, b with
+  | .steamDefault, .steamDefault => .eq
+  | .steamDefault, .custom _ => .lt
+  | .custom _, .steamDefault => .gt
+  | .custom i, .custom j => compare i j
+
+private def cmpAction (a b : Action) : Ordering :=
+  match a, b with
+  | .advance, .advance => .eq
+  | .advance, _ => .lt
+  | _, .advance => .gt
+  | .interrupt, .interrupt => .eq
+  | .interrupt, _ => .lt
+  | _, .interrupt => .gt
+  | .enter i, .enter j => compare i j
+  | .enter _, _ => .lt
+  | _, .enter _ => .gt
+  | .choose i, .choose j => compare i j
+  | .choose _, _ => .lt
+  | _, .choose _ => .gt
+  | .answer x, .answer y => compare x y
+
+private def cmpMove (a b : Action × Nat) : Ordering :=
+  match cmpAction a.1 b.1 with
+  | .eq => compare a.2 b.2
+  | other => other
+
+private def cmpTrace (a b : Trace) : Ordering := Id.run do
+  match cmpNameMode a.names b.names with
+  | .eq =>
+    let n := min a.moves.size b.moves.size
+    for i in [:n] do
+      match cmpMove a.moves[i]! b.moves[i]! with
+      | .eq => pure ()
+      | other => return other
+    return compare a.moves.size b.moves.size
+  | other => return other
+
+private structure TraceIndex where
+  sorted : Array (Nat × Trace)
+
+private def TraceIndex.ofCorpus (corpus : Corpus) : TraceIndex :=
+  let entries := corpus.traces.zipWithIndex.map fun (t, i) => (i, t)
+  ⟨entries.qsort fun a b =>
+    match cmpTrace a.2 b.2 with
+    | .lt => true
+    | .gt => false
+    | .eq => a.1 < b.1⟩
+
+private def normalizedRuns (runs : Array (Action × Nat)) : Bool := Id.run do
+  for i in [:runs.size - 1] do
+    if runs[i]!.1 == runs[i + 1]!.1 then return false
+  return true
+
+/-- All traces matching a normalized prefix form a single contiguous range in
+lexicographic order. Return their suffixes in original corpus trace order. -/
+private def TraceIndex.matchingSuffixes (idx : TraceIndex) (root : Path) :
+    Option (Array Moves) := Id.run do
+  let runs := root.moves.reverse.toArray
+  unless normalizedRuns runs do return none
+  let key : Trace := ⟨root.state.names, runs⟩
+  let mut lo := 0
+  let mut hi := idx.sorted.size
+  while lo < hi do
+    let mid := (lo + hi) / 2
+    if cmpTrace idx.sorted[mid]!.2 key == .lt then lo := mid + 1 else hi := mid
+  let mut found : Array (Nat × Moves) := #[]
+  let mut pos := lo
+  while pos < idx.sorted.size do
+    let (traceIdx, trace) := idx.sorted[pos]!
+    match trace.afterPrefix root with
+    | some suffix =>
+      found := found.push (traceIdx, suffix)
+      pos := pos + 1
+    | none => break
+  let ordered := found.qsort fun a b => a.1 < b.1
+  return some (ordered.map Prod.snd)
+
 def savedArms (p : Program) (corpus : Corpus) (root : Path) (stop : ArmStop)
-    (marker : Option Cursor) (exhaustive := true) (throughStop := false) : R (Array Arm) := do
+    (marker : Option Cursor) (exhaustive := true) (throughStop := false)
+    (traceIndex : Option TraceIndex := none) : R (Array Arm) := do
   let mut arms := #[]
   let mut unique : Std.HashSet (List Action) := {}
   let mut branches : Std.HashMap (List Action) (Std.HashSet Action × Nat) := {}
-  for trace in corpus.traces do
-    let some suffix := trace.afterPrefix root | continue
+  let suffixes : Array Moves := match traceIndex.bind (·.matchingSuffixes root) with
+    | some xs => xs
+    | none => corpus.traces.filterMap (·.afterPrefix root)
+  for suffix in suffixes do
     let some (arm,visits) := savedArm p root suffix stop marker throughStop | continue
     let key := visits.map (·.action)
     if unique.contains key then continue
@@ -232,9 +341,10 @@ def strategyInventories (p : Program) : Array (Bool × Observation) := Id.run do
         (.bin (if empty then .eq else .gt) (.read ⟨.g,0⟩) (.lit 0)))
     (empty,⟨pos,some (.choose 0),none,some (guard,true),0⟩)
 
-private def savedLightArms (p : Program) (db : Corpus) (root : Path) : R (Array Path) := do
+private def savedLightArms (p : Program) (db : Corpus) (root : Path)
+    (traceIndex : Option TraceIndex := none) : R (Array Path) := do
   let joinPoint ← atLine p 6429 569
-  let arms ← savedArms p db root (.cursors [joinPoint]) none false true
+  let arms ← savedArms p db root (.cursors [joinPoint]) none false true traceIndex
   [0,1].toArray.mapM fun i => do
     let some arm := arms.find? (fun a => a.decisions.getLast?.map Prod.snd == some i &&
       (checkLightArm root a.path i).isOk) | throw "missing strategy arm in saved corpus"
@@ -265,8 +375,9 @@ def downstream (p : Program) (graph : Graph) (c : Catalog) (book : Array Guide.S
   let requiresScene := fun sc => hidden.any fun m => (sceneId m.scene).toOption == some sc
   let mut rows := #[]
   let mut groupErrors : Std.HashMap (Nat × Nat) (Option String) := {}
+  let traceIndex := if discoverArms then none else some (TraceIndex.ofCorpus initial)
   let replayArms : ArmReplay := if discoverArms then fun start stop marker => walkArms p start stop marker else fun root stop marker =>
-    savedArms p initial root stop marker
+    savedArms p initial root stop marker (traceIndex := traceIndex)
   let mut groups : Array ((Nat × Nat) × (Path → R (Array Arm))) := #[
     ((7500,1243),fun root => misaeArmsAt p root replayArms),((555,283),fun root => bookArmsAt p root replayArms)]
   for join in localJoins do
@@ -275,6 +386,138 @@ def downstream (p : Program) (graph : Graph) (c : Catalog) (book : Array Guide.S
       let arms ← replayArms path (.cursors [next]) none
       localAgreement p graph c join arms
       return arms)
+  let strategy ← IO.ofExcept (atLine p 6428 4542)
+  let menus := gameMenus p
+  if !discoverArms then
+    -- Final-report mode does not mutate `db`, so all independent group,
+    -- strategy, second-light, and partner checks can execute in parallel.
+    let mut groupJobs : Array ((Nat × Nat) × _root_.Task (Except IO.Error (Except String (Array (Cursor × Nat))))) := #[]
+    for ((sc,line),check) in groups do
+      if cache.groups.contains (sc,line) || !requiresScene sc then continue
+      let pos ← IO.ofExcept (atLine p sc line)
+      let paths := db.atSite pos
+      let job ← IO.asTask (IO.lazyPure fun _ => Id.run do
+        let mut lastError : Option String := none
+        for path in paths do
+          match check path with
+          | .error err => lastError := some err
+          | .ok arms =>
+            let mut opts := #[]
+            for arm in arms do
+              for opt in arm.decisions do opts := opts.push opt
+            return .ok opts
+        return .error (lastError.getD "no reachable checkpoint candidates"))
+      groupJobs := groupJobs.push ((sc,line),job)
+    let mut strategyJobs : Array (Bool × Option (Array Finding) × Option (_root_.Task (Except IO.Error (Array Finding × Option String)))) := #[]
+    for empty in [true,false] do
+      unless needLights || requiresScene 6428 do break
+      if let some prev := cache.strategies[empty]? then
+        strategyJobs := strategyJobs.push (empty, some prev, none)
+      else
+        let job ← IO.asTask (IO.lazyPure fun _ => Id.run do
+          let mut results := #[]
+          let mut strategyError : Option String := none
+          let mut candidates := 0
+          for path in db.atSite strategy do
+            let regs := path.state.regs
+            unless regs.read ⟨.g,2⟩ == 1 && regs.read ⟨.g,32⟩ == 0 &&
+                (regs.read ⟨.g,0⟩ == 0) == empty do continue
+            candidates := candidates + 1
+            match savedLightArms p initial path traceIndex with
+            | .error err => strategyError := some err
+            | .ok arms =>
+              for (i,arm) in arms.toList.enum do
+                let f := outcomeFinding p c book arm 6429 (!empty && i == 1) (i == 1)
+                results := results.push {f with id := f.id ++ (if empty then "/empty" else "")}
+              break
+          let localError := if candidates == 0 then some "no reachable checkpoint prefix carries this inventory"
+            else strategyError
+          return (results, localError))
+        strategyJobs := strategyJobs.push (empty, none, some job)
+    let secondJob : Option (_root_.Task (Except IO.Error Finding)) ←
+      if needLights && cache.second.isNone then
+        some <$> IO.asTask (IO.lazyPure fun _ => secondLightFinding p c book db)
+      else pure none
+    let mut partnerJobs : Array (String × Guide.Variant × Array Nat × Option (_root_.Task (Except IO.Error (Array Nat)))) := #[]
+    if needMenus then
+      for m in table.bindings do
+        for v in m.variants.getD #[] do
+          let sc ← IO.ofExcept (sceneId m.scene)
+          let key := m.scriptMenuId ++ "/" ++ v.id
+          let proved := cache.partners[key]?.getD #[]
+          if proved.isEmpty then
+            if let #[site] := menus.filter (fun x => x.cursor.scene == sc && exactOptions x.choices v.choices) then
+              let job ← IO.asTask (IO.lazyPure fun _ => Id.run do
+                let mut found := #[]
+                for path in db.atSite site.cursor do
+                  let .ok arms := partnerArmsAt p site v path replayArms | continue
+                  for arm in arms do found := found.push arm.decisions.head!.2
+                  break
+                return found)
+              partnerJobs := partnerJobs.push (key, v, proved, some job)
+            else
+              partnerJobs := partnerJobs.push (key, v, proved, none)
+          else
+            partnerJobs := partnerJobs.push (key, v, proved, none)
+    for ((sc,line),job) in groupJobs do
+      match ← IO.wait job >>= IO.ofExcept with
+      | .ok opts =>
+        for opt in opts do
+          cache := {cache with seen := cache.seen.insert opt}
+        cache := {cache with groups := cache.groups.insert (sc,line)}
+      | .error err =>
+        groupErrors := groupErrors.insert (sc,line) (some err)
+    let mut checkedStrategy := true
+    let mut strategyErrors : Std.HashMap Bool (Option String) := {}
+    for (empty, prev?, job?) in strategyJobs do
+      if let some prev := prev? then
+        rows := rows ++ prev
+      else if let some job := job? then
+        let (results, localError) ← IO.wait job >>= IO.ofExcept
+        let (groupRows,checked) := strategyGate results empty localError
+        let failure := strategyFailure results localError
+        strategyErrors := strategyErrors.insert empty failure
+        if checked then
+          cache := {cache with strategies := cache.strategies.insert empty results}
+        else checkedStrategy := false
+        rows := rows ++ groupRows
+    if checkedStrategy && requiresScene 6428 then
+      cache := {cache with seen := (cache.seen.insert (strategy,0)).insert (strategy,1)}
+    if needLights then
+      let second ← match cache.second, secondJob with
+        | some row, _ => pure row
+        | none, some job => IO.wait job >>= IO.ofExcept
+        | none, none => pure (secondLightFinding p c book db)
+      rows := rows.push second
+      if second.status == "PASS" then cache := {cache with second := some second}
+    let strategyError := match strategyErrors[true]?.getD none with
+      | some error => some error
+      | none => strategyErrors[false]?.getD none
+    if needMenus then
+      for m in table.hidden do
+        let sc ← IO.ofExcept (sceneId m.scene)
+        let pos ← IO.ofExcept (atLine p sc m.menuLine)
+        for opt in m.choices do
+          let key := s!"{m.scriptMenuId}/{opt.index}"
+          let seen := cache.seen.contains (pos,opt.index)
+          let lastError := hiddenMenuLastError groupErrors strategyError sc m.menuLine
+          let groupNote := if lastError.isNone && sc != 6428 then hiddenMenuGroupNote groupErrors sc else none
+          rows := rows.push (finding "hiddenMenu" key
+            (if seen then "PASS" else "EVIDENCE_GAP") (hiddenMenuMessage seen lastError groupNote) none)
+      for (key, v, initProved, job?) in partnerJobs do
+        let proved ← match job? with
+          | some job => IO.wait job >>= IO.ofExcept
+          | none => pure initProved
+        if initProved.isEmpty && !proved.isEmpty then
+          cache := {cache with partners := cache.partners.insert key proved}
+        for opt in v.choices do
+          let rowKey := s!"{v.id}/{opt.index}"
+          rows := rows.push (if proved.contains opt.index then
+            finding "partner" rowKey "PASS"
+              "checked the final shot and route dispatch" none
+          else finding "partner" rowKey "EVIDENCE_GAP"
+            "no checked dispatch from this roster" none)
+    return (db,cache,rows)
   for ((sc,line),check) in groups do
     if cache.groups.contains (sc,line) || !requiresScene sc then continue
     let pos ← IO.ofExcept (atLine p sc line)
@@ -297,7 +540,6 @@ def downstream (p : Program) (graph : Graph) (c : Catalog) (book : Array Guide.S
         break
     unless checked do
       groupErrors := groupErrors.insert (sc,line) (some (lastError.getD "no reachable checkpoint candidates"))
-  let strategy ← IO.ofExcept (atLine p 6428 4542)
   let mut checkedStrategy := true
   let mut strategyErrors : Std.HashMap Bool (Option String) := {}
   for empty in [true,false] do
@@ -314,7 +556,7 @@ def downstream (p : Program) (graph : Graph) (c : Catalog) (book : Array Guide.S
           (regs.read ⟨.g,0⟩ == 0) == empty do continue
       candidates := candidates + 1
       match (if discoverArms then lightArmsAt p path (base := some graph)
-        else savedLightArms p initial path) with
+        else savedLightArms p initial path traceIndex) with
       | .error err => strategyError := some err
       | .ok arms =>
         db ← addArms p idx db discoverArms arms
@@ -344,7 +586,6 @@ def downstream (p : Program) (graph : Graph) (c : Catalog) (book : Array Guide.S
   let strategyError := match strategyErrors[true]?.getD none with
     | some error => some error
     | none => strategyErrors[false]?.getD none
-  let menus := gameMenus p
   if needMenus then
     for m in table.hidden do
       let sc ← IO.ofExcept (sceneId m.scene)
@@ -378,18 +619,32 @@ def downstream (p : Program) (graph : Graph) (c : Catalog) (book : Array Guide.S
             "no checked dispatch from this roster" none)
   return (db,cache,rows)
 
+/-- Verify the single choice step from a cached `EdgeStart` (or from a single
+prefix replay when uncached) via `replayVisits`, matching `checkCertificate` by
+`checkCertificate_of_once`. -/
+private def menuChoiceTarget? (p : Program) (db : Corpus) (menu : Cursor) (index : Nat)
+    (cached : Option EdgeStart := none) : Option (Trace × Hit × List Action × State) := do
+  let hit ← db.choiceHits[(menu,index)]?
+  let run ← db.traces[hit.trace]?
+  let actions := run.slice hit.start hit.stop
+  guard (actions == [.choose index])
+  guard (validProfile p run.names && Epoch.sameRun.permits actions)
+  let start ← match cached with
+    | some edgeStart => some edgeStart.state
+    | none => replay p {names := run.names} (run.slice 0 hit.start)
+  let option : Observation := ⟨menu,some (.choose index),none,none,0⟩
+  let (target, rem) ← replayVisits p start [option] actions
+  guard rem.isEmpty
+  return (run, hit, actions, target)
+
 /-- The checked witness for one physical menu option: the exact interval that
 the corpus recorded executing that option, extracted and replayed. Merely
 booking a trace number, or a checkpoint at the menu that never chose this
 option, is not evidence. Read mode therefore keeps unexecuted options as gaps. -/
-def menuChoiceWitness? (p : Program) (db : Corpus) (menu : Cursor) (index : Nat) :
-    Option Certificate := do
-  let hit ← db.choiceHits[(menu,index)]?
-  let cert ← (extract db p hit).toOption
-  guard (cert.actions == [.choose index])
-  let option : Observation := ⟨menu,some (.choose index),none,none,0⟩
-  guard (checkCertificate p [option] cert)
-  return cert
+def menuChoiceWitness? (p : Program) (db : Corpus) (menu : Cursor) (index : Nat)
+    (cached : Option EdgeStart := none) : Option Certificate := do
+  let (run, hit, actions, target) ← menuChoiceTarget? p db menu index cached
+  return ⟨run.names, run.slice 0 hit.start, actions, target⟩
 
 /-- The first return after a recorded menu option must pop exactly the caller
 that was on the stack when the menu was presented. Only ordinary automatic
@@ -840,16 +1095,34 @@ def menuTasks (p : Program) (c : Catalog) (book : Array Guide.Section)
         titleStateOnly := true }
   return work
 
-def menuFindings (p : Program) (menus : Array GameMenu) (corpus : Corpus) : Array Finding := Id.run do
+def menuFindings (p : Program) (menus : Array GameMenu) (corpus : Corpus)
+    (cache : TracePrefixCache := #[]) : Array Finding := Id.run do
   let mut rows := #[]
   for m in menus do
     for i in [:m.choices.size] do
       let id := s!"{scriptKey m.cursor.scene m.line}/{i}"
-      rows := rows.push (match menuChoiceWitness? p corpus m.cursor i with
+      let cached := corpus.choiceHits[(m.cursor,i)]?.bind fun hit =>
+        cache[hit.trace]?.bind (·[hit.start]?)
+      rows := rows.push (match menuChoiceTarget? p corpus m.cursor i cached with
         | some _ => finding "menuOption" id "PASS"
           "replayed the physical option from a reachable prefix" none
         | none => finding "menuOption" id "EVIDENCE_GAP"
           "mapped physical option has no legal replay in this corpus" none)
+  return rows
+
+def menuFindingsIO (p : Program) (menus : Array GameMenu) (corpus : Corpus)
+    (cache : TracePrefixCache := #[]) : IO (Array Finding) := do
+  if menus.size <= 16 then return menuFindings p menus corpus cache
+  let chunkSize := max 1 ((menus.size + 7) / 8)
+  let mut jobs := #[]
+  let mut pos := 0
+  while pos < menus.size do
+    let shard := menus.extract pos (min menus.size (pos + chunkSize))
+    jobs := jobs.push (← IO.asTask (IO.lazyPure fun _ => menuFindings p shard corpus cache))
+    pos := pos + chunkSize
+  let mut rows := #[]
+  for job in jobs do
+    rows := rows ++ (← IO.wait job >>= IO.ofExcept)
   return rows
 
 /-- A displayed anchor needs a legal choice with this exact last numbered

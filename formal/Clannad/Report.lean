@@ -62,6 +62,40 @@ def diagNote (diag : SearchDiag) : Option String :=
     some s!"{diag.indexedHitsTried} indexed hit(s) produced no checked candidate"
   else none
 
+/-- Collect `(trace, start)` prefix offsets needed by `graphFindings` and
+`menuFindingsIO` so `checkDomains` replays each needed trace at most once. -/
+private def reportPrefixOffsets (c : Catalog) (chapters : Array Guide.Section)
+    (menus : Array GameMenu) (d : Discovery) (opts : VerifyOptions) :
+    Std.HashMap Nat (Std.HashSet Nat) := Id.run do
+  let mut needed : Std.HashMap Nat (Std.HashSet Nat) := {}
+  let addHit := fun (needed : Std.HashMap Nat (Std.HashSet Nat)) (hit : Hit) =>
+    if hit.trace < d.db.traces.size then
+      needed.alter hit.trace fun s => some ((s.getD {}).insert hit.start)
+    else needed
+  if opts.includes .menus then
+    for m in menus do
+      for i in [:m.choices.size] do
+        if let some hit := d.db.choiceHits[(m.cursor, i)]? then
+          needed := addHit needed hit
+  if opts.includes .graph then
+    for ch in chapters do
+      let declared := Std.HashSet.ofList (ch.edges.toList.map fun e => (e.fromId, e.to))
+      for e in ch.edges do
+        let key := ch.sectionId ++ "/" ++ e.id
+        if !d.proved.contains ("edge", key) then
+          for hit in d.db.edgeHits ch.sectionId e.fromId e.to do
+            needed := addHit needed hit
+      for ((src, dst), hits) in d.db.edges[ch.sectionId]?.getD {} do
+        if declared.contains (src, dst) then continue
+        let some node := c.nodes[src]? | continue
+        if node.kind == "quit" || node.terminal == some true || node.dateRole == some "exit" then continue
+        unless c.sectionsByNode[dst]? == some ch.sectionId do continue
+        if node.jumps.any (fun j => j.kind == .menuReturn &&
+            j.target.sectionId == ch.sectionId && j.target.nodeId == dst) then continue
+        for hit in hits do
+          needed := addHit needed hit
+  return needed
+
 /-- The report is always computed from the final corpus, never from a discovery
 or expansion-time `Downstream` cache. Reusing that cache would let a group,
 strategy or light outcome checked on an earlier snapshot keep a `PASS` that the
@@ -70,41 +104,67 @@ private def checkDomains (p : Program) (graph : Graph) (c : Catalog) (book chapt
     (table : Guide.Menus) (menus : Array GameMenu) (claims : Array PersistentClaim)
     (idx : Tags) (locale : Array LocaleOutcome) (languages : Array String)
     (d : Discovery) (opts : VerifyOptions) : IO Report := do
-  let mut jobs := #[]
-  if opts.includes .badges then
-    jobs := jobs.push (← IO.asTask (IO.lazyPure fun _ => chapters.flatMap (badgeFindings · d.proved)))
-  if opts.includes .graph then
-    jobs := jobs.push (← IO.asTask do
-      let workers ← chapters.mapM fun ch => IO.asTask (IO.lazyPure fun _ => graphFindings p c ch d.db d.proved)
-      let edges ← collectRows workers
-      return edges ++ presentationFindings c chapters edges opts.sectionId.isSome)
-  if opts.includes .history then
-    jobs := jobs.push (← IO.asTask (historyFindings p c chapters d.db d.proved))
-    jobs := jobs.push (← IO.asTask (IO.lazyPure fun _ =>
-      chapters.flatMap fun ch => ch.nodes.flatMap fun n => formulaFindings p c n d.db))
+  -- Keep all `IO.wait` coordination on the main thread so worker threads in
+  -- Lean's fixed-size task pool only run leaf computations and never deadlock.
+  let cache ← buildPrefixCache p d.db (reportPrefixOffsets c chapters menus d opts)
   let lights := opts.lights book
-  let arms ← IO.asTask do
-    unless opts.includes .menus || lights do return #[]
-    let (_,_,rows) ← downstream p graph c book table idx d.db false (opts.includes .menus)
-      lights {}
-    return rows
-  if opts.includes .persistent then
-    jobs := jobs.push (← IO.asTask do
-      let rows ← IO.lazyPure fun _ => persistentFindings p c claims d.db d.proved
-      unless lights do return rows
-      let hidden ← IO.wait arms >>= IO.ofExcept
-      return rows ++ hidden.filter (·.kind == "hiddenOutcome"))
+  let badgesTask ← if opts.includes .badges then
+    some <$> IO.asTask (IO.lazyPure fun _ => chapters.flatMap (badgeFindings · d.proved))
+  else pure none
+  let graphWorkers ← if opts.includes .graph then
+    chapters.mapM fun ch => IO.asTask (IO.lazyPure fun _ => graphFindings p c ch d.db d.proved cache)
+  else pure #[]
+  let formulaTask ← if opts.includes .history then
+    some <$> IO.asTask (IO.lazyPure fun _ =>
+      chapters.flatMap fun ch => ch.nodes.flatMap fun n => formulaFindings p c n d.db)
+  else pure none
+  let persistentTask ← if opts.includes .persistent then
+    some <$> IO.asTask (IO.lazyPure fun _ => persistentFindings p c claims d.db d.proved)
+  else pure none
+  let promptTask ← if opts.includes .menus then
+    some <$> IO.asTask (IO.lazyPure fun _ => promptFindings p table d.db)
+  else pure none
+  let menuOutcomeTask ← if opts.includes .menus then
+    some <$> IO.asTask (IO.lazyPure fun _ => menuOutcomeFindings p table d.db locale languages)
+  else pure none
+  let menuLoopTask ← if opts.includes .menus then
+    some <$> IO.asTask (IO.lazyPure fun _ => menuLoopFindings p book table d.db opts.sectionId.isSome)
+  else pure none
+  let jumpWorkers ← if opts.includes .jumps then
+    chapters.mapM fun ch => IO.asTask (IO.lazyPure fun _ => jumpFindings p c ch d.db d.proved ++ commentFindings p c ch d.db)
+  else pure #[]
+  let historyRows ← if opts.includes .history then
+    historyFindings p c chapters d.db d.proved
+  else pure #[]
+  let menuOptionRows ← if opts.includes .menus then
+    menuFindingsIO p menus d.db cache
+  else pure #[]
+  let hiddenRows ← if opts.includes .menus || lights then do
+    let (_,_,rows) ← downstream p graph c book table idx d.db false (opts.includes .menus) lights {}
+    pure rows
+  else pure #[]
+  let mut rows := #[]
+  if let some task := badgesTask then
+    rows := rows ++ (← IO.wait task >>= IO.ofExcept)
+  if opts.includes .graph then
+    let edges ← collectRows graphWorkers
+    rows := rows ++ edges ++ presentationFindings c chapters edges opts.sectionId.isSome
+  if opts.includes .history then
+    rows := rows ++ historyRows
+    if let some task := formulaTask then
+      rows := rows ++ (← IO.wait task >>= IO.ofExcept)
+  if let some task := persistentTask then
+    rows := rows ++ (← IO.wait task >>= IO.ofExcept)
+    if lights then
+      rows := rows ++ hiddenRows.filter (·.kind == "hiddenOutcome")
   if opts.includes .menus then
-    jobs := jobs.push (← IO.asTask do
-      let hidden ← IO.wait arms >>= IO.ofExcept
-      return promptFindings p table d.db ++ menuFindings p menus d.db ++ menuOutcomeFindings p table d.db locale languages ++
-        menuLoopFindings p book table d.db opts.sectionId.isSome ++
-        hidden.filter (·.kind != "hiddenOutcome"))
+    let promptRows ← match promptTask with | some t => IO.wait t >>= IO.ofExcept | none => pure #[]
+    let outcomeRows ← match menuOutcomeTask with | some t => IO.wait t >>= IO.ofExcept | none => pure #[]
+    let loopRows ← match menuLoopTask with | some t => IO.wait t >>= IO.ofExcept | none => pure #[]
+    rows := rows ++ promptRows ++ menuOptionRows ++ outcomeRows ++ loopRows ++
+      hiddenRows.filter (·.kind != "hiddenOutcome")
   if opts.includes .jumps then
-    jobs := jobs.push (← IO.asTask do
-      let workers ← chapters.mapM fun ch => IO.asTask (IO.lazyPure fun _ => jumpFindings p c ch d.db d.proved ++ commentFindings p c ch d.db)
-      collectRows workers)
-  let rows ← collectRows jobs
+    rows := rows ++ (← collectRows jumpWorkers)
   let strategyMenus := strategyHiddenKeys table
   return ⟨rows.map fun f =>
     if f.status == "EVIDENCE_GAP" then

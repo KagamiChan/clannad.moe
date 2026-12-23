@@ -16,23 +16,28 @@ def replayStart (p : Program) (names : NameMode) (history : List Action)
     {names} (({} : Choices), (none : Option State), ([] : List (Cursor × Action))) history
   return ⟨s,m,entry,inputs⟩
 
-def traceInterval (p : Program) (db : Corpus) (h : Hit) (presentation : Bool) :
+def traceInterval (p : Program) (db : Corpus) (h : Hit) (presentation : Bool)
+    (cache : TracePrefixCache := #[]) :
     R (Certificate × EdgeStart) := do
   let some run := db.traces[h.trace]? | throw "unknown trace"
   let history := run.slice 0 h.start
   let actions := run.slice h.start h.stop
-  let some start := replayStart p run.names history presentation | throw "invalid trace interval"
+  let start? := match cache[h.trace]?.bind (·[h.start]?) with
+    | some s => some s
+    | none => replayStart p run.names history presentation
+  let some start := start? | throw "invalid trace interval"
   let some target := replay p start.state actions | throw "invalid trace interval"
   return (⟨run.names,history,actions,target⟩,start)
 
 private def acceptedTrace (p : Program) (c : Catalog) (chapter : Guide.Section) (db : Corpus)
-    (src dst : String) (presentation : Bool) : R (Certificate × EdgeStart × Hit) := do
+    (src dst : String) (presentation : Bool) (cache : TracePrefixCache := #[]) :
+    R (Certificate × EdgeStart × Hit) := do
   let hits := db.edgeHits chapter.sectionId src dst
   if hits.isEmpty then throw "unobserved successor"
   let idx := sectionIndex c chapter
   let mut lastError : Option String := none
   for hit in hits do
-    match traceInterval p db hit presentation with
+    match traceInterval p db hit presentation cache with
     | .error err => lastError := some err
     | .ok (cert,start) =>
       if edgeTarget p c chapter src dst idx cert.names start.state start.choices cert.actions ==
@@ -47,7 +52,8 @@ def edgeFromTrace (p : Program) (c : Catalog) (chapter : Guide.Section) (db : Co
 
 /-- Compare replay-derived successors against the declared graph, independently
 of the forward loop over declarations. Exiting a section ends its observation. -/
-def missingObserved (p : Program) (c : Catalog) (book : Array Guide.Section) (db : Corpus) :
+def missingObserved (p : Program) (c : Catalog) (book : Array Guide.Section) (db : Corpus)
+    (cache : TracePrefixCache := #[]) :
     Array Finding := Id.run do
   let declared := Std.HashSet.ofList (book.toList.flatMap fun ch =>
     ch.edges.toList.map (fun e => (e.fromId,e.to)))
@@ -62,7 +68,7 @@ def missingObserved (p : Program) (c : Catalog) (book : Array Guide.Section) (db
       if node.jumps.any (fun j => j.kind == .menuReturn &&
           j.target.sectionId == ch.sectionId && j.target.nodeId == dst) then continue
       for hit in hits do
-        let .ok (cert,start) := traceInterval p db hit false | continue
+        let .ok (cert,start) := traceInterval p db hit false cache | continue
         unless edgeTarget p c ch src dst idx cert.names start.state start.choices cert.actions ==
             some cert.target do continue
         missing := missing.push (finding "missingSuccessor" (src ++ " → " ++ dst) "ERROR"
@@ -142,19 +148,19 @@ def mappingFindings (c : Catalog) (ch : Guide.Section) : Array Finding :=
       s!"missing source mapping in {ch.sectionId} ({c.nodes[id]!.kind})" none
 
 def edgeEvidence (p : Program) (c : Catalog) (ch : Guide.Section) (corpus : Corpus)
-    (proved : Proved) (e : Guide.Edge) : R Evidence := do
+    (proved : Proved) (e : Guide.Edge) (cache : TracePrefixCache := #[]) : R Evidence := do
   let key := ch.sectionId ++ "/" ++ e.id
   if let some hit := proved[("edge",key)]? then return ⟨hit.stop⟩
   let some src := c.goals[e.fromId]? | throw s!"missing source anchor {e.fromId}"
   let some dst := c.goals[e.to]? | throw s!"missing target anchor {e.to}"
   unless src.any (fun a => dst.any (directCoverage c ch a ·)) do
     throw s!"incomplete intermediate card coverage in {ch.sectionId}"
-  let (cert,start,_hit) ← acceptedTrace p c ch corpus e.fromId e.to (needsEntry c e)
+  let (cert,start,_hit) ← acceptedTrace p c ch corpus e.fromId e.to (needsEntry c e) cache
   validateEndingFrom p c e cert (fun _ => some start)
   return ⟨cert.history.length+cert.actions.length⟩
 
 def graphFindings (p : Program) (c : Catalog) (ch : Guide.Section) (corpus : Corpus)
-    (proved : Proved) : Array Finding := Id.run do
+    (proved : Proved) (cache : TracePrefixCache := #[]) : Array Finding := Id.run do
   let mut rows := mappingFindings c ch
   let declared := Std.HashSet.ofList (ch.edges.toList.map fun e => (e.fromId,e.to))
   for (src,dst) in c.menuPairs do
@@ -174,9 +180,9 @@ def graphFindings (p : Program) (c : Catalog) (ch : Guide.Section) (corpus : Cor
       rows := rows.push (finding "edge" key "ERROR"
         s!"duplicate edge id {e.id} in {ch.sectionId}: {e.fromId} → {e.to} conflicts with {detail}" none)
       continue
-    let evidence := edgeEvidence p c ch corpus proved e
+    let evidence := edgeEvidence p c ch corpus proved e cache
     rows := rows.push (result "edge" key (evidence.map (·.steps)))
-  return rows ++ missingObserved p c #[ch] corpus
+  return rows ++ missingObserved p c #[ch] corpus cache
 
 /-- Lightweight graph gap scan: identical to `graphFindings` for `EVIDENCE_GAP`
 rows and passed edges, but skips `missingObserved` (which only emits `ERROR`). -/
