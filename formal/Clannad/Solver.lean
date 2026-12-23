@@ -360,26 +360,85 @@ def SearchDiag.merge (a b : SearchDiag) : SearchDiag :=
 
 def Graph.returnDistances (g : Graph) := distances g g.returns
 
+/-- Shared backward-slice cache keyed by `(targetNode, liveMask)`. -/
+abbrev SliceCache := Std.HashMap (Nat × Nat) Slice
+
 /-- The live inputs of each later goal flow backwards into the preceding slice.
 Prepare once for all legal prefixes considered for the same obligation. A goal
 cursor outside the graph is reported explicitly instead of looking exhausted. -/
-def prepareChecked (g : Graph) (ret : Array Nat) (goals : Array Observation) :
-    Array Slice × Option String := Id.run do
+def prepareCheckedCached (g : Graph) (ret : Array Nat) (cache : SliceCache)
+    (goals : Array Observation) : Array Slice × Option String × SliceCache := Id.run do
+  let mut cache := cache
   let mut slices := #[]
   let mut after := 0
   for k in [:goals.size] do
     let goal := goals[goals.size-1-k]!
     let i := g.vertex goal.cursor
     if i ≥ g.nodes.size then
-      return (#[], some s!"missing goal cursor {goal.cursor.scene}:{goal.cursor.pc}")
+      return (#[], some s!"missing goal cursor {goal.cursor.scene}:{goal.cursor.pc}", cache)
     let needed := (goal.branch.map (fun (e,_) => reads e)).getD 0 |||
       (goal.scope.map (fun (e,_) => reads e)).getD 0
-    let sl := slice g ret i (after ||| needed)
+    let mask := after ||| needed
+    let key := (i, mask)
+    let sl ← match cache[key]? with
+      | some cached => pure cached
+      | none =>
+        let computed := slice g ret i mask
+        cache := cache.insert key computed
+        pure computed
     if k+1 < goals.size then
       let prev := g.vertex goals[goals.size-2-k]!.cursor
       after := sl.live[prev]!
     slices := slices.push sl
-  return (slices.reverse,none)
+  return (slices.reverse, none, cache)
+
+def prepareChecked (g : Graph) (ret : Array Nat) (goals : Array Observation) :
+    Array Slice × Option String :=
+  let (slices, reason, _) := prepareCheckedCached g ret {} goals
+  (slices, reason)
+
+/-- Populate a shared `SliceCache` across all goal plans in parallel by backward
+stage, so each unique `(targetNode, liveMask)` fixpoint is computed at most once. -/
+def populateSliceCache (g : Graph) (ret : Array Nat) (cache : SliceCache)
+    (goalArrays : Array (Array Observation)) : IO SliceCache := do
+  let mut cache := cache
+  let mut active : Array (Array Observation × Nat) := #[]
+  for goals in goalArrays do
+    unless goals.isEmpty do
+      active := active.push (goals, 0)
+  let mut stage := 0
+  while !active.isEmpty do
+    let mut missing : Std.HashSet (Nat × Nat) := {}
+    for (goals, after) in active do
+      let goal := goals[goals.size - 1 - stage]!
+      let i := g.vertex goal.cursor
+      if i < g.nodes.size then
+        let needed := (goal.branch.map (fun (e,_) => reads e)).getD 0 |||
+          (goal.scope.map (fun (e,_) => reads e)).getD 0
+        let key := (i, after ||| needed)
+        unless cache.contains key do
+          missing := missing.insert key
+    if !missing.isEmpty then
+      let jobs ← missing.toArray.mapM fun key => do
+        let job ← IO.asTask (IO.lazyPure fun _ => slice g ret key.1 key.2)
+        return (key, job)
+      for (key, job) in jobs do
+        let sl ← IO.wait job >>= IO.ofExcept
+        cache := cache.insert key sl
+    let mut nextActive : Array (Array Observation × Nat) := #[]
+    for (goals, after) in active do
+      if stage + 1 < goals.size then
+        let goal := goals[goals.size - 1 - stage]!
+        let i := g.vertex goal.cursor
+        if i < g.nodes.size then
+          let needed := (goal.branch.map (fun (e,_) => reads e)).getD 0 |||
+            (goal.scope.map (fun (e,_) => reads e)).getD 0
+          let sl := cache[(i, after ||| needed)]!
+          let prev := g.vertex goals[goals.size - 2 - stage]!.cursor
+          nextActive := nextActive.push (goals, sl.live[prev]!)
+    active := nextActive
+    stage := stage + 1
+  return cache
 
 def prepare (g : Graph) (ret : Array Nat) (goals : Array Observation) : Array Slice :=
   (prepareChecked g ret goals).1

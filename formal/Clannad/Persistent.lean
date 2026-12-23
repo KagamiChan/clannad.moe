@@ -201,18 +201,16 @@ private def consumeOrdered (p : Program) (c : Catalog) (b : PersistentBinding)
       (tail,true)
     else (g :: rest,false)
 
-/-- A write-only binding is complete only when every stated goal is visited in
-order in one uninterrupted run. In particular, the write alone cannot stand in
-for the mapped card, and a title entry between the write and that card breaks
-the claim. -/
-private def checkOrderedRun (p : Program) (c : Catalog) (b : PersistentBinding)
-    (goals : List BindingGoal) (cert : Certificate) : Bool := Id.run do
-  let some (start,mem) := withHistory p {names := cert.names} {} cert.history | return false
+/-- Interval-start variant of `checkOrderedRun` when `(start, mem)` is already
+the result of `withHistory` on the certificate's history prefix. -/
+def checkOrderedRunFrom (p : Program) (c : Catalog) (b : PersistentBinding)
+    (goals : List BindingGoal) (start : State) (mem : Choices)
+    (actions : List Action) (target : State) : Bool := Id.run do
   let mut s := start
   let mut mem := mem
   let mut pending := goals
   let mut started := false
-  for a in cert.actions do
+  for a in actions do
     -- A title entry between the write and its card breaks that arm. Start a new
     -- arm instead of rejecting the whole run, so an earlier incomplete arm
     -- cannot hide a later valid pair in the same saved trace.
@@ -226,7 +224,16 @@ private def checkOrderedRun (p : Program) (c : Catalog) (b : PersistentBinding)
     let some next := transition p s a | return false
     mem := recordChoice p mem s a
     s := next
-  return pending.isEmpty && started && s == cert.target
+  return pending.isEmpty && started && s == target
+
+/-- A write-only binding is complete only when every stated goal is visited in
+order in one uninterrupted run. In particular, the write alone cannot stand in
+for the mapped card, and a title entry between the write and that card breaks
+the claim. -/
+private def checkOrderedRun (p : Program) (c : Catalog) (b : PersistentBinding)
+    (goals : List BindingGoal) (cert : Certificate) : Bool := Id.run do
+  let some (start,mem) := withHistory p {names := cert.names} {} cert.history | return false
+  return checkOrderedRunFrom p c b goals start mem cert.actions cert.target
 
 /-- Cut a stored run at the first step that completes both the write and the
 mapped card site. The returned certificate is replayed independently from the

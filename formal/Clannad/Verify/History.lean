@@ -240,6 +240,13 @@ private def siblingTasks (p : Program) (c : Catalog) (ch : Guide.Section) (n : G
     plans := plans
     covered := fun db => siblingChoiceCovered p c ch n db.atSite
     accepts := siblingChoiceCheck p c ch n
+    acceptsFrom := some fun names start actions target =>
+      match actions.getLast? with
+      | some a =>
+        match replayWithInputs p start.state start.choices start.inputs actions.dropLast with
+        | some (s,mem,inputs) => siblingChoiceCheckFrom p c ch n names s mem inputs a target
+        | none => false
+      | none => false
     historySites := Std.HashSet.ofList (opts.toList.map (·.cursor))
     indexed := some fun db =>
       (guards.toList.flatMap fun g => (db.atSiteHits g.cursor).toList.map (·.2)).toArray
@@ -251,6 +258,13 @@ private def siblingTasks (p : Program) (c : Catalog) (ch : Guide.Section) (n : G
       plans := skipPlans
       covered := fun db => siblingSkipCovered p c ch n db.atSite
       accepts := siblingSkipCheck p c ch n
+      acceptsFrom := some fun names start actions target =>
+        match actions.getLast? with
+        | some a =>
+          match withHistory p start.state start.choices actions.dropLast with
+          | some (s,mem) => siblingSkipCheckFrom p c ch n names s mem a target
+          | none => false
+        | none => false
       historySites := Std.HashSet.ofList (opts.toList.map (·.cursor))
       indexed := some fun db =>
         (guards.toList.flatMap fun g => (db.atSiteHits g.cursor).toList.map (·.2)).toArray
@@ -327,6 +341,19 @@ def historyTasks (p : Program) (c : Catalog) (ch : Guide.Section) (n : Guide.Nod
           pure (VisitQuery.mk opts (lastVisit opts loaded))
         else pure tracked.prior
         return if skip then prior.visit.isNone else prior.selected
+      let acceptsFrom : Option (NameMode → EdgeStart → List Action → State → Bool) :=
+        if saved && !skip then none
+        else some fun names start actions target => Id.run do
+          let some a := actions.getLast? | return false
+          let some (s,mem,inputs) :=
+            replayWithInputs p start.state start.choices start.inputs actions.dropLast
+            | return false
+          if saved then
+            unless allowsHistory excluded mem do return false
+            return guards.any fun g => opts.any fun o =>
+              savedVisitFrom p opts o g names s mem a target true
+          return guards.any fun g => opts.any fun o =>
+            checkChoiceHistoryFrom p opts o g names s mem inputs a target skip excluded siblingLimit
       let plans := guards.toList.flatMap fun g =>
         [[g]] ++ (if skip || usesSchoolSave c n then [] else opts.toList.map fun o => [o,g])
       let key := (if skip then "includesSkipped" else kind,n.id)
@@ -338,6 +365,7 @@ def historyTasks (p : Program) (c : Catalog) (ch : Guide.Section) (n : Guide.Nod
           g.matches point.path.state .advance && eligible point.memory && (point.path.step p .advance).any fun t =>
             check ⟨t.state.names,expand point.path.moves,[.advance],t.state⟩
         accepts := check
+        acceptsFrom := acceptsFrom
         historySites := Std.HashSet.ofList ((opts ++ (excludedOptions c n).flatten).toList.map (·.cursor))
         indexed := some fun db => Id.run do
           let mut hits := #[]

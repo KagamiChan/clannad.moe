@@ -395,11 +395,28 @@ private def Corpus.addTitle (db : Corpus) (path : Path) : Corpus :=
   else {db with titles := db.titles.push path, titleSet := db.titleSet.insert path.state}
 
 /-- Keep the most recent uninterrupted common-ending entry only for a
-presentation check. Both modes produce the same starting state and choices. -/
+presentation check. Both modes produce the same starting state and choices.
+`inputs` records current-run menu and dialog inputs `(pos, action)` since the
+latest `.enter _`, newest first, so cached prefix checks can reconstruct fork
+tapes without re-replaying history from step 0. -/
 structure EdgeStart where
   state : State
   choices : Choices
   entry : Option State := none
+  inputs : List (Cursor × Action) := []
+
+def recordInput (inputs : List (Cursor × Action)) (s : State) (a : Action) : List (Cursor × Action) :=
+  match a, s.cursor with
+  | .enter _, _ => []
+  | .choose _, some pos | .answer _, some pos => (pos, a) :: inputs
+  | _, _ => inputs
+
+def replayWithInputs (p : Program) (s : State) (mem : Choices) (inputs : List (Cursor × Action)) :
+    List Action → Option (State × Choices × List (Cursor × Action))
+  | [] => some (s, mem, inputs)
+  | a :: rest => do
+    let next ← transition p s a
+    replayWithInputs p next (recordChoice p mem s a) (recordInput inputs s a) rest
 
 def endingEntry (s : State) (entry : Option State) (a : Action) : Option State :=
   if a matches .enter _ | .interrupt then none
@@ -413,6 +430,7 @@ def replayTraceStarts (p : Program) (tape : Trace) (offsets : Array Nat) :
   let mut s : State := {names := tape.names}
   let mut mem : Choices := {}
   let mut entry : Option State := none
+  let mut inputs : List (Cursor × Action) := []
   let mut offset := 0
   let mut run := 0
   let mut used := 0
@@ -435,10 +453,11 @@ def replayTraceStarts (p : Program) (tape : Trace) (offsets : Array Nat) :
       let some next := transition p s a | return out
       entry := endingEntry s entry a
       mem := recordChoice p mem s a
+      inputs := recordInput inputs s a
       s := next
       used := used + 1
       offset := offset + 1
-    out := out.insert target ⟨s,mem,entry⟩
+    out := out.insert target ⟨s,mem,entry,inputs⟩
   return out
 
 /-- Index the actual ordered observations of a replay. Title entry starts a new

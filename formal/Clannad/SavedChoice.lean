@@ -153,6 +153,15 @@ private def savedVisitOnce (p : Program) (options : Array Observation) (choice c
     (withHistory p {names := cert.names} {} cert.history).any fun (s,m) =>
       savedVisitAt p options choice current cert skipped s m
 
+/-- Cached-prefix variant of `savedVisitOnce` when `(s, m)` is already the
+result of `withHistory` on the prefix before `a`. -/
+def savedVisitFrom (p : Program) (options : Array Observation) (choice current : Observation)
+    (names : NameMode) (s : State) (m : Choices) (a : Action) (target : State)
+    (skipped := false) : Bool :=
+  a == .advance && current.branch.isSome && validProfile p names &&
+    archiveMatches options choice skipped m && current.matches s .advance &&
+    transition p s .advance == some target
+
 @[csimp] theorem savedVisit_eq_once : @savedVisit = savedVisitOnce := by
   funext p opts choice current cert skipped
   by_cases actions : cert.actions = [.advance]

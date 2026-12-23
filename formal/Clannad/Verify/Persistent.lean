@@ -68,17 +68,20 @@ def persistentTasks (p : Program) (c : Catalog) (_book : Array Guide.Section)
     if claim.bindings.isEmpty then continue
     let histories := claim.bindings.toList.flatMap fun b =>
       (nodeHistorySites c (c.nodes[b.card]!)).toList
-    let fastCheck := claim.bindings.all fun b => b.write.isNone && b.span == 1
+    let fastCheck := claim.bindings.all fun b => b.write.isSome || b.span == 1
     let acceptsFrom : Option (NameMode → EdgeStart → List Action → State → Bool) :=
       if fastCheck then
         some fun names start actions target =>
           validProfile p names && claim.bindings.any fun b =>
-            match actions.getLast? with
-            | some .advance =>
-              match withHistory p start.state start.choices actions.dropLast with
-              | some (s,m) => checkPersistentSpan p c b s m 0 target
-              | none => false
-            | _ => false
+            if b.write.isSome then
+              checkOrderedRunFrom p c b b.goals start.state start.choices actions target
+            else
+              match actions.getLast? with
+              | some .advance =>
+                match withHistory p start.state start.choices actions.dropLast with
+                | some (s,m) => checkPersistentSpan p c b s m 0 target
+                | none => false
+              | _ => false
       else none
     work := work.push {
       key := ("persistentOutcome",claim.key)
