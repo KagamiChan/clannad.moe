@@ -95,19 +95,17 @@
     "node.apr24_0690.comment.eventNote": "",
     "node.apr24_0690.comment.select": "选 Master 会回到本菜单，请改选 Lv1 或 Lv2 继续。",
     "node.apr24_0700.text": "用鼻子喝饮料",
-    "node.apr24_0700.aside.0": "「用鼻子喝饮料」升级/达成",
     "node.apr24_0710.text": "丢到别的地方",
-    "node.apr24_0710.aside.0": "「丢到别的地方」升级/达成",
     "node.apr24_0720.text": "替换聊天对象",
-    "node.apr24_0720.aside.0": "「替换聊天对象」升级/达成",
     "node.apr24_0730.text": "替换怀中雕刻",
-    "node.apr24_0730.aside.0": "「替换怀中雕刻」升级",
     "node.apr24_0740.text": "继续渚线",
     "node.apr24_0810.text": "继续公共路线",
     "subgraph.group_apr24_0240.label": "春原的玩笑（三）",
     "subgraph.group_apr24_0630.label": "风子大师（四）",
     "subgraph.group_apr24_0310.label": "A",
     "node.apr24_0490.comment.select": "沿{2}前进后，只有下一张卡片{1}对应{3}或未触发时，才会完全进入{0}。",
-    "node.apr24_0731.text": "已进入渚线"
+    "node.apr24_0731.text": "已进入渚线",
+    "aside.prankLevelOrMaster": "提升一级或达成 Master",
+    "aside.prankLevelUp": "提升一级"
   }
 }

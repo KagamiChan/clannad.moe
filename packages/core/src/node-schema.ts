@@ -9,6 +9,10 @@ export function nodeSchemas(zod: typeof z) {
   const ref = z.strictObject({ sectionId: id, nodeId: id })
   const color = z.enum(['red', 'blue'])
   const flags = z.array(z.boolean()).length(8)
+  const selectRef = z.discriminatedUnion('kind', [
+    ref.extend({ kind: z.literal('node'), color }),
+    z.strictObject({ kind: z.literal('route'), routeId: id, effect: z.literal('enter'), color }),
+  ])
   const comment = z.strictObject({
     titleId: id.optional(),
     summaryId: id,
@@ -16,14 +20,7 @@ export function nodeSchemas(zod: typeof z) {
     eventNoteId: id,
     selectId: id.optional(),
     events: flags,
-    selectRefs: z
-      .array(
-        z.discriminatedUnion('kind', [
-          ref.extend({ kind: z.literal('node'), color }),
-          z.strictObject({ kind: z.literal('route'), routeId: id, effect: z.literal('enter'), color }),
-        ]),
-      )
-      .optional(),
+    selectRefs: z.array(selectRef).optional(),
     rules: z
       .array(
         z.strictObject({
@@ -98,6 +95,7 @@ export function nodeSchemas(zod: typeof z) {
     visibility: z.enum(['visible', 'hidden']).optional(),
     clicks: z.strictObject({ box: int, line: int }),
     asideNoteIds: z.array(id),
+    asideRefs: z.array(selectRef).optional(),
     comment: comment.optional(),
     routeBadges: z.array(
       z.strictObject({

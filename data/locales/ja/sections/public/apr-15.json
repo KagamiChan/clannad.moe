@@ -46,7 +46,7 @@
     "node.apr15_0230.text": "昼休み、中庭の少女との会話",
     "node.apr15_0230.comment.title": "条件分岐",
     "node.apr15_0230.comment.summary": "",
-    "node.apr15_0230.comment.caution": "条件分岐ではルートの状態や以前の選択を確認する。選んだ答えに対応する矢印をたどり、選択肢が出なかった場合は「未発生」を含む矢印に進む。",
+    "node.apr15_0230.comment.caution": "条件分岐ではルートの状態や以前の選択を確認する。選んだ答えに対応する矢印をたどり、選択肢が出なかった場合は「未発生を含む」が付いた{0}に進む。",
     "node.apr15_0230.comment.eventNote": "",
     "node.apr15_0260.text": "昼休みに中庭で見た少女を思い出す",
     "node.apr15_0260.comment.summary": "",

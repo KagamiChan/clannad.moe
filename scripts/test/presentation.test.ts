@@ -479,7 +479,11 @@ test('drawer, cached reading and full Markdown agree on node facts in every loca
         for (const jump of raw.jumps) {
           if (jump.kind !== 'retry') continue
           const to = jump.target.nodeId
-          assert.equal(count(html, '#' + to + '"'), 1, id)
+          const asideLinks = entry.notes.reduce(
+            (sum, note) => sum + (note.parts?.filter((part) => part.target?.nodeId === to).length ?? 0),
+            0,
+          )
+          assert.equal(count(html, '#' + to + '"'), 1 + asideLinks, id)
           assert.equal(count(card, '#' + to + ')'), 1, id)
           assert.equal(count(drawer, 'data-retry-target="' + to + '"'), 1, id)
           for (const edge of section.edges.filter((e) => e.from === id && isDrawnEdge(e))) {

@@ -120,11 +120,8 @@
     "node.apr23_1030.comment.eventNote": "",
     "node.apr23_1030.comment.select": "4月23日から26日まで、{0}のレベル2は4月18日の選択で場所が変わる。\n• {1} → {2} → {3} なら資料室\n• それ以外は校長室\nMaster を選ぶとこのメニューに戻る。Lv1 か Lv2 を選ぶと先に進む。",
     "node.apr23_1040.text": "鼻からジュースを飲ませる",
-    "node.apr23_1040.aside.0": "「鼻からジュースを飲ませる」レベルアップ／達成",
     "node.apr23_1050.text": "どこかに置いてくる",
-    "node.apr23_1050.aside.0": "「どこかに置いてくる」レベルアップ／達成",
     "node.apr23_1060.text": "話している相手をすり替える",
-    "node.apr23_1060.aside.0": "「話している相手をすり替える」がレベルアップ",
     "subgraph.group_apr23_0280.label": "春原の冗談（2）",
     "subgraph.group_apr23_0670.label": "有紀寧のおまじない",
     "subgraph.group_apr23_0970.label": "風子マスター（3）",
@@ -142,6 +139,8 @@
     "node.apr23_1061.comment.summary": "",
     "node.apr23_1061.comment.caution": "",
     "node.apr23_1061.comment.eventNote": "",
-    "node.apr23_1061.comment.select": "4月21日の{0}で{1}を選ぶと、渚または風子ルートに残る。"
+    "node.apr23_1061.comment.select": "4月21日の{0}で{1}を選ぶと、渚または風子ルートに残る。",
+    "aside.prankLevelOrMaster": "レベルアップまたは Master 達成",
+    "aside.prankLevelUp": "レベルアップ"
   }
 }
