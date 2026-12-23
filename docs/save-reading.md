@@ -147,9 +147,13 @@ and `SIGLUSENGINE_STEAM.sav`. Selecting one alone gives an unsupported-file erro
 
 Nagisa’s Good Ending stores School Life choices in `G[50..63]`
 (`seen6514.ss:725–738`). AFTER STORY restores them at `seen6800.ss:8–21`.
-Only when `G[1] === 1` and every field below is binary does import replace
-the eight answers in `plannerHistoryAtom.school`. Otherwise the previous
-answers remain intact. A dash represents a skipped choice stored as `null`.
+Importing a verified global save with `G[1] === 0` (uncleared) clears the
+stored School Life answers in `plannerHistoryAtom.school`. When `G[1] === 1`,
+the import replaces all eight answers only if every field below is binary.
+Missing or invalid values for `G[1]` or, on a cleared save, any required
+field leave the stored answers unchanged.
+
+A dash represents a skipped choice stored as `null`.
 The first matching set flag wins.
 
 | Question | Set flag and answer | Default |
