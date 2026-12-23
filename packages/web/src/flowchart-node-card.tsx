@@ -29,7 +29,7 @@ import { Badge, badgeVariants } from '@/components/ui/badge'
 import { cn } from '@/lib/utils'
 import { LightOrbMark } from './brand'
 import { EventIcon } from './icons'
-import { coreValue, kindLabel, m, type Lang } from './i18n'
+import { coreValue, kindLabel, localeSeparator, m, type Lang } from './i18n'
 import { shortEventLabel, type CardSlots } from './card-slots'
 
 type FlowchartNodeCardData = {
@@ -256,7 +256,7 @@ export function RouteEffectBadge({
       icon="leading"
       size={compact ? 'compact' : 'default'}
       className={cn('whitespace-normal', compact && 'max-w-full wrap-anywhere')}
-      title={label && label !== description ? description + ' · ' + label : description}
+      title={label && label !== description ? description + localeSeparator(lang) + label : description}
     >
       <Icon size={variant === 'untrigger' ? 8 : 10} strokeWidth={variant === 'untrigger' ? 2.4 : 2.6} aria-hidden />
       <span>{label || description}</span>

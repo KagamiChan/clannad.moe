@@ -258,6 +258,7 @@ export function createPlannerDomain(plannerData: PlannerData) {
         : pathPlanner.requirements([...progress], context?.school),
       selected && context.full,
       m.ui_route_era_school({}, locale),
+      lang,
     )
   }
 

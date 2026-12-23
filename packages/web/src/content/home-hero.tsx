@@ -6,7 +6,7 @@ import type { ReactNode } from 'react'
 import { useAsyncResource } from '../use-async-resource'
 import { loadResumeIndex } from '../data'
 import { resolveResumeSection } from '../data-codec'
-import { LANG_KEY, m, type Lang } from '../i18n'
+import { LANG_KEY, localeSeparator, m, type Lang } from '../i18n'
 import { sectionLink } from '../manifest'
 import { companionTabAtom, guidePanelAtom, lastSaveSyncAtom, plannerTargetAtom, progressAtom } from '../state'
 
@@ -47,7 +47,7 @@ function useResume(lang: Lang) {
     }
   }
   if (synced) {
-    return { sectionId, openPlan: true, title: m.ui_companion_title({}, locale) + ' · ' + synced.fileName }
+    return { sectionId, openPlan: true, title: m.ui_companion_title({}, locale) + localeSeparator(lang) + synced.fileName }
   }
 }
 

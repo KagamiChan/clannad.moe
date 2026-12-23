@@ -36,7 +36,7 @@ import {
 import { Button } from '@/components/ui/button'
 import { NativeSelect } from '@/components/ui/native-select'
 import { cn } from '@/lib/utils'
-import { coreValue, m, routeLabel, type Lang } from './i18n'
+import { coreValue, localeSeparator, m, routeLabel, type Lang } from './i18n'
 import { LightOrbMark } from './brand'
 import { EventIcon, RouteIcon } from './icons'
 import { manifest, routeOfSection, sectionLink } from './manifest'
@@ -315,12 +315,20 @@ function TargetPicker({ model, picker, school, focus }: PickerProps) {
                             {meta.safeTag}
                           </span>
                         )}
-                        {disambiguation && <span className="sr-only"> · {disambiguation}</span>}
+                        {disambiguation && (
+                          <span className="sr-only">
+                            {localeSeparator(lang)}
+                            {disambiguation}
+                          </span>
+                        )}
                       </span>
                       {done && (
                         <Badge variant="leaf" className="p-1">
                           <Check size={13} aria-hidden="true" />
-                          <span className="sr-only"> · {m.ui_plan_collected({}, locale)}</span>
+                          <span className="sr-only">
+                            {localeSeparator(lang)}
+                            {m.ui_plan_collected({}, locale)}
+                          </span>
                         </Badge>
                       )}
                     </Button>
@@ -391,7 +399,9 @@ function SmartRecommendations({ model, school }: Omit<PickerProps, 'picker' | 'f
               </button>
               {ending && (
                 <button type="button" className={cn(linkClass, 'px-2 py-1 text-xs')} onClick={() => choose(ending.id)}>
-                  {m.ui_plan_route_ending({}, locale)} · {displayTitle(ending.id)}
+                  {m.ui_plan_route_ending({}, locale)}
+                  {localeSeparator(lang)}
+                  {displayTitle(ending.id)}
                 </button>
               )}
             </div>
@@ -912,7 +922,9 @@ function ActivePlanView({ model, planner, chosen, activePlan, onTabChange }: Act
                   jump(pathPlanner.siteChoice(conflictSite, id), true)
                 ) : (
                   <>
-                    {jump(conflictSite, true)} · {answerLabel(model, conflict.key, id)}
+                    {jump(conflictSite, true)}
+                    {localeSeparator(lang)}
+                    {answerLabel(model, conflict.key, id)}
                   </>
                 )}
               </span>
@@ -969,8 +981,9 @@ function ActivePlanView({ model, planner, chosen, activePlan, onTabChange }: Act
           const site = pathPlanner.activeSite(key, history.start)
           return (
             <p className="text-xs" key={key} data-plan-inferred={key}>
-              <strong>{m.ui_plan_critical({}, locale)}</strong> ·{' '}
-              {historyTitle(domain, site, displayTitle, chapterTitle)}
+              <strong>{m.ui_plan_critical({}, locale)}</strong>
+              {localeSeparator(lang)}
+              {historyTitle(domain, site, displayTitle, chapterTitle, lang)}
               {colon}
               {answerLabel(model, key, answer, site)}
             </p>
@@ -991,7 +1004,7 @@ function ActivePlanView({ model, planner, chosen, activePlan, onTabChange }: Act
                 onHistory({ ...history, [scope]: remaining })
               }}
             >
-              {historyTitle(domain, site, displayTitle, chapterTitle, {
+              {historyTitle(domain, site, displayTitle, chapterTitle, lang, {
                 colon,
                 answer: answerLabel(model, key, answer, site),
               })}
@@ -1027,13 +1040,15 @@ function ActivePlanView({ model, planner, chosen, activePlan, onTabChange }: Act
                     {group.map(({ node, branch, date, skipped }) => (
                       <li key={node}>
                         <span className="text-[var(--ink-secondary)]">
-                          {date ? displayTitle(date) : chapterTitle(pathPlanner.sectionOf(node))} ·{' '}
+                          {date ? displayTitle(date) : chapterTitle(pathPlanner.sectionOf(node))}
+                          {localeSeparator(lang)}
                         </span>
                         {jump(node)}
                         {branch !== node && <> → {jump(branch)}</>}
                         {skipped?.map((key) => (
                           <span key={key} className="block">
-                            {displayTitle(pathPlanner.activeSite(key, history.start ?? chosen.id))} ·{' '}
+                            {displayTitle(pathPlanner.activeSite(key, history.start ?? chosen.id))}
+                            {localeSeparator(lang)}
                             {m.ui_plan_history_skip({}, locale)}
                           </span>
                         ))}
@@ -1069,13 +1084,14 @@ function historyTitle(
   key: string,
   displayTitle: (id: string) => string,
   chapterTitle: (id: string) => string,
+  lang: Lang,
   confirmed?: { colon: string; answer: string },
 ) {
   const { pathPlanner, plannerData } = domain
   const parent = pathPlanner.observationParent(key)
   const date = plannerData.saveDates[key]
   const heading = date ? displayTitle(date) : chapterTitle(pathPlanner.sectionOf(key))
-  return historyLabel(heading, parent && displayTitle(parent), displayTitle(key), confirmed)
+  return historyLabel(heading, parent && displayTitle(parent), displayTitle(key), confirmed, lang)
 }
 
 function HistoryQuestions({
@@ -1097,11 +1113,13 @@ function HistoryQuestions({
     return (
       <label className="block space-y-1" key={scope + ':' + key}>
         <span className="block font-semibold wrap-anywhere">
-          {historyTitle(domain, site, displayTitle, chapterTitle)}
+          {historyTitle(domain, site, displayTitle, chapterTitle, lang)}
         </span>
         {required && (
           <small className="block text-[var(--accent-leaf)]">
-            {m.ui_plan_critical({}, locale)} · {needed.join(' / ')}
+            {m.ui_plan_critical({}, locale)}
+            {localeSeparator(lang)}
+            {needed.join(' / ')}
           </small>
         )}
         <NativeSelect
@@ -1188,7 +1206,7 @@ function PlanChecklist({
     const destination = point.arms[0].destinations[0]
     return (
       <div key={step.visit} data-save-return={step.menu} className="grid min-w-0 gap-1 py-2">
-        <strong>{historyTitle(domain, step.menu, displayTitle, chapterTitle)}</strong>
+        <strong>{historyTitle(domain, step.menu, displayTitle, chapterTitle, lang)}</strong>
         {step.conditional === true && <p>{m.ui_plan_if_shown({}, locale)}</p>}
         {step.variable && destination.prior.map((reason, i) => <p key={i}>{reason.label}</p>)}
         <p>{m.ui_save_if({ choice: answerLabel(model, step.menu, step.choice) }, locale)}</p>
@@ -1230,7 +1248,7 @@ function PlanChecklist({
         return (
           <section className="min-w-0" key={key}>
             <h3 className="mb-1.5 border-b border-[var(--border-soft)] pb-1 text-xs font-semibold text-muted-foreground">
-              {date && displayTitle(date) !== title ? title + ' · ' + displayTitle(date) : title}
+              {date && displayTitle(date) !== title ? title + localeSeparator(lang) + displayTitle(date) : title}
             </h3>
             <ul className="divide-y divide-border">
               {steps.map((step) => {

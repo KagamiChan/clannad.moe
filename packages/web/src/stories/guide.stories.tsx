@@ -3,7 +3,7 @@ import type { Meta, StoryObj } from '@storybook/react-vite'
 import { Button } from '@/components/ui/button'
 import { CommentBody } from '../comment-body'
 import { GuideDialog } from '../guide-dialog'
-import { m, type Lang } from '../i18n'
+import { localeSeparator, m, type Lang } from '../i18n'
 import { loadExamples, storyRouter } from './node-example-loader'
 import { RouterContextProvider } from '@tanstack/react-router'
 import { storyLocale } from './story-locale'
@@ -33,7 +33,9 @@ export const CommentBodyStory: Story = {
               className="drawer grid w-[min(420px,100%)] gap-3 rounded-xl border border-border bg-white p-5"
             >
               <h3>
-                {m.ui_note_label({}, { locale: lang })} · {node.comment!.title}
+                {m.ui_note_label({}, { locale: lang })}
+                {localeSeparator(lang)}
+                {node.comment!.title}
               </h3>
               <CommentBody comment={node.comment!} lang={lang} />
             </div>
