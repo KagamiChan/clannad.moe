@@ -52,7 +52,7 @@ export type CompanionModel = {
   chapterTitle: (section: string) => string
   schoolLabel: (id: string) => string
   choose: (id: string, group?: TargetGroup, start?: string) => void
-  onToggle: (key: string) => void
+  onToggle: (key: string, clearLegacy?: boolean) => void
   markSchool: (marked: boolean) => void
   onOrbCountChange: (next: number) => void
   onJumpStep: PlannerControls['onJumpStep']

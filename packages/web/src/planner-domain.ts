@@ -57,8 +57,16 @@ export function resolveTargetId(id: string) {
 }
 
 export const schoolOrder = plannerData.preferences.schoolOrder
-export const { completionKeys, isCompleted, feasibleOrb, nextOrbs, recommendations, orbTargets } =
-  createRecommendations(plannerData, pathPlanner)
+export const {
+  completionKeys,
+  completionAliases,
+  hasCompletionKey,
+  isCompleted,
+  feasibleOrb,
+  nextOrbs,
+  recommendations,
+  orbTargets,
+} = createRecommendations(plannerData, pathPlanner)
 export const milestones = PLANNER_CLEAR_FLAGS.filter(
   (flag) =>
     flag !== tapeCounter.flag &&
@@ -67,8 +75,13 @@ export const milestones = PLANNER_CLEAR_FLAGS.filter(
     !orbKeys.has(plannerClearKey(flag)),
 )
 
-export function toggleProgress(old: string[], key: string) {
-  return toggleProgressMark(old, key, orbKeys)
+export function toggleProgress(old: string[], key: string, clearLegacy = false) {
+  const aliases = completionAliases(key)
+  if (!aliases.length) return toggleProgressMark(old, key, orbKeys)
+  const cleaned = old.filter((k) => !aliases.includes(k))
+  if (old.includes(key)) return toggleProgressMark(cleaned, key, orbKeys)
+  if (clearLegacy && cleaned.length !== old.length) return cleaned
+  return toggleProgressMark(cleaned, key, orbKeys)
 }
 
 export function toggleAchievement(old: string[], a: SteamAchievement) {

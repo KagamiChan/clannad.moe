@@ -798,7 +798,7 @@ function ActivePlanView({ model, planner, chosen, activePlan, onTabChange }: Act
                 data-plan-completion
                 aria-pressed={achieved}
                 className={cn(linkClass, 'mt-2 text-xs')}
-                onClick={() => onToggle(chosen.id)}
+                onClick={() => onToggle(completionKeys(chosen)[0], true)}
               >
                 {(achieved ? m.ui_plan_undo_done : m.ui_plan_mark_done)({}, locale)}
               </button>

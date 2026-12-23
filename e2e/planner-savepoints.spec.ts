@@ -459,7 +459,7 @@ test.describe(() => {
     await orbs.fill('1')
     await plan.click()
     async function checkWishes(unlocked: boolean) {
-      await button(/^特殊事件（/).click()
+      await button(/^特殊事件场景（/).click()
       for (const id of ['nagisa_1330', 'nagisa_1360']) {
         await companion.pickTarget(id)
         if (unlocked) await expect(tick).toBeVisible()
@@ -922,7 +922,7 @@ test('event picker restores completed targets and supports mobile replay', async
   for (const name of ['Misae’s Light Orb', 'Koumura’s Light Orb']) {
     await expect(cards.getByText(name, { exact: true })).toHaveCount(1)
   }
-  await page.getByRole('button', { name: /^Special Events/ }).click()
+  await page.getByRole('button', { name: /^Event Scenes/ }).click()
   await expect(cards.locator('.cvg-event-icon')).toHaveCount(13)
   await expect(cards.locator('.lucide-sparkles')).toHaveCount(1)
   const branches = await page
@@ -1318,4 +1318,61 @@ test('overview Steam achievements keep browse-mode save badges and sidebar count
   await expect(companion.panel.locator('[data-plan-status=collected]')).toBeVisible()
   await expect(pill).toHaveCount(0)
   await expect(markers).toHaveCount(0)
+})
+
+test('special event marks sync bidirectionally between Route Plan and My Progress with legacy alias cleanup', async ({
+  page,
+  guide,
+  companion,
+}) => {
+  const panel = companion.panel
+  const plan = companion.tab('plan')
+  const progress = companion.tab('progress')
+  const button = (name: string | RegExp) => panel.getByRole('button', { name })
+  await page.addInitScript(() => {
+    if (!sessionStorage.getItem('seeded-legacy')) {
+      sessionStorage.setItem('seeded-legacy', '1')
+      localStorage.setItem('clannad:progress', JSON.stringify(['after_story_1250']))
+    }
+  })
+  await guide.gotoChapter('en', 'after-story', 'after_story_0010')
+  await companion.open()
+
+  // Legacy node ID is recognized as checked in My Progress and cleared on uncheck.
+  await progress.click()
+  const eventsSection = panel.locator('section', { has: page.getByRole('heading', { name: 'Special event icons' }) })
+  await expect(eventsSection).toContainText('1 / 8')
+  await expect(eventsSection).toContainText('Matches the 8 icons in the Introduction legend.')
+  const graduation = eventsSection.getByLabel('Graduation')
+  await expect(graduation).toBeChecked()
+  await graduation.uncheck()
+  await expect(eventsSection).toContainText('0 / 8')
+  expect(await page.evaluate(() => JSON.parse(localStorage.getItem('clannad:progress')!))).toEqual([])
+
+  // Checking Basketball and Master in My Progress updates matching Route Plan targets without affecting orb-spend scenes.
+  await eventsSection.getByLabel('3-on-3 basketball').check()
+  await eventsSection.getByLabel('Fuko Master').check()
+  await expect(eventsSection).toContainText('2 / 8')
+  await plan.click()
+  await button('Event Scenes (14)').click()
+  await button('Incomplete').click()
+  await expect(panel.locator('[data-pick-target="nagisa_1630"]')).toHaveCount(0)
+  await expect(panel.locator('[data-pick-target="fuuko_0850"]')).toHaveCount(0)
+  await expect(panel.locator('[data-pick-target="nagisa_1330"]')).toHaveCount(1)
+  await expect(panel.locator('[data-pick-target="nagisa_1360"]')).toHaveCount(1)
+
+  // Marking Yukine's Spell and FakeGF done in Route Plan updates My Progress immediately.
+  for (const id of ['apr23_0660', 'sunohara_0130']) {
+    await companion.pickTarget(id)
+    await panel.locator('[data-plan-completion]').click()
+    await expect(panel.locator('[data-plan-status=collected]')).toBeVisible()
+    await companion.change.click()
+  }
+  await button('Incomplete').click()
+  await expect(panel.locator('[data-pick-target="yukine_0050"]')).toHaveCount(0)
+  await expect(panel.locator('[data-pick-target="sunohara_0470"]')).toHaveCount(0)
+  await progress.click()
+  await expect(eventsSection).toContainText('4 / 8')
+  await expect(eventsSection.getByLabel('Yukine’s spells / gym storage room')).toBeChecked()
+  await expect(eventsSection.getByLabel('Fake Girlfriend')).toBeChecked()
 })

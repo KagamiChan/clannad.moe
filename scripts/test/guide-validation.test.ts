@@ -500,6 +500,45 @@ test('Steam progress and localized titles agree with the graph without loading i
   }
 })
 
+test('event completionKeys unify manual legend marks while keeping save-bound and orb-spend targets decoupled', () => {
+  const spend = guide.saves.clears.find((c) => c.kind === 'spend')!
+  const spendKey = 'clear:' + spend.flag
+  const spendIds = new Set(
+    [...guide.sections.values()].flatMap((section) =>
+      (section.clearAwards ?? []).filter((award) => award.flag === spend.flag).map((award) => award.cardId),
+    ),
+  )
+  const events = data.targets.filter((t) => t.kind === 'event')
+  assert.equal(events.length, 14)
+  for (const t of events) {
+    const expected = t.eventKey
+      ? [t.eventKey]
+      : spendIds.has(t.id)
+        ? [spendKey, t.id]
+        : t.eventMark
+          ? [t.eventMark, t.id]
+          : [t.id]
+    assert.deepEqual(data.completionKeys[t.id], expected, t.id)
+  }
+  // Master marks only Fuko Master, never the Light Orb spend scenes.
+  for (const id of spendIds) {
+    assert.ok(!data.completionKeys[id].includes('Master'), id)
+    assert.deepEqual(data.completionKeys[id], [spendKey, id])
+  }
+  // Save-bound events keep only their save-bound eventKey.
+  assert.deepEqual(data.completionKeys.tomoyo_0520, ['64HIT'])
+  assert.deepEqual(data.completionKeys.fuuko_0850, ['Master'])
+  // Manual mark-backed events map canonical mark first and legacy node ID second.
+  assert.deepEqual(data.completionKeys.after_story_1250, ['Graduation', 'after_story_1250'])
+  assert.deepEqual(data.completionKeys.nagisa_1630, ['Basketball', 'nagisa_1630'])
+  assert.deepEqual(data.completionKeys.apr23_0660, ['Spell', 'apr23_0660'])
+  assert.deepEqual(data.completionKeys.yukine_0050, ['Spell', 'yukine_0050'])
+  for (const id of ['sunohara_0130', 'sunohara_0170', 'sunohara_0270', 'sunohara_0370', 'sunohara_0470']) {
+    assert.deepEqual(data.completionKeys[id], ['FakeGF', id])
+  }
+  assert.deepEqual(data.completionKeys.apr20_0360, ['apr20_0360'])
+})
+
 test('visiting cards alone does not unlock gamebook or Jet Saito achievements', () => {
   const book = STEAM_ACHIEVEMENTS.find((a) => a.id === 'ACH_GAMEBOOK')!
   assert.equal(isAchievementUnlocked(book, ['apr20_0360', 'apr20_0690', 'apr20_0780']), false)

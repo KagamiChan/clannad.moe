@@ -404,9 +404,9 @@ test('locale fonts load from the same origin', async ({ page }) => {
 })
 
 for (const [lang, guideLabel, events] of [
-  ['zh', '攻略手册', '特殊事件（14）'],
-  ['en', 'Guide', 'Special Events (14)'],
-  ['ja', '攻略ガイド', '特殊イベント（14）'],
+  ['zh', '攻略手册', '特殊事件场景（14）'],
+  ['en', 'Guide', 'Event Scenes (14)'],
+  ['ja', '攻略ガイド', 'イベント場面（14）'],
 ]) {
   test(`site and chapter navigation and event filters in ${lang}`, async ({ page, guide, companion }) => {
     await guide.gotoChapter(lang, 'intro')

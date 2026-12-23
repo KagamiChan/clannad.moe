@@ -28,10 +28,25 @@ function clear(flag: number, matches = true): PersistentGate {
 export function generatePlanner(guide = loadGuide()): PlannerData {
   const { graph } = generateGraph(guide)
   const compiled = { ...graph, transfers: historySets(graph).schoolTransfers() }
+  const spend = guide.saves.clears.find((c) => c.kind === 'spend')!
+  const spendIds = new Set(
+    [...guide.sections.values()].flatMap((section) =>
+      (section.clearAwards ?? []).filter((award) => award.flag === spend.flag).map((award) => award.cardId),
+    ),
+  )
   const completionKeys: PlannerData['completionKeys'] = {}
   for (const target of graph.targets) {
-    completionKeys[target.id] = [target.eventKey ?? target.id]
-    if (target.kind === 'event') continue
+    if (target.kind === 'event') {
+      completionKeys[target.id] = target.eventKey
+        ? [target.eventKey]
+        : spendIds.has(target.id)
+          ? [plannerClearKey(spend.flag), target.id]
+          : target.eventMark
+            ? [target.eventMark, target.id]
+            : [target.id]
+      continue
+    }
+    completionKeys[target.id] = [target.id]
     const flags = new Set<number>()
     if (target.flag !== undefined) flags.add(target.flag)
     for (const c of guide.saves.clears) {

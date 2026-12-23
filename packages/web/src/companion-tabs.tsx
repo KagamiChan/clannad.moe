@@ -155,11 +155,11 @@ export function CompanionTabs({
     schoolLabel,
     choose,
     onJumpStep: planner.onJumpStep,
-    onToggle: (key) =>
+    onToggle: (key, clearLegacy) =>
       update((old) => {
         const item = getSteamAchievement(key)
         if (item && domain) return domain.toggleAchievement(old, item)
-        if (domain) return domain.toggleProgress(old, key)
+        if (domain) return domain.toggleProgress(old, key, clearLegacy)
         return old.includes(key) ? old.filter((k) => k !== key) : [...old, key]
       }),
     onOrbCountChange: (next) => update((old) => setOrbCount(old, next)),

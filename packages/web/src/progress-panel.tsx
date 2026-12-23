@@ -697,8 +697,9 @@ function Milestones({ model, domain }: PlannerProgressProps) {
 }
 
 function SpecialEventsList({ model }: { model: CompanionModel }) {
-  const { lang, progress, onToggle } = model
+  const { lang, progress, onToggle, domain } = model
   const locale = { locale: lang }
+  const isMarkActive = (mark: string) => (domain ? domain.hasCompletionKey(progress, mark) : progress.includes(mark))
   return (
     <section>
       <div className="mb-2 flex items-center justify-between gap-2">
@@ -706,12 +707,12 @@ function SpecialEventsList({ model }: { model: CompanionModel }) {
           {m.ui_special_events({}, locale)}
         </h3>
         <span className="text-xs font-semibold tabular-nums text-muted-foreground" aria-hidden="true">
-          {marks.filter((mark) => progress.includes(mark)).length} / {marks.length}
+          {marks.filter(isMarkActive).length} / {marks.length}
         </span>
       </div>
       <div className="grid grid-cols-1 gap-1.5">
         {marks.map((mark) => {
-          const active = progress.includes(mark)
+          const active = isMarkActive(mark)
           const synced = SAVE_SYNCED_EVENTS.has(mark)
           return (
             <label
@@ -727,7 +728,7 @@ function SpecialEventsList({ model }: { model: CompanionModel }) {
                 type="checkbox"
                 className="h-[15px] w-[15px] shrink-0 accent-[var(--accent-sky)]"
                 checked={active}
-                onChange={() => onToggle(mark)}
+                onChange={() => onToggle(mark, true)}
               />
               <EventIcon mark={mark} active={active} size={19} />
               <span className="min-w-0 flex-1">{coreValue(lang, 'event.' + mark + '.label', mark)}</span>
@@ -740,6 +741,9 @@ function SpecialEventsList({ model }: { model: CompanionModel }) {
           )
         })}
       </div>
+      <p className="mt-2 mb-0 text-xs leading-relaxed text-[var(--ink-muted)]">
+        {m.ui_special_events_note({}, locale)}
+      </p>
     </section>
   )
 }

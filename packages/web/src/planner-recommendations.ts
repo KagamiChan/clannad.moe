@@ -11,8 +11,26 @@ export function createRecommendations(plannerData: PlannerData, pathPlanner: Ret
   } = plannerData
   const orbTargets = plannerTargets.filter((item) => item.kind === 'orb')
 
+  const aliasesByPrimary = new Map<string, string[]>()
+  for (const keys of Object.values(plannerData.completionKeys)) {
+    const [primary, ...aliases] = keys
+    if (!aliases.length) continue
+    const list = aliasesByPrimary.get(primary) ?? []
+    for (const alias of aliases) if (!list.includes(alias)) list.push(alias)
+    aliasesByPrimary.set(primary, list)
+  }
+
   function completionKeys(target: PlannerTarget) {
     return plannerData.completionKeys[target.id]
+  }
+
+  function completionAliases(key: string): readonly string[] {
+    return aliasesByPrimary.get(key) ?? []
+  }
+
+  function hasCompletionKey(progress: readonly string[], key: string) {
+    if (progress.includes(key)) return true
+    return completionAliases(key).some((alias) => progress.includes(alias))
   }
 
   function isCompleted(target: PlannerTarget, progress: string[]) {
@@ -72,5 +90,14 @@ export function createRecommendations(plannerData: PlannerData, pathPlanner: Ret
     return { mode: 'explore' as const, left: 0, items: explore }
   }
 
-  return { completionKeys, isCompleted, feasibleOrb, nextOrbs, recommendations, orbTargets }
+  return {
+    completionKeys,
+    completionAliases,
+    hasCompletionKey,
+    isCompleted,
+    feasibleOrb,
+    nextOrbs,
+    recommendations,
+    orbTargets,
+  }
 }

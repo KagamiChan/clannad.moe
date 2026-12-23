@@ -71,7 +71,7 @@ test.describe(() => {
 
     await companion.open()
     await expect(companion.panel).toBeVisible()
-    await page.getByRole('button', { name: 'Special Events (14)', exact: true }).click()
+    await page.getByRole('button', { name: 'Event Scenes (14)', exact: true }).click()
     await expect(page.locator('[data-pick-target]')).toHaveCount(14)
   })
 })
