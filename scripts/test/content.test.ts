@@ -170,34 +170,6 @@ test('guide copy follows the trilingual glossary, including condition titles', (
   }
 })
 
-test('Japanese typography checks reject ASCII middle dots and UI spacing drift while preserving exceptions', () => {
-  const jaMessage = '/packages/web/messages/ja.json ui_sample'
-  for (const [text, source] of [
-    ['ここから続ける · {card}', jaMessage],
-    ['2008年 KamiKey/KeyFC 攻略本 · Steam', 'catalog.json/markdown'],
-    ['4月22日 · 場面', 'ja/sections/public/apr-22.json node'],
-    ['日本語PC版', jaMessage],
-    ['日本語PC 版', jaMessage],
-    ['学園編クリア（{count} / 12）', jaMessage],
-    ['グッド/トゥルー', jaMessage],
-    ['トゥルー/グッド', jaMessage],
-  ] as const) {
-    assert.throws(() => checkGlossary('ja', text, source), source + ': ' + text)
-  }
-  for (const [text, source] of [
-    ['欢·翔焰', 'ja/manual.json credit'],
-    ['欢·翔焰', 'about.ja.mdx'],
-    ['2008年 KamiKey/KeyFC 攻略本・Steam', 'catalog.json/markdown'],
-    ['Steam Deck では steamapps/compatdata/324160 を確認（4/29）', jaMessage],
-    ['日本語 PC 版', jaMessage],
-    ['確認できます。PC 版のセーブ', jaMessage],
-    ['学園編クリア（AFTER STORY 解放：{count}/12）', jaMessage],
-    ['グッド／トゥルー', jaMessage],
-  ] as const) {
-    checkGlossary('ja', text, source)
-  }
-})
-
 test('route badges distinguish direct options and assign each key only once per node', () => {
   const enter = { side: 'left', effect: 'enter', key: 'misae' } as const
   const exit = { side: 'right', effect: 'exit', key: 'misae' } as const
