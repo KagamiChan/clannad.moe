@@ -259,6 +259,7 @@ export type SaveReport = {
     inspectOnly: boolean
     orbs?: number
     events: string[]
+    eventStates?: { key: string; unlocked: boolean }[]
     schoolHistory?: Record<string, string | null>
     achievements?: { key: string; unlocked: boolean }[]
     targets?: { id: string; cleared: boolean }[]
@@ -555,12 +556,16 @@ export function describeSave(save: ParsedSave): SaveReport {
     return realLive && addOnly && !cleared ? [] : [{ id, cleared }]
   })
   const events: string[] = []
+  const eventStates: { key: string; unlocked: boolean }[] = []
   const facts = bindings.events.map(({ target, key, fact, both, realLive: pc, counter }) => {
     const flags = [...(both ?? []), ...(realLive ? (pc ?? []) : [steamFlag(target)])]
     const evidence = flags.map((i) => save.G[i])
     if (realLive && counter) evidence.push(Number(save.G[counter.flag] >= counter.minimum))
     const unlocked = achievement(...evidence)
-    if (unlocked) events.push(key)
+    if (unlocked !== undefined) {
+      eventStates.push({ key, unlocked })
+      if (unlocked) events.push(key)
+    }
     return { key: fact as SaveFactKey, value: unlocked === undefined ? '—' : String(unlocked) }
   })
   const clears = bindings.clears.flatMap(({ flag, maximum = 1 }) => {
@@ -570,7 +575,16 @@ export function describeSave(save: ParsedSave): SaveReport {
   return {
     kind: 'global',
     facts: [{ key: 'orbs', value: orbs === undefined ? '—' : String(orbs) }, ...facts],
-    import: { inspectOnly: false, orbs, events, clears, targets, achievements, schoolHistory: schoolAnswers(save.G) },
+    import: {
+      inspectOnly: false,
+      orbs,
+      events,
+      eventStates,
+      clears,
+      targets,
+      achievements,
+      schoolHistory: schoolAnswers(save.G),
+    },
   }
 }
 
@@ -653,6 +667,7 @@ export function summarizeSaveSync(
   const afterEntries = Object.entries(schoolAfter ?? {})
   const schoolChanged =
     beforeEntries.length !== afterEntries.length || afterEntries.some(([id, answer]) => schoolBefore?.[id] !== answer)
+  const eventsChanged = Boolean(imported.eventStates?.some(({ key }) => before.includes(key) !== after.includes(key)))
   const addedEvents = imported.events.filter((event) => !before.includes(event))
   return {
     orbsBefore,
@@ -665,7 +680,8 @@ export function summarizeSaveSync(
     targetsChanged,
     verifiedTargets: imported.targets?.length ?? 0,
     clearedTargetIds: imported.targets?.filter((target) => target.cleared).map((target) => target.id) ?? [],
-    anyChange: targetsChanged || schoolChanged || orbsChanged || clearsChanged || addedEvents.length > 0,
+    anyChange:
+      targetsChanged || schoolChanged || orbsChanged || clearsChanged || eventsChanged || addedEvents.length > 0,
   }
 }
 
@@ -702,6 +718,7 @@ export function applySaveImport(current: string[], imported: SaveReport['import'
   if (knownClears.has(fukoClear)) knownClears.add(derivedFukoClear)
   for (const { id } of imported.targets ?? []) knownClears.add(id)
   for (const { key } of imported.achievements ?? []) knownClears.add(key)
+  for (const { key } of imported.eventStates ?? []) knownClears.add(key)
   const retained = current.filter((key) => !knownClears.has(key))
   const next = imported.orbs === undefined ? retained : setOrbCount(retained, imported.orbs)
   for (const { flag, cleared } of imported.clears ?? []) {
@@ -709,6 +726,9 @@ export function applySaveImport(current: string[], imported: SaveReport['import'
   }
   for (const { id, cleared } of imported.targets ?? []) if (cleared) next.push(id)
   for (const { key, unlocked } of imported.achievements ?? []) if (unlocked) next.push(key)
+  for (const { key, unlocked } of imported.eventStates ?? []) {
+    if (unlocked && !next.includes(key)) next.push(key)
+  }
   for (const event of imported.events) {
     if (!next.includes(event)) next.push(event)
   }
