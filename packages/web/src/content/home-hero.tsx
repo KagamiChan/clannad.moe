@@ -2,6 +2,7 @@ import { Link } from '@tanstack/react-router'
 import { useAtomValue, useSetAtom } from 'jotai'
 import { ArrowRight, BookOpen, CornerDownRight } from 'lucide-react'
 import type { ReactNode } from 'react'
+import { catalogFor } from '../catalog'
 import { useAsyncResource } from '../use-async-resource'
 import { resolveResumeSection } from '../data-codec'
 import { LANG_KEY, localeSeparator, m, type Lang } from '../i18n'
@@ -61,6 +62,10 @@ export function HomeHero({ lang, children }: { lang: Lang; children: ReactNode }
   return (
     <div className="home-hero-backdrop flex flex-1 items-center justify-center px-3 py-10 sm:px-8 sm:py-8 lg:py-12">
       <article className="site-prose site-prose-home w-full max-w-[660px] rounded-2xl border border-white/85 bg-white/88 px-5 py-5 max-sm:flex max-sm:flex-col shadow-[0_18px_48px_rgba(27,43,58,0.08)] backdrop-blur-md sm:px-10 sm:py-8">
+        <h1>CLANNAD</h1>
+        <p className="mb-4 text-sm font-medium tracking-wide text-[var(--ink-secondary)] sm:text-base">
+          {catalogFor(lang).editorial.home.cardSubtitle}
+        </p>
         {children}
         <div className="home-actions mt-4 flex flex-col gap-2 border-t border-[#e8eff6]/90 pt-4 sm:flex-row sm:gap-3">
           <Link

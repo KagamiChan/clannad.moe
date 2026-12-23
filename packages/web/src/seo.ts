@@ -66,7 +66,7 @@ function metadata(
     })
   }
   const socialImage = canonicalUrl(lang, '/og' + (path === '/' ? '/home' : path) + '.png')
-  const title = label === site ? site : label + ' · ' + site
+  const title = path === '/' ? site + ' · ' + catalogFor(lang).editorial.home.cardSubtitle : label + ' · ' + site
   return {
     scripts: [
       {

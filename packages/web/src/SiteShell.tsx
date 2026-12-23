@@ -3,6 +3,7 @@ import { commitUrl, displayTime, isoTime, shortSha } from './build-info'
 import { Link, useMatch } from '@tanstack/react-router'
 import type { ReactNode } from 'react'
 import { BrandWordmark, DangoMark } from './brand'
+import { catalogFor } from './catalog'
 import { LANG_KEY, m, type Lang } from './i18n'
 import { LocaleSwitcher } from './locale-switcher'
 
@@ -35,8 +36,7 @@ export function SiteHeader({ lang, menu }: { lang: Lang; menu?: ReactNode }) {
         aria-label={m.ui_site_home({}, locale)}
         className="site-brand brand flex h-12 shrink-0 items-center text-[var(--ink-primary)] no-underline guide-wide:h-full"
       >
-        <BrandWordmark className="hidden guide-wide:inline-flex" />
-        <BrandWordmark compact className="guide-wide:hidden" />
+        <BrandWordmark variant="responsive" subtitle={catalogFor(lang).editorial.home.cardSubtitle} />
       </Link>
       <div className="ml-auto">
         <LocaleSwitcher lang={lang} />
@@ -106,7 +106,7 @@ export function SiteFooter({
         <DangoMark size={variant === 'default' ? 17 : 15} />
         <span className="font-light tracking-[0.2em] text-[var(--ink-primary)]">CLANNAD.MOE</span>
         <span aria-hidden="true">·</span>
-        <span>{m.ui_site_footer({}, locale)}</span>
+        <span>{catalogFor(lang).editorial.home.cardSubtitle}</span>
       </div>
       <div
         className={cn(
