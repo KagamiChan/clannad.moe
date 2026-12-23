@@ -575,13 +575,14 @@ def savedEntryGoals (p : Program) (graph : Graph) (db : Corpus)
 /-- Try the consumer's tests on the school locals immediately before archiving
 them. The original consumer still checks the save, load and full history. -/
 def savedEntry (p : Program) (graph : Graph) (cg : CallGraph) (db : Corpus)
-    (entry : Nat) (goal : Observation) (phaseCache : PhaseCache := {}) : Option Path := Id.run do
+    (entry : Nat) (goal : Observation) (phaseCache : PhaseCache := {}) : IO (Option Path) := do
   let conditions := goal.branch.toList ++ goal.scope.toList
   let slots := (conditions.flatMap (fun (e,_) => readSlots e)).eraseDups
   if slots.isEmpty then return none
   let some start := p.entries[entry]? | return none
   unless graph.nodes.any (fun n => n.pos.scene == start.scene && schoolTransfer p n.pos false) do return none
   let titles := db.titles.filter fun t => (t.step p (.enter entry)).isSome
+  let mut candidates : Array (Observation × (Path → Nat → Bool)) := #[]
   for node in graph.nodes do
     unless schoolTransfer p node.pos true do continue
     let pairs := saveSlots p node.pos
@@ -593,8 +594,11 @@ def savedEntry (p : Program) (graph : Graph) (cg : CallGraph) (db : Corpus)
     let save := {goal with cursor := node.pos, action := some .advance}
     let accept := fun (path : Path) (_ : Nat) =>
       (firstTitle p path).any fun t => ready t && (t.step p (.enter entry)).isSome
-    let some path := searchEntry p graph cg [save] titles #[] {} false accept 5000000 phaseCache | continue
-    return firstTitle p path
+    candidates := candidates.push (save, accept)
+  for tierBudget in [100000, 500000, 5000000] do
+    for (save, accept) in candidates do
+      let some path ← searchEntry p graph cg [save] titles #[] {} false accept tierBudget phaseCache | continue
+      return firstTitle p path
   return none
 
 private def titlePredicates (g : Graph) : Array Expr := Id.run do

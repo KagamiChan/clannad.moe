@@ -196,10 +196,29 @@ private def slicedHistoryTest : IO Unit := do
     throw (IO.userError "slice merged a relevant choice before its guard")
 
   let contexts := callGraph p graph
-  unless (searchEntry p graph contexts [goal] #[{}] #[] relevant false accept).isSome do
+  unless (← searchEntry p graph contexts [goal] #[{}] #[] relevant false accept).isSome do
     throw (IO.userError "context search lost the earlier choice at a merged state")
-  if (searchEntry p graph contexts [goal] #[{}] #[] relevant true accept).isSome then
+  if (← searchEntry p graph contexts [goal] #[{}] #[] relevant true accept).isSome then
     throw (IO.userError "context search crossed an excluded menu")
+
+  -- Force reverse completion without relying on worker timing.
+  let firstWon ← IO.mkRef false
+  let secondWon ← IO.mkRef false
+  let runPlan := fun (i : Nat) (priority : PlanPriority) =>
+    searchEntry p graph contexts [{goal with action := some (.choose i)}] #[{}] #[] relevant false
+      (fun path _ => checkWitness p ⟨{},expand path.moves,path.state⟩) 100 {} (some priority)
+  let runLater := fun flag => runPlan 1 ⟨#[firstWon],flag⟩
+  let later ← IO.asTask (runLater secondWon)
+  unless (← IO.wait later >>= IO.ofExcept).isSome && (← secondWon.get) && !(← firstWon.get) do
+    throw (IO.userError "later sibling failed to publish its witness")
+  let earlier ← IO.asTask (runPlan 0 ⟨#[],firstWon⟩)
+  let winners ← awaitEntryWave #[none] #[(0,earlier),(0,later)]
+  let some winner := winners[0]! | throw (IO.userError "missing wave winner")
+  unless (← firstWon.get) && (← secondWon.get) && (expand winner.moves).getLast? == some (.choose 0) do
+    throw (IO.userError "later sibling displaced the first plan's witness")
+  let cancelledWon ← IO.mkRef false
+  if (← runLater cancelledWon).isSome || (← cancelledWon.get) then
+    throw (IO.userError "earlier winner failed to cancel the later sibling")
 
   let flag : Slot := ⟨.g,1⟩
   let first := Scene.mk 1 #[] (.flat #[⟨1,.set flag (.lit 1)⟩,⟨2,.nar none⟩,
