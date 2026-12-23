@@ -313,6 +313,70 @@ def checkBatchThreeCorrectness : IO Unit := do
       throw (IO.userError "path validation modified the existing report file")
   IO.println "Checked Batch 3 gates, jump ids, unique writer identity and CLI path guards."
 
+def checkFastStateAndBatchExpand : IO Unit := do
+  -- 1. FastStore.eqStore / regHash and FastState.eqState / stateHash agreement.
+  let f0 : Slot := ⟨.f,0⟩
+  let f1 : Slot := ⟨.f,1⟩
+  let g2 : Slot := ⟨.g,2⟩
+  let fsA : Solver.FastStore := (({} : Solver.FastStore).write f0 3).write f1 7
+  let fsB : Solver.FastStore := (({} : Solver.FastStore).write f1 7).write f0 3
+  let fsOverwrite : Solver.FastStore := (((({} : Solver.FastStore).write f0 1).write f1 2).write f0 0).write f0 3
+  let fsExtra : Solver.FastStore := Solver.FastStore.ofStore [(f0,3),(f0,1),(f1,0),(g2,5)]
+  let pairs := #[fsA, fsB, fsOverwrite, fsExtra]
+  for x in pairs do
+    let stX := x.toStore
+    unless x.regHash == stX.regHash && x.eqStore stX do
+      throw (IO.userError "FastStore.regHash/eqStore disagreed with FastStore.toStore")
+    for y in pairs do
+      let stY := y.toStore
+      unless x.eqStore stY == (stX == stY) do
+        throw (IO.userError "FastStore.eqStore disagreed with Store equality")
+  -- 2. CardSite.matchesFast agrees with CardSite.matches across state and history variants.
+  let pos : Cursor := ⟨1,0⟩
+  let prevState : State := {cursor := some ⟨1,0⟩, regs := [(f0,1)]}
+  let mem : Choices := {
+    current := [(prevState, 1)]
+    saved := some [(prevState, 0)]
+    loaded := some [(prevState, 0)] }
+  let priorOpt : Observation := ⟨⟨1,0⟩, some (.choose 1), none, none, 0⟩
+  let savedOpt : Observation := ⟨⟨1,0⟩, some (.choose 0), none, none, 0⟩
+  let sites : Array CardSite := #[
+    { id := "plain", site := ⟨pos, some (.choose 0), some (.read f0, true), some (.read f1, true), 0⟩ },
+    { id := "excluded", site := ⟨pos, some (.choose 0), none, none, 0⟩, excludedChoices := #[#[priorOpt]] },
+    { id := "priorCur", site := ⟨pos, some (.choose 0), none, none, 0⟩, prior := some #[priorOpt] },
+    { id := "priorSave", site := ⟨pos, some (.choose 0), none, none, 0⟩, prior := some #[savedOpt], fromSave := true },
+    { id := "priorSkipped", site := ⟨pos, some (.choose 0), none, none, 0⟩, prior := some #[⟨⟨2,0⟩, some (.choose 0), none, none, 0⟩], skipped := true }
+  ]
+  for regs in #[fsA, fsOverwrite, ({} : Solver.FastStore)] do
+    let fs : Solver.FastState := {cursor := some pos, regs}
+    let st := fs.toState
+    unless fs.stateHash == st.stateHash && fs.eqState st do
+      throw (IO.userError "FastState.stateHash/eqState disagreed with FastState.toState")
+    for a in #[Action.choose 0, Action.choose 1, Action.advance, Action.interrupt] do
+      for card in sites do
+        unless card.matchesFast fs a mem == card.matches st a mem do
+          throw (IO.userError s!"CardSite.matchesFast disagreed with CardSite.matches on {card.id}")
+  -- 3. Batched expandInputs covers all branches deterministically across multiple profiles.
+  let m0 := Op.menu f0 #[⟨1,none⟩,⟨2,none⟩]
+  let m1 := Op.menu f1 #[⟨3,none⟩,⟨4,none⟩]
+  let sc1 := Scene.mk 1 #[] (.flat #[
+    ⟨1,m0⟩,
+    ⟨2,.test (.bin .eq (.read f0) (.lit 0)) 4⟩,
+    ⟨3,m1⟩,
+    ⟨4,.returnmenu⟩,
+    ⟨5,.set g2 (.lit 1)⟩,
+    ⟨6,.returnmenu⟩])
+  let p := Program.mk [sc1] #[⟨1,1,.lit 1⟩] ⟨.g,0⟩ #[] #[]
+  let seed : Trace := ⟨.steamDefault, #[(.enter 0,1),(.choose 0,1),(.advance,1),(.choose 0,1),(.advance,1)]⟩
+  let base ← Corpus.indexTapes p {} #[seed]
+  let profiles := inputRuns p {} base.traces
+  let graph := Solver.buildGraph p #[]
+  let out1 ← expandInputs p {} graph base profiles
+  let out2 ← expandInputs p {} graph base profiles
+  unless out1.traces == out2.traces && out1.newPoints.size == out2.newPoints.size && out1.traces.size > base.traces.size do
+    throw (IO.userError "batched expandInputs was non-deterministic or failed to expand branches")
+  IO.println "Checked FastState matching, FastStore checkpoint equivalence, and batched expandInputs."
+
 end Clannad.Checks
 
 namespace Clannad.Verify

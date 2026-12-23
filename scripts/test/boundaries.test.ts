@@ -205,10 +205,18 @@ test('Lean scripts and core stay independent of web and covered by Lean verifica
   }
   assert.ok(closure.has('scripts/planner/export-planner-graph.ts'))
   assert.ok(closure.has('scripts/planner/planner-negative.ts'))
-  const dataInputs = new Set([...guideInputs, ...fs.globSync('data/steam/*/*.json').map(localeKey)])
+  const copyOnlyData = (file: string) =>
+    file === 'data/manual.json' ||
+    file === 'data/search-aliases.json' ||
+    file === 'data/skip-causes.json' ||
+    (file.startsWith('data/locales/') && !matchesGlob(file, 'data/locales/*/menus.json'))
+  const dataInputs = new Set([
+    ...[...guideInputs].filter((file) => !copyOnlyData(file)),
+    ...fs.globSync('data/steam/*/*.json').map(localeKey),
+  ])
   for (const file of closure) {
     if (dataInputs.has(file)) continue
-    assert.match(file, /^(scripts\/planner|packages\/core)\//, 'Unexpected Lean dependency: ' + file)
+    assert.match(file, /^(scripts\/(planner|ci)|packages\/core)\//, 'Unexpected Lean dependency: ' + file)
     if (file.endsWith('.json')) continue
     for (const target of core.get(file) ?? dependencies(file)) closure.add(target)
   }
@@ -225,7 +233,8 @@ test('Lean scripts and core stay independent of web and covered by Lean verifica
   function checkCoverage(patterns: string[]) {
     for (const file of [...closure, ...dataInputs]) assert.ok(covered(file, patterns), 'Missing Lean input: ' + file)
     for (const path of patterns) {
-      if (path.startsWith('scripts/')) assert.equal(path, 'scripts/planner/**')
+      if (path.startsWith('scripts/'))
+        assert.ok(path === 'scripts/planner/**' || path === 'scripts/ci/classify-lean-scope.ts')
       assert.doesNotMatch(path, /^(packages\/)?web\//)
     }
   }
@@ -248,6 +257,13 @@ test('Lean scripts and core stay independent of web and covered by Lean verifica
     'package.json',
     'pnpm-lock.yaml',
     'pnpm-workspace.yaml',
+    'data/manual.json',
+    'data/search-aliases.json',
+    'data/skip-causes.json',
+    'data/locales/zh/catalog.json',
+    'data/locales/en/core.json',
+    'data/locales/ja/manual.json',
+    'data/locales/en/sections/public/apr-14.json',
     'data/provenance/example.json',
     'data/steam/README.md',
   ])

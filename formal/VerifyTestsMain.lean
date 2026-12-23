@@ -39,6 +39,7 @@ private inductive TestSuite where
   | conditionRetirement
   | diagnostics
   | tomoyoCat
+  | auditCorpusFree
   | audit
   | history
   | prompt
@@ -56,7 +57,7 @@ private inductive TestSuite where
   deriving BEq, Repr, Inhabited
 
 private def TestSuite.needsCorpus : TestSuite → Bool
-  | .criteria | .conditionRetirement | .diagnostics | .tomoyoCat => false
+  | .criteria | .conditionRetirement | .diagnostics | .tomoyoCat | .auditCorpusFree => false
   | _ => true
 
 private def TestSuite.needsCatalog : TestSuite → Bool
@@ -67,11 +68,33 @@ private def TestSuite.needsPlanner : TestSuite → Bool
   | .planner => true
   | _ => false
 
+private def TestSuite.weight : TestSuite → Nat
+  | .planner => 190
+  | .savedSchool => 60
+  | .auditCorpusFree => 55
+  | .audit => 45
+  | .worklistHistory => 20
+  | .basketball => 15
+  | .hidden => 12
+  | .successor => 10
+  | .endingCard => 8
+  | .history => 6
+  | .formula => 5
+  | .badges => 5
+  | .reference => 5
+  | .kappeiSkipped => 5
+  | .tomoyoCat => 5
+  | .prompt => 4
+  | .criteria => 4
+  | .conditionRetirement => 2
+  | .diagnostics => 2
+
 private def allTestSuites : Array TestSuite := #[
   .criteria,
   .conditionRetirement,
   .diagnostics,
   .tomoyoCat,
+  .auditCorpusFree,
   .audit,
   .history,
   .prompt,
@@ -122,6 +145,21 @@ private def parseTestOptions (args : List String) : Except String TestOptions :=
     | flag :: _ => throw s!"unknown or incomplete option {flag}"
   parse {} args
 
+private def shardUnits (suites : Array TestSuite) : Array (Nat × Nat × Array TestSuite) := Id.run do
+  let coLocate := suites.contains .worklistHistory && suites.contains .basketball
+  let mut units : Array (Nat × Nat × Array TestSuite) := #[]
+  for h : i in [0:suites.size] do
+    let suite := suites[i]
+    if coLocate && suite == .basketball then
+      continue
+    else if coLocate && suite == .worklistHistory then
+      let group := #[.worklistHistory, .basketball]
+      let weight := TestSuite.weight .worklistHistory + TestSuite.weight .basketball
+      units := units.push (i, weight, group)
+    else
+      units := units.push (i, suite.weight, #[suite])
+  units
+
 private def selectTestSuites (opts : TestOptions) : Array TestSuite :=
   let suites := match opts.scope with
     | .all => allTestSuites
@@ -131,11 +169,52 @@ private def selectTestSuites (opts : TestOptions) : Array TestSuite :=
   | none => suites
   | some shard =>
     Id.run do
-      let mut selected := #[]
-      for h : i in [0:suites.size] do
-        if i % shard.total + 1 == shard.index then
-          selected := selected.push suites[i]
-      selected
+      let units := shardUnits suites
+      let mut loads := Array.mkArray shard.total 0
+      let mut buckets : Array (Array TestSuite) := Array.mkArray shard.total #[]
+      let mut remaining : Array (Nat × Nat × Array TestSuite) := #[]
+      for unit in units do
+        let (_, weight, group) := unit
+        if group.contains .planner then
+          let target := shard.total - 1
+          loads := loads.set! target (loads[target]! + weight)
+          buckets := buckets.set! target (buckets[target]! ++ group)
+        else
+          remaining := remaining.push unit
+      let ordered := remaining.qsort fun (i1, w1, _) (i2, w2, _) =>
+        if w1 != w2 then w1 > w2 else i1 < i2
+      for (_, weight, group) in ordered do
+        let mut best := 0
+        for b in [1:shard.total] do
+          if loads[b]! < loads[best]! then
+            best := b
+        loads := loads.set! best (loads[best]! + weight)
+        buckets := buckets.set! best (buckets[best]! ++ group)
+      let selected := buckets[shard.index - 1]!
+      suites.filter (fun s => selected.contains s)
+
+private def shardSelectionTests : IO Unit := do
+  let corpusFree := selectTestSuites { scope := .corpusFree }
+  let expectedCorpusFree : Array TestSuite :=
+    #[.criteria, .conditionRetirement, .diagnostics, .tomoyoCat, .auditCorpusFree]
+  unless corpusFree == expectedCorpusFree do
+    throw (IO.userError s!"unexpected corpus-free suites: {repr corpusFree}")
+  let corpusOnly := selectTestSuites { scope := .corpusOnly }
+  let shards := (Array.range 4).map fun i =>
+    selectTestSuites { scope := .corpusOnly, shard := some { index := i + 1, total := 4 } }
+  let combined := shards.foldl (· ++ ·) #[]
+  unless combined.size == corpusOnly.size && corpusOnly.all (fun s => combined.contains s) do
+    throw (IO.userError "corpus-only 4-way sharding did not partition all corpus-backed suites")
+  unless shards[3]!.contains .planner do
+    throw (IO.userError "planner must remain pinned to shard 4/4")
+  let shardOf (s : TestSuite) : Option Nat :=
+    (Array.range 4).find? fun i => shards[i]!.contains s
+  unless shardOf .worklistHistory == shardOf .basketball do
+    throw (IO.userError "worklistHistory and basketball must share a shard")
+  let heavyShards := #[.planner, .savedSchool, .audit, .worklistHistory].filterMap shardOf
+  unless heavyShards.size == 4 &&
+      (Array.range 4).all (fun i => heavyShards.contains i) do
+    throw (IO.userError s!"heavy suites did not map to distinct shards: {repr heavyShards}")
 
 private def requireLoaded {α : Type} (name : String) : Option α → IO α
   | some value => pure value
@@ -195,11 +274,13 @@ private def runTests (opts : TestOptions) : IO Unit :=
       match suite with
       | .criteria =>
         indexedWorkerTests
+        shardSelectionTests
         criteriaTests sections table
       | .conditionRetirement => conditionRetirementTest
       | .diagnostics => diagnosticsTest
       | .tomoyoCat => tomoyoCatTest Generated.program (← requireLoaded "catalog" c)
-      | .audit => auditTests sections table (← requireLoaded "corpus" db) opts.corpus
+      | .auditCorpusFree => auditCorpusFreeTests sections table
+      | .audit => auditCorpusTests sections table (← requireLoaded "corpus" db) opts.corpus
       | .history => historyTest sections table (← requireLoaded "corpus" db)
       | .prompt => promptTests table (← requireLoaded "corpus" db)
       | .planner =>
@@ -219,7 +300,7 @@ private def runTests (opts : TestOptions) : IO Unit :=
     -- Prioritize heavy suites only after sharding. Logs retain the selected suite order.
     let (heavy, rest) := (Array.range suites.size).partition fun i =>
       match suites[i]! with
-      | .planner | .audit | .worklistHistory | .basketball => true
+      | .planner | .savedSchool | .audit | .auditCorpusFree | .worklistHistory | .basketball => true
       | _ => false
     runSuitesParallel actions (heavy ++ rest)
 

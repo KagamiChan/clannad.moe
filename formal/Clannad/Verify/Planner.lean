@@ -761,31 +761,46 @@ private def evalObservationRange (prep : PreparedCorpus) (g : Export) (nodes : N
             s!"VM trace {trace} wrote G[{flag}] in the ending run"
   return out
 
-private def candidateContext (prep : PreparedCorpus) (g : Export) :
-    Nodes × List Nat × Std.HashMap String Nat × Std.HashMap String (Array Resume) ×
-      Array Fork × Results := Id.run do
-  let nodes : Nodes := Std.HashMap.ofList (g.nodes.toList.map fun n => (n.id,n))
+inductive EvalScope where
+  | all
+  | award (cardId : String)
+  | observation
+  | fork (id : String)
+  deriving BEq, Repr, Inhabited
+
+private def buildNodes (g : Export) : Nodes :=
+  Std.HashMap.ofList (g.nodes.toList.map fun n => (n.id,n))
+
+private def observationContext (prep : PreparedCorpus) (g : Export) :
+    Nodes × List Nat × Std.HashMap String Nat × Std.HashMap String (Array Resume) × Results := Id.run do
+  let nodes := buildNodes g
   let flags := g.clears.toList.filterMap fun (key,_) => key.toNat?
   let endings := Std.HashMap.ofList g.endings.toList
   let mut resumesByStart : Std.HashMap String (Array Resume) := {}
   for r in g.resumes do
     resumesByStart := resumesByStart.insert r.start ((resumesByStart[r.start]?.getD #[]).push r)
-  let claims := associations g
   let mut out := prep.baseExpected
   for (id,_) in g.endings do out := expect out ("clear/" ++ id)
   for r in g.resumes do out := expect out (resumeId r)
   for key in g.transfers.keys do out := expect out ("school/" ++ key)
   out := expect out "school/runs"
   for r in g.school.records do out := expect out ("school/" ++ r.question)
-  for f in claims do out := expect out f.id
-  return (nodes,flags,endings,resumesByStart,claims,out)
+  return (nodes,flags,endings,resumesByStart,out)
 
-def evaluatePure (prep : PreparedCorpus) (g : Export) : Array Finding := Id.run do
-  let (nodes,flags,endings,resumesByStart,claims,baseOut) := candidateContext prep g
-  let mut out := baseOut
+private def sortFindings (out : Results) : Array Finding :=
+  out.toList.map Prod.snd |>.toArray.qsort (·.id < ·.id)
+
+private def evalAwardsFiltered (prep : PreparedCorpus) (nodes : Nodes) (cardId : Option String) : Results := Id.run do
+  let mut acc : Results := {}
   for pa in prep.awards do
-    out := evalAward nodes prep.picks pa out
-  out := mergeResults out (evalObservationRange prep g nodes flags endings resumesByStart 0 prep.db.observations.size)
+    if cardId.all (pa.award.cardId == ·) then
+      acc := evalAward nodes prep.picks pa acc
+  return acc
+
+private def evalForksPure (prep : PreparedCorpus) (g : Export) (claims : Array Fork) : Results := Id.run do
+  let mut out : Results := {}
+  for f in claims do out := expect out f.id
+  if claims.isEmpty then return out
   let goals := Std.HashSet.ofList (claims.toList.flatMap fun f => [f.goal,f.target])
   let mut extra : Corpus := {}
   for choices in g.hints do
@@ -795,25 +810,12 @@ def evaluatePure (prep : PreparedCorpus) (g : Export) : Array Finding := Id.run 
   let tapes := mergeSuggestions extra prep.baseSuggestions goals
   for group in groupForkMenus prep.table claims do
     out := mergeResults out (evalForkGroup prep.program prep.catalog g prep.clearAwards extra prep.db tapes group)
-  return out.toList.map Prod.snd |>.toArray.qsort (·.id < ·.id)
+  return out
 
-def evaluate (prep : PreparedCorpus) (g : Export) (parallel := true) : IO (Array Finding) := do
-  unless parallel do return evaluatePure prep g
-  let (nodes,flags,endings,resumesByStart,claims,baseOut) := candidateContext prep g
-  let awardTask ← IO.asTask (IO.lazyPure fun _ => Id.run do
-    let mut acc : Results := {}
-    for pa in prep.awards do acc := evalAward nodes prep.picks pa acc
-    return acc)
-  let n := prep.db.observations.size
-  let chunkSize := max 1 ((n + 7) / 8)
-  let mut obsTasks := #[]
-  let mut pos := 0
-  while pos < n do
-    let start := pos
-    let stop := min n (pos + chunkSize)
-    obsTasks := obsTasks.push (← IO.asTask (IO.lazyPure fun _ =>
-      evalObservationRange prep g nodes flags endings resumesByStart start stop))
-    pos := stop
+private def evalForksIO (prep : PreparedCorpus) (g : Export) (claims : Array Fork) : IO Results := do
+  let mut out : Results := {}
+  for f in claims do out := expect out f.id
+  if claims.isEmpty then return out
   let nonEmptyHints := g.hints.filter (!·.isEmpty)
   let hintTasks ← nonEmptyHints.mapM fun choices =>
     IO.asTask (IO.lazyPure fun _ => guided prep.program prep.catalog choices)
@@ -826,12 +828,74 @@ def evaluate (prep : PreparedCorpus) (g : Export) (parallel := true) : IO (Array
   let forkTasks ← (groupForkMenus prep.table claims).mapM fun group =>
     IO.asTask (IO.lazyPure fun _ =>
       evalForkGroup prep.program prep.catalog g prep.clearAwards extra prep.db tapes group)
-  let mut out := mergeResults baseOut (← IO.wait awardTask >>= IO.ofExcept)
-  for task in obsTasks do
-    out := mergeResults out (← IO.wait task >>= IO.ofExcept)
   for task in forkTasks do
     out := mergeResults out (← IO.wait task >>= IO.ofExcept)
-  return out.toList.map Prod.snd |>.toArray.qsort (·.id < ·.id)
+  return out
+
+def evaluatePure (prep : PreparedCorpus) (g : Export) (scope : EvalScope := .all) : Array Finding := Id.run do
+  match scope with
+  | .award cardId =>
+    return sortFindings (evalAwardsFiltered prep (buildNodes g) (some cardId))
+  | .observation =>
+    let (nodes,flags,endings,resumesByStart,baseOut) := observationContext prep g
+    let out := mergeResults baseOut
+      (evalObservationRange prep g nodes flags endings resumesByStart 0 prep.db.observations.size)
+    return sortFindings out
+  | .fork id =>
+    let claims := (associations g).filter (·.id == id)
+    return sortFindings (evalForksPure prep g claims)
+  | .all =>
+    let (nodes,flags,endings,resumesByStart,baseOut) := observationContext prep g
+    let mut out := mergeResults baseOut (evalAwardsFiltered prep nodes none)
+    out := mergeResults out
+      (evalObservationRange prep g nodes flags endings resumesByStart 0 prep.db.observations.size)
+    out := mergeResults out (evalForksPure prep g (associations g))
+    return sortFindings out
+
+def evaluate (prep : PreparedCorpus) (g : Export) (parallel := true)
+    (scope : EvalScope := .all) : IO (Array Finding) := do
+  unless parallel do return evaluatePure prep g scope
+  match scope with
+  | .award cardId =>
+    return sortFindings (evalAwardsFiltered prep (buildNodes g) (some cardId))
+  | .observation =>
+    let (nodes,flags,endings,resumesByStart,baseOut) := observationContext prep g
+    let n := prep.db.observations.size
+    let chunkSize := max 1 ((n + 7) / 8)
+    let mut obsTasks := #[]
+    let mut pos := 0
+    while pos < n do
+      let start := pos
+      let stop := min n (pos + chunkSize)
+      obsTasks := obsTasks.push (← IO.asTask (IO.lazyPure fun _ =>
+        evalObservationRange prep g nodes flags endings resumesByStart start stop))
+      pos := stop
+    let mut out := baseOut
+    for task in obsTasks do
+      out := mergeResults out (← IO.wait task >>= IO.ofExcept)
+    return sortFindings out
+  | .fork id =>
+    let claims := (associations g).filter (·.id == id)
+    return sortFindings (← evalForksIO prep g claims)
+  | .all =>
+    let (nodes,flags,endings,resumesByStart,baseOut) := observationContext prep g
+    let awardTask ← IO.asTask (IO.lazyPure fun _ => evalAwardsFiltered prep nodes none)
+    let n := prep.db.observations.size
+    let chunkSize := max 1 ((n + 7) / 8)
+    let mut obsTasks := #[]
+    let mut pos := 0
+    while pos < n do
+      let start := pos
+      let stop := min n (pos + chunkSize)
+      obsTasks := obsTasks.push (← IO.asTask (IO.lazyPure fun _ =>
+        evalObservationRange prep g nodes flags endings resumesByStart start stop))
+      pos := stop
+    let forkOut ← evalForksIO prep g (associations g)
+    let mut out := mergeResults baseOut (← IO.wait awardTask >>= IO.ofExcept)
+    for task in obsTasks do
+      out := mergeResults out (← IO.wait task >>= IO.ofExcept)
+    out := mergeResults out forkOut
+    return sortFindings out
 
 def compareIO (p : Program) (c : Catalog) (g : Export) (book : Array Guide.Section) (table : Guide.Menus)
     (db : Corpus) : IO (Array Finding) := do
