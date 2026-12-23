@@ -119,8 +119,8 @@
     },
     "buy": {
       "title": "CLANNAD を購入",
-      "cardSubtitle": "Steam・Switch・PS4 など現行版の対応言語比較",
-      "description": "Steam・Nintendo Switch・PS4・Android など正規版『CLANNAD』の収録言語や違いを比較し、公式ストアへ案内します。"
+      "cardSubtitle": "Steam・Nintendo eShop・PS Store など現行版の対応言語比較",
+      "description": "Steam・Nintendo eShop（Switch / Switch 2）・PS Store（PS4 / PS5）・Android など正規版『CLANNAD』の収録言語や違いを比較し、公式ストアや製品ページへ案内します。"
     },
     "about": {
       "title": "このサイトについて",
