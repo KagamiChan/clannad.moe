@@ -11,7 +11,13 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { CANONICAL, languages as LANGS, loadGuide } from '../planner/guide-loader.ts'
 import type { Manifest, NeutralComment, NeutralNode } from '@clannad/core/types'
-import { validateUi, matchesMenuTitle, checkCommentTemplates } from './validate-ui.ts'
+import {
+  validateUi,
+  matchesMenuTitle,
+  checkRouteTitleFormat,
+  checkJapaneseRegister,
+  checkCommentTemplates,
+} from './validate-ui.ts'
 import {
   validCommentTarget,
   checkConditionFormula,
@@ -545,6 +551,22 @@ check(manifest.steam?.choiceNodeIds === choiceNodeIds.size, 'manifest.steam.choi
         matchesMenuTitle(lang, values[lang][node.textId], values[lang][source.textId]),
         `condition ${node.id} must end with the ${lang} title of menu ${source.id}`,
       )
+    }
+  }
+  for (const section of sections.values()) {
+    if (section.sectionId.startsWith('public/')) continue
+    const optionKeys = new Set<string>()
+    for (const node of section.nodes) {
+      if (node.kind === 'option') optionKeys.add(node.textId)
+      if (node.kind !== 'condition' && node.kind !== 'selection') continue
+      for (const lang of LANGS) {
+        for (const error of checkRouteTitleFormat(lang, values[lang][node.textId] ?? '', node.kind))
+          check(false, `${lang}/${section.sectionId} ${node.id}: ${error}`)
+      }
+    }
+    for (const [key, text] of Object.entries(chunkValues('ja', 'sections/' + section.sectionId))) {
+      if (optionKeys.has(key) || typeof text !== 'string') continue
+      for (const error of checkJapaneseRegister(text)) check(false, `ja/${section.sectionId} ${key}: ${error}`)
     }
   }
   for (const section of sections.values()) {
