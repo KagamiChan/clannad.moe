@@ -3,6 +3,17 @@ import { waitForHydration } from './helpers.ts'
 
 test.use({ viewport: { width: 1440, height: 900 } })
 
+test('date and selection pills have the same height in the drawer', async ({ guide }) => {
+  await guide.gotoChapter('en', 'public/apr-14', 'apr14_0010')
+  const date = await guide.drawer.locator('[data-card-kind="date"]').evaluate((el) => el.getBoundingClientRect().height)
+  await guide.closeDrawer()
+  await guide.openNode('apr14_0020')
+  const selection = await guide.drawer
+    .locator('[data-card-kind="selection"]')
+    .evaluate((el) => el.getBoundingClientRect().height)
+  expect(Math.abs(date - selection)).toBeLessThanOrEqual(1)
+})
+
 test('reused conditions identify their distinct destinations in the drawer', async ({ guide }) => {
   await guide.gotoChapter('en', 'gunfight')
   for (const [id, destination] of [

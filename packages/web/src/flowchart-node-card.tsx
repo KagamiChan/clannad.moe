@@ -95,16 +95,15 @@ function PathBadge({ lang, className }: { lang: Lang; className?: string }) {
   )
 }
 
-const kindStyles = {
+const kindSurfaces = {
   event: 'border-slate-300 bg-slate-50 text-slate-700',
   orb: 'border-[#e6c373] [--strip:#e3a426] bg-[#fff8e5] text-[#754911]',
   option: 'border-[#d4e0ea] [--strip:#4a9a70] bg-white',
   selection: 'border-[#b5d4ea] [--strip:#256aa8] bg-[#f4f9fe]',
-  condition: 'border-[1.5px] border-dashed border-[#ddb054] bg-[#fffcf2]',
-  condition_branch:
-    'rounded-[11px] border-[#e4d5b0] bg-[#fcfaf2] text-[#4d4026] shadow-[0_1px_3px_rgba(77,64,38,0.06)]',
-  date: 'rounded-[14px] border-[#1c3d5c] bg-[linear-gradient(135deg,#28547d_0%,#1d3e5e_100%)] px-3.5 py-[9px] text-[#fcfdff] shadow-[0_3px_10px_rgba(29,62,94,0.22)]',
-  quit: 'rounded-[11px] border-[#561f2e] [--strip:#eab062] bg-[linear-gradient(135deg,#7c3548_0%,#602535_100%)] text-[#fffafb] shadow-[0_3px_10px_rgba(96,37,53,0.22)]',
+  condition: 'border-dashed border-[#ddb054] bg-[#fffcf2]',
+  condition_branch: 'border-[#e4d5b0] bg-[#fcfaf2] text-[#4d4026]',
+  date: 'border-[#1c3d5c] bg-[linear-gradient(135deg,#28547d_0%,#1d3e5e_100%)] text-[#fcfdff]',
+  quit: 'border-[#561f2e] [--strip:#eab062] bg-[linear-gradient(135deg,#7c3548_0%,#602535_100%)] text-[#fffafb]',
   jump: 'border-[#cabde2] [--strip:#7b5ea8] bg-[#f8f5fd]',
 }
 
@@ -112,7 +111,13 @@ const nodeCardVariants = cva(
   'node absolute flex select-none w-[224px] cursor-pointer flex-col justify-center gap-[5px] overflow-visible rounded-[10px] border px-3 py-[9px] text-left leading-[1.38] shadow-[var(--shadow-card)] z-[1] transition-[transform,box-shadow,border-color,opacity] duration-150 ease-out hover:shadow-[var(--shadow-card-hover)] hover:z-[2]',
   {
     variants: {
-      kind: kindStyles,
+      kind: {
+        ...kindSurfaces,
+        condition: [kindSurfaces.condition, 'border-[1.5px]'],
+        condition_branch: [kindSurfaces.condition_branch, 'rounded-[11px] shadow-[0_1px_3px_rgba(77,64,38,0.06)]'],
+        date: [kindSurfaces.date, 'rounded-[14px] px-3.5 shadow-[0_3px_10px_rgba(29,62,94,0.22)]'],
+        quit: [kindSurfaces.quit, 'rounded-[11px] shadow-[0_3px_10px_rgba(96,37,53,0.22)]'],
+      },
       dateExit: {
         true: 'hover:bg-[linear-gradient(135deg,#2e6190_0%,#224a70_100%)]',
         false: '',
@@ -137,7 +142,7 @@ const nodeCardVariants = cva(
 )
 
 const positiveSurface =
-  'border-[#1b5245] [--strip:#f2c85b] bg-[linear-gradient(135deg,#256b5b_0%,#1b5245_100%)] text-[#fffef8] shadow-[0_3px_12px_rgba(27,82,69,0.24)]'
+  'border-[#1b5245] [--strip:#f2c85b] bg-[linear-gradient(135deg,#256b5b_0%,#1b5245_100%)] text-[#fffef8]'
 
 export function CardKindPill({
   lang,
@@ -163,7 +168,7 @@ export function CardKindPill({
       icon="leading"
       data-semantic-kind={semanticKind}
       data-card-kind={kind}
-      className={cn(kindStyles[kind], positive && positiveSurface, 'shrink-0 text-xs shadow-none [&>svg]:mt-0')}
+      className={cn(kindSurfaces[kind], positive && positiveSurface, 'shrink-0 text-xs [&>svg]:mt-0')}
     >
       <NodeKindIcon kind={kind} positiveEnding={positive} returnsToMenu={returnsToMenu} />
       {kindLabel(lang, kind, returnsToMenu)}
@@ -486,7 +491,7 @@ export const FlowchartNodeCard = memo(function FlowchartNodeCard({
           dateExit: kind === 'date' && dateExit,
           visited,
         }),
-        isPositiveEnding && positiveSurface,
+        isPositiveEnding && [positiveSurface, 'shadow-[0_3px_12px_rgba(27,82,69,0.24)]'],
         kind,
         dateExit && 'date-exit',
         focused && 'focused opacity-100!',
