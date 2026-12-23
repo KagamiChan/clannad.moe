@@ -4,7 +4,7 @@ import { LANG_KEY, type Lang, type LangKey } from './i18n'
 import { createSearcher } from './search-match'
 
 export { visibleResults } from './search-match'
-export type { SearchResult } from './search-match'
+export type { SearchMatchMode, SearchResult } from './search-match'
 
 const searchModules = import.meta.env.SSR
   ? import.meta.glob<CompactSearchIndex>('./generated/guide-search-*.json', { import: 'default' })

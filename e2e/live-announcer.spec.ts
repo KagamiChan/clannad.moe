@@ -106,7 +106,7 @@ test('Search Spotlight and Companion Target Picker announce debounced counts and
   await expect(polite).toHaveText(/\d+ results?/)
   await expect(page.locator('.results small')).not.toHaveAttribute('role')
 
-  await searchInput.fill('zzzzz-no-match-xyz')
+  await searchInput.fill('zzzqxwxyz')
   await expect(searchInput).toBeFocused()
   await expect(polite).toHaveText(/No matching|No results/i)
   await expect(page.locator('.results .empty')).not.toHaveAttribute('role')
@@ -178,7 +178,7 @@ test('closing search cancels its pending result count', async ({ page, guide, se
   await page.clock.install({ time: start })
   await guide.gotoChapter('en', 'public/apr-14')
   await search.open()
-  await search.query('zzzzz-no-match-xyz')
+  await search.query('zzzqxwxyz')
   const polite = page.locator('[data-live-announcer="polite"]')
   await expect(polite).toHaveText(/No matching|No results/i)
   await page.clock.pauseAt(new Date(start.getTime() + 60_000))
