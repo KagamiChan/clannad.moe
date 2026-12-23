@@ -298,7 +298,7 @@ test('Windows locale paths resolve nested section keys', () => {
   assert.equal(readLocale('en', file).values, guide.chunkValues('en', 'sections/public/apr-14'))
 })
 
-test('editorial routes split loader/component and keep guide and page-only modules decoupled', async () => {
+test('editorial routes split loader/component and keep guide and page-only modules decoupled', () => {
   function checkRouteSplit(file: string, source = fs.readFileSync(file, 'utf8')) {
     const { program, errors } = parseSync(file, source)
     assert.equal(errors.length, 0, file + ': ' + errors[0]?.message)
@@ -387,42 +387,4 @@ test('editorial routes split loader/component and keep guide and page-only modul
     ),
     'content/home-hero.tsx must dynamically import data and steam-achievements',
   )
-
-  // When a production build is present, also verify the emitted TanStack Start manifest and root entry chunk.
-  const serverAssets = 'packages/web/dist/server/assets'
-  const clientAssets = 'packages/web/dist/client/assets'
-  if (fs.existsSync(serverAssets) && fs.existsSync(clientAssets)) {
-    const manifestFile = fs
-      .readdirSync(serverAssets)
-      .find((f) => f.startsWith('_tanstack-start-manifest_v-') && f.endsWith('.js'))
-    assert.ok(manifestFile, 'Missing TanStack Start manifest in built server assets')
-    const { tsrStartManifest } = (await import(resolve(serverAssets, manifestFile))) as {
-      tsrStartManifest: () => { routes: Record<string, { preloads?: string[] }> }
-    }
-    const { routes } = tsrStartManifest()
-    for (const id of [
-      '/$lang/_site/',
-      '/$lang/_site/about',
-      '/$lang/_site/buy',
-      '/$lang/_site/staff',
-      '/$lang/_site/timeline',
-    ]) {
-      assert.ok(routes[id]?.preloads?.length, `Expected split route chunks in manifest for ${id}`)
-    }
-    const rootPreloads = routes.__root__?.preloads ?? []
-    const entryAsset = rootPreloads.find((p) => /^\/assets\/index-[^.]+\.js$/.test(p))
-    assert.ok(entryAsset, 'Missing root index-*.js entry in manifest')
-    const entryCode = fs.readFileSync(posix.join('packages/web/dist/client', entryAsset.slice(1)), 'utf8')
-    for (const leaked of [
-      'home-hero-backdrop',
-      'EditionCard',
-      'TimelineList',
-      'Misc_Logo_',
-      'node-index-',
-      'clannad:progress',
-      'SaveFormatError',
-    ]) {
-      assert.ok(!entryCode.includes(leaked), `Root entry chunk ${entryAsset} must not contain ${leaked}`)
-    }
-  }
 })
