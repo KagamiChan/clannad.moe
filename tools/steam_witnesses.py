@@ -81,11 +81,15 @@ def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--test", action="store_true",
                         help="Run Steam Python unit tests before emitting witnesses in the same process.")
+    parser.add_argument("--test-only", action="store_true",
+                        help="Run Steam Python unit tests and exit without emitting witnesses.")
     parser.add_argument("--output", type=Path,
                         help="Write the witness JSON bundle to a file instead of stdout.")
     args = parser.parse_args(argv)
-    if args.test:
+    if args.test or args.test_only:
         run_tests()
+    if args.test_only:
+        return
     payload = json.dumps({game: bundle(game) for game in ("Kanon", "AIR")})
     if args.output:
         args.output.write_text(payload + "\n", encoding="utf-8")

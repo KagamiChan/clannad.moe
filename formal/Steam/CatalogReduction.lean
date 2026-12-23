@@ -167,11 +167,11 @@ theorem Matches.avoids {id i s goal pick}
 theorem required_sound {entry root id s goal pick}
     (checked : c.checkReduction rows entry root s post = true)
     (start : c.entries[entry]? = some id)
-    (must : Required.check rows root goal pick = true) :
+    (must : Required.disconnects rows root goal pick = true) :
     ¬ Avoids c goal pick id s := by
   obtain ⟨dst,bound,all⟩ := checkReduction_sound checked
   have eq := Option.some.inj (start.symm.trans bound)
-  exact fun path => Required.check_sound must (all.avoids (eq ▸ path))
+  exact fun path => Required.disconnects_sound must (all.avoids (eq ▸ path))
 
 theorem Matches.realize {q s goal pick}
     (m : Matches c rows post q s) (path : Required.Avoids rows goal pick q.2) :

@@ -32,32 +32,73 @@ private def explore (rows : Array Row) (start : Nat) (pick : Option Pick) : Arra
       unless some (row.site, j) == pick do todo := row.children[j] :: todo
   return seen
 
-private def closed (rows : Array Row) (goal : String) (pick : Pick) (seen : Array Bool) :=
-  (List.finRange rows.size).all fun i =>
-    seen[i.val]? != some true ||
-    (rows[i].site != goal && (List.finRange rows[i].children.size).all fun j =>
-      (rows[i].site, j.val) == pick || seen[rows[i].children[j]]? == some true)
+private def allLt (n : Nat) (p : (i : Nat) → i < n → Bool) (i : Nat := 0) : Bool :=
+  if h : i < n then
+    if p i h then allLt n p (i + 1) else false
+  else true
+termination_by n - i
 
-def check (rows : Array Row) (start : Nat) (goal : String) (pick : Pick) :=
-  let reachable := explore rows start none
+private theorem allLt_true {n : Nat} {p : (i : Nat) → i < n → Bool} {k : Nat}
+    (ok : allLt n p k = true) : ∀ i (h : i < n), k ≤ i → p i h = true := by
+  intro i h hk
+  unfold allLt at ok
+  split at ok
+  · rename_i hk'
+    split at ok
+    · rename_i hp
+      by_cases heq : i = k
+      · subst heq; exact hp
+      · exact allLt_true ok i h (by omega)
+    · contradiction
+  · omega
+termination_by n - k
+
+private def anyLt (n : Nat) (p : (i : Nat) → i < n → Bool) (i : Nat := 0) : Bool :=
+  if h : i < n then
+    if p i h then true else anyLt n p (i + 1)
+  else false
+termination_by n - i
+
+private def closed (rows : Array Row) (goal : String) (pick : Pick) (seen : Array Bool) : Bool :=
+  allLt rows.size fun i h =>
+    seen[i]? != some true ||
+    ((rows[i]'h).site != goal && allLt (rows[i]'h).children.size fun j hj =>
+      ((rows[i]'h).site, j) == pick || seen[(rows[i]'h).children[j]'hj]? == some true)
+
+def disconnects (rows : Array Row) (start : Nat) (goal : String) (pick : Pick) : Bool :=
   let seen := explore rows start (some pick)
-  (List.finRange rows.size).any (fun i => rows[i].site == goal && reachable[i.val]? == some true) && (
-    seen[start]? == some true && closed rows goal pick seen)
+  seen[start]? == some true && closed rows goal pick seen
+
+theorem disconnects_sound {rows start goal pick}
+    (ok : disconnects rows start goal pick = true) :
+    ¬ Avoids rows goal pick start := by
+  unfold disconnects at ok
+  generalize explore rows start (some pick) = seen at ok
+  obtain ⟨hstart, hclosed⟩ := Bool.and_eq_true _ _ |>.mp ok
+  replace hstart : seen[start]? = some true := beq_iff_eq.mp hstart
+  clear ok
+  intro path
+  induction path with
+  | done bound hit _ =>
+    have row := allLt_true hclosed _ bound (Nat.zero_le _)
+    simp only [Bool.or_eq_true, Bool.and_eq_true, bne_iff_ne] at row
+    exact (row.resolve_left (fun h => h hstart)).1 hit
+  | step bound option other _ ih =>
+    have row := allLt_true hclosed _ bound (Nat.zero_le _)
+    simp only [Bool.or_eq_true, Bool.and_eq_true, bne_iff_ne] at row
+    have edges := (row.resolve_left (fun h => h hstart)).2
+    have edge := allLt_true edges _ option (Nat.zero_le _)
+    simp only [Bool.or_eq_true, beq_iff_eq] at edge
+    exact ih (edge.resolve_left other)
+
+def check (rows : Array Row) (start : Nat) (goal : String) (pick : Pick) : Bool :=
+  let reachable := explore rows start none
+  anyLt rows.size (fun i h => (rows[i]'h).site == goal && reachable[i]? == some true) &&
+    disconnects rows start goal pick
 
 theorem check_sound {rows start goal pick} (ok : check rows start goal pick = true) :
-    ¬ Avoids rows goal pick start := by
-  replace ok := (Bool.and_eq_true _ _ |>.mp ok).2
-  simp only [closed, Bool.and_eq_true, List.all_eq_true, Bool.or_eq_true,
-    bne_iff_ne, beq_iff_eq] at ok
-  generalize explore rows start (some pick) = seen at ok
-  rintro path
-  have mem {n} (i : Fin n) : i ∈ List.finRange n := by
-    exact List.mem_iff_getElem.mpr ⟨i.val, by simp, by simp [Fin.ext_iff]⟩
-  induction path
-  case done bound hit _ => exact ((ok.2 ⟨_, bound⟩ (mem _)).resolve_left (· ok.1)).1 hit
-  case step bound option other _ ih =>
-    have next := ((ok.2 ⟨_, bound⟩ (mem _)).resolve_left (· ok.1)).2 ⟨_, option⟩ (mem _)
-    exact ih ⟨next.resolve_left other, ok.2⟩
+    ¬ Avoids rows goal pick start :=
+  disconnects_sound (Bool.and_eq_true _ _ |>.mp ok).2
 
 /-- Search for a concrete counterexample to necessity, allowing later picks
 and even the sequence of visited menus to change. -/
@@ -114,8 +155,11 @@ theorem optional_sound {rows start goal pick} (ok : optional rows start goal pic
       have pair := Bool.and_eq_true _ _ |>.mp pass
       exact .step h o (bne_iff_ne.mp pair.1) (ih pair.2)
 
-def terminals (rows : Array Row) (root : Nat) : List String :=
+def terminals (rows : Array Row) (root : Nat) : List String := Id.run do
   let seen := explore rows root none
-  (List.finRange rows.size).filterMap fun i =>
-    if seen[i.val]? == some true && rows[i].children.isEmpty then some rows[i].site else none
+  let mut out : Array String := #[]
+  for h : i in [:rows.size] do
+    if seen[i]? == some true && rows[i].children.isEmpty then
+      out := out.push rows[i].site
+  return out.toList
 end Steam.Required
