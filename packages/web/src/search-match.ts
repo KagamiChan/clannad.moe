@@ -58,14 +58,22 @@ function fieldName(kind: SearchField['kind']) {
   return kind === 'catalog' ? 'catalog' : 'notes'
 }
 
+export function normalizeForSegment(text: string, lang: LangKey) {
+  const normalized = text.normalize('NFKC')
+  if (lang !== 'ja') return normalized
+  return normalized.replace(/[ぁ-ゖ]+ー[ぁ-ゖー]*/g, (run) =>
+    run.replace(/[ぁ-ゖ]/g, (h) => String.fromCharCode(h.charCodeAt(0) + 0x60)),
+  )
+}
+
 export function createSearcher(index: SearchIndex) {
   const segmenter = new Intl.Segmenter(index.lang === 'zh' ? 'zh-CN' : index.lang, { granularity: 'word' })
   const search = new MiniSearch({
     fields: Object.keys(boost),
     stringifyField: (values: string[]) => values.join(' '),
-    // Fold kana before segmentation so equivalent spellings have the same word boundaries.
+    // Segment NFKC text before folding kana so katakana loanwords keep their word boundaries.
     tokenize: (text) =>
-      Array.from(segmenter.segment(processTerm(text)))
+      Array.from(segmenter.segment(normalizeForSegment(text, index.lang)))
         .filter((s) => s.isWordLike)
         .map((s) => s.segment),
     processTerm,

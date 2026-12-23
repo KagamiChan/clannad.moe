@@ -1,5 +1,10 @@
 import { expect, test } from 'vitest'
-import { createSearcher, resultContext, visibleResults } from '../../packages/web/src/search-match.ts'
+import {
+  createSearcher,
+  normalizeForSegment,
+  resultContext,
+  visibleResults,
+} from '../../packages/web/src/search-match.ts'
 import { generateSearchIndexes } from '../web/generate-search.ts'
 import { guide } from './guide-fixture.ts'
 
@@ -37,11 +42,21 @@ test('AND can combine route context with other fields', () => {
   expect(en('Common Route reference room', 'and')).toContainEqual(expect.objectContaining({ nodeId: 'apr19_0260' }))
 })
 
-test('typos, width, kana and apostrophe variants find the intended cards', () => {
-  expect(en('Massge her nose', 'and')).toContainEqual(expect.objectContaining({ nodeId: 'fuuko_0800' }))
-  for (const query of ['はいすくーる', 'ﾊｲｽｸｰﾙ']) {
-    expect(ja(query, 'and')).toContainEqual(expect.objectContaining({ nodeId: 'apr20_0360' }))
+test('Japanese segmentation keeps trailing hiragana separate from katakana loanwords', () => {
+  for (const phrase of ['メンバーになる', 'シーンだけで', 'セーブします', 'アフターに']) {
+    expect(normalizeForSegment(phrase, 'ja')).toBe(phrase)
   }
+})
+
+test('Japanese segmentation promotes hiragana with prolonged sounds after width normalization', () => {
+  expect(normalizeForSegment('はいすくーる', 'ja')).toBe('ハイスクール')
+  expect(normalizeForSegment('ﾊｲｽｸｰﾙ', 'ja')).toBe('ハイスクール')
+  expect(normalizeForSegment('あふたーすとーりー', 'ja')).toBe('アフターストーリー')
+  expect(normalizeForSegment('風子ますたー', 'ja')).toBe('風子マスター')
+})
+
+test('typos and apostrophe variants find the intended cards', () => {
+  expect(en('Massge her nose', 'and')).toContainEqual(expect.objectContaining({ nodeId: 'fuuko_0800' }))
   const endings = en("Nagisa's Bad Ending").filter((hit) => hit.text === 'Nagisa’s Bad Ending')
   expect(new Set(endings.map((hit) => hit.nodeId))).toEqual(new Set(['apr26_0140', 'apr26_0220']))
 })
