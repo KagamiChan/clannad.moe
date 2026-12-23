@@ -122,7 +122,16 @@ test('guide copy follows the trilingual glossary, including condition titles', (
       }
     }
     const messages = new URL(`../../packages/web/messages/${locale}.json`, import.meta.url)
-    checkValues(messages.pathname, JSON.parse(fs.readFileSync(messages, 'utf8')))
+    const messageValues = JSON.parse(fs.readFileSync(messages, 'utf8'))
+    checkValues(messages.pathname, messageValues)
+    if (lang === 'ja') {
+      assert.doesNotMatch(
+        messageValues.ui_anatomy_call_badge,
+        /条件を満たす/,
+        `${messages.pathname} ui_anatomy_call_badge`,
+      )
+      assert.match(messageValues.ui_anatomy_call_badge, /残存/, `${messages.pathname} ui_anatomy_call_badge`)
+    }
     for (const file of fs.readdirSync(content)) {
       if (file.endsWith(`.${locale}.mdx`)) checkGlossary(lang, fs.readFileSync(new URL(file, content), 'utf8'), file)
     }
