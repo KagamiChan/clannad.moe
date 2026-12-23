@@ -104,6 +104,10 @@ private abbrev ReplayResult := Proved × Std.HashMap (String × String) SearchDi
 private def isReplayTaskKind (kind : String) : Bool :=
   ["edge","jump","badge","choiceRef","includesSkipped","persistentOutcome"].contains kind
 
+/-- Maximum number of uncached candidate hits pre-populated per pending replay
+task in one `buildTracePrefixCache` pass, bounding retained `EdgeStart` snapshots. -/
+private def prefixCacheHitWindow : Nat := 16
+
 private def buildTracePrefixCache (p : Program) (tasks : Array Task) (db : Corpus)
     (previous : Option (Array (Array (Option ReplayMemo)))) (sameTrace : Array Bool)
     (priorCache : TracePrefixCache) : IO TracePrefixCache := do
@@ -125,7 +129,9 @@ private def buildTracePrefixCache (p : Program) (tasks : Array Task) (db : Corpu
       let startIdx := match priorMemo with
         | some m => if m.hit.isNone && m.prefixMatches hits sameTrace then m.checkedHits.size else 0
         | none => 0
-      if let some hit := hits[startIdx]? then
+      let limit := min hits.size (startIdx + prefixCacheHitWindow)
+      for idx in [startIdx:limit] do
+        let hit := hits[idx]!
         if hit.trace < db.traces.size then
           let existing := cache[hit.trace]!
           unless existing.contains hit.start do
@@ -316,7 +322,8 @@ private def retireSatisfied (p : Program) (c : Catalog) (book : Array Guide.Sect
   return (kept,withdrawn)
 
 private def solvePending (p : Program) (graph : Graph) (ret : Array Nat)
-    (entry : Pending) (points : Std.HashMap Cursor (Array Checkpoint)) (titles : Array Path) :
+    (entry : Pending) (points : Std.HashMap Cursor (Array Checkpoint)) (titles : Array Path)
+    (sliceCache : SliceCache := {}) :
     Pending × Option (Path × Nat × Nat) × SearchDiag := Id.run do
   let checker := some entry.task.key.1
   let mut diag : SearchDiag := {
@@ -328,9 +335,11 @@ private def solvePending (p : Program) (graph : Graph) (ret : Array Nat)
     | none => Id.run do
       let mut prepared : Array PreparedPlan := #[]
       let mut missing : Option String := none
+      let mut localCache := sliceCache
       for plan in entry.task.plans do
         let goals := plan.toArray
-        let (slices,reason) := prepareChecked graph ret goals
+        let (slices,reason,nextCache) := prepareCheckedCached graph ret localCache goals
+        localCache := nextCache
         if slices.isEmpty then
           if missing.isNone then missing := some (reason.getD "prepared search goal is missing from the graph")
         else prepared := prepared.push ⟨goals,slices⟩
@@ -438,6 +447,7 @@ def discover (p : Program) (graph : Graph) (tasks : Array Task) (idx : Tags) (in
   let mut dispatched := 0
   let mut advanceNanos := 0
   let mut solveNanos := 0
+  let mut sliceCache : SliceCache := {}
   while !pending.isEmpty do
     round := round+1
     let db := d.db
@@ -481,7 +491,7 @@ def discover (p : Program) (graph : Graph) (tasks : Array Task) (idx : Tags) (in
           out := out.push title
         return out
       let solveStart ← IO.monoNanosNow
-      let mut workers := #[]
+      let mut candidates : Array (Pending × Array Path) := #[]
       let mut retry := #[]
       for entry in pending do
         if d.proved.contains entry.task.key then continue
@@ -496,11 +506,30 @@ def discover (p : Program) (graph : Graph) (tasks : Array Task) (idx : Tags) (in
             let diag := {base with titleFrontierLimited := true}
             d := {d with diags := d.diags.insert key diag}
           continue
+        candidates := candidates.push (entry, starts)
+      let uncovered : Array (Pending × Array Path) ← if changed then do
+          let coverJobs ← candidates.mapM fun (entry, _) =>
+            IO.asTask (IO.lazyPure fun _ => entry.task.covered db)
+          let mut out := #[]
+          for ((entry, starts), job) in candidates.zip coverJobs do
+            unless (← IO.wait job >>= IO.ofExcept) do
+              out := out.push (entry, starts)
+          pure out
+        else pure candidates
+      let mut plansToPrepare : Array (Array Observation) := #[]
+      for (entry, _) in uncovered do
+        if entry.plans.isSome then continue
+        for plan in entry.task.plans do
+          plansToPrepare := plansToPrepare.push plan.toArray
+      if !plansToPrepare.isEmpty then
+        sliceCache ← populateSliceCache graph ret sliceCache plansToPrepare
+      let mut workers := #[]
+      for (entry, starts) in uncovered do
         workers := workers.push (← IO.asTask (IO.lazyPure fun _ =>
-          if changed && entry.task.covered db then none else some (solvePending p graph ret entry points starts)))
+          solvePending p graph ret entry points starts sliceCache))
       let mut added := false
       for worker in workers do
-        let some (entry,found,diag) ← IO.wait worker >>= IO.ofExcept | continue
+        let (entry,found,diag) ← IO.wait worker >>= IO.ofExcept
         let key := entry.task.reportKey
         let merged := (d.diags[key]?.getD {}).merge diag
         let merged := if frontier.limited then {merged with titleFrontierLimited := true} else merged
@@ -514,7 +543,7 @@ def discover (p : Program) (graph : Graph) (tasks : Array Task) (idx : Tags) (in
         else retry := retry.push entry
       let solveEnd ← IO.monoNanosNow
       if round > 1 then solveNanos := solveNanos + (solveEnd-solveStart)
-      dispatched := dispatched + workers.size
+      dispatched := dispatched + candidates.size
       unless added || (frontier.head < frontier.queue.size) do break
       pending := retry
   IO.println s!"Worklist finished after {round} rounds with {d.db.traces.size} replays, {d.withdrawn} unproved derived tasks withdrawn before dispatch after their condition passed, steady advance {advanceNanos/1000000} ms, steady solve {solveNanos/1000000} ms."

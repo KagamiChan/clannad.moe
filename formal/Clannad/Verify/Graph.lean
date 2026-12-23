@@ -7,12 +7,14 @@ open Solver
 def replayStart (p : Program) (names : NameMode) (history : List Action)
     (presentation : Bool) : Option EdgeStart := do
   unless presentation do
-    let (s,m) ← withHistory p {names} {} history
-    return ⟨s,m,none⟩
-  let (s,m,entry) ← PackedReplay.track p (fun pos _ => PackedReplay.before pos ⟨444,0⟩)
-    (fun s (m,entry) a => (recordChoice p m s a,endingEntry s entry a))
-    {names} (({} : Choices),(none : Option State)) history
-  return ⟨s,m,entry⟩
+    let (s,m,inputs) ← PackedReplay.track p (fun _ _ room => room)
+      (fun s (m,inputs) a => (recordChoice p m s a, recordInput inputs s a))
+      {names} (({} : Choices), ([] : List (Cursor × Action))) history
+    return ⟨s,m,none,inputs⟩
+  let (s,m,entry,inputs) ← PackedReplay.track p (fun pos _ => PackedReplay.before pos ⟨444,0⟩)
+    (fun s (m,entry,inputs) a => (recordChoice p m s a, endingEntry s entry a, recordInput inputs s a))
+    {names} (({} : Choices), (none : Option State), ([] : List (Cursor × Action))) history
+  return ⟨s,m,entry,inputs⟩
 
 def traceInterval (p : Program) (db : Corpus) (h : Hit) (presentation : Bool) :
     R (Certificate × EdgeStart) := do
@@ -295,7 +297,7 @@ def jumpFindings (p : Program) (c : Catalog) (ch : Guide.Section) (corpus : Corp
 
 /-- Interval-start variant of `checkEndpoints` when `(s, m)` is already the
 result of `withHistory` on the certificate's history prefix. -/
-private def checkEndpointsFrom (p : Program) (c : Catalog) (src dst : String)
+def checkEndpointsFrom (p : Program) (c : Catalog) (src dst : String)
     (names : NameMode) (s : State) (m : Choices) (actions : List Action) (target : State) : Bool := Id.run do
   unless validProfile p names && Epoch.sameRun.permits actions do return false
   let a :: _ := actions | return false

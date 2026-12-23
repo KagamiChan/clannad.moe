@@ -1,3 +1,4 @@
+import Clannad.Verify.Graph
 import Clannad.Verify.Task
 
 namespace Clannad.Verify
@@ -137,6 +138,34 @@ def checkBadgeExit (p : Program) (c : Catalog) (badge opt : String) (sources tar
   (exitProof p c badge opt targets cert).isSome &&
     sources.any fun src => targets.any fun dst => checkEndpoints p c src dst cert
 
+/-- Cached-prefix variant of `checkBadgeExit` when `start` is already the
+result of `withHistory` on the certificate's history prefix. -/
+def checkBadgeExitFrom (p : Program) (c : Catalog) (badge opt : String)
+    (sources targets : Array String) (names : NameMode) (start : EdgeStart)
+    (actions : List Action) (target : State) : Bool := Id.run do
+  unless validProfile p names && Epoch.sameRun.permits actions do return false
+  unless sources.any fun src => targets.any fun dst =>
+      checkEndpointsFrom p c src dst names start.state start.choices actions target do
+    return false
+  let .choose good :: rest := actions | return false
+  let s := start.state
+  let m := start.choices
+  let sites := targetSites c targets
+  for site in sitesFor c opt do
+    let some (.choose bad) := site.site.action | continue
+    unless good != bad do continue
+    unless matchesCard c opt s (.choose bad) m do continue
+    let some left := transition p s (.choose good) | continue
+    let some right := transition p s (.choose bad) | continue
+    let some tape := (suffixTape p left rest).map (completeTape p right) | continue
+    if sites.any (·.matches s (.choose bad) m) then continue
+    if (runArm p sites tape true 100000 none {} left
+        (recordChoice p m s (.choose good)) id).isNone then continue
+    if (runArm p sites tape false 100000 (requiredVisit c badge opt) {} right
+        (recordChoice p m s (.choose bad)) id).isNone then continue
+    return true
+  return false
+
 theorem checkBadgeExit_sound {p : Program} {c : Catalog} {badge opt : String}
     {sources targets : Array String} {cert : Certificate}
     (h : checkBadgeExit p c badge opt sources targets cert = true) :
@@ -186,6 +215,20 @@ private def enterProof (p : Program) (c : Catalog) (src : String) (targets : Arr
 def checkBadgeEnter (p : Program) (c : Catalog) (src : String) (targets : Array String)
     (cert : Certificate) := (enterProof p c src targets cert).isSome
 
+/-- Cached-prefix variant of `checkBadgeEnter` when `start` is already the
+result of `withHistory` on the certificate's history prefix. -/
+def checkBadgeEnterFrom (p : Program) (c : Catalog) (src : String) (targets : Array String)
+    (names : NameMode) (start : EdgeStart) (actions : List Action) (target : State) : Bool := Id.run do
+  unless validProfile p names && Epoch.sameRun.permits actions &&
+      Epoch.sameRun.permits actions.dropLast do return false
+  let some a := actions.head? | return false
+  let some z := actions.getLast? | return false
+  unless matchesCard c src start.state a start.choices do return false
+  let some (t,n) := withHistory p start.state start.choices actions.dropLast | return false
+  return targets.any fun dst =>
+    matchesCard c dst t z n &&
+      checkEndpointsFrom p c src dst names start.state start.choices actions target
+
 theorem checkBadgeEnter_sound {p : Program} {c : Catalog} {src : String} {targets : Array String}
     {cert : Certificate} (h : checkBadgeEnter p c src targets cert = true) :
     BadgeEnter p c src targets cert :=
@@ -203,9 +246,12 @@ def badgeTasks (p : Program) (c : Catalog) (ch : Guide.Section) : Array Task := 
     let hits := fun (db : Corpus) => pairs.flatMap fun pair => db.jumps[pair]?.getD #[]
     let accepts := if q.badge.effect == "enter" then checkBadgeEnter p c q.id targets
       else checkBadgeExit p c q.id q.optionId q.sources targets
+    let acceptsFrom := if q.badge.effect == "enter" then checkBadgeEnterFrom p c q.id targets
+      else checkBadgeExitFrom p c q.id q.optionId q.sources targets
     work := work.push {
       key := ("badge",q.key)
       plans, accepts
+      acceptsFrom := some acceptsFrom
       indexed := some hits
       covered := fun db => (hits db).any fun hit => ((extract db p hit).toOption.any accepts) }
   return work
