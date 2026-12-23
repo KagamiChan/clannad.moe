@@ -205,7 +205,7 @@
     "node.after_story_1833.text": "いいえ",
     "node.after_story_0640.comment.summary": "",
     "node.after_story_0640.comment.eventNote": "",
-    "node.after_story_0640.comment.caution": "芳野の選択肢に進み、芳野の光の玉を手に入れるには、渚ルートの4月20日に「{1}」を選ぶ必要がある。{0}達成後でも、「{4}」を通らなかった場合や「{2}」を選んだ場合は、冒頭の短い会話だけですぐに本編に戻り、芳野の選択肢は一つも出ない。\n4月20日からやり直したら、再び{3}を迎え、スタッフロール後に左の「はい」を選ぶ。",
+    "node.after_story_0640.comment.caution": "芳野の選択肢に進み、芳野の光の玉を手に入れるには、渚ルートの4月20日に{1}を選ぶ必要がある。{0}達成後でも、{4}を通らなかった場合や{2}を選んだ場合は、冒頭の短い会話だけですぐに本編に戻り、芳野の選択肢は一つも出ない。\n4月20日からやり直したら、再び{3}を迎え、スタッフロール後に左の「はい」を選ぶ。",
     "node.after_story_1540.comment.summary": "",
     "node.after_story_1540.comment.caution": "",
     "node.after_story_1540.comment.eventNote": "",
