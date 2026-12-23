@@ -126,6 +126,9 @@ export function SideSheet({
         onOpenAutoFocus={(event) => event.preventDefault()}
         onCloseAutoFocus={(event) => event.preventDefault()}
         onEscapeKeyDown={(event) => {
+          const targetDialog = event.target instanceof Element && event.target.closest('[role="dialog"]')
+          if (targetDialog && targetDialog !== sheet.current) return
+          if (document.querySelector('[role="dialog"][aria-modal="true"]')) return
           event.preventDefault()
           onClose()
         }}

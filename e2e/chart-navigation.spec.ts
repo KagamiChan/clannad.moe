@@ -1217,30 +1217,19 @@ test('scroll updates only minimap viewport and hover re-renders only edges', asy
   expect(scroll.counts.minimapStaticPaths).toBe(0)
   expect(scroll.counts.minimapStaticRects).toBe(0)
 
-  const hover = await page.evaluate(async () => {
-    const win = window as BenchWindow
-    const card = document.querySelector<HTMLElement>('.canvas .node')!
-    win.__chartRenderTracker!.reset()
-    card.dispatchEvent(new MouseEvent('mouseover', { bubbles: true }))
-    await new Promise((resolve) => requestAnimationFrame(resolve))
-    const highlightedOnEnter = document.querySelectorAll('.edge-path.is-highlighted').length
-    card.dispatchEvent(new MouseEvent('mouseout', { bubbles: true }))
-    await new Promise((resolve) => requestAnimationFrame(resolve))
-    const highlightedOnLeave = document.querySelectorAll('.edge-path.is-highlighted').length
-    return {
-      highlightedOnEnter,
-      highlightedOnLeave,
-      counts: { ...win.__chartRenderTracker!.counts },
-    }
-  })
-
-  expect(hover.highlightedOnEnter).toBeGreaterThan(0)
-  expect(hover.highlightedOnLeave).toBe(0)
-  expect(hover.counts.edges).toBeGreaterThan(0)
-  expect(hover.counts.cards).toBe(0)
-  expect(hover.counts.zoom).toBe(0)
-  expect(hover.counts.minimap).toBe(0)
-  expect(hover.counts.minimapStaticPaths).toBe(0)
-  expect(hover.counts.minimapStaticRects).toBe(0)
-  expect(hover.counts.minimapView).toBe(0)
+  const card = page.locator('.canvas .node').first()
+  const highlighted = page.locator('.edge-path.is-highlighted')
+  await page.evaluate(() => (window as BenchWindow).__chartRenderTracker!.reset())
+  await card.dispatchEvent('mouseover')
+  await expect(highlighted).not.toHaveCount(0)
+  await card.dispatchEvent('mouseout')
+  await expect(highlighted).toHaveCount(0)
+  const counts = await page.evaluate(() => (window as BenchWindow).__chartRenderTracker!.counts)
+  expect(counts.edges).toBeGreaterThan(0)
+  expect(counts.cards).toBe(0)
+  expect(counts.zoom).toBe(0)
+  expect(counts.minimap).toBe(0)
+  expect(counts.minimapStaticPaths).toBe(0)
+  expect(counts.minimapStaticRects).toBe(0)
+  expect(counts.minimapView).toBe(0)
 })

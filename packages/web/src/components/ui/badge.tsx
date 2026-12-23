@@ -13,6 +13,7 @@ const badgeVariants = cva(
       icon: { leading: '', trailing: '' },
       variant: {
         plain: '',
+        trap: 'rounded-md border-2 border-dashed border-[#af5163] bg-white py-0 text-[#91394b]',
         default: 'bg-primary text-primary-foreground',
         secondary: 'bg-secondary text-secondary-foreground border-border',
         outline: 'border-border text-foreground bg-card',

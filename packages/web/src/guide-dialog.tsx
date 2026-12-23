@@ -166,11 +166,11 @@ function BadgeLegend({ lang }: { lang: Lang }) {
         rows={[
           [<SourcePill lang={lang} label={m.ui_condition_source_short({}, locale)} />, m.ui_source_desc({}, locale)],
           [<JumpPill lang={lang} label={m.ui_kinds_jump({}, locale)} />, m.ui_jump_desc({}, locale)],
-          [<SavePointPill lang={lang} />, m.ui_save_description({}, locale)],
+          [<SavePointPill lang={lang} />, m.ui_guide_save_desc({}, locale)],
           [<NotePill lang={lang} />, m.ui_guide_note_desc({}, locale)],
           [<EventBadge lang={lang} mark="Basketball" />, m.ui_guide_event_pill_desc({}, locale)],
           [<ProgressMark lang={lang} />, m.ui_progress_met({}, locale)],
-          [<ReplayMark />, m.ui_chapter_return({}, locale)],
+          [<ReplayMark />, m.ui_guide_return_desc({}, locale)],
         ]}
       />
       <Separator />
