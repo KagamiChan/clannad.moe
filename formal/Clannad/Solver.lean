@@ -206,6 +206,24 @@ def push (moves : Moves) (a : Action) (n := 1) : Moves :=
 def expand (moves : Moves) : List Action :=
   moves.foldl (fun acc (a,n) => List.replicate n a ++ acc) []
 
+/-- Append run-length encoded suffix moves onto a prefix move list. -/
+def graftMoves (prefixMoves suffixMoves : Moves) : Moves :=
+  suffixMoves.reverse.foldl (fun ms (a, n) => push ms a n) prefixMoves
+
+/-- Canonical title-entry key for a machine state. When `s.cursor = none`,
+`enterTitle` reads only `s.names`, registers tested by entry guards, and `.g`
+registers (retaining their list order), while resetting `stack` and
+`syscomEnabled`. Two title states with the same `titleKeyState` therefore
+produce bit-for-bit identical forward VM transitions from every title entry. -/
+def titleKeyState (p : Program) (s : State) : State :=
+  if s.cursor.isNone then
+    let guardMask := p.entries.foldl (fun m e => m ||| reads e.guard) 0
+    { s with
+      stack := []
+      syscomEnabled := true
+      regs := s.regs.filter fun (r, _) => r.bank == .g || guardMask.testBit (slotCode r) }
+  else s
+
 structure Path where
   state : State := {}
   moves : Moves := []
@@ -249,6 +267,37 @@ private def project (regs : Store) (mask : Nat) : List (Nat × Int) :=
   (regs.filterMap fun (r,v) =>
     let code := slotCode r
     if mask.testBit code then some (code,v) else none).mergeSort (·.1 ≤ ·.1)
+
+/-- Bitmask of registers live at the start of any entry reachable in `sl`.
+Entry guards themselves are evaluated to a single boolean bit per entry by
+`projectTitleState` instead of projecting every individual guard register. -/
+def planTitleMask (p : Program) (g : Graph) (sl : Slice) : Nat := Id.run do
+  let mut mask := 0
+  for i in [:p.entries.size] do
+    let id := g.vertex ⟨p.entries[i]!.scene, 0⟩
+    if sl.distance[id]! <= g.nodes.size then
+      mask := mask ||| sl.live[id]!
+  return mask
+
+/-- Bitmask of entry indices reachable from `sl`. -/
+def planEntryReachable (p : Program) (g : Graph) (sl : Slice) : Nat := Id.run do
+  let mut mask := 0
+  for i in [:p.entries.size] do
+    let id := g.vertex ⟨p.entries[i]!.scene, 0⟩
+    if sl.distance[id]! <= g.nodes.size then
+      mask := mask ||| (1 <<< i)
+  return mask
+
+/-- Project a title state to its name mode, the bitmask of reachable entries
+whose guard holds, and the `.g` registers in `liveMask` that survive `enterTitle`. -/
+def projectTitleState (p : Program) (s : State) (reachableEntries liveMask : Nat) :
+    NameMode × Nat × List (Nat × Int) := Id.run do
+  let mut unlocked := 0
+  for i in [:p.entries.size] do
+    if reachableEntries.testBit i && p.entries[i]!.guard.eval s.regs != 0 then
+      unlocked := unlocked ||| (1 <<< i)
+  let persistent := s.regs.filter (·.1.bank == .g)
+  return (s.names, unlocked, project persistent liveMask)
 
 private def closer (g : Graph) (sl : Slice) (ret : Array Nat) (id : Nat) (stack : List Cursor) : Nat := Id.run do
   let inf := g.nodes.size+1
@@ -294,6 +343,29 @@ structure SearchReport where
   checkerRejections : Nat := 0
   deriving Inhabited
 
+/-- One forward completion reached from a canonical title root (`moves = []`) at
+`stage == goals.size`. -/
+structure SuffixCompletion where
+  moves : Moves
+  cut : Nat
+  endState : State
+  deriving Inhabited
+
+/-- Outcome of one state-only bounded forward suffix search from a single
+canonical title state. VM transitions from a title root depend only on the
+starting machine state, never on prior `Moves`, so one collection can be cached
+and grafted onto every prefix sharing that title state. -/
+structure SuffixSearchReport where
+  completions : Array SuffixCompletion := #[]
+  exhausted : Bool := false
+  hitExpandedLimit : Bool := false
+  hitPoppedLimit : Bool := false
+  missingGoal : Bool := false
+  goalCount : Nat := 0
+  furthest : Nat := 0
+  expanded : Nat := 0
+  deriving Inhabited
+
 /-- Observed failure boundary for one report row. Fields are pure diagnostics;
 they never feed the solver's admission decision. `maxStage` is
 `(deepest goal stage, that plan's goal count)`. `sampleRejection` is only the
@@ -332,6 +404,16 @@ def SearchDiag.ofReport (report : SearchReport) (roots indexed : Nat)
     indexedHitsTried := indexed
     checkerRejections := report.checkerRejections
     sampleRejection, checker }
+
+def SearchDiag.ofSuffixReport (report : SuffixSearchReport) (rootsTried : Nat)
+    (checker : Option String := none) : SearchDiag :=
+  { hitExpandedLimit := report.hitExpandedLimit
+    hitPoppedLimit := report.hitPoppedLimit
+    missingGoal := report.missingGoal
+    rootsTried := if report.missingGoal then 0 else rootsTried
+    maxStage := (report.furthest, report.goalCount)
+    expandedStates := report.expanded
+    checker }
 
 def SearchDiag.merge (a b : SearchDiag) : SearchDiag :=
   -- Keep the denominator and depth from one observed plan, never mix them.
@@ -524,6 +606,101 @@ def searchSlices (p : Program) (g : Graph) (ret : Array Nat) (goals : Array Obse
       let children := actions.filterMap (child path)
       pending := (children.mergeSort (·.1 ≤ ·.1)).map (·.2) ++ pending
   return { result := .exhausted, exhausted := starts.size, rejected, goalCount := goals.size, furthest := furthest, expanded := expanded, checkerRejections := rejections }
+
+/-- State-only forward suffix collector for a single canonical title root
+`{state := titleState, moves := []}`. Collects every completion reaching
+`stage == goals.size` within `budget` without invoking a prefix-dependent
+checker, so callers can cache and graft completions across all prefixes sharing
+`titleState`. -/
+def collectTitleSuffixes (p : Program) (g : Graph) (ret : Array Nat) (goals : Array Observation)
+    (slices : Array Slice) (titleState : State) (budget : Nat)
+    (historySites : Std.HashSet Cursor := {}) : SuffixSearchReport := Id.run do
+  if slices.size != goals.size then
+    return { missingGoal := true, goalCount := goals.size }
+  let mut pending := [(FastPath.ofPath {state := titleState}, 0, 0, true, ([] : List (Cursor × Nat)))]
+  let mut seen : Std.HashSet Key := {}
+  let mut completions : Array SuffixCompletion := #[]
+  let mut expanded := 0
+  let mut popped := 0
+  let mut furthest := 0
+  while !pending.isEmpty do
+    let (path, stage, cut, initial, visits) := pending.head!
+    popped := popped + 1
+    if popped > (budget + 1) * 64 then
+      return {
+        completions
+        exhausted := false
+        hitPoppedLimit := true
+        goalCount := goals.size
+        furthest
+        expanded
+      }
+    pending := pending.tail!
+    furthest := max furthest stage
+    if stage == goals.size then
+      completions := completions.push ⟨path.moves, cut, path.state.toState⟩
+      continue
+    if path.state.cursor.isNone then
+      if initial then
+        for i in [:p.entries.size] do
+          let id := g.vertex ⟨p.entries[i]!.scene, 0⟩
+          if slices[stage]!.distance[id]! > g.nodes.size then continue
+          if let some state := path.state.enter p i then
+            let next : FastPath := ⟨state, push path.moves (.enter i)⟩
+            pending := (next, stage, cut, false, visits) :: pending
+      continue
+    let some (path, id) := path.skipCues g | continue
+    let sl := slices[stage]!
+    if closer g sl ret id path.state.stack ≥ g.nodes.size + 1 then continue
+    let n := g.nodes[id]!
+    let goal := goals[stage]!
+    let atGoal := n.pos == goal.cursor
+    let actions := match n.ins.op with
+      | .menu _ choices =>
+        if sl.considers[id]! || atGoal || historySites.contains n.pos then
+          (List.range choices.size).map Action.choose
+        else [.choose 0]
+      | .dialog _ => if sl.considers[id]! then [.answer false, .answer true] else [.answer false]
+      | _ => [.advance]
+    if actions.length > 1 || n.ins.op matches .go _ then
+      let key := Key.mk id path.state.stack (path.state.regs.project sl.live[id]!) stage 0 visits
+      if seen.contains key then continue
+      seen := seen.insert key
+      expanded := expanded + 1
+      if expanded > budget then
+        return {
+          completions
+          exhausted := false
+          hitExpandedLimit := true
+          goalCount := goals.size
+          furthest
+          expanded
+        }
+    let child := fun (path : FastPath) a => do
+      let hit := path.state.matches goal a
+      let state ← path.state.execute p n.pos n.ins.op a
+      let next : FastPath := ⟨state, push path.moves a⟩
+      let rank := if hit then 0 else ((state.cursor.map (fun c =>
+        closer g sl ret (min (g.vertex c) g.nodes.size) state.stack)).getD (g.nodes.size + 1)) + 1
+      let cut' := if hit && stage == 0 then path.moves.foldl (fun n x => n + x.2) 0 else cut
+      let visits' := match a with
+        | .choose i => if historySites.contains n.pos then
+            (n.pos, i) :: visits.filter (·.1 != n.pos) else visits
+        | _ => visits
+      return (rank, (next, (if hit then stage + 1 else stage), cut', false, visits'))
+    match actions with
+    | [a] =>
+      if let some (_, next) := child path a then pending := next :: pending
+    | _ =>
+      let children := actions.filterMap (child path)
+      pending := (children.mergeSort (·.1 ≤ ·.1)).map (·.2) ++ pending
+  return {
+    completions
+    exhausted := true
+    goalCount := goals.size
+    furthest
+    expanded
+  }
 
 /-- Explore reachable titles, retaining a legal action sequence for each.
 The bound counts popped queue entries. A nonempty tail records a budget cut. -/

@@ -253,7 +253,9 @@ def badgeTasks (p : Program) (c : Catalog) (ch : Guide.Section) : Array Task := 
       plans, accepts
       acceptsFrom := some acceptsFrom
       indexed := some hits
-      covered := fun db => (hits db).any fun hit => ((extract db p hit).toOption.any accepts) }
+      covered := fun db => (hits db).any fun hit => ((extract db p hit).toOption.any accepts)
+      titleStateOnly := !(#[q.id, q.optionId] ++ q.sources ++ targets).any (fun id =>
+        (sitesFor c id).any (·.fromSave)) }
   return work
 
 def badgeFindings (ch : Guide.Section) (proved : Proved) : Array Finding := Id.run do
