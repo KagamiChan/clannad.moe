@@ -3640,6 +3640,20 @@
             ],
             "eventNoteId": "node.nagisa_0300.comment.optionNote.1"
           }
+        ],
+        "selectRefs": [
+          {
+            "kind": "node",
+            "sectionId": "nagisa",
+            "nodeId": "nagisa_0110",
+            "color": "blue"
+          },
+          {
+            "kind": "node",
+            "sectionId": "nagisa",
+            "nodeId": "nagisa_0120",
+            "color": "red"
+          }
         ]
       },
       "searchRooms": [
