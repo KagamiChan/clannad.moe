@@ -35,8 +35,6 @@ private structure ReplayMemo where
   hit : Option Hit
   diag : SearchDiag
 
-private abbrev TracePrefixCache := Array (Std.HashMap Nat EdgeStart)
-
 /-- Saved search evidence is reachable only through the exact index supplied by
 the task. There is no unindexed pairing over every visit in the corpus. -/
 private def storedProof (p : Program) (db : Corpus) (cache : TracePrefixCache)

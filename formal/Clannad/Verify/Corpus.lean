@@ -401,6 +401,8 @@ structure EdgeStart where
   choices : Choices
   entry : Option State := none
 
+abbrev TracePrefixCache := Array (Std.HashMap Nat EdgeStart)
+
 def endingEntry (s : State) (entry : Option State) (a : Action) : Option State :=
   if a matches .enter _ | .interrupt then none
   else if s.cursor == some ⟨444,0⟩ then some s else entry
@@ -440,6 +442,21 @@ def replayTraceStarts (p : Program) (tape : Trace) (offsets : Array Nat) :
       offset := offset + 1
     out := out.insert target ⟨s,mem,entry⟩
   return out
+
+/-- Build a shared `TracePrefixCache` across traces in parallel using `replayTraceStarts`. -/
+def buildPrefixCache (p : Program) (db : Corpus)
+    (needed : Std.HashMap Nat (Std.HashSet Nat)) : IO TracePrefixCache := do
+  let mut cache : TracePrefixCache := Array.mkArray db.traces.size {}
+  if needed.isEmpty then return cache
+  let jobs ← needed.toArray.mapM fun (traceIdx, offsetSet) => do
+    let tape := db.traces[traceIdx]!
+    let offsets := offsetSet.toArray.qsort (· < ·)
+    let job ← IO.asTask (IO.lazyPure fun _ => replayTraceStarts p tape offsets)
+    return (traceIdx, job)
+  for (traceIdx, job) in jobs do
+    let computed ← IO.wait job >>= IO.ofExcept
+    cache := cache.set! traceIdx computed
+  return cache
 
 /-- Index the actual ordered observations of a replay. Title entry starts a new
 run. The checker replays each reported interval with the chapter's own card set. -/

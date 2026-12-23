@@ -454,11 +454,27 @@ private inductive Reached where
   | unknown
   deriving Inhabited
 
+private def fastTransition (p : Program) (s : Solver.FastState) (a : Action) : Option Solver.FastState :=
+  match s.cursor with
+  | some pos => (p.fetch pos).bind fun ins => s.execute p pos ins.op a
+  | none => match a with | .enter i => s.enter p i | _ => none
+
+private def recordChoiceFast (p : Program) (mem : Choices) (s : Solver.FastState) (a : Action) : Choices :=
+  match a, s.cursor with
+  | .enter _, _ => {saved := mem.saved}
+  | .choose i, some _ => {mem with current := (s.toState, i) :: mem.current}
+  | .advance, some pos =>
+    if schoolTransfer p pos true then {mem with saved := some mem.current}
+    else if schoolTransfer p pos false then {mem with loaded := mem.saved}
+    else mem
+  | _, _ => mem
+
 private def runArm (p : Program) (pt : Checkpoint) (a : Action) (sites : Array CardSite)
     (award : Option Guide.ClearAward) (tape : InputTape) (fixedOnly := false) : Reached := Id.run do
   if sites.isEmpty then return .unknown
   let start := pt.path.state
-  let some chosen := transition p start a | return .unknown
+  let startFast := Solver.FastState.ofState start
+  let some chosen := fastTransition p startFast a | return .unknown
   let mut s := chosen
   let mut mem := recordChoice p pt.memory start a
   let mut counts : VisitCounts := {}
@@ -471,19 +487,19 @@ private def runArm (p : Program) (pt : Checkpoint) (a : Action) (sites : Array C
         let q := site.site.cursor
         if q.scene == pos.scene && q.pc ≥ pos.pc then min n (q.pc-pos.pc) else n) room
       if n > 0 then
-        s := s.afterNarrations pos n
+        s := {s with cursor := some ⟨pos.scene, pos.pc + n⟩}
         continue
     let some (action,next) := inputAt p tape counts pos | return .unknown
     if action != .advance then
       if fixedOnly then return .unknown
       fixed := false
-    let some t := transition p s action | return .unknown
-    if sites.any (·.matches s action mem) then
+    let some t := fastTransition p s action | return .unknown
+    if sites.any (·.matchesFast s action mem) then
       let delta := t.regs.read ⟨.g,0⟩ - s.regs.read ⟨.g,0⟩
-      if award.any (fun op => start.regs.read ⟨.g,op.flag⟩ != 0 ||
+      if award.any (fun op => startFast.regs.read ⟨.g,op.flag⟩ != 0 ||
           t.regs.read ⟨.g,op.flag⟩ != 1 || delta != 1) then return .unknown
       return .hit s!"{reprStr a} → {scriptKey pos.scene (p.fetch pos).get!.line}, orb delta {delta}"
-    mem := recordChoice p mem s action
+    mem := recordChoiceFast p mem s action
     counts := next
     s := t
   return .unknown
@@ -495,23 +511,23 @@ private def guided (p : Program) (c : Catalog) (choices : Array String) : Solver
   for id in choices do
     for o in c.goals[id]?.getD #[] do
       if o.action.isSome then options := options.insert o.cursor ((options[o.cursor]?.getD #[]).push o)
-  let some start := ({} : Solver.Path).step p (.enter 0) | return {}
-  let mut path := start
+  let some startState := ({} : Solver.FastState).enter p 0 | return {}
+  let mut path : Solver.FastPath := ⟨startState, Solver.push [] (.enter 0)⟩
   let mut counts : VisitCounts := {}
   for _ in [:30000] do
     let some pos := path.state.cursor | break
     let n := p.narrationRoom pos
     if n > 0 then
-      path := path.afterNarrations pos n
+      path := ⟨{path.state with cursor := some ⟨pos.scene, pos.pc + n⟩}, Solver.push path.moves .advance n⟩
       continue
     let some (fallback,next) := inputAt p {} counts pos | break
-    let opts := (options[pos]?.getD #[]).filter fun o => o.matches path.state o.action.get!
+    let opts := (options[pos]?.getD #[]).filter fun o => path.state.matches o o.action.get!
     let i := counts[pos]?.getD 0
     let a := (opts[i]?.bind (·.action)).getD fallback
-    let some t := path.step p a | break
-    path := t
+    let some nextState := fastTransition p path.state a | break
+    path := ⟨nextState, Solver.push path.moves a⟩
     counts := next
-  return path
+  return path.toPath
 
 /-- Evaluate all live-choice bindings that share one `parentId` sequentially so
 any shared menu claims preserve exact sequential precedence. -/
