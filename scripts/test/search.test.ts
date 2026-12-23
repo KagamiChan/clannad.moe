@@ -1,5 +1,6 @@
 import { expect, test } from 'vitest'
 import {
+  buildKatakanaLexicon,
   createSearcher,
   normalizeForSegment,
   resultContext,
@@ -12,6 +13,7 @@ const indexes = generateSearchIndexes(guide)
 const zh = createSearcher(indexes.zh)
 const en = createSearcher(indexes.en)
 const ja = createSearcher(indexes.ja)
+const jaLexicon = buildKatakanaLexicon(indexes.ja)
 
 test('localized titles, choices, aliases and notes are searchable', () => {
   expect(zh('找篮球队友：新楼还是旧楼', 'and')).toContainEqual(expect.objectContaining({ nodeId: 'nagisa_0300' }))
@@ -45,14 +47,65 @@ test('AND can combine route context with other fields', () => {
 test('Japanese segmentation keeps trailing hiragana separate from katakana loanwords', () => {
   for (const phrase of ['メンバーになる', 'シーンだけで', 'セーブします', 'アフターに']) {
     expect(normalizeForSegment(phrase, 'ja')).toBe(phrase)
+    expect(normalizeForSegment(phrase, 'ja', jaLexicon)).toBe(phrase)
   }
 })
 
-test('Japanese segmentation promotes hiragana with prolonged sounds after width normalization', () => {
-  expect(normalizeForSegment('はいすくーる', 'ja')).toBe('ハイスクール')
-  expect(normalizeForSegment('ﾊｲｽｸｰﾙ', 'ja')).toBe('ハイスクール')
-  expect(normalizeForSegment('あふたーすとーりー', 'ja')).toBe('アフターストーリー')
-  expect(normalizeForSegment('風子ますたー', 'ja')).toBe('風子マスター')
+test('Japanese segmentation promotes corpus katakana terms without merging trailing particles', () => {
+  expect(normalizeForSegment('はいすくーる', 'ja', jaLexicon)).toBe('ハイスクール')
+  expect(normalizeForSegment('ﾊｲｽｸｰﾙ', 'ja', jaLexicon)).toBe('ハイスクール')
+  expect(normalizeForSegment('あふたーすとーりー', 'ja', jaLexicon)).toBe('アフターストーリー')
+  expect(normalizeForSegment('風子ますたー', 'ja', jaLexicon)).toBe('風子マスター')
+
+  for (const [hiragana, katakana] of [
+    ['ぼたん', 'ボタン'],
+    ['れべるあっぷ', 'レベルアップ'],
+    ['ばいおりん', 'バイオリン'],
+    ['ひっとこんぼ', 'ヒットコンボ'],
+    ['ぷれぜんと', 'プレゼント'],
+    ['めんばーになる', 'メンバーになる'],
+    ['ますたーになる', 'マスターになる'],
+    ['あふたーに', 'アフターに'],
+    ['るーとに入る', 'ルートに入る'],
+  ] as const) {
+    expect(normalizeForSegment(hiragana, 'ja', jaLexicon)).toBe(katakana)
+  }
+
+  for (const nativePhrase of ['おまじない', 'このままじゃいけないと思った']) {
+    expect(normalizeForSegment(nativePhrase, 'ja', jaLexicon)).toBe(nativePhrase)
+  }
+})
+
+test('Japanese hiragana queries match katakana equivalents in both AND and OR modes', () => {
+  const resultIds = (query: string, mode: 'or' | 'and') =>
+    new Set(ja(query, mode).map((hit) => `${hit.kind}:${hit.sectionId}:${hit.nodeId || hit.achievementId || ''}`))
+
+  for (const [hiragana, katakana] of [
+    ['ぼたん', 'ボタン'],
+    ['れべるあっぷ', 'レベルアップ'],
+    ['ばいおりん', 'バイオリン'],
+    ['ひっとこんぼ', 'ヒットコンボ'],
+    ['ぷれぜんと', 'プレゼント'],
+    ['めんばーになる', 'メンバーになる'],
+    ['ますたーになる', 'マスターになる'],
+    ['あふたーに', 'アフターに'],
+    ['るーとに入る', 'ルートに入る'],
+    ['はいすくーる', 'ハイスクール'],
+    ['ﾊｲｽｸｰﾙ', 'ハイスクール'],
+    ['あふたーすとーりー', 'アフターストーリー'],
+    ['風子ますたー', '風子マスター'],
+  ] as const) {
+    for (const mode of ['and', 'or'] as const) {
+      const katakanaHits = resultIds(katakana, mode)
+      const hiraganaHits = resultIds(hiragana, mode)
+      expect(katakanaHits.size).toBeGreaterThan(0)
+      expect(hiraganaHits).toEqual(katakanaHits)
+    }
+  }
+
+  for (const nativePhrase of ['おまじない', 'このままじゃいけないと思った']) {
+    expect(ja(nativePhrase, 'and').length).toBeGreaterThan(0)
+  }
 })
 
 test('typos and apostrophe variants find the intended cards', () => {
