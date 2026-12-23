@@ -896,9 +896,8 @@ def discoverEntriesCached (p : Program) (graph : Graph) (cg : CallGraph) (tasks 
     (task, plans, accept)
   let transferred : Array (Option Path) ←
     if pass == .transfer || pass == .finish then
-      let jobs ← prepared.mapM fun (_, plans, accept) =>
-        IO.asTask (IO.lazyPure fun _ => transferPlans p graph db plans accept)
-      jobs.mapM fun w => IO.wait w >>= IO.ofExcept
+      prepared.mapM fun (task, plans, accept) =>
+        transferPlansIO p graph db plans accept task.titleStateOnly
     else
       pure (Array.mkArray prepared.size none)
   if pass == .transfer then
