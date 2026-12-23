@@ -8,9 +8,14 @@ on:
       - tools/*.py
       - packages/core/**
       - scripts/planner/**
-      - data/*.json
+      - scripts/ci/classify-lean-scope.ts
+      - data/manifest.json
+      - data/menus.json
+      - data/planner-preferences.json
+      - data/save-bindings.json
+      - data/steam-achievements.json
       - data/sections/**/*.json
-      - data/locales/**/*.json
+      - data/locales/*/menus.json
       - data/steam/*/*.json
       - .github/workflows/verify-lean.yml
   pull_request:
@@ -38,54 +43,15 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: ${{ github.event_name == 'pull_request' && 2 || 1 }}
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
       - name: Classify verification scope
         id: scope
         working-directory: .
         env:
           EVENT_NAME: ${{ github.event_name }}
-        run: |
-          if [ "$EVENT_NAME" != "pull_request" ]; then
-            echo "run-steam=true" >> "$GITHUB_OUTPUT"
-            echo "run-clannad=true" >> "$GITHUB_OUTPUT"
-            exit 0
-          fi
-
-          if ! git rev-parse --verify -q HEAD^1 >/dev/null || ! git rev-parse --verify -q HEAD^2 >/dev/null; then
-            echo "::warning::PR merge parents unavailable; running both Steam and CLANNAD verification."
-            echo "run-steam=true" >> "$GITHUB_OUTPUT"
-            echo "run-clannad=true" >> "$GITHUB_OUTPUT"
-            exit 0
-          fi
-
-          mapfile -t changed < <(git diff --name-only HEAD^1 HEAD)
-          run_steam=false
-          run_clannad=false
-
-          for file in "${changed[@]}"; do
-            if [[ "$file" =~ ^data/steam/.*\.json$ ]] \
-              || [[ "$file" =~ ^tools/.*\.py$ ]]; then
-              run_steam=true
-            elif [[ "$file" == "package.json" || "$file" == "pnpm-lock.yaml" || "$file" == "pnpm-workspace.yaml" ]] \
-              || [[ "$file" =~ ^packages/core/ ]] \
-              || [[ "$file" =~ ^scripts/planner/ ]] \
-              || [[ "$file" =~ ^data/sections/.*\.json$ ]]; then
-              run_clannad=true
-            else
-              # Shared and unrecognized paths require both domains.
-              run_steam=true
-              run_clannad=true
-              break
-            fi
-          done
-
-          if [ "$run_steam" = "false" ] && [ "$run_clannad" = "false" ]; then
-            echo "::warning::No domain-specific verification path matched; running both Steam and CLANNAD verification."
-            run_steam=true
-            run_clannad=true
-          fi
-
-          echo "run-steam=$run_steam" >> "$GITHUB_OUTPUT"
-          echo "run-clannad=$run_clannad" >> "$GITHUB_OUTPUT"
+        run: node scripts/ci/classify-lean-scope.ts
       - uses: leanprover/lean-action@841eaf6e2f0625d0822542fb7d8c2ebde453927c # v1.8.0
         with:
           lake-package-directory: formal
