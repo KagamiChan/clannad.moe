@@ -90,7 +90,19 @@ function checkGlossary(lang: keyof typeof forbiddenCopy, text: string, source: s
   assert.doesNotMatch(wording, forbiddenCopy[lang], source)
   if (lang === 'en') assert.doesNotMatch(text, /\b(?:sandlot baseball|Fuuko|Yukimura)\b|'s route\b/i, source)
   if (lang === 'zh' && source.endsWith('.safeTag')) assert.doesNotMatch(text, /是否/, source)
-  if (lang === 'ja' && source.startsWith('ja/sections/')) assert.doesNotMatch(text, /·/, source)
+  const isJaMessages = lang === 'ja' && source.includes('/packages/web/messages/ja.json ')
+  if (lang === 'ja' && (source.startsWith('ja/sections/') || isJaMessages || source.startsWith('catalog.json/'))) {
+    assert.doesNotMatch(text, /·/, source)
+  }
+  if (isJaMessages) {
+    assert.doesNotMatch(text, /PC版|[\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Han}]PC\s*版/u, source)
+    assert.doesNotMatch(text, /(?:\d+|\{[a-zA-Z0-9_]+\})(?:\s+\/\s*|\s*\/\s+)(?:\d+|\{[a-zA-Z0-9_]+\})/, source)
+    assert.doesNotMatch(
+      text,
+      /[\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Han}ー]\s*\/\s*[\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Han}ー]/u,
+      source,
+    )
+  }
   const editorial = [
     'TBS official site (After Story)',
     'TBS 官方专题页（After Story）',
