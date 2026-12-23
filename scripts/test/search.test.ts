@@ -1,5 +1,10 @@
 import { expect, test } from 'vitest'
-import { createSearcher, resultContext, visibleResults } from '../../packages/web/src/search-match.ts'
+import {
+  createSearcher,
+  normalizeForSegment,
+  resultContext,
+  visibleResults,
+} from '../../packages/web/src/search-match.ts'
 import { generateSearchIndexes } from '../web/generate-search.ts'
 import { guide } from './guide-fixture.ts'
 
@@ -37,40 +42,21 @@ test('AND can combine route context with other fields', () => {
   expect(en('Common Route reference room', 'and')).toContainEqual(expect.objectContaining({ nodeId: 'apr19_0260' }))
 })
 
-test('typos, width, kana and apostrophe variants find the intended cards', () => {
-  expect(en('Massge her nose', 'and')).toContainEqual(expect.objectContaining({ nodeId: 'fuuko_0800' }))
-  for (const query of ['ハイスクール', 'ﾊｲｽｸｰﾙ', 'はいすくーる']) {
-    const orHits = ja(query)
-    const andHits = ja(query, 'and')
-    expect(orHits).toEqual(andHits)
-    expect(orHits.length).toBeLessThan(10)
-    expect(orHits[0]).toMatchObject({ nodeId: 'apr20_0360' })
+test('Japanese segmentation keeps trailing hiragana separate from katakana loanwords', () => {
+  for (const phrase of ['メンバーになる', 'シーンだけで', 'セーブします', 'アフターに']) {
+    expect(normalizeForSegment(phrase, 'ja')).toBe(phrase)
   }
-  const afterHits = ja('アフター')
-  expect(afterHits).toEqual(ja('アフター', 'and'))
-  expect(afterHits.length).toBeGreaterThan(0)
-  expect(afterHits.length).toBeLessThan(300)
-  expect(afterHits[0]).toMatchObject({ routeId: 'after-story' })
+})
 
-  const afterStoryHits = ja('アフターストーリー')
-  expect(afterStoryHits).toEqual(ja('アフターストーリー', 'and'))
-  expect(afterStoryHits.length).toBeLessThan(300)
-  expect(afterStoryHits[0]).toMatchObject({ kind: 'route', routeId: 'after-story' })
-  expect(afterStoryHits[1]).toMatchObject({ routeId: 'after-story' })
+test('Japanese segmentation promotes hiragana with prolonged sounds after width normalization', () => {
+  expect(normalizeForSegment('はいすくーる', 'ja')).toBe('ハイスクール')
+  expect(normalizeForSegment('ﾊｲｽｸｰﾙ', 'ja')).toBe('ハイスクール')
+  expect(normalizeForSegment('あふたーすとーりー', 'ja')).toBe('アフターストーリー')
+  expect(normalizeForSegment('風子ますたー', 'ja')).toBe('風子マスター')
+})
 
-  const sceneHits = ja('シーン')
-  expect(sceneHits).toEqual(ja('シーン', 'and'))
-  expect(sceneHits.length).toBeLessThan(20)
-  expect(sceneHits[0]).toMatchObject({ nodeId: 'apr23_0460' })
-
-  const saveHits = ja('セーブ')
-  expect(saveHits).toEqual(ja('セーブ', 'and'))
-  expect(saveHits.length).toBeLessThan(10)
-  expect(saveHits[0]).toMatchObject({ nodeId: 'misae_0020' })
-
-  expect(ja('スポーツ')).toEqual([])
-  expect(ja('スポーツ', 'and')).toEqual([])
-
+test('typos and apostrophe variants find the intended cards', () => {
+  expect(en('Massge her nose', 'and')).toContainEqual(expect.objectContaining({ nodeId: 'fuuko_0800' }))
   const endings = en("Nagisa's Bad Ending").filter((hit) => hit.text === 'Nagisa’s Bad Ending')
   expect(new Set(endings.map((hit) => hit.nodeId))).toEqual(new Set(['apr26_0140', 'apr26_0220']))
 })

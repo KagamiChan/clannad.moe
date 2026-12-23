@@ -58,10 +58,10 @@ function fieldName(kind: SearchField['kind']) {
   return kind === 'catalog' ? 'catalog' : 'notes'
 }
 
-function normalizeForSegment(text: string, lang: LangKey) {
+export function normalizeForSegment(text: string, lang: LangKey) {
   const normalized = text.normalize('NFKC')
   if (lang !== 'ja') return normalized
-  return normalized.replace(/[ぁ-ゖー]*ー[ぁ-ゖー]*/g, (run) =>
+  return normalized.replace(/[ぁ-ゖ]+ー[ぁ-ゖー]*/g, (run) =>
     run.replace(/[ぁ-ゖ]/g, (h) => String.fromCharCode(h.charCodeAt(0) + 0x60)),
   )
 }
