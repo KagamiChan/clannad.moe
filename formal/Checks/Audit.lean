@@ -752,6 +752,123 @@ private def incrementalGapsEquivalenceTest (sections : Array Guide.Section) (tab
   unless actualRefreshed.size < actualInitial.size do
     throw (IO.userError "refreshOpenGaps did not close any open gaps on the expanded corpus")
 
+/-- Verify `scanInputs` with `trackCoverage := false` and pre-allocated fork arrays
+produces identical `InputPrefix` and fork arrays to `trackCoverage := true`. -/
+private def scanInputsOptimizationTest : IO Unit := do
+  let choices3 : Array Choice := #[⟨0, some 0⟩, ⟨1, some 1⟩, ⟨2, some 2⟩]
+  let choices2 : Array Choice := #[⟨0, some 0⟩, ⟨1, some 1⟩]
+  let code := Code.flat #[
+    ⟨1, .menu ⟨.f, 0⟩ choices3⟩,
+    ⟨2, .test (.bin .eq (.read ⟨.f, 0⟩) (.lit 0)) 3⟩,
+    ⟨3, .set ⟨.g, 1⟩ (.lit 1)⟩,
+    ⟨4, .menu ⟨.f, 1⟩ choices2⟩,
+    ⟨5, .dialog ⟨.f, 2⟩⟩,
+    ⟨6, .returnmenu⟩]
+  let p : Program := ⟨[Scene.mk 1 #[] code], #[⟨1, 1, .lit 1⟩], ⟨.g, 0⟩, #[], #[]⟩
+  let tag : Tag := ⟨"sec", { id := "c1", site := ⟨⟨1, 3⟩, some (.choose 0), none, none, 0⟩ }, #[]⟩
+  let idx : Tags := ({ historySites := Std.HashSet.ofList [⟨1, 0⟩] } : Tags).withSites
+    (({} : CardTags).insert ⟨1, 3⟩ #[tag])
+  let graph := idx.graph p
+  let some start := ({} : Path).step p (.enter 0)
+    | throw (IO.userError "scanInputsOptimizationTest: failed to enter scene 1")
+  let tape : InputTape := (({} : InputTape)
+    |>.insert ⟨1, 0⟩ #[.choose 0, .choose 1, .choose 2]
+    |>.insert ⟨1, 3⟩ #[.choose 0])
+  let run : InputRun := { start := ⟨start, {}, {}, {}⟩, tape }
+  let (stopCov, seenCov, forksCov) := scanInputs p graph idx run {} true false none (trackCoverage := true)
+  let (stopNoCov, seenNoCov, forksNoCov) := scanInputs p graph idx run {} true false none (trackCoverage := false)
+  unless !seenCov.isEmpty && seenNoCov.isEmpty do
+    throw (IO.userError s!"trackCoverage := false should skip coverage (cov={seenCov.size}, noCov={seenNoCov.size})")
+  unless stopCov.path.state == stopNoCov.path.state && stopCov.path.moves == stopNoCov.path.moves do
+    throw (IO.userError "scanInputs path mismatch between trackCoverage true/false")
+  unless stopCov.played.toList == stopNoCov.played.toList do
+    throw (IO.userError "scanInputs played mismatch between trackCoverage true/false")
+  unless stopCov.previous.toList == stopNoCov.previous.toList do
+    throw (IO.userError "scanInputs previous mismatch between trackCoverage true/false")
+  let memKey (m : Choices) := m.current.map fun (s, i) => (s.cursor, i)
+  unless memKey stopCov.memory == memKey stopNoCov.memory do
+    throw (IO.userError "scanInputs memory mismatch between trackCoverage true/false")
+  unless forksCov.size == forksNoCov.size && forksCov.size == 4 do
+    throw (IO.userError s!"scanInputs fork count mismatch: cov={forksCov.size}, noCov={forksNoCov.size}")
+  for (f1, f2) in forksCov.zip forksNoCov do
+    unless f1.start.path.state == f2.start.path.state &&
+        f1.start.path.moves == f2.start.path.moves &&
+        f1.start.played.toList == f2.start.played.toList &&
+        f1.start.previous.toList == f2.start.previous.toList &&
+        f1.tape.toList == f2.tape.toList do
+      throw (IO.userError "scanInputs fork mismatch between trackCoverage true/false")
+  -- Verify pre-allocated `changed` tape preserves tail elements at ⟨1, 0⟩.
+  let c0 : Cursor := ⟨1, 0⟩
+  let fork0Tape := forksNoCov[0]!.tape[c0]?.getD #[]
+  unless fork0Tape == #[.choose 1, .choose 1, .choose 2] do
+    throw (IO.userError s!"unexpected fork tape at ⟨1, 0⟩: {repr fork0Tape}")
+
+/-- Verify `transferPlansIO` returns the exact same first-in-order witness as
+sequential `transferPlans` across duplicate `titleKeyState` entries and both
+`titleStateOnly` and history-sensitive checkers. -/
+private def transferPlansIOTest : IO Unit := do
+  let choices2 : Array Choice := #[⟨0, some 0⟩, ⟨1, some 1⟩]
+  let setupCode := Code.flat #[
+    ⟨1, .menu ⟨.f, 0⟩ choices2⟩,
+    ⟨2, .test (.bin .eq (.read ⟨.f, 0⟩) (.lit 0)) 4⟩,
+    ⟨3, .set ⟨.g, 1⟩ (.lit 1)⟩,
+    ⟨4, .returnmenu⟩,
+    ⟨5, .set ⟨.g, 1⟩ (.lit 1)⟩,
+    ⟨6, .set ⟨.g, 3⟩ (.lit 1)⟩,
+    ⟨7, .returnmenu⟩]
+  let targetCode := Code.flat #[
+    ⟨1, .menu ⟨.f, 1⟩ choices2⟩,
+    ⟨2, .set ⟨.g, 2⟩ (.read ⟨.f, 1⟩)⟩,
+    ⟨3, .returnmenu⟩]
+  let p : Program := ⟨
+    [Scene.mk 1 #[] setupCode, Scene.mk 2 #[] targetCode],
+    #[⟨1, 1, .lit 1⟩, ⟨2, 2, .bin .eq (.read ⟨.g, 1⟩) (.lit 1)⟩],
+    ⟨.g, 0⟩, #[], #[]⟩
+  let graph := buildGraph p #[]
+  let replayMoves (actions : List Action) : IO Path := do
+    let some path := actions.foldlM (fun acc a => acc.step p a) ({} : Path)
+      | throw (IO.userError "transferPlansIOTest: invalid action sequence")
+    return path
+  -- t0: g1 = 1 (5 moves), t1: g1 = 1 & g3 = 1 (distinct titleKeyState, 6 moves), t2: g1 = 1 (10 moves, same key as t0).
+  let tIneligible : Path := {}
+  let t0 ← replayMoves [.enter 0, .choose 0, .advance, .advance, .advance]
+  let t1 ← replayMoves [.enter 0, .choose 1, .advance, .advance, .advance, .advance]
+  let t2 ← replayMoves [.enter 0, .choose 0, .advance, .advance, .advance,
+                         .enter 0, .choose 0, .advance, .advance, .advance]
+  unless titleKeyState p t0.state == titleKeyState p t2.state do
+    throw (IO.userError "transferPlansIOTest: expected t0 and t2 to share titleKeyState")
+  unless titleKeyState p t0.state != titleKeyState p t1.state do
+    throw (IO.userError "transferPlansIOTest: expected t0 and t1 to have distinct titleKeyState")
+  -- Donor trace enters scene 2 from t0 and picks option 1.
+  let donorPath ← replayMoves [.enter 0, .choose 0, .advance, .advance, .advance,
+                                .enter 1, .choose 1, .advance, .advance]
+  let db0 ← indexOne p (Trace.ofPath donorPath)
+  let db : Corpus := { db0 with titles := #[tIneligible, t0, t1, t2] }
+  let goal : Observation := ⟨⟨2, 1⟩, some .advance, none, none, 0⟩
+  let plans : List (List Observation) := [[goal]]
+  let assertEq (label : String) (accept : Path → Nat → Bool) (titleStateOnly : Bool) : IO Unit := do
+    let expected := transferPlans p graph db plans accept
+    let actual ← transferPlansIO p graph db plans accept titleStateOnly
+    match expected, actual with
+    | none, none => pure ()
+    | some e, some a =>
+      unless e.state == a.state && e.moves == a.moves do
+        throw (IO.userError s!"transferPlansIO ({label}) witness mismatch:\nexpected moves={repr e.moves}\nactual moves={repr a.moves}")
+    | _, _ =>
+      throw (IO.userError s!"transferPlansIO ({label}) presence mismatch: expected={expected.isSome}, actual={actual.isSome}")
+  -- 1. titleStateOnly accepts representative t0.
+  assertEq "titleStateOnly" (fun _ _ => true) true
+  -- 2. history-sensitive accepts t0 directly.
+  assertEq "history-t0" (fun _ _ => true) false
+  -- 3. history-sensitive rejects t0, accepts both t1 and t2 -> must pick t1 (not t2).
+  let t0Len := t0.moves.foldl (fun k x => k + x.2) 0
+  assertEq "history-t1-beats-t2" (fun _ cut => cut > t0Len + 2) false
+  -- 4. history-sensitive rejects t0 and t1, accepts only t2.
+  let t1Len := t1.moves.foldl (fun k x => k + x.2) 0
+  assertEq "history-t2-only" (fun _ cut => cut > t1Len + 2) false
+  -- 5. no match.
+  assertEq "no-match" (fun _ _ => false) false
+
 def auditCorpusFreeTests (sections : Array Guide.Section) (table : Guide.Menus) : IO Unit := do
   localAgreementTest
   hiddenArmsTest
@@ -765,6 +882,8 @@ def auditCorpusFreeTests (sections : Array Guide.Section) (table : Guide.Menus) 
   persistentOrderTest
   savedExclusionTest
   completedAwardTest
+  scanInputsOptimizationTest
+  transferPlansIOTest
   scopedHistoryTest sections table
   conditionRefDeletionTest sections table
   reportRoundTripTest sections table
