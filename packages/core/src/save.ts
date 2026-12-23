@@ -648,9 +648,11 @@ export function summarizeSaveSync(
     imported.targets?.some(({ id }) => before.includes(id) !== after.includes(id)) ||
     imported.achievements?.some(({ key }) => before.includes(key) !== after.includes(key)),
   )
-  const schoolChanged = Object.entries(imported.schoolHistory ?? {}).some(
-    ([id, answer]) => schoolBefore?.[id] !== answer,
-  )
+  const schoolAfter = applySchoolHistoryImport(schoolBefore, imported)
+  const beforeEntries = Object.entries(schoolBefore ?? {})
+  const afterEntries = Object.entries(schoolAfter ?? {})
+  const schoolChanged =
+    beforeEntries.length !== afterEntries.length || afterEntries.some(([id, answer]) => schoolBefore?.[id] !== answer)
   const addedEvents = imported.events.filter((event) => !before.includes(event))
   return {
     orbsBefore,
@@ -677,6 +679,18 @@ export function isFreshSave(report: SaveReport): boolean {
     report.import.clears.every((entry) => !entry.cleared) &&
     ['master', 'hit64'].every((key) => report.facts.some((fact) => fact.key === key && fact.value === 'false'))
   )
+}
+
+export function applySchoolHistoryImport(
+  current: Record<string, string | null> | undefined,
+  imported: SaveReport['import'],
+): Record<string, string | null> | undefined {
+  if (imported.inspectOnly) return current
+  if (imported.schoolHistory) return imported.schoolHistory
+  if (imported.clears?.some((entry) => entry.flag === bindings.school.requires && !entry.cleared)) {
+    return undefined
+  }
+  return current
 }
 
 export function applySaveImport(current: string[], imported: SaveReport['import']): string[] {

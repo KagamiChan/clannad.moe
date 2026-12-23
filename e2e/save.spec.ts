@@ -327,10 +327,11 @@ test.describe(() => {
     })
     await expect(result.locator('[data-save-blank="true"]')).toBeVisible()
     await expect(result).toHaveAttribute('data-file', 'fresh.sav')
+    await expect(result.locator('[data-save-school]')).toHaveCount(0)
     await expect(companion.orbInput()).toHaveValue('0')
-    expect(await page.evaluate(() => JSON.parse(localStorage.getItem('clannad:plannerHistory')!).school)).toEqual(
-      school,
-    )
+    expect(
+      await page.evaluate(() => JSON.parse(localStorage.getItem('clannad:plannerHistory')!).school),
+    ).toBeUndefined()
     expect(!(await companion.readProgress()).includes('after_story_1860')).toBeTruthy()
 
     // A native read-only parent selection includes savedata, never unrelated subfolders.

@@ -4,6 +4,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import {
   applySaveImport,
+  applySchoolHistoryImport,
   migrateProgress,
   countOrbs,
   describeSave,
@@ -172,6 +173,32 @@ test('school history requires a complete set of valid carryover flags', () => {
   }
   fields[1] = 0
   assert.equal(decode().schoolHistory, undefined)
+})
+
+test('applySchoolHistoryImport clears stale answers only on verified uncleared global saves', () => {
+  const { fields, decode } = steamGlobal()
+  const uncleared = decode()
+  assert.equal(applySchoolHistoryImport(positive, uncleared), undefined)
+  assert.equal(applySchoolHistoryImport(undefined, uncleared), undefined)
+  assert.equal(summarizeSaveSync([], [], uncleared, positive).anyChange, true)
+  assert.equal(summarizeSaveSync([], [], uncleared, undefined).anyChange, false)
+  assert.equal(summarizeSaveSync([], [], uncleared, {}).anyChange, false)
+
+  const slot = describeSave(parseSaveBuffer(syntheticSlot())).import
+  assert.equal(applySchoolHistoryImport(positive, slot), positive)
+  assert.equal(summarizeSaveSync([], [], slot, positive).anyChange, false)
+
+  const partial = describeSave(parseSaveBuffer(syntheticGlobal([0]))).import
+  assert.equal(applySchoolHistoryImport(positive, partial), positive)
+  assert.equal(summarizeSaveSync([], [], partial, positive).anyChange, false)
+
+  fields[1] = 1
+  fields[56] = 2
+  const invalidCarryover = decode()
+  assert.equal(invalidCarryover.schoolHistory, undefined)
+  assert.equal(applySchoolHistoryImport(positive, invalidCarryover), positive)
+  const same = applySaveImport([], invalidCarryover)
+  assert.equal(summarizeSaveSync(same, same, invalidCarryover, positive).anyChange, false)
 })
 
 test('verified target flags replace stale clears without erasing manual visits', () => {

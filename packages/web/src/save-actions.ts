@@ -1,6 +1,12 @@
 import { atom } from 'jotai'
 import { MultipleSaveEditionsError, readSaves, type SaveSource } from './save-files'
-import { applySaveImport, summarizeSaveSync, type SaveReport, type SaveSyncSummary } from '@clannad/core/save'
+import {
+  applySaveImport,
+  applySchoolHistoryImport,
+  summarizeSaveSync,
+  type SaveReport,
+  type SaveSyncSummary,
+} from '@clannad/core/save'
 import {
   lastSaveSyncAtom,
   latestProgress,
@@ -51,9 +57,15 @@ export const importSaveAtom = atom(null, async (get, set, source: SaveSource) =>
     const history = get(plannerHistoryAtom)
     const next = applySaveImport(current, report.import)
     const sync = summarizeSaveSync(current, next, report.import, history.school)
-    const school = report.import.schoolHistory
+    const school = applySchoolHistoryImport(history.school, report.import)
     set(plannerReplayAtom, '')
-    if (school) set(plannerHistoryAtom, { ...history, school })
+    if (school !== history.school) {
+      if (school) set(plannerHistoryAtom, { ...history, school })
+      else {
+        const { school: _school, ...rest } = history
+        set(plannerHistoryAtom, rest)
+      }
+    }
     set(progressAtom, next)
     if (sync.orbsAfter !== undefined && sync.schoolClearsCount !== undefined && sync.clearedTotal !== undefined) {
       set(lastSaveSyncAtom, {
