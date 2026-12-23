@@ -140,10 +140,19 @@ jobs:
           fail-on-cache-miss: true
       - name: Verify public Steam models without game archives
         run: |
-          python3 -B ../tools/steam_witnesses.py --test --output "${{ runner.temp }}/steam-paths.json"
+          python3 -B ../tools/steam_witnesses.py --output "${{ runner.temp }}/steam-paths.json"
           .lake/build/bin/steam-verify "${{ runner.temp }}/steam-paths.json" > "${{ runner.temp }}/steam.jsonl"
           jq -sS . ../data/steam/{Kanon,AIR}/verification.json > "${{ runner.temp }}/expected.json"
           jq -sS . "${{ runner.temp }}/steam.jsonl" | diff -u "${{ runner.temp }}/expected.json" -
+
+  steam-python-tests:
+    needs: [build-lean]
+    if: ${{ needs.build-lean.outputs.run-steam == 'true' }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Run Steam Python unit tests
+        run: python3 -B tools/steam_witnesses.py --test-only
 
   clannad-strict-gaps:
     needs: [build-lean]
@@ -232,7 +241,7 @@ jobs:
           .lake/build/bin/clannad-verify --test --corpus "${{ runner.temp }}/clannad-test-inputs/corpus.json" --shard "${{ matrix.shard }}"
 
   verify-lean:
-    needs: [build-lean, steam-verify, clannad-strict-gaps, clannad-tests]
+    needs: [build-lean, steam-verify, steam-python-tests, clannad-strict-gaps, clannad-tests]
     if: always()
     runs-on: ubuntu-latest
     steps:
@@ -242,6 +251,7 @@ jobs:
           RUN_STEAM: ${{ needs.build-lean.outputs.run-steam }}
           RUN_CLANNAD: ${{ needs.build-lean.outputs.run-clannad }}
           STEAM_RESULT: ${{ needs.steam-verify.result }}
+          STEAM_PYTHON_TESTS_RESULT: ${{ needs.steam-python-tests.result }}
           STRICT_GAPS_RESULT: ${{ needs.clannad-strict-gaps.result }}
           TESTS_RESULT: ${{ needs.clannad-tests.result }}
         run: |
@@ -266,9 +276,19 @@ jobs:
               echo "steam-verify did not succeed: $STEAM_RESULT" >&2
               exit 1
             fi
-          elif [ "$STEAM_RESULT" != "skipped" ]; then
-            echo "steam-verify was expected to be skipped, got: $STEAM_RESULT" >&2
-            exit 1
+            if [ "$STEAM_PYTHON_TESTS_RESULT" != "success" ]; then
+              echo "steam-python-tests did not succeed: $STEAM_PYTHON_TESTS_RESULT" >&2
+              exit 1
+            fi
+          else
+            if [ "$STEAM_RESULT" != "skipped" ]; then
+              echo "steam-verify was expected to be skipped, got: $STEAM_RESULT" >&2
+              exit 1
+            fi
+            if [ "$STEAM_PYTHON_TESTS_RESULT" != "skipped" ]; then
+              echo "steam-python-tests was expected to be skipped, got: $STEAM_PYTHON_TESTS_RESULT" >&2
+              exit 1
+            fi
           fi
           if [ "$RUN_CLANNAD" = "true" ]; then
             if [ "$STRICT_GAPS_RESULT" != "success" ]; then

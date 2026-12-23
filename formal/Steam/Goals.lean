@@ -35,11 +35,32 @@ private def distances (rows : Reduction.Rows) (root limit : Nat) : Array Nat := 
         queue := queue.push child
   return dist
 
+private def allLt (n : Nat) (p : (i : Nat) → i < n → Bool) (i : Nat := 0) : Bool :=
+  if h : i < n then
+    if p i h then allLt n p (i + 1) else false
+  else true
+termination_by n - i
+
+private theorem allLt_true {n : Nat} {p : (i : Nat) → i < n → Bool} {k : Nat}
+    (ok : allLt n p k = true) : ∀ i (h : i < n), k ≤ i → p i h = true := by
+  intro i h hk
+  unfold allLt at ok
+  split at ok
+  · rename_i hk'
+    split at ok
+    · rename_i hp
+      by_cases heq : i = k
+      · subst heq; exact hp
+      · exact allLt_true ok i h (by omega)
+    · contradiction
+  · omega
+termination_by n - k
+
 /-- Each edge increases the label by at most one. Check every occurrence
 of the target, even when histories or scores split it into multiple rows. -/
-private def lowerBound (rows : Reduction.Rows) (goal : String) (n : Nat) (d : Nat → Nat) :=
-  (List.finRange rows.size).all fun i =>
-    let r := rows[i]
+private def lowerBound (rows : Reduction.Rows) (goal : String) (n : Nat) (d : Nat → Nat) : Bool :=
+  allLt rows.size fun i h =>
+    let r := rows[i]'h
     (r.site != goal || !r.children.isEmpty || n ≤ d i) &&
       r.children.all fun child => d child ≤ d i + 1
 
@@ -47,7 +68,7 @@ private theorem lowerBound_sound {rows goal n d i path}
     (bound : lowerBound rows goal n d = true) (ok : follows rows goal i path = true) :
     n ≤ d i + path.length := by
   have atRow (u : Nat) (h : u < rows.size) :=
-    List.all_eq_true.mp bound ⟨u,h⟩ (List.mem_iff_getElem.mpr ⟨u, by simpa using h, by simp [Fin.ext_iff]⟩)
+    allLt_true bound u h (Nat.zero_le u)
   induction path generalizing i with
   | nil =>
     by_cases h : i < rows.size
@@ -85,7 +106,7 @@ def checkPlan (rows : Reduction.Rows) (root : Nat) (goal : String)
   follows rows goal root witness.toList && shortest rows root goal witness.size &&
     witness.filter picks.contains == picks &&
     witness.all fun pick =>
-      if picks.contains pick then Required.check rows root goal pick
+      if picks.contains pick then Required.disconnects rows root goal pick
       else Required.optional rows root goal pick
 
 theorem checkPlan_shortest {rows root goal witness picks}
@@ -122,6 +143,55 @@ def verifyGoals (p : Compiled) (entries : List (String × Nat))
         throw s!"Invalid plan or answer classification at {name} to {goal}"
       mandatory := mandatory + picks.size
       optional := optional + (witness.size - picks.size)
+  return (mandatory, optional)
+
+private structure ChapterTasks where
+  name : String
+  valid : Task (Except IO.Error Bool)
+  targets : Task (Except IO.Error Bool)
+  plans : Array (String × Task (Except IO.Error Bool) × Nat × Nat)
+
+/-- Parallel variant of `verifyGoals` using `IO.asTask` across chapters and goal plans,
+preserving deterministic `(mandatory, optional)` totals and error reporting. -/
+def verifyGoalsPar (p : Compiled) (entries : List (String × Nat))
+    (validate : Reduction.Rows → String → Nat → Nat → Nat → Bool)
+    (bundle goals : Json) : IO (Nat × Nat) := do
+  let rows : Array Required.Row ← IO.ofExcept (bundle.getObjVal? "rows" >>= fromJson?)
+  let roots ← IO.ofExcept (bundle.getObjVal? "roots")
+  let goalObj ← IO.ofExcept goals.getObj?
+  let rootObj ← IO.ofExcept roots.getObj?
+  unless goalObj.size == entries.length && rootObj.size == entries.length do
+    throw (IO.userError "Chapter count mismatch")
+  let mut chapters : Array ChapterTasks := #[]
+  for (scene, history) in entries do
+    let name := s!"{scene}/{history}"
+    let targets ← IO.ofExcept (goals.getObjVal? name)
+    let some entry := p.scenes.findIdx? (· == scene)
+      | throw (IO.userError s!"Unknown chapter {scene}")
+    let root ← IO.ofExcept (roots.getObjVal? name >>= Json.getNat?)
+    let plans := (← IO.ofExcept targets.getObj?).fold (fun a k v => (k,v) :: a) []
+    let validTask ← IO.asTask (IO.lazyPure fun _ => validate rows scene entry root history)
+    let targetNames := plans.map Prod.fst
+    let targetsTask ← IO.asTask (IO.lazyPure fun _ => checkTargets rows root targetNames)
+    let mut planTasks : Array (String × Task (Except IO.Error Bool) × Nat × Nat) := #[]
+    for (goal, plan) in plans do
+      let witness : Array Required.Pick ← IO.ofExcept (plan.getObjVal? "witness" >>= fromJson?)
+      let picks : Array Required.Pick ← IO.ofExcept (plan.getObjVal? "required" >>= fromJson?)
+      let task ← IO.asTask (IO.lazyPure fun _ => checkPlan rows root goal witness picks)
+      planTasks := planTasks.push (goal, task, picks.size, witness.size - picks.size)
+    chapters := chapters.push ⟨name, validTask, targetsTask, planTasks⟩
+  let mut mandatory := 0
+  let mut optional := 0
+  for ch in chapters do
+    unless (← IO.wait ch.valid >>= IO.ofExcept) do
+      throw (IO.userError s!"VM reduction failed at {ch.name}")
+    unless (← IO.wait ch.targets >>= IO.ofExcept) do
+      throw (IO.userError s!"Wrong terminal inventory at {ch.name}")
+    for (goal, task, reqCount, optCount) in ch.plans do
+      unless (← IO.wait task >>= IO.ofExcept) do
+        throw (IO.userError s!"Invalid plan or answer classification at {ch.name} to {goal}")
+      mandatory := mandatory + reqCount
+      optional := optional + optCount
   return (mandatory, optional)
 
 end Steam
