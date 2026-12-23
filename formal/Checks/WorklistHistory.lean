@@ -54,7 +54,7 @@ private def traceStartTests : IO Unit := do
   let offsets := #[0,0,1,2,4,4,6,7,8,9,11,12,13,16,18,19,20]
   let starts := replayTraceStarts p tape offsets
   let snapshot := fun (x : EdgeStart) =>
-    (x.state,x.choices.current,x.choices.saved,x.choices.loaded,x.entry)
+    (x.state,x.choices.current,x.choices.saved,x.choices.loaded,x.entry,x.inputs)
   for offset in offsets do
     let history := tape.slice 0 offset
     let expected := replayStart p tape.names history true
@@ -68,6 +68,97 @@ private def traceStartTests : IO Unit := do
   -- The sixth advance of the final run hits a menu. No subsequent start is legal.
   unless starts.contains 18 && !starts.contains 19 && !starts.contains 20 do
     throw (IO.userError "cached trace starts crossed an invalid action")
+
+/-- Shared backward-slice cache computes each unique `(targetNode, liveMask)`
+at most once across plans and matches `prepareChecked` exactly. -/
+private def sliceCacheTest : IO Unit := do
+  let r : Slot := ⟨.f,0⟩
+  let menu := Op.menu r #[⟨1,some 1⟩,⟨2,some 2⟩]
+  let scene := Scene.mk 1 #[] (.flat #[⟨1,menu⟩,⟨2,.test (.bin .eq (.read r) (.lit 1)) 4⟩,
+    ⟨3,.nar none⟩,⟨4,.returnmenu⟩])
+  let p := Program.mk [scene] #[⟨1,1,.lit 1⟩] ⟨.g,0⟩ #[] #[]
+  let g1 : Observation := ⟨⟨1,0⟩,some (.choose 0),none,none,0⟩
+  let g2 : Observation := ⟨⟨1,1⟩,some .advance,some (.bin .eq (.read r) (.lit 1),true),none,0⟩
+  let g3 : Observation := ⟨⟨1,3⟩,some .advance,none,none,0⟩
+  let missing : Observation := ⟨⟨99,0⟩,some .advance,none,none,0⟩
+  let graph := buildGraph p #[g1,g2,g3]
+  let ret := graph.returnDistances
+  let plans : Array (Array Observation) := #[#[g1,g2], #[g1,g2], #[g2], #[g1,g3], #[missing]]
+  let cache ← populateSliceCache graph ret {} plans
+  -- Unique keys: (g2, mask_g2), (g1, live_from_g2), (g3, 0), (g1, live_from_g3).
+  unless cache.size <= 4 && cache.size >= 3 do
+    throw (IO.userError s!"unexpected unique slice cache size {cache.size}")
+  for goals in plans do
+    let (expected, expReason) := prepareChecked graph ret goals
+    let (actual, actReason, _) := prepareCheckedCached graph ret cache goals
+    unless actReason == expReason && actual.size == expected.size do
+      throw (IO.userError "prepareCheckedCached disagreed with prepareChecked on status or length")
+    for (a, e) in actual.zip expected do
+      unless a.distance == e.distance && a.live == e.live && a.considers == e.considers do
+        throw (IO.userError "prepareCheckedCached disagreed with prepareChecked on slice arrays")
+
+/-- Multi-hit prefix caching preserves hit order, `SearchDiag` counters, and
+incremental `ReplayMemo` invalidation when early candidates are rejected. -/
+private def multiHitReplayCacheTest : IO Unit := do
+  let menu := Op.menu ⟨.f,0⟩ #[⟨1,none⟩,⟨2,none⟩]
+  let scene := Scene.mk 1 #[] (.flat #[⟨1,menu⟩,⟨2,.returnmenu⟩])
+  let p := Program.mk [scene] #[⟨1,1,.lit 1⟩] ⟨.g,0⟩ #[] #[]
+  let t0 : Trace := ⟨.steamDefault, #[(.enter 0,1),(.choose 0,1),(.advance,1)]⟩
+  let t1 : Trace := ⟨.steamDefault, #[(.enter 0,1),(.choose 1,1),(.advance,1)]⟩
+  let db0 ← Corpus.indexTapes p {} #[t0, t0]
+  let db1 ← IO.ofExcept (db0.indexTrace p {} t1)
+  let hitsFor := fun (db : Corpus) => (Array.range db.traces.size).map fun i => Hit.mk 1 2 i
+  let task : Verify.Task := {
+    key := ("badge","multi-hit")
+    plans := []
+    covered := fun _ => false
+    accepts := fun cert => cert.actions == [.choose 1]
+    acceptsFrom := some fun _ _ actions _ => actions == [.choose 1]
+    indexed := some hitsFor }
+  let replay ← newProofReplay p #[task]
+  let (proved0, diags0) ← replay db0
+  let d0 := diags0[("badge","multi-hit")]?.getD {}
+  unless !proved0.contains task.key && d0.indexedHitsTried == 2 && d0.checkerRejections == 2 do
+    throw (IO.userError s!"unexpected miss diagnostics: tried={d0.indexedHitsTried}, rej={d0.checkerRejections}")
+  let (proved1, diags1) ← replay db1
+  let d1 := diags1[("badge","multi-hit")]?.getD {}
+  unless proved1[task.key]?.map (·.trace) == some 2 && d1.indexedHitsTried == 3 && d1.checkerRejections == 2 do
+    throw (IO.userError s!"unexpected incremental hit diagnostics: tried={d1.indexedHitsTried}, rej={d1.checkerRejections}")
+
+/-- Every `badge`, non-saved `choiceRef`, `includesSkipped`, and eligible
+`persistentOutcome` task uses `acceptsFrom` and matches `task.accepts` on
+corpus hits (both accepted and rejected candidates). -/
+private def acceptsFromParityTest (sections : Array Guide.Section) (table : Guide.Menus)
+    (db : Corpus) : IO Unit := do
+  let p := program
+  let c ← IO.ofExcept (catalog p sections table)
+  let claims ← IO.ofExcept (persistentClaims p sections c)
+  let tasks := workItems p sections c claims #[] {}
+  let mut checkedKinds : Std.HashSet String := {}
+  let mut checkedHits := 0
+  for task in tasks do
+    let kind := task.key.1
+    unless ["badge","choiceRef","includesSkipped","persistentOutcome"].contains kind do continue
+    let some checkFrom := task.acceptsFrom | continue
+    let hits := task.indexed.map (· db) |>.getD #[]
+    let limit := min hits.size 4
+    for i in [:limit] do
+      let hit := hits[i]!
+      let some run := db.traces[hit.trace]? | continue
+      let history := run.slice 0 hit.start
+      let actions := run.slice hit.start hit.stop
+      let some start := replayStart p run.names history true | continue
+      let some target := replay p start.state actions | continue
+      let fast := checkFrom run.names start actions target
+      let slow := task.accepts ⟨run.names, history, actions, target⟩
+      if fast != slow then
+        throw (IO.userError s!"acceptsFrom mismatch on {kind}:{task.key.2} (trace={hit.trace}, start={hit.start}, stop={hit.stop}): fast={fast}, slow={slow}")
+      checkedKinds := checkedKinds.insert kind
+      checkedHits := checkedHits + 1
+  for required in ["badge","choiceRef","includesSkipped","persistentOutcome"] do
+    unless checkedKinds.contains required do
+      throw (IO.userError s!"acceptsFromParityTest did not exercise any {required} hits")
+  IO.println s!"Checked acceptsFrom parity across {checkedHits} corpus hits (badge, choiceRef, includesSkipped, persistentOutcome)."
 
 set_option compiler.extract_closed false in
 /-- Both source histories reach exactly the same menu state. Searching that
@@ -151,6 +242,9 @@ def worklistHistoryTest (sections : Array Guide.Section) (table : Guide.Menus) (
     (runs : Option (Array InputRun) := none) : IO Unit := do
   fukoMasterExitsTest sections table db
   traceStartTests
+  sliceCacheTest
+  multiHitReplayCacheTest
+  acceptsFromParityTest sections table db
   slicedHistoryTest
   savedProfileTest
   bridgeRunTest
