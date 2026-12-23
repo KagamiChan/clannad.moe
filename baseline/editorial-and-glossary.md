@@ -5,7 +5,7 @@ Use the [suite report](README.md). Read the [glossary](../docs/glossary.md), esp
 ## 1. Establish coverage
 
 - Enumerate `data/locales/{zh,en,ja}/` recursively. Use the checked guide loader via `scripts/test/guide-fixture.ts`. Pair values by file and key. Include section titles, ending tags and notes. Skip verbatim Steam menus (`menus.json`) and achievement titles and descriptions. In each catalog inspect `editorial`, `introCard`, `markdown` and `eventAliases`.
-- Pair `packages/web/messages/{zh-CN,en,ja}.json` by key and `packages/web/src/content/*.mdx` by page and heading. For every `about.*.mdx`, read only the portion above the first `<hr />`. Never audit or edit the original 2008 credits below it. Inspect localized labels in `packages/web/src/content/editions.ts`.
+- Pair `packages/web/messages/{zh-CN,en,ja}.json` by key and `packages/web/src/content/*.mdx` by page and heading. For every `about.*.mdx`, read only the portion above the final `<hr />` immediately before the original 2008 credits. Never audit or edit those credits. Inspect localized labels in `packages/web/src/content/editions.ts`.
 - Report files and keys reviewed per locale. Compare prerequisites, outcomes, badge explanations and repeated names across all surfaces. Preserve verbatim Steam build `6751983` text. If a quotation cannot be verified, record the evidence gap.
 
 ## 2. Compare endings

@@ -7,11 +7,11 @@ Project-authored walkthrough data, localized guide text, editorial prose, and re
 
 ## Scope
 
-The content license covers project-authored material in `data/`, `docs/`, and `packages/web/src/content/`. This includes the editorial sections above `<hr />` in `packages/web/src/content/about.*.mdx` and the other editorial pages. Source code is licensed separately under the [MIT License](LICENSE).
+The content license covers project-authored material in `data/`, `docs/`, and `packages/web/src/content/`. This includes the editorial sections above the final `<hr />` in `packages/web/src/content/about.*.mdx` and the other editorial pages. Source code is licensed separately under the [MIT License](LICENSE).
 
 ## Exclusions
 
 CC BY-NC-SA 4.0 does not cover the following materials. Their original rights and notices remain in effect.
 
 - **Visual Art's / Key** owns the *CLANNAD* trademarks and game text excerpts, including choice labels, short prompts, and achievement names and descriptions.
-- **Researching Center of KamiKey / KeyFC** retains the rights to the preserved 2008 *CLANNAD Visual Guidebook* materials in `guidebook/`, the original group logos in `packages/web/src/assets/guidebook/`, and the verbatim credits and copyright notice below `<hr />` in `packages/web/src/content/about.*.mdx`.
+- **Researching Center of KamiKey / KeyFC** retains the rights to the preserved 2008 *CLANNAD Visual Guidebook* materials in `guidebook/`, the original group logos in `packages/web/src/assets/guidebook/`, and the verbatim credits and copyright notice below the final `<hr />` in `packages/web/src/content/about.*.mdx`.
