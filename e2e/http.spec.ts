@@ -436,9 +436,7 @@ async function checkChapterExport(request: APIRequestContext, prefix: (typeof pr
           .includes('>' + label),
         pathname + '#' + id,
       ).toBeTruthy()
-      expect(markdown, exportPath + '#' + id).toContain(
-        '`' + id + '`' + localeSeparator(prefix) + label + localeSeparator(prefix),
-      )
+      expect(markdown, exportPath + '#' + id).toContain('`' + id + '` · ' + label + ' · ')
     }
   }
   if (sectionId === 'after-story' && prefix === 'en') {
@@ -524,7 +522,7 @@ async function checkChapterExport(request: APIRequestContext, prefix: (typeof pr
     ['yukine_0160', 'yukine_0130', 'yukine_0140'],
   ]) {
     if (!id.startsWith(sectionId + '_')) continue
-    const card = markdown.split('`' + id + '`' + localeSeparator(prefix))[1].split('\n## ')[0]
+    const card = markdown.split('`' + id + '` · ')[1].split('\n## ')[0]
     expect(card, id).toContain(exportPath + '#' + question + ') → [')
     expect(card, id).toContain(exportPath + '#' + answer + ')')
   }
@@ -532,9 +530,7 @@ async function checkChapterExport(request: APIRequestContext, prefix: (typeof pr
   const ids = [...reading.matchAll(/<li id="([^"]+)"/g)].map((match) => match[1])
   const targets = [...markdown.matchAll(/<a id="([^"]+)"><\/a>/g)].map((match) => match[1])
   expect(targets, exportPath + ' Markdown anchor coverage').toEqual(ids)
-  const nodes = [...markdown.matchAll(new RegExp('^`([a-z0-9_]+)`' + localeSeparator(prefix) + '[^\\n]+$', 'gm'))].map(
-    (match) => match[1],
-  )
+  const nodes = [...markdown.matchAll(/^`([a-z0-9_]+)` · [^\n]+$/gm)].map((match) => match[1])
   expect(ids.length).toBeGreaterThan(0)
   expect(new Set(ids).size, pathname + ' anchor uniqueness').toBe(ids.length)
   expect(nodes, pathname + ' Markdown node coverage and order').toEqual(ids)

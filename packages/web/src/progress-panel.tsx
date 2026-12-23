@@ -146,16 +146,13 @@ function SaveImportCard({ model, save, dragging }: ProgressProps) {
             {m.ui_save_location({}, locale)}
           </summary>
           <code className="block py-1 wrap-anywhere">
-            {m.ui_save_en({}, locale)}
-            {localeSeparator(lang)}steamapps/common/CLANNAD/SAVEDATA/save999.sav
+            {m.ui_save_en({}, locale)} · steamapps/common/CLANNAD/SAVEDATA/save999.sav
           </code>
           <code className="block pb-1 wrap-anywhere">
-            {m.ui_save_zh({}, locale)}
-            {localeSeparator(lang)}steamapps/common/CLANNAD/savedata_zh/global.sav
+            {m.ui_save_zh({}, locale)} · steamapps/common/CLANNAD/savedata_zh/global.sav
           </code>
           <code className="block pb-1 wrap-anywhere">
-            {m.ui_save_japanese_pc({}, locale)}
-            {localeSeparator(lang)}SAVEDATA/save999.sav{localeSeparator(lang)}SAVEDATA/global.sav
+            {m.ui_save_japanese_pc({}, locale)} · SAVEDATA/save999.sav · SAVEDATA/global.sav
           </code>
           {m.ui_save_deck({}, locale)}
         </details>

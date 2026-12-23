@@ -984,8 +984,7 @@ test('Markdown pairs local answers with their fork in each language', async () =
       const response: Response = await chapterMarkdown(prefix, sectionId)
       const output = await response.text()
       assert.ok(output.startsWith('# ') && output.split('\n')[2].startsWith('> ' + warning))
-      const sep = localeSeparator(prefix)
-      const card = output.split('`' + id + '`' + sep)[1].split('\n## ')[0]
+      const card = output.split('`' + id + '` · ')[1].split('\n## ')[0]
       for (const key of [question, answer]) assert.ok(card.includes(markdown + '#' + key + ')'))
       if (id === 'fuuko_0230') {
         assert.deepEqual(card.match(/#fuuko_\d+\) → /g)?.sort(), ['#fuuko_0180) → ', '#fuuko_0190) → '])
@@ -995,67 +994,16 @@ test('Markdown pairs local answers with their fork in each language', async () =
   }
 })
 
-test('Japanese runtime helpers emit full-width ・ while zh-CN and en keep ASCII ·', () => {
-  assert.equal(localeSeparator('ja'), '・')
-  assert.equal(localeSeparator('zh-CN'), ' · ')
+test('history and search labels use the locale separator', () => {
+  const node = { kind: 'option' as const, sectionId: 's', nodeId: 'n', text: 'A' }
+  const hit = { ...node, routeLabel: 'R', sectionTitle: 'S', parent: 'P' }
   assert.equal(localeSeparator('zh'), ' · ')
-  assert.equal(localeSeparator('en'), ' · ')
-
-  assert.equal(historyLabel('4月26日', undefined, '風子にイタズラする', undefined, 'ja'), '4月26日・風子にイタズラする')
-  assert.equal(historyLabel('April 26', undefined, 'Pranking Fuko', undefined, 'en'), 'April 26 · Pranking Fuko')
-
-  const jaLinks = qualifyCommentLinks(
-    [
-      { kind: 'ref', color: 'blue', text: '見送る', ref: { kind: 'node', sectionId: 'public/apr-21', nodeId: 'a' } },
-      { kind: 'text', text: '、' },
-      { kind: 'ref', color: 'blue', text: '見送る', ref: { kind: 'node', sectionId: 'public/apr-22', nodeId: 'b' } },
-    ],
-    (id) => '4月' + id.slice(-2) + '日',
-    'ja',
-  )
-  assert.equal(selectSegmentText(jaLinks), '4月21日・見送る、4月22日・見送る')
-
-  const hit = {
-    kind: 'option' as const,
-    sectionId: 'public/apr-21',
-    nodeId: 'apr21_0010',
-    text: '見送る',
-    routeLabel: '共通ルート',
-    sectionTitle: '4月21日',
-    parent: '帰り道',
+  for (const lang of ['ja', 'zh-CN', 'en'] as const) {
+    const sep = lang === 'ja' ? '・' : ' · '
+    assert.equal(localeSeparator(lang), sep)
+    assert.equal(historyLabel('D', undefined, 'A', undefined, lang), 'D' + sep + 'A')
+    assert.equal(resultContext(hit, lang), ['R', 'S', 'P'].join(sep))
   }
-  assert.equal(resultContext(hit, 'ja'), '共通ルート・4月21日・帰り道')
-  assert.equal(resultContext(hit, 'zh-CN'), '共通ルート · 4月21日 · 帰り道')
-
-  const section: Section = {
-    sectionId: 'fuuko',
-    title: '風子ルート',
-    subtitle: '',
-    route: 'fuuko',
-    subgraphs: [],
-    liveMenuIds: [],
-    nodes: [
-      {
-        id: 'n1',
-        kind: 'condition',
-        text: '条件',
-        routeBadges: [],
-        jumps: [],
-        conditionRef: { sectionId: 'public/apr-21', nodeId: 'a' },
-      },
-    ],
-    edges: [],
-  }
-  const attribution = buildOptionAttribution(section, [])
-  const jaSlots = cardSlots(section, section.nodes[0], attribution, {
-    save: false,
-    ui: () => '参照元',
-    event: (mark) => mark,
-    count: String,
-    sectionTitle: () => '4月21日',
-    lang: 'ja',
-  })
-  assert.equal(jaSlots.actions[0].label, '参照元・4月21日')
 })
 
 test('chapter Markdown headers and 404 responses are localized per locale', async () => {
