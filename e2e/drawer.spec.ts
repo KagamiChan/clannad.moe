@@ -302,7 +302,7 @@ test('AFTER STORY shows late conditions, ending notes and recaps', async ({ guid
   const titles = [
     ['after_story_1650', 'Previously reached Nagisa’s True Ending'],
     ['after_story_1740', 'Nagisa’s True Ending'],
-    ['after_story_1770', 'School Life: spent a Light Orb for Fuko'],
+    ['after_story_1770', 'School Life: Spent a Light Orb for Fuko'],
   ]
   await guide.gotoChapter('en', 'after-story')
   for (const [id, title] of titles) {
