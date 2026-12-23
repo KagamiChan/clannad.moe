@@ -3,7 +3,7 @@ import { qualifyCommentLinks } from './comment-template'
 import { distinctNoteTitle, chapterTitles, nodeFacts, presentChapter } from './presentation'
 import type { ChapterContent, ChapterGroup, ChapterItem, ChapterPart } from './chapter-types'
 import { cachedLoad, loadMenuTable, loadNodeIndex, loadSection } from './data'
-import { coreValue, kindLabel, loadUi, m, routeLabel, sectionTitle, type Lang } from './i18n'
+import { coreValue, kindLabel, loadUi, localeSeparator, m, routeLabel, sectionTitle, type Lang } from './i18n'
 import type { SteamMenu } from './localize-guide'
 import { eventMarks, manifest, routeEntry, sectionExists } from './manifest'
 import type { OptionAttribution } from '@clannad/core/option-events'
@@ -87,12 +87,14 @@ export function buildChapter(
   index: Awaited<ReturnType<typeof loadNodeIndex>>,
 ): ChapterContent {
   const locale = { locale: lang }
+  const sep = localeSeparator(lang)
   const { sectionId } = section
   const { nodes, kindById, qualify } = chapterTitles(
     section,
     table,
     (date) => m.ui_branch_date({ date }, locale),
     (badge) => m[badge]({}, locale),
+    lang,
   )
 
   function nodeLink(target: { sectionId: string; nodeId: string }, text?: string): ChapterPart {
@@ -105,7 +107,7 @@ export function buildChapter(
     return nodeLink({ sectionId, nodeId }, text)
   }
   function commentParts(segments: CommentSelectSegment[]): ChapterPart[] {
-    return qualifyCommentLinks(segments, (id) => sectionTitle(lang, id)).map((segment) => {
+    return qualifyCommentLinks(segments, (id) => sectionTitle(lang, id), lang).map((segment) => {
       if (segment.kind !== 'ref') return { text: segment.text }
       if (segment.ref.kind === 'node') return nodeLink(segment.ref, segment.text)
       const target = routeEntry(segment.ref.routeId)
@@ -124,9 +126,9 @@ export function buildChapter(
           target && choice.nodeId
             ? [nodeLink({ sectionId: target.sectionId, nodeId: choice.nodeId }, choice.text)]
             : plain(choice.text)
-        if (choice.extra) parts.push({ text: ' · ' + m.ui_choice_extra({}, locale) })
+        if (choice.extra) parts.push({ text: sep + m.ui_choice_extra({}, locale) })
         if (target && target.sectionId !== sectionId) {
-          parts.push({ text: ' · ' + sectionTitle(lang, target.sectionId) })
+          parts.push({ text: sep + sectionTitle(lang, target.sectionId) })
         }
         const outcome = choice.outcome
         if (outcome) {
@@ -146,7 +148,7 @@ export function buildChapter(
         return { parts }
       })
     const active = menu.variants?.find((variant) => variant.active)
-    if (active) label += ' · ' + active.partner + ' · ' + m.ui_variant_active({}, locale)
+    if (active) label += sep + active.partner + sep + m.ui_variant_active({}, locale)
     const groups: ChapterGroup[] = [
       { label, note: menu.prompt, annotation: menu.note ?? undefined, ordered: true, items: choices },
     ]
@@ -191,7 +193,7 @@ export function buildChapter(
 
   function ruleParts(rule: { segments: CommentSelectSegment[]; date?: string }) {
     const parts = commentParts(rule.segments)
-    if (rule.date) parts.unshift({ text: rule.date + ' · ' })
+    if (rule.date) parts.unshift({ text: rule.date + sep })
     return parts
   }
 
@@ -205,9 +207,9 @@ export function buildChapter(
       const alternatives = menus.filter((menu) => (menu.role !== 'live-choice') === historical)
       alternatives.forEach((menu, i) => {
         const suffix =
-          alternatives.length > 1 ? ' · ' + m.ui_alternative({ n: i + 1, total: alternatives.length }, locale) : ''
+          alternatives.length > 1 ? sep + m.ui_alternative({ n: i + 1, total: alternatives.length }, locale) : ''
         const condition =
-          suffix && !historical && !menu.variants?.length && menu.variantNote ? ' · ' + menu.variantNote : ''
+          suffix && !historical && !menu.variants?.length && menu.variantNote ? sep + menu.variantNote : ''
         const menuGroups = makeMenu(menu, label({}, locale) + suffix + condition)
         // A recalled menu can list the condition's own branches directly.
         if (node.kind === 'condition' && continuations.length) {
@@ -221,7 +223,7 @@ export function buildChapter(
           else {
             // Mixed menus also have paths such as skipping the earlier choice.
             targets.forEach((id, index) => {
-              if (id) branchLabels.set(id, list.label + ' · ' + (index + 1))
+              if (id) branchLabels.set(id, list.label + sep + (index + 1))
             })
           }
         }
@@ -261,16 +263,16 @@ export function buildChapter(
     }
     const branches: ChapterItem[] = destinations.map((target) => {
       const prefix = returnLabels?.[1] ?? branchLabels.get(target.nodeId)
-      return { parts: prefix ? [{ text: prefix + ' · ' }, nodeLink(target)] : [nodeLink(target)] }
+      return { parts: prefix ? [{ text: prefix + sep }, nodeLink(target)] : [nodeLink(target)] }
     })
     if (reduced)
       branches.unshift({
         id: reduced.id,
-        parts: [{ text: m.ui_reduced_return({}, locale) + ' · ' }, nodeLink(reduced.parent)],
+        parts: [{ text: m.ui_reduced_return({}, locale) + sep }, nodeLink(reduced.parent)],
       })
     for (const target of returns) {
-      if (returnLabels) branches.unshift({ parts: [{ text: returnLabels[0] + ' · ' }, nodeLink(target)] })
-      else branches.push({ parts: [{ text: m.ui_chapter_return({}, locale) + ' · ' }, nodeLink(target)] })
+      if (returnLabels) branches.unshift({ parts: [{ text: returnLabels[0] + sep }, nodeLink(target)] })
+      else branches.push({ parts: [{ text: m.ui_chapter_return({}, locale) + sep }, nodeLink(target)] })
     }
     if (branches.length) groups.push({ label: m.ui_chapter_branches({}, locale), items: branches })
     const jumps = facts.jumps.filter((jump) => jump.kind !== 'menuReturn' && sectionExists(jump.target.sectionId))
@@ -283,7 +285,7 @@ export function buildChapter(
       groups.push({
         label: m.ui_chapter_jumps({}, locale),
         items: jumps.map((jump) => ({
-          parts: [{ text: labels[jump.kind]({}, locale) + ' · ' }, nodeLink(jump.target)],
+          parts: [{ text: labels[jump.kind]({}, locale) + sep }, nodeLink(jump.target)],
         })),
       })
     }
@@ -300,7 +302,7 @@ export function buildChapter(
         items: routes.map((badge) => {
           const label = badgeLabels[badge.effect]
           const parts: ChapterPart[] = [{ text: badge.label }]
-          if (label) parts.push({ text: ' · ' + label({}, locale) })
+          if (label) parts.push({ text: sep + label({}, locale) })
           return { parts }
         }),
       })
@@ -369,7 +371,7 @@ export function buildChapter(
         title: qualify(node.id, node.text),
         kind,
         isOption: node.kind === 'option',
-        noteHeading: title && m.ui_note_label({}, locale) + ' · ' + title,
+        noteHeading: title && m.ui_note_label({}, locale) + sep + title,
         notes,
         groups,
       }

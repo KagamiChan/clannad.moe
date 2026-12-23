@@ -1,3 +1,4 @@
+import { localeSeparator, type Lang, type LangKey } from '@clannad/core/language'
 import type { CommentSelectRef, CommentSelectSegment } from '@clannad/core/types'
 
 type CommentSelectRefText = (ref: CommentSelectRef) => string
@@ -55,7 +56,9 @@ function alreadyDated(text: string, title: string, sectionId: string) {
 export function qualifyCommentLinks(
   segments: CommentSelectSegment[],
   sectionTitle: (id: string) => string,
+  lang: Lang | LangKey = 'en',
 ): CommentSelectSegment[] {
+  const sep = localeSeparator(lang)
   const sections = new Map<string, Set<string>>()
   for (const segment of segments) {
     if (segment.kind !== 'ref' || segment.ref.kind !== 'node') continue
@@ -68,6 +71,6 @@ export function qualifyCommentLinks(
     const title = sectionTitle(sectionId)
     const adjacent = [segments[i - 1], segments[i + 1]]
     if (adjacent.some((part) => part?.kind === 'text' && alreadyDated(part.text, title, sectionId))) return segment
-    return { ...segment, text: title + ' · ' + segment.text }
+    return { ...segment, text: title + sep + segment.text }
   })
 }

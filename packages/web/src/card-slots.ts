@@ -1,3 +1,4 @@
+import { localeSeparator, type Lang, type LangKey } from '@clannad/core/language'
 import { hasRemainingCommentBody, type OptionAttribution } from '@clannad/core/option-events'
 import type { GraphNode, RouteEffect, Section } from '@clannad/core/types'
 
@@ -51,6 +52,7 @@ export function cardSlots(
     event: (mark: string) => string
     count: (count: number) => string
     sectionTitle: (sectionId: string) => string
+    lang?: Lang | LangKey
   } = {
     // Chapter ordering needs the same slots before UI translations are available.
     save: false,
@@ -84,7 +86,10 @@ export function cardSlots(
   }
   if (node.conditionRef) {
     const ref = node.conditionRef
-    const suffix = ref.sectionId === section.sectionId ? '' : ' · ' + labels.sectionTitle(ref.sectionId)
+    const suffix =
+      ref.sectionId === section.sectionId
+        ? ''
+        : localeSeparator(labels.lang ?? 'en') + labels.sectionTitle(ref.sectionId)
     actions.push({ kind: 'source', ref, label: labels.ui('ui_condition_source_short') + suffix })
   }
   if (node.dateRole !== 'exit') {

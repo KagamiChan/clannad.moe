@@ -14,7 +14,7 @@ import { useAnnounce } from '@/components/ui/live-announcer'
 import { isImeKey } from '@/lib/utils'
 import { CardKindPill } from './flowchart-node-card'
 import { EventIcon, RouteIcon } from './icons'
-import { coreValue, kindLabel, m, type Lang } from './i18n'
+import { coreValue, kindLabel, localeSeparator, m, type Lang } from './i18n'
 import { useAsyncResource } from './use-async-resource'
 import { resultContext } from './search-match'
 import { loadSearch, visibleResults, type SearchResult } from './search'
@@ -341,7 +341,9 @@ function ResultContent({
       <>
         <span className="result-text text-sm font-semibold">{highlight(hit.text, query)}</span>
         <span className="result-context block text-xs text-muted-foreground">
-          {hit.routeLabel} · {m.ui_companion_tab_progress({}, { locale: lang })}
+          {hit.routeLabel}
+          {localeSeparator(lang)}
+          {m.ui_companion_tab_progress({}, { locale: lang })}
         </span>
         {hit.snippet && <span className="block text-xs">{highlight(hit.snippet, query)}</span>}
       </>
@@ -375,7 +377,7 @@ function ResultContent({
       </span>
       <span className="result-context mt-1 flex items-center gap-1 text-xs text-muted-foreground">
         <RouteIcon routeId={hit.routeId} size={15} className="shrink-0" />
-        {resultContext(hit)}
+        {resultContext(hit, lang)}
       </span>
       {snippet && (
         <span className="result-snippet mt-1 line-clamp-2 text-xs text-[var(--ink-secondary)]">

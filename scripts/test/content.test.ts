@@ -9,7 +9,7 @@ import { buildOptionAttribution, hasRemainingCommentBody } from '@clannad/core/o
 import { presentationServer } from '../../packages/web/presentation-test.ts'
 import { displayKinds } from '../../packages/web/src/presentation.ts'
 import { markdownLink } from '../../packages/web/src/chapter-markdown.ts'
-import { languageFromPrefix } from '@clannad/core/language'
+import { languageFromPrefix, localeSeparator } from '@clannad/core/language'
 import { cardSlots } from '../../packages/web/src/card-slots.ts'
 import { measureCardHeight } from '../../packages/web/src/layout.ts'
 import {
@@ -91,8 +91,13 @@ function checkGlossary(lang: keyof typeof forbiddenCopy, text: string, source: s
   if (lang === 'en') assert.doesNotMatch(text, /\b(?:sandlot baseball|Fuuko|Yukimura)\b|'s route\b/i, source)
   if (lang === 'zh' && source.endsWith('.safeTag')) assert.doesNotMatch(text, /是否/, source)
   const isJaMessages = lang === 'ja' && source.includes('/packages/web/messages/ja.json ')
-  if (lang === 'ja' && (source.startsWith('ja/sections/') || isJaMessages || source.startsWith('catalog.json/'))) {
-    assert.doesNotMatch(text, /·/, source)
+  const isJaMdx = lang === 'ja' && source.endsWith('.ja.mdx')
+  if (
+    lang === 'ja' &&
+    (source.startsWith('ja/sections/') || isJaMessages || source.startsWith('catalog.json/') || isJaMdx)
+  ) {
+    const checked = source === 'about.ja.mdx' ? text.split(/^\s*<hr\s*\/>\s*$/m, 1)[0] : text
+    assert.doesNotMatch(checked, /·/, source)
   }
   if (isJaMessages) {
     assert.doesNotMatch(text, /PC版|[\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Han}]PC\s*版/u, source)
@@ -421,7 +426,9 @@ test('formula rows preserve alternatives, route links, observations and De Morga
     const [first, second, outcome] = all.map((row) => selectSegmentText(row.segments))
     const skipped = { zh: '未触发', en: 'skipped menu', ja: '未発生' }[lang]
     assert.ok(first.includes(skipped) && second.includes(skipped))
-    assert.ok(first.endsWith({ zh: ' 或 ', en: ' or ', ja: ' または ' }[lang] + '4/21 · M → B'))
+    assert.ok(
+      first.endsWith({ zh: ' 或 ', en: ' or ', ja: ' または ' }[lang] + '4/21' + localeSeparator(lang) + 'M → B'),
+    )
     assert.match(outcome, { zh: /全部/, en: /all/, ja: /すべて/ }[lang])
   }
 })
