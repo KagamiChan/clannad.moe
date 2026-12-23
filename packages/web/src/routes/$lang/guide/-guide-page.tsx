@@ -5,7 +5,7 @@ import { getRouteApi, notFound, redirect } from '@tanstack/react-router'
 import { loadNodeIndex, loadSteamMenus, sliceNodeIndex } from '../../../data'
 import { getCachedChapter, loadChapter, loadGuideSection } from '../../../chapter-content'
 import { useContext, useState } from 'react'
-import { m, type Lang } from '../../../i18n'
+import { localeSeparator, m, type Lang } from '../../../i18n'
 import { resolveGuideUrl, sectionLink } from '../../../manifest'
 import { site } from '../../../editorial'
 import { GuideChartContext } from '../../../Guide'
@@ -103,7 +103,7 @@ export function GuideLoadErrorPage() {
   const message = m.ui_load_failed({}, { locale: lang })
   return (
     <main className="book">
-      <title>{`${message} · ${site}`}</title>
+      <title>{`${message}${localeSeparator(lang)}${site}`}</title>
       <div className="load-error" role="alert">
         <span>{message}</span>
         <button type="button" onClick={() => location.reload()}>

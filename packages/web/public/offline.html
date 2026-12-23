@@ -46,7 +46,8 @@
       document.getElementById('en').hidden = true
       localized.hidden = false
       document.documentElement.lang = localized.lang
-      document.title = 'CLANNAD · ' + localized.querySelector('h1').textContent
+      const sep = localized.id === 'ja' ? '・' : ' · '
+      document.title = 'CLANNAD' + sep + localized.querySelector('h1').textContent
     }
   </script>
 </body>

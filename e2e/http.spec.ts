@@ -91,11 +91,12 @@ function checkHead(html: string, prefix: (typeof prefixes)[number], path: string
   expect([...head.matchAll(/<link rel="canonical" href="([^"]+)"/g)].map((match) => match[1])).toEqual([url])
   const titles = [...head.matchAll(/<title>([^<]+)<\/title>/g)]
   expect(titles.length, url + ' title').toBe(1)
-  if (path === '/') expect(titles[0][1]).toBe('CLANNAD.MOE · ' + catalogs[prefix].editorial.home.cardSubtitle)
-  else expect(titles[0][1]).toMatch(/ · CLANNAD\.MOE$/)
+  const sep = prefix === 'ja' ? '・' : ' · '
+  if (path === '/') expect(titles[0][1]).toBe('CLANNAD.MOE' + sep + catalogs[prefix].editorial.home.cardSubtitle)
+  else expect(titles[0][1].endsWith(sep + 'CLANNAD.MOE'), url + ' title').toBe(true)
   if (path === '/buy') {
     const buy = { zh: '购买 CLANNAD', en: 'Buy CLANNAD', ja: 'CLANNAD を購入' }[prefix]
-    expect(titles[0][1], url).toBe(buy + ' · CLANNAD.MOE')
+    expect(titles[0][1], url).toBe(buy + sep + 'CLANNAD.MOE')
   } else if (!path.startsWith('/guide/')) {
     expect(titles[0][1].match(/CLANNAD/g)?.length, url + ' single brand in title').toBe(1)
   }
