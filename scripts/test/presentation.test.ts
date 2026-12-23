@@ -1461,7 +1461,8 @@ test('savePointsForGuide localizes event requirement keys and falls back when ab
   const server = await presentationServer()
   onTestFinished(() => server.close())
   const { loadUi, loadCore } = await server.ssrLoadModule('/src/i18n.ts')
-  const { pathPlanner, plannerData, savePointsForGuide } = await server.ssrLoadModule('/src/planner-domain.ts')
+  const { loadPlannerDomain } = await server.ssrLoadModule('/src/planner-domain.ts')
+  const { pathPlanner, plannerData, savePointsForGuide } = await loadPlannerDomain()
 
   const saveMenu = plannerData.savePoints[0].menu
   const origRequirements = pathPlanner.requirements
@@ -1517,8 +1518,9 @@ test('clearRequirementLabel and savePointsForGuide format multi-ending clears ac
   const server = await presentationServer()
   onTestFinished(() => server.close())
   const { loadUi } = await server.ssrLoadModule('/src/i18n.ts')
+  const { loadPlannerDomain } = await server.ssrLoadModule('/src/planner-domain.ts')
   const { clearLabelTarget, clearRequirementLabel, pathPlanner, plannerData, plannerTargets, savePointsForGuide } =
-    await server.ssrLoadModule('/src/planner-domain.ts')
+    await loadPlannerDomain()
 
   const saveMenu = plannerData.savePoints[0].menu
   const origRequirements = pathPlanner.requirements

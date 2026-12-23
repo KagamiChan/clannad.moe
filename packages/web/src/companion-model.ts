@@ -2,7 +2,7 @@ import type { NodeIndexEntry } from '@clannad/core/types'
 import type { ActiveSavePoints } from './save-points'
 import type { Lang } from './i18n'
 import type { RunHistory } from '@clannad/core/path-planner'
-import type { buildActivePlan, TargetGroup } from './planner-domain'
+import type { PlannerDomain, TargetGroup } from './planner-domain'
 import type { LoadedSaveReport, SaveImportError } from './save-actions'
 import type { SaveSource } from './save-files'
 import type { SteamMenus } from './data'
@@ -22,7 +22,7 @@ export type PlannerControls = {
   focus: string
   target: string
   onTarget: (id: string) => void
-  plan?: ReturnType<typeof buildActivePlan>
+  plan?: ReturnType<PlannerDomain['buildActivePlan']>
   history: RunHistory
   onHistory: (next: RunHistory) => void
   onJumpStep: (section: string, id: string) => void
@@ -43,7 +43,7 @@ export type ProgressControls = {
 
 export type CompanionModel = {
   lang: Lang
-  domain?: typeof import('./planner-domain')
+  domain?: PlannerDomain
   progress: string[]
   orbCount: number
   schoolClearsCount: number
