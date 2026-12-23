@@ -357,7 +357,7 @@ structure Corpus where
   newPoints : Array (Cursor × Checkpoint) := #[]
   traces : Array Trace := #[]
   edges : Std.HashMap String (Std.HashMap (String × String) (Array Hit)) := {}
-  checkpoints : Std.HashSet (State × List (Option (Cursor × Nat))) := {}
+  checkpoints : Std.HashMap UInt64 (Array (State × List (Option (Cursor × Nat)))) := {}
   pool : Std.HashMap Cursor (Array Checkpoint) := {}
   jumps : Std.HashMap (String × String) (Array Hit) := {}
   titles : Array Path := #[{}]
@@ -395,11 +395,28 @@ private def Corpus.addTitle (db : Corpus) (path : Path) : Corpus :=
   else {db with titles := db.titles.push path, titleSet := db.titleSet.insert path.state}
 
 /-- Keep the most recent uninterrupted common-ending entry only for a
-presentation check. Both modes produce the same starting state and choices. -/
+presentation check. Both modes produce the same starting state and choices.
+`inputs` records current-run menu and dialog inputs `(pos, action)` since the
+latest `.enter _`, newest first, so cached prefix checks can reconstruct fork
+tapes without re-replaying history from step 0. -/
 structure EdgeStart where
   state : State
   choices : Choices
   entry : Option State := none
+  inputs : List (Cursor × Action) := []
+
+def recordInput (inputs : List (Cursor × Action)) (s : State) (a : Action) : List (Cursor × Action) :=
+  match a, s.cursor with
+  | .enter _, _ => []
+  | .choose _, some pos | .answer _, some pos => (pos, a) :: inputs
+  | _, _ => inputs
+
+def replayWithInputs (p : Program) (s : State) (mem : Choices) (inputs : List (Cursor × Action)) :
+    List Action → Option (State × Choices × List (Cursor × Action))
+  | [] => some (s, mem, inputs)
+  | a :: rest => do
+    let next ← transition p s a
+    replayWithInputs p next (recordChoice p mem s a) (recordInput inputs s a) rest
 
 def endingEntry (s : State) (entry : Option State) (a : Action) : Option State :=
   if a matches .enter _ | .interrupt then none
@@ -413,6 +430,7 @@ def replayTraceStarts (p : Program) (tape : Trace) (offsets : Array Nat) :
   let mut s : State := {names := tape.names}
   let mut mem : Choices := {}
   let mut entry : Option State := none
+  let mut inputs : List (Cursor × Action) := []
   let mut offset := 0
   let mut run := 0
   let mut used := 0
@@ -435,10 +453,11 @@ def replayTraceStarts (p : Program) (tape : Trace) (offsets : Array Nat) :
       let some next := transition p s a | return out
       entry := endingEntry s entry a
       mem := recordChoice p mem s a
+      inputs := recordInput inputs s a
       s := next
       used := used + 1
       offset := offset + 1
-    out := out.insert target ⟨s,mem,entry⟩
+    out := out.insert target ⟨s,mem,entry,inputs⟩
   return out
 
 /-- Index the actual ordered observations of a replay. Title entry starts a new
@@ -509,11 +528,10 @@ def Corpus.indexTrace (db : Corpus) (p : Program) (byPC : Tags) (tape : Trace)
         let cards := byPC.sites[pos]?.getD #[]
         let mut levelHits : Array (Array Tag) := #[]
         if !cards.isEmpty then
-          let st := state.get
           for (_,levelCards) in byPC.levels[pos]?.getD #[] do
             let mut matched : Array Tag := #[]
             for t in levelCards do
-              if t.card.matches st a mem then
+              if t.card.matchesFast s a mem then
                 matched := matched.push t
                 stepHits := stepHits.push t
             if !matched.isEmpty then
@@ -546,11 +564,13 @@ def Corpus.indexTrace (db : Corpus) (p : Program) (byPC : Tags) (tape : Trace)
           let visit : Hit := ⟨i,i+1,trace⟩
           let points := db.pool[pos]?.getD #[]
           let origins := originsAt cards mem
-          let st := state.get
-          unless db.checkpoints.contains (st,origins) do
+          let keyHash := mixHash s.stateHash (hash origins)
+          let bucket := db.checkpoints[keyHash]?.getD #[]
+          unless bucket.any (fun (st',orig') => orig' == origins && s.eqState st') do
+            let st := state.get
             let point : Checkpoint := ⟨⟨st,current.moves⟩,mem,visit,origins⟩
             db := {db with
-              checkpoints := db.checkpoints.insert (st,origins)
+              checkpoints := db.checkpoints.insert keyHash (bucket.push (st,origins))
               pool := db.pool.insert pos (points.push point)
               newPoints := db.newPoints.push (pos,point)}
         if let .choose n := a then
@@ -669,8 +689,10 @@ def Corpus.mergeTrace (db part : Corpus) : Corpus := Id.run do
   let mut points := db.newPoints
   for (pos,point) in part.newPoints do
     let key := (point.path.state,point.origins)
-    unless keys.contains key do
-      keys := keys.insert key
+    let keyHash := mixHash point.path.state.stateHash (hash point.origins)
+    let bucket := keys[keyHash]?.getD #[]
+    unless bucket.contains key do
+      keys := keys.insert keyHash (bucket.push key)
       pool := pool.insert pos ((pool[pos]?.getD #[]).push point)
       points := points.push (pos,point)
   let mut titles := db.titles

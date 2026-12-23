@@ -1,13 +1,14 @@
 import { boundMenus } from '@clannad/core/menu-table'
 import { localizeMenus, variantChoiceLabels } from '../../packages/web/src/localize-guide.ts'
 import { activeSavePoints } from '../../packages/web/src/save-points.ts'
+import { SCHOOL_TITLE_FLAGS, schoolClearLabel } from '../../packages/web/src/school-label.ts'
 import assert from 'node:assert/strict'
 import { loadGuide, readGuideJson } from '../planner/guide-loader.ts'
 import { test } from 'vitest'
-import { generatePlanner } from '../planner/generate-planner.ts'
+import { generateGraph, generatePlanner } from '../planner/generate-planner.ts'
 import { createPathPlanner } from '@clannad/core/path-planner'
 import type { NeutralSection } from '@clannad/core/types'
-import { guide } from './guide-fixture.ts'
+import { guide, readLocale } from './guide-fixture.ts'
 import { data } from './planner-snapshot.ts'
 import { planner } from './planner-fixture.ts'
 
@@ -154,5 +155,48 @@ test('partner variant bindings point to real teammate nodes and localize each pa
     }
     const tomoyo = locale === 'en' ? partners[0][2] : locale === 'zh' ? partners[0][3] : partners[0][4]
     assert.equal(variantChoiceLabels([menu], [], { nagisa_0520: 'nagisa_0520' }).get('nagisa_1640'), tomoyo)
+  }
+})
+
+test('generateGraph derives clearTargets automatically for multi-ending clear bindings', () => {
+  const changed = loadGuide()
+  const single = changed.saves.clears.find((c) => c.kind === 'clear' && c.flag === 1)
+  assert.ok(single && single.kind === 'clear')
+  const syntheticEndings = [...single.endings, 'nagisa_1690']
+  single.endings = syntheticEndings
+
+  const { graph } = generateGraph(changed)
+  assert.equal(graph.clears[1], 'nagisa_2010')
+  assert.deepEqual(graph.clearTargets?.[1], ['nagisa_2010', 'nagisa_1690'])
+  assert.notEqual(graph.clearTargets?.[1], syntheticEndings)
+  assert.equal(graph.clears[2], 'fuuko_1700')
+  assert.deepEqual(graph.clearTargets?.[2], ['fuuko_1700', 'fuuko_1860', 'fuuko_1870'])
+  assert.equal(graph.clearTargets?.[6], undefined)
+})
+
+test('schoolClearLabel selects localized node titles or route labels for school clears', () => {
+  const titleFlags = new Set<number>(SCHOOL_TITLE_FLAGS)
+  assert.equal(data.clears[4], 'fujibayashi_0660')
+  assert.ok(data.preferences.schoolOrder.includes(4))
+
+  for (const locale of ['en', 'zh', 'ja'] as const) {
+    const index = guide.buildNodeIndex(locale)
+    const core = readLocale(locale, 'core.json').values
+    const routeLabel = (section: string) => core['route.' + section + '.label']
+    const displayTitle = (id: string) => index[id].text
+
+    for (const flag of data.preferences.schoolOrder) {
+      const id = data.clears[flag]
+      const title = displayTitle(id)
+      const route = routeLabel(planner.sectionOf(id))
+      const actual = schoolClearLabel(id, data.clears, planner.sectionOf, routeLabel, displayTitle)
+      assert.equal(actual, titleFlags.has(flag) ? title : route, `${locale} flag ${flag}`)
+      if (flag === 4) assert.notEqual(actual, route)
+      assert.equal(
+        schoolClearLabel(id, undefined, undefined, routeLabel, displayTitle),
+        title,
+        `${locale} flag ${flag} unloaded fallback`,
+      )
+    }
   }
 })

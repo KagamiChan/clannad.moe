@@ -141,6 +141,38 @@ def choiceProof (p : Program) (choices : Array Observation) (chosen current : Ob
       skipped excluded onlyOther
   | _ => false
 
+/-- Cached-prefix variant of `checkChoiceHistory` when `(s, mem, inputs)` is
+already the result of replaying the prefix before `a`. -/
+def checkChoiceHistoryFrom (p : Program) (choices : Array Observation) (chosen current : Observation)
+    (names : NameMode) (s : State) (mem : Choices) (inputs : List (Cursor × Action))
+    (a : Action) (target : State) (skipped : Bool)
+    (excluded : Array (Array Observation) := #[])
+    (onlyOther : Array (Cursor × Nat) := #[]) : Bool := Id.run do
+  let some (.choose index) := chosen.action | return false
+  let menu := chosen.cursor
+  let named := onlyOther.find? fun (namedMenu,_) => namedMenu == menu
+  if !onlyOther.isEmpty && named.isNone then return false
+  unless current.branch.isSome && validProfile p names && Epoch.sameRun.permits [a] do return false
+  unless current.matches s a && transition p s a == some target do return false
+  unless allowsHistory excluded mem && !choices.isEmpty do return false
+  let latest := lastVisit choices mem.current
+  if skipped then return latest.isNone
+  let some (prior,actual) := latest | return false
+  unless chosen.matches prior (.choose actual) do return false
+  let some (originState,arm) := mem.current.find? fun (st,_) => st.cursor == some menu | return false
+  unless arm == index && originState == prior do return false
+  let afterMenu := (inputs.takeWhile fun (pos,act) =>
+    !(pos == menu && (act matches .choose _))).reverse
+  let mut tape : InputTape := {}
+  for (pos,act) in afterMenu do
+    tape := tape.insert pos ((tape[pos]?.getD #[]).push act)
+  let some (.menu _ opts) := (p.fetch menu).map Instr.op | return false
+  let alternatives := match named with
+    | some (_,other) => [other]
+    | none => (Array.range opts.size).toList
+  return alternatives.any fun other =>
+    other != index && checkFork p menu index other current originState tape 100000
+
 private def moveCount (moves : Moves) := moves.foldl (fun n run => n+run.2) 0
 
 /-- A checked conclusion and the number of steps its witness replayed. -/
@@ -1309,6 +1341,37 @@ def siblingChoiceCheck (p : Program) (c : Catalog) (ch : Guide.Section) (n : Gui
     (cert : Certificate) : Bool :=
   (siblingFork p c ch n cert).isSome
 
+/-- Cached-prefix variant of `siblingChoiceCheck` when `(s, mem, inputs)` is
+already the result of replaying the prefix before `lastAction`. -/
+def siblingChoiceCheckFrom (p : Program) (c : Catalog) (ch : Guide.Section) (n : Guide.Node)
+    (names : NameMode) (s : State) (mem : Choices) (inputs : List (Cursor × Action))
+    (lastAction : Action) (target : State) : Bool := Id.run do
+  unless validProfile p names do return false
+  unless transition p s lastAction == some target do return false
+  let some info := siblingInfo p c ch n | return false
+  unless allowsHistory (excludedOptions c n) mem do return false
+  let opts := (referencedOptions c n).getD #[]
+  let some (before,actual) := lastVisit opts mem.current | return false
+  for (menu,index,other) in siblingPairsOf c n info.sibling do
+    unless actual == index && before.cursor == some menu do continue
+    let afterMenu := (inputs.takeWhile fun (pos,act) =>
+      !(pos == menu && act == .choose index)).reverse
+    let mut tape : InputTape := {}
+    tape := tape.insert menu ((tape[menu]?.getD #[]).push (.choose index))
+    for (pos,act) in afterMenu do
+      tape := tape.insert pos ((tape[pos]?.getD #[]).push act)
+    if lastAction matches .choose _ | .answer _ then
+      if let some pos := s.cursor then
+        tape := tape.insert pos ((tape[pos]?.getD #[]).push lastAction)
+    for site in siblingSites info do
+      let some leftEnd := (transition p before (.choose index)).bind
+        (runInputs p tape site 100000 {}) | continue
+      unless leftEnd == s do continue
+      let g : Observation := ⟨site,none,some (info.test,info.taken),info.scope,0⟩
+      if checkFork p menu index other g before tape 100000 then
+        return true
+  return false
+
 theorem siblingChoiceCheck_sound {p : Program} {c : Catalog} {ch : Guide.Section}
     {n : Guide.Node} {cert : Certificate} (h : siblingChoiceCheck p c ch n cert = true) :
     ∃ f : SiblingFork p cert, siblingFork p c ch n cert = some f ∧
@@ -1338,6 +1401,21 @@ def siblingSkipCheck (p : Program) (c : Catalog) (ch : Guide.Section) (n : Guide
     | return false
   let some next := transition p guardState .advance | return false
   unless next == cert.target do return false
+  if (lastVisit opts mem.current).isSome then return false
+  unless allowsHistory (excludedOptions c n) mem do return false
+  return (siblingSites info).any fun site =>
+    (⟨site,none,some (info.test,info.taken),info.scope,0⟩ : Observation).matches guardState .advance
+
+/-- Cached-prefix variant of `siblingSkipCheck` when `(guardState, mem)` is
+already the result of replaying the prefix before `lastAction`. -/
+def siblingSkipCheckFrom (p : Program) (c : Catalog) (ch : Guide.Section) (n : Guide.Node)
+    (names : NameMode) (guardState : State) (mem : Choices)
+    (lastAction : Action) (target : State) : Bool := Id.run do
+  unless validProfile p names && lastAction == .advance do return false
+  let some info := siblingInfo p c ch n | return false
+  let opts := (referencedOptions c n).getD #[]
+  let some next := transition p guardState .advance | return false
+  unless next == target do return false
   if (lastVisit opts mem.current).isSome then return false
   unless allowsHistory (excludedOptions c n) mem do return false
   return (siblingSites info).any fun site =>

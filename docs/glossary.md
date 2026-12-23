@@ -113,7 +113,7 @@ The planner offers fourteen individual event targets. Use the corresponding loca
 
 | zh | en | ja |
 | --- | --- | --- |
-| 心跳☆高中 | Heartbeat ☆ High School | ときめき☆ハイスクール |
+| 这里是心跳☆学园 | Welcome to the Heartbeat☆Academy | こちらときめき☆学園 |
 | 有纪宁的咒语 | Yukine’s Spell | 有紀寧のおまじない |
 | 智代 64 连击 | Tomoyo’s 64-hit combo | 智代の64ヒットコンボ |
 | 体育仓库事件 | Gym storage room event | 体育倉庫イベント |
@@ -170,5 +170,5 @@ Use verb-first Chinese for route state and transitions. Avoid `是否`, `正在�
 
 - Chinese checks reject `正在走`, route names followed by `分支` (ordinary, common, 渚, 风子, 胜平, 智代, 美佐枝, 有纪宁, 琴美, 春原, 幸村, 杏 or 椋), `线路`, `光玉获得`, the orb variants above, quoted `光`, `春园`, `学院篇`, `草野球`, `后日谈`, uppercase ending classes, `真结局`, `Bad 结局`, `指南进度`, and colloquial named endings (such as `渚的真结局` and `汐结局`). Conditions reject `是否`, `线进入` and `线完全进入` at the end of a label, and `safeTag` fields also reject `是否`.
 - English checks reject the three misspellings, character or common branches (including possessives) as route names, with dated local character branches allowed in short tags, short ending classes, `Kotomi's Affection`, `sandlot baseball`, `orb of light` and incorrectly capitalized Light Orbs. Route possessives and condition titles reject straight apostrophes.
-- Japanese checks reject `琴美`, `「光」`, `光玉`, `渚の分岐`, `共通の分岐`, `通常の分岐`, `Ending`, `ガンゲーム`, `後日談`, `略去`, `アフターストーリー`, `ルートプランナー`, `ルート案内`, `プラン` outside `攻略プラン`, `AFTER STORYのバッドエンド`, and unspaced numeric ending suffixes (`グッドエンド1`, `バッドエンド2`, etc.). Japanese section files also reject ASCII middle dots (`·`).
+- Japanese checks reject `琴美`, `「光」`, `光玉`, `渚の分岐`, `共通の分岐`, `通常の分岐`, `Ending`, `ガンゲーム`, `後日談`, `略去`, `アフターストーリー`, `ルートプランナー`, `ルート案内`, `プラン` outside `攻略プラン`, `AFTER STORYのバッドエンド`, and unspaced numeric ending suffixes (`グッドエンド1`, `バッドエンド2`, etc.). Japanese section files, UI messages, and catalog metadata also reject ASCII middle dots (`·`), and Japanese UI messages enforce spaced `PC 版`, tight numeric fractions (such as `{count}/12`), and full-width `／` between Japanese compound labels.
 - All three reject mixed-case `After Story` outside the published title and TBS credit, standalone uppercase `TRUE` and `GOOD` in prose and trailing question marks on conditions.

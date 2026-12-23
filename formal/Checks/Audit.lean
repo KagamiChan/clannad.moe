@@ -752,13 +752,11 @@ private def incrementalGapsEquivalenceTest (sections : Array Guide.Section) (tab
   unless actualRefreshed.size < actualInitial.size do
     throw (IO.userError "refreshOpenGaps did not close any open gaps on the expanded corpus")
 
-def auditTests (sections : Array Guide.Section) (table : Guide.Menus) (db : Corpus)
-    (corpus : Option System.FilePath := none) : IO Unit := do
+def auditCorpusFreeTests (sections : Array Guide.Section) (table : Guide.Menus) : IO Unit := do
   localAgreementTest
   hiddenArmsTest
   menuEvidenceTest
   menuRetryThenExitTest
-  menuOutcomeTest sections table db corpus
   menuLoopTest
   menuCrossCallScanTest
   menuActualScanTest
@@ -769,9 +767,14 @@ def auditTests (sections : Array Guide.Section) (table : Guide.Menus) (db : Corp
   completedAwardTest
   scopedHistoryTest sections table
   conditionRefDeletionTest sections table
-  addedClaimTest sections table db
   reportRoundTripTest sections table
+  IO.println "Checked the corpus-free audit negatives for local agreement, hidden arms, menu evidence, scoped history, condition deletion, and report replay."
+
+def auditCorpusTests (sections : Array Guide.Section) (table : Guide.Menus) (db : Corpus)
+    (corpus : Option System.FilePath := none) : IO Unit := do
+  menuOutcomeTest sections table db corpus
+  addedClaimTest sections table db
   incrementalGapsEquivalenceTest sections table db
-  IO.println "Checked the audit negatives for local agreement, hidden arms, menu evidence, menu outcomes, report replay, incremental gaps and explicit corpus scope."
+  IO.println "Checked the corpus-backed audit negatives for menu outcomes, added claims, and incremental gaps."
 
 end Clannad.Verify
