@@ -424,12 +424,13 @@ def endingEntry (s : State) (entry : Option State) (a : Action) : Option State :
   if a matches .enter _ | .interrupt then none
   else if s.cursor == some ⟨444,0⟩ then some s else entry
 
-/-- Replay sorted prefix boundaries in one pass with the ordinary VM.
-Only skip narration up to the next requested offset or common-ending entry. -/
+/-- Replay sorted prefix boundaries in one pass using `Solver.FastState`,
+materializing `State` only when recording requested prefix offsets,
+`endingEntry`, or choice states. -/
 def replayTraceStarts (p : Program) (tape : Trace) (offsets : Array Nat) :
     Std.HashMap Nat EdgeStart := Id.run do
   let mut out : Std.HashMap Nat EdgeStart := {}
-  let mut s : State := {names := tape.names}
+  let mut s : FastState := {names := tape.names}
   let mut mem : Choices := {}
   let mut entry : Option State := none
   let mut inputs : List (Cursor × Action) := []
@@ -448,34 +449,61 @@ def replayTraceStarts (p : Program) (tape : Trace) (offsets : Array Nat) :
           let room := PackedReplay.before pos ⟨444,0⟩ (p.narrationRoom pos)
           let n := min room (min (count - used) (target - offset))
           if n > 0 then
-            s := s.afterNarrations pos n
+            s := {s with cursor := some ⟨pos.scene, pos.pc + n⟩}
             used := used + n
             offset := offset + n
             continue
-      let some next := transition p s a | return out
-      entry := endingEntry s entry a
-      mem := recordChoice p mem s a
-      inputs := recordInput inputs s a
+      let some next := (match s.cursor with
+        | some pos => (p.fetch pos).bind fun ins => s.execute p pos ins.op a
+        | none => match a with | .enter i => s.enter p i | _ => none) | return out
+      if a matches .enter _ | .interrupt then
+        entry := none
+      else if s.cursor == some ⟨444,0⟩ then
+        entry := some s.toState
+      match a, s.cursor with
+      | .enter _, _ =>
+        mem := {saved := mem.saved}
+        inputs := []
+      | .choose i, some pos =>
+        mem := {mem with current := (s.toState, i) :: mem.current}
+        inputs := (pos, a) :: inputs
+      | .answer _, some pos =>
+        inputs := (pos, a) :: inputs
+      | .advance, some pos =>
+        if schoolTransfer p pos true then mem := {mem with saved := some mem.current}
+        else if schoolTransfer p pos false then mem := {mem with loaded := mem.saved}
+      | _, _ => pure ()
       s := next
       used := used + 1
       offset := offset + 1
-    out := out.insert target ⟨s,mem,entry,inputs⟩
+    out := out.insert target ⟨s.toState,mem,entry,inputs⟩
   return out
 
-/-- Build a shared `TracePrefixCache` across traces in parallel using `replayTraceStarts`. -/
-def buildPrefixCache (p : Program) (db : Corpus)
-    (needed : Std.HashMap Nat (Std.HashSet Nat)) : IO TracePrefixCache := do
-  let mut cache : TracePrefixCache := Array.mkArray db.traces.size {}
-  if needed.isEmpty then return cache
-  let jobs ← needed.toArray.mapM fun (traceIdx, offsetSet) => do
+abbrev PrefixCacheJobs := Array (Nat × _root_.Task (Except IO.Error (Std.HashMap Nat EdgeStart)))
+
+/-- Launch leaf tasks to build a shared `TracePrefixCache` across needed traces. -/
+def launchPrefixCache (p : Program) (db : Corpus)
+    (needed : Std.HashMap Nat (Std.HashSet Nat)) : IO PrefixCacheJobs := do
+  if needed.isEmpty then return #[]
+  needed.toArray.mapM fun (traceIdx, offsetSet) => do
     let tape := db.traces[traceIdx]!
     let offsets := offsetSet.toArray.qsort (· < ·)
     let job ← IO.asTask (IO.lazyPure fun _ => replayTraceStarts p tape offsets)
     return (traceIdx, job)
+
+/-- Join `launchPrefixCache` leaf tasks on the main thread. -/
+def joinPrefixCache (traceCount : Nat) (jobs : PrefixCacheJobs) : IO TracePrefixCache := do
+  let mut cache : TracePrefixCache := Array.mkArray traceCount {}
   for (traceIdx, job) in jobs do
     let computed ← IO.wait job >>= IO.ofExcept
     cache := cache.set! traceIdx computed
   return cache
+
+/-- Build a shared `TracePrefixCache` across traces in parallel using `replayTraceStarts`. -/
+def buildPrefixCache (p : Program) (db : Corpus)
+    (needed : Std.HashMap Nat (Std.HashSet Nat)) : IO TracePrefixCache := do
+  let jobs ← launchPrefixCache p db needed
+  joinPrefixCache db.traces.size jobs
 
 /-- Index the actual ordered observations of a replay. Title entry starts a new
 run. The checker replays each reported interval with the chapter's own card set. -/
