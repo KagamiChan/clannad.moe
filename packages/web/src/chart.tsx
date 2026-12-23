@@ -561,7 +561,8 @@ export function Chart({
     }
     const updateResize = () => {
       setPaneWidth(element.clientWidth)
-      setPaneHeight(element.clientHeight)
+      // Keep fractional pixels for opening zoom, since card heights are already rounded.
+      setPaneHeight(element.getBoundingClientRect().height)
       setFitMode((element.clientHeight - 48) / layout.height >= 0.45 ? 'full' : 'width')
       updateScroll()
     }

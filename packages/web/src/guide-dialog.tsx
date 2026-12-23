@@ -131,11 +131,14 @@ function BadgeGroup({ title, rows }: { title: string; rows: [ReactNode, string][
   return (
     <section>
       <h3 className="mb-3 text-sm font-semibold text-[var(--accent-sky-deep)]">{title}</h3>
-      <dl className="grid grid-cols-[minmax(5.5rem,max-content)_1fr] items-center gap-x-3 gap-y-1.5 text-[13px] leading-snug">
+      <dl className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
         {rows.map(([sample, description]) => (
-          <div key={description} className="contents">
-            <dt className="flex min-h-6 max-w-[8rem] items-center justify-start">{sample}</dt>
-            <dd className="text-[var(--ink-secondary)]">{description}</dd>
+          <div
+            key={description}
+            className="rounded-lg border border-[var(--border-soft)] bg-[var(--bg-sidebar)] px-3 py-2"
+          >
+            <dt className="flex min-h-6 items-center [&>*]:whitespace-nowrap">{sample}</dt>
+            <dd className="mt-1 text-[13px] leading-snug text-[var(--ink-secondary)]">{description}</dd>
           </div>
         ))}
       </dl>
@@ -147,31 +150,29 @@ function BadgeLegend({ lang }: { lang: Lang }) {
   const locale = { locale: lang }
   return (
     <div className="grid gap-4">
-      <div className="grid gap-6 sm:grid-cols-2">
-        <BadgeGroup
-          title={m.ui_guide_routes_title({}, locale)}
-          rows={[
-            [<RouteEffectBadge lang={lang} effect="enter" />, m.ui_badge_enter_desc({}, locale)],
-            [<RouteEffectBadge lang={lang} effect="exit" />, m.ui_badge_exit_desc({}, locale)],
-            [<KeyChoiceBadge lang={lang} />, m.ui_key_choice_desc({}, locale)],
-            [<TrapBadge lang={lang} />, m.ui_avoid_desc({}, locale)],
-            [<RouteEffectBadge lang={lang} effect="untrigger" />, m.ui_badge_untrigger_desc({}, locale)],
-            [<RouteEffectBadge lang={lang} effect="skipped" />, m.ui_skipped_desc({}, locale)],
-          ]}
-        />
-        <BadgeGroup
-          title={m.ui_guide_status_title({}, locale)}
-          rows={[
-            [<SourcePill lang={lang} label={m.ui_condition_source_short({}, locale)} />, m.ui_source_desc({}, locale)],
-            [<JumpPill lang={lang} label={m.ui_kinds_jump({}, locale)} />, m.ui_jump_desc({}, locale)],
-            [<SavePointPill lang={lang} />, m.ui_save_description({}, locale)],
-            [<NotePill lang={lang} />, m.ui_guide_note_desc({}, locale)],
-            [<EventBadge lang={lang} mark="Basketball" />, m.ui_guide_event_pill_desc({}, locale)],
-            [<ProgressMark lang={lang} />, m.ui_progress_met({}, locale)],
-            [<ReplayMark />, m.ui_chapter_return({}, locale)],
-          ]}
-        />
-      </div>
+      <BadgeGroup
+        title={m.ui_guide_routes_title({}, locale)}
+        rows={[
+          [<RouteEffectBadge lang={lang} effect="enter" />, m.ui_badge_enter_desc({}, locale)],
+          [<RouteEffectBadge lang={lang} effect="exit" />, m.ui_badge_exit_desc({}, locale)],
+          [<KeyChoiceBadge lang={lang} />, m.ui_key_choice_desc({}, locale)],
+          [<TrapBadge lang={lang} />, m.ui_avoid_desc({}, locale)],
+          [<RouteEffectBadge lang={lang} effect="untrigger" />, m.ui_badge_untrigger_desc({}, locale)],
+          [<RouteEffectBadge lang={lang} effect="skipped" />, m.ui_skipped_desc({}, locale)],
+        ]}
+      />
+      <BadgeGroup
+        title={m.ui_guide_status_title({}, locale)}
+        rows={[
+          [<SourcePill lang={lang} label={m.ui_condition_source_short({}, locale)} />, m.ui_source_desc({}, locale)],
+          [<JumpPill lang={lang} label={m.ui_kinds_jump({}, locale)} />, m.ui_jump_desc({}, locale)],
+          [<SavePointPill lang={lang} />, m.ui_save_description({}, locale)],
+          [<NotePill lang={lang} />, m.ui_guide_note_desc({}, locale)],
+          [<EventBadge lang={lang} mark="Basketball" />, m.ui_guide_event_pill_desc({}, locale)],
+          [<ProgressMark lang={lang} />, m.ui_progress_met({}, locale)],
+          [<ReplayMark />, m.ui_chapter_return({}, locale)],
+        ]}
+      />
       <Separator />
       <section>
         <h3 className="mb-3 text-sm font-semibold text-[var(--accent-sky-deep)]">
