@@ -155,7 +155,7 @@ Checks guidebook declarations in `data/` against the Lean VM:
 - `Verify/{Corpus,Explore,Worklist,Graph,History,Menus,Persistent,EntrySearch,Diagnose,Task}.lean`: Corpus indexing, witness search, domain finding generation, and `clannad-verify diagnose`.
 - `initialCorpus` in `Verify/Explore.lean` replays certified segments. `EntrySearch` searches reachable entries for outstanding declarations. `GuardHistory` in `TrackedHistory.lean` retains the choice observed at a guard across a shared continuation.
 - `Axioms.lean`: Audits all exported theorems against the strict three-axiom allowlist (`propext`, `Classical.choice`, `Quot.sound`).
-- `TestEngine.lean`, `VerifyMain.lean`, `Checks/`: Unit and negative-regression test suites.
+- `TestEngine.lean`, `VerifyMain.lean`, `VerifyTestsMain.lean`, `Checks/`: Verifier entry points and unit/negative-regression test suites.
 
 #### Compiled planner comparison
 
@@ -163,7 +163,7 @@ Run `node scripts/planner/export-planner-graph.ts formal/planner-graph.json` fro
 
 ```sh
 lake exe clannad-verify --strict-gaps --save-corpus .lake/corpus.json --json verification.json
-lake exe clannad-verify --test --corpus .lake/corpus.json
+lake exe clannad-verify-tests --corpus .lake/corpus.json
 ```
 
 Full reports compare the graph against the final replay corpus. Scoped guide diagnostics stay independent of the export. `Verify/Corpus.lean` records ordered card groups, title entries, global writes and school transfers during legal execution. `Verify/Planner.lean` reconstructs scoped answers from the menu bindings and checks enabled destinations before recording the next answer. Parallel clauses reaching one destination count as one arm. Aggregate and prior-run abstractions without a modeled predicate are checked at their declared outcomes. First-clear checks replay the write block and use a reached checkpoint or re-enter from a reached title to check the bypass. The School Life archive and the original answers must agree at consuming gates, including when a zero bit encodes a skipped menu.

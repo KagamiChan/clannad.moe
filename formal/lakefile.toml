@@ -1,6 +1,6 @@
 name = "clannad"
 version = "0.1.0"
-defaultTargets = ["Clannad", "Checks", "compile-source", "test-engine", "clannad-verify", "steam-verify"]
+defaultTargets = ["Clannad", "Checks", "test-engine", "clannad-verify", "clannad-verify-tests", "steam-verify"]
 
 [leanOptions]
 autoImplicit = false
@@ -21,6 +21,7 @@ moreLeancArgs = ["-O0"]
 [[lean_lib]]
 name = "Checks"
 globs = ["Checks.+"]
+moreLeancArgs = ["-O0"]
 
 [[lean_lib]]
 name = "Compiler"
@@ -38,17 +39,24 @@ name = "clannad-verify"
 root = "VerifyMain"
 
 [[lean_exe]]
+name = "clannad-verify-tests"
+root = "VerifyTestsMain"
+
+[[lean_exe]]
 name = "ending-certificate"
 root = "EndingCertificate"
 
 [[lean_lib]]
 name = "Kanon"
+globs = ["Kanon.+"]
 
 [[lean_lib]]
 name = "Air"
+globs = ["Air.+"]
 
 [[lean_lib]]
 name = "Steam"
+globs = ["Steam.+"]
 
 [[lean_exe]]
 name = "steam-verify"

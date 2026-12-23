@@ -85,7 +85,7 @@ function assertLeanDomainBoundaries(
   importsByModule: ReadonlyMap<string, readonly string[]>,
 ): void {
   const steamReachable = reachableModules(['SteamVerify'], importsByModule)
-  const clannadReachable = reachableModules(['VerifyMain'], importsByModule)
+  const clannadReachable = reachableModules(['VerifyMain', 'VerifyTestsMain'], importsByModule)
 
   const sharedFiles = [...steamReachable]
     .filter((mod) => clannadReachable.has(mod))

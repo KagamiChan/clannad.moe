@@ -121,6 +121,7 @@ export const CLANNAD_FORMAL_ROOT_FILES: ReadonlySet<string> = new Set([
   'formal/ExportModel.lean',
   'formal/TestEngine.lean',
   'formal/VerifyMain.lean',
+  'formal/VerifyTestsMain.lean',
 ])
 
 export const SHARED_VERIFICATION_FILES: ReadonlySet<string> = new Set([

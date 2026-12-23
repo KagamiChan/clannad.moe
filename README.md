@@ -41,7 +41,7 @@ cd formal
 lake build
 lake env lean Axioms.lean
 lake exe test-engine
-lake exe clannad-verify --test
+lake exe clannad-verify-tests
 lake exe clannad-verify --strict-gaps --json verification.json
 ```
 

@@ -30,15 +30,11 @@ permissions:
   contents: read
 
 jobs:
-  build-lean:
+  scope:
     runs-on: ubuntu-latest
     outputs:
       run-steam: ${{ steps.scope.outputs.run-steam }}
       run-clannad: ${{ steps.scope.outputs.run-clannad }}
-      cache-key: ${{ steps.lean-cache.outputs.cache-primary-key }}
-    defaults:
-      run:
-        working-directory: formal
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -48,23 +44,32 @@ jobs:
           node-version: 24
       - name: Classify verification scope
         id: scope
-        working-directory: .
         env:
           EVENT_NAME: ${{ github.event_name }}
         run: node scripts/ci/classify-lean-scope.ts
+
+  build-verify:
+    needs: [scope]
+    if: ${{ needs.scope.outputs.run-clannad == 'true' }}
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: formal
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: leanprover/lean-action@841eaf6e2f0625d0822542fb7d8c2ebde453927c # v1.8.0
         with:
           lake-package-directory: formal
           auto-config: false
           use-github-cache: false
-      - name: Restore Lean build
+      - name: Restore Lean verifier build
         id: lean-cache
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: formal/.lake/build
-          key: lean-build-${{ runner.os }}-base-${{ hashFiles('formal/lean-toolchain', 'formal/lakefile.toml', 'formal/Clannad/*.lean', 'formal/Clannad/Generated/**/*.lean') }}-${{ hashFiles('formal/**/*.lean', 'formal/Steam/*.json') }}
+          key: lean-build-verify-${{ runner.os }}-base-${{ hashFiles('formal/lean-toolchain', 'formal/lakefile.toml', 'formal/Clannad/*.lean', 'formal/Clannad/Generated/**/*.lean') }}-${{ hashFiles('formal/**/*.lean') }}
           restore-keys: |
-            lean-build-${{ runner.os }}-base-${{ hashFiles('formal/lean-toolchain', 'formal/lakefile.toml', 'formal/Clannad/*.lean', 'formal/Clannad/Generated/**/*.lean') }}-
+            lean-build-verify-${{ runner.os }}-base-${{ hashFiles('formal/lean-toolchain', 'formal/lakefile.toml', 'formal/Clannad/*.lean', 'formal/Clannad/Generated/**/*.lean') }}-
       # Search the default branch for the same base before accepting an older PR cache.
       - name: Restore Lean build from any base
         if: steps.lean-cache.outputs.cache-matched-key == ''
@@ -73,7 +78,98 @@ jobs:
           path: formal/.lake/build
           key: ${{ steps.lean-cache.outputs.cache-primary-key }}
           restore-keys: |
-            lean-build-${{ runner.os }}-
+            lean-build-verify-${{ runner.os }}-
+      - run: lake build clannad-verify
+      - name: Save Lean verifier build
+        if: steps.lean-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: formal/.lake/build
+          key: ${{ steps.lean-cache.outputs.cache-primary-key }}
+      - name: Upload clannad-verify binary
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: clannad-verify-bin
+          path: formal/.lake/build/bin/clannad-verify
+          if-no-files-found: error
+          retention-days: 1
+
+  build-tests:
+    needs: [scope]
+    if: ${{ needs.scope.outputs.run-clannad == 'true' }}
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: formal
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: leanprover/lean-action@841eaf6e2f0625d0822542fb7d8c2ebde453927c # v1.8.0
+        with:
+          lake-package-directory: formal
+          auto-config: false
+          use-github-cache: false
+      - name: Restore Lean test build
+        id: lean-cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: formal/.lake/build
+          key: lean-build-tests-${{ runner.os }}-base-${{ hashFiles('formal/lean-toolchain', 'formal/lakefile.toml', 'formal/Clannad/*.lean', 'formal/Clannad/Generated/**/*.lean') }}-${{ hashFiles('formal/**/*.lean') }}
+          restore-keys: |
+            lean-build-tests-${{ runner.os }}-base-${{ hashFiles('formal/lean-toolchain', 'formal/lakefile.toml', 'formal/Clannad/*.lean', 'formal/Clannad/Generated/**/*.lean') }}-
+      # Search the default branch for the same base before accepting an older PR cache.
+      - name: Restore Lean build from any base
+        if: steps.lean-cache.outputs.cache-matched-key == ''
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: formal/.lake/build
+          key: ${{ steps.lean-cache.outputs.cache-primary-key }}
+          restore-keys: |
+            lean-build-tests-${{ runner.os }}-
+      - run: lake build clannad-verify-tests
+      - name: Save Lean test build
+        if: steps.lean-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: formal/.lake/build
+          key: ${{ steps.lean-cache.outputs.cache-primary-key }}
+      - name: Upload clannad-verify-tests binary
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: clannad-verify-tests-bin
+          path: formal/.lake/build/bin/clannad-verify-tests
+          if-no-files-found: error
+          retention-days: 1
+
+  build-proofs:
+    needs: [scope]
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: formal
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: leanprover/lean-action@841eaf6e2f0625d0822542fb7d8c2ebde453927c # v1.8.0
+        with:
+          lake-package-directory: formal
+          auto-config: false
+          use-github-cache: false
+      - name: Restore Lean proofs build
+        id: lean-cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: formal/.lake/build
+          key: lean-build-proofs-${{ runner.os }}-base-${{ hashFiles('formal/lean-toolchain', 'formal/lakefile.toml', 'formal/Clannad/*.lean', 'formal/Clannad/Generated/**/*.lean') }}-${{ hashFiles('formal/**/*.lean', 'formal/Steam/*.json') }}
+          restore-keys: |
+            lean-build-proofs-${{ runner.os }}-base-${{ hashFiles('formal/lean-toolchain', 'formal/lakefile.toml', 'formal/Clannad/*.lean', 'formal/Clannad/Generated/**/*.lean') }}-
+      # Search the default branch for the same base before accepting an older PR cache.
+      - name: Restore Lean build from any base
+        if: steps.lean-cache.outputs.cache-matched-key == ''
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: formal/.lake/build
+          key: ${{ steps.lean-cache.outputs.cache-primary-key }}
+          restore-keys: |
+            lean-build-proofs-${{ runner.os }}-
       - name: Invalidate embedded-JSON checks on cache miss
         if: steps.lean-cache.outputs.cache-hit != 'true'
         run: |
@@ -88,8 +184,16 @@ jobs:
               exit 1
             fi
           fi
-      - run: lake build
-      - name: Save Lean build
+      - name: Build proofs, checks, and engine tests
+        env:
+          RUN_STEAM: ${{ needs.scope.outputs.run-steam }}
+        run: |
+          targets=(Clannad Kanon Air Steam Checks test-engine compile-source)
+          if [ "$RUN_STEAM" = "true" ]; then
+            targets+=(steam-verify)
+          fi
+          lake build "${targets[@]}"
+      - name: Save Lean proofs build
         if: steps.lean-cache.outputs.cache-hit != 'true'
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
@@ -97,32 +201,40 @@ jobs:
           key: ${{ steps.lean-cache.outputs.cache-primary-key }}
       - run: lake env lean -DautoImplicit=false -DrelaxedAutoImplicit=false -DwarningAsError=true -Dlinter.unusedVariables=true Axioms.lean
       - run: lake exe test-engine
+      - name: Upload steam-verify binary
+        if: ${{ needs.scope.outputs.run-steam == 'true' }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: steam-verify-bin
+          path: formal/.lake/build/bin/steam-verify
+          if-no-files-found: error
+          retention-days: 1
 
   steam-verify:
-    needs: [build-lean]
-    if: ${{ needs.build-lean.outputs.run-steam == 'true' }}
+    needs: [scope, build-proofs]
+    if: ${{ needs.scope.outputs.run-steam == 'true' }}
     runs-on: ubuntu-latest
     defaults:
       run:
         working-directory: formal
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - name: Restore Lean build
-        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      - name: Download steam-verify binary
+        uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
         with:
-          path: formal/.lake/build
-          key: ${{ needs.build-lean.outputs.cache-key }}
-          fail-on-cache-miss: true
+          name: steam-verify-bin
+          path: ${{ runner.temp }}/bin
       - name: Verify public Steam models without game archives
         run: |
+          chmod +x "${{ runner.temp }}/bin/steam-verify"
           python3 -B ../tools/steam_witnesses.py --output "${{ runner.temp }}/steam-paths.json"
-          .lake/build/bin/steam-verify "${{ runner.temp }}/steam-paths.json" > "${{ runner.temp }}/steam.jsonl"
+          "${{ runner.temp }}/bin/steam-verify" "${{ runner.temp }}/steam-paths.json" > "${{ runner.temp }}/steam.jsonl"
           jq -sS . ../data/steam/{Kanon,AIR}/verification.json > "${{ runner.temp }}/expected.json"
           jq -sS . "${{ runner.temp }}/steam.jsonl" | diff -u "${{ runner.temp }}/expected.json" -
 
   steam-python-tests:
-    needs: [build-lean]
-    if: ${{ needs.build-lean.outputs.run-steam == 'true' }}
+    needs: [scope]
+    if: ${{ needs.scope.outputs.run-steam == 'true' }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -130,8 +242,8 @@ jobs:
         run: python3 -B tools/steam_witnesses.py --test-only
 
   clannad-strict-gaps:
-    needs: [build-lean]
-    if: ${{ needs.build-lean.outputs.run-clannad == 'true' }}
+    needs: [scope, build-verify]
+    if: ${{ needs.scope.outputs.run-clannad == 'true' }}
     runs-on: ubuntu-latest
     defaults:
       run:
@@ -148,16 +260,16 @@ jobs:
         run: |
           pnpm install --frozen-lockfile
           node scripts/planner/export-planner-graph.ts formal/planner-graph.json
-      - name: Restore Lean build
-        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      - name: Download clannad-verify binary
+        uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
         with:
-          path: formal/.lake/build
-          key: ${{ needs.build-lean.outputs.cache-key }}
-          fail-on-cache-miss: true
+          name: clannad-verify-bin
+          path: ${{ runner.temp }}/bin
       - id: strict
         run: |
+          chmod +x "${{ runner.temp }}/bin/clannad-verify"
           mkdir -p "${{ runner.temp }}/clannad-test-inputs"
-          .lake/build/bin/clannad-verify --strict-gaps --save-corpus "${{ runner.temp }}/clannad-test-inputs/corpus.json" --json verification.json
+          "${{ runner.temp }}/bin/clannad-verify" --strict-gaps --save-corpus "${{ runner.temp }}/clannad-test-inputs/corpus.json" --json verification.json
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: ${{ !cancelled() && (steps.strict.outcome == 'success' || steps.strict.outcome == 'failure') }}
         with:
@@ -175,26 +287,27 @@ jobs:
           retention-days: 1
 
   clannad-tests-corpus-free:
-    needs: [build-lean]
-    if: ${{ needs.build-lean.outputs.run-clannad == 'true' }}
+    needs: [scope, build-tests]
+    if: ${{ needs.scope.outputs.run-clannad == 'true' }}
     runs-on: ubuntu-latest
     defaults:
       run:
         working-directory: formal
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - name: Restore Lean build
-        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      - name: Download clannad-verify-tests binary
+        uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
         with:
-          path: formal/.lake/build
-          key: ${{ needs.build-lean.outputs.cache-key }}
-          fail-on-cache-miss: true
+          name: clannad-verify-tests-bin
+          path: ${{ runner.temp }}/bin
       - name: Run corpus-free CLANNAD regression tests
-        run: .lake/build/bin/clannad-verify --test --corpus-free
+        run: |
+          chmod +x "${{ runner.temp }}/bin/clannad-verify-tests"
+          "${{ runner.temp }}/bin/clannad-verify-tests" --corpus-free
 
   clannad-tests:
-    needs: [build-lean, clannad-strict-gaps]
-    if: ${{ needs.build-lean.outputs.run-clannad == 'true' }}
+    needs: [scope, build-tests, clannad-strict-gaps]
+    if: ${{ needs.scope.outputs.run-clannad == 'true' }}
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
@@ -206,7 +319,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
-        # Only plannerTests invokes Node. Cost-weighted sharding pins planner to shard 4/4 in VerifyMain.lean.
+        # Only plannerTests invokes Node. Cost-weighted sharding pins planner to shard 4/4 in VerifyTestsMain.lean.
         if: &planner-shard ${{ matrix.shard == '4/4' }}
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         if: *planner-shard
@@ -217,12 +330,11 @@ jobs:
         if: *planner-shard
         working-directory: .
         run: pnpm install --frozen-lockfile
-      - name: Restore Lean build
-        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      - name: Download clannad-verify-tests binary
+        uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
         with:
-          path: formal/.lake/build
-          key: ${{ needs.build-lean.outputs.cache-key }}
-          fail-on-cache-miss: true
+          name: clannad-verify-tests-bin
+          path: ${{ runner.temp }}/bin
       - name: Download test shard inputs
         uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
         with:
@@ -230,27 +342,35 @@ jobs:
           path: ${{ runner.temp }}/clannad-test-inputs
       - name: Run sharded CLANNAD regression tests
         run: |
+          chmod +x "${{ runner.temp }}/bin/clannad-verify-tests"
           cp "${{ runner.temp }}/clannad-test-inputs/planner-graph.json" planner-graph.json
-          .lake/build/bin/clannad-verify --test --corpus-only --corpus "${{ runner.temp }}/clannad-test-inputs/corpus.json" --shard "${{ matrix.shard }}"
+          "${{ runner.temp }}/bin/clannad-verify-tests" --corpus-only --corpus "${{ runner.temp }}/clannad-test-inputs/corpus.json" --shard "${{ matrix.shard }}"
 
   verify-lean:
-    needs: [build-lean, steam-verify, steam-python-tests, clannad-strict-gaps, clannad-tests-corpus-free, clannad-tests]
+    needs: [scope, build-verify, build-tests, build-proofs, steam-verify, steam-python-tests, clannad-strict-gaps, clannad-tests-corpus-free, clannad-tests]
     if: always()
     runs-on: ubuntu-latest
     steps:
       - name: Require all scheduled verification jobs to succeed
         env:
-          BUILD_RESULT: ${{ needs.build-lean.result }}
-          RUN_STEAM: ${{ needs.build-lean.outputs.run-steam }}
-          RUN_CLANNAD: ${{ needs.build-lean.outputs.run-clannad }}
+          SCOPE_RESULT: ${{ needs.scope.result }}
+          BUILD_VERIFY_RESULT: ${{ needs.build-verify.result }}
+          BUILD_TESTS_RESULT: ${{ needs.build-tests.result }}
+          BUILD_PROOFS_RESULT: ${{ needs.build-proofs.result }}
+          RUN_STEAM: ${{ needs.scope.outputs.run-steam }}
+          RUN_CLANNAD: ${{ needs.scope.outputs.run-clannad }}
           STEAM_RESULT: ${{ needs.steam-verify.result }}
           STEAM_PYTHON_TESTS_RESULT: ${{ needs.steam-python-tests.result }}
           STRICT_GAPS_RESULT: ${{ needs.clannad-strict-gaps.result }}
           CORPUS_FREE_TESTS_RESULT: ${{ needs.clannad-tests-corpus-free.result }}
           TESTS_RESULT: ${{ needs.clannad-tests.result }}
         run: |
-          if [ "$BUILD_RESULT" != "success" ]; then
-            echo "build-lean did not succeed: $BUILD_RESULT" >&2
+          if [ "$SCOPE_RESULT" != "success" ]; then
+            echo "scope did not succeed: $SCOPE_RESULT" >&2
+            exit 1
+          fi
+          if [ "$BUILD_PROOFS_RESULT" != "success" ]; then
+            echo "build-proofs did not succeed: $BUILD_PROOFS_RESULT" >&2
             exit 1
           fi
           if [ "$RUN_STEAM" != "true" ] && [ "$RUN_STEAM" != "false" ]; then
@@ -285,6 +405,14 @@ jobs:
             fi
           fi
           if [ "$RUN_CLANNAD" = "true" ]; then
+            if [ "$BUILD_VERIFY_RESULT" != "success" ]; then
+              echo "build-verify did not succeed: $BUILD_VERIFY_RESULT" >&2
+              exit 1
+            fi
+            if [ "$BUILD_TESTS_RESULT" != "success" ]; then
+              echo "build-tests did not succeed: $BUILD_TESTS_RESULT" >&2
+              exit 1
+            fi
             if [ "$STRICT_GAPS_RESULT" != "success" ]; then
               echo "clannad-strict-gaps did not succeed: $STRICT_GAPS_RESULT" >&2
               exit 1
@@ -298,6 +426,14 @@ jobs:
               exit 1
             fi
           else
+            if [ "$BUILD_VERIFY_RESULT" != "skipped" ]; then
+              echo "build-verify was expected to be skipped, got: $BUILD_VERIFY_RESULT" >&2
+              exit 1
+            fi
+            if [ "$BUILD_TESTS_RESULT" != "skipped" ]; then
+              echo "build-tests was expected to be skipped, got: $BUILD_TESTS_RESULT" >&2
+              exit 1
+            fi
             if [ "$STRICT_GAPS_RESULT" != "skipped" ]; then
               echo "clannad-strict-gaps was expected to be skipped, got: $STRICT_GAPS_RESULT" >&2
               exit 1
