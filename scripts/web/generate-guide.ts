@@ -12,6 +12,8 @@ import { liveChoiceNodes } from '../../packages/web/src/localize-guide.ts'
 import { sourceKind } from '../../packages/web/src/presentation.ts'
 import { formulaRefs } from '@clannad/core/condition-formula'
 import { boundMenus, choiceParents } from '@clannad/core/menu-table'
+import { buildResumeIndex, compactNodeIndex } from '../../packages/web/src/data-codec.ts'
+import { compactSearchIndex } from '../../packages/web/src/search-types.ts'
 
 const output = join(import.meta.dirname, '../../packages/web/src/generated')
 
@@ -58,8 +60,9 @@ export function generateGuide(guide = loadGuide(), directory = output, compile =
   const parents = choiceParents(menuTable)
   for (const lang of languages) {
     const index = guide.buildNodeIndex(lang)
-    emit('node-index-' + lang, index)
-    emit('guide-search-' + lang, search[lang])
+    emit('node-index-' + lang, compactNodeIndex(index))
+    emit('guide-search-' + lang, compactSearchIndex(search[lang]))
+    emit('resume-index-' + lang, buildResumeIndex(index, planner.targets, guide.chunkValues(lang, 'core')))
     for (const [sectionId, section] of sections) {
       const externalLabels: Record<string, NodeIndexEntry> = {}
       const refs = new Set<string>()

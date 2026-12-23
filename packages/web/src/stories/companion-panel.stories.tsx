@@ -1,11 +1,11 @@
 import { useMemo, useState } from 'react'
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { SideSheet } from '@/components/ui/sheet'
-import * as companion from '@/companion-panel'
+import { PlannerTab } from '@/companion-panel'
 import { loadNodeIndex } from '@/data'
 import { useAsyncResource } from '@/use-async-resource'
 import { CompanionTabs } from '@/companion-tabs'
-import { buildActivePlan, savePointsForGuide } from '@/planner-domain'
+import { loadPlannerDomain } from '@/planner-domain'
 import type { LoadedSaveReport, SaveImportError } from '@/save-actions'
 import { m, type Lang } from '@/i18n'
 import type { RunHistory } from '@clannad/core/path-planner'
@@ -108,6 +108,7 @@ function CompanionSheetDemo({
   minHeight?: number
 }) {
   const { value: nodeIndex } = useAsyncResource(loadNodeIndex, lang)
+  const { value: domain } = useAsyncResource(loadPlannerDomain, 'planner')
   const [tab, setTab] = useState<CompanionTab>(initialTab)
   const [target, setTarget] = useState(initialTarget)
   const [progress, setProgress] = useState<string[]>(() => setOrbCount(initialProgress, initialOrbs))
@@ -117,9 +118,10 @@ function CompanionSheetDemo({
   const [checked, setChecked] = useState<string[]>([])
   const replay = replayTarget === target
   const plan = useMemo(
-    () => (target ? buildActivePlan(target, progress, history, replay) : undefined),
-    [target, progress, history, replay],
+    () => (target && domain ? domain.buildActivePlan(target, progress, history, replay) : undefined),
+    [domain, target, progress, history, replay],
   )
+  const companion = useMemo(() => (domain ? { PlannerTab, domain } : undefined), [domain])
 
   return (
     <div style={{ position: 'relative', minHeight, background: 'var(--bg-page)' }}>
@@ -138,8 +140,8 @@ function CompanionSheetDemo({
           tracking={{ progress, update: setProgress }}
           planner={{
             savePoints:
-              hints && nodeIndex
-                ? savePointsForGuide(
+              hints && nodeIndex && domain
+                ? domain.savePointsForGuide(
                     new Set(progress),
                     nodeIndex,
                     lang,

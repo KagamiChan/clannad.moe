@@ -3,7 +3,8 @@ import { useAtomValue, useSetAtom } from 'jotai'
 import { ArrowRight, BookOpen, CornerDownRight } from 'lucide-react'
 import type { ReactNode } from 'react'
 import { useAsyncResource } from '../use-async-resource'
-import { LANG_KEY, localeSeparator, sectionTitle, loadCore, m, type Lang } from '../i18n'
+import { resolveResumeSection } from '../data-codec'
+import { LANG_KEY, localeSeparator, m, type Lang } from '../i18n'
 import { sectionLink } from '../manifest'
 import { companionTabAtom, guidePanelAtom, lastSaveSyncAtom, plannerTargetAtom, progressAtom } from '../state'
 
@@ -12,38 +13,40 @@ const homeAction =
 const secondaryAction =
   homeAction + ' border-[var(--accent-sky-border)] bg-[var(--accent-sky-soft)]/70 text-[var(--accent-sky-deep)]! hover:border-[var(--accent-sky)]'
 
-async function loadResumeIndex(lang: Lang) {
-  const [index, { getSteamAchievement, steamAchievementTitle }] = await Promise.all([
-    import('../data').then(({ loadNodeIndex }) => loadNodeIndex(lang)),
-    import('../steam-achievements'),
-    loadCore(lang),
-  ])
-  return { index, getSteamAchievement, steamAchievementTitle }
-}
+const NODE_ID_PATTERN = /^[a-z0-9_]+_\d+$/
+
+const loadAchievements = () => import('../steam-achievements')
+const loadResumeIndex = async (lang: Lang) => (await import('../data')).loadResumeIndex(lang)
 
 function useResume(lang: Lang) {
   const progress = useAtomValue(progressAtom)
   const target = useAtomValue(plannerTargetAtom)
   const synced = useAtomValue(lastSaveSyncAtom)
-  const { value: resumeData } = useAsyncResource(loadResumeIndex, progress.length || target || synced ? lang : undefined)
-  if (!resumeData) return
+  const { value: achievements } = useAsyncResource(loadAchievements, target || undefined)
+  const achievement = achievements?.getSteamAchievement(target)
+  const hasNodeProgress = progress.some((id) => NODE_ID_PATTERN.test(id))
+  const needsIndex = hasNodeProgress || Boolean(target && achievements && !achievement)
+  const { value: index } = useAsyncResource(loadResumeIndex, needsIndex ? lang : undefined)
+  if ((target && !achievements) || (needsIndex && !index)) return
 
-  const { index, getSteamAchievement, steamAchievementTitle } = resumeData
   const locale = { locale: lang }
-  const planned = index.get(target)
-  const last = [...progress].reverse().find(id => index.has(id))
-  const sectionId = (last && index.get(last)?.sectionId) || 'public/apr-14'
-  const achievement = getSteamAchievement(target)
+  const planned = index && target ? index.targets[target] : undefined
+  const last = index ? [...progress].reverse().find((id) => Boolean(resolveResumeSection(index, id))) : undefined
+  const sectionId = (last && index ? resolveResumeSection(index, last) : undefined) || 'public/apr-14'
   if (achievement || planned) {
-    const title = achievement ? steamAchievementTitle(achievement, lang) : planned!.text
+    const title = achievement ? achievements!.steamAchievementTitle(achievement, lang) : planned!
     return {
       sectionId,
       openPlan: true,
       title: m.ui_plan_resume({ target: title }, locale),
     }
   }
-  if (last) {
-    return { sectionId, openPlan: false, title: m.ui_home_resume({ chapter: sectionTitle(lang, sectionId) }, locale) }
+  if (last && index) {
+    return {
+      sectionId,
+      openPlan: false,
+      title: m.ui_home_resume({ chapter: index.sections[sectionId] ?? sectionId }, locale),
+    }
   }
   if (synced) {
     return { sectionId, openPlan: true, title: m.ui_companion_title({}, locale) + localeSeparator(lang) + synced.fileName }
