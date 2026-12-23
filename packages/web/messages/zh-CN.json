@@ -334,7 +334,7 @@
   "ui_companion_get_orb": "去拿",
   "ui_companion_get_orb_target": "：{target}",
   "ui_companion_orb_list_toggle": "查看 14 处光玉获取清单",
-  "ui_companion_school_clears_title": "学园篇通关（解锁 AFTER STORY：{count} / 12）",
+  "ui_companion_school_clears_title": "学园篇通关（解锁 AFTER STORY：{count}/12）",
   "ui_companion_after_clears_title": "AFTER STORY 关键里程碑",
   "ui_companion_save_synced_badge": "支持从存档读取",
   "ui_companion_save_privacy": "仅在浏览器本地只读读取，绝不上传或改写原存档",

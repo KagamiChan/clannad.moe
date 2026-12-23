@@ -207,8 +207,8 @@
   "ui_plan_filter_bad": "Bad",
   "ui_plan_sync_orbs": "Sync count to checked sources ({count})",
   "ui_plan_incomplete": "Incomplete",
-  "ui_plan_mismatch": "All 14 sources are marked. Check the count and the orb spent for Fuko in My Progress.",
-  "ui_plan_no_orb": "Check your orb count and earlier choices before collecting the remaining orbs.",
+  "ui_plan_mismatch": "All 14 sources are marked. Check the count and the Light Orb spent for Fuko in My Progress.",
+  "ui_plan_no_orb": "Check your Light Orb count and earlier choices before collecting the remaining Light Orbs.",
   "ui_plan_need_orbs_max": [
     {
       "declarations": [
@@ -351,8 +351,8 @@
         "countPlural"
       ],
       "match": {
-        "countPlural=one": "Follow this choice (additional route conditions apply)",
-        "countPlural=other": "Follow these {count} choices (additional route conditions apply)"
+        "countPlural=one": "Follow this key choice (additional route conditions apply)",
+        "countPlural=other": "Follow these {count} key choices (additional route conditions apply)"
       }
     }
   ],
@@ -368,7 +368,7 @@
   "ui_plan_here": "Continue here · {card}",
   "ui_plan_current": "Chapter goals · {route}",
   "ui_plan_notes": "Route notes ({count})",
-  "ui_plan_blocked": "Prerequisites",
+  "ui_plan_blocked": "Unmet prerequisites",
   "ui_plan_collected": "Achieved",
   "ui_plan_critical": "Required",
   "ui_plan_key_choice": "Key choice",
@@ -418,7 +418,7 @@
   "ui_plan_history_yes": "This happened",
   "ui_plan_history_no": "This did not happen",
   "ui_plan_clear_overlay": "Clear planned path",
-  "ui_plan_choices": "Critical choices",
+  "ui_plan_choices": "Key choices",
   "ui_plan_unlisted": "Other choices may change which menus appear later.",
   "ui_plan_action": "Plan",
   "ui_positive_ending": "Good / True Ending",
@@ -447,7 +447,7 @@
   "ui_companion_get_orb": "Get Light Orb",
   "ui_companion_get_orb_target": ": {target}",
   "ui_companion_orb_list_toggle": "View all 14 Light Orb sources",
-  "ui_companion_school_clears_title": "School Life clears (unlocks AFTER STORY: {count} / 12)",
+  "ui_companion_school_clears_title": "School Life clears (unlocks AFTER STORY: {count}/12)",
   "ui_companion_after_clears_title": "AFTER STORY key milestones",
   "ui_companion_save_synced_badge": "Can import from save",
   "ui_companion_save_privacy": "Read-only access in this browser. Saves are never uploaded or modified.",

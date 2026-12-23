@@ -819,7 +819,7 @@ test('blocked target pivots to a conditional plan with linked route notes', asyn
   await companion.pickTarget('after_story_0590')
   await expect(page.locator('.planner-panel[data-plan-status=blocked]')).toBeVisible()
   const banner = companion.status
-  await expect(banner).toHaveText('Prerequisites', { useInnerText: true })
+  await expect(banner).toHaveText('Unmet prerequisites', { useInnerText: true })
   await expect(page.locator('[data-plan-history], [data-plan-step]')).toHaveCount(0)
   await page.locator('[data-plan-unlock] summary').click()
   await expect(page.locator('[data-plan-pivot=nagisa_2010]')).toBeVisible()
@@ -828,7 +828,7 @@ test('blocked target pivots to a conditional plan with linked route notes', asyn
   await expect(page.locator('.planner-panel[data-plan-status=conditional]')).toBeVisible()
   const decisions = companion.steps
   await expect(decisions).toHaveCount(31)
-  const conditionalLabel = 'Follow these 31 choices (additional route conditions apply)'
+  const conditionalLabel = 'Follow these 31 key choices (additional route conditions apply)'
   await expect(banner).toHaveText(conditionalLabel, { useInnerText: true })
   const freeNote = page.getByText('Other choices may change which menus appear later', { exact: false })
   await expect(freeNote).toHaveCount(0)
@@ -1004,7 +1004,7 @@ test.describe(() => {
   test('conditional plan fits 320px across locales', async ({ page, guide, companion }) => {
     const changeTarget = companion.change
     const banner = companion.status
-    const conditionalLabel = 'Follow these 31 choices (additional route conditions apply)'
+    const conditionalLabel = 'Follow these 31 key choices (additional route conditions apply)'
     for (const [locale, title] of [
       ['en', 'My Guide'],
       ['zh', '我的攻略'],
@@ -1021,7 +1021,7 @@ test.describe(() => {
           ? conditionalLabel
           : locale === 'zh'
             ? '按以下 31 个关键选项推进（需留意附加条件）'
-            : '以下の31個の選択で進行（追加条件あり）',
+            : '以下の31個の重要選択肢で進行（追加条件あり）',
         { useInnerText: true },
       )
       expect(
