@@ -2,7 +2,7 @@ import { memo } from 'react'
 import { NativeSelect } from '@/components/ui/native-select'
 import { useAnnounce } from '@/components/ui/live-announcer'
 import { CalendarDays, MapIcon, Maximize2, Minus, Plus } from 'lucide-react'
-import { m, type Lang } from './i18n'
+import { localeSeparator, m, type Lang } from './i18n'
 
 const ZOOM_STOPS = [0.25, 0.5, 0.75, 1, 1.25, 1.5, 2]
 
@@ -52,7 +52,7 @@ export const ChartZoomControls = memo(function ChartZoomControls({
       <button
         type="button"
         className={'zoom-reset tabular-nums ' + zoomBtnClass}
-        aria-label={Math.round(zoom * 100) + '% — ' + m.ui_zoom_reset({}, { locale: lang })}
+        aria-label={Math.round(zoom * 100) + '%' + localeSeparator(lang) + m.ui_zoom_reset({}, { locale: lang })}
         title={m.ui_zoom_reset({}, { locale: lang })}
         onClick={() => applyZoom(1)}
       >

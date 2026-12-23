@@ -11,7 +11,14 @@ import {
   sourceKind,
 } from '../../packages/web/src/presentation.ts'
 import { renderChapterMarkdown } from '../../packages/web/src/chapter-markdown.ts'
-import { languageFromPrefix, localeSeparator } from '@clannad/core/language'
+import {
+  languageFromPrefix,
+  localeParenPair,
+  localeParens,
+  localeSentenceJoin,
+  localeSeparator,
+  localeSlash,
+} from '@clannad/core/language'
 import { resultContext } from '../../packages/web/src/search-match.ts'
 import type { ChapterContent } from '../../packages/web/src/chapter-types.ts'
 import { cardSlots, shortEventLabel } from '../../packages/web/src/card-slots.ts'
@@ -1019,6 +1026,22 @@ test('history and search labels use the locale separator', () => {
     assert.equal(localeSeparator(lang), sep)
     assert.equal(historyLabel('D', undefined, 'A', undefined, lang), 'D' + sep + 'A')
     assert.equal(resultContext(hit, lang), ['R', 'S', 'P'].join(sep))
+  }
+})
+
+test('shared locale punctuation helpers match locale typography rules', () => {
+  assert.equal(localeSlash('zh'), ' / ')
+  assert.deepEqual(localeParenPair('zh'), ['（', '）'])
+  assert.deepEqual(localeParenPair('zh', true), ['（', '）'])
+  assert.equal(localeParens('zh', 'X'), '（X）')
+  assert.equal(localeSentenceJoin('zh', ['A', '', undefined, 'B']), 'AB')
+
+  for (const lang of ['ja', 'zh-CN', 'en'] as const) {
+    assert.equal(localeSlash(lang), lang === 'ja' ? '／' : ' / ')
+    assert.deepEqual(localeParenPair(lang), lang === 'en' ? ['(', ')'] : ['（', '）'])
+    assert.deepEqual(localeParenPair(lang, true), lang === 'en' ? [' (', ')'] : ['（', '）'])
+    assert.equal(localeParens(lang, 'X'), lang === 'en' ? ' (X)' : '（X）')
+    assert.equal(localeSentenceJoin(lang, ['A', '', null, false, 'B']), lang === 'en' ? 'A B' : 'AB')
   }
 })
 

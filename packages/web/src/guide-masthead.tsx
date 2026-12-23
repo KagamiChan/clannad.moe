@@ -4,7 +4,7 @@ import { Bookmark, BookmarkCheck, CircleHelp, Sparkles } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
 import { GuideDialog } from './guide-dialog'
-import { m, type Lang } from './i18n'
+import { localeParens, m, type Lang } from './i18n'
 import { SearchSpotlight } from './search-spotlight'
 import { companionTabAtom, saveHintsAtom, type Panel } from './state'
 
@@ -102,7 +102,7 @@ export function GuideMasthead({
         </Badge>
         <span className="companion-short hidden">{m.ui_plan_short({}, locale)}</span>
         <span className="companion-label max-[359px]:sr-only">{m.ui_companion_title({}, locale)}</span>
-        <span className="sr-only">{` (${m.ui_light_orbs({}, locale)} ${orbCount}/13)`}</span>
+        <span className="sr-only">{localeParens(lang, `${m.ui_light_orbs({}, locale)} ${orbCount}/13`)}</span>
         {hasOverlay && (
           <span
             className="companion-active-dot pointer-events-none absolute -top-0.5 -right-0.5 size-2 rounded-full bg-[var(--accent-leaf)] ring-2 ring-[var(--bg-surface)]"

@@ -1,4 +1,4 @@
-import { localeSeparator, type Lang, type LangKey } from '@clannad/core/language'
+import { localeParens, localeSeparator, localeSlash, type Lang, type LangKey } from '@clannad/core/language'
 import {
   matchesSavePrefix,
   type ChoiceStep,
@@ -47,6 +47,7 @@ export function activeSavePoints(
   lang: Lang | LangKey = 'en',
 ): ActiveSavePoints {
   const sep = localeSeparator(lang)
+  const slash = localeSlash(lang)
   const requirements = 'choices' in source ? undefined : source
   const current = 'choices' in source ? source.current : undefined
   const visits = new Map<string, number>()
@@ -79,7 +80,7 @@ export function activeSavePoints(
   }
   function dated(option: string, question: string) {
     const label = base(option)
-    return (labels.get(label)?.size ?? 0) > 1 ? label + ' (' + title(question) + ')' : label
+    return (labels.get(label)?.size ?? 0) > 1 ? label + localeParens(lang, title(question)) : label
   }
   const persistent = (id: string) => requirements?.missing.get(id) ?? []
 
@@ -134,11 +135,11 @@ export function activeSavePoints(
             groups.every((group) =>
               group.every((c) => outcome.includes(c) && !(showAlternatives && alternatives.flat().includes(c))),
             ),
-          label: groups.map((group) => group.map((c) => dated(c, saveChoices[c].pick[0])).join(' + ')).join(' / '),
+          label: groups.map((group) => group.map((c) => dated(c, saveChoices[c].pick[0])).join(' + ')).join(slash),
         }))
         if (!step)
           for (const { question, choices, school } of requirements?.earlier.get(id) ?? []) {
-            const label = choices.map((c) => dated(c, question)).join(' / ')
+            const label = choices.map((c) => dated(c, question)).join(slash)
             earlier.push({
               alternatives: choices.map((c) => [[question, c]]),
               outcome: false,

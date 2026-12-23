@@ -12,7 +12,7 @@ import { useAtom, useAtomValue, useSetAtom } from 'jotai'
 import { Check, Compass, FileUp, GraduationCap, ListChecks, Sparkles } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
-import { sectionTitle, m, routeLabel, type Lang } from './i18n'
+import { localeSentenceJoin, sectionTitle, m, routeLabel, type Lang } from './i18n'
 import { schoolClearLabel } from './school-label'
 import { countSchoolClears } from '@clannad/core/progress'
 import { ProgressTab, saveImportNote } from './progress-panel'
@@ -222,7 +222,7 @@ export function CompanionTabs({
       {dragging && tab === 'plan' && (
         <div className="shrink-0 px-5 pt-2 guide-mobile:px-3">
           <Alert variant="warm">
-            {m.ui_save_import_hint({}, locale)} {saveImportNote(model)}
+            {localeSentenceJoin(lang, [m.ui_save_import_hint({}, locale), saveImportNote(model)])}
           </Alert>
         </div>
       )}

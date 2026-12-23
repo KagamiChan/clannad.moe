@@ -1,4 +1,4 @@
-import { localeSeparator, type LangKey } from './language.ts'
+import { localeParenPair, localeSeparator, localeSlash, type LangKey } from './language.ts'
 import type { ChoiceRef, CommentSelectSegment, ConditionFormula, GraphNode, NeutralSection } from './types.ts'
 
 export function formulaBranches(section: NeutralSection, id: string) {
@@ -80,9 +80,10 @@ export function formatConditionFormula(
   function render(item: Normalized, nested = false): Segment[] {
     if ('items' in item) {
       const segments: Segment[] = []
+      const [openParen, closeParen] = localeParenPair(lang)
       if (item.routes?.length) {
         item.routes.forEach((routeId, i) => {
-          if (i) segments.push(text(lang === 'ja' ? '／' : ' / '))
+          if (i) segments.push(text(localeSlash(lang)))
           segments.push({
             kind: 'ref',
             color: 'blue',
@@ -92,12 +93,12 @@ export function formatConditionFormula(
         })
         segments.push(text(lang === 'en' ? ': ' : '：'))
       }
-      if (nested) segments.push(text('('))
+      if (nested) segments.push(text(openParen))
       item.items.forEach((child, i) => {
         if (i) segments.push(text(item.kind === 'any' ? labels.or : labels.and))
         segments.push(...render(child, true))
       })
-      if (nested) segments.push(text(')'))
+      if (nested) segments.push(text(closeParen))
       return segments
     }
     const { ref, negative } = item
