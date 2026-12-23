@@ -249,9 +249,9 @@ theorem Matches.avoids {c stack s i goal pick}
 
 theorem required_sound {entry root s goal pick}
     (ok : check p rows entry root s post = true)
-    (must : Required.check rows root goal pick = true) :
+    (must : Required.disconnects rows root goal pick = true) :
     ¬ Avoids p goal pick ⟨entry,0⟩ [] s :=
-  fun run => Required.check_sound must ((check_sound ok).avoids run)
+  fun run => Required.disconnects_sound must ((check_sound ok).avoids run)
 
 theorem Matches.realize {q s goal pick}
     (m : Matches p rows post q s) (path : Required.Avoids rows goal pick q.2.2) :

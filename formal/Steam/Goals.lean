@@ -118,40 +118,13 @@ theorem checkPlan_shortest {rows root goal witness picks}
   have result := lowerBound_sound ok.1.1.2.2 pass
   simpa [ok.1.1.2.1] using result
 
-/-- Check the published requirements for every chapter and starting history. -/
-def verifyGoals (p : Compiled) (entries : List (String × Nat))
-    (validate : Reduction.Rows → String → Nat → Nat → Nat → Bool)
-    (bundle goals : Json) : Except String (Nat × Nat) := do
-  let rows : Array Required.Row ← fromJson? (← bundle.getObjVal? "rows")
-  let roots ← bundle.getObjVal? "roots"
-  let mut mandatory := 0
-  let mut optional := 0
-  unless (← goals.getObj?).size == entries.length && (← roots.getObj?).size == entries.length do
-    throw "Chapter count mismatch"
-  for (scene, history) in entries do
-    let name := s!"{scene}/{history}"
-    let targets ← goals.getObjVal? name
-    let some entry := p.scenes.findIdx? (· == scene) | throw s!"Unknown chapter {scene}"
-    let root ← (← roots.getObjVal? name).getNat?
-    unless validate rows scene entry root history do throw s!"VM reduction failed at {name}"
-    let plans := (← targets.getObj?).fold (fun a k v => (k,v) :: a) []
-    unless checkTargets rows root (plans.map Prod.fst) do throw s!"Wrong terminal inventory at {name}"
-    for (goal, plan) in plans do
-      let witness ← fromJson? (← plan.getObjVal? "witness")
-      let picks ← fromJson? (← plan.getObjVal? "required")
-      unless checkPlan rows root goal witness picks do
-        throw s!"Invalid plan or answer classification at {name} to {goal}"
-      mandatory := mandatory + picks.size
-      optional := optional + (witness.size - picks.size)
-  return (mandatory, optional)
-
 private structure ChapterTasks where
   name : String
   valid : Task (Except IO.Error Bool)
   targets : Task (Except IO.Error Bool)
   plans : Array (String × Task (Except IO.Error Bool) × Nat × Nat)
 
-/-- Parallel variant of `verifyGoals` using `IO.asTask` across chapters and goal plans,
+/-- Check chapters and goal plans in parallel,
 preserving deterministic `(mandatory, optional)` totals and error reporting. -/
 def verifyGoalsPar (p : Compiled) (entries : List (String × Nat))
     (validate : Reduction.Rows → String → Nat → Nat → Nat → Bool)
