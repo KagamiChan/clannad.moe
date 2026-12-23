@@ -600,6 +600,18 @@ private def entryInventories (p : Program) (graph : Graph) (cg : CallGraph)
   let result ← integrate guarded saveJobs
   return (result, cache)
 
+/-- Jobs are enqueued in plan order, so the first success for each task
+wins even when later siblings finish first. -/
+def awaitEntryWave (winners : Array (Option Path))
+    (jobs : Array (Nat × _root_.Task (Except IO.Error (Option Path)))) :
+    IO (Array (Option Path)) := do
+  let mut winners := winners
+  for (idx, job) in jobs do
+    let res ← IO.wait job >>= IO.ofExcept
+    if winners[idx]!.isNone && res.isSome then
+      winners := winners.set! idx res
+  return winners
+
 /-- Search open declarations on a shared snapshot and admit their checked
 continuations in declaration order, independently of worker scheduling.
 Reuses and returns computed phase layers across passes. -/
@@ -658,7 +670,7 @@ def discoverEntriesCached (p : Program) (graph : Graph) (cg : CallGraph) (tasks 
   let foundPaths : Array (Option Path) ←
     if openCount < 8 then
       let planArrays := prepared.map fun (_, plans, _) => plans.toArray
-      let cancelFlags ← transferred.mapM fun path? => IO.mkRef path?.isSome
+      let wonFlags ← planArrays.mapM fun plans => plans.mapM fun _ => IO.mkRef false
       let mut winners := transferred
       for tierBudget in budgets do
         let mut planOffset := 0
@@ -677,17 +689,12 @@ def discoverEntriesCached (p : Program) (graph : Graph) (cg : CallGraph) (tasks 
               let some plan := planArrays[idx]![pIdx]? | continue
               let sites := if pass == .inventory || pass == .finish then {} else task.historySites
               let skip := task.key.1 == "includesSkipped"
-              let some flag := cancelFlags[idx]? | continue
-              let job ← IO.asTask do
-                let res ← searchEntry p graph cg plan db.titles points sites skip accept tierBudget passCache (some flag)
-                if res.isSome then flag.set true
-                return res
+              let flags := wonFlags[idx]!
+              let some ownWon := flags[pIdx]? | continue
+              let job ← IO.asTask (searchEntry p graph cg plan db.titles points sites skip accept
+                tierBudget passCache (some ⟨flags.extract 0 pIdx, ownWon⟩))
               waveJobs := waveJobs.push (idx, job)
-          for (idx, job) in waveJobs do
-            let res ← IO.wait job >>= IO.ofExcept
-            if winners[idx]!.isNone && res.isSome then
-              winners := winners.set! idx res
-              if let some flag := cancelFlags[idx]? then flag.set true
+          winners ← awaitEntryWave winners waveJobs
           planOffset := planOffset + batchSize
       pure winners
     else

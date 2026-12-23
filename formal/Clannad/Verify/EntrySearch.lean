@@ -367,18 +367,29 @@ private def searchChunk (p : Program) (g : Graph) (cg : CallGraph)
   if fuel == 0 then return .exhausted
   return .paused pending nextOrder seen fuel current
 
+/-- Only an earlier successful sibling can eliminate this plan. -/
+structure PlanPriority where
+  earlierWon : Array (IO.Ref Bool)
+  ownWon : IO.Ref Bool
+
+private def PlanPriority.cancelled (priority : PlanPriority) : IO Bool := do
+  priority.earlierWon.anyM fun flag => flag.get
+
 private partial def searchEntryLoop (p : Program) (g : Graph) (cg : CallGraph)
     (phases : Array Phase) (goals : Array Observation)
     (history : Std.HashSet Cursor) (skip : Bool) (accept : Path → Nat → Bool)
-    (cancel : Option (IO.Ref Bool)) (chunkLimit : Nat)
+    (cancel : Option PlanPriority) (chunkLimit : Nat)
     (pending : Array SearchItem) (nextOrder : Nat)
     (seen : Std.HashSet (Nat × Nat × List (Nat × Int) × List (Cursor × Nat)))
     (fuel : Nat) (current : Option SearchItem) : IO (Option Path) := do
   if fuel == 0 then return none
-  if let some flag := cancel then
-    if ← flag.get then return none
+  if let some priority := cancel then
+    if ← priority.cancelled then return none
   match searchChunk p g cg phases goals history skip accept pending nextOrder seen fuel current chunkLimit with
-  | .found path => return some path
+  | .found path =>
+    if let some priority := cancel then
+      priority.ownWon.set true
+    return some path
   | .exhausted => return none
   | .paused pending nextOrder seen fuel current =>
     searchEntryLoop p g cg phases goals history skip accept cancel chunkLimit pending nextOrder seen fuel current
@@ -388,11 +399,11 @@ Each candidate is submitted to the original certificate checker. -/
 def searchEntry (p : Program) (g : Graph) (cg : CallGraph) (goals : List Observation)
     (titles checkpoints : Array Path) (history : Std.HashSet Cursor) (skip : Bool)
     (accept : Path → Nat → Bool) (budget := 250000) (phaseCache : PhaseCache := {})
-    (cancel : Option (IO.Ref Bool) := none) :
+    (cancel : Option PlanPriority := none) :
     IO (Option Path) := do
   if goals.isEmpty then return none
-  if let some flag := cancel then
-    if ← flag.get then return none
+  if let some priority := cancel then
+    if ← priority.cancelled then return none
   let (phases, goalsArr, pending, nextOrder) := Id.run do
     let phases := resolvePhases g cg goals history phaseCache
     let goalsArr := goals.toArray
