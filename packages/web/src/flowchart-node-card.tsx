@@ -65,12 +65,15 @@ export type FlowchartNodeCardProps = {
 
 const trapOutline = 'outline-2 outline-dashed outline-[#af5163] outline-offset-1'
 
-export function KeyChoiceBadge({ lang, className }: { lang: Lang; className?: string }) {
+const cornerPlacement = 'absolute -top-2.5 right-2'
+
+export function KeyChoiceBadge({ lang, placement }: { lang: Lang; placement?: 'inline' | 'corner' }) {
   return (
     <Badge
       variant="plain"
+      size="compact"
       icon="leading"
-      className={cn('shrink-0 border-0 bg-[#1d6a49] leading-normal font-semibold text-white shadow-xs', className)}
+      className={cn('shrink-0 bg-[#1d6a49] text-white shadow-xs', placement === 'corner' && cornerPlacement)}
     >
       <KeyRound size={11} strokeWidth={2.2} aria-hidden="true" />
       {m.ui_plan_key_choice({}, { locale: lang })}
@@ -78,16 +81,13 @@ export function KeyChoiceBadge({ lang, className }: { lang: Lang; className?: st
   )
 }
 
-function PathBadge({ lang, className }: { lang: Lang; className?: string }) {
+function PathBadge({ lang }: { lang: Lang }) {
   return (
     <Badge
       variant="leaf"
       size="compact"
       icon="leading"
-      className={cn(
-        'shrink-0 border-[#31745b] bg-[#eefaf3] leading-normal font-medium text-[#1d5a3b] shadow-xs',
-        className,
-      )}
+      className={cn('shrink-0 border-[#31745b] bg-[#eefaf3] text-[#1d5a3b] shadow-xs', cornerPlacement)}
     >
       <Route size={10} strokeWidth={2.2} aria-hidden="true" />
       {m.ui_plan_path({}, { locale: lang })}
@@ -165,10 +165,11 @@ export function CardKindPill({
   return (
     <Badge
       variant="plain"
+      size="compact"
       icon="leading"
       data-semantic-kind={semanticKind}
       data-card-kind={kind}
-      className={cn(kindSurfaces[kind], positive && positiveSurface, 'shrink-0 text-xs [&>svg]:mt-0')}
+      className={cn(kindSurfaces[kind], positive && positiveSurface, 'shrink-0 [&>svg]:mt-0 [&>svg]:size-[13px]')}
     >
       <NodeKindIcon kind={kind} positiveEnding={positive} returnsToMenu={returnsToMenu} />
       {kindLabel(lang, kind, returnsToMenu)}
@@ -226,28 +227,18 @@ function NodeKindIcon({
   }
 }
 
-export function SkipBadge({
-  lang,
-  badge,
-  compact,
-}: {
-  lang: Lang
-  badge: NonNullable<GraphNode['skipBadge']>
-  compact?: boolean
-}) {
-  return <RouteEffectBadge lang={lang} effect={badge === 'ui_untrigger' ? 'untrigger' : 'skipped'} compact={compact} />
+export function SkipBadge({ lang, badge }: { lang: Lang; badge: NonNullable<GraphNode['skipBadge']> }) {
+  return <RouteEffectBadge lang={lang} effect={badge === 'ui_untrigger' ? 'untrigger' : 'skipped'} />
 }
 
 export function RouteEffectBadge({
   lang,
   effect,
   label,
-  compact,
 }: {
   lang: Lang
   effect: RouteEffect | 'skipped'
   label?: string
-  compact?: boolean
 }) {
   const variant = effect === 'skipped' ? 'untrigger' : effect
   const Icon = { enter: Plus, exit: Minus, untrigger: Circle }[variant]
@@ -259,8 +250,8 @@ export function RouteEffectBadge({
     <Badge
       variant={variant}
       icon="leading"
-      size={compact ? 'compact' : 'default'}
-      className={cn('whitespace-normal', compact && 'max-w-full wrap-anywhere')}
+      size="compact"
+      className="max-w-full wrap-anywhere whitespace-normal"
       title={label && label !== description ? description + localeSeparator(lang) + label : description}
     >
       <Icon size={variant === 'untrigger' ? 8 : 10} strokeWidth={variant === 'untrigger' ? 2.4 : 2.6} aria-hidden />
@@ -269,22 +260,36 @@ export function RouteEffectBadge({
   )
 }
 
+const actionStyles = {
+  save: 'save-point-pill border-amber-300 bg-amber-100 text-amber-900',
+  source: 'node-source border-[#e5cd90] bg-[#fdf4db] text-[#7a5110] enabled:hover:bg-[#f9e8bc]',
+  note: 'comment border-[#c2ddf4] bg-[#eaf4fc] text-[#1f5c96] enabled:hover:bg-[#dcecfb]',
+  jump: 'node-jump border-violet-200 bg-violet-50 text-violet-900 enabled:hover:bg-violet-100',
+}
+const darkAction = 'border-[#fff8e0]/32 bg-white/15 text-[#fffaf0] enabled:hover:bg-white/25'
+
 function CardPill({
-  icon = 'leading',
+  kind,
+  dark,
   tabIndex,
-  className,
   onClick,
   accessibleLabel,
   children,
 }: {
-  className: string
+  kind: keyof typeof actionStyles
+  dark?: boolean
   tabIndex?: number
   onClick?: () => void
-  icon?: 'leading' | 'trailing'
   accessibleLabel: string
   children: ReactNode
 }) {
-  const classes = cn(badgeVariants({ variant: 'plain', icon }), 'whitespace-normal leading-[1.35]', className)
+  const icon = kind === 'source' || kind === 'jump' ? 'trailing' : 'leading'
+  const classes = cn(
+    badgeVariants({ variant: 'plain', size: 'compact', icon }),
+    'whitespace-normal',
+    actionStyles[kind],
+    dark && darkAction,
+  )
   return onClick ? (
     <button type="button" tabIndex={tabIndex} className={classes} aria-label={accessibleLabel} onClick={onClick}>
       {children}
@@ -297,7 +302,7 @@ function CardPill({
 export function SavePointPill({ lang, label: slot }: { lang: Lang; label?: string }) {
   const label = slot ?? m.ui_save_pill({}, { locale: lang })
   return (
-    <CardPill className="save-point-pill border-amber-300 bg-amber-100 text-amber-900" accessibleLabel={label}>
+    <CardPill kind="save" accessibleLabel={label}>
       <Bookmark size={11} aria-hidden />
       {label}
     </CardPill>
@@ -320,12 +325,8 @@ export function NotePill({
   return (
     <CardPill
       tabIndex={tabIndex}
-      className={cn(
-        'comment',
-        dark
-          ? 'border-[#fff8e0]/32 bg-white/15 text-[#fffaf0] enabled:hover:bg-white/25'
-          : 'border-[#c2ddf4] bg-[#eaf4fc] text-[#1f5c96] enabled:hover:bg-[#dcecfb]',
-      )}
+      kind="note"
+      dark={dark}
       accessibleLabel={m.ui_open_comment({}, { locale: lang })}
       onClick={onComment}
     >
@@ -337,12 +338,19 @@ export function NotePill({
 
 type LinkPillProps = { tabIndex?: number; lang: Lang; label: string; onJump?: () => void }
 
-function LinkPill({ tabIndex, lang, label, onJump, className }: LinkPillProps & { className: string }) {
+function LinkPill({
+  tabIndex,
+  lang,
+  label,
+  onJump,
+  kind,
+  dark,
+}: LinkPillProps & { kind: 'source' | 'jump'; dark?: boolean }) {
   return (
     <CardPill
       tabIndex={tabIndex}
-      className={className}
-      icon="trailing"
+      kind={kind}
+      dark={dark}
       onClick={onJump}
       accessibleLabel={m.ui_jump_to_page({ target: label }, { locale: lang })}
     >
@@ -353,43 +361,23 @@ function LinkPill({ tabIndex, lang, label, onJump, className }: LinkPillProps & 
 }
 
 export function SourcePill(props: LinkPillProps) {
-  return (
-    <LinkPill
-      {...props}
-      className="node-source border-[#e5cd90] bg-[#fdf4db] text-[#7a5110] enabled:hover:bg-[#f9e8bc]"
-    />
-  )
+  return <LinkPill {...props} kind="source" />
 }
 
-export function JumpPill({ dark, ...props }: LinkPillProps & { dark?: boolean }) {
-  return (
-    <LinkPill
-      {...props}
-      className={cn(
-        'node-jump',
-        dark
-          ? 'border-[#fff0d6]/34 bg-white/15 text-[#fff6e8] enabled:hover:bg-white/25'
-          : 'border-violet-200 bg-violet-50 text-violet-900 enabled:hover:bg-violet-100',
-      )}
-    />
-  )
+export function JumpPill(props: LinkPillProps & { dark?: boolean }) {
+  return <LinkPill {...props} kind="jump" />
 }
 
 export function TrapBadge({ lang }: { lang: Lang }) {
   return (
-    <span
-      className={cn(
-        'mx-1 min-w-16 rounded-md bg-white px-2 py-0.5 text-center text-xs font-medium text-[#91394b]',
-        trapOutline,
-      )}
-    >
+    <Badge variant="plain" size="compact" className={cn('rounded-md bg-white text-[#91394b]', trapOutline)}>
       {m.ui_plan_trap({}, { locale: lang })}
-    </span>
+    </Badge>
   )
 }
 
-export function ReplayMark({ className }: { className?: string }) {
-  return <RotateCcw size={13} className={cn('shrink-0 text-violet-700', className)} aria-hidden />
+export function ReplayMark({ placement }: { placement?: 'inline' | 'title' }) {
+  return <RotateCcw size={13} className={cn('shrink-0 text-violet-700', placement === 'title' && 'mt-1')} aria-hidden />
 }
 
 export function ProgressMark({ lang, dark }: { lang: Lang; dark?: boolean }) {
@@ -425,10 +413,10 @@ export function EventBadge({
   return (
     <Badge
       variant="plain"
-      icon="leading"
       size="compact"
+      icon="leading"
       className={cn(
-        'node-event rounded-md whitespace-normal leading-[1.35]',
+        'node-event rounded-md whitespace-normal',
         dark ? 'border-[#f2cc7b]/40 bg-[#f2cc7b]/18 text-[#fff6e0]' : 'border-[#e7d4a2] bg-[#fff9e8] text-[#634712]',
       )}
       title={label}
@@ -514,7 +502,7 @@ export const FlowchartNodeCard = memo(function FlowchartNodeCard({
       >
         <span className={cn('flex w-full gap-1.5', kind === 'date' ? 'items-center' : 'items-start')}>
           {replay ? (
-            <ReplayMark className="mt-1" />
+            <ReplayMark placement="title" />
           ) : (
             <CardKindPill iconOnly lang={lang} kind={kind} title={title} positiveEnding={isPositiveEnding} />
           )}
@@ -550,8 +538,8 @@ export const FlowchartNodeCard = memo(function FlowchartNodeCard({
             </span>
           )}
         </span>
-        {planner === 'critical' && <KeyChoiceBadge lang={lang} className="absolute -top-2.5 right-2" />}
-        {planner === 'path' && <PathBadge lang={lang} className="absolute -top-2.5 right-2" />}
+        {planner === 'critical' && <KeyChoiceBadge lang={lang} placement="corner" />}
+        {planner === 'path' && <PathBadge lang={lang} />}
         {planner === 'trap' && <span className="sr-only">{m.ui_plan_trap({}, { locale: lang })}</span>}
         {badges.length > 0 && (
           <span className="node-badges flex flex-wrap gap-1">
@@ -560,12 +548,14 @@ export const FlowchartNodeCard = memo(function FlowchartNodeCard({
                 return <EventBadge key={index} mark={badge.mark} compact={badge} lang={lang} dark={isDarkSurface} />
               if (badge.kind === 'count')
                 return (
-                  <span
+                  <Badge
+                    variant="plain"
+                    size="compact"
                     key={index}
-                    className="event-count rounded-md border border-[#e7d4a2] bg-[#fff9e8] px-1.5 py-px text-[11px] font-medium leading-[1.35] text-[#634712]"
+                    className="event-count rounded-md border-[#e7d4a2] bg-[#fff9e8] px-1.5 text-[#634712]"
                   >
                     {badge.label}
-                  </span>
+                  </Badge>
                 )
               return (
                 <RouteEffectBadge
@@ -573,7 +563,6 @@ export const FlowchartNodeCard = memo(function FlowchartNodeCard({
                   lang={lang}
                   effect={badge.skipped ? 'skipped' : badge.kind}
                   label={badge.label}
-                  compact
                 />
               )
             })}

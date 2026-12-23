@@ -104,7 +104,6 @@
   "editorial": {
     "home": {
       "title": "CLANNAD.MOE",
-      "cardTitle": "CLANNAD",
       "cardSubtitle": "全路线攻略与作品资料",
       "description": "陪你按自己的节奏读完《CLANNAD》：全路线攻略与本地存档核对，附正版购买指南、发行年表与制作人员资料。"
     },
@@ -115,13 +114,11 @@
     },
     "staff": {
       "title": "制作人员与配音阵容",
-      "cardTitle": "制作人员",
       "cardSubtitle": "原作与动画的主创、声优及主题曲",
       "description": "汇总《CLANNAD》原作游戏、TV 与剧场版动画、官方外传及《智代 After》的主创、声优与主题曲信息。"
     },
     "buy": {
       "title": "购买 CLANNAD",
-      "cardTitle": "购买指南",
       "cardSubtitle": "Steam、Switch、PS4 等正版平台与语言对比",
       "description": "对比 Steam、Nintendo Switch、PS4 与 Android 等正版《CLANNAD》的收录语言与版本区别，附官方商店入口。"
     },

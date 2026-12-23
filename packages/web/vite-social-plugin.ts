@@ -96,7 +96,7 @@ export function socialCards(options?: SocialCardsOptions): Plugin {
         })
       }
       for (const [page, entry] of Object.entries(catalogs[prefix].editorial)) {
-        collect(page, '', entry.cardTitle ?? entry.title, entry.cardSubtitle)
+        collect(page, '', page === 'home' ? 'CLANNAD' : entry.title, entry.cardSubtitle)
       }
       const { title: introTitle, subtitle: introSubtitle } = catalogs[prefix].introCard
       collect('guide/intro', '', introTitle, introSubtitle)
