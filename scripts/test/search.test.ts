@@ -39,9 +39,38 @@ test('AND can combine route context with other fields', () => {
 
 test('typos, width, kana and apostrophe variants find the intended cards', () => {
   expect(en('Massge her nose', 'and')).toContainEqual(expect.objectContaining({ nodeId: 'fuuko_0800' }))
-  for (const query of ['はいすくーる', 'ﾊｲｽｸｰﾙ']) {
-    expect(ja(query, 'and')).toContainEqual(expect.objectContaining({ nodeId: 'apr20_0360' }))
+  for (const query of ['ハイスクール', 'ﾊｲｽｸｰﾙ', 'はいすくーる']) {
+    const orHits = ja(query)
+    const andHits = ja(query, 'and')
+    expect(orHits).toEqual(andHits)
+    expect(orHits.length).toBeLessThan(10)
+    expect(orHits[0]).toMatchObject({ nodeId: 'apr20_0360' })
   }
+  const afterHits = ja('アフター')
+  expect(afterHits).toEqual(ja('アフター', 'and'))
+  expect(afterHits.length).toBeGreaterThan(0)
+  expect(afterHits.length).toBeLessThan(300)
+  expect(afterHits[0]).toMatchObject({ routeId: 'after-story' })
+
+  const afterStoryHits = ja('アフターストーリー')
+  expect(afterStoryHits).toEqual(ja('アフターストーリー', 'and'))
+  expect(afterStoryHits.length).toBeLessThan(300)
+  expect(afterStoryHits[0]).toMatchObject({ kind: 'route', routeId: 'after-story' })
+  expect(afterStoryHits[1]).toMatchObject({ routeId: 'after-story' })
+
+  const sceneHits = ja('シーン')
+  expect(sceneHits).toEqual(ja('シーン', 'and'))
+  expect(sceneHits.length).toBeLessThan(20)
+  expect(sceneHits[0]).toMatchObject({ nodeId: 'apr23_0460' })
+
+  const saveHits = ja('セーブ')
+  expect(saveHits).toEqual(ja('セーブ', 'and'))
+  expect(saveHits.length).toBeLessThan(10)
+  expect(saveHits[0]).toMatchObject({ nodeId: 'misae_0020' })
+
+  expect(ja('スポーツ')).toEqual([])
+  expect(ja('スポーツ', 'and')).toEqual([])
+
   const endings = en("Nagisa's Bad Ending").filter((hit) => hit.text === 'Nagisa’s Bad Ending')
   expect(new Set(endings.map((hit) => hit.nodeId))).toEqual(new Set(['apr26_0140', 'apr26_0220']))
 })
