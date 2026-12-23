@@ -64,7 +64,7 @@ export function generateGuide(guide = loadGuide(), directory = output, compile =
       const externalLabels: Record<string, NodeIndexEntry> = {}
       const refs = new Set<string>()
       const choiceIds: string[] = []
-      for (const { id, choiceRef, conditionRef, conditionFormula, jumps, comment } of section.nodes) {
+      for (const { id, choiceRef, conditionRef, conditionFormula, jumps, comment, endingMeta } of section.nodes) {
         for (const ref of [conditionRef, choiceRef, ...jumps.map((jump) => jump.target)]) {
           if (ref && ref.sectionId !== section.sectionId && index[ref.nodeId]) {
             externalLabels[ref.nodeId] = index[ref.nodeId]
@@ -81,6 +81,7 @@ export function generateGuide(guide = loadGuide(), directory = output, compile =
           }
         }
         for (const ref of comment?.selectRefs ?? []) if (ref.kind === 'node') refs.add(ref.nodeId)
+        for (const ref of endingMeta?.guideNoteRefs ?? []) if (ref.kind === 'node') refs.add(ref.nodeId)
         for (const group of comment?.optionGroups ?? []) {
           for (const choice of group.choices) if (choice.choiceRef) refs.add(choice.choiceRef.nodeId)
         }

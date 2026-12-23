@@ -12,10 +12,11 @@ import { hasRemainingCommentBody, type OptionAttribution } from '@clannad/core/o
 import { ArrowUpRight } from 'lucide-react'
 import { Badge } from '@/components/ui/badge'
 import { CardKindPill, EventBadge, RouteEffectBadge, SkipBadge } from './flowchart-node-card'
-import { ChoiceHint, CommentBody, ConditionRules, OptionEventSection } from './comment-body'
+import { ChoiceHint, CommentBody, CommentSegments, ConditionRules, OptionEventSection } from './comment-body'
+import { qualifyCommentLinks } from './comment-template'
 import { GameMenu } from './game-menu'
 import { chapterTitles, distinctNoteTitle, nodeFacts } from './presentation'
-import { localeSeparator, m, type Lang } from './i18n'
+import { localeSeparator, m, sectionTitle, type Lang } from './i18n'
 import { jumpTargetTitle } from './manifest'
 import type { GraphNode, Section } from '@clannad/core/types'
 import { Skeleton } from '@/components/ui/skeleton'
@@ -137,7 +138,14 @@ function NodeDetailShell({ kind, children, ...props }: Props & { kind: SemanticN
       )}
       {notes.map((note) => (
         <Alert key={note.id} variant="info" className="ending-note-box text-sm">
-          {note.text}
+          {note.segments ? (
+            <CommentSegments
+              segments={qualifyCommentLinks(note.segments, (id) => sectionTitle(lang, id), lang)}
+              lang={lang}
+            />
+          ) : (
+            note.text
+          )}
         </Alert>
       ))}
       {children}

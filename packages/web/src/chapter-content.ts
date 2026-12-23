@@ -335,7 +335,10 @@ export function buildChapter(
         nodeIndex: index,
         skipExplanation,
       })
-      const { hint, readingNotes: notes, caution, scriptNote } = facts
+      const { hint, readingNotes, caution, scriptNote } = facts
+      const notes = readingNotes.map((note) =>
+        note.segments ? { id: note.id, text: note.text, parts: commentParts(note.segments) } : note,
+      )
       const title = distinctNoteTitle(node)
       const groups = groupsFor(node, facts)
       const rules = {

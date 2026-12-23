@@ -2003,7 +2003,15 @@
       "endingKind": "bad",
       "endingMeta": {
         "safeTagId": "node.kotomi_0890.safeTag",
-        "guideNoteId": "node.kotomi_0890.guideNote"
+        "guideNoteId": "node.kotomi_0890.guideNote",
+        "guideNoteRefs": [
+          {
+            "kind": "node",
+            "sectionId": "kotomi",
+            "nodeId": "kotomi_0420",
+            "color": "red"
+          }
+        ]
       }
     },
     {
@@ -2026,7 +2034,15 @@
       "endingKind": "bad",
       "endingMeta": {
         "safeTagId": "node.kotomi_0900.safeTag",
-        "guideNoteId": "node.kotomi_0900.guideNote"
+        "guideNoteId": "node.kotomi_0900.guideNote",
+        "guideNoteRefs": [
+          {
+            "kind": "node",
+            "sectionId": "kotomi",
+            "nodeId": "kotomi_0460",
+            "color": "red"
+          }
+        ]
       }
     },
     {
@@ -2072,7 +2088,21 @@
       "endingKind": "bad",
       "endingMeta": {
         "safeTagId": "node.kotomi_0920.safeTag",
-        "guideNoteId": "node.kotomi_0920.guideNote"
+        "guideNoteId": "node.kotomi_0920.guideNote",
+        "guideNoteRefs": [
+          {
+            "kind": "node",
+            "sectionId": "kotomi",
+            "nodeId": "kotomi_0640",
+            "color": "red"
+          },
+          {
+            "kind": "node",
+            "sectionId": "kotomi",
+            "nodeId": "kotomi_0630",
+            "color": "red"
+          }
+        ]
       }
     },
     {
@@ -2095,7 +2125,15 @@
       "endingKind": "bad",
       "endingMeta": {
         "safeTagId": "node.kotomi_0930.safeTag",
-        "guideNoteId": "node.kotomi_0930.guideNote"
+        "guideNoteId": "node.kotomi_0930.guideNote",
+        "guideNoteRefs": [
+          {
+            "kind": "node",
+            "sectionId": "kotomi",
+            "nodeId": "kotomi_0800",
+            "color": "red"
+          }
+        ]
       }
     },
     {
@@ -2118,7 +2156,21 @@
       "endingKind": "bad",
       "endingMeta": {
         "safeTagId": "node.kotomi_0940.safeTag",
-        "guideNoteId": "node.kotomi_0940.guideNote"
+        "guideNoteId": "node.kotomi_0940.guideNote",
+        "guideNoteRefs": [
+          {
+            "kind": "node",
+            "sectionId": "kotomi",
+            "nodeId": "kotomi_0830",
+            "color": "red"
+          },
+          {
+            "kind": "node",
+            "sectionId": "kotomi",
+            "nodeId": "kotomi_0860",
+            "color": "red"
+          }
+        ]
       }
     },
     {

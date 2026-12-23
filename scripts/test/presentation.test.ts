@@ -545,10 +545,22 @@ test('drawer, cached reading and full Markdown agree on node facts in every loca
         for (const note of facts.notes) {
           assert.equal(note.text, meta.guideNote)
           assert.equal(entry.notes.filter((n) => n.id === note.id).length, 1)
-          const escaped = note.text.replaceAll('&', '&amp;').replaceAll("'", '&#x27;').replaceAll('"', '&quot;')
-          assert.equal(count(drawer, escaped), 1, id)
-          assert.equal(count(html, escaped), 1, id)
-          assert.equal(count(card.replace(/\\([_*])/g, '$1'), note.text), 1, id)
+          if (note.segments?.length) {
+            assert.ok(!/\{\d+\}/.test(note.text), id)
+            for (const segment of note.segments) {
+              if (segment.kind !== 'ref' || segment.ref.kind !== 'node') continue
+              const to = segment.ref.nodeId
+              assert.ok(
+                html.includes('#' + to + '"') && card.includes('#' + to + ')') && drawer.includes('node=' + to),
+                id,
+              )
+            }
+          } else {
+            const escaped = note.text.replaceAll('&', '&amp;').replaceAll("'", '&#x27;').replaceAll('"', '&quot;')
+            assert.equal(count(drawer, escaped), 1, id)
+            assert.equal(count(html, escaped), 1, id)
+            assert.equal(count(card.replace(/\\([_*])/g, '$1'), note.text), 1, id)
+          }
         }
       }
     }

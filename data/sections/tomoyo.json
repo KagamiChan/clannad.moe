@@ -830,7 +830,15 @@
       "endingKind": "bad",
       "endingMeta": {
         "safeTagId": "node.tomoyo_0470.safeTag",
-        "guideNoteId": "node.tomoyo_0470.guideNote"
+        "guideNoteId": "node.tomoyo_0470.guideNote",
+        "guideNoteRefs": [
+          {
+            "kind": "node",
+            "sectionId": "tomoyo",
+            "nodeId": "tomoyo_0350",
+            "color": "red"
+          }
+        ]
       }
     },
     {

@@ -1985,7 +1985,15 @@
       "eventMark": "Master",
       "endingMeta": {
         "safeTagId": "node.nagisa_1330.safeTag",
-        "guideNoteId": "node.nagisa_1330.guideNote"
+        "guideNoteId": "node.nagisa_1330.guideNote",
+        "guideNoteRefs": [
+          {
+            "kind": "node",
+            "sectionId": "nagisa",
+            "nodeId": "nagisa_1150",
+            "color": "red"
+          }
+        ]
       }
     },
     {
@@ -3444,7 +3452,15 @@
       "endingKind": "bad",
       "endingMeta": {
         "safeTagId": "node.nagisa_1990.safeTag",
-        "guideNoteId": "node.nagisa_1990.guideNote"
+        "guideNoteId": "node.nagisa_1990.guideNote",
+        "guideNoteRefs": [
+          {
+            "kind": "node",
+            "sectionId": "nagisa",
+            "nodeId": "nagisa_1940",
+            "color": "red"
+          }
+        ]
       }
     },
     {
@@ -3467,7 +3483,15 @@
       "endingKind": "bad",
       "endingMeta": {
         "safeTagId": "node.nagisa_2000.safeTag",
-        "guideNoteId": "node.nagisa_2000.guideNote"
+        "guideNoteId": "node.nagisa_2000.guideNote",
+        "guideNoteRefs": [
+          {
+            "kind": "node",
+            "sectionId": "nagisa",
+            "nodeId": "nagisa_1970",
+            "color": "red"
+          }
+        ]
       }
     },
     {
@@ -3506,7 +3530,15 @@
       "endingKind": "good",
       "endingMeta": {
         "safeTagId": "node.nagisa_2010.safeTag",
-        "guideNoteId": "node.nagisa_2010.guideNote"
+        "guideNoteId": "node.nagisa_2010.guideNote",
+        "guideNoteRefs": [
+          {
+            "kind": "node",
+            "sectionId": "nagisa",
+            "nodeId": "nagisa_1960",
+            "color": "red"
+          }
+        ]
       }
     },
     {

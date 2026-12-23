@@ -8,6 +8,10 @@ export function nodeSchemas(zod: typeof z) {
   const int = z.int().nonnegative()
   const ref = z.strictObject({ sectionId: id, nodeId: id })
   const color = z.enum(['red', 'blue'])
+  const selectRef = z.discriminatedUnion('kind', [
+    ref.extend({ kind: z.literal('node'), color }),
+    z.strictObject({ kind: z.literal('route'), routeId: id, effect: z.literal('enter'), color }),
+  ])
   const flags = z.array(z.boolean()).length(8)
   const comment = z.strictObject({
     titleId: id.optional(),
@@ -16,14 +20,7 @@ export function nodeSchemas(zod: typeof z) {
     eventNoteId: id,
     selectId: id.optional(),
     events: flags,
-    selectRefs: z
-      .array(
-        z.discriminatedUnion('kind', [
-          ref.extend({ kind: z.literal('node'), color }),
-          z.strictObject({ kind: z.literal('route'), routeId: id, effect: z.literal('enter'), color }),
-        ]),
-      )
-      .optional(),
+    selectRefs: z.array(selectRef).optional(),
     rules: z
       .array(
         z.strictObject({
@@ -93,7 +90,9 @@ export function nodeSchemas(zod: typeof z) {
   const common = {
     id,
     textId: id,
-    endingMeta: z.strictObject({ safeTagId: id, guideNoteId: id }).optional(),
+    endingMeta: z
+      .strictObject({ safeTagId: id, guideNoteId: id, guideNoteRefs: z.array(selectRef).min(1).optional() })
+      .optional(),
     boardId: id.optional(),
     visibility: z.enum(['visible', 'hidden']).optional(),
     clicks: z.strictObject({ box: int, line: int }),

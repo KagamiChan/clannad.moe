@@ -6,7 +6,7 @@ import { reducedParent } from './card-slots.ts'
 import { buildOptionAttribution, type OptionAttribution } from '@clannad/core/option-events'
 import { computeLayout, contractHiddenNodes } from './layout.ts'
 import { localeSeparator, type Lang } from '@clannad/core/language'
-import type { ChoiceRef, GraphNode, Section } from '@clannad/core/types'
+import type { ChoiceRef, CommentSelectSegment, GraphNode, Section } from '@clannad/core/types'
 
 export function distinctNoteTitle(node: GraphNode) {
   const title = node.comment?.title
@@ -28,7 +28,7 @@ export function sourceKind(target: { kind: string }, liveChoice: boolean) {
   return target.kind === 'quit' ? 'ui_source_ending' : liveChoice ? 'ui_condition_source' : 'ui_source_event'
 }
 
-export type NoteFact = { id: string; text: string }
+export type NoteFact = { id: string; text: string; segments?: CommentSelectSegment[] }
 
 type FactContext = {
   attribution: OptionAttribution
@@ -119,7 +119,8 @@ export function nodeFacts(section: Section, node: GraphNode, lang: Lang, context
     } as const)
   const ending = node.endingMeta
   const notes: NoteFact[] = []
-  if (ending?.guideNote) notes.push({ id: node.id + ':guideNote', text: ending.guideNote })
+  if (ending?.guideNote)
+    notes.push({ id: node.id + ':guideNote', text: ending.guideNote, segments: ending.guideNoteSegments })
   const comment = node.comment
   const asideNotes: NoteFact[] = (node.asideNotes ?? []).map((text, i) => ({
     id: node.id + ':aside:' + i,

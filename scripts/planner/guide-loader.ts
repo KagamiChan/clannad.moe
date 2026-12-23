@@ -3,11 +3,11 @@ import { z } from 'zod'
 import { uncardedExit, boundMenus, menuSchema, type MenuTable } from '@clannad/core/menu-table'
 import type { StoredSection } from '@clannad/core/node-schema'
 import type { PlannerTarget } from '@clannad/core/planner-types'
-import { nodeLabels } from '@clannad/core/node-labels'
-import type { Manifest, NodeIndexEntry } from '@clannad/core/types'
+import { nodeLabels, routeTextResolver } from '@clannad/core/node-labels'
+import type { CommentSelectRef, Manifest, NodeIndexEntry } from '@clannad/core/types'
 import { formulaRefs } from '@clannad/core/condition-formula'
 import { catalogSchema, type Catalog } from './catalog-schema.ts'
-import { checkNodeSchema, resolveBranches, steamCatalogSchema, schemas } from './validate-fields.ts'
+import { checkNodeSchema, resolveBranches, steamCatalogSchema, schemas, validCommentTarget } from './validate-fields.ts'
 
 export const CANONICAL = {
   public: [
@@ -360,6 +360,18 @@ export function loadGuide(source: URL | typeof readGuideJson = root) {
       if (ref.kind === 'node') resolve(ref, 'comment reference')
       else check(routes.has(ref.routeId), 'unknown route in ' + sectionId + '/' + node.id)
     }
+    for (const ref of node.endingMeta?.guideNoteRefs ?? []) {
+      if (ref.kind === 'node') {
+        const target = resolve(ref, 'ending guideNote reference')
+        check(
+          validCommentTarget(ref.color, target.kind),
+          'invalid ' + ref.color + ' guideNote reference to ' + target.kind + ' ' + ref.nodeId + ' at ' + node.id,
+        )
+      } else {
+        check(ref.color === 'blue', 'route guideNote reference must be blue at ' + sectionId + '/' + node.id)
+        check(routes.has(ref.routeId), 'unknown route in guideNote at ' + sectionId + '/' + node.id)
+      }
+    }
   }
   for (const { sectionId, edges } of sections.values()) {
     for (const { from, to } of edges)
@@ -561,12 +573,37 @@ export function loadGuide(source: URL | typeof readGuideJson = root) {
       for (const node of section.nodes) {
         const prefix = 'node.' + node.id + '.'
         const meta = node.endingMeta
-        for (const [field, key] of Object.entries(meta ?? {})) {
+        if (meta) {
           check(
-            key === prefix + field.slice(0, -2) && isLabel(values[key]),
-            'invalid ' + lang + ' ' + field + ' at ' + node.id,
+            meta.safeTagId === prefix + 'safeTag' && isLabel(values[meta.safeTagId]),
+            'invalid ' + lang + ' safeTagId at ' + node.id,
           )
-          owned.add(key)
+          owned.add(meta.safeTagId)
+          const note = values[meta.guideNoteId]
+          const refs = meta.guideNoteRefs
+          if (refs?.length) {
+            check(
+              meta.guideNoteId === prefix + 'guideNote' &&
+                typeof note === 'string' &&
+                !!note.trim() &&
+                !/[<>{}]/.test(note.replace(/\{\d+\}/g, '')),
+              'invalid ' + lang + ' guideNoteId at ' + node.id,
+            )
+            const used = new Set<number>()
+            for (const match of note.matchAll(/\{(\d+)\}/g)) {
+              const idx = Number(match[1])
+              used.add(idx)
+              check(idx < refs.length, 'out-of-range guideNote placeholder {' + idx + '} at ' + lang + '/' + node.id)
+            }
+            for (let i = 0; i < refs.length; i++)
+              check(used.has(i), 'unused guideNoteRefs[' + i + '] at ' + lang + '/' + node.id)
+          } else {
+            check(
+              meta.guideNoteId === prefix + 'guideNote' && isLabel(note),
+              'invalid ' + lang + ' guideNoteId at ' + node.id,
+            )
+          }
+          owned.add(meta.guideNoteId)
         }
         if (node.choiceRef) {
           check(!Object.hasOwn(values, node.textId), 'duplicate choiceRef text at ' + node.id)
@@ -582,13 +619,19 @@ export function loadGuide(source: URL | typeof readGuideJson = root) {
       parity(name, values)
     }
     // Emit in manifest order, retaining the display owner for references.
+    const routeText = routeTextResolver(chunkValues(lang, 'core'))
+    const resolveRef = (ref: CommentSelectRef) => {
+      if (ref.kind === 'route') return routeText(ref.routeId)
+      const target = nodeIndex.get(ref.nodeId)?.node
+      return direct.get(target?.choiceRef?.nodeId ?? ref.nodeId) ?? ''
+    }
     const index = Object.fromEntries(
       [...nodeIndex].map(([id, { sectionId, node }]) => {
         const text = direct.get(node.choiceRef?.nodeId ?? id)!
         const entry: NodeIndexEntry = {
           sectionId,
           text,
-          ...nodeLabels(node, chunkValues(lang, 'sections/' + sectionId)),
+          ...nodeLabels(node, chunkValues(lang, 'sections/' + sectionId), resolveRef),
         }
         return [id, entry]
       }),

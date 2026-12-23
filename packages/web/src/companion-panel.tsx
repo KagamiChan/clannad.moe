@@ -36,7 +36,9 @@ import {
 import { Button } from '@/components/ui/button'
 import { NativeSelect } from '@/components/ui/native-select'
 import { cn } from '@/lib/utils'
-import { coreValue, localeSeparator, m, routeLabel, type Lang } from './i18n'
+import { coreValue, localeSeparator, m, routeLabel, sectionTitle, type Lang } from './i18n'
+import { CommentSegments } from './comment-body'
+import { qualifyCommentLinks } from './comment-template'
 import { LightOrbMark } from './brand'
 import { EventIcon, RouteIcon } from './icons'
 import { manifest, routeOfSection, sectionLink } from './manifest'
@@ -764,6 +766,7 @@ function ActivePlanView({ model, planner, chosen, activePlan, onTabChange }: Act
   )
   const targetMeta = achievement ? undefined : model.nodeIndex?.get(chosen.id)?.endingMeta
   const note = targetMeta?.guideNote
+  const noteSegments = targetMeta?.guideNoteSegments
   const startLabel = history.start
     ? displayTitle(history.start)
     : isAfterTarget
@@ -828,7 +831,14 @@ function ActivePlanView({ model, planner, chosen, activePlan, onTabChange }: Act
         )}
         {note && (
           <p className="mt-1.5 mb-0 rounded-lg border border-[var(--border-soft)] bg-white px-2.5 py-1.5 text-[0.76rem] leading-relaxed text-[var(--ink-secondary)]">
-            {note}
+            {noteSegments ? (
+              <CommentSegments
+                segments={qualifyCommentLinks(noteSegments, (id) => sectionTitle(lang, id), lang)}
+                lang={lang}
+              />
+            ) : (
+              note
+            )}
           </p>
         )}
       </Card>
