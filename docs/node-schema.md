@@ -157,4 +157,6 @@ Keep the six exported type galleries in `node-detail-panel.stories.tsx` and all 
 
 Use the real chapter loader and locale toolbar for all examples, including SideSheet history. The catalog in `packages/web/src/stories/node-examples.ts` feeds the stories and the [offline coverage audit](../baseline/node-schema-and-ui.md). Compare each semantic type’s capabilities and all card kinds and slots against the full corpus. Require 100% coverage, unique drawer examples and correct semantic grouping. Placeholder labels, empty badges and invented choices are forbidden.
 
-Update the strict schemas, mapping, both catalogs and negative tests together. Run `pnpm check`, `pnpm --filter web storybook:build` and `pnpm test:e2e`. The full-corpus tests compare search and chart identity, reject malformed data and guard against per-node rendering code.
+Update the strict schemas, mapping, both catalogs and relevant regression tests together. Run `pnpm check`, `pnpm --filter web storybook:build` and `pnpm test:e2e`. See [Verification Boundaries](architecture.md#verification-boundaries) for CI coverage.
+
+Run the [offline node audit](../baseline/node-schema-and-ui.md) separately to compare search and chart identity across the full corpus, check Storybook coverage, probe validators with malformed inputs and inspect generic rendering code for hardcoded node IDs.

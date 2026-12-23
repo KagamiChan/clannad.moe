@@ -1,6 +1,6 @@
 # Offline search IR evaluation
 
-Follow the [suite protocol](README.md). Keep ranking evaluation here. Do not pin individual query positions in Vitest.
+Follow the [suite protocol](README.md). Use this offline baseline for new and ongoing search ranking evaluations. Do not add Vitest assertions that pin individual queries to specific ranks.
 
 ## 1. Freeze the comparison
 

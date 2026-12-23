@@ -12,7 +12,7 @@ Use the [suite report](README.md). Read the [glossary](../docs/glossary.md), esp
 
 Enumerate all `quit` nodes in `sections`. Join each ID to `buildNodeIndex(lang)[id].text` for all three locales. Compare the class, character, numbering and spacing with the source and glossary, including references in prose. Account separately for special names such as the Forbidden Route Ending. Report unexplained additions or omissions.
 
-- Chinese and English use `Good Ending`, `Bad Ending`, `True Ending` or the special `汐 Ending` / `Ushio Ending`. Flag `GOOD ENDING`, `BAD ENDING`, `TRUE ENDING`, abbreviated classes and standalone `GOOD` or `TRUE`. Check English possessives such as `Nagisa’s Good Ending` and the form `Common Bad Ending`.
+- Chinese and English use `Good Ending`, `Bad Ending`, `True Ending` or the special `汐 Ending` / `Ushio Ending`. Flag `GOOD ENDING`, `BAD ENDING`, `TRUE ENDING`, abbreviated classes and standalone `GOOD` or `TRUE`. Accept `Nagisa’s Good Ending` and `Common Bad Ending` as canonical English forms. Reject `Nagisa Good Ending` and `Common Route Bad Ending`.
 - Japanese uses `グッドエンド`, `バッドエンド`, `トゥルーエンド` or `汐エンド`. Flag English `Ending` and `共通ルート` in ending labels. Separate numeric suffixes with one space in all locales.
 
 ## 3. Review terminology in context
