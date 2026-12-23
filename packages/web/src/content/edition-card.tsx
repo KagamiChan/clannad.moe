@@ -61,15 +61,17 @@ export function EditionCard({ id, lang, children }: { id: EditionId; lang: Lang;
       </dl>
       <Separator className="my-3.5" />
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex min-w-0 flex-wrap gap-1.5">
-          {edition.stores.map(({ region, url, label }) => (
-            <Button key={region} asChild variant="outline" size="sm" className="rounded-full no-underline!">
-              <a href={url} target="_blank" rel="noopener noreferrer">
-                {label?.({}, { locale: lang }) ?? regions.of(region)} {label && <ExternalLink size={12} aria-hidden="true" />}
-              </a>
-            </Button>
-          ))}
-        </div>
+        {edition.stores.length > 0 && (
+          <div className="flex min-w-0 flex-wrap gap-1.5">
+            {edition.stores.map(({ region, url, label }) => (
+              <Button key={region} asChild variant="outline" size="sm" className="rounded-full no-underline!">
+                <a href={url} target="_blank" rel="noopener noreferrer">
+                  {label?.({}, { locale: lang }) ?? regions.of(region)} {label && <ExternalLink size={12} aria-hidden="true" />}
+                </a>
+              </Button>
+            ))}
+          </div>
+        )}
         {edition.officialUrl && (
           <a
             href={edition.officialUrl}

@@ -128,14 +128,6 @@
       "description": "About CLANNAD.MOE and the 2008 KamiKey / KeyFC CLANNAD Visual Guidebook credits and historical archive."
     }
   },
-  "discovery": {
-    "intro": "Introduction",
-    "home": "Home",
-    "timeline": "Release timeline",
-    "staff": "Credits",
-    "buy": "Buying guide",
-    "about": "About and credits"
-  },
   "markdown": {
     "warning": "Spoiler warning: This full chapter contains spoilers.",
     "upstream": "Previous paths",

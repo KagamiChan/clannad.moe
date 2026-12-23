@@ -1,5 +1,5 @@
 import { catalogFor } from './catalog.ts'
-import { LANGS, LANGUAGE_LABELS, loadCore, loadUi, localeSeparator } from './i18n'
+import { LANGS, LANGUAGE_LABELS, loadCore, loadUi, localeSeparator, m } from './i18n'
 import { manifest } from './manifest'
 import { canonicalUrl, chapterIds, chapterPath, editorialPages, languageAlternates, markdownPath } from './public-pages'
 import { llmPolicyNotice, markdownLink } from './chapter-markdown'
@@ -37,11 +37,10 @@ export async function renderLlms() {
   const locales = await Promise.all(
     LANGS.map(async (lang) => {
       const [core] = await Promise.all([loadCore(lang), loadUi(lang)])
-      const labels = catalogFor(lang).discovery
       const pages = Object.entries(editorialPages).map(([key, path]) =>
-        markdownLink(labels[key as keyof typeof editorialPages], canonicalUrl(lang, path)),
+        markdownLink(catalogFor(lang).editorial[key as keyof typeof editorialPages].title, canonicalUrl(lang, path)),
       )
-      pages.push(markdownLink(labels.intro, canonicalUrl(lang, '/guide/intro')))
+      pages.push(markdownLink(m.ui_intro({}, { locale: lang }), canonicalUrl(lang, '/guide/intro')))
       const sep = localeSeparator(lang)
       const chapters = manifest.routes.flatMap((route) =>
         route.sections.map(({ sectionId }) => {

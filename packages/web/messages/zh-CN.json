@@ -423,7 +423,7 @@
   "ui_edition_en": "英语",
   "ui_edition_ja": "日语",
   "ui_home_guide": "打开攻略手册",
-  "ui_home_buy": "购买指南",
+  "ui_home_buy": "获取游戏",
   "ui_home_resume": "继续上次标记的章节 · {chapter}",
   "ui_home_hint": "初次游玩？可以先凭直觉走完一条路线。",
   "ui_reduced_return": "首次绕路后返回",
@@ -431,10 +431,10 @@
   "ui_root_error": "页面加载失败",
   "ui_root_home": "返回首页",
   "ui_root_guide": "打开攻略手册",
-  "ui_store_physical": "日本实体版",
   "ui_store_steam": "前往 Steam",
   "ui_store_google": "前往 Google Play",
-  "ui_store_ps5": "兼容 PS5",
+  "ui_store_eshop_devices": "支持 Nintendo Switch / Nintendo Switch 2",
+  "ui_store_ps_devices": "支持 PS4 / PS5",
   "ui_chapter_description": "《CLANNAD》{context} 攻略流程：查看关键选项、分支条件与结局路线。",
   "ui_plan_results_count": [
     {

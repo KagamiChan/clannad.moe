@@ -17,7 +17,6 @@ export const catalogSchema = z.strictObject({
       cardSubtitle: label,
     }),
   ),
-  discovery: z.record(pages.or(z.literal('intro')), label),
   markdown: z.strictObject({
     warning: label,
     upstream: label,

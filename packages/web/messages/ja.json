@@ -431,10 +431,10 @@
   "ui_root_error": "ページを読み込めませんでした",
   "ui_root_home": "ホームへ戻る",
   "ui_root_guide": "攻略ガイドを開く",
-  "ui_store_physical": "国内パッケージ版",
   "ui_store_steam": "Steam で見る",
   "ui_store_google": "Google Play で見る",
-  "ui_store_ps5": "PS5 互換対応",
+  "ui_store_eshop_devices": "Nintendo Switch / Nintendo Switch 2 対応",
+  "ui_store_ps_devices": "PS4 / PS5 対応",
   "ui_chapter_description": "『CLANNAD』{context}の攻略チャート。選択肢・分岐条件・エンディングを確認できます。",
   "ui_plan_results_count": [
     {

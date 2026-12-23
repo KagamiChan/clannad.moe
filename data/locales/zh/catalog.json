@@ -128,14 +128,6 @@
       "description": "关于 CLANNAD.MOE 的制作说明，以及 2008 年 KamiKey / KeyFC《CLANNAD Visual Guidebook》制作人员名单与历史归档。"
     }
   },
-  "discovery": {
-    "intro": "前言",
-    "home": "首页",
-    "timeline": "发行时间线",
-    "staff": "制作人员",
-    "buy": "购买指南",
-    "about": "关于与署名"
-  },
   "markdown": {
     "warning": "剧透警告：本章全文包含剧透。",
     "upstream": "前置路径",

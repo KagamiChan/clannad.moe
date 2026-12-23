@@ -5,6 +5,7 @@
   "compatibility_flags": ["nodejs_compat"],
   "main": "src/worker.ts",
   "routes": [{ "pattern": "clannad.moe", "custom_domain": true }],
+  "preview_urls": true,
   "previews": {},
   "assets": {
     "binding": "ASSETS",

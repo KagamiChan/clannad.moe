@@ -2,6 +2,7 @@ import type { MDXComponents, MDXContent } from 'mdx/types'
 import type { ComponentProps, ReactNode } from 'react'
 import type { Lang as Locale } from '../i18n'
 import { Alert } from '../components/ui/alert'
+import { Separator } from '../components/ui/separator'
 import { EditorialHeader } from './editorial-header'
 
 export function Lang({ code, children }: { code: 'ja' | 'zh-CN'; children: ReactNode }) {
@@ -24,6 +25,7 @@ export const sharedMdxComponents = {
   Alert,
   EditorialHeader,
   Lang,
+  Separator,
 } satisfies MDXComponents
 
 export function ContentProse({
