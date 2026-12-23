@@ -475,6 +475,7 @@ test('After Story reads transferred School Life choices independently of the cur
 
 test('both wishes require a Fuko clear even with a manual orb', () => {
   assert.equal(data.clears[2], 'fuuko_1700')
+  assert.deepEqual(data.clearTargets, { 2: ['fuuko_1700', 'fuuko_1860', 'fuuko_1870'] })
   for (const id of ['fuuko_1700', 'fuuko_1860', 'fuuko_1870']) {
     assert.deepEqual(data.nodes.find((node) => node.id === id)?.award, { flag: 2, orbs: 0 })
   }

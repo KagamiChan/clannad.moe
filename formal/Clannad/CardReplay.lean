@@ -76,6 +76,13 @@ def CardSite.matches (card : CardSite) (s : State) (a : Action) (mem : Choices) 
     | some (prev,i) => opts.any fun o => o.matches prev (.choose i)
     | none => !opts.isEmpty && card.skipped
 
+def CardSite.matchesFast (card : CardSite) (s : Solver.FastState) (a : Action) (mem : Choices) : Bool :=
+  s.matches card.site a && allowsHistory card.excludedChoices mem && card.prior.all fun opts =>
+    let visits := if card.fromSave then mem.loaded else some mem.current
+    visits.any fun history => match lastVisit opts history with
+    | some (prev,i) => opts.any fun o => o.matches prev (.choose i)
+    | none => !opts.isEmpty && card.skipped
+
 abbrev CardIndex := Std.HashMap Cursor (Array CardSite)
 
 /-- Simultaneous cards at the same display level stay grouped. An endpoint only
