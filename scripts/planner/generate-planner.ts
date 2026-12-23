@@ -80,11 +80,13 @@ export function generateGraph(guide = loadGuide()) {
   const spend = bindings.find((c) => c.kind === 'spend')!
   const awards = new Map(source.flatMap((section) => (section.clearAwards ?? []).map((award) => [award.cardId, award])))
   const clears: Record<number, string> = {}
+  const clearTargets: Record<number, string[]> = {}
   const earned = new Map<string, number>()
   for (const c of bindings) {
     if (c.kind === 'clear') {
       for (const id of c.endings) earned.set(id, c.flag)
       clears[c.flag] = c.endings[0]
+      if (c.endings.length > 1) clearTargets[c.flag] = [...c.endings]
     } else if (c.kind === 'counter') clears[c.flag] = c.guard
     else
       clears[c.flag] = [...awards.values()]
@@ -444,6 +446,7 @@ export function generateGraph(guide = loadGuide()) {
     targets,
     questions,
     clears,
+    ...(Object.keys(clearTargets).length ? { clearTargets } : {}),
     schoolClear: guide.saves.school.requires,
     replayClear,
     spend,

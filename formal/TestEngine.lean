@@ -259,6 +259,7 @@ def main (_args : List String) : IO Unit := do
   let (sections, table) ← loadGuide "../data"
   Checks.checkPackedForks
   Checks.checkParallelIndex
+  Checks.checkFastStateAndBatchExpand
   Checks.checkSavedSuccessor program sections table
   Checks.checkGraphDuplicateEdgeId program sections table
   Checks.checkTitleFrontier

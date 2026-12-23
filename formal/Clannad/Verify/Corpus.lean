@@ -357,7 +357,7 @@ structure Corpus where
   newPoints : Array (Cursor × Checkpoint) := #[]
   traces : Array Trace := #[]
   edges : Std.HashMap String (Std.HashMap (String × String) (Array Hit)) := {}
-  checkpoints : Std.HashSet (State × List (Option (Cursor × Nat))) := {}
+  checkpoints : Std.HashMap UInt64 (Array (State × List (Option (Cursor × Nat)))) := {}
   pool : Std.HashMap Cursor (Array Checkpoint) := {}
   jumps : Std.HashMap (String × String) (Array Hit) := {}
   titles : Array Path := #[{}]
@@ -509,11 +509,10 @@ def Corpus.indexTrace (db : Corpus) (p : Program) (byPC : Tags) (tape : Trace)
         let cards := byPC.sites[pos]?.getD #[]
         let mut levelHits : Array (Array Tag) := #[]
         if !cards.isEmpty then
-          let st := state.get
           for (_,levelCards) in byPC.levels[pos]?.getD #[] do
             let mut matched : Array Tag := #[]
             for t in levelCards do
-              if t.card.matches st a mem then
+              if t.card.matchesFast s a mem then
                 matched := matched.push t
                 stepHits := stepHits.push t
             if !matched.isEmpty then
@@ -546,11 +545,13 @@ def Corpus.indexTrace (db : Corpus) (p : Program) (byPC : Tags) (tape : Trace)
           let visit : Hit := ⟨i,i+1,trace⟩
           let points := db.pool[pos]?.getD #[]
           let origins := originsAt cards mem
-          let st := state.get
-          unless db.checkpoints.contains (st,origins) do
+          let keyHash := mixHash s.stateHash (hash origins)
+          let bucket := db.checkpoints[keyHash]?.getD #[]
+          unless bucket.any (fun (st',orig') => orig' == origins && s.eqState st') do
+            let st := state.get
             let point : Checkpoint := ⟨⟨st,current.moves⟩,mem,visit,origins⟩
             db := {db with
-              checkpoints := db.checkpoints.insert (st,origins)
+              checkpoints := db.checkpoints.insert keyHash (bucket.push (st,origins))
               pool := db.pool.insert pos (points.push point)
               newPoints := db.newPoints.push (pos,point)}
         if let .choose n := a then
@@ -669,8 +670,10 @@ def Corpus.mergeTrace (db part : Corpus) : Corpus := Id.run do
   let mut points := db.newPoints
   for (pos,point) in part.newPoints do
     let key := (point.path.state,point.origins)
-    unless keys.contains key do
-      keys := keys.insert key
+    let keyHash := mixHash point.path.state.stateHash (hash point.origins)
+    let bucket := keys[keyHash]?.getD #[]
+    unless bucket.contains key do
+      keys := keys.insert keyHash (bucket.push key)
       pool := pool.insert pos ((pool[pos]?.getD #[]).push point)
       points := points.push (pos,point)
   let mut titles := db.titles
