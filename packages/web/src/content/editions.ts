@@ -5,18 +5,10 @@ export type TextLanguage = 'zh-Hans' | 'en' | 'ja'
 type StoreLink = {
   region: string
   url: string
-  label?: typeof m.ui_store_physical
+  label?: typeof m.ui_store_steam
 }
 
-const physical = m.ui_store_physical
 const prototypePublisher = m.ui_edition_publisher_prototype
-
-function playStationStores(product: string, locales: string[]): StoreLink[] {
-  return locales.map(locale => ({
-    region: locale.slice(-2).toUpperCase(),
-    url: `https://store.playstation.com/${locale}/product/${product}`,
-  }))
-}
 
 export const companions = [
   { title: 'CLANNAD Side Stories', url: 'https://store.steampowered.com/app/420100/CLANNAD_Side_Stories/' },
@@ -26,12 +18,12 @@ export const companions = [
 
 export type Edition = {
   platform: string
-  publisher: string | typeof m.ui_store_physical
+  publisher: string | typeof m.ui_store_steam
   releaseDate: string
   textLanguages: readonly TextLanguage[]
   voice: 'ja-full'
   stores: readonly StoreLink[]
-  compatNote?: typeof m.ui_store_physical
+  compatNote?: typeof m.ui_store_steam
   officialUrl?: string
 }
 
@@ -70,25 +62,7 @@ export const editions = {
     releaseDate: '2019-07-04',
     textLanguages: ['ja', 'en'],
     voice: 'ja-full',
-    stores: [
-      { region: 'JP', url: 'https://store-jp.nintendo.com/item/software/D70010000016445' },
-      { region: 'US', url: 'https://www.nintendo.com/us/store/products/clannad-switch/' },
-      { region: 'CA', url: 'https://www.nintendo.com/en-ca/store/products/clannad-switch/' },
-      { region: 'MX', url: 'https://www.nintendo.com/es-mx/store/products/clannad-switch/' },
-      { region: 'GB', url: 'https://www.nintendo.com/en-gb/Games/Nintendo-Switch-download-software/CLANNAD-1583565.html' },
-      { region: 'AU', url: 'https://ec.nintendo.com/AU/en/titles/70010000016443' },
-      { region: 'NZ', url: 'https://ec.nintendo.com/NZ/en/titles/70010000016443' },
-      { region: 'DE', url: 'https://www.nintendo.com/de-de/Spiele/Nintendo-Switch-Download-Software/CLANNAD-1583565.html' },
-      { region: 'FR', url: 'https://www.nintendo.com/fr-fr/Jeux/Jeux-a-telecharger-sur-Nintendo-Switch/CLANNAD-1583565.html' },
-      { region: 'ES', url: 'https://www.nintendo.com/es-es/Juegos/Programas-descargables-Nintendo-Switch/CLANNAD-1583565.html' },
-      { region: 'IT', url: 'https://www.nintendo.com/it-it/Giochi/Giochi-scaricabili-per-Nintendo-Switch/CLANNAD-1583565.html' },
-      { region: 'NL', url: 'https://www.nintendo.com/nl-nl/Games/Nintendo-Switch-download-software/CLANNAD-1583565.html' },
-      { region: 'PT', url: 'https://www.nintendo.com/pt-pt/Jogos/Aplicacoes-de-download-da-Nintendo-Switch/CLANNAD-1583565.html' },
-      { region: 'AT', url: 'https://www.nintendo.com/de-at/Spiele/Nintendo-Switch-Download-Software/CLANNAD-1583565.html' },
-      { region: 'BE', url: 'https://www.nintendo.com/fr-be/Jeux/Jeux-a-telecharger-sur-Nintendo-Switch/CLANNAD-1583565.html' },
-      { region: 'CH', url: 'https://www.nintendo.com/de-ch/Spiele/Nintendo-Switch-Download-Software/CLANNAD-1583565.html' },
-      { region: 'physical', label: physical, url: 'https://www.sofmap.com/product_detail.aspx?sku=19127259' },
-    ],
+    stores: [],
     officialUrl: 'https://www.prot.co.jp/switch/clannad/',
   },
   ps4: {
@@ -98,19 +72,7 @@ export const editions = {
     textLanguages: ['ja', 'en'],
     voice: 'ja-full',
     compatNote: m.ui_store_ps5,
-    stores: [
-      ...playStationStores('JP0548-CUSA11232_00-0000000000000000', ['ja-jp']),
-      ...playStationStores('JP0548-CUSA11232_00-ASIA000000000000', [
-        'en-hk', 'zh-hant-tw', 'en-sg', 'en-id', 'en-my', 'en-th',
-      ]),
-      ...playStationStores('UP4479-CUSA10942_00-0000000000000000', ['en-us', 'en-ca']),
-      ...playStationStores('EP4680-CUSA11040_00-0000000000000000', [
-        'en-gb', 'en-au', 'en-nz', 'de-de', 'fr-fr', 'de-at', 'en-bg', 'en-hr', 'en-cy',
-        'en-cz', 'en-gr', 'en-hu', 'en-is', 'en-in', 'en-ie', 'en-il', 'en-mt', 'en-ro',
-        'en-sk', 'en-si', 'en-za',
-      ]),
-      { region: 'physical', label: physical, url: 'https://www.sofmap.com/product_detail.aspx?sku=17808318' },
-    ],
+    stores: [],
     officialUrl: 'https://www.prot.co.jp/ps4/clannad/',
   },
 } as const satisfies Record<string, Edition>
