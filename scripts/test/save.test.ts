@@ -475,8 +475,11 @@ test('slot dates disambiguate scene aliases in reports and folder imports', () =
     ['seen6426', 26],
     ['seen6444', 26],
     ['seen7100', 20],
+    ['seen7100', 21],
     ['seen7500', 20],
     ['seen7600', 21],
+    ['seen7600', 22],
+    ['seen7600', 23],
     ['seen7600', 24],
   ] as const) {
     const bytes = syntheticSlot(0, 0, scene, 'April ' + day)

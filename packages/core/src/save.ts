@@ -755,9 +755,9 @@ const deferredScenes = new Map<number, readonly string[]>([
   [5421, ['public/apr-22']],
   [6426, ['public/apr-25', 'public/apr-26']],
   [6444, ['public/apr-26']],
-  [7100, ['public/apr-20']],
+  [7100, ['public/apr-20', 'public/apr-21']],
   [7500, ['public/apr-20']],
-  [7600, ['public/apr-21', 'public/apr-24']],
+  [7600, ['public/apr-21', 'public/apr-22', 'public/apr-23', 'public/apr-24']],
 ])
 
 function slotChapter({ scene, title }: LocalSave) {
