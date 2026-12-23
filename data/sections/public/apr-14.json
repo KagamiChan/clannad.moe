@@ -177,6 +177,12 @@
             "sectionId": "public/apr-14",
             "nodeId": "apr14_0100",
             "color": "red"
+          },
+          {
+            "kind": "node",
+            "sectionId": "public/apr-14",
+            "nodeId": "apr14_0090",
+            "color": "red"
           }
         ],
         "events": [

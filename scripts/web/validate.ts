@@ -158,6 +158,7 @@ const manualEntryIds = new Set(
 let totalNodes = 0
 let totalEdges = 0
 let totalCommentRefs = 0
+let totalGuideNoteRefs = 0
 let totalNodeRefs = 0
 let totalRouteRefs = 0
 const routeIds = new Set(manifest.routes.map((route) => route.id))
@@ -280,7 +281,8 @@ for (const [sectionId, section] of sections) {
       ['guideNote', node.endingMeta?.guideNoteRefs ?? []],
     ] as const) {
       for (const [index, ref] of refs.entries()) {
-        totalCommentRefs++
+        if (label === 'comment') totalCommentRefs++
+        else totalGuideNoteRefs++
         if (ref.kind === 'node') {
           totalNodeRefs++
           const target = nodeIndex.get(ref.nodeId)!
@@ -1059,7 +1061,7 @@ if (errors.length) {
 }
 console.log(
   `OK: ${manifest.routes.length} routes, ${sections.size} sections, ${totalNodes} nodes, ${totalEdges} edges, ` +
-    `${serials.size} Steam choices, ${totalCommentRefs} comment refs ` +
+    `${serials.size} Steam choices, ${totalCommentRefs} comment refs, ${totalGuideNoteRefs} guide note refs ` +
     `(${totalNodeRefs} node, ${totalRouteRefs} route).`,
 )
 console.log(

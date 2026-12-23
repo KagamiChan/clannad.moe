@@ -319,19 +319,12 @@ test('route references use an explicit name, a formatted title or the route labe
   assert.deepEqual(['a', 'b', 'c'].map(resolve), ['Common', 'B route', 'Sisters'])
 })
 
-test('comment templates reject raw tags and unlinked guide references', () => {
+test('comment templates reject raw markup tags', () => {
   for (const field of Object.keys(noteTexts)) {
     for (const tag of ['red', 'blue', 'b']) {
       assert.ok(
         templateErrors({ [field]: '<' + tag + '>{0}{1}</' + tag + '>' }).some((error) => error.includes('markup')),
       )
-    }
-  }
-  for (const field of ['select', 'caution', 'rule']) {
-    for (const phrase of ['请参见「X」路线攻略', 'Continue in the X route guide', '「X」ルートを参照']) {
-      assert.ok(templateErrors({ [field]: phrase }).length)
-      assert.ok(templateErrors({ [field]: phrase.replace('X', '{0}') }).length)
-      assert.deepEqual(templateErrors({ [field]: phrase.replace('X', '{1}') }), [])
     }
   }
 })

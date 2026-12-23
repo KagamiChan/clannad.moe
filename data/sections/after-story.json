@@ -1283,6 +1283,14 @@
         "summaryId": "node.after_story_0670.comment.summary",
         "cautionId": "node.after_story_0670.comment.caution",
         "eventNoteId": "node.after_story_0670.comment.eventNote",
+        "selectRefs": [
+          {
+            "kind": "node",
+            "sectionId": "after-story",
+            "nodeId": "after_story_0680",
+            "color": "red"
+          }
+        ],
         "events": [
           false,
           false,
