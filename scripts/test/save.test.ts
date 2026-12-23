@@ -575,6 +575,10 @@ test('Siglus reports derive orb, clear and event facts from decoded fields', () 
       inspectOnly: false,
       orbs: 3,
       events: ['Master', '64HIT'],
+      eventStates: [
+        { key: 'Master', unlocked: true },
+        { key: '64HIT', unlocked: true },
+      ],
       clears: PLANNER_CLEAR_FLAGS.map((flag) => ({ flag, cleared: flag === 13 })),
     },
     'positive flags are extracted from decoded G data',
@@ -601,6 +605,10 @@ test('verified zero clears held orbs and prior route marks', () => {
       inspectOnly: false,
       orbs: 0,
       events: [],
+      eventStates: [
+        { key: 'Master', unlocked: false },
+        { key: '64HIT', unlocked: false },
+      ],
       clears: PLANNER_CLEAR_FLAGS.map((flag) => ({ flag, cleared: false })),
     },
     'a verified zero is reported as a count, not as unknown',
@@ -674,6 +682,71 @@ test('sync summaries distinguish blank saves from resets and new clears', () => 
   )
   assert.equal(resetSync.clearsChanged, true, 'zeroing prior clears marks clears changed')
   assert.equal(resetSync.clearedTotal, 0)
+})
+
+test('verified false event states clear stale marks in Siglus and RealLive while unknown flags preserve them', () => {
+  const { syntheticReport } = populatedGlobal()
+  const zeroReport = blankGlobal()
+  const populatedAfter = applySaveImport([], syntheticReport.import)
+  assert.ok(populatedAfter.includes('Master') && populatedAfter.includes('64HIT'))
+  assert.deepEqual(
+    applySaveImport(populatedAfter, zeroReport.import),
+    [],
+    'fresh Siglus save clears stale Master and 64HIT marks',
+  )
+
+  const onlyEventsBefore = ['Master', '64HIT']
+  const onlyEventsAfter = applySaveImport(onlyEventsBefore, zeroReport.import)
+  assert.deepEqual(onlyEventsAfter, [])
+  const onlyEventsSync = summarizeSaveSync(onlyEventsBefore, onlyEventsAfter, zeroReport.import)
+  assert.equal(onlyEventsSync.orbsChanged, false)
+  assert.equal(onlyEventsSync.clearsChanged, false)
+  assert.equal(onlyEventsSync.targetsChanged, false)
+  assert.deepEqual(onlyEventsSync.addedEvents, [])
+  assert.equal(onlyEventsSync.anyChange, true, 'clearing only stale event marks reports a change')
+
+  const realPopulated = applySaveImport([], describeSave(parseSaveBuffer(realBytes)).import)
+  assert.ok(realPopulated.includes('Master') && realPopulated.includes('64HIT'))
+  const realFresh = realImport({})
+  assert.deepEqual(realFresh.eventStates, [
+    { key: 'Master', unlocked: false },
+    { key: '64HIT', unlocked: false },
+  ])
+  const realAfterFresh = applySaveImport([...realPopulated, 'FakeGF'], realFresh)
+  assert.deepEqual(
+    realAfterFresh,
+    ['fujibayashi_0490', 'FakeGF'],
+    'fresh RealLive save clears stale event marks while keeping add-only targets and manual marks',
+  )
+
+  for (const values of [[], [0]]) {
+    const partial = describeSave(parseSaveBuffer(syntheticGlobal(values))).import
+    assert.deepEqual(partial.eventStates, [])
+    assert.deepEqual(
+      applySaveImport(['Master', '64HIT'], partial),
+      ['Master', '64HIT'],
+      'partial Siglus save leaves existing event marks intact',
+    )
+  }
+
+  const { fields, decode } = steamGlobal()
+  fields[22] = 2
+  fields[118] = 2
+  const invalidSiglus = decode()
+  assert.deepEqual(invalidSiglus.eventStates, [])
+  assert.deepEqual(
+    applySaveImport(['Master', '64HIT'], invalidSiglus),
+    ['Master', '64HIT'],
+    'out-of-range Siglus event flags leave existing event marks intact',
+  )
+
+  const invalidRealLive = realImport({ 22: 2, 23: 2 })
+  assert.deepEqual(invalidRealLive.eventStates, [])
+  assert.deepEqual(
+    applySaveImport(['Master', '64HIT'], invalidRealLive),
+    ['Master', '64HIT'],
+    'out-of-range RealLive event flags leave existing event marks intact',
+  )
 })
 
 test('slot inspection cannot infer progress from opaque bytes', () => {
