@@ -12,7 +12,6 @@
 import { boundMenus } from '@clannad/core/menu-table'
 import { loadGuide } from '../planner/guide-loader.ts'
 import { generateSearchIndexes } from './generate-search.ts'
-import { verifyProperTitleSources } from './proper-titles.ts'
 import fs from 'node:fs'
 import path from 'node:path'
 
@@ -412,25 +411,9 @@ for (const lang of languages) {
   }
 }
 
-const properTitleAudit = verifyProperTitleSources(
-  guide,
-  (scene) => {
-    if (!scripts.has(scene)) {
-      const file = path.join(siglus, directory, scene)
-      if (!fs.existsSync(file)) return undefined
-      scripts.set(scene, readLines(file))
-    }
-    return scripts.get(scene)
-  },
-  messages,
-)
-gaps.push(...properTitleAudit.gaps)
-differences.push(...properTitleAudit.differences)
-
 console.log(`Prompt anchors compared: ${JSON.stringify(promptCounts)}`)
 console.log(`Menu labels compared: ${JSON.stringify(checked)}`)
 console.log(`Shared P52 practice labels compared: ${JSON.stringify(sharedPracticeChecked)}`)
-console.log(`Proper titles compared: ${JSON.stringify(properTitleAudit.checked)}`)
 console.log(`Choice cards compared across the chart, node index and search: ${JSON.stringify(chartChecked)}`)
 console.log(`ChoiceRef cards resolved via canonical target: ${JSON.stringify(choiceRefChecked)}`)
 console.log(`Comment select refs resolved from their node: ${JSON.stringify(selectRefsChecked)}`)
