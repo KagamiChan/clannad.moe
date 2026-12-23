@@ -325,7 +325,7 @@ private def siblingTasks (p : Program) (c : Catalog) (ch : Guide.Section) (n : G
     historySites := Std.HashSet.ofList (opts.toList.map (·.cursor))
     indexed := some fun db =>
       (guards.toList.flatMap fun g => (db.atSiteHits g.cursor).toList.map (·.2)).toArray
-    titleStateOnly := false }
+    titleStateOnly := true }
   if n.includesSkipped == some true then
     let skipPlans := guards.toList.map fun g => [g]
     work := work.push {
@@ -343,7 +343,7 @@ private def siblingTasks (p : Program) (c : Catalog) (ch : Guide.Section) (n : G
       historySites := Std.HashSet.ofList (opts.toList.map (·.cursor))
       indexed := some fun db =>
         (guards.toList.flatMap fun g => (db.atSiteHits g.cursor).toList.map (·.2)).toArray
-      titleStateOnly := false }
+      titleStateOnly := true }
   return work
 
 /-- History tasks for one chapter: choice, skip, and derived condition arms. -/
@@ -375,7 +375,7 @@ def historyTasks (p : Program) (c : Catalog) (ch : Guide.Section) (n : Guide.Nod
                 historySites := Std.HashSet.ofList
                   ((c.goals[ref.nodeId]?.getD #[]).toList.map (·.cursor))
                 indexed := some fun db => (db.atSiteHits g.cursor).map (·.2)
-                titleStateOnly := false }
+                titleStateOnly := true }
           else if !children.any (·.choiceRef.isSome) then
             let refs := conditionMenuRefs p c ref
             for child in children do
