@@ -77,18 +77,16 @@ test('all 49 endings use uniform casing and script across zh, en, and ja', () =>
 
 const forbiddenCopy = {
   zh: /正在走|(?:普通|公共|渚|风子|胜平|智代|美佐枝|有纪宁|琴美|春原|幸村|杏|椋)分支|线路|光玉获得|光之玉|光的玉|“光”|「光」|春园|学院篇|草野球|后日谈|(?:BAD|GOOD|TRUE) ENDING|真结局|Bad\s*结局|指南进度|(?:渚|风子|胜平|智代|美佐枝|有纪宁|琴美|春原|幸村|杏|椋|秋生|公共|AFTER STORY)的?[好坏]结局|汐的?结局|心跳☆高中/,
-  en: /\b(?:Kyo|(?:Nagisa|Fuko|Kappei|Tomoyo|Yukine|Kotomi|Misae|Kyou|Ryou|Sunohara|Koumura|[Cc]ommon)(?:’s|'s)? branch|(?:Good|Bad|True) End|orbs? of light|Light orbs?|light orbs?|orbs?|Kotomi's Affection|Heartbeat\s*☆?\s*High School)\b/,
+  en: /\b(?:Kyo|(?:Nagisa|Fuko|Kappei|Tomoyo|Yukine|Kotomi|Misae|Kyou|Ryou|Sunohara|Koumura|[Cc]ommon)(?:’s|'s)? branch|(?:Good|Bad|True) End|orbs? of light|Light orbs?|light orbs?|Kotomi's Affection|Heartbeat\s*☆?\s*High School)\b/,
   ja: /琴美|「光」|光玉|(?:渚|共通|通常)の分岐|\bEnding\b|アフターストーリー|ガンゲーム|後日談|略去|ルートプランナー|ルート案内|(?<!攻略)プラン|(?:グッド|バッド|トゥルー)エンド\d|AFTER STORYのバッドエンド|ときめき☆ハイスクール/,
 }
 
 function checkGlossary(lang: keyof typeof forbiddenCopy, text: string, source: string, condition = false) {
-  // Strip placeholder tokens like {orbs} before checking English glossary casing.
-  const stripped = lang === 'en' ? text.replace(/\{[^{}]+\}/g, '') : text
   // A dated safe tag distinguishes local branches within an ending group.
   const wording =
     lang === 'en' && source.endsWith('.safeTag')
-      ? stripped.replace(/^(?:Apr|May) \d{1,2} · ((?!Common\b)[A-Z][a-z]+)’s branch$/, '$1')
-      : stripped
+      ? text.replace(/^(?:Apr|May) \d{1,2} · ((?!Common\b)[A-Z][a-z]+)’s branch$/, '$1')
+      : text
   assert.doesNotMatch(wording, forbiddenCopy[lang], source)
   if (lang === 'en') assert.doesNotMatch(text, /\b(?:sandlot baseball|Fuuko|Yukimura)\b|'s route\b/i, source)
   if (lang === 'zh' && source.endsWith('.safeTag')) assert.doesNotMatch(text, /是否/, source)
