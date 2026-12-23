@@ -128,14 +128,6 @@
       "description": "CLANNAD.MOE の概要と、2008年版『CLANNAD Visual Guidebook』制作スタッフ・当時の記録を収めたページです。"
     }
   },
-  "discovery": {
-    "intro": "はじめに",
-    "home": "ホーム",
-    "timeline": "発売年表",
-    "staff": "スタッフ",
-    "buy": "購入案内",
-    "about": "サイトとクレジット"
-  },
   "markdown": {
     "warning": "ネタバレ注意：この章の全文にはネタバレが含まれます。",
     "upstream": "直前の分岐",
