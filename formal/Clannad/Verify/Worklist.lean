@@ -537,7 +537,8 @@ def EntryPass.label : EntryPass → String
 /-- Share title preconditions across open declarations. Search guard inventories
 first so a school save can use an entry unlocked by one of those searches. -/
 private def entryInventories (p : Program) (graph : Graph) (cg : CallGraph)
-    (tasks : Array Task) (idx : Tags) (db : Corpus) : IO Corpus := do
+    (tasks : Array Task) (idx : Tags) (db : Corpus) (phaseCache : PhaseCache) :
+    IO (Corpus × PhaseCache) := do
   let mut saves := #[]
   let mut guards := #[]
   for task in tasks do
@@ -562,42 +563,119 @@ private def entryInventories (p : Program) (graph : Graph) (cg : CallGraph)
   let guardJobs ← guards.mapM fun (entry,pred) =>
     IO.asTask (IO.lazyPure fun _ => guardedEntry p graph db entry pred profiles)
   let guarded ← integrate db guardJobs
+  let mut saveRequests : Array (List Observation × Std.HashSet Cursor) := #[]
+  for (entry,goal) in saves do
+    for save in savedEntryGoals p graph guarded entry goal do
+      saveRequests := saveRequests.push ([save], {})
+  let cache ← phaseCache.precomputeIO graph cg saveRequests
   let saveJobs ← saves.mapM fun (entry,goal) =>
-    IO.asTask (IO.lazyPure fun _ => savedEntry p graph cg guarded entry goal)
-  integrate guarded saveJobs
+    IO.asTask (IO.lazyPure fun _ => savedEntry p graph cg guarded entry goal cache)
+  let result ← integrate guarded saveJobs
+  return (result, cache)
 
 /-- Search open declarations on a shared snapshot and admit their checked
-continuations in declaration order, independently of worker scheduling. -/
-def discoverEntries (p : Program) (graph : Graph) (cg : CallGraph) (tasks : Array Task)
-    (idx : Tags) (db : Corpus) (missing : Std.HashSet (String × String)) (pass : EntryPass) :
-    IO Corpus := do
+continuations in declaration order, independently of worker scheduling.
+Reuses and returns empty-history phase layers across passes. -/
+def discoverEntriesCached (p : Program) (graph : Graph) (cg : CallGraph) (tasks : Array Task)
+    (idx : Tags) (db : Corpus) (missing : Std.HashSet (String × String)) (pass : EntryPass)
+    (phaseCache : PhaseCache := {}) : IO (Corpus × PhaseCache) := do
   let pending := tasks.filter fun t => missing.contains t.reportKey && !t.covered db
   if pass == .neighbors then
     let sites := pending.toList.flatMap fun t => t.plans.flatten.map (·.cursor)
-    return ← neighboringInputs p idx graph db sites
-  let db ← if pass == .inventory then entryInventories p graph cg pending idx db else pure db
+    return (← neighboringInputs p idx graph db sites, phaseCache)
+  let (db, phaseCache) ← if pass == .inventory then
+      entryInventories p graph cg pending idx db phaseCache
+    else pure (db, phaseCache)
   let points := if pass == .title then #[] else db.newPoints.map (·.2.path)
-  let workers ← pending.mapM fun task => IO.asTask (IO.lazyPure fun _ => Id.run do
+  let prepared := pending.map fun task =>
     let plans := task.plans.mergeSort (fun x y => x.length ≥ y.length)
-    let accept := fun (path : Path) (cut : Nat) =>
+    let accept : Path → Nat → Bool := fun path cut =>
       let actions := expand path.moves
       task.accepts ⟨path.state.names,actions.take cut,actions.drop cut,path.state⟩
+    (task, plans, accept)
+  let transferred : Array (Option Path) ←
     if pass == .transfer || pass == .finish then
-      let path := transferPlans p graph db plans accept
-      if path.isSome || pass == .transfer then return path
-    -- Reserve the widest search for declarations that also resisted input transfer.
+      let jobs ← prepared.mapM fun (_, plans, accept) =>
+        IO.asTask (IO.lazyPure fun _ => transferPlans p graph db plans accept)
+      jobs.mapM fun w => IO.wait w >>= IO.ofExcept
+    else
+      pure (Array.mkArray prepared.size none)
+  if pass == .transfer then
+    let mut result := db
+    for ((task, _, _), path?) in prepared.zip transferred do
+      if let some path := path? then
+        unless result.traces.size > db.traces.size && task.covered result do
+          result ← IO.ofExcept (result.add p idx (continueFork p path))
+    return (result, phaseCache)
+  -- Reserve the widest search for declarations that also resisted input transfer.
+  let budget := if pass == .finish then 5000000 else if pass == .inventory then 500000 else 100000
+  let mut emptyRequests : Array (List Observation × Std.HashSet Cursor) := #[]
+  let mut histRequests : Array (List Observation × Std.HashSet Cursor) := #[]
+  let mut openCount := 0
+  for ((task, plans, _), path?) in prepared.zip transferred do
+    if path?.isSome then continue
+    openCount := openCount + 1
     let sites := if pass == .inventory || pass == .finish then {} else task.historySites
-    let budget := if pass == .finish then 5000000 else if pass == .inventory then 500000 else 100000
-    for plan in plans do
-      if let some path := searchEntry p graph cg plan db.titles points sites
-          (task.key.1 == "includesSkipped") accept budget then return some path
-    return none)
+    if sites.isEmpty then
+      for plan in plans do
+        emptyRequests := emptyRequests.push (plan, {})
+    else
+      for plan in plans do
+        histRequests := histRequests.push (plan, sites)
+  let emptyCache ← phaseCache.precomputeIO graph cg emptyRequests
+  let passCache ← emptyCache.precomputeIO graph cg histRequests
+  let foundPaths : Array (Option Path) ←
+    if openCount < 8 then
+      let planArrays := prepared.map fun (_, plans, _) => plans.toArray
+      let mut winners := transferred
+      let mut planOffset := 0
+      while true do
+        let mut active := 0
+        for idx in [:prepared.size] do
+          if winners[idx]!.isNone && planOffset < planArrays[idx]!.size then
+            active := active + 1
+        if active == 0 then break
+        let batchSize := max 1 ((4 + active - 1) / active)
+        let mut waveJobs : Array (Nat × _root_.Task (Except IO.Error (Option Path))) := #[]
+        for off in [:batchSize] do
+          let pIdx := planOffset + off
+          for ((task, _, accept), idx) in prepared.zip (Array.range prepared.size) do
+            if winners[idx]!.isSome then continue
+            let some plan := planArrays[idx]![pIdx]? | continue
+            let sites := if pass == .inventory || pass == .finish then {} else task.historySites
+            let skip := task.key.1 == "includesSkipped"
+            let job ← IO.asTask (IO.lazyPure fun _ =>
+              searchEntry p graph cg plan db.titles points sites skip accept budget passCache)
+            waveJobs := waveJobs.push (idx, job)
+        for (idx, job) in waveJobs do
+          let res ← IO.wait job >>= IO.ofExcept
+          if winners[idx]!.isNone && res.isSome then
+            winners := winners.set! idx res
+        planOffset := planOffset + batchSize
+      pure winners
+    else
+      let taskJobs ← (prepared.zip transferred).mapM fun ((task, plans, accept), path?) => do
+        if let some path := path? then
+          return ← IO.asTask (pure (some path))
+        let sites := if pass == .inventory || pass == .finish then {} else task.historySites
+        let skip := task.key.1 == "includesSkipped"
+        IO.asTask (IO.lazyPure fun _ => Id.run do
+          for plan in plans do
+            if let some path := searchEntry p graph cg plan db.titles points sites
+                skip accept budget passCache then return some path
+          return none)
+      taskJobs.mapM fun w => IO.wait w >>= IO.ofExcept
   let mut result := db
-  for (task,worker) in pending.zip workers do
-    if let some path ← IO.wait worker >>= IO.ofExcept then
+  for ((task, _, _), path?) in prepared.zip foundPaths do
+    if let some path := path? then
       unless result.traces.size > db.traces.size && task.covered result do
         result ← IO.ofExcept (result.add p idx (continueFork p path))
-  return result
+  return (result, emptyCache)
+
+def discoverEntries (p : Program) (graph : Graph) (cg : CallGraph) (tasks : Array Task)
+    (idx : Tags) (db : Corpus) (missing : Std.HashSet (String × String)) (pass : EntryPass)
+    (phaseCache : PhaseCache := {}) : IO Corpus :=
+  (·.1) <$> discoverEntriesCached p graph cg tasks idx db missing pass phaseCache
 
 def query (p : Program) (ids : List String) (sections : Array Guide.Section) (table : Guide.Menus) : IO Unit := do
   let c ← IO.ofExcept (catalog p sections table)
@@ -635,8 +713,11 @@ def query (p : Program) (ids : List String) (sections : Array Guide.Section) (ta
   if let some hit := finalSearch.proved[key]? then return ← showResult hit.stop
   let cg := callGraph p graph
   let mut db := finalSearch.db
+  let mut phaseCache : PhaseCache := {}
   for pass in [EntryPass.title,.checkpoint,.inventory,.finish] do
-    db ← discoverEntries p graph cg #[task] idx db (.ofList [key]) pass
+    let (nextDb, nextCache) ← discoverEntriesCached p graph cg #[task] idx db (.ofList [key]) pass phaseCache
+    db := nextDb
+    phaseCache := nextCache
     if let some steps := existing db then return ← showResult steps
   throw (IO.userError "no checked witness within the search budget")
 

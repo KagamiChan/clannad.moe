@@ -525,10 +525,31 @@ def guardedEntry (p : Program) (graph : Graph) (db : Corpus) (entry : Nat)
           todo := todo.push next
   return none
 
+/-- Candidate save observations for `savedEntry`, used to precompute shared phases. -/
+def savedEntryGoals (p : Program) (graph : Graph) (db : Corpus)
+    (entry : Nat) (goal : Observation) : Array Observation := Id.run do
+  let conditions := goal.branch.toList ++ goal.scope.toList
+  let slots := (conditions.flatMap (fun (e,_) => readSlots e)).eraseDups
+  if slots.isEmpty then return #[]
+  let some start := p.entries[entry]? | return #[]
+  unless graph.nodes.any (fun n => n.pos.scene == start.scene && schoolTransfer p n.pos false) do return #[]
+  let titles := db.titles.filter fun t => (t.step p (.enter entry)).isSome
+  let mut out := #[]
+  for node in graph.nodes do
+    unless schoolTransfer p node.pos true do continue
+    let pairs := saveSlots p node.pos
+    unless slots.all (fun k => (pairs.lookup k).isSome) do continue
+    let ready := fun (t : Path) =>
+      let locals := pairs.map fun (src,dst) => (src,t.state.regs.read dst)
+      conditions.all fun (e,b) => (e.eval locals != 0) == b
+    if titles.any ready then continue
+    out := out.push {goal with cursor := node.pos, action := some .advance}
+  return out
+
 /-- Try the consumer's tests on the school locals immediately before archiving
 them. The original consumer still checks the save, load and full history. -/
 def savedEntry (p : Program) (graph : Graph) (cg : CallGraph) (db : Corpus)
-    (entry : Nat) (goal : Observation) : Option Path := Id.run do
+    (entry : Nat) (goal : Observation) (phaseCache : PhaseCache := {}) : Option Path := Id.run do
   let conditions := goal.branch.toList ++ goal.scope.toList
   let slots := (conditions.flatMap (fun (e,_) => readSlots e)).eraseDups
   if slots.isEmpty then return none
@@ -546,7 +567,7 @@ def savedEntry (p : Program) (graph : Graph) (cg : CallGraph) (db : Corpus)
     let save := {goal with cursor := node.pos, action := some .advance}
     let accept := fun (path : Path) (_ : Nat) =>
       (firstTitle p path).any fun t => ready t && (t.step p (.enter entry)).isSome
-    let some path := searchEntry p graph cg [save] titles #[] {} false accept 5000000 | continue
+    let some path := searchEntry p graph cg [save] titles #[] {} false accept 5000000 phaseCache | continue
     return firstTitle p path
   return none
 
