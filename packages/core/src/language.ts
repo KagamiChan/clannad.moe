@@ -23,6 +23,26 @@ export function localeSeparator(lang: Lang | LangKey): string {
   return lang === 'ja' ? '・' : ' · '
 }
 
+export function localeSlash(lang: Lang | LangKey): string {
+  return lang === 'ja' ? '／' : ' / '
+}
+
+export function localeParenPair(lang: Lang | LangKey, spaced = false): readonly [open: string, close: string] {
+  return lang === 'en' ? [spaced ? ' (' : '(', ')'] : ['（', '）']
+}
+
+export function localeParens(lang: Lang | LangKey, text: string): string {
+  const [open, close] = localeParenPair(lang, true)
+  return open + text + close
+}
+
+export function localeSentenceJoin(
+  lang: Lang | LangKey,
+  parts: readonly (string | null | undefined | false)[],
+): string {
+  return parts.filter((part): part is string => Boolean(part)).join(lang === 'en' ? ' ' : '')
+}
+
 export function preferredLanguage(cookie?: string | null, acceptLanguage?: string | null): Lang {
   const stored = cookie
     ?.split(';')

@@ -24,7 +24,7 @@ import { DisclosureCard } from '@/components/ui/disclosure'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { cn, isImeKey } from '@/lib/utils'
-import { coreValue, localeSeparator, m, type Lang } from './i18n'
+import { coreValue, localeParens, localeSeparator, m, type Lang } from './i18n'
 import { EventIcon } from './icons'
 import { linkClass, pivotClass, type CompanionModel, type SaveControls } from './companion-model'
 import { manifest } from './manifest'
@@ -592,7 +592,8 @@ function OrbSources({ model, domain }: PlannerProgressProps) {
             return (
               <div key={String(after)} className="mt-3 text-xs">
                 <h4 className="font-semibold text-[var(--accent-sky-deep)]">
-                  {after ? 'AFTER STORY' : m.ui_route_era_school({}, locale)} ({sources.length})
+                  {after ? 'AFTER STORY' : m.ui_route_era_school({}, locale)}
+                  {localeParens(lang, String(sources.length))}
                 </h4>
                 <ul className="divide-y divide-border">
                   {sources.map((item) => {

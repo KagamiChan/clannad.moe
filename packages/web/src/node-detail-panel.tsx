@@ -16,7 +16,7 @@ import { ChoiceHint, CommentBody, CommentSegments, ConditionRules, OptionEventSe
 import { qualifyCommentLinks } from './comment-template'
 import { GameMenu } from './game-menu'
 import { chapterTitles, distinctNoteTitle, nodeFacts } from './presentation'
-import { localeSeparator, m, sectionTitle, type Lang } from './i18n'
+import { localeParens, localeSeparator, m, sectionTitle, type Lang } from './i18n'
 import { jumpTargetTitle } from './manifest'
 import type { GraphNode, Section } from '@clannad/core/types'
 import { Skeleton } from '@/components/ui/skeleton'
@@ -408,8 +408,8 @@ function ChoiceMenuDetail(props: Props) {
                     {label}
                   </button>
                   {missing.length > 0 && (
-                    <span data-save-requires className="ml-1 text-amber-900">
-                      ({missing.join(sep)})
+                    <span data-save-requires className="text-amber-900">
+                      {localeParens(lang, missing.join(sep))}
                     </span>
                   )}
                   <SavePrior

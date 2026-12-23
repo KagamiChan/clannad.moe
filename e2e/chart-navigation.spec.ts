@@ -121,7 +121,7 @@ test.describe(() => {
 
   test('zoom controls fit at 320px in all languages', async ({ page, guide }) => {
     await guide.gotoChapter('en', 'public/apr-24')
-    const reset = page.getByRole('button', { name: /^\d+% — Reset zoom to 100%$/ })
+    const reset = page.getByRole('button', { name: /^\d+% · Reset zoom to 100%$/ })
     await waitForHydration(page)
     // At 320px the first fork fits at full size. The distant menu requires panning.
     await expect(reset).toHaveText('100%')
@@ -153,7 +153,7 @@ test.describe(() => {
     const manualZoom = await storedZoom()
     await page.locator('.zoom-fit').click()
     const fitted = parseInt(await reset.innerText(), 10)
-    await expect(reset).toHaveAttribute('aria-label', fitted + '% — Reset zoom to 100%')
+    await expect(reset).toHaveAttribute('aria-label', fitted + '% · Reset zoom to 100%')
     expect(fitted >= 35 && fitted < 100, 'Tall chapters fit at a legible scale').toBeTruthy()
     expect(await storedZoom()).toBe(manualZoom)
     await page.reload()

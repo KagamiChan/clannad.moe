@@ -1,7 +1,7 @@
 import data from './generated/skip-paths.json'
 import type { SkipPaths } from '@clannad/core/skip-causes'
 import { ruleDate } from './comment-template'
-import { m, type Lang } from './i18n'
+import { localeParens, m, type Lang } from './i18n'
 import { jumpTargetTitle } from './manifest'
 import type { CommentSelectSegment, GraphNode, NodeIndexEntry } from '@clannad/core/types'
 
@@ -34,7 +34,7 @@ export function skipExplanation(node: GraphNode, index: ReadonlyMap<string, Node
       { kind: 'text', text: ' → ' },
       link(nodeId, 'red'),
     ]
-    if (skipped) segments.push({ kind: 'text', text: ' (' + m.ui_includes_skipped({}, locale) + ')' })
+    if (skipped) segments.push({ kind: 'text', text: localeParens(lang, m.ui_includes_skipped({}, locale)) })
     const date =
       parent.sectionId === source.sectionId ? undefined : ruleDate(jumpTargetTitle(parent.sectionId, lang), segments)
     const key = [parentId, nodeId, skipped].join(':')

@@ -3,7 +3,18 @@ import { qualifyCommentLinks } from './comment-template'
 import { distinctNoteTitle, chapterTitles, nodeFacts, presentChapter } from './presentation'
 import type { ChapterContent, ChapterGroup, ChapterItem, ChapterPart } from './chapter-types'
 import { cachedLoad, loadMenuTable, loadNodeIndex, loadSection } from './data'
-import { coreValue, kindLabel, loadUi, localeSeparator, m, routeLabel, sectionTitle, type Lang } from './i18n'
+import {
+  coreValue,
+  kindLabel,
+  loadUi,
+  localeParenPair,
+  localeSentenceJoin,
+  localeSeparator,
+  m,
+  routeLabel,
+  sectionTitle,
+  type Lang,
+} from './i18n'
 import type { SteamMenu } from './localize-guide'
 import { eventMarks, manifest, routeEntry, sectionExists } from './manifest'
 import type { OptionAttribution } from '@clannad/core/option-events'
@@ -132,15 +143,16 @@ export function buildChapter(
         }
         const outcome = choice.outcome
         if (outcome) {
-          parts.push({ text: ' — ' + outcome.text })
+          parts.push({ text: sep + outcome.text })
           if (outcome.kind === 'retry' || outcome.kind === 'conditional-retry') {
             const parent = index.get(menu.parentId)
             if (parent) {
               const label = outcome.kind === 'retry' ? m.ui_retry_menu : m.ui_conditional_retry
+              const [openParen, closeParen] = localeParenPair(lang, true)
               parts.push(
-                { text: ' (' },
+                { text: openParen },
                 nodeLink({ sectionId: parent.sectionId, nodeId: menu.parentId }, label({}, locale)),
-                { text: ')' },
+                { text: closeParen },
               )
             }
           }
@@ -244,7 +256,7 @@ export function buildChapter(
       groups.push({
         kind: 'skip',
         label: explanation.heading,
-        note: explanation.lead + ' ' + explanation.description,
+        note: localeSentenceJoin(lang, [explanation.lead, explanation.description]),
         items: explanation.rules.map((rule) => ({ parts: ruleParts(rule) })),
       })
     }

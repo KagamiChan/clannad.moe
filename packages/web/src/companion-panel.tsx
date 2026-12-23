@@ -36,7 +36,7 @@ import {
 import { Button } from '@/components/ui/button'
 import { NativeSelect } from '@/components/ui/native-select'
 import { cn } from '@/lib/utils'
-import { coreValue, localeSeparator, m, routeLabel, sectionTitle, type Lang } from './i18n'
+import { coreValue, localeParens, localeSeparator, localeSlash, m, routeLabel, sectionTitle, type Lang } from './i18n'
 import { CommentSegments } from './comment-body'
 import { qualifyCommentLinks } from './comment-template'
 import { LightOrbMark } from './brand'
@@ -156,7 +156,8 @@ function TargetPicker({ model, picker, school, focus }: PickerProps) {
     )
     return duplicates.length < 2
       ? ''
-      : chapterTitle(pathPlanner.sectionOf(id)) + ' (' + (duplicates.findIndex((item) => item.id === id) + 1) + ')'
+      : chapterTitle(pathPlanner.sectionOf(id)) +
+          localeParens(lang, String(duplicates.findIndex((item) => item.id === id) + 1))
   }
 
   const idle = !query && filter === 'all' && group === 'ending'
@@ -644,10 +645,10 @@ function ActivePlanView({ model, planner, chosen, activePlan, onTabChange }: Act
       ? [
           m.ui_plan_rewind({}, locale),
           ...(conflict.before
-            ? [conflict.before.map(displayTitle).join(' / '), m.ui_plan_rewind_then({}, locale)]
+            ? [conflict.before.map(displayTitle).join(localeSlash(lang)), m.ui_plan_rewind_then({}, locale)]
             : []),
-          conflict.accepts.map((id) => answerLabel(model, conflict.key, id, conflictSite)).join(' / '),
-        ].join(' ')
+          conflict.accepts.map((id) => answerLabel(model, conflict.key, id, conflictSite)).join(localeSlash(lang)),
+        ].join(localeSeparator(lang))
       : null
   useEffect(() => {
     if (rewindSummary) return announce(rewindSummary, { politeness: 'polite' })
@@ -915,7 +916,7 @@ function ActivePlanView({ model, planner, chosen, activePlan, onTabChange }: Act
               <div>
                 {conflict.before.map((choice, i) => (
                   <span key={choice}>
-                    {i > 0 && ' / '}
+                    {i > 0 && localeSlash(lang)}
                     {jump(choice, true)}
                   </span>
                 ))}
@@ -927,7 +928,7 @@ function ActivePlanView({ model, planner, chosen, activePlan, onTabChange }: Act
           <div>
             {conflict.accepts.map((id, index) => (
               <span key={id ?? 'skip'}>
-                {index > 0 && ' / '}
+                {index > 0 && localeSlash(lang)}
                 {id && id !== conflict.key ? (
                   jump(pathPlanner.siteChoice(conflictSite, id), true)
                 ) : (
@@ -1129,7 +1130,7 @@ function HistoryQuestions({
           <small className="block text-[var(--accent-leaf)]">
             {m.ui_plan_critical({}, locale)}
             {localeSeparator(lang)}
-            {needed.join(' / ')}
+            {needed.join(localeSlash(lang))}
           </small>
         )}
         <NativeSelect
@@ -1273,7 +1274,7 @@ function PlanChecklist({
                   >
                     <input
                       type="checkbox"
-                      aria-label={m.ui_plan_complete({}, locale) + ' ' + displayTitle(step.menu)}
+                      aria-label={m.ui_plan_complete({}, locale) + localeSeparator(lang) + displayTitle(step.menu)}
                       checked={checked.includes(tick(step.choice))}
                       className="mt-0.5 size-4 shrink-0 accent-[var(--accent-sky)]"
                       onChange={(event) =>
