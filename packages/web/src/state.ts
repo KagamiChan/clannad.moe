@@ -1,5 +1,4 @@
-import { migrateProgress } from '@clannad/core/save'
-import { isSteamAchievementId } from './steam-achievements'
+import { migrateProgress } from '@clannad/core/progress-keys'
 import { atom } from 'jotai'
 import { atomWithStorage } from 'jotai/utils'
 import type { RunHistory } from '@clannad/core/path-planner'
@@ -68,6 +67,7 @@ const stringListStorage = storage<string[]>((v, fallback) =>
 
 const record = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v)
 const nodeId = (v: unknown): v is string => typeof v === 'string' && /^[a-z0-9_]+_\d{4}$/.test(v)
+const steamAchievementId = (v: unknown): v is string => typeof v === 'string' && /^ACH_[A-Z0-9_]+$/.test(v)
 const historyStorage = storage<RunHistory>((v, fallback) => {
   if (!record(v)) return fallback
   const history: RunHistory = {}
@@ -123,7 +123,7 @@ export const guidePanelAtom = atom<Panel>(null)
 export const plannerTargetAtom = atomWithStorage<string>(
   'clannad:plannerTarget',
   '',
-  storage<string>((v) => (nodeId(v) || isSteamAchievementId(v) ? v : '')),
+  storage<string>((v) => (nodeId(v) || steamAchievementId(v) ? v : '')),
 )
 export const plannerOverlayAtom = atomWithStorage<boolean>('clannad:plannerOverlay', true, booleanStorage)
 export const plannerHistoryAtom = atomWithStorage<RunHistory>('clannad:plannerHistory', {}, historyStorage)

@@ -1,10 +1,8 @@
-import { getSteamAchievement, steamAchievementTitle } from '../steam-achievements'
 import { Link } from '@tanstack/react-router'
 import { useAtomValue, useSetAtom } from 'jotai'
 import { ArrowRight, BookOpen, CornerDownRight } from 'lucide-react'
 import type { ReactNode } from 'react'
 import { useAsyncResource } from '../use-async-resource'
-import { loadResumeIndex } from '../data'
 import { resolveResumeSection } from '../data-codec'
 import { LANG_KEY, localeSeparator, m, type Lang } from '../i18n'
 import { sectionLink } from '../manifest'
@@ -17,22 +15,26 @@ const secondaryAction =
 
 const NODE_ID_PATTERN = /^[a-z0-9_]+_\d+$/
 
+const loadAchievements = () => import('../steam-achievements')
+const loadResumeIndex = async (lang: Lang) => (await import('../data')).loadResumeIndex(lang)
+
 function useResume(lang: Lang) {
   const progress = useAtomValue(progressAtom)
   const target = useAtomValue(plannerTargetAtom)
   const synced = useAtomValue(lastSaveSyncAtom)
-  const achievement = getSteamAchievement(target)
+  const { value: achievements } = useAsyncResource(loadAchievements, target || undefined)
+  const achievement = achievements?.getSteamAchievement(target)
   const hasNodeProgress = progress.some((id) => NODE_ID_PATTERN.test(id))
-  const needsIndex = hasNodeProgress || Boolean(target && !achievement)
+  const needsIndex = hasNodeProgress || Boolean(target && achievements && !achievement)
   const { value: index } = useAsyncResource(loadResumeIndex, needsIndex ? lang : undefined)
-  if (needsIndex && !index) return
+  if ((target && !achievements) || (needsIndex && !index)) return
 
   const locale = { locale: lang }
   const planned = index && target ? index.targets[target] : undefined
   const last = index ? [...progress].reverse().find((id) => Boolean(resolveResumeSection(index, id))) : undefined
   const sectionId = (last && index ? resolveResumeSection(index, last) : undefined) || 'public/apr-14'
   if (achievement || planned) {
-    const title = achievement ? steamAchievementTitle(achievement, lang) : planned!
+    const title = achievement ? achievements!.steamAchievementTitle(achievement, lang) : planned!
     return {
       sectionId,
       openPlan: true,
