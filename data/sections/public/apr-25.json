@@ -245,6 +245,14 @@
           "scene": "seen6425.ss",
           "line": 668
         }
+      ],
+      "asideRefs": [
+        {
+          "kind": "route",
+          "routeId": "nagisa",
+          "effect": "enter",
+          "color": "blue"
+        }
       ]
     },
     {
@@ -326,6 +334,14 @@
             "line": 252,
             "taken": false
           }
+        }
+      ],
+      "asideRefs": [
+        {
+          "kind": "route",
+          "routeId": "public",
+          "effect": "enter",
+          "color": "blue"
         }
       ]
     },
@@ -865,7 +881,7 @@
       },
       "routeBadges": [],
       "asideNoteIds": [
-        "node.apr25_0220.aside.0"
+        "aside.prankLevelOrMaster"
       ],
       "scriptScopes": [
         [
@@ -909,7 +925,7 @@
       },
       "routeBadges": [],
       "asideNoteIds": [
-        "node.apr25_0230.aside.0"
+        "aside.prankLevelOrMaster"
       ],
       "scriptScopes": [
         [
@@ -953,7 +969,7 @@
       },
       "routeBadges": [],
       "asideNoteIds": [
-        "node.apr25_0240.aside.0"
+        "aside.prankLevelOrMaster"
       ],
       "scriptScopes": [
         [
@@ -988,7 +1004,7 @@
       },
       "routeBadges": [],
       "asideNoteIds": [
-        "node.apr25_0250.aside.0"
+        "aside.prankLevelOrMaster"
       ],
       "scriptScopes": [
         [

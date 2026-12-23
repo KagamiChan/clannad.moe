@@ -119,6 +119,6 @@
     "node.apr20_0270.comment.rule.0": "After {0}, whether you need to choose again tomorrow night depends on the status of {1} and {2}.",
     "node.apr20_0270.comment.rule.1": "On April 21, if neither {1} nor {2} is active, you stay on the {3} during the day and automatically enter {4} at night.",
     "node.apr20_0270.comment.rule.2": "If you’re still on {1} or {2} that afternoon, you have one more chance that night to enter {4} by choosing {6} at {5}.",
-    "aside.kappeiGoodEnding": "Kappei’s Good Ending is out of reach, but you can still enter his chapter. Finding him a place to stay leads to Common Bad Ending 1. Declining to help leads to Common Bad Ending 2."
+    "aside.kappeiGoodEnding": "{1} is out of reach, but you can still enter {0}. Finding him a place to stay leads to {2}. Declining to help leads to {3}."
   }
 }

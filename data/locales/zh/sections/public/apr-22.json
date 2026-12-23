@@ -108,10 +108,10 @@
     "node.apr22_0760.comment.eventNote": "",
     "node.apr22_0760.comment.select": "常规恶作剧（通常成功两次即达 Master）\n• 4月21日起 {0}\n• 4月22日起 {1}\n• 4月23日起 {2}\n• 4月24日起 {3}\n4月29日另有特殊恶作剧{4}，此外还有隐藏剧情。已达 Master 通常会返回菜单，例外和重试以当天选项说明为准。",
     "node.apr22_0770.text": "用鼻子喝饮料",
-    "node.apr22_0770.aside.0": "「用鼻子喝饮料」升级/达成",
     "node.apr22_0780.text": "丢到别的地方",
-    "node.apr22_0780.aside.0": "「丢到别的地方」升级",
     "subgraph.group_apr22_0400.label": "春原的玩笑（一）",
-    "subgraph.group_apr22_0730.label": "风子大师（二）"
+    "subgraph.group_apr22_0730.label": "风子大师（二）",
+    "aside.prankLevelOrMaster": "提升一级或达成 Master",
+    "aside.prankLevelUp": "提升一级"
   }
 }

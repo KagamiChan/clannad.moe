@@ -40,6 +40,6 @@
     "node.apr26_0260.text": "Common Bad Ending",
     "node.apr26_0260.safeTag": "Apr 26 · Alone in the hall",
     "node.apr26_0260.guideNote": "If Tomoya skipped the Gunfight and walks home alone on April 26, either hallway choice leads to the Common Bad Ending.",
-    "node.apr26_0230.aside.0": "Both choices appear even if Tomoya missed Fuko on April 18. On this walk home alone, either choice leads to the Common Bad Ending."
+    "node.apr26_0230.aside.0": "Both choices appear even if Tomoya missed Fuko on April 18. On this walk home alone, either choice leads to the {0}."
   }
 }

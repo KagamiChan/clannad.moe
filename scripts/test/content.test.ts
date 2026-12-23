@@ -1,5 +1,5 @@
 import { generateSearchIndexes } from '../web/generate-search.ts'
-import { matchesMenuTitle, checkCommentTemplates } from '../web/validate-ui.ts'
+import { matchesMenuTitle, checkCommentTemplates, checkAsideTemplates } from '../web/validate-ui.ts'
 import { loadGuide, readGuideJson } from '../planner/guide-loader.ts'
 import { detailStoryExamples, cardStoryExamples } from '../../packages/web/src/stories/node-examples.ts'
 import { classifyDetailNode } from '@clannad/core/node-schema'
@@ -336,6 +336,21 @@ test('comment templates reject raw tags and unlinked guide references', () => {
   }
 })
 
+test('aside templates reject out-of-range placeholders, stray markup and unused refs', () => {
+  const asideNode = {
+    asideNoteIds: ['aside.0'],
+    asideRefs: [
+      { kind: 'node' as const, sectionId: 's', nodeId: 'target', color: 'blue' as const },
+      { kind: 'route' as const, routeId: 'r', effect: 'enter' as const, color: 'blue' as const },
+    ],
+  }
+  const errors = (text: string) => collect((check) => checkAsideTemplates(asideNode, { 'aside.0': text }, check))
+  assert.deepEqual(errors('Return to {0} on {1}.'), [])
+  assert.ok(errors('Return to {0}, {1}, {2}.').some((error) => error.includes('out of range')))
+  assert.ok(errors('Return to <blue>{0}</blue> on {1}.').some((error) => error.includes('markup')))
+  assert.ok(errors('Return to {0}.').some((error) => error.includes('drops asideRefs[1]')))
+})
+
 test('event notes and option notes own validated and localized references', () => {
   assert.deepEqual(templateErrors({}), [])
   for (const field of ['note', 'option']) {
@@ -513,11 +528,15 @@ test('the complete drawer catalog follows the six semantic contracts', () => {
   const drawerFeatures = new Map<string, Set<string>>()
   const cardFeatures = new Map<string, Set<string>>()
   const search = new Map(searchIndexes.zh.docs.map((doc) => [doc.nodeId, doc]))
+  const zhNodeIndex = new Map(Object.entries(buildNodeIndex('zh')))
+  const zhRouteText = routeTextResolver(guide.chunkValues('zh', 'core'))
   for (const section of sections) {
     const { values } = readLocale('zh', 'sections/' + section.sectionId + '.json')
     const localized = localizeSection(section, values, {
       choices: liveChoiceNodes(menuTable),
       liveMenuIds: [...liveChoices],
+      nodeIndex: zhNodeIndex,
+      routeText: zhRouteText,
     })
     const attribution = buildOptionAttribution(localized, eventMarks)
     const chart = displayKinds(localized)

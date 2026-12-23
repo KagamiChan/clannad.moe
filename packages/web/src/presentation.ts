@@ -125,6 +125,7 @@ export function nodeFacts(section: Section, node: GraphNode, lang: Lang, context
   const asideNotes: NoteFact[] = (node.asideNotes ?? []).map((text, i) => ({
     id: node.id + ':aside:' + i,
     text,
+    segments: node.asideNoteSegments?.[i],
   }))
   const owned = comment && { id: node.id + ':comment', comment }
   const readingNotes = [...asideNotes, ...notes]

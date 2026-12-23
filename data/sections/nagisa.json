@@ -2604,7 +2604,21 @@
       "asideNoteIds": [
         "aside.lastShot"
       ],
-      "eventMark": "Basketball"
+      "eventMark": "Basketball",
+      "asideRefs": [
+        {
+          "kind": "route",
+          "routeId": "nagisa",
+          "effect": "enter",
+          "color": "blue"
+        },
+        {
+          "kind": "node",
+          "sectionId": "nagisa",
+          "nodeId": "nagisa_1700",
+          "color": "blue"
+        }
+      ]
     },
     {
       "id": "nagisa_1640",
@@ -3672,6 +3686,14 @@
       "retryAfter": [
         "nagisa_0700",
         "nagisa_0810"
+      ],
+      "asideRefs": [
+        {
+          "kind": "node",
+          "sectionId": "nagisa",
+          "nodeId": "nagisa_0300",
+          "color": "blue"
+        }
       ]
     },
     {

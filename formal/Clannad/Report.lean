@@ -62,9 +62,10 @@ def diagNote (diag : SearchDiag) : Option String :=
     some s!"{diag.indexedHitsTried} indexed hit(s) produced no checked candidate"
   else none
 
-/-- Collect `(trace, start)` prefix offsets needed by `graphFindings` and
-`menuFindingsIO` so `checkDomains` replays each needed trace at most once. -/
-private def reportPrefixOffsets (c : Catalog) (chapters : Array Guide.Section)
+/-- Collect `(trace, start)` prefix offsets needed by `graphFindings`,
+`menuFindingsIO`, and `nodeSkipEvidence` so `checkDomains` replays each needed
+trace at most once. -/
+private def reportPrefixOffsets (p : Program) (c : Catalog) (chapters : Array Guide.Section)
     (menus : Array GameMenu) (d : Discovery) (opts : VerifyOptions) :
     Std.HashMap Nat (Std.HashSet Nat) := Id.run do
   let mut needed : Std.HashMap Nat (Std.HashSet Nat) := {}
@@ -94,26 +95,63 @@ private def reportPrefixOffsets (c : Catalog) (chapters : Array Guide.Section)
             j.target.sectionId == ch.sectionId && j.target.nodeId == dst) then continue
         for hit in hits do
           needed := addHit needed hit
+  if opts.includes .history then
+    needed := historySkipOffsets p c chapters d.db d.proved needed
   return needed
 
-/-- The report is always computed from the final corpus, never from a discovery
-or expansion-time `Downstream` cache. Reusing that cache would let a group,
-strategy or light outcome checked on an earlier snapshot keep a `PASS` that the
-final traces no longer support. `--corpus` and live runs share this path. -/
-private def checkDomains (p : Program) (graph : Graph) (c : Catalog) (book chapters : Array Guide.Section)
+private structure DomainPhase1 where
+  p : Program
+  c : Catalog
+  chapters : Array Guide.Section
+  table : Guide.Menus
+  menus : Array GameMenu
+  d : Discovery
+  opts : VerifyOptions
+  lights : Bool
+  prefixJobs : PrefixCacheJobs
+  badgesTask : Option (_root_.Task (Except IO.Error (Array Finding)))
+  formulaTask : Option (_root_.Task (Except IO.Error (Array Finding)))
+  persistentTask : Option (_root_.Task (Except IO.Error (Array Finding)))
+  promptTask : Option (_root_.Task (Except IO.Error (Array Finding)))
+  menuOutcomeTask : Option (_root_.Task (Except IO.Error (Array Finding)))
+  menuLoopTask : Option (_root_.Task (Except IO.Error (Array Finding)))
+  jumpWorkers : Array (_root_.Task (Except IO.Error (Array Finding)))
+  choiceJobs : Array (_root_.Task (Except IO.Error ChoiceResults))
+  downstreamJobs : Option DownstreamJobs
+
+private structure DomainPhase2 where
+  c : Catalog
+  chapters : Array Guide.Section
+  table : Guide.Menus
+  d : Discovery
+  opts : VerifyOptions
+  lights : Bool
+  badgesTask : Option (_root_.Task (Except IO.Error (Array Finding)))
+  graphWorkers : Array (_root_.Task (Except IO.Error (Array Finding)))
+  historyJobs : Array (_root_.Task (Except IO.Error (Array Finding)))
+  formulaTask : Option (_root_.Task (Except IO.Error (Array Finding)))
+  persistentTask : Option (_root_.Task (Except IO.Error (Array Finding)))
+  promptTask : Option (_root_.Task (Except IO.Error (Array Finding)))
+  menuOptionJobs : Array (_root_.Task (Except IO.Error (Array Finding)))
+  menuOutcomeTask : Option (_root_.Task (Except IO.Error (Array Finding)))
+  menuLoopTask : Option (_root_.Task (Except IO.Error (Array Finding)))
+  jumpWorkers : Array (_root_.Task (Except IO.Error (Array Finding)))
+  downstreamJobs : Option DownstreamJobs
+
+/-- Launch all domain leaf tasks that do not depend on `TracePrefixCache`,
+concurrently with `launchPrefixCache`. Always passes an empty `{}` `Downstream`
+cache so the final report is computed from scratch on the finalized corpus. -/
+private def launchDomainPhase1 (p : Program) (graph : Graph) (c : Catalog) (book chapters : Array Guide.Section)
     (table : Guide.Menus) (menus : Array GameMenu) (claims : Array PersistentClaim)
-    (idx : Tags) (locale : Array LocaleOutcome) (languages : Array String)
-    (d : Discovery) (opts : VerifyOptions) : IO Report := do
+    (locale : Array LocaleOutcome) (languages : Array String)
+    (d : Discovery) (opts : VerifyOptions) : IO DomainPhase1 := do
   -- Keep all `IO.wait` coordination on the main thread so worker threads in
   -- Lean's fixed-size task pool only run leaf computations and never deadlock.
-  let cache ← buildPrefixCache p d.db (reportPrefixOffsets c chapters menus d opts)
+  let prefixJobs ← launchPrefixCache p d.db (reportPrefixOffsets p c chapters menus d opts)
   let lights := opts.lights book
   let badgesTask ← if opts.includes .badges then
     some <$> IO.asTask (IO.lazyPure fun _ => chapters.flatMap (badgeFindings · d.proved))
   else pure none
-  let graphWorkers ← if opts.includes .graph then
-    chapters.mapM fun ch => IO.asTask (IO.lazyPure fun _ => graphFindings p c ch d.db d.proved cache)
-  else pure #[]
   let formulaTask ← if opts.includes .history then
     some <$> IO.asTask (IO.lazyPure fun _ =>
       chapters.flatMap fun ch => ch.nodes.flatMap fun n => formulaFindings p c n d.db)
@@ -133,48 +171,87 @@ private def checkDomains (p : Program) (graph : Graph) (c : Catalog) (book chapt
   let jumpWorkers ← if opts.includes .jumps then
     chapters.mapM fun ch => IO.asTask (IO.lazyPure fun _ => jumpFindings p c ch d.db d.proved ++ commentFindings p c ch d.db)
   else pure #[]
-  let historyRows ← if opts.includes .history then
-    historyFindings p c chapters d.db d.proved
+  let choiceJobs ← if opts.includes .history then
+    launchChapterChoices p c chapters d.db d.proved
   else pure #[]
-  let menuOptionRows ← if opts.includes .menus then
-    menuFindingsIO p menus d.db cache
+  let downstreamJobs ← if opts.includes .menus || lights then
+    some <$> launchDownstream p graph c book table d.db (opts.includes .menus) lights {}
+  else pure none
+  return ⟨p, c, chapters, table, menus, d, opts, lights, prefixJobs, badgesTask, formulaTask,
+    persistentTask, promptTask, menuOutcomeTask, menuLoopTask, jumpWorkers, choiceJobs, downstreamJobs⟩
+
+/-- Join `TracePrefixCache` on the main thread and immediately launch
+cache-dependent `graphWorkers` and `menuFindings` shards, then join
+`chapterChoices` and launch `chapterHistory` tasks. -/
+private def advanceDomainPhase2 (ph1 : DomainPhase1) : IO DomainPhase2 := do
+  let cache ← joinPrefixCache ph1.d.db.traces.size ph1.prefixJobs
+  let graphWorkers ← if ph1.opts.includes .graph then
+    ph1.chapters.mapM fun ch => IO.asTask (IO.lazyPure fun _ => graphFindings ph1.p ph1.c ch ph1.d.db ph1.d.proved cache)
   else pure #[]
-  let hiddenRows ← if opts.includes .menus || lights then do
-    let (_,_,rows) ← downstream p graph c book table idx d.db false (opts.includes .menus) lights {}
-    pure rows
+  let menuOptionJobs ← if ph1.opts.includes .menus then
+    launchMenuFindings ph1.p ph1.menus ph1.d.db cache
   else pure #[]
+  let historyJobs ← if ph1.opts.includes .history then do
+    let choices ← joinChapterChoices ph1.choiceJobs
+    launchChapterHistory ph1.p ph1.c ph1.chapters ph1.d.db ph1.d.proved choices cache
+  else pure #[]
+  return ⟨ph1.c, ph1.chapters, ph1.table, ph1.d, ph1.opts, ph1.lights, ph1.badgesTask,
+    graphWorkers, historyJobs, ph1.formulaTask, ph1.persistentTask, ph1.promptTask,
+    menuOptionJobs, ph1.menuOutcomeTask, ph1.menuLoopTask, ph1.jumpWorkers, ph1.downstreamJobs⟩
+
+/-- Join all remaining domain leaf tasks on the main thread in deterministic
+report order and annotate `EVIDENCE_GAP` diagnostics. -/
+private def joinDomains (ph2 : DomainPhase2) : IO Report := do
+  let hiddenRows ← match ph2.downstreamJobs with
+    | some jobs => do
+      let (_,_,rows) ← joinDownstream jobs
+      pure rows
+    | none => pure #[]
   let mut rows := #[]
-  if let some task := badgesTask then
+  if let some task := ph2.badgesTask then
     rows := rows ++ (← IO.wait task >>= IO.ofExcept)
-  if opts.includes .graph then
-    let edges ← collectRows graphWorkers
-    rows := rows ++ edges ++ presentationFindings c chapters edges opts.sectionId.isSome
-  if opts.includes .history then
-    rows := rows ++ historyRows
-    if let some task := formulaTask then
+  if ph2.opts.includes .graph then
+    let edges ← collectRows ph2.graphWorkers
+    rows := rows ++ edges ++ presentationFindings ph2.c ph2.chapters edges ph2.opts.sectionId.isSome
+  if ph2.opts.includes .history then
+    rows := rows ++ (← joinChapterHistory ph2.historyJobs)
+    if let some task := ph2.formulaTask then
       rows := rows ++ (← IO.wait task >>= IO.ofExcept)
-  if let some task := persistentTask then
+  if let some task := ph2.persistentTask then
     rows := rows ++ (← IO.wait task >>= IO.ofExcept)
-    if lights then
+    if ph2.lights then
       rows := rows ++ hiddenRows.filter (·.kind == "hiddenOutcome")
-  if opts.includes .menus then
-    let promptRows ← match promptTask with | some t => IO.wait t >>= IO.ofExcept | none => pure #[]
-    let outcomeRows ← match menuOutcomeTask with | some t => IO.wait t >>= IO.ofExcept | none => pure #[]
-    let loopRows ← match menuLoopTask with | some t => IO.wait t >>= IO.ofExcept | none => pure #[]
+  if ph2.opts.includes .menus then
+    let promptRows ← match ph2.promptTask with | some t => IO.wait t >>= IO.ofExcept | none => pure #[]
+    let menuOptionRows ← joinMenuFindings ph2.menuOptionJobs
+    let outcomeRows ← match ph2.menuOutcomeTask with | some t => IO.wait t >>= IO.ofExcept | none => pure #[]
+    let loopRows ← match ph2.menuLoopTask with | some t => IO.wait t >>= IO.ofExcept | none => pure #[]
     rows := rows ++ promptRows ++ menuOptionRows ++ outcomeRows ++ loopRows ++
       hiddenRows.filter (·.kind != "hiddenOutcome")
-  if opts.includes .jumps then
-    rows := rows ++ (← collectRows jumpWorkers)
-  let strategyMenus := strategyHiddenKeys table
+  if ph2.opts.includes .jumps then
+    rows := rows ++ (← collectRows ph2.jumpWorkers)
+  let strategyMenus := strategyHiddenKeys ph2.table
   return ⟨rows.map fun f =>
     if f.status == "EVIDENCE_GAP" then
-      match reportDiag d strategyMenus f.kind f.id with
+      match reportDiag ph2.d strategyMenus f.kind f.id with
       | some diag =>
         match diagNote diag with
         | some note => {f with message := s!"{f.message} ({note})"}
         | none => f
       | none => f
     else f⟩
+
+/-- The report is always computed from the final corpus, never from a discovery
+or expansion-time `Downstream` cache. Reusing that cache would let a group,
+strategy or light outcome checked on an earlier snapshot keep a `PASS` that the
+final traces no longer support. `--corpus` and live runs share this path. -/
+private def checkDomains (p : Program) (graph : Graph) (c : Catalog) (book chapters : Array Guide.Section)
+    (table : Guide.Menus) (menus : Array GameMenu) (claims : Array PersistentClaim)
+    (locale : Array LocaleOutcome) (languages : Array String)
+    (d : Discovery) (opts : VerifyOptions) : IO Report := do
+  let ph1 ← launchDomainPhase1 p graph c book chapters table menus claims locale languages d opts
+  let ph2 ← advanceDomainPhase2 ph1
+  joinDomains ph2
 
 /-- Resolve existing components through `realPath`, then keep appending the
 not-yet-created suffix. `..` and `.` are resolved by walking to the existing
@@ -413,10 +490,6 @@ private def verifyBookImpl (p : Program) (book : Array Guide.Section) (table : G
   let c ← match catalog p book table with
     | .ok c => pure c
     | .error msg => return ⟨#[finding "menu" "source-inventory" "ERROR" msg none]⟩
-  let finish := fun (db : Corpus) (report : Report) => do
-    match planner with
-    | none => return report
-    | some g => return Report.mk (report.results ++ (← Planner.compareIO p c g book table db))
   let nodeIds := Std.HashSet.ofList ((chapters.flatMap (·.nodes)).toList.map (·.id))
   let refs := table.refs.fold (fun acc node ids =>
     if nodeIds.contains node then ids.foldl (·.insert ·) acc else acc) ({} : Std.HashSet String)
@@ -427,14 +500,42 @@ private def verifyBookImpl (p : Program) (book : Array Guide.Section) (table : G
   let claims ← match (if opts.includes .persistent then persistentClaims p chapters c else pure #[]) with
     | .ok claims => pure (claims.filter fun claim => opts.sectionId.isNone || !claim.bindings.isEmpty)
     | .error msg => return ⟨#[finding "persistentOutcome" "guide-mappings" "ERROR" msg none]⟩
-  let idx := watchLight p (tags p book c)
+  let baseTags := tags p book c
+  let idx := watchLight p baseTags
   let tasks := workItems p book c claims menus opts
   let graph := idx.graph p
   let locale ← loadLocaleOutcomes "../data/locales"
   let locale := if opts.sectionId.isNone then locale else locale.filter fun row =>
     refs.contains row.scriptMenuId || table.bindings.any (·.scriptMenuId == row.scriptMenuId)
   let languages ← loadLocaleLanguages "../data/locales"
-  let check := fun d => checkDomains p graph c book chapters table menus claims idx locale languages d opts
+  let runFinalReport := fun (d : Discovery) (saveFile : Option System.FilePath) => do
+    let t0 ← IO.monoNanosNow
+    let domainPh1 ← launchDomainPhase1 p graph c book chapters table menus claims locale languages d opts
+    let writeTask ← match saveFile with
+      | some file =>
+        some <$> IO.asTask do
+          let wt0 ← IO.monoNanosNow
+          if let some dir := file.parent then IO.FS.createDirAll dir
+          writeTapes d.db.traces file
+          let wt1 ← IO.monoNanosNow
+          return elapsedMs wt0 wt1
+      | none => pure none
+    let plannerPh1 ← match planner with
+      | some g => some <$> Planner.launchComparePhase1 p c g book table d.db (some baseTags)
+      | none => pure none
+    let domainPh2 ← advanceDomainPhase2 domainPh1
+    let plannerPh2 ← match plannerPh1 with
+      | some ph1 => some <$> Planner.advanceComparePhase2 ph1
+      | none => pure none
+    let domainReport ← joinDomains domainPh2
+    let plannerRows ← match plannerPh2 with
+      | some ph2 => Planner.joinCompare ph2
+      | none => pure #[]
+    let writeMs ← match writeTask with
+      | some task => some <$> (IO.wait task >>= IO.ofExcept)
+      | none => pure none
+    let t1 ← IO.monoNanosNow
+    return (Report.mk (domainReport.results ++ plannerRows), elapsedMs t0 t1, writeMs)
   let lights := opts.lights book
   let expand := fun (db : Corpus) (cache : Downstream) => do
     unless opts.includes .menus || lights do return (db,cache,#[])
@@ -442,11 +543,13 @@ private def verifyBookImpl (p : Program) (book : Array Guide.Section) (table : G
   match preloaded, opts.corpus with
   | some db, _ =>
     let (proved,indexed) ← replayProofsDetailed p tasks db
-    finish db (← check ⟨db,proved,indexedDiags indexed,0⟩)
+    let (report, _, _) ← runFinalReport ⟨db,proved,indexedDiags indexed,0⟩ none
+    return report
   | none, some file =>
     let db ← Corpus.read p idx file
     let (proved,indexed) ← replayProofsDetailed p tasks db
-    finish db (← check ⟨db,proved,indexedDiags indexed,0⟩)
+    let (report, _, _) ← runFinalReport ⟨db,proved,indexedDiags indexed,0⟩ none
+    return report
   | none, none =>
     let initial ← initialCorpus p idx
     let global := opts.only.isNone && opts.sectionId.isNone
@@ -506,24 +609,14 @@ private def verifyBookImpl (p : Program) (book : Array Guide.Section) (table : G
       gaps := nextGaps
       IO.println s!"Entry pass {pass.label}: discoverEntries {searchMs} ms, expand {passExpandMs} ms, replay {passReplayMs} ms, refreshGaps {refreshMs} ms ({gaps.size} open rows, {final.traces.size} checked replays)."
       (← IO.getStdout).flush
-    -- Always compute the returned Report from one full from-scratch checkDomains
+    -- Always compute the returned Report from one full from-scratch overlapped
     -- pass on the final corpus (with an empty `{}` Downstream cache).
-    let (report, checkMs) ← timeIO (check {d with db := final, proved := finalProved, diags := indexedDiags finalCounts d.diags})
-    let writeMs ← match opts.saveCorpus with
-      | some file =>
-        let (_, ms) ← timeIO do
-          if let some dir := file.parent then IO.FS.createDirAll dir
-          writeTapes final.traces file
-        pure (some ms)
-      | none => pure none
-    let (finalReport, plannerMs) ← match planner with
-      | none => pure (report, none)
-      | some g =>
-        let (rows, ms) ← timeIO (Planner.compareIO p c g book table final)
-        pure (Report.mk (report.results ++ rows), some ms)
+    let (finalReport, totalMs, writeMs) ← runFinalReport
+      {d with db := final, proved := finalProved, diags := indexedDiags finalCounts d.diags}
+      opts.saveCorpus
     let writePart := match writeMs with | some ms => s!", writeTapes {ms} ms" | none => ""
-    let plannerPart := match plannerMs with | some ms => s!", Planner.compare {ms} ms" | none => ""
-    IO.println s!"Final report: checkDomains {checkMs} ms{writePart}{plannerPart}."
+    let plannerPart := if planner.isSome then " (with Planner.compare)" else ""
+    IO.println s!"Final report: {totalMs} ms{plannerPart}{writePart}."
     (← IO.getStdout).flush
     return finalReport
 

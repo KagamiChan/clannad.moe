@@ -17,6 +17,7 @@ import {
   checkRouteTitleFormat,
   checkCommentTemplates,
   checkGuideNoteTemplate,
+  checkAsideTemplates,
 } from './validate-ui.ts'
 import {
   validCommentTarget,
@@ -295,6 +296,26 @@ for (const [sectionId, section] of sections) {
             `${label} ref unknown route ${ref.routeId} from ${sectionId}/${node.id}[${index}]`,
           )
         }
+      }
+    }
+    for (const [index, ref] of (node.asideRefs ?? []).entries()) {
+      if (ref.kind === 'node') {
+        const target = nodeIndex.get(ref.nodeId)
+        check(
+          !!target && target.sectionId === ref.sectionId,
+          `aside ref missing target ${ref.sectionId}/${ref.nodeId} from ${sectionId}/${node.id}[${index}]`,
+        )
+        if (target)
+          check(
+            validCommentTarget(ref.color, target.node.kind),
+            `${ref.color} aside ref cannot target ${target.node.kind} ${ref.nodeId}`,
+          )
+      } else {
+        check(ref.color === 'blue', `route aside ref must be blue ${sectionId}/${node.id}[${index}]`)
+        check(
+          routeIds.has(ref.routeId),
+          `aside ref unknown route ${ref.routeId} from ${sectionId}/${node.id}[${index}]`,
+        )
       }
     }
   }
@@ -700,6 +721,31 @@ check(manifest.steam?.choiceNodeIds === choiceNodeIds.size, 'manifest.steam.choi
         !!indexed && !/\{\d+\}/.test(indexed.guideNote),
         `node index ${lang} ending ${node.id} guideNote retains unresolved placeholder`,
       )
+    }
+  }
+  for (const section of sections.values()) {
+    for (const node of section.nodes) {
+      if (!node.asideNoteIds.length && !node.asideRefs?.length) continue
+      for (const ref of node.asideRefs ?? []) {
+        if (ref.kind === 'route') continue
+        const target = nodeIndex.get(ref.nodeId)?.node
+        for (const lang of LANGS) {
+          check(
+            !!nodeIndices[lang][ref.nodeId]?.text,
+            `node index ${lang} missing aside ref target ${ref.sectionId}/${ref.nodeId} from ${node.id}`,
+          )
+          if (target && !target.choiceRef && nodeIndices[lang][ref.nodeId]?.text !== undefined)
+            check(
+              nodeIndices[lang][ref.nodeId].text === values[lang][target.textId],
+              `node index ${lang} text for aside ref target ${ref.nodeId} does not match its locale source`,
+            )
+        }
+      }
+      for (const lang of LANGS) {
+        checkAsideTemplates(node, values[lang], (ok, message) =>
+          check(ok, `locale ${lang} aside ${node.id} ${message}`),
+        )
+      }
     }
   }
   // PR 5a hard gate: no legacy positional token / option keys survive.

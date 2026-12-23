@@ -18,7 +18,7 @@ import {
   resolveCommentTitle,
   resolveNodeLabel,
 } from '@clannad/core/choice-ref'
-import { parseSelectTemplate, ruleDate } from './comment-template.ts'
+import { parseSelectTemplate, ruleDate, selectSegmentText } from './comment-template.ts'
 
 export type SteamOutcome = {
   text: string
@@ -265,7 +265,19 @@ export function localizeSection(
           },
         })
       }
-      const { endingMeta, ...base } = node
+      const { endingMeta, asideRefs, ...base } = node
+      const asideEntries = node.asideNoteIds
+        .map((id) => text(values, id))
+        .filter(Boolean)
+        .map((raw) => {
+          if (!/\{\d+\}/.test(raw)) return { text: raw, segments: undefined }
+          const segments = parseSelectTemplate(raw, asideRefs ?? [], (ref) => selectRefText(ref, context))
+          return { text: selectSegmentText(segments), segments }
+        })
+      const asideNotes = asideEntries.map((entry) => entry.text)
+      const asideNoteSegments = asideEntries.some((entry) => entry.segments)
+        ? asideEntries.map((entry) => entry.segments)
+        : undefined
       return {
         ...base,
         ...nodeLabels({ endingMeta }, values, (ref) => selectRefText(ref, context)),
@@ -274,7 +286,8 @@ export function localizeSection(
         optionStyle:
           node.kind === 'option' && context.choices ? optionStyle(section, node.id, context.choices) : undefined,
         text: nodeText,
-        asideNotes: node.asideNoteIds.map((id) => text(values, id)).filter(Boolean),
+        asideNotes,
+        asideNoteSegments,
         skipBadge: skipBadgeKind(node),
         routeBadges: node.routeBadges
           .filter((badge) => badge.effect !== 'untrigger')

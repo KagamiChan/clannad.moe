@@ -1123,7 +1123,7 @@
       },
       "routeBadges": [],
       "asideNoteIds": [
-        "node.fuuko_0200.aside.0"
+        "aside.prankLevelOrRetry"
       ]
     },
     {
@@ -1169,7 +1169,7 @@
       },
       "routeBadges": [],
       "asideNoteIds": [
-        "node.fuuko_0410.aside.0"
+        "aside.prankReturnIncomplete"
       ]
     },
     {
@@ -1192,7 +1192,7 @@
       },
       "routeBadges": [],
       "asideNoteIds": [
-        "node.fuuko_0420.aside.0"
+        "aside.prankReturnIncomplete"
       ]
     },
     {
@@ -1372,7 +1372,7 @@
       },
       "routeBadges": [],
       "asideNoteIds": [
-        "node.fuuko_0500.aside.0"
+        "aside.prankLevelOrRetry"
       ]
     },
     {
@@ -1441,7 +1441,7 @@
       },
       "routeBadges": [],
       "asideNoteIds": [
-        "node.fuuko_0530.aside.0"
+        "aside.prankLevelOrRetry"
       ]
     },
     {
@@ -1677,7 +1677,7 @@
       },
       "routeBadges": [],
       "asideNoteIds": [
-        "node.fuuko_0680.aside.0"
+        "aside.prankLevelOrRetry"
       ]
     },
     {
@@ -1737,7 +1737,7 @@
       },
       "routeBadges": [],
       "asideNoteIds": [
-        "node.fuuko_0710.aside.0"
+        "aside.prankLevelOrRetry"
       ]
     },
     {

@@ -97,6 +97,7 @@ export function nodeSchemas(zod: typeof z) {
     visibility: z.enum(['visible', 'hidden']).optional(),
     clicks: z.strictObject({ box: int, line: int }),
     asideNoteIds: z.array(id),
+    asideRefs: z.array(selectRef).optional(),
     comment: comment.optional(),
     routeBadges: z.array(
       z.strictObject({

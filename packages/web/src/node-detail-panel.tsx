@@ -112,12 +112,12 @@ function NodeDetailShell({ kind, children, ...props }: Props & { kind: SemanticN
   return (
     <section className="grid min-w-0 gap-3 wrap-anywhere">
       <NodeDetailHeader {...props} kind={kind} />
-      {asideNotes.map(({ id, text }) => (
+      {asideNotes.map(({ id, text, segments }) => (
         <p
           key={id}
           className="detail-aside rounded-lg bg-[var(--accent-sky-soft)] px-3 py-2 text-sm leading-relaxed whitespace-pre-line text-[var(--accent-sky-deep)]"
         >
-          {text}
+          {segments ? <CommentSegments segments={segments} lang={lang} /> : text}
         </p>
       ))}
       {detailLoadFailed ? (
