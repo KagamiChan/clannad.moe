@@ -4,15 +4,26 @@ import Clannad.Verify.Task
 namespace Clannad.Verify
 open Solver
 
+private def endingEntryArr (as : ArrState) (entry : Option State) (a : Action) : Option State :=
+  if a matches .enter _ | .interrupt then none
+  else if as.cursor == some ⟨444,0⟩ then some as.toState
+  else entry
+
+private def recordInputArr (inputs : List (Cursor × Action)) (as : ArrState) (a : Action) : List (Cursor × Action) :=
+  match a, as.cursor with
+  | .enter _, _ => []
+  | .choose _, some pos | .answer _, some pos => (pos, a) :: inputs
+  | _, _ => inputs
+
 def replayStart (p : Program) (names : NameMode) (history : List Action)
     (presentation : Bool) : Option EdgeStart := do
   unless presentation do
-    let (s,m,inputs) ← PackedReplay.track p (fun _ _ room => room)
-      (fun s (m,inputs) a => (recordChoice p m s a, recordInput inputs s a))
+    let (s,m,inputs) ← PackedReplay.trackArr p (fun _ _ room => room)
+      (fun as (m,inputs) a => (recordChoiceArr p m as a, recordInputArr inputs as a))
       {names} (({} : Choices), ([] : List (Cursor × Action))) history
     return ⟨s,m,none,inputs⟩
-  let (s,m,entry,inputs) ← PackedReplay.track p (fun pos _ => PackedReplay.before pos ⟨444,0⟩)
-    (fun s (m,entry,inputs) a => (recordChoice p m s a, endingEntry s entry a, recordInput inputs s a))
+  let (s,m,entry,inputs) ← PackedReplay.trackArr p (fun pos _ => PackedReplay.before pos ⟨444,0⟩)
+    (fun as (m,entry,inputs) a => (recordChoiceArr p m as a, endingEntryArr as entry a, recordInputArr inputs as a))
     {names} (({} : Choices), (none : Option State), ([] : List (Cursor × Action))) history
   return ⟨s,m,entry,inputs⟩
 
@@ -104,8 +115,8 @@ private def validateEndingFrom (p : Program) (c : Catalog) (e : Guide.Edge) (cer
   let some xs := key.bind (Ending.templateFor p) | throw "missing full ending presentation"
   let some ins := p.fetch cue.cursor | throw "unknown ending cue"
   let some start := startFor true | throw "illegal ending path"
-  let some (s,entry) := PackedReplay.track p (fun pos _ => PackedReplay.before pos ⟨444,0⟩)
-    endingEntry start.state start.entry cert.actions | throw "illegal ending path"
+  let some (s,entry) := PackedReplay.trackArr p (fun pos _ => PackedReplay.before pos ⟨444,0⟩)
+    endingEntryArr start.state start.entry cert.actions | throw "illegal ending path"
   let some entry := entry | throw "no common ending entry in this run"
   unless s == cert.target && s.cursor.isNone && Ending.checkEndingCardFor p entry xs ins do
     throw "full presentation at the actual ending entry differs"

@@ -205,6 +205,260 @@ counts directly, retaining the checker's update at every ordinary action. -/
     (batch : α → Nat → α) (s : State) (m : α) (moves : List (Action × Nat)) :=
   moves.reverse.foldlM (fun (u,k) (a,n) => scanRun p update batch a u k n) (s,m)
 
+private theorem fold_eq_inv {σ β : Type} {keepLast : Bool} {inv : σ → Prop}
+    {room : σ → Nat} {jump : σ → Nat → σ}
+    {step : σ → Action → Option σ} {empty : σ → Option β} {last : σ → Action → Option β}
+    (spec : σ → List Action → Option β)
+    (nil_ok : ∀ s, inv s → spec s [] = empty s)
+    (last_ok : ∀ s a, inv s → spec s [a] = last s a)
+    (step_inv : ∀ s a u, inv s → step s a = some u → inv u)
+    (step_ok : ∀ s a b tail, inv s → spec s (a::b::tail) = (step s a).bind (spec · (b::tail)))
+    (jump_inv : ∀ s n, inv s → 0 < n → n ≤ room s → inv (jump s n))
+    (jump_ok : ∀ s n rest, inv s → 0 < n → n ≤ room s → (keepLast = true → rest ≠ []) →
+      spec s (List.replicate n .advance ++ rest) = spec (jump s n) rest)
+    (s : σ) (hs : inv s) (xs : List Action) :
+    fold keepLast room jump step empty last s xs = spec s xs := by
+  generalize len : xs.length = size
+  induction size using Nat.strongRecOn generalizing xs s with
+  | ind size ih =>
+    cases xs with
+    | nil => simpa [fold] using (nil_ok s hs).symm
+    | cons a tail =>
+      rw [fold]
+      let chunk := takeAdvances keepLast (if a == .advance then room s else 0) (a::tail)
+      change (if 0 < chunk.count then _ else _) = _
+      by_cases positive : 0 < chunk.count
+      · rw [if_pos positive]
+        have size := congrArg List.length chunk.split
+        simp only [List.length_cons,List.length_append,List.length_replicate] at size
+        have bound := chunk.bound
+        split at bound <;> try omega
+        change fold _ _ _ _ _ _ (jump s chunk.count) chunk.rest = _
+        rw [ih chunk.rest.length (by simp at len; omega) _ (jump_inv s _ hs positive bound) _ rfl]
+        exact (jump_ok s _ _ hs positive bound (fun k => chunk.terminal k positive)).symm.trans
+          (congrArg (spec s) chunk.split.symm)
+      · rw [if_neg positive]
+        cases tail with
+        | nil => simpa using (last_ok s a hs).symm
+        | cons b more =>
+          simp only [List.isEmpty_cons,Bool.false_eq_true,↓reduceIte,step_ok s a b more hs]
+          cases hst : step s a with
+          | none => rfl
+          | some u =>
+            simp only [Option.some_bind]
+            exact ih (b::more).length (by simp at len ⊢; omega) u (step_inv s a u hs hst) (b::more) rfl
+
+/-- Array-backed packed replay combinator. Threads `ArrState` across all steps without
+materializing list-backed `Store` until the caller explicitly projects a `State`. -/
+@[inline] def runArr {α β : Type} (p : Program) (keep : Bool) (limit : Cursor → α → Nat → Nat)
+    (step : ArrState → α → Action → Option (ArrState × α))
+    (empty : ArrState → α → Option β) (last : ArrState → α → Action → Option β)
+    (s : State) (m : α) (xs : List Action) : Option β :=
+  fold keep (fun (as,m) => (as.cursor.map fun pos => limit pos m (p.narrationRoom pos)).getD 0)
+    (fun (as,m) n => (as.afterNarrations as.cursor.get! n, m))
+    (fun (as,m) => step as m) (fun (as,m) => empty as m) (fun (as,m) => last as m)
+    (ArrState.ofState p.sceneTable.slotTable s, m) xs
+
+theorem runArr_eq {α β : Type} {p : Program} {keep : Bool} {limit : Cursor → α → Nat → Nat}
+    {stepArr : ArrState → α → Action → Option (ArrState × α)}
+    {step : State → α → Action → Option (State × α)}
+    {emptyArr : ArrState → α → Option β} {empty : State → α → Option β}
+    {lastArr : ArrState → α → Action → Option β} {last : State → α → Action → Option β}
+    (spec : State → α → List Action → Option β)
+    (nil_ok : ∀ s m, spec s m [] = empty s m)
+    (last_ok : ∀ s m a, spec s m [a] = last s m a)
+    (step_ok : ∀ s m a b tail, spec s m (a::b::tail) =
+      (step s m a).bind fun (u,k) => spec u k (b::tail))
+    (empty_eq : ∀ (as : ArrState) m, as.Inv → emptyArr as m = empty as.toState m)
+    (last_eq : ∀ (as : ArrState) m a, as.Inv → lastArr as m a = last as.toState m a)
+    (step_eq : ∀ (as : ArrState) m a, as.Inv →
+      match stepArr as m a with
+      | none => step as.toState m a = none
+      | some (u,k) => u.Inv ∧ step as.toState m a = some (u.toState, k))
+    (transparent : ∀ (s : State) m pos i, i < limit pos m (p.narrationRoom pos) → ∀ tail,
+      (keep = true → tail ≠ []) →
+      spec (s.afterNarrations pos i) m (.advance :: tail) = spec (s.afterNarrations pos (i+1)) m tail)
+    (s : State) (m : α) (xs : List Action) :
+    runArr p keep limit stepArr emptyArr lastArr s m xs = spec s m xs := by
+  unfold runArr
+  have h := fold_eq_inv (σ := ArrState × α) (inv := fun x => x.1.Inv)
+    (keepLast := keep)
+    (room := fun (as,m) => (as.cursor.map fun pos => limit pos m (p.narrationRoom pos)).getD 0)
+    (jump := fun (as,m) n => (as.afterNarrations as.cursor.get! n, m))
+    (step := fun (as,m) => stepArr as m)
+    (empty := fun (as,m) => emptyArr as m)
+    (last := fun (as,m) => lastArr as m)
+    (spec := fun (as,m) => spec as.toState m)
+    (fun (as,m) hinv => (nil_ok as.toState m).trans (empty_eq as m hinv).symm)
+    (fun (as,m) a hinv => (last_ok as.toState m a).trans (last_eq as m a hinv).symm)
+    (fun (as,m) a (u,k) hinv hst => by
+      have hs := step_eq as m a hinv
+      dsimp only at hst
+      rw [hst] at hs
+      exact hs.1)
+    (fun (as,m) a b tail hinv => by
+      dsimp only
+      rw [step_ok]
+      have hs := step_eq as m a hinv
+      cases hst : stepArr as m a with
+      | none => rw [hst] at hs; simp [hs]
+      | some pair =>
+        obtain ⟨u, k⟩ := pair
+        rw [hst] at hs
+        simp [hs.2])
+    (fun (as,_) _ hinv _ _ => ArrState.afterNarrations_inv hinv)
+    (fun (as,m) n tail _ positive bound terminal => by
+      dsimp only at bound ⊢
+      cases cur : as.cursor with
+      | none => simp [cur] at bound; omega
+      | some pos =>
+        simp only [cur, Option.map_some', Option.getD_some, Option.get!_some] at bound ⊢
+        have start : as.toState.afterNarrations pos 0 = as.toState :=
+          State.afterNarrations_zero (by simp [ArrState.toState, cur])
+        simpa only [start, ArrState.afterNarrations_toState] using
+          span (fun t => spec t m) (as.toState.afterNarrations pos)
+            (fun i hi => transparent as.toState m pos i (by omega)) terminal)
+    (ArrState.ofState p.sceneTable.slotTable s, m)
+    (ArrState.ofState_inv p.sceneTable.slotTable s) xs
+  simpa only [ArrState.ofState_toState] using h
+
+@[inline] def trackArr {α : Type} (p : Program) (limit : Cursor → α → Nat → Nat)
+    (update : ArrState → α → Action → α) (s : State) (m : α) (xs : List Action) : Option (State × α) :=
+  runArr p false limit
+    (fun as m a => (transitionArr p as a).map (·, update as m a))
+    (fun as m => some (as.toState, m))
+    (fun as m a => (transitionArr p as a).map fun u => (u.toState, update as m a)) s m xs
+
+theorem trackArr_eq {α : Type} {p : Program} {limit : Cursor → α → Nat → Nat}
+    {updateArr : ArrState → α → Action → α} {update : State → α → Action → α}
+    (spec : State → α → List Action → Option (State × α))
+    (nil_ok : ∀ s m, spec s m [] = some (s,m))
+    (cons_ok : ∀ s m a tail, spec s m (a::tail) =
+      (transition p s a).bind fun u => spec u (update s m a) tail)
+    (update_eq : ∀ (as : ArrState) m a, as.Inv → updateArr as m a = update as.toState m a)
+    (bound : ∀ pos m n, limit pos m n ≤ n)
+    (unchanged : ∀ (s : State) m pos i, i < limit pos m (p.narrationRoom pos) →
+      update (s.afterNarrations pos i) m .advance = m) (s m xs) :
+    trackArr p limit updateArr s m xs = spec s m xs := by
+  unfold trackArr
+  apply runArr_eq (step := fun s m a => (transition p s a).map (·, update s m a))
+    (empty := fun s m => some (s, m))
+    (last := fun s m a => (transition p s a).map (·, update s m a))
+    spec nil_ok
+  · intro s m a; rw [cons_ok]; cases transition p s a <;> simp [nil_ok]
+  · intro s m a b tail; rw [cons_ok]; cases transition p s a <;> rfl
+  · intro _ _ _; rfl
+  · intro as m a hinv
+    have ht := transitionArr_spec p hinv a
+    rw [update_eq as m a hinv]
+    cases hta : transitionArr p as a with
+    | none => rw [hta] at ht; simp [ht]
+    | some u => rw [hta] at ht; simp [ht.2]
+  · intro as m a hinv
+    have ht := transitionArr_spec p hinv a
+    rw [update_eq as m a hinv]
+    cases hta : transitionArr p as a with
+    | none => rw [hta] at ht; simp [ht]
+    | some u => rw [hta] at ht; exact ⟨ht.1, by simp [ht.2]⟩
+  · intro s m pos i h tail _
+    rw [cons_ok, advance p s (Nat.lt_of_lt_of_le h (bound ..)), unchanged s m pos i h]
+    rfl
+
+@[inline] def scanArr {α : Type} (p : Program) (update : ArrState → α → Action → α)
+    (advance : α → Nat → α) (s : State) (initial : α) (xs : List Action) : Option (State × α) :=
+  let step := fun (as, m) a => (transitionArr p as a).map (·, update as m a)
+  (fold false (fun (as, _) => (as.cursor.map p.narrationRoom).getD 0)
+    (fun (as, m) n => (as.afterNarrations as.cursor.get! n, advance m n))
+    step some step (ArrState.ofState p.sceneTable.slotTable s, initial) xs).map
+      fun (as, m) => (as.toState, m)
+
+def runRoomArr (p : Program) (as : ArrState) (a : Action) : Nat :=
+  if a == .advance then (as.cursor.map p.narrationRoom).getD 0 else 0
+
+@[specialize] def scanRunArr {α : Type} (p : Program) (update : ArrState → α → Action → α)
+    (batch : α → Nat → α) (a : Action) (as : ArrState) (m : α) : (count : Nat) → Option (ArrState × α)
+  | 0 => some (as, m)
+  | left + 1 =>
+    let n := min (left + 1) (runRoomArr p as a)
+    if h : 0 < n then
+      scanRunArr p update batch a (as.afterNarrations as.cursor.get! n) (batch m n) (left + 1 - n)
+    else do
+      scanRunArr p update batch a (← transitionArr p as a) (update as m a) left
+termination_by count => count
+decreasing_by all_goals omega
+
+theorem scanRunArr_spec {α : Type} (p : Program)
+    (updateArr : ArrState → α → Action → α) (update : State → α → Action → α)
+    (batch : α → Nat → α)
+    (update_eq : ∀ (as : ArrState) m a, as.Inv → updateArr as m a = update as.toState m a)
+    (a : Action) (as : ArrState) (hinv : as.Inv) (m : α) (count : Nat) :
+    match scanRunArr p updateArr batch a as m count with
+    | none => scanRun p update batch a as.toState m count = none
+    | some (u, k) => u.Inv ∧ scanRun p update batch a as.toState m count = some (u.toState, k) := by
+  induction count using Nat.strongRecOn generalizing as m with
+  | ind count ih =>
+    cases count with
+    | zero =>
+      rw [scanRunArr, scanRun]
+      exact ⟨hinv, rfl⟩
+    | succ left =>
+      rw [scanRunArr, scanRun]
+      have hroom : runRoomArr p as a = runRoom p as.toState a := rfl
+      rw [hroom]
+      by_cases hn : 0 < min (left + 1) (runRoom p as.toState a)
+      · simp only [hn, ↓reduceDIte]
+        have hsub := ih (left + 1 - min (left + 1) (runRoom p as.toState a)) (by omega)
+          (as.afterNarrations as.cursor.get! (min (left + 1) (runRoom p as.toState a)))
+          (ArrState.afterNarrations_inv hinv) (batch m (min (left + 1) (runRoom p as.toState a)))
+        exact hsub
+      · simp only [hn, ↓reduceDIte, Option.bind_eq_bind]
+        have ht := transitionArr_spec p hinv a
+        rw [update_eq as m a hinv]
+        cases hta : transitionArr p as a with
+        | none =>
+          rw [hta] at ht
+          simp [ht]
+        | some u =>
+          rw [hta] at ht
+          obtain ⟨hu, hteq⟩ := ht
+          simp only [Option.some_bind, hteq]
+          exact ih left (by omega) u hu (update as.toState m a)
+
+@[inline] def scanMovesArr {α : Type} (p : Program) (update : ArrState → α → Action → α)
+    (batch : α → Nat → α) (s : State) (m : α) (moves : List (Action × Nat)) : Option (State × α) :=
+  (moves.reverse.foldlM (m := Option) (fun (u, k) (a, n) => scanRunArr p update batch a u k n)
+    (ArrState.ofState p.sceneTable.slotTable s, m)).map fun (u, k) => (u.toState, k)
+
+theorem scanMovesArr_eq {α : Type} (p : Program)
+    (updateArr : ArrState → α → Action → α) (update : State → α → Action → α)
+    (batch : α → Nat → α)
+    (update_eq : ∀ (as : ArrState) m a, as.Inv → updateArr as m a = update as.toState m a)
+    (s : State) (m : α) (moves : List (Action × Nat)) :
+    scanMovesArr p updateArr batch s m moves = scanMoves p update batch s m moves := by
+  unfold scanMovesArr scanMoves
+  suffices ∀ (xs : List (Action × Nat)) (as : ArrState) (m : α), as.Inv →
+      (xs.foldlM (m := Option) (fun (u, k) (a, n) => scanRunArr p updateArr batch a u k n) (as, m)).map
+        (fun (u, k) => (u.toState, k)) =
+      xs.foldlM (m := Option) (fun (u, k) (a, n) => scanRun p update batch a u k n) (as.toState, m) by
+    simpa only [ArrState.ofState_toState] using
+      this moves.reverse (ArrState.ofState p.sceneTable.slotTable s) m
+        (ArrState.ofState_inv p.sceneTable.slotTable s)
+  intro xs
+  induction xs with
+  | nil => intro as m _; rfl
+  | cons pair rest ih =>
+    intro as m hinv
+    obtain ⟨a, n⟩ := pair
+    simp only [List.foldlM_cons, Option.bind_eq_bind]
+    have hs := scanRunArr_spec p updateArr update batch update_eq a as hinv m n
+    cases hr : scanRunArr p updateArr batch a as m n with
+    | none => rw [hr] at hs; simp [hs]
+    | some next =>
+      obtain ⟨u, k⟩ := next
+      rw [hr] at hs
+      simp only [Option.some_bind, hs.2]
+      exact ih u k hs.1
+
 def cursorLE (a b : Cursor) : Bool :=
   a.scene < b.scene || (a.scene == b.scene && a.pc ≤ b.pc)
 

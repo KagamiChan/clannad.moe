@@ -17,6 +17,7 @@ structure Graph where
   pcs : Std.HashMap Nat (Array Nat)
   pred : Array (List Nat)
   returns : Array Nat
+  slots : SlotTable := default
   deriving Inhabited
 
 def Graph.vertex (g : Graph) (c : Cursor) := ((g.pcs[c.scene]?).bind (·[c.pc]?)).getD g.nodes.size
@@ -89,7 +90,7 @@ def buildGraph (p : Program) (anchors : Array Observation) : Graph := Id.run do
       if e < sink then pred := pred.modify e (i :: ·)
     if n.ins.op == .ret then returns := returns.push i
     nodes := nodes.set! i {n with next,dest}
-  return ⟨nodes,pcs,pred,returns⟩
+  return ⟨nodes,pcs,pred,returns,p.sceneTable.slotTable⟩
 
 private def distances (g : Graph) (seeds : Array Nat) : Array Nat := Id.run do
   let inf := g.nodes.size+1
@@ -114,6 +115,14 @@ def reads : Expr → Nat
   | .read r => bit r
   | .bin _ x y => reads x ||| reads y
 
+@[inline] def bitMask (table : SlotTable) (r : Slot) : RegMask :=
+  RegMask.empty.setBit (table.bitIndex r)
+
+def readsMask (table : SlotTable) : Expr → RegMask
+  | .lit _ => RegMask.empty
+  | .read r => bitMask table r
+  | .bin _ x y => (readsMask table x).or (readsMask table y)
+
 /-- The registers a predicate reads, in source order and with duplicates. -/
 def readSlots : Expr → List Slot
   | .lit _ => []
@@ -122,21 +131,22 @@ def readSlots : Expr → List Slot
 
 structure Slice where
   distance : Array Nat
-  live : Array Nat
+  live : Array RegMask
   considers : Array Bool
   deriving Inhabited
 
 /-- Backwards liveness and control dependence. Transparent instructions inherit their
 successor's representative. Branches with identical continuations need no guard.
 Returns propagate the liveness of callers, including nested calls. -/
-def slice (g : Graph) (ret : Array Nat) (target : Nat) (after : Nat := 0) : Slice := Id.run do
+def slice (g : Graph) (ret : Array Nat) (target : Nat) (after : RegMask := RegMask.empty) : Slice := Id.run do
+  let table := g.slots
   let size := g.nodes.size
   let inf := size+1
   let dist := distances g #[target]
   let mut reps := (Array.range (size+2))
-  let mut live := Array.mkArray (size+2) 0
+  let mut live := Array.mkArray (size+2) RegMask.empty
   let mut relevant := Array.mkArray size false
-  let mut callerMask := 0
+  let mut callerMask := RegMask.empty
   let mut queue := (Array.range size).reverse
   let mut queued := Array.mkArray size true
   let mut head := 0
@@ -154,36 +164,37 @@ def slice (g : Graph) (ret : Array Nat) (target : Nat) (after : Nat := 0) : Slic
       mask := after
     else if dist[i]! == inf && ret[i]! == inf then
       rep := size
-      mask := 0
+      mask := RegMask.empty
     else
       match n.ins.op with
       | .ret => rep := inf; mask := callerMask
-      | .returnmenu => rep := size; mask := 0
+      | .returnmenu => rep := size; mask := RegMask.empty
       | .jump .. | .go _ => rep := reps[b]!; mask := live[b]!
       | .test e _ =>
         if reps[a]! != reps[b]! then
           rep := i
-          mask := mask ||| live[b]! ||| reads e
+          mask := (mask.or live[b]!).or (readsMask table e)
       | .call .. =>
-        if rep != size && (callerMask ||| mask) != callerMask then
-          callerMask := callerMask ||| mask
+        let nextCaller := callerMask.or mask
+        if rep != size && nextCaller != callerMask then
+          callerMask := nextCaller
           for k in g.returns do
             unless queued[k]! do
               queued := queued.set! k true
               queue := queue.push k
         if reps[b]! != inf then
           rep := i
-          mask := mask ||| live[b]!
+          mask := mask.or live[b]!
       | .set r e =>
-        let key := bit r
-        if mask &&& key != 0 then
+        let idx := table.bitIndex r
+        if mask.testBit idx then
           rep := i
-          mask := (mask ^^^ key) ||| reads e
+          mask := (mask.clearBit idx).or (readsMask table e)
       | .menu r _ | .nameCheck r .. | .dialog r =>
-        let key := bit r
-        if mask &&& key != 0 then
+        let idx := table.bitIndex r
+        if mask.testBit idx then
           rep := i
-          mask := mask ^^^ key
+          mask := mask.clearBit idx
       | _ => pure ()
     if rep != reps[i]! || mask != live[i]! then
       reps := reps.set! i rep
@@ -217,11 +228,12 @@ registers (retaining their list order), while resetting `stack` and
 produce bit-for-bit identical forward VM transitions from every title entry. -/
 def titleKeyState (p : Program) (s : State) : State :=
   if s.cursor.isNone then
-    let guardMask := p.entries.foldl (fun m e => m ||| reads e.guard) 0
+    let table := p.sceneTable.slotTable
+    let guardMask := p.entries.foldl (fun m e => m.or (readsMask table e.guard)) RegMask.empty
     { s with
       stack := []
       syscomEnabled := true
-      regs := s.regs.filter fun (r, _) => r.bank == .g || guardMask.testBit (slotCode r) }
+      regs := s.regs.filter fun (r, _) => r.bank == .g || guardMask.testBit (table.bitIndex r) }
   else s
 
 structure Path where
@@ -246,7 +258,8 @@ structure FastPath where
   moves : Moves
   deriving Inhabited
 
-def FastPath.ofPath (path : Path) : FastPath := ⟨FastState.ofState path.state,path.moves⟩
+def FastPath.ofPath (path : Path) (table : SlotTable := default) : FastPath :=
+  ⟨FastState.ofState path.state table,path.moves⟩
 
 def FastPath.toPath (path : FastPath) : Path := ⟨path.state.toState,path.moves⟩
 
@@ -263,10 +276,9 @@ private structure Key where
   visits : List (Cursor × Nat)
   deriving BEq, Hashable, Inhabited
 
-private def project (regs : Store) (mask : Nat) : List (Nat × Int) :=
+private def project (table : SlotTable) (regs : Store) (mask : RegMask) : List (Nat × Int) :=
   (regs.filterMap fun (r,v) =>
-    let code := slotCode r
-    if mask.testBit code then some (code,v) else none).mergeSort (·.1 ≤ ·.1)
+    if mask.testBit (table.bitIndex r) then some (slotCode r,v) else none).mergeSort (·.1 ≤ ·.1)
 
 private def closer (g : Graph) (sl : Slice) (ret : Array Nat) (id : Nat) (stack : List Cursor) : Nat := Id.run do
   let inf := g.nodes.size+1
@@ -412,24 +424,25 @@ def SearchDiag.merge (a b : SearchDiag) : SearchDiag :=
 def Graph.returnDistances (g : Graph) := distances g g.returns
 
 /-- Shared backward-slice cache keyed by `(targetNode, liveMask)`. -/
-abbrev SliceCache := Std.HashMap (Nat × Nat) Slice
+abbrev SliceCache := Std.HashMap (Nat × RegMask) Slice
 
 /-- The live inputs of each later goal flow backwards into the preceding slice.
 Prepare once for all legal prefixes considered for the same obligation. A goal
 cursor outside the graph is reported explicitly instead of looking exhausted. -/
 def prepareCheckedCached (g : Graph) (ret : Array Nat) (cache : SliceCache)
     (goals : Array Observation) : Array Slice × Option String × SliceCache := Id.run do
+  let table := g.slots
   let mut cache := cache
   let mut slices := #[]
-  let mut after := 0
+  let mut after := RegMask.empty
   for k in [:goals.size] do
     let goal := goals[goals.size-1-k]!
     let i := g.vertex goal.cursor
     if i ≥ g.nodes.size then
       return (#[], some s!"missing goal cursor {goal.cursor.scene}:{goal.cursor.pc}", cache)
-    let needed := (goal.branch.map (fun (e,_) => reads e)).getD 0 |||
-      (goal.scope.map (fun (e,_) => reads e)).getD 0
-    let mask := after ||| needed
+    let needed := ((goal.branch.map (fun (e,_) => readsMask table e)).getD RegMask.empty).or
+      ((goal.scope.map (fun (e,_) => readsMask table e)).getD RegMask.empty)
+    let mask := after.or needed
     let key := (i, mask)
     let sl ← match cache[key]? with
       | some cached => pure cached
@@ -452,21 +465,22 @@ def prepareChecked (g : Graph) (ret : Array Nat) (goals : Array Observation) :
 stage, so each unique `(targetNode, liveMask)` fixpoint is computed at most once. -/
 def populateSliceCache (g : Graph) (ret : Array Nat) (cache : SliceCache)
     (goalArrays : Array (Array Observation)) : IO SliceCache := do
+  let table := g.slots
   let mut cache := cache
-  let mut active : Array (Array Observation × Nat) := #[]
+  let mut active : Array (Array Observation × RegMask) := #[]
   for goals in goalArrays do
     unless goals.isEmpty do
-      active := active.push (goals, 0)
+      active := active.push (goals, RegMask.empty)
   let mut stage := 0
   while !active.isEmpty do
-    let mut missing : Std.HashSet (Nat × Nat) := {}
+    let mut missing : Std.HashSet (Nat × RegMask) := {}
     for (goals, after) in active do
       let goal := goals[goals.size - 1 - stage]!
       let i := g.vertex goal.cursor
       if i < g.nodes.size then
-        let needed := (goal.branch.map (fun (e,_) => reads e)).getD 0 |||
-          (goal.scope.map (fun (e,_) => reads e)).getD 0
-        let key := (i, after ||| needed)
+        let needed := ((goal.branch.map (fun (e,_) => readsMask table e)).getD RegMask.empty).or
+          ((goal.scope.map (fun (e,_) => readsMask table e)).getD RegMask.empty)
+        let key := (i, after.or needed)
         unless cache.contains key do
           missing := missing.insert key
     if !missing.isEmpty then
@@ -476,15 +490,15 @@ def populateSliceCache (g : Graph) (ret : Array Nat) (cache : SliceCache)
       for (key, job) in jobs do
         let sl ← IO.wait job >>= IO.ofExcept
         cache := cache.insert key sl
-    let mut nextActive : Array (Array Observation × Nat) := #[]
+    let mut nextActive : Array (Array Observation × RegMask) := #[]
     for (goals, after) in active do
       if stage + 1 < goals.size then
         let goal := goals[goals.size - 1 - stage]!
         let i := g.vertex goal.cursor
         if i < g.nodes.size then
-          let needed := (goal.branch.map (fun (e,_) => reads e)).getD 0 |||
-            (goal.scope.map (fun (e,_) => reads e)).getD 0
-          let sl := cache[(i, after ||| needed)]!
+          let needed := ((goal.branch.map (fun (e,_) => readsMask table e)).getD RegMask.empty).or
+            ((goal.scope.map (fun (e,_) => readsMask table e)).getD RegMask.empty)
+          let sl := cache[(i, after.or needed)]!
           let prev := g.vertex goals[goals.size - 2 - stage]!.cursor
           nextActive := nextActive.push (goals, sl.live[prev]!)
     active := nextActive
@@ -507,7 +521,7 @@ def searchSlices (p : Program) (g : Graph) (ret : Array Nat) (goals : Array Obse
   let mut pending := []
   for i in [:starts.size] do
     let root := starts.size - 1 - i
-    pending := (FastPath.ofPath starts[root]!,0,0,true,root,([] : List (Cursor × Nat))) :: pending
+    pending := (FastPath.ofPath starts[root]! g.slots,0,0,true,root,([] : List (Cursor × Nat))) :: pending
   let mut seen : Std.HashSet Key := {}
   let mut expanded := 0
   let mut popped := 0
@@ -548,7 +562,7 @@ def searchSlices (p : Program) (g : Graph) (ret : Array Nat) (goals : Array Obse
       | .dialog _ => if sl.considers[id]! then [.answer false,.answer true] else [.answer false]
       | _ => [.advance]
     if actions.length > 1 || n.ins.op matches .go _ then
-      let key := Key.mk id path.state.stack (path.state.regs.project sl.live[id]!) stage root visits
+      let key := Key.mk id path.state.stack (path.state.regs.projectMask sl.live[id]!) stage root visits
       if seen.contains key then continue
       seen := seen.insert key
       expanded := expanded+1
@@ -586,7 +600,7 @@ def collectTitleSuffixes (p : Program) (g : Graph) (ret : Array Nat) (goals : Ar
     (historySites : Std.HashSet Cursor := {}) : SuffixSearchReport := Id.run do
   if slices.size != goals.size then
     return { missingGoal := true, goalCount := goals.size }
-  let mut pending := [(FastPath.ofPath {state := titleState}, 0, 0, true, ([] : List (Cursor × Nat)))]
+  let mut pending := [(FastPath.ofPath {state := titleState} g.slots, 0, 0, true, ([] : List (Cursor × Nat)))]
   let mut seen : Std.HashSet Key := {}
   let mut completions : Array SuffixCompletion := #[]
   let mut expanded := 0
@@ -632,7 +646,7 @@ def collectTitleSuffixes (p : Program) (g : Graph) (ret : Array Nat) (goals : Ar
       | .dialog _ => if sl.considers[id]! then [.answer false, .answer true] else [.answer false]
       | _ => [.advance]
     if actions.length > 1 || n.ins.op matches .go _ then
-      let key := Key.mk id path.state.stack (path.state.regs.project sl.live[id]!) stage 0 visits
+      let key := Key.mk id path.state.stack (path.state.regs.projectMask sl.live[id]!) stage 0 visits
       if seen.contains key then continue
       seen := seen.insert key
       expanded := expanded + 1
@@ -753,7 +767,7 @@ def predecessorSeeds {α : Type} (g : Graph) (ret : Array Nat) (sl : Slice) (goa
       let path := pathOf point
       let distance := closer g sl ret i path.state.stack
       if distance > g.nodes.size then continue
-      let key := (path.state.stack,project path.state.regs sl.live[i]!)
+      let key := (path.state.stack,project g.slots path.state.regs sl.live[i]!)
       if variants.contains key then later := later.push path
       else
         variants := variants.insert key

@@ -48,12 +48,27 @@ private structure SchoolTrace where
   history : SchoolHistory SchoolSelection := {}
   controls : List Control := []
 
+private def SchoolHistory.recordArr {α : Type} (p : Program) (options : Array Observation)
+    (capture : State → SchoolHistory α → α) (as : ArrState) (h : SchoolHistory α) (a : Action) : SchoolHistory α :=
+  let next := {h with offset := h.offset+1, memory := recordChoiceArr p h.memory as a}
+  match a, as.cursor with
+  | .enter _, _ => {next with current := none, loaded := none}
+  | .choose _, some _ =>
+    if options.any (fun o => ({o with action := none} : Observation).matchesArr as a) then
+      {next with current := some (capture as.toState h)}
+    else next
+  | .advance, some pos =>
+    if schoolTransfer p pos true then {next with saved := h.current}
+    else if schoolTransfer p pos false then {next with loaded := h.saved}
+    else next
+  | _, _ => next
+
 private def schoolTrace (p : Program) (options : Array Observation) (cert : Certificate) :=
-  PackedReplay.scan p (fun s (t : SchoolTrace) a =>
+  PackedReplay.scanArr p (fun as (t : SchoolTrace) a =>
     let h := t.history
-    let next := h.record p options SchoolSelection.capture s a
-    let controls := if a == .advance then t.controls else ⟨h.offset,s.cursor,a⟩ :: t.controls
-    {history := next,controls : SchoolTrace})
+    let next := h.recordArr p options SchoolSelection.capture as a
+    let controls := if a == .advance then t.controls else ⟨h.offset, as.cursor, a⟩ :: t.controls
+    {history := next, controls : SchoolTrace})
     (fun t n => {t with history.offset := t.history.offset+n}) {names := cert.names} {} cert.history
 
 structure RunInputs where

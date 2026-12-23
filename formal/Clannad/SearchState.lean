@@ -8,53 +8,103 @@ private structure RankedValue where
   deriving Inhabited
 
 /-- The live, nonzero first value of each slot carries its last-write rank.
-An external seed can also contain explicit zeros or shadowed rows. Keep those
-at their original ranks until a write removes every old row for that slot. -/
+Active program slots live in dense slot-indexed arrays with a 6-word `RegMask`
+occupancy bitset. Out-of-table slots fall back to `overflow`, and external seed
+zeros/shadowed rows are preserved in `extraRows` until overwritten. -/
 structure FastStore where
-  private values : Std.HashMap Slot RankedValue := {}
+  private table : SlotTable := default
+  private values : Array Int := #[]
+  private ranks : Array Nat := #[]
+  private occupied : RegMask := {}
+  private overflow : Std.HashMap Slot RankedValue := {}
   private extraRows : Std.HashMap Slot (List RankedValue) := {}
   private nextRank : Nat := 0
   deriving Inhabited
 
-def FastStore.ofStore (rows : Store) : FastStore := Id.run do
-  let mut regs : FastStore := {nextRank := rows.length}
+def FastStore.empty (table : SlotTable := default) : FastStore :=
+  { table
+    values := Array.mkArray table.slots.size 0
+    ranks := Array.mkArray table.slots.size 0
+    occupied := {}
+    overflow := {}
+    extraRows := {}
+    nextRank := 0 }
+
+def FastStore.ofStore (rows : Store) (table : SlotTable := default) : FastStore := Id.run do
+  let mut regs : FastStore := { FastStore.empty table with nextRank := rows.length }
   let mut rank := regs.nextRank
   for (slot,value) in rows do
     rank := rank-1
     let row := RankedValue.mk rank value
-    if value == 0 || regs.values.contains slot || regs.extraRows.contains slot then
-      regs := {regs with extraRows := regs.extraRows.alter slot fun old => some (row::old.getD [])}
-    else
-      regs := {regs with values := regs.values.insert slot row}
+    match table.indexOf? slot with
+    | some idx =>
+      if value == 0 || regs.occupied.testBit idx || regs.extraRows.contains slot then
+        regs := {regs with extraRows := regs.extraRows.alter slot fun old => some (row::old.getD [])}
+      else
+        regs := {regs with
+          values := regs.values.set! idx value
+          ranks := regs.ranks.set! idx rank
+          occupied := regs.occupied.setBit idx}
+    | none =>
+      if value == 0 || regs.overflow.contains slot || regs.extraRows.contains slot then
+        regs := {regs with extraRows := regs.extraRows.alter slot fun old => some (row::old.getD [])}
+      else
+        regs := {regs with overflow := regs.overflow.insert slot row}
   return regs
 
-def FastStore.read (regs : FastStore) (slot : Slot) : Int :=
-  (regs.values[slot]?.map (·.value)).getD 0
+@[inline] def FastStore.read (regs : FastStore) (slot : Slot) : Int :=
+  match regs.table.indexOf? slot with
+  | some idx => if regs.occupied.testBit idx then regs.values[idx]! else 0
+  | none => (regs.overflow[slot]?.map (·.value)).getD 0
 
-def FastStore.write (regs : FastStore) (slot : Slot) (value : Int) : FastStore :=
-  let values := if value == 0 then regs.values.erase slot else regs.values.insert slot ⟨regs.nextRank,value⟩
-  ⟨values,regs.extraRows.erase slot,regs.nextRank+1⟩
+@[inline] def FastStore.write (regs : FastStore) (slot : Slot) (value : Int) : FastStore :=
+  let extraRows := if regs.extraRows.isEmpty then regs.extraRows else regs.extraRows.erase slot
+  match regs.table.indexOf? slot with
+  | some idx =>
+    if value == 0 then
+      { regs with occupied := regs.occupied.clearBit idx, extraRows, nextRank := regs.nextRank + 1 }
+    else
+      { regs with
+        values := regs.values.set! idx value
+        ranks := regs.ranks.set! idx regs.nextRank
+        occupied := regs.occupied.setBit idx
+        extraRows
+        nextRank := regs.nextRank + 1 }
+  | none =>
+    let overflow := if value == 0 then regs.overflow.erase slot else regs.overflow.insert slot ⟨regs.nextRank, value⟩
+    { regs with overflow, extraRows, nextRank := regs.nextRank + 1 }
 
-private def FastStore.persistent (regs : FastStore) : FastStore :=
-  {regs with
-    values := regs.values.filter (fun slot _ => slot.bank == .g)
-    extraRows := regs.extraRows.filter (fun slot _ => slot.bank == .g)}
+@[inline] private def FastStore.persistent (regs : FastStore) : FastStore :=
+  { regs with
+    occupied := regs.occupied.and regs.table.persistentMask
+    overflow := if regs.overflow.isEmpty then regs.overflow else regs.overflow.filter (fun slot _ => slot.bank == .g)
+    extraRows := if regs.extraRows.isEmpty then regs.extraRows else regs.extraRows.filter (fun slot _ => slot.bank == .g) }
 
 def FastStore.toStore (regs : FastStore) : Store := Id.run do
-  let mut rows := regs.values.toList
-  for (slot,extra) in regs.extraRows do
-    for row in extra do rows := (slot,row)::rows
-  return (rows.mergeSort (fun x y => x.2.rank ≥ y.2.rank)).map fun (slot,row) => (slot,row.value)
+  let mut rows : List (Slot × RankedValue) :=
+    regs.occupied.foldBits [] (fun acc i =>
+      (regs.table.slots[i]!, RankedValue.mk regs.ranks[i]! regs.values[i]!) :: acc)
+  if !regs.overflow.isEmpty then
+    for (slot, row) in regs.overflow do
+      rows := (slot, row) :: rows
+  if !regs.extraRows.isEmpty then
+    for (slot, extra) in regs.extraRows do
+      for row in extra do rows := (slot, row) :: rows
+  return (rows.mergeSort (fun x y => x.2.rank ≥ y.2.rank)).map fun (slot, row) => (slot, row.value)
 
 /-- Order-independent register hash that agrees with `Store.regHash` on `regs.toStore`
 without sorting the register map. -/
 def FastStore.regHash (regs : FastStore) : UInt64 := Id.run do
-  let mut h : UInt64 := 0
-  for (slot,row) in regs.values do
-    h := h + mixHash (hash slot) (hash row.value)
-  for (slot,extra) in regs.extraRows do
-    for row in extra do
+  let mut h : UInt64 :=
+    regs.occupied.foldBits (0 : UInt64) (fun acc i =>
+      acc + mixHash regs.table.slotHashes[i]! (hash regs.values[i]!))
+  if !regs.overflow.isEmpty then
+    for (slot, row) in regs.overflow do
       h := h + mixHash (hash slot) (hash row.value)
+  if !regs.extraRows.isEmpty then
+    for (slot, extra) in regs.extraRows do
+      for row in extra do
+        h := h + mixHash (hash slot) (hash row.value)
   return h
 
 def _root_.Clannad.Store.regHash (rows : Store) : UInt64 :=
@@ -65,31 +115,85 @@ Distinct write ranks ensure strictly descending ranks along `rows` uniquely matc
 def FastStore.eqStore (regs : FastStore) (rows : Store) : Bool := Id.run do
   unless regs.extraRows.isEmpty do
     return regs.toStore == rows
-  if regs.values.size != rows.length then return false
+  if regs.occupied.popcount + regs.overflow.size != rows.length then return false
   let mut prevRank : Option Nat := none
   for (slot,val) in rows do
-    let some rv := regs.values[slot]? | return false
-    if rv.value != val then return false
+    let rv? : Option (Int × Nat) :=
+      match regs.table.indexOf? slot with
+      | some idx => if regs.occupied.testBit idx then some (regs.values[idx]!, regs.ranks[idx]!) else none
+      | none => regs.overflow[slot]?.map (fun rv => (rv.value, rv.rank))
+    let some (v, r) := rv? | return false
+    if v != val then return false
     if let some prev := prevRank then
-      if !(prev > rv.rank) then return false
-    prevRank := some rv.rank
+      if !(prev > r) then return false
+    prevRank := some r
   return true
 
 def slotCode (r : Slot) : Nat :=
-  4*r.index + match r.bank with | .f => 0 | .g => 1 | .a => 2 | .address => 3
+  Clannad.slotCode r
+
+/-- Project live registers under a dense `RegMask` (indexed by `regs.table`).
+When `overflow` and `extraRows` are empty (all ordinary search states), scans
+set bits of `mask &&& occupied` in ascending slot order with zero sorting. -/
+def FastStore.projectMask (regs : FastStore) (mask : RegMask) : List (Nat × Int) := Id.run do
+  if mask.isZero then return []
+  if regs.overflow.isEmpty && regs.extraRows.isEmpty then
+    let live := mask.and regs.occupied
+    if live.isZero then return []
+    let rev := live.foldBits ([] : List (Nat × Int)) (fun acc i =>
+      (regs.table.codes[i]!, regs.values[i]!) :: acc)
+    return rev.reverse
+  let mut key : List (Nat × RankedValue) :=
+    (mask.and regs.occupied).foldBits [] (fun acc i =>
+      (regs.table.codes[i]!, RankedValue.mk regs.ranks[i]! regs.values[i]!) :: acc)
+  if !regs.overflow.isEmpty then
+    for (slot, row) in regs.overflow do
+      let bit := regs.table.bitIndex slot
+      if mask.testBit bit then key := (slotCode slot, row) :: key
+  if !regs.extraRows.isEmpty then
+    for (slot, extra) in regs.extraRows do
+      let bit := regs.table.bitIndex slot
+      if mask.testBit bit then
+        for row in extra do key := (slotCode slot, row) :: key
+  let ordered := key.mergeSort fun (a,x) (b,y) => a < b || (a == b && x.rank ≥ y.rank)
+  return ordered.map fun (code,row) => (code,row.value)
+
+/-- Check whether two `FastStore`s agree on all registers present in `mask` (indexed by `table`). -/
+def FastStore.changedOnMask (a b : FastStore) (mask : RegMask) : Bool := Id.run do
+  if mask.isZero then return false
+  let active := mask.and (a.occupied.or b.occupied)
+  if !active.isZero then
+    let diff := active.foldBits false (fun acc i =>
+      if acc then true else
+      let va := if a.occupied.testBit i then a.values[i]! else 0
+      let vb := if b.occupied.testBit i then b.values[i]! else 0
+      va != vb)
+    if diff then return true
+  if !a.overflow.isEmpty then
+    for (slot, rv) in a.overflow do
+      if mask.testBit (a.table.bitIndex slot) && b.read slot != rv.value then return true
+  if !b.overflow.isEmpty then
+    for (slot, rv) in b.overflow do
+      if mask.testBit (b.table.bitIndex slot) && a.read slot != rv.value then return true
+  return false
 
 /-- A slice can mention many registers absent from a particular path. Visit
 only stored rows, retaining original row order within each live register. -/
 def FastStore.project (regs : FastStore) (mask : Nat) : List (Nat × Int) := Id.run do
   if mask == 0 then return []
-  let mut key := []
-  for (slot,row) in regs.values do
-    let code := slotCode slot
-    if mask.testBit code then key := (code,row)::key
-  for (slot,extra) in regs.extraRows do
-    let code := slotCode slot
-    if mask.testBit code then
-      for row in extra do key := (code,row)::key
+  let mut key : List (Nat × RankedValue) :=
+    regs.occupied.foldBits [] (fun acc i =>
+      let code := regs.table.codes[i]!
+      if mask.testBit code then (code, RankedValue.mk regs.ranks[i]! regs.values[i]!) :: acc else acc)
+  if !regs.overflow.isEmpty then
+    for (slot,row) in regs.overflow do
+      let code := slotCode slot
+      if mask.testBit code then key := (code,row)::key
+  if !regs.extraRows.isEmpty then
+    for (slot,extra) in regs.extraRows do
+      let code := slotCode slot
+      if mask.testBit code then
+        for row in extra do key := (code,row)::key
   let ordered := key.mergeSort fun (a,x) (b,y) => a < b || (a == b && x.rank ≥ y.rank)
   return ordered.map fun (code,row) => (code,row.value)
 
@@ -120,8 +224,11 @@ structure FastState where
   names : NameMode := .steamDefault
   deriving Inhabited
 
-def FastState.ofState (s : State) : FastState :=
-  ⟨s.cursor,s.stack,FastStore.ofStore s.regs,s.syscomEnabled,s.names⟩
+def FastState.empty (table : SlotTable := default) (names : NameMode := .steamDefault) : FastState :=
+  { regs := FastStore.empty table, names }
+
+def FastState.ofState (s : State) (table : SlotTable := default) : FastState :=
+  ⟨s.cursor,s.stack,FastStore.ofStore s.regs table,s.syscomEnabled,s.names⟩
 
 def FastState.toState (s : FastState) : State :=
   ⟨s.cursor,s.stack,s.regs.toStore,s.syscomEnabled,s.names⟩

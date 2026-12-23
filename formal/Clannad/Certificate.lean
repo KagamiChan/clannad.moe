@@ -17,6 +17,17 @@ def Observation.matches (o : Observation) (s : State) (a : Action) : Bool :=
     o.branch.all (fun (e,taken) => (e.eval s.regs != 0) == taken) &&
     o.scope.all (fun (e,taken) => (e.eval s.regs != 0) == taken)
 
+@[inline] def Observation.matchesArr (o : Observation) (as : ArrState) (a : Action) : Bool :=
+  as.cursor == some o.cursor && a != .interrupt && o.action.all (· == a) &&
+    o.branch.all (fun (e,taken) => (as.regs.eval e != 0) == taken) &&
+    o.scope.all (fun (e,taken) => (as.regs.eval e != 0) == taken)
+
+theorem Observation.matchesArr_eq (o : Observation) {as : ArrState} (h : as.Inv) (a : Action) :
+    o.matchesArr as a = o.matches as.toState a := by
+  obtain ⟨rows, hinv⟩ := h
+  simp only [Observation.matchesArr, Observation.matches, ArrState.toState,
+    ArrStore.toStore_eq hinv, ArrStore.eval_eq hinv]
+
 /-- Positive claims are about ordered observations on one execution from a fresh title. -/
 inductive Visits (p : Program) : State → List Observation → State → Prop where
   | done {s : State} : Visits p s [] s
@@ -42,13 +53,24 @@ private def observationRoom (pos : Cursor) (goals : List Observation) (room : Na
   | [] => room
   | goal :: _ => PackedReplay.before pos goal.cursor room
 
+private def observeArr (as : ArrState) (a : Action) : List Observation → List Observation
+  | [] => []
+  | o :: rest => if o.matchesArr as a then rest else o :: rest
+
+private theorem observeArr_eq {as : ArrState} (h : as.Inv) (a : Action) (os : List Observation) :
+    observeArr as a os = observe as.toState a os := by
+  cases os with
+  | nil => rfl
+  | cons o rest => simp only [observeArr, observe, Observation.matchesArr_eq o h a]
+
 private def replayVisitsPacked (p : Program) :=
-  PackedReplay.track p observationRoom (fun s os a => observe s a os)
+  PackedReplay.trackArr p observationRoom (fun as os a => observeArr as a os)
 
 @[csimp] theorem replayVisits_eq_packed : replayVisits = replayVisitsPacked := by
   funext p s os xs
   apply Eq.symm
-  apply PackedReplay.track_eq (replayVisits p) (fun _ _ => rfl) (fun _ _ _ _ => rfl)
+  apply PackedReplay.trackArr_eq (update := fun s os a => observe s a os) (replayVisits p)
+    (fun _ _ => rfl) (fun _ _ _ _ => rfl) (fun _ os a h => observeArr_eq h a os)
   · intro pos goals n; cases goals with
     | nil => exact Nat.le_refl _
     | cons => exact PackedReplay.before_le
@@ -261,27 +283,72 @@ private theorem matchesAt_eq (cards : List Observation) (s : State) (a : Action)
       exact ⟨o,Or.inr ⟨mem,site.symm⟩,inside,hit⟩
 
 
+private def bucketAnyArr (os : Array Observation) (as : ArrState) (a : Action) (inside : Observation → Bool) :=
+  os.any fun o => inside o && o.matchesArr as a
+
+private def matchesAtArr (m : Buckets) (as : ArrState) (a : Action) (inside : Observation → Bool) :=
+  bucketAnyArr ((as.cursor.bind (m[·]?)).getD #[]) as a inside
+
+private theorem matchesAtArr_eq (m : Buckets) {as : ArrState} (h : as.Inv) (a : Action)
+    (inside : Observation → Bool) :
+    matchesAtArr m as a inside = matchesAt m as.toState a inside := by
+  unfold matchesAtArr matchesAt bucketAnyArr bucketAny
+  have hfn : (fun o : Observation => inside o && o.matchesArr as a) =
+      (fun o : Observation => inside o && o.matches as.toState a) := by
+    funext o; rw [Observation.matchesArr_eq o h a]
+  rw [hfn]
+  rfl
+
 private def untilCardPacked (p : Program) (cards : List Observation) (dst : Observation) (s : State) :=
   let pcs := PackedReplay.orderedCursors (cards.map (·.cursor))
   let buckets := cards.foldl addCard {}
-  PackedReplay.run p true (fun pos _ room => PackedReplay.indexedRoom pcs pos room)
-    (fun s _ a => do
-      guard (!matchesAt buckets s a (fun _ => true))
-      return (← transition p s a,()))
-    (fun _ _ => none) (fun s _ a =>
-      if dst.matches s a && !matchesAt buckets s a (fun o => o.order < dst.order) then transition p s a else none) s ()
+  PackedReplay.runArr p true (fun pos _ room => PackedReplay.indexedRoom pcs pos room)
+    (fun as _ a => do
+      guard (!matchesAtArr buckets as a (fun _ => true))
+      return (← transitionArr p as a, ()))
+    (fun _ _ => none) (fun as _ a =>
+      if dst.matchesArr as a && !matchesAtArr buckets as a (fun o => o.order < dst.order) then
+        (transitionArr p as a).map ArrState.toState
+      else none) s ()
 
 @[csimp] theorem untilCard_eq_packed : untilCard = untilCardPacked := by
   funext p cards dst s xs
   unfold untilCardPacked
-  simp only [matchesAt_eq,Bool.true_and]
   apply Eq.symm
-  apply PackedReplay.run_eq (fun s (_ : Unit) => untilCard p cards dst s) (fun _ _ => rfl) (fun _ _ _ => rfl)
+  let buckets := cards.foldl addCard {}
+  apply PackedReplay.runArr_eq
+    (step := fun s (_ : Unit) a => do
+      guard (!cards.any (·.matches s a))
+      return (← transition p s a, ()))
+    (empty := fun _ _ => none)
+    (last := fun s _ a =>
+      if dst.matches s a && clearLayer cards s a (· < dst.order) then transition p s a else none)
+    (fun s (_ : Unit) => untilCard p cards dst s) (fun _ _ => rfl) (fun _ _ _ => rfl)
   · intro s _ a b rest
     cases hit : cards.any (·.matches s a) <;> cases st : transition p s a <;>
       simp only [untilCard, hit, st, guard, Bool.not_true, Bool.not_false, Bool.false_eq_true,
         ↓reduceIte, Option.bind_eq_bind, Option.some_bind, Option.none_bind, Option.pure_def,
         failure]
+  · intro _ _ _; rfl
+  · intro as _ a hinv
+    rw [Observation.matchesArr_eq dst hinv a, matchesAtArr_eq buckets hinv a, matchesAt_eq]
+    have ht := transitionArr_spec p hinv a
+    simp only [clearLayer]
+    split
+    · cases hta : transitionArr p as a with
+      | none => rw [hta] at ht; simp [ht]
+      | some u => rw [hta] at ht; simp [ht.2]
+    · rfl
+  · intro as _ a hinv
+    rw [matchesAtArr_eq buckets hinv a, matchesAt_eq]
+    simp only [Bool.true_and, guard, Option.bind_eq_bind, Option.pure_def]
+    cases hit : cards.any (·.matches as.toState a)
+    · simp only [Bool.not_false, ↓reduceIte, Option.some_bind]
+      have ht := transitionArr_spec p hinv a
+      cases hta : transitionArr p as a with
+      | none => rw [hta] at ht; simp [ht]
+      | some u => rw [hta] at ht; exact ⟨ht.1, by simp [ht.2]⟩
+    · simp [failure]
   · intro s _ pos i h tail terminal
     obtain ⟨room,clear⟩ := PackedReplay.indexedRoom_clear h
     have miss : cards.any (·.matches (s.afterNarrations pos i) .advance) = false := by
