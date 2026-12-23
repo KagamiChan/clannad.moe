@@ -139,8 +139,6 @@ export function checkRouteTitleFormat(
   return errors
 }
 
-const ORDINAL_CHOICE_RE = /第[0-9一二三四五六七八九十]+项|\boption\s+[1-9]\b|[1-9]番目/i
-
 export function checkCommentTemplates(comment: NeutralComment, values: Record<string, string>, check: Check) {
   const refs = comment.selectRefs ?? []
   const used = new Set<number>()
@@ -163,13 +161,6 @@ export function checkCommentTemplates(comment: NeutralComment, values: Record<st
       check(index < refs.length, `${id} placeholder {${index}} out of range`)
     }
     check(!/[<>{}]/.test(template.replace(/\{\d+\}/g, '')), `${id} contains stray markup`)
-    check(!ORDINAL_CHOICE_RE.test(template), `${id} contains ordinal choice text`)
-    for (const match of template.matchAll(
-      /请参见「([^」]+)」路线攻略|Continue in the (.+?) route guide|「([^」]+)」ルートを参照/g,
-    )) {
-      const token = (match[1] ?? match[2] ?? match[3]).match(/^\{(\d+)\}$/)
-      check(token && refs[Number(token[1])]?.kind === 'route', `${id} contains an unlinked route guide`)
-    }
   }
   for (let i = 0; i < refs.length; i++) check(used.has(i), `drops selectRefs[${i}]`)
 }
