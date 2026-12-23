@@ -16,7 +16,7 @@ hdft["header"]=Header("public","目录","Content","","");
 var yLevel=2;
 
 var moveBoard=Board(liny(11),liny(12));
-tempFuncOver=function(){moveBoard.moveTo(moveBoard.leftx,objArr[this.ref].topy-BOARDREAPETHEIGHT*1.5);moveBoard.show();}
+tempFuncOver=function(){moveBoard.moveTo(moveBoard.leftx,objArr[this.getAttribute("ref")].topy-BOARDREAPETHEIGHT*1.5);moveBoard.show();}
 tempFuncOut=function(){moveBoard.hide();}
 //----------
 box[0]=new Array();
@@ -289,7 +289,6 @@ board[board.length]=Board(liny(0.5),liny(2.5));
 //----------
 box[25]=new Array();
 yLevel+=3;
-include_css("CSS/page0.css");
 if(sizeSet==0){
 	var COPYRIGHTWIDTH=710;
 	var COPYRIGHTMONJIHEIGHT=20;

@@ -82,25 +82,8 @@ const documentWrite = html => $('body').append($(html))
 		}
 		return theRequest;
 	}
-	function include_css(css_file) {//Copied from http://www.sloppy.cn/blog/article.asp?id=167 with Modification
-		var html_doc = document.getElementsByTagName('head')[0];
-		css = document.createElement('link');
-		css.setAttribute('rel', 'stylesheet');
-		css.setAttribute('type', 'text/css');
-		css.setAttribute('href', css_file);
-		html_doc.appendChild(css);
-		return false;
-	}
-	function setScrollLeft(left){// Copied from http://hi.baidu.com/elseif/blog/item/1b55f17ecc38c73a0dd7da65.html with Modification
-		if (typeof window.pageXOffset != 'undefined') {
-			window.pageXOffset=left;
-		}
-		else if (typeof document.compatMode != 'undefined' && document.compatMode != 'BackCompat') {
-			document.documentElement.scrollLeft=left;
-		}
-		else if (typeof document.body != 'undefined') {
-			document.body.scrollLeft=left;
-		}
+	function setScrollLeft(left){
+		window.scrollTo(left, window.scrollY);
 	}
 
 	function lib_bwcheck(){ //Browsercheck (needed)
@@ -216,7 +199,6 @@ const documentWrite = html => $('body').append($(html))
 	if(sizeSet==0){
 		sizestr="Ori";
 		outersize=6;
-		var BGREPEATHEIGHT=30;
 
 		var BUTTONWRAPWIDTH=400;
 		var BUTTONWIDTH=350+2*outersize;
@@ -279,7 +261,6 @@ const documentWrite = html => $('body').append($(html))
 	else if(sizeSet==1){
 		sizestr="Screen";
 		outersize=4;
-		var BGREPEATHEIGHT=18;
 
 		var BUTTONWRAPWIDTH=240;
 		var BUTTONWIDTH=210+2*outersize;
@@ -508,8 +489,7 @@ var folder=new Array("Background/","Bubble/","Comment/","Title/","Line/","Textbo
 		document.title+=" → Page"+page;
 		this.HTML="";
 		this.zindex=COMMENTBGZINDEX;
-		this.times=Math.ceil((height-COMMENTBGTOPHEIGHT-COMMENTBGBOTTOMHEIGHT)/BGREPEATHEIGHT);
-		this.height=this.times*BGREPEATHEIGHT+COMMENTBGTOPHEIGHT+COMMENTBGBOTTOMHEIGHT;
+		const frameHeight = COMMENTBGTOPHEIGHT + COMMENTBGBOTTOMHEIGHT;
 		this.ref="divFt"+objCount;
 		objCount++;
 		this.width=COMMENTBGWIDTH;
@@ -522,9 +502,7 @@ var folder=new Array("Background/","Bubble/","Comment/","Title/","Line/","Textbo
 			else this.HTML+="<div style=\"margin-top:"+COMMENTBGMARGINTOP+"px;\"><img id=\"pgImg1\" ondblclick=\"jumpPage()\" onmousewheel=\"mouseWheel(true);\" onmouseover=\"cancelWheel(true);cancelRightClick(true);\" onmouseout=\"cancelWheel(false);cancelRightClick(false);\" src=\""+src_footer_page[Math.floor(this.page/10)]+"\"><img id=\"pgImg2\" ondblclick=\"jumpPage()\" onmousewheel=\"mouseWheel(false);\" onmouseover=\"cancelWheel(true);cancelRightClick(true);\" onmouseout=\"cancelWheel(false);cancelRightClick(false);\" src=\""+src_footer_page[Math.floor(this.page%10)]+"\"></div>";
 		}
 		this.HTML+="</td></tr>";
-		for(i=0;i<this.times;i++){
-			this.HTML+="<tr><td height=\""+BGREPEATHEIGHT+"\" style=\""+getBgStr(src_footer_mid)+"\"></td></tr>";
-		}
+		this.HTML += `<tr><td><div class="sidebar-fill" style="background: url(${src_footer_mid}) repeat-y; height: calc(100vh - ${frameHeight}px); min-height: ${height - frameHeight}px"></div></td></tr>`;
 		this.HTML+="<tr><td height=\""+COMMENTBGBOTTOMHEIGHT+"\" style=\""+getBgStr(src_footer_bottom)+"\"></td></tr>";
 		this.HTML+="</table>";
 		this.HTML+="</div>";
@@ -595,7 +573,7 @@ var folder=new Array("Background/","Bubble/","Comment/","Title/","Line/","Textbo
 		this.remOver=		function()			{remMouseOver(this.ref+"Table");}
 		this.addOut=		function(func)		{return addMouseOut(this.ref+"Table",func);}
 		this.remOut=		function()			{remMouseOut(this.ref+"Table");}
-		this.addClick=		function(func,move){if(move){this.addOver(function(){objArr[this.ref].moveBy(-1,-1)});this.addOut(function(){objArr[this.ref].moveBy(1,1)});}return addMouseClick(this.ref+"Table",func);}
+		this.addClick=		function(func,move){if(move){this.addOver(function(){objArr[this.getAttribute("ref")].moveBy(-1,-1)});this.addOut(function(){objArr[this.getAttribute("ref")].moveBy(1,1)});}return addMouseClick(this.ref+"Table",func);}
 		this.remClick=		function()			{remMouseClick(this.ref+"Table");this.remOver();this.remOut();}
 		this.addTitle=		function(title)	{addTitle(this.ref+"Wrap",title);}
 		this.remTitle=		function()			{remTitle(this.ref+"Wrap");}
@@ -823,7 +801,7 @@ var folder=new Array("Background/","Bubble/","Comment/","Title/","Line/","Textbo
 		this.remOver=		function()			{remMouseOver(this.ref+"Face");}
 		this.addOut=		function(func)		{return addMouseOut(this.ref+"Face",func);}
 		this.remOut=		function()			{remMouseOut(this.ref+"Face");}
-		this.addClick=		function(func,move){if(move){this.addOver(function(){objArr[this.ref].moveBy(-1,-1)});this.addOut(function(){objArr[this.ref].moveBy(1,1)});}return addMouseClick(this.ref+"Face",func);}
+		this.addClick=		function(func,move){if(move){this.addOver(function(){objArr[this.getAttribute("ref")].moveBy(-1,-1)});this.addOut(function(){objArr[this.getAttribute("ref")].moveBy(1,1)});}return addMouseClick(this.ref+"Face",func);}
 		this.remClick=		function()			{remMouseClick(this.ref+"Face");this.remOver();this.remOut();}
 		this.addTitle=		function(title)	{addTitle(this.ref+"Wrap",title);}
 		this.remTitle=		function()			{remTitle(this.ref+"Wrap");}
@@ -989,7 +967,7 @@ var folder=new Array("Background/","Bubble/","Comment/","Title/","Line/","Textbo
 		this.remOver=		function()			{remMouseOver(this.ref+"Table");}
 		this.addOut=		function(func)		{return addMouseOut(this.ref+"Table",func);}
 		this.remOut=		function()			{remMouseOut(this.ref+"Table");}
-		this.addClick=		function(func,move){if(move){this.addOver(function(){objArr[this.ref].moveBy(-1,-1)});this.addOut(function(){objArr[this.ref].moveBy(1,1)});}return addMouseClick(this.ref+"Table",func);}
+		this.addClick=		function(func,move){if(move){this.addOver(function(){objArr[this.getAttribute("ref")].moveBy(-1,-1)});this.addOut(function(){objArr[this.getAttribute("ref")].moveBy(1,1)});}return addMouseClick(this.ref+"Table",func);}
 		this.remClick=		function()			{remMouseClick(this.ref+"Table");this.remOver();this.remOut();}
 		this.addTitle=		function(title)	{addTitle(this.ref+"Wrap",title);}
 		this.remTitle=		function()			{remTitle(this.ref+"Wrap");}
@@ -1300,7 +1278,7 @@ var folder=new Array("Background/","Bubble/","Comment/","Title/","Line/","Textbo
 	//String
 	function getBgStr(imgSrc){
 		if(bw.ie6)return "filter:progid:DXImageTransform.Microsoft.AlphaImageLoader(enabled=true, sizingMethod=crop, src="+imgSrc+");"
-		else return "background:url("+imgSrc+");"
+		else return "background:url("+imgSrc+") no-repeat;"
 	}
 	function getImgStr(imgSrc,width,height,id){
 		if(bw.ie6)return "<table border=0 cellpadding=0 cellspacing=0 style=\"display:inline;\"><tr><td><div"+(id?(" id=\""+id+"\""):"")+" style=\"width:"+width+"px;height:"+height+"px;filter:progid:DXImageTransform.Microsoft.AlphaImageLoader(enabled=true, sizingMethod=scale, src="+imgSrc+");\"></div></td></tr></table>";
