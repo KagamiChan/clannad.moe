@@ -13,6 +13,7 @@ import { Check, Compass, FileUp, GraduationCap, ListChecks, Sparkles } from 'luc
 import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
 import { sectionTitle, m, routeLabel, type Lang } from './i18n'
+import { schoolClearLabel } from './school-label'
 import { countSchoolClears } from '@clannad/core/progress'
 import { ProgressTab, saveImportNote } from './progress-panel'
 import type { CompanionModel, PlannerControls, ProgressControls, SaveControls } from './companion-model'
@@ -123,10 +124,14 @@ export function CompanionTabs({
   }
   const chapterTitle = (section: string) =>
     section.includes('/') ? sectionTitle(lang, section) : routeLabel(lang, section)
-  const schoolLabel = (id: string) => {
-    if ([1, 31, 15, 30].some((flag) => domain?.plannerClears[flag] === id)) return displayTitle(id)
-    return domain ? routeLabel(lang, domain.pathPlanner.sectionOf(id)) : displayTitle(id)
-  }
+  const schoolLabel = (id: string) =>
+    schoolClearLabel(
+      id,
+      domain?.plannerClears,
+      domain?.pathPlanner.sectionOf,
+      (section) => routeLabel(lang, section),
+      displayTitle,
+    )
 
   const choose = (id: string, group?: TargetGroup, start?: string) => {
     const next = getSteamAchievement(id)

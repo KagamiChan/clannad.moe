@@ -1,13 +1,14 @@
 import { boundMenus } from '@clannad/core/menu-table'
 import { localizeMenus, variantChoiceLabels } from '../../packages/web/src/localize-guide.ts'
 import { activeSavePoints } from '../../packages/web/src/save-points.ts'
+import { schoolClearLabel } from '../../packages/web/src/school-label.ts'
 import assert from 'node:assert/strict'
 import { loadGuide, readGuideJson } from '../planner/guide-loader.ts'
 import { test } from 'vitest'
 import { generatePlanner } from '../planner/generate-planner.ts'
 import { createPathPlanner } from '@clannad/core/path-planner'
 import type { NeutralSection } from '@clannad/core/types'
-import { guide } from './guide-fixture.ts'
+import { guide, readLocale } from './guide-fixture.ts'
 import { data } from './planner-snapshot.ts'
 import { planner } from './planner-fixture.ts'
 
@@ -154,5 +155,75 @@ test('partner variant bindings point to real teammate nodes and localize each pa
     }
     const tomoyo = locale === 'en' ? partners[0][2] : locale === 'zh' ? partners[0][3] : partners[0][4]
     assert.equal(variantChoiceLabels([menu], [], { nagisa_0520: 'nagisa_0520' }).get('nagisa_1640'), tomoyo)
+  }
+})
+
+test('schoolClearLabel labels flag 4 as Kyou’s Light Orb and preserves all other schoolOrder labels across locales', () => {
+  const expectedByLocale: Record<'en' | 'zh' | 'ja', Record<number, string>> = {
+    en: {
+      13: 'Misae Sagara',
+      31: 'Misae’s Light Orb',
+      3: 'Tomoyo Sakagami',
+      5: 'Kotomi Ichinose',
+      4: 'Kyou’s Light Orb',
+      6: 'Yukine Miyazawa',
+      30: 'Yukine’s Light Orb',
+      12: 'Kappei Hiiragi',
+      9: 'Youhei Sunohara / Mei Sunohara',
+      2: 'Fuko Ibuki',
+      15: 'Koumura’s Light Orb',
+      1: 'Nagisa’s Good Ending',
+    },
+    zh: {
+      13: '相乐美佐枝',
+      31: '美佐枝的光玉',
+      3: '坂上智代',
+      5: '一之濑琴美',
+      4: '杏的光玉',
+      6: '宫泽有纪宁',
+      30: '有纪宁的光玉',
+      12: '柊胜平',
+      9: '春原阳平 / 春原芽衣',
+      2: '伊吹风子',
+      15: '幸村的光玉',
+      1: '渚 Good Ending',
+    },
+    ja: {
+      13: '相楽美佐枝',
+      31: '美佐枝の光の玉',
+      3: '坂上智代',
+      5: '一ノ瀬ことみ',
+      4: '杏の光の玉',
+      6: '宮沢有紀寧',
+      30: '有紀寧の光の玉',
+      12: '柊勝平',
+      9: '春原陽平／春原芽衣',
+      2: '伊吹風子',
+      15: '幸村の光の玉',
+      1: '渚グッドエンド',
+    },
+  }
+
+  assert.equal(data.preferences.schoolOrder.length, 12)
+
+  for (const locale of ['en', 'zh', 'ja'] as const) {
+    const index = guide.buildNodeIndex(locale)
+    const core = readLocale(locale, 'core.json').values
+    const routeLabel = (section: string) => core['route.' + section + '.label'] ?? section
+    const displayTitle = (id: string) => index[id]?.text ?? id
+
+    for (const flag of data.preferences.schoolOrder) {
+      const id = data.clears[flag]
+      const actual = schoolClearLabel(id, data.clears, planner.sectionOf, routeLabel, displayTitle)
+      assert.equal(actual, expectedByLocale[locale][flag], `${locale} flag ${flag}`)
+      if (flag === 4) {
+        assert.doesNotMatch(actual, /Ryou|椋/)
+      }
+      assert.equal(
+        schoolClearLabel(id, undefined, undefined, routeLabel, displayTitle),
+        displayTitle(id),
+        `${locale} flag ${flag} unloaded fallback`,
+      )
+    }
   }
 })
