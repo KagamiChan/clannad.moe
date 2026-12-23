@@ -286,15 +286,28 @@ export function generateSearchIndexes(
       const ancestors = sectionAncestors(section)
       const dates = sectionDates(section, ancestors)
       const kinds = displayKinds(section)
+      const outgoing = new Set(section.edges.map((edge) => edge.from))
       const { reading, attribution } = presentChapter(section, manifest.assets?.eventMarks ?? [])
       for (const node of reading) {
         if (node.visibility === 'hidden') continue
+        const kind = kinds.get(node.id)!
+        const isTransitionStub =
+          kind === 'date' &&
+          !outgoing.has(node.id) &&
+          node.jumps.some((jump) => jump.kind === 'transition' && jump.target.sectionId !== sectionId) &&
+          !node.comment &&
+          !node.asideNotes?.length &&
+          !node.routeBadges.length &&
+          !node.conditionRef &&
+          !node.conditionFormula &&
+          !node.formulaRules?.length
+        if (isTransitionStub) continue
         const marks = attribution.eventMarksByNode.get(node.id)
         docs.set(node.id, {
           sectionId,
           nodeId: node.id,
           text: node.text,
-          kind: kinds.get(node.id)!,
+          kind,
           endingKind: node.endingKind,
           eventMarks: marks?.length ? marks : undefined,
           date: dates.get(node.id),

@@ -118,6 +118,115 @@ test('context removes repeated labels and uses the locale separator', () => {
   }
   expect(resultContext(hit, 'en')).toBe('A · B · C')
   expect(resultContext(hit, 'ja')).toBe('A・B・C')
+
+  const distinctDate = {
+    ...hit,
+    sectionTitle: 'April 25–May 11',
+    date: 'May 2',
+    parent: undefined,
+    ancestors: undefined,
+  }
+  expect(resultContext(distinctDate, 'en')).toBe('A · April 25–May 11 · May 2')
+  const sameDate = { ...distinctDate, sectionTitle: 'April 15', date: 'April 15' }
+  expect(resultContext(sameDate, 'en')).toBe('A · April 15')
+})
+
+test('all 31 in-game dates rank a matching date card first across formats, locales, and modes', () => {
+  const allDates = [...new Set(indexes.en.docs.map((doc) => doc.date).filter((date): date is string => Boolean(date)))]
+  expect(allDates).toHaveLength(31)
+
+  const monthNames = { 4: 'April', 5: 'May' } as const
+  const abbrMonthNames = { 4: 'Apr', 5: 'May' } as const
+  const searchers = [
+    ['en', en],
+    ['zh', zh],
+    ['ja', ja],
+  ] as const
+
+  for (const label of allDates) {
+    const [, monthName, dayStr] = label.match(/^(April|May) (\d{1,2})$/)!
+    const month = monthName === 'April' ? 4 : 5
+    const day = Number(dayStr)
+    const paddedMonth = String(month).padStart(2, '0')
+    const paddedDay = String(day).padStart(2, '0')
+    const queries = [
+      `${month}/${day}`,
+      `${paddedMonth}/${paddedDay}`,
+      `${month}-${day}`,
+      `${month}.${day}`,
+      `${month}月${day}日`,
+      `${monthNames[month]} ${day}`,
+      `${abbrMonthNames[month]} ${day}`,
+    ]
+    for (const [lang, search] of searchers) {
+      const expectedDate = lang === 'en' ? label : `${month}月${day}日`
+      for (const query of queries) {
+        for (const mode of ['or', 'and'] as const) {
+          const [top] = search(query, mode)
+          expect(top, `${lang} ${mode} "${query}"`).toMatchObject({ kind: 'date', date: expectedDate })
+        }
+      }
+    }
+  }
+})
+
+test('zero-padded, abbreviated, cross-locale, and mixed date queries return expected hits', () => {
+  for (const [query, enDate, cjkDate] of [
+    ['04/15', 'April 15', '4月15日'],
+    ['04/20', 'April 20', '4月20日'],
+    ['05/01', 'May 1', '5月1日'],
+    ['05/08', 'May 8', '5月8日'],
+  ] as const) {
+    for (const mode of ['or', 'and'] as const) {
+      expect(en(query, mode)[0]).toMatchObject({ kind: 'date', date: enDate })
+      expect(zh(query, mode)[0]).toMatchObject({ kind: 'date', date: cjkDate })
+      expect(ja(query, mode)[0]).toMatchObject({ kind: 'date', date: cjkDate })
+    }
+  }
+
+  for (const mode of ['or', 'and'] as const) {
+    expect(en('Apr 14', mode)[0]).toMatchObject({ kind: 'date', nodeId: 'apr14_0010' })
+    expect(en('4月14日', mode)[0]).toMatchObject({ kind: 'date', nodeId: 'apr14_0010' })
+  }
+
+  const mixed = en('4/16 Nagisa', 'and')
+  expect(mixed.length).toBeGreaterThan(0)
+  expect(mixed.some((hit) => hit.sectionId === 'public/apr-16' && hit.date === 'April 16')).toBe(true)
+  expect(en('4/31', 'and')).toEqual([])
+  expect(en('round 4', 'and').every((hit) => hit.kind !== 'date')).toBe(true)
+})
+
+test('common route dates rank chapter starts first and exclude previous-day transition stubs', () => {
+  const stubIds = new Set([
+    'apr14_0110',
+    'apr15_0330',
+    'apr16_0470',
+    'apr17_0580',
+    'apr18_0890',
+    'apr19_0490',
+    'apr20_0800',
+    'apr21_0630',
+    'apr22_0880',
+    'apr23_1210',
+    'apr24_0900',
+    'apr25_0270',
+  ])
+  for (const localeIndex of [indexes.en, indexes.zh, indexes.ja]) {
+    expect(localeIndex.docs.some((doc) => stubIds.has(doc.nodeId))).toBe(false)
+  }
+
+  for (let day = 15; day <= 26; day++) {
+    const expected = { kind: 'date', sectionId: `public/apr-${day}`, nodeId: `apr${day}_0010` }
+    for (const query of [`April ${day}`, `4月${day}日`, `4/${day}`]) {
+      for (const search of [en, zh, ja]) {
+        for (const mode of ['or', 'and'] as const) {
+          const hits = search(query, mode)
+          expect(hits[0], `${mode} "${query}"`).toMatchObject(expected)
+          expect(hits.some((hit) => stubIds.has(hit.nodeId))).toBe(false)
+        }
+      }
+    }
+  }
 })
 
 test('blank and unmatched queries yield no hits', () => {
