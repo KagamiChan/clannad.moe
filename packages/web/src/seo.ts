@@ -1,7 +1,7 @@
 import { catalogFor } from './catalog.ts'
 import { serializeJsonLd } from './agent-http'
 import { routeEntry } from './manifest'
-import { m, routeLabel, type Lang } from './i18n'
+import { localeSeparator, m, routeLabel, type Lang } from './i18n'
 import {
   canonicalUrl,
   chapterMarkdownLink,
@@ -116,7 +116,7 @@ export function chapterHead({ loaderData }: { loaderData?: { lang: Lang; section
   if (!loaderData) return {}
   const { lang, section } = loaderData
   const route = routeLabel(lang, section.route)
-  const context = route === section.title ? route : route + ' · ' + section.title
+  const context = route === section.title ? route : route + localeSeparator(lang) + section.title
   return metadata(
     lang,
     chapterPath(section.sectionId),

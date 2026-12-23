@@ -5,12 +5,14 @@ import { presentationServer, renderSurface } from '../../packages/web/presentati
 import {
   chapterTitles,
   displayKinds,
+  historyLabel,
   presentChapter,
   nodeFacts,
   sourceKind,
 } from '../../packages/web/src/presentation.ts'
 import { renderChapterMarkdown } from '../../packages/web/src/chapter-markdown.ts'
-import { languageFromPrefix } from '@clannad/core/language'
+import { languageFromPrefix, localeSeparator } from '@clannad/core/language'
+import { resultContext } from '../../packages/web/src/search-match.ts'
 import type { ChapterContent } from '../../packages/web/src/chapter-types.ts'
 import { cardSlots, shortEventLabel } from '../../packages/web/src/card-slots.ts'
 import { computeLayout, prepareLayout, measureCardHeight, MIN_CARD_W } from '../../packages/web/src/layout.ts'
@@ -181,9 +183,10 @@ test('drawer, cached reading and full Markdown agree on node facts in every loca
   }
   const liveMenus = menuTable.bindings.filter((binding) => binding.role === 'live-choice')
   const count = (text: string, token: string) => text.split(token).length - 1
-  const repeated = /(\d{2})日の?\s*\[?4月\1日 · |April (\d+)\s*\[?April \2 · /i
+  const repeated = /(\d{2})日の?\s*\[?4月\1日(?: · |・)|April (\d+)\s*\[?April \2 · /i
   for (const key of searchLocales) {
     const lang = languageFromPrefix(key)!
+    const sep = localeSeparator(lang)
     const ui = JSON.parse(fs.readFileSync('packages/web/messages/' + lang + '.json', 'utf8'))
     await loadUi(lang)
     const nodeIndex = await loadNodeIndex(lang)
@@ -360,7 +363,7 @@ test('drawer, cached reading and full Markdown agree on node facts in every loca
         const drawerTitle = header.match(/<h2[^>]*>(.*?)<\/h2>/s)![1]
         const badge = node.skipBadge && ui[node.skipBadge]
         if (badge) {
-          assert.ok(!drawerTitle.endsWith(' · ' + badge), id)
+          assert.ok(!drawerTitle.endsWith(sep + badge), id)
           assert.equal(count(badgesText, badge), 1, id)
         }
         if (node.endingMeta?.safeTag) {
@@ -370,12 +373,12 @@ test('drawer, cached reading and full Markdown agree on node facts in every loca
             .replaceAll('"', '&quot;')
           assert.equal(count(headerText, escapedTag), 1, id)
         }
-        const qualified = badge ? drawerTitle + ' · ' + badge : drawerTitle
+        const qualified = badge ? drawerTitle + sep + badge : drawerTitle
         assert.equal(qualified, html.match(/<h2[^>]*>(.*?)<\/h2>/s)![1], id)
         assert.equal(markdownTitles.get(id), entry.title, id)
         const displayKind = kinds.get(id)!
         if (displayKind !== 'condition_branch') {
-          const normalized = displayKind + ':' + qualified.replace(/[?？](?= · |$)/, '')
+          const normalized = displayKind + ':' + qualified.replace(/[?？](?= · |・|$)/, '')
           assert.ok(!cardHeaders.has(normalized), lang + ' ' + id + ' ' + normalized)
           cardHeaders.add(normalized)
         }
@@ -396,7 +399,7 @@ test('drawer, cached reading and full Markdown agree on node facts in every loca
         const exported = output.split('<a id="' + id + '"></a>')[1].split('\n## ')[0]
         const title = node.comment?.title
         if (title && title !== node.text) {
-          const heading = ui.ui_note_label + ' · ' + title
+          const heading = ui.ui_note_label + sep + title
           assert.ok(html.includes(heading + '</h3>'), id)
           assert.ok(exported.includes('### ' + heading + '\n'), id)
           if (drawer.includes('data-note=')) assert.ok(drawer.includes(heading + '</h3>'), id)
@@ -421,7 +424,7 @@ test('drawer, cached reading and full Markdown agree on node facts in every loca
               for (const { to } of outgoing) {
                 const position = choices.indexOf(to)
                 if (position < 0) continue
-                const prefix = label + ' · ' + (position + 1) + ' · '
+                const prefix = label + sep + (position + 1) + sep
                 const line = list.split('\n').find((row) => row.endsWith('#' + to + ')'))
                 assert.ok(line?.startsWith('- ' + prefix + '[' + byId.get(to)!.title + ']('), id + ' → ' + to)
               }
@@ -981,7 +984,8 @@ test('Markdown pairs local answers with their fork in each language', async () =
       const response: Response = await chapterMarkdown(prefix, sectionId)
       const output = await response.text()
       assert.ok(output.startsWith('# ') && output.split('\n')[2].startsWith('> ' + warning))
-      const card = output.split('`' + id + '` · ')[1].split('\n## ')[0]
+      const sep = localeSeparator(prefix)
+      const card = output.split('`' + id + '`' + sep)[1].split('\n## ')[0]
       for (const key of [question, answer]) assert.ok(card.includes(markdown + '#' + key + ')'))
       if (id === 'fuuko_0230') {
         assert.deepEqual(card.match(/#fuuko_\d+\) → /g)?.sort(), ['#fuuko_0180) → ', '#fuuko_0190) → '])
@@ -989,6 +993,69 @@ test('Markdown pairs local answers with their fork in each language', async () =
       assert.doesNotMatch(output, /\]\([^)]*\/guide\//)
     }
   }
+})
+
+test('Japanese runtime helpers emit full-width ・ while zh-CN and en keep ASCII ·', () => {
+  assert.equal(localeSeparator('ja'), '・')
+  assert.equal(localeSeparator('zh-CN'), ' · ')
+  assert.equal(localeSeparator('zh'), ' · ')
+  assert.equal(localeSeparator('en'), ' · ')
+
+  assert.equal(historyLabel('4月26日', undefined, '風子にイタズラする', undefined, 'ja'), '4月26日・風子にイタズラする')
+  assert.equal(historyLabel('April 26', undefined, 'Pranking Fuko', undefined, 'en'), 'April 26 · Pranking Fuko')
+
+  const jaLinks = qualifyCommentLinks(
+    [
+      { kind: 'ref', color: 'blue', text: '見送る', ref: { kind: 'node', sectionId: 'public/apr-21', nodeId: 'a' } },
+      { kind: 'text', text: '、' },
+      { kind: 'ref', color: 'blue', text: '見送る', ref: { kind: 'node', sectionId: 'public/apr-22', nodeId: 'b' } },
+    ],
+    (id) => '4月' + id.slice(-2) + '日',
+    'ja',
+  )
+  assert.equal(selectSegmentText(jaLinks), '4月21日・見送る、4月22日・見送る')
+
+  const hit = {
+    kind: 'option' as const,
+    sectionId: 'public/apr-21',
+    nodeId: 'apr21_0010',
+    text: '見送る',
+    routeLabel: '共通ルート',
+    sectionTitle: '4月21日',
+    parent: '帰り道',
+  }
+  assert.equal(resultContext(hit, 'ja'), '共通ルート・4月21日・帰り道')
+  assert.equal(resultContext(hit, 'zh-CN'), '共通ルート · 4月21日 · 帰り道')
+
+  const section: Section = {
+    sectionId: 'fuuko',
+    title: '風子ルート',
+    subtitle: '',
+    route: 'fuuko',
+    subgraphs: [],
+    liveMenuIds: [],
+    nodes: [
+      {
+        id: 'n1',
+        kind: 'condition',
+        text: '条件',
+        routeBadges: [],
+        jumps: [],
+        conditionRef: { sectionId: 'public/apr-21', nodeId: 'a' },
+      },
+    ],
+    edges: [],
+  }
+  const attribution = buildOptionAttribution(section, [])
+  const jaSlots = cardSlots(section, section.nodes[0], attribution, {
+    save: false,
+    ui: () => '参照元',
+    event: (mark) => mark,
+    count: String,
+    sectionTitle: () => '4月21日',
+    lang: 'ja',
+  })
+  assert.equal(jaSlots.actions[0].label, '参照元・4月21日')
 })
 
 test('chapter Markdown headers and 404 responses are localized per locale', async () => {

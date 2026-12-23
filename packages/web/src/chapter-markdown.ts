@@ -1,3 +1,4 @@
+import { localeSeparator } from '@clannad/core/language'
 import { canonicalUrl, chapterPath, markdownPath } from './public-pages.ts'
 import { catalogFor } from './catalog.ts'
 import type { ChapterContent, ChapterGroup, ChapterPart } from './chapter-types'
@@ -92,6 +93,7 @@ export function renderChapterMarkdown(chapter: ChapterContent, edges: Edge[]) {
     ]
   }
 
+  const sep = localeSeparator(chapter.lang)
   return [
     '# ' + markdownText(chapter.title),
     '',
@@ -109,7 +111,7 @@ export function renderChapterMarkdown(chapter: ChapterContent, edges: Edge[]) {
     ...chapter.nodes.flatMap((node) => [
       '## ' + markdownText(node.title) + ' <a id="' + node.id + '"></a>',
       '',
-      '`' + node.id + '` · ' + markdownText(node.kind) + ' · ' + markdownLink('Markdown', source + '#' + node.id),
+      '`' + node.id + '`' + sep + markdownText(node.kind) + sep + markdownLink('Markdown', source + '#' + node.id),
       '',
       ...context(node.id),
       ...(node.noteHeading ? ['### ' + markdownText(node.noteHeading), ''] : []),

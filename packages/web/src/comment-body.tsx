@@ -2,7 +2,7 @@ import { Link } from '@tanstack/react-router'
 import { cn } from '@/lib/utils'
 import { qualifyCommentLinks } from './comment-template'
 import { EventBadge } from './flowchart-node-card'
-import { m, sectionTitle, type Lang } from './i18n'
+import { localeSeparator, m, sectionTitle, type Lang } from './i18n'
 import { manifest, routeEntry, sectionLink } from './manifest'
 import type { GraphNode } from '@clannad/core/types'
 
@@ -119,10 +119,13 @@ export function ConditionRules({
           {rule.date && (
             <>
               <b className="inline-block rounded-full bg-white px-2 text-xs tabular-nums text-slate-700">{rule.date}</b>
-              {' · '}
+              {localeSeparator(lang)}
             </>
           )}
-          <CommentSegments segments={qualifyCommentLinks(rule.segments, (id) => sectionTitle(lang, id))} lang={lang} />
+          <CommentSegments
+            segments={qualifyCommentLinks(rule.segments, (id) => sectionTitle(lang, id), lang)}
+            lang={lang}
+          />
         </li>
       ))}
     </ol>
@@ -137,7 +140,7 @@ export function ChoiceHint({ segments, lang }: { segments: Comment['selectSegmen
         {m.ui_choice_hint({}, { locale: lang })}
       </h3>
       <p className="m-0 whitespace-pre-line text-[0.88rem] leading-[1.6] text-[var(--ink-primary)]">
-        <CommentSegments segments={qualifyCommentLinks(segments, (id) => sectionTitle(lang, id))} lang={lang} />
+        <CommentSegments segments={qualifyCommentLinks(segments, (id) => sectionTitle(lang, id), lang)} lang={lang} />
       </p>
     </section>
   )

@@ -24,7 +24,7 @@ import { DisclosureCard } from '@/components/ui/disclosure'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { cn, isImeKey } from '@/lib/utils'
-import { coreValue, m, type Lang } from './i18n'
+import { coreValue, localeSeparator, m, type Lang } from './i18n'
 import { EventIcon } from './icons'
 import { linkClass, pivotClass, type CompanionModel, type SaveControls } from './companion-model'
 import { manifest } from './manifest'
@@ -146,13 +146,16 @@ function SaveImportCard({ model, save, dragging }: ProgressProps) {
             {m.ui_save_location({}, locale)}
           </summary>
           <code className="block py-1 wrap-anywhere">
-            {m.ui_save_en({}, locale)} · steamapps/common/CLANNAD/SAVEDATA/save999.sav
+            {m.ui_save_en({}, locale)}
+            {localeSeparator(lang)}steamapps/common/CLANNAD/SAVEDATA/save999.sav
           </code>
           <code className="block pb-1 wrap-anywhere">
-            {m.ui_save_zh({}, locale)} · steamapps/common/CLANNAD/savedata_zh/global.sav
+            {m.ui_save_zh({}, locale)}
+            {localeSeparator(lang)}steamapps/common/CLANNAD/savedata_zh/global.sav
           </code>
           <code className="block pb-1 wrap-anywhere">
-            {m.ui_save_japanese_pc({}, locale)} · SAVEDATA/save999.sav · SAVEDATA/global.sav
+            {m.ui_save_japanese_pc({}, locale)}
+            {localeSeparator(lang)}SAVEDATA/save999.sav{localeSeparator(lang)}SAVEDATA/global.sav
           </code>
           {m.ui_save_deck({}, locale)}
         </details>
@@ -323,11 +326,15 @@ function SaveReportView({ model, saveReport }: ReportProps) {
             >
               <div className="flex flex-wrap justify-between gap-1 font-medium tabular-nums">
                 <span>
-                  {slot.savedAt} · {slot.fileName}
+                  {slot.savedAt}
+                  {localeSeparator(lang)}
+                  {slot.fileName}
                 </span>
                 <SlotJump model={model} section={slot.slotSectionId} />
               </div>
-              <div className="mt-1 text-muted-foreground">{[slot.title, slot.scene].filter(Boolean).join(' · ')}</div>
+              <div className="mt-1 text-muted-foreground">
+                {[slot.title, slot.scene].filter(Boolean).join(localeSeparator(lang))}
+              </div>
             </div>
           ))}
         </section>

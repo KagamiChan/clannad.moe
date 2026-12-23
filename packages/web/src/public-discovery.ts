@@ -1,5 +1,5 @@
 import { catalogFor } from './catalog.ts'
-import { LANGS, LANGUAGE_LABELS, loadCore, loadUi } from './i18n'
+import { LANGS, LANGUAGE_LABELS, loadCore, loadUi, localeSeparator } from './i18n'
 import { manifest } from './manifest'
 import { canonicalUrl, chapterIds, chapterPath, editorialPages, languageAlternates, markdownPath } from './public-pages'
 import { llmPolicyNotice, markdownLink } from './chapter-markdown'
@@ -42,10 +42,11 @@ export async function renderLlms() {
         markdownLink(labels[key as keyof typeof editorialPages], canonicalUrl(lang, path)),
       )
       pages.push(markdownLink(labels.intro, canonicalUrl(lang, '/guide/intro')))
+      const sep = localeSeparator(lang)
       const chapters = manifest.routes.flatMap((route) =>
         route.sections.map(({ sectionId }) => {
           const name = [core[route.labelId ?? ''] ?? route.id, core['section.' + sectionId + '.title'] ?? sectionId]
-          const title = [...new Set(name)].join(' · ')
+          const title = [...new Set(name)].join(sep)
           return (
             '- ' +
             markdownLink(title, canonicalUrl(lang, markdownPath(sectionId))) +
@@ -55,7 +56,7 @@ export async function renderLlms() {
           )
         }),
       )
-      return ['## ' + LANGUAGE_LABELS[lang], '', '- ' + pages.join(' · '), ...chapters, '']
+      return ['## ' + LANGUAGE_LABELS[lang], '', '- ' + pages.join(sep), ...chapters, '']
     }),
   )
   return [

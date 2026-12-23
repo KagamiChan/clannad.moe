@@ -5,7 +5,7 @@ import { deduplicateVisibleMenus, menusForNode, type SteamMenus } from './locali
 import { reducedParent } from './card-slots.ts'
 import { buildOptionAttribution, type OptionAttribution } from '@clannad/core/option-events'
 import { computeLayout, contractHiddenNodes } from './layout.ts'
-import type { Lang } from '@clannad/core/language'
+import { localeSeparator, type Lang } from '@clannad/core/language'
 import type { ChoiceRef, GraphNode, Section } from '@clannad/core/types'
 
 export function distinctNoteTitle(node: GraphNode) {
@@ -18,8 +18,9 @@ export function historyLabel(
   parent: string | undefined,
   question: string,
   confirmed?: { colon: string; answer: string },
+  lang: Lang = 'en',
 ) {
-  const title = heading + ' · ' + (parent ? parent + ' → ' : '') + question
+  const title = heading + localeSeparator(lang) + (parent ? parent + ' → ' : '') + question
   return confirmed ? title + confirmed.colon + confirmed.answer + ' ×' : title
 }
 
@@ -179,6 +180,7 @@ export function chapterTitles(
   table: SteamMenus | null | undefined,
   branchDate: (date: string) => string,
   skipLabel?: (badge: NonNullable<GraphNode['skipBadge']>) => string,
+  lang: Lang = 'en',
 ) {
   const nodes = new Map(section.nodes.map((node) => [node.id, node]))
   const kindById = displayKinds(section)
@@ -264,9 +266,10 @@ export function chapterTitles(
       if (qualifier) qualifiers.set(node.id, qualifier)
     }
   }
+  const sep = localeSeparator(lang)
   function qualify(id: string, title: string) {
     const context = qualifiers.get(id)
-    return context ? title + ' · ' + context : title
+    return context ? title + sep + context : title
   }
   for (const node of menuChildren) {
     const target = nodes.get(menuParents.get(node.id)!)

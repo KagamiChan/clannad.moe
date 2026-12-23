@@ -1,6 +1,7 @@
 import { test, expect, type APIRequestContext } from '@playwright/test'
 import { readFileSync } from 'node:fs'
 import { boundMenus } from '@clannad/core/menu-table'
+import { localeSeparator } from '@clannad/core/language'
 import { loadGuide } from '../scripts/planner/guide-loader.ts'
 import { crc32, inflateSync } from 'node:zlib'
 
@@ -435,7 +436,9 @@ async function checkChapterExport(request: APIRequestContext, prefix: (typeof pr
           .includes('>' + label),
         pathname + '#' + id,
       ).toBeTruthy()
-      expect(markdown, exportPath + '#' + id).toContain('`' + id + '` · ' + label + ' · ')
+      expect(markdown, exportPath + '#' + id).toContain(
+        '`' + id + '`' + localeSeparator(prefix) + label + localeSeparator(prefix),
+      )
     }
   }
   if (sectionId === 'after-story' && prefix === 'en') {
@@ -476,7 +479,8 @@ async function checkChapterExport(request: APIRequestContext, prefix: (typeof pr
     if (badge) skipped.push(prefix + '/' + node.id)
     for (const title of [htmlCard.split('</h2>')[0], card.split('<a id=')[0]]) {
       for (const label of [messages.ui_includes_skipped, messages.ui_untrigger]) {
-        if (title.trimEnd().endsWith(' · ' + label) !== (badge === label)) problems.push(node.id + ' badge')
+        if (title.trimEnd().endsWith(localeSeparator(prefix) + label) !== (badge === label))
+          problems.push(node.id + ' badge')
       }
     }
     const heading = '**' + messages.ui_skip_heading + '**'
@@ -520,7 +524,7 @@ async function checkChapterExport(request: APIRequestContext, prefix: (typeof pr
     ['yukine_0160', 'yukine_0130', 'yukine_0140'],
   ]) {
     if (!id.startsWith(sectionId + '_')) continue
-    const card = markdown.split('`' + id + '` · ')[1].split('\n## ')[0]
+    const card = markdown.split('`' + id + '`' + localeSeparator(prefix))[1].split('\n## ')[0]
     expect(card, id).toContain(exportPath + '#' + question + ') → [')
     expect(card, id).toContain(exportPath + '#' + answer + ')')
   }
@@ -528,7 +532,9 @@ async function checkChapterExport(request: APIRequestContext, prefix: (typeof pr
   const ids = [...reading.matchAll(/<li id="([^"]+)"/g)].map((match) => match[1])
   const targets = [...markdown.matchAll(/<a id="([^"]+)"><\/a>/g)].map((match) => match[1])
   expect(targets, exportPath + ' Markdown anchor coverage').toEqual(ids)
-  const nodes = [...markdown.matchAll(/^`([a-z0-9_]+)` · [^\n]+$/gm)].map((match) => match[1])
+  const nodes = [...markdown.matchAll(new RegExp('^`([a-z0-9_]+)`' + localeSeparator(prefix) + '[^\\n]+$', 'gm'))].map(
+    (match) => match[1],
+  )
   expect(ids.length).toBeGreaterThan(0)
   expect(new Set(ids).size, pathname + ' anchor uniqueness').toBe(ids.length)
   expect(nodes, pathname + ' Markdown node coverage and order').toEqual(ids)

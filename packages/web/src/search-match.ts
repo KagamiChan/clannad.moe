@@ -1,3 +1,4 @@
+import { localeSeparator, type Lang, type LangKey } from '@clannad/core/language'
 import type { SearchDoc, SearchIndex } from './search-types.ts'
 
 const resultLimit = 60
@@ -12,9 +13,12 @@ export type SearchResult = SearchDoc & {
   snippet?: string
 }
 
-export function resultContext(hit: SearchDoc & { routeLabel: string; sectionTitle: string }) {
+export function resultContext(
+  hit: SearchDoc & { routeLabel: string; sectionTitle: string },
+  lang: Lang | LangKey = 'en',
+) {
   const parts = [hit.routeLabel, hit.date ?? hit.sectionTitle, hit.parent, ...(hit.ancestors ?? [])]
-  return [...new Set(parts.filter(Boolean))].join(' · ')
+  return [...new Set(parts.filter(Boolean))].join(localeSeparator(lang))
 }
 
 const cjk = '[\\p{Script=Han}\\p{Script=Hiragana}ー]'
