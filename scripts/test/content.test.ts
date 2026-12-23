@@ -90,7 +90,19 @@ function checkGlossary(lang: keyof typeof forbiddenCopy, text: string, source: s
   assert.doesNotMatch(wording, forbiddenCopy[lang], source)
   if (lang === 'en') assert.doesNotMatch(text, /\b(?:sandlot baseball|Fuuko|Yukimura)\b|'s route\b/i, source)
   if (lang === 'zh' && source.endsWith('.safeTag')) assert.doesNotMatch(text, /是否/, source)
-  if (lang === 'ja' && source.startsWith('ja/sections/')) assert.doesNotMatch(text, /·/, source)
+  const isJaMessages = lang === 'ja' && source.includes('/packages/web/messages/ja.json ')
+  if (lang === 'ja' && (source.startsWith('ja/sections/') || isJaMessages || source.startsWith('catalog.json/'))) {
+    assert.doesNotMatch(text, /·/, source)
+  }
+  if (isJaMessages) {
+    assert.doesNotMatch(text, /PC版|[\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Han}]PC\s*版/u, source)
+    assert.doesNotMatch(text, /(?:\d+|\{[a-zA-Z0-9_]+\})(?:\s+\/\s*|\s*\/\s+)(?:\d+|\{[a-zA-Z0-9_]+\})/, source)
+    assert.doesNotMatch(
+      text,
+      /[\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Han}ー]\s*\/\s*[\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Han}ー]/u,
+      source,
+    )
+  }
   const editorial = [
     'TBS official site (After Story)',
     'TBS 官方专题页（After Story）',
@@ -155,6 +167,34 @@ test('guide copy follows the trilingual glossary, including condition titles', (
       }
       checkValues(lang + '/' + file, values, conditions)
     }
+  }
+})
+
+test('Japanese typography checks reject ASCII middle dots and UI spacing drift while preserving exceptions', () => {
+  const jaMessage = '/packages/web/messages/ja.json ui_sample'
+  for (const [text, source] of [
+    ['ここから続ける · {card}', jaMessage],
+    ['2008年 KamiKey/KeyFC 攻略本 · Steam', 'catalog.json/markdown'],
+    ['4月22日 · 場面', 'ja/sections/public/apr-22.json node'],
+    ['日本語PC版', jaMessage],
+    ['日本語PC 版', jaMessage],
+    ['学園編クリア（{count} / 12）', jaMessage],
+    ['グッド/トゥルー', jaMessage],
+    ['トゥルー/グッド', jaMessage],
+  ] as const) {
+    assert.throws(() => checkGlossary('ja', text, source), source + ': ' + text)
+  }
+  for (const [text, source] of [
+    ['欢·翔焰', 'ja/manual.json credit'],
+    ['欢·翔焰', 'about.ja.mdx'],
+    ['2008年 KamiKey/KeyFC 攻略本・Steam', 'catalog.json/markdown'],
+    ['Steam Deck では steamapps/compatdata/324160 を確認（4/29）', jaMessage],
+    ['日本語 PC 版', jaMessage],
+    ['確認できます。PC 版のセーブ', jaMessage],
+    ['学園編クリア（AFTER STORY 解放：{count}/12）', jaMessage],
+    ['グッド／トゥルー', jaMessage],
+  ] as const) {
+    checkGlossary('ja', text, source)
   }
 })
 
