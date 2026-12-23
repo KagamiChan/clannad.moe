@@ -24,6 +24,7 @@ import fs from 'node:fs'
 import { test, onTestFinished } from 'vitest'
 import { resolveNodeLabel } from '@clannad/core/choice-ref'
 import { parseSelectTemplate, selectSegmentText } from '../../packages/web/src/comment-template.ts'
+import { routeTextResolver } from '@clannad/core/node-labels'
 import { searchLocales } from '../../packages/web/src/search-types.ts'
 import { schemas, checkRouteRequiredFields, type RouteFields } from '../planner/validate-fields.ts'
 import { guide, collect, menuTable, buildNodeIndex, sections, rejectGuide } from './guide-fixture.ts'
@@ -249,10 +250,23 @@ test('node indexes follow the manifest and retain displayed owners across locali
         const prefix = 'node.' + node.id + '.'
         const safeTag = values[prefix + 'safeTag']
         const guideNote = values[prefix + 'guideNote']
+        const refs = node.endingMeta?.guideNoteRefs
+        const routeText = routeTextResolver(guide.chunkValues(lang, 'core'))
+        const segments = refs?.length
+          ? parseSelectTemplate(guideNote, refs, (ref) =>
+              ref.kind === 'route' ? routeText(ref.routeId) : index[ref.nodeId].text,
+            )
+          : undefined
         assert.deepEqual(index[node.id], {
           sectionId: section.sectionId,
           text,
-          ...(safeTag && { endingMeta: { safeTag, guideNote } }),
+          ...(safeTag && {
+            endingMeta: {
+              safeTag,
+              guideNote: segments ? selectSegmentText(segments) : guideNote,
+              ...(segments && { guideNoteSegments: segments }),
+            },
+          }),
         })
       }
     }
@@ -591,6 +605,43 @@ test('ending metadata require complete bindings and valid localized labels', () 
   reject({ endingMeta: { safeTagId: 'missing', guideNoteId: 'missing' } }, /safeTagId/)
   reject({ endingMeta: { safeTagId: ending.endingMeta!.safeTagId } }, /guideNoteId/)
   reject({ endingMeta: { ...ending.endingMeta, extra: 'extra' } }, /Unrecognized key/)
+  reject({ endingMeta: { ...ending.endingMeta, guideNoteRefs: [] } }, /Too small|>=1/)
+  reject(
+    {
+      endingMeta: {
+        ...ending.endingMeta,
+        guideNoteRefs: [{ kind: 'node', sectionId: 'after-story', nodeId: 'missing', color: 'red' }],
+      },
+    },
+    /dangling ending guideNote reference/,
+  )
+  reject(
+    {
+      endingMeta: {
+        ...ending.endingMeta,
+        guideNoteRefs: [{ kind: 'route', routeId: 'missing', effect: 'enter', color: 'blue' }],
+      },
+    },
+    /unknown route in guideNote/,
+  )
+  reject(
+    {
+      endingMeta: {
+        ...ending.endingMeta,
+        guideNoteRefs: [{ kind: 'route', routeId: 'nagisa', effect: 'enter', color: 'red' }],
+      },
+    },
+    /route guideNote reference must be blue/,
+  )
+  reject(
+    {
+      endingMeta: {
+        ...ending.endingMeta,
+        guideNoteRefs: [{ kind: 'node', sectionId: 'yukine', nodeId: 'yukine_0560', color: 'red' }],
+      },
+    },
+    /invalid red guideNote reference/,
+  )
   reject({ endingMeta: undefined }, /Expected one writable RealLive ending with metadata/)
   for (const lang of searchLocales) {
     const path = 'locales/' + lang + '/' + file
@@ -599,7 +650,7 @@ test('ending metadata require complete bindings and valid localized labels', () 
       chunk.values['node.missing.' + field] = 'Orphan'
       rejectGuide(path, chunk, /unowned node label/)
     }
-    for (const key of Object.values(ending.endingMeta!)) {
+    for (const key of [ending.endingMeta!.safeTagId, ending.endingMeta!.guideNoteId]) {
       for (const value of [undefined, '  ', '<red>']) {
         const chunk = readGuideJson(path) as { values: Record<string, string> }
         if (value === undefined) delete chunk.values[key]
@@ -607,6 +658,12 @@ test('ending metadata require complete bindings and valid localized labels', () 
         rejectGuide(path, chunk, /invalid .*Id|locale key mismatch/)
       }
     }
+    const outOfRange = readGuideJson(path) as { values: Record<string, string> }
+    outOfRange.values[ending.endingMeta!.guideNoteId] = 'Use {0} and {1}.'
+    rejectGuide(path, outOfRange, /out-of-range guideNote placeholder/)
+    const unused = readGuideJson(path) as { values: Record<string, string> }
+    unused.values[ending.endingMeta!.guideNoteId] = 'Plain text without placeholder.'
+    rejectGuide(path, unused, /unused guideNoteRefs\[0\]/)
   }
 })
 

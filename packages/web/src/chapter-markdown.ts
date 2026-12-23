@@ -113,7 +113,10 @@ export function renderChapterMarkdown(chapter: ChapterContent, edges: Edge[]) {
       '',
       ...context(node.id),
       ...(node.noteHeading ? ['### ' + markdownText(node.noteHeading), ''] : []),
-      ...node.notes.flatMap((note) => [markdownText(note.text), '']),
+      ...node.notes.flatMap((note) => [
+        note.parts ? renderParts(note.parts, chapter.lang) : markdownText(note.text),
+        '',
+      ]),
       ...node.groups.flatMap((group) => [...renderGroup(group, chapter.lang), '']),
     ]),
   ].join('\n')

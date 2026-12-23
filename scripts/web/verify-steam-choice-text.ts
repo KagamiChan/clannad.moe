@@ -50,6 +50,9 @@ interface SectionNode {
   id: string
   textId: string
   choiceRef?: { sectionId: string; nodeId: string }
+  endingMeta?: {
+    guideNoteRefs?: CommentSelectRef[]
+  }
   comment?: {
     selectRefs?: CommentSelectRef[]
     optionGroups?: { choices: CommentChoice[] }[]
@@ -381,15 +384,20 @@ for (const lang of languages) {
     for (const node of section.nodes) {
       // A linkable comment reference resolves live from node-index, so the
       // target label itself must match the official Steam choice text.
-      for (const [index, ref] of (node.comment?.selectRefs ?? []).entries()) {
-        if (ref.kind !== 'node' || !ref.nodeId) continue
-        const expected = choicesByNode[lang].get(ref.nodeId)
-        if (!expected) continue
-        const id = `${lang} comment selectRef ${section.sectionId}/${node.id}[${index}] -> ${ref.nodeId}`
-        selectRefsChecked[lang]++
-        const canonical = normalize(nodeIndex[ref.nodeId]?.text)
-        if (!canonical) gaps.push(id)
-        else if (!expected.has(canonical)) differences.push(id)
+      for (const [label, refs] of [
+        ['comment selectRef', node.comment?.selectRefs ?? []],
+        ['ending guideNoteRef', node.endingMeta?.guideNoteRefs ?? []],
+      ] as const) {
+        for (const [index, ref] of refs.entries()) {
+          if (ref.kind !== 'node' || !ref.nodeId) continue
+          const expected = choicesByNode[lang].get(ref.nodeId)
+          if (!expected) continue
+          const id = `${lang} ${label} ${section.sectionId}/${node.id}[${index}] -> ${ref.nodeId}`
+          selectRefsChecked[lang]++
+          const canonical = normalize(nodeIndex[ref.nodeId]?.text)
+          if (!canonical) gaps.push(id)
+          else if (!expected.has(canonical)) differences.push(id)
+        }
       }
       // Choice-path chips read the target option's canonical label too.
       for (const group of node.comment?.optionGroups ?? []) {

@@ -2424,7 +2424,15 @@
       "endingKind": "bad",
       "endingMeta": {
         "safeTagId": "node.after_story_1180.safeTag",
-        "guideNoteId": "node.after_story_1180.guideNote"
+        "guideNoteId": "node.after_story_1180.guideNote",
+        "guideNoteRefs": [
+          {
+            "kind": "node",
+            "sectionId": "after-story",
+            "nodeId": "after_story_0830",
+            "color": "red"
+          }
+        ]
       }
     },
     {
@@ -4026,7 +4034,27 @@
       "endingKind": "true",
       "endingMeta": {
         "safeTagId": "node.after_story_1740.safeTag",
-        "guideNoteId": "node.after_story_1740.guideNote"
+        "guideNoteId": "node.after_story_1740.guideNote",
+        "guideNoteRefs": [
+          {
+            "kind": "node",
+            "sectionId": "after-story",
+            "nodeId": "after_story_1730",
+            "color": "blue"
+          },
+          {
+            "kind": "node",
+            "sectionId": "after-story",
+            "nodeId": "after_story_1690",
+            "color": "red"
+          },
+          {
+            "kind": "node",
+            "sectionId": "after-story",
+            "nodeId": "after_story_1700",
+            "color": "red"
+          }
+        ]
       }
     },
     {
@@ -4464,7 +4492,15 @@
       "endingKind": "ending",
       "endingMeta": {
         "safeTagId": "node.after_story_1860.safeTag",
-        "guideNoteId": "node.after_story_1860.guideNote"
+        "guideNoteId": "node.after_story_1860.guideNote",
+        "guideNoteRefs": [
+          {
+            "kind": "node",
+            "sectionId": "after-story",
+            "nodeId": "after_story_1700",
+            "color": "red"
+          }
+        ]
       }
     }
   ],

@@ -10,7 +10,7 @@
     "node.fujibayashi_0050.text": "占卜时填写和椋的关系（一）",
     "node.fujibayashi_0060.text": "公共 Bad Ending 3",
     "node.fujibayashi_0060.safeTag": "4/25 · 校门口等着的椋",
-    "node.fujibayashi_0060.guideNote": "放学后找地方消磨时间，进入公共 Bad Ending 3。",
+    "node.fujibayashi_0060.guideNote": "放学后选{0}，进入公共 Bad Ending 3。",
     "node.fujibayashi_0070.text": "朋友",
     "node.fujibayashi_0080.text": "恋人",
     "node.fujibayashi_0090.text": "夫妻",
@@ -71,10 +71,10 @@
     "node.fujibayashi_0660.text": "杏的光玉",
     "node.fujibayashi_0670.text": "公共 Bad Ending 1",
     "node.fujibayashi_0670.safeTag": "5/7 · 中庭",
-    "node.fujibayashi_0670.guideNote": "若走到5月7日，选「转身离开」，或选「冲出去」但未通过4月28日的发型偏好、5月3日的建议、4日的宝石或5日的吻中任一判定，5月13日进入公共 Bad Ending 1。",
+    "node.fujibayashi_0670.guideNote": "若走到5月7日，选{0}，或选{1}但未通过4月28日的发型偏好、5月3日的建议、4日的宝石或5日的吻中任一判定，5月13日进入公共 Bad Ending 1。",
     "node.fujibayashi_0680.text": "杏 Good Ending",
     "node.fujibayashi_0680.safeTag": "5/7 · 杏的分支",
-    "node.fujibayashi_0680.guideNote": "通过此前四项判定后选「冲出去」。若尚未获得杏的光玉，这次就能拿到。",
+    "node.fujibayashi_0680.guideNote": "通过此前四项判定后选{0}。若尚未获得杏的光玉，这次就能拿到。",
     "node.fujibayashi_0510.comment.select": "• 5月7日选{0}，并通过4月28日及5月3日至5日的全部判定，进入{2}。\n• 选{1}或任一判定未通过，5月13日进入{3}。"
   }
 }

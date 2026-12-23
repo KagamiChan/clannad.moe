@@ -119,7 +119,8 @@ export function nodeFacts(section: Section, node: GraphNode, lang: Lang, context
     } as const)
   const ending = node.endingMeta
   const notes: NoteFact[] = []
-  if (ending?.guideNote) notes.push({ id: node.id + ':guideNote', text: ending.guideNote })
+  if (ending?.guideNote)
+    notes.push({ id: node.id + ':guideNote', text: ending.guideNote, segments: ending.guideNoteSegments })
   const comment = node.comment
   const asideNotes: NoteFact[] = (node.asideNotes ?? []).map((text, i) => ({
     id: node.id + ':aside:' + i,

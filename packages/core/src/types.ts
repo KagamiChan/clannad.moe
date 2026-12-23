@@ -37,7 +37,7 @@ export type NodeIndexEntry = Pick<GraphNode, 'text' | 'endingMeta'> & {
 }
 
 export type GraphNode = {
-  endingMeta?: { safeTag: string; guideNote: string }
+  endingMeta?: { safeTag: string; guideNote: string; guideNoteSegments?: CommentSelectSegment[] }
   /** The next Steam menu omits this choice but shares the original guide card. */
   returnsToReducedMenu?: boolean
   formulaRules?: NonNullable<GraphNode['comment']>['rules']
@@ -121,7 +121,7 @@ export type NeutralNode = Omit<
   'endingMeta' | 'text' | 'asideNotes' | 'asideNoteSegments' | 'routeBadges' | 'comment' | 'skipBadge'
 > & {
   textId: string
-  endingMeta?: { safeTagId: string; guideNoteId: string }
+  endingMeta?: { safeTagId: string; guideNoteId: string; guideNoteRefs?: CommentSelectRef[] }
   stageRule?: { kind: 'reuse'; condition: string } | { kind: 'anyObserved'; nodes: string[] }
   conditionMatch?: { kind: 'stage'; matched: string } | { kind: 'inverted' }
   scriptPoints?: {

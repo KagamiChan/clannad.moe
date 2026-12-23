@@ -673,7 +673,21 @@
       "endingKind": "bad",
       "endingMeta": {
         "safeTagId": "node.apr26_0140.safeTag",
-        "guideNoteId": "node.apr26_0140.guideNote"
+        "guideNoteId": "node.apr26_0140.guideNote",
+        "guideNoteRefs": [
+          {
+            "kind": "node",
+            "sectionId": "public/apr-18",
+            "nodeId": "apr18_0340",
+            "color": "red"
+          },
+          {
+            "kind": "node",
+            "sectionId": "public/apr-24",
+            "nodeId": "apr24_0790",
+            "color": "red"
+          }
+        ]
       }
     },
     {
@@ -896,7 +910,27 @@
       "endingKind": "bad",
       "endingMeta": {
         "safeTagId": "node.apr26_0220.safeTag",
-        "guideNoteId": "node.apr26_0220.guideNote"
+        "guideNoteId": "node.apr26_0220.guideNote",
+        "guideNoteRefs": [
+          {
+            "kind": "node",
+            "sectionId": "public/apr-18",
+            "nodeId": "apr18_0350",
+            "color": "red"
+          },
+          {
+            "kind": "node",
+            "sectionId": "public/apr-24",
+            "nodeId": "apr24_0790",
+            "color": "red"
+          },
+          {
+            "kind": "node",
+            "sectionId": "public/apr-26",
+            "nodeId": "apr26_0180",
+            "color": "red"
+          }
+        ]
       }
     },
     {

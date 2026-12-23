@@ -53,7 +53,7 @@
     "node.tomoyo_0460.text": "It's not all right",
     "node.tomoyo_0470.text": "Tomoyo’s Bad Ending",
     "node.tomoyo_0470.safeTag": "May 5–6 · Answer and request",
-    "node.tomoyo_0470.guideNote": "If you choose “Think things are fine like this” on May 5, you still get a choice when Kyou confronts Tomoyo on May 6. Either answer leads to Tomoyo’s Bad Ending. You can also reach it by agreeing to take Sunohara’s place on May 6.",
+    "node.tomoyo_0470.guideNote": "If you choose {0} on May 5, you still get a choice when Kyou confronts Tomoyo on May 6. Either answer leads to Tomoyo’s Bad Ending. You can also reach it by agreeing to take Sunohara’s place on May 6.",
     "node.tomoyo_0480.text": "May 11",
     "node.tomoyo_0490.text": "Sunohara comes flying from a kick",
     "node.tomoyo_0490.comment.summary": "Once again, Tomoyo kicks Sunohara into the air and sends him flying toward Tomoya.",

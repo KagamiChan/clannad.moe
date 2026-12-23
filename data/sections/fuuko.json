@@ -238,7 +238,15 @@
       "endingKind": "bad",
       "endingMeta": {
         "safeTagId": "node.fuuko_0140.safeTag",
-        "guideNoteId": "node.fuuko_0140.guideNote"
+        "guideNoteId": "node.fuuko_0140.guideNote",
+        "guideNoteRefs": [
+          {
+            "kind": "node",
+            "sectionId": "fuuko",
+            "nodeId": "fuuko_0130",
+            "color": "red"
+          }
+        ]
       }
     },
     {
@@ -3773,7 +3781,21 @@
       "endingKind": "true",
       "endingMeta": {
         "safeTagId": "node.fuuko_1700.safeTag",
-        "guideNoteId": "node.fuuko_1700.guideNote"
+        "guideNoteId": "node.fuuko_1700.guideNote",
+        "guideNoteRefs": [
+          {
+            "kind": "node",
+            "sectionId": "public/apr-24",
+            "nodeId": "apr24_0790",
+            "color": "red"
+          },
+          {
+            "kind": "node",
+            "sectionId": "fuuko",
+            "nodeId": "fuuko_1390",
+            "color": "red"
+          }
+        ]
       }
     },
     {
@@ -4725,7 +4747,21 @@
       "endingKind": "bad",
       "endingMeta": {
         "safeTagId": "node.fuuko_1850.safeTag",
-        "guideNoteId": "node.fuuko_1850.guideNote"
+        "guideNoteId": "node.fuuko_1850.guideNote",
+        "guideNoteRefs": [
+          {
+            "kind": "node",
+            "sectionId": "fuuko",
+            "nodeId": "fuuko_1380",
+            "color": "red"
+          },
+          {
+            "kind": "node",
+            "sectionId": "fuuko",
+            "nodeId": "fuuko_1500",
+            "color": "red"
+          }
+        ]
       }
     },
     {
@@ -4760,7 +4796,33 @@
       "endingKind": "good",
       "endingMeta": {
         "safeTagId": "node.fuuko_1860.safeTag",
-        "guideNoteId": "node.fuuko_1860.guideNote"
+        "guideNoteId": "node.fuuko_1860.guideNote",
+        "guideNoteRefs": [
+          {
+            "kind": "node",
+            "sectionId": "public/apr-24",
+            "nodeId": "apr24_0790",
+            "color": "red"
+          },
+          {
+            "kind": "node",
+            "sectionId": "fuuko",
+            "nodeId": "fuuko_1390",
+            "color": "red"
+          },
+          {
+            "kind": "node",
+            "sectionId": "fuuko",
+            "nodeId": "fuuko_1450",
+            "color": "blue"
+          },
+          {
+            "kind": "node",
+            "sectionId": "fuuko",
+            "nodeId": "fuuko_1480",
+            "color": "red"
+          }
+        ]
       }
     },
     {
@@ -4795,7 +4857,33 @@
       "endingKind": "good",
       "endingMeta": {
         "safeTagId": "node.fuuko_1870.safeTag",
-        "guideNoteId": "node.fuuko_1870.guideNote"
+        "guideNoteId": "node.fuuko_1870.guideNote",
+        "guideNoteRefs": [
+          {
+            "kind": "node",
+            "sectionId": "public/apr-24",
+            "nodeId": "apr24_0800",
+            "color": "red"
+          },
+          {
+            "kind": "node",
+            "sectionId": "fuuko",
+            "nodeId": "fuuko_1390",
+            "color": "red"
+          },
+          {
+            "kind": "node",
+            "sectionId": "fuuko",
+            "nodeId": "fuuko_1460",
+            "color": "blue"
+          },
+          {
+            "kind": "node",
+            "sectionId": "fuuko",
+            "nodeId": "fuuko_1490",
+            "color": "red"
+          }
+        ]
       }
     }
   ],

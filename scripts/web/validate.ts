@@ -16,6 +16,7 @@ import {
   matchesMenuTitle,
   checkRouteTitleFormat,
   checkCommentTemplates,
+  checkGuideNoteTemplate,
   checkAsideTemplates,
 } from './validate-ui.ts'
 import {
@@ -157,6 +158,7 @@ const manualEntryIds = new Set(
 let totalNodes = 0
 let totalEdges = 0
 let totalCommentRefs = 0
+let totalGuideNoteRefs = 0
 let totalNodeRefs = 0
 let totalRouteRefs = 0
 const routeIds = new Set(manifest.routes.map((route) => route.id))
@@ -274,22 +276,28 @@ for (const [sectionId, section] of sections) {
 // graph; commentary blue text may point at those labels as well as selections.
 for (const [sectionId, section] of sections) {
   for (const node of section.nodes) {
-    for (const [index, ref] of (node.comment?.selectRefs ?? []).entries()) {
-      totalCommentRefs++
-      if (ref.kind === 'node') {
-        totalNodeRefs++
-        const target = nodeIndex.get(ref.nodeId)!
-        check(
-          validCommentTarget(ref.color, target.node.kind),
-          `${ref.color} comment ref cannot target ${target.node.kind} ${ref.nodeId}`,
-        )
-      } else {
-        totalRouteRefs++
-        check(ref.color === 'blue', `route comment ref must be blue ${sectionId}/${node.id}[${index}]`)
-        check(
-          routeIds.has(ref.routeId),
-          `comment ref unknown route ${ref.routeId} from ${sectionId}/${node.id}[${index}]`,
-        )
+    for (const [label, refs] of [
+      ['comment', node.comment?.selectRefs ?? []],
+      ['guideNote', node.endingMeta?.guideNoteRefs ?? []],
+    ] as const) {
+      for (const [index, ref] of refs.entries()) {
+        if (label === 'comment') totalCommentRefs++
+        else totalGuideNoteRefs++
+        if (ref.kind === 'node') {
+          totalNodeRefs++
+          const target = nodeIndex.get(ref.nodeId)!
+          check(
+            validCommentTarget(ref.color, target.node.kind),
+            `${ref.color} ${label} ref cannot target ${target.node.kind} ${ref.nodeId}`,
+          )
+        } else {
+          totalRouteRefs++
+          check(ref.color === 'blue', `route ${label} ref must be blue ${sectionId}/${node.id}[${index}]`)
+          check(
+            routeIds.has(ref.routeId),
+            `${label} ref unknown route ${ref.routeId} from ${sectionId}/${node.id}[${index}]`,
+          )
+        }
       }
     }
     for (const [index, ref] of (node.asideRefs ?? []).entries()) {
@@ -489,6 +497,7 @@ check(manifest.steam?.choiceNodeIds === choiceNodeIds.size, 'manifest.steam.choi
   const referenced = new Set<string>()
   const choiceRefNodes: Array<{ node: NeutralNode; target: NeutralNode | undefined }> = []
   const selectComments: Array<{ node: NeutralNode; comment: NeutralComment }> = []
+  const endingGuideNotes: Array<{ node: NeutralNode; endingMeta: NonNullable<NeutralNode['endingMeta']> }> = []
   const optionChips: Array<{
     node: NeutralNode
     ref: NonNullable<NeutralNode['choiceRef']>
@@ -502,6 +511,11 @@ check(manifest.steam?.choiceNodeIds === choiceNodeIds.size, 'manifest.steam.choi
       } else referenced.add(node.textId)
       for (const id of node.asideNoteIds) referenced.add(id)
       for (const badge of node.routeBadges) referenced.add(`badge.${badge.key}.label`)
+      if (node.endingMeta) {
+        referenced.add(node.endingMeta.safeTagId)
+        referenced.add(node.endingMeta.guideNoteId)
+        endingGuideNotes.push({ node, endingMeta: node.endingMeta })
+      }
       if (node.comment) {
         for (const rule of node.comment.rules ?? []) referenced.add(rule.textId)
         if (node.comment.titleId) referenced.add(node.comment.titleId)
@@ -680,6 +694,34 @@ check(manifest.steam?.choiceNodeIds === choiceNodeIds.size, 'manifest.steam.choi
     for (const lang of LANGS) {
       checkCommentTemplates(comment, values[lang], (ok, message) =>
         check(ok, `locale ${lang} comment ${node.id} ${message}`),
+      )
+    }
+  }
+  for (const { node, endingMeta } of endingGuideNotes) {
+    const refs = endingMeta.guideNoteRefs ?? []
+    for (const ref of refs) {
+      if (ref.kind === 'route') continue
+      const target = nodeIndex.get(ref.nodeId)?.node
+      for (const lang of LANGS) {
+        check(
+          !!nodeIndices[lang][ref.nodeId]?.text,
+          `node index ${lang} missing ending guideNoteRef target ${ref.sectionId}/${ref.nodeId} from ${node.id}`,
+        )
+        if (target && !target.choiceRef && nodeIndices[lang][ref.nodeId]?.text !== undefined)
+          check(
+            nodeIndices[lang][ref.nodeId].text === values[lang][target.textId],
+            `node index ${lang} text for ending guideNoteRef target ${ref.nodeId} does not match its locale source`,
+          )
+      }
+    }
+    for (const lang of LANGS) {
+      checkGuideNoteTemplate(endingMeta, values[lang], (ok, message) =>
+        check(ok, `locale ${lang} ending ${node.id} ${message}`),
+      )
+      const indexed = nodeIndices[lang][node.id]?.endingMeta
+      check(
+        !!indexed && !/\{\d+\}/.test(indexed.guideNote),
+        `node index ${lang} ending ${node.id} guideNote retains unresolved placeholder`,
       )
     }
   }
@@ -1019,7 +1061,7 @@ if (errors.length) {
 }
 console.log(
   `OK: ${manifest.routes.length} routes, ${sections.size} sections, ${totalNodes} nodes, ${totalEdges} edges, ` +
-    `${serials.size} Steam choices, ${totalCommentRefs} comment refs ` +
+    `${serials.size} Steam choices, ${totalCommentRefs} comment refs, ${totalGuideNoteRefs} guide note refs ` +
     `(${totalNodeRefs} node, ${totalRouteRefs} route).`,
 )
 console.log(

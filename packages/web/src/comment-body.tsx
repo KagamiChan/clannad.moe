@@ -4,7 +4,7 @@ import { qualifyCommentLinks } from './comment-template'
 import { EventBadge } from './flowchart-node-card'
 import { localeSeparator, m, sectionTitle, type Lang } from './i18n'
 import { manifest, routeEntry, sectionLink } from './manifest'
-import type { GraphNode } from '@clannad/core/types'
+import type { CommentSelectSegment, GraphNode } from '@clannad/core/types'
 
 type Comment = NonNullable<GraphNode['comment']>
 const marks = manifest.assets?.eventMarks ?? []
@@ -65,7 +65,7 @@ export function OptionEventSection({ groups, lang }: { groups: Comment['optionGr
   )
 }
 
-export function CommentSegments({ segments, lang }: { segments: Comment['selectSegments']; lang: Lang }) {
+export function CommentSegments({ segments, lang }: { segments: CommentSelectSegment[]; lang: Lang }) {
   return segments.map((segment, i) => {
     if (segment.kind === 'text') return <span key={i}>{segment.text}</span>
     const toneClass = segment.color === 'blue' ? 'blue text-[#1f5c96]' : 'red text-[#a53352]'

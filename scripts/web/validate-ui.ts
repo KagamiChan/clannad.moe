@@ -139,6 +139,15 @@ export function checkRouteTitleFormat(
   return errors
 }
 
+function checkTemplatePlaceholders(id: string, template: string, refCount: number, used: Set<number>, check: Check) {
+  for (const match of template.matchAll(/\{(\d+)\}/g)) {
+    const index = Number(match[1])
+    used.add(index)
+    check(index < refCount, `${id} placeholder {${index}} out of range`)
+  }
+  check(!/[<>{}]/.test(template.replace(/\{\d+\}/g, '')), `${id} contains stray markup`)
+}
+
 export function checkCommentTemplates(comment: NeutralComment, values: Record<string, string>, check: Check) {
   const refs = comment.selectRefs ?? []
   const used = new Set<number>()
@@ -155,14 +164,25 @@ export function checkCommentTemplates(comment: NeutralComment, values: Record<st
     check(typeof template === 'string', `missing comment template ${id}`)
     if (typeof template !== 'string') continue
     if (comment.rules?.some((rule) => rule.textId === id)) check(!!template.trim(), `empty rule ${id}`)
-    for (const match of template.matchAll(/\{(\d+)\}/g)) {
-      const index = Number(match[1])
-      used.add(index)
-      check(index < refs.length, `${id} placeholder {${index}} out of range`)
-    }
-    check(!/[<>{}]/.test(template.replace(/\{\d+\}/g, '')), `${id} contains stray markup`)
+    checkTemplatePlaceholders(id, template, refs.length, used, check)
   }
   for (let i = 0; i < refs.length; i++) check(used.has(i), `drops selectRefs[${i}]`)
+}
+
+export function checkGuideNoteTemplate(
+  endingMeta: NonNullable<NeutralNode['endingMeta']>,
+  values: Record<string, string>,
+  check: Check,
+) {
+  const refs = endingMeta.guideNoteRefs ?? []
+  const used = new Set<number>()
+  const id = endingMeta.guideNoteId
+  const template = values[id]
+  check(typeof template === 'string', `missing guideNote template ${id}`)
+  if (typeof template !== 'string') return
+  check(!!template.trim(), `empty guideNote ${id}`)
+  checkTemplatePlaceholders(id, template, refs.length, used, check)
+  for (let i = 0; i < refs.length; i++) check(used.has(i), `drops guideNoteRefs[${i}]`)
 }
 
 export function checkAsideTemplates(
@@ -176,12 +196,7 @@ export function checkAsideTemplates(
     const template = values[id]
     check(typeof template === 'string', `missing aside template ${id}`)
     if (typeof template !== 'string') continue
-    for (const match of template.matchAll(/\{(\d+)\}/g)) {
-      const index = Number(match[1])
-      used.add(index)
-      check(index < refs.length, `${id} placeholder {${index}} out of range`)
-    }
-    check(!/[<>{}]/.test(template.replace(/\{\d+\}/g, '')), `${id} contains stray markup`)
+    checkTemplatePlaceholders(id, template, refs.length, used, check)
   }
   for (let i = 0; i < refs.length; i++) check(used.has(i), `drops asideRefs[${i}]`)
 }

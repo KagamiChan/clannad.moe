@@ -1,4 +1,5 @@
-import { nodeLabels } from '@clannad/core/node-labels'
+import { nodeLabels, routeTextResolver } from '@clannad/core/node-labels'
+export { routeTextResolver }
 import { skipBadgeKind } from '@clannad/core/skip-causes'
 import type { LangKey } from '@clannad/core/language'
 import { formulaBranches, formatConditionFormula } from '@clannad/core/condition-formula'
@@ -279,7 +280,7 @@ export function localizeSection(
         : undefined
       return {
         ...base,
-        ...nodeLabels({ endingMeta }, values),
+        ...nodeLabels({ endingMeta }, values, (ref) => selectRefText(ref, context)),
         formulaRules,
         sourceKind: context.nodeIndex?.get((node.choiceRef ?? node.conditionRef)?.nodeId ?? '')?.sourceKind,
         optionStyle:
@@ -305,15 +306,6 @@ export function localizeSection(
       members: subgraph.members,
       label: text(values, subgraph.labelId) || undefined,
     })),
-  }
-}
-
-export function routeTextResolver(core: Readonly<Record<string, string>>): (routeId: string) => string {
-  const pattern = core.ui_route_name ?? '{route}'
-  return (routeId) => {
-    const key = 'route.' + routeId
-    const title = core[key + '.title']
-    return title ? pattern.replace('{route}', title) : (core[key + '.name'] ?? core[key + '.label'] ?? routeId)
   }
 }
 
