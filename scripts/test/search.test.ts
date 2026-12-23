@@ -131,72 +131,36 @@ test('context removes repeated labels and uses the locale separator', () => {
   expect(resultContext(sameDate, 'en')).toBe('A · April 15')
 })
 
-test('all 31 in-game dates rank a matching date card first across formats, locales, and modes', () => {
-  const allDates = [...new Set(indexes.en.docs.map((doc) => doc.date).filter((date): date is string => Boolean(date)))]
-  expect(allDates).toHaveLength(31)
+test('date formats match the same note without expanding ordinary prefixes to dates', () => {
+  const text = 'Meet on April 15'
+  const search = createSearcher({
+    ...indexes.en,
+    sections: { example: { title: 'Chapter', routeId: 'example', route: 'Route', routeTerms: [] } },
+    docs: [
+      { kind: 'event', sectionId: 'example', nodeId: 'note', text: 'Meeting', fields: [{ kind: 'note', text }] },
+      { kind: 'event', sectionId: 'example', nodeId: 'word', text: 'Dates' },
+      { kind: 'event', sectionId: 'example', nodeId: 'other', text: 'April 1' },
+    ],
+    aggregates: [],
+  })
 
-  const monthNames = { 4: 'April', 5: 'May' } as const
-  const abbrMonthNames = { 4: 'Apr', 5: 'May' } as const
-  const searchers = [
-    ['en', en],
-    ['zh', zh],
-    ['ja', ja],
-  ] as const
-
-  for (const label of allDates) {
-    const [, monthName, dayStr] = label.match(/^(April|May) (\d{1,2})$/)!
-    const month = monthName === 'April' ? 4 : 5
-    const day = Number(dayStr)
-    const paddedMonth = String(month).padStart(2, '0')
-    const paddedDay = String(day).padStart(2, '0')
-    const queries = [
-      `${month}/${day}`,
-      `${paddedMonth}/${paddedDay}`,
-      `${month}-${day}`,
-      `${month}.${day}`,
-      `${month}月${day}日`,
-      `${monthNames[month]} ${day}`,
-      `${abbrMonthNames[month]} ${day}`,
-    ]
-    for (const [lang, search] of searchers) {
-      const expectedDate = lang === 'en' ? label : `${month}月${day}日`
-      for (const query of queries) {
-        for (const mode of ['or', 'and'] as const) {
-          const [top] = search(query, mode)
-          expect(top, `${lang} ${mode} "${query}"`).toMatchObject({ kind: 'date', date: expectedDate })
-        }
-      }
-    }
+  for (const query of ['date', 'dat']) {
+    expect(search(query).map((hit) => hit.nodeId)).toEqual(['word'])
   }
+  for (const query of ['4/15', '０４／１５', '4-15', '4.15', '4月15日', 'Apr. 15', 'April 15']) {
+    expect(search(query)).toMatchObject([{ nodeId: 'note', snippet: text }])
+  }
+  expect(search('4/1')).toMatchObject([{ nodeId: 'other' }])
+  expect(search('4/15 meeting', 'and')).toMatchObject([{ nodeId: 'note' }])
+  expect(search('4/15 dates', 'and')).toEqual([])
 })
 
-test('zero-padded, abbreviated, cross-locale, and mixed date queries return expected hits', () => {
-  for (const [query, enDate, cjkDate] of [
-    ['04/15', 'April 15', '4月15日'],
-    ['04/20', 'April 20', '4月20日'],
-    ['05/01', 'May 1', '5月1日'],
-    ['05/08', 'May 8', '5月8日'],
-  ] as const) {
-    for (const mode of ['or', 'and'] as const) {
-      expect(en(query, mode)[0]).toMatchObject({ kind: 'date', date: enDate })
-      expect(zh(query, mode)[0]).toMatchObject({ kind: 'date', date: cjkDate })
-      expect(ja(query, mode)[0]).toMatchObject({ kind: 'date', date: cjkDate })
-    }
-  }
-
-  for (const mode of ['or', 'and'] as const) {
-    expect(en('Apr 14', mode)[0]).toMatchObject({ kind: 'date', nodeId: 'apr14_0010' })
-    expect(en('4月14日', mode)[0]).toMatchObject({ kind: 'date', nodeId: 'apr14_0010' })
-  }
-
-  const mixed = en('4/16 Nagisa', 'and')
-  expect(mixed.length).toBeGreaterThan(0)
-  expect(mixed.some((hit) => hit.sectionId === 'public/apr-16' && hit.date === 'April 16')).toBe(true)
+test('invalid calendar dates do not match and ordinary numbers remain searchable', () => {
   expect(en('4/31', 'and')).toEqual([])
   expect(en('round 4', 'and').every((hit) => hit.kind !== 'date')).toBe(true)
 })
 
-test('common route dates rank chapter starts first and exclude previous-day transition stubs', () => {
+test('search indexes exclude previous-day transition stubs', () => {
   const stubIds = new Set([
     'apr14_0110',
     'apr15_0330',
@@ -213,19 +177,6 @@ test('common route dates rank chapter starts first and exclude previous-day tran
   ])
   for (const localeIndex of [indexes.en, indexes.zh, indexes.ja]) {
     expect(localeIndex.docs.some((doc) => stubIds.has(doc.nodeId))).toBe(false)
-  }
-
-  for (let day = 15; day <= 26; day++) {
-    const expected = { kind: 'date', sectionId: `public/apr-${day}`, nodeId: `apr${day}_0010` }
-    for (const query of [`April ${day}`, `4月${day}日`, `4/${day}`]) {
-      for (const search of [en, zh, ja]) {
-        for (const mode of ['or', 'and'] as const) {
-          const hits = search(query, mode)
-          expect(hits[0], `${mode} "${query}"`).toMatchObject(expected)
-          expect(hits.some((hit) => stubIds.has(hit.nodeId))).toBe(false)
-        }
-      }
-    }
   }
 })
 

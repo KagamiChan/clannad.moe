@@ -21,7 +21,7 @@ export function resultContext(
 
 const boost = { primary: 10, aliases: 7, choices: 5, catalog: 2, notes: 1, context: 1 }
 const dateIndexedFields = new Set(['primary', 'context', 'notes', 'catalog'])
-const dateTokenPrefix = 'date_'
+const dateTokenPrefix = ':date:'
 const dateSpanPattern =
   /(?<![0-9a-z])(?:0?([45])\s*月\s*0?([1-9]|[12]\d|3[01])\s*日|(april|apr\.?|may)\s+0?([1-9]|[12]\d|3[01])|0?([45])[/.-]0?([1-9]|[12]\d|3[01]))(?![0-9a-z])/gi
 
