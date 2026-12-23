@@ -26,6 +26,9 @@ import { generateSearchIndexes } from './scripts/web/generate-search.ts'
 import { createSearcher, visibleResults } from './packages/web/src/search-match.ts'
 
 const rows = JSON.parse(readFileSync(process.env.QUERIES, 'utf8'))
+const destinationIds = hits => hits.map(h => h.kind === 'route' ? 'route:' + h.routeId
+  : h.kind === 'achievement' ? 'achievement:' + h.achievementId
+  : 'card:' + h.sectionId + '/' + h.nodeId)
 const start = performance.now()
 const indexes = generateSearchIndexes()
 console.log(JSON.stringify({ buildMs: performance.now() - start }))
@@ -33,17 +36,23 @@ for (const locale of ['zh', 'en', 'ja']) {
   const inputs = rows.filter(row => row.locale === locale)
   const before = performance.now()
   const search = createSearcher(indexes[locale])
-  console.log(JSON.stringify({ locale, prepareMs: performance.now() - before }))
+  const prepareMs = performance.now() - before
   const run = (query, mode) => visibleResults(search(query, mode), '', false, false)
-  for (const row of inputs) run(row.query, row.mode)
-  for (const { id, query, mode = 'or' } of inputs) {
+  const sample = indexes[locale].docs.find(doc => doc.text.trim())?.text.trim()
+  const sentinel = 'zzqxzzqxzz'
+  const supportsModes = Boolean(sample)
+    && destinationIds(run(sample + ' ' + sentinel, 'or').hits).length > 0
+    && destinationIds(run(sample + ' ' + sentinel, 'and').hits).length === 0
+  const modes = supportsModes ? 'or-and' : 'legacy-default'
+  console.log(JSON.stringify({ locale, prepareMs, modes }))
+  const rowMode = row => supportsModes ? (row.mode ?? 'or') : 'legacy-default'
+  for (const row of inputs) run(row.query, rowMode(row))
+  for (const row of inputs) {
+    const mode = rowMode(row)
     const t = performance.now()
-    const { total, hits } = run(query, mode)
+    const { total, hits } = run(row.query, mode)
     const ms = performance.now() - t
-    const ids = hits.map(h => h.kind === 'route' ? 'route:' + h.routeId
-      : h.kind === 'achievement' ? 'achievement:' + h.achievementId
-      : 'card:' + h.sectionId + '/' + h.nodeId)
-    console.log(JSON.stringify({ locale, id, mode, ms, total, ids }))
+    console.log(JSON.stringify({ locale, id: row.id, mode, ms, total, ids: destinationIds(hits) }))
   }
 }
 JS
@@ -51,11 +60,11 @@ JS
 
 Alternate A and B over five paired trials with identical query order. Measure full index build time separately from per-locale searcher preparation. Pool warmed query times by locale and mode. Check that repeated runs return consistent IDs. Score each query and mode pair once per revision.
 
-The function returned by `createSearcher(indexes[locale])` accepts `(query, mode)`. MiniSearch uses `Intl.Segmenter` to split the query into words. The default `"or"` matches any word. Pass `"and"` to require every word across the card’s fields. Report the two modes separately. Inspect `hits` in memory for pinned route jumps and snippets containing the matched passage with enough context. Cite destination and field without dumping note text.
+The current function returned by `createSearcher(indexes[locale])` accepts `(query, mode)`. MiniSearch uses `Intl.Segmenter` to split the query into words. The default `"or"` matches any word. Pass `"and"` to require every word across the card’s fields. Report the two modes separately. Older query-only searchers accept one argument and silently ignore the mode. The probe confirms mode support with a two-term capability query: a matching card text plus a term absent from the index must return hits in `"or"` and none in `"and"`. Otherwise it labels every row `"legacy-default"`. Report that legacy default as its own column and mark OR/AND comparisons blocked; do not score the same legacy results as both modes. Inspect `hits` in memory for pinned route jumps and snippets containing the matched passage with enough context. Cite destination and field without dumping note text.
 
 ## 3. Score and report
 
-Use the visible list (up to 60 results), one-based ranks and positive grades for relevance. Count a destination once, giving duplicates no additional gain. Average query scores within each locale, mode and category. Keep known misses in zero-hit and timing statistics only. Report missing judgments separately.
+Use the visible list (up to 60 results), one-based ranks and positive grades for relevance. Count a destination once, giving duplicates no additional gain. Average query scores within each locale, reported mode and category. Keep a legacy-default revision in its own column, count each repeated query once and mark mode comparisons blocked. Keep known misses in zero-hit and timing statistics only. Report missing judgments separately.
 
 | Metric | Calculation |
 | --- | --- |
