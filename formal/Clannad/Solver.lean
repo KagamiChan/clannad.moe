@@ -268,37 +268,6 @@ private def project (regs : Store) (mask : Nat) : List (Nat × Int) :=
     let code := slotCode r
     if mask.testBit code then some (code,v) else none).mergeSort (·.1 ≤ ·.1)
 
-/-- Bitmask of registers live at the start of any entry reachable in `sl`.
-Entry guards themselves are evaluated to a single boolean bit per entry by
-`projectTitleState` instead of projecting every individual guard register. -/
-def planTitleMask (p : Program) (g : Graph) (sl : Slice) : Nat := Id.run do
-  let mut mask := 0
-  for i in [:p.entries.size] do
-    let id := g.vertex ⟨p.entries[i]!.scene, 0⟩
-    if sl.distance[id]! <= g.nodes.size then
-      mask := mask ||| sl.live[id]!
-  return mask
-
-/-- Bitmask of entry indices reachable from `sl`. -/
-def planEntryReachable (p : Program) (g : Graph) (sl : Slice) : Nat := Id.run do
-  let mut mask := 0
-  for i in [:p.entries.size] do
-    let id := g.vertex ⟨p.entries[i]!.scene, 0⟩
-    if sl.distance[id]! <= g.nodes.size then
-      mask := mask ||| (1 <<< i)
-  return mask
-
-/-- Project a title state to its name mode, the bitmask of reachable entries
-whose guard holds, and the `.g` registers in `liveMask` that survive `enterTitle`. -/
-def projectTitleState (p : Program) (s : State) (reachableEntries liveMask : Nat) :
-    NameMode × Nat × List (Nat × Int) := Id.run do
-  let mut unlocked := 0
-  for i in [:p.entries.size] do
-    if reachableEntries.testBit i && p.entries[i]!.guard.eval s.regs != 0 then
-      unlocked := unlocked ||| (1 <<< i)
-  let persistent := s.regs.filter (·.1.bank == .g)
-  return (s.names, unlocked, project persistent liveMask)
-
 private def closer (g : Graph) (sl : Slice) (ret : Array Nat) (id : Nat) (stack : List Cursor) : Nat := Id.run do
   let inf := g.nodes.size+1
   let mut best := sl.distance[id]!

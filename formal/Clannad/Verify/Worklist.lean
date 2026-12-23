@@ -233,11 +233,7 @@ structure Discovery where
 private structure PreparedPlan where
   goals : Array Observation
   slices : Array Slice
-  reachableEntries : Nat := 0
-  titleMask : Nat := 0
   deriving Inhabited
-
-private abbrev ProjectedTitle := NameMode × Nat × List (Nat × Int)
 
 private structure Pending where
   task : Task
@@ -245,68 +241,19 @@ private structure Pending where
   /-- A plan was dropped because a goal cursor was absent from the graph. -/
   goalMissing : Bool := false
   goalMissingReason : Option String := none
-  /-- Whether this task's checker only depends on `.g` registers within its goal slices. -/
-  useProjectedMask : Bool := false
   /-- Roots retired by state: titleStateOnly tasks, or any task whose plans never
   reached the checker for this title. -/
   searchedStates : Std.HashSet State := {}
-  /-- Per-plan retired projected title-entry states `(names, unlockedEntries, liveRegs)`. -/
-  searchedPlanProjected : Array (Std.HashSet ProjectedTitle) := #[]
   /-- Exact history-sensitive prefixes retired after a rejected exploration. -/
   searchedPrefixes : Std.HashSet (NameMode × Moves) := {}
-  /-- Cached state-only forward suffix collections keyed by `(planIndex, projectedState)`. -/
-  suffixCache : Std.HashMap (Nat × ProjectedTitle) (State × SuffixSearchReport) := {}
+  /-- Forward suffixes shared only across prefixes with the same canonical title state. -/
+  suffixCache : Std.HashMap (Nat × State) SuffixSearchReport := {}
 
-/-- Whether this task has already cached the root, so it can be skipped. -/
 private def Pending.cached (entry : Pending) (title : Path)
-    (stateKey : State → State := id)
-    (projectState : State → Nat → Nat → ProjectedTitle := fun s _ _ => (s.names, 0, [])) : Bool :=
+    (stateKey : State → State := id) : Bool :=
   entry.searchedStates.contains (stateKey title.state) ||
-    (if entry.useProjectedMask && title.state.cursor.isNone then
-      match entry.plans with
-      | some plans =>
-        !plans.isEmpty &&
-          (Array.range plans.size).all fun i =>
-            let plan := plans[i]!
-            (entry.searchedPlanProjected[i]?.getD {}).contains
-              (projectState title.state plan.reachableEntries plan.titleMask)
-      | none => false
-     else false) ||
     (!entry.task.titleStateOnly &&
       entry.searchedPrefixes.contains (title.state.names,title.moves))
-
-/-- One plan's ordered starts and the search report over them. -/
-private structure PlanSearch where
-  roots : Array Path
-  firstTitle : Nat
-  report : SearchReport
-  deriving Inhabited
-
-/-- Cache only roots this task actually searched. In every plan the title must
-either be fully explored or have had the complete budget by itself (root 0). A
-root that merely hit a shared budget is left eligible: a retry alone with the
-full budget may still succeed. When no plan reached the checker, the title state
-is a sound key even for history-sensitive tasks; otherwise history tasks retire
-only the exact prefix that was rejected. -/
-private def Pending.cacheSearched (entry : Pending) (count : Nat)
-    (plans : Array PlanSearch) (stateKey : State → State := id) : Pending := Id.run do
-  let mut entry := entry
-  for j in [:count] do
-    let qualified := plans.all fun p =>
-      let i := p.firstTitle + j
-      i < p.report.exhausted || (i == 0 && p.report.budgetRoot == some 0)
-    if qualified then
-      let inspected := plans.any fun p =>
-        let i := p.firstTitle + j
-        p.report.rejected[i]!
-      let first := plans[0]!
-      let title := first.roots[first.firstTitle+j]!
-      if entry.task.titleStateOnly || !inspected then
-        entry := {entry with searchedStates := entry.searchedStates.insert (stateKey title.state)}
-      else
-        entry := {entry with searchedPrefixes :=
-          entry.searchedPrefixes.insert (title.state.names,title.moves)}
-  return entry
 
 /-- Advance an `EdgeStart` across all run-length encoded `moves` (stored
 newest-first as in `Path.moves`), skipping narration runs in O(1) just like
@@ -373,26 +320,6 @@ private def replayMovesSplit (p : Program) (base : EdgeStart) (moves : Moves) (l
   if offset != limit then return none
   return some (⟨s, mem, entry, inputs⟩, tailRev.reverse)
 
-/-- Advance only the machine `State` across run-length encoded `moves`
-(newest-first), skipping narration runs in O(1). -/
-private def replayMovesState (p : Program) (start : State) (moves : Moves) : Option State := Id.run do
-  let mut s := start
-  for (a, count) in moves.reverse do
-    let mut used := 0
-    while used < count do
-      if a == .advance then
-        if let some pos := s.cursor then
-          let room := p.narrationRoom pos
-          let n := min room (count - used)
-          if n > 0 then
-            s := s.afterNarrations pos n
-            used := used + n
-            continue
-      let some next := transition p s a | return none
-      s := next
-      used := used + 1
-  return some s
-
 /-- The final report's condition check for one parent node on the current corpus.
 This reuses the report's lookup and single-node choice evidence, and only
 resolves the explicit children of this parent. -/
@@ -450,18 +377,9 @@ private def solvePending (p : Program) (graph : Graph) (ret : Array Nat)
         if slices.isEmpty then
           if missing.isNone then missing := some (reason.getD "prepared search goal is missing from the graph")
         else
-          let reachable := planEntryReachable p graph slices[0]!
-          let mask := planTitleMask p graph slices[0]!
-          prepared := prepared.push ⟨goals,slices,reachable,mask⟩
+          prepared := prepared.push ⟨goals,slices⟩
       return (prepared,missing)
-  let useProj := entry.task.key.1 != "persistentOutcome"
-  let searchedPlanProjected :=
-    if entry.searchedPlanProjected.size == plans.size then entry.searchedPlanProjected
-    else Array.mkArray plans.size {}
-  let mut entry := {entry with
-    plans := some plans
-    useProjectedMask := useProj
-    searchedPlanProjected}
+  let mut entry := {entry with plans := some plans}
   if !entry.task.plans.isEmpty then
     match missingReason with
     | some reason =>
@@ -475,14 +393,13 @@ private def solvePending (p : Program) (graph : Graph) (ret : Array Nat)
   let found := fun (path : Path) (cut : Nat) =>
     some (path,cut,path.moves.foldl (fun n x => n+x.2) 0)
   let stateKey := titleKeyState p
-  let projectState := projectTitleState p
   -- Remove roots already retired by this task. State-only roots are already
   -- first-per-state in round order; history-sensitive tasks keep every prefix.
-  let eligible := titles.filter fun title => !entry.cached title stateKey projectState
+  let eligible := titles.filter fun title => !entry.cached title stateKey
   if plans.isEmpty then return (entry,none,diag)
   if points.isEmpty && eligible.isEmpty then return (entry,none,diag)
   -- State-only tasks already have at most one root per canonical title state.
-  -- Run checkpoints first, then search each unique projected title state from
+  -- Run checkpoints first, then search each unique canonical title state from
   -- `moves := []` using `acceptsFrom` as a fast pre-filter before full `accept`.
   if entry.task.titleStateOnly then
     let mut remaining : Array Nat := Array.mkArray plans.size 192
@@ -527,13 +444,6 @@ private def solvePending (p : Program) (graph : Graph) (ret : Array Nat)
       let mut allQualified := true
       for planIdx in [:plans.size] do
         let plan := plans[planIdx]!
-        let pk? :=
-          if entry.useProjectedMask && title.state.cursor.isNone then
-            some (projectState title.state plan.reachableEntries plan.titleMask)
-          else none
-        if let some pk := pk? then
-          if entry.searchedPlanProjected[planIdx]!.contains pk then
-            continue
         let rem := remaining[planIdx]!
         if rem == 0 then
           allQualified := false
@@ -545,23 +455,11 @@ private def solvePending (p : Program) (graph : Graph) (ret : Array Nat)
           let moves := graftMoves title.moves suffixPath.moves
           return (entry,found {state := suffixPath.state, moves} (prefixMoveCount + suffixCut),diag)
         | .limit .. =>
-          let planQualified := rem == 192
-          if planQualified then
-            if let some pk := pk? then
-              entry := {entry with searchedPlanProjected :=
-                entry.searchedPlanProjected.set! planIdx (entry.searchedPlanProjected[planIdx]!.insert pk)}
-          else
-            allQualified := false
+          if rem != 192 then allQualified := false
           remaining := remaining.set! planIdx 0
         | .exhausted =>
           let hitLimit := report.hitExpandedLimit || report.hitPoppedLimit
-          let planQualified := !hitLimit || rem == 192
-          if planQualified then
-            if let some pk := pk? then
-              entry := {entry with searchedPlanProjected :=
-                entry.searchedPlanProjected.set! planIdx (entry.searchedPlanProjected[planIdx]!.insert pk)}
-          else
-            allQualified := false
+          if hitLimit && rem != 192 then allQualified := false
           remaining := remaining.set! planIdx (if hitLimit then 0 else rem - report.expanded)
       if allQualified then
         entry := {entry with searchedStates := entry.searchedStates.insert key}
@@ -601,12 +499,8 @@ private def solvePending (p : Program) (graph : Graph) (ret : Array Nat)
     let mut anyCompletions := false
     for planIdx in [:plans.size] do
       let plan := plans[planIdx]!
-      let pk := projectState state plan.reachableEntries plan.titleMask
-      if entry.useProjectedMask && state.cursor.isNone &&
-          entry.searchedPlanProjected[planIdx]!.contains pk then
-        continue
-      let cacheKey := (planIdx, pk)
-      let report? : Option (State × SuffixSearchReport) ← match entry.suffixCache[cacheKey]? with
+      let cacheKey := (planIdx, state)
+      let report? : Option SuffixSearchReport ← match entry.suffixCache[cacheKey]? with
         | some cached => pure (some cached)
         | none =>
           let rem := remaining[planIdx]!
@@ -618,17 +512,13 @@ private def solvePending (p : Program) (graph : Graph) (ret : Array Nat)
             diag := diag.merge (SearchDiag.ofSuffixReport r 0 (checker := checker))
             let planQualified := r.exhausted || rem == 192
             if planQualified then
-              if r.completions.isEmpty && entry.useProjectedMask && state.cursor.isNone then
-                entry := {entry with searchedPlanProjected :=
-                  entry.searchedPlanProjected.set! planIdx (entry.searchedPlanProjected[planIdx]!.insert pk)}
-              else
-                entry := {entry with suffixCache := entry.suffixCache.insert cacheKey (state, r)}
+              entry := {entry with suffixCache := entry.suffixCache.insert cacheKey r}
             else
               allQualified := false
             let nextRem := if r.hitExpandedLimit || r.hitPoppedLimit then 0 else rem - r.expanded
             remaining := remaining.set! planIdx nextRem
-            pure (some (state, r))
-      let some (cachedState, report) := report? | continue
+            pure (some r)
+      let some report := report? | continue
       if !report.completions.isEmpty then anyCompletions := true
       for title in prefixes do
         unless report.missingGoal do
@@ -649,10 +539,7 @@ private def solvePending (p : Program) (graph : Graph) (ret : Array Nat)
                 prefixStarts := prefixStarts.insert tkey computed
                 pure computed
         for comp in report.completions do
-          let endState? :=
-            if cachedState == state then some comp.endState
-            else replayMovesState p title.state comp.moves
-          let some endState := endState? | continue
+          let endState := comp.endState
           let fastOk := match entry.task.acceptsFrom, prefixStart? with
             | some checkFrom, some baseStart =>
               match replayMovesSplit p baseStart comp.moves comp.cut with
@@ -670,8 +557,7 @@ private def solvePending (p : Program) (graph : Graph) (ret : Array Nat)
       if !anyCompletions then
         let mut suffixCache := entry.suffixCache
         for planIdx in [:plans.size] do
-          let plan := plans[planIdx]!
-          suffixCache := suffixCache.erase (planIdx, projectState state plan.reachableEntries plan.titleMask)
+          suffixCache := suffixCache.erase (planIdx, state)
         entry := {entry with
           searchedStates := entry.searchedStates.insert state
           suffixCache}
@@ -846,7 +732,6 @@ def discover (p : Program) (graph : Graph) (tasks : Array Task) (idx : Tags) (in
         if withdrawn > 0 then d := {d with withdrawn := d.withdrawn + withdrawn}
       -- State-only tasks see the same first-per-state roots in round order.
       let stateKey := titleKeyState p
-      let projectState := projectTitleState p
       let stateRoots := Id.run do
         let mut seen : Std.HashSet State := {}
         let mut out := #[]
@@ -864,7 +749,7 @@ def discover (p : Program) (graph : Graph) (tasks : Array Task) (idx : Tags) (in
         -- History-sensitive tasks still receive every real prefix; only the
         -- state-only tasks share one deduplicated ordered root list per round.
         let starts := if entry.task.titleStateOnly then stateRoots else roots
-        if !changed && points.isEmpty && starts.all (fun t => entry.cached t stateKey projectState) then
+        if !changed && points.isEmpty && starts.all (fun t => entry.cached t stateKey) then
           retry := retry.push entry
           if frontier.limited then
             let key := entry.task.reportKey
@@ -1118,86 +1003,6 @@ def query (p : Program) (ids : List String) (sections : Array Guide.Section) (ta
     if let some steps := existing db then return ← showResult steps
   throw (IO.userError "no checked witness within the search budget")
 
-/-- A mixed round can spend its shared budget on checkpoint roots before any
-title. Such a title must stay eligible: in every plan the title root must be
-exhausted or have had the complete budget by itself. A title whose checker was
-never reached can be cached by state even for a history task; otherwise history
-tasks retire only the exact rejected prefix. -/
-def checkTitleBudgetCache : IO Unit := do
-  let rootAt (n : Nat) : Path := {state := {cursor := some ⟨n,0⟩}}
-  let withMoves (n : Nat) (m : Moves) : Path := {state := {cursor := some ⟨n,0⟩}, moves := m}
-  let entry (stateOnly : Bool) : Pending :=
-    { task :=
-        ({
-          key := ("test","budgetCache")
-          plans := ([] : List (List Observation))
-          covered := fun _ => false
-          accepts := fun _ => false
-          titleStateOnly := stateOnly } : Task) }
-  unless (entry true).task.reportKey == ("test","budgetCache") do
-    throw (IO.userError "a task without a parent changed its default report key")
-  let report (result : Result) (exhausted size : Nat) (budget : Option Nat := none)
-      (rejected := Array.mkArray size false) : SearchReport :=
-    { result, exhausted, rejected, budgetRoot := budget }
-  let c0 := rootAt 90
-  let c1 := rootAt 91
-  let t0 := rootAt 1
-  let t1 := rootAt 2
-  -- Checkpoints precede both titles and the shared budget cuts off at t0.
-  let first : PlanSearch :=
-    { roots := #[c0,c1,t0,t1], firstTitle := 2, report := report (.limit 193 0) 2 4 (some 2) }
-  let second : PlanSearch :=
-    { roots := #[c0,t0,t1], firstTitle := 1, report := report (.limit 193 0) 1 3 (some 1) }
-  let mixed := (entry true).cacheSearched 2 #[first,second]
-  unless !mixed.cached t0 && !mixed.cached t1 do
-    throw (IO.userError "mixed-round cutoff retired a title that never had its own budget")
-  -- Two plans with different title offsets: one exhausts the title, the other
-  -- gives it the complete budget alone. Both qualify.
-  let exhaustedAt2 : PlanSearch :=
-    { roots := #[c0,c1,t0], firstTitle := 2, report := report .exhausted 3 3 }
-  let alone : PlanSearch :=
-    { roots := #[t0], firstTitle := 0, report := report (.limit 193 0) 0 1 (some 0) }
-  let qualified := (entry true).cacheSearched 1 #[exhaustedAt2,alone]
-  unless qualified.cached t0 do
-    throw (IO.userError "a fully searched title across offset plans was not cached")
-  -- A plan that neither exhausted the title nor gave it the full budget must
-  -- keep it eligible, even if another plan did qualify it.
-  let cutoffAt2 : PlanSearch :=
-    { roots := #[c1,t1,t0], firstTitle := 2, report := report (.limit 193 0) 2 3 (some 2) }
-  let mixedOffsets := (entry true).cacheSearched 1 #[cutoffAt2,alone]
-  unless !mixedOffsets.cached t0 do
-    throw (IO.userError "a plan that only gave a shared budget retired the title")
-  -- Fully explored roots are safe to retire.
-  let complete : PlanSearch :=
-    { roots := #[t0,t1], firstTitle := 0, report := report .exhausted 2 2 }
-  let done := (entry true).cacheSearched 2 #[complete]
-  unless done.cached t0 && done.cached t1 do
-    throw (IO.userError "exhausted title was not cached")
-  -- A history task retires only the exact rejected prefix, not its state.
-  let h0 := withMoves 5 [(.enter 0,1)]
-  let h0' := withMoves 5 [(.enter 0,1),(.advance,2)]
-  let fresh := withMoves 5 [(.enter 0,2)]
-  let rejected : SearchReport := { report .exhausted 1 1 with rejected := #[true] }
-  let history := (entry false).cacheSearched 1 #[{ roots := #[h0], firstTitle := 0, report := rejected }]
-  unless history.cached h0 && !history.cached h0' && !history.cached fresh do
-    throw (IO.userError "history caching lost a real prefix or retired an unsearched one")
-  -- A history task whose plans never reached the checker may retire the state.
-  let t0Same := withMoves 1 [(.enter 0,9)]
-  let plain := (entry false).cacheSearched 1 #[exhaustedAt2,alone]
-  unless plain.cached t0 && plain.cached t0Same && !plain.cached fresh do
-    throw (IO.userError "never-reached checker did not retire the searched state")
-  -- A root active at the cutoff had the whole budget only when it was first.
-  let standaloneState := (entry true).cacheSearched 1 #[alone]
-  let standaloneHistory := (entry false).cacheSearched 1 #[alone]
-  unless standaloneState.cached t0 && standaloneHistory.cached t0 do
-    throw (IO.userError "a full standalone budget was not cached")
-  let inspected : PlanSearch :=
-    { roots := #[t0], firstTitle := 0,
-      report := report (.limit 193 0) 0 1 (some 0) #[true] }
-  let inspectedHistory := (entry false).cacheSearched 1 #[inspected]
-  unless inspectedHistory.cached t0 do
-    throw (IO.userError "a fully budgeted inspected history root was not retired")
-
 /-- Only the final parent condition may withdraw derived siblings. One mapped
 side is not enough; both sides withdraw the v=0 and opposite-polarity searches
 as well. -/
@@ -1443,6 +1248,38 @@ def checkSuffixSearchCache : IO Unit := do
   let (entryZero, foundZero, _) := solvePending p uGraph uRet { task := taskZero } {} #[prefixA]
   unless foundZero.isNone && entryZero.cached prefixA && entryZero.cached prefixB do
     throw (IO.userError "zero-completion state did not retire into searchedStates")
+
+/-- An unset flag bypasses a menu whose result is dead at the goal. Both paths reach
+the goal, but only the path through the menu satisfies the checker. -/
+def checkTitleMenuBypass : IO Unit := do
+  let flag : Slot := ⟨.g, 1⟩
+  let code := Code.flat #[
+    ⟨10, .test (.read flag) 2⟩,
+    ⟨11, .menu ⟨.f, 0⟩ #[⟨1, some 1⟩]⟩,
+    ⟨12, .menu ⟨.f, 1⟩ #[⟨1, some 1⟩, ⟨2, some 2⟩]⟩,
+    ⟨13, .returnmenu⟩]
+  let setup := Code.flat #[⟨20, .set flag (.lit 1)⟩, ⟨21, .returnmenu⟩]
+  let p : Program := ⟨[Scene.mk 1 #[] code, Scene.mk 2 #[] setup],
+    #[⟨1, 1, .lit 1⟩, ⟨2, 2, .lit 1⟩], ⟨.g, 0⟩, #[], #[]⟩
+  let first : Path := {}
+  let some second := [Action.enter 1, .advance, .advance].foldlM (Path.step p) first
+    | throw (IO.userError "failed to set the title flag")
+  let goal : Observation := ⟨⟨1, 2⟩, some (.choose 1), none, none, 0⟩
+  let graph := buildGraph p #[goal]
+  let ret := graph.returnDistances
+  for (kind, stateOnly) in [("choiceRef", true), ("persistentOutcome", false)] do
+    let task : Task := {
+      key := (kind, "menuBypass")
+      plans := [[goal]]
+      covered := fun _ => false
+      accepts := fun cert => cert.history.contains (.choose 0)
+      titleStateOnly := stateOnly }
+    let (entry, rejected, diag) := solvePending p graph ret { task } {} #[first]
+    unless rejected.isNone && diag.checkerRejections == 1 do
+      throw (IO.userError s!"{kind} did not reject the bypass")
+    let (_, found, _) := solvePending p graph ret entry {} #[second]
+    unless found.isSome do
+      throw (IO.userError s!"{kind} skipped the witness through the menu")
 
 /-- Verify `siblingTasks`, `carryCheck`, and non-`fromSave` `badgeTasks` set
 `titleStateOnly := true`, while `fromSave` `badgeTasks` keep `titleStateOnly := false`. -/
