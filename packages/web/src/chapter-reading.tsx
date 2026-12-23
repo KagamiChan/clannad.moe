@@ -7,7 +7,7 @@ import { getCachedChapter, loadChapter } from './chapter-content'
 import { useAsyncResource } from './use-async-resource'
 import type { ChapterContent, ChapterGroup, ChapterPart } from './chapter-types'
 import { BookText, X } from 'lucide-react'
-import { m, type Lang } from './i18n'
+import { localeSeparator, m, type Lang } from './i18n'
 import { Link, useHydrated, useLocation } from '@tanstack/react-router'
 import { sectionLink } from './manifest'
 import { localizedPath, markdownPath } from './public-pages'
@@ -183,7 +183,7 @@ export function ChapterReading({
         >
           <header className="flex shrink-0 items-center justify-between gap-2 border-b border-[var(--border-soft)] bg-card py-2">
             <strong className="min-w-0 leading-snug">
-              {chapter.route === chapter.title ? chapter.title : chapter.route + ' · ' + chapter.title}
+              {chapter.route === chapter.title ? chapter.title : chapter.route + localeSeparator(lang) + chapter.title}
             </strong>
             <Button
               size="icon"

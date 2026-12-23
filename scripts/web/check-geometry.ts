@@ -26,7 +26,7 @@ import { loadGuide } from '../planner/guide-loader.ts'
 import { liveChoiceNodes, localizeSection, routeTextResolver } from '../../packages/web/src/localize-guide.ts'
 
 const ROOT = process.cwd()
-const LANGS = ['zh', 'en', 'ja']
+const LANGS = ['zh', 'en', 'ja'] as const
 const problems: Array<{ section: string; lang: string; kind: string; detail: string }> = []
 const fail = (section: string, lang: string, kind: string, detail: string): number =>
   problems.push({ section, lang, kind, detail })
@@ -227,6 +227,7 @@ function cardContent(
   section: Section,
   values: Record<string, MessageEntry>,
   hints: boolean,
+  lang: (typeof LANGS)[number],
 ): (node: GraphNode) => CardContent {
   const attribution = buildOptionAttribution(section, manifest.assets?.eventMarks ?? [])
   const text = (key: string): string | undefined => {
@@ -241,6 +242,7 @@ function cardContent(
       event: (mark) => text('event.' + mark + '.label') ?? mark,
       count: (count) => formatCountMessage(values.ui_event_count, count),
       sectionTitle: targetTitle,
+      lang,
     })
 }
 
@@ -262,7 +264,7 @@ for (const lang of LANGS) {
     const section = localizeSection(neutral, values, context)
     for (const hints of saveSections.has(sectionId) || process.env.SAVE_HINTS === '1' ? [false, true] : [false]) {
       const mode = hints ? lang + '+save' : lang
-      const contentOf = cardContent(section, { ...core, ...messages }, hints)
+      const contentOf = cardContent(section, { ...core, ...messages }, hints, lang)
       const label = sectionId + ' [' + mode + ']'
       const started = performance.now()
       let layout

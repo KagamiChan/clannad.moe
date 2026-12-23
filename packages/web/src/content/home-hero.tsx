@@ -3,7 +3,7 @@ import { useAtomValue, useSetAtom } from 'jotai'
 import { ArrowRight, BookOpen, CornerDownRight } from 'lucide-react'
 import type { ReactNode } from 'react'
 import { useAsyncResource } from '../use-async-resource'
-import { LANG_KEY, sectionTitle, loadCore, m, type Lang } from '../i18n'
+import { LANG_KEY, localeSeparator, sectionTitle, loadCore, m, type Lang } from '../i18n'
 import { sectionLink } from '../manifest'
 import { companionTabAtom, guidePanelAtom, lastSaveSyncAtom, plannerTargetAtom, progressAtom } from '../state'
 
@@ -46,7 +46,7 @@ function useResume(lang: Lang) {
     return { sectionId, openPlan: false, title: m.ui_home_resume({ chapter: sectionTitle(lang, sectionId) }, locale) }
   }
   if (synced) {
-    return { sectionId, openPlan: true, title: m.ui_companion_title({}, locale) + ' · ' + synced.fileName }
+    return { sectionId, openPlan: true, title: m.ui_companion_title({}, locale) + localeSeparator(lang) + synced.fileName }
   }
 }
 
