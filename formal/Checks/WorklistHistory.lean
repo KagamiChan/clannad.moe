@@ -196,10 +196,13 @@ private def slicedHistoryTest : IO Unit := do
     throw (IO.userError "slice merged a relevant choice before its guard")
 
   let contexts := callGraph p graph
-  unless (searchEntry p graph contexts [goal] #[{}] #[] relevant false accept).isSome do
+  unless (← searchEntry p graph contexts [goal] #[{}] #[] relevant false accept).isSome do
     throw (IO.userError "context search lost the earlier choice at a merged state")
-  if (searchEntry p graph contexts [goal] #[{}] #[] relevant true accept).isSome then
+  if (← searchEntry p graph contexts [goal] #[{}] #[] relevant true accept).isSome then
     throw (IO.userError "context search crossed an excluded menu")
+  let cancelled ← IO.mkRef true
+  if (← searchEntry p graph contexts [goal] #[{}] #[] relevant false accept (cancel := some cancelled)).isSome then
+    throw (IO.userError "context search ignored a pre-set cancellation flag")
 
   let flag : Slot := ⟨.g,1⟩
   let first := Scene.mk 1 #[] (.flat #[⟨1,.set flag (.lit 1)⟩,⟨2,.nar none⟩,

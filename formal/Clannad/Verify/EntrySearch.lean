@@ -198,7 +198,18 @@ private structure SearchItem where
   stage : Nat
   cut : Nat
   visits : List (Cursor × Nat)
+  projValid : Bool
+  projMask : Nat
+  proj : List (Nat × Int)
   deriving Inhabited
+
+private def regsChangedForMask (op : Op) (emptyStack : Bool) (mask : Nat) : Bool :=
+  match op with
+  | .set slot _ | .menu slot _ | .dialog slot | .nameCheck slot _ _ =>
+    mask.testBit (slotCode slot)
+  | .ret => emptyStack
+  | .returnmenu => true
+  | _ => false
 
 private def SearchItem.lt (a b : SearchItem) : Bool :=
   if a.remaining != b.remaining then a.remaining < b.remaining
@@ -253,45 +264,26 @@ private def heapPop? (heap : Array SearchItem) : Option (SearchItem × Array Sea
   else
     none
 
-/-- Find a legal single-entry continuation through an ordered declaration.
-Each candidate is submitted to the original certificate checker. -/
-def searchEntry (p : Program) (g : Graph) (cg : CallGraph) (goals : List Observation)
-    (titles checkpoints : Array Path) (history : Std.HashSet Cursor) (skip : Bool)
-    (accept : Path → Nat → Bool) (budget := 250000) (phaseCache : PhaseCache := {}) :
-    Option Path := Id.run do
-  if goals.isEmpty then return none
-  let phases := resolvePhases g cg goals history phaseCache
-  let goals := goals.toArray
-  let mut pending : Array SearchItem := #[]
-  let mut nextOrder := 0
-  let mut distinct : Std.HashSet (Nat × List (Nat × Int)) := {}
-  for start in checkpoints do
-    let some pos := start.state.cursor | continue
-    let id := g.vertex pos
-    let some i := cg.ids[(id,start.state.stack.map g.vertex)]? | continue
-    if phases[0]!.reprs[i]! != i+1 then continue
-    let path := FastPath.ofPath start
-    let key := (i,path.state.regs.project phases[0]!.live[i]!)
-    if distinct.contains key then continue
-    distinct := distinct.insert key
-    pending := heapPush pending ⟨goals.size, phases[0]!.distance[i]!, nextOrder, i, path, 0, 0, []⟩
-    nextOrder := nextOrder + 1
-  let mut initial : Std.HashSet (Nat × List (Nat × Int)) := {}
-  for title in titles do
-    for j in [:cg.entries.size] do
-      let i := cg.entries[j]!
-      if phases[0]!.reprs[i]! == 0 then continue
-      let some start := title.step p (.enter j) | continue
-      let path := FastPath.ofPath start
-      let key := (i,path.state.regs.project phases[0]!.live[i]!)
-      if initial.contains key then continue
-      initial := initial.insert key
-      pending := heapPush pending ⟨goals.size, phases[0]!.distance[i]!, nextOrder, i, path, 0, 0, []⟩
-      nextOrder := nextOrder + 1
-  let mut seen : Std.HashSet (Nat × Nat × List (Nat × Int) × List (Cursor × Nat)) := {}
-  let mut fuel := budget
-  let mut current : Option SearchItem := none
-  while fuel > 0 do
+private inductive ChunkResult
+  | found (path : Path)
+  | exhausted
+  | paused (pending : Array SearchItem) (nextOrder : Nat)
+      (seen : Std.HashSet (Nat × Nat × List (Nat × Int) × List (Cursor × Nat)))
+      (fuel : Nat) (current : Option SearchItem)
+
+private def searchChunk (p : Program) (g : Graph) (cg : CallGraph)
+    (phases : Array Phase) (goals : Array Observation)
+    (history : Std.HashSet Cursor) (skip : Bool) (accept : Path → Nat → Bool)
+    (pending : Array SearchItem) (nextOrder : Nat)
+    (seen : Std.HashSet (Nat × Nat × List (Nat × Int) × List (Cursor × Nat)))
+    (fuel : Nat) (current : Option SearchItem) (chunkLimit : Nat) : ChunkResult := Id.run do
+  let mut pending := pending
+  let mut nextOrder := nextOrder
+  let mut seen := seen
+  let mut fuel := fuel
+  let mut current := current
+  let mut popped := 0
+  while fuel > 0 && popped < chunkLimit do
     let item ← match current with
       | some it =>
         current := none
@@ -299,9 +291,10 @@ def searchEntry (p : Program) (g : Graph) (cg : CallGraph) (goals : List Observa
       | none =>
         let cur := pending
         pending := #[]
-        let some (it, rest) := heapPop? cur | break
+        let some (it, rest) := heapPop? cur | return .exhausted
         pending := rest
         pure it
+    popped := popped + 1
     let i := item.node
     let path := item.path
     let stage := item.stage
@@ -309,10 +302,14 @@ def searchEntry (p : Program) (g : Graph) (cg : CallGraph) (goals : List Observa
     let visits := item.visits
     let sl := phases[stage]!
     if sl.reprs[i]! == 0 then continue
-    let some (path,id) := path.skipCues g | continue
-    if cg.keys[i]!.1 != id then continue
+    let expectedId := cg.keys[i]!.1
+    let some pos := path.state.cursor | continue
+    let some n := g.nodes[expectedId]? | continue
+    if n.pos.scene != pos.scene || n.pos.pc < pos.pc then continue
+    let count := n.pos.pc - pos.pc
+    let path : FastPath := if count == 0 then path else
+      ⟨{path.state with cursor := some n.pos}, push path.moves .advance count⟩
     fuel := fuel-1
-    let n := g.nodes[id]!
     let goal := goals[stage]!
     let relevant := sl.reprs[i]! == i+1
     let track := history.contains n.pos
@@ -321,19 +318,35 @@ def searchEntry (p : Program) (g : Graph) (cg : CallGraph) (goals : List Observa
       | .menu _ opts => if relevant then (List.range opts.size).map Action.choose else [.choose 0]
       | .dialog _ => if relevant then [.answer false,.answer true] else [.answer false]
       | _ => [.advance]
+    let mut curProjValid := item.projValid
+    let mut curProjMask := item.projMask
+    let mut curProj := item.proj
     if actions.length > 1 || (n.ins.op matches .test ..) then
-      let key := (i,stage,path.state.regs.project sl.live[i]!,visits)
+      let mask := sl.live[i]!
+      let proj :=
+        if mask == 0 then []
+        else if curProjValid && curProjMask == mask then curProj
+        else if curProjValid && (mask &&& curProjMask) == mask then
+          curProj.filter fun (code, _) => mask.testBit code
+        else path.state.regs.project mask
+      curProjValid := true
+      curProjMask := mask
+      curProj := proj
+      let key := (i,stage,proj,visits)
       if seen.contains key then continue
       seen := seen.insert key
     let edges := cg.succ[i]!
     let singleAction := actions.length == 1
+    let keepProj := curProjValid && !regsChangedForMask n.ins.op path.state.stack.isEmpty curProjMask
+    let childProjMask := if keepProj then curProjMask else 0
+    let childProj := if keepProj then curProj else []
     for a in actions do
       let hit := path.state.matches goal a
       let some state := path.state.execute p n.pos n.ins.op a | continue
       let next : FastPath := ⟨state,push path.moves a⟩
       let cut := if hit && stage == 0 then path.moves.foldl (fun k x => k+x.2) 0 else cut
       if hit && stage+1 == goals.size then
-        if accept next.toPath cut then return some next.toPath
+        if accept next.toPath cut then return .found next.toPath
         continue
       let branch := match n.ins.op with
         | .test e _ => if path.state.regs.eval e != 0 then 0 else 1
@@ -345,12 +358,76 @@ def searchEntry (p : Program) (g : Graph) (cg : CallGraph) (goals : List Observa
       let visits := match a with
         | .choose k => if track then (n.pos,k)::visits.filter (·.1 != n.pos) else visits
         | _ => visits
-      let child : SearchItem := ⟨goals.size - nextStage, nextSl.distance[j]!, nextOrder, j, next, nextStage, cut, visits⟩
+      let child : SearchItem := ⟨goals.size - nextStage, nextSl.distance[j]!, nextOrder, j, next, nextStage, cut, visits, keepProj, childProjMask, childProj⟩
       nextOrder := nextOrder + 1
       if singleAction && (pending.isEmpty || child.lt pending[0]!) then
         current := some child
       else
         pending := heapPush pending child
-  return none
+  if fuel == 0 then return .exhausted
+  return .paused pending nextOrder seen fuel current
+
+private partial def searchEntryLoop (p : Program) (g : Graph) (cg : CallGraph)
+    (phases : Array Phase) (goals : Array Observation)
+    (history : Std.HashSet Cursor) (skip : Bool) (accept : Path → Nat → Bool)
+    (cancel : Option (IO.Ref Bool)) (chunkLimit : Nat)
+    (pending : Array SearchItem) (nextOrder : Nat)
+    (seen : Std.HashSet (Nat × Nat × List (Nat × Int) × List (Cursor × Nat)))
+    (fuel : Nat) (current : Option SearchItem) : IO (Option Path) := do
+  if fuel == 0 then return none
+  if let some flag := cancel then
+    if ← flag.get then return none
+  match searchChunk p g cg phases goals history skip accept pending nextOrder seen fuel current chunkLimit with
+  | .found path => return some path
+  | .exhausted => return none
+  | .paused pending nextOrder seen fuel current =>
+    searchEntryLoop p g cg phases goals history skip accept cancel chunkLimit pending nextOrder seen fuel current
+
+/-- Find a legal single-entry continuation through an ordered declaration.
+Each candidate is submitted to the original certificate checker. -/
+def searchEntry (p : Program) (g : Graph) (cg : CallGraph) (goals : List Observation)
+    (titles checkpoints : Array Path) (history : Std.HashSet Cursor) (skip : Bool)
+    (accept : Path → Nat → Bool) (budget := 250000) (phaseCache : PhaseCache := {})
+    (cancel : Option (IO.Ref Bool) := none) :
+    IO (Option Path) := do
+  if goals.isEmpty then return none
+  if let some flag := cancel then
+    if ← flag.get then return none
+  let (phases, goalsArr, pending, nextOrder) := Id.run do
+    let phases := resolvePhases g cg goals history phaseCache
+    let goalsArr := goals.toArray
+    let mut pending : Array SearchItem := #[]
+    let mut nextOrder := 0
+    let mut distinct : Std.HashSet (Nat × List (Nat × Int)) := {}
+    for start in checkpoints do
+      let some pos := start.state.cursor | continue
+      let id := g.vertex pos
+      let some i := cg.ids[(id,start.state.stack.map g.vertex)]? | continue
+      if phases[0]!.reprs[i]! != i+1 then continue
+      let path := FastPath.ofPath start
+      let mask := phases[0]!.live[i]!
+      let proj := if mask == 0 then [] else path.state.regs.project mask
+      let key := (i,proj)
+      if distinct.contains key then continue
+      distinct := distinct.insert key
+      pending := heapPush pending ⟨goalsArr.size, phases[0]!.distance[i]!, nextOrder, i, path, 0, 0, [], true, mask, proj⟩
+      nextOrder := nextOrder + 1
+    let mut initial : Std.HashSet (Nat × List (Nat × Int)) := {}
+    for title in titles do
+      for j in [:cg.entries.size] do
+        let i := cg.entries[j]!
+        if phases[0]!.reprs[i]! == 0 then continue
+        let some start := title.step p (.enter j) | continue
+        let path := FastPath.ofPath start
+        let mask := phases[0]!.live[i]!
+        let proj := if mask == 0 then [] else path.state.regs.project mask
+        let key := (i,proj)
+        if initial.contains key then continue
+        initial := initial.insert key
+        pending := heapPush pending ⟨goalsArr.size, phases[0]!.distance[i]!, nextOrder, i, path, 0, 0, [], true, mask, proj⟩
+        nextOrder := nextOrder + 1
+    return (phases, goalsArr, pending, nextOrder)
+  let chunkLimit := if cancel.isSome then 1024 else budget
+  searchEntryLoop p g cg phases goalsArr history skip accept cancel chunkLimit pending nextOrder {} budget none
 
 end Clannad.Solver

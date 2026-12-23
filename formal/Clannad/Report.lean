@@ -469,43 +469,45 @@ private def verifyBookImpl (p : Program) (book : Array Guide.Section) (table : G
     let (initialGaps, openGapsMs) ← timeIO (openGaps p c book chapters table menus claims locale languages db proved downstreamRows opts)
     IO.println s!"Post-worklist: expand {postExpandMs} ms, replay {postReplayMs} ms, openGaps {openGapsMs} ms ({initialGaps.size} open rows, {db.traces.size} checked replays)."
     (← IO.getStdout).flush
-    let mut final := db
-    let mut finalProved := proved
-    let mut finalCounts := indexed
-    let mut cache := cache
-    let mut downstreamRows := downstreamRows
-    let mut gaps := initialGaps
-    let cg := Thunk.mk fun _ => callGraph p graph
-    let mut phaseCache : PhaseCache := {}
-    let strategyMenus := strategyHiddenKeys table
-    let passes := [EntryPass.title,.checkpoint,.inventory]
-    -- Only a scoped report still missing evidence reaches the input fallback.
-    -- Its donors come from the outstanding declarations' own checkpoints.
-    let passes := if exploreInputs then passes ++ [.finish]
-      else passes ++ [.transfer,.neighbors,.checkpoint,.inventory,.finish]
-    for pass in passes do
-      if gaps.isEmpty then break
-      let missing := Std.HashSet.ofList (gaps.toList.flatMap fun (kind, id) =>
-        (kind, id) :: supportingTaskKeys strategyMenus kind id)
-      IO.println s!"Entry exploration ({pass.label}): {gaps.size} open rows, {final.traces.size} checked replays."
-      (← IO.getStdout).flush
-      let ((refined, nextPhaseCache), searchMs) ← timeIO (discoverEntriesCached p graph cg.get tasks idx final missing pass phaseCache)
-      phaseCache := nextPhaseCache
-      if refined.traces.size == final.traces.size then
-        IO.println s!"Entry pass {pass.label}: discoverEntries {searchMs} ms (no new traces)."
+    let (final, finalProved, finalCounts) ← do
+      let mut final := db
+      let mut finalProved := proved
+      let mut finalCounts := indexed
+      let mut cache := cache
+      let mut downstreamRows := downstreamRows
+      let mut gaps := initialGaps
+      let cg := Thunk.mk fun _ => callGraph p graph
+      let mut phaseCache : PhaseCache := {}
+      let strategyMenus := strategyHiddenKeys table
+      let passes := [EntryPass.title,.checkpoint,.inventory]
+      -- Only a scoped report still missing evidence reaches the input fallback.
+      -- Its donors come from the outstanding declarations' own checkpoints.
+      let passes := if exploreInputs then passes ++ [.finish]
+        else passes ++ [.transfer,.neighbors,.checkpoint,.inventory,.finish]
+      for pass in passes do
+        if gaps.isEmpty then break
+        let missing := Std.HashSet.ofList (gaps.toList.flatMap fun (kind, id) =>
+          (kind, id) :: supportingTaskKeys strategyMenus kind id)
+        IO.println s!"Entry exploration ({pass.label}): {gaps.size} open rows, {final.traces.size} checked replays."
         (← IO.getStdout).flush
-        continue
-      let ((nextFinal, nextCache, nextDownstream), passExpandMs) ← timeIO (expand refined cache)
-      final := nextFinal
-      cache := nextCache
-      downstreamRows := nextDownstream
-      let ((proofs, counts), passReplayMs) ← timeIO (replay final)
-      finalProved := proofs
-      finalCounts := counts
-      let (nextGaps, refreshMs) ← timeIO (refreshOpenGaps p c book chapters table menus claims locale languages final finalProved downstreamRows opts gaps)
-      gaps := nextGaps
-      IO.println s!"Entry pass {pass.label}: discoverEntries {searchMs} ms, expand {passExpandMs} ms, replay {passReplayMs} ms, refreshGaps {refreshMs} ms ({gaps.size} open rows, {final.traces.size} checked replays)."
-      (← IO.getStdout).flush
+        let ((refined, nextPhaseCache), searchMs) ← timeIO (discoverEntriesCached p graph cg.get tasks idx final missing pass phaseCache)
+        phaseCache := nextPhaseCache
+        if refined.traces.size == final.traces.size then
+          IO.println s!"Entry pass {pass.label}: discoverEntries {searchMs} ms (no new traces)."
+          (← IO.getStdout).flush
+          continue
+        let ((nextFinal, nextCache, nextDownstream), passExpandMs) ← timeIO (expand refined cache)
+        final := nextFinal
+        cache := nextCache
+        downstreamRows := nextDownstream
+        let ((proofs, counts), passReplayMs) ← timeIO (replay final)
+        finalProved := proofs
+        finalCounts := counts
+        let (nextGaps, refreshMs) ← timeIO (refreshOpenGaps p c book chapters table menus claims locale languages final finalProved downstreamRows opts gaps)
+        gaps := nextGaps
+        IO.println s!"Entry pass {pass.label}: discoverEntries {searchMs} ms, expand {passExpandMs} ms, replay {passReplayMs} ms, refreshGaps {refreshMs} ms ({gaps.size} open rows, {final.traces.size} checked replays)."
+        (← IO.getStdout).flush
+      pure (final, finalProved, finalCounts)
     -- Always compute the returned Report from one full from-scratch checkDomains
     -- pass on the final corpus (with an empty `{}` Downstream cache).
     let (report, checkMs) ← timeIO (check {d with db := final, proved := finalProved, diags := indexedDiags finalCounts d.diags})

@@ -596,13 +596,13 @@ private def entryInventories (p : Program) (graph : Graph) (cg : CallGraph)
       saveRequests := saveRequests.push ([save], {})
   let cache ← phaseCache.precomputeIO graph cg saveRequests
   let saveJobs ← saves.mapM fun (entry,goal) =>
-    IO.asTask (IO.lazyPure fun _ => savedEntry p graph cg guarded entry goal cache)
+    IO.asTask (savedEntry p graph cg guarded entry goal cache)
   let result ← integrate guarded saveJobs
   return (result, cache)
 
 /-- Search open declarations on a shared snapshot and admit their checked
 continuations in declaration order, independently of worker scheduling.
-Reuses and returns empty-history phase layers across passes. -/
+Reuses and returns computed phase layers across passes. -/
 def discoverEntriesCached (p : Program) (graph : Graph) (cg : CallGraph) (tasks : Array Task)
     (idx : Tags) (db : Corpus) (missing : Std.HashSet (String × String)) (pass : EntryPass)
     (phaseCache : PhaseCache := {}) : IO (Corpus × PhaseCache) := do
@@ -616,9 +616,16 @@ def discoverEntriesCached (p : Program) (graph : Graph) (cg : CallGraph) (tasks 
   let points := if pass == .title then #[] else db.newPoints.map (·.2.path)
   let prepared := pending.map fun task =>
     let plans := task.plans.mergeSort (fun x y => x.length ≥ y.length)
-    let accept : Path → Nat → Bool := fun path cut =>
-      let actions := expand path.moves
-      task.accepts ⟨path.state.names,actions.take cut,actions.drop cut,path.state⟩
+    let accept : Path → Nat → Bool := match task.acceptsFrom with
+      | some checkFrom => fun path cut =>
+        let tape := Trace.ofPath path
+        let stop := tape.moves.foldl (fun n r => n + r.2) 0
+        match (replayTraceStarts p tape #[cut])[cut]? with
+        | some start => checkFrom tape.names start (tape.slice cut stop) path.state
+        | none => false
+      | none => fun path cut =>
+        let actions := expand path.moves
+        task.accepts ⟨path.state.names,actions.take cut,actions.drop cut,path.state⟩
     (task, plans, accept)
   let transferred : Array (Option Path) ←
     if pass == .transfer || pass == .finish then
@@ -634,51 +641,54 @@ def discoverEntriesCached (p : Program) (graph : Graph) (cg : CallGraph) (tasks 
         unless result.traces.size > db.traces.size && task.covered result do
           result ← IO.ofExcept (result.add p idx (continueFork p path))
     return (result, phaseCache)
-  -- Reserve the widest search for declarations that also resisted input transfer.
-  let budget := if pass == .finish then 5000000 else if pass == .inventory then 500000 else 100000
-  let mut emptyRequests : Array (List Observation × Std.HashSet Cursor) := #[]
-  let mut histRequests : Array (List Observation × Std.HashSet Cursor) := #[]
+  -- Escalate fuel in stages so solvable plans finish before deep searches run.
+  let budgets : List Nat :=
+    if pass == .finish then [100000, 500000, 5000000]
+    else if pass == .inventory then [100000, 500000]
+    else [100000]
+  let mut phaseRequests : Array (List Observation × Std.HashSet Cursor) := #[]
   let mut openCount := 0
   for ((task, plans, _), path?) in prepared.zip transferred do
     if path?.isSome then continue
     openCount := openCount + 1
     let sites := if pass == .inventory || pass == .finish then {} else task.historySites
-    if sites.isEmpty then
-      for plan in plans do
-        emptyRequests := emptyRequests.push (plan, {})
-    else
-      for plan in plans do
-        histRequests := histRequests.push (plan, sites)
-  let emptyCache ← phaseCache.precomputeIO graph cg emptyRequests
-  let passCache ← emptyCache.precomputeIO graph cg histRequests
+    for plan in plans do
+      phaseRequests := phaseRequests.push (plan, sites)
+  let passCache ← phaseCache.precomputeIO graph cg phaseRequests
   let foundPaths : Array (Option Path) ←
     if openCount < 8 then
       let planArrays := prepared.map fun (_, plans, _) => plans.toArray
+      let cancelFlags ← transferred.mapM fun path? => IO.mkRef path?.isSome
       let mut winners := transferred
-      let mut planOffset := 0
-      while true do
-        let mut active := 0
-        for idx in [:prepared.size] do
-          if winners[idx]!.isNone && planOffset < planArrays[idx]!.size then
-            active := active + 1
-        if active == 0 then break
-        let batchSize := max 1 ((4 + active - 1) / active)
-        let mut waveJobs : Array (Nat × _root_.Task (Except IO.Error (Option Path))) := #[]
-        for off in [:batchSize] do
-          let pIdx := planOffset + off
-          for ((task, _, accept), idx) in prepared.zip (Array.range prepared.size) do
-            if winners[idx]!.isSome then continue
-            let some plan := planArrays[idx]![pIdx]? | continue
-            let sites := if pass == .inventory || pass == .finish then {} else task.historySites
-            let skip := task.key.1 == "includesSkipped"
-            let job ← IO.asTask (IO.lazyPure fun _ =>
-              searchEntry p graph cg plan db.titles points sites skip accept budget passCache)
-            waveJobs := waveJobs.push (idx, job)
-        for (idx, job) in waveJobs do
-          let res ← IO.wait job >>= IO.ofExcept
-          if winners[idx]!.isNone && res.isSome then
-            winners := winners.set! idx res
-        planOffset := planOffset + batchSize
+      for tierBudget in budgets do
+        let mut planOffset := 0
+        while true do
+          let mut active := 0
+          for idx in [:prepared.size] do
+            if winners[idx]!.isNone && planOffset < planArrays[idx]!.size then
+              active := active + 1
+          if active == 0 then break
+          let batchSize := max 1 ((4 + active - 1) / active)
+          let mut waveJobs : Array (Nat × _root_.Task (Except IO.Error (Option Path))) := #[]
+          for off in [:batchSize] do
+            let pIdx := planOffset + off
+            for ((task, _, accept), idx) in prepared.zip (Array.range prepared.size) do
+              if winners[idx]!.isSome then continue
+              let some plan := planArrays[idx]![pIdx]? | continue
+              let sites := if pass == .inventory || pass == .finish then {} else task.historySites
+              let skip := task.key.1 == "includesSkipped"
+              let some flag := cancelFlags[idx]? | continue
+              let job ← IO.asTask do
+                let res ← searchEntry p graph cg plan db.titles points sites skip accept tierBudget passCache (some flag)
+                if res.isSome then flag.set true
+                return res
+              waveJobs := waveJobs.push (idx, job)
+          for (idx, job) in waveJobs do
+            let res ← IO.wait job >>= IO.ofExcept
+            if winners[idx]!.isNone && res.isSome then
+              winners := winners.set! idx res
+              if let some flag := cancelFlags[idx]? then flag.set true
+          planOffset := planOffset + batchSize
       pure winners
     else
       let taskJobs ← (prepared.zip transferred).mapM fun ((task, plans, accept), path?) => do
@@ -686,18 +696,19 @@ def discoverEntriesCached (p : Program) (graph : Graph) (cg : CallGraph) (tasks 
           return ← IO.asTask (pure (some path))
         let sites := if pass == .inventory || pass == .finish then {} else task.historySites
         let skip := task.key.1 == "includesSkipped"
-        IO.asTask (IO.lazyPure fun _ => Id.run do
-          for plan in plans do
-            if let some path := searchEntry p graph cg plan db.titles points sites
-                skip accept budget passCache then return some path
-          return none)
+        IO.asTask do
+          for tierBudget in budgets do
+            for plan in plans do
+              if let some path ← searchEntry p graph cg plan db.titles points sites
+                  skip accept tierBudget passCache none then return some path
+          return none
       taskJobs.mapM fun w => IO.wait w >>= IO.ofExcept
   let mut result := db
   for ((task, _, _), path?) in prepared.zip foundPaths do
     if let some path := path? then
       unless result.traces.size > db.traces.size && task.covered result do
         result ← IO.ofExcept (result.add p idx (continueFork p path))
-  return (result, emptyCache)
+  return (result, passCache)
 
 def discoverEntries (p : Program) (graph : Graph) (cg : CallGraph) (tasks : Array Task)
     (idx : Tags) (db : Corpus) (missing : Std.HashSet (String × String)) (pass : EntryPass)
