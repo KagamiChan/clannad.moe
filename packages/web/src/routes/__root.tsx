@@ -1,7 +1,7 @@
 import { HeadContent, Outlet, Scripts, createRootRoute, useLocation } from '@tanstack/react-router'
 import { Provider } from 'jotai'
 import { use, useEffect, type ReactNode } from 'react'
-import { LANG_KEY, m, hasUiCatalog, loadUi } from '../i18n'
+import { LANG_KEY, localeSeparator, m, hasUiCatalog, loadUi } from '../i18n'
 import { DEFAULT_LANG, languageFromPath } from '@clannad/core/language'
 import { plexSansUrl } from '../fonts'
 import { NavigationProgress } from '../navigation-progress'
@@ -49,7 +49,7 @@ function RootMessage({ missing = false }: { missing?: boolean }) {
       }
     : { missing: '404', error: 'Error', home: '/', guide: '/guide/' }
   const heading = missing ? copy.missing : copy.error
-  const title = `${heading} · ${site}`
+  const title = `${heading}${localeSeparator(locale)}${site}`
   useEffect(() => {
     document.title = title
   }, [title])

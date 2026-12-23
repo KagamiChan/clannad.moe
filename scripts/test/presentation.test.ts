@@ -1022,6 +1022,57 @@ test('history and search labels use the locale separator', () => {
   }
 })
 
+test('SEO head builders use the locale separator in document and social titles', async () => {
+  const server = await presentationServer()
+  onTestFinished(() => server.close())
+  const { editorialHead, chapterHead, introHead } = await server.ssrLoadModule('/src/seo.ts')
+  const { loadCore, loadUi, m, routeLabel } = await server.ssrLoadModule('/src/i18n.ts')
+  const { loadChapter } = await server.ssrLoadModule('/src/chapter-content.ts')
+  const titleFields = (head: { meta?: Array<Record<string, string>> }) => {
+    const meta = head.meta ?? []
+    return {
+      title: meta.find((entry) => 'title' in entry)?.title,
+      ogTitle: meta.find((entry) => entry.property === 'og:title')?.content,
+      ogAlt: meta.find((entry) => entry.property === 'og:image:alt')?.content,
+      twitterTitle: meta.find((entry) => entry.name === 'twitter:title')?.content,
+      twitterAlt: meta.find((entry) => entry.name === 'twitter:image:alt')?.content,
+    }
+  }
+  for (const [prefix, lang] of [
+    ['ja', 'ja'],
+    ['zh', 'zh-CN'],
+    ['en', 'en'],
+  ] as const) {
+    await Promise.all([loadUi(lang), loadCore(lang)])
+    const sep = lang === 'ja' ? '・' : ' · '
+    const catalog = guide.catalogs[prefix]
+    const homeTitle = 'CLANNAD.MOE' + sep + catalog.editorial.home.cardSubtitle
+    const buyTitle = catalog.editorial.buy.title + sep + 'CLANNAD.MOE'
+    const introTitle = m.ui_intro({}, { locale: lang }) + sep + 'CLANNAD.MOE'
+    const chapter = await loadChapter('public/apr-14', lang)
+    assert.ok(chapter)
+    const chapterTitle = routeLabel(lang, chapter.section.route) + sep + chapter.section.title + sep + 'CLANNAD.MOE'
+    for (const [name, head, expected] of [
+      ['home', editorialHead('home')({ match: { context: { lang } } }), homeTitle],
+      ['buy', editorialHead('buy')({ match: { context: { lang } } }), buyTitle],
+      ['intro', introHead({ match: { context: { lang } } }), introTitle],
+      ['chapter', chapterHead({ loaderData: { lang, section: chapter.section } }), chapterTitle],
+    ] as const) {
+      assert.deepEqual(
+        titleFields(head),
+        {
+          title: expected,
+          ogTitle: expected,
+          ogAlt: expected,
+          twitterTitle: expected,
+          twitterAlt: expected,
+        },
+        lang + ' ' + name,
+      )
+    }
+  }
+})
+
 test('chapter Markdown headers and 404 responses are localized per locale', async () => {
   const server = await presentationServer()
   onTestFinished(() => server.close())

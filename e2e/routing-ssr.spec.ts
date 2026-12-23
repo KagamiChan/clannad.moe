@@ -37,7 +37,7 @@ test.describe(() => {
   test('localized 404 routes render a single descriptive title', async ({ page }) => {
     for (const [path, expectedTitle] of [
       ['/en/nonexistent-page', 'Page not found · CLANNAD.MOE'],
-      ['/ja/nonexistent-page', 'ページが見つかりません · CLANNAD.MOE'],
+      ['/ja/nonexistent-page', 'ページが見つかりません・CLANNAD.MOE'],
       ['/zh/nonexistent-page', '找不到这个页面 · CLANNAD.MOE'],
     ]) {
       const response = await page.goto(path)
