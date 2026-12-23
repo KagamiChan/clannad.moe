@@ -119,8 +119,8 @@
     },
     "buy": {
       "title": "购买 CLANNAD",
-      "cardSubtitle": "Steam、Switch、PS4 等正版平台与语言对比",
-      "description": "对比 Steam、Nintendo Switch、PS4 与 Android 等正版《CLANNAD》的收录语言与版本区别，附官方商店入口。"
+      "cardSubtitle": "Steam、Nintendo eShop、PS Store 与 Android 版本与语言对比",
+      "description": "对比 Steam、Nintendo eShop（Switch / Switch 2）、PS Store（PS4 / PS5）与 Android 等正版《CLANNAD》的收录语言与版本区别，附官方商店与产品页链接。"
     },
     "about": {
       "title": "关于",
