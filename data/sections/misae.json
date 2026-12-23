@@ -340,7 +340,15 @@
       "endingKind": "good",
       "endingMeta": {
         "safeTagId": "node.misae_0140.safeTag",
-        "guideNoteId": "node.misae_0140.guideNote"
+        "guideNoteId": "node.misae_0140.guideNote",
+        "guideNoteRefs": [
+          {
+            "kind": "route",
+            "routeId": "tomoyo",
+            "effect": "enter",
+            "color": "blue"
+          }
+        ]
       }
     },
     {

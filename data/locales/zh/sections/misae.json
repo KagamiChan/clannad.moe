@@ -22,7 +22,7 @@
     "node.misae_0130.text": "喜欢你战斗力强",
     "node.misae_0140.text": "美佐枝 Good Ending",
     "node.misae_0140.safeTag": "4/21 · 三次回答",
-    "node.misae_0140.guideNote": "三次都答对即可通关。美佐枝的光玉要在之后的智代线中获得。",
+    "node.misae_0140.guideNote": "三次都答对即可通关。美佐枝的光玉要在之后的{0}中获得。",
     "node.misae_0150.text": "公共 Bad Ending",
     "node.misae_0150.safeTag": "4/21 · 第三次回答后",
     "node.misae_0150.guideNote": "三次回答中只要有一次答错，第三次回答后就进入公共 Bad Ending。",

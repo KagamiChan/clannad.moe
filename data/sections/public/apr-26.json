@@ -686,6 +686,12 @@
             "sectionId": "public/apr-24",
             "nodeId": "apr24_0790",
             "color": "red"
+          },
+          {
+            "kind": "route",
+            "routeId": "fuuko",
+            "effect": "enter",
+            "color": "blue"
           }
         ]
       }
@@ -929,6 +935,12 @@
             "sectionId": "public/apr-26",
             "nodeId": "apr26_0180",
             "color": "red"
+          },
+          {
+            "kind": "route",
+            "routeId": "fuuko",
+            "effect": "enter",
+            "color": "blue"
           }
         ]
       }
