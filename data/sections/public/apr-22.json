@@ -312,6 +312,12 @@
             "sectionId": "public/apr-23",
             "nodeId": "apr23_0660",
             "color": "blue"
+          },
+          {
+            "kind": "node",
+            "sectionId": "yukine",
+            "nodeId": "yukine_0050",
+            "color": "blue"
           }
         ]
       }
@@ -896,6 +902,14 @@
             ],
             "eventNoteId": "node.apr22_0180.comment.optionNote.0"
           }
+        ],
+        "selectRefs": [
+          {
+            "kind": "node",
+            "sectionId": "after-story",
+            "nodeId": "after_story_1250",
+            "color": "blue"
+          }
         ]
       }
     },
@@ -1142,6 +1156,14 @@
               true
             ],
             "eventNoteId": "node.apr22_0310.comment.optionNote.0"
+          }
+        ],
+        "selectRefs": [
+          {
+            "kind": "node",
+            "sectionId": "after-story",
+            "nodeId": "after_story_1250",
+            "color": "blue"
           }
         ]
       }

@@ -429,7 +429,33 @@
       "endingKind": "bad",
       "endingMeta": {
         "safeTagId": "node.kappei_0250.safeTag",
-        "guideNoteId": "node.kappei_0250.guideNote"
+        "guideNoteId": "node.kappei_0250.guideNote",
+        "guideNoteRefs": [
+          {
+            "kind": "node",
+            "sectionId": "public/apr-20",
+            "nodeId": "apr20_0210",
+            "color": "blue"
+          },
+          {
+            "kind": "node",
+            "sectionId": "public/apr-20",
+            "nodeId": "apr20_0230",
+            "color": "red"
+          },
+          {
+            "kind": "node",
+            "sectionId": "kappei",
+            "nodeId": "kappei_0180",
+            "color": "blue"
+          },
+          {
+            "kind": "node",
+            "sectionId": "kappei",
+            "nodeId": "kappei_0200",
+            "color": "red"
+          }
+        ]
       }
     },
     {
@@ -447,7 +473,21 @@
       "endingKind": "bad",
       "endingMeta": {
         "safeTagId": "node.kappei_0260.safeTag",
-        "guideNoteId": "node.kappei_0260.guideNote"
+        "guideNoteId": "node.kappei_0260.guideNote",
+        "guideNoteRefs": [
+          {
+            "kind": "node",
+            "sectionId": "kappei",
+            "nodeId": "kappei_0180",
+            "color": "blue"
+          },
+          {
+            "kind": "node",
+            "sectionId": "kappei",
+            "nodeId": "kappei_0190",
+            "color": "red"
+          }
+        ]
       }
     },
     {
@@ -470,7 +510,33 @@
       "endingKind": "good",
       "endingMeta": {
         "safeTagId": "node.kappei_0270.safeTag",
-        "guideNoteId": "node.kappei_0270.guideNote"
+        "guideNoteId": "node.kappei_0270.guideNote",
+        "guideNoteRefs": [
+          {
+            "kind": "node",
+            "sectionId": "public/apr-20",
+            "nodeId": "apr20_0210",
+            "color": "blue"
+          },
+          {
+            "kind": "node",
+            "sectionId": "public/apr-20",
+            "nodeId": "apr20_0220",
+            "color": "red"
+          },
+          {
+            "kind": "node",
+            "sectionId": "kappei",
+            "nodeId": "kappei_0180",
+            "color": "blue"
+          },
+          {
+            "kind": "node",
+            "sectionId": "kappei",
+            "nodeId": "kappei_0200",
+            "color": "red"
+          }
+        ]
       }
     },
     {

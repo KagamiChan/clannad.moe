@@ -432,6 +432,18 @@
             "sectionId": "public/apr-15",
             "nodeId": "apr15_0270",
             "color": "red"
+          },
+          {
+            "kind": "node",
+            "sectionId": "yukine",
+            "nodeId": "yukine_0050",
+            "color": "blue"
+          },
+          {
+            "kind": "node",
+            "sectionId": "sunohara",
+            "nodeId": "sunohara_0020",
+            "color": "blue"
           }
         ],
         "events": [
@@ -709,6 +721,24 @@
             "kind": "node",
             "sectionId": "public/apr-23",
             "nodeId": "apr23_0660",
+            "color": "blue"
+          },
+          {
+            "kind": "node",
+            "sectionId": "yukine",
+            "nodeId": "yukine_0050",
+            "color": "blue"
+          },
+          {
+            "kind": "node",
+            "sectionId": "sunohara",
+            "nodeId": "sunohara_0020",
+            "color": "blue"
+          },
+          {
+            "kind": "node",
+            "sectionId": "after-story",
+            "nodeId": "after_story_1250",
             "color": "blue"
           }
         ],
@@ -1000,6 +1030,30 @@
             "sectionId": "public/apr-23",
             "nodeId": "apr23_0660",
             "color": "blue"
+          },
+          {
+            "kind": "node",
+            "sectionId": "public/apr-21",
+            "nodeId": "apr21_0300",
+            "color": "blue"
+          },
+          {
+            "kind": "node",
+            "sectionId": "after-story",
+            "nodeId": "after_story_1250",
+            "color": "blue"
+          },
+          {
+            "kind": "node",
+            "sectionId": "yukine",
+            "nodeId": "yukine_0050",
+            "color": "blue"
+          },
+          {
+            "kind": "node",
+            "sectionId": "sunohara",
+            "nodeId": "sunohara_0020",
+            "color": "blue"
           }
         ]
       }
@@ -1095,6 +1149,12 @@
             "kind": "node",
             "sectionId": "public/apr-23",
             "nodeId": "apr23_0660",
+            "color": "blue"
+          },
+          {
+            "kind": "node",
+            "sectionId": "after-story",
+            "nodeId": "after_story_1250",
             "color": "blue"
           }
         ],

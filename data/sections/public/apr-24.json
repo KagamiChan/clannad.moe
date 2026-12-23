@@ -753,6 +753,12 @@
             "sectionId": "public/apr-25",
             "nodeId": "apr25_0170",
             "color": "blue"
+          },
+          {
+            "kind": "node",
+            "sectionId": "public/apr-21",
+            "nodeId": "apr21_0300",
+            "color": "blue"
           }
         ],
         "events": [

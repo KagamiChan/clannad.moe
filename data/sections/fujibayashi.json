@@ -255,7 +255,21 @@
       "endingKind": "bad",
       "endingMeta": {
         "safeTagId": "node.fujibayashi_0140.safeTag",
-        "guideNoteId": "node.fujibayashi_0140.guideNote"
+        "guideNoteId": "node.fujibayashi_0140.guideNote",
+        "guideNoteRefs": [
+          {
+            "kind": "node",
+            "sectionId": "fujibayashi",
+            "nodeId": "fujibayashi_0110",
+            "color": "blue"
+          },
+          {
+            "kind": "node",
+            "sectionId": "fujibayashi",
+            "nodeId": "fujibayashi_0130",
+            "color": "red"
+          }
+        ]
       }
     },
     {
@@ -894,7 +908,27 @@
       "endingKind": "good",
       "endingMeta": {
         "safeTagId": "node.fujibayashi_0490.safeTag",
-        "guideNoteId": "node.fujibayashi_0490.guideNote"
+        "guideNoteId": "node.fujibayashi_0490.guideNote",
+        "guideNoteRefs": [
+          {
+            "kind": "node",
+            "sectionId": "fujibayashi",
+            "nodeId": "fujibayashi_0220",
+            "color": "red"
+          },
+          {
+            "kind": "node",
+            "sectionId": "fujibayashi",
+            "nodeId": "fujibayashi_0330",
+            "color": "red"
+          },
+          {
+            "kind": "node",
+            "sectionId": "fujibayashi",
+            "nodeId": "fujibayashi_0410",
+            "color": "red"
+          }
+        ]
       }
     },
     {
@@ -1463,6 +1497,30 @@
             "sectionId": "fujibayashi",
             "nodeId": "fujibayashi_0520",
             "color": "red"
+          },
+          {
+            "kind": "node",
+            "sectionId": "fujibayashi",
+            "nodeId": "fujibayashi_0200",
+            "color": "blue"
+          },
+          {
+            "kind": "node",
+            "sectionId": "fujibayashi",
+            "nodeId": "fujibayashi_0280",
+            "color": "blue"
+          },
+          {
+            "kind": "node",
+            "sectionId": "fujibayashi",
+            "nodeId": "fujibayashi_0320",
+            "color": "blue"
+          },
+          {
+            "kind": "node",
+            "sectionId": "fujibayashi",
+            "nodeId": "fujibayashi_0400",
+            "color": "blue"
           }
         ]
       }

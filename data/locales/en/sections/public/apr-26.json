@@ -18,7 +18,7 @@
     "node.apr26_0130.comment.eventNote": "",
     "node.apr26_0140.text": "Nagisa’s Bad Ending",
     "node.apr26_0140.safeTag": "Apr 18 · Left or skipped carving",
-    "node.apr26_0140.guideNote": "On April 18, skip the scene where Fuko is carving or choose {0}. On April 24, choose {1} if the menu appears. On April 26 you miss {2} and reach Nagisa’s Bad Ending.",
+    "node.apr26_0140.guideNote": "On April 18, skip {3} or choose {0} there. On April 24, choose {1} if {4} appears. On April 26 you miss {2} and reach Nagisa’s Bad Ending.",
     "node.apr26_0150.text": "Rush ahead",
     "node.apr26_0160.text": "Ask them what's wrong",
     "node.apr26_0170.text": "Ask them what's wrong",
@@ -28,7 +28,7 @@
     "node.apr26_0210.text": "Committed to Fuko’s route",
     "node.apr26_0220.text": "Nagisa’s Bad Ending",
     "node.apr26_0220.safeTag": "Apr 26 · Boys at the hallway corner",
-    "node.apr26_0220.guideNote": "Choose {0} with Fuko on April 18. On April 24, choose {1} if the menu appears. On April 26, choose {2}. You miss {3} and reach Nagisa’s Bad Ending.",
+    "node.apr26_0220.guideNote": "Choose {0} at {4} on April 18. On April 24, choose {1} if {5} appears. On April 26, choose {2} at {6}. You miss {3} and reach Nagisa’s Bad Ending.",
     "node.apr26_0110.comment.select": "• {0} commits you to {2}, which later splits between Nagisa and Koumura.\n• {1} commits you to {3} and rules out {4}. For {5}, call out to Fuko in the hallway at least once. Your only chances are April 23 and 24.",
     "node.apr26_0130.comment.select": "On April 18, choose {3} at {2}. On April 24, choose {1} at “{0}” if that menu appears. You can also reach this point if that menu never appears. Choose {4} here to enter {5}. You can still reach {8} or {9}. The other choice leads to {7} on {6}.",
     "node.apr26_0011.text": "On Nagisa’s route",
@@ -39,7 +39,7 @@
     "node.apr26_0250.text": "I'm not interested",
     "node.apr26_0260.text": "Common Bad Ending",
     "node.apr26_0260.safeTag": "Apr 26 · Alone in the hall",
-    "node.apr26_0260.guideNote": "If Tomoya skipped the Gunfight and walks home alone on April 26, either hallway choice leads to the Common Bad Ending.",
+    "node.apr26_0260.guideNote": "If Tomoya skipped {0}, either choice at {1} on April 26 leads to the Common Bad Ending.",
     "node.apr26_0230.aside.0": "Both choices appear even if Tomoya missed Fuko on April 18. On this walk home alone, either choice leads to the {0}."
   }
 }

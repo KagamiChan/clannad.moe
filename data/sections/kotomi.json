@@ -2065,7 +2065,21 @@
       "endingKind": "bad",
       "endingMeta": {
         "safeTagId": "node.kotomi_0910.safeTag",
-        "guideNoteId": "node.kotomi_0910.guideNote"
+        "guideNoteId": "node.kotomi_0910.guideNote",
+        "guideNoteRefs": [
+          {
+            "kind": "node",
+            "sectionId": "kotomi",
+            "nodeId": "kotomi_0580",
+            "color": "blue"
+          },
+          {
+            "kind": "node",
+            "sectionId": "kotomi",
+            "nodeId": "kotomi_0590",
+            "color": "red"
+          }
+        ]
       }
     },
     {
@@ -2100,6 +2114,18 @@
             "kind": "node",
             "sectionId": "kotomi",
             "nodeId": "kotomi_0630",
+            "color": "red"
+          },
+          {
+            "kind": "node",
+            "sectionId": "kotomi",
+            "nodeId": "kotomi_0680",
+            "color": "blue"
+          },
+          {
+            "kind": "node",
+            "sectionId": "kotomi",
+            "nodeId": "kotomi_0690",
             "color": "red"
           }
         ]

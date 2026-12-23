@@ -398,6 +398,18 @@
             "sectionId": "yukine",
             "nodeId": "yukine_0550",
             "color": "red"
+          },
+          {
+            "kind": "node",
+            "sectionId": "yukine",
+            "nodeId": "yukine_0500",
+            "color": "blue"
+          },
+          {
+            "kind": "node",
+            "sectionId": "yukine",
+            "nodeId": "yukine_0510",
+            "color": "red"
           }
         ]
       }
@@ -424,6 +436,12 @@
             "sectionId": "yukine",
             "nodeId": "yukine_0560",
             "color": "blue"
+          },
+          {
+            "kind": "node",
+            "sectionId": "yukine",
+            "nodeId": "yukine_0570",
+            "color": "red"
           }
         ]
       }
@@ -455,6 +473,12 @@
             "sectionId": "yukine",
             "nodeId": "yukine_0560",
             "color": "blue"
+          },
+          {
+            "kind": "node",
+            "sectionId": "yukine",
+            "nodeId": "yukine_0580",
+            "color": "red"
           }
         ]
       }

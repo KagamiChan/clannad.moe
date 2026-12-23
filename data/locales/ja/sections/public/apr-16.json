@@ -19,7 +19,7 @@
     "node.apr16_0200.text": "春原が智代に挑む（1回目）",
     "node.apr16_0200.comment.summary": "",
     "node.apr16_0200.comment.caution": "",
-    "node.apr16_0200.comment.eventNote": "智代が{0}、体育倉庫イベント、3対3バスケ、偽彼女イベント、卒業式に登場する場合がある。草野球には必須。",
+    "node.apr16_0200.comment.eventNote": "智代が{0}、{1}、3対3バスケ、{2}、{3}に登場する場合がある。草野球には必須。",
     "node.apr16_0210.text": "行く",
     "node.apr16_0220.text": "行かない",
     "node.apr16_0230.text": "15日、午前の英語の文法の授業",
@@ -40,16 +40,16 @@
     "node.apr16_0410.text": "演劇部を再建したい古河",
     "node.apr16_0410.comment.summary": "渚は気を取り直し、夢だった演劇部の再建に乗り出そうと決意する。そのためには朋也の力が必要だ。",
     "node.apr16_0410.comment.caution": "",
-    "node.apr16_0410.comment.eventNote": "渚が体育倉庫イベントに登場",
+    "node.apr16_0410.comment.eventNote": "渚が{11}に登場",
     "node.apr16_0420.text": "手伝う",
     "node.apr16_0430.text": "ひとりでやらせる",
     "node.apr16_0440.text": "古河に家にこないかと誘われる",
     "node.apr16_0450.text": "そうしたい",
     "node.apr16_0460.text": "そんなわけにはいかない",
     "node.apr16_0470.text": "4月17日",
-    "node.apr16_0200.comment.optionNote.0": "智代が{0}、体育倉庫イベント、3対3バスケ、偽彼女イベント、卒業式に登場する場合がある。草野球には必須。",
+    "node.apr16_0200.comment.optionNote.0": "智代が{0}、{1}、3対3バスケ、{2}、{3}に登場する場合がある。草野球には必須。",
     "node.apr16_0290.comment.optionNote.0": "ことみの好感度が1上がる",
     "node.apr16_0410.comment.select": "• {0}で{2}と{3}を残せる。\n• {1}を選んでも、{8}で{9}を選んでこの選択肢を飛ばしても、{4}、{5}、{6}を残せる。4月17日から{4}に影響し、4月18～21日に{2}・{3}と{5}・{6}に分かれる。\n• {0}で通常は{6}を離脱する。復帰できるのは{10}に残り、4月18日に{7}を選んだ場合だけ。",
-    "node.apr16_0410.comment.optionNote.0": "渚が体育倉庫イベントに登場"
+    "node.apr16_0410.comment.optionNote.0": "渚が{11}に登場"
   }
 }

@@ -19,7 +19,7 @@
     "node.apr16_0200.text": "Sunohara challenges Tomoyo (round 1)",
     "node.apr16_0200.comment.summary": "",
     "node.apr16_0200.comment.caution": "",
-    "node.apr16_0200.comment.eventNote": "Tomoyo may take part in {0}, the gym storage room event, 3-on-3 basketball, the Fake Girlfriend event and Graduation. Required for Amateur Baseball.",
+    "node.apr16_0200.comment.eventNote": "Tomoyo may take part in {0}, {1}, 3-on-3 basketball, {2} and {3}. Required for Amateur Baseball.",
     "node.apr16_0210.text": "Go with Sunohara",
     "node.apr16_0220.text": "Stay",
     "node.apr16_0230.text": "15th: morning English grammar class",
@@ -40,16 +40,16 @@
     "node.apr16_0410.text": "Furukawa wants to restart the drama club",
     "node.apr16_0410.comment.summary": "Nagisa resolves to pick herself up and pursue her dream of rebuilding the disbanded drama club. But she needs Tomoya’s help.",
     "node.apr16_0410.comment.caution": "",
-    "node.apr16_0410.comment.eventNote": "Nagisa appears in the gym storage room event",
+    "node.apr16_0410.comment.eventNote": "Nagisa appears in {11}",
     "node.apr16_0420.text": "Help",
     "node.apr16_0430.text": "Make her do it alone",
     "node.apr16_0440.text": "Furukawa invites you to stay at her house",
     "node.apr16_0450.text": "I would",
     "node.apr16_0460.text": "I couldn't possibly",
     "node.apr16_0470.text": "April 17",
-    "node.apr16_0200.comment.optionNote.0": "Tomoyo may take part in {0}, the gym storage room event, 3-on-3 basketball, the Fake Girlfriend event and Graduation. Required for Amateur Baseball.",
+    "node.apr16_0200.comment.optionNote.0": "Tomoyo may take part in {0}, {1}, 3-on-3 basketball, {2} and {3}. Required for Amateur Baseball.",
     "node.apr16_0290.comment.optionNote.0": "Kotomi’s Affection rises by 1",
     "node.apr16_0410.comment.select": "• {0} keeps {2} and {3} open.\n• Choosing {1} or skipping this menu by choosing {9} at {8} keeps {4}, {5} and {6} open. It affects {4} from April 17. On April 18–21, the paths split between {2} or {3} and {5} or {6}.\n• {0} normally takes you off {6}. You can rejoin it only if you stay on {10} and choose {7} on April 18.",
-    "node.apr16_0410.comment.optionNote.0": "Nagisa appears in the gym storage room event"
+    "node.apr16_0410.comment.optionNote.0": "Nagisa appears in {11}"
   }
 }
