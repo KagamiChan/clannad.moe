@@ -3,7 +3,7 @@ import { historyDiagram } from '../planner/history-diagram.ts'
 import type { History } from '@clannad/core/planner-transition'
 import assert from 'node:assert/strict'
 import { test } from 'vitest'
-import { createPathPlanner, type Plan } from '@clannad/core/path-planner'
+import { createPathPlanner, type Plan, type RunHistory } from '@clannad/core/path-planner'
 import type { PlannerNode } from '@clannad/core/planner-types'
 import { plannerClearKey, setOrbCount } from '@clannad/core/save'
 import { data } from './planner-snapshot.ts'
@@ -476,4 +476,84 @@ test('mid-game resume keeps join caches bounded, canonicalizes join keys, and re
   assert.equal(midGame.status, 'blocked')
   assert.ok(midGame.missing.length > 0 && midGame.missing.every((g) => g.kind === 'history'))
   assert.deepEqual(midGame, planner.resume('apr26_0260', [], { start: 'apr23_0010' }))
+})
+
+test('recoveryQuestions filters accepts by full-run feasibility and clears required when empty', () => {
+  // M=A reaches resume node R (via M2=C), M=B reaches R (via M2=D).
+  // Downstream of R, gate1 accepts M in {A, B}, while gate2 requires M2=D,
+  // making M=A reachable to R yet infeasible for reaching end.
+  const graph = fixture([
+    { id: 'X', section: 0, menu: true, edges: [{ to: 'A' }, { to: 'B' }] },
+    { id: 'A', section: 0, pick: ['M1', 'A'], edges: [{ to: 'C' }] },
+    { id: 'B', section: 0, pick: ['M1', 'B'], edges: [{ to: 'D' }] },
+    { id: 'C', section: 0, pick: ['M2', 'C'], edges: [{ to: 'R' }] },
+    { id: 'D', section: 0, pick: ['M2', 'D'], edges: [{ to: 'R' }] },
+    {
+      id: 'R',
+      section: 0,
+      edges: [{ to: 'gate', gates: [accepts('M1', 'A', 'B')] }],
+    },
+    {
+      id: 'gate',
+      section: 0,
+      edges: [{ to: 'end', gates: [accepts('M2', 'D')] }],
+    },
+    endNode,
+  ])
+  graph.questions = { M1: ['A', 'B'], M2: ['C', 'D'] }
+
+  const game = createPathPlanner(graph)
+  const history = { start: 'R' }
+  const plan = game.plan('end', [], history)
+  assert.equal(plan.status, 'blocked')
+
+  const questions = game.recoveryQuestions(plan, 'end', [], history)
+  assert.deepEqual(questions, uncached(graph).recoveryQuestions(plan, 'end', [], history))
+  const m1 = questions.find((q) => q.key === 'M1')
+  assert.ok(m1)
+  assert.deepEqual(m1.options, ['A', 'B'])
+  assert.deepEqual(m1.accepts, ['B'])
+  assert.equal(m1.required, true)
+  assert.equal(game.plan('end', [], { ...history, current: { M1: 'A' } }).status, 'unavailable')
+  assert.notEqual(game.plan('end', [], { ...history, current: { M1: 'B' } }).status, 'unavailable')
+
+  // When a synthetic gate has no feasible accepted answers, accepts is empty and required is false.
+  const [empty] = game.recoveryQuestions({ ...plan, missing: [accepts('M1', 'A')] }, 'end', [], history)
+  assert.deepEqual(empty.accepts, [])
+  assert.equal(empty.required, false)
+  assert.deepEqual(
+    empty,
+    uncached(graph).recoveryQuestions({ ...plan, missing: [accepts('M1', 'A')] }, 'end', [], history)[0],
+  )
+
+  // Representative mid-run corpus cases: every accepted answer stays feasible for the target run.
+  const corpusCases: [string, string][] = [
+    ['fuuko_0850', 'apr20_0210'],
+    ['fujibayashi_0660', 'apr18_0670'],
+    ['yukine_0590', 'apr18_0670'],
+  ]
+  for (const [target, start] of corpusCases) {
+    const run: RunHistory = { start }
+    const midPlan = planner.resume(target, [], run)
+    assert.equal(midPlan.status, 'blocked', `${target}@${start}`)
+    const qs = planner.recoveryQuestions({ ...midPlan, path: [], choices: [], conditions: [] }, target, [], run)
+    assert.ok(qs.length > 0, `${target}@${start}`)
+    if (target === 'yukine_0590') {
+      const apr18 = qs.find((q) => q.key === 'apr18_0520')
+      assert.ok(apr18)
+      assert.equal(apr18.required, false)
+      assert.deepEqual(apr18.accepts, [null])
+    }
+    for (const q of qs) {
+      if (q.required) assert.ok(q.accepts.length > 0, `${target}@${start}:${q.key}`)
+      for (const answer of q.accepts) {
+        const next = { ...run, [q.scope]: { ...run[q.scope], [q.key]: answer } }
+        assert.notEqual(
+          planner.resume(target, [], next).status,
+          'unavailable',
+          `${target}@${start}:${q.key}=${String(answer)}`,
+        )
+      }
+    }
+  }
 })

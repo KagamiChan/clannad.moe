@@ -1125,7 +1125,7 @@ function HistoryQuestions({
         <span className="block font-semibold wrap-anywhere">
           {historyTitle(domain, site, displayTitle, chapterTitle, lang)}
         </span>
-        {required && (
+        {required && needed.length > 0 && (
           <small className="block text-[var(--accent-leaf)]">
             {m.ui_plan_critical({}, locale)}
             {localeSeparator(lang)}
