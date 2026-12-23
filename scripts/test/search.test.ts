@@ -108,3 +108,22 @@ test('context removes repeated labels and uses the locale separator', () => {
 test('blank and unmatched queries yield no hits', () => {
   for (const query of ['', '  \t ', 'zzzqxwxyz']) expect(en(query)).toEqual([])
 })
+
+test('光玉 finds all 14 orb cards in en and ja without Chinese successor snippets', () => {
+  const enOrbs = new Set(indexes.en.docs.filter((doc) => doc.kind === 'orb').map((doc) => doc.nodeId))
+  const jaOrbs = new Set(indexes.ja.docs.filter((doc) => doc.kind === 'orb').map((doc) => doc.nodeId))
+  expect(enOrbs.size).toBe(14)
+  expect(jaOrbs.size).toBe(14)
+
+  for (const mode of ['or', 'and'] as const) {
+    const hits = en('光玉', mode)
+    const matchedOrbs = new Set(hits.filter((hit) => hit.kind === 'orb').map((hit) => hit.nodeId))
+    expect(matchedOrbs).toEqual(enOrbs)
+    expect(hits.filter((hit) => hit.snippet && /\p{Script=Han}/u.test(hit.snippet))).toEqual([])
+  }
+
+  const jaHits = ja('光玉')
+  const jaMatchedOrbs = new Set(jaHits.filter((hit) => hit.kind === 'orb').map((hit) => hit.nodeId))
+  expect(jaMatchedOrbs).toEqual(jaOrbs)
+  expect(jaHits.find((hit) => hit.nodeId === 'apr23_0430')).toBeUndefined()
+})

@@ -375,10 +375,6 @@ export function generateSearchIndexes(
             child.parent = parent.text
           }
           addField(parent, 'successor', child.text)
-          // Keep Chinese successor labels from the public guide in every locale.
-          if (lang !== 'zh') {
-            addField(parent, 'successor', sources.zh.nodeIndex.get(to)!.text)
-          }
         }
         if (rawKinds.get(from) === 'condition') {
           addField(child, 'condition', parent.text)
@@ -420,6 +416,9 @@ export function generateSearchIndexes(
         ...searchLocales.map((key) => guide.catalogs[key].eventAliases[doc.nodeId]),
       ]) {
         if (text && text !== doc.text) (doc.aliases ??= []).push(text)
+      }
+      if (doc.kind === 'orb' && lang !== 'zh' && !doc.aliases?.includes('光玉')) {
+        ;(doc.aliases ??= []).push('光玉')
       }
     }
     const aggregates: SearchDoc[] = []
