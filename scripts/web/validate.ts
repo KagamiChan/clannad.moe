@@ -11,7 +11,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { CANONICAL, languages as LANGS, loadGuide } from '../planner/guide-loader.ts'
-import type { Manifest, NeutralComment, NeutralNode } from '@clannad/core/types'
+import type { Manifest, NeutralComment, NeutralNode, NeutralSection } from '@clannad/core/types'
 import {
   validateUi,
   matchesMenuTitle,
@@ -25,6 +25,7 @@ import {
   validCommentTarget,
   checkConditionFormula,
   checkMenuBranch,
+  checkRedundantRetrySelectHint,
   checkRouteRequiredFields,
   checkSectionRouteBadges,
 } from '../planner/validate-fields.ts'
@@ -506,7 +507,7 @@ check(manifest.steam?.choiceNodeIds === choiceNodeIds.size, 'manifest.steam.choi
 {
   const referenced = new Set<string>()
   const choiceRefNodes: Array<{ node: NeutralNode; target: NeutralNode | undefined }> = []
-  const selectComments: Array<{ node: NeutralNode; comment: NeutralComment }> = []
+  const selectComments: Array<{ section: NeutralSection; node: NeutralNode; comment: NeutralComment }> = []
   const endingGuideNotes: Array<{ node: NeutralNode; endingMeta: NonNullable<NeutralNode['endingMeta']> }> = []
   const optionChips: Array<{
     node: NeutralNode
@@ -544,7 +545,7 @@ check(manifest.steam?.choiceNodeIds === choiceNodeIds.size, 'manifest.steam.choi
         }
         if (node.comment.eventNoteId) referenced.add(node.comment.eventNoteId)
         if (node.comment.selectId) referenced.add(node.comment.selectId)
-        selectComments.push({ node, comment: node.comment })
+        selectComments.push({ section, node, comment: node.comment })
         for (const group of node.comment.optionGroups) {
           referenced.add(group.eventNoteId)
           for (const choice of group.choices) optionChips.push({ node, ref: choice.choiceRef })
@@ -703,7 +704,7 @@ check(manifest.steam?.choiceNodeIds === choiceNodeIds.size, 'manifest.steam.choi
         )
     }
   }
-  for (const { node, comment } of selectComments) {
+  for (const { section, node, comment } of selectComments) {
     const refs = comment.selectRefs ?? []
     for (const ref of refs) {
       if (ref.kind === 'route') continue
@@ -724,6 +725,11 @@ check(manifest.steam?.choiceNodeIds === choiceNodeIds.size, 'manifest.steam.choi
       checkCommentTemplates(comment, values[lang], (ok, message) =>
         check(ok, `locale ${lang} comment ${node.id} ${message}`),
       )
+      if (comment.selectId) {
+        checkRedundantRetrySelectHint(section, node, values[lang][comment.selectId], (ok, message) =>
+          check(ok, `locale ${lang} comment ${node.id} ${message}`),
+        )
+      }
     }
   }
   for (const { node, endingMeta } of endingGuideNotes) {

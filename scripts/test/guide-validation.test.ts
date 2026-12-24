@@ -26,7 +26,12 @@ import { resolveNodeLabel } from '@clannad/core/choice-ref'
 import { parseSelectTemplate, selectSegmentText } from '../../packages/web/src/comment-template.ts'
 import { routeTextResolver } from '@clannad/core/node-labels'
 import { searchLocales } from '../../packages/web/src/search-types.ts'
-import { schemas, checkRouteRequiredFields, type RouteFields } from '../planner/validate-fields.ts'
+import {
+  schemas,
+  checkRedundantRetrySelectHint,
+  checkRouteRequiredFields,
+  type RouteFields,
+} from '../planner/validate-fields.ts'
 import { guide, collect, menuTable, buildNodeIndex, sections, rejectGuide } from './guide-fixture.ts'
 import { data } from './planner-snapshot.ts'
 
@@ -759,4 +764,98 @@ test('save markers require planner visit evidence and the physical options of on
       }
   for (const step of plan.choices) delete step.fork
   assert.equal(render((id) => id).size, 0)
+})
+
+test('checkRedundantRetrySelectHint rejects retry-only lines and preserves mixed and reduced-menu guidance', () => {
+  const fuuko = guide.sections.get('fuuko')!
+  const fuuko0190 = fuuko.nodes.find((node) => node.id === 'fuuko_0190')!
+  const fuuko0660 = fuuko.nodes.find((node) => node.id === 'fuuko_0660')!
+
+  // Reject single-line hint whose placeholders all point to unconditional retry child options.
+  const singleLineNode = {
+    ...fuuko0190,
+    comment: {
+      summaryId: 'node.fuuko_0190.comment.summary',
+      cautionId: 'node.fuuko_0190.comment.caution',
+      selectId: 'node.fuuko_0190.comment.select',
+      selectRefs: [
+        { kind: 'node' as const, sectionId: 'fuuko', nodeId: 'fuuko_0410' },
+        { kind: 'node' as const, sectionId: 'fuuko', nodeId: 'fuuko_0420' },
+      ],
+      optionGroups: [],
+    },
+  }
+  const singleErrors = collect((check) =>
+    checkRedundantRetrySelectHint(
+      fuuko,
+      singleLineNode,
+      'Neither {0} nor {1} can be completed today. Pick another prank.',
+      check,
+    ),
+  )
+  assert.equal(singleErrors.length, 1)
+  assert.match(singleErrors[0], /fuuko_0410.*fuuko_0420/)
+
+  // Reject multi-bullet hint when any bullet line references only an unconditional retry child option.
+  const multiBulletNode = {
+    ...fuuko0660,
+    comment: {
+      ...fuuko0660.comment!,
+      selectRefs: [
+        { kind: 'node' as const, sectionId: 'fuuko', nodeId: 'fuuko_0700' },
+        ...(fuuko0660.comment!.selectRefs ?? []),
+      ],
+    },
+  }
+  const multiErrors = collect((check) =>
+    checkRedundantRetrySelectHint(
+      fuuko,
+      multiBulletNode,
+      'April 29\n• {0} fails and returns you to the menu.\n• {1} is a one-time special prank.',
+      check,
+    ),
+  )
+  assert.equal(multiErrors.length, 1)
+  assert.match(multiErrors[0], /fuuko_0700/)
+
+  // Accept mixed lines referencing conditional-retry or non-retry nodes alongside an unconditional retry option.
+  const mixedNode = {
+    ...fuuko0190,
+    comment: {
+      summaryId: 'node.fuuko_0190.comment.summary',
+      cautionId: 'node.fuuko_0190.comment.caution',
+      selectId: 'node.fuuko_0190.comment.select',
+      selectRefs: [
+        { kind: 'node' as const, sectionId: 'fuuko', nodeId: 'fuuko_0410' },
+        { kind: 'node' as const, sectionId: 'fuuko', nodeId: 'fuuko_0200' },
+        { kind: 'node' as const, sectionId: 'fuuko', nodeId: 'fuuko_0160' },
+      ],
+      optionGroups: [],
+    },
+  }
+  assert.deepEqual(
+    collect((check) =>
+      checkRedundantRetrySelectHint(fuuko, mixedNode, 'Compare {0} with {1}.\nAlso see {0} after {2}.', check),
+    ),
+    [],
+  )
+
+  // Accept real counterexamples apr18_0420, gunfight_0180, and fuuko_0660 across all locales.
+  for (const [sectionId, nodeId] of [
+    ['public/apr-18', 'apr18_0420'],
+    ['gunfight', 'gunfight_0180'],
+    ['fuuko', 'fuuko_0660'],
+  ] as const) {
+    const section = guide.sections.get(sectionId)!
+    const node = section.nodes.find((item) => item.id === nodeId)!
+    assert.ok(node.comment?.selectId, `${nodeId} must retain comment.selectId`)
+    for (const lang of searchLocales) {
+      const template = guide.chunkValues(lang, 'sections/' + sectionId)[node.comment.selectId]
+      assert.deepEqual(
+        collect((check) => checkRedundantRetrySelectHint(section, node, template, check)),
+        [],
+        `${lang} ${nodeId} should pass checkRedundantRetrySelectHint`,
+      )
+    }
+  }
 })
