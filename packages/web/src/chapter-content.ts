@@ -319,8 +319,19 @@ export function buildChapter(
     const groups: ChapterGroup[] = []
     const covered = new Set<string>()
     const branchLabels = new Map<string, string>()
-    const { menus, explanation, returnLabels, continuations, returns, source, reduced, hint, caution, scriptNote } =
-      facts
+    const {
+      menus,
+      explanation,
+      returnLabels,
+      continuations,
+      returns,
+      source,
+      reduced,
+      hint,
+      caution,
+      scriptNote,
+      scriptNoteSegments,
+    } = facts
 
     for (const kind of projection.blocks) {
       switch (kind) {
@@ -533,7 +544,7 @@ export function buildChapter(
             groups.push({
               kind: 'scriptNote',
               label: m.ui_script_note({}, locale),
-              items: proseItems(plain(scriptNote)),
+              items: scriptNoteSegments ? [{ parts: commentParts(scriptNoteSegments) }] : proseItems(plain(scriptNote)),
             })
           break
       }

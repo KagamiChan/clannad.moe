@@ -116,6 +116,7 @@ private structure DomainPhase1 where
   persistentTask : Option (_root_.Task (Except IO.Error (Array Finding)))
   saveBindingsTask : Option (_root_.Task (Except IO.Error (Array Finding)))
   promptTask : Option (_root_.Task (Except IO.Error (Array Finding)))
+  menuAvailabilityTask : Option (_root_.Task (Except IO.Error (Array Finding)))
   menuOutcomeTask : Option (_root_.Task (Except IO.Error (Array Finding)))
   menuLoopTask : Option (_root_.Task (Except IO.Error (Array Finding)))
   jumpWorkers : Array (_root_.Task (Except IO.Error (Array Finding)))
@@ -137,6 +138,7 @@ private structure DomainPhase2 where
   persistentTask : Option (_root_.Task (Except IO.Error (Array Finding)))
   saveBindingsTask : Option (_root_.Task (Except IO.Error (Array Finding)))
   promptTask : Option (_root_.Task (Except IO.Error (Array Finding)))
+  menuAvailabilityTask : Option (_root_.Task (Except IO.Error (Array Finding)))
   menuOptionJobs : Array (_root_.Task (Except IO.Error (Array Finding)))
   menuOutcomeTask : Option (_root_.Task (Except IO.Error (Array Finding)))
   menuLoopTask : Option (_root_.Task (Except IO.Error (Array Finding)))
@@ -182,6 +184,9 @@ private def launchDomainPhase1 (p : Program) (graph : Graph) (c : Catalog) (book
   let promptTask ← if opts.includes .menus then
     some <$> IO.asTask (IO.lazyPure fun _ => promptFindings p table d.db)
   else pure none
+  let menuAvailabilityTask ← if opts.includes .menus then
+    some <$> IO.asTask (IO.lazyPure fun _ => menuAvailabilityFindings p c table d.db)
+  else pure none
   let menuOutcomeTask ← if opts.includes .menus then
     some <$> IO.asTask (IO.lazyPure fun _ => menuOutcomeFindings p table d.db locale languages)
   else pure none
@@ -198,7 +203,7 @@ private def launchDomainPhase1 (p : Program) (graph : Graph) (c : Catalog) (book
     some <$> launchDownstream p graph c book table d.db (opts.includes .menus) lights {}
   else pure none
   return ⟨p, c, chapters, table, menus, d, opts, lights, prefixJobs, badgesTask, formulaTask,
-    skipCausesTask, persistentTask, saveBindingsTask, promptTask, menuOutcomeTask, menuLoopTask, jumpWorkers, choiceJobs, downstreamJobs⟩
+    skipCausesTask, persistentTask, saveBindingsTask, promptTask, menuAvailabilityTask, menuOutcomeTask, menuLoopTask, jumpWorkers, choiceJobs, downstreamJobs⟩
 
 /-- Join `TracePrefixCache` on the main thread and immediately launch
 cache-dependent `graphWorkers` and `menuFindings` shards, then join
@@ -217,7 +222,7 @@ private def advanceDomainPhase2 (ph1 : DomainPhase1) : IO DomainPhase2 := do
   else pure #[]
   return ⟨ph1.c, ph1.chapters, ph1.table, ph1.d, ph1.opts, ph1.lights, ph1.badgesTask,
     graphWorkers, historyJobs, ph1.formulaTask, ph1.skipCausesTask, ph1.persistentTask, ph1.saveBindingsTask, ph1.promptTask,
-    menuOptionJobs, ph1.menuOutcomeTask, ph1.menuLoopTask, ph1.jumpWorkers, ph1.downstreamJobs⟩
+    ph1.menuAvailabilityTask, menuOptionJobs, ph1.menuOutcomeTask, ph1.menuLoopTask, ph1.jumpWorkers, ph1.downstreamJobs⟩
 
 /-- Join all remaining domain leaf tasks on the main thread in deterministic
 report order and annotate `EVIDENCE_GAP` diagnostics. -/
@@ -247,10 +252,11 @@ private def joinDomains (ph2 : DomainPhase2) : IO Report := do
       rows := rows ++ hiddenRows.filter (·.kind == "hiddenOutcome")
   if ph2.opts.includes .menus then
     let promptRows ← match ph2.promptTask with | some t => IO.wait t >>= IO.ofExcept | none => pure #[]
+    let availabilityRows ← match ph2.menuAvailabilityTask with | some t => IO.wait t >>= IO.ofExcept | none => pure #[]
     let menuOptionRows ← joinMenuFindings ph2.menuOptionJobs
     let outcomeRows ← match ph2.menuOutcomeTask with | some t => IO.wait t >>= IO.ofExcept | none => pure #[]
     let loopRows ← match ph2.menuLoopTask with | some t => IO.wait t >>= IO.ofExcept | none => pure #[]
-    rows := rows ++ promptRows ++ menuOptionRows ++ outcomeRows ++ loopRows ++
+    rows := rows ++ promptRows ++ availabilityRows ++ menuOptionRows ++ outcomeRows ++ loopRows ++
       hiddenRows.filter (·.kind != "hiddenOutcome")
   if ph2.opts.includes .jumps then
     rows := rows ++ (← collectRows ph2.jumpWorkers)
@@ -390,6 +396,8 @@ def openGaps (p : Program) (c : Catalog) (book chapters : Array Guide.Section)
         if f.status == "EVIDENCE_GAP" then gaps := gaps.push (f.kind, f.id)
       for f in menuLoopFindings p book table db opts.sectionId.isSome do
         if f.status == "EVIDENCE_GAP" then gaps := gaps.push (f.kind, f.id)
+      for f in menuAvailabilityFindings p c table db do
+        if f.status == "EVIDENCE_GAP" then gaps := gaps.push (f.kind, f.id)
       for f in downstreamRows do
         if f.kind != "hiddenOutcome" && f.status == "EVIDENCE_GAP" then
           gaps := gaps.push (f.kind, f.id)
@@ -465,6 +473,7 @@ def openGaps (p : Program) (c : Catalog) (book chapters : Array Guide.Section)
     (skipCausesGaps : Thunk (Std.HashSet (String × String)))
     (saveBindingsGaps : Thunk (Std.HashSet (String × String)))
     (promptGaps menuOutcomeGaps menuLoopGaps : Thunk (Std.HashSet String))
+    (menuAvailabilityGaps : Thunk (Std.HashSet (String × String)))
     (kind id : String) : Bool :=
   match kind with
   | "badge" => !proved.contains ("badge", id)
@@ -523,6 +532,8 @@ def openGaps (p : Program) (c : Catalog) (book chapters : Array Guide.Section)
   | "prompt" => promptGaps.get.contains id
   | "menuOutcome" => menuOutcomeGaps.get.contains id
   | "menuLoop" => menuLoopGaps.get.contains id
+  | "menuAvailability" | "menuExclusivity" | "nodeAvailability" =>
+    menuAvailabilityGaps.get.contains (kind, id)
   | "jump" =>
     if proved.contains ("jump", id) then false
     else
@@ -575,10 +586,13 @@ def refreshOpenGaps (p : Program) (c : Catalog) (book chapters : Array Guide.Sec
   let menuLoopGaps := Thunk.mk fun _ =>
     Std.HashSet.ofList ((menuLoopFindings p book table db opts.sectionId.isSome).toList.filterMap fun f =>
       if f.status == "EVIDENCE_GAP" then some f.id else none)
+  let menuAvailabilityGaps := Thunk.mk fun _ =>
+    Std.HashSet.ofList ((menuAvailabilityFindings p c table db).toList.filterMap fun f =>
+      if f.status == "EVIDENCE_GAP" then some (f.kind, f.id) else none)
   let lookup := historyLookup db
   return previous.filter fun (kind, id) =>
     isGapStillOpen p c chapters menus claims db proved lookup downstreamGaps skipCausesGaps saveBindingsGaps
-      promptGaps menuOutcomeGaps menuLoopGaps kind id
+      promptGaps menuOutcomeGaps menuLoopGaps menuAvailabilityGaps kind id
 
 @[noinline] private def runFinalReportImpl (p : Program) (graph : Graph) (c : Catalog)
     (book chapters : Array Guide.Section) (table : Guide.Menus) (menus : Array GameMenu)
@@ -664,6 +678,18 @@ def refreshOpenGaps (p : Program) (c : Catalog) (book chapters : Array Guide.Sec
     (← IO.getStdout).flush
   return (final, finalProved, finalCounts)
 
+private def scopeMenuTable (chapters : Array Guide.Section) (table : Guide.Menus) (sectionId : Option String) :
+    Guide.Menus × Std.HashSet String :=
+  let nodeIds := Std.HashSet.ofList ((chapters.flatMap (·.nodes)).toList.map (·.id))
+  let refs := table.refs.fold (fun acc node ids =>
+    if nodeIds.contains node then ids.foldl (·.insert ·) acc else acc) ({} : Std.HashSet String)
+  let filtered := if sectionId.isNone then table else { table with
+    bindings := table.bindings.filter fun m => nodeIds.contains m.parentId || refs.contains m.scriptMenuId
+    hidden := table.hidden.filter fun m => m.sectionId == sectionId || m.parentId.any nodeIds.contains
+    nodeAvailability := table.nodeAvailability.fold (fun acc node spec =>
+      if nodeIds.contains node then acc.insert node spec else acc) {} }
+  (filtered, refs)
+
 private def verifyBookImpl (p : Program) (book : Array Guide.Section) (table : Guide.Menus) (opts : VerifyOptions)
     (preloaded : Option Corpus) (planner : Option Planner.Export)
     (skipCauses : Option Guide.SkipCauses := none)
@@ -671,24 +697,23 @@ private def verifyBookImpl (p : Program) (book : Array Guide.Section) (table : G
     (precomputed : Option (Catalog × Tags × Tags) := none) : IO Report := do
   let chapters := book.filter fun ch => opts.sectionMatches ch.sectionId
   if chapters.isEmpty && opts.sectionId.isSome then throw (IO.userError s!"unknown section {opts.sectionId.get!}")
-  let (c, baseTags, idx) ← match precomputed with
-    | some pre => pure pre
+  let (c, preTags) ← match precomputed with
+    | some (c, baseTags, idx) => pure (c, some (baseTags, idx))
     | none =>
       let c ← match catalog p book table with
         | .ok c => pure c
         | .error msg => return ⟨#[finding "menu" "source-inventory" "ERROR" msg none]⟩
-      let baseTags := tags p book c
-      pure (c, baseTags, watchLight p baseTags)
-  let nodeIds := Std.HashSet.ofList ((chapters.flatMap (·.nodes)).toList.map (·.id))
-  let refs := table.refs.fold (fun acc node ids =>
-    if nodeIds.contains node then ids.foldl (·.insert ·) acc else acc) ({} : Std.HashSet String)
-  let table := if opts.sectionId.isNone then table else { table with
-    bindings := table.bindings.filter fun m => nodeIds.contains m.parentId || refs.contains m.scriptMenuId
-    hidden := table.hidden.filter fun m => m.sectionId == opts.sectionId || m.parentId.any nodeIds.contains }
+      pure (c, none)
+  let (table, refs) := scopeMenuTable chapters table opts.sectionId
   let menus := scopedMenus p table opts.sectionId.isSome
   let claims ← match (if opts.includes .persistent then persistentClaims p chapters c else pure #[]) with
     | .ok claims => pure (claims.filter fun claim => opts.sectionId.isNone || !claim.bindings.isEmpty)
     | .error msg => return ⟨#[finding "persistentOutcome" "guide-mappings" "ERROR" msg none]⟩
+  let (baseTags, idx) := match preTags with
+    | some pair => pair
+    | none =>
+      let baseTags := tags p book c table
+      (baseTags, watchLight p baseTags)
   let tasks := workItems p book c claims menus opts skipCauses
   let graph := idx.graph p
   let localeDir := opts.dataDir / "locales"
@@ -867,7 +892,8 @@ def verifyBatchMutations (p : Program) (manifestPath corpusPath : System.FilePat
           let planner ← if opts.includes .planner && opts.sectionId.isNone then
             some <$> Planner.load (opts.plannerGraph.getD "planner-graph.json")
           else pure none
-          let baseTags := tags p sections c
+          let (scopedTable, _) := scopeMenuTable chapters table opts.sectionId
+          let baseTags := tags p sections c scopedTable
           let idx := watchLight p baseTags
           let key := idx.cacheKey
           let db ← match cache[key]? with

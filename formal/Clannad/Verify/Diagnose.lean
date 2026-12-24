@@ -176,7 +176,7 @@ def diagnose (p : Program) (kind id : String) (opts : VerifyOptions)
   let c ← IO.ofExcept (catalog p book table)
   let claims ← IO.ofExcept (persistentClaims p book c)
   let menus := gameMenus p
-  let idx := watchLight p (tags p book c)
+  let idx := watchLight p (tags p book c table)
   let tasks := workItems p book c claims menus {} skipCauses
   let graph := idx.graph p
   let db ← match opts.corpus with

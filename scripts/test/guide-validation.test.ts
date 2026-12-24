@@ -316,12 +316,21 @@ test('checked loader rejects an invalid menu role', () => {
 
 test('a menu variant cannot borrow the Steam wording of a different option', () => {
   const table = structuredClone(menuTable)
-  const ref = table.bindings
-    .flatMap((binding) => binding.variantNoteRefs ?? [])
-    .find((ref) => ref.kind === 'node' && ref.textId)
-  assert.ok(ref?.kind === 'node')
-  const section = guide.sections.get(ref.sectionId)!
-  ref.nodeId = section.nodes.find((node) => node.kind === 'option' && node.id !== ref.nodeId)!.id
+  const owner = table.bindings.find((binding) => binding.variantNoteId)
+  assert.ok(owner)
+  const choiceBinding = table.bindings.find(({ scriptMenuId, choiceNodes }) =>
+    table.menus[scriptMenuId].choices.some((c) => c.textId && choiceNodes[c.index]),
+  )
+  assert.ok(choiceBinding)
+  const choice = table.menus[choiceBinding.scriptMenuId].choices.find(
+    (c) => c.textId && choiceBinding.choiceNodes[c.index],
+  )!
+  const boundNodeId = choiceBinding.choiceNodes[choice.index]!
+  const section = [...guide.sections.values()].find((s) => s.nodes.some((n) => n.id === boundNodeId))!
+  const otherOption = section.nodes.find((node) => node.kind === 'option' && node.id !== boundNodeId)!
+  owner.variantNoteRefs = [
+    { kind: 'node', sectionId: section.sectionId, nodeId: otherOption.id, textId: choice.textId },
+  ]
   rejectGuide('menus.json', table, /unbound variant wording/)
 })
 
@@ -397,8 +406,8 @@ test('every skipped condition branch has verified incoming paths', () => {
   assert.deepEqual(new Set(planner.sections), new Set(sections.map((section) => section.sectionId)))
   assert.equal(planner.sections.length, 24)
   const data = structuredClone(guide.skipCauses)
-  const verify = (rendered?: ReturnType<typeof checkSkipCauses>['paths']) =>
-    checkSkipCauses(data, sections, generateGraph(guide).graph, (ok, message) => assert.ok(ok, message), rendered)
+  const verify = (rendered?: ReturnType<typeof checkSkipCauses>['paths'], graph = planner) =>
+    checkSkipCauses(data, sections, graph, (ok, message) => assert.ok(ok, message), rendered)
   const { paths, ...counts } = verify()
   assert.equal(counts.branches, Object.keys(paths).length)
   assert.equal(counts.sources, Object.keys(data.causes).length)
@@ -435,7 +444,10 @@ test('every skipped condition branch has verified incoming paths', () => {
   // Keep the null-only edge while claiming the badge also covers an answer.
   assert.ok(absentOnly.skippedOnly && !absentOnly.choiceRef && !absentOnly.includesSkipped)
   absentOnly.includesSkipped = true
-  assert.throws(verify, /gunfight_0380: mixed badge lacks an answer for gunfight_0080/)
+  assert.throws(
+    () => verify(undefined, generateGraph(guide).graph),
+    /gunfight_0380: mixed badge lacks an answer for gunfight_0080/,
+  )
   delete absentOnly.includesSkipped
   for (const lang of searchLocales) {
     const index = buildNodeIndex(lang)
@@ -452,7 +464,7 @@ test('every skipped condition branch has verified incoming paths', () => {
   assert.throws(verify, /tomoyo_0750: unreachable skipped menu/)
   // The regenerated choice gate accepts null, but no skipped history reaches this condition.
   impossible.includesSkipped = true
-  assert.throws(verify, /tomoyo_0750: unreachable skipped menu/)
+  assert.throws(() => verify(undefined, generateGraph(guide).graph), /tomoyo_0750: unreachable skipped menu/)
   delete impossible.includesSkipped
   impossible.routeBadges.pop()
   const incompatible = data.causes.apr22_0730.bypasses!.find((b) => b.nodeId === 'apr22_0710')!
