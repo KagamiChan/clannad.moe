@@ -157,6 +157,7 @@
     "hint.endingExclusion.option": "{1} is out of reach, but you can still enter {0} and reach {2}.",
     "hint.endingExclusion.optionOnly": "{1} is out of reach.",
     "hint.endingExclusion.choice": "Choosing {0} rules out {2}, while keeping {3} reachable.",
+    "hint.endingExclusion.choiceDependsOn": "Choosing {0} rules out {2}; you reach {3} depending on {4}.",
     "hint.endingExclusion.choiceOnly": "Choosing {0} rules out {2}.",
     "hint.endingExclusion.when": "If you {0}, {2} is out of reach."
   }

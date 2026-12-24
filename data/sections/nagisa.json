@@ -2600,7 +2600,11 @@
               "sectionId": "nagisa",
               "nodeId": "nagisa_1710"
             }
-          ]
+          ],
+          "dependsOn": {
+            "sectionId": "nagisa",
+            "nodeId": "nagisa_1660"
+          }
         },
         {
           "choiceId": "nagisa_1650",

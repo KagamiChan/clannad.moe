@@ -155,6 +155,7 @@ export function nodeSchemas(zod: typeof z, options?: { commentRulesAllowlist?: R
           choiceId: id.optional(),
           excludedTargets: z.array(ref).min(1),
           reachableTargets: z.array(ref).min(1),
+          dependsOn: ref.optional(),
           route: id.optional(),
           when: formula.optional(),
         }),

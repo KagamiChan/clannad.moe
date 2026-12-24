@@ -129,6 +129,7 @@ export function generateGuide(guide = loadGuide(), directory = output, compile =
         for (const ex of endingExclusions ?? []) {
           for (const target of ex.excludedTargets) refs.add(target.nodeId)
           for (const target of ex.reachableTargets) refs.add(target.nodeId)
+          if (ex.dependsOn) refs.add(ex.dependsOn.nodeId)
           if (ex.when) for (const { nodeId } of formulaRefs(ex.when)) refs.add(nodeId)
         }
         if (shrinkingQuiz) {

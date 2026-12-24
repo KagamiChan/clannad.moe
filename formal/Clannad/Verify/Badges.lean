@@ -393,36 +393,44 @@ def endingExclusionFindings (ch : Guide.Section) (db : Corpus) : Array Finding :
       let key := s!"{n.id}/{idx}:{srcId}"
       let exclSet := Std.HashSet.ofList (ex.excludedTargets.toList.map (·.nodeId))
       let reachList := ex.reachableTargets.toList.map (·.nodeId)
+      let depId := ex.dependsOn.map (·.nodeId)
       let mut sawSource := false
       let mut reached : Std.HashSet String := {}
       let mut violation : Option (Nat × String) := none
       for (tIdx, rowsObs) in db.observations.toList.enum do
         let mut seen : Std.HashSet String := {}
         let mut active := false
+        let mut sawDep := false
         for row in rowsObs do
           match row with
           | .enter _ =>
             seen := {}
             active := false
+            sawDep := false
           | .cards _ ids _ =>
             if !active && ids.contains srcId then
               if ex.«when».all (evalSeenFormula seen) then
                 active := true
                 sawSource := true
             if active then
+              if depId.any (ids.contains ·) then
+                sawDep := true
               for id in ids do
                 if exclSet.contains id && violation.isNone then
-                  violation := some (tIdx, id)
+                  violation := some (tIdx, s!"reached excluded target {id} after {srcId}")
                 if reachList.contains id then
                   reached := reached.insert id
+                  if let some d := depId then
+                    if !sawDep && violation.isNone then
+                      violation := some (tIdx, s!"reached {id} after {srcId} without passing through dependsOn {d}")
             for id in ids do
               seen := seen.insert id
           | _ => pure ()
         if violation.isSome then break
       match violation with
-      | some (tIdx, badTarget) =>
+      | some (tIdx, reason) =>
         rows := rows.push (finding "endingExclusion" key "ERROR"
-          s!"trace {tIdx} reached excluded target {badTarget} after {srcId}" none)
+          s!"trace {tIdx} {reason}" none)
       | none =>
         if !sawSource then
           rows := rows.push (finding "endingExclusion" key "EVIDENCE_GAP"

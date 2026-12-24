@@ -157,6 +157,7 @@
     "hint.endingExclusion.option": "{1}には到達できないが、{0}に進んで{2}に到達できる。",
     "hint.endingExclusion.optionOnly": "{1}には到達できない。",
     "hint.endingExclusion.choice": "{0}を選ぶと{2}には到達できないが、{3}には進める。",
+    "hint.endingExclusion.choiceDependsOn": "{0}を選ぶと{2}には到達できず、{4}によって{3}に進む。",
     "hint.endingExclusion.choiceOnly": "{0}を選ぶと{2}には到達できない。",
     "hint.endingExclusion.when": "{0}場合、{2}には到達できない。"
   }

@@ -63,6 +63,7 @@ export type EndingExclusion = {
   choiceId?: string
   excludedTargets: ChoiceRef[]
   reachableTargets: ChoiceRef[]
+  dependsOn?: ChoiceRef
   route?: string
   when?: ConditionFormula
 }

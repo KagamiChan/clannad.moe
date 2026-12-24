@@ -546,3 +546,33 @@ test('NodeDetailHeader planner badges, ending safeTag card slots, and path-scope
     assert.deepEqual(facts.eventMarks, [], `${nodeId} must omit menu-header eventMarks`)
   }
 })
+
+test('nagisa_1630 ending-exclusion aside qualifies passing outcomes with a linked nagisa_1660 condition', () => {
+  const neutral = guide.sections.get('nagisa')!
+  const expectedSep = { en: ' or ', zh: '或', ja: '、または' } as const
+  for (const lang of ['en', 'zh', 'ja'] as const) {
+    const core = readLocale(lang, 'core.json').values
+    const values = readLocale(lang, 'sections/nagisa.json').values
+    const nodeIndex = new Map(neutral.nodes.map((n) => [n.id, { sectionId: 'nagisa', text: values[n.textId] ?? n.id }]))
+    const localized = localizeSection(neutral, values, {
+      core,
+      nodeIndex,
+      choices: liveChoiceNodes(menuTable),
+      liveMenuIds: [...liveChoices],
+    })
+    const node = localized.nodes.find((item) => item.id === 'nagisa_1630')!
+    assert.equal(node.asideNotes?.length, 2, `${lang} nagisa_1630 should have two derived ending-exclusion asides`)
+    const passText = node.asideNotes![0]!
+    const passSegments = node.asideNoteSegments?.[0] ?? []
+    const linkedNodeIds = passSegments.flatMap((seg) =>
+      seg.kind === 'ref' && seg.ref.kind === 'node' ? [seg.ref.nodeId] : [],
+    )
+    for (const id of ['nagisa_1640', 'nagisa_2010', 'nagisa_1700', 'nagisa_1710', 'nagisa_1660']) {
+      assert.ok(linkedNodeIds.includes(id), `${lang} nagisa_1630 passing aside should link ${id}`)
+    }
+    assert.ok(
+      passText.includes(expectedSep[lang]),
+      `${lang} nagisa_1630 passing aside should separate mutually exclusive endings with ${JSON.stringify(expectedSep[lang])}: ${passText}`,
+    )
+  }
+})

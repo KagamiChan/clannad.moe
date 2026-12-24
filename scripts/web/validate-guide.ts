@@ -730,6 +730,17 @@ export function validateLocalesAndUi(guide: LoadedGuide, rootDir: string, check:
                 `node ${node.id} endingExclusion reachableTarget missing: ${reach.sectionId}/${reach.nodeId}`,
               )
             }
+            if (ex.dependsOn) {
+              const dep = nodeIndex.get(ex.dependsOn.nodeId)
+              check(
+                !!dep && dep.sectionId === ex.dependsOn.sectionId && dep.node.kind === 'condition',
+                `node ${node.id} endingExclusion dependsOn must reference a condition node: ${ex.dependsOn.sectionId}/${ex.dependsOn.nodeId}`,
+              )
+              check(
+                ex.reachableTargets.length >= 2,
+                `node ${node.id} endingExclusion dependsOn requires at least two reachableTargets`,
+              )
+            }
           }
         }
         if (node.comment?.selectId) {
