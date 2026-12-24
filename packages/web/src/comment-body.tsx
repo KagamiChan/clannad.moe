@@ -317,6 +317,7 @@ export function CommentBody({
   lang,
   headerEvents = false,
   caution,
+  includeCaution = true,
   optionGroups = comment.optionGroups,
   pathsHeading,
 }: {
@@ -324,18 +325,20 @@ export function CommentBody({
   lang: Lang
   headerEvents?: boolean
   caution?: ReactNode
+  includeCaution?: boolean
   optionGroups?: Comment['optionGroups']
   pathsHeading?: string | null
 }) {
   const outcomes = comment.rules?.filter((rule) => rule.kind === 'outcome')
   const supporting = comment.rules?.filter((rule) => rule.kind !== 'outcome')
-  const secondary = comment.rules?.length || comment.selectSegments.length || comment.caution
+  const secondary = comment.rules?.length || comment.selectSegments.length || (includeCaution && comment.caution)
   return (
     <>
       {!!outcomes?.length && <ConditionRules rules={outcomes} lang={lang} />}
       <ChoiceHint segments={comment.selectSegments} lang={lang} />
       {!!supporting?.length && <ConditionRules rules={supporting} lang={lang} />}
-      {comment.caution &&
+      {includeCaution &&
+        comment.caution &&
         (caution ?? (
           <section className="rounded-xl border border-[#ead49a] bg-[#fffbf0] px-3.5 py-2.5">
             <h3 className="m-0 mb-1 text-[0.78rem] font-semibold tracking-[0.03em] text-[#7c5312]">

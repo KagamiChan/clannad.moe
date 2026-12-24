@@ -235,10 +235,7 @@ export function nodeFacts(section: Section, node: GraphNode, lang: Lang, context
     model.semanticKind === 'condition' && comment
       ? { ...node, comment: { ...comment, rules: undefined, selectSegments: [] } }
       : node
-  const hasCommentNoteBody =
-    model.semanticKind === 'condition'
-      ? hasNonCautionCommentBody(supplement, paths, false)
-      : hasRemainingCommentBody(node, paths, false)
+  const hasCommentNoteBody = hasNonCautionCommentBody(supplement, paths, false)
   const noteHeading = hasCommentNoteBody ? distinctNoteTitle(node) : undefined
   const rules = (node.formulaRules ?? comment?.rules)?.map((rule, i) => ({ ...rule, id: node.id + ':rule:' + i }))
   const hint = owned?.comment.selectSegments.length
@@ -268,6 +265,7 @@ export function nodeFacts(section: Section, node: GraphNode, lang: Lang, context
     notes,
     readingNotes,
     commentSummary,
+    hasCommentNoteBody,
     noteHeading,
     caution,
     scriptNote: hideDerivedScriptNote ? undefined : detail?.scriptNote,

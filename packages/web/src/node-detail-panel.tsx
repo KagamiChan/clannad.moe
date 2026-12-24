@@ -36,7 +36,6 @@ import { GameMenu, VariantNote } from './game-menu'
 import {
   chapterTitles,
   distinctNoteTitle,
-  hasNonCautionCommentBody,
   nodeFacts,
   projectNodeSemantics,
   type NodeSemanticProjection,
@@ -333,13 +332,23 @@ function SourceContextCard({ children }: { children: ReactNode }) {
   )
 }
 
+function CautionCard({ caution, lang }: { caution: ReturnType<typeof nodeFacts>['caution']; lang: Lang }) {
+  if (!caution) return null
+  return (
+    <Card data-detail-card data-note-tier="emphasis" data-caution variant="warm" className="grid gap-2 p-3 text-sm">
+      <h3 className="font-semibold text-amber-900">{m.ui_caution({}, { locale: lang })}</h3>
+      <p className="m-0 whitespace-pre-line text-[0.88rem] leading-[1.6] text-[#4e3f22]">
+        {caution.segments ? <CommentSegments segments={caution.segments} lang={lang} /> : <span>{caution.text}</span>}
+      </p>
+    </Card>
+  )
+}
+
 function NoteSection({
   node,
   lang,
   paths,
-  caution,
 }: Pick<Props, 'node' | 'lang'> & {
-  caution: ReactNode
   paths: NonNullable<GraphNode['comment']>['optionGroups']
 }) {
   const comment = node.comment
@@ -351,15 +360,19 @@ function NoteSection({
         {m.ui_note_label({}, { locale: lang })}
         {title && localeSeparator(lang) + title}
       </h3>
-      <CommentBody caution={caution} headerEvents comment={comment} lang={lang} optionGroups={paths} />
+      <CommentBody includeCaution={false} headerEvents comment={comment} lang={lang} optionGroups={paths} />
     </section>
   )
 }
 
-function DetailNotes({ includeEventGroups = true, ...props }: Props & { includeEventGroups?: boolean }) {
+function DetailNotes({
+  includeEventGroups = true,
+  includeCaution = true,
+  ...props
+}: Props & { includeEventGroups?: boolean; includeCaution?: boolean }) {
   const { lang, facts } = props
   const locale = { locale: lang }
-  const { paths, scriptNote: script, scriptNoteSegments, attributed, notes, caution } = facts
+  const { paths, scriptNote: script, scriptNoteSegments, attributed, notes, caution, hasCommentNoteBody } = facts
   const groups = includeEventGroups ? attributed.filter((group) => group.eventNote) : []
 
   const infoBlocks: { key: string; content: ReactNode }[] = []
@@ -380,19 +393,10 @@ function DetailNotes({ includeEventGroups = true, ...props }: Props & { includeE
       ),
     })
   }
-  const cautionCard = caution && (
-    <Card data-detail-card data-note-tier="emphasis" data-caution variant="warm" className="grid gap-2 p-3 text-sm">
-      <h3 className="font-semibold text-amber-900">{m.ui_caution({}, locale)}</h3>
-      <p className="m-0 whitespace-pre-line text-[0.88rem] leading-[1.6] text-[#4e3f22]">
-        {caution.segments ? <CommentSegments segments={caution.segments} lang={lang} /> : <span>{caution.text}</span>}
-      </p>
-    </Card>
-  )
-  const hasNote = hasNonCautionCommentBody(facts.supplement, paths, false)
-  if (hasNote) {
+  if (hasCommentNoteBody) {
     infoBlocks.push({
       key: props.node.id + ':note',
-      content: <NoteSection node={facts.supplement} lang={lang} paths={paths} caution={cautionCard} />,
+      content: <NoteSection node={facts.supplement} lang={lang} paths={paths} />,
     })
   }
   if (groups.length > 0) {
@@ -434,7 +438,7 @@ function DetailNotes({ includeEventGroups = true, ...props }: Props & { includeE
           ))}
         </Card>
       )}
-      {!hasNote && cautionCard}
+      {includeCaution && <CautionCard caution={caution} lang={lang} />}
     </>
   )
 }
@@ -761,7 +765,7 @@ function ConditionDetail(props: Props) {
   const locale = { locale: lang }
   const { basisKey, orbRequirement: req } = projection.conditionBasis
   const category = basisKey && m[basisKey]
-  const { rules, hint, source, continuations } = props.facts
+  const { rules, hint, source, continuations, caution } = props.facts
   const hasCheckSummary = Boolean(category || req)
   const hasFactors = Boolean(source || rules?.length || hint)
   return (
@@ -789,6 +793,7 @@ function ConditionDetail(props: Props) {
         )}
         <MenuList {...props} />
       </Card>
+      <CautionCard caution={caution} lang={lang} />
       {continuations.length > 0 && (
         <Card data-detail-card data-condition-outcomes className={card}>
           <h3 className="font-semibold text-[var(--accent-sky-deep)]">{m.ui_chapter_branches({}, locale)}</h3>
@@ -813,7 +818,7 @@ function ConditionDetail(props: Props) {
           </div>
         </Card>
       )}
-      <DetailNotes {...props} />
+      <DetailNotes {...props} includeCaution={false} />
     </>
   )
 }
