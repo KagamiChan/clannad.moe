@@ -12,6 +12,7 @@ import {
 } from '../../packages/web/src/localize-guide.ts'
 import { buildScopeFormulaIndex } from '@clannad/core/condition-formula'
 import { boundMenus, choiceParents } from '@clannad/core/menu-table'
+import { deriveSkillAsideKeys } from '@clannad/core/condition-formula'
 import {
   compactSearchIndex,
   searchLocales,
@@ -276,6 +277,7 @@ export function generateSearchIndexes(
       labels.set(summary.id, { ...entry, endingMeta: { safeTag: entry.endingMeta.safeTag, ...note } })
     }
     const nodeIndex = new Map([...labels].map(([id, entry]) => [id, { ...entry, parentId: parents.get(id) }]))
+    const derivedAsides = deriveSkillAsideKeys(neutralSections, guide.menuTable)
     const docs = new Map<string, SearchDoc>()
     const sections = neutralSections.map((section) => {
       try {
@@ -283,6 +285,7 @@ export function generateSearchIndexes(
           lang,
           liveMenuIds,
           choices,
+          derivedAsides,
           core: source.core,
           nodeIndex,
           endingSummaries: summaryMap,

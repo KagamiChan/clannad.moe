@@ -41,7 +41,14 @@ def plannerTests (c : Catalog) (book : Array Guide.Section) (table : Guide.Menus
     ("repeat", "repeat/tomoyo_0930", .award "tomoyo_0930"),
     ("repeat-orb", "repeat/tomoyo_0930", .award "tomoyo_0930"),
     ("scope", "pick/apr22_0610", .observation),
-    ("resume", "resume/tomoyo_0330/tomoyo_0170=tomoyo_0180,tomoyo_0300=-/orbs/0/clears/-", .observation)
+    ("resume", "resume/tomoyo_0330/tomoyo_0170=tomoyo_0180,tomoyo_0300=-/orbs/0/clears/-", .observation),
+    ("fuuko-exclude", "target/fuuko_0850", .target (some "fuuko_0850")),
+    ("tomoyo-clear", "target/tomoyo_0520", .target (some "tomoyo_0520")),
+    ("tomoyo-group", "target/tomoyo_0520", .target (some "tomoyo_0520")),
+    ("apr22-exactly-one", "target/apr22_0870", .target (some "apr22_0870")),
+    ("apr22-exclude", "target/apr22_0870", .target (some "apr22_0870")),
+    ("event-key", "event/fuuko_0850", .target (some "fuuko_0850")),
+    ("event-register", "event/tomoyo_0520", .target (some "tomoyo_0520"))
   ]
   IO.FS.withTempDir fun dir => do
     let mut batchArgs := #["../scripts/planner/planner-negative.ts", "--batch", "planner-graph.json"]
@@ -55,6 +62,31 @@ def plannerTests (c : Catalog) (book : Array Guide.Section) (table : Guide.Menus
     })
     try
       let prep ← Planner.prepare Generated.program c book table db
+      -- Verify Guide.Node decoded targetRule and progressRequirement without dropping fields.
+      let findGuideNode := fun id => book.findSome? fun ch => ch.nodes.find? (·.id == id)
+      match findGuideNode "fuuko_0850" with
+      | some n =>
+        unless n.progressRequirement == some (.event "Master") &&
+            n.targetRule == some (.skills "fuuko_0820" (some #["apr24_0800"])) do
+          throw (IO.userError "fuuko_0850 decoded targetRule/progressRequirement mismatch")
+      | none => throw (IO.userError "missing guide node fuuko_0850")
+      match findGuideNode "tomoyo_0520" with
+      | some n =>
+        let ok := match n.targetRule with
+          | some (.choices groups (some 15) none none) => groups.size == 6
+          | _ => false
+        unless n.progressRequirement == some (.event "64HIT") && ok do
+          throw (IO.userError "tomoyo_0520 decoded targetRule/progressRequirement mismatch")
+      | none => throw (IO.userError "missing guide node tomoyo_0520")
+      match findGuideNode "apr22_0870" with
+      | some n =>
+        let ok := match n.targetRule with
+          | some (.choices groups none (some _) (some excl)) =>
+            groups.size == 4 && excl.contains "apr22_0620" && excl.contains "apr21_0070"
+          | _ => false
+        unless ok do
+          throw (IO.userError "apr22_0870 decoded targetRule mismatch")
+      | none => throw (IO.userError "missing guide node apr22_0870")
       let failures := (← Planner.evaluate prep g).filter (·.status != "PASS")
       unless failures.isEmpty do
         for f in failures do IO.println s!"{f.status} {f.id}: {f.message}"
@@ -197,16 +229,159 @@ def plannerTests (c : Catalog) (book : Array Guide.Section) (table : Guide.Menus
             {s with awards := s.awards.map fun a =>
               if a.cardId == "tomoyo_0930" then {a with conditional := none, firstClearOnly := some true} else a}
           else s},
-          "endingSummary/tomoyo_0950", .endingSummary)
+          "endingSummary/tomoyo_0950", .endingSummary),
+        ({g with events := g.events.map fun ev => if ev.target == "fuuko_0850" then {ev with flag := 23} else ev},
+          "event/fuuko_0850", .target (some "fuuko_0850")),
+        ({g with events := g.events.map fun ev => if ev.target == "tomoyo_0520" then {ev with key := "Master"} else ev},
+          "event/tomoyo_0520", .target (some "tomoyo_0520"))
       ]
       let mutationTasks ← mutations.mapM fun (candidate,id,scope) =>
         IO.asTask (rejectMsg candidate id scope)
+      -- Declaration-level necessity negative controls (wrong shared targetRule where
+      -- guide declaration and compiled routes are in structural parity, plus unestablished
+      -- necessity -> EVIDENCE_GAP and silent-fallback replay choice verification).
+      let mutateBookRule (targetId : String) (f : Option Guide.TargetRule → Option Guide.TargetRule) :=
+        book.map fun ch => {ch with nodes := ch.nodes.map fun n =>
+          if n.id == targetId then {n with targetRule := f n.targetRule} else n}
+      let mutateTargetRoutes (targetId : String) (f : Array (Array Gate) → Array (Array Gate)) :=
+        {g with targets := g.targets.map fun t =>
+          if t.id == targetId then {t with routes := t.routes.map f} else t}
+      let histGate (k : String) (acc : Array (Option String)) : Gate :=
+        { kind := "history", key := some k, accepts := some acc,
+          school := none, flag := none, «matches» := none, requirement := none }
+      let clearGate (flag : Nat) : Gate :=
+        { kind := "clear", key := none, accepts := none,
+          school := none, flag := some flag, «matches» := some true, requirement := none }
+      let hasSubstr (haystack needle : String) : Bool :=
+        (haystack.splitOn needle).length > 1
+      let declChecks : Array (String × Array Guide.Section × Export × String × String × String) := #[
+        -- 1. Spurious clear gate on apr22_0870 (declaration + routes agree on clear: 15).
+        ("decl-spurious-clear",
+          mutateBookRule "apr22_0870" fun
+            | some (.choices groups _ eo excl) => some (.choices groups (some 15) eo excl)
+            | r => r,
+          mutateTargetRoutes "apr22_0870" (·.map (·.push (clearGate 15))),
+          "apr22_0870", "ERROR", "clear gate G[15] is not necessary"),
+        -- 2. Spurious exclusion on apr22_0870 (declaration + routes agree on excluding apr15_0040).
+        ("decl-spurious-exclude",
+          mutateBookRule "apr22_0870" fun
+            | some (.choices groups clr eo excl) =>
+              some (.choices groups clr eo (some ((excl.getD #[]).push "apr15_0040")))
+            | r => r,
+          mutateTargetRoutes "apr22_0870" (·.map (·.push (histGate "apr15_0020" #[some "apr15_0030", none]))),
+          "apr22_0870", "ERROR", "exclusion apr15_0040 is not necessary"),
+        -- 3. Spurious group on apr22_0870 (declaration + routes agree on requiring [apr15_0030]).
+        ("decl-spurious-group",
+          mutateBookRule "apr22_0870" fun
+            | some (.choices groups clr eo excl) =>
+              some (.choices (groups.push #["apr15_0030"]) clr eo excl)
+            | r => r,
+          mutateTargetRoutes "apr22_0870" (·.map (·.push (histGate "apr15_0020" #[some "apr15_0030"]))),
+          "apr22_0870", "ERROR", "group #[\"apr15_0030\"] is not necessary"),
+        -- 4. Spurious exactlyOne on tomoyo_0520 (declaration + routes agree on exactlyOne (apr15_0030, apr15_0060)).
+        ("decl-spurious-exactly-one",
+          mutateBookRule "tomoyo_0520" fun
+            | some (.choices groups clr _ excl) =>
+              some (.choices groups clr (some ("apr15_0030", "apr15_0060")) excl)
+            | r => r,
+          mutateTargetRoutes "tomoyo_0520" fun routes =>
+            routes.mapIdx fun idx route =>
+              if idx % 2 == 0 then
+                route.push (histGate "apr15_0020" #[some "apr15_0030"])
+                  |>.push (histGate "apr15_0050" #[some "apr15_0070", none])
+              else
+                route.push (histGate "apr15_0020" #[some "apr15_0040", none])
+                  |>.push (histGate "apr15_0050" #[some "apr15_0060"]),
+          "tomoyo_0520", "ERROR", "exactlyOne (apr15_0030, apr15_0060) is not necessary"),
+        -- 5. Unestablished exclusion necessity (unreachable After Story choice) -> EVIDENCE_GAP.
+        ("decl-unestablished-exclude",
+          mutateBookRule "apr22_0870" fun
+            | some (.choices groups clr eo excl) =>
+              some (.choices groups clr eo (some ((excl.getD #[]).push "after_story_1700")))
+            | r => r,
+          mutateTargetRoutes "apr22_0870" (·.map (·.push (histGate "after_story_1680" #[none]))),
+          "apr22_0870", "EVIDENCE_GAP", "unestablished exclusion after_story_1700"),
+        -- 6. Declaration-removal negative control: removing a required group from BOTH
+        -- tomoyo_0520's guide targetRule and compiled routes must still fail via independent probing.
+        ("decl-omit-tomoyo-group",
+          mutateBookRule "tomoyo_0520" fun
+            | some (.choices groups clr eo excl) =>
+              some (.choices (groups.filter fun grp => !grp.contains "apr15_0270") clr eo excl)
+            | r => r,
+          mutateTargetRoutes "tomoyo_0520" (·.map (·.filter fun gate => !(gate.kind == "history" && gate.key == some "apr15_0260"))),
+          "tomoyo_0520", "ERROR", "omits constraint at apr15_0260"),
+        -- 7. Declaration-removal negative control: removing a required group from BOTH
+        -- apr22_0870's guide targetRule and compiled routes must still fail via VM replay.
+        ("decl-omit-apr22-group",
+          mutateBookRule "apr22_0870" fun
+            | some (.choices groups clr eo excl) =>
+              some (.choices (groups.filter fun grp => !grp.contains "apr22_0520") clr eo excl)
+            | r => r,
+          mutateTargetRoutes "apr22_0870" (·.map (·.filter fun gate => !(gate.kind == "history" && gate.key == some "apr22_0500"))),
+          "apr22_0870", "ERROR", "failed VM unlock"),
+        -- 8. Declaration-removal negative control: removing exactlyOne from BOTH
+        -- apr22_0870's guide targetRule and compiled routes must still fail via independent probing.
+        ("decl-omit-apr22-exactly-one",
+          mutateBookRule "apr22_0870" fun
+            | some (.choices groups clr _ excl) =>
+              some (.choices groups clr none excl)
+            | r => r,
+          mutateTargetRoutes "apr22_0870" (·.map (·.filter fun gate =>
+            !(gate.kind == "history" && (gate.key == some "apr17_0050" || gate.key == some "apr17_0080")))),
+          "apr22_0870", "ERROR", "failed VM unlock")
+      ]
+      -- Verify step-limit truncation and interrupted replays (even with off-cone cards in taken)
+      -- are never accepted as witnessed lockout evidence.
+      let truncated := guidedTarget Generated.program c prep.idx {} #[]
+        (prepareCardSites (sitesFor c "fuuko_0850")) (some 22) 5
+      unless truncated.stop == .stepLimit && !isWitnessedLockout truncated do
+        throw (IO.userError s!"step-limit replay unexpectedly counted as witnessed lockout: {truncated.detail}")
+      let interruptedWithOffCone : TargetReplay := {
+        reachedCard := false
+        wroteFlag := false
+        stop := .stepLimit
+        fallbackChoices := 0
+        firstFallbackTaken := none
+        firstFallbackPos := none
+        leftTargetSceneNoFallback := false
+        taken := #["after_story_1700"]
+        detail := "interrupted replay with off-cone card"
+      }
+      unless !isWitnessedLockout interruptedWithOffCone &&
+          !isWitnessedLockout { interruptedWithOffCone with stop := .transitionFailed } &&
+          !isWitnessedLockout { interruptedWithOffCone with stop := .inputFailed } &&
+          !isWitnessedLockout { interruptedWithOffCone with stop := .enterFailed } do
+        throw (IO.userError "interrupted replay with off-cone card unexpectedly counted as witnessed lockout")
+      let declTasks ← declChecks.mapM fun (label, modBook, modExport, targetId, expectedStatus, expectedReason) =>
+        IO.asTask do
+          let modPrep := {prep with book := modBook}
+          let fid := "target/" ++ targetId
+          let some f := (Planner.evaluatePure modPrep modExport (.target (some targetId))).find? (·.id == fid)
+            | throw (IO.userError s!"{label}: missing finding {fid}")
+          unless f.status == expectedStatus && hasSubstr f.message expectedReason do
+            throw (IO.userError s!"{label}: expected {expectedStatus} containing '{expectedReason}' for {fid}, got {f.status} ({f.message})")
+          return s!"Declaration control {label}: {f.status} {fid}: {f.message}"
+      -- 6. Silent-fallback replay choice verification: if guidedTarget falls back at a route-required
+      -- menu (missing catalog hint for the non-fallback index-1 option apr15_0070), reaching the target must NOT PASS.
+      let fallbackTask ← IO.asTask do
+        let modCatalog := {c with goals := c.goals.insert "apr15_0070" #[]}
+        let modPrep := {prep with catalog := modCatalog}
+        let modExport := mutateTargetRoutes "tomoyo_0520" (·.map (·.push (histGate "apr15_0050" #[some "apr15_0070"])))
+        let fid := "target/tomoyo_0520"
+        let some f := (Planner.evaluatePure modPrep modExport (.target (some "tomoyo_0520"))).find? (·.id == fid)
+          | throw (IO.userError s!"replay-fallback: missing finding {fid}")
+        unless f.status == "ERROR" && hasSubstr f.message "VM replay choices did not satisfy compiled route" do
+          throw (IO.userError s!"replay-fallback: expected replay-choice ERROR for {fid}, got {f.status} ({f.message})")
+        return s!"Replay fallback control: {f.status} {fid}: {f.message}"
       for task in missingEdgeTasks do
         IO.wait task >>= IO.ofExcept
       IO.wait lateTask >>= IO.ofExcept
       IO.wait progressTask >>= IO.ofExcept
       for task in mutationTasks do
         IO.println (← IO.wait task >>= IO.ofExcept)
+      for task in declTasks do
+        IO.println (← IO.wait task >>= IO.ofExcept)
+      IO.println (← IO.wait fallbackTask >>= IO.ofExcept)
 
       let result ← IO.wait batchTask >>= IO.ofExcept
       unless result.exitCode == 0 do throw (IO.userError s!"fault regeneration failed: {result.stderr}")

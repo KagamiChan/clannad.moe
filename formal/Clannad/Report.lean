@@ -678,29 +678,42 @@ def refreshOpenGaps (p : Program) (c : Catalog) (book chapters : Array Guide.Sec
     (← IO.getStdout).flush
   return (final, finalProved, finalCounts)
 
-private def verifyBookImpl (p : Program) (book : Array Guide.Section) (table : Guide.Menus) (opts : VerifyOptions)
-    (preloaded : Option Corpus) (planner : Option Planner.Export)
-    (skipCauses : Option Guide.SkipCauses := none)
-    (saveData : Option Guide.SaveData := none) : IO Report := do
-  let chapters := book.filter fun ch => opts.sectionMatches ch.sectionId
-  if chapters.isEmpty && opts.sectionId.isSome then throw (IO.userError s!"unknown section {opts.sectionId.get!}")
-  let c ← match catalog p book table with
-    | .ok c => pure c
-    | .error msg => return ⟨#[finding "menu" "source-inventory" "ERROR" msg none]⟩
+private def scopeMenuTable (chapters : Array Guide.Section) (table : Guide.Menus) (sectionId : Option String) :
+    Guide.Menus × Std.HashSet String :=
   let nodeIds := Std.HashSet.ofList ((chapters.flatMap (·.nodes)).toList.map (·.id))
   let refs := table.refs.fold (fun acc node ids =>
     if nodeIds.contains node then ids.foldl (·.insert ·) acc else acc) ({} : Std.HashSet String)
-  let table := if opts.sectionId.isNone then table else { table with
+  let filtered := if sectionId.isNone then table else { table with
     bindings := table.bindings.filter fun m => nodeIds.contains m.parentId || refs.contains m.scriptMenuId
-    hidden := table.hidden.filter fun m => m.sectionId == opts.sectionId || m.parentId.any nodeIds.contains
+    hidden := table.hidden.filter fun m => m.sectionId == sectionId || m.parentId.any nodeIds.contains
     nodeAvailability := table.nodeAvailability.fold (fun acc node spec =>
       if nodeIds.contains node then acc.insert node spec else acc) {} }
+  (filtered, refs)
+
+private def verifyBookImpl (p : Program) (book : Array Guide.Section) (table : Guide.Menus) (opts : VerifyOptions)
+    (preloaded : Option Corpus) (planner : Option Planner.Export)
+    (skipCauses : Option Guide.SkipCauses := none)
+    (saveData : Option Guide.SaveData := none)
+    (precomputed : Option (Catalog × Tags × Tags) := none) : IO Report := do
+  let chapters := book.filter fun ch => opts.sectionMatches ch.sectionId
+  if chapters.isEmpty && opts.sectionId.isSome then throw (IO.userError s!"unknown section {opts.sectionId.get!}")
+  let (c, preTags) ← match precomputed with
+    | some (c, baseTags, idx) => pure (c, some (baseTags, idx))
+    | none =>
+      let c ← match catalog p book table with
+        | .ok c => pure c
+        | .error msg => return ⟨#[finding "menu" "source-inventory" "ERROR" msg none]⟩
+      pure (c, none)
+  let (table, refs) := scopeMenuTable chapters table opts.sectionId
   let menus := scopedMenus p table opts.sectionId.isSome
   let claims ← match (if opts.includes .persistent then persistentClaims p chapters c else pure #[]) with
     | .ok claims => pure (claims.filter fun claim => opts.sectionId.isNone || !claim.bindings.isEmpty)
     | .error msg => return ⟨#[finding "persistentOutcome" "guide-mappings" "ERROR" msg none]⟩
-  let baseTags := tags p book c table
-  let idx := watchLight p baseTags
+  let (baseTags, idx) := match preTags with
+    | some pair => pair
+    | none =>
+      let baseTags := tags p book c table
+      (baseTags, watchLight p baseTags)
   let tasks := workItems p book c claims menus opts skipCauses
   let graph := idx.graph p
   let localeDir := opts.dataDir / "locales"
@@ -762,8 +775,9 @@ private def verifyBookImpl (p : Program) (book : Array Guide.Section) (table : G
 def verifyBookWithCorpus (p : Program) (book : Array Guide.Section) (table : Guide.Menus) (opts : VerifyOptions)
     (db : Corpus) (planner : Option Planner.Export := none)
     (skipCauses : Option Guide.SkipCauses := none)
-    (saveData : Option Guide.SaveData := none) : IO Report :=
-  verifyBookImpl p book table opts (some db) planner skipCauses saveData
+    (saveData : Option Guide.SaveData := none)
+    (precomputed : Option (Catalog × Tags × Tags) := none) : IO Report :=
+  verifyBookImpl p book table opts (some db) planner skipCauses saveData precomputed
 
 def verifyBook (p : Program) (book : Array Guide.Section) (table : Guide.Menus) (opts : VerifyOptions)
     (planner : Option Planner.Export := none)
@@ -792,6 +806,143 @@ def verifyAll (p : Program) (opts : VerifyOptions)
   let gaps := report.count "EVIDENCE_GAP"
   IO.println s!"{report.count "PASS"} PASS, {errors} ERROR, {warnings} WARN, {gaps} EVIDENCE_GAP"
   if errors > 0 || (opts.strict && (warnings+gaps > 0)) then throw (IO.userError "guide verification failed")
+
+structure BatchMutationCase where
+  id : String
+  dataDir : String
+  output : String
+  sectionId : Option String := none
+  only : Option String := none
+  plannerGraph : Option String := none
+  strict : Bool := true
+  deriving FromJson, ToJson, Inhabited
+
+structure BatchMutationManifest where
+  schemaVersion : Nat := 1
+  resultsOutput : Option String := none
+  cases : Array BatchMutationCase := #[]
+  deriving FromJson, ToJson, Inhabited
+
+structure BatchMutationCaseStatus where
+  id : String
+  exitCode : Nat
+  error : Option String := none
+  cacheHit : Bool := false
+  durationMs : Nat := 0
+  deriving FromJson, ToJson, Inhabited
+
+structure BatchMutationSummary where
+  schemaVersion : Nat := 1
+  corpusParseMs : Nat := 0
+  cacheHits : Nat := 0
+  cacheMisses : Nat := 0
+  cases : Array BatchMutationCaseStatus := #[]
+  deriving FromJson, ToJson, Inhabited
+
+private def parseDomainName (value : String) : Except String Domain :=
+  match value with
+  | "graph" => pure Domain.graph
+  | "history" => pure Domain.history
+  | "persistent" => pure Domain.persistent
+  | "menus" => pure Domain.menus
+  | "badges" => pure Domain.badges
+  | "jumps" => pure Domain.jumps
+  | "planner" => pure Domain.planner
+  | _ => throw s!"unknown verification domain {value}"
+
+/-- Run a batch of guide mutation cases in one process, parsing `corpus.json` once
+and caching indexed `Corpus` values by canonical `Tags.cacheKey`. -/
+def verifyBatchMutations (p : Program) (manifestPath corpusPath : System.FilePath)
+    (load : System.FilePath → IO (Array Guide.Section × Guide.Menus × Guide.SkipCauses × Guide.SaveData)) :
+    IO Unit := do
+  let manifestJson ← IO.ofExcept (Json.parse (← IO.FS.readFile manifestPath))
+  let manifest ← IO.ofExcept (fromJson? (α := BatchMutationManifest) manifestJson)
+  unless manifest.schemaVersion == 1 do
+    throw (IO.userError s!"unsupported batch mutation manifest schemaVersion {manifest.schemaVersion}")
+  let (tapes, corpusParseMs) ← timeIO (Corpus.parseTapes corpusPath)
+  let mut cache : Std.HashMap String Corpus := {}
+  let mut cacheHits := 0
+  let mut cacheMisses := 0
+  let mut statuses : Array BatchMutationCaseStatus := #[]
+  for entry in manifest.cases do
+    let startNs ← IO.monoNanosNow
+    let mut hit := false
+    let status ← try
+      let onlyDomain ← match entry.only with
+        | some v => some <$> IO.ofExcept (parseDomainName v)
+        | none => pure none
+      let opts : VerifyOptions := {
+        corpus := some corpusPath
+        dataDir := entry.dataDir
+        plannerGraph := entry.plannerGraph.map System.FilePath.mk
+        sectionId := entry.sectionId
+        only := onlyDomain
+        strict := entry.strict
+        output := some entry.output
+      }
+      IO.ofExcept opts.checkCorpusModes
+      let (sections, table, skipCauses, saveData) ← load opts.dataDir
+      let chapters := sections.filter fun ch => opts.sectionMatches ch.sectionId
+      if chapters.isEmpty && opts.sectionId.isSome then
+        throw (IO.userError s!"unknown section {opts.sectionId.get!}")
+      let report ← match catalog p sections table with
+        | .error msg =>
+          pure ⟨#[finding "menu" "source-inventory" "ERROR" msg none]⟩
+        | .ok c =>
+          let planner ← if opts.includes .planner && opts.sectionId.isNone then
+            some <$> Planner.load (opts.plannerGraph.getD "planner-graph.json")
+          else pure none
+          let (scopedTable, _) := scopeMenuTable chapters table opts.sectionId
+          let baseTags := tags p sections c scopedTable
+          let idx := watchLight p baseTags
+          let key := idx.cacheKey
+          let db ← match cache[key]? with
+            | some cached =>
+              hit := true
+              cacheHits := cacheHits + 1
+              pure cached
+            | none =>
+              cacheMisses := cacheMisses + 1
+              let indexed ← Corpus.indexTapes p idx tapes
+              cache := cache.insert key indexed
+              pure indexed
+          verifyBookWithCorpus p sections table opts db planner (some skipCauses) (some saveData)
+            (some (c, baseTags, idx))
+      writeReport entry.output report
+      let errors := report.count "ERROR"
+      let warnings := report.count "WARN"
+      let gaps := report.count "EVIDENCE_GAP"
+      let failed := errors > 0 || (opts.strict && (warnings + gaps > 0))
+      let elapsedMs := ((← IO.monoNanosNow) - startNs) / 1000000
+      pure {
+        id := entry.id
+        exitCode := if failed then 1 else 0
+        error := if failed then some "guide verification failed" else none
+        cacheHit := hit
+        durationMs := elapsedMs
+      }
+    catch e =>
+      let elapsedMs := ((← IO.monoNanosNow) - startNs) / 1000000
+      pure {
+        id := entry.id
+        exitCode := 1
+        error := some (toString e)
+        cacheHit := hit
+        durationMs := elapsedMs
+      }
+    statuses := statuses.push status
+  let summary : BatchMutationSummary := {
+    schemaVersion := 1
+    corpusParseMs
+    cacheHits
+    cacheMisses
+    cases := statuses
+  }
+  if let some resultsPath := manifest.resultsOutput then
+    let file : System.FilePath := resultsPath
+    if let some parent := file.parent then IO.FS.createDirAll parent
+    IO.FS.writeFile file ((toJson summary).pretty ++ "\n")
+  IO.println s!"Batch mutations: {statuses.size} cases, {cacheHits} cache hits, {cacheMisses} cache misses, corpus parse {corpusParseMs} ms"
 
 def diffReports (left right : String) : IO Unit := do
   let read := fun (path : String) => do

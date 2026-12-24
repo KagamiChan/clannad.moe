@@ -72,7 +72,7 @@ structure CardSite where
   skipped : Bool := false
   fromSave : Bool := false
   excludedChoices : Array (Array Observation) := #[]
-  deriving Inhabited
+  deriving Repr, DecidableEq, Inhabited
 
 def lastVisit (opts : Array Observation) (mem : MenuVisits) : Option (State × Nat) :=
   mem.find? fun (prev,i) => opts.any fun o => ({o with action := none} : Observation).matches prev (.choose i)

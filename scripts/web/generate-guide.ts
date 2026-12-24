@@ -14,7 +14,7 @@ import { liveChoiceNodes, optionStyle } from '../../packages/web/src/localize-gu
 import { sourceKind } from '../../packages/web/src/presentation.ts'
 import { endingSummaryNodeRefs, formatEndingSummary } from '@clannad/core/ending-projection'
 import type { EndingSummaryNote } from '@clannad/core/node-labels'
-import { buildScopeFormulaIndex, formulaRefs } from '@clannad/core/condition-formula'
+import { buildScopeFormulaIndex, deriveSkillAsideKeys, formulaRefs } from '@clannad/core/condition-formula'
 import { boundMenus, choiceParents } from '@clannad/core/menu-table'
 import { buildResumeIndex, compactNodeIndex } from '../../packages/web/src/data-codec.ts'
 import { compactSearchIndex } from '../../packages/web/src/search-types.ts'
@@ -80,6 +80,7 @@ export function generateGuide(guide = loadGuide(), directory = output, compile =
   const sources = new Set([...live, ...choices])
   const parents = choiceParents(menuTable)
   const summaryById = new Map((planner.endingSummaries ?? []).map((summary) => [summary.id, summary]))
+  const allDerivedAsides = deriveSkillAsideKeys(sections.values(), menuTable)
   for (const lang of languages) {
     const baseIndex = guide.buildNodeIndex(lang)
     const indexMap = new Map(Object.entries(baseIndex))
@@ -166,6 +167,9 @@ export function generateGuide(guide = loadGuide(), directory = output, compile =
         ]),
       )
       const liveMenuIds = section.nodes.filter((node) => live.has(node.id)).map((node) => node.id)
+      const derivedAsides = Object.fromEntries(
+        section.nodes.flatMap((node) => (allDerivedAsides[node.id] ? [[node.id, allDerivedAsides[node.id]]] : [])),
+      )
       const values = guide.chunkValues(lang, 'sections/' + sectionId)
       const endingSummaries = Object.keys(sectionEndingSummaries).length ? sectionEndingSummaries : undefined
       emit('locales/' + lang + '/sections/' + sectionId, {
@@ -175,6 +179,7 @@ export function generateGuide(guide = loadGuide(), directory = output, compile =
         externalLabels,
         choiceIds,
         ...(endingSummaries ? { endingSummaries } : {}),
+        ...(Object.keys(derivedAsides).length ? { derivedAsides } : {}),
       })
     }
   }

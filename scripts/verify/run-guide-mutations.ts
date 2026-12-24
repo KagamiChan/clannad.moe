@@ -11,8 +11,13 @@ import { spawn } from 'node:child_process'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import { fileURLToPath } from 'node:url'
-import { z } from 'zod'
+import { fileURLToPath, pathToFileURL } from 'node:url'
+import { Worker, isMainThread, parentPort, workerData } from 'node:worker_threads'
+import { ZodError, z } from 'zod'
+import { buildPlannerExport } from '../planner/export-planner-graph.ts'
+import { generatePlanner } from '../planner/generate-planner.ts'
+import { GuideValidationError, loadGuide } from '../planner/guide-loader.ts'
+import { validateGuide } from '../web/validate-guide.ts'
 
 export const DECLARATION_FAMILIES = [
   'conditionFormula',
@@ -456,11 +461,128 @@ function runCommand(cmd: string, args: string[], cwd: string): Promise<CommandRe
   })
 }
 
-function makeStageResult(
+function isJsCrashError(error: unknown): boolean {
+  if (
+    error instanceof TypeError ||
+    error instanceof ReferenceError ||
+    error instanceof RangeError ||
+    error instanceof SyntaxError ||
+    error instanceof URIError ||
+    error instanceof EvalError
+  ) {
+    return true
+  }
+  if (error && typeof error === 'object' && 'code' in error) {
+    const code = (error as { code?: unknown }).code
+    if (typeof code === 'string' && (code.startsWith('ERR_') || code === 'ENOENT' || code === 'EACCES')) {
+      return true
+    }
+  }
+  return false
+}
+
+export interface InProcessValidateResult {
+  outcome: StageOutcome
+  guide?: ReturnType<typeof loadGuide>
+  planner?: ReturnType<typeof generatePlanner>
+}
+
+export function runValidateInProcess(dataDir: string, rootDir = REPO_ROOT): InProcessValidateResult {
+  const dataUrl = pathToFileURL(path.resolve(dataDir) + path.sep)
+  let guide: ReturnType<typeof loadGuide>
+  try {
+    guide = loadGuide(dataUrl)
+  } catch (error) {
+    if (error instanceof GuideValidationError || error instanceof ZodError) {
+      const detail = error.message.replace(/\s*\n\s*/g, ' ').trim()
+      return { outcome: { status: 'rejected', diagnostic: detail } }
+    }
+    const detail = error instanceof Error ? error.message : String(error)
+    return { outcome: { status: 'error', diagnostic: `validate failed unexpectedly: ${detail}` } }
+  }
+  try {
+    const planner = generatePlanner(guide)
+    const { errors } = validateGuide(guide, { planner, rootDir })
+    if (errors.length > 0) {
+      return { outcome: { status: 'rejected', diagnostic: errors[0] } }
+    }
+    return { outcome: { status: 'passed' }, guide, planner }
+  } catch (error) {
+    if (error instanceof GuideValidationError || error instanceof ZodError) {
+      const detail = error.message.replace(/\s*\n\s*/g, ' ').trim()
+      return { outcome: { status: 'rejected', diagnostic: detail } }
+    }
+    const detail = error instanceof Error ? error.message : String(error)
+    return { outcome: { status: 'error', diagnostic: `validate failed unexpectedly: ${detail}` } }
+  }
+}
+
+export function runPlannerExportInProcess(
+  guide: ReturnType<typeof loadGuide>,
+  outputPath: string,
+  planner?: ReturnType<typeof generatePlanner>,
+): StageOutcome {
+  try {
+    const exported = buildPlannerExport(guide, planner)
+    fs.writeFileSync(outputPath, JSON.stringify(exported) + '\n')
+    return { status: 'passed' }
+  } catch (error) {
+    const detail = error instanceof Error ? error.message : String(error)
+    if (isJsCrashError(error)) {
+      return { status: 'error', diagnostic: `planner-export failed unexpectedly: ${detail}` }
+    }
+    return { status: 'rejected', diagnostic: detail }
+  }
+}
+
+export interface BatchMutationManifestCase {
+  id: string
+  dataDir: string
+  output: string
+  sectionId?: string
+  only?: VerifyDomain
+  plannerGraph?: string
+  strict: boolean
+}
+
+export interface BatchMutationManifest {
+  schemaVersion: 1
+  resultsOutput: string
+  cases: BatchMutationManifestCase[]
+}
+
+export interface BatchMutationCaseStatus {
+  id: string
+  exitCode: number
+  error?: string | null
+  cacheHit?: boolean
+  durationMs?: number
+}
+
+export interface BatchMutationSummary {
+  schemaVersion: 1
+  corpusParseMs: number
+  cacheHits: number
+  cacheMisses: number
+  cases: BatchMutationCaseStatus[]
+}
+
+function readBatchSummary(summaryPath: string): BatchMutationSummary | null {
+  if (!fs.existsSync(summaryPath)) return null
+  try {
+    const parsed = JSON.parse(fs.readFileSync(summaryPath, 'utf8')) as Partial<BatchMutationSummary>
+    if (!parsed || parsed.schemaVersion !== 1 || !Array.isArray(parsed.cases)) return null
+    return parsed as BatchMutationSummary
+  } catch {
+    return null
+  }
+}
+
+function makeStageResultWithDuration(
   entry: MutationCase,
   stage: FailureStage,
   outcome: Exclude<StageOutcome, { status: 'passed' }>,
-  start: number,
+  durationMs: number,
 ): MutationCaseResult {
   const actual = outcome.status === 'error' ? 'error' : 'rejected'
   const matchedExpectation =
@@ -475,8 +597,17 @@ function makeStageResult(
     matchedExpectation,
     stage,
     diagnostic: outcome.diagnostic,
-    durationMs: Date.now() - start,
+    durationMs,
   }
+}
+
+function makeStageResult(
+  entry: MutationCase,
+  stage: FailureStage,
+  outcome: Exclude<StageOutcome, { status: 'passed' }>,
+  start: number,
+): MutationCaseResult {
+  return makeStageResultWithDuration(entry, stage, outcome, Date.now() - start)
 }
 
 export async function runMutationCase(
@@ -487,6 +618,7 @@ export async function runMutationCase(
     throw new Error(`Invalid scope in ${entry.id}: --only planner cannot be combined with --section`)
   }
   const start = Date.now()
+  const useSubprocessStages = options.commandRunner !== undefined
   const execCommand = options.commandRunner ?? runCommand
   const sourceDataDir = options.dataDir ?? path.join(REPO_ROOT, 'data')
   const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), `clannad-mutation-${entry.id}-`))
@@ -500,28 +632,46 @@ export async function runMutationCase(
     stageMutatedDataDir(sourceDataDir, mutatedDataDir, entry.file, mutatedContent)
 
     // Stage 1: TypeScript validation
-    const validate = classifyValidateResult(
-      await execCommand(
-        process.execPath,
-        [path.join(REPO_ROOT, 'scripts/web/validate.ts'), '--data', mutatedDataDir],
-        REPO_ROOT,
-      ),
-    )
-    if (validate.status !== 'passed') {
-      return makeStageResult(entry, 'validate', validate, start)
+    let validatedGuide: ReturnType<typeof loadGuide> | undefined
+    let validatedPlanner: ReturnType<typeof generatePlanner> | undefined
+    if (useSubprocessStages) {
+      const validate = classifyValidateResult(
+        await execCommand(
+          process.execPath,
+          [path.join(REPO_ROOT, 'scripts/web/validate.ts'), '--data', mutatedDataDir],
+          REPO_ROOT,
+        ),
+      )
+      if (validate.status !== 'passed') {
+        return makeStageResult(entry, 'validate', validate, start)
+      }
+    } else {
+      const { outcome: validate, guide, planner } = runValidateInProcess(mutatedDataDir)
+      if (validate.status !== 'passed') {
+        return makeStageResult(entry, 'validate', validate, start)
+      }
+      validatedGuide = guide
+      validatedPlanner = planner
     }
 
     // Stage 2: Conditional planner export
     const includePlannerGraph = needsPlannerGraph(entry)
     const plannerGraphPath = path.join(tmpDir, 'planner-graph.json')
     if (shouldRunPlannerExport(entry)) {
-      const plannerExport = classifyPlannerExportResult(
-        await execCommand(
-          process.execPath,
-          [path.join(REPO_ROOT, 'scripts/planner/export-planner-graph.ts'), '--data', mutatedDataDir, plannerGraphPath],
-          REPO_ROOT,
-        ),
-      )
+      const plannerExport = useSubprocessStages
+        ? classifyPlannerExportResult(
+            await execCommand(
+              process.execPath,
+              [
+                path.join(REPO_ROOT, 'scripts/planner/export-planner-graph.ts'),
+                '--data',
+                mutatedDataDir,
+                plannerGraphPath,
+              ],
+              REPO_ROOT,
+            ),
+          )
+        : runPlannerExportInProcess(validatedGuide!, plannerGraphPath, validatedPlanner)
       if (plannerExport.status !== 'passed') {
         return makeStageResult(entry, 'planner-export', plannerExport, start)
       }
@@ -570,6 +720,281 @@ export async function runMutationCase(
     }
   } finally {
     fs.rmSync(tmpDir, { recursive: true, force: true })
+  }
+}
+
+interface StageWorkerTask {
+  index: number
+  entry: MutationCase
+  sourceDataDir: string
+  caseDir: string
+}
+
+type StageWorkerOutput =
+  | { kind: 'done'; index: number; result: MutationCaseResult }
+  | {
+      kind: 'lean'
+      index: number
+      stageDurationMs: number
+      dataDir: string
+      reportPath: string
+      plannerGraphPath?: string
+    }
+
+function executeStage1And2(
+  task: StageWorkerTask,
+  runValidate: (dataDir: string) => InProcessValidateResult = runValidateInProcess,
+  runPlannerExport: (
+    guide: ReturnType<typeof loadGuide>,
+    outputPath: string,
+    planner?: ReturnType<typeof generatePlanner>,
+  ) => StageOutcome = runPlannerExportInProcess,
+): StageWorkerOutput {
+  const { index, entry, sourceDataDir, caseDir } = task
+  const start = Date.now()
+  fs.mkdirSync(caseDir, { recursive: true })
+
+  const sourceTargetPath = path.join(sourceDataDir, entry.file)
+  const original: unknown = JSON.parse(fs.readFileSync(sourceTargetPath, 'utf8'))
+  const mutated = applyJsonPatches(original, entry.patches)
+  const mutatedContent = JSON.stringify(mutated, null, 2) + '\n'
+
+  const mutatedDataDir = path.join(caseDir, 'data')
+  stageMutatedDataDir(sourceDataDir, mutatedDataDir, entry.file, mutatedContent)
+
+  // Stage 1: In-process TypeScript validation
+  const { outcome: validate, guide, planner } = runValidate(mutatedDataDir)
+  if (validate.status !== 'passed') {
+    return { kind: 'done', index, result: makeStageResult(entry, 'validate', validate, start) }
+  }
+
+  // Stage 2: Conditional in-process planner export
+  const includePlannerGraph = needsPlannerGraph(entry)
+  const plannerGraphPath = path.join(caseDir, 'planner-graph.json')
+  if (shouldRunPlannerExport(entry)) {
+    const plannerExport = runPlannerExport(guide!, plannerGraphPath, planner)
+    if (plannerExport.status !== 'passed') {
+      return { kind: 'done', index, result: makeStageResult(entry, 'planner-export', plannerExport, start) }
+    }
+  }
+
+  return {
+    kind: 'lean',
+    index,
+    stageDurationMs: Date.now() - start,
+    dataDir: mutatedDataDir,
+    reportPath: path.join(caseDir, 'lean-report.json'),
+    plannerGraphPath: includePlannerGraph ? plannerGraphPath : undefined,
+  }
+}
+
+async function runStage1And2InWorkers(tasks: readonly StageWorkerTask[]): Promise<StageWorkerOutput[]> {
+  const workerCount = getMutationConcurrency(tasks.length)
+  if (workerCount <= 1) {
+    return tasks.map((task) => executeStage1And2(task))
+  }
+
+  const workerScript = fileURLToPath(selfUrl)
+  const outputs = new Array<StageWorkerOutput>(tasks.length)
+  let nextTask = 0
+
+  const workerExecArgv = process.execArgv.filter((arg, idx, arr) => {
+    if (arg.startsWith('--input-type')) return false
+    if (idx > 0 && arr[idx - 1] === '--input-type') return false
+    return true
+  })
+  const workers = Array.from(
+    { length: workerCount },
+    () => new Worker(workerScript, { workerData: { stageWorker: true }, execArgv: workerExecArgv }),
+  )
+  try {
+    await Promise.all(
+      workers.map(
+        (worker) =>
+          new Promise<void>((resolve, reject) => {
+            const dispatch = () => {
+              if (nextTask >= tasks.length) {
+                resolve()
+                return
+              }
+              worker.postMessage(tasks[nextTask++])
+            }
+            worker.on('message', (msg: StageWorkerOutput) => {
+              outputs[msg.index] = msg
+              dispatch()
+            })
+            worker.on('error', reject)
+            dispatch()
+          }),
+      ),
+    )
+  } finally {
+    await Promise.all(workers.map((worker) => worker.terminate()))
+  }
+  return outputs
+}
+
+export async function runMutationSuite(
+  entries: readonly MutationCase[],
+  options: {
+    corpusPath: string
+    verifyBin: string
+    dataDir?: string
+    commandRunner?: CommandRunner
+    validateRunner?: (dataDir: string) => InProcessValidateResult
+    plannerExportRunner?: (
+      guide: ReturnType<typeof loadGuide>,
+      outputPath: string,
+      planner?: ReturnType<typeof generatePlanner>,
+    ) => StageOutcome
+  },
+): Promise<MutationCaseResult[]> {
+  for (const entry of entries) {
+    if (entry.scope.only === 'planner' && entry.scope.sectionId !== undefined) {
+      throw new Error(`Invalid scope in ${entry.id}: --only planner cannot be combined with --section`)
+    }
+  }
+  if (entries.length === 0) return []
+
+  const execCommand = options.commandRunner ?? runCommand
+  const sourceDataDir = options.dataDir ?? path.join(REPO_ROOT, 'data')
+  const batchTmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'clannad-mutation-batch-'))
+
+  interface QueuedLeanCase {
+    index: number
+    entry: MutationCase
+    stageDurationMs: number
+    dataDir: string
+    reportPath: string
+    plannerGraphPath?: string
+  }
+
+  try {
+    const results = new Array<MutationCaseResult>(entries.length)
+    const leanQueue: QueuedLeanCase[] = []
+
+    const tasks: StageWorkerTask[] = entries.map((entry, index) => ({
+      index,
+      entry,
+      sourceDataDir,
+      caseDir: path.join(batchTmpDir, `${index}-${entry.id}`),
+    }))
+
+    const useWorkers =
+      isMainThread &&
+      entries.length > 1 &&
+      options.validateRunner === undefined &&
+      options.plannerExportRunner === undefined
+    const stageOutputs = useWorkers
+      ? await runStage1And2InWorkers(tasks)
+      : tasks.map((task) => executeStage1And2(task, options.validateRunner, options.plannerExportRunner))
+
+    for (const out of stageOutputs) {
+      if (out.kind === 'done') {
+        results[out.index] = out.result
+      } else {
+        leanQueue.push({
+          index: out.index,
+          entry: entries[out.index],
+          stageDurationMs: out.stageDurationMs,
+          dataDir: out.dataDir,
+          reportPath: out.reportPath,
+          plannerGraphPath: out.plannerGraphPath,
+        })
+      }
+    }
+
+    // Stage 3: Single batched Lean verification reusing parsed corpus and Tags-keyed index cache
+    if (leanQueue.length > 0) {
+      const manifestPath = path.join(batchTmpDir, 'manifest.json')
+      const summaryPath = path.join(batchTmpDir, 'batch-summary.json')
+      const manifest: BatchMutationManifest = {
+        schemaVersion: 1,
+        resultsOutput: summaryPath,
+        cases: leanQueue.map((item) => ({
+          id: item.entry.id,
+          dataDir: item.dataDir,
+          output: item.reportPath,
+          ...(item.entry.scope.sectionId ? { sectionId: item.entry.scope.sectionId } : {}),
+          ...(item.entry.scope.only ? { only: item.entry.scope.only } : {}),
+          ...(item.plannerGraphPath ? { plannerGraph: item.plannerGraphPath } : {}),
+          strict: true,
+        })),
+      }
+      fs.writeFileSync(manifestPath, JSON.stringify(manifest, null, 2) + '\n')
+
+      const batchStart = Date.now()
+      const batchResult = await execCommand(
+        path.resolve(options.verifyBin),
+        ['--batch-mutations', manifestPath, '--corpus', path.resolve(options.corpusPath)],
+        path.join(REPO_ROOT, 'formal'),
+      )
+      const batchElapsedMs = Date.now() - batchStart
+      const batchSummary = readBatchSummary(summaryPath)
+
+      if (batchResult.error || batchResult.signal || batchResult.exitCode !== 0 || !batchSummary) {
+        const batchErrorOutcome: Exclude<StageOutcome, { status: 'passed' }> =
+          batchResult.error || batchResult.signal || batchResult.exitCode !== 0
+            ? { status: 'error', diagnostic: formatProcessError('lean-verify', batchResult) }
+            : { status: 'error', diagnostic: 'lean-verify batch mode exited 0 without producing batch summary' }
+        for (const item of leanQueue) {
+          results[item.index] = makeStageResultWithDuration(
+            item.entry,
+            'lean-verify',
+            batchErrorOutcome,
+            item.stageDurationMs + batchElapsedMs,
+          )
+        }
+      } else {
+        const statusById = new Map<string, BatchMutationCaseStatus>()
+        for (const status of batchSummary.cases) {
+          statusById.set(status.id, status)
+        }
+        for (const item of leanQueue) {
+          const caseStatus = statusById.get(item.entry.id)
+          if (!caseStatus) {
+            results[item.index] = makeStageResultWithDuration(
+              item.entry,
+              'lean-verify',
+              { status: 'error', diagnostic: `lean-verify batch summary omitted case ${item.entry.id}` },
+              item.stageDurationMs,
+            )
+            continue
+          }
+          const durationMs = item.stageDurationMs + (caseStatus.durationMs ?? 0)
+          const leanVerify = classifyLeanVerifyResult(
+            {
+              exitCode: caseStatus.exitCode,
+              signal: null,
+              error: null,
+              stdout: '',
+              stderr: caseStatus.error ?? '',
+            },
+            item.reportPath,
+          )
+          if (leanVerify.status !== 'passed') {
+            results[item.index] = makeStageResultWithDuration(item.entry, 'lean-verify', leanVerify, durationMs)
+          } else {
+            results[item.index] = {
+              id: item.entry.id,
+              family: item.entry.family,
+              file: item.entry.file,
+              expected: item.entry.expected,
+              ...(item.entry.expectedStage ? { expectedStage: item.entry.expectedStage } : {}),
+              actual: 'passed',
+              matchedExpectation: item.entry.expected === 'known-gap',
+              stage: null,
+              diagnostic: null,
+              durationMs,
+            }
+          }
+        }
+      }
+    }
+
+    return results
+  } finally {
+    fs.rmSync(batchTmpDir, { recursive: true, force: true })
   }
 }
 
@@ -627,10 +1052,7 @@ async function main(): Promise<void> {
     throw new Error(`No mutation cases matched filter: ${[...args.caseFilter].join(', ')}`)
   }
 
-  const concurrency = getMutationConcurrency(selected.length)
-  const results = await runWithConcurrency(selected, concurrency, (entry) =>
-    runMutationCase(entry, { corpusPath: args.corpusPath, verifyBin: args.verifyBin }),
-  )
+  const results = await runMutationSuite(selected, { corpusPath: args.corpusPath, verifyBin: args.verifyBin })
 
   for (const result of results) {
     const statusLabel = result.actual === 'error' ? 'ERROR' : result.matchedExpectation ? 'OK' : 'MISMATCH'
@@ -664,6 +1086,10 @@ async function main(): Promise<void> {
 
 const selfUrl = new URL(import.meta.url)
 selfUrl.search = ''
-if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(selfUrl)) {
+if (!isMainThread && parentPort && workerData && typeof workerData === 'object' && 'stageWorker' in workerData) {
+  parentPort.on('message', (task: StageWorkerTask) => {
+    parentPort!.postMessage(executeStage1And2(task))
+  })
+} else if (isMainThread && process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(selfUrl)) {
   await main()
 }

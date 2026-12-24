@@ -101,7 +101,6 @@ test('warmed reading leaves graph fragments to the drawer and restores summary f
   await guide.gotoChapter('en', 'intro')
   await page.locator('.nav a[href="/en/guide/public/apr-18"]').click()
   await expect(guide.chartCard('apr18_0310')).toBeAttached()
-  await page.waitForTimeout(900)
   const target = guide.reading.locator('#apr18_0310')
   const heading = guide.reading.locator('li:has(> a[data-chart][href="#apr18_0310"]) > h2')
   await expect(heading).toHaveText(/\S/)

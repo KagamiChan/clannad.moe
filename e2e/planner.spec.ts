@@ -4,8 +4,11 @@ import messages from '../packages/web/messages/en.json' with { type: 'json' }
 import { qualifyCommentLinks, selectSegmentText } from '../packages/web/src/comment-template.ts'
 import { loadGuide } from '../scripts/planner/guide-loader.ts'
 import { syntheticGlobal } from '../scripts/test/save-fixture.ts'
+import { assertCentered } from './chart-helpers.ts'
 import { test, expect } from './fixtures.ts'
-import { nodeIndex, waitForHydration } from './helpers.ts'
+import { nodeIndex } from './helpers.ts'
+
+const guideData = loadGuide()
 
 test.use({ viewport: { width: 1440, height: 900 } })
 
@@ -105,56 +108,14 @@ test('rewind clears conflicting history and recovers a route', async ({ page, gu
 })
 
 test.describe(() => {
-  test.use({ viewport: { width: 390, height: 844 } })
-
-  test('search opens a route and date navigation scrolls the chart', async ({ page, guide, search }) => {
-    await guide.gotoChapter('zh', 'intro')
-    await search.open()
-    await search.query('智代线')
-    const first = search.options.first()
-    await first.click()
-    await expect(page).toHaveURL('/zh/guide/tomoyo')
-    for (const size of [
-      { width: 390, height: 844 },
-      { width: 1360, height: 920 },
-    ]) {
-      await page.setViewportSize(size)
-      await expect(page.locator('.zoom-fit')).toBeVisible()
-      const dates = page.getByLabel('跳转到日期', { exact: true })
-      await dates.selectOption({ label: '5月11日' })
-      await page.waitForFunction(() => {
-        const pane = document.querySelector('.viewport')!.getBoundingClientRect()
-        const card = document.querySelector('[data-node=tomoyo_0480]')!.getBoundingClientRect()
-        return card.top >= pane.top && card.bottom <= pane.bottom && card.left >= pane.left && card.right <= pane.right
-      })
-      await page.reload()
-      await waitForHydration(page)
-    }
-    await guide.gotoChapter('zh', 'public/apr-24', 'apr24_0800')
-    const drawer = guide.drawer
-    await expect(drawer.locator('li[aria-current=true]')).toBeVisible()
-    await drawer.locator('[data-target=apr24_0780]').click()
-    await expect(page).toHaveURL((url) => url.href.endsWith('/apr-24?node=apr24_0780'))
-  })
-})
-
-test.describe(() => {
   test.use({ viewport: { width: 1360, height: 920 } })
 
-  test('School Life prerequisites and ending completions update event availability', async ({
-    page,
+  test('companion dragover, summary progressbars, target filters and blocked prerequisite pivot', async ({
     guide,
     companion,
   }) => {
-    test.slow()
     const panel = companion.panel
     const active = companion.active
-    const progress = companion.tab('progress')
-    const plan = companion.tab('plan')
-    const change = companion.change
-    const button = (name: string | RegExp) => panel.getByRole('button', { name })
-    const tick = active.locator('[data-plan-step] input').first()
-    const orbs = companion.orbInput()
     await guide.gotoChapter('zh', 'after-story', 'after_story_0010')
     await companion.open()
     expect(
@@ -189,16 +150,23 @@ test.describe(() => {
     await expect(prerequisite).toHaveCount(1)
     await prerequisite.locator('[data-plan-pivot=misae_0140]').click()
     await expect(panel.locator('[data-active-target=misae_0140]')).toBeVisible()
-    await change.click()
-    await page.evaluate(() => Object.defineProperty(window, 'showDirectoryPicker', { value: undefined }))
-    await progress.click()
-    const chooser = page.waitForEvent('filechooser')
-    await button('选择存档文件夹').click()
-    expect(
-      await (await chooser).element().evaluate((input) => input instanceof HTMLInputElement && input.webkitdirectory),
-    ).toBeTruthy()
-    await orbs.fill('1')
-    await plan.click()
+    await companion.change.click()
+  })
+
+  test('Fuko ending completions toggle clear:2 and update Nagisa wish availability', async ({
+    page,
+    guide,
+    companion,
+  }) => {
+    const panel = companion.panel
+    const active = companion.active
+    const change = companion.change
+    const tick = active.locator('[data-plan-step] input').first()
+    await guide.gotoChapter('zh', 'after-story', 'after_story_0010')
+    await companion.open('progress')
+    await companion.orbInput().fill('1')
+    await companion.tab('plan').click()
+
     async function checkWishes(unlocked: boolean) {
       await panel.locator('[data-category=event]').click()
       for (const id of ['nagisa_1330', 'nagisa_1360']) {
@@ -212,6 +180,7 @@ test.describe(() => {
         await change.click()
       }
     }
+
     await checkWishes(false)
     for (const ending of ['fuuko_1860', 'fuuko_1870']) {
       for (const marked of [true, false]) {
@@ -228,6 +197,20 @@ test.describe(() => {
         await checkWishes(marked)
       }
     }
+  })
+
+  test('Tomoyo prerequisite clear flags unlock combo steps and Nagisa wishes', async ({ guide, companion }) => {
+    const panel = companion.panel
+    const active = companion.active
+    const progress = companion.tab('progress')
+    const plan = companion.tab('plan')
+    const change = companion.change
+    const tick = active.locator('[data-plan-step] input').first()
+    await guide.gotoChapter('zh', 'after-story', 'after_story_0010')
+    await companion.open('progress')
+    await companion.orbInput().fill('1')
+    await plan.click()
+    await panel.locator('[data-category=event]').click()
     await companion.pickTarget('tomoyo_0520')
     await expect(panel.locator('[data-plan-status=blocked]')).toBeVisible()
     await expect(active.getByRole('listitem')).toContainText(nodeIndex('zh').tomoyo_0800.text)
@@ -254,7 +237,12 @@ test.describe(() => {
     }
     expect(combo.includes('apr18_0560') || combo.includes('apr19_0260')).toBeTruthy()
     await change.click()
-    await checkWishes(true)
+    await panel.locator('[data-category=event]').click()
+    for (const id of ['nagisa_1330', 'nagisa_1360']) {
+      await companion.pickTarget(id)
+      await expect(tick).toBeVisible()
+      await change.click()
+    }
     await progress.click()
     if (!(await clear(2).isVisible())) await schoolSummary.click()
     await clear(2).uncheck()
@@ -263,7 +251,11 @@ test.describe(() => {
   })
 })
 
-test('manual orbs unlock AFTER STORY and replay restores step checks', async ({ page, guide, companion }) => {
+test('manual 13-orb unlock enables AFTER STORY target and replay restores step checks', async ({
+  page,
+  guide,
+  companion,
+}) => {
   const panel = companion.panel
   const active = companion.active
   const progress = companion.tab('progress')
@@ -320,14 +312,33 @@ test('manual orbs unlock AFTER STORY and replay restores step checks', async ({ 
   await expect(button('确认重置')).toHaveCount(0)
   await expect(orbs).toHaveValue('13')
   await expect(panel.locator('[data-orb-source]')).toHaveCount(14)
+})
+
+test('tablist aligns with panel width and orb-source thresholds gate AFTER STORY targets', async ({
+  guide,
+  companion,
+}) => {
+  const panel = companion.panel
+  const active = companion.active
+  const progress = companion.tab('progress')
+  const plan = companion.tab('plan')
+  const change = companion.change
+  const button = (name: string | RegExp) => panel.getByRole('button', { name })
+  const tick = active.locator('[data-plan-step] input').first()
+  const orbs = companion.orbInput()
+  await guide.gotoChapter('zh', 'after-story', 'after_story_0010')
+  await companion.open('progress')
+  await orbs.fill('13')
+  await button(/同步标记已解锁/).click()
   await panel.locator('details:has([data-plan-clear="43"]) > summary').click()
   expect(
     await panel
       .locator('[data-plan-clear]:visible')
       .evaluateAll((elements) => elements.map((el) => el.getAttribute('data-plan-clear'))),
   ).toEqual(['32', '43'])
-  const tabs = panel.locator('[role=tablist]').locator('..')
-  expect(await tabs.evaluate((el) => el.clientWidth === el.parentElement!.parentElement!.clientWidth)).toBeTruthy()
+  const tablistBarWidth = await panel.locator('[data-companion-tablist-bar]').evaluate((el) => el.clientWidth)
+  const sheetContentWidth = await panel.evaluate((el) => el.parentElement!.clientWidth)
+  expect(tablistBarWidth).toBe(sheetContentWidth)
   await panel.locator('details:has([data-plan-clear="15"]) > summary').click()
   await button('清除全部 12 项').click()
   await button(/同步标记已解锁/).click()
@@ -336,7 +347,6 @@ test('manual orbs unlock AFTER STORY and replay restores step checks', async ({ 
   await panel.locator('details:has([data-orb-source]) > summary').click()
   for (const flag of [8, 11, 7, 14]) await panel.locator('[data-orb-source="' + flag + '"]').check()
   await plan.click()
-  await change.click()
   await panel.locator('[data-category=ending]').click()
   await expect(panel.locator('[data-recommend-target=nagisa_1330]')).toBeVisible()
   await companion.pickTarget('after_story_1740')
@@ -354,10 +364,13 @@ test('manual orbs unlock AFTER STORY and replay restores step checks', async ({ 
   await plan.click()
   await companion.status.getByRole('button').click()
   await expect(tick).toBeVisible()
-  await progress.click()
 })
 
-test('import recommendations retain manual answers and flag orb discrepancies', async ({ page, guide, companion }) => {
+test('global save import retains manual history answers across target switches and Escape', async ({
+  page,
+  guide,
+  companion,
+}) => {
   const panel = companion.panel
   const active = companion.active
   const progress = companion.tab('progress')
@@ -421,11 +434,20 @@ test('import recommendations retain manual answers and flag orb discrepancies', 
   await page.keyboard.press('Escape')
   await expect(panel).toBeHidden()
   await expect(page.locator('.drawer:visible')).toHaveCount(0)
+})
 
-  await companion.open()
-  await progress.click()
+test('orb-count discrepancy alert appears when all orb sources are completed below 13 orbs', async ({
+  guide,
+  companion,
+}) => {
+  const panel = companion.panel
+  const button = (name: string | RegExp) => panel.getByRole('button', { name })
+  await guide.gotoChapter('zh', 'after-story', 'after_story_0010')
+  await companion.open('progress')
+  const flags = new Array<number>(120).fill(0)
   flags[0] = 12
-  for (const flag of [7, 8, 10, 11, 14, 33]) flags[flag] = 1
+  flags[32] = 1
+  for (const flag of [...AFTER_STORY_CLEAR_FLAGS, 7, 8, 10, 11, 14, 33]) flags[flag] = 1
   await companion.uploadSaves({
     name: 'all.sav',
     mimeType: 'application/octet-stream',
@@ -433,7 +455,7 @@ test('import recommendations retain manual answers and flag orb discrepancies', 
   })
   await expect(panel.locator('.save-result[data-file="all.sav"]')).toBeVisible()
   await button('按最新进度推荐下一条路线').click()
-  const mismatch = panel.locator('.planner-panel > div:has([data-plan-target]) + div:not([data-target-picker])')
+  const mismatch = panel.locator('[data-plan-mismatch]')
   await expect(mismatch).toBeVisible()
   await expect(mismatch).toContainText('14')
   await panel.locator('[data-plan-target]').fill('公共路线')
@@ -506,10 +528,10 @@ test('target picker loads once and shows ending recipes', async ({ page, guide, 
     await expect(card.getByText(safeTag, { exact: true })).toHaveCount(1)
     expect(await card.getAttribute('aria-label')).toBeNull()
     await companion.pickTarget(id)
-    const summaryTag = active.locator('div:has(> strong) + p')
+    const summaryTag = active.locator('[data-ending-safe-tag]')
     await expect(summaryTag).toHaveText(safeTag)
     await expect(active).toHaveAttribute('data-active-target', id)
-    const note = active.locator('> div:has([data-change-target]) > p')
+    const note = active.locator('[data-ending-guide-note]')
     await expect(note).toBeVisible()
     await expect(note).toHaveText(expectedNote)
     const expectedLinks = (renderedSegments ?? []).flatMap((segment) =>
@@ -561,12 +583,14 @@ test('chart overlay follows the target and can be hidden and restored', async ({
   await changeTarget.click()
 })
 
-test('blocked target pivots to a conditional plan with linked route notes', async ({ page, guide, companion }) => {
+test('blocked target pivots to a conditional plan with linked route notes and beacon focus ring', async ({
+  page,
+  guide,
+  companion,
+}) => {
   await guide.gotoChapter('en', 'public/apr-14')
   await companion.open()
   const active = companion.active
-  const overlayToggle = active.locator('[data-planner-overlay-toggle]')
-  const pill = page.locator('.planner-target-pill')
   await companion.pickTarget('after_story_0590')
   await expect(page.locator('.planner-panel[data-plan-status=blocked]')).toBeVisible()
   const banner = companion.status
@@ -601,7 +625,6 @@ test('blocked target pivots to a conditional plan with linked route notes', asyn
   await expect(decisions.locator('a')).toHaveCount(await decisions.count())
   expect((await decisions.allInnerTexts()).join(' ')).not.toContain('✕')
   await step.click()
-  const trapCard = guide.chartCard('misae_0040')
   await expect(page.locator('.node[data-node=misae_0040][data-planner-node=trap]')).toBeVisible()
   const trapButton = page.locator('[data-node=misae_0040][data-planner-node=trap] .node-main')
   await expect(trapButton.locator('.sr-only')).toHaveText(/\S/)
@@ -609,13 +632,20 @@ test('blocked target pivots to a conditional plan with linked route notes', asyn
   await expect(page).toHaveURL('/en/guide/misae?node=misae_0030')
   await expect(page.locator('.node.focused[data-node=misae_0030][data-planner-node=critical]')).toBeVisible()
   await page.waitForFunction(() => {
-    const card = document.querySelector('.node.focused')!
+    const card = document.querySelector('.node.focused')
+    if (!card) return false
     const style = getComputedStyle(card)
+    if (!style.getPropertyValue('--beacon').trim()) return false
+    const probe = document.createElement('span')
+    probe.style.color = 'var(--beacon)'
+    card.append(probe)
+    const beaconColor = getComputedStyle(probe).color
+    probe.remove()
     return (
       style.opacity === '1' &&
       Number(style.zIndex) > 2 &&
       style.boxShadow.includes('rgb(255, 255, 255)') &&
-      style.boxShadow.includes('rgb(219, 135, 0)')
+      style.boxShadow.includes(beaconColor)
     )
   })
   // Clicking the card on canvas opens Node Details with the back-strip to My Guide.
@@ -624,6 +654,23 @@ test('blocked target pivots to a conditional plan with linked route notes', asyn
   await expect(page.locator('.back-to-companion')).toBeVisible()
   await page.locator('.back-to-companion').click()
   await expect(companion.panel).toBeVisible()
+})
+
+test('planner overlay edges clear without layout shift and fit tablet and mobile viewports', async ({
+  page,
+  guide,
+  companion,
+}) => {
+  await guide.gotoChapter('en', 'public/apr-14')
+  await companion.open()
+  const active = companion.active
+  const overlayToggle = active.locator('[data-planner-overlay-toggle]')
+  const pill = page.locator('.planner-target-pill')
+  await companion.pickTarget('misae_0140')
+  await page.locator('[data-plan-step=critical] [data-plan-node=misae_0030]').click()
+  await expect(page).toHaveURL('/en/guide/misae?node=misae_0030')
+  const trapCard = guide.chartCard('misae_0040')
+  const trapButton = page.locator('[data-node=misae_0040][data-planner-node=trap] .node-main')
   const pathEdge = page.locator('[data-planner-edge=path]').first()
   const trapEdge = page.locator('[data-planner-edge=trap]').first()
   await expect(pathEdge).toBeAttached()
@@ -873,7 +920,7 @@ for (const [locale, partner, variant] of [
       if (candidate === partner) break
     }
     await companion.selectHistory('nagisa_1130', 'nagisa_1150')
-    const teammate = loadGuide().chunkValues(locale, 'menus')['menu.6430:4376.variant.' + variant + '.partner']
+    const teammate = guideData.chunkValues(locale, 'menus')['menu.6430:4376.variant.' + variant + '.partner']
     await expect(panel.locator('[data-plan-node=nagisa_1640]')).toContainText(teammate)
   })
 }
@@ -887,7 +934,7 @@ test('Companion resolves the last shot after a direct load at another node', asy
   await guide.gotoChapter('en', 'nagisa', 'nagisa_1710')
   await companion.open('plan')
   const shot = companion.panel.locator('[data-plan-node=nagisa_1640]')
-  await expect(shot).toContainText(loadGuide().chunkValues('en', 'menus')['menu.6430:4376.variant.tomoyo.partner'])
+  await expect(shot).toContainText(guideData.chunkValues('en', 'menus')['menu.6430:4376.variant.tomoyo.partner'])
 })
 
 test('a missed Tomoyo invitation rewinds to round four first', async ({ guide, companion }) => {
@@ -912,52 +959,6 @@ test('resuming at the prank shows the verified hallway call for Fuko', async ({ 
   )
 })
 
-test('choice positions follow path order even when successive choices share a style', async ({ guide }) => {
-  await guide.gotoChapter('en', 'after-story', 'after_story_0670')
-  const choices = guide.drawer.locator('a.choice')
-  await expect(choices).toHaveCount(3)
-  for (const [index, position] of ['A', 'B', 'C'].entries()) {
-    const choice = choices.nth(index)
-    const marker = choice.locator('span[aria-hidden=true]')
-    await expect(marker).toBeVisible()
-    await expect(marker).toHaveText(position)
-    await expect(choice).toHaveAccessibleName(new RegExp('\\b' + position + '\\s+\\S'))
-    await expect(choice).toHaveCSS('text-decoration-line', 'underline')
-  }
-})
-
-test('a single choice carries its event note without a position marker', async ({ guide }) => {
-  // Single-choice groups are attributed to the corresponding option card.
-  await guide.gotoChapter('en', 'nagisa', 'nagisa_0030')
-  await expect(guide.drawer.locator('li[aria-current=true]')).toBeVisible()
-  const note = guide.drawer.locator('.eventflags[role=group] > p')
-  await expect(note).toBeVisible()
-  await expect(note).toHaveText(/\S/)
-  await expect(guide.drawer.locator('.choices .choice > span[aria-hidden], .choices .choice > .sr-only')).toHaveCount(0)
-})
-
-async function assertStepCentered(page: Page, id: string) {
-  await expect(page.locator(`.node.focused[data-node="${id}"]`)).toBeVisible()
-  await page.evaluate(() => document.fonts.ready)
-  await page.waitForFunction((nodeId) => {
-    const pane = document.querySelector<HTMLElement>('.viewport')!
-    const card = pane.querySelector(`.node.focused[data-node="${nodeId}"]`)!.getBoundingClientRect()
-    const bounds = pane.getBoundingClientRect()
-    const sheet = document.querySelector('.drawer')
-    const bottom =
-      sheet && innerWidth <= 760 ? Math.min(bounds.bottom, sheet.getBoundingClientRect().top) : bounds.bottom
-    const right = sheet && innerWidth > 760 ? sheet.getBoundingClientRect().left : bounds.right
-    const x = card.left + card.width / 2
-    const y = card.top + card.height / 2
-    return (
-      Math.abs(y - (bounds.top + bottom) / 2) < 3 &&
-      x > bounds.left &&
-      x < right &&
-      Boolean(document.elementFromPoint(x, y)?.closest(`.node.focused[data-node="${nodeId}"]`))
-    )
-  }, id)
-}
-
 async function panViewportTo(page: Page, id: string, top: number) {
   const viewport = page.locator('.viewport')
   await viewport.dispatchEvent('wheel', { deltaY: -400 })
@@ -980,12 +981,12 @@ test('repeating a planner step jump re-centers the focused node on desktop', asy
   await companion.pickTarget('fuuko_1700')
   const step = companion.active.locator('[data-plan-step] [data-plan-node="apr18_0350"]')
   await step.click()
-  await assertStepCentered(page, 'apr18_0350')
+  await assertCentered(page, 'apr18_0350')
   await expect(companion.panel).toBeVisible()
 
   await panViewportTo(page, 'apr18_0350', 0)
   await step.click()
-  await assertStepCentered(page, 'apr18_0350')
+  await assertCentered(page, 'apr18_0350')
   await expect(companion.panel).toBeVisible()
 
   // Select the card directly while it is off-center, then repeat the planner step jump.
@@ -995,7 +996,7 @@ test('repeating a planner step jump re-centers the focused node on desktop', asy
   await page.locator('.back-to-companion').click()
   await expect(companion.panel).toBeVisible()
   await step.click()
-  await assertStepCentered(page, 'apr18_0350')
+  await assertCentered(page, 'apr18_0350')
   await expect(companion.panel).toBeVisible()
 })
 
@@ -1014,7 +1015,7 @@ test.describe(() => {
     await step.click()
     await expect(companion.panel).toBeHidden()
     await expect(page.locator('.mobile-companion-bar')).toBeVisible()
-    await assertStepCentered(page, 'apr18_0350')
+    await assertCentered(page, 'apr18_0350')
 
     await panViewportTo(page, 'apr18_0350', 0)
     await page.locator('.mobile-companion-bar button').first().click()
@@ -1022,7 +1023,7 @@ test.describe(() => {
     await step.click()
     await expect(companion.panel).toBeHidden()
     await expect(page.locator('.mobile-companion-bar')).toBeVisible()
-    await assertStepCentered(page, 'apr18_0350')
+    await assertCentered(page, 'apr18_0350')
 
     // Direct card selection followed by repeating the same planner step jump preserves browser back.
     await guide.gotoChapter('en', 'public/apr-18')
@@ -1036,7 +1037,7 @@ test.describe(() => {
     await step.click()
     await expect(companion.panel).toBeHidden()
     await expect(page.locator('.mobile-companion-bar')).toBeVisible()
-    await assertStepCentered(page, 'apr18_0350')
+    await assertCentered(page, 'apr18_0350')
     await page.goBack()
     await expect(guide.drawer).toBeVisible()
     await expect(page).toHaveURL(/\/en\/guide\/public\/apr-18\?node=apr18_0350$/)

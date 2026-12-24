@@ -103,8 +103,6 @@
     "subgraph.group_apr24_0630.label": "Fuko Master (4)",
     "subgraph.group_apr24_0310.label": "A",
     "node.apr24_0490.comment.select": "After {2}, you commit to {0} only if the next card, {1}, shows {3} or the menu was skipped.",
-    "node.apr24_0731.text": "On Nagisa’s route",
-    "aside.prankLevelOrMaster": "Gains a level or reaches Master",
-    "aside.prankLevelUp": "Gains a level"
+    "node.apr24_0731.text": "On Nagisa’s route"
   }
 }
