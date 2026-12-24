@@ -1,7 +1,7 @@
 import { Button, buttonVariants } from '@/components/ui/button'
-import { Badge } from '@/components/ui/badge'
+import { EndingSafeTagBadge } from '@/components/ui/badge'
 import { Separator } from '@/components/ui/separator'
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { Fragment, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { Skeleton } from '@/components/ui/skeleton'
 import { getCachedChapter, loadChapter, withLiveSavePoint } from './chapter-content'
 import { useAsyncResource } from './use-async-resource'
@@ -240,11 +240,7 @@ export function ChapterReading({
                         title={node.title}
                       />
                       {node.returnsToMenu && <ReturnToMenuBadge lang={lang} />}
-                      {node.safeTag && (
-                        <Badge variant="gold" size="compact" className="whitespace-normal">
-                          {node.safeTag}
-                        </Badge>
-                      )}
+                      {node.safeTag && <EndingSafeTagBadge>{node.safeTag}</EndingSafeTagBadge>}
                     </p>
                     <h2 className="inline font-semibold text-[var(--accent-sky-deep)]">{node.title}</h2>{' '}
                     <ReferenceToken
@@ -263,9 +259,20 @@ export function ChapterReading({
                     )}
                     {node.noteHeading && <h3 className="mt-2 font-semibold">{node.noteHeading}</h3>}
                     {node.notes.map((note) => (
-                      <p key={note.id} className="my-2">
-                        {note.parts ? note.parts.map(renderPart) : note.text}
-                      </p>
+                      <Fragment key={note.id}>
+                        {(!note.parts || note.parts.length > 0) && (
+                          <p className="my-2 whitespace-pre-line">
+                            {note.parts ? note.parts.map(renderPart) : note.text}
+                          </p>
+                        )}
+                        {note.bullets && note.bullets.length > 0 && (
+                          <ul className="my-2 list-disc pl-5">
+                            {note.bullets.map((item, index) => (
+                              <li key={index}>{item.parts.map(renderPart)}</li>
+                            ))}
+                          </ul>
+                        )}
+                      </Fragment>
                     ))}
                     {groups.map((group, index) => (
                       <Group key={index} group={group} renderPart={renderPart} />

@@ -5,7 +5,7 @@ import type { CardKind } from './node-schema'
 
 type ChapterTarget = { sectionId: string; nodeId?: string }
 export type ChapterPart = { text: string; target?: ChapterTarget }
-export type ChapterNote = { id: string; text: string; parts?: ChapterPart[] }
+export type ChapterNote = { id: string; text: string; parts?: ChapterPart[]; bullets?: ChapterItem[] }
 export type ChapterParentLink = { label: string; parts: ChapterPart[] }
 export type ChapterItem = { id?: string; parts: ChapterPart[]; groups?: ChapterGroup[] }
 export type ChapterGroup = {

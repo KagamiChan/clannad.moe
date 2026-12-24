@@ -115,8 +115,7 @@ type FactContext = {
     | {
         source: ChoiceRef
         heading: string
-        lead: string
-        description: string
+        summary: string
         rules: NonNullable<NonNullable<GraphNode['comment']>['rules']>
       }
     | undefined
@@ -222,7 +221,12 @@ export function nodeFacts(section: Section, node: GraphNode, lang: Lang, context
   }))
   const owned = comment && { id: node.id + ':comment', comment }
   const readingNotes = [...asideNotes, ...notes]
-  if (owned?.comment.summary) readingNotes.push({ id: owned.id + ':summary', text: owned.comment.summary })
+  if (owned?.comment.summary)
+    readingNotes.push({
+      id: owned.id + ':summary',
+      text: owned.comment.summary,
+      segments: owned.comment.summarySegments,
+    })
   const caution = comment?.caution ? { text: comment.caution, segments: comment.cautionSegments } : undefined
   const supplement =
     model.semanticKind === 'condition' && comment

@@ -456,20 +456,56 @@ test('drawer, cached reading and full Markdown agree on node facts in every loca
           }
         }
         if (facts.explanation) {
-          const description = facts.explanation.description
-          assert.ok(description.endsWith(key === 'en' ? ':' : '：'), id)
-          assert.ok(exported.includes(description + '\n\n- '), id)
-          for (const surface of [drawer, html]) assert.ok(surface.includes(description), id)
+          const summary = facts.explanation.summary
+          assert.ok(summary.endsWith(key === 'en' ? ':' : '：'), id)
+          assert.ok(exported.includes(summary + '\n\n- '), id)
+          for (const surface of [drawer, html]) assert.ok(surface.includes(summary), id)
         }
         if (id === 'apr15_0320') {
-          const caution = exported.split('**' + ui.ui_caution + '**')[1].split('\n\n')[1]
-          assert.deepEqual(
-            caution
+          assert.ok(drawer.includes('data-note-tier="info"'), id)
+          assert.ok(!drawer.includes('data-caution'), id)
+          assert.ok(drawer.includes('/guide/nagisa'), id)
+          assert.ok(!exported.includes('**' + ui.ui_caution + '**'), id)
+          const lines = entry.notes[0]
+          assert.equal(lines.bullets?.length, 2, id)
+          const noteLines = [
+            exported.split('### ' + ui.ui_note_label + sep + title + '\n\n')[1].split('\n\n')[0],
+            ...exported
+              .split('### ' + ui.ui_note_label + sep + title + '\n\n')[1]
+              .split('\n\n')[1]
               .trim()
-              .split('\n')
-              .map((line) => count(line, '](')),
+              .split('\n'),
+          ]
+          assert.deepEqual(
+            noteLines.map((line) => count(line, '](')),
             [0, 1, 0],
           )
+        }
+        if (id === 'apr15_0120' || id === 'apr15_0130') {
+          assert.equal(facts.borrowed?.hasCaution, false, id)
+          const summaryBlock = drawer.split('data-parent-menu-notes=')[1].split('</summary>')[0]
+          assert.ok(!summaryBlock.includes(ui.ui_caution), id)
+        }
+        if (
+          [
+            'misae_0020',
+            'nagisa_2010',
+            'gunfight_0770',
+            'gunfight_0780',
+            'gunfight_0810',
+            'gunfight_0830',
+            'apr14_0080',
+            'apr15_0080',
+            'apr22_0820',
+            'apr23_0500',
+            'after_story_0550',
+            'after_story_0640',
+            'after_story_1250',
+            'nagisa_1330',
+            'nagisa_1360',
+          ].includes(id)
+        ) {
+          assert.ok(drawer.includes('data-note-tier="emphasis"') && drawer.includes('data-caution'), id)
         }
         if (expected) {
           const target = guide.nodeIndex.get(expected.nodeId)!.node
@@ -576,6 +612,8 @@ test('drawer, cached reading and full Markdown agree on node facts in every loca
               const summaryBlock = disclosureBlock.split('</summary>')[0]
               assert.ok(summaryBlock.includes(ui.ui_caution), id)
               assert.ok(disclosureBlock.includes(ui.ui_caution), id)
+            } else if (['misae_0020', 'apr14_0080', 'apr15_0080'].includes(parentNotes.node.id)) {
+              assert.fail(`expected parent menu caution badge on ${id} from ${parentNotes.node.id}`)
             }
           }
         }
@@ -2030,4 +2068,98 @@ test('unified 5-dimension semantic projection preserves parity across detail, ch
   assert.ok(htmlWithRef.includes('data-group="savePoint"'))
   assert.ok(!htmlWithCleared.includes('data-group="savePoint"'))
   assert.equal(getCachedChapter('nagisa', 'en'), cachedBefore)
+})
+
+test('NodeDetailHeader planner badges, ending safeTag card slots, and path-scoped optionGroups guardrail', async () => {
+  const server = await presentationServer()
+  onTestFinished(() => server.close())
+  const ui = JSON.parse(fs.readFileSync('packages/web/messages/en.json', 'utf8')) as Record<string, string>
+  const [{ NodeDetailPanel }, { FlowchartNodeCard }, { loadUi }] = await Promise.all([
+    server.ssrLoadModule('/src/node-detail-panel.tsx'),
+    server.ssrLoadModule('/src/flowchart-node-card.tsx'),
+    server.ssrLoadModule('/src/i18n.ts'),
+  ])
+  await loadUi('en')
+
+  // 1. NodeDetailHeader renders inline planner status badges matching FlowchartNodeCard
+  const apr16 = guide.sections.get('public/apr-16')!
+  const apr16Localized = localizeSection(apr16, readLocale('en', 'sections/public/apr-16.json').values, {
+    choices: liveChoiceNodes(menuTable),
+    liveMenuIds: [...liveChoices],
+  })
+  const sampleNode = apr16Localized.nodes.find((node) => node.id === 'apr16_0430')!
+  const apr16Attribution = buildOptionAttribution(apr16Localized, eventMarks)
+  const baseDrawerProps = {
+    data: apr16Localized,
+    node: sampleNode,
+    attribution: apr16Attribution,
+    lang: 'en' as const,
+    chapterHeading: apr16Localized.title,
+    jumpToNode: () => {},
+    navigateNode: () => {},
+  }
+  const noneHeader = renderSurface(NodeDetailPanel, baseDrawerProps).split('</header>')[0]
+  for (const label of [ui.ui_plan_key_choice, ui.ui_plan_path, ui.ui_plan_trap]) {
+    assert.ok(!noneHeader.includes(label), `drawer without planner should omit ${label}`)
+  }
+  for (const [planner, label] of [
+    ['critical', ui.ui_plan_key_choice],
+    ['path', ui.ui_plan_path],
+    ['trap', ui.ui_plan_trap],
+  ] as const) {
+    const header = renderSurface(NodeDetailPanel, { ...baseDrawerProps, planner }).split('</header>')[0]
+    assert.ok(header.includes(label), `drawer with planner=${planner} should include ${label}`)
+    assert.ok(!header.includes('-top-2.5'), `drawer planner=${planner} badge must be inline, not corner-placed`)
+  }
+
+  // 2. Ending cardSlots include safeTag, measureCardHeight accounts for it, and FlowchartNodeCard renders it on dark surface
+  const afterStory = guide.sections.get('after-story')!
+  const afterLocalized = localizeSection(afterStory, readLocale('en', 'sections/after-story.json').values, {
+    choices: liveChoiceNodes(menuTable),
+    liveMenuIds: [...liveChoices],
+  })
+  const afterAttribution = buildOptionAttribution(afterLocalized, eventMarks)
+  const endingNode = afterLocalized.nodes.find((node) => node.id === 'after_story_1860')!
+  const safeTag = endingNode.endingMeta!.safeTag
+  const slots = cardSlots(afterLocalized, endingNode, afterAttribution)
+  assert.ok(slots.badges.some((badge) => badge.kind === 'safeTag' && badge.label === safeTag))
+  const withoutSafeTag = { ...slots, badges: slots.badges.filter((badge) => badge.kind !== 'safeTag') }
+  assert.ok(measureCardHeight(slots) > measureCardHeight(withoutSafeTag))
+
+  const endingCardHtml = renderSurface(FlowchartNodeCard, {
+    slots,
+    kind: 'quit',
+    lang: 'en',
+    positiveEnding: true,
+    planner: 'path',
+    onPrimary: () => {},
+  })
+  assert.ok(endingCardHtml.includes(safeTag), 'FlowchartNodeCard should render ending safeTag')
+  assert.ok(endingCardHtml.includes('text-[#fff8e8]'), 'ending card safeTag should use dark-surface badge styling')
+  assert.ok(endingCardHtml.includes('-top-2.5'), 'FlowchartNodeCard PathBadge should preserve corner placement')
+
+  // 3. Guardrail: path-scoped optionGroups menus keep empty header eventMarks
+  const pathScopedMenus = [
+    ['after-story', 'after_story_0670'],
+    ['nagisa', 'nagisa_0300'],
+    ['nagisa', 'nagisa_0450'],
+    ['nagisa', 'nagisa_0830'],
+    ['public/apr-15', 'apr15_0110'],
+    ['public/apr-15', 'apr15_0170'],
+    ['public/apr-17', 'apr17_0360'],
+    ['public/apr-17', 'apr17_0450'],
+    ['public/apr-20', 'apr20_0120'],
+  ] as const
+  for (const [sectionId, nodeId] of pathScopedMenus) {
+    const neutral = guide.sections.get(sectionId)!
+    const localized = localizeSection(neutral, readLocale('en', `sections/${sectionId}.json`).values, {
+      choices: liveChoiceNodes(menuTable),
+      liveMenuIds: [...liveChoices],
+    })
+    const node = localized.nodes.find((item) => item.id === nodeId)!
+    const attribution = buildOptionAttribution(localized, eventMarks)
+    const facts = nodeFacts(localized, node, 'en', { attribution, skipExplanation: () => undefined })
+    assert.ok(facts.paths.length > 0, `${nodeId} should have path-scoped optionGroups`)
+    assert.deepEqual(facts.eventMarks, [], `${nodeId} must omit menu-header eventMarks`)
+  }
 })

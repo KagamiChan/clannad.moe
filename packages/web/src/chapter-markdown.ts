@@ -136,8 +136,12 @@ export function renderChapterMarkdown(chapter: ChapterContent, edges: Edge[]) {
         : context(node.id)),
       ...(node.noteHeading ? ['### ' + markdownText(node.noteHeading), ''] : []),
       ...node.notes.flatMap((note) => [
-        note.parts ? renderParts(note.parts, chapter.lang) : markdownText(note.text),
-        '',
+        ...(!note.parts || note.parts.length > 0
+          ? [note.parts ? renderParts(note.parts, chapter.lang) : markdownText(note.text), '']
+          : []),
+        ...(note.bullets?.length
+          ? [...note.bullets.map((item) => '- ' + renderParts(item.parts, chapter.lang).replaceAll('\n', '\n  ')), '']
+          : []),
       ]),
       ...node.groups.flatMap((group) => [...renderGroup(group, chapter.lang), '']),
     ]),

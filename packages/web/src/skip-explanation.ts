@@ -15,12 +15,29 @@ export function skipExplanationNodeIds(nodeId: string): string[] {
   return ids
 }
 
+const SKIP_SUMMARY = {
+  only: {
+    path: m.ui_skip_only_path,
+    paths: m.ui_skip_only_paths,
+    bypasses: m.ui_skip_only_bypasses,
+  },
+  also: {
+    path: m.ui_skip_also_path,
+    paths: m.ui_skip_also_paths,
+    bypasses: m.ui_skip_also_bypasses,
+  },
+  formula: {
+    path: m.ui_skip_formula_path,
+    paths: m.ui_skip_formula_paths,
+    bypasses: m.ui_skip_formula_bypasses,
+  },
+} as const
+
 export function skipExplanation(node: GraphNode, index: ReadonlyMap<string, NodeIndexEntry>, lang: Lang) {
   const path = paths[node.id]
   if (!path) return
   const locale = { locale: lang }
   const source = { nodeId: path.source, sectionId: index.get(path.source)!.sectionId }
-  const lead = node.skippedOnly ? m.ui_skip_only : node.choiceRef ? m.ui_skip_also : m.ui_skip_formula
   const seen = new Set<string>()
   const rules: NonNullable<NonNullable<GraphNode['comment']>['rules']> = []
   function link(nodeId: string): CommentSelectSegment {
@@ -38,12 +55,12 @@ export function skipExplanation(node: GraphNode, index: ReadonlyMap<string, Node
     seen.add(key)
     rules.push({ kind: path.excluded ? 'exclude' : 'case', date, segments })
   }
-  const description = !path.excluded ? m.ui_skip_bypasses : rules.length === 1 ? m.ui_skip_path : m.ui_skip_paths
+  const mode = node.skippedOnly ? 'only' : node.choiceRef ? 'also' : 'formula'
+  const rule = !path.excluded ? 'bypasses' : rules.length === 1 ? 'path' : 'paths'
   return {
     source,
     heading: m.ui_skip_heading({}, locale),
-    lead: lead({}, locale),
-    description: description({}, locale),
+    summary: SKIP_SUMMARY[mode][rule]({}, locale),
     rules,
   }
 }

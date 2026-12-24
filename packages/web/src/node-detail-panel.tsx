@@ -8,10 +8,20 @@ import { DisclosureCard } from '@/components/ui/disclosure'
 import { Separator } from '@/components/ui/separator'
 import { Fragment, useMemo, type ReactNode } from 'react'
 import type { SemanticNodeKind } from '@clannad/core/node-schema'
+import type { plannerState } from './node-schema'
 import type { OptionAttribution } from '@clannad/core/option-events'
 import { ArrowUpRight } from 'lucide-react'
-import { Badge } from '@/components/ui/badge'
-import { CardKindPill, EventBadge, ReturnToMenuBadge, RouteEffectBadge, SkipBadge } from './flowchart-node-card'
+import { Badge, EndingSafeTagBadge } from '@/components/ui/badge'
+import {
+  CardKindPill,
+  EventBadge,
+  KeyChoiceBadge,
+  PathBadge,
+  ReturnToMenuBadge,
+  RouteEffectBadge,
+  SkipBadge,
+  TrapBadge,
+} from './flowchart-node-card'
 import {
   ChoiceHint,
   CommentBody,
@@ -31,7 +41,7 @@ import {
   projectNodeSemantics,
   type NodeSemanticProjection,
 } from './presentation'
-import { localeParens, localeSeparator, m, sectionTitle, type Lang } from './i18n'
+import { localeSeparator, m, sectionTitle, type Lang } from './i18n'
 import { jumpTargetTitle } from './manifest'
 import type { GraphNode, Section } from '@clannad/core/types'
 import { Skeleton } from '@/components/ui/skeleton'
@@ -56,6 +66,7 @@ type PanelProps = {
   nodeIndex?: ReadonlyMap<string, NodeIndexEntry>
   jumpToNode: (section: string, id: string) => void
   navigateNode: (id: string) => void
+  planner?: ReturnType<typeof plannerState>
   planFromHere?: () => void
 }
 
@@ -63,7 +74,7 @@ const action = 'h-auto justify-start py-2 text-left whitespace-normal text-[var(
 
 const card = 'grid gap-3 p-3 text-sm leading-relaxed text-[var(--ink-secondary)] [&>*]:my-0'
 
-function NodeDetailHeader({ facts, projection, qualifiedTitle: title, chapterHeading, node: n, lang }: Props) {
+function NodeDetailHeader({ facts, projection, qualifiedTitle: title, chapterHeading, node: n, lang, planner }: Props) {
   const { semanticKind, cardKind, endingKind, positiveEnding, returnsToMenu, safeTag } = projection.header
   const events = facts.eventMarks
   return (
@@ -81,8 +92,11 @@ function NodeDetailHeader({ facts, projection, qualifiedTitle: title, chapterHea
         <small className="drawer-eyebrow text-xs font-medium text-[var(--ink-muted)]">{chapterHeading}</small>
       </div>
       <h2 className="drawer-title mt-1 text-xl leading-snug font-semibold text-[var(--ink-primary)]">{title}</h2>
-      {(n.skipBadge || n.routeBadges.length > 0 || events.length > 0 || safeTag) && (
+      {(planner || n.skipBadge || n.routeBadges.length > 0 || events.length > 0 || safeTag) && (
         <div className="mt-2 flex flex-wrap gap-1.5">
+          {planner === 'critical' && <KeyChoiceBadge lang={lang} placement="inline" />}
+          {planner === 'path' && <PathBadge lang={lang} placement="inline" />}
+          {planner === 'trap' && <TrapBadge lang={lang} />}
           {n.skipBadge && <SkipBadge lang={lang} badge={n.skipBadge} />}
           {n.routeBadges.map((badge, index) => (
             <RouteEffectBadge key={index} lang={lang} effect={badge.effect} label={badge.label} />
@@ -90,11 +104,7 @@ function NodeDetailHeader({ facts, projection, qualifiedTitle: title, chapterHea
           {events.map((mark) => (
             <EventBadge full key={mark} lang={lang} mark={mark} />
           ))}
-          {safeTag && (
-            <Badge variant="gold" size="compact" className="whitespace-normal">
-              {safeTag}
-            </Badge>
-          )}
+          {safeTag && <EndingSafeTagBadge>{safeTag}</EndingSafeTagBadge>}
         </div>
       )}
     </header>
@@ -248,6 +258,7 @@ function destination(props: Props, id: string, exit: boolean) {
 function sourceLink(props: Props, label: string, ref: NodeRef, condition?: GraphNode) {
   const text = lookup(props, ref.nodeId)
   const { lang, jumpToNode } = props
+  const showTitle = Boolean(condition || text?.text !== props.node.text)
   return (
     <Button
       variant="outline"
@@ -261,12 +272,14 @@ function sourceLink(props: Props, label: string, ref: NodeRef, condition?: Graph
           {localeSeparator(lang)}
           {jumpTargetTitle(ref.sectionId, lang)}
         </span>
-        <span className="mt-1 block text-sm leading-relaxed">
-          <ReferenceToken reference={ref}>
-            {condition && condition.text + ' → '}
-            {text?.text ?? label}
-          </ReferenceToken>
-        </span>
+        {showTitle && (
+          <span className="mt-1 block text-sm leading-relaxed">
+            <ReferenceToken reference={ref}>
+              {condition && condition.text + ' → '}
+              {text?.text ?? label}
+            </ReferenceToken>
+          </span>
+        )}
       </span>
       <ArrowUpRight size={15} className="shrink-0 text-[var(--accent-sky-deep)]" aria-hidden />
     </Button>
@@ -440,11 +453,42 @@ function SavePrior({ lang, earlier, outcome }: { lang: Lang; earlier: SaveReason
   )
 }
 
+type SaveArmDestination = ActiveSavePoint['arms'][number]['destinations'][number]
+
+type PriorDestinationGroup = {
+  key: string
+  earlier: SaveReason[]
+  outcome: SaveReason[]
+  destinations: SaveArmDestination[]
+}
+
+function groupDestinationsByPrior(destinations: SaveArmDestination[]): PriorDestinationGroup[] {
+  const groups = new Map<string, PriorDestinationGroup>()
+  for (const dest of destinations) {
+    const earlier = dest.prior.filter((item) => item.alternatives.length === 1 || !item.outcome)
+    const outcome = dest.prior.filter((item) => item.outcome)
+    const key = JSON.stringify([
+      earlier.map((item) => [item.label, item.alternatives]),
+      outcome.map((item) => [item.label, item.alternatives]),
+    ])
+    const existing = groups.get(key)
+    if (existing) {
+      existing.destinations.push(dest)
+    } else {
+      groups.set(key, { key, earlier, outcome, destinations: [dest] })
+    }
+  }
+  return [...groups.values()]
+}
+
 function ChoiceMenuDetail(props: Props) {
   const { lang, jumpToNode } = props
   const savePoint = props.projection.savePoint?.point
   const locale = { locale: lang }
   const sep = localeSeparator(lang)
+  const totalDestinations = savePoint?.arms.reduce((sum, arm) => sum + arm.destinations.length, 0) ?? 0
+  const defaultOpen = totalDestinations <= 3
+  const hasFollowUp = Boolean(savePoint?.arms.some((arm) => arm.destinations.some((d) => d.followUp)))
   return (
     <>
       <MenuList {...props} />
@@ -464,41 +508,94 @@ function ChoiceMenuDetail(props: Props) {
                 ? m.ui_save_cross
                 : m.ui_save_inside)({}, locale)}
           </p>
-          {savePoint.missing.length > 0 && (
-            <p data-save-requires className="text-xs leading-relaxed text-amber-900">
-              <strong>{m.ui_require({}, locale)}</strong>
-              {sep}
-              {savePoint.missing.join(sep)}
-            </p>
-          )}
-          {savePoint.arms.map((arm) => (
-            <div key={arm.choice} className="text-xs leading-relaxed">
-              <strong>{arm.label}</strong>
-              {arm.destinations.map(({ id, section, label, missing, prior }) => (
-                <div key={id} className="mt-1 pl-2">
-                  →{' '}
-                  <button className="cursor-pointer text-left" onClick={() => jumpToNode(section, id)}>
-                    <ReferenceToken reference={{ nodeId: id }}>{label}</ReferenceToken>
-                  </button>
-                  {missing.length > 0 && (
-                    <span data-save-requires className="text-amber-900">
-                      {localeParens(lang, missing.join(sep))}
-                    </span>
-                  )}
-                  <SavePrior
-                    lang={lang}
-                    earlier={prior.filter((item) => item.alternatives.length === 1 || !item.outcome)}
-                    outcome={prior.filter((item) => item.outcome)}
-                  />
-                </div>
-              ))}
-            </div>
-          ))}
-          {savePoint.arms.some((arm) => arm.destinations.some((d) => d.followUp)) && (
-            <p data-save-follow-up className="text-xs text-amber-900">
+          {hasFollowUp && (
+            <p data-save-follow-up className="text-xs leading-relaxed text-amber-900">
               {m.ui_save_follow_up({}, locale)}
             </p>
           )}
+          {savePoint.missing.length > 0 && (
+            <div
+              data-save-requires
+              className="flex flex-wrap items-center gap-1 text-xs leading-relaxed text-amber-900"
+            >
+              <strong>{m.ui_require({}, locale)}</strong>
+              {savePoint.missing.map((req) => (
+                <Badge key={req} variant="gold" size="compact" className="max-w-full wrap-anywhere whitespace-normal">
+                  {req}
+                </Badge>
+              ))}
+            </div>
+          )}
+          <div className="grid gap-1.5">
+            {savePoint.arms.map((arm) => {
+              const groups = groupDestinationsByPrior(arm.destinations)
+              const preview = arm.destinations.map((d) => d.label).join(sep)
+              return (
+                <DisclosureCard
+                  key={`${props.node.id}:${arm.choice}:${defaultOpen ? 'open' : 'closed'}`}
+                  data-save-arm={arm.choice}
+                  open={defaultOpen || undefined}
+                  className="border-amber-200/80 bg-white/75 p-2.5"
+                  summary={
+                    <span className="grid gap-0.5">
+                      <span className="flex items-center justify-between gap-2">
+                        <span className="min-w-0 font-semibold text-[var(--ink-primary)]">{arm.label}</span>
+                        <Badge variant="gold" size="compact" className="shrink-0 tabular-nums">
+                          {arm.destinations.length}
+                        </Badge>
+                      </span>
+                      <span
+                        aria-hidden="true"
+                        className="truncate text-[11px] font-normal text-[var(--ink-secondary)] group-open:hidden"
+                      >
+                        {preview}
+                      </span>
+                    </span>
+                  }
+                >
+                  <div className="mt-2 grid gap-2 text-xs leading-relaxed">
+                    {groups.map((group, groupIndex) => (
+                      <div
+                        key={group.key}
+                        data-save-prior-group
+                        className={groupIndex > 0 ? 'grid gap-1.5 border-t border-amber-200/70 pt-2' : 'grid gap-1.5'}
+                      >
+                        {group.destinations.map(({ id, section, label, missing }) => (
+                          <div key={id} className="flex flex-wrap items-center gap-1.5">
+                            <span aria-hidden="true" className="text-[var(--ink-secondary)]">
+                              →
+                            </span>
+                            <button
+                              type="button"
+                              className="cursor-pointer text-left"
+                              onClick={() => jumpToNode(section, id)}
+                            >
+                              <ReferenceToken reference={{ nodeId: id }}>{label}</ReferenceToken>
+                            </button>
+                            {missing.length > 0 && (
+                              <span data-save-requires className="inline-flex flex-wrap items-center gap-1">
+                                {missing.map((req) => (
+                                  <Badge
+                                    key={req}
+                                    variant="gold"
+                                    size="compact"
+                                    className="max-w-full wrap-anywhere whitespace-normal"
+                                  >
+                                    {req}
+                                  </Badge>
+                                ))}
+                              </span>
+                            )}
+                          </div>
+                        ))}
+                        <SavePrior lang={lang} earlier={group.earlier} outcome={group.outcome} />
+                      </div>
+                    ))}
+                  </div>
+                </DisclosureCard>
+              )
+            })}
+          </div>
         </Card>
       )}
       <DetailNotes {...props} />
@@ -682,8 +779,7 @@ function ConditionBranchDetail(props: Props) {
       {explanation && (
         <Card data-detail-card data-skip-cause className={card}>
           <h3 className="font-semibold text-[var(--accent-sky-deep)]">{explanation.heading}</h3>
-          <p>{explanation.lead}</p>
-          <p>{explanation.description}</p>
+          <p>{explanation.summary}</p>
           <ConditionRules lang={props.lang} rules={explanation.rules} />
         </Card>
       )}

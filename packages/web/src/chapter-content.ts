@@ -123,9 +123,13 @@ function loadPresentation(sectionId: string, lang: Lang) {
   })
 }
 
-function loadReferenceSavePoints(lang: Lang, index: ReadonlyMap<string, NodeIndexEntry>) {
+function loadReferenceSavePoints(
+  lang: Lang,
+  indexPromise: Promise<ReadonlyMap<string, NodeIndexEntry>>,
+  uiPromise: Promise<unknown>,
+) {
   return cachedLoad(referenceSavePoints, lang, async () => {
-    const domain = await loadPlannerDomain()
+    const [domain, index] = await Promise.all([loadPlannerDomain(), indexPromise, uiPromise])
     return domain.savePointsForGuide(new Set(), index, lang)
   })
 }
@@ -152,13 +156,15 @@ export function loadChapter(sectionId: string, lang: Lang) {
   const cached = ready.get(key)
   if (cached) return Promise.resolve(cached)
   return cachedLoad(chapters, key, async () => {
-    const [{ section, reading, attribution }, menus, index] = await Promise.all([
+    const indexPromise = loadNodeIndex(lang)
+    const uiPromise = loadUi(lang)
+    const [{ section, reading, attribution }, menus, index, savePoints] = await Promise.all([
       loadPresentation(sectionId, lang),
       loadMenuTable(lang),
-      loadNodeIndex(lang),
-      loadUi(lang),
+      indexPromise,
+      loadReferenceSavePoints(lang, indexPromise, uiPromise),
+      uiPromise,
     ])
-    const savePoints = await loadReferenceSavePoints(lang, index)
     const content = buildChapter(section, reading, attribution, lang, menus, index, savePoints)
     return cacheChapter(section, content)
   })
@@ -391,7 +397,7 @@ export function buildChapter(
             groups.push({
               kind: 'skip',
               label: explanation.heading,
-              note: localeSentenceJoin(lang, [explanation.lead, explanation.description]),
+              note: explanation.summary,
               items: explanation.rules.map((rule) => ({ parts: ruleParts(rule) })),
             })
           }
@@ -541,11 +547,16 @@ export function buildChapter(
       const title = distinctNoteTitle(node)
       const groups = groupsFor(node, facts, projection)
       const kind = kindLabel(lang, kindById.get(node.id)!, projection.header.endingKind)
-      const notes = facts.readingNotes.map((note) =>
-        note.segments
-          ? { id: note.id, text: note.text, parts: commentParts(note.segments) }
-          : { id: note.id, text: note.text },
-      )
+      const notes = facts.readingNotes.map((note) => {
+        const parts = note.segments ? commentParts(note.segments) : undefined
+        const hasBullets = /(?:^|\n)[•●▪][ \t]+/.test(note.text)
+        if (!hasBullets) return parts ? { id: note.id, text: note.text, parts } : { id: note.id, text: note.text }
+        const items = proseItems(parts ?? plain(note.text))
+        const startsWithBullet = /^[•●▪][ \t]+/.test(note.text)
+        return startsWithBullet
+          ? { id: note.id, text: note.text, parts: [], bullets: items }
+          : { id: note.id, text: note.text, parts: items[0].parts, bullets: items.slice(1) }
+      })
       const parentLink: ChapterParentLink | undefined = projection.parentContext
         ? {
             label: m[projection.parentContext.labelKey]({}, locale),
