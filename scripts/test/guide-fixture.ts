@@ -1,3 +1,4 @@
+import { deriveSkillAsideKeys } from '@clannad/core/condition-formula'
 import { registerCatalog } from '../../packages/web/src/catalog.ts'
 import { loadGuide, readGuideJson } from '../planner/guide-loader.ts'
 import { routeTextResolver } from '../../packages/web/src/localize-guide.ts'
@@ -43,6 +44,7 @@ export const liveChoices = new Set(
 )
 
 export const sections = [...guide.sections.values()]
+export const derivedAsides = deriveSkillAsideKeys(sections, menuTable)
 export function rejectGuide(file: string, replacement: unknown, reason: RegExp) {
   assert.throws(
     () =>
@@ -60,5 +62,5 @@ export function commentContext(lang: (typeof searchLocales)[number]) {
   const index = buildNodeIndex(lang)
   const nodeIndex = new Map(Object.entries(index).map(([id, entry]) => [id, { ...entry, parentId: parents.get(id) }]))
   const core = readLocale(lang, 'core.json').values
-  return { lang, nodeIndex, core, routeText: routeTextResolver(core) }
+  return { lang, nodeIndex, core, routeText: routeTextResolver(core), derivedAsides }
 }

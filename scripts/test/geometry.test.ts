@@ -19,6 +19,7 @@ import { cardSlots } from '../../packages/web/src/card-slots.ts'
 import { computeLayout, contractHiddenNodes, measureCardHeight } from '../../packages/web/src/layout.ts'
 import type { CardContent, LayoutResult, PlacedNode, SlotBounds } from '../../packages/web/src/layout.ts'
 import { liveChoiceNodes, localizeSection, routeTextResolver } from '../../packages/web/src/localize-guide.ts'
+import { deriveSkillAsideKeys } from '@clannad/core/condition-formula'
 import { loadGuide } from '../planner/guide-loader.ts'
 import { auditGeometry } from '../web/geometry.ts'
 import { data as planner } from './planner-snapshot.ts'
@@ -243,13 +244,16 @@ function verifyLayout(
   return problems
 }
 
+const derivedAsides = deriveSkillAsideKeys(sections.values(), menuTable)
 const eventMarks = manifest.assets?.eventMarks ?? []
+
 const langContexts = Object.fromEntries(
   LANGS.map((lang) => {
     const core = chunkValues(lang, 'core')
     const index = buildNodeIndex(lang)
     const context = {
       choices,
+      derivedAsides,
       core,
       nodeIndex: new Map(Object.entries(index)),
       routeText: routeTextResolver(core),
@@ -266,6 +270,7 @@ const langContexts = Object.fromEntries(
     core: Record<string, string>
     context: {
       choices: ReturnType<typeof liveChoiceNodes>
+      derivedAsides: ReturnType<typeof deriveSkillAsideKeys>
       core: Record<string, string>
       nodeIndex: Map<string, ReturnType<typeof buildNodeIndex>[string]>
       routeText: ReturnType<typeof routeTextResolver>
