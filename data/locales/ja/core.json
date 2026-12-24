@@ -92,6 +92,7 @@
     "formula.observed": "発生済み：",
     "formula.absent": "未発生：",
     "formula.any": "上記のいずれかを満たせば「{yes}」、満たさなければ「{no}」へ進む。",
-    "formula.all": "上記をすべて満たせば「{yes}」、1つでも欠ければ「{no}」へ進む。"
+    "formula.all": "上記をすべて満たせば「{yes}」、1つでも欠ければ「{no}」へ進む。",
+    "formula.altPrompt": "別台詞："
   }
 }

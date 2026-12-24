@@ -92,6 +92,7 @@
     "formula.observed": "已发生 ",
     "formula.absent": "未发生 ",
     "formula.any": "满足以上任一条件 → 进入「{yes}」，均不满足 → 进入「{no}」。",
-    "formula.all": "同时满足以上全部条件 → 进入「{yes}」，缺一 → 进入「{no}」。"
+    "formula.all": "同时满足以上全部条件 → 进入「{yes}」，缺一 → 进入「{no}」。",
+    "formula.altPrompt": "替代提示："
   }
 }

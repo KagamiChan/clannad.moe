@@ -881,10 +881,39 @@ check(manifest.steam?.choiceNodeIds === choiceNodeIds.size, 'manifest.steam.choi
     en: new Set(),
     ja: new Set(),
   }
+  const ALLOWED_MENU_NOTE_IDS = new Set([
+    // Editorial notes (non-boolean prose)
+    'menu.6430:4376.variantNote',
+    'menu.1427:484.note',
+    // Excluded keys owned by sibling tasks (Kotomi and Fuko)
+    'node.kotomi_0630.scriptNote',
+    'node.kotomi_0650.scriptNote',
+    'menu.1006:52.note',
+    'menu.1008:21.note',
+    'menu.1009:54.note',
+    'node.fuuko_0090.scriptNote',
+    'node.fuuko_0100.scriptNote',
+    'node.fuuko_0120.scriptNote',
+  ])
   const graphChoices: Array<{ choice: MenuChoice; label: string }> = []
   for (const menu of menus) {
-    if (menu.noteId) menuKeys.add(menu.noteId)
-    if (menu.variantNoteId) menuKeys.add(menu.variantNoteId)
+    if (menu.noteId) {
+      check(
+        ALLOWED_MENU_NOTE_IDS.has(menu.noteId),
+        `unverified gameplay menu note ${menu.noteId} must use structured availability, scope, or alternatePrompts`,
+      )
+      menuKeys.add(menu.noteId)
+    }
+    if (menu.variantNoteId) {
+      check(
+        ALLOWED_MENU_NOTE_IDS.has(menu.variantNoteId),
+        `unverified gameplay menu variantNote ${menu.variantNoteId} must use structured availability or scope`,
+      )
+      menuKeys.add(menu.variantNoteId)
+    }
+    for (const alt of menu.alternatePrompts ?? []) {
+      if (alt.promptId) menuKeys.add(alt.promptId)
+    }
     for (const variant of menu.variants || []) {
       menuKeys.add(variant.partnerId)
       for (const choice of variant.choices) {
@@ -909,7 +938,13 @@ check(manifest.steam?.choiceNodeIds === choiceNodeIds.size, 'manifest.steam.choi
     }
   }
   for (const [id, metadata] of Object.entries(menuTable.nodes)) {
-    if (metadata.scriptNoteId) menuKeys.add(metadata.scriptNoteId)
+    if (metadata.scriptNoteId) {
+      check(
+        ALLOWED_MENU_NOTE_IDS.has(metadata.scriptNoteId),
+        `unverified gameplay node scriptNote ${metadata.scriptNoteId} must use structured availability`,
+      )
+      menuKeys.add(metadata.scriptNoteId)
+    }
     if (!metadata.returnMenuId) continue
     const menu = menuTable.menus[metadata.returnMenuId]
     const owner = nodeIndex.get(id)

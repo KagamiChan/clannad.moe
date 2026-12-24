@@ -269,12 +269,19 @@ structure SourceLine where
   line : Nat
   deriving FromJson, Repr, Inhabited, DecidableEq
 
+structure AlternatePrompt where
+  availability : ConditionFormula
+  promptSource : PromptSource
+  deriving FromJson, Repr, Inhabited
+
 structure Menu where
   promptSource : Option PromptSource := none
   additionalScope : Option (Array ScriptGuard) := none
   dateWrites : Option (Array SourceLine) := none
   scope : Option ScriptGuard := none
   round : Option Round := none
+  availability : Option ConditionFormula := none
+  alternatePrompts : Option (Array AlternatePrompt) := none
   scriptMenuId : String
   parentId : String
   scene : String
@@ -293,10 +300,17 @@ structure HiddenMenu where
   choices : Array Choice
   deriving FromJson, Repr, Inhabited
 
+structure NodeAvailability where
+  availability : ConditionFormula
+  guard : Option ScriptGuard := none
+  target : Option String := none
+  deriving Repr, Inhabited
+
 structure Menus where
   bindings : Array Menu := #[]
   hidden : Array HiddenMenu := #[]
   refs : Std.HashMap String (Array String) := {}
+  nodeAvailability : Std.HashMap String NodeAvailability := {}
   deriving Inhabited
 
 inductive SkipEntranceKind where

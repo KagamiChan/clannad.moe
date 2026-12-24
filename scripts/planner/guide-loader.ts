@@ -385,6 +385,13 @@ export function loadGuide(source: URL | typeof readGuideJson = root) {
   const menuTable = tableSchema.parse(read('menus.json'))
   const prompts = checkMenus(menuTable, owners, sections)
   for (const binding of menuTable.bindings) {
+    if (binding.availability) {
+      for (const ref of formulaRefs(binding.availability)) resolve(ref, 'menu availability')
+    }
+    for (const alt of binding.alternatePrompts ?? []) {
+      for (const ref of formulaRefs(alt.availability)) resolve(ref, 'alternate prompt availability')
+      if (alt.promptId) prompts.add(alt.promptId)
+    }
     for (const [kind, label, noteId, refs] of [
       ['menu note', 'menu note', binding.noteId, binding.noteRefs],
       ['variant', 'variant note', binding.variantNoteId, binding.variantNoteRefs],
@@ -406,6 +413,11 @@ export function loadGuide(source: URL | typeof readGuideJson = root) {
             )
         }
       }
+    }
+  }
+  for (const metadata of Object.values(menuTable.nodes)) {
+    if (metadata.availability) {
+      for (const ref of formulaRefs(metadata.availability)) resolve(ref, 'node availability')
     }
   }
   const liveMenus = new Set(menuTable.bindings.filter((m) => m.role === 'live-choice').map((m) => m.parentId))

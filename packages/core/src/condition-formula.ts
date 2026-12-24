@@ -187,3 +187,124 @@ export function formatConditionFormula(
   rows.push({ kind: 'outcome', segments: [text(outcome)] })
   return rows
 }
+
+export function formatAvailabilityFormula(
+  formula: ConditionFormula,
+  lang: LangKey,
+  index: ReadonlyMap<string, { text: string; parentId?: string }>,
+  core: Readonly<Record<string, string>>,
+): CommentSelectSegment[] {
+  const labels = {
+    and: core['formula.and'],
+    or: core['formula.or'],
+    atLeast: core['formula.atLeast'],
+    skipped: core['formula.skipped'],
+    exclude: core['formula.exclude'],
+    observed: core['formula.observed'],
+    absent: core['formula.absent'],
+  }
+  function link(ref: ChoiceRef): Segment {
+    const target = index.get(ref.nodeId)
+    if (!target) throw Error('Missing formula reference ' + ref.nodeId)
+    return { kind: 'ref', ref: { kind: 'node', ...ref }, text: target.text }
+  }
+  function render(item: Normalized, nested = false): Segment[] {
+    if (item.kind === 'atLeast') {
+      const segments: Segment[] = []
+      const [openParen, closeParen] = localeParenPair(lang)
+      if (nested) segments.push(text(openParen))
+      segments.push(text(labels.atLeast.replace('{minimum}', String(item.minimum))))
+      item.items.forEach((child, i) => {
+        if (i) segments.push(text(localeSeparator(lang)))
+        segments.push(...render(child, true))
+      })
+      if (nested) segments.push(text(closeParen))
+      return segments
+    }
+    if ('items' in item) {
+      const segments: Segment[] = []
+      const [openParen, closeParen] = localeParenPair(lang)
+      if (item.routes?.length) {
+        item.routes.forEach((routeId, i) => {
+          if (i) segments.push(text(localeSlash(lang)))
+          segments.push({
+            kind: 'ref',
+            ref: { kind: 'route', routeId },
+            text: core['route.' + routeId + '.title'] ?? core['route.' + routeId + '.label'],
+          })
+        })
+        segments.push(text(lang === 'en' ? ': ' : '：'))
+      }
+      if (nested) segments.push(text(openParen))
+      item.items.forEach((child, i) => {
+        if (i) segments.push(text(item.kind === 'any' ? labels.or : labels.and))
+        segments.push(...render(child, true))
+      })
+      if (nested) segments.push(text(closeParen))
+      return segments
+    }
+    const { ref, negative } = item
+    const date = ref.sectionId.match(/^public\/apr-(\d+)$/)
+    const segments = date ? [text('4/' + date[1] + localeSeparator(lang))] : []
+    const observed = item.kind === 'observed'
+    const source = observed ? ref.nodeId : index.get(ref.nodeId)?.parentId
+    if (!source) throw Error('Missing formula menu for ' + ref.nodeId)
+    if (observed) return [...segments, text(negative ? labels.absent : labels.observed), link(ref)]
+    segments.push(link({ sectionId: ref.sectionId, nodeId: source }), text(' → '))
+    if (negative && labels.exclude) segments.push(text(labels.exclude))
+    segments.push(link(ref))
+    if (negative) segments.push(text(labels.skipped))
+    return segments
+  }
+  return render(normalize(formula))
+}
+
+export type ScopeGuard = { scene: string; line: number; taken: boolean }
+export type ScopeFormulaIndex = ReadonlyMap<string, ConditionFormula>
+
+export function scopeFormulaKey(scope: ScopeGuard): string {
+  return `${scope.scene}:${scope.line}:${scope.taken}`
+}
+
+/** Derive a `ConditionFormula` for verified `ScriptGuard` scopes directly from
+ * section nodes whose `scriptPoints` bind the same `(scene, line, branch)`. */
+export function buildScopeFormulaIndex(
+  sections: Iterable<{
+    nodes: readonly {
+      choiceRef?: ChoiceRef
+      includesSkipped?: boolean
+      scriptPoints?: readonly { scene: string; line: number; branch?: boolean; conjunct?: number }[]
+    }[]
+  }>,
+): Map<string, ConditionFormula> {
+  const byCoord = new Map<string, { trueRef?: ChoiceRef; falseRef?: ChoiceRef; falseSkipped?: boolean }>()
+  for (const section of sections) {
+    for (const node of section.nodes) {
+      if (!node.choiceRef || !node.scriptPoints?.length) continue
+      for (const point of node.scriptPoints) {
+        if (point.branch === undefined || point.conjunct !== undefined) continue
+        const coord = `${point.scene}:${point.line}`
+        const entry = byCoord.get(coord) ?? {}
+        if (point.branch) entry.trueRef = node.choiceRef
+        else {
+          entry.falseRef = node.choiceRef
+          entry.falseSkipped = Boolean(node.includesSkipped)
+        }
+        byCoord.set(coord, entry)
+      }
+    }
+  }
+  const index = new Map<string, ConditionFormula>()
+  for (const [coord, entry] of byCoord) {
+    if (entry.trueRef) index.set(`${coord}:true`, { kind: 'picked', ref: entry.trueRef })
+    if (entry.falseRef) {
+      index.set(
+        `${coord}:false`,
+        entry.falseSkipped && entry.trueRef
+          ? { kind: 'not', expr: { kind: 'picked', ref: entry.trueRef } }
+          : { kind: 'picked', ref: entry.falseRef },
+      )
+    }
+  }
+  return index
+}

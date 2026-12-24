@@ -1,5 +1,6 @@
 import Clannad.Hidden
 import Clannad.Locale
+import Clannad.Verify.Formula
 import Clannad.Verify.Persistent
 import Clannad.Verify.Task
 
@@ -1286,6 +1287,210 @@ def promptFindings (p : Program) (table : Guide.Menus) (db : Corpus) : Array Fin
           rows := rows.push (finding "prompt" (id ++ "/" ++ v.id) "ERROR" "expected a unique variant menu" none)
           continue
       rows := rows.push (promptFinding p db (id ++ "/" ++ v.id) {cursor := site.cursor, scope} src)
+  return rows
+
+private def validateFormulaRefs (c : Catalog) (f : Guide.ConditionFormula) : Except String Unit := do
+  for (r, pick) in formulaRefs f do
+    checkRefSection c r
+    unless (sitesFor c r.nodeId).any (fun g => !pick || (g.site.action matches some (.choose _))) do
+      throw s!"no matching event for {r.nodeId}"
+
+private def promptMatcher (p : Program) (source : Guide.PromptSource) :
+    Except String (PromptVisit → Bool) := do
+  let key := s!"{source.scene}:{source.line}/{source.serial}"
+  let pos ← atLine p (← sceneId source.scene) source.line
+  let some serial := source.serial.toNat? | throw s!"invalid serial {key}"
+  unless (p.fetch pos).map Instr.op == some (.nar (some serial)) do
+    throw s!"expected numbered message at {key}"
+  return fun v => match source.trailingSilence with
+    | none => v.source == pos
+    | some silence => v.previous == some pos && silence.toNat?.any fun n =>
+        (p.fetch v.source).map Instr.op == some (.nar (some n))
+
+private def scopeMatches (scope : Option (Expr × Bool)) (regs : Store) : Bool :=
+  scope.all fun (e, taken) => (e.eval regs != 0) == taken
+
+/-- Verify conditional menu availability, alternate prompt conditions,
+sibling `live-choice` mutual exclusivity, and node availability predicates
+against the Siglus VM replay corpus. -/
+def menuAvailabilityFindings (p : Program) (c : Catalog) (table : Guide.Menus) (db : Corpus) :
+    Array Finding := Id.run do
+  let mut rows := #[]
+  for m in table.bindings do
+    let suffix := m.scope.map (fun g => s!"/{g.scene}:{g.line}/{g.taken}") |>.getD ""
+    let id := s!"{m.scriptMenuId}/{m.parentId}{suffix}"
+    let hasAvail := m.availability.isSome || !(m.alternatePrompts.getD #[]).isEmpty
+    unless hasAvail do continue
+    let .ok pos := declarationCursor p m | do
+      rows := rows.push (finding "menuAvailability" id "ERROR" "invalid menu coordinate" none)
+      continue
+    let .ok scope := menuScope p m pos | do
+      rows := rows.push (finding "menuAvailability" id "ERROR" "invalid menu scope" none)
+      continue
+    let visits := (db.promptVisits[pos]?.getD #[]).filter fun v => scopeMatches scope v.regs
+    if let some f := m.availability then
+      match validateFormulaRefs c f with
+      | .error why => rows := rows.push (finding "menuAvailability" id "ERROR" why none)
+      | .ok () =>
+        if visits.isEmpty then
+          rows := rows.push (finding "menuAvailability" id "EVIDENCE_GAP"
+            "no scoped replay reached this menu binding" none)
+        else if let some bad := visits.find? fun v => !evalFormula v.events f then
+          rows := rows.push (finding "menuAvailability" id "ERROR"
+            s!"trace {bad.hit.trace} step {bad.hit.start} reached {id} with availability false" (some bad.hit.stop))
+        else
+          rows := rows.push (finding "menuAvailability" id "PASS"
+            s!"checked {visits.size} scoped replay(s), all satisfied availability" (visits[0]?.map (·.hit.stop)))
+    let alts := m.alternatePrompts.getD #[]
+    if !alts.isEmpty then
+      let mut altPositions : Array Cursor := #[pos]
+      let siblingParents := (table.bindings.filter fun b => b.scriptMenuId == m.scriptMenuId && b.role == "live-choice").map (·.parentId)
+      for h in table.hidden do
+        if h.parentId == some m.parentId || h.parentId.any (siblingParents.contains ·) then
+          if let .ok hPos := declarationCursor p { m with scriptMenuId := h.scriptMenuId, scene := h.scene, menuLine := h.menuLine, choices := h.choices } then
+            unless altPositions.contains hPos do altPositions := altPositions.push hPos
+      let allAltPool := altPositions.foldl (init := #[]) fun acc pPos =>
+        acc ++ ((db.promptVisits[pPos]?.getD #[]).filter fun v => scopeMatches scope v.regs)
+      for idx in [:alts.size] do
+        let alt := alts[idx]!
+        let altId := s!"{id}/altPrompt/{idx}"
+        match validateFormulaRefs c alt.availability with
+        | .error why =>
+          rows := rows.push (finding "menuAvailability" altId "ERROR" why none)
+          continue
+        | .ok () => pure ()
+        match promptMatcher p alt.promptSource with
+        | .error why =>
+          rows := rows.push (finding "menuAvailability" altId "ERROR" why none)
+        | .ok matchesAlt =>
+          let altVisits := allAltPool.filter matchesAlt
+          if altVisits.isEmpty then
+            rows := rows.push (finding "menuAvailability" altId "EVIDENCE_GAP"
+              s!"no scoped replay reached alternate prompt {alt.promptSource.scene}:{alt.promptSource.line}/{alt.promptSource.serial}" none)
+          else if let some bad := altVisits.find? fun v => !evalFormula v.events alt.availability then
+            rows := rows.push (finding "menuAvailability" altId "ERROR"
+              s!"trace {bad.hit.trace} step {bad.hit.start} reached alternate prompt with availability false" (some bad.hit.stop))
+          else
+            rows := rows.push (finding "menuAvailability" altId "PASS"
+              s!"checked {altVisits.size} alternate prompt replay(s), all satisfied availability" (altVisits[0]?.map (·.hit.stop)))
+  -- Mutual exclusivity across sibling live-choice bindings sharing a parentId.
+  let mut byParent : Std.HashMap String (Array Guide.Menu) := {}
+  for m in table.bindings do
+    if m.role == "live-choice" then
+      byParent := byParent.alter m.parentId fun bs => some ((bs.getD #[]).push m)
+  let siblingParents := (byParent.toArray.filter fun (_, bs) =>
+    bs.size > 1 && bs.any fun m => m.availability.isSome || m.scope.isSome).qsort fun a b => a.1 < b.1
+  for (parentId, group) in siblingParents do
+    let mut prepared : Array (String × Cursor × Option (Expr × Bool) × Option Guide.ConditionFormula) := #[]
+    let mut prepError : Option String := none
+    for m in group do
+      let suffix := m.scope.map (fun g => s!"/{g.scene}:{g.line}/{g.taken}") |>.getD ""
+      let label := s!"{m.scriptMenuId}{suffix}"
+      if m.availability.isNone && m.scope.isNone then
+        prepError := some s!"sibling {label} missing availability or scope predicate"
+        break
+      match declarationCursor p m with
+      | .error why =>
+        prepError := some s!"{label}: {why}"
+        break
+      | .ok pos =>
+        match menuScope p m pos with
+        | .error why =>
+          prepError := some s!"{label}: {why}"
+          break
+        | .ok scope =>
+          prepared := prepared.push (label, pos, scope, m.availability)
+    if let some err := prepError then
+      rows := rows.push (finding "menuExclusivity" parentId "ERROR" err none)
+      continue
+    let mut cursors : Array Cursor := #[]
+    for (_, pos, _, _) in prepared do
+      unless cursors.contains pos do cursors := cursors.push pos
+    let mut overlap : Option (Array String × Hit) := none
+    let mut totalVisits := 0
+    for pos in cursors do
+      for v in db.promptVisits[pos]?.getD #[] do
+        totalVisits := totalVisits + 1
+        let matching := prepared.filterMap fun (label, _, scope, avail) =>
+          if scopeMatches scope v.regs && avail.all (evalFormula v.events ·) then some label else none
+        if matching.size > 1 && overlap.isNone then
+          overlap := some (matching, v.hit)
+    if let some (matching, hit) := overlap then
+      rows := rows.push (finding "menuExclusivity" parentId "ERROR"
+        s!"sibling variants {String.intercalate ", " matching.toList} matched simultaneously on trace {hit.trace} step {hit.start}" (some hit.stop))
+    else if totalVisits == 0 then
+      rows := rows.push (finding "menuExclusivity" parentId "EVIDENCE_GAP"
+        "no replay visits recorded for sibling menu group" none)
+    else
+      rows := rows.push (finding "menuExclusivity" parentId "PASS"
+        s!"checked {totalVisits} replay state(s) across {group.size} sibling variants; mutually exclusive" none)
+  -- Node-level availability predicates (from menus.json nodes).
+  let nodeEntries := table.nodeAvailability.toArray.qsort fun a b => a.1 < b.1
+  for (nodeId, spec) in nodeEntries do
+    match validateFormulaRefs c spec.availability with
+    | .error why =>
+      rows := rows.push (finding "nodeAvailability" nodeId "ERROR" why none)
+      continue
+    | .ok () => pure ()
+    match spec.guard with
+    | some g =>
+      let resolved := do
+        let pos ← atLine p (← sceneId g.scene) g.line
+        let (expr, taken) ← sourceGuard p g
+        return (pos, expr, taken)
+      match resolved with
+      | .error why =>
+        rows := rows.push (finding "nodeAvailability" nodeId "ERROR" why none)
+      | .ok (pos, expr, taken) =>
+        let hits := db.availabilityGuardHits[pos]?.getD #[]
+        if hits.isEmpty then
+          rows := rows.push (finding "nodeAvailability" nodeId "EVIDENCE_GAP"
+            s!"no replay reached guard {g.scene}:{g.line}" none)
+        else
+          let mut mismatch : Option (Bool × Bool × Hit) := none
+          let mut trueWitness : Option Hit := none
+          for (regs, events, hit) in hits do
+            let actual := (expr.eval regs != 0) == taken
+            let pred := evalFormula events spec.availability
+            if pred != actual && mismatch.isNone then
+              mismatch := some (actual, pred, hit)
+            if actual && trueWitness.isNone then
+              trueWitness := some hit
+          if let some (actual, pred, hit) := mismatch then
+            rows := rows.push (finding "nodeAvailability" nodeId "ERROR"
+              s!"trace {hit.trace} step {hit.start} at {g.scene}:{g.line}: guard={actual}, availability={pred}" (some hit.stop))
+          else if let some hit := trueWitness then
+            rows := rows.push (finding "nodeAvailability" nodeId "PASS"
+              s!"checked {hits.size} guard execution(s) at {g.scene}:{g.line}, exact equivalence" (some hit.stop))
+          else
+            rows := rows.push (finding "nodeAvailability" nodeId "EVIDENCE_GAP"
+              s!"no replay satisfied guard {g.scene}:{g.line} (taken={taken})" none)
+    | none =>
+      let target := spec.target.getD nodeId
+      let formulaHits := db.formulaHits[target]?.getD #[]
+      if !formulaHits.isEmpty then
+        if let some bad := formulaHits.find? fun h => !evalFormula h.events spec.availability then
+          rows := rows.push (finding "nodeAvailability" nodeId "ERROR"
+            s!"trace {bad.hit.trace} step {bad.hit.start} reached {target} with availability false" (some bad.hit.stop))
+        else
+          rows := rows.push (finding "nodeAvailability" nodeId "PASS"
+            s!"checked {formulaHits.size} replay(s) reaching {target}, all satisfied availability" (some formulaHits[0]!.hit.stop))
+      else
+        let mut menuVisits : Array PromptVisit := #[]
+        for m in table.bindings do
+          if m.parentId == target && m.role == "live-choice" then
+            if let .ok pos := declarationCursor p m then
+              if let .ok scope := menuScope p m pos then
+                menuVisits := menuVisits ++ ((db.promptVisits[pos]?.getD #[]).filter fun v => scopeMatches scope v.regs)
+        if menuVisits.isEmpty then
+          rows := rows.push (finding "nodeAvailability" nodeId "EVIDENCE_GAP"
+            s!"no replay reached target {target}" none)
+        else if let some bad := menuVisits.find? fun v => !evalFormula v.events spec.availability then
+          rows := rows.push (finding "nodeAvailability" nodeId "ERROR"
+            s!"trace {bad.hit.trace} step {bad.hit.start} reached {target} with availability false" (some bad.hit.stop))
+        else
+          rows := rows.push (finding "nodeAvailability" nodeId "PASS"
+            s!"checked {menuVisits.size} menu replay(s) reaching {target}, all satisfied availability" (menuVisits[0]?.map (·.hit.stop)))
   return rows
 
 end Clannad.Verify

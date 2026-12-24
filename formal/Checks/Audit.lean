@@ -727,11 +727,13 @@ private def incrementalGapsEquivalenceTest (sections : Array Guide.Section) (tab
     if nodeIds.contains node then ids.foldl (·.insert ·) acc else acc) ({} : Std.HashSet String)
   let scopedTable := {table with
     bindings := table.bindings.filter fun m => nodeIds.contains m.parentId || refs.contains m.scriptMenuId
-    hidden := table.hidden.filter fun m => m.sectionId == opts.sectionId || m.parentId.any nodeIds.contains}
+    hidden := table.hidden.filter fun m => m.sectionId == opts.sectionId || m.parentId.any nodeIds.contains
+    nodeAvailability := table.nodeAvailability.fold (fun acc node spec =>
+      if nodeIds.contains node then acc.insert node spec else acc) {}}
   let menus := scopedMenus p scopedTable true
   let claims ← IO.ofExcept (persistentClaims p chapters c)
   let claims := claims.filter fun claim => !claim.bindings.isEmpty
-  let idx := watchLight p (tags p sections c)
+  let idx := watchLight p (tags p sections c scopedTable)
   let tasks := workItems p sections c claims menus opts
   let graph := idx.graph p
   let (scopedTable,locale) ← loadMenuOutcomes "../data/locales" sections scopedTable

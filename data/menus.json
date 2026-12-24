@@ -6717,7 +6717,26 @@
         "apr17_0090",
         "apr17_0100"
       ],
-      "noteId": "menu.0417:446.note"
+      "alternatePrompts": [
+        {
+          "availability": {
+            "kind": "not",
+            "expr": {
+              "kind": "picked",
+              "ref": {
+                "sectionId": "public/apr-17",
+                "nodeId": "apr17_0060"
+              }
+            }
+          },
+          "promptSource": {
+            "scene": "seen0417.ss",
+            "line": 434,
+            "serial": "00023130"
+          },
+          "promptId": "menu.0417:446.alt.prompt"
+        }
+      ]
     },
     {
       "scriptMenuId": "0417:925",
@@ -6727,7 +6746,26 @@
         "apr17_0120",
         "apr17_0130"
       ],
-      "noteId": "menu.0417:446.note"
+      "alternatePrompts": [
+        {
+          "availability": {
+            "kind": "not",
+            "expr": {
+              "kind": "picked",
+              "ref": {
+                "sectionId": "public/apr-17",
+                "nodeId": "apr17_0090"
+              }
+            }
+          },
+          "promptSource": {
+            "scene": "seen0417.ss",
+            "line": 915,
+            "serial": "00024690"
+          },
+          "promptId": "menu.0417:446.alt.prompt"
+        }
+      ]
     },
     {
       "scriptMenuId": "0417:1209",
@@ -6737,7 +6775,23 @@
         "apr17_0180",
         "apr17_0190"
       ],
-      "noteId": "menu.0417:1209.note"
+      "alternatePrompts": [
+        {
+          "availability": {
+            "kind": "picked",
+            "ref": {
+              "sectionId": "public/apr-16",
+              "nodeId": "apr16_0210"
+            }
+          },
+          "promptSource": {
+            "scene": "seen0417.ss",
+            "line": 1202,
+            "serial": "00025730"
+          },
+          "promptId": "menu.0417:1209.alt.prompt"
+        }
+      ]
     },
     {
       "scriptMenuId": "1417:75",
@@ -6866,14 +6920,47 @@
         "apr18_0300",
         "apr18_0320"
       ],
-      "variantNoteId": "menu.0418:371.note",
-      "variantNoteRefs": [
-        {
-          "kind": "node",
-          "sectionId": "public/apr-15",
-          "nodeId": "apr15_0160"
-        }
-      ]
+      "availability": {
+        "kind": "all",
+        "items": [
+          {
+            "kind": "picked",
+            "ref": {
+              "sectionId": "public/apr-15",
+              "nodeId": "apr15_0160"
+            }
+          },
+          {
+            "kind": "picked",
+            "ref": {
+              "sectionId": "public/apr-17",
+              "nodeId": "apr17_0240"
+            }
+          },
+          {
+            "kind": "not",
+            "expr": {
+              "kind": "any",
+              "items": [
+                {
+                  "kind": "picked",
+                  "ref": {
+                    "sectionId": "public/apr-17",
+                    "nodeId": "apr17_0440"
+                  }
+                },
+                {
+                  "kind": "picked",
+                  "ref": {
+                    "sectionId": "public/apr-17",
+                    "nodeId": "apr17_0530"
+                  }
+                }
+              ]
+            }
+          }
+        ]
+      }
     },
     {
       "scriptMenuId": "0418:389",
@@ -6883,14 +6970,52 @@
         "apr18_0310",
         "apr18_0320"
       ],
-      "variantNoteId": "menu.0418:389.note",
-      "variantNoteRefs": [
-        {
-          "kind": "node",
-          "sectionId": "public/apr-15",
-          "nodeId": "apr15_0160"
-        }
-      ]
+      "availability": {
+        "kind": "all",
+        "items": [
+          {
+            "kind": "any",
+            "items": [
+              {
+                "kind": "picked",
+                "ref": {
+                  "sectionId": "public/apr-17",
+                  "nodeId": "apr17_0440"
+                }
+              },
+              {
+                "kind": "picked",
+                "ref": {
+                  "sectionId": "public/apr-17",
+                  "nodeId": "apr17_0530"
+                }
+              }
+            ]
+          },
+          {
+            "kind": "not",
+            "expr": {
+              "kind": "all",
+              "items": [
+                {
+                  "kind": "picked",
+                  "ref": {
+                    "sectionId": "public/apr-15",
+                    "nodeId": "apr15_0160"
+                  }
+                },
+                {
+                  "kind": "picked",
+                  "ref": {
+                    "sectionId": "public/apr-17",
+                    "nodeId": "apr17_0240"
+                  }
+                }
+              ]
+            }
+          }
+        ]
+      }
     },
     {
       "scriptMenuId": "0418:406",
@@ -6901,14 +7026,44 @@
         "apr18_0310",
         "apr18_0320"
       ],
-      "variantNoteId": "menu.0418:406.note",
-      "variantNoteRefs": [
-        {
-          "kind": "node",
-          "sectionId": "public/apr-15",
-          "nodeId": "apr15_0160"
-        }
-      ]
+      "availability": {
+        "kind": "all",
+        "items": [
+          {
+            "kind": "picked",
+            "ref": {
+              "sectionId": "public/apr-15",
+              "nodeId": "apr15_0160"
+            }
+          },
+          {
+            "kind": "picked",
+            "ref": {
+              "sectionId": "public/apr-17",
+              "nodeId": "apr17_0240"
+            }
+          },
+          {
+            "kind": "any",
+            "items": [
+              {
+                "kind": "picked",
+                "ref": {
+                  "sectionId": "public/apr-17",
+                  "nodeId": "apr17_0440"
+                }
+              },
+              {
+                "kind": "picked",
+                "ref": {
+                  "sectionId": "public/apr-17",
+                  "nodeId": "apr17_0530"
+                }
+              }
+            ]
+          }
+        ]
+      }
     },
     {
       "scriptMenuId": "2418:512",
@@ -7311,7 +7466,28 @@
         "apr21_0610",
         "apr21_0640"
       ],
-      "variantNoteId": "menu.0421:508.note"
+      "availability": {
+        "kind": "any",
+        "routes": [
+          "yukine"
+        ],
+        "items": [
+          {
+            "kind": "picked",
+            "ref": {
+              "sectionId": "public/apr-18",
+              "nodeId": "apr18_0600"
+            }
+          },
+          {
+            "kind": "picked",
+            "ref": {
+              "sectionId": "public/apr-19",
+              "nodeId": "apr19_0320"
+            }
+          }
+        ]
+      }
     },
     {
       "scriptMenuId": "0421:530",
@@ -7321,7 +7497,43 @@
         "apr21_0610",
         "apr21_0640"
       ],
-      "variantNoteId": "menu.0421:530.note"
+      "availability": {
+        "kind": "all",
+        "routes": [
+          "tomoyo"
+        ],
+        "items": [
+          {
+            "kind": "picked",
+            "ref": {
+              "sectionId": "public/apr-21",
+              "nodeId": "apr21_0480"
+            }
+          },
+          {
+            "kind": "not",
+            "expr": {
+              "kind": "any",
+              "items": [
+                {
+                  "kind": "picked",
+                  "ref": {
+                    "sectionId": "public/apr-18",
+                    "nodeId": "apr18_0600"
+                  }
+                },
+                {
+                  "kind": "picked",
+                  "ref": {
+                    "sectionId": "public/apr-19",
+                    "nodeId": "apr19_0320"
+                  }
+                }
+              ]
+            }
+          }
+        ]
+      }
     },
     {
       "scriptMenuId": "2422:57",
@@ -7449,7 +7661,13 @@
         "apr22_0550",
         "apr22_0560"
       ],
-      "variantNoteId": "menu.5422:406.note"
+      "availability": {
+        "kind": "picked",
+        "ref": {
+          "sectionId": "public/apr-16",
+          "nodeId": "apr16_0210"
+        }
+      }
     },
     {
       "scriptMenuId": "0422:714",
@@ -7459,25 +7677,22 @@
         "apr22_0860",
         "apr22_0870"
       ],
-      "variantNoteId": "menu.0422:714.note",
-      "variantNoteRefs": [
-        {
-          "kind": "route",
-          "routeId": "nagisa",
-          "effect": "enter"
-        },
-        {
-          "kind": "route",
-          "routeId": "fuuko",
-          "effect": "enter"
-        },
-        {
-          "kind": "node",
-          "sectionId": "public/apr-22",
-          "nodeId": "apr22_0860",
-          "textId": "menu.0422:714.choice.00042040.text"
-        }
-      ]
+      "availability": {
+        "kind": "all",
+        "routes": [
+          "nagisa",
+          "fuuko"
+        ],
+        "items": [
+          {
+            "kind": "picked",
+            "ref": {
+              "sectionId": "public/apr-21",
+              "nodeId": "apr21_0070"
+            }
+          }
+        ]
+      }
     },
     {
       "scriptMenuId": "5422:816",
@@ -7487,7 +7702,16 @@
         "apr22_0540",
         "apr22_0550"
       ],
-      "variantNoteId": "menu.5422:816.note"
+      "availability": {
+        "kind": "not",
+        "expr": {
+          "kind": "picked",
+          "ref": {
+            "sectionId": "public/apr-16",
+            "nodeId": "apr16_0210"
+          }
+        }
+      }
     },
     {
       "scriptMenuId": "0422:914",
@@ -7502,30 +7726,31 @@
         "line": 608,
         "taken": false
       },
-      "variantNoteId": "menu.0422:914.note",
-      "variantNoteRefs": [
-        {
-          "kind": "route",
-          "routeId": "kappei",
-          "effect": "enter"
-        },
-        {
-          "kind": "node",
-          "sectionId": "public/apr-18",
-          "nodeId": "apr18_0340"
-        },
-        {
-          "kind": "node",
-          "sectionId": "public/apr-22",
-          "nodeId": "apr22_0860"
-        },
-        {
-          "kind": "node",
-          "sectionId": "public/apr-22",
-          "nodeId": "apr22_0860",
-          "textId": "menu.0422:714.choice.00042040.text"
-        }
-      ]
+      "availability": {
+        "kind": "all",
+        "routes": [
+          "kappei"
+        ],
+        "items": [
+          {
+            "kind": "picked",
+            "ref": {
+              "sectionId": "public/apr-21",
+              "nodeId": "apr21_0200"
+            }
+          },
+          {
+            "kind": "not",
+            "expr": {
+              "kind": "picked",
+              "ref": {
+                "sectionId": "public/apr-22",
+                "nodeId": "apr22_0620"
+              }
+            }
+          }
+        ]
+      }
     },
     {
       "scriptMenuId": "0422:914",
@@ -7546,30 +7771,31 @@
         "line": 622,
         "serial": "00041750"
       },
-      "variantNoteId": "menu.0422:914.fuko.note",
-      "variantNoteRefs": [
-        {
-          "kind": "route",
-          "routeId": "kappei",
-          "effect": "enter"
-        },
-        {
-          "kind": "node",
-          "sectionId": "public/apr-18",
-          "nodeId": "apr18_0350"
-        },
-        {
-          "kind": "node",
-          "sectionId": "public/apr-22",
-          "nodeId": "apr22_0860"
-        },
-        {
-          "kind": "node",
-          "sectionId": "public/apr-22",
-          "nodeId": "apr22_0860",
-          "textId": "menu.0422:714.choice.00042040.text"
-        }
-      ]
+      "availability": {
+        "kind": "all",
+        "routes": [
+          "kappei"
+        ],
+        "items": [
+          {
+            "kind": "picked",
+            "ref": {
+              "sectionId": "public/apr-21",
+              "nodeId": "apr21_0200"
+            }
+          },
+          {
+            "kind": "not",
+            "expr": {
+              "kind": "picked",
+              "ref": {
+                "sectionId": "public/apr-22",
+                "nodeId": "apr22_0620"
+              }
+            }
+          }
+        ]
+      }
     },
     {
       "scriptMenuId": "1423:258",
@@ -7634,14 +7860,16 @@
         "apr23_0910",
         "apr23_0920"
       ],
-      "variantNoteId": "menu.0423:756.note",
-      "variantNoteRefs": [
-        {
-          "kind": "node",
-          "sectionId": "public/apr-21",
-          "nodeId": "apr21_0060"
+      "availability": {
+        "kind": "not",
+        "expr": {
+          "kind": "picked",
+          "ref": {
+            "sectionId": "public/apr-21",
+            "nodeId": "apr21_0070"
+          }
         }
-      ]
+      }
     },
     {
       "scriptMenuId": "0423:795",
@@ -7651,14 +7879,16 @@
         "apr23_0940",
         "apr23_0950"
       ],
-      "variantNoteId": "menu.0423:756.note",
-      "variantNoteRefs": [
-        {
-          "kind": "node",
-          "sectionId": "public/apr-21",
-          "nodeId": "apr21_0060"
+      "availability": {
+        "kind": "not",
+        "expr": {
+          "kind": "picked",
+          "ref": {
+            "sectionId": "public/apr-21",
+            "nodeId": "apr21_0070"
+          }
         }
-      ]
+      }
     },
     {
       "scriptMenuId": "6423:1073",
@@ -7668,14 +7898,13 @@
         "apr23_0910",
         "apr23_0920"
       ],
-      "variantNoteId": "menu.6423:1073.note",
-      "variantNoteRefs": [
-        {
-          "kind": "node",
+      "availability": {
+        "kind": "picked",
+        "ref": {
           "sectionId": "public/apr-21",
           "nodeId": "apr21_0070"
         }
-      ]
+      }
     },
     {
       "scriptMenuId": "6423:1113",
@@ -7685,14 +7914,13 @@
         "apr23_0940",
         "apr23_0950"
       ],
-      "variantNoteId": "menu.6423:1073.note",
-      "variantNoteRefs": [
-        {
-          "kind": "node",
+      "availability": {
+        "kind": "picked",
+        "ref": {
           "sectionId": "public/apr-21",
           "nodeId": "apr21_0070"
         }
-      ]
+      }
     },
     {
       "scriptMenuId": "0423:1344",
@@ -8672,7 +8900,26 @@
         "sunohara_0300",
         "sunohara_0310"
       ],
-      "noteId": "menu.0417:446.note"
+      "alternatePrompts": [
+        {
+          "availability": {
+            "kind": "not",
+            "expr": {
+              "kind": "picked",
+              "ref": {
+                "sectionId": "public/apr-17",
+                "nodeId": "apr17_0090"
+              }
+            }
+          },
+          "promptSource": {
+            "scene": "seen0417.ss",
+            "line": 915,
+            "serial": "00024690"
+          },
+          "promptId": "menu.0417:446.alt.prompt"
+        }
+      ]
     },
     {
       "scriptMenuId": "7400:1072",
@@ -8969,12 +9216,20 @@
         "fuuko_0240",
         "fuuko_0250"
       ],
-      "noteId": "menu.1427:365.note",
-      "noteRefs": [
+      "alternatePrompts": [
         {
-          "kind": "node",
-          "sectionId": "public/apr-22",
-          "nodeId": "apr22_0810"
+          "availability": {
+            "kind": "picked",
+            "ref": {
+              "sectionId": "public/apr-22",
+              "nodeId": "apr22_0810"
+            }
+          },
+          "promptSource": {
+            "scene": "seen1427.ss",
+            "line": 361,
+            "serial": "04037560"
+          }
         }
       ]
     },
@@ -9611,7 +9866,23 @@
       "alternateScriptMenuIds": [
         "6428:4542"
       ],
-      "noteId": "menu.6428:4457.note"
+      "alternatePrompts": [
+        {
+          "availability": {
+            "kind": "picked",
+            "ref": {
+              "sectionId": "nagisa",
+              "nodeId": "nagisa_0230"
+            }
+          },
+          "promptSource": {
+            "scene": "seen6428.ss",
+            "line": 4539,
+            "serial": "18082230"
+          },
+          "promptId": "menu.6428:4457.alt.prompt"
+        }
+      ]
     },
     {
       "scriptMenuId": "6727:114",
@@ -9667,7 +9938,23 @@
         "nagisa_1240",
         "nagisa_1250"
       ],
-      "noteId": "menu.6428:4457.note"
+      "alternatePrompts": [
+        {
+          "availability": {
+            "kind": "picked",
+            "ref": {
+              "sectionId": "nagisa",
+              "nodeId": "nagisa_0230"
+            }
+          },
+          "promptSource": {
+            "scene": "seen6428.ss",
+            "line": 4539,
+            "serial": "18082230"
+          },
+          "promptId": "menu.6428:4457.alt.prompt"
+        }
+      ]
     },
     {
       "scriptMenuId": "6510:91",
@@ -9724,12 +10011,37 @@
         "nagisa_0310",
         "nagisa_0320"
       ],
-      "noteId": "menu.6428:769.note",
-      "noteRefs": [
+      "alternatePrompts": [
         {
-          "kind": "node",
-          "sectionId": "public/apr-15",
-          "nodeId": "apr15_0300"
+          "availability": {
+            "kind": "picked",
+            "ref": {
+              "sectionId": "public/apr-15",
+              "nodeId": "apr15_0300"
+            }
+          },
+          "promptSource": {
+            "scene": "seen6428.ss",
+            "line": 4340,
+            "serial": "18081740"
+          }
+        },
+        {
+          "availability": {
+            "kind": "not",
+            "expr": {
+              "kind": "picked",
+              "ref": {
+                "sectionId": "public/apr-15",
+                "nodeId": "apr15_0300"
+              }
+            }
+          },
+          "promptSource": {
+            "scene": "seen6428.ss",
+            "line": 4345,
+            "serial": "18081760"
+          }
         }
       ]
     },
@@ -9741,12 +10053,37 @@
         "nagisa_0350",
         "nagisa_0360"
       ],
-      "noteId": "menu.6428:774.note",
-      "noteRefs": [
+      "alternatePrompts": [
         {
-          "kind": "node",
-          "sectionId": "public/apr-15",
-          "nodeId": "apr15_0300"
+          "availability": {
+            "kind": "picked",
+            "ref": {
+              "sectionId": "public/apr-15",
+              "nodeId": "apr15_0300"
+            }
+          },
+          "promptSource": {
+            "scene": "seen6428.ss",
+            "line": 4340,
+            "serial": "18081740"
+          }
+        },
+        {
+          "availability": {
+            "kind": "not",
+            "expr": {
+              "kind": "picked",
+              "ref": {
+                "sectionId": "public/apr-15",
+                "nodeId": "apr15_0300"
+              }
+            }
+          },
+          "promptSource": {
+            "scene": "seen6428.ss",
+            "line": 4345,
+            "serial": "18081760"
+          }
         }
       ]
     },
@@ -9758,7 +10095,26 @@
         "nagisa_0430",
         "nagisa_0440"
       ],
-      "noteId": "menu.0417:446.note"
+      "alternatePrompts": [
+        {
+          "availability": {
+            "kind": "not",
+            "expr": {
+              "kind": "picked",
+              "ref": {
+                "sectionId": "public/apr-17",
+                "nodeId": "apr17_0090"
+              }
+            }
+          },
+          "promptSource": {
+            "scene": "seen0417.ss",
+            "line": 915,
+            "serial": "00024690"
+          },
+          "promptId": "menu.0417:446.alt.prompt"
+        }
+      ]
     },
     {
       "scriptMenuId": "6428:1006",
@@ -9787,12 +10143,37 @@
         "nagisa_0370",
         "nagisa_0380"
       ],
-      "noteId": "menu.6428:774.note",
-      "noteRefs": [
+      "alternatePrompts": [
         {
-          "kind": "node",
-          "sectionId": "public/apr-15",
-          "nodeId": "apr15_0300"
+          "availability": {
+            "kind": "picked",
+            "ref": {
+              "sectionId": "public/apr-15",
+              "nodeId": "apr15_0300"
+            }
+          },
+          "promptSource": {
+            "scene": "seen6428.ss",
+            "line": 4340,
+            "serial": "18081740"
+          }
+        },
+        {
+          "availability": {
+            "kind": "not",
+            "expr": {
+              "kind": "picked",
+              "ref": {
+                "sectionId": "public/apr-15",
+                "nodeId": "apr15_0300"
+              }
+            }
+          },
+          "promptSource": {
+            "scene": "seen6428.ss",
+            "line": 4345,
+            "serial": "18081760"
+          }
         }
       ]
     },
@@ -9930,7 +10311,26 @@
         "gunfight_0030",
         "gunfight_0040"
       ],
-      "noteId": "menu.0417:446.note"
+      "alternatePrompts": [
+        {
+          "availability": {
+            "kind": "not",
+            "expr": {
+              "kind": "picked",
+              "ref": {
+                "sectionId": "public/apr-17",
+                "nodeId": "apr17_0090"
+              }
+            }
+          },
+          "promptSource": {
+            "scene": "seen0417.ss",
+            "line": 915,
+            "serial": "00024690"
+          },
+          "promptId": "menu.0417:446.alt.prompt"
+        }
+      ]
     },
     {
       "scriptMenuId": "0425:984",
@@ -10494,25 +10894,185 @@
   ],
   "nodes": {
     "apr20_0120": {
-      "scriptNoteId": "node.apr20_0120.scriptNote"
+      "availability": {
+        "kind": "all",
+        "items": [
+          {
+            "kind": "picked",
+            "ref": {
+              "sectionId": "public/apr-20",
+              "nodeId": "apr20_0160"
+            }
+          },
+          {
+            "kind": "picked",
+            "ref": {
+              "sectionId": "public/apr-20",
+              "nodeId": "apr20_0200"
+            }
+          }
+        ]
+      },
+      "availabilityTarget": "apr20_0210"
     },
     "apr23_0240": {
-      "scriptNoteId": "node.apr23_0240.scriptNote"
+      "availability": {
+        "kind": "all",
+        "items": [
+          {
+            "kind": "picked",
+            "ref": {
+              "sectionId": "public/apr-23",
+              "nodeId": "apr23_0260"
+            }
+          },
+          {
+            "kind": "picked",
+            "ref": {
+              "sectionId": "public/apr-24",
+              "nodeId": "apr24_0400"
+            }
+          },
+          {
+            "kind": "picked",
+            "ref": {
+              "sectionId": "yukine",
+              "nodeId": "yukine_0030"
+            }
+          }
+        ]
+      },
+      "availabilityTarget": "yukine_0480"
     },
     "apr23_0500": {
-      "scriptNoteId": "node.apr23_0500.scriptNote"
+      "availability": {
+        "kind": "all",
+        "items": [
+          {
+            "kind": "picked",
+            "ref": {
+              "sectionId": "public/apr-16",
+              "nodeId": "apr16_0420"
+            }
+          },
+          {
+            "kind": "not",
+            "expr": {
+              "kind": "picked",
+              "ref": {
+                "sectionId": "public/apr-17",
+                "nodeId": "apr17_0490"
+              }
+            }
+          }
+        ]
+      },
+      "availabilityTarget": "apr23_0510"
     },
     "apr23_0570": {
-      "scriptNoteId": "node.apr23_0570.scriptNote"
+      "availability": {
+        "kind": "all",
+        "items": [
+          {
+            "kind": "picked",
+            "ref": {
+              "sectionId": "public/apr-23",
+              "nodeId": "apr23_0640"
+            }
+          },
+          {
+            "kind": "observed",
+            "ref": {
+              "sectionId": "public/apr-23",
+              "nodeId": "apr23_0820"
+            }
+          },
+          {
+            "kind": "not",
+            "expr": {
+              "kind": "observed",
+              "ref": {
+                "sectionId": "public/apr-23",
+                "nodeId": "apr23_0770"
+              }
+            }
+          }
+        ]
+      },
+      "availabilityGuard": {
+        "scene": "seen5424.ss",
+        "line": 587,
+        "taken": true,
+        "disjunct": 0
+      }
     },
     "apr24_0250": {
-      "scriptNoteId": "node.apr24_0250.scriptNote"
+      "availability": {
+        "kind": "picked",
+        "ref": {
+          "sectionId": "public/apr-21",
+          "nodeId": "apr21_0480"
+        }
+      },
+      "availabilityGuard": {
+        "scene": "seen0424.ss",
+        "line": 206,
+        "taken": true
+      }
     },
     "apr24_0260": {
-      "scriptNoteId": "node.apr24_0260.scriptNote"
+      "availability": {
+        "kind": "not",
+        "expr": {
+          "kind": "picked",
+          "ref": {
+            "sectionId": "public/apr-21",
+            "nodeId": "apr21_0480"
+          }
+        }
+      },
+      "availabilityGuard": {
+        "scene": "seen0424.ss",
+        "line": 206,
+        "taken": false
+      }
     },
     "sunohara_0180": {
-      "scriptNoteId": "node.sunohara_0180.scriptNote"
+      "availability": {
+        "kind": "all",
+        "items": [
+          {
+            "kind": "picked",
+            "ref": {
+              "sectionId": "public/apr-23",
+              "nodeId": "apr23_0640"
+            }
+          },
+          {
+            "kind": "observed",
+            "ref": {
+              "sectionId": "public/apr-23",
+              "nodeId": "apr23_0820"
+            }
+          },
+          {
+            "kind": "not",
+            "expr": {
+              "kind": "observed",
+              "ref": {
+                "sectionId": "public/apr-23",
+                "nodeId": "apr23_0770"
+              }
+            }
+          }
+        ]
+      },
+      "availabilityGuard": {
+        "scene": "seen5424.ss",
+        "line": 587,
+        "taken": true,
+        "disjunct": 0
+      }
     },
     "kotomi_0630": {
       "scriptNoteId": "node.kotomi_0630.scriptNote"
@@ -10539,13 +11099,161 @@
       "scriptNoteId": "node.fuuko_0120.scriptNote"
     },
     "fuuko_1600": {
-      "scriptNoteId": "node.fuuko_1600.scriptNote"
+      "availability": {
+        "kind": "all",
+        "items": [
+          {
+            "kind": "not",
+            "expr": {
+              "kind": "picked",
+              "ref": {
+                "sectionId": "public/apr-24",
+                "nodeId": "apr24_0800"
+              }
+            }
+          },
+          {
+            "kind": "any",
+            "items": [
+              {
+                "kind": "picked",
+                "ref": {
+                  "sectionId": "public/apr-23",
+                  "nodeId": "apr23_0940"
+                }
+              },
+              {
+                "kind": "picked",
+                "ref": {
+                  "sectionId": "public/apr-24",
+                  "nodeId": "apr24_0210"
+                }
+              },
+              {
+                "kind": "picked",
+                "ref": {
+                  "sectionId": "public/apr-24",
+                  "nodeId": "apr24_0600"
+                }
+              },
+              {
+                "kind": "picked",
+                "ref": {
+                  "sectionId": "public/apr-25",
+                  "nodeId": "apr25_0120"
+                }
+              },
+              {
+                "kind": "picked",
+                "ref": {
+                  "sectionId": "public/apr-25",
+                  "nodeId": "apr25_0150"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "availabilityTarget": "fuuko_1610"
     },
     "fuuko_1690": {
-      "scriptNoteId": "node.fuuko_1690.scriptNote"
+      "availability": {
+        "kind": "all",
+        "items": [
+          {
+            "kind": "not",
+            "expr": {
+              "kind": "picked",
+              "ref": {
+                "sectionId": "public/apr-24",
+                "nodeId": "apr24_0800"
+              }
+            }
+          },
+          {
+            "kind": "any",
+            "items": [
+              {
+                "kind": "picked",
+                "ref": {
+                  "sectionId": "public/apr-23",
+                  "nodeId": "apr23_0940"
+                }
+              },
+              {
+                "kind": "picked",
+                "ref": {
+                  "sectionId": "public/apr-24",
+                  "nodeId": "apr24_0210"
+                }
+              },
+              {
+                "kind": "picked",
+                "ref": {
+                  "sectionId": "public/apr-24",
+                  "nodeId": "apr24_0600"
+                }
+              },
+              {
+                "kind": "picked",
+                "ref": {
+                  "sectionId": "public/apr-25",
+                  "nodeId": "apr25_0120"
+                }
+              },
+              {
+                "kind": "picked",
+                "ref": {
+                  "sectionId": "public/apr-25",
+                  "nodeId": "apr25_0150"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "availabilityTarget": "fuuko_1730"
     },
     "fuuko_1710": {
-      "scriptNoteId": "node.fuuko_1710.scriptNote"
+      "availability": {
+        "kind": "all",
+        "items": [
+          {
+            "kind": "picked",
+            "ref": {
+              "sectionId": "public/apr-24",
+              "nodeId": "apr24_0800"
+            }
+          },
+          {
+            "kind": "any",
+            "items": [
+              {
+                "kind": "picked",
+                "ref": {
+                  "sectionId": "public/apr-23",
+                  "nodeId": "apr23_0940"
+                }
+              },
+              {
+                "kind": "picked",
+                "ref": {
+                  "sectionId": "public/apr-24",
+                  "nodeId": "apr24_0210"
+                }
+              },
+              {
+                "kind": "picked",
+                "ref": {
+                  "sectionId": "public/apr-24",
+                  "nodeId": "apr24_0600"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "availabilityTarget": "fuuko_1740"
     },
     "apr20_0410": {
       "returnMenuId": "0555:283"

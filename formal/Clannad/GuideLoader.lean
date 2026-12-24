@@ -26,6 +26,8 @@ private structure Binding where
   additionalScope : Option (Array ScriptGuard) := none
   dateWrites : Option (Array SourceLine) := none
   round : Option Round := none
+  availability : Option ConditionFormula := none
+  alternatePrompts : Option (Array AlternatePrompt) := none
   deriving FromJson
 
 private def bindChoices (key : String) (choices : Array Choice) (b : Binding) :
@@ -53,7 +55,7 @@ private def decodeMenus (doc : Json) : Except String Menus := do
       scriptMenuId := key, parentId := b.parentId, role := b.role,
       scene := m.scene, menuLine := m.menuLine, choices := ← bindChoices key m.choices b,
       promptSource := some (b.promptSource.getD source), variants := m.variants, scope := b.scope, additionalScope := b.additionalScope,
-      dateWrites := b.dateWrites, round := b.round }
+      dateWrites := b.dateWrites, round := b.round, availability := b.availability, alternatePrompts := b.alternatePrompts }
     result := {result with bindings := result.bindings.push menu}
     for alt in b.alternateScriptMenuIds.getD #[] do
       unless b.role == "live-choice" && table.contains alt && !alternates.contains alt do
@@ -78,6 +80,15 @@ private def decodeMenus (doc : Json) : Except String Menus := do
       let refs : Array String ← fromJson? refs
       unless refs.all visible.contains do throw s!"{node}: missing referenced menu"
       result := {result with refs := result.refs.insert node refs}
+    if let .ok availJson := value.getObjVal? "availability" then
+      let availability : ConditionFormula ← fromJson? availJson
+      let guard : Option ScriptGuard ← match value.getObjVal? "availabilityGuard" with
+        | .ok g => some <$> fromJson? g
+        | .error _ => pure none
+      let target : Option String ← match value.getObjVal? "availabilityTarget" with
+        | .ok t => some <$> fromJson? t
+        | .error _ => pure none
+      result := {result with nodeAvailability := result.nodeAvailability.insert node { availability, guard, target }}
   return result
 
 private def loadFiles {α : Type} (dir : System.FilePath) (decode : Json → Except String α) : IO (Array α) := do
