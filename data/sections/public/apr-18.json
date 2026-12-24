@@ -112,17 +112,6 @@
       "comment": {
         "summaryId": "node.apr18_0050.comment.summary",
         "cautionId": "node.apr18_0050.comment.caution",
-        "eventNoteId": "node.apr18_0050.comment.eventNote",
-        "events": [
-          false,
-          true,
-          false,
-          false,
-          false,
-          false,
-          false,
-          false
-        ],
         "optionGroups": [
           {
             "choices": [
@@ -767,7 +756,6 @@
       "comment": {
         "summaryId": "node.apr18_0290.comment.summary",
         "cautionId": "node.apr18_0290.comment.caution",
-        "eventNoteId": "node.apr18_0290.comment.eventNote",
         "selectRefs": [
           {
             "kind": "node",
@@ -864,16 +852,6 @@
             "sectionId": "public/apr-21",
             "nodeId": "apr21_0300"
           }
-        ],
-        "events": [
-          true,
-          true,
-          true,
-          true,
-          true,
-          false,
-          true,
-          false
         ],
         "optionGroups": [
           {
@@ -1008,7 +986,6 @@
       "comment": {
         "summaryId": "node.apr18_0330.comment.summary",
         "cautionId": "node.apr18_0330.comment.caution",
-        "eventNoteId": "node.apr18_0330.comment.eventNote",
         "selectId": "node.apr18_0330.comment.select",
         "selectRefs": [
           {
@@ -1056,16 +1033,6 @@
             "sectionId": "sunohara",
             "nodeId": "sunohara_0020"
           }
-        ],
-        "events": [
-          true,
-          true,
-          true,
-          true,
-          true,
-          false,
-          true,
-          false
         ],
         "optionGroups": [
           {
@@ -1233,17 +1200,6 @@
         "titleId": "node.apr18_0670.comment.title",
         "summaryId": "node.apr18_0670.comment.summary",
         "cautionId": "node.apr18_0670.comment.caution",
-        "eventNoteId": "node.apr18_0670.comment.eventNote",
-        "events": [
-          false,
-          true,
-          false,
-          false,
-          false,
-          false,
-          false,
-          false
-        ],
         "optionGroups": [
           {
             "choices": [
@@ -1843,7 +1799,6 @@
       "comment": {
         "summaryId": "node.apr18_0860.comment.summary",
         "cautionId": "node.apr18_0860.comment.caution",
-        "eventNoteId": "node.apr18_0860.comment.eventNote",
         "selectId": "node.apr18_0860.comment.select",
         "selectRefs": [
           {
@@ -1881,16 +1836,6 @@
             "sectionId": "public/apr-23",
             "nodeId": "apr23_0660"
           }
-        ],
-        "events": [
-          false,
-          true,
-          false,
-          false,
-          false,
-          false,
-          false,
-          false
         ],
         "optionGroups": [
           {
@@ -2392,7 +2337,6 @@
       "comment": {
         "summaryId": "node.apr18_0550.comment.summary",
         "cautionId": "node.apr18_0550.comment.caution",
-        "eventNoteId": "node.apr18_0550.comment.eventNote",
         "selectId": "node.apr18_0550.comment.select",
         "selectRefs": [
           {
@@ -2430,16 +2374,6 @@
             "sectionId": "tomoyo",
             "nodeId": "tomoyo_0520"
           }
-        ],
-        "events": [
-          true,
-          false,
-          false,
-          false,
-          false,
-          false,
-          false,
-          false
         ],
         "optionGroups": [
           {
@@ -2575,17 +2509,6 @@
       "comment": {
         "summaryId": "node.apr18_0610.comment.summary",
         "cautionId": "node.apr18_0610.comment.caution",
-        "eventNoteId": "node.apr18_0610.comment.eventNote",
-        "events": [
-          false,
-          false,
-          false,
-          false,
-          true,
-          false,
-          false,
-          false
-        ],
         "optionGroups": [
           {
             "choices": [

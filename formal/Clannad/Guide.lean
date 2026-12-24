@@ -69,6 +69,10 @@ structure GroupChoice where
   choiceRef : Ref
   deriving FromJson, Repr, Inhabited
 
+/-- Canonical `manifest.assets.eventMarks` slot order (8 slots). -/
+def eventMarkNames : Array String :=
+  #["64HIT", "Spell", "Basketball", "FakeGF", "Master", "Impression", "Baseball", "Graduation"]
+
 structure OptionGroup where
   choices : Array GroupChoice
   events : Array Bool

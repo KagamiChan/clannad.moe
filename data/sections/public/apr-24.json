@@ -717,7 +717,6 @@
       "comment": {
         "summaryId": "node.apr24_0780.comment.summary",
         "cautionId": "node.apr24_0780.comment.caution",
-        "eventNoteId": "node.apr24_0780.comment.eventNote",
         "selectId": "node.apr24_0780.comment.select",
         "selectRefs": [
           {
@@ -750,16 +749,6 @@
             "sectionId": "public/apr-21",
             "nodeId": "apr21_0300"
           }
-        ],
-        "events": [
-          false,
-          false,
-          false,
-          false,
-          true,
-          false,
-          false,
-          false
         ],
         "optionGroups": [
           {

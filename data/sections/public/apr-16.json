@@ -385,17 +385,6 @@
       "comment": {
         "summaryId": "node.apr16_0200.comment.summary",
         "cautionId": "node.apr16_0200.comment.caution",
-        "eventNoteId": "node.apr16_0200.comment.eventNote",
-        "events": [
-          false,
-          true,
-          true,
-          true,
-          false,
-          false,
-          true,
-          true
-        ],
         "optionGroups": [
           {
             "choices": [
@@ -610,17 +599,6 @@
       "comment": {
         "summaryId": "node.apr16_0290.comment.summary",
         "cautionId": "node.apr16_0290.comment.caution",
-        "eventNoteId": "node.apr16_0290.comment.eventNote",
-        "events": [
-          false,
-          false,
-          false,
-          false,
-          false,
-          true,
-          false,
-          false
-        ],
         "optionGroups": [
           {
             "choices": [
@@ -927,7 +905,6 @@
       "comment": {
         "summaryId": "node.apr16_0410.comment.summary",
         "cautionId": "node.apr16_0410.comment.caution",
-        "eventNoteId": "node.apr16_0410.comment.eventNote",
         "selectId": "node.apr16_0410.comment.select",
         "selectRefs": [
           {
@@ -990,16 +967,6 @@
             "sectionId": "yukine",
             "nodeId": "yukine_0050"
           }
-        ],
-        "events": [
-          false,
-          true,
-          false,
-          false,
-          false,
-          false,
-          false,
-          false
         ],
         "optionGroups": [
           {

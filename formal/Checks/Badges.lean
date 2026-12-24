@@ -5,7 +5,7 @@ namespace Clannad.Verify
 open Generated
 
 /-- Rebase a Kotomi certificate on the optional menu in seen4508. Both
-answers rejoin before the ending, so neither can establish an exit. -/
+answers rejoin before the ending without changing affection. -/
 private def stillReaches (p : Program) (c : Catalog) (cert : Certificate) : Bool := Id.run do
   let .ok menu := atLine p 4508 286 | return false
   let .ok goal := atLine p 4800 377 | return false
@@ -24,7 +24,17 @@ private def stillReaches (p : Program) (c : Catalog) (cert : Certificate) : Bool
       let some right := transition p s (.choose (1-i)) | return false
       let some tape := suffixTape p left localCert.actions.tail | return false
       let tape := completeTape p right tape
+      let impression := eventTargets "Impression"
+      -- Deliberately restore an ending-only target. Both replay paths must
+      -- reject the witnessed sequence even when its endpoint matches.
+      let endingOnly := {c with goals := c.goals.insert "kotomi_0650" c.goals["kotomi_0950"]!}
+      let choices : Array Guide.GroupChoice := #[⟨"-", ⟨"kotomi", src⟩⟩]
+      let some prefixState := replayStart p cert.names localCert.history false | return false
       return checkEndpoints p c src "kotomi_0950" localCert &&
+        checkEndpoints p endingOnly src "kotomi_0650" localCert &&
+        !checkOptionGroup p endingOnly choices impression localCert &&
+        !checkOptionGroupFrom p endingOnly choices impression cert.names prefixState
+          localCert.actions cert.target &&
         (runInputs p tape goal 100000 {} left).isSome &&
         (runInputs p tape goal 100000 {} right).isSome &&
         !checkBadgeExit p c dst dst #[src] (routeTargets "kotomi") localCert
@@ -93,6 +103,116 @@ def badgeTests (sections : Array Guide.Section) (table : Guide.Menus) (db : Corp
     throw (IO.userError "inverted Kotomi badge accepted")
   unless (db.jumps[("kotomi_0700","kotomi_0950")]?.getD #[]).any (fun hit =>
       (extract db program hit).toOption.any (stillReaches program c)) do
-    throw (IO.userError "no rejected exit with a surviving Kotomi ending")
+    throw (IO.userError "expected a surviving Kotomi ending without an exit or affection gain")
+  -- OptionGroup event-contribution verification and negative controls.
+  let ogTasks := sections.flatMap (optionGroupTasks program c)
+  let ogProved ← replayProofs program ogTasks db
+  let ogRows := sections.flatMap (optionGroupFindings · ogProved)
+  unless ogRows.size == 103 && ogRows.all (·.status == "PASS") do
+    throw (IO.userError s!"unexpected optionGroup results: count={ogRows.size}, failed={(ogRows.filter (·.status != "PASS")).map (·.id)}")
+  -- Keep the real school save and cut the replay before Tomoyo's appearance.
+  let key := ("optionGroup", "nagisa_0300/0:Graduation")
+  let some tomoyo := ogTasks.find? (·.key == key) | throw (IO.userError "missing Tomoyo task")
+  let hit := ogProved[key]!
+  let cert ← IO.ofExcept (extract db program hit)
+  let early ← IO.ofExcept (extract db program {hit with stop := hit.start + 1})
+  let other ← IO.ofExcept (extract db program ogProved[("optionGroup","nagisa_0300/1:Graduation")]!)
+  unless tomoyo.accepts cert && !tomoyo.accepts early && !tomoyo.accepts other do
+    throw (IO.userError "Graduation must witness the claimed guest after the ceremony starts")
+  let some start := replayStart program cert.names cert.history false
+    | throw (IO.userError "missing Graduation history")
+  let some checkFrom := tomoyo.acceptsFrom | throw (IO.userError "missing Graduation replay checker")
+  let missingSave := {start with choices := {start.choices with loaded := none}}
+  if checkFrom cert.names missingSave cert.actions cert.target then
+    throw (IO.userError "Graduation accepted without the inherited school choices")
+  let apr23 := c.chapters[c.sectionsByNode["apr23_1100"]!]!
+  let setGroups := fun (ch : Guide.Section) (nodeId : String) (groups : Array Guide.OptionGroup) =>
+    {ch with nodes := ch.nodes.map fun n =>
+      if n.id == nodeId then
+        {n with comment := n.comment.map fun cm => {cm with optionGroups := some groups}}
+      else n}
+  let origApr23Groups := ((apr23.nodes.find? (·.id == "apr23_1100")).bind (·.comment) |>.bind (·.optionGroups)).getD #[]
+  let g0 := origApr23Groups[0]!
+  let g1 := origApr23Groups[1]!
+  -- Negative control 1: flip apr23_1100[0] (apr23_1110, Basketball+Graduation) to Baseball.
+  let baseballFlags := #[false, false, false, false, false, false, true, false]
+  let flippedG0 := setGroups apr23 "apr23_1100" #[{g0 with events := baseballFlags}, g1]
+  let flippedG0Tasks := (optionGroupTasks program c flippedG0).filter (·.key.2 == "apr23_1100/0:Baseball")
+  let g0Cert ← IO.ofExcept (extract db program ogProved[("optionGroup", "apr23_1100/0:Basketball")]!)
+  let flippedG0Proved ← replayProofs program flippedG0Tasks db
+  unless flippedG0Tasks.size == 1 &&
+      !checkOptionGroup program c g0.choices (eventTargets "Baseball") g0Cert &&
+      (optionGroupFindings flippedG0 flippedG0Proved).any (fun f =>
+        f.id == "apr23_1100/0:Baseball" && f.status == "EVIDENCE_GAP") do
+    throw (IO.userError "flipped apr23_1100[0] to Baseball was accepted")
+  -- Negative control 2: flip apr23_1100[1] (apr23_1120, Baseball) to Basketball and Graduation.
+  let bballGradFlags := #[false, false, true, false, false, false, false, true]
+  let flippedG1 := setGroups apr23 "apr23_1100" #[g0, {g1 with events := bballGradFlags}]
+  let flippedG1Tasks := (optionGroupTasks program c flippedG1).filter fun t =>
+    t.key.2 == "apr23_1100/1:Basketball" || t.key.2 == "apr23_1100/1:Graduation"
+  let flippedG1Proved ← replayProofs program flippedG1Tasks db
+  unless flippedG1Tasks.map (·.key.2) == #["apr23_1100/1:Basketball"] &&
+      #["apr23_1100/1:Basketball", "apr23_1100/1:Graduation"].all (fun id =>
+        (optionGroupFindings flippedG1 flippedG1Proved).any (fun f =>
+          f.id == id && f.status == "EVIDENCE_GAP")) do
+    throw (IO.userError "flipped apr23_1100[1] to Basketball/Graduation was accepted")
+  -- Negative control 3: point kotomi_0020[0] (Impression) choiceRef to an incompatible branch (apr23_1120).
+  let kotomi := c.chapters[c.sectionsByNode["kotomi_0020"]!]!
+  let origKotomiGroups := ((kotomi.nodes.find? (·.id == "kotomi_0020")).bind (·.comment) |>.bind (·.optionGroups)).getD #[]
+  let kg0 := origKotomiGroups[0]!
+  let badChoiceGroup := {kg0 with choices := #[⟨"-", ⟨"public/apr-23", "apr23_1120"⟩⟩]}
+  let badKotomi := setGroups kotomi "kotomi_0020" #[badChoiceGroup]
+  let badKotomiTasks := (optionGroupTasks program c badKotomi).filter (·.key.2 == "kotomi_0020/0:Impression")
+  let kg0Cert ← IO.ofExcept (extract db program ogProved[("optionGroup", "kotomi_0020/0:Impression")]!)
+  let badKotomiProved ← replayProofs program badKotomiTasks db
+  unless badKotomiTasks.size == 1 &&
+      !checkOptionGroup program c badChoiceGroup.choices (eventTargets "Impression") kg0Cert &&
+      (optionGroupFindings badKotomi badKotomiProved).any (fun f =>
+        f.id == "kotomi_0020/0:Impression" && f.status == "EVIDENCE_GAP") do
+    throw (IO.userError "incompatible choiceRef in kotomi_0020[0] was accepted")
+  -- A genuine Impression witness for another menu must not transfer to this card.
+  let borrowed := {kg0 with choices := #[⟨"-", ⟨"kotomi", "kotomi_0270"⟩⟩]}
+  let wrongCard := setGroups kotomi "kotomi_0020" #[borrowed]
+  let donor ← IO.ofExcept (extract db program ogProved[("optionGroup", "kotomi_0250/0:Impression")]!)
+  let some task := (optionGroupTasks program c wrongCard).find? (·.key.2 == "kotomi_0020/0:Impression")
+    | throw (IO.userError "missing wrong-card Impression task")
+  let some cached := task.acceptsFrom | throw (IO.userError "missing cached Impression checker")
+  let some donorStart := replayStart program donor.names donor.history false
+    | throw (IO.userError "missing Impression history")
+  unless checkOptionGroup program c borrowed.choices (eventTargets "Impression") donor &&
+      !task.accepts donor && !cached donor.names donorStart donor.actions donor.target do
+    throw (IO.userError "kotomi_0020 reused the Impression witness from kotomi_0250")
+  -- This choice reaches the good ending after the affection check has already run.
+  let optional := {kg0 with choices := #[⟨"-", ⟨"kotomi", "kotomi_0760"⟩⟩]}
+  let unchanged := setGroups kotomi "kotomi_0020" #[optional]
+  let optionalTasks := (optionGroupTasks program c unchanged).filter (·.key.2 == "kotomi_0020/0:Impression")
+  let optionalProved ← replayProofs program optionalTasks db
+  unless optionalTasks.size == 1 && (optionGroupFindings unchanged optionalProved).any
+      (fun f => f.id == "kotomi_0020/0:Impression" && f.status == "EVIDENCE_GAP") do
+    throw (IO.userError "kotomi_0760 was credited for reaching the ending without raising affection")
+  -- Negative control 4: invalid choice.style sequences (unknown style, single '+', multi ending '+', multi starting '-').
+  let ogError := fun ch id => (optionGroupFindings ch ogProved).any fun f => f.id == id && f.status == "ERROR"
+  for badStyle in #["?", "+"] do
+    let badChoices := #[{g0.choices[0]! with style := badStyle}]
+    let badCh := setGroups apr23 "apr23_1100" #[{g0 with choices := badChoices}, g1]
+    unless ogError badCh "apr23_1100/0" &&
+        !checkOptionGroup program c badChoices (eventTargets "Basketball") g0Cert do
+      throw (IO.userError s!"invalid single-choice style '{badStyle}' was accepted")
+  -- Mutate a two-choice group with a checked witness independent of Graduation.
+  let apr15 := c.chapters[c.sectionsByNode["apr15_0170"]!]!
+  let some pair := (optionGroupClaims apr15).find? (·.nodeId == "apr15_0170")
+    | throw (IO.userError "missing two-choice group")
+  let pairCert ← IO.ofExcept (extract db program ogProved[("optionGroup", "apr15_0170/0:Baseball")]!)
+  for (s0, s1) in #[("+", "+"), ("-", "-")] do
+    let badChoices := #[{pair.group.choices[0]! with style := s0}, {pair.group.choices[1]! with style := s1}]
+    let badCh := setGroups apr15 "apr15_0170" #[{pair.group with choices := badChoices}]
+    unless ogError badCh "apr15_0170/0" &&
+        !checkOptionGroup program c badChoices (eventTargets "Baseball") pairCert do
+      throw (IO.userError s!"invalid multi-choice styles ({s0}, {s1}) were accepted")
+  -- Negative control 5: empty or wrong-length group.events vector.
+  for badEvents in #[Array.mkArray 8 false, Array.mkArray 7 true] do
+    let badCh := setGroups apr23 "apr23_1100" #[{g0 with events := badEvents}, g1]
+    unless ogError badCh "apr23_1100/0" do
+      throw (IO.userError s!"invalid group.events (size={badEvents.size}) was accepted")
 
 end Clannad.Verify

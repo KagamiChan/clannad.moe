@@ -50,17 +50,6 @@
       "comment": {
         "summaryId": "node.kotomi_0020.comment.summary",
         "cautionId": "node.kotomi_0020.comment.caution",
-        "eventNoteId": "node.kotomi_0020.comment.eventNote",
-        "events": [
-          false,
-          false,
-          false,
-          false,
-          false,
-          true,
-          false,
-          false
-        ],
         "optionGroups": [
           {
             "choices": [
@@ -496,17 +485,6 @@
       "comment": {
         "summaryId": "node.kotomi_0250.comment.summary",
         "cautionId": "node.kotomi_0250.comment.caution",
-        "eventNoteId": "node.kotomi_0250.comment.eventNote",
-        "events": [
-          false,
-          false,
-          false,
-          false,
-          false,
-          true,
-          false,
-          false
-        ],
         "optionGroups": [
           {
             "choices": [
@@ -705,17 +683,6 @@
       "comment": {
         "summaryId": "node.kotomi_0370.comment.summary",
         "cautionId": "node.kotomi_0370.comment.caution",
-        "eventNoteId": "node.kotomi_0370.comment.eventNote",
-        "events": [
-          false,
-          false,
-          false,
-          false,
-          false,
-          true,
-          false,
-          false
-        ],
         "optionGroups": [
           {
             "choices": [
@@ -1240,17 +1207,6 @@
       "comment": {
         "summaryId": "node.kotomi_0620.comment.summary",
         "cautionId": "node.kotomi_0620.comment.caution",
-        "eventNoteId": "node.kotomi_0620.comment.eventNote",
-        "events": [
-          false,
-          false,
-          false,
-          false,
-          false,
-          true,
-          false,
-          false
-        ],
         "optionGroups": [
           {
             "choices": [
