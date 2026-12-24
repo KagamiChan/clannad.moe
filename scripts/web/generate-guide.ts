@@ -14,7 +14,7 @@ import { liveChoiceNodes, optionStyle } from '../../packages/web/src/localize-gu
 import { sourceKind } from '../../packages/web/src/presentation.ts'
 import { endingSummaryNodeRefs, formatEndingSummary } from '@clannad/core/ending-projection'
 import type { EndingSummaryNote } from '@clannad/core/node-labels'
-import { formulaRefs } from '@clannad/core/condition-formula'
+import { buildScopeFormulaIndex, formulaRefs } from '@clannad/core/condition-formula'
 import { boundMenus, choiceParents } from '@clannad/core/menu-table'
 import { buildResumeIndex, compactNodeIndex } from '../../packages/web/src/data-codec.ts'
 import { compactSearchIndex } from '../../packages/web/src/search-types.ts'
@@ -51,7 +51,8 @@ export function generateGuide(guide = loadGuide(), directory = output, compile =
   const { planner, paths } = compile(guide)
   emit('planner-data', planner)
   emit('skip-paths', paths)
-  emit('menus', { ...menuTable, exits: guide.exits })
+  const scopeFormulas = Object.fromEntries(buildScopeFormulaIndex(sections.values()))
+  emit('menus', { ...menuTable, exits: guide.exits, scopeFormulas })
 
   const search = generateSearchIndexes(guide, messages, planner.endingSummaries)
   const live = new Set(

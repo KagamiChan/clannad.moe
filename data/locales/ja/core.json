@@ -93,6 +93,7 @@
     "formula.absent": "未発生：",
     "formula.any": "上記のいずれかを満たせば「{yes}」、満たさなければ「{no}」へ進む。",
     "formula.all": "上記をすべて満たせば「{yes}」、1つでも欠ければ「{no}」へ進む。",
+    "formula.altPrompt": "別台詞：",
     "formula.atLeastOutcome": "上記{total}項目のうち{minimum}つ以上を満たせば「{yes}」、満たさなければ「{no}」へ進む。",
     "formula.atLeastPoint": "{event}が1上がる",
     "shrinkingQuiz.rule.pool": "3回の分岐で出る答えは{0}、{1}、{2}、{3}、{4}の5つ。",

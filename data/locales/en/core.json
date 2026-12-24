@@ -93,6 +93,7 @@
     "formula.absent": "Did not occur: ",
     "formula.any": "If any condition above is met, follow “{yes}”; otherwise follow “{no}”.",
     "formula.all": "If all conditions above are met, follow “{yes}”; otherwise follow “{no}”.",
+    "formula.altPrompt": "Alternate prompt · ",
     "formula.atLeastOutcome": "If at least {minimum} of the {total} conditions above are met, follow “{yes}”; otherwise follow “{no}”.",
     "formula.atLeastPoint": "{event} rises by 1",
     "shrinkingQuiz.rule.pool": "Three menus draw from five answers — {0}, {1}, {2}, {3} and {4}.",
