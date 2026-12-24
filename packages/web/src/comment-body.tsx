@@ -141,7 +141,7 @@ export function ConditionRules({
   lang: Lang
 }) {
   return (
-    <ol className="grid list-none gap-1.5 p-0 text-sm leading-relaxed">
+    <ol className="grid list-none gap-2 p-0 text-sm leading-[1.7]">
       {rules.map((rule, index) => (
         <li
           key={rule.id ?? index}
@@ -173,16 +173,49 @@ export function ConditionRules({
   )
 }
 
+function hintLines(segments: CommentSelectSegment[]) {
+  const lines: CommentSelectSegment[][] = [[]]
+  for (const segment of segments) {
+    if (segment.kind === 'ref') {
+      lines.at(-1)!.push(segment)
+      continue
+    }
+    for (const [index, text] of segment.text.split('\n').entries()) {
+      if (index) lines.push([])
+      if (text) lines.at(-1)!.push({ kind: 'text', text })
+    }
+  }
+  return lines
+}
+
 export function ChoiceHint({ segments, lang }: { segments: Comment['selectSegments']; lang: Lang }) {
   if (!segments.length) return null
+  const lines = hintLines(qualifyCommentLinks(segments, (id) => sectionTitle(lang, id), lang))
+  const bodyClass = 'm-0 text-[0.88rem] leading-[1.75] text-[var(--ink-primary)]'
   return (
     <section className="rounded-xl border border-[#c7dff4] bg-[#f2f8fe] px-3.5 py-2.5">
       <h3 className="m-0 mb-1 text-[0.78rem] font-semibold tracking-[0.03em] text-[#1f5c96]">
         {m.ui_choice_hint({}, { locale: lang })}
       </h3>
-      <p className="m-0 whitespace-pre-line text-[0.88rem] leading-[1.6] text-[var(--ink-primary)]">
-        <CommentSegments segments={qualifyCommentLinks(segments, (id) => sectionTitle(lang, id), lang)} lang={lang} />
-      </p>
+      {lines.length === 1 ? (
+        <p className={bodyClass}>
+          <CommentSegments segments={lines[0]} lang={lang} />
+        </p>
+      ) : (
+        <ul className={cn(bodyClass, 'list-none space-y-2 p-0')}>
+          {lines.map(([first, ...rest], index) => {
+            const bullet = first?.kind === 'text' && first.text.startsWith('• ')
+            return (
+              <li key={index} className={cn('min-h-lh', bullet && 'ml-4 list-disc marker:text-[#5382ab]')}>
+                <CommentSegments
+                  segments={bullet ? [{ kind: 'text', text: first.text.slice(2) }, ...rest] : lines[index]}
+                  lang={lang}
+                />
+              </li>
+            )
+          })}
+        </ul>
+      )}
     </section>
   )
 }
