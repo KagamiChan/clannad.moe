@@ -125,9 +125,7 @@ export function nodeSchemas(zod: typeof z) {
   const common = {
     id,
     textId: id,
-    endingMeta: z
-      .strictObject({ safeTagId: id, guideNoteId: id, guideNoteRefs: z.array(selectRef).min(1).optional() })
-      .optional(),
+    endingMeta: z.strictObject({ safeTagId: id }).optional(),
     boardId: id.optional(),
     visibility: z.enum(['visible', 'hidden']).optional(),
     clicks: z.strictObject({ box: int, line: int }),

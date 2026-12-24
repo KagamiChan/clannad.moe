@@ -133,7 +133,7 @@ export type NeutralNode = Omit<
 > & {
   textId: string
   jumps: (GuideJump & { target: { sectionId: string; nodeId: string }; retry?: NeutralRetryRule })[]
-  endingMeta?: { safeTagId: string; guideNoteId: string; guideNoteRefs?: CommentSelectRef[] }
+  endingMeta?: { safeTagId: string }
   conditionMatch?: { kind: 'stage'; matched: string } | { kind: 'inverted' }
   scriptPoints?: {
     scene: string

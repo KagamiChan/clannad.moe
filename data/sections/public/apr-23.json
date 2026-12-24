@@ -1140,20 +1140,7 @@
       ],
       "endingKind": "ending",
       "endingMeta": {
-        "safeTagId": "node.apr23_0560.safeTag",
-        "guideNoteId": "node.apr23_0560.guideNote",
-        "guideNoteRefs": [
-          {
-            "kind": "node",
-            "sectionId": "public/apr-23",
-            "nodeId": "apr23_0530"
-          },
-          {
-            "kind": "node",
-            "sectionId": "public/apr-23",
-            "nodeId": "apr23_0540"
-          }
-        ]
+        "safeTagId": "node.apr23_0560.safeTag"
       }
     },
     {

@@ -20,6 +20,10 @@ import {
   type SearchLocale,
   type SearchSection,
 } from '../../packages/web/src/search-types.ts'
+import { formatEndingSummary } from '@clannad/core/ending-projection'
+import type { EndingSummaryNote } from '@clannad/core/node-labels'
+import type { EndingSummaryProjection } from '@clannad/core/planner-types'
+import { generatePlanner } from '../planner/generate-planner.ts'
 import type { GraphNode, NeutralSection, NodeIndexEntry } from '@clannad/core/types'
 
 function check(condition: unknown, message: string): asserts condition {
@@ -218,6 +222,7 @@ function addMenuFields(doc: SearchDoc, menu: SteamMenu, direct: boolean) {
 export function generateSearchIndexes(
   guide = loadGuide(),
   messageRoot = new URL('../../packages/web/messages/', import.meta.url),
+  endingSummaries: readonly EndingSummaryProjection[] = generatePlanner(guide).endingSummaries ?? [],
 ): Record<SearchLocale, SearchIndex> {
   const { manifest, searchAliases: editorial, menuTable } = guide
   const neutralSections = [...guide.sections.values()]
@@ -258,7 +263,17 @@ export function generateSearchIndexes(
     const sectionInfo: Record<string, SearchSection> = {}
 
     const source = sources[lang]
-    const { sections: values, nodeIndex: labels } = source
+    const { sections: values, nodeIndex: baseLabels } = source
+    const summaryMap = new Map<string, EndingSummaryNote>()
+    const labels = new Map<string, NodeIndexEntry>(baseLabels)
+    for (const summary of endingSummaries) {
+      const entry = baseLabels.get(summary.id)
+      if (!entry?.endingMeta) continue
+      const formatted = formatEndingSummary(summary, lang, baseLabels, source.core)
+      const note: EndingSummaryNote = { guideNote: formatted.text, guideNoteSegments: formatted.segments }
+      summaryMap.set(summary.id, note)
+      labels.set(summary.id, { ...entry, endingMeta: { safeTag: entry.endingMeta.safeTag, ...note } })
+    }
     const nodeIndex = new Map([...labels].map(([id, entry]) => [id, { ...entry, parentId: parents.get(id) }]))
     const docs = new Map<string, SearchDoc>()
     const sections = neutralSections.map((section) => {
@@ -269,6 +284,7 @@ export function generateSearchIndexes(
           choices,
           core: source.core,
           nodeIndex,
+          endingSummaries: summaryMap,
           routeText: routeTextResolver(source.core),
         })
       } catch (error) {

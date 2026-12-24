@@ -42,25 +42,24 @@ export function routeTextResolver(core: Readonly<Record<string, string>>): (rout
   }
 }
 
+export type EndingSummaryNote = {
+  guideNote: string
+  guideNoteSegments?: CommentSelectSegment[]
+}
+
 export function nodeLabels(
   node: Pick<NeutralNode, 'endingMeta'>,
   values: Record<string, string>,
-  refText?: SelectRefText,
+  endingSummary?: EndingSummaryNote,
 ) {
   const labels: Pick<GraphNode, 'endingMeta'> = {}
   const meta = node.endingMeta
   if (meta) {
     const safeTag = values[meta.safeTagId]
-    const template = values[meta.guideNoteId]
-    if (meta.guideNoteRefs?.length && refText) {
-      const guideNoteSegments = parseSelectTemplate(template, meta.guideNoteRefs, refText)
-      labels.endingMeta = {
-        safeTag,
-        guideNote: selectSegmentText(guideNoteSegments),
-        guideNoteSegments,
-      }
-    } else {
-      labels.endingMeta = { safeTag, guideNote: template }
+    labels.endingMeta = {
+      safeTag,
+      guideNote: endingSummary?.guideNote ?? '',
+      ...(endingSummary?.guideNoteSegments?.length ? { guideNoteSegments: endingSummary.guideNoteSegments } : {}),
     }
   }
   return labels

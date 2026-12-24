@@ -1,4 +1,5 @@
 import type { GraphNode, NeutralSection, NodeIndexEntry, Section } from '@clannad/core/types'
+import type { EndingSummaryNote } from '@clannad/core/node-labels'
 import type { PlannerData } from '@clannad/core/planner-types'
 import { isDrawnEdge, type MenuTable } from '@clannad/core/menu-table'
 import { classifyDetailNode } from '@clannad/core/node-schema'
@@ -19,6 +20,7 @@ const sectionLoaders = import.meta.glob<NeutralSection>('../../../data/sections/
 })
 type SectionLocale = LocaleChunk & {
   references: Record<string, NodeIndexEntry & { parentId?: string; sourceKind: Section['nodes'][number]['sourceKind'] }>
+  endingSummaries?: Record<string, EndingSummaryNote>
   externalLabels: Section['externalLabels']
   liveMenuIds: string[]
   choiceIds: string[]
@@ -125,6 +127,7 @@ export function loadSection(sectionId: string, lang: Lang): Promise<Section | un
       choices: new Set(locale.choiceIds),
       lang: LANG_KEY[lang],
       nodeIndex: new Map(Object.entries(locale.references)),
+      endingSummaries: locale.endingSummaries ? new Map(Object.entries(locale.endingSummaries)) : undefined,
       core,
       routeText: routeTextResolver(core),
     })

@@ -115,7 +115,18 @@ def plannerTests (c : Catalog) (book : Array Guide.Section) (table : Guide.Menus
         (mutate "apr22_0610" (·.filter (·.to != "apr22_0630")), "apr22_0610/apr22_0630", .observation),
         (mutate "fuuko_0820" (·.map fun e => {e with gates := none}), "fuuko_0820/fuuko_0830", .observation),
         (mutate "after_story_1540" (·.map fun e => {e with gates := none}), "after_story_1540/after_story_1550", .observation),
-        ({g with resumes := #[{r with accepted := true}]}, resumeId r, .observation)
+        ({g with resumes := #[{r with accepted := true}]}, resumeId r, .observation),
+        ({g with endingSummaries := g.endingSummaries.filter (·.id != "after_story_0590")},
+          "endingSummary/after_story_0590", .endingSummary),
+        ({g with endingSummaries := g.endingSummaries.map fun s =>
+          if s.id == "fujibayashi_0680" then {s with endingKind := "bad"} else s},
+          "endingSummary/fujibayashi_0680", .endingSummary),
+        ({g with endingSummaries := g.endingSummaries.map fun s =>
+          if s.id == "after_story_0590" then {s with awards := s.awards.map fun a => {a with flag := a.flag + 1}} else s},
+          "endingSummary/after_story_0590", .endingSummary),
+        ({g with endingSummaries := g.endingSummaries.map fun s =>
+          if s.id == "nagisa_2010" then {s with awards := #[]} else s},
+          "endingSummary/nagisa_2010", .endingSummary)
       ]
       let mutationTasks ← mutations.mapM fun (candidate,id,scope) =>
         IO.asTask (rejectMsg candidate id scope)

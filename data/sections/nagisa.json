@@ -2054,40 +2054,7 @@
       ],
       "eventMark": "Master",
       "endingMeta": {
-        "safeTagId": "node.nagisa_1330.safeTag",
-        "guideNoteId": "node.nagisa_1330.guideNote",
-        "guideNoteRefs": [
-          {
-            "kind": "node",
-            "sectionId": "nagisa",
-            "nodeId": "nagisa_1150"
-          },
-          {
-            "kind": "node",
-            "sectionId": "nagisa",
-            "nodeId": "nagisa_0110"
-          },
-          {
-            "kind": "node",
-            "sectionId": "nagisa",
-            "nodeId": "nagisa_0130"
-          },
-          {
-            "kind": "node",
-            "sectionId": "fuuko",
-            "nodeId": "fuuko_1860"
-          },
-          {
-            "kind": "node",
-            "sectionId": "fuuko",
-            "nodeId": "fuuko_1870"
-          },
-          {
-            "kind": "node",
-            "sectionId": "fuuko",
-            "nodeId": "fuuko_1700"
-          }
-        ]
+        "safeTagId": "node.nagisa_1330.safeTag"
       }
     },
     {
@@ -2190,55 +2157,7 @@
       ],
       "eventMark": "Master",
       "endingMeta": {
-        "safeTagId": "node.nagisa_1360.safeTag",
-        "guideNoteId": "node.nagisa_1360.guideNote",
-        "guideNoteRefs": [
-          {
-            "kind": "node",
-            "sectionId": "nagisa",
-            "nodeId": "nagisa_0110"
-          },
-          {
-            "kind": "node",
-            "sectionId": "nagisa",
-            "nodeId": "nagisa_0120"
-          },
-          {
-            "kind": "node",
-            "sectionId": "nagisa",
-            "nodeId": "nagisa_0180"
-          },
-          {
-            "kind": "node",
-            "sectionId": "nagisa",
-            "nodeId": "nagisa_0200"
-          },
-          {
-            "kind": "node",
-            "sectionId": "nagisa",
-            "nodeId": "nagisa_1010"
-          },
-          {
-            "kind": "node",
-            "sectionId": "nagisa",
-            "nodeId": "nagisa_1030"
-          },
-          {
-            "kind": "node",
-            "sectionId": "fuuko",
-            "nodeId": "fuuko_1860"
-          },
-          {
-            "kind": "node",
-            "sectionId": "fuuko",
-            "nodeId": "fuuko_1870"
-          },
-          {
-            "kind": "node",
-            "sectionId": "fuuko",
-            "nodeId": "fuuko_1700"
-          }
-        ]
+        "safeTagId": "node.nagisa_1360.safeTag"
       }
     },
     {
@@ -3110,15 +3029,7 @@
       ],
       "endingKind": "bad",
       "endingMeta": {
-        "safeTagId": "node.nagisa_1700.safeTag",
-        "guideNoteId": "node.nagisa_1700.guideNote",
-        "guideNoteRefs": [
-          {
-            "kind": "node",
-            "sectionId": "nagisa",
-            "nodeId": "nagisa_1660"
-          }
-        ]
+        "safeTagId": "node.nagisa_1700.safeTag"
       }
     },
     {
@@ -3140,15 +3051,7 @@
       ],
       "endingKind": "good",
       "endingMeta": {
-        "safeTagId": "node.nagisa_1710.safeTag",
-        "guideNoteId": "node.nagisa_1710.guideNote",
-        "guideNoteRefs": [
-          {
-            "kind": "node",
-            "sectionId": "nagisa",
-            "nodeId": "nagisa_1660"
-          }
-        ]
+        "safeTagId": "node.nagisa_1710.safeTag"
       }
     },
     {
@@ -3623,15 +3526,7 @@
       ],
       "endingKind": "bad",
       "endingMeta": {
-        "safeTagId": "node.nagisa_1990.safeTag",
-        "guideNoteId": "node.nagisa_1990.guideNote",
-        "guideNoteRefs": [
-          {
-            "kind": "node",
-            "sectionId": "nagisa",
-            "nodeId": "nagisa_1940"
-          }
-        ]
+        "safeTagId": "node.nagisa_1990.safeTag"
       }
     },
     {
@@ -3653,15 +3548,7 @@
       ],
       "endingKind": "bad",
       "endingMeta": {
-        "safeTagId": "node.nagisa_2000.safeTag",
-        "guideNoteId": "node.nagisa_2000.guideNote",
-        "guideNoteRefs": [
-          {
-            "kind": "node",
-            "sectionId": "nagisa",
-            "nodeId": "nagisa_1970"
-          }
-        ]
+        "safeTagId": "node.nagisa_2000.safeTag"
       }
     },
     {
@@ -3699,15 +3586,7 @@
       ],
       "endingKind": "good",
       "endingMeta": {
-        "safeTagId": "node.nagisa_2010.safeTag",
-        "guideNoteId": "node.nagisa_2010.guideNote",
-        "guideNoteRefs": [
-          {
-            "kind": "node",
-            "sectionId": "nagisa",
-            "nodeId": "nagisa_1960"
-          }
-        ]
+        "safeTagId": "node.nagisa_2010.safeTag"
       }
     },
     {

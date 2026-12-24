@@ -5,6 +5,7 @@
 //
 // Exits non-zero with a complete list of failures. Does not touch data.
 import { generatePlanner } from '../planner/generate-planner.ts'
+import { endingSummaryNodeRefs, formatEndingSummary } from '@clannad/core/ending-projection'
 import { checkSkipCauses } from './validate-skip-causes.ts'
 import { boundMenus, choiceParents } from '@clannad/core/menu-table'
 import fs from 'node:fs'
@@ -18,7 +19,6 @@ import {
   checkRouteTitleFormat,
   checkCommentTemplates,
   checkTemplatePlaceholders,
-  checkGuideNoteTemplate,
   checkAsideTemplates,
 } from './validate-ui.ts'
 import {
@@ -176,7 +176,6 @@ const manualEntryIds = new Set(
 let totalNodes = 0
 let totalEdges = 0
 let totalCommentRefs = 0
-let totalGuideNoteRefs = 0
 let totalNodeRefs = 0
 let totalRouteRefs = 0
 const routeIds = new Set(manifest.routes.map((route) => route.id))
@@ -294,13 +293,9 @@ for (const [sectionId, section] of sections) {
 // graph; commentary blue text may point at those labels as well as selections.
 for (const [sectionId, section] of sections) {
   for (const node of section.nodes) {
-    for (const [label, refs] of [
-      ['comment', node.comment?.selectRefs ?? []],
-      ['guideNote', node.endingMeta?.guideNoteRefs ?? []],
-    ] as const) {
+    for (const [label, refs] of [['comment', node.comment?.selectRefs ?? []]] as const) {
       for (const [index, ref] of refs.entries()) {
-        if (label === 'comment') totalCommentRefs++
-        else totalGuideNoteRefs++
+        totalCommentRefs++
         if (ref.kind === 'node') {
           totalNodeRefs++
           const target = nodeIndex.get(ref.nodeId)!
@@ -507,7 +502,7 @@ check(manifest.steam?.choiceNodeIds === choiceNodeIds.size, 'manifest.steam.choi
   const referenced = new Set<string>()
   const choiceRefNodes: Array<{ node: NeutralNode; target: NeutralNode | undefined }> = []
   const selectComments: Array<{ node: NeutralNode; comment: NeutralComment }> = []
-  const endingGuideNotes: Array<{ node: NeutralNode; endingMeta: NonNullable<NeutralNode['endingMeta']> }> = []
+  const endingMetaNodes: NeutralNode[] = []
   const optionChips: Array<{
     node: NeutralNode
     ref: NonNullable<NeutralNode['choiceRef']>
@@ -524,8 +519,7 @@ check(manifest.steam?.choiceNodeIds === choiceNodeIds.size, 'manifest.steam.choi
       for (const badge of node.routeBadges) referenced.add(`badge.${badge.key}.label`)
       if (node.endingMeta) {
         referenced.add(node.endingMeta.safeTagId)
-        referenced.add(node.endingMeta.guideNoteId)
-        endingGuideNotes.push({ node, endingMeta: node.endingMeta })
+        endingMetaNodes.push(node)
       }
       if (node.comment) {
         for (const rule of node.comment.rules ?? []) referenced.add(rule.textId)
@@ -726,31 +720,26 @@ check(manifest.steam?.choiceNodeIds === choiceNodeIds.size, 'manifest.steam.choi
       )
     }
   }
-  for (const { node, endingMeta } of endingGuideNotes) {
-    const refs = endingMeta.guideNoteRefs ?? []
-    for (const ref of refs) {
-      if (ref.kind === 'route') continue
-      const target = nodeIndex.get(ref.nodeId)?.node
-      for (const lang of LANGS) {
-        check(
-          !!nodeIndices[lang][ref.nodeId]?.text,
-          `node index ${lang} missing ending guideNoteRef target ${ref.sectionId}/${ref.nodeId} from ${node.id}`,
-        )
-        if (target && !target.choiceRef && nodeIndices[lang][ref.nodeId]?.text !== undefined)
-          check(
-            nodeIndices[lang][ref.nodeId].text === values[lang][target.textId],
-            `node index ${lang} text for ending guideNoteRef target ${ref.nodeId} does not match its locale source`,
-          )
-      }
+  const projectedSummaries = planner.endingSummaries ?? []
+  check(
+    projectedSummaries.length === endingMetaNodes.length,
+    `expected ${endingMetaNodes.length} projected ending summaries, got ${projectedSummaries.length}`,
+  )
+  const projectedById = new Map(projectedSummaries.map((s) => [s.id, s]))
+  for (const node of endingMetaNodes) {
+    const summary = projectedById.get(node.id)
+    check(!!summary, `missing projected ending summary for ${node.id}`)
+    if (!summary) continue
+    for (const refId of endingSummaryNodeRefs(summary)) {
+      check(nodeIndex.has(refId), `projected ending summary for ${node.id} references unknown node ${refId}`)
     }
     for (const lang of LANGS) {
-      checkGuideNoteTemplate(endingMeta, values[lang], (ok, message) =>
-        check(ok, `locale ${lang} ending ${node.id} ${message}`),
-      )
-      const indexed = nodeIndices[lang][node.id]?.endingMeta
+      const indexMap = new Map(Object.entries(nodeIndices[lang]))
+      const formatted = formatEndingSummary(summary, lang, indexMap, chunkValues(lang, 'core'))
+      check(formatted.text.trim().length > 0, `empty projected ending summary for ${lang}/${node.id}`)
       check(
-        !!indexed && !/\{\d+\}/.test(indexed.guideNote),
-        `node index ${lang} ending ${node.id} guideNote retains unresolved placeholder`,
+        !/\{[a-zA-Z0-9_]+\}/.test(formatted.text),
+        `projected ending summary for ${lang}/${node.id} retains unresolved placeholder: ${formatted.text}`,
       )
     }
   }
@@ -1124,7 +1113,7 @@ if (errors.length) {
 }
 console.log(
   `OK: ${manifest.routes.length} routes, ${sections.size} sections, ${totalNodes} nodes, ${totalEdges} edges, ` +
-    `${serials.size} Steam choices, ${totalCommentRefs} comment refs, ${totalGuideNoteRefs} guide note refs ` +
+    `${serials.size} Steam choices, ${totalCommentRefs} comment refs, ${planner.endingSummaries?.length ?? 0} projected ending summaries ` +
     `(${totalNodeRefs} node, ${totalRouteRefs} route).`,
 )
 console.log(

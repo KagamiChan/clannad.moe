@@ -49,9 +49,6 @@ interface SectionNode {
   id: string
   textId: string
   choiceRef?: { sectionId: string; nodeId: string }
-  endingMeta?: {
-    guideNoteRefs?: CommentSelectRef[]
-  }
   comment?: {
     selectRefs?: CommentSelectRef[]
     optionGroups?: { choices: CommentChoice[] }[]
@@ -383,10 +380,7 @@ for (const lang of languages) {
     for (const node of section.nodes) {
       // A linkable comment reference resolves live from node-index, so the
       // target label itself must match the official Steam choice text.
-      for (const [label, refs] of [
-        ['comment selectRef', node.comment?.selectRefs ?? []],
-        ['ending guideNoteRef', node.endingMeta?.guideNoteRefs ?? []],
-      ] as const) {
+      for (const [label, refs] of [['comment selectRef', node.comment?.selectRefs ?? []]] as const) {
         for (const [index, ref] of refs.entries()) {
           if (ref.kind !== 'node' || !ref.nodeId) continue
           const expected = choicesByNode[lang].get(ref.nodeId)

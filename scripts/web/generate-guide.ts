@@ -12,6 +12,8 @@ import { classifyDetailNode } from '@clannad/core/node-schema'
 import { isReplay, visualKind, type ReferenceCard } from '../../packages/web/src/node-schema.ts'
 import { liveChoiceNodes, optionStyle } from '../../packages/web/src/localize-guide.ts'
 import { sourceKind } from '../../packages/web/src/presentation.ts'
+import { endingSummaryNodeRefs, formatEndingSummary } from '@clannad/core/ending-projection'
+import type { EndingSummaryNote } from '@clannad/core/node-labels'
 import { formulaRefs } from '@clannad/core/condition-formula'
 import { boundMenus, choiceParents } from '@clannad/core/menu-table'
 import { buildResumeIndex, compactNodeIndex } from '../../packages/web/src/data-codec.ts'
@@ -51,7 +53,7 @@ export function generateGuide(guide = loadGuide(), directory = output, compile =
   emit('skip-paths', paths)
   emit('menus', { ...menuTable, exits: guide.exits })
 
-  const search = generateSearchIndexes(guide, messages)
+  const search = generateSearchIndexes(guide, messages, planner.endingSummaries)
   const live = new Set(
     boundMenus(menuTable)
       .filter((menu) => menu.role === 'live-choice')
@@ -76,25 +78,33 @@ export function generateGuide(guide = loadGuide(), directory = output, compile =
   emit('reference-cards', cards)
   const sources = new Set([...live, ...choices])
   const parents = choiceParents(menuTable)
+  const summaryById = new Map((planner.endingSummaries ?? []).map((summary) => [summary.id, summary]))
   for (const lang of languages) {
-    const index = guide.buildNodeIndex(lang)
+    const baseIndex = guide.buildNodeIndex(lang)
+    const indexMap = new Map(Object.entries(baseIndex))
+    const core = guide.chunkValues(lang, 'core')
+    const formattedSummaries = new Map<string, EndingSummaryNote>()
+    const index: Record<string, NodeIndexEntry> = {}
+    for (const [id, entry] of Object.entries(baseIndex)) {
+      const summary = summaryById.get(id)
+      if (summary && entry.endingMeta) {
+        const formatted = formatEndingSummary(summary, lang, indexMap, core)
+        const note: EndingSummaryNote = { guideNote: formatted.text, guideNoteSegments: formatted.segments }
+        formattedSummaries.set(id, note)
+        index[id] = { ...entry, endingMeta: { safeTag: entry.endingMeta.safeTag, ...note } }
+      } else {
+        index[id] = entry
+      }
+    }
     emit('node-index-' + lang, compactNodeIndex(index))
     emit('guide-search-' + lang, compactSearchIndex(search[lang]))
-    emit('resume-index-' + lang, buildResumeIndex(index, planner.targets, guide.chunkValues(lang, 'core')))
+    emit('resume-index-' + lang, buildResumeIndex(index, planner.targets, core))
     for (const [sectionId, section] of sections) {
       const externalLabels: Record<string, NodeIndexEntry> = {}
       const refs = new Set<string>()
       const choiceIds: string[] = []
-      for (const {
-        id,
-        choiceRef,
-        conditionRef,
-        conditionFormula,
-        jumps,
-        asideRefs,
-        comment,
-        endingMeta,
-      } of section.nodes) {
+      const sectionEndingSummaries: Record<string, EndingSummaryNote> = {}
+      for (const { id, choiceRef, conditionRef, conditionFormula, jumps, asideRefs, comment } of section.nodes) {
         for (const ref of [conditionRef, choiceRef, ...jumps.map((jump) => jump.target)]) {
           if (ref && ref.sectionId !== section.sectionId && index[ref.nodeId]) {
             externalLabels[ref.nodeId] = index[ref.nodeId]
@@ -110,8 +120,14 @@ export function generateGuide(guide = loadGuide(), directory = output, compile =
             if (parent) refs.add(parent)
           }
         }
-        for (const ref of [...(comment?.selectRefs ?? []), ...(asideRefs ?? []), ...(endingMeta?.guideNoteRefs ?? [])])
+        for (const ref of [...(comment?.selectRefs ?? []), ...(asideRefs ?? [])])
           if (ref.kind === 'node') refs.add(ref.nodeId)
+        const summary = summaryById.get(id)
+        if (summary) {
+          for (const refId of endingSummaryNodeRefs(summary)) refs.add(refId)
+          const formatted = formattedSummaries.get(id)
+          if (formatted) sectionEndingSummaries[id] = formatted
+        }
         for (const group of comment?.optionGroups ?? []) {
           for (const choice of group.choices) if (choice.choiceRef) refs.add(choice.choiceRef.nodeId)
         }
@@ -128,7 +144,15 @@ export function generateGuide(guide = loadGuide(), directory = output, compile =
       )
       const liveMenuIds = section.nodes.filter((node) => live.has(node.id)).map((node) => node.id)
       const values = guide.chunkValues(lang, 'sections/' + sectionId)
-      emit('locales/' + lang + '/sections/' + sectionId, { values, liveMenuIds, references, externalLabels, choiceIds })
+      const endingSummaries = Object.keys(sectionEndingSummaries).length ? sectionEndingSummaries : undefined
+      emit('locales/' + lang + '/sections/' + sectionId, {
+        values,
+        liveMenuIds,
+        references,
+        externalLabels,
+        choiceIds,
+        ...(endingSummaries ? { endingSummaries } : {}),
+      })
     }
   }
 

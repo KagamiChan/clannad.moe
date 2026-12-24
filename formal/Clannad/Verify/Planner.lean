@@ -88,6 +88,40 @@ structure Alternative where
   targets : Array String
   deriving FromJson, Inhabited
 
+structure EndingSummaryGate where
+  kind : String
+  menuId : Option String := none
+  choiceIds : Option (Array (Option String)) := none
+  nodeId : Option String := none
+  present : Option Bool := none
+  school : Option Bool := none
+  minimum : Option Int := none
+  maximum : Option Int := none
+  exact : Option Int := none
+  flag : Option Nat := none
+  targetId : Option String := none
+  «matches» : Option Bool := none
+  deriving FromJson, Inhabited
+
+structure EndingSummaryAward where
+  cardId : String
+  flag : Nat
+  orbs : Int
+  spend : Option Bool := none
+  firstClearOnly : Option Bool := none
+  deriving FromJson, Inhabited
+
+structure EndingSummary where
+  id : String
+  sectionId : String
+  endingKind : String
+  gates : Array EndingSummaryGate
+  conditionCards : Array String
+  awards : Array EndingSummaryAward
+  repeatOnlyFlag : Option Nat := none
+  replayBranchFlag : Option Nat := none
+  deriving FromJson, Inhabited
+
 structure Export where
   hints : Array (Array String)
   clears : RBMap String String compare
@@ -98,6 +132,7 @@ structure Export where
   transfers : Transfers
   endings : Array (String × Nat)
   resumes : Array Resume
+  endingSummaries : Array EndingSummary := #[]
   deriving FromJson, Inhabited
 
 def load (file : System.FilePath := "planner-graph.json") : IO Export := do
@@ -862,11 +897,148 @@ private def evalObservationRange (prep : PreparedCorpus) (g : Export) (nodes : N
     out := evalObservationTrace prep g nodes flags endings resumesByStart trace out
   return out
 
+private def evalEndingSummaries (book : Array Guide.Section) (g : Export) (nodes : Nodes)
+    (endings : Std.HashMap String Nat) (out : Results) : Results := Id.run do
+  let mut expected : Std.HashMap String (String × String) := {}
+  let mut clearAwardFlags : Std.HashMap String Nat := {}
+  let mut lightOutcomeSet : Std.HashSet String := {}
+  let mut abstractedCards : Std.HashSet String := {}
+  let mut nodeSection : Std.HashMap String String := {}
+  for ch in book do
+    for a in ch.clearAwards.getD #[] do
+      clearAwardFlags := clearAwardFlags.insert a.cardId a.flag
+    let mut sectionLightOutcomes : Std.HashSet String := {}
+    for lo in ch.lightOutcomes.getD #[] do
+      lightOutcomeSet := lightOutcomeSet.insert lo.cardId
+      sectionLightOutcomes := sectionLightOutcomes.insert lo.cardId
+    for n in ch.nodes do
+      nodeSection := nodeSection.insert n.id ch.sectionId
+      if n.conditionBasis.any (· != .retired) then
+        abstractedCards := abstractedCards.insert n.id
+      if let some ek := n.endingKind then
+        expected := expected.insert n.id (ch.sectionId, ek.toString)
+      else if sectionLightOutcomes.contains n.id then
+        expected := expected.insert n.id (ch.sectionId, "wish")
+  let mut sectionGates : Std.HashMap String (Array Gate) := {}
+  for n in g.nodes do
+    let some sid := nodeSection[n.id]? | continue
+    let mut acc := sectionGates[sid]?.getD #[]
+    for gt in n.gates.getD #[] do acc := acc.push gt
+    for e in n.edges do
+      for gt in e.gates.getD #[] do acc := acc.push gt
+    sectionGates := sectionGates.insert sid acc
+  let mut out := out
+  for (id, _) in expected.toList do
+    out := expect out ("endingSummary/" ++ id)
+  let mut seen : Std.HashSet String := {}
+  for s in g.endingSummaries do
+    let fid := "endingSummary/" ++ s.id
+    if seen.contains s.id then
+      out := record out fid false s!"duplicate endingSummary for {s.id}"
+      continue
+    seen := seen.insert s.id
+    let some (expSec, expKind) := expected[s.id]?
+      | out := record out fid false s!"unexpected endingSummary for non-ending {s.id}"
+        continue
+    let mut errs : Array String := #[]
+    if s.sectionId != expSec then
+      errs := errs.push s!"sectionId mismatch ({s.sectionId} != {expSec})"
+    if s.endingKind != expKind then
+      errs := errs.push s!"endingKind mismatch ({s.endingKind} != {expKind})"
+    let secGates := sectionGates[expSec]?.getD #[]
+    for a in s.awards do
+      match nodes[a.cardId]?.bind (·.award) with
+      | none => errs := errs.push s!"missing planner award on {a.cardId}"
+      | some op =>
+        if op.flag != a.flag || op.orbs != a.orbs then
+          errs := errs.push s!"award mismatch on {a.cardId}"
+      if a.orbs != 0 then
+        if clearAwardFlags[a.cardId]? != some a.flag then
+          errs := errs.push s!"award {a.cardId} flag {a.flag} not in section clearAwards"
+        let isLight := lightOutcomeSet.contains a.cardId
+        if (a.spend == some true) != isLight then
+          errs := errs.push s!"award {a.cardId} spend mismatch"
+        unless out["award/" ++ a.cardId]?.any (·.status == "PASS") do
+          errs := errs.push s!"award/{a.cardId} did not PASS"
+        if a.firstClearOnly == some true then
+          if a.spend == some true then
+            errs := errs.push s!"spend award {a.cardId} cannot be firstClearOnly"
+          unless out["repeat/" ++ a.cardId]?.any (·.status == "PASS") do
+            errs := errs.push s!"repeat/{a.cardId} did not PASS"
+      else
+        if a.cardId != s.id then
+          errs := errs.push s!"clear award cardId {a.cardId} != {s.id}"
+        if endings[s.id]? != some a.flag then
+          errs := errs.push s!"clear flag {a.flag} does not match endings[{s.id}]"
+        unless out["clear/" ++ s.id]?.any (·.status == "PASS") do
+          errs := errs.push s!"clear/{s.id} did not PASS"
+    if let some flag := endings[s.id]? then
+      unless s.awards.any (fun a => a.cardId == s.id && a.flag == flag && a.orbs == 0) do
+        errs := errs.push s!"missing ending clear award for flag {flag}"
+    if expKind == "wish" then
+      unless s.awards.any (fun a => a.cardId == s.id && a.spend == some true) do
+        errs := errs.push s!"missing wish spend award on {s.id}"
+    for gt in s.gates do
+      match gt.kind with
+      | "choice" =>
+        match gt.menuId, gt.choiceIds with
+        | some m, some cs =>
+          if !nodes.contains m || cs.isEmpty || cs.any (fun c => c.any (!nodes.contains ·)) then
+            errs := errs.push s!"invalid choice gate menu={m}"
+        | _, _ => errs := errs.push "malformed choice gate"
+      | "observed" =>
+        match gt.nodeId with
+        | some nid =>
+          if !nodes.contains nid then errs := errs.push s!"unknown observed gate node {nid}"
+        | none => errs := errs.push "malformed observed gate"
+      | "orbs" =>
+        let ok := secGates.any fun pg =>
+          pg.kind == "progress" && pg.matches == gt.matches &&
+          pg.requirement.any fun r =>
+            r.kind == "orbs" && r.minimum == gt.minimum && r.maximum == gt.maximum && r.exact == gt.exact
+        unless ok do errs := errs.push "unmatched orbs gate in section"
+      | "clear" =>
+        match gt.flag, gt.targetId with
+        | some f, some tid =>
+          if g.clears.find? (toString f) != some tid then
+            errs := errs.push s!"clear gate flag {f} target mismatch ({tid})"
+          let ok := secGates.any fun pg => pg.kind == "clear" && pg.flag == some f && pg.matches == gt.matches
+          unless ok do errs := errs.push s!"unmatched clear gate flag {f} in section"
+        | _, _ => errs := errs.push "malformed clear gate"
+      | other => errs := errs.push s!"unknown gate kind {other}"
+    for cid in s.conditionCards do
+      if !abstractedCards.contains cid || !nodes.contains cid || nodeSection[cid]? != some expSec then
+        errs := errs.push s!"invalid conditionCard {cid}"
+    if let some f := s.repeatOnlyFlag then
+      match g.clears.find? (toString f) with
+      | none => errs := errs.push s!"unknown repeatOnlyFlag {f}"
+      | some cardId =>
+        if clearAwardFlags[cardId]? != some f then
+          errs := errs.push s!"repeatOnlyFlag {f} not a clearAward"
+        unless out["repeat/" ++ cardId]?.any (·.status == "PASS") do
+          errs := errs.push s!"repeat/{cardId} did not PASS for repeatOnlyFlag"
+        let hasGate := secGates.any fun pg => pg.kind == "clear" && pg.flag == some f && pg.matches == some true
+        unless hasGate do errs := errs.push s!"missing clear({f}, true) gate for repeatOnlyFlag"
+    if let some f := s.replayBranchFlag then
+      if !g.clears.contains (toString f) then
+        errs := errs.push s!"unknown replayBranchFlag {f}"
+      let hasGate := secGates.any fun pg => pg.kind == "clear" && pg.flag == some f
+      unless hasGate do errs := errs.push s!"missing clear({f}) gate for replayBranchFlag"
+    if errs.isEmpty then
+      out := record out fid true s!"verified {expKind} summary ({s.gates.size} gates, {s.awards.size} awards)"
+    else
+      out := record out fid false (String.intercalate "; " errs.toList)
+  for (id, _) in expected.toList do
+    unless seen.contains id do
+      out := record out ("endingSummary/" ++ id) false s!"missing endingSummary for {id}"
+  return out
+
 inductive EvalScope where
   | all
   | award (cardId : String)
   | observation
   | fork (id : String)
+  | endingSummary
   deriving BEq, Repr, Inhabited
 
 private def buildNodes (g : Export) : Nodes :=
@@ -945,12 +1117,20 @@ def evaluatePure (prep : PreparedCorpus) (g : Export) (scope : EvalScope := .all
   | .fork id =>
     let claims := (associations g).filter (·.id == id)
     return sortFindings (evalForksPure prep g claims)
+  | .endingSummary =>
+    let (nodes,flags,endings,resumesByStart,baseOut) := observationContext prep g
+    let mut out := mergeResults baseOut (evalAwardsFiltered prep nodes none)
+    out := mergeResults out
+      (evalObservationRange prep g nodes flags endings resumesByStart 0 prep.db.observations.size)
+    out := evalEndingSummaries prep.book g nodes endings out
+    return sortFindings out
   | .all =>
     let (nodes,flags,endings,resumesByStart,baseOut) := observationContext prep g
     let mut out := mergeResults baseOut (evalAwardsFiltered prep nodes none)
     out := mergeResults out
       (evalObservationRange prep g nodes flags endings resumesByStart 0 prep.db.observations.size)
     out := mergeResults out (evalForksPure prep g (associations g))
+    out := evalEndingSummaries prep.book g nodes endings out
     return sortFindings out
 
 def evaluate (prep : PreparedCorpus) (g : Export) (parallel := true)
@@ -978,6 +1158,8 @@ def evaluate (prep : PreparedCorpus) (g : Export) (parallel := true)
   | .fork id =>
     let claims := (associations g).filter (·.id == id)
     return sortFindings (← evalForksIO prep g claims)
+  | .endingSummary =>
+    return evaluatePure prep g .endingSummary
   | .all =>
     let (nodes,flags,endings,resumesByStart,baseOut) := observationContext prep g
     let awardTask ← IO.asTask (IO.lazyPure fun _ => evalAwardsFiltered prep nodes none)
@@ -996,6 +1178,7 @@ def evaluate (prep : PreparedCorpus) (g : Export) (parallel := true)
     for task in obsTasks do
       out := mergeResults out (← IO.wait task >>= IO.ofExcept)
     out := mergeResults out forkOut
+    out := evalEndingSummaries prep.book g nodes endings out
     return sortFindings out
 
 structure ComparePhase1 where
@@ -1017,6 +1200,9 @@ structure ComparePhase1 where
   obsTasks : Array (_root_.Task (Except IO.Error Results))
 
 structure ComparePhase2 where
+  book : Array Guide.Section
+  exportData : Export
+  nodes : Nodes
   baseOut : Results
   claims : Array Fork
   obsTasks : Array (_root_.Task (Except IO.Error Results))
@@ -1074,7 +1260,7 @@ def advanceComparePhase2 (ph1 : ComparePhase1) : IO ComparePhase2 := do
     (groupForkMenus ph1.table ph1.claims).mapM fun group =>
       IO.asTask (IO.lazyPure fun _ =>
         evalForkGroup ph1.program ph1.catalog ph1.exportData ph1.clearAwards extra ph1.db tapes group)
-  return ⟨ph1.baseOut, ph1.claims, ph1.obsTasks, awardEvalTask, forkTasks⟩
+  return ⟨ph1.book, ph1.exportData, ph1.nodes, ph1.baseOut, ph1.claims, ph1.obsTasks, awardEvalTask, forkTasks⟩
 
 /-- Join all remaining planner leaf tasks on the main thread and assemble sorted findings. -/
 def joinCompare (ph2 : ComparePhase2) : IO (Array Finding) := do
@@ -1086,6 +1272,8 @@ def joinCompare (ph2 : ComparePhase2) : IO (Array Finding) := do
   for task in ph2.forkTasks do
     forkOut := mergeResults forkOut (← IO.wait task >>= IO.ofExcept)
   out := mergeResults out forkOut
+  let endings := Std.HashMap.ofList ph2.exportData.endings.toList
+  out := evalEndingSummaries ph2.book ph2.exportData ph2.nodes endings out
   return sortFindings out
 
 def compareIO (p : Program) (c : Catalog) (g : Export) (book : Array Guide.Section) (table : Guide.Menus)

@@ -1981,15 +1981,7 @@
       ],
       "endingKind": "bad",
       "endingMeta": {
-        "safeTagId": "node.kotomi_0890.safeTag",
-        "guideNoteId": "node.kotomi_0890.guideNote",
-        "guideNoteRefs": [
-          {
-            "kind": "node",
-            "sectionId": "kotomi",
-            "nodeId": "kotomi_0420"
-          }
-        ]
+        "safeTagId": "node.kotomi_0890.safeTag"
       }
     },
     {
@@ -2011,15 +2003,7 @@
       ],
       "endingKind": "bad",
       "endingMeta": {
-        "safeTagId": "node.kotomi_0900.safeTag",
-        "guideNoteId": "node.kotomi_0900.guideNote",
-        "guideNoteRefs": [
-          {
-            "kind": "node",
-            "sectionId": "kotomi",
-            "nodeId": "kotomi_0460"
-          }
-        ]
+        "safeTagId": "node.kotomi_0900.safeTag"
       }
     },
     {
@@ -2041,20 +2025,7 @@
       ],
       "endingKind": "bad",
       "endingMeta": {
-        "safeTagId": "node.kotomi_0910.safeTag",
-        "guideNoteId": "node.kotomi_0910.guideNote",
-        "guideNoteRefs": [
-          {
-            "kind": "node",
-            "sectionId": "kotomi",
-            "nodeId": "kotomi_0580"
-          },
-          {
-            "kind": "node",
-            "sectionId": "kotomi",
-            "nodeId": "kotomi_0590"
-          }
-        ]
+        "safeTagId": "node.kotomi_0910.safeTag"
       }
     },
     {
@@ -2076,30 +2047,7 @@
       ],
       "endingKind": "bad",
       "endingMeta": {
-        "safeTagId": "node.kotomi_0920.safeTag",
-        "guideNoteId": "node.kotomi_0920.guideNote",
-        "guideNoteRefs": [
-          {
-            "kind": "node",
-            "sectionId": "kotomi",
-            "nodeId": "kotomi_0640"
-          },
-          {
-            "kind": "node",
-            "sectionId": "kotomi",
-            "nodeId": "kotomi_0630"
-          },
-          {
-            "kind": "node",
-            "sectionId": "kotomi",
-            "nodeId": "kotomi_0680"
-          },
-          {
-            "kind": "node",
-            "sectionId": "kotomi",
-            "nodeId": "kotomi_0690"
-          }
-        ]
+        "safeTagId": "node.kotomi_0920.safeTag"
       }
     },
     {
@@ -2121,15 +2069,7 @@
       ],
       "endingKind": "bad",
       "endingMeta": {
-        "safeTagId": "node.kotomi_0930.safeTag",
-        "guideNoteId": "node.kotomi_0930.guideNote",
-        "guideNoteRefs": [
-          {
-            "kind": "node",
-            "sectionId": "kotomi",
-            "nodeId": "kotomi_0800"
-          }
-        ]
+        "safeTagId": "node.kotomi_0930.safeTag"
       }
     },
     {
@@ -2151,20 +2091,7 @@
       ],
       "endingKind": "bad",
       "endingMeta": {
-        "safeTagId": "node.kotomi_0940.safeTag",
-        "guideNoteId": "node.kotomi_0940.guideNote",
-        "guideNoteRefs": [
-          {
-            "kind": "node",
-            "sectionId": "kotomi",
-            "nodeId": "kotomi_0830"
-          },
-          {
-            "kind": "node",
-            "sectionId": "kotomi",
-            "nodeId": "kotomi_0860"
-          }
-        ]
+        "safeTagId": "node.kotomi_0940.safeTag"
       }
     },
     {
@@ -2186,15 +2113,7 @@
       ],
       "endingKind": "good",
       "endingMeta": {
-        "safeTagId": "node.kotomi_0950.safeTag",
-        "guideNoteId": "node.kotomi_0950.guideNote",
-        "guideNoteRefs": [
-          {
-            "kind": "node",
-            "sectionId": "kotomi",
-            "nodeId": "kotomi_0880"
-          }
-        ]
+        "safeTagId": "node.kotomi_0950.safeTag"
       }
     }
   ],

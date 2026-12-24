@@ -137,6 +137,25 @@ inductive Visibility where
   | visible | hidden
   deriving FromJson, Repr, Inhabited, DecidableEq
 
+inductive EndingKind where
+  | good | «true» | bad | ending
+  deriving Repr, Inhabited, DecidableEq
+
+def EndingKind.toString : EndingKind → String
+  | .good => "good"
+  | .«true» => "true"
+  | .bad => "bad"
+  | .ending => "ending"
+
+instance : FromJson EndingKind where
+  fromJson? j := do
+    match ← j.getStr? with
+    | "good" => return .good
+    | "true" => return .«true»
+    | "bad" => return .bad
+    | "ending" => return .ending
+    | k => throw s!"unknown endingKind {k}"
+
 /-- Why the condition is shown without a separate historical-dependency proof.
 These labels record the scope of the guide declaration, not extra VM evidence. -/
 inductive ConditionBasis where
@@ -172,6 +191,7 @@ structure Node where
   persistentPoints : Option (Array ScriptPoint) := none
   id : String
   kind : String
+  endingKind : Option EndingKind := none
   dateRole : Option String := none
   includesSkipped : Option Bool := none
   skippedOnly : Option Bool := none

@@ -1,4 +1,4 @@
-import { nodeLabels, routeTextResolver } from '@clannad/core/node-labels'
+import { nodeLabels, routeTextResolver, type EndingSummaryNote } from '@clannad/core/node-labels'
 export { routeTextResolver }
 import { skipBadgeKind } from '@clannad/core/skip-causes'
 import type { LangKey } from '@clannad/core/language'
@@ -151,6 +151,7 @@ export function optionStyle(section: NeutralSection, id: string, choices: Readon
 
 type CommentContext = {
   nodeIndex?: ReadonlyMap<string, { text: string; parentId?: string; sourceKind?: GraphNode['sourceKind'] }>
+  endingSummaries?: ReadonlyMap<string, EndingSummaryNote>
   routeText?: (routeId: string) => string
   core?: Readonly<Record<string, string>>
   lang?: LangKey
@@ -285,7 +286,7 @@ export function localizeSection(
         jumps: jumps.map(({ retry, ...jump }) =>
           retry ? { ...jump, retry: { kind: retry.kind, text: text(values, retry.textId) } } : jump,
         ),
-        ...nodeLabels({ endingMeta }, values, (ref) => selectRefText(ref, context)),
+        ...nodeLabels({ endingMeta }, values, context.endingSummaries?.get(node.id)),
         formulaRules,
         sourceKind: context.nodeIndex?.get((node.choiceRef ?? node.conditionRef)?.nodeId ?? '')?.sourceKind,
         optionStyle:

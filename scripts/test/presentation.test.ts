@@ -663,10 +663,10 @@ test('drawer, cached reading and full Markdown agree on node facts in every loca
             }
           }
         }
-        const meta = guide.buildNodeIndex(key)[id].endingMeta!
+        const meta = nodeIndex.get(id)?.endingMeta
         assert.equal(facts.notes.length, Number(!!meta), id)
         for (const note of facts.notes) {
-          assert.equal(note.text, meta.guideNote)
+          assert.equal(note.text, meta!.guideNote)
           assert.equal(entry.notes.filter((n) => n.id === note.id).length, 1)
           if (note.segments?.length) {
             assert.ok(!/\{\d+\}/.test(note.text), id)
