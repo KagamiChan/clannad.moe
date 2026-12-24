@@ -6,8 +6,9 @@
 // Exits non-zero with a complete list of failures. Does not touch data.
 import path from 'node:path'
 import { pathToFileURL } from 'node:url'
+import { ZodError } from 'zod'
 import { generatePlanner } from '../planner/generate-planner.ts'
-import { loadGuide } from '../planner/guide-loader.ts'
+import { GuideValidationError, loadGuide } from '../planner/guide-loader.ts'
 import { validateGuide } from './validate-guide.ts'
 
 function parseDataUrl(argv: string[]): URL | undefined {
@@ -26,7 +27,18 @@ function parseDataUrl(argv: string[]): URL | undefined {
 }
 
 const dataUrl = parseDataUrl(process.argv.slice(2))
-const guide = loadGuide(dataUrl)
+let guide: ReturnType<typeof loadGuide>
+try {
+  guide = loadGuide(dataUrl)
+} catch (error) {
+  if (error instanceof GuideValidationError || error instanceof ZodError) {
+    const detail = error.message.replace(/\s*\n\s*/g, ' ').trim()
+    console.error('\n1 validation failure(s):')
+    console.error('  - ' + detail)
+    process.exit(1)
+  }
+  throw error
+}
 const planner = generatePlanner(guide)
 const { errors, stats } = validateGuide(guide, { planner, rootDir: process.cwd() })
 

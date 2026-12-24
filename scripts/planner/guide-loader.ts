@@ -44,8 +44,15 @@ export function readGuideJson(file: string, directory = root): unknown {
   return JSON.parse(readFileSync(new URL(file, directory), 'utf8'))
 }
 
+export class GuideValidationError extends Error {
+  constructor(message: string) {
+    super(message)
+    this.name = 'GuideValidationError'
+  }
+}
+
 function check(ok: unknown, message: string): asserts ok {
-  if (!ok) throw new Error(message)
+  if (!ok) throw new GuideValidationError(message)
 }
 
 const tableSchema = menuSchema(z)

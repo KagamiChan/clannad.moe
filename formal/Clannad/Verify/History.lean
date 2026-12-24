@@ -187,12 +187,14 @@ private def chapterHistory (p : Program) (c : Catalog) (ch : Guide.Section) (cor
         rows := rows.push row
     else if n.includesSkipped == some true then
       rows := rows.push (finding "includesSkipped" n.id "ERROR" "no referenced choice" none)
-    if n.conditionBasis.isSome && (n.kind != "condition" || n.conditionRef.isSome) then
+    if n.conditionBasis.isSome &&
+        (n.kind != "condition" || n.conditionRef.isSome || n.conditionFormula.isSome) then
       rows := rows.push (finding "conditionRef" n.id "ERROR"
-        "conditionBasis is only allowed on a condition without conditionRef" none)
-    else if n.kind == "condition" && n.conditionRef.isNone && n.conditionBasis.isNone then
+        "conditionBasis is only allowed on a condition without conditionRef or conditionFormula" none)
+    else if n.kind == "condition" &&
+        n.conditionRef.isNone && n.conditionFormula.isNone && n.conditionBasis.isNone then
       rows := rows.push (finding "conditionRef" n.id "ERROR"
-        "condition card is missing conditionRef or an explicit conditionBasis" none)
+        "condition card is missing conditionRef, conditionFormula, or an explicit conditionBasis" none)
     else if n.kind == "condition" && n.conditionBasis != some .retired &&
         (ch.edges.filter (·.fromId == n.id)).size == 2 &&
         n.conditionRef.isNone && n.conditionFormula.isNone &&
@@ -254,9 +256,11 @@ private def chapterHistoryOpenGaps (p : Program) (c : Catalog) (ch : Guide.Secti
         let skipped := nodeSkipEvidence p c ch lookup proved n
         if (skipFinding p c ch n (evidence.map (·.steps)) (skipped.map (·.steps))).any (·.status == "EVIDENCE_GAP") then
           gaps := gaps.push ("includesSkipped", n.id)
-    if n.conditionBasis.isSome && (n.kind != "condition" || n.conditionRef.isSome) then
+    if n.conditionBasis.isSome &&
+        (n.kind != "condition" || n.conditionRef.isSome || n.conditionFormula.isSome) then
       pure ()
-    else if n.kind == "condition" && n.conditionRef.isNone && n.conditionBasis.isNone then
+    else if n.kind == "condition" &&
+        n.conditionRef.isNone && n.conditionFormula.isNone && n.conditionBasis.isNone then
       pure ()
     else if let some ref := n.conditionRef then
       let children := (ch.edges.filter (·.fromId == n.id)).filterMap fun e => c.nodes[e.to]?

@@ -713,6 +713,47 @@ private def conditionRefDeletionTest (sections : Array Guide.Section) (table : G
     unless (← run {original with conditionBasis := some .retired}) == (true, #["ERROR"]) do
       throw (IO.userError "condition basis masked an existing historical obligation")
 
+/-- Adding a handwritten `conditionBasis` alongside `conditionFormula` or
+removing all condition classifiers must produce a strict `ERROR`. -/
+private def conditionBasisFormulaConflictTest (sections : Array Guide.Section) (table : Guide.Menus) :
+    IO Unit := do
+  IO.FS.withTempDir fun dir => do
+    let file := dir / "short.json"
+    let report := dir / "history.json"
+    writeTapes #[{names := .steamDefault, moves := #[(.enter 0,1),(.advance,308),(.choose 0,1)]}] file
+    for (sectionId, nodeId) in [("kotomi", "kotomi_0650"), ("after-story", "after_story_0460")] do
+      let some chapter := sections.find? (·.sectionId == sectionId)
+        | throw (IO.userError s!"missing condition basis fixture section {sectionId}")
+      let some original := chapter.nodes.find? (·.id == nodeId)
+        | throw (IO.userError s!"missing condition basis fixture node {nodeId}")
+      unless original.conditionFormula.isSome && original.conditionBasis.isNone do
+        throw (IO.userError s!"expected {nodeId} to carry conditionFormula without conditionBasis")
+      let opts : VerifyOptions := {
+        sectionId := some sectionId
+        only := some .history
+        strict := true
+        corpus := some file
+        output := some report.toString }
+      let run := fun (n : Guide.Node) => do
+        let book := sections.map fun ch =>
+          if ch.sectionId == sectionId then {ch with nodes := ch.nodes.map fun card =>
+            if card.id == nodeId then n else card} else ch
+        let rejected ← try
+          verifyAll program opts book table
+          pure false
+        catch e =>
+          unless e.toString.endsWith "guide verification failed" do throw e
+          pure true
+        let json ← IO.ofExcept (Json.parse (← IO.FS.readFile report))
+        let rows ← IO.ofExcept (fromJson? (α := Report) json)
+        let target := rows.results.filter (fun r => r.kind == "conditionRef" && r.id == nodeId)
+        return (rejected, target.map (·.status))
+      unless (← run {original with conditionBasis := some .sourceGuard}) == (true, #["ERROR"]) do
+        throw (IO.userError s!"{nodeId}: conditionBasis alongside conditionFormula was not rejected")
+      let missing := {original with conditionFormula := none, conditionRef := none, conditionBasis := none}
+      unless (← run missing) == (true, #["ERROR"]) do
+        throw (IO.userError s!"{nodeId}: condition missing ref, formula, and basis was not rejected")
+
 /-- `openGaps` and `refreshOpenGaps` must produce the exact same `EVIDENCE_GAP`
 key set as a full from-scratch `checkDomains` pass on both a partial corpus and
 an expanded corpus. -/
@@ -903,6 +944,7 @@ def auditCorpusFreeTests (sections : Array Guide.Section) (table : Guide.Menus) 
   transferPlansIOTest
   scopedHistoryTest sections table
   conditionRefDeletionTest sections table
+  conditionBasisFormulaConflictTest sections table
   reportRoundTripTest sections table
   IO.println "Checked the corpus-free audit negatives for local agreement, hidden arms, menu evidence, scoped history, condition deletion, and report replay."
 

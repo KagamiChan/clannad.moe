@@ -1,7 +1,8 @@
 import type { ProgressRequirement } from './progress.ts'
+import type { ConditionBasis } from './types.ts'
 
+export type { ConditionBasis }
 export type BypassStatus = boolean | 'unknown'
-export type ConditionBasis = 'counter' | 'aggregate' | 'routeState' | 'sourceGuard' | 'retired'
 type TargetKind = 'good' | 'true' | 'bad' | 'ending' | 'orb' | 'event' | 'achievement'
 export type PlannerTarget = {
   id: string

@@ -27,7 +27,7 @@ Bind `endingMeta` to the owning section's localized `node.<id>.*` strings. Each 
 | --- | --- | --- | --- |
 | Choice menu | Live binding | `searchRooms` | All type-specific fields |
 | Choice option | Sole live menu parent | `returnsToReducedMenu`, `retryAfter`, `requiresClause` | All other type-specific fields and live ownership |
-| Condition | Exactly one of `conditionRef`, `conditionBasis` | `conditionFormula`, `unlessChoice`, `persistentGuard`, `conditionMatch`, `requiresVisit`, `repeatObservation` | Branch, retry, date, persistence and ending fields, `progressRequirement`, live ownership |
+| Condition | At least one of `conditionRef`, `conditionFormula`, `conditionBasis` (`conditionBasis` forbidden alongside `conditionRef` or `conditionFormula`) | `unlessChoice`, `persistentGuard`, `conditionMatch`, `requiresVisit`, `repeatObservation` | Branch, retry, date, persistence and ending fields, `progressRequirement`, live ownership |
 | Condition branch | Sole condition parent | `choiceRef`, `includesSkipped` (true with a choice reference), `skippedOnly`, `unlessChoice` | Condition reference, basis, formula, progress, retry, date, persistence and ending fields, live ownership |
 | Ending | No outgoing edges and `endingKind` (good, true, bad or ending) | `terminal`, `presentation`, `persistentPoints` | All other type-specific fields and live ownership |
 | Event | `dateRole` for dates only (entry, milestone or exit) | `persistentPoints`, event `progressRequirement` | Condition, branch, retry and ending fields, orb requirement, live ownership |
