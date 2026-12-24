@@ -316,40 +316,40 @@ export function CommentBody({
   comment,
   lang,
   headerEvents = false,
-  hideCaution = false,
+  caution,
   optionGroups = comment.optionGroups,
   pathsHeading,
 }: {
   comment: Comment
   lang: Lang
   headerEvents?: boolean
-  hideCaution?: boolean
+  caution?: ReactNode
   optionGroups?: Comment['optionGroups']
   pathsHeading?: string | null
 }) {
   const outcomes = comment.rules?.filter((rule) => rule.kind === 'outcome')
   const supporting = comment.rules?.filter((rule) => rule.kind !== 'outcome')
-  const showCaution = Boolean(comment.caution && !hideCaution)
-  const secondary = comment.rules?.length || comment.selectSegments.length || showCaution
+  const secondary = comment.rules?.length || comment.selectSegments.length || comment.caution
   return (
     <>
       {!!outcomes?.length && <ConditionRules rules={outcomes} lang={lang} />}
       <ChoiceHint segments={comment.selectSegments} lang={lang} />
       {!!supporting?.length && <ConditionRules rules={supporting} lang={lang} />}
-      {showCaution && (
-        <section className="rounded-xl border border-[#ead49a] bg-[#fffbf0] px-3.5 py-2.5">
-          <h3 className="m-0 mb-1 text-[0.78rem] font-semibold tracking-[0.03em] text-[#7c5312]">
-            {m.ui_caution({}, { locale: lang })}
-          </h3>
-          <p className="m-0 whitespace-pre-line text-[0.88rem] leading-[1.6] text-[#4e3f22]">
-            {comment.cautionSegments ? (
-              <CommentSegments segments={comment.cautionSegments} lang={lang} />
-            ) : (
-              <span>{comment.caution}</span>
-            )}
-          </p>
-        </section>
-      )}
+      {comment.caution &&
+        (caution ?? (
+          <section className="rounded-xl border border-[#ead49a] bg-[#fffbf0] px-3.5 py-2.5">
+            <h3 className="m-0 mb-1 text-[0.78rem] font-semibold tracking-[0.03em] text-[#7c5312]">
+              {m.ui_caution({}, { locale: lang })}
+            </h3>
+            <p className="m-0 whitespace-pre-line text-[0.88rem] leading-[1.6] text-[#4e3f22]">
+              {comment.cautionSegments ? (
+                <CommentSegments segments={comment.cautionSegments} lang={lang} />
+              ) : (
+                <span>{comment.caution}</span>
+              )}
+            </p>
+          </section>
+        ))}
       {comment.summary && (
         <p className={cn(bodyParaClass, secondary && 'text-sm text-muted-foreground')}>{comment.summary}</p>
       )}

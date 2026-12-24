@@ -287,19 +287,21 @@ function NoteSection({
   node,
   lang,
   paths,
+  caution,
 }: Pick<Props, 'node' | 'lang'> & {
+  caution: ReactNode
   paths: NonNullable<GraphNode['comment']>['optionGroups']
 }) {
   const comment = node.comment
   const title = distinctNoteTitle(node)
-  if (!comment || !hasNonCautionCommentBody(node, paths, false)) return null
+  if (!comment) return null
   return (
     <section data-note className="grid gap-2">
       <h3 className="font-semibold text-[var(--accent-sky-deep)]">
         {m.ui_note_label({}, { locale: lang })}
         {title && localeSeparator(lang) + title}
       </h3>
-      <CommentBody hideCaution headerEvents comment={comment} lang={lang} optionGroups={paths} />
+      <CommentBody caution={caution} headerEvents comment={comment} lang={lang} optionGroups={paths} />
     </section>
   )
 }
@@ -328,10 +330,19 @@ function DetailNotes({ includeEventGroups = true, ...props }: Props & { includeE
       ),
     })
   }
-  if (hasNonCautionCommentBody(facts.supplement, paths, false)) {
+  const cautionCard = caution && (
+    <Card data-detail-card data-note-tier="emphasis" data-caution variant="warm" className="grid gap-2 p-3 text-sm">
+      <h3 className="font-semibold text-amber-900">{m.ui_caution({}, locale)}</h3>
+      <p className="m-0 whitespace-pre-line text-[0.88rem] leading-[1.6] text-[#4e3f22]">
+        {caution.segments ? <CommentSegments segments={caution.segments} lang={lang} /> : <span>{caution.text}</span>}
+      </p>
+    </Card>
+  )
+  const hasNote = hasNonCautionCommentBody(facts.supplement, paths, false)
+  if (hasNote) {
     infoBlocks.push({
       key: props.node.id + ':note',
-      content: <NoteSection {...props} node={facts.supplement} paths={paths} />,
+      content: <NoteSection node={facts.supplement} lang={lang} paths={paths} caution={cautionCard} />,
     })
   }
   if (groups.length > 0) {
@@ -354,18 +365,6 @@ function DetailNotes({ includeEventGroups = true, ...props }: Props & { includeE
 
   return (
     <>
-      {caution && (
-        <Card data-detail-card data-note-tier="emphasis" data-caution variant="warm" className="grid gap-2 p-3 text-sm">
-          <h3 className="font-semibold text-amber-900">{m.ui_caution({}, locale)}</h3>
-          <p className="m-0 whitespace-pre-line text-[0.88rem] leading-[1.6] text-[#4e3f22]">
-            {caution.segments ? (
-              <CommentSegments segments={caution.segments} lang={lang} />
-            ) : (
-              <span>{caution.text}</span>
-            )}
-          </p>
-        </Card>
-      )}
       {infoBlocks.length > 0 && (
         <Card data-detail-card data-note-tier="info" className={card}>
           {infoBlocks.map((block, index) => (
@@ -376,6 +375,7 @@ function DetailNotes({ includeEventGroups = true, ...props }: Props & { includeE
           ))}
         </Card>
       )}
+      {!hasNote && cautionCard}
     </>
   )
 }
