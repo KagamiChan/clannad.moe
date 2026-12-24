@@ -406,6 +406,18 @@ export function loadGuide(source: URL | typeof readGuideJson = root) {
   const menuTable = tableSchema.parse(read('menus.json'))
   const prompts = checkMenus(menuTable, owners, sections)
   for (const binding of menuTable.bindings) {
+    if (binding.availability) {
+      for (const ref of formulaRefs(binding.availability)) resolve(ref, 'menu availability')
+    }
+    for (const alt of binding.alternatePrompts ?? []) {
+      for (const ref of formulaRefs(alt.availability)) resolve(ref, 'alternate prompt availability')
+      check(
+        Boolean(alt.promptId || alt.outcomeId),
+        `alternate prompt missing promptId or outcomeId at ${binding.parentId}`,
+      )
+      if (alt.promptId) prompts.add(alt.promptId)
+      if (alt.outcomeId) prompts.add(alt.outcomeId)
+    }
     for (const [kind, label, noteId, refs] of [
       ['menu note', 'menu note', binding.noteId, binding.noteRefs],
       ['variant', 'variant note', binding.variantNoteId, binding.variantNoteRefs],
@@ -427,6 +439,21 @@ export function loadGuide(source: URL | typeof readGuideJson = root) {
             )
         }
       }
+    }
+  }
+  for (const [nodeId, metadata] of Object.entries(menuTable.nodes)) {
+    if (metadata.availability) {
+      for (const ref of formulaRefs(metadata.availability)) resolve(ref, 'node availability')
+    }
+    if (metadata.availabilityTarget) {
+      check(
+        owners.has(metadata.availabilityTarget),
+        `unknown availabilityTarget ${metadata.availabilityTarget} at ${nodeId}`,
+      )
+    }
+    if (metadata.availabilityOutcomeId) {
+      check(Boolean(metadata.availability), `availabilityOutcomeId without availability at ${nodeId}`)
+      prompts.add(metadata.availabilityOutcomeId)
     }
   }
   const liveMenus = new Set(menuTable.bindings.filter((m) => m.role === 'live-choice').map((m) => m.parentId))

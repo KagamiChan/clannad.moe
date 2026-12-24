@@ -1296,7 +1296,7 @@ def query (p : Program) (ids : List String) (sections : Array Guide.Section) (ta
   let some src := ids.head? | throw (IO.userError "missing starting card")
   let dst := ids.getLast!
   let plans ← IO.ofExcept (objectives c ids)
-  let base := tags p sections c
+  let base := tags p sections c table
   let idx := base.withSites <| base.sites.map fun _ xs => xs.map fun t =>
     if t.card.id == src && !t.destinations.contains dst then {t with destinations := t.destinations.push dst}
     else t

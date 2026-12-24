@@ -241,6 +241,7 @@ export function nodeFacts(section: Section, node: GraphNode, lang: Lang, context
   const hint = owned?.comment.selectSegments.length
     ? { id: owned.id + ':hint', segments: owned.comment.selectSegments }
     : undefined
+  const hideDerivedScriptNote = Boolean(detail?.scriptNoteDerived && (comment?.rules?.length || node.formulaRef))
   return {
     model,
     source,
@@ -267,7 +268,8 @@ export function nodeFacts(section: Section, node: GraphNode, lang: Lang, context
     hasCommentNoteBody,
     noteHeading,
     caution,
-    scriptNote: detail?.scriptNote,
+    scriptNote: hideDerivedScriptNote ? undefined : detail?.scriptNote,
+    scriptNoteSegments: hideDerivedScriptNote ? undefined : detail?.scriptNoteSegments,
     events: comment && !comment.optionGroups.length ? [...attributed, comment] : attributed,
     hint,
     rules,

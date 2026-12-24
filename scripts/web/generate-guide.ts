@@ -12,7 +12,7 @@ import { classifyDetailNode } from '@clannad/core/node-schema'
 import { isReplay, visualKind, type ReferenceCard } from '../../packages/web/src/node-schema.ts'
 import { liveChoiceNodes, optionStyle } from '../../packages/web/src/localize-guide.ts'
 import { sourceKind } from '../../packages/web/src/presentation.ts'
-import { formulaFlags, formulaRefs } from '@clannad/core/condition-formula'
+import { buildScopeFormulaIndex, formulaFlags, formulaRefs } from '@clannad/core/condition-formula'
 import { boundMenus, choiceParents } from '@clannad/core/menu-table'
 import { buildResumeIndex, compactNodeIndex } from '../../packages/web/src/data-codec.ts'
 import { compactSearchIndex } from '../../packages/web/src/search-types.ts'
@@ -49,7 +49,8 @@ export function generateGuide(guide = loadGuide(), directory = output, compile =
   const { planner, paths } = compile(guide)
   emit('planner-data', planner)
   emit('skip-paths', paths)
-  emit('menus', { ...menuTable, exits: guide.exits })
+  const scopeFormulas = Object.fromEntries(buildScopeFormulaIndex(sections.values()))
+  emit('menus', { ...menuTable, exits: guide.exits, scopeFormulas })
 
   const search = generateSearchIndexes(guide, messages)
   const live = new Set(

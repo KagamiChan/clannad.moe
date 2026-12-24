@@ -2,47 +2,11 @@ import type { z } from 'zod'
 import { isDisplayableFormula } from './condition-formula.ts'
 import type { ChoiceRef, ConditionFormula, Edge } from './types.ts'
 
-// Only validation tools instantiate the schemas. The drawer needs the classifier alone.
-export function nodeSchemas(zod: typeof z, options?: { commentRulesAllowlist?: Readonly<Record<string, number>> }) {
+export function conditionFormulaSchema(zod: typeof z): z.ZodType<ConditionFormula> {
   const z = zod
-  const commentRulesAllowlist = options?.commentRulesAllowlist
   const id = z.string().min(1)
   const int = z.int().nonnegative()
   const ref = z.strictObject({ sectionId: id, nodeId: id })
-  const selectRef = z.discriminatedUnion('kind', [
-    ref.extend({ kind: z.literal('node') }),
-    z.strictObject({ kind: z.literal('route'), routeId: id, effect: z.literal('enter') }),
-  ])
-  const flags = z.array(z.boolean()).length(8)
-  const comment = z.strictObject({
-    titleId: id.optional(),
-    summaryId: id,
-    cautionId: id.optional(),
-    eventNoteId: id.optional(),
-    selectId: id.optional(),
-    events: flags.optional(),
-    selectRefs: z.array(selectRef).optional(),
-    rules: z
-      .array(
-        z.strictObject({
-          kind: z.enum(['require', 'exclude', 'case', 'checklist', 'outcome']),
-          date: z
-            .string()
-            .regex(/^\d{1,2}\/\d{1,2}(?:–\d{1,2})?$/)
-            .optional(),
-          textId: id,
-        }),
-      )
-      .min(1)
-      .optional(),
-    optionGroups: z.array(
-      z.strictObject({
-        choices: z.array(z.strictObject({ style: z.enum(['+', '-']), choiceRef: ref })).min(1),
-        events: flags,
-        eventNoteId: id.optional(),
-      }),
-    ),
-  })
   const formula: z.ZodType<ConditionFormula> = z.lazy(() =>
     z.discriminatedUnion('kind', [
       z.strictObject({ kind: z.enum(['picked', 'observed']), ref }),
@@ -89,6 +53,51 @@ export function nodeSchemas(zod: typeof z, options?: { commentRulesAllowlist?: R
         .refine((group) => group.minimum <= group.items.length, 'Minimum exceeds item count'),
     ]),
   ) as unknown as z.ZodType<ConditionFormula>
+  return formula
+}
+
+// Only validation tools instantiate the schemas. The drawer needs the classifier alone.
+export function nodeSchemas(zod: typeof z, options?: { commentRulesAllowlist?: Readonly<Record<string, number>> }) {
+  const z = zod
+  const commentRulesAllowlist = options?.commentRulesAllowlist
+  const id = z.string().min(1)
+  const int = z.int().nonnegative()
+  const ref = z.strictObject({ sectionId: id, nodeId: id })
+  const selectRef = z.discriminatedUnion('kind', [
+    ref.extend({ kind: z.literal('node') }),
+    z.strictObject({ kind: z.literal('route'), routeId: id, effect: z.literal('enter') }),
+  ])
+  const flags = z.array(z.boolean()).length(8)
+  const comment = z.strictObject({
+    titleId: id.optional(),
+    summaryId: id,
+    cautionId: id.optional(),
+    eventNoteId: id.optional(),
+    selectId: id.optional(),
+    events: flags.optional(),
+    selectRefs: z.array(selectRef).optional(),
+    rules: z
+      .array(
+        z.strictObject({
+          kind: z.enum(['require', 'exclude', 'case', 'checklist', 'outcome']),
+          date: z
+            .string()
+            .regex(/^\d{1,2}\/\d{1,2}(?:–\d{1,2})?$/)
+            .optional(),
+          textId: id,
+        }),
+      )
+      .min(1)
+      .optional(),
+    optionGroups: z.array(
+      z.strictObject({
+        choices: z.array(z.strictObject({ style: z.enum(['+', '-']), choiceRef: ref })).min(1),
+        events: flags,
+        eventNoteId: id.optional(),
+      }),
+    ),
+  })
+  const formula = conditionFormulaSchema(z)
   const point = z.strictObject({ scene: id, line: int })
   const scope = point.extend({ taken: z.boolean() })
   const predicate = scope.extend({ disjunct: int.optional(), conjunct: int.optional() })
