@@ -513,7 +513,7 @@ test('manual Fuko endings share a route clear until the last mark is removed', (
   assert.ok(second.includes('clear:2') && second.includes('fuuko_1870'))
   assert.deepEqual(toggle(second, 'fuuko_1870'), initial)
 
-  // Explicit school progress and imported clears are independent of ending marks.
+  // Explicit clears survive undoing the last ending mark. Removing the clear removes all three ending marks.
   const checked = toggle(initial, 'clear:2')
   assert.deepEqual(toggle(toggle(checked, 'fuuko_1860'), 'fuuko_1860'), checked)
   assert.ok(toggle(setSchoolClears(first, true, sources), 'fuuko_1860').includes('clear:2'))
