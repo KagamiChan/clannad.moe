@@ -252,11 +252,15 @@ def pack_batch_words(words):
     return len(codes), packed
 
 
-def witness_parts(trace, enter):
+def witness_parts(trace, enter, *, compact=False):
     parts = [".enter 0"] if enter else []
     for _, words in trace:
-        count, packed = pack_batch_words(words)
-        parts.append(f"s {count} {packed}")
+        if compact:
+            count, packed = pack_batch_words(words)
+            parts.append(f"s {count} {packed}")
+        else:
+            batch = " ".join(words)
+            parts.append(f'.scene (batch! "{batch}")')
     return parts
 
 
@@ -304,7 +308,7 @@ def generate(path, target):
         simulated = Execution(m, rooms, {k: v for k, v in reversed(required) if v})
         simulated.play(route, flag)
         assert simulated.parts == run.parts
-        wparts = witness_parts(simulated.parts, enter=True)
+        wparts = witness_parts(simulated.parts, enter=True, compact=True)
         views = scene_views(simulated.parts)
         regs = lean_store(m, reversed(simulated.regs.items()))
         writes = ",".join(lean_slot(m, k) for k in reversed(simulated.writes))
