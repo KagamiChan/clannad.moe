@@ -6,8 +6,9 @@ import { data } from './planner-snapshot.ts'
 // A cache hit costs one step. Replay its entire subtree without memoization,
 // charging that same one step so 500/12000-step probes have identical clocks.
 // The replay result replaces the lookup result, including an unexpected win.
-// For large School Life subtrees use the independent least fixed point to
-// rule out dead prefixes before descending through exponentially many paths.
+// For large School Life and After Story subtrees use the independent least
+// fixed point to rule out dead prefixes before descending through exponentially
+// many paths.
 export function unreachableFactory() {
   const graph = {
     ...data,
@@ -16,10 +17,20 @@ export function unreachableFactory() {
       edges: node.edges.map((edge) => ({ ...edge, unresolved: false })),
     })),
   }
+  const schoolKeys = new Set<string>()
+  const collectSchool = (gates?: Gate[]) => {
+    for (const gate of gates ?? []) if (gate.kind === 'history' && gate.school) schoolKeys.add(gate.key)
+  }
+  for (const node of data.nodes) {
+    collectSchool(node.gates)
+    for (const edge of node.edges) collectSchool(edge.gates)
+  }
+  for (const target of data.targets) for (const route of target.routes ?? []) collectSchool(route)
   const whole = historyDiagram(graph)
   let last: string | undefined
   let wins: Map<string, number>
   let contains = whole.contains
+  let activeSchoolKeys: ReadonlySet<string> = schoolKeys
   return (
     target: string,
     skip: string | undefined,
@@ -28,6 +39,7 @@ export function unreachableFactory() {
     events: Set<string>,
     routes: Gate[][] | undefined,
     forbidden: ReadonlySet<string> | undefined,
+    after: boolean,
   ) => {
     const key = JSON.stringify([target, skip, routes, forbidden && [...forbidden]])
     if (last !== key) {
@@ -50,6 +62,14 @@ export function unreachableFactory() {
       const { guards, or, backward } = diagram
       contains = diagram.contains
       wins = backward(forbidden ? 'join' : target, routes?.map(guards).reduce(or, 0) ?? 1, skip, true)
+      if (routes?.some((route) => route.some((gate) => gate.kind === 'history' && gate.school))) {
+        const extended = new Set(schoolKeys)
+        for (const route of routes)
+          for (const gate of route) if (gate.kind === 'history' && gate.school) extended.add(gate.key)
+        activeSchoolKeys = extended
+      } else {
+        activeSchoolKeys = schoolKeys
+      }
       last = key
     }
     return !contains(wins.get(id) ?? 0, (name) =>
@@ -59,9 +79,11 @@ export function unreachableFactory() {
           ? state.clears & flagBit(Number(name.slice(6)))
             ? 'yes'
             : null
-          : events.has(name)
-            ? 'yes'
-            : (state.current[name] ?? null),
+          : after && activeSchoolKeys.has(name)
+            ? state.school[name]
+            : events.has(name)
+              ? 'yes'
+              : (state.current[name] ?? null),
     )
   }
 }

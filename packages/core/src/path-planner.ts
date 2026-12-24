@@ -142,6 +142,7 @@ type PathPlannerTestOptions = {
     events: Set<string>,
     routes: Gate[][] | undefined,
     forbidden: ReadonlySet<string> | undefined,
+    after: boolean,
   ) => boolean
   faultIgnoreStackLow?: boolean
   faultObservationOnlyRetry?: boolean
@@ -825,6 +826,21 @@ export function createPathPlanner(data: PlannerGraph, ranking: Ranking = 'normal
       const successful = new Map<string, PlannerEdge[]>()
       // Compare only decisions that can actually prevent the target. Optional
       // menus on one arm need not exist on the other arm.
+      const firstMenu = (path: Visit): Visit | undefined => {
+        for (let item: Visit | undefined = path; item; item = item.next) {
+          if (item.node.menu && item.next?.node.pick) return item
+        }
+        return undefined
+      }
+      const menuKey = (head: Visit | undefined): string => {
+        if (!head) return ''
+        let out = ''
+        for (let item: Visit | undefined = head; item; item = item.next) {
+          if (!item.node.menu || !item.next?.node.pick) continue
+          out += item.node.id + '>' + item.edge!.to + '@' + signature(item.node.id, item.state) + ';'
+        }
+        return out
+      }
       function criticalChoices(path: Visit) {
         const stack = inStack
         const outer = active
@@ -860,9 +876,8 @@ export function createPathPlanner(data: PlannerGraph, ranking: Ranking = 'normal
           (!hooks.replayCacheHits || (replaying && ++work > (hooks.unreachableThreshold ?? 1000))) &&
           id !== targetId &&
           knownStart &&
-          !after &&
           mode === 'strict' &&
-          hooks.unreachable(targetId, skip, id, previous, keys, routes, forbidden)
+          hooks.unreachable(targetId, skip, id, previous, keys, routes, forbidden, after)
         ) {
           active = parent
           return
@@ -1078,23 +1093,20 @@ export function createPathPlanner(data: PlannerGraph, ranking: Ranking = 'normal
               })
             )
           })
-          const firstMenu = (path: Visit): Visit | undefined => {
-            for (let item: Visit | undefined = path; item; item = item.next) {
-              if (item.node.menu && item.next?.node.pick) return item
-            }
-            return undefined
-          }
           const sameCriticalChoices = () => {
             const heads = branches.map(firstMenu)
             if (heads.every((h) => h === heads[0])) return true
-            const seen = new Map<Visit | undefined, string>()
+            const keys = heads.map(menuKey)
+            if (keys.every((k) => k === keys[0])) return true
+            const seen = new Map<string, string>()
             let first: string | undefined
             for (let i = 0; i < branches.length; i++) {
               const head = heads[i]
-              let sig = seen.get(head)
+              const key = keys[i]
+              let sig = seen.get(key)
               if (sig === undefined) {
                 sig = head ? criticalChoices(head) : ''
-                seen.set(head, sig)
+                seen.set(key, sig)
               }
               if (first === undefined) first = sig
               else if (sig !== first) return false
@@ -1148,7 +1160,16 @@ export function createPathPlanner(data: PlannerGraph, ranking: Ranking = 'normal
           const result = solve(id, state)
           return { result, limited: budget < 0 }
         },
-        { criticalChoices },
+        {
+          criticalChoices,
+          sameCriticalChoices(a: Visit, b: Visit) {
+            const headA = firstMenu(a)
+            const headB = firstMenu(b)
+            if (headA === headB) return true
+            if (menuKey(headA) === menuKey(headB)) return true
+            return criticalChoices(a) === criticalChoices(b)
+          },
+        },
       )
     }
     const school = history.school ?? {}
@@ -1660,7 +1681,7 @@ export function createPathPlanner(data: PlannerGraph, ranking: Ranking = 'normal
         if (after) {
           // Optional scenes can change the run state without changing the
           // remaining decisions. Keep a route diversion or a new trap visible.
-          if (solve.criticalChoices(alternative) === solve.criticalChoices(next)) free.push(option.to)
+          if (solve.sameCriticalChoices(alternative, next)) free.push(option.to)
           continue
         }
         // A route badge can describe a different goal. If both arms rejoin

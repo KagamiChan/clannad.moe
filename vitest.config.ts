@@ -1,7 +1,12 @@
 import { defineConfig } from 'vitest/config'
 
 const corpus = 'scripts/test/planner-corpus.test.ts'
-const compiler = 'scripts/test/planner-{ranking,regeneration,labels}.test.ts'
+const compiler = 'scripts/test/planner-{ranking*,regeneration,labels}.test.ts'
+const heavy = [
+  'scripts/test/planner-transitions.test.ts',
+  'scripts/test/planner-solver.test.ts',
+  'scripts/test/chapter-presentation.test.ts',
+]
 const count = 5
 
 declare module 'vitest' {
@@ -19,9 +24,13 @@ export default defineConfig({
     experimental: { viteModuleRunner: false },
     testTimeout: 120_000,
     projects: [
-      // Alphabetical queuing starts the expensive compiler and corpus-0 through corpus-4 projects before unit.
+      // Alphabetical queuing starts the expensive compiler, core, and corpus-0 through corpus-4 projects before unit.
       { extends: true, test: { name: 'compiler', include: [compiler] } },
-      { extends: true, test: { name: 'unit', include: ['scripts/test/**/*.test.ts'], exclude: [compiler, corpus] } },
+      { extends: true, test: { name: 'core', include: heavy } },
+      {
+        extends: true,
+        test: { name: 'unit', include: ['scripts/test/**/*.test.ts'], exclude: [compiler, corpus, ...heavy] },
+      },
       // Vitest parallelizes files. Distribute independent sites and goals across the same worker pool.
       ...Array.from({ length: count }, (_, index) => ({
         extends: true as const,
