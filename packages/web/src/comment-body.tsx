@@ -314,6 +314,8 @@ export function OptionPathSection({
 
 export function CommentBody({
   comment,
+  rules = comment.rules,
+  preserveRuleOrder = false,
   lang,
   headerEvents = false,
   caution,
@@ -322,6 +324,8 @@ export function CommentBody({
   pathsHeading,
 }: {
   comment: Comment
+  rules?: (NonNullable<Comment['rules']>[number] & { id?: string })[]
+  preserveRuleOrder?: boolean
   lang: Lang
   headerEvents?: boolean
   caution?: ReactNode
@@ -329,9 +333,9 @@ export function CommentBody({
   optionGroups?: Comment['optionGroups']
   pathsHeading?: string | null
 }) {
-  const outcomes = comment.rules?.filter((rule) => rule.kind === 'outcome')
-  const supporting = comment.rules?.filter((rule) => rule.kind !== 'outcome')
-  const secondary = comment.rules?.length || comment.selectSegments.length || (includeCaution && comment.caution)
+  const outcomes = preserveRuleOrder ? undefined : rules?.filter((rule) => rule.kind === 'outcome')
+  const supporting = preserveRuleOrder ? rules : rules?.filter((rule) => rule.kind !== 'outcome')
+  const secondary = rules?.length || comment.selectSegments.length || (includeCaution && comment.caution)
   return (
     <>
       {!!outcomes?.length && <ConditionRules rules={outcomes} lang={lang} />}

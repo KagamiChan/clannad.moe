@@ -2,8 +2,9 @@ import type { z } from 'zod'
 import type { ChoiceRef, ConditionFormula, Edge } from './types.ts'
 
 // Only validation tools instantiate the schemas. The drawer needs the classifier alone.
-export function nodeSchemas(zod: typeof z) {
+export function nodeSchemas(zod: typeof z, options?: { commentRulesAllowlist?: Readonly<Record<string, number>> }) {
   const z = zod
+  const commentRulesAllowlist = options?.commentRulesAllowlist
   const id = z.string().min(1)
   const int = z.int().nonnegative()
   const ref = z.strictObject({ sectionId: id, nodeId: id })
@@ -228,6 +229,13 @@ export function nodeSchemas(zod: typeof z) {
   })
   const canonicalGuard = (n: { persistentGuard?: { kind: string }; conditionMatch?: unknown }) =>
     n.persistentGuard?.kind !== 'flag' || !n.conditionMatch
+  const allowedCommentRules = (n: { id: string; comment?: { rules?: unknown[] } }) => {
+    const rules = n.comment?.rules
+    if (!rules) return true
+    if (!commentRulesAllowlist) return false
+    const max = commentRulesAllowlist[n.id]
+    return max !== undefined && rules.length <= max
+  }
   const node = z
     .strictObject({
       ...common,
@@ -236,6 +244,7 @@ export function nodeSchemas(zod: typeof z) {
       ...option,
       ...ending,
       ...persistent,
+      formulaRef: ref.optional(),
       endingKind: endingKind.optional(),
       searchRooms: ids.optional(),
       shrinkingQuiz: shrinkingQuiz.optional(),
@@ -287,66 +296,78 @@ export function nodeSchemas(zod: typeof z) {
     lightOutcomes: z.array(z.strictObject({ cardId: id, armId: id, scene: int })).optional(),
   })
   const base = { ...common, live: z.literal(false) }
-  const semantic = z.discriminatedUnion('semanticKind', [
-    z
-      .strictObject({
-        ...common,
-        searchRooms: ids.optional(),
-        shrinkingQuiz: shrinkingQuiz.optional(),
-        semanticKind: z.literal('choice-menu'),
-        kind: z.literal('selection'),
-        live: z.literal(true),
-      })
-      .refine(
-        (n) => !n.shrinkingQuiz || (!n.comment?.rules && !n.comment?.cautionId && !n.asideNoteIds.length),
-        'shrinkingQuiz conflicts with manual rules, caution, or asides',
-      ),
-    z
-      .strictObject({ ...base, ...option, semanticKind: z.literal('choice-option'), kind: z.literal('option') })
-      .refine((n) => !n.returnsToReducedMenu || !n.jumps.some((j) => j.kind === 'menuReturn'), 'Duplicate menu return'),
-    z
-      .strictObject({
-        ...base,
-        ...condition,
-        semanticKind: z.literal('condition'),
-        kind: z.literal('condition'),
-      })
-      .refine(
-        (n) => Boolean(n.conditionRef || n.conditionFormula || n.conditionBasis),
-        'Expected conditionRef, conditionFormula, or conditionBasis',
-      )
-      .refine(
-        (n) => !(n.conditionBasis && (n.conditionRef || n.conditionFormula)),
-        'conditionBasis cannot be declared alongside conditionRef or conditionFormula',
-      )
-      .refine(canonicalGuard, 'Redundant branch mapping for flag guard')
-      .refine(
-        (n) => !n.conditionFormula || !isDisplayableFormula(n.conditionFormula) || !n.comment?.rules,
-        'Formula and manual rules conflict',
-      ),
-    z
-      .strictObject({
-        ...base,
-        ...branch,
-        semanticKind: z.literal('condition-branch'),
-        kind: z.enum(['selection', 'option']),
-      })
-      .refine((n) => !n.includesSkipped || !!n.choiceRef, 'includesSkipped requires a choice reference')
-      .refine((n) => !n.skippedOnly || !n.choiceRef, 'skippedOnly cannot name a choice'),
-    z
-      .strictObject({ ...base, ...ending, ...persistent, semanticKind: z.literal('ending'), kind: z.literal('quit') })
-      .refine((n) => !n.presentation || n.endingKind === 'bad'),
-    z
-      .strictObject({
-        ...base,
-        ...persistent,
-        semanticKind: z.literal('event'),
-        kind: z.enum(['date', 'selection', 'option']),
-        dateRole: dateRole.optional(),
-        progressRequirement: eventRequirement.optional(),
-      })
-      .refine((n) => (n.kind === 'date') === !!n.dateRole, 'dateRole belongs to date markers only'),
-  ])
+  const semantic = z
+    .discriminatedUnion('semanticKind', [
+      z
+        .strictObject({
+          ...common,
+          searchRooms: ids.optional(),
+          shrinkingQuiz: shrinkingQuiz.optional(),
+          semanticKind: z.literal('choice-menu'),
+          kind: z.literal('selection'),
+          live: z.literal(true),
+        })
+        .refine(
+          (n) => !n.shrinkingQuiz || (!n.comment?.rules && !n.comment?.cautionId && !n.asideNoteIds.length),
+          'shrinkingQuiz conflicts with manual rules, caution, or asides',
+        ),
+      z
+        .strictObject({ ...base, ...option, semanticKind: z.literal('choice-option'), kind: z.literal('option') })
+        .refine(
+          (n) => !n.returnsToReducedMenu || !n.jumps.some((j) => j.kind === 'menuReturn'),
+          'Duplicate menu return',
+        ),
+      z
+        .strictObject({
+          ...base,
+          ...condition,
+          formulaRef: ref.optional(),
+          semanticKind: z.literal('condition'),
+          kind: z.literal('condition'),
+        })
+        .refine(
+          (n) => Boolean(n.conditionRef || n.conditionFormula || n.conditionBasis),
+          'Expected conditionRef, conditionFormula, or conditionBasis',
+        )
+        .refine(
+          (n) => !(n.conditionBasis && (n.conditionRef || n.conditionFormula)),
+          'conditionBasis cannot be declared alongside conditionRef or conditionFormula',
+        )
+        .refine(canonicalGuard, 'Redundant branch mapping for flag guard')
+        .refine(
+          (n) => !n.conditionFormula || !isDisplayableFormula(n.conditionFormula) || !n.comment?.rules,
+          'Formula and manual rules conflict',
+        )
+        .refine(
+          (n) => !n.formulaRef || (!n.conditionFormula && !n.comment?.rules),
+          'Formula reference conflicts with local formula or manual rules',
+        ),
+      z
+        .strictObject({
+          ...base,
+          ...branch,
+          semanticKind: z.literal('condition-branch'),
+          kind: z.enum(['selection', 'option']),
+        })
+        .refine((n) => !n.includesSkipped || !!n.choiceRef, 'includesSkipped requires a choice reference')
+        .refine((n) => !n.skippedOnly || !n.choiceRef, 'skippedOnly cannot name a choice'),
+      z
+        .strictObject({ ...base, ...ending, ...persistent, semanticKind: z.literal('ending'), kind: z.literal('quit') })
+        .refine((n) => !n.presentation || n.endingKind === 'bad'),
+      z
+        .strictObject({
+          ...base,
+          ...persistent,
+          formulaRef: ref.optional(),
+          semanticKind: z.literal('event'),
+          kind: z.enum(['date', 'selection', 'option']),
+          dateRole: dateRole.optional(),
+          progressRequirement: eventRequirement.optional(),
+        })
+        .refine((n) => (n.kind === 'date') === !!n.dateRole, 'dateRole belongs to date markers only')
+        .refine((n) => !n.formulaRef || !n.comment?.rules, 'Formula reference and manual rules conflict'),
+    ])
+    .refine(allowedCommentRules, 'comment.rules is frozen to the legacy allowlist')
   // A skip is the negation of the union of all incoming paths.
   const entrance = z.strictObject({ kind: z.enum(['picked', 'observed']), ref, parentId: id })
   const skipCauses = z.strictObject({

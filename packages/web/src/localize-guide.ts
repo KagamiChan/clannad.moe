@@ -2,7 +2,7 @@ import { nodeLabels, routeTextResolver, type EndingSummaryNote } from '@clannad/
 export { routeTextResolver }
 import { skipBadgeKind } from '@clannad/core/skip-causes'
 import type { LangKey } from '@clannad/core/language'
-import { formulaBranches, formatConditionFormula, isDisplayableFormula } from '@clannad/core/condition-formula'
+import { formulaOutcomes, formatConditionFormula, isDisplayableFormula } from '@clannad/core/condition-formula'
 import { deriveOptionEventNote } from '@clannad/core/option-events'
 import { boundMenus, type BoundMenu, type MenuTable } from '@clannad/core/menu-table'
 import type {
@@ -318,13 +318,18 @@ export function localizeSection(
     nodes: section.nodes.map((node) => {
       const nodeText = label(node)
       let formulaRules: GraphNode['formulaRules']
-      const formula = node.conditionFormula
-      if (formula && isDisplayableFormula(formula) && context.lang && context.nodeIndex) {
-        const { yes, no } = formulaBranches(section, node.id)
+      const formulaSource = node.conditionFormula
+        ? node
+        : node.formulaRef?.sectionId === section.sectionId
+          ? nodes.get(node.formulaRef.nodeId)
+          : undefined
+      const formula = formulaSource?.conditionFormula
+      if (formula && formulaSource && isDisplayableFormula(formula) && context.lang && context.nodeIndex) {
+        const { yes, no } = formulaOutcomes(section, node.id, formulaSource.id)
         // A self-reference records the first visit, before returning to the search menu.
         let previousVisit: CommentSelectSegment[] | undefined
-        if (formula.kind === 'observed' && parent(formula.ref.nodeId) === node) {
-          const option = parent(node.id)
+        if (formula.kind === 'observed' && parent(formula.ref.nodeId) === formulaSource) {
+          const option = parent(formulaSource.id)
           const menu = option && parent(option.id)
           if (option?.kind === 'option' && menu?.kind === 'selection')
             previousVisit = [pathLink(menu), pathLink(option)]

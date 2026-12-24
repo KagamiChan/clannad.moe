@@ -11,7 +11,6 @@ import { MAX_ORBS, plannerClearKey, setOrbCount, countOrbs } from '@clannad/core
 import { guide } from './guide-fixture.ts'
 import { data } from './planner-snapshot.ts'
 import { planner, unlocked, prerequisites, planWithPrerequisites } from './planner-fixture.ts'
-import { variant } from './planner-variant.ts'
 
 test('completion follows checked replay guards and isolates shared endings', () => {
   const changed = loadGuide((file) => {
@@ -280,13 +279,12 @@ test('nextOrbs stops checking orbs after finding 3 matches and skips trailing bl
   assert.ok(checked.length < orbTargets.length)
 })
 
-test("feasibleOrb rejects clear-blocked orbs without invoking run('all') while plan() and resume() still report full blockers", async () => {
-  const withoutAll = (
-    await variant([
-      "const attempt = mode === 'strict' ? solve : mode === 'history' ? withHistory : solver(mode)",
-      "if (mode === 'all') throw new Error('unexpected run(all)'); const attempt = mode === 'strict' ? solve : mode === 'history' ? withHistory : solver(mode)",
-    ])
-  )(data)
+test("feasibleOrb rejects clear-blocked orbs without invoking run('all') while plan() and resume() still report full blockers", () => {
+  const withoutAll = createPathPlanner(data, 'normal', {
+    onRunMode(mode) {
+      if (mode === 'all') throw new Error('unexpected run(all)')
+    },
+  })
   const { feasibleOrb, orbTargets } = createRecommendations(data, withoutAll)
   for (const id of ['after_story_1830', 'after_story_1840']) {
     const item = orbTargets.find((target) => target.id === id)!
