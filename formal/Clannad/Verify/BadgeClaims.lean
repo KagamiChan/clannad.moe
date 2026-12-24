@@ -45,6 +45,8 @@ def badgeClaims (ch : Guide.Section) : Array BadgeClaim := Id.run do
       claims := claims.push (⟨n.id,b,opt,sources⟩ : BadgeClaim)
   return claims
 
+def graduationStart := "after_story_1250"
+
 /-- Canonical guide event-target cards for each `manifest.assets.eventMarks` slot.
 These targets represent the event or event-prerequisite milestone to which an
 `optionGroups` choice sequence contributes (event contribution / conditional
@@ -58,7 +60,7 @@ def eventTargets : String → Array String
   | "Impression" => #["kotomi_0650", "kotomi_0950"]
   | "Baseball" => #["gunfight_0760", "gunfight_0770", "gunfight_0780"]
   -- Reaching Graduation alone does not establish guest attendance.
-  | "Graduation" => #["after_story_1250"]
+  | "Graduation" => #[graduationStart]
   | _ => #[]
 
 /-- Structural validity of `choice.style` within an `OptionGroup`:
@@ -85,5 +87,38 @@ def optionGroupClaims (ch : Guide.Section) : Array OptionGroupClaim := Id.run do
     for (gi, g) in (n.comment.bind (·.optionGroups) |>.getD #[]).toList.enum do
       claims := claims.push ⟨n.id, gi, g⟩
   return claims
+
+/-- The branch that must account for attendance in seen6800. The two ways
+to invite Misae and Kouko use distinct school and story flags. -/
+inductive Attendance where
+  | tomoyo | twins | meiAndMisae | misae | koukoSchool | koukoStory
+  deriving BEq
+
+def attendanceFor (claim : OptionGroupClaim) : Option Attendance :=
+  match claim.nodeId, claim.groupIndex with
+  | "apr15_0170", 0 | "apr15_0260", 0 | "apr16_0200", 0 | "apr17_0110", 0
+  | "apr22_0180", 0 | "nagisa_0300", 0 | "nagisa_0450", 0 => some .tomoyo
+  | "apr22_0310", 0 => some .twins
+  | "apr23_1100", 0 | "nagisa_0110", 0 => some .meiAndMisae
+  | "apr15_0290", 0 | "nagisa_0300", 1 | "nagisa_0830", 0 => some .misae
+  | "nagisa_0180", 0 | "nagisa_1130", 0 => some .koukoSchool
+  | "apr20_0120", 0 | "after_story_0670", 0 | "after_story_0760", 0 => some .koukoStory
+  | _, _ => none
+
+def Attendance.card : Attendance → String
+  | .tomoyo => "after_story_1320"
+  | .twins => "after_story_1360"
+  | .meiAndMisae | .misae => "after_story_1500"
+  | .koukoSchool | .koukoStory => "after_story_1570"
+
+/-- Positive arms of seen6800:18024, 18030, 18039 and 18288.
+For alternative invitations, isolate the claimed source from the bypass. -/
+def Attendance.flags : Attendance → List (Nat × Int)
+  | .tomoyo => [(31,1),(826,1)]
+  | .twins => [(14,1)]
+  | .meiAndMisae => [(17,1),(18,0),(21,1),(833,0)]
+  | .misae => [(21,0),(833,1)]
+  | .koukoSchool => [(29,1),(615,0)]
+  | .koukoStory => [(29,0),(615,1)]
 
 end Clannad.Verify

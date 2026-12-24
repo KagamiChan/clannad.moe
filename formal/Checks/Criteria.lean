@@ -773,12 +773,6 @@ private def realSiblingPolarityTest (sections : Array Guide.Section)
       throw (IO.userError s!"{id}: skipped badge changed the declared polarity")
 
 def criteriaTests (sections : Array Guide.Section) (table : Guide.Menus) : IO Unit := do
-  let key := "nagisa_0300/0:Graduation"
-  let reached : Proved := ({} : Proved).insert ("optionGroupReachability", key) ⟨0, 1, 0⟩
-  unless eventTargets "Graduation" == #["after_story_1250"] &&
-      (sections.flatMap (optionGroupFindings · reached)).any (fun row =>
-        row.id == key && row.status == "EVIDENCE_GAP" && row.steps == some 1) do
-    throw (IO.userError "an ending or Graduation reachability was accepted as guest attendance")
   d2PairTest 826 58
   d2PairTest 833 63
   optionFuelTest

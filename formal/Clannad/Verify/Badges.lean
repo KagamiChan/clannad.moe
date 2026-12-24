@@ -417,8 +417,39 @@ theorem checkOptionGroup_sound {p : Program} {c : Catalog} {choices : Array Guid
 def OptionGroupClaim.eventKey (claim : OptionGroupClaim) (evName : String) : String :=
   s!"{claim.nodeId}/{claim.groupIndex}:{evName}"
 
-private def eventEvidenceKind (name : String) : String :=
-  if name == "Graduation" then "optionGroupReachability" else "optionGroup"
+/-- Menu visits are newest first. Consume the sequence backwards, using
+the actual state of each visit, including earlier answers on repeated menus. -/
+private def graduationChoices (c : Catalog) (choices : Array Guide.GroupChoice)
+    (visits : MenuVisits) : Bool := Id.run do
+  let mut pending := choices.toList.reverse
+  let mut history := visits
+  for (s,i) in visits do
+    history := history.tail
+    let choice :: rest := pending | break
+    if matchesCard c choice.choiceRef.nodeId s (.choose i) {current := history} then
+      pending := rest
+  return pending.isEmpty
+
+def graduationTask (p : Program) (c : Catalog) (claim : OptionGroupClaim)
+    (guest : Attendance) : Task :=
+  let choices := claim.group.choices
+  let story := c.sectionsByNode[claim.nodeId]? == some "after-story"
+  let required := if guest == .meiAndMisae then ["after_story_1430"] else []
+  let plans := (objectives c (graduationStart :: required ++ [guest.card])).toOption.getD []
+  let hits := fun (db : Corpus) => db.jumps[(graduationStart, guest.card)]?.getD #[]
+  let check := fun (names : NameMode) (start : EdgeStart) (actions : List Action) (target : State) =>
+    let visits := if story then some start.choices.current else start.choices.loaded
+    validGroupStyles choices && validProfile p names && Epoch.sameRun.permits actions &&
+    matchesCard c graduationStart start.state .advance start.choices &&
+    visits.any (graduationChoices c choices) &&
+    guest.flags.all (fun (n,v) => start.state.regs.read ⟨.f,n⟩ == v) &&
+    checkOptionGroupRun p c #[guest.card] required start.state start.choices actions target
+  let accepts := fun (cert : Certificate) =>
+    (replayStart p cert.names cert.history false).any fun start =>
+      check cert.names start cert.actions cert.target
+  { key := ("optionGroup", claim.eventKey "Graduation")
+    plans, accepts, acceptsFrom := some check, indexed := some hits
+    covered := fun db => (hits db).any fun hit => (extract db p hit).toOption.any accepts }
 
 def optionGroupTasks (p : Program) (c : Catalog) (ch : Guide.Section) : Array Task := Id.run do
   let mut work := #[]
@@ -429,6 +460,10 @@ def optionGroupTasks (p : Program) (c : Catalog) (ch : Guide.Section) : Array Ta
     for (ei, active) in claim.group.events.toList.enum do
       unless active do continue
       let some evName := Guide.eventMarkNames[ei]? | continue
+      if evName == "Graduation" then
+        if let some guest := attendanceFor claim then
+          work := work.push (graduationTask p c claim guest)
+        continue
       let targets := eventTargets evName
       if targets.isEmpty then continue
       let plans := targets.toList.flatMap fun dst => (objectives c (choiceIds ++ [dst])).toOption.getD []
@@ -437,8 +472,7 @@ def optionGroupTasks (p : Program) (c : Catalog) (ch : Guide.Section) : Array Ta
       let accepts := checkOptionGroup p c claim.group.choices targets
       let acceptsFrom := checkOptionGroupFrom p c claim.group.choices targets
       work := work.push {
-        key := (eventEvidenceKind evName, claim.eventKey evName)
-        reportKey := ("optionGroup", claim.eventKey evName)
+        key := ("optionGroup", claim.eventKey evName)
         plans, accepts
         acceptsFrom := some acceptsFrom
         indexed := some hits
@@ -464,12 +498,6 @@ def optionGroupFindings (ch : Guide.Section) (proved : Proved) : Array Finding :
         let k := claim.eventKey evName
         if (eventTargets evName).isEmpty then
           rows := rows.push (finding "optionGroup" k "ERROR" "unknown event mark" none)
-        else if evName == "Graduation" then
-          let steps := (proved[(eventEvidenceKind evName, k)]?).map (·.stop)
-          let message := if steps.isSome then
-              "Graduation reached, but guest attendance is unverified"
-            else "no checked Graduation or guest attendance witness"
-          rows := rows.push (finding "optionGroup" k "EVIDENCE_GAP" message steps)
         else
           let steps := (proved[("optionGroup", k)]?).map (·.stop)
           rows := rows.push (result "optionGroup" k

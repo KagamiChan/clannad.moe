@@ -98,10 +98,23 @@ def badgeTests (sections : Array Guide.Section) (table : Guide.Menus) (db : Corp
   let ogTasks := sections.flatMap (optionGroupTasks program c)
   let ogProved ← replayProofs program ogTasks db
   let ogRows := sections.flatMap (optionGroupFindings · ogProved)
-  let expected := fun (row : Finding) =>
-    if row.id.endsWith ":Graduation" then "EVIDENCE_GAP" else "PASS"
-  unless ogRows.size == 103 && ogRows.all (fun row => row.status == expected row) do
-    throw (IO.userError s!"unexpected optionGroup results: count={ogRows.size}, failed={(ogRows.filter (fun row => row.status != expected row)).map (·.id)}")
+  unless ogRows.size == 103 && ogRows.all (·.status == "PASS") do
+    throw (IO.userError s!"unexpected optionGroup results: count={ogRows.size}, failed={(ogRows.filter (·.status != "PASS")).map (·.id)}")
+  -- Keep the real school save and cut the replay before Tomoyo's appearance.
+  let key := ("optionGroup", "nagisa_0300/0:Graduation")
+  let some tomoyo := ogTasks.find? (·.key == key) | throw (IO.userError "missing Tomoyo task")
+  let hit := ogProved[key]!
+  let cert ← IO.ofExcept (extract db program hit)
+  let early ← IO.ofExcept (extract db program {hit with stop := hit.start + 1})
+  let other ← IO.ofExcept (extract db program ogProved[("optionGroup","nagisa_0300/1:Graduation")]!)
+  unless tomoyo.accepts cert && !tomoyo.accepts early && !tomoyo.accepts other do
+    throw (IO.userError "Graduation must witness the claimed guest after the ceremony starts")
+  let some start := replayStart program cert.names cert.history false
+    | throw (IO.userError "missing Graduation history")
+  let some checkFrom := tomoyo.acceptsFrom | throw (IO.userError "missing Graduation replay checker")
+  let missingSave := {start with choices := {start.choices with loaded := none}}
+  if checkFrom cert.names missingSave cert.actions cert.target then
+    throw (IO.userError "Graduation accepted without the inherited school choices")
   let apr23 := c.chapters[c.sectionsByNode["apr23_1100"]!]!
   let setGroups := fun (ch : Guide.Section) (nodeId : String) (groups : Array Guide.OptionGroup) =>
     {ch with nodes := ch.nodes.map fun n =>
@@ -128,7 +141,7 @@ def badgeTests (sections : Array Guide.Section) (table : Guide.Menus) (db : Corp
   let flippedG1Tasks := (optionGroupTasks program c flippedG1).filter fun t =>
     t.key.2 == "apr23_1100/1:Basketball" || t.key.2 == "apr23_1100/1:Graduation"
   let flippedG1Proved ← replayProofs program flippedG1Tasks db
-  unless flippedG1Tasks.size == 2 &&
+  unless flippedG1Tasks.map (·.key.2) == #["apr23_1100/1:Basketball"] &&
       #["apr23_1100/1:Basketball", "apr23_1100/1:Graduation"].all (fun id =>
         (optionGroupFindings flippedG1 flippedG1Proved).any (fun f =>
           f.id == id && f.status == "EVIDENCE_GAP")) do

@@ -133,6 +133,12 @@ def tags (p : Program) (book : Array Guide.Section) (c : Catalog) : Tags := Id.r
         for (ei, active) in claim.group.events.toList.enum do
           if active then
             if let some ev := Guide.eventMarkNames[ei]? then
+              if ev == "Graduation" then
+                if let some guest := attendanceFor claim then
+                  let ids := routes[graduationStart]?.getD #[]
+                  unless ids.contains guest.card do
+                    routes := routes.insert graduationStart (ids.push guest.card)
+                continue
               for dst in eventTargets ev do
                 let ids := routes[src]?.getD #[]
                 unless ids.contains dst do routes := routes.insert src (ids.push dst)
