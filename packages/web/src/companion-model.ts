@@ -65,7 +65,11 @@ export type CompanionModel = {
   onJumpStep: PlannerControls['onJumpStep']
 }
 
+export type OrbPreview = { id: string; query: string; filter: PickerState['filter'] }
+
 export type PickerState = {
+  preview?: string
+  setPreview: (id: string | undefined) => void
   group: TargetGroup
   query: string
   setQuery: (value: string) => void

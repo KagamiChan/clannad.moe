@@ -36,6 +36,7 @@ import { buildOptionAttribution } from '@clannad/core/option-events'
 import { cachedLoad, loadNodeIndex, loadMenuTable, type SteamMenus } from './data'
 import { getSteamAchievement, steamAchievementTitle } from './steam-achievements'
 import { eventMarks, routeOfSection, sectionLink } from './manifest'
+import type { OrbPreview } from './companion-model'
 import { GuideCompanion, type CompanionBundle } from './companion-tabs'
 import { loadPlannerDomain } from './planner-domain'
 import { countOrbs } from '@clannad/core/save'
@@ -72,6 +73,7 @@ declare module '@tanstack/react-router' {
     guideCursor?: number
     guideStep?: string
     guideSelect?: ChartView
+    guidePreview?: OrbPreview | true
   }
 }
 
@@ -170,6 +172,14 @@ export function Guide({
   const attribution = useMemo(() => data && buildOptionAttribution(data, eventMarks), [data])
   const kindById = useMemo(() => data && displayKinds(data), [data])
   const companionBody = useRef<HTMLDivElement>(null)
+  const readView = useRef<() => ChartView>(null)
+  const [previewVisit, setPreviewVisit] = useState<{
+    from?: string
+    to?: string
+    preview?: OrbPreview
+    view?: ChartView
+  }>()
+  const returning = previewVisit && previewVisit.from === locationKey ? previewVisit : undefined
   useLayoutEffect(() => {
     companionBody.current?.scrollTo(0, 0)
   }, [companionTab, target, companion])
@@ -300,6 +310,14 @@ export function Guide({
       if (focus && targetPathname === pathname && targetNode === focus && !select) {
         setRepeat((previous) => ({ seq: previous.seq + 1, key, mode: 'jump' }))
       }
+      if (state.guidePreview && companionOpen) {
+        setPreviewVisit({
+          from: locationKey,
+          to: key,
+          view: readView.current?.(),
+          preview: state.guidePreview === true ? undefined : state.guidePreview,
+        })
+      } else if (companionOpen) setPreviewVisit(undefined)
       if (guideStep) {
         setSuppressedStep({ id: guideStep, index })
         if (mobile) setPanel(null)
@@ -312,6 +330,8 @@ export function Guide({
       if (action.type === 'REPLACE') return
       if (action.type === 'PUSH') {
         applyPush(location.pathname, location.search, location.state)
+      } else if (previewVisit && location.state.__TSR_key === previewVisit.from) {
+        switchPanel('companion')
       } else {
         switchPanel(null)
       }
@@ -332,7 +352,7 @@ export function Guide({
       unsubscribeHistory()
       unsubscribeSameLocation()
     }
-  }, [focus, lang, mobile, pathname, router, setPanel, switchPanel])
+  }, [focus, lang, mobile, pathname, router, setPanel, switchPanel, companionOpen, locationKey, previewVisit])
 
   useEffect(
     () => () => {
@@ -393,6 +413,7 @@ export function Guide({
 
   const close = useCallback(() => {
     if (panel) {
+      if (panel === 'companion') setPreviewVisit(undefined)
       if (panel === 'reading')
         document.querySelector<HTMLElement>('.chapter-reading summary')?.focus({ preventScroll: true })
       switchPanel(null)
@@ -504,6 +525,8 @@ export function Guide({
             zoom,
             onZoomChange: setZoom,
             onReadingNode: readingRoute ? setReadingNode : undefined,
+            readView,
+            returnView: returning?.view,
             selection: guideCursor === undefined ? undefined : guideSelect,
             onSelect: (node, view) => jumpToNode(sectionId, node.id, view),
             visited: value,
@@ -534,6 +557,7 @@ export function Guide({
       lang,
       chartOverlay,
       readingRoute,
+      returning,
     ],
   )
 
@@ -603,6 +627,7 @@ export function Guide({
             <GuideCompanion
               lang={lang}
               companion={companion}
+              initialPreview={returning?.preview}
               savePoints={savePoints}
               retry={plannerResource.failed || indexResource.failed ? retryPlanner : undefined}
               focus={focus || data?.nodes.find((node) => node.dateRole === 'entry')?.id || ''}
@@ -642,7 +667,8 @@ export function Guide({
           historyNav={{
             backLabel: m.ui_detail_back({}, locale),
             forwardLabel: m.ui_detail_forward({}, locale),
-            onBack: historyAction(cursor - 1),
+            onBack:
+              previewVisit && previewVisit.to === locationKey ? () => router.history.back() : historyAction(cursor - 1),
             onForward: historyAction(cursor + 1),
           }}
           label={m.ui_drawer_label({}, locale)}

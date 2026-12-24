@@ -195,6 +195,24 @@ export function createPlannerDomain(plannerData: PlannerData) {
     }
   }
 
+  function orbPreview(target: PlannerTarget, progress: string[], school: RunHistory['school'], active?: Plan) {
+    const { required, locked } = pathPlanner.requirements(progress)
+    const gates = required?.[target.id] ?? []
+    const earlier = gates.flatMap((gate) => (gate.kind === 'clear' && gate.matches ? [gate.flag] : []))
+    const inherited = gates.flatMap((gate) => (gate.kind === 'history' && gate.school ? [gate] : []))
+    const after = pathPlanner.sectionOf(target.id) === pathPlanner.sectionOf(plannerData.roots.after)
+    const unlock = after ? locked : undefined
+
+    // A conditional example can show what to do after the prerequisite
+    // clear. Keep that assumption out of the player's progress and overlay.
+    const pending = earlier.map(plannerClearKey).filter((key) => !progress.includes(key))
+    const example =
+      active && !pending.length
+        ? active
+        : pathPlanner.plan(target.id, [...progress, ...pending], { school }, isCompleted(target, progress))
+    return { earlier, inherited, unlock, gates, ...pathPlanner.routeLandmarks(example) }
+  }
+
   // Only pair awards whose sole continuation is an ending. Misae’s Light
   // Orb, for example, has a separate prerequisite and a further award check.
   function endingAfter(target: PlannerTarget) {
@@ -286,6 +304,7 @@ export function createPlannerDomain(plannerData: PlannerData) {
     eventTargets,
     requirementKey,
     endingAfter,
+    orbPreview,
     chapterGoals,
     routeNotes,
     savePointsForGuide,

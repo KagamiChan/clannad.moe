@@ -49,6 +49,14 @@ test('planner catalog distinguishes ending, award, and spend cards', () => {
   assert.ok(data.nodes.every((node) => node.edges.every((edge) => !edge.unresolved)))
 })
 
+test('a required branch does not turn one optional teammate into a required event', () => {
+  const koumura = planner.plan('nagisa_1690', [])
+  assert.ok(koumura.path.includes('nagisa_1670'))
+  assert.deepEqual(planner.routeLandmarks(koumura).observations, [])
+  const misae = planner.plan('tomoyo_0930', [plannerClearKey(13)])
+  assert.deepEqual(planner.routeLandmarks(misae).observations, [{ event: 'apr20_0810', condition: 'tomoyo_0840' }])
+})
+
 test('special events reach the intended scene and preserve their prerequisites', () => {
   const events = data.targets.filter((target) => target.kind === 'event')
   for (const { id } of events) {

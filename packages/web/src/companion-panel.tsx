@@ -24,6 +24,7 @@ import {
   ArrowRight,
   Check,
   CheckCircle2,
+  ChevronDown,
   Eye,
   EyeOff,
   ListChecks,
@@ -127,6 +128,146 @@ type PickerProps = Pick<PlannerTabProps, 'model'> & {
 
 const filters = ['all', 'good', 'bad', 'incomplete'] as const
 
+function OrbRow({ item, model, school, picker }: Omit<PickerProps, 'focus'> & { item: PlannerTarget }) {
+  const expanded = picker.preview === item.id
+  const row = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    if (!expanded) return
+    const frame = requestAnimationFrame(() => {
+      row.current?.querySelector<HTMLButtonElement>('[data-preview-target]')?.focus({ preventScroll: true })
+      row.current?.scrollIntoView({ block: 'nearest' })
+    })
+    return () => cancelAnimationFrame(frame)
+  }, [expanded])
+  const { lang, displayTitle, choose, domain, progress } = model
+  const locale = { locale: lang }
+  const title = displayTitle(item.id)
+  return (
+    <div ref={row} className="min-w-0 scroll-my-2 rounded-xl border border-[var(--border-soft)] bg-white">
+      <div className="flex items-center gap-1 pr-1.5">
+        <button
+          type="button"
+          className="flex min-w-0 flex-1 items-center gap-1.5 rounded-lg px-2 py-2 text-left hover:bg-[var(--accent-sky-soft)]"
+          data-preview-target={item.id}
+          aria-expanded={expanded}
+          onClick={() => picker.setPreview(expanded ? undefined : item.id)}
+        >
+          <LightOrbMark size={16} />
+          <span className="min-w-0 flex-1">
+            <span className="text-[0.82rem] font-medium wrap-anywhere">{title}</span>
+            <EndingNote item={item} model={model} />
+          </span>
+          {domain!.isCompleted(item, progress) && (
+            <Badge variant="leaf" className="p-1">
+              <Check size={13} aria-hidden="true" />
+              <span className="sr-only">{m.ui_plan_collected({}, locale)}</span>
+            </Badge>
+          )}
+          <span className="flex shrink-0 items-center gap-0.5 text-xs text-[var(--accent-sky-deep)]">
+            {m.ui_goal_preview({}, locale)}
+            <ChevronDown size={13} aria-hidden className={expanded ? 'rotate-180' : ''} />
+          </span>
+        </button>
+        <Button
+          size="sm"
+          variant="mast"
+          data-pick-target={item.id}
+          aria-label={m.ui_plan_action({}, locale) + localeSeparator(lang) + title}
+          onClick={() => choose(item.id)}
+        >
+          {m.ui_plan_action({}, locale)}
+        </Button>
+      </div>
+      {expanded && <OrbRoute model={model} item={item} school={school} picker={picker} />}
+    </div>
+  )
+}
+
+function OrbRoute({
+  model,
+  item,
+  school,
+  active,
+  picker,
+}: Pick<PickerProps, 'model' | 'school'> & { item: PlannerTarget; active?: Plan; picker?: PickerState }) {
+  const { lang, progress, displayTitle, domain, orbCount } = model
+  const { pathPlanner, plannerClears, orbPreview } = domain!
+  const locale = { locale: lang }
+  const { earlier, inherited, unlock, observations, choice, gates } = useMemo(
+    () => orbPreview(item, progress, school, active),
+    [orbPreview, item, progress, school, active],
+  )
+  const route = routeLabel(lang, routeOf(domain!, item.id))
+  function reference(id: string, text = displayTitle(id)) {
+    return (
+      <ReferenceLink
+        lang={lang}
+        state={{ guidePreview: picker ? { id: item.id, filter: picker.filter, query: picker.query } : true }}
+        reference={{ kind: 'node', nodeId: id, sectionId: pathPlanner.sectionOf(id) }}
+      >
+        {text}
+      </ReferenceLink>
+    )
+  }
+  return (
+    <div
+      data-orb-route={item.id}
+      className="mt-1 grid gap-2 border-t border-[var(--border-soft)] p-2 text-xs leading-relaxed wrap-anywhere"
+    >
+      <div className="flex flex-wrap items-center gap-1">
+        <span className="font-semibold text-[var(--ink-secondary)]">{m.ui_goal_earned_in({}, locale)}</span>
+        {reference(item.id, route)}
+      </div>
+      {!active && unlock !== undefined && <div>{m.ui_plan_unlock_title({ done: unlock }, locale)}</div>}
+      {earlier.map((flag) => {
+        const done = progress.includes(plannerClearKey(flag))
+        if (active && !done) return null
+        return (
+          <div key={flag} data-goal-prior={done ? 'met' : 'needed'}>
+            <div className="font-semibold text-[var(--ink-secondary)]">
+              {(done ? m.ui_goal_prior_done : m.ui_goal_prior)({}, locale)}
+            </div>
+            {reference(plannerClears[flag])}
+          </div>
+        )
+      })}
+      {!active &&
+        gates.map((gate) => {
+          if (gate.kind !== 'progress' || gate.requirement.kind !== 'orbs' || !('minimum' in gate.requirement))
+            return null
+          return (
+            <div key={requirementKey(gate)}>
+              {m.ui_plan_orbs_min({ count: gate.requirement.minimum, held: orbCount }, locale)}
+            </div>
+          )
+        })}
+      {inherited.map((gate) => (
+        <div key={gate.key}>
+          <div className="font-semibold text-[var(--ink-secondary)]">{m.ui_goal_inherited({}, locale)}</div>
+          {gate.accepts.map((answer, i) => (
+            <span key={answer ?? 'skip'}>
+              {i > 0 && localeSlash(lang)}
+              {answer ? reference(answer) : m.ui_plan_history_skip({}, locale)}
+            </span>
+          ))}
+        </div>
+      ))}
+      {observations.map(({ event, condition }) => (
+        <div key={event} data-goal-observation={event}>
+          <div className="font-semibold text-[var(--ink-secondary)]">{m.ui_goal_this_run({}, locale)}</div>
+          {reference(event, displayTitle(condition))}
+        </div>
+      ))}
+      {choice && (
+        <div data-goal-choice={choice.menu}>
+          <div className="font-semibold text-[var(--ink-secondary)]">{m.ui_goal_on_route({}, locale)}</div>
+          {reference(choice.menu)} → {reference(choice.choice)}
+        </div>
+      )}
+    </div>
+  )
+}
+
 function TargetPicker({ model, picker, school, focus }: PickerProps) {
   const domain = model.domain!
   const { pathPlanner, orbTargets, eventTargets, endingTargets, isCompleted, chapterGoals } = domain
@@ -219,7 +360,10 @@ function TargetPicker({ model, picker, school, focus }: PickerProps) {
             aria-label={m.ui_plan_search({}, locale)}
             placeholder={m.ui_plan_search({}, locale)}
             className="pl-9"
-            onChange={(event) => setQuery(event.target.value)}
+            onChange={(event) => {
+              picker.setPreview(undefined)
+              setQuery(event.target.value)
+            }}
           />
         </div>
         <ToggleGroup
@@ -305,6 +449,8 @@ function TargetPicker({ model, picker, school, focus }: PickerProps) {
               </h3>
               <div className="grid gap-1">
                 {items.map((item) => {
+                  if (item.kind === 'orb')
+                    return <OrbRow key={item.id} item={item} school={school} model={model} picker={picker} />
                   const done = isTargetCompleted(item)
                   const meta = model.nodeIndex?.get(item.id)?.endingMeta
                   const disambiguation = pickerDisambiguation(item.id)
@@ -654,6 +800,7 @@ function ActivePlanView({ model, planner, chosen, activePlan, onTabChange }: Act
   const { questions, conflict, nextOrb } = activePlan.recovery()
   const conflictSite = conflict && pathPlanner.activeSite(conflict.key, history.start ?? chosen.id)
   const announce = useAnnounce()
+  const recorded = conflict && history[conflict.school ? 'school' : 'current']?.[conflict.key]
   const rewindSummary =
     conflict && conflictSite
       ? [
@@ -710,6 +857,7 @@ function ActivePlanView({ model, planner, chosen, activePlan, onTabChange }: Act
       return (
         <>
           <span className="min-w-0 wrap-anywhere">
+            {chosen.kind === 'orb' && gate.matches && m.ui_goal_prior({}, locale) + localeSeparator(lang)}
             {gate.matches ? label : m.ui_plan_clear_absent({ target: label }, locale)}
           </span>
           {gate.matches && pivotId !== chosen.id && targetItem && pivot(pivotId, targetItem.kind === 'orb')}
@@ -885,6 +1033,9 @@ function ActivePlanView({ model, planner, chosen, activePlan, onTabChange }: Act
             </Toggle>
           </div>
         )}
+        {chosen.kind === 'orb' && !effectiveAchieved && (
+          <OrbRoute item={chosen} model={model} school={history.school} active={activePlan} />
+        )}
         {outsideRoute && activePlan.overlay && (
           <button
             type="button"
@@ -999,6 +1150,13 @@ function ActivePlanView({ model, planner, chosen, activePlan, onTabChange }: Act
 
       {conflict && conflictSite && (
         <Alert variant="warm" data-plan-rewind className="space-y-1 text-sm">
+          {recorded && (
+            <div data-recovery-record>
+              {m.ui_goal_recorded({}, locale)}
+              {localeSeparator(lang)}
+              {jump(pathPlanner.siteChoice(conflictSite, recorded), true)}
+            </div>
+          )}
           <strong>{m.ui_plan_rewind({}, locale)}</strong>
           {conflict.before && (
             <>

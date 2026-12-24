@@ -1,7 +1,17 @@
 import { jumpTargetTitle } from './manifest'
 import { isReplay, plannerState, type CardKind } from './node-schema'
 import { displayKinds } from './presentation'
-import { memo, useCallback, useEffectEvent, useId, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import {
+  memo,
+  useCallback,
+  useEffectEvent,
+  useId,
+  useImperativeHandle,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react'
 import { useMediaQuery } from './use-media-query'
 import { ChartEdges } from './chart-edges'
 import { ChartMinimap } from './chart-minimap'
@@ -228,6 +238,8 @@ export function Chart({
   zoom,
   onZoomChange,
   onReadingNode,
+  readView,
+  returnView,
   selection,
   onSelect,
   onJump,
@@ -249,6 +261,8 @@ export function Chart({
   zoom: number
   onZoomChange: (next: number) => void
   onReadingNode?: (id: string | undefined) => void
+  readView?: React.Ref<() => ChartView>
+  returnView?: ChartView
   selection?: ChartView
   onSelect: (n: GraphNode, view: ChartView) => void
   onJump: (target: { sectionId: string; nodeId: string }) => void
@@ -400,11 +414,17 @@ export function Chart({
     onJumpRef.current = onJump
   }, [onSelect, onJump, effectiveZoom])
 
-  const handleSelect = useCallback((node: GraphNode) => {
+  const currentView = useCallback(() => {
     const el = pane.current!
-    const { onSelect, effectiveZoom } = onSelectRef.current
-    onSelect(node, { left: el.scrollLeft, top: el.scrollTop, zoom: effectiveZoom })
+    return { left: el.scrollLeft, top: el.scrollTop, zoom: onSelectRef.current.effectiveZoom }
   }, [])
+  useImperativeHandle(readView, () => currentView, [currentView])
+  const handleSelect = useCallback(
+    (node: GraphNode) => {
+      onSelectRef.current.onSelect(node, currentView())
+    },
+    [currentView],
+  )
   const handleJump = useCallback((target: { sectionId: string; nodeId: string }) => onJumpRef.current(target), [])
   const handleHoverStart = useCallback((id: string) => setHovered(id), [])
   const handleHoverEnd = useCallback((id: string) => setHovered((cur) => (cur === id ? '' : cur)), [])
@@ -423,10 +443,10 @@ export function Chart({
 
   // History state can change before the closing drawer releases its node.
   // Read the mode and breakpoint with each focus request, without treating it as another jump.
-  const focusContext = useEffectEvent(() => ({ mode, desktopSheet, selection }))
+  const focusContext = useEffectEvent(() => ({ mode, desktopSheet, selection, returnView }))
 
   useLayoutEffect(() => {
-    const { mode, desktopSheet, selection } = focusContext()
+    const { mode, desktopSheet, selection, returnView } = focusContext()
     const locate = locateSeq !== lastLocate.current
     lastLocate.current = locateSeq
     const initial = !mounted.current
@@ -434,7 +454,7 @@ export function Chart({
     // A mobile sheet can move the selected card into its uncovered area.
     // Return to the original chart on dismissal unless the player moved it.
     const selected = mode === 'select' && !locate ? selection : undefined
-    const view = desktopSheet ? selected : !focus ? mobileReturn.current : undefined
+    const view = returnView ?? (desktopSheet ? selected : !focus ? mobileReturn.current : undefined)
     mobileReturn.current = !desktopSheet && focus ? selected : undefined
     if (view) setFitZoom(view.zoom)
     const restored = desktopSheet

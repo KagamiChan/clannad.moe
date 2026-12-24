@@ -1,5 +1,7 @@
 import { useMemo, useState } from 'react'
 import type { Meta, StoryObj } from '@storybook/react-vite'
+import { RouterContextProvider } from '@tanstack/react-router'
+import { storyRouter } from './node-example-loader'
 import { SideSheet } from '@/components/ui/sheet'
 import { PlannerTab } from '@/companion-panel'
 import { loadNodeIndex } from '@/data'
@@ -95,6 +97,7 @@ function CompanionSheetDemo({
   hints = false,
   initialTab = 'plan',
   achievements = false,
+  previewOrb,
   initialTarget = '',
   initialOrbs = 6,
   initialProgress = ['Master'],
@@ -106,6 +109,7 @@ function CompanionSheetDemo({
   hints?: boolean
   initialTab?: CompanionTab
   achievements?: boolean
+  previewOrb?: string
   initialTarget?: string
   initialOrbs?: number
   initialProgress?: string[]
@@ -141,6 +145,7 @@ function CompanionSheetDemo({
           lang={lang}
           tab={tab}
           initialGroup={achievements ? 'achievement' : 'ending'}
+          initialPreview={previewOrb ? { id: previewOrb, query: '', filter: 'all' } : undefined}
           onTabChange={setTab}
           companion={companion}
           tracking={{ progress, update: setProgress }}
@@ -165,6 +170,7 @@ function CompanionSheetDemo({
             onHistory: setHistory,
             onJumpStep: () => {},
             sectionId: 'public/apr-18',
+            readingNode: 'apr18_0290',
             onViewChart: () => {},
             overlay,
             onOverlay: setOverlay,
@@ -203,6 +209,13 @@ function CompanionSheetDemo({
 
 const meta = {
   title: 'Guide/CompanionPanel',
+  decorators: [
+    (Story) => (
+      <RouterContextProvider router={storyRouter}>
+        <Story />
+      </RouterContextProvider>
+    ),
+  ],
   parameters: {
     layout: 'fullscreen',
   },
@@ -223,7 +236,13 @@ export const NewGuide: Story = {
 
 export const RoutePlanActive: Story = {
   render: (_args, { globals }) => (
-    <CompanionSheetDemo lang={storyLocale(globals)} initialTab="plan" initialTarget="misae_0140" />
+    <CompanionSheetDemo lang={storyLocale(globals)} initialTab="plan" initialTarget="kotomi_0950" />
+  ),
+}
+
+export const CrossRoutePreview: Story = {
+  render: (_, { globals }) => (
+    <CompanionSheetDemo lang={storyLocale(globals)} initialTarget="kotomi_0950" previewOrb="tomoyo_0930" />
   ),
 }
 

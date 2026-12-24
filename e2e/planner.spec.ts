@@ -99,6 +99,7 @@ test('rewind clears conflicting history and recovers a route', async ({ page, gu
   await companion.open()
   const help = panel.locator('[data-plan-history=apr20_0210]')
   await help.selectOption('apr20_0230')
+  await expect(rewind.locator('[data-recovery-record] a')).toHaveAttribute('href', /apr-20\?node=apr20_0230$/)
   await expect(rewind.locator('[data-plan-node=apr20_0220]')).toHaveAttribute('href', /apr-20\?node=apr20_0220$/)
   await rewind.locator('[data-plan-node=apr20_0220]').click()
   await expect(page).toHaveURL((url) => url.href.endsWith('/public/apr-20?node=apr20_0220'))
@@ -533,6 +534,70 @@ test('target picker loads once and shows ending recipes', async ({ page, guide, 
   expect(bundles.length, 'companion graph is requested exactly once on open').toBe(1)
 })
 
+test('previewing a cross-route Light Orb separates a prior clear from this run and preserves the plan', async ({
+  page,
+  guide,
+  companion,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  await guide.gotoChapter('zh', 'public/apr-18')
+  const chart = page.locator('.viewport')
+  await chart.focus()
+  await guide.chartCard('apr18_0290').scrollIntoViewIfNeeded()
+  const position = () => chart.evaluate((el) => [el.scrollTop, el.scrollLeft])
+  await companion.open('plan')
+  await companion.pickTarget('kotomi_0950')
+  await companion.openChecklist()
+  await companion.steps.first().locator('input').check()
+  const state = () =>
+    page.evaluate(() =>
+      ['plannerTarget', 'plannerHistory', 'plannerChecklist', 'progress', 'readingBookmark'].map((key) =>
+        localStorage.getItem('clannad:' + key),
+      ),
+    )
+  const before = await state()
+  const panel = companion.panel
+  const preview = panel.locator('[data-orb-route=tomoyo_0930]')
+  await companion.change.click()
+  await panel.locator('[data-category=orb]').click()
+  await panel.locator('[data-plan-target]').fill('美佐枝')
+  await panel.locator('[data-preview-target=tomoyo_0930]').press('Enter')
+  await expect(preview.locator('a[href*="tomoyo?node=tomoyo_0930"]')).toBeVisible()
+  await expect(preview.locator('[data-goal-prior=needed] a')).toHaveAttribute('href', /misae\?node=misae_0140$/)
+  await expect(preview.locator('[data-goal-observation=apr20_0810] a')).toHaveAttribute(
+    'href',
+    /apr-20\?node=apr20_0810$/,
+  )
+  await expect(preview.locator('[data-goal-choice=tomoyo_0870] a').last()).toHaveAttribute(
+    'href',
+    /tomoyo\?node=tomoyo_0880$/,
+  )
+  await expect(guide.chartCard('apr18_0370')).toHaveAttribute('data-planner-node', 'free')
+  await expect(preview.locator('[data-goal-choice]')).toBeInViewport({ ratio: 1 })
+  const origin = await position()
+  await preview.locator('[data-goal-observation] a').click()
+  await expect(guide.drawer).toBeVisible()
+  await guide.back.click()
+  await expect(panel.locator('[data-preview-target=tomoyo_0930]')).toBeFocused()
+  await expect(panel.locator('[data-plan-target]')).toHaveValue('美佐枝')
+  await expect.poll(position).toEqual(origin)
+  await expect(preview.locator('[data-goal-choice]')).toBeInViewport({ ratio: 1 })
+  await panel.locator('[data-resume-target]').click()
+  await expect(companion.active).toHaveAttribute('data-active-target', 'kotomi_0950')
+  expect(await state()).toEqual(before)
+  await companion.open('progress')
+  await panel.locator('details:has([data-plan-clear="13"]) > summary').click()
+  await panel.locator('[data-plan-clear="13"]').check()
+  await companion.open('plan')
+  await companion.change.click()
+  await panel.locator('[data-category=orb]').click()
+  await companion.pickTarget('tomoyo_0930')
+  await expect(preview.locator('[data-goal-prior=met]')).toBeVisible()
+  await preview.locator('[data-goal-observation] a').click()
+  await expect(page).toHaveURL(/apr-20\?node=apr20_0810$/)
+  expect(await companion.readProgress()).toEqual(['clear:13'])
+})
+
 test('a reading bookmark survives a language and goal change without recording an answer', async ({
   page,
   guide,
@@ -791,7 +856,7 @@ test('event picker restores completed targets and supports mobile replay', async
   const notes = companion.notes
   const pathEdge = page.locator('[data-planner-edge=path]').first()
   await page.locator('[data-category=orb]').click()
-  await expect(cards.locator('svg [id^=orb-halo-]')).toHaveCount(14)
+  await expect(page.locator('[data-preview-target] svg [id^=orb-halo-]')).toHaveCount(14)
   await expect(cards).toHaveCount(14)
   await page.locator('[data-category=event]').click()
   await expect(cards.locator('.cvg-event-icon')).toHaveCount(13)

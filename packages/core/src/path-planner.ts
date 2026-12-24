@@ -359,7 +359,7 @@ export function createPathPlanner(data: PlannerGraph, ranking: Ranking = 'normal
     }
     const unlock = nodes.get(data.roots.after)?.gates ?? []
     const done = unlock.filter((g) => g.kind === 'clear' && keys.has(plannerClearKey(g.flag))).length
-    return { missing, earlier, excluded, locked: done < unlock.length ? done : undefined }
+    return { required: requirements, missing, earlier, excluded, locked: done < unlock.length ? done : undefined }
   }
 
   function plan(targetId: string, progress: readonly string[], history: RunHistory = {}, replay = false): Plan {
@@ -1975,6 +1975,25 @@ export function createPathPlanner(data: PlannerGraph, ranking: Ranking = 'normal
       }
     }
   }
+  function routeLandmarks({ path, checks, choices }: Plan) {
+    const target = path.at(-1)
+    if (!target) return { observations: [], choice: undefined }
+    const required = (id: string) => dominates(path[0], id, target)
+    const observations = (checks ?? []).flatMap(({ at, gate }) => {
+      if (gate.school || gate.accepts.length !== 1 || gate.accepts[0] !== gate.key) return []
+      // A forced destination can still have multiple incoming guards. A single
+      // witness for an aggregate condition cannot establish a required event.
+      const branch = path[at + 1]
+      if (reverse.get(branch)?.length !== 1 || !required(branch) || !path.includes(gate.key)) return []
+      return [{ event: gate.key, condition: path[at] }]
+    })
+    const choice = choices
+      .slice()
+      .reverse()
+      .find((step) => step.kind === 'critical' && sectionOf(step.menu) === sectionOf(target) && required(step.choice))
+    return { observations, choice }
+  }
+
   function observationParent(id: string) {
     const node = nodes.get(id)
     if (!node?.seen || node.menu || node.pick) return
@@ -1991,6 +2010,7 @@ export function createPathPlanner(data: PlannerGraph, ranking: Ranking = 'normal
     recoveryQuestions,
     playOrder,
     dominates,
+    routeLandmarks,
     requirements,
     canHaveHistory,
     observationParent,

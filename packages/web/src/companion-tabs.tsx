@@ -16,7 +16,7 @@ import { localeSentenceJoin, localeSeparator, sectionTitle, m, routeLabel, type 
 import { schoolClearLabel } from './school-label'
 import { countSchoolClears } from '@clannad/core/progress'
 import { ProgressTab, saveImportNote } from './progress-panel'
-import type { CompanionModel, PlannerControls, ProgressControls, SaveControls } from './companion-model'
+import type { CompanionModel, OrbPreview, PlannerControls, ProgressControls, SaveControls } from './companion-model'
 import type { PlannerDomain, TargetGroup } from './planner-domain'
 
 export type CompanionBundle = {
@@ -61,11 +61,19 @@ type GuideCompanionProps = Pick<
 > & {
   lang: Lang
   companion?: CompanionBundle
+  initialPreview?: OrbPreview
   onFindScene: () => void
   retry?: () => void
 }
 
-export function GuideCompanion({ lang, companion, retry, onFindScene, ...navigation }: GuideCompanionProps) {
+export function GuideCompanion({
+  lang,
+  companion,
+  retry,
+  onFindScene,
+  initialPreview,
+  ...navigation
+}: GuideCompanionProps) {
   const [tab, onTabChange] = useAtom(companionTabAtom)
   const [progress, update] = useAtom(progressAtom)
   const [target, onTarget] = useAtom(plannerTargetAtom)
@@ -88,6 +96,7 @@ export function GuideCompanion({ lang, companion, retry, onFindScene, ...navigat
     <CompanionTabs
       lang={lang}
       companion={companion}
+      initialPreview={initialPreview}
       retry={retry}
       tab={tab}
       onTabChange={onTabChange}
@@ -120,6 +129,7 @@ export function CompanionTabs({
   save,
   retry,
   initialGroup = 'ending',
+  initialPreview,
 }: {
   lang: Lang
   tab: CompanionTab
@@ -129,6 +139,7 @@ export function CompanionTabs({
   tracking: ProgressControls
   save: SaveControls
   initialGroup?: TargetGroup
+  initialPreview?: OrbPreview
   retry?: () => void
 }) {
   const { progress, update } = tracking
@@ -144,9 +155,10 @@ export function CompanionTabs({
   const [dragging, setDragging] = useState(false)
   const schoolClearsCount = countSchoolClears(progress)
   const afterStoryUnlocked = schoolClearsCount >= AFTER_STORY_CLEAR_FLAGS.length
-  const [query, setQuery] = useState('')
-  const [filter, setFilter] = useState<'all' | 'good' | 'bad' | 'incomplete'>('all')
-  const [browsing, setBrowsing] = useState<TargetGroup>()
+  const [query, setQuery] = useState(initialPreview?.query ?? '')
+  const [filter, setFilter] = useState<OrbPreview['filter']>(initialPreview?.filter ?? 'all')
+  const [browsing, setBrowsing] = useState<TargetGroup | undefined>(initialPreview ? 'orb' : undefined)
+  const [previewId, setPreviewId] = useState(initialPreview?.id)
   const picking = !chosen || browsing !== undefined
   const switching = !!chosen && picking
   const body = useRef<HTMLDivElement>(null)
@@ -193,6 +205,7 @@ export function CompanionTabs({
     )
 
   const showPlan = (group?: TargetGroup) => {
+    setPreviewId(undefined)
     setBrowsing(group)
     setQuery('')
     setFilter('all')
@@ -440,7 +453,19 @@ export function CompanionTabs({
             <companion.PlannerTab
               model={model}
               planner={planner}
-              picker={picking ? { group: browsing ?? initialGroup, query, setQuery, filter, setFilter } : undefined}
+              picker={
+                picking
+                  ? {
+                      group: browsing ?? initialGroup,
+                      preview: previewId,
+                      setPreview: setPreviewId,
+                      query,
+                      setQuery,
+                      filter,
+                      setFilter,
+                    }
+                  : undefined
+              }
               onTabChange={onTabChange}
             />
           )}
