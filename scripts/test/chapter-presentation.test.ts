@@ -329,6 +329,95 @@ test('drawer, reading, and Markdown agree on titles, headers, menus, branches, a
             [0, 1, 0],
           )
         }
+        if (id === 'apr15_0080') {
+          assert.equal(facts.hasCommentNoteBody, false, id)
+          assert.equal(facts.noteHeading, undefined, id)
+          assert.ok(!groups.some((g) => g.kind === 'commentNote'), id)
+          assert.ok(html.includes(ui.ui_caution) && exported.includes('**' + ui.ui_caution + '**'), id)
+        }
+        if (id === 'nagisa_0290' || id === 'nagisa_0300') {
+          assert.equal(facts.hasCommentNoteBody, true, id)
+          assert.ok(facts.noteHeading, id)
+          assert.ok(drawer.includes('data-note='), id)
+        }
+        if (drawer.includes('data-note-tier="info"')) {
+          const infoStart = drawer.indexOf('data-note-tier="info"')
+          const openEnd = drawer.indexOf('>', infoStart)
+          let depth = 1
+          let infoEnd = -1
+          const divTag = /<\/?div\b[^>]*>/g
+          divTag.lastIndex = openEnd + 1
+          for (let match = divTag.exec(drawer); match; match = divTag.exec(drawer)) {
+            if (match[0].startsWith('</')) depth--
+            else if (!match[0].endsWith('/>')) depth++
+            if (depth === 0) {
+              infoEnd = match.index
+              break
+            }
+          }
+          assert.ok(infoEnd > openEnd, id + ' info card closing tag found')
+          const infoInner = drawer.slice(openEnd + 1, infoEnd)
+          assert.ok(!infoInner.includes('data-detail-card'), id + ' must not nest detail cards inside info card')
+          assert.ok(!infoInner.includes('data-caution'), id + ' must not nest caution card inside info card')
+        }
+        if (facts.model.semanticKind === 'condition' && facts.caution && facts.continuations.length > 0) {
+          assert.deepEqual(
+            drawer.match(/data-condition-basis|data-caution|data-condition-outcomes/g),
+            ['data-condition-basis', 'data-caution', 'data-condition-outcomes'],
+            id,
+          )
+        }
+        if (['apr14_0080', 'misae_0020', 'nagisa_2010'].includes(id)) {
+          assert.ok(drawer.includes('data-note-tier="info"'), id)
+          assert.ok(drawer.includes('data-note-tier="emphasis"') && drawer.includes('data-caution'), id)
+        }
+        if (
+          ['apr14_0090', 'apr14_0100', 'apr15_0090', 'apr15_0100', 'misae_0030', 'misae_0040', 'misae_0050'].includes(
+            id,
+          )
+        ) {
+          assert.equal(facts.borrowed?.hasDisclosure, true, id)
+          assert.equal(facts.borrowed?.hasCaution, true, id)
+          const disclosureIdx = drawer.indexOf('data-parent-menu-notes=')
+          assert.ok(disclosureIdx > -1, id)
+          const detailsTag = drawer.slice(
+            drawer.lastIndexOf('<details', disclosureIdx),
+            drawer.indexOf('>', disclosureIdx) + 1,
+          )
+          assert.ok(!/\bopen\b/.test(detailsTag), id + ' parent menu caution must remain collapsed')
+          const summaryBlock = drawer.slice(disclosureIdx).split('</summary>')[0]
+          assert.ok(summaryBlock.includes(ui.ui_caution), id)
+        }
+        const skipLabel = node.includesSkipped
+          ? ui.ui_includes_skipped
+          : node.skippedOnly || node.routeBadges.some((b) => b.effect === 'untrigger')
+            ? ui.ui_untrigger
+            : undefined
+        const htmlTitle = html.match(/<h2[^>]*>(.*?)<\/h2>/s)![1]
+        const mdTitle = markdownTitles.get(id)!
+        for (const headingTitle of [htmlTitle, mdTitle]) {
+          for (const label of [ui.ui_includes_skipped, ui.ui_untrigger]) {
+            assert.equal(headingTitle.trimEnd().endsWith(sep + label), skipLabel === label, `${key} ${id} skip badge`)
+          }
+        }
+        const skipHeading = '**' + ui.ui_skip_heading + '**'
+        assert.equal(html.includes('data-group="skip"'), Boolean(skipLabel), `${key} ${id} reading skip group`)
+        assert.equal(exported.includes(skipHeading), Boolean(skipLabel), `${key} ${id} markdown skip heading`)
+        if (skipLabel) {
+          const rows =
+            exported
+              .split(skipHeading)[1]
+              ?.split('\n**')[0]
+              .split('\n')
+              .filter((line) => line.startsWith('- ')) ?? []
+          const labels = rows.map((row) => row.replace(/\]\([^)]+\)/g, ']'))
+          assert.ok(
+            rows.length > 0 &&
+              new Set(labels).size === rows.length &&
+              rows.every((row) => [...row.matchAll(/\]\((https:[^)]+)\)/g)].length === 2),
+            `${key} ${id} skip paths`,
+          )
+        }
         if (id === 'apr15_0120' || id === 'apr15_0130') {
           assert.equal(facts.borrowed?.hasCaution, false, id)
           assert.ok(!drawer.split('data-parent-menu-notes=')[1].split('</summary>')[0].includes(ui.ui_caution), id)
@@ -443,6 +532,21 @@ test('sources, retries, reduced menus, borrowed notes, rules, and ending notes m
           guide.nodeIndex.get(parent.id)!.node.comment?.selectId
         assert.equal(count(drawer, ui.ui_choice_hint), hint + Number(!!borrowed), id)
         if (facts.model.semanticKind === 'choice-option') {
+          const hasReplayOutcomes = Boolean(
+            facts.parentRetry || facts.reduced || facts.jumps.some((jump) => jump.kind !== 'transition'),
+          )
+          assert.equal(drawer.includes('data-option-direct-outcome='), hasReplayOutcomes, id)
+          if (hasReplayOutcomes) {
+            const directIdx = drawer.indexOf('data-option-direct-outcome=')
+            const sourceIdx = drawer.indexOf('data-source-context=')
+            if (sourceIdx >= 0) assert.ok(directIdx > sourceIdx, `${id}: direct outcome after parent link`)
+            const asideIdx = drawer.lastIndexOf('detail-aside')
+            if (asideIdx >= 0) assert.ok(directIdx > asideIdx, `${id}: direct outcome after aside notes`)
+            for (const marker of ['data-option-downstream=', 'data-sibling-options=', 'data-parent-menu-notes=']) {
+              const markerIdx = drawer.indexOf(marker)
+              if (markerIdx >= 0) assert.ok(directIdx < markerIdx, `${id}: direct outcome before ${marker}`)
+            }
+          }
           const parentNotes = facts.borrowed
           assert.equal(drawer.includes('data-parent-menu-notes='), Boolean(parentNotes?.hasDisclosure), id)
           if (parentNotes) {
@@ -480,6 +584,11 @@ test('sources, retries, reduced menus, borrowed notes, rules, and ending notes m
               assert.fail(`expected parent menu caution badge on ${id} from ${parentNotes.node.id}`)
             }
           }
+        } else {
+          assert.ok(
+            !drawer.includes('data-option-direct-outcome='),
+            `${id}: non-choice-option omits direct outcome card`,
+          )
         }
         assert.deepEqual(
           entry.notes.filter((n) => !n.id.endsWith(':guideNote')).map((n) => n.text),

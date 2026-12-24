@@ -191,11 +191,11 @@ test('shortEventLabel, cardSlots, and EventBadge shorten compound event labels a
     }
   }
 
-  const { loadCore } = await server.ssrLoadModule('/src/i18n.ts')
+  const { loadCore, loadUi } = await server.ssrLoadModule('/src/i18n.ts')
   const { EventBadge } = await server.ssrLoadModule('/src/flowchart-node-card.tsx')
   for (const key of searchLocales) {
     const lang = languageFromPrefix(key)!
-    await loadCore(lang)
+    await Promise.all([loadUi(lang), loadCore(lang)])
     const { values } = readLocale(key, 'core.json')
     for (const mark of ['Spell', 'Baseball'] as const) {
       const fullLabel = values['event.' + mark + '.label']
@@ -481,7 +481,7 @@ test('NodeDetailHeader planner badges, ending safeTag card slots, and path-scope
     const header = renderSurface(NodeDetailPanel, { ...baseDrawerProps, planner }).split('</header>')[0]
     assert.ok(header.includes(label), `drawer with planner=${planner} should include ${label}`)
     assert.ok(
-      !header.includes('data-placement="corner"'),
+      !header.includes('data-placement="corner"') && !header.includes('-top-2.5'),
       `drawer planner=${planner} badge must be inline, not corner-placed`,
     )
     if (planner !== 'trap') {
@@ -512,9 +512,12 @@ test('NodeDetailHeader planner badges, ending safeTag card slots, and path-scope
     onPrimary: () => {},
   })
   assert.ok(endingCardHtml.includes(safeTag), 'FlowchartNodeCard should render ending safeTag')
-  assert.ok(endingCardHtml.includes('data-surface="dark"'), 'ending card safeTag should use dark-surface badge styling')
   assert.ok(
-    endingCardHtml.includes('data-placement="corner"'),
+    endingCardHtml.includes('data-surface="dark"') && endingCardHtml.includes('text-[#fff8e8]'),
+    'ending card safeTag should use dark-surface badge styling',
+  )
+  assert.ok(
+    endingCardHtml.includes('data-placement="corner"') && endingCardHtml.includes('absolute -top-2.5 right-2'),
     'FlowchartNodeCard PathBadge should preserve corner placement',
   )
 

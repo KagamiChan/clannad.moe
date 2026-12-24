@@ -142,6 +142,36 @@ test('withSecurityHeaders preserves blocked-agent 403 headers while adding basel
   assert.equal(secured.headers.get('Content-Security-Policy'), null)
 })
 
+test('HTML CSP enforces required directives on secured HTML responses', () => {
+  const secured = withSecurityHeaders(
+    new Response('<!doctype html><html><body>Hello</body></html>', {
+      status: 200,
+      headers: { 'Content-Type': 'text/html; charset=utf-8' },
+    }),
+  )
+  const csp = secured.headers.get('Content-Security-Policy') ?? ''
+  const directives = new Set(
+    csp
+      .split(';')
+      .map((part) => part.trim())
+      .filter(Boolean),
+  )
+  for (const directive of [
+    "default-src 'self'",
+    "base-uri 'self'",
+    "object-src 'none'",
+    "frame-ancestors 'none'",
+    "form-action 'self'",
+    "img-src 'self' data:",
+    "font-src 'self'",
+    "style-src 'self' 'unsafe-inline'",
+    "script-src 'self' 'unsafe-inline'",
+    "worker-src 'self'",
+  ]) {
+    assert.ok(directives.has(directive), 'Missing CSP directive: ' + directive)
+  }
+})
+
 test('static _headers defines matching global baseline security headers', () => {
   const headersFile = readFileSync('packages/web/public/_headers', 'utf8')
   const globalBlock = headersFile.split('\n\n')[0] ?? ''

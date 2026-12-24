@@ -36,7 +36,6 @@ import { GameMenu, VariantNote } from './game-menu'
 import {
   chapterTitles,
   distinctNoteTitle,
-  hasNonCautionCommentBody,
   nodeFacts,
   projectNodeSemantics,
   type NodeSemanticProjection,
@@ -122,18 +121,103 @@ function AsideNotes({ asideNotes, lang }: { asideNotes: ReturnType<typeof nodeFa
   ))
 }
 
-function NodeDetailShell({ kind, children, ...props }: Props & { kind: SemanticNodeKind; children: ReactNode }) {
-  const { lang, data, detailLoadFailed, steamMenusLoading, planFromHere, jumpToNode, navigateNode } = props
-  const locale = { locale: lang }
-  const { sectionId } = data
-  const { reduced, parentRetry, returnLabels, jumps, returns, continuations } = props.facts
-  const waitingReturnLabels = steamMenusLoading && returns.length > 0
+function replayOutcomeData(props: Props) {
+  const { steamMenusLoading } = props
+  const { reduced, parentRetry, jumps, returns } = props.facts
+  const waitingReturnLabels = Boolean(steamMenusLoading && returns.length > 0)
   const visibleJumps = jumps.filter(
     (jump) =>
       !(jump.kind === 'retry' && jump.target.nodeId === parentRetry?.parentId) &&
       !(waitingReturnLabels && jump.kind === 'menuReturn'),
   )
+  const replayJumps = visibleJumps.filter((jump) => jump.kind !== 'transition')
+  const transitionJumps = visibleJumps.filter((jump) => jump.kind === 'transition')
+  const hasReplayOutcomes = replayJumps.length > 0 || Boolean(reduced || parentRetry)
+  return { waitingReturnLabels, replayJumps, transitionJumps, hasReplayOutcomes }
+}
+
+function JumpButton({ props, jump }: { props: Props; jump: Props['facts']['jumps'][number] }) {
+  const { lang, jumpToNode } = props
+  const { returnLabels } = props.facts
+  const locale = { locale: lang }
+  const { kind, target } = jump
+  const sep = localeSeparator(lang)
+  const section = jumpTargetTitle(target.sectionId, lang)
+  const text = lookup(props, target.nodeId)?.text ?? ''
+  const label = kind === 'retry' && text && text !== section ? text + sep + section : text || section
+  return (
+    <Button
+      data-retry-target={kind === 'retry' ? target.nodeId : undefined}
+      className={(kind === 'menuReturn' ? 'replay ' : 'jump ') + action}
+      onClick={() => jumpToNode(target.sectionId, target.nodeId)}
+    >
+      {returnLabels
+        ? returnLabels[0]
+        : kind === 'transition'
+          ? m.ui_continue_to({}, locale)
+          : m.ui_replay_from({}, locale)}
+      {sep}
+      <ReferenceToken reference={target}>{label}</ReferenceToken>
+    </Button>
+  )
+}
+
+function ReplayOutcomes(props: Props) {
+  const { lang, data, jumpToNode, navigateNode } = props
+  const locale = { locale: lang }
+  const { sectionId } = data
+  const { reduced, parentRetry } = props.facts
+  const { replayJumps } = replayOutcomeData(props)
+  return (
+    <>
+      {replayJumps.map((jump) => (
+        <JumpButton key={jump.kind + jump.target.nodeId} props={props} jump={jump} />
+      ))}
+      {reduced && (
+        <Button
+          data-target={reduced.parent.nodeId}
+          className={'replay ' + action}
+          onClick={() => navigateNode(reduced.parent.nodeId)}
+        >
+          {m.ui_reduced_return({}, locale)}
+          {localeSeparator(lang)}
+          <ReferenceToken reference={reduced.parent}>{lookup(props, reduced.parent.nodeId)!.text}</ReferenceToken>
+        </Button>
+      )}
+      {parentRetry && (
+        <div className="grid gap-1.5">
+          <p className="detail-retry-outcome text-sm leading-relaxed text-[var(--ink-secondary)]">
+            {parentRetry.trigger}
+          </p>
+          <Button
+            className={'retry-parent ' + action}
+            data-retry-target={parentRetry.parentId}
+            onClick={() => jumpToNode(sectionId, parentRetry.parentId)}
+          >
+            {parentRetry.kind === 'conditional-retry'
+              ? m.ui_conditional_retry({}, locale)
+              : m.ui_retry_menu({}, locale)}
+            {localeSeparator(lang)}
+            <ReferenceToken reference={{ nodeId: parentRetry.parentId }}>
+              {lookup(props, parentRetry.parentId)?.text ?? parentRetry.parentId}
+            </ReferenceToken>
+          </Button>
+        </div>
+      )}
+    </>
+  )
+}
+
+function NodeDetailShell({ kind, children, ...props }: Props & { kind: SemanticNodeKind; children: ReactNode }) {
+  const { lang, detailLoadFailed, steamMenusLoading, planFromHere, navigateNode } = props
+  const locale = { locale: lang }
+  const { reduced, returnLabels, jumps, continuations } = props.facts
+  const { waitingReturnLabels, transitionJumps, hasReplayOutcomes } = replayOutcomeData(props)
   const showContinuations = Boolean(reduced || jumps.some((jump) => jump.kind !== 'transition'))
+  const visibleContinuations = !waitingReturnLabels && showContinuations ? continuations : []
+  const showFooterReplay = kind !== 'choice-option' && hasReplayOutcomes
+  const hasFooter =
+    transitionJumps.length > 0 || showFooterReplay || visibleContinuations.length > 0 || Boolean(planFromHere)
 
   return (
     <section className="grid min-w-0 gap-3 wrap-anywhere">
@@ -156,70 +240,19 @@ function NodeDetailShell({ kind, children, ...props }: Props & { kind: SemanticN
         )
       )}
       {children}
-      {(visibleJumps.length > 0 || parentRetry || reduced || planFromHere) && (
+      {hasFooter && (
         <div className="grid gap-2">
           <Separator className="mb-1" />
-          {visibleJumps.map(({ kind, target }) => {
-            const sep = localeSeparator(lang)
-            const section = jumpTargetTitle(target.sectionId, lang)
-            const text = lookup(props, target.nodeId)?.text ?? ''
-            const label = kind === 'retry' && text && text !== section ? text + sep + section : text || section
-            return (
-              <Button
-                key={kind + target.nodeId}
-                data-retry-target={kind === 'retry' ? target.nodeId : undefined}
-                className={(kind === 'menuReturn' ? 'replay ' : 'jump ') + action}
-                onClick={() => jumpToNode(target.sectionId, target.nodeId)}
-              >
-                {returnLabels
-                  ? returnLabels[0]
-                  : kind === 'transition'
-                    ? m.ui_continue_to({}, locale)
-                    : m.ui_replay_from({}, locale)}
-                {sep}
-                <ReferenceToken reference={target}>{label}</ReferenceToken>
-              </Button>
-            )
-          })}
-          {reduced && (
-            <Button
-              data-target={reduced.parent.nodeId}
-              className={'replay ' + action}
-              onClick={() => navigateNode(reduced.parent.nodeId)}
-            >
-              {m.ui_reduced_return({}, locale)}
-              {localeSeparator(lang)}
-              <ReferenceToken reference={reduced.parent}>{lookup(props, reduced.parent.nodeId)!.text}</ReferenceToken>
+          {transitionJumps.map((jump) => (
+            <JumpButton key={jump.kind + jump.target.nodeId} props={props} jump={jump} />
+          ))}
+          {showFooterReplay && <ReplayOutcomes {...props} />}
+          {visibleContinuations.map(({ nodeId: to }) => (
+            <Button key={to} data-target={to} className={'continue ' + action} onClick={() => navigateNode(to)}>
+              {returnLabels && returnLabels[1] + localeSeparator(lang)}
+              <ReferenceToken reference={{ nodeId: to }}>{destination(props, to, true)}</ReferenceToken>
             </Button>
-          )}
-          {parentRetry && (
-            <div className="grid gap-1.5">
-              <p className="detail-retry-outcome text-sm leading-relaxed text-[var(--ink-secondary)]">
-                {parentRetry.trigger}
-              </p>
-              <Button
-                className={'retry-parent ' + action}
-                data-retry-target={parentRetry.parentId}
-                onClick={() => jumpToNode(sectionId, parentRetry.parentId)}
-              >
-                {parentRetry.kind === 'conditional-retry'
-                  ? m.ui_conditional_retry({}, locale)
-                  : m.ui_retry_menu({}, locale)}
-                {localeSeparator(lang)}
-                <ReferenceToken reference={{ nodeId: parentRetry.parentId }}>
-                  {lookup(props, parentRetry.parentId)?.text ?? parentRetry.parentId}
-                </ReferenceToken>
-              </Button>
-            </div>
-          )}
-          {!waitingReturnLabels &&
-            showContinuations &&
-            continuations.map(({ nodeId: to }) => (
-              <Button key={to} data-target={to} className={'continue ' + action} onClick={() => navigateNode(to)}>
-                {returnLabels && returnLabels[1] + localeSeparator(lang)}
-                <ReferenceToken reference={{ nodeId: to }}>{destination(props, to, true)}</ReferenceToken>
-              </Button>
-            ))}
+          ))}
           {planFromHere && (
             <Button data-start-plan className={action} onClick={planFromHere}>
               {m.ui_plan_start_here({}, locale)}
@@ -299,13 +332,23 @@ function SourceContextCard({ children }: { children: ReactNode }) {
   )
 }
 
+function CautionCard({ caution, lang }: { caution: ReturnType<typeof nodeFacts>['caution']; lang: Lang }) {
+  if (!caution) return null
+  return (
+    <Card data-detail-card data-note-tier="emphasis" data-caution variant="warm" className="grid gap-2 p-3 text-sm">
+      <h3 className="font-semibold text-amber-900">{m.ui_caution({}, { locale: lang })}</h3>
+      <p className="m-0 whitespace-pre-line text-[0.88rem] leading-[1.6] text-[#4e3f22]">
+        {caution.segments ? <CommentSegments segments={caution.segments} lang={lang} /> : <span>{caution.text}</span>}
+      </p>
+    </Card>
+  )
+}
+
 function NoteSection({
   node,
   lang,
   paths,
-  caution,
 }: Pick<Props, 'node' | 'lang'> & {
-  caution: ReactNode
   paths: NonNullable<GraphNode['comment']>['optionGroups']
 }) {
   const comment = node.comment
@@ -317,15 +360,19 @@ function NoteSection({
         {m.ui_note_label({}, { locale: lang })}
         {title && localeSeparator(lang) + title}
       </h3>
-      <CommentBody caution={caution} headerEvents comment={comment} lang={lang} optionGroups={paths} />
+      <CommentBody includeCaution={false} headerEvents comment={comment} lang={lang} optionGroups={paths} />
     </section>
   )
 }
 
-function DetailNotes({ includeEventGroups = true, ...props }: Props & { includeEventGroups?: boolean }) {
+function DetailNotes({
+  includeEventGroups = true,
+  includeCaution = true,
+  ...props
+}: Props & { includeEventGroups?: boolean; includeCaution?: boolean }) {
   const { lang, facts } = props
   const locale = { locale: lang }
-  const { paths, scriptNote: script, attributed, notes, caution } = facts
+  const { paths, scriptNote: script, attributed, notes, caution, hasCommentNoteBody } = facts
   const groups = includeEventGroups ? attributed.filter((group) => group.eventNote) : []
 
   const infoBlocks: { key: string; content: ReactNode }[] = []
@@ -346,19 +393,10 @@ function DetailNotes({ includeEventGroups = true, ...props }: Props & { includeE
       ),
     })
   }
-  const cautionCard = caution && (
-    <Card data-detail-card data-note-tier="emphasis" data-caution variant="warm" className="grid gap-2 p-3 text-sm">
-      <h3 className="font-semibold text-amber-900">{m.ui_caution({}, locale)}</h3>
-      <p className="m-0 whitespace-pre-line text-[0.88rem] leading-[1.6] text-[#4e3f22]">
-        {caution.segments ? <CommentSegments segments={caution.segments} lang={lang} /> : <span>{caution.text}</span>}
-      </p>
-    </Card>
-  )
-  const hasNote = hasNonCautionCommentBody(facts.supplement, paths, false)
-  if (hasNote) {
+  if (hasCommentNoteBody) {
     infoBlocks.push({
       key: props.node.id + ':note',
-      content: <NoteSection node={facts.supplement} lang={lang} paths={paths} caution={cautionCard} />,
+      content: <NoteSection node={facts.supplement} lang={lang} paths={paths} />,
     })
   }
   if (groups.length > 0) {
@@ -391,7 +429,7 @@ function DetailNotes({ includeEventGroups = true, ...props }: Props & { includeE
           ))}
         </Card>
       )}
-      {!hasNote && cautionCard}
+      {includeCaution && <CautionCard caution={caution} lang={lang} />}
     </>
   )
 }
@@ -607,6 +645,7 @@ function ChoiceOptionDetail(props: Props) {
   const { node: n, lang, projection } = props
   const locale = { locale: lang }
   const { borrowed, attributed, parentMenus } = props.facts
+  const { hasReplayOutcomes } = replayOutcomeData(props)
   const optionPaths = borrowed?.optionPaths ?? []
   const eventGroups = attributed.filter((group) => group.eventNote)
   const parentLink = projection.parentContext
@@ -619,6 +658,14 @@ function ChoiceOptionDetail(props: Props) {
       )}
       <AsideNotes asideNotes={props.facts.asideNotes} lang={lang} />
       <DetailNotes {...props} includeEventGroups={false} />
+      {hasReplayOutcomes && (
+        <Card data-detail-card data-option-direct-outcome className={card}>
+          <h3 className="font-semibold text-[var(--accent-sky-deep)]">{m.ui_option_direct_outcome({}, locale)}</h3>
+          <div className="grid gap-2">
+            <ReplayOutcomes {...props} />
+          </div>
+        </Card>
+      )}
       {(optionPaths.length > 0 || eventGroups.length > 0) && (
         <Card data-detail-card data-option-downstream className={card}>
           {optionPaths.length > 0 && (
@@ -709,7 +756,7 @@ function ConditionDetail(props: Props) {
   const locale = { locale: lang }
   const { basisKey, orbRequirement: req } = projection.conditionBasis
   const category = basisKey && m[basisKey]
-  const { rules, hint, source, continuations } = props.facts
+  const { rules, hint, source, continuations, caution } = props.facts
   const hasCheckSummary = Boolean(category || req)
   const hasFactors = Boolean(source || rules?.length || hint)
   return (
@@ -737,6 +784,7 @@ function ConditionDetail(props: Props) {
         )}
         <MenuList {...props} />
       </Card>
+      <CautionCard caution={caution} lang={lang} />
       {continuations.length > 0 && (
         <Card data-detail-card data-condition-outcomes className={card}>
           <h3 className="font-semibold text-[var(--accent-sky-deep)]">{m.ui_chapter_branches({}, locale)}</h3>
@@ -761,7 +809,7 @@ function ConditionDetail(props: Props) {
           </div>
         </Card>
       )}
-      <DetailNotes {...props} />
+      <DetailNotes {...props} includeCaution={false} />
     </>
   )
 }

@@ -1,10 +1,14 @@
+import { resolveConditionBasis } from '@clannad/core/condition-formula'
+import { buildOptionAttribution } from '@clannad/core/option-events'
+import type { Section } from '@clannad/core/types'
 import assert from 'node:assert/strict'
 import { afterAll, beforeAll, test } from 'vitest'
 import { renderSurface } from '../../packages/web/presentation-test.ts'
 import { renderChapterMarkdown } from '../../packages/web/src/chapter-markdown.ts'
 import type { ChapterContent } from '../../packages/web/src/chapter-types.ts'
-import { presentChapter } from '../../packages/web/src/presentation.ts'
-import { eventMarks } from './guide-fixture.ts'
+import { liveChoiceNodes, localizeMenus, localizeSection } from '../../packages/web/src/localize-guide.ts'
+import { nodeFacts, presentChapter, projectNodeSemantics } from '../../packages/web/src/presentation.ts'
+import { commentContext, eventMarks, guide, liveChoices, menuTable, readLocale } from './guide-fixture.ts'
 import { createPresentationFixture, esc, sliceHtml, sliceMd } from './presentation-fixture.ts'
 
 let fixture: Awaited<ReturnType<typeof createPresentationFixture>>
@@ -19,6 +23,7 @@ afterAll(async () => {
 
 test('unified semantic projection preserves corpus parity across reading and Markdown', async () => {
   const { ui, nodeIndex, steamMenus, chapters } = await fixture.getLocale('en', false)
+  const counterFlags = new Set(guide.saves.clears.filter((c) => c.kind === 'counter').map((c) => c.flag))
   const domain = await fixture.mods.loadPlannerDomain()
   const emptySavePoints = domain.savePointsForGuide(new Set(), nodeIndex, 'en')
   let endingCount = 0,
@@ -95,7 +100,8 @@ test('unified semantic projection preserves corpus parity across reading and Mar
         const branchIdx = entry.groups.findIndex(
           (g) => g.label === ui.ui_chapter_branches || g.itemsLabel === ui.ui_chapter_branches,
         )
-        if (node.conditionBasis && node.conditionBasis !== 'retired' && !hasRules && !hasHint && !hasProg) {
+        const basis = resolveConditionBasis(node, counterFlags)
+        if (basis && basis !== 'retired' && !hasRules && !hasHint && !hasProg) {
           basisOnlyCount++
           const basisIdx = entry.groups.findIndex((g) => g.kind === 'basis')
           assert.ok(basisIdx >= 0, entry.id + ' missing conditionBasis group')
@@ -184,7 +190,7 @@ test('unified semantic projection preserves corpus parity across reading and Mar
 })
 
 test('real-node semantic projection and commentNote ordering', async () => {
-  const { ui } = await fixture.getLocale('en', false)
+  const { ui, nodeIndex, steamMenus } = await fixture.getLocale('en', false)
   const groupTags = (entry: ChapterContent['nodes'][number]) =>
     entry.groups.map((g) => g.kind ?? (g.ordered ? 'menu' : g.label))
   const entryOf = async (sectionId: string, nodeId: string) =>
@@ -210,13 +216,47 @@ test('real-node semantic projection and commentNote ordering', async () => {
     (await entryOf('after-story', 'after_story_0660')).parentLink?.parts[0].target?.nodeId,
     'after_story_0640',
   )
-  for (const id of ['after_story_0460', 'after_story_1620']) {
-    const basis = (await entryOf('after-story', id)).groups.find((g) => g.kind === 'basis')!
+  const afterStory = await fixture.mods.loadChapter('after-story', 'en')
+  const afterStoryMd = renderChapterMarkdown(afterStory.content, [])
+  for (const [id, expected] of [
+    ['after_story_0460', ui.ui_light_orbs + ' ≥ 11'],
+    ['after_story_1620', ui.ui_light_orbs + ' = 13'],
+  ] as const) {
+    const basis = afterStory.content.nodes.find((n) => n.id === id)!.groups.find((g) => g.kind === 'basis')!
     assert.deepEqual(
       basis.items.map((row) => row.parts.map((p) => p.text).join('')),
-      [ui.ui_detail_counter],
-      id,
+      [expected],
+      id + ' must emit Light Orbs threshold instead of generic Counter',
     )
+    const nodeMd = sliceMd(afterStoryMd, id)
+    assert.ok(nodeMd.includes('**' + ui.ui_detail_basis + '**\n\n- ' + expected), id + ' markdown orb threshold')
+    assert.ok(!nodeMd.includes('- ' + ui.ui_detail_counter), id + ' markdown must not emit generic Counter')
+  }
+
+  for (const [sectionId, id] of [
+    ['tomoyo', 'tomoyo_0520'],
+    ['fuuko', 'fuuko_0850'],
+  ] as const) {
+    const { section, content } = await fixture.mods.loadChapter(sectionId, 'en')
+    const rawNode = section.nodes.find((n: Section['nodes'][number]) => n.id === id)!
+    const { attribution } = presentChapter(section, eventMarks)
+    const facts = nodeFacts(section, rawNode, 'en', {
+      attribution,
+      steamMenus,
+      nodeIndex,
+      skipExplanation: () => undefined,
+    })
+    const projection = projectNodeSemantics(section, rawNode, facts, { qualifiedTitle: rawNode.text })
+    assert.equal(projection.conditionBasis.showBasisInChapter, false, id + ' showBasisInChapter')
+    assert.equal(projection.conditionBasis.showOrbInChapter, false, id + ' showOrbInChapter')
+    const entry = content.nodes.find((n) => n.id === id)!
+    assert.equal(
+      entry.groups.some((g) => g.kind === 'basis'),
+      false,
+      id + ' must not emit Condition basis group',
+    )
+    const nodeMd = sliceMd(renderChapterMarkdown(content, []), id)
+    assert.ok(!nodeMd.includes('**' + ui.ui_detail_basis + '**'), id + ' markdown must not emit Condition basis')
   }
 
   const apr150110 = await entryOf('public/apr-15', 'apr15_0110')
@@ -234,11 +274,8 @@ test('real-node semantic projection and commentNote ordering', async () => {
   assert.deepEqual(groupTags(nagisa0300), ['menu', 'commentNote', ui.ui_choice_path, ui.ui_choice_path])
   assert.equal(nagisa0300.groups[1].label, ui.ui_note_label + ' · Deciding where to look')
   const apr150080 = await entryOf('public/apr-15', 'apr15_0080')
-  assert.deepEqual(groupTags(apr150080), ['menu', 'commentNote', 'caution'])
-  assert.equal(
-    apr150080.groups[1].label,
-    ui.ui_note_label + ' · Library: A strange girl invites you to share her lunch',
-  )
+  assert.deepEqual(groupTags(apr150080), ['menu', 'caution'])
+  assert.equal(apr150080.groups[1].label, ui.ui_caution)
   const misae0020 = await entryOf('misae', 'misae_0020')
   assert.deepEqual(groupTags(misae0020), ['menu', 'commentNote', 'case', 'outcome', 'caution'])
   assert.equal(misae0020.groups[1].label, ui.ui_note_label + ' · Why you like Misae (1–3)')
@@ -294,4 +331,112 @@ test('live savePoints layering does not mutate cached chapter content', async ()
       !htmlWithCleared.includes('data-group="savePoint"'),
   )
   assert.equal(fixture.mods.getCachedChapter('nagisa', 'en'), cachedBefore)
+})
+
+test('choice-option replay outcomes render in Direct outcome card before downstream, siblings, and parent notes', async () => {
+  const { ui } = await fixture.getLocale('en', false)
+  const context = commentContext('en')
+  const localizedMenus = localizeMenus(
+    menuTable,
+    readLocale('en', 'menus.json').values,
+    context.nodeIndex,
+    guide.exits,
+    context.core,
+  )
+  const nodeIndex = new Map(Object.entries(context.nodeIndex))
+  const renderNode = (
+    sectionId: string,
+    nodeId: string,
+    extra: { steamMenusLoading?: boolean; planFromHere?: () => void } = {},
+  ) => {
+    const neutral = guide.sections.get(sectionId)!
+    const localized = localizeSection(neutral, readLocale('en', `sections/${sectionId}.json`).values, {
+      choices: liveChoiceNodes(menuTable),
+      liveMenuIds: [...liveChoices],
+    })
+    const node = localized.nodes.find((item) => item.id === nodeId)!
+    const attribution = buildOptionAttribution(localized, eventMarks)
+    return renderSurface(fixture.mods.NodeDetailPanel, {
+      data: localized,
+      node,
+      attribution,
+      steamMenus: extra.steamMenusLoading ? undefined : localizedMenus,
+      steamMenusLoading: extra.steamMenusLoading,
+      nodeIndex,
+      lang: 'en',
+      chapterHeading: localized.title,
+      jumpToNode: () => {},
+      navigateNode: () => {},
+      planFromHere: extra.planFromHere,
+    })
+  }
+
+  // 1. fuuko_0410 (unconditional parentRetry, no continuations): Direct outcome card, no empty footer without planFromHere
+  const fuuko = renderNode('fuuko', 'fuuko_0410')
+  assert.ok(fuuko.includes(ui.ui_option_direct_outcome))
+  assert.ok(
+    fuuko.indexOf('data-source-context=') < fuuko.indexOf('data-option-direct-outcome=') &&
+      fuuko.indexOf('data-option-direct-outcome=') < fuuko.indexOf('data-sibling-options=') &&
+      fuuko.indexOf('data-sibling-options=') < fuuko.indexOf('data-parent-menu-notes='),
+  )
+  assert.ok(fuuko.indexOf('data-retry-target="fuuko_0190"') < fuuko.indexOf('data-sibling-options='))
+  assert.ok(!fuuko.includes('role="none"'), 'fuuko_0410 without planFromHere should omit footer separator')
+  const fuukoWithPlan = renderNode('fuuko', 'fuuko_0410', { planFromHere: () => {} })
+  assert.ok(fuukoWithPlan.includes('data-start-plan=') && fuukoWithPlan.includes('role="none"'))
+
+  // 2. nagisa_0320 (conditional parentRetry + optionPaths + continuation): Direct outcome before downstream, continuation in footer
+  const nagisa = renderNode('nagisa', 'nagisa_0320')
+  assert.ok(
+    nagisa.indexOf('data-source-context=') < nagisa.indexOf('data-option-direct-outcome=') &&
+      nagisa.indexOf('data-option-direct-outcome=') < nagisa.indexOf('data-option-downstream=') &&
+      nagisa.indexOf('data-option-downstream=') < nagisa.indexOf('data-sibling-options=') &&
+      nagisa.indexOf('data-sibling-options=') < nagisa.indexOf('data-parent-menu-notes=') &&
+      nagisa.indexOf('data-parent-menu-notes=') < nagisa.indexOf('data-target="nagisa_0340"'),
+  )
+  assert.ok(nagisa.indexOf('data-retry-target="nagisa_0300"') < nagisa.indexOf('data-option-downstream='))
+
+  // 3. gunfight_0200 (returnsToReducedMenu + continuation): reduced return in Direct outcome card, continuation in footer
+  const gunfight = renderNode('gunfight', 'gunfight_0200')
+  assert.ok(
+    gunfight.indexOf('data-source-context=') < gunfight.indexOf('data-option-direct-outcome=') &&
+      gunfight.indexOf('data-option-direct-outcome=') < gunfight.indexOf('data-sibling-options=') &&
+      gunfight.indexOf('data-sibling-options=') < gunfight.indexOf('data-parent-menu-notes=') &&
+      gunfight.indexOf('data-parent-menu-notes=') < gunfight.indexOf('data-target="gunfight_0220"'),
+  )
+  const gunfightDirectIdx = gunfight.indexOf('data-option-direct-outcome=')
+  const gunfightReturnIdx = gunfight.indexOf('data-target="gunfight_0180"', gunfightDirectIdx)
+  assert.ok(gunfightReturnIdx > gunfightDirectIdx && gunfightReturnIdx < gunfight.indexOf('data-sibling-options='))
+
+  // 4. apr23_1040 (bare retry jump + aside note + continuation): Direct outcome after aside note, continuation in footer
+  const apr23 = renderNode('public/apr-23', 'apr23_1040')
+  assert.ok(
+    apr23.indexOf('data-source-context=') < apr23.indexOf('detail-aside') &&
+      apr23.indexOf('detail-aside') < apr23.indexOf('data-option-direct-outcome=') &&
+      apr23.indexOf('data-option-direct-outcome=') < apr23.indexOf('data-sibling-options=') &&
+      apr23.indexOf('data-sibling-options=') < apr23.indexOf('data-parent-menu-notes=') &&
+      apr23.indexOf('data-parent-menu-notes=') < apr23.indexOf('data-target="apr23_1061"'),
+  )
+  assert.ok(apr23.indexOf('data-retry-target="apr23_1030"') < apr23.indexOf('data-sibling-options='))
+
+  // 5. sunohara_0590 (menuReturn choice-option): Direct outcome before siblings, and omitted while steamMenusLoading
+  const sunohara = renderNode('sunohara', 'sunohara_0590')
+  assert.ok(
+    sunohara.indexOf('data-source-context=') < sunohara.indexOf('data-option-direct-outcome=') &&
+      sunohara.indexOf('data-option-direct-outcome=') < sunohara.indexOf('data-sibling-options='),
+  )
+  const sunoharaLoading = renderNode('sunohara', 'sunohara_0590', { steamMenusLoading: true })
+  assert.ok(
+    !sunoharaLoading.includes('data-option-direct-outcome='),
+    'sunohara_0590 must not render an empty Direct outcome card while waiting for return labels',
+  )
+  assert.ok(
+    !sunoharaLoading.includes('role="none"'),
+    'sunohara_0590 must not render an orphan footer separator while waiting for return labels',
+  )
+
+  // 6. Counterexample: event menuReturn node keeps its replay button in the shell footer
+  const eventReturn = renderNode('sunohara', 'sunohara_0160')
+  assert.ok(!eventReturn.includes('data-option-direct-outcome='))
+  const eventSepIdx = eventReturn.indexOf('role="none"')
+  assert.ok(eventSepIdx >= 0 && eventReturn.indexOf(' replay ', eventSepIdx) > eventSepIdx)
 })
