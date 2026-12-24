@@ -62,9 +62,14 @@ the saved scene do not change planner progress.
 Fuko’s True Ending and both Good Endings share the route clear at
 `seen1518.ss:1081`. Marking any of them complete sets `G[2]` in planner
 progress. Undoing the last ending mark removes the clear only if those
-marks were its sole source. Editing School Life clears or importing a
-verified `G[2]` value overrides the route clear and preserves individual
-ending marks. The save flag alone cannot identify which ending was reached.
+marks were its sole source.
+
+Unchecking Fuko’s route clear (`clear:2`), unchecking all School Life clears
+or importing `G[2] === 0` removes all three ending marks (`fuuko_1700`,
+`fuuko_1860` and `fuuko_1870`). Checking the route clear or importing
+`G[2] === 1` preserves existing ending marks without adding any. The flag
+alone cannot identify which ending was reached. If the save omits `G[2]`,
+both the route clear and the ending marks stay unchanged.
 
 ### Additional Siglus ending and event targets
 
@@ -244,7 +249,10 @@ same localized unsupported-format message as any other unsupported save.
 - Siglus can replace four additional ending and event marks together with
   their visited ticks. It also syncs six independent Steam achievement keys.
 - RealLive can replace the Ushio and Amateur Baseball marks and can add Ryou.
-  It leaves every `ach:*` mark untouched. Both engines preserve other manual marks.
+  It leaves every `ach:*` mark untouched.
+- Both engines remove all three Fuko ending marks when `G[2] === 0` and
+  preserve them when `G[2] === 1` or the flag is missing. Both engines
+  preserve other manual marks.
 - A valid saved orb count replaces the current count exactly, including a lower
   count after the game spends an orb. An unknown count leaves the count alone.
 - Unavailable flag values leave the corresponding marks alone.

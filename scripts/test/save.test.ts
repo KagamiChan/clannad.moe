@@ -8,6 +8,7 @@ import {
   migrateProgress,
   countOrbs,
   describeSave,
+  FUKO_ENDINGS,
   PLANNER_CLEAR_FLAGS,
   plannerClearKey,
   isSaveFileName,
@@ -15,6 +16,7 @@ import {
   parseSaveBuffer,
   parseSaveFolder,
   SaveFormatError,
+  setSchoolClears,
   slotSectionId,
   setOrbCount,
   summarizeSaveSync,
@@ -747,6 +749,61 @@ test('verified false event states clear stale marks in Siglus and RealLive while
     ['Master', '64HIT'],
     'out-of-range RealLive event flags leave existing event marks intact',
   )
+})
+
+test('removing clear:2 strips Fuko ending keys across toggle, school reset, and save import', () => {
+  const sources = new Set([plannerClearKey(3)])
+  const withDerived = toggleProgressMark([], 'fuuko_1700', sources)
+  assert.ok(
+    withDerived.includes('fuuko_1700') && withDerived.includes('clear:2') && withDerived.includes('derived:clear:2'),
+  )
+
+  // Unchecking clear:2 strips all Fuko ending keys and derived:clear:2.
+  const withMultiple = toggleProgressMark(withDerived, 'fuuko_1860', sources)
+  assert.deepEqual(toggleProgressMark(withMultiple, 'clear:2', sources), [])
+
+  // Checking clear:2 preserves existing Fuko ending keys and promotes to explicit clear.
+  const promoted = toggleProgressMark(['fuuko_1700'], 'clear:2', sources)
+  assert.deepEqual(promoted, ['fuuko_1700', 'clear:2'])
+
+  // setSchoolClears(false) strips Fuko endings; setSchoolClears(true) preserves them.
+  assert.deepEqual(setSchoolClears(withMultiple, false, sources), [])
+  const markedAll = setSchoolClears(withDerived, true, sources)
+  assert.ok(markedAll.includes('fuuko_1700') && markedAll.includes('clear:2'))
+  assert.equal(markedAll.includes('derived:clear:2'), false)
+
+  // Importing a fresh save (G[2] === 0) strips Fuko endings along with clear:2.
+  const zeroReport = blankGlobal()
+  assert.deepEqual(applySaveImport(withMultiple, zeroReport.import), [])
+
+  // Importing a save with G[2] === 1 preserves manual Fuko endings and promotes clear:2.
+  const { fields, decode } = steamGlobal()
+  fields[2] = 1
+  const clearedFukoImport = decode()
+  const afterClearedImport = applySaveImport(withMultiple, clearedFukoImport)
+  assert.ok(
+    afterClearedImport.includes('fuuko_1700') &&
+      afterClearedImport.includes('fuuko_1860') &&
+      afterClearedImport.includes('clear:2'),
+  )
+  assert.equal(afterClearedImport.includes('derived:clear:2'), false)
+
+  // Partial saves omitting flag 2 preserve existing Fuko endings.
+  const partialImport = describeSave(parseSaveBuffer(syntheticGlobal([0]))).import
+  assert.deepEqual(applySaveImport(withMultiple, partialImport), withMultiple)
+
+  // summarizeSaveSync reports anyChange: true when only a stale Fuko ending key is removed.
+  for (const ending of FUKO_ENDINGS) {
+    const staleBefore = [ending]
+    const staleAfter = applySaveImport(staleBefore, zeroReport.import)
+    assert.deepEqual(staleAfter, [])
+    const staleSync = summarizeSaveSync(staleBefore, staleAfter, zeroReport.import)
+    assert.equal(staleSync.orbsChanged, false)
+    assert.equal(staleSync.clearsChanged, false)
+    assert.equal(staleSync.targetsChanged, false)
+    assert.deepEqual(staleSync.addedEvents, [])
+    assert.equal(staleSync.anyChange, true, `removing stale ${ending} reports a change`)
+  }
 })
 
 test('slot inspection cannot infer progress from opaque bytes', () => {

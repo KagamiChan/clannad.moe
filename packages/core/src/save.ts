@@ -601,14 +601,18 @@ export function derivedOrbCount(progress: readonly string[], sources: ReadonlySe
 
 export function setSchoolClears(old: string[], marked: boolean, sources: ReadonlySet<string>): string[] {
   const school = AFTER_STORY_CLEAR_FLAGS.map(plannerClearKey)
-  const next = old.filter((key) => !school.includes(key) && key !== derivedFukoClear)
+  const next = old.filter(
+    (key) => !school.includes(key) && key !== derivedFukoClear && (marked || !FUKO_ENDINGS.has(key)),
+  )
   if (marked) next.push(...school)
   return countOrbs(old) === derivedOrbCount(old, sources) ? setOrbCount(next, derivedOrbCount(next, sources)) : next
 }
 
 export function toggleProgressMark(old: string[], key: string, sources: ReadonlySet<string>): string[] {
   const next = old.includes(key) ? old.filter((item) => item !== key) : [...old, key]
-  if (key === fukoClear) return next.filter((item) => item !== derivedFukoClear)
+  if (key === fukoClear) {
+    return next.filter((item) => item !== derivedFukoClear && (next.includes(fukoClear) || !FUKO_ENDINGS.has(item)))
+  }
   if (FUKO_ENDINGS.has(key)) {
     if (next.includes(key) && !next.includes(fukoClear)) return [...next, fukoClear, derivedFukoClear]
     if (next.includes(derivedFukoClear) && !next.some((item) => FUKO_ENDINGS.has(item))) {
@@ -667,6 +671,7 @@ export function summarizeSaveSync(
   const afterEntries = Object.entries(schoolAfter ?? {})
   const schoolChanged =
     beforeEntries.length !== afterEntries.length || afterEntries.some(([id, answer]) => schoolBefore?.[id] !== answer)
+  const fukoEndingsChanged = [...FUKO_ENDINGS].some((key) => before.includes(key) !== after.includes(key))
   const eventsChanged = Boolean(imported.eventStates?.some(({ key }) => before.includes(key) !== after.includes(key)))
   const addedEvents = imported.events.filter((event) => !before.includes(event))
   return {
@@ -681,7 +686,13 @@ export function summarizeSaveSync(
     verifiedTargets: imported.targets?.length ?? 0,
     clearedTargetIds: imported.targets?.filter((target) => target.cleared).map((target) => target.id) ?? [],
     anyChange:
-      targetsChanged || schoolChanged || orbsChanged || clearsChanged || eventsChanged || addedEvents.length > 0,
+      targetsChanged ||
+      schoolChanged ||
+      orbsChanged ||
+      clearsChanged ||
+      fukoEndingsChanged ||
+      eventsChanged ||
+      addedEvents.length > 0,
   }
 }
 
@@ -716,6 +727,9 @@ export function applySaveImport(current: string[], imported: SaveReport['import'
   if (imported.inspectOnly) return [...current]
   const knownClears = new Set(imported.clears?.map((entry) => plannerClearKey(entry.flag)))
   if (knownClears.has(fukoClear)) knownClears.add(derivedFukoClear)
+  if (imported.clears?.some((entry) => entry.flag === shared.flag && !entry.cleared)) {
+    for (const ending of FUKO_ENDINGS) knownClears.add(ending)
+  }
   for (const { id } of imported.targets ?? []) knownClears.add(id)
   for (const { key } of imported.achievements ?? []) knownClears.add(key)
   for (const { key } of imported.eventStates ?? []) knownClears.add(key)
