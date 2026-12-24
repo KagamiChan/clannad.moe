@@ -766,12 +766,30 @@ export function historyDiagram(graph: PlannerGraph) {
     }
     return walk(id)
   }
-  function contains(set: number, read: (key: string) => Value) {
-    while (set >= 2) {
-      const r = nodeRank[set - 2]
-      set = nodeChildren[set - 2][valueIndex[r].get(read(varKey[r]))!]
+  function contains(set: number, read: (key: string) => Value | undefined): boolean {
+    if (set < 2) return set === 1
+    let visited: Set<number> | undefined
+    function walk(nodeId: number): boolean {
+      while (nodeId >= 2) {
+        const r = nodeRank[nodeId - 2]
+        const value = read(varKey[r])
+        if (value !== undefined) {
+          const idx = valueIndex[r].get(value)
+          if (idx === undefined) return false
+          nodeId = nodeChildren[nodeId - 2][idx]
+          continue
+        }
+        if (visited?.has(nodeId)) return false
+        ;(visited ??= new Set()).add(nodeId)
+        const children = nodeChildren[nodeId - 2]
+        for (let i = 0; i < children.length; i++) {
+          if (walk(children[i])) return true
+        }
+        return false
+      }
+      return nodeId === 1
     }
-    return set === 1
+    return walk(set)
   }
   function matches(set: number, progress: string[], current: Record<string, Value> = {}) {
     return contains(set, (key) =>

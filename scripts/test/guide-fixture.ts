@@ -48,7 +48,7 @@ export function rejectGuide(file: string, replacement: unknown, reason: RegExp) 
     () =>
       loadGuide((path) => {
         if (path === file) return replacement
-        if (rawGuideJson.has(path)) return structuredClone(rawGuideJson.get(path))
+        if (rawGuideJson.has(path)) return rawGuideJson.get(path)
         return readGuideJson(path)
       }),
     reason,

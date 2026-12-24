@@ -406,8 +406,8 @@ test('every skipped condition branch has verified incoming paths', () => {
   assert.deepEqual(new Set(planner.sections), new Set(sections.map((section) => section.sectionId)))
   assert.equal(planner.sections.length, 24)
   const data = structuredClone(guide.skipCauses)
-  const verify = (rendered?: ReturnType<typeof checkSkipCauses>['paths']) =>
-    checkSkipCauses(data, sections, generateGraph(guide).graph, (ok, message) => assert.ok(ok, message), rendered)
+  const verify = (rendered?: ReturnType<typeof checkSkipCauses>['paths'], graph = planner) =>
+    checkSkipCauses(data, sections, graph, (ok, message) => assert.ok(ok, message), rendered)
   const { paths, ...counts } = verify()
   assert.equal(counts.branches, Object.keys(paths).length)
   assert.equal(counts.sources, Object.keys(data.causes).length)
@@ -444,7 +444,10 @@ test('every skipped condition branch has verified incoming paths', () => {
   // Keep the null-only edge while claiming the badge also covers an answer.
   assert.ok(absentOnly.skippedOnly && !absentOnly.choiceRef && !absentOnly.includesSkipped)
   absentOnly.includesSkipped = true
-  assert.throws(verify, /gunfight_0380: mixed badge lacks an answer for gunfight_0080/)
+  assert.throws(
+    () => verify(undefined, generateGraph(guide).graph),
+    /gunfight_0380: mixed badge lacks an answer for gunfight_0080/,
+  )
   delete absentOnly.includesSkipped
   for (const lang of searchLocales) {
     const index = buildNodeIndex(lang)
@@ -461,7 +464,7 @@ test('every skipped condition branch has verified incoming paths', () => {
   assert.throws(verify, /tomoyo_0750: unreachable skipped menu/)
   // The regenerated choice gate accepts null, but no skipped history reaches this condition.
   impossible.includesSkipped = true
-  assert.throws(verify, /tomoyo_0750: unreachable skipped menu/)
+  assert.throws(() => verify(undefined, generateGraph(guide).graph), /tomoyo_0750: unreachable skipped menu/)
   delete impossible.includesSkipped
   impossible.routeBadges.pop()
   const incompatible = data.causes.apr22_0730.bypasses!.find((b) => b.nodeId === 'apr22_0710')!

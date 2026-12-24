@@ -1,0 +1,35 @@
+import type { StoredSection } from '@clannad/core/node-schema'
+import { createRecommendations } from '../../packages/web/src/planner-recommendations.ts'
+import assert from 'node:assert/strict'
+import { loadGuide, readGuideJson } from '../planner/guide-loader.ts'
+import { test } from 'vitest'
+import { generatePlanner } from '../planner/generate-planner.ts'
+import { createPathPlanner } from '@clannad/core/path-planner'
+import { plannerClearKey } from '@clannad/core/save'
+import type { guide } from './guide-fixture.ts'
+
+test('completion follows checked replay guards and isolates shared endings', () => {
+  const changed = loadGuide((file) => {
+    const raw = readGuideJson(file)
+    if (file === 'save-bindings.json') {
+      const replay = (raw as typeof guide.saves).clears.find((c) => c.kind === 'clear' && c.replay)!
+      assert.equal(replay.flag, 43)
+      replay.flag = 44
+    }
+    if (file.startsWith('sections/'))
+      for (const node of (raw as StoredSection).nodes) {
+        const guard = node.persistentGuard
+        if (guard?.kind === 'flag' && guard.flag === 43) guard.flag = 44
+      }
+    return raw
+  })
+  const snapshot = generatePlanner(changed)
+  const { isCompleted } = createRecommendations(snapshot, createPathPlanner(snapshot))
+  const target = (id: string) => snapshot.targets.find((t) => t.id === id)!
+  const replay = target('after_story_1740')
+  assert.deepEqual(snapshot.completionKeys[replay.id], [plannerClearKey(44)])
+  assert.ok(isCompleted(replay, [plannerClearKey(44)]))
+  assert.ok(!isCompleted(replay, [plannerClearKey(43)]))
+  assert.ok(!isCompleted(target('fuuko_1860'), [plannerClearKey(2), 'fuuko_1870']))
+  assert.ok(isCompleted(target('fuuko_1870'), ['fuuko_1870']))
+})
