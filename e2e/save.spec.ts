@@ -289,7 +289,7 @@ test.describe(() => {
       isSubset(['after_story_1860', 'gunfight_0760', 'fujibayashi_0490', 'ach:ACH_GAMEBOOK', 'apr23_0560'], progress),
     ).toBeTruthy()
     const school = await page.evaluate(() => JSON.parse(localStorage.getItem('clannad:plannerHistory')!).school)
-    expect(Object.keys(school).length).toBe(8)
+    expect(Object.keys(school).length).toBe(10)
     expect(school.nagisa_1780).toBe('nagisa_1790')
     expect(school.apr20_0210).toBe('apr20_0230')
     await expect(result.locator('[data-save-target]')).toHaveCount(4)

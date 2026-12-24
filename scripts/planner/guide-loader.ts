@@ -250,7 +250,9 @@ const saveSchema = z.strictObject({
     records: z.array(
       z.strictObject({
         question: id,
-        answers: z.array(z.strictObject({ flags: slots, value: id })).min(1),
+        answers: z
+          .array(z.strictObject({ flags: slots, require: slots.optional(), absent: slots.optional(), value: id }))
+          .min(1),
         fallback: id.nullable(),
       }),
     ),
@@ -439,15 +441,22 @@ export function loadGuide(source: URL | typeof readGuideJson = root) {
     const rule = node.targetRule
     if (rule) {
       check(node.progressRequirement?.kind === 'event' || independent.has(node.id), 'Unbound target rule ' + node.id)
-      const operands =
-        rule.kind === 'choices'
-          ? [...rule.groups.flat(), ...(rule.exactlyOne ?? []), ...(rule.exclude ?? [])]
-          : [...rule.rounds.flat().filter(Boolean), ...rule.required, ...(rule.exclude ?? [])]
-      check(
-        operands.every((id) => id && options.has(id)),
-        'Invalid target choice at ' + node.id,
-      )
-      if (rule.kind === 'choices' && rule.clear) check(flags.has(rule.clear), 'Invalid target flag')
+      if (rule.kind === 'skills') {
+        const source = nodeIndex.get(rule.condition)?.node.conditionFormula
+        check(
+          source?.kind === 'all' &&
+            source.items.some((item) => item.kind === 'atLeast') &&
+            (rule.exclude ?? []).every((id) => options.has(id)),
+          'Invalid target choice at ' + node.id,
+        )
+      } else {
+        const operands = [...rule.groups.flat(), ...(rule.exactlyOne ?? []), ...(rule.exclude ?? [])]
+        check(
+          operands.every((id) => id && options.has(id)),
+          'Invalid target choice at ' + node.id,
+        )
+        if (rule.clear) check(flags.has(rule.clear), 'Invalid target flag')
+      }
     }
     if (node.eventMark)
       check(

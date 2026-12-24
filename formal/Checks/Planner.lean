@@ -113,6 +113,8 @@ def plannerTests (c : Catalog) (book : Array Guide.Section) (table : Guide.Menus
         (reversed, "tomoyo_0900/tomoyo_0910", .observation),
         (mutate "tomoyo_0921" (·.filter (·.to != "tomoyo_0923")), "repeat/tomoyo_0930", .award "tomoyo_0930"),
         (mutate "apr22_0610" (·.filter (·.to != "apr22_0630")), "apr22_0610/apr22_0630", .observation),
+        (mutate "fuuko_0820" (·.map fun e => {e with gates := none}), "fuuko_0820/fuuko_0830", .observation),
+        (mutate "after_story_1540" (·.map fun e => {e with gates := none}), "after_story_1540/after_story_1550", .observation),
         ({g with resumes := #[{r with accepted := true}]}, resumeId r, .observation)
       ]
       let mutationTasks ← mutations.mapM fun (candidate,id,scope) =>

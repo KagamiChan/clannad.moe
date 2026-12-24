@@ -150,7 +150,6 @@ structure RuleKind where
 structure Node where
   persistentGuard : Option RuleKind := none
   conditionMatch : Option ConditionMatch := none
-  priorRun : Option Bool := none
   visibility : Option Visibility := none
   scriptScopes : Option (Array (Array ScriptGuard)) := none
   unlessChoice : Option ChoiceExclusions := none

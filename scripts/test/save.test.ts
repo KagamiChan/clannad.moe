@@ -55,6 +55,8 @@ const negative = {
   apr23_1100: 'apr23_1120',
   nagisa_0110: null,
   nagisa_0930: null,
+  nagisa_1250: null,
+  nagisa_1280: null,
 }
 const positive = {
   nagisa_1780: 'nagisa_1790',
@@ -65,6 +67,8 @@ const positive = {
   apr23_1100: 'apr23_1110',
   nagisa_0110: 'nagisa_0120',
   nagisa_0930: 'nagisa_0930',
+  nagisa_1250: null,
+  nagisa_1280: 'nagisa_1280',
 }
 const steamFlags = [101, 102, 114, 115, 120, 121]
 const steamKeys = [
@@ -163,12 +167,15 @@ test('school history requires a complete set of valid carryover flags', () => {
   fields[57] = 0
   fields[61] = 1
   assert.equal(decode().schoolHistory?.nagisa_0110, 'nagisa_0130')
+  fields[51] = 1
+  assert.equal(decode().schoolHistory?.nagisa_1250, 'nagisa_1250')
+  assert.equal(decode().schoolHistory?.nagisa_1280, null)
   fields.fill(1, 50, 64)
   assert.deepEqual(decode().schoolHistory, positive)
   const same = applySaveImport([], decode())
   assert.equal(summarizeSaveSync(same, same, decode(), negative).anyChange, true)
   assert.equal(summarizeSaveSync(same, same, decode(), positive).anyChange, false)
-  for (const i of [1, 52, 55, 56, 57, 58, 59, 60, 61, 62, 63]) {
+  for (const i of [1, 51, 52, 55, 56, 57, 58, 59, 60, 61, 62, 63]) {
     fields[i] = 2
     assert.equal(decode().schoolHistory, undefined)
     fields[i] = 1
@@ -263,7 +270,7 @@ test('Gamebook and Jet Saito achievements remain distinct from visits', () => {
 
 const realImport = (g: Record<number, number>) => describeSave(parseSaveBuffer(makeRealLiveGlobalSave(g))).import
 const allFlags = Object.fromEntries(
-  [...PLANNER_CLEAR_FLAGS, 16, 17, 22, 23, 35, 52, 55, 56, 57, 58, 59, 60, 63].map((flag) => [flag, 1]),
+  [...PLANNER_CLEAR_FLAGS, 16, 17, 22, 23, 35, 51, 52, 55, 56, 57, 58, 59, 60, 63].map((flag) => [flag, 1]),
 )
 const realBytes = makeRealLiveGlobalSave({ ...allFlags, 0: 11, 1999: -42 })
 const english = makeRealLiveSlotSave()

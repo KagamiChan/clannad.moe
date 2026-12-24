@@ -39,31 +39,37 @@ export function formulaRefs(formula: ConditionFormula): ChoiceRef[] {
   }
 }
 
-export function isDisplayableFormula(formula: ConditionFormula): boolean {
+export function isDisplayableFormula(formula: ConditionFormula, hasManualRules = false): boolean {
   switch (formula.kind) {
     case 'picked':
     case 'observed':
       return true
     case 'flag':
     case 'orbs':
-    case 'atLeast':
       return false
+    case 'atLeast':
+      return !hasManualRules && formula.items.every((item) => isDisplayableFormula(item))
     case 'not':
-      return isDisplayableFormula(formula.expr)
+      return isDisplayableFormula(formula.expr, hasManualRules)
     case 'all':
     case 'any':
-      return formula.items.every(isDisplayableFormula)
+      return formula.items.every((item) => isDisplayableFormula(item, hasManualRules))
   }
 }
 
 type Normalized =
   | { kind: 'picked' | 'observed'; ref: ChoiceRef; negative: boolean }
   | { kind: 'all' | 'any'; routes?: string[]; items: Normalized[] }
+  | { kind: 'atLeast'; minimum: number; items: Normalized[] }
 
 // Push negations to the leaves so every displayed group has a positive connective.
 function normalize(formula: ConditionFormula, negative = false): Normalized {
   if (formula.kind === 'not') return normalize(formula.expr, !negative)
-  if (formula.kind === 'all' || formula.kind === 'any') {
+  if (formula.kind === 'atLeast') {
+    const minimum = negative ? formula.items.length - formula.minimum + 1 : formula.minimum
+    return { kind: 'atLeast', minimum, items: formula.items.map((item) => normalize(item, negative)) }
+  }
+  if ('items' in formula) {
     // Keep the complete script predicate for replay and resumed histories.
     // The checklist names the alternative available on this approach.
     if (formula.kind === 'any' && formula.contextChoice) {
@@ -98,6 +104,7 @@ export function formatConditionFormula(
   const labels = {
     and: core['formula.and'],
     or: core['formula.or'],
+    atLeast: core['formula.atLeast'],
     skipped: core['formula.skipped'],
     exclude: core['formula.exclude'],
     observed: core['formula.observed'],
@@ -109,6 +116,18 @@ export function formatConditionFormula(
     return { kind: 'ref', ref: { kind: 'node', ...ref }, text: target.text }
   }
   function render(item: Normalized, nested = false): Segment[] {
+    if (item.kind === 'atLeast') {
+      const segments: Segment[] = []
+      const [openParen, closeParen] = localeParenPair(lang)
+      if (nested) segments.push(text(openParen))
+      segments.push(text(labels.atLeast.replace('{minimum}', String(item.minimum))))
+      item.items.forEach((child, i) => {
+        if (i) segments.push(text(localeSeparator(lang)))
+        segments.push(...render(child, true))
+      })
+      if (nested) segments.push(text(closeParen))
+      return segments
+    }
     if ('items' in item) {
       const segments: Segment[] = []
       const [openParen, closeParen] = localeParenPair(lang)
@@ -156,7 +175,7 @@ export function formatConditionFormula(
     return segments
   }
   const root = normalize(formula)
-  const items = 'items' in root && !root.routes?.length ? root.items : [root]
+  const items = root.kind === 'all' || root.kind === 'any' ? (!root.routes?.length ? root.items : [root]) : [root]
   const rows: Rules = items.map((item) => ({
     // The clause already expresses its polarity, including skipped choices.
     kind: root.kind === 'any' ? 'case' : 'require',

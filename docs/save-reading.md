@@ -122,7 +122,7 @@ English sample), with the 16-byte `AVG_GLOBAL_SAVE\0` signature at offset 24.
 The VisualArts LZSS stream has no XOR layer. The unpacked data starts with
 2,000 signed 32-bit integers each for `intG` and `intZ` (16,000 bytes total).
 The reader uses only `intG[0..1999]`. The current Light Orb count, 20 planner
-clears and first awards, the `G[20]` tape counter and eight School Life answers follow the same rules as Siglus, including
+clears and first awards, the `G[20]` tape counter and ten School Life answers follow the same rules as Siglus, including
 the `G[1] === 1` requirement for carryover.
 
 | RealLive source | Effect |
@@ -154,12 +154,15 @@ Nagisa’s Good Ending stores School Life choices in `G[50..63]`
 (`seen6514.ss:725–738`). AFTER STORY restores them at `seen6800.ss:8–21`.
 Importing a verified global save with `G[1] === 0` (uncleared) clears the
 stored School Life answers in `plannerHistoryAtom.school`. When `G[1] === 1`,
-the import replaces all eight answers only if every field below is binary.
+the import replaces all ten answers only if every field below is binary.
 Missing or invalid values for `G[1]` or, on a cleared save, any required
 field leave the stored answers unchanged.
 
 A dash represents a skipped choice stored as `null`.
-The first matching set flag wins.
+The first matching answer wins. At least one of its `flags` must be set,
+every `require` flag must be 1 and every `absent` flag must be 0.
+Both `G[51]` and `G[60]` must be binary even when `G[51]` is 0 and
+neither observation applies.
 
 | Question | Set flag and answer | Default |
 | --- | --- | --- |
@@ -171,6 +174,8 @@ The first matching set flag wins.
 | `apr23_1100` | 57 → `apr23_1110` | `apr23_1120` |
 | `nagisa_0110` | 60 → `nagisa_0120`, 61 or 57 → `nagisa_0130` | — |
 | `nagisa_0930` | 63 → `nagisa_0930` | — |
+| `nagisa_1250` | 51 set and 60 absent → `nagisa_1250` | — |
+| `nagisa_1280` | 51 set and 60 required → `nagisa_1280` | — |
 
 At `seen6800.ss:10748`, helping Yoshino (`F[613]`) or clearing Ushio
 (`G[35]`) calls entry 2 of `seen7100`. Without April 20 help, that scene
