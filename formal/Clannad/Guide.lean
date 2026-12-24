@@ -50,10 +50,18 @@ inductive JumpKind where
   | transition | retry | menuReturn
   deriving FromJson, Repr, Inhabited, DecidableEq
 
+structure Outcome where
+  kind : String
+  /-- Locale binding rendered by the guide. It is independent evidence for the
+  obligation and must survive edits to the declaration. -/
+  textId : Option String := none
+  deriving FromJson, Repr, Inhabited
+
 structure Jump where
   kind : JumpKind
   target : Ref
   internal : Option Bool := none
+  retry : Option Outcome := none
   deriving FromJson, Repr, Inhabited
 
 structure GroupChoice where
@@ -223,13 +231,6 @@ structure Section where
   subgraphs : Array Subgraph
   nodes : Array Node
   edges : Array Edge
-  deriving FromJson, Repr, Inhabited
-
-structure Outcome where
-  kind : String
-  /-- Locale binding rendered by the guide. It is independent evidence for the
-  obligation and must survive edits to the declaration. -/
-  textId : Option String := none
   deriving FromJson, Repr, Inhabited
 
 structure Choice where

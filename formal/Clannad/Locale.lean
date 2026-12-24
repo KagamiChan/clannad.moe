@@ -24,7 +24,7 @@ private def decodeLocaleMenus (lang : String) (doc : Json) : Except String (Arra
       rows := rows.push ⟨lang,menu,serial,key,value⟩
   return rows
 
-/-- The seven reviewed trilingual wording variants, each stored once. -/
+/-- The reviewed trilingual wording variants, each stored once. -/
 structure ReviewedVariant where
   en : String
   ja : String
@@ -33,19 +33,24 @@ structure ReviewedVariant where
   deriving Repr, Inhabited
 
 private def reviewedVariants : Array ReviewedVariant := #[
-  ⟨"Advances / levels up unless already Master; returns to this menu at Master",
-    "Master 未満なら進行／達成。Master ならこのメニューに戻る",
-    "未达 Master 则升级/达成；已达 Master 则返回本菜单","conditional-retry"⟩,
-  ⟨"Returns to this menu if “Put her around somewhere” has already been done twice; otherwise advances / completes",
-    "「どこかに置いてくる」に2回成功していればこのメニューに戻る。それ以外は進行／達成",
-    "「丢到别的地方」已成功两次则返回本菜单；否则前进/完成","conditional-retry"⟩,
-  ⟨"Fails; returns to this menu","失敗。このメニューに戻る",
+  ⟨"Gains a level or reaches Master if below Master; returns to this menu at Master",
+    "Master 未満ならレベルアップまたは Master 達成、Master ならこのメニューに戻る",
+    "未达 Master 时提升一级或达成 Master；已达 Master 时返回本菜单","conditional-retry"⟩,
+  ⟨"Gains a level until done twice; returns to this menu afterward",
+    "2回成功するまでレベルアップ、その後はこのメニューに戻る",
+    "成功两次前提升一级，之后再选会返回本菜单","conditional-retry"⟩,
+  ⟨"Fails; returns to this menu",
+    "失敗。このメニューに戻る",
     "失败，返回本菜单","retry"⟩,
-  ⟨"Returns to this menu after the scene (does not complete)",
-    "場面の後このメニューに戻る（未達成）","返回本菜单（剧情后重选，不完成）","retry"⟩,
+  ⟨"Returns to this menu after the scene (not completed)",
+    "場面の後このメニューに戻る（未達成）",
+    "看完这一幕后返回本菜单（未完成）","retry"⟩,
   ⟨"Leaves the menu (quit)","いたずらをやめる","离开菜单（略去）","exit"⟩,
   ⟨"Advance / level up","進行／レベルアップ","前进/升级","advance"⟩,
-  ⟨"Special prank (bread)","特殊な悪戯（パン）","特殊恶作剧（面包）","advance"⟩]
+  ⟨"Special prank (bread)","特殊な悪戯（パン）","特殊恶作剧（面包）","advance"⟩,
+  ⟨"If you have searched both the empty classrooms and the reference room, returns to this menu",
+    "空き教室と資料室を両方調べてあると、このメニューに戻る",
+    "空教室和资料室都找过时，返回本菜单重新选区域","conditional-retry"⟩]
 
 private def ReviewedVariant.rendered (row : ReviewedVariant) (lang : String) : String :=
   match lang with
@@ -55,7 +60,7 @@ private def ReviewedVariant.rendered (row : ReviewedVariant) (lang : String) : S
   | _ => ""
 
 /-- Current reviewed option mapping: the pair (stable option serial, declared
-kind) uniquely selects one of the seven variants across all three menus. This is
+kind) uniquely selects a variant across the reviewed menus. This is
 data about the current reviewed set, not a page or cursor rule. -/
 private def reviewedVariant (serial kind : String) : Option ReviewedVariant := do
   let index ← match serial, kind with
@@ -69,6 +74,7 @@ private def reviewedVariant (serial kind : String) : Option ReviewedVariant := d
     | "04013310", "exit" => some 4
     | "04015080", "exit" => some 4
     | "04016300", "advance" => some 6
+    | "18071070", "conditional-retry" => some 7
     | _, _ => none
   reviewedVariants[index]?
 
@@ -92,5 +98,45 @@ def loadLocaleOutcomes (root : System.FilePath) : IO (Array LocaleOutcome) := do
     let doc ← IO.ofExcept (Json.parse (← IO.FS.readFile (root / lang / "menus.json")))
     rows := rows ++ (← IO.ofExcept (decodeLocaleMenus lang doc))
   return rows
+
+/-- Project option retries onto the same physical choices used for VM replay.
+Only a jump back to the owning menu can supply its outcome. -/
+def loadMenuOutcomes (root : System.FilePath) (book : Array Guide.Section)
+    (table : Guide.Menus) : IO (Guide.Menus × Array LocaleOutcome) := do
+  let mut locale ← loadLocaleOutcomes root
+  let languages ← loadLocaleLanguages root
+  let mut retries : Std.HashMap String (Guide.Ref × Guide.Outcome) := {}
+  for chapter in book do
+    for node in chapter.nodes do
+      for jump in node.jumps do
+        let some outcome := jump.retry | continue
+        unless jump.kind == .retry && jump.target.sectionId == chapter.sectionId &&
+            (outcome.kind == "retry" || outcome.kind == "conditional-retry") &&
+            !retries.contains node.id do
+          throw (IO.userError s!"invalid retry declaration on {node.id}")
+        retries := retries.insert node.id (jump.target,outcome)
+  let mut cache : Std.HashMap (String × String) (RBMap String String compare) := {}
+  let mut bindings := #[]
+  for menu in table.bindings do
+    let mut choices := #[]
+    for choice in menu.choices do
+      let some (target,outcome) := choice.nodeId.bind (retries[·]?) | do
+        choices := choices.push choice
+        continue
+      unless target.nodeId == menu.parentId && choice.outcome.isNone do
+        throw (IO.userError s!"misdirected or duplicate retry in {menu.scriptMenuId}")
+      choices := choices.push {choice with outcome := some outcome}
+      let some serial := choice.serial | throw (IO.userError "retry without option serial")
+      let some key := outcome.textId | continue
+      for lang in languages do
+        let file := (lang,target.sectionId)
+        if !cache.contains file then
+          let path := root / lang / "sections" / (target.sectionId ++ ".json")
+          let doc ← IO.ofExcept (Json.parse (← IO.FS.readFile path))
+          cache := cache.insert file (← IO.ofExcept (doc.getObjValAs? _ "values"))
+        if let some text := cache[file]!.find? key then
+          locale := locale.push ⟨lang,menu.scriptMenuId,serial,key,text⟩
+    bindings := bindings.push {menu with choices}
+  return ({table with bindings},locale)
 
 end Clannad

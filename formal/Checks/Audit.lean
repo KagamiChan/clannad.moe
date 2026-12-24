@@ -142,20 +142,38 @@ private def removeMenu (table : Guide.Menus) (scriptMenuId : String) :
   updateMenu table scriptMenuId fun _ => #[]
 
 /-- Locale evidence survives deletion or renaming of its physical declaration. -/
-private def menuOutcomeTest (sections : Array Guide.Section) (table : Guide.Menus)
-    (db : Corpus) (_corpus : Option System.FilePath := none) : IO Unit := do
-  let locale ← loadLocaleOutcomes "../data/locales"
+private def menuDeclarationTest (sections : Array Guide.Section) (physical : Guide.Menus) : IO Unit := do
+  let (table,locale) ← loadMenuOutcomes "../data/locales" sections physical
   let languages ← loadLocaleLanguages "../data/locales"
-  let opts : VerifyOptions := {only := some .menus}
   let keyOf := fun (f : Finding) =>
     f.kind == "menuOutcome" && f.id == "1006:52/04013310"
   let has := fun (text part : String) => (text.splitOn part).length > 1
   let rows := menuOutcomeFindings program table {} locale languages
-  unless rows.size == 15 do
-    throw (IO.userError s!"expected 15 physical menu outcomes, got {rows.size}")
-  let distinct := (rows.map (fun r => (r.id,()))).foldl (fun s (k,_) => s.insert k) ({} : Std.HashSet String)
-  unless distinct.size == 15 do
-    throw (IO.userError "menu outcome occurrence ids are not distinct")
+  -- The original physical inventory had three five-option menus. Nagisa
+  -- contributes a separate retry that was previously expressed as an aside.
+  let expectedRetries := #[
+    ("1006:52", #["17001020","17001030","17001040","17001050"]),
+    ("1008:21", #["17001020","17001030","17001040","17001050"]),
+    ("1009:54", #["17001020","17001040","17001050"]),
+    ("6428:769", #["18071070"])]
+  let retryIds := expectedRetries.flatMap fun (menu,serials) => serials.map fun serial => s!"{menu}/{serial}"
+  let physicalRows := menuOutcomeFindings program physical {} (← loadLocaleOutcomes "../data/locales") languages
+  let covered := fun (results : Array Finding) =>
+    results.size == 16 && physicalRows.size == 4 &&
+    physicalRows.all (fun row => !retryIds.contains row.id) &&
+    retryIds.all (fun id => results.any (·.id == id)) &&
+    (Std.HashSet.ofList (results.toList.map (·.id))).size == 16
+  unless covered rows do
+    throw (IO.userError "expected four physical outcomes, eleven migrated retries and the Nagisa retry")
+  let mutateRetry := fun (change : Guide.Jump → Guide.Jump) =>
+    sections.map fun ch => {ch with nodes := ch.nodes.map fun n =>
+      if n.id != "fuuko_0210" then n else {n with jumps := n.jumps.map change}}
+  let (deleted,deletedLocale) ← loadMenuOutcomes "../data/locales" (mutateRetry fun j => {j with retry := none}) physical
+  if covered (menuOutcomeFindings program deleted {} deletedLocale languages) then
+    throw (IO.userError "deleting a canonical retry was accepted")
+  let wrongTarget := mutateRetry fun j => {j with target := {j.target with nodeId := "fuuko_0490"}}
+  if (← (loadMenuOutcomes "../data/locales" wrongTarget physical).toBaseIO).isOk then
+    throw (IO.userError "a retry targeting a different menu was accepted")
   unless rows.all (fun r => r.status != "ERROR") do
     throw (IO.userError "the current reviewed locale vocabulary produced a menu outcome error")
   let expectDirect (name expected : String) (changed : Guide.Menus) :
@@ -209,12 +227,16 @@ private def menuOutcomeTest (sections : Array Guide.Section) (table : Guide.Menu
   expectLocaleError "English exit text replaced by unrecognized prose"
     "en" "Leaves the menu sometimes"
   let diagnostic := fun dir =>
-    (·.bind (·.find? keyOf)) <$> diagnoseMenuRows program sections table #[] {} "menuOutcome" dir
+    (·.bind (·.find? keyOf)) <$> diagnoseMenuRows program sections physical #[] {} "menuOutcome" dir
   unless (← diagnostic "../data/locales").any (·.status == "EVIDENCE_GAP") do
     throw (IO.userError "diagnose lost the localized outcome without a witness")
   IO.FS.withTempDir fun dir => do
     for lang in languages do
-      IO.FS.createDirAll (dir / lang)
+      IO.FS.createDirAll (dir / lang / "sections")
+      for chapter in sections do
+        if chapter.nodes.any (fun n => n.jumps.any (·.retry.isSome)) then
+          let file := System.FilePath.mk lang / "sections" / (chapter.sectionId ++ ".json")
+          IO.FS.writeFile (dir / file) (← IO.FS.readFile ("../data/locales" / file))
       let source ← IO.FS.readFile ("../data/locales" / lang / "menus.json")
       let changed ← if lang != "en" then pure source else do
         let doc ← IO.ofExcept (Json.parse source)
@@ -229,57 +251,31 @@ private def menuOutcomeTest (sections : Array Guide.Section) (table : Guide.Menu
     unless (← diagnostic dir).any (fun row =>
         row.status == "ERROR" && has row.message "rendered outcome text in en") do
       throw (IO.userError "diagnose accepted the locale-only exit-to-retry mutation")
-  let condA := fun lang => match lang with
-    | "en" => "Advances / levels up unless already Master; returns to this menu at Master"
-    | "ja" => "Master 未満なら進行／達成。Master ならこのメニューに戻る"
-    | "zh" => "未达 Master 则升级/达成；已达 Master 则返回本菜单"
-    | _ => ""
-  let condB := fun lang => match lang with
-    | "en" => "Returns to this menu if “Put her around somewhere” has already been done twice; otherwise advances / completes"
-    | "ja" => "「どこかに置いてくる」に2回成功していればこのメニューに戻る。それ以外は進行／達成"
-    | "zh" => "「丢到别的地方」已成功两次则返回本菜单；否则前进/完成"
-    | _ => ""
-  let swapConditional := fun (langs : Array String) =>
-    locale.map fun row =>
-      if row.scriptMenuId == "1006:52" && langs.any (· == row.lang) && has row.textId "1006:52" then
-        if row.serial == "17001020" then {row with rendered := condB row.lang}
-        else if row.serial == "17001030" then {row with rendered := condA row.lang}
-        else row
+  let expectSwap := fun (name menu left right : String) (langs : Array String) => do
+    let swapped := locale.map fun row =>
+      if row.scriptMenuId == menu && langs.contains row.lang && [left,right].contains row.serial then
+        let other := if row.serial == left then right else left
+        let peer := locale.find? fun r => r.scriptMenuId == menu && r.lang == row.lang && r.serial == other
+        {row with rendered := peer.get!.rendered}
       else row
-  let expectConditionalSwap := fun (name : String) (langs : Array String) => do
-    let swapped := menuOutcomeFindings program table {} (swapConditional langs) languages
-    for id in ["1006:52/17001020","1006:52/17001030"] do
-      match swapped.find? (fun f => f.id == id) with
-      | some row => unless row.status == "ERROR" do
-          throw (IO.userError s!"{name}: {id} expected ERROR, got {row.status}")
-      | none => throw (IO.userError s!"{name}: {id} disappeared")
-  expectConditionalSwap "English conditional phrases swapped" #["en"]
-  expectConditionalSwap "all three conditional phrases swapped" #["en","ja","zh"]
-  let swapAfterSceneFailure := locale.map fun row =>
-    if row.lang == "en" && has row.textId "1008:21" then
-      if row.serial == "17001030" then {row with rendered := "Fails; returns to this menu"}
-      else if row.serial == "17001040" then
-        {row with rendered := "Returns to this menu after the scene (does not complete)"}
-      else row
-    else row
-  let afterSceneRows := menuOutcomeFindings program table {} swapAfterSceneFailure languages
-  for id in ["1008:21/17001030","1008:21/17001040"] do
-    match afterSceneRows.find? (fun f => f.id == id) with
-    | some row => unless row.status == "ERROR" do
-        throw (IO.userError s!"after-scene/failure swap: {id} expected ERROR, got {row.status}")
-    | none => throw (IO.userError s!"after-scene/failure swap: {id} disappeared")
-  let swapBreadAdvance := locale.map fun row =>
-    if row.lang == "en" && has row.textId "1009:54" then
-      if row.serial == "04016300" then {row with rendered := "Advance / level up"}
-      else if row.serial == "17001030" then {row with rendered := "Special prank (bread)"}
-      else row
-    else row
-  let breadRows := menuOutcomeFindings program table {} swapBreadAdvance languages
-  for id in ["1009:54/17001030","1009:54/04016300"] do
-    match breadRows.find? (fun f => f.id == id) with
-    | some row => unless row.status == "ERROR" do
-        throw (IO.userError s!"bread/advance swap: {id} expected ERROR, got {row.status}")
-    | none => throw (IO.userError s!"bread/advance swap: {id} disappeared")
+    let results := menuOutcomeFindings program table {} swapped languages
+    for serial in [left,right] do
+      let id := s!"{menu}/{serial}"
+      unless results.any (fun r => r.id == id && r.status == "ERROR") do
+        throw (IO.userError s!"{name}: {id} did not reject the swapped phrase")
+  expectSwap "English conditional" "1006:52" "17001020" "17001030" #["en"]
+  expectSwap "trilingual conditional" "1006:52" "17001020" "17001030" languages
+  expectSwap "after-scene/failure" "1008:21" "17001030" "17001040" #["en"]
+  expectSwap "bread/advance" "1009:54" "17001030" "04016300" #["en"]
+
+private def menuOutcomeTest (sections : Array Guide.Section) (table : Guide.Menus)
+    (db : Corpus) : IO Unit := do
+  let opts : VerifyOptions := {only := some .menus}
+  let keyOf := fun (f : Finding) =>
+    f.kind == "menuOutcome" && f.id == "1006:52/04013310"
+  let has := fun (text part : String) => (text.splitOn part).length > 1
+  let retryOutcome := mutateOutcome table "1006:52" fun o => some {o with kind := "retry"}
+  let deletedOutcome := mutateOutcome table "1006:52" fun _ => none
   let status := fun (r : Report) => (r.results.find? keyOf).map (·.status)
   let menuCursor ← IO.ofExcept (atLine program 1006 52)
   let some witness := (optionContinuations db menuCursor 4)[0]?.bind (fun o => db.traces[o.trace]?)
@@ -330,7 +326,7 @@ private def auditMenuProgram : Program :=
   Program.mk [caller,menu] #[⟨1,1,.lit 1⟩] ⟨.g,0⟩ #[] #[]
 
 private def auditMenuSection (retry : Bool) : Array Guide.Section :=
-  let target := if retry then [⟨.retry,{sectionId := "audit",nodeId := "pmenu"},some true⟩] else []
+  let target := if retry then [⟨.retry,{sectionId := "audit",nodeId := "pmenu"},some true,none⟩] else []
   let node0 : Guide.Node := {(default : Guide.Node) with
     id := "opt0", kind := "option", jumps := target.toArray}
   let node1 : Guide.Node := {(default : Guide.Node) with
@@ -357,7 +353,7 @@ private def menuLoopTest : IO Unit := do
     let bad := auditMenuSection true
     bad.map fun ch => {ch with nodes := ch.nodes.map fun n =>
       if n.id != "opt0" then n else
-        {n with jumps := #[⟨.retry,{sectionId := "audit",nodeId := "opt1"},some true⟩]}}
+        {n with jumps := #[⟨.retry,{sectionId := "audit",nodeId := "opt1"},some true,none⟩]}}
   unless (menuLoopFindings p mistarget table db).any
       (fun f => f.id == "0002:1" && f.status == "ERROR") do
     throw (IO.userError "a retry edge pointing at another option covered the loop")
@@ -719,7 +715,7 @@ private def incrementalGapsEquivalenceTest (sections : Array Guide.Section) (tab
   let idx := watchLight p (tags p sections c)
   let tasks := workItems p sections c claims menus opts
   let graph := idx.graph p
-  let locale ← loadLocaleOutcomes "../data/locales"
+  let (scopedTable,locale) ← loadMenuOutcomes "../data/locales" sections scopedTable
   let locale := locale.filter fun row =>
     refs.contains row.scriptMenuId || scopedTable.bindings.any (·.scriptMenuId == row.scriptMenuId)
   let languages ← loadLocaleLanguages "../data/locales"
@@ -874,6 +870,7 @@ def auditCorpusFreeTests (sections : Array Guide.Section) (table : Guide.Menus) 
   hiddenArmsTest
   menuEvidenceTest
   menuRetryThenExitTest
+  menuDeclarationTest sections table
   menuLoopTest
   menuCrossCallScanTest
   menuActualScanTest
@@ -890,8 +887,8 @@ def auditCorpusFreeTests (sections : Array Guide.Section) (table : Guide.Menus) 
   IO.println "Checked the corpus-free audit negatives for local agreement, hidden arms, menu evidence, scoped history, condition deletion, and report replay."
 
 def auditCorpusTests (sections : Array Guide.Section) (table : Guide.Menus) (db : Corpus)
-    (corpus : Option System.FilePath := none) : IO Unit := do
-  menuOutcomeTest sections table db corpus
+    (_corpus : Option System.FilePath := none) : IO Unit := do
+  menuOutcomeTest sections table db
   addedClaimTest sections table db
   incrementalGapsEquivalenceTest sections table db
   IO.println "Checked the corpus-backed audit negatives for menu outcomes, added claims, and incremental gaps."
