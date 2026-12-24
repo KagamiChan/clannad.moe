@@ -217,7 +217,17 @@ async function expectRedirect(
   expect(response.headers()['cache-control'], pathname).toBe('private, no-store')
 }
 
-test('robots and discovery documents advertise every localized page and export', async ({ request }) => {
+const pageUrls = prefixes.flatMap((prefix) => pagePaths.map((path) => origin + '/' + prefix + path))
+
+async function entryAssets(request: APIRequestContext) {
+  const html = await get(request, '/en/')
+  return [
+    [html.match(/(?:src|href)="(\/assets\/[^"]+\.js)"/)?.[1], /javascript/],
+    [html.match(/href="(\/assets\/[^"]+\.css)"/)?.[1], /^text\/css\b/],
+  ] as const
+}
+
+test('robots.txt policy and blocked bot responses across site paths', async ({ request }) => {
   const robots = await get(request, '/robots.txt', undefined, 'text')
   const blockedBots = ['ClaudeBot', 'Claude-Web', 'Claude-User', 'Claude-SearchBot', 'anthropic-ai']
   const expectedRobots = [
@@ -228,11 +238,8 @@ test('robots and discovery documents advertise every localized page and export',
     'Sitemap: ' + origin + '/sitemap.xml\n',
   ].join('\n')
   expect(robots).toBe(expectedRobots)
-  const html = await get(request, '/en/')
-  const assets = [
-    [html.match(/(?:src|href)="(\/assets\/[^"]+\.js)"/)?.[1], /javascript/],
-    [html.match(/href="(\/assets\/[^"]+\.css)"/)?.[1], /^text\/css\b/],
-  ] as const
+
+  const assets = await entryAssets(request)
   const paths = [
     '/en/',
     '/en/guide/intro',
@@ -241,31 +248,45 @@ test('robots and discovery documents advertise every localized page and export',
     '/sitemap.xml',
     '/manifest.webmanifest',
     '/sw.js',
+    ...assets.map(([path]) => {
+      expect(path).toBeTruthy()
+      return path!
+    }),
   ]
-  for (const [path, type] of assets) {
-    expect(path, String(type)).toBeTruthy()
-    const asset = await request.get(path!, { maxRedirects: 0 })
-    expect(asset.status(), path).toBe(200)
-    expect(asset.headers()['content-type'], path).toMatch(type)
-    expect(asset.headers()['cache-control'], path).toBe('public, max-age=31536000, immutable')
-    paths.push(path!)
-  }
+
   for (const ua of ['ClaudeBot/1.0', 'Claude-User/1.0', 'anthropic-ai', 'Claude-Code/1.0']) {
-    expect(await get(request, '/robots.txt', { 'user-agent': ua }, 'text')).toBe(expectedRobots)
-    for (const path of paths) {
-      const blocked = await request.get(path, { maxRedirects: 0, headers: { 'user-agent': ua } })
-      expect(blocked.status(), ua + ' ' + path).toBe(403)
-      expect(await blocked.text()).toBe('Forbidden')
-      expect(blocked.headers()['content-signal'], ua + ' ' + path).toBe('search=no, ai-input=no, ai-train=no')
-      expect(blocked.headers()['x-robots-tag'], ua + ' ' + path).toBe('noindex, noai, noimageai')
-    }
+    await Promise.all([
+      get(request, '/robots.txt', { 'user-agent': ua }, 'text').then((body) => expect(body).toBe(expectedRobots)),
+      ...paths.map(async (path) => {
+        const blocked = await request.get(path, { maxRedirects: 0, headers: { 'user-agent': ua } })
+        expect(blocked.status(), ua + ' ' + path).toBe(403)
+        expect(await blocked.text()).toBe('Forbidden')
+        expect(blocked.headers()['content-signal'], ua + ' ' + path).toBe('search=no, ai-input=no, ai-train=no')
+        expect(blocked.headers()['x-robots-tag'], ua + ' ' + path).toBe('noindex, noai, noimageai')
+      }),
+    ])
   }
-  const [sitemap, llms] = await Promise.all([
+})
+
+test('hashed JS and CSS assets serve immutable cache headers', async ({ request }) => {
+  const assets = await entryAssets(request)
+  await Promise.all(
+    assets.map(async ([path, type]) => {
+      expect(path, String(type)).toBeTruthy()
+      const asset = await request.get(path!, { maxRedirects: 0 })
+      expect(asset.status(), path).toBe(200)
+      expect(asset.headers()['content-type'], path).toMatch(type)
+      expect(asset.headers()['cache-control'], path).toBe('public, max-age=31536000, immutable')
+    }),
+  )
+})
+
+test('sitemap.xml advertises every localized page with hreflang alternates', async ({ request }) => {
+  const [sitemap, repeat] = await Promise.all([
     get(request, '/sitemap.xml', undefined, 'xml'),
-    get(request, '/llms.txt', undefined, 'text'),
+    get(request, '/sitemap.xml', conflicting, 'xml'),
   ])
   const entries = [...sitemap.matchAll(/<url>([\s\S]*?)<\/url>/g)].map((match) => match[1])
-  const pageUrls = prefixes.flatMap((prefix) => pagePaths.map((path) => origin + '/' + prefix + path))
   expect(chapterIds.length).toBe(24)
   const locations = entries.map((entry) => entry.match(/<loc>([^<]+)<\/loc>/)?.[1] ?? '')
   expect([...locations].sort()).toEqual([...pageUrls].sort())
@@ -279,6 +300,14 @@ test('robots and discovery documents advertise every localized page and export',
       pathname,
     ).toEqual(expectedAlternates(pathname.slice(3)))
   }
+  expect(repeat).toBe(sitemap)
+})
+
+test('llms.txt documents policies and links every page and Markdown export', async ({ request }) => {
+  const [llms, repeat] = await Promise.all([
+    get(request, '/llms.txt', undefined, 'text'),
+    get(request, '/llms.txt', conflicting, 'text'),
+  ])
   expect(llms.split('## ')[0]).toContain('spoilers')
   expect(llms.split('## ')[0]).toContain('CC BY-NC-SA 4.0')
   expect(llms.split('## ')[0]).toMatch(
@@ -286,9 +315,7 @@ test('robots and discovery documents advertise every localized page and export',
   )
   expect(llms).toContain('The Introduction and other editorial pages are HTML-only.')
   expect(markdownLinks(llms).sort(), 'llms.txt link set').toEqual([...pageUrls, ...exportUrls].sort())
-
-  expect(await get(request, '/sitemap.xml', conflicting, 'xml')).toBe(sitemap)
-  expect(await get(request, '/llms.txt', conflicting, 'text')).toBe(llms)
+  expect(repeat).toBe(llms)
 })
 
 function checkEditorialShell(html: string, prefix: string, section: string) {

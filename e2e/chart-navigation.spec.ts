@@ -1,6 +1,7 @@
 import type { Page } from '@playwright/test'
 import { test, expect } from './fixtures.ts'
 import { assertCentered } from './chart-helpers.ts'
+import { waitForHydration } from './helpers.ts'
 
 test.use({ viewport: { width: 1440, height: 900 } })
 
@@ -567,4 +568,38 @@ test('scroll updates only minimap viewport and hover re-renders only edges', asy
   expect(counts.minimapStaticPaths).toBe(0)
   expect(counts.minimapStaticRects).toBe(0)
   expect(counts.minimapView).toBe(0)
+})
+
+test.describe(() => {
+  test.use({ viewport: { width: 390, height: 844 } })
+
+  test('search opens a route and date navigation scrolls the chart', async ({ page, guide, search }) => {
+    await guide.gotoChapter('zh', 'intro')
+    await search.open()
+    await search.query('智代线')
+    const first = search.options.first()
+    await first.click()
+    await expect(page).toHaveURL('/zh/guide/tomoyo')
+    for (const size of [
+      { width: 390, height: 844 },
+      { width: 1360, height: 920 },
+    ]) {
+      await page.setViewportSize(size)
+      await expect(page.locator('.zoom-fit')).toBeVisible()
+      const dates = page.getByLabel('跳转到日期', { exact: true })
+      await dates.selectOption({ label: '5月11日' })
+      await page.waitForFunction(() => {
+        const pane = document.querySelector('.viewport')!.getBoundingClientRect()
+        const card = document.querySelector('[data-node=tomoyo_0480]')!.getBoundingClientRect()
+        return card.top >= pane.top && card.bottom <= pane.bottom && card.left >= pane.left && card.right <= pane.right
+      })
+      await page.reload()
+      await waitForHydration(page)
+    }
+    await guide.gotoChapter('zh', 'public/apr-24', 'apr24_0800')
+    const drawer = guide.drawer
+    await expect(drawer.locator('li[aria-current=true]')).toBeVisible()
+    await drawer.locator('[data-target=apr24_0780]').click()
+    await expect(page).toHaveURL((url) => url.href.endsWith('/apr-24?node=apr24_0780'))
+  })
 })

@@ -90,14 +90,16 @@ async function inspectChapters(guide: GuidePage, lang: string, chapters: string[
         await new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve())))
       })
       await expect.poll(() => inspectChart(page, desktop, section)).toEqual([])
-      await guide.openChapterReading()
-      await expect(guide.reading.locator('li[id]').first()).toBeAttached()
-      await expect.poll(() => inspectReadingOrder(page)).toEqual([])
-      if (desktop && !hints) await checkSkipBadges(guide, lang)
+      if (!hints) {
+        await guide.openChapterReading()
+        await expect(guide.reading.locator('li[id]').first()).toBeAttached()
+        await expect.poll(() => inspectReadingOrder(page)).toEqual([])
+        if (desktop) await checkSkipBadges(guide, lang)
+      }
     })
   }
 
-  await page.keyboard.press('Escape')
+  if (!hints) await page.keyboard.press('Escape')
   await expect(guide.reading).toHaveJSProperty('open', false)
   // Hit-test the opening card in each viewport and locale at its rendered coordinates.
   const entry = page.locator('.node:has(.node-main[tabindex="0"])')

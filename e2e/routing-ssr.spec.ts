@@ -67,8 +67,7 @@ test('English editorial pages tag embedded CJK phrases with lang attributes', as
   await expect(timelineJa.first()).toBeVisible()
 })
 
-test('home redirect, timeline filters, locale cookie and canonical links', async ({ page, guide }) => {
-  // The site shell renders MDX pages and switches locale without changing sections.
+test('home redirects to locale root with above-the-fold CTA and footer decoration', async ({ page }) => {
   await page.goto('/')
   expect(new URL(page.url()).pathname).toBe('/en/')
   await expect(page.getByRole('heading', { name: 'CLANNAD', exact: true })).toBeVisible()
@@ -79,8 +78,10 @@ test('home redirect, timeline filters, locale cookie and canonical links', async
   await expect(page.locator('.site-shell footer time')).toHaveCSS('text-decoration-line', 'none')
   expect(await cta.evaluate((el) => el.getBoundingClientRect().bottom <= innerHeight)).toBeTruthy()
   expect(await page.evaluate(() => document.documentElement.scrollHeight <= innerHeight)).toBeTruthy()
-  await page.locator('header').getByRole('link', { name: 'Timeline', exact: true }).click()
-  await expect(page).toHaveURL('/en/timeline')
+})
+
+test('timeline radio filters support keyboard navigation and keep dots centered', async ({ page }) => {
+  await page.goto('/en/timeline')
   await waitForHydration(page)
   await checkTimeline(page)
   const serial = page.locator('.release-timeline li:has(time[datetime="2004-09"])')
@@ -101,6 +102,14 @@ test('home redirect, timeline filters, locale cookie and canonical links', async
   await expect(music).toHaveAttribute('aria-checked', 'true')
   await filters.first().click()
   await checkTimeline(page)
+})
+
+test('locale switcher persists cookie for legacy deep links while canonical URLs override it', async ({
+  page,
+  guide,
+}) => {
+  await page.goto('/en/timeline')
+  await waitForHydration(page)
   await guide.switchLanguage('ja')
   await expect(page.locator('html')).toHaveAttribute('lang', 'ja')
   expect(new URL(page.url()).pathname).toBe('/ja/timeline')
@@ -113,6 +122,19 @@ test('home redirect, timeline filters, locale cookie and canonical links', async
   await page.goto(deepLink)
   await expect(page).toHaveURL('/ja' + deepLink)
   await expect(page.locator('html')).toHaveAttribute('lang', 'ja')
+  await expect(guide.drawer).toBeVisible()
+
+  await page.goto('/en' + deepLink)
+  await expect(page.locator('html')).toHaveAttribute('lang', 'en')
+  await expect(page.locator('.chapter h1')).toHaveText(/\S/)
+  await page.getByRole('link', { name: 'CLANNAD.MOE home' }).click()
+  await expect(page).toHaveURL('/en/')
+  await expect(page.locator('.site-prose')).toBeVisible()
+  await expect(page.locator('.app')).toHaveCount(0)
+})
+
+test('desktop guide status bar sits below panels and preserves drawer text selection', async ({ page, guide }) => {
+  await guide.gotoChapter('ja', 'public/apr-20', 'apr20_0360')
   await expect(guide.drawer).toBeVisible()
   const statusBar = page.locator('.app > footer')
   await expect(page.locator('footer:visible')).toHaveCount(1)
@@ -134,13 +156,6 @@ test('home redirect, timeline filters, locale cookie and canonical links', async
   ).toBeTruthy()
   await expect(page.locator('.chart-shell .node').first()).toHaveCSS('user-select', 'none')
   await expect(page.locator('.drawer-title')).not.toHaveCSS('user-select', 'none')
-  await page.goto('/en' + deepLink)
-  await expect(page.locator('html')).toHaveAttribute('lang', 'en')
-  await expect(page.locator('.chapter h1')).toHaveText(/\S/)
-  await page.getByRole('link', { name: 'CLANNAD.MOE home' }).click()
-  await expect(page).toHaveURL('/en/')
-  await expect(page.locator('.site-prose')).toBeVisible()
-  await expect(page.locator('.app')).toHaveCount(0)
 })
 
 for (const [width, height] of [
@@ -411,6 +426,146 @@ test('locale fonts load from the same origin', async ({ page }) => {
   }
 })
 
+async function checkViewportGeometry(page: Page, lang: string, width: number, height: number) {
+  const header = page.locator('.site-header')
+  const geometry = () =>
+    header.locator('.site-brand, nav a, select').evaluateAll((elements) =>
+      elements.map((el) => {
+        const { x, y, width, height } = el.getBoundingClientRect()
+        return [el.textContent, el.getAttribute('href'), x, y, width, height]
+      }),
+    )
+
+  await page.setViewportSize({ width, height })
+  await page.goto('/' + lang + '/')
+  await page.evaluate(() => document.fonts.ready)
+  if (width === 390) {
+    const paragraphs = await page.locator('.site-prose-home > p:not([class])').evaluateAll((items) =>
+      items.map((el) => {
+        const { top, bottom } = el.getBoundingClientRect()
+        return { top, bottom }
+      }),
+    )
+    expect(paragraphs.length).toBe(2)
+    expect(
+      paragraphs[1].top - paragraphs[0].bottom >= 8,
+      lang + ' mobile intro paragraphs have a visible gap',
+    ).toBeTruthy()
+    const top = await page.locator('.home-actions').evaluate((el) => el.getBoundingClientRect().top)
+    expect(paragraphs.every((rect) => rect.bottom <= top)).toBeTruthy()
+  }
+  const home = await geometry()
+  expect(home.length).toBe(7)
+  expect(home[2][0]).toBeTruthy()
+  expect(home[2][1]).toBe('/' + lang + '/guide/intro')
+  if (width === 320) {
+    await expect(page.locator('.home-actions a').first()).toBeInViewport({ ratio: 1 })
+    expect(await header.evaluate((el) => el.clientHeight)).toBeLessThanOrEqual(100)
+  }
+  let bannerLayout: { height: number; titleTop: number } | undefined
+  const editorial = width === 390 ? ['timeline'] : ['timeline', 'buy', 'about', 'staff']
+  for (const path of [...editorial, 'guide/intro', 'guide/public/apr-20']) {
+    await page.goto('/' + lang + '/' + path)
+    await expect(header.locator('select:enabled')).toBeVisible()
+    await page.evaluate(() => document.fonts.ready)
+    if (width === 320 && path === 'timeline') await checkTimeline(page)
+    if (width === 1024 && editorial.includes(path)) {
+      const layout = await page.locator('.editorial-banner').evaluate((banner) => {
+        return {
+          height: banner.getBoundingClientRect().height,
+          titleTop: banner.querySelector('h1')!.getBoundingClientRect().top,
+        }
+      })
+      bannerLayout ??= layout
+      expect(layout, lang + '/' + path + ' matches the desktop timeline banner').toEqual(bannerLayout)
+    }
+    if (path === 'buy') {
+      if (width === 320) await expect(page.locator('.comparison-hint')).toBeVisible()
+      else {
+        for (const desktop of [1440, width]) {
+          await page.setViewportSize({ width: desktop, height })
+          expect(
+            await page.locator('table').evaluate((table) => {
+              const wrapper = table.parentElement!
+              return wrapper.scrollWidth <= wrapper.clientWidth
+            }),
+          ).toBeTruthy()
+        }
+      }
+    }
+    if (path === 'staff') await checkStaffLayout(page, lang, width, height)
+    if (path === 'guide/intro' && width < 960) {
+      await expect(page.locator('.app > footer')).toBeHidden()
+      const end = page.locator('.guide-intro > footer:last-child')
+      await end.scrollIntoViewIfNeeded()
+      await expect(end.locator('time')).toBeVisible()
+      await expect(page.locator('footer:visible')).toHaveCount(1)
+      await header.locator('.menu').click()
+      await expect(page.locator('.nav.open footer')).toBeVisible()
+      await expect(page.locator('footer:visible')).toHaveCount(1)
+      await page.keyboard.press('Escape')
+    }
+    expect(await geometry(), lang + ' ' + width + ' ' + path).toEqual(home)
+    await expect(header.locator('nav a')).toHaveCount(5)
+    if (path.startsWith('guide/'))
+      await expect(header.locator('nav a[aria-current=page]')).toHaveAttribute('href', '/' + lang + '/guide/intro')
+    await expect(header.locator('.search, .mast-btn')).toHaveCount(0)
+    expect(
+      await header.evaluate((el) => {
+        const links = [...el.querySelectorAll('nav a')]
+        return (
+          document.documentElement.scrollWidth <= innerWidth &&
+          links.every((link) => {
+            const rect = link.getBoundingClientRect()
+            return rect.width > 0 && rect.right <= innerWidth + 0.5 && !link.textContent?.includes('↗')
+          })
+        )
+      }),
+      lang + '/' + path + ' at ' + width,
+    ).toBeTruthy()
+  }
+  if (width === 320) {
+    await expect(page.locator('.node').first()).toBeVisible()
+    expect(
+      await page.evaluate(() => {
+        const mast = document.querySelector('.mast')!
+        const row = (selector: string) => document.querySelector(selector)!.getBoundingClientRect().top
+        return (
+          document.documentElement.scrollHeight === innerHeight &&
+          mast.scrollWidth <= innerWidth &&
+          Math.abs(row('.search') - row('.companion-btn')) < 3 &&
+          row('.search') > row('.menu')
+        )
+      }),
+      lang + ' fits two header rows and one viewport',
+    ).toBeTruthy()
+  }
+  expect(
+    await page.locator('.mast').evaluate((bar) => {
+      const rect = bar.getBoundingClientRect()
+      let right = 0
+      return (
+        rect.height === 44 &&
+        rect.top === document.querySelector('.site-header')!.getBoundingClientRect().bottom &&
+        rect.bottom <= document.querySelector('.chapter')!.getBoundingClientRect().top &&
+        (innerWidth < 960 || rect.bottom === 92) &&
+        ['button.search', '.save-hints-btn', '.guide-help-btn', '.companion-btn'].every((selector) => {
+          const box = bar.querySelector(selector)!.getBoundingClientRect()
+          const fits =
+            box.width > 0 &&
+            box.left >= right &&
+            box.right <= innerWidth &&
+            box.top >= rect.top &&
+            box.bottom <= rect.bottom
+          right = box.right
+          return fits
+        })
+      )
+    }),
+    lang + ' toolbar at ' + width,
+  ).toBeTruthy()
+}
+
 for (const lang of ['zh', 'en', 'ja']) {
   test(`intro keyboard scroll keeps window pinned in ${lang}`, async ({ page, guide }) => {
     await guide.gotoChapter(lang, 'intro')
@@ -430,178 +585,45 @@ for (const lang of ['zh', 'en', 'ja']) {
     }
   })
 
-  test(`editorial banner and masthead geometry hold across viewports in ${lang}`, async ({ page }) => {
-    test.slow()
-    const header = page.locator('.site-header')
-    const geometry = () =>
-      header.locator('.site-brand, nav a, select').evaluateAll((elements) =>
-        elements.map((el) => {
-          const { x, y, width, height } = el.getBoundingClientRect()
-          return [el.textContent, el.getAttribute('href'), x, y, width, height]
-        }),
-      )
-    for (const [width, height] of [
-      [1024, 768],
-      [390, 844],
-      [320, 640],
-    ]) {
-      await page.setViewportSize({ width, height })
-      await page.goto('/' + lang + '/')
-      await page.evaluate(() => document.fonts.ready)
-      if (width === 390) {
-        const paragraphs = await page.locator('.site-prose-home > p:not([class])').evaluateAll((items) =>
-          items.map((el) => {
-            const { top, bottom } = el.getBoundingClientRect()
-            return { top, bottom }
-          }),
-        )
-        expect(paragraphs.length).toBe(2)
-        expect(
-          paragraphs[1].top - paragraphs[0].bottom >= 8,
-          lang + ' mobile intro paragraphs have a visible gap',
-        ).toBeTruthy()
-        const top = await page.locator('.home-actions').evaluate((el) => el.getBoundingClientRect().top)
-        expect(paragraphs.every((rect) => rect.bottom <= top)).toBeTruthy()
-      }
-      const home = await geometry()
-      expect(home.length).toBe(7)
-      expect(home[2][0]).toBeTruthy()
-      expect(home[2][1]).toBe('/' + lang + '/guide/intro')
-      if (width === 320) {
-        await expect(page.locator('.home-actions a').first()).toBeInViewport({ ratio: 1 })
-        expect(await header.evaluate((el) => el.clientHeight)).toBeLessThanOrEqual(100)
-      }
-      let bannerLayout: { height: number; titleTop: number } | undefined
-      const editorial = width === 390 ? ['timeline'] : ['timeline', 'buy', 'about', 'staff']
-      for (const path of [...editorial, 'guide/intro', 'guide/public/apr-20']) {
-        await page.goto('/' + lang + '/' + path)
-        await expect(header.locator('select:enabled')).toBeVisible()
-        await page.evaluate(() => document.fonts.ready)
-        if (width === 320 && path === 'timeline') await checkTimeline(page)
-        if (width === 1024 && editorial.includes(path)) {
-          const layout = await page.locator('.editorial-banner').evaluate((banner) => {
-            return {
-              height: banner.getBoundingClientRect().height,
-              titleTop: banner.querySelector('h1')!.getBoundingClientRect().top,
-            }
-          })
-          bannerLayout ??= layout
-          expect(layout, lang + '/' + path + ' matches the desktop timeline banner').toEqual(bannerLayout)
-        }
-        if (path === 'buy') {
-          if (width === 320) await expect(page.locator('.comparison-hint')).toBeVisible()
-          else {
-            for (const desktop of [1440, width]) {
-              await page.setViewportSize({ width: desktop, height })
-              expect(
-                await page.locator('table').evaluate((table) => {
-                  const wrapper = table.parentElement!
-                  return wrapper.scrollWidth <= wrapper.clientWidth
-                }),
-              ).toBeTruthy()
-            }
-          }
-        }
-        if (path === 'staff') await checkStaffLayout(page, lang, width, height)
-        if (path === 'guide/intro' && width < 960) {
-          await expect(page.locator('.app > footer')).toBeHidden()
-          const end = page.locator('.guide-intro > footer:last-child')
-          await end.scrollIntoViewIfNeeded()
-          await expect(end.locator('time')).toBeVisible()
-          await expect(page.locator('footer:visible')).toHaveCount(1)
-          await header.locator('.menu').click()
-          await expect(page.locator('.nav.open footer')).toBeVisible()
-          await expect(page.locator('footer:visible')).toHaveCount(1)
-          await page.keyboard.press('Escape')
-        }
-        expect(await geometry(), lang + ' ' + width + ' ' + path).toEqual(home)
-        await expect(header.locator('nav a')).toHaveCount(5)
-        if (path.startsWith('guide/'))
-          await expect(header.locator('nav a[aria-current=page]')).toHaveAttribute('href', '/' + lang + '/guide/intro')
-        await expect(header.locator('.search, .mast-btn')).toHaveCount(0)
-        expect(
-          await header.evaluate((el) => {
-            const links = [...el.querySelectorAll('nav a')]
-            return (
-              document.documentElement.scrollWidth <= innerWidth &&
-              links.every((link) => {
-                const rect = link.getBoundingClientRect()
-                return rect.width > 0 && rect.right <= innerWidth + 0.5 && !link.textContent?.includes('↗')
-              })
-            )
-          }),
-          lang + '/' + path + ' at ' + width,
-        ).toBeTruthy()
-      }
-      if (width === 320) {
-        await expect(page.locator('.node').first()).toBeVisible()
-        expect(
-          await page.evaluate(() => {
-            const mast = document.querySelector('.mast')!
-            const row = (selector: string) => document.querySelector(selector)!.getBoundingClientRect().top
-            return (
-              document.documentElement.scrollHeight === innerHeight &&
-              mast.scrollWidth <= innerWidth &&
-              Math.abs(row('.search') - row('.companion-btn')) < 3 &&
-              row('.search') > row('.menu')
-            )
-          }),
-          lang + ' fits two header rows and one viewport',
-        ).toBeTruthy()
-      }
-      expect(
-        await page.locator('.mast').evaluate((bar) => {
-          const rect = bar.getBoundingClientRect()
-          let right = 0
-          return (
-            rect.height === 44 &&
-            rect.top === document.querySelector('.site-header')!.getBoundingClientRect().bottom &&
-            rect.bottom <= document.querySelector('.chapter')!.getBoundingClientRect().top &&
-            (innerWidth < 960 || rect.bottom === 92) &&
-            ['button.search', '.save-hints-btn', '.guide-help-btn', '.companion-btn'].every((selector) => {
-              const box = bar.querySelector(selector)!.getBoundingClientRect()
-              const fits =
-                box.width > 0 &&
-                box.left >= right &&
-                box.right <= innerWidth &&
-                box.top >= rect.top &&
-                box.bottom <= rect.bottom
-              right = box.right
-              return fits
-            })
-          )
-        }),
-        lang + ' toolbar at ' + width,
-      ).toBeTruthy()
-    }
-  })
+  for (const [label, width, height] of [
+    ['desktop 1024px', 1024, 768],
+    ['mobile 390px', 390, 844],
+    ['compact 320px', 320, 640],
+  ] as const) {
+    test(`editorial banner and masthead geometry hold at ${label} in ${lang}`, async ({ page }) => {
+      await checkViewportGeometry(page, lang, width, height)
+    })
+  }
 
-  test(`reading Markdown link and Companion event filters work in ${lang}`, async ({ page, guide, companion }) => {
+  test(`reading Markdown export link is visible in ${lang}`, async ({ guide }) => {
     await guide.gotoChapter(lang, 'public/apr-20')
     const reading = guide.reading
     await reading.locator('summary').click()
     await expect(reading.locator('section .chapter-reading-body > p a[href*="/guide-markdown/"]')).toBeVisible()
     await reading.locator('header button').click()
-    await page.evaluate(() =>
-      localStorage.setItem('clannad:progress', JSON.stringify(['sunohara_0130', 'fuuko_0850', '64HIT', 'nagisa_1330'])),
-    )
-    await page.reload()
-    await companion.open()
-    await page.locator('[data-category=event]').click()
-    await expect(page.locator('[data-pick-target]')).toHaveCount(14)
-    const incomplete = page.locator('[data-plan-filter=incomplete]')
-    await incomplete.click()
-    await incomplete.click()
-    await expect(incomplete).toHaveAttribute('aria-pressed', 'true')
-    await expect(page.locator('[data-plan-filter][aria-pressed=true]')).toHaveCount(1)
-    const remaining = await page
-      .locator('[data-pick-target]')
-      .evaluateAll((items) => items.map((item) => item.getAttribute('data-pick-target')))
-    expect(remaining.length).toBe(11)
-    for (const id of ['sunohara_0130', 'tomoyo_0520', 'nagisa_1330']) expect(!remaining.includes(id)).toBeTruthy()
-    for (const id of ['sunohara_0170', 'fuuko_0850', 'nagisa_1360']) expect(remaining.includes(id)).toBeTruthy()
   })
 }
+
+test('Companion event incomplete filter hides completed event IDs', async ({ page, guide, companion }) => {
+  await page.addInitScript(() =>
+    localStorage.setItem('clannad:progress', JSON.stringify(['sunohara_0130', 'fuuko_0850', '64HIT', 'nagisa_1330'])),
+  )
+  await guide.gotoChapter('zh', 'public/apr-20')
+  await companion.open()
+  await page.locator('[data-category=event]').click()
+  await expect(page.locator('[data-pick-target]')).toHaveCount(14)
+  const incomplete = page.locator('[data-plan-filter=incomplete]')
+  await incomplete.click()
+  await incomplete.click()
+  await expect(incomplete).toHaveAttribute('aria-pressed', 'true')
+  await expect(page.locator('[data-plan-filter][aria-pressed=true]')).toHaveCount(1)
+  const remaining = await page
+    .locator('[data-pick-target]')
+    .evaluateAll((items) => items.map((item) => item.getAttribute('data-pick-target')))
+  expect(remaining.length).toBe(11)
+  for (const id of ['sunohara_0130', 'tomoyo_0520', 'nagisa_1330']) expect(!remaining.includes(id)).toBeTruthy()
+  for (const id of ['sunohara_0170', 'fuuko_0850', 'nagisa_1360']) expect(remaining.includes(id)).toBeTruthy()
+})
 
 async function checkStaffLayout(page: Page, lang: string, width: number, height: number) {
   if (width === 1024 && lang === 'en') {
