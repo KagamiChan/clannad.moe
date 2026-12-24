@@ -297,7 +297,14 @@ export function nodeSchemas(zod: typeof z) {
         semanticKind: z.literal('condition'),
         kind: z.literal('condition'),
       })
-      .refine((n) => !!n.conditionRef !== !!n.conditionBasis, 'Expected exactly one condition reference or basis')
+      .refine(
+        (n) => Boolean(n.conditionRef || n.conditionFormula || n.conditionBasis),
+        'Expected conditionRef, conditionFormula, or conditionBasis',
+      )
+      .refine(
+        (n) => !(n.conditionBasis && (n.conditionRef || n.conditionFormula)),
+        'conditionBasis cannot be declared alongside conditionRef or conditionFormula',
+      )
       .refine(canonicalGuard, 'Redundant branch mapping for flag guard')
       .refine(
         (n) => !n.conditionFormula || !isDisplayableFormula(n.conditionFormula) || !n.comment?.rules,

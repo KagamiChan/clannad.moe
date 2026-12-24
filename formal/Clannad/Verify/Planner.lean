@@ -913,7 +913,7 @@ private def evalEndingSummaries (book : Array Guide.Section) (g : Export) (nodes
       sectionLightOutcomes := sectionLightOutcomes.insert lo.cardId
     for n in ch.nodes do
       nodeSection := nodeSection.insert n.id ch.sectionId
-      if n.conditionBasis.any (· != .retired) then
+      if n.conditionFormula.isSome || n.conditionBasis.any (· != .retired) then
         abstractedCards := abstractedCards.insert n.id
       if let some ek := n.endingKind then
         expected := expected.insert n.id (ch.sectionId, ek.toString)

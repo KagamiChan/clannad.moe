@@ -18,6 +18,7 @@ export type EndingSectionMeta = {
     id: string
     kind: string
     endingKind?: 'good' | 'true' | 'bad' | 'ending'
+    conditionFormula?: unknown
     conditionBasis?: 'counter' | 'aggregate' | 'routeState' | 'sourceGuard' | 'retired'
   }[]
   clearAwards?: readonly { cardId: string; flag: number }[]
@@ -112,7 +113,9 @@ export function projectEndingSummaries(
     const sectionLightOutcomes = new Set((section.lightOutcomes ?? []).map((o) => o.cardId))
     for (const cardId of sectionLightOutcomes) lightOutcomeCards.add(cardId)
     for (const node of section.nodes) {
-      if (node.conditionBasis && node.conditionBasis !== 'retired') abstractedNodes.add(node.id)
+      if (node.conditionFormula || (node.conditionBasis && node.conditionBasis !== 'retired')) {
+        abstractedNodes.add(node.id)
+      }
       if (node.endingKind) {
         quitSet.add(node.id)
         endingTargets.push({ id: node.id, sectionId: section.sectionId, endingKind: node.endingKind })

@@ -16,6 +16,7 @@ type GuideJump = {
 }
 export type NodeRef = { kind: 'node'; sectionId: string; nodeId: string }
 export type ChoiceRef = { sectionId: string; nodeId: string }
+export type ConditionBasis = 'counter' | 'aggregate' | 'routeState' | 'sourceGuard' | 'retired'
 export type ConditionFormula =
   | { kind: 'picked'; ref: ChoiceRef }
   | { kind: 'observed'; ref: ChoiceRef }

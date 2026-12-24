@@ -299,7 +299,6 @@
           }
         }
       ],
-      "conditionBasis": "sourceGuard",
       "conditionFormula": {
         "kind": "not",
         "expr": {

@@ -268,6 +268,7 @@ test('CLANNAD-only paths route to run-clannad=true and run-steam=false', () => {
     'scripts/verify/run-guide-mutations.ts',
     'scripts/verify/guide-mutations.json',
     'scripts/web/validate.ts',
+    'scripts/web/validate-guide.ts',
     'scripts/web/validate-skip-causes.ts',
     'scripts/web/validate-ui.ts',
     ...CLANNAD_PACKAGE_FILES,

@@ -296,3 +296,17 @@ test('stage classifiers separate semantic rejections from spawn errors, signals,
     fs.rmSync(tmpDir, { recursive: true, force: true })
   }
 })
+
+test('validate-stage schema mutation is classified as rejected rather than harness error', () => {
+  const corpus = loadMutationCorpus()
+  const entry = corpus.mutations.find((m) => m.id === 'condition-basis-kotomi-0650-counter-to-source-guard')
+  assert.ok(entry, 'Expected condition-basis-kotomi-0650-counter-to-source-guard in guide-mutations.json')
+  const result = runMutationCase(entry, {
+    corpusPath: '/tmp/unused-corpus.json',
+    verifyBin: '/tmp/unused-verify-bin',
+  })
+  assert.equal(result.actual, 'rejected')
+  assert.equal(result.stage, 'validate')
+  assert.equal(result.matchedExpectation, true)
+  assert.match(result.diagnostic ?? '', /conditionBasis cannot be declared alongside/)
+})

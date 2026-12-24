@@ -848,7 +848,6 @@
     {
       "id": "nagisa_0980",
       "kind": "condition",
-      "conditionBasis": "aggregate",
       "textId": "node.nagisa_0980.text",
       "jumps": [],
       "clicks": {
@@ -1180,7 +1179,6 @@
     {
       "id": "nagisa_1100",
       "kind": "condition",
-      "conditionBasis": "aggregate",
       "textId": "node.nagisa_1100.text",
       "jumps": [],
       "clicks": {
@@ -1765,7 +1763,6 @@
     {
       "id": "nagisa_1270",
       "kind": "condition",
-      "conditionBasis": "aggregate",
       "textId": "node.nagisa_1270.text",
       "jumps": [],
       "clicks": {
@@ -1927,7 +1924,6 @@
     {
       "id": "nagisa_1320",
       "kind": "condition",
-      "conditionBasis": "aggregate",
       "textId": "node.nagisa_1320.text",
       "jumps": [],
       "clicks": {
@@ -2304,7 +2300,6 @@
     {
       "id": "nagisa_1600",
       "kind": "condition",
-      "conditionBasis": "aggregate",
       "textId": "node.nagisa_1600.text",
       "jumps": [],
       "clicks": {
@@ -2728,7 +2723,6 @@
     {
       "id": "nagisa_1660",
       "kind": "condition",
-      "conditionBasis": "sourceGuard",
       "textId": "node.nagisa_1660.text",
       "jumps": [],
       "clicks": {
@@ -2916,7 +2910,6 @@
           "line": 648
         }
       ],
-      "conditionBasis": "sourceGuard",
       "conditionFormula": {
         "kind": "not",
         "expr": {
@@ -3805,7 +3798,6 @@
     {
       "id": "nagisa_0390",
       "kind": "condition",
-      "conditionBasis": "sourceGuard",
       "textId": "node.nagisa_0390.text",
       "boardId": "group_nagisa_0390",
       "jumps": [],
@@ -4252,7 +4244,6 @@
     {
       "id": "nagisa_0540",
       "kind": "condition",
-      "conditionBasis": "sourceGuard",
       "textId": "node.nagisa_0540.text",
       "boardId": "group_nagisa_0540",
       "jumps": [],
@@ -4612,7 +4603,6 @@
     {
       "id": "nagisa_0690",
       "kind": "condition",
-      "conditionBasis": "sourceGuard",
       "textId": "node.nagisa_0690.text",
       "boardId": "group_nagisa_0690",
       "jumps": [],
@@ -4915,7 +4905,6 @@
     {
       "id": "nagisa_0800",
       "kind": "condition",
-      "conditionBasis": "sourceGuard",
       "textId": "node.nagisa_0800.text",
       "boardId": "group_nagisa_0800",
       "jumps": [],
@@ -5333,7 +5322,6 @@
     {
       "id": "nagisa_1420",
       "kind": "condition",
-      "conditionBasis": "aggregate",
       "textId": "node.nagisa_1420.text",
       "jumps": [],
       "clicks": {
