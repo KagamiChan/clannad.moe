@@ -1,6 +1,6 @@
 # Repository Architecture
 
-Overview of the active components in `clannad-visual-guidebook`. For coding conventions and editorial/proof policies, see [../AGENTS.md](../AGENTS.md).
+Overview of the active components in `clannad-dot-moe`. For coding conventions and editorial/proof policies, see [../AGENTS.md](../AGENTS.md).
 
 ## Top-Level Layout
 
