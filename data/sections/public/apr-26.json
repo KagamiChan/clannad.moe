@@ -60,7 +60,6 @@
       },
       "routeBadges": [],
       "asideNoteIds": [],
-      "conditionBasis": "routeState",
       "conditionFormula": {
         "kind": "picked",
         "ref": {

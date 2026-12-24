@@ -1,4 +1,5 @@
 import { historyDiagram } from './history-diagram.ts'
+import { resolveConditionBasis } from '@clannad/core/condition-formula'
 import { flagBit, forward, initialState, type State, type Value } from '@clannad/core/planner-transition'
 import { createPathPlanner, matchesSavePrefix } from '@clannad/core/path-planner'
 import { liveQuestions, loadGuide } from './guide-loader.ts'
@@ -75,6 +76,8 @@ export function generateGraph(guide = loadGuide()) {
     }
   }
   const { clears: bindings } = guide.saves
+  const counterFlags = new Set(bindings.filter((c) => c.kind === 'counter').map((c) => c.flag))
+  const basisOf = (node: SourceNode) => resolveConditionBasis(node, counterFlags)
   const unlock = bindings.flatMap((c) => ('unlock' in c && c.unlock ? [clear(c.flag)] : []))
   const replayClear = bindings.find((c) => c.kind === 'clear' && c.replay)!.flag
   const spend = bindings.find((c) => c.kind === 'spend')!
@@ -353,7 +356,8 @@ export function generateGraph(guide = loadGuide()) {
   function applyCondition(parent: SourceNode, child: SourceNode, edge: PlannerEdge) {
     const add = (gate: Gate) => (edge.gates ??= []).push(gate)
     if (!parent.conditionRef) {
-      if (parent.conditionBasis) edge.basis = parent.conditionBasis
+      const basis = basisOf(parent)
+      if (basis) edge.basis = basis
       return
     }
     // Visiting the father gates the follow-up menu. Its own answer is
@@ -414,7 +418,7 @@ export function generateGraph(guide = loadGuide()) {
         }
         if (guards) {
           const paths = guide.branches.get(to) ? [guards] : guards.map((gate) => [{ ...gate, matches: !gate.matches }])
-          return paths.map((gates) => ({ to, gates, basis: node.conditionBasis ?? 'sourceGuard', modeled: true }))
+          return paths.map((gates) => ({ to, gates, basis: basisOf(node) ?? 'sourceGuard', modeled: true }))
         }
         const predicate =
           check ?? (child.requiresClause && compileFormula(node, guide.clauses.get(child.requiresClause)!))
@@ -431,9 +435,9 @@ export function generateGraph(guide = loadGuide()) {
                   : undefined
             if (!context) throw Error('Missing formula menu at ' + node.id)
             const absent = { ...history(child, context, false), accepts: [null] }
-            return paths.map((gates) => ({ to, gates: [...gates, absent], basis: node.conditionBasis, modeled: true }))
+            return paths.map((gates) => ({ to, gates: [...gates, absent], basis: basisOf(node), modeled: true }))
           }
-          return paths.map((gates) => ({ to, gates, basis: node.conditionBasis, modeled: true }))
+          return paths.map((gates) => ({ to, gates, basis: basisOf(node), modeled: true }))
         }
         const edge: PlannerEdge = { to }
         if (node.kind === 'condition') applyCondition(node, child, edge)

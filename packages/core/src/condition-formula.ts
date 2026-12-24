@@ -1,5 +1,40 @@
 import { localeParenPair, localeSeparator, localeSlash, type LangKey } from './language.ts'
-import type { ChoiceRef, CommentSelectSegment, ConditionFormula, GraphNode, NeutralSection } from './types.ts'
+import type {
+  ChoiceRef,
+  CommentSelectSegment,
+  ConditionBasis,
+  ConditionFormula,
+  GraphNode,
+  NeutralSection,
+} from './types.ts'
+
+export function deriveConditionBasis(
+  formula: ConditionFormula,
+  counterFlags: ReadonlySet<number>,
+): Exclude<ConditionBasis, 'retired'> {
+  switch (formula.kind) {
+    case 'orbs':
+    case 'atLeast':
+      return 'counter'
+    case 'flag':
+      return counterFlags.has(formula.flag) ? 'counter' : 'sourceGuard'
+    case 'all':
+    case 'any':
+      return formula.routes?.length ? 'routeState' : 'aggregate'
+    case 'not':
+      return deriveConditionBasis(formula.expr, counterFlags)
+    case 'picked':
+    case 'observed':
+      return 'sourceGuard'
+  }
+}
+
+export function resolveConditionBasis(
+  node: { conditionFormula?: ConditionFormula; conditionBasis?: ConditionBasis },
+  counterFlags: ReadonlySet<number>,
+): ConditionBasis | undefined {
+  return node.conditionFormula ? deriveConditionBasis(node.conditionFormula, counterFlags) : node.conditionBasis
+}
 
 export function formulaBranches(section: NeutralSection, id: string) {
   const targets = new Set(section.edges.filter((edge) => edge.from === id).map((edge) => edge.to))

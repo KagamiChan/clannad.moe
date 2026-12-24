@@ -1,3 +1,5 @@
+import { resolveConditionBasis } from '@clannad/core/condition-formula'
+import { counterFlags } from '@clannad/core/manifest-data'
 import { isDrawnEdge } from '@clannad/core/menu-table'
 import { classifyDetailNode, type SemanticNodeKind } from '@clannad/core/node-schema'
 import { isReplay, visualKind, type CardKind } from './node-schema.ts'
@@ -356,7 +358,7 @@ export function projectNodeSemantics(
   section: Section,
   node: GraphNode,
   facts: ReturnType<typeof nodeFacts>,
-  options: { qualifiedTitle: string; savePoint?: ActiveSavePoint },
+  options: { qualifiedTitle: string; savePoint?: ActiveSavePoint; counterFlags?: ReadonlySet<number> },
 ): NodeSemanticProjection {
   const { model } = facts
   const { qualifiedTitle, savePoint } = options
@@ -395,7 +397,8 @@ export function projectNodeSemantics(
 
   const req = node.progressRequirement ?? (node.conditionFormula?.kind === 'orbs' ? node.conditionFormula : undefined)
   const orbRequirement = req?.kind === 'orbs' ? req : undefined
-  const basisKey = node.conditionBasis ? CONDITION_BASIS_KEYS[node.conditionBasis] : undefined
+  const basis = resolveConditionBasis(node, options.counterFlags ?? counterFlags)
+  const basisKey = basis ? CONDITION_BASIS_KEYS[basis] : undefined
   const conditionBasis: NodeSemanticProjection['conditionBasis'] = {
     basisKey,
     orbRequirement,
@@ -404,9 +407,12 @@ export function projectNodeSemantics(
       basisKey &&
       !facts.rules?.length &&
       !facts.hint &&
-      !node.progressRequirement,
+      !node.progressRequirement &&
+      !orbRequirement,
     ),
-    showOrbInChapter: Boolean(model.semanticKind === 'condition' && node.progressRequirement?.kind === 'orbs'),
+    showOrbInChapter: Boolean(
+      model.semanticKind === 'condition' && orbRequirement && !facts.rules?.length && !facts.hint,
+    ),
   }
 
   const tail: SemanticBlockKind[] = ['jumps', 'routes', 'commentNote', 'paths', 'events', 'referenced']

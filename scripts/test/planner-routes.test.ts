@@ -213,7 +213,7 @@ test('prior clears and the first-run assumption stay separate from dated automat
   }
   assert.ok(plan.conditions.some((c) => c.node === 'tomoyo_0900' && c.prior && c.modeled))
   for (const day of [19, 20, 21]) {
-    assert.ok(plan.conditions.some((c) => c.date === 'apr' + day + '_0010' && c.basis === 'routeState' && !c.prior))
+    assert.ok(plan.conditions.some((c) => c.date === 'apr' + day + '_0010' && c.basis === 'aggregate' && !c.prior))
   }
 })
 

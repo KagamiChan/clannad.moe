@@ -26,7 +26,6 @@
     {
       "id": "apr21_0020",
       "kind": "condition",
-      "conditionBasis": "routeState",
       "textId": "node.apr21_0020.text",
       "jumps": [],
       "clicks": {
@@ -504,7 +503,6 @@
           }
         }
       ],
-      "conditionBasis": "routeState",
       "conditionFormula": {
         "kind": "all",
         "items": [
@@ -837,7 +835,6 @@
           }
         }
       ],
-      "conditionBasis": "sourceGuard",
       "conditionFormula": {
         "kind": "not",
         "expr": {
@@ -1445,7 +1442,6 @@
     {
       "id": "apr21_0560",
       "kind": "condition",
-      "conditionBasis": "routeState",
       "textId": "node.apr21_0560.text",
       "boardId": "group_apr21_0530",
       "jumps": [],

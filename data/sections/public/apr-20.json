@@ -26,7 +26,6 @@
     {
       "id": "apr20_0020",
       "kind": "condition",
-      "conditionBasis": "routeState",
       "textId": "node.apr20_0020.text",
       "jumps": [],
       "clicks": {
@@ -961,7 +960,6 @@
     {
       "id": "apr20_0280",
       "kind": "condition",
-      "conditionBasis": "aggregate",
       "textId": "node.apr20_0280.text",
       "boardId": "group_apr20_0240",
       "jumps": [],
