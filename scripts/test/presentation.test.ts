@@ -3,11 +3,13 @@ import { auditGeometry, crossing } from '../web/geometry.ts'
 import { buildOptionAttribution, hasRemainingCommentBody } from '@clannad/core/option-events'
 import { presentationServer, renderSurface } from '../../packages/web/presentation-test.ts'
 import {
+  attachRetryOutcomes,
   chapterTitles,
   displayKinds,
   historyLabel,
   presentChapter,
   nodeFacts,
+  retryRuleFor,
   sourceKind,
 } from '../../packages/web/src/presentation.ts'
 import { renderChapterMarkdown } from '../../packages/web/src/chapter-markdown.ts'
@@ -1770,4 +1772,50 @@ test('clearRequirementLabel and savePointsForGuide format multi-ending clears ac
     const absent = ui.ui_plan_clear_absent.replace('{target}', expected)
     assert.ok(missing.includes(absent), `${lang} save-point missing should include ${absent}`)
   }
+})
+
+test('canonical retry rules project from jumps onto parentRetry and menus without aside duplication', () => {
+  const retryNode: Parameters<typeof retryRuleFor>[0] = {
+    id: 'opt_1',
+    kind: 'option',
+    text: 'Option 1',
+    routeBadges: [],
+    jumps: [
+      {
+        kind: 'retry',
+        target: { sectionId: 'test', nodeId: 'menu_1' },
+        internal: true,
+        retry: { kind: 'conditional-retry', text: 'Rule A' },
+      },
+    ],
+  }
+  const plainRetryNode: Parameters<typeof retryRuleFor>[0] = {
+    id: 'opt_2',
+    kind: 'option',
+    text: 'Option 2',
+    asideNotes: ['Level note'],
+    routeBadges: [],
+    jumps: [{ kind: 'retry', target: { sectionId: 'test', nodeId: 'menu_1' }, internal: true }],
+  }
+  assert.deepEqual(retryRuleFor(retryNode), {
+    parentId: 'menu_1',
+    kind: 'conditional-retry',
+    trigger: 'Rule A',
+  })
+  assert.equal(retryRuleFor(plainRetryNode), undefined)
+
+  const menu: SteamMenu = {
+    scriptMenuId: 'm1',
+    parentId: 'menu_1',
+    role: 'live-choice',
+    choices: [
+      { index: 0, text: 'Option 1', nodeId: 'opt_1' },
+      { index: 1, text: 'Option 2', nodeId: 'opt_2' },
+      { index: 2, text: 'Exit', nodeId: null, outcome: { kind: 'exit', text: 'Leave' } },
+    ],
+  }
+  const [projected] = attachRetryOutcomes([menu], [retryNode, plainRetryNode])
+  assert.deepEqual(projected.choices[0].outcome, { kind: 'conditional-retry', text: 'Rule A' })
+  assert.equal(projected.choices[1].outcome, undefined)
+  assert.deepEqual(projected.choices[2].outcome, { kind: 'exit', text: 'Leave' })
 })

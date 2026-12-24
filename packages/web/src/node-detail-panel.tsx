@@ -187,17 +187,24 @@ function NodeDetailShell({ kind, children, ...props }: Props & { kind: SemanticN
             </Button>
           )}
           {parentRetry && (
-            <Button
-              className={'retry-parent ' + action}
-              data-retry-target={parentRetry.parentId}
-              onClick={() => jumpToNode(sectionId, parentRetry.parentId)}
-            >
-              {parentRetry.kind === 'conditional-retry'
-                ? m.ui_conditional_retry({}, locale)
-                : m.ui_retry_menu({}, locale)}
-              {localeSeparator(lang)}
-              <ReferenceToken reference={{ nodeId: parentRetry.parentId }}>{parentRetry.trigger}</ReferenceToken>
-            </Button>
+            <div className="grid gap-1.5">
+              <p className="detail-retry-outcome text-sm leading-relaxed text-[var(--ink-secondary)]">
+                {parentRetry.trigger}
+              </p>
+              <Button
+                className={'retry-parent ' + action}
+                data-retry-target={parentRetry.parentId}
+                onClick={() => jumpToNode(sectionId, parentRetry.parentId)}
+              >
+                {parentRetry.kind === 'conditional-retry'
+                  ? m.ui_conditional_retry({}, locale)
+                  : m.ui_retry_menu({}, locale)}
+                {localeSeparator(lang)}
+                <ReferenceToken reference={{ nodeId: parentRetry.parentId }}>
+                  {lookup(props, parentRetry.parentId)?.text ?? parentRetry.parentId}
+                </ReferenceToken>
+              </Button>
+            </div>
           )}
           {!waitingReturnLabels &&
             showContinuations &&

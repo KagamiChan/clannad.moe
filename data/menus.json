@@ -1631,35 +1631,19 @@
       "choices": [
         {
           "serial": "17001020",
-          "index": 0,
-          "outcome": {
-            "kind": "conditional-retry",
-            "textId": "menu.1006:52.choice.17001020.outcome"
-          }
+          "index": 0
         },
         {
           "serial": "17001030",
-          "index": 1,
-          "outcome": {
-            "kind": "conditional-retry",
-            "textId": "menu.1006:52.choice.17001030.outcome"
-          }
+          "index": 1
         },
         {
           "serial": "17001040",
-          "index": 2,
-          "outcome": {
-            "kind": "retry",
-            "textId": "menu.1006:52.choice.17001040.outcome"
-          }
+          "index": 2
         },
         {
           "serial": "17001050",
-          "index": 3,
-          "outcome": {
-            "kind": "retry",
-            "textId": "menu.1006:52.choice.17001050.outcome"
-          }
+          "index": 3
         },
         {
           "serial": "04013310",
@@ -1685,35 +1669,19 @@
       "choices": [
         {
           "serial": "17001020",
-          "index": 0,
-          "outcome": {
-            "kind": "conditional-retry",
-            "textId": "menu.1008:21.choice.17001020.outcome"
-          }
+          "index": 0
         },
         {
           "serial": "17001030",
-          "index": 1,
-          "outcome": {
-            "kind": "retry",
-            "textId": "menu.1008:21.choice.17001030.outcome"
-          }
+          "index": 1
         },
         {
           "serial": "17001040",
-          "index": 2,
-          "outcome": {
-            "kind": "retry",
-            "textId": "menu.1008:21.choice.17001040.outcome"
-          }
+          "index": 2
         },
         {
           "serial": "17001050",
-          "index": 3,
-          "outcome": {
-            "kind": "conditional-retry",
-            "textId": "menu.1008:21.choice.17001050.outcome"
-          }
+          "index": 3
         },
         {
           "serial": "04015080",
@@ -1737,11 +1705,7 @@
       "choices": [
         {
           "serial": "17001020",
-          "index": 0,
-          "outcome": {
-            "kind": "conditional-retry",
-            "textId": "menu.1009:54.choice.17001020.outcome"
-          }
+          "index": 0
         },
         {
           "serial": "17001030",
@@ -1753,19 +1717,11 @@
         },
         {
           "serial": "17001040",
-          "index": 2,
-          "outcome": {
-            "kind": "retry",
-            "textId": "menu.1009:54.choice.17001040.outcome"
-          }
+          "index": 2
         },
         {
           "serial": "17001050",
-          "index": 3,
-          "outcome": {
-            "kind": "conditional-retry",
-            "textId": "menu.1009:54.choice.17001050.outcome"
-          }
+          "index": 3
         },
         {
           "serial": "04016300",

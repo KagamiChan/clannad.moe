@@ -34,7 +34,7 @@ export function menuSchema(zod: typeof z) {
           extra: z.boolean().optional(),
           outcome: z
             .strictObject({
-              kind: z.enum(['advance', 'retry', 'conditional-retry', 'exit']),
+              kind: z.enum(['advance', 'exit']),
               textId: id,
             })
             .optional(),

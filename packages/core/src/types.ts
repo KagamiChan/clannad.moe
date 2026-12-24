@@ -1,5 +1,13 @@
 import type { ProgressRequirement } from './progress.ts'
 
+export type RetryRule = {
+  kind: 'retry' | 'conditional-retry'
+  text: string
+}
+export type NeutralRetryRule = {
+  kind: 'retry' | 'conditional-retry'
+  textId: string
+}
 type GuideJump = {
   kind: 'transition' | 'retry' | 'menuReturn'
   line?: number
@@ -57,7 +65,7 @@ export type GraphNode = {
   asideNotes?: string[]
   asideNoteSegments?: (CommentSelectSegment[] | undefined)[]
   routeBadges: { side: string; key: string; label: string; effect: RouteEffect }[]
-  jumps: (GuideJump & { target: { sectionId: string; nodeId: string } })[]
+  jumps: (GuideJump & { target: { sectionId: string; nodeId: string }; retry?: RetryRule })[]
   conditionFormula?: ConditionFormula
   conditionRef?: { sectionId: string; nodeId: string }
   choiceRef?: ChoiceRef
@@ -120,9 +128,10 @@ export type NeutralComment = {
 }
 export type NeutralNode = Omit<
   GraphNode,
-  'endingMeta' | 'text' | 'asideNotes' | 'asideNoteSegments' | 'routeBadges' | 'comment' | 'skipBadge'
+  'endingMeta' | 'text' | 'asideNotes' | 'asideNoteSegments' | 'routeBadges' | 'comment' | 'skipBadge' | 'jumps'
 > & {
   textId: string
+  jumps: (GuideJump & { target: { sectionId: string; nodeId: string }; retry?: NeutralRetryRule })[]
   endingMeta?: { safeTagId: string; guideNoteId: string; guideNoteRefs?: CommentSelectRef[] }
   conditionMatch?: { kind: 'stage'; matched: string } | { kind: 'inverted' }
   scriptPoints?: {

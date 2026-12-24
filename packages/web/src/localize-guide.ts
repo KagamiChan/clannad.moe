@@ -264,7 +264,7 @@ export function localizeSection(
           },
         })
       }
-      const { endingMeta, asideRefs, ...base } = node
+      const { endingMeta, asideRefs, jumps, ...base } = node
       const asideEntries = node.asideNoteIds
         .map((id) => text(values, id))
         .filter(Boolean)
@@ -279,6 +279,9 @@ export function localizeSection(
         : undefined
       return {
         ...base,
+        jumps: jumps.map(({ retry, ...jump }) =>
+          retry ? { ...jump, retry: { kind: retry.kind, text: text(values, retry.textId) } } : jump,
+        ),
         ...nodeLabels({ endingMeta }, values, (ref) => selectRefText(ref, context)),
         formulaRules,
         sourceKind: context.nodeIndex?.get((node.choiceRef ?? node.conditionRef)?.nodeId ?? '')?.sourceKind,

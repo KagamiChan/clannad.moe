@@ -74,7 +74,6 @@
     "node.fuuko_0190.comment.select": "今日は{0}も{1}も達成できない。ほかのいたずらを選ぼう。",
     "node.fuuko_0200.text": "鼻からジュースを飲ませる",
     "node.fuuko_0210.text": "どこかに置いてくる",
-    "node.fuuko_0210.aside.0": "2回成功するまでレベルアップ、その後はこのメニューに戻る",
     "node.fuuko_0410.text": "話している相手をすり替える",
     "node.fuuko_0420.text": "抱いている彫刻をすり替える",
     "node.fuuko_0430.text": "4月24日、風子が夢の世界へ（4）",
@@ -88,9 +87,7 @@
     "node.fuuko_0490.comment.select": "今日は{0}も{1}も達成できない。ほかのいたずらを選ぼう。",
     "node.fuuko_0500.text": "鼻からジュースを飲ませる",
     "node.fuuko_0510.text": "どこかに置いてくる",
-    "node.fuuko_0510.aside.0": "場面の後このメニューに戻る（未達成）",
     "node.fuuko_0520.text": "話している相手をすり替える",
-    "node.fuuko_0520.aside.0": "失敗。選び直す",
     "node.fuuko_0530.text": "抱いている彫刻をすり替える",
     "node.fuuko_0540.text": "やめる",
     "node.fuuko_0600.text": "風子が夢の世界へ（6）",
@@ -107,7 +104,6 @@
     "node.fuuko_0690.text": "どこかに置いてくる",
     "node.fuuko_0690.aside.0": "レベルアップまたは進行（Master でも進行）",
     "node.fuuko_0700.text": "話している相手をすり替える",
-    "node.fuuko_0700.aside.0": "失敗。選び直す",
     "node.fuuko_0710.text": "抱いている彫刻をすり替える",
     "node.fuuko_0720.text": "早苗さんのパンを食べさせる",
     "node.fuuko_0720.aside.0": "4月29日のいたずらで、風子に早苗のパンを食べさせる。",
@@ -205,7 +201,9 @@
     "node.fuuko_1340.aside.0": "じゃんけんで誰に決まっても、数学を教えるのは早苗。ほかのみんなは生徒として席に着く。",
     "node.fuuko_1350.aside.0": "じゃんけんで誰に決まっても、数学を教えるのは早苗。ほかのみんなは生徒として席に着く。",
     "aside.fukoMaster": "4月30日に「風子マスター」へのクラスチェンジが表示されれば達成だ。",
-    "aside.prankLevelOrRetry": "Master 未満ならレベルアップまたは Master 達成、Master ならこのメニューに戻る",
-    "aside.prankReturnIncomplete": "このメニューに戻る（未達成）"
+    "retry.prankLevelOrRetry": "Master 未満ならレベルアップまたは Master 達成、Master ならこのメニューに戻る",
+    "retry.prankFail": "失敗。このメニューに戻る",
+    "node.fuuko_0210.retry": "2回成功するまでレベルアップ、その後はこのメニューに戻る",
+    "node.fuuko_0510.retry": "場面の後このメニューに戻る（未達成）"
   }
 }
