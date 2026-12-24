@@ -1256,7 +1256,6 @@
     {
       "id": "kotomi_0650",
       "kind": "condition",
-      "conditionBasis": "counter",
       "textId": "node.kotomi_0650.text",
       "jumps": [],
       "clicks": {
@@ -1749,7 +1748,6 @@
           "line": 359
         }
       ],
-      "conditionBasis": "sourceGuard",
       "conditionFormula": {
         "kind": "not",
         "expr": {

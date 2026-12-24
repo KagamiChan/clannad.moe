@@ -44,8 +44,15 @@ export function readGuideJson(file: string, directory = root): unknown {
   return JSON.parse(readFileSync(new URL(file, directory), 'utf8'))
 }
 
+export class GuideValidationError extends Error {
+  constructor(message: string) {
+    super(message)
+    this.name = 'GuideValidationError'
+  }
+}
+
 function check(ok: unknown, message: string): asserts ok {
-  if (!ok) throw new Error(message)
+  if (!ok) throw new GuideValidationError(message)
 }
 
 const tableSchema = menuSchema(z)
@@ -360,12 +367,6 @@ export function loadGuide(source: URL | typeof readGuideJson = root) {
         const target = resolve(choiceRef, 'option chip')
         check(target.kind === 'option' && target.id !== node.id, 'invalid option chip at ' + node.id)
       }
-      const derivedAtLeast = group.choices.length === 1 && atLeastChoices.has(group.choices[0].choiceRef.nodeId)
-      if (derivedAtLeast) {
-        check(group.eventNoteId === undefined, 'manual eventNoteId conflicts with derived atLeast note at ' + node.id)
-      } else {
-        check(group.eventNoteId !== undefined, 'missing eventNoteId on optionGroup at ' + node.id)
-      }
     }
     for (const ref of node.comment?.selectRefs ?? []) {
       if (ref.kind === 'node') resolve(ref, 'comment reference')
@@ -422,6 +423,16 @@ export function loadGuide(source: URL | typeof readGuideJson = root) {
   }
   const liveMenus = new Set(menuTable.bindings.filter((m) => m.role === 'live-choice').map((m) => m.parentId))
   for (const section of sections.values()) checkNodeSchema(section, liveMenus, check)
+  for (const { node } of nodeIndex.values()) {
+    for (const group of node.comment?.optionGroups ?? []) {
+      const derivedAtLeast = group.choices.length === 1 && atLeastChoices.has(group.choices[0].choiceRef.nodeId)
+      if (derivedAtLeast) {
+        check(group.eventNoteId === undefined, 'manual eventNoteId conflicts with derived atLeast note at ' + node.id)
+      } else {
+        check(group.eventNoteId !== undefined, 'missing eventNoteId on optionGroup at ' + node.id)
+      }
+    }
+  }
   const saves = saveSchema.parse(read('save-bindings.json'))
   const flags = new Map(saves.clears.map((c) => [c.flag, c]))
   check(flags.size === saves.clears.length, 'Duplicate clear flag')

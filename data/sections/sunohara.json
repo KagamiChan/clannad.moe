@@ -219,7 +219,6 @@
           "line": 15128
         }
       ],
-      "conditionBasis": "sourceGuard",
       "conditionFormula": {
         "kind": "not",
         "expr": {
