@@ -750,7 +750,7 @@ test('target picker loads once and shows ending recipes', async ({ page, guide, 
   await target.clear()
   expect(new Set(targetLabels).size, 'ending targets have distinct labels').toBe(targetLabels.length)
   for (const id of ['fuuko_1860', 'after_story_1860']) {
-    const safeTag = nodeIndex('en')[id].endingMeta!.safeTag
+    const { safeTag, guideNote, guideNoteSegments } = nodeIndex('en')[id].endingMeta!
     const card = companion.target(id)
     await expect(card.getByText(safeTag, { exact: true })).toHaveCount(1)
     expect(await card.getAttribute('aria-label')).toBeNull()
@@ -758,6 +758,14 @@ test('target picker loads once and shows ending recipes', async ({ page, guide, 
     const summaryTag = active.locator('div:has(> strong) + p')
     await expect(summaryTag).toHaveText(safeTag)
     await expect(active).toHaveAttribute('data-active-target', id)
+    const note = active.locator('> div:has([data-change-target]) > p')
+    await expect(note).toBeVisible()
+    await expect(note).toHaveText(guideNote)
+    for (const segment of guideNoteSegments ?? []) {
+      if (segment.kind !== 'ref' || segment.ref.kind !== 'node') continue
+      const { sectionId, nodeId } = segment.ref
+      await expect(note.locator(`a[href="/en/guide/${sectionId}?node=${nodeId}"]`)).toHaveText(segment.text)
+    }
     await changeTarget.click()
   }
   expect(bundles.length, 'companion graph is requested exactly once on open').toBe(1)

@@ -1,5 +1,7 @@
+import messages from '../packages/web/messages/en.json' with { type: 'json' }
+import { loadGuide } from '../scripts/planner/guide-loader.ts'
 import { test, expect } from './fixtures.ts'
-import { waitForHydration } from './helpers.ts'
+import { nodeIndex, waitForHydration } from './helpers.ts'
 
 test.use({ viewport: { width: 1440, height: 900 } })
 
@@ -185,8 +187,15 @@ test('retry and continue show resolved menu labels', async ({ page, guide }) => 
   await expect(page).toHaveURL(/node=apr20_0410/)
   await expect(guide.drawer.locator('.replay')).toBeVisible()
   await expect(guide.drawer.locator('[aria-busy="true"]')).not.toBeAttached()
-  await expect(guide.drawer.locator('.replay')).toHaveAccessibleName(/^1\s+\S/)
-  await expect(guide.drawer.locator('.continue')).toHaveAccessibleName(/^2\s+\S/)
+  const data = loadGuide()
+  const nodes = data.buildNodeIndex('en')
+  const menu = data.menuTable.menus[data.menuTable.nodes.apr20_0410.returnMenuId!]
+  const labels = data.chunkValues('en', 'menus')
+  const [retry, giveUp] = menu.choices.map((choice) => labels[choice.textId!])
+  await expect(guide.drawer.locator('.replay')).toHaveAccessibleName(`1 ${retry} · ${nodes.apr20_0370.text}`)
+  await expect(guide.drawer.locator('.continue')).toHaveAccessibleName(
+    `2 ${giveUp} · ${messages.ui_continue_to} · ${nodes.apr20_0800.text}`,
+  )
   await guide.drawer.locator('.continue').click()
   await expect(page).toHaveURL(/node=apr20_0800/)
 
@@ -290,11 +299,11 @@ test('AFTER STORY badges and references link to named targets', async ({ page, g
   await expect(orbList.locator('[data-orb-source]:visible')).toHaveCount(14)
 
   await guide.gotoChapter('en', 'fuuko', 'fuuko_0120')
-  const readingCard = guide.reading.locator('#fuuko_0120')
-  for (const area of [guide.chartCard('fuuko_0120'), guide.drawer, readingCard]) {
-    if (area === readingCard) await guide.openChapterReading()
-    await expect(area).toBeVisible()
-  }
+  const choice = nodeIndex('en').fuuko_0120.text
+  await expect(guide.chartCard('fuuko_0120').locator('strong:visible')).toContainText(choice, { useInnerText: true })
+  await expect(guide.drawer.locator('.drawer-title:visible')).toContainText(choice, { useInnerText: true })
+  await guide.openChapterReading()
+  await expect(guide.reading.locator('#fuuko_0120 h2:visible')).toContainText(choice, { useInnerText: true })
   await guide.gotoChapter('en', 'misae', 'misae_0140')
   await expect(guide.drawer.locator('.ending-note-box')).toBeVisible()
   await guide.gotoChapter('en', 'after-story', 'after_story_1740')
