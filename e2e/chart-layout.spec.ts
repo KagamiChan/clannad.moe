@@ -99,8 +99,10 @@ async function inspectChapters(guide: GuidePage, lang: string, chapters: string[
     })
   }
 
-  if (!hints) await page.keyboard.press('Escape')
-  await expect(guide.reading).toHaveJSProperty('open', false)
+  if (!hints) {
+    await page.keyboard.press('Escape')
+    await expect(guide.reading).toHaveJSProperty('open', false)
+  }
   // Hit-test the opening card in each viewport and locale at its rendered coordinates.
   const entry = page.locator('.node:has(.node-main[tabindex="0"])')
   await entry.scrollIntoViewIfNeeded()

@@ -382,7 +382,7 @@ function DetailNotes({
 }: Props & { includeEventGroups?: boolean; includeCaution?: boolean }) {
   const { lang, facts } = props
   const locale = { locale: lang }
-  const { paths, scriptNote: script, attributed, notes, caution, hasCommentNoteBody } = facts
+  const { paths, scriptNote: script, scriptNoteSegments, attributed, notes, caution, hasCommentNoteBody } = facts
   const groups = includeEventGroups ? attributed.filter((group) => group.eventNote) : []
 
   const infoBlocks: { key: string; content: ReactNode }[] = []
@@ -428,7 +428,16 @@ function DetailNotes({
       content: (
         <section className="grid gap-1.5">
           <h3 className="font-semibold text-[var(--accent-sky-deep)]">{m.ui_script_note({}, locale)}</h3>
-          <p className="script-note m-0 text-sm leading-relaxed whitespace-pre-line text-muted-foreground">{script}</p>
+          <p className="script-note m-0 text-sm leading-relaxed whitespace-pre-line text-muted-foreground">
+            {scriptNoteSegments ? (
+              <CommentSegments
+                segments={qualifyCommentLinks(scriptNoteSegments, (id) => sectionTitle(lang, id), lang)}
+                lang={lang}
+              />
+            ) : (
+              script
+            )}
+          </p>
         </section>
       ),
     })
