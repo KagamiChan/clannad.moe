@@ -92,6 +92,11 @@ private def loadFiles {α : Type} (dir : System.FilePath) (decode : Json → Exc
     IO.ofExcept (result.mapError fun e => s!"{path}: {e}")
 
 def loadGuide (dataDir : System.FilePath) : IO (Array Guide.Section × Guide.Menus × Guide.SkipCauses) := do
+  let manifest ← IO.ofExcept (Json.parse (← IO.FS.readFile (dataDir / "manifest.json")))
+  let assets ← IO.ofExcept (manifest.getObjVal? "assets")
+  let marks ← IO.ofExcept (assets.getObjValAs? (Array String) "eventMarks")
+  unless marks == eventMarkNames do
+    throw (IO.userError s!"manifest.assets.eventMarks must match the verifier slot order {eventMarkNames}")
   let file := dataDir / "menus.json"
   let doc ← IO.ofExcept (Json.parse (← IO.FS.readFile file))
   let skipFile := dataDir / "skip-causes.json"

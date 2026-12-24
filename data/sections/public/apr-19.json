@@ -282,17 +282,6 @@
       "comment": {
         "summaryId": "node.apr19_0120.comment.summary",
         "cautionId": "node.apr19_0120.comment.caution",
-        "eventNoteId": "node.apr19_0120.comment.eventNote",
-        "events": [
-          true,
-          false,
-          false,
-          false,
-          false,
-          false,
-          false,
-          false
-        ],
         "optionGroups": [
           {
             "choices": [
@@ -620,17 +609,6 @@
       "comment": {
         "summaryId": "node.apr19_0420.comment.summary",
         "cautionId": "node.apr19_0420.comment.caution",
-        "eventNoteId": "node.apr19_0420.comment.eventNote",
-        "events": [
-          false,
-          false,
-          false,
-          false,
-          false,
-          true,
-          false,
-          false
-        ],
         "optionGroups": [
           {
             "choices": [
@@ -695,17 +673,6 @@
       "comment": {
         "summaryId": "node.apr19_0450.comment.summary",
         "cautionId": "node.apr19_0450.comment.caution",
-        "eventNoteId": "node.apr19_0450.comment.eventNote",
-        "events": [
-          false,
-          false,
-          false,
-          false,
-          false,
-          true,
-          false,
-          false
-        ],
         "optionGroups": [
           {
             "choices": [
@@ -1026,7 +993,6 @@
         "titleId": "node.apr19_0230.comment.title",
         "summaryId": "node.apr19_0230.comment.summary",
         "cautionId": "node.apr19_0230.comment.caution",
-        "eventNoteId": "node.apr19_0230.comment.eventNote",
         "selectId": "node.apr19_0230.comment.select",
         "selectRefs": [
           {
@@ -1069,16 +1035,6 @@
             "routeId": "yukine",
             "effect": "enter"
           }
-        ],
-        "events": [
-          true,
-          false,
-          false,
-          false,
-          false,
-          false,
-          false,
-          false
         ],
         "optionGroups": [
           {

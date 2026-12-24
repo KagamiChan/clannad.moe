@@ -132,17 +132,6 @@
       "comment": {
         "summaryId": "node.apr21_0050.comment.summary",
         "cautionId": "node.apr21_0050.comment.caution",
-        "eventNoteId": "node.apr21_0050.comment.eventNote",
-        "events": [
-          false,
-          false,
-          false,
-          true,
-          false,
-          false,
-          false,
-          false
-        ],
         "optionGroups": [
           {
             "choices": [

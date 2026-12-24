@@ -269,17 +269,6 @@
       "comment": {
         "summaryId": "node.apr22_0120.comment.summary",
         "cautionId": "node.apr22_0120.comment.caution",
-        "eventNoteId": "node.apr22_0120.comment.eventNote",
-        "events": [
-          false,
-          true,
-          false,
-          false,
-          false,
-          false,
-          true,
-          false
-        ],
         "optionGroups": [
           {
             "choices": [
@@ -864,17 +853,6 @@
       "comment": {
         "summaryId": "node.apr22_0180.comment.summary",
         "cautionId": "node.apr22_0180.comment.caution",
-        "eventNoteId": "node.apr22_0180.comment.eventNote",
-        "events": [
-          false,
-          false,
-          false,
-          false,
-          false,
-          false,
-          false,
-          true
-        ],
         "optionGroups": [
           {
             "choices": [
@@ -1118,17 +1096,6 @@
       "comment": {
         "summaryId": "node.apr22_0310.comment.summary",
         "cautionId": "node.apr22_0310.comment.caution",
-        "eventNoteId": "node.apr22_0310.comment.eventNote",
-        "events": [
-          false,
-          false,
-          false,
-          false,
-          false,
-          false,
-          false,
-          true
-        ],
         "optionGroups": [
           {
             "choices": [

@@ -343,6 +343,12 @@ export function loadGuide(source: URL | typeof readGuideJson = root) {
         'invalid choiceRef at ' + node.id,
       )
     }
+    if (node.comment?.optionGroups.length) {
+      check(
+        node.comment.eventNoteId === undefined && node.comment.events === undefined,
+        'redundant comment event metadata on optionGroups node ' + node.id,
+      )
+    }
     for (const group of node.comment?.optionGroups ?? []) {
       for (const { choiceRef } of group.choices) {
         const target = resolve(choiceRef, 'option chip')

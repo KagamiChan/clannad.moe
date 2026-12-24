@@ -324,7 +324,6 @@
       "comment": {
         "summaryId": "node.apr20_0120.comment.summary",
         "cautionId": "node.apr20_0120.comment.caution",
-        "eventNoteId": "node.apr20_0120.comment.eventNote",
         "selectId": "node.apr20_0120.comment.select",
         "selectRefs": [
           {
@@ -407,16 +406,6 @@
             "sectionId": "after-story",
             "nodeId": "after_story_1250"
           }
-        ],
-        "events": [
-          false,
-          false,
-          true,
-          false,
-          false,
-          false,
-          true,
-          true
         ],
         "optionGroups": [
           {
