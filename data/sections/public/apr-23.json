@@ -774,6 +774,18 @@
             "sectionId": "yukine",
             "nodeId": "yukine_0400",
             "color": "blue"
+          },
+          {
+            "kind": "node",
+            "sectionId": "yukine",
+            "nodeId": "yukine_0050",
+            "color": "blue"
+          },
+          {
+            "kind": "node",
+            "sectionId": "sunohara",
+            "nodeId": "sunohara_0020",
+            "color": "blue"
           }
         ]
       }
@@ -1151,7 +1163,21 @@
       "endingKind": "ending",
       "endingMeta": {
         "safeTagId": "node.apr23_0560.safeTag",
-        "guideNoteId": "node.apr23_0560.guideNote"
+        "guideNoteId": "node.apr23_0560.guideNote",
+        "guideNoteRefs": [
+          {
+            "kind": "node",
+            "sectionId": "public/apr-23",
+            "nodeId": "apr23_0530",
+            "color": "blue"
+          },
+          {
+            "kind": "node",
+            "sectionId": "public/apr-23",
+            "nodeId": "apr23_0540",
+            "color": "red"
+          }
+        ]
       }
     },
     {
@@ -1446,6 +1472,12 @@
             "routeId": "nagisa",
             "effect": "enter",
             "color": "blue"
+          },
+          {
+            "kind": "node",
+            "sectionId": "sunohara",
+            "nodeId": "sunohara_0020",
+            "color": "blue"
           }
         ]
       }
@@ -1659,6 +1691,14 @@
               false
             ],
             "eventNoteId": "node.apr23_0900.comment.optionNote.0"
+          }
+        ],
+        "selectRefs": [
+          {
+            "kind": "node",
+            "sectionId": "public/apr-21",
+            "nodeId": "apr21_0300",
+            "color": "blue"
           }
         ]
       }
@@ -1889,6 +1929,14 @@
               false
             ],
             "eventNoteId": "node.apr23_1100.comment.optionNote.1"
+          }
+        ],
+        "selectRefs": [
+          {
+            "kind": "node",
+            "sectionId": "after-story",
+            "nodeId": "after_story_1250",
+            "color": "blue"
           }
         ]
       }

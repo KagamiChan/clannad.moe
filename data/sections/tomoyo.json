@@ -837,6 +837,18 @@
             "sectionId": "tomoyo",
             "nodeId": "tomoyo_0350",
             "color": "red"
+          },
+          {
+            "kind": "node",
+            "sectionId": "tomoyo",
+            "nodeId": "tomoyo_0440",
+            "color": "blue"
+          },
+          {
+            "kind": "node",
+            "sectionId": "tomoyo",
+            "nodeId": "tomoyo_0450",
+            "color": "red"
           }
         ]
       }
@@ -893,6 +905,12 @@
             "kind": "route",
             "routeId": "tomoyo",
             "effect": "enter",
+            "color": "blue"
+          },
+          {
+            "kind": "node",
+            "sectionId": "tomoyo",
+            "nodeId": "tomoyo_0800",
             "color": "blue"
           }
         ],
@@ -1205,6 +1223,18 @@
             "sectionId": "tomoyo",
             "nodeId": "tomoyo_0930",
             "color": "red"
+          },
+          {
+            "kind": "node",
+            "sectionId": "public/apr-15",
+            "nodeId": "apr15_0290",
+            "color": "blue"
+          },
+          {
+            "kind": "node",
+            "sectionId": "public/apr-17",
+            "nodeId": "apr17_0540",
+            "color": "blue"
           }
         ],
         "events": [
@@ -1495,7 +1525,21 @@
       "endingKind": "good",
       "endingMeta": {
         "safeTagId": "node.tomoyo_0950.safeTag",
-        "guideNoteId": "node.tomoyo_0950.guideNote"
+        "guideNoteId": "node.tomoyo_0950.guideNote",
+        "guideNoteRefs": [
+          {
+            "kind": "node",
+            "sectionId": "tomoyo",
+            "nodeId": "tomoyo_0930",
+            "color": "blue"
+          },
+          {
+            "kind": "route",
+            "routeId": "tomoyo",
+            "effect": "enter",
+            "color": "blue"
+          }
+        ]
       }
     },
     {

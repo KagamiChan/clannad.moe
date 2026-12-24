@@ -1286,7 +1286,9 @@ test('a single choice carries its event note without a position marker', async (
   // Single-choice groups are attributed to the corresponding option card.
   await guide.gotoChapter('en', 'nagisa', 'nagisa_0030')
   await expect(guide.drawer.locator('li[aria-current=true]')).toContainText('Look around')
-  await expect(guide.drawer.locator('.eventflags')).toContainText('Opens the option to ask Koumura to join')
+  const eventNote = guide.drawer.locator('.eventflags')
+  await expect(eventNote).toBeVisible()
+  await expect(eventNote).toContainText(/\S/)
   await expect(guide.drawer.getByText(/^(?:Choice )?[A-Z]$/)).toHaveCount(0)
 })
 

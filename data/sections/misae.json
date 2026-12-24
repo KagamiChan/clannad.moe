@@ -347,6 +347,12 @@
             "routeId": "tomoyo",
             "effect": "enter",
             "color": "blue"
+          },
+          {
+            "kind": "node",
+            "sectionId": "tomoyo",
+            "nodeId": "tomoyo_0930",
+            "color": "blue"
           }
         ]
       }

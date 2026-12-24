@@ -1301,6 +1301,24 @@
             "sectionId": "after-story",
             "nodeId": "after_story_0680",
             "color": "red"
+          },
+          {
+            "kind": "node",
+            "sectionId": "nagisa",
+            "nodeId": "nagisa_1660",
+            "color": "blue"
+          },
+          {
+            "kind": "node",
+            "sectionId": "after-story",
+            "nodeId": "after_story_0970",
+            "color": "blue"
+          },
+          {
+            "kind": "node",
+            "sectionId": "after-story",
+            "nodeId": "after_story_1250",
+            "color": "blue"
           }
         ],
         "events": [
@@ -1532,6 +1550,20 @@
               true
             ],
             "eventNoteId": "node.after_story_0760.comment.optionNote.0"
+          }
+        ],
+        "selectRefs": [
+          {
+            "kind": "node",
+            "sectionId": "nagisa",
+            "nodeId": "nagisa_1660",
+            "color": "blue"
+          },
+          {
+            "kind": "node",
+            "sectionId": "after-story",
+            "nodeId": "after_story_1250",
+            "color": "blue"
           }
         ]
       }
@@ -2443,6 +2475,18 @@
             "sectionId": "after-story",
             "nodeId": "after_story_0830",
             "color": "red"
+          },
+          {
+            "kind": "node",
+            "sectionId": "after-story",
+            "nodeId": "after_story_0790",
+            "color": "blue"
+          },
+          {
+            "kind": "node",
+            "sectionId": "after-story",
+            "nodeId": "after_story_0820",
+            "color": "blue"
           }
         ]
       }
@@ -2569,6 +2613,18 @@
             "sectionId": "public/apr-20",
             "nodeId": "apr20_0220",
             "color": "red"
+          },
+          {
+            "kind": "node",
+            "sectionId": "public/apr-20",
+            "nodeId": "apr20_0210",
+            "color": "blue"
+          },
+          {
+            "kind": "node",
+            "sectionId": "nagisa",
+            "nodeId": "nagisa_1660",
+            "color": "blue"
           }
         ]
       },

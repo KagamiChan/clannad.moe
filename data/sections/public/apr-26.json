@@ -692,6 +692,18 @@
             "routeId": "fuuko",
             "effect": "enter",
             "color": "blue"
+          },
+          {
+            "kind": "node",
+            "sectionId": "public/apr-18",
+            "nodeId": "apr18_0330",
+            "color": "blue"
+          },
+          {
+            "kind": "node",
+            "sectionId": "public/apr-24",
+            "nodeId": "apr24_0780",
+            "color": "blue"
           }
         ]
       }
@@ -941,6 +953,24 @@
             "routeId": "fuuko",
             "effect": "enter",
             "color": "blue"
+          },
+          {
+            "kind": "node",
+            "sectionId": "public/apr-18",
+            "nodeId": "apr18_0330",
+            "color": "blue"
+          },
+          {
+            "kind": "node",
+            "sectionId": "public/apr-24",
+            "nodeId": "apr24_0780",
+            "color": "blue"
+          },
+          {
+            "kind": "node",
+            "sectionId": "public/apr-26",
+            "nodeId": "apr26_0130",
+            "color": "blue"
           }
         ]
       }
@@ -1085,7 +1115,21 @@
       "endingKind": "bad",
       "endingMeta": {
         "safeTagId": "node.apr26_0260.safeTag",
-        "guideNoteId": "node.apr26_0260.guideNote"
+        "guideNoteId": "node.apr26_0260.guideNote",
+        "guideNoteRefs": [
+          {
+            "kind": "route",
+            "routeId": "gunfight",
+            "effect": "enter",
+            "color": "blue"
+          },
+          {
+            "kind": "node",
+            "sectionId": "public/apr-26",
+            "nodeId": "apr26_0230",
+            "color": "blue"
+          }
+        ]
       }
     }
   ],

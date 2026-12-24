@@ -197,6 +197,12 @@
             "routeId": "fuuko",
             "effect": "enter",
             "color": "blue"
+          },
+          {
+            "kind": "node",
+            "sectionId": "sunohara",
+            "nodeId": "sunohara_0020",
+            "color": "blue"
           }
         ]
       }
@@ -1872,6 +1878,12 @@
             "sectionId": "public/apr-21",
             "nodeId": "apr21_0320",
             "color": "red"
+          },
+          {
+            "kind": "node",
+            "sectionId": "public/apr-21",
+            "nodeId": "apr21_0300",
+            "color": "blue"
           }
         ]
       }

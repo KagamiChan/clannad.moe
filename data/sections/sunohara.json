@@ -626,6 +626,12 @@
             "sectionId": "sunohara",
             "nodeId": "sunohara_0030",
             "color": "blue"
+          },
+          {
+            "kind": "node",
+            "sectionId": "sunohara",
+            "nodeId": "sunohara_0020",
+            "color": "blue"
           }
         ],
         "events": [
