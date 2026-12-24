@@ -105,6 +105,17 @@ function NodeDetailHeader({
   )
 }
 
+function AsideNotes({ asideNotes, lang }: { asideNotes: ReturnType<typeof nodeFacts>['asideNotes']; lang: Lang }) {
+  return asideNotes.map(({ id, text, segments }) => (
+    <p
+      key={id}
+      className="detail-aside rounded-lg bg-[var(--accent-sky-soft)] px-3 py-2 text-sm leading-relaxed whitespace-pre-line text-[var(--accent-sky-deep)]"
+    >
+      {segments ? <CommentSegments segments={segments} lang={lang} /> : text}
+    </p>
+  ))
+}
+
 function NodeDetailShell({ kind, children, ...props }: Props & { kind: SemanticNodeKind; children: ReactNode }) {
   const { lang, data, detailLoadFailed, steamMenusLoading, planFromHere, jumpToNode, navigateNode } = props
   const locale = { locale: lang }
@@ -121,6 +132,7 @@ function NodeDetailShell({ kind, children, ...props }: Props & { kind: SemanticN
   return (
     <section className="grid min-w-0 gap-3 wrap-anywhere">
       <NodeDetailHeader {...props} kind={kind} />
+      {kind !== 'choice-option' && <AsideNotes asideNotes={props.facts.asideNotes} lang={lang} />}
       {detailLoadFailed ? (
         <div className="load-error" role="alert">
           {m.ui_detail_load_failed({}, locale)}
@@ -295,20 +307,10 @@ function NoteSection({
 function DetailNotes({ includeEventGroups = true, ...props }: Props & { includeEventGroups?: boolean }) {
   const { lang, facts } = props
   const locale = { locale: lang }
-  const { paths, scriptNote: script, attributed, asideNotes, notes, caution } = facts
+  const { paths, scriptNote: script, attributed, notes, caution } = facts
   const groups = includeEventGroups ? attributed.filter((group) => group.eventNote) : []
 
   const infoBlocks: { key: string; content: ReactNode }[] = []
-  for (const aside of asideNotes) {
-    infoBlocks.push({
-      key: aside.id,
-      content: (
-        <p className="detail-aside text-sm leading-relaxed whitespace-pre-line text-[var(--ink-secondary)]">
-          {aside.segments ? <CommentSegments segments={aside.segments} lang={lang} /> : aside.text}
-        </p>
-      ),
-    })
-  }
   for (const note of notes) {
     infoBlocks.push({
       key: note.id,
@@ -515,6 +517,7 @@ function ChoiceOptionDetail({ parent: selection, ...props }: Props & { parent: G
       <SourceContextCard>
         {sourceLink(props, m.ui_detail_menu({}, locale), { sectionId, nodeId: selection.id })}
       </SourceContextCard>
+      <AsideNotes asideNotes={props.facts.asideNotes} lang={lang} />
       <DetailNotes {...props} includeEventGroups={false} />
       {(optionPaths.length > 0 || eventGroups.length > 0) && (
         <Card data-detail-card data-option-downstream className={card}>
@@ -639,6 +642,7 @@ function ConditionDetail(props: Props) {
             </div>
           </>
         )}
+        <MenuList {...props} />
       </Card>
       {continuations.length > 0 && (
         <Card data-detail-card data-condition-outcomes className={card}>
@@ -664,7 +668,6 @@ function ConditionDetail(props: Props) {
           </div>
         </Card>
       )}
-      <MenuList {...props} />
       <DetailNotes {...props} />
     </>
   )
