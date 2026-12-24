@@ -935,7 +935,7 @@ private def evalForksIO (prep : PreparedCorpus) (g : Export) (claims : Array For
 
 /-- Verify declared route deadlines (`lastChance` / `hasLaterChance`) against
 both the VM corpus and the compiled planner graph. -/
-private def deadlineFindings (book : Array Guide.Section) (nodes : Nodes) (db : Corpus) : Results := Id.run do
+def deadlineFindings (book : Array Guide.Section) (nodes : Nodes) (db : Corpus) : Results := Id.run do
   let mut out : Results := {}
   for ch in book do
     for n in ch.nodes do
@@ -949,12 +949,15 @@ private def deadlineFindings (book : Array Guide.Section) (nodes : Nodes) (db : 
           id != dl.choiceId && ch.nodes.any (fun c => c.id == id && c.kind == "option")
         let mut sawKeepReach := false
         let mut sawLaterVia := false
+        let mut sawBlockedWitness := false
         let mut skipCounterexample : Option (Nat × String × String) := none
+        let mut blockedCounterexample : Option (Nat × String) := none
         for (tIdx, rowsObs) in db.observations.toList.enum do
           let mut seen : Std.HashSet String := {}
           let mut mode : Nat := 0
           let mut sibId : String := ""
           let mut hitLater := false
+          let mut hitBlockedAt := dl.blockedAt.isNone
           let mut hitFollowUp := dl.followUpId.isNone
           for row in rowsObs do
             match row with
@@ -963,6 +966,7 @@ private def deadlineFindings (book : Array Guide.Section) (nodes : Nodes) (db : 
               mode := 0
               sibId := ""
               hitLater := false
+              hitBlockedAt := dl.blockedAt.isNone
               hitFollowUp := dl.followUpId.isNone
             | .cards _ ids _ =>
               if mode == 0 && dl.«when».all (evalSeenFormula seen) then
@@ -973,11 +977,19 @@ private def deadlineFindings (book : Array Guide.Section) (nodes : Nodes) (db : 
                   sibId := s
               if mode == 1 then
                 if dl.followUpId.any ids.contains then hitFollowUp := true
-                if hitFollowUp && ids.any targets.contains then sawKeepReach := true
+                if dl.blockedAt.any (fun r => ids.contains r.nodeId) then hitBlockedAt := true
+                if hitFollowUp && hitBlockedAt then sawBlockedWitness := true
+                if let some t := ids.find? targets.contains then
+                  if hitFollowUp then
+                    sawKeepReach := true
+                    if blockedCounterexample.isNone then blockedCounterexample := some (tIdx, t)
               if mode == 2 then
                 if dl.laterMenu.any (fun r => ids.contains r.nodeId) then hitLater := true
+                if dl.blockedAt.any (fun r => ids.contains r.nodeId) then hitBlockedAt := true
+                if hitBlockedAt then sawBlockedWitness := true
                 if let some t := ids.find? targets.contains then
                   if skipCounterexample.isNone then skipCounterexample := some (tIdx, sibId, t)
+                  if blockedCounterexample.isNone then blockedCounterexample := some (tIdx, t)
                   if hitLater then sawLaterVia := true
               for id in ids do
                 seen := seen.insert id
@@ -1017,6 +1029,17 @@ private def deadlineFindings (book : Array Guide.Section) (nodes : Nodes) (db : 
             out := record out key true s!"verified skipping {dl.choiceId} still reaches {dl.route} via {dl.laterMenu.map (·.nodeId) |>.getD "?"}"
           else
             out := record out key false s!"expected later entry path to {dl.route} after skipping {dl.choiceId}"
+        else if dl.kind == "blocked" then
+          if dl.«when».isNone then
+            out := record out key false s!"blocked deadline on {n.id} requires a when precondition"
+          else match blockedCounterexample with
+          | some (tIdx, t) =>
+            out := record out key false s!"false blocked deadline: trace {tIdx} still reached {t} while blocked"
+          | none =>
+            if sawBlockedWitness then
+              out := record out key true s!"verified {dl.route} is blocked at {n.id} when precondition holds"
+            else
+              out := expect out key
         else
           out := record out key false s!"unknown deadline kind {dl.kind}"
   return out

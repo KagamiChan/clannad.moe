@@ -124,7 +124,8 @@ export function generateGuide(guide = loadGuide(), directory = output, compile =
           }
         }
         for (const dl of routeDeadlines ?? []) {
-          if (dl.kind === 'hasLaterChance') refs.add(dl.laterMenu.nodeId)
+          if (dl.kind === 'hasLaterChance' && dl.laterMenu) refs.add(dl.laterMenu.nodeId)
+          if (dl.kind === 'blocked' && dl.blockedAt) refs.add(dl.blockedAt.nodeId)
           if (dl.when) for (const { nodeId } of formulaRefs(dl.when)) refs.add(nodeId)
         }
         for (const ex of endingExclusions ?? []) {

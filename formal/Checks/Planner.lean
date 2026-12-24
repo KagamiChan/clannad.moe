@@ -125,6 +125,18 @@ def plannerTests (c : Catalog) (book : Array Guide.Section) (table : Guide.Menus
       IO.wait progressTask >>= IO.ofExcept
       for task in mutationTasks do
         IO.println (← IO.wait task >>= IO.ofExcept)
+      -- Negative control for blocked routeDeadlines: claiming apr15_0040 ("Ignore her") blocks Kotomi must fail.
+      let falseBlockedBook := book.map fun ch =>
+        if ch.sectionId != "public/apr-15" then ch else
+        {ch with nodes := ch.nodes.map fun n =>
+          if n.id != "apr15_0050" then n else
+          {n with routeDeadlines := n.routeDeadlines.map fun dls => dls.map fun dl =>
+            if dl.kind == "blocked" then
+              {dl with «when» := some (.picked ⟨"public/apr-15", "apr15_0040"⟩)}
+            else dl}}
+      let badBlocked := Planner.deadlineFindings falseBlockedBook {} db
+      unless badBlocked["deadline/apr15_0050/1:apr15_0060:kotomi"]?.any (·.status == "ERROR") do
+        throw (IO.userError "false blocked deadline on apr15_0050 (when apr15_0040) was accepted")
 
       let result ← IO.wait batchTask >>= IO.ofExcept
       unless result.exitCode == 0 do throw (IO.userError s!"fault regeneration failed: {result.stderr}")

@@ -155,6 +155,8 @@
     "hint.deadline.hasLaterChanceWhen": "If you {3}, skipping {0} still leaves another chance to enter {1} at {2}.",
     "hint.deadline.lastChance": "{0} is your last chance to enter {1}.",
     "hint.deadline.lastChanceWhen": "If you {2}, {0} is your last chance to enter {1}.",
+    "hint.deadline.blocked": "If you {2}, {1} is lost.",
+    "hint.deadline.blockedAt": "If you {2}, {1} is lost on {3}.",
     "hint.endingExclusion.option": "{1} is out of reach, but you can still enter {0} and reach {2}.",
     "hint.endingExclusion.optionOnly": "{1} is out of reach.",
     "hint.endingExclusion.choice": "Choosing {0} rules out {2}, while keeping {3} reachable.",

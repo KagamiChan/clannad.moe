@@ -178,6 +178,22 @@
             "sectionId": "public/apr-16",
             "nodeId": "apr16_0260"
           }
+        },
+        {
+          "choiceId": "apr15_0060",
+          "route": "kotomi",
+          "kind": "blocked",
+          "when": {
+            "kind": "picked",
+            "ref": {
+              "sectionId": "public/apr-15",
+              "nodeId": "apr15_0030"
+            }
+          },
+          "blockedAt": {
+            "sectionId": "public/apr-17",
+            "nodeId": "apr17_0010"
+          }
         }
       ]
     },

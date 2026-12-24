@@ -597,3 +597,41 @@ test('nagisa_1630 and apr20 Kappei option asides preserve linked ending mappings
     }
   }
 })
+
+test('apr15_0050 derived deadline hint qualifies Kotomi route loss on April 17 after apr15_0030 across all locales', () => {
+  const apr15Neutral = guide.sections.get('public/apr-15')!
+  const apr16Neutral = guide.sections.get('public/apr-16')!
+  const apr17Neutral = guide.sections.get('public/apr-17')!
+  for (const lang of ['en', 'zh', 'ja'] as const) {
+    const core = readLocale(lang, 'core.json').values
+    const apr15Values = readLocale(lang, 'sections/public/apr-15.json').values
+    const apr16Values = readLocale(lang, 'sections/public/apr-16.json').values
+    const apr17Values = readLocale(lang, 'sections/public/apr-17.json').values
+    const nodeIndex = new Map<string, { sectionId: string; text: string }>([
+      ...apr15Neutral.nodes.map(
+        (n) => [n.id, { sectionId: 'public/apr-15', text: apr15Values[n.textId] ?? n.id }] as const,
+      ),
+      ...apr16Neutral.nodes.map(
+        (n) => [n.id, { sectionId: 'public/apr-16', text: apr16Values[n.textId] ?? n.id }] as const,
+      ),
+      ...apr17Neutral.nodes.map(
+        (n) => [n.id, { sectionId: 'public/apr-17', text: apr17Values[n.textId] ?? n.id }] as const,
+      ),
+    ])
+
+    const localizedApr15 = localizeSection(apr15Neutral, apr15Values, {
+      core,
+      nodeIndex,
+      choices: liveChoiceNodes(menuTable),
+      liveMenuIds: [...liveChoices],
+    })
+    const apr150050 = localizedApr15.nodes.find((item) => item.id === 'apr15_0050')!
+    const segs = apr150050.comment?.selectSegments ?? []
+    const linkedIds = segs.flatMap((seg) => (seg.kind === 'ref' && seg.ref.kind === 'node' ? [seg.ref.nodeId] : []))
+    for (const id of ['apr15_0060', 'apr16_0260', 'apr15_0030', 'apr17_0010']) {
+      assert.ok(linkedIds.includes(id), `${lang} apr15_0050 deadline hint should link ${id}`)
+    }
+    const routeRefs = segs.flatMap((seg) => (seg.kind === 'ref' && seg.ref.kind === 'route' ? [seg.ref.routeId] : []))
+    assert.ok(routeRefs.includes('kotomi'), `${lang} apr15_0050 deadline hint should link kotomi route`)
+  }
+})

@@ -106,6 +106,7 @@ structure RouteDeadline where
   route : String
   «when» : Option ConditionFormula := none
   laterMenu : Option Ref := none
+  blockedAt : Option Ref := none
   deriving FromJson, Repr, Inhabited
 
 structure EndingExclusion where

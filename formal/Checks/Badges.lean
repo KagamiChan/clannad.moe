@@ -229,5 +229,25 @@ def badgeTests (sections : Array Guide.Section) (table : Guide.Menus) (db : Corp
   unless (endingExclusionFindings badReachApr20 db).any (fun f =>
       f.id == "apr20_0170/0:apr20_0170" && f.status == "EVIDENCE_GAP") do
     throw (IO.userError "unrelated reachableTarget kotomi_0950 on apr20_0170 was accepted")
+  -- Commit-exclusivity soundness: verify baseline and reject wrong target route or non-exclusive option.
+  let ceRows := sections.flatMap (commitExclusivityFindings · db)
+  unless ceRows.size == 9 && ceRows.all (·.status == "PASS") do
+    throw (IO.userError s!"unexpected commitExclusivity results: count={ceRows.size}, failed={(ceRows.filter (·.status != "PASS")).map (·.id)}")
+  let apr24 := c.chapters[c.sectionsByNode["apr24_0140"]!]!
+  let wrongCommitTarget := {apr24 with nodes := apr24.nodes.map fun n =>
+    if n.id == "apr24_0140" then
+      {n with jumps := n.jumps.map fun j =>
+        if j.kind == .transition then {j with target := {j.target with sectionId := "nagisa"}} else j}
+    else n}
+  unless (commitExclusivityFindings wrongCommitTarget db).any (fun f =>
+      f.id == "apr24_0130:apr24_0140:nagisa" && f.status == "ERROR") do
+    throw (IO.userError "wrong commit target nagisa on apr24_0140 was accepted")
+  let nonExclusiveApr15 := {apr15 with nodes := apr15.nodes.map fun n =>
+    if n.id == "apr15_0060" then
+      {n with jumps := n.jumps.push { kind := .transition, target := ⟨"kotomi", "kotomi_0010"⟩ }}
+    else n}
+  unless (commitExclusivityFindings nonExclusiveApr15 db).any (fun f =>
+      f.id == "apr15_0050:apr15_0060:kotomi" && f.status == "ERROR") do
+    throw (IO.userError "non-exclusive commit option apr15_0060 was accepted")
 
 end Clannad.Verify

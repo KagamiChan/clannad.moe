@@ -390,6 +390,16 @@ function deriveDeadlineHint(
         const tmpl = core['hint.deadline.lastChance']
         if (tmpl) lines.push(renderTemplateSegments(tmpl, [choiceSegs, routeSeg]))
       }
+    } else if (dl.kind === 'blocked' && dl.when) {
+      const condSegs = formatSimpleCondition(dl.when, context, core)
+      if (dl.blockedAt) {
+        const blockedAtSeg = nodeSegmentFor(dl.blockedAt, context)
+        const tmpl = core['hint.deadline.blockedAt']
+        if (tmpl) lines.push(renderTemplateSegments(tmpl, [choiceSegs, routeSeg, condSegs, blockedAtSeg]))
+      } else {
+        const tmpl = core['hint.deadline.blocked']
+        if (tmpl) lines.push(renderTemplateSegments(tmpl, [choiceSegs, routeSeg, condSegs]))
+      }
     }
   }
   if (!lines.length) return undefined

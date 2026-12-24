@@ -155,6 +155,8 @@
     "hint.deadline.hasLaterChanceWhen": "若{3}，跳过{0}后在{2}还有机会进入{1}。",
     "hint.deadline.lastChance": "选{0}是进入{1}的最后机会。",
     "hint.deadline.lastChanceWhen": "若{2}，选{0}是进入{1}的最后机会。",
+    "hint.deadline.blocked": "若{2}，会退出{1}。",
+    "hint.deadline.blockedAt": "若{2}，会在{3}退出{1}。",
     "hint.endingExclusion.option": "无法达成{1}，但仍可进入{0}并走向{2}。",
     "hint.endingExclusion.optionOnly": "无法达成{1}。",
     "hint.endingExclusion.choice": "选{0}无法达成{2}，仍可走向{3}。",

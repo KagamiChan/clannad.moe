@@ -51,12 +51,13 @@ export type ShrinkingQuiz = {
 export type RouteEffect = 'enter' | 'exit' | 'untrigger'
 
 export type RouteDeadline = {
-  kind: 'lastChance' | 'hasLaterChance'
+  kind: 'lastChance' | 'hasLaterChance' | 'blocked'
   choiceId: string
   followUpId?: string
   route: string
   when?: ConditionFormula
   laterMenu?: ChoiceRef
+  blockedAt?: ChoiceRef
 }
 
 export type EndingExclusion = {

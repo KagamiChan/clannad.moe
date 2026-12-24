@@ -155,6 +155,8 @@
     "hint.deadline.hasLaterChanceWhen": "{3}場合、{0}を見送っても{2}で{1}に入れる。",
     "hint.deadline.lastChance": "{0}が{1}に入る最後の機会。",
     "hint.deadline.lastChanceWhen": "{2}場合、{0}が{1}に入る最後の機会。",
+    "hint.deadline.blocked": "{2}場合、{1}を外れる。",
+    "hint.deadline.blockedAt": "{2}場合、{3}に{1}を外れる。",
     "hint.endingExclusion.option": "{1}には到達できないが、{0}に進んで{2}に到達できる。",
     "hint.endingExclusion.optionOnly": "{1}には到達できない。",
     "hint.endingExclusion.choice": "{0}を選ぶと{2}には到達できないが、{3}には進める。",

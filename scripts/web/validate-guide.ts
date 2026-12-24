@@ -702,6 +702,13 @@ export function validateLocalesAndUi(guide: LoadedGuide, rootDir: string, check:
                 `node ${node.id} routeDeadline laterMenu missing: ${dl.laterMenu.sectionId}/${dl.laterMenu.nodeId}`,
               )
             }
+            if (dl.kind === 'blocked' && dl.blockedAt) {
+              const target = nodeIndex.get(dl.blockedAt.nodeId)
+              check(
+                !!target && target.sectionId === dl.blockedAt.sectionId,
+                `node ${node.id} routeDeadline blockedAt missing: ${dl.blockedAt.sectionId}/${dl.blockedAt.nodeId}`,
+              )
+            }
           }
         }
         if (node.endingExclusions?.length) {

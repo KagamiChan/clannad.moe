@@ -154,6 +154,14 @@ export function nodeSchemas(zod: typeof z, options?: { commentRulesAllowlist?: R
             when: formula.optional(),
             laterMenu: ref,
           }),
+          z.strictObject({
+            kind: z.literal('blocked'),
+            choiceId: id,
+            followUpId: id.optional(),
+            route: id,
+            when: formula,
+            blockedAt: ref.optional(),
+          }),
         ]),
       )
       .min(1)
