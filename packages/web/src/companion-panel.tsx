@@ -198,7 +198,10 @@ function TargetPicker({ model, picker, school, focus }: PickerProps) {
               <EndingNote item={item} model={model} />
               <div className="flex flex-wrap gap-x-3 gap-y-1">
                 <button type="button" className={linkClass} data-entry-target={item.id} onClick={() => choose(item.id)}>
-                  {m.ui_plan_entry({}, locale)}
+                  {(pathPlanner.sectionOf(item.id) === 'after-story' ? m.ui_plan_entry_after : m.ui_plan_entry)(
+                    {},
+                    locale,
+                  )}
                 </button>
                 <button
                   type="button"

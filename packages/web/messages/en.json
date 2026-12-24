@@ -371,6 +371,7 @@
   "ui_plan_reward": "Light Orb",
   "ui_plan_includes": "Followed by {ending}",
   "ui_plan_entry": "Start on April 14",
+  "ui_plan_entry_after": "Start AFTER STORY",
   "ui_plan_here": "Continue here · {card}",
   "ui_plan_current": "Chapter goals · {route}",
   "ui_plan_notes": "Route notes ({count})",
