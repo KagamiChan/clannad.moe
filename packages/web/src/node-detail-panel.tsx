@@ -12,7 +12,7 @@ import { visualKind } from './node-schema'
 import type { OptionAttribution } from '@clannad/core/option-events'
 import { ArrowUpRight } from 'lucide-react'
 import { Badge } from '@/components/ui/badge'
-import { CardKindPill, EventBadge, RouteEffectBadge, SkipBadge } from './flowchart-node-card'
+import { CardKindPill, EventBadge, ReturnToMenuBadge, RouteEffectBadge, SkipBadge } from './flowchart-node-card'
 import {
   ChoiceHint,
   CommentBody,
@@ -75,13 +75,13 @@ function NodeDetailHeader({
     <header>
       <div className="flex flex-wrap items-center gap-2">
         <CardKindPill
-          positiveEnding={!!n.endingKind && n.endingKind !== 'bad'}
-          returnsToMenu={facts.returns.length > 0}
+          endingKind={n.endingKind}
           semanticKind={kind}
           kind={visualKind({ semanticKind: kind }, n)}
           lang={lang}
           title={title}
         />
+        {facts.returns.length > 0 && <ReturnToMenuBadge lang={lang} />}
         <small className="drawer-eyebrow text-xs font-medium text-[var(--ink-muted)]">{chapterHeading}</small>
       </div>
       <h2 className="drawer-title mt-1 text-xl leading-snug font-semibold text-[var(--ink-primary)]">{title}</h2>

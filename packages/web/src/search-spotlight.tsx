@@ -15,7 +15,7 @@ import { useAnnounce } from '@/components/ui/live-announcer'
 import { isImeKey } from '@/lib/utils'
 import { CardKindPill } from './flowchart-node-card'
 import { EventIcon, RouteIcon } from './icons'
-import { coreValue, kindLabel, localeSeparator, m, type Lang } from './i18n'
+import { SEARCH_CARD_KINDS, coreValue, kindLabel, localeSeparator, m, type Lang } from './i18n'
 import { useAsyncResource } from './use-async-resource'
 import { resultContext } from './search-match'
 import { loadSearch, visibleResults, type SearchMatchMode, type SearchResult } from './search'
@@ -259,7 +259,7 @@ function SearchPanel({ lang, onJump, onProgress, onOpenChange }: Omit<Props, 'op
           }}
         >
           <option value="">{m.ui_search_all({}, locale)}</option>
-          {['selection', 'option', 'condition', 'condition_branch', 'event', 'orb', 'quit', 'date'].map((value) => (
+          {SEARCH_CARD_KINDS.map((value) => (
             <option key={value} value={value}>
               {kindLabel(lang, value)}
             </option>
@@ -418,12 +418,7 @@ const ResultContent = memo(function ResultContent({
   return (
     <>
       <span className="flex flex-wrap items-center gap-1.5">
-        <CardKindPill
-          positiveEnding={!!hit.endingKind && hit.endingKind !== 'bad'}
-          lang={lang}
-          kind={hit.kind}
-          title={hit.text}
-        />
+        <CardKindPill endingKind={hit.endingKind} lang={lang} kind={hit.kind} title={hit.text} />
         {hit.eventMarks?.map((mark) => (
           <span key={mark} role="img" aria-label={coreValue(lang, 'event.' + mark + '.label', mark)}>
             <EventIcon mark={mark} size={17} />
