@@ -1,6 +1,7 @@
 import type { Page } from '@playwright/test'
 import { AFTER_STORY_CLEAR_FLAGS } from '@clannad/core/save'
 import messages from '../packages/web/messages/en.json' with { type: 'json' }
+import { qualifyCommentLinks, selectSegmentText } from '../packages/web/src/comment-template.ts'
 import { loadGuide } from '../scripts/planner/guide-loader.ts'
 import { syntheticGlobal } from '../scripts/test/save-fixture.ts'
 import { test, expect } from './fixtures.ts'
@@ -495,8 +496,12 @@ test('target picker loads once and shows ending recipes', async ({ page, guide, 
   await expect(cards).toHaveCount(2)
   await target.clear()
   expect(new Set(targetLabels).size, 'ending targets have distinct labels').toBe(targetLabels.length)
+  const core = loadGuide().chunkValues('en', 'core')
+  const sectionTitle = (sectionId: string) => core['section.' + sectionId + '.title'] ?? sectionId
   for (const id of ['fuuko_1860', 'after_story_1860']) {
     const { safeTag, guideNote, guideNoteSegments } = nodeIndex('en')[id].endingMeta!
+    const renderedSegments = guideNoteSegments ? qualifyCommentLinks(guideNoteSegments, sectionTitle, 'en') : undefined
+    const expectedNote = renderedSegments ? selectSegmentText(renderedSegments) : guideNote
     const card = companion.target(id)
     await expect(card.getByText(safeTag, { exact: true })).toHaveCount(1)
     expect(await card.getAttribute('aria-label')).toBeNull()
@@ -506,12 +511,16 @@ test('target picker loads once and shows ending recipes', async ({ page, guide, 
     await expect(active).toHaveAttribute('data-active-target', id)
     const note = active.locator('> div:has([data-change-target]) > p')
     await expect(note).toBeVisible()
-    await expect(note).toHaveText(guideNote)
-    for (const segment of guideNoteSegments ?? []) {
-      if (segment.kind !== 'ref' || segment.ref.kind !== 'node') continue
-      const { sectionId, nodeId } = segment.ref
-      await expect(note.locator(`a[href="/en/guide/${sectionId}?node=${nodeId}"]`)).toHaveText(segment.text)
-    }
+    await expect(note).toHaveText(expectedNote)
+    const expectedLinks = (renderedSegments ?? []).flatMap((segment) =>
+      segment.kind === 'ref' && segment.ref.kind === 'node'
+        ? [{ href: `/en/guide/${segment.ref.sectionId}?node=${segment.ref.nodeId}`, text: segment.text }]
+        : [],
+    )
+    const actualLinks = await note
+      .locator('a')
+      .evaluateAll((links) => links.map((link) => ({ href: link.getAttribute('href'), text: link.textContent })))
+    expect(actualLinks).toEqual(expectedLinks)
     await changeTarget.click()
   }
   expect(bundles.length, 'companion graph is requested exactly once on open').toBe(1)
