@@ -243,8 +243,7 @@
           {
             "kind": "node",
             "sectionId": "fuuko",
-            "nodeId": "fuuko_0130",
-            "color": "red"
+            "nodeId": "fuuko_0130"
           }
         ]
       }
@@ -881,14 +880,12 @@
           {
             "kind": "route",
             "routeId": "fuuko",
-            "effect": "enter",
-            "color": "blue"
+            "effect": "enter"
           },
           {
             "kind": "node",
             "sectionId": "fuuko",
-            "nodeId": "fuuko_0870",
-            "color": "blue"
+            "nodeId": "fuuko_0870"
           }
         ]
       },
@@ -1080,14 +1077,12 @@
           {
             "kind": "node",
             "sectionId": "fuuko",
-            "nodeId": "fuuko_0410",
-            "color": "red"
+            "nodeId": "fuuko_0410"
           },
           {
             "kind": "node",
             "sectionId": "fuuko",
-            "nodeId": "fuuko_0420",
-            "color": "red"
+            "nodeId": "fuuko_0420"
           }
         ],
         "events": [
@@ -1329,14 +1324,12 @@
           {
             "kind": "node",
             "sectionId": "fuuko",
-            "nodeId": "fuuko_0510",
-            "color": "red"
+            "nodeId": "fuuko_0510"
           },
           {
             "kind": "node",
             "sectionId": "fuuko",
-            "nodeId": "fuuko_0520",
-            "color": "red"
+            "nodeId": "fuuko_0520"
           }
         ],
         "events": [
@@ -1587,38 +1580,32 @@
           {
             "kind": "node",
             "sectionId": "fuuko",
-            "nodeId": "fuuko_0700",
-            "color": "red"
+            "nodeId": "fuuko_0700"
           },
           {
             "kind": "node",
             "sectionId": "fuuko",
-            "nodeId": "fuuko_0720",
-            "color": "red"
+            "nodeId": "fuuko_0720"
           },
           {
             "kind": "node",
             "sectionId": "fuuko",
-            "nodeId": "fuuko_0630",
-            "color": "blue"
+            "nodeId": "fuuko_0630"
           },
           {
             "kind": "node",
             "sectionId": "fuuko",
-            "nodeId": "fuuko_0670",
-            "color": "red"
+            "nodeId": "fuuko_0670"
           },
           {
             "kind": "node",
             "sectionId": "fuuko",
-            "nodeId": "fuuko_0690",
-            "color": "red"
+            "nodeId": "fuuko_0690"
           },
           {
             "kind": "node",
             "sectionId": "fuuko",
-            "nodeId": "fuuko_0650",
-            "color": "blue"
+            "nodeId": "fuuko_0650"
           }
         ],
         "events": [
@@ -1775,62 +1762,52 @@
           {
             "kind": "node",
             "sectionId": "fuuko",
-            "nodeId": "fuuko_0500",
-            "color": "red"
+            "nodeId": "fuuko_0500"
           },
           {
             "kind": "node",
             "sectionId": "public/apr-24",
-            "nodeId": "apr24_0710",
-            "color": "red"
+            "nodeId": "apr24_0710"
           },
           {
             "kind": "node",
             "sectionId": "public/apr-24",
-            "nodeId": "apr24_0720",
-            "color": "red"
+            "nodeId": "apr24_0720"
           },
           {
             "kind": "node",
             "sectionId": "fuuko",
-            "nodeId": "fuuko_0530",
-            "color": "red"
+            "nodeId": "fuuko_0530"
           },
           {
             "kind": "node",
             "sectionId": "fuuko",
-            "nodeId": "fuuko_0780",
-            "color": "blue"
+            "nodeId": "fuuko_0780"
           },
           {
             "kind": "node",
             "sectionId": "fuuko",
-            "nodeId": "fuuko_0800",
-            "color": "red"
+            "nodeId": "fuuko_0800"
           },
           {
             "kind": "node",
             "sectionId": "fuuko",
-            "nodeId": "fuuko_0600",
-            "color": "blue"
+            "nodeId": "fuuko_0600"
           },
           {
             "kind": "node",
             "sectionId": "fuuko",
-            "nodeId": "fuuko_0610",
-            "color": "red"
+            "nodeId": "fuuko_0610"
           },
           {
             "kind": "node",
             "sectionId": "fuuko",
-            "nodeId": "fuuko_0260",
-            "color": "blue"
+            "nodeId": "fuuko_0260"
           },
           {
             "kind": "node",
             "sectionId": "fuuko",
-            "nodeId": "fuuko_0270",
-            "color": "red"
+            "nodeId": "fuuko_0270"
           }
         ],
         "events": [
@@ -3045,32 +3022,27 @@
           {
             "kind": "node",
             "sectionId": "public/apr-23",
-            "nodeId": "apr23_0940",
-            "color": "red"
+            "nodeId": "apr23_0940"
           },
           {
             "kind": "node",
             "sectionId": "public/apr-24",
-            "nodeId": "apr24_0210",
-            "color": "red"
+            "nodeId": "apr24_0210"
           },
           {
             "kind": "node",
             "sectionId": "public/apr-25",
-            "nodeId": "apr25_0120",
-            "color": "red"
+            "nodeId": "apr25_0120"
           },
           {
             "kind": "node",
             "sectionId": "fuuko",
-            "nodeId": "fuuko_1700",
-            "color": "blue"
+            "nodeId": "fuuko_1700"
           },
           {
             "kind": "node",
             "sectionId": "fuuko",
-            "nodeId": "fuuko_1850",
-            "color": "blue"
+            "nodeId": "fuuko_1850"
           }
         ],
         "events": [
@@ -3786,26 +3758,22 @@
           {
             "kind": "node",
             "sectionId": "public/apr-24",
-            "nodeId": "apr24_0790",
-            "color": "red"
+            "nodeId": "apr24_0790"
           },
           {
             "kind": "node",
             "sectionId": "fuuko",
-            "nodeId": "fuuko_1390",
-            "color": "red"
+            "nodeId": "fuuko_1390"
           },
           {
             "kind": "node",
             "sectionId": "fuuko",
-            "nodeId": "fuuko_1450",
-            "color": "blue"
+            "nodeId": "fuuko_1450"
           },
           {
             "kind": "node",
             "sectionId": "fuuko",
-            "nodeId": "fuuko_1470",
-            "color": "red"
+            "nodeId": "fuuko_1470"
           }
         ]
       }
@@ -4764,14 +4732,12 @@
           {
             "kind": "node",
             "sectionId": "fuuko",
-            "nodeId": "fuuko_1380",
-            "color": "red"
+            "nodeId": "fuuko_1380"
           },
           {
             "kind": "node",
             "sectionId": "fuuko",
-            "nodeId": "fuuko_1500",
-            "color": "red"
+            "nodeId": "fuuko_1500"
           }
         ]
       }
@@ -4813,26 +4779,22 @@
           {
             "kind": "node",
             "sectionId": "public/apr-24",
-            "nodeId": "apr24_0790",
-            "color": "red"
+            "nodeId": "apr24_0790"
           },
           {
             "kind": "node",
             "sectionId": "fuuko",
-            "nodeId": "fuuko_1390",
-            "color": "red"
+            "nodeId": "fuuko_1390"
           },
           {
             "kind": "node",
             "sectionId": "fuuko",
-            "nodeId": "fuuko_1450",
-            "color": "blue"
+            "nodeId": "fuuko_1450"
           },
           {
             "kind": "node",
             "sectionId": "fuuko",
-            "nodeId": "fuuko_1480",
-            "color": "red"
+            "nodeId": "fuuko_1480"
           }
         ]
       }
@@ -4874,26 +4836,22 @@
           {
             "kind": "node",
             "sectionId": "public/apr-24",
-            "nodeId": "apr24_0800",
-            "color": "red"
+            "nodeId": "apr24_0800"
           },
           {
             "kind": "node",
             "sectionId": "fuuko",
-            "nodeId": "fuuko_1390",
-            "color": "red"
+            "nodeId": "fuuko_1390"
           },
           {
             "kind": "node",
             "sectionId": "fuuko",
-            "nodeId": "fuuko_1460",
-            "color": "blue"
+            "nodeId": "fuuko_1460"
           },
           {
             "kind": "node",
             "sectionId": "fuuko",
-            "nodeId": "fuuko_1490",
-            "color": "red"
+            "nodeId": "fuuko_1490"
           }
         ]
       }

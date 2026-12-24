@@ -72,10 +72,10 @@ export function formatConditionFormula(
     observed: core['formula.observed'],
     absent: core['formula.absent'],
   }
-  function link(ref: ChoiceRef, color: 'blue' | 'red'): Segment {
+  function link(ref: ChoiceRef): Segment {
     const target = index.get(ref.nodeId)
     if (!target) throw Error('Missing formula reference ' + ref.nodeId)
-    return { kind: 'ref', ref: { kind: 'node', ...ref }, text: target.text, color }
+    return { kind: 'ref', ref: { kind: 'node', ...ref }, text: target.text }
   }
   function render(item: Normalized, nested = false): Segment[] {
     if ('items' in item) {
@@ -86,7 +86,6 @@ export function formatConditionFormula(
           if (i) segments.push(text(localeSlash(lang)))
           segments.push({
             kind: 'ref',
-            color: 'blue',
             ref: { kind: 'route', routeId },
             text: core['route.' + routeId + '.title'] ?? core['route.' + routeId + '.label'],
           })
@@ -111,17 +110,17 @@ export function formatConditionFormula(
       return [
         ...previousVisit.flatMap((step, i) => (i ? [text(' → '), step] : [step])),
         text(core['formula.revisit']),
-        link(ref, 'blue'),
+        link(ref),
       ]
     }
     if (observed) segments.push(text(negative ? labels.absent : labels.observed))
     if (observed || !negative) {
       for (const step of contextFor?.(source) ?? []) segments.push(step, text(' → '))
     }
-    if (observed) return [...segments, link(ref, 'blue')]
-    segments.push(link({ sectionId: ref.sectionId, nodeId: source }, 'blue'), text(' → '))
+    if (observed) return [...segments, link(ref)]
+    segments.push(link({ sectionId: ref.sectionId, nodeId: source }), text(' → '))
     if (negative && labels.exclude) segments.push(text(labels.exclude))
-    segments.push(link(ref, 'red'))
+    segments.push(link(ref))
     if (negative) segments.push(text(labels.skipped))
     return segments
   }

@@ -22,7 +22,6 @@ import { DisclosureCard } from '@/components/ui/disclosure'
 import { Link } from '@tanstack/react-router'
 import {
   ArrowRight,
-  ArrowUpRight,
   Check,
   CheckCircle2,
   Eye,
@@ -37,7 +36,7 @@ import { Button } from '@/components/ui/button'
 import { NativeSelect } from '@/components/ui/native-select'
 import { cn } from '@/lib/utils'
 import { coreValue, localeParens, localeSeparator, localeSlash, m, routeLabel, sectionTitle, type Lang } from './i18n'
-import { CommentSegments } from './comment-body'
+import { CommentSegments, ReferenceToken, ReferenceLink } from './comment-body'
 import { qualifyCommentLinks } from './comment-template'
 import { LightOrbMark } from './brand'
 import { EventIcon, RouteIcon } from './icons'
@@ -586,13 +585,12 @@ function AchievementOverviewView({ model, item, school }: AchievementProps & Pic
         {item.kind === 'all-achievements' && <div>{m.ui_steam_meta({}, locale)}</div>}
       </Alert>
       {item.kind === 'prologue' && (
-        <Link
-          {...sectionLink(pathPlanner.sectionOf(item.nodeId), lang)}
-          search={{ node: item.nodeId }}
-          className={linkClass}
+        <ReferenceLink
+          lang={lang}
+          reference={{ kind: 'node', sectionId: pathPlanner.sectionOf(item.nodeId), nodeId: item.nodeId }}
         >
-          {displayTitle(item.nodeId)} ↗
-        </Link>
+          {displayTitle(item.nodeId)}
+        </ReferenceLink>
       )}
       {item.kind === 'all-achievements' && <AchievementList model={model} remaining />}
       {orbs.map((orb) => (
@@ -659,17 +657,22 @@ function ActivePlanView({ model, planner, chosen, activePlan, onTabChange }: Act
     const section = pathPlanner.sectionOf(id)
     if (!section) return null
     return (
-      <Link
-        {...sectionLink(section, lang)}
-        search={{ node: id }}
-        state={{ guideStep: id }}
-        resetScroll={false}
-        className={linkClass}
-        data-plan-node={id}
+      <ReferenceToken
+        reference={{ nodeId: id }}
+        render={(props) => (
+          <Link
+            {...props}
+            {...sectionLink(section, lang)}
+            search={{ node: id }}
+            state={{ guideStep: id }}
+            resetScroll={false}
+            data-plan-node={id}
+          />
+        )}
       >
         {dated && plannerData.saveDates[id] && displayTitle(plannerData.saveDates[id]) + ' '}
-        {displayTitle(id)} <ArrowUpRight size={12} className="inline" aria-hidden="true" />
-      </Link>
+        {displayTitle(id)}
+      </ReferenceToken>
     )
   }
 
@@ -1202,14 +1205,9 @@ function PlanChecklist({
   }
   const entries = planner.savePoints?.returns ?? []
   const check = (menu: string) => (
-    <Link
-      {...sectionLink(pathPlanner.sectionOf(menu), lang)}
-      search={{ node: menu }}
-      resetScroll={false}
-      className={linkClass}
-    >
+    <ReferenceLink lang={lang} reference={{ kind: 'node', sectionId: pathPlanner.sectionOf(menu), nodeId: menu }}>
       {m.ui_save_check({}, locale)}
-    </Link>
+    </ReferenceLink>
   )
   function entry(point: (typeof entries)[number]) {
     if (point.kind !== 'return') return null

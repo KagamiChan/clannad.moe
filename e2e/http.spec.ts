@@ -417,7 +417,7 @@ async function checkChapterExport(request: APIRequestContext, prefix: (typeof pr
   }
   if (sectionId === 'after-story' && prefix === 'en') {
     expect(decodeHtml(reading)).toMatch(/Ushio Ending/)
-    expect(reading).toMatch(/#after_story_1750">Ushio<\/a>/)
+    expect(reading.replace(/<svg\b.*?<\/svg>/gs, '')).toMatch(/href="#after_story_1750"[^>]*>Ushio<\/a>/)
     expect(markdown).toMatch(/Ushio Ending/)
   }
   const section = sections.get(sectionId)!

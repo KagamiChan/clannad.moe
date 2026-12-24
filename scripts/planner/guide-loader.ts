@@ -364,11 +364,10 @@ export function loadGuide(source: URL | typeof readGuideJson = root) {
       if (ref.kind === 'node') {
         const target = resolve(ref, 'ending guideNote reference')
         check(
-          validCommentTarget(ref.color, target.kind),
-          'invalid ' + ref.color + ' guideNote reference to ' + target.kind + ' ' + ref.nodeId + ' at ' + node.id,
+          validCommentTarget(target.kind),
+          'invalid guideNote reference to ' + target.kind + ' ' + ref.nodeId + ' at ' + node.id,
         )
       } else {
-        check(ref.color === 'blue', 'route guideNote reference must be blue at ' + sectionId + '/' + node.id)
         check(routes.has(ref.routeId), 'unknown route in guideNote at ' + sectionId + '/' + node.id)
       }
     }
@@ -386,6 +385,25 @@ export function loadGuide(source: URL | typeof readGuideJson = root) {
   const catalogs = {} as Record<(typeof languages)[number], Catalog>
   const menuTable = tableSchema.parse(read('menus.json'))
   const prompts = checkMenus(menuTable, owners, sections)
+  for (const binding of menuTable.bindings) {
+    for (const ref of binding.variantNoteRefs ?? []) {
+      check(binding.variantNoteId, 'missing variant note at ' + binding.parentId)
+      if (ref.kind === 'route') check(routes.has(ref.routeId), 'unknown variant route ' + ref.routeId)
+      else {
+        const target = resolve(ref, 'variant note')
+        check(validCommentTarget(target.kind), 'invalid variant reference ' + target.id)
+        if (ref.textId)
+          check(
+            menuTable.bindings.some(({ scriptMenuId, choiceNodes }) =>
+              menuTable.menus[scriptMenuId].choices.some(
+                (c) => c.textId === ref.textId && choiceNodes[c.index] === ref.nodeId,
+              ),
+            ),
+            'unbound variant wording ' + ref.textId,
+          )
+      }
+    }
+  }
   const liveMenus = new Set(menuTable.bindings.filter((m) => m.role === 'live-choice').map((m) => m.parentId))
   for (const section of sections.values()) checkNodeSchema(section, liveMenus, check)
   const saves = saveSchema.parse(read('save-bindings.json'))

@@ -171,38 +171,32 @@
           {
             "kind": "node",
             "sectionId": "public/apr-21",
-            "nodeId": "apr21_0060",
-            "color": "red"
+            "nodeId": "apr21_0060"
           },
           {
             "kind": "node",
             "sectionId": "public/apr-23",
-            "nodeId": "apr23_0660",
-            "color": "blue"
+            "nodeId": "apr23_0660"
           },
           {
             "kind": "node",
             "sectionId": "public/apr-23",
-            "nodeId": "apr23_0820",
-            "color": "red"
+            "nodeId": "apr23_0820"
           },
           {
             "kind": "route",
             "routeId": "nagisa",
-            "effect": "enter",
-            "color": "blue"
+            "effect": "enter"
           },
           {
             "kind": "route",
             "routeId": "fuuko",
-            "effect": "enter",
-            "color": "blue"
+            "effect": "enter"
           },
           {
             "kind": "node",
             "sectionId": "sunohara",
-            "nodeId": "sunohara_0020",
-            "color": "blue"
+            "nodeId": "sunohara_0020"
           }
         ]
       }
@@ -392,14 +386,12 @@
           {
             "kind": "route",
             "routeId": "public",
-            "effect": "enter",
-            "color": "blue"
+            "effect": "enter"
           },
           {
             "kind": "route",
             "routeId": "fuuko",
-            "effect": "enter",
-            "color": "blue"
+            "effect": "enter"
           }
         ]
       },
@@ -876,14 +868,12 @@
           {
             "kind": "node",
             "sectionId": "public/apr-20",
-            "nodeId": "apr20_0210",
-            "color": "blue"
+            "nodeId": "apr20_0210"
           },
           {
             "kind": "node",
             "sectionId": "public/apr-20",
-            "nodeId": "apr20_0220",
-            "color": "red"
+            "nodeId": "apr20_0220"
           }
         ],
         "selectId": "node.apr21_0521.comment.select"
@@ -1650,20 +1640,17 @@
           {
             "kind": "node",
             "sectionId": "public/apr-21",
-            "nodeId": "apr21_0640",
-            "color": "red"
+            "nodeId": "apr21_0640"
           },
           {
             "kind": "route",
             "routeId": "misae",
-            "effect": "enter",
-            "color": "blue"
+            "effect": "enter"
           },
           {
             "kind": "route",
             "routeId": "public",
-            "effect": "enter",
-            "color": "blue"
+            "effect": "enter"
           }
         ],
         "events": [
@@ -1876,14 +1863,12 @@
           {
             "kind": "node",
             "sectionId": "public/apr-21",
-            "nodeId": "apr21_0320",
-            "color": "red"
+            "nodeId": "apr21_0320"
           },
           {
             "kind": "node",
             "sectionId": "public/apr-21",
-            "nodeId": "apr21_0300",
-            "color": "blue"
+            "nodeId": "apr21_0300"
           }
         ]
       }

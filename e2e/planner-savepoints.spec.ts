@@ -923,10 +923,11 @@ test('event picker restores completed targets and supports mobile replay', async
     .allTextContents()
   expect(new Set(branches).size).toBe(2)
   await companion.pickTarget('fuuko_0850')
-  await expect(active.locator('.cvg-event-master')).toBeVisible()
+  await expect(active.locator('.cvg-event-master:not(.token-ref *)')).toBeVisible()
   await decisions.first().locator('input').check()
   await notes.locator('summary').click()
   await expect(notes.locator('[data-plan-node=fuuko_0850]')).toBeVisible()
+  await expect(notes.locator('[data-plan-node=fuuko_0850] .cvg-event-master')).toBeVisible()
   await page.evaluate(() => localStorage.setItem('clannad:progress', JSON.stringify(['Master'])))
   await page.reload()
   await companion.open()
@@ -1260,7 +1261,7 @@ test('choice positions follow path order even when successive choices share a st
   await expect(choices).toHaveCount(3)
   for (const [index, position] of ['A', 'B', 'C'].entries()) {
     const choice = choices.nth(index)
-    const marker = choice.locator('[aria-hidden=true]')
+    const marker = choice.locator('span[aria-hidden=true]')
     await expect(marker).toBeVisible()
     await expect(marker).toHaveText(position)
     await expect(choice).toHaveAccessibleName(new RegExp('\\b' + position + '\\s+\\S'))
@@ -1275,7 +1276,7 @@ test('a single choice carries its event note without a position marker', async (
   const note = guide.drawer.locator('.eventflags[role=group] > p')
   await expect(note).toBeVisible()
   await expect(note).toHaveText(/\S/)
-  await expect(guide.drawer.locator('.choices .choice > [aria-hidden], .choices .choice > .sr-only')).toHaveCount(0)
+  await expect(guide.drawer.locator('.choices .choice > span[aria-hidden], .choices .choice > .sr-only')).toHaveCount(0)
 })
 
 test('overview Steam achievements keep browse-mode save badges and sidebar counts', async ({

@@ -23,17 +23,13 @@ export function skipExplanation(node: GraphNode, index: ReadonlyMap<string, Node
   const lead = node.skippedOnly ? m.ui_skip_only : node.choiceRef ? m.ui_skip_also : m.ui_skip_formula
   const seen = new Set<string>()
   const rules: NonNullable<NonNullable<GraphNode['comment']>['rules']> = []
-  function link(nodeId: string, color: 'blue' | 'red'): CommentSelectSegment {
+  function link(nodeId: string): CommentSelectSegment {
     const { sectionId, text } = index.get(nodeId)!
-    return { kind: 'ref', color, text, ref: { kind: 'node', sectionId, nodeId } }
+    return { kind: 'ref', text, ref: { kind: 'node', sectionId, nodeId } }
   }
   for (const { parentId, nodeId, skipped } of path.items) {
     const parent = index.get(parentId)!
-    const segments: CommentSelectSegment[] = [
-      link(parentId, 'blue'),
-      { kind: 'text', text: ' → ' },
-      link(nodeId, 'red'),
-    ]
+    const segments: CommentSelectSegment[] = [link(parentId), { kind: 'text', text: ' → ' }, link(nodeId)]
     if (skipped) segments.push({ kind: 'text', text: localeParens(lang, m.ui_includes_skipped({}, locale)) })
     const date =
       parent.sectionId === source.sectionId ? undefined : ruleDate(jumpTargetTitle(parent.sectionId, lang), segments)

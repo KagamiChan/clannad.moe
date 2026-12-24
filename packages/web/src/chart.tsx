@@ -1,5 +1,5 @@
 import { jumpTargetTitle } from './manifest'
-import type { CardKind } from './node-schema'
+import { isReplay, plannerState, type CardKind } from './node-schema'
 import { displayKinds } from './presentation'
 import { memo, useCallback, useEffectEvent, useId, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { useMediaQuery } from './use-media-query'
@@ -765,15 +765,7 @@ export function Chart({
                   focused={isFocused}
                   focusSeq={isFocused ? focusSeq + locateSeq : undefined}
                   detailOpen={isFocused && detailOpen}
-                  planner={
-                    point.kind === 'option' && overlay?.critical.has(node.id)
-                      ? 'critical'
-                      : overlay?.nodes.has(node.id)
-                        ? 'path'
-                        : overlay?.traps.has(node.id)
-                          ? 'trap'
-                          : undefined
-                  }
+                  planner={plannerState(point.kind, node.id, overlay)}
                   onSelect={handleSelect}
                   onJump={handleJump}
                   onHoverStart={handleHoverStart}
@@ -859,7 +851,7 @@ const ChartNodeItem = memo(function ChartNodeItem({
   const isDateExit = node.kind === 'date' && node.dateRole === 'exit'
   const jump = node.jumps?.find((link) => link.kind !== 'retry')
   const jumpsDirectly = Boolean(jump && isDateExit && node.jumps.length === 1)
-  const replay = node.returnsToReducedMenu || node.jumps.some((link) => link.kind === 'menuReturn')
+  const replay = isReplay(node)
 
   const onPrimary = useCallback(() => {
     if (jumpsDirectly && jump) onJump(jump.target)

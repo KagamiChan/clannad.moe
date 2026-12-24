@@ -12,9 +12,16 @@ import { hasRemainingCommentBody, type OptionAttribution } from '@clannad/core/o
 import { ArrowUpRight } from 'lucide-react'
 import { Badge } from '@/components/ui/badge'
 import { CardKindPill, EventBadge, RouteEffectBadge, SkipBadge } from './flowchart-node-card'
-import { ChoiceHint, CommentBody, CommentSegments, ConditionRules, OptionEventSection } from './comment-body'
+import {
+  ChoiceHint,
+  CommentBody,
+  CommentSegments,
+  ConditionRules,
+  OptionEventSection,
+  ReferenceToken,
+} from './comment-body'
 import { qualifyCommentLinks } from './comment-template'
-import { GameMenu } from './game-menu'
+import { GameMenu, VariantNote } from './game-menu'
 import { chapterTitles, distinctNoteTitle, nodeFacts } from './presentation'
 import { localeParens, localeSeparator, m, sectionTitle, type Lang } from './i18n'
 import { jumpTargetTitle } from './manifest'
@@ -170,7 +177,7 @@ function NodeDetailShell({ kind, children, ...props }: Props & { kind: SemanticN
                     ? m.ui_continue_to({}, locale)
                     : m.ui_replay_from({}, locale)}
                 {sep}
-                {label}
+                <ReferenceToken reference={target}>{label}</ReferenceToken>
               </Button>
             )
           })}
@@ -182,7 +189,7 @@ function NodeDetailShell({ kind, children, ...props }: Props & { kind: SemanticN
             >
               {m.ui_reduced_return({}, locale)}
               {localeSeparator(lang)}
-              {lookup(props, reduced.parent.nodeId)!.text}
+              <ReferenceToken reference={reduced.parent}>{lookup(props, reduced.parent.nodeId)!.text}</ReferenceToken>
             </Button>
           )}
           {parentRetry && (
@@ -195,7 +202,7 @@ function NodeDetailShell({ kind, children, ...props }: Props & { kind: SemanticN
                 ? m.ui_conditional_retry({}, locale)
                 : m.ui_retry_menu({}, locale)}
               {localeSeparator(lang)}
-              {parentRetry.trigger}
+              <ReferenceToken reference={{ nodeId: parentRetry.parentId }}>{parentRetry.trigger}</ReferenceToken>
             </Button>
           )}
           {!waitingReturnLabels &&
@@ -203,7 +210,7 @@ function NodeDetailShell({ kind, children, ...props }: Props & { kind: SemanticN
             continuations.map(({ nodeId: to }) => (
               <Button key={to} data-target={to} className={'continue ' + action} onClick={() => navigateNode(to)}>
                 {returnLabels && returnLabels[1] + localeSeparator(lang)}
-                {destination(props, to, true)}
+                <ReferenceToken reference={{ nodeId: to }}>{destination(props, to, true)}</ReferenceToken>
               </Button>
             ))}
           {planFromHere && (
@@ -242,7 +249,7 @@ function destination(props: Props, id: string, exit: boolean) {
 }
 
 function sourceLink(props: Props, label: string, ref: NodeRef, condition?: GraphNode) {
-  const text = lookup(props, ref.nodeId) ?? { text: ref.nodeId }
+  const text = lookup(props, ref.nodeId)
   const { lang, jumpToNode } = props
   return (
     <Button
@@ -257,9 +264,11 @@ function sourceLink(props: Props, label: string, ref: NodeRef, condition?: Graph
           {localeSeparator(lang)}
           {jumpTargetTitle(ref.sectionId, lang)}
         </span>
-        <span className="block text-sm font-medium">
-          {condition && condition.text + ' → '}
-          {text.text}
+        <span className="mt-1 block text-sm leading-relaxed">
+          <ReferenceToken reference={ref}>
+            {condition && condition.text + ' → '}
+            {text?.text ?? label}
+          </ReferenceToken>
         </span>
       </span>
       <ArrowUpRight size={15} className="shrink-0 text-[var(--accent-sky-deep)]" aria-hidden />
@@ -401,11 +410,8 @@ function ChoiceMenuDetail(props: Props) {
               {arm.destinations.map(({ id, section, label, missing, prior }) => (
                 <div key={id} className="mt-1 pl-2">
                   →{' '}
-                  <button
-                    className="cursor-pointer text-left text-[var(--accent-sky-deep)] underline underline-offset-2"
-                    onClick={() => jumpToNode(section, id)}
-                  >
-                    {label}
+                  <button className="cursor-pointer text-left" onClick={() => jumpToNode(section, id)}>
+                    <ReferenceToken reference={{ nodeId: id }}>{label}</ReferenceToken>
                   </button>
                   {missing.length > 0 && (
                     <span data-save-requires className="text-amber-900">
@@ -445,10 +451,12 @@ function ChoiceOptionDetail({ parent: selection, ...props }: Props & { parent: G
     <>
       <Card data-detail-card className={card}>
         {sourceLink(props, m.ui_detail_menu({}, locale), { sectionId, nodeId: selection.id })}
-        {props.facts.parentMenus.map((menu) => (
-          <div key={menu.scriptMenuId}>
+        {props.facts.parentMenus.map((menu, index) => (
+          <div key={menu.scriptMenuId + ':' + index}>
             {props.facts.parentMenus.length > 1 && menu.variantNote && (
-              <h4 className="menu-alternative mb-1 font-semibold">{menu.variantNote}</h4>
+              <h4 className="menu-alternative mb-1 font-semibold">
+                <VariantNote menu={menu} lang={lang} />
+              </h4>
             )}
             <ol className="grid gap-1">
               {menu.choices.map((choice) => (
@@ -457,7 +465,18 @@ function ChoiceOptionDetail({ parent: selection, ...props }: Props & { parent: G
                   aria-current={choice.nodeId === n.id || undefined}
                   className="rounded-md px-2 py-1 aria-current:bg-[var(--accent-sky-soft)] aria-current:font-semibold"
                 >
-                  {choice.index + 1}. {choice.text}
+                  {choice.index + 1}.{' '}
+                  {!choice.nodeId ? (
+                    choice.text
+                  ) : choice.nodeId === n.id ? (
+                    <ReferenceToken reference={{ nodeId: n.id }} className="no-underline font-semibold">
+                      {choice.text}
+                    </ReferenceToken>
+                  ) : (
+                    <button type="button" className="text-left" onClick={() => props.navigateNode(choice.nodeId!)}>
+                      <ReferenceToken reference={{ nodeId: choice.nodeId }}>{choice.text}</ReferenceToken>
+                    </button>
+                  )}
                 </li>
               ))}
             </ol>

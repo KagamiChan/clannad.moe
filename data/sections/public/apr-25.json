@@ -250,8 +250,7 @@
         {
           "kind": "route",
           "routeId": "nagisa",
-          "effect": "enter",
-          "color": "blue"
+          "effect": "enter"
         }
       ]
     },
@@ -340,8 +339,7 @@
         {
           "kind": "route",
           "routeId": "public",
-          "effect": "enter",
-          "color": "blue"
+          "effect": "enter"
         }
       ]
     },

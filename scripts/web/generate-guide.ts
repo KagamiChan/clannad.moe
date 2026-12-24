@@ -8,7 +8,9 @@ import { languages, loadGuide } from '../planner/guide-loader.ts'
 import { generatePlanner } from '../planner/generate-planner.ts'
 import { generateSearchIndexes } from './generate-search.ts'
 import { checkSkipCauses } from './validate-skip-causes.ts'
-import { liveChoiceNodes } from '../../packages/web/src/localize-guide.ts'
+import { classifyDetailNode } from '@clannad/core/node-schema'
+import { isReplay, visualKind, type ReferenceCard } from '../../packages/web/src/node-schema.ts'
+import { liveChoiceNodes, optionStyle } from '../../packages/web/src/localize-guide.ts'
 import { sourceKind } from '../../packages/web/src/presentation.ts'
 import { formulaRefs } from '@clannad/core/condition-formula'
 import { boundMenus, choiceParents } from '@clannad/core/menu-table'
@@ -56,6 +58,22 @@ export function generateGuide(guide = loadGuide(), directory = output, compile =
       .map((menu) => menu.parentId),
   )
   const choices = liveChoiceNodes(menuTable)
+  const eventMarks = new Map(guide.targets.map((target) => [target.id, target.eventMark]))
+  const cards: Record<string, ReferenceCard> = {}
+  for (const section of sections.values()) {
+    for (const node of section.nodes) {
+      const model = classifyDetailNode(node, section, live)
+      const style = node.kind === 'option' ? optionStyle(section, node.id, choices) : undefined
+      const kind = visualKind(model, { kind: node.kind, optionStyle: style })
+      cards[node.id] = {
+        kind,
+        eventMark: kind === 'event' ? eventMarks.get(node.id) : undefined,
+        positiveEnding: (kind === 'quit' && node.endingKind !== 'bad') || undefined,
+        replay: isReplay(node) || undefined,
+      }
+    }
+  }
+  emit('reference-cards', cards)
   const sources = new Set([...live, ...choices])
   const parents = choiceParents(menuTable)
   for (const lang of languages) {

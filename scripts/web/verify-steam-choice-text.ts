@@ -38,7 +38,6 @@ interface CommentSelectRef {
   sectionId?: string
   nodeId?: string
   routeId?: string
-  color?: string
 }
 
 interface CommentChoice {

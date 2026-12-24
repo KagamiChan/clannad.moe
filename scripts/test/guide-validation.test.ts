@@ -159,8 +159,8 @@ test('comment templates resolve node and route references', () => {
     ['apr26_0030', { text: '紧紧抱住她' }],
   ])
   const refs = [
-    { kind: 'node' as const, sectionId: 'public/apr-24', nodeId: 'apr24_0800', color: 'red' as const },
-    { kind: 'route' as const, routeId: 'nagisa', effect: 'enter' as const, color: 'blue' as const },
+    { kind: 'node' as const, sectionId: 'public/apr-24', nodeId: 'apr24_0800' },
+    { kind: 'route' as const, routeId: 'nagisa', effect: 'enter' as const },
   ]
   const segments = parseSelectTemplate('Choose {0}; or {1}.', refs, (ref) =>
     ref.kind === 'node' ? resolveNodeLabel(index, ref)! : '渚线进入',
@@ -169,14 +169,12 @@ test('comment templates resolve node and route references', () => {
     { kind: 'text', text: 'Choose ' },
     {
       kind: 'ref',
-      color: 'red',
       text: '抱住她',
       ref: { kind: 'node', sectionId: 'public/apr-24', nodeId: 'apr24_0800' },
     },
     { kind: 'text', text: '; or ' },
     {
       kind: 'ref',
-      color: 'blue',
       text: '渚线进入',
       ref: { kind: 'route', routeId: 'nagisa' },
     },
@@ -306,6 +304,17 @@ test('checked loader rejects an invalid menu role', () => {
   const table = structuredClone(menuTable)
   Object.assign(table.bindings[0], { role: 'unknown' })
   rejectGuide('menus.json', table, /"role"/)
+})
+
+test('a menu variant cannot borrow the Steam wording of a different option', () => {
+  const table = structuredClone(menuTable)
+  const ref = table.bindings
+    .flatMap((binding) => binding.variantNoteRefs ?? [])
+    .find((ref) => ref.kind === 'node' && ref.textId)
+  assert.ok(ref?.kind === 'node')
+  const section = guide.sections.get(ref.sectionId)!
+  ref.nodeId = section.nodes.find((node) => node.kind === 'option' && node.id !== ref.nodeId)!.id
+  rejectGuide('menus.json', table, /unbound variant wording/)
 })
 
 test('checked loader rejects a gapped choice.index', () => {
@@ -610,7 +619,7 @@ test('ending metadata require complete bindings and valid localized labels', () 
     {
       endingMeta: {
         ...ending.endingMeta,
-        guideNoteRefs: [{ kind: 'node', sectionId: 'after-story', nodeId: 'missing', color: 'red' }],
+        guideNoteRefs: [{ kind: 'node', sectionId: 'after-story', nodeId: 'missing' }],
       },
     },
     /dangling ending guideNote reference/,
@@ -619,7 +628,7 @@ test('ending metadata require complete bindings and valid localized labels', () 
     {
       endingMeta: {
         ...ending.endingMeta,
-        guideNoteRefs: [{ kind: 'route', routeId: 'missing', effect: 'enter', color: 'blue' }],
+        guideNoteRefs: [{ kind: 'route', routeId: 'missing', effect: 'enter' }],
       },
     },
     /unknown route in guideNote/,
@@ -631,16 +640,16 @@ test('ending metadata require complete bindings and valid localized labels', () 
         guideNoteRefs: [{ kind: 'route', routeId: 'nagisa', effect: 'enter', color: 'red' }],
       },
     },
-    /route guideNote reference must be blue/,
+    /Unrecognized key/,
   )
   reject(
     {
       endingMeta: {
         ...ending.endingMeta,
-        guideNoteRefs: [{ kind: 'node', sectionId: 'yukine', nodeId: 'yukine_0560', color: 'red' }],
+        guideNoteRefs: [{ kind: 'node', sectionId: 'yukine', nodeId: 'yukine_0010' }],
       },
     },
-    /invalid red guideNote reference/,
+    /invalid guideNote reference/,
   )
   reject({ endingMeta: undefined }, /Expected one writable RealLive ending with metadata/)
   for (const lang of searchLocales) {

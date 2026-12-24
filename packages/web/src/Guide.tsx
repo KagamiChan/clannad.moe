@@ -21,6 +21,7 @@ import type { Section } from '@clannad/core/types'
 import { cacheChapter } from './chapter-content'
 import type { ChapterContent } from './chapter-types'
 import type { Chart } from './chart'
+import { ReferenceOverlay } from './comment-body'
 import { NodeDetailPanel } from './node-detail-panel'
 import { ChapterHeader } from './chapter-header'
 import { GuideMasthead } from './guide-masthead'
@@ -599,17 +600,19 @@ export function Guide({
           ref={setSheet}
           onClose={close}
         >
-          <GuideCompanion
-            lang={lang}
-            companion={companion}
-            savePoints={savePoints}
-            retry={plannerResource.failed || indexResource.failed ? retryPlanner : undefined}
-            focus={focus || data?.nodes.find((node) => node.dateRole === 'entry')?.id || ''}
-            plan={plan}
-            onJumpStep={jumpToStep}
-            nodeIndex={fullNodeIndex}
-            steamMenus={menuResource.value ?? steamMenus ?? undefined}
-          />
+          <ReferenceOverlay value={chartOverlay}>
+            <GuideCompanion
+              lang={lang}
+              companion={companion}
+              savePoints={savePoints}
+              retry={plannerResource.failed || indexResource.failed ? retryPlanner : undefined}
+              focus={focus || data?.nodes.find((node) => node.dateRole === 'entry')?.id || ''}
+              plan={plan}
+              onJumpStep={jumpToStep}
+              nodeIndex={fullNodeIndex}
+              steamMenus={menuResource.value ?? steamMenus ?? undefined}
+            />
+          </ReferenceOverlay>
         </SideSheet>
       )}
 
@@ -642,30 +645,32 @@ export function Guide({
               </span>
             </button>
           )}
-          <NodeDetailPanel
-            attribution={attribution}
-            data={data}
-            chapterHeading={chapterHeading ?? data.title}
-            node={n}
-            savePoint={
-              activeSavePointForMenu(savePoints, n.id) ?? savePoints?.returns.find((entry) => entry.menu === n.id)
-            }
-            lang={lang}
-            nodeIndex={nodeIndex}
-            steamMenus={steamMenus ?? menuResource.value}
-            steamMenusLoading={!steamMenus && !menuResource.value && !menuResource.failed}
-            detailLoadFailed={menuResource.failed || indexResource.failed}
-            jumpToNode={jumpToNode}
-            navigateNode={navigateNode}
-            planFromHere={
-              target && companion?.domain.canContinue(n.id, target, history, plan)
-                ? () => {
-                    setHistory({ start: n.id, school: history.school })
-                    openCompanion('plan')
-                  }
-                : undefined
-            }
-          />
+          <ReferenceOverlay value={chartOverlay}>
+            <NodeDetailPanel
+              attribution={attribution}
+              data={data}
+              chapterHeading={chapterHeading ?? data.title}
+              node={n}
+              savePoint={
+                activeSavePointForMenu(savePoints, n.id) ?? savePoints?.returns.find((entry) => entry.menu === n.id)
+              }
+              lang={lang}
+              nodeIndex={nodeIndex}
+              steamMenus={steamMenus ?? menuResource.value}
+              steamMenusLoading={!steamMenus && !menuResource.value && !menuResource.failed}
+              detailLoadFailed={menuResource.failed || indexResource.failed}
+              jumpToNode={jumpToNode}
+              navigateNode={navigateNode}
+              planFromHere={
+                target && companion?.domain.canContinue(n.id, target, history, plan)
+                  ? () => {
+                      setHistory({ start: n.id, school: history.school })
+                      openCompanion('plan')
+                    }
+                  : undefined
+              }
+            />
+          </ReferenceOverlay>
         </SideSheet>
       )}
 

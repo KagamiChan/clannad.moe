@@ -71,6 +71,7 @@ export type SteamMenu = {
   note?: string | null
   variants?: SteamMenuVariant[] | null
   variantNote?: string | null
+  variantNoteSegments?: CommentSelectSegment[]
   choices: SteamChoice[]
 }
 export type SteamMenus = {
@@ -226,7 +227,6 @@ export function localizeSection(
     return {
       kind: 'ref',
       ref: { kind: 'node', sectionId: section.sectionId, nodeId: node.id },
-      color: 'blue',
       text: label(node),
     }
   }
@@ -314,7 +314,15 @@ function localizeMenu(
   values: Record<string, string>,
   nodeIndex: ReadonlyMap<string, { text: string }> | undefined,
   exits: Record<string, string>,
+  routeText: (id: string) => string,
 ): SteamMenu {
+  const note = menu.variantNoteId ? text(values, menu.variantNoteId) : null
+  const variantNoteSegments =
+    note && menu.variantNoteRefs
+      ? parseSelectTemplate(note, menu.variantNoteRefs, (ref) =>
+          ref.kind === 'route' ? routeText(ref.routeId) : resolveChoiceLabel(values, nodeIndex, ref)!,
+        )
+      : undefined
   return {
     scriptMenuId: menu.scriptMenuId,
     parentId: menu.parentId,
@@ -323,7 +331,8 @@ function localizeMenu(
     role: menu.role,
     prompt: menu.promptId ? text(values, menu.promptId) : undefined,
     note: menu.noteId ? text(values, menu.noteId) : null,
-    variantNote: menu.variantNoteId ? text(values, menu.variantNoteId) : null,
+    variantNote: variantNoteSegments ? selectSegmentText(variantNoteSegments) : note,
+    variantNoteSegments,
     variants: menu.variants
       ? menu.variants.map((variant) => ({
           id: variant.id,
@@ -361,7 +370,9 @@ export function localizeMenus(
   values: Record<string, string>,
   nodeIndex: ReadonlyMap<string, { text: string }> | undefined,
   exits: Record<string, string>,
+  core: Record<string, string>,
 ): SteamMenus {
+  const routeText = routeTextResolver(core)
   return {
     nodes: Object.fromEntries(
       Object.entries(table.nodes).map(([id, node]) => [
@@ -377,6 +388,6 @@ export function localizeMenus(
         },
       ]),
     ),
-    menus: boundMenus(table).map((menu) => localizeMenu(menu, values, nodeIndex, exits)),
+    menus: boundMenus(table).map((menu) => localizeMenu(menu, values, nodeIndex, exits, routeText)),
   }
 }

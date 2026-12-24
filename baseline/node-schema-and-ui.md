@@ -21,7 +21,7 @@ Read [the field matrix](../docs/node-schema.md) and `packages/core/src/node-sche
 
 Inspect `comment.selectRefs`, aside and ending references with the template checks in `scripts/web/validate-ui.ts`. Include selection, caution, rule, event and option notes. Across each owning template set, every reference must be used and every placeholder in range. Inject `<red>`, `<blue>` or `<b>`, an invalid index and a dropped reference separately. Require each error. Read rendered notes for unlinked prose references to routes or earlier choices.
 
-Check `validCommentTarget` with options in either color, selections, conditions and endings in blue only, and dates in neither. Trace `localizeComment` through event and option segments. Check `routeTextResolver` with a title, explicit name and label. Expect the title formatted through `ui_route_name`. Remove the title and expect the explicit name. Then remove the name and expect the route label.
+Verify that `validCommentTarget(kind)` accepts only `option`, `selection`, `condition` and `quit`. Check that it rejects `date` and `event`. Add a `color` field to an otherwise valid reference and verify that the strict schema rejects it. Trace `localizeComment` through event and option segments. Check `routeTextResolver` with a title, explicit name and label. Expect the title formatted through `ui_route_name`. Remove the title and expect the explicit name. Then remove the name and expect the route label.
 
 ## 4. Compare the corpus with Storybook
 

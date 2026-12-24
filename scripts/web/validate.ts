@@ -16,6 +16,7 @@ import {
   matchesMenuTitle,
   checkRouteTitleFormat,
   checkCommentTemplates,
+  checkTemplatePlaceholders,
   checkGuideNoteTemplate,
   checkAsideTemplates,
 } from './validate-ui.ts'
@@ -286,13 +287,9 @@ for (const [sectionId, section] of sections) {
         if (ref.kind === 'node') {
           totalNodeRefs++
           const target = nodeIndex.get(ref.nodeId)!
-          check(
-            validCommentTarget(ref.color, target.node.kind),
-            `${ref.color} ${label} ref cannot target ${target.node.kind} ${ref.nodeId}`,
-          )
+          check(validCommentTarget(target.node.kind), `${label} ref cannot target ${target.node.kind} ${ref.nodeId}`)
         } else {
           totalRouteRefs++
-          check(ref.color === 'blue', `route ${label} ref must be blue ${sectionId}/${node.id}[${index}]`)
           check(
             routeIds.has(ref.routeId),
             `${label} ref unknown route ${ref.routeId} from ${sectionId}/${node.id}[${index}]`,
@@ -308,12 +305,8 @@ for (const [sectionId, section] of sections) {
           `aside ref missing target ${ref.sectionId}/${ref.nodeId} from ${sectionId}/${node.id}[${index}]`,
         )
         if (target)
-          check(
-            validCommentTarget(ref.color, target.node.kind),
-            `${ref.color} aside ref cannot target ${target.node.kind} ${ref.nodeId}`,
-          )
+          check(validCommentTarget(target.node.kind), `aside ref cannot target ${target.node.kind} ${ref.nodeId}`)
       } else {
-        check(ref.color === 'blue', `route aside ref must be blue ${sectionId}/${node.id}[${index}]`)
         check(
           routeIds.has(ref.routeId),
           `aside ref unknown route ${ref.routeId} from ${sectionId}/${node.id}[${index}]`,
@@ -912,6 +905,13 @@ check(manifest.steam?.choiceNodeIds === choiceNodeIds.size, 'manifest.steam.choi
   }
   for (const lang of LANGS) {
     menuValues[lang] = chunkValues(lang, 'menus')
+  }
+  for (const { variantNoteId: id, variantNoteRefs: refs = [] } of menus) {
+    if (!id) continue
+    const used = new Set<number>()
+    // Occurrence-specific choice wording may exist in only one locale.
+    for (const lang of LANGS) checkTemplatePlaceholders(id, menuValues[lang][id] ?? '', refs.length, used, check)
+    check(used.size === refs.length, 'unused variant reference at ' + id)
   }
   for (const { choice, label } of graphChoices) {
     if (!choice.textId) continue

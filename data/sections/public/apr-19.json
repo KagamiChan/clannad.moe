@@ -321,20 +321,17 @@
           {
             "kind": "node",
             "sectionId": "public/apr-18",
-            "nodeId": "apr18_0550",
-            "color": "blue"
+            "nodeId": "apr18_0550"
           },
           {
             "kind": "node",
             "sectionId": "public/apr-18",
-            "nodeId": "apr18_0560",
-            "color": "red"
+            "nodeId": "apr18_0560"
           },
           {
             "kind": "node",
             "sectionId": "tomoyo",
-            "nodeId": "tomoyo_0520",
-            "color": "blue"
+            "nodeId": "tomoyo_0520"
           }
         ]
       }
@@ -1035,50 +1032,42 @@
           {
             "kind": "node",
             "sectionId": "public/apr-18",
-            "nodeId": "apr18_0550",
-            "color": "blue"
+            "nodeId": "apr18_0550"
           },
           {
             "kind": "node",
             "sectionId": "public/apr-18",
-            "nodeId": "apr18_0560",
-            "color": "red"
+            "nodeId": "apr18_0560"
           },
           {
             "kind": "node",
             "sectionId": "tomoyo",
-            "nodeId": "tomoyo_0520",
-            "color": "blue"
+            "nodeId": "tomoyo_0520"
           },
           {
             "kind": "node",
             "sectionId": "public/apr-19",
-            "nodeId": "apr19_0240",
-            "color": "red"
+            "nodeId": "apr19_0240"
           },
           {
             "kind": "node",
             "sectionId": "public/apr-19",
-            "nodeId": "apr19_0250",
-            "color": "red"
+            "nodeId": "apr19_0250"
           },
           {
             "kind": "node",
             "sectionId": "public/apr-19",
-            "nodeId": "apr19_0260",
-            "color": "red"
+            "nodeId": "apr19_0260"
           },
           {
             "kind": "node",
             "sectionId": "public/apr-19",
-            "nodeId": "apr19_0320",
-            "color": "red"
+            "nodeId": "apr19_0320"
           },
           {
             "kind": "route",
             "routeId": "yukine",
-            "effect": "enter",
-            "color": "blue"
+            "effect": "enter"
           }
         ],
         "events": [
@@ -1316,44 +1305,37 @@
           {
             "kind": "node",
             "sectionId": "public/apr-18",
-            "nodeId": "apr18_0580",
-            "color": "blue"
+            "nodeId": "apr18_0580"
           },
           {
             "kind": "node",
             "sectionId": "public/apr-18",
-            "nodeId": "apr18_0590",
-            "color": "red"
+            "nodeId": "apr18_0590"
           },
           {
             "kind": "route",
             "routeId": "yukine",
-            "effect": "enter",
-            "color": "blue"
+            "effect": "enter"
           },
           {
             "kind": "node",
             "sectionId": "public/apr-19",
-            "nodeId": "apr19_0340",
-            "color": "red"
+            "nodeId": "apr19_0340"
           },
           {
             "kind": "node",
             "sectionId": "public/apr-19",
-            "nodeId": "apr19_0350",
-            "color": "red"
+            "nodeId": "apr19_0350"
           },
           {
             "kind": "node",
             "sectionId": "public/apr-19",
-            "nodeId": "apr19_0360",
-            "color": "red"
+            "nodeId": "apr19_0360"
           },
           {
             "kind": "node",
             "sectionId": "public/apr-19",
-            "nodeId": "apr19_0260",
-            "color": "red"
+            "nodeId": "apr19_0260"
           }
         ],
         "events": [

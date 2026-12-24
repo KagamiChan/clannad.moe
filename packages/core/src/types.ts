@@ -14,16 +14,13 @@ export type ConditionFormula =
   | { kind: 'not'; expr: ConditionFormula }
   | { kind: 'all'; clauseId?: string; routes?: string[]; items: ConditionFormula[] }
   | { kind: 'any'; clauseId?: string; routes?: string[]; items: ConditionFormula[]; contextChoice?: string }
-export type CommentSelectRef =
-  | { kind: 'node'; sectionId: string; nodeId: string; color: 'red' | 'blue' }
-  | { kind: 'route'; routeId: string; effect: 'enter'; color: 'red' | 'blue' }
+export type CommentSelectRef = NodeRef | { kind: 'route'; routeId: string; effect: 'enter' }
 export type CommentSelectSegment =
   | { kind: 'text'; text: string }
   | {
       kind: 'ref'
-      color: 'red' | 'blue'
       text: string
-      ref: { kind: 'node'; sectionId: string; nodeId: string } | { kind: 'route'; routeId: string }
+      ref: NodeRef | { kind: 'route'; routeId: string }
     }
 export type CommentRule = {
   kind: 'require' | 'exclude' | 'case' | 'checklist' | 'outcome'

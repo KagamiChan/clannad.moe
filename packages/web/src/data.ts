@@ -134,12 +134,13 @@ export function loadSection(sectionId: string, lang: Lang): Promise<Section | un
 export function loadMenuTable(lang: Lang): Promise<SteamMenus> {
   const key = LANG_KEY[lang]
   return cachedLoad(menusCache, key, async () => {
-    const [table, locale, nodeIndex] = await Promise.all([
+    const [table, locale, nodeIndex, core] = await Promise.all([
       loadJsonAsset(menuModules, menuUrls, './generated/menus.json'),
       menuLocaleLoaders['../../../data/locales/' + key + '/menus.json'](),
       loadNodeIndex(lang),
+      loadCore(lang),
     ])
-    return localizeMenus(table, locale.values, nodeIndex, table.exits)
+    return localizeMenus(table, locale.values, nodeIndex, table.exits, core)
   })
 }
 

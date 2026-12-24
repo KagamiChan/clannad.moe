@@ -1,3 +1,4 @@
+import type { PathOverlay } from '@clannad/core/planner-types'
 import type { SemanticNodeKind } from '@clannad/core/node-schema'
 import type { GraphNode } from '@clannad/core/types'
 
@@ -29,3 +30,15 @@ export function visualKind(
   if (model.semanticKind === 'event' && node.kind === 'date') return 'date'
   return cardKinds[model.semanticKind]
 }
+
+export function isReplay(node: Pick<GraphNode, 'returnsToReducedMenu' | 'jumps'>) {
+  return node.returnsToReducedMenu || node.jumps.some((link) => link.kind === 'menuReturn')
+}
+
+export function plannerState(kind: CardKind, id: string, overlay?: PathOverlay) {
+  if (kind === 'option' && overlay?.critical.has(id)) return 'critical'
+  if (overlay?.nodes.has(id)) return 'path'
+  if (overlay?.traps.has(id)) return 'trap'
+}
+
+export type ReferenceCard = { kind: CardKind; eventMark?: string; positiveEnding?: boolean; replay?: boolean }

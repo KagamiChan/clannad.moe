@@ -1,16 +1,25 @@
+import { CommentSegments, ReferenceToken } from './comment-body'
 import { showChoiceDestination } from './node-schema'
 import { cn } from '@/lib/utils'
 import type { SteamMenu, SteamOutcome } from './data'
 import { localeSeparator, m, type Lang } from './i18n'
 import { menuHasVisibleDetails } from './localize-guide'
 
+export function VariantNote({ menu, lang }: { menu: SteamMenu; lang: Lang }) {
+  return menu.variantNoteSegments ? (
+    <span className="leading-[1.9] [&_.token-ref]:inline-block [&_.token-ref]:max-w-full [&_.token-ref]:leading-normal">
+      <CommentSegments segments={menu.variantNoteSegments} lang={lang} />
+    </span>
+  ) : (
+    menu.variantNote
+  )
+}
+
 function outcomeKind(choice: { outcome?: SteamOutcome | null }) {
   return choice.outcome?.kind ?? ''
 }
 
 const tagBase = 'menu-tag ml-1.5 inline-block rounded-full px-1.5 align-middle text-[0.66rem] font-medium'
-const actionBtnClass =
-  'rounded-md border border-[var(--border-soft)] bg-white px-2 py-0.5 text-[0.72rem] text-[var(--ink-primary)] transition-colors hover:border-[var(--accent-sky-border)] hover:bg-[var(--accent-sky-soft)]'
 
 export function GameMenu({
   menus,
@@ -46,7 +55,12 @@ export function GameMenu({
         {count > 1 && (
           <h4 className="menu-alternative mt-3 border-t pt-2 text-sm font-semibold">
             {m.ui_alternative({ n: index + 1, total: count }, { locale: lang })}
-            {!active && menu.variantNote && sep + menu.variantNote}
+            {!active && menu.variantNote && (
+              <>
+                {sep}
+                <VariantNote menu={menu} lang={lang} />
+              </>
+            )}
           </h4>
         )}
         {active && (
@@ -110,8 +124,10 @@ export function GameMenu({
                 {(target || (currentMenu && retry)) && (
                   <span className="menu-actions mt-1.5 flex flex-wrap items-center gap-1.5">
                     {target && (
-                      <button className={actionBtnClass} onClick={() => onNavigate(target)}>
-                        {destination(target, kind === 'exit')}
+                      <button type="button" className="text-left text-xs" onClick={() => onNavigate(target)}>
+                        <ReferenceToken reference={{ nodeId: target }}>
+                          {destination(target, kind === 'exit')}
+                        </ReferenceToken>
                       </button>
                     )}
                     {currentMenu && retry && (
@@ -134,7 +150,11 @@ export function GameMenu({
               {m.ui_variants_title({}, { locale: lang })}
             </summary>
             <p className="my-1.5 text-muted-foreground">
-              {menu.variantNote ?? m.ui_variant_reference({}, { locale: lang })}
+              {menu.variantNote ? (
+                <VariantNote menu={menu} lang={lang} />
+              ) : (
+                m.ui_variant_reference({}, { locale: lang })
+              )}
             </p>
             <ul className="mt-1 mb-0 pl-4">
               {menu.variants
@@ -149,8 +169,8 @@ export function GameMenu({
                         .map((choice) => (
                           <li className="text-[var(--ink-secondary)]" key={choice.serial ?? choice.index}>
                             {choice.nodeId ? (
-                              <button className="text-left underline" onClick={() => onNavigate(choice.nodeId!)}>
-                                {choice.text}
+                              <button type="button" className="text-left" onClick={() => onNavigate(choice.nodeId!)}>
+                                <ReferenceToken reference={{ nodeId: choice.nodeId }}>{choice.text}</ReferenceToken>
                               </button>
                             ) : (
                               choice.text

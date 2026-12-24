@@ -7,6 +7,7 @@ export type ChapterNote = { id: string; text: string; parts?: ChapterPart[] }
 export type ChapterItem = { id?: string; parts: ChapterPart[]; groups?: ChapterGroup[] }
 export type ChapterGroup = {
   label: string
+  labelParts?: ChapterPart[]
   kind?: CommentRule['kind'] | 'select' | 'caution' | 'scriptNote' | 'source' | 'skip'
   note?: string
   annotation?: string
