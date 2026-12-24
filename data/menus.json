@@ -6866,7 +6866,14 @@
         "apr18_0300",
         "apr18_0320"
       ],
-      "variantNoteId": "menu.0418:371.note"
+      "variantNoteId": "menu.0418:371.note",
+      "variantNoteRefs": [
+        {
+          "kind": "node",
+          "sectionId": "public/apr-15",
+          "nodeId": "apr15_0160"
+        }
+      ]
     },
     {
       "scriptMenuId": "0418:389",
@@ -6876,7 +6883,14 @@
         "apr18_0310",
         "apr18_0320"
       ],
-      "variantNoteId": "menu.0418:389.note"
+      "variantNoteId": "menu.0418:389.note",
+      "variantNoteRefs": [
+        {
+          "kind": "node",
+          "sectionId": "public/apr-15",
+          "nodeId": "apr15_0160"
+        }
+      ]
     },
     {
       "scriptMenuId": "0418:406",
@@ -6887,7 +6901,14 @@
         "apr18_0310",
         "apr18_0320"
       ],
-      "variantNoteId": "menu.0418:406.note"
+      "variantNoteId": "menu.0418:406.note",
+      "variantNoteRefs": [
+        {
+          "kind": "node",
+          "sectionId": "public/apr-15",
+          "nodeId": "apr15_0160"
+        }
+      ]
     },
     {
       "scriptMenuId": "2418:512",
@@ -7613,7 +7634,14 @@
         "apr23_0910",
         "apr23_0920"
       ],
-      "variantNoteId": "menu.0423:756.note"
+      "variantNoteId": "menu.0423:756.note",
+      "variantNoteRefs": [
+        {
+          "kind": "node",
+          "sectionId": "public/apr-21",
+          "nodeId": "apr21_0060"
+        }
+      ]
     },
     {
       "scriptMenuId": "0423:795",
@@ -7623,7 +7651,14 @@
         "apr23_0940",
         "apr23_0950"
       ],
-      "variantNoteId": "menu.0423:756.note"
+      "variantNoteId": "menu.0423:756.note",
+      "variantNoteRefs": [
+        {
+          "kind": "node",
+          "sectionId": "public/apr-21",
+          "nodeId": "apr21_0060"
+        }
+      ]
     },
     {
       "scriptMenuId": "6423:1073",
@@ -7633,7 +7668,14 @@
         "apr23_0910",
         "apr23_0920"
       ],
-      "variantNoteId": "menu.6423:1073.note"
+      "variantNoteId": "menu.6423:1073.note",
+      "variantNoteRefs": [
+        {
+          "kind": "node",
+          "sectionId": "public/apr-21",
+          "nodeId": "apr21_0070"
+        }
+      ]
     },
     {
       "scriptMenuId": "6423:1113",
@@ -7643,7 +7685,14 @@
         "apr23_0940",
         "apr23_0950"
       ],
-      "variantNoteId": "menu.6423:1073.note"
+      "variantNoteId": "menu.6423:1073.note",
+      "variantNoteRefs": [
+        {
+          "kind": "node",
+          "sectionId": "public/apr-21",
+          "nodeId": "apr21_0070"
+        }
+      ]
     },
     {
       "scriptMenuId": "0423:1344",
@@ -8920,7 +8969,14 @@
         "fuuko_0240",
         "fuuko_0250"
       ],
-      "noteId": "menu.1427:365.note"
+      "noteId": "menu.1427:365.note",
+      "noteRefs": [
+        {
+          "kind": "node",
+          "sectionId": "public/apr-22",
+          "nodeId": "apr22_0810"
+        }
+      ]
     },
     {
       "scriptMenuId": "1427:484",
@@ -8930,7 +8986,19 @@
         "fuuko_0270",
         "fuuko_0280"
       ],
-      "noteId": "menu.1427:484.note"
+      "noteId": "menu.1427:484.note",
+      "noteRefs": [
+        {
+          "kind": "node",
+          "sectionId": "fuuko",
+          "nodeId": "fuuko_0250"
+        },
+        {
+          "kind": "node",
+          "sectionId": "fuuko",
+          "nodeId": "fuuko_0240"
+        }
+      ]
     },
     {
       "scriptMenuId": "6424:651",
@@ -9656,7 +9724,14 @@
         "nagisa_0310",
         "nagisa_0320"
       ],
-      "noteId": "menu.6428:769.note"
+      "noteId": "menu.6428:769.note",
+      "noteRefs": [
+        {
+          "kind": "node",
+          "sectionId": "public/apr-15",
+          "nodeId": "apr15_0300"
+        }
+      ]
     },
     {
       "scriptMenuId": "6428:774",
@@ -9666,7 +9741,14 @@
         "nagisa_0350",
         "nagisa_0360"
       ],
-      "noteId": "menu.6428:774.note"
+      "noteId": "menu.6428:774.note",
+      "noteRefs": [
+        {
+          "kind": "node",
+          "sectionId": "public/apr-15",
+          "nodeId": "apr15_0300"
+        }
+      ]
     },
     {
       "scriptMenuId": "0417:925",
@@ -9705,7 +9787,14 @@
         "nagisa_0370",
         "nagisa_0380"
       ],
-      "noteId": "menu.6428:774.note"
+      "noteId": "menu.6428:774.note",
+      "noteRefs": [
+        {
+          "kind": "node",
+          "sectionId": "public/apr-15",
+          "nodeId": "apr15_0300"
+        }
+      ]
     },
     {
       "scriptMenuId": "3415:135",

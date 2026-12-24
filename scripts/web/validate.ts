@@ -925,12 +925,35 @@ check(manifest.steam?.choiceNodeIds === choiceNodeIds.size, 'manifest.steam.choi
   for (const lang of LANGS) {
     menuValues[lang] = chunkValues(lang, 'menus')
   }
-  for (const { variantNoteId: id, variantNoteRefs: refs = [] } of menus) {
+  for (const menu of menus) {
+    for (const [kind, id, refs] of [
+      ['menu note', menu.noteId, menu.noteRefs ?? []],
+      ['variant', menu.variantNoteId, menu.variantNoteRefs ?? []],
+    ] as const) {
+      if (!id) continue
+      const used = new Set<number>()
+      // Occurrence-specific choice wording may exist in only one locale.
+      for (const lang of LANGS) checkTemplatePlaceholders(id, menuValues[lang][id] ?? '', refs.length, used, check)
+      check(used.size === refs.length, `unused ${kind} reference at ${id}`)
+      for (const ref of refs) {
+        if (ref.kind !== 'node') continue
+        for (const lang of LANGS) {
+          const text =
+            (ref.textId && menuValues[lang][ref.textId] !== undefined ? menuValues[lang][ref.textId] : undefined) ??
+            nodeIndices[lang][ref.nodeId]?.text
+          check(
+            typeof text === 'string' && text.trim().length > 0,
+            `menu ${kind} ${id} target ${ref.sectionId}/${ref.nodeId} missing localized text in ${lang}`,
+          )
+        }
+      }
+    }
+  }
+  for (const metadata of Object.values(menuTable.nodes)) {
+    const id = metadata.scriptNoteId
     if (!id) continue
     const used = new Set<number>()
-    // Occurrence-specific choice wording may exist in only one locale.
-    for (const lang of LANGS) checkTemplatePlaceholders(id, menuValues[lang][id] ?? '', refs.length, used, check)
-    check(used.size === refs.length, 'unused variant reference at ' + id)
+    for (const lang of LANGS) checkTemplatePlaceholders(id, menuValues[lang][id] ?? '', 0, used, check)
   }
   for (const { choice, label } of graphChoices) {
     if (!choice.textId) continue
@@ -961,6 +984,8 @@ check(manifest.steam?.choiceNodeIds === choiceNodeIds.size, 'manifest.steam.choi
         check(menuKeys.has(key) && !!value.trim() && !/[\r\n�]/.test(value), `invalid menu prompt ${lang} ${key}`)
       if (key.endsWith('.outcome'))
         check(menuKeys.has(key) && value.length > 0, `menu locale ${lang} stale or empty outcome ${key}`)
+      if (key.endsWith('.note') || key.endsWith('.variantNote') || key.endsWith('.scriptNote'))
+        check(menuKeys.has(key), `menu locale ${lang} keeps an orphan note ${key}`)
       if (key.endsWith('.text')) check(value.length > 0, `menu locale ${lang} empty ${key}`)
     }
   }

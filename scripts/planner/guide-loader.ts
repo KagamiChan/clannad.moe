@@ -385,21 +385,26 @@ export function loadGuide(source: URL | typeof readGuideJson = root) {
   const menuTable = tableSchema.parse(read('menus.json'))
   const prompts = checkMenus(menuTable, owners, sections)
   for (const binding of menuTable.bindings) {
-    for (const ref of binding.variantNoteRefs ?? []) {
-      check(binding.variantNoteId, 'missing variant note at ' + binding.parentId)
-      if (ref.kind === 'route') check(routes.has(ref.routeId), 'unknown variant route ' + ref.routeId)
-      else {
-        const target = resolve(ref, 'variant note')
-        check(validCommentTarget(target.kind), 'invalid variant reference ' + target.id)
-        if (ref.textId)
-          check(
-            menuTable.bindings.some(({ scriptMenuId, choiceNodes }) =>
-              menuTable.menus[scriptMenuId].choices.some(
-                (c) => c.textId === ref.textId && choiceNodes[c.index] === ref.nodeId,
+    for (const [kind, label, noteId, refs] of [
+      ['menu note', 'menu note', binding.noteId, binding.noteRefs],
+      ['variant', 'variant note', binding.variantNoteId, binding.variantNoteRefs],
+    ] as const) {
+      for (const ref of refs ?? []) {
+        check(noteId, `missing ${label} at ${binding.parentId}`)
+        if (ref.kind === 'route') check(routes.has(ref.routeId), `unknown ${kind} route ${ref.routeId}`)
+        else {
+          const target = resolve(ref, label)
+          check(validCommentTarget(target.kind), `invalid ${kind} reference ${target.id}`)
+          if (ref.textId)
+            check(
+              menuTable.bindings.some(({ scriptMenuId, choiceNodes }) =>
+                menuTable.menus[scriptMenuId].choices.some(
+                  (c) => c.textId === ref.textId && choiceNodes[c.index] === ref.nodeId,
+                ),
               ),
-            ),
-            'unbound variant wording ' + ref.textId,
-          )
+              `unbound ${kind} wording ${ref.textId}`,
+            )
+        }
       }
     }
   }

@@ -82,7 +82,9 @@ export function GameMenu({
           </p>
         )}
         {menu.note && (
-          <p className="menu-note my-1.5 text-[0.86rem] whitespace-pre-line text-[var(--ink-secondary)]">{menu.note}</p>
+          <p className="menu-note my-1.5 text-[0.86rem] whitespace-pre-line text-[var(--ink-secondary)]">
+            {menu.noteSegments ? <CommentSegments segments={menu.noteSegments} lang={lang} /> : menu.note}
+          </p>
         )}
         <ol className="menu-choices mt-1.5 mb-0 grid list-none gap-2 p-0">
           {choices.map((choice) => {
