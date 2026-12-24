@@ -1,38 +1,14 @@
-import { readFileSync } from 'node:fs'
-import { stripTypeScriptTypes } from 'node:module'
 import { historyDiagram } from '../planner/history-diagram.ts'
 import { flagBit, type State } from '@clannad/core/planner-transition'
-import assert from 'node:assert/strict'
-import type { createPathPlanner } from '@clannad/core/path-planner'
 import type { Gate } from '@clannad/core/planner-types'
 import { data } from './planner-snapshot.ts'
-
-const sourceURL = new URL(import.meta.resolve('@clannad/core/path-planner'))
-const solverSource = readFileSync(sourceURL, 'utf8')
-export async function variant(...edits: [string | RegExp, string][]): Promise<typeof createPathPlanner> {
-  let source = solverSource
-  for (const [from, to] of edits) {
-    assert.equal(source.split(from).length, 2, String(from))
-    source = source.replace(from, to)
-  }
-  const js = stripTypeScriptTypes(source).replace(
-    /from '(\.\/[^']+)'/g,
-    (_, file) => "from '" + new URL(file, sourceURL).href + "'",
-  )
-  const code = js + '\nexport let unreachable; export function configure(fn) { unreachable = fn }'
-  const module = await import('data:text/javascript;base64,' + Buffer.from(code).toString('base64'))
-  if (js.includes('unreachable(')) module.configure(unreachableFactory())
-  return module.createPathPlanner
-}
-
-export const withoutPruning: [string, string] = ['if (forbidden?.has(id)) return', 'return new Map()']
 
 // A cache hit costs one step. Replay its entire subtree without memoization,
 // charging that same one step so 500/12000-step probes have identical clocks.
 // The replay result replaces the lookup result, including an unexpected win.
 // For large School Life subtrees use the independent least fixed point to
 // rule out dead prefixes before descending through exponentially many paths.
-function unreachableFactory() {
+export function unreachableFactory() {
   const graph = {
     ...data,
     nodes: data.nodes.map((node) => ({
@@ -51,7 +27,7 @@ function unreachableFactory() {
     state: State,
     events: Set<string>,
     routes: Gate[][] | undefined,
-    forbidden: Set<string> | undefined,
+    forbidden: ReadonlySet<string> | undefined,
   ) => {
     const key = JSON.stringify([target, skip, routes, forbidden && [...forbidden]])
     if (last !== key) {

@@ -1,0 +1,163 @@
+import Clannad.Generated.Program
+import Clannad.Verify.SaveBindings
+
+namespace Clannad.Verify
+open Generated Guide
+
+private def isRejected (r : Finding) : Bool :=
+  r.status == "ERROR" || r.status == "EVIDENCE_GAP"
+
+def saveBindingsTests (book : Array Section) (table : Menus) (saveData : SaveData) (db : Corpus) : IO Unit := do
+  let c ← IO.ofExcept (catalog program book table)
+
+  -- 1. Positive verification on the real steam-achievements.json and save-bindings.json
+  let rows := saveBindingsFindings program c saveData db
+  let achRows := rows.filter (·.kind == "steamAchievement")
+  let targetRows := rows.filter (·.kind == "saveTarget")
+  let eventRows := rows.filter (·.kind == "saveEvent")
+  let clearRows := rows.filter (·.kind == "saveClear")
+  unless achRows.size == 22 do
+    throw (IO.userError s!"expected 22 steamAchievement rows, got {achRows.size}")
+  unless targetRows.size >= 7 do
+    throw (IO.userError s!"expected at least 7 saveTarget rows, got {targetRows.size}")
+  unless eventRows.size >= 5 do
+    throw (IO.userError s!"expected at least 5 saveEvent rows, got {eventRows.size}")
+  unless clearRows.size == 4 do
+    throw (IO.userError s!"expected 4 saveClear rows (unlock, counter, spend, replay), got {clearRows.size}")
+  for row in rows do
+    unless row.status == "PASS" do
+      throw (IO.userError s!"{row.kind} {row.id}: expected PASS, got {row.status}: {row.message}")
+
+  -- 2. Negative control 1: swap targetId between ACH_FUKO (fuuko_1700, G[104]) and ACH_KOTOMI (kotomi_0950, G[105])
+  let swappedAchs := saveData.achievements.map fun a =>
+    if a.id == "ACH_FUKO" then { a with targetId := some "kotomi_0950" }
+    else if a.id == "ACH_KOTOMI" then { a with targetId := some "fuuko_1700" }
+    else a
+  let rowsSwapAch := saveBindingsFindings program c { saveData with achievements := swappedAchs } db
+  unless rowsSwapAch.any (fun r => r.kind == "steamAchievement" && r.id == "ACH_FUKO/G104" && isRejected r) do
+    throw (IO.userError "did not reject swapped targetId on ACH_FUKO/G104")
+  unless rowsSwapAch.any (fun r => r.kind == "steamAchievement" && r.id == "ACH_KOTOMI/G105" && isRejected r) do
+    throw (IO.userError "did not reject swapped targetId on ACH_KOTOMI/G105")
+
+  -- 3. Negative control 2: swap both: [35] and both: [42] between after_story_1860 and gunfight_0760
+  let swappedTargets := saveData.bindings.targets.map fun t =>
+    if t.id == "after_story_1860" then { t with both := some #[42] }
+    else if t.id == "gunfight_0760" then { t with both := some #[35] }
+    else t
+  let rowsSwapTarget := saveBindingsFindings program c
+    { saveData with bindings := { saveData.bindings with targets := swappedTargets } } db
+  unless rowsSwapTarget.any (fun r => r.kind == "saveTarget" && r.id == "after_story_1860/G42" && isRejected r) do
+    throw (IO.userError "did not reject swapped flag G[42] on after_story_1860")
+  unless rowsSwapTarget.any (fun r => r.kind == "saveTarget" && r.id == "gunfight_0760/G35" && isRejected r) do
+    throw (IO.userError "did not reject swapped flag G[35] on gunfight_0760")
+
+  -- 4. Negative control 3: mutate 64HIT counter.minimum on G[1010] from 64 to 999
+  let mutatedEvents := saveData.bindings.events.map fun ev =>
+    if ev.key == "64HIT" then
+      { ev with counter := ev.counter.map fun ctr => { ctr with minimum := 999 } }
+    else ev
+  let rowsBadCounter := saveBindingsFindings program c
+    { saveData with bindings := { saveData.bindings with events := mutatedEvents } } db
+  unless rowsBadCounter.any (fun r => r.kind == "saveEvent" && r.id == "64HIT/counter/G1010" && isRejected r) do
+    throw (IO.userError "did not reject mutated 64HIT counter.minimum (64 -> 999)")
+
+  -- 5. Negative control 4: mutate unlock metadata (drop unlock: true from flag 1)
+  let mutatedUnlock := saveData.bindings.clears.map fun cl =>
+    if cl.flag == 1 then { cl with unlock := none } else cl
+  let rowsBadUnlock := saveBindingsFindings program c
+    { saveData with bindings := { saveData.bindings with clears := mutatedUnlock } } db
+  unless rowsBadUnlock.any (fun r => r.kind == "saveClear" && r.id == "unlock" && isRejected r) do
+    throw (IO.userError "did not reject dropped unlock flag on G[1]")
+
+  -- 6. Negative control 5: mutate tape counter maximum (7 -> 9)
+  let mutatedMax := saveData.bindings.clears.map fun cl =>
+    if cl.flag == 20 then { cl with maximum := some 9 } else cl
+  let rowsBadMax := saveBindingsFindings program c
+    { saveData with bindings := { saveData.bindings with clears := mutatedMax } } db
+  unless rowsBadMax.any (fun r => r.kind == "saveClear" && r.id == "counter/G20" && isRejected r) do
+    throw (IO.userError "did not reject mutated tape counter maximum (7 -> 9)")
+
+  -- 7. Negative control 6: mutate ACH_ALL_LIGHTS requiredOrbs (13 -> 12)
+  let mutatedOrbs := saveData.achievements.map fun a =>
+    if a.id == "ACH_ALL_LIGHTS" then { a with requiredOrbs := some 12 } else a
+  let rowsBadOrbs := saveBindingsFindings program c { saveData with achievements := mutatedOrbs } db
+  unless rowsBadOrbs.any (fun r => r.kind == "steamAchievement" && r.id == "ACH_ALL_LIGHTS/G115" && r.status == "ERROR") do
+    throw (IO.userError "did not reject mutated ACH_ALL_LIGHTS requiredOrbs (13 -> 12)")
+
+  -- 8. Negative control 7: swap achievement IDs ACH_KYOU (G[106]) and ACH_TOMOYO (G[107])
+  let swappedIds := saveData.achievements.map fun a =>
+    if a.id == "ACH_KYOU" then { a with id := "ACH_TOMOYO" }
+    else if a.id == "ACH_TOMOYO" then { a with id := "ACH_KYOU" }
+    else a
+  let rowsSwapIds := saveBindingsFindings program c { saveData with achievements := swappedIds } db
+  unless rowsSwapIds.any (fun r => r.kind == "steamAchievement" && r.id == "ACH_TOMOYO/G106" && r.status == "ERROR") do
+    throw (IO.userError "did not reject swapped achievement ID ACH_TOMOYO on G[106]")
+  unless rowsSwapIds.any (fun r => r.kind == "steamAchievement" && r.id == "ACH_KYOU/G107" && r.status == "ERROR") do
+    throw (IO.userError "did not reject swapped achievement ID ACH_KYOU on G[107]")
+
+  -- 9. Missing witness vs contradiction: cardRuns > 0 && flagRuns == 0 must be EVIDENCE_GAP, not ERROR
+  let cardOnlyDb : Corpus := { observations := #[#[.enter {}, .cards "fuuko" #["fuuko_1700"] 0]] }
+  let rowsCardOnly := saveBindingsFindings program c saveData cardOnlyDb
+  unless rowsCardOnly.any (fun r => r.kind == "steamAchievement" && r.id == "ACH_FUKO/G104" && r.status == "EVIDENCE_GAP") do
+    throw (IO.userError "expected EVIDENCE_GAP for ACH_FUKO/G104 when only fuuko_1700 was observed without G[104]")
+
+  -- 10. Missing witness vs contradiction: requiredOrbs == 1 witnessed only at G[0] == 2 is EVIDENCE_GAP; at G[0] == 0 is ERROR
+  let orbTwoDb : Corpus := { observations := #[#[.enter {}, .global 0 2, .global 114 1]] }
+  let rowsOrbTwo := saveBindingsFindings program c saveData orbTwoDb
+  unless rowsOrbTwo.any (fun r => r.kind == "steamAchievement" && r.id == "ACH_FIRST_LIGHT/G114" && r.status == "EVIDENCE_GAP") do
+    throw (IO.userError "expected EVIDENCE_GAP for ACH_FIRST_LIGHT/G114 when witnessed only at G[0] == 2")
+  let orbZeroDb : Corpus := { observations := #[#[.enter {}, .global 0 0, .global 114 1]] }
+  let rowsOrbZero := saveBindingsFindings program c saveData orbZeroDb
+  unless rowsOrbZero.any (fun r => r.kind == "steamAchievement" && r.id == "ACH_FIRST_LIGHT/G114" && r.status == "ERROR") do
+    throw (IO.userError "expected ERROR for ACH_FIRST_LIGHT/G114 when witnessed at G[0] == 0")
+
+  -- 11. Negative control 8: drop all-achievements entry (must report ERROR rather than defaulting aggFlag)
+  let noAggAchs := saveData.achievements.filter (·.kind != .allAchievements)
+  let rowsNoAgg := saveBindingsFindings program c { saveData with achievements := noAggAchs } db
+  unless rowsNoAgg.any (fun r => r.kind == "steamAchievement" && r.id == "all-achievements" && r.status == "ERROR") do
+    throw (IO.userError "did not reject missing all-achievements entry")
+
+  -- 12. Negative control 9: drop counter on hit64 event (must report ERROR rather than skipping)
+  let noCounterEvents := saveData.bindings.events.map fun ev =>
+    if ev.fact == "hit64" then { ev with counter := none } else ev
+  let rowsNoCounter := saveBindingsFindings program c
+    { saveData with bindings := { saveData.bindings with events := noCounterEvents } } db
+  unless rowsNoCounter.any (fun r => r.kind == "saveEvent" && r.id == "64HIT/counter" && r.status == "ERROR") do
+    throw (IO.userError "did not reject missing counter on hit64 event")
+
+  -- 13. Partial-corpus regression: observing G[1010] < 64 alongside tomoyo_0520 is EVIDENCE_GAP, not ERROR
+  let partialCounterDb : Corpus := {
+    observations := #[#[.enter {}, .cards "tomoyo" #["tomoyo_0520"] 0, .global 1010 10]]
+  }
+  let rowsPartialCounter := saveBindingsFindings program c saveData partialCounterDb
+  unless rowsPartialCounter.any (fun r => r.kind == "saveEvent" && r.id == "64HIT/counter/G1010" && r.status == "EVIDENCE_GAP") do
+    throw (IO.userError "expected EVIDENCE_GAP for 64HIT/counter/G1010 when corpus only witnesses G[1010] < 64 with tomoyo_0520")
+
+  -- 14. Negative control 10: deleting 64HIT event or counter/spend/replay clears row produces ERROR
+  let no64HitEvents := saveData.bindings.events.filter (·.key != "64HIT")
+  let rowsNo64Hit := saveBindingsFindings program c
+    { saveData with bindings := { saveData.bindings with events := no64HitEvents } } db
+  unless rowsNo64Hit.any (fun r => r.kind == "saveEvent" && r.id == "64HIT" && r.status == "ERROR") do
+    throw (IO.userError "did not reject deleted 64HIT event")
+
+  let noCounterClear := saveData.bindings.clears.filter (·.kind != .counter)
+  let rowsNoCounterClear := saveBindingsFindings program c
+    { saveData with bindings := { saveData.bindings with clears := noCounterClear } } db
+  unless rowsNoCounterClear.any (fun r => r.kind == "saveClear" && r.id == "counter" && r.status == "ERROR") do
+    throw (IO.userError "did not reject deleted counter clear entry")
+
+  let noSpendClear := saveData.bindings.clears.filter (·.kind != .spend)
+  let rowsNoSpendClear := saveBindingsFindings program c
+    { saveData with bindings := { saveData.bindings with clears := noSpendClear } } db
+  unless rowsNoSpendClear.any (fun r => r.kind == "saveClear" && r.id == "spend" && r.status == "ERROR") do
+    throw (IO.userError "did not reject deleted spend clear entry")
+
+  let noReplayClear := saveData.bindings.clears.filter (·.replay != some true)
+  let rowsNoReplayClear := saveBindingsFindings program c
+    { saveData with bindings := { saveData.bindings with clears := noReplayClear } } db
+  unless rowsNoReplayClear.any (fun r => r.kind == "saveClear" && r.id == "replay" && r.status == "ERROR") do
+    throw (IO.userError "did not reject deleted replay clear entry")
+
+  IO.println s!"{achRows.size} Steam achievements, {targetRows.size} targets, {eventRows.size} events, and {clearRows.size} clear metadata checks verified; all negative controls rejected."
+
+end Clannad.Verify

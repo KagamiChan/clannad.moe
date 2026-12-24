@@ -18,8 +18,10 @@ import {
   checkAsideTemplates,
 } from './validate-ui.ts'
 import {
+  LEGACY_COMMENT_RULES_ALLOWLIST,
   validCommentTarget,
   checkConditionFormula,
+  checkFormulaRef,
   checkMenuBranch,
   checkRouteRequiredFields,
   checkSectionRouteBadges,
@@ -489,10 +491,28 @@ export function validateSteamAndPlanner(guide: LoadedGuide, planner: PlannerGrap
       )
     if (a.kind === 'prologue') check(nodeIndex.has(a.nodeId), 'Missing prologue node for ' + a.id)
   }
-  for (const { node } of nodeIndex.values()) {
-    if (node.conditionFormula === undefined) continue
-    checkConditionFormula(node.conditionFormula, nodeIndex, parents, routeIds, (ok, message) =>
-      check(ok, `${node.id}: ${message}`),
+  for (const { sectionId, node } of nodeIndex.values()) {
+    if (node.conditionFormula !== undefined) {
+      checkConditionFormula(node.conditionFormula, nodeIndex, parents, routeIds, (ok, message) =>
+        check(ok, `${node.id}: ${message}`),
+      )
+    }
+    if (node.formulaRef !== undefined) {
+      checkFormulaRef(sectionId, sections.get(sectionId)!, node, nodeIndex, check)
+    }
+    if (node.comment?.rules !== undefined) {
+      const max = LEGACY_COMMENT_RULES_ALLOWLIST[node.id]
+      check(
+        max !== undefined && node.comment.rules.length <= max,
+        `${node.id}: comment.rules is frozen to the legacy allowlist (max ${max ?? 0}, got ${node.comment.rules.length})`,
+      )
+    }
+  }
+  for (const [id, max] of Object.entries(LEGACY_COMMENT_RULES_ALLOWLIST)) {
+    const count = nodeIndex.get(id)?.node.comment?.rules?.length ?? 0
+    check(
+      count > 0 && count <= max,
+      `LEGACY_COMMENT_RULES_ALLOWLIST entry ${id} is stale or mismatched (expected 1..${max}, got ${count})`,
     )
   }
   for (const menu of menus) {
@@ -650,10 +670,12 @@ export function validateLocalesAndUi(guide: LoadedGuide, rootDir: string, check:
     // duplicated comment titles may not survive in section chunks.
     const commentTitleKeys = new Set<string>()
     const commentEventNoteKeys = new Set<string>()
+    const commentRuleKeys = new Set<string>()
     for (const section of sections.values())
       for (const node of section.nodes) {
         if (node.comment?.titleId) commentTitleKeys.add(node.comment.titleId)
         if (node.comment?.eventNoteId) commentEventNoteKeys.add(node.comment.eventNoteId)
+        for (const rule of node.comment?.rules ?? []) commentRuleKeys.add(rule.textId)
       }
     for (const lang of LANGS) {
       for (const key of Object.keys(chunkValues(lang, 'core'))) {
@@ -676,6 +698,10 @@ export function validateLocalesAndUi(guide: LoadedGuide, rootDir: string, check:
           check(
             !/^node\..+\.comment\.eventNote$/.test(key) || commentEventNoteKeys.has(key),
             `locale ${lang}/${id} keeps a dead or orphan comment.eventNote: ${key}`,
+          )
+          check(
+            !/^node\..+\.comment\.rule\.\d+$/.test(key) || commentRuleKeys.has(key),
+            `locale ${lang}/${id} keeps a dead or orphan comment.rule: ${key}`,
           )
         }
       }
@@ -963,10 +989,40 @@ export function validateLocalesAndUi(guide: LoadedGuide, rootDir: string, check:
       en: new Set(),
       ja: new Set(),
     }
+    const ALLOWED_MENU_NOTE_IDS = new Set([
+      // Editorial notes (non-boolean prose)
+      'menu.6430:4376.variantNote',
+      'menu.1427:484.note',
+      // Excluded keys owned by sibling tasks (Kotomi and Fuko)
+      'node.kotomi_0630.scriptNote',
+      'node.kotomi_0650.scriptNote',
+      'menu.1006:52.note',
+      'menu.1008:21.note',
+      'menu.1009:54.note',
+      'node.fuuko_0090.scriptNote',
+      'node.fuuko_0100.scriptNote',
+      'node.fuuko_0120.scriptNote',
+    ])
     const graphChoices: Array<{ choice: MenuChoice; label: string }> = []
     for (const menu of menus) {
-      if (menu.noteId) menuKeys.add(menu.noteId)
-      if (menu.variantNoteId) menuKeys.add(menu.variantNoteId)
+      if (menu.noteId) {
+        check(
+          ALLOWED_MENU_NOTE_IDS.has(menu.noteId),
+          `unverified gameplay menu note ${menu.noteId} must use structured availability, scope, or alternatePrompts`,
+        )
+        menuKeys.add(menu.noteId)
+      }
+      if (menu.variantNoteId) {
+        check(
+          ALLOWED_MENU_NOTE_IDS.has(menu.variantNoteId),
+          `unverified gameplay menu variantNote ${menu.variantNoteId} must use structured availability or scope`,
+        )
+        menuKeys.add(menu.variantNoteId)
+      }
+      for (const alt of menu.alternatePrompts ?? []) {
+        if (alt.promptId) menuKeys.add(alt.promptId)
+        if (alt.outcomeId) menuKeys.add(alt.outcomeId)
+      }
       for (const variant of menu.variants || []) {
         menuKeys.add(variant.partnerId)
         for (const choice of variant.choices) {
@@ -991,7 +1047,14 @@ export function validateLocalesAndUi(guide: LoadedGuide, rootDir: string, check:
       }
     }
     for (const [id, metadata] of Object.entries(menuTable.nodes)) {
-      if (metadata.scriptNoteId) menuKeys.add(metadata.scriptNoteId)
+      if (metadata.scriptNoteId) {
+        check(
+          ALLOWED_MENU_NOTE_IDS.has(metadata.scriptNoteId),
+          `unverified gameplay node scriptNote ${metadata.scriptNoteId} must use structured availability`,
+        )
+        menuKeys.add(metadata.scriptNoteId)
+      }
+      if (metadata.availabilityOutcomeId) menuKeys.add(metadata.availabilityOutcomeId)
       if (!metadata.returnMenuId) continue
       const menu = menuTable.menus[metadata.returnMenuId]
       const owner = nodeIndex.get(id)
@@ -1084,8 +1147,8 @@ export function validateLocalesAndUi(guide: LoadedGuide, rootDir: string, check:
             menuKeys.has(key) && !!value.trim() && !/[\r\n\uFFFD]/.test(value),
             `invalid menu prompt ${lang} ${key}`,
           )
-        if (key.endsWith('.outcome'))
-          check(menuKeys.has(key) && value.length > 0, `menu locale ${lang} stale or empty outcome ${key}`)
+        if (key.endsWith('.outcome') || key.endsWith('.availabilityOutcome'))
+          check(menuKeys.has(key) && value.trim().length > 0, `menu locale ${lang} stale or empty outcome ${key}`)
         if (key.endsWith('.note') || key.endsWith('.variantNote') || key.endsWith('.scriptNote'))
           check(menuKeys.has(key), `menu locale ${lang} keeps an orphan note ${key}`)
         if (key.endsWith('.text')) check(value.length > 0, `menu locale ${lang} empty ${key}`)

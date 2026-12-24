@@ -26,6 +26,8 @@ private structure Binding where
   additionalScope : Option (Array ScriptGuard) := none
   dateWrites : Option (Array SourceLine) := none
   round : Option Round := none
+  availability : Option ConditionFormula := none
+  alternatePrompts : Option (Array AlternatePrompt) := none
   deriving FromJson
 
 private def bindChoices (key : String) (choices : Array Choice) (b : Binding) :
@@ -53,7 +55,7 @@ private def decodeMenus (doc : Json) : Except String Menus := do
       scriptMenuId := key, parentId := b.parentId, role := b.role,
       scene := m.scene, menuLine := m.menuLine, choices := ← bindChoices key m.choices b,
       promptSource := some (b.promptSource.getD source), variants := m.variants, scope := b.scope, additionalScope := b.additionalScope,
-      dateWrites := b.dateWrites, round := b.round }
+      dateWrites := b.dateWrites, round := b.round, availability := b.availability, alternatePrompts := b.alternatePrompts }
     result := {result with bindings := result.bindings.push menu}
     for alt in b.alternateScriptMenuIds.getD #[] do
       unless b.role == "live-choice" && table.contains alt && !alternates.contains alt do
@@ -78,6 +80,15 @@ private def decodeMenus (doc : Json) : Except String Menus := do
       let refs : Array String ← fromJson? refs
       unless refs.all visible.contains do throw s!"{node}: missing referenced menu"
       result := {result with refs := result.refs.insert node refs}
+    if let .ok availJson := value.getObjVal? "availability" then
+      let availability : ConditionFormula ← fromJson? availJson
+      let guard : Option ScriptGuard ← match value.getObjVal? "availabilityGuard" with
+        | .ok g => some <$> fromJson? g
+        | .error _ => pure none
+      let target : Option String ← match value.getObjVal? "availabilityTarget" with
+        | .ok t => some <$> fromJson? t
+        | .error _ => pure none
+      result := {result with nodeAvailability := result.nodeAvailability.insert node { availability, guard, target }}
   return result
 
 private def loadFiles {α : Type} (dir : System.FilePath) (decode : Json → Except String α) : IO (Array α) := do
@@ -91,7 +102,8 @@ private def loadFiles {α : Type} (dir : System.FilePath) (decode : Json → Exc
       decode doc
     IO.ofExcept (result.mapError fun e => s!"{path}: {e}")
 
-def loadGuide (dataDir : System.FilePath) : IO (Array Guide.Section × Guide.Menus × Guide.SkipCauses) := do
+def loadGuide (dataDir : System.FilePath) :
+    IO (Array Guide.Section × Guide.Menus × Guide.SkipCauses × Guide.SaveData) := do
   let manifest ← IO.ofExcept (Json.parse (← IO.FS.readFile (dataDir / "manifest.json")))
   let assets ← IO.ofExcept (manifest.getObjVal? "assets")
   let marks ← IO.ofExcept (assets.getObjValAs? (Array String) "eventMarks")
@@ -102,6 +114,12 @@ def loadGuide (dataDir : System.FilePath) : IO (Array Guide.Section × Guide.Men
   let skipFile := dataDir / "skip-causes.json"
   let skipDoc ← IO.ofExcept (Json.parse (← IO.FS.readFile skipFile))
   let skipCauses ← IO.ofExcept ((fromJson? (α := SkipCauses) skipDoc).mapError fun e => s!"{skipFile}: {e}")
-  return (← loadFiles (dataDir / "sections") fromJson?, ← IO.ofExcept (decodeMenus doc), skipCauses)
+  let achFile := dataDir / "steam-achievements.json"
+  let achDoc ← IO.ofExcept (Json.parse (← IO.FS.readFile achFile))
+  let achievements ← IO.ofExcept ((fromJson? (α := Array SteamAchievement) achDoc).mapError fun e => s!"{achFile}: {e}")
+  let bindingsFile := dataDir / "save-bindings.json"
+  let bindingsDoc ← IO.ofExcept (Json.parse (← IO.FS.readFile bindingsFile))
+  let bindings ← IO.ofExcept ((fromJson? (α := SaveBindings) bindingsDoc).mapError fun e => s!"{bindingsFile}: {e}")
+  return (← loadFiles (dataDir / "sections") fromJson?, ← IO.ofExcept (decodeMenus doc), skipCauses, ⟨achievements, bindings⟩)
 
 end Clannad

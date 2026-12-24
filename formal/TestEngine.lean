@@ -223,11 +223,16 @@ private def guideReloadTest : IO Unit := IO.FS.withTempDir fun dir => do
     let table := json% {schemaVersion: 2, nodes: {}, bindings: [], menus: {
       "0001:1": {scene: "seen0001.ss", menuLine: 1, choices: [], visibility: "hidden", sectionId: $(id)}}}
     let skips := json% {causes: {}}
+    let achievements := json% []
+    let bindings := json% {clears: [], targets: [], events: []}
     IO.FS.writeFile (sectionDir / "chapter.json") chapter.compress
     IO.FS.writeFile (dir / "menus.json") table.compress
     IO.FS.writeFile (dir / "skip-causes.json") skips.compress
-    let (sections, menus, skipCauses) ← loadGuide dir
-    unless sections.map (·.sectionId) == #[id] && menus.hidden.map (·.sectionId) == #[some id] && skipCauses.causes.isEmpty do
+    IO.FS.writeFile (dir / "steam-achievements.json") achievements.compress
+    IO.FS.writeFile (dir / "save-bindings.json") bindings.compress
+    let (sections, menus, skipCauses, saveData) ← loadGuide dir
+    unless sections.map (·.sectionId) == #[id] && menus.hidden.map (·.sectionId) == #[some id] &&
+        skipCauses.causes.isEmpty && saveData.achievements.isEmpty && saveData.bindings.clears.isEmpty do
       throw (IO.userError "guide loader did not read the current section and menu files")
 
   let swapped := json% {assets: {eventMarks: $(Guide.eventMarkNames.swapIfInBounds 0 1)}}
@@ -268,7 +273,9 @@ def main (_args : List String) : IO Unit := do
   Checks.checkBatchThreeCorrectness
   Checks.DenseVM.run
   Clannad.Verify.diagnosticsTest
-  let (sections, table, skipCauses) ← loadGuide "../data"
+  let (sections, table, skipCauses, saveData) ← loadGuide "../data"
+  if saveData.achievements.size != 22 then
+    throw (IO.userError s!"expected 22 Steam achievements, loaded {saveData.achievements.size}")
   Checks.checkPackedForks
   Checks.checkParallelIndex
   Checks.checkFastStateAndBatchExpand

@@ -1,3 +1,4 @@
+import { conditionFormulaSchema } from './node-schema.ts'
 import type { Edge } from './types.ts'
 import type { z } from 'zod'
 
@@ -10,6 +11,14 @@ export function menuSchema(zod: typeof z) {
   const serial = z.string().regex(/^\d{8}$/)
   const promptSource = coordinate.extend({ serial, trailingSilence: serial.optional() })
   const scope = coordinate.extend({ taken: z.boolean() })
+  const scriptGuard = scope.extend({ conjunct: line.optional(), disjunct: line.optional() })
+  const formula = conditionFormulaSchema(z)
+  const alternatePrompt = z.strictObject({
+    availability: formula,
+    promptSource,
+    promptId: id.optional(),
+    outcomeId: id.optional(),
+  })
   const choice = z.strictObject({ serial: id, index: line, line: line.nullish(), textId: id.optional() })
   const variant = z.strictObject({
     id,
@@ -56,6 +65,8 @@ export function menuSchema(zod: typeof z) {
     noteRefs: z.array(noteRef).min(1).optional(),
     variantNoteId: id.optional(),
     variantNoteRefs: z.array(noteRef).min(1).optional(),
+    availability: formula.optional(),
+    alternatePrompts: z.array(alternatePrompt).min(1).optional(),
     choiceNodes: z.array(id.nullable()),
     alternateScriptMenuIds: z.array(id).optional(),
     scope: scope.optional(),
@@ -72,6 +83,10 @@ export function menuSchema(zod: typeof z) {
       z.strictObject({
         returnMenuId: id.optional(),
         scriptNoteId: id.optional(),
+        availability: formula.optional(),
+        availabilityGuard: scriptGuard.optional(),
+        availabilityTarget: id.optional(),
+        availabilityOutcomeId: id.optional(),
         menuRefs: z.array(id).optional(),
       }),
     ),

@@ -307,11 +307,7 @@ test('stage classifiers separate semantic rejections from spawn errors, signals,
 test('conditional Stage 2 gating runs planner export only when planner graph or planner-export stage is needed', async () => {
   const corpus = loadMutationCorpus()
   const plannerIds = corpus.mutations.filter((m) => shouldRunPlannerExport(m)).map((m) => m.id)
-  assert.deepEqual(plannerIds, [
-    'save-bindings-swap-after-story-and-gunfight-flags',
-    'steam-achievements-swap-fuko-and-kotomi-targets',
-    'target-rule-tomoyo-0520-wrong-clear-flag',
-  ])
+  assert.deepEqual(plannerIds, ['target-rule-tomoyo-0520-wrong-clear-flag'])
 
   assert.equal(needsPlannerGraph({ scope: {} }), true)
   assert.equal(shouldRunPlannerExport({ scope: {} }), true)
