@@ -218,11 +218,7 @@ const manualSchema = z.strictObject({
       manualText.extend({
         comment: schemas.comment.omit({ selectRefs: true, rules: true }).extend({
           titleId: id,
-          optionGroups: z.array(
-            schemas.comment.shape.optionGroups.element.extend({
-              choices: z.array(z.strictObject({ style: z.enum(['+', '-']), textId: id })).min(1),
-            }),
-          ),
+          optionGroups: schemas.optionGroupsFor(z.strictObject({ style: z.enum(['+', '-']), textId: id })),
         }),
       }),
     )

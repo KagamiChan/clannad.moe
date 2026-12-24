@@ -342,6 +342,28 @@ test('checked loader rejects eventNoteId on migrated optionGroups and missing gr
       }),
     /graduationGuest mismatch with Graduation event flag/,
   )
+  assert.throws(
+    () =>
+      loadGuide((file) => {
+        const raw = readGuideJson(file) as {
+          legendComments?: { comment: { optionGroups: Record<string, unknown>[] } }[]
+        }
+        if (file === 'manual.json') delete raw.legendComments![0].comment.optionGroups[0].eventNoteId
+        return raw
+      }),
+    /Unmigrated optionGroup must declare eventNoteId/,
+  )
+  assert.throws(
+    () =>
+      loadGuide((file) => {
+        const raw = readGuideJson(file) as {
+          legendComments?: { comment: { optionGroups: Record<string, unknown>[] } }[]
+        }
+        if (file === 'manual.json') raw.legendComments![0].comment.optionGroups[0].graduationGuest = 'tomoyo'
+        return raw
+      }),
+    /Migrated optionGroup with structured metadata must omit eventNoteId/,
+  )
 })
 
 test('Windows locale paths resolve nested section keys', () => {

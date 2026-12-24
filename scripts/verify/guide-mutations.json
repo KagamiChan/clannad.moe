@@ -57,6 +57,20 @@
       "expectedStage": "lean-verify"
     },
     {
+      "id": "option-groups-apr15-0290-unrelated-graduation-guest",
+      "family": "optionGroups",
+      "description": "Change apr15_0290 optionGroups[0].graduationGuest from 'misae' to 'tomoyo', attributing a coexisting but unrelated contributing choice to Tomoyo.",
+      "file": "sections/public/apr-15.json",
+      "patches": [
+        { "op": "test", "path": "/nodes/28/id", "value": "apr15_0290" },
+        { "op": "test", "path": "/nodes/28/comment/optionGroups/0/graduationGuest", "value": "misae" },
+        { "op": "replace", "path": "/nodes/28/comment/optionGroups/0/graduationGuest", "value": "tomoyo" }
+      ],
+      "scope": { "sectionId": "public/apr-15", "only": "badges" },
+      "expected": "rejected",
+      "expectedStage": "lean-verify"
+    },
+    {
       "id": "option-groups-apr19-0120-false-required",
       "family": "optionGroups",
       "description": "Change bypassable apr19_0120 optionGroups[0] 64HIT role from 'alternative' to 'required', falsely claiming necessity despite the apr18_0560 bypass.",

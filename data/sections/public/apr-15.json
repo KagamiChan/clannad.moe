@@ -896,6 +896,43 @@
       "comment": {
         "summaryId": "node.apr15_0260.comment.summary",
         "cautionId": "node.apr15_0260.comment.caution",
+        "selectRefs": [
+          {
+            "kind": "route",
+            "routeId": "nagisa",
+            "effect": "enter"
+          },
+          {
+            "kind": "route",
+            "routeId": "fuuko",
+            "effect": "enter"
+          },
+          {
+            "kind": "node",
+            "sectionId": "public/apr-23",
+            "nodeId": "apr23_0660"
+          },
+          {
+            "kind": "node",
+            "sectionId": "public/apr-21",
+            "nodeId": "apr21_0300"
+          },
+          {
+            "kind": "node",
+            "sectionId": "yukine",
+            "nodeId": "yukine_0050"
+          },
+          {
+            "kind": "node",
+            "sectionId": "sunohara",
+            "nodeId": "sunohara_0020"
+          },
+          {
+            "kind": "node",
+            "sectionId": "tomoyo",
+            "nodeId": "tomoyo_0520"
+          }
+        ],
         "optionGroups": [
           {
             "choices": [

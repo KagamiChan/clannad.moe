@@ -127,8 +127,10 @@ def eventEffect (targets : Array String) (scene line answer : Nat) :
   | 6428, 578 => forEvents ["Basketball"] (.increment 27) true
   | _, _ => none
 
-/-- Canonical satisfaction/completion milestones for necessity (`required` / `requiredIfVisited`)
-and bypass (`alternative`) verification. -/
+/-- Canonical satisfaction/completion cards for necessity (`required` / `requiredIfVisited`)
+and bypass (`alternative`) verification. For `"64HIT"`, `tomoyo_0520` is only the combo-scene
+entry; `Badges.necessitySites` checks its `persistentPoints` (`seen2511.ss:1081`, `64 <= F[1123]`)
+so runs with fewer than 64 hits never count as completing the 64-hit outcome. -/
 def necessityTargets : String → Array String
   | "64HIT" => #["tomoyo_0520"]
   | "Master" => #["fuuko_0850"]

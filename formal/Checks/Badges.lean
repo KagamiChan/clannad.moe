@@ -220,7 +220,7 @@ def badgeTests (sections : Array Guide.Section) (table : Guide.Menus) (db : Corp
   let wrongGuestCh := setGroups apr15 "apr15_0170" #[{pair.group with graduationGuest := some .twins}]
   let wrongGuestTasks := (optionGroupTasks program c wrongGuestCh).filter (·.key.2 == "apr15_0170/0:Graduation")
   let wrongGuestProved ← replayProofs program wrongGuestTasks db
-  unless wrongGuestTasks.size == 1 &&
+  unless wrongGuestTasks.size == 2 &&
       (optionGroupFindings program c wrongGuestCh db wrongGuestProved).any (fun f =>
         f.id == "apr15_0170/0:Graduation" && (f.status == "ERROR" || f.status == "EVIDENCE_GAP")) do
     throw (IO.userError "wrong graduationGuest (twins) on apr15_0170[0] was accepted")
@@ -242,5 +242,20 @@ def badgeTests (sections : Array Guide.Section) (table : Guide.Menus) (db : Corp
   unless (optionGroupFindings program c falseReqNagisa db ogProved).any (fun f =>
       f.kind == "optionGroupRole" && f.id == "nagisa_0300/1:Graduation" && f.status == "ERROR") do
     throw (IO.userError "false required role on bypassable nagisa_0300[1] was accepted")
+  -- Negative control 8: coexisting but unrelated Graduation guest on apr15_0290[0] (misae -> tomoyo).
+  let some misaeClaim := (optionGroupClaims apr15).find? (·.nodeId == "apr15_0290")
+    | throw (IO.userError "missing apr15_0290 group")
+  let unrelatedGuestCh := setGroups apr15 "apr15_0290" #[{misaeClaim.group with graduationGuest := some .tomoyo}]
+  let unrelatedGuestTasks := (optionGroupTasks program c unrelatedGuestCh).filter (·.key.2 == "apr15_0290/0:Graduation")
+  let unrelatedGuestProved ← replayProofs program unrelatedGuestTasks db
+  unless unrelatedGuestTasks.size == 1 &&
+      (optionGroupFindings program c unrelatedGuestCh db unrelatedGuestProved).any (fun f =>
+        f.kind == "optionGroup" && f.id == "apr15_0290/0:Graduation" && f.status == "EVIDENCE_GAP") do
+    throw (IO.userError "unrelated coexisting graduationGuest (tomoyo) on apr15_0290[0] was accepted")
+  -- Negative control 9: required Graduation role must not pass without a checked optionGroupRole witness.
+  let withoutGradRole := ogProved.erase ("optionGroupRole", "apr15_0170/0:Graduation")
+  unless (optionGroupFindings program c apr15 db withoutGradRole).any (fun f =>
+      f.kind == "optionGroupRole" && f.id == "apr15_0170/0:Graduation" && f.status == "EVIDENCE_GAP") do
+    throw (IO.userError "required Graduation role on apr15_0170[0] passed without a checked witness")
 
 end Clannad.Verify

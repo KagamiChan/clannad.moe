@@ -30,31 +30,11 @@ export function nodeSchemas(zod: typeof z) {
     z.strictObject({ event: eventMark, role: z.literal('contributing') }),
     z.strictObject({ event: eventMark, role: z.literal('alternative'), bypass: ref }),
   ])
-  const comment = z.strictObject({
-    titleId: id.optional(),
-    summaryId: id,
-    cautionId: id,
-    eventNoteId: id.optional(),
-    selectId: id.optional(),
-    events: flags.optional(),
-    selectRefs: z.array(selectRef).optional(),
-    rules: z
+  const optionGroupsFor = <T extends z.ZodTypeAny>(choiceSchema: T) =>
+    z
       .array(
         z.strictObject({
-          kind: z.enum(['require', 'exclude', 'case', 'checklist', 'outcome']),
-          date: z
-            .string()
-            .regex(/^\d{1,2}\/\d{1,2}(?:–\d{1,2})?$/)
-            .optional(),
-          textId: id,
-        }),
-      )
-      .min(1)
-      .optional(),
-    optionGroups: z
-      .array(
-        z.strictObject({
-          choices: z.array(z.strictObject({ style: z.enum(['+', '-']), choiceRef: ref })).min(1),
+          choices: z.array(choiceSchema).min(1),
           events: flags,
           graduationGuest: graduationGuest.optional(),
           eventRoles: z.array(optionGroupEventRole).min(1).optional(),
@@ -92,7 +72,29 @@ export function nodeSchemas(zod: typeof z) {
             })
           }
         })
-      }),
+      })
+  const comment = z.strictObject({
+    titleId: id.optional(),
+    summaryId: id,
+    cautionId: id,
+    eventNoteId: id.optional(),
+    selectId: id.optional(),
+    events: flags.optional(),
+    selectRefs: z.array(selectRef).optional(),
+    rules: z
+      .array(
+        z.strictObject({
+          kind: z.enum(['require', 'exclude', 'case', 'checklist', 'outcome']),
+          date: z
+            .string()
+            .regex(/^\d{1,2}\/\d{1,2}(?:–\d{1,2})?$/)
+            .optional(),
+          textId: id,
+        }),
+      )
+      .min(1)
+      .optional(),
+    optionGroups: optionGroupsFor(z.strictObject({ style: z.enum(['+', '-']), choiceRef: ref })),
   })
   const isDisplayableFormula = (expr: ConditionFormula): boolean => {
     switch (expr.kind) {
@@ -403,7 +405,7 @@ export function nodeSchemas(zod: typeof z) {
       }),
     ),
   })
-  return { section, node, semantic, skipCauses, comment }
+  return { section, node, semantic, skipCauses, comment, optionGroupsFor }
 }
 
 type Schemas = ReturnType<typeof nodeSchemas>
