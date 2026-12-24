@@ -162,7 +162,14 @@ export function buildChapter(
     const active = menu.variants?.find((variant) => variant.active)
     if (active) label += sep + active.partner + sep + m.ui_variant_active({}, locale)
     const groups: ChapterGroup[] = [
-      { label, note: menu.prompt, annotation: menu.note ?? undefined, ordered: true, items: choices },
+      {
+        label,
+        note: menu.prompt,
+        annotation: menu.note ?? undefined,
+        annotationParts: menu.noteSegments ? commentParts(menu.noteSegments) : undefined,
+        ordered: true,
+        items: choices,
+      },
     ]
     if (menu.variants?.length) {
       groups.push({

@@ -23,7 +23,7 @@ function Group({ group, renderPart }: { group: ChapterGroup; renderPart: RenderP
       {group.note && <p>{group.note}</p>}
       {group.annotation && (
         <p>
-          <em>{group.annotation}</em>
+          <em>{group.annotationParts?.map(renderPart) ?? group.annotation}</em>
         </p>
       )}
       {group.itemsLabel && <p className="font-medium">{group.itemsLabel}</p>}

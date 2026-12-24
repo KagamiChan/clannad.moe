@@ -406,9 +406,10 @@ test('drawer, cached reading and full Markdown agree on node facts in every loca
             menu.choices.some((choice) => choice.nodeId === id),
           )
           assert.ok(alternatives.length > 1)
+          const drawerText = drawer.replace(/<[^>]+>/g, '')
           for (const menu of alternatives) {
             assert.ok(menu.variantNote)
-            assert.equal(count(drawer, menu.variantNote.replaceAll("'", '&#x27;')), 1, id)
+            assert.equal(count(drawerText, menu.variantNote.replaceAll("'", '&#x27;')), 1, id)
           }
         }
         if (node.jumps.some((jump) => jump.kind === 'menuReturn')) {
@@ -423,10 +424,12 @@ test('drawer, cached reading and full Markdown agree on node facts in every loca
           if (drawer.includes('data-note=')) assert.ok(drawer.includes(heading + '</h3>'), id)
         }
         const menus = menusForNode(node, steamMenus.menus)
+        const plainMarkdown = exported.replace(/\[([^\]]+)\]\([^)]+\)/g, '$1')
+        const emTexts = [...html.matchAll(/<em>([\s\S]*?)<\/em>/g)].map((m) => m[1].replace(/<[^>]+>/g, ''))
         for (const menu of menus) {
           if (!menu.note || !menu.prompt) continue
-          assert.ok(exported.includes('\n\n*' + menu.note.replaceAll('\n', '  \n') + '*\n\n'), id)
-          assert.ok(html.includes('<em>' + menu.note.replaceAll("'", '&#x27;') + '</em>'), id)
+          assert.ok(plainMarkdown.includes('\n\n*' + menu.note.replaceAll('\n', '  \n') + '*\n\n'), id)
+          assert.ok(emTexts.includes(menu.note.replaceAll("'", '&#x27;')), id)
         }
         if (node.kind === 'condition') {
           const outgoing = section.edges.filter((edge) => edge.from === id && isDrawnEdge(edge))

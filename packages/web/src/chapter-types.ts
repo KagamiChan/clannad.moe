@@ -11,6 +11,7 @@ export type ChapterGroup = {
   kind?: CommentRule['kind'] | 'select' | 'caution' | 'scriptNote' | 'source' | 'skip'
   note?: string
   annotation?: string
+  annotationParts?: ChapterPart[]
   itemsLabel?: string
   ordered?: boolean
   items: ChapterItem[]
