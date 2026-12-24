@@ -2553,3 +2553,46 @@ test('choice-option replay outcomes render in Direct outcome card before downstr
   const eventSepIdx = eventReturn.indexOf('role="none"')
   assert.ok(eventSepIdx >= 0 && eventReturn.indexOf(' replay ', eventSepIdx) > eventSepIdx)
 })
+
+test('localizeMenus renders alternate-prompt outcomes and node availability outcomes and targets', () => {
+  for (const lang of searchLocales) {
+    const period = lang === 'en' ? '.' : '。'
+    const nodeIndex = buildNodeIndex(lang)
+    const { values: menuValues } = readLocale(lang, 'menus.json')
+    const { values: coreValues } = readLocale(lang, 'core.json')
+    const localized = localizeMenus(
+      menuTable,
+      menuValues,
+      new Map(Object.entries(nodeIndex)),
+      guide.exits,
+      coreValues,
+      lang,
+    )
+
+    // Alternate-prompt outcomes
+    const altSingle = localized.menus.find((m) => m.scriptMenuId === '1427:365')!
+    assert.ok(altSingle.note?.includes(' → ' + menuValues['menu.1427:365.alt.outcome']), lang)
+
+    const altPair = localized.menus.find((m) => m.scriptMenuId === '6428:769')!
+    assert.ok(altPair.note?.includes(' → ' + menuValues['menu.6428:769.alt.misae.outcome']), lang)
+    assert.ok(altPair.note?.includes(' → ' + menuValues['menu.6428:769.alt.skipMisae.outcome']), lang)
+
+    // Node availability outcomes (including Forbidden Route necessary-condition clarification)
+    const apr23_0500 = localized.nodes['apr23_0500']
+    assert.ok(apr23_0500.scriptNote?.endsWith(' → ' + menuValues['node.apr23_0500.availabilityOutcome'] + period), lang)
+    assert.ok(!apr23_0500.scriptNote?.endsWith(' → ' + nodeIndex['apr23_0510'].text + period), lang)
+
+    const apr23_0570 = localized.nodes['apr23_0570']
+    assert.ok(apr23_0570.scriptNote?.endsWith(' → ' + menuValues['node.apr23_0570.availabilityOutcome'] + period), lang)
+
+    // Node availability target link
+    const apr20_0120 = localized.nodes['apr20_0120']
+    assert.ok(apr20_0120.scriptNote?.endsWith(' → ' + nodeIndex['apr20_0210'].text + period), lang)
+    assert.ok(
+      apr20_0120.scriptNoteSegments?.some(
+        (seg) => seg.kind === 'ref' && seg.ref.kind === 'node' && seg.ref.nodeId === 'apr20_0210',
+      ),
+      lang,
+    )
+  }
+})

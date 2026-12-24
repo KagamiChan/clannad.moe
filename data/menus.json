@@ -10974,7 +10974,8 @@
           }
         ]
       },
-      "availabilityTarget": "apr23_0510"
+      "availabilityTarget": "apr23_0510",
+      "availabilityOutcomeId": "node.apr23_0500.availabilityOutcome"
     },
     "apr23_0570": {
       "availability": {

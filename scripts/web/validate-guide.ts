@@ -1121,8 +1121,8 @@ export function validateLocalesAndUi(guide: LoadedGuide, rootDir: string, check:
             menuKeys.has(key) && !!value.trim() && !/[\r\n\uFFFD]/.test(value),
             `invalid menu prompt ${lang} ${key}`,
           )
-        if (key.endsWith('.outcome'))
-          check(menuKeys.has(key) && value.length > 0, `menu locale ${lang} stale or empty outcome ${key}`)
+        if (key.endsWith('.outcome') || key.endsWith('.availabilityOutcome'))
+          check(menuKeys.has(key) && value.trim().length > 0, `menu locale ${lang} stale or empty outcome ${key}`)
         if (key.endsWith('.note') || key.endsWith('.variantNote') || key.endsWith('.scriptNote'))
           check(menuKeys.has(key), `menu locale ${lang} keeps an orphan note ${key}`)
         if (key.endsWith('.text')) check(value.length > 0, `menu locale ${lang} empty ${key}`)
