@@ -54,10 +54,6 @@ export type ParentMenuNotes = {
   hasDisclosure: boolean
 }
 
-function matchesOptionStep(choice: CommentOptionGroup['choices'][number], node: GraphNode) {
-  return choice.ref ? choice.ref.nodeId === node.id : choice.text.trim() === node.text.trim()
-}
-
 function classifyParentMenuNotes(
   parent: GraphNode,
   option: GraphNode,
@@ -69,15 +65,14 @@ function classifyParentMenuNotes(
   const optionPaths: ScopedOptionPath[] = []
   const otherMenuPaths: ScopedOptionPath[] = []
   for (const group of parentPaths) {
-    const first = group.choices[0]
-    if (first && matchesOptionStep(first, option)) {
+    const step = group.choices.findIndex((choice) => choice.ref?.nodeId === option.id)
+    if (step === 0) {
       optionPaths.push({ group, owner: 'option', scope: 'starts-here', priority: 'primary' })
     } else {
-      const passesThrough = group.choices.some((choice) => matchesOptionStep(choice, option))
       otherMenuPaths.push({
         group,
         owner: 'sibling-path',
-        scope: passesThrough ? 'passes-through' : 'sibling-only',
+        scope: step > 0 ? 'passes-through' : 'sibling-only',
         priority: 'secondary',
       })
     }

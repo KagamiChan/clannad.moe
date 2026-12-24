@@ -85,12 +85,12 @@ and require no stored node fields.
 
 The SideSheet header holds the title, localized Back and Forward buttons, and Close. Node details also provide an optional `locateAction` beside Close to center the current card in the visible chart without changing history. Disable unavailable directions. Guide records resolved section and node pairs, skips adjacent duplicates and truncates future entries on a new visit. Replaying an entry moves the cursor without appending it. Browser navigation remains available.
 
-The eyebrow contains only the type pill and chapter. Follow it with the title and applicable skipped, route, event and ending badges. Show full event names in drawers and compact labels on cards. Keep path-specific event marks with the path they describe. Place aside notes directly below the header before the relevant menu or context. Never emit an empty card, section, orphan heading or placeholder. Render footer actions only when available.
+The eyebrow contains only the type pill and chapter. Follow it with the title and applicable skipped, route, event and ending badges. Show full event names in drawers and compact labels on cards. Keep path-specific event marks with the path they describe. Place aside notes directly below the header, or after the parent link for a choice option. Never emit an empty card, section, orphan heading or placeholder. Render footer actions only when available.
 
 | Component | Body in reading order | Exclusions |
 | --- | --- | --- |
 | `ChoiceMenuDetail` | Prompt quote, numbered choices with extra, exit, retry or conditional retry tags and outcomes, variants, comment and event notes | No duplicate type heading or same-section live destination buttons. Cross-chapter destinations and distinct variant links remain available. |
-| `ChoiceOptionDetail` | Parent link and numbered menu with current choice highlighted, remaining parent note, referenced menus, option notes and effects, retry or continue | No parent note heading after all content moves to children. No second copy of the prompt. |
+| `ChoiceOptionDetail` | Parent menu link, aside notes, option and script notes, downstream impact, referenced menus, numbered sibling choices with the current choice highlighted, collapsed parent menu notes | Omit the disclosure when no parent notes or other paths remain. Do not repeat the prompt. |
 | `ConditionDetail` | One Condition basis card for a source, formula, progress threshold, structured rules, selection guidance or basis category. Include applicable history here. Keep supplementary notes outside the basis. | No repeated source or separate competing basis headings. Formulas work without manual comments. |
 | `ConditionBranchDetail` | Parent condition link, one source if available, skip cause if applicable, then notes and effects | Prefer the specific choice over the parent menu. Use the formula source when neither reference is present. |
 | `EndingDetail` | Short tag in the header, guide note, optional comment and effects | Show the guide note once. |
@@ -142,6 +142,8 @@ planner graph checks within the boundaries in [architecture.md](architecture.md)
 ### Notes and automatic checks
 
 Give each populated note its own section after the menu or parent context. Use the same heading on the owner and its choices. Append the distinct comment title to “注释”, “Note” or “注釈” with a middle dot. Never detach it under the drawer title. Omit the section if only child events remain.
+
+In a choice option drawer, use the first step’s `choiceRef` to determine who owns a parent menu path. Show paths that start at the current option (`starts-here`) alongside its attributed event notes under downstream impact. Keep paths that start at a sibling in the collapsed parent menu notes, whether they reach the current option later (`passes-through`) or never reach it (`sibling-only`). Localized labels play no role in ownership.
 
 Show actionable outcomes first in emerald, then the blue choice hint, compact supporting rows, amber cautions and finally background prose. Use normal contrast for a standalone summary. Separate choice paths, affected events and script notes visually. Keep attributed effects with their option.
 

@@ -539,7 +539,9 @@ test('drawer, cached reading and full Markdown agree on node facts in every loca
             }
             if (parentNotes.optionPaths.length > 0) {
               assert.ok(drawer.includes('data-option-downstream='), id)
-              const downstreamBlock = drawer.split('data-option-downstream=')[1].split('</section>')[0]
+              const downstreamBlock = drawer
+                .split('data-option-downstream=')[1]
+                .split(/data-detail-card|data-parent-menu-notes/)[0]
               for (const item of parentNotes.optionPaths) {
                 const firstRef = item.group.choices[0]?.ref?.nodeId
                 if (firstRef) assert.ok(downstreamBlock.includes('node=' + firstRef), id)
