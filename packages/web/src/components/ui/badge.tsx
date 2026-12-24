@@ -44,7 +44,14 @@ export interface BadgeProps extends React.HTMLAttributes<HTMLSpanElement>, Varia
 
 export function Badge({ className, variant, size, icon, role, ...props }: BadgeProps) {
   const effectiveRole = role ?? (props['aria-label'] || props['aria-labelledby'] ? 'img' : undefined)
-  return <span role={effectiveRole} className={cn(badgeVariants({ variant, size, icon }), className)} {...props} />
+  return (
+    <span
+      role={effectiveRole}
+      data-badge-variant={variant ?? 'secondary'}
+      className={cn(badgeVariants({ variant, size, icon }), className)}
+      {...props}
+    />
+  )
 }
 
 export function EndingSafeTagBadge({
@@ -60,6 +67,7 @@ export function EndingSafeTagBadge({
     <Badge
       variant={dark ? 'plain' : 'gold'}
       size="compact"
+      data-surface={dark ? 'dark' : 'light'}
       className={cn(
         'max-w-full wrap-anywhere whitespace-normal',
         dark && 'border-[#f2cc7b]/40 bg-[#f2cc7b]/14 text-[#fff8e8]',

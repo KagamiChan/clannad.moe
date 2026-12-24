@@ -73,6 +73,7 @@ export function KeyChoiceBadge({ lang, placement }: { lang: Lang; placement?: 'i
       variant="plain"
       size="compact"
       icon="leading"
+      data-placement={placement === 'corner' ? 'corner' : 'inline'}
       className={cn('shrink-0 bg-[#1d6a49] text-white shadow-xs', placement === 'corner' && cornerPlacement)}
     >
       <KeyRound size={11} strokeWidth={2.2} aria-hidden="true" />
@@ -87,6 +88,7 @@ export function PathBadge({ lang, placement }: { lang: Lang; placement?: 'inline
       variant="leaf"
       size="compact"
       icon="leading"
+      data-placement={placement === 'corner' ? 'corner' : 'inline'}
       className={cn(
         'shrink-0 border-[#31745b] bg-[#eefaf3] text-[#1d5a3b] shadow-xs',
         placement === 'corner' && cornerPlacement,
