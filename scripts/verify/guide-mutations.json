@@ -68,8 +68,9 @@
         { "op": "replace", "path": "/targets/0/both/0", "value": 42 },
         { "op": "replace", "path": "/targets/1/both/0", "value": 35 }
       ],
-      "scope": { "only": "planner" },
-      "expected": "known-gap"
+      "scope": { "only": "persistent" },
+      "expected": "rejected",
+      "expectedStage": "lean-verify"
     },
     {
       "id": "steam-achievements-swap-fuko-and-kotomi-targets",
@@ -84,8 +85,9 @@
         { "op": "replace", "path": "/3/targetId", "value": "kotomi_0950" },
         { "op": "replace", "path": "/4/targetId", "value": "fuuko_1700" }
       ],
-      "scope": { "only": "planner" },
-      "expected": "known-gap"
+      "scope": { "only": "persistent" },
+      "expected": "rejected",
+      "expectedStage": "lean-verify"
     },
     {
       "id": "target-rule-tomoyo-0520-wrong-clear-flag",
