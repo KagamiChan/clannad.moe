@@ -111,7 +111,7 @@
     "node.fuuko_0820.comment.summary": "",
     "node.fuuko_0820.comment.caution": "",
     "node.fuuko_0820.comment.eventNote": "",
-    "node.fuuko_0820.comment.select": "• On April 29, choose {7} at {6}. You earn the Fuko User title when {0}, {1}, {2} and {3} are all at Master.\n• On April 27, choose {9} at {8}.\n• Once you’re a Fuko User, choose {5} at {4} on April 30 to unlock the hidden prank and earn Fuko Master.",
+    "node.fuuko_0820.comment.select": "You earn the Fuko User title when all four prank types above reach Master. Meeting all conditions above unlocks the April 30 hidden prank and earns Fuko Master.",
     "node.fuuko_0830.text": "Yes",
     "node.fuuko_0840.text": "No",
     "node.fuuko_0850.text": "“Fuko Master” achieved",

@@ -86,10 +86,6 @@
     "node.apr21_0373.text": "否",
     "node.apr21_0521.text": "4月20日，没有帮芳野的忙",
     "node.apr21_0522.text": "是",
-    "node.apr21_0523.text": "否",
-    "node.apr21_0521.comment.summary": "",
-    "node.apr21_0521.comment.caution": "",
-    "node.apr21_0521.comment.eventNote": "",
-    "node.apr21_0521.comment.select": "4月20日在{0}没有选{1}，包括未触发该选项的情况。"
+    "node.apr21_0523.text": "否"
   }
 }
