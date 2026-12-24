@@ -501,6 +501,65 @@ test('drawer, cached reading and full Markdown agree on node facts in every loca
             [0, 1, 0],
           )
         }
+        if (id === 'apr15_0080') {
+          assert.equal(facts.hasCommentNoteBody, false, id)
+          assert.equal(facts.noteHeading, undefined, id)
+          assert.ok(!groups.some((g) => g.kind === 'commentNote'), id)
+          assert.ok(html.includes(ui.ui_caution) && exported.includes('**' + ui.ui_caution + '**'), id)
+        }
+        if (id === 'nagisa_0290' || id === 'nagisa_0300') {
+          assert.equal(facts.hasCommentNoteBody, true, id)
+          assert.ok(facts.noteHeading, id)
+          assert.ok(drawer.includes('data-note='), id)
+        }
+        if (drawer.includes('data-note-tier="info"')) {
+          const infoStart = drawer.indexOf('data-note-tier="info"')
+          const openEnd = drawer.indexOf('>', infoStart)
+          let depth = 1
+          let infoEnd = -1
+          const divTag = /<\/?div\b[^>]*>/g
+          divTag.lastIndex = openEnd + 1
+          for (let match = divTag.exec(drawer); match; match = divTag.exec(drawer)) {
+            if (match[0].startsWith('</')) depth--
+            else if (!match[0].endsWith('/>')) depth++
+            if (depth === 0) {
+              infoEnd = match.index
+              break
+            }
+          }
+          assert.ok(infoEnd > openEnd, id + ' info card closing tag found')
+          const infoInner = drawer.slice(openEnd + 1, infoEnd)
+          assert.ok(!infoInner.includes('data-detail-card'), id + ' must not nest detail cards inside info card')
+          assert.ok(!infoInner.includes('data-caution'), id + ' must not nest caution card inside info card')
+        }
+        if (facts.model.semanticKind === 'condition' && facts.caution && facts.continuations.length > 0) {
+          assert.deepEqual(
+            drawer.match(/data-condition-basis|data-caution|data-condition-outcomes/g),
+            ['data-condition-basis', 'data-caution', 'data-condition-outcomes'],
+            id,
+          )
+        }
+        if (['apr14_0080', 'misae_0020', 'nagisa_2010'].includes(id)) {
+          assert.ok(drawer.includes('data-note-tier="info"'), id)
+          assert.ok(drawer.includes('data-note-tier="emphasis"') && drawer.includes('data-caution'), id)
+        }
+        if (
+          ['apr14_0090', 'apr14_0100', 'apr15_0090', 'apr15_0100', 'misae_0030', 'misae_0040', 'misae_0050'].includes(
+            id,
+          )
+        ) {
+          assert.equal(facts.borrowed?.hasDisclosure, true, id)
+          assert.equal(facts.borrowed?.hasCaution, true, id)
+          const disclosureIdx = drawer.indexOf('data-parent-menu-notes=')
+          assert.ok(disclosureIdx > -1, id)
+          const detailsTag = drawer.slice(
+            drawer.lastIndexOf('<details', disclosureIdx),
+            drawer.indexOf('>', disclosureIdx) + 1,
+          )
+          assert.ok(!/\bopen\b/.test(detailsTag), id + ' parent menu caution must remain collapsed')
+          const summaryBlock = drawer.slice(disclosureIdx).split('</summary>')[0]
+          assert.ok(summaryBlock.includes(ui.ui_caution), id)
+        }
         if (id === 'apr15_0120' || id === 'apr15_0130') {
           assert.equal(facts.borrowed?.hasCaution, false, id)
           const summaryBlock = drawer.split('data-parent-menu-notes=')[1].split('</summary>')[0]
@@ -2204,11 +2263,8 @@ test('unified semantic projection preserves parity across detail, chapter readin
   assert.equal(nagisa0300.groups[1].label, ui.ui_note_label + ' · Deciding where to look')
 
   const apr150080 = apr15.content.nodes.find((n: ChapterContent['nodes'][number]) => n.id === 'apr15_0080')!
-  assert.deepEqual(groupTags(apr150080), ['menu', 'commentNote', 'caution'])
-  assert.equal(
-    apr150080.groups[1].label,
-    ui.ui_note_label + ' · Library: A strange girl invites you to share her lunch',
-  )
+  assert.deepEqual(groupTags(apr150080), ['menu', 'caution'])
+  assert.equal(apr150080.groups[1].label, ui.ui_caution)
 
   assert.deepEqual(groupTags(apr150110), ['menu', 'commentNote', ui.ui_choice_path, 'checklist', 'outcome'])
   assert.equal(apr150110.groups[1].label, ui.ui_note_label + ' · A girl alone in the courtyard')
