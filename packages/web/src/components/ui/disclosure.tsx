@@ -15,7 +15,7 @@ export function DisclosureCard({
     >
       <summary className="flex cursor-pointer list-none items-center gap-1 text-xs font-semibold text-[var(--ink-primary)]">
         <ChevronRight size={14} className="shrink-0 transition-transform group-open:rotate-90" aria-hidden="true" />
-        <span>{summary}</span>
+        <span className="min-w-0 flex-1">{summary}</span>
       </summary>
       {children}
     </details>
