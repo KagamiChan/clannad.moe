@@ -7,6 +7,7 @@ import { cn } from '@/lib/utils'
 import { qualifyCommentLinks } from './comment-template'
 import { EventBadge, ReferenceIcon, referenceSurface } from './flowchart-node-card'
 import { localeSeparator, m, sectionTitle, type Lang } from './i18n'
+import { RouteIcon } from './icons'
 import { manifest, routeEntry, sectionLink } from './manifest'
 import type { CommentSelectSegment, GraphNode } from '@clannad/core/types'
 
@@ -98,7 +99,11 @@ function ReferenceToken({
   )
   const content = (
     <>
-      <ReferenceIcon card={card} />
+      {reference.kind === 'route' ? (
+        <RouteIcon routeId={reference.routeId} size={13} className="shrink-0" aria-hidden="true" />
+      ) : (
+        <ReferenceIcon card={referenceCards[reference.nodeId]} />
+      )}
       {children}
     </>
   )

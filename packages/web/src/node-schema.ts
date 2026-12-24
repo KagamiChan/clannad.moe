@@ -41,4 +41,4 @@ export function plannerState(kind: CardKind, id: string, overlay?: PathOverlay) 
   if (overlay?.traps.has(id)) return 'trap'
 }
 
-export type ReferenceCard = { kind: CardKind; positiveEnding?: boolean; replay?: boolean }
+export type ReferenceCard = { kind: CardKind; eventMark?: string; positiveEnding?: boolean; replay?: boolean }

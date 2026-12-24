@@ -156,9 +156,11 @@ export function referenceSurface(card: ReferenceCard | 'route', planner?: Flowch
   )
 }
 
-export function ReferenceIcon({ card }: { card: ReferenceCard | 'route' }) {
-  if (card === 'route') return <Plus size={13} strokeWidth={2.4} aria-hidden="true" />
-  return card.replay ? <ReplayMark /> : <NodeKindIcon {...card} />
+export function ReferenceIcon({ card }: { card: ReferenceCard }) {
+  if (card.eventMark)
+    return <EventIcon mark={card.eventMark} active size={13} className="shrink-0" aria-hidden="true" />
+  if (card.replay && card.kind !== 'event') return <ReplayMark />
+  return <NodeKindIcon {...card} />
 }
 
 export function CardKindPill({

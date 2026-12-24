@@ -58,6 +58,7 @@ export function generateGuide(guide = loadGuide(), directory = output, compile =
       .map((menu) => menu.parentId),
   )
   const choices = liveChoiceNodes(menuTable)
+  const eventMarks = new Map(guide.targets.map((target) => [target.id, target.eventMark]))
   const cards: Record<string, ReferenceCard> = {}
   for (const section of sections.values()) {
     for (const node of section.nodes) {
@@ -66,6 +67,7 @@ export function generateGuide(guide = loadGuide(), directory = output, compile =
       const kind = visualKind(model, { kind: node.kind, optionStyle: style })
       cards[node.id] = {
         kind,
+        eventMark: kind === 'event' ? eventMarks.get(node.id) : undefined,
         positiveEnding: (kind === 'quit' && node.endingKind !== 'bad') || undefined,
         replay: isReplay(node) || undefined,
       }
