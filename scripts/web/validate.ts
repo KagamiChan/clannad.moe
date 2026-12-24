@@ -16,6 +16,7 @@ import {
   matchesMenuTitle,
   checkRouteTitleFormat,
   checkCommentTemplates,
+  checkTemplatePlaceholders,
   checkGuideNoteTemplate,
   checkAsideTemplates,
 } from './validate-ui.ts'
@@ -904,6 +905,13 @@ check(manifest.steam?.choiceNodeIds === choiceNodeIds.size, 'manifest.steam.choi
   }
   for (const lang of LANGS) {
     menuValues[lang] = chunkValues(lang, 'menus')
+  }
+  for (const { variantNoteId: id, variantNoteRefs: refs = [] } of menus) {
+    if (!id) continue
+    const used = new Set<number>()
+    // Occurrence-specific choice wording may exist in only one locale.
+    for (const lang of LANGS) checkTemplatePlaceholders(id, menuValues[lang][id] ?? '', refs.length, used, check)
+    check(used.size === refs.length, 'unused variant reference at ' + id)
   }
   for (const { choice, label } of graphChoices) {
     if (!choice.textId) continue

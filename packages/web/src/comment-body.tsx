@@ -73,51 +73,75 @@ export function OptionEventSection({ groups, lang }: { groups: Comment['optionGr
 export const ReferenceOverlay = createContext<PathOverlay | undefined>(undefined)
 const referenceCards = cards as Record<string, ReferenceCard>
 
-function ReferenceToken({
+type Reference = Extract<CommentSelectSegment, { kind: 'ref' }>['ref']
+
+export function ReferenceToken({
+  reference,
+  children,
+  className,
+  render,
+}: {
+  reference: { nodeId: string } | { routeId: string }
+  children: ReactNode
+  className?: string
+  render?: (props: { className: string; children: ReactNode }) => ReactNode
+}) {
+  const overlay = useContext(ReferenceOverlay)
+  const card = 'nodeId' in reference ? referenceCards[reference.nodeId] : 'route'
+  const planner =
+    'nodeId' in reference ? plannerState(referenceCards[reference.nodeId].kind, reference.nodeId, overlay) : undefined
+  const props = {
+    className: cn(
+      referenceSurface(card, planner),
+      'token-ref box-decoration-clone rounded border px-1 py-px font-medium wrap-anywhere [&>svg]:mt-0 [&>svg]:mr-0.5 [&>svg]:inline [&>svg]:size-[13px] [&>svg]:align-[-2px]',
+      'underline decoration-current/45 underline-offset-2 transition-colors hover:decoration-current',
+      className,
+    ),
+    children: (
+      <>
+        {'routeId' in reference ? (
+          <RouteIcon routeId={reference.routeId} size={13} className="shrink-0" aria-hidden="true" />
+        ) : (
+          <ReferenceIcon card={referenceCards[reference.nodeId]} />
+        )}
+        {children}
+      </>
+    ),
+  }
+  return render ? render(props) : <span {...props} />
+}
+
+export function ReferenceLink({
   reference,
   lang,
   children,
   className,
 }: {
-  reference: Extract<CommentSelectSegment, { kind: 'ref' }>['ref']
+  reference: Reference
   lang: Lang
   children: ReactNode
   className?: string
 }) {
-  const overlay = useContext(ReferenceOverlay)
-  const card = reference.kind === 'node' ? referenceCards[reference.nodeId] : 'route'
-  const planner =
-    reference.kind === 'node'
-      ? plannerState(referenceCards[reference.nodeId].kind, reference.nodeId, overlay)
-      : undefined
   const target = segmentTarget(reference)
-  const classes = cn(
-    referenceSurface(card, planner),
-    'token-ref box-decoration-clone rounded border px-1 py-px font-medium wrap-anywhere [&>svg]:mt-0 [&>svg]:mr-0.5 [&>svg]:inline [&>svg]:size-[13px] [&>svg]:align-[-2px]',
-    className,
-    target && 'underline decoration-current/45 underline-offset-2 transition-colors hover:decoration-current',
-  )
-  const content = (
-    <>
-      {reference.kind === 'route' ? (
-        <RouteIcon routeId={reference.routeId} size={13} className="shrink-0" aria-hidden="true" />
-      ) : (
-        <ReferenceIcon card={referenceCards[reference.nodeId]} />
-      )}
-      {children}
-    </>
-  )
-  return target ? (
-    <Link
-      resetScroll={false}
-      {...sectionLink(target.sectionId, lang)}
-      search={target.node ? { node: target.node } : {}}
-      className={classes}
+  return (
+    <ReferenceToken
+      reference={reference}
+      className={className}
+      render={
+        target
+          ? (props) => (
+              <Link
+                {...props}
+                resetScroll={false}
+                {...sectionLink(target.sectionId, lang)}
+                search={target.node ? { node: target.node } : {}}
+              />
+            )
+          : undefined
+      }
     >
-      {content}
-    </Link>
-  ) : (
-    <span className={classes}>{content}</span>
+      {children}
+    </ReferenceToken>
   )
 }
 
@@ -126,9 +150,9 @@ export function CommentSegments({ segments, lang }: { segments: CommentSelectSeg
     segment.kind === 'text' ? (
       <span key={i}>{segment.text}</span>
     ) : (
-      <ReferenceToken key={i} reference={segment.ref} lang={lang}>
+      <ReferenceLink key={i} reference={segment.ref} lang={lang}>
         {segment.text}
-      </ReferenceToken>
+      </ReferenceLink>
     ),
   )
 }
@@ -278,14 +302,14 @@ export function CommentBody({
                     <span key={j} className="inline-flex min-w-0 items-center gap-1.5">
                       {j > 0 && <span aria-hidden="true">→</span>}
                       {choice.ref ? (
-                        <ReferenceToken
+                        <ReferenceLink
                           lang={lang}
                           reference={{ kind: 'node', ...choice.ref }}
                           className="choice inline-flex items-center gap-1 text-[0.84rem]"
                         >
                           {marker}
                           {choice.text}
-                        </ReferenceToken>
+                        </ReferenceLink>
                       ) : (
                         <span className="choice inline-flex items-center gap-1 rounded-md border border-[var(--border-soft)] bg-[#f8fbfe] px-2 py-0.5 text-[0.84rem] text-[var(--ink-primary)]">
                           {marker}

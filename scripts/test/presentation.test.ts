@@ -607,6 +607,7 @@ test('localized exits fall back only for missing destinations and variants follo
     { option: 'Leave', exit: 'Next day', partner: 'Partner' },
     undefined,
     { menu: 'next' },
+    {},
   )
   assert.deepEqual(
     menu.choices.map((c) => c.nodeId),
@@ -648,7 +649,7 @@ test('bound menus preserve localized prompts and conditions show the matching ch
   for (const lang of searchLocales) {
     const context = commentContext(lang)
     const { values } = readLocale(lang, 'menus.json')
-    const { menus } = localizeMenus(menuTable, values, context.nodeIndex, guide.exits)
+    const { menus } = localizeMenus(menuTable, values, context.nodeIndex, guide.exits, context.core)
     function checkPrompt(prompt: string | undefined, promptId: string | undefined, source: string) {
       assert.equal(prompt, promptId ? values[promptId] : undefined, source)
       if (promptId) {

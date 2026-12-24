@@ -50,6 +50,15 @@ export function menuSchema(zod: typeof z) {
     role: z.enum(['live-choice', 'historical-choice', 'historical-reference']),
     noteId: id.optional(),
     variantNoteId: id.optional(),
+    variantNoteRefs: z
+      .array(
+        z.discriminatedUnion('kind', [
+          z.strictObject({ kind: z.literal('node'), sectionId: id, nodeId: id, textId: id.optional() }),
+          z.strictObject({ kind: z.literal('route'), routeId: id, effect: z.literal('enter') }),
+        ]),
+      )
+      .min(1)
+      .optional(),
     choiceNodes: z.array(id.nullable()),
     alternateScriptMenuIds: z.array(id).optional(),
     scope: scope.optional(),

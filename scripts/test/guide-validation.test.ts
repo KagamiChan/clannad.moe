@@ -306,6 +306,17 @@ test('checked loader rejects an invalid menu role', () => {
   rejectGuide('menus.json', table, /"role"/)
 })
 
+test('a menu variant cannot borrow the Steam wording of a different option', () => {
+  const table = structuredClone(menuTable)
+  const ref = table.bindings
+    .flatMap((binding) => binding.variantNoteRefs ?? [])
+    .find((ref) => ref.kind === 'node' && ref.textId)
+  assert.ok(ref?.kind === 'node')
+  const section = guide.sections.get(ref.sectionId)!
+  ref.nodeId = section.nodes.find((node) => node.kind === 'option' && node.id !== ref.nodeId)!.id
+  rejectGuide('menus.json', table, /unbound variant wording/)
+})
+
 test('checked loader rejects a gapped choice.index', () => {
   const table = structuredClone(menuTable)
   Object.values(table.menus)[0].choices[1].index++

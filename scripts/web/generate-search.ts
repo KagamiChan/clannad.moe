@@ -395,7 +395,7 @@ export function generateSearchIndexes(
       }
     }
 
-    const menus = localizeMenus(menuTable, source.menus, labels, guide.exits)
+    const menus = localizeMenus(menuTable, source.menus, labels, guide.exits, source.core)
     const referenced = new Map<string, SteamMenu[]>()
     for (const menu of menus.menus) {
       const parent = docs.get(menu.parentId)

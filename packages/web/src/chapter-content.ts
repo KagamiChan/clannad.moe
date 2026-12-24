@@ -222,7 +222,10 @@ export function buildChapter(
           alternatives.length > 1 ? sep + m.ui_alternative({ n: i + 1, total: alternatives.length }, locale) : ''
         const condition =
           suffix && !historical && !menu.variants?.length && menu.variantNote ? sep + menu.variantNote : ''
-        const menuGroups = makeMenu(menu, label({}, locale) + suffix + condition)
+        const title = label({}, locale) + suffix
+        const menuGroups = makeMenu(menu, title + condition)
+        if (condition && menu.variantNoteSegments)
+          menuGroups[0].labelParts = [{ text: title + sep }, ...commentParts(menu.variantNoteSegments)]
         // A recalled menu can list the condition's own branches directly.
         if (node.kind === 'condition' && continuations.length) {
           const list = menuGroups[0]

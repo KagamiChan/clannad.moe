@@ -7482,7 +7482,25 @@
         "apr22_0860",
         "apr22_0870"
       ],
-      "variantNoteId": "menu.0422:714.note"
+      "variantNoteId": "menu.0422:714.note",
+      "variantNoteRefs": [
+        {
+          "kind": "route",
+          "routeId": "nagisa",
+          "effect": "enter"
+        },
+        {
+          "kind": "route",
+          "routeId": "fuuko",
+          "effect": "enter"
+        },
+        {
+          "kind": "node",
+          "sectionId": "public/apr-22",
+          "nodeId": "apr22_0860",
+          "textId": "menu.0422:714.choice.00042040.text"
+        }
+      ]
     },
     {
       "scriptMenuId": "5422:816",
@@ -7507,7 +7525,30 @@
         "line": 608,
         "taken": false
       },
-      "variantNoteId": "menu.0422:914.note"
+      "variantNoteId": "menu.0422:914.note",
+      "variantNoteRefs": [
+        {
+          "kind": "route",
+          "routeId": "kappei",
+          "effect": "enter"
+        },
+        {
+          "kind": "node",
+          "sectionId": "public/apr-18",
+          "nodeId": "apr18_0340"
+        },
+        {
+          "kind": "node",
+          "sectionId": "public/apr-22",
+          "nodeId": "apr22_0860"
+        },
+        {
+          "kind": "node",
+          "sectionId": "public/apr-22",
+          "nodeId": "apr22_0860",
+          "textId": "menu.0422:714.choice.00042040.text"
+        }
+      ]
     },
     {
       "scriptMenuId": "0422:914",
@@ -7528,7 +7569,30 @@
         "line": 622,
         "serial": "00041750"
       },
-      "variantNoteId": "menu.0422:914.fuko.note"
+      "variantNoteId": "menu.0422:914.fuko.note",
+      "variantNoteRefs": [
+        {
+          "kind": "route",
+          "routeId": "kappei",
+          "effect": "enter"
+        },
+        {
+          "kind": "node",
+          "sectionId": "public/apr-18",
+          "nodeId": "apr18_0350"
+        },
+        {
+          "kind": "node",
+          "sectionId": "public/apr-22",
+          "nodeId": "apr22_0860"
+        },
+        {
+          "kind": "node",
+          "sectionId": "public/apr-22",
+          "nodeId": "apr22_0860",
+          "textId": "menu.0422:714.choice.00042040.text"
+        }
+      ]
     },
     {
       "scriptMenuId": "1423:258",

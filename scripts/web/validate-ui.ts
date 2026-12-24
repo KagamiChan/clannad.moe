@@ -139,7 +139,13 @@ export function checkRouteTitleFormat(
   return errors
 }
 
-function checkTemplatePlaceholders(id: string, template: string, refCount: number, used: Set<number>, check: Check) {
+export function checkTemplatePlaceholders(
+  id: string,
+  template: string,
+  refCount: number,
+  used: Set<number>,
+  check: Check,
+) {
   for (const match of template.matchAll(/\{(\d+)\}/g)) {
     const index = Number(match[1])
     used.add(index)

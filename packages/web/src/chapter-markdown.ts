@@ -35,7 +35,9 @@ function renderParts(parts: ChapterPart[], lang: ChapterContent['lang']) {
 }
 
 function renderGroup(group: ChapterGroup, lang: ChapterContent['lang'], indent = ''): string[] {
-  const prefix = group.label ? [indent + '**' + markdownText(group.label) + '**', ''] : []
+  const prefix = group.label
+    ? [indent + '**' + (group.labelParts ? renderParts(group.labelParts, lang) : markdownText(group.label)) + '**', '']
+    : []
   if (group.note) prefix.push(indent + markdownText(group.note), '')
   if (group.annotation) prefix.push(indent + '*' + markdownText(group.annotation) + '*', '')
   if (group.itemsLabel) prefix.push(indent + '**' + markdownText(group.itemsLabel) + '**', '')

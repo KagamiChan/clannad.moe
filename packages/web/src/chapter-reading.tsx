@@ -9,7 +9,8 @@ import type { ChapterContent, ChapterGroup, ChapterPart } from './chapter-types'
 import { BookText, X } from 'lucide-react'
 import { localeSeparator, m, type Lang } from './i18n'
 import { Link, useHydrated, useLocation } from '@tanstack/react-router'
-import { sectionLink } from './manifest'
+import { ReferenceToken } from './comment-body'
+import { routeOfSection, sectionLink } from './manifest'
 import { localizedPath, markdownPath } from './public-pages'
 
 type RenderPart = (part: ChapterPart, index: number) => React.ReactNode
@@ -18,7 +19,7 @@ function Group({ group, renderPart }: { group: ChapterGroup; renderPart: RenderP
   const List = group.ordered ? 'ol' : 'ul'
   return (
     <div className="my-2" data-group={group.kind}>
-      {group.label && <p className="font-medium">{group.label}</p>}
+      {group.label && <p className="font-medium">{group.labelParts?.map(renderPart) ?? group.label}</p>}
       {group.note && <p>{group.note}</p>}
       {group.annotation && (
         <p>
@@ -106,25 +107,27 @@ export function ChapterReading({
     if (!target) return label
     const section = target.sectionId
 
-    // Local fragments move focus inside the open reading panel without changing the URL.
-    if (section === sectionId && nodeId) {
-      return (
-        <a key={index} className="underline" href={'#' + nodeId}>
-          {label}
-        </a>
-      )
-    }
+    const reference = nodeId ? { nodeId } : { routeId: routeOfSection(section)!.id }
     return (
-      <Link
+      <ReferenceToken
         key={index}
-        className="underline"
-        {...sectionLink(section, lang)}
-        hash={nodeId}
-        resetScroll={false}
-        hashScrollIntoView={false}
+        reference={reference}
+        render={(props) =>
+          section === sectionId && nodeId ? (
+            <a {...props} href={'#' + nodeId} />
+          ) : (
+            <Link
+              {...props}
+              {...sectionLink(section, lang)}
+              hash={nodeId}
+              resetScroll={false}
+              hashScrollIntoView={false}
+            />
+          )
+        }
       >
         {label}
-      </Link>
+      </ReferenceToken>
     )
   }
   return (
@@ -218,9 +221,13 @@ export function ChapterReading({
                     <Badge variant="sky">{node.kind}</Badge>
                   </p>
                   <h2 className="inline font-semibold text-[var(--accent-sky-deep)]">{node.title}</h2>{' '}
-                  <a data-chart href={'#' + node.id} className="text-xs font-normal underline">
+                  <ReferenceToken
+                    reference={{ nodeId: node.id }}
+                    className="text-xs"
+                    render={(props) => <a {...props} data-chart href={'#' + node.id} />}
+                  >
                     {m.ui_view_card({}, { locale: lang })}
-                  </a>
+                  </ReferenceToken>
                   {node.noteHeading && <h3 className="mt-2 font-semibold">{node.noteHeading}</h3>}
                   {node.notes.map((note) => (
                     <p key={note.id} className="my-2">
