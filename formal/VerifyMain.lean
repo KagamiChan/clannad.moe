@@ -18,6 +18,9 @@ def main (args : List String) : IO Unit :=
     diagnose Generated.program kind id {corpus := some file} sections table (some skipCauses) (some saveData)
   | ["query","--from",n] => withGuide "../data" fun sections table _ _ => query Generated.program [n] sections table
   | ["query","--from",n,"--to",m] => withGuide "../data" fun sections table _ _ => query Generated.program [n,m] sections table
+  | ["--batch-mutations",manifest,"--corpus",corpus]
+  | ["--corpus",corpus,"--batch-mutations",manifest] =>
+    verifyBatchMutations Generated.program manifest corpus loadGuide
   | _ => do
     let opts ← IO.ofExcept (parseOptions args)
     withGuide opts.dataDir fun sections table skipCauses saveData =>

@@ -9,8 +9,7 @@ import { loadGuide } from './guide-loader.ts'
 
 type Probe = { start: string; current: History; school?: History; orbs?: number; clears?: number[] }
 
-export function buildPlannerExport(guide = loadGuide()) {
-  const graph = generatePlanner(guide)
+export function buildPlannerExport(guide = loadGuide(), graph = generatePlanner(guide)) {
   const menus = guide.menuTable.bindings.filter((m) => m.role === 'live-choice')
   const endings = guide.saves.clears.flatMap((c) => (c.kind === 'clear' ? c.endings.map((id) => [id, c.flag]) : []))
 

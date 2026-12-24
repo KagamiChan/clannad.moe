@@ -278,7 +278,9 @@ function TargetPicker({ model, picker, school, focus }: PickerProps) {
       </div>
       {group !== 'achievement' && !visibleTargets.length && <p>{m.ui_plan_no_results({}, locale)}</p>}
       {idle && model.orbCount < 13 && orbTargets.every(isTargetCompleted) && (
-        <Alert variant="warm">{m.ui_plan_mismatch({}, locale)}</Alert>
+        <Alert variant="warm" data-plan-mismatch>
+          {m.ui_plan_mismatch({}, locale)}
+        </Alert>
       )}
       {idle && <SmartRecommendations model={model} school={school} />}
       <div className="space-y-3" data-target-picker={group}>
@@ -804,7 +806,7 @@ function ActivePlanView({ model, planner, chosen, activePlan, onTabChange }: Act
                 </div>
                 <EndingNote item={chosen} model={model} />
                 {targetMeta?.safeTag && (
-                  <p className="mt-1 mb-0">
+                  <p className="mt-1 mb-0" data-ending-safe-tag>
                     <EndingSafeTagBadge>{targetMeta.safeTag}</EndingSafeTagBadge>
                   </p>
                 )}
@@ -845,7 +847,10 @@ function ActivePlanView({ model, planner, chosen, activePlan, onTabChange }: Act
           </Toggle>
         )}
         {note && (
-          <p className="mt-1.5 mb-0 rounded-lg border border-[var(--border-soft)] bg-white px-2.5 py-1.5 text-[0.76rem] leading-relaxed text-[var(--ink-secondary)]">
+          <p
+            data-ending-guide-note
+            className="mt-1.5 mb-0 rounded-lg border border-[var(--border-soft)] bg-white px-2.5 py-1.5 text-[0.76rem] leading-relaxed text-[var(--ink-secondary)]"
+          >
             {noteSegments ? (
               <CommentSegments
                 segments={qualifyCommentLinks(noteSegments, (id) => sectionTitle(lang, id), lang)}
