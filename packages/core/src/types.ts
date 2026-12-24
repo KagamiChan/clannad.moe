@@ -11,9 +11,14 @@ export type ChoiceRef = { sectionId: string; nodeId: string }
 export type ConditionFormula =
   | { kind: 'picked'; ref: ChoiceRef }
   | { kind: 'observed'; ref: ChoiceRef }
+  | { kind: 'flag'; flag: number }
+  | { kind: 'orbs'; minimum: number }
+  | { kind: 'orbs'; maximum: number }
+  | { kind: 'orbs'; exact: number }
   | { kind: 'not'; expr: ConditionFormula }
   | { kind: 'all'; clauseId?: string; routes?: string[]; items: ConditionFormula[] }
   | { kind: 'any'; clauseId?: string; routes?: string[]; items: ConditionFormula[]; contextChoice?: string }
+  | { kind: 'atLeast'; minimum: number; items: ConditionFormula[] }
 export type CommentSelectRef = NodeRef | { kind: 'route'; routeId: string; effect: 'enter' }
 export type CommentSelectSegment =
   | { kind: 'text'; text: string }
@@ -119,7 +124,6 @@ export type NeutralNode = Omit<
 > & {
   textId: string
   endingMeta?: { safeTagId: string; guideNoteId: string; guideNoteRefs?: CommentSelectRef[] }
-  stageRule?: { kind: 'reuse'; condition: string } | { kind: 'anyObserved'; nodes: string[] }
   conditionMatch?: { kind: 'stage'; matched: string } | { kind: 'inverted' }
   scriptPoints?: {
     scene: string

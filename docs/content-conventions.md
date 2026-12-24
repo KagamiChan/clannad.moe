@@ -51,8 +51,8 @@ STORY. Preserve Steam choice options and quotations inside `「...」` verbatim.
 
 For every other condition, describe the actual check. Read the VM
 `scriptPoints` in context, including the selected predicate and its scope.
-Follow the alternatives and negations in `conditionFormula` and preserve
-exact versus minimum counts in `progressRequirement`. Distinguish an earlier
+Follow the alternatives and negations in `conditionFormula`. For `orbs`, preserve
+the exact, minimum or maximum Light Orb count. Distinguish an earlier
 choice, a route commitment and a prior clear. Keep detailed rules in Condition
 basis.
 

@@ -9,9 +9,17 @@ def formulaTests (book : Array Section) (table : Menus) (db : Corpus) : IO Unit 
     let json := Json.mkObj [("kind",toJson kind),("items",.arr #[])]
     if (fromJson? (α := ConditionFormula) json).isOk then
       throw (IO.userError s!"accepted malformed formula {kind}")
+  for bad in [
+    Json.mkObj [("kind",toJson "orbs")],
+    Json.mkObj [("kind",toJson "orbs"),("minimum",toJson 1),("maximum",toJson 2)],
+    Json.mkObj [("kind",toJson "atLeast"),("minimum",toJson 0),("items",.arr #[Json.mkObj [("kind",toJson "flag"),("flag",toJson 1)]])],
+    Json.mkObj [("kind",toJson "atLeast"),("minimum",toJson 2),("items",.arr #[Json.mkObj [("kind",toJson "flag"),("flag",toJson 1)]])]
+  ] do
+    if (fromJson? (α := ConditionFormula) bad).isOk then
+      throw (IO.userError s!"accepted malformed formula {bad.compress}")
   let c ← IO.ofExcept (catalog program book table)
   let nodes := (book.flatMap (·.nodes)).filter (·.conditionFormula.isSome)
-  unless nodes.size == 32 do throw (IO.userError s!"unexpected formula count {nodes.size}")
+  unless nodes.size == 56 do throw (IO.userError s!"unexpected formula count {nodes.size}")
   for n in nodes do
     let #[row] := formulaFindings program c n db | throw (IO.userError s!"missing formula {n.id}")
     unless row.status == "PASS" do throw (IO.userError s!"{n.id}: {row.message}")
@@ -39,6 +47,22 @@ def formulaTests (book : Array Section) (table : Menus) (db : Corpus) : IO Unit 
   let some (.any #[.all #[_,follow],fuko]) := c.nodes["apr18_0260"]!.conditionFormula
     | throw (IO.userError "unexpected April 18 formula")
   reject "apr18_0260" (.any #[follow,fuko])
+  -- Persistent flag, spend, orb counter, atLeast threshold, and stage-matched formulas.
+  reject "apr14_0050" (.not (.flag 20))
+  reject "after_story_0541" (.flag 7)
+  let some (.all #[req,notSpent,hasOrb]) := c.nodes["nagisa_1270"]!.conditionFormula
+    | throw (IO.userError "unexpected Nagisa spend formula")
+  reject "nagisa_1270" (.all #[req,hasOrb])
+  reject "nagisa_1270" (.not (.all #[req,notSpent,hasOrb]))
+  reject "after_story_0460" (.orbs (some 12) none none)
+  reject "after_story_1620" (.orbs none none (some 12))
+  let some (.atLeast 6 points) := c.nodes["kotomi_0650"]!.conditionFormula
+    | throw (IO.userError "unexpected Kotomi threshold formula")
+  reject "kotomi_0650" (.atLeast 5 points)
+  reject "kotomi_0650" (.atLeast 7 points)
+  for id in ["nagisa_0980","nagisa_1100","nagisa_1600"] do
+    let some f := c.nodes[id]!.conditionFormula | throw (IO.userError id)
+    reject id (.not f)
   IO.println s!"{nodes.size} condition formulas: both outcomes replayed, all corpus guards agree, mutations rejected."
 
 end Clannad.Verify

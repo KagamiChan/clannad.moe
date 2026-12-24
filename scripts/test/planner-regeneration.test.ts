@@ -11,8 +11,12 @@ import { data } from './planner-snapshot.ts'
 test('regeneration rejects a reversed first-award guard and incompatible hidden prefix', () => {
   const changed = loadGuide()
   const condition = changed.sections.get('tomoyo')!.nodes.find((n) => n.id === 'tomoyo_0931')!
-  assert.ok(condition.kind === 'condition' && condition.persistentGuard?.kind === 'flag')
-  delete condition.persistentGuard.absent
+  assert.ok(
+    condition.kind === 'condition' &&
+      condition.conditionFormula?.kind === 'not' &&
+      condition.conditionFormula.expr.kind === 'flag',
+  )
+  condition.conditionFormula = condition.conditionFormula.expr
   assert.throws(() => generatePlanner(changed), /Missing save-point path for tomoyo_0940/)
 
   // The start requires continuing the courtyard conversation. Neither
@@ -100,10 +104,15 @@ test('replay, orb, spend and event targets follow a replacement catalog', () => 
     if (file === 'sections/after-story.json' || file === 'sections/fuuko.json') {
       const section = readGuideJson(file) as import('@clannad/core/node-schema').StoredSection
       for (const award of section.clearAwards ?? []) if (award.flag === 33) award.flag = 34
+      const rewriteFormulaFlags = (expr: import('@clannad/core/types').ConditionFormula) => {
+        if (expr.kind === 'flag' && expr.flag === 33) expr.flag = 34
+        else if (expr.kind === 'not') rewriteFormulaFlags(expr.expr)
+        else if ('items' in expr) expr.items.forEach(rewriteFormulaFlags)
+      }
       for (const node of section.nodes) {
         const guard = node.persistentGuard
         if (guard?.kind === 'flag' && guard.flag === 43) guard.flag = 44
-        if (guard?.kind === 'flag' && guard.flag === 33) guard.flag = 34
+        if (node.conditionFormula) rewriteFormulaFlags(node.conditionFormula)
         if (node.progressRequirement?.kind === 'event') node.progressRequirement.key = 'changed'
       }
       return section

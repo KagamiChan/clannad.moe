@@ -107,11 +107,9 @@
           "line": 720
         }
       ],
-      "persistentGuard": {
+      "conditionFormula": {
         "kind": "flag",
-        "flag": 20,
-        "scene": "seen0414.ss",
-        "line": 720
+        "flag": 20
       }
     },
     {

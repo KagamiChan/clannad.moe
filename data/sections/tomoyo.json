@@ -1335,12 +1335,12 @@
         }
       ],
       "conditionBasis": "sourceGuard",
-      "persistentGuard": {
-        "kind": "flag",
-        "flag": 31,
-        "scene": "seen2511.ss",
-        "line": 1771,
-        "absent": true
+      "conditionFormula": {
+        "kind": "not",
+        "expr": {
+          "kind": "flag",
+          "flag": 31
+        }
       }
     },
     {
@@ -1417,12 +1417,12 @@
         }
       ],
       "conditionBasis": "sourceGuard",
-      "persistentGuard": {
-        "kind": "flag",
-        "flag": 3,
-        "scene": "seen2514.ss",
-        "line": 2666,
-        "absent": true
+      "conditionFormula": {
+        "kind": "not",
+        "expr": {
+          "kind": "flag",
+          "flag": 3
+        }
       }
     },
     {

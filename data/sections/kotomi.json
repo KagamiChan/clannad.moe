@@ -1472,31 +1472,71 @@
       "conditionMatch": {
         "kind": "inverted"
       },
-      "threshold": {
+      "conditionFormula": {
+        "kind": "atLeast",
         "minimum": 6,
-        "points": [
-          [
-            "apr15_0090",
-            "apr16_0300"
-          ],
-          [
-            "apr19_0430"
-          ],
-          [
-            "apr19_0470"
-          ],
-          [
-            "kotomi_0030"
-          ],
-          [
-            "kotomi_0270"
-          ],
-          [
-            "kotomi_0390"
-          ],
-          [
-            "kotomi_0630"
-          ]
+        "items": [
+          {
+            "kind": "any",
+            "items": [
+              {
+                "kind": "picked",
+                "ref": {
+                  "sectionId": "public/apr-15",
+                  "nodeId": "apr15_0090"
+                }
+              },
+              {
+                "kind": "picked",
+                "ref": {
+                  "sectionId": "public/apr-16",
+                  "nodeId": "apr16_0300"
+                }
+              }
+            ]
+          },
+          {
+            "kind": "picked",
+            "ref": {
+              "sectionId": "public/apr-19",
+              "nodeId": "apr19_0430"
+            }
+          },
+          {
+            "kind": "picked",
+            "ref": {
+              "sectionId": "public/apr-19",
+              "nodeId": "apr19_0470"
+            }
+          },
+          {
+            "kind": "picked",
+            "ref": {
+              "sectionId": "kotomi",
+              "nodeId": "kotomi_0030"
+            }
+          },
+          {
+            "kind": "picked",
+            "ref": {
+              "sectionId": "kotomi",
+              "nodeId": "kotomi_0270"
+            }
+          },
+          {
+            "kind": "picked",
+            "ref": {
+              "sectionId": "kotomi",
+              "nodeId": "kotomi_0390"
+            }
+          },
+          {
+            "kind": "picked",
+            "ref": {
+              "sectionId": "kotomi",
+              "nodeId": "kotomi_0630"
+            }
+          }
         ]
       }
     },
@@ -1902,12 +1942,12 @@
         }
       ],
       "conditionBasis": "sourceGuard",
-      "persistentGuard": {
-        "kind": "flag",
-        "flag": 5,
-        "scene": "seen4800.ss",
-        "line": 359,
-        "absent": true
+      "conditionFormula": {
+        "kind": "not",
+        "expr": {
+          "kind": "flag",
+          "flag": 5
+        }
       }
     },
     {

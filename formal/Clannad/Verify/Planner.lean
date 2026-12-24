@@ -772,7 +772,7 @@ private def prepareSkeleton (p : Program) (c : Catalog) (book : Array Guide.Sect
       if arms.isEmpty then continue
       forks := forks.insert n.id arms
       if n.priorRun == some true || (n.conditionBasis == some .aggregate &&
-          n.conditionFormula.isNone && n.stageRule.isNone && n.persistentGuard.isNone) then
+          n.conditionFormula.isNone && n.persistentGuard.isNone) then
         boundary := boundary.insert n.id
       for arm in arms do baseExpected := expect baseExpected (n.id ++ "/" ++ arm)
   return (picks,idx,forks,boundary,shared,exits,baseExpected,awardPairs,clearAwards)

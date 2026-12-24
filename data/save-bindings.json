@@ -124,6 +124,7 @@
     {
       "flag": 32,
       "kind": "spend",
+      "requires": 2,
       "enables": [
         33,
         10

@@ -682,12 +682,12 @@
           "line": 10667
         }
       ],
-      "progressRequirement": {
-        "kind": "orbs",
-        "minimum": 11
-      },
       "conditionMatch": {
         "kind": "inverted"
+      },
+      "conditionFormula": {
+        "kind": "orbs",
+        "minimum": 11
       }
     },
     {
@@ -818,12 +818,12 @@
         }
       ],
       "conditionBasis": "sourceGuard",
-      "persistentGuard": {
-        "kind": "flag",
-        "flag": 7,
-        "scene": "seen7200.ss",
-        "line": 2369,
-        "absent": true
+      "conditionFormula": {
+        "kind": "not",
+        "expr": {
+          "kind": "flag",
+          "flag": 7
+        }
       }
     },
     {
@@ -1063,12 +1063,12 @@
         }
       ],
       "conditionBasis": "sourceGuard",
-      "persistentGuard": {
-        "kind": "flag",
-        "flag": 8,
-        "scene": "seen7000.ss",
-        "line": 2088,
-        "absent": true
+      "conditionFormula": {
+        "kind": "not",
+        "expr": {
+          "kind": "flag",
+          "flag": 8
+        }
       }
     },
     {
@@ -1947,12 +1947,12 @@
         }
       ],
       "conditionBasis": "sourceGuard",
-      "persistentGuard": {
-        "kind": "flag",
-        "flag": 11,
-        "scene": "seen7100.ss",
-        "line": 4932,
-        "absent": true
+      "conditionFormula": {
+        "kind": "not",
+        "expr": {
+          "kind": "flag",
+          "flag": 11
+        }
       }
     },
     {
@@ -3847,7 +3847,7 @@
           "line": 5055
         }
       ],
-      "progressRequirement": {
+      "conditionFormula": {
         "kind": "orbs",
         "exact": 13
       }
@@ -4167,12 +4167,12 @@
         }
       ],
       "conditionBasis": "sourceGuard",
-      "persistentGuard": {
-        "kind": "flag",
-        "flag": 14,
-        "scene": "seen6802.ss",
-        "line": 4028,
-        "absent": true
+      "conditionFormula": {
+        "kind": "not",
+        "expr": {
+          "kind": "flag",
+          "flag": 14
+        }
       }
     },
     {
@@ -4249,12 +4249,12 @@
           "line": 4372
         }
       ],
-      "persistentGuard": {
-        "kind": "flag",
-        "flag": 32,
-        "scene": "seen6802.ss",
-        "line": 4372,
-        "absent": true
+      "conditionFormula": {
+        "kind": "not",
+        "expr": {
+          "kind": "flag",
+          "flag": 32
+        }
       }
     },
     {
@@ -4348,12 +4348,12 @@
         }
       ],
       "conditionBasis": "sourceGuard",
-      "persistentGuard": {
-        "kind": "flag",
-        "flag": 33,
-        "scene": "seen6802.ss",
-        "line": 5622,
-        "absent": true
+      "conditionFormula": {
+        "kind": "not",
+        "expr": {
+          "kind": "flag",
+          "flag": 33
+        }
       }
     },
     {
@@ -4453,12 +4453,12 @@
         }
       ],
       "conditionBasis": "sourceGuard",
-      "persistentGuard": {
-        "kind": "flag",
-        "flag": 10,
-        "scene": "seen6802.ss",
-        "line": 5755,
-        "absent": true
+      "conditionFormula": {
+        "kind": "not",
+        "expr": {
+          "kind": "flag",
+          "flag": 10
+        }
       }
     },
     {

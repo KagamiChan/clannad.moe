@@ -46,18 +46,22 @@ abbrev CardTags := Std.HashMap Cursor (Array Tag)
 structure FormulaEvents where
   picked : Std.HashSet String := {}
   observed : Std.HashSet String := {}
+  regs : Store := {}
   deriving Inhabited
 
 def FormulaEvents.record (events : FormulaEvents) (card : CardSite) : FormulaEvents :=
-  { observed := events.observed.insert card.id
+  { events with
+    observed := events.observed.insert card.id
     picked := if card.site.action matches some (.choose _) then events.picked.insert card.id
               else events.picked }
 
 def formulaRefs : Guide.ConditionFormula → List (Guide.Ref × Bool)
   | .picked r => [(r,true)]
   | .observed r => [(r,false)]
+  | .flag _ | .orbs .. => []
   | .not e => formulaRefs e
-  | .all xs | .any xs => xs.attach.toList.flatMap fun x => have := Array.sizeOf_lt_of_mem x.property; formulaRefs x.val
+  | .all xs | .any xs | .atLeast _ xs =>
+    xs.attach.toList.flatMap fun x => have := Array.sizeOf_lt_of_mem x.property; formulaRefs x.val
 
 structure Tags where
   formulaArms : Std.HashSet String := {}
@@ -329,7 +333,7 @@ private def reachedPostMenu (pend : PendingOutcome) (pos : Cursor)
 structure FormulaHit where
   hit : Hit
   cursor : Cursor
-  branch : Bool
+  branch : Option Bool
   events : FormulaEvents
   deriving Inhabited
 
@@ -533,7 +537,7 @@ def Corpus.indexTrace (db : Corpus) (p : Program) (byPC : Tags) (tape : Trace)
         lastMessage := none
         let st := s.toState
         rows := rows.push (.enter st.regs)
-        events := {}
+        events := { regs := st.regs.filter (·.1.bank == .g) }
         last := {}
         previous := {}
         departures := {}
@@ -585,15 +589,17 @@ def Corpus.indexTrace (db : Corpus) (p : Program) (byPC : Tags) (tape : Trace)
           features := features.insert (.successor (previous[tag.sectionId]?.getD "") tag.card.id)
           previous := previous.insert tag.sectionId tag.card.id
         if !stepHits.isEmpty then
-          -- Take the strict prefix before any simultaneous card. State-based
-          -- checkpoint deduplication must never discard a formula occurrence.
-          for t in stepHits do
-            if byPC.formulaArms.contains t.card.id then
-              if let some (_,branch) := t.card.site.branch then
-                let row : FormulaHit := ⟨⟨i,i+1,trace⟩,pos,branch,events⟩
+          -- Take the strict prefix before any simultaneous card at the same stage.
+          -- State-based checkpoint deduplication must never discard a formula occurrence.
+          for levelCards in levelHits do
+            for t in levelCards do
+              if byPC.formulaArms.contains t.card.id then
+                let row : FormulaHit :=
+                  ⟨⟨i,i+1,trace⟩,pos,t.card.site.branch.map (·.2),{events with regs := state.get.regs.filter (·.1.bank == .g)}⟩
                 db := {db with formulaHits := db.formulaHits.alter t.card.id fun hs => some ((hs.getD #[]).push row)}
+            for t in levelCards do
+              if byPC.formulaAtoms.contains t.card.id then events := events.record t.card
           for t in stepHits do
-            if byPC.formulaAtoms.contains t.card.id then events := events.record t.card
             if (t.card.site.action matches some (.choose _)) && !db.optionCards.contains t.card.id then
               db := {db with optionCards := db.optionCards.insert t.card.id ⟨i,i+1,trace⟩}
             for dst in t.destinations do

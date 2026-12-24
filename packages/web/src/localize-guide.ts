@@ -2,7 +2,7 @@ import { nodeLabels, routeTextResolver } from '@clannad/core/node-labels'
 export { routeTextResolver }
 import { skipBadgeKind } from '@clannad/core/skip-causes'
 import type { LangKey } from '@clannad/core/language'
-import { formulaBranches, formatConditionFormula } from '@clannad/core/condition-formula'
+import { formulaBranches, formatConditionFormula, isDisplayableFormula } from '@clannad/core/condition-formula'
 import { boundMenus, type BoundMenu, type MenuTable } from '@clannad/core/menu-table'
 import type {
   CommentSelectRef,
@@ -240,9 +240,8 @@ export function localizeSection(
     nodes: section.nodes.map((node) => {
       const nodeText = label(node)
       let formulaRules: GraphNode['formulaRules']
-      const formula =
-        node.stageRule?.kind === 'reuse' ? nodes.get(node.stageRule.condition)!.conditionFormula : node.conditionFormula
-      if (formula && context.lang && context.nodeIndex) {
+      const formula = node.conditionFormula
+      if (formula && isDisplayableFormula(formula) && context.lang && context.nodeIndex) {
         const { yes, no } = formulaBranches(section, node.id)
         // A self-reference records the first visit, before returning to the search menu.
         let previousVisit: CommentSelectSegment[] | undefined
@@ -261,7 +260,7 @@ export function localizeSection(
             if (!previous) return []
             // A menu reached through one staged outcome identifies the relevant check.
             const check = parent(previous.id)
-            return check?.stageRule?.kind === 'reuse' ? [pathLink(check), pathLink(previous)] : []
+            return check?.conditionMatch?.kind === 'stage' ? [pathLink(check), pathLink(previous)] : []
           },
         })
       }

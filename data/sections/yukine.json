@@ -300,12 +300,12 @@
         }
       ],
       "conditionBasis": "sourceGuard",
-      "persistentGuard": {
-        "kind": "flag",
-        "flag": 30,
-        "scene": "seen5430.ss",
-        "line": 6230,
-        "absent": true
+      "conditionFormula": {
+        "kind": "not",
+        "expr": {
+          "kind": "flag",
+          "flag": 30
+        }
       }
     },
     {

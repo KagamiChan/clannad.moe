@@ -548,7 +548,7 @@ function ChoiceOptionDetail({ parent: selection, ...props }: Props & { parent: G
 function ConditionDetail(props: Props) {
   const { node, lang } = props
   const locale = { locale: lang }
-  const req = node.progressRequirement
+  const req = node.progressRequirement ?? (node.conditionFormula?.kind === 'orbs' ? node.conditionFormula : undefined)
   const basis = {
     counter: m.ui_detail_counter,
     routeState: m.ui_detail_route,

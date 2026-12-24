@@ -5,7 +5,7 @@ export function formulaBranches(section: NeutralSection, id: string) {
   const targets = new Set(section.edges.filter((edge) => edge.from === id).map((edge) => edge.to))
   const children = section.nodes.filter((node) => targets.has(node.id))
   const owner = section.nodes.find((node) => node.id === id)
-  const match = owner?.stageRule?.kind === 'reuse' ? owner.conditionMatch : undefined
+  const match = owner?.conditionMatch
   if (match?.kind === 'stage' && children.length === 2) {
     const yes = children.find((node) => node.id === match.matched)
     if (yes) return { yes, no: children.find((node) => node !== yes)! }
@@ -15,15 +15,45 @@ export function formulaBranches(section: NeutralSection, id: string) {
     if (matches.length !== 1) throw Error(`Expected one ${value} branch for ${id}`)
     return matches[0]
   }
-  const yes = branch(true),
-    no = branch(false)
+  const inverted = match?.kind === 'inverted'
+  const yes = branch(!inverted),
+    no = branch(inverted)
   if (yes === no) throw Error('Conflicting branches for ' + id)
   return { yes, no }
 }
 
 export function formulaRefs(formula: ConditionFormula): ChoiceRef[] {
-  if (formula.kind === 'not') return formulaRefs(formula.expr)
-  return 'items' in formula ? formula.items.flatMap(formulaRefs) : [formula.ref]
+  switch (formula.kind) {
+    case 'picked':
+    case 'observed':
+      return [formula.ref]
+    case 'flag':
+    case 'orbs':
+      return []
+    case 'not':
+      return formulaRefs(formula.expr)
+    case 'all':
+    case 'any':
+    case 'atLeast':
+      return formula.items.flatMap(formulaRefs)
+  }
+}
+
+export function isDisplayableFormula(formula: ConditionFormula): boolean {
+  switch (formula.kind) {
+    case 'picked':
+    case 'observed':
+      return true
+    case 'flag':
+    case 'orbs':
+    case 'atLeast':
+      return false
+    case 'not':
+      return isDisplayableFormula(formula.expr)
+    case 'all':
+    case 'any':
+      return formula.items.every(isDisplayableFormula)
+  }
 }
 
 type Normalized =
@@ -33,7 +63,7 @@ type Normalized =
 // Push negations to the leaves so every displayed group has a positive connective.
 function normalize(formula: ConditionFormula, negative = false): Normalized {
   if (formula.kind === 'not') return normalize(formula.expr, !negative)
-  if ('items' in formula) {
+  if (formula.kind === 'all' || formula.kind === 'any') {
     // Keep the complete script predicate for replay and resumed histories.
     // The checklist names the alternative available on this approach.
     if (formula.kind === 'any' && formula.contextChoice) {
@@ -45,7 +75,8 @@ function normalize(formula: ConditionFormula, negative = false): Normalized {
     const kind = negative ? (formula.kind === 'all' ? 'any' : 'all') : formula.kind
     return { ...formula, kind, items: formula.items.map((item) => normalize(item, negative)) }
   }
-  return { ...formula, negative }
+  if (formula.kind === 'picked' || formula.kind === 'observed') return { ...formula, negative }
+  throw Error(`Unsupported formula kind in formatter: ${formula.kind}`)
 }
 
 type Rules = NonNullable<NonNullable<GraphNode['comment']>['rules']>
