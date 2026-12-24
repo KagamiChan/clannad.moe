@@ -101,7 +101,7 @@
     "formula.orbs.exact.other": "Holding exactly {count} Light Orbs",
     "formula.orbs.notExact.one": "Not holding exactly 1 Light Orb",
     "formula.orbs.notExact.other": "Not holding exactly {count} Light Orbs",
-    "formula.flag.2": "Cleared Fuko’s route (True, Good, or Normal Ending)",
+    "formula.flag.2": "Cleared Fuko’s route (True Ending, Good Ending 1, or Good Ending 2)",
     "formula.flag.2.not": "Have not cleared Fuko’s route",
     "formula.flag.3": "Tomoyo’s Light Orb already collected",
     "formula.flag.3.not": "Tomoyo’s Light Orb not yet collected",
