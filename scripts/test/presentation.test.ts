@@ -459,14 +459,50 @@ test('drawer, cached reading and full Markdown agree on node facts in every loca
           for (const surface of [drawer, html]) assert.ok(surface.includes(description), id)
         }
         if (id === 'apr15_0320') {
-          const caution = exported.split('**' + ui.ui_caution + '**')[1].split('\n\n')[1]
-          assert.deepEqual(
-            caution
+          assert.ok(drawer.includes('data-note-tier="info"'), id)
+          assert.ok(!drawer.includes('data-caution'), id)
+          assert.ok(drawer.includes('/guide/nagisa'), id)
+          assert.ok(!exported.includes('**' + ui.ui_caution + '**'), id)
+          const lines = entry.notes[0]
+          assert.equal(lines.bullets?.length, 2, id)
+          const noteLines = [
+            exported.split('### ' + ui.ui_note_label + sep + title + '\n\n')[1].split('\n\n')[0],
+            ...exported
+              .split('### ' + ui.ui_note_label + sep + title + '\n\n')[1]
+              .split('\n\n')[1]
               .trim()
-              .split('\n')
-              .map((line) => count(line, '](')),
+              .split('\n'),
+          ]
+          assert.deepEqual(
+            noteLines.map((line) => count(line, '](')),
             [0, 1, 0],
           )
+        }
+        if (id === 'apr15_0120' || id === 'apr15_0130') {
+          assert.equal(facts.borrowed?.hasCaution, false, id)
+          const summaryBlock = drawer.split('data-parent-menu-notes=')[1].split('</summary>')[0]
+          assert.ok(!summaryBlock.includes(ui.ui_caution), id)
+        }
+        if (
+          [
+            'misae_0020',
+            'nagisa_2010',
+            'gunfight_0770',
+            'gunfight_0780',
+            'gunfight_0810',
+            'gunfight_0830',
+            'apr14_0080',
+            'apr15_0080',
+            'apr22_0820',
+            'apr23_0500',
+            'after_story_0550',
+            'after_story_0640',
+            'after_story_1250',
+            'nagisa_1330',
+            'nagisa_1360',
+          ].includes(id)
+        ) {
+          assert.ok(drawer.includes('data-note-tier="emphasis"') && drawer.includes('data-caution'), id)
         }
         if (expected) {
           const target = guide.nodeIndex.get(expected.nodeId)!.node
@@ -572,6 +608,8 @@ test('drawer, cached reading and full Markdown agree on node facts in every loca
               const summaryBlock = disclosureBlock.split('</summary>')[0]
               assert.ok(summaryBlock.includes(ui.ui_caution), id)
               assert.ok(disclosureBlock.includes(ui.ui_caution), id)
+            } else if (['misae_0020', 'apr14_0080', 'apr15_0080'].includes(parentNotes.node.id)) {
+              assert.fail(`expected parent menu caution badge on ${id} from ${parentNotes.node.id}`)
             }
           }
         }

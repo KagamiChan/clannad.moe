@@ -392,11 +392,16 @@ export function buildChapter(
       if (scriptNote)
         groups.push({ kind: 'scriptNote', label: m.ui_script_note({}, locale), items: proseItems(plain(scriptNote)) })
       const kind = kindLabel(lang, kindById.get(node.id)!, facts.returns.length > 0)
-      const notes = readingNotes.map((note) =>
-        note.segments
-          ? { id: note.id, text: note.text, parts: commentParts(note.segments) }
-          : { id: note.id, text: note.text },
-      )
+      const notes = readingNotes.map((note) => {
+        const parts = note.segments ? commentParts(note.segments) : undefined
+        const hasBullets = /(?:^|\n)[•●▪][ \t]+/.test(note.text)
+        if (!hasBullets) return parts ? { id: note.id, text: note.text, parts } : { id: note.id, text: note.text }
+        const items = proseItems(parts ?? plain(note.text))
+        const startsWithBullet = /^[•●▪][ \t]+/.test(note.text)
+        return startsWithBullet
+          ? { id: note.id, text: note.text, parts: [], bullets: items }
+          : { id: note.id, text: note.text, parts: items[0].parts, bullets: items.slice(1) }
+      })
       return {
         id: node.id,
         title: qualify(node.id, node.text),

@@ -43,12 +43,13 @@ function loadSource(guide: ReturnType<typeof loadGuide>, lang: SearchLocale, sec
       if (comment) {
         const templates = [
           comment.selectId,
+          comment.summaryId,
           comment.cautionId,
           comment.eventNoteId,
           ...comment.optionGroups.map((group) => group.eventNoteId),
           ...(comment.rules?.map((rule) => rule.textId) ?? []),
         ]
-        for (const key of [comment.titleId, comment.summaryId, ...templates]) {
+        for (const key of [comment.titleId, ...templates]) {
           if (!key) continue
           const value = texts[key]
           check(typeof value === 'string', `${lang} missing comment value ${key} in ${sectionId}`)
@@ -336,6 +337,7 @@ export function generateSearchIndexes(
         if (comment || rows) {
           const segments = [
             ...(comment?.selectSegments ?? []),
+            ...(comment?.summarySegments ?? []),
             ...(comment?.cautionSegments ?? []),
             ...(!comment?.optionGroups.length ? (comment?.eventNoteSegments ?? []) : []),
             ...(comment?.optionGroups.flatMap((group) => group.eventNoteSegments ?? []) ?? []),
@@ -348,7 +350,8 @@ export function generateSearchIndexes(
         }
         if (comment) {
           addField(doc, 'title', comment.title)
-          addField(doc, 'comment', comment.summary)
+          if (comment.summarySegments) addSegments('comment', comment.summarySegments)
+          else addField(doc, 'comment', comment.summary)
           if (comment.cautionSegments) addSegments('caution', comment.cautionSegments)
           else addField(doc, 'caution', comment.caution)
           addSegments('comment', comment.selectSegments)

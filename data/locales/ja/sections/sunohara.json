@@ -5,8 +5,8 @@
   "values": {
     "node.sunohara_0010.text": "春原兄妹ルート 4月24日",
     "node.sunohara_0020.text": "偽彼女イベント",
-    "node.sunohara_0020.comment.summary": "",
-    "node.sunohara_0020.comment.caution": "4月24日の偽彼女イベントは{1}での選択と{0}の展開で変わる。",
+    "node.sunohara_0020.comment.summary": "4月24日の偽彼女イベントは{1}での選択と{0}の展開で変わる。",
+    "node.sunohara_0020.comment.caution": "",
     "node.sunohara_0020.comment.eventNote": "",
     "node.sunohara_0480.text": "芽衣",
     "node.sunohara_0490.text": "4月20日、芳野が手伝いを求める",
