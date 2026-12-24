@@ -783,6 +783,40 @@ test('checked section resolution rejects conflicting rule and ending declaration
   reject('apr23_0560', { presentation: 'bad' }, /endingKind/)
   reject('nagisa_0390', { endingKind: 'bad' }, /endingKind/)
   reject('apr18_0300', { requiresClause: 'missing' }, /Unknown clause/)
+  const manualRule = [{ kind: 'require', textId: 'node.fuuko_1600.comment.summary' }]
+  reject(
+    'fuuko_1600',
+    { comment: { ...guide.nodeIndex.get('fuuko_1600')!.node.comment!, rules: manualRule } },
+    /legacy allowlist|Formula and manual rules conflict/,
+  )
+  reject(
+    'nagisa_0290',
+    { comment: { ...guide.nodeIndex.get('nagisa_0290')!.node.comment!, rules: manualRule } },
+    /legacy allowlist|Formula reference and manual rules conflict/,
+  )
+  const apr18Rules = guide.nodeIndex.get('apr18_0290')!.node.comment!.rules!
+  reject(
+    'apr18_0290',
+    {
+      comment: {
+        ...guide.nodeIndex.get('apr18_0290')!.node.comment!,
+        rules: [...apr18Rules, { kind: 'case', textId: 'node.apr18_0290.comment.rule.0' }],
+      },
+    },
+    /legacy allowlist/,
+  )
+  reject(
+    'apr14_0050',
+    {
+      comment: {
+        summaryId: 'node.apr14_0050.text',
+        cautionId: 'node.apr14_0050.text',
+        optionGroups: [],
+        rules: [{ kind: 'case', textId: 'node.apr14_0050.text' }],
+      },
+    },
+    /legacy allowlist|Formula and manual rules conflict/,
+  )
   for (const id of ['kotomi_0650', 'after_story_0460']) {
     reject(id, { conditionBasis: 'sourceGuard' }, /conditionBasis cannot be declared alongside/)
   }
@@ -790,6 +824,20 @@ test('checked section resolution rejects conflicting rule and ending declaration
     'kotomi_0650',
     { conditionFormula: undefined, conditionMatch: undefined },
     /Expected conditionRef, conditionFormula, or conditionBasis/,
+  )
+  reject('fuuko_1600', { formulaRef: { sectionId: 'fuuko', nodeId: 'missing_node' } }, /does not exist/)
+  reject('fuuko_1600', { formulaRef: { sectionId: 'nagisa', nodeId: 'nagisa_1600' } }, /same section/)
+  reject('nagisa_0290', { formulaRef: { sectionId: 'nagisa', nodeId: 'nagisa_0300' } }, /displayable conditionFormula/)
+  reject('fuuko_1600', { formulaRef: { sectionId: 'fuuko', nodeId: 'fuuko_1630' } }, /displayable conditionFormula/)
+  reject(
+    'after_story_0470',
+    { formulaRef: { sectionId: 'after-story', nodeId: 'after_story_0460' } },
+    /displayable conditionFormula/,
+  )
+  reject(
+    'fuuko_1690',
+    { formulaRef: { sectionId: 'fuuko', nodeId: 'fuuko_1660' } },
+    /cascade|downstream outcome|branches/i,
   )
 })
 

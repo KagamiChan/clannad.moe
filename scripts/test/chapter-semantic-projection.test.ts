@@ -532,3 +532,19 @@ test('choice-option replay outcomes render in Direct outcome card before downstr
   const eventSepIdx = eventReturn.indexOf('role="none"')
   assert.ok(eventSepIdx >= 0 && eventReturn.indexOf(' replay ', eventSepIdx) > eventSepIdx)
 })
+
+test('cascaded condition formulaRef derives shared downstream outcomes instead of target local branches', () => {
+  const fuuko = localizeSection(guide.sections.get('fuuko')!, readLocale('en', 'sections/fuuko.json').values, {
+    ...commentContext('en'),
+    choices: liveChoiceNodes(menuTable),
+    liveMenuIds: [...liveChoices],
+  })
+  const fuuko1600 = fuuko.nodes.find((n) => n.id === 'fuuko_1600')!
+  const outcomeRule = fuuko1600.formulaRules?.find((r) => r.kind === 'outcome')
+  assert.ok(outcomeRule, 'fuuko_1600 should derive an outcome rule from fuuko_1660')
+  const outcomeText = outcomeRule.segments.map((s) => s.text).join('')
+  assert.ok(outcomeText.includes('Fuko’s True Ending'), outcomeText)
+  assert.ok(outcomeText.includes('Fuko’s Bad Ending'), outcomeText)
+  assert.ok(!outcomeText.includes('Call out to it'), outcomeText)
+  assert.ok(!outcomeText.includes('Keep watching'), outcomeText)
+})

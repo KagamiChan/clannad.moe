@@ -7,7 +7,14 @@ import { nodeLabels, routeTextResolver } from '@clannad/core/node-labels'
 import type { CommentSelectRef, Manifest, NodeIndexEntry } from '@clannad/core/types'
 import { formulaRefs } from '@clannad/core/condition-formula'
 import { catalogSchema, type Catalog } from './catalog-schema.ts'
-import { checkNodeSchema, resolveBranches, steamCatalogSchema, schemas, validCommentTarget } from './validate-fields.ts'
+import {
+  checkFormulaRef,
+  checkNodeSchema,
+  resolveBranches,
+  steamCatalogSchema,
+  schemas,
+  validCommentTarget,
+} from './validate-fields.ts'
 
 export const CANONICAL = {
   public: [
@@ -349,6 +356,7 @@ export function loadGuide(source: URL | typeof readGuideJson = root) {
       if (id) check(owners.has(id), 'Unknown rule operand ' + id)
     if (node.conditionRef) resolve(node.conditionRef, 'conditionRef')
     if (node.conditionFormula) for (const ref of formulaRefs(node.conditionFormula)) resolve(ref, 'conditionFormula')
+    if (node.formulaRef) checkFormulaRef(sectionId, sections.get(sectionId)!, node, nodeIndex, check)
     if (node.choiceRef) {
       const target = resolve(node.choiceRef, 'choiceRef')
       check(
