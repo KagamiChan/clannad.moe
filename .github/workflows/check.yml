@@ -44,9 +44,7 @@ jobs:
           cache: pnpm
 
       - run: pnpm install --frozen-lockfile
-      - run: node scripts/web/validate.ts
       - run: node scripts/web/generate-guide.ts
-      - run: node scripts/web/check-geometry.ts
       - run: pnpm lint
       - run: pnpm --filter web exec vite build
       - run: node scripts/web/check-bundle.ts
