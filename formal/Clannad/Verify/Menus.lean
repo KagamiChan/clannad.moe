@@ -393,7 +393,11 @@ def launchDownstream (p : Program) (graph : Graph) (c : Catalog) (book : Array G
   let replayArms : ArmReplay := fun root stop marker =>
     savedArms p initial root stop marker (traceIndex := traceIndex)
   let mut groups : Array ((Nat × Nat) × (Path → R (Array Arm))) := #[
-    ((7500,1243),fun root => misaeArmsAt p root replayArms),((555,283),fun root => bookArmsAt p root replayArms)]
+    ((7500,1243),fun root => do
+      let arms ← misaeArmsAt p root replayArms
+      checkMisaeShrinkingQuiz p c table arms
+      return arms),
+    ((555,283),fun root => bookArmsAt p root replayArms)]
   for join in localJoins do
     groups := groups.push (join.position,fun path => do
       let next ← atLine p join.nextMenu.1 join.nextMenu.2
@@ -411,7 +415,9 @@ def launchDownstream (p : Program) (graph : Graph) (c : Catalog) (book : Array G
       let mut lastError : Option String := none
       for path in paths do
         match check path with
-        | .error err => lastError := some err
+        | .error err =>
+          if lastError.isNone || !err.startsWith "saved corpus is missing" then
+            lastError := some err
         | .ok arms =>
           let mut opts := #[]
           for arm in arms do
@@ -572,7 +578,7 @@ def joinDownstream (jobs : DownstreamJobs) : IO (Corpus × Downstream × Array F
     rows := nextRows
   return (jobs.db, cache, rows)
 
-@[noinline] private def runDiscoverGroups (p : Program) (graph : Graph) (c : Catalog) (idx : Tags)
+@[noinline] private def runDiscoverGroups (p : Program) (graph : Graph) (c : Catalog) (table : Guide.Menus) (idx : Tags)
     (discoverArms : Bool) (requiresScene : Nat → Bool) (db : Corpus) (cache : Downstream) :
     IO (Corpus × Downstream × Std.HashMap (Nat × Nat) (Option String)) := do
   let mut db := db
@@ -580,7 +586,10 @@ def joinDownstream (jobs : DownstreamJobs) : IO (Corpus × Downstream × Array F
   let mut groupErrors : Std.HashMap (Nat × Nat) (Option String) := {}
   let replayArms : ArmReplay := fun start stop marker => walkArms p start stop marker
   let mut groups : Array ((Nat × Nat) × (Path → R (Array Arm))) := #[
-    ((7500, 1243), fun root => misaeArmsAt p root replayArms),
+    ((7500, 1243), fun root => do
+      let arms ← misaeArmsAt p root replayArms
+      checkMisaeShrinkingQuiz p c table arms
+      return arms),
     ((555, 283), fun root => bookArmsAt p root replayArms)]
   for join in localJoins do
     groups := groups.push (join.position, fun path => do
@@ -695,7 +704,7 @@ def downstream (p : Program) (graph : Graph) (c : Catalog) (book : Array Guide.S
   let requiresScene := fun sc => hidden.any fun m => (sceneId m.scene).toOption == some sc
   let strategy ← IO.ofExcept (atLine p 6428 4542)
   let menus := gameMenus p
-  let (db, cache, groupErrors) ← runDiscoverGroups p graph c idx discoverArms requiresScene initial previous
+  let (db, cache, groupErrors) ← runDiscoverGroups p graph c table idx discoverArms requiresScene initial previous
   let (db, cache, rows, checkedStrategy, strategyErrors) ←
     runDiscoverStrategies p graph c book idx initial discoverArms strategy needLights (requiresScene 6428) db cache #[]
   let mut db := db
