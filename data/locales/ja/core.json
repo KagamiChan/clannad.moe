@@ -92,6 +92,14 @@
     "formula.observed": "発生済み：",
     "formula.absent": "未発生：",
     "formula.any": "上記のいずれかを満たせば「{yes}」、満たさなければ「{no}」へ進む。",
-    "formula.all": "上記をすべて満たせば「{yes}」、1つでも欠ければ「{no}」へ進む。"
+    "formula.all": "上記をすべて満たせば「{yes}」、1つでも欠ければ「{no}」へ進む。",
+    "formula.atLeastOutcome": "上記{total}項目のうち{minimum}つ以上を満たせば「{yes}」、満たさなければ「{no}」へ進む。",
+    "formula.atLeastPoint": "{event}が1上がる",
+    "shrinkingQuiz.rule.pool": "3回の分岐で出る答えは{0}、{1}、{2}、{3}、{4}の5つ。",
+    "shrinkingQuiz.rule.shrink": "選んだ答えは消える。第2問の{5}で{3}、第3問の{6}で{4}が加わる。",
+    "shrinkingQuiz.rule.outcome": "{7}は{0} → {3} → {4}。図では不正解から直接{8}へ進むが、ゲームでは3問目まで答えてから結末を迎える。",
+    "shrinkingQuiz.caution": "2問目に{0}が残っていたら、1問目の答えが間違っている。すぐに一つ戻って選び直そう。3問目に{0}が残っている場合や、1問目を間違えて2問目で{0}を選んだ場合は、以前のセーブデータをロードして1問目からやり直そう。Steam 版では2問目までしか戻れず、そこでボタンが無効になる。1問目が正解で3問目に{3}が残っているときだけ、一つ戻って2問目を選び直せる。",
+    "shrinkingQuiz.aside.wrong": "3問目まで続く。次の選択肢なら一つ戻れる。それを過ぎたらロードしよう。",
+    "shrinkingQuiz.aside.followup": "以下は前問まで正解時の選択肢"
   }
 }

@@ -1,4 +1,5 @@
 import { resolveConditionBasis } from '@clannad/core/condition-formula'
+import { languageFromPrefix } from '@clannad/core/language'
 import { buildOptionAttribution } from '@clannad/core/option-events'
 import type { Section } from '@clannad/core/types'
 import assert from 'node:assert/strict'
@@ -6,8 +7,10 @@ import { afterAll, beforeAll, test } from 'vitest'
 import { renderSurface } from '../../packages/web/presentation-test.ts'
 import { renderChapterMarkdown } from '../../packages/web/src/chapter-markdown.ts'
 import type { ChapterContent } from '../../packages/web/src/chapter-types.ts'
+import { selectSegmentText } from '../../packages/web/src/comment-template.ts'
 import { liveChoiceNodes, localizeMenus, localizeSection } from '../../packages/web/src/localize-guide.ts'
 import { nodeFacts, presentChapter, projectNodeSemantics } from '../../packages/web/src/presentation.ts'
+import { searchLocales } from '../../packages/web/src/search-types.ts'
 import { commentContext, eventMarks, guide, liveChoices, menuTable, readLocale } from './guide-fixture.ts'
 import { createPresentationFixture, esc, sliceHtml, sliceMd } from './presentation-fixture.ts'
 
@@ -333,6 +336,95 @@ test('live savePoints layering does not mutate cached chapter content', async ()
   assert.equal(fixture.mods.getCachedChapter('nagisa', 'en'), cachedBefore)
 })
 
+test('Fuko prank menus derive retry outcomes without duplicating them in choice hints across locales', () => {
+  const fuukoNeutral = guide.sections.get('fuuko')!
+  const apr18Neutral = guide.sections.get('public/apr-18')!
+  const gunfightNeutral = guide.sections.get('gunfight')!
+
+  for (const key of searchLocales) {
+    const lang = languageFromPrefix(key)!
+    const context = commentContext(key)
+    const steamMenus = localizeMenus(
+      menuTable,
+      readLocale(key, 'menus.json').values,
+      context.nodeIndex,
+      guide.exits,
+      context.core,
+    )
+    const fuuko = localizeSection(fuukoNeutral, readLocale(key, 'sections/fuuko.json').values, {
+      ...context,
+      choices: liveChoiceNodes(menuTable),
+      liveMenuIds: [...liveChoices],
+    })
+    const fuukoAttribution = buildOptionAttribution(fuuko, eventMarks)
+    const factsFor = (section: Section, attribution: ReturnType<typeof buildOptionAttribution>, id: string) =>
+      nodeFacts(
+        section,
+        section.nodes.find((item) => item.id === id)!,
+        lang,
+        {
+          attribution,
+          steamMenus,
+          skipExplanation: () => undefined,
+        },
+      )
+
+    for (const [menuId, unconditionalIds, conditionalIds] of [
+      ['fuuko_0190', ['fuuko_0410', 'fuuko_0420'], ['fuuko_0200', 'fuuko_0210']],
+      ['fuuko_0490', ['fuuko_0510', 'fuuko_0520'], ['fuuko_0500', 'fuuko_0530']],
+    ] as const) {
+      const facts = factsFor(fuuko, fuukoAttribution, menuId)
+      assert.equal(facts.hint, undefined, `${key} ${menuId} should omit redundant choice hint`)
+      const choices = new Map(facts.menus.flatMap((menu) => menu.choices.map((c) => [c.nodeId, c])))
+      for (const optionId of unconditionalIds) {
+        const outcome = choices.get(optionId)?.outcome
+        assert.equal(outcome?.kind, 'retry', `${key} ${menuId} -> ${optionId} should derive unconditional retry`)
+        assert.ok(outcome?.text.trim(), `${key} ${menuId} -> ${optionId} should carry retry outcome text`)
+      }
+      for (const optionId of conditionalIds) {
+        const outcome = choices.get(optionId)?.outcome
+        assert.equal(
+          outcome?.kind,
+          'conditional-retry',
+          `${key} ${menuId} -> ${optionId} should derive conditional retry`,
+        )
+      }
+    }
+
+    const facts0660 = factsFor(fuuko, fuukoAttribution, 'fuuko_0660')
+    const choices0660 = new Map(facts0660.menus.flatMap((menu) => menu.choices.map((c) => [c.nodeId, c])))
+    assert.equal(choices0660.get('fuuko_0700')?.outcome?.kind, 'retry', `${key} fuuko_0700 should derive retry`)
+    assert.ok(choices0660.get('fuuko_0700')?.outcome?.text.trim(), `${key} fuuko_0700 should carry retry text`)
+    assert.equal(choices0660.get('fuuko_0680')?.outcome?.kind, 'conditional-retry')
+    assert.equal(choices0660.get('fuuko_0710')?.outcome?.kind, 'conditional-retry')
+    assert.ok(facts0660.hint, `${key} fuuko_0660 should retain non-derivable April 29 rules`)
+    const hintText = selectSegmentText(facts0660.hint.segments)
+    assert.doesNotMatch(hintText, /\{\d+\}/, `${key} fuuko_0660 hint must resolve all placeholders`)
+    assert.equal(hintText.split('\n').length, 3, `${key} fuuko_0660 hint should keep heading and bullets 2 and 3`)
+    const refNodeIds = facts0660.hint.segments
+      .filter((segment) => segment.kind === 'ref' && segment.ref.kind === 'node')
+      .map((segment) => (segment.kind === 'ref' && segment.ref.kind === 'node' ? segment.ref.nodeId : ''))
+    assert.deepEqual(
+      refNodeIds,
+      ['fuuko_0720', 'fuuko_0630', 'fuuko_0650', 'fuuko_0670', 'fuuko_0690'],
+      `${key} fuuko_0660 hint should link bullets 2 and 3 without referencing fuuko_0700`,
+    )
+
+    for (const [neutral, sectionId, nodeId] of [
+      [apr18Neutral, 'public/apr-18', 'apr18_0420'],
+      [gunfightNeutral, 'gunfight', 'gunfight_0180'],
+    ] as const) {
+      const localized = localizeSection(neutral, readLocale(key, `sections/${sectionId}.json`).values, {
+        ...context,
+        choices: liveChoiceNodes(menuTable),
+        liveMenuIds: [...liveChoices],
+      })
+      const facts = factsFor(localized, buildOptionAttribution(localized, eventMarks), nodeId)
+      assert.ok(facts.hint && selectSegmentText(facts.hint.segments).trim(), `${key} ${nodeId} must retain hint`)
+    }
+  }
+})
+
 test('choice-option replay outcomes render in Direct outcome card before downstream, siblings, and parent notes', async () => {
   const { ui } = await fixture.getLocale('en', false)
   const context = commentContext('en')
@@ -371,17 +463,17 @@ test('choice-option replay outcomes render in Direct outcome card before downstr
     })
   }
 
-  // 1. fuuko_0410 (unconditional parentRetry, no continuations): Direct outcome card, no empty footer without planFromHere
-  const fuuko = renderNode('fuuko', 'fuuko_0410')
+  // 1. fuuko_0700 (unconditional parentRetry, no continuations): Direct outcome card, no empty footer without planFromHere
+  const fuuko = renderNode('fuuko', 'fuuko_0700')
   assert.ok(fuuko.includes(ui.ui_option_direct_outcome))
   assert.ok(
     fuuko.indexOf('data-source-context=') < fuuko.indexOf('data-option-direct-outcome=') &&
       fuuko.indexOf('data-option-direct-outcome=') < fuuko.indexOf('data-sibling-options=') &&
       fuuko.indexOf('data-sibling-options=') < fuuko.indexOf('data-parent-menu-notes='),
   )
-  assert.ok(fuuko.indexOf('data-retry-target="fuuko_0190"') < fuuko.indexOf('data-sibling-options='))
-  assert.ok(!fuuko.includes('role="none"'), 'fuuko_0410 without planFromHere should omit footer separator')
-  const fuukoWithPlan = renderNode('fuuko', 'fuuko_0410', { planFromHere: () => {} })
+  assert.ok(fuuko.indexOf('data-retry-target="fuuko_0660"') < fuuko.indexOf('data-sibling-options='))
+  assert.ok(!fuuko.includes('role="none"'), 'fuuko_0700 without planFromHere should omit footer separator')
+  const fuukoWithPlan = renderNode('fuuko', 'fuuko_0700', { planFromHere: () => {} })
   assert.ok(fuukoWithPlan.includes('data-start-plan=') && fuukoWithPlan.includes('role="none"'))
 
   // 2. nagisa_0320 (conditional parentRetry + optionPaths + continuation): Direct outcome before downstream, continuation in footer

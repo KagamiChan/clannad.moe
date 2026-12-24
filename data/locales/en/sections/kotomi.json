@@ -68,9 +68,6 @@
     "node.kotomi_0630.text": "Confess",
     "node.kotomi_0640.text": "Don't do it",
     "node.kotomi_0650.text": "Kotomi’s Affection above 5",
-    "node.kotomi_0650.comment.summary": "",
-    "node.kotomi_0650.comment.caution": "",
-    "node.kotomi_0650.comment.eventNote": "",
     "node.kotomi_0660.text": "No",
     "node.kotomi_0670.text": "Yes",
     "node.kotomi_0680.text": "Passing the man’s words on to Kotomi",
@@ -116,20 +113,8 @@
     "node.kotomi_0950.text": "Kotomi’s Good Ending",
     "node.kotomi_0950.safeTag": "Garden · Continue",
     "node.kotomi_0950.guideNote": "Finish the garden sequence for Kotomi’s Good Ending, and earn {0} if you haven’t collected it yet.",
-    "node.kotomi_0020.comment.optionNote.0": "Kotomi’s Affection rises by 1",
-    "node.kotomi_0250.comment.optionNote.0": "Kotomi’s Affection rises by 1",
-    "node.kotomi_0370.comment.optionNote.0": "Kotomi’s Affection rises by 1",
-    "node.kotomi_0620.comment.optionNote.0": "Kotomi’s Affection rises by 1",
     "node.kotomi_0490.text": "May 4 check, April 30: Kotomi freezes in front of a man",
     "node.kotomi_0520.text": "May 3: A man asks if Tomoya is dating Kotomi",
-    "node.kotomi_0650.comment.rule.0": "{0} → {1} or {14} → {16} (once only)",
-    "node.kotomi_0650.comment.rule.1": "{2} → {3} (requires {15} on April 17)",
-    "node.kotomi_0650.comment.rule.2": "{4} → {5}",
-    "node.kotomi_0650.comment.rule.3": "{6} → {7}",
-    "node.kotomi_0650.comment.rule.4": "{8} → {9}",
-    "node.kotomi_0650.comment.rule.5": "{10} → {11}",
-    "node.kotomi_0650.comment.rule.6": "{12} → {13}",
-    "node.kotomi_0441.text": "April 30: Kotomi freezes in front of a man",
-    "node.kotomi_0650.comment.rule.7": "Each of the seven items adds +1. You need ≥ 5 before confessing and ≥ 6 including the confession point."
+    "node.kotomi_0441.text": "April 30: Kotomi freezes in front of a man"
   }
 }

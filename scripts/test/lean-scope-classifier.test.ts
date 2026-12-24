@@ -188,6 +188,10 @@ test('verify-lean.yml trigger patterns and scope step stay in sync with classify
   const { workflow, patterns } = readWorkflowInputs()
   assert.deepEqual(patterns, [...VERIFICATION_INPUT_PATTERNS])
   assert.match(workflow, /run:\s*node scripts\/ci\/classify-lean-scope\.ts/)
+  assert.match(
+    workflow,
+    /concurrency:\n(?:\s*#[^\n]*\n)*\s*group:[^\n]*github\.event_name == 'push' && github\.run_id[^\n]*\n\s*cancel-in-progress:\s*\$\{\{\s*github\.event_name == 'pull_request'\s*\}\}/,
+  )
   assert.doesNotMatch(workflow, /^\s*-\s*data\/\*\.json\s*$/m)
   assert.doesNotMatch(workflow, /^\s*-\s*data\/locales\/\*\*\/\*\.json\s*$/m)
 })
@@ -247,6 +251,9 @@ test('Steam-only paths route to run-steam=true and run-clannad=false', () => {
     'formal/Kanon/Catalog.lean',
     'formal/Air/Carry.lean',
     'formal/SteamVerify.lean',
+    'tools/conftest.py',
+    'tools/requirements-test.txt',
+    'pytest.ini',
     ...STEAM_CHECK_MODULES,
     ...STEAM_TOOL_SCRIPTS,
   ]
@@ -331,15 +338,93 @@ test('shared and unrecognized verification paths route to both domains', () => {
   )
 })
 
-test('fail-closed fallbacks run both domains on push, dispatch, missing parents, or empty matches', () => {
-  assert.deepEqual(classifyScope({ eventName: 'push', changedFiles: ['formal/Clannad/Report.lean'] }), {
-    runSteam: true,
-    runClannad: true,
+test('on.push routes CLANNAD-only, Steam-only, and shared diffs to the appropriate domains', () => {
+  const validBefore = '1111111111111111111111111111111111111111'
+  const validAfter = '2222222222222222222222222222222222222222'
+
+  assert.deepEqual(
+    classifyScope({
+      eventName: 'push',
+      changedFiles: ['formal/Clannad/Report.lean', 'docs/architecture.md'],
+      pushForced: false,
+      pushBefore: validBefore,
+      pushAfter: validAfter,
+    }),
+    { runSteam: false, runClannad: true },
+  )
+
+  assert.deepEqual(
+    classifyScope({
+      eventName: 'push',
+      changedFiles: ['tools/steam_model.py', 'tools/conftest.py'],
+      pushForced: false,
+      pushBefore: validBefore,
+      pushAfter: validAfter,
+    }),
+    { runSteam: true, runClannad: false },
+  )
+
+  assert.deepEqual(
+    classifyScope({
+      eventName: 'push',
+      changedFiles: ['formal/Clannad/Semantics.lean'],
+      pushForced: false,
+      pushBefore: validBefore,
+      pushAfter: validAfter,
+    }),
+    { runSteam: true, runClannad: true },
+  )
+
+  assert.deepEqual(
+    classifyScope({
+      eventName: 'push',
+      changedFiles: ['formal/Steam/Source.lean', 'formal/Clannad/Report.lean'],
+      pushForced: false,
+      pushBefore: validBefore,
+      pushAfter: validAfter,
+    }),
+    { runSteam: true, runClannad: true },
+  )
+})
+
+test('fail-closed fallbacks run both domains on force-push, zero SHA, dispatch, missing parents, or empty matches', () => {
+  const forcedPush = classifyScope({
+    eventName: 'push',
+    changedFiles: ['formal/Clannad/Report.lean'],
+    pushForced: true,
+    pushBefore: '1111111111111111111111111111111111111111',
+    pushAfter: '2222222222222222222222222222222222222222',
   })
-  assert.deepEqual(classifyScope({ eventName: 'workflow_dispatch', changedFiles: [] }), {
-    runSteam: true,
-    runClannad: true,
+  assert.equal(forcedPush.runSteam, true)
+  assert.equal(forcedPush.runClannad, true)
+  assert.match(forcedPush.warning ?? '', /Force push detected/i)
+
+  const zeroBefore = classifyScope({
+    eventName: 'push',
+    changedFiles: ['formal/Clannad/Report.lean'],
+    pushForced: false,
+    pushBefore: '0000000000000000000000000000000000000000',
+    pushAfter: '2222222222222222222222222222222222222222',
   })
+  assert.equal(zeroBefore.runSteam, true)
+  assert.equal(zeroBefore.runClannad, true)
+  assert.match(zeroBefore.warning ?? '', /zero/i)
+
+  const missingPushRange = classifyScope({
+    eventName: 'push',
+    changedFiles: null,
+    pushForced: false,
+    pushBefore: '1111111111111111111111111111111111111111',
+    pushAfter: '2222222222222222222222222222222222222222',
+  })
+  assert.equal(missingPushRange.runSteam, true)
+  assert.equal(missingPushRange.runClannad, true)
+  assert.match(missingPushRange.warning ?? '', /diff range unavailable/i)
+
+  const dispatch = classifyScope({ eventName: 'workflow_dispatch', changedFiles: [] })
+  assert.equal(dispatch.runSteam, true)
+  assert.equal(dispatch.runClannad, true)
+  assert.match(dispatch.warning ?? '', /workflow_dispatch/i)
 
   const missingParents = classifyScope({ eventName: 'pull_request', changedFiles: null })
   assert.equal(missingParents.runSteam, true)
