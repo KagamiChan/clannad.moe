@@ -218,11 +218,45 @@ def synthesize(model, rooms):
             raise ValueError("no path to the remaining promotion writes")
 
 
+def pack_batch_words(words):
+    codes = []
+    for word in words:
+        tag = word[:1]
+        rest = word[1:]
+        if tag == "n":
+            n = int(rest)
+            if n >= 8192:
+                raise ValueError(f"witness count too large: {word}")
+            codes.append(n * 8 + 0)
+        elif tag == "a":
+            n = int(rest)
+            if n >= 8192:
+                raise ValueError(f"witness count too large: {word}")
+            codes.append(n * 8 + 1)
+        elif tag == "c":
+            i = int(rest)
+            if i >= 8192:
+                raise ValueError(f"witness choice too large: {word}")
+            codes.append(i * 8 + 2)
+        elif tag == "y" and rest == "":
+            codes.append(3)
+        elif tag == "f" and rest == "":
+            codes.append(4)
+        elif tag == "i" and rest == "":
+            codes.append(5)
+        else:
+            raise ValueError(f"invalid witness instruction {word}")
+    packed = 0
+    for code in reversed(codes):
+        packed = packed * 65536 + code
+    return len(codes), packed
+
+
 def witness_parts(trace, enter):
     parts = [".enter 0"] if enter else []
     for _, words in trace:
-        batch = " ".join(words)
-        parts.append(f'.scene (batch! "{batch}")')
+        count, packed = pack_batch_words(words)
+        parts.append(f"s {count} {packed}")
     return parts
 
 
@@ -253,7 +287,8 @@ def generate(path, target):
     data_lines = [header,
                   "import Clannad.BatchSyntax",
                   "namespace Clannad.Generated.UnlockData",
-                  "set_option maxRecDepth 100000"]
+                  "set_option maxRecDepth 100000",
+                  "private def s (k p : Nat) : WitnessPart := .scene (decodeBatchNat k p)"]
     shard_files = {}
     shard_imports = []
     segments = []

@@ -1,4 +1,5 @@
 import Clannad.Verify.Corpus
+import Clannad.Verify.PlannerHot
 
 namespace Clannad.Verify.Planner
 open Lean
@@ -407,6 +408,18 @@ private structure SuggestionChunk where
   byCard : Std.HashMap String (Array (Nat × InputTape)) := {}
   deriving Inhabited
 
+@[noinline] private def recordChunkCards (ids : Array String) (seqId : Nat) (tape : InputTape)
+    (seen : Std.HashMap String (Std.HashSet Nat))
+    (byCard : Std.HashMap String (Array (Nat × InputTape))) :
+    Std.HashMap String (Std.HashSet Nat) × Std.HashMap String (Array (Nat × InputTape)) := Id.run do
+  let mut seen := seen
+  let mut byCard := byCard
+  for id in ids do
+    if (seen[id]?).any (·.contains seqId) then continue
+    seen := seen.alter id fun s => some ((s.getD {}).insert seqId)
+    byCard := byCard.alter id fun arr => some ((arr.getD #[]).push (seqId, tape))
+  return (seen, byCard)
+
 private def prepareSuggestionChunk (db : Corpus) (start stop : Nat) : SuggestionChunk := Id.run do
   let mut nodes : Array (Nat × Cursor × Action) := #[(0, ⟨0,0⟩, .advance)]
   let mut nextSeq : Std.HashMap (Nat × Cursor × Action) Nat := {}
@@ -430,10 +443,9 @@ private def prepareSuggestionChunk (db : Corpus) (start stop : Nat) : Suggestion
           nextSeq := nextSeq.insert key nid
           seqId := nid
       | .cards _ ids _ =>
-        for id in ids do
-          if (seen[id]?).any (·.contains seqId) then continue
-          seen := seen.alter id fun s => some ((s.getD {}).insert seqId)
-          byCard := byCard.alter id fun arr => some ((arr.getD #[]).push (seqId, tape))
+        let (s', b') := recordChunkCards ids seqId tape seen byCard
+        seen := s'
+        byCard := b'
       | _ => pure ()
   return ⟨nodes, byCard⟩
 
@@ -491,6 +503,19 @@ private def joinPrepareSuggestions (jobs : Array (_root_.Task (Except IO.Error S
     chunks := chunks.push (← IO.wait job >>= IO.ofExcept)
   return mergeSuggestionChunks chunks
 
+@[noinline] private def recordGoalCards (goals : Std.HashSet String) (ids : Array String)
+    (seqId : Nat) (tape : InputTape)
+    (seen : Std.HashMap String (Std.HashSet Nat))
+    (result : Std.HashMap String (Array InputTape)) :
+    Std.HashMap String (Std.HashSet Nat) × Std.HashMap String (Array InputTape) := Id.run do
+  let mut seen := seen
+  let mut result := result
+  for id in ids do
+    if !goals.contains id || (seen[id]?).any (·.contains seqId) then continue
+    seen := seen.alter id fun s => some ((s.getD {}).insert seqId)
+    result := result.alter id fun arr => some ((arr.getD #[]).push tape)
+  return (seen, result)
+
 /-- Merge candidate guided observations ahead of precomputed corpus suggestions,
 preserving the exact ordering and deduplication of `extra.observations ++ db.observations`. -/
 private def mergeSuggestions (extra : Corpus) (base : BaseSuggestions) (goals : Std.HashSet String) :
@@ -516,10 +541,9 @@ private def mergeSuggestions (extra : Corpus) (base : BaseSuggestions) (goals : 
           nextSeq := nextSeq.insert key nid
           seqId := nid
       | .cards _ ids _ =>
-        for id in ids do
-          if !goals.contains id || (seen[id]?).any (·.contains seqId) then continue
-          seen := seen.alter id fun s => some ((s.getD {}).insert seqId)
-          result := result.alter id fun arr => some ((arr.getD #[]).push tape)
+        let (s', r') := recordGoalCards goals ids seqId tape seen result
+        seen := s'
+        result := r'
       | _ => pure ()
   for id in goals do
     for (seqId, tape) in base.byCard[id]?.getD #[] do
@@ -528,116 +552,12 @@ private def mergeSuggestions (extra : Corpus) (base : BaseSuggestions) (goals : 
       result := result.alter id fun arr => some ((arr.getD #[]).push tape)
   return result
 
-private inductive Reached where
-  | hit (detail : String)
-  | excluded (detail : String)
-  | unknown
-  deriving Inhabited
+-- Hot replay helpers (`Reached`, `fastTransition`, `PreparedCardSites`, `prepareCardSites`,
+-- `recordChoiceFast`, `runArm`, `guided`) live in `Clannad.Verify.PlannerHot` so they stay at `-O3`.
 
-private def fastTransition (p : Program) (s : Solver.FastState) (a : Action) : Option Solver.FastState :=
-  match s.cursor with
-  | some pos => (p.fetch pos).bind fun ins => s.execute p pos ins.op a
-  | none => match a with | .enter i => s.enter p i | _ => none
-
-private structure PreparedCardSites where
-  sites : Array CardSite := #[]
-  byCursor : Std.HashMap Cursor (Array CardSite) := {}
-  historyCursors : Std.HashSet Cursor := {}
-  hasHistory : Bool := false
-  deriving Inhabited
-
-private def prepareCardSites (sites : Array CardSite) : PreparedCardSites := Id.run do
-  let mut byCursor : Std.HashMap Cursor (Array CardSite) := {}
-  let mut historyCursors : Std.HashSet Cursor := {}
-  for site in sites do
-    byCursor := byCursor.alter site.site.cursor fun arr => some ((arr.getD #[]).push site)
-    for opts in site.excludedChoices do
-      for o in opts do historyCursors := historyCursors.insert o.cursor
-    if let some opts := site.prior then
-      for o in opts do historyCursors := historyCursors.insert o.cursor
-  return ⟨sites, byCursor, historyCursors, !historyCursors.isEmpty⟩
-
-private def recordChoiceFast (p : Program) (historyCursors : Std.HashSet Cursor) (mem : Choices)
-    (s : Solver.FastState) (a : Action) : Choices :=
-  match a, s.cursor with
-  | .enter _, _ => {saved := mem.saved}
-  | .choose i, some pos =>
-    if historyCursors.contains pos then
-      {mem with current := (s.toState, i) :: mem.current}
-    else mem
-  | .advance, some pos =>
-    if schoolTransfer p pos true then {mem with saved := some mem.current}
-    else if schoolTransfer p pos false then {mem with loaded := mem.saved}
-    else mem
-  | _, _ => mem
-
-private def runArm (p : Program) (pt : Checkpoint) (a : Action) (targetSites : PreparedCardSites)
-    (award : Option Guide.ClearAward) (tape : InputTape) (fixedOnly := false) : Reached := Id.run do
-  if targetSites.sites.isEmpty then return .unknown
-  let start := pt.path.state
-  let startFast := Solver.FastState.ofState start p.sceneTable.slotTable
-  let some chosen := fastTransition p startFast a | return .unknown
-  let mut s := chosen
-  let mut mem := if targetSites.hasHistory then recordChoice p pt.memory start a else pt.memory
-  let mut counts : VisitCounts := {}
-  let mut fixed := true
-  for _ in [:100000] do
-    let some pos := s.cursor | return if fixed then .excluded "returned to title without target" else .unknown
-    let room := p.narrationRoom pos
-    if room > 0 then
-      let n := targetSites.sites.foldl (fun n site =>
-        let q := site.site.cursor
-        if q.scene == pos.scene && q.pc ≥ pos.pc then min n (q.pc-pos.pc) else n) room
-      if n > 0 then
-        s := {s with cursor := some ⟨pos.scene, pos.pc + n⟩}
-        continue
-    let some (action,next) := inputAt p tape counts pos | return .unknown
-    if action != .advance then
-      if fixedOnly then return .unknown
-      fixed := false
-    let some t := fastTransition p s action | return .unknown
-    if let some atPos := targetSites.byCursor[pos]? then
-      if atPos.any (·.matchesFast s action mem) then
-        let delta := t.regs.read ⟨.g,0⟩ - s.regs.read ⟨.g,0⟩
-        if award.any (fun op => startFast.regs.read ⟨.g,op.flag⟩ != 0 ||
-            t.regs.read ⟨.g,op.flag⟩ != 1 || delta != 1) then return .unknown
-        return .hit s!"{reprStr a} → {scriptKey pos.scene (p.fetch pos).get!.line}, orb delta {delta}"
-    if targetSites.hasHistory then
-      mem := recordChoiceFast p targetSites.historyCursors mem s action
-    counts := next
-    s := t
-  return .unknown
-
-/-- Generate legal School Life prefixes from suggested choices. A hint
-cannot inject state. Only the VM determines which menus actually appear. -/
-private def guided (p : Program) (c : Catalog) (choices : Array String) : Solver.Path := Id.run do
-  let mut options : Std.HashMap Cursor (Array Observation) := {}
-  for id in choices do
-    for o in c.goals[id]?.getD #[] do
-      if o.action.isSome then options := options.insert o.cursor ((options[o.cursor]?.getD #[]).push o)
-  let some startState := (Solver.FastState.empty p.sceneTable.slotTable).enter p 0 | return {}
-  let mut path : Solver.FastPath := ⟨startState, Solver.push [] (.enter 0)⟩
-  let mut counts : VisitCounts := {}
-  for _ in [:30000] do
-    let some pos := path.state.cursor | break
-    let n := p.narrationRoom pos
-    if n > 0 then
-      path := ⟨{path.state with cursor := some ⟨pos.scene, pos.pc + n⟩}, Solver.push path.moves .advance n⟩
-      continue
-    let some (fallback,next) := inputAt p {} counts pos | break
-    let opts := (options[pos]?.getD #[]).filter fun o => path.state.matches o o.action.get!
-    let i := counts[pos]?.getD 0
-    let a := (opts[i]?.bind (·.action)).getD fallback
-    let some nextState := fastTransition p path.state a | break
-    path := ⟨nextState, Solver.push path.moves a⟩
-    counts := next
-  return path.toPath
-
-/-- Evaluate all live-choice bindings that share one `parentId` sequentially so
-any shared menu claims preserve exact sequential precedence. -/
-private def evalForkGroup (p : Program) (c : Catalog) (g : Export) (awards : Array Guide.ClearAward)
-    (extra db : Corpus) (tapes : Std.HashMap String (Array InputTape))
-    (entries : Array (Guide.Menu × Array Fork)) : Results := Id.run do
+@[noinline] private def initForkGroupState (c : Catalog) (awards : Array Guide.ClearAward)
+    (entries : Array (Guide.Menu × Array Fork)) :
+    Results × Std.HashMap String PreparedCardSites × Std.HashMap String Guide.ClearAward := Id.run do
   let mut out : Results := {}
   let mut sitesByCard : Std.HashMap String PreparedCardSites := {}
   let mut awardByCard : Std.HashMap String Guide.ClearAward := {}
@@ -645,61 +565,92 @@ private def evalForkGroup (p : Program) (c : Catalog) (g : Export) (awards : Arr
     unless awardByCard.contains a.cardId do awardByCard := awardByCard.insert a.cardId a
   let cacheSites := fun (m : Std.HashMap String PreparedCardSites) (id : String) =>
     if m.contains id then m else m.insert id (prepareCardSites (sitesFor c id))
-  for (_,claims) in entries do
+  for (_, claims) in entries do
     for f in claims do
       out := expect out f.id
       sitesByCard := cacheSites (cacheSites (cacheSites (cacheSites sitesByCard f.choice) f.other) f.goal) f.target
-  for (m,initPending) in entries do
-    let mut pending := initPending
-    let binding := g.menus.find? (fun b => b.parentId == m.parentId && b.scriptMenuId == m.scriptMenuId)
-    unless binding.any (fun b => b.scriptMenuId == m.scriptMenuId && b.scope == m.scope &&
-        b.additionalScope == m.additionalScope && b.dateWrites == m.dateWrites && b.round == m.round &&
-        b.choiceNodes == m.choices.map (·.nodeId)) do
-      for f in pending do out := record out f.id false s!"{m.scriptMenuId} scoped binding differs from source"
-      continue
-    let .ok pos := sceneId m.scene >>= (atLine p · m.menuLine) | continue
-    let index := fun id => (m.choices.find? (·.nodeId == some id)).map (·.index)
-    let guidedPoints := extra.pool[pos]?.getD #[]
-    let points := guidedPoints ++ (db.pool[pos]?.getD #[])
-    for pt in points, n in [:points.size] do
-      let s := pt.path.state
-      let visible := fun id i =>
-        ((sitesByCard[id]?.map (·.sites)).getD #[]).any (·.matches s (.choose i) pt.memory) &&
-        (transition p s (.choose i)).isSome
-      let mut cache : Std.HashMap (String × String) Reached := {}
-      for f in pending do
-        let some i := index f.choice | continue
-        let some j := index f.other | continue
-        if i == j || !visible f.choice i || !visible f.other j then continue
-        -- After a witness, only a deterministic exclusion can change the
-        -- verdict. Check that arm first and stop at the next player input.
-        if out[f.id]!.status == "PASS" then
-          let key := (f.other,f.target)
-          if !cache.contains key then
-            let result := runArm p pt (.choose j) (sitesByCard[f.target]?.getD {})
-              awardByCard[f.target]? {} true
-            unless result matches .excluded _ do continue
-            cache := cache.insert key result
-          unless cache[key]! matches .excluded _ do continue
-        let source := if n < guidedPoints.size then "guided" else "corpus"
-        let origin := s!"{m.scriptMenuId} {source} trace {pt.hit.trace} step {pt.hit.start}, orbs {s.regs.read ⟨.g,0⟩}"
-        for (opt,id,k) in [(f.choice,f.goal,i),(f.other,f.target,j)] do
-          if !cache.contains (opt,id) then
-            let sites := sitesByCard[id]?.getD {}
-            let award := awardByCard[id]?
-            let mut result := Reached.unknown
-            for tape in tapes[id]?.getD #[{}] do
-              result := runArm p pt (.choose k) sites award tape
-              unless result matches .unknown do break
-            cache := cache.insert (opt,id) result
-          unless cache[(opt,id)]! matches .hit _ do break
-        let .hit left := cache[(f.choice,f.goal)]! | continue
-        match cache[(f.other,f.target)]! with
-        | .hit right => out := record out f.id true s!"{origin}: {left}, {right}"
-        | .excluded msg => out := record out f.id false s!"{origin}: {left}, option {j} {msg}"
-        | .unknown => pure ()
-      pending := pending.filter fun f => out[f.id]!.status != "ERROR"
-      if pending.isEmpty then break
+  return (out, sitesByCard, awardByCard)
+
+@[noinline] private def evalForkClaim (p : Program) (m : Guide.Menu)
+    (sitesByCard : Std.HashMap String PreparedCardSites)
+    (awardByCard : Std.HashMap String Guide.ClearAward)
+    (tapes : Std.HashMap String (Array InputTape))
+    (pt : Checkpoint) (n guidedCount : Nat) (f : Fork)
+    (cache : Std.HashMap (String × String) Reached) (out : Results) :
+    Std.HashMap (String × String) Reached × Results := Id.run do
+  let some i := (m.choices.find? (·.nodeId == some f.choice)).map (·.index) | return (cache, out)
+  let some j := (m.choices.find? (·.nodeId == some f.other)).map (·.index) | return (cache, out)
+  let s := pt.path.state
+  let visible := fun id idx =>
+    ((sitesByCard[id]?.map (·.sites)).getD #[]).any (·.matches s (.choose idx) pt.memory) &&
+    (transition p s (.choose idx)).isSome
+  if i == j || !visible f.choice i || !visible f.other j then return (cache, out)
+  let mut cache := cache
+  let mut out := out
+  -- After a witness, only a deterministic exclusion can change the
+  -- verdict. Check that arm first and stop at the next player input.
+  if out[f.id]!.status == "PASS" then
+    let key := (f.other, f.target)
+    if !cache.contains key then
+      let result := runArm p pt (.choose j) (sitesByCard[f.target]?.getD {})
+        awardByCard[f.target]? {} true
+      unless result matches .excluded _ do return (cache, out)
+      cache := cache.insert key result
+    unless cache[key]! matches .excluded _ do return (cache, out)
+  let source := if n < guidedCount then "guided" else "corpus"
+  let origin := s!"{m.scriptMenuId} {source} trace {pt.hit.trace} step {pt.hit.start}, orbs {s.regs.read ⟨.g, 0⟩}"
+  for (opt, id, k) in [(f.choice, f.goal, i), (f.other, f.target, j)] do
+    if !cache.contains (opt, id) then
+      let sites := sitesByCard[id]?.getD {}
+      let award := awardByCard[id]?
+      let mut result := Reached.unknown
+      for tape in tapes[id]?.getD #[{}] do
+        result := runArm p pt (.choose k) sites award tape
+        unless result matches .unknown do break
+      cache := cache.insert (opt, id) result
+    unless cache[(opt, id)]! matches .hit _ do break
+  let .hit left := cache[(f.choice, f.goal)]! | return (cache, out)
+  match cache[(f.other, f.target)]! with
+  | .hit right => out := record out f.id true s!"{origin}: {left}, {right}"
+  | .excluded msg => out := record out f.id false s!"{origin}: {left}, option {j} {msg}"
+  | .unknown => pure ()
+  return (cache, out)
+
+@[noinline] private def evalForkMenu (p : Program) (g : Export)
+    (sitesByCard : Std.HashMap String PreparedCardSites)
+    (awardByCard : Std.HashMap String Guide.ClearAward)
+    (extra db : Corpus) (tapes : Std.HashMap String (Array InputTape))
+    (m : Guide.Menu) (initPending : Array Fork) (out : Results) : Results := Id.run do
+  let mut out := out
+  let mut pending := initPending
+  let binding := g.menus.find? (fun b => b.parentId == m.parentId && b.scriptMenuId == m.scriptMenuId)
+  unless binding.any (fun b => b.scriptMenuId == m.scriptMenuId && b.scope == m.scope &&
+      b.additionalScope == m.additionalScope && b.dateWrites == m.dateWrites && b.round == m.round &&
+      b.choiceNodes == m.choices.map (·.nodeId)) do
+    for f in pending do out := record out f.id false s!"{m.scriptMenuId} scoped binding differs from source"
+    return out
+  let .ok pos := sceneId m.scene >>= (atLine p · m.menuLine) | return out
+  let guidedPoints := extra.pool[pos]?.getD #[]
+  let points := guidedPoints ++ (db.pool[pos]?.getD #[])
+  for pt in points, n in [:points.size] do
+    let mut cache : Std.HashMap (String × String) Reached := {}
+    for f in pending do
+      let (nextCache, nextOut) := evalForkClaim p m sitesByCard awardByCard tapes pt n guidedPoints.size f cache out
+      cache := nextCache
+      out := nextOut
+    pending := pending.filter fun f => out[f.id]!.status != "ERROR"
+    if pending.isEmpty then break
+  return out
+
+/-- Evaluate all live-choice bindings that share one `parentId` sequentially so
+any shared menu claims preserve exact sequential precedence. -/
+private def evalForkGroup (p : Program) (c : Catalog) (g : Export) (awards : Array Guide.ClearAward)
+    (extra db : Corpus) (tapes : Std.HashMap String (Array InputTape))
+    (entries : Array (Guide.Menu × Array Fork)) : Results := Id.run do
+  let (initOut, sitesByCard, awardByCard) := initForkGroupState c awards entries
+  let mut out := initOut
+  for (m, initPending) in entries do
+    out := evalForkMenu p g sitesByCard awardByCard extra db tapes m initPending out
   return out
 
 private def groupForkMenus (table : Guide.Menus) (claims : Array Fork) :
@@ -801,86 +752,116 @@ def prepare (p : Program) (c : Catalog) (book : Array Guide.Section) (table : Gu
   let baseSuggestions ← joinPrepareSuggestions suggestionTasks
   return ⟨p,c,book,table,db,picks,idx,forks,boundary,shared,exits,baseExpected,awards,clearAwards,baseSuggestions⟩
 
-private def evalObservationRange (prep : PreparedCorpus) (g : Export) (nodes : Nodes)
+@[noinline] private def evalCardsRow (prep : PreparedCorpus) (nodes : Nodes)
     (flags : List Nat) (endings : Std.HashMap String Nat)
-    (resumesByStart : Std.HashMap String (Array Resume)) (start stop : Nat) : Results := Id.run do
+    (resumesByStart : Std.HashMap String (Array Resume))
+    (trace : Nat) (ch : String) (ids : Array String) (step : Nat)
+    (s0 : Frame) (reached0 : Std.HashSet String) (forced0 : Std.HashMap String String)
+    (last0 : Std.HashMap String (String × Frame)) (out0 : Results) :
+    Frame × Std.HashSet String × Std.HashMap String String ×
+      Std.HashMap String (String × Frame) × Results := Id.run do
   let c := prep.catalog
   let picks := prep.picks
   let forks := prep.forks
   let boundary := prep.boundary
   let shared := prep.shared
   let exits := prep.exits
+  let mut s := s0
+  let mut reached := reached0
+  let mut forced := forced0
+  let mut last := last0
+  let mut out := out0
+  if let some (src, before) := last[ch]? then
+    last := last.erase ch
+    let arms := forks[src]!
+    let actual := ids.filter arms.contains
+    if let #[dst] := actual then
+      let choices := enabled nodes before src
+      let abstracted := boundary.contains src
+      let menu := exits.contains src || (shared.contains src && !picks.contains src)
+      let ok := if menu || abstracted then choices.contains dst else choices == [dst]
+      if let some ref := c.nodes[src]?.bind (·.conditionRef) then
+        if let #[edge] := c.chapters[ch]!.edges.filter (·.fromId == dst) then
+          forced := forced.insert edge.to ref.nodeId
+      -- A direct continuation without a choice card retains the
+      -- menu visit. A bypass would have no answer at all.
+      if exits.contains src && !picks.contains dst then
+        out := record out ("exit/" ++ src) (ok && s.current[src]? == some src)
+          s!"VM trace {trace} step {step}, direct exit to {dst}"
+      out := record out (src ++ "/" ++ dst) ok
+        s!"VM trace {trace} step {step}, enabled {choices}, boundary={abstracted}"
+  for id in ids do
+    if forks.contains id then last := last.insert ch (id, s)
+    if endings.contains id then reached := reached.insert id
+    for r in resumesByStart[id]?.getD #[] do
+      if !r.school.all (fun (k, v) => s.school[k]? == v) ||
+          s.g 0 != r.orbs || flags.any (fun flag => r.clears.contains flag != (s.g flag != 0)) then continue
+      let differences := r.current.filter fun (k, v) => s.current[k]? != v
+      -- Require all other supplied facts and an executed forcing
+      -- arm. A different answer alone never refutes a partial map.
+      let contradiction := differences.any fun (question, choice) =>
+        let observed := s.current[question]?
+        let dst := if observed.isSome then question else id
+        observed.isSome != choice.isSome && forced[dst]?.any fun key =>
+          r.current.contains (key, s.current[key]?)
+      if differences.isEmpty || (differences.size == 1 && contradiction) then
+        out := record out (resumeId r) (r.accepted == differences.isEmpty)
+          s!"VM trace {trace} step {step}, mismatches {reprStr differences}, accepted={r.accepted}"
+    let compiled := nodes[id]?.bind (·.pick)
+    if compiled != picks[id]? then
+      out := record out ("pick/" ++ id) false s!"VM choice {picks[id]?}, compiled {compiled}"
+    s := observe nodes picks s id
+  return (s, reached, forced, last, out)
+
+@[noinline] private def evalObservationTrace (prep : PreparedCorpus) (g : Export) (nodes : Nodes)
+    (flags : List Nat) (endings : Std.HashMap String Nat)
+    (resumesByStart : Std.HashMap String (Array Resume))
+    (trace : Nat) (out0 : Results) : Results := Id.run do
+  let rows := prep.db.observations[trace]!
+  let mut out := out0
+  let mut s : Frame := {}
+  let mut written : Std.HashSet Nat := {}
+  let mut reached : Std.HashSet String := {}
+  let mut forced : Std.HashMap String String := {}
+  let mut last : Std.HashMap String (String × Frame) := {}
+  for row in rows do
+    match row with
+    | .input .. => continue
+    | .enter regs =>
+      last := {}
+      written := {}
+      reached := {}
+      forced := {}
+      s := {regs, school := s.school}
+    | .global i v =>
+      s := {s with regs := s.regs.write ⟨.g, i⟩ v}
+      if v == 1 then written := written.insert i
+    | .transfer save =>
+      if save then s := {s with school := s.current}
+      else out := transfer g s out
+    | .cards ch ids step =>
+      let (s', reached', forced', last', out') :=
+        evalCardsRow prep nodes flags endings resumesByStart trace ch ids step s reached forced last out
+      s := s'
+      reached := reached'
+      forced := forced'
+      last := last'
+      out := out'
+    -- The clear write can precede or follow its presentation card.
+    for id in reached do
+      let flag := endings[id]!
+      if written.contains flag then
+        let op := nodes[id]?.bind (·.award)
+        out := record out ("clear/" ++ id) (op.any fun a => a.flag == flag && a.orbs == 0)
+          s!"VM trace {trace} wrote G[{flag}] in the ending run"
+  return out
+
+private def evalObservationRange (prep : PreparedCorpus) (g : Export) (nodes : Nodes)
+    (flags : List Nat) (endings : Std.HashMap String Nat)
+    (resumesByStart : Std.HashMap String (Array Resume)) (start stop : Nat) : Results := Id.run do
   let mut out : Results := {}
   for trace in [start:stop] do
-    let rows := prep.db.observations[trace]!
-    let mut s : Frame := {}
-    let mut written : Std.HashSet Nat := {}
-    let mut reached : Std.HashSet String := {}
-    let mut forced : Std.HashMap String String := {}
-    let mut last : Std.HashMap String (String × Frame) := {}
-    for row in rows do
-      match row with
-      | .input .. => continue
-      | .enter regs =>
-        last := {}
-        written := {}
-        reached := {}
-        forced := {}
-        s := {regs, school := s.school}
-      | .global i v =>
-        s := {s with regs := s.regs.write ⟨.g,i⟩ v}
-        if v == 1 then written := written.insert i
-      | .transfer save =>
-        if save then s := {s with school := s.current}
-        else out := transfer g s out
-      | .cards ch ids step =>
-        if let some (src,before) := last[ch]? then
-          last := last.erase ch
-          let arms := forks[src]!
-          let actual := ids.filter arms.contains
-          if let #[dst] := actual then
-            let choices := enabled nodes before src
-            let abstracted := boundary.contains src
-            let menu := exits.contains src || (shared.contains src && !picks.contains src)
-            let ok := if menu || abstracted then choices.contains dst else choices == [dst]
-            if let some ref := c.nodes[src]?.bind (·.conditionRef) then
-              if let #[edge] := c.chapters[ch]!.edges.filter (·.fromId == dst) then
-                forced := forced.insert edge.to ref.nodeId
-            -- A direct continuation without a choice card retains the
-            -- menu visit. A bypass would have no answer at all.
-            if exits.contains src && !picks.contains dst then
-              out := record out ("exit/" ++ src) (ok && s.current[src]? == some src)
-                s!"VM trace {trace} step {step}, direct exit to {dst}"
-            out := record out (src ++ "/" ++ dst) ok
-              s!"VM trace {trace} step {step}, enabled {choices}, boundary={abstracted}"
-        for id in ids do
-          if forks.contains id then last := last.insert ch (id,s)
-          if endings.contains id then reached := reached.insert id
-          for r in resumesByStart[id]?.getD #[] do
-            if !r.school.all (fun (k,v) => s.school[k]? == v) ||
-                s.g 0 != r.orbs || flags.any (fun flag => r.clears.contains flag != (s.g flag != 0)) then continue
-            let differences := r.current.filter fun (k,v) => s.current[k]? != v
-            -- Require all other supplied facts and an executed forcing
-            -- arm. A different answer alone never refutes a partial map.
-            let contradiction := differences.any fun (question,choice) =>
-              let observed := s.current[question]?
-              let dst := if observed.isSome then question else id
-              observed.isSome != choice.isSome && forced[dst]?.any fun key =>
-                r.current.contains (key,s.current[key]?)
-            if differences.isEmpty || (differences.size == 1 && contradiction) then
-              out := record out (resumeId r) (r.accepted == differences.isEmpty)
-                s!"VM trace {trace} step {step}, mismatches {reprStr differences}, accepted={r.accepted}"
-          let compiled := nodes[id]?.bind (·.pick)
-          if compiled != picks[id]? then
-            out := record out ("pick/" ++ id) false s!"VM choice {picks[id]?}, compiled {compiled}"
-          s := observe nodes picks s id
-      -- The clear write can precede or follow its presentation card.
-      for id in reached do
-        let flag := endings[id]!
-        if written.contains flag then
-          let op := nodes[id]?.bind (·.award)
-          out := record out ("clear/" ++ id) (op.any fun a => a.flag == flag && a.orbs == 0)
-            s!"VM trace {trace} wrote G[{flag}] in the ending run"
+    out := evalObservationTrace prep g nodes flags endings resumesByStart trace out
   return out
 
 inductive EvalScope where

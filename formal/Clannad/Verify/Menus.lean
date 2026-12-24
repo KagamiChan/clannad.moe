@@ -473,100 +473,126 @@ def launchDownstream (p : Program) (graph : Graph) (c : Catalog) (book : Array G
   return ⟨initial, previous, requiresScene 6428, strategy, needMenus, needLights,
     table, p, c, book, groupJobs, strategyJobs, secondJob, partnerJobs⟩
 
-/-- Join `launchDownstream` leaf tasks on the main thread and assemble findings. -/
-def joinDownstream (jobs : DownstreamJobs) : IO (Corpus × Downstream × Array Finding) := do
-  let mut cache := jobs.cache
-  let mut rows := #[]
+@[noinline] private def joinGroupJobs (cache : Downstream)
+    (groupJobs : Array ((Nat × Nat) × _root_.Task (Except IO.Error (R (Array (Cursor × Nat)))))) :
+    IO (Downstream × Std.HashMap (Nat × Nat) (Option String)) := do
+  let mut cache := cache
   let mut groupErrors : Std.HashMap (Nat × Nat) (Option String) := {}
-  for ((sc,line),job) in jobs.groupJobs do
+  for ((sc, line), job) in groupJobs do
     match ← IO.wait job >>= IO.ofExcept with
     | .ok opts =>
       for opt in opts do
-        cache := {cache with seen := cache.seen.insert opt}
-      cache := {cache with groups := cache.groups.insert (sc,line)}
+        cache := { cache with seen := cache.seen.insert opt }
+      cache := { cache with groups := cache.groups.insert (sc, line) }
     | .error err =>
-      groupErrors := groupErrors.insert (sc,line) (some err)
+      groupErrors := groupErrors.insert (sc, line) (some err)
+  return (cache, groupErrors)
+
+@[noinline] private def joinStrategyJobs (cache : Downstream) (rows : Array Finding)
+    (strategyJobs : Array (Bool × Option (Array Finding) ×
+      Option (_root_.Task (Except IO.Error (Array Finding × Option String))))) :
+    IO (Downstream × Array Finding × Bool × Std.HashMap Bool (Option String)) := do
+  let mut cache := cache
+  let mut rows := rows
   let mut checkedStrategy := true
   let mut strategyErrors : Std.HashMap Bool (Option String) := {}
-  for (empty, prev?, job?) in jobs.strategyJobs do
+  for (empty, prev?, job?) in strategyJobs do
     if let some prev := prev? then
       rows := rows ++ prev
     else if let some job := job? then
       let (results, localError) ← IO.wait job >>= IO.ofExcept
-      let (groupRows,checked) := strategyGate results empty localError
+      let (groupRows, checked) := strategyGate results empty localError
       let failure := strategyFailure results localError
       strategyErrors := strategyErrors.insert empty failure
       if checked then
-        cache := {cache with strategies := cache.strategies.insert empty results}
+        cache := { cache with strategies := cache.strategies.insert empty results }
       else checkedStrategy := false
       rows := rows ++ groupRows
+  return (cache, rows, checkedStrategy, strategyErrors)
+
+@[noinline] private def appendHiddenMenuFindings (p : Program) (table : Guide.Menus)
+    (cache : Downstream) (groupErrors : Std.HashMap (Nat × Nat) (Option String))
+    (strategyError : Option String) (rows : Array Finding) : IO (Array Finding) := do
+  let mut rows := rows
+  for m in table.hidden do
+    let sc ← IO.ofExcept (sceneId m.scene)
+    let pos ← IO.ofExcept (atLine p sc m.menuLine)
+    for opt in m.choices do
+      let key := s!"{m.scriptMenuId}/{opt.index}"
+      let seen := cache.seen.contains (pos, opt.index)
+      let lastError := hiddenMenuLastError groupErrors strategyError sc m.menuLine
+      let groupNote := if lastError.isNone && sc != 6428 then hiddenMenuGroupNote groupErrors sc else none
+      rows := rows.push (finding "hiddenMenu" key
+        (if seen then "PASS" else "EVIDENCE_GAP") (hiddenMenuMessage seen lastError groupNote) none)
+  return rows
+
+@[noinline] private def joinPartnerJobs (cache : Downstream) (rows : Array Finding)
+    (partnerJobs : Array (String × Guide.Variant × Array Nat ×
+      Option (_root_.Task (Except IO.Error (Array Nat))))) :
+    IO (Downstream × Array Finding) := do
+  let mut cache := cache
+  let mut rows := rows
+  for (key, v, initProved, job?) in partnerJobs do
+    let proved ← match job? with
+      | some job => IO.wait job >>= IO.ofExcept
+      | none => pure initProved
+    if initProved.isEmpty && !proved.isEmpty then
+      cache := { cache with partners := cache.partners.insert key proved }
+    for opt in v.choices do
+      let rowKey := s!"{v.id}/{opt.index}"
+      rows := rows.push (if proved.contains opt.index then
+        finding "partner" rowKey "PASS"
+          "checked the final shot and route dispatch" none
+      else finding "partner" rowKey "EVIDENCE_GAP"
+        "no checked dispatch from this roster" none)
+  return (cache, rows)
+
+/-- Join `launchDownstream` leaf tasks on the main thread and assemble findings. -/
+def joinDownstream (jobs : DownstreamJobs) : IO (Corpus × Downstream × Array Finding) := do
+  let (cache, groupErrors) ← joinGroupJobs jobs.cache jobs.groupJobs
+  let (cache, rows, checkedStrategy, strategyErrors) ← joinStrategyJobs cache #[] jobs.strategyJobs
+  let mut cache := cache
+  let mut rows := rows
   if checkedStrategy && jobs.requires6428 then
-    cache := {cache with seen := (cache.seen.insert (jobs.strategy,0)).insert (jobs.strategy,1)}
+    cache := { cache with seen := (cache.seen.insert (jobs.strategy, 0)).insert (jobs.strategy, 1) }
   if jobs.needLights then
     let second ← match cache.second, jobs.secondJob with
       | some row, _ => pure row
       | none, some job => IO.wait job >>= IO.ofExcept
       | none, none => pure (secondLightFinding jobs.p jobs.c jobs.book jobs.db)
     rows := rows.push second
-    if second.status == "PASS" then cache := {cache with second := some second}
+    if second.status == "PASS" then cache := { cache with second := some second }
   let strategyError := match strategyErrors[true]?.getD none with
     | some error => some error
     | none => strategyErrors[false]?.getD none
   if jobs.needMenus then
-    for m in jobs.table.hidden do
-      let sc ← IO.ofExcept (sceneId m.scene)
-      let pos ← IO.ofExcept (atLine jobs.p sc m.menuLine)
-      for opt in m.choices do
-        let key := s!"{m.scriptMenuId}/{opt.index}"
-        let seen := cache.seen.contains (pos,opt.index)
-        let lastError := hiddenMenuLastError groupErrors strategyError sc m.menuLine
-        let groupNote := if lastError.isNone && sc != 6428 then hiddenMenuGroupNote groupErrors sc else none
-        rows := rows.push (finding "hiddenMenu" key
-          (if seen then "PASS" else "EVIDENCE_GAP") (hiddenMenuMessage seen lastError groupNote) none)
-    for (key, v, initProved, job?) in jobs.partnerJobs do
-      let proved ← match job? with
-        | some job => IO.wait job >>= IO.ofExcept
-        | none => pure initProved
-      if initProved.isEmpty && !proved.isEmpty then
-        cache := {cache with partners := cache.partners.insert key proved}
-      for opt in v.choices do
-        let rowKey := s!"{v.id}/{opt.index}"
-        rows := rows.push (if proved.contains opt.index then
-          finding "partner" rowKey "PASS"
-            "checked the final shot and route dispatch" none
-        else finding "partner" rowKey "EVIDENCE_GAP"
-          "no checked dispatch from this roster" none)
-  return (jobs.db,cache,rows)
+    rows ← appendHiddenMenuFindings jobs.p jobs.table cache groupErrors strategyError rows
+    let (nextCache, nextRows) ← joinPartnerJobs cache rows jobs.partnerJobs
+    cache := nextCache
+    rows := nextRows
+  return (jobs.db, cache, rows)
 
-def downstream (p : Program) (graph : Graph) (c : Catalog) (book : Array Guide.Section)
-    (table : Guide.Menus) (idx : Tags) (initial : Corpus) (discoverArms : Bool)
-    (needMenus needLights : Bool) (previous : Downstream := {}) : IO (Corpus × Downstream × Array Finding) := do
-  if !discoverArms then
-    let jobs ← launchDownstream p graph c book table initial needMenus needLights previous
-    return ← joinDownstream jobs
-  let mut db := initial
-  let mut cache := previous
-  let hidden := if needMenus then table.hidden else #[]
-  let requiresScene := fun sc => hidden.any fun m => (sceneId m.scene).toOption == some sc
-  let mut rows := #[]
+@[noinline] private def runDiscoverGroups (p : Program) (graph : Graph) (c : Catalog) (idx : Tags)
+    (discoverArms : Bool) (requiresScene : Nat → Bool) (db : Corpus) (cache : Downstream) :
+    IO (Corpus × Downstream × Std.HashMap (Nat × Nat) (Option String)) := do
+  let mut db := db
+  let mut cache := cache
   let mut groupErrors : Std.HashMap (Nat × Nat) (Option String) := {}
-  let traceIndex := none
   let replayArms : ArmReplay := fun start stop marker => walkArms p start stop marker
   let mut groups : Array ((Nat × Nat) × (Path → R (Array Arm))) := #[
-    ((7500,1243),fun root => misaeArmsAt p root replayArms),((555,283),fun root => bookArmsAt p root replayArms)]
+    ((7500, 1243), fun root => misaeArmsAt p root replayArms),
+    ((555, 283), fun root => bookArmsAt p root replayArms)]
   for join in localJoins do
-    groups := groups.push (join.position,fun path => do
+    groups := groups.push (join.position, fun path => do
       let next ← atLine p join.nextMenu.1 join.nextMenu.2
       let arms ← replayArms path (.cursors [next]) none
       localAgreement p graph c join arms
       return arms)
-  let strategy ← IO.ofExcept (atLine p 6428 4542)
-  let menus := gameMenus p
-  for ((sc,line),check) in groups do
-    if cache.groups.contains (sc,line) || !requiresScene sc then continue
+  for ((sc, line), check) in groups do
+    if cache.groups.contains (sc, line) || !requiresScene sc then continue
     let pos ← IO.ofExcept (atLine p sc line)
     let paths := db.atSite pos
-    if paths.isEmpty then groupErrors := groupErrors.insert (sc,line) (some "no reachable checkpoint candidates")
+    if paths.isEmpty then groupErrors := groupErrors.insert (sc, line) (some "no reachable checkpoint candidates")
     let mut lastError : Option String := none
     let mut checked := false
     for path in paths do
@@ -578,16 +604,27 @@ def downstream (p : Program) (graph : Graph) (c : Catalog) (book : Array Guide.S
         -- an arm which is not itself a displayed guide option.
         for arm in arms do
           for opt in arm.decisions do
-            cache := {cache with seen := cache.seen.insert opt}
-        cache := {cache with groups := cache.groups.insert (sc,line)}
+            cache := { cache with seen := cache.seen.insert opt }
+        cache := { cache with groups := cache.groups.insert (sc, line) }
         checked := true
         break
     unless checked do
-      groupErrors := groupErrors.insert (sc,line) (some (lastError.getD "no reachable checkpoint candidates"))
+      groupErrors := groupErrors.insert (sc, line) (some (lastError.getD "no reachable checkpoint candidates"))
+  return (db, cache, groupErrors)
+
+@[noinline] private def runDiscoverStrategies (p : Program) (graph : Graph) (c : Catalog)
+    (book : Array Guide.Section) (idx : Tags) (initial : Corpus) (discoverArms : Bool)
+    (strategy : Cursor) (needLights : Bool) (requires6428 : Bool)
+    (db : Corpus) (cache : Downstream) (rows : Array Finding) :
+    IO (Corpus × Downstream × Array Finding × Bool × Std.HashMap Bool (Option String)) := do
+  let mut db := db
+  let mut cache := cache
+  let mut rows := rows
   let mut checkedStrategy := true
   let mut strategyErrors : Std.HashMap Bool (Option String) := {}
-  for empty in [true,false] do
-    unless needLights || requiresScene 6428 do break
+  let traceIndex := none
+  for empty in [true, false] do
+    unless needLights || requires6428 do break
     if let some previous := cache.strategies[empty]? then
       rows := rows ++ previous
       continue
@@ -596,72 +633,94 @@ def downstream (p : Program) (graph : Graph) (c : Catalog) (book : Array Guide.S
     let mut candidates := 0
     for path in db.atSite strategy do
       let regs := path.state.regs
-      unless regs.read ⟨.g,2⟩ == 1 && regs.read ⟨.g,32⟩ == 0 &&
-          (regs.read ⟨.g,0⟩ == 0) == empty do continue
+      unless regs.read ⟨.g, 2⟩ == 1 && regs.read ⟨.g, 32⟩ == 0 &&
+          (regs.read ⟨.g, 0⟩ == 0) == empty do continue
       candidates := candidates + 1
       match (if discoverArms then lightArmsAt p path (base := some graph)
         else savedLightArms p initial path traceIndex) with
       | .error err => strategyError := some err
       | .ok arms =>
         db ← addArms p idx db discoverArms arms
-        for (i,arm) in arms.toList.enum do
+        for (i, arm) in arms.toList.enum do
           let f := outcomeFinding p c book arm 6429 (!empty && i == 1) (i == 1)
-          results := results.push {f with id := f.id ++ (if empty then "/empty" else "")}
+          results := results.push { f with id := f.id ++ (if empty then "/empty" else "") }
         break
     let localError := if candidates == 0 then some "no reachable checkpoint prefix carries this inventory"
       else strategyError
-    let (groupRows,checked) := strategyGate results empty localError
+    let (groupRows, checked) := strategyGate results empty localError
     let failure := strategyFailure results localError
     strategyErrors := strategyErrors.insert empty failure
     if checked then
-      cache := {cache with strategies := cache.strategies.insert empty results}
+      cache := { cache with strategies := cache.strategies.insert empty results }
     else checkedStrategy := false
     rows := rows ++ groupRows
+  return (db, cache, rows, checkedStrategy, strategyErrors)
+
+@[noinline] private def runDiscoverPartners (p : Program) (table : Guide.Menus) (idx : Tags)
+    (discoverArms : Bool) (menus : Array GameMenu) (db : Corpus) (cache : Downstream)
+    (rows : Array Finding) : IO (Corpus × Downstream × Array Finding) := do
+  let mut db := db
+  let mut cache := cache
+  let mut rows := rows
+  let replayArms : ArmReplay := fun start stop marker => walkArms p start stop marker
+  for m in table.bindings do
+    for v in m.variants.getD #[] do
+      let sc ← IO.ofExcept (sceneId m.scene)
+      let key := m.scriptMenuId ++ "/" ++ v.id
+      let mut proved := cache.partners[key]?.getD #[]
+      if proved.isEmpty then
+        if let #[site] := menus.filter (fun x => x.cursor.scene == sc && exactOptions x.choices v.choices) then
+          for path in db.atSite site.cursor do
+            let .ok arms := partnerArmsAt p site v path replayArms | continue
+            db ← addArms p idx db discoverArms (arms.map (·.path))
+            for arm in arms do proved := proved.push arm.decisions.head!.2
+            cache := { cache with partners := cache.partners.insert key proved }
+            break
+      for opt in v.choices do
+        let rowKey := s!"{v.id}/{opt.index}"
+        rows := rows.push (if proved.contains opt.index then
+          finding "partner" rowKey "PASS"
+            "checked the final shot and route dispatch" none
+        else finding "partner" rowKey "EVIDENCE_GAP"
+          "no checked dispatch from this roster" none)
+  return (db, cache, rows)
+
+def downstream (p : Program) (graph : Graph) (c : Catalog) (book : Array Guide.Section)
+    (table : Guide.Menus) (idx : Tags) (initial : Corpus) (discoverArms : Bool)
+    (needMenus needLights : Bool) (previous : Downstream := {}) : IO (Corpus × Downstream × Array Finding) := do
+  if !discoverArms then
+    let jobs ← launchDownstream p graph c book table initial needMenus needLights previous
+    return ← joinDownstream jobs
+  let hidden := if needMenus then table.hidden else #[]
+  let requiresScene := fun sc => hidden.any fun m => (sceneId m.scene).toOption == some sc
+  let strategy ← IO.ofExcept (atLine p 6428 4542)
+  let menus := gameMenus p
+  let (db, cache, groupErrors) ← runDiscoverGroups p graph c idx discoverArms requiresScene initial previous
+  let (db, cache, rows, checkedStrategy, strategyErrors) ←
+    runDiscoverStrategies p graph c book idx initial discoverArms strategy needLights (requiresScene 6428) db cache #[]
+  let mut db := db
+  let mut cache := cache
+  let mut rows := rows
   if checkedStrategy && requiresScene 6428 then
     -- Both inventory groups share this checkpoint. A fully checked pair is
     -- enough to gate its hidden menus; no trace provenance is retained.
-    cache := {cache with seen := (cache.seen.insert (strategy,0)).insert (strategy,1)}
+    cache := { cache with seen := (cache.seen.insert (strategy, 0)).insert (strategy, 1) }
   if needLights then
     let second := match cache.second with
       | some row => row
       | none => secondLightFinding p c book db
     rows := rows.push second
-    if second.status == "PASS" then cache := {cache with second := some second}
+    if second.status == "PASS" then cache := { cache with second := some second }
   let strategyError := match strategyErrors[true]?.getD none with
     | some error => some error
     | none => strategyErrors[false]?.getD none
   if needMenus then
-    for m in table.hidden do
-      let sc ← IO.ofExcept (sceneId m.scene)
-      let pos ← IO.ofExcept (atLine p sc m.menuLine)
-      for opt in m.choices do
-        let key := s!"{m.scriptMenuId}/{opt.index}"
-        let seen := cache.seen.contains (pos,opt.index)
-        let lastError := hiddenMenuLastError groupErrors strategyError sc m.menuLine
-        let groupNote := if lastError.isNone && sc != 6428 then hiddenMenuGroupNote groupErrors sc else none
-        rows := rows.push (finding "hiddenMenu" key
-          (if seen then "PASS" else "EVIDENCE_GAP") (hiddenMenuMessage seen lastError groupNote) none)
-    for m in table.bindings do
-      for v in m.variants.getD #[] do
-        let sc ← IO.ofExcept (sceneId m.scene)
-        let key := m.scriptMenuId ++ "/" ++ v.id
-        let mut proved := cache.partners[key]?.getD #[]
-        if proved.isEmpty then
-          if let #[site] := menus.filter (fun x => x.cursor.scene == sc && exactOptions x.choices v.choices) then
-            for path in db.atSite site.cursor do
-              let .ok arms := partnerArmsAt p site v path replayArms | continue
-              db ← addArms p idx db discoverArms (arms.map (·.path))
-              for arm in arms do proved := proved.push arm.decisions.head!.2
-              cache := {cache with partners := cache.partners.insert key proved}
-              break
-        for opt in v.choices do
-          let key := s!"{v.id}/{opt.index}"
-          rows := rows.push (if proved.contains opt.index then
-            finding "partner" key "PASS"
-              "checked the final shot and route dispatch" none
-          else finding "partner" key "EVIDENCE_GAP"
-            "no checked dispatch from this roster" none)
-  return (db,cache,rows)
+    rows ← appendHiddenMenuFindings p table cache groupErrors strategyError rows
+    let (nextDb, nextCache, nextRows) ← runDiscoverPartners p table idx discoverArms menus db cache rows
+    db := nextDb
+    cache := nextCache
+    rows := nextRows
+  return (db, cache, rows)
 
 /-- Verify the single choice step from a cached `EdgeStart` (or from a single
 prefix replay when uncached) via `replayVisits`, matching `checkCertificate` by

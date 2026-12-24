@@ -269,4 +269,462 @@ def worklistHistoryTest (sections : Array Guide.Section) (table : Guide.Menus) (
   bridgeRunTest
   inventoryProfileTest sections table db runs
 
+/-- Only the final parent condition may withdraw derived siblings. One mapped
+side is not enough; both sides withdraw the v=0 and opposite-polarity searches
+as well. -/
+private def conditionWitnessRetirementTest : IO Unit := do
+  let a : Slot := ⟨.f,1⟩
+  let b : Slot := ⟨.f,2⟩
+  let writer := fun id slot => Scene.mk id #[] (.flat #[⟨1,.set slot (.lit 1)⟩,⟨2,.ret⟩])
+  let dest := Scene.mk 30 #[] (.flat #[⟨1,.test (.read a) 1⟩,⟨2,.returnmenu⟩])
+  let inverse := Scene.mk 31 #[] (.flat #[
+    ⟨1,.test (.bin .eq (.read a) (.lit 0)) 1⟩,⟨2,.returnmenu⟩])
+  let first := Scene.mk 1 #[] (.flat #[⟨1,.call 10 0⟩,⟨2,.call 20 0⟩,⟨3,.jump 30 0⟩])
+  let onlyA := Scene.mk 2 #[] (.flat #[⟨1,.call 10 0⟩,⟨2,.jump 30 0⟩])
+  let onlyB := Scene.mk 3 #[] (.flat #[⟨1,.call 20 0⟩,⟨2,.jump 30 0⟩])
+  let empty := Scene.mk 4 #[] (.flat #[⟨1,.jump 30 0⟩])
+  let p := Program.mk [first,onlyA,onlyB,writer 10 a,writer 20 b,dest,inverse,empty]
+    #[⟨1,1,.lit 1⟩,⟨2,2,.lit 1⟩,⟨3,3,.lit 1⟩,⟨4,4,.lit 1⟩] ⟨.g,0⟩ #[] #[]
+  let node := fun id kind (point : Guide.ScriptPoint) =>
+    ({id,kind,scriptPoints := some #[point],jumps := #[],routeBadges := #[]} : Guide.Node)
+  let writerNode := fun id scene => node id "option" {scene := scene,line := 1}
+  let parent := {node "conjunct" "condition" {scene := "seen30.ss",line := 1,conjunct := some 0,stage := some 1}
+    with
+    scriptPoints := some #[
+      {scene := "seen30.ss",line := 1,conjunct := some 0,stage := some 1},
+      {scene := "seen31.ss",line := 1,stage := some 1}],
+    conditionRef := some ⟨"test","A"⟩}
+  let ch : Guide.Section := {
+    sectionId := "test",route := ""
+    subgraphs := #[],nodes := #[writerNode "A" "seen10.ss",writerNode "B" "seen20.ss",parent],edges := #[]}
+  let c ← IO.ofExcept (catalog p #[ch] {})
+  let pending := (workItems p #[ch] c #[] #[] {only := some .history}).filter
+    (·.key.1 == "conditionWitness") |>.map fun t => ({task := t} : Pending)
+  unless pending.size == 4 do
+    throw (IO.userError "condition witness tasks lost their parent condition")
+  unless pending.all (fun e => e.task.reportKey == ("conditionRef","conjunct")) do
+    throw (IO.userError "condition witness tasks did not map to their parent condition report row")
+  let corpusOf := fun (entries : List Nat) => do
+    let mut db : Corpus := {}
+    for i in entries do
+      let some start := ({} : Path).step p (.enter i)
+        | throw (IO.userError "unreachable condition witness fixture")
+      db ← IO.ofExcept (db.add p (tags p #[ch] c) (continueFork p start))
+    return db
+  let oneSided ← corpusOf [0,1]
+  let (kept,_) := retireSatisfied p c #[ch] oneSided {} pending
+  unless kept.size == pending.size do
+    throw (IO.userError "one side of a condition witness withdrew its siblings")
+  let full ← corpusOf [0,1,3]
+  let (kept,withdrawn) := retireSatisfied p c #[ch] full {} pending
+  unless kept.isEmpty && withdrawn == pending.size do
+    throw (IO.userError "a complete condition witness did not withdraw every sibling")
+
+/-- Production-built `conditionChoice` siblings: `workItems` derives them from a
+parent whose children carry no explicit choice, and the final parent check
+resolves each arm through `precedingChoice`. -/
+private def conditionChoiceRetirementTest : IO Unit := do
+  let slot : Slot := ⟨.f,0⟩
+  let code := Code.flat #[
+    ⟨10,.menu slot #[⟨1,some 1⟩,⟨2,some 2⟩]⟩,
+    ⟨20,.test (.bin .eq (.read slot) (.lit 0)) 2⟩,
+    ⟨30,.returnmenu⟩]
+  let p : Program := ⟨[Scene.mk 40 #[] code],#[⟨1,40,.lit 1⟩],⟨.g,0⟩,#[],#[]⟩
+  let menuSite : Cursor := ⟨40,0⟩
+  let guardSite : Cursor := ⟨40,1⟩
+  let guard : Expr := .bin .eq (.read slot) (.lit 0)
+  let ref := fun (id : String) => (⟨"test",id⟩ : Guide.Ref)
+  let bare : String → String → Guide.Node := fun id kind =>
+    ({id,kind,jumps := #[],routeBadges := #[]} : Guide.Node)
+  let parent : Guide.Node := {(bare "parent" "condition") with conditionRef := some (ref "menuA")}
+  let child := bare "child" "option"
+  let nodes : Std.HashMap String Guide.Node :=
+    ({} : Std.HashMap String Guide.Node).insert "parent" parent
+      |>.insert "child" child
+      |>.insert "menuA" (bare "menuA" "selection")
+      |>.insert "opt1" (bare "opt1" "option") |>.insert "opt2" (bare "opt2" "option")
+  let sections : Std.HashMap String String :=
+    ({} : Std.HashMap String String).insert "parent" "test"
+      |>.insert "child" "test" |>.insert "menuA" "test"
+      |>.insert "opt1" "test" |>.insert "opt2" "test"
+  let siteAt := fun (cursor : Cursor) => (⟨cursor,none,none,none,0⟩ : Observation)
+  let goals : Std.HashMap String (Array Observation) :=
+    ({} : Std.HashMap String (Array Observation)).insert "menuA" #[siteAt menuSite]
+      |>.insert "opt1" #[⟨menuSite,some (.choose 0),none,none,0⟩]
+      |>.insert "opt2" #[⟨menuSite,some (.choose 1),none,none,0⟩]
+      |>.insert "parent" #[siteAt guardSite]
+      |>.insert "child" #[⟨guardSite,none,some (guard,true),none,0⟩]
+  let ch : Guide.Section := {
+    sectionId := "test",route := ""
+    subgraphs := #[],nodes := #[parent,child],
+    edges := #[⟨"e1","parent","child",none⟩]}
+  let c : Catalog := {
+    chapters := ({} : Std.HashMap String Guide.Section).insert "test" ch
+    nodes,sectionsByNode := sections,goals
+    menuPairs := #[("menuA","opt1"),("menuA","opt2")] }
+  let pending := (workItems p #[ch] c #[] #[] {only := some .history}).map
+    fun t => ({task := t} : Pending)
+  unless pending.size == 2 && pending.all (fun e =>
+      e.task.key.1.startsWith "conditionChoice/parent/") do
+    throw (IO.userError "workItems did not derive the conditionChoice sibling group")
+  unless pending.all (fun e => e.task.reportKey == ("conditionRef","parent")) do
+    throw (IO.userError "condition choice tasks did not map to their parent condition report row")
+  let mut db : Corpus := {}
+  for i in [0,1] do
+    let some entered := ({} : Path).step p (.enter 0)
+      | throw (IO.userError "unreachable condition choice fixture")
+    let some chosen := entered.step p (.choose i)
+      | throw (IO.userError "unreachable condition choice arm")
+    let some ended := chosen.step p .advance
+      | throw (IO.userError "unreachable condition choice guard")
+    db ← IO.ofExcept (db.add p (tags p #[ch] c) ended)
+  let (kept,withdrawn) := retireSatisfied p c #[ch] db {} pending
+  unless kept.isEmpty && withdrawn == pending.size do
+    throw (IO.userError "a complete condition choice did not withdraw its sibling group")
+
+/-- Explicit condition children withdraw only when every required child already
+has choice evidence. -/
+private def conditionExplicitChoiceTest : IO Unit := do
+  let code := Code.flat #[
+    ⟨10,.menu ⟨.f,0⟩ #[⟨1,some 1⟩,⟨2,some 2⟩]⟩,
+    ⟨11,.returnmenu⟩]
+  let p : Program := ⟨[Scene.mk 40 #[] code],#[⟨1,40,.lit 1⟩],⟨.g,0⟩,#[],#[]⟩
+  let ref := fun (id : String) => (⟨"test",id⟩ : Guide.Ref)
+  let bare : String → String → Guide.Node := fun id kind =>
+    ({id,kind,jumps := #[],routeBadges := #[]} : Guide.Node)
+  let parent : Guide.Node := {(bare "parent" "condition") with conditionRef := some (ref "menuA")}
+  let option : String → String → Guide.Node := fun id opt =>
+    {(bare id "option") with choiceRef := some (ref opt)}
+  let c1 := option "c1" "opt1"
+  let c2 := option "c2" "opt2"
+  let nodes : Std.HashMap String Guide.Node :=
+    ({} : Std.HashMap String Guide.Node).insert "parent" parent
+      |>.insert "c1" c1 |>.insert "c2" c2
+      |>.insert "menuA" (bare "menuA" "selection")
+      |>.insert "opt1" (bare "opt1" "option") |>.insert "opt2" (bare "opt2" "option")
+  let sections : Std.HashMap String String :=
+    ({} : Std.HashMap String String).insert "parent" "test"
+      |>.insert "c1" "test" |>.insert "c2" "test"
+      |>.insert "menuA" "test" |>.insert "opt1" "test" |>.insert "opt2" "test"
+  let menuSite : Cursor := ⟨40,0⟩
+  let guardSite : Cursor := ⟨40,1⟩
+  let siteAt := fun (cursor : Cursor) => (⟨cursor,none,none,none,0⟩ : Observation)
+  let branch := fun (cursor : Cursor) =>
+    (⟨cursor,none,some (.lit 1,true),none,0⟩ : Observation)
+  let goals : Std.HashMap String (Array Observation) :=
+    ({} : Std.HashMap String (Array Observation)).insert "menuA" #[siteAt menuSite]
+      |>.insert "opt1" #[⟨menuSite,some (.choose 0),none,none,0⟩]
+      |>.insert "opt2" #[⟨menuSite,some (.choose 1),none,none,0⟩]
+      |>.insert "parent" #[siteAt guardSite]
+      |>.insert "c1" #[branch guardSite] |>.insert "c2" #[branch guardSite]
+  let ch : Guide.Section := {
+    sectionId := "test",route := ""
+    subgraphs := #[],nodes := #[parent,c1,c2],
+    edges := #[⟨"e1","parent","c1",none⟩,⟨"e2","parent","c2",none⟩]}
+  let c : Catalog := {
+    chapters := ({} : Std.HashMap String Guide.Section).insert "test" ch
+    nodes,sectionsByNode := sections,goals
+    menuPairs := #[("menuA","opt1"),("menuA","opt2")] }
+  let task := fun (child opt) => ({
+    key := ("conditionChoice/parent/" ++ opt,child)
+    reportKey := ("conditionRef","parent")
+    plans := ([] : List (List Observation))
+    covered := fun _ => false
+    accepts := fun _ => false } : Task)
+  let pending := #[({task := task "c1" "opt1"} : Pending),
+    ({task := task "c2" "opt2"} : Pending)]
+  let both : Proved := ({} : Proved).insert ("choiceRef","c1") ⟨0,5,0⟩
+    |>.insert ("choiceRef","c2") ⟨0,7,0⟩
+  let (kept,withdrawn) := retireSatisfied p c #[ch] {} both pending
+  unless kept.isEmpty && withdrawn == 2 do
+    throw (IO.userError "a complete condition choice did not withdraw its siblings")
+  let onlyFirst : Proved := ({} : Proved).insert ("choiceRef","c1") ⟨0,5,0⟩
+  let (kept,withdrawn) := retireSatisfied p c #[ch] {} onlyFirst pending
+  unless kept.size == 2 && withdrawn == 0 do
+    throw (IO.userError "a condition choice without child evidence withdrew its siblings")
+
+/-- Two distinct prefixes sharing a `title.state` must run forward VM suffix
+search only once while both prefixes are tested by `accept` with accurate
+grafted `cut` offsets. A state with zero suffix completions retires immediately
+into `searchedStates` even for history-sensitive tasks. -/
+def checkSuffixSearchCache : IO Unit := do
+  -- Entry 0: menu at 1:0 (2 choices), then returnmenu at 1:1.
+  let code := Code.flat #[
+    ⟨10, .menu ⟨.f, 0⟩ #[⟨1, some 1⟩, ⟨2, some 2⟩]⟩,
+    ⟨11, .returnmenu⟩]
+  let p : Program := ⟨[Scene.mk 1 #[] code], #[⟨1, 1, .lit 1⟩], ⟨.g, 0⟩, #[], #[]⟩
+  let goal : Observation := ⟨⟨1, 0⟩, some (.choose 1), none, none, 0⟩
+  let graph := buildGraph p #[goal]
+  let ret := graph.returnDistances
+  -- Two distinct prefixes sharing the exact same title state (`cursor = none`).
+  let sharedState : State := {}
+  let prefixA : Path := { state := sharedState, moves := [(.enter 0, 1)] }
+  let prefixB : Path := { state := sharedState, moves := [(.advance, 2), (.enter 0, 1)] }
+  -- Round 1: accept rejects both prefixes (checks exact grafted cut = prefixLen + 1).
+  let taskRejectAll : Task := {
+    key := ("test", "suffixCacheReject")
+    plans := [[goal]]
+    covered := fun _ => false
+    accepts := fun _ => false
+    titleStateOnly := false }
+  let (entry1, found1, diag1) := solvePending p graph ret { task := taskRejectAll } {} #[prefixA]
+  unless found1.isNone do
+    throw (IO.userError "reject-all task unexpectedly found a witness")
+  unless diag1.expandedStates > 0 && diag1.checkerRejections == 1 do
+    throw (IO.userError s!"first prefix did not expand once and reject once: expanded={diag1.expandedStates}, rejections={diag1.checkerRejections}")
+  unless entry1.cached prefixA && !entry1.cached prefixB do
+    throw (IO.userError "first prefix was not retired by prefix alone")
+  -- Round 2: second prefix with the same title.state must reuse cached suffixes
+  -- with zero additional forward VM expansions.
+  let (entry2, found2, diag2) := solvePending p graph ret entry1 {} #[prefixB]
+  unless found2.isNone do
+    throw (IO.userError "reject-all task unexpectedly found a witness on round 2")
+  unless diag2.expandedStates == 0 && diag2.checkerRejections == 1 do
+    throw (IO.userError s!"second prefix re-ran forward VM search instead of reusing suffix cache: expanded={diag2.expandedStates}, rejections={diag2.checkerRejections}")
+  unless entry2.cached prefixB do
+    throw (IO.userError "second prefix was not retired after cached suffix rejection")
+  -- Both prefixes in one call: accept rejects prefixA (history length 2: [enter 0, enter 0])
+  -- and accepts prefixB (history length 4: [enter 0, advance, advance, enter 0], actions [choose 1]).
+  let taskAcceptB : Task := {
+    key := ("test", "suffixCacheAcceptB")
+    plans := [[goal]]
+    covered := fun _ => false
+    accepts := fun cert =>
+      cert.history == [.enter 0, .advance, .advance, .enter 0] &&
+        cert.actions == [.choose 1]
+    titleStateOnly := false }
+  let (_, foundB, diagB) := solvePending p graph ret { task := taskAcceptB } {} #[prefixA, prefixB]
+  match foundB with
+  | none => throw (IO.userError "grafted suffix search failed to accept second prefix")
+  | some (path, cut, stop) =>
+    unless cut == 4 && stop == 5 && expand path.moves == [.enter 0, .advance, .advance, .enter 0, .choose 1] do
+      throw (IO.userError s!"grafted witness had wrong cut/stop/moves: cut={cut}, stop={stop}")
+    unless diagB.expandedStates == diag1.expandedStates && diagB.checkerRejections == 1 do
+      throw (IO.userError s!"two prefixes sharing a state did not share one VM search: expanded={diagB.expandedStates}, expected={diag1.expandedStates}, rejections={diagB.checkerRejections}")
+  -- Zero-completion state retires into searchedStates immediately even when titleStateOnly = false.
+  let unreachableGoal : Observation := ⟨⟨1, 0⟩, some (.choose 0), some (.bin .eq (.read ⟨.f, 0⟩) (.lit 99), true), none, 0⟩
+  let uGraph := buildGraph p #[unreachableGoal]
+  let uRet := uGraph.returnDistances
+  let taskZero : Task := {
+    key := ("test", "suffixCacheZero")
+    plans := [[unreachableGoal]]
+    covered := fun _ => false
+    accepts := fun _ => true
+    titleStateOnly := false }
+  let (entryZero, foundZero, _) := solvePending p uGraph uRet { task := taskZero } {} #[prefixA]
+  unless foundZero.isNone && entryZero.cached prefixA && entryZero.cached prefixB do
+    throw (IO.userError "zero-completion state did not retire into searchedStates")
+
+/-- An unset flag bypasses a menu whose result is dead at the goal. Both paths reach
+the goal, but only the path through the menu satisfies the checker. -/
+def checkTitleMenuBypass : IO Unit := do
+  let flag : Slot := ⟨.g, 1⟩
+  let code := Code.flat #[
+    ⟨10, .test (.read flag) 2⟩,
+    ⟨11, .menu ⟨.f, 0⟩ #[⟨1, some 1⟩]⟩,
+    ⟨12, .menu ⟨.f, 1⟩ #[⟨1, some 1⟩, ⟨2, some 2⟩]⟩,
+    ⟨13, .returnmenu⟩]
+  let setup := Code.flat #[⟨20, .set flag (.lit 1)⟩, ⟨21, .returnmenu⟩]
+  let p : Program := ⟨[Scene.mk 1 #[] code, Scene.mk 2 #[] setup],
+    #[⟨1, 1, .lit 1⟩, ⟨2, 2, .lit 1⟩], ⟨.g, 0⟩, #[], #[]⟩
+  let first : Path := {}
+  let some second := [Action.enter 1, .advance, .advance].foldlM (Path.step p) first
+    | throw (IO.userError "failed to set the title flag")
+  let goal : Observation := ⟨⟨1, 2⟩, some (.choose 1), none, none, 0⟩
+  let graph := buildGraph p #[goal]
+  let ret := graph.returnDistances
+  for (kind, stateOnly) in [("choiceRef", true), ("persistentOutcome", false)] do
+    let task : Task := {
+      key := (kind, "menuBypass")
+      plans := [[goal]]
+      covered := fun _ => false
+      accepts := fun cert => cert.history.contains (.choose 0)
+      titleStateOnly := stateOnly }
+    let (entry, rejected, diag) := solvePending p graph ret { task } {} #[first]
+    unless rejected.isNone && diag.checkerRejections == 1 do
+      throw (IO.userError s!"{kind} did not reject the bypass")
+    let (_, found, _) := solvePending p graph ret entry {} #[second]
+    unless found.isSome do
+      throw (IO.userError s!"{kind} skipped the witness through the menu")
+
+/-- Verify `siblingTasks`, `carryCheck`, and non-`fromSave` `badgeTasks` set
+`titleStateOnly := true`, while `fromSave` `badgeTasks` keep `titleStateOnly := false`. -/
+def checkTaskTitleStateFlags (p : Program) (sections : Array Guide.Section) (table : Guide.Menus) : IO Unit := do
+  let c ← IO.ofExcept (catalog p sections table)
+  let claims ← IO.ofExcept (persistentClaims p sections c)
+  let menus := gameMenus p
+  let tasks := workItems p sections c claims menus {}
+  -- Carry check tasks in the real guide must be titleStateOnly = true.
+  let carryTasks := tasks.filter fun t => t.key.1 == "conditionWitness" && (t.key.2.splitOn "/carry/").length > 1
+  unless !carryTasks.isEmpty && carryTasks.all (·.titleStateOnly) do
+    throw (IO.userError s!"carryCheck tasks must set titleStateOnly := true (found {carryTasks.size})")
+  -- Sibling choice/skip tasks (non-school-save) must be titleStateOnly = true.
+  let mut siblingCount := 0
+  for ch in sections do
+    for n in ch.nodes do
+      if n.choiceRef.isSome && siblingDeclared p c ch n && !usesSchoolSave c n && (siblingAnchors p c ch n).isSome then
+        let matching := tasks.filter fun t =>
+          (t.key.1 == "choiceRef" || t.key.1 == "includesSkipped") && t.key.2 == n.id
+        unless !matching.isEmpty && matching.all (·.titleStateOnly) do
+          throw (IO.userError s!"siblingTask for {n.id} did not set titleStateOnly := true")
+        siblingCount := siblingCount + matching.size
+  unless siblingCount > 0 do
+    throw (IO.userError "expected at least one siblingTask in the guide")
+  -- Real guide badge tasks must match the fromSave classification.
+  let realBadges := tasks.filter fun t => t.key.1 == "badge"
+  unless !realBadges.isEmpty do
+    throw (IO.userError "expected badge tasks in the guide")
+  for ch in sections do
+    for q in badgeClaims ch do
+      let targets := routeTargets q.badge.key
+      let expected := !(#[q.id, q.optionId] ++ q.sources ++ targets).any (fun id =>
+        (sitesFor c id).any (·.fromSave))
+      if let some task := realBadges.find? (·.key.2 == q.key) then
+        unless task.titleStateOnly == expected do
+          throw (IO.userError s!"badge task {q.key} had titleStateOnly={task.titleStateOnly}, expected {expected}")
+  -- Synthetic badgeTasks check: non-fromSave -> true, fromSave -> false.
+  let mkBadgeCat (fromSave : Bool) : Guide.Section × Catalog :=
+    let sectionId := if fromSave then "after-story" else "test"
+    let srcNode : Guide.Node := {
+      id := "src", kind := "option", jumps := #[],
+      choiceRef := if fromSave then some ⟨"school", "opt"⟩ else none,
+      routeBadges := #[{ side := "right", key := "misae", effect := "enter" }] }
+    let dstNode : Guide.Node := {
+      id := "misae_0140", kind := "event", jumps := #[], routeBadges := #[] }
+    let ch : Guide.Section := {
+      sectionId, route := "", subgraphs := #[],
+      nodes := #[srcNode, dstNode], edges := #[] }
+    let obs : Observation := ⟨⟨1, 0⟩, some .advance, none, none, 0⟩
+    let cat : Catalog := {
+      chapters := ({} : Std.HashMap String Guide.Section).insert sectionId ch
+      nodes := ({} : Std.HashMap String Guide.Node).insert "src" srcNode |>.insert "misae_0140" dstNode
+      sectionsByNode := ({} : Std.HashMap String String).insert "src" sectionId |>.insert "misae_0140" sectionId
+      goals := ({} : Std.HashMap String (Array Observation)).insert "src" #[obs] |>.insert "misae_0140" #[obs] }
+    (ch, cat)
+  let (chNormal, catNormal) := mkBadgeCat false
+  let normalTasks := badgeTasks p catNormal chNormal
+  unless normalTasks.size == 1 && normalTasks.all (·.titleStateOnly) do
+    throw (IO.userError "non-fromSave badge task did not set titleStateOnly := true")
+  let (chSaved, catSaved) := mkBadgeCat true
+  let savedTasks := badgeTasks p catSaved chSaved
+  unless savedTasks.size == 1 && savedTasks.all (!·.titleStateOnly) do
+    throw (IO.userError "fromSave badge task did not keep titleStateOnly := false")
+
+/-- Per-plan retirement for `titleStateOnly` tasks under partial budgets:
+when plan 0 exhausts a canonical state while plan 1 is budget-starved by a
+checkpoint search (`rem < 192`), plan 0 retires into `searchedPlanStates`
+immediately, while plan 1 is retried on the next call and then promotes the
+canonical state into `searchedStates`. -/
+def checkTitleStatePerPlanRetirement : IO Unit := do
+  -- Scene 1 (plan 0): single menu -> returnmenu (exhausts in 1 expansion).
+  let s1 := Scene.mk 1 #[] (.flat #[
+    ⟨10, .menu ⟨.f, 0⟩ #[⟨1, some 1⟩, ⟨2, some 2⟩]⟩,
+    ⟨11, .returnmenu⟩])
+  -- Scene 2 (plan 1): menu + counter loop with `.go 1` so `predecessorSeeds`
+  -- seeds the checkpoint at `⟨2, 0⟩` and each loop iteration consumes 1 expansion.
+  let counter : Slot := ⟨.f, 1⟩
+  let s2 := Scene.mk 2 #[] (.flat #[
+    ⟨20, .menu ⟨.f, 2⟩ #[⟨1, some 1⟩, ⟨2, some 2⟩]⟩,
+    ⟨21, .set counter (.bin .add (.read counter) (.bin .add (.read ⟨.f, 2⟩) (.lit 1)))⟩,
+    ⟨22, .test (.bin .eq (.read counter) (.lit 500)) 4⟩,
+    ⟨23, .returnmenu⟩,
+    ⟨24, .go 1⟩])
+  let p : Program := ⟨[s1, s2], #[⟨1, 1, .lit 1⟩, ⟨2, 2, .lit 1⟩], ⟨.g, 0⟩, #[], #[]⟩
+  let goal0 : Observation := ⟨⟨1, 0⟩, some (.choose 1), none, none, 0⟩
+  let goal1 : Observation := ⟨⟨2, 3⟩, some .advance, none, none, 0⟩
+  let graph := buildGraph p #[goal0, goal1]
+  let ret := graph.returnDistances
+  let task : Task := {
+    key := ("test", "perPlanRetirement")
+    plans := [[goal0], [goal1]]
+    covered := fun _ => false
+    accepts := fun _ => false
+    titleStateOnly := true }
+  -- Checkpoint at scene 2 pc 0 with counter=490 consumes ~10 expansions on plan 1,
+  -- leaving 0 < rem < 192 when plan 1 searches the title root (which then hits limit).
+  let cpPath : Path := { state := { cursor := some ⟨2, 0⟩, regs := [(counter, 490)] }, moves := [(.enter 1, 1)] }
+  let cp : Checkpoint := ⟨cpPath, {}, ⟨0, 1, 0⟩, []⟩
+  let points : Std.HashMap Cursor (Array Checkpoint) := ({} : Std.HashMap Cursor (Array Checkpoint)).insert ⟨2, 0⟩ #[cp]
+  let title : Path := { state := {}, moves := [] }
+  let key := titleKeyState p title.state
+  -- Round 1: plan 0 exhausts key and retires (0, key); plan 1 hits limit with rem < 192 and does not retire.
+  let (entry1, found1, diag1) := solvePending p graph ret { task } points #[title]
+  unless found1.isNone do
+    throw (IO.userError "perPlanRetirement unexpectedly found a witness")
+  unless entry1.searchedPlanStates.contains (0, key) && !entry1.searchedPlanStates.contains (1, key) do
+    throw (IO.userError "expected plan 0 to retire into searchedPlanStates while partial-budget plan 1 stays unretired")
+  unless !entry1.cached title (titleKeyState p) do
+    throw (IO.userError "state should not be fully cached while plan 1 is unretired")
+  unless diag1.checkerRejections >= 1 do
+    throw (IO.userError s!"expected at least 1 rejection on round 1, got {diag1.checkerRejections}")
+  -- Round 2 (no checkpoints, fresh 192 budget): plan 0 is skipped (0 rejections),
+  -- plan 1 completes a full 192-step search and retires (1, key), promoting key to searchedStates.
+  let (entry2, found2, diag2) := solvePending p graph ret entry1 {} #[title]
+  unless found2.isNone do
+    throw (IO.userError "perPlanRetirement unexpectedly found a witness on round 2")
+  unless diag2.checkerRejections == 0 do
+    throw (IO.userError s!"plan 0 was re-evaluated on round 2 despite retirement: rejections={diag2.checkerRejections}")
+  unless entry2.cached title (titleKeyState p) && entry2.searchedPlanStates.isEmpty do
+    throw (IO.userError "state was not promoted to searchedStates after all plans retired")
+
+/-- Cross-task suffix sharing via `SharedSuffixCache`: two `titleStateOnly` tasks
+with identical `(goals, historySites)` share one precomputed `SuffixSearchReport`,
+evaluate their distinct checkers accurately with `graftMoves`, and retire the state. -/
+def checkSharedSuffixCacheAcrossTasks : IO Unit := do
+  let code := Code.flat #[
+    ⟨10, .menu ⟨.f, 0⟩ #[⟨1, some 1⟩, ⟨2, some 2⟩]⟩,
+    ⟨11, .set ⟨.g, 1⟩ (.lit 1)⟩,
+    ⟨12, .returnmenu⟩]
+  let p : Program := ⟨[Scene.mk 1 #[] code], #[⟨1, 1, .lit 1⟩], ⟨.g, 0⟩, #[], #[]⟩
+  let goal : Observation := ⟨⟨1, 0⟩, some (.choose 1), none, none, 0⟩
+  let graph := buildGraph p #[goal]
+  let ret := graph.returnDistances
+  let guardMask := titleGuardMask p
+  let title : Path := { state := { regs := [(⟨.f, 9⟩, 42)] }, moves := [(.enter 0, 1)] }
+  let key := titleKeyStateWithMask guardMask title.state
+  -- Precompute once in SharedSuffixCache at budget 192.
+  let goals := #[goal]
+  let slices := prepare graph ret goals
+  let report := collectTitleSuffixes p graph ret goals slices key 192 {}
+  let cacheKey : SharedSuffixKey := ⟨goals, [], key⟩
+  let sharedCache : SharedSuffixCache := ({} : SharedSuffixCache).insert cacheKey report
+  let taskReject : Task := {
+    key := ("test", "sharedReject")
+    plans := [[goal]]
+    covered := fun _ => false
+    accepts := fun _ => false
+    titleStateOnly := true }
+  let taskAccept : Task := {
+    key := ("test", "sharedAccept")
+    plans := [[goal]]
+    covered := fun _ => false
+    accepts := fun cert => cert.actions == [.choose 1]
+    acceptsFrom := some fun _ _ actions _ => actions == [.choose 1]
+    titleStateOnly := true }
+  let (eReject, fReject, dReject) :=
+    solvePending p graph ret { task := taskReject } {} #[title] {} {} sharedCache guardMask
+  unless fReject.isNone && dReject.checkerRejections == 1 && eReject.cached title (titleKeyStateWithMask guardMask) do
+    throw (IO.userError "reject task failed to evaluate and retire from SharedSuffixCache")
+  let (_, fAccept, _) :=
+    solvePending p graph ret { task := taskAccept } {} #[title] {} {} sharedCache guardMask
+  match fAccept with
+  | none => throw (IO.userError "accept task failed to find witness from SharedSuffixCache")
+  | some (path, cut, stop) =>
+    unless cut == 2 && stop == 3 && expand path.moves == [.enter 0, .enter 0, .choose 1] do
+      throw (IO.userError s!"shared suffix witness had wrong cut/stop/moves: cut={cut}, stop={stop}")
+  -- Also verify TitleRoots.advanceIO keys suffixes canonically across non-.g register differences.
+  let r1 : Path := { state := { regs := [(⟨.f, 9⟩, 1)] }, moves := [] }
+  let r2 : Path := { state := { regs := [(⟨.f, 9⟩, 2)] }, moves := [(.advance, 1)] }
+  let (frontier, evolved) ← ({} : TitleRoots).advanceIO p guardMask #[r1, r2] 192
+  unless frontier.suffixes.size == 1 && evolved.size > 0 do
+    throw (IO.userError s!"TitleRoots.advanceIO did not deduplicate canonical title states: suffixes={frontier.suffixes.size}, evolved={evolved.size}")
+
+/-- Condition-parent retirement regressions: one-sided witnesses, complete
+witnesses, complete explicit children and missing child evidence. -/
+def conditionRetirementTest : IO Unit := do
+  conditionWitnessRetirementTest
+  conditionChoiceRetirementTest
+  conditionExplicitChoiceTest
+
+
 end Clannad.Verify
