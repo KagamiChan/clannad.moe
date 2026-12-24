@@ -582,5 +582,10 @@
   "ui_date_jumped": "Jumped to {date}",
   "ui_zoom_status": "Zoom {percent}%",
   "ui_zoom_fit_status": "Chart fit to view, {percent}%",
-  "ui_zoom_fit_width_status": "Chart fit to width, {percent}%"
+  "ui_zoom_fit_width_status": "Chart fit to width, {percent}%",
+  "ui_option_downstream": "Downstream impact",
+  "ui_sibling_options": "Choices in this menu",
+  "ui_parent_menu_notes": "Parent menu notes",
+  "ui_parent_menu_other_paths": "Other paths & menu notes",
+  "ui_other_choice_paths": "Other choice paths"
 }

@@ -3,7 +3,7 @@ import { classifyDetailNode } from '@clannad/core/node-schema'
 import { visualKind, type CardKind } from './node-schema.ts'
 import { deduplicateVisibleMenus, menusForNode, type SteamMenus } from './localize-guide.ts'
 import { reducedParent } from './card-slots.ts'
-import { buildOptionAttribution, type OptionAttribution } from '@clannad/core/option-events'
+import { buildOptionAttribution, hasRemainingCommentBody, type OptionAttribution } from '@clannad/core/option-events'
 import { computeLayout, contractHiddenNodes } from './layout.ts'
 import { localeSeparator, type Lang } from '@clannad/core/language'
 import type { ChoiceRef, CommentSelectSegment, GraphNode, Section } from '@clannad/core/types'
@@ -29,6 +29,73 @@ export function sourceKind(target: { kind: string }, liveChoice: boolean) {
 }
 
 export type NoteFact = { id: string; text: string; segments?: CommentSelectSegment[] }
+
+type CommentOptionGroup = NonNullable<GraphNode['comment']>['optionGroups'][number]
+
+export type OptionPathOwner = 'option' | 'sibling-path'
+export type OptionPathScope = 'starts-here' | 'passes-through' | 'sibling-only'
+export type DisplayPriority = 'primary' | 'secondary'
+
+export type ScopedOptionPath = {
+  group: CommentOptionGroup
+  owner: OptionPathOwner
+  scope: OptionPathScope
+  priority: DisplayPriority
+}
+
+export type ParentMenuNotes = {
+  owner: 'parent-menu'
+  priority: 'secondary'
+  node: GraphNode
+  optionPaths: ScopedOptionPath[]
+  otherMenuPaths: ScopedOptionPath[]
+  hasMenuNotes: boolean
+  hasCaution: boolean
+  hasDisclosure: boolean
+}
+
+function matchesOptionStep(choice: CommentOptionGroup['choices'][number], node: GraphNode) {
+  return choice.ref ? choice.ref.nodeId === node.id : choice.text.trim() === node.text.trim()
+}
+
+function classifyParentMenuNotes(
+  parent: GraphNode,
+  option: GraphNode,
+  attribution: OptionAttribution,
+): ParentMenuNotes | undefined {
+  const comment = parent.comment
+  if (!comment) return undefined
+  const parentPaths = attribution.pathGroupsByParent.get(parent.id) ?? []
+  const optionPaths: ScopedOptionPath[] = []
+  const otherMenuPaths: ScopedOptionPath[] = []
+  for (const group of parentPaths) {
+    const first = group.choices[0]
+    if (first && matchesOptionStep(first, option)) {
+      optionPaths.push({ group, owner: 'option', scope: 'starts-here', priority: 'primary' })
+    } else {
+      const passesThrough = group.choices.some((choice) => matchesOptionStep(choice, option))
+      otherMenuPaths.push({
+        group,
+        owner: 'sibling-path',
+        scope: passesThrough ? 'passes-through' : 'sibling-only',
+        priority: 'secondary',
+      })
+    }
+  }
+  const hasMenuNotes = hasRemainingCommentBody(parent, [], false)
+  const hasDisclosure = hasMenuNotes || otherMenuPaths.length > 0
+  if (!optionPaths.length && !hasDisclosure) return undefined
+  return {
+    owner: 'parent-menu',
+    priority: 'secondary',
+    node: parent,
+    optionPaths,
+    otherMenuPaths,
+    hasMenuNotes,
+    hasCaution: Boolean(comment.caution),
+    hasDisclosure,
+  }
+}
 
 type FactContext = {
   attribution: OptionAttribution
@@ -104,9 +171,7 @@ export function nodeFacts(section: Section, node: GraphNode, lang: Lang, context
   const attributed = attribution.attributedGroupsByNode.get(node.id) ?? []
   const eventMarks = paths.length ? [] : (attribution.eventMarksByNode.get(node.id) ?? [])
   const borrowed =
-    model.semanticKind === 'choice-option' && model.parent.comment
-      ? { node: model.parent, paths: attribution.pathGroupsByParent.get(model.parent.id) ?? [] }
-      : undefined
+    model.semanticKind === 'choice-option' ? classifyParentMenuNotes(model.parent, node, attribution) : undefined
   const branch = model.semanticKind === 'condition-branch' ? model : undefined
   const target = node.conditionRef ?? branch?.source ?? explanation?.source
   // Formula skip sources are validated live menus. Direct references carry

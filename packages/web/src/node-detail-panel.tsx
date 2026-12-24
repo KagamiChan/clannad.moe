@@ -4,6 +4,7 @@ import { skipExplanation } from './skip-explanation'
 import { Alert } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
+import { DisclosureCard } from '@/components/ui/disclosure'
 import { Separator } from '@/components/ui/separator'
 import { useMemo, type ReactNode } from 'react'
 import type { SemanticNodeKind } from '@clannad/core/node-schema'
@@ -18,6 +19,7 @@ import {
   CommentSegments,
   ConditionRules,
   OptionEventSection,
+  OptionPathSection,
   ReferenceToken,
 } from './comment-body'
 import { qualifyCommentLinks } from './comment-template'
@@ -103,6 +105,17 @@ function NodeDetailHeader({
   )
 }
 
+function AsideNotes({ asideNotes, lang }: { asideNotes: ReturnType<typeof nodeFacts>['asideNotes']; lang: Lang }) {
+  return asideNotes.map(({ id, text, segments }) => (
+    <p
+      key={id}
+      className="detail-aside rounded-lg bg-[var(--accent-sky-soft)] px-3 py-2 text-sm leading-relaxed whitespace-pre-line text-[var(--accent-sky-deep)]"
+    >
+      {segments ? <CommentSegments segments={segments} lang={lang} /> : text}
+    </p>
+  ))
+}
+
 function NodeDetailShell({ kind, children, ...props }: Props & { kind: SemanticNodeKind; children: ReactNode }) {
   const { lang, data, detailLoadFailed, steamMenusLoading, planFromHere, jumpToNode, navigateNode } = props
   const locale = { locale: lang }
@@ -119,14 +132,7 @@ function NodeDetailShell({ kind, children, ...props }: Props & { kind: SemanticN
   return (
     <section className="grid min-w-0 gap-3 wrap-anywhere">
       <NodeDetailHeader {...props} kind={kind} />
-      {asideNotes.map(({ id, text, segments }) => (
-        <p
-          key={id}
-          className="detail-aside rounded-lg bg-[var(--accent-sky-soft)] px-3 py-2 text-sm leading-relaxed whitespace-pre-line text-[var(--accent-sky-deep)]"
-        >
-          {segments ? <CommentSegments segments={segments} lang={lang} /> : text}
-        </p>
-      ))}
+      {kind !== 'choice-option' && <AsideNotes asideNotes={asideNotes} lang={lang} />}
       {detailLoadFailed ? (
         <div className="load-error" role="alert">
           {m.ui_detail_load_failed({}, locale)}
@@ -285,21 +291,19 @@ function NoteSection({
   node,
   lang,
   paths,
-  parent = false,
 }: Pick<Props, 'node' | 'lang'> & {
   paths: NonNullable<GraphNode['comment']>['optionGroups']
-  parent?: boolean
 }) {
   const comment = node.comment
   const title = distinctNoteTitle(node)
-  if (!comment || !hasRemainingCommentBody(node, paths, parent)) return null
+  if (!comment || !hasRemainingCommentBody(node, paths, false)) return null
   return (
     <Card data-detail-card data-note className={card}>
       <h3 className="font-semibold text-[var(--accent-sky-deep)]">
         {m.ui_note_label({}, { locale: lang })}
         {title && localeSeparator(lang) + title}
       </h3>
-      <CommentBody headerEvents={!parent} comment={comment} lang={lang} optionGroups={paths} />
+      <CommentBody headerEvents comment={comment} lang={lang} optionGroups={paths} />
     </Card>
   )
 }
@@ -446,46 +450,97 @@ function ChoiceOptionDetail({ parent: selection, ...props }: Props & { parent: G
     lang,
   } = props
   const locale = { locale: lang }
-  const { borrowed } = props.facts
+  const { borrowed, asideNotes, paths, attributed, scriptNote, parentMenus } = props.facts
+  const optionPaths = borrowed?.optionPaths ?? []
+  const eventGroups = attributed.filter((group) => group.eventNote)
   return (
     <>
-      <Card data-detail-card className={card}>
-        {sourceLink(props, m.ui_detail_menu({}, locale), { sectionId, nodeId: selection.id })}
-        {props.facts.parentMenus.map((menu, index) => (
-          <div key={menu.scriptMenuId + ':' + index}>
-            {props.facts.parentMenus.length > 1 && menu.variantNote && (
-              <h4 className="menu-alternative mb-1 font-semibold">
-                <VariantNote menu={menu} lang={lang} />
-              </h4>
-            )}
-            <ol className="grid gap-1">
-              {menu.choices.map((choice) => (
-                <li
-                  key={choice.index}
-                  aria-current={choice.nodeId === n.id || undefined}
-                  className="rounded-md px-2 py-1 aria-current:bg-[var(--accent-sky-soft)] aria-current:font-semibold"
-                >
-                  {choice.index + 1}.{' '}
-                  {!choice.nodeId ? (
-                    choice.text
-                  ) : choice.nodeId === n.id ? (
-                    <ReferenceToken reference={{ nodeId: n.id }} className="no-underline font-semibold">
-                      {choice.text}
-                    </ReferenceToken>
-                  ) : (
-                    <button type="button" className="text-left" onClick={() => props.navigateNode(choice.nodeId!)}>
-                      <ReferenceToken reference={{ nodeId: choice.nodeId }}>{choice.text}</ReferenceToken>
-                    </button>
-                  )}
-                </li>
-              ))}
-            </ol>
-          </div>
-        ))}
-      </Card>
-      {borrowed && <NoteSection {...borrowed} parent lang={lang} />}
+      {sourceLink(props, m.ui_detail_menu({}, locale), { sectionId, nodeId: selection.id })}
+      <AsideNotes asideNotes={asideNotes} lang={lang} />
+      <NoteSection {...props} node={props.facts.supplement} paths={paths} />
+      {scriptNote && (
+        <p className="script-note text-sm leading-relaxed whitespace-pre-line text-muted-foreground">{scriptNote}</p>
+      )}
+      {(optionPaths.length > 0 || eventGroups.length > 0) && (
+        <Card data-detail-card data-option-downstream className={card}>
+          {optionPaths.length > 0 && (
+            <>
+              <h3 className="font-semibold text-[var(--accent-sky-deep)]">{m.ui_option_downstream({}, locale)}</h3>
+              <OptionPathSection optionGroups={optionPaths.map((item) => item.group)} lang={lang} heading={null} />
+            </>
+          )}
+          {eventGroups.length > 0 && <OptionEventSection groups={eventGroups} lang={lang} />}
+        </Card>
+      )}
       <MenuList {...props} referenced />
-      <Notes {...props} />
+      {parentMenus.length > 0 && (
+        <Card data-detail-card data-sibling-options className={card}>
+          <h3 className="font-semibold text-[var(--accent-sky-deep)]">{m.ui_sibling_options({}, locale)}</h3>
+          {parentMenus.map((menu, index) => (
+            <div key={menu.scriptMenuId + ':' + index}>
+              {parentMenus.length > 1 && menu.variantNote && (
+                <h4 className="menu-alternative mb-1 font-semibold">
+                  <VariantNote menu={menu} lang={lang} />
+                </h4>
+              )}
+              <ol className="grid gap-1">
+                {menu.choices.map((choice) => (
+                  <li
+                    key={choice.index}
+                    aria-current={choice.nodeId === n.id || undefined}
+                    className="rounded-md px-2 py-1 aria-current:bg-[var(--accent-sky-soft)] aria-current:font-semibold"
+                  >
+                    {choice.index + 1}.{' '}
+                    {!choice.nodeId ? (
+                      choice.text
+                    ) : choice.nodeId === n.id ? (
+                      <ReferenceToken reference={{ nodeId: n.id }} className="no-underline font-semibold">
+                        {choice.text}
+                      </ReferenceToken>
+                    ) : (
+                      <button type="button" className="text-left" onClick={() => props.navigateNode(choice.nodeId!)}>
+                        <ReferenceToken reference={{ nodeId: choice.nodeId }}>{choice.text}</ReferenceToken>
+                      </button>
+                    )}
+                  </li>
+                ))}
+              </ol>
+            </div>
+          ))}
+        </Card>
+      )}
+      {borrowed?.hasDisclosure && (
+        <DisclosureCard
+          data-parent-menu-notes
+          summary={
+            <span className="flex flex-wrap items-center gap-1.5">
+              <span>
+                {(borrowed.otherMenuPaths.length > 0 ? m.ui_parent_menu_other_paths : m.ui_parent_menu_notes)(
+                  {},
+                  locale,
+                )}
+                {localeSeparator(lang)}
+                {distinctNoteTitle(borrowed.node) ?? borrowed.node.text}
+              </span>
+              {borrowed.hasCaution && (
+                <Badge variant="gold" size="compact">
+                  {m.ui_caution({}, locale)}
+                </Badge>
+              )}
+            </span>
+          }
+        >
+          <div className="mt-3 grid gap-3 text-sm leading-relaxed text-[var(--ink-secondary)] [&>*]:my-0">
+            <CommentBody
+              headerEvents={false}
+              comment={borrowed.node.comment!}
+              lang={lang}
+              optionGroups={borrowed.otherMenuPaths.map((item) => item.group)}
+              pathsHeading={m.ui_other_choice_paths({}, locale)}
+            />
+          </div>
+        </DisclosureCard>
+      )}
     </>
   )
 }

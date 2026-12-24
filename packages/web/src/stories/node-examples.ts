@@ -28,10 +28,13 @@ export const detailStoryExamples = {
   ],
   'choice-option': [
     'after_story_0800',
+    'apr20_0160',
+    'apr20_0170',
     'apr20_0230',
     'apr18_0530',
     'apr23_0250',
     'misae_0040',
+    'nagisa_0310',
     'apr19_0150',
     'fuuko_0410',
     'fuuko_0090',
