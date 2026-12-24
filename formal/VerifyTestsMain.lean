@@ -63,7 +63,7 @@ private def TestSuite.needsCorpus : TestSuite → Bool
   | _ => true
 
 private def TestSuite.needsCatalog : TestSuite → Bool
-  | .tomoyoCat | .planner => true
+  | .tomoyoCat | .planner | .criteria => true
   | _ => false
 
 private def TestSuite.needsPlanner : TestSuite → Bool
@@ -280,6 +280,7 @@ private def runTests (opts : TestOptions) : IO Unit :=
         indexedWorkerTests
         shardSelectionTests
         criteriaTests sections table
+        skipBypassTests sections (← requireLoaded "catalog" c) skipCauses
       | .conditionRetirement => conditionRetirementTest
       | .diagnostics => diagnosticsTest
       | .tomoyoCat => tomoyoCatTest Generated.program (← requireLoaded "catalog" c)

@@ -116,7 +116,8 @@ contains `picked` or `observed` leaves with a `ref` (section and node IDs)
 and a `parentId` for the corresponding menu or condition link. All listed
 paths must be absent. A missing earlier scene also makes its branch absent.
 
-A cause can also list explicit `bypasses`. Each pair of
+Every cause must set `bypasses`. Use `null` for an entrance-only explanation
+or a nonempty array for explicit bypasses. Each pair of
 `parentId` and `nodeId` must leave the graph of paths leading to the menu.
 Include every such exit that can rejoin a continuation of the menu. An
 exit into a separate ending with no return does not qualify. These paths

@@ -206,22 +206,44 @@ private def resolveSkipBranch (c : Catalog) (ch : Guide.Section) (n : Guide.Node
     return (parent, menuId)
   throw "condition parent has no conditionRef or conditionFormula for skip source"
 
+private abbrev Adjacency := Std.HashMap String (Array String)
+
+private def adjacency (ch : Guide.Section) (reverse : Bool) : Adjacency := Id.run do
+  let mut adj : Adjacency := {}
+  for e in ch.edges do
+    let (u, v) := if reverse then (e.to, e.fromId) else (e.fromId, e.to)
+    adj := adj.insert u ((adj[u]?.getD #[]).push v)
+  return adj
+
+private def closure (adj : Adjacency) (seeds : List String) : Std.HashSet String := Id.run do
+  let mut seen := Std.HashSet.ofList seeds
+  let mut pending := seeds
+  while !pending.isEmpty do
+    let u :: rest := pending | break
+    pending := rest
+    for v in adj[u]?.getD #[] do
+      unless seen.contains v do
+        seen := seen.insert v
+        pending := v :: pending
+  return seen
+
+private def bypassExits (ch : Guide.Section) (menuId : String) :
+    Std.HashSet (String × String) := Id.run do
+  let incoming := adjacency ch true
+  let ancestors := closure incoming [menuId]
+  let downstream := closure (adjacency ch false) [menuId]
+  let rejoining := closure incoming downstream.toList
+  let mut exits : Std.HashSet (String × String) := {}
+  for e in ch.edges do
+    if e.fromId != menuId && ancestors.contains e.fromId &&
+        !ancestors.contains e.to && rejoining.contains e.to then
+      exits := exits.insert (e.fromId, e.to)
+  return exits
+
 private def bypassRejoinNodes (c : Catalog) (ch : Guide.Section) (menuId bypassId : String) :
     Array String := Id.run do
-  let mut adj : Std.HashMap String (Array String) := {}
-  for e in ch.edges do
-    adj := adj.insert e.fromId ((adj[e.fromId]?.getD #[]).push e.to)
-  let mut down : Std.HashSet String := {}
-  let mut q : Array String := #[menuId]
-  let mut qi := 0
-  while qi < q.size do
-    let u := q[qi]!
-    qi := qi + 1
-    for v in adj[u]?.getD #[] do
-      unless down.contains v do
-        down := down.insert v
-        q := q.push v
-  down := down.erase menuId
+  let adj := adjacency ch false
+  let down := (closure adj [menuId]).erase menuId
   let mut seen : Std.HashSet String := ({} : Std.HashSet String).insert bypassId
   let mut bq : Array String := #[bypassId]
   let mut bqi := 0
@@ -254,6 +276,11 @@ private def hasSkipChainCycle (causes : Guide.SkipCauses) (start : String) : Boo
         visited := visited.insert next
         stack := next :: stack
   return false
+
+/-- The first history gate accepting absence is a mixed choice or an exclusion. -/
+private def fallbackChoice (n : Guide.Node) : Option Guide.Ref :=
+  (if n.includesSkipped == some true then n.choiceRef else none) <|>
+    n.unlessChoice.bind (fun exclusions => exclusions.refs[0]?)
 
 private def validateSkipCause (c : Catalog) (causes : Guide.SkipCauses)
     (used : Std.HashSet String) (localOnly : Bool)
@@ -289,16 +316,32 @@ private def validateSkipCause (c : Catalog) (causes : Guide.SkipCauses)
           !c.menuPairs.any (·.2 == e.ref.nodeId) &&
           !(sitesFor c e.ref.nodeId).isEmpty do
         throw s!"{menuId}: observed entrance {e.ref.nodeId} is not a condition branch of {e.parentId}"
-  let mut seenBypasses : Std.HashSet (String × String) := {}
-  for b in cause.bypasses do
-    if seenBypasses.contains (b.parentId, b.nodeId) then
-      throw s!"{menuId}: duplicate bypass {b.parentId} -> {b.nodeId}"
-    seenBypasses := seenBypasses.insert (b.parentId, b.nodeId)
+    if (c.nodes[e.ref.nodeId]?.bind fallbackChoice).isSome then
+      let ancestors := closure (adjacency menuCh true) [menuId]
+      for edge in entCh.edges do
+        if edge.fromId == e.parentId && !ancestors.contains edge.to &&
+            !cause.bypasses.any (fun b => b.parentId == edge.fromId && b.nodeId == edge.to) then
+          throw s!"{menuId}: missing explicit bypass {edge.to}"
+  let some bypasses := cause.explicitBypasses | return ()
+  let mut exits := bypassExits menuCh menuId
+  for b in bypasses do
+    let edge := (b.parentId, b.nodeId)
+    unless exits.contains edge do
+      throw s!"{menuId}: invalid or duplicate bypass {b.parentId} -> {b.nodeId}"
+    exits := exits.erase edge
     unless c.sectionsByNode[b.nodeId]? == some menuSection &&
         c.sectionsByNode[b.parentId]? == some menuSection do
       throw s!"{menuId}: bypass {b.parentId} -> {b.nodeId} is outside section {menuSection}"
-    unless menuCh.edges.any (fun edge => edge.fromId == b.parentId && edge.to == b.nodeId) do
-      throw s!"{menuId}: bypass {b.parentId} -> {b.nodeId} is not a declared edge"
+    let some node := c.nodes[b.nodeId]? | throw s!"{menuId}: unknown bypass {b.nodeId}"
+    let expected ← match fallbackChoice node with
+      | none => pure none
+      | some ref => do
+        checkRefSection c ref
+        let some (source, _) := c.menuPairs.find? (·.2 == ref.nodeId)
+          | throw s!"{menuId}: unknown fallback choice {ref.nodeId}"
+        pure (some source)
+    unless b.skipped == expected do
+      throw s!"{menuId}: invalid skipped reference for bypass {b.nodeId}, expected {expected}"
     if (sitesFor c b.nodeId).isEmpty then
       throw s!"{menuId}: bypass {b.nodeId} has no mapped script site"
     if (bypassRejoinNodes c menuCh menuId b.nodeId).isEmpty then
@@ -310,6 +353,8 @@ private def validateSkipCause (c : Catalog) (causes : Guide.SkipCauses)
         throw s!"{menuId}: bypass {b.nodeId} chains to unknown skip cause {prev}"
       if hasSkipChainCycle causes menuId then
         throw s!"{menuId}: cyclic chained skip cause via {prev}"
+  for (parentId, nodeId) in exits do
+    throw s!"{menuId}: missing bypass {parentId} -> {nodeId}"
 
 def bypassChainSatisfied (causes : Guide.SkipCauses) (seen : Std.HashSet String) :
     Nat → String → Bool
@@ -318,7 +363,7 @@ def bypassChainSatisfied (causes : Guide.SkipCauses) (seen : Std.HashSet String)
     match causes.causes[menuId]? with
     | none => false
     | some cause =>
-      if cause.bypasses.isEmpty then
+      if cause.explicitBypasses.isNone then
         cause.entrances.all fun e => !seen.contains e.ref.nodeId
       else
         cause.bypasses.any fun b =>

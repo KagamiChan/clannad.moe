@@ -283,26 +283,25 @@ structure SkipBypass where
   deriving FromJson, Repr, Inhabited, DecidableEq
 
 structure SkipCause where
-  bypasses : Array SkipBypass := #[]
+  explicitBypasses : Option (Array SkipBypass) := none
   entrances : Array SkipEntrance := #[]
   deriving Repr, Inhabited, DecidableEq
+
+def SkipCause.bypasses (cause : SkipCause) : Array SkipBypass := cause.explicitBypasses.getD #[]
 
 instance : FromJson SkipCause where
   fromJson? j := do
     let k ← j.getObjValAs? String "kind"
     unless k == "not" do throw s!"expected skip cause kind 'not', got {k}"
-    let bypasses ← match (j.getObjVal? "bypasses").toOption with
-      | none | some Json.null => pure #[]
-      | some bj => do
-        let xs : Array SkipBypass ← fromJson? bj
-        if xs.isEmpty then throw "empty skip cause bypasses"
-        pure xs
+    -- getObjValAs? treats an absent optional field as null. Require the key first.
+    let explicitBypasses : Option (Array SkipBypass) ← fromJson? (← j.getObjVal? "bypasses")
+    if explicitBypasses.any (·.isEmpty) then throw "empty skip cause bypasses"
     let expr ← j.getObjVal? "expr"
     let ek ← expr.getObjValAs? String "kind"
     unless ek == "any" do throw s!"expected skip cause expr kind 'any', got {ek}"
     let entrances ← expr.getObjValAs? (Array SkipEntrance) "items"
     if entrances.isEmpty then throw "empty skip cause expr items"
-    return { bypasses, entrances }
+    return { explicitBypasses, entrances }
 
 structure SkipCauses where
   causes : Std.HashMap String SkipCause := {}

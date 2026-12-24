@@ -8,17 +8,16 @@ private def replaceNode (book : Array Section) (targetId : String) (f : Node →
   book.map fun ch =>
     {ch with nodes := ch.nodes.map fun n => if n.id == targetId then f n else n}
 
-def skipCausesTests (book : Array Section) (table : Menus) (causes : SkipCauses) (db : Corpus) : IO Unit := do
+def skipBypassTests (book : Array Section) (c : Catalog) (causes : SkipCauses) : IO Unit := do
   -- 1. Reject malformed SkipCause JSON
   let badNot := Json.mkObj [("kind", toJson "other"), ("expr", Json.mkObj [("kind", toJson "any"), ("items", .arr #[])])]
   if (fromJson? (α := SkipCause) badNot).isOk then
     throw (IO.userError "accepted skip cause with non-'not' kind")
-  let emptyItems := Json.mkObj [("kind", toJson "not"), ("expr", Json.mkObj [("kind", toJson "any"), ("items", .arr #[])])]
+  let emptyItems := Json.mkObj [("kind", toJson "not"), ("bypasses", Json.null), ("expr", Json.mkObj [("kind", toJson "any"), ("items", .arr #[])])]
   if (fromJson? (α := SkipCause) emptyItems).isOk then
     throw (IO.userError "accepted skip cause with empty expr items")
-  let emptyBypasses := Json.mkObj [
+  let fields := [
     ("kind", toJson "not"),
-    ("bypasses", .arr #[]),
     ("expr", Json.mkObj [
       ("kind", toJson "any"),
       ("items", .arr #[Json.mkObj [
@@ -28,9 +27,31 @@ def skipCausesTests (book : Array Section) (table : Menus) (causes : SkipCauses)
       ]])
     ])
   ]
-  if (fromJson? (α := SkipCause) emptyBypasses).isOk then
+  if (fromJson? (α := SkipCause) (Json.mkObj fields)).isOk then
+    throw (IO.userError "accepted skip cause without bypasses field")
+  if (fromJson? (α := SkipCause) (Json.mkObj (("bypasses", .arr #[]) :: fields))).isOk then
     throw (IO.userError "accepted skip cause with empty bypasses array")
 
+  let findings := fun data => skipCausesFindings program c book book data {}
+  for row in findings causes do
+    if row.status == "ERROR" then throw (IO.userError row.message)
+  let reject := fun (id : String) (bs : Option (Array SkipBypass)) (reason : String) => do
+    let cause := causes.causes[id]!
+    let rows := findings ⟨causes.causes.insert id {cause with explicitBypasses := bs}⟩
+    unless rows.any (fun r => r.kind == "skipCause" && r.id == id && r.status == "ERROR" &&
+        r.message.startsWith s!"{id}: {reason}") do
+      throw (IO.userError s!"expected {reason} for {id}")
+  let #[exit] := causes.causes["apr15_0140"]!.bypasses
+    | throw (IO.userError "expected one apr15_0140 bypass")
+  reject "apr15_0140" (some #[exit, ⟨"apr15_0090", "apr15_0110", none⟩]) "invalid or duplicate bypass"
+  reject "apr15_0140" (some #[]) "missing bypass"
+  reject "apr17_0540" none "missing explicit bypass"
+  let #[chain] := causes.causes["apr15_0260"]!.bypasses
+    | throw (IO.userError "expected one apr15_0260 bypass")
+  unless chain.skipped == some "apr15_0140" do throw (IO.userError "missing apr15_0140 chain")
+  reject "apr15_0260" (some #[{chain with skipped := none}]) "invalid skipped reference"
+
+def skipCausesTests (book : Array Section) (table : Menus) (causes : SkipCauses) (db : Corpus) : IO Unit := do
   -- 2. Positive verification on the real dataset and corpus
   let c ← IO.ofExcept (catalog program book table)
   let rows := skipCausesFindings program c book book causes db false
@@ -76,32 +97,32 @@ def skipCausesTests (book : Array Section) (table : Menus) (causes : SkipCauses)
   let some cApr15 := causes.causes["apr15_0140"]?
     | throw (IO.userError "missing apr15_0140 cause")
   let badBypassCauses : SkipCauses :=
-    ⟨causes.causes.insert "apr15_0140" {cApr15 with bypasses := #[⟨"apr15_0110", "apr15_0200", none⟩]}⟩
+    ⟨causes.causes.insert "apr15_0140" {cApr15 with explicitBypasses := some #[⟨"apr15_0110", "apr15_0200", none⟩]}⟩
   let rowsBadBypass := skipCausesFindings program c book book badBypassCauses db false
   unless rowsBadBypass.any (fun r => r.kind == "skipCause" && r.id == "apr15_0140" && r.status == "ERROR") do
     throw (IO.userError "did not reject invalid bypass edge on apr15_0140")
 
-  -- 7. Negative: missing bypass (drop a bypass from apr19_0230 so corpus hits unmodeled bypass)
+  -- 7. Negative: missing bypass (drop one of several exits from apr19_0230)
   let some cApr19 := causes.causes["apr19_0230"]?
     | throw (IO.userError "missing apr19_0230 cause")
   let droppedBypassCauses : SkipCauses :=
-    ⟨causes.causes.insert "apr19_0230" {cApr19 with bypasses := cApr19.bypasses.extract 1 cApr19.bypasses.size}⟩
+    ⟨causes.causes.insert "apr19_0230" {cApr19 with explicitBypasses := some (cApr19.bypasses.extract 1 cApr19.bypasses.size)}⟩
   let rowsDroppedBypass := skipCausesFindings program c book book droppedBypassCauses db false
-  unless rowsDroppedBypass.any (fun r => r.kind == "skipCause" && r.id == "apr19_0230" && r.status == "ERROR" && r.message.startsWith "trace ") do
+  unless rowsDroppedBypass.any (fun r => r.kind == "skipCause" && r.id == "apr19_0230" && r.status == "ERROR" && r.message.startsWith "apr19_0230: missing bypass ") do
     throw (IO.userError "did not reject missing bypass on apr19_0230")
 
   -- 8. Negative: broken chained skipped reference
   let some cApr15_260 := causes.causes["apr15_0260"]?
     | throw (IO.userError "missing apr15_0260 cause")
   let brokenChainCauses : SkipCauses :=
-    ⟨causes.causes.insert "apr15_0260" {cApr15_260 with bypasses := cApr15_260.bypasses.map fun b => {b with skipped := some "nonexistent_menu"}}⟩
+    ⟨causes.causes.insert "apr15_0260" {cApr15_260 with explicitBypasses := some (cApr15_260.bypasses.map fun b => {b with skipped := some "nonexistent_menu"})}⟩
   let rowsBrokenChain := skipCausesFindings program c book book brokenChainCauses db false
   unless rowsBrokenChain.any (fun r => r.kind == "skipCause" && r.id == "apr15_0260" && r.status == "ERROR") do
     throw (IO.userError "did not reject broken chained skipped reference on apr15_0260")
 
   -- 9. Negative: cyclic chained skipped reference (apr15_0140 <-> apr15_0260)
   let cyclicCauses : SkipCauses :=
-    ⟨causes.causes.insert "apr15_0140" {cApr15 with bypasses := cApr15.bypasses.map fun b => {b with skipped := some "apr15_0260"}}⟩
+    ⟨causes.causes.insert "apr15_0140" {cApr15 with explicitBypasses := some (cApr15.bypasses.map fun b => {b with skipped := some "apr15_0260"})}⟩
   let rowsCyclic := skipCausesFindings program c book book cyclicCauses db false
   unless rowsCyclic.any (fun r => r.kind == "skipCause" && r.id == "apr15_0140" && r.status == "ERROR") do
     throw (IO.userError "did not reject cyclic chained skip cause")
