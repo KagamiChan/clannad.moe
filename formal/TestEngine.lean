@@ -264,8 +264,38 @@ private def guideTests (sections : Array Guide.Section) (table : Guide.Menus) (s
   let _ ← Verify.catalog program sections table
   return (occurrences, physical)
 
+private def tagsCacheKeyTest : IO Unit := do
+  let obs1 : Observation := ⟨⟨100, 1⟩, some (.choose 0), none, none, 0⟩
+  let obs2 : Observation := ⟨⟨100, 2⟩, some .advance, none, none, 0⟩
+  let card1 : CardSite := ⟨"card_1", obs1, none, false, false, #[]⟩
+  let card2 : CardSite := ⟨"card_2", obs2, none, false, false, #[]⟩
+  let tag1 : Verify.Tag := ⟨"sec_a", card1, #["dst_1"]⟩
+  let tag2 : Verify.Tag := ⟨"sec_b", card2, #["dst_2"]⟩
+  let mkTags (arms atoms : List String) (hist : List Cursor) (sites : List (Cursor × Array Verify.Tag)) : Verify.Tags :=
+    ({
+      formulaArms := Std.HashSet.ofList arms
+      formulaAtoms := Std.HashSet.ofList atoms
+      historySites := Std.HashSet.ofList hist
+    } : Verify.Tags).withSites (Std.HashMap.ofList sites)
+  let base := mkTags ["arm_a", "arm_b"] ["atom_1", "atom_2"] [⟨10, 1⟩, ⟨20, 2⟩] [(⟨100, 1⟩, #[tag1]), (⟨100, 2⟩, #[tag2])]
+  let reordered := mkTags ["arm_b", "arm_a"] ["atom_2", "atom_1"] [⟨20, 2⟩, ⟨10, 1⟩] [(⟨100, 2⟩, #[tag2]), (⟨100, 1⟩, #[tag1])]
+  unless base.cacheKey == reordered.cacheKey do
+    throw (IO.userError "Tags.cacheKey differed for identical sets inserted in different order")
+  let diffArm := mkTags ["arm_a", "arm_c"] ["atom_1", "atom_2"] [⟨10, 1⟩, ⟨20, 2⟩] [(⟨100, 1⟩, #[tag1]), (⟨100, 2⟩, #[tag2])]
+  let diffAtom := mkTags ["arm_a", "arm_b"] ["atom_1", "atom_3"] [⟨10, 1⟩, ⟨20, 2⟩] [(⟨100, 1⟩, #[tag1]), (⟨100, 2⟩, #[tag2])]
+  let diffHist := mkTags ["arm_a", "arm_b"] ["atom_1", "atom_2"] [⟨10, 1⟩, ⟨20, 3⟩] [(⟨100, 1⟩, #[tag1]), (⟨100, 2⟩, #[tag2])]
+  let diffSite := mkTags ["arm_a", "arm_b"] ["atom_1", "atom_2"] [⟨10, 1⟩, ⟨20, 2⟩] [(⟨100, 1⟩, #[{ tag1 with destinations := #["dst_x"] }]), (⟨100, 2⟩, #[tag2])]
+  let diffOrder := mkTags ["arm_a", "arm_b"] ["atom_1", "atom_2"] [⟨10, 1⟩, ⟨20, 2⟩] [(⟨100, 1⟩, #[tag1, tag2])]
+  let diffOrderRev := mkTags ["arm_a", "arm_b"] ["atom_1", "atom_2"] [⟨10, 1⟩, ⟨20, 2⟩] [(⟨100, 1⟩, #[tag2, tag1])]
+  if base.cacheKey == diffArm.cacheKey then throw (IO.userError "Tags.cacheKey ignored formulaArms change")
+  if base.cacheKey == diffAtom.cacheKey then throw (IO.userError "Tags.cacheKey ignored formulaAtoms change")
+  if base.cacheKey == diffHist.cacheKey then throw (IO.userError "Tags.cacheKey ignored historySites change")
+  if base.cacheKey == diffSite.cacheKey then throw (IO.userError "Tags.cacheKey ignored sites change")
+  if diffOrder.cacheKey == diffOrderRev.cacheKey then throw (IO.userError "Tags.cacheKey ignored per-cursor Tag ordering")
+
 def main (_args : List String) : IO Unit := do
   guideReloadTest
+  tagsCacheKeyTest
   Checks.centeredDisplayRegression
   Checks.Compiler.run
   Checks.GraphEvidence.run
