@@ -136,6 +136,8 @@ test('reversing ranking preserves feasibility across all targets and starting st
       parents.get(to)!.push(node.id)
     }
   const reversed = createPathPlanner(data, 'reverse')
+  const maxOrbs = setOrbCount(unlocked, MAX_ORBS)
+  const isFeasible = (status: string) => status === 'conditional' || status === 'reachable'
   let changed = 0
   for (const { id } of data.targets) {
     const { progress, school } = prerequisites(id)
@@ -171,12 +173,26 @@ test('reversing ranking preserves feasibility across all targets and starting st
     }
     const midway = { start: normal.path[cut], school, current }
     assert.equal(reversed.resume(id, progress, midway).status, planner.resume(id, progress, midway).status, id)
-    for (const state of [[], unlocked, setOrbCount(unlocked, MAX_ORBS), progress]) {
-      for (const history of [{}, { school, start: normal.path[1] }]) {
-        const feasible = (game: typeof planner) =>
-          ['conditional', 'reachable'].includes(game.resume(id, state, history).status)
-        assert.equal(feasible(reversed), feasible(planner), id + ' from ' + history.start)
+    const seenStates = new Set<string>()
+    for (const state of [progress, [], unlocked, maxOrbs]) {
+      const stateKey = [...state].sort().join('\0')
+      if (seenStates.has(stateKey)) continue
+      seenStates.add(stateKey)
+      if (!after && state === progress) {
+        assert.equal(isFeasible(other.status), isFeasible(normal.status), id + ' from undefined')
+      } else {
+        assert.equal(
+          isFeasible(reversed.resume(id, state, {}).status),
+          isFeasible(planner.resume(id, state, {}).status),
+          id + ' from undefined',
+        )
       }
+      const startHistory = { school, start: normal.path[1] }
+      assert.equal(
+        isFeasible(reversed.resume(id, state, startHistory).status),
+        isFeasible(planner.resume(id, state, startHistory).status),
+        id + ' from ' + startHistory.start,
+      )
     }
   }
   assert.ok(changed > 0)
