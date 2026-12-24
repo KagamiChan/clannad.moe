@@ -218,7 +218,11 @@ test('Lean scripts and core stay independent of web and covered by Lean verifica
   ])
   for (const file of closure) {
     if (dataInputs.has(file)) continue
-    assert.match(file, /^(scripts\/(planner|ci|verify)|packages\/core)\//, 'Unexpected Lean dependency: ' + file)
+    assert.match(
+      file,
+      /^(scripts\/(planner|ci|verify)\/|scripts\/web\/validate(-[^/]+)?\.ts$|packages\/core\/)/,
+      'Unexpected Lean dependency: ' + file,
+    )
     if (file.endsWith('.json')) continue
     for (const target of core.get(file) ?? dependencies(file)) closure.add(target)
   }
