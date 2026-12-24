@@ -509,3 +509,17 @@ test('runWithConcurrency bounds parallelism and preserves deterministic corpus o
   )
   assert.deepEqual(results, ['0:case-0', '1:case-1', '2:case-2', '3:case-3', '4:case-4', '5:case-5'])
 })
+
+test('validate-stage schema mutation is classified as rejected rather than harness error', async () => {
+  const corpus = loadMutationCorpus()
+  const entry = corpus.mutations.find((m) => m.id === 'condition-basis-kotomi-0650-counter-to-source-guard')
+  assert.ok(entry, 'Expected condition-basis-kotomi-0650-counter-to-source-guard in guide-mutations.json')
+  const result = await runMutationCase(entry, {
+    corpusPath: '/tmp/unused-corpus.json',
+    verifyBin: '/tmp/unused-verify-bin',
+  })
+  assert.equal(result.actual, 'rejected')
+  assert.equal(result.stage, 'validate')
+  assert.equal(result.matchedExpectation, true)
+  assert.match(result.diagnostic ?? '', /conditionBasis cannot be declared alongside/)
+})
