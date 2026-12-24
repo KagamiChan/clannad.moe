@@ -3,10 +3,11 @@
 //
 //   node scripts/verify/run-guide-mutations.ts --corpus /path/to/corpus.json [--verify-bin PATH] [--json REPORT]
 //
-// Copies data/ into an isolated temporary directory per mutation case, applies
-// the declarative JSON patch, runs TypeScript validation, planner export, and
-// targeted Lean verification, and emits a reproducible JSON summary report.
-import { spawnSync } from 'node:child_process'
+// Stages data/ into an isolated temporary directory per mutation case via
+// symlinks for unmodified entries, applies the declarative JSON patch, runs
+// TypeScript validation, conditional planner export, and targeted Lean
+// verification, and emits a reproducible JSON summary report.
+import { spawn } from 'node:child_process'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
@@ -332,19 +333,131 @@ export function classifyLeanVerifyResult(result: CommandResult, reportPath: stri
   return { status: 'error', diagnostic: formatProcessError('lean-verify', result) }
 }
 
-function runCommand(cmd: string, args: string[], cwd: string): CommandResult {
-  const result = spawnSync(cmd, args, {
-    cwd,
-    encoding: 'utf8',
-    maxBuffer: 32 * 1024 * 1024,
-  })
-  return {
-    exitCode: result.status,
-    signal: result.signal,
-    error: result.error ?? null,
-    stdout: result.stdout ?? '',
-    stderr: result.stderr ?? '',
+export type CommandRunner = (cmd: string, args: string[], cwd: string) => Promise<CommandResult>
+
+export const DEFAULT_MAX_CONCURRENCY = 4
+
+export function getMutationConcurrency(caseCount: number, parallelism = os.availableParallelism()): number {
+  if (caseCount <= 0) return 0
+  return Math.max(1, Math.min(DEFAULT_MAX_CONCURRENCY, parallelism, caseCount))
+}
+
+export async function runWithConcurrency<T, R>(
+  items: readonly T[],
+  concurrency: number,
+  worker: (item: T, index: number) => Promise<R>,
+): Promise<R[]> {
+  if (items.length === 0) return []
+  const workerCount = Math.max(1, Math.min(concurrency, items.length))
+  const results = new Array<R>(items.length)
+  let nextIndex = 0
+
+  await Promise.all(
+    Array.from({ length: workerCount }, async () => {
+      while (nextIndex < items.length) {
+        const index = nextIndex++
+        results[index] = await worker(items[index], index)
+      }
+    }),
+  )
+
+  return results
+}
+
+export function needsPlannerGraph(entry: Pick<MutationCase, 'scope'>): boolean {
+  return entry.scope.only === 'planner' || (!entry.scope.only && !entry.scope.sectionId)
+}
+
+export function shouldRunPlannerExport(entry: Pick<MutationCase, 'scope' | 'expectedStage'>): boolean {
+  return needsPlannerGraph(entry) || entry.expectedStage === 'planner-export'
+}
+
+export function stageMutatedDataDir(
+  sourceDataDir: string,
+  mutatedDataDir: string,
+  relativeTargetFile: string,
+  mutatedContent: string,
+): string {
+  if (path.isAbsolute(relativeTargetFile)) {
+    throw new Error(`Invalid relative data file path: ${relativeTargetFile}`)
   }
+  const segments = relativeTargetFile.split(/[/\\]+/).filter((seg) => seg.length > 0 && seg !== '.')
+  if (segments.length === 0 || segments.includes('..')) {
+    throw new Error(`Invalid relative data file path: ${relativeTargetFile}`)
+  }
+
+  const stageLevel = (srcDir: string, dstDir: string, depth: number): string => {
+    fs.mkdirSync(dstDir, { recursive: true })
+    const targetName = segments[depth]
+    const isLeaf = depth === segments.length - 1
+    let stagedTargetPath: string | null = null
+
+    for (const dirent of fs.readdirSync(srcDir, { withFileTypes: true })) {
+      const srcEntry = path.resolve(srcDir, dirent.name)
+      const dstEntry = path.join(dstDir, dirent.name)
+      if (dirent.name === targetName) {
+        if (isLeaf) {
+          fs.writeFileSync(dstEntry, mutatedContent)
+          stagedTargetPath = dstEntry
+        } else {
+          stagedTargetPath = stageLevel(srcEntry, dstEntry, depth + 1)
+        }
+      } else {
+        const isDir = fs.statSync(srcEntry).isDirectory()
+        fs.symlinkSync(srcEntry, dstEntry, isDir ? 'dir' : 'file')
+      }
+    }
+
+    if (!stagedTargetPath) {
+      throw new Error(`Target path segment '${targetName}' not found in ${srcDir}`)
+    }
+    return stagedTargetPath
+  }
+
+  return stageLevel(path.resolve(sourceDataDir), mutatedDataDir, 0)
+}
+
+function runCommand(cmd: string, args: string[], cwd: string): Promise<CommandResult> {
+  return new Promise((resolve) => {
+    const child = spawn(cmd, args, {
+      cwd,
+      stdio: ['ignore', 'pipe', 'pipe'],
+    })
+    const stdoutChunks: Buffer[] = []
+    const stderrChunks: Buffer[] = []
+    let settled = false
+
+    const finish = (result: CommandResult) => {
+      if (settled) return
+      settled = true
+      resolve(result)
+    }
+
+    child.stdout.on('data', (chunk: Buffer) => {
+      stdoutChunks.push(chunk)
+    })
+    child.stderr.on('data', (chunk: Buffer) => {
+      stderrChunks.push(chunk)
+    })
+    child.on('error', (error) => {
+      finish({
+        exitCode: null,
+        signal: null,
+        error,
+        stdout: Buffer.concat(stdoutChunks).toString('utf8'),
+        stderr: Buffer.concat(stderrChunks).toString('utf8'),
+      })
+    })
+    child.on('close', (code, signal) => {
+      finish({
+        exitCode: code,
+        signal,
+        error: null,
+        stdout: Buffer.concat(stdoutChunks).toString('utf8'),
+        stderr: Buffer.concat(stderrChunks).toString('utf8'),
+      })
+    })
+  })
 }
 
 function makeStageResult(
@@ -370,28 +483,29 @@ function makeStageResult(
   }
 }
 
-export function runMutationCase(
+export async function runMutationCase(
   entry: MutationCase,
-  options: { corpusPath: string; verifyBin: string; dataDir?: string },
-): MutationCaseResult {
+  options: { corpusPath: string; verifyBin: string; dataDir?: string; commandRunner?: CommandRunner },
+): Promise<MutationCaseResult> {
   if (entry.scope.only === 'planner' && entry.scope.sectionId !== undefined) {
     throw new Error(`Invalid scope in ${entry.id}: --only planner cannot be combined with --section`)
   }
   const start = Date.now()
+  const execCommand = options.commandRunner ?? runCommand
   const sourceDataDir = options.dataDir ?? path.join(REPO_ROOT, 'data')
   const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), `clannad-mutation-${entry.id}-`))
   try {
-    const mutatedDataDir = path.join(tmpDir, 'data')
-    fs.cpSync(sourceDataDir, mutatedDataDir, { recursive: true })
-
-    const targetPath = path.join(mutatedDataDir, entry.file)
-    const original: unknown = JSON.parse(fs.readFileSync(targetPath, 'utf8'))
+    const sourceTargetPath = path.join(sourceDataDir, entry.file)
+    const original: unknown = JSON.parse(fs.readFileSync(sourceTargetPath, 'utf8'))
     const mutated = applyJsonPatches(original, entry.patches)
-    fs.writeFileSync(targetPath, JSON.stringify(mutated, null, 2) + '\n')
+    const mutatedContent = JSON.stringify(mutated, null, 2) + '\n'
+
+    const mutatedDataDir = path.join(tmpDir, 'data')
+    stageMutatedDataDir(sourceDataDir, mutatedDataDir, entry.file, mutatedContent)
 
     // Stage 1: TypeScript validation
     const validate = classifyValidateResult(
-      runCommand(
+      await execCommand(
         process.execPath,
         [path.join(REPO_ROOT, 'scripts/web/validate.ts'), '--data', mutatedDataDir],
         REPO_ROOT,
@@ -401,17 +515,20 @@ export function runMutationCase(
       return makeStageResult(entry, 'validate', validate, start)
     }
 
-    // Stage 2: Planner export
+    // Stage 2: Conditional planner export
+    const includePlannerGraph = needsPlannerGraph(entry)
     const plannerGraphPath = path.join(tmpDir, 'planner-graph.json')
-    const plannerExport = classifyPlannerExportResult(
-      runCommand(
-        process.execPath,
-        [path.join(REPO_ROOT, 'scripts/planner/export-planner-graph.ts'), '--data', mutatedDataDir, plannerGraphPath],
-        REPO_ROOT,
-      ),
-    )
-    if (plannerExport.status !== 'passed') {
-      return makeStageResult(entry, 'planner-export', plannerExport, start)
+    if (shouldRunPlannerExport(entry)) {
+      const plannerExport = classifyPlannerExportResult(
+        await execCommand(
+          process.execPath,
+          [path.join(REPO_ROOT, 'scripts/planner/export-planner-graph.ts'), '--data', mutatedDataDir, plannerGraphPath],
+          REPO_ROOT,
+        ),
+      )
+      if (plannerExport.status !== 'passed') {
+        return makeStageResult(entry, 'planner-export', plannerExport, start)
+      }
     }
 
     // Stage 3: Targeted Lean verification reusing saved VM corpus
@@ -431,12 +548,12 @@ export function runMutationCase(
     if (entry.scope.only) {
       verifyArgs.push('--only', entry.scope.only)
     }
-    if (entry.scope.only === 'planner' || (!entry.scope.only && !entry.scope.sectionId)) {
+    if (includePlannerGraph) {
       verifyArgs.push('--planner-graph', plannerGraphPath)
     }
 
     const leanVerify = classifyLeanVerifyResult(
-      runCommand(path.resolve(options.verifyBin), verifyArgs, path.join(REPO_ROOT, 'formal')),
+      await execCommand(path.resolve(options.verifyBin), verifyArgs, path.join(REPO_ROOT, 'formal')),
       verifyReportPath,
     )
     if (leanVerify.status !== 'passed') {
@@ -498,7 +615,7 @@ function parseCliArgs(argv: string[]): CliArgs {
   return { corpusPath, verifyBin, mutationsPath, jsonOutput, caseFilter }
 }
 
-function main(): void {
+async function main(): Promise<void> {
   const args = parseCliArgs(process.argv.slice(2))
   if (!fs.existsSync(args.corpusPath)) {
     throw new Error(`Missing corpus file: ${args.corpusPath}`)
@@ -514,10 +631,12 @@ function main(): void {
     throw new Error(`No mutation cases matched filter: ${[...args.caseFilter].join(', ')}`)
   }
 
-  const results: MutationCaseResult[] = []
-  for (const entry of selected) {
-    const result = runMutationCase(entry, { corpusPath: args.corpusPath, verifyBin: args.verifyBin })
-    results.push(result)
+  const concurrency = getMutationConcurrency(selected.length)
+  const results = await runWithConcurrency(selected, concurrency, (entry) =>
+    runMutationCase(entry, { corpusPath: args.corpusPath, verifyBin: args.verifyBin }),
+  )
+
+  for (const result of results) {
     const statusLabel = result.actual === 'error' ? 'ERROR' : result.matchedExpectation ? 'OK' : 'MISMATCH'
     const detail = result.stage ? ` [${result.stage}] ${result.diagnostic}` : ''
     console.log(
@@ -550,5 +669,5 @@ function main(): void {
 const selfUrl = new URL(import.meta.url)
 selfUrl.search = ''
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(selfUrl)) {
-  main()
+  await main()
 }
