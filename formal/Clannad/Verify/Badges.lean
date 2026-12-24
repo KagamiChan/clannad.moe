@@ -289,4 +289,182 @@ def badgeFindings (ch : Guide.Section) (proved : Proved) : Array Finding := Id.r
           "every option carries the same route badge" none)
   return rows
 
+/-- Inductive Siglus VM witness for an `OptionGroup` event-contribution claim.
+Proves **event-contribution / conditional-availability compatibility** (not
+standalone full-unlock sufficiency): along a single-run execution of `actions`
+from `(s, m)`, every choice card in `pending` executes in order, and after all
+choices have executed, a canonical target card in `targets` is reached. -/
+inductive OptionGroupRun (p : Program) (c : Catalog) (targets : Array String) :
+    List String → State → Choices → List Action → State → Prop where
+  | hit {dst : String} {s t u : State} {m : Choices} {a : Action} {rest : List Action} :
+      dst ∈ targets →
+      matchesCard c dst s a m = true →
+      transition p s a = some t →
+      replay p t rest = some u →
+      OptionGroupRun p c targets [] s m (a :: rest) u
+  | matchChoice {cid : String} {cids : List String} {s t u : State} {m : Choices}
+      {a : Action} {rest : List Action} :
+      matchesCard c cid s a m = true →
+      transition p s a = some t →
+      OptionGroupRun p c targets cids t (recordChoice p m s a) rest u →
+      OptionGroupRun p c targets (cid :: cids) s m (a :: rest) u
+  | skip {pending : List String} {s t u : State} {m : Choices}
+      {a : Action} {rest : List Action} :
+      transition p s a = some t →
+      OptionGroupRun p c targets pending t (recordChoice p m s a) rest u →
+      OptionGroupRun p c targets pending s m (a :: rest) u
+
+/-- An `OptionGroup` event-contribution witness proves that `choices` has valid
+`+`/`-` style structure, executes in order from a reachable VM state within a
+single run, and is compatible with (reaches/contributes to) a canonical target
+card in `targets`. This intentionally models **event contribution / conditional
+availability**, never standalone full-unlock sufficiency. -/
+def OptionGroupContribution (p : Program) (c : Catalog) (choices : Array Guide.GroupChoice)
+    (targets : Array String) (cert : Certificate) : Prop :=
+  validGroupStyles choices = true ∧
+  validProfile p cert.names = true ∧
+  Epoch.sameRun.permits cert.actions = true ∧
+  ∃ s m,
+    Reachable p {names := cert.names} s ∧
+    withHistory p {names := cert.names} {} cert.history = some (s, m) ∧
+    OptionGroupRun p c targets (choices.toList.map (·.choiceRef.nodeId)) s m cert.actions cert.target
+
+def checkOptionGroupRun (p : Program) (c : Catalog) (targets : Array String) :
+    List String → State → Choices → List Action → State → Bool
+  | _, _, _, [], _ => false
+  | [], s, m, a :: rest, u =>
+    match transition p s a with
+    | none => false
+    | some t =>
+      if targets.any (fun dst => matchesCard c dst s a m) && replay p t rest == some u then
+        true
+      else
+        checkOptionGroupRun p c targets [] t (recordChoice p m s a) rest u
+  | cid :: cids, s, m, a :: rest, u =>
+    match transition p s a with
+    | none => false
+    | some t =>
+      let nextPending := if matchesCard c cid s a m then cids else cid :: cids
+      checkOptionGroupRun p c targets nextPending t (recordChoice p m s a) rest u
+
+theorem checkOptionGroupRun_sound {p : Program} {c : Catalog} {targets : Array String}
+    {pending : List String} {s u : State} {m : Choices} {actions : List Action}
+    (h : checkOptionGroupRun p c targets pending s m actions u = true) :
+    OptionGroupRun p c targets pending s m actions u := by
+  induction actions generalizing pending s m with
+  | nil => simp [checkOptionGroupRun] at h
+  | cons a rest ih =>
+    cases pending with
+    | nil =>
+      simp only [checkOptionGroupRun] at h
+      cases tr : transition p s a with
+      | none => simp [tr] at h
+      | some t =>
+        simp only [tr] at h
+        split at h
+        · rename_i hcond
+          rw [Bool.and_eq_true, Array.any_eq_true, beq_iff_eq] at hcond
+          obtain ⟨⟨i, hi, hmatch⟩, hrep⟩ := hcond
+          exact .hit (Array.getElem_mem hi) hmatch tr hrep
+        · exact .skip tr (ih h)
+    | cons cid cids =>
+      simp only [checkOptionGroupRun] at h
+      cases tr : transition p s a with
+      | none => simp [tr] at h
+      | some t =>
+        simp only [tr] at h
+        by_cases hm : matchesCard c cid s a m = true
+        · simp only [hm, ↓reduceIte] at h
+          exact .matchChoice hm tr (ih h)
+        · have hmf : matchesCard c cid s a m = false := Bool.eq_false_iff.mpr hm
+          simp only [hmf, Bool.false_eq_true, ↓reduceIte] at h
+          exact .skip tr (ih h)
+
+def checkOptionGroup (p : Program) (c : Catalog) (choices : Array Guide.GroupChoice)
+    (targets : Array String) (cert : Certificate) : Bool :=
+  validGroupStyles choices &&
+  validProfile p cert.names &&
+  Epoch.sameRun.permits cert.actions &&
+  match withHistory p {names := cert.names} {} cert.history with
+  | none => false
+  | some (s, m) =>
+    checkOptionGroupRun p c targets (choices.toList.map (·.choiceRef.nodeId)) s m cert.actions cert.target
+
+/-- Cached-prefix variant of `checkOptionGroup` when `start` is already the
+result of `withHistory` on the certificate's history prefix. -/
+def checkOptionGroupFrom (p : Program) (c : Catalog) (choices : Array Guide.GroupChoice)
+    (targets : Array String) (names : NameMode) (start : EdgeStart)
+    (actions : List Action) (target : State) : Bool :=
+  validGroupStyles choices &&
+  validProfile p names &&
+  Epoch.sameRun.permits actions &&
+  checkOptionGroupRun p c targets (choices.toList.map (·.choiceRef.nodeId))
+    start.state start.choices actions target
+
+theorem checkOptionGroup_sound {p : Program} {c : Catalog} {choices : Array Guide.GroupChoice}
+    {targets : Array String} {cert : Certificate}
+    (h : checkOptionGroup p c choices targets cert = true) :
+    OptionGroupContribution p c choices targets cert := by
+  simp only [checkOptionGroup, Bool.and_eq_true] at h
+  obtain ⟨⟨⟨hstyle, hprof⟩, hepoch⟩, hrun⟩ := h
+  cases hist : withHistory p {names := cert.names} {} cert.history with
+  | none => simp [hist] at hrun
+  | some sm =>
+    simp only [hist] at hrun
+    exact ⟨hstyle, hprof, hepoch, sm.1, sm.2,
+      replay_sound (withHistory_replay hist), hist, checkOptionGroupRun_sound hrun⟩
+
+def OptionGroupClaim.eventKey (claim : OptionGroupClaim) (evName : String) : String :=
+  s!"{claim.nodeId}/{claim.groupIndex}:{evName}"
+
+def optionGroupTasks (p : Program) (c : Catalog) (ch : Guide.Section) : Array Task := Id.run do
+  let mut work := #[]
+  for claim in optionGroupClaims ch do
+    unless validGroupStyles claim.group.choices && validGroupEvents claim.group.events do continue
+    let choiceIds := claim.group.choices.toList.map (·.choiceRef.nodeId)
+    let some firstChoice := choiceIds.head? | continue
+    for (ei, active) in claim.group.events.toList.enum do
+      unless active do continue
+      let some evName := eventMarkNames[ei]? | continue
+      let targets := eventTargets evName
+      if targets.isEmpty then continue
+      let plans := targets.toList.flatMap fun dst => (objectives c (choiceIds ++ [dst])).toOption.getD []
+      if plans.isEmpty then continue
+      let hits := fun (db : Corpus) => targets.flatMap fun dst => db.jumps[(firstChoice, dst)]?.getD #[]
+      let accepts := checkOptionGroup p c claim.group.choices targets
+      let acceptsFrom := checkOptionGroupFrom p c claim.group.choices targets
+      work := work.push {
+        key := ("optionGroup", claim.eventKey evName)
+        plans, accepts
+        acceptsFrom := some acceptsFrom
+        indexed := some hits
+        covered := fun db => (hits db).any fun hit => ((extract db p hit).toOption.any accepts)
+        titleStateOnly := !(choiceIds.toArray ++ targets).any (fun id =>
+          (sitesFor c id).any (·.fromSave)) }
+  return work
+
+def optionGroupFindings (ch : Guide.Section) (proved : Proved) : Array Finding := Id.run do
+  let mut rows := #[]
+  for claim in optionGroupClaims ch do
+    let groupKey := s!"{claim.nodeId}/{claim.groupIndex}"
+    if !validGroupStyles claim.group.choices then
+      rows := rows.push (finding "optionGroup" groupKey "ERROR"
+        "invalid choice style sequence in optionGroup" none)
+    else if !validGroupEvents claim.group.events then
+      rows := rows.push (finding "optionGroup" groupKey "ERROR"
+        "optionGroup must have 8 event flags with at least one active" none)
+    else
+      for (ei, active) in claim.group.events.toList.enum do
+        unless active do continue
+        let some evName := eventMarkNames[ei]? | continue
+        let k := claim.eventKey evName
+        if (eventTargets evName).isEmpty then
+          rows := rows.push (finding "optionGroup" k "ERROR" "unknown event mark" none)
+        else
+          let steps := (proved[("optionGroup", k)]?).map (·.stop)
+          rows := rows.push (result "optionGroup" k
+            (steps.elim (.error "no checked event-contribution witness") .ok)
+            s!"checked event-contribution compatibility for {evName}")
+  return rows
+
 end Clannad.Verify

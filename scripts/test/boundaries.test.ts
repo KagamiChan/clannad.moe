@@ -277,7 +277,7 @@ test('permuting event marks and their bit vectors preserves attribution and all 
     if (file.startsWith('sections/'))
       for (const { comment } of (raw as NeutralSection).nodes) {
         if (!comment) continue
-        comment.events.reverse()
+        comment.events?.reverse()
         for (const group of comment.optionGroups) group.events.reverse()
       }
     return raw
@@ -290,6 +290,24 @@ test('permuting event marks and their bit vectors preserves attribution and all 
   assert.deepEqual(marks(reversed).get('apr15_0040'), ['Basketball'])
   assert.deepEqual(marks(reversed), marks(guide))
   assert.deepEqual(generateSearchIndexes(reversed), generateSearchIndexes(guide))
+})
+
+test('checked loader rejects redundant comment.eventNoteId or comment.events on optionGroups nodes', () => {
+  for (const field of ['eventNoteId', 'events'] as const) {
+    assert.throws(
+      () =>
+        loadGuide((file) => {
+          const raw = readGuideJson(file)
+          if (file === 'sections/public/apr-23.json') {
+            const node = (raw as NeutralSection).nodes.find((n) => n.id === 'apr23_1100')!
+            if (field === 'eventNoteId') node.comment!.eventNoteId = 'node.apr23_1100.comment.eventNote'
+            else node.comment!.events = [false, false, false, false, false, false, true, false]
+          }
+          return raw
+        }),
+      /redundant comment event metadata/,
+    )
+  }
 })
 
 test('Windows locale paths resolve nested section keys', () => {

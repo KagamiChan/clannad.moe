@@ -514,7 +514,17 @@ check(manifest.steam?.choiceNodeIds === choiceNodeIds.size, 'manifest.steam.choi
         if (node.comment.titleId) referenced.add(node.comment.titleId)
         referenced.add(node.comment.summaryId)
         referenced.add(node.comment.cautionId)
-        referenced.add(node.comment.eventNoteId)
+        if (node.comment.optionGroups.length > 0) {
+          check(
+            node.comment.eventNoteId === undefined,
+            `node ${node.id} with optionGroups must not carry redundant comment.eventNoteId`,
+          )
+          check(
+            node.comment.events === undefined,
+            `node ${node.id} with optionGroups must not carry redundant comment.events`,
+          )
+        }
+        if (node.comment.eventNoteId) referenced.add(node.comment.eventNoteId)
         if (node.comment.selectId) referenced.add(node.comment.selectId)
         selectComments.push({ node, comment: node.comment })
         for (const group of node.comment.optionGroups) {
@@ -539,8 +549,12 @@ check(manifest.steam?.choiceNodeIds === choiceNodeIds.size, 'manifest.steam.choi
   // PR 5b hard gates: section titles live only in core.json; badge labels and
   // duplicated comment titles may not survive in section chunks.
   const commentTitleKeys = new Set<string>()
+  const commentEventNoteKeys = new Set<string>()
   for (const section of sections.values())
-    for (const node of section.nodes) if (node.comment?.titleId) commentTitleKeys.add(node.comment.titleId)
+    for (const node of section.nodes) {
+      if (node.comment?.titleId) commentTitleKeys.add(node.comment.titleId)
+      if (node.comment?.eventNoteId) commentEventNoteKeys.add(node.comment.eventNoteId)
+    }
   for (const lang of LANGS) {
     for (const key of Object.keys(chunkValues(lang, 'core'))) {
       const title = /^section\.(.+)\.title$/.exec(key)
@@ -558,6 +572,10 @@ check(manifest.steam?.choiceNodeIds === choiceNodeIds.size, 'manifest.steam.choi
         check(
           !/^node\..+\.comment\.title$/.test(key) || commentTitleKeys.has(key),
           `locale ${lang}/${id} keeps an orphan comment title: ${key}`,
+        )
+        check(
+          !/^node\..+\.comment\.eventNote$/.test(key) || commentEventNoteKeys.has(key),
+          `locale ${lang}/${id} keeps a dead or orphan comment.eventNote: ${key}`,
         )
       }
     }
@@ -816,7 +834,7 @@ check(manifest.steam?.choiceNodeIds === choiceNodeIds.size, 'manifest.steam.choi
     if (comment.titleId) manualKeys.add(comment.titleId)
     manualKeys.add(comment.summaryId)
     manualKeys.add(comment.cautionId)
-    manualKeys.add(comment.eventNoteId)
+    if (comment.eventNoteId) manualKeys.add(comment.eventNoteId)
     if (comment.selectId) manualKeys.add(comment.selectId)
     for (const group of comment.optionGroups) {
       manualKeys.add(group.eventNoteId)

@@ -57,17 +57,6 @@
       "comment": {
         "summaryId": "node.nagisa_0020.comment.summary",
         "cautionId": "node.nagisa_0020.comment.caution",
-        "eventNoteId": "node.nagisa_0020.comment.eventNote",
-        "events": [
-          false,
-          false,
-          true,
-          false,
-          false,
-          false,
-          false,
-          false
-        ],
         "optionGroups": [
           {
             "choices": [
@@ -144,17 +133,6 @@
       "comment": {
         "summaryId": "node.nagisa_0050.comment.summary",
         "cautionId": "node.nagisa_0050.comment.caution",
-        "eventNoteId": "node.nagisa_0050.comment.eventNote",
-        "events": [
-          false,
-          false,
-          true,
-          false,
-          false,
-          false,
-          false,
-          false
-        ],
         "optionGroups": [
           {
             "choices": [
@@ -316,17 +294,6 @@
       "comment": {
         "summaryId": "node.nagisa_0110.comment.summary",
         "cautionId": "node.nagisa_0110.comment.caution",
-        "eventNoteId": "node.nagisa_0110.comment.eventNote",
-        "events": [
-          false,
-          false,
-          true,
-          false,
-          false,
-          false,
-          false,
-          true
-        ],
         "optionGroups": [
           {
             "choices": [
@@ -520,17 +487,6 @@
       "comment": {
         "summaryId": "node.nagisa_0180.comment.summary",
         "cautionId": "node.nagisa_0180.comment.caution",
-        "eventNoteId": "node.nagisa_0180.comment.eventNote",
-        "events": [
-          false,
-          false,
-          false,
-          false,
-          false,
-          false,
-          false,
-          true
-        ],
         "optionGroups": [
           {
             "choices": [
@@ -1040,17 +996,6 @@
       "comment": {
         "summaryId": "node.nagisa_1010.comment.summary",
         "cautionId": "node.nagisa_1010.comment.caution",
-        "eventNoteId": "node.nagisa_1010.comment.eventNote",
-        "events": [
-          false,
-          false,
-          true,
-          false,
-          false,
-          false,
-          false,
-          false
-        ],
         "optionGroups": [
           {
             "choices": [
@@ -1383,17 +1328,6 @@
       "comment": {
         "summaryId": "node.nagisa_1130.comment.summary",
         "cautionId": "node.nagisa_1130.comment.caution",
-        "eventNoteId": "node.nagisa_1130.comment.eventNote",
-        "events": [
-          false,
-          false,
-          false,
-          false,
-          false,
-          false,
-          false,
-          true
-        ],
         "optionGroups": [
           {
             "choices": [
@@ -3811,17 +3745,6 @@
         "titleId": "node.nagisa_0300.comment.title",
         "summaryId": "node.nagisa_0300.comment.summary",
         "cautionId": "node.nagisa_0300.comment.caution",
-        "eventNoteId": "node.nagisa_0300.comment.eventNote",
-        "events": [
-          false,
-          false,
-          false,
-          false,
-          false,
-          false,
-          false,
-          true
-        ],
         "optionGroups": [
           {
             "choices": [
@@ -4254,17 +4177,6 @@
       "comment": {
         "summaryId": "node.nagisa_0450.comment.summary",
         "cautionId": "node.nagisa_0450.comment.caution",
-        "eventNoteId": "node.nagisa_0450.comment.eventNote",
-        "events": [
-          false,
-          false,
-          false,
-          false,
-          false,
-          false,
-          false,
-          true
-        ],
         "optionGroups": [
           {
             "choices": [
@@ -5244,17 +5156,6 @@
       "comment": {
         "summaryId": "node.nagisa_0830.comment.summary",
         "cautionId": "node.nagisa_0830.comment.caution",
-        "eventNoteId": "node.nagisa_0830.comment.eventNote",
-        "events": [
-          false,
-          false,
-          false,
-          false,
-          false,
-          false,
-          false,
-          true
-        ],
         "optionGroups": [
           {
             "choices": [

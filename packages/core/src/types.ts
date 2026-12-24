@@ -107,11 +107,11 @@ export type NeutralComment = {
   titleId?: string
   summaryId: string
   cautionId: string
-  eventNoteId: string
+  eventNoteId?: string
   selectId?: string
   rules?: CommentRule[]
   selectRefs?: CommentSelectRef[]
-  events: boolean[]
+  events?: boolean[]
   optionGroups: {
     choices: { style: '+' | '-'; choiceRef?: ChoiceRef; textId?: string }[]
     events: boolean[]

@@ -94,5 +94,79 @@ def badgeTests (sections : Array Guide.Section) (table : Guide.Menus) (db : Corp
   unless (db.jumps[("kotomi_0700","kotomi_0950")]?.getD #[]).any (fun hit =>
       (extract db program hit).toOption.any (stillReaches program c)) do
     throw (IO.userError "no rejected exit with a surviving Kotomi ending")
+  -- OptionGroup event-contribution verification and negative controls.
+  let ogTasks := sections.flatMap (optionGroupTasks program c)
+  let ogProved ← replayProofs program ogTasks db
+  let ogRows := sections.flatMap (optionGroupFindings · ogProved)
+  unless ogRows.size == 103 && ogRows.all (·.status == "PASS") do
+    throw (IO.userError s!"unexpected optionGroup results: count={ogRows.size}, failed={(ogRows.filter (·.status != "PASS")).map (·.id)}")
+  let apr23 := c.chapters[c.sectionsByNode["apr23_1100"]!]!
+  let setGroups := fun (ch : Guide.Section) (nodeId : String) (groups : Array Guide.OptionGroup) =>
+    {ch with nodes := ch.nodes.map fun n =>
+      if n.id == nodeId then
+        {n with comment := n.comment.map fun cm => {cm with optionGroups := some groups}}
+      else n}
+  let origApr23Groups := ((apr23.nodes.find? (·.id == "apr23_1100")).bind (·.comment) |>.bind (·.optionGroups)).getD #[]
+  let g0 := origApr23Groups[0]!
+  let g1 := origApr23Groups[1]!
+  -- Negative control 1: flip apr23_1100[0] (apr23_1110, Basketball+Graduation) to Baseball.
+  let baseballFlags := #[false, false, false, false, false, false, true, false]
+  let flippedG0 := setGroups apr23 "apr23_1100" #[{g0 with events := baseballFlags}, g1]
+  let flippedG0Tasks := (optionGroupTasks program c flippedG0).filter (·.key.2 == "apr23_1100/0:Baseball")
+  let g0Cert ← IO.ofExcept (extract db program ogProved[("optionGroup", "apr23_1100/0:Basketball")]!)
+  let flippedG0Proved ← replayProofs program flippedG0Tasks db
+  unless flippedG0Tasks.size == 1 &&
+      !checkOptionGroup program c g0.choices (eventTargets "Baseball") g0Cert &&
+      (optionGroupFindings flippedG0 flippedG0Proved).any (fun f =>
+        f.id == "apr23_1100/0:Baseball" && f.status == "EVIDENCE_GAP") do
+    throw (IO.userError "flipped apr23_1100[0] to Baseball was accepted")
+  -- Negative control 2: flip apr23_1100[1] (apr23_1120, Baseball) to Basketball and Graduation.
+  let bballGradFlags := #[false, false, true, false, false, false, false, true]
+  let flippedG1 := setGroups apr23 "apr23_1100" #[g0, {g1 with events := bballGradFlags}]
+  let flippedG1Tasks := (optionGroupTasks program c flippedG1).filter fun t =>
+    t.key.2 == "apr23_1100/1:Basketball" || t.key.2 == "apr23_1100/1:Graduation"
+  let flippedG1Proved ← replayProofs program flippedG1Tasks db
+  unless flippedG1Tasks.size == 2 &&
+      #["apr23_1100/1:Basketball", "apr23_1100/1:Graduation"].all (fun id =>
+        (optionGroupFindings flippedG1 flippedG1Proved).any (fun f =>
+          f.id == id && f.status == "EVIDENCE_GAP")) do
+    throw (IO.userError "flipped apr23_1100[1] to Basketball/Graduation was accepted")
+  -- Negative control 3: point kotomi_0020[0] (Impression) choiceRef to an incompatible branch (apr23_1120).
+  let kotomi := c.chapters[c.sectionsByNode["kotomi_0020"]!]!
+  let origKotomiGroups := ((kotomi.nodes.find? (·.id == "kotomi_0020")).bind (·.comment) |>.bind (·.optionGroups)).getD #[]
+  let kg0 := origKotomiGroups[0]!
+  let badChoiceGroup := {kg0 with choices := #[⟨"-", ⟨"public/apr-23", "apr23_1120"⟩⟩]}
+  let badKotomi := setGroups kotomi "kotomi_0020" #[badChoiceGroup]
+  let badKotomiTasks := (optionGroupTasks program c badKotomi).filter (·.key.2 == "kotomi_0020/0:Impression")
+  let kg0Cert ← IO.ofExcept (extract db program ogProved[("optionGroup", "kotomi_0020/0:Impression")]!)
+  let badKotomiProved ← replayProofs program badKotomiTasks db
+  unless badKotomiTasks.size == 1 &&
+      !checkOptionGroup program c badChoiceGroup.choices (eventTargets "Impression") kg0Cert &&
+      (optionGroupFindings badKotomi badKotomiProved).any (fun f =>
+        f.id == "kotomi_0020/0:Impression" && f.status == "EVIDENCE_GAP") do
+    throw (IO.userError "incompatible choiceRef in kotomi_0020[0] was accepted")
+  -- Negative control 4: invalid choice.style sequences (unknown style, single '+', multi ending '+', multi starting '-').
+  let ogError := fun ch id => (optionGroupFindings ch ogProved).any fun f => f.id == id && f.status == "ERROR"
+  for badStyle in #["?", "+"] do
+    let badChoices := #[{g0.choices[0]! with style := badStyle}]
+    let badCh := setGroups apr23 "apr23_1100" #[{g0 with choices := badChoices}, g1]
+    unless ogError badCh "apr23_1100/0" &&
+        !checkOptionGroup program c badChoices (eventTargets "Basketball") g0Cert do
+      throw (IO.userError s!"invalid single-choice style '{badStyle}' was accepted")
+  let nagisa := c.chapters[c.sectionsByNode["nagisa_0300"]!]!
+  let origNagisaGroups := ((nagisa.nodes.find? (·.id == "nagisa_0300")).bind (·.comment) |>.bind (·.optionGroups)).getD #[]
+  let ng0 := origNagisaGroups[0]!
+  let ng0Cert ← IO.ofExcept (extract db program ogProved[("optionGroup", "nagisa_0300/0:Graduation")]!)
+  for (s0, s1) in #[("+", "+"), ("-", "-")] do
+    let badChoices := #[{ng0.choices[0]! with style := s0}, {ng0.choices[1]! with style := s1}]
+    let badCh := setGroups nagisa "nagisa_0300" #[{ng0 with choices := badChoices}, origNagisaGroups[1]!]
+    unless ogError badCh "nagisa_0300/0" &&
+        !checkOptionGroup program c badChoices (eventTargets "Graduation") ng0Cert do
+      throw (IO.userError s!"invalid multi-choice styles ({s0}, {s1}) were accepted")
+  -- Negative control 5: empty or wrong-length group.events vector.
+  for badEvents in #[Array.mkArray 8 false, Array.mkArray 7 true] do
+    let badCh := setGroups apr23 "apr23_1100" #[{g0 with events := badEvents}, g1]
+    unless ogError badCh "apr23_1100/0" do
+      throw (IO.userError s!"invalid group.events (size={badEvents.size}) was accepted")
 
 end Clannad.Verify

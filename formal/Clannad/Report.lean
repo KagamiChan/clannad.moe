@@ -152,7 +152,8 @@ private def launchDomainPhase1 (p : Program) (graph : Graph) (c : Catalog) (book
   let prefixJobs ← launchPrefixCache p d.db (reportPrefixOffsets p c chapters menus d opts)
   let lights := opts.lights book
   let badgesTask ← if opts.includes .badges then
-    some <$> IO.asTask (IO.lazyPure fun _ => chapters.flatMap (badgeFindings · d.proved))
+    some <$> IO.asTask (IO.lazyPure fun _ =>
+      chapters.flatMap fun ch => badgeFindings ch d.proved ++ optionGroupFindings ch d.proved)
   else pure none
   let formulaTask ← if opts.includes .history then
     some <$> IO.asTask (IO.lazyPure fun _ =>
@@ -327,7 +328,7 @@ def openGaps (p : Program) (c : Catalog) (book chapters : Array Guide.Section)
   let mut jobs : Array (_root_.Task (Except IO.Error (Array (String × String)))) := #[]
   if opts.includes .badges then
     jobs := jobs.push (← IO.asTask (IO.lazyPure fun _ =>
-      (chapters.flatMap (badgeFindings · proved)).filterMap fun f =>
+      (chapters.flatMap fun ch => badgeFindings ch proved ++ optionGroupFindings ch proved).filterMap fun f =>
         if f.status == "EVIDENCE_GAP" then some (f.kind, f.id) else none))
   if opts.includes .graph then
     jobs := jobs.push (← IO.asTask do
@@ -448,6 +449,7 @@ def openGaps (p : Program) (c : Catalog) (book chapters : Array Guide.Section)
     (kind id : String) : Bool :=
   match kind with
   | "badge" => !proved.contains ("badge", id)
+  | "optionGroup" => !proved.contains ("optionGroup", id)
   | "cardMapping" => true
   | "edge" =>
     if proved.contains ("edge", id) then false

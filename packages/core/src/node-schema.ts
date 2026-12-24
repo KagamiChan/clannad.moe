@@ -16,9 +16,9 @@ export function nodeSchemas(zod: typeof z) {
     titleId: id.optional(),
     summaryId: id,
     cautionId: id,
-    eventNoteId: id,
+    eventNoteId: id.optional(),
     selectId: id.optional(),
-    events: flags,
+    events: flags.optional(),
     selectRefs: z.array(selectRef).optional(),
     rules: z
       .array(

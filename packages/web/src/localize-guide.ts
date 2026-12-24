@@ -188,8 +188,8 @@ export function localizeComment(
       const segments = segmentsFor(text(values, textId))
       return { kind, date: ruleDate(date, segments), segments }
     }),
-    events: comment.events,
-    ...eventNote(comment.eventNoteId),
+    events: comment.events ?? [],
+    ...(comment.eventNoteId ? eventNote(comment.eventNoteId) : { eventNote: '', eventNoteSegments: undefined }),
     optionGroups: comment.optionGroups.map((group) => ({
       choices: group.choices.map((choice) => ({
         // A linked path chip reads the canonical option label; only the

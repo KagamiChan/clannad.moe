@@ -336,7 +336,7 @@ export function generateSearchIndexes(
           const segments = [
             ...(comment?.selectSegments ?? []),
             ...(comment?.cautionSegments ?? []),
-            ...(comment?.eventNoteSegments ?? []),
+            ...(!comment?.optionGroups.length ? (comment?.eventNoteSegments ?? []) : []),
             ...(comment?.optionGroups.flatMap((group) => group.eventNoteSegments ?? []) ?? []),
             ...(rows?.flatMap((row) => row.segments) ?? []),
           ]
@@ -351,8 +351,10 @@ export function generateSearchIndexes(
           if (comment.cautionSegments) addSegments('caution', comment.cautionSegments)
           else addField(doc, 'caution', comment.caution)
           addSegments('comment', comment.selectSegments)
-          if (comment.eventNoteSegments) addSegments('note', comment.eventNoteSegments)
-          else addField(doc, 'note', comment.eventNote)
+          if (!comment.optionGroups.length) {
+            if (comment.eventNoteSegments) addSegments('note', comment.eventNoteSegments)
+            else addField(doc, 'note', comment.eventNote)
+          }
           for (const group of comment.optionGroups) {
             for (const choice of group.choices) {
               addField(doc, 'reference', choice.text)

@@ -185,7 +185,6 @@
         "titleId": "node.apr17_0110.comment.title",
         "summaryId": "node.apr17_0110.comment.summary",
         "cautionId": "node.apr17_0110.comment.caution",
-        "eventNoteId": "node.apr17_0110.comment.eventNote",
         "selectId": "node.apr17_0110.comment.select",
         "selectRefs": [
           {
@@ -218,16 +217,6 @@
             "sectionId": "after-story",
             "nodeId": "after_story_1250"
           }
-        ],
-        "events": [
-          false,
-          true,
-          true,
-          true,
-          false,
-          false,
-          true,
-          true
         ],
         "optionGroups": [
           {
@@ -763,17 +752,6 @@
       "comment": {
         "summaryId": "node.apr17_0540.comment.summary",
         "cautionId": "node.apr17_0540.comment.caution",
-        "eventNoteId": "node.apr17_0540.comment.eventNote",
-        "events": [
-          true,
-          true,
-          false,
-          false,
-          false,
-          false,
-          false,
-          false
-        ],
         "optionGroups": [
           {
             "choices": [
@@ -912,7 +890,6 @@
         "titleId": "node.apr17_0360.comment.title",
         "summaryId": "node.apr17_0360.comment.summary",
         "cautionId": "node.apr17_0360.comment.caution",
-        "eventNoteId": "node.apr17_0360.comment.eventNote",
         "selectId": "node.apr17_0360.comment.select",
         "selectRefs": [
           {
@@ -960,16 +937,6 @@
             "sectionId": "public/apr-21",
             "nodeId": "apr21_0300"
           }
-        ],
-        "events": [
-          false,
-          true,
-          true,
-          true,
-          true,
-          false,
-          true,
-          false
         ],
         "optionGroups": [
           {
@@ -1167,7 +1134,6 @@
         "titleId": "node.apr17_0450.comment.title",
         "summaryId": "node.apr17_0450.comment.summary",
         "cautionId": "node.apr17_0450.comment.caution",
-        "eventNoteId": "node.apr17_0450.comment.eventNote",
         "selectRefs": [
           {
             "kind": "node",
@@ -1219,16 +1185,6 @@
             "sectionId": "sunohara",
             "nodeId": "sunohara_0020"
           }
-        ],
-        "events": [
-          true,
-          true,
-          false,
-          true,
-          false,
-          false,
-          true,
-          false
         ],
         "optionGroups": [
           {

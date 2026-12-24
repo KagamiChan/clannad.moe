@@ -120,13 +120,23 @@ def tags (p : Program) (book : Array Guide.Section) (c : Catalog) : Tags := Id.r
       for opt in conditionMenuRefs p c ref do
         let .ok options := liveOptions p c opt | continue
         for (site,_) in options do historySites := historySites.insert site
+  let mut routes : Std.HashMap String (Array String) := {}
   for ch in book do
-    let mut routes : Std.HashMap String (Array String) := {}
     for claim in badgeClaims ch do
       for src in claim.sources do
         for dst in routeTargets claim.badge.key do
           let ids := routes[src]?.getD #[]
           unless ids.contains dst do routes := routes.insert src (ids.push dst)
+    for claim in optionGroupClaims ch do
+      if let some first := claim.group.choices[0]? then
+        let src := first.choiceRef.nodeId
+        for (ei, active) in claim.group.events.toList.enum do
+          if active then
+            if let some ev := eventMarkNames[ei]? then
+              for dst in eventTargets ev do
+                let ids := routes[src]?.getD #[]
+                unless ids.contains dst do routes := routes.insert src (ids.push dst)
+  for ch in book do
     for n in ch.nodes do
       let dests := routes[n.id]?.getD #[] ++ (n.jumps.filter (·.kind == .transition)).map (·.target.nodeId)
       for o in c.goals[n.id]?.getD #[] do
