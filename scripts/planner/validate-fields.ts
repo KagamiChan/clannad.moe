@@ -143,7 +143,21 @@ export function validCommentTarget(kind: string): boolean {
   return ['option', 'selection', 'condition', 'quit'].includes(kind)
 }
 
-export const schemas = nodeSchemas(z)
+/**
+ * Strictly shrinking legacy allowlist of nodes permitted to carry unverified
+ * `comment.rules` prose, mapped to their maximum allowed rule count.
+ * Never add new node IDs or increase counts; delete entries as nodes migrate.
+ */
+export const LEGACY_COMMENT_RULES_ALLOWLIST: Readonly<Record<string, number>> = {
+  apr15_0110: 2,
+  apr17_0450: 3,
+  apr18_0290: 2,
+  apr20_0270: 3,
+  kotomi_0650: 8,
+  misae_0020: 3,
+}
+
+export const schemas = nodeSchemas(z, { commentRulesAllowlist: LEGACY_COMMENT_RULES_ALLOWLIST })
 
 export function checkNodeSchema(section: NeutralSection, liveMenus: ReadonlySet<string>, check: Check) {
   for (const node of section.nodes) {

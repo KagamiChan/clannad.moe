@@ -243,13 +243,24 @@ export function localizeSection(
     nodes: section.nodes.map((node) => {
       const nodeText = label(node)
       let formulaRules: GraphNode['formulaRules']
-      const formula = node.conditionFormula
-      if (formula && isDisplayableFormula(formula, !!node.comment?.rules) && context.lang && context.nodeIndex) {
-        const { yes, no } = formulaBranches(section, node.id)
+      const formulaSource = node.conditionFormula
+        ? node
+        : node.formulaRef?.sectionId === section.sectionId
+          ? nodes.get(node.formulaRef.nodeId)
+          : undefined
+      const formula = formulaSource?.conditionFormula
+      if (
+        formula &&
+        formulaSource &&
+        isDisplayableFormula(formula, !!node.comment?.rules) &&
+        context.lang &&
+        context.nodeIndex
+      ) {
+        const { yes, no } = formulaBranches(section, formulaSource.id)
         // A self-reference records the first visit, before returning to the search menu.
         let previousVisit: CommentSelectSegment[] | undefined
-        if (formula.kind === 'observed' && parent(formula.ref.nodeId) === node) {
-          const option = parent(node.id)
+        if (formula.kind === 'observed' && parent(formula.ref.nodeId) === formulaSource) {
+          const option = parent(formulaSource.id)
           const menu = option && parent(option.id)
           if (option?.kind === 'option' && menu?.kind === 'selection')
             previousVisit = [pathLink(menu), pathLink(option)]

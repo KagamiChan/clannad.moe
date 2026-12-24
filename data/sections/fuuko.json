@@ -3139,33 +3139,6 @@
         "summaryId": "node.fuuko_1600.comment.summary",
         "cautionId": "node.fuuko_1600.comment.caution",
         "eventNoteId": "node.fuuko_1600.comment.eventNote",
-        "selectRefs": [
-          {
-            "kind": "node",
-            "sectionId": "public/apr-23",
-            "nodeId": "apr23_0940"
-          },
-          {
-            "kind": "node",
-            "sectionId": "public/apr-24",
-            "nodeId": "apr24_0210"
-          },
-          {
-            "kind": "node",
-            "sectionId": "public/apr-25",
-            "nodeId": "apr25_0120"
-          },
-          {
-            "kind": "node",
-            "sectionId": "fuuko",
-            "nodeId": "fuuko_1700"
-          },
-          {
-            "kind": "node",
-            "sectionId": "fuuko",
-            "nodeId": "fuuko_1850"
-          }
-        ],
         "events": [
           false,
           false,
@@ -3176,22 +3149,15 @@
           false,
           false
         ],
-        "optionGroups": [],
-        "rules": [
-          {
-            "kind": "require",
-            "textId": "node.fuuko_1600.comment.rule.0",
-            "date": "4/23–25"
-          },
-          {
-            "kind": "outcome",
-            "textId": "node.fuuko_1600.comment.rule.1"
-          }
-        ]
+        "optionGroups": []
       },
       "conditionRef": {
         "sectionId": "public/apr-23",
         "nodeId": "apr23_0930"
+      },
+      "formulaRef": {
+        "sectionId": "fuuko",
+        "nodeId": "fuuko_1660"
       },
       "scriptPoints": [
         {
@@ -3618,6 +3584,35 @@
       "conditionRef": {
         "sectionId": "public/apr-25",
         "nodeId": "apr25_0110"
+      },
+      "conditionMatch": {
+        "kind": "inverted"
+      },
+      "conditionFormula": {
+        "kind": "any",
+        "items": [
+          {
+            "kind": "picked",
+            "ref": {
+              "sectionId": "public/apr-23",
+              "nodeId": "apr23_0940"
+            }
+          },
+          {
+            "kind": "picked",
+            "ref": {
+              "sectionId": "public/apr-24",
+              "nodeId": "apr24_0210"
+            }
+          },
+          {
+            "kind": "picked",
+            "ref": {
+              "sectionId": "public/apr-25",
+              "nodeId": "apr25_0120"
+            }
+          }
+        ]
       },
       "scriptPoints": [
         {

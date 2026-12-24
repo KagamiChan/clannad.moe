@@ -6,6 +6,7 @@
 // Exits non-zero with a complete list of failures. Does not touch data.
 import { generatePlanner } from '../planner/generate-planner.ts'
 import { checkSkipCauses } from './validate-skip-causes.ts'
+import { isDisplayableFormula } from '@clannad/core/condition-formula'
 import { boundMenus, choiceParents } from '@clannad/core/menu-table'
 import fs from 'node:fs'
 import path from 'node:path'
@@ -22,6 +23,7 @@ import {
   checkAsideTemplates,
 } from './validate-ui.ts'
 import {
+  LEGACY_COMMENT_RULES_ALLOWLIST,
   validCommentTarget,
   checkConditionFormula,
   checkMenuBranch,
@@ -454,10 +456,42 @@ for (const a of achievements) {
     )
   if (a.kind === 'prologue') check(nodeIndex.has(a.nodeId), 'Missing prologue node for ' + a.id)
 }
-for (const { node } of nodeIndex.values()) {
-  if (node.conditionFormula === undefined) continue
-  checkConditionFormula(node.conditionFormula, nodeIndex, parents, routeIds, (ok, message) =>
-    check(ok, `${node.id}: ${message}`),
+for (const { sectionId, node } of nodeIndex.values()) {
+  if (node.conditionFormula !== undefined) {
+    checkConditionFormula(node.conditionFormula, nodeIndex, parents, routeIds, (ok, message) =>
+      check(ok, `${node.id}: ${message}`),
+    )
+  }
+  if (node.formulaRef !== undefined) {
+    const target = nodeIndex.get(node.formulaRef.nodeId)
+    check(
+      target !== undefined && target.sectionId === node.formulaRef.sectionId,
+      `${node.id}: formulaRef target ${node.formulaRef.sectionId}/${node.formulaRef.nodeId} does not exist`,
+    )
+    check(
+      node.formulaRef.sectionId === sectionId,
+      `${node.id}: formulaRef must target a condition in the same section (${sectionId})`,
+    )
+    check(
+      target?.node.kind === 'condition' &&
+        target.node.conditionFormula !== undefined &&
+        isDisplayableFormula(target.node.conditionFormula),
+      `${node.id}: formulaRef target ${node.formulaRef.nodeId} must be a condition with a displayable conditionFormula`,
+    )
+  }
+  if (node.comment?.rules !== undefined) {
+    const max = LEGACY_COMMENT_RULES_ALLOWLIST[node.id]
+    check(
+      max !== undefined && node.comment.rules.length <= max,
+      `${node.id}: comment.rules is frozen to the legacy allowlist (max ${max ?? 0}, got ${node.comment.rules.length})`,
+    )
+  }
+}
+for (const [id, max] of Object.entries(LEGACY_COMMENT_RULES_ALLOWLIST)) {
+  const count = nodeIndex.get(id)?.node.comment?.rules?.length ?? 0
+  check(
+    count > 0 && count <= max,
+    `LEGACY_COMMENT_RULES_ALLOWLIST entry ${id} is stale or mismatched (expected 1..${max}, got ${count})`,
   )
 }
 for (const menu of menus) {
@@ -568,10 +602,12 @@ check(manifest.steam?.choiceNodeIds === choiceNodeIds.size, 'manifest.steam.choi
   // duplicated comment titles may not survive in section chunks.
   const commentTitleKeys = new Set<string>()
   const commentEventNoteKeys = new Set<string>()
+  const commentRuleKeys = new Set<string>()
   for (const section of sections.values())
     for (const node of section.nodes) {
       if (node.comment?.titleId) commentTitleKeys.add(node.comment.titleId)
       if (node.comment?.eventNoteId) commentEventNoteKeys.add(node.comment.eventNoteId)
+      for (const rule of node.comment?.rules ?? []) commentRuleKeys.add(rule.textId)
     }
   for (const lang of LANGS) {
     for (const key of Object.keys(chunkValues(lang, 'core'))) {
@@ -594,6 +630,10 @@ check(manifest.steam?.choiceNodeIds === choiceNodeIds.size, 'manifest.steam.choi
         check(
           !/^node\..+\.comment\.eventNote$/.test(key) || commentEventNoteKeys.has(key),
           `locale ${lang}/${id} keeps a dead or orphan comment.eventNote: ${key}`,
+        )
+        check(
+          !/^node\..+\.comment\.rule\.\d+$/.test(key) || commentRuleKeys.has(key),
+          `locale ${lang}/${id} keeps a dead or orphan comment.rule: ${key}`,
         )
       }
     }
