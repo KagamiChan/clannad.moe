@@ -1067,36 +1067,7 @@
         "line": 0
       },
       "routeBadges": [],
-      "asideNoteIds": [],
-      "comment": {
-        "summaryId": "node.fuuko_0190.comment.summary",
-        "cautionId": "node.fuuko_0190.comment.caution",
-        "eventNoteId": "node.fuuko_0190.comment.eventNote",
-        "selectId": "node.fuuko_0190.comment.select",
-        "selectRefs": [
-          {
-            "kind": "node",
-            "sectionId": "fuuko",
-            "nodeId": "fuuko_0410"
-          },
-          {
-            "kind": "node",
-            "sectionId": "fuuko",
-            "nodeId": "fuuko_0420"
-          }
-        ],
-        "events": [
-          false,
-          false,
-          false,
-          false,
-          false,
-          false,
-          false,
-          false
-        ],
-        "optionGroups": []
-      }
+      "asideNoteIds": []
     },
     {
       "id": "fuuko_0200",
@@ -1322,36 +1293,7 @@
         "line": 0
       },
       "routeBadges": [],
-      "asideNoteIds": [],
-      "comment": {
-        "summaryId": "node.fuuko_0490.comment.summary",
-        "cautionId": "node.fuuko_0490.comment.caution",
-        "eventNoteId": "node.fuuko_0490.comment.eventNote",
-        "selectId": "node.fuuko_0490.comment.select",
-        "selectRefs": [
-          {
-            "kind": "node",
-            "sectionId": "fuuko",
-            "nodeId": "fuuko_0510"
-          },
-          {
-            "kind": "node",
-            "sectionId": "fuuko",
-            "nodeId": "fuuko_0520"
-          }
-        ],
-        "events": [
-          false,
-          false,
-          false,
-          false,
-          false,
-          false,
-          false,
-          false
-        ],
-        "optionGroups": []
-      }
+      "asideNoteIds": []
     },
     {
       "id": "fuuko_0500",
@@ -1593,11 +1535,6 @@
         "eventNoteId": "node.fuuko_0660.comment.eventNote",
         "selectId": "node.fuuko_0660.comment.select",
         "selectRefs": [
-          {
-            "kind": "node",
-            "sectionId": "fuuko",
-            "nodeId": "fuuko_0700"
-          },
           {
             "kind": "node",
             "sectionId": "fuuko",

@@ -1,5 +1,29 @@
 import type { GraphNode, Section } from './types.ts'
 
+export const EVENT_MARK_KEYS = [
+  '64HIT',
+  'Spell',
+  'Basketball',
+  'FakeGF',
+  'Master',
+  'Impression',
+  'Baseball',
+  'Graduation',
+] as const
+
+export function deriveOptionEventNote(
+  events: readonly boolean[],
+  core: Readonly<Record<string, string>> | undefined,
+  eventMarks: readonly string[] = EVENT_MARK_KEYS,
+): string {
+  const template = core?.['formula.atLeastPoint']
+  if (!template) return ''
+  const active = eventMarks.filter((_, i) => Boolean(events[i]))
+  if (active.length !== 1) return ''
+  const label = core?.['event.' + active[0] + '.label']
+  return label ? template.replace('{event}', label) : ''
+}
+
 type CommentOptionGroup = NonNullable<GraphNode['comment']>['optionGroups'][number]
 
 export type OptionAttribution = {

@@ -575,7 +575,8 @@ class FlowAndSnapshotTests(unittest.TestCase):
                 media_check=False, reference=False, compare=True,
                 record_reference=None, check_reference=None,
             )
-            with patch.object(probe, "check_assets"), \
+            with patch("sys.platform", "win32"), \
+                    patch.object(probe, "check_assets"), \
                     patch.object(probe, "engine", side_effect=fake_engine), \
                     redirect_stdout(StringIO()):
                 probe.launch(args, Emitter())

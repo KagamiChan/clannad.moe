@@ -6,6 +6,8 @@ on:
     paths: &verification-inputs
       - formal/**
       - tools/*.py
+      - tools/requirements-test.txt
+      - pytest.ini
       - packages/core/**
       - scripts/planner/**
       - scripts/verify/**
@@ -27,8 +29,10 @@ on:
   workflow_dispatch:
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
-  cancel-in-progress: true
+  # Key push runs by run_id so back-to-back scoped pushes on master cannot cancel
+  # or drop each other's domain-specific verification.
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || (github.event_name == 'push' && github.run_id) || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions:
   contents: read
@@ -50,6 +54,9 @@ jobs:
         id: scope
         env:
           EVENT_NAME: ${{ github.event_name }}
+          PUSH_BEFORE: ${{ github.event.before }}
+          PUSH_AFTER: ${{ github.sha }}
+          PUSH_FORCED: ${{ github.event.forced }}
         run: node scripts/ci/classify-lean-scope.ts
 
   build-verify:
@@ -242,8 +249,20 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Cache pip wheels
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/pip
+          key: pip-steam-tests-${{ runner.os }}-${{ hashFiles('tools/requirements-test.txt') }}
+          restore-keys: |
+            pip-steam-tests-${{ runner.os }}-
+      - name: Install Python test runner
+        run: |
+          python3 -m venv "${{ runner.temp }}/pytest-venv"
+          "${{ runner.temp }}/pytest-venv/bin/pip" install --disable-pip-version-check -r tools/requirements-test.txt
       - name: Run Steam Python unit tests
-        run: python3 -B tools/steam_witnesses.py --test-only
+        run: |
+          "${{ runner.temp }}/pytest-venv/bin/python" -B -m pytest -n auto --dist loadgroup
 
   clannad-strict-gaps:
     needs: [scope, build-verify]

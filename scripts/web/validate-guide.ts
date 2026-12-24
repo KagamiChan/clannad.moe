@@ -2,7 +2,6 @@
 // Shared between scripts/web/validate.ts (CLI / mutation runner) and
 // scripts/test/guide-canonical-validation.test.ts (Vitest).
 import { checkSkipCauses } from './validate-skip-causes.ts'
-import { isDisplayableFormula } from '@clannad/core/condition-formula'
 import { boundMenus, choiceParents } from '@clannad/core/menu-table'
 import fs from 'node:fs'
 import path from 'node:path'
@@ -22,6 +21,7 @@ import {
   LEGACY_COMMENT_RULES_ALLOWLIST,
   validCommentTarget,
   checkConditionFormula,
+  checkFormulaRef,
   checkMenuBranch,
   checkRouteRequiredFields,
   checkSectionRouteBadges,
@@ -498,21 +498,7 @@ export function validateSteamAndPlanner(guide: LoadedGuide, planner: PlannerGrap
       )
     }
     if (node.formulaRef !== undefined) {
-      const target = nodeIndex.get(node.formulaRef.nodeId)
-      check(
-        target !== undefined && target.sectionId === node.formulaRef.sectionId,
-        `${node.id}: formulaRef target ${node.formulaRef.sectionId}/${node.formulaRef.nodeId} does not exist`,
-      )
-      check(
-        node.formulaRef.sectionId === sectionId,
-        `${node.id}: formulaRef must target a condition in the same section (${sectionId})`,
-      )
-      check(
-        target?.node.kind === 'condition' &&
-          target.node.conditionFormula !== undefined &&
-          isDisplayableFormula(target.node.conditionFormula),
-        `${node.id}: formulaRef target ${node.formulaRef.nodeId} must be a condition with a displayable conditionFormula`,
-      )
+      checkFormulaRef(sectionId, sections.get(sectionId)!, node, nodeIndex, check)
     }
     if (node.comment?.rules !== undefined) {
       const max = LEGACY_COMMENT_RULES_ALLOWLIST[node.id]
@@ -647,7 +633,7 @@ export function validateLocalesAndUi(guide: LoadedGuide, rootDir: string, check:
           for (const rule of node.comment.rules ?? []) referenced.add(rule.textId)
           if (node.comment.titleId) referenced.add(node.comment.titleId)
           referenced.add(node.comment.summaryId)
-          referenced.add(node.comment.cautionId)
+          if (node.comment.cautionId) referenced.add(node.comment.cautionId)
           if (node.comment.optionGroups.length > 0) {
             check(
               node.comment.eventNoteId === undefined,
@@ -662,7 +648,7 @@ export function validateLocalesAndUi(guide: LoadedGuide, rootDir: string, check:
           if (node.comment.selectId) referenced.add(node.comment.selectId)
           selectComments.push({ node, comment: node.comment })
           for (const group of node.comment.optionGroups) {
-            referenced.add(group.eventNoteId)
+            if (group.eventNoteId) referenced.add(group.eventNoteId)
             for (const choice of group.choices) optionChips.push({ node, ref: choice.choiceRef })
           }
         }
@@ -973,11 +959,11 @@ export function validateLocalesAndUi(guide: LoadedGuide, rootDir: string, check:
       check(typeof comment.titleId === 'string', `manual comment titleId ${entry.id}`)
       if (comment.titleId) manualKeys.add(comment.titleId)
       manualKeys.add(comment.summaryId)
-      manualKeys.add(comment.cautionId)
+      if (comment.cautionId) manualKeys.add(comment.cautionId)
       if (comment.eventNoteId) manualKeys.add(comment.eventNoteId)
       if (comment.selectId) manualKeys.add(comment.selectId)
       for (const group of comment.optionGroups) {
-        manualKeys.add(group.eventNoteId)
+        if (group.eventNoteId) manualKeys.add(group.eventNoteId)
         for (const choice of group.choices) if (choice.textId) manualKeys.add(choice.textId)
       }
     }
