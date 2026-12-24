@@ -1,4 +1,5 @@
 import Clannad.Verify.Planner
+import Clannad.Verify.SaveBindings
 import Clannad.Verify.Worklist
 
 namespace Clannad.Verify
@@ -113,6 +114,7 @@ private structure DomainPhase1 where
   formulaTask : Option (_root_.Task (Except IO.Error (Array Finding)))
   skipCausesTask : Option (_root_.Task (Except IO.Error (Array Finding)))
   persistentTask : Option (_root_.Task (Except IO.Error (Array Finding)))
+  saveBindingsTask : Option (_root_.Task (Except IO.Error (Array Finding)))
   promptTask : Option (_root_.Task (Except IO.Error (Array Finding)))
   menuOutcomeTask : Option (_root_.Task (Except IO.Error (Array Finding)))
   menuLoopTask : Option (_root_.Task (Except IO.Error (Array Finding)))
@@ -133,6 +135,7 @@ private structure DomainPhase2 where
   formulaTask : Option (_root_.Task (Except IO.Error (Array Finding)))
   skipCausesTask : Option (_root_.Task (Except IO.Error (Array Finding)))
   persistentTask : Option (_root_.Task (Except IO.Error (Array Finding)))
+  saveBindingsTask : Option (_root_.Task (Except IO.Error (Array Finding)))
   promptTask : Option (_root_.Task (Except IO.Error (Array Finding)))
   menuOptionJobs : Array (_root_.Task (Except IO.Error (Array Finding)))
   menuOutcomeTask : Option (_root_.Task (Except IO.Error (Array Finding)))
@@ -146,7 +149,8 @@ cache so the final report is computed from scratch on the finalized corpus. -/
 private def launchDomainPhase1 (p : Program) (graph : Graph) (c : Catalog) (book chapters : Array Guide.Section)
     (table : Guide.Menus) (menus : Array GameMenu) (claims : Array PersistentClaim)
     (locale : Array LocaleOutcome) (languages : Array String)
-    (d : Discovery) (opts : VerifyOptions) (skipCauses : Option Guide.SkipCauses := none) : IO DomainPhase1 := do
+    (d : Discovery) (opts : VerifyOptions) (skipCauses : Option Guide.SkipCauses := none)
+    (saveData : Option Guide.SaveData := none) : IO DomainPhase1 := do
   -- Keep all `IO.wait` coordination on the main thread so worker threads in
   -- Lean's fixed-size task pool only run leaf computations and never deadlock.
   let prefixJobs ← launchPrefixCache p d.db (reportPrefixOffsets p c chapters menus d opts)
@@ -171,6 +175,12 @@ private def launchDomainPhase1 (p : Program) (graph : Graph) (c : Catalog) (book
   let persistentTask ← if opts.includes .persistent then
     some <$> IO.asTask (IO.lazyPure fun _ => persistentFindings p c claims d.db d.proved)
   else pure none
+  let saveBindingsTask ← if opts.includes .persistent && opts.sectionId.isNone then
+    match saveData with
+    | some sd =>
+      some <$> IO.asTask (IO.lazyPure fun _ => saveBindingsFindings p c sd d.db)
+    | none => pure none
+  else pure none
   let promptTask ← if opts.includes .menus then
     some <$> IO.asTask (IO.lazyPure fun _ => promptFindings p table d.db)
   else pure none
@@ -190,7 +200,7 @@ private def launchDomainPhase1 (p : Program) (graph : Graph) (c : Catalog) (book
     some <$> launchDownstream p graph c book table d.db (opts.includes .menus) lights {}
   else pure none
   return ⟨p, c, chapters, table, menus, d, opts, lights, prefixJobs, badgesTask, formulaTask,
-    skipCausesTask, persistentTask, promptTask, menuOutcomeTask, menuLoopTask, jumpWorkers, choiceJobs, downstreamJobs⟩
+    skipCausesTask, persistentTask, saveBindingsTask, promptTask, menuOutcomeTask, menuLoopTask, jumpWorkers, choiceJobs, downstreamJobs⟩
 
 /-- Join `TracePrefixCache` on the main thread and immediately launch
 cache-dependent `graphWorkers` and `menuFindings` shards, then join
@@ -208,7 +218,7 @@ private def advanceDomainPhase2 (ph1 : DomainPhase1) : IO DomainPhase2 := do
     launchChapterHistory ph1.p ph1.c ph1.chapters ph1.d.db ph1.d.proved choices cache
   else pure #[]
   return ⟨ph1.c, ph1.chapters, ph1.table, ph1.d, ph1.opts, ph1.lights, ph1.badgesTask,
-    graphWorkers, historyJobs, ph1.formulaTask, ph1.skipCausesTask, ph1.persistentTask, ph1.promptTask,
+    graphWorkers, historyJobs, ph1.formulaTask, ph1.skipCausesTask, ph1.persistentTask, ph1.saveBindingsTask, ph1.promptTask,
     menuOptionJobs, ph1.menuOutcomeTask, ph1.menuLoopTask, ph1.jumpWorkers, ph1.downstreamJobs⟩
 
 /-- Join all remaining domain leaf tasks on the main thread in deterministic
@@ -233,6 +243,8 @@ private def joinDomains (ph2 : DomainPhase2) : IO Report := do
       rows := rows ++ (← IO.wait task >>= IO.ofExcept)
   if let some task := ph2.persistentTask then
     rows := rows ++ (← IO.wait task >>= IO.ofExcept)
+    if let some sbTask := ph2.saveBindingsTask then
+      rows := rows ++ (← IO.wait sbTask >>= IO.ofExcept)
     if ph2.lights then
       rows := rows ++ hiddenRows.filter (·.kind == "hiddenOutcome")
   if ph2.opts.includes .menus then
@@ -262,8 +274,9 @@ final traces no longer support. `--corpus` and live runs share this path. -/
 private def checkDomains (p : Program) (graph : Graph) (c : Catalog) (book chapters : Array Guide.Section)
     (table : Guide.Menus) (menus : Array GameMenu) (claims : Array PersistentClaim)
     (locale : Array LocaleOutcome) (languages : Array String)
-    (d : Discovery) (opts : VerifyOptions) (skipCauses : Option Guide.SkipCauses := none) : IO Report := do
-  let ph1 ← launchDomainPhase1 p graph c book chapters table menus claims locale languages d opts skipCauses
+    (d : Discovery) (opts : VerifyOptions) (skipCauses : Option Guide.SkipCauses := none)
+    (saveData : Option Guide.SaveData := none) : IO Report := do
+  let ph1 ← launchDomainPhase1 p graph c book chapters table menus claims locale languages d opts skipCauses saveData
   let ph2 ← advanceDomainPhase2 ph1
   joinDomains ph2
 
@@ -325,7 +338,8 @@ def openGaps (p : Program) (c : Catalog) (book chapters : Array Guide.Section)
     (table : Guide.Menus) (menus : Array GameMenu) (claims : Array PersistentClaim)
     (locale : Array LocaleOutcome) (languages : Array String) (db : Corpus)
     (proved : Proved) (downstreamRows : Array Finding) (opts : VerifyOptions)
-    (skipCauses : Option Guide.SkipCauses := none) :
+    (skipCauses : Option Guide.SkipCauses := none)
+    (saveData : Option Guide.SaveData := none) :
     IO (Array (String × String)) := do
   let mut jobs : Array (_root_.Task (Except IO.Error (Array (String × String)))) := #[]
   if opts.includes .badges then
@@ -358,6 +372,10 @@ def openGaps (p : Program) (c : Catalog) (book chapters : Array Guide.Section)
     jobs := jobs.push (← IO.asTask (IO.lazyPure fun _ => Id.run do
       let mut gaps := (persistentFindings p c claims db proved).filterMap fun f =>
         if f.status == "EVIDENCE_GAP" then some (f.kind, f.id) else none
+      if opts.sectionId.isNone then
+        if let some sd := saveData then
+          for f in saveBindingsFindings p c sd db do
+            if f.status == "EVIDENCE_GAP" then gaps := gaps.push (f.kind, f.id)
       if lights then
         for f in downstreamRows do
           if f.kind == "hiddenOutcome" && f.status == "EVIDENCE_GAP" then
@@ -449,6 +467,7 @@ def openGaps (p : Program) (c : Catalog) (book chapters : Array Guide.Section)
     (menus : Array GameMenu) (claims : Array PersistentClaim) (db : Corpus) (proved : Proved)
     (lookup : Cursor → Array Path) (downstreamGaps : Std.HashSet (String × String))
     (skipCausesGaps : Thunk (Std.HashSet (String × String)))
+    (saveBindingsGaps : Thunk (Std.HashSet (String × String)))
     (commitExclusivityGaps endingExclusionGaps promptGaps menuOutcomeGaps menuLoopGaps : Thunk (Std.HashSet String))
     (kind id : String) : Bool :=
   match kind with
@@ -494,6 +513,7 @@ def openGaps (p : Program) (c : Catalog) (book chapters : Array Guide.Section)
     | some n => (formulaFindings p c n db).any (·.status == "EVIDENCE_GAP")
     | none => true
   | "skippedOnly" | "skipCause" => skipCausesGaps.get.contains (kind, id)
+  | "steamAchievement" | "saveTarget" | "saveEvent" | "saveClear" => saveBindingsGaps.get.contains (kind, id)
   | "persistentOutcome" =>
     if proved.contains ("persistentOutcome", id) then false
     else
@@ -529,7 +549,8 @@ def refreshOpenGaps (p : Program) (c : Catalog) (book chapters : Array Guide.Sec
     (table : Guide.Menus) (menus : Array GameMenu) (claims : Array PersistentClaim)
     (locale : Array LocaleOutcome) (languages : Array String) (db : Corpus)
     (proved : Proved) (downstreamRows : Array Finding) (opts : VerifyOptions)
-    (previous : Array (String × String)) (skipCauses : Option Guide.SkipCauses := none) :
+    (previous : Array (String × String)) (skipCauses : Option Guide.SkipCauses := none)
+    (saveData : Option Guide.SaveData := none) :
     IO (Array (String × String)) := do
   if previous.isEmpty then return #[]
   let downstreamGaps : Std.HashSet (String × String) :=
@@ -548,6 +569,15 @@ def refreshOpenGaps (p : Program) (c : Catalog) (book chapters : Array Guide.Sec
   let endingExclusionGaps := Thunk.mk fun _ =>
     Std.HashSet.ofList ((chapters.flatMap fun ch => endingExclusionFindings ch db).toList.filterMap fun f =>
       if f.status == "EVIDENCE_GAP" then some f.id else none)
+  let saveBindingsGaps : Thunk (Std.HashSet (String × String)) := Thunk.mk fun _ =>
+    if opts.sectionId.isNone then
+      match saveData with
+      | some sd =>
+        let rows := saveBindingsFindings p c sd db
+        Std.HashSet.ofList (rows.toList.filterMap fun f =>
+          if f.status == "EVIDENCE_GAP" then some (f.kind, f.id) else none)
+      | none => {}
+    else {}
   let promptGaps := Thunk.mk fun _ =>
     Std.HashSet.ofList ((promptFindings p table db).toList.filterMap fun f =>
       if f.status == "EVIDENCE_GAP" then some f.id else none)
@@ -559,16 +589,17 @@ def refreshOpenGaps (p : Program) (c : Catalog) (book chapters : Array Guide.Sec
       if f.status == "EVIDENCE_GAP" then some f.id else none)
   let lookup := historyLookup db
   return previous.filter fun (kind, id) =>
-    isGapStillOpen p c chapters menus claims db proved lookup downstreamGaps skipCausesGaps
+    isGapStillOpen p c chapters menus claims db proved lookup downstreamGaps skipCausesGaps saveBindingsGaps
       commitExclusivityGaps endingExclusionGaps promptGaps menuOutcomeGaps menuLoopGaps kind id
 
 @[noinline] private def runFinalReportImpl (p : Program) (graph : Graph) (c : Catalog)
     (book chapters : Array Guide.Section) (table : Guide.Menus) (menus : Array GameMenu)
     (claims : Array PersistentClaim) (locale : Array LocaleOutcome) (languages : Array String)
     (baseTags : Tags) (planner : Option Planner.Export) (opts : VerifyOptions)
-    (skipCauses : Option Guide.SkipCauses) (d : Discovery) (saveFile : Option System.FilePath) : IO (Report × Nat × Option Nat) := do
+    (skipCauses : Option Guide.SkipCauses) (saveData : Option Guide.SaveData)
+    (d : Discovery) (saveFile : Option System.FilePath) : IO (Report × Nat × Option Nat) := do
   let t0 ← IO.monoNanosNow
-  let domainPh1 ← launchDomainPhase1 p graph c book chapters table menus claims locale languages d opts skipCauses
+  let domainPh1 ← launchDomainPhase1 p graph c book chapters table menus claims locale languages d opts skipCauses saveData
   let writeTask ← match saveFile with
     | some file =>
       some <$> IO.asTask do
@@ -603,7 +634,8 @@ def refreshOpenGaps (p : Program) (c : Catalog) (book chapters : Array Guide.Sec
     (replay : Corpus → IO (Proved × Std.HashMap (String × String) SearchDiag))
     (db : Corpus) (proved : Proved) (indexed : Std.HashMap (String × String) SearchDiag)
     (cache : Downstream) (downstreamRows : Array Finding)
-    (initialGaps : Array (String × String)) (skipCauses : Option Guide.SkipCauses) :
+    (initialGaps : Array (String × String)) (skipCauses : Option Guide.SkipCauses)
+    (saveData : Option Guide.SaveData) :
     IO (Corpus × Proved × Std.HashMap (String × String) SearchDiag) := do
   let mut final := db
   let mut finalProved := proved
@@ -638,7 +670,7 @@ def refreshOpenGaps (p : Program) (c : Catalog) (book chapters : Array Guide.Sec
     let ((proofs, counts), passReplayMs) ← timeIO (replay final)
     finalProved := proofs
     finalCounts := counts
-    let (nextGaps, refreshMs) ← timeIO (refreshOpenGaps p c book chapters table menus claims locale languages final finalProved downstreamRows opts gaps skipCauses)
+    let (nextGaps, refreshMs) ← timeIO (refreshOpenGaps p c book chapters table menus claims locale languages final finalProved downstreamRows opts gaps skipCauses saveData)
     gaps := nextGaps
     IO.println s!"Entry pass {pass.label}: discoverEntries {searchMs} ms, expand {passExpandMs} ms, replay {passReplayMs} ms, refreshGaps {refreshMs} ms ({gaps.size} open rows, {final.traces.size} checked replays)."
     (← IO.getStdout).flush
@@ -646,7 +678,8 @@ def refreshOpenGaps (p : Program) (c : Catalog) (book chapters : Array Guide.Sec
 
 private def verifyBookImpl (p : Program) (book : Array Guide.Section) (table : Guide.Menus) (opts : VerifyOptions)
     (preloaded : Option Corpus) (planner : Option Planner.Export)
-    (skipCauses : Option Guide.SkipCauses := none) : IO Report := do
+    (skipCauses : Option Guide.SkipCauses := none)
+    (saveData : Option Guide.SaveData := none) : IO Report := do
   let chapters := book.filter fun ch => opts.sectionMatches ch.sectionId
   if chapters.isEmpty && opts.sectionId.isSome then throw (IO.userError s!"unknown section {opts.sectionId.get!}")
   let c ← match catalog p book table with
@@ -671,7 +704,7 @@ private def verifyBookImpl (p : Program) (book : Array Guide.Section) (table : G
   let locale := if opts.sectionId.isNone then locale else locale.filter fun row =>
     refs.contains row.scriptMenuId || table.bindings.any (·.scriptMenuId == row.scriptMenuId)
   let languages ← loadLocaleLanguages localeDir
-  let runFinalReport := runFinalReportImpl p graph c book chapters table menus claims locale languages baseTags planner opts skipCauses
+  let runFinalReport := runFinalReportImpl p graph c book chapters table menus claims locale languages baseTags planner opts skipCauses saveData
   let lights := opts.lights book
   let expand := fun (db : Corpus) (cache : Downstream) => do
     unless opts.includes .menus || lights do return (db, cache, #[])
@@ -705,11 +738,11 @@ private def verifyBookImpl (p : Program) (book : Array Guide.Section) (table : G
     let ((proved, indexed), postReplayMs) ← timeIO do
       if db.traces.size == beforeDiscover then pure (initialProofs, initialIndexed)
       else replay db
-    let (initialGaps, openGapsMs) ← timeIO (openGaps p c book chapters table menus claims locale languages db proved downstreamRows opts skipCauses)
+    let (initialGaps, openGapsMs) ← timeIO (openGaps p c book chapters table menus claims locale languages db proved downstreamRows opts skipCauses saveData)
     IO.println s!"Post-worklist: expand {postExpandMs} ms, replay {postReplayMs} ms, openGaps {openGapsMs} ms ({initialGaps.size} open rows, {db.traces.size} checked replays)."
     (← IO.getStdout).flush
     let (final, finalProved, finalCounts) ← runEntryPasses p graph c book chapters table menus claims
-      locale languages idx tasks opts exploreInputs expand replay db proved indexed cache downstreamRows initialGaps skipCauses
+      locale languages idx tasks opts exploreInputs expand replay db proved indexed cache downstreamRows initialGaps skipCauses saveData
     -- Always compute the returned Report from one full from-scratch overlapped
     -- pass on the final corpus (with an empty `{}` Downstream cache).
     let (finalReport, totalMs, writeMs) ← runFinalReport
@@ -724,13 +757,15 @@ private def verifyBookImpl (p : Program) (book : Array Guide.Section) (table : G
 /-- Evaluate a report against a pre-indexed in-memory corpus without re-reading disk. -/
 def verifyBookWithCorpus (p : Program) (book : Array Guide.Section) (table : Guide.Menus) (opts : VerifyOptions)
     (db : Corpus) (planner : Option Planner.Export := none)
-    (skipCauses : Option Guide.SkipCauses := none) : IO Report :=
-  verifyBookImpl p book table opts (some db) planner skipCauses
+    (skipCauses : Option Guide.SkipCauses := none)
+    (saveData : Option Guide.SaveData := none) : IO Report :=
+  verifyBookImpl p book table opts (some db) planner skipCauses saveData
 
 def verifyBook (p : Program) (book : Array Guide.Section) (table : Guide.Menus) (opts : VerifyOptions)
     (planner : Option Planner.Export := none)
-    (skipCauses : Option Guide.SkipCauses := none) : IO Report :=
-  verifyBookImpl p book table opts none planner skipCauses
+    (skipCauses : Option Guide.SkipCauses := none)
+    (saveData : Option Guide.SaveData := none) : IO Report :=
+  verifyBookImpl p book table opts none planner skipCauses saveData
 
 def writeReport (file : System.FilePath) (r : Report) : IO Unit := do
   if let some parent := file.parent then IO.FS.createDirAll parent
@@ -738,12 +773,13 @@ def writeReport (file : System.FilePath) (r : Report) : IO Unit := do
 
 def verifyAll (p : Program) (opts : VerifyOptions)
     (sections : Array Guide.Section) (table : Guide.Menus)
-    (skipCauses : Option Guide.SkipCauses := none) : IO Unit := do
+    (skipCauses : Option Guide.SkipCauses := none)
+    (saveData : Option Guide.SaveData := none) : IO Unit := do
   validateOutputPaths opts
   let planner ← if opts.includes .planner && opts.sectionId.isNone then
     some <$> Planner.load (opts.plannerGraph.getD "planner-graph.json")
   else pure none
-  let report ← verifyBook p sections table opts planner skipCauses
+  let report ← verifyBook p sections table opts planner skipCauses saveData
   for f in report.results do
     if (f.kind == "planner" || f.kind == "prompt") && f.status != "PASS" then IO.println s!"{f.status} {f.id}: {f.message}"
   if let some name := opts.output then writeReport name report

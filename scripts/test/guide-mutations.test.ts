@@ -308,8 +308,6 @@ test('conditional Stage 2 gating runs planner export only when planner graph or 
   const corpus = loadMutationCorpus()
   const plannerIds = corpus.mutations.filter((m) => shouldRunPlannerExport(m)).map((m) => m.id)
   assert.deepEqual(plannerIds, [
-    'save-bindings-swap-after-story-and-gunfight-flags',
-    'steam-achievements-swap-fuko-and-kotomi-targets',
     'target-rule-tomoyo-0520-wrong-clear-flag',
     'route-deadline-apr15-0050-false-last-chance',
   ])
