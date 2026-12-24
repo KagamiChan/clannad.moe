@@ -458,6 +458,7 @@
   "ui_zoom_status": "ズーム {percent}%",
   "ui_zoom_fit_status": "全体表示、ズーム {percent}%",
   "ui_zoom_fit_width_status": "幅に合わせました、ズーム {percent}%",
+  "ui_option_direct_outcome": "直接の結果",
   "ui_option_downstream": "選択後の影響",
   "ui_sibling_options": "このメニューの選択肢",
   "ui_parent_menu_notes": "この選択肢全体の注釈",

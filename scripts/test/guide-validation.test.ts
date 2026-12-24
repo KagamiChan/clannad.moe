@@ -1,3 +1,4 @@
+import { deriveConditionBasis, resolveConditionBasis } from '@clannad/core/condition-formula'
 import { createPathPlanner } from '@clannad/core/path-planner'
 import { activeSavePoints } from '../../packages/web/src/save-points.ts'
 import { join } from 'node:path'
@@ -757,6 +758,61 @@ test('checked section resolution rejects conflicting rule and ending declaration
     },
     /legacy allowlist|Formula and manual rules conflict/,
   )
+  for (const id of ['kotomi_0650', 'after_story_0460']) {
+    reject(id, { conditionBasis: 'sourceGuard' }, /conditionBasis cannot be declared alongside/)
+  }
+  reject(
+    'kotomi_0650',
+    { conditionFormula: undefined, conditionMatch: undefined },
+    /Expected conditionRef, conditionFormula, or conditionBasis/,
+  )
+})
+
+test('deriveConditionBasis classifies all formula kinds and corpus has zero duplicate conditionBasis declarations', () => {
+  const counterFlags = new Set(guide.saves.clears.filter((c) => c.kind === 'counter').map((c) => c.flag))
+  const ref = { sectionId: 'public/apr-15', nodeId: 'apr15_0030' }
+  assert.equal(deriveConditionBasis({ kind: 'orbs', minimum: 11 }, counterFlags), 'counter')
+  assert.equal(
+    deriveConditionBasis({ kind: 'atLeast', minimum: 2, items: [{ kind: 'picked', ref }] }, counterFlags),
+    'counter',
+  )
+  assert.equal(deriveConditionBasis({ kind: 'flag', flag: 20 }, counterFlags), 'counter')
+  assert.equal(deriveConditionBasis({ kind: 'flag', flag: 8 }, counterFlags), 'sourceGuard')
+  assert.equal(
+    deriveConditionBasis({ kind: 'all', routes: ['nagisa'], items: [{ kind: 'picked', ref }] }, counterFlags),
+    'routeState',
+  )
+  assert.equal(
+    deriveConditionBasis({ kind: 'any', routes: ['nagisa'], items: [{ kind: 'picked', ref }] }, counterFlags),
+    'routeState',
+  )
+  assert.equal(deriveConditionBasis({ kind: 'all', items: [{ kind: 'picked', ref }] }, counterFlags), 'aggregate')
+  assert.equal(deriveConditionBasis({ kind: 'any', items: [{ kind: 'picked', ref }] }, counterFlags), 'aggregate')
+  assert.equal(
+    deriveConditionBasis({ kind: 'not', expr: { kind: 'any', items: [{ kind: 'picked', ref }] } }, counterFlags),
+    'aggregate',
+  )
+  assert.equal(deriveConditionBasis({ kind: 'not', expr: { kind: 'picked', ref } }, counterFlags), 'sourceGuard')
+  assert.equal(deriveConditionBasis({ kind: 'picked', ref }, counterFlags), 'sourceGuard')
+  assert.equal(deriveConditionBasis({ kind: 'observed', ref }, counterFlags), 'sourceGuard')
+
+  const nodesById = new Map(sections.flatMap((s) => s.nodes.map((n) => [n.id, n])))
+  let formulaWithBasis = 0
+  let formulaLessRouteState = 0
+  for (const node of nodesById.values()) {
+    if (node.kind !== 'condition') continue
+    if (node.conditionFormula && node.conditionBasis) formulaWithBasis++
+    if (!node.conditionFormula && !node.conditionRef && node.conditionBasis === 'routeState') formulaLessRouteState++
+  }
+  assert.equal(formulaWithBasis, 0)
+  assert.equal(formulaLessRouteState, 13)
+
+  const basisOf = (id: string) => resolveConditionBasis(nodesById.get(id)!, counterFlags)
+  for (const id of ['apr23_1061', 'apr24_0731', 'apr25_0011', 'apr26_0011']) assert.equal(basisOf(id), 'sourceGuard')
+  for (const id of ['apr23_0011', 'apr24_0850']) assert.equal(basisOf(id), 'aggregate')
+  for (const id of ['kotomi_0650', 'after_story_0460', 'after_story_1620', 'apr14_0050'])
+    assert.equal(basisOf(id), 'counter')
+  for (const id of ['nagisa_0980', 'nagisa_1100', 'nagisa_1420']) assert.equal(basisOf(id), 'aggregate')
 })
 
 test('save markers require planner visit evidence and the physical options of one Steam menu', () => {

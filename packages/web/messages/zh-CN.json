@@ -458,6 +458,7 @@
   "ui_zoom_status": "缩放 {percent}%",
   "ui_zoom_fit_status": "已适应全图，缩放 {percent}%",
   "ui_zoom_fit_width_status": "已适应宽度，缩放 {percent}%",
+  "ui_option_direct_outcome": "直接结果",
   "ui_option_downstream": "后续影响",
   "ui_sibling_options": "本菜单的选项",
   "ui_parent_menu_notes": "所属菜单注释",

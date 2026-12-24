@@ -32,15 +32,15 @@
     {
       "id": "condition-basis-kotomi-0650-counter-to-source-guard",
       "family": "conditionBasis",
-      "description": "Mutate kotomi_0650 conditionBasis from counter to sourceGuard without changing conditionFormula.",
+      "description": "Add conditionBasis: sourceGuard alongside conditionFormula on kotomi_0650.",
       "file": "sections/kotomi.json",
       "patches": [
         { "op": "test", "path": "/nodes/67/id", "value": "kotomi_0650" },
-        { "op": "test", "path": "/nodes/67/conditionBasis", "value": "counter" },
-        { "op": "replace", "path": "/nodes/67/conditionBasis", "value": "sourceGuard" }
+        { "op": "add", "path": "/nodes/67/conditionBasis", "value": "sourceGuard" }
       ],
       "scope": { "sectionId": "kotomi", "only": "history" },
-      "expected": "known-gap"
+      "expected": "rejected",
+      "expectedStage": "validate"
     },
     {
       "id": "option-groups-kotomi-0020-invert-style",

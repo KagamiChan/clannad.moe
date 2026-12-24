@@ -25,7 +25,7 @@ Overview of the active components in `clannad-dot-moe`. For coding conventions a
 - `packages/web/` uses `@clannad/core/save` to parse SiglusEngine 2.0 and RealLive v10002 `.sav` files in the browser (see [Save reading](save-reading.md)) and updates verified Light Orb counts and event marks without uploading files.
 - The common route has 13 daily sections under `public/apr-14` through `public/apr-26`. Each of the 11 personal routes occupies one section named for the route. The section ID determines the JSON path, locale path, and guide URL.
 - Node IDs use a section prefix and a four-digit number in increments of ten. Each edge ID joins its source and target IDs with `--`. A hidden node remains part of the verified graph. The chart connects its visible predecessors to its visible successors.
-- A condition card declares either a historical dependency with `conditionRef` or an explicit `conditionBasis` when there is no separate historical proof. The basis describes the current scope: `counter`, `aggregate`, `routeState`, or `sourceGuard` (only the current guard is checked). Use `retired` for an intentional removal of a previously declared dependency. A basis does not add evidence or waive the graph checks for the card's branches.
+- A condition card declares `conditionRef`, `conditionFormula`, or an explicit `conditionBasis` when there is no separate historical proof or formula (such as formula-less `routeState` jump markers or `retired` removals). For formula-backed condition cards, the basis (`counter`, `aggregate`, `routeState`, or `sourceGuard`) is derived deterministically from `conditionFormula` and `data/save-bindings.json`, and declaring `conditionBasis` alongside `conditionRef` or `conditionFormula` is rejected. A basis does not add evidence or waive the graph checks for the card's branches.
 - Legacy 2008 page numbers are retained only as historical display/provenance metadata—not as a design constraint to extend.
 
 ### Guide generation
@@ -116,9 +116,12 @@ guide graph. The offline reachability model stays with the formal tooling.
 ## Verification Boundaries
 
 CI checks the guide against independent evidence such as Steam menus and save
-files. The web checks in `pnpm check` include `scripts/web/validate.ts` and
-Vitest suites such as `guide-validation.test.ts`, `boundaries.test.ts` and
-`presentation.test.ts`. Strict Zod schemas enforce stored data contracts.
+files. The web checks in `pnpm check` run Vitest suites including
+`guide-canonical-validation.test.ts`, `geometry.test.ts`,
+`guide-validation.test.ts`, `boundaries.test.ts` and `presentation.test.ts`
+(reusing the planner snapshot generated once by `generate-guide.ts`), while
+`scripts/web/validate.ts` exposes the same validation domains as a standalone
+CLI for mutation testing. Strict Zod schemas enforce stored data contracts.
 Graph and locale validators check relationships across files. Separate CI
 jobs run Playwright E2E checks and Lean verification.
 
