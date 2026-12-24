@@ -1,7 +1,7 @@
 import type { Page } from '@playwright/test'
 import { loadGuide } from '../scripts/planner/guide-loader.ts'
 import { test, expect } from './fixtures.ts'
-import { nodeIndex } from './helpers.ts'
+import { nodeIndex, waitForHydration } from './helpers.ts'
 import { STEAM_ACHIEVEMENTS } from '../packages/web/src/steam-achievements.ts'
 import { AFTER_STORY_CLEAR_FLAGS } from '@clannad/core/save'
 import { syntheticGlobal } from '../scripts/test/save-fixture.ts'
@@ -384,6 +384,7 @@ test.describe(() => {
         return card.top >= pane.top && card.bottom <= pane.bottom && card.left >= pane.left && card.right <= pane.right
       })
       await page.reload()
+      await waitForHydration(page)
     }
     await guide.gotoChapter('zh', 'public/apr-24', 'apr24_0800')
     const drawer = guide.drawer

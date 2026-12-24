@@ -621,6 +621,7 @@ export function Chart({
     (id: string) => {
       if (!layout) return
       const node = layout.nodes[id]
+      if (!node) return
       setActiveNodeId(id)
       centerChart(
         node.x + node.width / 2,
