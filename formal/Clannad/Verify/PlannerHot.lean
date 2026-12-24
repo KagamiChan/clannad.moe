@@ -107,4 +107,71 @@ def guided (p : Program) (c : Catalog) (choices : Array String) : Solver.Path :=
     counts := next
   return path.toPath
 
+structure TargetReplay where
+  reachedCard : Bool
+  wroteFlag : Bool
+  detail : String
+  deriving Inhabited
+
+/-- Execute a planner-guided choice sequence from a reachable title state on the
+Siglus VM and check whether the target card is reached and its persistent unlock
+register (when present) is written to nonzero. -/
+def guidedTarget (p : Program) (c : Catalog) (start : State) (choices : Array String)
+    (targetSites : PreparedCardSites) (flag : Option Nat) : TargetReplay := Id.run do
+  let mut options : Std.HashMap Cursor (Array Observation) := {}
+  for id in choices do
+    for o in c.goals[id]?.getD #[] do
+      if o.action.isSome then
+        options := options.insert o.cursor ((options[o.cursor]?.getD #[]).push o)
+  let base := Solver.FastState.ofState start p.sceneTable.slotTable
+  let some init := (match base.cursor with | some _ => some base | none => base.enter p 0)
+    | return ⟨false, false, "failed to enter title"⟩
+  let mut s := init
+  let mut mem : Choices := {}
+  let mut counts : VisitCounts := {}
+  let mut reachedCard := false
+  let mut wroteFlag := false
+  let mut postSteps := 0
+  let mut hitDetail := ""
+  for _ in [:40000] do
+    let some pos := s.cursor | break
+    if reachedCard then
+      postSteps := postSteps + 1
+      if postSteps > 4000 then break
+    let room := p.narrationRoom pos
+    if room > 0 then
+      let n := targetSites.sites.foldl (fun n site =>
+        let q := site.site.cursor
+        if q.scene == pos.scene && q.pc ≥ pos.pc then min n (q.pc - pos.pc) else n) room
+      if n > 0 then
+        s := {s with cursor := some ⟨pos.scene, pos.pc + n⟩}
+        continue
+    let some (fallback, next) := inputAt p {} counts pos | break
+    let opts := (options[pos]?.getD #[]).filter fun o => s.matches o o.action.get!
+    let i := counts[pos]?.getD 0
+    let a := (opts[i]?.bind (·.action)).getD fallback
+    let some t := fastTransition p s a | break
+    if !reachedCard then
+      if let some atPos := targetSites.byCursor[pos]? then
+        if atPos.any (·.matchesFast s a mem) then
+          reachedCard := true
+          let line := (p.fetch pos).map (·.line) |>.getD 0
+          hitDetail := s!"{scriptKey pos.scene line}"
+    if let some f := flag then
+      if t.regs.read ⟨.g, f⟩ != 0 then
+        wroteFlag := true
+        if reachedCard then
+          return ⟨true, true, s!"{hitDetail}, G[{f}]=1"⟩
+    else if reachedCard then
+      return ⟨true, true, hitDetail⟩
+    if targetSites.hasHistory then
+      mem := recordChoiceFast p targetSites.historyCursors mem s a
+    counts := next
+    s := t
+  let flagMsg := match flag with
+    | some f => s!", G[{f}]={if wroteFlag then 1 else 0}"
+    | none => ""
+  return ⟨reachedCard, if flag.isNone then reachedCard else wroteFlag,
+    s!"reachedCard={reachedCard}{flagMsg}"⟩
+
 end Clannad.Verify.Planner

@@ -1,4 +1,5 @@
 import { localeParenPair, localeSeparator, localeSlash, type LangKey } from './language.ts'
+import { boundMenus, type MenuTable } from './menu-table.ts'
 import type { ChoiceRef, CommentSelectSegment, ConditionFormula, GraphNode, NeutralSection } from './types.ts'
 
 export function formulaBranches(section: NeutralSection, id: string) {
@@ -186,4 +187,106 @@ export function formatConditionFormula(
   )
   rows.push({ kind: 'outcome', segments: [text(outcome)] })
   return rows
+}
+
+/**
+ * Derive Fuko prank-loop aside note keys (from core.json) for each skill choice
+ * and the Master event target directly from the verified `skills` targetRule,
+ * its `atLeast` conditionFormula, menu aliases, retry jumps, and event
+ * progressRequirement.
+ */
+export function deriveSkillAsideKeys(
+  sections: Iterable<NeutralSection>,
+  menuTable: MenuTable,
+): Record<string, string[]> {
+  const allNodes = new Map<string, NeutralSection['nodes'][number]>()
+  for (const section of sections) {
+    for (const node of section.nodes) allNodes.set(node.id, node)
+  }
+
+  // Group live-choice menu bindings by physical menu occurrence (scriptMenuId + scope/round)
+  // so menu aliases (e.g., kappei_0130..0160 for apr25_0220..0250) inherit the same skill tier.
+  const live = boundMenus(menuTable).filter((menu) => menu.role === 'live-choice')
+  const aliasesByChoice = new Map<string, Set<string>>()
+  const menuChoices = new Map<string, Set<string>>()
+  for (const menu of live) {
+    const scopeKey = JSON.stringify([
+      menu.scriptMenuId,
+      menu.scope ?? null,
+      menu.additionalScope ?? null,
+      menu.dateWrites ?? null,
+      menu.round ?? null,
+    ])
+    const peers = live.filter(
+      (other) =>
+        JSON.stringify([
+          other.scriptMenuId,
+          other.scope ?? null,
+          other.additionalScope ?? null,
+          other.dateWrites ?? null,
+          other.round ?? null,
+        ]) === scopeKey,
+    )
+    const siblings = new Set<string>()
+    for (const choice of menu.choices) if (choice.nodeId) siblings.add(choice.nodeId)
+    for (const choice of menu.choices) {
+      if (!choice.nodeId) continue
+      menuChoices.set(choice.nodeId, siblings)
+      const group = aliasesByChoice.get(choice.nodeId) ?? new Set<string>()
+      for (const peer of peers) {
+        const peerNode = peer.choiceNodes[choice.index]
+        if (peerNode) group.add(peerNode)
+      }
+      aliasesByChoice.set(choice.nodeId, group)
+    }
+  }
+
+  const out: Record<string, string[]> = {}
+  const push = (id: string, key: string) => {
+    const list = (out[id] ??= [])
+    if (!list.includes(key)) list.push(key)
+  }
+
+  for (const node of allNodes.values()) {
+    const rule = node.targetRule
+    if (rule?.kind !== 'skills') continue
+    if (node.progressRequirement?.kind === 'event' && node.progressRequirement.key === 'Master') {
+      push(node.id, 'aside.eventMaster')
+    }
+    const formula = allNodes.get(rule.condition)?.conditionFormula
+    if (formula?.kind !== 'all') continue
+    const groups = formula.items.filter(
+      (item): item is Extract<ConditionFormula, { kind: 'atLeast' }> => item.kind === 'atLeast',
+    )
+    const allSkillNodes = new Set<string>()
+    const entries: { id: string; index: number; minimum: number }[] = []
+    for (const group of groups) {
+      for (const [index, item] of group.items.entries()) {
+        if (item.kind !== 'picked') continue
+        const canonical = item.ref.nodeId
+        const variants = aliasesByChoice.get(canonical) ?? new Set([canonical])
+        for (const id of variants) {
+          allSkillNodes.add(id)
+          entries.push({ id, index, minimum: group.minimum })
+        }
+      }
+    }
+    for (const { id, index, minimum } of entries) {
+      const target = allNodes.get(id)
+      if (!target) continue
+      // Choices whose retry jump already carries localized retry text do not repeat an aside.
+      if (target.jumps.some((jump) => jump.kind === 'retry' && jump.retry)) continue
+      const hasRetryJump = target.jumps.some((jump) => jump.kind === 'retry')
+      if (index >= minimum && !hasRetryJump) {
+        push(id, 'aside.prankLevelOrAdvance')
+      } else if (index >= minimum - 1) {
+        push(id, 'aside.prankLevelOrMaster')
+      } else {
+        const siblings = menuChoices.get(id)
+        const hasOtherSkillSibling = siblings ? [...siblings].some((s) => s !== id && allSkillNodes.has(s)) : false
+        if (hasOtherSkillSibling) push(id, 'aside.prankLevelUp')
+      }
+    }
+  }
+  return out
 }

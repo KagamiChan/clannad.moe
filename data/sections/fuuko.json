@@ -1695,9 +1695,7 @@
         "line": 0
       },
       "routeBadges": [],
-      "asideNoteIds": [
-        "node.fuuko_0690.aside.0"
-      ]
+      "asideNoteIds": []
     },
     {
       "id": "fuuko_0700",
@@ -2069,9 +2067,7 @@
         "line": 0
       },
       "routeBadges": [],
-      "asideNoteIds": [
-        "aside.fukoMaster"
-      ],
+      "asideNoteIds": [],
       "scriptPoints": [
         {
           "scene": "seen1430.ss",

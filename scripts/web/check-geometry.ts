@@ -24,6 +24,7 @@ import type { CardContent, LayoutResult, PlacedNode, SlotBounds } from '../../pa
 import type { GraphNode, Section } from '@clannad/core/types'
 import { loadGuide } from '../planner/guide-loader.ts'
 import { liveChoiceNodes, localizeSection, routeTextResolver } from '../../packages/web/src/localize-guide.ts'
+import { deriveSkillAsideKeys } from '@clannad/core/condition-formula'
 
 const ROOT = process.cwd()
 const LANGS = ['zh', 'en', 'ja'] as const
@@ -251,10 +252,17 @@ const saveMenus = new Set(savePoints.map((point) => point.menu))
 const saveSections = new Set(savePoints.map((point) => point.section))
 const ids = [...sections.keys()]
 const timings: number[] = []
+const derivedAsides = deriveSkillAsideKeys(sections.values(), guide.menuTable)
 for (const lang of LANGS) {
   const core = chunkValues(lang, 'core')
   const index = buildNodeIndex(lang)
-  const context = { choices, core, nodeIndex: new Map(Object.entries(index)), routeText: routeTextResolver(core) }
+  const context = {
+    choices,
+    derivedAsides,
+    core,
+    nodeIndex: new Map(Object.entries(index)),
+    routeText: routeTextResolver(core),
+  }
   const messages = readJson<Record<string, MessageEntry>>(
     'packages/web/messages/' + (lang === 'zh' ? 'zh-CN' : lang) + '.json',
   )

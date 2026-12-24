@@ -92,6 +92,10 @@
     "formula.observed": "已发生 ",
     "formula.absent": "未发生 ",
     "formula.any": "满足以上任一条件 → 进入「{yes}」，均不满足 → 进入「{no}」。",
-    "formula.all": "同时满足以上全部条件 → 进入「{yes}」，缺一 → 进入「{no}」。"
+    "formula.all": "同时满足以上全部条件 → 进入「{yes}」，缺一 → 进入「{no}」。",
+    "aside.prankLevelUp": "提升一级",
+    "aside.prankLevelOrMaster": "提升一级或达成 Master",
+    "aside.prankLevelOrAdvance": "提升一级或前进（已达 Master 也前进）",
+    "aside.eventMaster": "4月30日，画面会提示已转职为「风子大师」，看到这条提示就表示达成了。"
   }
 }

@@ -92,6 +92,10 @@
     "formula.observed": "発生済み：",
     "formula.absent": "未発生：",
     "formula.any": "上記のいずれかを満たせば「{yes}」、満たさなければ「{no}」へ進む。",
-    "formula.all": "上記をすべて満たせば「{yes}」、1つでも欠ければ「{no}」へ進む。"
+    "formula.all": "上記をすべて満たせば「{yes}」、1つでも欠ければ「{no}」へ進む。",
+    "aside.prankLevelUp": "レベルアップ",
+    "aside.prankLevelOrMaster": "レベルアップまたは Master 達成",
+    "aside.prankLevelOrAdvance": "レベルアップまたは進行（Master でも進行）",
+    "aside.eventMaster": "4月30日に「風子マスター」へのクラスチェンジが表示されれば達成だ。"
   }
 }

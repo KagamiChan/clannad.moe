@@ -74,7 +74,21 @@ export function buildPlannerExport(guide = loadGuide()) {
     .filter((id) => search.sectionOf(id) !== 'after-story')
     .map((id) => search.plan(id, []).path.filter((step) => picks.has(step)))
     .filter((path) => path.length)
-  return { ...graph, hints, menus, school: guide.saves.school, endings, resumes }
+  const events = guide.saves.events.map((e) => ({
+    key: e.key,
+    target: e.target,
+    flag: (e.both ?? e.realLive)![0],
+  }))
+  const achievementFlags = new Map(
+    guide.achievements.flatMap((a) => (a.kind === 'target' ? [[a.targetId, a.flag] as const] : [])),
+  )
+  const exportTargets = graph.targets.map((t) => ({
+    ...t,
+    ...(t.flag === undefined && t.kind === 'achievement' && achievementFlags.has(t.id)
+      ? { flag: achievementFlags.get(t.id) }
+      : {}),
+  }))
+  return { ...graph, targets: exportTargets, events, hints, menus, school: guide.saves.school, endings, resumes }
 }
 
 const selfUrl = new URL(import.meta.url)

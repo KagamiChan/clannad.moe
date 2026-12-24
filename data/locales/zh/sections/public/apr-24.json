@@ -103,8 +103,6 @@
     "subgraph.group_apr24_0630.label": "风子大师（四）",
     "subgraph.group_apr24_0310.label": "A",
     "node.apr24_0490.comment.select": "沿{2}前进后，只有下一张卡片{1}对应{3}或未触发时，才会完全进入{0}。",
-    "node.apr24_0731.text": "已进入渚线",
-    "aside.prankLevelOrMaster": "提升一级或达成 Master",
-    "aside.prankLevelUp": "提升一级"
+    "node.apr24_0731.text": "已进入渚线"
   }
 }

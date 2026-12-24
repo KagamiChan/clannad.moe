@@ -41,7 +41,14 @@ def plannerTests (c : Catalog) (book : Array Guide.Section) (table : Guide.Menus
     ("repeat", "repeat/tomoyo_0930", .award "tomoyo_0930"),
     ("repeat-orb", "repeat/tomoyo_0930", .award "tomoyo_0930"),
     ("scope", "pick/apr22_0610", .observation),
-    ("resume", "resume/tomoyo_0330/tomoyo_0170=tomoyo_0180,tomoyo_0300=-/orbs/0/clears/-", .observation)
+    ("resume", "resume/tomoyo_0330/tomoyo_0170=tomoyo_0180,tomoyo_0300=-/orbs/0/clears/-", .observation),
+    ("fuuko-exclude", "target/fuuko_0850", .target (some "fuuko_0850")),
+    ("tomoyo-clear", "target/tomoyo_0520", .target (some "tomoyo_0520")),
+    ("tomoyo-group", "target/tomoyo_0520", .target (some "tomoyo_0520")),
+    ("apr22-exactly-one", "target/apr22_0870", .target (some "apr22_0870")),
+    ("apr22-exclude", "target/apr22_0870", .target (some "apr22_0870")),
+    ("event-key", "event/fuuko_0850", .target (some "fuuko_0850")),
+    ("event-register", "event/tomoyo_0520", .target (some "tomoyo_0520"))
   ]
   IO.FS.withTempDir fun dir => do
     let mut batchArgs := #["../scripts/planner/planner-negative.ts", "--batch", "planner-graph.json"]
@@ -55,6 +62,31 @@ def plannerTests (c : Catalog) (book : Array Guide.Section) (table : Guide.Menus
     })
     try
       let prep ← Planner.prepare Generated.program c book table db
+      -- Verify Guide.Node decoded targetRule and progressRequirement without dropping fields.
+      let findGuideNode := fun id => book.findSome? fun ch => ch.nodes.find? (·.id == id)
+      match findGuideNode "fuuko_0850" with
+      | some n =>
+        unless n.progressRequirement == some (.event "Master") &&
+            n.targetRule == some (.skills "fuuko_0820" (some #["apr24_0800"])) do
+          throw (IO.userError "fuuko_0850 decoded targetRule/progressRequirement mismatch")
+      | none => throw (IO.userError "missing guide node fuuko_0850")
+      match findGuideNode "tomoyo_0520" with
+      | some n =>
+        let ok := match n.targetRule with
+          | some (.choices groups (some 15) none none) => groups.size == 6
+          | _ => false
+        unless n.progressRequirement == some (.event "64HIT") && ok do
+          throw (IO.userError "tomoyo_0520 decoded targetRule/progressRequirement mismatch")
+      | none => throw (IO.userError "missing guide node tomoyo_0520")
+      match findGuideNode "apr22_0870" with
+      | some n =>
+        let ok := match n.targetRule with
+          | some (.choices groups none (some _) (some excl)) =>
+            groups.size == 4 && excl.contains "apr22_0620" && excl.contains "apr21_0070"
+          | _ => false
+        unless ok do
+          throw (IO.userError "apr22_0870 decoded targetRule mismatch")
+      | none => throw (IO.userError "missing guide node apr22_0870")
       let failures := (← Planner.evaluate prep g).filter (·.status != "PASS")
       unless failures.isEmpty do
         for f in failures do IO.println s!"{f.status} {f.id}: {f.message}"
@@ -115,7 +147,11 @@ def plannerTests (c : Catalog) (book : Array Guide.Section) (table : Guide.Menus
         (mutate "apr22_0610" (·.filter (·.to != "apr22_0630")), "apr22_0610/apr22_0630", .observation),
         (mutate "fuuko_0820" (·.map fun e => {e with gates := none}), "fuuko_0820/fuuko_0830", .observation),
         (mutate "after_story_1540" (·.map fun e => {e with gates := none}), "after_story_1540/after_story_1550", .observation),
-        ({g with resumes := #[{r with accepted := true}]}, resumeId r, .observation)
+        ({g with resumes := #[{r with accepted := true}]}, resumeId r, .observation),
+        ({g with events := g.events.map fun ev => if ev.target == "fuuko_0850" then {ev with flag := 23} else ev},
+          "event/fuuko_0850", .target (some "fuuko_0850")),
+        ({g with events := g.events.map fun ev => if ev.target == "tomoyo_0520" then {ev with key := "Master"} else ev},
+          "event/tomoyo_0520", .target (some "tomoyo_0520"))
       ]
       let mutationTasks ← mutations.mapM fun (candidate,id,scope) =>
         IO.asTask (rejectMsg candidate id scope)

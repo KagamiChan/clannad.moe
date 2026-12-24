@@ -11,6 +11,7 @@ import {
   type SteamMenu,
 } from '../../packages/web/src/localize-guide.ts'
 import { boundMenus, choiceParents } from '@clannad/core/menu-table'
+import { deriveSkillAsideKeys } from '@clannad/core/condition-formula'
 import {
   compactSearchIndex,
   searchLocales,
@@ -260,6 +261,7 @@ export function generateSearchIndexes(
     const source = sources[lang]
     const { sections: values, nodeIndex: labels } = source
     const nodeIndex = new Map([...labels].map(([id, entry]) => [id, { ...entry, parentId: parents.get(id) }]))
+    const derivedAsides = deriveSkillAsideKeys(neutralSections, guide.menuTable)
     const docs = new Map<string, SearchDoc>()
     const sections = neutralSections.map((section) => {
       try {
@@ -267,6 +269,7 @@ export function generateSearchIndexes(
           lang,
           liveMenuIds,
           choices,
+          derivedAsides,
           core: source.core,
           nodeIndex,
           routeText: routeTextResolver(source.core),

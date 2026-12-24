@@ -2220,9 +2220,7 @@
         "line": 0
       },
       "routeBadges": [],
-      "asideNoteIds": [
-        "aside.prankLevelOrMaster"
-      ]
+      "asideNoteIds": []
     },
     {
       "id": "apr22_0780",
@@ -2234,9 +2232,7 @@
         "line": 0
       },
       "routeBadges": [],
-      "asideNoteIds": [
-        "aside.prankLevelUp"
-      ]
+      "asideNoteIds": []
     }
   ],
   "edges": [
