@@ -159,9 +159,9 @@ export function generateGraph(guide = loadGuide()) {
     seenKeys.add(ref)
     return { kind: 'history', key: ref, accepts: [matches ? ref : null], school: school(test, ref) || undefined }
   }
-  // Compile script predicates to parallel edges (OR) of history gates (AND).
+  // Compile script predicates to parallel edges (OR) of gates (AND).
   // A flag written by one option stays clear if its menu was skipped.
-  type Predicate = (matches: boolean) => HistoryGate[][]
+  type Predicate = (matches: boolean) => Gate[][]
   function picked(id: string): Predicate {
     const gate = history(sourceNodes.get(id)!, id, false)
     return (matches) => [
@@ -183,12 +183,18 @@ export function generateGraph(guide = loadGuide()) {
     (...tests: Predicate[]): Predicate =>
     (matches) =>
       matches
-        ? tests.reduce<HistoryGate[][]>(
+        ? tests.reduce<Gate[][]>(
             (paths, test) => paths.flatMap((path) => test(true).map((gates) => [...path, ...gates])),
             [[]],
           )
         : tests.flatMap((test) => test(false))
   const any = (...tests: Predicate[]) => not(all(...tests.map(not)))
+  function choose<T>(items: T[], k: number): T[][] {
+    if (k === 0) return [[]]
+    if (k > items.length) return []
+    const [head, ...tail] = items
+    return [...choose(tail, k - 1).map((rest) => [head, ...rest]), ...choose(tail, k)]
+  }
 
   function compileFormula(node: SourceNode, formula: ConditionFormula): Predicate {
     switch (formula.kind) {
@@ -196,12 +202,23 @@ export function generateGraph(guide = loadGuide()) {
         return picked(refId(formula.ref))
       case 'observed':
         return (matches) => [[observation(node, refId(formula.ref), matches)]]
+      case 'flag':
+        return (matches) => [[clear(formula.flag, matches)]]
+      case 'orbs':
+        return (matches) => [[{ kind: 'progress', requirement: formula, matches }]]
       case 'not':
         return not(compileFormula(node, formula.expr))
       case 'all':
         return all(...formula.items.map((item) => compileFormula(node, item)))
       case 'any':
         return any(...formula.items.map((item) => compileFormula(node, item)))
+      case 'atLeast': {
+        const items = formula.items.map((item) => compileFormula(node, item))
+        return (matches) =>
+          matches
+            ? choose(items, formula.minimum).flatMap((subset) => all(...subset)(true))
+            : choose(items, items.length - formula.minimum + 1).flatMap((subset) => all(...subset.map(not))(true))
+      }
     }
   }
 
@@ -211,17 +228,6 @@ export function generateGraph(guide = loadGuide()) {
   function condition(node: SourceNode): Predicate | undefined {
     if (node.repeatObservation) return observed(node.repeatObservation)
     if (node.conditionFormula) return compileFormula(node, node.conditionFormula)
-    const stage = node.stageRule
-    if (stage?.kind === 'reuse') return compileFormula(node, sourceNodes.get(stage.condition)!.conditionFormula!)
-    if (stage?.kind === 'anyObserved') return any(...stage.nodes.map(observed))
-    if (node.threshold) {
-      const points = node.threshold.points.map((group) => any(...group.map(picked)))
-      if (node.threshold.minimum !== points.length - 1) throw Error('Expected all but one point')
-      return (matches) =>
-        matches
-          ? points.flatMap((_, i) => all(...points.filter((_, j) => j !== i))(true))
-          : points.flatMap((a, i) => points.slice(i + 1).flatMap((b) => all(not(a), not(b))(true)))
-    }
   }
 
   for (const a of guide.achievements)
@@ -280,24 +286,23 @@ export function generateGraph(guide = loadGuide()) {
       if (jump.kind === 'menuReturn' && sourceNodes.get(jump.target.nodeId)?.searchRooms)
         searchReturns.set(node.id, jump.target.nodeId)
 
-  const spends = new Map<number, PersistentGate[]>()
-  for (const node of sourceNodes.values()) {
-    const guard = node.persistentGuard
-    if (guard?.kind === 'spend')
-      spends.set(guard.spent, [
-        clear(guard.requires),
-        clear(guard.spent, false),
-        { kind: 'progress', requirement: { kind: 'orbs', minimum: 1 }, matches: true },
-      ])
-  }
+  const spendGates = (() => {
+    for (const node of sourceNodes.values()) {
+      if (!node.conditionFormula) continue
+      const gates = compileFormula(node, node.conditionFormula)(true)
+      if (
+        gates.length === 1 &&
+        gates[0].some((g) => g.kind === 'clear' && g.flag === spend.flag && !g.matches) &&
+        gates[0].some((g) => g.kind === 'progress' && g.requirement.kind === 'orbs' && g.matches)
+      )
+        return gates[0]
+    }
+    throw Error('Missing spend guard for flag ' + spend.flag)
+  })()
 
   function persistent(node: SourceNode): PersistentGate[] | undefined {
-    if (node.progressRequirement && node.kind === 'condition')
-      return [{ kind: 'progress', requirement: node.progressRequirement, matches: true }]
     const guard = node.persistentGuard
     if (guard?.kind === 'flag') return [clear(guard.flag, !guard.absent)]
-    if (guard?.kind === 'same') return persistent(sourceNodes.get(guard.condition)!)
-    if (guard?.kind === 'spend') return spends.get(guard.spent)
   }
 
   function applyCondition(parent: SourceNode, child: SourceNode, edge: PlannerEdge) {
@@ -428,7 +433,7 @@ export function generateGraph(guide = loadGuide()) {
       const award = awards.get(node.id)
       if (award) {
         const cost = award.flag === spend.flag
-        if (cost) gates.push(...spends.get(award.flag)!)
+        if (cost) gates.push(...spendGates)
         else gates.push(clear(award.flag, false))
         out.award = { flag: award.flag, orbs: cost ? -1 : 1 }
       }

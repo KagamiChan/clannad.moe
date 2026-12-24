@@ -927,9 +927,55 @@
         "kind": "stage",
         "matched": "nagisa_0990"
       },
-      "stageRule": {
-        "kind": "reuse",
-        "condition": "nagisa_1420"
+      "conditionFormula": {
+        "kind": "not",
+        "expr": {
+          "kind": "any",
+          "items": [
+            {
+              "kind": "observed",
+              "ref": {
+                "sectionId": "nagisa",
+                "nodeId": "nagisa_0520"
+              }
+            },
+            {
+              "kind": "observed",
+              "ref": {
+                "sectionId": "nagisa",
+                "nodeId": "nagisa_0600"
+              }
+            },
+            {
+              "kind": "observed",
+              "ref": {
+                "sectionId": "nagisa",
+                "nodeId": "nagisa_0670"
+              }
+            },
+            {
+              "kind": "observed",
+              "ref": {
+                "sectionId": "nagisa",
+                "nodeId": "nagisa_0780"
+              }
+            },
+            {
+              "kind": "observed",
+              "ref": {
+                "sectionId": "nagisa",
+                "nodeId": "nagisa_0860"
+              }
+            },
+            {
+              "kind": "observed",
+              "ref": {
+                "sectionId": "nagisa",
+                "nodeId": "nagisa_0930"
+              }
+            }
+          ]
+        }
       }
     },
     {
@@ -1224,9 +1270,55 @@
         "kind": "stage",
         "matched": "nagisa_1120"
       },
-      "stageRule": {
-        "kind": "reuse",
-        "condition": "nagisa_1420"
+      "conditionFormula": {
+        "kind": "not",
+        "expr": {
+          "kind": "any",
+          "items": [
+            {
+              "kind": "observed",
+              "ref": {
+                "sectionId": "nagisa",
+                "nodeId": "nagisa_0520"
+              }
+            },
+            {
+              "kind": "observed",
+              "ref": {
+                "sectionId": "nagisa",
+                "nodeId": "nagisa_0600"
+              }
+            },
+            {
+              "kind": "observed",
+              "ref": {
+                "sectionId": "nagisa",
+                "nodeId": "nagisa_0670"
+              }
+            },
+            {
+              "kind": "observed",
+              "ref": {
+                "sectionId": "nagisa",
+                "nodeId": "nagisa_0780"
+              }
+            },
+            {
+              "kind": "observed",
+              "ref": {
+                "sectionId": "nagisa",
+                "nodeId": "nagisa_0860"
+              }
+            },
+            {
+              "kind": "observed",
+              "ref": {
+                "sectionId": "nagisa",
+                "nodeId": "nagisa_0930"
+              }
+            }
+          ]
+        }
       }
     },
     {
@@ -1788,10 +1880,25 @@
           "line": 335
         }
       ],
-      "persistentGuard": {
-        "kind": "spend",
-        "requires": 2,
-        "spent": 32
+      "conditionFormula": {
+        "kind": "all",
+        "items": [
+          {
+            "kind": "flag",
+            "flag": 2
+          },
+          {
+            "kind": "not",
+            "expr": {
+              "kind": "flag",
+              "flag": 32
+            }
+          },
+          {
+            "kind": "orbs",
+            "minimum": 1
+          }
+        ]
       }
     },
     {
@@ -1935,9 +2042,25 @@
           "line": 243
         }
       ],
-      "persistentGuard": {
-        "kind": "same",
-        "condition": "nagisa_1270"
+      "conditionFormula": {
+        "kind": "all",
+        "items": [
+          {
+            "kind": "flag",
+            "flag": 2
+          },
+          {
+            "kind": "not",
+            "expr": {
+              "kind": "flag",
+              "flag": 32
+            }
+          },
+          {
+            "kind": "orbs",
+            "minimum": 1
+          }
+        ]
       }
     },
     {
@@ -2512,14 +2635,44 @@
         "kind": "stage",
         "matched": "nagisa_1610"
       },
-      "stageRule": {
-        "kind": "anyObserved",
-        "nodes": [
-          "nagisa_0520",
-          "nagisa_1510",
-          "nagisa_0930",
-          "nagisa_1580",
-          "nagisa_0600"
+      "conditionFormula": {
+        "kind": "any",
+        "items": [
+          {
+            "kind": "observed",
+            "ref": {
+              "sectionId": "nagisa",
+              "nodeId": "nagisa_0520"
+            }
+          },
+          {
+            "kind": "observed",
+            "ref": {
+              "sectionId": "nagisa",
+              "nodeId": "nagisa_1510"
+            }
+          },
+          {
+            "kind": "observed",
+            "ref": {
+              "sectionId": "nagisa",
+              "nodeId": "nagisa_0930"
+            }
+          },
+          {
+            "kind": "observed",
+            "ref": {
+              "sectionId": "nagisa",
+              "nodeId": "nagisa_1580"
+            }
+          },
+          {
+            "kind": "observed",
+            "ref": {
+              "sectionId": "nagisa",
+              "nodeId": "nagisa_0600"
+            }
+          }
         ]
       }
     },
@@ -2931,12 +3084,12 @@
         }
       ],
       "conditionBasis": "sourceGuard",
-      "persistentGuard": {
-        "kind": "flag",
-        "flag": 15,
-        "scene": "seen7300.ss",
-        "line": 648,
-        "absent": true
+      "conditionFormula": {
+        "kind": "not",
+        "expr": {
+          "kind": "flag",
+          "flag": 15
+        }
       }
     },
     {

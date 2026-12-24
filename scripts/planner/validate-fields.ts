@@ -93,6 +93,21 @@ export function checkConditionFormula(
         }
         break
       }
+      case 'flag':
+        check(Number.isInteger(expr.flag) && expr.flag >= 0, 'invalid persistent flag')
+        break
+      case 'orbs': {
+        const bounds = [
+          'minimum' in expr ? expr.minimum : undefined,
+          'maximum' in expr ? expr.maximum : undefined,
+          'exact' in expr ? expr.exact : undefined,
+        ].filter((v) => v !== undefined)
+        check(
+          bounds.length === 1 && Number.isInteger(bounds[0]) && bounds[0] >= 0,
+          'expected exactly one non-negative orb bound',
+        )
+        break
+      }
       case 'not':
         visit(expr.expr)
         break
@@ -105,6 +120,16 @@ export function checkConditionFormula(
           }
         }
         check(Array.isArray(expr.items) && expr.items.length, `empty or invalid ${expr.kind} group`)
+        if (Array.isArray(expr.items)) expr.items.forEach(visit)
+        break
+      case 'atLeast':
+        check(
+          Number.isInteger(expr.minimum) &&
+            expr.minimum >= 1 &&
+            Array.isArray(expr.items) &&
+            expr.minimum <= expr.items.length,
+          'invalid atLeast formula',
+        )
         if (Array.isArray(expr.items)) expr.items.forEach(visit)
         break
       default:
@@ -187,10 +212,7 @@ export function resolveBranches(
       })
     )
       throw Error('Persistent guard moved at ' + node.id)
-    if (
-      [node.conditionFormula, node.stageRule, node.threshold, guard, node.progressRequirement].filter(Boolean).length >
-      1
-    )
+    if ([node.conditionFormula, guard, node.progressRequirement].filter(Boolean).length > 1)
       throw Error('Conflicting predicates at ' + node.id)
     if (!node.conditionFormula && !children.some((c) => !c.choiceRef && !c.skippedOnly)) {
       if (match) throw Error('Unexpected branch mapping at ' + node.id)
@@ -202,9 +224,8 @@ export function resolveBranches(
       values.every((set) => set.size === 1 && !set.has(undefined)) && values[0].has(true) !== values[1].has(true)
     if (!binary) {
       if (
-        node.conditionFormula ||
+        !node.conditionFormula ||
         match?.kind !== 'stage' ||
-        !node.stageRule ||
         !ids.has(match.matched) ||
         !node.scriptPoints?.every((p) => p.stage !== undefined)
       )
@@ -212,14 +233,9 @@ export function resolveBranches(
       for (const child of children) branches.set(child.id, child.id === match.matched)
       continue
     }
-    if (
-      node.stageRule ||
-      (match &&
-        (match.kind !== 'inverted' ||
-          node.conditionFormula ||
-          !(node.conditionRef || node.threshold || node.progressRequirement)))
-    )
-      throw Error('Redundant branch mapping at ' + node.id)
+    const allowsInvert =
+      !!node.conditionRef || node.conditionFormula?.kind === 'orbs' || node.conditionFormula?.kind === 'atLeast'
+    if (match && (match.kind !== 'inverted' || !allowsInvert)) throw Error('Redundant branch mapping at ' + node.id)
     for (const [i, child] of children.entries()) branches.set(child.id, values[i].has(true) !== !!match)
   }
 }

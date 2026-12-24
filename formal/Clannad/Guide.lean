@@ -11,16 +11,33 @@ structure Ref where
 inductive ConditionFormula where
   | picked (ref : Ref)
   | observed (ref : Ref)
+  | flag (flag : Nat)
+  | orbs (minimum : Option Nat) (maximum : Option Nat) (exact : Option Nat)
   | not (expr : ConditionFormula)
   | all (items : Array ConditionFormula)
   | any (items : Array ConditionFormula)
+  | atLeast (minimum : Nat) (items : Array ConditionFormula)
   deriving Repr, Inhabited
 
 private partial def parseFormula (j : Json) : Except String ConditionFormula := do
   match ← j.getObjValAs? String "kind" with
   | "picked" => return .picked (← j.getObjValAs? Ref "ref")
   | "observed" => return .observed (← j.getObjValAs? Ref "ref")
+  | "flag" => return .flag (← j.getObjValAs? Nat "flag")
+  | "orbs" =>
+    let minimum : Option Nat ← fromJson? ((j.getObjVal? "minimum").toOption.getD Json.null)
+    let maximum : Option Nat ← fromJson? ((j.getObjVal? "maximum").toOption.getD Json.null)
+    let exact : Option Nat ← fromJson? ((j.getObjVal? "exact").toOption.getD Json.null)
+    let count := (if minimum.isSome then 1 else 0) + (if maximum.isSome then 1 else 0) + (if exact.isSome then 1 else 0)
+    unless count == 1 do throw "expected exactly one orb bound in conditionFormula"
+    return .orbs minimum maximum exact
   | "not" => return .not (← parseFormula (← j.getObjVal? "expr"))
+  | "atLeast" =>
+    let minimum ← j.getObjValAs? Nat "minimum"
+    let items ← (← j.getObjValAs? (Array Json) "items").mapM parseFormula
+    if items.isEmpty || minimum == 0 || minimum > items.size then
+      throw s!"invalid atLeast conditionFormula (minimum={minimum}, items={items.size})"
+    return .atLeast minimum items
   | k =>
     unless k == "all" || k == "any" do throw s!"unknown conditionFormula kind {k}"
     let items ← (← j.getObjValAs? (Array Json) "items").mapM parseFormula
@@ -114,13 +131,25 @@ inductive ConditionBasis where
   | counter | aggregate | routeState | sourceGuard | retired
   deriving FromJson, Repr, Inhabited, DecidableEq
 
+inductive ConditionMatch where
+  | inverted
+  | stage (matched : String)
+  deriving Repr, Inhabited, DecidableEq
+
+instance : FromJson ConditionMatch where
+  fromJson? j := do
+    match ← j.getObjValAs? String "kind" with
+    | "inverted" => return .inverted
+    | "stage" => return .stage (← j.getObjValAs? String "matched")
+    | k => throw s!"unknown conditionMatch kind {k}"
+
 structure RuleKind where
   kind : String
   deriving FromJson, Repr, Inhabited
 
 structure Node where
   persistentGuard : Option RuleKind := none
-  stageRule : Option RuleKind := none
+  conditionMatch : Option ConditionMatch := none
   priorRun : Option Bool := none
   visibility : Option Visibility := none
   scriptScopes : Option (Array (Array ScriptGuard)) := none

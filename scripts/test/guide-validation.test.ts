@@ -695,6 +695,14 @@ test('checked section resolution rejects conflicting rule and ending declaration
     /Redundant/,
   )
   reject('nagisa_1671', { conditionMatch: { kind: 'inverted' } }, /Redundant/)
+  reject('after_story_0460', { progressRequirement: { kind: 'orbs', minimum: 11 } }, /Conflicting predicates/)
+  reject('after_story_0460', { conditionFormula: { kind: 'orbs', minimum: 1, maximum: 2 } }, /orb bound/)
+  reject(
+    'kotomi_0650',
+    { conditionFormula: { kind: 'atLeast', minimum: 2, items: [{ kind: 'flag', flag: 1 }] } },
+    /Minimum/,
+  )
+  reject('apr14_0050', { conditionFormula: { kind: 'flag', flag: 999 } }, /Unknown persistent flag/)
   for (const id of ['nagisa_0980', 'nagisa_1100', 'nagisa_1600'])
     reject(id, { conditionMatch: undefined }, /stage outcome/)
   reject('apr23_0560', { endingKind: undefined }, /endingKind/)

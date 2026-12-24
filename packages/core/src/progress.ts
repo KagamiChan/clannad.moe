@@ -6,6 +6,7 @@
 // for the P64 branch and seen6801.ss:5055 tests light == 13 for P67.
 import { manifest } from './manifest-data.ts'
 import { AFTER_STORY_CLEAR_FLAGS, countOrbs, plannerClearKey } from './save.ts'
+import type { ConditionFormula } from './types.ts'
 
 export function countSchoolClears(progress: readonly string[]) {
   return AFTER_STORY_CLEAR_FLAGS.filter((flag) => progress.includes(plannerClearKey(flag))).length
@@ -48,8 +49,15 @@ function requirementMet(requirement: ProgressRequirement | undefined, progress: 
 }
 
 export function metNodeIds(
-  nodes: readonly { id: string; progressRequirement?: ProgressRequirement }[],
+  nodes: readonly { id: string; progressRequirement?: ProgressRequirement; conditionFormula?: ConditionFormula }[],
   progress: readonly string[],
 ): string[] {
-  return nodes.filter((node) => requirementMet(node.progressRequirement, progress)).map((node) => node.id)
+  return nodes
+    .filter((node) =>
+      requirementMet(
+        node.progressRequirement ?? (node.conditionFormula?.kind === 'orbs' ? node.conditionFormula : undefined),
+        progress,
+      ),
+    )
+    .map((node) => node.id)
 }

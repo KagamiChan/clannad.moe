@@ -41,9 +41,38 @@ export function nodeSchemas(zod: typeof z) {
       }),
     ),
   })
+  const isDisplayableFormula = (expr: ConditionFormula): boolean => {
+    switch (expr.kind) {
+      case 'picked':
+      case 'observed':
+        return true
+      case 'flag':
+      case 'orbs':
+      case 'atLeast':
+        return false
+      case 'not':
+        return isDisplayableFormula(expr.expr)
+      case 'all':
+      case 'any':
+        return expr.items.every(isDisplayableFormula)
+    }
+  }
   const formula: z.ZodType<ConditionFormula> = z.lazy(() =>
     z.discriminatedUnion('kind', [
       z.strictObject({ kind: z.enum(['picked', 'observed']), ref }),
+      z.strictObject({ kind: z.literal('flag'), flag: int }),
+      z
+        .strictObject({
+          kind: z.literal('orbs'),
+          minimum: int.optional(),
+          maximum: int.optional(),
+          exact: int.optional(),
+        })
+        .refine(
+          (o) =>
+            Number(o.minimum !== undefined) + Number(o.maximum !== undefined) + Number(o.exact !== undefined) === 1,
+          'Expected exactly one orb bound',
+        ),
       z.strictObject({ kind: z.literal('not'), expr: formula }),
       z.strictObject({
         kind: z.literal('all'),
@@ -65,8 +94,15 @@ export function nodeSchemas(zod: typeof z) {
             group.items.some((item) => item.kind === 'picked' && item.ref.nodeId === group.contextChoice),
           'Context choice must be a direct alternative',
         ),
+      z
+        .strictObject({
+          kind: z.literal('atLeast'),
+          minimum: int.min(1),
+          items: z.array(formula).min(1),
+        })
+        .refine((group) => group.minimum <= group.items.length, 'Minimum exceeds item count'),
     ]),
-  )
+  ) as unknown as z.ZodType<ConditionFormula>
   const point = z.strictObject({ scene: id, line: int })
   const scope = point.extend({ taken: z.boolean() })
   const predicate = scope.extend({ disjunct: int.optional(), conjunct: int.optional() })
@@ -146,20 +182,9 @@ export function nodeSchemas(zod: typeof z) {
         z.strictObject({ kind: z.literal('stage'), matched: id }),
       ])
       .optional(),
-    stageRule: z
-      .discriminatedUnion('kind', [
-        z.strictObject({ kind: z.literal('reuse'), condition: id }),
-        z.strictObject({ kind: z.literal('anyObserved'), nodes: ids }),
-      ])
+    persistentGuard: point
+      .extend({ kind: z.literal('flag'), flag: int, absent: z.literal(true).optional() })
       .optional(),
-    persistentGuard: z
-      .discriminatedUnion('kind', [
-        point.extend({ kind: z.literal('flag'), flag: int, absent: z.literal(true).optional() }),
-        z.strictObject({ kind: z.literal('spend'), requires: int, spent: int }),
-        z.strictObject({ kind: z.literal('same'), condition: id }),
-      ])
-      .optional(),
-    threshold: z.strictObject({ minimum: int, points: z.array(ids).min(1) }).optional(),
     repeatObservation: id.optional(),
     requiresVisit: id.optional(),
     priorRun: z.literal(true).optional(),
@@ -264,7 +289,10 @@ export function nodeSchemas(zod: typeof z) {
       })
       .refine((n) => !!n.conditionRef !== !!n.conditionBasis, 'Expected exactly one condition reference or basis')
       .refine(canonicalGuard, 'Redundant branch mapping for flag guard')
-      .refine((n) => !n.conditionFormula || !n.comment?.rules, 'Formula and manual rules conflict'),
+      .refine(
+        (n) => !n.conditionFormula || !isDisplayableFormula(n.conditionFormula) || !n.comment?.rules,
+        'Formula and manual rules conflict',
+      ),
     z
       .strictObject({
         ...base,

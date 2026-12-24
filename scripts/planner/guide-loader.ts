@@ -308,7 +308,7 @@ export function loadGuide(source: URL | typeof readGuideJson = root) {
   function collect(formula: import('@clannad/core/types').ConditionFormula) {
     if (formula.kind === 'not') collect(formula.expr)
     if (!('items' in formula)) return
-    if (formula.clauseId) {
+    if ('clauseId' in formula && formula.clauseId) {
       check(!clauses.has(formula.clauseId), 'Duplicate clause ' + formula.clauseId)
       clauses.set(formula.clauseId, formula)
     }
@@ -330,17 +330,8 @@ export function loadGuide(source: URL | typeof readGuideJson = root) {
       node.requiresVisit,
       ...(node.searchRooms ?? []),
       ...(node.retryAfter ?? []),
-      ...(node.threshold?.points.flat() ?? []),
-      ...(node.stageRule?.kind === 'anyObserved' ? node.stageRule.nodes : []),
     ])
       if (id) check(owners.has(id), 'Unknown rule operand ' + id)
-    if (node.stageRule?.kind === 'reuse')
-      check(nodeIndex.get(node.stageRule.condition)?.node.conditionFormula, 'Invalid stage predicate')
-    if (node.persistentGuard?.kind === 'same')
-      check(
-        nodeIndex.get(node.persistentGuard.condition)?.node.persistentGuard?.kind === 'spend',
-        'Invalid spend predicate',
-      )
     if (node.conditionRef) resolve(node.conditionRef, 'conditionRef')
     if (node.conditionFormula) for (const ref of formulaRefs(node.conditionFormula)) resolve(ref, 'conditionFormula')
     if (node.choiceRef) {
@@ -466,8 +457,14 @@ export function loadGuide(source: URL | typeof readGuideJson = root) {
       check(node.conditionFormula && branches.get(node.repeatObservation), 'Invalid repeated test')
     const guard = node.persistentGuard
     if (guard?.kind === 'flag') check(flags.has(guard.flag), 'Unknown persistent flag')
-    if (guard?.kind === 'spend')
-      check(flags.has(guard.requires) && flags.get(guard.spent)?.kind === 'spend', 'Invalid spend')
+    if (node.conditionFormula) {
+      const checkFormulaFlags = (expr: import('@clannad/core/types').ConditionFormula) => {
+        if (expr.kind === 'flag') check(flags.has(expr.flag), 'Unknown persistent flag')
+        else if (expr.kind === 'not') checkFormulaFlags(expr.expr)
+        else if ('items' in expr) expr.items.forEach(checkFormulaFlags)
+      }
+      checkFormulaFlags(node.conditionFormula)
+    }
   }
   const steam = new Set(achievements.flatMap((a) => (a.kind === 'target' ? [a.targetId] : [])))
   for (const t of saves.targets) check(owners.has(t.id) && (!t.steam || steam.has(t.id)), 'Invalid save target')
