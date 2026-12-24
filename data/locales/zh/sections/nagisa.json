@@ -182,7 +182,6 @@
     "node.nagisa_0300.comment.optionNote.1": "美佐枝有条件参与{2}。\n若4月26日在{0}选过{1}，她就一定会出席，这里怎么选都不影响。",
     "node.nagisa_0310.text": "在新教学楼找",
     "node.nagisa_0320.text": "在旧教学楼找",
-    "node.nagisa_0320.aside.retry": "空教室和资料室都找过时，回到{0}重新选区域。",
     "node.nagisa_0330.text": "找篮球队友：去哪一层",
     "node.nagisa_0340.text": "找篮球队友：去哪间教室",
     "node.nagisa_0350.text": "在二楼找",
@@ -300,6 +299,7 @@
     "node.nagisa_2010.comment.summary": "解锁 AFTER STORY 前，达成此结局时会自动保存本轮学园篇的选择。",
     "node.nagisa_2010.comment.caution": "解锁后再次达成该结局，片尾字幕结束后会询问是否保存。按左侧「是」用本轮选择覆盖 AFTER STORY 继承的学园篇选择，按右侧「否」保留上次的选择。",
     "node.nagisa_2010.comment.eventNote": "",
-    "aside.lastShot": "五位队友的结果相同。传球会退出{0}，若已满足{2}就进入幸村线，否则进入{1}。自己投篮则继续{0}，退出幸村线。"
+    "aside.lastShot": "五位队友的结果相同。传球会退出{0}，若已满足{2}就进入幸村线，否则进入{1}。自己投篮则继续{0}，退出幸村线。",
+    "node.nagisa_0320.retry": "空教室和资料室都找过时，返回本菜单重新选区域"
   }
 }

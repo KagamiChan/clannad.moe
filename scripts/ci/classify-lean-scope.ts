@@ -24,6 +24,7 @@ export const VERIFICATION_INPUT_PATTERNS: readonly string[] = [
   'data/steam-achievements.json',
   'data/sections/**/*.json',
   'data/locales/*/menus.json',
+  'data/locales/*/sections/**/*.json',
   'data/steam/*/*.json',
   '.github/workflows/verify-lean.yml',
 ]
@@ -168,6 +169,7 @@ export function classifyVerificationFile(rawFile: string): VerificationDomain {
     CLANNAD_ROOT_DATA_FILES.has(file) ||
     matchesGlob(file, 'data/sections/**/*.json') ||
     matchesGlob(file, 'data/locales/*/menus.json') ||
+    matchesGlob(file, 'data/locales/*/sections/**/*.json') ||
     CLANNAD_TOOL_SCRIPTS.has(file) ||
     CLANNAD_FORMAL_ROOT_FILES.has(file) ||
     file.startsWith('formal/Clannad/') ||

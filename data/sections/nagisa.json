@@ -3930,7 +3930,11 @@
             "sectionId": "nagisa",
             "nodeId": "nagisa_0300"
           },
-          "internal": true
+          "internal": true,
+          "retry": {
+            "kind": "conditional-retry",
+            "textId": "node.nagisa_0320.retry"
+          }
         }
       ],
       "clicks": {
@@ -3938,19 +3942,10 @@
         "line": 0
       },
       "routeBadges": [],
-      "asideNoteIds": [
-        "node.nagisa_0320.aside.retry"
-      ],
+      "asideNoteIds": [],
       "retryAfter": [
         "nagisa_0700",
         "nagisa_0810"
-      ],
-      "asideRefs": [
-        {
-          "kind": "node",
-          "sectionId": "nagisa",
-          "nodeId": "nagisa_0300"
-        }
       ]
     },
     {

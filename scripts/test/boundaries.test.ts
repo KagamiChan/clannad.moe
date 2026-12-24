@@ -209,7 +209,9 @@ test('Lean scripts and core stay independent of web and covered by Lean verifica
     file === 'data/manual.json' ||
     file === 'data/search-aliases.json' ||
     file === 'data/skip-causes.json' ||
-    (file.startsWith('data/locales/') && !matchesGlob(file, 'data/locales/*/menus.json'))
+    (file.startsWith('data/locales/') &&
+      !matchesGlob(file, 'data/locales/*/menus.json') &&
+      !matchesGlob(file, 'data/locales/*/sections/**/*.json'))
   const dataInputs = new Set([
     ...[...guideInputs].filter((file) => !copyOnlyData(file)),
     ...fs.globSync('data/steam/*/*.json').map(localeKey),
@@ -263,7 +265,6 @@ test('Lean scripts and core stay independent of web and covered by Lean verifica
     'data/locales/zh/catalog.json',
     'data/locales/en/core.json',
     'data/locales/ja/manual.json',
-    'data/locales/en/sections/public/apr-14.json',
     'data/provenance/example.json',
     'data/steam/README.md',
   ])

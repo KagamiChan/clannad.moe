@@ -31,7 +31,7 @@ export function visualKind(
   return cardKinds[model.semanticKind]
 }
 
-export function isReplay(node: Pick<GraphNode, 'returnsToReducedMenu' | 'jumps'>) {
+export function isReplay(node: { returnsToReducedMenu?: boolean; jumps: readonly { kind: string }[] }) {
   return node.returnsToReducedMenu || node.jumps.some((link) => link.kind === 'menuReturn')
 }
 

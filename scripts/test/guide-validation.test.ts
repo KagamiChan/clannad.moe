@@ -37,7 +37,7 @@ test('shared physical menu outcomes do not replace occurrence-specific navigatio
         scene: '1004',
         menuLine: 275,
         choices: [
-          { serial: '00000010', index: 0, outcome: { kind: 'retry', textId: 'retry' } },
+          { serial: '00000010', index: 0, outcome: { kind: 'advance', textId: 'advance' } },
           { serial: '00000020', index: 1 },
         ],
       },
@@ -57,7 +57,7 @@ test('shared physical menu outcomes do not replace occurrence-specific navigatio
     second.choices.map((choice) => choice.nodeId),
     ['c', 'd'],
   )
-  assert.deepEqual(first.choices[0].outcome, { kind: 'retry', textId: 'retry' })
+  assert.deepEqual(first.choices[0].outcome, { kind: 'advance', textId: 'advance' })
   assert.deepEqual(second.choices[0].outcome, first.choices[0].outcome)
   shared.menus['1004:275'].promptId = 'physical'
   shared.bindings[1].promptId = 'other'

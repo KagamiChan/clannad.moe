@@ -10,11 +10,11 @@ def diagnoseMenuRows (p : Program) (book : Array Guide.Section) (table : Guide.M
     (localeRoot : System.FilePath := "../data/locales") : IO (Option (Array Finding)) := do
   match kind with
   | "menuOption" => return some (menuFindings p menus db)
-  | "menuOutcome" =>
-    let locale ← loadLocaleOutcomes localeRoot
+  | "menuOutcome" | "menuLoop" =>
+    let (table,locale) ← loadMenuOutcomes localeRoot book table
+    if kind == "menuLoop" then return some (menuLoopFindings p book table db)
     let languages ← loadLocaleLanguages localeRoot
     return some (menuOutcomeFindings p table db locale languages)
-  | "menuLoop" => return some (menuLoopFindings p book table db)
   | _ => return none
 
 /-- Resolve the actual report row for a kind/id, using the same domain checker
