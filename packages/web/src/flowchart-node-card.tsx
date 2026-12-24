@@ -25,7 +25,7 @@ import {
   Route,
 } from 'lucide-react'
 import type { GraphNode, RouteEffect } from '@clannad/core/types'
-import { Badge, badgeVariants, enterSurface } from '@/components/ui/badge'
+import { Badge, badgeVariants } from '@/components/ui/badge'
 import { cn } from '@/lib/utils'
 import { LightOrbMark } from './brand'
 import { EventIcon } from './icons'
@@ -63,7 +63,7 @@ export type FlowchartNodeCardProps = {
   data?: FlowchartNodeCardData
 }
 
-const trapOutline = 'outline-2 outline-dashed outline-[#af5163] outline-offset-1'
+export const trapOutline = 'outline-2 outline-dashed outline-[#af5163] outline-offset-1'
 
 const cornerPlacement = 'absolute -top-2.5 right-2'
 
@@ -145,16 +145,6 @@ const nodeCardVariants = cva(
 
 const positiveSurface =
   'border-[#1b5245] [--strip:#f2c85b] bg-[linear-gradient(135deg,#256b5b_0%,#1b5245_100%)] text-[#fffef8]'
-
-export function referenceSurface(card: ReferenceCard | 'route', planner?: FlowchartNodeCardProps['planner']) {
-  if (card === 'route') return enterSurface
-  return cn(
-    kindSurfaces[card.kind],
-    card.positiveEnding && positiveSurface,
-    planner === 'critical' && criticalSurface,
-    planner === 'trap' && trapOutline,
-  )
-}
 
 export function ReferenceIcon({ card }: { card: ReferenceCard }) {
   if (card.eventMark)

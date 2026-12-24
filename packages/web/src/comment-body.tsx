@@ -5,7 +5,7 @@ import { plannerState, type ReferenceCard } from './node-schema'
 import { Link } from '@tanstack/react-router'
 import { cn } from '@/lib/utils'
 import { qualifyCommentLinks } from './comment-template'
-import { EventBadge, ReferenceIcon, referenceSurface } from './flowchart-node-card'
+import { EventBadge, ReferenceIcon, trapOutline } from './flowchart-node-card'
 import { localeSeparator, m, sectionTitle, type Lang } from './i18n'
 import { RouteIcon } from './icons'
 import { manifest, routeEntry, sectionLink } from './manifest'
@@ -87,14 +87,14 @@ export function ReferenceToken({
   render?: (props: { className: string; children: ReactNode }) => ReactNode
 }) {
   const overlay = useContext(ReferenceOverlay)
-  const card = 'nodeId' in reference ? referenceCards[reference.nodeId] : 'route'
   const planner =
     'nodeId' in reference ? plannerState(referenceCards[reference.nodeId].kind, reference.nodeId, overlay) : undefined
   const props = {
     className: cn(
-      referenceSurface(card, planner),
+      'border-[var(--border-soft)] bg-white/85 text-[var(--accent-sky-deep)] [&>svg]:text-current',
+      planner === 'trap' && trapOutline,
       'token-ref box-decoration-clone rounded border px-1 py-px font-medium wrap-anywhere [&>svg]:mt-0 [&>svg]:mr-0.5 [&>svg]:inline [&>svg]:size-[13px] [&>svg]:align-[-2px]',
-      'underline decoration-current/45 underline-offset-2 transition-colors hover:decoration-current',
+      'underline decoration-current/30 underline-offset-2 transition-colors hover:decoration-current',
       className,
     ),
     children: (

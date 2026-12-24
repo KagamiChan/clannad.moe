@@ -2,8 +2,6 @@ import * as React from 'react'
 import { cva, type VariantProps } from 'class-variance-authority'
 import { cn } from '@/lib/utils'
 
-export const enterSurface = 'bg-[#e6f5ec] text-[#1f623f] border-[#c4e5d1]'
-
 const badgeVariants = cva(
   'inline-flex items-center gap-1 rounded-full border border-transparent text-[11px] font-medium leading-tight whitespace-nowrap transition-colors [&_svg]:shrink-0',
   {
@@ -23,7 +21,7 @@ const badgeVariants = cva(
         gold: 'bg-[var(--accent-gold-soft)] text-[#754911] border-[var(--accent-gold-border)]',
         leaf: 'bg-[var(--accent-leaf-soft)] text-[#1d5a3b] border-[#b8dfc8]',
         sakura: 'bg-[var(--accent-sakura-soft)] text-[#8f2946] border-[#e8b9c7]',
-        enter: enterSurface,
+        enter: 'bg-[#e6f5ec] text-[#1f623f] border-[#c4e5d1]',
         exit: 'bg-[#fcebf0] text-[#a53352] border-[#f2c8d5]',
         untrigger: 'bg-[#eef3f7] text-[#4e6173] border-[#d6e0ea]',
         note: 'bg-[#eaf4fc] text-[#1f5c96] border-[#c2ddf4]',
