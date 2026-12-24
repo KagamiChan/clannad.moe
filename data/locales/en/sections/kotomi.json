@@ -106,7 +106,7 @@
     "node.kotomi_0910.guideNote": "Choose {1} at {0} to reach Bad Ending 3.",
     "node.kotomi_0920.text": "Kotomi’s Bad Ending 4",
     "node.kotomi_0920.safeTag": "Branch 4 · The request",
-    "node.kotomi_0920.guideNote": "{0} always opens {2}. {1} adds 1 first and opens it only at 5 or less. Choose {3} to reach Bad Ending 4.",
+    "node.kotomi_0920.guideNote": "{0} always opens {2}. {1} raises Kotomi’s Affection by 1 first and opens it only if Affection is 5 or less. Choose {3} to reach Bad Ending 4.",
     "node.kotomi_0930.text": "Kotomi’s Bad Ending 5",
     "node.kotomi_0930.safeTag": "Branch 5 · Garden (1)",
     "node.kotomi_0930.guideNote": "The first {0} in the garden leads to Bad Ending 5.",
