@@ -1,6 +1,6 @@
 import { isDrawnEdge } from '@clannad/core/menu-table'
 import { classifyDetailNode, type SemanticNodeKind } from '@clannad/core/node-schema'
-import { visualKind, type CardKind } from './node-schema.ts'
+import { isReplay, visualKind, type CardKind } from './node-schema.ts'
 import { deduplicateVisibleMenus, menusForNode, type SteamMenu, type SteamMenus } from './localize-guide.ts'
 import { reducedParent } from './card-slots.ts'
 import { buildOptionAttribution, hasRemainingCommentBody, type OptionAttribution } from '@clannad/core/option-events'
@@ -358,7 +358,7 @@ export function projectNodeSemantics(
     cardKind: visualKind(model, node),
     endingKind: node.endingKind,
     positiveEnding: Boolean(node.endingKind && node.endingKind !== 'bad'),
-    returnsToMenu: facts.returns.length > 0,
+    returnsToMenu: Boolean(isReplay(node)),
     safeTag,
   }
 
