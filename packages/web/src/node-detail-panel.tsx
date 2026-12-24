@@ -483,7 +483,7 @@ function groupDestinationsByPrior(destinations: SaveArmDestination[]): PriorDest
 
 function ChoiceMenuDetail(props: Props) {
   const { lang, jumpToNode } = props
-  const savePoint = props.projection.savePoint?.point
+  const savePoint = props.projection.savePoint
   const locale = { locale: lang }
   const sep = localeSeparator(lang)
   const totalDestinations = savePoint?.arms.reduce((sum, arm) => sum + arm.destinations.length, 0) ?? 0

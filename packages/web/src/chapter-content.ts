@@ -25,10 +25,9 @@ import {
 } from './i18n'
 import type { SteamMenu } from './localize-guide'
 import { eventMarks, manifest, routeEntry, sectionExists } from './manifest'
-import { loadPlannerDomain } from './planner-domain'
 import { activeSavePointForMenu, type ActiveSavePoint, type ActiveSavePoints } from './save-points'
 import type { OptionAttribution } from '@clannad/core/option-events'
-import type { CommentSelectSegment, GraphNode, NodeIndexEntry, Section } from '@clannad/core/types'
+import type { CommentSelectSegment, GraphNode, Section } from '@clannad/core/types'
 
 const plain = (text: string) => [{ text }]
 const item = (text: string): ChapterItem => ({ parts: plain(text) })
@@ -113,24 +112,12 @@ type Chapter = { section: Section; content: ChapterContent }
 const presentations = new Map<string, Promise<Presented>>()
 const chapters = new Map<string, Promise<Chapter>>()
 const ready = new Map<string, Chapter>()
-const referenceSavePoints = new Map<Lang, Promise<ActiveSavePoints>>()
 
 function loadPresentation(sectionId: string, lang: Lang) {
   return cachedLoad(presentations, lang + ':' + sectionId, async () => {
     const section = await loadSection(sectionId, lang)
     if (!section) throw new Error('Missing published chapter: ' + sectionId)
     return presentChapter(section, eventMarks)
-  })
-}
-
-function loadReferenceSavePoints(
-  lang: Lang,
-  indexPromise: Promise<ReadonlyMap<string, NodeIndexEntry>>,
-  uiPromise: Promise<unknown>,
-) {
-  return cachedLoad(referenceSavePoints, lang, async () => {
-    const [domain, index] = await Promise.all([loadPlannerDomain(), indexPromise, uiPromise])
-    return domain.savePointsForGuide(new Set(), index, lang)
   })
 }
 
@@ -156,16 +143,13 @@ export function loadChapter(sectionId: string, lang: Lang) {
   const cached = ready.get(key)
   if (cached) return Promise.resolve(cached)
   return cachedLoad(chapters, key, async () => {
-    const indexPromise = loadNodeIndex(lang)
-    const uiPromise = loadUi(lang)
-    const [{ section, reading, attribution }, menus, index, savePoints] = await Promise.all([
+    const [{ section, reading, attribution }, menus, index] = await Promise.all([
       loadPresentation(sectionId, lang),
       loadMenuTable(lang),
-      indexPromise,
-      loadReferenceSavePoints(lang, indexPromise, uiPromise),
-      uiPromise,
+      loadNodeIndex(lang),
+      loadUi(lang),
     ])
-    const content = buildChapter(section, reading, attribution, lang, menus, index, savePoints)
+    const content = buildChapter(section, reading, attribution, lang, menus, index)
     return cacheChapter(section, content)
   })
 }
@@ -327,8 +311,8 @@ export function buildChapter(
     const { menus, explanation, returnLabels, continuations, returns, source, reduced, hint, caution, scriptNote } =
       facts
 
-    for (const block of projection.blocks) {
-      switch (block.kind) {
+    for (const kind of projection.blocks) {
+      switch (kind) {
         case 'menus':
           for (const historical of [false, true]) {
             const label = historical ? m.ui_historical_menu_title : m.ui_game_menu_title
@@ -366,7 +350,7 @@ export function buildChapter(
           }
           break
         case 'savePoint':
-          if (projection.savePoint) groups.push(buildSavePointGroup(projection.savePoint.point, lang))
+          if (projection.savePoint) groups.push(buildSavePointGroup(projection.savePoint, lang))
           break
         case 'source':
           if (source)

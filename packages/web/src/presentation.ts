@@ -276,26 +276,6 @@ export function displayKinds(data: Section) {
   return result
 }
 
-export type SemanticOwner = 'menu' | 'option' | 'path' | 'condition' | 'ending' | 'event'
-export type SemanticPurpose = 'prerequisite' | 'outcome' | 'advice' | 'warning' | 'background'
-export type SemanticScope =
-  | 'current-node'
-  | 'parent-menu'
-  | 'starts-here'
-  | 'passes-through'
-  | 'sibling-only'
-  | 'cross-route'
-  | 'in-route'
-export type FactSource = 'derivable' | 'editorial'
-
-export type SemanticDimensions = {
-  owner: SemanticOwner
-  purpose: SemanticPurpose
-  scope: SemanticScope
-  priority: DisplayPriority
-  source: FactSource
-}
-
 export type ConditionBasisKey = 'ui_detail_counter' | 'ui_detail_route' | 'ui_detail_aggregate' | 'ui_detail_guard'
 
 export type OrbRequirement = Extract<NonNullable<GraphNode['progressRequirement']>, { kind: 'orbs' }>
@@ -305,20 +285,17 @@ export type ParentContextProjection =
       kind: 'choice-option'
       labelKey: 'ui_detail_menu'
       target: { sectionId: string; nodeId: string }
-      meta: SemanticDimensions
     }
   | {
       kind: 'condition-branch'
       labelKey: 'ui_detail_parent'
       target: { sectionId: string; nodeId: string }
-      meta: SemanticDimensions
     }
   | {
       kind: 'event'
       labelKey: 'ui_condition_branch_of'
       target: { sectionId: string; nodeId: string }
       condition?: { sectionId: string; nodeId: string }
-      meta: SemanticDimensions
     }
 
 export type SemanticBlockKind =
@@ -338,11 +315,6 @@ export type SemanticBlockKind =
   | 'referenced'
   | 'scriptNote'
 
-export type SemanticBlock = {
-  kind: SemanticBlockKind
-  meta: SemanticDimensions
-}
-
 export type NodeSemanticProjection = {
   header: {
     semanticKind: SemanticNodeKind
@@ -351,7 +323,6 @@ export type NodeSemanticProjection = {
     positiveEnding: boolean
     returnsToMenu: boolean
     safeTag?: string
-    safeTagMeta?: SemanticDimensions
   }
   parentContext?: ParentContextProjection
   conditionBasis: {
@@ -359,13 +330,9 @@ export type NodeSemanticProjection = {
     orbRequirement?: OrbRequirement
     showBasisInChapter: boolean
     showOrbInChapter: boolean
-    meta: SemanticDimensions
   }
-  savePoint?: {
-    point: ActiveSavePoint
-    meta: SemanticDimensions
-  }
-  blocks: SemanticBlock[]
+  savePoint?: ActiveSavePoint
+  blocks: SemanticBlockKind[]
 }
 
 const CONDITION_BASIS_KEYS: Record<NonNullable<GraphNode['conditionBasis']>, ConditionBasisKey | undefined> = {
@@ -376,15 +343,6 @@ const CONDITION_BASIS_KEYS: Record<NonNullable<GraphNode['conditionBasis']>, Con
   retired: undefined,
 }
 
-const OWNER_BY_SEMANTIC_KIND: Record<SemanticNodeKind, SemanticOwner> = {
-  'choice-menu': 'menu',
-  'choice-option': 'option',
-  condition: 'condition',
-  'condition-branch': 'condition',
-  ending: 'ending',
-  event: 'event',
-}
-
 export function projectNodeSemantics(
   section: Section,
   node: GraphNode,
@@ -393,7 +351,6 @@ export function projectNodeSemantics(
 ): NodeSemanticProjection {
   const { model } = facts
   const { qualifiedTitle, savePoint } = options
-  const nodeOwner = OWNER_BY_SEMANTIC_KIND[model.semanticKind]
   const rawSafeTag = node.endingMeta?.safeTag
   const safeTag = rawSafeTag && !qualifiedTitle.includes(rawSafeTag) ? rawSafeTag : undefined
   const header: NodeSemanticProjection['header'] = {
@@ -403,9 +360,6 @@ export function projectNodeSemantics(
     positiveEnding: Boolean(node.endingKind && node.endingKind !== 'bad'),
     returnsToMenu: facts.returns.length > 0,
     safeTag,
-    safeTagMeta: safeTag
-      ? { owner: 'ending', purpose: 'background', scope: 'current-node', priority: 'primary', source: 'editorial' }
-      : undefined,
   }
 
   let parentContext: ParentContextProjection | undefined
@@ -414,20 +368,12 @@ export function projectNodeSemantics(
       kind: 'choice-option',
       labelKey: 'ui_detail_menu',
       target: { sectionId: section.sectionId, nodeId: model.parent.id },
-      meta: { owner: 'option', purpose: 'background', scope: 'parent-menu', priority: 'primary', source: 'derivable' },
     }
   } else if (model.semanticKind === 'condition-branch') {
     parentContext = {
       kind: 'condition-branch',
       labelKey: 'ui_detail_parent',
       target: { sectionId: section.sectionId, nodeId: model.parent.id },
-      meta: {
-        owner: 'condition',
-        purpose: 'prerequisite',
-        scope: 'current-node',
-        priority: 'primary',
-        source: 'derivable',
-      },
     }
   } else if (model.semanticKind === 'event' && model.context) {
     parentContext = {
@@ -435,13 +381,6 @@ export function projectNodeSemantics(
       labelKey: 'ui_condition_branch_of',
       target: { sectionId: section.sectionId, nodeId: model.context.id },
       condition: model.condition ? { sectionId: section.sectionId, nodeId: model.condition.id } : undefined,
-      meta: {
-        owner: 'event',
-        purpose: 'prerequisite',
-        scope: 'current-node',
-        priority: 'primary',
-        source: 'derivable',
-      },
     }
   }
 
@@ -459,87 +398,42 @@ export function projectNodeSemantics(
       !node.progressRequirement,
     ),
     showOrbInChapter: Boolean(model.semanticKind === 'condition' && node.progressRequirement?.kind === 'orbs'),
-    meta: {
-      owner: 'condition',
-      purpose: 'prerequisite',
-      scope: 'current-node',
-      priority: 'primary',
-      source: 'derivable',
-    },
   }
 
-  const projectedSavePoint = savePoint
-    ? {
-        point: savePoint,
-        meta: {
-          owner: 'menu' as const,
-          purpose: 'advice' as const,
-          scope: savePoint.scope,
-          priority: 'primary' as const,
-          source: 'derivable' as const,
-        },
-      }
-    : undefined
-
-  const meta = (
-    kind: SemanticBlockKind,
-    purpose: SemanticPurpose,
-    source: FactSource,
-    priority: DisplayPriority = 'primary',
-    owner: SemanticOwner = nodeOwner,
-    scope: SemanticScope = 'current-node',
-  ): SemanticBlock => ({
-    kind,
-    meta: { owner, purpose, scope, priority, source },
-  })
-
-  const blocks: SemanticBlock[] = []
-  const pushTail = () => {
-    blocks.push(
-      meta('jumps', 'outcome', 'derivable'),
-      meta('routes', 'outcome', 'derivable'),
-      meta('paths', 'outcome', 'editorial', 'primary', 'path'),
-      meta('events', 'outcome', 'editorial', 'secondary'),
-      meta('referenced', 'background', 'derivable', 'secondary'),
-    )
-  }
-
-  if (model.semanticKind === 'condition') {
-    // Player-centric condition reading order: explain what is checked and why before listing branches.
-    blocks.push(
-      meta('source', 'prerequisite', 'derivable', 'primary', 'condition'),
-      meta('conditionBasis', 'prerequisite', 'derivable', 'primary', 'condition'),
-      meta('rules', 'prerequisite', node.formulaRules ? 'derivable' : 'editorial', 'primary', 'condition'),
-      meta('hint', 'advice', 'editorial', 'primary', 'condition'),
-      meta('caution', 'warning', 'editorial', 'primary', 'condition'),
-      meta('menus', 'background', 'derivable', 'secondary', 'condition'),
-      meta('explanation', 'prerequisite', 'derivable', 'primary', 'condition'),
-      meta('branches', 'outcome', 'derivable', 'primary', 'condition'),
-    )
-    pushTail()
-    blocks.push(meta('scriptNote', 'background', 'editorial', 'secondary', 'condition'))
-  } else {
-    blocks.push(meta('menus', 'outcome', 'derivable'))
-    if (projectedSavePoint) blocks.push({ kind: 'savePoint', meta: projectedSavePoint.meta })
-    blocks.push(
-      meta('source', 'prerequisite', 'derivable'),
-      meta('explanation', 'prerequisite', 'derivable'),
-      meta('branches', 'outcome', 'derivable'),
-    )
-    pushTail()
-    blocks.push(
-      meta('rules', 'prerequisite', node.formulaRules ? 'derivable' : 'editorial'),
-      meta('hint', 'advice', 'editorial'),
-      meta('caution', 'warning', 'editorial'),
-      meta('scriptNote', 'background', 'editorial', 'secondary'),
-    )
-  }
+  const tail: SemanticBlockKind[] = ['jumps', 'routes', 'paths', 'events', 'referenced']
+  const blocks: SemanticBlockKind[] =
+    model.semanticKind === 'condition'
+      ? // Player-centric condition reading order: explain what is checked and why before listing branches.
+        [
+          'source',
+          'conditionBasis',
+          'rules',
+          'hint',
+          'caution',
+          'menus',
+          'explanation',
+          'branches',
+          ...tail,
+          'scriptNote',
+        ]
+      : [
+          'menus',
+          ...(savePoint ? (['savePoint'] as const) : []),
+          'source',
+          'explanation',
+          'branches',
+          ...tail,
+          'rules',
+          'hint',
+          'caution',
+          'scriptNote',
+        ]
 
   return {
     header,
     parentContext,
     conditionBasis,
-    savePoint: projectedSavePoint,
+    savePoint,
     blocks,
   }
 }

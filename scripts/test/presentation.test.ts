@@ -175,7 +175,6 @@ test('drawer, cached reading and full Markdown agree on node facts in every loca
   onTestFinished(() => server.close())
   const { chapterMarkdown } = await server.ssrLoadModule('/src/chapter-http.server.ts')
   const { loadChapter, getCachedChapter, buildChapter } = await server.ssrLoadModule('/src/chapter-content.ts')
-  const { loadPlannerDomain } = await server.ssrLoadModule('/src/planner-domain.ts')
   const { loadNodeIndex, loadMenuTable, loadSteamMenus, sliceNodeIndex } = await server.ssrLoadModule('/src/data.ts')
   const { skipExplanation } = await server.ssrLoadModule('/src/skip-explanation.ts')
   const { FlowchartNodeCard } = await server.ssrLoadModule('/src/flowchart-node-card.tsx')
@@ -236,9 +235,7 @@ test('drawer, cached reading and full Markdown agree on node facts in every loca
           Object.entries(buildNodeIndex(key)).map(([id, target]) => [id, { ...target, text: 'Collision' }]),
         )
         const { reading: order, attribution: events } = presentChapter(copy, eventMarks)
-        const domain = await loadPlannerDomain()
-        const refSavePoints = domain.savePointsForGuide(new Set(), index, lang)
-        const changed: ChapterContent = buildChapter(copy, order, events, lang, steamMenus, index, refSavePoints)
+        const changed: ChapterContent = buildChapter(copy, order, events, lang, steamMenus, index)
         const identities = (chapter: ChapterContent) =>
           chapter.nodes.map((entry) => ({
             id: entry.id,
@@ -1867,19 +1864,20 @@ test('canonical retry rules project from jumps onto parentRetry and menus withou
   assert.deepEqual(projected.choices[2].outcome, { kind: 'exit', text: 'Leave' })
 })
 
-test('unified 5-dimension semantic projection preserves parity across detail, chapter reading, and Markdown', async () => {
+test('unified semantic projection preserves parity across detail, chapter reading, and Markdown', async () => {
   const server = await presentationServer()
   onTestFinished(() => server.close())
-  const { loadChapter, getCachedChapter } = await server.ssrLoadModule('/src/chapter-content.ts')
+  const { loadChapter, getCachedChapter, buildChapter } = await server.ssrLoadModule('/src/chapter-content.ts')
   const { chapterMarkdown } = await server.ssrLoadModule('/src/chapter-http.server.ts')
   const { loadPlannerDomain } = await server.ssrLoadModule('/src/planner-domain.ts')
-  const { loadNodeIndex } = await server.ssrLoadModule('/src/data.ts')
+  const { loadNodeIndex, loadMenuTable } = await server.ssrLoadModule('/src/data.ts')
   const { ChapterReading } = await server.ssrLoadModule('/src/chapter-reading.tsx')
   const { loadUi } = await server.ssrLoadModule('/src/i18n.ts')
   await loadUi('en')
   const ui = JSON.parse(fs.readFileSync('packages/web/messages/en.json', 'utf8'))
   const domain = await loadPlannerDomain()
-  const nodeIndex = await loadNodeIndex('en')
+  const [nodeIndex, steamMenus] = await Promise.all([loadNodeIndex('en'), loadMenuTable('en')])
+  const emptySavePoints = domain.savePointsForGuide(new Set(), nodeIndex, 'en')
 
   let endingCount = 0
   let savePointCount = 0
@@ -1894,6 +1892,24 @@ test('unified 5-dimension semantic projection preserves parity across detail, ch
   for (const { sectionId } of sections) {
     const { section, content }: { section: Section; content: ChapterContent } = await loadChapter(sectionId, 'en')
     const html = renderSurface(ChapterReading, { chapter: content, lang: 'en', sectionId, open: true })
+    const htmlWithSavePoints = renderSurface(ChapterReading, {
+      chapter: content,
+      savePoints: emptySavePoints,
+      lang: 'en',
+      sectionId,
+      open: true,
+    })
+    const { reading: order, attribution: events } = presentChapter(section, eventMarks)
+    const contentWithSavePoints: ChapterContent = buildChapter(
+      section,
+      order,
+      events,
+      'en',
+      steamMenus,
+      nodeIndex,
+      emptySavePoints,
+    )
+    const markdownWithSavePoints = renderChapterMarkdown(contentWithSavePoints, [])
     const response: Response = await chapterMarkdown('en', sectionId)
     const markdown = await response.text()
     const rawNodes = new Map(section.nodes.map((node) => [node.id, node]))
@@ -1902,13 +1918,23 @@ test('unified 5-dimension semantic projection preserves parity across detail, ch
     assert.ok(!html.includes('bg-[var(--accent-sky-soft)] text-[var(--accent-sky-deep)]'), sectionId)
     assert.ok(!html.includes(ui.ui_plan_start_here), sectionId + ' must not render planFromHere in ChapterReading')
     assert.ok(!markdown.includes(ui.ui_plan_start_here), sectionId + ' must not render planFromHere in Markdown')
+    // Save points default off: static loadChapter, default ChapterReading, and static Markdown omit save points.
+    assert.ok(!html.includes('data-group="savePoint"'), sectionId + ' default ChapterReading must omit save points')
+    assert.ok(
+      !markdown.includes('**' + ui.ui_save_heading + '**'),
+      sectionId + ' static Markdown must omit save points',
+    )
 
     for (const entry of content.nodes) {
       const node = rawNodes.get(entry.id)!
       const nodeHtml = html.split('<li id="' + entry.id + '"')[1].split('<li id="')[0]
+      const nodeHtmlWithSave = htmlWithSavePoints.split('<li id="' + entry.id + '"')[1].split('<li id="')[0]
       const nodeMd = markdown.split('<a id="' + entry.id + '"></a>')[1].split('\n## ')[0]
+      const nodeMdWithSave = markdownWithSavePoints.split('<a id="' + entry.id + '"></a>')[1].split('\n## ')[0]
+      const entryWithSave = contentWithSavePoints.nodes.find((n) => n.id === entry.id)!
       assert.ok(nodeHtml.includes(`data-card-kind="${entry.cardKind}"`), entry.id)
       assert.ok(nodeHtml.includes(`data-semantic-kind="${entry.semanticKind}"`), entry.id)
+      assert.ok(!entry.groups.some((group) => group.kind === 'savePoint'), entry.id + ' static content omits savePoint')
 
       if (entry.semanticKind === 'ending') {
         endingCount++
@@ -1926,10 +1952,10 @@ test('unified 5-dimension semantic projection preserves parity across detail, ch
         }
       }
 
-      if (entry.groups.some((group) => group.kind === 'savePoint')) {
+      if (entryWithSave.groups.some((group) => group.kind === 'savePoint')) {
         savePointCount++
-        assert.ok(nodeHtml.includes('data-group="savePoint"'), entry.id)
-        assert.ok(nodeMd.includes('**' + ui.ui_save_heading + '**'), entry.id)
+        assert.ok(nodeHtmlWithSave.includes('data-group="savePoint"'), entry.id)
+        assert.ok(nodeMdWithSave.includes('**' + ui.ui_save_heading + '**'), entry.id)
       }
 
       if (entry.semanticKind === 'condition') {
@@ -2046,11 +2072,16 @@ test('unified 5-dimension semantic projection preserves parity across detail, ch
 
   // Live savePoints layering updates ChapterReading without mutating or invalidating cached static chapter.
   const cachedBefore = getCachedChapter('nagisa', 'en')
-  const emptySavePoints = domain.savePointsForGuide(new Set(), nodeIndex, 'en')
   const clearedAll = new Set(
     domain.plannerTargets.flatMap((t: Parameters<typeof domain.completionKeys>[0]) => domain.completionKeys(t)),
   )
   const clearedSavePoints = domain.savePointsForGuide(clearedAll, nodeIndex, 'en')
+  const htmlOff = renderSurface(ChapterReading, {
+    chapter: nagisa.content,
+    lang: 'en',
+    sectionId: 'nagisa',
+    open: true,
+  })
   const htmlWithRef = renderSurface(ChapterReading, {
     chapter: nagisa.content,
     savePoints: emptySavePoints,
@@ -2065,6 +2096,7 @@ test('unified 5-dimension semantic projection preserves parity across detail, ch
     sectionId: 'nagisa',
     open: true,
   })
+  assert.ok(!htmlOff.includes('data-group="savePoint"'))
   assert.ok(htmlWithRef.includes('data-group="savePoint"'))
   assert.ok(!htmlWithCleared.includes('data-group="savePoint"'))
   assert.equal(getCachedChapter('nagisa', 'en'), cachedBefore)
