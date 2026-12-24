@@ -142,20 +142,34 @@ export function nodeSchemas(zod: typeof z) {
       }),
     ),
     jumps: z.array(
-      z.strictObject({
-        kind: z.enum(['retry', 'menuReturn', 'transition']),
-        target: ref,
-        internal: z.boolean(),
-        line: int.optional(),
-        clickLine: int.optional(),
-      }),
+      z.discriminatedUnion('kind', [
+        z.strictObject({
+          kind: z.literal('retry'),
+          target: ref,
+          internal: z.boolean(),
+          line: int.optional(),
+          clickLine: int.optional(),
+          retry: z
+            .strictObject({
+              kind: z.enum(['retry', 'conditional-retry']),
+              textId: id,
+            })
+            .optional(),
+        }),
+        z.strictObject({
+          kind: z.enum(['menuReturn', 'transition']),
+          target: ref,
+          internal: z.boolean(),
+          line: int.optional(),
+          clickLine: int.optional(),
+        }),
+      ]),
     ),
     targetRule: z
       .discriminatedUnion('kind', [
         z.strictObject({
           kind: z.literal('skills'),
-          rounds: z.array(z.array(id.nullable()).max(4)).length(8),
-          required: z.array(id).min(1),
+          condition: id,
           exclude: z.array(id).min(1).optional(),
         }),
         z.strictObject({
@@ -187,7 +201,6 @@ export function nodeSchemas(zod: typeof z) {
       .optional(),
     repeatObservation: id.optional(),
     requiresVisit: id.optional(),
-    priorRun: z.literal(true).optional(),
     ...guard,
     conditionRef: ref.optional(),
     conditionFormula: formula.optional(),

@@ -132,6 +132,18 @@ export function createPathPlanner(data: PlannerGraph, ranking: Ranking = 'normal
       parents.push(node.id)
       reverse.set(edge.to, parents)
     }
+  const schoolReachable = new Set<string>()
+  for (const node of data.nodes) {
+    if (
+      node.gates?.some((g) => g.kind === 'history' && g.school) ||
+      node.edges.some((e) => e.gates?.some((g) => g.kind === 'history' && g.school))
+    ) {
+      schoolReachable.add(node.id)
+    }
+  }
+  for (const id of schoolReachable) {
+    for (const parent of reverse.get(id) ?? []) schoolReachable.add(parent)
+  }
 
   const sites = new Map<string, string[]>()
   const aliases = new Map<string, Map<string, string>>()
@@ -888,6 +900,7 @@ export function createPathPlanner(data: PlannerGraph, ranking: Ranking = 'normal
             .flatMap(branchHistory)
             .find((g) => g.school && state.school[g.key] === undefined && !state.evidence['s:' + g.key])
         const branches: Visit[] = []
+        const solvedByDest = question ? new Map<string, { state: State; next: Visit | undefined }>() : undefined
         const edges =
           mode === 'strict' && node.menu
             ? ((budget === Infinity ? undefined : successful.get(id)) ?? preferred.get(id) ?? node.edges)
@@ -895,9 +908,21 @@ export function createPathPlanner(data: PlannerGraph, ranking: Ranking = 'normal
         for (const edge of edges) {
           if (!relevant.has(edge.to) || (edge.unresolved && forbidden)) continue
           const edgeMissing: Gate[] = []
-          const gate = question && branchHistory(edge).find((g) => g.school && g.key === question.key)
-          const before = gate ? { ...state, evidence: { ...state.evidence, ['s:' + gate.key]: gate.accepts } } : state
-          const nextState = leave(edge, before, edgeMissing, mode)
+          const schoolGates = question
+            ? branchHistory(edge).filter(
+                (g) => g.school && state.school[g.key] === undefined && !state.evidence['s:' + g.key],
+              )
+            : []
+          const before = schoolGates.length
+            ? {
+                ...state,
+                evidence: {
+                  ...state.evidence,
+                  ...Object.fromEntries(schoolGates.map((g) => ['s:' + g.key, g.accepts])),
+                },
+              }
+            : state
+          let nextState = leave(edge, before, edgeMissing, mode)
           if (
             !nextState ||
             (!knownStart &&
@@ -907,7 +932,22 @@ export function createPathPlanner(data: PlannerGraph, ranking: Ranking = 'normal
                 (searchSteps - lastJoinCheck >= 8192 && ((lastJoinCheck = searchSteps), !connected(nextState)))))
           )
             continue
-          const next = solve(edge.to, nextState)
+          if (knownStart && !join && schoolGates.length && !schoolReachable.has(edge.to)) {
+            if (!schoolRun(nextState.school, nextState.evidence)) continue
+            // Drop only the temporary assumptions when leave added no further evidence.
+            if (nextState.evidence === before.evidence) nextState = { ...nextState, evidence: state.evidence }
+          }
+          const prevSolved = solvedByDest?.get(edge.to)
+          const sameNextState =
+            prevSolved &&
+            prevSolved.state.orbs === nextState.orbs &&
+            prevSolved.state.clears === nextState.clears &&
+            prevSolved.state.checked === nextState.checked &&
+            prevSolved.state.current === nextState.current &&
+            prevSolved.state.evidence === nextState.evidence &&
+            prevSolved.state.orbOptions === nextState.orbOptions
+          const next = sameNextState ? prevSolved.next : solve(edge.to, nextState)
+          if (solvedByDest && !prevSolved) solvedByDest.set(edge.to, { state: nextState, next })
           if (!next) continue
           const branch = {
             node,
@@ -959,9 +999,47 @@ export function createPathPlanner(data: PlannerGraph, ranking: Ranking = 'normal
           const common = result.allowed.filter((n) => branches.every((branch) => branch.allowed.includes(n)))
           const covered = node.edges.every((edge) => {
             if (branches.some((b) => b.edge === edge)) return true
-            const gate = branchHistory(edge).find((g) => g.school && g.key === question.key)
-            return gate && !schoolRun(state.school, { ...state.evidence, ['s:' + gate.key]: gate.accepts })
+            const history = branchHistory(edge)
+            if (
+              history.some(
+                (g) => g.school && state.school[g.key] !== undefined && !g.accepts.includes(state.school[g.key]),
+              )
+            )
+              return true
+            const gates = history.filter(
+              (g) => g.school && state.school[g.key] === undefined && !state.evidence['s:' + g.key],
+            )
+            return (
+              gates.length > 0 &&
+              !schoolRun(state.school, {
+                ...state.evidence,
+                ...Object.fromEntries(gates.map((g) => ['s:' + g.key, g.accepts])),
+              })
+            )
           })
+          const firstMenu = (path: Visit): Visit | undefined => {
+            for (let item: Visit | undefined = path; item; item = item.next) {
+              if (item.node.menu && item.next?.node.pick) return item
+            }
+            return undefined
+          }
+          const sameCriticalChoices = () => {
+            const heads = branches.map(firstMenu)
+            if (heads.every((h) => h === heads[0])) return true
+            const seen = new Map<Visit | undefined, string>()
+            let first: string | undefined
+            for (let i = 0; i < branches.length; i++) {
+              const head = heads[i]
+              let sig = seen.get(head)
+              if (sig === undefined) {
+                sig = head ? criticalChoices(head) : ''
+                seen.set(head, sig)
+              }
+              if (first === undefined) first = sig
+              else if (sig !== first) return false
+            }
+            return true
+          }
           const equivalent =
             common.length > 0 &&
             covered &&
@@ -970,14 +1048,16 @@ export function createPathPlanner(data: PlannerGraph, ranking: Ranking = 'normal
                 JSON.stringify(branch.missing) === JSON.stringify(result!.missing) &&
                 branch.allowed.includes(orbs) === result!.allowed.includes(orbs),
             ) &&
-            new Set(branches.map(criticalChoices)).size === 1
+            sameCriticalChoices()
           if (equivalent) {
             result.allowed = common
           } else {
             if (mode === 'strict') result = undefined
             else {
-              const gate = branchHistory(result.edge!).find((g) => g.school && g.key === question.key)!
-              result = prepend(result, state, [gate])
+              const gates = branchHistory(result.edge!).filter(
+                (g) => g.school && state.school[g.key] === undefined && !state.evidence['s:' + g.key],
+              )
+              result = prepend(result, state, gates)
             }
           }
         }

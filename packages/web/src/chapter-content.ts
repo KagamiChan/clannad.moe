@@ -300,7 +300,11 @@ export function buildChapter(
       groups.push({
         label: m.ui_chapter_jumps({}, locale),
         items: jumps.map((jump) => ({
-          parts: [{ text: labels[jump.kind]({}, locale) + sep }, nodeLink(jump.target)],
+          parts: [
+            { text: labels[jump.kind]({}, locale) + sep },
+            nodeLink(jump.target),
+            ...(jump.retry ? [{ text: sep + jump.retry.text }] : []),
+          ],
         })),
       })
     }

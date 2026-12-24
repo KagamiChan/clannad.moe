@@ -241,7 +241,7 @@ export function localizeSection(
       const nodeText = label(node)
       let formulaRules: GraphNode['formulaRules']
       const formula = node.conditionFormula
-      if (formula && isDisplayableFormula(formula) && context.lang && context.nodeIndex) {
+      if (formula && isDisplayableFormula(formula, !!node.comment?.rules) && context.lang && context.nodeIndex) {
         const { yes, no } = formulaBranches(section, node.id)
         // A self-reference records the first visit, before returning to the search menu.
         let previousVisit: CommentSelectSegment[] | undefined
@@ -264,7 +264,7 @@ export function localizeSection(
           },
         })
       }
-      const { endingMeta, asideRefs, ...base } = node
+      const { endingMeta, asideRefs, jumps, ...base } = node
       const asideEntries = node.asideNoteIds
         .map((id) => text(values, id))
         .filter(Boolean)
@@ -279,6 +279,9 @@ export function localizeSection(
         : undefined
       return {
         ...base,
+        jumps: jumps.map(({ retry, ...jump }) =>
+          retry ? { ...jump, retry: { kind: retry.kind, text: text(values, retry.textId) } } : jump,
+        ),
         ...nodeLabels({ endingMeta }, values, (ref) => selectRefText(ref, context)),
         formulaRules,
         sourceKind: context.nodeIndex?.get((node.choiceRef ?? node.conditionRef)?.nodeId ?? '')?.sourceKind,

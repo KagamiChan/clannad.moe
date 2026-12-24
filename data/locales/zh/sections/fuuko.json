@@ -74,7 +74,6 @@
     "node.fuuko_0190.comment.select": "{0}和{1}今天都无法完成，请另选一项。",
     "node.fuuko_0200.text": "用鼻子喝饮料",
     "node.fuuko_0210.text": "丢到别的地方",
-    "node.fuuko_0210.aside.0": "成功两次前提升一级，之后再选会返回菜单",
     "node.fuuko_0410.text": "替换聊天对象",
     "node.fuuko_0420.text": "替换怀中雕刻",
     "node.fuuko_0430.text": "4月24日，风子陷入幻想（四）",
@@ -88,9 +87,7 @@
     "node.fuuko_0490.comment.select": "{0}和{1}今天都无法完成，请另选一项。",
     "node.fuuko_0500.text": "用鼻子喝饮料",
     "node.fuuko_0510.text": "丢到别的地方",
-    "node.fuuko_0510.aside.0": "看完这一幕后返回，未完成",
     "node.fuuko_0520.text": "替换聊天对象",
-    "node.fuuko_0520.aside.0": "失败，重新选择",
     "node.fuuko_0530.text": "替换怀中雕刻",
     "node.fuuko_0540.text": "算了",
     "node.fuuko_0600.text": "风子陷入幻想（六）",
@@ -107,7 +104,6 @@
     "node.fuuko_0690.text": "丢到别的地方",
     "node.fuuko_0690.aside.0": "提升一级或前进（已达 Master 也前进）",
     "node.fuuko_0700.text": "替换聊天对象",
-    "node.fuuko_0700.aside.0": "失败，重新选择",
     "node.fuuko_0710.text": "替换怀中雕刻",
     "node.fuuko_0720.text": "给她吃早苗阿姨的面包",
     "node.fuuko_0720.aside.0": "4月29日的恶作剧是给风子吃早苗的面包。",
@@ -205,7 +201,9 @@
     "node.fuuko_1340.aside.0": "无论猜拳选中谁，最后都是早苗教数学，其他人坐在下面当学生。",
     "node.fuuko_1350.aside.0": "无论猜拳选中谁，最后都是早苗教数学，其他人坐在下面当学生。",
     "aside.fukoMaster": "4月30日，画面会提示已转职为「风子大师」，看到这条提示就表示达成了。",
-    "aside.prankLevelOrRetry": "未达 Master 时提升一级或达成 Master；已达 Master 时重新选择",
-    "aside.prankReturnIncomplete": "返回本菜单（未完成）"
+    "retry.prankLevelOrRetry": "未达 Master 时提升一级或达成 Master；已达 Master 时返回本菜单",
+    "retry.prankFail": "失败，返回本菜单",
+    "node.fuuko_0210.retry": "成功两次前提升一级，之后再选会返回本菜单",
+    "node.fuuko_0510.retry": "看完这一幕后返回本菜单（未完成）"
   }
 }

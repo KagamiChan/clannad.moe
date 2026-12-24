@@ -254,6 +254,36 @@
           }
         ],
         "fallback": null
+      },
+      {
+        "question": "nagisa_1250",
+        "answers": [
+          {
+            "flags": [
+              51
+            ],
+            "absent": [
+              60
+            ],
+            "value": "nagisa_1250"
+          }
+        ],
+        "fallback": null
+      },
+      {
+        "question": "nagisa_1280",
+        "answers": [
+          {
+            "flags": [
+              51
+            ],
+            "require": [
+              60
+            ],
+            "value": "nagisa_1280"
+          }
+        ],
+        "fallback": null
       }
     ]
   },

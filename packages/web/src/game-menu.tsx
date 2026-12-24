@@ -1,8 +1,9 @@
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { CommentSegments, ReferenceToken } from './comment-body'
 import { showChoiceDestination } from './node-schema'
 import { cn } from '@/lib/utils'
 import type { SteamMenu, SteamOutcome } from './data'
-import { localeSeparator, m, type Lang } from './i18n'
+import { localeParens, localeSeparator, m, type Lang } from './i18n'
 import { menuHasVisibleDetails } from './localize-guide'
 
 export function VariantNote({ menu, lang }: { menu: SteamMenu; lang: Lang }) {
@@ -45,14 +46,14 @@ export function GameMenu({
   if (!menus.length || (mode === 'current' && !current.length && !historical.length)) return null
 
   const sep = localeSeparator(lang)
-  function renderMenu(menu: SteamMenu, kindOfMenu: 'current' | 'historical' | 'referenced', index = 0) {
+  function renderMenu(menu: SteamMenu, kindOfMenu: 'current' | 'historical' | 'referenced', index = 0, inTab = false) {
     const count = kindOfMenu === 'current' ? current.length : kindOfMenu === 'historical' ? historical.length : 1
     const active = menu.variants?.find((variant) => variant.active)
-    const currentMenu = kindOfMenu === 'current'
+    const otherVariants = menu.variants?.filter((variant) => !variant.active) ?? []
     const choices = [...menu.choices].sort((a, b) => a.index - b.index)
     return (
       <div className={cn('menu-block', kindOfMenu)} key={`${menu.scriptMenuId}:${index}`}>
-        {count > 1 && (
+        {count > 1 && !inTab && (
           <h4 className="menu-alternative mt-3 border-t pt-2 text-sm font-semibold">
             {m.ui_alternative({ n: index + 1, total: count }, { locale: lang })}
             {!active && menu.variantNote && (
@@ -62,6 +63,11 @@ export function GameMenu({
               </>
             )}
           </h4>
+        )}
+        {inTab && !active && menu.variantNote && (
+          <p className="mt-2 mb-2 text-xs font-medium text-[var(--ink-secondary)]">
+            <VariantNote menu={menu} lang={lang} />
+          </p>
         )}
         {active && (
           <strong className="text-sm text-emerald-800">
@@ -121,33 +127,24 @@ export function GameMenu({
                 {choice.outcome && (
                   <small className="mt-0.5 block text-[0.72rem] text-muted-foreground">{choice.outcome.text}</small>
                 )}
-                {(target || (currentMenu && retry)) && (
+                {target && (
                   <span className="menu-actions mt-1.5 flex flex-wrap items-center gap-1.5">
-                    {target && (
-                      <button type="button" className="text-left text-xs" onClick={() => onNavigate(target)}>
-                        <ReferenceToken reference={{ nodeId: target }}>
-                          {destination(target, kind === 'exit')}
-                        </ReferenceToken>
-                      </button>
-                    )}
-                    {currentMenu && retry && (
-                      <span className="text-xs text-muted-foreground">
-                        {(kind === 'retry' ? m.ui_retry_menu : m.ui_conditional_retry)({}, { locale: lang })}
-                      </span>
-                    )}
+                    <button type="button" className="text-left text-xs" onClick={() => onNavigate(target)}>
+                      <ReferenceToken reference={{ nodeId: target }}>
+                        {destination(target, kind === 'exit')}
+                      </ReferenceToken>
+                    </button>
                   </span>
                 )}
               </li>
             )
           })}
         </ol>
-        {!!menu.variants?.length && (
-          <details
-            className="menu-variants mt-2.5 rounded-lg border border-dashed border-[var(--border-strong)] bg-[#f8fbfe] px-2.5 py-2 text-[0.82rem]"
-            open
-          >
+        {!!otherVariants.length && (
+          <details className="menu-variants mt-2.5 rounded-lg border border-dashed border-[var(--border-strong)] bg-[#f8fbfe] px-2.5 py-2 text-[0.82rem]">
             <summary className="cursor-pointer font-semibold text-[var(--accent-sky-deep)]">
               {m.ui_variants_title({}, { locale: lang })}
+              {localeParens(lang, String(otherVariants.length))}
             </summary>
             <p className="my-1.5 text-muted-foreground">
               {menu.variantNote ? (
@@ -157,29 +154,27 @@ export function GameMenu({
               )}
             </p>
             <ul className="mt-1 mb-0 pl-4">
-              {menu.variants
-                .filter((variant) => !variant.active)
-                .map((variant) => (
-                  <li key={variant.id}>
-                    <strong>{variant.partner}</strong>
-                    {variant.prompt && <blockquote className="my-1">{variant.prompt}</blockquote>}
-                    <ol className="mt-[0.15rem] mb-[0.45rem] pl-[1.1rem]">
-                      {[...variant.choices]
-                        .sort((a, b) => a.index - b.index)
-                        .map((choice) => (
-                          <li className="text-[var(--ink-secondary)]" key={choice.serial ?? choice.index}>
-                            {choice.nodeId ? (
-                              <button type="button" className="text-left" onClick={() => onNavigate(choice.nodeId!)}>
-                                <ReferenceToken reference={{ nodeId: choice.nodeId }}>{choice.text}</ReferenceToken>
-                              </button>
-                            ) : (
-                              choice.text
-                            )}
-                          </li>
-                        ))}
-                    </ol>
-                  </li>
-                ))}
+              {otherVariants.map((variant) => (
+                <li key={variant.id}>
+                  <strong>{variant.partner}</strong>
+                  {variant.prompt && <blockquote className="my-1">{variant.prompt}</blockquote>}
+                  <ol className="mt-[0.15rem] mb-[0.45rem] pl-[1.1rem]">
+                    {[...variant.choices]
+                      .sort((a, b) => a.index - b.index)
+                      .map((choice) => (
+                        <li className="text-[var(--ink-secondary)]" key={choice.serial ?? choice.index}>
+                          {choice.nodeId ? (
+                            <button type="button" className="text-left" onClick={() => onNavigate(choice.nodeId!)}>
+                              <ReferenceToken reference={{ nodeId: choice.nodeId }}>{choice.text}</ReferenceToken>
+                            </button>
+                          ) : (
+                            choice.text
+                          )}
+                        </li>
+                      ))}
+                  </ol>
+                </li>
+              ))}
             </ul>
           </details>
         )}
@@ -205,7 +200,32 @@ export function GameMenu({
     <>
       {current.length > 0 && (
         <section className="game-menu current" aria-label={m.ui_game_menu_title({}, { locale: lang })}>
-          {current.map((menu, i) => renderMenu(menu, 'current', i))}
+          {current.length > 1 ? (
+            <Tabs
+              key={current.map((menu, i) => `${menu.scriptMenuId}:${i}`).join('|')}
+              defaultValue={`${current[0].scriptMenuId}:0`}
+              className="gap-2"
+            >
+              <TabsList className="flex-wrap">
+                {current.map((menu, i) => (
+                  <TabsTrigger
+                    key={`${menu.scriptMenuId}:${i}`}
+                    value={`${menu.scriptMenuId}:${i}`}
+                    className="menu-alternative"
+                  >
+                    {m.ui_alternative({ n: i + 1, total: current.length }, { locale: lang })}
+                  </TabsTrigger>
+                ))}
+              </TabsList>
+              {current.map((menu, i) => (
+                <TabsContent key={`${menu.scriptMenuId}:${i}`} value={`${menu.scriptMenuId}:${i}`}>
+                  {renderMenu(menu, 'current', i, true)}
+                </TabsContent>
+              ))}
+            </Tabs>
+          ) : (
+            renderMenu(current[0], 'current', 0)
+          )}
         </section>
       )}
       {historical.length > 0 && (

@@ -43,17 +43,31 @@ structure Tag where
 
 abbrev CardTags := Std.HashMap Cursor (Array Tag)
 
-structure FormulaEvents where
+structure FormulaEventSet where
   picked : Std.HashSet String := {}
   observed : Std.HashSet String := {}
+  deriving Inhabited
+
+structure FormulaEvents where
   regs : Store := {}
+  current : FormulaEventSet := {}
+  saved : FormulaEventSet := {}
+  loaded : FormulaEventSet := {}
   deriving Inhabited
 
 def FormulaEvents.record (events : FormulaEvents) (card : CardSite) : FormulaEvents :=
   { events with
-    observed := events.observed.insert card.id
-    picked := if card.site.action matches some (.choose _) then events.picked.insert card.id
-              else events.picked }
+    current := {
+      observed := events.current.observed.insert card.id
+      picked := if card.site.action matches some (.choose _) then events.current.picked.insert card.id
+                else events.current.picked } }
+
+def FormulaEvents.onEnter (events : FormulaEvents) : FormulaEvents :=
+  { saved := events.saved }
+
+def FormulaEvents.transfer (events : FormulaEvents) (save : Bool) : FormulaEvents :=
+  if save then { events with saved := events.current }
+  else { events with loaded := events.saved }
 
 def formulaRefs : Guide.ConditionFormula → List (Guide.Ref × Bool)
   | .picked r => [(r,true)]
@@ -547,10 +561,10 @@ private structure IndexCtx where
   dirty : Bool := false
 
 @[noinline] private def indexEnterStep (ctx : IndexCtx) (current : FastPath) : IndexCtx :=
-  let ⟨db, _, _, rows, _, mem, features, _, dirty⟩ := ctx
+  let ⟨db, _, _, rows, events, mem, features, _, dirty⟩ := ctx
   let st := current.state.toState
   ⟨db.addTitle ⟨st, current.moves⟩, {}, {}, rows.push (.enter st.regs),
-    { regs := st.regs.filter (·.1.bank == .g) }, mem, features, {}, dirty⟩
+    events.onEnter, mem, features, {}, dirty⟩
 
 @[noinline] private def indexDirtyInterrupt (p : Program) (ctx : IndexCtx) (s : FastState)
     (pos : Cursor) (moves : Moves) : IndexCtx :=
@@ -564,6 +578,14 @@ private structure IndexCtx where
     | none => ctx
   | none => ctx
 
+/-- Arrival completes the continuation before the next menu takes input. -/
+private def menuArrival (p : Program) (pend : PendingOutcome) (cursor : Option Cursor) :
+    Option MenuOutcomeShape := do
+  let pos ← cursor
+  if pos == pend.menu then return .retry
+  guard (menuShape p pos).isSome
+  return .advance
+
 @[noinline] private def advanceMenuPendingNarration (p : Program) (ctx : IndexCtx)
     (pend : PendingOutcome) (pos : Cursor) (after : FastState) (n trace : Nat) :
     IndexCtx × Option PendingOutcome :=
@@ -571,8 +593,8 @@ private structure IndexCtx where
   let ins := p.fetch pos
   let advanced := pend.advanced || reachedPostMenu pend pos ins
   let recent := pushRecent pend.recent (pos.scene, (ins.map (·.line)).getD 0)
-  if after.cursor == some pend.menu then
-    (⟨addMenuOutcome db pend .retry (pend.steps + n) recent trace,
+  if let some shape := menuArrival p pend after.cursor then
+    (⟨addMenuOutcome db pend shape (pend.steps + n) recent trace,
       departures, last, rows, events, mem, features, previous, dirty⟩, none)
   else
     (⟨db, departures, last, rows, events, mem, features, previous, dirty⟩,
@@ -717,25 +739,27 @@ private structure IndexCtx where
       (match s.cursor with
        | some c => (c.scene, (p.fetch c).map (·.line) |>.getD 0)
        | none => (0, 0))
-    if nextState.cursor == some pend.menu then
-      let ⟨db, departures, last, rows, events, mem, features, previous, dirty⟩ := ctx
-      (⟨addMenuOutcome db pend .retry steps recent trace,
-        departures, last, rows, events, mem, features, previous, dirty⟩, none)
-    else if ins.any (fun i => i.op == .ret) && nextState.stack.length < pend.depth then
+    if ins.any (fun i => i.op == .ret) && nextState.stack.length < pend.depth &&
+        nextState.cursor != some pend.menu then
       let ⟨db, departures, last, rows, events, mem, features, previous, dirty⟩ := ctx
       let db := if nextState.cursor == pend.caller && nextState.stack == pend.tail then
           addMenuOutcome db pend (if advanced then .advance else .exit) steps recent trace
         else db
       (⟨db, departures, last, rows, events, mem, features, previous, dirty⟩, none)
+    else if let some shape := menuArrival p pend nextState.cursor then
+      let ⟨db, departures, last, rows, events, mem, features, previous, dirty⟩ := ctx
+      (⟨addMenuOutcome db pend shape steps recent trace,
+        departures, last, rows, events, mem, features, previous, dirty⟩, none)
     else
       (ctx, some { pend with advanced, steps, recent })
 
 @[noinline] private def recordPostStepEffects (p : Program) (ctx : IndexCtx)
     (s nextState : FastState) (pos : Cursor) (ins : Option Instr) (a : Action)
     (stepHits : Array Tag) (i trace : Nat) : IndexCtx := Id.run do
-  let ⟨db0, departures, last, rows0, events, mem0, features0, previous, dirty0⟩ := ctx
+  let ⟨db0, departures, last, rows0, events0, mem0, features0, previous, dirty0⟩ := ctx
   let mut db := db0
   let mut rows := rows0
+  let mut events := events0
   let mut mem := mem0
   let mut features := features0
   let mut dirty := dirty0
@@ -744,9 +768,11 @@ private structure IndexCtx where
   if a == .advance then
     if schoolTransfer p pos true then
       rows := rows.push (.transfer true)
+      events := events.transfer true
       mem := { mem with saved := some mem.current }
     if schoolTransfer p pos false then
       rows := rows.push (.transfer false)
+      events := events.transfer false
       mem := { mem with loaded := mem.saved }
   if let some (.set slot _) := ins.map Instr.op then
     if a == .advance && slot.bank == .g then

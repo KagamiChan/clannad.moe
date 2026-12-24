@@ -503,6 +503,7 @@ check(manifest.steam?.choiceNodeIds === choiceNodeIds.size, 'manifest.steam.choi
         choiceRefNodes.push({ node, target })
       } else referenced.add(node.textId)
       for (const id of node.asideNoteIds) referenced.add(id)
+      for (const jump of node.jumps) if (jump.kind === 'retry' && jump.retry) referenced.add(jump.retry.textId)
       for (const badge of node.routeBadges) referenced.add(`badge.${badge.key}.label`)
       if (node.endingMeta) {
         referenced.add(node.endingMeta.safeTagId)
@@ -958,7 +959,9 @@ check(manifest.steam?.choiceNodeIds === choiceNodeIds.size, 'manifest.steam.choi
         check(menuTextKeys[lang].has(key), `menu locale ${lang} keeps a stale choice text ${key}`)
       if (key.endsWith('.prompt'))
         check(menuKeys.has(key) && !!value.trim() && !/[\r\n�]/.test(value), `invalid menu prompt ${lang} ${key}`)
-      if (key.endsWith('.text') || key.endsWith('.outcome')) check(value.length > 0, `menu locale ${lang} empty ${key}`)
+      if (key.endsWith('.outcome'))
+        check(menuKeys.has(key) && value.length > 0, `menu locale ${lang} stale or empty outcome ${key}`)
+      if (key.endsWith('.text')) check(value.length > 0, `menu locale ${lang} empty ${key}`)
     }
   }
 }

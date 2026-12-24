@@ -1,5 +1,6 @@
 import Clannad.Generated.Program
 import Clannad.Verify.Formula
+import Clannad.Verify.History
 
 namespace Clannad.Verify
 open Generated Lean Guide
@@ -12,6 +13,7 @@ def formulaTests (book : Array Section) (table : Menus) (db : Corpus) : IO Unit 
   for bad in [
     Json.mkObj [("kind",toJson "orbs")],
     Json.mkObj [("kind",toJson "orbs"),("minimum",toJson 1),("maximum",toJson 2)],
+    Json.mkObj [("kind",toJson "atLeast"),("minimum",toJson 1),("items",.arr #[])],
     Json.mkObj [("kind",toJson "atLeast"),("minimum",toJson 0),("items",.arr #[Json.mkObj [("kind",toJson "flag"),("flag",toJson 1)]])],
     Json.mkObj [("kind",toJson "atLeast"),("minimum",toJson 2),("items",.arr #[Json.mkObj [("kind",toJson "flag"),("flag",toJson 1)]])]
   ] do
@@ -19,7 +21,7 @@ def formulaTests (book : Array Section) (table : Menus) (db : Corpus) : IO Unit 
       throw (IO.userError s!"accepted malformed formula {bad.compress}")
   let c ← IO.ofExcept (catalog program book table)
   let nodes := (book.flatMap (·.nodes)).filter (·.conditionFormula.isSome)
-  unless nodes.size == 56 do throw (IO.userError s!"unexpected formula count {nodes.size}")
+  unless nodes.size == 58 do throw (IO.userError s!"unexpected formula count {nodes.size}")
   for n in nodes do
     let #[row] := formulaFindings program c n db | throw (IO.userError s!"missing formula {n.id}")
     unless row.status == "PASS" do throw (IO.userError s!"{n.id}: {row.message}")
@@ -30,6 +32,24 @@ def formulaTests (book : Array Section) (table : Menus) (db : Corpus) : IO Unit 
       throw (IO.userError s!"no counterexample for {id}: {repr f}")
   let some nagisa := c.nodes["apr26_0011"]!.conditionFormula | throw (IO.userError "missing corridor guard")
   reject "apr26_0011" (.not nagisa)
+  let some afterKouko := c.nodes["after_story_1540"]!.conditionFormula
+    | throw (IO.userError "missing after_story_1540 formula")
+  reject "after_story_1540" (.not afterKouko)
+  let some (.all fukoItems) := c.nodes["fuuko_0820"]!.conditionFormula
+    | throw (IO.userError "unexpected fuuko_0820 formula")
+  reject "fuuko_0820" (.not (.all fukoItems))
+  if let some (ConditionFormula.atLeast _ group0) := fukoItems[0]? then
+    reject "fuuko_0820" (.all (fukoItems.set! 0 (.atLeast 7 group0)))
+  else
+    throw (IO.userError "missing atLeast group in fuuko_0820")
+  -- Binary condition cards without any formal predicate must be rejected by chapterHistory.
+  let some afterCh := book.find? (·.sectionId == "after-story")
+    | throw (IO.userError "missing after-story section")
+  let strippedAfter := { afterCh with nodes := afterCh.nodes.map fun n =>
+    if n.id == "after_story_1540" then { n with conditionFormula := none } else n }
+  let histRows ← historyFindings program c #[strippedAfter] db {}
+  unless histRows.any (fun r => r.id == "after_story_1540" && r.status == "ERROR") do
+    throw (IO.userError "historyFindings failed to reject unmodeled binary condition after_story_1540")
   -- Each disjunct must be decisive on its own, including the observed card.
   for id in ["apr21_0560","apr18_0260","apr22_0820","yukine_0160"] do
     let some (.any #[a,b]) := c.nodes[id]!.conditionFormula | throw (IO.userError id)

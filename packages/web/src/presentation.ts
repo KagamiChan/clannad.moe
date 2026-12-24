@@ -1,7 +1,7 @@
 import { isDrawnEdge } from '@clannad/core/menu-table'
 import { classifyDetailNode } from '@clannad/core/node-schema'
 import { visualKind, type CardKind } from './node-schema.ts'
-import { deduplicateVisibleMenus, menusForNode, type SteamMenus } from './localize-guide.ts'
+import { deduplicateVisibleMenus, menusForNode, type SteamMenu, type SteamMenus } from './localize-guide.ts'
 import { reducedParent } from './card-slots.ts'
 import { buildOptionAttribution, hasRemainingCommentBody, type OptionAttribution } from '@clannad/core/option-events'
 import { computeLayout, contractHiddenNodes } from './layout.ts'
@@ -121,12 +121,28 @@ type FactContext = {
     | undefined
 }
 
-function retryFor(node: GraphNode, menus: SteamMenus['menus']) {
-  for (const menu of menus) {
-    const outcome = menu.choices.find((choice) => choice.nodeId === node.id)?.outcome
-    if (outcome?.kind === 'retry' || outcome?.kind === 'conditional-retry')
-      return { parentId: menu.parentId, kind: outcome.kind, trigger: outcome.text }
+export function retryRuleFor(node: GraphNode) {
+  for (const jump of node.jumps) {
+    if (jump.kind === 'retry' && jump.retry)
+      return { parentId: jump.target.nodeId, kind: jump.retry.kind, trigger: jump.retry.text }
   }
+}
+
+export function attachRetryOutcomes(menus: SteamMenu[], nodes: readonly GraphNode[]): SteamMenu[] {
+  const retries = new Map<string, NonNullable<GraphNode['jumps'][number]['retry']>>()
+  for (const item of nodes) {
+    const rule = item.jumps.find((jump) => jump.kind === 'retry' && jump.retry)?.retry
+    if (rule) retries.set(item.id, rule)
+  }
+  if (!retries.size) return menus
+  return menus.map((menu) => ({
+    ...menu,
+    choices: menu.choices.map((choice) => {
+      if (choice.outcome || !choice.nodeId) return choice
+      const rule = retries.get(choice.nodeId)
+      return rule ? { ...choice, outcome: { kind: rule.kind, text: rule.text } } : choice
+    }),
+  }))
 }
 
 export function nodeFacts(section: Section, node: GraphNode, lang: Lang, context: FactContext) {
@@ -135,10 +151,15 @@ export function nodeFacts(section: Section, node: GraphNode, lang: Lang, context
   const model = classifyDetailNode(node, section, new Set(section.liveMenuIds))
   const table = steamMenus?.menus ?? []
   const detail = steamMenus?.nodes[node.id]
-  const menus = menusForNode(node, table)
+  const menus = attachRetryOutcomes(menusForNode(node, table), section.nodes)
   const refs = detail?.menuRefs
   const referenced = refs?.length
-    ? deduplicateVisibleMenus(table.filter((menu) => menu.role === 'live-choice' && refs.includes(menu.scriptMenuId)))
+    ? attachRetryOutcomes(
+        deduplicateVisibleMenus(
+          table.filter((menu) => menu.role === 'live-choice' && refs.includes(menu.scriptMenuId)),
+        ),
+        section.nodes,
+      )
     : []
   const parentMenus =
     model.semanticKind === 'choice-option'
@@ -160,7 +181,7 @@ export function nodeFacts(section: Section, node: GraphNode, lang: Lang, context
             })),
         )
       : []
-  const parentRetry = retryFor(node, table)
+  const parentRetry = retryRuleFor(node)
   const { jumps } = node
   const returns = jumps.filter((jump) => jump.kind === 'menuReturn').map((jump) => jump.target)
   const parent = reducedParent(section, node)

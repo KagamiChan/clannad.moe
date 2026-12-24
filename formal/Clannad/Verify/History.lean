@@ -193,6 +193,12 @@ private def chapterHistory (p : Program) (c : Catalog) (ch : Guide.Section) (cor
     else if n.kind == "condition" && n.conditionRef.isNone && n.conditionBasis.isNone then
       rows := rows.push (finding "conditionRef" n.id "ERROR"
         "condition card is missing conditionRef or an explicit conditionBasis" none)
+    else if n.kind == "condition" && n.conditionBasis != some .retired &&
+        (ch.edges.filter (·.fromId == n.id)).size == 2 &&
+        n.conditionRef.isNone && n.conditionFormula.isNone &&
+        n.persistentGuard.isNone then
+      rows := rows.push (finding "conditionRef" n.id "ERROR"
+        "binary condition card lacks a formal predicate" none)
     else if let some ref := n.conditionRef then
       let children := (ch.edges.filter (·.fromId == n.id)).filterMap fun e => c.nodes[e.to]?
       let invalid := children.findSome? fun child =>

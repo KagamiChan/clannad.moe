@@ -1109,7 +1109,11 @@
             "sectionId": "fuuko",
             "nodeId": "fuuko_0190"
           },
-          "internal": true
+          "internal": true,
+          "retry": {
+            "kind": "conditional-retry",
+            "textId": "retry.prankLevelOrRetry"
+          }
         }
       ],
       "clicks": {
@@ -1117,9 +1121,7 @@
         "line": 0
       },
       "routeBadges": [],
-      "asideNoteIds": [
-        "aside.prankLevelOrRetry"
-      ]
+      "asideNoteIds": []
     },
     {
       "id": "fuuko_0210",
@@ -1132,7 +1134,11 @@
             "sectionId": "fuuko",
             "nodeId": "fuuko_0190"
           },
-          "internal": true
+          "internal": true,
+          "retry": {
+            "kind": "conditional-retry",
+            "textId": "node.fuuko_0210.retry"
+          }
         }
       ],
       "clicks": {
@@ -1140,9 +1146,7 @@
         "line": 0
       },
       "routeBadges": [],
-      "asideNoteIds": [
-        "node.fuuko_0210.aside.0"
-      ]
+      "asideNoteIds": []
     },
     {
       "id": "fuuko_0410",
@@ -1155,7 +1159,11 @@
             "sectionId": "fuuko",
             "nodeId": "fuuko_0190"
           },
-          "internal": true
+          "internal": true,
+          "retry": {
+            "kind": "retry",
+            "textId": "retry.prankFail"
+          }
         }
       ],
       "clicks": {
@@ -1163,9 +1171,7 @@
         "line": 0
       },
       "routeBadges": [],
-      "asideNoteIds": [
-        "aside.prankReturnIncomplete"
-      ]
+      "asideNoteIds": []
     },
     {
       "id": "fuuko_0420",
@@ -1178,7 +1184,11 @@
             "sectionId": "fuuko",
             "nodeId": "fuuko_0190"
           },
-          "internal": true
+          "internal": true,
+          "retry": {
+            "kind": "retry",
+            "textId": "retry.prankFail"
+          }
         }
       ],
       "clicks": {
@@ -1186,9 +1196,7 @@
         "line": 0
       },
       "routeBadges": [],
-      "asideNoteIds": [
-        "aside.prankReturnIncomplete"
-      ]
+      "asideNoteIds": []
     },
     {
       "id": "fuuko_0430",
@@ -1356,7 +1364,11 @@
             "sectionId": "fuuko",
             "nodeId": "fuuko_0490"
           },
-          "internal": true
+          "internal": true,
+          "retry": {
+            "kind": "conditional-retry",
+            "textId": "retry.prankLevelOrRetry"
+          }
         }
       ],
       "clicks": {
@@ -1364,9 +1376,7 @@
         "line": 0
       },
       "routeBadges": [],
-      "asideNoteIds": [
-        "aside.prankLevelOrRetry"
-      ]
+      "asideNoteIds": []
     },
     {
       "id": "fuuko_0510",
@@ -1379,7 +1389,11 @@
             "sectionId": "fuuko",
             "nodeId": "fuuko_0490"
           },
-          "internal": true
+          "internal": true,
+          "retry": {
+            "kind": "retry",
+            "textId": "node.fuuko_0510.retry"
+          }
         }
       ],
       "clicks": {
@@ -1387,9 +1401,7 @@
         "line": 0
       },
       "routeBadges": [],
-      "asideNoteIds": [
-        "node.fuuko_0510.aside.0"
-      ]
+      "asideNoteIds": []
     },
     {
       "id": "fuuko_0520",
@@ -1402,7 +1414,11 @@
             "sectionId": "fuuko",
             "nodeId": "fuuko_0490"
           },
-          "internal": true
+          "internal": true,
+          "retry": {
+            "kind": "retry",
+            "textId": "retry.prankFail"
+          }
         }
       ],
       "clicks": {
@@ -1410,9 +1426,7 @@
         "line": 0
       },
       "routeBadges": [],
-      "asideNoteIds": [
-        "node.fuuko_0520.aside.0"
-      ]
+      "asideNoteIds": []
     },
     {
       "id": "fuuko_0530",
@@ -1425,7 +1439,11 @@
             "sectionId": "fuuko",
             "nodeId": "fuuko_0490"
           },
-          "internal": true
+          "internal": true,
+          "retry": {
+            "kind": "conditional-retry",
+            "textId": "retry.prankLevelOrRetry"
+          }
         }
       ],
       "clicks": {
@@ -1433,9 +1451,7 @@
         "line": 0
       },
       "routeBadges": [],
-      "asideNoteIds": [
-        "aside.prankLevelOrRetry"
-      ]
+      "asideNoteIds": []
     },
     {
       "id": "fuuko_0540",
@@ -1655,7 +1671,11 @@
             "sectionId": "fuuko",
             "nodeId": "fuuko_0660"
           },
-          "internal": true
+          "internal": true,
+          "retry": {
+            "kind": "conditional-retry",
+            "textId": "retry.prankLevelOrRetry"
+          }
         }
       ],
       "clicks": {
@@ -1663,9 +1683,7 @@
         "line": 0
       },
       "routeBadges": [],
-      "asideNoteIds": [
-        "aside.prankLevelOrRetry"
-      ]
+      "asideNoteIds": []
     },
     {
       "id": "fuuko_0690",
@@ -1692,7 +1710,11 @@
             "sectionId": "fuuko",
             "nodeId": "fuuko_0660"
           },
-          "internal": true
+          "internal": true,
+          "retry": {
+            "kind": "retry",
+            "textId": "retry.prankFail"
+          }
         }
       ],
       "clicks": {
@@ -1700,9 +1722,7 @@
         "line": 0
       },
       "routeBadges": [],
-      "asideNoteIds": [
-        "node.fuuko_0700.aside.0"
-      ]
+      "asideNoteIds": []
     },
     {
       "id": "fuuko_0710",
@@ -1715,7 +1735,11 @@
             "sectionId": "fuuko",
             "nodeId": "fuuko_0660"
           },
-          "internal": true
+          "internal": true,
+          "retry": {
+            "kind": "conditional-retry",
+            "textId": "retry.prankLevelOrRetry"
+          }
         }
       ],
       "clicks": {
@@ -1723,9 +1747,7 @@
         "line": 0
       },
       "routeBadges": [],
-      "asideNoteIds": [
-        "aside.prankLevelOrRetry"
-      ]
+      "asideNoteIds": []
     },
     {
       "id": "fuuko_0720",
@@ -1827,7 +1849,204 @@
           "scene": "seen1430.ss",
           "line": 1804
         }
-      ]
+      ],
+      "conditionFormula": {
+        "kind": "all",
+        "items": [
+          {
+            "kind": "atLeast",
+            "minimum": 2,
+            "items": [
+              {
+                "kind": "picked",
+                "ref": {
+                  "sectionId": "public/apr-21",
+                  "nodeId": "apr21_0320"
+                }
+              },
+              {
+                "kind": "picked",
+                "ref": {
+                  "sectionId": "public/apr-22",
+                  "nodeId": "apr22_0770"
+                }
+              },
+              {
+                "kind": "picked",
+                "ref": {
+                  "sectionId": "public/apr-23",
+                  "nodeId": "apr23_1040"
+                }
+              },
+              {
+                "kind": "picked",
+                "ref": {
+                  "sectionId": "public/apr-24",
+                  "nodeId": "apr24_0700"
+                }
+              },
+              {
+                "kind": "picked",
+                "ref": {
+                  "sectionId": "public/apr-25",
+                  "nodeId": "apr25_0220"
+                }
+              },
+              {
+                "kind": "picked",
+                "ref": {
+                  "sectionId": "fuuko",
+                  "nodeId": "fuuko_0200"
+                }
+              },
+              {
+                "kind": "picked",
+                "ref": {
+                  "sectionId": "fuuko",
+                  "nodeId": "fuuko_0500"
+                }
+              },
+              {
+                "kind": "picked",
+                "ref": {
+                  "sectionId": "fuuko",
+                  "nodeId": "fuuko_0680"
+                }
+              }
+            ]
+          },
+          {
+            "kind": "atLeast",
+            "minimum": 2,
+            "items": [
+              {
+                "kind": "picked",
+                "ref": {
+                  "sectionId": "public/apr-22",
+                  "nodeId": "apr22_0780"
+                }
+              },
+              {
+                "kind": "picked",
+                "ref": {
+                  "sectionId": "public/apr-23",
+                  "nodeId": "apr23_1050"
+                }
+              },
+              {
+                "kind": "picked",
+                "ref": {
+                  "sectionId": "public/apr-24",
+                  "nodeId": "apr24_0710"
+                }
+              },
+              {
+                "kind": "picked",
+                "ref": {
+                  "sectionId": "public/apr-25",
+                  "nodeId": "apr25_0230"
+                }
+              },
+              {
+                "kind": "picked",
+                "ref": {
+                  "sectionId": "fuuko",
+                  "nodeId": "fuuko_0210"
+                }
+              },
+              {
+                "kind": "picked",
+                "ref": {
+                  "sectionId": "fuuko",
+                  "nodeId": "fuuko_0690"
+                }
+              }
+            ]
+          },
+          {
+            "kind": "atLeast",
+            "minimum": 2,
+            "items": [
+              {
+                "kind": "picked",
+                "ref": {
+                  "sectionId": "public/apr-23",
+                  "nodeId": "apr23_1060"
+                }
+              },
+              {
+                "kind": "picked",
+                "ref": {
+                  "sectionId": "public/apr-24",
+                  "nodeId": "apr24_0720"
+                }
+              },
+              {
+                "kind": "picked",
+                "ref": {
+                  "sectionId": "public/apr-25",
+                  "nodeId": "apr25_0240"
+                }
+              }
+            ]
+          },
+          {
+            "kind": "atLeast",
+            "minimum": 2,
+            "items": [
+              {
+                "kind": "picked",
+                "ref": {
+                  "sectionId": "public/apr-24",
+                  "nodeId": "apr24_0730"
+                }
+              },
+              {
+                "kind": "picked",
+                "ref": {
+                  "sectionId": "public/apr-25",
+                  "nodeId": "apr25_0250"
+                }
+              },
+              {
+                "kind": "picked",
+                "ref": {
+                  "sectionId": "fuuko",
+                  "nodeId": "fuuko_0530"
+                }
+              },
+              {
+                "kind": "picked",
+                "ref": {
+                  "sectionId": "fuuko",
+                  "nodeId": "fuuko_0710"
+                }
+              }
+            ]
+          },
+          {
+            "kind": "picked",
+            "ref": {
+              "sectionId": "fuuko",
+              "nodeId": "fuuko_0270"
+            }
+          },
+          {
+            "kind": "picked",
+            "ref": {
+              "sectionId": "fuuko",
+              "nodeId": "fuuko_0610"
+            }
+          },
+          {
+            "kind": "picked",
+            "ref": {
+              "sectionId": "fuuko",
+              "nodeId": "fuuko_0800"
+            }
+          }
+        ]
+      }
     },
     {
       "id": "fuuko_0830",
@@ -1917,53 +2136,7 @@
       },
       "targetRule": {
         "kind": "skills",
-        "rounds": [
-          [
-            "apr21_0320"
-          ],
-          [
-            "apr22_0770",
-            "apr22_0780"
-          ],
-          [
-            "apr23_1040",
-            "apr23_1050",
-            "apr23_1060"
-          ],
-          [
-            "apr24_0700",
-            "apr24_0710",
-            "apr24_0720",
-            "apr24_0730"
-          ],
-          [
-            "apr25_0220",
-            "apr25_0230",
-            "apr25_0240",
-            "apr25_0250"
-          ],
-          [
-            "fuuko_0200",
-            "fuuko_0210"
-          ],
-          [
-            "fuuko_0500",
-            null,
-            null,
-            "fuuko_0530"
-          ],
-          [
-            "fuuko_0680",
-            "fuuko_0690",
-            null,
-            "fuuko_0710"
-          ]
-        ],
-        "required": [
-          "fuuko_0270",
-          "fuuko_0610",
-          "fuuko_0800"
-        ],
+        "condition": "fuuko_0820",
         "exclude": [
           "apr24_0800"
         ]

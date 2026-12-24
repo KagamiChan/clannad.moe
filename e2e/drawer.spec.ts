@@ -117,6 +117,7 @@ test('skip causes, referenced choices, variants and advice focus their destinati
   await focused('fuuko_0200')
 
   await guide.gotoChapter('zh', 'nagisa', 'nagisa_1630')
+  await guide.drawer.locator('.menu-variants summary').click()
   await guide.drawer.locator('.menu-variants ol button').first().click()
   await focused('nagisa_1640')
 

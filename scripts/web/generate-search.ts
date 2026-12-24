@@ -1,4 +1,4 @@
-import { displayKinds, presentChapter } from '../../packages/web/src/presentation.ts'
+import { attachRetryOutcomes, displayKinds, presentChapter } from '../../packages/web/src/presentation.ts'
 import { loadGuide, isLabel, markup } from '../planner/guide-loader.ts'
 import { readFileSync } from 'node:fs'
 import { languageFromPrefix } from '@clannad/core/language'
@@ -20,7 +20,7 @@ import {
   type SearchLocale,
   type SearchSection,
 } from '../../packages/web/src/search-types.ts'
-import type { NeutralSection, NodeIndexEntry } from '@clannad/core/types'
+import type { GraphNode, NeutralSection, NodeIndexEntry } from '@clannad/core/types'
 
 function check(condition: unknown, message: string): asserts condition {
   if (!condition) throw new Error('Search index: ' + message)
@@ -275,6 +275,7 @@ export function generateSearchIndexes(
       }
     })
 
+    const localizedNodes: GraphNode[] = []
     for (const section of sections) {
       const { sectionId, route, title } = section
       const routeLabel = source.core[`route.${route}.label`]
@@ -375,8 +376,10 @@ export function generateSearchIndexes(
         if (node.conditionRef) {
           addField(doc, 'condition', labels.get(node.conditionRef.nodeId)?.text)
         }
-        for (const { target } of node.jumps) {
+        localizedNodes.push(node)
+        for (const { target, retry } of node.jumps) {
           addField(doc, 'reference', labels.get(target.nodeId)?.text)
+          if (retry) addField(doc, 'note', retry.text)
         }
       }
       // Successor indexing follows graph semantics even when a choice displays as an event or orb.
@@ -399,7 +402,7 @@ export function generateSearchIndexes(
 
     const menus = localizeMenus(menuTable, source.menus, labels, guide.exits, source.core)
     const referenced = new Map<string, SteamMenu[]>()
-    for (const menu of menus.menus) {
+    for (const menu of attachRetryOutcomes(menus.menus, localizedNodes)) {
       const parent = docs.get(menu.parentId)
       if (parent) addMenuFields(parent, menu, menu.role === 'live-choice')
       if (menu.role === 'live-choice') {

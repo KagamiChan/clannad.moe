@@ -654,7 +654,7 @@ private def verifyBookImpl (p : Program) (book : Array Guide.Section) (table : G
   let idx := watchLight p baseTags
   let tasks := workItems p book c claims menus opts skipCauses
   let graph := idx.graph p
-  let locale ← loadLocaleOutcomes "../data/locales"
+  let (table,locale) ← loadMenuOutcomes "../data/locales" book table
   let locale := if opts.sectionId.isNone then locale else locale.filter fun row =>
     refs.contains row.scriptMenuId || table.bindings.any (·.scriptMenuId == row.scriptMenuId)
   let languages ← loadLocaleLanguages "../data/locales"
