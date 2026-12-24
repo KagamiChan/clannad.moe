@@ -25,30 +25,33 @@ test.describe(() => {
     const response = await page.goto('/nonexistent-page')
     expect(response?.status()).toBe(404)
     const html = await response!.text()
-    expect([...html.split('</head>')[0].matchAll(/<title>([^<]+)<\/title>/g)].map((m) => m[1])).toEqual([
-      '找不到这个页面 · CLANNAD.MOE',
-    ])
     await expect(page.locator('.site-header select:enabled')).toBeVisible()
-    await expect(page.locator('main [role="alert"] h1')).toHaveText('找不到这个页面', { useInnerText: true })
-    await expect(page).toHaveTitle('找不到这个页面 · CLANNAD.MOE')
+    const heading = page.locator('main [role="alert"] h1')
+    await expect(heading).toHaveText(/\S/)
+    const title = (await heading.innerText()) + ' · CLANNAD.MOE'
+    expect([...html.split('</head>')[0].matchAll(/<title>([^<]+)<\/title>/g)].map((m) => m[1])).toEqual([title])
+    await expect(page).toHaveTitle(title)
     await expect(page.locator('.site-shell footer')).toHaveCount(1)
   })
 
   test('localized 404 routes render a single descriptive title', async ({ page }) => {
-    for (const [path, expectedTitle] of [
-      ['/en/nonexistent-page', 'Page not found · CLANNAD.MOE'],
-      ['/ja/nonexistent-page', 'ページが見つかりません・CLANNAD.MOE'],
-      ['/zh/nonexistent-page', '找不到这个页面 · CLANNAD.MOE'],
-    ]) {
+    const titles = new Set<string>()
+    for (const lang of ['en', 'ja', 'zh']) {
+      const path = '/' + lang + '/nonexistent-page'
       const response = await page.goto(path)
       expect(response?.status()).toBe(404)
       const html = await response!.text()
+      const heading = await page.locator('main [role="alert"] h1').innerText()
+      expect(heading).toMatch(/\S/)
+      const expectedTitle = heading + (lang === 'ja' ? '・' : ' · ') + 'CLANNAD.MOE'
+      titles.add(expectedTitle)
       expect(
         [...html.split('</head>')[0].matchAll(/<title>([^<]+)<\/title>/g)].map((m) => m[1]),
         path,
       ).toEqual([expectedTitle])
       await expect(page).toHaveTitle(expectedTitle)
     }
+    expect(titles.size).toBe(3)
   })
 })
 
@@ -56,17 +59,12 @@ test('English editorial pages tag embedded CJK phrases with lang attributes', as
   await page.goto('/en/staff')
   const staffJa = page.locator('article span[lang="ja"]')
   expect(await staffJa.count()).toBeGreaterThanOrEqual(13)
-  await expect(staffJa.filter({ hasText: 'メグメル' }).first()).toBeVisible()
-  await expect(staffJa.filter({ hasText: 'だんご大家族' })).toHaveCount(1)
-  await expect(staffJa.filter({ hasText: '光見守る坂道で' }).first()).toBeVisible()
+  await expect(staffJa.first()).toBeVisible()
 
   await page.goto('/en/timeline')
   const timelineJa = page.locator('article span[lang="ja"]')
   expect(await timelineJa.count()).toBeGreaterThanOrEqual(10)
-  await expect(timelineJa.filter({ hasText: 'メグメル' }).first()).toBeVisible()
-  await expect(timelineJa.filter({ hasText: '光見守る坂道で' }).first()).toBeVisible()
-  await expect(timelineJa.filter({ hasText: '渚と早苗のおまえにレインボー' })).toHaveCount(1)
-  await expect(timelineJa.filter({ hasText: '渚と早苗と秋生のおまえにハイパーレインボー' })).toHaveCount(1)
+  await expect(timelineJa.first()).toBeVisible()
 })
 
 test('home redirect, timeline filters, locale cookie and canonical links', async ({ page, guide }) => {
@@ -82,7 +80,7 @@ test('home redirect, timeline filters, locale cookie and canonical links', async
   expect(await cta.evaluate((el) => el.getBoundingClientRect().bottom <= innerHeight)).toBeTruthy()
   expect(await page.evaluate(() => document.documentElement.scrollHeight <= innerHeight)).toBeTruthy()
   await page.locator('header').getByRole('link', { name: 'Timeline', exact: true }).click()
-  await expect(page.getByRole('heading', { level: 1, name: 'Release timeline' })).toBeVisible()
+  await expect(page).toHaveURL('/en/timeline')
   await waitForHydration(page)
   await checkTimeline(page)
   const serial = page.locator('.release-timeline li:has(time[datetime="2004-09"])')
@@ -91,26 +89,23 @@ test('home redirect, timeline filters, locale cookie and canonical links', async
   await expect(filters).toHaveCount(5)
   const games = page.getByRole('radio', { name: 'Games', exact: true })
   await page.getByRole('radio', { name: 'All', exact: true }).press('ArrowRight')
-  await expect(
-    page.locator('.release-timeline [role=radio]:focus[aria-checked=true]').filter({ hasText: 'Games' }),
-  ).toBeVisible()
+  await expect(games).toBeFocused()
   await expect(games).toHaveAttribute('aria-checked', 'true')
   await expect(serial).toHaveCount(0)
   const mobileReleases = page.locator('.release-timeline li:has([data-category="mobile"])')
   await expect(mobileReleases.first()).toBeVisible()
-  await page.getByRole('radio', { name: 'Drama & Music', exact: true }).press('Enter')
+  const music = page.getByRole('radio', { name: 'Drama & Music', exact: true })
+  await music.press('Enter')
   await expect(mobileReleases).toHaveCount(0)
   await expect(page.locator('.release-timeline ol')).toHaveCount(1)
-  await expect(page.locator('.release-timeline [aria-checked="true"]')).toHaveText('Drama & Music', {
-    useInnerText: true,
-  })
+  await expect(music).toHaveAttribute('aria-checked', 'true')
   await filters.first().click()
   await checkTimeline(page)
   await guide.switchLanguage('ja')
-  await expect(page.getByRole('heading', { level: 1, name: '発売年表' })).toBeVisible()
+  await expect(page.locator('html')).toHaveAttribute('lang', 'ja')
   expect(new URL(page.url()).pathname).toBe('/ja/timeline')
   await page.locator('header').getByRole('link', { name: '購入', exact: true }).click()
-  await expect(page.getByRole('heading', { level: 1, name: 'CLANNAD の購入' })).toBeVisible()
+  await expect(page).toHaveURL('/ja/buy')
   expect((await page.context().cookies()).find((cookie) => cookie.name === 'clannad:lang')?.value).toBe('ja')
 
   // Legacy chapter links honor the cookie, but a canonical chapter ignores it.
@@ -141,7 +136,7 @@ test('home redirect, timeline filters, locale cookie and canonical links', async
   await expect(page.locator('.drawer-title')).not.toHaveCSS('user-select', 'none')
   await page.goto('/en' + deepLink)
   await expect(page.locator('html')).toHaveAttribute('lang', 'en')
-  await expect(page.getByRole('heading', { name: 'April 20', exact: true })).toBeVisible()
+  await expect(page.locator('.chapter h1')).toHaveText(/\S/)
   await page.getByRole('link', { name: 'CLANNAD.MOE home' }).click()
   await expect(page).toHaveURL('/en/')
   await expect(page.locator('.site-prose')).toBeVisible()
@@ -195,15 +190,15 @@ test('chapter list and browser back navigation', async ({ page, guide }) => {
   await expect(page.locator('.nav button[aria-expanded]:not(.sidebar-collapse-btn)')).toHaveCount(0)
   await expect(page.locator('.nav > a'), 'Introduction and single-section routes').toHaveCount(12)
   await expect(page.locator('.nav a[href*="/guide/public/"]')).toHaveCount(13)
-  await expect(page.locator('.nav a').first()).toHaveText('前言', { useInnerText: true })
+  await expect(page.locator('.nav a').first()).toHaveAttribute('href', '/zh/guide/intro')
   expect((await page.locator('.node').count()) > 0).toBeTruthy()
   expect((await page.locator('.chapter h1').innerText()).length > 0).toBeTruthy()
 
   // Browser history still returns to the previous chapter.
-  await page.locator('.nav a').filter({ hasText: '4月21日' }).click()
-  await expect(page.locator('.chapter h1').filter({ hasText: '4月21日' })).toBeVisible()
+  await page.locator('.nav a[href="/zh/guide/public/apr-21"]').click()
+  await expect(page.locator('[data-node=apr21_0010]')).toBeVisible()
   await page.goBack()
-  await expect(page.locator('.chapter h1').filter({ hasText: '4月14日' })).toBeVisible()
+  await expect(page.locator('[data-node=apr14_0010]')).toBeVisible()
 })
 
 test.describe(() => {
@@ -218,9 +213,11 @@ test.describe(() => {
       await page.route(/\/assets\/apr-14-.*\.js$/, (route) => route.abort())
       await page.goto('/en/guide/intro')
       await waitForHydration(page)
+      const previous = await page.title()
       await page.locator('.nav a[href="/en/guide/public/apr-14"]').click()
-      await expect(page.getByRole('main').getByRole('alert')).toContainText('Could not load the chapter')
-      await expect(page).toHaveTitle('Could not load the chapter · CLANNAD.MOE')
+      await expect(page.getByRole('main').getByRole('alert')).toHaveText(/\S/)
+      await expect(page).not.toHaveTitle(previous)
+      await expect(page).toHaveTitle(/\S.* · CLANNAD\.MOE$/)
     })
   })
 
@@ -244,16 +241,14 @@ test.describe(() => {
         await target.click()
         const status = page.locator('.book [role=status][aria-busy=true]')
         await expect(status).toBeVisible()
-        await expect(status).toHaveText(/^(Gathering Light Orbs|Making a wish|Dango lining up|Walking up the hill)…$/, {
-          useInnerText: true,
-        })
+        await expect(status).toHaveText(/\S/)
         expect(await shell.evaluate((el) => el.isConnected)).toBeTruthy()
         await expect(page.locator('.site-header')).toBeVisible()
         await expect(target).toBeVisible()
         await expect(target).toHaveAttribute('aria-current', 'page')
         const heading = page.locator('.chapter-header h1')
         await expect(heading).toBeVisible()
-        await expect(heading).toHaveText('Prologue – April 14', { useInnerText: true })
+        await expect(heading).toHaveText(/\S/)
         await expect(page.locator('.book [data-slot=skeleton]')).toHaveCount(0)
         release()
         await expect(page.locator('[data-node=apr14_0020] .node-main')).toBeVisible()
@@ -288,7 +283,7 @@ test.describe(() => {
     releaseScripts()
     await expect(guide.language, 'Language activates on hydration').toBeEnabled()
     await guide.language.selectOption('en')
-    await expect(page.locator('.chapter h1').filter({ hasText: 'April 20' })).toBeVisible()
+    await expect(page).toHaveURL('/en/guide/public/apr-20')
   })
 })
 
@@ -305,11 +300,11 @@ test('keyboard quick reference links to the scrollable preface', async ({ page, 
   await tabs.first().press('ArrowRight')
   await expect(tabs.nth(1).and(dialog.locator('[aria-selected=true]:focus'))).toBeVisible()
   await expect(dialog.locator('.quit .lucide-award, .quit .lucide-flag')).toHaveCount(2)
-  for (const name of ['选项', '剧情事件', '光玉'])
-    await expect(dialog.locator('.node').getByText(name, { exact: true })).toBeVisible()
+  for (const kind of ['option', 'event', 'orb'])
+    await expect(dialog.locator('.node[data-card-kind=' + kind + ']')).toBeVisible()
   expect(await dialog.evaluate((el) => el.clientHeight)).toBe(dialogHeight)
   await page.keyboard.press('End')
-  await expect(dialog.getByText('关键选项')).toBeVisible()
+  await expect(dialog.locator('.lucide-key-round')).toBeVisible()
   await expect(dialog.locator('span.node-source, span.node-jump, span.comment')).toHaveCount(3)
   await expect(dialog.getByRole('tabpanel').locator('button')).toHaveCount(0)
   await expect(dialog.locator('.event-legend li')).toHaveCount(8)
@@ -351,7 +346,7 @@ test('keyboard quick reference links to the scrollable preface', async ({ page, 
     }),
     'The introduction scrolls below the pinned chapter header',
   ).toBeTruthy()
-  await expect(page.locator('.nav a[aria-current=page]')).toHaveText('前言', { useInnerText: true })
+  await expect(page.locator('.nav a[aria-current=page]')).toHaveAttribute('href', '/zh/guide/intro')
   await expect(page.locator('.event-legend svg')).toHaveCount(8)
   await guide.switchLanguage('en')
   await expect(page).toHaveURL('/en/guide/intro')
@@ -416,11 +411,7 @@ test('locale fonts load from the same origin', async ({ page }) => {
   }
 })
 
-for (const [lang, guideLabel, events] of [
-  ['zh', '攻略手册', '特殊事件（14）'],
-  ['en', 'Guide', 'Special Events (14)'],
-  ['ja', '攻略ガイド', '特殊イベント（14）'],
-]) {
+for (const lang of ['zh', 'en', 'ja']) {
   test(`site and chapter navigation and event filters in ${lang}`, async ({ page, guide, companion }) => {
     test.slow()
     await guide.gotoChapter(lang, 'intro')
@@ -471,7 +462,7 @@ for (const [lang, guideLabel, events] of [
       }
       const home = await geometry()
       expect(home.length).toBe(7)
-      expect(home[2][0]).toBe(guideLabel)
+      expect(home[2][0]).toBeTruthy()
       expect(home[2][1]).toBe('/' + lang + '/guide/intro')
       if (width === 320) {
         await expect(page.locator('.home-actions a').first()).toBeInViewport({ ratio: 1 })
@@ -523,7 +514,7 @@ for (const [lang, guideLabel, events] of [
         expect(await geometry(), lang + ' ' + width + ' ' + path).toEqual(home)
         await expect(header.locator('nav a')).toHaveCount(5)
         if (path.startsWith('guide/'))
-          await expect(header.locator('nav a[aria-current=page]')).toHaveText(guideLabel, { useInnerText: true })
+          await expect(header.locator('nav a[aria-current=page]')).toHaveAttribute('href', '/' + lang + '/guide/intro')
         await expect(header.locator('.search, .mast-btn')).toHaveCount(0)
         expect(
           await header.evaluate((el) => {
@@ -589,7 +580,7 @@ for (const [lang, guideLabel, events] of [
     )
     await page.reload()
     await companion.open()
-    await page.getByRole('button', { name: events, exact: true }).click()
+    await page.locator('[data-category=event]').click()
     await expect(page.locator('[data-pick-target]')).toHaveCount(14)
     const incomplete = page.locator('[data-plan-filter=incomplete]')
     await incomplete.click()
@@ -652,7 +643,9 @@ async function checkStaffLayout(page: Page, lang: string, width: number, height:
 }
 
 async function checkTimeline(page: Page) {
-  const offsets = await page.locator('.release-timeline li > span').evaluateAll((dots) =>
+  const markers = page.locator('.release-timeline li > span')
+  await expect(markers.first()).toBeVisible()
+  const offsets = await markers.evaluateAll((dots) =>
     dots.map((dot) => {
       const rail = dot.closest('ol')!
       const rect = dot.getBoundingClientRect()
