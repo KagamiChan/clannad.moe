@@ -116,9 +116,12 @@ guide graph. The offline reachability model stays with the formal tooling.
 ## Verification Boundaries
 
 CI checks the guide against independent evidence such as Steam menus and save
-files. The web checks in `pnpm check` include `scripts/web/validate.ts` and
-Vitest suites such as `guide-validation.test.ts`, `boundaries.test.ts` and
-`presentation.test.ts`. Strict Zod schemas enforce stored data contracts.
+files. The web checks in `pnpm check` run Vitest suites including
+`guide-canonical-validation.test.ts`, `geometry.test.ts`,
+`guide-validation.test.ts`, `boundaries.test.ts` and `presentation.test.ts`
+(reusing the planner snapshot generated once by `generate-guide.ts`), while
+`scripts/web/validate.ts` exposes the same validation domains as a standalone
+CLI for mutation testing. Strict Zod schemas enforce stored data contracts.
 Graph and locale validators check relationships across files. Separate CI
 jobs run Playwright E2E checks and Lean verification.
 
