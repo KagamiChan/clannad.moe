@@ -336,8 +336,8 @@ test('tablist aligns with panel width and orb-source thresholds gate AFTER STORY
       .evaluateAll((elements) => elements.map((el) => el.getAttribute('data-plan-clear'))),
   ).toEqual(['32', '43'])
   const tablistBarWidth = await panel.locator('[data-companion-tablist-bar]').evaluate((el) => el.clientWidth)
-  const panelWidth = await panel.evaluate((el) => el.clientWidth)
-  expect(tablistBarWidth).toBe(panelWidth)
+  const sheetContentWidth = await panel.evaluate((el) => el.parentElement!.clientWidth)
+  expect(tablistBarWidth).toBe(sheetContentWidth)
   await panel.locator('details:has([data-plan-clear="15"]) > summary').click()
   await button('清除全部 12 项').click()
   await button(/同步标记已解锁/).click()
@@ -623,14 +623,20 @@ test('blocked target pivots to a conditional plan with linked route notes and be
   await expect(page).toHaveURL('/en/guide/misae?node=misae_0030')
   await expect(page.locator('.node.focused[data-node=misae_0030][data-planner-node=critical]')).toBeVisible()
   await page.waitForFunction(() => {
-    const card = document.querySelector('.node.focused')!
+    const card = document.querySelector('.node.focused')
+    if (!card) return false
     const style = getComputedStyle(card)
+    if (!style.getPropertyValue('--beacon').trim()) return false
+    const probe = document.createElement('span')
+    probe.style.color = 'var(--beacon)'
+    card.append(probe)
+    const beaconColor = getComputedStyle(probe).color
+    probe.remove()
     return (
       style.opacity === '1' &&
       Number(style.zIndex) > 2 &&
-      style.getPropertyValue('--beacon').trim() !== '' &&
-      style.boxShadow !== 'none' &&
-      style.boxShadow.trim() !== ''
+      style.boxShadow.includes('rgb(255, 255, 255)') &&
+      style.boxShadow.includes(beaconColor)
     )
   })
   // Clicking the card on canvas opens Node Details with the back-strip to My Guide.
