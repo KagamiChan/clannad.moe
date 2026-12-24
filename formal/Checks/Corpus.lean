@@ -151,6 +151,24 @@ def checkTitleFrontier : IO Unit := do
   unless found.proved.contains task.key do
     throw (IO.userError "discovery terminated with a budget-starved title")
 
+  -- With no checkpoints, the first title spends all 192 expansions on jumps.
+  -- Only the unlocked title can take the shortcut to the goal on a fresh budget.
+  let jumps := (Array.range 193).map fun i => Instr.mk (i+2) (.go (i+3))
+  let route := Scene.mk 1 #[] (.flat (#[⟨0,.test (.read flag) 2⟩,⟨1,.go 195⟩] ++
+    jumps ++ #[⟨195,.returnmenu⟩]))
+  let unlock := Scene.mk 2 #[] (.flat #[⟨0,.set flag (.lit 1)⟩,⟨1,.returnmenu⟩])
+  let p := Program.mk [route,unlock] #[⟨1,1,.lit 1⟩,⟨2,2,.lit 1⟩] ⟨.g,0⟩ #[] #[]
+  let some unlocked := ((start.step p (.enter 1)).bind (·.step p .advance)).bind (·.step p .advance)
+    | throw (IO.userError "missing unlocked title")
+  let goal : Observation := ⟨⟨1,195⟩,some .advance,none,none,0⟩
+  let task := {task with
+    key := ("fixture","budget-starved second title")
+    plans := [[goal]]
+    accepts := fun cert => checkCertificate p [goal] cert}
+  let found ← discover p (Solver.buildGraph p #[goal]) #[task] {} {titles := #[start,unlocked]}
+  unless found.diags[task.reportKey]?.any (·.hitExpandedLimit) && found.proved.contains task.key do
+    throw (IO.userError "an earlier title permanently suppressed the unlocked title")
+
 private def prologueChoice (p : Program) (c : Catalog) : IO Trace := do
   let some #[goal] := c.goals["apr14_0030"]? | throw (IO.userError "missing prologue option mapping")
   let (_,path) ← IO.ofExcept (search p [goal])

@@ -266,6 +266,8 @@ private structure Pending where
   searchedStates : Std.HashSet State := {}
   /-- Per-plan retired canonical title states for `titleStateOnly` tasks. -/
   searchedPlanStates : Std.HashSet (Nat × State) := {}
+  /-- A state-only plan ran short of budget on at least one root this round. -/
+  hasDeferredTitles : Bool := false
   /-- Exact history-sensitive prefixes retired after a rejected exploration. -/
   searchedPrefixes : Std.HashSet (NameMode × Moves) := {}
   /-- Forward suffixes shared only across prefixes with the same canonical title state. -/
@@ -460,6 +462,7 @@ private def solvePending (p : Program) (graph : Graph) (ret : Array Nat)
   -- `collectTitleSuffixes`) and retire each plan independently once it
   -- exhausts or completes a full 192-step search.
   if entry.task.titleStateOnly then
+    entry := {entry with hasDeferredTitles := false}
     let dedupTitles : Array (State × Path) := match preKeyedTitles with
       | some keyed => keyed.filter fun (key, _) => !entry.searchedStates.contains key
       | none => Id.run do
@@ -547,6 +550,8 @@ private def solvePending (p : Program) (graph : Graph) (ret : Array Nat)
         entry := {entry with
           searchedStates := entry.searchedStates.insert key
           searchedPlanStates}
+      else
+        entry := {entry with hasDeferredTitles := true}
     return (entry,none,diag)
   -- Remove roots already retired by this task. History-sensitive tasks keep every prefix.
   let eligible := titles.filter fun title => !entry.cached title stateKey
@@ -854,7 +859,8 @@ def discover (p : Program) (graph : Graph) (tasks : Array Task) (idx : Tags) (in
         -- state-only tasks share one deduplicated ordered root list per round.
         let allCached :=
           if entry.task.titleStateOnly then
-            keyedStateRoots.all fun (key, _) => entry.searchedStates.contains key
+            if roots.isEmpty then !entry.hasDeferredTitles
+            else keyedStateRoots.all fun (key, _) => entry.searchedStates.contains key
           else
             roots.all fun t => entry.cached t stateKey
         if !changed && points.isEmpty && allCached then
@@ -991,14 +997,14 @@ def discover (p : Program) (graph : Graph) (tasks : Array Task) (idx : Tags) (in
       let solveEnd ← IO.monoNanosNow
       if round > 1 then solveNanos := solveNanos + (solveEnd-solveStart)
       dispatched := dispatched + candidates.size
-      -- On checkpoint rounds, checkpoints may have spent a plan's budget. Keep
-      -- unretired title roots for the next round, and clear them on non-checkpoint
-      -- rounds so unretired states do not snowball across trailing drain rounds.
+      -- Checkpoints and earlier titles share each plan's budget. Only tasks
+      -- with unfinished searches need to inspect the roots again. Full-budget
+      -- limits retire a plan just like exhaustion, so drain rounds make progress.
+      let starved := retry.filter (·.hasDeferredTitles)
       deferredTitles :=
-        if points.isEmpty then #[]
+        if starved.isEmpty then #[]
         else keyedStateRoots.filter fun (key, _) =>
-          retry.any fun entry => entry.task.titleStateOnly &&
-            entry.plans.any (fun plans => !plans.isEmpty) && !entry.searchedStates.contains key
+          starved.any fun entry => !entry.searchedStates.contains key
       unless added || !deferredTitles.isEmpty || (frontier.head < frontier.queue.size) do break
       pending := retry
   IO.println s!"Worklist finished after {round} rounds with {d.db.traces.size} replays, {d.withdrawn} unproved derived tasks withdrawn before dispatch after their condition passed, steady advance {advanceNanos/1000000} ms, steady solve {solveNanos/1000000} ms."
