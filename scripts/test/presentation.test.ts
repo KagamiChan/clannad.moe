@@ -1,3 +1,4 @@
+import { resolveConditionBasis } from '@clannad/core/condition-formula'
 import { isReplay, visualKind } from '../../packages/web/src/node-schema.ts'
 import { auditGeometry, crossing } from '../web/geometry.ts'
 import { buildOptionAttribution, hasRemainingCommentBody } from '@clannad/core/option-events'
@@ -1983,7 +1984,9 @@ test('unified semantic projection preserves parity across detail, chapter readin
         const hasHint = Boolean(node.comment?.selectSegments.length)
         const hasCaution = Boolean(node.comment?.caution)
         const hasProg = Boolean(node.progressRequirement)
-        if (node.conditionBasis && node.conditionBasis !== 'retired' && !hasRules && !hasHint && !hasProg) {
+        const counterFlags = new Set(guide.saves.clears.filter((c) => c.kind === 'counter').map((c) => c.flag))
+        const basis = resolveConditionBasis(node, counterFlags)
+        if (basis && basis !== 'retired' && !hasRules && !hasHint && !hasProg) {
           basisOnlyCount++
           const basisIdx = entry.groups.findIndex((g) => g.kind === 'basis')
           const branchIdx = entry.groups.findIndex(
