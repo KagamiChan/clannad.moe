@@ -150,6 +150,8 @@ jobs:
           path: formal/.lake/build/bin/clannad-verify-tests
           if-no-files-found: error
           retention-days: 1
+      - name: Run corpus-free CLANNAD regression tests
+        run: ./.lake/build/bin/clannad-verify-tests --corpus-free
 
   build-proofs:
     needs: [scope]
@@ -309,25 +311,6 @@ jobs:
           if-no-files-found: error
           retention-days: 1
 
-  clannad-tests-corpus-free:
-    needs: [scope, build-tests]
-    if: ${{ needs.scope.outputs.run-clannad == 'true' }}
-    runs-on: ubuntu-latest
-    defaults:
-      run:
-        working-directory: formal
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - name: Download clannad-verify-tests binary
-        uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
-        with:
-          name: clannad-verify-tests-bin
-          path: ${{ runner.temp }}/bin
-      - name: Run corpus-free CLANNAD regression tests
-        run: |
-          chmod +x "${{ runner.temp }}/bin/clannad-verify-tests"
-          "${{ runner.temp }}/bin/clannad-verify-tests" --corpus-free
-
   clannad-tests:
     needs: [scope, build-tests, clannad-strict-gaps]
     if: ${{ needs.scope.outputs.run-clannad == 'true' }}
@@ -335,15 +318,15 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        shard: ['1/4', '2/4', '3/4', '4/4']
+        shard: ['1/3', '2/3', '3/3']
     defaults:
       run:
         working-directory: formal
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
-        # Only plannerTests invokes Node. Cost-weighted sharding pins planner to shard 4/4 in VerifyTestsMain.lean.
-        if: &planner-shard ${{ matrix.shard == '4/4' }}
+        # Only plannerTests invokes Node. Cost-weighted sharding pins planner to shard 3/3 in VerifyTestsMain.lean.
+        if: &planner-shard ${{ matrix.shard == '3/3' }}
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         if: *planner-shard
         with:
@@ -409,7 +392,7 @@ jobs:
           if-no-files-found: error
 
   verify-lean:
-    needs: [scope, build-verify, build-tests, build-proofs, steam-verify, steam-python-tests, clannad-strict-gaps, clannad-tests-corpus-free, clannad-tests, clannad-guide-mutations]
+    needs: [scope, build-verify, build-tests, build-proofs, steam-verify, steam-python-tests, clannad-strict-gaps, clannad-tests, clannad-guide-mutations]
     if: always()
     runs-on: ubuntu-latest
     steps:
@@ -424,7 +407,6 @@ jobs:
           STEAM_RESULT: ${{ needs.steam-verify.result }}
           STEAM_PYTHON_TESTS_RESULT: ${{ needs.steam-python-tests.result }}
           STRICT_GAPS_RESULT: ${{ needs.clannad-strict-gaps.result }}
-          CORPUS_FREE_TESTS_RESULT: ${{ needs.clannad-tests-corpus-free.result }}
           TESTS_RESULT: ${{ needs.clannad-tests.result }}
           MUTATIONS_RESULT: ${{ needs.clannad-guide-mutations.result }}
         run: |
@@ -480,10 +462,6 @@ jobs:
               echo "clannad-strict-gaps did not succeed: $STRICT_GAPS_RESULT" >&2
               exit 1
             fi
-            if [ "$CORPUS_FREE_TESTS_RESULT" != "success" ]; then
-              echo "clannad-tests-corpus-free did not succeed: $CORPUS_FREE_TESTS_RESULT" >&2
-              exit 1
-            fi
             if [ "$TESTS_RESULT" != "success" ]; then
               echo "clannad-tests did not succeed: $TESTS_RESULT" >&2
               exit 1
@@ -503,10 +481,6 @@ jobs:
             fi
             if [ "$STRICT_GAPS_RESULT" != "skipped" ]; then
               echo "clannad-strict-gaps was expected to be skipped, got: $STRICT_GAPS_RESULT" >&2
-              exit 1
-            fi
-            if [ "$CORPUS_FREE_TESTS_RESULT" != "skipped" ]; then
-              echo "clannad-tests-corpus-free was expected to be skipped, got: $CORPUS_FREE_TESTS_RESULT" >&2
               exit 1
             fi
             if [ "$TESTS_RESULT" != "skipped" ]; then

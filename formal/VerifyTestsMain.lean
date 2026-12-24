@@ -168,6 +168,30 @@ private def shardUnits (suites : Array TestSuite) : Array (Nat × Nat × Array T
       units := units.push (i, suite.weight, #[suite])
   units
 
+private def defaultMaxConcurrency : Nat := 4
+
+private structure ShardLoad where
+  lanes : Array Nat
+  makespan : Nat
+  total : Nat
+  deriving Inhabited
+
+private def ShardLoad.empty (concurrency : Nat) : ShardLoad :=
+  { lanes := Array.mkArray (max 1 concurrency) 0, makespan := 0, total := 0 }
+
+private def ShardLoad.add (load : ShardLoad) (weight : Nat) : ShardLoad := Id.run do
+  let mut minIdx := 0
+  let mut minVal := load.lanes[0]!
+  for i in [1:load.lanes.size] do
+    let val := load.lanes[i]!
+    if val < minVal then
+      minIdx := i
+      minVal := val
+  let updated := minVal + weight
+  { lanes := load.lanes.set! minIdx updated
+    makespan := max load.makespan updated
+    total := load.total + weight }
+
 private def selectTestSuites (opts : TestOptions) : Array TestSuite :=
   let suites := match opts.scope with
     | .all => allTestSuites
@@ -178,14 +202,15 @@ private def selectTestSuites (opts : TestOptions) : Array TestSuite :=
   | some shard =>
     Id.run do
       let units := shardUnits suites
-      let mut loads := Array.mkArray shard.total 0
+      let mut loads : Array ShardLoad :=
+        Array.mkArray shard.total (ShardLoad.empty defaultMaxConcurrency)
       let mut buckets : Array (Array TestSuite) := Array.mkArray shard.total #[]
       let mut remaining : Array (Nat × Nat × Array TestSuite) := #[]
       for unit in units do
         let (_, weight, group) := unit
         if group.contains .planner then
           let target := shard.total - 1
-          loads := loads.set! target (loads[target]! + weight)
+          loads := loads.set! target (loads[target]!.add weight)
           buckets := buckets.set! target (buckets[target]! ++ group)
         else
           remaining := remaining.push unit
@@ -193,10 +218,14 @@ private def selectTestSuites (opts : TestOptions) : Array TestSuite :=
         if w1 != w2 then w1 > w2 else i1 < i2
       for (_, weight, group) in ordered do
         let mut best := 0
+        let mut bestLoad := loads[0]!.add weight
         for b in [1:shard.total] do
-          if loads[b]! < loads[best]! then
+          let candidate := loads[b]!.add weight
+          if candidate.makespan < bestLoad.makespan ||
+              (candidate.makespan == bestLoad.makespan && candidate.total < bestLoad.total) then
             best := b
-        loads := loads.set! best (loads[best]! + weight)
+            bestLoad := candidate
+        loads := loads.set! best bestLoad
         buckets := buckets.set! best (buckets[best]! ++ group)
       let selected := buckets[shard.index - 1]!
       suites.filter (fun s => selected.contains s)
@@ -208,21 +237,26 @@ private def shardSelectionTests : IO Unit := do
   unless corpusFree == expectedCorpusFree do
     throw (IO.userError s!"unexpected corpus-free suites: {repr corpusFree}")
   let corpusOnly := selectTestSuites { scope := .corpusOnly }
-  let shards := (Array.range 4).map fun i =>
-    selectTestSuites { scope := .corpusOnly, shard := some { index := i + 1, total := 4 } }
+  let shards := (Array.range 3).map fun i =>
+    selectTestSuites { scope := .corpusOnly, shard := some { index := i + 1, total := 3 } }
   let combined := shards.foldl (· ++ ·) #[]
   unless combined.size == corpusOnly.size && corpusOnly.all (fun s => combined.contains s) do
-    throw (IO.userError "corpus-only 4-way sharding did not partition all corpus-backed suites")
-  unless shards[3]!.contains .planner do
-    throw (IO.userError "planner must remain pinned to shard 4/4")
+    throw (IO.userError "corpus-only 3-way sharding did not partition all corpus-backed suites")
+  unless shards[2]!.contains .planner do
+    throw (IO.userError "planner must remain pinned to shard 3/3")
   let shardOf (s : TestSuite) : Option Nat :=
-    (Array.range 4).find? fun i => shards[i]!.contains s
+    (Array.range 3).find? fun i => shards[i]!.contains s
   unless shardOf .worklistHistory == shardOf .basketball do
     throw (IO.userError "worklistHistory and basketball must share a shard")
-  let heavyShards := #[.planner, .savedSchool, .audit, .worklistHistory].filterMap shardOf
-  unless heavyShards.size == 4 &&
-      (Array.range 4).all (fun i => heavyShards.contains i) do
-    throw (IO.userError s!"heavy suites did not map to distinct shards: {repr heavyShards}")
+  let mediumSuites : Array TestSuite := #[.audit, .savedSchool, .formula, .skipCauses]
+  let some mediumShard := shardOf .audit
+    | throw (IO.userError "audit was not assigned to any shard")
+  unless mediumSuites.all (fun s => shardOf s == some mediumShard) do
+    throw (IO.userError s!"parallel medium suites did not share a shard: {repr (mediumSuites.map shardOf)}")
+  let keyShards := #[shardOf .planner, shardOf .worklistHistory, some mediumShard].filterMap id
+  unless keyShards.size == 3 &&
+      (Array.range 3).all (fun i => keyShards.contains i) do
+    throw (IO.userError s!"planner, worklistHistory, and parallel medium suites did not map to distinct shards: {repr keyShards}")
 
 private def requireLoaded {α : Type} (name : String) : Option α → IO α
   | some value => pure value
@@ -237,7 +271,7 @@ private def runSuiteIsolated (action : IO Unit) : IO (String × Except IO.Error 
       return .error e
 
 private def runSuitesParallel (suites : Array (IO Unit)) (schedule : Array Nat)
-    (maxConcurrency : Nat := 4) : IO Unit := do
+    (maxConcurrency : Nat := defaultMaxConcurrency) : IO Unit := do
   let entries ← runIndexed suites.size schedule maxConcurrency fun i =>
     runSuiteIsolated suites[i]!
   let mut firstError : Option IO.Error := none
