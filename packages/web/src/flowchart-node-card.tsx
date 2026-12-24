@@ -1,5 +1,5 @@
 import type { SemanticNodeKind } from '@clannad/core/node-schema'
-import type { CardKind, ReferenceCard } from './node-schema'
+import type { CardKind, ReferenceCard, plannerState } from './node-schema'
 import { memo, type CSSProperties, type ReactNode } from 'react'
 import { cva } from 'class-variance-authority'
 import {
@@ -53,7 +53,7 @@ export type FlowchartNodeCardProps = {
   expanded?: boolean
   tabIndex?: number
   focusSeq?: number
-  planner?: 'path' | 'critical' | 'trap'
+  planner?: ReturnType<typeof plannerState>
   onJump?: (target: NonNullable<GraphNode['conditionRef']>) => void
   onPrimary: () => void
   onComment?: () => void
@@ -82,7 +82,16 @@ export function KeyChoiceBadge({ lang, placement }: { lang: Lang; placement?: 'i
   )
 }
 
-export function PathBadge({ lang, placement }: { lang: Lang; placement?: 'inline' | 'corner' }) {
+export function PathBadge({
+  kind,
+  lang,
+  placement,
+}: {
+  kind: 'path' | 'free'
+  lang: Lang
+  placement?: 'inline' | 'corner'
+}) {
+  const Icon = kind === 'free' ? GitBranch : Route
   return (
     <Badge
       variant="leaf"
@@ -94,8 +103,8 @@ export function PathBadge({ lang, placement }: { lang: Lang; placement?: 'inline
         placement === 'corner' && cornerPlacement,
       )}
     >
-      <Route size={10} strokeWidth={2.2} aria-hidden="true" />
-      {m.ui_plan_path({}, { locale: lang })}
+      <Icon size={10} strokeWidth={2.2} aria-hidden="true" />
+      {(kind === 'free' ? m.ui_plan_free_choice : m.ui_plan_path)({}, { locale: lang })}
     </Badge>
   )
 }
@@ -490,6 +499,7 @@ export const FlowchartNodeCard = memo(function FlowchartNodeCard({
         dateExit && 'date-exit',
         focused && 'focused opacity-100!',
         planner === 'critical' && [criticalSurface, 'ring-2 ring-[#257a55]/40'],
+        planner === 'free' && criticalSurface,
         planner === 'path' && 'outline-2 outline-dotted outline-[#31745b] outline-offset-1',
         planner === 'trap' && trapOutline,
         visited && 'visited',
@@ -545,7 +555,7 @@ export const FlowchartNodeCard = memo(function FlowchartNodeCard({
           )}
         </span>
         {planner === 'critical' && <KeyChoiceBadge lang={lang} placement="corner" />}
-        {planner === 'path' && <PathBadge lang={lang} placement="corner" />}
+        {(planner === 'free' || planner === 'path') && <PathBadge kind={planner} lang={lang} placement="corner" />}
         {planner === 'trap' && <span className="sr-only">{m.ui_plan_trap({}, { locale: lang })}</span>}
         {badges.length > 0 && (
           <span className="node-badges flex flex-wrap gap-1">

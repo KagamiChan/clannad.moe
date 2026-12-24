@@ -1,4 +1,6 @@
+import { DisclosureCard } from '@/components/ui/disclosure'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
+import type { ChoiceStep } from '@clannad/core/path-planner'
 import { CommentSegments, ReferenceToken } from './comment-body'
 import { showChoiceDestination } from './node-schema'
 import { cn } from '@/lib/utils'
@@ -22,8 +24,19 @@ function outcomeKind(choice: { outcome?: SteamOutcome | null }) {
 
 const tagBase = 'menu-tag ml-1.5 inline-block rounded-full px-1.5 align-middle text-[0.66rem] font-medium'
 
+export function choiceHint(step: ChoiceStep | undefined, id: string | null | undefined, lang: Lang) {
+  if (!step || !id) return
+  const locale = { locale: lang }
+  if (step.kind === 'free') {
+    if (step.choice === id || step.free.includes(id)) return m.ui_plan_free_choice({}, locale)
+  } else if (step.choice === id) {
+    return (step.conditional === true ? m.ui_plan_pick_if_shown : m.ui_plan_pick_this)({}, locale)
+  }
+}
+
 export function GameMenu({
   menus,
+  step,
   lang,
   sectionId,
   targetSection,
@@ -32,6 +45,7 @@ export function GameMenu({
   mode = 'current',
 }: {
   menus: SteamMenu[]
+  step?: ChoiceStep
   lang: Lang
   sectionId: string
   targetSection: (id: string) => string | undefined
@@ -46,11 +60,25 @@ export function GameMenu({
   if (!menus.length || (mode === 'current' && !current.length && !historical.length)) return null
 
   const sep = localeSeparator(lang)
+  const initialTab = step
+    ? Math.max(
+        0,
+        current.findIndex((menu) => menu.choices.some((choice) => choice.nodeId === step.choice)),
+      )
+    : 0
   function renderMenu(menu: SteamMenu, kindOfMenu: 'current' | 'historical' | 'referenced', index = 0, inTab = false) {
     const count = kindOfMenu === 'current' ? current.length : kindOfMenu === 'historical' ? historical.length : 1
     const active = menu.variants?.find((variant) => variant.active)
     const otherVariants = menu.variants?.filter((variant) => !variant.active) ?? []
     const choices = [...menu.choices].sort((a, b) => a.index - b.index)
+    const scope =
+      inTab && !active && menu.variantNote ? (
+        <p className="my-2 text-xs font-medium text-[var(--ink-secondary)]">
+          <VariantNote menu={menu} lang={lang} />
+        </p>
+      ) : null
+    const suggested =
+      scope && step && step.kind !== 'free' ? choices.find((choice) => choice.nodeId === step.choice) : undefined
     return (
       <div className={cn('menu-block', kindOfMenu)} key={`${menu.scriptMenuId}:${index}`}>
         {count > 1 && !inTab && (
@@ -64,11 +92,7 @@ export function GameMenu({
             )}
           </h4>
         )}
-        {inTab && !active && menu.variantNote && (
-          <p className="mt-2 mb-2 text-xs font-medium text-[var(--ink-secondary)]">
-            <VariantNote menu={menu} lang={lang} />
-          </p>
-        )}
+        {!suggested && scope}
         {active && (
           <strong className="text-sm text-emerald-800">
             {active.partner}
@@ -91,6 +115,8 @@ export function GameMenu({
             const kind = outcomeKind(choice)
             const locale = { locale: lang }
             const tags = []
+            const hint = kindOfMenu === 'current' && choiceHint(step, choice.nodeId, lang)
+            if (hint) tags.push([hint, 'bg-[#1d6a49] text-white'])
             if (choice.extra) tags.push([m.ui_choice_extra({}, locale), 'bg-[#eef3f8] text-[var(--ink-muted)]'])
             if (kind === 'exit') tags.push([m.ui_choice_exit({}, locale), 'exit bg-[#fcebf0] text-[#a53352]'])
             const retry = kind === 'retry' || kind === 'conditional-retry'
@@ -108,8 +134,10 @@ export function GameMenu({
                 : undefined
             return (
               <li
+                data-plan-answer={hint ? choice.nodeId : undefined}
                 className={cn(
                   'menu-choice rounded-lg border border-[var(--border-soft)] bg-white px-2.5 py-2',
+                  hint && 'border-[#31745b] bg-[#eefaf3]',
                   choice.extra && 'extra border-dashed',
                 )}
                 key={choice.index}
@@ -142,6 +170,19 @@ export function GameMenu({
             )
           })}
         </ol>
+        {suggested && (
+          <DisclosureCard
+            className="mt-2 scroll-my-2 p-2.5"
+            data-plan-earlier
+            onToggle={({ currentTarget }) => {
+              if (currentTarget.open) currentTarget.scrollIntoView({ block: 'nearest' })
+            }}
+            summary={m.ui_plan_missing_option({ choice: suggested.text }, { locale: lang })}
+          >
+            <p className="mt-1.5 text-xs">{m.ui_plan_review_earlier({}, { locale: lang })}</p>
+            {scope}
+          </DisclosureCard>
+        )}
         {!!otherVariants.length && (
           <details className="menu-variants mt-2.5 rounded-lg border border-dashed border-[var(--border-strong)] bg-[#f8fbfe] px-2.5 py-2 text-[0.82rem]">
             <summary className="cursor-pointer font-semibold text-[var(--accent-sky-deep)]">
@@ -204,8 +245,8 @@ export function GameMenu({
         <section className="game-menu current" aria-label={m.ui_game_menu_title({}, { locale: lang })}>
           {current.length > 1 ? (
             <Tabs
-              key={current.map((menu, i) => `${menu.scriptMenuId}:${i}`).join('|')}
-              defaultValue={`${current[0].scriptMenuId}:0`}
+              key={current.map((menu, i) => `${menu.scriptMenuId}:${i}`).join('|') + ':' + initialTab}
+              defaultValue={`${current[initialTab].scriptMenuId}:${initialTab}`}
               className="gap-2"
             >
               <TabsList className="flex-wrap">

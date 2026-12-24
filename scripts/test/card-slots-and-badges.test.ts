@@ -470,11 +470,12 @@ test('NodeDetailHeader planner badges, ending safeTag card slots, and path-scope
     navigateNode: () => {},
   }
   const noneHeader = renderSurface(NodeDetailPanel, baseDrawerProps).split('</header>')[0]
-  for (const label of [ui.ui_plan_key_choice, ui.ui_plan_path, ui.ui_plan_trap]) {
+  for (const label of [ui.ui_plan_key_choice, ui.ui_plan_free_choice, ui.ui_plan_path, ui.ui_plan_trap]) {
     assert.ok(!noneHeader.includes(label), `drawer without planner should omit ${label}`)
   }
   for (const [planner, label] of [
     ['critical', ui.ui_plan_key_choice],
+    ['free', ui.ui_plan_free_choice],
     ['path', ui.ui_plan_path],
     ['trap', ui.ui_plan_trap],
   ] as const) {

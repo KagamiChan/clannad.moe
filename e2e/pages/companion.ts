@@ -52,6 +52,12 @@ export class CompanionPanel {
     if (tab === 'progress') await expect(this.orbInput()).toBeVisible()
   }
 
+  async openChecklist() {
+    const list = this.panel.locator('[data-plan-checklist]')
+    await expect(list).toBeVisible()
+    if (!(await list.evaluate((el: HTMLDetailsElement) => el.open))) await list.locator('> summary').click()
+  }
+
   async openAchievements() {
     await this.open('plan')
     await this.panel.locator('[data-category=achievement]').click()

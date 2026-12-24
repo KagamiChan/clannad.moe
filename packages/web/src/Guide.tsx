@@ -12,7 +12,6 @@ import {
   useState,
 } from 'react'
 import { useAtom, useAtomValue } from 'jotai'
-import { ArrowLeft } from 'lucide-react'
 import { useLocation, useHydrated, useNavigate, useRouter, useRouterState } from '@tanstack/react-router'
 import { SideSheet } from '@/components/ui/sheet'
 import { cn, isImeKey } from '@/lib/utils'
@@ -20,14 +19,13 @@ import { SiteFooter, SiteHeader, SkipLink } from './SiteShell'
 import type { Section } from '@clannad/core/types'
 import { cacheChapter } from './chapter-content'
 import type { ChapterContent } from './chapter-types'
-import type { Chart } from './chart'
+import type { Chart, ChartView } from './chart'
 import { ReferenceOverlay } from './comment-body'
 import { NodeDetailPanel } from './node-detail-panel'
 import { plannerState } from './node-schema'
 import { displayKinds } from './presentation'
 import { ChapterHeader } from './chapter-header'
 import { GuideMasthead } from './guide-masthead'
-import { MobileCompanionBar } from './mobile-companion-bar'
 import { MobileRouteMenu, RouteSidebar } from './route-sidebar'
 import { useMediaQuery } from './use-media-query'
 import './style.css'
@@ -72,7 +70,7 @@ declare module '@tanstack/react-router' {
   interface HistoryState {
     guideCursor?: number
     guideStep?: string
-    guideSelect?: boolean
+    guideSelect?: ChartView
   }
 }
 
@@ -126,7 +124,7 @@ export function Guide({
   const [companionTab, setCompanionTab] = useAtom(companionTabAtom)
   const replayTarget = useAtomValue(plannerReplayAtom)
   const target = useAtomValue(plannerTargetAtom)
-  const [history, setHistory] = useAtom(plannerHistoryAtom)
+  const history = useAtomValue(plannerHistoryAtom)
   const overlay = useAtomValue(plannerOverlayAtom)
 
   const [searchOpen, setSearchOpen] = useState(false)
@@ -134,8 +132,8 @@ export function Guide({
   const [railPublicOpen, setRailPublicOpen] = useState(false)
   const mobile = useMediaQuery('(max-width: 760px)')
   const [sheet, setSheet] = useState<HTMLElement | null>(null)
+  const [readingNode, setReadingNode] = useState<string>()
   const [suppressedStep, setSuppressedStep] = useState<{ id: string; index: number } | null>(null)
-  const [mobileBarOpen, setMobileBarOpen] = useState(false)
 
   const menu = panel === 'menu'
   const companionOpen = panel === 'companion'
@@ -180,8 +178,11 @@ export function Guide({
 
   const sectionId = data?.sectionId ?? pendingSectionId ?? 'intro'
   // Observe resolved visits so router links, search and planner steps share the same stack.
-  const [visits, setVisits] = useState<{ entries: { sectionId: string; nodeId: string }[]; cursor: number }>(() =>
-    n ? { entries: [{ sectionId, nodeId: focus }], cursor: 0 } : { entries: [], cursor: -1 },
+  const [visits, setVisits] = useState<{
+    entries: { sectionId: string; nodeId: string; view?: ChartView }[]
+    cursor: number
+  }>(() =>
+    n ? { entries: [{ sectionId, nodeId: focus, view: guideSelect }], cursor: 0 } : { entries: [], cursor: -1 },
   )
   const { entries, cursor } = visits
   const current = entries[cursor]
@@ -190,7 +191,10 @@ export function Guide({
     if (guideCursor !== undefined && replay?.sectionId === sectionId && replay.nodeId === focus) {
       setVisits({ entries, cursor: guideCursor })
     } else {
-      setVisits({ entries: [...entries.slice(0, cursor + 1), { sectionId, nodeId: focus }], cursor: cursor + 1 })
+      setVisits({
+        entries: [...entries.slice(0, cursor + 1), { sectionId, nodeId: focus, view: guideSelect }],
+        cursor: cursor + 1,
+      })
     }
   }
 
@@ -202,7 +206,7 @@ export function Guide({
       void navigate({
         ...sectionLink(entry.sectionId, lang),
         search: { node: entry.nodeId },
-        state: { guideCursor: index },
+        state: { guideCursor: index, guideSelect: entry.view },
         resetScroll: false,
       })
     }
@@ -251,17 +255,13 @@ export function Guide({
     (next: Panel) => {
       setSearchOpen(false)
       setRailPublicOpen(false)
-      if (next === 'companion') setMobileBarOpen(false)
-      if (next === null) {
-        setMobileBarOpen(false)
-      }
       setPanel(next)
     },
-    [setMobileBarOpen, setPanel],
+    [setPanel],
   )
 
   const jumpToNode = useCallback(
-    (section: string, id: string, mode: 'jump' | 'select' = 'jump', replace = false) => {
+    (section: string, id: string, view?: ChartView, replace = false) => {
       setSuppressedStep(null)
       switchPanel(null)
       if (section === 'guide') {
@@ -269,7 +269,7 @@ export function Guide({
         return
       }
       if (section === sectionId && id === focus) {
-        setRepeat((previous) => ({ seq: previous.seq + 1, key: locationKey, mode }))
+        setRepeat((previous) => ({ seq: previous.seq + 1, key: locationKey, mode: view ? 'select' : 'jump' }))
         if (!replace) return
       }
       void navigate({
@@ -277,7 +277,7 @@ export function Guide({
         search: { node: id || undefined },
         hash: '',
         replace,
-        state: { guideSelect: mode === 'select' },
+        state: { guideSelect: view },
         resetScroll: false,
       })
     },
@@ -286,7 +286,7 @@ export function Guide({
 
   const hash = useRouterState({ select: (state) => (state.status === 'idle' ? state.location.hash : '') })
   useEffect(() => {
-    if (data && hash && hash !== 'main') jumpToNode(data.sectionId, hash, 'jump', true)
+    if (data && hash && hash !== 'main') jumpToNode(data.sectionId, hash, undefined, true)
   }, [data, hash, jumpToNode])
 
   useEffect(() => {
@@ -300,10 +300,7 @@ export function Guide({
       }
       if (guideStep) {
         setSuppressedStep({ id: guideStep, index })
-        if (mobile) {
-          setPanel(null)
-          setMobileBarOpen(true)
-        }
+        if (mobile) setPanel(null)
       } else {
         switchPanel(null)
       }
@@ -483,6 +480,7 @@ export function Guide({
 
   const navigation = { lang, sectionId, saveCounts, route: branch?.id, switchPanel }
   const chartOverlay = overlay ? plan?.overlay : undefined
+  const readingRoute = companionOpen && companionTab === 'plan' && !!chartOverlay
   const hasOverlay = Boolean(target && chartOverlay)
   const rail = useMemo(
     () => (effectiveSidebarCollapsed ? { open: railPublicOpen, onOpenChange: setRailPublicOpen } : undefined),
@@ -503,7 +501,9 @@ export function Guide({
             mode: repeat.mode && repeat.key === locationKey ? repeat.mode : guideSelect ? 'select' : 'jump',
             zoom,
             onZoomChange: setZoom,
-            onSelect: (node) => jumpToNode(sectionId, node.id, 'select'),
+            onReadingNode: readingRoute ? setReadingNode : undefined,
+            selection: guideCursor === undefined ? undefined : guideSelect,
+            onSelect: (node, view) => jumpToNode(sectionId, node.id, view),
             visited: value,
             met,
             onJump: (ref) => jumpToNode(ref.sectionId, ref.nodeId),
@@ -522,6 +522,7 @@ export function Guide({
       nodeDrawerOpen,
       locationKey,
       guideSelect,
+      guideCursor,
       zoom,
       setZoom,
       jumpToNode,
@@ -530,6 +531,7 @@ export function Guide({
       met,
       lang,
       chartOverlay,
+      readingRoute,
     ],
   )
 
@@ -585,15 +587,6 @@ export function Guide({
         <GuideChartContext value={chart}>{children}</GuideChartContext>
       </main>
 
-      {mobileBarOpen && atStep && !panel && !nodeDrawerOpen && target && (
-        <MobileCompanionBar
-          lang={lang}
-          title={activeTargetTitle}
-          onExpand={() => openCompanion('plan')}
-          onClose={() => setMobileBarOpen(false)}
-        />
-      )}
-
       {companionOpen && (
         <SideSheet
           key="companion"
@@ -612,6 +605,8 @@ export function Guide({
               retry={plannerResource.failed || indexResource.failed ? retryPlanner : undefined}
               focus={focus || data?.nodes.find((node) => node.dateRole === 'entry')?.id || ''}
               plan={plan}
+              sectionId={sectionId}
+              readingNode={readingRoute ? readingNode : undefined}
               onJumpStep={jumpToStep}
               onViewChart={() => {
                 if (n) setSuppressedStep({ id: n.id, index: locationIndex })
@@ -624,7 +619,6 @@ export function Guide({
         </SideSheet>
       )}
 
-      {/* Node Details Drawer (with back-strip to My Guide whenever a target is active) */}
       {nodeDrawerOpen && data && attribution && n && (
         <SideSheet
           key={focus}
@@ -641,18 +635,6 @@ export function Guide({
           ref={setSheet}
           onClose={close}
         >
-          {target && (
-            <button
-              type="button"
-              className="back-to-companion mb-3 flex w-full items-center gap-1.5 rounded-lg border border-[var(--accent-sky-border)] bg-[var(--accent-sky-soft)]/80 px-2.5 py-1.5 text-left text-xs font-semibold text-[var(--accent-sky-deep)] transition-colors hover:bg-[var(--accent-sky-soft)]"
-              onClick={() => openCompanion('plan')}
-            >
-              <ArrowLeft size={13} strokeWidth={2.2} className="shrink-0" aria-hidden="true" />
-              <span className="min-w-0 wrap-anywhere">
-                {m.ui_companion_back_to_plan({ target: activeTargetTitle }, locale)}
-              </span>
-            </button>
-          )}
           <ReferenceOverlay value={chartOverlay}>
             <NodeDetailPanel
               attribution={attribution}
@@ -670,14 +652,7 @@ export function Guide({
               jumpToNode={jumpToNode}
               navigateNode={navigateNode}
               planner={kindById ? plannerState(kindById.get(n.id)!, n.id, chartOverlay) : undefined}
-              planFromHere={
-                target && companion?.domain.canContinue(n.id, target, history, plan)
-                  ? () => {
-                      setHistory({ start: n.id, school: history.school })
-                      openCompanion('plan')
-                    }
-                  : undefined
-              }
+              plan={chartOverlay ? plan : undefined}
             />
           </ReferenceOverlay>
         </SideSheet>

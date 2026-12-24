@@ -1532,6 +1532,7 @@ export function createPathPlanner(data: PlannerGraph, ranking: Ranking = 'normal
       nodes: new Set<string>(),
       edges: new Set<string>(),
       critical: new Set<string>(),
+      free: new Set<string>(),
       traps: new Set<string>(),
       trapEdges: new Set<string>(),
     }
@@ -1615,6 +1616,7 @@ export function createPathPlanner(data: PlannerGraph, ranking: Ranking = 'normal
       })
       if (!options.length) return
       const free: string[] = []
+      const rejoins: string[] = []
       const traps: string[] = []
       // A flavor option can rejoin the recommended continuation without
       // another player choice or an extra condition.
@@ -1648,6 +1650,9 @@ export function createPathPlanner(data: PlannerGraph, ranking: Ranking = 'normal
           }
           traps.push(option.to)
           continue
+        }
+        if (alternative.next && alternative.next.node === next.next?.node && !alternative.next.node.hidden) {
+          rejoins.push(option.to + '--' + alternative.next.node.id)
         }
         // An alternative can bypass a later decision without contributing
         // any of its own menus to the displayed path.
@@ -1721,7 +1726,16 @@ export function createPathPlanner(data: PlannerGraph, ranking: Ranking = 'normal
         unresolvedAlternatives,
         conditional: false,
       }
-      if (isKeyChoice(step)) {
+      if (kind === 'free') {
+        // Only the goal-specific search above can establish freedom. A shared
+        // successor is useful for drawing a join but cannot establish it.
+        overlay.free.add(step.choice)
+        for (const other of free) {
+          overlay.free.add(other)
+          overlay.edges.add(node.id + '--' + other)
+        }
+        for (const edge of rejoins) overlay.edges.add(edge)
+      } else {
         overlay.critical.add(step.choice)
         overlay.nodes.add(node.id)
         overlay.nodes.add(step.choice)

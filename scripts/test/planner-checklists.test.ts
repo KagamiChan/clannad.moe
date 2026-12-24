@@ -671,9 +671,17 @@ test('choices affecting only a different route or orb are optional for the endin
     ['fujibayashi_0490', 'fujibayashi_0010', 'fujibayashi_0280', 'fujibayashi_0300'],
     ['tomoyo_0950', 'tomoyo_0870', 'tomoyo_0870', 'tomoyo_0890'],
   ]) {
-    const step = planner.plan(target, [], { start }).choices.find((c) => c.menu === menu)!
+    const plan = planner.plan(target, [], { start })
+    const step = plan.choices.find((c) => c.menu === menu)!
+    for (const option of [step.choice, other]) {
+      assert.ok(plan.overlay!.free.has(option))
+      assert.ok(plan.overlay!.edges.has(menu + '--' + option))
+    }
     assert.ok(!isKeyChoice(step))
     assert.deepEqual(step.free, [other])
   }
   assert.ok(checklist('tomoyo_0930').has('tomoyo_0880'))
+  const orb = planWithPrerequisites('tomoyo_0930')
+  assert.ok(orb.overlay!.critical.has('tomoyo_0880'))
+  assert.ok(!orb.overlay!.free.has('tomoyo_0890'))
 })

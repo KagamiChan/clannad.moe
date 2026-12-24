@@ -40,7 +40,15 @@ import {
 
 type GuideCompanionProps = Pick<
   PlannerControls,
-  'focus' | 'plan' | 'onJumpStep' | 'onViewChart' | 'nodeIndex' | 'savePoints' | 'steamMenus'
+  | 'focus'
+  | 'sectionId'
+  | 'readingNode'
+  | 'plan'
+  | 'onJumpStep'
+  | 'onViewChart'
+  | 'nodeIndex'
+  | 'savePoints'
+  | 'steamMenus'
 > & {
   lang: Lang
   companion?: CompanionBundle

@@ -663,10 +663,7 @@
 }
 @media (max-width: 760px) {
   .app:has(.drawer) .zoom { visibility: hidden; }
-  .app:has(.mobile-companion-bar) .planner-target-pill { display: none; }
   .app .viewport { --sheet-space: 29dvh; }
-  .app:has(.mobile-companion-bar) .zoom { margin-bottom: 52px; }
-  .app:has(.mobile-companion-bar) .minimap { bottom: 100px; }
   .app .chapter-title { display: flex; flex-direction: column; gap: 1px; }
   .app .chapter-title h1 { font-size: 1.04rem; }
   .app .tools { padding: 0; gap: 4px; }

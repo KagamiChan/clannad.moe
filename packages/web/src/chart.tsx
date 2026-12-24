@@ -214,6 +214,8 @@ function releaseCameraGutters(element: HTMLElement) {
   if (left >= 0 && left + element.clientWidth <= width && element.scrollTop >= y) setCameraGutters(element, 0, 0)
 }
 
+export type ChartView = { left: number; top: number; zoom: number }
+
 export function Chart({
   data,
   attribution,
@@ -225,6 +227,8 @@ export function Chart({
   mode = 'jump',
   zoom,
   onZoomChange,
+  onReadingNode,
+  selection,
   onSelect,
   onJump,
   visited,
@@ -244,7 +248,9 @@ export function Chart({
   mode?: 'jump' | 'select'
   zoom: number
   onZoomChange: (next: number) => void
-  onSelect: (n: GraphNode) => void
+  onReadingNode?: (id: string | undefined) => void
+  selection?: ChartView
+  onSelect: (n: GraphNode, view: ChartView) => void
   onJump: (target: { sectionId: string; nodeId: string }) => void
   visited: string[]
   met: string[]
@@ -349,7 +355,13 @@ export function Chart({
 
   const [showMap, setShowMap] = useState(false)
   const lastLocate = useRef(locateSeq)
-  const pendingFocus = useRef<{ id: string; smooth: boolean; select: boolean; locate: boolean } | null>(null)
+  const pendingFocus = useRef<{
+    id: string
+    smooth: boolean
+    select: boolean
+    locate: boolean
+    view?: ChartView
+  } | null>(null)
   const readingOrder = useMemo(() => {
     if (!layout) return []
     return Object.keys(layout.nodes).sort((left, right) => {
@@ -381,21 +393,27 @@ export function Chart({
   const visitedSet = useMemo(() => new Set(visited), [visited])
   const metSet = useMemo(() => new Set(met), [met])
 
-  const onSelectRef = useRef(onSelect)
+  const onSelectRef = useRef({ onSelect, effectiveZoom })
   const onJumpRef = useRef(onJump)
   useLayoutEffect(() => {
-    onSelectRef.current = onSelect
+    onSelectRef.current = { onSelect, effectiveZoom }
     onJumpRef.current = onJump
-  }, [onSelect, onJump])
+  }, [onSelect, onJump, effectiveZoom])
 
-  const handleSelect = useCallback((node: GraphNode) => onSelectRef.current(node), [])
+  const handleSelect = useCallback((node: GraphNode) => {
+    const el = pane.current!
+    const { onSelect, effectiveZoom } = onSelectRef.current
+    onSelect(node, { left: el.scrollLeft, top: el.scrollTop, zoom: effectiveZoom })
+  }, [])
   const handleJump = useCallback((target: { sectionId: string; nodeId: string }) => onJumpRef.current(target), [])
   const handleHoverStart = useCallback((id: string) => setHovered(id), [])
   const handleHoverEnd = useCallback((id: string) => setHovered((cur) => (cur === id ? '' : cur)), [])
 
   const mounted = useRef(false)
   const zoomAnchor = useRef<Pt | null>(null)
+  const mobileReturn = useRef<ChartView | undefined>(undefined)
   const cancelFocus = useCallback(() => {
+    mobileReturn.current = undefined
     if (pendingFocus.current?.smooth) {
       const el = pane.current
       el?.scrollTo({ top: el.scrollTop, left: el.scrollLeft, behavior: 'instant' })
@@ -405,21 +423,28 @@ export function Chart({
 
   // History state can change before the closing drawer releases its node.
   // Read the mode and breakpoint with each focus request, without treating it as another jump.
-  const focusContext = useEffectEvent(() => ({ mode, desktopSheet }))
+  const focusContext = useEffectEvent(() => ({ mode, desktopSheet, selection }))
 
   useLayoutEffect(() => {
-    const { mode, desktopSheet } = focusContext()
+    const { mode, desktopSheet, selection } = focusContext()
     const locate = locateSeq !== lastLocate.current
     lastLocate.current = locateSeq
     const initial = !mounted.current
     mounted.current = true
+    // A mobile sheet can move the selected card into its uncovered area.
+    // Return to the original chart on dismissal unless the player moved it.
+    const selected = mode === 'select' && !locate ? selection : undefined
+    const view = desktopSheet ? selected : !focus ? mobileReturn.current : undefined
+    mobileReturn.current = !desktopSheet && focus ? selected : undefined
+    if (view) setFitZoom(view.zoom)
     const restored = desktopSheet
       ? undefined
       : pane.current?.querySelector<HTMLElement>('[data-node]:focus-within')?.dataset.node
-    const id = focus || (initial ? firstNode : restored)
+    const id = focus || (initial || view ? firstNode : restored)
     pendingFocus.current = id
       ? {
           id,
+          view,
           locate,
           smooth:
             Boolean(focus) &&
@@ -474,6 +499,11 @@ export function Chart({
     if (embedded || !el || !layout) return
     const center = () => {
       const request = pendingFocus.current
+      if (request?.view) {
+        const { left, top } = request.view
+        el.scrollTo({ left, top, behavior: 'instant' })
+        return
+      }
       const node = request && layout.nodes[request.id]
       const anchor = zoomAnchor.current
       if (!anchor && !node) return
@@ -558,6 +588,15 @@ export function Chart({
       // The content width includes any Locate gutters still needed by the camera.
       const naturalRight = Math.max(0, element.firstElementChild!.clientWidth - element.clientWidth)
       setOverlaySpaceHeld(desktopSheet && (!!sheet || element.scrollLeft > naturalRight + 0.5))
+      if (onReadingNode && overlay) {
+        const top = (element.scrollTop - canvasOrigin(element).y) / effectiveZoom
+        onReadingNode(
+          readingOrder.find((id) => {
+            const node = layout.nodes[id]
+            return node.y + node.height > top && overlay.nodes.has(id)
+          }),
+        )
+      }
     }
     const updateResize = () => {
       setPaneWidth(element.clientWidth)
@@ -587,7 +626,7 @@ export function Chart({
       element.removeEventListener('scroll', onScroll)
       observer.disconnect()
     }
-  }, [layout, effectiveZoom, embedded, focus, sheet, desktopSheet])
+  }, [layout, effectiveZoom, embedded, focus, sheet, desktopSheet, overlay, onReadingNode, readingOrder])
 
   const fitChart = useCallback(() => {
     const element = pane.current
@@ -843,7 +882,7 @@ const ChartNodeItem = memo(function ChartNodeItem({
   focused: boolean
   focusSeq?: number
   detailOpen: boolean
-  planner?: 'path' | 'critical' | 'trap'
+  planner?: ReturnType<typeof plannerState>
   onSelect: (n: GraphNode) => void
   onJump: (target: { sectionId: string; nodeId: string }) => void
   onHoverStart: (id: string) => void

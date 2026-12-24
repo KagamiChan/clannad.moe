@@ -20,6 +20,8 @@ export type SaveControls = {
 export type PlannerControls = {
   savePoints?: ActiveSavePoints
   focus: string
+  sectionId: string
+  readingNode?: string
   target: string
   onTarget: (id: string) => void
   plan?: ReturnType<PlannerDomain['buildActivePlan']>

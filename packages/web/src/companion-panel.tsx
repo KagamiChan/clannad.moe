@@ -793,6 +793,28 @@ function ActivePlanView({ model, planner, chosen, activePlan, onTabChange }: Act
   const targetMeta = achievement ? undefined : model.nodeIndex?.get(chosen.id)?.endingMeta
   const note = targetMeta?.guideNote
   const noteSegments = targetMeta?.guideNoteSegments
+  const { readingNode } = planner
+  const section = readingNode && pathPlanner.sectionOf(readingNode)
+  const first = activePlan.path[0]
+  const outsideRoute = first && !activePlan.path.some((id) => pathPlanner.sectionOf(id) === planner.sectionId)
+  const position = readingNode ? activePlan.path.indexOf(readingNode) : -1
+  const nearby =
+    position < 0
+      ? []
+      : activePlan.choices
+          .filter(
+            (step) =>
+              (step.visit >= position || step.choice === readingNode) && pathPlanner.sectionOf(step.menu) === section,
+          )
+          .slice(0, 3)
+  function nearbyAnswer(step: Plan['choices'][number]) {
+    if (step.choice === step.menu) return m.ui_plan_menu_exit({}, locale)
+    if (step.kind !== 'free') return displayTitle(step.choice)
+    const choices = [step.choice, ...step.free]
+    const order = plannerData.questions[step.menu]
+    if (order) choices.sort((a, b) => order.indexOf(a) - order.indexOf(b))
+    return m.ui_plan_free_choice({}, locale) + localeSeparator(lang) + choices.map(displayTitle).join(localeSlash(lang))
+  }
   const startLabel = history.start
     ? displayTitle(history.start)
     : isAfterTarget
@@ -862,6 +884,46 @@ function ActivePlanView({ model, planner, chosen, activePlan, onTabChange }: Act
               {m.ui_plan_overlay({}, locale)}
             </Toggle>
           </div>
+        )}
+        {outsideRoute && activePlan.overlay && (
+          <button
+            type="button"
+            data-route-start
+            className={cn(linkClass, 'mt-2 text-xs')}
+            onClick={() => planner.onJumpStep(pathPlanner.sectionOf(first), first)}
+          >
+            {m.ui_plan_route_start({ chapter: model.chapterTitle(pathPlanner.sectionOf(first)) }, locale)}
+          </button>
+        )}
+        {section && nearby.length > 0 && (
+          <section className="mt-2" data-plan-nearby>
+            <h3 className="mb-1 text-xs font-semibold text-[var(--ink-secondary)]">
+              {m.ui_plan_nearby({ chapter: model.chapterTitle(section) }, locale)}
+            </h3>
+            <ol className="divide-y divide-[var(--border-soft)] rounded-lg border border-[var(--border-soft)] bg-white">
+              {nearby.map((step) => (
+                <li key={step.visit}>
+                  <button
+                    type="button"
+                    className="grid w-full gap-0.5 rounded-lg px-2 py-1 text-left text-xs wrap-anywhere hover:bg-[var(--accent-sky-soft)]"
+                    data-read-menu={step.menu}
+                    onClick={() => planner.onJumpStep(section, step.menu)}
+                  >
+                    <span className="text-[var(--ink-secondary)]">{displayTitle(step.menu)}</span>
+                    <span className="font-semibold text-[var(--accent-leaf)]">
+                      {step.conditional === true && (
+                        <span>
+                          {m.ui_plan_pick_if_shown({}, locale)}
+                          {localeSeparator(lang)}
+                        </span>
+                      )}
+                      {nearbyAnswer(step)}
+                    </span>
+                  </button>
+                </li>
+              ))}
+            </ol>
+          </section>
         )}
         {note && (
           <p className="mt-1.5 mb-0 rounded-lg border border-[var(--border-soft)] bg-white px-2.5 py-1.5 text-[0.76rem] leading-relaxed text-[var(--ink-secondary)]">
@@ -1057,12 +1119,14 @@ function ActivePlanView({ model, planner, chosen, activePlan, onTabChange }: Act
       )}
       {/* Keep unresolved choices visible alongside known traps. */}
       {!effectiveAchieved && (ready || conditional) && count > 0 && (
-        <section className="grid gap-2" aria-label={m.ui_plan_choices({}, locale)}>
-          <PlanChecklist model={model} planner={planner} decisions={decisions} showReplay={showReplay} jump={jump} />
-          {ready && activePlan.choices.every((step) => step.kind === 'free' || decisions.includes(step)) && (
-            <p className="m-0 text-xs text-muted-foreground">{m.ui_plan_unlisted({}, locale)}</p>
-          )}
-        </section>
+        <DisclosureCard key={'choices-' + target} data-plan-checklist summary={m.ui_plan_choices({}, locale)}>
+          <section className="mt-2 grid gap-2">
+            <PlanChecklist model={model} planner={planner} decisions={decisions} showReplay={showReplay} jump={jump} />
+            {ready && activePlan.choices.every((step) => step.kind === 'free' || decisions.includes(step)) && (
+              <p className="m-0 text-xs text-muted-foreground">{m.ui_plan_unlisted({}, locale)}</p>
+            )}
+          </section>
+        </DisclosureCard>
       )}
 
       {!effectiveAchieved && notes.length > 0 && (

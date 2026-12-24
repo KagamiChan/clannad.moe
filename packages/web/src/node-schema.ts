@@ -37,6 +37,7 @@ export function isReplay(node: { returnsToReducedMenu?: boolean; jumps: readonly
 
 export function plannerState(kind: CardKind, id: string, overlay?: PathOverlay) {
   if (kind === 'option' && overlay?.critical.has(id)) return 'critical'
+  if (kind === 'option' && overlay?.free.has(id) && !overlay.traps.has(id)) return 'free'
   if (overlay?.nodes.has(id)) return 'path'
   if (overlay?.traps.has(id)) return 'trap'
 }

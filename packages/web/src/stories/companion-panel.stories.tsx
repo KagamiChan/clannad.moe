@@ -158,6 +158,7 @@ function CompanionSheetDemo({
             history,
             onHistory: setHistory,
             onJumpStep: () => {},
+            sectionId: 'public/apr-18',
             onViewChart: () => {},
             overlay,
             onOverlay: setOverlay,
