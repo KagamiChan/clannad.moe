@@ -178,6 +178,14 @@ structure RuleKind where
   kind : String
   deriving FromJson, Repr, Inhabited
 
+structure ShrinkingQuiz where
+  menus : Array String
+  winningChoices : Array String
+  wrongChoices : Array String
+  goodEnding : String
+  badEnding : String
+  deriving FromJson, Repr, Inhabited, DecidableEq
+
 structure Node where
   persistentGuard : Option RuleKind := none
   conditionMatch : Option ConditionMatch := none
@@ -203,6 +211,7 @@ structure Node where
   jumps : Array Jump
   routeBadges : Array Badge
   comment : Option Comment := none
+  shrinkingQuiz : Option ShrinkingQuiz := none
   deriving FromJson, Repr, Inhabited
 
 structure SourcePoint where

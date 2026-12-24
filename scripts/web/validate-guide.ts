@@ -606,7 +606,7 @@ export function validateLocalesAndUi(guide: LoadedGuide, planner: PlannerGraph, 
           for (const rule of node.comment.rules ?? []) referenced.add(rule.textId)
           if (node.comment.titleId) referenced.add(node.comment.titleId)
           referenced.add(node.comment.summaryId)
-          referenced.add(node.comment.cautionId)
+          if (node.comment.cautionId) referenced.add(node.comment.cautionId)
           if (node.comment.optionGroups.length > 0) {
             check(
               node.comment.eventNoteId === undefined,
@@ -621,7 +621,7 @@ export function validateLocalesAndUi(guide: LoadedGuide, planner: PlannerGraph, 
           if (node.comment.selectId) referenced.add(node.comment.selectId)
           selectComments.push({ node, comment: node.comment })
           for (const group of node.comment.optionGroups) {
-            referenced.add(group.eventNoteId)
+            if (group.eventNoteId) referenced.add(group.eventNoteId)
             for (const choice of group.choices) optionChips.push({ node, ref: choice.choiceRef })
           }
         }
@@ -921,11 +921,11 @@ export function validateLocalesAndUi(guide: LoadedGuide, planner: PlannerGraph, 
       check(typeof comment.titleId === 'string', `manual comment titleId ${entry.id}`)
       if (comment.titleId) manualKeys.add(comment.titleId)
       manualKeys.add(comment.summaryId)
-      manualKeys.add(comment.cautionId)
+      if (comment.cautionId) manualKeys.add(comment.cautionId)
       if (comment.eventNoteId) manualKeys.add(comment.eventNoteId)
       if (comment.selectId) manualKeys.add(comment.selectId)
       for (const group of comment.optionGroups) {
-        manualKeys.add(group.eventNoteId)
+        if (group.eventNoteId) manualKeys.add(group.eventNoteId)
         for (const choice of group.choices) if (choice.textId) manualKeys.add(choice.textId)
       }
     }

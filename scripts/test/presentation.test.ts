@@ -501,6 +501,65 @@ test('drawer, cached reading and full Markdown agree on node facts in every loca
             [0, 1, 0],
           )
         }
+        if (id === 'apr15_0080') {
+          assert.equal(facts.hasCommentNoteBody, false, id)
+          assert.equal(facts.noteHeading, undefined, id)
+          assert.ok(!groups.some((g) => g.kind === 'commentNote'), id)
+          assert.ok(html.includes(ui.ui_caution) && exported.includes('**' + ui.ui_caution + '**'), id)
+        }
+        if (id === 'nagisa_0290' || id === 'nagisa_0300') {
+          assert.equal(facts.hasCommentNoteBody, true, id)
+          assert.ok(facts.noteHeading, id)
+          assert.ok(drawer.includes('data-note='), id)
+        }
+        if (drawer.includes('data-note-tier="info"')) {
+          const infoStart = drawer.indexOf('data-note-tier="info"')
+          const openEnd = drawer.indexOf('>', infoStart)
+          let depth = 1
+          let infoEnd = -1
+          const divTag = /<\/?div\b[^>]*>/g
+          divTag.lastIndex = openEnd + 1
+          for (let match = divTag.exec(drawer); match; match = divTag.exec(drawer)) {
+            if (match[0].startsWith('</')) depth--
+            else if (!match[0].endsWith('/>')) depth++
+            if (depth === 0) {
+              infoEnd = match.index
+              break
+            }
+          }
+          assert.ok(infoEnd > openEnd, id + ' info card closing tag found')
+          const infoInner = drawer.slice(openEnd + 1, infoEnd)
+          assert.ok(!infoInner.includes('data-detail-card'), id + ' must not nest detail cards inside info card')
+          assert.ok(!infoInner.includes('data-caution'), id + ' must not nest caution card inside info card')
+        }
+        if (facts.model.semanticKind === 'condition' && facts.caution && facts.continuations.length > 0) {
+          assert.deepEqual(
+            drawer.match(/data-condition-basis|data-caution|data-condition-outcomes/g),
+            ['data-condition-basis', 'data-caution', 'data-condition-outcomes'],
+            id,
+          )
+        }
+        if (['apr14_0080', 'misae_0020', 'nagisa_2010'].includes(id)) {
+          assert.ok(drawer.includes('data-note-tier="info"'), id)
+          assert.ok(drawer.includes('data-note-tier="emphasis"') && drawer.includes('data-caution'), id)
+        }
+        if (
+          ['apr14_0090', 'apr14_0100', 'apr15_0090', 'apr15_0100', 'misae_0030', 'misae_0040', 'misae_0050'].includes(
+            id,
+          )
+        ) {
+          assert.equal(facts.borrowed?.hasDisclosure, true, id)
+          assert.equal(facts.borrowed?.hasCaution, true, id)
+          const disclosureIdx = drawer.indexOf('data-parent-menu-notes=')
+          assert.ok(disclosureIdx > -1, id)
+          const detailsTag = drawer.slice(
+            drawer.lastIndexOf('<details', disclosureIdx),
+            drawer.indexOf('>', disclosureIdx) + 1,
+          )
+          assert.ok(!/\bopen\b/.test(detailsTag), id + ' parent menu caution must remain collapsed')
+          const summaryBlock = drawer.slice(disclosureIdx).split('</summary>')[0]
+          assert.ok(summaryBlock.includes(ui.ui_caution), id)
+        }
         if (id === 'apr15_0120' || id === 'apr15_0130') {
           assert.equal(facts.borrowed?.hasCaution, false, id)
           const summaryBlock = drawer.split('data-parent-menu-notes=')[1].split('</summary>')[0]
@@ -2204,11 +2263,8 @@ test('unified semantic projection preserves parity across detail, chapter readin
   assert.equal(nagisa0300.groups[1].label, ui.ui_note_label + ' · Deciding where to look')
 
   const apr150080 = apr15.content.nodes.find((n: ChapterContent['nodes'][number]) => n.id === 'apr15_0080')!
-  assert.deepEqual(groupTags(apr150080), ['menu', 'commentNote', 'caution'])
-  assert.equal(
-    apr150080.groups[1].label,
-    ui.ui_note_label + ' · Library: A strange girl invites you to share her lunch',
-  )
+  assert.deepEqual(groupTags(apr150080), ['menu', 'caution'])
+  assert.equal(apr150080.groups[1].label, ui.ui_caution)
 
   assert.deepEqual(groupTags(apr150110), ['menu', 'commentNote', ui.ui_choice_path, 'checklist', 'outcome'])
   assert.equal(apr150110.groups[1].label, ui.ui_note_label + ' · A girl alone in the courtyard')
@@ -2380,6 +2436,95 @@ test('NodeDetailHeader planner badges, ending safeTag card slots, and path-scope
   }
 })
 
+test('Fuko prank menus derive retry outcomes without duplicating them in choice hints across locales', () => {
+  const fuukoNeutral = guide.sections.get('fuuko')!
+  const apr18Neutral = guide.sections.get('public/apr-18')!
+  const gunfightNeutral = guide.sections.get('gunfight')!
+
+  for (const key of searchLocales) {
+    const lang = languageFromPrefix(key)!
+    const context = commentContext(key)
+    const steamMenus = localizeMenus(
+      menuTable,
+      readLocale(key, 'menus.json').values,
+      context.nodeIndex,
+      guide.exits,
+      context.core,
+    )
+    const fuuko = localizeSection(fuukoNeutral, readLocale(key, 'sections/fuuko.json').values, {
+      ...context,
+      choices: liveChoiceNodes(menuTable),
+      liveMenuIds: [...liveChoices],
+    })
+    const fuukoAttribution = buildOptionAttribution(fuuko, eventMarks)
+    const factsFor = (section: Section, attribution: ReturnType<typeof buildOptionAttribution>, id: string) =>
+      nodeFacts(
+        section,
+        section.nodes.find((item) => item.id === id)!,
+        lang,
+        {
+          attribution,
+          steamMenus,
+          skipExplanation: () => undefined,
+        },
+      )
+
+    for (const [menuId, unconditionalIds, conditionalIds] of [
+      ['fuuko_0190', ['fuuko_0410', 'fuuko_0420'], ['fuuko_0200', 'fuuko_0210']],
+      ['fuuko_0490', ['fuuko_0510', 'fuuko_0520'], ['fuuko_0500', 'fuuko_0530']],
+    ] as const) {
+      const facts = factsFor(fuuko, fuukoAttribution, menuId)
+      assert.equal(facts.hint, undefined, `${key} ${menuId} should omit redundant choice hint`)
+      const choices = new Map(facts.menus.flatMap((menu) => menu.choices.map((c) => [c.nodeId, c])))
+      for (const optionId of unconditionalIds) {
+        const outcome = choices.get(optionId)?.outcome
+        assert.equal(outcome?.kind, 'retry', `${key} ${menuId} -> ${optionId} should derive unconditional retry`)
+        assert.ok(outcome?.text.trim(), `${key} ${menuId} -> ${optionId} should carry retry outcome text`)
+      }
+      for (const optionId of conditionalIds) {
+        const outcome = choices.get(optionId)?.outcome
+        assert.equal(
+          outcome?.kind,
+          'conditional-retry',
+          `${key} ${menuId} -> ${optionId} should derive conditional retry`,
+        )
+      }
+    }
+
+    const facts0660 = factsFor(fuuko, fuukoAttribution, 'fuuko_0660')
+    const choices0660 = new Map(facts0660.menus.flatMap((menu) => menu.choices.map((c) => [c.nodeId, c])))
+    assert.equal(choices0660.get('fuuko_0700')?.outcome?.kind, 'retry', `${key} fuuko_0700 should derive retry`)
+    assert.ok(choices0660.get('fuuko_0700')?.outcome?.text.trim(), `${key} fuuko_0700 should carry retry text`)
+    assert.equal(choices0660.get('fuuko_0680')?.outcome?.kind, 'conditional-retry')
+    assert.equal(choices0660.get('fuuko_0710')?.outcome?.kind, 'conditional-retry')
+    assert.ok(facts0660.hint, `${key} fuuko_0660 should retain non-derivable April 29 rules`)
+    const hintText = selectSegmentText(facts0660.hint.segments)
+    assert.doesNotMatch(hintText, /\{\d+\}/, `${key} fuuko_0660 hint must resolve all placeholders`)
+    assert.equal(hintText.split('\n').length, 3, `${key} fuuko_0660 hint should keep heading and bullets 2 and 3`)
+    const refNodeIds = facts0660.hint.segments
+      .filter((segment) => segment.kind === 'ref' && segment.ref.kind === 'node')
+      .map((segment) => (segment.kind === 'ref' && segment.ref.kind === 'node' ? segment.ref.nodeId : ''))
+    assert.deepEqual(
+      refNodeIds,
+      ['fuuko_0720', 'fuuko_0630', 'fuuko_0650', 'fuuko_0670', 'fuuko_0690'],
+      `${key} fuuko_0660 hint should link bullets 2 and 3 without referencing fuuko_0700`,
+    )
+
+    for (const [neutral, sectionId, nodeId] of [
+      [apr18Neutral, 'public/apr-18', 'apr18_0420'],
+      [gunfightNeutral, 'gunfight', 'gunfight_0180'],
+    ] as const) {
+      const localized = localizeSection(neutral, readLocale(key, `sections/${sectionId}.json`).values, {
+        ...context,
+        choices: liveChoiceNodes(menuTable),
+        liveMenuIds: [...liveChoices],
+      })
+      const facts = factsFor(localized, buildOptionAttribution(localized, eventMarks), nodeId)
+      assert.ok(facts.hint && selectSegmentText(facts.hint.segments).trim(), `${key} ${nodeId} must retain hint`)
+    }
+  }
+})
+
 test('choice-option replay outcomes render in Direct outcome card before downstream, siblings, and parent notes', async () => {
   const server = await presentationServer()
   onTestFinished(() => server.close())
@@ -2426,17 +2571,17 @@ test('choice-option replay outcomes render in Direct outcome card before downstr
     })
   }
 
-  // 1. fuuko_0410 (unconditional parentRetry, no continuations): Direct outcome card, no empty footer without planFromHere
-  const fuuko = renderNode('fuuko', 'fuuko_0410')
+  // 1. fuuko_0700 (unconditional parentRetry, no continuations): Direct outcome card, no empty footer without planFromHere
+  const fuuko = renderNode('fuuko', 'fuuko_0700')
   assert.ok(fuuko.includes(ui.ui_option_direct_outcome))
   assert.ok(
     fuuko.indexOf('data-source-context=') < fuuko.indexOf('data-option-direct-outcome=') &&
       fuuko.indexOf('data-option-direct-outcome=') < fuuko.indexOf('data-sibling-options=') &&
       fuuko.indexOf('data-sibling-options=') < fuuko.indexOf('data-parent-menu-notes='),
   )
-  assert.ok(fuuko.indexOf('data-retry-target="fuuko_0190"') < fuuko.indexOf('data-sibling-options='))
-  assert.ok(!fuuko.includes('role="none"'), 'fuuko_0410 without planFromHere should omit footer separator')
-  const fuukoWithPlan = renderNode('fuuko', 'fuuko_0410', { planFromHere: () => {} })
+  assert.ok(fuuko.indexOf('data-retry-target="fuuko_0660"') < fuuko.indexOf('data-sibling-options='))
+  assert.ok(!fuuko.includes('role="none"'), 'fuuko_0700 without planFromHere should omit footer separator')
+  const fuukoWithPlan = renderNode('fuuko', 'fuuko_0700', { planFromHere: () => {} })
   assert.ok(fuukoWithPlan.includes('data-start-plan=') && fuukoWithPlan.includes('role="none"'))
 
   // 2. nagisa_0320 (conditional parentRetry + optionPaths + continuation): Direct outcome before downstream, continuation in footer

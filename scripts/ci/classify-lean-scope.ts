@@ -14,6 +14,8 @@ export type ScopeResult = {
 export const VERIFICATION_INPUT_PATTERNS: readonly string[] = [
   'formal/**',
   'tools/*.py',
+  'tools/requirements-test.txt',
+  'pytest.ini',
   'packages/core/**',
   'scripts/planner/**',
   'scripts/verify/**',
@@ -159,6 +161,9 @@ export function classifyVerificationFile(rawFile: string): VerificationDomain {
     file.startsWith('formal/Kanon/') ||
     file.startsWith('formal/Air/') ||
     file === 'formal/SteamVerify.lean' ||
+    file === 'tools/conftest.py' ||
+    file === 'tools/requirements-test.txt' ||
+    file === 'pytest.ini' ||
     STEAM_CHECK_MODULES.has(file) ||
     STEAM_TOOL_SCRIPTS.has(file)
   ) {
@@ -188,16 +193,64 @@ export function classifyVerificationFile(rawFile: string): VerificationDomain {
   return 'both'
 }
 
-export function classifyScope(options: { eventName: string; changedFiles: readonly string[] | null }): ScopeResult {
-  if (options.eventName !== 'pull_request') {
-    return { runSteam: true, runClannad: true }
-  }
+const ZERO_SHA_RE = /^0+$/
 
-  if (options.changedFiles === null) {
+export function isZeroSha(sha: string | undefined): boolean {
+  const trimmed = sha?.trim() ?? ''
+  return trimmed.length > 0 && ZERO_SHA_RE.test(trimmed)
+}
+
+export function classifyScope(options: {
+  eventName: string
+  changedFiles: readonly string[] | null
+  pushForced?: boolean
+  pushBefore?: string
+  pushAfter?: string
+  fallbackWarning?: string
+}): ScopeResult {
+  if (options.eventName !== 'pull_request' && options.eventName !== 'push') {
     return {
       runSteam: true,
       runClannad: true,
-      warning: 'PR merge parents unavailable; running both Steam and CLANNAD verification.',
+      warning:
+        options.fallbackWarning ??
+        `Event '${options.eventName || 'unknown'}' runs full verification; running both Steam and CLANNAD verification.`,
+    }
+  }
+
+  if (options.eventName === 'push') {
+    if (options.pushForced) {
+      return {
+        runSteam: true,
+        runClannad: true,
+        warning: 'Force push detected; running both Steam and CLANNAD verification.',
+      }
+    }
+    if (options.pushBefore !== undefined && (!options.pushBefore.trim() || isZeroSha(options.pushBefore))) {
+      return {
+        runSteam: true,
+        runClannad: true,
+        warning: 'Push base SHA is missing or all zeros; running both Steam and CLANNAD verification.',
+      }
+    }
+    if (options.pushAfter !== undefined && (!options.pushAfter.trim() || isZeroSha(options.pushAfter))) {
+      return {
+        runSteam: true,
+        runClannad: true,
+        warning: 'Push head SHA is missing or all zeros; running both Steam and CLANNAD verification.',
+      }
+    }
+  }
+
+  if (options.changedFiles === null) {
+    const defaultWarning =
+      options.eventName === 'pull_request'
+        ? 'PR merge parents unavailable; running both Steam and CLANNAD verification.'
+        : 'Push diff range unavailable; running both Steam and CLANNAD verification.'
+    return {
+      runSteam: true,
+      runClannad: true,
+      warning: options.fallbackWarning ?? defaultWarning,
     }
   }
 
@@ -247,10 +300,85 @@ function readPullRequestChangedFiles(): string[] | null {
     .filter(Boolean)
 }
 
+function readPushChangedFiles(before: string, after: string): { changedFiles: string[] | null; warning?: string } {
+  const trimmedBefore = before.trim()
+  const trimmedAfter = after.trim()
+  if (!trimmedBefore || isZeroSha(trimmedBefore)) {
+    return {
+      changedFiles: null,
+      warning: 'Push base SHA is missing or all zeros; running both Steam and CLANNAD verification.',
+    }
+  }
+  if (!trimmedAfter || isZeroSha(trimmedAfter)) {
+    return {
+      changedFiles: null,
+      warning: 'Push head SHA is missing or all zeros; running both Steam and CLANNAD verification.',
+    }
+  }
+
+  if (!gitRefExists(`${trimmedBefore}^{commit}`)) {
+    try {
+      execFileSync('git', ['fetch', '--no-tags', '--depth=1', 'origin', trimmedBefore], { stdio: 'ignore' })
+    } catch {
+      return {
+        changedFiles: null,
+        warning: `Unable to fetch push base commit ${trimmedBefore}; running both Steam and CLANNAD verification.`,
+      }
+    }
+  }
+
+  if (!gitRefExists(`${trimmedBefore}^{commit}`) || !gitRefExists(`${trimmedAfter}^{commit}`)) {
+    return {
+      changedFiles: null,
+      warning: `Push commit range ${trimmedBefore}..${trimmedAfter} unavailable; running both Steam and CLANNAD verification.`,
+    }
+  }
+
+  try {
+    const stdout = execFileSync(
+      'git',
+      ['-c', 'core.quotePath=false', 'diff', '--name-only', trimmedBefore, trimmedAfter],
+      { encoding: 'utf8' },
+    )
+    return {
+      changedFiles: stdout
+        .split(/\r?\n/)
+        .map((line) => line.trim())
+        .filter(Boolean),
+    }
+  } catch {
+    return {
+      changedFiles: null,
+      warning: `git diff failed for push range ${trimmedBefore}..${trimmedAfter}; running both Steam and CLANNAD verification.`,
+    }
+  }
+}
+
 function main(): void {
   const eventName = process.env.EVENT_NAME ?? ''
-  const changedFiles = eventName === 'pull_request' ? readPullRequestChangedFiles() : []
-  const result = classifyScope({ eventName, changedFiles })
+  let result: ScopeResult
+  if (eventName === 'pull_request') {
+    result = classifyScope({ eventName, changedFiles: readPullRequestChangedFiles() })
+  } else if (eventName === 'push') {
+    const pushBefore = process.env.PUSH_BEFORE ?? ''
+    const pushAfter = process.env.PUSH_AFTER ?? ''
+    const pushForced = process.env.PUSH_FORCED === 'true'
+    if (pushForced) {
+      result = classifyScope({ eventName, changedFiles: null, pushForced: true })
+    } else {
+      const { changedFiles, warning } = readPushChangedFiles(pushBefore, pushAfter)
+      result = classifyScope({
+        eventName,
+        changedFiles,
+        pushForced: false,
+        pushBefore,
+        pushAfter,
+        fallbackWarning: warning,
+      })
+    }
+  } else {
+    result = classifyScope({ eventName, changedFiles: [] })
+  }
 
   if (result.warning) {
     console.log(`::warning::${result.warning}`)

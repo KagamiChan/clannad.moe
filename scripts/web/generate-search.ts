@@ -286,6 +286,7 @@ export function generateSearchIndexes(
           nodeIndex,
           endingSummaries: summaryMap,
           routeText: routeTextResolver(source.core),
+          eventMarks: manifest.assets?.eventMarks,
         })
       } catch (error) {
         throw new Error(`Search index: unable to localize ${lang}/${section.sectionId}`, { cause: error })
