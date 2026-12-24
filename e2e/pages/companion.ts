@@ -1,4 +1,6 @@
-import { expect, type Locator, type Page } from '@playwright/test'
+import { mkdir, mkdtemp, copyFile, writeFile } from 'node:fs/promises'
+import path from 'node:path'
+import { test, expect, type Page } from '@playwright/test'
 
 export class CompanionPanel {
   readonly page: Page
@@ -35,7 +37,7 @@ export class CompanionPanel {
     return this.panel.locator('[data-target-picker=achievement]')
   }
   get saveInput() {
-    return this.panel.locator('.save-import input[accept=".sav"]')
+    return this.panel.locator('.save-import input[webkitdirectory]')
   }
   orbInput() {
     return this.panel.locator('.orb-count input')
@@ -74,8 +76,13 @@ export class CompanionPanel {
     return this.panel.locator(`[data-plan-history="${menuId}"]`).selectOption(value)
   }
 
-  uploadSaves(files: Parameters<Locator['setInputFiles']>[0]) {
-    return this.saveInput.setInputFiles(files)
+  async uploadSaves(file: string | { name: string; mimeType: string; buffer: Buffer }) {
+    const root = test.info().outputDir
+    await mkdir(root, { recursive: true })
+    const folder = await mkdtemp(path.join(root, 'savedata-'))
+    if (typeof file === 'string') await copyFile(file, path.join(folder, path.basename(file)))
+    else await writeFile(path.join(folder, file.name), file.buffer)
+    await this.saveInput.setInputFiles(folder)
   }
 
   async applySave() {

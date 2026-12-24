@@ -179,7 +179,6 @@ export function GameMenu({
             }}
             summary={m.ui_plan_missing_option({ choice: suggested.text }, { locale: lang })}
           >
-            <p className="mt-1.5 text-xs">{m.ui_plan_review_earlier({}, { locale: lang })}</p>
             {scope}
           </DisclosureCard>
         )}

@@ -47,13 +47,12 @@ test('static Alert notices and interactive reset banner omit live roles while Li
   const cleared = await polite.innerText()
 
   // Invalid save import announces assertively without role="alert" on the mounted error box.
-  const fileInput = page.locator('input[type="file"][accept=".sav"]')
   const broken = {
     name: 'broken.sav',
     mimeType: 'application/octet-stream',
     buffer: Buffer.from('not a valid save'),
   }
-  await fileInput.setInputFiles(broken)
+  await companion.uploadSaves(broken)
   const saveError = page.locator('.save-error')
   await expect(saveError).toBeVisible()
   await expect(saveError).not.toHaveAttribute('role')
@@ -70,7 +69,7 @@ test('static Alert notices and interactive reset banner omit live roles while Li
     })
     observer.observe(region, { childList: true, characterData: true, subtree: true })
   })
-  await fileInput.setInputFiles(broken)
+  await companion.uploadSaves(broken)
   await expect(polite).not.toHaveText(cleared)
   await expect(polite).toHaveText(/\S/)
   await expect(assertive).toHaveAttribute('data-repeated', 'true')
@@ -78,7 +77,7 @@ test('static Alert notices and interactive reset banner omit live roles while Li
 
   // Valid save import announces completion summary politely.
   const validSave = makeRealLiveGlobalSave({ 0: 3 })
-  await fileInput.setInputFiles({
+  await companion.uploadSaves({
     name: 'save999.sav',
     mimeType: 'application/octet-stream',
     buffer: Buffer.from(validSave),

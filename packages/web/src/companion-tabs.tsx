@@ -15,7 +15,7 @@ import { cn } from '@/lib/utils'
 import { localeSentenceJoin, localeSeparator, sectionTitle, m, routeLabel, type Lang } from './i18n'
 import { schoolClearLabel } from './school-label'
 import { countSchoolClears } from '@clannad/core/progress'
-import { ProgressTab, saveImportNote } from './progress-panel'
+import { ProgressTab, SpecialEventsList, saveImportNote } from './progress-panel'
 import type { CompanionModel, OrbPreview, PlannerControls, ProgressControls, SaveControls } from './companion-model'
 import type { PlannerDomain, TargetGroup } from './planner-domain'
 
@@ -152,6 +152,7 @@ export function CompanionTabs({
   const chosen = achievement ?? item
   const orbCount = countOrbs(progress)
   const locale = { locale: lang }
+  const [editingEvents, setEditingEvents] = useState(false)
   const [dragging, setDragging] = useState(false)
   const schoolClearsCount = countSchoolClears(progress)
   const afterStoryUnlocked = schoolClearsCount >= AFTER_STORY_CLEAR_FLAGS.length
@@ -163,7 +164,7 @@ export function CompanionTabs({
   const switching = !!chosen && picking
   const body = useRef<HTMLDivElement>(null)
   // Only move focus when a user action replaces the control that had it.
-  const focusAfterChange = useRef<'plan' | 'save' | 'recommendations' | null>(null)
+  const focusAfterChange = useRef<'plan' | 'save' | 'recommendations' | 'events' | 'edit-events' | null>(null)
   useLayoutEffect(() => {
     const destination = focusAfterChange.current
     if (!destination) return
@@ -175,19 +176,23 @@ export function CompanionTabs({
       const recommendations =
         destination === 'recommendations' && panel.querySelector<HTMLDetailsElement>('[data-smart-next]')
       if (recommendations) recommendations.open = true
+      const planControl = '[data-resume-target], [data-change-target], [data-category][aria-pressed=true]'
       const control = panel.querySelector<HTMLElement>(
-        destination === 'save'
-          ? '[data-save-heading]'
-          : recommendations
-            ? '[data-smart-next] summary'
-            : '[data-resume-target], [data-change-target], [data-category][aria-pressed=true]',
+        {
+          plan: planControl,
+          recommendations: recommendations ? '[data-smart-next] summary' : planControl,
+          save: '[data-save-heading]',
+          events: '[data-events-back]',
+          'edit-events': '[data-edit-events]',
+        }[destination],
       )
-      if (destination === 'save' || recommendations) control?.scrollIntoView({ block: 'start' })
+      if (destination === 'save' || destination === 'edit-events' || recommendations)
+        control?.scrollIntoView({ block: 'start' })
       else panel.scrollTo(0, 0)
       control?.focus({ preventScroll: true })
     })
     return () => cancelAnimationFrame(frame)
-  }, [tab, picking, switching, target])
+  }, [tab, picking, switching, target, editingEvents])
   const labels = variantChoiceLabels(planner.steamMenus?.menus ?? [], planner.plan?.path ?? [], history.current)
   const displayTitle = (id: string) => {
     return labels.get(id) ?? index?.get(id)?.text ?? id
@@ -260,7 +265,10 @@ export function CompanionTabs({
   return (
     <Tabs
       value={tab}
-      onValueChange={(value) => onTabChange(value as CompanionTab)}
+      onValueChange={(value) => {
+        setEditingEvents(false)
+        onTabChange(value as CompanionTab)
+      }}
       className={cn(
         'companion-panel min-h-0 flex-1 text-[0.84rem] transition-colors',
         dragging && 'ring-2 ring-inset ring-[var(--accent-gold)]',
@@ -278,6 +286,7 @@ export function CompanionTabs({
         setDragging(false)
         if (!event.dataTransfer.types.includes('Files')) return
         onTabChange('progress')
+        setEditingEvents(false)
         void save.onImportSave(droppedSaves(event.dataTransfer))
       }}
     >
@@ -307,7 +316,7 @@ export function CompanionTabs({
       )}
 
       <SideSheetBody ref={body} flush className="flex flex-col gap-2 pt-2 guide-mobile:gap-1 guide-mobile:pt-1.5">
-        {tab === 'progress' && (
+        {tab === 'progress' && !editingEvents && (
           <Card variant="warm" className="companion-summary flex flex-wrap items-center gap-2.5 p-3">
             <div className="grid min-w-0 flex-1 basis-36 gap-2 text-xs font-medium tabular-nums">
               <div className="grid gap-1">
@@ -471,7 +480,34 @@ export function CompanionTabs({
           )}
         </TabsContent>
         <TabsContent value="progress" className="progress-panel flex min-w-0 flex-col gap-4">
-          <ProgressTab model={model} save={save} dragging={dragging} />
+          {editingEvents ? (
+            <>
+              <Button
+                variant="ghost"
+                size="sm"
+                className="self-start"
+                data-events-back
+                onClick={() => {
+                  focusAfterChange.current = 'edit-events'
+                  setEditingEvents(false)
+                }}
+              >
+                <ArrowLeft size={14} aria-hidden="true" />
+                {m.ui_companion_tab_progress({}, locale)}
+              </Button>
+              <SpecialEventsList model={model} />
+            </>
+          ) : (
+            <ProgressTab
+              model={model}
+              save={save}
+              dragging={dragging}
+              onEditEvents={() => {
+                focusAfterChange.current = 'events'
+                setEditingEvents(true)
+              }}
+            />
+          )}
         </TabsContent>
       </SideSheetBody>
     </Tabs>

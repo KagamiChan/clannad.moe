@@ -2,11 +2,10 @@
 
 Select the PC `SAVEDATA` or `savedata_zh` folder or its parent `CLANNAD` in My Progress.
 The guide requests read-only directory access where supported and otherwise
-uses a directory file input. You can also choose a single file, drop several
-files, or drop a folder in browsers that expose directory entries. The guide
+uses a directory file input. Browsers with directory drag-and-drop also accept a folder. The guide
 never uploads or modifies saves.
 
-Reading a file creates a local report. You can open a slot's chapter immediately,
+The global save identifies each collected Light Orb from its first-award flag. The folder report lists collected sources and lets the player inspect the remaining known sources before syncing. You can open a slot's chapter immediately,
 even when the folder contains a global save. Review the global changes separately.
 A change only takes effect when you press **Sync**. Canceling, looking at a
 different slot or following a chapter link leaves the local record untouched.
@@ -17,12 +16,11 @@ The Steam English edition uses `SAVEDATA/save999.sav`. The Steam Simplified Chin
 On Steam Deck, also check the Proton prefix under `steamapps/compatdata/324160`.
 If both subfolders contain `.sav` files or the selection includes both `save999.sav`
 and `global.sav`, the guide leaves progress unchanged and asks you to select one
-edition’s folder. This also applies to files dropped without folder paths.
+edition’s folder.
 Only `.sav` files count, regardless of case. The reader identifies containers
 by content and prefers a valid `global.sav`, then `save999.sav`, then renamed copies.
 It skips unsupported files and reports an error without changing progress if
-there is neither a valid global save nor a valid slot. A single file with any
-other extension is rejected before reading its contents.
+there is neither a valid global save nor a valid slot.
 
 ## Binding ownership
 
@@ -249,8 +247,7 @@ registers alone would not resolve that case.
 ### `read.sav`
 
 `read.sav` stores which dialogue text has been displayed. That is not route or
-event completion, so the guide does not import it. Folder scans note its presence without reading its contents. A standalone file is rejected with the
-same localized unsupported-format message as any other unsupported save.
+event completion, so the guide does not import it. Folder scans note its presence without reading its contents.
 
 ## Import behaviour
 
@@ -283,8 +280,7 @@ applying. Unrelated edits survive the sync.
 - A valid saved orb count replaces the current count exactly, including a lower
   count after the game spends an orb. An unknown count leaves the count alone.
 - Unavailable flag values leave the corresponding marks alone.
-- A single malformed, unsupported or non-`.sav` file shows a concise localized error
-  and makes no progress change.
+- A folder containing no supported saves shows a localized error.
 - When the held count matches the checked sources minus the Fuko spend
   (bounded to 0–13), editing those marks updates the count. Otherwise the
   browser keeps the manual or imported count and offers a one-click sync.

@@ -1,7 +1,7 @@
-import { describeSave, isSaveFileName, parseSaveBuffer, parseSaveFolder, type SaveReport } from '@clannad/core/save'
+import { isSaveFileName, parseSaveFolder, type SaveReport } from '@clannad/core/save'
 
 type Folder = { name: string; files: File[] }
-export type SaveSource = File | Promise<Folder>
+export type SaveSource = Promise<Folder>
 
 export class MultipleSaveEditionsError extends Error {}
 
@@ -70,8 +70,7 @@ export async function inputFolder(selection: File[]): Promise<Folder> {
 export function droppedSaves(data: DataTransfer): SaveSource {
   // Capture entries synchronously while the drag data store is accessible.
   const entries = Array.from(data.items, (item) => item.webkitGetAsEntry?.()).filter((entry) => entry != null)
-  const files = Array.from(data.files)
-  if (!entries.some((entry) => entry.isDirectory)) return files.length === 1 ? files[0] : inputFolder(files)
+  if (entries.length !== 1 || !entries[0].isDirectory) return Promise.reject(new Error('Select a save folder'))
   return readEntries(entries)
 }
 
@@ -96,10 +95,6 @@ async function readEntries(entries: FileSystemEntry[]): Promise<Folder> {
 }
 
 export async function readSaves(source: SaveSource) {
-  if (source instanceof File) {
-    if (!isSaveFileName(source.name)) throw new Error('Unsupported extension')
-    return { report: describeSave(parseSaveBuffer(new Uint8Array(await source.arrayBuffer()))), fileName: source.name }
-  }
   const { name, files } = await source
   const saves = []
   for (const file of files) {

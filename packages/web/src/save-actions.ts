@@ -22,7 +22,7 @@ import {
 
 export type LoadedSaveReport = SaveReport & {
   fileName: string
-  folder?: Awaited<ReturnType<typeof readSaves>>['folder']
+  folder: Awaited<ReturnType<typeof readSaves>>['folder']
   sync?: SaveSyncSummary
   kept?: SaveChange[]
 }

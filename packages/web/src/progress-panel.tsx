@@ -10,7 +10,6 @@ import {
   AlertCircle,
   ArrowRight,
   CheckCircle2,
-  FileUp,
   FolderOpen,
   LockKeyhole,
   Minus,
@@ -30,7 +29,7 @@ import { linkClass, pivotClass, type CompanionModel, type SaveControls } from '.
 import { manifest } from './manifest'
 import { inputFolder, pickFolder } from './save-files'
 import {
-  eventKeys,
+  orbKeys,
   derivedOrbCount,
   plannerClearKey,
   spend,
@@ -73,7 +72,6 @@ function changeLabel(change: SaveChange, lang: Lang) {
 }
 
 const marks = manifest.assets?.eventMarks ?? []
-const SAVE_SYNCED_EVENTS = new Set(eventKeys.values())
 
 function saveFactLabel(lang: Lang, key: SaveFactKey): string {
   if (key === 'orbs') return m.ui_save_fact_orbs({}, { locale: lang })
@@ -97,15 +95,18 @@ type ProgressProps = {
   dragging: boolean
 }
 
-export function ProgressTab({ model, save, dragging }: ProgressProps) {
+export function ProgressTab({ model, save, dragging, onEditEvents }: ProgressProps & { onEditEvents: () => void }) {
   return (
     <>
+      {model.domain && model.nodeIndex && <OrbSources model={model} domain={model.domain} />}
       <SaveImportCard model={model} save={save} dragging={dragging} />
       <Separator />
       <LightOrbTracker model={model} />
       {model.domain && model.nodeIndex && <Milestones model={model} domain={model.domain} />}
       <Separator />
-      <SpecialEventsList model={model} />
+      <Button variant="outline" size="sm" data-edit-events onClick={onEditEvents}>
+        {m.ui_edit_events({}, { locale: model.lang })}
+      </Button>
       <Separator />
       <ResetProgressControl lang={model.lang} save={save} />
     </>
@@ -126,9 +127,9 @@ function SaveImportCard({ model, save, dragging }: ProgressProps) {
   const { lang } = model
   const locale = { locale: lang }
   const { lastSync, saveReport, saveBusy, saveError, onImportSave } = save
+  const hydrated = useHydrated()
   const canPickFolder =
-    useHydrated() &&
-    (typeof window.showDirectoryPicker === 'function' || 'webkitdirectory' in HTMLInputElement.prototype)
+    hydrated && (typeof window.showDirectoryPicker === 'function' || 'webkitdirectory' in HTMLInputElement.prototype)
   const folderInput = useRef<HTMLInputElement>(null)
   const announce = useAnnounce()
   const resultRef = useRef<HTMLDivElement>(null)
@@ -154,15 +155,13 @@ function SaveImportCard({ model, save, dragging }: ProgressProps) {
     if (saveReport && saveReport !== prevReportRef.current) {
       const loc = { locale: lang }
       const { sync } = saveReport
-      const summary = saveReport.import.inspectOnly
-        ? m.ui_save_import_inspect_only({}, loc)
-        : !sync
-          ? m.ui_save_loaded({}, loc)
-          : isFreshSave(saveReport)
-            ? m.ui_companion_save_blank({}, loc)
-            : sync?.orbsAfter !== undefined && sync.schoolClearsCount !== undefined && sync.clearedTotal !== undefined
-              ? m.ui_companion_save_summary({ orbs: sync.orbsAfter, school: sync.schoolClearsCount }, loc)
-              : m.ui_save_partial({}, loc)
+      const summary = !sync
+        ? m.ui_save_loaded({}, loc)
+        : isFreshSave(saveReport)
+          ? m.ui_companion_save_blank({}, loc)
+          : sync?.orbsAfter !== undefined && sync.schoolClearsCount !== undefined && sync.clearedTotal !== undefined
+            ? m.ui_companion_save_summary({ orbs: sync.orbsAfter, school: sync.schoolClearsCount }, loc)
+            : m.ui_save_partial({}, loc)
       announce(summary)
       resultRef.current?.focus({ preventScroll: true })
       resultRef.current?.scrollIntoView({ block: 'start' })
@@ -210,7 +209,7 @@ function SaveImportCard({ model, save, dragging }: ProgressProps) {
             {m.ui_companion_save_summary({ orbs: lastSync.orbs, school: lastSync.schoolClears }, locale)}
           </Alert>
         )}
-        {canPickFolder && (
+        {canPickFolder ? (
           <>
             <Button
               type="button"
@@ -240,32 +239,9 @@ function SaveImportCard({ model, save, dragging }: ProgressProps) {
               }}
             />
           </>
+        ) : (
+          hydrated && <p className="text-sm">{m.ui_save_folder_unavailable({}, locale)}</p>
         )}
-        <Button
-          asChild
-          variant="outline"
-          className={cn(
-            'relative w-full focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-ring',
-            saveBusy && 'pointer-events-none opacity-55',
-          )}
-        >
-          <label>
-            <FileUp size={15} strokeWidth={2} aria-hidden="true" />
-            <span>{m.ui_save_import_button({}, locale)}</span>
-            <input
-              type="file"
-              accept=".sav"
-              className="sr-only"
-              aria-label={m.ui_save_import_button({}, locale)}
-              disabled={saveBusy}
-              onChange={(event) => {
-                const file = event.target.files?.[0]
-                event.target.value = ''
-                if (file) void onImportSave(file)
-              }}
-            />
-          </label>
-        </Button>
         <p className="mt-1.5 mb-0 flex items-center gap-1 text-[0.72rem] text-muted-foreground">
           <LockKeyhole size={11} className="shrink-0" aria-hidden="true" />
           <span>{m.ui_companion_save_privacy({}, locale)}</span>
@@ -307,6 +283,28 @@ function SlotJump({ model, section, find }: { model: CompanionModel; section?: s
 
 type ReportProps = { model: CompanionModel; saveReport: LoadedSaveReport }
 
+function SaveOrbSources({ report, lang }: { report: LoadedSaveReport; lang: Lang }) {
+  const flags = report.import.clears?.filter(({ flag }) => orbKeys.has(plannerClearKey(flag)))
+  if (!flags?.length) return null
+  const names = (obtained: boolean) =>
+    flags
+      .filter(({ cleared }) => cleared === obtained)
+      .flatMap(({ flag }) => clearLabels[flag].map((id) => saveTitle(lang, id)))
+  const obtained = names(true)
+  const missing = names(false)
+  return (
+    <section className="mt-3 space-y-1.5 text-sm" data-save-orb-sources>
+      <h5 className="font-semibold">{m.ui_orbs_obtained({ count: obtained.length }, { locale: lang })}</h5>
+      {obtained.length > 0 && <p className="text-[var(--accent-leaf)]">{obtained.join(localeSeparator(lang))}</p>}
+      {missing.length > 0 && (
+        <DisclosureCard className="p-2" summary={m.ui_orbs_missing({ count: missing.length }, { locale: lang })}>
+          <p className="mt-2">{missing.join(localeSeparator(lang))}</p>
+        </DisclosureCard>
+      )}
+    </section>
+  )
+}
+
 function SaveReportView({
   model,
   saveReport,
@@ -346,13 +344,14 @@ function SaveReportView({
         </Badge>
       </div>
       <p className="mt-1.5 mb-0 wrap-break-word text-xs text-muted-foreground">
-        {folder ? m.ui_save_scanned({ count: folder.count }, locale) : m.ui_save_import_file({}, locale)}
+        {m.ui_save_scanned({ count: folder.count }, locale)}
         {colon}
         <code className="rounded bg-muted px-1.5 py-px text-[0.74rem] text-foreground">
-          {folder ? folder.name || m.ui_save_selection({}, locale) : saveReport.fileName}
+          {folder.name || m.ui_save_selection({}, locale)}
         </code>
       </p>
-      {folder && folder.slots.length > 0 && (
+      {save.review && <SaveOrbSources report={saveReport} lang={lang} />}
+      {folder.slots.length > 0 && (
         <section className="mt-3 max-h-64 overflow-y-auto text-xs">
           <h5 className="mb-1 font-semibold">{m.ui_save_recent({}, locale)}</h5>
           {folder.slots.map((slot) => (
@@ -376,41 +375,33 @@ function SaveReportView({
           ))}
         </section>
       )}
-      {folder?.hasReadSav && <p className="mt-1 mb-0 text-xs text-muted-foreground">{m.ui_save_read({}, locale)}</p>}
-      {saveReport.kind === 'global' ? (
+      {folder.hasReadSav && <p className="mt-1 mb-0 text-xs text-muted-foreground">{m.ui_save_read({}, locale)}</p>}
+      {saveReport.kind === 'global' && (
         <details className="mt-2 text-xs">
           <summary className="cursor-pointer font-medium text-[var(--ink-secondary)]">
             {m.ui_save_file_values({}, locale)}
-            {folder && localeSeparator(lang) + saveReport.fileName}
+            {localeSeparator(lang) + saveReport.fileName}
           </summary>
           {facts}
         </details>
-      ) : (
-        facts
       )}
-      <div className="mt-2">
-        {saveReport.import.inspectOnly ? (
-          <Alert variant="info">
-            {m.ui_save_import_inspect_only({}, locale)}{' '}
-            {!folder && <SlotJump model={model} section={saveReport.slotSectionId} find={save.onFindScene} />}
-          </Alert>
-        ) : save.review ? (
-          <>
-            <p className="mb-2 text-xs text-muted-foreground">{m.ui_save_loaded({}, locale)}</p>
+      {!saveReport.import.inspectOnly && (
+        <div className="mt-2">
+          {save.review ? (
             <SaveChanges
               key={JSON.stringify([saveReport.fileName, save.review.changes])}
               model={model}
               review={save.review}
               onApply={save.onApply}
             />
-          </>
-        ) : (
-          <>
-            <h5 className="mb-1.5 text-xs font-semibold">{m.ui_save_import_applied({}, locale)}</h5>
-            <SaveSyncResult model={model} saveReport={saveReport} />
-          </>
-        )}
-      </div>
+          ) : (
+            <>
+              <h5 className="mb-1.5 text-xs font-semibold">{m.ui_save_import_applied({}, locale)}</h5>
+              <SaveSyncResult model={model} saveReport={saveReport} />
+            </>
+          )}
+        </div>
+      )}
     </div>
   )
 }
@@ -471,7 +462,6 @@ function SaveChanges({
       </Button>
       {accepted && (
         <>
-          <p className="m-0 text-muted-foreground">{m.ui_save_diff_hint({}, locale)}</p>
           <ul className="divide-y divide-border">
             {rows.map((change) => {
               const title = changeLabel(change, lang)
@@ -761,7 +751,7 @@ function LightOrbTracker({ model }: { model: CompanionModel }) {
       <p className="m-0 text-[0.74rem] leading-relaxed text-muted-foreground" id="orb-count-hint">
         {m.ui_light_orbs_count_hint({}, locale)}
       </p>
-      {domain && <OrbSources model={model} domain={domain} />}
+      {domain && <OrbAdjustments model={model} domain={domain} />}
     </section>
   )
 }
@@ -771,21 +761,9 @@ type PlannerProgressProps = {
   domain: NonNullable<CompanionModel['domain']>
 }
 
-function OrbSources({ model, domain }: PlannerProgressProps) {
-  const {
-    lang,
-    orbCount,
-    progress,
-    schoolClearsCount,
-    markSchool,
-    onOrbCountChange,
-    onToggle,
-    nodeIndex,
-    displayTitle,
-    chapterTitle,
-    choose,
-  } = model
-  const { schoolOrder, orbTargets, pathPlanner, orbKeys } = domain
+function OrbAdjustments({ model, domain }: PlannerProgressProps) {
+  const { lang, orbCount, progress, schoolClearsCount, markSchool, onOrbCountChange, onToggle } = model
+  const { schoolOrder, orbKeys } = domain
   const locale = { locale: lang }
   const derivedCount = derivedOrbCount(progress, orbKeys)
   return (
@@ -819,60 +797,83 @@ function OrbSources({ model, domain }: PlannerProgressProps) {
         />
         {m.ui_plan_spent({}, locale)}
       </label>
-      {nodeIndex && (
-        <DisclosureCard className="mt-2.5" summary={m.ui_companion_orb_list_toggle({}, locale)}>
-          {[false, true].map((after) => {
-            const sources = orbTargets.filter((item) => (pathPlanner.sectionOf(item.id) === 'after-story') === after)
-            return (
-              <div key={String(after)} className="mt-3 text-xs">
-                <h4 className="font-semibold text-[var(--accent-sky-deep)]">
-                  {after ? 'AFTER STORY' : m.ui_route_era_school({}, locale)}
-                  {localeParens(lang, String(sources.length))}
-                </h4>
-                <ul className="divide-y divide-border">
-                  {sources.map((item) => {
-                    const key = item.flag !== undefined ? plannerClearKey(item.flag) : ''
-                    const obtained = Boolean(key && progress.includes(key))
-                    return (
-                      <li key={item.id} className="flex items-center justify-between gap-2 py-1.5">
-                        <label className="flex min-w-0 flex-1 cursor-pointer items-center gap-2">
-                          {key && (
-                            <input
-                              type="checkbox"
-                              data-orb-source={item.flag}
-                              checked={obtained}
-                              className="size-3.5 shrink-0 accent-[var(--accent-sky)]"
-                              onChange={() => onToggle(key)}
-                            />
-                          )}
-                          <span className={cn('min-w-0 wrap-anywhere', obtained && 'text-[var(--accent-leaf)]')}>
-                            {displayTitle(item.id)}
-                            <small className="mt-0.5 block text-[11px] text-muted-foreground">
-                              {chapterTitle(pathPlanner.sectionOf(item.id))}
-                            </small>
-                          </span>
-                        </label>
-                        {!obtained && (
-                          <button type="button" className={pivotClass} onClick={() => choose(item.id)}>
-                            {m.ui_companion_get_orb({}, locale)}
-                            <span className="sr-only">
-                              {m.ui_companion_get_orb_target({ target: displayTitle(item.id) }, locale)}
-                            </span>
-                            <span aria-hidden="true" className="ml-1">
-                              →
-                            </span>
-                          </button>
-                        )}
-                      </li>
-                    )
-                  })}
-                </ul>
-              </div>
-            )
-          })}
-        </DisclosureCard>
-      )}
     </>
+  )
+}
+
+function OrbSources({ model, domain }: PlannerProgressProps) {
+  const { lang, progress, displayTitle, chapterTitle, onToggle, choose } = model
+  const { orbTargets, pathPlanner } = domain
+  const locale = { locale: lang }
+  const obtained = orbTargets.filter((item) => item.flag !== undefined && progress.includes(plannerClearKey(item.flag)))
+  return (
+    <DisclosureCard
+      className="mb-2"
+      summary={
+        <>
+          <span>
+            {m.ui_orbs_obtained({ count: obtained.length }, locale)}
+            {localeSeparator(lang)}
+            {m.ui_companion_orb_list_toggle({}, locale)}
+          </span>
+          {obtained.length > 0 && (
+            <span className="mt-1 block font-normal text-[var(--accent-leaf)] group-open:hidden">
+              {obtained.map((item) => displayTitle(item.id)).join(localeSeparator(lang))}
+            </span>
+          )}
+        </>
+      }
+    >
+      {[false, true].map((after) => {
+        const sources = orbTargets.filter((item) => (pathPlanner.sectionOf(item.id) === 'after-story') === after)
+        return (
+          <div key={String(after)} className="mt-3 text-xs">
+            <h4 className="font-semibold text-[var(--accent-sky-deep)]">
+              {after ? 'AFTER STORY' : m.ui_route_era_school({}, locale)}
+              {localeParens(lang, String(sources.length))}
+            </h4>
+            <ul className="divide-y divide-border">
+              {sources.map((item) => {
+                const key = item.flag !== undefined ? plannerClearKey(item.flag) : ''
+                const obtained = Boolean(key && progress.includes(key))
+                return (
+                  <li key={item.id} className="flex items-center justify-between gap-2 py-1.5">
+                    <label className="flex min-w-0 flex-1 cursor-pointer items-center gap-2">
+                      {key && (
+                        <input
+                          type="checkbox"
+                          data-orb-source={item.flag}
+                          checked={obtained}
+                          className="size-3.5 shrink-0 accent-[var(--accent-sky)]"
+                          onChange={() => onToggle(key)}
+                        />
+                      )}
+                      <span className={cn('min-w-0 wrap-anywhere', obtained && 'text-[var(--accent-leaf)]')}>
+                        {displayTitle(item.id)}
+                        <small className="mt-0.5 block text-[11px] text-muted-foreground">
+                          {chapterTitle(pathPlanner.sectionOf(item.id))}
+                        </small>
+                      </span>
+                    </label>
+                    {!obtained && (
+                      <button type="button" className={pivotClass} onClick={() => choose(item.id)}>
+                        {m.ui_companion_get_orb({}, locale)}
+                        <span className="sr-only">
+                          {m.ui_companion_get_orb_target({ target: displayTitle(item.id) }, locale)}
+                        </span>
+                        <span aria-hidden="true" className="ml-1">
+                          →
+                        </span>
+                      </button>
+                    )}
+                  </li>
+                )
+              })}
+            </ul>
+          </div>
+        )
+      })}
+    </DisclosureCard>
   )
 }
 
@@ -935,7 +936,7 @@ function Milestones({ model, domain }: PlannerProgressProps) {
   )
 }
 
-function SpecialEventsList({ model }: { model: CompanionModel }) {
+export function SpecialEventsList({ model }: { model: CompanionModel }) {
   const { lang, progress, onToggle } = model
   const locale = { locale: lang }
   return (
@@ -951,7 +952,6 @@ function SpecialEventsList({ model }: { model: CompanionModel }) {
       <div className="grid grid-cols-1 gap-1.5">
         {marks.map((mark) => {
           const active = progress.includes(mark)
-          const synced = SAVE_SYNCED_EVENTS.has(mark)
           return (
             <label
               key={mark}
@@ -970,11 +970,6 @@ function SpecialEventsList({ model }: { model: CompanionModel }) {
               />
               <EventIcon mark={mark} active={active} size={19} />
               <span className="min-w-0 flex-1">{coreValue(lang, 'event.' + mark + '.label', mark)}</span>
-              {synced && (
-                <Badge variant="sky" className="shrink-0 text-[10px]">
-                  {m.ui_companion_save_synced_badge({}, locale)}
-                </Badge>
-              )}
             </label>
           )
         })}

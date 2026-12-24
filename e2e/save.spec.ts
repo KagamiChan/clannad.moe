@@ -1,4 +1,5 @@
 import { test, expect } from './fixtures.ts'
+import { nodeIndex } from './helpers.ts'
 import fs from 'node:fs'
 import { GuidePage } from './pages/guide.ts'
 import { CompanionPanel } from './pages/companion.ts'
@@ -178,11 +179,10 @@ test.describe(() => {
     await expect(page).toHaveURL(/guide\/public\/apr-16/)
     await expect(page.locator('.node.focused[data-node="apr16_0010"]')).toBeVisible()
     await companion.open('progress')
-    const input = companion.saveInput
-    await input.setInputFiles(path.join(saves, 'SIGLUSENGINE_STEAM.sav'))
+    await companion.uploadSaves(path.join(saves, 'SIGLUSENGINE_STEAM.sav'))
     await expect(page.locator('.save-error')).toBeVisible()
     expect(await companion.readProgress()).toEqual(progress)
-    await input.setInputFiles(path.join(saves, 'save000.sav'))
+    await companion.uploadSaves(path.join(saves, 'save000.sav'))
     await expect(page.locator('.save-result[data-kind="slot"] button')).toBeVisible()
     expect(await companion.readProgress()).toEqual(progress)
   })
@@ -191,7 +191,7 @@ test.describe(() => {
 test.describe(() => {
   test.use({ viewport: { width: 1400, height: 1120 } })
 
-  test('dropping both global files without paths leaves progress unchanged', async ({ page, guide, companion }) => {
+  test('dropping loose files asks for a folder and preserves progress', async ({ page, guide, companion }) => {
     await guide.gotoChapter('zh', 'after-story')
     await companion.open('progress')
     await companion.orbInput().fill('7')
@@ -425,18 +425,13 @@ test.describe(() => {
     await expect(result).toHaveText(/CLANNAD/, { useInnerText: true })
   })
 
-  test('file and folder drag-and-drop import save slots and directories', async ({
-    page,
-    guide,
-    companion,
-    tempDir,
-  }) => {
+  test('dropping a save directory imports its global record and slots', async ({ page, guide, companion, tempDir }) => {
     const dir = path.join(tempDir, 'CLANNAD')
     const saves = path.join(dir, 'savedata_zh')
     fs.mkdirSync(saves, { recursive: true })
     fs.writeFileSync(path.join(saves, 'read.sav'), '')
     fs.writeFileSync(path.join(dir, 'ignore.txt'), 'ignored')
-    const { fields, recent } = populateSteamSaves(saves)
+    const { fields } = populateSteamSaves(saves)
     await guide.gotoChapter('zh', 'after-story')
     await expect(page.locator('.node').first()).toBeVisible()
     await companion.open('progress')
@@ -444,18 +439,9 @@ test.describe(() => {
     const slots = result.locator('[data-save-slot]')
 
     const before = await companion.readProgress()
-    await companion.panel.evaluate((panel, bytes) => {
-      const dataTransfer = new DataTransfer()
-      for (let i = 0; i < 4; i++) dataTransfer.items.add(new File([new Uint8Array(bytes)], i + '.sav'))
-      panel.dispatchEvent(new DragEvent('drop', { bubbles: true, dataTransfer }))
-    }, Array.from(recent))
-    await expect(result.locator('[data-save-slot]').first()).toBeVisible()
-    await expect(slots).toHaveCount(4)
-    expect(await companion.readProgress()).toEqual(before)
-
     // Exercise Chromium's directory entries with a real folder drop.
     const client = await page.context().newCDPSession(page)
-    const box = await result.boundingBox()
+    const box = await companion.panel.boundingBox()
     if (!box) throw new Error('Save drop zone is missing')
     for (const type of ['dragEnter', 'dragOver', 'drop'] as const) {
       await client.send('Input.dispatchDragEvent', {
@@ -565,17 +551,16 @@ test('manual orb sources and event marks hydrate', async ({ page, guide, compani
 })
 
 test('invalid input and wrong extension leave progress intact', async ({ page, guide, companion }) => {
-  // File picker: invalid .sav reads bytes; a wrong extension is rejected first.
+  // The directory reader skips unrelated files before reading their contents.
   const fileTestManual = ['apr26_0010', ...FULL_ORBS, 'FakeGF']
   await guide.gotoChapter('en', 'public/apr-20')
   await expect(page.locator('.node').first()).toBeVisible()
   await companion.seedProgress(fileTestManual)
   await companion.open('progress')
-  const fileInput = companion.saveInput
-  await expect(fileInput).toHaveAttribute('accept', '.sav')
+  await expect(companion.saveInput).toHaveJSProperty('webkitdirectory', true)
   await instrumentArrayBuffer(page)
 
-  await fileInput.setInputFiles({
+  await companion.uploadSaves({
     name: 'broken.sav',
     mimeType: 'application/octet-stream',
     buffer: Buffer.from('not a CLANNAD save'),
@@ -588,9 +573,8 @@ test('invalid input and wrong extension leave progress intact', async ({ page, g
   await expect(page.locator('.node').first()).toBeVisible()
   await companion.open('progress')
   await instrumentArrayBuffer(page)
-  const wrong = companion.saveInput
   await expect(page.locator('.save-error')).toHaveCount(0)
-  await wrong.setInputFiles({
+  await companion.uploadSaves({
     name: 'global.txt',
     mimeType: 'text/plain',
     buffer: Buffer.from('not a save extension'),
@@ -618,7 +602,7 @@ test('slot facts and chapter jumps leave progress intact', async ({ page, guide,
     })
     const slot = page.locator('.save-result[data-kind="slot"][data-file="' + name + '"]')
     await expect(slot).toBeVisible()
-    await assertFacts(slot, describeSave(parseSaveBuffer(bytes)))
+    await expect(slot.locator('[data-save-slot]')).toHaveAttribute('data-save-slot', name)
     await expect(slot.locator('[data-fact="orbs"]'), 'slot shows no orb value').toHaveCount(0)
     await expect(companion.orbInput()).toHaveValue('13')
     expect(await companion.readProgress(), 'slot inspection changes no progress').toEqual(fileTestManual)
@@ -639,7 +623,6 @@ test('slot facts and chapter jumps leave progress intact', async ({ page, guide,
     buffer: Buffer.from(syntheticSlot(0, 0, 'seen0421')),
   })
   const slotJump = page.locator('.save-result[data-file="day.sav"] button')
-  expect(await slotJump.evaluate((el) => el.previousSibling?.textContent?.endsWith(' '))).toBeTruthy()
   await slotJump.click()
   await expect(page).toHaveURL('/en/guide/public/apr-21?node=apr21_0010')
   expect(await companion.readProgress()).toEqual(fileTestManual)
@@ -656,13 +639,15 @@ test('a folder opens a slot without syncing and preserves an independent local m
   fs.mkdirSync(dir)
   const fields = new Array<number>(123).fill(0)
   fields[0] = 5
+  fields[31] = 1 // Misae's first award
+  fields[32] = 1 // One Light Orb spent
   fs.writeFileSync(path.join(dir, 'global.sav'), syntheticGlobal(fields))
   fs.writeFileSync(path.join(dir, '0000.sav'), syntheticSlot(0, 0, 'seen0418'))
   await guide.gotoChapter('zh', 'public/apr-15', 'apr15_0140')
   await guide.drawer.locator('[data-reading-bookmark]').click()
   await companion.open()
   await companion.pickTarget('kotomi_0950')
-  await companion.seedProgress([...FULL_ORBS, 'Master'])
+  await companion.seedProgress([...FULL_ORBS, 'Master', 'clear:31', 'clear:32'])
   await companion.open('progress')
   const state = () =>
     page.evaluate(() =>
@@ -672,6 +657,11 @@ test('a folder opens a slot without syncing and preserves an independent local m
     )
   const initial = await state()
   await companion.panel.locator('input[webkitdirectory]').setInputFiles(dir)
+  const sources = companion.panel.locator('[data-save-orb-sources]')
+  await expect(sources.locator('> p')).toHaveText(nodeIndex('zh').tomoyo_0930.text)
+  await sources.locator('summary').click()
+  await expect(sources.locator('details p')).toContainText(nodeIndex('zh').tomoyo_0940.text)
+  await expect(sources.locator('details p')).not.toContainText(nodeIndex('zh').tomoyo_0930.text)
   await companion.panel.locator('[data-save-slot] button').click()
   await expect(guide.chartCard('apr18_0010')).toHaveClass(/focused/)
   expect(await state()).toEqual(initial)
@@ -825,8 +815,7 @@ test('global import changes planner eligibility without reloading', async ({ pag
   readyG[56] = 2 // Exercise manual answers when carryover is invalid.
   readyG[0] = 11
   await companion.open('progress')
-  const activeSave = companion.saveInput
-  await activeSave.setInputFiles({
+  await companion.uploadSaves({
     name: 'planner-ready.sav',
     mimeType: 'application/octet-stream',
     buffer: Buffer.from(syntheticGlobal(readyG)),
@@ -840,7 +829,7 @@ test('global import changes planner eligibility without reloading', async ({ pag
   await page.getByLabel(LANGS[1].orbLabel, { exact: true }).fill('11')
   await expect(page.locator('[data-planner-node=critical]').first()).toBeVisible()
   readyG[0] = 10
-  await activeSave.setInputFiles({
+  await companion.uploadSaves({
     name: 'planner-lower.sav',
     mimeType: 'application/octet-stream',
     buffer: Buffer.from(syntheticGlobal(readyG)),
@@ -871,7 +860,6 @@ test('reset cancels pending imports and blank saves do not report updates', asyn
   await companion.open('progress')
   const readyG = new Array<number>(120).fill(0)
   readyG[0] = 10
-  const activeSave = companion.saveInput
   await page.evaluate(() => {
     const read = File.prototype.arrayBuffer
     File.prototype.arrayBuffer = async function () {
@@ -883,7 +871,7 @@ test('reset cancels pending imports and blank saves do not report updates', asyn
       return bytes
     }
   })
-  await activeSave.setInputFiles({
+  await companion.uploadSaves({
     name: 'delayed.sav',
     mimeType: 'application/octet-stream',
     buffer: Buffer.from(syntheticGlobal(readyG)),

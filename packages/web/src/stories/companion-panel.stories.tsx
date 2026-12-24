@@ -23,6 +23,7 @@ import { storyLocale } from './story-locale'
 
 const GLOBAL_REPORT: LoadedSaveReport = {
   fileName: 'global.sav',
+  folder: { name: 'savedata_zh', count: 1, slots: [], hasReadSav: false },
   kind: 'global',
   facts: [
     { key: 'orbs', value: '13' },
@@ -51,6 +52,7 @@ const GLOBAL_REPORT: LoadedSaveReport = {
 
 const BLANK_GLOBAL_REPORT: LoadedSaveReport = {
   fileName: 'global.sav',
+  folder: { name: 'savedata_zh', count: 1, slots: [], hasReadSav: false },
   kind: 'global',
   facts: [
     { key: 'orbs', value: '0' },
@@ -80,12 +82,23 @@ const BLANK_GLOBAL_REPORT: LoadedSaveReport = {
 
 const SLOT_REPORT: LoadedSaveReport = {
   fileName: '0000.sav',
+  folder: {
+    name: 'savedata_zh',
+    count: 1,
+    hasReadSav: false,
+    slots: [
+      {
+        fileName: '0000.sav',
+        savedAt: '2026-12-06 21:30',
+        title: '4月20日',
+        scene: 'seen0420',
+        slotSectionId: 'public/apr-20',
+        timestamp: Date.UTC(2026, 11, 6, 21, 30),
+      },
+    ],
+  },
   kind: 'slot',
-  facts: [
-    { key: 'savedAt', value: '2026-12-06 21:30' },
-    { key: 'title', value: '4月20日' },
-    { key: 'scene', value: 'seen0420' },
-  ],
+  facts: [],
   import: {
     inspectOnly: true,
     events: [],
@@ -267,6 +280,7 @@ export const ReviewLocalConflict: Story = {
       initialOrbs={8}
       saveReport={{
         fileName: 'global.sav',
+        folder: { name: 'savedata_zh', count: 1, slots: [], hasReadSav: false },
         kind: 'global',
         facts: [
           { key: 'orbs', value: '5' },
