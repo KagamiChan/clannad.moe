@@ -3,9 +3,11 @@ import { Badge } from '@/components/ui/badge'
 import { Separator } from '@/components/ui/separator'
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { Skeleton } from '@/components/ui/skeleton'
-import { getCachedChapter, loadChapter } from './chapter-content'
+import { getCachedChapter, loadChapter, withLiveSavePoint } from './chapter-content'
 import { useAsyncResource } from './use-async-resource'
 import type { ChapterContent, ChapterGroup, ChapterPart } from './chapter-types'
+import { CardKindPill } from './flowchart-node-card'
+import { activeSavePointForMenu, type ActiveSavePoints } from './save-points'
 import { BookText, X } from 'lucide-react'
 import { localeSeparator, m, type Lang } from './i18n'
 import { Link, useHydrated, useLocation } from '@tanstack/react-router'
@@ -43,6 +45,7 @@ function Group({ group, renderPart }: { group: ChapterGroup; renderPart: RenderP
 
 export function ChapterReading({
   chapter: initial,
+  savePoints,
   lang,
   sectionId,
   open,
@@ -50,6 +53,7 @@ export function ChapterReading({
   onJump,
 }: {
   chapter: ChapterContent | null
+  savePoints?: ActiveSavePoints
   lang: Lang
   sectionId: string
   open: boolean
@@ -209,36 +213,65 @@ export function ChapterReading({
             </p>
             {/* Keep the text searchable while the chart owns fragment navigation. */}
             <ol className="mt-4 list-none">
-              {chapter.nodes.map((node) => (
-                <li
-                  key={node.id}
-                  id={!hydrated || open ? node.id : undefined}
-                  tabIndex={-1}
-                  className="scroll-mt-2 pb-3"
-                >
-                  <Separator className="mb-3" />
-                  <p className="mb-1">
-                    <Badge variant="sky">{node.kind}</Badge>
-                  </p>
-                  <h2 className="inline font-semibold text-[var(--accent-sky-deep)]">{node.title}</h2>{' '}
-                  <ReferenceToken
-                    reference={{ nodeId: node.id }}
-                    className="text-xs"
-                    render={(props) => <a {...props} data-chart href={'#' + node.id} />}
+              {chapter.nodes.map((node) => {
+                const groups = savePoints
+                  ? withLiveSavePoint(
+                      node.groups,
+                      activeSavePointForMenu(savePoints, node.id) ??
+                        savePoints.returns.find((entry) => entry.menu === node.id),
+                      lang,
+                    )
+                  : node.groups
+                return (
+                  <li
+                    key={node.id}
+                    id={!hydrated || open ? node.id : undefined}
+                    tabIndex={-1}
+                    className="scroll-mt-2 pb-3"
                   >
-                    {m.ui_view_card({}, { locale: lang })}
-                  </ReferenceToken>
-                  {node.noteHeading && <h3 className="mt-2 font-semibold">{node.noteHeading}</h3>}
-                  {node.notes.map((note) => (
-                    <p key={note.id} className="my-2">
-                      {note.parts ? note.parts.map(renderPart) : note.text}
+                    <Separator className="mb-3" />
+                    <p className="mb-1 flex flex-wrap items-center gap-1.5">
+                      <CardKindPill
+                        lang={lang}
+                        kind={node.cardKind}
+                        semanticKind={node.semanticKind}
+                        positiveEnding={node.positiveEnding}
+                        returnsToMenu={node.returnsToMenu}
+                        title={node.title}
+                      />
+                      {node.safeTag && (
+                        <Badge variant="gold" size="compact" className="whitespace-normal">
+                          {node.safeTag}
+                        </Badge>
+                      )}
                     </p>
-                  ))}
-                  {node.groups.map((group, index) => (
-                    <Group key={index} group={group} renderPart={renderPart} />
-                  ))}
-                </li>
-              ))}
+                    <h2 className="inline font-semibold text-[var(--accent-sky-deep)]">{node.title}</h2>{' '}
+                    <ReferenceToken
+                      reference={{ nodeId: node.id }}
+                      className="text-xs"
+                      render={(props) => <a {...props} data-chart href={'#' + node.id} />}
+                    >
+                      {m.ui_view_card({}, { locale: lang })}
+                    </ReferenceToken>
+                    {node.parentLink && (
+                      <p className="mt-1 text-sm" data-parent-link="">
+                        <span className="font-medium">{node.parentLink.label}</span>
+                        {localeSeparator(lang)}
+                        {node.parentLink.parts.map(renderPart)}
+                      </p>
+                    )}
+                    {node.noteHeading && <h3 className="mt-2 font-semibold">{node.noteHeading}</h3>}
+                    {node.notes.map((note) => (
+                      <p key={note.id} className="my-2">
+                        {note.parts ? note.parts.map(renderPart) : note.text}
+                      </p>
+                    ))}
+                    {groups.map((group, index) => (
+                      <Group key={index} group={group} renderPart={renderPart} />
+                    ))}
+                  </li>
+                )
+              })}
             </ol>
           </div>
         </section>

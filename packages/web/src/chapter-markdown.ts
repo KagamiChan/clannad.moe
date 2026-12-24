@@ -118,9 +118,22 @@ export function renderChapterMarkdown(chapter: ChapterContent, edges: Edge[]) {
     ...chapter.nodes.flatMap((node) => [
       '## ' + markdownText(node.title) + ' <a id="' + node.id + '"></a>',
       '',
-      '`' + node.id + '` · ' + markdownText(node.kind) + ' · ' + markdownLink('Markdown', source + '#' + node.id),
+      '`' +
+        node.id +
+        '` · ' +
+        markdownText(node.kind) +
+        (node.safeTag ? ' · ' + markdownText(node.safeTag) : '') +
+        ' · ' +
+        markdownLink('Markdown', source + '#' + node.id),
       '',
-      ...context(node.id),
+      ...(node.parentLink
+        ? [
+            '**' + markdownText(node.parentLink.label) + '**',
+            '',
+            '- ' + renderParts(node.parentLink.parts, chapter.lang),
+            '',
+          ]
+        : context(node.id)),
       ...(node.noteHeading ? ['### ' + markdownText(node.noteHeading), ''] : []),
       ...node.notes.flatMap((note) => [
         note.parts ? renderParts(note.parts, chapter.lang) : markdownText(note.text),
