@@ -25,7 +25,7 @@ import {
   Route,
 } from 'lucide-react'
 import type { GraphNode, RouteEffect } from '@clannad/core/types'
-import { Badge, badgeVariants } from '@/components/ui/badge'
+import { Badge, EndingSafeTagBadge, badgeVariants } from '@/components/ui/badge'
 import { cn } from '@/lib/utils'
 import { LightOrbMark } from './brand'
 import { EventIcon } from './icons'
@@ -81,13 +81,16 @@ export function KeyChoiceBadge({ lang, placement }: { lang: Lang; placement?: 'i
   )
 }
 
-function PathBadge({ lang }: { lang: Lang }) {
+export function PathBadge({ lang, placement }: { lang: Lang; placement?: 'inline' | 'corner' }) {
   return (
     <Badge
       variant="leaf"
       size="compact"
       icon="leading"
-      className={cn('shrink-0 border-[#31745b] bg-[#eefaf3] text-[#1d5a3b] shadow-xs', cornerPlacement)}
+      className={cn(
+        'shrink-0 border-[#31745b] bg-[#eefaf3] text-[#1d5a3b] shadow-xs',
+        placement === 'corner' && cornerPlacement,
+      )}
     >
       <Route size={10} strokeWidth={2.2} aria-hidden="true" />
       {m.ui_plan_path({}, { locale: lang })}
@@ -540,7 +543,7 @@ export const FlowchartNodeCard = memo(function FlowchartNodeCard({
           )}
         </span>
         {planner === 'critical' && <KeyChoiceBadge lang={lang} placement="corner" />}
-        {planner === 'path' && <PathBadge lang={lang} />}
+        {planner === 'path' && <PathBadge lang={lang} placement="corner" />}
         {planner === 'trap' && <span className="sr-only">{m.ui_plan_trap({}, { locale: lang })}</span>}
         {badges.length > 0 && (
           <span className="node-badges flex flex-wrap gap-1">
@@ -557,6 +560,12 @@ export const FlowchartNodeCard = memo(function FlowchartNodeCard({
                   >
                     {badge.label}
                   </Badge>
+                )
+              if (badge.kind === 'safeTag')
+                return (
+                  <EndingSafeTagBadge key={index} dark={isDarkSurface}>
+                    {badge.label}
+                  </EndingSafeTagBadge>
                 )
               return (
                 <RouteEffectBadge

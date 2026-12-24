@@ -23,6 +23,8 @@ import type { ChapterContent } from './chapter-types'
 import type { Chart } from './chart'
 import { ReferenceOverlay } from './comment-body'
 import { NodeDetailPanel } from './node-detail-panel'
+import { plannerState } from './node-schema'
+import { displayKinds } from './presentation'
 import { ChapterHeader } from './chapter-header'
 import { GuideMasthead } from './guide-masthead'
 import { MobileCompanionBar } from './mobile-companion-bar'
@@ -166,6 +168,7 @@ export function Guide({
     if (indexResource.failed) indexResource.retry()
   }
   const attribution = useMemo(() => data && buildOptionAttribution(data, eventMarks), [data])
+  const kindById = useMemo(() => data && displayKinds(data), [data])
   const companionBody = useRef<HTMLDivElement>(null)
   useLayoutEffect(() => {
     companionBody.current?.scrollTo(0, 0)
@@ -661,6 +664,7 @@ export function Guide({
               detailLoadFailed={menuResource.failed || indexResource.failed}
               jumpToNode={jumpToNode}
               navigateNode={navigateNode}
+              planner={kindById ? plannerState(kindById.get(n.id)!, n.id, chartOverlay) : undefined}
               planFromHere={
                 target && companion?.domain.canContinue(n.id, target, history, plan)
                   ? () => {

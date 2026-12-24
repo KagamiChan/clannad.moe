@@ -1860,3 +1860,97 @@ test('canonical retry rules project from jumps onto parentRetry and menus withou
   assert.equal(projected.choices[1].outcome, undefined)
   assert.deepEqual(projected.choices[2].outcome, { kind: 'exit', text: 'Leave' })
 })
+
+test('NodeDetailHeader planner badges, ending safeTag card slots, and path-scoped optionGroups guardrail', async () => {
+  const server = await presentationServer()
+  onTestFinished(() => server.close())
+  const ui = JSON.parse(fs.readFileSync('packages/web/messages/en.json', 'utf8')) as Record<string, string>
+  const [{ NodeDetailPanel }, { FlowchartNodeCard }, { loadUi }] = await Promise.all([
+    server.ssrLoadModule('/src/node-detail-panel.tsx'),
+    server.ssrLoadModule('/src/flowchart-node-card.tsx'),
+    server.ssrLoadModule('/src/i18n.ts'),
+  ])
+  await loadUi('en')
+
+  // 1. NodeDetailHeader renders inline planner status badges matching FlowchartNodeCard
+  const apr16 = guide.sections.get('public/apr-16')!
+  const apr16Localized = localizeSection(apr16, readLocale('en', 'sections/public/apr-16.json').values, {
+    choices: liveChoiceNodes(menuTable),
+    liveMenuIds: [...liveChoices],
+  })
+  const sampleNode = apr16Localized.nodes.find((node) => node.id === 'apr16_0430')!
+  const apr16Attribution = buildOptionAttribution(apr16Localized, eventMarks)
+  const baseDrawerProps = {
+    data: apr16Localized,
+    node: sampleNode,
+    attribution: apr16Attribution,
+    lang: 'en' as const,
+    chapterHeading: apr16Localized.title,
+    jumpToNode: () => {},
+    navigateNode: () => {},
+  }
+  const noneHeader = renderSurface(NodeDetailPanel, baseDrawerProps).split('</header>')[0]
+  for (const label of [ui.ui_plan_key_choice, ui.ui_plan_path, ui.ui_plan_trap]) {
+    assert.ok(!noneHeader.includes(label), `drawer without planner should omit ${label}`)
+  }
+  for (const [planner, label] of [
+    ['critical', ui.ui_plan_key_choice],
+    ['path', ui.ui_plan_path],
+    ['trap', ui.ui_plan_trap],
+  ] as const) {
+    const header = renderSurface(NodeDetailPanel, { ...baseDrawerProps, planner }).split('</header>')[0]
+    assert.ok(header.includes(label), `drawer with planner=${planner} should include ${label}`)
+    assert.ok(!header.includes('-top-2.5'), `drawer planner=${planner} badge must be inline, not corner-placed`)
+  }
+
+  // 2. Ending cardSlots include safeTag, measureCardHeight accounts for it, and FlowchartNodeCard renders it on dark surface
+  const afterStory = guide.sections.get('after-story')!
+  const afterLocalized = localizeSection(afterStory, readLocale('en', 'sections/after-story.json').values, {
+    choices: liveChoiceNodes(menuTable),
+    liveMenuIds: [...liveChoices],
+  })
+  const afterAttribution = buildOptionAttribution(afterLocalized, eventMarks)
+  const endingNode = afterLocalized.nodes.find((node) => node.id === 'after_story_1860')!
+  const safeTag = endingNode.endingMeta!.safeTag
+  const slots = cardSlots(afterLocalized, endingNode, afterAttribution)
+  assert.ok(slots.badges.some((badge) => badge.kind === 'safeTag' && badge.label === safeTag))
+  const withoutSafeTag = { ...slots, badges: slots.badges.filter((badge) => badge.kind !== 'safeTag') }
+  assert.ok(measureCardHeight(slots) > measureCardHeight(withoutSafeTag))
+
+  const endingCardHtml = renderSurface(FlowchartNodeCard, {
+    slots,
+    kind: 'quit',
+    lang: 'en',
+    positiveEnding: true,
+    planner: 'path',
+    onPrimary: () => {},
+  })
+  assert.ok(endingCardHtml.includes(safeTag), 'FlowchartNodeCard should render ending safeTag')
+  assert.ok(endingCardHtml.includes('text-[#fff8e8]'), 'ending card safeTag should use dark-surface badge styling')
+  assert.ok(endingCardHtml.includes('-top-2.5'), 'FlowchartNodeCard PathBadge should preserve corner placement')
+
+  // 3. Guardrail: path-scoped optionGroups menus keep empty header eventMarks
+  const pathScopedMenus = [
+    ['after-story', 'after_story_0670'],
+    ['nagisa', 'nagisa_0300'],
+    ['nagisa', 'nagisa_0450'],
+    ['nagisa', 'nagisa_0830'],
+    ['public/apr-15', 'apr15_0110'],
+    ['public/apr-15', 'apr15_0170'],
+    ['public/apr-17', 'apr17_0360'],
+    ['public/apr-17', 'apr17_0450'],
+    ['public/apr-20', 'apr20_0120'],
+  ] as const
+  for (const [sectionId, nodeId] of pathScopedMenus) {
+    const neutral = guide.sections.get(sectionId)!
+    const localized = localizeSection(neutral, readLocale('en', `sections/${sectionId}.json`).values, {
+      choices: liveChoiceNodes(menuTable),
+      liveMenuIds: [...liveChoices],
+    })
+    const node = localized.nodes.find((item) => item.id === nodeId)!
+    const attribution = buildOptionAttribution(localized, eventMarks)
+    const facts = nodeFacts(localized, node, 'en', { attribution, skipExplanation: () => undefined })
+    assert.ok(facts.paths.length > 0, `${nodeId} should have path-scoped optionGroups`)
+    assert.deepEqual(facts.eventMarks, [], `${nodeId} must omit menu-header eventMarks`)
+  }
+})

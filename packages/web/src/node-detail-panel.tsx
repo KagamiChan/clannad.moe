@@ -8,11 +8,20 @@ import { DisclosureCard } from '@/components/ui/disclosure'
 import { Separator } from '@/components/ui/separator'
 import { Fragment, useMemo, type ReactNode } from 'react'
 import type { SemanticNodeKind } from '@clannad/core/node-schema'
-import { visualKind } from './node-schema'
+import { visualKind, type plannerState } from './node-schema'
 import type { OptionAttribution } from '@clannad/core/option-events'
 import { ArrowUpRight } from 'lucide-react'
-import { Badge } from '@/components/ui/badge'
-import { CardKindPill, EventBadge, ReturnToMenuBadge, RouteEffectBadge, SkipBadge } from './flowchart-node-card'
+import { Badge, EndingSafeTagBadge } from '@/components/ui/badge'
+import {
+  CardKindPill,
+  EventBadge,
+  KeyChoiceBadge,
+  PathBadge,
+  ReturnToMenuBadge,
+  RouteEffectBadge,
+  SkipBadge,
+  TrapBadge,
+} from './flowchart-node-card'
 import {
   ChoiceHint,
   CommentBody,
@@ -46,6 +55,7 @@ type PanelProps = {
   nodeIndex?: ReadonlyMap<string, NodeIndexEntry>
   jumpToNode: (section: string, id: string) => void
   navigateNode: (id: string) => void
+  planner?: ReturnType<typeof plannerState>
   planFromHere?: () => void
 }
 
@@ -61,6 +71,7 @@ function NodeDetailHeader({
   node: n,
   lang,
   kind,
+  planner,
 }: Props & { kind: SemanticNodeKind }) {
   // Skip context already has its own badge below the heading.
   const { qualify } = useMemo(
@@ -85,8 +96,11 @@ function NodeDetailHeader({
         <small className="drawer-eyebrow text-xs font-medium text-[var(--ink-muted)]">{chapterHeading}</small>
       </div>
       <h2 className="drawer-title mt-1 text-xl leading-snug font-semibold text-[var(--ink-primary)]">{title}</h2>
-      {(n.skipBadge || n.routeBadges.length > 0 || events.length > 0 || showSafeTag) && (
+      {(planner || n.skipBadge || n.routeBadges.length > 0 || events.length > 0 || showSafeTag) && (
         <div className="mt-2 flex flex-wrap gap-1.5">
+          {planner === 'critical' && <KeyChoiceBadge lang={lang} placement="inline" />}
+          {planner === 'path' && <PathBadge lang={lang} placement="inline" />}
+          {planner === 'trap' && <TrapBadge lang={lang} />}
           {n.skipBadge && <SkipBadge lang={lang} badge={n.skipBadge} />}
           {n.routeBadges.map((badge, index) => (
             <RouteEffectBadge key={index} lang={lang} effect={badge.effect} label={badge.label} />
@@ -94,11 +108,7 @@ function NodeDetailHeader({
           {events.map((mark) => (
             <EventBadge full key={mark} lang={lang} mark={mark} />
           ))}
-          {showSafeTag && (
-            <Badge variant="gold" size="compact" className="whitespace-normal">
-              {ending!.safeTag}
-            </Badge>
-          )}
+          {showSafeTag && <EndingSafeTagBadge>{ending!.safeTag}</EndingSafeTagBadge>}
         </div>
       )}
     </header>

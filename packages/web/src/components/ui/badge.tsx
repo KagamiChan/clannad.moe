@@ -47,4 +47,28 @@ export function Badge({ className, variant, size, icon, role, ...props }: BadgeP
   return <span role={effectiveRole} className={cn(badgeVariants({ variant, size, icon }), className)} {...props} />
 }
 
+export function EndingSafeTagBadge({
+  dark,
+  className,
+  children,
+}: {
+  dark?: boolean
+  className?: string
+  children: React.ReactNode
+}) {
+  return (
+    <Badge
+      variant={dark ? 'plain' : 'gold'}
+      size="compact"
+      className={cn(
+        'max-w-full wrap-anywhere whitespace-normal',
+        dark && 'border-[#f2cc7b]/40 bg-[#f2cc7b]/14 text-[#fff8e8]',
+        className,
+      )}
+    >
+      {children}
+    </Badge>
+  )
+}
+
 export { badgeVariants }
