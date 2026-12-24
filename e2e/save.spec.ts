@@ -253,7 +253,7 @@ test.describe(() => {
     return { fields, recent }
   }
 
-  test('Steam folder upload validates empty folders, imports saves, jumps to slots, and resets on fresh save', async ({
+  test('save import help details and empty folder fallback leave progress unchanged', async ({
     page,
     guide,
     companion,
@@ -272,7 +272,6 @@ test.describe(() => {
     await expect(help).toHaveAttribute('open')
     await expect(help).toContainText('SAVEDATA/save999.sav')
     await expect(help).toContainText('savedata_zh/global.sav')
-    const input = page.locator('.save-import input[webkitdirectory][multiple]')
     const screens = process.env.CLANNAD_SAVE_SCREENSHOTS
     if (screens) {
       fs.mkdirSync(screens, { recursive: true })
@@ -282,13 +281,33 @@ test.describe(() => {
     await page.evaluate(() =>
       Object.defineProperty(window, 'showDirectoryPicker', { value: undefined, configurable: true }),
     )
-    const chooser = page.waitForEvent('filechooser')
+    const chooserPromise = page.waitForEvent('filechooser')
     await page.getByRole('button', { name: '选择存档文件夹' }).click()
-    await (await chooser).setFiles(dir)
+    const chooser = await chooserPromise
+    expect(
+      await chooser.element().evaluate((input) => input instanceof HTMLInputElement && input.webkitdirectory),
+    ).toBeTruthy()
+    await chooser.setFiles(dir)
     await expect(page.locator('.save-error')).toBeVisible()
     expect(await companion.readProgress()).toEqual(before)
+  })
 
+  test('Steam folder import syncs school history, slots and planner eligibility', async ({
+    page,
+    guide,
+    companion,
+    tempDir,
+  }) => {
+    const dir = path.join(tempDir, 'CLANNAD')
+    const saves = path.join(dir, 'savedata_zh')
+    fs.mkdirSync(saves, { recursive: true })
+    fs.writeFileSync(path.join(saves, 'read.sav'), '')
+    fs.writeFileSync(path.join(dir, 'ignore.txt'), 'ignored')
     populateSteamSaves(saves)
+    await guide.gotoChapter('zh', 'after-story')
+    await expect(page.locator('.node').first()).toBeVisible()
+    await companion.open('progress')
+    const input = page.locator('.save-import input[webkitdirectory][multiple]')
     await input.setInputFiles(dir)
     const result = page.locator('.save-result')
     await expect(result.locator('[data-save-school]')).toBeVisible()
@@ -321,7 +340,9 @@ test.describe(() => {
     await expect(slots.first()).toHaveText(/seen0420/, { useInnerText: true })
     const april15 = slots.filter({ hasText: 'seen3415' }).locator('button')
     await expect(april15).toBeVisible()
+    const screens = process.env.CLANNAD_SAVE_SCREENSHOTS
     if (screens) {
+      fs.mkdirSync(screens, { recursive: true })
       await result.evaluate((element) => element.scrollIntoView({ block: 'center' }))
       await page.screenshot({ path: path.join(screens, 'folder-import-result.png') })
     }
@@ -330,12 +351,46 @@ test.describe(() => {
     await companion.pickTarget('after_story_0630')
     await expect(page.locator('.planner-panel[data-plan-status=reachable]')).toBeVisible()
     await expect(page.locator('[data-plan-history=nagisa_1780]')).toHaveCount(0)
+  })
+
+  test('Steam folder slot button jumps to the matching chapter and focuses its opening card', async ({
+    page,
+    guide,
+    companion,
+    tempDir,
+  }) => {
+    const dir = path.join(tempDir, 'CLANNAD')
+    const saves = path.join(dir, 'savedata_zh')
+    fs.mkdirSync(saves, { recursive: true })
+    populateSteamSaves(saves)
+    await guide.gotoChapter('zh', 'after-story')
+    await expect(page.locator('.node').first()).toBeVisible()
     await companion.open('progress')
+    await page.locator('.save-import input[webkitdirectory][multiple]').setInputFiles(dir)
+    const april15 = page.locator('.save-result [data-save-slot]').filter({ hasText: 'seen3415' }).locator('button')
+    await expect(april15).toBeVisible()
     await april15.click()
     await expect(page).toHaveURL(/guide\/public\/apr-15/)
     // The URL changes before the new chapter replaces the previous drawer and its file input.
     await expect(page.locator('.node.focused[data-node="apr15_0010"]')).toBeVisible()
+  })
+
+  test('uploading a blank global save clears imported progress and school history', async ({
+    page,
+    guide,
+    companion,
+    tempDir,
+  }) => {
+    const dir = path.join(tempDir, 'CLANNAD')
+    const saves = path.join(dir, 'savedata_zh')
+    fs.mkdirSync(saves, { recursive: true })
+    populateSteamSaves(saves)
+    await guide.gotoChapter('zh', 'after-story')
+    await expect(page.locator('.node').first()).toBeVisible()
     await companion.open('progress')
+    await page.locator('.save-import input[webkitdirectory][multiple]').setInputFiles(dir)
+    const result = page.locator('.save-result')
+    await expect(result.locator('[data-save-school]')).toBeVisible()
     await companion.uploadSaves({
       name: 'fresh.sav',
       mimeType: 'application/octet-stream',
@@ -604,7 +659,7 @@ test('slot facts and chapter jumps leave progress intact', async ({ page, guide,
   expect(await companion.readProgress()).toEqual(fileTestManual)
 })
 
-test('global import syncs tabs, orb thresholds and chart outcomes', async ({ page, context, guide, companion }) => {
+test('global import syncs across tabs and persists across reload', async ({ page, context, guide, companion }) => {
   const fileTestManual = ['apr26_0010', ...FULL_ORBS, 'FakeGF']
   await guide.gotoChapter('en', 'public/apr-20')
   await expect(page.locator('.node').first()).toBeVisible()
@@ -660,9 +715,23 @@ test('global import syncs tabs, orb thresholds and chart outcomes', async ({ pag
   expect(countOrbs(afterLower), 'lower verified count replaces the total').toBe(4)
   expect(isSubset(['apr26_0010', 'FakeGF', 'Master', '64HIT'], afterLower)).toBeTruthy()
   expect(countOrbs(afterLower)).toBe(lowerReport.import.orbs)
-  await guide.closeDrawer()
+})
 
-  await gotoSection(guide, companion, 'after-story', LANGS[1], 4)
+test('imported global save orb thresholds and events update chart outcomes', async ({ page, guide, companion }) => {
+  const lowerG = new Array(120).fill(0)
+  lowerG[0] = 4
+  lowerG[22] = 1
+  lowerG[118] = 1
+  await guide.gotoChapter('en', 'after-story')
+  await expect(page.locator('.node').first()).toBeVisible()
+  await companion.open('progress')
+  await companion.uploadSaves({
+    name: 'lower.sav',
+    mimeType: 'application/octet-stream',
+    buffer: Buffer.from(syntheticGlobal(lowerG)),
+  })
+  await expect(companion.orbInput()).toHaveValue('4')
+  await guide.closeDrawer()
   await assertNodeMet(page, 'after_story_0460', false, LANGS[1].met)
   await assertNodeMet(page, 'after_story_1620', false, LANGS[1].met)
 

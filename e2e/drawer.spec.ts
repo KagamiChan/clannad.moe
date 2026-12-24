@@ -500,3 +500,27 @@ test('Shift+Tab keeps focused controls unobstructed in chapter reading and My Gu
   await lastMobilePlan.focus()
   await assertReverseTabUnobstructed(tabHeaderSelector, sheetBodySelector, 40)
 })
+
+test('choice positions follow path order even when successive choices share a style', async ({ guide }) => {
+  await guide.gotoChapter('en', 'after-story', 'after_story_0670')
+  const choices = guide.drawer.locator('a.choice')
+  await expect(choices).toHaveCount(3)
+  for (const [index, position] of ['A', 'B', 'C'].entries()) {
+    const choice = choices.nth(index)
+    const marker = choice.locator('span[aria-hidden=true]')
+    await expect(marker).toBeVisible()
+    await expect(marker).toHaveText(position)
+    await expect(choice).toHaveAccessibleName(new RegExp('\\b' + position + '\\s+\\S'))
+    await expect(choice).toHaveCSS('text-decoration-line', 'underline')
+  }
+})
+
+test('a single choice carries its event note without a position marker', async ({ guide }) => {
+  // Single-choice groups are attributed to the corresponding option card.
+  await guide.gotoChapter('en', 'nagisa', 'nagisa_0030')
+  await expect(guide.drawer.locator('li[aria-current=true]')).toBeVisible()
+  const note = guide.drawer.locator('.eventflags[role=group] > p')
+  await expect(note).toBeVisible()
+  await expect(note).toHaveText(/\S/)
+  await expect(guide.drawer.locator('.choices .choice > span[aria-hidden], .choices .choice > .sr-only')).toHaveCount(0)
+})
