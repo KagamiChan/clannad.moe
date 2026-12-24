@@ -105,7 +105,7 @@ private def ReplayMemo.matches (m : ReplayMemo) (hits : Array Hit) (sameTrace : 
 private abbrev ReplayResult := Proved × Std.HashMap (String × String) SearchDiag
 
 private def isReplayTaskKind (kind : String) : Bool :=
-  ["edge","jump","badge","optionGroup","choiceRef","includesSkipped","persistentOutcome",
+  ["edge","jump","badge","optionGroup","optionGroupRole","choiceRef","includesSkipped","persistentOutcome",
    "skippedOnlyWitness","skipEntranceWitness","skipBypassWitness"].contains kind
 
 /-- Maximum number of uncached candidate hits pre-populated per pending replay

@@ -66,10 +66,7 @@
     "node.apr15_0080.comment.optionNote.0": "Kotomi’s Affection rises by 1",
     "node.apr15_0110.comment.optionNote.0": "Choosing {13} later adds 8 hits to {12}. Nagisa may join {11}, the {14} and {15}. Akio may also appear in the {14}.",
     "node.apr15_0170.comment.select": "Choosing {0} → {1} keeps {2} open. For {7}, you also need the earlier sequence {3} → {4}. Either {5} or {6} rules it out.",
-    "node.apr15_0170.comment.optionNote.0": "Tomoyo may take part in {8}, the {9}, 3-on-3 basketball, {10} and {11}. Required for Amateur Baseball.",
-    "node.apr15_0260.comment.optionNote.0": "• Meeting Nagisa keeps {0} and {1} open and affects {3}. Later choices determine the basketball team and {4} guests.\n• This adds 8 hits to {7}. Nagisa can appear in {2} only if Tomoyo is ineligible. Nagisa may also appear in the {5} and {6}. Akio may also join the {5}.",
     "node.apr15_0290.comment.select": "Choose {0} for the first of three hallway talks required for {3}. Talk to her again at {1} on April 17 and {2} on April 18.",
-    "node.apr15_0290.comment.optionNote.0": "Misae can take part in {4}, 3-on-3 basketball and {5}.",
     "node.apr15_0110.comment.rule.0": "{0} → {1}",
     "node.apr15_0110.comment.rule.1": "Both {8} and {9} require these two choices. Neither requires {13}. To keep {2} and {3} open, also choose {13}."
   }

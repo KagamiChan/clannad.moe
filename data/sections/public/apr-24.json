@@ -771,7 +771,12 @@
               false,
               false
             ],
-            "eventNoteId": "node.apr24_0780.comment.optionNote.0"
+            "eventRoles": [
+              {
+                "event": "Master",
+                "role": "requiredIfVisited"
+              }
+            ]
           }
         ]
       }

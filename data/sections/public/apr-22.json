@@ -290,19 +290,16 @@
               true,
               false
             ],
-            "eventNoteId": "node.apr22_0120.comment.optionNote.0"
-          }
-        ],
-        "selectRefs": [
-          {
-            "kind": "node",
-            "sectionId": "public/apr-23",
-            "nodeId": "apr23_0660"
-          },
-          {
-            "kind": "node",
-            "sectionId": "yukine",
-            "nodeId": "yukine_0050"
+            "eventRoles": [
+              {
+                "event": "Spell",
+                "role": "contributing"
+              },
+              {
+                "event": "Baseball",
+                "role": "requiredIfVisited"
+              }
+            ]
           }
         ]
       }
@@ -874,14 +871,13 @@
               false,
               true
             ],
-            "eventNoteId": "node.apr22_0180.comment.optionNote.0"
-          }
-        ],
-        "selectRefs": [
-          {
-            "kind": "node",
-            "sectionId": "after-story",
-            "nodeId": "after_story_1250"
+            "graduationGuest": "tomoyo",
+            "eventRoles": [
+              {
+                "event": "Graduation",
+                "role": "contributing"
+              }
+            ]
           }
         ]
       }
@@ -1117,14 +1113,13 @@
               false,
               true
             ],
-            "eventNoteId": "node.apr22_0310.comment.optionNote.0"
-          }
-        ],
-        "selectRefs": [
-          {
-            "kind": "node",
-            "sectionId": "after-story",
-            "nodeId": "after_story_1250"
+            "graduationGuest": "twins",
+            "eventRoles": [
+              {
+                "event": "Graduation",
+                "role": "contributing"
+              }
+            ]
           }
         ]
       }

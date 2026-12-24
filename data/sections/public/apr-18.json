@@ -807,16 +807,6 @@
           },
           {
             "kind": "node",
-            "sectionId": "public/apr-23",
-            "nodeId": "apr23_0660"
-          },
-          {
-            "kind": "node",
-            "sectionId": "tomoyo",
-            "nodeId": "tomoyo_0520"
-          },
-          {
-            "kind": "node",
             "sectionId": "public/apr-16",
             "nodeId": "apr16_0420"
           },
@@ -824,16 +814,6 @@
             "kind": "node",
             "sectionId": "public/apr-17",
             "nodeId": "apr17_0440"
-          },
-          {
-            "kind": "node",
-            "sectionId": "sunohara",
-            "nodeId": "sunohara_0020"
-          },
-          {
-            "kind": "node",
-            "sectionId": "public/apr-21",
-            "nodeId": "apr21_0300"
           }
         ],
         "optionGroups": [
@@ -857,7 +837,32 @@
               true,
               false
             ],
-            "eventNoteId": "node.apr18_0290.comment.optionNote.0"
+            "eventRoles": [
+              {
+                "event": "64HIT",
+                "role": "contributing"
+              },
+              {
+                "event": "Spell",
+                "role": "contributing"
+              },
+              {
+                "event": "Basketball",
+                "role": "contributing"
+              },
+              {
+                "event": "FakeGF",
+                "role": "contributing"
+              },
+              {
+                "event": "Master",
+                "role": "required"
+              },
+              {
+                "event": "Baseball",
+                "role": "contributing"
+              }
+            ]
           }
         ],
         "rules": [

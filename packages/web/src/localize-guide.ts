@@ -161,6 +161,69 @@ function selectRefText(ref: CommentSelectRef, context: CommentContext): string {
   return context.routeText?.(ref.routeId) ?? ref.routeId
 }
 
+function deriveOptionGroupNote(
+  group: NeutralComment['optionGroups'][number],
+  context: CommentContext,
+): { eventNote: string; eventNoteSegments: CommentSelectSegment[] | undefined } {
+  const core = context.core ?? {}
+  const resolve = (ref: CommentSelectRef) => selectRefText(ref, context)
+  const clauses: { text: string; segments: CommentSelectSegment[] }[] = []
+
+  const gradRole = group.eventRoles?.find((entry) => entry.event === 'Graduation')
+  if (group.graduationGuest) {
+    const guestLabel = core[`optionGroup.guest.${group.graduationGuest}`] ?? group.graduationGuest
+    if (gradRole?.role === 'alternative') {
+      const bypassRef: CommentSelectRef = { kind: 'node', ...gradRole.bypass }
+      const tpl = (
+        core['optionGroup.graduation.alternative'] ?? '{guest} may attend Graduation (bypassed by {0})'
+      ).replace('{guest}', guestLabel)
+      const segments = parseSelectTemplate(tpl, [bypassRef], resolve)
+      clauses.push({ text: selectSegmentText(segments), segments })
+    } else {
+      const clause = (core['optionGroup.graduation'] ?? '{guest} may attend Graduation').replace('{guest}', guestLabel)
+      clauses.push({ text: clause, segments: [{ kind: 'text', text: clause }] })
+    }
+  }
+
+  for (const entry of group.eventRoles ?? []) {
+    if (entry.event === 'Graduation' || entry.role === 'contributing') continue
+    const eventLabel = core[`optionGroup.event.${entry.event}`] ?? core[`event.${entry.event}.label`] ?? entry.event
+    if (entry.role === 'required') {
+      const clause = (core['optionGroup.role.required'] ?? 'Required for {event}').replace('{event}', eventLabel)
+      clauses.push({ text: clause, segments: [{ kind: 'text', text: clause }] })
+    } else if (entry.role === 'requiredIfVisited') {
+      const clause = (
+        core['optionGroup.role.requiredIfVisited'] ??
+        'Required for {event} if this choice appears (not needed if skipped)'
+      ).replace('{event}', eventLabel)
+      clauses.push({ text: clause, segments: [{ kind: 'text', text: clause }] })
+    } else if (entry.role === 'alternative') {
+      const bypassRef: CommentSelectRef = { kind: 'node', ...entry.bypass }
+      const tpl = (core['optionGroup.role.alternative'] ?? 'Affects {event} (no effect if {0} was chosen)').replace(
+        '{event}',
+        eventLabel,
+      )
+      const segments = parseSelectTemplate(tpl, [bypassRef], resolve)
+      clauses.push({ text: selectSegmentText(segments), segments })
+    }
+  }
+
+  if (!clauses.length) return { eventNote: '', eventNoteSegments: undefined }
+  const join = core['optionGroup.join'] ?? '. '
+  const end = core['optionGroup.end'] ?? '.'
+  const segments: CommentSelectSegment[] = []
+  clauses.forEach((clause, index) => {
+    if (index > 0) segments.push({ kind: 'text', text: join })
+    segments.push(...clause.segments)
+  })
+  if (end) segments.push({ kind: 'text', text: end })
+  const hasRef = segments.some((segment) => segment.kind === 'ref')
+  return {
+    eventNote: selectSegmentText(segments),
+    eventNoteSegments: hasRef ? segments : undefined,
+  }
+}
+
 export function localizeComment(
   comment: NeutralComment | undefined,
   values: Record<string, string>,
@@ -204,7 +267,7 @@ export function localizeComment(
         ref: choice.choiceRef,
       })),
       events: group.events,
-      ...eventNote(group.eventNoteId),
+      ...(group.eventNoteId ? eventNote(group.eventNoteId) : deriveOptionGroupNote(group, context)),
     })),
   }
 }

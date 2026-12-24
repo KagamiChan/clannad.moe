@@ -441,6 +441,94 @@ theorem checkOptionGroup_sound {p : Program} {c : Catalog} {choices : Array Guid
     exact ⟨hstyle, hprof, hepoch, sm.1, sm.2,
       replay_sound (withHistory_replay hist), hist, checkOptionGroupRun_sound hrun⟩
 
+def OptionGroupOmission (p : Program) (c : Catalog) (choices : Array Guide.GroupChoice)
+    (targets : Array String) (cert : Certificate) : Prop :=
+  validGroupStyles choices = true ∧
+  validProfile p cert.names = true ∧
+  Epoch.sameRun.permits cert.actions = true ∧
+  ∃ first s m good bad rest left right tape,
+    choices[0]? = some first ∧
+    withHistory p {names := cert.names} {} cert.history = some (s, m) ∧
+    Reachable p {names := cert.names} s ∧
+    cert.actions = .choose good :: rest ∧
+    matchesCard c first.choiceRef.nodeId s (.choose good) m = true ∧
+    good ≠ bad ∧
+    transition p s (.choose good) = some left ∧
+    transition p s (.choose bad) = some right ∧
+    (suffixTape p left rest).map (completeTape p right) = some tape ∧
+    BadgeRun p (targetSites c targets) tape true none {} left (recordChoice p m s (.choose good)) ∧
+    BadgeRun p (targetSites c targets) tape false none {} right (recordChoice p m s (.choose bad))
+
+private def omissionProof (p : Program) (c : Catalog) (choices : Array Guide.GroupChoice)
+    (targets : Array String) (cert : Certificate) :
+    Option (PLift (OptionGroupOmission p c choices targets cert)) := do
+  if hstyle : validGroupStyles choices then
+    if hp : validProfile p cert.names then
+      if he : Epoch.sameRun.permits cert.actions then
+        match hf : choices[0]?, hist : withHistory p {names := cert.names} {} cert.history,
+            acts : cert.actions with
+        | some first, some (s, m), .choose good :: rest =>
+          if hmatch : matchesCard c first.choiceRef.nodeId s (.choose good) m then
+            let some pos := s.cursor | none
+            let some ⟨_, .menu _ opts⟩ := p.fetch pos | none
+            for bad in List.range opts.size do
+              if diff : good ≠ bad then
+                match l : transition p s (.choose good), r : transition p s (.choose bad) with
+                | some left, some right =>
+                  match ht : (suffixTape p left rest).map (completeTape p right) with
+                  | some tape =>
+                    let sites := targetSites c targets
+                    let some yes := runArm p sites tape true 100000 none {} left
+                      (recordChoice p m s (.choose good)) id | continue
+                    let some no := runArm p sites tape false 100000 none {} right
+                      (recordChoice p m s (.choose bad)) id | continue
+                    return ⟨hstyle, hp, he, first, s, m, good, bad, rest, left, right, tape,
+                      hf, hist, replay_sound (withHistory_replay hist), acts, hmatch, diff,
+                      l, r, ht, yes.down, no.down⟩
+                  | none => continue
+                | _, _ => continue
+            none
+          else none
+        | _, _, _ => none
+      else none
+    else none
+  else none
+
+def checkOptionGroupOmission (p : Program) (c : Catalog) (choices : Array Guide.GroupChoice)
+    (targets : Array String) (cert : Certificate) : Bool :=
+  (omissionProof p c choices targets cert).isSome
+
+def checkOptionGroupOmissionFrom (p : Program) (c : Catalog) (choices : Array Guide.GroupChoice)
+    (targets : Array String) (names : NameMode) (start : EdgeStart)
+    (actions : List Action) (_target : State) : Bool := Id.run do
+  unless validGroupStyles choices && validProfile p names && Epoch.sameRun.permits actions do
+    return false
+  let some first := choices[0]? | return false
+  let .choose good :: rest := actions | return false
+  let s := start.state
+  let m := start.choices
+  unless matchesCard c first.choiceRef.nodeId s (.choose good) m do return false
+  let some pos := s.cursor | return false
+  let some ⟨_, .menu _ opts⟩ := p.fetch pos | return false
+  let sites := targetSites c targets
+  for bad in List.range opts.size do
+    unless good != bad do continue
+    let some left := transition p s (.choose good) | continue
+    let some right := transition p s (.choose bad) | continue
+    let some tape := (suffixTape p left rest).map (completeTape p right) | continue
+    if (runArm p sites tape true 100000 none {} left
+        (recordChoice p m s (.choose good)) id).isNone then continue
+    if (runArm p sites tape false 100000 none {} right
+        (recordChoice p m s (.choose bad)) id).isNone then continue
+    return true
+  return false
+
+theorem checkOptionGroupOmission_sound {p : Program} {c : Catalog}
+    {choices : Array Guide.GroupChoice} {targets : Array String} {cert : Certificate}
+    (h : checkOptionGroupOmission p c choices targets cert = true) :
+    OptionGroupOmission p c choices targets cert :=
+  ((omissionProof p c choices targets cert).get h).down
+
 def OptionGroupClaim.eventKey (claim : OptionGroupClaim) (evName : String) : String :=
   s!"{claim.nodeId}/{claim.groupIndex}:{evName}"
 
@@ -467,21 +555,38 @@ private def graduationChoices (c : Catalog) (choices : Array Guide.GroupChoice)
       pending := rest
   return pending.isEmpty
 
+private def choiceVisited (c : Catalog) (cardId : String) (visits : MenuVisits) : Bool := Id.run do
+  let mut history := visits
+  for (s, i) in visits do
+    history := history.tail
+    if matchesCard c cardId s (.choose i) {current := history} then
+      return true
+  return false
+
+private def menuVisited (c : Catalog) (choices : Array Guide.GroupChoice)
+    (visits : MenuVisits) : Bool :=
+  match choices[0]? with
+  | none => false
+  | some first =>
+    let cursors := (sitesFor c first.choiceRef.nodeId).map (·.site.cursor)
+    visits.any fun (s, _) => s.cursor.any cursors.contains
+
 def graduationTask (p : Program) (c : Catalog) (claim : OptionGroupClaim)
-    (guest : Attendance) : Task :=
+    (guest : Guide.GraduationGuest) : Task :=
   let choices := claim.group.choices
   let owned := ownsChoices c claim
   let story := c.sectionsByNode[claim.nodeId]? == some "after-story"
   let required := if guest == .meiAndMisae then ["after_story_1430"] else []
-  let plans := (objectives c (graduationStart :: required ++ [guest.card])).toOption.getD []
-  let hits := fun (db : Corpus) => db.jumps[(graduationStart, guest.card)]?.getD #[]
+  let card := graduationCard guest
+  let plans := (objectives c (graduationStart :: required ++ [card])).toOption.getD []
+  let hits := fun (db : Corpus) => db.jumps[(graduationStart, card)]?.getD #[]
   let check := fun (names : NameMode) (start : EdgeStart) (actions : List Action) (target : State) =>
     let visits := if story then some start.choices.current else start.choices.loaded
     owned && validGroupStyles choices && validProfile p names && Epoch.sameRun.permits actions &&
     matchesCard c graduationStart start.state .advance start.choices &&
     visits.any (graduationChoices c choices) &&
-    guest.flags.all (fun (n,v) => start.state.regs.read ⟨.f,n⟩ == v) &&
-    checkOptionGroupRun p c #[guest.card] (fun _ _ => true) required
+    (graduationFlags guest).all (fun (n,v) => start.state.regs.read ⟨.f,n⟩ == v) &&
+    checkOptionGroupRun p c #[card] (fun _ _ => true) required
       start.state start.choices actions target
   let accepts := fun (cert : Certificate) =>
     (replayStart p cert.names cert.history false).any fun start =>
@@ -490,18 +595,93 @@ def graduationTask (p : Program) (c : Catalog) (claim : OptionGroupClaim)
     plans, accepts, acceptsFrom := some check, indexed := some hits
     covered := fun db => (hits db).any fun hit => (extract db p hit).toOption.any accepts }
 
+private def graduationBypassTask (p : Program) (c : Catalog) (claim : OptionGroupClaim)
+    (guest : Guide.GraduationGuest) (bypass : Guide.Ref) : Task :=
+  let choices := claim.group.choices
+  let owned := ownsChoices c claim
+  let story := c.sectionsByNode[claim.nodeId]? == some "after-story"
+  let bypassStory := c.sectionsByNode[bypass.nodeId]? == some "after-story"
+  let card := graduationCard guest
+  let plans := (objectives c [graduationStart, card]).toOption.getD []
+  let hits := fun (db : Corpus) => db.jumps[(graduationStart, card)]?.getD #[]
+  let check := fun (names : NameMode) (start : EdgeStart) (actions : List Action) (target : State) =>
+    let visits := if story then start.choices.current else start.choices.loaded.getD []
+    let bpVisits := if bypassStory then start.choices.current else start.choices.loaded.getD []
+    owned && validGroupStyles choices && validProfile p names && Epoch.sameRun.permits actions &&
+    matchesCard c graduationStart start.state .advance start.choices &&
+    !graduationChoices c choices visits &&
+    choiceVisited c bypass.nodeId bpVisits &&
+    checkOptionGroupRun p c #[card] (fun _ _ => true) []
+      start.state start.choices actions target
+  let accepts := fun (cert : Certificate) =>
+    (replayStart p cert.names cert.history false).any fun start =>
+      check cert.names start cert.actions cert.target
+  { key := ("optionGroupRole", claim.eventKey "Graduation")
+    plans, accepts, acceptsFrom := some check, indexed := some hits
+    covered := fun db => (hits db).any fun hit => (extract db p hit).toOption.any accepts }
+
+private def eventBypassTask (p : Program) (c : Catalog) (claim : OptionGroupClaim)
+    (evName : String) (bypass : Guide.Ref) : Option Task := do
+  let targets := necessityTargets evName
+  if targets.isEmpty then none
+  let plans := targets.toList.flatMap fun dst => (objectives c [bypass.nodeId, dst]).toOption.getD []
+  if plans.isEmpty then none
+  let choices := claim.group.choices
+  let owned := ownsChoices c claim
+  let hits := fun (db : Corpus) => targets.flatMap fun dst => db.jumps[(bypass.nodeId, dst)]?.getD #[]
+  let check := fun (names : NameMode) (start : EdgeStart) (actions : List Action) (target : State) =>
+    match withHistory p start.state start.choices actions with
+    | none => false
+    | some (endState, endChoices) =>
+      owned && validGroupStyles choices && validProfile p names && Epoch.sameRun.permits actions &&
+      endState == target &&
+      targets.any (fun dst => checkEndpointsFrom p c bypass.nodeId dst names start.state start.choices actions target) &&
+      !graduationChoices c choices endChoices.current
+  let accepts := fun (cert : Certificate) =>
+    (replayStart p cert.names cert.history false).any fun start =>
+      check cert.names start cert.actions cert.target
+  return {
+    key := ("optionGroupRole", claim.eventKey evName)
+    plans, accepts, acceptsFrom := some check, indexed := some hits
+    covered := fun db => (hits db).any fun hit => (extract db p hit).toOption.any accepts
+    titleStateOnly := !((#[bypass.nodeId] ++ targets).any fun id => (sitesFor c id).any (·.fromSave)) }
+
+private def omissionTask (p : Program) (c : Catalog) (claim : OptionGroupClaim)
+    (evName : String) : Option Task := do
+  let targets := necessityTargets evName
+  if targets.isEmpty then none
+  let choiceIds := claim.group.choices.toList.map (·.choiceRef.nodeId)
+  let some firstChoice := choiceIds.head? | none
+  let plans := targets.toList.flatMap fun dst => (objectives c (choiceIds ++ [dst])).toOption.getD []
+  if plans.isEmpty then none
+  let owned := ownsChoices c claim
+  let hits := fun (db : Corpus) => targets.flatMap fun dst => db.jumps[(firstChoice, dst)]?.getD #[]
+  let accepts := fun cert => owned && checkOptionGroupOmission p c claim.group.choices targets cert
+  let acceptsFrom := fun names start actions target =>
+    owned && checkOptionGroupOmissionFrom p c claim.group.choices targets names start actions target
+  return {
+    key := ("optionGroupRole", claim.eventKey evName)
+    plans, accepts, acceptsFrom := some acceptsFrom, indexed := some hits
+    covered := fun db => (hits db).any fun hit => (extract db p hit).toOption.any accepts
+    titleStateOnly := !(choiceIds.toArray ++ targets).any (fun id => (sitesFor c id).any (·.fromSave)) }
+
 def optionGroupTasks (p : Program) (c : Catalog) (ch : Guide.Section) : Array Task := Id.run do
   let mut work := #[]
   for claim in optionGroupClaims ch do
-    unless validGroupStyles claim.group.choices && validGroupEvents claim.group.events do continue
+    unless validGroupStyles claim.group.choices && validGroupEvents claim.group.events &&
+        validGroupRoles claim.group do continue
     let choiceIds := claim.group.choices.toList.map (·.choiceRef.nodeId)
     let some firstChoice := choiceIds.head? | continue
     for (ei, active) in claim.group.events.toList.enum do
       unless active do continue
       let some evName := Guide.eventMarkNames[ei]? | continue
       if evName == "Graduation" then
-        if let some guest := attendanceFor claim then
+        if let some guest := claim.group.graduationGuest then
           work := work.push (graduationTask p c claim guest)
+          if let some role := claim.roleFor evName then
+            if role.role == .alternative then
+              if let some bp := role.bypass then
+                work := work.push (graduationBypassTask p c claim guest bp)
         continue
       let targets := eventTargets evName
       if targets.isEmpty then continue
@@ -520,9 +700,65 @@ def optionGroupTasks (p : Program) (c : Catalog) (ch : Guide.Section) : Array Ta
         covered := fun db => (hits db).any fun hit => ((extract db p hit).toOption.any accepts)
         titleStateOnly := !(choiceIds.toArray ++ targets).any (fun id =>
           (sitesFor c id).any (·.fromSave)) }
+      if let some role := claim.roleFor evName then
+        match role.role with
+        | .required | .requiredIfVisited =>
+          if let some t := omissionTask p c claim evName then
+            work := work.push t
+        | .alternative =>
+          if let some bp := role.bypass then
+            if let some t := eventBypassTask p c claim evName bp then
+              work := work.push t
+        | .contributing => pure ()
   return work
 
-def optionGroupFindings (ch : Guide.Section) (proved : Proved) : Array Finding := Id.run do
+/-- Scan explored corpus runs reaching a Graduation guest card to test whether
+any valid run reaches `graduationCard guest` without taking `claim.group.choices`. -/
+private def graduationRequiredCounterexample (p : Program) (c : Catalog)
+    (claim : OptionGroupClaim) (guest : Guide.GraduationGuest) (db : Corpus) : Bool := Id.run do
+  let story := c.sectionsByNode[claim.nodeId]? == some "after-story"
+  let card := graduationCard guest
+  for hit in db.jumps[(graduationStart, card)]?.getD #[] do
+    let some run := db.traces[hit.trace]? | continue
+    let actions := run.slice hit.start hit.stop
+    let some start := replayStart p run.names (run.slice 0 hit.start) false | continue
+    let some target := replay p start.state actions | continue
+    unless matchesCard c graduationStart start.state .advance start.choices do continue
+    unless checkOptionGroupRun p c #[card] (fun _ _ => true) [] start.state start.choices actions target do
+      continue
+    let visits := if story then start.choices.current else start.choices.loaded.getD []
+    if !graduationChoices c claim.group.choices visits then
+      return true
+  return false
+
+/-- Scan explored corpus checkpoints reaching `necessityTargets evName` to detect
+counterexamples for `required` or `requiredIfVisited` and confirm optionality
+for `requiredIfVisited`. Returns `(hasCounterexample, sawWithoutMenu)`. -/
+private def scanEventNecessity (p : Program) (c : Catalog) (claim : OptionGroupClaim)
+    (evName : String) (requireMenuVisit : Bool) (db : Corpus) : Bool × Bool := Id.run do
+  let targets := necessityTargets evName
+  let mut hasCounterexample := false
+  let mut sawWithoutMenu := false
+  for dst in targets do
+    for site in sitesFor c dst do
+      for cp in db.pool[site.site.cursor]?.getD #[] do
+        let some run := db.traces[cp.hit.trace]? | continue
+        let some start := replayStart p run.names (run.slice 0 cp.hit.start) false | continue
+        let act := site.site.action.getD .advance
+        unless site.matches start.state act start.choices do continue
+        let tookChoices := graduationChoices c claim.group.choices start.choices.current
+        let visitedMenu := menuVisited c claim.group.choices start.choices.current
+        if !visitedMenu then sawWithoutMenu := true
+        if requireMenuVisit then
+          if visitedMenu && !tookChoices then hasCounterexample := true
+        else
+          if !tookChoices then hasCounterexample := true
+        if hasCounterexample && (!requireMenuVisit || sawWithoutMenu) then
+          return (hasCounterexample, sawWithoutMenu)
+  return (hasCounterexample, sawWithoutMenu)
+
+def optionGroupFindings (p : Program) (c : Catalog) (ch : Guide.Section) (db : Corpus)
+    (proved : Proved) : Array Finding := Id.run do
   let mut rows := #[]
   for claim in optionGroupClaims ch do
     let groupKey := s!"{claim.nodeId}/{claim.groupIndex}"
@@ -532,6 +768,9 @@ def optionGroupFindings (ch : Guide.Section) (proved : Proved) : Array Finding :
     else if !validGroupEvents claim.group.events then
       rows := rows.push (finding "optionGroup" groupKey "ERROR"
         "optionGroup must have 8 event flags with at least one active" none)
+    else if !validGroupRoles claim.group then
+      rows := rows.push (finding "optionGroup" groupKey "ERROR"
+        "invalid graduationGuest or eventRoles metadata in optionGroup" none)
     else
       for (ei, active) in claim.group.events.toList.enum do
         unless active do continue
@@ -544,6 +783,53 @@ def optionGroupFindings (ch : Guide.Section) (proved : Proved) : Array Finding :
           rows := rows.push (result "optionGroup" k
             (steps.elim (.error "no checked event-contribution witness") .ok)
             s!"checked event contribution for {evName}")
+          if let some role := claim.roleFor evName then
+            match role.role with
+            | .contributing => pure ()
+            | .required =>
+              if evName == "Graduation" then
+                if let some guest := claim.group.graduationGuest then
+                  if graduationRequiredCounterexample p c claim guest db then
+                    rows := rows.push (finding "optionGroupRole" k "ERROR"
+                      "counterexample: Graduation guest reached without required choice sequence" none)
+                  else
+                    rows := rows.push (finding "optionGroupRole" k "PASS"
+                      "checked Graduation necessity" steps)
+              else if (necessityTargets evName).isEmpty then
+                rows := rows.push (finding "optionGroupRole" k "ERROR"
+                  s!"no necessity target defined for {evName}" none)
+              else
+                let (counterexample, _) := scanEventNecessity p c claim evName false db
+                if counterexample then
+                  rows := rows.push (finding "optionGroupRole" k "ERROR"
+                    s!"counterexample: {evName} target reached without required choice sequence" none)
+                else
+                  let roleSteps := (proved[("optionGroupRole", k)]?).map (·.stop)
+                  rows := rows.push (result "optionGroupRole" k
+                    (roleSteps.elim (.error s!"no checked sibling-omission witness for {evName}") .ok)
+                    s!"checked required necessity for {evName}")
+            | .requiredIfVisited =>
+              if (necessityTargets evName).isEmpty then
+                rows := rows.push (finding "optionGroupRole" k "ERROR"
+                  s!"no necessity target defined for {evName}" none)
+              else
+                let (counterexample, sawWithoutMenu) := scanEventNecessity p c claim evName true db
+                if counterexample then
+                  rows := rows.push (finding "optionGroupRole" k "ERROR"
+                    s!"counterexample: {evName} target reached after visiting menu without required choice" none)
+                else if !sawWithoutMenu then
+                  rows := rows.push (finding "optionGroupRole" k "EVIDENCE_GAP"
+                    s!"no run reaching {evName} without visiting requiredIfVisited menu" none)
+                else
+                  let roleSteps := (proved[("optionGroupRole", k)]?).map (·.stop)
+                  rows := rows.push (result "optionGroupRole" k
+                    (roleSteps.elim (.error s!"no checked sibling-omission witness for {evName}") .ok)
+                    s!"checked requiredIfVisited necessity for {evName}")
+            | .alternative =>
+              let roleSteps := (proved[("optionGroupRole", k)]?).map (·.stop)
+              rows := rows.push (result "optionGroupRole" k
+                (roleSteps.elim (.error s!"no checked bypass witness for {evName}") .ok)
+                s!"checked alternative bypass for {evName}")
   return rows
 
 end Clannad.Verify

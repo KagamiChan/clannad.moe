@@ -196,26 +196,6 @@
             "kind": "route",
             "routeId": "tomoyo",
             "effect": "enter"
-          },
-          {
-            "kind": "node",
-            "sectionId": "public/apr-23",
-            "nodeId": "apr23_0660"
-          },
-          {
-            "kind": "node",
-            "sectionId": "sunohara",
-            "nodeId": "sunohara_0020"
-          },
-          {
-            "kind": "node",
-            "sectionId": "yukine",
-            "nodeId": "yukine_0050"
-          },
-          {
-            "kind": "node",
-            "sectionId": "after-story",
-            "nodeId": "after_story_1250"
           }
         ],
         "optionGroups": [
@@ -239,7 +219,29 @@
               true,
               true
             ],
-            "eventNoteId": "node.apr17_0110.comment.optionNote.0"
+            "graduationGuest": "tomoyo",
+            "eventRoles": [
+              {
+                "event": "Spell",
+                "role": "contributing"
+              },
+              {
+                "event": "Basketball",
+                "role": "contributing"
+              },
+              {
+                "event": "FakeGF",
+                "role": "contributing"
+              },
+              {
+                "event": "Baseball",
+                "role": "required"
+              },
+              {
+                "event": "Graduation",
+                "role": "contributing"
+              }
+            ]
           }
         ]
       }
@@ -921,21 +923,6 @@
             "kind": "route",
             "routeId": "fuuko",
             "effect": "enter"
-          },
-          {
-            "kind": "node",
-            "sectionId": "public/apr-23",
-            "nodeId": "apr23_0660"
-          },
-          {
-            "kind": "node",
-            "sectionId": "sunohara",
-            "nodeId": "sunohara_0020"
-          },
-          {
-            "kind": "node",
-            "sectionId": "public/apr-21",
-            "nodeId": "apr21_0300"
           }
         ],
         "optionGroups": [
@@ -973,7 +960,28 @@
               true,
               false
             ],
-            "eventNoteId": "node.apr17_0360.comment.optionNote.0"
+            "eventRoles": [
+              {
+                "event": "Spell",
+                "role": "contributing"
+              },
+              {
+                "event": "Basketball",
+                "role": "contributing"
+              },
+              {
+                "event": "FakeGF",
+                "role": "contributing"
+              },
+              {
+                "event": "Master",
+                "role": "required"
+              },
+              {
+                "event": "Baseball",
+                "role": "contributing"
+              }
+            ]
           }
         ]
       }

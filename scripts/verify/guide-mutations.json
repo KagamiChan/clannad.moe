@@ -43,6 +43,54 @@
       "expectedStage": "lean-verify"
     },
     {
+      "id": "option-groups-apr15-0170-wrong-graduation-guest",
+      "family": "optionGroups",
+      "description": "Change apr15_0170 optionGroups[0].graduationGuest from 'tomoyo' to 'twins', attributing Graduation attendance to the wrong guest.",
+      "file": "sections/public/apr-15.json",
+      "patches": [
+        { "op": "test", "path": "/nodes/16/id", "value": "apr15_0170" },
+        { "op": "test", "path": "/nodes/16/comment/optionGroups/0/graduationGuest", "value": "tomoyo" },
+        { "op": "replace", "path": "/nodes/16/comment/optionGroups/0/graduationGuest", "value": "twins" }
+      ],
+      "scope": { "sectionId": "public/apr-15", "only": "badges" },
+      "expected": "rejected",
+      "expectedStage": "lean-verify"
+    },
+    {
+      "id": "option-groups-apr19-0120-false-required",
+      "family": "optionGroups",
+      "description": "Change bypassable apr19_0120 optionGroups[0] 64HIT role from 'alternative' to 'required', falsely claiming necessity despite the apr18_0560 bypass.",
+      "file": "sections/public/apr-19.json",
+      "patches": [
+        { "op": "test", "path": "/nodes/11/id", "value": "apr19_0120" },
+        {
+          "op": "replace",
+          "path": "/nodes/11/comment/optionGroups/0/eventRoles/0",
+          "value": { "event": "64HIT", "role": "required" }
+        }
+      ],
+      "scope": { "sectionId": "public/apr-19", "only": "badges" },
+      "expected": "rejected",
+      "expectedStage": "lean-verify"
+    },
+    {
+      "id": "option-groups-nagisa-0300-false-required",
+      "family": "optionGroups",
+      "description": "Change bypassable nagisa_0300 optionGroups[1] Graduation role from 'alternative' to 'required', falsely claiming necessity despite the nagisa_0120 bypass.",
+      "file": "sections/nagisa.json",
+      "patches": [
+        { "op": "test", "path": "/nodes/124/id", "value": "nagisa_0300" },
+        {
+          "op": "replace",
+          "path": "/nodes/124/comment/optionGroups/1/eventRoles/0",
+          "value": { "event": "Graduation", "role": "required" }
+        }
+      ],
+      "scope": { "sectionId": "nagisa", "only": "badges" },
+      "expected": "rejected",
+      "expectedStage": "lean-verify"
+    },
+    {
       "id": "skip-causes-apr15-0140-wrong-choice",
       "family": "skipCauses",
       "description": "Point apr15_0140 skip cause to sibling choice apr15_0130 instead of apr15_0120.",

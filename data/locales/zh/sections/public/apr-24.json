@@ -75,7 +75,6 @@
     "node.apr24_0130.comment.select": "选择{0}，完全进入{1}。",
     "node.apr24_0820.comment.select": "选择{0}，完全进入{1}。",
     "node.apr24_0780.comment.select": "选{0}会继续{2}并与渚交往，无法达成{3}，也会错过4月25日的{4}。要达成{3}或{5}，须选{1}或未触发此分支。",
-    "node.apr24_0780.comment.optionNote.0": "若触发此选项，达成{5}须选此项（未触发同样可行）",
     "node.apr24_0380.comment.select": "选择{0}，完全进入{1}。",
     "node.apr24_0450.comment.select": "选择{0}，完全进入{1}。",
     "node.apr24_0240.text": "21日，午休陪智代去叫醒春原",

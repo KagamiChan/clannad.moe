@@ -315,14 +315,17 @@
               false,
               true
             ],
-            "eventNoteId": "node.nagisa_0110.comment.optionNote.0"
-          }
-        ],
-        "selectRefs": [
-          {
-            "kind": "node",
-            "sectionId": "after-story",
-            "nodeId": "after_story_1250"
+            "graduationGuest": "meiAndMisae",
+            "eventRoles": [
+              {
+                "event": "Basketball",
+                "role": "contributing"
+              },
+              {
+                "event": "Graduation",
+                "role": "contributing"
+              }
+            ]
           }
         ]
       }
@@ -508,14 +511,13 @@
               false,
               true
             ],
-            "eventNoteId": "node.nagisa_0180.comment.optionNote.0"
-          }
-        ],
-        "selectRefs": [
-          {
-            "kind": "node",
-            "sectionId": "after-story",
-            "nodeId": "after_story_1250"
+            "graduationGuest": "koukoSchool",
+            "eventRoles": [
+              {
+                "event": "Graduation",
+                "role": "contributing"
+              }
+            ]
           }
         ]
       }
@@ -1349,14 +1351,13 @@
               false,
               true
             ],
-            "eventNoteId": "node.nagisa_1130.comment.optionNote.0"
-          }
-        ],
-        "selectRefs": [
-          {
-            "kind": "node",
-            "sectionId": "after-story",
-            "nodeId": "after_story_1250"
+            "graduationGuest": "koukoSchool",
+            "eventRoles": [
+              {
+                "event": "Graduation",
+                "role": "contributing"
+              }
+            ]
           }
         ]
       }
@@ -3753,7 +3754,13 @@
               false,
               true
             ],
-            "eventNoteId": "node.nagisa_0300.comment.optionNote.0"
+            "graduationGuest": "tomoyo",
+            "eventRoles": [
+              {
+                "event": "Graduation",
+                "role": "contributing"
+              }
+            ]
           },
           {
             "choices": [
@@ -3782,24 +3789,17 @@
               false,
               true
             ],
-            "eventNoteId": "node.nagisa_0300.comment.optionNote.1"
-          }
-        ],
-        "selectRefs": [
-          {
-            "kind": "node",
-            "sectionId": "nagisa",
-            "nodeId": "nagisa_0110"
-          },
-          {
-            "kind": "node",
-            "sectionId": "nagisa",
-            "nodeId": "nagisa_0120"
-          },
-          {
-            "kind": "node",
-            "sectionId": "after-story",
-            "nodeId": "after_story_1250"
+            "graduationGuest": "misae",
+            "eventRoles": [
+              {
+                "event": "Graduation",
+                "role": "alternative",
+                "bypass": {
+                  "sectionId": "nagisa",
+                  "nodeId": "nagisa_0120"
+                }
+              }
+            ]
           }
         ]
       },
@@ -4180,19 +4180,13 @@
               false,
               true
             ],
-            "eventNoteId": "node.nagisa_0450.comment.optionNote.0"
-          }
-        ],
-        "selectRefs": [
-          {
-            "kind": "node",
-            "sectionId": "public/apr-22",
-            "nodeId": "apr22_0190"
-          },
-          {
-            "kind": "node",
-            "sectionId": "after-story",
-            "nodeId": "after_story_1250"
+            "graduationGuest": "tomoyo",
+            "eventRoles": [
+              {
+                "event": "Graduation",
+                "role": "contributing"
+              }
+            ]
           }
         ]
       }
@@ -5159,34 +5153,17 @@
               false,
               true
             ],
-            "eventNoteId": "node.nagisa_0830.comment.optionNote.0"
-          }
-        ],
-        "selectRefs": [
-          {
-            "kind": "node",
-            "sectionId": "nagisa",
-            "nodeId": "nagisa_0110"
-          },
-          {
-            "kind": "node",
-            "sectionId": "nagisa",
-            "nodeId": "nagisa_0120"
-          },
-          {
-            "kind": "node",
-            "sectionId": "public/apr-15",
-            "nodeId": "apr15_0290"
-          },
-          {
-            "kind": "node",
-            "sectionId": "public/apr-15",
-            "nodeId": "apr15_0300"
-          },
-          {
-            "kind": "node",
-            "sectionId": "after-story",
-            "nodeId": "after_story_1250"
+            "graduationGuest": "misae",
+            "eventRoles": [
+              {
+                "event": "Graduation",
+                "role": "alternative",
+                "bypass": {
+                  "sectionId": "nagisa",
+                  "nodeId": "nagisa_0120"
+                }
+              }
+            ]
           }
         ]
       }

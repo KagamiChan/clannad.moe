@@ -1298,28 +1298,6 @@
       "comment": {
         "summaryId": "node.after_story_0670.comment.summary",
         "cautionId": "node.after_story_0670.comment.caution",
-        "selectRefs": [
-          {
-            "kind": "node",
-            "sectionId": "after-story",
-            "nodeId": "after_story_0680"
-          },
-          {
-            "kind": "node",
-            "sectionId": "nagisa",
-            "nodeId": "nagisa_1660"
-          },
-          {
-            "kind": "node",
-            "sectionId": "after-story",
-            "nodeId": "after_story_0970"
-          },
-          {
-            "kind": "node",
-            "sectionId": "after-story",
-            "nodeId": "after_story_1250"
-          }
-        ],
         "optionGroups": [
           {
             "choices": [
@@ -1355,7 +1333,17 @@
               false,
               true
             ],
-            "eventNoteId": "node.after_story_0670.comment.optionNote.0"
+            "graduationGuest": "koukoStory",
+            "eventRoles": [
+              {
+                "event": "Graduation",
+                "role": "alternative",
+                "bypass": {
+                  "sectionId": "nagisa",
+                  "nodeId": "nagisa_1150"
+                }
+              }
+            ]
           }
         ]
       }
@@ -1527,19 +1515,17 @@
               false,
               true
             ],
-            "eventNoteId": "node.after_story_0760.comment.optionNote.0"
-          }
-        ],
-        "selectRefs": [
-          {
-            "kind": "node",
-            "sectionId": "nagisa",
-            "nodeId": "nagisa_1660"
-          },
-          {
-            "kind": "node",
-            "sectionId": "after-story",
-            "nodeId": "after_story_1250"
+            "graduationGuest": "koukoStory",
+            "eventRoles": [
+              {
+                "event": "Graduation",
+                "role": "alternative",
+                "bypass": {
+                  "sectionId": "nagisa",
+                  "nodeId": "nagisa_1150"
+                }
+              }
+            ]
           }
         ]
       }

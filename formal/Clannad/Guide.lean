@@ -73,9 +73,27 @@ structure GroupChoice where
 def eventMarkNames : Array String :=
   #["64HIT", "Spell", "Basketball", "FakeGF", "Master", "Impression", "Baseball", "Graduation"]
 
+/-- The branch that accounts for Graduation guest attendance in `seen6800`. -/
+inductive GraduationGuest where
+  | tomoyo | twins | meiAndMisae | misae | koukoSchool | koukoStory
+  deriving FromJson, Repr, Inhabited, BEq, DecidableEq
+
+/-- Per-event semantic role of an `OptionGroup`. -/
+inductive OptionGroupRoleKind where
+  | required | requiredIfVisited | contributing | alternative
+  deriving FromJson, Repr, Inhabited, BEq, DecidableEq
+
+structure OptionGroupEventRole where
+  event : String
+  role : OptionGroupRoleKind
+  bypass : Option Ref := none
+  deriving FromJson, Repr, Inhabited
+
 structure OptionGroup where
   choices : Array GroupChoice
   events : Array Bool
+  graduationGuest : Option GraduationGuest := none
+  eventRoles : Option (Array OptionGroupEventRole) := none
   deriving FromJson, Repr, Inhabited
 
 structure SelectRef where

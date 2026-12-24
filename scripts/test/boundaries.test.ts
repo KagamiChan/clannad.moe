@@ -317,6 +317,33 @@ test('checked loader rejects redundant comment.eventNoteId or comment.events on 
   }
 })
 
+test('checked loader rejects eventNoteId on migrated optionGroups and missing graduationGuest', () => {
+  assert.throws(
+    () =>
+      loadGuide((file) => {
+        const raw = readGuideJson(file)
+        if (file === 'sections/public/apr-15.json') {
+          const node = (raw as NeutralSection).nodes.find((n) => n.id === 'apr15_0170')!
+          node.comment!.optionGroups[0].eventNoteId = 'node.apr15_0170.comment.optionNote.0'
+        }
+        return raw
+      }),
+    /Migrated optionGroup with structured metadata must omit eventNoteId/,
+  )
+  assert.throws(
+    () =>
+      loadGuide((file) => {
+        const raw = readGuideJson(file)
+        if (file === 'sections/public/apr-15.json') {
+          const node = (raw as NeutralSection).nodes.find((n) => n.id === 'apr15_0170')!
+          delete node.comment!.optionGroups[0].graduationGuest
+        }
+        return raw
+      }),
+    /graduationGuest mismatch with Graduation event flag/,
+  )
+})
+
 test('Windows locale paths resolve nested section keys', () => {
   const file = localeKey('sections\\public\\apr-14.json')
   assert.equal(file, 'sections/public/apr-14.json')

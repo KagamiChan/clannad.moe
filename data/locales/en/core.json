@@ -92,6 +92,27 @@
     "formula.observed": "Occurred: ",
     "formula.absent": "Did not occur: ",
     "formula.any": "If any condition above is met, follow “{yes}”; otherwise follow “{no}”.",
-    "formula.all": "If all conditions above are met, follow “{yes}”; otherwise follow “{no}”."
+    "formula.all": "If all conditions above are met, follow “{yes}”; otherwise follow “{no}”.",
+    "optionGroup.guest.tomoyo": "Tomoyo",
+    "optionGroup.guest.twins": "Kyou and Ryou",
+    "optionGroup.guest.meiAndMisae": "Mei and Misae",
+    "optionGroup.guest.misae": "Misae",
+    "optionGroup.guest.koukoSchool": "Kouko",
+    "optionGroup.guest.koukoStory": "Kouko",
+    "optionGroup.event.64HIT": "Tomoyo’s 64-hit combo",
+    "optionGroup.event.Spell": "Yukine’s spells / gym storage room",
+    "optionGroup.event.Basketball": "3-on-3 basketball",
+    "optionGroup.event.FakeGF": "Fake Girlfriend",
+    "optionGroup.event.Master": "Fuko Master",
+    "optionGroup.event.Impression": "Kotomi’s Affection",
+    "optionGroup.event.Baseball": "Amateur Baseball",
+    "optionGroup.event.Graduation": "Graduation",
+    "optionGroup.graduation": "{guest} may attend Graduation",
+    "optionGroup.graduation.alternative": "{guest} may attend Graduation (bypassed by {0})",
+    "optionGroup.role.required": "Required for {event}",
+    "optionGroup.role.requiredIfVisited": "Required for {event} if this choice appears (not needed if skipped)",
+    "optionGroup.role.alternative": "Affects {event} (no effect if {0} was chosen)",
+    "optionGroup.join": ". ",
+    "optionGroup.end": "."
   }
 }

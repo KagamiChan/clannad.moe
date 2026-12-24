@@ -111,6 +111,20 @@ export type Section = {
   subgraphs: { boardId: string; label?: string; members: string[] }[]
 }
 
+export type GraduationGuest = 'tomoyo' | 'twins' | 'meiAndMisae' | 'misae' | 'koukoSchool' | 'koukoStory'
+export type EventMark =
+  | '64HIT'
+  | 'Spell'
+  | 'Basketball'
+  | 'FakeGF'
+  | 'Master'
+  | 'Impression'
+  | 'Baseball'
+  | 'Graduation'
+export type OptionGroupEventRole =
+  | { event: EventMark; role: 'required' | 'requiredIfVisited' | 'contributing' }
+  | { event: EventMark; role: 'alternative'; bypass: ChoiceRef }
+
 // Stored graph nodes refer to text in the matching section locale.
 export type NeutralComment = {
   titleId?: string
@@ -124,7 +138,9 @@ export type NeutralComment = {
   optionGroups: {
     choices: { style: '+' | '-'; choiceRef?: ChoiceRef; textId?: string }[]
     events: boolean[]
-    eventNoteId: string
+    graduationGuest?: GraduationGuest
+    eventRoles?: OptionGroupEventRole[]
+    eventNoteId?: string
   }[]
 }
 export type NeutralNode = Omit<

@@ -114,6 +114,9 @@ export function generateGuide(guide = loadGuide(), directory = output, compile =
           if (ref.kind === 'node') refs.add(ref.nodeId)
         for (const group of comment?.optionGroups ?? []) {
           for (const choice of group.choices) if (choice.choiceRef) refs.add(choice.choiceRef.nodeId)
+          for (const entry of group.eventRoles ?? []) {
+            if (entry.role === 'alternative') refs.add(entry.bypass.nodeId)
+          }
         }
       }
       const references = Object.fromEntries(

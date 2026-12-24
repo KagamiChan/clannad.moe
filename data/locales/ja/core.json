@@ -92,6 +92,27 @@
     "formula.observed": "発生済み：",
     "formula.absent": "未発生：",
     "formula.any": "上記のいずれかを満たせば「{yes}」、満たさなければ「{no}」へ進む。",
-    "formula.all": "上記をすべて満たせば「{yes}」、1つでも欠ければ「{no}」へ進む。"
+    "formula.all": "上記をすべて満たせば「{yes}」、1つでも欠ければ「{no}」へ進む。",
+    "optionGroup.guest.tomoyo": "智代",
+    "optionGroup.guest.twins": "杏と椋",
+    "optionGroup.guest.meiAndMisae": "芽衣と美佐枝",
+    "optionGroup.guest.misae": "美佐枝",
+    "optionGroup.guest.koukoSchool": "公子",
+    "optionGroup.guest.koukoStory": "公子",
+    "optionGroup.event.64HIT": "智代の64ヒットコンボ",
+    "optionGroup.event.Spell": "有紀寧のおまじない／体育倉庫",
+    "optionGroup.event.Basketball": "3対3バスケ",
+    "optionGroup.event.FakeGF": "偽彼女イベント",
+    "optionGroup.event.Master": "風子マスター",
+    "optionGroup.event.Impression": "ことみ好感度",
+    "optionGroup.event.Baseball": "草野球",
+    "optionGroup.event.Graduation": "卒業式",
+    "optionGroup.graduation": "{guest}が卒業式に出席する場合がある",
+    "optionGroup.graduation.alternative": "{guest}が卒業式に出席する場合がある（{0}を選んでいれば不要）",
+    "optionGroup.role.required": "{event}に必須",
+    "optionGroup.role.requiredIfVisited": "この分岐が出た場合、{event}に必須（未発生でも可）",
+    "optionGroup.role.alternative": "{event}に影響（{0}を選んでいれば影響なし）",
+    "optionGroup.join": "。",
+    "optionGroup.end": "。"
   }
 }

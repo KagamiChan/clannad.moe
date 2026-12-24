@@ -349,10 +349,25 @@ export function loadGuide(source: URL | typeof readGuideJson = root) {
         'redundant comment event metadata on optionGroups node ' + node.id,
       )
     }
+    const eventMarks = manifest.assets?.eventMarks ?? []
+    const graduationSlot = eventMarks.indexOf('Graduation')
     for (const group of node.comment?.optionGroups ?? []) {
+      const hasGraduation = graduationSlot >= 0 && Boolean(group.events[graduationSlot])
+      check(
+        hasGraduation === (group.graduationGuest !== undefined),
+        'graduationGuest mismatch with Graduation event flag at ' + node.id,
+      )
       for (const { choiceRef } of group.choices) {
         const target = resolve(choiceRef, 'option chip')
         check(target.kind === 'option' && target.id !== node.id, 'invalid option chip at ' + node.id)
+      }
+      for (const entry of group.eventRoles ?? []) {
+        const slot = eventMarks.indexOf(entry.event)
+        check(slot >= 0 && Boolean(group.events[slot]), `inactive eventRole ${entry.event} at ${node.id}`)
+        if (entry.role === 'alternative') {
+          const target = resolve(entry.bypass, 'optionGroup bypass')
+          check(target.id !== node.id, 'self-referential optionGroup bypass at ' + node.id)
+        }
       }
     }
     for (const ref of node.comment?.selectRefs ?? []) {

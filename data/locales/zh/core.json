@@ -92,6 +92,27 @@
     "formula.observed": "已发生 ",
     "formula.absent": "未发生 ",
     "formula.any": "满足以上任一条件 → 进入「{yes}」，均不满足 → 进入「{no}」。",
-    "formula.all": "同时满足以上全部条件 → 进入「{yes}」，缺一 → 进入「{no}」。"
+    "formula.all": "同时满足以上全部条件 → 进入「{yes}」，缺一 → 进入「{no}」。",
+    "optionGroup.guest.tomoyo": "智代",
+    "optionGroup.guest.twins": "杏、椋",
+    "optionGroup.guest.meiAndMisae": "芽衣、美佐枝",
+    "optionGroup.guest.misae": "美佐枝",
+    "optionGroup.guest.koukoSchool": "公子",
+    "optionGroup.guest.koukoStory": "公子",
+    "optionGroup.event.64HIT": "智代 64 连击",
+    "optionGroup.event.Spell": "有纪宁的咒语 / 体育仓库",
+    "optionGroup.event.Basketball": "3对3篮球赛",
+    "optionGroup.event.FakeGF": "伪女友事件",
+    "optionGroup.event.Master": "风子大师",
+    "optionGroup.event.Impression": "琴美好感度",
+    "optionGroup.event.Baseball": "业余棒球",
+    "optionGroup.event.Graduation": "毕业典礼",
+    "optionGroup.graduation": "{guest}可出席毕业典礼",
+    "optionGroup.graduation.alternative": "{guest}可出席毕业典礼（若已选{0}则无须此项）",
+    "optionGroup.role.required": "达成{event}必选",
+    "optionGroup.role.requiredIfVisited": "若触发此分支，达成{event}必选（未触发同样可行）",
+    "optionGroup.role.alternative": "影响{event}（若已选{0}则此处无影响）",
+    "optionGroup.join": "；",
+    "optionGroup.end": "。"
   }
 }

@@ -12,6 +12,24 @@ export function nodeSchemas(zod: typeof z) {
     z.strictObject({ kind: z.literal('route'), routeId: id, effect: z.literal('enter') }),
   ])
   const flags = z.array(z.boolean()).length(8)
+  const eventMarkNames = [
+    '64HIT',
+    'Spell',
+    'Basketball',
+    'FakeGF',
+    'Master',
+    'Impression',
+    'Baseball',
+    'Graduation',
+  ] as const
+  const eventMark = z.enum(eventMarkNames)
+  const graduationGuest = z.enum(['tomoyo', 'twins', 'meiAndMisae', 'misae', 'koukoSchool', 'koukoStory'])
+  const optionGroupEventRole = z.discriminatedUnion('role', [
+    z.strictObject({ event: eventMark, role: z.literal('required') }),
+    z.strictObject({ event: eventMark, role: z.literal('requiredIfVisited') }),
+    z.strictObject({ event: eventMark, role: z.literal('contributing') }),
+    z.strictObject({ event: eventMark, role: z.literal('alternative'), bypass: ref }),
+  ])
   const comment = z.strictObject({
     titleId: id.optional(),
     summaryId: id,
@@ -33,13 +51,48 @@ export function nodeSchemas(zod: typeof z) {
       )
       .min(1)
       .optional(),
-    optionGroups: z.array(
-      z.strictObject({
-        choices: z.array(z.strictObject({ style: z.enum(['+', '-']), choiceRef: ref })).min(1),
-        events: flags,
-        eventNoteId: id,
+    optionGroups: z
+      .array(
+        z.strictObject({
+          choices: z.array(z.strictObject({ style: z.enum(['+', '-']), choiceRef: ref })).min(1),
+          events: flags,
+          graduationGuest: graduationGuest.optional(),
+          eventRoles: z.array(optionGroupEventRole).min(1).optional(),
+          eventNoteId: id.optional(),
+        }),
+      )
+      .superRefine((groups, ctx) => {
+        groups.forEach((group, gi) => {
+          const hasStructured = group.graduationGuest !== undefined || group.eventRoles !== undefined
+          if (hasStructured && group.eventNoteId !== undefined) {
+            ctx.addIssue({
+              code: 'custom',
+              path: [gi, 'eventNoteId'],
+              message: 'Migrated optionGroup with structured metadata must omit eventNoteId',
+            })
+          }
+          if (!hasStructured && group.eventNoteId === undefined) {
+            ctx.addIssue({
+              code: 'custom',
+              path: [gi, 'eventNoteId'],
+              message: 'Unmigrated optionGroup must declare eventNoteId',
+            })
+          }
+          if (group.eventRoles) {
+            const seen = new Set<string>()
+            group.eventRoles.forEach((entry, ri) => {
+              if (seen.has(entry.event)) {
+                ctx.addIssue({
+                  code: 'custom',
+                  path: [gi, 'eventRoles', ri, 'event'],
+                  message: `Duplicate eventRoles entry for ${entry.event}`,
+                })
+              }
+              seen.add(entry.event)
+            })
+          }
+        })
       }),
-    ),
   })
   const isDisplayableFormula = (expr: ConditionFormula): boolean => {
     switch (expr.kind) {

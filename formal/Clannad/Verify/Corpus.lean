@@ -142,20 +142,38 @@ def tags (p : Program) (book : Array Guide.Section) (c : Catalog) : Tags := Id.r
           let ids := routes[src]?.getD #[]
           unless ids.contains dst do routes := routes.insert src (ids.push dst)
     for claim in optionGroupClaims ch do
+      if let some roles := claim.group.eventRoles then
+        if roles.any (fun r => r.role != .contributing) then
+          for choice in claim.group.choices do
+            for s in sitesFor c choice.choiceRef.nodeId do
+              historySites := historySites.insert s.site.cursor
+          for s in sitesFor c claim.nodeId do
+            historySites := historySites.insert s.site.cursor
+          for r in roles do
+            if let some bp := r.bypass then
+              for s in sitesFor c bp.nodeId do
+                historySites := historySites.insert s.site.cursor
       if let some first := claim.group.choices[0]? then
         let src := first.choiceRef.nodeId
         for (ei, active) in claim.group.events.toList.enum do
           if active then
             if let some ev := Guide.eventMarkNames[ei]? then
               if ev == "Graduation" then
-                if let some guest := attendanceFor claim then
+                if let some guest := claim.group.graduationGuest then
+                  let card := graduationCard guest
                   let ids := routes[graduationStart]?.getD #[]
-                  unless ids.contains guest.card do
-                    routes := routes.insert graduationStart (ids.push guest.card)
+                  unless ids.contains card do
+                    routes := routes.insert graduationStart (ids.push card)
                 continue
               for dst in eventTargets ev do
                 let ids := routes[src]?.getD #[]
                 unless ids.contains dst do routes := routes.insert src (ids.push dst)
+              if let some role := claim.roleFor ev then
+                if role.role == .alternative then
+                  if let some bp := role.bypass then
+                    for dst in necessityTargets ev do
+                      let ids := routes[bp.nodeId]?.getD #[]
+                      unless ids.contains dst do routes := routes.insert bp.nodeId (ids.push dst)
   for ch in book do
     for n in ch.nodes do
       let dests := routes[n.id]?.getD #[] ++ (n.jumps.filter (·.kind == .transition)).map (·.target.nodeId)

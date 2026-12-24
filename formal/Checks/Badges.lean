@@ -104,12 +104,14 @@ def badgeTests (sections : Array Guide.Section) (table : Guide.Menus) (db : Corp
   unless (db.jumps[("kotomi_0700","kotomi_0950")]?.getD #[]).any (fun hit =>
       (extract db program hit).toOption.any (stillReaches program c)) do
     throw (IO.userError "expected a surviving Kotomi ending without an exit or affection gain")
-  -- OptionGroup event-contribution verification and negative controls.
+  -- OptionGroup event-contribution and role verification + negative controls.
   let ogTasks := sections.flatMap (optionGroupTasks program c)
   let ogProved ← replayProofs program ogTasks db
-  let ogRows := sections.flatMap (optionGroupFindings · ogProved)
-  unless ogRows.size == 103 && ogRows.all (·.status == "PASS") do
-    throw (IO.userError s!"unexpected optionGroup results: count={ogRows.size}, failed={(ogRows.filter (·.status != "PASS")).map (·.id)}")
+  let ogRows := sections.flatMap (optionGroupFindings program c · db ogProved)
+  let ogContribRows := ogRows.filter (·.kind == "optionGroup")
+  let ogRoleRows := ogRows.filter (·.kind == "optionGroupRole")
+  unless ogContribRows.size == 103 && ogRoleRows.size == 17 && ogRows.all (·.status == "PASS") do
+    throw (IO.userError s!"unexpected optionGroup results: contrib={ogContribRows.size}, role={ogRoleRows.size}, failed={(ogRows.filter (·.status != "PASS")).map (fun f => s!"{f.kind}:{f.id}({f.status}:{f.message})")}")
   -- Keep the real school save and cut the replay before Tomoyo's appearance.
   let key := ("optionGroup", "nagisa_0300/0:Graduation")
   let some tomoyo := ogTasks.find? (·.key == key) | throw (IO.userError "missing Tomoyo task")
@@ -136,24 +138,24 @@ def badgeTests (sections : Array Guide.Section) (table : Guide.Menus) (db : Corp
   let g1 := origApr23Groups[1]!
   -- Negative control 1: flip apr23_1100[0] (apr23_1110, Basketball+Graduation) to Baseball.
   let baseballFlags := #[false, false, false, false, false, false, true, false]
-  let flippedG0 := setGroups apr23 "apr23_1100" #[{g0 with events := baseballFlags}, g1]
+  let flippedG0 := setGroups apr23 "apr23_1100" #[{g0 with events := baseballFlags, graduationGuest := none, eventRoles := none}, g1]
   let flippedG0Tasks := (optionGroupTasks program c flippedG0).filter (·.key.2 == "apr23_1100/0:Baseball")
   let g0Cert ← IO.ofExcept (extract db program ogProved[("optionGroup", "apr23_1100/0:Basketball")]!)
   let flippedG0Proved ← replayProofs program flippedG0Tasks db
   unless flippedG0Tasks.size == 1 &&
       !checkOptionGroup program c g0.choices (eventTargets "Baseball") g0Cert &&
-      (optionGroupFindings flippedG0 flippedG0Proved).any (fun f =>
+      (optionGroupFindings program c flippedG0 db flippedG0Proved).any (fun f =>
         f.id == "apr23_1100/0:Baseball" && f.status == "EVIDENCE_GAP") do
     throw (IO.userError "flipped apr23_1100[0] to Baseball was accepted")
   -- Negative control 2: flip apr23_1100[1] (apr23_1120, Baseball) to Basketball and Graduation.
   let bballGradFlags := #[false, false, true, false, false, false, false, true]
-  let flippedG1 := setGroups apr23 "apr23_1100" #[g0, {g1 with events := bballGradFlags}]
+  let flippedG1 := setGroups apr23 "apr23_1100" #[g0, {g1 with events := bballGradFlags, graduationGuest := some .tomoyo, eventRoles := none}]
   let flippedG1Tasks := (optionGroupTasks program c flippedG1).filter fun t =>
     t.key.2 == "apr23_1100/1:Basketball" || t.key.2 == "apr23_1100/1:Graduation"
   let flippedG1Proved ← replayProofs program flippedG1Tasks db
-  unless flippedG1Tasks.map (·.key.2) == #["apr23_1100/1:Basketball"] &&
+  unless flippedG1Tasks.size == 2 &&
       #["apr23_1100/1:Basketball", "apr23_1100/1:Graduation"].all (fun id =>
-        (optionGroupFindings flippedG1 flippedG1Proved).any (fun f =>
+        (optionGroupFindings program c flippedG1 db flippedG1Proved).any (fun f =>
           f.id == id && f.status == "EVIDENCE_GAP")) do
     throw (IO.userError "flipped apr23_1100[1] to Basketball/Graduation was accepted")
   -- Negative control 3: point kotomi_0020[0] (Impression) choiceRef to an incompatible branch (apr23_1120).
@@ -167,7 +169,7 @@ def badgeTests (sections : Array Guide.Section) (table : Guide.Menus) (db : Corp
   let badKotomiProved ← replayProofs program badKotomiTasks db
   unless badKotomiTasks.size == 1 &&
       !checkOptionGroup program c badChoiceGroup.choices (eventTargets "Impression") kg0Cert &&
-      (optionGroupFindings badKotomi badKotomiProved).any (fun f =>
+      (optionGroupFindings program c badKotomi db badKotomiProved).any (fun f =>
         f.id == "kotomi_0020/0:Impression" && f.status == "EVIDENCE_GAP") do
     throw (IO.userError "incompatible choiceRef in kotomi_0020[0] was accepted")
   -- A genuine Impression witness for another menu must not transfer to this card.
@@ -187,11 +189,11 @@ def badgeTests (sections : Array Guide.Section) (table : Guide.Menus) (db : Corp
   let unchanged := setGroups kotomi "kotomi_0020" #[optional]
   let optionalTasks := (optionGroupTasks program c unchanged).filter (·.key.2 == "kotomi_0020/0:Impression")
   let optionalProved ← replayProofs program optionalTasks db
-  unless optionalTasks.size == 1 && (optionGroupFindings unchanged optionalProved).any
+  unless optionalTasks.size == 1 && (optionGroupFindings program c unchanged db optionalProved).any
       (fun f => f.id == "kotomi_0020/0:Impression" && f.status == "EVIDENCE_GAP") do
     throw (IO.userError "kotomi_0760 was credited for reaching the ending without raising affection")
   -- Negative control 4: invalid choice.style sequences (unknown style, single '+', multi ending '+', multi starting '-').
-  let ogError := fun ch id => (optionGroupFindings ch ogProved).any fun f => f.id == id && f.status == "ERROR"
+  let ogError := fun ch id => (optionGroupFindings program c ch db ogProved).any fun f => f.id == id && f.status == "ERROR"
   for badStyle in #["?", "+"] do
     let badChoices := #[{g0.choices[0]! with style := badStyle}]
     let badCh := setGroups apr23 "apr23_1100" #[{g0 with choices := badChoices}, g1]
@@ -214,5 +216,31 @@ def badgeTests (sections : Array Guide.Section) (table : Guide.Menus) (db : Corp
     let badCh := setGroups apr23 "apr23_1100" #[{g0 with events := badEvents}, g1]
     unless ogError badCh "apr23_1100/0" do
       throw (IO.userError s!"invalid group.events (size={badEvents.size}) was accepted")
+  -- Negative control 6: wrong Graduation guest metadata on apr15_0170[0] (tomoyo -> twins).
+  let wrongGuestCh := setGroups apr15 "apr15_0170" #[{pair.group with graduationGuest := some .twins}]
+  let wrongGuestTasks := (optionGroupTasks program c wrongGuestCh).filter (·.key.2 == "apr15_0170/0:Graduation")
+  let wrongGuestProved ← replayProofs program wrongGuestTasks db
+  unless wrongGuestTasks.size == 1 &&
+      (optionGroupFindings program c wrongGuestCh db wrongGuestProved).any (fun f =>
+        f.id == "apr15_0170/0:Graduation" && (f.status == "ERROR" || f.status == "EVIDENCE_GAP")) do
+    throw (IO.userError "wrong graduationGuest (twins) on apr15_0170[0] was accepted")
+  -- Negative control 7: false required role on bypassable groups apr19_0120[0] and nagisa_0300[1].
+  let apr19 := c.chapters[c.sectionsByNode["apr19_0120"]!]!
+  let some apr19Claim := (optionGroupClaims apr19).find? (·.nodeId == "apr19_0120")
+    | throw (IO.userError "missing apr19_0120 group")
+  let falseReqApr19 := setGroups apr19 "apr19_0120"
+    #[{apr19Claim.group with eventRoles := some #[⟨"64HIT", .required, none⟩]}]
+  unless (optionGroupFindings program c falseReqApr19 db ogProved).any (fun f =>
+      f.kind == "optionGroupRole" && f.id == "apr19_0120/0:64HIT" && f.status == "ERROR") do
+    throw (IO.userError "false required role on bypassable apr19_0120[0] was accepted")
+  let nagisa := c.chapters[c.sectionsByNode["nagisa_0300"]!]!
+  let origNagisaGroups := ((nagisa.nodes.find? (·.id == "nagisa_0300")).bind (·.comment) |>.bind (·.optionGroups)).getD #[]
+  let ng0 := origNagisaGroups[0]!
+  let ng1 := origNagisaGroups[1]!
+  let falseReqNagisa := setGroups nagisa "nagisa_0300"
+    #[ng0, {ng1 with eventRoles := some #[⟨"Graduation", .required, none⟩]}]
+  unless (optionGroupFindings program c falseReqNagisa db ogProved).any (fun f =>
+      f.kind == "optionGroupRole" && f.id == "nagisa_0300/1:Graduation" && f.status == "ERROR") do
+    throw (IO.userError "false required role on bypassable nagisa_0300[1] was accepted")
 
 end Clannad.Verify

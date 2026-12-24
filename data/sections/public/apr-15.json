@@ -648,26 +648,6 @@
             "kind": "node",
             "sectionId": "tomoyo",
             "nodeId": "tomoyo_0950"
-          },
-          {
-            "kind": "node",
-            "sectionId": "public/apr-23",
-            "nodeId": "apr23_0660"
-          },
-          {
-            "kind": "node",
-            "sectionId": "yukine",
-            "nodeId": "yukine_0050"
-          },
-          {
-            "kind": "node",
-            "sectionId": "sunohara",
-            "nodeId": "sunohara_0020"
-          },
-          {
-            "kind": "node",
-            "sectionId": "after-story",
-            "nodeId": "after_story_1250"
           }
         ],
         "optionGroups": [
@@ -698,7 +678,29 @@
               true,
               true
             ],
-            "eventNoteId": "node.apr15_0170.comment.optionNote.0"
+            "graduationGuest": "tomoyo",
+            "eventRoles": [
+              {
+                "event": "Spell",
+                "role": "contributing"
+              },
+              {
+                "event": "Basketball",
+                "role": "contributing"
+              },
+              {
+                "event": "FakeGF",
+                "role": "contributing"
+              },
+              {
+                "event": "Baseball",
+                "role": "required"
+              },
+              {
+                "event": "Graduation",
+                "role": "required"
+              }
+            ]
           }
         ]
       }
@@ -915,49 +917,33 @@
               false,
               true
             ],
-            "eventNoteId": "node.apr15_0260.comment.optionNote.0"
-          }
-        ],
-        "selectRefs": [
-          {
-            "kind": "route",
-            "routeId": "nagisa",
-            "effect": "enter"
-          },
-          {
-            "kind": "route",
-            "routeId": "fuuko",
-            "effect": "enter"
-          },
-          {
-            "kind": "node",
-            "sectionId": "public/apr-23",
-            "nodeId": "apr23_0660"
-          },
-          {
-            "kind": "node",
-            "sectionId": "public/apr-21",
-            "nodeId": "apr21_0300"
-          },
-          {
-            "kind": "node",
-            "sectionId": "after-story",
-            "nodeId": "after_story_1250"
-          },
-          {
-            "kind": "node",
-            "sectionId": "yukine",
-            "nodeId": "yukine_0050"
-          },
-          {
-            "kind": "node",
-            "sectionId": "sunohara",
-            "nodeId": "sunohara_0020"
-          },
-          {
-            "kind": "node",
-            "sectionId": "tomoyo",
-            "nodeId": "tomoyo_0520"
+            "graduationGuest": "tomoyo",
+            "eventRoles": [
+              {
+                "event": "64HIT",
+                "role": "contributing"
+              },
+              {
+                "event": "Spell",
+                "role": "contributing"
+              },
+              {
+                "event": "Basketball",
+                "role": "contributing"
+              },
+              {
+                "event": "FakeGF",
+                "role": "contributing"
+              },
+              {
+                "event": "Master",
+                "role": "contributing"
+              },
+              {
+                "event": "Graduation",
+                "role": "contributing"
+              }
+            ]
           }
         ]
       }
@@ -1043,16 +1029,6 @@
             "kind": "route",
             "routeId": "misae",
             "effect": "enter"
-          },
-          {
-            "kind": "node",
-            "sectionId": "public/apr-23",
-            "nodeId": "apr23_0660"
-          },
-          {
-            "kind": "node",
-            "sectionId": "after-story",
-            "nodeId": "after_story_1250"
           }
         ],
         "optionGroups": [
@@ -1076,7 +1052,21 @@
               false,
               true
             ],
-            "eventNoteId": "node.apr15_0290.comment.optionNote.0"
+            "graduationGuest": "misae",
+            "eventRoles": [
+              {
+                "event": "Spell",
+                "role": "contributing"
+              },
+              {
+                "event": "Basketball",
+                "role": "contributing"
+              },
+              {
+                "event": "Graduation",
+                "role": "contributing"
+              }
+            ]
           }
         ]
       }

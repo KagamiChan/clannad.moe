@@ -546,7 +546,16 @@ check(manifest.steam?.choiceNodeIds === choiceNodeIds.size, 'manifest.steam.choi
         if (node.comment.selectId) referenced.add(node.comment.selectId)
         selectComments.push({ node, comment: node.comment })
         for (const group of node.comment.optionGroups) {
-          referenced.add(group.eventNoteId)
+          const hasStructured = group.graduationGuest !== undefined || group.eventRoles !== undefined
+          check(
+            !(hasStructured && group.eventNoteId !== undefined),
+            `node ${node.id} migrated optionGroup must not carry both structured metadata and eventNoteId`,
+          )
+          check(
+            hasStructured || group.eventNoteId !== undefined,
+            `node ${node.id} unmigrated optionGroup must carry eventNoteId`,
+          )
+          if (group.eventNoteId) referenced.add(group.eventNoteId)
           for (const choice of group.choices) optionChips.push({ node, ref: choice.choiceRef })
         }
       }
@@ -568,10 +577,14 @@ check(manifest.steam?.choiceNodeIds === choiceNodeIds.size, 'manifest.steam.choi
   // duplicated comment titles may not survive in section chunks.
   const commentTitleKeys = new Set<string>()
   const commentEventNoteKeys = new Set<string>()
+  const optionNoteKeys = new Set<string>()
   for (const section of sections.values())
     for (const node of section.nodes) {
       if (node.comment?.titleId) commentTitleKeys.add(node.comment.titleId)
       if (node.comment?.eventNoteId) commentEventNoteKeys.add(node.comment.eventNoteId)
+      for (const group of node.comment?.optionGroups ?? []) {
+        if (group.eventNoteId) optionNoteKeys.add(group.eventNoteId)
+      }
     }
   for (const lang of LANGS) {
     for (const key of Object.keys(chunkValues(lang, 'core'))) {
@@ -594,6 +607,10 @@ check(manifest.steam?.choiceNodeIds === choiceNodeIds.size, 'manifest.steam.choi
         check(
           !/^node\..+\.comment\.eventNote$/.test(key) || commentEventNoteKeys.has(key),
           `locale ${lang}/${id} keeps a dead or orphan comment.eventNote: ${key}`,
+        )
+        check(
+          !/^node\..+\.comment\.optionNote\.\d+$/.test(key) || optionNoteKeys.has(key),
+          `locale ${lang}/${id} keeps an orphan optionNote key: ${key}`,
         )
       }
     }
@@ -855,7 +872,7 @@ check(manifest.steam?.choiceNodeIds === choiceNodeIds.size, 'manifest.steam.choi
     if (comment.eventNoteId) manualKeys.add(comment.eventNoteId)
     if (comment.selectId) manualKeys.add(comment.selectId)
     for (const group of comment.optionGroups) {
-      manualKeys.add(group.eventNoteId)
+      if (group.eventNoteId) manualKeys.add(group.eventNoteId)
       for (const choice of group.choices) if (choice.textId) manualKeys.add(choice.textId)
     }
   }

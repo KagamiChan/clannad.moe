@@ -127,6 +127,14 @@ def eventEffect (targets : Array String) (scene line answer : Nat) :
   | 6428, 578 => forEvents ["Basketball"] (.increment 27) true
   | _, _ => none
 
+/-- Canonical satisfaction/completion milestones for necessity (`required` / `requiredIfVisited`)
+and bypass (`alternative`) verification. -/
+def necessityTargets : String → Array String
+  | "64HIT" => #["tomoyo_0520"]
+  | "Master" => #["fuuko_0850"]
+  | "Baseball" => #["gunfight_0760", "gunfight_0770", "gunfight_0780"]
+  | _ => #[]
+
 /-- Structural validity of `choice.style` within an `OptionGroup`:
 every entry is `"+"` (continues to a later choice) or `"-"` (terminal/contributing
 step), the last choice is always `"-"`, and multi-choice sequences begin with `"+"`. -/
@@ -140,10 +148,28 @@ def validGroupStyles (choices : Array Guide.GroupChoice) : Bool :=
 def validGroupEvents (events : Array Bool) : Bool :=
   events.size == Guide.eventMarkNames.size && events.any id
 
+/-- Structural validity of `graduationGuest` and `eventRoles` on an `OptionGroup`. -/
+def validGroupRoles (group : Guide.OptionGroup) : Bool := Id.run do
+  let hasGrad := group.events[7]?.getD false
+  if hasGrad != group.graduationGuest.isSome then return false
+  let some roles := group.eventRoles | return true
+  let mut seen : Array String := #[]
+  for entry in roles do
+    let some idx := Guide.eventMarkNames.findIdx? (· == entry.event) | return false
+    unless group.events[idx]?.getD false do return false
+    if seen.contains entry.event then return false
+    seen := seen.push entry.event
+    if (entry.role == Guide.OptionGroupRoleKind.alternative) != entry.bypass.isSome then return false
+  return true
+
 structure OptionGroupClaim where
   nodeId : String
   groupIndex : Nat
   group : Guide.OptionGroup
+
+def OptionGroupClaim.roleFor (claim : OptionGroupClaim) (evName : String) :
+    Option Guide.OptionGroupEventRole :=
+  claim.group.eventRoles.bind fun roles => roles.find? (·.event == evName)
 
 def optionGroupClaims (ch : Guide.Section) : Array OptionGroupClaim := Id.run do
   let mut claims := #[]
@@ -152,24 +178,7 @@ def optionGroupClaims (ch : Guide.Section) : Array OptionGroupClaim := Id.run do
       claims := claims.push ⟨n.id, gi, g⟩
   return claims
 
-/-- The branch that must account for attendance in seen6800. The two ways
-to invite Misae and Kouko use distinct school and story flags. -/
-inductive Attendance where
-  | tomoyo | twins | meiAndMisae | misae | koukoSchool | koukoStory
-  deriving BEq
-
-def attendanceFor (claim : OptionGroupClaim) : Option Attendance :=
-  match claim.nodeId, claim.groupIndex with
-  | "apr15_0170", 0 | "apr15_0260", 0 | "apr16_0200", 0 | "apr17_0110", 0
-  | "apr22_0180", 0 | "nagisa_0300", 0 | "nagisa_0450", 0 => some .tomoyo
-  | "apr22_0310", 0 => some .twins
-  | "apr23_1100", 0 | "nagisa_0110", 0 => some .meiAndMisae
-  | "apr15_0290", 0 | "nagisa_0300", 1 | "nagisa_0830", 0 => some .misae
-  | "nagisa_0180", 0 | "nagisa_1130", 0 => some .koukoSchool
-  | "apr20_0120", 0 | "after_story_0670", 0 | "after_story_0760", 0 => some .koukoStory
-  | _, _ => none
-
-def Attendance.card : Attendance → String
+def graduationCard : Guide.GraduationGuest → String
   | .tomoyo => "after_story_1320"
   | .twins => "after_story_1360"
   | .meiAndMisae | .misae => "after_story_1500"
@@ -177,7 +186,7 @@ def Attendance.card : Attendance → String
 
 /-- Positive arms of seen6800:18024, 18030, 18039 and 18288.
 For alternative invitations, isolate the claimed source from the bypass. -/
-def Attendance.flags : Attendance → List (Nat × Int)
+def graduationFlags : Guide.GraduationGuest → List (Nat × Int)
   | .tomoyo => [(31,1),(826,1)]
   | .twins => [(14,1)]
   | .meiAndMisae => [(17,1),(18,0),(21,1),(833,0)]

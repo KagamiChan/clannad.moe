@@ -979,6 +979,8 @@ test('chapter reading keeps menus together, respects joins and includes every no
 })
 
 test('single-choice events move to children without leaving paths or empty notes', () => {
+  const core = readLocale('zh', 'core.json').values
+  const nodeIndex = new Map(Object.entries(guide.buildNodeIndex('zh')))
   for (const [day, parent, child] of [
     ['19', 'apr19_0120', 'apr19_0150'],
     ['24', 'apr24_0780', 'apr24_0790'],
@@ -986,13 +988,13 @@ test('single-choice events move to children without leaving paths or empty notes
     const file = 'sections/public/apr-' + day + '.json'
     const neutral = guide.sections.get(file.slice('sections/'.length, -5))!
     const { values } = readLocale('zh', file)
-    const { reading, attribution } = presentChapter(localizeSection(neutral, values), eventMarks)
+    const localized = localizeSection(neutral, values, { core, nodeIndex })
+    const { reading, attribution } = presentChapter(localized, eventMarks)
     assert.equal(attribution.pathGroupsByParent.has(parent), false)
     assert.ok(attribution.eventMarksByNode.get(child)?.length)
-    assert.equal(
-      attribution.attributedGroupsByNode.get(child)?.[0].eventNote,
-      values['node.' + parent + '.comment.optionNote.0'],
-    )
+    const expectedNote = localized.nodes.find((n) => n.id === parent)?.comment?.optionGroups[0]?.eventNote
+    assert.ok(expectedNote && expectedNote.length > 0, `${parent} should derive a non-empty eventNote`)
+    assert.equal(attribution.attributedGroupsByNode.get(child)?.[0].eventNote, expectedNote)
     assert.equal(
       hasRemainingCommentBody(
         reading.find((n) => n.id === parent)!,

@@ -1635,14 +1635,12 @@
               false,
               false
             ],
-            "eventNoteId": "node.apr23_0900.comment.optionNote.0"
-          }
-        ],
-        "selectRefs": [
-          {
-            "kind": "node",
-            "sectionId": "public/apr-21",
-            "nodeId": "apr21_0300"
+            "eventRoles": [
+              {
+                "event": "Master",
+                "role": "required"
+              }
+            ]
           }
         ]
       }
@@ -1839,7 +1837,17 @@
               false,
               true
             ],
-            "eventNoteId": "node.apr23_1100.comment.optionNote.0"
+            "graduationGuest": "meiAndMisae",
+            "eventRoles": [
+              {
+                "event": "Basketball",
+                "role": "contributing"
+              },
+              {
+                "event": "Graduation",
+                "role": "contributing"
+              }
+            ]
           },
           {
             "choices": [
@@ -1861,14 +1869,12 @@
               true,
               false
             ],
-            "eventNoteId": "node.apr23_1100.comment.optionNote.1"
-          }
-        ],
-        "selectRefs": [
-          {
-            "kind": "node",
-            "sectionId": "after-story",
-            "nodeId": "after_story_1250"
+            "eventRoles": [
+              {
+                "event": "Baseball",
+                "role": "required"
+              }
+            ]
           }
         ]
       }
