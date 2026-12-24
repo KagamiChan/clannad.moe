@@ -74,7 +74,7 @@
     "node.after_story_0670.text": "Yoshino asks about the drumming lie",
     "node.after_story_0670.comment.summary": "",
     "node.after_story_0670.comment.caution": "",
-    "node.after_story_0670.comment.eventNote": "Kouko may attend {3}.\nMeeting {1} in School Life only assures her {3} attendance; choosing {0} is still required to continue Yoshino’s scene and earn {2}.",
+    "node.after_story_0670.comment.eventNote": "Kouko may attend {3}.\nMeeting the condition {1} in School Life only assures her {3} attendance; choosing {0} is still required to continue Yoshino’s scene and earn {2}.",
     "node.after_story_0680.text": "Answer honestly",
     "node.after_story_0690.text": "Try and deceive him somehow",
     "node.after_story_0700.text": "Breaking the silence in Yoshino’s van",
@@ -86,7 +86,7 @@
     "node.after_story_0760.text": "Visit Ms. Ibuki",
     "node.after_story_0760.comment.summary": "",
     "node.after_story_0760.comment.caution": "",
-    "node.after_story_0760.comment.eventNote": "Kouko attends {1}.\nIf you met {0} in School Life, her attendance is already assured and this choice has no effect.",
+    "node.after_story_0760.comment.eventNote": "Kouko attends {1}.\nIf you met the condition {0} in School Life, her attendance is already assured and this choice has no effect.",
     "node.after_story_0770.text": "Wait until the day after tomorrow and go together",
     "node.after_story_0780.text": "Let Nagisa go alone",
     "node.after_story_0790.text": "Nagisa asks to visit Tomoya’s father",
@@ -163,8 +163,8 @@
     "node.after_story_1860.guideNote": "Failing {2} at the Birth check leads to Ushio Ending. After {1}, choosing {0} on replay leads to Ushio Ending even with all 13 Light Orbs.",
     "subgraph.group_after_story_0300.label": "A",
     "subgraph.group_after_story_0340.label": "B",
-    "node.after_story_0670.comment.optionNote.0": "Kouko may attend {3}.\nMeeting {1} in School Life only assures her {3} attendance; choosing {0} is still required to continue Yoshino’s scene and earn {2}.",
-    "node.after_story_0760.comment.optionNote.0": "Kouko attends {1}.\nIf you met {0} in School Life, her attendance is already assured and this choice has no effect.",
+    "node.after_story_0670.comment.optionNote.0": "Kouko may attend {3}.\nMeeting the condition {1} in School Life only assures her {3} attendance; choosing {0} is still required to continue Yoshino’s scene and earn {2}.",
+    "node.after_story_0760.comment.optionNote.0": "Kouko attends {1}.\nIf you met the condition {0} in School Life, her attendance is already assured and this choice has no effect.",
     "node.after_story_1260.text": "School Life, April 22: Meet Tomoyo on the hill",
     "node.after_story_1290.text": "School Life, April 28: Tomoyo joined the team",
     "node.after_story_1300.text": "Yes",
@@ -211,7 +211,7 @@
     "node.after_story_1540.comment.eventNote": "",
     "node.after_story_1540.comment.select": "See {0} on {1} for the full conditions for meeting Kouko at the bakery.",
     "node.after_story_1250.comment.summary": "",
-    "node.after_story_1250.comment.caution": "If you chose {3} at {4} on April 20, Kouko can attend even if you missed {5}. Choose {2} at {1} in this run of AFTER STORY. You won’t need to replay School Life.\nMost guests depend on inherited School Life choices. To change those choices, replay School Life, reach {0} again and choose Yes (left) after the credits to overwrite the inherited data.",
+    "node.after_story_1250.comment.caution": "If you chose {3} at {4} on April 20, Kouko can attend even if you missed the condition {5}. Choose {2} at {1} in this run of AFTER STORY. You won’t need to replay School Life.\nMost guests depend on inherited School Life choices. To change those choices, replay School Life, reach {0} again and choose Yes (left) after the credits to overwrite the inherited data.",
     "node.after_story_1250.comment.eventNote": ""
   }
 }

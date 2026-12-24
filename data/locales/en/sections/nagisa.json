@@ -119,10 +119,10 @@
     "node.nagisa_1690.text": "Koumura’s Light Orb",
     "node.nagisa_1700.text": "Nagisa’s Bad Ending 1",
     "node.nagisa_1700.safeTag": "Apr 29 · Bakery A",
-    "node.nagisa_1700.guideNote": "Miss {0} and lose the 3-on-3 basketball game on April 30 to reach Nagisa’s Bad Ending 1.",
+    "node.nagisa_1700.guideNote": "Miss the condition {0} and lose the 3-on-3 basketball game on April 30 to reach Nagisa’s Bad Ending 1.",
     "node.nagisa_1710.text": "Koumura’s Good Ending",
     "node.nagisa_1710.safeTag": "Apr 29 · Bakery B",
-    "node.nagisa_1710.guideNote": "Meet {0} and lose the 3-on-3 basketball game on April 30 to reach Koumura’s Good Ending.",
+    "node.nagisa_1710.guideNote": "Meet the condition {0} and lose the 3-on-3 basketball game on April 30 to reach Koumura’s Good Ending.",
     "node.nagisa_1720.text": "May 1",
     "node.nagisa_1730.text": "Winning back Nagisa’s affection",
     "node.nagisa_1740.text": "Giving her a present",
@@ -300,6 +300,6 @@
     "node.nagisa_2010.comment.summary": "Before you unlock AFTER STORY, reaching this ending automatically saves your School Life choices.",
     "node.nagisa_2010.comment.caution": "After you unlock AFTER STORY, the game asks whether to save after the credits each time you reach this ending. Choose Yes (left) to overwrite the School Life choices inherited by AFTER STORY with this run’s choices, or No (right) to keep the previous ones.",
     "node.nagisa_2010.comment.eventNote": "",
-    "aside.lastShot": "With any teammate, passing ends {0}. If you met {2}, you enter Koumura’s route; otherwise you get {1}. Taking the shot yourself keeps {0} open and rules out Koumura’s."
+    "aside.lastShot": "With any teammate, passing ends {0}. If you met the condition {2}, you enter Koumura’s route; otherwise you get {1}. Taking the shot yourself keeps {0} open and rules out Koumura’s."
   }
 }
