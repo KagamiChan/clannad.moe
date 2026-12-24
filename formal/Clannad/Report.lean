@@ -850,8 +850,29 @@ private def parseDomainName (value : String) : Except String Domain :=
   | "planner" => pure Domain.planner
   | _ => throw s!"unknown verification domain {value}"
 
-/-- Run a batch of guide mutation cases in one process, parsing `corpus.json` once
-and caching indexed `Corpus` values by canonical `Tags.cacheKey`. -/
+private structure PreparedBatchCase where
+  entry : BatchMutationCase
+  opts : VerifyOptions
+  sections : Array Guide.Section
+  table : Guide.Menus
+  skipCauses : Guide.SkipCauses
+  saveData : Guide.SaveData
+  catalog : Catalog
+  planner : Option Planner.Export
+  baseTags : Tags
+  idx : Tags
+  key : String
+  cacheHit : Bool
+  prepMs : Nat
+
+private inductive PreparedBatchItem where
+  | ready (prep : PreparedBatchCase)
+  | catalogError (entry : BatchMutationCase) (report : Report) (prepMs : Nat)
+  | failed (status : BatchMutationCaseStatus)
+
+/-- Run a batch of guide mutation cases in one process, parsing `corpus.json` once,
+indexing distinct `Tags.cacheKey` values concurrently, and running per-case
+verification concurrently while emitting `BatchMutationSummary` in manifest order. -/
 def verifyBatchMutations (p : Program) (manifestPath corpusPath : System.FilePath)
     (load : System.FilePath → IO (Array Guide.Section × Guide.Menus × Guide.SkipCauses × Guide.SaveData)) :
     IO Unit := do
@@ -860,14 +881,16 @@ def verifyBatchMutations (p : Program) (manifestPath corpusPath : System.FilePat
   unless manifest.schemaVersion == 1 do
     throw (IO.userError s!"unsupported batch mutation manifest schemaVersion {manifest.schemaVersion}")
   let (tapes, corpusParseMs) ← timeIO (Corpus.parseTapes corpusPath)
-  let mut cache : Std.HashMap String Corpus := {}
+  -- Phase 1: Prepare each case in manifest order to determine distinct cache keys
+  -- and deterministic cacheHit / cacheHits / cacheMisses accounting.
+  let mut seenKeys : Std.HashSet String := {}
+  let mut distinctIdx : Array (String × Tags) := #[]
   let mut cacheHits := 0
   let mut cacheMisses := 0
-  let mut statuses : Array BatchMutationCaseStatus := #[]
+  let mut prepared : Array PreparedBatchItem := Array.mkEmpty manifest.cases.size
   for entry in manifest.cases do
     let startNs ← IO.monoNanosNow
-    let mut hit := false
-    let status ← try
+    let item ← try
       let onlyDomain ← match entry.only with
         | some v => some <$> IO.ofExcept (parseDomainName v)
         | none => pure none
@@ -885,51 +908,139 @@ def verifyBatchMutations (p : Program) (manifestPath corpusPath : System.FilePat
       let chapters := sections.filter fun ch => opts.sectionMatches ch.sectionId
       if chapters.isEmpty && opts.sectionId.isSome then
         throw (IO.userError s!"unknown section {opts.sectionId.get!}")
-      let report ← match catalog p sections table with
-        | .error msg =>
-          pure ⟨#[finding "menu" "source-inventory" "ERROR" msg none]⟩
-        | .ok c =>
-          let planner ← if opts.includes .planner && opts.sectionId.isNone then
-            some <$> Planner.load (opts.plannerGraph.getD "planner-graph.json")
-          else pure none
-          let (scopedTable, _) := scopeMenuTable chapters table opts.sectionId
-          let baseTags := tags p sections c scopedTable
-          let idx := watchLight p baseTags
-          let key := idx.cacheKey
-          let db ← match cache[key]? with
-            | some cached =>
-              hit := true
-              cacheHits := cacheHits + 1
-              pure cached
-            | none =>
-              cacheMisses := cacheMisses + 1
-              let indexed ← Corpus.indexTapes p idx tapes
-              cache := cache.insert key indexed
-              pure indexed
-          verifyBookWithCorpus p sections table opts db planner (some skipCauses) (some saveData)
-            (some (c, baseTags, idx))
-      writeReport entry.output report
-      let errors := report.count "ERROR"
-      let warnings := report.count "WARN"
-      let gaps := report.count "EVIDENCE_GAP"
-      let failed := errors > 0 || (opts.strict && (warnings + gaps > 0))
-      let elapsedMs := ((← IO.monoNanosNow) - startNs) / 1000000
-      pure {
-        id := entry.id
-        exitCode := if failed then 1 else 0
-        error := if failed then some "guide verification failed" else none
-        cacheHit := hit
-        durationMs := elapsedMs
-      }
+      match catalog p sections table with
+      | .error msg =>
+        let prepMs := elapsedMs startNs (← IO.monoNanosNow)
+        pure (.catalogError entry ⟨#[finding "menu" "source-inventory" "ERROR" msg none]⟩ prepMs)
+      | .ok c =>
+        let planner ← if opts.includes .planner && opts.sectionId.isNone then
+          some <$> Planner.load (opts.plannerGraph.getD "planner-graph.json")
+        else pure none
+        let (scopedTable, _) := scopeMenuTable chapters table opts.sectionId
+        let baseTags := tags p sections c scopedTable
+        let idx := watchLight p baseTags
+        let key := idx.cacheKey
+        let hit := seenKeys.contains key
+        if hit then
+          cacheHits := cacheHits + 1
+        else
+          seenKeys := seenKeys.insert key
+          cacheMisses := cacheMisses + 1
+          distinctIdx := distinctIdx.push (key, idx)
+        let prepMs := elapsedMs startNs (← IO.monoNanosNow)
+        pure (.ready {
+          entry, opts, sections, table, skipCauses, saveData,
+          catalog := c, planner, baseTags, idx, key, cacheHit := hit, prepMs
+        })
     catch e =>
-      let elapsedMs := ((← IO.monoNanosNow) - startNs) / 1000000
-      pure {
+      let prepMs := elapsedMs startNs (← IO.monoNanosNow)
+      pure (.failed {
         id := entry.id
         exitCode := 1
         error := some (toString e)
-        cacheHit := hit
-        durationMs := elapsedMs
-      }
+        cacheHit := false
+        durationMs := prepMs
+      })
+    prepared := prepared.push item
+  -- Phase 2: Index each distinct Tags.cacheKey concurrently on dedicated coordinator
+  -- tasks (Corpus.indexTapes dispatches leaf tasks onto the shared worker pool).
+  let indexTasks ← distinctIdx.mapM fun (key, idx) => do
+    let task ← IO.asTask (prio := .dedicated) (Corpus.indexTapes p idx tapes)
+    return (key, task)
+  let mut cache : Std.HashMap String (Except IO.Error Corpus) := {}
+  for (key, task) in indexTasks do
+    cache := cache.insert key (← IO.wait task)
+  -- Phase 3: Run per-case verification and report writing concurrently on dedicated
+  -- coordinator tasks, then await in manifest order for deterministic output.
+  let caseTasks ← prepared.mapM fun item => do
+    match item with
+    | .failed status =>
+      return (status.id, status.cacheHit, status.durationMs, Sum.inl status)
+    | .catalogError entry report prepMs =>
+      let task ← IO.asTask (prio := .dedicated) do
+        let t0 ← IO.monoNanosNow
+        try
+          writeReport entry.output report
+          let elapsed := prepMs + elapsedMs t0 (← IO.monoNanosNow)
+          return {
+            id := entry.id
+            exitCode := 1
+            error := some "guide verification failed"
+            cacheHit := false
+            durationMs := elapsed
+          }
+        catch e =>
+          let elapsed := prepMs + elapsedMs t0 (← IO.monoNanosNow)
+          return {
+            id := entry.id
+            exitCode := 1
+            error := some (toString e)
+            cacheHit := false
+            durationMs := elapsed
+          }
+      return (entry.id, false, prepMs, Sum.inr task)
+    | .ready prep =>
+      match cache[prep.key]? with
+      | some (.ok db) =>
+        let task ← IO.asTask (prio := .dedicated) do
+          let t0 ← IO.monoNanosNow
+          try
+            let report ← verifyBookWithCorpus p prep.sections prep.table prep.opts db prep.planner
+              (some prep.skipCauses) (some prep.saveData) (some (prep.catalog, prep.baseTags, prep.idx))
+            writeReport prep.entry.output report
+            let errors := report.count "ERROR"
+            let warnings := report.count "WARN"
+            let gaps := report.count "EVIDENCE_GAP"
+            let failed := errors > 0 || (prep.opts.strict && (warnings + gaps > 0))
+            let elapsed := prep.prepMs + elapsedMs t0 (← IO.monoNanosNow)
+            return {
+              id := prep.entry.id
+              exitCode := if failed then 1 else 0
+              error := if failed then some "guide verification failed" else none
+              cacheHit := prep.cacheHit
+              durationMs := elapsed
+            }
+          catch e =>
+            let elapsed := prep.prepMs + elapsedMs t0 (← IO.monoNanosNow)
+            return {
+              id := prep.entry.id
+              exitCode := 1
+              error := some (toString e)
+              cacheHit := prep.cacheHit
+              durationMs := elapsed
+            }
+        return (prep.entry.id, prep.cacheHit, prep.prepMs, Sum.inr task)
+      | some (.error e) =>
+        return (prep.entry.id, prep.cacheHit, prep.prepMs, Sum.inl {
+          id := prep.entry.id
+          exitCode := 1
+          error := some (toString e)
+          cacheHit := prep.cacheHit
+          durationMs := prep.prepMs
+        })
+      | none =>
+        return (prep.entry.id, prep.cacheHit, prep.prepMs, Sum.inl {
+          id := prep.entry.id
+          exitCode := 1
+          error := some s!"missing indexed corpus for cache key {prep.key}"
+          cacheHit := prep.cacheHit
+          durationMs := prep.prepMs
+        })
+  let mut statuses : Array BatchMutationCaseStatus := Array.mkEmpty manifest.cases.size
+  for (id, hit, prepMs, result) in caseTasks do
+    let status ← match result with
+      | .inl s => pure s
+      | .inr task =>
+        match ← IO.wait task with
+        | .ok s => pure s
+        | .error e =>
+          pure {
+            id
+            exitCode := 1
+            error := some (toString e)
+            cacheHit := hit
+            durationMs := prepMs
+          }
     statuses := statuses.push status
   let summary : BatchMutationSummary := {
     schemaVersion := 1

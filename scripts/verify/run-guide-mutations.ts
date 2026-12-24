@@ -15,9 +15,10 @@ import { fileURLToPath, pathToFileURL } from 'node:url'
 import { Worker, isMainThread, parentPort, workerData } from 'node:worker_threads'
 import { ZodError, z } from 'zod'
 import { buildPlannerExport } from '../planner/export-planner-graph.ts'
-import { generatePlanner } from '../planner/generate-planner.ts'
+import { generateGraph, type generatePlanner } from '../planner/generate-planner.ts'
 import { GuideValidationError, loadGuide } from '../planner/guide-loader.ts'
 import { validateGuide } from '../web/validate-guide.ts'
+import { scanUiSources, type UiSourceScan } from '../web/validate-ui.ts'
 
 export const DECLARATION_FAMILIES = [
   'conditionFormula',
@@ -482,13 +483,22 @@ function isJsCrashError(error: unknown): boolean {
   return false
 }
 
+const UI_SCAN_PACKAGES = ['packages/web', 'packages/core'] as const
+
+function scanRepoUiSources(rootDir = REPO_ROOT): UiSourceScan {
+  return scanUiSources(UI_SCAN_PACKAGES.map((pkg) => path.join(rootDir, pkg)))
+}
+
 export interface InProcessValidateResult {
   outcome: StageOutcome
   guide?: ReturnType<typeof loadGuide>
-  planner?: ReturnType<typeof generatePlanner>
 }
 
-export function runValidateInProcess(dataDir: string, rootDir = REPO_ROOT): InProcessValidateResult {
+export function runValidateInProcess(
+  dataDir: string,
+  rootDir = REPO_ROOT,
+  uiScan?: UiSourceScan,
+): InProcessValidateResult {
   const dataUrl = pathToFileURL(path.resolve(dataDir) + path.sep)
   let guide: ReturnType<typeof loadGuide>
   try {
@@ -502,12 +512,12 @@ export function runValidateInProcess(dataDir: string, rootDir = REPO_ROOT): InPr
     return { outcome: { status: 'error', diagnostic: `validate failed unexpectedly: ${detail}` } }
   }
   try {
-    const planner = generatePlanner(guide)
-    const { errors } = validateGuide(guide, { planner, rootDir })
+    const { graph: planner } = generateGraph(guide)
+    const { errors } = validateGuide(guide, { planner, rootDir, uiScan })
     if (errors.length > 0) {
       return { outcome: { status: 'rejected', diagnostic: errors[0] } }
     }
-    return { outcome: { status: 'passed' }, guide, planner }
+    return { outcome: { status: 'passed' }, guide }
   } catch (error) {
     if (error instanceof GuideValidationError || error instanceof ZodError) {
       const detail = error.message.replace(/\s*\n\s*/g, ' ').trim()
@@ -634,7 +644,6 @@ export async function runMutationCase(
 
     // Stage 1: TypeScript validation
     let validatedGuide: ReturnType<typeof loadGuide> | undefined
-    let validatedPlanner: ReturnType<typeof generatePlanner> | undefined
     if (useSubprocessStages) {
       const validate = classifyValidateResult(
         await execCommand(
@@ -647,15 +656,14 @@ export async function runMutationCase(
         return makeStageResult(entry, 'validate', validate, start)
       }
     } else {
-      const { outcome: validate, guide, planner } = runValidateInProcess(mutatedDataDir)
+      const { outcome: validate, guide } = runValidateInProcess(mutatedDataDir)
       if (validate.status !== 'passed') {
         return makeStageResult(entry, 'validate', validate, start)
       }
       validatedGuide = guide
-      validatedPlanner = planner
     }
 
-    // Stage 2: Conditional planner export
+    // Stage 2: Conditional planner export (computes generatePlanner lazily)
     const includePlannerGraph = needsPlannerGraph(entry)
     const plannerGraphPath = path.join(tmpDir, 'planner-graph.json')
     if (shouldRunPlannerExport(entry)) {
@@ -672,7 +680,7 @@ export async function runMutationCase(
               REPO_ROOT,
             ),
           )
-        : runPlannerExportInProcess(validatedGuide!, plannerGraphPath, validatedPlanner)
+        : runPlannerExportInProcess(validatedGuide!, plannerGraphPath)
       if (plannerExport.status !== 'passed') {
         return makeStageResult(entry, 'planner-export', plannerExport, start)
       }
@@ -764,16 +772,16 @@ function executeStage1And2(
   stageMutatedDataDir(sourceDataDir, mutatedDataDir, entry.file, mutatedContent)
 
   // Stage 1: In-process TypeScript validation
-  const { outcome: validate, guide, planner } = runValidate(mutatedDataDir)
+  const { outcome: validate, guide } = runValidate(mutatedDataDir)
   if (validate.status !== 'passed') {
     return { kind: 'done', index, result: makeStageResult(entry, 'validate', validate, start) }
   }
 
-  // Stage 2: Conditional in-process planner export
+  // Stage 2: Conditional in-process planner export (computes generatePlanner lazily)
   const includePlannerGraph = needsPlannerGraph(entry)
   const plannerGraphPath = path.join(caseDir, 'planner-graph.json')
   if (shouldRunPlannerExport(entry)) {
-    const plannerExport = runPlannerExport(guide!, plannerGraphPath, planner)
+    const plannerExport = runPlannerExport(guide!, plannerGraphPath)
     if (plannerExport.status !== 'passed') {
       return { kind: 'done', index, result: makeStageResult(entry, 'planner-export', plannerExport, start) }
     }
@@ -789,10 +797,14 @@ function executeStage1And2(
   }
 }
 
-async function runStage1And2InWorkers(tasks: readonly StageWorkerTask[]): Promise<StageWorkerOutput[]> {
+async function runStage1And2InWorkers(
+  tasks: readonly StageWorkerTask[],
+  uiScan?: UiSourceScan,
+): Promise<StageWorkerOutput[]> {
   const workerCount = getMutationConcurrency(tasks.length)
   if (workerCount <= 1) {
-    return tasks.map((task) => executeStage1And2(task))
+    const runValidate = (dataDir: string) => runValidateInProcess(dataDir, REPO_ROOT, uiScan)
+    return tasks.map((task) => executeStage1And2(task, runValidate))
   }
 
   const workerScript = fileURLToPath(selfUrl)
@@ -806,7 +818,7 @@ async function runStage1And2InWorkers(tasks: readonly StageWorkerTask[]): Promis
   })
   const workers = Array.from(
     { length: workerCount },
-    () => new Worker(workerScript, { workerData: { stageWorker: true }, execArgv: workerExecArgv }),
+    () => new Worker(workerScript, { workerData: { stageWorker: true, uiScan }, execArgv: workerExecArgv }),
   )
   try {
     await Promise.all(
@@ -886,9 +898,12 @@ export async function runMutationSuite(
       entries.length > 1 &&
       options.validateRunner === undefined &&
       options.plannerExportRunner === undefined
+    const uiScan = options.validateRunner === undefined ? scanRepoUiSources(REPO_ROOT) : undefined
+    const inlineValidate =
+      options.validateRunner ?? ((dataDir: string) => runValidateInProcess(dataDir, REPO_ROOT, uiScan))
     const stageOutputs = useWorkers
-      ? await runStage1And2InWorkers(tasks)
-      : tasks.map((task) => executeStage1And2(task, options.validateRunner, options.plannerExportRunner))
+      ? await runStage1And2InWorkers(tasks, uiScan)
+      : tasks.map((task) => executeStage1And2(task, inlineValidate, options.plannerExportRunner))
 
     for (const out of stageOutputs) {
       if (out.kind === 'done') {
@@ -1088,8 +1103,10 @@ async function main(): Promise<void> {
 const selfUrl = new URL(import.meta.url)
 selfUrl.search = ''
 if (!isMainThread && parentPort && workerData && typeof workerData === 'object' && 'stageWorker' in workerData) {
+  const uiScan = (workerData as { uiScan?: UiSourceScan }).uiScan
+  const runValidate = (dataDir: string) => runValidateInProcess(dataDir, REPO_ROOT, uiScan)
   parentPort.on('message', (task: StageWorkerTask) => {
-    parentPort!.postMessage(executeStage1And2(task))
+    parentPort!.postMessage(executeStage1And2(task, runValidate))
   })
 } else if (isMainThread && process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(selfUrl)) {
   await main()
