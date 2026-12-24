@@ -351,6 +351,14 @@ test('drawer, cached reading and full Markdown agree on node facts in every loca
           chapterHeading: section.title,
         })
         if (key === 'en') {
+          if (id === 'nagisa_2010') {
+            assert.deepEqual(drawer.match(/ending-note-box|data-caution/g), ['ending-note-box', 'data-caution'])
+          }
+          if (id === 'misae_0020') {
+            const note = drawer.slice(drawer.indexOf('data-note='))
+            // The outcome list and supporting rules must both precede the caution.
+            assert.deepEqual(note.match(/<\/ol>|data-caution/g), ['</ol>', '</ol>', 'data-caution'])
+          }
           const slicedMenus = await loadSteamMenus(node, lang)
           const slicedIndex = sliceNodeIndex(section, node, slicedMenus, nodeIndex)
           assert.ok(Object.keys(slicedIndex).length < 50, id + ' nodeIndex slice stayed small')

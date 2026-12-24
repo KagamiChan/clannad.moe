@@ -8,6 +8,16 @@ import { computeLayout, contractHiddenNodes } from './layout.ts'
 import { localeSeparator, type Lang } from '@clannad/core/language'
 import type { ChoiceRef, CommentSelectSegment, GraphNode, Section } from '@clannad/core/types'
 
+export function hasNonCautionCommentBody(
+  node: GraphNode,
+  pathGroups: NonNullable<GraphNode['comment']>['optionGroups'],
+  includeMarks = false,
+): boolean {
+  const comment = node.comment
+  if (!comment) return false
+  return hasRemainingCommentBody({ ...node, comment: { ...comment, caution: '' } }, pathGroups, includeMarks)
+}
+
 export function distinctNoteTitle(node: GraphNode) {
   const title = node.comment?.title
   return title && title !== node.text ? title : undefined
@@ -196,6 +206,10 @@ export function nodeFacts(section: Section, node: GraphNode, lang: Lang, context
     model.semanticKind === 'condition' && comment
       ? { ...node, comment: { ...comment, rules: undefined, selectSegments: [] } }
       : node
+  const rules = (node.formulaRules ?? comment?.rules)?.map((rule, i) => ({ ...rule, id: node.id + ':rule:' + i }))
+  const hint = owned?.comment.selectSegments.length
+    ? { id: owned.id + ':hint', segments: owned.comment.selectSegments }
+    : undefined
   return {
     model,
     source,
@@ -221,10 +235,8 @@ export function nodeFacts(section: Section, node: GraphNode, lang: Lang, context
     caution,
     scriptNote: detail?.scriptNote,
     events: comment && !comment.optionGroups.length ? [...attributed, comment] : attributed,
-    hint: owned?.comment.selectSegments.length
-      ? { id: owned.id + ':hint', segments: owned.comment.selectSegments }
-      : undefined,
-    rules: (node.formulaRules ?? comment?.rules)?.map((rule, i) => ({ ...rule, id: node.id + ':rule:' + i })),
+    hint,
+    rules,
   }
 }
 

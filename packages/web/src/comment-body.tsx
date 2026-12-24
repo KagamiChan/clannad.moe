@@ -58,11 +58,21 @@ const sectionClass = 'first:border-0 first:pt-0 mt-[18px] border-t border-[var(-
 const headingClass = 'm-0 mb-2 text-[0.82rem] font-semibold tracking-[0.02em] text-[var(--ink-muted)]'
 const bodyParaClass = 'm-0 mb-2.5 whitespace-pre-line text-[0.9rem] text-[var(--ink-secondary)] last:mb-0'
 
-export function OptionEventSection({ groups, lang }: { groups: Comment['optionGroups']; lang: Lang }) {
+export function OptionEventSection({
+  groups,
+  lang,
+  embedded = false,
+}: {
+  groups: Comment['optionGroups']
+  lang: Lang
+  embedded?: boolean
+}) {
   if (!groups.length) return null
   return (
-    <section className={sectionClass}>
-      <h3 className={headingClass}>{m.ui_affected_events({}, { locale: lang })}</h3>
+    <section className={embedded ? 'grid gap-2' : sectionClass}>
+      <h3 className={embedded ? 'm-0 text-sm font-semibold text-[var(--accent-sky-deep)]' : headingClass}>
+        {m.ui_affected_events({}, { locale: lang })}
+      </h3>
       {groups.map((group, i) => (
         <EventFlags key={i} group={{ ...group, events: [] }} lang={lang} />
       ))}
@@ -306,12 +316,14 @@ export function CommentBody({
   comment,
   lang,
   headerEvents = false,
+  caution,
   optionGroups = comment.optionGroups,
   pathsHeading,
 }: {
   comment: Comment
   lang: Lang
   headerEvents?: boolean
+  caution?: ReactNode
   optionGroups?: Comment['optionGroups']
   pathsHeading?: string | null
 }) {
@@ -323,20 +335,21 @@ export function CommentBody({
       {!!outcomes?.length && <ConditionRules rules={outcomes} lang={lang} />}
       <ChoiceHint segments={comment.selectSegments} lang={lang} />
       {!!supporting?.length && <ConditionRules rules={supporting} lang={lang} />}
-      {comment.caution && (
-        <section className="rounded-xl border border-[#ead49a] bg-[#fffbf0] px-3.5 py-2.5">
-          <h3 className="m-0 mb-1 text-[0.78rem] font-semibold tracking-[0.03em] text-[#7c5312]">
-            {m.ui_caution({}, { locale: lang })}
-          </h3>
-          <p className="m-0 whitespace-pre-line text-[0.88rem] leading-[1.6] text-[#4e3f22]">
-            {comment.cautionSegments ? (
-              <CommentSegments segments={comment.cautionSegments} lang={lang} />
-            ) : (
-              <span>{comment.caution}</span>
-            )}
-          </p>
-        </section>
-      )}
+      {comment.caution &&
+        (caution ?? (
+          <section className="rounded-xl border border-[#ead49a] bg-[#fffbf0] px-3.5 py-2.5">
+            <h3 className="m-0 mb-1 text-[0.78rem] font-semibold tracking-[0.03em] text-[#7c5312]">
+              {m.ui_caution({}, { locale: lang })}
+            </h3>
+            <p className="m-0 whitespace-pre-line text-[0.88rem] leading-[1.6] text-[#4e3f22]">
+              {comment.cautionSegments ? (
+                <CommentSegments segments={comment.cautionSegments} lang={lang} />
+              ) : (
+                <span>{comment.caution}</span>
+              )}
+            </p>
+          </section>
+        ))}
       {comment.summary && (
         <p className={cn(bodyParaClass, secondary && 'text-sm text-muted-foreground')}>{comment.summary}</p>
       )}
