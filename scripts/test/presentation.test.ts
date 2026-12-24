@@ -240,11 +240,13 @@ test('drawer, cached reading and full Markdown agree on node facts in every loca
           chapter.nodes.map((entry) => ({
             id: entry.id,
             notes: entry.notes.map((n) => n.id),
-            groups: entry.groups.map((g) => [
-              g.kind,
-              g.kind === 'source' && g.label,
-              g.items.map((item) => [item.id, item.parts.flatMap((p) => p.target ?? [])]),
-            ]),
+            groups: entry.groups
+              .filter((g) => !(g.kind === 'commentNote' && !g.note && !g.noteParts?.length && !g.items.length))
+              .map((g) => [
+                g.kind,
+                g.kind === 'source' && g.label,
+                g.items.map((item) => [item.id, item.parts.flatMap((p) => p.target ?? [])]),
+              ]),
           }))
         assert.deepEqual(identities(changed), identities(content), sectionId)
         const links = (text: string) => [...text.matchAll(/\]\((https:[^)]+)\)/g)].map((match) => match[1])
@@ -419,8 +421,13 @@ test('drawer, cached reading and full Markdown agree on node facts in every loca
         const title = node.comment?.title
         if (title && title !== node.text) {
           const heading = ui.ui_note_label + sep + title
-          assert.ok(html.includes(heading + '</h3>'), id)
-          assert.ok(exported.includes('### ' + heading + '\n'), id)
+          if (facts.noteHeading) {
+            assert.ok(html.includes(heading + '</h3>'), id)
+            assert.ok(exported.includes('### ' + heading + '\n'), id)
+          } else {
+            assert.ok(!html.includes(heading + '</h3>'), id + ' must not emit orphan heading in reading')
+            assert.ok(!exported.includes('### ' + heading + '\n'), id + ' must not emit orphan heading in markdown')
+          }
           if (drawer.includes('data-note=')) assert.ok(drawer.includes(heading + '</h3>'), id)
         }
         const menus = menusForNode(node, steamMenus.menus)
@@ -463,8 +470,8 @@ test('drawer, cached reading and full Markdown agree on node facts in every loca
           assert.ok(!drawer.includes('data-caution'), id)
           assert.ok(drawer.includes('/guide/nagisa'), id)
           assert.ok(!exported.includes('**' + ui.ui_caution + '**'), id)
-          const lines = entry.notes[0]
-          assert.equal(lines.bullets?.length, 2, id)
+          const noteGroup = groups.find((g) => g.kind === 'commentNote')
+          assert.equal(noteGroup?.items.length, 2, id)
           const noteLines = [
             exported.split('### ' + ui.ui_note_label + sep + title + '\n\n')[1].split('\n\n')[0],
             ...exported
@@ -614,12 +621,19 @@ test('drawer, cached reading and full Markdown agree on node facts in every loca
             }
           }
         }
-        const ownedNotes = [...(node.asideNotes ?? []), ...(node.comment?.summary ? [node.comment.summary] : [])]
         assert.deepEqual(
           entry.notes.filter((n) => !n.id.endsWith(':guideNote')).map((n) => n.text),
-          ownedNotes,
+          node.asideNotes ?? [],
           id,
         )
+        const commentNoteGroup = groups.find((g) => g.kind === 'commentNote')
+        if (node.comment?.summary) {
+          assert.ok(
+            commentNoteGroup &&
+              (commentNoteGroup.note || commentNoteGroup.noteParts?.length || commentNoteGroup.items.length > 0),
+            id + ' missing comment.summary in commentNote group',
+          )
+        }
         assert.equal(groups.filter((g) => g.kind === 'caution').length, Number(!!node.comment?.caution), id)
         assert.deepEqual(
           groups.filter((g) => g.kind === 'select').flatMap((g) => g.items.map((i) => i.id).filter(Boolean)),
@@ -2017,6 +2031,47 @@ test('unified semantic projection preserves parity across detail, chapter readin
           )
         }
       }
+
+      // Corpus-wide invariant: commentNote never emits an orphan heading and never precedes gameplay blocks.
+      const commentNoteIdx = entry.groups.findIndex((g) => g.kind === 'commentNote')
+      if (commentNoteIdx >= 0) {
+        const cn = entry.groups[commentNoteIdx]
+        const hasSummary = Boolean(cn.note || cn.noteParts?.length || cn.items.length > 0)
+        const afterGroups = entry.groups.slice(commentNoteIdx + 1)
+        if (cn.label && !hasSummary) {
+          assert.ok(
+            afterGroups.some(
+              (g) =>
+                g.label === ui.ui_choice_path ||
+                g.label === ui.ui_affected_events ||
+                ['require', 'exclude', 'case', 'checklist', 'outcome', 'select', 'caution'].includes(g.kind ?? ''),
+            ),
+            entry.id + ' must not emit orphan commentNote heading',
+          )
+        }
+        assert.ok(
+          !afterGroups.some(
+            (g) =>
+              g.ordered ||
+              g.kind === 'source' ||
+              g.kind === 'basis' ||
+              g.kind === 'savePoint' ||
+              g.kind === 'skip' ||
+              g.label === ui.ui_chapter_branches ||
+              g.label === ui.ui_chapter_jumps ||
+              g.label === ui.ui_routes,
+          ),
+          entry.id + ' must not place gameplay blocks after commentNote',
+        )
+        assert.ok(nodeHtml.includes('data-group="commentNote"'), entry.id + ' missing commentNote in reading')
+        if (cn.label) {
+          assert.ok(nodeHtml.includes('>' + cn.label + '</h3>'), entry.id + ' commentNote h3 in reading')
+          assert.ok(nodeMd.includes('### ' + cn.label), entry.id + ' commentNote ### in markdown')
+        }
+      } else {
+        assert.ok(!nodeHtml.includes('<h3 '), entry.id + ' must not emit stray h3 without commentNote')
+        assert.ok(!nodeMd.includes('\n### '), entry.id + ' must not emit stray ### without commentNote')
+      }
     }
   }
 
@@ -2069,6 +2124,70 @@ test('unified semantic projection preserves parity across detail, chapter readin
     (g: ChapterContent['nodes'][number]['groups'][number]) => g.label === ui.ui_choice_path,
   )!
   assert.ok(pathGroup.items[0].groups?.some((g: { label: string }) => g.label === ui.ui_affected_events))
+
+  // Real-node commentNote ordering checks: apr18_0260, nagisa_0300, apr15_0080, apr15_0110, misae_0020, apr15_0230, apr20_0360
+  const groupTags = (entry: ChapterContent['nodes'][number]) =>
+    entry.groups.map((g) => g.kind ?? (g.ordered ? 'menu' : g.label))
+
+  const apr18 = await loadChapter('public/apr-18', 'en')
+  const apr180260 = apr18.content.nodes.find((n: ChapterContent['nodes'][number]) => n.id === 'apr18_0260')!
+  assert.deepEqual(groupTags(apr180260), ['case', 'outcome', ui.ui_chapter_branches])
+
+  const nagisa0300 = nagisa.content.nodes.find((n: ChapterContent['nodes'][number]) => n.id === 'nagisa_0300')!
+  assert.deepEqual(groupTags(nagisa0300), ['menu', 'commentNote', ui.ui_choice_path, ui.ui_choice_path])
+  assert.equal(nagisa0300.groups[1].label, ui.ui_note_label + ' · Deciding where to look')
+
+  const apr150080 = apr15.content.nodes.find((n: ChapterContent['nodes'][number]) => n.id === 'apr15_0080')!
+  assert.deepEqual(groupTags(apr150080), ['menu', 'commentNote', 'caution'])
+  assert.equal(
+    apr150080.groups[1].label,
+    ui.ui_note_label + ' · Library: A strange girl invites you to share her lunch',
+  )
+
+  assert.deepEqual(groupTags(apr150110), ['menu', 'commentNote', ui.ui_choice_path, 'checklist', 'outcome'])
+  assert.equal(apr150110.groups[1].label, ui.ui_note_label + ' · A girl alone in the courtyard')
+  assert.ok(apr150110.groups[1].noteParts?.length)
+
+  const misae = await loadChapter('misae', 'en')
+  const misae0020 = misae.content.nodes.find((n: ChapterContent['nodes'][number]) => n.id === 'misae_0020')!
+  assert.deepEqual(groupTags(misae0020), ['menu', 'commentNote', 'case', 'outcome', 'caution'])
+  assert.equal(misae0020.groups[1].label, ui.ui_note_label + ' · Why you like Misae (1–3)')
+  assert.ok(misae0020.groups[1].note)
+
+  const apr150230 = apr15.content.nodes.find((n: ChapterContent['nodes'][number]) => n.id === 'apr15_0230')!
+  assert.deepEqual(groupTags(apr150230), ['source', 'menu', ui.ui_chapter_branches, 'commentNote'])
+  assert.equal(apr150230.groups[3].label, ui.ui_note_label + ' · Conditional branch')
+  assert.ok(apr150230.groups[3].noteParts?.length)
+
+  const apr20 = await loadChapter('public/apr-20', 'en')
+  const apr200360 = apr20.content.nodes.find((n: ChapterContent['nodes'][number]) => n.id === 'apr20_0360')!
+  assert.deepEqual(groupTags(apr200360), [ui.ui_chapter_branches, 'commentNote', 'select'])
+  assert.equal(apr200360.groups[1].label, '')
+  assert.ok(apr200360.groups[1].note)
+
+  // Bulleted comment.summary preserves leading prose, inline links, and bullet items inside commentNote.
+  const apr150320 = apr15.content.nodes.find((n: ChapterContent['nodes'][number]) => n.id === 'apr15_0320')!
+  const apr150320Note = apr150320.groups.find(
+    (g: ChapterContent['nodes'][number]['groups'][number]) => g.kind === 'commentNote',
+  )!
+  assert.ok(apr150320Note.noteParts?.length)
+  assert.equal(apr150320Note.items.length, 2)
+  assert.ok(apr150320Note.items[0].parts.some((p: { target?: unknown }) => Boolean(p.target)))
+
+  // Counterexamples: asideNotes above Source/Branches (apr25_0020), guideNote before comment.summary & caution (nagisa_2010),
+  // caution before branches with no orphan heading (after_story_0550).
+  const apr25 = await loadChapter('public/apr-25', 'en')
+  const apr250020 = apr25.content.nodes.find((n: ChapterContent['nodes'][number]) => n.id === 'apr25_0020')!
+  assert.equal(apr250020.notes.length, 1)
+  assert.ok(apr250020.notes[0].id.endsWith(':aside:0'))
+  assert.deepEqual(groupTags(apr250020), ['source', 'menu', ui.ui_chapter_branches])
+
+  assert.equal(nagisa2010.notes.length, 1)
+  assert.ok(nagisa2010.notes[0].id.endsWith(':guideNote'))
+  assert.deepEqual(groupTags(nagisa2010), ['commentNote', 'caution'])
+  assert.ok(nagisa2010.groups[0].note)
+
+  assert.ok(!as0550.groups.some((g: ChapterContent['nodes'][number]['groups'][number]) => g.kind === 'commentNote'))
 
   // Live savePoints layering updates ChapterReading without mutating or invalidating cached static chapter.
   const cachedBefore = getCachedChapter('nagisa', 'en')

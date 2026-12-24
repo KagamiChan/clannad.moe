@@ -36,9 +36,17 @@ function renderParts(parts: ChapterPart[], lang: ChapterContent['lang']) {
 
 function renderGroup(group: ChapterGroup, lang: ChapterContent['lang'], indent = ''): string[] {
   const prefix = group.label
-    ? [indent + '**' + (group.labelParts ? renderParts(group.labelParts, lang) : markdownText(group.label)) + '**', '']
+    ? [
+        indent +
+          (group.kind === 'commentNote'
+            ? '### ' + markdownText(group.label)
+            : '**' + (group.labelParts ? renderParts(group.labelParts, lang) : markdownText(group.label)) + '**'),
+        '',
+      ]
     : []
-  if (group.note) prefix.push(indent + markdownText(group.note), '')
+  if (group.noteParts?.length || group.note) {
+    prefix.push(indent + (group.noteParts ? renderParts(group.noteParts, lang) : markdownText(group.note!)), '')
+  }
   if (group.annotation)
     prefix.push(
       indent +
@@ -54,7 +62,7 @@ function renderGroup(group: ChapterGroup, lang: ChapterContent['lang'], indent =
       renderParts(parts, lang).replaceAll('\n', '\n' + indent + (group.ordered ? '   ' : '  ')),
     ...(groups ?? []).flatMap((child) => renderGroup(child, lang, indent + (group.ordered ? '   ' : '  '))),
   ])
-  return [...prefix, ...items]
+  return items.length ? [...prefix, ...items] : prefix.slice(0, -1)
 }
 
 export function renderChapterMarkdown(chapter: ChapterContent, edges: Edge[]) {
@@ -134,7 +142,6 @@ export function renderChapterMarkdown(chapter: ChapterContent, edges: Edge[]) {
             '',
           ]
         : context(node.id)),
-      ...(node.noteHeading ? ['### ' + markdownText(node.noteHeading), ''] : []),
       ...node.notes.flatMap((note) => [
         ...(!note.parts || note.parts.length > 0
           ? [note.parts ? renderParts(note.parts, chapter.lang) : markdownText(note.text), '']
