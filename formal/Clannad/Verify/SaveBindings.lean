@@ -13,6 +13,38 @@ def realLiveOnlyTargetFlags : Array (String × Nat) := #[
 private def isRealLiveOnlyTargetFlag (targetId : String) (flag : Nat) : Bool :=
   realLiveOnlyTargetFlags.contains (targetId, flag)
 
+/-- Audited Steam app `324160` (build `6751983`) achievement API names indexed
+by Siglus global flag `G[101..122]` (`@アチーブメント(flag - 100)`).
+The scene scripts (`SceneZH.pck`) address achievements only by integer slot
+`G[101..122]`; string API names are bound in the Steamworks app schema. -/
+def steamAchievementIds : Array (Nat × String) := #[
+  (101, "ACH_PROLOGUE"),
+  (102, "ACH_SCENARIO_CLEAR"),
+  (103, "ACH_NAGISA"),
+  (104, "ACH_FUKO"),
+  (105, "ACH_KOTOMI"),
+  (106, "ACH_KYOU"),
+  (107, "ACH_TOMOYO"),
+  (108, "ACH_YUKINE"),
+  (109, "ACH_MISAE"),
+  (110, "ACH_MEI"),
+  (111, "ACH_KAPPEI"),
+  (112, "ACH_KOUMURA"),
+  (113, "ACH_RYOU"),
+  (114, "ACH_FIRST_LIGHT"),
+  (115, "ACH_ALL_LIGHTS"),
+  (116, "ACH_TRUE_END"),
+  (117, "ACH_FUKO_MASTER"),
+  (118, "ACH_TOMOYO_FINAL_WEAPON"),
+  (119, "ACH_FURUKAWA_BAKERS"),
+  (120, "ACH_GAMEBOOK"),
+  (121, "ACH_JET_SAITOU"),
+  (122, "ACH_SUNOHARA_BADEND")
+]
+
+private def steamAchievementId? (flag : Nat) : Option String :=
+  (steamAchievementIds.find? (·.1 == flag)).map (·.2)
+
 /-- Read-only summary of one Steam achievement guarded write-site in a scene. -/
 private structure AchievementSite where
   scene : Nat
@@ -243,8 +275,10 @@ private def checkCoOccurrence (scan : SaveCorpusScan) (flag : Nat) (nodeId : Str
   let flagRuns := scan.flagOneRuns[flag]?.getD 0
   let cardRuns := scan.cardRuns[nodeId]?.getD 0
   if joint == 0 then
-    if flagRuns > 0 || cardRuns > 0 then
+    if flagRuns > 0 then
       throw (true, s!"unlock-path mismatch: G[{flag}] := 1 ({flagRuns} run(s)) and {nodeId} ({cardRuns} run(s)) never co-occurred in the same run")
+    else if cardRuns > 0 then
+      throw (false, s!"no checked run witnessed G[{flag}] := 1 (observed {nodeId} in {cardRuns} run(s))")
     else
       throw (false, s!"no checked run witnessed G[{flag}] := 1 or {nodeId}")
   if requireExactFlagScope && flagRuns > joint then
@@ -330,46 +364,62 @@ private def verifySteamAchievements (p : Program) (c : Catalog) (saveData : Guid
   let achs := saveData.achievements
   let aggEntries := achs.filter (·.kind == .allAchievements)
   let otherEntries := achs.filter (·.kind != .allAchievements)
-  let aggFlag := match aggEntries[0]? with | some a => a.flag | none => 102
+  if aggEntries.size != 1 then
+    rows := rows.push (finding "steamAchievement" "all-achievements" "ERROR"
+      s!"expected exactly 1 all-achievements entry, found {aggEntries.size}" none)
+    return rows
+  let aggFlag := aggEntries[0]!.flag
   let aggCounter := 123
   let totalOthers := otherEntries.size
   for a in achs do
     let rowId := s!"{a.id}/G{a.flag}"
+    let expectedId? := steamAchievementId? a.flag
+    if let some expectedId := expectedId? then
+      if a.id != expectedId then
+        rows := rows.push (finding "steamAchievement" rowId "ERROR"
+          s!"achievement ID {a.id} does not match audited Steam app 324160 binding {expectedId} for G[{a.flag}]" none)
+        continue
+    let pushChecked := fun (rows : Array Finding) (row : Finding) =>
+      if row.status == "PASS" && expectedId?.isNone then
+        rows.push (finding "steamAchievement" rowId "EVIDENCE_GAP"
+          s!"no audited Steamworks achievement ID binding for G[{a.flag}]" none)
+      else
+        rows.push row
     match a.kind with
     | .prologue =>
       match a.nodeId with
       | none =>
-        rows := rows.push (finding "steamAchievement" rowId "ERROR" "prologue achievement missing nodeId" none)
+        rows := pushChecked rows (finding "steamAchievement" rowId "ERROR" "prologue achievement missing nodeId" none)
       | some nid =>
         if !c.nodes.contains nid then
-          rows := rows.push (finding "steamAchievement" rowId "ERROR" s!"unknown guide node {nid}" none)
+          rows := pushChecked rows (finding "steamAchievement" rowId "ERROR" s!"unknown guide node {nid}" none)
         else
           let sites := guardedAchievementSites p a.flag aggCounter aggFlag totalOthers
           if sites.size != 1 then
-            rows := rows.push (finding "steamAchievement" rowId "ERROR"
+            rows := pushChecked rows (finding "steamAchievement" rowId "ERROR"
               s!"expected 1 guarded write-site for G[{a.flag}], found {sites.size}" none)
           else
             let site := sites[0]!
-            rows := rows.push (coOccurrenceFinding "steamAchievement" rowId
+            rows := pushChecked rows (coOccurrenceFinding "steamAchievement" rowId
               (fun n => s!"verified guarded write-site scene {site.scene}:{site.pc} and {n} joint run(s) with {nid}")
               (checkCoOccurrence scan a.flag nid true))
     | .target =>
       match a.targetId with
       | none =>
-        rows := rows.push (finding "steamAchievement" rowId "ERROR" "target achievement missing targetId" none)
+        rows := pushChecked rows (finding "steamAchievement" rowId "ERROR" "target achievement missing targetId" none)
       | some tid =>
         if !c.nodes.contains tid then
-          rows := rows.push (finding "steamAchievement" rowId "ERROR" s!"unknown guide target {tid}" none)
+          rows := pushChecked rows (finding "steamAchievement" rowId "ERROR" s!"unknown guide target {tid}" none)
         else
           let sites := guardedAchievementSites p a.flag aggCounter aggFlag totalOthers
           if sites.size != 1 then
-            rows := rows.push (finding "steamAchievement" rowId "ERROR"
+            rows := pushChecked rows (finding "steamAchievement" rowId "ERROR"
               s!"expected 1 guarded write-site for G[{a.flag}], found {sites.size}" none)
           else
             let site := sites[0]!
             match checkCoOccurrence scan a.flag tid false with
             | .ok n =>
-              rows := rows.push (finding "steamAchievement" rowId "PASS"
+              rows := pushChecked rows (finding "steamAchievement" rowId "PASS"
                 s!"verified guarded write-site scene {site.scene}:{site.pc} and {n} joint run(s) with {tid}" none)
             | .error (isErr, msg) =>
               let isOptionTarget := (c.nodes[tid]?.map (·.kind)) == some "option"
@@ -378,101 +428,97 @@ private def verifySteamAchievements (p : Program) (c : Catalog) (saveData : Guid
               if isOptionTarget && flagRuns == 0 && cardRuns > 0 then
                 match verifyOptionControlsAchievement p c tid a.flag site with
                 | .error cfgMsg =>
-                  rows := rows.push (finding "steamAchievement" rowId "ERROR" cfgMsg none)
+                  rows := pushChecked rows (finding "steamAchievement" rowId "ERROR" cfgMsg none)
                 | .ok menuPc =>
-                  rows := rows.push (finding "steamAchievement" rowId "PASS"
+                  rows := pushChecked rows (finding "steamAchievement" rowId "PASS"
                     s!"verified guarded write-site scene {site.scene}:{site.pc} uniquely controlled by option {tid} (menu scene {site.scene}:{menuPc}, {cardRuns} run(s))" none)
               else
-                rows := rows.push (finding "steamAchievement" rowId (if isErr then "ERROR" else "EVIDENCE_GAP") msg none)
+                rows := pushChecked rows (finding "steamAchievement" rowId (if isErr then "ERROR" else "EVIDENCE_GAP") msg none)
     | .orbs =>
       match a.requiredOrbs with
       | none =>
-        rows := rows.push (finding "steamAchievement" rowId "ERROR" "orb achievement missing requiredOrbs" none)
+        rows := pushChecked rows (finding "steamAchievement" rowId "ERROR" "orb achievement missing requiredOrbs" none)
       | some req =>
         if req == 0 then
-          rows := rows.push (finding "steamAchievement" rowId "ERROR" "requiredOrbs must be positive" none)
+          rows := pushChecked rows (finding "steamAchievement" rowId "ERROR" "requiredOrbs must be positive" none)
         else
           let sites := guardedAchievementSites p a.flag aggCounter aggFlag totalOthers
           let in9079 := sites.filter (·.scene == 9079)
           if sites.size != 1 || in9079.size != 1 then
-            rows := rows.push (finding "steamAchievement" rowId "ERROR"
+            rows := pushChecked rows (finding "steamAchievement" rowId "ERROR"
               s!"expected 1 guarded write-site for G[{a.flag}] in seen9079, found {sites.size} ({in9079.size} in seen9079)" none)
           else
             let site := in9079[0]!
             let some scene9079 := p.scenes.find? (·.id == 9079)
               | do
-                rows := rows.push (finding "steamAchievement" rowId "ERROR" "missing scene 9079" none)
+                rows := pushChecked rows (finding "steamAchievement" rowId "ERROR" "missing scene 9079" none)
                 continue
             let code := scene9079.code
             if req == 1 then
               match allOrbGainCallsIncrementG0 p with
               | .error msg =>
-                rows := rows.push (finding "steamAchievement" rowId "ERROR" msg none)
+                rows := pushChecked rows (finding "steamAchievement" rowId "ERROR" msg none)
               | .ok callCount =>
                 -- Ensure this site is NOT gated by a higher exact-orb equality test.
                 let higherGuard := site.pc >= 2 && match code[site.pc - 2]!.op with
                   | .test (.bin .eq (.read ⟨.g, 0⟩) (.lit n)) _ => n > 1
                   | _ => false
                 if higherGuard then
-                  rows := rows.push (finding "steamAchievement" rowId "ERROR"
+                  rows := pushChecked rows (finding "steamAchievement" rowId "ERROR"
                     s!"G[{a.flag}] in seen9079 is guarded by G[0] > 1, contradicting requiredOrbs=1" none)
                 else
                   let g0s := scan.orbAchG0Values[a.flag]?.getD #[]
                   if g0s.isEmpty then
-                    rows := rows.push (finding "steamAchievement" rowId "EVIDENCE_GAP"
+                    rows := pushChecked rows (finding "steamAchievement" rowId "EVIDENCE_GAP"
                       s!"no checked run witnessed G[{a.flag}] := 1 in seen9079" none)
                   else if g0s.any (· < 1) then
-                    rows := rows.push (finding "steamAchievement" rowId "ERROR"
+                    rows := pushChecked rows (finding "steamAchievement" rowId "ERROR"
                       s!"G[{a.flag}] := 1 witnessed with G[0] < 1" none)
                   else if !g0s.contains 1 then
-                    rows := rows.push (finding "steamAchievement" rowId "ERROR"
-                      s!"G[{a.flag}] := 1 never witnessed at G[0] == 1" none)
+                    rows := pushChecked rows (finding "steamAchievement" rowId "EVIDENCE_GAP"
+                      s!"G[{a.flag}] := 1 witnessed with G[0] >= 1, but never witnessed at G[0] == 1" none)
                   else
-                    rows := rows.push (finding "steamAchievement" rowId "PASS"
+                    rows := pushChecked rows (finding "steamAchievement" rowId "PASS"
                       s!"verified seen9079:{site.pc} ({callCount} orb-gain callers) and {g0s.size} unlock witness(es) including G[0]==1" none)
             else
               let guardOk := site.pc >= 2 && match code[site.pc - 2]!.op with
                 | .test (.bin .eq (.read ⟨.g, 0⟩) (.lit n)) _ => n == Int.ofNat req
                 | _ => false
               if !guardOk then
-                rows := rows.push (finding "steamAchievement" rowId "ERROR"
+                rows := pushChecked rows (finding "steamAchievement" rowId "ERROR"
                   s!"seen9079:{site.pc} missing exact G[0] == {req} guard for G[{a.flag}]" none)
               else
                 let g0s := scan.orbAchG0Values[a.flag]?.getD #[]
                 if g0s.isEmpty then
-                  rows := rows.push (finding "steamAchievement" rowId "EVIDENCE_GAP"
+                  rows := pushChecked rows (finding "steamAchievement" rowId "EVIDENCE_GAP"
                     s!"no checked run witnessed G[{a.flag}] := 1 with G[0] == {req}" none)
                 else if g0s.any (· != Int.ofNat req) then
-                  rows := rows.push (finding "steamAchievement" rowId "ERROR"
+                  rows := pushChecked rows (finding "steamAchievement" rowId "ERROR"
                     s!"G[{a.flag}] := 1 witnessed with G[0] != {req}" none)
                 else
-                  rows := rows.push (finding "steamAchievement" rowId "PASS"
+                  rows := pushChecked rows (finding "steamAchievement" rowId "PASS"
                     s!"verified seen9079:{site.pc} guard G[0]=={req} and {g0s.size} unlock witness(es)" none)
     | .allAchievements =>
-      if aggEntries.size != 1 then
-        rows := rows.push (finding "steamAchievement" rowId "ERROR"
-          s!"expected exactly 1 all-achievements entry, found {aggEntries.size}" none)
-      else
-        match inspectAggregateSites p aggCounter a.flag totalOthers with
-        | .error msg =>
-          rows := rows.push (finding "steamAchievement" rowId "ERROR" msg none)
-        | .ok (incSites, aggSites) =>
-          let declaredFlags := (otherEntries.map (·.flag)).qsort (· < ·)
-          let vmFlags := (incSites.map (·.flag)).qsort (· < ·)
-          let distinctScenes := (aggSites.foldl (fun (s : Std.HashSet Nat) pos => s.insert pos.scene) {}).size
-          let sitesIn9079 := (aggSites.filter (·.scene == 9079)).size
-          if aggSites.size != totalOthers then
-            rows := rows.push (finding "steamAchievement" rowId "ERROR"
-              s!"expected {totalOthers} G[{a.flag}] write-sites, found {aggSites.size}" none)
-          else if incSites.size != totalOthers || vmFlags != declaredFlags then
-            rows := rows.push (finding "steamAchievement" rowId "ERROR"
-              s!"G[{aggCounter}] increment flags {vmFlags} do not match declared achievements {declaredFlags}" none)
-          else if distinctScenes != 20 || sitesIn9079 != 2 then
-            rows := rows.push (finding "steamAchievement" rowId "ERROR"
-              s!"expected 20 distinct scenes (2 sites in seen9079), found {distinctScenes} scenes ({sitesIn9079} in seen9079)" none)
-          else
-            rows := rows.push (finding "steamAchievement" rowId "PASS"
-              s!"verified all {aggSites.size} G[{a.flag}] write-sites across {distinctScenes} scenes (2 in seen9079) with guard G[{aggCounter}]=={totalOthers}" none)
+      match inspectAggregateSites p aggCounter a.flag totalOthers with
+      | .error msg =>
+        rows := pushChecked rows (finding "steamAchievement" rowId "ERROR" msg none)
+      | .ok (incSites, aggSites) =>
+        let declaredFlags := (otherEntries.map (·.flag)).qsort (· < ·)
+        let vmFlags := (incSites.map (·.flag)).qsort (· < ·)
+        let distinctScenes := (aggSites.foldl (fun (s : Std.HashSet Nat) pos => s.insert pos.scene) {}).size
+        let sitesIn9079 := (aggSites.filter (·.scene == 9079)).size
+        if aggSites.size != totalOthers then
+          rows := pushChecked rows (finding "steamAchievement" rowId "ERROR"
+            s!"expected {totalOthers} G[{a.flag}] write-sites, found {aggSites.size}" none)
+        else if incSites.size != totalOthers || vmFlags != declaredFlags then
+          rows := pushChecked rows (finding "steamAchievement" rowId "ERROR"
+            s!"G[{aggCounter}] increment flags {vmFlags} do not match declared achievements {declaredFlags}" none)
+        else if distinctScenes != 20 || sitesIn9079 != 2 then
+          rows := pushChecked rows (finding "steamAchievement" rowId "ERROR"
+            s!"expected 20 distinct scenes (2 sites in seen9079), found {distinctScenes} scenes ({sitesIn9079} in seen9079)" none)
+        else
+          rows := pushChecked rows (finding "steamAchievement" rowId "PASS"
+            s!"verified all {aggSites.size} G[{a.flag}] write-sites across {distinctScenes} scenes (2 in seen9079) with guard G[{aggCounter}]=={totalOthers}" none)
   return rows
 
 private def verifySaveTargets (p : Program) (c : Catalog) (saveData : Guide.SaveData)
@@ -601,7 +647,12 @@ private def verifySaveEvents (p : Program) (c : Catalog) (saveData : Guide.SaveD
         rows := rows.push (coOccurrenceFinding "saveEvent" rowId
           (fun n => s!"verified G[{f}] := 1 ({sites.size} site(s)) and {n} exact joint run(s) with {ev.target}")
           (checkCoOccurrence scan f ev.target true))
-    if let some ctr := ev.counter then
+    match ev.counter with
+    | none =>
+      if ev.fact == "hit64" then
+        rows := rows.push (finding "saveEvent" s!"{ev.key}/counter" "ERROR"
+          s!"event {ev.key} (fact={ev.fact}) is missing required counter declaration" none)
+    | some ctr =>
       let rowId := s!"{ev.key}/counter/G{ctr.flag}"
       match steamAch? with
       | none =>

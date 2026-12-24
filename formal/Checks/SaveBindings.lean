@@ -81,8 +81,49 @@ def saveBindingsTests (book : Array Section) (table : Menus) (saveData : SaveDat
   let mutatedOrbs := saveData.achievements.map fun a =>
     if a.id == "ACH_ALL_LIGHTS" then { a with requiredOrbs := some 12 } else a
   let rowsBadOrbs := saveBindingsFindings program c { saveData with achievements := mutatedOrbs } db
-  unless rowsBadOrbs.any (fun r => r.kind == "steamAchievement" && r.id == "ACH_ALL_LIGHTS/G115" && isRejected r) do
+  unless rowsBadOrbs.any (fun r => r.kind == "steamAchievement" && r.id == "ACH_ALL_LIGHTS/G115" && r.status == "ERROR") do
     throw (IO.userError "did not reject mutated ACH_ALL_LIGHTS requiredOrbs (13 -> 12)")
+
+  -- 8. Negative control 7: swap achievement IDs ACH_KYOU (G[106]) and ACH_TOMOYO (G[107])
+  let swappedIds := saveData.achievements.map fun a =>
+    if a.id == "ACH_KYOU" then { a with id := "ACH_TOMOYO" }
+    else if a.id == "ACH_TOMOYO" then { a with id := "ACH_KYOU" }
+    else a
+  let rowsSwapIds := saveBindingsFindings program c { saveData with achievements := swappedIds } db
+  unless rowsSwapIds.any (fun r => r.kind == "steamAchievement" && r.id == "ACH_TOMOYO/G106" && r.status == "ERROR") do
+    throw (IO.userError "did not reject swapped achievement ID ACH_TOMOYO on G[106]")
+  unless rowsSwapIds.any (fun r => r.kind == "steamAchievement" && r.id == "ACH_KYOU/G107" && r.status == "ERROR") do
+    throw (IO.userError "did not reject swapped achievement ID ACH_KYOU on G[107]")
+
+  -- 9. Missing witness vs contradiction: cardRuns > 0 && flagRuns == 0 must be EVIDENCE_GAP, not ERROR
+  let cardOnlyDb : Corpus := { observations := #[#[.enter {}, .cards "fuuko" #["fuuko_1700"] 0]] }
+  let rowsCardOnly := saveBindingsFindings program c saveData cardOnlyDb
+  unless rowsCardOnly.any (fun r => r.kind == "steamAchievement" && r.id == "ACH_FUKO/G104" && r.status == "EVIDENCE_GAP") do
+    throw (IO.userError "expected EVIDENCE_GAP for ACH_FUKO/G104 when only fuuko_1700 was observed without G[104]")
+
+  -- 10. Missing witness vs contradiction: requiredOrbs == 1 witnessed only at G[0] == 2 is EVIDENCE_GAP; at G[0] == 0 is ERROR
+  let orbTwoDb : Corpus := { observations := #[#[.enter {}, .global 0 2, .global 114 1]] }
+  let rowsOrbTwo := saveBindingsFindings program c saveData orbTwoDb
+  unless rowsOrbTwo.any (fun r => r.kind == "steamAchievement" && r.id == "ACH_FIRST_LIGHT/G114" && r.status == "EVIDENCE_GAP") do
+    throw (IO.userError "expected EVIDENCE_GAP for ACH_FIRST_LIGHT/G114 when witnessed only at G[0] == 2")
+  let orbZeroDb : Corpus := { observations := #[#[.enter {}, .global 0 0, .global 114 1]] }
+  let rowsOrbZero := saveBindingsFindings program c saveData orbZeroDb
+  unless rowsOrbZero.any (fun r => r.kind == "steamAchievement" && r.id == "ACH_FIRST_LIGHT/G114" && r.status == "ERROR") do
+    throw (IO.userError "expected ERROR for ACH_FIRST_LIGHT/G114 when witnessed at G[0] == 0")
+
+  -- 11. Negative control 8: drop all-achievements entry (must report ERROR rather than defaulting aggFlag)
+  let noAggAchs := saveData.achievements.filter (·.kind != .allAchievements)
+  let rowsNoAgg := saveBindingsFindings program c { saveData with achievements := noAggAchs } db
+  unless rowsNoAgg.any (fun r => r.kind == "steamAchievement" && r.id == "all-achievements" && r.status == "ERROR") do
+    throw (IO.userError "did not reject missing all-achievements entry")
+
+  -- 12. Negative control 9: drop counter on hit64 event (must report ERROR rather than skipping)
+  let noCounterEvents := saveData.bindings.events.map fun ev =>
+    if ev.fact == "hit64" then { ev with counter := none } else ev
+  let rowsNoCounter := saveBindingsFindings program c
+    { saveData with bindings := { saveData.bindings with events := noCounterEvents } } db
+  unless rowsNoCounter.any (fun r => r.kind == "saveEvent" && r.id == "64HIT/counter" && r.status == "ERROR") do
+    throw (IO.userError "did not reject missing counter on hit64 event")
 
   IO.println s!"{achRows.size} Steam achievements, {targetRows.size} targets, {eventRows.size} events, and {clearRows.size} clear metadata checks verified; all negative controls rejected."
 
