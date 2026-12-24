@@ -141,7 +141,7 @@ planner graph checks within the boundaries in [architecture.md](architecture.md)
 
 ### Notes and automatic checks
 
-Give each populated note its own section after the menu or parent context. Use the same heading on the owner and its choices. Append the distinct comment title to “注释”, “Note” or “注釈” with a middle dot. Never detach it under the drawer title. Omit the section if only child events remain.
+Give each populated note its own section after the menu or parent context. Omit the section if only child events remain. For a node’s own note, append the distinct comment title to “注释”, “Note” or “注釈” with a middle dot. Never detach it under the drawer title. In a choice option drawer, label the parent menu disclosure “Other paths & menu notes” when it includes other paths and “Parent menu notes” otherwise. Follow the label with the distinct comment title or, if absent, the parent menu text.
 
 In a choice option drawer, use the first step’s `choiceRef` to determine who owns a parent menu path. Show paths that start at the current option (`starts-here`) alongside its attributed event notes under downstream impact. Keep paths that start at a sibling in the collapsed parent menu notes, whether they reach the current option later (`passes-through`) or never reach it (`sibling-only`). Localized labels play no role in ownership.
 
