@@ -5,6 +5,7 @@ import { nodeIndex } from './helpers.ts'
 import { STEAM_ACHIEVEMENTS } from '../packages/web/src/steam-achievements.ts'
 import { AFTER_STORY_CLEAR_FLAGS } from '@clannad/core/save'
 import { syntheticGlobal } from '../scripts/test/save-fixture.ts'
+import messages from '../packages/web/messages/en.json' with { type: 'json' }
 import path from 'node:path'
 
 test.use({ viewport: { width: 1440, height: 900 } })
@@ -1067,7 +1068,9 @@ test.describe(() => {
     await changeTarget.click()
     const chapterGoals = page.locator('[data-chapter-goals]')
     await expect(chapterGoals.locator('[data-entry-target=tomoyo_0950]')).toBeVisible()
+    await expect(chapterGoals.locator('[data-entry-target=tomoyo_0950]')).toHaveText(messages.ui_plan_entry)
     await expect(chapterGoals.locator('[data-entry-target=tomoyo_0930]')).toBeVisible()
+    await expect(chapterGoals.locator('[data-entry-target=tomoyo_0930]')).toHaveText(messages.ui_plan_entry)
     await chapterGoals.locator('[data-here-target=tomoyo_0940]').click()
     await expect(active.locator('[data-plan-history]').first()).toBeVisible()
     await expect(banner).toHaveText(/\S/)
@@ -1239,7 +1242,9 @@ test('full-orb bakery save identifies the clear needed for Ushio', async ({ page
   const ushio = guide.drawer.getByRole('button', { name: nodeIndex('en').after_story_1860.text })
   await expect(ushio.locator('..').locator('[data-save-requires]')).toContainText(nodeIndex('en').after_story_1740.text)
   await companion.open()
-  await expect(companion.panel.locator('[data-chapter-goals] [data-entry-target=after_story_1740]')).toBeVisible()
+  const afterEntry = companion.panel.locator('[data-chapter-goals] [data-entry-target=after_story_1740]')
+  await expect(afterEntry).toBeVisible()
+  await expect(afterEntry).toHaveText(messages.ui_plan_entry_after)
 })
 
 test('replaying Kappei retains save reminders and earlier saves', async ({ page, guide, companion }) => {

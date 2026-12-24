@@ -286,6 +286,7 @@
   "ui_plan_reward": "光の玉",
   "ui_plan_includes": "続いて{ending}へ",
   "ui_plan_entry": "4月14日から始める",
+  "ui_plan_entry_after": "AFTER STORY から始める",
   "ui_plan_here": "ここから続ける・{card}",
   "ui_plan_current": "この章の目標・{route}",
   "ui_plan_notes": "道中の注意点（{count}）",

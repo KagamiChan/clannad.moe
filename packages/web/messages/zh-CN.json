@@ -286,6 +286,7 @@
   "ui_plan_reward": "光玉",
   "ui_plan_includes": "随后达成{ending}",
   "ui_plan_entry": "从4月14日进入路线",
+  "ui_plan_entry_after": "从 AFTER STORY 进入路线",
   "ui_plan_here": "从这里继续 · {card}",
   "ui_plan_current": "本章目标 · {route}",
   "ui_plan_notes": "途中提示（{count}）",
