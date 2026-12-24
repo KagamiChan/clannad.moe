@@ -1595,24 +1595,6 @@
         "summaryId": "node.apr21_0590.comment.summary",
         "cautionId": "node.apr21_0590.comment.caution",
         "eventNoteId": "node.apr21_0590.comment.eventNote",
-        "selectId": "node.apr21_0590.comment.select",
-        "selectRefs": [
-          {
-            "kind": "node",
-            "sectionId": "public/apr-21",
-            "nodeId": "apr21_0640"
-          },
-          {
-            "kind": "route",
-            "routeId": "misae",
-            "effect": "enter"
-          },
-          {
-            "kind": "route",
-            "routeId": "public",
-            "effect": "enter"
-          }
-        ],
         "events": [
           false,
           false,

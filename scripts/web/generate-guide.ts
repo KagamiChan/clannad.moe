@@ -94,6 +94,8 @@ export function generateGuide(guide = loadGuide(), directory = output, compile =
         asideRefs,
         comment,
         endingMeta,
+        routeDeadlines,
+        endingExclusions,
       } of section.nodes) {
         for (const ref of [conditionRef, choiceRef, ...jumps.map((jump) => jump.target)]) {
           if (ref && ref.sectionId !== section.sectionId && index[ref.nodeId]) {
@@ -109,6 +111,15 @@ export function generateGuide(guide = loadGuide(), directory = output, compile =
             const parent = parents.get(nodeId)
             if (parent) refs.add(parent)
           }
+        }
+        for (const dl of routeDeadlines ?? []) {
+          if (dl.kind === 'hasLaterChance') refs.add(dl.laterMenu.nodeId)
+          if (dl.when) for (const { nodeId } of formulaRefs(dl.when)) refs.add(nodeId)
+        }
+        for (const ex of endingExclusions ?? []) {
+          for (const target of ex.excludedTargets) refs.add(target.nodeId)
+          for (const target of ex.reachableTargets) refs.add(target.nodeId)
+          if (ex.when) for (const { nodeId } of formulaRefs(ex.when)) refs.add(nodeId)
         }
         for (const ref of [...(comment?.selectRefs ?? []), ...(asideRefs ?? []), ...(endingMeta?.guideNoteRefs ?? [])])
           if (ref.kind === 'node') refs.add(ref.nodeId)

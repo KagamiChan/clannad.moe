@@ -43,10 +43,9 @@ export function isDisplayableFormula(formula: ConditionFormula, hasManualRules =
   switch (formula.kind) {
     case 'picked':
     case 'observed':
-      return true
     case 'flag':
     case 'orbs':
-      return false
+      return true
     case 'atLeast':
       return !hasManualRules && formula.items.every((item) => isDisplayableFormula(item))
     case 'not':
@@ -59,6 +58,8 @@ export function isDisplayableFormula(formula: ConditionFormula, hasManualRules =
 
 type Normalized =
   | { kind: 'picked' | 'observed'; ref: ChoiceRef; negative: boolean }
+  | { kind: 'flag'; flag: number; negative: boolean }
+  | { kind: 'orbs'; minimum?: number; maximum?: number; exact?: number; negative: boolean }
   | { kind: 'all' | 'any'; routes?: string[]; items: Normalized[] }
   | { kind: 'atLeast'; minimum: number; items: Normalized[] }
 
@@ -82,7 +83,14 @@ function normalize(formula: ConditionFormula, negative = false): Normalized {
     return { ...formula, kind, items: formula.items.map((item) => normalize(item, negative)) }
   }
   if (formula.kind === 'picked' || formula.kind === 'observed') return { ...formula, negative }
-  throw Error(`Unsupported formula kind in formatter: ${formula.kind}`)
+  if (formula.kind === 'flag') return { kind: 'flag', flag: formula.flag, negative }
+  if (formula.kind === 'orbs') {
+    if (!negative) return { ...formula, negative: false }
+    if ('minimum' in formula) return { kind: 'orbs', maximum: Math.max(0, formula.minimum - 1), negative: false }
+    if ('maximum' in formula) return { kind: 'orbs', minimum: formula.maximum + 1, negative: false }
+    return { kind: 'orbs', exact: formula.exact, negative: true }
+  }
+  throw Error(`Unsupported formula kind in formatter: ${(formula as { kind: string }).kind}`)
 }
 
 type Rules = NonNullable<NonNullable<GraphNode['comment']>['rules']>
@@ -149,6 +157,24 @@ export function formatConditionFormula(
       })
       if (nested) segments.push(text(closeParen))
       return segments
+    }
+    if (item.kind === 'flag') {
+      const key = item.negative ? `formula.flag.${item.flag}.not` : `formula.flag.${item.flag}`
+      const template = core[key]
+      if (!template) throw Error(`Missing formula flag template ${key}`)
+      return [text(template)]
+    }
+    if (item.kind === 'orbs') {
+      const formatBound = (kind: 'minimum' | 'maximum' | 'exact' | 'notExact', count: number) => {
+        const suffix = count === 1 && core[`formula.orbs.${kind}.one`] ? '.one' : '.other'
+        const template = core[`formula.orbs.${kind}${suffix}`] ?? core[`formula.orbs.${kind}`]
+        if (!template) throw Error(`Missing formula orbs template formula.orbs.${kind}`)
+        return [text(template.replace('{count}', String(count)))]
+      }
+      if (item.minimum !== undefined) return formatBound('minimum', item.minimum)
+      if (item.maximum !== undefined) return formatBound('maximum', item.maximum)
+      if (item.exact !== undefined) return formatBound(item.negative ? 'notExact' : 'exact', item.exact)
+      throw Error('Invalid orbs formula leaf')
     }
     const { ref, negative } = item
     const date = ref.sectionId.match(/^public\/apr-(\d+)$/)

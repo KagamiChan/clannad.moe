@@ -289,6 +289,108 @@ def badgeFindings (ch : Guide.Section) (proved : Proved) : Array Finding := Id.r
           "every option carries the same route badge" none)
   return rows
 
+/-- Verify that every route-commit option in `public/*` reaches its declared target route
+and never reaches any target of any other School Life route in the same run. -/
+def commitExclusivityFindings (ch : Guide.Section) (db : Corpus) : Array Finding := Id.run do
+  let mut rows := #[]
+  for claim in commitClaims ch do
+    let key := s!"{claim.menuId}:{claim.optionId}:{claim.targetSection}"
+    let ownKeys := sectionRouteKeys claim.targetSection
+    let ownTargets := Std.HashSet.ofList (ownKeys.flatMap routeTargets).toList
+    let otherTargets := Std.HashSet.ofList
+      ((schoolRouteKeys.filter (!ownKeys.contains ·)).flatMap routeTargets).toList
+    let mut sawOption := false
+    let mut sawOwn := false
+    let mut violation : Option (Nat × String) := none
+    for (tIdx, rowsObs) in db.observations.toList.enum do
+      let mut inCommit := false
+      for row in rowsObs do
+        match row with
+        | .enter _ => inCommit := false
+        | .cards _ ids _ =>
+          if ids.contains claim.optionId then
+            inCommit := true
+            sawOption := true
+          if inCommit then
+            for id in ids do
+              if ownTargets.contains id then sawOwn := true
+              if otherTargets.contains id && violation.isNone then
+                violation := some (tIdx, id)
+        | _ => pure ()
+      if violation.isSome then break
+    match violation with
+    | some (tIdx, badTarget) =>
+      rows := rows.push (finding "commitExclusivity" key "ERROR"
+        s!"trace {tIdx} reached non-target route card {badTarget} after commit option {claim.optionId}" none)
+    | none =>
+      if sawOption && sawOwn then
+        rows := rows.push (finding "commitExclusivity" key "PASS"
+          s!"verified {claim.optionId} commits exclusively to {claim.targetSection}" none)
+      else
+        rows := rows.push (finding "commitExclusivity" key "EVIDENCE_GAP"
+          s!"no witness reaching {claim.targetSection} via {claim.optionId}" none)
+  return rows
+
+/-- Verify ending-only exclusion claims: executing the source card (when the optional
+precondition holds) never reaches any excluded target in the same run, while every
+declared reachable target is witnessed in the same run. -/
+def endingExclusionFindings (ch : Guide.Section) (db : Corpus) : Array Finding := Id.run do
+  let mut rows := #[]
+  for n in ch.nodes do
+    for (idx, ex) in (n.endingExclusions.getD #[]).toList.enum do
+      let srcId := ex.choiceId.getD n.id
+      let key := s!"{n.id}/{idx}:{srcId}"
+      let exclSet := Std.HashSet.ofList (ex.excludedTargets.toList.map (·.nodeId))
+      let reachList := ex.reachableTargets.toList.map (·.nodeId)
+      let mut sawSource := false
+      let mut reached : Std.HashSet String := {}
+      let mut globalReached : Std.HashSet String := {}
+      let mut violation : Option (Nat × String) := none
+      for (tIdx, rowsObs) in db.observations.toList.enum do
+        let mut seen : Std.HashSet String := {}
+        let mut active := false
+        for row in rowsObs do
+          match row with
+          | .enter _ =>
+            seen := {}
+            active := false
+          | .cards _ ids _ =>
+            if !active && ids.contains srcId then
+              if ex.«when».all (evalSeenFormula seen) then
+                active := true
+                sawSource := true
+            for id in ids do
+              if reachList.contains id then
+                globalReached := globalReached.insert id
+            if active then
+              for id in ids do
+                if exclSet.contains id && violation.isNone then
+                  violation := some (tIdx, id)
+                if reachList.contains id then
+                  reached := reached.insert id
+            for id in ids do
+              seen := seen.insert id
+          | _ => pure ()
+        if violation.isSome then break
+      match violation with
+      | some (tIdx, badTarget) =>
+        rows := rows.push (finding "endingExclusion" key "ERROR"
+          s!"trace {tIdx} reached excluded target {badTarget} after {srcId}" none)
+      | none =>
+        if !sawSource then
+          rows := rows.push (finding "endingExclusion" key "EVIDENCE_GAP"
+            s!"no witness executing {srcId}" none)
+        else if ex.choiceId.isSome && !reachList.isEmpty && reached.isEmpty then
+          rows := rows.push (finding "endingExclusion" key "EVIDENCE_GAP"
+            s!"no witness reaching any preserved target after {srcId}" none)
+        else if let some missing := reachList.find? (!globalReached.contains ·) then
+          rows := rows.push (finding "endingExclusion" key "EVIDENCE_GAP"
+            s!"preserved target {missing} never reached in corpus" none)
+        else
+          rows := rows.push (finding "endingExclusion" key "PASS"
+            s!"verified {srcId} excludes {exclSet.size} target(s) while preserving {reachList.length} reachable target(s)" none)
+  return rows
+
 /-- Stop at the next input so a later answer cannot supply the claimed
 effect. Failure or fuel exhaustion gives no evidence for either polarity. -/
 private def observeEffect (p : Program) (effect : EventEffect) (start : State)

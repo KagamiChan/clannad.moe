@@ -507,7 +507,25 @@
           false
         ],
         "optionGroups": []
-      }
+      },
+      "endingExclusions": [
+        {
+          "choiceId": "apr26_0160",
+          "route": "fuko",
+          "excludedTargets": [
+            {
+              "sectionId": "fuuko",
+              "nodeId": "fuuko_1700"
+            }
+          ],
+          "reachableTargets": [
+            {
+              "sectionId": "fuuko",
+              "nodeId": "fuuko_1870"
+            }
+          ]
+        }
+      ]
     },
     {
       "id": "apr26_0120",

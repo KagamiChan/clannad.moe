@@ -62,7 +62,6 @@
     "node.apr20_0360.comment.caution": "",
     "node.apr20_0360.comment.eventNote": "",
     "subgraph.group_apr20_0240.label": "A",
-    "node.apr20_0110.comment.select": "Choose {0} to commit to {1}. Choosing {2} leaves {1}.",
     "node.apr20_0120.comment.select": "• April 20 · {0} → {1} → {2}. You need {2} for {5}.\n• April 21 · Choose {3} at {12} to continue on {6}.\n• {8} rules out {5} and {13}. You can still enter {6} and reach {9}.\n• On {7}, you must choose {2} at {4} on April 20 to reach Yoshino’s choices and earn {14} in AFTER STORY. Choosing {8} skips Yoshino’s choices even after you clear {10}. See {11}.",
     "node.apr20_0120.comment.optionNote.0": "Yoshino becomes eligible for 3-on-3 basketball and Amateur Baseball. Kouko may attend {15}.",
     "node.apr20_0330.comment.select": "Choose {0} to start {1}. You can skip this bonus scene or choose any option in it without affecting the main story.",
@@ -117,7 +116,6 @@
     "node.apr20_0810.text": "Misae’s cat found (recorded)",
     "node.apr20_0270.comment.rule.0": "After {0}, whether you need to choose again tomorrow night depends on the status of {1} and {2}.",
     "node.apr20_0270.comment.rule.1": "On April 21, if neither {1} nor {2} is active, you stay on the {3} during the day and automatically enter {4} at night.",
-    "node.apr20_0270.comment.rule.2": "If you’re still on {1} or {2} that afternoon, you have one more chance that night to enter {4} by choosing {6} at {5}.",
-    "aside.kappeiGoodEnding": "{1} is out of reach, but you can still enter {0}. At {4}, choosing {5} leads to {2}, while {6} leads to {3}."
+    "node.apr20_0270.comment.rule.2": "If you’re still on {1} or {2} that afternoon, you have one more chance that night to enter {4} by choosing {6} at {5}."
   }
 }

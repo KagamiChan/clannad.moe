@@ -693,75 +693,6 @@
       },
       "routeBadges": [],
       "asideNoteIds": [],
-      "comment": {
-        "summaryId": "node.sunohara_0180.comment.summary",
-        "cautionId": "node.sunohara_0180.comment.caution",
-        "eventNoteId": "node.sunohara_0180.comment.eventNote",
-        "selectId": "node.sunohara_0180.comment.select",
-        "selectRefs": [
-          {
-            "kind": "node",
-            "sectionId": "public/apr-21",
-            "nodeId": "apr21_0050"
-          },
-          {
-            "kind": "node",
-            "sectionId": "public/apr-21",
-            "nodeId": "apr21_0070"
-          },
-          {
-            "kind": "node",
-            "sectionId": "public/apr-21",
-            "nodeId": "apr21_0060"
-          },
-          {
-            "kind": "node",
-            "sectionId": "sunohara",
-            "nodeId": "sunohara_0240"
-          },
-          {
-            "kind": "node",
-            "sectionId": "sunohara",
-            "nodeId": "sunohara_0200"
-          },
-          {
-            "kind": "node",
-            "sectionId": "public/apr-23",
-            "nodeId": "apr23_0660"
-          },
-          {
-            "kind": "node",
-            "sectionId": "public/apr-23",
-            "nodeId": "apr23_0820"
-          },
-          {
-            "kind": "route",
-            "routeId": "nagisa",
-            "effect": "enter"
-          },
-          {
-            "kind": "route",
-            "routeId": "fuuko",
-            "effect": "enter"
-          },
-          {
-            "kind": "route",
-            "routeId": "sunohara",
-            "effect": "enter"
-          }
-        ],
-        "events": [
-          false,
-          false,
-          false,
-          false,
-          false,
-          false,
-          false,
-          false
-        ],
-        "optionGroups": []
-      },
       "conditionRef": {
         "sectionId": "public/apr-21",
         "nodeId": "apr21_0050"
@@ -772,7 +703,14 @@
           "line": 673,
           "conjunct": 0
         }
-      ]
+      ],
+      "conditionFormula": {
+        "kind": "picked",
+        "ref": {
+          "sectionId": "public/apr-21",
+          "nodeId": "apr21_0060"
+        }
+      }
     },
     {
       "id": "sunohara_0190",
@@ -846,55 +784,6 @@
       },
       "routeBadges": [],
       "asideNoteIds": [],
-      "comment": {
-        "summaryId": "node.sunohara_0210.comment.summary",
-        "cautionId": "node.sunohara_0210.comment.caution",
-        "eventNoteId": "node.sunohara_0210.comment.eventNote",
-        "selectId": "node.sunohara_0210.comment.select",
-        "selectRefs": [
-          {
-            "kind": "node",
-            "sectionId": "public/apr-23",
-            "nodeId": "apr23_0820"
-          },
-          {
-            "kind": "node",
-            "sectionId": "public/apr-23",
-            "nodeId": "apr23_0660"
-          },
-          {
-            "kind": "route",
-            "routeId": "yukine",
-            "effect": "enter"
-          },
-          {
-            "kind": "node",
-            "sectionId": "public/apr-16",
-            "nodeId": "apr16_0420"
-          },
-          {
-            "kind": "node",
-            "sectionId": "sunohara",
-            "nodeId": "sunohara_0230"
-          },
-          {
-            "kind": "node",
-            "sectionId": "sunohara",
-            "nodeId": "sunohara_0220"
-          }
-        ],
-        "events": [
-          false,
-          false,
-          false,
-          false,
-          false,
-          false,
-          false,
-          false
-        ],
-        "optionGroups": []
-      },
       "conditionRef": {
         "sectionId": "public/apr-23",
         "nodeId": "apr23_0820"
@@ -912,6 +801,13 @@
       ],
       "conditionMatch": {
         "kind": "inverted"
+      },
+      "conditionFormula": {
+        "kind": "observed",
+        "ref": {
+          "sectionId": "public/apr-23",
+          "nodeId": "apr23_0820"
+        }
       }
     },
     {

@@ -576,15 +576,16 @@ test('drawer, cached reading and full Markdown agree on node facts in every loca
             )
           }
         }
-        const hint = Number(!!raw.comment?.selectId)
+        const hint = Number(Boolean(node.comment?.selectSegments.length))
         if (raw.kind === 'option') optionHints += hint
         assert.equal(count(html, ui.ui_choice_hint), hint, id)
         assert.equal(count(card, '**' + ui.ui_choice_hint + '**'), hint, id)
+        const parentNode = parent ? section.nodes.find((item) => item.id === parent.id) : undefined
         const borrowed =
           raw.kind === 'option' &&
           parent &&
           liveChoices.has(parent.id) &&
-          guide.nodeIndex.get(parent.id)!.node.comment?.selectId
+          Boolean(parentNode?.comment?.selectSegments.length)
         assert.equal(count(drawer, ui.ui_choice_hint), hint + Number(!!borrowed), id)
         if (facts.model.semanticKind === 'choice-option') {
           const parentNotes = facts.borrowed
@@ -2083,7 +2084,7 @@ test('unified semantic projection preserves parity across detail, chapter readin
 
   assert.equal(endingCount, 49)
   assert.equal(savePointCount, 16)
-  assert.equal(basisOnlyCount, 31)
+  assert.equal(basisOnlyCount, 13)
   assert.ok(ruledConditionCount >= 44)
   assert.equal(conditionBranchParentCount, 473)
   assert.equal(choiceOptionParentCount, 652)
@@ -2099,8 +2100,7 @@ test('unified semantic projection preserves parity across detail, chapter readin
 
   const afterStory = await loadChapter('after-story', 'en')
   const as0541 = afterStory.content.nodes.find((n: ChapterContent['nodes'][number]) => n.id === 'after_story_0541')!
-  assert.equal(as0541.groups[0].kind, 'basis')
-  assert.equal(as0541.groups[0].items[0].parts[0].text, ui.ui_detail_guard)
+  assert.equal(as0541.groups[0].kind, 'require')
   const as0550 = afterStory.content.nodes.find((n: ChapterContent['nodes'][number]) => n.id === 'after_story_0550')!
   assert.ok(
     as0550.groups.findIndex((g: ChapterContent['nodes'][number]['groups'][number]) => g.kind === 'caution') <
@@ -2112,14 +2112,17 @@ test('unified semantic projection preserves parity across detail, chapter readin
   const as0660 = afterStory.content.nodes.find((n: ChapterContent['nodes'][number]) => n.id === 'after_story_0660')!
   assert.equal(as0660.parentLink?.parts[0].target?.nodeId, 'after_story_0640')
 
-  // Counterexample 2: no redundant Light Orbs paragraph on after_story_0460 or after_story_1620.
+  // Orbs-threshold conditions now render directly from conditionFormula without falling back to basis.
   for (const id of ['after_story_0460', 'after_story_1620']) {
     const entry = afterStory.content.nodes.find((n: ChapterContent['nodes'][number]) => n.id === id)!
-    const basisGroup = entry.groups.find((g: ChapterContent['nodes'][number]['groups'][number]) => g.kind === 'basis')!
-    assert.deepEqual(
-      basisGroup.items.map((row: { parts: { text: string }[] }) => row.parts.map((p) => p.text).join('')),
-      [ui.ui_detail_counter],
-      id + ' must not emit redundant Light Orbs requirement paragraph',
+    assert.ok(
+      entry.groups.some((g: ChapterContent['nodes'][number]['groups'][number]) => g.kind === 'require'),
+      id + ' should render orbs conditionFormula as a require group',
+    )
+    assert.equal(
+      entry.groups.find((g: ChapterContent['nodes'][number]['groups'][number]) => g.kind === 'basis'),
+      undefined,
+      id + ' should not fall back to basis once orbs formula is displayable',
     )
   }
 

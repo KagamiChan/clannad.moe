@@ -125,6 +125,65 @@
       ],
       "scope": { "sectionId": "after-story", "only": "history" },
       "expected": "known-gap"
+    },
+    {
+      "id": "route-commit-apr24-0130-wrong-badge",
+      "family": "routeCommit",
+      "description": "Change apr24_0140 (the Tomoyo commit option of apr24_0130) routeBadges[0].key from tomoyo to nagisa.",
+      "file": "sections/public/apr-24.json",
+      "patches": [
+        { "op": "test", "path": "/nodes/13/id", "value": "apr24_0140" },
+        { "op": "test", "path": "/nodes/13/routeBadges/0/key", "value": "tomoyo" },
+        { "op": "replace", "path": "/nodes/13/routeBadges/0/key", "value": "nagisa" }
+      ],
+      "scope": { "sectionId": "public/apr-24", "only": "badges" },
+      "expected": "rejected",
+      "expectedStage": "validate"
+    },
+    {
+      "id": "condition-formula-nagisa-1270-wrong-orbs",
+      "family": "conditionFormula",
+      "description": "Change nagisa_1270 Light Orb threshold in conditionFormula from 1 to 3.",
+      "file": "sections/nagisa.json",
+      "patches": [
+        { "op": "test", "path": "/nodes/61/id", "value": "nagisa_1270" },
+        { "op": "test", "path": "/nodes/61/conditionFormula/items/2/minimum", "value": 1 },
+        { "op": "replace", "path": "/nodes/61/conditionFormula/items/2/minimum", "value": 3 }
+      ],
+      "scope": { "sectionId": "nagisa", "only": "history" },
+      "expected": "rejected",
+      "expectedStage": "lean-verify"
+    },
+    {
+      "id": "route-deadline-apr15-0050-false-last-chance",
+      "family": "routeDeadlines",
+      "description": "Declare apr15_0060 as a false lastChance deadline for Kotomi even though April 16 still offers Kotomi.",
+      "file": "sections/public/apr-15.json",
+      "patches": [
+        { "op": "test", "path": "/nodes/4/id", "value": "apr15_0050" },
+        { "op": "test", "path": "/nodes/4/routeDeadlines/0/kind", "value": "hasLaterChance" },
+        { "op": "replace", "path": "/nodes/4/routeDeadlines/0/kind", "value": "lastChance" },
+        { "op": "remove", "path": "/nodes/4/routeDeadlines/0/laterMenu" }
+      ],
+      "scope": { "only": "planner" },
+      "expected": "rejected",
+      "expectedStage": "lean-verify"
+    },
+    {
+      "id": "ending-exclusion-nagisa-1630-swapped-choices",
+      "family": "endingExclusions",
+      "description": "Swap nagisa_1640 and nagisa_1650 in nagisa_1630 endingExclusions, inverting which option rules out Nagisa Good Ending vs Koumura Good Ending.",
+      "file": "sections/nagisa.json",
+      "patches": [
+        { "op": "test", "path": "/nodes/82/id", "value": "nagisa_1630" },
+        { "op": "test", "path": "/nodes/82/endingExclusions/0/choiceId", "value": "nagisa_1640" },
+        { "op": "test", "path": "/nodes/82/endingExclusions/1/choiceId", "value": "nagisa_1650" },
+        { "op": "replace", "path": "/nodes/82/endingExclusions/0/choiceId", "value": "nagisa_1650" },
+        { "op": "replace", "path": "/nodes/82/endingExclusions/1/choiceId", "value": "nagisa_1640" }
+      ],
+      "scope": { "sectionId": "nagisa", "only": "badges" },
+      "expected": "rejected",
+      "expectedStage": "lean-verify"
     }
   ]
 }

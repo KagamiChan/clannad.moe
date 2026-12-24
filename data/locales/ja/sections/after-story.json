@@ -204,10 +204,6 @@
     "node.after_story_0640.comment.summary": "",
     "node.after_story_0640.comment.eventNote": "",
     "node.after_story_0640.comment.caution": "芳野の選択肢に進み、{6}を手に入れるには、{5}の4月20日に{1}を選ぶ必要がある。{0}達成後でも、{4}を通らなかった場合や{2}を選んだ場合は、冒頭の短い会話だけですぐに本編に戻り、芳野の選択肢は一つも出ない。\n{5}をやり直したら、再び{3}を迎え、スタッフロール後に左の「はい」を選ぶ。",
-    "node.after_story_1540.comment.summary": "",
-    "node.after_story_1540.comment.caution": "",
-    "node.after_story_1540.comment.eventNote": "",
-    "node.after_story_1540.comment.select": "パン屋で公子に会う条件は{1}の{0}を参照。",
     "node.after_story_1250.comment.summary": "",
     "node.after_story_1250.comment.caution": "4月20日の{4}で{3}を選んでいれば、{5}の条件を満たしていなくても、今回の AFTER STORY の{1}で{2}を選ぶと公子が卒業式に出席する。学園編をやり直す必要はない。\n出席者の多くは学園編から引き継いだ選択で決まる。変更するには学園編で選び直して再び{0}を迎え、スタッフロール後に左の「はい」で引き継ぎデータを上書きする。",
     "node.after_story_1250.comment.eventNote": ""

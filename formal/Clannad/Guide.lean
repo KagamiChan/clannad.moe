@@ -99,6 +99,23 @@ structure Badge where
   key : String
   deriving FromJson, Repr, Inhabited
 
+structure RouteDeadline where
+  kind : String
+  choiceId : String
+  followUpId : Option String := none
+  route : String
+  «when» : Option ConditionFormula := none
+  laterMenu : Option Ref := none
+  deriving FromJson, Repr, Inhabited
+
+structure EndingExclusion where
+  choiceId : Option String := none
+  excludedTargets : Array Ref
+  reachableTargets : Array Ref
+  route : Option String := none
+  «when» : Option ConditionFormula := none
+  deriving FromJson, Repr, Inhabited
+
 structure ScriptGuard where
   conjunct : Option Nat := none
   disjunct : Option Nat := none
@@ -182,6 +199,8 @@ structure Node where
   terminal : Option Bool := none
   jumps : Array Jump
   routeBadges : Array Badge
+  routeDeadlines : Option (Array RouteDeadline) := none
+  endingExclusions : Option (Array EndingExclusion) := none
   comment : Option Comment := none
   deriving FromJson, Repr, Inhabited
 

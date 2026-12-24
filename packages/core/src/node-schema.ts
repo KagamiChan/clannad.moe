@@ -1,4 +1,5 @@
 import type { z } from 'zod'
+import { isDisplayableFormula } from './condition-formula.ts'
 import type { ChoiceRef, ConditionFormula, Edge } from './types.ts'
 
 // Only validation tools instantiate the schemas. The drawer needs the classifier alone.
@@ -41,22 +42,6 @@ export function nodeSchemas(zod: typeof z) {
       }),
     ),
   })
-  const isDisplayableFormula = (expr: ConditionFormula): boolean => {
-    switch (expr.kind) {
-      case 'picked':
-      case 'observed':
-        return true
-      case 'flag':
-      case 'orbs':
-      case 'atLeast':
-        return false
-      case 'not':
-        return isDisplayableFormula(expr.expr)
-      case 'all':
-      case 'any':
-        return expr.items.every(isDisplayableFormula)
-    }
-  }
   const formula: z.ZodType<ConditionFormula> = z.lazy(() =>
     z.discriminatedUnion('kind', [
       z.strictObject({ kind: z.enum(['picked', 'observed']), ref }),
@@ -141,6 +126,40 @@ export function nodeSchemas(zod: typeof z) {
         key: id,
       }),
     ),
+    routeDeadlines: z
+      .array(
+        z.discriminatedUnion('kind', [
+          z.strictObject({
+            kind: z.literal('lastChance'),
+            choiceId: id,
+            followUpId: id.optional(),
+            route: id,
+            when: formula.optional(),
+          }),
+          z.strictObject({
+            kind: z.literal('hasLaterChance'),
+            choiceId: id,
+            followUpId: id.optional(),
+            route: id,
+            when: formula.optional(),
+            laterMenu: ref,
+          }),
+        ]),
+      )
+      .min(1)
+      .optional(),
+    endingExclusions: z
+      .array(
+        z.strictObject({
+          choiceId: id.optional(),
+          excludedTargets: z.array(ref).min(1),
+          reachableTargets: z.array(ref).min(1),
+          route: id.optional(),
+          when: formula.optional(),
+        }),
+      )
+      .min(1)
+      .optional(),
     jumps: z.array(
       z.discriminatedUnion('kind', [
         z.strictObject({
@@ -302,7 +321,8 @@ export function nodeSchemas(zod: typeof z) {
       .refine((n) => !!n.conditionRef !== !!n.conditionBasis, 'Expected exactly one condition reference or basis')
       .refine(canonicalGuard, 'Redundant branch mapping for flag guard')
       .refine(
-        (n) => !n.conditionFormula || !isDisplayableFormula(n.conditionFormula) || !n.comment?.rules,
+        (n) =>
+          !n.conditionFormula || !isDisplayableFormula(n.conditionFormula, !!n.comment?.rules) || !n.comment?.rules,
         'Formula and manual rules conflict',
       ),
     z

@@ -7,6 +7,7 @@ import { boundMenus, type BoundMenu, type MenuTable } from '@clannad/core/menu-t
 import type {
   CommentSelectRef,
   CommentSelectSegment,
+  ConditionFormula,
   GraphNode,
   NeutralComment,
   NeutralSection,
@@ -209,6 +210,276 @@ export function localizeComment(
   }
 }
 
+export function findRouteCommit(section: NeutralSection, node: NeutralSection['nodes'][number]) {
+  if (!section.sectionId.startsWith('public/') || node.kind !== 'selection') return undefined
+  const byId = new Map(section.nodes.map((item) => [item.id, item]))
+  const options = section.edges
+    .filter((edge) => edge.from === node.id)
+    .map((edge) => byId.get(edge.to))
+    .filter((child): child is NeutralSection['nodes'][number] => child?.kind === 'option')
+  if (options.length !== 2) return undefined
+  const commits: { option: NeutralSection['nodes'][number]; routeId: string }[] = []
+  const stays: NeutralSection['nodes'][number][] = []
+  for (const option of options) {
+    const nexts = section.edges
+      .filter((edge) => edge.from === option.id)
+      .map((edge) => byId.get(edge.to))
+      .filter((item): item is NeutralSection['nodes'][number] => Boolean(item))
+    const jump = [option, ...nexts]
+      .flatMap((item) => item.jumps)
+      .find((item) => item.kind === 'transition' && !item.target.sectionId.startsWith('public/'))
+    if (jump) {
+      commits.push({ option, routeId: jump.target.sectionId })
+    } else {
+      const endsRun = nexts.some((item) => item.kind === 'quit')
+      const dayJump = [option, ...nexts]
+        .flatMap((item) => item.jumps)
+        .find((item) => item.kind === 'transition' && item.target.sectionId.startsWith('public/'))
+      if (!dayJump && !endsRun) stays.push(option)
+    }
+  }
+  if (commits.length !== 1 || stays.length !== 1) return undefined
+  const { option, routeId } = commits[0]
+  const leaveOption = stays[0]
+  const exitsOthers = option.routeBadges.some((badge) => badge.effect === 'exit')
+  return { option, leaveOption, routeId, exitsOthers }
+}
+
+function renderTemplateSegments(
+  template: string,
+  slots: readonly (CommentSelectSegment | CommentSelectSegment[])[],
+): CommentSelectSegment[] {
+  const segments: CommentSelectSegment[] = []
+  let cursor = 0
+  for (const match of template.matchAll(/\{(\d+)\}/g)) {
+    const start = match.index ?? 0
+    if (start > cursor) segments.push({ kind: 'text', text: template.slice(cursor, start) })
+    const slot = slots[Number(match[1])]
+    if (Array.isArray(slot)) segments.push(...slot)
+    else if (slot) segments.push(slot)
+    cursor = start + match[0].length
+  }
+  if (cursor < template.length) segments.push({ kind: 'text', text: template.slice(cursor) })
+  return segments
+}
+
+function joinSegmentLists(lists: readonly CommentSelectSegment[][], separator: string): CommentSelectSegment[] {
+  const out: CommentSelectSegment[] = []
+  for (let i = 0; i < lists.length; i++) {
+    if (i > 0) out.push({ kind: 'text', text: separator })
+    out.push(...lists[i])
+  }
+  return out
+}
+
+function routeSegmentFor(
+  routeKey: string,
+  core: Readonly<Record<string, string>>,
+  routeText?: (routeId: string) => string,
+): CommentSelectSegment {
+  const routeId = routeKey === 'fuko' ? 'fuuko' : routeKey
+  return {
+    kind: 'ref',
+    ref: { kind: 'route', routeId },
+    text: routeText?.(routeId) ?? core['route.' + routeId + '.title'] ?? core['route.' + routeId + '.label'] ?? routeId,
+  }
+}
+
+function nodeSegmentFor(ref: { sectionId: string; nodeId: string }, context: CommentContext): CommentSelectSegment {
+  return {
+    kind: 'ref',
+    ref: { kind: 'node', sectionId: ref.sectionId, nodeId: ref.nodeId },
+    text: resolveNodeLabel(context.nodeIndex, ref) ?? ref.nodeId,
+  }
+}
+
+function formatSimpleCondition(
+  formula: ConditionFormula,
+  context: CommentContext,
+  core: Readonly<Record<string, string>>,
+): CommentSelectSegment[] {
+  if (formula.kind === 'picked' || formula.kind === 'observed') {
+    return renderTemplateSegments(core['hint.cond.picked'] ?? '{0}', [nodeSegmentFor(formula.ref, context)])
+  }
+  if (formula.kind === 'not') {
+    if (formula.expr.kind === 'picked' || formula.expr.kind === 'observed') {
+      return renderTemplateSegments(core['hint.cond.notPicked'] ?? '{0}', [nodeSegmentFor(formula.expr.ref, context)])
+    }
+    return renderTemplateSegments(core['hint.cond.notAll'] ?? '{0}', [
+      formatSimpleCondition(formula.expr, context, core),
+    ])
+  }
+  if (formula.kind === 'all') {
+    return joinSegmentLists(
+      formula.items.map((item) => formatSimpleCondition(item, context, core)),
+      core['hint.andSep'] ?? ' & ',
+    )
+  }
+  if (formula.kind === 'any') {
+    return joinSegmentLists(
+      formula.items.map((item) => formatSimpleCondition(item, context, core)),
+      core['hint.listSep'] ?? ', ',
+    )
+  }
+  return []
+}
+
+function deriveDeadlineHint(
+  section: NeutralSection,
+  node: NeutralSection['nodes'][number],
+  label: (item: NeutralSection['nodes'][number]) => string,
+  context: CommentContext,
+  core: Readonly<Record<string, string>>,
+): CommentSelectSegment[] | undefined {
+  const deadlines = node.routeDeadlines
+  if (!deadlines?.length) return undefined
+  const byId = new Map(section.nodes.map((item) => [item.id, item]))
+  const lines: CommentSelectSegment[][] = []
+  for (const dl of deadlines) {
+    const choiceNode = byId.get(dl.choiceId)
+    const choiceSeg: CommentSelectSegment = {
+      kind: 'ref',
+      ref: { kind: 'node', sectionId: section.sectionId, nodeId: dl.choiceId },
+      text: choiceNode ? label(choiceNode) : dl.choiceId,
+    }
+    const routeSeg = routeSegmentFor(dl.route, core, context.routeText)
+    if (dl.kind === 'hasLaterChance' && dl.laterMenu) {
+      const laterSeg = nodeSegmentFor(dl.laterMenu, context)
+      if (dl.when) {
+        const condSegs = formatSimpleCondition(dl.when, context, core)
+        const tmpl = core['hint.deadline.hasLaterChanceWhen']
+        if (tmpl) lines.push(renderTemplateSegments(tmpl, [choiceSeg, routeSeg, laterSeg, condSegs]))
+      } else {
+        const tmpl = core['hint.deadline.hasLaterChance']
+        if (tmpl) lines.push(renderTemplateSegments(tmpl, [choiceSeg, routeSeg, laterSeg]))
+      }
+    } else if (dl.kind === 'lastChance') {
+      if (dl.when) {
+        const condSegs = formatSimpleCondition(dl.when, context, core)
+        const tmpl = core['hint.deadline.lastChanceWhen']
+        if (tmpl) lines.push(renderTemplateSegments(tmpl, [choiceSeg, routeSeg, condSegs]))
+      } else {
+        const tmpl = core['hint.deadline.lastChance']
+        if (tmpl) lines.push(renderTemplateSegments(tmpl, [choiceSeg, routeSeg]))
+      }
+    }
+  }
+  if (!lines.length) return undefined
+  if (lines.length === 1) return lines[0]
+  return joinSegmentLists(lines, '\n')
+}
+
+function deriveEndingExclusionAsides(
+  section: NeutralSection,
+  node: NeutralSection['nodes'][number],
+  label: (item: NeutralSection['nodes'][number]) => string,
+  context: CommentContext,
+  core: Readonly<Record<string, string>>,
+): { text: string; segments: CommentSelectSegment[] }[] {
+  const exclusions = node.endingExclusions
+  if (!exclusions?.length) return []
+  const byId = new Map(section.nodes.map((item) => [item.id, item]))
+  const listSep = core['hint.listSep'] ?? ', '
+  const entries: { text: string; segments: CommentSelectSegment[] }[] = []
+  for (const ex of exclusions) {
+    if (ex.when) continue
+    const routeSeg = ex.route ? routeSegmentFor(ex.route, core, context.routeText) : undefined
+    const excludedSegs = joinSegmentLists(
+      ex.excludedTargets.map((ref) => [nodeSegmentFor(ref, context)]),
+      listSep,
+    )
+    const reachableSegs = ex.reachableTargets.length
+      ? joinSegmentLists(
+          ex.reachableTargets.map((ref) => [nodeSegmentFor(ref, context)]),
+          listSep,
+        )
+      : undefined
+    let segments: CommentSelectSegment[] | undefined
+    if (ex.choiceId) {
+      const choiceNode = byId.get(ex.choiceId)
+      const choiceSeg: CommentSelectSegment = {
+        kind: 'ref',
+        ref: { kind: 'node', sectionId: section.sectionId, nodeId: ex.choiceId },
+        text: choiceNode ? label(choiceNode) : ex.choiceId,
+      }
+      const tmpl = reachableSegs ? core['hint.endingExclusion.choice'] : core['hint.endingExclusion.choiceOnly']
+      if (tmpl) {
+        segments = renderTemplateSegments(
+          tmpl,
+          reachableSegs
+            ? [choiceSeg, routeSeg ?? [], excludedSegs, reachableSegs]
+            : [choiceSeg, routeSeg ?? [], excludedSegs],
+        )
+      }
+    } else {
+      const tmpl =
+        reachableSegs && routeSeg ? core['hint.endingExclusion.option'] : core['hint.endingExclusion.optionOnly']
+      if (tmpl) {
+        segments = renderTemplateSegments(
+          tmpl,
+          reachableSegs && routeSeg ? [routeSeg, excludedSegs, reachableSegs] : [routeSeg ?? [], excludedSegs],
+        )
+      }
+    }
+    if (segments?.length) entries.push({ text: selectSegmentText(segments), segments })
+  }
+  return entries
+}
+
+function deriveEndingExclusionCaution(
+  node: NeutralSection['nodes'][number],
+  context: CommentContext,
+  core: Readonly<Record<string, string>>,
+): { text: string; segments: CommentSelectSegment[] } | undefined {
+  const ex = node.endingExclusions?.find((item) => item.when)
+  if (!ex?.when) return undefined
+  const tmpl = core['hint.endingExclusion.when']
+  if (!tmpl) return undefined
+  const listSep = core['hint.listSep'] ?? ', '
+  const condSegs = formatSimpleCondition(ex.when, context, core)
+  const routeSeg = ex.route ? routeSegmentFor(ex.route, core, context.routeText) : []
+  const excludedSegs = joinSegmentLists(
+    ex.excludedTargets.map((ref) => [nodeSegmentFor(ref, context)]),
+    listSep,
+  )
+  const segments = renderTemplateSegments(tmpl, [condSegs, routeSeg, excludedSegs])
+  return segments.length ? { text: selectSegmentText(segments), segments } : undefined
+}
+
+function deriveRouteCommitHint(
+  section: NeutralSection,
+  node: NeutralSection['nodes'][number],
+  label: (item: NeutralSection['nodes'][number]) => string,
+  core: Readonly<Record<string, string>>,
+  routeText?: (routeId: string) => string,
+): CommentSelectSegment[] | undefined {
+  const commit = findRouteCommit(section, node)
+  if (!commit) return undefined
+  const optionSegment: CommentSelectSegment = {
+    kind: 'ref',
+    ref: { kind: 'node', sectionId: section.sectionId, nodeId: commit.option.id },
+    text: label(commit.option),
+  }
+  const routeSegment: CommentSelectSegment = {
+    kind: 'ref',
+    ref: { kind: 'route', routeId: commit.routeId },
+    text:
+      routeText?.(commit.routeId) ??
+      core['route.' + commit.routeId + '.title'] ??
+      core['route.' + commit.routeId + '.label'] ??
+      commit.routeId,
+  }
+  const publicSegment: CommentSelectSegment = {
+    kind: 'ref',
+    ref: { kind: 'route', routeId: 'public' },
+    text: routeText?.('public') ?? core['route.public.title'] ?? core['route.public.label'] ?? 'public',
+  }
+  const key = commit.exitsOthers ? 'hint.routeCommitExclusive' : 'hint.routeCommit'
+  const template = core[key]
+  if (!template) return undefined
+  return renderTemplateSegments(template, [optionSegment, routeSegment, publicSegment])
+}
+
 export function localizeSection(
   section: NeutralSection,
   values: Record<string, string>,
@@ -268,7 +539,7 @@ export function localizeSection(
         })
       }
       const { endingMeta, asideRefs, jumps, ...base } = node
-      const asideEntries = node.asideNoteIds
+      const asideEntries: { text: string; segments?: CommentSelectSegment[] }[] = node.asideNoteIds
         .map((id) => text(values, id))
         .filter(Boolean)
         .map((raw) => {
@@ -276,10 +547,49 @@ export function localizeSection(
           const segments = parseSelectTemplate(raw, asideRefs ?? [], (ref) => selectRefText(ref, context))
           return { text: selectSegmentText(segments), segments }
         })
+      if (!asideEntries.length && !node.comment?.selectId && node.endingExclusions?.length) {
+        asideEntries.push(...deriveEndingExclusionAsides(section, node, label, context, core))
+      }
       const asideNotes = asideEntries.map((entry) => entry.text)
       const asideNoteSegments = asideEntries.some((entry) => entry.segments)
         ? asideEntries.map((entry) => entry.segments)
         : undefined
+      let comment = localizeComment(node.comment, values, context, nodeText)
+      if (!node.comment?.selectId) {
+        const derivedSegments =
+          deriveDeadlineHint(section, node, label, context, core) ??
+          deriveRouteCommitHint(section, node, label, core, context.routeText)
+        if (derivedSegments?.length) {
+          comment = comment
+            ? { ...comment, selectSegments: derivedSegments }
+            : {
+                title: nodeText,
+                summary: '',
+                caution: '',
+                selectSegments: derivedSegments,
+                events: [],
+                eventNote: '',
+                optionGroups: [],
+              }
+        }
+      }
+      if (!comment?.caution && node.endingExclusions?.some((item) => item.when)) {
+        const derivedCaution = deriveEndingExclusionCaution(node, context, core)
+        if (derivedCaution) {
+          comment = comment
+            ? { ...comment, caution: derivedCaution.text, cautionSegments: derivedCaution.segments }
+            : {
+                title: nodeText,
+                summary: '',
+                caution: derivedCaution.text,
+                cautionSegments: derivedCaution.segments,
+                selectSegments: [],
+                events: [],
+                eventNote: '',
+                optionGroups: [],
+              }
+        }
+      }
       return {
         ...base,
         jumps: jumps.map(({ retry, ...jump }) =>
@@ -302,7 +612,7 @@ export function localizeSection(
             key: badge.key,
             label: text(core, 'badge.' + badge.key + '.label'),
           })),
-        comment: localizeComment(node.comment, values, context, nodeText),
+        comment,
       }
     }),
     edges: section.edges,

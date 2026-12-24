@@ -933,6 +933,91 @@ private def evalForksIO (prep : PreparedCorpus) (g : Export) (claims : Array For
     out := mergeResults out (← IO.wait task >>= IO.ofExcept)
   return out
 
+/-- Verify declared route deadlines (`lastChance` / `hasLaterChance`) against
+both the VM corpus and the compiled planner graph. -/
+private def deadlineFindings (book : Array Guide.Section) (nodes : Nodes) (db : Corpus) : Results := Id.run do
+  let mut out : Results := {}
+  for ch in book do
+    for n in ch.nodes do
+      for (idx, dl) in (n.routeDeadlines.getD #[]).toList.enum do
+        let key := s!"deadline/{n.id}/{idx}:{dl.choiceId}:{dl.route}"
+        let targets := Std.HashSet.ofList (routeTargets dl.route).toList
+        if targets.isEmpty then
+          out := record out key false s!"unknown route key {dl.route}"
+          continue
+        let siblings := ((ch.edges.filter (·.fromId == n.id)).map (·.to)).filter fun id =>
+          id != dl.choiceId && ch.nodes.any (fun c => c.id == id && c.kind == "option")
+        let mut sawKeepReach := false
+        let mut sawLaterVia := false
+        let mut skipCounterexample : Option (Nat × String × String) := none
+        for (tIdx, rowsObs) in db.observations.toList.enum do
+          let mut seen : Std.HashSet String := {}
+          let mut mode : Nat := 0
+          let mut sibId : String := ""
+          let mut hitLater := false
+          for row in rowsObs do
+            match row with
+            | .enter _ =>
+              seen := {}
+              mode := 0
+              sibId := ""
+              hitLater := false
+            | .cards _ ids _ =>
+              if mode == 0 && dl.«when».all (evalSeenFormula seen) then
+                if ids.contains dl.choiceId then
+                  mode := 1
+                else if let some s := siblings.find? ids.contains then
+                  mode := 2
+                  sibId := s
+              if mode == 1 then
+                if ids.any targets.contains then sawKeepReach := true
+              if mode == 2 then
+                if dl.laterMenu.any (fun r => ids.contains r.nodeId) then hitLater := true
+                if let some t := ids.find? targets.contains then
+                  if skipCounterexample.isNone then skipCounterexample := some (tIdx, sibId, t)
+                  if hitLater then sawLaterVia := true
+              for id in ids do
+                seen := seen.insert id
+            | _ => pure ()
+        if dl.kind == "lastChance" then
+          -- Also check compiled planner graph reachability when unconditional.
+          let mut graphCounterexample : Option (String × String) := none
+          if dl.«when».isNone then
+            for sib in siblings do
+              let mut visited : Std.HashSet String := {sib}
+              let mut queue : List String := [sib]
+              while !queue.isEmpty && graphCounterexample.isNone do
+                match queue with
+                | [] => break
+                | cur :: rest =>
+                  queue := rest
+                  if targets.contains cur then
+                    graphCounterexample := some (sib, cur)
+                    break
+                  if let some pnode := nodes[cur]? then
+                    for e in pnode.edges do
+                      if e.unresolved != some true && !visited.contains e.to then
+                        visited := visited.insert e.to
+                        queue := e.to :: queue
+          match skipCounterexample, graphCounterexample with
+          | some (tIdx, sibId, t), _ =>
+            out := record out key false s!"false last-chance deadline: trace {tIdx} took sibling {sibId} and still reached {t}"
+          | none, some (sib, t) =>
+            out := record out key false s!"false last-chance deadline: planner graph reaches {t} from sibling {sib}"
+          | none, none =>
+            if sawKeepReach then
+              out := record out key true s!"verified {dl.choiceId} is last chance for {dl.route}"
+            else
+              out := expect out key
+        else if dl.kind == "hasLaterChance" then
+          if sawKeepReach && sawLaterVia then
+            out := record out key true s!"verified skipping {dl.choiceId} still reaches {dl.route} via {dl.laterMenu.map (·.nodeId) |>.getD "?"}"
+          else
+            out := record out key false s!"expected later entry path to {dl.route} after skipping {dl.choiceId}"
+        else
+          out := record out key false s!"unknown deadline kind {dl.kind}"
+  return out
+
 def evaluatePure (prep : PreparedCorpus) (g : Export) (scope : EvalScope := .all) : Array Finding := Id.run do
   match scope with
   | .award cardId =>
@@ -951,6 +1036,7 @@ def evaluatePure (prep : PreparedCorpus) (g : Export) (scope : EvalScope := .all
     out := mergeResults out
       (evalObservationRange prep g nodes flags endings resumesByStart 0 prep.db.observations.size)
     out := mergeResults out (evalForksPure prep g (associations g))
+    out := mergeResults out (deadlineFindings prep.book nodes prep.db)
     return sortFindings out
 
 def evaluate (prep : PreparedCorpus) (g : Export) (parallel := true)
@@ -981,6 +1067,7 @@ def evaluate (prep : PreparedCorpus) (g : Export) (parallel := true)
   | .all =>
     let (nodes,flags,endings,resumesByStart,baseOut) := observationContext prep g
     let awardTask ← IO.asTask (IO.lazyPure fun _ => evalAwardsFiltered prep nodes none)
+    let deadlineTask ← IO.asTask (IO.lazyPure fun _ => deadlineFindings prep.book nodes prep.db)
     let n := prep.db.observations.size
     let chunkSize := max 1 ((n + 7) / 8)
     let mut obsTasks := #[]
@@ -996,6 +1083,7 @@ def evaluate (prep : PreparedCorpus) (g : Export) (parallel := true)
     for task in obsTasks do
       out := mergeResults out (← IO.wait task >>= IO.ofExcept)
     out := mergeResults out forkOut
+    out := mergeResults out (← IO.wait deadlineTask >>= IO.ofExcept)
     return sortFindings out
 
 structure ComparePhase1 where
@@ -1021,6 +1109,7 @@ structure ComparePhase2 where
   claims : Array Fork
   obsTasks : Array (_root_.Task (Except IO.Error Results))
   awardEvalTask : _root_.Task (Except IO.Error Results)
+  deadlineTask : _root_.Task (Except IO.Error Results)
   forkTasks : Array (_root_.Task (Except IO.Error Results))
 
 /-- Launch all Phase 1 planner leaf tasks (suggestion chunks, award prep, guided
@@ -1074,11 +1163,13 @@ def advanceComparePhase2 (ph1 : ComparePhase1) : IO ComparePhase2 := do
     (groupForkMenus ph1.table ph1.claims).mapM fun group =>
       IO.asTask (IO.lazyPure fun _ =>
         evalForkGroup ph1.program ph1.catalog ph1.exportData ph1.clearAwards extra ph1.db tapes group)
-  return ⟨ph1.baseOut, ph1.claims, ph1.obsTasks, awardEvalTask, forkTasks⟩
+  let deadlineTask ← IO.asTask (IO.lazyPure fun _ => deadlineFindings ph1.book ph1.nodes ph1.db)
+  return ⟨ph1.baseOut, ph1.claims, ph1.obsTasks, awardEvalTask, deadlineTask, forkTasks⟩
 
 /-- Join all remaining planner leaf tasks on the main thread and assemble sorted findings. -/
 def joinCompare (ph2 : ComparePhase2) : IO (Array Finding) := do
   let mut out := mergeResults ph2.baseOut (← IO.wait ph2.awardEvalTask >>= IO.ofExcept)
+  out := mergeResults out (← IO.wait ph2.deadlineTask >>= IO.ofExcept)
   for task in ph2.obsTasks do
     out := mergeResults out (← IO.wait task >>= IO.ofExcept)
   let mut forkOut : Results := {}

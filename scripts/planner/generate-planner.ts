@@ -423,7 +423,12 @@ export function generateGraph(guide = loadGuide()) {
           if (branch === undefined) throw Error('Missing script branch at ' + to)
           const paths = predicate(branch)
           if (child.skippedOnly && node.conditionFormula) {
-            const context = node.conditionFormula.kind === 'any' && node.conditionFormula.contextChoice
+            const context =
+              node.conditionFormula.kind === 'any'
+                ? node.conditionFormula.contextChoice
+                : node.conditionFormula.kind === 'picked'
+                  ? node.conditionFormula.ref.nodeId
+                  : undefined
             if (!context) throw Error('Missing formula menu at ' + node.id)
             const absent = { ...history(child, context, false), accepts: [null] }
             return paths.map((gates) => ({ to, gates: [...gates, absent], basis: node.conditionBasis, modeled: true }))
