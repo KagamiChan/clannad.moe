@@ -123,7 +123,37 @@ function canonicalEvidence(evidence: State['evidence']) {
     .map((name) => [name, canonicalValues(evidence[name])] as const)
 }
 
-export function createPathPlanner(data: PlannerGraph, ranking: Ranking = 'normal') {
+type PathPlannerTestOptions = {
+  disablePruning?: boolean
+  disableMemo?: boolean
+  disableWitnessCache?: boolean
+  disableRecoveryWorkspace?: boolean
+  bypassProbeLimit?: number
+  limitedConditional?: 'unknown' | boolean
+  exposeJoinPersistentGates?: boolean
+  failFastKnownStart?: boolean
+  replayCacheHits?: boolean
+  unreachableThreshold?: number
+  unreachable?: (
+    target: string,
+    skip: string | undefined,
+    id: string,
+    state: State,
+    events: Set<string>,
+    routes: Gate[][] | undefined,
+    forbidden: ReadonlySet<string> | undefined,
+  ) => boolean
+  faultIgnoreStackLow?: boolean
+  faultObservationOnlyRetry?: boolean
+  faultDropGuardReads?: boolean
+  onRunMode?: (mode: 'strict' | 'history' | 'all') => void
+  onRewind?: (info: { key: string; accepts: (string | null)[]; retained: History }) => void
+  onResolveStep?: (maxCaches: number) => void
+  onJoinMiss?: () => void
+  onJoinsSize?: (size: number) => void
+}
+
+export function createPathPlanner(data: PlannerGraph, ranking: Ranking = 'normal', hooks?: PathPlannerTestOptions) {
   const nodes = new Map(data.nodes.map((node) => [node.id, node]))
   const reverse = new Map<string, string[]>()
   for (const node of data.nodes)
@@ -244,7 +274,7 @@ export function createPathPlanner(data: PlannerGraph, ranking: Ranking = 'normal
     for (const op of updates(node))
       if (op.kind !== 'award') {
         mask |= bit(op.key)
-        if (cycleFacts.has(node.id)) retryMask |= bit(op.key)
+        if (hooks?.faultObservationOnlyRetry ? op.key === op.value : cycleFacts.has(node.id)) retryMask |= bit(op.key)
       }
     writes.set(node.id, mask)
   }
@@ -360,6 +390,11 @@ export function createPathPlanner(data: PlannerGraph, ranking: Ranking = 'normal
     const inferred: NonNullable<Plan['inferred']> = []
     for (;;) {
       const result = search(target, progress, history, replay, { workspace, feasibilityOnly, historyOnly })
+      if (hooks?.onResolveStep) {
+        let maxCaches = 0
+        for (const a of workspace.values()) maxCaches = Math.max(maxCaches, a.caches.size)
+        hooks.onResolveStep(maxCaches)
+      }
       if (inferred.length && !feasibilityOnly && result.status !== 'unavailable') result.inferred = inferred
       if (!history.start || result.status !== 'blocked' || !result.missing.every((g) => g.kind === 'history'))
         return result
@@ -614,6 +649,7 @@ export function createPathPlanner(data: PlannerGraph, ranking: Ranking = 'normal
     const alternatives = new Map<Facts, Facts[]>()
     const computing = new Map<string, number>()
     function futureFacts(id: string, parent?: { low: number }): Facts | undefined {
+      if (hooks?.disablePruning) return new Map()
       if (forbidden?.has(id)) return
       if (id === targetId) return goalFacts ?? new Map()
       if (factCache.has(id)) return factCache.get(id)
@@ -764,10 +800,21 @@ export function createPathPlanner(data: PlannerGraph, ranking: Ranking = 'normal
       const failures = new Map<string, Map<bigint, { keys: string[]; values: Set<string> }>>()
       let inStack = new Map<string, SearchFrame>()
       let budget = Infinity
+      let replaying = false
+      let work = 0
+      function uncachedVisit(id: string, previous: State) {
+        const remaining = budget
+        replaying = true
+        budget = Infinity
+        const verified = solve(id, previous)
+        budget = remaining
+        replaying = false
+        return verified
+      }
       let lastJoinCheck = 0
       let active: SearchFrame | undefined
       const { enter, leave, permits } = forward(keys, (gate, state) => {
-        if (active && !gate.school) active.reads |= bit(gate.key)
+        if (!hooks?.faultDropGuardReads && active && !gate.school) active.reads |= bit(gate.key)
         return valueOf(gate, state)
       })
       function values(keys: string[], state: State) {
@@ -808,6 +855,18 @@ export function createPathPlanner(data: PlannerGraph, ranking: Ranking = 'normal
         const depth = inStack.size
         const frame = { depth, low: depth, reads: 0n, written: 0n, pre: 0n }
         active = frame
+        if (
+          hooks?.unreachable &&
+          (!hooks.replayCacheHits || (replaying && ++work > (hooks.unreachableThreshold ?? 1000))) &&
+          id !== targetId &&
+          knownStart &&
+          !after &&
+          mode === 'strict' &&
+          hooks.unreachable(targetId, skip, id, previous, keys, routes, forbidden)
+        ) {
+          active = parent
+          return
+        }
         const result = explore(id, previous, frame)
         active = parent
         if (parent) {
@@ -863,12 +922,12 @@ export function createPathPlanner(data: PlannerGraph, ranking: Ranking = 'normal
             allowed: mode === 'all' ? allCounts.filter((n) => state.orbOptions[n] !== -1) : allCounts,
           }
 
-        const base = (reverse.get(id)?.length ?? 0) > 1 ? baseKey(id, state) : undefined
+        const base = !replaying && (reverse.get(id)?.length ?? 0) > 1 ? baseKey(id, state) : undefined
         if (base)
           for (const [mask, entry] of failures.get(base) ?? []) {
             if (entry.values.has(values(entry.keys, state))) {
               frame.reads |= mask
-              return
+              return hooks?.replayCacheHits ? uncachedVisit(id, previous) : undefined
             }
           }
         // A retry can change both an observation and an ordinary answer.
@@ -882,15 +941,17 @@ export function createPathPlanner(data: PlannerGraph, ranking: Ranking = 'normal
           const progress = live & retryMask & (knownStart ? writtenAt.get(id)! : -1n)
           frame.low = ancestor.depth
           // Keep the header identity even if the loop body overwrote it.
-          ancestor.reads |= progress
-          frame.reads |= progress
+          if (!hooks?.faultObservationOnlyRetry) {
+            ancestor.reads |= progress
+            frame.reads |= progress
+          }
           return
         }
         const key = base && !join ? signature(id, state) : undefined
         const cached = key && memo.get(key)
         if (cached) {
           frame.reads |= live
-          return prepend(cached, state, missing)
+          return hooks?.replayCacheHits ? uncachedVisit(id, previous) : prepend(cached, state, missing)
         }
         inStack.set(identity, frame)
         let result: Visit | undefined
@@ -1062,9 +1123,9 @@ export function createPathPlanner(data: PlannerGraph, ranking: Ranking = 'normal
           }
         }
         inStack.delete(identity)
-        if (budget >= 0 && base) {
+        if (!hooks?.disableMemo && budget >= 0 && base) {
           if (result && key) memo.set(key, result)
-          if (!result && frame.low >= frame.depth) {
+          if (!result && (hooks?.faultIgnoreStackLow || frame.low >= frame.depth)) {
             // A back edge above this frame makes the proof stack-relative.
             let group = failures.get(base)
             if (!group) group = new Map()
@@ -1305,7 +1366,13 @@ export function createPathPlanner(data: PlannerGraph, ranking: Ranking = 'normal
       return ok
     }
     function buildRequired(state: State): Gate[] {
-      const required = recordedGates(current)
+      const required: Gate[] = recordedGates(current)
+      if (hooks?.exposeJoinPersistentGates) {
+        required.push({ kind: 'progress', matches: true, requirement: { kind: 'orbs', exact: initial.orbs } })
+        for (const flag of Object.keys(data.clears).map(Number)) {
+          required.push({ kind: 'clear', flag, matches: Boolean(initial.clears & flagBit(flag)) })
+        }
+      }
       for (const [name, values] of initStartFacts()) {
         required.push({ kind: 'history', key: name.slice(2), accepts: [...values] })
       }
@@ -1340,6 +1407,7 @@ export function createPathPlanner(data: PlannerGraph, ranking: Ranking = 'normal
       if (!normalized) return false
       const { key, required } = normalized
       if (!joins.has(key)) {
+        hooks?.onJoinMiss?.()
         const prefix = search(start, [...keys], { school: state.school }, false, {
           forbidden: absences(current),
           resumeRoutes: [required],
@@ -1399,6 +1467,7 @@ export function createPathPlanner(data: PlannerGraph, ranking: Ranking = 'normal
     }
     const candidates = entries()
     function run(mode: 'strict' | 'history' | 'all') {
+      hooks?.onRunMode?.(mode)
       const attempt = mode === 'strict' ? solve : mode === 'history' ? withHistory : solver(mode)
       for (initial of candidates) {
         const result = attempt(start, initial).result
@@ -1417,6 +1486,7 @@ export function createPathPlanner(data: PlannerGraph, ranking: Ranking = 'normal
       }
       return blank('reachable')
     }
+    if (!first && hooks?.failFastKnownStart && knownStart) return blank('unavailable')
     if (!first) {
       if (
         !knownStart &&
@@ -1449,6 +1519,7 @@ export function createPathPlanner(data: PlannerGraph, ranking: Ranking = 'normal
               : { exact: nearest }
         blockers.unshift({ kind: 'progress', matches: true, requirement: { kind: 'orbs', ...requirement } })
       }
+      hooks?.onJoinsSize?.(joins.size)
       return blank('blocked', blockers)
     }
 
@@ -1676,8 +1747,8 @@ export function createPathPlanner(data: PlannerGraph, ranking: Ranking = 'normal
         for (const edge of nodes.get(id)!.edges) if (relevant.has(edge.to)) reachable.add(edge.to)
       }
       if (reachable.has(targetId)) {
-        const attempt = solver('strict', step.menu)(start, initial, 500)
-        step.conditional = attempt.limited ? 'unknown' : Boolean(attempt.result)
+        const attempt = solver('strict', step.menu)(start, initial, hooks?.bypassProbeLimit ?? 500)
+        step.conditional = attempt.limited ? (hooks?.limitedConditional ?? 'unknown') : Boolean(attempt.result)
       }
     }
     return {
@@ -1724,7 +1795,7 @@ export function createPathPlanner(data: PlannerGraph, ranking: Ranking = 'normal
   }
 
   function recoveryQuestions(plan: Plan, id: string, progress: string[], history: RunHistory, replay = false) {
-    const workspace: Workspace = new Map()
+    const workspace: Workspace | undefined = hooks?.disableRecoveryWorkspace ? undefined : new Map()
     const witnesses = new Map<string, Set<string | null>>()
     function remember(first: Visit) {
       const answers = new Map<string, string>()
@@ -1756,7 +1827,7 @@ export function createPathPlanner(data: PlannerGraph, ranking: Ranking = 'normal
               progress,
               history,
               workspace,
-              school ? undefined : remember,
+              school || hooks?.disableWitnessCache ? undefined : remember,
             )
           }
           const options = (data.questions[key] ?? [key]).filter(record)
@@ -1835,6 +1906,7 @@ export function createPathPlanner(data: PlannerGraph, ranking: Ranking = 'normal
             }).status !== 'unavailable',
         )
         if (!accepts.length) return
+        hooks?.onRewind?.({ key, accepts, retained: { ...trial.current } })
         const conflict: HistoryGate & { before?: string[] } = {
           kind: 'history' as const,
           key,
