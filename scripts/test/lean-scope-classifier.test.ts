@@ -194,6 +194,33 @@ test('verify-lean.yml trigger patterns and scope step stay in sync with classify
   )
   assert.doesNotMatch(workflow, /^\s*-\s*data\/\*\.json\s*$/m)
   assert.doesNotMatch(workflow, /^\s*-\s*data\/locales\/\*\*\/\*\.json\s*$/m)
+  assert.doesNotMatch(workflow, /^\s*build-tests:\s*$/m)
+  assert.doesNotMatch(workflow, /lean-build-tests-/)
+  assert.match(workflow, /clannad-tests-corpus-free:\n\s+needs:\s*\[scope,\s*build-proofs\]/)
+  assert.match(workflow, /clannad-tests:\n\s+needs:\s*\[scope,\s*build-proofs,\s*clannad-strict-gaps\]/)
+  assert.match(workflow, /shard:\s*\['1\/4',\s*'2\/4',\s*'3\/4',\s*'4\/4'\]/)
+
+  for (const modFile of STEAM_CHECK_MODULES) {
+    const modName = leanModuleName(modFile)
+    assert.ok(workflow.includes(modName), `verify-lean.yml Steam-only build is missing ${modName}`)
+  }
+})
+
+test('formal/SteamAxioms.lean audits all Steam/Kanon/Air roots from Axioms.lean without importing Clannad', () => {
+  const fullAxioms = fs.readFileSync('formal/Axioms.lean', 'utf8')
+  const steamAxioms = fs.readFileSync('formal/SteamAxioms.lean', 'utf8')
+  const extractRoots = (src: string) => [...src.matchAll(/``([A-Za-z0-9_.]+)/g)].map((m) => m[1])
+
+  const expectedSteamRoots = extractRoots(fullAxioms)
+    .filter((root) => root.startsWith('Steam.') || root.startsWith('Kanon.') || root.startsWith('Air.'))
+    .sort()
+  const actualSteamRoots = extractRoots(steamAxioms)
+    .filter((root) => root.startsWith('Steam.') || root.startsWith('Kanon.') || root.startsWith('Air.'))
+    .sort()
+
+  assert.ok(expectedSteamRoots.length > 0, 'Expected Steam/Kanon/Air roots in formal/Axioms.lean')
+  assert.deepEqual(actualSteamRoots, expectedSteamRoots)
+  assert.doesNotMatch(steamAxioms, /^\s*import\s+Clannad\b/m)
 })
 
 test('unrelated copy and UI changes do not match verification-inputs', () => {
@@ -251,6 +278,7 @@ test('Steam-only paths route to run-steam=true and run-clannad=false', () => {
     'formal/Kanon/Catalog.lean',
     'formal/Air/Carry.lean',
     'formal/SteamVerify.lean',
+    'formal/SteamAxioms.lean',
     'tools/conftest.py',
     'tools/requirements-test.txt',
     'pytest.ini',

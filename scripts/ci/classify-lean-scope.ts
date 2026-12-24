@@ -161,6 +161,7 @@ export function classifyVerificationFile(rawFile: string): VerificationDomain {
     file.startsWith('formal/Kanon/') ||
     file.startsWith('formal/Air/') ||
     file === 'formal/SteamVerify.lean' ||
+    file === 'formal/SteamAxioms.lean' ||
     file === 'tools/conftest.py' ||
     file === 'tools/requirements-test.txt' ||
     file === 'pytest.ini' ||

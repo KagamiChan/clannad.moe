@@ -1,0 +1,154 @@
+import Steam.Opportunities
+import Steam.Diagram
+import Kanon.Catalog
+import Air.Catalog
+import Steam.Goals
+import Steam.Coverage
+import Lean.Util.CollectAxioms
+import Lean.Elab.Command
+
+open Lean Elab Command
+
+private def allowedAxioms : Array Name :=
+  #[``propext, ``Quot.sound, ``Classical.choice]
+
+private def auditedPrefixes : List Name :=
+  [`Kanon, `Air, `Steam]
+
+private def isAuditedModule (env : Environment) (name : Name) : Bool :=
+  match env.getModuleIdxFor? name with
+  | some modIdx =>
+    let modName := env.header.moduleNames[modIdx.toNat]!
+    auditedPrefixes.any (·.isPrefixOf modName)
+  | none => false
+
+private def auditEnv (roots : List Name) (includeTheorem : Environment → Name → Bool)
+    (allowed : Array Name := allowedAxioms) : CommandElabM (Nat × Nat) := do
+  let env ← getEnv
+  let mut state : CollectAxioms.State := {}
+  let checkTarget (state : CollectAxioms.State) (name : Name) :
+      CommandElabM CollectAxioms.State := do
+    let (_, state) := ((CollectAxioms.collect name).run env).run state
+    unless state.axioms.all allowed.contains do
+      throwError "{name}: forbidden axiom in {← collectAxioms name}"
+    return state
+  for root in roots do
+    let some _ := env.find? root | throwError "missing audited root {root}"
+    state ← checkTarget state root
+  let mut audited := 0
+  for (name, info) in env.constants.toList do
+    if info.isTheorem && includeTheorem env name then
+      state ← checkTarget state name
+      audited := audited + 1
+  return (roots.length, audited)
+
+private def expectAuditError (label : String) (action : CommandElabM (Nat × Nat))
+    (expectedSubstrings : List String) : CommandElabM Unit := do
+  try
+    let _ ← action
+  catch e =>
+    let msg : String ← e.toMessageData.toString
+    for needle in expectedSubstrings do
+      unless (msg.splitOn needle).length > 1 do
+        throwError "regression test '{label}' failed with unexpected error: {msg} (missing '{needle}')"
+    return
+  throwError "regression test '{label}' unexpectedly succeeded"
+
+private def runNegativeTests : CommandElabM Unit := withoutModifyingEnv do
+  let trueType := mkConst ``True
+  let trueIntro := mkConst ``True.intro
+  let sorryTerm := mkApp2 (mkConst ``sorryAx [Level.zero]) trueType (mkConst ``Bool.false)
+  let pairLeft (a b : Expr) : Expr :=
+    mkApp3 (mkConst ``And.left) trueType trueType
+      (mkApp4 (mkConst ``And.intro) trueType trueType a b)
+  let cleanHelperName := `AxiomsRegression.cleanHelper
+  let cleanRootName := `AxiomsRegression.cleanRoot
+  let sorryLeafName := `AxiomsRegression.sorryLeaf
+  let sorryThmName := `AxiomsRegression.sorryTheorem
+  let customAxName := `AxiomsRegression.customAx
+  let customLeafName := `AxiomsRegression.customLeaf
+  let customThmName := `AxiomsRegression.customTheorem
+  let decls : List Declaration := [
+    .defnDecl {
+      name := cleanHelperName, levelParams := [], type := trueType, value := trueIntro,
+      hints := .abbrev, safety := .safe
+    },
+    .thmDecl {
+      name := cleanRootName, levelParams := [], type := trueType, value := mkConst cleanHelperName
+    },
+    .defnDecl {
+      name := sorryLeafName, levelParams := [], type := trueType, value := sorryTerm,
+      hints := .abbrev, safety := .safe
+    },
+    .thmDecl {
+      name := sorryThmName, levelParams := [], type := trueType,
+      value := pairLeft (mkConst sorryLeafName) (mkConst cleanHelperName)
+    },
+    .axiomDecl {
+      name := customAxName, levelParams := [], type := trueType, isUnsafe := false
+    },
+    .defnDecl {
+      name := customLeafName, levelParams := [], type := trueType, value := mkConst customAxName,
+      hints := .abbrev, safety := .safe
+    },
+    .thmDecl {
+      name := customThmName, levelParams := [], type := trueType,
+      value := pairLeft (mkConst customLeafName) (mkConst cleanHelperName)
+    }
+  ]
+  let mut env ← getEnv
+  for decl in decls do
+    match env.addDecl (← getOptions) decl with
+    | .ok next => env := next
+    | .error err => throwError "failed to build regression fixture: {err.toMessageData (← getOptions)}"
+  setEnv env
+  expectAuditError "transitive sorryAx in namespace theorem"
+    (auditEnv [cleanRootName] (fun _ n => n == sorryThmName))
+    [sorryThmName.toString, "sorryAx"]
+  expectAuditError "transitive custom axiom in namespace theorem"
+    (auditEnv [cleanRootName] (fun _ n => n == customThmName))
+    [customThmName.toString, customAxName.toString]
+  expectAuditError "transitive sorryAx in audited root"
+    (auditEnv [cleanRootName, sorryThmName] (fun _ _ => false))
+    [sorryThmName.toString, "sorryAx"]
+  expectAuditError "missing audited root"
+    (auditEnv [`AxiomsRegression.missingRoot] (fun _ _ => false))
+    ["missing audited root", "AxiomsRegression.missingRoot"]
+
+run_cmd do
+  let roots := [
+    ``Steam.Diagram.check_sound,
+    ``Steam.Opportunities.certified_iff,
+    ``Steam.checkPlan_shortest,
+    ``Steam.Required.disconnects_sound,
+    ``Steam.Required.check_sound,
+    ``Steam.Required.optional_sound,
+    ``Steam.Reduction.check_sound,
+    ``Steam.Reduction.required_sound,
+    ``Steam.Reduction.optional_sound,
+    ``Steam.Catalog.checkReduction_sound,
+    ``Steam.Catalog.required_sound,
+    ``Steam.Catalog.optional_sound,
+    ``Air.guideHandoff_sound,
+    ``Air.handoff_spec,
+    ``Air.bird_sound,
+    ``Air.bird_completion,
+    ``Air.chain_sound,
+    ``Steam.Reduction.atExit_spec,
+    ``Steam.checkTerminal_sound,
+    ``Steam.checkTerminals_sound,
+    ``Kanon.scoreEdges_sound,
+    ``Kanon.scorePost_spec,
+    ``Kanon.score15,
+    ``Kanon.score19,
+    ``Kanon.january18,
+    ``Kanon.clearHistories,
+    ``Kanon.delayedChoice,
+    ``Kanon.clearPersistence,
+    ``Air.Carry.projected,
+    ``Air.Carry.restored,
+    ``Air.Carry.detour_iff,
+    ``Air.Carry.admitted_iff]
+  let (rootCount, audited) ← auditEnv roots isAuditedModule
+  runNegativeTests
+  logInfo m!"Audited {rootCount} Steam roots and {audited} Steam game and verification theorems."
