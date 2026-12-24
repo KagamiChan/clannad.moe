@@ -111,6 +111,7 @@ private structure DomainPhase1 where
   prefixJobs : PrefixCacheJobs
   badgesTask : Option (_root_.Task (Except IO.Error (Array Finding)))
   formulaTask : Option (_root_.Task (Except IO.Error (Array Finding)))
+  skipCausesTask : Option (_root_.Task (Except IO.Error (Array Finding)))
   persistentTask : Option (_root_.Task (Except IO.Error (Array Finding)))
   promptTask : Option (_root_.Task (Except IO.Error (Array Finding)))
   menuOutcomeTask : Option (_root_.Task (Except IO.Error (Array Finding)))
@@ -130,6 +131,7 @@ private structure DomainPhase2 where
   graphWorkers : Array (_root_.Task (Except IO.Error (Array Finding)))
   historyJobs : Array (_root_.Task (Except IO.Error (Array Finding)))
   formulaTask : Option (_root_.Task (Except IO.Error (Array Finding)))
+  skipCausesTask : Option (_root_.Task (Except IO.Error (Array Finding)))
   persistentTask : Option (_root_.Task (Except IO.Error (Array Finding)))
   promptTask : Option (_root_.Task (Except IO.Error (Array Finding)))
   menuOptionJobs : Array (_root_.Task (Except IO.Error (Array Finding)))
@@ -144,7 +146,7 @@ cache so the final report is computed from scratch on the finalized corpus. -/
 private def launchDomainPhase1 (p : Program) (graph : Graph) (c : Catalog) (book chapters : Array Guide.Section)
     (table : Guide.Menus) (menus : Array GameMenu) (claims : Array PersistentClaim)
     (locale : Array LocaleOutcome) (languages : Array String)
-    (d : Discovery) (opts : VerifyOptions) : IO DomainPhase1 := do
+    (d : Discovery) (opts : VerifyOptions) (skipCauses : Option Guide.SkipCauses := none) : IO DomainPhase1 := do
   -- Keep all `IO.wait` coordination on the main thread so worker threads in
   -- Lean's fixed-size task pool only run leaf computations and never deadlock.
   let prefixJobs ← launchPrefixCache p d.db (reportPrefixOffsets p c chapters menus d opts)
@@ -155,6 +157,13 @@ private def launchDomainPhase1 (p : Program) (graph : Graph) (c : Catalog) (book
   let formulaTask ← if opts.includes .history then
     some <$> IO.asTask (IO.lazyPure fun _ =>
       chapters.flatMap fun ch => ch.nodes.flatMap fun n => formulaFindings p c n d.db)
+  else pure none
+  let skipCausesTask ← if opts.includes .history then
+    match skipCauses with
+    | some causes =>
+      some <$> IO.asTask (IO.lazyPure fun _ =>
+        skipCausesFindings p c book chapters causes d.db opts.sectionId.isSome)
+    | none => pure none
   else pure none
   let persistentTask ← if opts.includes .persistent then
     some <$> IO.asTask (IO.lazyPure fun _ => persistentFindings p c claims d.db d.proved)
@@ -178,7 +187,7 @@ private def launchDomainPhase1 (p : Program) (graph : Graph) (c : Catalog) (book
     some <$> launchDownstream p graph c book table d.db (opts.includes .menus) lights {}
   else pure none
   return ⟨p, c, chapters, table, menus, d, opts, lights, prefixJobs, badgesTask, formulaTask,
-    persistentTask, promptTask, menuOutcomeTask, menuLoopTask, jumpWorkers, choiceJobs, downstreamJobs⟩
+    skipCausesTask, persistentTask, promptTask, menuOutcomeTask, menuLoopTask, jumpWorkers, choiceJobs, downstreamJobs⟩
 
 /-- Join `TracePrefixCache` on the main thread and immediately launch
 cache-dependent `graphWorkers` and `menuFindings` shards, then join
@@ -196,7 +205,7 @@ private def advanceDomainPhase2 (ph1 : DomainPhase1) : IO DomainPhase2 := do
     launchChapterHistory ph1.p ph1.c ph1.chapters ph1.d.db ph1.d.proved choices cache
   else pure #[]
   return ⟨ph1.c, ph1.chapters, ph1.table, ph1.d, ph1.opts, ph1.lights, ph1.badgesTask,
-    graphWorkers, historyJobs, ph1.formulaTask, ph1.persistentTask, ph1.promptTask,
+    graphWorkers, historyJobs, ph1.formulaTask, ph1.skipCausesTask, ph1.persistentTask, ph1.promptTask,
     menuOptionJobs, ph1.menuOutcomeTask, ph1.menuLoopTask, ph1.jumpWorkers, ph1.downstreamJobs⟩
 
 /-- Join all remaining domain leaf tasks on the main thread in deterministic
@@ -216,6 +225,8 @@ private def joinDomains (ph2 : DomainPhase2) : IO Report := do
   if ph2.opts.includes .history then
     rows := rows ++ (← joinChapterHistory ph2.historyJobs)
     if let some task := ph2.formulaTask then
+      rows := rows ++ (← IO.wait task >>= IO.ofExcept)
+    if let some task := ph2.skipCausesTask then
       rows := rows ++ (← IO.wait task >>= IO.ofExcept)
   if let some task := ph2.persistentTask then
     rows := rows ++ (← IO.wait task >>= IO.ofExcept)
@@ -248,8 +259,8 @@ final traces no longer support. `--corpus` and live runs share this path. -/
 private def checkDomains (p : Program) (graph : Graph) (c : Catalog) (book chapters : Array Guide.Section)
     (table : Guide.Menus) (menus : Array GameMenu) (claims : Array PersistentClaim)
     (locale : Array LocaleOutcome) (languages : Array String)
-    (d : Discovery) (opts : VerifyOptions) : IO Report := do
-  let ph1 ← launchDomainPhase1 p graph c book chapters table menus claims locale languages d opts
+    (d : Discovery) (opts : VerifyOptions) (skipCauses : Option Guide.SkipCauses := none) : IO Report := do
+  let ph1 ← launchDomainPhase1 p graph c book chapters table menus claims locale languages d opts skipCauses
   let ph2 ← advanceDomainPhase2 ph1
   joinDomains ph2
 
@@ -310,7 +321,8 @@ used to construct the final `Report`. -/
 def openGaps (p : Program) (c : Catalog) (book chapters : Array Guide.Section)
     (table : Guide.Menus) (menus : Array GameMenu) (claims : Array PersistentClaim)
     (locale : Array LocaleOutcome) (languages : Array String) (db : Corpus)
-    (proved : Proved) (downstreamRows : Array Finding) (opts : VerifyOptions) :
+    (proved : Proved) (downstreamRows : Array Finding) (opts : VerifyOptions)
+    (skipCauses : Option Guide.SkipCauses := none) :
     IO (Array (String × String)) := do
   let mut jobs : Array (_root_.Task (Except IO.Error (Array (String × String)))) := #[]
   if opts.includes .badges then
@@ -332,6 +344,10 @@ def openGaps (p : Program) (c : Catalog) (book chapters : Array Guide.Section)
     jobs := jobs.push (← IO.asTask (IO.lazyPure fun _ =>
       (chapters.flatMap fun ch => ch.nodes.flatMap fun n => formulaFindings p c n db).filterMap fun f =>
         if f.status == "EVIDENCE_GAP" then some (f.kind, f.id) else none))
+    if let some causes := skipCauses then
+      jobs := jobs.push (← IO.asTask (IO.lazyPure fun _ =>
+        (skipCausesFindings p c book chapters causes db opts.sectionId.isSome).filterMap fun f =>
+          if f.status == "EVIDENCE_GAP" then some (f.kind, f.id) else none))
   let lights := opts.lights book
   if opts.includes .persistent then
     jobs := jobs.push (← IO.asTask (IO.lazyPure fun _ => Id.run do
@@ -384,11 +400,19 @@ def refreshOpenGaps (p : Program) (c : Catalog) (book chapters : Array Guide.Sec
     (table : Guide.Menus) (menus : Array GameMenu) (claims : Array PersistentClaim)
     (locale : Array LocaleOutcome) (languages : Array String) (db : Corpus)
     (proved : Proved) (downstreamRows : Array Finding) (opts : VerifyOptions)
-    (previous : Array (String × String)) : IO (Array (String × String)) := do
+    (previous : Array (String × String)) (skipCauses : Option Guide.SkipCauses := none) :
+    IO (Array (String × String)) := do
   if previous.isEmpty then return #[]
   let downstreamGaps : Std.HashSet (String × String) :=
     Std.HashSet.ofList (downstreamRows.toList.filterMap fun f =>
       if f.status == "EVIDENCE_GAP" then some (f.kind, f.id) else none)
+  let skipCausesGaps : Thunk (Std.HashSet (String × String)) := Thunk.mk fun _ =>
+    match skipCauses with
+    | some causes =>
+      let rows := skipCausesFindings p c book chapters causes db opts.sectionId.isSome
+      Std.HashSet.ofList (rows.toList.filterMap fun f =>
+        if f.status == "EVIDENCE_GAP" then some (f.kind, f.id) else none)
+    | none => {}
   let promptGaps := Thunk.mk fun _ =>
     Std.HashSet.ofList ((promptFindings p table db).toList.filterMap fun f =>
       if f.status == "EVIDENCE_GAP" then some f.id else none)
@@ -446,6 +470,8 @@ def refreshOpenGaps (p : Program) (c : Catalog) (book chapters : Array Guide.Sec
       match c.nodes[id]? with
       | some n => (formulaFindings p c n db).any (·.status == "EVIDENCE_GAP")
       | none => true
+    | "skippedOnly" | "skipCause" =>
+      skipCausesGaps.get.contains (kind, id)
     | "persistentOutcome" =>
       if proved.contains ("persistentOutcome", id) then false
       else
@@ -484,7 +510,8 @@ def refreshOpenGaps (p : Program) (c : Catalog) (book chapters : Array Guide.Sec
   return previous.filter fun (kind, id) => isStillOpen kind id
 
 private def verifyBookImpl (p : Program) (book : Array Guide.Section) (table : Guide.Menus) (opts : VerifyOptions)
-    (preloaded : Option Corpus) (planner : Option Planner.Export) : IO Report := do
+    (preloaded : Option Corpus) (planner : Option Planner.Export)
+    (skipCauses : Option Guide.SkipCauses := none) : IO Report := do
   let chapters := book.filter fun ch => opts.sectionMatches ch.sectionId
   if chapters.isEmpty && opts.sectionId.isSome then throw (IO.userError s!"unknown section {opts.sectionId.get!}")
   let c ← match catalog p book table with
@@ -502,7 +529,7 @@ private def verifyBookImpl (p : Program) (book : Array Guide.Section) (table : G
     | .error msg => return ⟨#[finding "persistentOutcome" "guide-mappings" "ERROR" msg none]⟩
   let baseTags := tags p book c
   let idx := watchLight p baseTags
-  let tasks := workItems p book c claims menus opts
+  let tasks := workItems p book c claims menus opts skipCauses
   let graph := idx.graph p
   let locale ← loadLocaleOutcomes "../data/locales"
   let locale := if opts.sectionId.isNone then locale else locale.filter fun row =>
@@ -510,7 +537,7 @@ private def verifyBookImpl (p : Program) (book : Array Guide.Section) (table : G
   let languages ← loadLocaleLanguages "../data/locales"
   let runFinalReport := fun (d : Discovery) (saveFile : Option System.FilePath) => do
     let t0 ← IO.monoNanosNow
-    let domainPh1 ← launchDomainPhase1 p graph c book chapters table menus claims locale languages d opts
+    let domainPh1 ← launchDomainPhase1 p graph c book chapters table menus claims locale languages d opts skipCauses
     let writeTask ← match saveFile with
       | some file =>
         some <$> IO.asTask do
@@ -569,7 +596,7 @@ private def verifyBookImpl (p : Program) (book : Array Guide.Section) (table : G
     let ((proved,indexed), postReplayMs) ← timeIO do
       if db.traces.size == beforeDiscover then pure (initialProofs,initialIndexed)
       else replay db
-    let (initialGaps, openGapsMs) ← timeIO (openGaps p c book chapters table menus claims locale languages db proved downstreamRows opts)
+    let (initialGaps, openGapsMs) ← timeIO (openGaps p c book chapters table menus claims locale languages db proved downstreamRows opts skipCauses)
     IO.println s!"Post-worklist: expand {postExpandMs} ms, replay {postReplayMs} ms, openGaps {openGapsMs} ms ({initialGaps.size} open rows, {db.traces.size} checked replays)."
     (← IO.getStdout).flush
     let (final, finalProved, finalCounts) ← do
@@ -606,7 +633,7 @@ private def verifyBookImpl (p : Program) (book : Array Guide.Section) (table : G
         let ((proofs, counts), passReplayMs) ← timeIO (replay final)
         finalProved := proofs
         finalCounts := counts
-        let (nextGaps, refreshMs) ← timeIO (refreshOpenGaps p c book chapters table menus claims locale languages final finalProved downstreamRows opts gaps)
+        let (nextGaps, refreshMs) ← timeIO (refreshOpenGaps p c book chapters table menus claims locale languages final finalProved downstreamRows opts gaps skipCauses)
         gaps := nextGaps
         IO.println s!"Entry pass {pass.label}: discoverEntries {searchMs} ms, expand {passExpandMs} ms, replay {passReplayMs} ms, refreshGaps {refreshMs} ms ({gaps.size} open rows, {final.traces.size} checked replays)."
         (← IO.getStdout).flush
@@ -624,22 +651,25 @@ private def verifyBookImpl (p : Program) (book : Array Guide.Section) (table : G
 
 /-- Evaluate a report against a pre-indexed in-memory corpus without re-reading disk. -/
 def verifyBookWithCorpus (p : Program) (book : Array Guide.Section) (table : Guide.Menus) (opts : VerifyOptions)
-    (db : Corpus) (planner : Option Planner.Export := none) : IO Report :=
-  verifyBookImpl p book table opts (some db) planner
+    (db : Corpus) (planner : Option Planner.Export := none)
+    (skipCauses : Option Guide.SkipCauses := none) : IO Report :=
+  verifyBookImpl p book table opts (some db) planner skipCauses
 
 def verifyBook (p : Program) (book : Array Guide.Section) (table : Guide.Menus) (opts : VerifyOptions)
-    (planner : Option Planner.Export := none) : IO Report :=
-  verifyBookImpl p book table opts none planner
+    (planner : Option Planner.Export := none)
+    (skipCauses : Option Guide.SkipCauses := none) : IO Report :=
+  verifyBookImpl p book table opts none planner skipCauses
 
 def writeReport (file : System.FilePath) (r : Report) : IO Unit := do
   if let some parent := file.parent then IO.FS.createDirAll parent
   IO.FS.writeFile file ((toJson r).pretty ++ "\n")
 
 def verifyAll (p : Program) (opts : VerifyOptions)
-    (sections : Array Guide.Section) (table : Guide.Menus) : IO Unit := do
+    (sections : Array Guide.Section) (table : Guide.Menus)
+    (skipCauses : Option Guide.SkipCauses := none) : IO Unit := do
   validateOutputPaths opts
   let planner ← if opts.only.isNone && opts.sectionId.isNone then some <$> Planner.load else pure none
-  let report ← verifyBook p sections table opts planner
+  let report ← verifyBook p sections table opts planner skipCauses
   for f in report.results do
     if (f.kind == "planner" || f.kind == "prompt") && f.status != "PASS" then IO.println s!"{f.status} {f.id}: {f.message}"
   if let some name := opts.output then writeReport name report

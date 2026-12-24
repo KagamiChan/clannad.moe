@@ -1,5 +1,6 @@
 import Checks.Planner
 import Checks.Formula
+import Checks.SkipCauses
 import Checks.Badges
 import Checks.Guide
 import Checks.Persistent
@@ -13,9 +14,9 @@ import Clannad.Verify.Diagnose
 
 open Clannad Generated Verify
 
-private def withGuide (run : Array Guide.Section → Guide.Menus → IO Unit) : IO Unit := do
-  let (sections, table) ← loadGuide "../data"
-  run sections table
+private def withGuide (run : Array Guide.Section → Guide.Menus → Guide.SkipCauses → IO Unit) : IO Unit := do
+  let (sections, table, skipCauses) ← loadGuide "../data"
+  run sections table skipCauses
 
 private structure TestShard where
   index : Nat
@@ -45,6 +46,7 @@ private inductive TestSuite where
   | prompt
   | planner
   | formula
+  | skipCauses
   | badges
   | worklistHistory
   | basketball
@@ -80,6 +82,7 @@ private def TestSuite.weight : TestSuite → Nat
   | .endingCard => 8
   | .history => 6
   | .formula => 5
+  | .skipCauses => 5
   | .badges => 5
   | .reference => 5
   | .kappeiSkipped => 5
@@ -100,6 +103,7 @@ private def allTestSuites : Array TestSuite := #[
   .prompt,
   .planner,
   .formula,
+  .skipCauses,
   .badges,
   .worklistHistory,
   .basketball,
@@ -241,7 +245,7 @@ private def runSuitesParallel (suites : Array (IO Unit)) (schedule : Array Nat)
   if let some e := firstError then throw e
 
 private def runTests (opts : TestOptions) : IO Unit :=
-  withGuide fun sections table => do
+  withGuide fun sections table skipCauses => do
     let suites := selectTestSuites opts
     let shareRuns := suites.contains .worklistHistory && suites.contains .basketball
     let c ←
@@ -287,6 +291,7 @@ private def runTests (opts : TestOptions) : IO Unit :=
         plannerTests (← requireLoaded "catalog" c) sections table
           (← requireLoaded "corpus" db) (← requireLoaded "planner graph" graph)
       | .formula => formulaTests sections table (← requireLoaded "corpus" db)
+      | .skipCauses => skipCausesTests sections table skipCauses (← requireLoaded "corpus" db)
       | .badges => badgeTests sections table (← requireLoaded "corpus" db)
       | .worklistHistory => worklistHistoryTest sections table (← requireLoaded "corpus" db) (← runs)
       | .basketball => basketballTest sections table (← requireLoaded "corpus" db) (← runs)

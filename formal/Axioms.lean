@@ -122,6 +122,9 @@ private def runNegativeTests : CommandElabM Unit := withoutModifyingEnv do
 run_cmd do
   let roots := [
     ``Clannad.Verify.checkFormulaWitness_sound,
+    ``Clannad.Verify.checkSkippedOnlyWitness_sound,
+    ``Clannad.Verify.checkSkipBypassWitness_sound,
+    ``Clannad.Verify.checkSkipEntranceWitness_sound,
     ``Clannad.replayVisits_sound,
     ``Steam.Diagram.check_sound,
     ``Steam.Opportunities.certified_iff,

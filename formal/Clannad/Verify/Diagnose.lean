@@ -21,12 +21,17 @@ def diagnoseMenuRows (p : Program) (book : Array Guide.Section) (table : Guide.M
 that produced it. Rows without a search task are still real report rows. -/
 private def locateRows (p : Program) (graph : Graph) (c : Catalog) (book : Array Guide.Section)
     (table : Guide.Menus) (menus : Array GameMenu) (claims : Array PersistentClaim)
-    (idx : Tags) (db : Corpus) (proved : Proved) (kind : String) : IO (Array Finding) := do
+    (idx : Tags) (db : Corpus) (proved : Proved) (kind : String)
+    (skipCauses : Option Guide.SkipCauses := none) : IO (Array Finding) := do
   if let some rows ← diagnoseMenuRows p book table menus db kind then return rows
   match kind with
   | "persistentOutcome" => return persistentFindings p c claims db proved
   | "choiceRef" | "includesSkipped" | "conditionRef" =>
     return ← historyFindings p c book db proved
+  | "skippedOnly" | "skipCause" =>
+    match skipCauses with
+    | some causes => return skipCausesFindings p c book book causes db false
+    | none => return #[]
   | "edge" | "cardMapping" | "menu" | "missingSuccessor" =>
     let mut rows := #[]
     for ch in book do rows := rows ++ graphFindings p c ch db proved
@@ -160,12 +165,13 @@ private def printDirect (p : Program) (c : Catalog) (book : Array Guide.Section)
   | _ => pure ()
 
 def diagnose (p : Program) (kind id : String) (opts : VerifyOptions)
-    (book : Array Guide.Section) (table : Guide.Menus) : IO Unit := do
+    (book : Array Guide.Section) (table : Guide.Menus)
+    (skipCauses : Option Guide.SkipCauses := none) : IO Unit := do
   let c ← IO.ofExcept (catalog p book table)
   let claims ← IO.ofExcept (persistentClaims p book c)
   let menus := gameMenus p
   let idx := watchLight p (tags p book c)
-  let tasks := workItems p book c claims menus {}
+  let tasks := workItems p book c claims menus {} skipCauses
   let graph := idx.graph p
   let db ← match opts.corpus with
     | some file => Corpus.read p idx file
@@ -175,7 +181,7 @@ def diagnose (p : Program) (kind id : String) (opts : VerifyOptions)
     | none => "certified segment corpus"
   IO.println s!"Diagnose {kind} {id} on {db.traces.size} traces ({source})."
   let (proved,indexed) ← replayProofsDetailed p tasks db
-  let rows ← locateRows p graph c book table menus claims idx db proved kind
+  let rows ← locateRows p graph c book table menus claims idx db proved kind skipCauses
   let matched := rows.filter fun f => f.kind == kind && rowIdMatches id f.id
   if matched.isEmpty then
     IO.println s!"No {kind} {id} report row on this corpus."
