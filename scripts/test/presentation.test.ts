@@ -2451,6 +2451,7 @@ test('Fuko prank menus derive retry outcomes without duplicating them in choice 
       context.nodeIndex,
       guide.exits,
       context.core,
+      key,
     )
     const fuuko = localizeSection(fuukoNeutral, readLocale(key, 'sections/fuuko.json').values, {
       ...context,
