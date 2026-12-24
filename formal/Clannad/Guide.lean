@@ -177,6 +177,53 @@ structure RuleKind where
   kind : String
   deriving FromJson, Repr, Inhabited
 
+inductive ProgressRequirement where
+  | orbs (minimum : Option Nat) (maximum : Option Nat) (exact : Option Nat)
+  | event (key : String)
+  deriving Repr, Inhabited, DecidableEq
+
+instance : FromJson ProgressRequirement where
+  fromJson? j := do
+    match ← j.getObjValAs? String "kind" with
+    | "orbs" =>
+      let minimum : Option Nat ← fromJson? ((j.getObjVal? "minimum").toOption.getD Json.null)
+      let maximum : Option Nat ← fromJson? ((j.getObjVal? "maximum").toOption.getD Json.null)
+      let exact : Option Nat ← fromJson? ((j.getObjVal? "exact").toOption.getD Json.null)
+      let count := (if minimum.isSome then 1 else 0) + (if maximum.isSome then 1 else 0) + (if exact.isSome then 1 else 0)
+      unless count == 1 do throw "expected exactly one orb bound in progressRequirement"
+      return .orbs minimum maximum exact
+    | "event" => return .event (← j.getObjValAs? String "key")
+    | k => throw s!"unknown progressRequirement kind {k}"
+
+inductive TargetRule where
+  | skills (condition : String) (exclude : Option (Array String) := none)
+  | choices (groups : Array (Array String)) (clear : Option Nat := none)
+      (exactlyOne : Option (String × String) := none)
+      (exclude : Option (Array String) := none)
+  deriving Repr, Inhabited, DecidableEq
+
+instance : FromJson TargetRule where
+  fromJson? j := do
+    match ← j.getObjValAs? String "kind" with
+    | "skills" =>
+      let condition ← j.getObjValAs? String "condition"
+      let exclude : Option (Array String) ← fromJson? ((j.getObjVal? "exclude").toOption.getD Json.null)
+      return .skills condition exclude
+    | "choices" =>
+      let groups ← j.getObjValAs? (Array (Array String)) "groups"
+      if groups.isEmpty || groups.any (·.isEmpty) then
+        throw "expected non-empty groups in choices targetRule"
+      let clear : Option Nat ← fromJson? ((j.getObjVal? "clear").toOption.getD Json.null)
+      let exactlyOneRaw : Option (Array String) ← fromJson? ((j.getObjVal? "exactlyOne").toOption.getD Json.null)
+      let exactlyOne : Option (String × String) ← match exactlyOneRaw with
+        | none => pure none
+        | some arr =>
+          if arr.size == 2 then pure (some (arr[0]!, arr[1]!))
+          else throw s!"expected exactly 2 entries in targetRule.exactlyOne, got {arr.size}"
+      let exclude : Option (Array String) ← fromJson? ((j.getObjVal? "exclude").toOption.getD Json.null)
+      return .choices groups clear exactlyOne exclude
+    | k => throw s!"unknown targetRule kind {k}"
+
 structure ShrinkingQuiz where
   menus : Array String
   winningChoices : Array String
@@ -206,6 +253,8 @@ structure Node where
   conditionBasis : Option ConditionBasis := none
   choiceRef : Option Ref := none
   terminal : Option Bool := none
+  targetRule : Option TargetRule := none
+  progressRequirement : Option ProgressRequirement := none
   jumps : Array Jump
   routeBadges : Array Badge
   routeDeadlines : Option (Array RouteDeadline) := none

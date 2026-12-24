@@ -13,10 +13,13 @@ import {
   loadMutationCorpus,
   needsPlannerGraph,
   runMutationCase,
+  runMutationSuite,
+  runValidateInProcess,
   runWithConcurrency,
   shouldRunPlannerExport,
   stageMutatedDataDir,
   summarizeResults,
+  type BatchMutationManifest,
   type CommandRunner,
   type MutationCase,
   type MutationCaseResult,
@@ -521,4 +524,303 @@ test('validate-stage schema mutation is classified as rejected rather than harne
   assert.equal(result.stage, 'validate')
   assert.equal(result.matchedExpectation, true)
   assert.match(result.diagnostic ?? '', /conditionBasis cannot be declared alongside/)
+})
+
+test('runValidateInProcess classifies schema errors, semantic validation errors, and unexpected crashes', () => {
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'clannad-validate-inproc-test-'))
+  try {
+    // Missing dataDir is a harness error (ENOENT), not a semantic rejection.
+    const missing = runValidateInProcess(path.join(tmpDir, 'nonexistent-data'))
+    assert.equal(missing.outcome.status, 'error')
+    assert.match(missing.outcome.diagnostic, /validate failed unexpectedly/)
+
+    // Semantic validation error (validateGuide errors) is classified as rejected.
+    const corpus = loadMutationCorpus()
+    const skipCase = corpus.mutations.find((m) => m.id === 'skip-causes-apr15-0140-wrong-choice')
+    assert.ok(skipCase, 'Expected skip-causes-apr15-0140-wrong-choice in guide-mutations.json')
+    const sourceDataDir = path.resolve('data')
+    const original: unknown = JSON.parse(fs.readFileSync(path.join(sourceDataDir, skipCase.file), 'utf8'))
+    const mutated = applyJsonPatches(original, skipCase.patches)
+    const stagedDataDir = path.join(tmpDir, 'staged-skip')
+    stageMutatedDataDir(sourceDataDir, stagedDataDir, skipCase.file, JSON.stringify(mutated, null, 2) + '\n')
+
+    const semantic = runValidateInProcess(stagedDataDir)
+    assert.equal(semantic.outcome.status, 'rejected')
+    assert.ok(semantic.outcome.diagnostic.length > 0)
+  } finally {
+    fs.rmSync(tmpDir, { recursive: true, force: true })
+  }
+})
+
+test('runMutationSuite batches Lean cases into one manifest, isolates errors, and matches single-case output', async () => {
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'clannad-mutation-batch-test-'))
+  try {
+    const dataDir = path.join(tmpDir, 'data')
+    fs.mkdirSync(path.join(dataDir, 'sections'), { recursive: true })
+    fs.writeFileSync(path.join(dataDir, 'sections', 'tomoyo.json'), JSON.stringify({ flag: 15 }) + '\n')
+
+    const cases: MutationCase[] = [
+      {
+        id: 'case-validate-fail',
+        family: 'conditionBasis',
+        description: 'fails in validate',
+        file: 'sections/tomoyo.json',
+        patches: [{ op: 'replace', path: '/flag', value: 1 }],
+        scope: { sectionId: 'tomoyo', only: 'history' },
+        expected: 'rejected',
+        expectedStage: 'validate',
+      },
+      {
+        id: 'case-planner-export-fail',
+        family: 'targetRule',
+        description: 'fails in planner-export',
+        file: 'sections/tomoyo.json',
+        patches: [{ op: 'replace', path: '/flag', value: 2 }],
+        scope: { only: 'planner' },
+        expected: 'rejected',
+        expectedStage: 'planner-export',
+      },
+      {
+        id: 'case-lean-rejected',
+        family: 'conditionFormula',
+        description: 'rejected by lean-verify',
+        file: 'sections/tomoyo.json',
+        patches: [{ op: 'replace', path: '/flag', value: 3 }],
+        scope: { sectionId: 'tomoyo', only: 'history' },
+        expected: 'rejected',
+        expectedStage: 'lean-verify',
+      },
+      {
+        id: 'case-lean-passed-planner',
+        family: 'targetRule',
+        description: 'known-gap passing lean-verify with planner graph',
+        file: 'sections/tomoyo.json',
+        patches: [{ op: 'replace', path: '/flag', value: 4 }],
+        scope: { only: 'planner' },
+        expected: 'known-gap',
+      },
+      {
+        id: 'case-lean-isolated-error',
+        family: 'optionGroups',
+        description: 'throws inside lean batch without aborting siblings',
+        file: 'sections/tomoyo.json',
+        patches: [{ op: 'replace', path: '/flag', value: 5 }],
+        scope: { sectionId: 'tomoyo', only: 'badges' },
+        expected: 'rejected',
+        expectedStage: 'lean-verify',
+      },
+    ]
+
+    const batchInvocations: Array<{ cmd: string; args: string[]; manifest: BatchMutationManifest }> = []
+    const batchRunner: CommandRunner = async (cmd, args) => {
+      const manifestIdx = args.indexOf('--batch-mutations')
+      assert.notEqual(manifestIdx, -1, 'Expected --batch-mutations flag')
+      const manifestPath = args[manifestIdx + 1]
+      const manifest = JSON.parse(fs.readFileSync(manifestPath, 'utf8')) as BatchMutationManifest
+      batchInvocations.push({ cmd, args, manifest })
+
+      const statuses = manifest.cases.map((entry) => {
+        if (entry.id === 'case-lean-rejected') {
+          fs.writeFileSync(
+            entry.output,
+            JSON.stringify({
+              results: [{ kind: 'condition', id: 'tomoyo_01', status: 'ERROR', message: 'flag mismatch' }],
+            }),
+          )
+          return { id: entry.id, exitCode: 1, error: 'guide verification failed', cacheHit: false, durationMs: 12 }
+        }
+        if (entry.id === 'case-lean-passed-planner') {
+          fs.writeFileSync(
+            entry.output,
+            JSON.stringify({ results: [{ kind: 'planner', id: 'p1', status: 'PASS', message: '' }] }),
+          )
+          return { id: entry.id, exitCode: 0, error: null, cacheHit: true, durationMs: 8 }
+        }
+        return { id: entry.id, exitCode: 1, error: 'simulated per-case exception', cacheHit: true, durationMs: 3 }
+      })
+
+      fs.writeFileSync(
+        manifest.resultsOutput,
+        JSON.stringify({
+          schemaVersion: 1,
+          corpusParseMs: 5,
+          cacheHits: 2,
+          cacheMisses: 1,
+          cases: statuses,
+        }),
+      )
+      return { exitCode: 0, signal: null, error: null, stdout: '', stderr: '' }
+    }
+
+    const batchedResults = await runMutationSuite(cases, {
+      corpusPath: path.join(tmpDir, 'corpus.json'),
+      verifyBin: path.join(tmpDir, 'clannad-verify'),
+      dataDir,
+      commandRunner: batchRunner,
+      validateRunner: (stagedDir) => {
+        const doc = JSON.parse(fs.readFileSync(path.join(stagedDir, 'sections', 'tomoyo.json'), 'utf8')) as {
+          flag: number
+        }
+        if (doc.flag === 1) {
+          return { outcome: { status: 'rejected', diagnostic: 'schema failure' } }
+        }
+        return { outcome: { status: 'passed' }, guide: {} as never }
+      },
+      plannerExportRunner: (_guide, outputPath) => {
+        if (outputPath.includes('case-planner-export-fail')) {
+          return { status: 'rejected', diagnostic: 'planner export invariant failed' }
+        }
+        fs.writeFileSync(outputPath, JSON.stringify({ nodes: [] }) + '\n')
+        return { status: 'passed' }
+      },
+    })
+
+    // Exactly one batched Lean invocation with only the 3 cases that passed Stage 1 & 2.
+    assert.equal(batchInvocations.length, 1)
+    assert.deepEqual(
+      batchInvocations[0].manifest.cases.map((c) => c.id),
+      ['case-lean-rejected', 'case-lean-passed-planner', 'case-lean-isolated-error'],
+    )
+    assert.equal(batchInvocations[0].manifest.cases[0].plannerGraph, undefined)
+    assert.ok(batchInvocations[0].manifest.cases[1].plannerGraph?.endsWith('planner-graph.json'))
+    assert.equal(batchInvocations[0].manifest.cases[1].sectionId, undefined)
+    assert.equal(batchInvocations[0].manifest.cases[1].only, 'planner')
+
+    // Compare against equivalent single-case runMutationCase executions.
+    const singleCaseRunner: CommandRunner = async (_cmd, args) => {
+      const script = args[0] ?? ''
+      if (script.endsWith('validate.ts')) {
+        const dataIdx = args.indexOf('--data')
+        const doc = JSON.parse(fs.readFileSync(path.join(args[dataIdx + 1], 'sections', 'tomoyo.json'), 'utf8')) as {
+          flag: number
+        }
+        if (doc.flag === 1) {
+          return {
+            exitCode: 1,
+            signal: null,
+            error: null,
+            stdout: '',
+            stderr: '\n1 validation failure(s):\n  - schema failure\n',
+          }
+        }
+        return { exitCode: 0, signal: null, error: null, stdout: '', stderr: '' }
+      }
+      if (script.endsWith('export-planner-graph.ts')) {
+        const outPath = args[args.length - 1]
+        if (outPath.includes('case-planner-export-fail')) {
+          return { exitCode: 1, signal: null, error: null, stdout: '', stderr: 'planner export invariant failed\n' }
+        }
+        fs.writeFileSync(outPath, JSON.stringify({ nodes: [] }) + '\n')
+        return { exitCode: 0, signal: null, error: null, stdout: '', stderr: '' }
+      }
+      const dataIdx = args.indexOf('--data')
+      const reportIdx = args.indexOf('--json')
+      const doc = JSON.parse(fs.readFileSync(path.join(args[dataIdx + 1], 'sections', 'tomoyo.json'), 'utf8')) as {
+        flag: number
+      }
+      if (doc.flag === 3) {
+        fs.writeFileSync(
+          args[reportIdx + 1],
+          JSON.stringify({
+            results: [{ kind: 'condition', id: 'tomoyo_01', status: 'ERROR', message: 'flag mismatch' }],
+          }),
+        )
+        return { exitCode: 1, signal: null, error: null, stdout: '', stderr: 'guide verification failed' }
+      }
+      if (doc.flag === 4) {
+        fs.writeFileSync(
+          args[reportIdx + 1],
+          JSON.stringify({ results: [{ kind: 'planner', id: 'p1', status: 'PASS', message: '' }] }),
+        )
+        return { exitCode: 0, signal: null, error: null, stdout: '', stderr: '' }
+      }
+      return { exitCode: 1, signal: null, error: null, stdout: '', stderr: 'simulated per-case exception' }
+    }
+
+    const singleResults: MutationCaseResult[] = []
+    for (const entry of cases) {
+      singleResults.push(
+        await runMutationCase(entry, {
+          corpusPath: path.join(tmpDir, 'corpus.json'),
+          verifyBin: path.join(tmpDir, 'clannad-verify'),
+          dataDir,
+          commandRunner: singleCaseRunner,
+        }),
+      )
+    }
+
+    const normalize = (r: MutationCaseResult) => ({
+      id: r.id,
+      family: r.family,
+      file: r.file,
+      expected: r.expected,
+      expectedStage: r.expectedStage,
+      actual: r.actual,
+      matchedExpectation: r.matchedExpectation,
+      stage: r.stage,
+      diagnostic: r.diagnostic,
+    })
+    assert.deepEqual(batchedResults.map(normalize), singleResults.map(normalize))
+
+    const batchedSummary = summarizeResults(batchedResults)
+    const singleSummary = summarizeResults(singleResults)
+    assert.equal(batchedSummary.total, singleSummary.total)
+    assert.equal(batchedSummary.rejected, singleSummary.rejected)
+    assert.equal(batchedSummary.knownGaps, singleSummary.knownGaps)
+    assert.equal(batchedSummary.harnessErrors, singleSummary.harnessErrors)
+    assert.equal(batchedSummary.unexpectedPasses, singleSummary.unexpectedPasses)
+    assert.equal(batchedSummary.unexpectedRejections, singleSummary.unexpectedRejections)
+    assert.equal(batchedSummary.semanticMutationDetectionRate, singleSummary.semanticMutationDetectionRate)
+  } finally {
+    fs.rmSync(tmpDir, { recursive: true, force: true })
+  }
+})
+
+test('runMutationSuite marks all queued Lean cases as error when batch process crashes or omits summary', async () => {
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'clannad-mutation-batch-crash-test-'))
+  try {
+    const dataDir = path.join(tmpDir, 'data')
+    fs.mkdirSync(path.join(dataDir, 'sections'), { recursive: true })
+    fs.writeFileSync(path.join(dataDir, 'sections', 'tomoyo.json'), JSON.stringify({ flag: 15 }) + '\n')
+
+    const entry: MutationCase = {
+      id: 'case-crash',
+      family: 'conditionFormula',
+      description: 'batch crashes',
+      file: 'sections/tomoyo.json',
+      patches: [{ op: 'replace', path: '/flag', value: 7 }],
+      scope: { sectionId: 'tomoyo', only: 'history' },
+      expected: 'rejected',
+      expectedStage: 'lean-verify',
+    }
+
+    const crashed = await runMutationSuite([entry], {
+      corpusPath: path.join(tmpDir, 'corpus.json'),
+      verifyBin: path.join(tmpDir, 'clannad-verify'),
+      dataDir,
+      validateRunner: () => ({ outcome: { status: 'passed' }, guide: {} as never }),
+      commandRunner: async () => ({
+        exitCode: 1,
+        signal: null,
+        error: null,
+        stdout: '',
+        stderr: 'failed to read corpus.json',
+      }),
+    })
+    assert.equal(crashed[0].actual, 'error')
+    assert.equal(crashed[0].stage, 'lean-verify')
+    assert.equal(crashed[0].matchedExpectation, false)
+
+    const missingSummary = await runMutationSuite([entry], {
+      corpusPath: path.join(tmpDir, 'corpus.json'),
+      verifyBin: path.join(tmpDir, 'clannad-verify'),
+      dataDir,
+      validateRunner: () => ({ outcome: { status: 'passed' }, guide: {} as never }),
+      commandRunner: async () => ({ exitCode: 0, signal: null, error: null, stdout: '', stderr: '' }),
+    })
+    assert.equal(missingSummary[0].actual, 'error')
+    assert.match(missingSummary[0].diagnostic ?? '', /without producing batch summary/)
+  } finally {
+    fs.rmSync(tmpDir, { recursive: true, force: true })
+  }
 })

@@ -203,7 +203,10 @@ export function CompanionTabs({
       }}
     >
       {/* Two primary tabs in a fixed flex slot above the scrollable body */}
-      <div className="shrink-0 border-b border-[var(--border-soft)] bg-white px-5 py-2 guide-mobile:px-3 guide-mobile:py-1.5">
+      <div
+        data-companion-tablist-bar
+        className="shrink-0 border-b border-[var(--border-soft)] bg-white px-5 py-2 guide-mobile:px-3 guide-mobile:py-1.5"
+      >
         <TabsList aria-label={m.ui_companion_title({}, locale)}>
           {(
             [

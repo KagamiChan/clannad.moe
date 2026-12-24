@@ -377,6 +377,7 @@ export function generateGraph(guide = loadGuide()) {
     } else edge.unresolved = true
   }
 
+  const eventTargetIds = new Set(guide.saves.events.map((e) => e.target))
   for (const section of source) {
     for (const node of section.nodes) {
       const endsRun = node.endingKind || node.terminal
@@ -467,7 +468,11 @@ export function generateGraph(guide = loadGuide()) {
       if (effects.length) out.routeEffects = effects.join(',')
       const gates: Gate[] = []
       if (node.id === roots.after) gates.push(...unlock)
-      if (node.progressRequirement?.kind === 'orbs' && node.kind !== 'condition') {
+      if (
+        node.progressRequirement &&
+        node.kind !== 'condition' &&
+        !(node.progressRequirement.kind === 'event' && eventTargetIds.has(node.id))
+      ) {
         gates.push({ kind: 'progress', requirement: node.progressRequirement, matches: true })
       }
       if (node.choiceRef) gates.push(history(node, refId(node.choiceRef), !!node.includesSkipped))

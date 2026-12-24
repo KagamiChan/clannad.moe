@@ -526,7 +526,11 @@ function deriveRouteCommitHint(
 export function localizeSection(
   section: NeutralSection,
   values: Record<string, string>,
-  context: CommentContext & { liveMenuIds?: string[]; choices?: ReadonlySet<string | null> } = {},
+  context: CommentContext & {
+    liveMenuIds?: string[]
+    choices?: ReadonlySet<string | null>
+    derivedAsides?: Readonly<Record<string, readonly string[]>>
+  } = {},
 ): Section {
   const core = context.core ?? {}
   const label = (node: NeutralSection['nodes'][number]) =>
@@ -654,9 +658,9 @@ export function localizeSection(
         })
       }
       const { endingMeta, asideRefs, jumps, shrinkingQuiz: _, ...base } = node
+      const derivedIds = context.derivedAsides?.[node.id] ?? []
       const asideEntries: { text: string; segments?: CommentSelectSegment[] }[] = [
-        ...node.asideNoteIds
-          .map((id) => text(values, id))
+        ...[...node.asideNoteIds.map((id) => text(values, id)), ...derivedIds.map((id) => text(core, id))]
           .filter(Boolean)
           .map((raw) => {
             if (!/\{\d+\}/.test(raw)) return { text: raw, segments: undefined }

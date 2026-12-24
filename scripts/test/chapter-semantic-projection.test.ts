@@ -449,6 +449,7 @@ test('choice-option replay outcomes render in Direct outcome card before downstr
   ) => {
     const neutral = guide.sections.get(sectionId)!
     const localized = localizeSection(neutral, readLocale('en', `sections/${sectionId}.json`).values, {
+      ...context,
       choices: liveChoiceNodes(menuTable),
       liveMenuIds: [...liveChoices],
     })

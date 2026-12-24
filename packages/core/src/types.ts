@@ -175,6 +175,9 @@ export type NeutralNode = Omit<
   asideNoteIds: string[]
   asideRefs?: CommentSelectRef[]
   comment?: NeutralComment
+  targetRule?:
+    | { kind: 'skills'; condition: string; exclude?: string[] }
+    | { kind: 'choices'; groups: string[][]; clear?: number; exactlyOne?: [string, string]; exclude?: string[] }
   shrinkingQuiz?: ShrinkingQuiz
 }
 export type NeutralSection = Omit<Section, 'title' | 'nodes' | 'subgraphs'> & {

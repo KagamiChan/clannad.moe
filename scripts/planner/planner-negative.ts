@@ -38,6 +38,37 @@ const cases: Record<string, [string, string, string]> = {
     '.filter(([key]) => !after || sectionOf(key) === sectionOf(start))',
     '.filter(([key, value]) => value !== null && (!after || sectionOf(key) === sectionOf(start)))',
   ],
+  'fuuko-exclude': [
+    'generate-planner.ts',
+    'const excluded = (rule.exclude ?? []).flatMap((id) => not(picked(id))(true)[0])',
+    "const excluded = target.id === 'fuuko_0850' ? [] : (rule.exclude ?? []).flatMap((id) => not(picked(id))(true)[0])",
+  ],
+  'tomoyo-clear': [
+    'generate-planner.ts',
+    'const flag = rule.clear',
+    "const flag = target.id === 'tomoyo_0520' ? undefined : rule.clear",
+  ],
+  'tomoyo-group': [
+    'generate-planner.ts',
+    'const tests = rule.groups.map((group) => any(...group.map(picked)))',
+    "const tests = (target.id === 'tomoyo_0520' ? rule.groups.slice(1) : rule.groups).map((group) => any(...group.map(picked)))",
+  ],
+  'apr22-exactly-one': [
+    'generate-planner.ts',
+    'if (rule.exactlyOne) {',
+    "if (rule.exactlyOne && target.id !== 'apr22_0870') {",
+  ],
+  'apr22-exclude': [
+    'generate-planner.ts',
+    'for (const id of rule.exclude ?? []) tests.push(not(picked(id)))',
+    "for (const id of target.id === 'apr22_0870' ? [] : (rule.exclude ?? [])) tests.push(not(picked(id)))",
+  ],
+  'event-key': ['export-planner-graph.ts', 'key: e.key,', "key: e.target === 'fuuko_0850' ? '64HIT' : e.key,"],
+  'event-register': [
+    'export-planner-graph.ts',
+    'flag: (e.both ?? e.realLive)![0],',
+    "flag: e.target === 'tomoyo_0520' ? 22 : (e.both ?? e.realLive)![0],",
+  ],
 }
 
 registerHooks({
@@ -76,8 +107,8 @@ registerHooks({
 })
 
 function compiled(data: Record<string, unknown>) {
-  const { nodes, targets, questions, forks, resumes, clears } = data
-  return { nodes, targets, questions, forks, resumes, clears }
+  const { nodes, targets, events, questions, forks, resumes, clears } = data
+  return { nodes, targets, events, questions, forks, resumes, clears }
 }
 
 function parseJobs(argv: string[]): { baselineFile: string; jobs: [string, string][] } {
