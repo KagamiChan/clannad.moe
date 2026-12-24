@@ -7,6 +7,7 @@ import type { Lang, LangKey } from './i18n'
 import { LANG_KEY, loadCore } from './i18n'
 import { reducedParent } from './card-slots'
 import { localizeMenus, localizeSection, routeTextResolver, type SteamMenus } from './localize-guide'
+import { eventMarks } from './manifest'
 import { skipExplanationNodeIds } from './skip-explanation'
 
 export type { SteamMenu, SteamMenus, SteamOutcome } from './localize-guide'
@@ -129,6 +130,7 @@ export function loadSection(sectionId: string, lang: Lang): Promise<Section | un
       nodeIndex: new Map(Object.entries(locale.references)),
       core,
       routeText: routeTextResolver(core),
+      eventMarks,
     })
   })
 }

@@ -93,9 +93,17 @@
     "formula.absent": "Did not occur: ",
     "formula.any": "If any condition above is met, follow “{yes}”; otherwise follow “{no}”.",
     "formula.all": "If all conditions above are met, follow “{yes}”; otherwise follow “{no}”.",
+    "formula.atLeastOutcome": "If at least {minimum} of the {total} conditions above are met, follow “{yes}”; otherwise follow “{no}”.",
+    "formula.atLeastPoint": "{event} rises by 1",
     "aside.prankLevelUp": "Gains a level",
     "aside.prankLevelOrMaster": "Gains a level or reaches Master",
     "aside.prankLevelOrAdvance": "Gains a level or advances (even at Master)",
-    "aside.eventMaster": "On April 30, look for the class change message confirming that you’ve become a Fuko Master."
+    "aside.eventMaster": "On April 30, look for the class change message confirming that you’ve become a Fuko Master.",
+    "shrinkingQuiz.rule.pool": "Three menus draw from five answers — {0}, {1}, {2}, {3} and {4}.",
+    "shrinkingQuiz.rule.shrink": "Each answer disappears once chosen. Question 2 ({5}) adds {3}. Question 3 ({6}) adds {4}.",
+    "shrinkingQuiz.rule.outcome": "For {7}, choose {0} → {3} → {4}. The chart sends wrong answers straight to {8}. In the game you still finish all three questions first.",
+    "shrinkingQuiz.caution": "If you still see {0} on Q2, you missed Q1. Go back one step now to retry. Once on Q3, if {0} is still shown—or if you missed Q1 and picked {0} on Q2—load an earlier save to retry from Q1. On Steam, you can only go back to Q2 before the button becomes disabled. Only when Q1 was already right and Q3 still shows {3} can you go back one step to retry Q2.",
+    "shrinkingQuiz.aside.wrong": "Play continues through Q3. Go back one step at the next menu or load a save later.",
+    "shrinkingQuiz.aside.followup": "Choices shown assume all prior answers were correct"
   }
 }

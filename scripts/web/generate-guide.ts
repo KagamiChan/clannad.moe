@@ -95,6 +95,7 @@ export function generateGuide(guide = loadGuide(), directory = output, compile =
         asideRefs,
         comment,
         endingMeta,
+        shrinkingQuiz,
       } of section.nodes) {
         for (const ref of [conditionRef, choiceRef, ...jumps.map((jump) => jump.target)]) {
           if (ref && ref.sectionId !== section.sectionId && index[ref.nodeId]) {
@@ -110,6 +111,16 @@ export function generateGuide(guide = loadGuide(), directory = output, compile =
             const parent = parents.get(nodeId)
             if (parent) refs.add(parent)
           }
+        }
+        if (shrinkingQuiz) {
+          for (const refId of [
+            ...shrinkingQuiz.menus,
+            ...shrinkingQuiz.winningChoices,
+            ...shrinkingQuiz.wrongChoices,
+            shrinkingQuiz.goodEnding,
+            shrinkingQuiz.badEnding,
+          ])
+            refs.add(refId)
         }
         for (const ref of [...(comment?.selectRefs ?? []), ...(asideRefs ?? []), ...(endingMeta?.guideNoteRefs ?? [])])
           if (ref.kind === 'node') refs.add(ref.nodeId)
