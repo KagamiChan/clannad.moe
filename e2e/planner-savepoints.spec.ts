@@ -1,3 +1,4 @@
+import type { Page } from '@playwright/test'
 import { loadGuide } from '../scripts/planner/guide-loader.ts'
 import { test, expect } from './fixtures.ts'
 import { nodeIndex } from './helpers.ts'
@@ -1305,4 +1306,111 @@ test('overview Steam achievements keep browse-mode save badges and sidebar count
   await expect(companion.panel.locator('[data-plan-status=collected]')).toBeVisible()
   await expect(pill).toHaveCount(0)
   await expect(markers).toHaveCount(0)
+})
+
+async function assertStepCentered(page: Page, id: string) {
+  await expect(page.locator(`.node.focused[data-node="${id}"]`)).toBeVisible()
+  await page.evaluate(() => document.fonts.ready)
+  await page.waitForFunction((nodeId) => {
+    const pane = document.querySelector<HTMLElement>('.viewport')!
+    const card = pane.querySelector(`.node.focused[data-node="${nodeId}"]`)!.getBoundingClientRect()
+    const bounds = pane.getBoundingClientRect()
+    const sheet = document.querySelector('.drawer')
+    const bottom =
+      sheet && innerWidth <= 760 ? Math.min(bounds.bottom, sheet.getBoundingClientRect().top) : bounds.bottom
+    const right = sheet && innerWidth > 760 ? sheet.getBoundingClientRect().left : bounds.right
+    const x = card.left + card.width / 2
+    const y = card.top + card.height / 2
+    return (
+      Math.abs(y - (bounds.top + bottom) / 2) < 3 &&
+      x > bounds.left &&
+      x < right &&
+      Boolean(document.elementFromPoint(x, y)?.closest(`.node.focused[data-node="${nodeId}"]`))
+    )
+  }, id)
+}
+
+async function panViewportTo(page: Page, id: string, top: number) {
+  const viewport = page.locator('.viewport')
+  await viewport.dispatchEvent('wheel', { deltaY: -400 })
+  await viewport.evaluate((el, y) => el.scrollTo({ top: y, left: 0, behavior: 'instant' }), top)
+  await expect
+    .poll(() =>
+      page.evaluate((nodeId) => {
+        const pane = document.querySelector<HTMLElement>('.viewport')!
+        const card = pane.querySelector(`.node[data-node="${nodeId}"]`)!.getBoundingClientRect()
+        const bounds = pane.getBoundingClientRect()
+        return Math.abs(card.top + card.height / 2 - (bounds.top + bounds.bottom) / 2)
+      }, id),
+    )
+    .toBeGreaterThan(150)
+}
+
+test('repeating a planner step jump re-centers the focused node on desktop', async ({ page, guide, companion }) => {
+  await guide.gotoChapter('en', 'public/apr-18')
+  await companion.open()
+  await companion.pickTarget('fuuko_1700')
+  const step = companion.active.locator('[data-plan-step] [data-plan-node="apr18_0350"]')
+  await step.click()
+  await assertStepCentered(page, 'apr18_0350')
+  await expect(companion.panel).toBeVisible()
+
+  await panViewportTo(page, 'apr18_0350', 0)
+  await step.click()
+  await assertStepCentered(page, 'apr18_0350')
+  await expect(companion.panel).toBeVisible()
+
+  // Select the card directly while it is off-center, then repeat the planner step jump.
+  const scrollOffset = await page.locator('.viewport').evaluate((el) => el.scrollTop + 260)
+  await panViewportTo(page, 'apr18_0350', scrollOffset)
+  await guide.openNode('apr18_0350')
+  await page.locator('.back-to-companion').click()
+  await expect(companion.panel).toBeVisible()
+  await step.click()
+  await assertStepCentered(page, 'apr18_0350')
+  await expect(companion.panel).toBeVisible()
+})
+
+test.describe(() => {
+  test.use({ viewport: { width: 390, height: 844 } })
+
+  test('repeating a planner step jump re-centers on mobile and preserves back navigation', async ({
+    page,
+    guide,
+    companion,
+  }) => {
+    await guide.gotoChapter('en', 'public/apr-18')
+    await companion.open()
+    await companion.pickTarget('fuuko_1700')
+    const step = companion.active.locator('[data-plan-step] [data-plan-node="apr18_0350"]')
+    await step.click()
+    await expect(companion.panel).toBeHidden()
+    await expect(page.locator('.mobile-companion-bar')).toBeVisible()
+    await assertStepCentered(page, 'apr18_0350')
+
+    await panViewportTo(page, 'apr18_0350', 0)
+    await page.locator('.mobile-companion-bar button').first().click()
+    await expect(companion.panel).toBeVisible()
+    await step.click()
+    await expect(companion.panel).toBeHidden()
+    await expect(page.locator('.mobile-companion-bar')).toBeVisible()
+    await assertStepCentered(page, 'apr18_0350')
+
+    // Direct card selection followed by repeating the same planner step jump preserves browser back.
+    await guide.gotoChapter('en', 'public/apr-18')
+    await page.locator('.viewport').evaluate((el) => {
+      const card = el.querySelector<HTMLElement>('[data-node="apr18_0350"]')!
+      el.scrollTo({ top: Math.max(0, card.offsetTop - 40), left: 0, behavior: 'instant' })
+    })
+    await guide.openNode('apr18_0350')
+    await page.locator('.back-to-companion').click()
+    await expect(companion.panel).toBeVisible()
+    await step.click()
+    await expect(companion.panel).toBeHidden()
+    await expect(page.locator('.mobile-companion-bar')).toBeVisible()
+    await assertStepCentered(page, 'apr18_0350')
+    await page.goBack()
+    await expect(guide.drawer).toBeVisible()
+    await expect(page).toHaveURL(/\/en\/guide\/public\/apr-18\?node=apr18_0350$/)
+  })
 })

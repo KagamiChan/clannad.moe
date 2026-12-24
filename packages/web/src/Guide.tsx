@@ -109,6 +109,7 @@ export function Guide({
   const navigate = useNavigate()
   const hydrated = useHydrated()
   const router = useRouter()
+  const pathname = useLocation({ select: (location) => location.pathname })
   const {
     __TSR_index: locationIndex,
     __TSR_key: locationKey,
@@ -284,25 +285,51 @@ export function Guide({
     if (data && hash && hash !== 'main') jumpToNode(data.sectionId, hash, 'jump', true)
   }, [data, hash, jumpToNode])
 
-  useEffect(
-    () =>
-      router.history.subscribe(({ action, location }) => {
-        if (action.type === 'REPLACE') return
-        // Switching languages keeps the current panel open in the new locale.
-        if (action.type === 'PUSH' && languageFromPath(location.pathname) !== lang) return
-        const { guideStep, __TSR_index: index } = location.state
-        if (action.type === 'PUSH' && guideStep) {
-          setSuppressedStep({ id: guideStep, index })
-          if (mobile) {
-            setPanel(null)
-            setMobileBarOpen(true)
-          }
-        } else {
-          switchPanel(null)
+  useEffect(() => {
+    const applyPush = (targetPathname: string, searchStr: string, state: typeof router.history.location.state) => {
+      // Switching languages keeps the current panel open in the new locale.
+      if (languageFromPath(targetPathname) !== lang) return
+      const { guideStep, guideSelect: select, __TSR_index: index, __TSR_key: key } = state
+      const targetNode = new URLSearchParams(searchStr).get('node')
+      if (focus && targetPathname === pathname && targetNode === focus && !select) {
+        setRepeat((previous) => ({ seq: previous.seq + 1, key, mode: 'jump' }))
+      }
+      if (guideStep) {
+        setSuppressedStep({ id: guideStep, index })
+        if (mobile) {
+          setPanel(null)
+          setMobileBarOpen(true)
         }
-      }),
-    [lang, mobile, router, setPanel, switchPanel],
-  )
+      } else {
+        switchPanel(null)
+      }
+    }
+
+    const unsubscribeHistory = router.history.subscribe(({ action, location }) => {
+      if (action.type === 'REPLACE') return
+      if (action.type === 'PUSH') {
+        applyPush(location.pathname, location.search, location.state)
+      } else {
+        switchPanel(null)
+      }
+    })
+
+    // TanStack Router skips history.push when href and user state are unchanged, calling
+    // load() directly instead. Observe same-entry navigations so repeating the active
+    // planner step link still re-centers the chart and dismisses the mobile sheet.
+    const unsubscribeSameLocation = router.subscribe(
+      'onBeforeNavigate',
+      ({ fromLocation, toLocation, hrefChanged }) => {
+        if (hrefChanged || !fromLocation || fromLocation.state.__TSR_key !== toLocation.state.__TSR_key) return
+        applyPush(toLocation.pathname, toLocation.searchStr, toLocation.state)
+      },
+    )
+
+    return () => {
+      unsubscribeHistory()
+      unsubscribeSameLocation()
+    }
+  }, [focus, lang, mobile, pathname, router, setPanel, switchPanel])
 
   useEffect(
     () => () => {
