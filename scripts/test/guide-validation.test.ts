@@ -316,12 +316,21 @@ test('checked loader rejects an invalid menu role', () => {
 
 test('a menu variant cannot borrow the Steam wording of a different option', () => {
   const table = structuredClone(menuTable)
-  const ref = table.bindings
-    .flatMap((binding) => binding.variantNoteRefs ?? [])
-    .find((ref) => ref.kind === 'node' && ref.textId)
-  assert.ok(ref?.kind === 'node')
-  const section = guide.sections.get(ref.sectionId)!
-  ref.nodeId = section.nodes.find((node) => node.kind === 'option' && node.id !== ref.nodeId)!.id
+  const owner = table.bindings.find((binding) => binding.variantNoteId)
+  assert.ok(owner)
+  const choiceBinding = table.bindings.find(({ scriptMenuId, choiceNodes }) =>
+    table.menus[scriptMenuId].choices.some((c) => c.textId && choiceNodes[c.index]),
+  )
+  assert.ok(choiceBinding)
+  const choice = table.menus[choiceBinding.scriptMenuId].choices.find(
+    (c) => c.textId && choiceBinding.choiceNodes[c.index],
+  )!
+  const boundNodeId = choiceBinding.choiceNodes[choice.index]!
+  const section = [...guide.sections.values()].find((s) => s.nodes.some((n) => n.id === boundNodeId))!
+  const otherOption = section.nodes.find((node) => node.kind === 'option' && node.id !== boundNodeId)!
+  owner.variantNoteRefs = [
+    { kind: 'node', sectionId: section.sectionId, nodeId: otherOption.id, textId: choice.textId },
+  ]
   rejectGuide('menus.json', table, /unbound variant wording/)
 })
 

@@ -1,6 +1,60 @@
 import type { z } from 'zod'
 import type { ChoiceRef, ConditionFormula, Edge } from './types.ts'
 
+export function conditionFormulaSchema(zod: typeof z): z.ZodType<ConditionFormula> {
+  const z = zod
+  const id = z.string().min(1)
+  const int = z.int().nonnegative()
+  const ref = z.strictObject({ sectionId: id, nodeId: id })
+  const formula: z.ZodType<ConditionFormula> = z.lazy(() =>
+    z.discriminatedUnion('kind', [
+      z.strictObject({ kind: z.enum(['picked', 'observed']), ref }),
+      z.strictObject({ kind: z.literal('flag'), flag: int }),
+      z
+        .strictObject({
+          kind: z.literal('orbs'),
+          minimum: int.optional(),
+          maximum: int.optional(),
+          exact: int.optional(),
+        })
+        .refine(
+          (o) =>
+            Number(o.minimum !== undefined) + Number(o.maximum !== undefined) + Number(o.exact !== undefined) === 1,
+          'Expected exactly one orb bound',
+        ),
+      z.strictObject({ kind: z.literal('not'), expr: formula }),
+      z.strictObject({
+        kind: z.literal('all'),
+        clauseId: id.optional(),
+        routes: z.array(id).optional(),
+        items: z.array(formula).min(1),
+      }),
+      z
+        .strictObject({
+          kind: z.literal('any'),
+          clauseId: id.optional(),
+          routes: z.array(id).optional(),
+          items: z.array(formula).min(1),
+          contextChoice: id.optional(),
+        })
+        .refine(
+          (group) =>
+            !group.contextChoice ||
+            group.items.some((item) => item.kind === 'picked' && item.ref.nodeId === group.contextChoice),
+          'Context choice must be a direct alternative',
+        ),
+      z
+        .strictObject({
+          kind: z.literal('atLeast'),
+          minimum: int.min(1),
+          items: z.array(formula).min(1),
+        })
+        .refine((group) => group.minimum <= group.items.length, 'Minimum exceeds item count'),
+    ]),
+  ) as unknown as z.ZodType<ConditionFormula>
+  return formula
+}
+
 // Only validation tools instantiate the schemas. The drawer needs the classifier alone.
 export function nodeSchemas(zod: typeof z, options?: { commentRulesAllowlist?: Readonly<Record<string, number>> }) {
   const z = zod
@@ -58,52 +112,7 @@ export function nodeSchemas(zod: typeof z, options?: { commentRulesAllowlist?: R
         return expr.items.every(isDisplayableFormula)
     }
   }
-  const formula: z.ZodType<ConditionFormula> = z.lazy(() =>
-    z.discriminatedUnion('kind', [
-      z.strictObject({ kind: z.enum(['picked', 'observed']), ref }),
-      z.strictObject({ kind: z.literal('flag'), flag: int }),
-      z
-        .strictObject({
-          kind: z.literal('orbs'),
-          minimum: int.optional(),
-          maximum: int.optional(),
-          exact: int.optional(),
-        })
-        .refine(
-          (o) =>
-            Number(o.minimum !== undefined) + Number(o.maximum !== undefined) + Number(o.exact !== undefined) === 1,
-          'Expected exactly one orb bound',
-        ),
-      z.strictObject({ kind: z.literal('not'), expr: formula }),
-      z.strictObject({
-        kind: z.literal('all'),
-        clauseId: id.optional(),
-        routes: z.array(id).optional(),
-        items: z.array(formula).min(1),
-      }),
-      z
-        .strictObject({
-          kind: z.literal('any'),
-          clauseId: id.optional(),
-          routes: z.array(id).optional(),
-          items: z.array(formula).min(1),
-          contextChoice: id.optional(),
-        })
-        .refine(
-          (group) =>
-            !group.contextChoice ||
-            group.items.some((item) => item.kind === 'picked' && item.ref.nodeId === group.contextChoice),
-          'Context choice must be a direct alternative',
-        ),
-      z
-        .strictObject({
-          kind: z.literal('atLeast'),
-          minimum: int.min(1),
-          items: z.array(formula).min(1),
-        })
-        .refine((group) => group.minimum <= group.items.length, 'Minimum exceeds item count'),
-    ]),
-  ) as unknown as z.ZodType<ConditionFormula>
+  const formula = conditionFormulaSchema(z)
   const point = z.strictObject({ scene: id, line: int })
   const scope = point.extend({ taken: z.boolean() })
   const predicate = scope.extend({ disjunct: int.optional(), conjunct: int.optional() })

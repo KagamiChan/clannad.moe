@@ -2,12 +2,20 @@ import { nodeLabels, routeTextResolver } from '@clannad/core/node-labels'
 export { routeTextResolver }
 import { skipBadgeKind } from '@clannad/core/skip-causes'
 import type { LangKey } from '@clannad/core/language'
-import { formulaOutcomes, formatConditionFormula, isDisplayableFormula } from '@clannad/core/condition-formula'
+import {
+  formulaOutcomes,
+  formatAvailabilityFormula,
+  formatConditionFormula,
+  isDisplayableFormula,
+  scopeFormulaKey,
+  type ScopeFormulaIndex,
+} from '@clannad/core/condition-formula'
 import { deriveOptionEventNote } from '@clannad/core/option-events'
-import { boundMenus, type BoundMenu, type MenuTable } from '@clannad/core/menu-table'
+import { boundMenus, choiceParents, type BoundMenu, type MenuTable } from '@clannad/core/menu-table'
 import type {
   CommentSelectRef,
   CommentSelectSegment,
+  ConditionFormula,
   GraphNode,
   NeutralComment,
   NeutralSection,
@@ -77,7 +85,16 @@ export type SteamMenu = {
   choices: SteamChoice[]
 }
 export type SteamMenus = {
-  nodes: Record<string, { returnLabels?: string[]; scriptNote?: string | null; menuRefs?: string[] }>
+  nodes: Record<
+    string,
+    {
+      returnLabels?: string[]
+      scriptNote?: string | null
+      scriptNoteSegments?: CommentSelectSegment[]
+      scriptNoteDerived?: boolean
+      menuRefs?: string[]
+    }
+  >
   menus: SteamMenu[]
 }
 
@@ -407,25 +424,66 @@ export function localizeSection(
   }
 }
 
+function combineAvailabilityAndScope(
+  availability: ConditionFormula | undefined,
+  scope: BoundMenu['scope'],
+  scopeFormulas: ScopeFormulaIndex | undefined,
+): ConditionFormula | undefined {
+  const scopeFormula = scope && scopeFormulas?.get(scopeFormulaKey(scope))
+  if (availability && scopeFormula) return { kind: 'all', items: [availability, scopeFormula] }
+  return availability ?? scopeFormula
+}
+
 function localizeMenu(
   menu: BoundMenu,
   values: Record<string, string>,
-  nodeIndex: ReadonlyMap<string, { text: string }> | undefined,
+  nodeIndex: ReadonlyMap<string, { text: string; sectionId?: string; parentId?: string }> | undefined,
   exits: Record<string, string>,
   routeText: (id: string) => string,
+  lang: LangKey,
+  core: Record<string, string>,
+  scopeFormulas: ScopeFormulaIndex | undefined,
 ): SteamMenu {
   const resolveRef = (ref: NonNullable<BoundMenu['variantNoteRefs']>[number]) =>
     ref.kind === 'route' ? routeText(ref.routeId) : resolveChoiceLabel(values, nodeIndex, ref)!
   const rawNote = menu.noteId ? text(values, menu.noteId) : null
-  const noteSegments =
+  let noteSegments =
     rawNote && menu.noteRefs && /\{\d+\}/.test(rawNote)
       ? parseSelectTemplate(rawNote, menu.noteRefs, resolveRef)
       : undefined
+  if (!rawNote && menu.alternatePrompts?.length && nodeIndex) {
+    const parts: CommentSelectSegment[] = []
+    const prefix = core['formula.altPrompt'] ?? ''
+    const colon = lang === 'en' ? ': ' : '：'
+    menu.alternatePrompts.forEach((alt, i) => {
+      if (i > 0) parts.push({ kind: 'text', text: '\n' })
+      if (alt.promptId && values[alt.promptId]) {
+        if (prefix) parts.push({ kind: 'text', text: prefix })
+        parts.push(...formatAvailabilityFormula(alt.availability, lang, nodeIndex, core))
+        parts.push({ kind: 'text', text: colon + values[alt.promptId] })
+      } else if (alt.outcomeId && values[alt.outcomeId]) {
+        parts.push(...formatAvailabilityFormula(alt.availability, lang, nodeIndex, core))
+        parts.push({ kind: 'text', text: ' → ' + values[alt.outcomeId] })
+      } else {
+        if (prefix) parts.push({ kind: 'text', text: prefix })
+        parts.push(...formatAvailabilityFormula(alt.availability, lang, nodeIndex, core))
+      }
+    })
+    if (parts.length) noteSegments = parts
+  }
   const rawVariantNote = menu.variantNoteId ? text(values, menu.variantNoteId) : null
+  const derivedVariantFormula = !rawVariantNote
+    ? combineAvailabilityAndScope(menu.availability, menu.scope, scopeFormulas)
+    : undefined
   const variantNoteSegments =
     rawVariantNote && menu.variantNoteRefs
       ? parseSelectTemplate(rawVariantNote, menu.variantNoteRefs, resolveRef)
-      : undefined
+      : derivedVariantFormula && nodeIndex
+        ? [
+            ...formatAvailabilityFormula(derivedVariantFormula, lang, nodeIndex, core),
+            { kind: 'text' as const, text: lang === 'en' ? '.' : '。' },
+          ]
+        : undefined
   return {
     scriptMenuId: menu.scriptMenuId,
     parentId: menu.parentId,
@@ -472,26 +530,75 @@ function localizeMenu(
 export function localizeMenus(
   table: MenuTable,
   values: Record<string, string>,
-  nodeIndex: ReadonlyMap<string, { text: string }> | undefined,
+  nodeIndex: ReadonlyMap<string, { text: string; sectionId?: string; parentId?: string }> | undefined,
   exits: Record<string, string>,
   core: Record<string, string>,
+  lang: LangKey,
+  scopeFormulas?: ScopeFormulaIndex,
 ): SteamMenus {
   const routeText = routeTextResolver(core)
+  const parents = choiceParents(table)
+  const enrichedIndex = nodeIndex
+    ? new Map(
+        [...nodeIndex].map(([id, entry]) => [id, entry.parentId ? entry : { ...entry, parentId: parents.get(id) }]),
+      )
+    : undefined
+  const period = lang === 'en' ? '.' : '。'
   return {
     nodes: Object.fromEntries(
-      Object.entries(table.nodes).map(([id, node]) => [
-        id,
-        {
-          ...node,
-          returnLabels: node.returnMenuId
-            ? table.menus[node.returnMenuId].choices.map(
-                (choice) => `${choice.index + 1} ${text(values, choice.textId!)}`,
+      Object.entries(table.nodes).map(([id, node]) => {
+        const rawScriptNote = node.scriptNoteId ? text(values, node.scriptNoteId) : null
+        let scriptNoteSegments: CommentSelectSegment[] | undefined
+        if (!rawScriptNote && node.availability && enrichedIndex) {
+          const segments: CommentSelectSegment[] = formatAvailabilityFormula(
+            node.availability,
+            lang,
+            enrichedIndex,
+            core,
+          )
+          const outcome = node.availabilityOutcomeId ? values[node.availabilityOutcomeId] : undefined
+          if (outcome) {
+            segments.push({ kind: 'text', text: ' → ' + outcome + period })
+          } else if (node.availabilityTarget) {
+            const target = enrichedIndex.get(node.availabilityTarget)
+            if (target) {
+              segments.push({ kind: 'text', text: ' → ' })
+              segments.push(
+                target.sectionId
+                  ? {
+                      kind: 'ref',
+                      ref: { kind: 'node', sectionId: target.sectionId, nodeId: node.availabilityTarget },
+                      text: target.text,
+                    }
+                  : { kind: 'text', text: target.text },
               )
-            : undefined,
-          scriptNote: node.scriptNoteId ? text(values, node.scriptNoteId) : null,
-        },
-      ]),
+              segments.push({ kind: 'text', text: period })
+            } else {
+              segments.push({ kind: 'text', text: period })
+            }
+          } else {
+            segments.push({ kind: 'text', text: period })
+          }
+          scriptNoteSegments = segments
+        }
+        return [
+          id,
+          {
+            ...node,
+            returnLabels: node.returnMenuId
+              ? table.menus[node.returnMenuId].choices.map(
+                  (choice) => `${choice.index + 1} ${text(values, choice.textId!)}`,
+                )
+              : undefined,
+            scriptNote: scriptNoteSegments ? selectSegmentText(scriptNoteSegments) : rawScriptNote,
+            scriptNoteSegments,
+            scriptNoteDerived: Boolean(scriptNoteSegments) || undefined,
+          },
+        ]
+      }),
     ),
-    menus: boundMenus(table).map((menu) => localizeMenu(menu, values, nodeIndex, exits, routeText)),
+    menus: boundMenus(table).map((menu) =>
+      localizeMenu(menu, values, enrichedIndex, exits, routeText, lang, core, scopeFormulas),
+    ),
   }
 }
