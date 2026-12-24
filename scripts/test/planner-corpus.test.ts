@@ -10,6 +10,28 @@ import { planner, unlocked } from './planner-fixture.ts'
 const partition = inject('partition')
 const inPartition = (_: unknown, index: number) => index % partition.count === partition.index
 
+function partitionTargets(targets: typeof data.targets, count: number): (typeof data.targets)[] {
+  const nodes = new Map(data.nodes.map((node) => [node.id, node]))
+  const shards: (typeof data.targets)[] = Array.from({ length: count }, () => [])
+  // Shard 0 also runs the fixed resume history checks below, so start it with a base load.
+  const loads = Array.from({ length: count }, (_, index) => (index === 0 ? 30 : 0))
+  const weighted = targets.map((target, index) => {
+    const section = data.sections[nodes.get(target.id)!.section]
+    const heavy = section === 'after-story' && (target.kind === 'true' || target.kind === 'ending')
+    return { target, index, weight: heavy ? 100 : 1 }
+  })
+  weighted.sort((a, b) => b.weight - a.weight || a.index - b.index)
+  for (const { target, weight } of weighted) {
+    let best = 0
+    for (let i = 1; i < count; i++) {
+      if (loads[i] < loads[best]) best = i
+    }
+    shards[best].push(target)
+    loads[best] += weight
+  }
+  return shards
+}
+
 const accepts = (key: string, ...values: string[]) => ({ kind: 'history' as const, key, accepts: values })
 
 test('all live sites forbid absence and recovery agrees with direct prefix checks', () => {
@@ -99,10 +121,11 @@ test('all live sites forbid absence and recovery agrees with direct prefix check
 })
 
 test('cached plans and recovery agree with uncached replay across the corpus and resumes', () => {
+  const unreachable = unreachableFactory()
   const referenceOptions = {
     replayCacheHits: true,
     unreachableThreshold: 1000,
-    unreachable: unreachableFactory(),
+    unreachable,
     disableRecoveryWorkspace: true,
     disableWitnessCache: true,
   }
@@ -115,7 +138,7 @@ test('cached plans and recovery agree with uncached replay across the corpus and
     disableMemo: true,
     exposeJoinPersistentGates: true,
     failFastKnownStart: true,
-    unreachable: unreachableFactory(),
+    unreachable,
   })
   function compare(id: string, progress: string[], history: RunHistory = {}) {
     const actual = planner.plan(id, progress, history)
@@ -135,8 +158,14 @@ test('cached plans and recovery agree with uncached replay across the corpus and
     )
     return actual
   }
+  const shards = partitionTargets(data.targets, partition.count)
+  if (partition.index === 0) {
+    const assigned = shards.flat().map((target) => target.id)
+    assert.equal(assigned.length, data.targets.length)
+    assert.deepEqual([...assigned].sort(), data.targets.map((target) => target.id).sort())
+  }
   const full = setOrbCount(PLANNER_CLEAR_FLAGS.map(plannerClearKey), MAX_ORBS)
-  for (const { id } of data.targets.filter(inPartition)) {
+  for (const { id } of shards[partition.index]) {
     compare(id, [])
     compare(id, full)
   }
