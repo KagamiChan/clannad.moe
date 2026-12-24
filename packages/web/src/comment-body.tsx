@@ -351,7 +351,13 @@ export function CommentBody({
           </section>
         ))}
       {comment.summary && (
-        <p className={cn(bodyParaClass, secondary && 'text-sm text-muted-foreground')}>{comment.summary}</p>
+        <p className={cn(bodyParaClass, secondary && 'text-sm text-muted-foreground')}>
+          {comment.summarySegments ? (
+            <CommentSegments segments={comment.summarySegments} lang={lang} />
+          ) : (
+            comment.summary
+          )}
+        </p>
       )}
       <OptionPathSection optionGroups={optionGroups} lang={lang} heading={pathsHeading} />
       {!comment.optionGroups.length && (comment.events.some(Boolean) || comment.eventNote) && (

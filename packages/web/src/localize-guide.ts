@@ -178,10 +178,12 @@ export function localizeComment(
     const eventNote = text(values, id)
     return { eventNote, eventNoteSegments: optionalSegments(eventNote) }
   }
+  const summary = text(values, comment.summaryId)
   const caution = text(values, comment.cautionId)
   return {
     title: resolveCommentTitle(values, comment, nodeText),
-    summary: text(values, comment.summaryId),
+    summary,
+    summarySegments: optionalSegments(summary),
     caution,
     cautionSegments: optionalSegments(caution),
     selectSegments: comment.selectId ? segmentsFor(text(values, comment.selectId)) : [],

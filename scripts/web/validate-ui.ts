@@ -159,6 +159,7 @@ export function checkCommentTemplates(comment: NeutralComment, values: Record<st
   const used = new Set<number>()
   const ids = [
     comment.selectId,
+    comment.summaryId,
     comment.cautionId,
     comment.eventNoteId,
     ...comment.optionGroups.map((group) => group.eventNoteId),

@@ -3,7 +3,7 @@ import type { Lang } from '@clannad/core/language'
 
 type ChapterTarget = { sectionId: string; nodeId?: string }
 export type ChapterPart = { text: string; target?: ChapterTarget }
-export type ChapterNote = { id: string; text: string; parts?: ChapterPart[] }
+export type ChapterNote = { id: string; text: string; parts?: ChapterPart[]; bullets?: ChapterItem[] }
 export type ChapterItem = { id?: string; parts: ChapterPart[]; groups?: ChapterGroup[] }
 export type ChapterGroup = {
   label: string

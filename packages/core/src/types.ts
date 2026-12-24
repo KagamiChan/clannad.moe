@@ -76,6 +76,7 @@ export type GraphNode = {
   comment?: {
     title: string
     summary: string
+    summarySegments?: CommentSelectSegment[]
     caution: string
     cautionSegments?: CommentSelectSegment[]
     selectSegments: CommentSelectSegment[]
