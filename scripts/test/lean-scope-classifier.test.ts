@@ -204,7 +204,7 @@ test('unrelated copy and UI changes do not match verification-inputs', () => {
     'docs/content-conventions.md',
     'e2e/chart.spec.ts',
     'scripts/test/guide-validation.test.ts',
-    'scripts/web/validate.ts',
+    'scripts/web/generate-guide.ts',
   ]
   for (const file of unrelatedFiles) {
     assert.equal(
@@ -265,6 +265,11 @@ test('CLANNAD-only paths route to run-clannad=true and run-steam=false', () => {
   const clannadFiles = [
     'packages/core/src/path-planner.ts',
     'scripts/planner/export-planner-graph.ts',
+    'scripts/verify/run-guide-mutations.ts',
+    'scripts/verify/guide-mutations.json',
+    'scripts/web/validate.ts',
+    'scripts/web/validate-skip-causes.ts',
+    'scripts/web/validate-ui.ts',
     ...CLANNAD_PACKAGE_FILES,
     ...CLANNAD_ROOT_DATA_FILES,
     'data/sections/public/apr-14.json',

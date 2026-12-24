@@ -9,6 +9,8 @@ on:
       - packages/core/**
       - scripts/planner/**
       - scripts/verify/**
+      - scripts/web/validate.ts
+      - scripts/web/validate-*.ts
       - scripts/ci/classify-lean-scope.ts
       - data/manifest.json
       - data/menus.json

@@ -1,11 +1,16 @@
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
+import os from 'node:os'
 import path from 'node:path'
 import { test } from 'vitest'
 import {
   DECLARATION_FAMILIES,
   applyJsonPatches,
+  classifyLeanVerifyResult,
+  classifyPlannerExportResult,
+  classifyValidateResult,
   loadMutationCorpus,
+  runMutationCase,
   summarizeResults,
   type MutationCaseResult,
 } from '../verify/run-guide-mutations.ts'
@@ -101,7 +106,193 @@ test('summarizeResults computes semanticMutationDetectionRate and flags expectat
   assert.equal(summary.total, 4)
   assert.equal(summary.rejected, 2)
   assert.equal(summary.knownGaps, 1)
+  assert.equal(summary.harnessErrors, 0)
   assert.equal(summary.unexpectedPasses, 1)
   assert.equal(summary.unexpectedRejections, 1)
   assert.equal(summary.semanticMutationDetectionRate, 50)
+
+  const withHarnessError = summarizeResults([
+    ...cases,
+    {
+      id: 'c5',
+      family: 'targetRule',
+      file: 'sections/tomoyo.json',
+      expected: 'rejected',
+      actual: 'error',
+      matchedExpectation: false,
+      stage: 'lean-verify',
+      diagnostic: 'spawn error in lean-verify: ENOENT',
+      durationMs: 1,
+    },
+  ])
+  assert.equal(withHarnessError.total, 5)
+  assert.equal(withHarnessError.rejected, 2)
+  assert.equal(withHarnessError.harnessErrors, 1)
+  assert.equal(withHarnessError.semanticMutationDetectionRate, 40)
+})
+
+test('mutation corpus and runner reject combining --only planner with --section', () => {
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'clannad-mutation-scope-test-'))
+  try {
+    const badCorpusPath = path.join(tmpDir, 'bad-corpus.json')
+    fs.writeFileSync(
+      badCorpusPath,
+      JSON.stringify({
+        schemaVersion: 1,
+        mutations: [
+          {
+            id: 'bad-planner-scope',
+            family: 'targetRule',
+            description: 'invalid scope',
+            file: 'sections/tomoyo.json',
+            patches: [{ op: 'test', path: '/sectionId', value: 'tomoyo' }],
+            scope: { sectionId: 'tomoyo', only: 'planner' },
+            expected: 'known-gap',
+          },
+        ],
+      }),
+    )
+    assert.throws(() => loadMutationCorpus(badCorpusPath), /scope\.only === 'planner' cannot be combined/)
+    assert.throws(
+      () =>
+        runMutationCase(
+          {
+            id: 'bad-planner-scope',
+            family: 'targetRule',
+            description: 'invalid scope',
+            file: 'sections/tomoyo.json',
+            patches: [{ op: 'test', path: '/sectionId', value: 'tomoyo' }],
+            scope: { sectionId: 'tomoyo', only: 'planner' },
+            expected: 'known-gap',
+          },
+          { corpusPath: '/tmp/nonexistent-corpus.json', verifyBin: '/tmp/nonexistent-bin' },
+        ),
+      /--only planner cannot be combined with --section/,
+    )
+  } finally {
+    fs.rmSync(tmpDir, { recursive: true, force: true })
+  }
+})
+
+test('stage classifiers separate semantic rejections from spawn errors, signals, and uncaught crashes', () => {
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'clannad-mutation-classify-test-'))
+  try {
+    // validate: structured validation failure is rejected; TypeError/spawn/signal are errors.
+    const valRejected = classifyValidateResult({
+      exitCode: 1,
+      signal: null,
+      error: null,
+      stdout: '',
+      stderr: '\n1 validation failure(s):\n  - apr15_0140: skip cause mismatch\n',
+    })
+    assert.equal(valRejected.status, 'rejected')
+    assert.match(valRejected.diagnostic, /apr15_0140: skip cause mismatch/)
+
+    assert.equal(
+      classifyValidateResult({
+        exitCode: 1,
+        signal: null,
+        error: null,
+        stdout: '',
+        stderr: 'TypeError: Cannot read properties of undefined (reading "id")\n    at validate.ts:10:5',
+      }).status,
+      'error',
+    )
+    assert.equal(
+      classifyValidateResult({
+        exitCode: null,
+        signal: 'SIGKILL',
+        error: null,
+        stdout: '',
+        stderr: '',
+      }).status,
+      'error',
+    )
+    assert.equal(
+      classifyValidateResult({
+        exitCode: null,
+        signal: null,
+        error: new Error('spawn ENOENT'),
+        stdout: '',
+        stderr: '',
+      }).status,
+      'error',
+    )
+
+    // planner-export: TypeError/spawn/signal are errors.
+    assert.equal(
+      classifyPlannerExportResult({
+        exitCode: 1,
+        signal: null,
+        error: null,
+        stdout: '',
+        stderr: 'TypeError: Cannot read properties of undefined\n    at generate-planner.ts:12:3',
+      }).status,
+      'error',
+    )
+    assert.equal(
+      classifyPlannerExportResult({
+        exitCode: null,
+        signal: 'SIGSEGV',
+        error: null,
+        stdout: '',
+        stderr: '',
+      }).status,
+      'error',
+    )
+
+    // lean-verify: requires structured finding in JSON report.
+    const missingReport = path.join(tmpDir, 'missing.json')
+    assert.equal(
+      classifyLeanVerifyResult(
+        { exitCode: 1, signal: null, error: null, stdout: '', stderr: 'uncaught exception: missing file' },
+        missingReport,
+      ).status,
+      'error',
+    )
+    assert.equal(
+      classifyLeanVerifyResult(
+        { exitCode: null, signal: null, error: new Error('spawn EACCES'), stdout: '', stderr: '' },
+        missingReport,
+      ).status,
+      'error',
+    )
+
+    const emptyReport = path.join(tmpDir, 'empty.json')
+    fs.writeFileSync(emptyReport, JSON.stringify({ results: [] }))
+    assert.equal(
+      classifyLeanVerifyResult({ exitCode: 0, signal: null, error: null, stdout: '', stderr: '' }, emptyReport).status,
+      'error',
+    )
+    assert.equal(
+      classifyLeanVerifyResult({ exitCode: 1, signal: null, error: null, stdout: '', stderr: '' }, emptyReport).status,
+      'error',
+    )
+
+    const passReport = path.join(tmpDir, 'pass.json')
+    fs.writeFileSync(
+      passReport,
+      JSON.stringify({ results: [{ kind: 'planner', id: 'p1', status: 'PASS', message: '' }] }),
+    )
+    assert.equal(
+      classifyLeanVerifyResult({ exitCode: 0, signal: null, error: null, stdout: '', stderr: '' }, passReport).status,
+      'passed',
+    )
+
+    const failReport = path.join(tmpDir, 'fail.json')
+    fs.writeFileSync(
+      failReport,
+      JSON.stringify({
+        results: [{ kind: 'condition', id: 'after_story_0621', status: 'ERROR', message: 'flag mismatch' }],
+      }),
+    )
+    const leanRejected = classifyLeanVerifyResult(
+      { exitCode: 1, signal: null, error: null, stdout: '', stderr: 'uncaught exception: guide verification failed' },
+      failReport,
+    )
+    assert.equal(leanRejected.status, 'rejected')
+    assert.match(leanRejected.diagnostic, /ERROR \[condition\] after_story_0621: flag mismatch/)
+  } finally {
+    fs.rmSync(tmpDir, { recursive: true, force: true })
+  }
 })

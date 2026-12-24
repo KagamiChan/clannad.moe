@@ -1027,6 +1027,8 @@ def VerifyOptions.lights (opts : VerifyOptions) (book : Array Guide.Section) : B
 def VerifyOptions.checkCorpusModes (opts : VerifyOptions) : Except String Unit := do
   if opts.corpus.isSome && opts.saveCorpus.isSome then
     throw "--corpus and --save-corpus are mutually exclusive"
+  if opts.only == some .planner && opts.sectionId.isSome then
+    throw "--only planner cannot be combined with --section"
 
 def parseOptions (args : List String) : Except String VerifyOptions := do
   let rec parse (opts : VerifyOptions) : List String → Except String VerifyOptions

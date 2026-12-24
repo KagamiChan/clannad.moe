@@ -30,6 +30,9 @@ export type DeclarationFamily = (typeof DECLARATION_FAMILIES)[number]
 export const VERIFY_DOMAINS = ['graph', 'history', 'persistent', 'menus', 'jumps', 'badges', 'planner'] as const
 export type VerifyDomain = (typeof VERIFY_DOMAINS)[number]
 
+export const FAILURE_STAGES = ['validate', 'planner-export', 'lean-verify'] as const
+export type FailureStage = (typeof FAILURE_STAGES)[number]
+
 const patchOpSchema = z.discriminatedUnion('op', [
   z.strictObject({ op: z.literal('test'), path: z.string().startsWith('/'), value: z.unknown() }),
   z.strictObject({ op: z.literal('replace'), path: z.string().startsWith('/'), value: z.unknown() }),
@@ -39,18 +42,27 @@ const patchOpSchema = z.discriminatedUnion('op', [
 
 export type JsonPatchOp = z.infer<typeof patchOpSchema>
 
-const mutationCaseSchema = z.strictObject({
-  id: z.string().min(1),
-  family: z.enum(DECLARATION_FAMILIES),
-  description: z.string().min(1),
-  file: z.string().min(1),
-  patches: z.array(patchOpSchema).min(1),
-  scope: z.strictObject({
-    sectionId: z.string().min(1).optional(),
-    only: z.enum(VERIFY_DOMAINS).optional(),
-  }),
-  expected: z.enum(['rejected', 'known-gap']),
-})
+const mutationCaseSchema = z
+  .strictObject({
+    id: z.string().min(1),
+    family: z.enum(DECLARATION_FAMILIES),
+    description: z.string().min(1),
+    file: z.string().min(1),
+    patches: z.array(patchOpSchema).min(1),
+    scope: z
+      .strictObject({
+        sectionId: z.string().min(1).optional(),
+        only: z.enum(VERIFY_DOMAINS).optional(),
+      })
+      .refine((s) => !(s.only === 'planner' && s.sectionId !== undefined), {
+        message: "scope.only === 'planner' cannot be combined with scope.sectionId",
+      }),
+    expected: z.enum(['rejected', 'known-gap']),
+    expectedStage: z.enum(FAILURE_STAGES).optional(),
+  })
+  .refine((c) => !(c.expected !== 'rejected' && c.expectedStage !== undefined), {
+    message: "expectedStage can only be specified when expected === 'rejected'",
+  })
 
 export type MutationCase = z.infer<typeof mutationCaseSchema>
 
@@ -61,14 +73,13 @@ const mutationCorpusSchema = z.strictObject({
 
 export type MutationCorpus = z.infer<typeof mutationCorpusSchema>
 
-export type FailureStage = 'validate' | 'planner-export' | 'lean-verify'
-
 export interface MutationCaseResult {
   id: string
   family: DeclarationFamily
   file: string
   expected: 'rejected' | 'known-gap'
-  actual: 'rejected' | 'passed'
+  expectedStage?: FailureStage
+  actual: 'rejected' | 'passed' | 'error'
   matchedExpectation: boolean
   stage: FailureStage | null
   diagnostic: string | null
@@ -80,6 +91,7 @@ export interface MutationSummaryReport {
   total: number
   rejected: number
   knownGaps: number
+  harnessErrors: number
   unexpectedPasses: number
   unexpectedRejections: number
   semanticMutationDetectionRate: number
@@ -191,6 +203,7 @@ export function summarizeResults(cases: readonly MutationCaseResult[]): Mutation
   const total = cases.length
   const rejected = cases.filter((c) => c.actual === 'rejected').length
   const knownGaps = cases.filter((c) => c.expected === 'known-gap' && c.actual === 'passed').length
+  const harnessErrors = cases.filter((c) => c.actual === 'error').length
   const unexpectedPasses = cases.filter((c) => c.expected === 'rejected' && c.actual === 'passed').length
   const unexpectedRejections = cases.filter((c) => c.expected === 'known-gap' && c.actual === 'rejected').length
   const semanticMutationDetectionRate = total === 0 ? 0 : Math.round((rejected / total) * 10000) / 100
@@ -199,12 +212,26 @@ export function summarizeResults(cases: readonly MutationCaseResult[]): Mutation
     total,
     rejected,
     knownGaps,
+    harnessErrors,
     unexpectedPasses,
     unexpectedRejections,
     semanticMutationDetectionRate,
     cases: [...cases],
   }
 }
+
+export interface CommandResult {
+  exitCode: number | null
+  signal: NodeJS.Signals | null
+  error: Error | null
+  stdout: string
+  stderr: string
+}
+
+export type StageOutcome =
+  | { status: 'passed' }
+  | { status: 'rejected'; diagnostic: string }
+  | { status: 'error'; diagnostic: string }
 
 function firstDiagnosticLine(stdout: string, stderr: string): string {
   const combined = `${stderr}\n${stdout}`
@@ -217,6 +244,41 @@ function firstDiagnosticLine(stdout: string, stderr: string): string {
   return errorLine ?? combined[0] ?? 'non-zero exit status'
 }
 
+function formatProcessError(stage: FailureStage, result: CommandResult): string {
+  if (result.error) return `spawn error in ${stage}: ${result.error.message}`
+  if (result.signal) return `${stage} terminated by signal ${result.signal}`
+  if (result.exitCode === null) return `${stage} terminated without exit code`
+  return `${stage} failed unexpectedly (exit ${result.exitCode}): ${firstDiagnosticLine(result.stdout, result.stderr)}`
+}
+
+function isUncaughtJsCrash(stderr: string): boolean {
+  return /(?:^|\n)\s*(?:TypeError|ReferenceError|RangeError|SyntaxError|URIError|EvalError|AssertionError)(?:\s*\[[^\]]+\])?:|\bError \[ERR_|\bCannot find module\b|\bENOENT:|\bEACCES:/.test(
+    stderr,
+  )
+}
+
+export function classifyValidateResult(result: CommandResult): StageOutcome {
+  if (result.error || result.signal || result.exitCode === null) {
+    return { status: 'error', diagnostic: formatProcessError('validate', result) }
+  }
+  if (result.exitCode === 0) return { status: 'passed' }
+  if (result.exitCode === 1 && /^\s*\d+ validation failure\(s\):/m.test(result.stderr)) {
+    return { status: 'rejected', diagnostic: firstDiagnosticLine(result.stdout, result.stderr) }
+  }
+  return { status: 'error', diagnostic: formatProcessError('validate', result) }
+}
+
+export function classifyPlannerExportResult(result: CommandResult): StageOutcome {
+  if (result.error || result.signal || result.exitCode === null) {
+    return { status: 'error', diagnostic: formatProcessError('planner-export', result) }
+  }
+  if (result.exitCode === 0) return { status: 'passed' }
+  if (result.exitCode === 1 && !isUncaughtJsCrash(result.stderr) && !/\bUsage:\b/.test(result.stderr)) {
+    return { status: 'rejected', diagnostic: firstDiagnosticLine(result.stdout, result.stderr) }
+  }
+  return { status: 'error', diagnostic: formatProcessError('planner-export', result) }
+}
+
 interface LeanFinding {
   kind: string
   id: string
@@ -224,32 +286,84 @@ interface LeanFinding {
   message: string
 }
 
-function extractLeanDiagnostic(reportPath: string, stdout: string, stderr: string): string {
-  if (fs.existsSync(reportPath)) {
-    try {
-      const report = JSON.parse(fs.readFileSync(reportPath, 'utf8')) as { results?: LeanFinding[] }
-      const failing = report.results?.find((r) => r.status !== 'PASS')
-      if (failing) return `${failing.status} [${failing.kind}] ${failing.id}: ${failing.message}`
-    } catch {
-      // Fall back to process output if JSON report was incomplete.
-    }
+function readLeanReport(reportPath: string): { results: LeanFinding[] } | null {
+  if (!fs.existsSync(reportPath)) return null
+  try {
+    const parsed = JSON.parse(fs.readFileSync(reportPath, 'utf8')) as { results?: unknown }
+    if (!parsed || !Array.isArray(parsed.results)) return null
+    return { results: parsed.results as LeanFinding[] }
+  } catch {
+    return null
   }
-  return firstDiagnosticLine(stdout, stderr)
 }
 
-function runCommand(cmd: string, args: string[], cwd: string): { ok: boolean; stdout: string; stderr: string } {
+export function classifyLeanVerifyResult(result: CommandResult, reportPath: string): StageOutcome {
+  if (result.error || result.signal || result.exitCode === null) {
+    return { status: 'error', diagnostic: formatProcessError('lean-verify', result) }
+  }
+  const report = readLeanReport(reportPath)
+  if (result.exitCode === 0) {
+    if (!report || report.results.length === 0) {
+      return {
+        status: 'error',
+        diagnostic: 'lean-verify exited 0 without producing any structured findings',
+      }
+    }
+    return { status: 'passed' }
+  }
+  if (result.exitCode === 1) {
+    const failing = report?.results.find(
+      (r) => r.status === 'ERROR' || r.status === 'WARN' || r.status === 'EVIDENCE_GAP',
+    )
+    if (failing) {
+      return {
+        status: 'rejected',
+        diagnostic: `${failing.status} [${failing.kind}] ${failing.id}: ${failing.message}`,
+      }
+    }
+    return {
+      status: 'error',
+      diagnostic: `${formatProcessError('lean-verify', result)} (no structured finding in report)`,
+    }
+  }
+  return { status: 'error', diagnostic: formatProcessError('lean-verify', result) }
+}
+
+function runCommand(cmd: string, args: string[], cwd: string): CommandResult {
   const result = spawnSync(cmd, args, {
     cwd,
     encoding: 'utf8',
     maxBuffer: 32 * 1024 * 1024,
   })
-  if (result.error) {
-    return { ok: false, stdout: result.stdout ?? '', stderr: result.error.message }
-  }
   return {
-    ok: result.status === 0,
+    exitCode: result.status,
+    signal: result.signal,
+    error: result.error ?? null,
     stdout: result.stdout ?? '',
     stderr: result.stderr ?? '',
+  }
+}
+
+function makeStageResult(
+  entry: MutationCase,
+  stage: FailureStage,
+  outcome: Exclude<StageOutcome, { status: 'passed' }>,
+  start: number,
+): MutationCaseResult {
+  const actual = outcome.status === 'error' ? 'error' : 'rejected'
+  const matchedExpectation =
+    actual === 'rejected' && entry.expected === 'rejected' && (!entry.expectedStage || entry.expectedStage === stage)
+  return {
+    id: entry.id,
+    family: entry.family,
+    file: entry.file,
+    expected: entry.expected,
+    ...(entry.expectedStage ? { expectedStage: entry.expectedStage } : {}),
+    actual,
+    matchedExpectation,
+    stage,
+    diagnostic: outcome.diagnostic,
+    durationMs: Date.now() - start,
   }
 }
 
@@ -257,6 +371,9 @@ export function runMutationCase(
   entry: MutationCase,
   options: { corpusPath: string; verifyBin: string; dataDir?: string },
 ): MutationCaseResult {
+  if (entry.scope.only === 'planner' && entry.scope.sectionId !== undefined) {
+    throw new Error(`Invalid scope in ${entry.id}: --only planner cannot be combined with --section`)
+  }
   const start = Date.now()
   const sourceDataDir = options.dataDir ?? path.join(REPO_ROOT, 'data')
   const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), `clannad-mutation-${entry.id}-`))
@@ -270,44 +387,28 @@ export function runMutationCase(
     fs.writeFileSync(targetPath, JSON.stringify(mutated, null, 2) + '\n')
 
     // Stage 1: TypeScript validation
-    const validate = runCommand(
-      process.execPath,
-      [path.join(REPO_ROOT, 'scripts/web/validate.ts'), '--data', mutatedDataDir],
-      REPO_ROOT,
+    const validate = classifyValidateResult(
+      runCommand(
+        process.execPath,
+        [path.join(REPO_ROOT, 'scripts/web/validate.ts'), '--data', mutatedDataDir],
+        REPO_ROOT,
+      ),
     )
-    if (!validate.ok) {
-      return {
-        id: entry.id,
-        family: entry.family,
-        file: entry.file,
-        expected: entry.expected,
-        actual: 'rejected',
-        matchedExpectation: entry.expected === 'rejected',
-        stage: 'validate',
-        diagnostic: firstDiagnosticLine(validate.stdout, validate.stderr),
-        durationMs: Date.now() - start,
-      }
+    if (validate.status !== 'passed') {
+      return makeStageResult(entry, 'validate', validate, start)
     }
 
     // Stage 2: Planner export
     const plannerGraphPath = path.join(tmpDir, 'planner-graph.json')
-    const plannerExport = runCommand(
-      process.execPath,
-      [path.join(REPO_ROOT, 'scripts/planner/export-planner-graph.ts'), '--data', mutatedDataDir, plannerGraphPath],
-      REPO_ROOT,
+    const plannerExport = classifyPlannerExportResult(
+      runCommand(
+        process.execPath,
+        [path.join(REPO_ROOT, 'scripts/planner/export-planner-graph.ts'), '--data', mutatedDataDir, plannerGraphPath],
+        REPO_ROOT,
+      ),
     )
-    if (!plannerExport.ok) {
-      return {
-        id: entry.id,
-        family: entry.family,
-        file: entry.file,
-        expected: entry.expected,
-        actual: 'rejected',
-        matchedExpectation: entry.expected === 'rejected',
-        stage: 'planner-export',
-        diagnostic: firstDiagnosticLine(plannerExport.stdout, plannerExport.stderr),
-        durationMs: Date.now() - start,
-      }
+    if (plannerExport.status !== 'passed') {
+      return makeStageResult(entry, 'planner-export', plannerExport, start)
     }
 
     // Stage 3: Targeted Lean verification reusing saved VM corpus
@@ -327,23 +428,16 @@ export function runMutationCase(
     if (entry.scope.only) {
       verifyArgs.push('--only', entry.scope.only)
     }
-    if (!entry.scope.sectionId && (!entry.scope.only || entry.scope.only === 'planner')) {
+    if (entry.scope.only === 'planner' || (!entry.scope.only && !entry.scope.sectionId)) {
       verifyArgs.push('--planner-graph', plannerGraphPath)
     }
 
-    const leanVerify = runCommand(path.resolve(options.verifyBin), verifyArgs, path.join(REPO_ROOT, 'formal'))
-    if (!leanVerify.ok) {
-      return {
-        id: entry.id,
-        family: entry.family,
-        file: entry.file,
-        expected: entry.expected,
-        actual: 'rejected',
-        matchedExpectation: entry.expected === 'rejected',
-        stage: 'lean-verify',
-        diagnostic: extractLeanDiagnostic(verifyReportPath, leanVerify.stdout, leanVerify.stderr),
-        durationMs: Date.now() - start,
-      }
+    const leanVerify = classifyLeanVerifyResult(
+      runCommand(path.resolve(options.verifyBin), verifyArgs, path.join(REPO_ROOT, 'formal')),
+      verifyReportPath,
+    )
+    if (leanVerify.status !== 'passed') {
+      return makeStageResult(entry, 'lean-verify', leanVerify, start)
     }
 
     return {
@@ -351,6 +445,7 @@ export function runMutationCase(
       family: entry.family,
       file: entry.file,
       expected: entry.expected,
+      ...(entry.expectedStage ? { expectedStage: entry.expectedStage } : {}),
       actual: 'passed',
       matchedExpectation: entry.expected === 'known-gap',
       stage: null,
@@ -420,7 +515,7 @@ function main(): void {
   for (const entry of selected) {
     const result = runMutationCase(entry, { corpusPath: args.corpusPath, verifyBin: args.verifyBin })
     results.push(result)
-    const statusLabel = result.matchedExpectation ? 'OK' : 'MISMATCH'
+    const statusLabel = result.actual === 'error' ? 'ERROR' : result.matchedExpectation ? 'OK' : 'MISMATCH'
     const detail = result.stage ? ` [${result.stage}] ${result.diagnostic}` : ''
     console.log(
       `${statusLabel} ${result.id} (${result.family}): expected=${result.expected} actual=${result.actual} (${result.durationMs} ms)${detail}`,
@@ -435,10 +530,16 @@ function main(): void {
 
   console.log(
     `\nSummary: ${summary.rejected}/${summary.total} rejected (${summary.semanticMutationDetectionRate}% semantic-mutation-detection-rate), ` +
-      `${summary.knownGaps} known-gap, ${summary.unexpectedPasses} unexpected-pass, ${summary.unexpectedRejections} unexpected-rejection.`,
+      `${summary.knownGaps} known-gap, ${summary.harnessErrors} harness-error, ` +
+      `${summary.unexpectedPasses} unexpected-pass, ${summary.unexpectedRejections} unexpected-rejection.`,
   )
 
-  if (summary.unexpectedPasses > 0 || summary.unexpectedRejections > 0) {
+  if (
+    summary.harnessErrors > 0 ||
+    summary.unexpectedPasses > 0 ||
+    summary.unexpectedRejections > 0 ||
+    summary.cases.some((c) => !c.matchedExpectation)
+  ) {
     process.exit(1)
   }
 }

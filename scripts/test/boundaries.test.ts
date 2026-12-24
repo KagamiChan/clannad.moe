@@ -237,7 +237,11 @@ test('Lean scripts and core stay independent of web and covered by Lean verifica
     for (const path of patterns) {
       if (path.startsWith('scripts/'))
         assert.ok(
-          path === 'scripts/planner/**' || path === 'scripts/verify/**' || path === 'scripts/ci/classify-lean-scope.ts',
+          path === 'scripts/planner/**' ||
+            path === 'scripts/verify/**' ||
+            path === 'scripts/web/validate.ts' ||
+            path === 'scripts/web/validate-*.ts' ||
+            path === 'scripts/ci/classify-lean-scope.ts',
         )
       assert.doesNotMatch(path, /^(packages\/)?web\//)
     }

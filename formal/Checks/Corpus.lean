@@ -327,6 +327,8 @@ def checkBatchThreeCorrectness : IO Unit := do
       throw (IO.userError s!"accepted invalid corpus CLI {args}")
   reject ["--corpus","a","--save-corpus","b"]
   reject ["--save-corpus","b","--corpus","a"]
+  reject ["--only","planner","--section","after-story"]
+  reject ["--section","after-story","--only","planner"]
   unless (parseOptions ["--save-corpus","b"]).toOption.any (·.saveCorpus == some (System.FilePath.mk "b")) do
     throw (IO.userError "--save-corpus was not parsed")
   unless (parseOptions ["--data","/tmp/d","--planner-graph","/tmp/p.json","--only","planner"]).toOption.any
