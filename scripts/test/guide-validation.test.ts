@@ -316,12 +316,21 @@ test('checked loader rejects an invalid menu role', () => {
 
 test('a menu variant cannot borrow the Steam wording of a different option', () => {
   const table = structuredClone(menuTable)
-  const ref = table.bindings
-    .flatMap((binding) => binding.variantNoteRefs ?? [])
-    .find((ref) => ref.kind === 'node' && ref.textId)
-  assert.ok(ref?.kind === 'node')
-  const section = guide.sections.get(ref.sectionId)!
-  ref.nodeId = section.nodes.find((node) => node.kind === 'option' && node.id !== ref.nodeId)!.id
+  const owner = table.bindings.find((binding) => binding.variantNoteId)
+  assert.ok(owner)
+  const choiceBinding = table.bindings.find(({ scriptMenuId, choiceNodes }) =>
+    table.menus[scriptMenuId].choices.some((c) => c.textId && choiceNodes[c.index]),
+  )
+  assert.ok(choiceBinding)
+  const choice = table.menus[choiceBinding.scriptMenuId].choices.find(
+    (c) => c.textId && choiceBinding.choiceNodes[c.index],
+  )!
+  const boundNodeId = choiceBinding.choiceNodes[choice.index]!
+  const section = [...guide.sections.values()].find((s) => s.nodes.some((n) => n.id === boundNodeId))!
+  const otherOption = section.nodes.find((node) => node.kind === 'option' && node.id !== boundNodeId)!
+  owner.variantNoteRefs = [
+    { kind: 'node', sectionId: section.sectionId, nodeId: otherOption.id, textId: choice.textId },
+  ]
   rejectGuide('menus.json', table, /unbound variant wording/)
 })
 
@@ -397,8 +406,8 @@ test('every skipped condition branch has verified incoming paths', () => {
   assert.deepEqual(new Set(planner.sections), new Set(sections.map((section) => section.sectionId)))
   assert.equal(planner.sections.length, 24)
   const data = structuredClone(guide.skipCauses)
-  const verify = (rendered?: ReturnType<typeof checkSkipCauses>['paths']) =>
-    checkSkipCauses(data, sections, generateGraph(guide).graph, (ok, message) => assert.ok(ok, message), rendered)
+  const verify = (rendered?: ReturnType<typeof checkSkipCauses>['paths'], graph = planner) =>
+    checkSkipCauses(data, sections, graph, (ok, message) => assert.ok(ok, message), rendered)
   const { paths, ...counts } = verify()
   assert.equal(counts.branches, Object.keys(paths).length)
   assert.equal(counts.sources, Object.keys(data.causes).length)
@@ -435,7 +444,10 @@ test('every skipped condition branch has verified incoming paths', () => {
   // Keep the null-only edge while claiming the badge also covers an answer.
   assert.ok(absentOnly.skippedOnly && !absentOnly.choiceRef && !absentOnly.includesSkipped)
   absentOnly.includesSkipped = true
-  assert.throws(verify, /gunfight_0380: mixed badge lacks an answer for gunfight_0080/)
+  assert.throws(
+    () => verify(undefined, generateGraph(guide).graph),
+    /gunfight_0380: mixed badge lacks an answer for gunfight_0080/,
+  )
   delete absentOnly.includesSkipped
   for (const lang of searchLocales) {
     const index = buildNodeIndex(lang)
@@ -452,7 +464,7 @@ test('every skipped condition branch has verified incoming paths', () => {
   assert.throws(verify, /tomoyo_0750: unreachable skipped menu/)
   // The regenerated choice gate accepts null, but no skipped history reaches this condition.
   impossible.includesSkipped = true
-  assert.throws(verify, /tomoyo_0750: unreachable skipped menu/)
+  assert.throws(() => verify(undefined, generateGraph(guide).graph), /tomoyo_0750: unreachable skipped menu/)
   delete impossible.includesSkipped
   impossible.routeBadges.pop()
   const incompatible = data.causes.apr22_0730.bypasses!.find((b) => b.nodeId === 'apr22_0710')!
@@ -716,6 +728,65 @@ test('checked section resolution rejects conflicting rule and ending declaration
     { conditionFormula: { kind: 'atLeast', minimum: 2, items: [{ kind: 'flag', flag: 1 }] } },
     /Minimum/,
   )
+  reject(
+    'kotomi_0650',
+    {
+      comment: {
+        summaryId: 'node.kotomi_0650.comment.summary',
+        optionGroups: [],
+        rules: [{ kind: 'checklist', textId: 'node.kotomi_0650.comment.rule.0' }],
+      },
+    },
+    /Formula and manual rules conflict/,
+  )
+  for (const id of [
+    'apr15_0080',
+    'apr16_0290',
+    'apr19_0420',
+    'apr19_0450',
+    'kotomi_0020',
+    'kotomi_0250',
+    'kotomi_0370',
+    'kotomi_0620',
+  ]) {
+    const section = structuredClone(guide.sections.get(guide.owners.get(id)!)!)
+    const node = section.nodes.find((n) => n.id === id)!
+    node.comment!.optionGroups[0].eventNoteId = `node.${id}.comment.optionNote.0`
+    rejectGuide('sections/' + section.sectionId + '.json', section, /manual eventNoteId conflicts with derived atLeast/)
+  }
+  reject(
+    'misae_0020',
+    {
+      comment: {
+        titleId: 'node.misae_0020.comment.title',
+        summaryId: 'node.misae_0020.comment.summary',
+        optionGroups: [],
+        rules: [{ kind: 'case', textId: 'node.misae_0020.comment.rule.0' }],
+      },
+    },
+    /shrinkingQuiz/,
+  )
+  reject(
+    'misae_0020',
+    {
+      comment: {
+        titleId: 'node.misae_0020.comment.title',
+        summaryId: 'node.misae_0020.comment.summary',
+        cautionId: 'node.misae_0020.comment.caution',
+        optionGroups: [],
+      },
+    },
+    /shrinkingQuiz/,
+  )
+  for (const id of ['misae_0020', 'misae_0040', 'misae_0050', 'misae_0060', 'misae_0080', 'misae_0090', 'misae_0100']) {
+    reject(id, { asideNoteIds: [`node.${id}.aside.0`] }, /shrinkingQuiz/)
+  }
+  const misaeQuiz = guide.sections.get('misae')!.nodes.find((n) => n.id === 'misae_0020')!.shrinkingQuiz!
+  reject(
+    'misae_0020',
+    { shrinkingQuiz: { ...misaeQuiz, goodEnding: misaeQuiz.badEnding, badEnding: misaeQuiz.goodEnding } },
+    /invalid shrinkingQuiz endings/,
+  )
   reject('apr14_0050', { conditionFormula: { kind: 'flag', flag: 999 } }, /Unknown persistent flag/)
   for (const id of ['nagisa_0980', 'nagisa_1100', 'nagisa_1600'])
     reject(id, { conditionMatch: undefined }, /stage outcome/)
@@ -724,6 +795,40 @@ test('checked section resolution rejects conflicting rule and ending declaration
   reject('apr23_0560', { presentation: 'bad' }, /endingKind/)
   reject('nagisa_0390', { endingKind: 'bad' }, /endingKind/)
   reject('apr18_0300', { requiresClause: 'missing' }, /Unknown clause/)
+  const manualRule = [{ kind: 'require', textId: 'node.fuuko_1600.comment.summary' }]
+  reject(
+    'fuuko_1600',
+    { comment: { ...guide.nodeIndex.get('fuuko_1600')!.node.comment!, rules: manualRule } },
+    /legacy allowlist|Formula and manual rules conflict/,
+  )
+  reject(
+    'nagisa_0290',
+    { comment: { ...guide.nodeIndex.get('nagisa_0290')!.node.comment!, rules: manualRule } },
+    /legacy allowlist|Formula reference and manual rules conflict/,
+  )
+  const apr18Rules = guide.nodeIndex.get('apr18_0290')!.node.comment!.rules!
+  reject(
+    'apr18_0290',
+    {
+      comment: {
+        ...guide.nodeIndex.get('apr18_0290')!.node.comment!,
+        rules: [...apr18Rules, { kind: 'case', textId: 'node.apr18_0290.comment.rule.0' }],
+      },
+    },
+    /legacy allowlist/,
+  )
+  reject(
+    'apr14_0050',
+    {
+      comment: {
+        summaryId: 'node.apr14_0050.text',
+        cautionId: 'node.apr14_0050.text',
+        optionGroups: [],
+        rules: [{ kind: 'case', textId: 'node.apr14_0050.text' }],
+      },
+    },
+    /legacy allowlist|Formula and manual rules conflict/,
+  )
   for (const id of ['kotomi_0650', 'after_story_0460']) {
     reject(id, { conditionBasis: 'sourceGuard' }, /conditionBasis cannot be declared alongside/)
   }
@@ -731,6 +836,20 @@ test('checked section resolution rejects conflicting rule and ending declaration
     'kotomi_0650',
     { conditionFormula: undefined, conditionMatch: undefined },
     /Expected conditionRef, conditionFormula, or conditionBasis/,
+  )
+  reject('fuuko_1600', { formulaRef: { sectionId: 'fuuko', nodeId: 'missing_node' } }, /does not exist/)
+  reject('fuuko_1600', { formulaRef: { sectionId: 'nagisa', nodeId: 'nagisa_1600' } }, /same section/)
+  reject('nagisa_0290', { formulaRef: { sectionId: 'nagisa', nodeId: 'nagisa_0300' } }, /displayable conditionFormula/)
+  reject('fuuko_1600', { formulaRef: { sectionId: 'fuuko', nodeId: 'fuuko_1630' } }, /displayable conditionFormula/)
+  reject(
+    'after_story_0470',
+    { formulaRef: { sectionId: 'after-story', nodeId: 'after_story_0460' } },
+    /displayable conditionFormula/,
+  )
+  reject(
+    'fuuko_1690',
+    { formulaRef: { sectionId: 'fuuko', nodeId: 'fuuko_1660' } },
+    /cascade|downstream outcome|branches/i,
   )
 })
 

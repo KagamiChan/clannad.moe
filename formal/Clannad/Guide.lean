@@ -177,6 +177,14 @@ structure RuleKind where
   kind : String
   deriving FromJson, Repr, Inhabited
 
+structure ShrinkingQuiz where
+  menus : Array String
+  winningChoices : Array String
+  wrongChoices : Array String
+  goodEnding : String
+  badEnding : String
+  deriving FromJson, Repr, Inhabited, DecidableEq
+
 structure Node where
   persistentGuard : Option RuleKind := none
   conditionMatch : Option ConditionMatch := none
@@ -201,6 +209,7 @@ structure Node where
   jumps : Array Jump
   routeBadges : Array Badge
   comment : Option Comment := none
+  shrinkingQuiz : Option ShrinkingQuiz := none
   deriving FromJson, Repr, Inhabited
 
 structure SourcePoint where
@@ -287,12 +296,19 @@ structure SourceLine where
   line : Nat
   deriving FromJson, Repr, Inhabited, DecidableEq
 
+structure AlternatePrompt where
+  availability : ConditionFormula
+  promptSource : PromptSource
+  deriving FromJson, Repr, Inhabited
+
 structure Menu where
   promptSource : Option PromptSource := none
   additionalScope : Option (Array ScriptGuard) := none
   dateWrites : Option (Array SourceLine) := none
   scope : Option ScriptGuard := none
   round : Option Round := none
+  availability : Option ConditionFormula := none
+  alternatePrompts : Option (Array AlternatePrompt) := none
   scriptMenuId : String
   parentId : String
   scene : String
@@ -311,10 +327,17 @@ structure HiddenMenu where
   choices : Array Choice
   deriving FromJson, Repr, Inhabited
 
+structure NodeAvailability where
+  availability : ConditionFormula
+  guard : Option ScriptGuard := none
+  target : Option String := none
+  deriving Repr, Inhabited
+
 structure Menus where
   bindings : Array Menu := #[]
   hidden : Array HiddenMenu := #[]
   refs : Std.HashMap String (Array String) := {}
+  nodeAvailability : Std.HashMap String NodeAvailability := {}
   deriving Inhabited
 
 inductive SkipEntranceKind where
@@ -366,5 +389,93 @@ instance : FromJson SkipCauses where
     let table ← j.getObjValAs? (RBMap String SkipCause compare) "causes"
     let causes := table.toList.foldl (fun m (k, v) => m.insert k v) ({} : Std.HashMap String SkipCause)
     return { causes }
+
+inductive SteamAchievementKind where
+  | prologue
+  | allAchievements
+  | target
+  | orbs
+  deriving Repr, Inhabited, DecidableEq
+
+instance : FromJson SteamAchievementKind where
+  fromJson? j := do
+    match ← fromJson? (α := String) j with
+    | "prologue" => return .prologue
+    | "all-achievements" => return .allAchievements
+    | "target" => return .target
+    | "orbs" => return .orbs
+    | k => throw s!"unknown steam achievement kind {k}"
+
+structure SteamAchievement where
+  id : String
+  flag : Nat
+  hidden : Bool
+  kind : SteamAchievementKind
+  nodeId : Option String := none
+  targetId : Option String := none
+  requiredOrbs : Option Nat := none
+  independent : Option Bool := none
+  deriving FromJson, Repr, Inhabited, DecidableEq
+
+inductive SaveClearKind where
+  | clear
+  | orb
+  | counter
+  | spend
+  deriving Repr, Inhabited, DecidableEq
+
+instance : FromJson SaveClearKind where
+  fromJson? j := do
+    match ← fromJson? (α := String) j with
+    | "clear" => return .clear
+    | "orb" => return .orb
+    | "counter" => return .counter
+    | "spend" => return .spend
+    | k => throw s!"unknown save clear kind {k}"
+
+structure SaveClear where
+  flag : Nat
+  kind : SaveClearKind
+  endings : Option (Array String) := none
+  unlock : Option Bool := none
+  guard : Option String := none
+  maximum : Option Nat := none
+  requires : Option Nat := none
+  enables : Option (Array Nat) := none
+  replay : Option Bool := none
+  deriving FromJson, Repr, Inhabited, DecidableEq
+
+structure SaveTarget where
+  id : String
+  both : Option (Array Nat) := none
+  steam : Option Bool := none
+  realLive : Option (Array Nat) := none
+  addOnly : Option Bool := none
+  deriving FromJson, Repr, Inhabited, DecidableEq
+
+structure SaveCounter where
+  flag : Nat
+  minimum : Nat
+  deriving FromJson, Repr, Inhabited, DecidableEq
+
+structure SaveEvent where
+  key : String
+  target : String
+  fact : String
+  both : Option (Array Nat) := none
+  realLive : Option (Array Nat) := none
+  counter : Option SaveCounter := none
+  deriving FromJson, Repr, Inhabited, DecidableEq
+
+structure SaveBindings where
+  clears : Array SaveClear
+  targets : Array SaveTarget
+  events : Array SaveEvent
+  deriving FromJson, Repr, Inhabited, DecidableEq
+
+structure SaveData where
+  achievements : Array SteamAchievement := #[]
+  bindings : SaveBindings := ⟨#[], #[], #[]⟩
+  deriving Repr, Inhabited, DecidableEq
 
 end Clannad.Guide

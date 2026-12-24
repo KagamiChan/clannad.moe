@@ -1,117 +1,11 @@
 import type { z } from 'zod'
 import type { ChoiceRef, ConditionFormula, Edge } from './types.ts'
 
-// Only validation tools instantiate the schemas. The drawer needs the classifier alone.
-export function nodeSchemas(zod: typeof z) {
+export function conditionFormulaSchema(zod: typeof z): z.ZodType<ConditionFormula> {
   const z = zod
   const id = z.string().min(1)
   const int = z.int().nonnegative()
   const ref = z.strictObject({ sectionId: id, nodeId: id })
-  const selectRef = z.discriminatedUnion('kind', [
-    ref.extend({ kind: z.literal('node') }),
-    z.strictObject({ kind: z.literal('route'), routeId: id, effect: z.literal('enter') }),
-  ])
-  const flags = z.array(z.boolean()).length(8)
-  const eventMarkNames = [
-    '64HIT',
-    'Spell',
-    'Basketball',
-    'FakeGF',
-    'Master',
-    'Impression',
-    'Baseball',
-    'Graduation',
-  ] as const
-  const eventMark = z.enum(eventMarkNames)
-  const graduationGuest = z.enum(['tomoyo', 'twins', 'meiAndMisae', 'misae', 'koukoSchool', 'koukoStory'])
-  const optionGroupEventRole = z.discriminatedUnion('role', [
-    z.strictObject({ event: eventMark, role: z.literal('required') }),
-    z.strictObject({ event: eventMark, role: z.literal('requiredIfVisited') }),
-    z.strictObject({ event: eventMark, role: z.literal('contributing') }),
-    z.strictObject({ event: eventMark, role: z.literal('alternative'), bypass: ref }),
-  ])
-  const optionGroupsFor = <T extends z.ZodTypeAny>(choiceSchema: T) =>
-    z
-      .array(
-        z.strictObject({
-          choices: z.array(choiceSchema).min(1),
-          events: flags,
-          graduationGuest: graduationGuest.optional(),
-          eventRoles: z.array(optionGroupEventRole).min(1).optional(),
-          eventNoteId: id.optional(),
-        }),
-      )
-      .superRefine((groups, ctx) => {
-        groups.forEach((group, gi) => {
-          const hasStructured = group.graduationGuest !== undefined || group.eventRoles !== undefined
-          if (hasStructured && group.eventNoteId !== undefined) {
-            ctx.addIssue({
-              code: 'custom',
-              path: [gi, 'eventNoteId'],
-              message: 'Migrated optionGroup with structured metadata must omit eventNoteId',
-            })
-          }
-          if (!hasStructured && group.eventNoteId === undefined) {
-            ctx.addIssue({
-              code: 'custom',
-              path: [gi, 'eventNoteId'],
-              message: 'Unmigrated optionGroup must declare eventNoteId',
-            })
-          }
-          if (group.eventRoles) {
-            const seen = new Set<string>()
-            group.eventRoles.forEach((entry, ri) => {
-              if (seen.has(entry.event)) {
-                ctx.addIssue({
-                  code: 'custom',
-                  path: [gi, 'eventRoles', ri, 'event'],
-                  message: `Duplicate eventRoles entry for ${entry.event}`,
-                })
-              }
-              seen.add(entry.event)
-            })
-          }
-        })
-      })
-  const comment = z.strictObject({
-    titleId: id.optional(),
-    summaryId: id,
-    cautionId: id,
-    eventNoteId: id.optional(),
-    selectId: id.optional(),
-    events: flags.optional(),
-    selectRefs: z.array(selectRef).optional(),
-    rules: z
-      .array(
-        z.strictObject({
-          kind: z.enum(['require', 'exclude', 'case', 'checklist', 'outcome']),
-          date: z
-            .string()
-            .regex(/^\d{1,2}\/\d{1,2}(?:–\d{1,2})?$/)
-            .optional(),
-          textId: id,
-        }),
-      )
-      .min(1)
-      .optional(),
-    optionGroups: optionGroupsFor(z.strictObject({ style: z.enum(['+', '-']), choiceRef: ref })),
-  })
-  const isDisplayableFormula = (expr: ConditionFormula): boolean => {
-    switch (expr.kind) {
-      case 'picked':
-      case 'observed':
-        return true
-      case 'flag':
-      case 'orbs':
-      case 'atLeast':
-        return false
-      case 'not':
-        return isDisplayableFormula(expr.expr)
-      case 'all':
-      case 'any':
-        return expr.items.every(isDisplayableFormula)
-    }
-  }
   const formula: z.ZodType<ConditionFormula> = z.lazy(() =>
     z.discriminatedUnion('kind', [
       z.strictObject({ kind: z.enum(['picked', 'observed']), ref }),
@@ -158,6 +52,122 @@ export function nodeSchemas(zod: typeof z) {
         .refine((group) => group.minimum <= group.items.length, 'Minimum exceeds item count'),
     ]),
   ) as unknown as z.ZodType<ConditionFormula>
+  return formula
+}
+
+// Only validation tools instantiate the schemas. The drawer needs the classifier alone.
+export function nodeSchemas(zod: typeof z, options?: { commentRulesAllowlist?: Readonly<Record<string, number>> }) {
+  const z = zod
+  const commentRulesAllowlist = options?.commentRulesAllowlist
+  const id = z.string().min(1)
+  const int = z.int().nonnegative()
+  const ref = z.strictObject({ sectionId: id, nodeId: id })
+  const selectRef = z.discriminatedUnion('kind', [
+    ref.extend({ kind: z.literal('node') }),
+    z.strictObject({ kind: z.literal('route'), routeId: id, effect: z.literal('enter') }),
+  ])
+  const flags = z.array(z.boolean()).length(8)
+  const eventMarkNames = [
+    '64HIT',
+    'Spell',
+    'Basketball',
+    'FakeGF',
+    'Master',
+    'Impression',
+    'Baseball',
+    'Graduation',
+  ] as const
+  const eventMark = z.enum(eventMarkNames)
+  const graduationGuest = z.enum(['tomoyo', 'twins', 'meiAndMisae', 'misae', 'koukoSchool', 'koukoStory'])
+  const optionGroupEventRole = z.discriminatedUnion('role', [
+    z.strictObject({ event: eventMark, role: z.literal('required') }),
+    z.strictObject({ event: eventMark, role: z.literal('requiredIfVisited') }),
+    z.strictObject({ event: eventMark, role: z.literal('contributing') }),
+    z.strictObject({ event: eventMark, role: z.literal('alternative'), bypass: ref }),
+  ])
+  const optionGroupsFor = <T extends z.ZodTypeAny>(choiceSchema: T, allowDerivedEventNote = false) =>
+    z
+      .array(
+        z.strictObject({
+          choices: z.array(choiceSchema).min(1),
+          events: flags,
+          graduationGuest: graduationGuest.optional(),
+          eventRoles: z.array(optionGroupEventRole).min(1).optional(),
+          eventNoteId: id.optional(),
+        }),
+      )
+      .superRefine((groups, ctx) => {
+        groups.forEach((group, gi) => {
+          const hasStructured = group.graduationGuest !== undefined || group.eventRoles !== undefined
+          if (hasStructured && group.eventNoteId !== undefined) {
+            ctx.addIssue({
+              code: 'custom',
+              path: [gi, 'eventNoteId'],
+              message: 'Migrated optionGroup with structured metadata must omit eventNoteId',
+            })
+          }
+          if (!allowDerivedEventNote && !hasStructured && group.eventNoteId === undefined) {
+            ctx.addIssue({
+              code: 'custom',
+              path: [gi, 'eventNoteId'],
+              message: 'Unmigrated optionGroup must declare eventNoteId',
+            })
+          }
+          if (group.eventRoles) {
+            const seen = new Set<string>()
+            group.eventRoles.forEach((entry, ri) => {
+              if (seen.has(entry.event)) {
+                ctx.addIssue({
+                  code: 'custom',
+                  path: [gi, 'eventRoles', ri, 'event'],
+                  message: `Duplicate eventRoles entry for ${entry.event}`,
+                })
+              }
+              seen.add(entry.event)
+            })
+          }
+        })
+      })
+  const comment = z.strictObject({
+    titleId: id.optional(),
+    summaryId: id,
+    cautionId: id.optional(),
+    eventNoteId: id.optional(),
+    selectId: id.optional(),
+    events: flags.optional(),
+    selectRefs: z.array(selectRef).optional(),
+    rules: z
+      .array(
+        z.strictObject({
+          kind: z.enum(['require', 'exclude', 'case', 'checklist', 'outcome']),
+          date: z
+            .string()
+            .regex(/^\d{1,2}\/\d{1,2}(?:–\d{1,2})?$/)
+            .optional(),
+          textId: id,
+        }),
+      )
+      .min(1)
+      .optional(),
+    optionGroups: optionGroupsFor(z.strictObject({ style: z.enum(['+', '-']), choiceRef: ref }), true),
+  })
+  const isDisplayableFormula = (expr: ConditionFormula): boolean => {
+    switch (expr.kind) {
+      case 'picked':
+      case 'observed':
+        return true
+      case 'flag':
+      case 'orbs':
+        return false
+      case 'not':
+        return isDisplayableFormula(expr.expr)
+      case 'all':
+      case 'any':
+      case 'atLeast':
+        return expr.items.every(isDisplayableFormula)
+    }
+  }
+  const formula = conditionFormulaSchema(z)
   const point = z.strictObject({ scene: id, line: int })
   const scope = point.extend({ taken: z.boolean() })
   const predicate = scope.extend({ disjunct: int.optional(), conjunct: int.optional() })
@@ -276,8 +286,22 @@ export function nodeSchemas(zod: typeof z) {
   const ending = { endingKind, presentation: id.optional(), terminal: z.boolean().optional() }
   const persistent = { persistentPoints: z.array(point).optional() }
   const dateRole = z.enum(['entry', 'exit', 'milestone'])
+  const shrinkingQuiz = z.strictObject({
+    menus: z.tuple([id, id, id]),
+    winningChoices: z.tuple([id, id, id]),
+    wrongChoices: z.tuple([id, id]),
+    goodEnding: id,
+    badEnding: id,
+  })
   const canonicalGuard = (n: { persistentGuard?: { kind: string }; conditionMatch?: unknown }) =>
     n.persistentGuard?.kind !== 'flag' || !n.conditionMatch
+  const allowedCommentRules = (n: { id: string; comment?: { rules?: unknown[] } }) => {
+    const rules = n.comment?.rules
+    if (!rules) return true
+    if (!commentRulesAllowlist) return false
+    const max = commentRulesAllowlist[n.id]
+    return max !== undefined && rules.length <= max
+  }
   const node = z
     .strictObject({
       ...common,
@@ -286,8 +310,10 @@ export function nodeSchemas(zod: typeof z) {
       ...option,
       ...ending,
       ...persistent,
+      formulaRef: ref.optional(),
       endingKind: endingKind.optional(),
       searchRooms: ids.optional(),
+      shrinkingQuiz: shrinkingQuiz.optional(),
       kind: z.enum(['selection', 'option', 'condition', 'quit', 'date']),
       dateRole: dateRole.optional(),
       progressRequirement: z.union([orbRequirement, eventRequirement]).optional(),
@@ -336,60 +362,78 @@ export function nodeSchemas(zod: typeof z) {
     lightOutcomes: z.array(z.strictObject({ cardId: id, armId: id, scene: int })).optional(),
   })
   const base = { ...common, live: z.literal(false) }
-  const semantic = z.discriminatedUnion('semanticKind', [
-    z.strictObject({
-      ...common,
-      searchRooms: ids.optional(),
-      semanticKind: z.literal('choice-menu'),
-      kind: z.literal('selection'),
-      live: z.literal(true),
-    }),
-    z
-      .strictObject({ ...base, ...option, semanticKind: z.literal('choice-option'), kind: z.literal('option') })
-      .refine((n) => !n.returnsToReducedMenu || !n.jumps.some((j) => j.kind === 'menuReturn'), 'Duplicate menu return'),
-    z
-      .strictObject({
-        ...base,
-        ...condition,
-        semanticKind: z.literal('condition'),
-        kind: z.literal('condition'),
-      })
-      .refine(
-        (n) => Boolean(n.conditionRef || n.conditionFormula || n.conditionBasis),
-        'Expected conditionRef, conditionFormula, or conditionBasis',
-      )
-      .refine(
-        (n) => !(n.conditionBasis && (n.conditionRef || n.conditionFormula)),
-        'conditionBasis cannot be declared alongside conditionRef or conditionFormula',
-      )
-      .refine(canonicalGuard, 'Redundant branch mapping for flag guard')
-      .refine(
-        (n) => !n.conditionFormula || !isDisplayableFormula(n.conditionFormula) || !n.comment?.rules,
-        'Formula and manual rules conflict',
-      ),
-    z
-      .strictObject({
-        ...base,
-        ...branch,
-        semanticKind: z.literal('condition-branch'),
-        kind: z.enum(['selection', 'option']),
-      })
-      .refine((n) => !n.includesSkipped || !!n.choiceRef, 'includesSkipped requires a choice reference')
-      .refine((n) => !n.skippedOnly || !n.choiceRef, 'skippedOnly cannot name a choice'),
-    z
-      .strictObject({ ...base, ...ending, ...persistent, semanticKind: z.literal('ending'), kind: z.literal('quit') })
-      .refine((n) => !n.presentation || n.endingKind === 'bad'),
-    z
-      .strictObject({
-        ...base,
-        ...persistent,
-        semanticKind: z.literal('event'),
-        kind: z.enum(['date', 'selection', 'option']),
-        dateRole: dateRole.optional(),
-        progressRequirement: eventRequirement.optional(),
-      })
-      .refine((n) => (n.kind === 'date') === !!n.dateRole, 'dateRole belongs to date markers only'),
-  ])
+  const semantic = z
+    .discriminatedUnion('semanticKind', [
+      z
+        .strictObject({
+          ...common,
+          searchRooms: ids.optional(),
+          shrinkingQuiz: shrinkingQuiz.optional(),
+          semanticKind: z.literal('choice-menu'),
+          kind: z.literal('selection'),
+          live: z.literal(true),
+        })
+        .refine(
+          (n) => !n.shrinkingQuiz || (!n.comment?.rules && !n.comment?.cautionId && !n.asideNoteIds.length),
+          'shrinkingQuiz conflicts with manual rules, caution, or asides',
+        ),
+      z
+        .strictObject({ ...base, ...option, semanticKind: z.literal('choice-option'), kind: z.literal('option') })
+        .refine(
+          (n) => !n.returnsToReducedMenu || !n.jumps.some((j) => j.kind === 'menuReturn'),
+          'Duplicate menu return',
+        ),
+      z
+        .strictObject({
+          ...base,
+          ...condition,
+          formulaRef: ref.optional(),
+          semanticKind: z.literal('condition'),
+          kind: z.literal('condition'),
+        })
+        .refine(
+          (n) => Boolean(n.conditionRef || n.conditionFormula || n.conditionBasis),
+          'Expected conditionRef, conditionFormula, or conditionBasis',
+        )
+        .refine(
+          (n) => !(n.conditionBasis && (n.conditionRef || n.conditionFormula)),
+          'conditionBasis cannot be declared alongside conditionRef or conditionFormula',
+        )
+        .refine(canonicalGuard, 'Redundant branch mapping for flag guard')
+        .refine(
+          (n) => !n.conditionFormula || !isDisplayableFormula(n.conditionFormula) || !n.comment?.rules,
+          'Formula and manual rules conflict',
+        )
+        .refine(
+          (n) => !n.formulaRef || (!n.conditionFormula && !n.comment?.rules),
+          'Formula reference conflicts with local formula or manual rules',
+        ),
+      z
+        .strictObject({
+          ...base,
+          ...branch,
+          semanticKind: z.literal('condition-branch'),
+          kind: z.enum(['selection', 'option']),
+        })
+        .refine((n) => !n.includesSkipped || !!n.choiceRef, 'includesSkipped requires a choice reference')
+        .refine((n) => !n.skippedOnly || !n.choiceRef, 'skippedOnly cannot name a choice'),
+      z
+        .strictObject({ ...base, ...ending, ...persistent, semanticKind: z.literal('ending'), kind: z.literal('quit') })
+        .refine((n) => !n.presentation || n.endingKind === 'bad'),
+      z
+        .strictObject({
+          ...base,
+          ...persistent,
+          formulaRef: ref.optional(),
+          semanticKind: z.literal('event'),
+          kind: z.enum(['date', 'selection', 'option']),
+          dateRole: dateRole.optional(),
+          progressRequirement: eventRequirement.optional(),
+        })
+        .refine((n) => (n.kind === 'date') === !!n.dateRole, 'dateRole belongs to date markers only')
+        .refine((n) => !n.formulaRef || !n.comment?.rules, 'Formula reference and manual rules conflict'),
+    ])
+    .refine(allowedCommentRules, 'comment.rules is frozen to the legacy allowlist')
   // A skip is the negation of the union of all incoming paths.
   const entrance = z.strictObject({ kind: z.enum(['picked', 'observed']), ref, parentId: id })
   const skipCauses = z.strictObject({

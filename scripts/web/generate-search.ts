@@ -10,6 +10,7 @@ import {
   routeTextResolver,
   type SteamMenu,
 } from '../../packages/web/src/localize-guide.ts'
+import { buildScopeFormulaIndex } from '@clannad/core/condition-formula'
 import { boundMenus, choiceParents } from '@clannad/core/menu-table'
 import {
   compactSearchIndex,
@@ -270,6 +271,7 @@ export function generateSearchIndexes(
           core: source.core,
           nodeIndex,
           routeText: routeTextResolver(source.core),
+          eventMarks: manifest.assets?.eventMarks,
         })
       } catch (error) {
         throw new Error(`Search index: unable to localize ${lang}/${section.sectionId}`, { cause: error })
@@ -403,7 +405,8 @@ export function generateSearchIndexes(
       }
     }
 
-    const menus = localizeMenus(menuTable, source.menus, labels, guide.exits, source.core)
+    const scopeFormulas = buildScopeFormulaIndex(guide.sections.values())
+    const menus = localizeMenus(menuTable, source.menus, labels, guide.exits, source.core, lang, scopeFormulas)
     const referenced = new Map<string, SteamMenu[]>()
     for (const menu of attachRetryOutcomes(menus.menus, localizedNodes)) {
       const parent = docs.get(menu.parentId)

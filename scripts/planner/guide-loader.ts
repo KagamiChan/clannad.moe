@@ -7,7 +7,14 @@ import { nodeLabels, routeTextResolver } from '@clannad/core/node-labels'
 import type { CommentSelectRef, Manifest, NodeIndexEntry } from '@clannad/core/types'
 import { formulaRefs } from '@clannad/core/condition-formula'
 import { catalogSchema, type Catalog } from './catalog-schema.ts'
-import { checkNodeSchema, resolveBranches, steamCatalogSchema, schemas, validCommentTarget } from './validate-fields.ts'
+import {
+  checkFormulaRef,
+  checkNodeSchema,
+  resolveBranches,
+  steamCatalogSchema,
+  schemas,
+  validCommentTarget,
+} from './validate-fields.ts'
 
 export const CANONICAL = {
   public: [
@@ -319,7 +326,13 @@ export function loadGuide(source: URL | typeof readGuideJson = root) {
     }
     formula.items.forEach(collect)
   }
-  for (const { node } of nodeIndex.values()) if (node.conditionFormula) collect(node.conditionFormula)
+  const atLeastChoices = new Set<string>()
+  for (const { node } of nodeIndex.values()) {
+    if (node.conditionFormula) collect(node.conditionFormula)
+    if (node.conditionFormula?.kind === 'atLeast') {
+      for (const ref of formulaRefs(node.conditionFormula)) atLeastChoices.add(ref.nodeId)
+    }
+  }
   const routes = new Set(manifest.routes.map((route) => route.id))
   function resolve(ref: { sectionId: string; nodeId: string }, kind: string) {
     const target = nodeIndex.get(ref.nodeId)
@@ -339,6 +352,7 @@ export function loadGuide(source: URL | typeof readGuideJson = root) {
       if (id) check(owners.has(id), 'Unknown rule operand ' + id)
     if (node.conditionRef) resolve(node.conditionRef, 'conditionRef')
     if (node.conditionFormula) for (const ref of formulaRefs(node.conditionFormula)) resolve(ref, 'conditionFormula')
+    if (node.formulaRef) checkFormulaRef(sectionId, sections.get(sectionId)!, node, nodeIndex, check)
     if (node.choiceRef) {
       const target = resolve(node.choiceRef, 'choiceRef')
       check(
@@ -403,6 +417,18 @@ export function loadGuide(source: URL | typeof readGuideJson = root) {
   const menuTable = tableSchema.parse(read('menus.json'))
   const prompts = checkMenus(menuTable, owners, sections)
   for (const binding of menuTable.bindings) {
+    if (binding.availability) {
+      for (const ref of formulaRefs(binding.availability)) resolve(ref, 'menu availability')
+    }
+    for (const alt of binding.alternatePrompts ?? []) {
+      for (const ref of formulaRefs(alt.availability)) resolve(ref, 'alternate prompt availability')
+      check(
+        Boolean(alt.promptId || alt.outcomeId),
+        `alternate prompt missing promptId or outcomeId at ${binding.parentId}`,
+      )
+      if (alt.promptId) prompts.add(alt.promptId)
+      if (alt.outcomeId) prompts.add(alt.outcomeId)
+    }
     for (const [kind, label, noteId, refs] of [
       ['menu note', 'menu note', binding.noteId, binding.noteRefs],
       ['variant', 'variant note', binding.variantNoteId, binding.variantNoteRefs],
@@ -426,8 +452,40 @@ export function loadGuide(source: URL | typeof readGuideJson = root) {
       }
     }
   }
+  for (const [nodeId, metadata] of Object.entries(menuTable.nodes)) {
+    if (metadata.availability) {
+      for (const ref of formulaRefs(metadata.availability)) resolve(ref, 'node availability')
+    }
+    if (metadata.availabilityTarget) {
+      check(
+        owners.has(metadata.availabilityTarget),
+        `unknown availabilityTarget ${metadata.availabilityTarget} at ${nodeId}`,
+      )
+    }
+    if (metadata.availabilityOutcomeId) {
+      check(Boolean(metadata.availability), `availabilityOutcomeId without availability at ${nodeId}`)
+      prompts.add(metadata.availabilityOutcomeId)
+    }
+  }
   const liveMenus = new Set(menuTable.bindings.filter((m) => m.role === 'live-choice').map((m) => m.parentId))
   for (const section of sections.values()) checkNodeSchema(section, liveMenus, check)
+  for (const { node } of nodeIndex.values()) {
+    for (const group of node.comment?.optionGroups ?? []) {
+      const derivedAtLeast = group.choices.length === 1 && atLeastChoices.has(group.choices[0].choiceRef.nodeId)
+      const hasStructured = group.graduationGuest !== undefined || group.eventRoles !== undefined
+      if (derivedAtLeast) {
+        check(!hasStructured, 'structured optionGroup metadata conflicts with derived atLeast note at ' + node.id)
+        check(group.eventNoteId === undefined, 'manual eventNoteId conflicts with derived atLeast note at ' + node.id)
+      } else if (hasStructured) {
+        check(
+          group.eventNoteId === undefined,
+          'Migrated optionGroup with structured metadata must omit eventNoteId at ' + node.id,
+        )
+      } else {
+        check(group.eventNoteId !== undefined, 'missing eventNoteId on optionGroup at ' + node.id)
+      }
+    }
+  }
   const saves = saveSchema.parse(read('save-bindings.json'))
   const flags = new Map(saves.clears.map((c) => [c.flag, c]))
   check(flags.size === saves.clears.length, 'Duplicate clear flag')

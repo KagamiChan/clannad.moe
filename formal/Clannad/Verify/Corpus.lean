@@ -80,6 +80,7 @@ def formulaRefs : Guide.ConditionFormula → List (Guide.Ref × Bool)
 structure Tags where
   formulaArms : Std.HashSet String := {}
   formulaAtoms : Std.HashSet String := {}
+  availabilityGuards : Std.HashSet Cursor := {}
   sites : CardTags := {}
   ordered : CardTags := {}
   levels : Std.HashMap Cursor (Array (Nat × Array Tag)) := {}
@@ -115,11 +116,26 @@ def Tags.freeRoom (idx : Tags) (pos : Cursor) (room : Nat) : Nat := Id.run do
 def Tags.record (idx : Tags) (p : Program) (mem : Choices) (s : State) (a : Action) :=
   if (a matches .choose _) && !s.cursor.any idx.historySites.contains then mem else recordChoice p mem s a
 
-def tags (p : Program) (book : Array Guide.Section) (c : Catalog) : Tags := Id.run do
+def tags (p : Program) (book : Array Guide.Section) (c : Catalog) (table : Guide.Menus := {}) : Tags := Id.run do
   let mut formulaArms : Std.HashSet String := {}
   let mut formulaAtoms : Std.HashSet String := {}
+  let mut availabilityGuards : Std.HashSet Cursor := {}
   let mut index : CardTags := {}
   let mut historySites : Std.HashSet Cursor := {}
+  for m in table.bindings do
+    if let some f := m.availability then
+      for (r,_) in formulaRefs f do formulaAtoms := formulaAtoms.insert r.nodeId
+    for alt in m.alternatePrompts.getD #[] do
+      for (r,_) in formulaRefs alt.availability do formulaAtoms := formulaAtoms.insert r.nodeId
+  for (nodeId, spec) in table.nodeAvailability do
+    for (r,_) in formulaRefs spec.availability do formulaAtoms := formulaAtoms.insert r.nodeId
+    match spec.guard with
+    | some g =>
+      if let .ok sc := sceneId g.scene then
+        if let .ok pos := atLine p sc g.line then
+          availabilityGuards := availabilityGuards.insert pos
+    | none =>
+      formulaArms := formulaArms.insert (spec.target.getD nodeId)
   for (_,ch) in c.chapters do
     for n in ch.nodes do
       if let some f := n.conditionFormula then
@@ -180,7 +196,7 @@ def tags (p : Program) (book : Array Guide.Section) (c : Catalog) : Tags := Id.r
       for o in c.goals[n.id]?.getD #[] do
         index := index.insert o.cursor ((index[o.cursor]?.getD #[]).push
           ⟨ch.sectionId,mappedSite c n o,dests⟩)
-  return ({historySites,formulaArms,formulaAtoms} : Tags).withSites index
+  return ({historySites,formulaArms,formulaAtoms,availabilityGuards} : Tags).withSites index
 
 structure Hit where
   start : Nat
@@ -400,9 +416,11 @@ structure PromptVisit where
   previous : Option Cursor
   regs : Store
   hit : Hit
+  events : FormulaEvents := {}
 
 structure Corpus where
   promptVisits : Std.HashMap Cursor (Array PromptVisit) := {}
+  availabilityGuardHits : Std.HashMap Cursor (Array (Store × FormulaEvents × Hit)) := {}
   observations : Array (Array ReplayEvent) := #[]
   formulaHits : Std.HashMap String (Array FormulaHit) := {}
   features : Array (Std.HashSet TraceFeature) := #[]
@@ -686,10 +704,12 @@ private def menuArrival (p : Program) (pend : PendingOutcome) (cursor : Option C
       newPoints := db.newPoints.push (pos, point) }
 
 @[noinline] private def recordChoiceVisit (db : Corpus) (pos : Cursor) (n : Nat)
-    (lastMessage previousMessage : Option Cursor) (state : Thunk State) (i trace : Nat) : Corpus :=
+    (lastMessage previousMessage : Option Cursor) (state : Thunk State) (events : FormulaEvents) (i trace : Nat) : Corpus :=
   let db := match lastMessage with
     | some source =>
-      let visit : PromptVisit := ⟨source, previousMessage, state.get.regs, ⟨i, i + 1, trace⟩⟩
+      let st : State := state.get
+      let ev : FormulaEvents := { events with regs := st.regs.filter (·.1.bank == Reg.g) }
+      let visit : PromptVisit := ⟨source, previousMessage, st.regs, ⟨i, i + 1, trace⟩, ev⟩
       { db with promptVisits := db.promptVisits.alter pos fun vs => some ((vs.getD #[]).push visit) }
     | none => db
   { db with choiceHits := db.choiceHits.insertIfNew (pos, n) ⟨i, i + 1, trace⟩ }
@@ -720,6 +740,13 @@ private def menuArrival (p : Program) (pend : PendingOutcome) (cursor : Option C
     (state : Thunk State) (pos : Cursor) (a : Action) (moves : Moves)
     (previousMessage lastMessage : Option Cursor) (i trace : Nat) : IndexCtx × Array Tag :=
   let ⟨db, departures, last, rows, events, mem, features, previous, dirty⟩ := ctx
+  let preEvents := events
+  let db := if a == .advance && byPC.availabilityGuards.contains pos then
+    let st : State := state.get
+    let row : Store × FormulaEvents × Hit :=
+      (st.regs, { preEvents with regs := st.regs.filter (·.1.bank == Reg.g) }, ⟨i, i + 1, trace⟩)
+    { db with availabilityGuardHits := db.availabilityGuardHits.alter pos fun hs => some ((hs.getD #[]).push row) }
+    else db
   let rows := if a matches .choose _ | .answer _ then rows.push (.input pos a) else rows
   let cards := byPC.sites[pos]?.getD #[]
   let (stepHits, levelHits) :=
@@ -732,7 +759,7 @@ private def menuArrival (p : Program) (pend : PendingOutcome) (cursor : Option C
     recordCheckpoint db pos cards s state moves mem i trace
     else db
   let db := match a with
-    | .choose n => recordChoiceVisit db pos n lastMessage previousMessage state i trace
+    | .choose n => recordChoiceVisit db pos n lastMessage previousMessage state preEvents i trace
     | _ => db
   let ctx : IndexCtx := ⟨db, departures, last, rows, events, mem, features, previous, dirty⟩
   let ctx := if levelHits.isEmpty then ctx else recordLevelHits ctx levelHits i trace
@@ -855,7 +882,7 @@ def Corpus.indexTrace (db : Corpus) (p : Program) (byPC : Tags) (tape : Trace)
               continue
       let mut stepHits : Array Tag := #[]
       if let some pos := s.cursor then
-        if (a matches .choose _ | .answer _) || byPC.sites.contains pos then
+        if (a matches .choose _ | .answer _) || byPC.sites.contains pos || byPC.availabilityGuards.contains pos then
           let state := Thunk.mk fun _ => s.toState
           let (nextCtx, hits) := indexCursorSite byPC ctx s state pos a current.moves previousMessage lastMessage i trace
           ctx := nextCtx
@@ -976,6 +1003,7 @@ def Corpus.mergeTrace (db part : Corpus) : Corpus :=
     checkpoints := keys
     pool, edges, titles, titleSet
     promptVisits := appendMapArray db.promptVisits part.promptVisits
+    availabilityGuardHits := appendMapArray db.availabilityGuardHits part.availabilityGuardHits
     choiceHits := keepFirst db.choiceHits part.choiceHits
     menuOutcomes := appendMapArray db.menuOutcomes part.menuOutcomes
     jumps := appendMapArray db.jumps part.jumps

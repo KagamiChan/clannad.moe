@@ -63,7 +63,6 @@
     "node.apr15_0020.comment.select": "Choosing {0} keeps {2} open, but you won’t meet Kotomi after skipping class on April 17. Choose {1} to continue on {3}.",
     "node.apr15_0020.comment.optionNote.0": "Ryou becomes a candidate for 3-on-3 basketball",
     "node.apr15_0050.comment.select": "• Choose {0} to meet Kotomi on April 15 (the April 16 chance will not appear).\n• Choose {1} for one last chance on April 16.\n• If you chose {3} at {2}, you automatically leave {4} on April 17.",
-    "node.apr15_0080.comment.optionNote.0": "Kotomi’s Affection rises by 1",
     "node.apr15_0110.comment.optionNote.0": "Choosing {13} later adds 8 hits to {12}. Nagisa may join {11}, the {14} and {15}. Akio may also appear in the {14}.",
     "node.apr15_0170.comment.select": "Choosing {0} → {1} keeps {2} open. For {7}, you also need the earlier sequence {3} → {4}. Either {5} or {6} rules it out.",
     "node.apr15_0290.comment.select": "Choose {0} for the first of three hallway talks required for {3}. Talk to her again at {1} on April 17 and {2} on April 18.",

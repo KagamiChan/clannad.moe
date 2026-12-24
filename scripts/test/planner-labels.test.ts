@@ -151,6 +151,7 @@ test('partner variant bindings point to real teammate nodes and localize each pa
       new Map(Object.entries(guide.buildNodeIndex(locale))),
       {},
       guide.chunkValues(locale, 'core'),
+      locale,
     )
     const menu = localized.menus.find((item) => item.parentId === 'nagisa_1630' && item.role === 'live-choice')
     assert.ok(menu)

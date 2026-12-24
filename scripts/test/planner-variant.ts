@@ -1,38 +1,15 @@
-import { readFileSync } from 'node:fs'
-import { stripTypeScriptTypes } from 'node:module'
 import { historyDiagram } from '../planner/history-diagram.ts'
 import { flagBit, type State } from '@clannad/core/planner-transition'
-import assert from 'node:assert/strict'
-import type { createPathPlanner } from '@clannad/core/path-planner'
 import type { Gate } from '@clannad/core/planner-types'
 import { data } from './planner-snapshot.ts'
-
-const sourceURL = new URL(import.meta.resolve('@clannad/core/path-planner'))
-const solverSource = readFileSync(sourceURL, 'utf8')
-export async function variant(...edits: [string | RegExp, string][]): Promise<typeof createPathPlanner> {
-  let source = solverSource
-  for (const [from, to] of edits) {
-    assert.equal(source.split(from).length, 2, String(from))
-    source = source.replace(from, to)
-  }
-  const js = stripTypeScriptTypes(source).replace(
-    /from '(\.\/[^']+)'/g,
-    (_, file) => "from '" + new URL(file, sourceURL).href + "'",
-  )
-  const code = js + '\nexport let unreachable; export function configure(fn) { unreachable = fn }'
-  const module = await import('data:text/javascript;base64,' + Buffer.from(code).toString('base64'))
-  if (js.includes('unreachable(')) module.configure(unreachableFactory())
-  return module.createPathPlanner
-}
-
-export const withoutPruning: [string, string] = ['if (forbidden?.has(id)) return', 'return new Map()']
 
 // A cache hit costs one step. Replay its entire subtree without memoization,
 // charging that same one step so 500/12000-step probes have identical clocks.
 // The replay result replaces the lookup result, including an unexpected win.
-// For large School Life subtrees use the independent least fixed point to
-// rule out dead prefixes before descending through exponentially many paths.
-function unreachableFactory() {
+// For large School Life and After Story subtrees use the independent least
+// fixed point to rule out dead prefixes before descending through exponentially
+// many paths.
+export function unreachableFactory() {
   const graph = {
     ...data,
     nodes: data.nodes.map((node) => ({
@@ -40,10 +17,20 @@ function unreachableFactory() {
       edges: node.edges.map((edge) => ({ ...edge, unresolved: false })),
     })),
   }
+  const schoolKeys = new Set<string>()
+  const collectSchool = (gates?: Gate[]) => {
+    for (const gate of gates ?? []) if (gate.kind === 'history' && gate.school) schoolKeys.add(gate.key)
+  }
+  for (const node of data.nodes) {
+    collectSchool(node.gates)
+    for (const edge of node.edges) collectSchool(edge.gates)
+  }
+  for (const target of data.targets) for (const route of target.routes ?? []) collectSchool(route)
   const whole = historyDiagram(graph)
   let last: string | undefined
   let wins: Map<string, number>
   let contains = whole.contains
+  let activeSchoolKeys: ReadonlySet<string> = schoolKeys
   return (
     target: string,
     skip: string | undefined,
@@ -51,7 +38,8 @@ function unreachableFactory() {
     state: State,
     events: Set<string>,
     routes: Gate[][] | undefined,
-    forbidden: Set<string> | undefined,
+    forbidden: ReadonlySet<string> | undefined,
+    after: boolean,
   ) => {
     const key = JSON.stringify([target, skip, routes, forbidden && [...forbidden]])
     if (last !== key) {
@@ -74,6 +62,14 @@ function unreachableFactory() {
       const { guards, or, backward } = diagram
       contains = diagram.contains
       wins = backward(forbidden ? 'join' : target, routes?.map(guards).reduce(or, 0) ?? 1, skip, true)
+      if (routes?.some((route) => route.some((gate) => gate.kind === 'history' && gate.school))) {
+        const extended = new Set(schoolKeys)
+        for (const route of routes)
+          for (const gate of route) if (gate.kind === 'history' && gate.school) extended.add(gate.key)
+        activeSchoolKeys = extended
+      } else {
+        activeSchoolKeys = schoolKeys
+      }
       last = key
     }
     return !contains(wins.get(id) ?? 0, (name) =>
@@ -83,9 +79,11 @@ function unreachableFactory() {
           ? state.clears & flagBit(Number(name.slice(6)))
             ? 'yes'
             : null
-          : events.has(name)
-            ? 'yes'
-            : (state.current[name] ?? null),
+          : after && activeSchoolKeys.has(name)
+            ? state.school[name]
+            : events.has(name)
+              ? 'yes'
+              : (state.current[name] ?? null),
     )
   }
 }

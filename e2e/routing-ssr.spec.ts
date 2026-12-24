@@ -412,8 +412,7 @@ test('locale fonts load from the same origin', async ({ page }) => {
 })
 
 for (const lang of ['zh', 'en', 'ja']) {
-  test(`site and chapter navigation and event filters in ${lang}`, async ({ page, guide, companion }) => {
-    test.slow()
+  test(`intro keyboard scroll keeps window pinned in ${lang}`, async ({ page, guide }) => {
     await guide.gotoChapter(lang, 'intro')
     for (const height of [800, 577]) {
       await page.setViewportSize({ width: 1280, height })
@@ -429,6 +428,10 @@ for (const lang of ['zh', 'en', 'ja']) {
         )
       }
     }
+  })
+
+  test(`editorial banner and masthead geometry hold across viewports in ${lang}`, async ({ page }) => {
+    test.slow()
     const header = page.locator('.site-header')
     const geometry = () =>
       header.locator('.site-brand, nav a, select').evaluateAll((elements) =>
@@ -571,6 +574,10 @@ for (const lang of ['zh', 'en', 'ja']) {
         lang + ' toolbar at ' + width,
       ).toBeTruthy()
     }
+  })
+
+  test(`reading Markdown link and Companion event filters work in ${lang}`, async ({ page, guide, companion }) => {
+    await guide.gotoChapter(lang, 'public/apr-20')
     const reading = guide.reading
     await reading.locator('summary').click()
     await expect(reading.locator('section .chapter-reading-body > p a[href*="/guide-markdown/"]')).toBeVisible()

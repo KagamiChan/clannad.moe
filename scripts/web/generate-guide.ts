@@ -12,7 +12,7 @@ import { classifyDetailNode } from '@clannad/core/node-schema'
 import { isReplay, visualKind, type ReferenceCard } from '../../packages/web/src/node-schema.ts'
 import { liveChoiceNodes, optionStyle } from '../../packages/web/src/localize-guide.ts'
 import { sourceKind } from '../../packages/web/src/presentation.ts'
-import { formulaRefs } from '@clannad/core/condition-formula'
+import { buildScopeFormulaIndex, formulaRefs } from '@clannad/core/condition-formula'
 import { boundMenus, choiceParents } from '@clannad/core/menu-table'
 import { buildResumeIndex, compactNodeIndex } from '../../packages/web/src/data-codec.ts'
 import { compactSearchIndex } from '../../packages/web/src/search-types.ts'
@@ -49,7 +49,8 @@ export function generateGuide(guide = loadGuide(), directory = output, compile =
   const { planner, paths } = compile(guide)
   emit('planner-data', planner)
   emit('skip-paths', paths)
-  emit('menus', { ...menuTable, exits: guide.exits })
+  const scopeFormulas = Object.fromEntries(buildScopeFormulaIndex(sections.values()))
+  emit('menus', { ...menuTable, exits: guide.exits, scopeFormulas })
 
   const search = generateSearchIndexes(guide, messages)
   const live = new Set(
@@ -90,10 +91,12 @@ export function generateGuide(guide = loadGuide(), directory = output, compile =
         choiceRef,
         conditionRef,
         conditionFormula,
+        formulaRef,
         jumps,
         asideRefs,
         comment,
         endingMeta,
+        shrinkingQuiz,
       } of section.nodes) {
         for (const ref of [conditionRef, choiceRef, ...jumps.map((jump) => jump.target)]) {
           if (ref && ref.sectionId !== section.sectionId && index[ref.nodeId]) {
@@ -103,12 +106,24 @@ export function generateGuide(guide = loadGuide(), directory = output, compile =
         if (choices.has(id)) choiceIds.push(id)
         if (conditionRef) refs.add(conditionRef.nodeId)
         if (choiceRef) refs.add(choiceRef.nodeId)
-        if (conditionFormula) {
-          for (const { nodeId } of formulaRefs(conditionFormula)) {
+        const effectiveFormula =
+          conditionFormula ?? (formulaRef ? guide.nodeIndex.get(formulaRef.nodeId)?.node.conditionFormula : undefined)
+        if (effectiveFormula) {
+          for (const { nodeId } of formulaRefs(effectiveFormula)) {
             refs.add(nodeId)
             const parent = parents.get(nodeId)
             if (parent) refs.add(parent)
           }
+        }
+        if (shrinkingQuiz) {
+          for (const refId of [
+            ...shrinkingQuiz.menus,
+            ...shrinkingQuiz.winningChoices,
+            ...shrinkingQuiz.wrongChoices,
+            shrinkingQuiz.goodEnding,
+            shrinkingQuiz.badEnding,
+          ])
+            refs.add(refId)
         }
         for (const ref of [...(comment?.selectRefs ?? []), ...(asideRefs ?? []), ...(endingMeta?.guideNoteRefs ?? [])])
           if (ref.kind === 'node') refs.add(ref.nodeId)

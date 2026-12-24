@@ -686,37 +686,12 @@
           {
             "kind": "node",
             "sectionId": "nagisa",
-            "nodeId": "nagisa_1600"
-          },
-          {
-            "kind": "node",
-            "sectionId": "nagisa",
             "nodeId": "nagisa_1410"
           },
           {
             "kind": "node",
             "sectionId": "nagisa",
-            "nodeId": "nagisa_0600"
-          },
-          {
-            "kind": "node",
-            "sectionId": "nagisa",
-            "nodeId": "nagisa_0520"
-          },
-          {
-            "kind": "node",
-            "sectionId": "nagisa",
-            "nodeId": "nagisa_0930"
-          },
-          {
-            "kind": "node",
-            "sectionId": "nagisa",
-            "nodeId": "nagisa_1580"
-          },
-          {
-            "kind": "node",
-            "sectionId": "nagisa",
-            "nodeId": "nagisa_1510"
+            "nodeId": "nagisa_1600"
           },
           {
             "kind": "node",
@@ -733,23 +708,11 @@
             "sectionId": "after-story",
             "nodeId": "after_story_1250"
           }
-        ],
-        "rules": [
-          {
-            "kind": "case",
-            "textId": "node.nagisa_0290.comment.rule.0",
-            "date": "4/28"
-          },
-          {
-            "kind": "case",
-            "textId": "node.nagisa_0290.comment.rule.1",
-            "date": "4/30"
-          },
-          {
-            "kind": "outcome",
-            "textId": "node.nagisa_0290.comment.rule.2"
-          }
         ]
+      },
+      "formulaRef": {
+        "sectionId": "nagisa",
+        "nodeId": "nagisa_1600"
       },
       "scriptPoints": [
         {

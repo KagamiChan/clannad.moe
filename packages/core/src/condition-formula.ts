@@ -57,6 +57,61 @@ export function formulaBranches(section: NeutralSection, id: string) {
   return { yes, no }
 }
 
+export function formulaOutcomes(section: NeutralSection, ownerId: string, sourceId = ownerId) {
+  const branches = formulaBranches(section, sourceId)
+  if (ownerId === sourceId) return branches
+  const nodes = new Map(section.nodes.map((node) => [node.id, node]))
+  const owner = nodes.get(ownerId)
+  if (owner?.kind !== 'condition') return branches
+  const outgoing = new Map<string, string[]>()
+  for (const edge of section.edges) {
+    const list = outgoing.get(edge.from)
+    if (list) list.push(edge.to)
+    else outgoing.set(edge.from, [edge.to])
+  }
+  const soleNext = (id: string) => {
+    const next = outgoing.get(id)
+    return next?.length === 1 ? nodes.get(next[0]) : undefined
+  }
+  const earlyExits: NeutralSection['nodes'][number][] = []
+  const visited = new Set<string>()
+  let currentId = ownerId
+  while (currentId !== sourceId) {
+    if (visited.has(currentId)) throw Error(`Cyclic condition cascade from ${ownerId} to ${sourceId}`)
+    visited.add(currentId)
+    const children = (outgoing.get(currentId) ?? []).map((id) => nodes.get(id)).filter((n) => n !== undefined)
+    if (children.length !== 2)
+      throw Error(`Expected 2 branches at ${currentId} in condition cascade from ${ownerId} to ${sourceId}`)
+    const [first, second] = children
+    const firstNext = soleNext(first.id)
+    const secondNext = soleNext(second.id)
+    if (!firstNext || !secondNext)
+      throw Error(`Expected single-exit branches at ${currentId} in condition cascade from ${ownerId} to ${sourceId}`)
+    const firstContinues =
+      firstNext.id === sourceId || (firstNext.kind === 'condition' && secondNext.kind !== 'condition')
+    const secondContinues =
+      secondNext.id === sourceId || (secondNext.kind === 'condition' && firstNext.kind !== 'condition')
+    if (firstContinues === secondContinues)
+      throw Error(`Ambiguous condition cascade step at ${currentId} from ${ownerId} to ${sourceId}`)
+    if (firstContinues) {
+      earlyExits.push(secondNext)
+      currentId = firstNext.id
+    } else {
+      earlyExits.push(firstNext)
+      currentId = secondNext.id
+    }
+  }
+  const yesNext = soleNext(branches.yes.id)
+  const noNext = soleNext(branches.no.id)
+  if (!yesNext || !noNext || yesNext.id === noNext.id)
+    throw Error(`Expected distinct downstream outcomes at ${sourceId} for ${ownerId}`)
+  const matchesYes = earlyExits.every((target) => target.id === yesNext.id)
+  const matchesNo = earlyExits.every((target) => target.id === noNext.id)
+  if (!matchesYes && !matchesNo)
+    throw Error(`Condition cascade from ${ownerId} to ${sourceId} does not share a downstream outcome`)
+  return { yes: yesNext, no: noNext }
+}
+
 export function formulaRefs(formula: ConditionFormula): ChoiceRef[] {
   switch (formula.kind) {
     case 'picked':
@@ -74,7 +129,7 @@ export function formulaRefs(formula: ConditionFormula): ChoiceRef[] {
   }
 }
 
-export function isDisplayableFormula(formula: ConditionFormula, hasManualRules = false): boolean {
+export function isDisplayableFormula(formula: ConditionFormula): boolean {
   switch (formula.kind) {
     case 'picked':
     case 'observed':
@@ -82,13 +137,12 @@ export function isDisplayableFormula(formula: ConditionFormula, hasManualRules =
     case 'flag':
     case 'orbs':
       return false
-    case 'atLeast':
-      return !hasManualRules && formula.items.every((item) => isDisplayableFormula(item))
     case 'not':
-      return isDisplayableFormula(formula.expr, hasManualRules)
+      return isDisplayableFormula(formula.expr)
     case 'all':
     case 'any':
-      return formula.items.every((item) => isDisplayableFormula(item, hasManualRules))
+    case 'atLeast':
+      return formula.items.every(isDisplayableFormula)
   }
 }
 
@@ -124,18 +178,12 @@ type Rules = NonNullable<NonNullable<GraphNode['comment']>['rules']>
 type Segment = CommentSelectSegment
 const text = (text: string): Segment => ({ kind: 'text', text })
 
-export function formatConditionFormula(
-  formula: ConditionFormula,
+function createFormulaRenderer(
   lang: LangKey,
   index: ReadonlyMap<string, { text: string; parentId?: string }>,
   core: Readonly<Record<string, string>>,
-  {
-    trueBranch,
-    falseBranch,
-    previousVisit,
-    contextFor,
-  }: { trueBranch: string; falseBranch: string; previousVisit?: Segment[]; contextFor?: (id: string) => Segment[] },
-): Rules {
+  options?: { previousVisit?: Segment[]; contextFor?: (id: string) => Segment[] },
+) {
   const labels = {
     and: core['formula.and'],
     or: core['formula.or'],
@@ -150,7 +198,7 @@ export function formatConditionFormula(
     if (!target) throw Error('Missing formula reference ' + ref.nodeId)
     return { kind: 'ref', ref: { kind: 'node', ...ref }, text: target.text }
   }
-  function render(item: Normalized, nested = false): Segment[] {
+  return function render(item: Normalized, nested = false): Segment[] {
     if (item.kind === 'atLeast') {
       const segments: Segment[] = []
       const [openParen, closeParen] = localeParenPair(lang)
@@ -191,16 +239,16 @@ export function formatConditionFormula(
     const observed = item.kind === 'observed'
     const source = observed ? ref.nodeId : index.get(ref.nodeId)?.parentId
     if (!source) throw Error('Missing formula menu for ' + ref.nodeId)
-    if (observed && !negative && previousVisit) {
+    if (observed && !negative && options?.previousVisit) {
       return [
-        ...previousVisit.flatMap((step, i) => (i ? [text(' → '), step] : [step])),
+        ...options.previousVisit.flatMap((step, i) => (i ? [text(' → '), step] : [step])),
         text(core['formula.revisit']),
         link(ref),
       ]
     }
     if (observed) segments.push(text(negative ? labels.absent : labels.observed))
     if (observed || !negative) {
-      for (const step of contextFor?.(source) ?? []) segments.push(step, text(' → '))
+      for (const step of options?.contextFor?.(source) ?? []) segments.push(step, text(' → '))
     }
     if (observed) return [...segments, link(ref)]
     segments.push(link({ sectionId: ref.sectionId, nodeId: source }), text(' → '))
@@ -209,7 +257,34 @@ export function formatConditionFormula(
     if (negative) segments.push(text(labels.skipped))
     return segments
   }
+}
+
+export function formatConditionFormula(
+  formula: ConditionFormula,
+  lang: LangKey,
+  index: ReadonlyMap<string, { text: string; parentId?: string }>,
+  core: Readonly<Record<string, string>>,
+  {
+    trueBranch,
+    falseBranch,
+    previousVisit,
+    contextFor,
+  }: { trueBranch: string; falseBranch: string; previousVisit?: Segment[]; contextFor?: (id: string) => Segment[] },
+): Rules {
+  const render = createFormulaRenderer(lang, index, core, { previousVisit, contextFor })
   const root = normalize(formula)
+  if (root.kind === 'atLeast') {
+    const rows: Rules = root.items.map((item) => ({
+      kind: 'checklist',
+      segments: render(item),
+    }))
+    const outcome = core['formula.atLeastOutcome']
+      .replace('{minimum}', String(root.minimum))
+      .replace('{total}', String(root.items.length))
+      .replace(/\{(yes|no)\}/g, (_, branch) => (branch === 'yes' ? trueBranch : falseBranch))
+    rows.push({ kind: 'outcome', segments: [text(outcome)] })
+    return rows
+  }
   const items = root.kind === 'all' || root.kind === 'any' ? (!root.routes?.length ? root.items : [root]) : [root]
   const rows: Rules = items.map((item) => ({
     // The clause already expresses its polarity, including skipped choices.
@@ -221,4 +296,63 @@ export function formatConditionFormula(
   )
   rows.push({ kind: 'outcome', segments: [text(outcome)] })
   return rows
+}
+
+export function formatAvailabilityFormula(
+  formula: ConditionFormula,
+  lang: LangKey,
+  index: ReadonlyMap<string, { text: string; parentId?: string }>,
+  core: Readonly<Record<string, string>>,
+): CommentSelectSegment[] {
+  return createFormulaRenderer(lang, index, core)(normalize(formula))
+}
+
+export type ScopeGuard = { scene: string; line: number; taken: boolean }
+export type ScopeFormulaIndex = ReadonlyMap<string, ConditionFormula>
+
+export function scopeFormulaKey(scope: ScopeGuard): string {
+  return `${scope.scene}:${scope.line}:${scope.taken}`
+}
+
+/** Derive a `ConditionFormula` for verified `ScriptGuard` scopes directly from
+ * section nodes whose `scriptPoints` bind the same `(scene, line, branch)`. */
+export function buildScopeFormulaIndex(
+  sections: Iterable<{
+    nodes: readonly {
+      choiceRef?: ChoiceRef
+      includesSkipped?: boolean
+      scriptPoints?: readonly { scene: string; line: number; branch?: boolean; conjunct?: number }[]
+    }[]
+  }>,
+): Map<string, ConditionFormula> {
+  const byCoord = new Map<string, { trueRef?: ChoiceRef; falseRef?: ChoiceRef; falseSkipped?: boolean }>()
+  for (const section of sections) {
+    for (const node of section.nodes) {
+      if (!node.choiceRef || !node.scriptPoints?.length) continue
+      for (const point of node.scriptPoints) {
+        if (point.branch === undefined || point.conjunct !== undefined) continue
+        const coord = `${point.scene}:${point.line}`
+        const entry = byCoord.get(coord) ?? {}
+        if (point.branch) entry.trueRef = node.choiceRef
+        else {
+          entry.falseRef = node.choiceRef
+          entry.falseSkipped = Boolean(node.includesSkipped)
+        }
+        byCoord.set(coord, entry)
+      }
+    }
+  }
+  const index = new Map<string, ConditionFormula>()
+  for (const [coord, entry] of byCoord) {
+    if (entry.trueRef) index.set(`${coord}:true`, { kind: 'picked', ref: entry.trueRef })
+    if (entry.falseRef) {
+      index.set(
+        `${coord}:false`,
+        entry.falseSkipped && entry.trueRef
+          ? { kind: 'not', expr: { kind: 'picked', ref: entry.trueRef } }
+          : { kind: 'picked', ref: entry.falseRef },
+      )
+    }
+  }
+  return index
 }

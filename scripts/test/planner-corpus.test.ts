@@ -1,4 +1,4 @@
-import { variant, withoutPruning } from './planner-variant.ts'
+import { unreachableFactory } from './planner-variant.ts'
 import type { History } from '@clannad/core/planner-transition'
 import assert from 'node:assert/strict'
 import { test, inject } from 'vitest'
@@ -98,67 +98,25 @@ test('all live sites forbid absence and recovery agrees with direct prefix check
   console.info(JSON.stringify({ menus, blocked, options, skips }))
 })
 
-test('cached plans and recovery agree with uncached replay across the corpus and resumes', async () => {
-  const reference = await variant(
-    [
-      'let budget = Infinity',
-      `
-      let budget = Infinity, replaying = false, work = 0
-      function uncachedVisit(id, previous) {
-        const remaining = budget
-        replaying = true
-        budget = Infinity
-        const verified = solve(id, previous)
-        budget = remaining
-        replaying = false
-        return verified
-      }`,
-    ],
-    [
-      'const result = explore(id, previous, frame)',
-      `
-      if (replaying && ++work > 1000 && id !== targetId && knownStart && !after && mode === 'strict' &&
-          unreachable(targetId, skip, id, previous, keys, routes, forbidden)) {
-        active = parent
-        return
-      }
-      const result = explore(id, previous, frame)`,
-    ],
-    ['const base = (reverse', 'const base = !replaying && (reverse'],
-    [/frame\.reads \|= mask\s+return/, 'frame.reads |= mask; return uncachedVisit(id, previous)'],
-    ['return prepend(cached, state, missing)', 'return uncachedVisit(id, previous)'],
-    ['const workspace: Workspace = new Map()', 'const workspace = undefined'],
-    ['school ? undefined : remember', 'undefined'],
-  )
+test('cached plans and recovery agree with uncached replay across the corpus and resumes', () => {
+  const referenceOptions = {
+    replayCacheHits: true,
+    unreachableThreshold: 1000,
+    unreachable: unreachableFactory(),
+    disableRecoveryWorkspace: true,
+    disableWitnessCache: true,
+  }
+  const reference = (graph: typeof data) => createPathPlanner(graph, 'normal', referenceOptions)
+  const oracle = reference(data)
   // Independent feasibility has no bounded overlay probes. Their step
   // counts depend on pruning, so compare the full overlay separately above.
-  const exhaustive = await variant(
-    withoutPruning,
-    // Expose the exact join's persistent equality to the backward oracle.
-    [
-      'const required = recordedGates(current)',
-      `
-      const required = recordedGates(current)
-      required.push({kind:'progress', matches:true, requirement:{kind:'orbs', exact:initial.orbs}})
-      for (const flag of Object.keys(data.clears).map(Number)) {
-        required.push({kind:'clear', flag, matches:Boolean(initial.clears & flagBit(flag))})
-      }`,
-    ],
-    ['if (!first) {', "if (!first && knownStart) return blank('unavailable'); if (!first) {"],
-    ['if (budget >= 0 && base)', 'if (false)'],
-    [
-      'const result = explore(id, previous, frame)',
-      `
-      if (id !== targetId && knownStart && !after && mode === 'strict' &&
-          unreachable(targetId, skip, id, previous, keys, routes, forbidden)) {
-        active = parent
-        return
-      }
-      const result = explore(id, previous, frame)`,
-    ],
-  )
-  const independent = exhaustive(data)
-  const oracle = reference(data)
+  const independent = createPathPlanner(data, 'normal', {
+    disablePruning: true,
+    disableMemo: true,
+    exposeJoinPersistentGates: true,
+    failFastKnownStart: true,
+    unreachable: unreachableFactory(),
+  })
   function compare(id: string, progress: string[], history: RunHistory = {}) {
     const actual = planner.plan(id, progress, history)
     const expected = oracle.plan(id, progress, history)

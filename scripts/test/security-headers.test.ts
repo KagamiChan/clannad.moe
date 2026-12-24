@@ -142,7 +142,20 @@ test('withSecurityHeaders preserves blocked-agent 403 headers while adding basel
   assert.equal(secured.headers.get('Content-Security-Policy'), null)
 })
 
-test('HTML CSP keeps self-hosted assets, service worker, and inline hydration/offline scripts working', () => {
+test('HTML CSP enforces required directives on secured HTML responses', () => {
+  const secured = withSecurityHeaders(
+    new Response('<!doctype html><html><body>Hello</body></html>', {
+      status: 200,
+      headers: { 'Content-Type': 'text/html; charset=utf-8' },
+    }),
+  )
+  const csp = secured.headers.get('Content-Security-Policy') ?? ''
+  const directives = new Set(
+    csp
+      .split(';')
+      .map((part) => part.trim())
+      .filter(Boolean),
+  )
   for (const directive of [
     "default-src 'self'",
     "base-uri 'self'",
@@ -155,7 +168,7 @@ test('HTML CSP keeps self-hosted assets, service worker, and inline hydration/of
     "script-src 'self' 'unsafe-inline'",
     "worker-src 'self'",
   ]) {
-    assert.ok(HTML_CONTENT_SECURITY_POLICY.includes(directive), 'Missing directive: ' + directive)
+    assert.ok(directives.has(directive), 'Missing CSP directive: ' + directive)
   }
 })
 

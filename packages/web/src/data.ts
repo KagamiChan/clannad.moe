@@ -1,4 +1,4 @@
-import type { GraphNode, NeutralSection, NodeIndexEntry, Section } from '@clannad/core/types'
+import type { ConditionFormula, GraphNode, NeutralSection, NodeIndexEntry, Section } from '@clannad/core/types'
 import type { PlannerData } from '@clannad/core/planner-types'
 import { isDrawnEdge, type MenuTable } from '@clannad/core/menu-table'
 import { classifyDetailNode } from '@clannad/core/node-schema'
@@ -7,13 +7,17 @@ import type { Lang, LangKey } from './i18n'
 import { LANG_KEY, loadCore } from './i18n'
 import { reducedParent } from './card-slots'
 import { localizeMenus, localizeSection, routeTextResolver, type SteamMenus } from './localize-guide'
+import { eventMarks } from './manifest'
 import { skipExplanationNodeIds } from './skip-explanation'
 
 export type { SteamMenu, SteamMenus, SteamOutcome } from './localize-guide'
 export type { ResumeIndex } from './data-codec'
 
 type LocaleChunk = { values: Record<string, string> }
-type MenuAsset = MenuTable & { exits: Record<string, string> }
+type MenuAsset = MenuTable & {
+  exits: Record<string, string>
+  scopeFormulas?: Record<string, ConditionFormula>
+}
 const sectionLoaders = import.meta.glob<NeutralSection>('../../../data/sections/**/*.json', {
   import: 'default',
 })
@@ -127,6 +131,7 @@ export function loadSection(sectionId: string, lang: Lang): Promise<Section | un
       nodeIndex: new Map(Object.entries(locale.references)),
       core,
       routeText: routeTextResolver(core),
+      eventMarks,
     })
   })
 }
@@ -140,7 +145,15 @@ export function loadMenuTable(lang: Lang): Promise<SteamMenus> {
       loadNodeIndex(lang),
       loadCore(lang),
     ])
-    return localizeMenus(table, locale.values, nodeIndex, table.exits, core)
+    return localizeMenus(
+      table,
+      locale.values,
+      nodeIndex,
+      table.exits,
+      core,
+      key,
+      table.scopeFormulas ? new Map(Object.entries(table.scopeFormulas)) : undefined,
+    )
   })
 }
 
@@ -219,6 +232,12 @@ export function sliceNodeIndex(
     for (const variant of menu.variants ?? []) {
       for (const choice of variant.choices) add(choice.nodeId)
     }
+    for (const seg of [...(menu.variantNoteSegments ?? []), ...(menu.noteSegments ?? [])]) {
+      if (seg.kind === 'ref' && seg.ref.kind === 'node') add(seg.ref.nodeId)
+    }
+  }
+  for (const seg of steamMenus.nodes[node.id]?.scriptNoteSegments ?? []) {
+    if (seg.kind === 'ref' && seg.ref.kind === 'node') add(seg.ref.nodeId)
   }
 
   for (const id of skipExplanationNodeIds(node.id)) add(id)

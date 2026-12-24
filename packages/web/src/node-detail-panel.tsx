@@ -348,8 +348,10 @@ function NoteSection({
   node,
   lang,
   paths,
+  rules,
 }: Pick<Props, 'node' | 'lang'> & {
   paths: NonNullable<GraphNode['comment']>['optionGroups']
+  rules?: Props['facts']['rules']
 }) {
   const comment = node.comment
   const title = distinctNoteTitle(node)
@@ -360,7 +362,15 @@ function NoteSection({
         {m.ui_note_label({}, { locale: lang })}
         {title && localeSeparator(lang) + title}
       </h3>
-      <CommentBody includeCaution={false} headerEvents comment={comment} lang={lang} optionGroups={paths} />
+      <CommentBody
+        includeCaution={false}
+        headerEvents
+        comment={comment}
+        rules={rules}
+        preserveRuleOrder={Boolean(node.formulaRules?.length)}
+        lang={lang}
+        optionGroups={paths}
+      />
     </section>
   )
 }
@@ -372,7 +382,7 @@ function DetailNotes({
 }: Props & { includeEventGroups?: boolean; includeCaution?: boolean }) {
   const { lang, facts } = props
   const locale = { locale: lang }
-  const { paths, scriptNote: script, attributed, notes, caution, hasCommentNoteBody } = facts
+  const { paths, scriptNote: script, scriptNoteSegments, attributed, notes, caution, hasCommentNoteBody } = facts
   const groups = includeEventGroups ? attributed.filter((group) => group.eventNote) : []
 
   const infoBlocks: { key: string; content: ReactNode }[] = []
@@ -396,7 +406,14 @@ function DetailNotes({
   if (hasCommentNoteBody) {
     infoBlocks.push({
       key: props.node.id + ':note',
-      content: <NoteSection node={facts.supplement} lang={lang} paths={paths} />,
+      content: (
+        <NoteSection
+          node={facts.supplement}
+          lang={lang}
+          paths={paths}
+          rules={facts.model.semanticKind === 'condition' ? undefined : facts.rules}
+        />
+      ),
     })
   }
   if (groups.length > 0) {
@@ -411,7 +428,16 @@ function DetailNotes({
       content: (
         <section className="grid gap-1.5">
           <h3 className="font-semibold text-[var(--accent-sky-deep)]">{m.ui_script_note({}, locale)}</h3>
-          <p className="script-note m-0 text-sm leading-relaxed whitespace-pre-line text-muted-foreground">{script}</p>
+          <p className="script-note m-0 text-sm leading-relaxed whitespace-pre-line text-muted-foreground">
+            {scriptNoteSegments ? (
+              <CommentSegments
+                segments={qualifyCommentLinks(scriptNoteSegments, (id) => sectionTitle(lang, id), lang)}
+                lang={lang}
+              />
+            ) : (
+              script
+            )}
+          </p>
         </section>
       ),
     })
