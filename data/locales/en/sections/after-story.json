@@ -83,7 +83,7 @@
     "node.after_story_0740.text": "Agree",
     "node.after_story_0750.text": "Ask if there's more",
     "node.after_story_0760.text": "Visit Ms. Ibuki",
-    "node.after_story_0760.comment.summary": "",
+    "node.after_story_0760.comment.summary": "If you met the condition {0} in School Life, Kouko’s attendance at {1} is already assured and this choice has no effect.",
     "node.after_story_0760.comment.caution": "",
     "node.after_story_0770.text": "Wait until the day after tomorrow and go together",
     "node.after_story_0780.text": "Let Nagisa go alone",

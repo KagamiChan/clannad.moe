@@ -607,67 +607,104 @@ private def mergeAnswerInputs (tape : InputTape) (inputs : List (Cursor × Actio
       out := out.insert pos ((out[pos]?.getD #[]).push a)
   return out
 
-private def stepWithTape (p : Program) (tape : InputTape) (counts : VisitCounts) (s : State) :
-    Option (State × VisitCounts) := do
-  let pos ← s.cursor
-  match inputAt p tape counts pos with
-  | some (a, next) =>
-    let t ← transition p s a
-    return (t, next)
-  | none =>
-    let instr ← p.fetch pos
-    match instr.op with
-    | .menu _ opts =>
-      if opts.isEmpty then none
-      else
-        let n := counts[pos]?.getD 0
-        let t ← transition p s (.choose (n % opts.size))
-        return (t, counts.insert pos (n + 1))
-    | _ => none
-
 private def runToGraduationStart (p : Program) (c : Catalog) (tape : InputTape) (sInit : State) :
     Option State := Id.run do
+  let fullTape := completeTape p sInit tape
   let mut counts : VisitCounts := {}
   let mut s := sInit
   for _ in [:100000] do
-    if s.cursor.isNone then return none
+    let some pos := s.cursor | return none
     if matchesCard c graduationStart s .advance {} then return some s
-    let some (t, next) := stepWithTape p tape counts s | return none
+    let some (a, next) := inputAt p fullTape counts pos | return none
+    let some t := transition p s a | return none
     counts := next
     s := t
   return none
 
-private def runSchoolToTransferTitle (p : Program) (tape : InputTape) (sInit : State) :
-    Option State := Id.run do
+private def runSchoolToTransferTitleWithTrace (p : Program) (tape : InputTape) (sInit : State) :
+    Option State × Array (Cursor × Nat × Nat × Nat × Bool) := Id.run do
+  let fullTape := completeTape p sInit tape
   let mut counts : VisitCounts := {}
   let mut s := sInit
   let mut transferred := false
+  let mut menus : Array (Cursor × Nat × Nat × Nat × Bool) := #[]
   for _ in [:100000] do
     match s.cursor with
-    | none => return if transferred then some s else none
+    | none => return (if transferred then some s else none, menus)
     | some pos =>
       if schoolTransfer p pos true then transferred := true
-      let some (t, next) := stepWithTape p tape counts s | return none
+      if let some (.menu _ opts) := (p.fetch pos).map Instr.op then
+        let n := counts[pos]?.getD 0
+        let recLen := (tape[pos]?.getD #[]).size
+        let chosen := match (fullTape[pos]?.getD #[])[n]? with
+          | some (.choose i) => i
+          | _ => 0
+        menus := menus.push (pos, n, chosen, opts.size, n >= recLen)
+      let some (a, next) := inputAt p fullTape counts pos | return (none, menus)
+      let some t := transition p s a | return (none, menus)
       counts := next
       s := t
-  return none
+  return (none, menus)
+
+private def overrideTapeAt (tape : InputTape) (pos : Cursor) (visitIdx alt optCount : Nat) :
+    InputTape := Id.run do
+  let mut entries := tape[pos]?.getD #[]
+  if visitIdx < entries.size then
+    entries := entries.set! visitIdx (.choose alt)
+  else
+    while entries.size < visitIdx do
+      entries := entries.push (.choose (entries.size % optCount))
+    entries := entries.push (.choose alt)
+  return tape.insert pos entries
+
+private def runSchoolToTransferTitle (p : Program) (tape : InputTape) (sInit : State) :
+    Option State × Array (Cursor × Nat × Nat × Nat × Bool) := Id.run do
+  let (first, menus) := runSchoolToTransferTitleWithTrace p tape sInit
+  if let some s := first then return (some s, menus)
+  -- If an unrecorded menu encountered only on the counterfactual branch halted
+  -- before school transfer (e.g. a branch-specific pass/shoot menu), retry by
+  -- overriding the last unrecorded menu while keeping all recorded choices fixed.
+  let unrecorded := menus.filter (·.2.2.2.2)
+  for (pos, visitIdx, chosen, optCount, _) in unrecorded.reverse.take 3 do
+    for alt in List.range optCount do
+      if alt == chosen then continue
+      let altTape := overrideTapeAt tape pos visitIdx alt optCount
+      let (res, _) := runSchoolToTransferTitleWithTrace p altTape sInit
+      if let some s := res then return (some s, menus)
+  return (none, menus)
 
 /-- Counterfactual guest-attribution check: flipping a claimed choice in the group to a sibling
-answer (while keeping the rest of the run's input tape fixed) must either prevent reaching
-`graduationStart` or break the declared guest's attendance flags (and, when `requireCardMiss`
-is set, also prevent reaching `graduationCard guest`). We test from the terminal choice backwards
-so loop-return recruitment menus (such as `nagisa_0300`) flip the decisive confirmation choice.
-This rejects unrelated choices that merely coexist with the declared guest's flags. -/
+answer (while keeping the rest of the run's input tape fixed) must complete a counterfactual replay
+to `graduationStart` and break the declared guest's attendance flags (and, when `requireCardMiss`
+is set, also prevent reaching `graduationCard guest`). Incomplete/failed counterfactual replays
+(e.g., route-ending choices, replay failures, or fuel exhaustion) are never accepted as attribution
+evidence. If the original school-life tape fails to reach school transfer because a downstream
+recorded menu relied on the removed choice (e.g. recruiting a removed teammate), we may repair one
+downstream menu only if BOTH the original (`good`) and counterfactual (`bad`) arms complete to
+`graduationStart` under the same repaired tape with opposite guest-flag outcomes. We test from the
+terminal choice backwards so loop-return recruitment menus (such as `nagisa_0300`) flip the decisive
+confirmation choice. This rejects unrelated choices that merely coexist with the declared guest's
+flags. -/
 private def graduationChoiceAffectsGuest (p : Program) (c : Catalog) (claim : OptionGroupClaim)
     (guest : Guide.GraduationGuest) (start : EdgeStart) (requireCardMiss : Bool := false) : Bool := Id.run do
   let story := c.sectionsByNode[claim.nodeId]? == some "after-story"
   let visits := if story then start.choices.current else start.choices.loaded.getD []
   let storyTape := mergeAnswerInputs (tapeFromVisits start.choices.current) start.inputs
   let cardSites := sitesFor c (graduationCard guest)
+  let posFlags := (graduationFlags guest).filter (·.2 != 0)
+  let posFlagsMatch := fun (st : State) =>
+    posFlags.all (fun (n, v) => st.regs.read ⟨.f, n⟩ == v)
   let checkAltGrad := fun (altGrad : State) =>
-    !(graduationFlags guest).all (fun (n, v) => altGrad.regs.read ⟨.f, n⟩ == v) &&
+    !posFlagsMatch altGrad &&
     (!requireCardMiss ||
       (runArm p cardSites (completeTape p altGrad {}) false 100000 none {} altGrad {} id).isSome)
+  let runSchoolToGrad := fun (tape : InputTape) (sInit : State) =>
+    match (runSchoolToTransferTitle p tape sInit).1 with
+    | none => none
+    | some titleState =>
+      match transition p titleState (.enter 1) with
+      | none => none
+      | some afterInit => runToGraduationStart p c storyTape afterInit
   for targetChoice in claim.group.choices.reverse do
     let mut afterVisits : MenuVisits := []
     let mut found : Option (State × Nat) := none
@@ -683,24 +720,66 @@ private def graduationChoiceAffectsGuest (p : Program) (c : Catalog) (claim : Op
     let some ⟨_, .menu _ opts⟩ := p.fetch pos0 | continue
     let afterTape := tapeFromVisits afterVisits.reverse
     let afterStoryTape := if story then mergeAnswerInputs afterTape start.inputs else storyTape
+    let left? := transition p s0 (.choose good)
     for bad in List.range opts.size do
       if bad == good then continue
       let some right := transition p s0 (.choose bad) | continue
       if story then
         match runToGraduationStart p c afterStoryTape right with
-        | none => return true
+        | none => continue
         | some altGrad => if checkAltGrad altGrad then return true
       else
-        match runSchoolToTransferTitle p afterTape right with
-        | none => return true
+        let (title?, menus) := runSchoolToTransferTitle p afterTape right
+        match title? with
         | some titleState =>
           match transition p titleState (.enter 1) with
-          | none => return true
+          | none => continue
           | some afterInit =>
             match runToGraduationStart p c afterStoryTape afterInit with
-            | none => return true
+            | none => continue
             | some altGrad => if checkAltGrad altGrad then return true
+        | none =>
+          -- Paired counterfactual repair: override one downstream menu only if BOTH `left` and
+          -- `right` complete to `graduationStart` under the same repaired tape, with `left`
+          -- preserving `guest`'s positive flags and `right` breaking them.
+          let some left := left? | continue
+          for (pos, visitIdx, chosen, optCount, _) in menus.reverse.take 5 do
+            for alt in List.range optCount do
+              if alt == chosen then continue
+              let repairedTape := overrideTapeAt afterTape pos visitIdx alt optCount
+              if let some altGrad := runSchoolToGrad repairedTape right then
+                if checkAltGrad altGrad then
+                  if let some leftGrad := runSchoolToGrad repairedTape left then
+                    if posFlagsMatch leftGrad then return true
   return false
+
+def graduationPrereqTask (p : Program) (c : Catalog) (claim : OptionGroupClaim) : Task :=
+  let choices := claim.group.choices
+  let owned := ownsChoices c claim
+  let story := c.sectionsByNode[claim.nodeId]? == some "after-story"
+  let targets := eventTargets "Graduation"
+  let card := graduationCard .tomoyo
+  let plans := (objectives c [graduationStart, card]).toOption.getD []
+  let hits := fun (db : Corpus) => db.jumps[(graduationStart, card)]?.getD #[]
+  let check := fun (names : NameMode) (start : EdgeStart) (actions : List Action) (target : State) =>
+    let visits := if story then some start.choices.current else start.choices.loaded
+    let hasContribs := visits.any fun vs =>
+      graduationChoices c choices vs &&
+      choices.all fun ch =>
+        vs.any fun (s, i) =>
+          matchesCard c ch.choiceRef.nodeId s (.choose i) {current := []} &&
+          contributes p targets s (.choose i)
+    owned && validGroupStyles choices && validProfile p names && Epoch.sameRun.permits actions &&
+    matchesCard c graduationStart start.state .advance start.choices &&
+    hasContribs &&
+    checkOptionGroupRun p c #[card] (fun _ _ => true) []
+      start.state start.choices actions target
+  let accepts := fun (cert : Certificate) =>
+    (replayStart p cert.names cert.history false).any fun start =>
+      check cert.names start cert.actions cert.target
+  { key := ("optionGroup", claim.eventKey "Graduation")
+    plans, accepts, acceptsFrom := some check, indexed := some hits
+    covered := fun db => (hits db).any fun hit => (extract db p hit).toOption.any accepts }
 
 def graduationTask (p : Program) (c : Catalog) (claim : OptionGroupClaim)
     (guest : Guide.GraduationGuest) : Task :=
@@ -871,6 +950,8 @@ def optionGroupTasks (p : Program) (c : Catalog) (ch : Guide.Section) : Array Ta
               if let some bp := role.bypass then
                 work := work.push (graduationBypassTask p c claim guest bp)
             | _ => pure ()
+        else
+          work := work.push (graduationPrereqTask p c claim)
         continue
       let targets := eventTargets evName
       if targets.isEmpty then continue

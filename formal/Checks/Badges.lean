@@ -110,7 +110,7 @@ def badgeTests (sections : Array Guide.Section) (table : Guide.Menus) (db : Corp
   let ogRows := sections.flatMap (optionGroupFindings program c · db ogProved)
   let ogContribRows := ogRows.filter (·.kind == "optionGroup")
   let ogRoleRows := ogRows.filter (·.kind == "optionGroupRole")
-  unless ogContribRows.size == 103 && ogRoleRows.size == 17 && ogRows.all (·.status == "PASS") do
+  unless ogContribRows.size == 103 && ogRoleRows.size == 14 && ogRows.all (·.status == "PASS") do
     throw (IO.userError s!"unexpected optionGroup results: contrib={ogContribRows.size}, role={ogRoleRows.size}, failed={(ogRows.filter (·.status != "PASS")).map (fun f => s!"{f.kind}:{f.id}({f.status}:{f.message})")}")
   -- Keep the real school save and cut the replay before Tomoyo's appearance.
   let key := ("optionGroup", "nagisa_0300/0:Graduation")
@@ -224,15 +224,15 @@ def badgeTests (sections : Array Guide.Section) (table : Guide.Menus) (db : Corp
       (optionGroupFindings program c wrongGuestCh db wrongGuestProved).any (fun f =>
         f.id == "apr15_0170/0:Graduation" && (f.status == "ERROR" || f.status == "EVIDENCE_GAP")) do
     throw (IO.userError "wrong graduationGuest (twins) on apr15_0170[0] was accepted")
-  -- Negative control 7: false required role on bypassable groups apr19_0120[0] and nagisa_0300[1].
-  let apr19 := c.chapters[c.sectionsByNode["apr19_0120"]!]!
-  let some apr19Claim := (optionGroupClaims apr19).find? (·.nodeId == "apr19_0120")
-    | throw (IO.userError "missing apr19_0120 group")
-  let falseReqApr19 := setGroups apr19 "apr19_0120"
+  -- Negative control 7: false required role on bypassable groups apr19_0230[0] and nagisa_0300[1].
+  let apr19 := c.chapters[c.sectionsByNode["apr19_0230"]!]!
+  let some apr19Claim := (optionGroupClaims apr19).find? (·.nodeId == "apr19_0230")
+    | throw (IO.userError "missing apr19_0230 group")
+  let falseReqApr19 := setGroups apr19 "apr19_0230"
     #[{apr19Claim.group with eventRoles := some #[⟨"64HIT", .required, none⟩]}]
   unless (optionGroupFindings program c falseReqApr19 db ogProved).any (fun f =>
-      f.kind == "optionGroupRole" && f.id == "apr19_0120/0:64HIT" && f.status == "ERROR") do
-    throw (IO.userError "false required role on bypassable apr19_0120[0] was accepted")
+      f.kind == "optionGroupRole" && f.id == "apr19_0230/0:64HIT" && f.status == "ERROR") do
+    throw (IO.userError "false required role on bypassable apr19_0230[0] was accepted")
   let nagisa := c.chapters[c.sectionsByNode["nagisa_0300"]!]!
   let origNagisaGroups := ((nagisa.nodes.find? (·.id == "nagisa_0300")).bind (·.comment) |>.bind (·.optionGroups)).getD #[]
   let ng0 := origNagisaGroups[0]!
@@ -257,5 +257,18 @@ def badgeTests (sections : Array Guide.Section) (table : Guide.Menus) (db : Corp
   unless (optionGroupFindings program c apr15 db withoutGradRole).any (fun f =>
       f.kind == "optionGroupRole" && f.id == "apr15_0170/0:Graduation" && f.status == "EVIDENCE_GAP") do
     throw (IO.userError "required Graduation role on apr15_0170[0] passed without a checked witness")
+  -- Negative control 10: a route-ending choice (apr15_0260[0], whose sibling exits Nagisa route
+  -- without reaching graduationStart) must NOT be accepted as guest-specific attribution evidence.
+  let some nagisaEntryClaim := (optionGroupClaims apr15).find? (·.nodeId == "apr15_0260")
+    | throw (IO.userError "missing apr15_0260 group")
+  let routeEndingGuestCh := setGroups apr15 "apr15_0260"
+    #[{nagisaEntryClaim.group with graduationGuest := some .tomoyo}]
+  let routeEndingTasks := (optionGroupTasks program c routeEndingGuestCh).filter
+    (·.key.2 == "apr15_0260/0:Graduation")
+  let routeEndingProved ← replayProofs program routeEndingTasks db
+  unless routeEndingTasks.size == 1 &&
+      (optionGroupFindings program c routeEndingGuestCh db routeEndingProved).any (fun f =>
+        f.kind == "optionGroup" && f.id == "apr15_0260/0:Graduation" && f.status == "EVIDENCE_GAP") do
+    throw (IO.userError "route-ending choice apr15_0260[0] was accepted as Tomoyo graduation guest attribution")
 
 end Clannad.Verify

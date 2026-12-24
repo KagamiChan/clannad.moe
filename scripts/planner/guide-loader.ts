@@ -370,10 +370,11 @@ export function loadGuide(source: URL | typeof readGuideJson = root) {
     const graduationSlot = eventMarks.indexOf('Graduation')
     for (const group of node.comment?.optionGroups ?? []) {
       const hasGraduation = graduationSlot >= 0 && Boolean(group.events[graduationSlot])
-      check(
-        hasGraduation === (group.graduationGuest !== undefined),
-        'graduationGuest mismatch with Graduation event flag at ' + node.id,
-      )
+      if (group.graduationGuest !== undefined) {
+        check(hasGraduation, 'graduationGuest mismatch with Graduation event flag at ' + node.id)
+      } else if (hasGraduation && group.eventRoles !== undefined) {
+        check(false, 'graduationGuest mismatch with Graduation event flag at ' + node.id)
+      }
       for (const { choiceRef } of group.choices) {
         const target = resolve(choiceRef, 'option chip')
         check(target.kind === 'option' && target.id !== node.id, 'invalid option chip at ' + node.id)

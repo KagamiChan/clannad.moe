@@ -327,6 +327,13 @@
               }
             ]
           }
+        ],
+        "selectRefs": [
+          {
+            "kind": "node",
+            "sectionId": "after-story",
+            "nodeId": "after_story_1250"
+          }
         ]
       }
     },
@@ -518,6 +525,13 @@
                 "role": "contributing"
               }
             ]
+          }
+        ],
+        "selectRefs": [
+          {
+            "kind": "node",
+            "sectionId": "after-story",
+            "nodeId": "after_story_1250"
           }
         ]
       }
@@ -1319,6 +1333,13 @@
                 "role": "contributing"
               }
             ]
+          }
+        ],
+        "selectRefs": [
+          {
+            "kind": "node",
+            "sectionId": "after-story",
+            "nodeId": "after_story_1250"
           }
         ]
       }
@@ -4143,6 +4164,18 @@
               }
             ]
           }
+        ],
+        "selectRefs": [
+          {
+            "kind": "node",
+            "sectionId": "public/apr-22",
+            "nodeId": "apr22_0190"
+          },
+          {
+            "kind": "node",
+            "sectionId": "after-story",
+            "nodeId": "after_story_1250"
+          }
         ]
       }
     },
@@ -5116,6 +5149,23 @@
                 }
               }
             ]
+          }
+        ],
+        "selectRefs": [
+          {
+            "kind": "node",
+            "sectionId": "public/apr-15",
+            "nodeId": "apr15_0290"
+          },
+          {
+            "kind": "node",
+            "sectionId": "public/apr-15",
+            "nodeId": "apr15_0300"
+          },
+          {
+            "kind": "node",
+            "sectionId": "after-story",
+            "nodeId": "after_story_1250"
           }
         ]
       }

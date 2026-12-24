@@ -85,15 +85,15 @@
       "expectedStage": "lean-verify"
     },
     {
-      "id": "option-groups-apr19-0120-false-required",
+      "id": "option-groups-apr19-0230-false-required",
       "family": "optionGroups",
-      "description": "Change bypassable apr19_0120 optionGroups[0] 64HIT role from 'alternative' to 'required', falsely claiming necessity despite the apr18_0560 bypass.",
+      "description": "Change bypassable apr19_0230 optionGroups[0] 64HIT role from 'alternative' to 'required', falsely claiming necessity despite the apr18_0560 bypass.",
       "file": "sections/public/apr-19.json",
       "patches": [
-        { "op": "test", "path": "/nodes/11/id", "value": "apr19_0120" },
+        { "op": "test", "path": "/nodes/36/id", "value": "apr19_0230" },
         {
           "op": "replace",
-          "path": "/nodes/11/comment/optionGroups/0/eventRoles/0",
+          "path": "/nodes/36/comment/optionGroups/0/eventRoles/0",
           "value": { "event": "64HIT", "role": "required" }
         }
       ],

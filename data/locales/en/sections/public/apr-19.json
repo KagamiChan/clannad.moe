@@ -44,7 +44,7 @@
     "node.apr19_0200.text": "April 18: A girl enters the reference room after class",
     "node.apr19_0230.text": "Where to go in the old school building (1)",
     "node.apr19_0230.comment.title": "Where to go in the old school building",
-    "node.apr19_0230.comment.summary": "With nothing to do after school, Tomoya tries to decide where to go.",
+    "node.apr19_0230.comment.summary": "With nothing to do after school, Tomoya tries to decide where to go. Yukine can join {7}.",
     "node.apr19_0230.comment.caution": "",
     "node.apr19_0240.text": "To the library",
     "node.apr19_0250.text": "To the club rooms",
@@ -63,6 +63,7 @@
     "node.apr19_0330.comment.summary": "",
     "node.apr19_0330.comment.caution": "",
     "node.apr19_0330.comment.eventNote": "",
-    "node.apr19_0330.comment.select": "Choosing {1} at {0} on April 18 closed {2}. Alongside {3} and {4}, {5} appears in place of {6}."
+    "node.apr19_0330.comment.select": "Choosing {1} at {0} on April 18 closed {2}. Alongside {3} and {4}, {5} appears in place of {6}.",
+    "node.apr19_0120.comment.optionNote.0": "Yukine can join {2}. If you chose {1} at {0} on April 18, this choice has no effect."
   }
 }

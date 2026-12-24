@@ -44,7 +44,7 @@
     "node.apr19_0200.text": "18日、授業後、資料室に入ってきた少女",
     "node.apr19_0230.text": "旧校舎での行き先（1）",
     "node.apr19_0230.comment.title": "旧校舎での行き先",
-    "node.apr19_0230.comment.summary": "放課後、暇を持て余した朋也は行き先を考える。",
+    "node.apr19_0230.comment.summary": "放課後、暇を持て余した朋也は行き先を考える。条件次第で有紀寧が{7}に参加する。",
     "node.apr19_0230.comment.caution": "",
     "node.apr19_0240.text": "図書室へ",
     "node.apr19_0250.text": "部室へ",
@@ -63,6 +63,7 @@
     "node.apr19_0330.comment.summary": "",
     "node.apr19_0330.comment.caution": "",
     "node.apr19_0330.comment.eventNote": "",
-    "node.apr19_0330.comment.select": "4月18日の{0}で{1}を選ぶと{2}には進めない。{3}と{4}に加え、{6}の代わりに{5}が出る。"
+    "node.apr19_0330.comment.select": "4月18日の{0}で{1}を選ぶと{2}には進めない。{3}と{4}に加え、{6}の代わりに{5}が出る。",
+    "node.apr19_0120.comment.optionNote.0": "条件次第で有紀寧が{2}に参加する。4月18日に{0}で{1}を選んでいれば、ここでの選択は影響しない。"
   }
 }

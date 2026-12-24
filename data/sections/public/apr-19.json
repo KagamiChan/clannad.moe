@@ -302,16 +302,24 @@
               false,
               false
             ],
-            "eventRoles": [
-              {
-                "event": "64HIT",
-                "role": "alternative",
-                "bypass": {
-                  "sectionId": "public/apr-18",
-                  "nodeId": "apr18_0560"
-                }
-              }
-            ]
+            "eventNoteId": "node.apr19_0120.comment.optionNote.0"
+          }
+        ],
+        "selectRefs": [
+          {
+            "kind": "node",
+            "sectionId": "public/apr-18",
+            "nodeId": "apr18_0550"
+          },
+          {
+            "kind": "node",
+            "sectionId": "public/apr-18",
+            "nodeId": "apr18_0560"
+          },
+          {
+            "kind": "node",
+            "sectionId": "tomoyo",
+            "nodeId": "tomoyo_0520"
           }
         ]
       }
@@ -1018,6 +1026,11 @@
             "kind": "route",
             "routeId": "yukine",
             "effect": "enter"
+          },
+          {
+            "kind": "node",
+            "sectionId": "tomoyo",
+            "nodeId": "tomoyo_0520"
           }
         ],
         "optionGroups": [

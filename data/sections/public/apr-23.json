@@ -1873,6 +1873,13 @@
               }
             ]
           }
+        ],
+        "selectRefs": [
+          {
+            "kind": "node",
+            "sectionId": "after-story",
+            "nodeId": "after_story_1250"
+          }
         ]
       }
     },

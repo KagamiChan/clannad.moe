@@ -44,7 +44,7 @@
     "node.apr19_0200.text": "18日，下课后，走进资料室的女孩",
     "node.apr19_0230.text": "来到旧教学楼后的去向（一）",
     "node.apr19_0230.comment.title": "来到旧教学楼后的去向",
-    "node.apr19_0230.comment.summary": "放学后，无聊的朋也正在决定着之后的去处。",
+    "node.apr19_0230.comment.summary": "放学后，无聊的朋也正在决定着之后的去处。有纪宁有条件参与{7}。",
     "node.apr19_0230.comment.caution": "",
     "node.apr19_0240.text": "去图书室",
     "node.apr19_0250.text": "去活动室",
@@ -63,6 +63,7 @@
     "node.apr19_0330.comment.summary": "",
     "node.apr19_0330.comment.caution": "",
     "node.apr19_0330.comment.eventNote": "",
-    "node.apr19_0330.comment.select": "4月18日在{0}选了{1}，就无法再进入{2}。这里除{3}和{4}外，原来的{6}会变为{5}。"
+    "node.apr19_0330.comment.select": "4月18日在{0}选了{1}，就无法再进入{2}。这里除{3}和{4}外，原来的{6}会变为{5}。",
+    "node.apr19_0120.comment.optionNote.0": "有纪宁有条件参与{2}。若4月18日在{0}选过{1}，此处的选择没有影响。"
   }
 }

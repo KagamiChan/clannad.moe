@@ -1356,11 +1356,7 @@
             "eventRoles": [
               {
                 "event": "Graduation",
-                "role": "alternative",
-                "bypass": {
-                  "sectionId": "nagisa",
-                  "nodeId": "nagisa_1150"
-                }
+                "role": "contributing"
               }
             ]
           }
@@ -1538,13 +1534,21 @@
             "eventRoles": [
               {
                 "event": "Graduation",
-                "role": "alternative",
-                "bypass": {
-                  "sectionId": "nagisa",
-                  "nodeId": "nagisa_1150"
-                }
+                "role": "contributing"
               }
             ]
+          }
+        ],
+        "selectRefs": [
+          {
+            "kind": "node",
+            "sectionId": "nagisa",
+            "nodeId": "nagisa_1660"
+          },
+          {
+            "kind": "node",
+            "sectionId": "after-story",
+            "nodeId": "after_story_1250"
           }
         ]
       }

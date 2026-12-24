@@ -84,7 +84,7 @@ def eventEffect (targets : Array String) (scene line answer : Nat) :
   else match scene, line with
   | 415, 1341 => forEvents nagisa (.increment 0) true
   | 415, 1500 => forEvents nagisa (.increment 1) true
-  | 415, 1796 => forEvents ("Basketball" :: "Master" :: nagisa) (.increment 2) true
+  | 415, 1796 => forEvents ("Graduation" :: "Basketball" :: "Master" :: nagisa) (.increment 2) true
   | 416, 1170 => forEvents ["Spell"] (.increment 3) true
   | 6421, 104 => forEvents ["FakeGF"] (.increment 10) true
   | 5423, 438 => forEvents ["Spell", "FakeGF"] (.visit 5423 494) true
@@ -153,7 +153,8 @@ def validGroupEvents (events : Array Bool) : Bool :=
 /-- Structural validity of `graduationGuest` and `eventRoles` on an `OptionGroup`. -/
 def validGroupRoles (group : Guide.OptionGroup) : Bool := Id.run do
   let hasGrad := group.events[7]?.getD false
-  if hasGrad != group.graduationGuest.isSome then return false
+  if group.graduationGuest.isSome && !hasGrad then return false
+  if hasGrad && group.eventRoles.isSome && group.graduationGuest.isNone then return false
   let some roles := group.eventRoles | return true
   let mut seen : Array String := #[]
   for entry in roles do

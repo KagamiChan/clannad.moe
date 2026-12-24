@@ -45,7 +45,7 @@
     "node.apr15_0230.comment.caution": "",
     "node.apr15_0230.comment.eventNote": "",
     "node.apr15_0260.text": "Remembering the girl in the courtyard at lunch",
-    "node.apr15_0260.comment.summary": "Meeting Nagisa keeps {0} and {1} open and affects {3}; later choices determine the basketball team. Adds 8 hits to {6}. Nagisa can appear in {2} only if Tomoyo is ineligible, and may also appear in the {4} and {5} (Akio may also join the {4}).",
+    "node.apr15_0260.comment.summary": "",
     "node.apr15_0260.comment.caution": "",
     "node.apr15_0270.text": "I feel concerned",
     "node.apr15_0280.text": "I don't feel concerned",
@@ -67,6 +67,7 @@
     "node.apr15_0170.comment.select": "Choosing {0} → {1} keeps {2} open. For {7}, you also need the earlier sequence {3} → {4}. Either {5} or {6} rules it out.",
     "node.apr15_0290.comment.select": "Choose {0} for the first of three hallway talks required for {3}. Talk to her again at {1} on April 17 and {2} on April 18.",
     "node.apr15_0110.comment.rule.0": "{0} → {1}",
-    "node.apr15_0110.comment.rule.1": "Both {8} and {9} require these two choices. Neither requires {13}. To keep {2} and {3} open, also choose {13}."
+    "node.apr15_0110.comment.rule.1": "Both {8} and {9} require these two choices. Neither requires {13}. To keep {2} and {3} open, also choose {13}.",
+    "node.apr15_0260.comment.optionNote.0": "• Meeting Nagisa keeps {0} and {1} open and affects {3}. Later choices determine the basketball team and {4} guests.\n• This adds 8 hits to {7}. Nagisa can appear in {2} only if Tomoyo is ineligible. Nagisa may also appear in the {5} and {6}. Akio may also join the {5}."
   }
 }
