@@ -476,7 +476,6 @@
     {
       "id": "apr24_0850",
       "kind": "condition",
-      "conditionBasis": "routeState",
       "textId": "node.apr24_0850.text",
       "jumps": [],
       "clicks": {
@@ -1434,7 +1433,6 @@
     {
       "id": "apr24_0490",
       "kind": "condition",
-      "conditionBasis": "sourceGuard",
       "textId": "node.apr24_0490.text",
       "boardId": "group_apr24_0350",
       "jumps": [],
@@ -2311,7 +2309,6 @@
           }
         }
       ],
-      "conditionBasis": "routeState",
       "conditionFormula": {
         "kind": "picked",
         "ref": {

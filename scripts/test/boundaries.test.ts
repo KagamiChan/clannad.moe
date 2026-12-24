@@ -259,7 +259,7 @@ test('Lean scripts and core stay independent of web and covered by Lean verifica
     'packages/web/vite.config.ts',
     'scripts/test/boundaries.test.ts',
     'scripts/web/generate-guide.ts',
-    'scripts/web/check-geometry.ts',
+    'scripts/test/geometry.test.ts',
     '.oxlintrc.json',
     '.oxfmtrc.json',
     'package.json',

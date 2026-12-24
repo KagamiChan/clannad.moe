@@ -1285,7 +1285,6 @@
     {
       "id": "apr22_0440",
       "kind": "condition",
-      "conditionBasis": "sourceGuard",
       "textId": "node.apr22_0440.text",
       "boardId": "group_apr22_0440",
       "jumps": [],
@@ -1819,7 +1818,6 @@
     {
       "id": "apr22_0820",
       "kind": "condition",
-      "conditionBasis": "routeState",
       "textId": "node.apr22_0820.text",
       "boardId": "group_apr22_0690",
       "jumps": [],
