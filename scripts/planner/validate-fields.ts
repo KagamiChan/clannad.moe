@@ -1,4 +1,4 @@
-import { formulaBranches } from '@clannad/core/condition-formula'
+import { formulaBranches, formulaOutcomes, isDisplayableFormula } from '@clannad/core/condition-formula'
 import { z } from 'zod'
 import { classifyDetailNode, nodeSchemas } from '@clannad/core/node-schema'
 import type { ConditionFormula, Edge, NeutralSection, NeutralNode } from '@clannad/core/types'
@@ -143,7 +143,53 @@ export function validCommentTarget(kind: string): boolean {
   return ['option', 'selection', 'condition', 'quit'].includes(kind)
 }
 
-export const schemas = nodeSchemas(z)
+/**
+ * Strictly shrinking legacy allowlist of nodes permitted to carry unverified
+ * `comment.rules` prose, mapped to their maximum allowed rule count.
+ * Never add new node IDs or increase counts; delete entries as nodes migrate.
+ */
+export const LEGACY_COMMENT_RULES_ALLOWLIST: Readonly<Record<string, number>> = {
+  apr15_0110: 2,
+  apr17_0450: 3,
+  apr18_0290: 2,
+  apr20_0270: 3,
+}
+
+export function checkFormulaRef(
+  sectionId: string,
+  section: NeutralSection,
+  node: NeutralNode,
+  nodeIndex: ReadonlyMap<string, { sectionId: string; node: NeutralNode }>,
+  check: Check,
+): void {
+  if (node.formulaRef === undefined) return
+  const target = nodeIndex.get(node.formulaRef.nodeId)
+  check(
+    target !== undefined && target.sectionId === node.formulaRef.sectionId,
+    `${node.id}: formulaRef target ${node.formulaRef.sectionId}/${node.formulaRef.nodeId} does not exist`,
+  )
+  check(
+    node.formulaRef.sectionId === sectionId,
+    `${node.id}: formulaRef must target a condition in the same section (${sectionId})`,
+  )
+  const validTarget =
+    target?.node.kind === 'condition' &&
+    target.node.conditionFormula !== undefined &&
+    isDisplayableFormula(target.node.conditionFormula)
+  check(
+    validTarget,
+    `${node.id}: formulaRef target ${node.formulaRef.nodeId} must be a condition with a displayable conditionFormula`,
+  )
+  if (validTarget && node.formulaRef.sectionId === sectionId && node.kind === 'condition') {
+    try {
+      formulaOutcomes(section, node.id, target.node.id)
+    } catch (error) {
+      check(false, `${node.id}: ${error instanceof Error ? error.message : String(error)}`)
+    }
+  }
+}
+
+export const schemas = nodeSchemas(z, { commentRulesAllowlist: LEGACY_COMMENT_RULES_ALLOWLIST })
 
 export function checkNodeSchema(section: NeutralSection, liveMenus: ReadonlySet<string>, check: Check) {
   const local = new Map(section.nodes.map((n) => [n.id, n]))

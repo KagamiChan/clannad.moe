@@ -95,6 +95,7 @@ export type GraphNode = {
   jumps: (GuideJump & { target: { sectionId: string; nodeId: string }; retry?: RetryRule })[]
   conditionFormula?: ConditionFormula
   conditionRef?: { sectionId: string; nodeId: string }
+  formulaRef?: ChoiceRef
   choiceRef?: ChoiceRef
   skipBadge?: 'ui_includes_skipped' | 'ui_untrigger'
   includesSkipped?: boolean

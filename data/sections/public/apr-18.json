@@ -746,41 +746,6 @@
           {
             "kind": "node",
             "sectionId": "public/apr-18",
-            "nodeId": "apr18_0320"
-          },
-          {
-            "kind": "node",
-            "sectionId": "public/apr-18",
-            "nodeId": "apr18_0310"
-          },
-          {
-            "kind": "node",
-            "sectionId": "public/apr-18",
-            "nodeId": "apr18_0320"
-          },
-          {
-            "kind": "node",
-            "sectionId": "public/apr-18",
-            "nodeId": "apr18_0300"
-          },
-          {
-            "kind": "node",
-            "sectionId": "public/apr-18",
-            "nodeId": "apr18_0310"
-          },
-          {
-            "kind": "node",
-            "sectionId": "public/apr-18",
-            "nodeId": "apr18_0320"
-          },
-          {
-            "kind": "node",
-            "sectionId": "public/apr-18",
-            "nodeId": "apr18_0300"
-          },
-          {
-            "kind": "node",
-            "sectionId": "public/apr-18",
             "nodeId": "apr18_0310"
           },
           {
@@ -860,24 +825,12 @@
         ],
         "rules": [
           {
-            "kind": "case",
+            "kind": "outcome",
             "textId": "node.apr18_0290.comment.rule.0"
           },
           {
-            "kind": "case",
+            "kind": "outcome",
             "textId": "node.apr18_0290.comment.rule.1"
-          },
-          {
-            "kind": "case",
-            "textId": "node.apr18_0290.comment.rule.2"
-          },
-          {
-            "kind": "outcome",
-            "textId": "node.apr18_0290.comment.rule.3"
-          },
-          {
-            "kind": "outcome",
-            "textId": "node.apr18_0290.comment.rule.4"
           }
         ]
       }

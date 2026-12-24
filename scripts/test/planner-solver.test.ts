@@ -1,19 +1,16 @@
-import { variant, withoutPruning } from './planner-variant.ts'
 import { historyDiagram } from '../planner/history-diagram.ts'
 import type { History } from '@clannad/core/planner-transition'
 import assert from 'node:assert/strict'
 import { test } from 'vitest'
-import { createPathPlanner, type Plan, type RunHistory } from '@clannad/core/path-planner'
-import type { PlannerNode } from '@clannad/core/planner-types'
+import { createPathPlanner, type RunHistory } from '@clannad/core/path-planner'
+import type { PlannerGraph, PlannerNode } from '@clannad/core/planner-types'
 import { plannerClearKey, setOrbCount } from '@clannad/core/save'
 import { data } from './planner-snapshot.ts'
 import { planner, unlocked, fixture } from './planner-fixture.ts'
 
-const uncached = await variant(
-  withoutPruning,
-  ['if (budget >= 0 && base)', 'if (false)'],
-  ['school ? undefined : remember', 'undefined'],
-)
+type PlannerTestOptions = Parameters<typeof createPathPlanner>[2]
+const uncached = (graph: PlannerGraph) =>
+  createPathPlanner(graph, 'normal', { disablePruning: true, disableMemo: true, disableWitnessCache: true })
 const accepts = (key: string, ...values: string[]) => ({ kind: 'history' as const, key, accepts: values })
 const decoy: PlannerNode = {
   id: 'locked',
@@ -50,17 +47,16 @@ test('a recovery witness reaches the resume node before applying its updates', (
   assert.deepEqual(resume, uncached(graph).recoveryQuestions(plan, 'end', [], history)[0])
 })
 
-async function counterexample(nodes: PlannerNode[], ...edits: [string, string][]) {
+function counterexample(nodes: PlannerNode[], options: PlannerTestOptions) {
   const graph = fixture([...nodes, decoy, endNode])
   const oracle = uncached(graph).plan('end', [])
   assert.equal(oracle.status, 'reachable')
   assert.deepEqual(createPathPlanner(graph).plan('end', []), oracle)
-  const broken = await variant(...edits)
-  assert.notEqual(broken(graph).plan('end', []).status, oracle.status)
+  assert.notEqual(createPathPlanner(graph, 'normal', options).plan('end', []).status, oracle.status)
 }
 
-test('fault injection: stack-relative failure cannot close another entry into a cycle', async () => {
-  await counterexample(
+test('fault injection: stack-relative failure cannot close another entry into a cycle', () => {
+  counterexample(
     [
       { id: 'X', section: 0, edges: [{ to: 'A' }, { to: 'B' }] },
       { id: 'A', section: 0, pick: ['X', 'A'], edges: [{ to: 'H' }] },
@@ -68,14 +64,14 @@ test('fault injection: stack-relative failure cannot close another entry into a 
       { id: 'H', section: 0, edges: [{ to: 'J' }, { to: 'end', gates: [accepts('X', 'B')] }, { to: 'locked' }] },
       { id: 'J', section: 0, edges: [{ to: 'H' }] },
     ],
-    ['!result && frame.low >= frame.depth', '!result'],
+    { faultIgnoreStackLow: true },
   )
 })
 
-test('fault injection: a fresh option advances a loop that a repeat cannot', async () => {
+test('fault injection: a fresh option advances a loop that a repeat cannot', () => {
   // Reproduce the old observation-only stack identity. With full answer
   // tracking, writing Y also advances the first entry through P.
-  await counterexample(
+  counterexample(
     [
       { id: 'X', section: 0, edges: [{ to: 'prior' }, { to: 'H' }] },
       { id: 'prior', section: 0, pick: ['P', 'P'], edges: [{ to: 'H' }] },
@@ -93,25 +89,23 @@ test('fault injection: a fresh option advances a loop that a repeat cannot', asy
       { id: 'dead', section: 0, edges: [] },
       { id: 'P', section: 0, seen: true, pick: ['Y', 'win'], edges: [{ to: 'H' }] },
     ],
-    ['if (cycleFacts.has(node.id)) retryMask', 'if (op.key === op.value) retryMask'],
-    ['ancestor.reads |= progress', ''],
-    ['frame.reads |= progress', ''],
+    { faultObservationOnlyRetry: true },
   )
 })
 
-test('fault injection: failed sibling guards must contribute their reads', async () => {
-  await counterexample(
+test('fault injection: failed sibling guards must contribute their reads', () => {
+  counterexample(
     [
       { id: 'X', section: 0, edges: [{ to: 'A' }, { to: 'B' }] },
       { id: 'A', section: 0, pick: ['X', 'A'], edges: [{ to: 'H' }] },
       { id: 'B', section: 0, pick: ['X', 'B'], edges: [{ to: 'H' }] },
       { id: 'H', section: 0, edges: [{ to: 'end', gates: [accepts('X', 'B')] }, { to: 'locked' }] },
     ],
-    ['if (active && !gate.school)', 'if (false)'],
+    { faultDropGuardReads: true },
   )
 })
 
-test('fault injection: exhaustion of a bypass probe proves neither outcome', async () => {
+test('fault injection: exhaustion of a bypass probe proves neither outcome', () => {
   const graph = fixture([
     { id: 'X', section: 0, edges: [{ to: 'menu' }, { to: 'end' }] },
     { id: 'menu', section: 0, menu: true, edges: [{ to: 'A' }, { to: 'B' }] },
@@ -119,17 +113,14 @@ test('fault injection: exhaustion of a bypass probe proves neither outcome', asy
     { id: 'B', section: 0, pick: ['menu', 'B'], edges: [] },
     endNode,
   ])
-  const probe = (make: typeof createPathPlanner) => make(graph).plan('end', []).choices[0].conditional
-  assert.equal(probe(uncached), true)
-  const limit: [string, string] = ['(start, initial, 500)', '(start, initial, 1)']
-  const expected = probe(await variant(limit, ['if (budget >= 0 && base)', 'if (false)']))
+  const probe = (options?: PlannerTestOptions) =>
+    createPathPlanner(graph, 'normal', options).plan('end', []).choices[0].conditional
+  assert.equal(uncached(graph).plan('end', []).choices[0].conditional, true)
+  const expected = probe({ bypassProbeLimit: 1, disableMemo: true })
   assert.equal(expected, 'unknown')
-  assert.equal(probe(await variant(limit)), expected)
-  for (const value of ['true', 'false']) {
-    assert.notEqual(
-      probe(await variant(limit, ["attempt.limited ? 'unknown'", 'attempt.limited ? ' + value])),
-      expected,
-    )
+  assert.equal(probe({ bypassProbeLimit: 1 }), expected)
+  for (const limitedConditional of [true, false]) {
+    assert.notEqual(probe({ bypassProbeLimit: 1, limitedConditional }), expected)
   }
 })
 
@@ -215,14 +206,14 @@ test('shared questions rewind at their route occurrence and preserve earlier cho
   )
 })
 
-test('rewind preserves strict causal predecessors across all sections', async () => {
+test('rewind preserves strict causal predecessors across all sections', () => {
   const nodes = new Map(data.nodes.map((n) => [n.id, n]))
-  const traced = (
-    await variant([
-      'if (!accepts.length) return',
-      'if (!accepts.length) return; return { key, accepts, retained: trial.current }',
-    ])
-  )(data)
+  let lastRetained: History | undefined
+  const traced = createPathPlanner(data, 'normal', {
+    onRewind({ retained }) {
+      lastRetained = retained
+    },
+  })
   const covered = new Set<string>()
   const reach = new Map<string, Set<string>>()
   const descendants = (from: string) => {
@@ -259,6 +250,7 @@ test('rewind preserves strict causal predecessors across all sections', async ()
       const multi = { ...prefix, [prior.at(-1)![0]]: null, [last]: alternative }
       if (check(multi) !== 'unavailable') continue
       for (const current of [single, multi]) {
+        lastRetained = undefined
         const gate = traced.rewind(id, progress, { start, current })
         assert.ok(gate?.accepts.length, JSON.stringify({ id, start, current }))
         if (current === single) assert.equal(gate.key, last)
@@ -269,9 +261,9 @@ test('rewind preserves strict causal predecessors across all sections', async ()
             return descendants(from).has(blamed) && !descendants(blamed).has(from)
           }),
         )
-        assert.ok('retained' in gate)
-        for (const [key, value] of Object.entries(upstream)) assert.equal((gate.retained as History)[key], value)
-        if (current === single) assert.deepEqual(gate.retained, prefix)
+        assert.ok(lastRetained !== undefined)
+        for (const [key, value] of Object.entries(upstream)) assert.equal(lastRetained[key], value)
+        if (current === single) assert.deepEqual(lastRetained, prefix)
         for (const value of gate.accepts) {
           assert.notEqual(
             check({ ...upstream, [gate.key]: value }),
@@ -373,7 +365,7 @@ test('Fuko’s second good ending verifies the hallway call even when the prank 
   )
 })
 
-test('mid-game resume keeps join caches bounded, canonicalizes join keys, and rejects invalid deferred paths', async () => {
+test('mid-game resume keeps join caches bounded, canonicalizes join keys, and rejects invalid deferred paths', () => {
   // Prefix forces (M1=A => M2=C) and (M1=B => M2=D) before resume node R.
   // Suffix branch 1 requires incompatible (M1=A, M2=D) in fewer gates (must be rejected at targetId).
   // Suffix branches 2 & 3 require equivalent (M1=B, M2=D) accumulated in opposite gate orders.
@@ -433,44 +425,39 @@ test('mid-game resume keeps join caches bounded, canonicalizes join keys, and re
   assert.equal(uncached(impossible).plan('end', [], { start: 'R' }).status, 'unavailable')
 
   // Verify bounded analysis.caches growth and canonical joins cache reuse.
-  const instrumented = await variant(
-    [
-      'const workspace = new Map<string, ReturnType<typeof prepare>>()',
-      'const workspace = new Map<string, ReturnType<typeof prepare>>(); let maxCaches = 0',
-    ],
-    [
-      'const result = search(target, progress, history, replay, { workspace, feasibilityOnly, historyOnly })',
-      'const result = search(target, progress, history, replay, { workspace, feasibilityOnly, historyOnly }); for (const a of workspace.values()) maxCaches = Math.max(maxCaches, a.caches.size)',
-    ],
-    ['if (!changed) return result', 'if (!changed) return { ...result, maxCaches } as Plan'],
-  )
-  const syntheticChecked = instrumented(graph).plan('end', [], { start: 'R' }) as Plan & { maxCaches?: number }
-  assert.ok(
-    (syntheticChecked.maxCaches ?? 0) <= 1,
-    `expected bounded analysis.caches, got ${syntheticChecked.maxCaches}`,
-  )
+  let syntheticMaxCaches = 0
+  const syntheticInstrumented = createPathPlanner(graph, 'normal', {
+    onResolveStep(size) {
+      syntheticMaxCaches = Math.max(syntheticMaxCaches, size)
+    },
+  })
+  syntheticInstrumented.plan('end', [], { start: 'R' })
+  assert.ok(syntheticMaxCaches <= 1, `expected bounded analysis.caches, got ${syntheticMaxCaches}`)
 
   // Verify canonical joins key reuse when equivalent evidence is accumulated in different orders.
-  const joinsInstrumented = await variant(
-    ['const joins = new Map<string, boolean>()', 'const joins = new Map<string, boolean>(); let joinMisses = 0'],
-    ['if (!joins.has(key)) {', 'if (!joins.has(key)) { joinMisses++'],
-    [
-      "return blank('blocked', blockers)",
-      "return { ...blank('blocked', blockers), joinMisses, joinsSize: joins.size } as Plan",
-    ],
-  )
-  const reordered = joinsInstrumented(graph).plan('end', [], { start: 'R' }) as Plan & {
-    joinMisses?: number
-    joinsSize?: number
-  }
-  assert.equal(reordered.joinMisses, reordered.joinsSize)
-  assert.ok((reordered.joinsSize ?? 99) <= 3, `expected canonical joins reuse, got ${reordered.joinsSize}`)
+  let joinMisses = 0
+  let joinsSize: number | undefined
+  const joinsInstrumented = createPathPlanner(graph, 'normal', {
+    onJoinMiss() {
+      joinMisses++
+    },
+    onJoinsSize(size) {
+      joinsSize = size
+    },
+  })
+  joinsInstrumented.plan('end', [], { start: 'R' })
+  assert.equal(joinMisses, joinsSize)
+  assert.ok((joinsSize ?? 99) <= 3, `expected canonical joins reuse, got ${joinsSize}`)
 
-  const corpusChecked = instrumented(data).plan('apr23_0560', [], { start: 'apr19_0010' }) as Plan & {
-    maxCaches?: number
-  }
+  let corpusMaxCaches = 0
+  const corpusInstrumented = createPathPlanner(data, 'normal', {
+    onResolveStep(size) {
+      corpusMaxCaches = Math.max(corpusMaxCaches, size)
+    },
+  })
+  const corpusChecked = corpusInstrumented.plan('apr23_0560', [], { start: 'apr19_0010' })
   assert.equal(corpusChecked.status, 'blocked')
-  assert.ok((corpusChecked.maxCaches ?? 0) <= 1, `expected bounded analysis.caches, got ${corpusChecked.maxCaches}`)
+  assert.ok(corpusMaxCaches <= 1, `expected bounded analysis.caches, got ${corpusMaxCaches}`)
 
   const midGame = planner.plan('apr26_0260', [], { start: 'apr23_0010' })
   assert.equal(midGame.status, 'blocked')

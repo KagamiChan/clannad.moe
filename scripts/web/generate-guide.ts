@@ -90,6 +90,7 @@ export function generateGuide(guide = loadGuide(), directory = output, compile =
         choiceRef,
         conditionRef,
         conditionFormula,
+        formulaRef,
         jumps,
         asideRefs,
         comment,
@@ -106,13 +107,15 @@ export function generateGuide(guide = loadGuide(), directory = output, compile =
         if (choices.has(id)) choiceIds.push(id)
         if (conditionRef) refs.add(conditionRef.nodeId)
         if (choiceRef) refs.add(choiceRef.nodeId)
-        if (conditionFormula) {
-          for (const { nodeId } of formulaRefs(conditionFormula)) {
+        const effectiveFormula =
+          conditionFormula ?? (formulaRef ? guide.nodeIndex.get(formulaRef.nodeId)?.node.conditionFormula : undefined)
+        if (effectiveFormula) {
+          for (const { nodeId } of formulaRefs(effectiveFormula)) {
             refs.add(nodeId)
             const parent = parents.get(nodeId)
             if (parent) refs.add(parent)
           }
-          for (const flag of formulaFlags(conditionFormula)) {
+          for (const flag of formulaFlags(effectiveFormula)) {
             const clear = guide.saves.clears.find((c) => c.flag === flag)
             if (clear && 'endings' in clear && clear.endings) {
               for (const endingId of clear.endings) refs.add(endingId)

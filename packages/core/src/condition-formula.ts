@@ -58,6 +58,61 @@ export function formulaBranches(section: NeutralSection, id: string) {
   return { yes, no }
 }
 
+export function formulaOutcomes(section: NeutralSection, ownerId: string, sourceId = ownerId) {
+  const branches = formulaBranches(section, sourceId)
+  if (ownerId === sourceId) return branches
+  const nodes = new Map(section.nodes.map((node) => [node.id, node]))
+  const owner = nodes.get(ownerId)
+  if (owner?.kind !== 'condition') return branches
+  const outgoing = new Map<string, string[]>()
+  for (const edge of section.edges) {
+    const list = outgoing.get(edge.from)
+    if (list) list.push(edge.to)
+    else outgoing.set(edge.from, [edge.to])
+  }
+  const soleNext = (id: string) => {
+    const next = outgoing.get(id)
+    return next?.length === 1 ? nodes.get(next[0]) : undefined
+  }
+  const earlyExits: NeutralSection['nodes'][number][] = []
+  const visited = new Set<string>()
+  let currentId = ownerId
+  while (currentId !== sourceId) {
+    if (visited.has(currentId)) throw Error(`Cyclic condition cascade from ${ownerId} to ${sourceId}`)
+    visited.add(currentId)
+    const children = (outgoing.get(currentId) ?? []).map((id) => nodes.get(id)).filter((n) => n !== undefined)
+    if (children.length !== 2)
+      throw Error(`Expected 2 branches at ${currentId} in condition cascade from ${ownerId} to ${sourceId}`)
+    const [first, second] = children
+    const firstNext = soleNext(first.id)
+    const secondNext = soleNext(second.id)
+    if (!firstNext || !secondNext)
+      throw Error(`Expected single-exit branches at ${currentId} in condition cascade from ${ownerId} to ${sourceId}`)
+    const firstContinues =
+      firstNext.id === sourceId || (firstNext.kind === 'condition' && secondNext.kind !== 'condition')
+    const secondContinues =
+      secondNext.id === sourceId || (secondNext.kind === 'condition' && firstNext.kind !== 'condition')
+    if (firstContinues === secondContinues)
+      throw Error(`Ambiguous condition cascade step at ${currentId} from ${ownerId} to ${sourceId}`)
+    if (firstContinues) {
+      earlyExits.push(secondNext)
+      currentId = firstNext.id
+    } else {
+      earlyExits.push(firstNext)
+      currentId = secondNext.id
+    }
+  }
+  const yesNext = soleNext(branches.yes.id)
+  const noNext = soleNext(branches.no.id)
+  if (!yesNext || !noNext || yesNext.id === noNext.id)
+    throw Error(`Expected distinct downstream outcomes at ${sourceId} for ${ownerId}`)
+  const matchesYes = earlyExits.every((target) => target.id === yesNext.id)
+  const matchesNo = earlyExits.every((target) => target.id === noNext.id)
+  if (!matchesYes && !matchesNo)
+    throw Error(`Condition cascade from ${ownerId} to ${sourceId} does not share a downstream outcome`)
+  return { yes: yesNext, no: noNext }
+}
+
 export function formulaRefs(formula: ConditionFormula): ChoiceRef[] {
   switch (formula.kind) {
     case 'picked':

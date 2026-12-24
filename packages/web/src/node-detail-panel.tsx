@@ -348,8 +348,10 @@ function NoteSection({
   node,
   lang,
   paths,
+  rules,
 }: Pick<Props, 'node' | 'lang'> & {
   paths: NonNullable<GraphNode['comment']>['optionGroups']
+  rules?: Props['facts']['rules']
 }) {
   const comment = node.comment
   const title = distinctNoteTitle(node)
@@ -360,7 +362,15 @@ function NoteSection({
         {m.ui_note_label({}, { locale: lang })}
         {title && localeSeparator(lang) + title}
       </h3>
-      <CommentBody includeCaution={false} headerEvents comment={comment} lang={lang} optionGroups={paths} />
+      <CommentBody
+        includeCaution={false}
+        headerEvents
+        comment={comment}
+        rules={rules}
+        preserveRuleOrder={Boolean(node.formulaRules?.length)}
+        lang={lang}
+        optionGroups={paths}
+      />
     </section>
   )
 }
@@ -396,7 +406,14 @@ function DetailNotes({
   if (hasCommentNoteBody) {
     infoBlocks.push({
       key: props.node.id + ':note',
-      content: <NoteSection node={facts.supplement} lang={lang} paths={paths} />,
+      content: (
+        <NoteSection
+          node={facts.supplement}
+          lang={lang}
+          paths={paths}
+          rules={facts.model.semanticKind === 'condition' ? undefined : facts.rules}
+        />
+      ),
     })
   }
   if (groups.length > 0) {
